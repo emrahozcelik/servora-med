@@ -781,6 +781,18 @@ describe('decline and release dialogs', () => {
       }
       if (url.endsWith('/delivery-items')) return json({ items: [] });
       if (url.startsWith('/api/staff?')) return json([]);
+      if (path === `/api/job-cards/${card.id}/recovery-staff-candidates`) {
+        return json({
+          jobCardId: card.id,
+          jobVersion: card.version,
+          scheduledAt: card.scheduledAt ?? null,
+          scheduledEndsAt: card.scheduledEndsAt ?? null,
+          items: [],
+          limit: 25,
+          offset: 0,
+          hasMore: false,
+        });
+      }
       if (url.includes('/meeting-details')) return json({ ...meetingDetails, jobCardVersion: card.version });
       if (url.includes('/notes?')) return json({ items: [], total: 0, limit: 25, offset: 0, nextCursor: null });
       if (url.includes('/activity?')) return json({ items: [], total: 0, limit: 50, offset: 0 });

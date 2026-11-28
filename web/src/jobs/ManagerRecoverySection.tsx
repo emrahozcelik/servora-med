@@ -15,7 +15,7 @@ import {
   assignmentSuggestedSolutionLabel,
   changeRequestReasonLabel,
 } from './job-labels';
-import type { JobCard, MeetingDetails } from './jobs-api';
+import type { getRecoveryStaffCandidates, JobCard, MeetingDetails } from './jobs-api';
 import { ManagerRecoveryDrawer } from './ManagerRecoveryDrawer';
 
 function isManagementUser(user: CurrentUser): boolean {
@@ -35,6 +35,7 @@ export function ManagerRecoverySection({
   onChanged,
   onBusyChange,
   loadStaffFn,
+  loadCandidatesFn,
 }: {
   job: JobCard;
   user: CurrentUser;
@@ -48,6 +49,7 @@ export function ManagerRecoverySection({
   onChanged: () => void;
   onBusyChange?: (busy: boolean) => void;
   loadStaffFn?: typeof listStaff;
+  loadCandidatesFn?: typeof getRecoveryStaffCandidates;
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [overlayHost, setOverlayHost] = useState<Element | null>(null);
@@ -214,6 +216,7 @@ export function ManagerRecoverySection({
           onChanged={onChanged}
           onBusyChange={onBusyChange}
           loadStaffFn={loadStaffFn}
+          loadCandidatesFn={loadCandidatesFn}
         />,
         overlayHost,
       )}

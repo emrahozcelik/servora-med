@@ -285,6 +285,24 @@ export type AvailableSlotsInput = {
 };
 export type AvailableSlot = { startsAt: string; endsAt: string };
 export type AvailableSlotsResponse = { slots: AvailableSlot[] };
+export const RECOVERY_STAFF_CANDIDATE_AVAILABILITIES = ['AVAILABLE', 'CALENDAR_CONFLICT'] as const;
+export type RecoveryStaffCandidateAvailability =
+  (typeof RECOVERY_STAFF_CANDIDATE_AVAILABILITIES)[number];
+export type RecoveryStaffCandidate = {
+  id: string;
+  name: string;
+  availability: RecoveryStaffCandidateAvailability;
+};
+export type RecoveryStaffCandidatesResponse = {
+  jobCardId: string;
+  jobVersion: number;
+  scheduledAt: string | null;
+  scheduledEndsAt: string | null;
+  items: RecoveryStaffCandidate[];
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+};
 export type FollowUpSuggestion = {
   scheduledAt: string | null;
   type: JobCardType;
@@ -1089,6 +1107,40 @@ function parseAvailableSlotsResponse(value: unknown): AvailableSlotsResponse {
       if (Date.parse(endsAt) <= Date.parse(startsAt)) invalid(`slots[${index}]`);
       return { startsAt, endsAt };
     }),
+  };
+}
+function parseRecoveryStaffCandidates(
+  value: unknown,
+  expectedJobId: string,
+): RecoveryStaffCandidatesResponse {
+  const root = exactObject(value, 'recoveryStaffCandidates', [
+    'jobCardId', 'jobVersion', 'scheduledAt', 'scheduledEndsAt',
+    'items', 'limit', 'offset', 'hasMore',
+  ]);
+  const jobCardId = string(root.jobCardId, 'jobCardId');
+  if (jobCardId !== expectedJobId) invalid('recoveryStaffCandidates');
+  const parsedItems = array(root.items, 'items').map((raw, index) => {
+    const candidate = exactObject(raw, `items[${index}]`, ['id', 'name', 'availability']);
+    return {
+      id: string(candidate.id, `items[${index}].id`),
+      name: string(candidate.name, `items[${index}].name`),
+      availability: oneOf(
+        candidate.availability,
+        `items[${index}].availability`,
+        RECOVERY_STAFF_CANDIDATE_AVAILABILITIES,
+      ),
+    };
+  });
+  uniqueValues(parsedItems.map((item) => item.id), 'items');
+  return {
+    jobCardId,
+    jobVersion: positiveCount(root.jobVersion, 'jobVersion'),
+    scheduledAt: nullableCanonicalInstant(root.scheduledAt, 'scheduledAt'),
+    scheduledEndsAt: nullableCanonicalInstant(root.scheduledEndsAt, 'scheduledEndsAt'),
+    items: parsedItems,
+    limit: positiveCount(root.limit, 'limit'),
+    offset: count(root.offset, 'offset'),
+    hasMore: boolean(root.hasMore, 'hasMore'),
   };
 }
 export function parseFollowUpSuggestion(value: unknown): FollowUpSuggestion {
@@ -2144,6 +2196,17 @@ export const findAvailableSlots = async (input: AvailableSlotsInput) =>
   parseAvailableSlotsResponse(
     await request('/api/job-cards/available-slots', json('POST', input)),
   );
+export const getRecoveryStaffCandidates = async (
+  id: string,
+  page: { limit?: number; offset?: number } = {},
+): Promise<RecoveryStaffCandidatesResponse> => {
+  const limit = page.limit ?? 25;
+  const offset = page.offset ?? 0;
+  return parseRecoveryStaffCandidates(
+    await request(`${jobPath(id)}/recovery-staff-candidates${query({ limit, offset })}`),
+    id,
+  );
+};
 export const requestJobCardRevision = (
   id: string,
   input: PairLifecycleInput & {

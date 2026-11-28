@@ -44,6 +44,7 @@ import {
 import {
   acceptAssignmentProposal,
   cancelJobCard,
+  getRecoveryStaffCandidates,
   JOB_CARD_ENGAGEMENT_KINDS,
   pastStartAcknowledgementPayload,
   patchJobCard,
@@ -56,6 +57,8 @@ import {
   type MeetingDetails,
   type PastStartAcknowledgement,
   type PatchJobCardInput,
+  type RecoveryStaffCandidate,
+  type RecoveryStaffCandidatesResponse,
 } from './jobs-api';
 import {
   buildManagerRecoveryPlan,
@@ -84,6 +87,40 @@ type DrawerPanel =
   | 'cancel-confirm'
   | 'correct-resolve';
 type StaffLoadState = { kind: 'loading' | 'error' } | { kind: 'ready'; staff: StaffProfile[] };
+type CandidateLoadState =
+  | { kind: 'idle' | 'loading' | 'error' | 'stale' }
+  | {
+      kind: 'ready';
+      items: RecoveryStaffCandidate[];
+      nextOffset: number;
+      hasMore: boolean;
+      loadingMore: boolean;
+      loadMoreError: string | null;
+    };
+
+const CANDIDATE_PAGE_SIZE = 25;
+
+function isCandidateResponseFresh(
+  res: RecoveryStaffCandidatesResponse,
+  job: Pick<JobCard, 'id' | 'version' | 'scheduledAt' | 'scheduledEndsAt'>,
+): boolean {
+  if (res.jobCardId !== job.id) return false;
+  if (res.jobVersion !== job.version) return false;
+  if (res.scheduledAt !== (job.scheduledAt ?? null)) return false;
+  if (job.scheduledEndsAt !== undefined && res.scheduledEndsAt !== job.scheduledEndsAt) {
+    return false;
+  }
+  return true;
+}
+
+function isSelectUserInvalid(element: HTMLSelectElement, interacted: boolean): boolean {
+  try {
+    if (element.matches(':user-invalid')) return true;
+  } catch {
+    // Older DOM implementations (e.g. jsdom) may not support :user-invalid.
+  }
+  return interacted && !element.validity.valid;
+}
 
 type FieldErrors = Partial<{
   decision: string;
@@ -191,6 +228,7 @@ export function ManagerRecoveryDrawer({
   onChanged,
   onBusyChange,
   loadStaffFn = listStaff,
+  loadCandidatesFn = getRecoveryStaffCandidates,
 }: {
   open: boolean;
   job: JobCard;
@@ -207,14 +245,21 @@ export function ManagerRecoveryDrawer({
   onChanged: () => void;
   onBusyChange?: (busy: boolean) => void;
   loadStaffFn?: typeof listStaff;
+  loadCandidatesFn?: typeof getRecoveryStaffCandidates;
 }) {
   const [panel, setPanel] = useState<DrawerPanel>('closed');
   const [reviewedJob, setReviewedJob] = useState<JobCard>(job);
   const [selectedDecision, setSelectedDecision] = useState<ManagerRecoveryDecisionId | null>(null);
 
-  // Shared staff list
+  // Shared staff list (REASSIGN_AND_RESCHEDULE) and recovery candidates (REASSIGN_KEEP_TIME)
   const [staffLoad, setStaffLoad] = useState<StaffLoadState>({ kind: 'loading' });
   const [staffReloadKey, setStaffReloadKey] = useState(0);
+  const [candidateLoad, setCandidateLoad] = useState<CandidateLoadState>({ kind: 'idle' });
+  const candidateLoadRef = useRef<CandidateLoadState>({ kind: 'idle' });
+  candidateLoadRef.current = candidateLoad;
+  const [candidateReloadKey, setCandidateReloadKey] = useState(0);
+  const candidateSeqRef = useRef(0);
+  const keepStaffInteractedRef = useRef(false);
 
   // Conditional drafts (preserved across decision switches within the open session)
   const [rescheduleLocal, setRescheduleLocal] = useState('');
@@ -302,6 +347,7 @@ export function ManagerRecoveryDrawer({
   // Initialize snapshot and drafts each time the drawer opens.
   useEffect(() => {
     if (!open) {
+      candidateSeqRef.current += 1;
       setPanel('closed');
       return;
     }
@@ -318,6 +364,12 @@ export function ManagerRecoveryDrawer({
     setReviewedJob(job);
     setSelectedDecision(nextPlan.defaultSelectedId);
     setStaffLoad({ kind: 'loading' });
+    candidateSeqRef.current += 1;
+    keepStaffInteractedRef.current = false;
+    const idleState: CandidateLoadState = { kind: 'idle' };
+    candidateLoadRef.current = idleState;
+    setCandidateLoad(idleState);
+    setCandidateReloadKey((v) => v + 1);
 
     setRescheduleLocal(startLocal);
     setRescheduleDueDate(job.dueDate ?? '');
@@ -378,9 +430,10 @@ export function ManagerRecoveryDrawer({
     || (job.assignmentOffer?.id ?? null) !== (reviewedJob.assignmentOffer?.id ?? null);
   const blocked = stale || refreshRequired;
 
-  // Load active staff when needed (for reassign options).
-  const needsStaffList =
-    selectedDecision === 'REASSIGN_KEEP_TIME' || selectedDecision === 'REASSIGN_AND_RESCHEDULE';
+  // Load active staff when needed (for REASSIGN_AND_RESCHEDULE).
+  const needsStaffList = selectedDecision === 'REASSIGN_AND_RESCHEDULE';
+  const needsRecoveryCandidates = selectedDecision === 'REASSIGN_KEEP_TIME';
+
   useEffect(() => {
     if (!active || !needsStaffList) return;
     let live = true;
@@ -400,6 +453,115 @@ export function ManagerRecoveryDrawer({
       live = false;
     };
   }, [active, needsStaffList, reviewedJob.assignedTo, staffReloadKey, loadStaffFn]);
+
+  useEffect(() => {
+    if (!active || !needsRecoveryCandidates || blocked) return;
+    if (candidateLoadRef.current.kind !== 'idle') return;
+    const seq = ++candidateSeqRef.current;
+    setCandidateLoad({ kind: 'loading' });
+    void loadCandidatesFn(reviewedJob.id, { limit: CANDIDATE_PAGE_SIZE, offset: 0 })
+      .then((response) => {
+        if (candidateSeqRef.current !== seq) return;
+        if (!isCandidateResponseFresh(response, reviewedJob)) {
+          setCandidateLoad({ kind: 'stale' });
+          setRefreshRequired(true);
+          setSubmitError(STALE_MESSAGE);
+          return;
+        }
+        const effectiveHasMore = response.hasMore && response.items.length > 0;
+        setCandidateLoad({
+          kind: 'ready',
+          items: response.items,
+          nextOffset: response.offset + response.items.length,
+          hasMore: effectiveHasMore,
+          loadingMore: false,
+          loadMoreError: null,
+        });
+        setReassignKeepStaffId((current) => (
+          current !== ''
+          && !response.items.some((item) => item.id === current && item.availability === 'AVAILABLE')
+            ? ''
+            : current
+        ));
+      })
+      .catch((caught: unknown) => {
+        if (candidateSeqRef.current !== seq) return;
+        if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
+          setCandidateLoad({ kind: 'stale' });
+          setRefreshRequired(true);
+          setSubmitError(STALE_MESSAGE);
+          return;
+        }
+        setCandidateLoad({ kind: 'error' });
+      });
+  }, [
+    active,
+    needsRecoveryCandidates,
+    blocked,
+    reviewedJob,
+    candidateReloadKey,
+    loadCandidatesFn,
+  ]);
+
+  function retryInitialCandidates() {
+    if (pending || blocked) return;
+    keepStaffInteractedRef.current = false;
+    const idleState: CandidateLoadState = { kind: 'idle' };
+    candidateLoadRef.current = idleState;
+    setCandidateLoad(idleState);
+    setCandidateReloadKey((v) => v + 1);
+  }
+
+  function loadMoreCandidates() {
+    const current = candidateLoadRef.current;
+    if (pending || blocked || current.kind !== 'ready' || current.loadingMore || !current.hasMore) {
+      return;
+    }
+    const seq = ++candidateSeqRef.current;
+    const requestOffset = current.nextOffset;
+    setCandidateLoad({ ...current, loadingMore: true, loadMoreError: null });
+    void loadCandidatesFn(reviewedJob.id, { limit: CANDIDATE_PAGE_SIZE, offset: requestOffset })
+      .then((response) => {
+        if (candidateSeqRef.current !== seq) return;
+        if (!isCandidateResponseFresh(response, reviewedJob)) {
+          setCandidateLoad({ kind: 'stale' });
+          setRefreshRequired(true);
+          setSubmitError(STALE_MESSAGE);
+          return;
+        }
+        const effectiveHasMore = response.hasMore && response.items.length > 0;
+        setCandidateLoad((prev) => {
+          if (prev.kind !== 'ready') return prev;
+          const seen = new Set(prev.items.map((item) => item.id));
+          const merged = [
+            ...prev.items,
+            ...response.items.filter((item) => !seen.has(item.id)),
+          ];
+          return {
+            kind: 'ready',
+            items: merged,
+            nextOffset: response.offset + response.items.length,
+            hasMore: effectiveHasMore,
+            loadingMore: false,
+            loadMoreError: null,
+          };
+        });
+      })
+      .catch((caught: unknown) => {
+        if (candidateSeqRef.current !== seq) return;
+        if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
+          setCandidateLoad({ kind: 'stale' });
+          setRefreshRequired(true);
+          setSubmitError(STALE_MESSAGE);
+          return;
+        }
+        setCandidateLoad((prev) => (
+          prev.kind === 'ready'
+            ? { ...prev, loadingMore: false, loadMoreError: 'Diğer personel adayları yüklenemedi.' }
+            : prev
+        ));
+      });
+  }
 
   useEffect(() => {
     if (!formOpen || (!submitError && !stale && validationFocusTick === 0)) return;
@@ -435,21 +597,6 @@ export function ManagerRecoveryDrawer({
       && !blocked,
   });
 
-  const reassignKeepSlotSearch = useAvailableSlotSearch({
-    type: intervalType ?? 'SALES_MEETING',
-    customerId: reviewedJob.customerId,
-    assignedTo: reassignKeepStaffId || null,
-    scheduledStartLocal: currentStartLocal,
-    jobCardId: reviewedJob.id,
-    enabled:
-      formOpen
-      && selectedDecision === 'REASSIGN_KEEP_TIME'
-      && intervalType !== null
-      && reassignKeepStaffId !== ''
-      && currentStartLocal !== ''
-      && !blocked,
-  });
-
   const transferSlotSearch = useAvailableSlotSearch({
     type: intervalType ?? 'SALES_MEETING',
     customerId: reviewedJob.customerId,
@@ -466,6 +613,9 @@ export function ManagerRecoveryDrawer({
   });
 
   const eligibleStaff = staffLoad.kind === 'ready' ? staffLoad.staff : [];
+  const candidateItems = candidateLoad.kind === 'ready' ? candidateLoad.items : [];
+  const availableCandidates = candidateItems.filter((c) => c.availability === 'AVAILABLE');
+  const conflictCandidates = candidateItems.filter((c) => c.availability === 'CALENDAR_CONFLICT');
   const isFollowUp = reviewedJob.followUpContext !== null;
 
   const correctEligibility = evaluateCorrectClosureEligibility(reviewedJob, {
@@ -510,7 +660,7 @@ export function ManagerRecoveryDrawer({
 
   const selectedTransferStaffName =
     selectedDecision === 'REASSIGN_KEEP_TIME'
-      ? eligibleStaff.find((s) => s.user.id === reassignKeepStaffId)?.user.name ?? null
+      ? availableCandidates.find((c) => c.id === reassignKeepStaffId)?.name ?? null
       : selectedDecision === 'REASSIGN_AND_RESCHEDULE'
         ? eligibleStaff.find((s) => s.user.id === transferStaffId)?.user.name ?? null
         : null;
@@ -596,8 +746,14 @@ export function ManagerRecoveryDrawer({
 
   function focusFirstInvalid(nextErrors: FieldErrors) {
     if (nextErrors.staff) {
-      (reassignKeepStaffRef.current ?? transferStaffRef.current)?.focus();
-      return;
+      const staffSelect =
+        selectedDecision === 'REASSIGN_KEEP_TIME'
+          ? reassignKeepStaffRef.current
+          : transferStaffRef.current;
+      if (staffSelect) {
+        staffSelect.focus();
+        return;
+      }
     }
     if (nextErrors.scheduledAt) {
       (rescheduleTimeRef.current ?? transferTimeRef.current)?.focus();
@@ -1100,7 +1256,10 @@ export function ManagerRecoveryDrawer({
         }
         break;
       case 'REASSIGN_KEEP_TIME':
-        if (!eligibleStaff.some((p) => p.user.id === reassignKeepStaffId)) {
+        if (
+          candidateLoad.kind !== 'ready'
+          || !availableCandidates.some((candidate) => candidate.id === reassignKeepStaffId)
+        ) {
           next.staff = 'Yeni sorumlu personel seçin.';
         }
         break;
@@ -1202,6 +1361,8 @@ export function ManagerRecoveryDrawer({
 
   const submitBlockedByLookup =
     (needsStaffList && (staffLoad.kind !== 'ready' || eligibleStaff.length === 0))
+    || (needsRecoveryCandidates
+      && (candidateLoad.kind !== 'ready' || availableCandidates.length === 0))
     || (selectedDecision === 'CORRECT' && reviewedJob.type === 'SALES_MEETING' && !isFollowUp && !correctCustomerReady);
 
   if (!open) return null;
@@ -1551,26 +1712,32 @@ export function ManagerRecoveryDrawer({
                   {selectedDecision === 'REASSIGN_KEEP_TIME' && (
                     <fieldset className="manager-recovery-fieldset" disabled={pending || blocked}>
                       <div className="field-group">
-                        <label htmlFor={reassignKeepStaffDomId}>Yeni sorumlu personel</label>
-                        {staffLoad.kind === 'loading' && (
-                          <p className="field-status" role="status">Aktif personel yükleniyor…</p>
+                        <label
+                          htmlFor={candidateLoad.kind === 'ready' ? reassignKeepStaffDomId : undefined}
+                        >
+                          Yeni sorumlu personel
+                        </label>
+                        {(candidateLoad.kind === 'idle' || candidateLoad.kind === 'loading') && !blocked && (
+                          <p className="field-status" role="status">Uygun personel adayları yükleniyor…</p>
                         )}
-                        {staffLoad.kind === 'error' && (
-                          <>
-                            <p className="field-error" role="alert">Personel listesi yüklenemedi.</p>
+                        {candidateLoad.kind === 'stale' && (
+                          <p className="form-help">
+                            İş bilgisi güncellendiği için aday listesi yenilenmelidir.
+                          </p>
+                        )}
+                        {candidateLoad.kind === 'error' && !blocked && (
+                          <div className="manager-recovery-candidate-retry">
+                            <p className="field-error" role="alert">Personel adayları yüklenemedi.</p>
                             <button
                               className="secondary-button compact-button"
                               type="button"
-                              onClick={() => {
-                                setStaffLoad({ kind: 'loading' });
-                                setStaffReloadKey((v) => v + 1);
-                              }}
+                              onClick={retryInitialCandidates}
                             >
                               Tekrar dene
                             </button>
-                          </>
+                          </div>
                         )}
-                        {staffLoad.kind === 'ready' && (
+                        {candidateLoad.kind === 'ready' && (
                           <>
                             <select
                               ref={reassignKeepStaffRef}
@@ -1578,29 +1745,84 @@ export function ManagerRecoveryDrawer({
                               name="assignedTo"
                               value={reassignKeepStaffId}
                               required
-                              aria-invalid={errors.staff ? true : undefined}
+                              aria-invalid={errors.staff ? 'true' : 'false'}
                               aria-describedby={errors.staff ? `${reassignKeepStaffDomId}-error` : undefined}
                               onChange={(event) => {
+                                keepStaffInteractedRef.current = true;
                                 setReassignKeepStaffId(event.target.value);
                                 setErrors((prev) => ({ ...prev, staff: undefined }));
                                 setSubmitError('');
                                 clearIntentKey();
                               }}
+                              onBlur={(event) => {
+                                if (isSelectUserInvalid(event.currentTarget, keepStaffInteractedRef.current)) {
+                                  setErrors((prev) => (
+                                    prev.staff ? prev : { ...prev, staff: 'Yeni sorumlu personel seçin.' }
+                                  ));
+                                }
+                              }}
                             >
                               <option value="">Personel seçin</option>
-                              {eligibleStaff.map((profile) => (
-                                <option key={profile.user.id} value={profile.user.id}>
-                                  {profile.user.name}
-                                </option>
-                              ))}
+                              {candidateItems.map((candidate) =>
+                                candidate.availability === 'CALENDAR_CONFLICT' ? (
+                                  <option key={candidate.id} value={candidate.id} disabled>
+                                    {`${candidate.name} (Takvim çakışması)`}
+                                  </option>
+                                ) : (
+                                  <option key={candidate.id} value={candidate.id}>
+                                    {candidate.name}
+                                  </option>
+                                ),
+                              )}
                             </select>
-                            {eligibleStaff.length === 0 && (
-                              <p className="form-help">Aktif başka personel bulunmuyor.</p>
-                            )}
                             {errors.staff && (
                               <p id={`${reassignKeepStaffDomId}-error`} className="field-error" role="alert">
                                 {errors.staff}
                               </p>
+                            )}
+                            {candidateItems.length === 0 && !candidateLoad.hasMore && (
+                              <p className="form-help" role="status" data-recovery-candidates-empty="true">
+                                Aktif başka personel bulunmuyor.
+                              </p>
+                            )}
+                            {candidateItems.length > 0 && availableCandidates.length === 0 && (
+                              <p className="form-help" role="status" data-recovery-no-availability="true">
+                                {candidateLoad.hasMore
+                                  ? 'Yüklenen adayların bu zaman aralığında takvim çakışması var. Diğer adayları yükleyebilir veya zamanı değiştiren bir karar seçebilirsiniz.'
+                                  : 'Bu zaman aralığı için uygun personel bulunmuyor; tüm adayların takvim çakışması var. Zamanı değiştiren bir karar seçebilirsiniz.'}
+                              </p>
+                            )}
+                            {availableCandidates.length > 0 && conflictCandidates.length > 0 && (
+                              <p className="form-help" data-recovery-conflict-note="true">
+                                Takvim çakışması olan adaylar seçilemez.
+                              </p>
+                            )}
+                            {candidateLoad.loadMoreError && (
+                              <div className="manager-recovery-candidate-retry">
+                                <p className="field-error" role="alert">{candidateLoad.loadMoreError}</p>
+                                <button
+                                  className="secondary-button compact-button"
+                                  type="button"
+                                  disabled={pending || blocked}
+                                  onClick={loadMoreCandidates}
+                                >
+                                  Tekrar dene
+                                </button>
+                              </div>
+                            )}
+                            {candidateLoad.hasMore && (
+                              <div className="pagination-actions">
+                                <button
+                                  className="secondary-button compact-button"
+                                  type="button"
+                                  disabled={pending || blocked || candidateLoad.loadingMore}
+                                  aria-busy={candidateLoad.loadingMore ? true : undefined}
+                                  data-recovery-candidates-more="true"
+                                  onClick={loadMoreCandidates}
+                                >
+                                  {candidateLoad.loadingMore ? 'Yükleniyor…' : 'Daha fazla personel göster'}
+                                </button>
+                              </div>
                             )}
                           </>
                         )}
@@ -1611,14 +1833,6 @@ export function ManagerRecoveryDrawer({
                           <dd>{formatContextSchedule(reviewedJob)}</dd>
                         </div>
                       </dl>
-                      {intervalType !== null && reassignKeepStaffId !== '' && currentStartLocal !== '' && (
-                        <AvailableSlotsNotice
-                          {...reassignKeepSlotSearch}
-                          selectedStartLocal={currentStartLocal}
-                          onSelect={() => {}}
-                          disabled
-                        />
-                      )}
                     </fieldset>
                   )}
 
