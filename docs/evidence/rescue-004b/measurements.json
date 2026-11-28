@@ -1,7 +1,7 @@
 {
   "fixedClock": "2026-11-26T11:00:00.000Z",
   "timezone": "Europe/Istanbul",
-  "source": "86537cd2f0d4a45b45f766db28c1dc267f3ff6fd+working-tree",
+  "source": "7d6e274f112842954c7ca0cb2af3f6d1ef332bb0",
   "baseline": false,
   "samples": [
     {
@@ -3006,6 +3006,30 @@
         "expectedVersion": 4,
         "assignedTo": "66666666-6666-4666-8666-666666666666"
       }
+    },
+    "legacyKeepTime_generalTask": {
+      "candidateRequests": 0,
+      "staffRequests": 1,
+      "drawerAvailableSlotRequests": 0,
+      "patch": {
+        "expectedVersion": 4,
+        "assignedTo": "66666666-6666-4666-8666-666666666666"
+      }
+    },
+    "legacyKeepTime_startOnly": {
+      "candidateRequests": 0,
+      "staffRequests": 1,
+      "drawerAvailableSlotRequests": 0,
+      "patch": {
+        "expectedVersion": 4,
+        "assignedTo": "66666666-6666-4666-8666-666666666666"
+      }
+    },
+    "eligibleErrorNoFallback": {
+      "candidateRequests": 1,
+      "staffRequestsBeforeSwitch": 0,
+      "staffRequestsAfterSwitchBack": 1,
+      "submitDisabled": true
     }
   },
   "browser": "140.0.7339.186",

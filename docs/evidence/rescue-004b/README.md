@@ -1,16 +1,17 @@
 # RESCUE-004/B Manager Recovery `REASSIGN_KEEP_TIME` Candidate List — Rendered Acceptance
 
-Captured on November 28, 2026, from base `86537cd2f0d4a45b45f766db28c1dc267f3ff6fd` (`Merge PR #544: RESCUE-004/A staff reservation recovery`) with the RESCUE-004/B UI slice changes on `fleet/20261128-232641-hydrogen-f484`.
+Recaptured on November 29, 2026, from base `86537cd2f0d4a45b45f766db28c1dc267f3ff6fd` (`Merge PR #544: RESCUE-004/A staff reservation recovery`) on `fleet/20261128-232641-hydrogen-f484`, rendered directly from web source commit `7d6e274f112842954c7ca0cb2af3f6d1ef332bb0` (code parity preserved to HEAD; only `docs/evidence/rescue-004b/**` updated afterwards).
 
 The runner drove the real React entry, `ServoraAntProvider`, `AppShell`, the `/jobs/:id` route, and production CSS through a local Vite dev server against a deterministic synthetic `/api/**` boundary (`EventSource` disabled, `serviceWorkers: 'block'`). No production, live backend, or PostgreSQL database was used by the UI acceptance runner.
 
 ## Scope
 
 - Scoped to `REASSIGN_KEEP_TIME` (`Başka personele devret`) inside the existing `ManagerRecoveryDrawer` (no new screen, drawer, or alternative slot picker).
-- Consumes `GET /api/job-cards/:id/recovery-staff-candidates?limit=25&offset=0` returning `{ jobCardId, jobVersion, scheduledAt, scheduledEndsAt, items: [{ id, name, availability: 'AVAILABLE' | 'CALENDAR_CONFLICT' }], limit, offset, hasMore }`.
+- **Scheduled candidate lane:** Strictly gated by `selectedDecision === 'REASSIGN_KEEP_TIME'`, pre-start status (`NEW` or `ACCEPTED`), and `plannedIntervalShape(reviewedJob) === 'VALID'` (positive stored `SALES_MEETING` / `PRODUCT_DELIVERY` interval). Consumes `GET /api/job-cards/:id/recovery-staff-candidates?limit=25&offset=0` returning `{ jobCardId, jobVersion, scheduledAt, scheduledEndsAt, items: [{ id, name, availability: 'AVAILABLE' | 'CALENDAR_CONFLICT' }], limit, offset, hasMore }`. Never falls back to `listStaff` on eligible endpoint errors.
+- **Legacy `listStaff → PATCH` lane:** Preserved for other valid `REASSIGN_KEEP_TIME` cases (`GENERAL_TASK`, historical on-site `START_ONLY` / `INCOMPLETE`, and unscheduled on-site `MISSING` jobs) with zero `/recovery-staff-candidates` calls, zero `/available-slots` calls, no availability claims, and the same atomic `PATCH { expectedVersion, assignedTo }`.
 - Enforces `jobCardId`, `jobVersion`, and `scheduledAt`/`scheduledEndsAt` freshness against `reviewedJob`; drift blocks submission and exposes `En güncel bilgileri yükle`.
-- Preserves native `<select required>`, `aria-invalid="false"` until invalid/interacted blur or submit, active-error-only `aria-describedby`, and focus restoration onto the actual invalid `<select>` after failed submission.
-- Labels `CALENDAR_CONFLICT` options as `disabled` with textual `(Takvim çakışması)` suffix, handles loading/error/retry/empty/no-availability and `hasMore` append paging (`offset + items.length`) with load-more retry, removes `AvailableSlotsNotice` from `REASSIGN_KEEP_TIME`, and keeps the existing preview and atomic `PATCH` + `onReassigned` cleanup path.
+- Preserves native `<select required>`, `aria-invalid="false"` until invalid/interacted blur or submit, active-error-only `aria-describedby`, and focus restoration onto the actual invalid `<select>` after failed submission in both lanes.
+- Labels `CALENDAR_CONFLICT` options as `disabled` with textual `(Takvim çakışması)` suffix in the scheduled lane, handles loading/error/retry/empty/no-availability and `hasMore` append paging (`offset + items.length`) with load-more retry, removes `AvailableSlotsNotice` from `REASSIGN_KEEP_TIME`, and keeps the existing preview and atomic `PATCH` + `onReassigned` cleanup path.
 - Preserves `RESCHEDULE` and `REASSIGN_AND_RESCHEDULE` choose-new-time flows (`listStaff`, `WheelDateTimeField`, `ScheduleQuickControls`, `AvailableSlotsNotice`, `ReasonDialog`).
 
 ## Environment
@@ -45,6 +46,8 @@ The runner drove the real React entry, `ServoraAntProvider`, `AppShell`, the `/j
 - `409 CALENDAR_CONFLICT` preserving draft: [recovery-keep-time-conflict-390.png](screenshots/recovery-keep-time-conflict-390.png)
 - Controlled `PATCH` pending state: [recovery-keep-time-pending-390.png](screenshots/recovery-keep-time-pending-390.png)
 - Confirmed receipt (`detail-feedback-confirmed`): [recovery-keep-time-success-390.png](screenshots/recovery-keep-time-success-390.png)
+- Legacy `listStaff → PATCH` (`GENERAL_TASK`, no candidate/slot lookup, no availability claim): [recovery-keep-time-general-task-390.png](screenshots/recovery-keep-time-general-task-390.png)
+- Legacy `listStaff → PATCH` (historical `START_ONLY` `PRODUCT_DELIVERY`, no candidate/slot lookup, no availability claim): [recovery-keep-time-start-only-390.png](screenshots/recovery-keep-time-start-only-390.png)
 
 ## Evidence files
 
@@ -55,4 +58,4 @@ The runner drove the real React entry, `ServoraAntProvider`, `AppShell`, the `/j
 
 - Chromium emulation only; `320 × 225` DPR 4 and `html { font-size: 200% }` do not replace Safari/WebKit or physical mobile devices.
 - Synthetic `/api/**` boundary verifies client transport, freshness guards, validation, and rendered UI; backend endpoint `GET /api/job-cards/:id/recovery-staff-candidates` correctness belongs to the backend/integration slice.
-- Pre-existing unrelated wall-clock limitation observed during full Vitest run at `23:37` local time: `tests/meeting-details.test.tsx:60` and `tests/sale-create.test.tsx:50` press `ArrowUp` on the `Saat` wheel when `max` is `now` in hour `23`, leaving the value unchanged (`23:37`).
+- Pre-existing unrelated wall-clock limitation observed during full Vitest run at `23:56` local time: `tests/meeting-details.test.tsx:60` and `tests/sale-create.test.tsx:50` press `ArrowUp` on the `Saat` wheel when `max` is `now` in hour `23`, leaving the value unchanged (`23:56`).
