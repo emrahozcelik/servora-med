@@ -1737,12 +1737,13 @@ async function runDecisionInteractions(browser, url) {
     ]) {
       const test = await openCase(browser, url, { width: 390, height: 844, scenario });
       const { page, context, mutations, errors, unexpected } = test;
+      const slotsBeforeDrawer = test.availableSlotRequests.length;
       const drawer = await openDrawer(page);
       const fields = drawer.locator('[data-recovery-fields="REASSIGN_KEEP_TIME"]');
       const select = fields.getByRole('combobox', { name: 'Yeni sorumlu personel' });
       await select.waitFor();
       assert.equal(test.candidateRequests.length, 0);
-      assert.equal(test.availableSlotRequests.length, 0);
+      assert.equal(test.availableSlotRequests.length, slotsBeforeDrawer);
       assert.equal(test.staffRequests.length, 1);
       assert.equal(await drawer.locator('.available-slots-notice').count(), 0);
       assert.equal(await fields.locator('[data-recovery-conflict-note="true"]').count(), 0);
@@ -1767,7 +1768,7 @@ async function runDecisionInteractions(browser, url) {
       await drawer.locator('[data-recovery-submit="true"]').click();
       await page.locator('[data-job-detail-section="feedback"]').getByText(/Sorumlu personel güncellendi\./).waitFor();
       assert.equal(test.candidateRequests.length, 0);
-      assert.equal(test.availableSlotRequests.length, 0);
+      assert.equal(test.availableSlotRequests.length, slotsBeforeDrawer);
       assert.equal(mutations.length, 1);
       assert.deepEqual(mutations[0].body, { expectedVersion: 4, assignedTo: successor.id });
       assert.deepEqual(errors, []);
@@ -1775,7 +1776,7 @@ async function runDecisionInteractions(browser, url) {
       results[`legacyKeepTime_${key}`] = {
         candidateRequests: test.candidateRequests.length,
         staffRequests: test.staffRequests.length,
-        availableSlotRequests: test.availableSlotRequests.length,
+        drawerAvailableSlotRequests: test.availableSlotRequests.length - slotsBeforeDrawer,
         patch: mutations[0].body,
       };
       await context.close();
