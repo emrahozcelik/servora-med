@@ -77,6 +77,12 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
   );
   // Static two-segment path: never collides with '/:id'.
   app.get('/assignment-offers/needs-action', secured, h.listAssignmentOffersNeedingAction);
+  // RESCUE-004/B: read-only fixed-appointment Staff candidate preview.
+  app.get<{ Params: { id: string } }>(
+    '/:id/recovery-staff-candidates',
+    secured,
+    h.listRecoveryStaffCandidates,
+  );
   app.post<{ Params: { id: string } }>('/:id/start', secured, h.start);
   app.post<{ Params: { id: string } }>('/:id/submit-for-approval', secured, h.submit);
   app.post<{ Params: { id: string } }>('/:id/approve', secured, h.approve);

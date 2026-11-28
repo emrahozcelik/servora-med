@@ -1546,6 +1546,40 @@ commands before reverting; never auto-edit customer appointments, the job, assig
 Turning the optional Calendar or assignment window off does not erase the refusal or restore
 ownership of the slot.
 
+`GET /api/job-cards/:id/recovery-staff-candidates?limit=25&offset=0`
+(RESCUE-004/B fixed-appointment candidate preview)
+
+Authenticated, MANAGER/ADMIN only (`403 FORBIDDEN` before any JobCard lookup). Unknown and
+cross-organization jobs stay `404 JOB_CARD_NOT_FOUND`. The job must be a pre-start planned
+on-site card (`SALES_MEETING` / `PRODUCT_DELIVERY` in `NEW` or `ACCEPTED`) with a stored positive
+interval (`scheduled_at`, `scheduled_ends_at`, `scheduled_ends_at > scheduled_at`); otherwise
+`409 JOB_NOT_EDITABLE`. "Pre-start" is the lifecycle state, not a wall-clock check: a passed
+stored start still lists candidates (the existing `PATCH` past-start acknowledgement applies
+when a change is actually committed). The response lists active assignable same-organization
+`STAFF` only — never the current assignee, management roles, inactive Staff or another
+organization's Staff:
+
+```json
+{ "jobCardId": "uuid", "jobVersion": 7,
+  "scheduledAt": "2026-11-30T11:00:00.000Z",
+  "scheduledEndsAt": "2026-11-30T12:00:00.000Z",
+  "items": [ { "id": "uuid", "name": "Ayşe Kaya", "availability": "AVAILABLE" },
+             { "id": "uuid", "name": "Mehmet Demir", "availability": "CALENDAR_CONFLICT" } ],
+  "limit": 25, "offset": 0, "hasMore": false }
+```
+
+`availability` is projected from the canonical SCH-001 occupancy reader at the stored
+appointment: active on-site Jobs (including the RESCUE-004/A released reservation) and, only
+while the Calendar module is enabled, `ACTIVE` manual entries. It is a boolean; the conflicting
+record's id, title and path are never returned. Ordering is `AVAILABLE` first, then `name`, then
+`id`; `limit` (1–100, default 25) and `offset` page over that single order, so pages are stable
+and disjoint, and `hasMore` comes from one extra row. Any non-negative safe-integer `offset` is
+accepted; an offset beyond the result set — including one above `2147483647` — is an empty page
+with `hasMore: false`, never a server error. Preview only: the read writes nothing (no
+offer, activity, schedule revision, audit, notification or realtime event), `jobVersion` is the
+current row version, and the existing version-checked `PATCH` remains authoritative. No flag,
+migration, risk score or alternate-time suggestion is part of this slice (RESCUE-004/C/D).
+
 `GET /api/job-cards/assignment-offers/needs-action?limit&offset`
 
 Management only. Jobs still `NEW` whose latest offer is `DECLINED`, `RELEASED`, `EXPIRED`,

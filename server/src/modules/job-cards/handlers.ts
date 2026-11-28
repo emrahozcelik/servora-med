@@ -363,6 +363,12 @@ export function createJobCardHandlers(service: JobCardService) {
       ),
     listAssignmentOffersNeedingAction: async (request: FastifyRequest) =>
       service.listAssignmentOffersNeedingAction(actor(request), page(request.query, 25)),
+    // RESCUE-004/B: fixed-appointment candidate preview shares the same
+    // bounded pagination contract (limit/offset, default 25).
+    listRecoveryStaffCandidates: async (request: FastifyRequest<{ Params: Params }>) =>
+      service.listRecoveryStaffCandidates(
+        actor(request), uuidString(request.params.id, 'jobCardId'), page(request.query, 25),
+      ),
     // OVR-6 §6.2: the management unaccepted past-start list shares the
     // needs-action pagination contract (limit/offset, default 25).
     listUnacceptedPastStart: async (request: FastifyRequest) =>

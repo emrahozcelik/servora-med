@@ -26,6 +26,7 @@ import {
   assertCanReofferAssignment,
   assertCanAcceptAssignmentProposal,
   assertCanListAssignmentOffersNeedingAction,
+  assertCanListRecoveryStaffCandidates,
   assertCanListUnacceptedPastStart,
   assertCanEdit, assertCanEditDeliveryActualTime,
   assertCanEditMeetingResult,
@@ -175,6 +176,7 @@ import {
   type JobAssignmentOfferWithdrawReasonCode,
   type JobAssignmentOfferView,
   type NeedsActionAssignmentOfferItem,
+  type RecoveryStaffCandidatesResponse,
   type UnacceptedPastStartItem,
   type PastStartAcknowledgementInput,
   type ReofferAssignmentInput,
@@ -6081,6 +6083,59 @@ export class JobCardService {
       total: result.total,
       limit: page.limit,
       offset: page.offset,
+    };
+  }
+
+  /**
+   * RESCUE-004/B: management preview of Staff who could take the job's stored
+   * customer appointment. Read-only and preview-only — the version-checked
+   * PATCH (or a later recovery command) remains authoritative. Only a
+   * pre-start (`NEW` / `ACCEPTED`) planned on-site card with a positive stored
+   * interval can be reassigned at that same appointment; anything else is
+   * `409 JOB_NOT_EDITABLE`. Availability comes from the canonical occupancy
+   * reader with the optional Calendar contribution and the RESCUE-004/A
+   * released reservation. The current assignee is never a candidate.
+   */
+  async listRecoveryStaffCandidates(
+    actor: JobCardActor,
+    jobCardId: string,
+    page: PageQuery,
+  ): Promise<RecoveryStaffCandidatesResponse> {
+    assertCanListRecoveryStaffCandidates(actor);
+    const job = await this.repository.findJobCard(actor.organizationId, jobCardId);
+    if (!job) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+    const scheduledAt = job.scheduledAt;
+    const scheduledEndsAt = job.scheduledEndsAt;
+    if (!isOnSiteJobType(job.type)
+      || (job.status !== 'NEW' && job.status !== 'ACCEPTED')
+      || scheduledAt === null
+      || scheduledEndsAt === null
+      || !hasValidPlannedInterval(job.type, scheduledAt, scheduledEndsAt)) {
+      throw new AppError(
+        'JOB_NOT_EDITABLE',
+        409,
+        'Bu iş için sabit randevulu personel adayları listelenemez.',
+      );
+    }
+    const candidates = await this.repository.listRecoveryStaffCandidates({
+      organizationId: actor.organizationId,
+      excludeUserId: job.assignedTo,
+      startsAt: scheduledAt,
+      endsAt: scheduledEndsAt,
+      excludeJobCardId: job.id,
+      includeCalendarEvents: this.calendar.enabled,
+      limit: page.limit,
+      offset: page.offset,
+    });
+    return {
+      jobCardId: job.id,
+      jobVersion: job.version,
+      scheduledAt,
+      scheduledEndsAt,
+      items: candidates.items,
+      limit: page.limit,
+      offset: page.offset,
+      hasMore: candidates.hasMore,
     };
   }
 

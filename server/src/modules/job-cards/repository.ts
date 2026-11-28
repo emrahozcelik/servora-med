@@ -3,7 +3,11 @@ import { PostgresSaleReader, type SaleReadPort } from './sale-reader.js';
 import { PostgresSaleTransaction, selectSaleSubmission, type SaleTransaction, type SaleSubmissionSnapshot } from './sale-repository.js';
 import { FREQUENCY_ENGAGEMENT_KINDS, type CustomerVisitDuplicateInput, type CustomerVisitDuplicate } from './customer-schedule.js';
 import { canonicalScheduledDurationMs } from './job-card-duration.js';
-import { findStaffOccupancyConflicts, listStaffOccupiedIntervals } from './occupancy.js';
+import {
+  findStaffOccupancyConflicts,
+  listStaffOccupiedIntervals,
+  staffOccupancyConflictExistsSql,
+} from './occupancy.js';
 import {
   ACTIVE_JOB_CARD_STATUSES,
   FOLLOW_UP_CYCLE_END_REASONS,
@@ -47,6 +51,7 @@ import {
   type UnsuccessfulVisitReasonCode,
   type ReferenceContact,
   type ReferenceCustomer,
+  type RecoveryStaffCandidate,
   type RelatedIdentity,
 } from './types.js';
 import {
@@ -1841,6 +1846,22 @@ export interface JobCardRepository extends SubmissionReader {
     closedCounts: JobCardBoard['closedCounts'];
   }>;
   findJobCard(organizationId: string, jobCardId: string): Promise<JobCard | null>;
+  /**
+   * RESCUE-004/B: one bounded, availability-ordered page of active assignable
+   * same-organization Staff (current assignee excluded) at the stored interval.
+   * Uses the canonical SCH-001 occupancy projection; `hasMore` comes from one
+   * extra row, so no unbounded count or preload is needed.
+   */
+  listRecoveryStaffCandidates(input: {
+    organizationId: string;
+    excludeUserId: string;
+    startsAt: string;
+    endsAt: string;
+    excludeJobCardId: string;
+    includeCalendarEvents: boolean;
+    limit: number;
+    offset: number;
+  }): Promise<{ items: RecoveryStaffCandidate[]; hasMore: boolean }>;
   findJobCardDetail(organizationId: string, jobCardId: string): Promise<PersistedJobCardDetail | null>;
   /** Advisory lock-free mirror of the transactional active child guard. */
   hasActiveFollowUpChildren(organizationId: string, sourceJobCardId: string): Promise<boolean>;
@@ -6017,6 +6038,58 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
        FROM job_cards WHERE organization_id = $1 AND id = $2`, [organizationId, jobCardId],
     );
     return result.rows[0] ? mapJobCard(result.rows[0]) : null;
+  }
+
+  async listRecoveryStaffCandidates(input: {
+    organizationId: string;
+    excludeUserId: string;
+    startsAt: string;
+    endsAt: string;
+    excludeJobCardId: string;
+    includeCalendarEvents: boolean;
+    limit: number;
+    offset: number;
+  }) {
+    const result = await this.pool.query<{ id: string; name: string; busy: boolean }>(
+      `SELECT u.id, u.name,
+         ${staffOccupancyConflictExistsSql({
+           organizationParam: '$1',
+           userExpression: 'u.id',
+           startsAtParam: '$3',
+           endsAtParam: '$4',
+           excludeJobCardParam: '$5',
+           excludeCalendarEventParam: null,
+           includeCalendarEventsParam: '$6',
+         })} AS busy
+       FROM users u
+       WHERE u.organization_id = $1
+         AND u.role = 'STAFF'
+         AND u.is_active = TRUE
+         AND u.id <> $2
+       /* Boolean ASC sorts AVAILABLE (false) before CALENDAR_CONFLICT (true). */
+       ORDER BY busy ASC, u.name ASC, u.id ASC
+       /* The shared page() accepts any safe integer; OFFSET must be bigint so a
+          validated offset above 2147483647 stays an empty page, not SQL 22003. */
+       LIMIT $7::int OFFSET $8::bigint`,
+      [
+        input.organizationId,
+        input.excludeUserId,
+        input.startsAt,
+        input.endsAt,
+        input.excludeJobCardId,
+        input.includeCalendarEvents,
+        input.limit + 1,
+        input.offset,
+      ],
+    );
+    return {
+      items: result.rows.slice(0, input.limit).map((row): RecoveryStaffCandidate => ({
+        id: row.id,
+        name: row.name,
+        availability: row.busy ? 'CALENDAR_CONFLICT' : 'AVAILABLE',
+      })),
+      hasMore: result.rows.length > input.limit,
+    };
   }
 
   async findJobCardDetail(organizationId: string, jobCardId: string) {

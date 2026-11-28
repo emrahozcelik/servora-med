@@ -325,6 +325,40 @@ export type NeedsActionAssignmentOfferItem = {
 };
 
 /**
+ * RESCUE-004/B: whether an active assignable Staff member is free at the job's
+ * stored customer appointment. Occupancy is the canonical SCH-001 definition
+ * (including the optional Calendar contribution and the RESCUE-004/A released
+ * reservation); the conflicting record itself is never exposed.
+ */
+export const RECOVERY_STAFF_CANDIDATE_AVAILABILITIES = [
+  'AVAILABLE',
+  'CALENDAR_CONFLICT',
+] as const;
+export type RecoveryStaffCandidateAvailability =
+  (typeof RECOVERY_STAFF_CANDIDATE_AVAILABILITIES)[number];
+
+export type RecoveryStaffCandidate = {
+  id: string;
+  name: string;
+  availability: RecoveryStaffCandidateAvailability;
+};
+
+/**
+ * RESCUE-004/B fixed-appointment candidate preview. Preview-only: the existing
+ * version-checked PATCH (or a later recovery command) stays authoritative.
+ */
+export type RecoveryStaffCandidatesResponse = {
+  jobCardId: string;
+  jobVersion: number;
+  scheduledAt: string;
+  scheduledEndsAt: string;
+  items: RecoveryStaffCandidate[];
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+};
+
+/**
  * OVR-6 §6.2: one management unaccepted past-start row. A job that JOB-010
  * does not own, listed at read time with its elapsed planned-start age.
  */

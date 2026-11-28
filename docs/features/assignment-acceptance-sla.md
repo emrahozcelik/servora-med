@@ -993,6 +993,44 @@ through authorized commands; never auto-edit customer appointments, the job,
 its assignee or history. Turning the optional Calendar or assignment window
 off does not erase the recorded refusal or restore ownership of the slot.
 
+### Fixed-appointment Staff candidates (RESCUE-004/B)
+
+`GET /api/job-cards/:id/recovery-staff-candidates?limit=25&offset=0` is the
+read-only management preview behind "reassign at the same appointment".
+MANAGER/ADMIN only (`403 FORBIDDEN` before any JobCard lookup); unknown and
+other-organization jobs stay `404 JOB_CARD_NOT_FOUND`. The job must be a
+pre-start planned on-site card (`SALES_MEETING` / `PRODUCT_DELIVERY` in `NEW`
+or `ACCEPTED`) with a stored positive interval (`scheduled_at`,
+`scheduled_ends_at`, `scheduled_ends_at > scheduled_at`); anything else —
+`GENERAL_TASK`, `IN_PROGRESS` and later, terminal cards, or a legacy START_ONLY
+row with no `scheduled_ends_at` — is `409 JOB_NOT_EDITABLE`, because there is no
+fixed appointment to keep. "Pre-start" is the lifecycle state, not a wall-clock
+check: a passed stored start still lists candidates so management can use the
+existing past-start acknowledgement, while alternate-time search stays
+RESCUE-004/C.
+
+Candidates are active same-organization `STAFF` rows under the existing
+assignment eligibility rule; the current assignee, management roles, inactive
+Staff and other organizations never appear. `availability` is `AVAILABLE` or
+`CALENDAR_CONFLICT`, projected from the same occupancy predicates as the
+conflict reader (`occupancy.ts`): active on-site Jobs with the JOB-007 occupied
+end and the RESCUE-004/A released reservation, plus `ACTIVE` manual Calendar
+entries only while the Calendar module is enabled. Only the boolean is
+returned; the conflicting job/manual entry id, title, path or note is never
+exposed. Ordering is available first, then `name`, then `id`; `limit` (1–100,
+default 25) and `offset` page over that single order so pages are deterministic
+and disjoint, and `hasMore` is derived from one extra row instead of an
+unbounded preload. Any non-negative safe-integer `offset` is accepted; an offset
+beyond the result set, including one above `2147483647`, is an empty page with
+`hasMore: false`, never a server error.
+
+The endpoint is preview-only: `jobVersion` is the current row version and the
+read writes no offer, activity, schedule revision, audit, notification or
+realtime event. The existing version-checked `PATCH` and assignment-offer
+producers stay authoritative and re-check availability under their own locks.
+No flag, migration, risk ranking or alternate-time search is added; those
+remain RESCUE-004/C and RESCUE-004/D.
+
 ### Expiry worker
 
 `createAssignmentOfferExpiryWorker(repository, { now, pollIntervalMs,

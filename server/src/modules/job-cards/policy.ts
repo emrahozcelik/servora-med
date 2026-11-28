@@ -337,6 +337,15 @@ export function assertCanListAssignmentOffersNeedingAction(actor: JobCardActor) 
 }
 
 /**
+ * RESCUE-004/B: the fixed-appointment Staff candidate preview is management
+ * recovery context. STAFF is rejected with 403 before any job lookup, so the
+ * endpoint never becomes a second job-read path.
+ */
+export function assertCanListRecoveryStaffCandidates(actor: JobCardActor) {
+  if (!isManagementRole(actor.role)) forbidden();
+}
+
+/**
  * OVR-6 §6.2: the unaccepted past-start list is management-only for the same
  * reason as the needs-action list. STAFF is rejected with 403 before any
  * lookup, so the route never leaks whether the job exists.
