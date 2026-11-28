@@ -277,6 +277,40 @@ function buildScenarioJob(scenario = 'change-request') {
           reasonText: 'Klinik ek cihaz kapsamının açıklamasını istedi.',
         },
       };
+    case 'general-task-reassign':
+      return {
+        ...baseJob,
+        type: 'GENERAL_TASK',
+        title: 'Anadolu Dental Polikliniği evrak takibi',
+        customerId: null,
+        customer: null,
+        scheduledAt: null,
+        scheduledEndsAt: null,
+        dueDate: '2026-12-05',
+        status: 'NEW',
+        changeRequest: null,
+        workflowContext: {
+          ...baseJob.workflowContext,
+          allowedActions: ['EDIT_JOB_FIELDS', 'VIEW_NOTES'],
+          lifecycle: { ...baseLifecycle, acceptedAt: null, acceptedBy: null },
+        },
+        assignmentOffer: makeOffer({ suggestedSolution: 'REASSIGN' }),
+      };
+    case 'start-only-reassign':
+      return {
+        ...baseJob,
+        type: 'PRODUCT_DELIVERY',
+        status: 'NEW',
+        scheduledAt: '2026-11-27T13:30:00.000Z',
+        scheduledEndsAt: null,
+        changeRequest: null,
+        workflowContext: {
+          ...baseJob.workflowContext,
+          allowedActions: ['EDIT_JOB_FIELDS', 'VIEW_NOTES'],
+          lifecycle: { ...baseLifecycle, acceptedAt: null, acceptedBy: null },
+        },
+        assignmentOffer: makeOffer({ suggestedSolution: 'REASSIGN' }),
+      };
     default:
       throw new Error(`Unknown scenario: ${scenario}`);
   }
@@ -378,6 +412,9 @@ async function openCase(browser, url, options) {
       candidateRequests.push({ limit, offset });
 
       const mode = options.candidatesMode ?? 'default';
+      if (mode === 'error-no-fallback') {
+        return send({ error: 'Aday listesi geçici olarak alınamadı.' }, 500);
+      }
       if (mode === 'loading-error-retry') {
         if (candidateCallCount === 1) {
           await currentGate;
@@ -1690,6 +1727,91 @@ async function runDecisionInteractions(browser, url) {
       patch: mutations[1].body,
     };
     await context.close();
+  }
+
+  // 13. RESCUE-004/B legacy listStaff -> PATCH lane (GENERAL_TASK, historical START_ONLY) and error non-fallback
+  {
+    for (const [key, scenario, captureName] of [
+      ['generalTask', 'general-task-reassign', 'recovery-keep-time-general-task-390'],
+      ['startOnly', 'start-only-reassign', 'recovery-keep-time-start-only-390'],
+    ]) {
+      const test = await openCase(browser, url, { width: 390, height: 844, scenario });
+      const { page, context, mutations, errors, unexpected } = test;
+      const drawer = await openDrawer(page);
+      const fields = drawer.locator('[data-recovery-fields="REASSIGN_KEEP_TIME"]');
+      const select = fields.getByRole('combobox', { name: 'Yeni sorumlu personel' });
+      await select.waitFor();
+      assert.equal(test.candidateRequests.length, 0);
+      assert.equal(test.availableSlotRequests.length, 0);
+      assert.equal(test.staffRequests.length, 1);
+      assert.equal(await drawer.locator('.available-slots-notice').count(), 0);
+      assert.equal(await fields.locator('[data-recovery-conflict-note="true"]').count(), 0);
+      assert.equal(await fields.locator('[data-recovery-no-availability="true"]').count(), 0);
+      const opts = await select.locator('option').evaluateAll((list) =>
+        list.map((o) => ({ value: o.value, text: o.textContent, disabled: o.disabled })),
+      );
+      assert.deepEqual(opts, [
+        { value: '', text: 'Personel seçin', disabled: false },
+        { value: successor.id, text: successor.name, disabled: false },
+      ]);
+
+      await drawer.locator('[data-recovery-submit="true"]').click();
+      await fields.getByText('Yeni sorumlu personel seçin.').waitFor();
+      assert.equal(await select.getAttribute('aria-invalid'), 'true');
+      assert.equal(await select.evaluate((el) => el === document.activeElement), true);
+
+      await select.selectOption(successor.id);
+      assert.equal(await select.getAttribute('aria-invalid'), 'false');
+      await capture(page, captureName);
+
+      await drawer.locator('[data-recovery-submit="true"]').click();
+      await page.locator('[data-job-detail-section="feedback"]').getByText(/Sorumlu personel güncellendi\./).waitFor();
+      assert.equal(test.candidateRequests.length, 0);
+      assert.equal(test.availableSlotRequests.length, 0);
+      assert.equal(mutations.length, 1);
+      assert.deepEqual(mutations[0].body, { expectedVersion: 4, assignedTo: successor.id });
+      assert.deepEqual(errors, []);
+      assert.deepEqual(unexpected, []);
+      results[`legacyKeepTime_${key}`] = {
+        candidateRequests: test.candidateRequests.length,
+        staffRequests: test.staffRequests.length,
+        availableSlotRequests: test.availableSlotRequests.length,
+        patch: mutations[0].body,
+      };
+      await context.close();
+    }
+
+    // Eligible scheduled endpoint error must NOT fall back to listStaff even after visiting REASSIGN_AND_RESCHEDULE
+    const noFallbackTest = await openCase(browser, url, {
+      width: 390,
+      height: 844,
+      scenario: 'assignment-reassign',
+      candidatesMode: 'error-no-fallback',
+    });
+    const drawer = await openDrawer(noFallbackTest.page);
+    const fields = drawer.locator('[data-recovery-fields="REASSIGN_KEEP_TIME"]');
+    await fields.getByText('Personel adayları yüklenemedi.').waitFor();
+    assert.equal(noFallbackTest.staffRequests.length, 0);
+    assert.equal(await drawer.locator('[data-recovery-submit="true"]').isDisabled(), true);
+
+    await drawer.locator('[data-recovery-decision="REASSIGN_AND_RESCHEDULE"]').click();
+    await drawer.locator('[data-recovery-fields="REASSIGN_AND_RESCHEDULE"] select[name="assignedTo"]').waitFor();
+    assert.equal(noFallbackTest.staffRequests.length, 1);
+
+    await drawer.locator('[data-recovery-decision="REASSIGN_KEEP_TIME"]').click();
+    await fields.getByText('Personel adayları yüklenemedi.').waitFor();
+    assert.equal(await fields.locator('select[name="assignedTo"]').count(), 0);
+    assert.equal(await drawer.locator('[data-recovery-submit="true"]').isDisabled(), true);
+    assert.equal(noFallbackTest.staffRequests.length, 1);
+    assert.deepEqual(noFallbackTest.errors, []);
+    assert.deepEqual(noFallbackTest.unexpected, []);
+    results.eligibleErrorNoFallback = {
+      candidateRequests: noFallbackTest.candidateRequests.length,
+      staffRequestsBeforeSwitch: 0,
+      staffRequestsAfterSwitchBack: noFallbackTest.staffRequests.length,
+      submitDisabled: true,
+    };
+    await noFallbackTest.context.close();
   }
 
   return results;

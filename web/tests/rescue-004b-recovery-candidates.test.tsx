@@ -709,26 +709,52 @@ describe('RESCUE-004/B ManagerRecoveryDrawer REASSIGN_KEEP_TIME candidate flow',
     );
   });
 
-  it('syncs error on interacted blur back to empty, catches stale version on load-more, and supports unscheduled GENERAL_TASK candidates', async () => {
+  it('syncs error on interacted blur back to empty, catches stale version on load-more, and supports ACCEPTED pre-start scheduled SALES_MEETING candidates', async () => {
     const job = makeJob({
-      type: 'GENERAL_TASK',
-      scheduledAt: null,
-      scheduledEndsAt: null,
-      dueDate: '2026-12-05',
-      assignmentOffer: makeOffer({ suggestedSolution: 'REASSIGN' }),
+      type: 'SALES_MEETING',
+      engagementKind: 'CUSTOMER_VISIT',
+      status: 'ACCEPTED',
+      scheduledAt: FUTURE_START,
+      scheduledEndsAt: FUTURE_END,
+      assignmentOffer: null,
+      changeRequest: {
+        id: 'cr-1',
+        reasonCode: 'OTHER',
+        reasonText: 'Başka personel devralsın.',
+        requestedAt: '2026-11-28T08:00:00.000Z',
+        requestedBy: { id: 'staff-1', name: 'Ayşe Personel' },
+      },
+      workflowContext: {
+        ...workflowContext,
+        allowedCommands: ['START', 'CANCEL'],
+        allowedActions: ['EDIT_JOB_FIELDS', 'VIEW_NOTES', 'RESOLVE_CHANGE_REQUEST'],
+        lifecycle: {
+          ...workflowContext.lifecycle,
+          acceptedAt: '2026-11-28T07:30:00.000Z',
+          acceptedBy: { id: 'staff-1', name: 'Ayşe Personel' },
+          startedAt: null,
+        },
+        submissionReadiness: null,
+      },
     });
     const loadCandidatesFn = vi
       .fn()
       .mockResolvedValueOnce(
         makeCandidatePage(
           [{ id: 'staff-2', name: 'Mehmet Personel', availability: 'AVAILABLE' }],
-          { scheduledAt: null, scheduledEndsAt: null, hasMore: true },
+          { scheduledAt: FUTURE_START, scheduledEndsAt: FUTURE_END, hasMore: true },
         ),
       )
       .mockResolvedValueOnce(
         makeCandidatePage(
           [{ id: 'staff-4', name: 'Zeynep Personel', availability: 'AVAILABLE' }],
-          { jobVersion: 4, scheduledAt: null, scheduledEndsAt: null, offset: 25, hasMore: false },
+          {
+            jobVersion: 4,
+            scheduledAt: FUTURE_START,
+            scheduledEndsAt: FUTURE_END,
+            offset: 25,
+            hasMore: false,
+          },
         ),
       );
 
@@ -793,6 +819,383 @@ describe('RESCUE-004/B ManagerRecoveryDrawer REASSIGN_KEEP_TIME candidate flow',
       'İş başka bir işlemle güncellendi.',
     );
     expect(host.textContent).toContain('En güncel bilgileri yükle');
+  });
+
+  it('does not fall back to listStaff when eligible candidate endpoint errors even after REASSIGN_AND_RESCHEDULE loaded staff', async () => {
+    const job = makeJob();
+    const loadStaffFn = vi.fn().mockResolvedValue(staffList);
+    const loadCandidatesFn = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Sunucu geçici hatası'))
+      .mockResolvedValueOnce(
+        makeCandidatePage([{ id: 'staff-2', name: 'Mehmet Personel', availability: 'AVAILABLE' }]),
+      );
+
+    await act(async () => {
+      root.render(
+        <ManagerRecoverySection
+          job={job}
+          user={managerUser}
+          onCommitted={vi.fn().mockResolvedValue(undefined)}
+          onActionStart={vi.fn()}
+          onRefresh={vi.fn().mockResolvedValue(true)}
+          onUnknownOutcome={vi.fn()}
+          onReassigned={vi.fn()}
+          onChanged={vi.fn()}
+          loadStaffFn={loadStaffFn}
+          loadCandidatesFn={loadCandidatesFn}
+        />,
+      );
+    });
+    await settle();
+
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await settle();
+
+    // Initial error on candidate endpoint -> never calls listStaff, submit stays disabled
+    expect(loadCandidatesFn).toHaveBeenCalledTimes(1);
+    expect(loadStaffFn).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-recovery-fields="REASSIGN_KEEP_TIME"] [role="alert"]')?.textContent).toContain(
+      'Personel adayları yüklenemedi.',
+    );
+    expect(host.querySelector<HTMLButtonElement>('[data-recovery-submit="true"]')?.disabled).toBe(true);
+
+    // Switch to REASSIGN_AND_RESCHEDULE (populates staffLoad), then switch back to REASSIGN_KEEP_TIME
+    await act(async () => {
+      host.querySelector<HTMLInputElement>('input[value="REASSIGN_AND_RESCHEDULE"]')!.click();
+    });
+    await settle();
+    expect(loadStaffFn).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      host.querySelector<HTMLInputElement>('input[value="REASSIGN_KEEP_TIME"]')!.click();
+    });
+    await settle();
+
+    // Still shows candidate error (never falls back to populated staffLoad) and retries candidate endpoint
+    const fields = host.querySelector('[data-recovery-fields="REASSIGN_KEEP_TIME"]')!;
+    expect(fields.querySelector('select[name="assignedTo"]')).toBeNull();
+    expect(fields.querySelector('[role="alert"]')?.textContent).toContain('Personel adayları yüklenemedi.');
+    expect(host.querySelector<HTMLButtonElement>('[data-recovery-submit="true"]')?.disabled).toBe(true);
+
+    const retryBtn = Array.from(fields.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Tekrar dene'),
+    )!;
+    await act(async () => {
+      retryBtn.click();
+    });
+    await settle();
+    expect(loadCandidatesFn).toHaveBeenCalledTimes(2);
+    expect(loadStaffFn).toHaveBeenCalledTimes(1);
+    expect(fields.querySelector('select[name="assignedTo"]')).not.toBeNull();
+  });
+
+  it('preserves listStaff -> PATCH flow with no candidate call and no availability claim for GENERAL_TASK', async () => {
+    const job = makeJob({
+      type: 'GENERAL_TASK',
+      title: 'Klinik Evrak Takibi',
+      customerId: null,
+      customer: null,
+      scheduledAt: null,
+      scheduledEndsAt: null,
+      dueDate: '2026-12-05',
+      assignmentOffer: null,
+      changeRequest: {
+        id: 'cr-gt',
+        reasonCode: 'OTHER',
+        reasonText: 'Başka arkadaş takip edebilir.',
+        requestedAt: '2026-11-28T08:00:00.000Z',
+        requestedBy: { id: 'staff-1', name: 'Ayşe Personel' },
+      },
+      workflowContext: {
+        ...workflowContext,
+        allowedCommands: ['CANCEL'],
+        allowedActions: ['EDIT_JOB_FIELDS', 'VIEW_NOTES', 'RESOLVE_CHANGE_REQUEST'],
+        lifecycle: {
+          ...workflowContext.lifecycle,
+          acceptedAt: null,
+          acceptedBy: null,
+          startedAt: null,
+        },
+        submissionReadiness: null,
+      },
+    });
+    const patchedBodies: Array<Record<string, unknown>> = [];
+    let staffCalls = 0;
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = withoutSaleCapability(String(input));
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.endsWith('/api/notifications/read-by-entity')) return json({});
+      if (url.includes('/notes?')) return json({ items: [], total: 0, limit: 25, offset: 0, nextCursor: null });
+      if (url.includes('/activity?')) return json({ items: [], total: 0, limit: 50, offset: 0 });
+      if (url.includes('/submission-lateness')) return json({ open: null });
+      if (url.includes('/overdue-incidents')) return json({ items: [], total: 0, limit: 25, offset: 0 });
+      if (url.includes('/follow-ups')) return json({ items: [], total: 0, limit: 25, offset: 0 });
+      if (url.includes('/recovery-staff-candidates') || url === '/api/job-cards/available-slots') {
+        throw new Error(`Forbidden availability lookup for GENERAL_TASK: ${url}`);
+      }
+      if (method === 'GET' && url.startsWith('/api/staff?')) {
+        staffCalls += 1;
+        return json(staffList);
+      }
+      if (method === 'PATCH' && url === '/api/job-cards/job-1') {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        patchedBodies.push(body);
+        return json({
+          ...job,
+          version: 4,
+          assignedTo: 'staff-2',
+          assignee: { id: 'staff-2', name: 'Mehmet Personel' },
+          assignmentOffer: null,
+        });
+      }
+      if (method === 'GET' && (url.split('?')[0] ?? url) === '/api/job-cards/job-1') {
+        return json(
+          patchedBodies.length > 0
+            ? {
+                ...job,
+                version: 4,
+                assignedTo: 'staff-2',
+                assignee: { id: 'staff-2', name: 'Mehmet Personel' },
+                assignmentOffer: null,
+              }
+            : job,
+        );
+      }
+      throw new Error(`Unexpected ${method} ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await act(async () => {
+      root.render(
+        <JobDetailScreen
+          jobId="job-1"
+          user={managerUser}
+          onBack={() => {}}
+          onChanged={() => {}}
+        />,
+      );
+    });
+    await settle();
+
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await settle();
+
+    expect(staffCalls).toBe(1);
+    const fields = host.querySelector('[data-recovery-fields="REASSIGN_KEEP_TIME"]')!;
+    const select = fields.querySelector<HTMLSelectElement>('select[name="assignedTo"]')!;
+    expect(select).not.toBeNull();
+    expect(host.querySelector('.available-slots-notice')).toBeNull();
+    expect(fields.querySelector('[data-recovery-conflict-note="true"]')).toBeNull();
+    expect(fields.querySelector('[data-recovery-no-availability="true"]')).toBeNull();
+    expect(fields.textContent).not.toContain('Takvim çakışması');
+    expect(fields.textContent).toContain('Planlanmadı');
+
+    expect(Array.from(select.querySelectorAll('option')).map((o) => ({
+      value: o.value,
+      text: o.textContent,
+      disabled: o.disabled,
+    }))).toEqual([
+      { value: '', text: 'Personel seçin', disabled: false },
+      { value: 'staff-2', text: 'Mehmet Personel', disabled: false },
+    ]);
+
+    // Invalid submit focuses legacy select and sets aria-invalid + aria-describedby
+    const form = host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]')!;
+    await act(async () => {
+      form.requestSubmit();
+    });
+    await settle();
+    expect(select.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(select);
+    expect(patchedBodies).toHaveLength(0);
+
+    await act(async () => {
+      selectValue(select, 'staff-2');
+    });
+    await settle();
+    expect(select.getAttribute('aria-invalid')).toBe('false');
+    expect(host.querySelector('[data-recovery-preview="REASSIGN_KEEP_TIME"]')?.textContent).toContain(
+      'Mehmet Personel kişisine devredilecek.',
+    );
+
+    await act(async () => {
+      form.requestSubmit();
+    });
+    await settle();
+
+    expect(patchedBodies).toEqual([{ expectedVersion: 3, assignedTo: 'staff-2' }]);
+    const feedback = host.querySelector('[data-job-detail-section="feedback"]');
+    expect(feedback?.classList.contains('detail-feedback-confirmed')).toBe(true);
+    expect(feedback?.textContent?.trim()).toBe('Sorumlu personel güncellendi.');
+  });
+
+  it('preserves listStaff -> PATCH flow with no candidate call and no availability claim for historical START_ONLY and unscheduled on-site jobs', async () => {
+    const startOnlyJob = makeJob({
+      type: 'PRODUCT_DELIVERY',
+      status: 'NEW',
+      scheduledAt: FUTURE_START,
+      scheduledEndsAt: null,
+      assignmentOffer: makeOffer({ suggestedSolution: 'REASSIGN' }),
+    });
+    const patchedBodies: Array<Record<string, unknown>> = [];
+    const loadCandidatesFn = vi.fn();
+    let staffAttempt = 0;
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = withoutSaleCapability(String(input));
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.includes('/recovery-staff-candidates') || url === '/api/job-cards/available-slots') {
+        throw new Error(`Forbidden availability lookup for START_ONLY: ${url}`);
+      }
+      if (method === 'PATCH' && url === '/api/job-cards/job-1') {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        patchedBodies.push(body);
+        if (patchedBodies.length === 1) {
+          return json({ error: 'Seçilen personelin bu saatte başka randevusu var.', code: 'CALENDAR_CONFLICT' }, 409);
+        }
+        return json({
+          ...startOnlyJob,
+          version: 4,
+          assignedTo: 'staff-2',
+          assignee: { id: 'staff-2', name: 'Mehmet Personel' },
+          assignmentOffer: {
+            ...makeOffer(),
+            id: 'offer-2',
+            state: 'OPEN',
+            assignee: { id: 'staff-2', name: 'Mehmet Personel' },
+            closedAt: null,
+            closeReason: null,
+            closeText: null,
+            suggestedSolution: null,
+          },
+        });
+      }
+      throw new Error(`Unexpected ${method} ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const loadStaffFn = vi.fn(async () => {
+      staffAttempt += 1;
+      if (staffAttempt === 1) throw new Error('Staff listesi geçici hatası');
+      return staffList;
+    });
+    const onCommitted = vi.fn().mockResolvedValue(undefined);
+
+    await act(async () => {
+      root.render(
+        <ManagerRecoverySection
+          job={startOnlyJob}
+          user={managerUser}
+          onCommitted={onCommitted}
+          onActionStart={vi.fn()}
+          onRefresh={vi.fn().mockResolvedValue(true)}
+          onUnknownOutcome={vi.fn()}
+          onReassigned={vi.fn()}
+          onChanged={vi.fn()}
+          loadStaffFn={loadStaffFn}
+          loadCandidatesFn={loadCandidatesFn}
+        />,
+      );
+    });
+    await settle();
+
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await settle();
+
+    expect(loadCandidatesFn).not.toHaveBeenCalled();
+    expect(loadStaffFn).toHaveBeenCalledTimes(1);
+    const fields = host.querySelector('[data-recovery-fields="REASSIGN_KEEP_TIME"]')!;
+    expect(fields.querySelector('[role="alert"]')?.textContent).toContain('Personel listesi yüklenemedi.');
+
+    const retryBtn = Array.from(fields.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Tekrar dene'),
+    )!;
+    await act(async () => {
+      retryBtn.click();
+    });
+    await settle();
+
+    expect(loadStaffFn).toHaveBeenCalledTimes(2);
+    expect(loadCandidatesFn).not.toHaveBeenCalled();
+    expect(host.querySelector('.available-slots-notice')).toBeNull();
+    expect(fields.textContent).not.toContain('Takvim çakışması');
+
+    const select = fields.querySelector<HTMLSelectElement>('select[name="assignedTo"]')!;
+    await act(async () => {
+      selectValue(select, 'staff-2');
+    });
+    await settle();
+
+    // 409 CALENDAR_CONFLICT on PATCH preserves draft in legacy lane
+    const form = host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]')!;
+    await act(async () => {
+      form.requestSubmit();
+    });
+    await settle();
+    expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain(
+      'Seçilen personelin bu saatte başka randevusu var.',
+    );
+    expect(select.value).toBe('staff-2');
+
+    // Retry submit succeeds with same PATCH shape and conditional offer receipt
+    await act(async () => {
+      form.requestSubmit();
+    });
+    await settle();
+
+    expect(patchedBodies).toEqual([
+      { expectedVersion: 3, assignedTo: 'staff-2' },
+      { expectedVersion: 3, assignedTo: 'staff-2' },
+    ]);
+    expect(onCommitted).toHaveBeenCalledWith(
+      'Sorumlu personel güncellendi. Mehmet Personel için yeni atama teklifi açıldı. Personelin yanıtı bekleniyor.',
+    );
+    expect(loadCandidatesFn).not.toHaveBeenCalled();
+
+    // Unscheduled on-site SALES_MEETING (plannedIntervalShape === 'MISSING') also stays on legacy listStaff lane
+    const unscheduledMeeting = makeJob({
+      type: 'SALES_MEETING',
+      engagementKind: 'CUSTOMER_VISIT',
+      status: 'NEW',
+      scheduledAt: null,
+      scheduledEndsAt: null,
+      assignmentOffer: makeOffer({ suggestedSolution: 'REASSIGN' }),
+    });
+    await act(async () => {
+      root.render(
+        <ManagerRecoverySection
+          job={unscheduledMeeting}
+          user={managerUser}
+          onCommitted={vi.fn().mockResolvedValue(undefined)}
+          onActionStart={vi.fn()}
+          onRefresh={vi.fn().mockResolvedValue(true)}
+          onUnknownOutcome={vi.fn()}
+          onReassigned={vi.fn()}
+          onChanged={vi.fn()}
+          loadStaffFn={loadStaffFn}
+          loadCandidatesFn={loadCandidatesFn}
+        />,
+      );
+    });
+    await settle();
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await settle();
+    await act(async () => {
+      host.querySelector<HTMLInputElement>('input[value="REASSIGN_KEEP_TIME"]')!.click();
+    });
+    await settle();
+    expect(loadCandidatesFn).not.toHaveBeenCalled();
+    expect(loadStaffFn).toHaveBeenCalledTimes(3);
   });
 
   it('preserves draft on 409 CALENDAR_CONFLICT during PATCH and keeps REASSIGN_AND_RESCHEDULE on listStaff + AvailableSlotsNotice', async () => {

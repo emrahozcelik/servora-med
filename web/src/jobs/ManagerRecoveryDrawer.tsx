@@ -41,6 +41,7 @@ import {
   deriveJobWorkflowPresentation,
   isFollowUpVisit,
 } from './job-workflow-presentation';
+import { plannedIntervalShape } from './job-schedule-integrity';
 import {
   acceptAssignmentProposal,
   cancelJobCard,
@@ -430,9 +431,22 @@ export function ManagerRecoveryDrawer({
     || (job.assignmentOffer?.id ?? null) !== (reviewedJob.assignmentOffer?.id ?? null);
   const blocked = stale || refreshRequired;
 
-  // Load active staff when needed (for REASSIGN_AND_RESCHEDULE).
-  const needsStaffList = selectedDecision === 'REASSIGN_AND_RESCHEDULE';
-  const needsRecoveryCandidates = selectedDecision === 'REASSIGN_KEEP_TIME';
+  // Gate the candidate endpoint strictly to pre-start on-site jobs with a positive stored interval.
+  // GENERAL_TASK, historical START_ONLY, and unscheduled jobs stay on listStaff -> PATCH without availability claims.
+  const isPreStart = reviewedJob.status === 'NEW' || reviewedJob.status === 'ACCEPTED';
+  const useRecoveryCandidatesLane =
+    selectedDecision === 'REASSIGN_KEEP_TIME'
+    && isPreStart
+    && plannedIntervalShape({
+      type: reviewedJob.type,
+      scheduledAt: reviewedJob.scheduledAt,
+      scheduledEndsAt: reviewedJob.scheduledEndsAt,
+    }) === 'VALID';
+  const needsRecoveryCandidates = useRecoveryCandidatesLane;
+  const needsLegacyKeepTimeStaff =
+    selectedDecision === 'REASSIGN_KEEP_TIME' && !useRecoveryCandidatesLane;
+  const needsStaffList =
+    selectedDecision === 'REASSIGN_AND_RESCHEDULE' || needsLegacyKeepTimeStaff;
 
   useEffect(() => {
     if (!active || !needsStaffList) return;
@@ -660,7 +674,9 @@ export function ManagerRecoveryDrawer({
 
   const selectedTransferStaffName =
     selectedDecision === 'REASSIGN_KEEP_TIME'
-      ? availableCandidates.find((c) => c.id === reassignKeepStaffId)?.name ?? null
+      ? useRecoveryCandidatesLane
+        ? availableCandidates.find((c) => c.id === reassignKeepStaffId)?.name ?? null
+        : eligibleStaff.find((s) => s.user.id === reassignKeepStaffId)?.user.name ?? null
       : selectedDecision === 'REASSIGN_AND_RESCHEDULE'
         ? eligibleStaff.find((s) => s.user.id === transferStaffId)?.user.name ?? null
         : null;
@@ -1256,10 +1272,14 @@ export function ManagerRecoveryDrawer({
         }
         break;
       case 'REASSIGN_KEEP_TIME':
-        if (
-          candidateLoad.kind !== 'ready'
-          || !availableCandidates.some((candidate) => candidate.id === reassignKeepStaffId)
-        ) {
+        if (useRecoveryCandidatesLane) {
+          if (
+            candidateLoad.kind !== 'ready'
+            || !availableCandidates.some((candidate) => candidate.id === reassignKeepStaffId)
+          ) {
+            next.staff = 'Yeni sorumlu personel seçin.';
+          }
+        } else if (!eligibleStaff.some((p) => p.user.id === reassignKeepStaffId)) {
           next.staff = 'Yeni sorumlu personel seçin.';
         }
         break;
@@ -1709,132 +1729,176 @@ export function ManagerRecoveryDrawer({
                     </fieldset>
                   )}
 
-                  {selectedDecision === 'REASSIGN_KEEP_TIME' && (
-                    <fieldset className="manager-recovery-fieldset" disabled={pending || blocked}>
-                      <div className="field-group">
-                        <label
-                          htmlFor={candidateLoad.kind === 'ready' ? reassignKeepStaffDomId : undefined}
-                        >
-                          Yeni sorumlu personel
-                        </label>
-                        {(candidateLoad.kind === 'idle' || candidateLoad.kind === 'loading') && !blocked && (
-                          <p className="field-status" role="status">Uygun personel adayları yükleniyor…</p>
-                        )}
-                        {candidateLoad.kind === 'stale' && (
-                          <p className="form-help">
-                            İş bilgisi güncellendiği için aday listesi yenilenmelidir.
-                          </p>
-                        )}
-                        {candidateLoad.kind === 'error' && !blocked && (
-                          <div className="manager-recovery-candidate-retry">
-                            <p className="field-error" role="alert">Personel adayları yüklenemedi.</p>
-                            <button
-                              className="secondary-button compact-button"
-                              type="button"
-                              onClick={retryInitialCandidates}
-                            >
-                              Tekrar dene
-                            </button>
-                          </div>
-                        )}
-                        {candidateLoad.kind === 'ready' && (
-                          <>
-                            <select
-                              ref={reassignKeepStaffRef}
-                              id={reassignKeepStaffDomId}
-                              name="assignedTo"
-                              value={reassignKeepStaffId}
-                              required
-                              aria-invalid={errors.staff ? 'true' : 'false'}
-                              aria-describedby={errors.staff ? `${reassignKeepStaffDomId}-error` : undefined}
-                              onChange={(event) => {
-                                keepStaffInteractedRef.current = true;
-                                setReassignKeepStaffId(event.target.value);
-                                setErrors((prev) => ({ ...prev, staff: undefined }));
-                                setSubmitError('');
-                                clearIntentKey();
-                              }}
-                              onBlur={(event) => {
-                                if (isSelectUserInvalid(event.currentTarget, keepStaffInteractedRef.current)) {
-                                  setErrors((prev) => (
-                                    prev.staff ? prev : { ...prev, staff: 'Yeni sorumlu personel seçin.' }
-                                  ));
-                                }
-                              }}
-                            >
-                              <option value="">Personel seçin</option>
-                              {candidateItems.map((candidate) =>
-                                candidate.availability === 'CALENDAR_CONFLICT' ? (
-                                  <option key={candidate.id} value={candidate.id} disabled>
-                                    {`${candidate.name} (Takvim çakışması)`}
-                                  </option>
-                                ) : (
-                                  <option key={candidate.id} value={candidate.id}>
-                                    {candidate.name}
-                                  </option>
-                                ),
+                  {selectedDecision === 'REASSIGN_KEEP_TIME' && (() => {
+                    const keepTimeReady = useRecoveryCandidatesLane
+                      ? candidateLoad.kind === 'ready'
+                      : staffLoad.kind === 'ready';
+                    return (
+                      <fieldset className="manager-recovery-fieldset" disabled={pending || blocked}>
+                        <div className="field-group">
+                          <label htmlFor={keepTimeReady ? reassignKeepStaffDomId : undefined}>
+                            Yeni sorumlu personel
+                          </label>
+                          {useRecoveryCandidatesLane ? (
+                            <>
+                              {(candidateLoad.kind === 'idle' || candidateLoad.kind === 'loading') && !blocked && (
+                                <p className="field-status" role="status">Uygun personel adayları yükleniyor…</p>
                               )}
-                            </select>
-                            {errors.staff && (
-                              <p id={`${reassignKeepStaffDomId}-error`} className="field-error" role="alert">
-                                {errors.staff}
-                              </p>
-                            )}
-                            {candidateItems.length === 0 && !candidateLoad.hasMore && (
-                              <p className="form-help" role="status" data-recovery-candidates-empty="true">
-                                Aktif başka personel bulunmuyor.
-                              </p>
-                            )}
-                            {candidateItems.length > 0 && availableCandidates.length === 0 && (
-                              <p className="form-help" role="status" data-recovery-no-availability="true">
-                                {candidateLoad.hasMore
-                                  ? 'Yüklenen adayların bu zaman aralığında takvim çakışması var. Diğer adayları yükleyebilir veya zamanı değiştiren bir karar seçebilirsiniz.'
-                                  : 'Bu zaman aralığı için uygun personel bulunmuyor; tüm adayların takvim çakışması var. Zamanı değiştiren bir karar seçebilirsiniz.'}
-                              </p>
-                            )}
-                            {availableCandidates.length > 0 && conflictCandidates.length > 0 && (
-                              <p className="form-help" data-recovery-conflict-note="true">
-                                Takvim çakışması olan adaylar seçilemez.
-                              </p>
-                            )}
-                            {candidateLoad.loadMoreError && (
-                              <div className="manager-recovery-candidate-retry">
-                                <p className="field-error" role="alert">{candidateLoad.loadMoreError}</p>
-                                <button
-                                  className="secondary-button compact-button"
-                                  type="button"
-                                  disabled={pending || blocked}
-                                  onClick={loadMoreCandidates}
-                                >
-                                  Tekrar dene
-                                </button>
-                              </div>
-                            )}
-                            {candidateLoad.hasMore && (
-                              <div className="pagination-actions">
-                                <button
-                                  className="secondary-button compact-button"
-                                  type="button"
-                                  disabled={pending || blocked || candidateLoad.loadingMore}
-                                  aria-busy={candidateLoad.loadingMore ? true : undefined}
-                                  data-recovery-candidates-more="true"
-                                  onClick={loadMoreCandidates}
-                                >
-                                  {candidateLoad.loadingMore ? 'Yükleniyor…' : 'Daha fazla personel göster'}
-                                </button>
-                              </div>
-                            )}
-                          </>
-                        )}
-                      </div>
-                      <dl className="job-row-facts">
-                        <div>
-                          <dt>Korunan planlanan zaman</dt>
-                          <dd>{formatContextSchedule(reviewedJob)}</dd>
+                              {candidateLoad.kind === 'stale' && (
+                                <p className="form-help">
+                                  İş bilgisi güncellendiği için aday listesi yenilenmelidir.
+                                </p>
+                              )}
+                              {candidateLoad.kind === 'error' && !blocked && (
+                                <div className="manager-recovery-candidate-retry">
+                                  <p className="field-error" role="alert">Personel adayları yüklenemedi.</p>
+                                  <button
+                                    className="secondary-button compact-button"
+                                    type="button"
+                                    onClick={retryInitialCandidates}
+                                  >
+                                    Tekrar dene
+                                  </button>
+                                </div>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              {staffLoad.kind === 'loading' && (
+                                <p className="field-status" role="status">Aktif personel yükleniyor…</p>
+                              )}
+                              {staffLoad.kind === 'error' && (
+                                <div className="manager-recovery-candidate-retry">
+                                  <p className="field-error" role="alert">Personel listesi yüklenemedi.</p>
+                                  <button
+                                    className="secondary-button compact-button"
+                                    type="button"
+                                    onClick={() => {
+                                      setStaffLoad({ kind: 'loading' });
+                                      setStaffReloadKey((v) => v + 1);
+                                    }}
+                                  >
+                                    Tekrar dene
+                                  </button>
+                                </div>
+                              )}
+                            </>
+                          )}
+                          {keepTimeReady && (
+                            <>
+                              <select
+                                ref={reassignKeepStaffRef}
+                                id={reassignKeepStaffDomId}
+                                name="assignedTo"
+                                value={reassignKeepStaffId}
+                                required
+                                aria-invalid={errors.staff ? 'true' : 'false'}
+                                aria-describedby={errors.staff ? `${reassignKeepStaffDomId}-error` : undefined}
+                                onChange={(event) => {
+                                  keepStaffInteractedRef.current = true;
+                                  setReassignKeepStaffId(event.target.value);
+                                  setErrors((prev) => ({ ...prev, staff: undefined }));
+                                  setSubmitError('');
+                                  clearIntentKey();
+                                }}
+                                onBlur={(event) => {
+                                  if (isSelectUserInvalid(event.currentTarget, keepStaffInteractedRef.current)) {
+                                    setErrors((prev) => (
+                                      prev.staff ? prev : { ...prev, staff: 'Yeni sorumlu personel seçin.' }
+                                    ));
+                                  }
+                                }}
+                              >
+                                <option value="">Personel seçin</option>
+                                {useRecoveryCandidatesLane
+                                  ? candidateItems.map((candidate) =>
+                                      candidate.availability === 'CALENDAR_CONFLICT' ? (
+                                        <option key={candidate.id} value={candidate.id} disabled>
+                                          {`${candidate.name} (Takvim çakışması)`}
+                                        </option>
+                                      ) : (
+                                        <option key={candidate.id} value={candidate.id}>
+                                          {candidate.name}
+                                        </option>
+                                      ),
+                                    )
+                                  : eligibleStaff.map((profile) => (
+                                      <option key={profile.user.id} value={profile.user.id}>
+                                        {profile.user.name}
+                                      </option>
+                                    ))}
+                              </select>
+                              {errors.staff && (
+                                <p id={`${reassignKeepStaffDomId}-error`} className="field-error" role="alert">
+                                  {errors.staff}
+                                </p>
+                              )}
+                              {useRecoveryCandidatesLane ? (
+                                <>
+                                  {candidateItems.length === 0 && candidateLoad.kind === 'ready' && !candidateLoad.hasMore && (
+                                    <p className="form-help" role="status" data-recovery-candidates-empty="true">
+                                      Aktif başka personel bulunmuyor.
+                                    </p>
+                                  )}
+                                  {candidateItems.length > 0 && availableCandidates.length === 0 && (
+                                    <p className="form-help" role="status" data-recovery-no-availability="true">
+                                      {candidateLoad.kind === 'ready' && candidateLoad.hasMore
+                                        ? 'Yüklenen adayların bu zaman aralığında takvim çakışması var. Diğer adayları yükleyebilir veya zamanı değiştiren bir karar seçebilirsiniz.'
+                                        : 'Bu zaman aralığı için uygun personel bulunmuyor; tüm adayların takvim çakışması var. Zamanı değiştiren bir karar seçebilirsiniz.'}
+                                    </p>
+                                  )}
+                                  {availableCandidates.length > 0 && conflictCandidates.length > 0 && (
+                                    <p className="form-help" data-recovery-conflict-note="true">
+                                      Takvim çakışması olan adaylar seçilemez.
+                                    </p>
+                                  )}
+                                  {candidateLoad.kind === 'ready' && candidateLoad.loadMoreError && (
+                                    <div className="manager-recovery-candidate-retry">
+                                      <p className="field-error" role="alert">{candidateLoad.loadMoreError}</p>
+                                      <button
+                                        className="secondary-button compact-button"
+                                        type="button"
+                                        disabled={pending || blocked}
+                                        onClick={loadMoreCandidates}
+                                      >
+                                        Tekrar dene
+                                      </button>
+                                    </div>
+                                  )}
+                                  {candidateLoad.kind === 'ready' && candidateLoad.hasMore && (
+                                    <div className="pagination-actions">
+                                      <button
+                                        className="secondary-button compact-button"
+                                        type="button"
+                                        disabled={pending || blocked || candidateLoad.loadingMore}
+                                        aria-busy={candidateLoad.loadingMore ? true : undefined}
+                                        data-recovery-candidates-more="true"
+                                        onClick={loadMoreCandidates}
+                                      >
+                                        {candidateLoad.loadingMore ? 'Yükleniyor…' : 'Daha fazla personel göster'}
+                                      </button>
+                                    </div>
+                                  )}
+                                </>
+                              ) : (
+                                eligibleStaff.length === 0 && (
+                                  <p className="form-help" role="status" data-recovery-staff-empty="true">
+                                    Aktif başka personel bulunmuyor.
+                                  </p>
+                                )
+                              )}
+                            </>
+                          )}
                         </div>
-                      </dl>
-                    </fieldset>
-                  )}
+                        <dl className="job-row-facts">
+                          <div>
+                            <dt>Korunan planlanan zaman</dt>
+                            <dd>{formatContextSchedule(reviewedJob)}</dd>
+                          </div>
+                        </dl>
+                      </fieldset>
+                    );
+                  })()}
 
                   {selectedDecision === 'REASSIGN_AND_RESCHEDULE' && (
                     <fieldset className="manager-recovery-fieldset" disabled={pending || blocked}>
