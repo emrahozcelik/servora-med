@@ -24,6 +24,9 @@ import {
   describeProposalTimingFact,
   resolveJobRecoveryTiming,
 } from './manager-recovery-policy';
+import { RecoveryRiskPanel } from './RecoveryRiskPanel';
+import type { RecoveryRiskRefreshView } from './recovery-risk-refresh';
+import { resolveRecoveryRiskPresentation } from './recovery-risk-presentation';
 import { ManagerRecoveryDrawer } from './ManagerRecoveryDrawer';
 
 function isManagementUser(user: CurrentUser): boolean {
@@ -44,6 +47,7 @@ export function ManagerRecoverySection({
   onBusyChange,
   loadStaffFn,
   loadCandidatesFn,
+  riskRefresh,
 }: {
   job: JobCard;
   user: CurrentUser;
@@ -58,6 +62,8 @@ export function ManagerRecoverySection({
   onBusyChange?: (busy: boolean) => void;
   loadStaffFn?: typeof listStaff;
   loadCandidatesFn?: typeof getRecoveryStaffCandidates;
+  /** JOB-015: detail-level one-shot boundary refresh shared with the drawer. */
+  riskRefresh?: Pick<RecoveryRiskRefreshView, 'stale' | 'refreshing' | 'nextEvaluationAt' | 'retry'>;
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [overlayHost, setOverlayHost] = useState<Element | null>(null);
@@ -67,10 +73,20 @@ export function ManagerRecoverySection({
   const hasChangeRequest =
     job.changeRequest != null
     && job.workflowContext.allowedActions.includes('RESOLVE_CHANGE_REQUEST');
+  const riskPresentation = resolveRecoveryRiskPresentation(job.recoveryRisk);
+  const hasRisk = riskPresentation !== null;
 
-  if (!isManagementUser(user) || (!hasOffer && !hasChangeRequest)) {
+  if (!isManagementUser(user) || (!hasOffer && !hasChangeRequest && !hasRisk)) {
     return null;
   }
+  const interventionRisk =
+    riskPresentation !== null
+    && (riskPresentation.level === 'CRITICAL'
+      || riskPresentation.level === 'HIGH'
+      || riskPresentation.level === 'WATCH');
+  const heading = hasOffer || hasChangeRequest || interventionRisk
+    ? 'Müdahale gereken durum'
+    : 'Randevu riski';
 
   const offer = hasOffer ? job.assignmentOffer! : null;
   const request = hasChangeRequest ? job.changeRequest! : null;
@@ -104,7 +120,7 @@ export function ManagerRecoverySection({
     >
       <div className="job-recovery-header">
         <h2 id="job-recovery-title" className="job-recovery-heading">
-          Müdahale gereken durum
+          {heading}
         </h2>
         {appointmentFact && (
           <span
@@ -118,6 +134,20 @@ export function ManagerRecoverySection({
           </span>
         )}
       </div>
+
+      {hasRisk && (
+        <RecoveryRiskPanel
+          risk={job.recoveryRisk}
+          stale={riskRefresh?.stale ?? false}
+          refreshing={riskRefresh?.refreshing ?? false}
+          nextEvaluationAt={riskRefresh?.nextEvaluationAt ?? null}
+          refreshDisabled={disabled}
+          onRefresh={() => {
+            if (riskRefresh !== undefined) riskRefresh.retry();
+            else void onRefresh();
+          }}
+        />
+      )}
 
       <div className="job-recovery-sources">
         {offer && (
@@ -302,6 +332,7 @@ export function ManagerRecoverySection({
           onBusyChange={onBusyChange}
           loadStaffFn={loadStaffFn}
           loadCandidatesFn={loadCandidatesFn}
+          riskRefresh={riskRefresh}
         />,
         overlayHost,
       )}

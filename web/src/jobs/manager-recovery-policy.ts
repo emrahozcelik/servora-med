@@ -11,13 +11,20 @@ import type { JobWorkflowPresentation } from './job-workflow-presentation';
 import {
   isCanonicalInstant,
   parseRecoveryTiming,
+  type AssignmentSuggestedSolution,
   type ChangeRequestReasonCode,
   type JobCard,
   type JobCardEngagementKind,
   type JobCardPriority,
   type JobRecoveryDurations,
+  type JobRecoveryRisk,
   type JobRecoveryTiming,
+  type RecoveryRiskLevel,
 } from './jobs-api';
+import {
+  RECOVERY_RISK_LEVEL_LABELS,
+  RECOVERY_RISK_REASON_LABELS,
+} from './recovery-risk-presentation';
 
 export const MANAGER_RECOVERY_DECISION_IDS = [
   'ACCEPT_PROPOSED_TIME',
@@ -504,6 +511,9 @@ export type ManagerRecoveryPlan = {
   defaultSelectedId: ManagerRecoveryDecisionId | null;
   advisoryNote: string;
   unavailableNotes: string[];
+  /** JOB-015: verified server risk, or null when absent/stale. */
+  riskLevel: RecoveryRiskLevel | null;
+  riskNote: string | null;
 };
 
 export type CorrectDraftValues = {
@@ -658,11 +668,36 @@ function uniqueOrder(order: readonly ManagerRecoveryDecisionId[]): ManagerRecove
   return result;
 }
 
+export type ManagerRecoveryRiskStatus = 'verified' | 'stale' | 'unavailable';
+
+function describeRiskNote(
+  risk: JobRecoveryRisk | undefined,
+  riskStatus: ManagerRecoveryRiskStatus,
+): string | null {
+  if (riskStatus === 'stale') {
+    return 'Doğrulanmış risk bilgisi güncel değil. Son doğrulanmış sunucu değerlendirmesi '
+      + 'yalnızca bilgi olarak gösterilir; güncel risk bilgisi yüklenmeden risk sıralamasına güvenilmez.';
+  }
+  if (risk === undefined || risk.overallLevel === 'NOT_APPLICABLE') return null;
+  const level = RECOVERY_RISK_LEVEL_LABELS[risk.overallLevel];
+  if (risk.reasons.length === 0) {
+    return `Sunucu risk değerlendirmesi: ${level}. Doğrulanmış risk nedeni yok.`;
+  }
+  const reasons = risk.reasons
+    .slice(0, 3)
+    .map((reason) => RECOVERY_RISK_REASON_LABELS[reason.code])
+    .join('; ');
+  return `Sunucu risk değerlendirmesi: ${level}. ${reasons}. `
+    + 'Risk kayıtlı öncelikten ayrıdır ve tek başına bir komutu zorunlu kılmaz.';
+}
+
 export function buildManagerRecoveryPlan(input: {
   job: JobCard;
   presentation: JobWorkflowPresentation;
+  /** JOB-015: a stale risk snapshot must never back a recommendation. */
+  riskStatus?: ManagerRecoveryRiskStatus;
 }): ManagerRecoveryPlan {
-  const { job, presentation } = input;
+  const { job, presentation, riskStatus = 'verified' } = input;
   const hasRecoveryOffer = hasManagementRecoveryOffer(job);
   const hasOpenChangeRequest = job.changeRequest != null
     && job.workflowContext.allowedActions.includes('RESOLVE_CHANGE_REQUEST');
@@ -929,13 +964,16 @@ export function buildManagerRecoveryPlan(input: {
     destructive: id === 'CANCEL',
   }));
 
+  const verifiedRisk = riskStatus === 'verified' ? job.recoveryRisk : undefined;
   const advisoryNote = timing.hasServerTiming
     ? 'Sıralama mevcut iş, teklif, talep kayıtları ve sunucu zaman değerlendirmesine göre önerilir; '
       + 'personel uygunluğu ve ek randevu riskleri bilinmiyor kabul edilir. '
+      + 'Atama riski yalnızca sunucunun doğrulanmış değerlendirmesinden okunur; risk bilgisi yoksa bilinmiyor kabul edilir. '
       + 'Kesin geçerlilik ve takvim çakışması kaydetme sırasında sunucu tarafından doğrulanır.'
     : 'Sıralama mevcut iş, teklif ve talep kayıtlarına göre önerilir; '
       + 'sunucu zaman bilgisi alınamadığı için öneri ve randevu sınırları bilinmiyor kabul edilir. '
       + 'Personel uygunluğu ve ek randevu riskleri bilinmiyor kabul edilir. '
+      + 'Atama riski yalnızca sunucunun doğrulanmış değerlendirmesinden okunur; risk bilgisi yoksa bilinmiyor kabul edilir. '
       + 'Kesin geçerlilik ve takvim çakışması kaydetme sırasında sunucu tarafından doğrulanır.';
 
   return {
@@ -949,6 +987,75 @@ export function buildManagerRecoveryPlan(input: {
     defaultSelectedId,
     advisoryNote,
     unavailableNotes,
+    riskLevel: riskStatus === 'verified' ? verifiedRisk?.overallLevel ?? null : null,
+    riskNote: describeRiskNote(job.recoveryRisk, riskStatus),
+  };
+}
+
+export type RecoveryRiskRecommendation = {
+  recommendedId: ManagerRecoveryDecisionId | null;
+  sameTimeCandidatePreferred: boolean;
+  note: string | null;
+};
+
+/**
+ * JOB-015 / RESCUE-004/D3B: risk may refine the advisory recommendation but
+ * never command admission. A verified same-time candidate is preferred over
+ * unnecessary movement only while the original planned interval is still
+ * ahead, the staff member did not ask to move/cancel, and no open change
+ * request is waiting for its own decision. The manager's selected decision is
+ * owned by the form and is never changed here.
+ */
+export function recommendRecoveryDecision(input: {
+  options: readonly ManagerRecoveryDecisionOption[];
+  recommendedId: ManagerRecoveryDecisionId | null;
+  risk: JobRecoveryRisk | undefined;
+  riskStatus: ManagerRecoveryRiskStatus;
+  appointmentStatus: AppointmentTimeStatus;
+  suggestedSolution: AssignmentSuggestedSolution | null;
+  changeRequestReason: ChangeRequestReasonCode | null;
+  hasOpenChangeRequest: boolean;
+  verifiedSameTimeCandidateAvailable: boolean;
+}): RecoveryRiskRecommendation {
+  const base = { recommendedId: input.recommendedId, sameTimeCandidatePreferred: false, note: null };
+  if (input.riskStatus !== 'verified' || input.risk === undefined) return base;
+  if (input.risk.overallLevel === 'NOT_APPLICABLE') return base;
+  if (!input.verifiedSameTimeCandidateAvailable) return base;
+  if (!input.options.some((option) => option.id === 'REASSIGN_KEEP_TIME')) return base;
+  if (input.recommendedId === null
+    || input.recommendedId === 'CANCEL'
+    || input.recommendedId === 'ACKNOWLEDGED_ONLY'
+    || input.recommendedId === 'REJECT_CHANGE_REQUEST') {
+    return base;
+  }
+  // Keeping the original appointment is only "feasible" before it starts.
+  if (input.appointmentStatus !== 'UPCOMING') return base;
+  // Respect the Staff member's typed suggestion and the request reason.
+  if (input.suggestedSolution === 'RESCHEDULE_SELF'
+    || input.suggestedSolution === 'CANCEL_REQUEST') {
+    return base;
+  }
+  if (input.hasOpenChangeRequest
+    || input.changeRequestReason === 'CUSTOMER_CHANGED_MIND'
+    || (input.changeRequestReason !== null
+      && RESCHEDULE_FIRST_CHANGE_REASONS.has(input.changeRequestReason))) {
+    return base;
+  }
+  const closedOfferReasons = new Set([
+    'OFFER_DECLINED',
+    'OFFER_RELEASED',
+    'OFFER_EXPIRED',
+    'OFFER_PLANNED_WINDOW_PASSED',
+    'OFFER_NOT_ACTIONABLE',
+    'MISSING_OFFER',
+  ]);
+  if (!input.risk.reasons.some((reason) => closedOfferReasons.has(reason.code))) return base;
+  return {
+    recommendedId: 'REASSIGN_KEEP_TIME',
+    sameTimeCandidatePreferred: true,
+    note: 'Aynı planlanan zaman için uygun bir personel doğrulandı; '
+      + 'zamanı değiştirmeden devretmek öneriliyor. '
+      + 'Kesin uygunluk ve çakışma kaydetme sırasında yeniden kontrol edilir.',
   };
 }
 
