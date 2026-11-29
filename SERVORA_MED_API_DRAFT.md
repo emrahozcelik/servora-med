@@ -1588,7 +1588,7 @@ recovery `REASSIGN_KEEP_TIME` lane, the manual **Adayları yenile** action and a
 `409 CALENDAR_CONFLICT` from that `PATCH` restart the candidate read at `offset=0`; a manual
 refresh preserves a selection only when the fresh page confirms it as `AVAILABLE`, while a
 `409 CALENDAR_CONFLICT` clears the rejected selection before the fresh read. This is client
-behavior and adds no request, response, flag, migration or SQL change. No risk score or
+behavior and adds no request or response fields, flags, migrations or SQL changes. No risk score or
 alternate-time suggestion is part of this slice (RESCUE-004/C/D).
 
 `GET /api/job-cards/assignment-offers/needs-action?limit&offset`
