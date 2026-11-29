@@ -4645,7 +4645,7 @@ try {
           browserClock: refreshCase.initialEvaluatedAt,
           jobDetailPlan: ({ call }) => {
             if (call === 3) return { status: 500 };
-            if (call === 4) return { recoveryRisk: refreshCase.updatedRisk };
+            if (call === 4) return { gate: true, recoveryRisk: refreshCase.updatedRisk };
             return undefined;
           },
         });
@@ -4685,6 +4685,9 @@ try {
         await assertNoPollingStorm(page, test.jobDetailRequests, 1200);
 
         await drawer.locator('[data-recovery-timing-refresh]').first().click();
+        await drawer.locator('[data-recovery-canonical-state="pending"]').waitFor();
+        await capture(page, 'recovery-risk-refresh-pending-390');
+        test.releaseJobDetail();
         await page.waitForFunction(
           ({ levelSelector, stateSelector, reasonSelector }) => {
             const level = document.querySelector(levelSelector);
@@ -4721,6 +4724,8 @@ try {
         assert.equal(await person.inputValue(), successor.id, 'server risk refresh must preserve the chosen successor');
         assert.equal(test.mutations.length, 0, 'risk refresh must not mutate');
         await capture(page, 'recovery-risk-refresh-current-390');
+        await drawer.locator('[data-recovery-fields="REASSIGN_KEEP_TIME"]').scrollIntoViewIfNeeded();
+        await capture(page, 'recovery-risk-refresh-selected-field-390');
         await assertNoPollingStorm(page, test.jobDetailRequests, 1200);
         report.d3b.refresh = {
           initialEvaluatedAt: refreshCase.initialEvaluatedAt,
@@ -4741,7 +4746,9 @@ try {
           })),
           screenshots: [
             'screenshots/recovery-risk-refresh-stale-390.png',
+            'screenshots/recovery-risk-refresh-pending-390.png',
             'screenshots/recovery-risk-refresh-current-390.png',
+            'screenshots/recovery-risk-refresh-selected-field-390.png',
           ],
         };
         requireMetric(test.errors.length === 0, 'refresh: ' + test.errors.join(', '));
