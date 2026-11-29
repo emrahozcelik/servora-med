@@ -1720,6 +1720,24 @@ proposal, it was already accepted, or the viewer cannot see the answer.
 `null` when the bound is absent. These are time facts only; permissions, eligibility and the
 confirmation command are unchanged.
 
+RESCUE-004/D2 adds one additive `durations` child to the same `recoveryTiming` object:
+`durations: { assignmentResponseDeadlineDeltaMs, scheduledStartDeltaMs,
+scheduledEndDeltaMs }`. Each value is the persisted boundary instant minus the same
+`evaluatedAt`, in signed integer milliseconds — positive remaining, negative elapsed, exactly
+`0` at the boundary — or `null` when the bound is absent, inapplicable, malformed or outside
+the safe integer range. `assignmentResponseDeadlineDeltaMs` counts the visible latest offer's
+`acceptanceDueAt` only while that offer is `OPEN` or `EXPIRED` (including an `OPEN` offer the
+read presents as expired); an answered (`DECLINED` / `RELEASED` / `ACCEPTED`) or `WITHDRAWN`
+offer has no response deadline left and reports `null`. `scheduledStartDeltaMs` /
+`scheduledEndDeltaMs` each follow the persisted planned start/end independently, so a
+`START_ONLY` schedule reports the start and a `null` end, and neither side is guessed from a
+missing bound. `durations` is a child of `recoveryTiming` only: `assignmentOffer` and
+`workflowContext` keep their exact shapes. It is not a JOB-012 proposal delta (that remains
+`recoveryTiming.proposalStatus`), adds no permission, eligibility, occupancy or command
+precondition, and does not move the job lifecycle with the clock. The read still uses one
+detail query and the one request instant; an earlier web bundle that omits or cannot parse
+the child keeps the D1 facts and fails closed for D2.
+
 For a job in the window in `NEW`/`ACCEPTED`, a Staff patch that changes `scheduledAt`,
 `scheduledEndsAt` or `dueDate` returns `403 CUSTOMER_TIME_MANAGEMENT_ONLY`.
 

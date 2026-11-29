@@ -197,15 +197,37 @@ function hasPassedBoundary(bound: string | null, evaluatedAt: Date): boolean | n
 }
 
 /**
+ * RESCUE-004/D2: signed milliseconds from `evaluatedAt` to one persisted
+ * boundary. Positive is remaining, negative is elapsed and zero is the exact
+ * boundary. An absent bound, malformed instant or a difference outside the
+ * safe integer range is unknown, never guessed.
+ */
+function signedBoundaryDeltaMs(bound: string | null, evaluatedAt: Date): number | null {
+  if (bound === null) return null;
+  const boundMs = Date.parse(bound);
+  if (!Number.isFinite(boundMs)) return null;
+  const deltaMs = boundMs - evaluatedAt.valueOf();
+  return Number.isSafeInteger(deltaMs) ? deltaMs : null;
+}
+
+/**
  * RESCUE-004/D1: the recovery timing facts of one detail read, derived from
  * the already role-filtered offer view. The offer view hides another Staff
  * member's answer (JOB-012 item 5), so deriving from it is what keeps the new
  * top-level field from becoming a privacy side channel. Time only: a `VALID`
  * proposal still needs every command precondition at confirmation time.
+ *
+ * RESCUE-004/D2 adds the signed `durations` child from the same `evaluatedAt`:
+ * the visible offer's response deadline only while it is `OPEN`/`EXPIRED`, and
+ * each planned boundary independently. No second clock read and no extra
+ * query.
  */
 export function deriveRecoveryTiming(
   job: Pick<JobCard, 'scheduledAt' | 'scheduledEndsAt'>,
-  offer: Pick<JobAssignmentOfferView, 'proposedScheduledAt' | 'proposalAcceptedAt'> | null,
+  offer: Pick<
+    JobAssignmentOfferView,
+    'proposedScheduledAt' | 'proposalAcceptedAt' | 'state' | 'acceptanceDueAt'
+  > | null,
   evaluatedAt: Date,
 ): JobRecoveryTiming {
   let proposalStatus: JobRecoveryTiming['proposalStatus'] = 'NONE';
@@ -217,11 +239,20 @@ export function deriveRecoveryTiming(
       ? 'EXPIRED'
       : 'VALID';
   }
+  const answerStillDue = offer !== null
+    && (offer.state === 'OPEN' || offer.state === 'EXPIRED');
   return {
     evaluatedAt: evaluatedAt.toISOString(),
     proposalStatus,
     scheduledStartPassed: hasPassedBoundary(job.scheduledAt, evaluatedAt),
     scheduledEndPassed: hasPassedBoundary(job.scheduledEndsAt, evaluatedAt),
+    durations: {
+      assignmentResponseDeadlineDeltaMs: answerStillDue
+        ? signedBoundaryDeltaMs(offer.acceptanceDueAt, evaluatedAt)
+        : null,
+      scheduledStartDeltaMs: signedBoundaryDeltaMs(job.scheduledAt, evaluatedAt),
+      scheduledEndDeltaMs: signedBoundaryDeltaMs(job.scheduledEndsAt, evaluatedAt),
+    },
   };
 }
 

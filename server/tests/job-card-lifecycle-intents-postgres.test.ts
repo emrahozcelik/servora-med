@@ -694,6 +694,11 @@ describe.skipIf(!databaseUrl)('049 lifecycle service integration', () => {
           proposalStatus: string;
           scheduledStartPassed: boolean | null;
           scheduledEndPassed: boolean | null;
+          durations: {
+            assignmentResponseDeadlineDeltaMs: number | null;
+            scheduledStartDeltaMs: number | null;
+            scheduledEndDeltaMs: number | null;
+          };
         };
       };
       expect(started.status).toBe('IN_PROGRESS');
@@ -715,11 +720,18 @@ describe.skipIf(!databaseUrl)('049 lifecycle service integration', () => {
       // RESCUE-004/D1: the detail-shaped receipt derives recovery timing from
       // that same reservation instant; an unscheduled GENERAL_TASK keeps both
       // appointment bounds unknown.
+      // RESCUE-004/D2: every duration stays null because there is no offer and
+      // no persisted schedule to count from.
       expect(started.recoveryTiming).toEqual({
         evaluatedAt: new Date(reservedAt).toISOString(),
         proposalStatus: 'NONE',
         scheduledStartPassed: null,
         scheduledEndPassed: null,
+        durations: {
+          assignmentResponseDeadlineDeltaMs: null,
+          scheduledStartDeltaMs: null,
+          scheduledEndDeltaMs: null,
+        },
       });
 
       // Lifecycle business time: started_at and receipt evaluatedAt equal reserved_at.

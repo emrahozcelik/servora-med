@@ -120,6 +120,26 @@ Response `200 { jobCardId, offerId, scheduledAt, scheduledEndsAt }`, where
   inclusive, and a missing bound stays `null` (`START_ONLY`, unscheduled
   historical jobs). The field changes no permission, eligibility, occupancy or
   command precondition.
+- **RESCUE-004/D2 server durations.** The same top-level `recoveryTiming` gains
+  one additive child `durations: { assignmentResponseDeadlineDeltaMs,
+  scheduledStartDeltaMs, scheduledEndDeltaMs }`. Each value is the persisted
+  boundary instant minus the same `evaluatedAt`, as a signed integer
+  millisecond count (positive remaining, negative elapsed, `0` exactly on the
+  boundary), or `null` when the bound is absent, inapplicable, malformed or
+  outside the safe integer range. The response deadline is counted only from
+  the role-filtered latest offer view while that offer is `OPEN` or `EXPIRED`
+  (including an `OPEN` offer the read presents as expired); `DECLINED`,
+  `RELEASED`, `ACCEPTED` and `WITHDRAWN` answers report `null` because they no
+  longer have a deadline to count. The start and end deltas follow the
+  persisted planned boundaries independently: a `START_ONLY` schedule reports
+  the start and a null end, and no missing bound is guessed. The child adds no
+  threshold, urgency rank, permission, eligibility, occupancy or command
+  precondition, does not compute a proposed alternative time (D1
+  `proposalStatus` stays that fact), and never advances or changes the job
+  lifecycle. The projection reuses the one detail read and request instant (the
+  049 reservation instant on a receipt replay or reread); a legacy snapshot
+  that omits or cannot parse `durations` keeps its D1 facts and fails closed
+  for D2.
 - `ASSIGNMENT_DECISION` activity details gain `proposedScheduledAt: string |
   null`, under the same reader scope as `reasonCode` / `reasonText`
   (management and the answering Staff member; other Staff readers get `null`).
