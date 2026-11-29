@@ -81,7 +81,14 @@ The policy catalogue and predicate definitions produce TS reasons and SQL
 level/rank/boundary expressions. SQL refs are trusted repository expressions
 and bound parameters, not request strings. Use a canonical latest-offer join
 and current open-request join. PostgreSQL equivalence tests use the same
-evaluation instant and inputs. For queue ordering use risk rank ASC, earliest
+evaluation instant and inputs. The precision contract is the detail reader's
+JavaScript Date millisecond precision: truncate (never round) all four SQL
+temporal inputs (start, end, offer deadline and evaluatedAt) before interval
+validation, effective expiry, comparisons and sort-boundary calculation.
+A positive stored interval that collapses to equal projected instants is
+invalid for risk in both representations. Null remains null. This read-only
+normalization does not change stored timestamps or other domain policies.
+For queue ordering use risk rank ASC, earliest
 verified intervention boundary among the highest-severity reasons ASC NULLS
 LAST (past clamped to evaluatedAt), recorded priority urgent/high/normal/low,
 oldest management decision age, stable job ID. Decision age is the oldest

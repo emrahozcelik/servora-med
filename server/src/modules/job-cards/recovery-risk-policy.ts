@@ -261,27 +261,38 @@ export function recoveryRiskSql(r: RecoveryRiskSqlRefs): {
   const isNew = eq(r.jobStatus, 'NEW');
   const isAccepted = eq(r.jobStatus, 'ACCEPTED');
   const applies = and(bool(r.jobType + " IN ('PRODUCT_DELIVERY', 'SALES_MEETING')"), or(isNew, isAccepted));
+  // PostgreSQL stores microseconds; the detail repository maps timestamps
+  // through JS Date, which drops the sub-millisecond fraction. Truncate (do
+  // not round) every temporal input BEFORE any comparison or derived bound,
+  // including interval validation, effective expiry and queue sort keys.
+  // Preserve NULL and non-finite schedule handling. This affects only this
+  // advisory read model, not persisted timestamps or OVR/JOB-010 decisions.
+  const millisecond = (ref: string) => "date_trunc('milliseconds', (" + ref + ')::timestamptz)';
+  const rawStart = millisecond(r.scheduledAt);
+  const rawEnd = millisecond(r.scheduledEndsAt);
+  const rawDue = millisecond(r.offerAcceptanceDueAt);
+  const now = millisecond(r.evaluatedAt);
   const invalidInterval = or(
-    bool('NOT isfinite(' + r.scheduledAt + ')'),
-    bool('NOT isfinite(' + r.scheduledEndsAt + ')'),
-    bool(r.scheduledEndsAt + ' <= ' + r.scheduledAt),
+    bool('NOT isfinite(' + rawStart + ')'),
+    bool('NOT isfinite(' + rawEnd + ')'),
+    bool(rawEnd + ' <= ' + rawStart),
   );
-  const start = '(CASE WHEN ' + invalidInterval + ' THEN NULL ELSE ' + r.scheduledAt + ' END)';
+  const start = '(CASE WHEN ' + invalidInterval + ' THEN NULL ELSE ' + rawStart + ' END)';
   const end = lateStartBoundarySql({
-    scheduledEndsAt: '(CASE WHEN ' + invalidInterval + ' THEN NULL ELSE ' + r.scheduledEndsAt + ' END)',
+    scheduledEndsAt: '(CASE WHEN ' + invalidInterval + ' THEN NULL ELSE ' + rawEnd + ' END)',
   });
   const hasOffer = and(bool(r.offerId + ' IS NOT NULL'), bool(r.offerAssigneeUserId + ' = ' + r.assignedTo));
   const state = '(CASE WHEN NOT ' + hasOffer + ' THEN NULL WHEN '
-    + eq(r.offerState, 'OPEN') + ' AND ' + bool(r.evaluatedAt + ' >= ' + r.offerAcceptanceDueAt)
+    + eq(r.offerState, 'OPEN') + ' AND ' + bool(now + ' >= ' + rawDue)
     + " THEN 'EXPIRED' ELSE " + r.offerState + ' END)';
-  const due = '(CASE WHEN ' + hasOffer + ' THEN ' + r.offerAcceptanceDueAt + ' ELSE NULL END)';
-  const within = (ref: string, ms: number) => and(bool(ref + ' > ' + r.evaluatedAt),
-    bool(ref + ' <= ' + r.evaluatedAt + " + (" + ms + " * interval '1 millisecond')"));
+  const due = '(CASE WHEN ' + hasOffer + ' THEN ' + rawDue + ' ELSE NULL END)';
+  const within = (ref: string, ms: number) => and(bool(ref + ' > ' + now),
+    bool(ref + ' <= ' + now + " + (" + ms + " * interval '1 millisecond')"));
   const matches = ruleMatches<string>({
     isNew, isAccepted, hasRequest: bool(r.changeRequestId + ' IS NOT NULL'),
     startMissing: bool(r.scheduledAt + ' IS NULL'), endMissing: bool(r.scheduledEndsAt + ' IS NULL'),
     invalidInterval, startApproaching: within(start, ASSIGNMENT_ACCEPTANCE_LEAD_MS),
-    startReached: bool(r.evaluatedAt + ' >= ' + start), endReached: bool(r.evaluatedAt + ' >= ' + end),
+    startReached: bool(now + ' >= ' + start), endReached: bool(now + ' >= ' + end),
     hasOffer, open: eq(state, 'OPEN'), accepted: eq(state, 'ACCEPTED'), declined: eq(state, 'DECLINED'),
     released: eq(state, 'RELEASED'), expired: eq(state, 'EXPIRED'), withdrawn: eq(state, 'WITHDRAWN'),
     plannedWindowPassed: eq(r.offerCloseReason, 'PLANNED_WINDOW_PASSED'),
@@ -301,5 +312,5 @@ export function recoveryRiskSql(r: RecoveryRiskSqlRefs): {
     + groups.map(g => 'WHEN ' + g.predicate + ' THEN LEAST(' + g.rules.map(rule =>
       '(CASE WHEN ' + matches[rule.code] + ' THEN ' + bounds[rule.boundary] + ' END)').join(', ') + ')').join(' ')
     + ' ELSE NULL::timestamptz END)';
-  return { level, rank, boundaryAt: '(CASE WHEN ' + boundary + ' IS NULL THEN NULL::timestamptz ELSE GREATEST(' + boundary + ', ' + r.evaluatedAt + ') END)' };
+  return { level, rank, boundaryAt: '(CASE WHEN ' + boundary + ' IS NULL THEN NULL::timestamptz ELSE GREATEST(' + boundary + ', ' + now + ') END)' };
 }

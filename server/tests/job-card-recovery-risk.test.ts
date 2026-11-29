@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   deriveRecoveryRisk, recoveryRiskSortBoundaryAt, RECOVERY_RISK_ORDER,
-  recoveryRiskSql, type RecoveryRiskInput,
+  recoveryRiskSql, type RecoveryRiskInput, type RecoveryRiskLevel,
 } from '../src/modules/job-cards/recovery-risk-policy.js';
 import {
   computeAcceptanceDueAt, resolveAssignmentUrgentReason,
@@ -159,7 +159,14 @@ describe.skipIf(!databaseUrl)('JOB-015 PostgreSQL risk parity', () => {
       offerAcceptanceDueAt: 'f.due_at', offerCloseReason: 'f.close_reason',
       changeRequestId: 'f.request_id', evaluatedAt: 'f.evaluated_at',
     });
-    const cases: { input: RecoveryRiskInput; now: Date }[] = [];
+    const cases: {
+      input: RecoveryRiskInput;
+      now: Date;
+      rawDueAt?: string;
+      rawEvaluatedAt?: string;
+      expectedLevel?: RecoveryRiskLevel;
+      label?: string;
+    }[] = [];
     const states = ['OPEN', 'ACCEPTED', 'DECLINED', 'RELEASED', 'EXPIRED', 'WITHDRAWN'] as const;
     for (const status of ['NEW', 'ACCEPTED', 'IN_PROGRESS'] as const) {
       for (const state of states) {
@@ -187,33 +194,119 @@ describe.skipIf(!databaseUrl)('JOB-015 PostgreSQL risk parity', () => {
         cases.push({ input: job(overrides), now: at(offset) });
       }
     }
-    const fixtures = cases.map(({ input: j, now }, i) => ({
+    // PostgreSQL retains microseconds that the node-postgres Date projection
+    // drops. Send the raw six-digit timestamps to PostgreSQL, then derive TS
+    // risk from the actual driver-decoded columns (as the detail reader does).
+    // Explicit expectations ensure both paths cannot agree on a wrong level.
+    const microStart = '2026-11-29T15:00:00.000500Z';
+    const microEnd = '2026-11-29T16:00:00.000500Z';
+    const microDue = '2026-11-29T14:00:00.000500Z';
+    for (const [offset, expectedLevel] of [
+      [-60 * minute - 1, 'UNKNOWN'],
+      [-60 * minute, 'HIGH'],
+      [-1, 'HIGH'],
+      [0, 'CRITICAL'],
+      [1, 'CRITICAL'],
+    ] as const) {
+      cases.push({
+        label: 'NEW microsecond start / 60-minute lead',
+        input: job({ scheduledAt: microStart, assignmentOffer: null }),
+        now: at(offset), expectedLevel,
+      });
+    }
+    for (const [offset, expectedLevel] of [
+      [60 * minute - 1, 'WATCH'],
+      [60 * minute, 'CRITICAL'],
+      [60 * minute + 1, 'CRITICAL'],
+    ] as const) {
+      cases.push({
+        label: 'ACCEPTED microsecond end / LATE_START boundary',
+        input: job({ status: 'ACCEPTED', scheduledEndsAt: microEnd, assignmentOffer: null }),
+        now: at(offset), expectedLevel,
+      });
+    }
+    for (const [offset, expectedLevel] of [
+      [-70 * minute - 1, 'NORMAL'],
+      [-70 * minute, 'WATCH'],
+      [-70 * minute + 1, 'WATCH'],
+      [-60 * minute - 1, 'WATCH'],
+      [-60 * minute, 'HIGH'],
+      [-60 * minute + 1, 'HIGH'],
+    ] as const) {
+      cases.push({
+        label: 'OPEN microsecond offer deadline / 10-minute lead and expiry',
+        input: job({ scheduledAt: microStart }),
+        now: at(offset), rawDueAt: microDue, expectedLevel,
+      });
+    }
+    cases.push(
+      {
+        label: 'SQL-positive interval collapses to equal Date instants',
+        input: job({ status: 'ACCEPTED', assignmentOffer: null,
+          scheduledAt: '2026-11-29T15:00:00.000100Z',
+          scheduledEndsAt: '2026-11-29T15:00:00.000900Z' }),
+        now: start, expectedLevel: 'UNKNOWN',
+      },
+      {
+        label: 'truncate, never round, a projected one-millisecond interval',
+        input: job({ status: 'ACCEPTED', assignmentOffer: null,
+          scheduledAt: '2026-11-29T15:00:00.000999Z',
+          scheduledEndsAt: '2026-11-29T15:00:00.001000Z' }),
+        now: start, expectedLevel: 'WATCH',
+      },
+      {
+        label: 'evaluation instant is projected before clamping a reached boundary',
+        input: job({ scheduledAt: microStart, assignmentOffer: null }),
+        now: start, rawEvaluatedAt: '2026-11-29T15:00:00.000999Z',
+        expectedLevel: 'CRITICAL',
+      },
+    );
+    const fixtures = cases.map(({ input: j, now, rawDueAt, rawEvaluatedAt }, i) => ({
       i, job_type: j.type, job_status: j.status, assigned_to: j.assignedTo,
       start_at: j.scheduledAt, end_at: j.scheduledEndsAt,
       offer_id: j.assignmentOffer?.id ?? null,
       offer_assignee: j.assignmentOffer?.assigneeUserId ?? null,
       offer_state: j.assignmentOffer?.state ?? null,
       urgent_reason: j.assignmentOffer?.urgentReason ?? null,
-      due_at: j.assignmentOffer?.acceptanceDueAt.toISOString() ?? null,
+      due_at: rawDueAt ?? j.assignmentOffer?.acceptanceDueAt.toISOString() ?? null,
       close_reason: j.assignmentOffer?.closeReason ?? null,
-      request_id: j.changeRequest?.id ?? null, evaluated_at: now.toISOString(),
+      request_id: j.changeRequest?.id ?? null, evaluated_at: rawEvaluatedAt ?? now.toISOString(),
     }));
     try {
-      const result = await pool.query<{ i: number; level: string; rank: number; boundary: Date | null }>(
-        'SELECT f.i, ' + sql.level + ' AS level, ' + sql.rank + ' AS rank, '
+      const result = await pool.query<{
+        i: number; level: string; rank: number; boundary: Date | null;
+        start_at: Date | null; end_at: Date | null; due_at: Date | null;
+        evaluated_at: Date; boundary_ms_aligned: boolean;
+      }>(
+        // Check the raw SQL sort key too; comparing just its driver-decoded
+        // Date would hide a remaining sub-millisecond ordering discrepancy.
+        "SELECT q.*, (q.boundary IS NULL OR q.boundary = date_trunc('milliseconds', q.boundary)) AS boundary_ms_aligned FROM ("
+        + 'SELECT f.i, f.start_at, f.end_at, f.due_at, f.evaluated_at, '
+        + sql.level + ' AS level, ' + sql.rank + ' AS rank, '
         + sql.boundaryAt + ' AS boundary FROM jsonb_to_recordset($1::jsonb) AS f('
         + 'i int, job_type text, job_status text, assigned_to text, start_at timestamptz, end_at timestamptz, '
         + 'offer_id text, offer_assignee text, offer_state text, urgent_reason text, due_at timestamptz, '
-        + 'close_reason text, request_id text, evaluated_at timestamptz) ORDER BY f.i',
+        + 'close_reason text, request_id text, evaluated_at timestamptz)) q ORDER BY q.i',
         [JSON.stringify(fixtures)],
       );
       expect(result.rows).toHaveLength(cases.length);
       for (const row of result.rows) {
-        const { input, now } = cases[row.i]!;
-        const risk = deriveRecoveryRisk(input, now);
-        expect(row.level, JSON.stringify(fixtures[row.i])).toBe(risk.overallLevel);
-        expect(row.rank).toBe(RECOVERY_RISK_ORDER.indexOf(risk.overallLevel));
-        expect(row.boundary?.toISOString() ?? null).toBe(recoveryRiskSortBoundaryAt(risk));
+        const { input, expectedLevel, label } = cases[row.i]!;
+        const projected: RecoveryRiskInput = {
+          ...input,
+          scheduledAt: row.start_at?.toISOString() ?? null,
+          scheduledEndsAt: row.end_at?.toISOString() ?? null,
+          assignmentOffer: input.assignmentOffer === null ? null : {
+            ...input.assignmentOffer, acceptanceDueAt: row.due_at!,
+          },
+        };
+        const risk = deriveRecoveryRisk(projected, row.evaluated_at);
+        const context = label + ': ' + JSON.stringify(fixtures[row.i]);
+        if (expectedLevel !== undefined) expect(risk.overallLevel, context).toBe(expectedLevel);
+        expect(row.level, context).toBe(risk.overallLevel);
+        expect(row.rank, context).toBe(RECOVERY_RISK_ORDER.indexOf(risk.overallLevel));
+        expect(row.boundary?.toISOString() ?? null, context).toBe(recoveryRiskSortBoundaryAt(risk));
+        expect(row.boundary_ms_aligned, context).toBe(true);
       }
     } finally { await pool.end(); }
   });
