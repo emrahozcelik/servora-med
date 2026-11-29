@@ -2825,7 +2825,7 @@ async function runDecisionInteractions(browser, url) {
     assert.deepEqual(unknownManualReloadTest.unexpected, []);
     await unknownManualReloadTest.context.close();
 
-    // 16h. Monotonicity / out-of-order: newer EXPIRED detail on page then older VALID snapshot arrives on drawer open -> EXPIRED wins
+    // 16h. Monotonicity / out-of-order: newer EXPIRED detail on page, then an older VALID snapshot arrives on drawer open -> the older read is rejected as canonical error, EXPIRED stays on the page, the last verified instant remains visible as a snapshot (current=false), ACCEPT stays absent, and retry recovers to the current EXPIRED fact
     const monotonicTest = await openCase(browser, url, {
       width: 390,
       height: 844,
@@ -2849,11 +2849,58 @@ async function runDecisionInteractions(browser, url) {
     monotonicTest.releaseJobDetail();
     await mDrawer.locator('[data-recovery-canonical-state="pending"]').waitFor({ state: 'detached' });
     assert.equal(monotonicTest.jobDetailRequests.length - getsBeforeOlderOnOpen, 1);
+    // The older VALID payload is not committed: the drawer stays in the
+    // canonical error state instead of certifying the old snapshot.
+    const mCanonicalError = mDrawer.locator('[data-recovery-canonical-state="error"]');
+    await mCanonicalError.waitFor();
+    await mCanonicalError.getByText(/Güncel iş bilgileri yüklenemedi/).waitFor();
     assert.equal(await mDrawer.locator('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]').count(), 0);
+    assert.equal(await mDrawer.locator('[data-recovery-submit="true"]').isDisabled(), true);
+    assert.equal(monotonicTest.mutations.length, 0);
+    // The page keeps the newer EXPIRED server fact.
+    await mSection.locator('[data-assignment-offer-proposal="EXPIRED"]').waitFor();
+    await mSection.locator('[data-assignment-offer-proposal-expired="true"]').waitFor();
     await mDrawer.locator('[data-assignment-offer-proposal="EXPIRED"]').waitFor();
     await mDrawer.locator('[data-assignment-offer-proposal-expired="true"]').waitFor();
-    await assertTimingEvaluatedAt(mDrawer, '2026-11-27T11:10:00.000Z');
-    await capture(monotonicTest.page, 'recovery-timing-monotonic-expired-wins-390');
+    // The last verified instant stays readable, but only as a snapshot.
+    const mLastVerified = mDrawer.locator('[data-recovery-timing-evaluated-at="true"]');
+    await mLastVerified.waitFor();
+    assert.equal(await mLastVerified.getAttribute('datetime'), '2026-11-27T11:10:00.000Z');
+    assert.equal(await mLastVerified.getAttribute('data-recovery-timing-current'), 'false');
+    assert.equal(await mLastVerified.evaluate((el) => el.tagName), 'TIME');
+    assert.ok((await mDrawer.textContent())?.includes('Son doğrulanmış değerlendirme'));
+    assert.equal((await mDrawer.textContent())?.includes('Son değerlendirme'), false);
+    // Retry becomes available at the shared 44px control height.
+    const mRetry = mDrawer.locator('[data-recovery-timing-refresh="true"]');
+    await mRetry.waitFor();
+    const mRetryBox = await mRetry.boundingBox();
+    requireMetric(
+      mRetryBox && mRetryBox.width >= 44 && mRetryBox.height >= 44,
+      '16h: rejected older read retry [data-recovery-timing-refresh] below 44 CSS px',
+    );
+    await capture(monotonicTest.page, 'recovery-timing-monotonic-old-reply-rejected-390');
+
+    // The retry performs a real canonical GET and settles a current EXPIRED
+    // fact; no ACCEPT option appears and no mutation is sent.
+    const getsBeforeRejectedRetry = monotonicTest.jobDetailRequests.length;
+    await mRetry.click();
+    await mDrawer.locator('[data-recovery-canonical-state="pending"]').waitFor();
+    assert.equal(await mDrawer.locator('[data-recovery-submit="true"]').isDisabled(), true);
+    await mDrawer.locator('[data-recovery-canonical-state="pending"]').waitFor({ state: 'detached' });
+    assert.equal(monotonicTest.jobDetailRequests.length - getsBeforeRejectedRetry, 1);
+    await mDrawer.locator('[data-recovery-canonical-state="error"]').waitFor({ state: 'detached' });
+    assert.equal(await mDrawer.locator('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]').count(), 0);
+    assert.equal(await mDrawer.locator('[data-recovery-submit="true"]').isDisabled(), true);
+    assert.equal(await mDrawer.locator('[data-assignment-offer-proposal="EXPIRED"]').count(), 1);
+    const mCurrentTime = mDrawer.locator('[data-recovery-timing-evaluated-at="true"]');
+    await mCurrentTime.waitFor();
+    assert.equal(await mCurrentTime.getAttribute('datetime'), '2026-11-27T11:10:00.000Z');
+    assert.equal(await mCurrentTime.getAttribute('data-recovery-timing-current'), 'true');
+    assert.ok((await mDrawer.textContent())?.includes('Son değerlendirme'));
+    assert.equal((await mDrawer.textContent())?.includes('Son doğrulanmış değerlendirme'), false);
+    assert.equal(await mDrawer.locator('[data-recovery-timing-refresh="true"]').count(), 0);
+    assert.equal(monotonicTest.mutations.length, 0);
+    await capture(monotonicTest.page, 'recovery-timing-monotonic-expired-current-390');
     assert.deepEqual(monotonicTest.errors, []);
     assert.deepEqual(monotonicTest.unexpected, []);
     await monotonicTest.context.close();
@@ -2915,6 +2962,8 @@ async function runDecisionInteractions(browser, url) {
       openReloadPendingBlockedAndExpiredInvalidatedWithExplicitChoice: true,
       unknownManualRefreshPreservedDraftToValidAndAccepted: true,
       monotonicNewerExpiredBeatOlderValidOnOpen: true,
+      rejectedOlderReplyLeftCanonicalErrorAndLastVerifiedSnapshot: true,
+      rejectedOlderReplyRetrySettledCurrentExpiredWithoutAccept: true,
       openingCanonicalErrorBlockedAndRetriedToValid: true,
     };
   }
