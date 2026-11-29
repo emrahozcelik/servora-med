@@ -3276,7 +3276,7 @@ async function runDecisionInteractions(browser, url) {
     );
     assert.equal(
       (await endOnlySection.locator('[data-recovery-end-delta="remaining"]').textContent())?.trim(),
-      'Planlanan bitiş: 3 saat 30 dakika kaldı',
+      'Planlanan bitiş: 1 gün 3 saat kaldı',
     );
     await endOnlySection.locator('[data-recovery-end-delta]').scrollIntoViewIfNeeded();
     await capture(endOnlyDurationTest.page, 'recovery-durations-end-only-390');
