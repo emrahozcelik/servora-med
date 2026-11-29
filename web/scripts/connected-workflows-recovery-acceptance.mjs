@@ -2074,6 +2074,12 @@ async function runDecisionInteractions(browser, url) {
       const { page, context, mutations, errors, unexpected } = test;
       const slotsBeforeDrawer = test.availableSlotRequests.length;
       const drawer = await openDrawer(page);
+      if (key === 'generalTask') {
+        // GENERAL_TASK without an appointment must not use customer-appointment wording.
+        const drawerText = await drawer.textContent();
+        assert.equal(drawerText?.includes('Randevu zaman durumu'), false);
+        assert.ok(drawerText?.includes('Planlanan zaman durumu'));
+      }
       const fields = drawer.locator('[data-recovery-fields="REASSIGN_KEEP_TIME"]');
       const select = fields.getByRole('combobox', { name: 'Yeni sorumlu personel' });
       await select.waitFor();

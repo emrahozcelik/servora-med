@@ -75,7 +75,10 @@ export function ManagerRecoverySection({
   const urgentLabel = assignmentOfferUrgentReasonLabel(offer?.urgentReason);
   const closeReasonLabel = assignmentOfferCloseReasonLabel(offer?.closeReason);
   const timing = resolveJobRecoveryTiming(job);
-  const appointmentFact = describeAppointmentTimeFact(timing);
+  const appointmentFact = describeAppointmentTimeFact(
+    timing,
+    job.type === 'GENERAL_TASK' ? 'planned' : 'appointment',
+  );
   const proposalFact = describeProposalTimingFact(timing.proposalStatus, 'section');
   const proposedAt = offer?.proposedScheduledAt ?? null;
   const pendingProposal = timing.hasPendingProposal && proposedAt !== null && proposalFact !== null;
@@ -166,7 +169,7 @@ export function ManagerRecoverySection({
                 data-assignment-offer-proposal-expired={proposalFact.status === 'EXPIRED' ? 'true' : undefined}
                 data-assignment-offer-proposal-unknown={proposalFact.status === 'UNKNOWN' ? 'true' : undefined}
               >
-                <SignalGlyph name={proposalFact.glyph} size={16} />
+                <SignalGlyph name={proposalFact.glyph} className="detail-feedback-icon" size={16} />
                 <span>
                   <strong>{proposalFact.headline}</strong> — {proposalFact.detail}
                 </span>

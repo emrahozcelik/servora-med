@@ -473,14 +473,31 @@ export function ManagerRecoveryDrawer({
     deliveryItems: [],
     meetingDetails: reviewedJob.type === 'SALES_MEETING' ? meetingDetails : null,
   });
-  const plan = buildManagerRecoveryPlan({ job: reviewedJob, presentation });
+  const sameRecordSnapshot =
+    job.id === reviewedJob.id
+    && job.version === reviewedJob.version
+    && (job.changeRequest?.id ?? null) === (reviewedJob.changeRequest?.id ?? null)
+    && (job.assignmentOffer?.id ?? null) === (reviewedJob.assignmentOffer?.id ?? null);
+  // A canonical refresh can move a time fact (VALID -> EXPIRED) without any
+  // write or version change. Keep the open form draft, but evaluate the plan
+  // against the latest server timing for the same record context.
+  const planJob = sameRecordSnapshot
+    ? { ...reviewedJob, recoveryTiming: job.recoveryTiming }
+    : reviewedJob;
+  const plan = buildManagerRecoveryPlan({ job: planJob, presentation });
 
-  const stale =
-    job.id !== reviewedJob.id
-    || job.version !== reviewedJob.version
-    || (job.changeRequest?.id ?? null) !== (reviewedJob.changeRequest?.id ?? null)
-    || (job.assignmentOffer?.id ?? null) !== (reviewedJob.assignmentOffer?.id ?? null);
+  const stale = !sameRecordSnapshot;
   const blocked = stale || refreshRequired;
+  const selectedDecisionEligible =
+    selectedDecision === null || plan.options.some((option) => option.id === selectedDecision);
+
+  useEffect(() => {
+    if (!open || selectedDecisionEligible) return;
+    // The same-version timing update removed the selected action (for example
+    // ACCEPT_PROPOSED_TIME after server EXPIRED); replace only that selection
+    // and keep every user-entered draft value.
+    setSelectedDecision(plan.defaultSelectedId);
+  }, [open, selectedDecisionEligible, plan.defaultSelectedId]);
 
   // Gate the candidate endpoint strictly to pre-start on-site jobs with a positive stored interval.
   // GENERAL_TASK, historical START_ONLY, and unscheduled jobs stay on listStaff -> PATCH without availability claims.
@@ -926,7 +943,10 @@ export function ManagerRecoveryDrawer({
   const offer = reviewedJob.assignmentOffer ?? null;
   const changeRequest = plan.hasOpenChangeRequest ? reviewedJob.changeRequest : null;
   const urgentReasonLabel = assignmentOfferUrgentReasonLabel(offer?.urgentReason);
-  const appointmentFact = describeAppointmentTimeFact(plan.timing);
+  const appointmentFact = describeAppointmentTimeFact(
+    plan.timing,
+    reviewedJob.type === 'GENERAL_TASK' ? 'planned' : 'appointment',
+  );
   const proposalFact = describeProposalTimingFact(plan.proposalStatus, 'drawer');
 
   const selectedTransferStaffName =
@@ -1702,7 +1722,11 @@ export function ManagerRecoveryDrawer({
                 )}
                 {appointmentFact && (
                   <div>
-                    <dt>Randevu zaman durumu</dt>
+                    <dt>
+                      {reviewedJob.type === 'GENERAL_TASK'
+                        ? 'Planlanan zaman durumu'
+                        : 'Randevu zaman durumu'}
+                    </dt>
                     <dd>
                       <span
                         className={appointmentFact.toneClass}
@@ -1780,7 +1804,7 @@ export function ManagerRecoveryDrawer({
                       data-assignment-offer-proposal-expired={proposalFact.status === 'EXPIRED' ? 'true' : undefined}
                       data-assignment-offer-proposal-unknown={proposalFact.status === 'UNKNOWN' ? 'true' : undefined}
                     >
-                      <SignalGlyph name={proposalFact.glyph} size={16} />
+                      <SignalGlyph name={proposalFact.glyph} className="detail-feedback-icon" size={16} />
                       <span>
                         <strong>{proposalFact.headline}</strong> — {proposalFact.detail}
                       </span>

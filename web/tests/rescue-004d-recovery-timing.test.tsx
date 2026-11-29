@@ -391,6 +391,135 @@ describe('RESCUE-004/D1 server-derived recovery timing', () => {
     const contradictoryFact = describeAppointmentTimeFact(resolveJobRecoveryTiming(contradictoryBoundsJob))!;
     expect(contradictoryFact.status).toBe('UNKNOWN');
     expect(contradictoryFact.label).toBe('Randevu zaman durumu bilinmiyor');
+    const plannedUnknownFact = describeAppointmentTimeFact(
+      resolveJobRecoveryTiming(contradictoryBoundsJob),
+      'planned',
+    )!;
+    expect(plannedUnknownFact.label).toBe('Planlanan zaman durumu bilinmiyor');
+  });
+
+  it('keeps management-only proposal expiry guidance out of the assigned STAFF member view', async () => {
+    for (const proposalStatus of ['EXPIRED', 'UNKNOWN'] as const) {
+      const job = makeJob({
+        recoveryTiming: {
+          evaluatedAt: '2026-11-28T16:00:00.000Z',
+          proposalStatus,
+          scheduledStartPassed: proposalStatus === 'EXPIRED',
+          scheduledEndPassed: proposalStatus === 'EXPIRED',
+        },
+      });
+      await act(async () => {
+        root.render(<AssignmentOfferSection job={job} user={staffUser} />);
+      });
+      expect(host.querySelector('[data-assignment-offer-proposal-expired="true"]')).toBeNull();
+      expect(host.querySelector('[data-assignment-offer-proposal-unknown="true"]')).toBeNull();
+      expect(host.textContent).not.toContain('personelden yeni bir zaman isteyin');
+      // Staff-visible offer facts remain rendered.
+      expect(host.querySelector('[data-assignment-offer-state="DECLINED"]')?.textContent)
+        .toBe('Reddedildi');
+    }
+  });
+
+  it('replaces an unsafe ACCEPT selection after a same-version canonical timing refresh', async () => {
+    // Browser clock is far in the future; only server EXPIRED may drive the UI.
+    vi.setSystemTime(new Date('2035-01-01T00:00:00.000Z'));
+    const sharedProps = {
+      user: managerUser,
+      onCommitted: vi.fn().mockResolvedValue(undefined),
+      onActionStart: vi.fn(),
+      onRefresh: vi.fn().mockResolvedValue(true),
+      onUnknownOutcome: vi.fn(),
+      onReassigned: vi.fn(),
+      onChanged: vi.fn(),
+      loadStaffFn: vi.fn().mockResolvedValue(staffList),
+    };
+    const validJob = makeJob();
+    await act(async () => {
+      root.render(<ManagerRecoverySection job={validJob} {...sharedProps} />);
+    });
+    await settle();
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await settle();
+
+    expect(host.querySelector<HTMLInputElement>('input[value="ACCEPT_PROPOSED_TIME"]')?.checked)
+      .toBe(true);
+
+    const expiredJob = makeJob({
+      recoveryTiming: {
+        evaluatedAt: '2026-11-27T14:00:00.000Z',
+        proposalStatus: 'EXPIRED',
+        scheduledStartPassed: true,
+        scheduledEndPassed: false,
+      },
+    });
+    await act(async () => {
+      root.render(<ManagerRecoverySection job={expiredJob} {...sharedProps} />);
+    });
+    await settle();
+
+    const drawer = host.querySelector('[data-manager-recovery-form="true"]')!;
+    expect(drawer.querySelector('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]')).toBeNull();
+    expect(drawer.querySelector<HTMLInputElement>('input[value="RESCHEDULE"]')?.checked)
+      .toBe(true);
+    expect(drawer.querySelector('[data-recovery-fields="RESCHEDULE"]')).not.toBeNull();
+    expect(drawer.querySelector('[data-assignment-offer-proposal-expired="true"]')?.textContent)
+      .toContain('Önerilen zaman geçti');
+  });
+
+  it('uses planned-time wording instead of appointment wording for an unscheduled GENERAL_TASK', async () => {
+    const job = makeJob({
+      type: 'GENERAL_TASK',
+      scheduledAt: null,
+      scheduledEndsAt: null,
+      dueDate: '2026-12-05',
+      assignmentOffer: makeOffer({
+        suggestedSolution: 'REASSIGN',
+        proposedScheduledAt: null,
+        proposedScheduledEndsAt: null,
+        proposalAcceptedAt: null,
+      }),
+      recoveryTiming: {
+        evaluatedAt: '2026-11-26T11:00:00.000Z',
+        proposalStatus: 'NONE',
+        scheduledStartPassed: null,
+        scheduledEndPassed: null,
+      },
+    });
+
+    await act(async () => {
+      root.render(
+        <ManagerRecoverySection
+          job={job}
+          user={managerUser}
+          onCommitted={vi.fn().mockResolvedValue(undefined)}
+          onActionStart={vi.fn()}
+          onRefresh={vi.fn().mockResolvedValue(true)}
+          onUnknownOutcome={vi.fn()}
+          onReassigned={vi.fn()}
+          onChanged={vi.fn()}
+          loadStaffFn={vi.fn().mockResolvedValue(staffList)}
+        />,
+      );
+    });
+    await settle();
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await settle();
+
+    const drawer = host.querySelector('[data-manager-recovery-form="true"]')!;
+    expect(drawer.textContent).not.toContain('Randevu zaman durumu');
+    expect(drawer.textContent).toContain('Planlanan zaman durumu');
+    expect(drawer.querySelector('[data-recovery-appointment-timing="UNKNOWN"]')?.textContent)
+      .toContain('Planlanan zaman sınırı bilinmiyor');
+
+    await act(async () => {
+      root.render(<AssignmentOfferSection job={job} user={managerUser} onReassign={vi.fn()} />);
+    });
+    expect(host.textContent).not.toContain('Randevu zaman durumu');
+    expect(host.textContent).toContain('Planlanan zaman durumu');
   });
 
   it('legacy/absent/malformed timing keeps pending proposal visible with UNKNOWN cue, omits ACCEPT_PROPOSED_TIME, and recovers when VALID arrives', async () => {

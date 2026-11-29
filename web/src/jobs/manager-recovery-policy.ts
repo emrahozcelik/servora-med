@@ -206,6 +206,8 @@ export function resolveJobRecoveryTiming(job: JobCard): ResolvedRecoveryTiming {
 
 export function describeAppointmentTimeFact(
   timing: ResolvedRecoveryTiming,
+  /** GENERAL_TASK planned time is not a customer appointment. */
+  subject: 'appointment' | 'planned' = 'appointment',
 ): AppointmentTimeFactPresentation | null {
   switch (timing.appointmentStatus) {
     case 'NOT_APPLICABLE':
@@ -240,7 +242,9 @@ export function describeAppointmentTimeFact(
         status: 'UNKNOWN',
         label: timing.missingStartBound
           ? 'Planlanan zaman sınırı bilinmiyor'
-          : 'Randevu zaman durumu bilinmiyor',
+          : subject === 'planned'
+            ? 'Planlanan zaman durumu bilinmiyor'
+            : 'Randevu zaman durumu bilinmiyor',
         glyph: 'circle',
         toneClass: 'status-chip',
       };
@@ -259,16 +263,16 @@ export function describeProposalTimingFact(
         status: 'VALID',
         dataStatus: 'PENDING',
         glyph: 'clock',
-        noteClass: 'assignment-offer-timing-note assignment-offer-timing-note--valid',
+        noteClass: 'field-status',
         headline: 'Önerilen zaman henüz geçmedi',
-        detail: 'sunucu zamanına göre doğrudan onaylanabilir.',
+        detail: 'sunucunun son kontrolünde önerilen zaman henüz gelmedi.',
       };
     case 'EXPIRED':
       return {
         status: 'EXPIRED',
         dataStatus: 'EXPIRED',
         glyph: 'exclamation',
-        noteClass: 'assignment-offer-timing-note assignment-offer-timing-note--warning',
+        noteClass: 'field-status',
         headline: 'Önerilen zaman geçti',
         detail: context === 'offer'
           ? 'personelden yeni bir zaman isteyin.'
@@ -279,7 +283,7 @@ export function describeProposalTimingFact(
         status: 'UNKNOWN',
         dataStatus: 'UNKNOWN',
         glyph: 'circle',
-        noteClass: 'assignment-offer-timing-note assignment-offer-timing-note--unknown',
+        noteClass: 'field-status',
         headline: 'Önerilen zaman durumu bilinmiyor',
         detail: context === 'offer'
           ? 'sunucu doğrulaması olmadan doğrudan onaylanamıyor.'

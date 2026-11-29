@@ -344,8 +344,10 @@ export function AssignmentOfferSection({
    * (`resolveJobRecoveryTiming`), never from browser `Date.now()`.
    */
   const timing = resolveJobRecoveryTiming(job);
-  const appointmentFact = recovery ? describeAppointmentTimeFact(timing) : null;
-  const proposalFact = describeProposalTimingFact(timing.proposalStatus, 'offer');
+  const appointmentFact = recovery
+    ? describeAppointmentTimeFact(timing, job.type === 'GENERAL_TASK' ? 'planned' : 'appointment')
+    : null;
+  const proposalFact = recovery ? describeProposalTimingFact(timing.proposalStatus, 'offer') : null;
   const proposedAt = offer.proposedScheduledAt;
   const pendingProposal = timing.hasPendingProposal && proposedAt !== null && proposalFact !== null;
   const proposalIntervalText = pendingProposal && proposedAt !== null
@@ -509,7 +511,9 @@ export function AssignmentOfferSection({
             )}
             {appointmentFact && (
               <div>
-                <dt>Randevu zaman durumu</dt>
+                <dt>
+                  {job.type === 'GENERAL_TASK' ? 'Planlanan zaman durumu' : 'Randevu zaman durumu'}
+                </dt>
                 <dd>
                   <span
                     className={appointmentFact.toneClass}
@@ -612,7 +616,7 @@ export function AssignmentOfferSection({
           data-assignment-offer-proposal-expired={proposalFact.status === 'EXPIRED' ? 'true' : undefined}
           data-assignment-offer-proposal-unknown={proposalFact.status === 'UNKNOWN' ? 'true' : undefined}
         >
-          <SignalGlyph name={proposalFact.glyph} size={16} />
+          <SignalGlyph name={proposalFact.glyph} className="detail-feedback-icon" size={16} />
           <span>
             <strong>{proposalFact.headline}</strong> — {proposalFact.detail}
           </span>
