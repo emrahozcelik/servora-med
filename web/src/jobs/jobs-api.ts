@@ -377,6 +377,12 @@ export type JobCard = {
    * fall back to UNKNOWN in recovery policy (never browser Date.now()).
    */
   recoveryTiming?: JobRecoveryTiming;
+  /**
+   * RESCUE-004/D3B: optional management-only server-derived advisory risk.
+   * Absent for Staff and older servers; malformed or inconsistent payloads are
+   * omitted instead of becoming NORMAL or breaking the detail.
+   */
+  recoveryRisk?: JobRecoveryRisk;
 };
 export const RECOVERY_PROPOSAL_STATUSES = ['NONE', 'VALID', 'EXPIRED'] as const;
 export type RecoveryProposalStatus = (typeof RECOVERY_PROPOSAL_STATUSES)[number];
@@ -397,6 +403,104 @@ export type JobRecoveryTiming = {
   scheduledStartPassed: boolean | null;
   scheduledEndPassed: boolean | null;
   durations?: JobRecoveryDurations;
+};
+/**
+ * RESCUE-004/D3B / JOB-015: the management-only advisory risk read model. The
+ * server owns every predicate; the web only validates and presents these
+ * facts. `NOT_APPLICABLE` is a valid server answer (other types/states), while
+ * a missing or malformed payload is unavailable rather than NORMAL.
+ */
+export const RECOVERY_RISK_LEVELS = [
+  'CRITICAL', 'HIGH', 'WATCH', 'UNKNOWN', 'NORMAL', 'NOT_APPLICABLE',
+] as const;
+export type RecoveryRiskLevel = (typeof RECOVERY_RISK_LEVELS)[number];
+export type RecoveryRiskReasonLevel = Exclude<RecoveryRiskLevel, 'NORMAL' | 'NOT_APPLICABLE'>;
+type RecoveryRiskSource = 'SCHEDULE' | 'OFFER' | 'CHANGE_REQUEST';
+type RecoveryRiskBoundary = 'START' | 'END' | 'OFFER_DEADLINE' | 'NONE';
+/**
+ * Stable catalogue order, code -> level and source. This mirrors the accepted
+ * JOB-015 contract and is the only client-side reason vocabulary; it never
+ * derives a level or adds a rule.
+ */
+const RECOVERY_RISK_CATALOGUE = [
+  ['APPOINTMENT_END_REACHED_UNACCEPTED', 'CRITICAL', 'SCHEDULE', 'END'],
+  ['LATE_START_BOUNDARY_REACHED', 'CRITICAL', 'SCHEDULE', 'END'],
+  ['APPOINTMENT_START_REACHED_UNACCEPTED', 'CRITICAL', 'SCHEDULE', 'START'],
+  ['OFFER_START_PASSED', 'CRITICAL', 'OFFER', 'START'],
+  ['APPOINTMENT_START_REACHED_REQUEST_OPEN', 'HIGH', 'SCHEDULE', 'START'],
+  ['APPOINTMENT_APPROACHING_UNRESOLVED', 'HIGH', 'SCHEDULE', 'START'],
+  ['OFFER_SHORT_NOTICE', 'HIGH', 'OFFER', 'OFFER_DEADLINE'],
+  ['OFFER_EXPIRED', 'HIGH', 'OFFER', 'OFFER_DEADLINE'],
+  ['OFFER_PLANNED_WINDOW_PASSED', 'HIGH', 'OFFER', 'END'],
+  ['ACCEPTED_START_NOT_RECORDED', 'WATCH', 'SCHEDULE', 'END'],
+  ['OFFER_RESPONSE_DUE_SOON', 'WATCH', 'OFFER', 'OFFER_DEADLINE'],
+  ['OFFER_DECLINED', 'WATCH', 'OFFER', 'START'],
+  ['OFFER_RELEASED', 'WATCH', 'OFFER', 'START'],
+  ['OPEN_CHANGE_REQUEST', 'WATCH', 'CHANGE_REQUEST', 'START'],
+  ['MISSING_PLANNED_START', 'UNKNOWN', 'SCHEDULE', 'NONE'],
+  ['MISSING_PLANNED_END', 'UNKNOWN', 'SCHEDULE', 'NONE'],
+  ['INVALID_PLANNED_INTERVAL', 'UNKNOWN', 'SCHEDULE', 'NONE'],
+  ['MISSING_OFFER', 'UNKNOWN', 'OFFER', 'START'],
+  ['OFFER_NOT_ACTIONABLE', 'UNKNOWN', 'OFFER', 'START'],
+] as const;
+type RecoveryRiskCatalogueEntry = (typeof RECOVERY_RISK_CATALOGUE)[number];
+export type RecoveryRiskReasonCode = RecoveryRiskCatalogueEntry[0];
+type ScheduleRecoveryRiskReasonCode = Extract<
+  RecoveryRiskCatalogueEntry,
+  readonly [string, RecoveryRiskReasonLevel, 'SCHEDULE', RecoveryRiskBoundary]
+>[0];
+type OfferRecoveryRiskReasonCode = Extract<
+  RecoveryRiskCatalogueEntry,
+  readonly [string, RecoveryRiskReasonLevel, 'OFFER', RecoveryRiskBoundary]
+>[0];
+export const RECOVERY_RISK_REASON_CODES: readonly RecoveryRiskReasonCode[] =
+  RECOVERY_RISK_CATALOGUE.map(([code]) => code);
+export type RecoveryRiskScheduleFacts = {
+  scheduledAt: string | null;
+  scheduledEndsAt: string | null;
+  boundaryAt: string | null;
+};
+export type RecoveryRiskOfferFacts = {
+  state: AssignmentOfferState | null;
+  urgentReason: AssignmentOfferUrgentReason | null;
+  acceptanceDueAt: string | null;
+  /** Expiry age starts at the deadline, refusal age at close, urgency at open. */
+  decisionSinceAt: string | null;
+  boundaryAt: string | null;
+};
+export type RecoveryRiskChangeRequestFacts = {
+  requestedAt: string;
+  boundaryAt: string | null;
+};
+/** One reason identity: `sourceId` is the stable job, offer or request ID. */
+export type RecoveryRiskReason =
+  | {
+      code: ScheduleRecoveryRiskReasonCode;
+      level: RecoveryRiskReasonLevel;
+      source: 'SCHEDULE';
+      sourceId: string;
+      facts: RecoveryRiskScheduleFacts;
+    }
+  | {
+      code: OfferRecoveryRiskReasonCode;
+      level: RecoveryRiskReasonLevel;
+      source: 'OFFER';
+      sourceId: string | null;
+      facts: RecoveryRiskOfferFacts;
+    }
+  | {
+      code: 'OPEN_CHANGE_REQUEST';
+      level: 'WATCH';
+      source: 'CHANGE_REQUEST';
+      sourceId: string;
+      facts: RecoveryRiskChangeRequestFacts;
+    };
+export type JobRecoveryRisk = {
+  policyVersion: 1;
+  evaluatedAt: string;
+  nextEvaluationAt: string | null;
+  overallLevel: RecoveryRiskLevel;
+  reasons: RecoveryRiskReason[];
 };
 /**
  * JOB-010 release 2b: one assignment offer as the server presents it. An OPEN
@@ -1084,6 +1188,338 @@ export function parseRecoveryTiming(value: unknown): JobRecoveryTiming | undefin
     ...(durations !== undefined ? { durations } : {}),
   };
 }
+type RecoveryRiskCatalogueMeta = {
+  level: RecoveryRiskReasonLevel;
+  source: RecoveryRiskSource;
+  boundary: RecoveryRiskBoundary;
+  order: number;
+};
+const RECOVERY_RISK_REASON_META = new Map<RecoveryRiskReasonCode, RecoveryRiskCatalogueMeta>(
+  RECOVERY_RISK_CATALOGUE.map(([code, level, source, boundary], order) => [
+    code, { level, source, boundary, order },
+  ] as const),
+);
+function recoveryRiskRecord(value: unknown): Record<string, unknown> | undefined {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  return value as Record<string, unknown>;
+}
+function hasRecoveryRiskKey(value: Record<string, unknown>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(value, key);
+}
+/** Shared required-key guard for the three facts records. */
+function recoveryRiskFactsRecord(
+  value: unknown,
+  keys: readonly string[],
+): Record<string, unknown> | undefined {
+  const v = recoveryRiskRecord(value);
+  if (v === undefined || !keys.every((key) => hasRecoveryRiskKey(v, key))) return undefined;
+  return v;
+}
+/** Nullable canonical instants distinguish a missing key (invalid) from null. */
+function recoveryRiskInstant(value: unknown): string | null | undefined {
+  if (value === null) return null;
+  return isCanonicalInstant(value) ? value : undefined;
+}
+function recoveryRiskOfferState(value: unknown): AssignmentOfferState | null | undefined {
+  if (value === null) return null;
+  if (typeof value === 'string'
+    && (ASSIGNMENT_OFFER_STATES as readonly string[]).includes(value)) {
+    return value as AssignmentOfferState;
+  }
+  return undefined;
+}
+function recoveryRiskUrgentReason(
+  value: unknown,
+): AssignmentOfferUrgentReason | null | undefined {
+  if (value === null) return null;
+  if (typeof value === 'string'
+    && (ASSIGNMENT_OFFER_URGENT_REASONS as readonly string[]).includes(value)) {
+    return value as AssignmentOfferUrgentReason;
+  }
+  return undefined;
+}
+function parseRecoveryRiskScheduleFacts(
+  value: unknown,
+): RecoveryRiskScheduleFacts | undefined {
+  const v = recoveryRiskFactsRecord(value, ['scheduledAt', 'scheduledEndsAt', 'boundaryAt']);
+  if (v === undefined) return undefined;
+  const scheduledAt = recoveryRiskInstant(v.scheduledAt);
+  const scheduledEndsAt = recoveryRiskInstant(v.scheduledEndsAt);
+  const boundaryAt = recoveryRiskInstant(v.boundaryAt);
+  if (scheduledAt === undefined || scheduledEndsAt === undefined || boundaryAt === undefined) {
+    return undefined;
+  }
+  return { scheduledAt, scheduledEndsAt, boundaryAt };
+}
+function parseRecoveryRiskOfferFacts(value: unknown): RecoveryRiskOfferFacts | undefined {
+  const v = recoveryRiskFactsRecord(value, [
+    'state', 'urgentReason', 'acceptanceDueAt', 'decisionSinceAt', 'boundaryAt',
+  ]);
+  if (v === undefined) return undefined;
+  const state = recoveryRiskOfferState(v.state);
+  const urgentReason = recoveryRiskUrgentReason(v.urgentReason);
+  const acceptanceDueAt = recoveryRiskInstant(v.acceptanceDueAt);
+  const decisionSinceAt = recoveryRiskInstant(v.decisionSinceAt);
+  const boundaryAt = recoveryRiskInstant(v.boundaryAt);
+  if (state === undefined || urgentReason === undefined
+    || acceptanceDueAt === undefined || decisionSinceAt === undefined
+    || boundaryAt === undefined) return undefined;
+  return { state, urgentReason, acceptanceDueAt, decisionSinceAt, boundaryAt };
+}
+function parseRecoveryRiskChangeRequestFacts(
+  value: unknown,
+): RecoveryRiskChangeRequestFacts | undefined {
+  const v = recoveryRiskFactsRecord(value, ['requestedAt', 'boundaryAt']);
+  if (v === undefined) return undefined;
+  const requestedAt = recoveryRiskInstant(v.requestedAt);
+  const boundaryAt = recoveryRiskInstant(v.boundaryAt);
+  if (requestedAt === undefined || requestedAt === null || boundaryAt === undefined) {
+    return undefined;
+  }
+  return { requestedAt, boundaryAt };
+}
+/**
+ * The catalogue pins facts that identify its own reason. Missing boundaries
+ * stay independent; only the reason's canonical boundary is required.
+ */
+function scheduleReasonFactsMatch(
+  code: ScheduleRecoveryRiskReasonCode,
+  facts: RecoveryRiskScheduleFacts,
+): boolean {
+  switch (code) {
+    case 'APPOINTMENT_END_REACHED_UNACCEPTED':
+    case 'LATE_START_BOUNDARY_REACHED':
+      return facts.scheduledEndsAt !== null && facts.boundaryAt === facts.scheduledEndsAt;
+    case 'APPOINTMENT_START_REACHED_UNACCEPTED':
+    case 'APPOINTMENT_START_REACHED_REQUEST_OPEN':
+    case 'APPOINTMENT_APPROACHING_UNRESOLVED':
+      return facts.scheduledAt !== null && facts.boundaryAt === facts.scheduledAt;
+    case 'ACCEPTED_START_NOT_RECORDED':
+      return facts.scheduledAt !== null && facts.boundaryAt === facts.scheduledEndsAt;
+    case 'MISSING_PLANNED_START':
+      return facts.scheduledAt === null && facts.boundaryAt === null;
+    case 'MISSING_PLANNED_END':
+      return facts.scheduledEndsAt === null && facts.boundaryAt === null;
+    case 'INVALID_PLANNED_INTERVAL':
+      return facts.scheduledAt === null
+        && facts.scheduledEndsAt === null
+        && facts.boundaryAt === null;
+  }
+}
+function offerReasonFactsMatch(
+  code: OfferRecoveryRiskReasonCode,
+  sourceId: string | null,
+  facts: RecoveryRiskOfferFacts,
+): boolean {
+  switch (code) {
+    case 'OFFER_START_PASSED':
+      return facts.state === 'OPEN'
+        && facts.urgentReason === 'START_PASSED'
+        && facts.acceptanceDueAt !== null;
+    case 'OFFER_SHORT_NOTICE':
+      return facts.state === 'OPEN'
+        && facts.urgentReason === 'SHORT_NOTICE'
+        && facts.acceptanceDueAt !== null
+        && facts.boundaryAt === facts.acceptanceDueAt;
+    case 'OFFER_EXPIRED':
+      // Effective expiry uses the deadline even before the worker closes it.
+      return facts.state === 'EXPIRED'
+        && sourceId !== null
+        && facts.acceptanceDueAt !== null
+        && facts.decisionSinceAt === facts.acceptanceDueAt
+        && facts.boundaryAt === facts.acceptanceDueAt;
+    case 'OFFER_PLANNED_WINDOW_PASSED':
+      return facts.state === 'WITHDRAWN' && sourceId !== null;
+    case 'OFFER_RESPONSE_DUE_SOON':
+      return facts.state === 'OPEN'
+        && facts.urgentReason === null
+        && facts.acceptanceDueAt !== null
+        && facts.boundaryAt === facts.acceptanceDueAt;
+    case 'OFFER_DECLINED':
+      return facts.state === 'DECLINED' && sourceId !== null;
+    case 'OFFER_RELEASED':
+      return facts.state === 'RELEASED' && sourceId !== null;
+    case 'MISSING_OFFER':
+      return sourceId === null
+        && facts.state === null
+        && facts.urgentReason === null
+        && facts.acceptanceDueAt === null
+        && facts.decisionSinceAt === null;
+    case 'OFFER_NOT_ACTIONABLE':
+      return sourceId !== null
+        && (facts.state === 'ACCEPTED' || facts.state === 'WITHDRAWN');
+  }
+}
+function parseRecoveryRiskReason(value: unknown): RecoveryRiskReason | undefined {
+  const v = recoveryRiskRecord(value);
+  if (v === undefined) return undefined;
+  if (typeof v.code !== 'string') return undefined;
+  const code = v.code as RecoveryRiskReasonCode;
+  const meta = RECOVERY_RISK_REASON_META.get(code);
+  if (meta === undefined) return undefined;
+  if (v.level !== meta.level || v.source !== meta.source) return undefined;
+  if (meta.source === 'SCHEDULE') {
+    if (typeof v.sourceId !== 'string' || v.sourceId.length === 0) return undefined;
+    const facts = parseRecoveryRiskScheduleFacts(v.facts);
+    if (facts === undefined
+      || !scheduleReasonFactsMatch(code as ScheduleRecoveryRiskReasonCode, facts)) {
+      return undefined;
+    }
+    return {
+      code: code as ScheduleRecoveryRiskReasonCode,
+      level: meta.level,
+      source: 'SCHEDULE',
+      sourceId: v.sourceId,
+      facts,
+    };
+  }
+  if (meta.source === 'OFFER') {
+    const sourceId = v.sourceId;
+    if (sourceId !== null && (typeof sourceId !== 'string' || sourceId.length === 0)) {
+      return undefined;
+    }
+    const facts = parseRecoveryRiskOfferFacts(v.facts);
+    if (facts === undefined
+      || !offerReasonFactsMatch(code as OfferRecoveryRiskReasonCode, sourceId, facts)) {
+      return undefined;
+    }
+    return {
+      code: code as OfferRecoveryRiskReasonCode,
+      level: meta.level,
+      source: 'OFFER',
+      sourceId,
+      facts,
+    };
+  }
+  if (code !== 'OPEN_CHANGE_REQUEST' || typeof v.sourceId !== 'string'
+    || v.sourceId.length === 0) return undefined;
+  const facts = parseRecoveryRiskChangeRequestFacts(v.facts);
+  if (facts === undefined) return undefined;
+  return {
+    code,
+    level: 'WATCH',
+    source: 'CHANGE_REQUEST',
+    sourceId: v.sourceId,
+    facts,
+  };
+}
+/**
+ * RESCUE-004/D3B: tolerant reader for the optional management-only
+ * `recoveryRisk` member. Absent, older and malformed payloads return
+ * undefined so the detail still loads and the UI can show "unknown"; a
+ * malformed payload is never silently promoted to NORMAL. Every check mirrors
+ * the accepted wire contract, not a second risk policy.
+ */
+export function parseRecoveryRisk(value: unknown): JobRecoveryRisk | undefined {
+  const root = recoveryRiskRecord(value);
+  if (root === undefined) return undefined;
+  if (root.policyVersion !== 1) return undefined;
+  if (!isCanonicalInstant(root.evaluatedAt)) return undefined;
+  const evaluatedAt = root.evaluatedAt;
+  if (!hasRecoveryRiskKey(root, 'nextEvaluationAt')) return undefined;
+  const nextEvaluationAt = recoveryRiskInstant(root.nextEvaluationAt);
+  if (nextEvaluationAt === undefined) return undefined;
+  // A transition boundary must be strictly in the future.
+  if (nextEvaluationAt !== null && Date.parse(nextEvaluationAt) <= Date.parse(evaluatedAt)) {
+    return undefined;
+  }
+  if (typeof root.overallLevel !== 'string'
+    || !(RECOVERY_RISK_LEVELS as readonly string[]).includes(root.overallLevel)) {
+    return undefined;
+  }
+  const overallLevel = root.overallLevel as RecoveryRiskLevel;
+  if (!Array.isArray(root.reasons)) return undefined;
+  const reasons: RecoveryRiskReason[] = [];
+  let lastOrder = -1;
+  const identities = new Set<string>();
+  for (const rawReason of root.reasons) {
+    const reason = parseRecoveryRiskReason(rawReason);
+    if (reason === undefined) return undefined;
+    const meta = RECOVERY_RISK_REASON_META.get(reason.code)!;
+    // Stable catalogue order; also prevents duplicate code identities.
+    if (meta.order <= lastOrder) return undefined;
+    lastOrder = meta.order;
+    const identity = `${reason.code}\u0000${reason.source}\u0000${reason.sourceId ?? ''}`;
+    if (identities.has(identity)) return undefined;
+    identities.add(identity);
+    reasons.push(reason);
+  }
+  if (overallLevel === 'NOT_APPLICABLE') {
+    if (reasons.length > 0 || nextEvaluationAt !== null) return undefined;
+  } else {
+    let expected: RecoveryRiskLevel = 'NORMAL';
+    for (const reason of reasons) {
+      if (RECOVERY_RISK_LEVELS.indexOf(reason.level) < RECOVERY_RISK_LEVELS.indexOf(expected)) {
+        expected = reason.level;
+      }
+    }
+    if (overallLevel !== expected) return undefined;
+  }
+  return { policyVersion: 1, evaluatedAt, nextEvaluationAt, overallLevel, reasons };
+}
+/**
+ * Detail-level consistency between the risk read model, the D1/D2 snapshot
+ * and the actual card identity. A mismatch omits only `recoveryRisk`; it never
+ * discards the detail or its timing snapshot.
+ */
+function isRecoveryRiskConsistentWithDetail(
+  risk: JobRecoveryRisk,
+  job: JobCard,
+  timing: JobRecoveryTiming | undefined,
+): boolean {
+  // The risk is derived from the same evaluation instant as the D1 snapshot.
+  // Without that accepted instant a risk-only payload cannot be trusted; the
+  // rest of the detail still loads.
+  if (timing === undefined || timing.evaluatedAt !== risk.evaluatedAt) return false;
+  const applicable = (job.type === 'PRODUCT_DELIVERY' || job.type === 'SALES_MEETING')
+    && (job.status === 'NEW' || job.status === 'ACCEPTED');
+  if (applicable === (risk.overallLevel === 'NOT_APPLICABLE')) return false;
+  // The latest offer belongs to the risk only while it still names the current
+  // assignee; a former assignee's offer cannot establish current risk.
+  const currentOffer = job.assignmentOffer !== null
+    && job.assignmentOffer.assignee.id === job.assignedTo
+    ? job.assignmentOffer
+    : null;
+  // A NOT_APPLICABLE answer has no reasons even when the card carries an open
+  // request (for example a SALE in NEW); only applicable risk mirrors it.
+  const isNotApplicable = risk.overallLevel === 'NOT_APPLICABLE';
+  if (!isNotApplicable && job.changeRequest !== null && !risk.reasons.some((reason) =>
+    reason.source === 'CHANGE_REQUEST' && reason.sourceId === job.changeRequest!.id)) {
+    return false;
+  }
+  // A server-valid invalid interval suppresses both projected boundaries for
+  // every reason. Trust the explicit reason instead of re-deriving the policy.
+  const invalidInterval = risk.reasons.some((reason) =>
+    reason.code === 'INVALID_PLANNED_INTERVAL');
+  const projectedStart = invalidInterval ? null : job.scheduledAt;
+  const projectedEnd = invalidInterval ? null : (job.scheduledEndsAt ?? null);
+  for (const reason of risk.reasons) {
+    const meta = RECOVERY_RISK_REASON_META.get(reason.code);
+    if (meta === undefined) return false;
+    if (reason.source === 'SCHEDULE') {
+      if (reason.sourceId !== job.id) return false;
+      if (reason.code === 'INVALID_PLANNED_INTERVAL') {
+        if (job.scheduledAt === null || job.scheduledEndsAt === null
+          || job.scheduledEndsAt === undefined
+          || Date.parse(job.scheduledEndsAt) > Date.parse(job.scheduledAt)) return false;
+      } else if (reason.facts.scheduledAt !== projectedStart
+        || reason.facts.scheduledEndsAt !== projectedEnd) {
+        return false;
+      }
+    } else if (reason.source === 'OFFER') {
+      if (currentOffer === null) {
+        if (reason.sourceId !== null) return false;
+      } else if (reason.sourceId !== currentOffer.id) {
+        return false;
+      }
+    } else if (job.changeRequest === null || reason.sourceId !== job.changeRequest.id) {
+      return false;
+    }
+    if (meta.boundary === 'START' && reason.facts.boundaryAt !== projectedStart) return false;
+    if (meta.boundary === 'END' && reason.facts.boundaryAt !== projectedEnd) return false;
+  }
+  return true;
+}
 function parseEngagementKind(value: unknown, type: JobCardType): JobCardEngagementKind | null {
   if (type === 'SALES_MEETING') {
     return oneOf(value, 'engagementKind', JOB_CARD_ENGAGEMENT_KINDS);
@@ -1261,7 +1697,7 @@ function parseJobCard(value: unknown): JobCard {
   if (!('followUpContext' in v)) invalid('followUpContext');
   const type = oneOf(v.type, 'type', JOB_CARD_TYPES);
   const recoveryTiming = parseRecoveryTiming(v.recoveryTiming);
-  return {
+  const job: JobCard = {
     id: string(v.id, 'id'), organizationId: string(v.organizationId, 'organizationId'),
     ...(v.organizationTimezone === undefined ? {} : {
       organizationTimezone: string(v.organizationTimezone, 'organizationTimezone'),
@@ -1300,6 +1736,12 @@ function parseJobCard(value: unknown): JobCard {
       ? { deliverySourceSaleId: nullableString(v.deliverySourceSaleId, 'deliverySourceSaleId') }
       : {}),
   };
+  const recoveryRisk = parseRecoveryRisk(v.recoveryRisk);
+  if (recoveryRisk !== undefined
+    && isRecoveryRiskConsistentWithDetail(recoveryRisk, job, recoveryTiming)) {
+    job.recoveryRisk = recoveryRisk;
+  }
+  return job;
 }
 /** SALE-002 §5: `{id,status}` or `null`; anything else is a contract break. */
 export function parseLinkedDelivery(value: unknown): LinkedDelivery | null {
