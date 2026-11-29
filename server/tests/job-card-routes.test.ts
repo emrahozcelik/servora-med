@@ -284,6 +284,55 @@ describe('JobCard routes', () => {
     );
   });
 
+  it('dispatches the additive expectedJobVersion and its versioned receipt', async () => {
+    const { app, service } = await createApp();
+    service.availableSlots.mockResolvedValueOnce({ slots: [], jobVersion: 7 });
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/job-cards/available-slots',
+      payload: {
+        type: 'SALES_MEETING',
+        customerId: '22222222-2222-4222-8222-222222222222',
+        assignedTo: '11111111-1111-4111-8111-111111111111',
+        scheduledAt: '2026-07-17T14:00:00+03:00',
+        jobCardId: '33333333-3333-4333-8333-333333333333',
+        expectedJobVersion: 7,
+      },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ slots: [], jobVersion: 7 });
+    expect(service.availableSlots).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'staff-1', organizationId: 'org-1' }),
+      {
+        type: 'SALES_MEETING',
+        customerId: '22222222-2222-4222-8222-222222222222',
+        assignedTo: '11111111-1111-4111-8111-111111111111',
+        scheduledAt: '2026-07-17T11:00:00.000Z',
+        scheduledEndsAt: undefined,
+        jobCardId: '33333333-3333-4333-8333-333333333333',
+        expectedJobVersion: 7,
+      },
+    );
+
+    const rejected = await app.inject({
+      method: 'POST',
+      url: '/api/job-cards/available-slots',
+      payload: {
+        type: 'SALES_MEETING',
+        customerId: '22222222-2222-4222-8222-222222222222',
+        assignedTo: '11111111-1111-4111-8111-111111111111',
+        scheduledAt: '2026-07-17T14:00:00+03:00',
+        expectedJobVersion: 7,
+      },
+    });
+    expect(rejected.statusCode).toBe(400);
+    expect(rejected.json()).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: { fieldErrors: { expectedJobVersion: expect.any(String) } },
+    });
+  });
+
   it('dispatches patch with an override reason for frequency-exceeded reschedules', async () => {
     const { app, service } = await createApp();
     const response = await app.inject({

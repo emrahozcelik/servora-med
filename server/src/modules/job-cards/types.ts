@@ -552,6 +552,12 @@ export type AvailableSlotsInput = {
   scheduledAt: string;
   scheduledEndsAt?: string;
   jobCardId?: string | null;
+  /**
+   * Additive preview precondition: when present, the same transaction JobCard
+   * read that supplies the persisted duration must still be at this version.
+   * Only valid together with a non-null `jobCardId`.
+   */
+  expectedJobVersion?: number;
 };
 
 export type AvailableSlot = {
@@ -561,6 +567,12 @@ export type AvailableSlot = {
 
 export type AvailableSlotsResponse = {
   slots: AvailableSlot[];
+  /**
+   * Present only for a request that supplied `expectedJobVersion`: the
+   * server-verified version from the same JobCard read. Legacy responses stay
+   * `{ slots }`.
+   */
+  jobVersion?: number;
 };
 
 export type MeetingDetails = {

@@ -402,7 +402,15 @@ export function parseCustomerSchedulePreviewInput(value: unknown): CustomerSched
 
 const AVAILABLE_SLOTS_FIELDS = [
   'type', 'customerId', 'assignedTo', 'scheduledAt', 'scheduledEndsAt', 'jobCardId',
+  'expectedJobVersion',
 ] as const;
+
+function expectedJobVersion(value: unknown) {
+  if (!Number.isSafeInteger(value) || (value as number) < 1) {
+    throw validation('expectedJobVersion');
+  }
+  return value as number;
+}
 
 export function parseAvailableSlotsInput(value: unknown): AvailableSlotsInput {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw validation('body');
@@ -420,14 +428,24 @@ export function parseAvailableSlotsInput(value: unknown): AvailableSlotsInput {
   if (scheduledEndsAt !== undefined && Date.parse(scheduledEndsAt) <= Date.parse(scheduledAt)) {
     throw validation('scheduledEndsAt');
   }
+  const jobCardId = record.jobCardId === undefined || record.jobCardId === null
+    ? null
+    : uuidString(record.jobCardId, 'jobCardId');
+  const parsedExpectedJobVersion = record.expectedJobVersion === undefined
+    ? undefined
+    : expectedJobVersion(record.expectedJobVersion);
+  if (parsedExpectedJobVersion !== undefined && jobCardId === null) {
+    throw validation('expectedJobVersion');
+  }
   return {
     type: record.type,
     customerId: uuidString(record.customerId, 'customerId'),
     assignedTo: uuidString(record.assignedTo, 'assignedTo'),
     scheduledAt,
     scheduledEndsAt,
-    jobCardId: record.jobCardId === undefined || record.jobCardId === null
-      ? null
-      : uuidString(record.jobCardId, 'jobCardId'),
+    jobCardId,
+    ...(parsedExpectedJobVersion === undefined
+      ? {}
+      : { expectedJobVersion: parsedExpectedJobVersion }),
   };
 }

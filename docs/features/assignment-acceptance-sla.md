@@ -1067,6 +1067,21 @@ atomic write guard, re-checks occupancy under its users-first lock, and a
 keep-time lane and the change-time (`RESCHEDULE` / `REASSIGN_AND_RESCHEDULE`)
 flows are unchanged.
 
+#### Available-slot version precondition (PR #546 server P2-3)
+
+`POST /api/job-cards/available-slots` accepts an optional positive safe-integer
+`expectedJobVersion` when a non-null `jobCardId` anchors the request. The server compares it
+against the JobCard row read in the same transaction that supplies the persisted duration, so a
+committed duration change and its new version cannot be mixed with the old anchor. A stale
+precondition is `409 VERSION_CONFLICT` with no slots and no write. Missing,
+cross-organization and unauthorized anchors keep their `404 JOB_CARD_NOT_FOUND` concealment,
+and ineligible assignees/customers keep their existing `404`/`403` precedence, so the
+precondition cannot be used to probe a concealed card. A versioned success, including an empty
+slot list, returns `{ slots, jobVersion }` with the version from that same server read; a
+request without the field keeps the legacy `{ slots }` output. The preview stays advisory: the
+version-checked `PATCH` is still the atomic write guard and re-checks occupancy under its own
+lock.
+
 ### Expiry worker
 
 `createAssignmentOfferExpiryWorker(repository, { now, pollIntervalMs,

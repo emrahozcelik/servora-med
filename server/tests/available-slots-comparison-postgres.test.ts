@@ -395,4 +395,75 @@ describe.skipIf(!databaseUrl)('available slots current vs alternate Staff compar
       endsAt: '2026-08-24T16:00:00.000Z',
     });
   });
+
+  it('gates the shared comparison on one server-verified job version and duration', async () => {
+    const initial = await pool!.query<{ version: number }>(
+      'SELECT version FROM job_cards WHERE id = $1',
+      [currentJobId],
+    );
+    const initialVersion = initial.rows[0]!.version;
+    const slots = service(true);
+
+    const firstParticipant = await slots.availableSlots(manager, {
+      ...comparisonInput(currentStaffId),
+      expectedJobVersion: initialVersion,
+    });
+    const secondParticipant = await slots.availableSlots(manager, {
+      ...comparisonInput(alternateStaffId),
+      expectedJobVersion: initialVersion,
+    });
+
+    // Both participants receive the same server-verified version and the same
+    // persisted 90-minute interval; the preview itself writes nothing.
+    expect(firstParticipant.jobVersion).toBe(initialVersion);
+    expect(secondParticipant.jobVersion).toBe(initialVersion);
+    expect(firstParticipant.slots).toContainEqual(NEXT_DAY_SLOT);
+    expect(secondParticipant.slots).toContainEqual(NEXT_DAY_SLOT);
+
+    // Another committed writer changes the reviewed card's duration and
+    // version after the shared anchor was read.
+    await pool!.query(
+      `UPDATE job_cards SET scheduled_ends_at = $2::timestamptz, version = version + 1
+        WHERE id = $1`,
+      [currentJobId, '2026-08-24T16:00:00.000Z'],
+    );
+    const committedDurationMs = 120 * 60_000;
+    const freshVersion = initialVersion + 1;
+    const afterCommit = await previewSideEffects();
+
+    // The old anchor is rejected for either participant: no slots, no write.
+    await expect(slots.availableSlots(manager, {
+      ...comparisonInput(currentStaffId),
+      expectedJobVersion: initialVersion,
+    })).rejects.toMatchObject({ code: 'VERSION_CONFLICT', statusCode: 409 });
+    await expect(slots.availableSlots(manager, {
+      ...comparisonInput(alternateStaffId),
+      expectedJobVersion: initialVersion,
+    })).rejects.toMatchObject({ code: 'VERSION_CONFLICT', statusCode: 409 });
+
+    // A fresh version is accepted and both participants use the newly
+    // committed duration from their own same-transaction read.
+    const freshCurrent = await slots.availableSlots(manager, {
+      ...comparisonInput(currentStaffId),
+      expectedJobVersion: freshVersion,
+    });
+    const freshAlternate = await slots.availableSlots(manager, {
+      ...comparisonInput(alternateStaffId),
+      expectedJobVersion: freshVersion,
+    });
+    const freshNextDaySlot = {
+      startsAt: '2026-08-25T14:00:00.000Z',
+      endsAt: '2026-08-25T16:00:00.000Z',
+    };
+    expect(freshCurrent.jobVersion).toBe(freshVersion);
+    expect(freshAlternate.jobVersion).toBe(freshVersion);
+    expect(freshCurrent.slots).toContainEqual(freshNextDaySlot);
+    expect(freshAlternate.slots).toContainEqual(freshNextDaySlot);
+    for (const slot of [...freshCurrent.slots, ...freshAlternate.slots]) {
+      expect(Date.parse(slot.endsAt) - Date.parse(slot.startsAt)).toBe(committedDurationMs);
+    }
+
+    // Neither rejected nor accepted previews mutate the reviewed card.
+    expect(await previewSideEffects()).toEqual(afterCommit);
+  });
 });
