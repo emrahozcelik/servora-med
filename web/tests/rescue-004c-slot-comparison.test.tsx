@@ -1051,9 +1051,15 @@ describe('RESCUE-004/C ManagerRecoveryDrawer comparison integration', () => {
       await flushMicrotasks();
     };
 
+    let order1RefreshCount = 0;
     const onRefreshOrder1 = vi.fn(async () => {
-      currentJob = makeJob({ version: 5 });
-      phase = 'recovered-v5';
+      order1RefreshCount += 1;
+      // The opening read must not silently advance the record; only the
+      // explicit conflict reload models a server-side advancement.
+      if (order1RefreshCount > 1) {
+        currentJob = makeJob({ version: 5 });
+        phase = 'recovered-v5';
+      }
       return true;
     });
 
@@ -1101,7 +1107,7 @@ describe('RESCUE-004/C ManagerRecoveryDrawer comparison integration', () => {
     expect(reloadBtn).toBeDefined();
     await act(async () => { reloadBtn.click(); });
     await flushMicrotasks();
-    expect(onRefreshOrder1).toHaveBeenCalledTimes(1);
+    expect(onRefreshOrder1).toHaveBeenCalledTimes(2);
     await renderSection(currentJob, onRefreshOrder1);
 
     await act(async () => {
@@ -1297,14 +1303,14 @@ describe('RESCUE-004/C ManagerRecoveryDrawer comparison integration', () => {
       .find((btn) => btn.textContent?.includes('En güncel bilgileri yükle'))!;
     await act(async () => { reloadBtn.click(); });
     await flushMicrotasks();
-    expect(onRefresh1).toHaveBeenCalledTimes(1);
+    expect(onRefresh1).toHaveBeenCalledTimes(2);
     expect(patchRequests).toHaveLength(0);
 
     // Phase 2: current returns a wrong receipt while the selected request is
     // still in flight; its late valid reply must also stay stale.
     currentJob = makeJob({ version: 4 });
     phase = 'wrong-current-late-selected';
-    const onRefresh2 = vi.fn().mockResolvedValue(false);
+    const onRefresh2 = vi.fn().mockResolvedValue(true);
     await renderSection(onRefresh2);
     await openComparison();
     await act(async () => { setSelectValue(staffSelect(), 'staff-2'); });

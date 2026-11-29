@@ -1709,6 +1709,17 @@ stored), and `proposalAcceptedAt` is set once when management confirmed it. With
 `ACCEPT_ASSIGNMENT` + `DECLINE_ASSIGNMENT` in `NEW`, and `START` + `RELEASE_ASSIGNMENT` in
 `ACCEPTED`; Staff never receive `CANCEL` for any JobCard type or status.
 
+The same detail (and every detail-shaped response, including 049 receipt replays) adds one
+top-level, additive `recoveryTiming` member, outside the strict `assignmentOffer` object:
+`{ evaluatedAt, proposalStatus: 'NONE' | 'VALID' | 'EXPIRED', scheduledStartPassed,
+scheduledEndPassed }`. `evaluatedAt` is the request instant the detail already used (the 049
+reservation instant on a replay). `proposalStatus` is `VALID` strictly before a visible,
+unconfirmed `proposedScheduledAt`, `EXPIRED` at or after it, and `NONE` when there is no
+proposal, it was already accepted, or the viewer cannot see the answer.
+`scheduledStartPassed` / `scheduledEndPassed` are inclusive (`evaluatedAt >= bound`) and
+`null` when the bound is absent. These are time facts only; permissions, eligibility and the
+confirmation command are unchanged.
+
 For a job in the window in `NEW`/`ACCEPTED`, a Staff patch that changes `scheduledAt`,
 `scheduledEndsAt` or `dueDate` returns `403 CUSTOMER_TIME_MANAGEMENT_ONLY`.
 

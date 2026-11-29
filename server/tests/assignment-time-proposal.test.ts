@@ -643,6 +643,15 @@ describe('JOB-012 accept-proposal command', () => {
     expect(tx.markAssignmentOfferProposalAccepted).not.toHaveBeenCalled();
   });
 
+  it('rejects the proposal at exactly its proposed start (shared inclusive boundary)', async () => {
+    const tx = acceptingTx({
+      getLatestAssignmentOffer: vi.fn(async () => offer({ proposedScheduledAt: NOW })),
+    });
+    await expect(runWith(tx).service.acceptAssignmentProposal(manager, JOB_ID, proposalInput))
+      .rejects.toMatchObject({ code: 'ASSIGNMENT_PROPOSAL_EXPIRED', statusCode: 409 });
+    expect(tx.transitionWithVersion).not.toHaveBeenCalled();
+  });
+
   it('rejects a Staff calendar conflict without writing', async () => {
     const tx = acceptingTx({
       assertCalendarAvailability: vi.fn(async () => {

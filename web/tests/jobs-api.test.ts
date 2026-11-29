@@ -1393,3 +1393,71 @@ it('parses the SALE-002 S3 sale-delivery activity and rejects drift', async () =
     await expect(listActivity('sale')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
   }
 });
+
+describe('RESCUE-004/D1 recoveryTiming wire parsing', () => {
+  it('parses valid top-level recoveryTiming and preserves absent/legacy payloads', async () => {
+    const timing = {
+      evaluatedAt: '2026-11-26T11:00:00.000Z',
+      proposalStatus: 'VALID' as const,
+      scheduledStartPassed: false,
+      scheduledEndPassed: null,
+    };
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(json(job))
+      .mockResolvedValueOnce(json({ ...job, recoveryTiming: null }))
+      .mockResolvedValueOnce(json({ ...job, recoveryTiming: timing })));
+
+    const legacy = await getJobCard('job-1');
+    expect('recoveryTiming' in legacy).toBe(false);
+
+    const nulled = await getJobCard('job-1');
+    expect(nulled.recoveryTiming).toBeUndefined();
+
+    const withTiming = await getJobCard('job-1');
+    expect(withTiming.recoveryTiming).toEqual(timing);
+  });
+
+  it('safely maps malformed top-level recoveryTiming to undefined without loosening nested exactObjects', async () => {
+    const malformedPayloads = [
+      'bad',
+      [],
+      {},
+      { evaluatedAt: '2026-11-26T11:00:00Z', proposalStatus: 'VALID', scheduledStartPassed: false, scheduledEndPassed: false },
+      { evaluatedAt: '2026-11-26T11:00:00.000Z', proposalStatus: 'UNKNOWN', scheduledStartPassed: false, scheduledEndPassed: false },
+      { evaluatedAt: '2026-11-26T11:00:00.000Z', proposalStatus: 'VALID', scheduledStartPassed: 'false', scheduledEndPassed: false },
+      { evaluatedAt: '2026-11-26T11:00:00.000Z', proposalStatus: 'VALID', scheduledStartPassed: false, scheduledEndPassed: 1 },
+    ];
+    for (const badTiming of malformedPayloads) {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({ ...job, recoveryTiming: badTiming })));
+      const parsed = await getJobCard('job-1');
+      expect(parsed.recoveryTiming).toBeUndefined();
+    }
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({
+      ...job,
+      workflowContext: { ...workflowContext, unexpectedKey: true },
+    })));
+    await expect(getJobCard('job-1')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({
+      ...job,
+      assignmentOffer: {
+        id: 'offer-1',
+        state: 'OPEN',
+        openedAt: '2026-11-26T09:00:00.000Z',
+        acceptanceDueAt: '2026-11-26T12:00:00.000Z',
+        urgentReason: null,
+        assignee: related('s1', 'Ayşe'),
+        closedAt: null,
+        closeReason: null,
+        closeText: null,
+        suggestedSolution: null,
+        proposedScheduledAt: null,
+        proposedScheduledEndsAt: null,
+        proposalAcceptedAt: null,
+        unexpectedKey: true,
+      },
+    })));
+    await expect(getJobCard('job-1')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  });
+});

@@ -223,18 +223,25 @@ function setNativeValue(element: HTMLInputElement | HTMLTextAreaElement | HTMLSe
   }
 }
 
-function decisionIds(job: JobCard, nowMs = NOW_MS): ManagerRecoveryDecisionId[] {
+function decisionIds(job: JobCard): ManagerRecoveryDecisionId[] {
   return buildManagerRecoveryPlan({
     job,
     presentation: present(job),
-    nowMs,
   }).options.map((option) => option.id);
 }
 
 describe('RESCUE-003/B pure policy & preview (MF-02, MF-03, MF-05)', () => {
   it('RESCHEDULE_SELF with valid future proposal puts ACCEPT_PROPOSED_TIME first and defaults to it', () => {
-    const job = makeJob({ assignmentOffer: makeOffer({ suggestedSolution: 'RESCHEDULE_SELF' }) });
-    const plan = buildManagerRecoveryPlan({ job, presentation: present(job), nowMs: NOW_MS });
+    const job = makeJob({
+      assignmentOffer: makeOffer({ suggestedSolution: 'RESCHEDULE_SELF' }),
+      recoveryTiming: {
+        evaluatedAt: '2026-11-28T09:00:00.000Z',
+        proposalStatus: 'VALID',
+        scheduledStartPassed: false,
+        scheduledEndPassed: false,
+      },
+    });
+    const plan = buildManagerRecoveryPlan({ job, presentation: present(job) });
 
     expect(plan.defaultSelectedId).toBe('ACCEPT_PROPOSED_TIME');
     expect(plan.options[0]).toMatchObject({ id: 'ACCEPT_PROPOSED_TIME', suggestedByStaff: true });
@@ -253,8 +260,14 @@ describe('RESCUE-003/B pure policy & preview (MF-02, MF-03, MF-05)', () => {
         proposedScheduledAt: EXPIRED_PROPOSED_START,
         proposedScheduledEndsAt: EXPIRED_PROPOSED_END,
       }),
+      recoveryTiming: {
+        evaluatedAt: '2026-11-28T09:00:00.000Z',
+        proposalStatus: 'EXPIRED',
+        scheduledStartPassed: false,
+        scheduledEndPassed: false,
+      },
     });
-    const plan = buildManagerRecoveryPlan({ job, presentation: present(job), nowMs: NOW_MS });
+    const plan = buildManagerRecoveryPlan({ job, presentation: present(job) });
 
     expect(plan.options.some((o) => o.id === 'ACCEPT_PROPOSED_TIME')).toBe(false);
     expect(plan.options[0]?.id).toBe('RESCHEDULE');
@@ -295,7 +308,7 @@ describe('RESCUE-003/B pure policy & preview (MF-02, MF-03, MF-05)', () => {
       type: 'PRODUCT_DELIVERY',
       assignmentOffer: makeOffer({ suggestedSolution: 'CORRECT_DETAILS', proposedScheduledAt: null, proposedScheduledEndsAt: null }),
     });
-    const deliveryPlan = buildManagerRecoveryPlan({ job: delivery, presentation: present(delivery), nowMs: NOW_MS });
+    const deliveryPlan = buildManagerRecoveryPlan({ job: delivery, presentation: present(delivery) });
     expect(deliveryPlan.options.some((o) => o.id === 'CORRECT')).toBe(false);
     expect(deliveryPlan.unavailableNotes.some((n) => n.includes('Ürün teslim kalemleri'))).toBe(true);
   });
@@ -308,7 +321,7 @@ describe('RESCUE-003/B pure policy & preview (MF-02, MF-03, MF-05)', () => {
         proposedScheduledEndsAt: null,
       }),
     });
-    const plan1 = buildManagerRecoveryPlan({ job: cancelOfferJob, presentation: present(cancelOfferJob), nowMs: NOW_MS });
+    const plan1 = buildManagerRecoveryPlan({ job: cancelOfferJob, presentation: present(cancelOfferJob) });
     expect(plan1.defaultSelectedId).toBeNull();
     expect(plan1.options.find((o) => o.id === 'CANCEL')?.suggestedByStaff).toBe(true);
     expect(plan1.options.some((o) => o.id === 'RESCHEDULE')).toBe(true);
@@ -317,7 +330,7 @@ describe('RESCUE-003/B pure policy & preview (MF-02, MF-03, MF-05)', () => {
       status: 'ACCEPTED',
       changeRequest: makeChangeRequest({ reasonCode: 'CUSTOMER_CHANGED_MIND' }),
     });
-    const plan2 = buildManagerRecoveryPlan({ job: changedMindJob, presentation: present(changedMindJob), nowMs: NOW_MS });
+    const plan2 = buildManagerRecoveryPlan({ job: changedMindJob, presentation: present(changedMindJob) });
     expect(plan2.defaultSelectedId).toBeNull();
     expect(plan2.options.find((o) => o.id === 'CANCEL')?.suggestedByStaff).toBe(true);
     expect(plan2.options.some((o) => o.id === 'RESCHEDULE')).toBe(true);
@@ -336,7 +349,7 @@ describe('RESCUE-003/B pure policy & preview (MF-02, MF-03, MF-05)', () => {
             : ['EDIT_JOB_FIELDS', 'ADD_NOTE', 'RESOLVE_CHANGE_REQUEST'],
         },
       });
-      const plan = buildManagerRecoveryPlan({ job: started, presentation: present(started), nowMs: NOW_MS });
+      const plan = buildManagerRecoveryPlan({ job: started, presentation: present(started) });
       expect(plan.isStartedCase).toBe(true);
       expect(plan.options.some((o) => o.id === 'RESCHEDULE')).toBe(false);
       expect(plan.options.some((o) => o.id === 'REASSIGN_KEEP_TIME')).toBe(false);
@@ -355,10 +368,16 @@ describe('RESCUE-003/B pure policy & preview (MF-02, MF-03, MF-05)', () => {
       engagementKind: 'SALES_MEETING',
       description: 'Mevcut açıklama',
       changeRequest: makeChangeRequest({ reasonCode: 'OTHER' }),
+      recoveryTiming: {
+        evaluatedAt: '2026-11-28T09:00:00.000Z',
+        proposalStatus: 'NONE',
+        scheduledStartPassed: false,
+        scheduledEndPassed: false,
+      },
     });
-    const plan = buildManagerRecoveryPlan({ job: otherMeeting, presentation: present(otherMeeting), nowMs: NOW_MS });
-    expect(plan.advisoryNote).not.toContain('yalnızca sunucudan gelen');
-    expect(plan.advisoryNote).toContain('tarayıcı saatine dayalı süre tahminine');
+    const plan = buildManagerRecoveryPlan({ job: otherMeeting, presentation: present(otherMeeting) });
+    expect(plan.advisoryNote).not.toContain('tarayıcı saatine dayalı');
+    expect(plan.advisoryNote).toContain('sunucu zaman değerlendirmesine');
     expect(plan.advisoryNote).toContain('bilinmiyor kabul edilir');
     expect(plan.advisoryNote).toContain('sunucu tarafından doğrulanır');
     expect(plan.options.some((o) => o.id === 'LINKED_JOB_CREATED')).toBe(false);
@@ -586,8 +605,8 @@ describe('RESCUE-003/B ManagerRecoverySection & JobDetail UI integration', () =>
     expect(form.querySelector('form')).toBeNull();
     expect(form.querySelector('[data-recovery-decision="LINKED_JOB_CREATED"]')).toBeNull();
     const advisoryText = form.querySelector('[data-recovery-advisory-note="true"]')?.textContent ?? '';
-    expect(advisoryText).not.toContain('yalnızca sunucudan gelen');
-    expect(advisoryText).toContain('tarayıcı saatine dayalı süre tahminine');
+    expect(advisoryText).not.toContain('tarayıcı saatine dayalı');
+    expect(advisoryText).toContain('bilinmiyor kabul edilir');
     expect(advisoryText).toContain('sunucu tarafından doğrulanır');
 
     const fieldset = form.querySelector('fieldset.manager-recovery-decisions');
@@ -1171,7 +1190,8 @@ describe('RESCUE-003/B ManagerRecoverySection & JobDetail UI integration', () =>
     expect(reloadButton).toBeDefined();
     await act(async () => { reloadButton!.click(); });
     await settle();
-    expect(onRefresh).toHaveBeenCalledTimes(1);
+    // Opening read + the explicit conflict reload.
+    expect(onRefresh).toHaveBeenCalledTimes(2);
 
     // Staff user never gets management recovery surface
     await act(async () => {

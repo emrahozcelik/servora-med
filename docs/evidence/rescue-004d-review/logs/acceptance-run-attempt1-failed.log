@@ -1,0 +1,24 @@
+12:00:17 PM [vite] http proxy error: /api/job-cards/available-slots
+Error: connect ECONNREFUSED 127.0.0.1:3000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1638:16)
+    at TCPConnectWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+'ready' !== 'loading'
+
+    at runDecisionInteractions (file:///Users/emrah/Documents/Codex/2026-11-27/ba-lant-l-i-ak-lar/work/fleet-connected-ui/worktrees/20261129-145552-deepseek-4b1e/web/scripts/connected-workflows-recovery-acceptance.mjs:2327:12)
+    at async file:///Users/emrah/Documents/Codex/2026-11-27/ba-lant-l-i-ak-lar/work/fleet-connected-ui/worktrees/20261129-145552-deepseek-4b1e/web/scripts/connected-workflows-recovery-acceptance.mjs:3387:27 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: 'ready',
+  expected: 'loading',
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.23.3
+EXIT=1

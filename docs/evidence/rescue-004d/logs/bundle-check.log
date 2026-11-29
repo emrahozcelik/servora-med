@@ -1,0 +1,105 @@
+
+> servora-med-web@0.1.0 bundle:check
+> BUNDLE_ENFORCE=1 node scripts/report-bundle-sizes.mjs
+
+JavaScript bundle sizes
+┌─────────┬──────────────────────────────────────────┬────────┬─────────┐
+│ (index) │ file                                     │ rawKiB │ gzipKiB │
+├─────────┼──────────────────────────────────────────┼────────┼─────────┤
+│ 0       │ 'antd-DQ4MKlPJ.js'                       │ 360.32 │ 109.24  │
+│ 1       │ 'JobDetail-BE96lQzd.js'                  │ 301.23 │ 74.97   │
+│ 2       │ 'useMergeSemantic-BNMwd8fB.js'           │ 255.09 │ 83.96   │
+│ 3       │ 'index-BR-AKXUZ.js'                      │ 189.83 │ 52.7    │
+│ 4       │ 'ServoraCalendar-DdDp66C_.js'            │ 138.81 │ 44.92   │
+│ 5       │ 'select-CrW_fsct.js'                     │ 80.63  │ 27.4    │
+│ 6       │ 'motion-BXEmFW-4.js'                     │ 74.02  │ 25.37   │
+│ 7       │ 'OperationalCard-RlHYkeSD.js'            │ 67.27  │ 20.88   │
+│ 8       │ 'ChangeRequests-C0OIAXA6.js'             │ 60.04  │ 15.19   │
+│ 9       │ 'route-access-B88b7viD.js'               │ 53.38  │ 18.71   │
+│ 10      │ 'DuplicateCustomers-Dv-1hFGp.js'         │ 44.79  │ 12.85   │
+│ 11      │ 'ServoraPagination-at5HPUFQ.js'          │ 44.25  │ 11.71   │
+│ 12      │ 'UserManagement-2DI9eAML.js'             │ 43.29  │ 11.99   │
+│ 13      │ 'api-7FqDwk-U.js'                        │ 41.67  │ 11.52   │
+│ 14      │ 'ResultState-CpppFHGS.js'                │ 37.03  │ 11.43   │
+│ 15      │ 'MessagingPage-DBrpyU3a.js'              │ 27.78  │ 7.02    │
+│ 16      │ 'UserAvatar-CQNpOZZi.js'                 │ 26.36  │ 8.97    │
+│ 17      │ 'BackupRecoveryPage-D5Qud1xE.js'         │ 25.67  │ 7.41    │
+│ 18      │ 'reports-api-CpTI6cwS.js'                │ 24.62  │ 6.15    │
+│ 19      │ 'CustomerDetail-CI3x1v1x.js'             │ 23.76  │ 6.67    │
+│ 20      │ 'DemoDataPage-DwT2NI2j.js'               │ 22.18  │ 6.68    │
+│ 21      │ 'CustomerList-CSV4duCY.js'               │ 21.57  │ 6.45    │
+│ 22      │ 'FollowUpCreatePage-Bh0f5xan.js'         │ 20.08  │ 6.07    │
+│ 23      │ 'ReportsDashboard-DvLJW6ba.js'           │ 19.06  │ 5.97    │
+│ 24      │ 'StaffProfiles-CnSBHi3y.js'              │ 18.6   │ 5.61    │
+│ 25      │ 'StaffOperationalReport-CJD6Xfs6.js'     │ 17.92  │ 5.26    │
+│ 26      │ 'CalendarPage-tqbfnrBP.js'               │ 16.47  │ 5.78    │
+│ 27      │ 'OverviewPage-A-klDZ67.js'               │ 14.7   │ 4.48    │
+│ 28      │ 'WeeklyReportCreate-DpnTtxXW.js'         │ 14.27  │ 4.53    │
+│ 29      │ 'SalesFollowUpReport-QxdWYxcu.js'        │ 13.41  │ 4.04    │
+│ 30      │ 'people-api-B0I5qFR7.js'                 │ 12.28  │ 3.74    │
+│ 31      │ 'ContactManagement-DkmV3ViS.js'          │ 12.27  │ 3.53    │
+│ 32      │ 'SaleCreate-hRHakp6N.js'                 │ 12.1   │ 3.63    │
+│ 33      │ 'EllipsisOutlined-DvF5N-Ss.js'           │ 10.49  │ 4.34    │
+│ 34      │ 'SalesMeetingCreate-P0vgmetj.js'         │ 10.25  │ 3.42    │
+│ 35      │ 'DeliveryCreate-DFoE0oKN.js'             │ 10.2   │ 3.71    │
+│ 36      │ 'EmptyState-BotiW4zL.js'                 │ 10     │ 4       │
+│ 37      │ 'SettingsPages-dm0Kp0Xd.js'              │ 9.54   │ 2.97    │
+│ 38      │ 'skeleton-C3zuyM1k.js'                   │ 9.29   │ 3.16    │
+│ 39      │ 'CustomerReport-BUs02OMv.js'             │ 8.8    │ 2.78    │
+│ 40      │ 'RecordDescriptions-bxAuszi-.js'         │ 8.61   │ 3.14    │
+│ 41      │ 'GeneralTaskCreate-Cx9Aewbz.js'          │ 8.52   │ 2.92    │
+│ 42      │ 'ProductDetail-Csymipg6.js'              │ 8.2    │ 2.85    │
+│ 43      │ 'weekly-report-api-SraYEROo.js'          │ 7.78   │ 2.25    │
+│ 44      │ 'job-labels-BARCH4dO.js'                 │ 7.23   │ 2.52    │
+│ 45      │ 'sale-form-DJKyVnHd.js'                  │ 6.69   │ 2.6     │
+│ 46      │ 'DuplicateReviewRegister-C9Pkb0ob.js'    │ 6.63   │ 2.64    │
+│ 47      │ 'ProductForm-BcXygaZ9.js'                │ 6.58   │ 2.19    │
+│ 48      │ 'signal-icons-CUQjoRg0.js'               │ 6.38   │ 1.6     │
+│ 49      │ 'crm-api-oH8vxi5q.js'                    │ 6.35   │ 2.19    │
+│ 50      │ 'DeliveryReport-DoP6suEJ.js'             │ 6.34   │ 2.49    │
+│ 51      │ 'DataManagementPage-YmqekiIB.js'         │ 6.15   │ 2.02    │
+│ 52      │ 'CommandPalette-Cjx_owS3.js'             │ 6.04   │ 2.35    │
+│ 53      │ 'report-shell-DzXp5N68.js'               │ 5.69   │ 2.32    │
+│ 54      │ 'report-charts-DlCw4MdZ.js'              │ 5.61   │ 1.71    │
+│ 55      │ 'MetricStatistic-Dd6pjUKh.js'            │ 5.46   │ 2.46    │
+│ 56      │ 'useAvailableSlotSearch-BbeCavbZ.js'     │ 5.44   │ 2.19    │
+│ 57      │ 'CustomerSearchSelect-Bmxovb9H.js'       │ 5.21   │ 2.06    │
+│ 58      │ 'ProductList-Em5Kf7oI.js'                │ 5.2    │ 2.09    │
+│ 59      │ 'ProductSelect-GTY6KQy0.js'              │ 4.73   │ 1.84    │
+│ 60      │ 'workspace-content-BWvx7_CD.js'          │ 4.51   │ 1.8     │
+│ 61      │ 'StaffPerformanceReport-CSuKUv3j.js'     │ 4.4    │ 1.97    │
+│ 62      │ 'assignment-window-errors-D1T7pfM_.js'   │ 3.98   │ 1.76    │
+│ 63      │ 'messaging-api-DgpcekoM.js'              │ 3.8    │ 1.25    │
+│ 64      │ 'ContextIsolator-OwGloKqz.js'            │ 3.48   │ 1.7     │
+│ 65      │ 'HelpCenterPage-BC3Z8Cqr.js'             │ 3.44   │ 1.5     │
+│ 66      │ 'ApprovalReport-D9sHXdTZ.js'             │ 3.3    │ 1.52    │
+│ 67      │ 'ReassignmentSyncPrompt-CuM_aaBe.js'     │ 3.18   │ 1.31    │
+│ 68      │ 'DocumentationPage-DlTbYqf3.js'          │ 3.06   │ 1.35    │
+│ 69      │ 'calendar-api-CqMuR5ZY.js'               │ 2.49   │ 0.99    │
+│ 70      │ 'color-XFutfD16.js'                      │ 2.24   │ 0.93    │
+│ 71      │ 'useBreakpoint-W_Az-_pd.js'              │ 2.2    │ 1.02    │
+│ 72      │ 'phone-QpT_M-we.js'                      │ 1.99   │ 0.78    │
+│ 73      │ 'useCustomerSchedulePreview-Dx6E_uOf.js' │ 1.97   │ 0.9     │
+│ 74      │ 'ConfirmationAction-lhjmzJtI.js'         │ 1.92   │ 0.92    │
+│ 75      │ 'ResponsiveDrawer-PKgyki_i.js'           │ 1.64   │ 0.72    │
+│ 76      │ 'ResponsiveFormDrawer-WnoFGo5X.js'       │ 1.64   │ 0.76    │
+│ 77      │ 'follow-up-presentation-BlC6VlCi.js'     │ 1.56   │ 0.84    │
+│ 78      │ 'products-api-BktH_i1c.js'               │ 1.51   │ 0.75    │
+│ 79      │ 'OperationalTable-CnvKRzb7.js'           │ 1.3    │ 0.51    │
+│ 80      │ 'ScheduleQuickControls-rL9R51VX.js'      │ 1.25   │ 0.7     │
+│ 81      │ 'overlay-focus-DrD4Gb5U.js'              │ 1.12   │ 0.48    │
+│ 82      │ 'useResponsive-ATme3CoX.js'              │ 0.7    │ 0.36    │
+│ 83      │ 'LoadingSkeleton-CQ34F1sT.js'            │ 0.68   │ 0.36    │
+│ 84      │ 'job-create-BLRkLyiG.js'                 │ 0.57   │ 0.39    │
+│ 85      │ 'PhoneInput-DXyaf8hv.js'                 │ 0.53   │ 0.34    │
+│ 86      │ 'PeopleStatusFilterTabs-uQKRkboQ.js'     │ 0.5    │ 0.31    │
+│ 87      │ 'DrawerCloseButton-BQUMQ0Sp.js'          │ 0.48   │ 0.33    │
+│ 88      │ 'useHorizontalOverflow-BL2-NMG0.js'      │ 0.45   │ 0.29    │
+│ 89      │ 'clickable-card-CLtAxzy_.js'             │ 0.4    │ 0.22    │
+│ 90      │ 'useSize-DncGRNEB.js'                    │ 0.35   │ 0.25    │
+│ 91      │ 'SettingsTabs-DMpKV_kF.js'               │ 0.32   │ 0.24    │
+│ 92      │ 'file-download-DeAnMfmG.js'              │ 0.26   │ 0.2     │
+│ 93      │ 'scroll-lock-CkB700FD.js'                │ 0.24   │ 0.17    │
+│ 94      │ 'mutation-attempt-error-CIRNZL5H.js'     │ 0.17   │ 0.16    │
+└─────────┴──────────────────────────────────────────┴────────┴─────────┘
+Bundle budget OK: 95 JavaScript chunk, her biri en fazla 500000 byte.

@@ -48,6 +48,7 @@ import {
   acceptAssignmentProposal,
   cancelJobCard,
   getRecoveryStaffCandidates,
+  isCanonicalInstant,
   JOB_CARD_ENGAGEMENT_KINDS,
   pastStartAcknowledgementPayload,
   patchJobCard,
@@ -66,6 +67,8 @@ import {
 import {
   buildManagerRecoveryPlan,
   buildManagerRecoveryPreview,
+  describeAppointmentTimeFact,
+  describeProposalTimingFact,
   evaluateCorrectClosureEligibility,
   type ManagerRecoveryDecisionId,
 } from './manager-recovery-policy';
@@ -117,6 +120,11 @@ type ComparisonConflictSnapshot = {
   selectedStaffId: string;
   selectedStaffName: string;
 };
+type CanonicalReadReason = 'opening' | 'retry';
+type CanonicalReadState =
+  | { kind: 'pending'; reason: CanonicalReadReason }
+  | { kind: 'ready' }
+  | { kind: 'error'; reason: CanonicalReadReason };
 
 const CANDIDATE_PAGE_SIZE = 25;
 
@@ -347,6 +355,20 @@ export function ManagerRecoveryDrawer({
   const [comparisonConflict, setComparisonConflict] = useState<ComparisonConflictSnapshot | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [pending, setPending] = useState(false);
+  const [canonicalRead, setCanonicalRead] = useState<CanonicalReadState>({
+    kind: 'pending',
+    reason: 'opening',
+  });
+
+  const canonicalSeqRef = useRef(0);
+  const canonicalInFlightRef = useRef<Promise<boolean> | null>(null);
+  const latestOnRefreshRef = useRef(onRefresh);
+  latestOnRefreshRef.current = onRefresh;
+  const openRef = useRef(open);
+  openRef.current = open;
+  const canonicalRetryBtnRef = useRef<HTMLButtonElement>(null);
+  const canonicalRetryFocusRef = useRef<'retry' | null>(null);
+  const submitBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     onBusyChange?.(pending);
@@ -391,14 +413,88 @@ export function ManagerRecoveryDrawer({
   const rejectNoteRef = useRef<HTMLTextAreaElement>(null);
   const ackNoteRef = useRef<HTMLTextAreaElement>(null);
 
+  function runCanonicalRefresh(reason: CanonicalReadReason): Promise<boolean> {
+    const active = canonicalInFlightRef.current;
+    if (active) return active;
+    const seq = canonicalSeqRef.current;
+    setCanonicalRead({ kind: 'pending', reason });
+    // Assigned before any await settles; the assertion keeps the self-reference
+    // in `finally` type-safe without changing the single-flight contract.
+    let promise!: Promise<boolean>;
+    promise = (async () => {
+      try {
+        const settled = await latestOnRefreshRef.current();
+        if (canonicalSeqRef.current === seq && openRef.current) {
+          setCanonicalRead(settled ? { kind: 'ready' } : { kind: 'error', reason });
+        }
+        return settled;
+      } catch {
+        if (canonicalSeqRef.current === seq && openRef.current) {
+          setCanonicalRead({ kind: 'error', reason });
+        }
+        return false;
+      } finally {
+        if (canonicalInFlightRef.current === promise) {
+          canonicalInFlightRef.current = null;
+        }
+      }
+    })();
+    canonicalInFlightRef.current = promise;
+    return promise;
+  }
+
+  function retryCanonicalRead() {
+    if (pending || canonicalRead.kind !== 'error') return;
+    canonicalRetryFocusRef.current = 'retry';
+    setSubmitError('');
+    void runCanonicalRefresh('retry');
+  }
+
+  function reloadCanonicalTiming() {
+    if (pending || blocked || canonicalRead.kind === 'pending') return;
+    canonicalRetryFocusRef.current = 'retry';
+    setSubmitError('');
+    void runCanonicalRefresh('retry');
+  }
+
+  useEffect(() => {
+    if (canonicalRead.kind === 'pending') return;
+    if (canonicalRetryFocusRef.current !== 'retry') return;
+    canonicalRetryFocusRef.current = null;
+    if (canonicalRead.kind === 'error') {
+      canonicalRetryBtnRef.current?.focus();
+      return;
+    }
+    const submit = submitBtnRef.current;
+    if (submit && !submit.disabled) {
+      submit.focus();
+      return;
+    }
+    // RESCUE-004/D1: when a fresh answer leaves no enabled submit (an
+    // invalidated selection or a blocked lookup), focus the current recovery
+    // decision or retry instead of a disabled submit.
+    const form = submit?.closest('form')
+      ?? document.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]');
+    const decision = form?.querySelector<HTMLInputElement>(
+      'input[name="manager-recovery-decision"]:checked',
+    ) ?? form?.querySelector<HTMLInputElement>(
+      'input[name="manager-recovery-decision"]:not(:disabled)',
+    );
+    (decision ?? canonicalRetryBtnRef.current)?.focus();
+  }, [canonicalRead.kind]);
+
   // Initialize snapshot and drafts each time the drawer opens.
   useEffect(() => {
+    canonicalSeqRef.current += 1;
+    canonicalInFlightRef.current = null;
     if (!open) {
       candidateSeqRef.current += 1;
       setComparisonConflict(null);
       setPanel('closed');
       return;
     }
+    setCanonicalRead({ kind: 'pending', reason: 'opening' });
+    canonicalRetryFocusRef.current = null;
     const presentation = deriveJobWorkflowPresentation({
       job,
       user,
@@ -457,6 +553,13 @@ export function ManagerRecoveryDrawer({
     setComparisonConflict(null);
     intentActionIdRef.current = null;
     setPanel('recovery');
+    void runCanonicalRefresh('opening');
+    return () => {
+      // A read that settles after close, reopen or navigation must not decide
+      // the newly opened drawer.
+      canonicalSeqRef.current += 1;
+      canonicalInFlightRef.current = null;
+    };
     // Only re-initialize when opening transitions from false -> true.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -471,14 +574,64 @@ export function ManagerRecoveryDrawer({
     deliveryItems: [],
     meetingDetails: reviewedJob.type === 'SALES_MEETING' ? meetingDetails : null,
   });
-  const plan = buildManagerRecoveryPlan({ job: reviewedJob, presentation });
-
-  const stale =
-    job.id !== reviewedJob.id
-    || job.version !== reviewedJob.version
-    || (job.changeRequest?.id ?? null) !== (reviewedJob.changeRequest?.id ?? null)
-    || (job.assignmentOffer?.id ?? null) !== (reviewedJob.assignmentOffer?.id ?? null);
+  const sameRecordSnapshot =
+    job.id === reviewedJob.id
+    && job.version === reviewedJob.version
+    && (job.changeRequest?.id ?? null) === (reviewedJob.changeRequest?.id ?? null)
+    && (job.assignmentOffer?.id ?? null) === (reviewedJob.assignmentOffer?.id ?? null);
+  const stale = !sameRecordSnapshot;
   const blocked = stale || refreshRequired;
+  const canonicalPending = canonicalRead.kind === 'pending';
+  const canonicalFailed = canonicalRead.kind === 'error';
+  const canonicalBlocked = canonicalPending || canonicalFailed;
+  // Only a settled read without a known conflict can speak for the current
+  // proposal or appointment boundary. Until then, timing is explicitly
+  // unknown and cannot back an acceptance.
+  const timingTrusted = canonicalRead.kind === 'ready' && !stale && !refreshRequired;
+  // A canonical refresh can move a time fact (VALID -> EXPIRED) without any
+  // write or version change. Keep the open form draft, but evaluate the plan
+  // against the latest server timing for the same record context.
+  const planJob = timingTrusted
+    ? (sameRecordSnapshot
+      ? { ...reviewedJob, recoveryTiming: job.recoveryTiming }
+      : reviewedJob)
+    : { ...reviewedJob, recoveryTiming: undefined };
+  const plan = buildManagerRecoveryPlan({ job: planJob, presentation });
+  // RESCUE-004/D1: while freshness is unproven, the last server evaluation may
+  // stay visible only as a verified snapshot, never as the current timing fact
+  // that could back an acceptance.
+  const currentTimingEvaluatedAt =
+    timingTrusted && isCanonicalInstant(plan.timing.evaluatedAt)
+      ? plan.timing.evaluatedAt
+      : null;
+  const lastVerifiedEvaluatedAt = currentTimingEvaluatedAt
+    ?? (isCanonicalInstant(job.recoveryTiming?.evaluatedAt)
+      ? job.recoveryTiming.evaluatedAt
+      : (isCanonicalInstant(reviewedJob.recoveryTiming?.evaluatedAt)
+        ? reviewedJob.recoveryTiming.evaluatedAt
+        : null));
+  const timingSnapshotIsCurrent = currentTimingEvaluatedAt !== null;
+
+  const selectedDecisionEligible =
+    selectedDecision === null || plan.options.some((option) => option.id === selectedDecision);
+  // RESCUE-004/D1: the recorded choice and its drafts stay intact, but a
+  // preview/label may only describe it while the canonical facts can back it.
+  // A pending or failed opening read must never render the old proposal plan.
+  const displayDecision =
+    blocked || canonicalBlocked || !selectedDecisionEligible ? null : selectedDecision;
+  const formLocked = pending || blocked || canonicalBlocked;
+  const timingRefreshRecommended =
+    timingTrusted
+    && (plan.proposalStatus === 'UNKNOWN' || plan.timing.appointmentStatus === 'UNKNOWN');
+
+  useEffect(() => {
+    if (!open || !timingTrusted || selectedDecisionEligible) return;
+    // Fresh facts removed the selected action (for example
+    // ACCEPT_PROPOSED_TIME after same-version EXPIRED). Clear only that
+    // selection; never auto-select a fallback and keep every draft value.
+    setSelectedDecision(null);
+    setErrors((prev) => (prev.decision ? { ...prev, decision: undefined } : prev));
+  }, [open, timingTrusted, selectedDecisionEligible]);
 
   // Gate the candidate endpoint strictly to pre-start on-site jobs with a positive stored interval.
   // GENERAL_TASK, historical START_ONLY, and unscheduled jobs stay on listStaff -> PATCH without availability claims.
@@ -625,7 +778,7 @@ export function ManagerRecoveryDrawer({
   }, [formOpen, blocked, useRecoveryCandidatesLane, candidateLoad.kind]);
 
   function refreshCandidates() {
-    if (pending || blocked || candidateLoadRef.current.kind === 'loading') return;
+    if (formLocked || candidateLoadRef.current.kind === 'loading') return;
     pendingCandidateFocusRef.current =
       document.activeElement === candidateRefreshBtnRef.current ? 'refresh' : null;
     setErrors((prev) => (prev.staff ? { ...prev, staff: undefined } : prev));
@@ -635,7 +788,7 @@ export function ManagerRecoveryDrawer({
   }
 
   function retryCandidates() {
-    if (pending || blocked || candidateLoadRef.current.kind !== 'error') return;
+    if (formLocked || candidateLoadRef.current.kind !== 'error') return;
     const errorSource = candidateLoadRef.current.source;
     pendingCandidateFocusRef.current =
       document.activeElement === candidateRetryBtnRef.current
@@ -647,7 +800,7 @@ export function ManagerRecoveryDrawer({
 
   function loadMoreCandidates() {
     const current = candidateLoadRef.current;
-    if (pending || blocked || current.kind !== 'ready' || current.loadingMore || !current.hasMore) {
+    if (formLocked || current.kind !== 'ready' || current.loadingMore || !current.hasMore) {
       return;
     }
     const seq = ++candidateSeqRef.current;
@@ -924,6 +1077,11 @@ export function ManagerRecoveryDrawer({
   const offer = reviewedJob.assignmentOffer ?? null;
   const changeRequest = plan.hasOpenChangeRequest ? reviewedJob.changeRequest : null;
   const urgentReasonLabel = assignmentOfferUrgentReasonLabel(offer?.urgentReason);
+  const appointmentFact = describeAppointmentTimeFact(
+    plan.timing,
+    reviewedJob.type === 'GENERAL_TASK' ? 'planned' : 'appointment',
+  );
+  const proposalFact = describeProposalTimingFact(plan.proposalStatus, 'drawer');
 
   const selectedTransferStaffName =
     selectedDecision === 'REASSIGN_KEEP_TIME'
@@ -956,7 +1114,7 @@ export function ManagerRecoveryDrawer({
 
   const preview = buildManagerRecoveryPreview({
     job: reviewedJob,
-    selectedDecisionId: selectedDecision,
+    selectedDecisionId: displayDecision,
     hasRecoveryOffer: plan.hasRecoveryOffer,
     hasOpenChangeRequest: plan.hasOpenChangeRequest,
     selectedStaffName: selectedTransferStaffName,
@@ -987,7 +1145,7 @@ export function ManagerRecoveryDrawer({
   }
 
   function selectDecision(nextId: ManagerRecoveryDecisionId) {
-    if (pending || blocked) return;
+    if (formLocked) return;
     setSelectedDecision(nextId);
     setErrors({});
     setSubmitError('');
@@ -1513,12 +1671,23 @@ export function ManagerRecoveryDrawer({
 
   function submitMainForm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || blocked || disabled) return;
+    if (formLocked || disabled) return;
 
     if (selectedDecision === null) {
       const next: FieldErrors = { decision: 'Devam etmek için bir karar seçin.' };
       setErrors(next);
       setSubmitError(next.decision!);
+      setValidationFocusTick((t) => t + 1);
+      return;
+    }
+
+    // The clearing effect runs after the paint; a submit in that window must
+    // still reject a decision the freshest facts already removed.
+    if (!plan.options.some((option) => option.id === selectedDecision)) {
+      const message = 'Seçili karar artık geçerli değil. Güncel bilgileri inceleyip kararı yeniden seçin.';
+      setSelectedDecision(null);
+      setErrors({ decision: message });
+      setSubmitError(message);
       setValidationFocusTick((t) => t + 1);
       return;
     }
@@ -1696,6 +1865,51 @@ export function ManagerRecoveryDrawer({
                     <dd>{formatContextSchedule(reviewedJob)}</dd>
                   </div>
                 )}
+                {appointmentFact && (
+                  <div>
+                    <dt>
+                      {reviewedJob.type === 'GENERAL_TASK'
+                        ? 'Planlanan zaman durumu'
+                        : 'Randevu zaman durumu'}
+                    </dt>
+                    <dd>
+                      <span
+                        className={appointmentFact.toneClass}
+                        data-recovery-appointment-timing={appointmentFact.status}
+                      >
+                        <span className="status-chip-shape" aria-hidden="true">
+                          <SignalGlyph name={appointmentFact.glyph} className="status-chip-icon" size={14} />
+                        </span>
+                        {appointmentFact.label}
+                      </span>
+                    </dd>
+                  </div>
+                )}
+                {lastVerifiedEvaluatedAt && (
+                  <div>
+                    <dt>
+                      {timingSnapshotIsCurrent
+                        ? 'Son değerlendirme'
+                        : 'Son doğrulanmış değerlendirme'}
+                    </dt>
+                    <dd>
+                      <time
+                        dateTime={lastVerifiedEvaluatedAt}
+                        data-recovery-timing-evaluated-at="true"
+                        data-recovery-timing-current={timingSnapshotIsCurrent ? 'true' : 'false'}
+                      >
+                        {formatRecoveryInstant(lastVerifiedEvaluatedAt)}
+                      </time>
+                      {' '}
+                      {!timingSnapshotIsCurrent && (
+                        <span className="field-hint" data-recovery-timing-snapshot-note="true">
+                          Güncel doğrulama tamamlanmadı; bu saat son doğrulanmış
+                          değerlendirmedir ve tek başına karar için geçerli değildir.
+                        </span>
+                      )}
+                    </dd>
+                  </div>
+                )}
                 {reviewedJob.hasOpenOverdueIncident && (
                   <div>
                     <dt>Gecikme durumu</dt>
@@ -1736,14 +1950,10 @@ export function ManagerRecoveryDrawer({
                         </dd>
                       </div>
                     )}
-                    {proposedTimeLabel && offer.proposedScheduledAt && (
+                    {plan.timing.hasPendingProposal && proposedTimeLabel && offer.proposedScheduledAt && proposalFact && (
                       <div>
                         <dt>Önerilen zaman</dt>
-                        <dd
-                          data-assignment-offer-proposal={
-                            plan.proposalStatus === 'EXPIRED' ? 'EXPIRED' : 'PENDING'
-                          }
-                        >
+                        <dd data-assignment-offer-proposal={proposalFact.dataStatus}>
                           <time dateTime={offer.proposedScheduledAt}>{proposedTimeLabel}</time>
                         </dd>
                       </div>
@@ -1757,6 +1967,19 @@ export function ManagerRecoveryDrawer({
                       </div>
                     )}
                   </dl>
+                  {proposalFact && (
+                    <p
+                      className={proposalFact.noteClass}
+                      data-assignment-offer-proposal-valid={proposalFact.status === 'VALID' ? 'true' : undefined}
+                      data-assignment-offer-proposal-expired={proposalFact.status === 'EXPIRED' ? 'true' : undefined}
+                      data-assignment-offer-proposal-unknown={proposalFact.status === 'UNKNOWN' ? 'true' : undefined}
+                    >
+                      <SignalGlyph name={proposalFact.glyph} className="detail-feedback-icon" size={16} />
+                      <span>
+                        <strong>{proposalFact.headline}</strong> — {proposalFact.detail}
+                      </span>
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -1793,7 +2016,7 @@ export function ManagerRecoveryDrawer({
             <div className="manager-recovery-main">
               <fieldset
                 className="manager-recovery-decisions"
-                disabled={pending || blocked}
+                disabled={formLocked}
                 aria-invalid={errors.decision ? true : undefined}
                 aria-describedby={errors.decision ? decisionErrorId : undefined}
               >
@@ -1855,7 +2078,38 @@ export function ManagerRecoveryDrawer({
                 </div>
               )}
 
-              {selectedDecision !== null && (
+              {!blocked
+                && (canonicalPending || canonicalFailed || timingRefreshRecommended) && (
+                <div
+                  className="manager-recovery-candidate-retry"
+                  data-recovery-canonical-state={canonicalRead.kind}
+                >
+                  {canonicalPending && (
+                    <p className="field-status" role="status">
+                      Güncel iş bilgileri yükleniyor…
+                    </p>
+                  )}
+                  {canonicalFailed && (
+                    <p className="field-error" role="alert">
+                      Güncel iş bilgileri yüklenemedi. Önerilen zaman ve randevu durumu
+                      doğrulanmadan karar uygulanamaz.
+                    </p>
+                  )}
+                  {(canonicalFailed || timingRefreshRecommended) && (
+                    <button
+                      ref={canonicalRetryBtnRef}
+                      className="secondary-button"
+                      type="button"
+                      data-recovery-timing-refresh="true"
+                      onClick={canonicalFailed ? retryCanonicalRead : reloadCanonicalTiming}
+                    >
+                      En güncel bilgileri yükle
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {selectedDecision !== null && selectedDecisionEligible && (
                 <div className="manager-recovery-fields" data-recovery-fields={selectedDecision}>
                   {selectedDecision === 'ACCEPT_PROPOSED_TIME' && offer && (
                     <dl className="job-row-facts">
@@ -1871,7 +2125,7 @@ export function ManagerRecoveryDrawer({
                   )}
 
                   {selectedDecision === 'RESCHEDULE' && (
-                    <fieldset className="manager-recovery-fieldset" disabled={pending || blocked}>
+                    <fieldset className="manager-recovery-fieldset" disabled={formLocked}>
                       <div className="field-group">
                         <WheelDateTimeField
                           mode="datetime"
@@ -1885,7 +2139,7 @@ export function ManagerRecoveryDrawer({
                             clearIntentKey();
                           }}
                           required={reviewedJob.type !== 'GENERAL_TASK'}
-                          disabled={pending || blocked}
+                          disabled={formLocked}
                           invalid={Boolean(errors.scheduledAt)}
                           controlRef={rescheduleTimeRef}
                           aria-describedby={errors.scheduledAt ? `${rescheduleTimeId}-error` : undefined}
@@ -1898,7 +2152,7 @@ export function ManagerRecoveryDrawer({
                         <ScheduleQuickControls
                           value={rescheduleLocal}
                           durationMinutes={durationMinutes}
-                          disabled={pending || blocked}
+                          disabled={formLocked}
                           onSelect={(val) => {
                             setRescheduleLocal(val);
                             setErrors((prev) => ({ ...prev, scheduledAt: undefined }));
@@ -1926,7 +2180,7 @@ export function ManagerRecoveryDrawer({
                               setSubmitError('');
                               clearIntentKey();
                             }}
-                            disabled={pending || blocked}
+                            disabled={formLocked}
                             invalid={Boolean(errors.dueDate)}
                             controlRef={rescheduleDueDateRef}
                             label="Son tarih (isteğe bağlı)"
@@ -1944,7 +2198,7 @@ export function ManagerRecoveryDrawer({
                             setSubmitError('');
                             clearIntentKey();
                           }}
-                          disabled={pending || blocked}
+                          disabled={formLocked}
                         />
                       )}
 
@@ -2015,7 +2269,7 @@ export function ManagerRecoveryDrawer({
                       && !blocked
                       && (candidateLoad.kind === 'ready' || isCandidateRefreshing);
                     return (
-                      <fieldset className="manager-recovery-fieldset" disabled={pending || blocked}>
+                      <fieldset className="manager-recovery-fieldset" disabled={formLocked}>
                         <div className="field-group">
                           <label htmlFor={keepTimeReady ? reassignKeepStaffDomId : undefined}>
                             Yeni sorumlu personel
@@ -2156,7 +2410,7 @@ export function ManagerRecoveryDrawer({
                                       <button
                                         className="secondary-button compact-button"
                                         type="button"
-                                        disabled={pending || blocked}
+                                        disabled={formLocked}
                                         onClick={loadMoreCandidates}
                                       >
                                         Tekrar dene
@@ -2190,7 +2444,7 @@ export function ManagerRecoveryDrawer({
                                 <button
                                   className="secondary-button compact-button"
                                   type="button"
-                                  disabled={pending || blocked || candidateLoad.loadingMore}
+                                  disabled={formLocked || candidateLoad.loadingMore}
                                   aria-busy={candidateLoad.loadingMore ? true : undefined}
                                   data-recovery-candidates-more="true"
                                   onClick={loadMoreCandidates}
@@ -2212,7 +2466,7 @@ export function ManagerRecoveryDrawer({
                   })()}
 
                   {selectedDecision === 'REASSIGN_AND_RESCHEDULE' && (
-                    <fieldset className="manager-recovery-fieldset" disabled={pending || blocked}>
+                    <fieldset className="manager-recovery-fieldset" disabled={formLocked}>
                       <div className="field-group">
                         <label htmlFor={transferStaffDomId}>Yeni sorumlu personel</label>
                         {staffLoad.kind === 'loading' && (
@@ -2284,7 +2538,7 @@ export function ManagerRecoveryDrawer({
                             clearIntentKey();
                           }}
                           required
-                          disabled={pending || blocked}
+                          disabled={formLocked}
                           invalid={Boolean(errors.scheduledAt)}
                           controlRef={transferTimeRef}
                           aria-describedby={
@@ -2300,7 +2554,7 @@ export function ManagerRecoveryDrawer({
                         <ScheduleQuickControls
                           value={transferLocal}
                           durationMinutes={durationMinutes}
-                          disabled={pending || blocked}
+                          disabled={formLocked}
                           onSelect={(val) => {
                             setTransferLocal(val);
                             setAcknowledgement(undefined);
@@ -2333,7 +2587,7 @@ export function ManagerRecoveryDrawer({
                             setSubmitError('');
                             clearIntentKey();
                           }}
-                          disabled={pending || blocked}
+                          disabled={formLocked}
                         />
                       )}
                       {((canCompareTransferSlots && comparisonAnchor && selectedTransferStaff)
@@ -2422,7 +2676,7 @@ export function ManagerRecoveryDrawer({
                   )}
 
                   {selectedDecision === 'CORRECT' && (
-                    <fieldset className="manager-recovery-fieldset" disabled={pending || blocked}>
+                    <fieldset className="manager-recovery-fieldset" disabled={formLocked}>
                       <div className="field-group">
                         <label htmlFor={correctTitleId}>Başlık</label>
                         <input
@@ -2578,7 +2832,7 @@ export function ManagerRecoveryDrawer({
                               name="resolveChangeRequest"
                               type="checkbox"
                               checked={correctResolveCr}
-                              disabled={pending || blocked}
+                              disabled={formLocked}
                               onChange={(event) => {
                                 setCorrectResolveCr(event.target.checked);
                                 clearIntentKey();
@@ -2606,7 +2860,7 @@ export function ManagerRecoveryDrawer({
                   )}
 
                   {selectedDecision === 'REJECT_CHANGE_REQUEST' && (
-                    <fieldset className="manager-recovery-fieldset" disabled={pending || blocked}>
+                    <fieldset className="manager-recovery-fieldset" disabled={formLocked}>
                       <div className="field-group">
                         <label htmlFor={rejectNoteId}>Reddetme açıklaması</label>
                         <textarea
@@ -2648,7 +2902,7 @@ export function ManagerRecoveryDrawer({
                   )}
 
                   {selectedDecision === 'ACKNOWLEDGED_ONLY' && (
-                    <fieldset className="manager-recovery-fieldset" disabled={pending || blocked}>
+                    <fieldset className="manager-recovery-fieldset" disabled={formLocked}>
                       <div className="field-group">
                         <label htmlFor={ackNoteId}>Kapanış notu</label>
                         <textarea
@@ -2696,7 +2950,7 @@ export function ManagerRecoveryDrawer({
               <section
                 className={`manager-recovery-preview manager-recovery-preview--${preview.tone}`}
                 aria-label="İşlem sonucu önizlemesi"
-                data-recovery-preview={selectedDecision ?? 'NONE'}
+                data-recovery-preview={displayDecision ?? 'NONE'}
               >
                 <h3>İşlem sonucu</h3>
                 <p className="manager-recovery-preview-summary">{preview.summary}</p>
@@ -2764,19 +3018,28 @@ export function ManagerRecoveryDrawer({
               </button>
             ) : (
               <button
+                ref={submitBtnRef}
                 className={
-                  selectedDecision === 'CANCEL'
+                  displayDecision === 'CANCEL'
                     ? 'destructive-button compact-button'
                     : 'primary-button compact-button'
                 }
                 type="submit"
-                disabled={pending || disabled || submitBlockedByLookup}
+                disabled={
+                  pending
+                  || disabled
+                  || submitBlockedByLookup
+                  || canonicalBlocked
+                  || (selectedDecision !== null && !selectedDecisionEligible)
+                }
                 data-recovery-submit="true"
               >
                 {pending && <SignalGlyph name="clock" className="detail-feedback-icon" size={16} />}
                 {pending
                   ? 'Kaydediliyor…'
-                  : submitButtonLabel(selectedDecision, canOptInCorrectClosure && correctResolveCr)}
+                  : canonicalPending
+                    ? 'Güncel bilgiler yükleniyor…'
+                    : submitButtonLabel(displayDecision, canOptInCorrectClosure && correctResolveCr)}
               </button>
             )}
           </div>

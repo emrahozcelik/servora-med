@@ -17,7 +17,9 @@
 import type {
   JobAssignmentOfferState,
   JobAssignmentOfferUrgentReason,
+  JobAssignmentOfferView,
   JobCard,
+  JobRecoveryTiming,
   PastStartAcknowledgementInput,
 } from './types.js';
 import {
@@ -101,6 +103,18 @@ export function isAcceptanceOnTime(requestTime: Date, acceptanceDueAt: Date): bo
 }
 
 /**
+ * JOB-012 boundary: the proposal is expired at or after its proposed start
+ * (`<=`), the same equality rule the management confirmation applies. Shared
+ * by the command and the read projection so they can never disagree.
+ */
+export function isAssignmentProposalExpired(
+  proposedScheduledAt: string,
+  evaluatedAt: Date,
+): boolean {
+  return Date.parse(proposedScheduledAt) <= evaluatedAt.valueOf();
+}
+
+/**
  * RESCUE-004/A ordering guard: the instant a newly inserted offer must record
  * so canonical latest (`opened_at DESC, id DESC`) cannot rank a prior answer
  * above it. Equal request timestamps (a fixed clock, or two writers in the
@@ -168,6 +182,47 @@ export function assignmentProposedInterval(
     : canonicalScheduledDurationMs(job.type);
   if (durationMs === null || durationMs <= 0) return null;
   return { startsAt: new Date(startMs), endsAt: new Date(startMs + durationMs) };
+}
+
+/**
+ * RESCUE-004/D1: an inclusive schedule boundary. A missing (or non-finite)
+ * planned instant is unknown, never guessed — START_ONLY and unscheduled
+ * historical cases keep `null`.
+ */
+function hasPassedBoundary(bound: string | null, evaluatedAt: Date): boolean | null {
+  if (bound === null) return null;
+  const boundMs = Date.parse(bound);
+  if (!Number.isFinite(boundMs)) return null;
+  return evaluatedAt.valueOf() >= boundMs;
+}
+
+/**
+ * RESCUE-004/D1: the recovery timing facts of one detail read, derived from
+ * the already role-filtered offer view. The offer view hides another Staff
+ * member's answer (JOB-012 item 5), so deriving from it is what keeps the new
+ * top-level field from becoming a privacy side channel. Time only: a `VALID`
+ * proposal still needs every command precondition at confirmation time.
+ */
+export function deriveRecoveryTiming(
+  job: Pick<JobCard, 'scheduledAt' | 'scheduledEndsAt'>,
+  offer: Pick<JobAssignmentOfferView, 'proposedScheduledAt' | 'proposalAcceptedAt'> | null,
+  evaluatedAt: Date,
+): JobRecoveryTiming {
+  let proposalStatus: JobRecoveryTiming['proposalStatus'] = 'NONE';
+  if (offer !== null
+    && offer.proposedScheduledAt !== null
+    && offer.proposalAcceptedAt === null
+    && Number.isFinite(Date.parse(offer.proposedScheduledAt))) {
+    proposalStatus = isAssignmentProposalExpired(offer.proposedScheduledAt, evaluatedAt)
+      ? 'EXPIRED'
+      : 'VALID';
+  }
+  return {
+    evaluatedAt: evaluatedAt.toISOString(),
+    proposalStatus,
+    scheduledStartPassed: hasPassedBoundary(job.scheduledAt, evaluatedAt),
+    scheduledEndPassed: hasPassedBoundary(job.scheduledEndsAt, evaluatedAt),
+  };
 }
 
 /**

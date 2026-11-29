@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 
 import type { CurrentUser } from '../services/api';
 import type { listStaff } from '../services/people-api';
+import { SignalGlyph } from '../ui/signal-icons';
 import {
   formatProposedInterval,
   formatRecoveryInstant,
@@ -16,6 +17,11 @@ import {
   changeRequestReasonLabel,
 } from './job-labels';
 import type { getRecoveryStaffCandidates, JobCard, MeetingDetails } from './jobs-api';
+import {
+  describeAppointmentTimeFact,
+  describeProposalTimingFact,
+  resolveJobRecoveryTiming,
+} from './manager-recovery-policy';
 import { ManagerRecoveryDrawer } from './ManagerRecoveryDrawer';
 
 function isManagementUser(user: CurrentUser): boolean {
@@ -68,9 +74,14 @@ export function ManagerRecoverySection({
   const request = hasChangeRequest ? job.changeRequest! : null;
   const urgentLabel = assignmentOfferUrgentReasonLabel(offer?.urgentReason);
   const closeReasonLabel = assignmentOfferCloseReasonLabel(offer?.closeReason);
+  const timing = resolveJobRecoveryTiming(job);
+  const appointmentFact = describeAppointmentTimeFact(
+    timing,
+    job.type === 'GENERAL_TASK' ? 'planned' : 'appointment',
+  );
+  const proposalFact = describeProposalTimingFact(timing.proposalStatus, 'section');
   const proposedAt = offer?.proposedScheduledAt ?? null;
-  const pendingProposal = offer !== null && proposedAt !== null && offer.proposalAcceptedAt === null;
-  const proposalExpired = pendingProposal && proposedAt !== null && Date.parse(proposedAt) <= Date.now();
+  const pendingProposal = timing.hasPendingProposal && proposedAt !== null && proposalFact !== null;
   const proposalIntervalText =
     pendingProposal && proposedAt !== null
       ? formatProposedInterval(proposedAt, offer!.proposedScheduledEndsAt)
@@ -86,6 +97,17 @@ export function ManagerRecoverySection({
         <h2 id="job-recovery-title" className="job-recovery-heading">
           Müdahale gereken durum
         </h2>
+        {appointmentFact && (
+          <span
+            className={appointmentFact.toneClass}
+            data-recovery-appointment-timing={appointmentFact.status}
+          >
+            <span className="status-chip-shape" aria-hidden="true">
+              <SignalGlyph name={appointmentFact.glyph} className="status-chip-icon" size={14} />
+            </span>
+            {appointmentFact.label}
+          </span>
+        )}
       </div>
 
       <div className="job-recovery-sources">
@@ -123,10 +145,10 @@ export function ManagerRecoverySection({
                   </dd>
                 </div>
               )}
-              {pendingProposal && proposedAt !== null && proposalIntervalText !== null && (
+              {pendingProposal && proposedAt !== null && proposalIntervalText !== null && proposalFact !== null && (
                 <div>
                   <dt>Personelin önerdiği zaman</dt>
-                  <dd data-assignment-offer-proposal={proposalExpired ? 'EXPIRED' : 'PENDING'}>
+                  <dd data-assignment-offer-proposal={proposalFact.dataStatus}>
                     <time dateTime={proposedAt}>{proposalIntervalText}</time>
                   </dd>
                 </div>
@@ -140,9 +162,17 @@ export function ManagerRecoverySection({
                 </div>
               )}
             </dl>
-            {proposalExpired && (
-              <p className="form-help" data-assignment-offer-proposal-expired="true">
-                <strong>Önerilen zaman geçti</strong> — doğrudan onaylanamıyor; farklı bir zaman belirleyebilirsiniz.
+            {proposalFact && (
+              <p
+                className={proposalFact.noteClass}
+                data-assignment-offer-proposal-valid={proposalFact.status === 'VALID' ? 'true' : undefined}
+                data-assignment-offer-proposal-expired={proposalFact.status === 'EXPIRED' ? 'true' : undefined}
+                data-assignment-offer-proposal-unknown={proposalFact.status === 'UNKNOWN' ? 'true' : undefined}
+              >
+                <SignalGlyph name={proposalFact.glyph} className="detail-feedback-icon" size={16} />
+                <span>
+                  <strong>{proposalFact.headline}</strong> — {proposalFact.detail}
+                </span>
               </p>
             )}
           </div>

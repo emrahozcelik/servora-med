@@ -686,7 +686,16 @@ describe.skipIf(!databaseUrl)('049 lifecycle service integration', () => {
       const started = await service.start(staff, created.id, {
         clientActionId: startActionId,
         expectedVersion: created.version,
-      }) as unknown as { status: string; version: number };
+      }) as unknown as {
+        status: string;
+        version: number;
+        recoveryTiming: {
+          evaluatedAt: string;
+          proposalStatus: string;
+          scheduledStartPassed: boolean | null;
+          scheduledEndPassed: boolean | null;
+        };
+      };
       expect(started.status).toBe('IN_PROGRESS');
 
       // The START intent is COMPLETED exactly once with DB-sampled business time.
@@ -703,6 +712,15 @@ describe.skipIf(!databaseUrl)('049 lifecycle service integration', () => {
       // Receipt evaluatedAt is the reservation instant, never service-entry time.
       expect((intents[0]!.response_body as Record<string, unknown>).evaluatedAt)
         .toBe(new Date(reservedAt).toISOString());
+      // RESCUE-004/D1: the detail-shaped receipt derives recovery timing from
+      // that same reservation instant; an unscheduled GENERAL_TASK keeps both
+      // appointment bounds unknown.
+      expect(started.recoveryTiming).toEqual({
+        evaluatedAt: new Date(reservedAt).toISOString(),
+        proposalStatus: 'NONE',
+        scheduledStartPassed: null,
+        scheduledEndPassed: null,
+      });
 
       // Lifecycle business time: started_at and receipt evaluatedAt equal reserved_at.
       const job = (await pool.query(
@@ -723,9 +741,15 @@ describe.skipIf(!databaseUrl)('049 lifecycle service integration', () => {
       const replayed = await service.start(staff, created.id, {
         clientActionId: startActionId,
         expectedVersion: created.version,
-      }) as unknown as { status: string; version: number };
+      }) as unknown as {
+        status: string;
+        version: number;
+        recoveryTiming: typeof started.recoveryTiming;
+      };
       expect(replayed.status).toBe('IN_PROGRESS');
       expect(replayed.version).toBe(started.version);
+      // The stored receipt instant replays identically; no fresh clock read.
+      expect(replayed.recoveryTiming).toEqual(started.recoveryTiming);
       const intentCount = (await pool.query(
         'SELECT COUNT(*) AS count FROM job_card_lifecycle_intents WHERE job_card_id = $1',
         [created.id],

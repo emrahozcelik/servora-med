@@ -35,7 +35,13 @@ vi.mock('../src/realtime/RealtimeProvider', async (importOriginal) => {
     ...actual,
     useRealtimeInvalidation(keys: readonly string[], onInvalidate: () => void) {
       actual.useRealtimeInvalidation(keys, onInvalidate);
-      if (keys.includes('job-detail:job-1')) realtimeDetail.invalidate = onInvalidate;
+      // Child sections register their own job-detail listeners; the page's
+      // named canonical reconciliation handler owns the drawer freshness
+      // contract. Function identity by name stays stable through transpilation.
+      if (keys.includes('job-detail:job-1')
+        && onInvalidate.name === 'handleJobDetailRealtimeInvalidation') {
+        realtimeDetail.invalidate = onInvalidate;
+      }
     },
   };
 });

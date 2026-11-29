@@ -170,7 +170,10 @@ function stubMatchMedia(desktop: boolean) {
   });
 }
 
-function declinedJob(offerOverrides: Partial<AssignmentOffer> = {}): JobCard {
+function declinedJob(
+  offerOverrides: Partial<AssignmentOffer> = {},
+  jobOverrides: Partial<JobCard> = {},
+): JobCard {
   const offer: AssignmentOffer = {
     id: 'offer-1',
     state: 'DECLINED',
@@ -186,6 +189,7 @@ function declinedJob(offerOverrides: Partial<AssignmentOffer> = {}): JobCard {
     proposalAcceptedAt: null,
     ...offerOverrides,
   };
+  const evaluatedAt = '2026-11-26T09:00:00.000Z';
   return {
     id: 'job-1',
     organizationId: 'org-1',
@@ -224,6 +228,15 @@ function declinedJob(offerOverrides: Partial<AssignmentOffer> = {}): JobCard {
     assignmentOffer: offer,
     hasOpenOverdueIncident: false,
     correctionDueAt: null,
+    recoveryTiming: {
+      evaluatedAt,
+      proposalStatus: offer.proposedScheduledAt
+        ? (Date.parse(offer.proposedScheduledAt) <= Date.parse(evaluatedAt) ? 'EXPIRED' : 'VALID')
+        : 'NONE',
+      scheduledStartPassed: false,
+      scheduledEndPassed: false,
+    },
+    ...jobOverrides,
   };
 }
 

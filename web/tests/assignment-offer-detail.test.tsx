@@ -82,12 +82,31 @@ function proposedOffer(overrides: Partial<AssignmentOffer> = {}): AssignmentOffe
 }
 
 function jobCard(overrides: Partial<JobCard> = {}): JobCard {
+  const offerValue = overrides.assignmentOffer === undefined ? offer : overrides.assignmentOffer;
+  const scheduledAt = overrides.scheduledAt === undefined ? '2026-11-21T11:00:00.000Z' : overrides.scheduledAt;
+  const scheduledEndsAt = overrides.scheduledEndsAt === undefined ? '2026-11-21T12:00:00.000Z' : overrides.scheduledEndsAt;
+  const evaluatedAt = '2026-11-21T11:30:00.000Z';
+  const defaultRecoveryTiming = offerValue?.proposedScheduledAt && offerValue.proposalAcceptedAt === null
+    ? {
+        evaluatedAt,
+        proposalStatus: Date.parse(offerValue.proposedScheduledAt) <= Date.parse(evaluatedAt)
+          ? 'EXPIRED' as const
+          : 'VALID' as const,
+        scheduledStartPassed: scheduledAt ? Date.parse(scheduledAt) <= Date.parse(evaluatedAt) : null,
+        scheduledEndPassed: scheduledEndsAt ? Date.parse(scheduledEndsAt) <= Date.parse(evaluatedAt) : null,
+      }
+    : {
+        evaluatedAt,
+        proposalStatus: 'NONE' as const,
+        scheduledStartPassed: scheduledAt ? Date.parse(scheduledAt) <= Date.parse(evaluatedAt) : null,
+        scheduledEndPassed: scheduledEndsAt ? Date.parse(scheduledEndsAt) <= Date.parse(evaluatedAt) : null,
+      };
   return {
     id: 'job-1', organizationId: 'org-1', organizationTimezone: 'Europe/Istanbul',
     type: 'PRODUCT_DELIVERY', status: 'NEW', version: 3,
     title: 'Klinik teslimi', description: null, customerId: 'c1', contactId: null,
     assignedTo: 'staff-1', createdBy: 'manager-1', priority: 'normal', dueDate: null,
-    scheduledAt: '2026-11-21T11:00:00.000Z', scheduledEndsAt: '2026-11-21T12:00:00.000Z',
+    scheduledAt, scheduledEndsAt,
     engagementKind: null,
     assignee: { id: 'staff-1', name: 'Ayşe Personel' },
     customer: { id: 'c1', name: 'ABC Klinik' }, contact: null,
@@ -105,6 +124,7 @@ function jobCard(overrides: Partial<JobCard> = {}): JobCard {
     assignmentOffer: offer,
     hasOpenOverdueIncident: false,
     correctionDueAt: null,
+    recoveryTiming: defaultRecoveryTiming,
     ...overrides,
   };
 }

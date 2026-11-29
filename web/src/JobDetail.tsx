@@ -133,6 +133,7 @@ import { EarlyStartAuthorizationSection } from './jobs/EarlyStartAuthorization';
 import { ChangeRequestSection } from './jobs/ChangeRequests';
 import { AssignmentTransferAction, type RenderAssignmentTransfer } from './jobs/AssignmentTransferForm';
 import { ManagerRecoverySection } from './jobs/ManagerRecoverySection';
+import { isOlderRecoverySnapshot } from './jobs/manager-recovery-policy';
 import {
   AssignmentOfferSection,
   EMPTY_ASSIGNMENT_REASON,
@@ -1952,6 +1953,24 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   /** Counts fully reconciled canonical reads, so a caller can tell success. */
   const reconciledReadCount = useRef(0);
   /**
+   * RESCUE-004/D1: the latest canonical detail committed to the screen. A
+   * delayed read for the same record tuple must not replace it with an older
+   * server evaluation (`recoveryTiming.evaluatedAt`). A rejected read returns
+   * false; callers must not treat it as a reconciled or fresh answer.
+   */
+  const latestCanonicalDetail = useRef<LoadedJobDetail | null>(null);
+
+  function commitCanonicalDetail(detail: LoadedJobDetail): boolean {
+    const current = latestCanonicalDetail.current;
+    if (current !== null && isOlderRecoverySnapshot(detail.job, current.job)) {
+      return false;
+    }
+    latestCanonicalDetail.current = detail;
+    setState({ kind: 'ready', detail });
+    return true;
+  }
+
+  /**
    * A 403/404 deferred because a newer mutation started; access must be
    * rechecked once that mutation ends unless a newer canonical read already
    * proved it.
@@ -2054,6 +2073,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     mutationInFlight.current = false;
     committedReceiptPendingRef.current = false;
     accessLostRef.current = false;
+    latestCanonicalDetail.current = null;
     lifecycleAttempt.current = null;
     withdrawEditAttempt.current = null;
     setUncertain(false);
@@ -2092,16 +2112,18 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
 
   useEffect(() => {
     let active = true; setState({ kind: 'loading' });
+    latestCanonicalDetail.current = null;
     loadJobDetail(jobId)
       .then((detail) => {
         if (!active) return;
-        setState({ kind: 'ready', detail });
+        commitCanonicalDetail(detail);
         // Entity-view notification reconciliation is a secondary consistency
         // side effect: it must never fail the successfully loaded job view.
         markNotificationsReadByEntity('job-card', jobId).catch(() => {});
       })
       .catch((error) => {
         if (active) {
+          latestCanonicalDetail.current = null;
           setState({
             kind: 'error',
             message: error instanceof ApiError ? error.message : 'İş yüklenemedi.',
@@ -2140,22 +2162,24 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     setAssignmentReason(null);
     setRevisionCorrection(null);
   }
-  async function refreshTruth(): Promise<boolean> {
+  async function refreshTruth(): Promise<'fresh' | 'rejected' | 'inactive'> {
     const operationJobId = jobId;
     const operationSession = sessionLifetime.current.token;
     const generationAtStart = realtimeInvalidationGeneration.current;
     const epochAtStart = mutationEpoch.current;
     const detail = await loadJobDetail(operationJobId);
-    if (!isOperationCurrent(operationSession, operationJobId)) return false;
+    if (!isOperationCurrent(operationSession, operationJobId)) return 'inactive';
     if (mutationEpoch.current !== epochAtStart) {
       realtimeDrainRequested.current = true;
-      return true;
+      return 'fresh';
     }
-    setState({ kind: 'ready', detail });
+    // RESCUE-004/D1: an older same-record evaluation was not committed, so it
+    // cannot certify freshness or settle a committed receipt.
+    if (!commitCanonicalDetail(detail)) return 'rejected';
     setTimelineKey((value) => value + 1);
     setLifecycleNoteKey((value) => value + 1);
     markReconciledThrough(generationAtStart);
-    return true;
+    return 'fresh';
   }
 
   /**
@@ -2174,7 +2198,16 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     const operationJobId = jobId;
     const operationSession = sessionLifetime.current.token;
     try {
-      return (await refreshTruth()) ? 'fresh' : 'inactive';
+      const read = await refreshTruth();
+      if (read === 'inactive') return 'inactive';
+      if (read === 'rejected') {
+        // The mutation is committed, but the older canonical answer cannot
+        // prove current server facts. Keep the receipt as a stale notice.
+        updateCommittedStale({ kind: 'committed', message: successMessage });
+        setMessage('');
+        return 'stale';
+      }
+      return 'fresh';
     } catch (caught) {
       if (!isOperationCurrent(operationSession, operationJobId)) return 'inactive';
       if (caught instanceof ApiError && (caught.status === 403 || caught.status === 404)) {
@@ -2182,6 +2215,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         // Terminal: an older read still in flight must not reopen the record.
         mutationEpoch.current += 1;
         accessRecheckPending.current = false;
+        latestCanonicalDetail.current = null;
         setState({
           kind: 'error',
           message: 'İşlem kaydedildi. İşin güncel kaydına artık erişilemiyor.',
@@ -2245,10 +2279,13 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     try {
       const detail = await loadJobDetail(operationJobId);
       if (!isOperationCurrent(operationSession, operationJobId)) return;
-      setState({ kind: 'ready', detail });
-      setTimelineKey((value) => value + 1);
-      setLifecycleNoteKey((value) => value + 1);
-      markReconciledThrough(generationAtStart);
+      // RESCUE-004/D1: an older same-record read keeps the screen and must not
+      // advance the reconciled generation.
+      if (commitCanonicalDetail(detail)) {
+        setTimelineKey((value) => value + 1);
+        setLifecycleNoteKey((value) => value + 1);
+        markReconciledThrough(generationAtStart);
+      }
       onChanged();
       if (detail.job.status === 'INVALIDATED') {
         setInvalidationMutation({ kind: 'idle' });
@@ -2325,6 +2362,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
               : { ...state.detail.meetingDetails, jobCardVersion: updated.version },
           }
         : { ...state.detail, job: updated } as LoadedJobDetail;
+      latestCanonicalDetail.current = updatedDetail;
       setState({ kind: 'ready', detail: updatedDetail });
       setInvalidationMutation({ kind: 'idle' });
       setTimelineKey((value) => value + 1);
@@ -2407,7 +2445,14 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           realtimeDrainRequested.current = true;
           return true;
         }
-        setState({ kind: 'ready', detail });
+        // RESCUE-004/D1: an older same-record evaluation is not committed and
+        // cannot settle a realtime or explicit canonical refresh.
+        if (!commitCanonicalDetail(detail)) {
+          if (isOperationCurrent(sessionToken, operationJobId)) {
+            setRealtimeStale(true);
+          }
+          return false;
+        }
         if (realtimeInvalidationGeneration.current === generationAtStart) {
           markReconciledThrough(generationAtStart);
           return true;
@@ -2440,6 +2485,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           // Terminal: an older read still in flight must not reopen the record.
           mutationEpoch.current += 1;
           accessRecheckPending.current = false;
+          latestCanonicalDetail.current = null;
           setState({
             kind: 'error',
             message: committedReceiptPendingRef.current
@@ -2592,13 +2638,16 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     setTimelineKey((value) => value + 1);
     return reconciledReadCount.current > before;
   }
-  useRealtimeInvalidation([`job-detail:${jobId}`,
-    ...(state.kind === 'ready' && state.detail.kind === 'SALE' ? ['sale-origin-context:' + user.id] : []),
-  ], () => {
+  // Named so child job-detail listeners can be told apart from the page's
+  // canonical reconciliation handler without matching source text.
+  function handleJobDetailRealtimeInvalidation() {
     realtimeInvalidationGeneration.current += 1;
     if (state.kind === 'ready' && state.detail.kind === 'SALE') setSaleOriginPending(true);
     void reconcileRealtimeTruth();
-  });
+  }
+  useRealtimeInvalidation([`job-detail:${jobId}`,
+    ...(state.kind === 'ready' && state.detail.kind === 'SALE' ? ['sale-origin-context:' + user.id] : []),
+  ], handleJobDetailRealtimeInvalidation);
   useRealtimeInvalidation([`job-notes:${jobId}`], () => {
     setNotesRealtimeKey((value) => value + 1);
   });
@@ -2868,7 +2917,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         if (command === 'START') startCapture.current = null;
       if (command === 'SUBMIT_FOR_APPROVAL') submitCapture.current = null;
         try {
-          if (!(await refreshTruth())) return;
+          if ((await refreshTruth()) !== 'fresh') return;
           if (!(await requestRealtimeDrain())) return;
           setMessage('İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.');
         } catch {
@@ -2913,7 +2962,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           resetFollowUpState();
           setPairGuidance(guidance);
           try {
-            if (!(await refreshTruth())) return;
+            if ((await refreshTruth()) !== 'fresh') return;
             if (!(await requestRealtimeDrain())) return;
           } catch {
             if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
@@ -2946,7 +2995,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           setDialog(null);
           setAssignmentReason(null);
           try {
-            if (!(await refreshTruth())) return;
+            if ((await refreshTruth()) !== 'fresh') return;
             if (!(await requestRealtimeDrain())) return;
           } catch {
             if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
@@ -3100,7 +3149,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     } catch (caught) {
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) throw caught;
       if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
-        if (!(await refreshTruth())) throw caught;
+        if ((await refreshTruth()) !== 'fresh') throw caught;
         if (!(await requestRealtimeDrain())) throw caught;
         throw new ApiError(409, 'VERSION_CONFLICT', 'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.');
       }
@@ -3182,7 +3231,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         withdrawEditAttempt.current = null;
         setUncertain(false);
         try {
-          if (!(await refreshTruth())) return;
+          if ((await refreshTruth()) !== 'fresh') return;
           if (!(await requestRealtimeDrain())) return;
           setMessage('İş güncellendi. En güncel durum gösteriliyor.');
         } catch {
@@ -3350,7 +3399,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       }
       let resolvedError: string;
       if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
-        if (!(await refreshTruth())) return false;
+        if ((await refreshTruth()) !== 'fresh') return false;
         setEditing(false);
         if (!(await requestRealtimeDrain())) return false;
         resolvedError = 'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.';
@@ -3493,7 +3542,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         );
       }
       if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
-        if (!(await refreshTruth())) throw caught;
+        if ((await refreshTruth()) !== 'fresh') throw caught;
         if (!(await requestRealtimeDrain())) throw caught;
         setMessage('İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.');
         setMessageIsError(true);
@@ -3551,7 +3600,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     } catch (caught) {
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) throw caught;
       if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
-        if (!(await refreshTruth())) throw caught;
+        if ((await refreshTruth()) !== 'fresh') throw caught;
         if (!(await requestRealtimeDrain())) throw caught;
         setMessage('İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.');
         setMessageIsError(true);
@@ -3618,7 +3667,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     } catch (caught) {
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
       try {
-        if (!(await refreshTruth())) return;
+        if ((await refreshTruth()) !== 'fresh') return;
         if (!(await requestRealtimeDrain())) return;
       } catch {
         if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
