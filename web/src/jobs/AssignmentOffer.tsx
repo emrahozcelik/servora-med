@@ -7,6 +7,7 @@ import { ConfirmationAction } from '../ui/antd/ConfirmationAction';
 import { OperationalCard } from '../ui/antd/OperationalCard';
 import { ResultState } from '../ui/antd/ResultState';
 import { ServoraListPagination } from '../ui/antd/ServoraPagination';
+import { SignalGlyph } from '../ui/signal-icons';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
 import { DEFAULT_LIST_PAGE_SIZE, lastListPageOffset } from '../ui/pagination';
 import { assignmentWindowErrorMessage } from './assignment-window-errors';
@@ -43,6 +44,11 @@ import {
   type JobCard,
   type PastStartAcknowledgement,
 } from './jobs-api';
+import {
+  describeAppointmentTimeFact,
+  describeProposalTimingFact,
+  resolveJobRecoveryTiming,
+} from './manager-recovery-policy';
 
 /**
  * RESCUE-002 display order for the Staff reason select. The vocabulary order
@@ -332,20 +338,20 @@ export function AssignmentOfferSection({
     ? [newTimeAction, reassignAction]
     : [reassignAction, newTimeAction]).filter((action): action is RecoveryAction => action !== null);
   /**
-   * JOB-012: the latest closed offer carries a Staff time proposal that
-   * management has not answered yet. The browser clock only decides whether
-   * the confirm control is still offered; the server re-checks the start.
+   * JOB-012 / RESCUE-004/D1: the latest closed offer carries a Staff time
+   * proposal that management has not answered yet. Proposal validity and
+   * appointment boundary facts come from the shared server-timing policy
+   * (`resolveJobRecoveryTiming`), never from browser `Date.now()`.
    */
+  const timing = resolveJobRecoveryTiming(job);
+  const appointmentFact = recovery ? describeAppointmentTimeFact(timing) : null;
+  const proposalFact = describeProposalTimingFact(timing.proposalStatus, 'offer');
   const proposedAt = offer.proposedScheduledAt;
-  const pendingProposal = recovery
-    && proposedAt !== null
-    && offer.proposalAcceptedAt === null;
-  const proposalStartPassed = pendingProposal && proposedAt !== null
-    && Date.parse(proposedAt) <= Date.now();
+  const pendingProposal = timing.hasPendingProposal && proposedAt !== null && proposalFact !== null;
   const proposalIntervalText = pendingProposal && proposedAt !== null
     ? formatProposedInterval(proposedAt, offer.proposedScheduledEndsAt)
     : null;
-  const proposalPrimary = proposalIntervalText !== null && !proposalStartPassed;
+  const proposalPrimary = proposalIntervalText !== null && timing.proposalStatus === 'VALID';
   const reofferButton = canReoffer ? (
     <button
       ref={reofferTriggerRef}
@@ -487,10 +493,10 @@ export function AssignmentOfferSection({
               </div>
             )}
             {suggestedSolutionRow}
-            {pendingProposal && proposedAt !== null && proposalIntervalText !== null && (
+            {pendingProposal && proposedAt !== null && proposalIntervalText !== null && proposalFact !== null && (
               <div>
                 <dt>Personelin önerdiği zaman</dt>
-                <dd data-assignment-offer-proposal={proposalStartPassed ? 'EXPIRED' : 'PENDING'}>
+                <dd data-assignment-offer-proposal={proposalFact.dataStatus}>
                   <time dateTime={proposedAt}>{proposalIntervalText}</time>
                 </dd>
               </div>
@@ -499,6 +505,22 @@ export function AssignmentOfferSection({
               <div>
                 <dt>Karar zamanı</dt>
                 <dd><time dateTime={offer.closedAt}>{formatInstant(offer.closedAt)}</time></dd>
+              </div>
+            )}
+            {appointmentFact && (
+              <div>
+                <dt>Randevu zaman durumu</dt>
+                <dd>
+                  <span
+                    className={appointmentFact.toneClass}
+                    data-recovery-appointment-timing={appointmentFact.status}
+                  >
+                    <span className="status-chip-shape" aria-hidden="true">
+                      <SignalGlyph name={appointmentFact.glyph} className="status-chip-icon" size={14} />
+                    </span>
+                    {appointmentFact.label}
+                  </span>
+                </dd>
               </div>
             )}
           </dl>
@@ -584,9 +606,16 @@ export function AssignmentOfferSection({
         </p>
       )}
       {error && <p className="field-error" role="alert">{error}</p>}
-      {proposalStartPassed && (
-        <p data-assignment-offer-proposal-expired="true">
-          <strong>Önerilen zaman geçti</strong> — personelden yeni bir zaman isteyin.
+      {proposalFact && (proposalFact.status === 'EXPIRED' || proposalFact.status === 'UNKNOWN') && (
+        <p
+          className={proposalFact.noteClass}
+          data-assignment-offer-proposal-expired={proposalFact.status === 'EXPIRED' ? 'true' : undefined}
+          data-assignment-offer-proposal-unknown={proposalFact.status === 'UNKNOWN' ? 'true' : undefined}
+        >
+          <SignalGlyph name={proposalFact.glyph} size={16} />
+          <span>
+            <strong>{proposalFact.headline}</strong> — {proposalFact.detail}
+          </span>
         </p>
       )}
       {proposalDoneOfferIds.includes(offer.id) && onCommitted === undefined && (

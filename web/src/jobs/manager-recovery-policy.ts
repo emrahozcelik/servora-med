@@ -1,13 +1,15 @@
+import type { SignalGlyphName } from '../ui/signal-icons';
 import {
   formatProposedInterval,
   hasManagementRecoveryOffer,
 } from './assignment-transfer-helpers';
 import type { JobWorkflowPresentation } from './job-workflow-presentation';
-import type {
-  ChangeRequestReasonCode,
-  JobCard,
-  JobCardEngagementKind,
-  JobCardPriority,
+import {
+  parseRecoveryTiming,
+  type ChangeRequestReasonCode,
+  type JobCard,
+  type JobCardEngagementKind,
+  type JobCardPriority,
 } from './jobs-api';
 
 export const MANAGER_RECOVERY_DECISION_IDS = [
@@ -45,11 +47,253 @@ export type ManagerRecoveryDecisionOption = {
   destructive: boolean;
 };
 
+export type RecoveryProposalState = 'NONE' | 'VALID' | 'EXPIRED' | 'UNKNOWN';
+
+export type AppointmentTimeStatus =
+  | 'NOT_APPLICABLE'
+  | 'UPCOMING'
+  | 'START_REACHED'
+  | 'END_REACHED'
+  | 'UNKNOWN';
+
+export type ResolvedRecoveryTiming = {
+  evaluatedAt: string | null;
+  hasServerTiming: boolean;
+  hasPendingProposal: boolean;
+  proposalStatus: RecoveryProposalState;
+  appointmentStatus: AppointmentTimeStatus;
+  scheduledStartPassed: boolean | null;
+  scheduledEndPassed: boolean | null;
+  missingStartBound: boolean;
+  missingEndBound: boolean;
+};
+
+export type AppointmentTimeFactPresentation = {
+  status: Exclude<AppointmentTimeStatus, 'NOT_APPLICABLE'>;
+  label: string;
+  glyph: SignalGlyphName;
+  toneClass: string;
+};
+
+export type ProposalTimingFactPresentation = {
+  status: Exclude<RecoveryProposalState, 'NONE'>;
+  dataStatus: 'PENDING' | 'EXPIRED' | 'UNKNOWN';
+  glyph: SignalGlyphName;
+  noteClass: string;
+  headline: string;
+  detail: string;
+};
+
+/**
+ * Single shared recovery timing policy (RESCUE-004/D1): derives proposal
+ * expiry and appointment boundary facts strictly from server-evaluated
+ * `recoveryTiming` without ever reading browser `Date.now()`.
+ */
+export function resolveJobRecoveryTiming(job: JobCard): ResolvedRecoveryTiming {
+  const timing = parseRecoveryTiming(job.recoveryTiming);
+  const hasServerTiming = timing !== undefined;
+  const hasRecoveryOffer = hasManagementRecoveryOffer(job);
+  const offer = job.assignmentOffer ?? null;
+  const hasPendingProposal =
+    hasRecoveryOffer && offer !== null && offer.proposedScheduledAt !== null && offer.proposalAcceptedAt === null;
+
+  let proposalStatus: RecoveryProposalState = 'NONE';
+  if (hasPendingProposal) {
+    if (!timing || timing.proposalStatus === 'NONE') {
+      proposalStatus = 'UNKNOWN';
+    } else {
+      proposalStatus = timing.proposalStatus;
+    }
+  }
+
+  if (job.type === 'SALE') {
+    return {
+      evaluatedAt: timing?.evaluatedAt ?? null,
+      hasServerTiming,
+      hasPendingProposal,
+      proposalStatus,
+      appointmentStatus: 'NOT_APPLICABLE',
+      scheduledStartPassed: null,
+      scheduledEndPassed: null,
+      missingStartBound: false,
+      missingEndBound: false,
+    };
+  }
+
+  const missingStartBound = job.scheduledAt == null;
+  const missingEndBound =
+    job.scheduledEndsAt === null
+    || (job.scheduledEndsAt === undefined && (timing?.scheduledEndPassed ?? null) === null);
+
+  if (missingStartBound) {
+    return {
+      evaluatedAt: timing?.evaluatedAt ?? null,
+      hasServerTiming,
+      hasPendingProposal,
+      proposalStatus,
+      appointmentStatus: 'UNKNOWN',
+      scheduledStartPassed: null,
+      scheduledEndPassed: null,
+      missingStartBound: true,
+      missingEndBound: true,
+    };
+  }
+
+  const inconsistentNullEnd = job.scheduledEndsAt === null && timing?.scheduledEndPassed !== null;
+  const contradictoryBounds =
+    timing?.scheduledStartPassed === false && timing?.scheduledEndPassed === true;
+  if (
+    !timing
+    || timing.scheduledStartPassed === null
+    || (!missingEndBound && timing.scheduledEndPassed === null)
+    || inconsistentNullEnd
+    || contradictoryBounds
+  ) {
+    return {
+      evaluatedAt: timing?.evaluatedAt ?? null,
+      hasServerTiming,
+      hasPendingProposal,
+      proposalStatus,
+      appointmentStatus: 'UNKNOWN',
+      scheduledStartPassed: null,
+      scheduledEndPassed: null,
+      missingStartBound: false,
+      missingEndBound,
+    };
+  }
+
+  const scheduledEndPassed = missingEndBound ? null : timing.scheduledEndPassed;
+  if (scheduledEndPassed === true) {
+    return {
+      evaluatedAt: timing.evaluatedAt,
+      hasServerTiming: true,
+      hasPendingProposal,
+      proposalStatus,
+      appointmentStatus: 'END_REACHED',
+      scheduledStartPassed: timing.scheduledStartPassed,
+      scheduledEndPassed: true,
+      missingStartBound: false,
+      missingEndBound: false,
+    };
+  }
+
+  if (timing.scheduledStartPassed === true) {
+    return {
+      evaluatedAt: timing.evaluatedAt,
+      hasServerTiming: true,
+      hasPendingProposal,
+      proposalStatus,
+      appointmentStatus: 'START_REACHED',
+      scheduledStartPassed: true,
+      scheduledEndPassed,
+      missingStartBound: false,
+      missingEndBound,
+    };
+  }
+
+  return {
+    evaluatedAt: timing.evaluatedAt,
+    hasServerTiming: true,
+    hasPendingProposal,
+    proposalStatus,
+    appointmentStatus: 'UPCOMING',
+    scheduledStartPassed: false,
+    scheduledEndPassed,
+    missingStartBound: false,
+    missingEndBound,
+  };
+}
+
+export function describeAppointmentTimeFact(
+  timing: ResolvedRecoveryTiming,
+): AppointmentTimeFactPresentation | null {
+  switch (timing.appointmentStatus) {
+    case 'NOT_APPLICABLE':
+      return null;
+    case 'UPCOMING':
+      return {
+        status: 'UPCOMING',
+        label: timing.missingEndBound
+          ? 'Planlanan zaman henüz gelmedi · bitiş sınırı belirtilmedi'
+          : 'Planlanan zaman henüz gelmedi',
+        glyph: 'clock',
+        toneClass: 'status-chip status-chip--accepted',
+      };
+    case 'START_REACHED':
+      return {
+        status: 'START_REACHED',
+        label: timing.missingEndBound
+          ? 'Planlanan başlangıç saati geldi · bitiş sınırı bilinmiyor'
+          : 'Planlanan başlangıç saati geldi · bitiş henüz geçmedi',
+        glyph: 'exclamation',
+        toneClass: 'status-chip status-chip--waiting_approval',
+      };
+    case 'END_REACHED':
+      return {
+        status: 'END_REACHED',
+        label: 'Planlanan bitiş saati geldi',
+        glyph: 'exclamation',
+        toneClass: 'status-chip status-chip--waiting_approval',
+      };
+    case 'UNKNOWN':
+      return {
+        status: 'UNKNOWN',
+        label: timing.missingStartBound
+          ? 'Planlanan zaman sınırı bilinmiyor'
+          : 'Randevu zaman durumu bilinmiyor',
+        glyph: 'circle',
+        toneClass: 'status-chip',
+      };
+  }
+}
+
+export function describeProposalTimingFact(
+  proposalStatus: RecoveryProposalState,
+  context: 'section' | 'drawer' | 'offer' = 'section',
+): ProposalTimingFactPresentation | null {
+  switch (proposalStatus) {
+    case 'NONE':
+      return null;
+    case 'VALID':
+      return {
+        status: 'VALID',
+        dataStatus: 'PENDING',
+        glyph: 'clock',
+        noteClass: 'assignment-offer-timing-note assignment-offer-timing-note--valid',
+        headline: 'Önerilen zaman henüz geçmedi',
+        detail: 'sunucu zamanına göre doğrudan onaylanabilir.',
+      };
+    case 'EXPIRED':
+      return {
+        status: 'EXPIRED',
+        dataStatus: 'EXPIRED',
+        glyph: 'exclamation',
+        noteClass: 'assignment-offer-timing-note assignment-offer-timing-note--warning',
+        headline: 'Önerilen zaman geçti',
+        detail: context === 'offer'
+          ? 'personelden yeni bir zaman isteyin.'
+          : 'doğrudan onaylanamıyor; farklı bir zaman belirleyebilirsiniz.',
+      };
+    case 'UNKNOWN':
+      return {
+        status: 'UNKNOWN',
+        dataStatus: 'UNKNOWN',
+        glyph: 'circle',
+        noteClass: 'assignment-offer-timing-note assignment-offer-timing-note--unknown',
+        headline: 'Önerilen zaman durumu bilinmiyor',
+        detail: context === 'offer'
+          ? 'sunucu doğrulaması olmadan doğrudan onaylanamıyor.'
+          : 'sunucu zaman bilgisi doğrulanamadığı için doğrudan onaylanamıyor; en güncel bilgileri yükleyin veya farklı bir karar verin.',
+      };
+  }
+}
+
 export type ManagerRecoveryPlan = {
   hasRecoveryOffer: boolean;
   hasOpenChangeRequest: boolean;
   isStartedCase: boolean;
-  proposalStatus: 'NONE' | 'VALID' | 'EXPIRED';
+  proposalStatus: RecoveryProposalState;
+  timing: ResolvedRecoveryTiming;
   options: ManagerRecoveryDecisionOption[];
   recommendedId: ManagerRecoveryDecisionId | null;
   defaultSelectedId: ManagerRecoveryDecisionId | null;
@@ -155,7 +399,7 @@ const RESCHEDULE_FIRST_CHANGE_REASONS = new Set([
 function decisionDescription(
   id: ManagerRecoveryDecisionId,
   job: JobCard,
-  proposalStatus: 'NONE' | 'VALID' | 'EXPIRED',
+  proposalStatus: RecoveryProposalState,
 ): string {
   const offer = job.assignmentOffer;
   switch (id) {
@@ -212,9 +456,8 @@ function uniqueOrder(order: readonly ManagerRecoveryDecisionId[]): ManagerRecove
 export function buildManagerRecoveryPlan(input: {
   job: JobCard;
   presentation: JobWorkflowPresentation;
-  nowMs?: number;
 }): ManagerRecoveryPlan {
-  const { job, presentation, nowMs = Date.now() } = input;
+  const { job, presentation } = input;
   const hasRecoveryOffer = hasManagementRecoveryOffer(job);
   const hasOpenChangeRequest = job.changeRequest != null
     && job.workflowContext.allowedActions.includes('RESOLVE_CHANGE_REQUEST');
@@ -222,10 +465,8 @@ export function buildManagerRecoveryPlan(input: {
   const isPreStart = job.status === 'NEW' || job.status === 'ACCEPTED';
   const offer = job.assignmentOffer ?? null;
 
-  let proposalStatus: 'NONE' | 'VALID' | 'EXPIRED' = 'NONE';
-  if (hasRecoveryOffer && offer?.proposedScheduledAt != null && offer.proposalAcceptedAt === null) {
-    proposalStatus = Date.parse(offer.proposedScheduledAt) > nowMs ? 'VALID' : 'EXPIRED';
-  }
+  const timing = resolveJobRecoveryTiming(job);
+  const proposalStatus = timing.proposalStatus;
 
   const eligible: Record<ManagerRecoveryDecisionId, boolean> = {
     ACCEPT_PROPOSED_TIME: proposalStatus === 'VALID',
@@ -256,6 +497,10 @@ export function buildManagerRecoveryPlan(input: {
   if (proposalStatus === 'EXPIRED') {
     unavailableNotes.push(
       'Personelin önerdiği zaman geçmişte kaldığı için doğrudan onaylanamıyor; farklı bir zaman seçebilir veya başka bir karar verebilirsiniz.',
+    );
+  } else if (proposalStatus === 'UNKNOWN') {
+    unavailableNotes.push(
+      'Personelin önerdiği zamanın sunucu geçerlilik bilgisi doğrulanamadığı için doğrudan onaylanamıyor; en güncel bilgileri yükleyin veya farklı bir karar verin.',
     );
   }
   if (isStartedCase) {
@@ -479,16 +724,21 @@ export function buildManagerRecoveryPlan(input: {
     destructive: id === 'CANCEL',
   }));
 
-  const advisoryNote =
-    'Sıralama mevcut iş, teklif ve talep kayıtları ile tarayıcı saatine dayalı süre tahminine göre önerilir; '
-    + 'personel uygunluğu ve ek randevu riskleri bilinmiyor kabul edilir. '
-    + 'Kesin geçerlilik ve takvim çakışması kaydetme sırasında sunucu tarafından doğrulanır.';
+  const advisoryNote = timing.hasServerTiming
+    ? 'Sıralama mevcut iş, teklif, talep kayıtları ve sunucu zaman değerlendirmesine göre önerilir; '
+      + 'personel uygunluğu ve ek randevu riskleri bilinmiyor kabul edilir. '
+      + 'Kesin geçerlilik ve takvim çakışması kaydetme sırasında sunucu tarafından doğrulanır.'
+    : 'Sıralama mevcut iş, teklif ve talep kayıtlarına göre önerilir; '
+      + 'sunucu zaman bilgisi alınamadığı için öneri ve randevu sınırları bilinmiyor kabul edilir. '
+      + 'Personel uygunluğu ve ek randevu riskleri bilinmiyor kabul edilir. '
+      + 'Kesin geçerlilik ve takvim çakışması kaydetme sırasında sunucu tarafından doğrulanır.';
 
   return {
     hasRecoveryOffer,
     hasOpenChangeRequest,
     isStartedCase,
     proposalStatus,
+    timing,
     options,
     recommendedId,
     defaultSelectedId,

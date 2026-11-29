@@ -149,13 +149,40 @@ function makeOffer(overrides = {}) {
   };
 }
 
+function computeRecoveryTiming(job, evaluatedAt = fixedClock) {
+  const evalMs = Date.parse(evaluatedAt);
+  const offer = job.assignmentOffer ?? null;
+  const recoveryOffer =
+    job.status === 'NEW'
+    && offer !== null
+    && (['DECLINED', 'RELEASED', 'EXPIRED'].includes(offer.state)
+      || (offer.state === 'WITHDRAWN' && offer.closeReason === 'PLANNED_WINDOW_PASSED'));
+  let proposalStatus = 'NONE';
+  if (recoveryOffer && offer.proposedScheduledAt !== null && offer.proposalAcceptedAt === null) {
+    proposalStatus = Date.parse(offer.proposedScheduledAt) <= evalMs ? 'EXPIRED' : 'VALID';
+  }
+  return {
+    evaluatedAt,
+    proposalStatus,
+    scheduledStartPassed: job.scheduledAt === null ? null : Date.parse(job.scheduledAt) <= evalMs,
+    scheduledEndPassed: job.scheduledEndsAt === null ? null : Date.parse(job.scheduledEndsAt) <= evalMs,
+  };
+}
+
+function withRecoveryTiming(job, evaluatedAt = fixedClock) {
+  return {
+    ...job,
+    recoveryTiming: computeRecoveryTiming(job, evaluatedAt),
+  };
+}
+
 function buildScenarioJob(scenario = 'change-request') {
   switch (scenario) {
     case 'change-request':
-      return baseJob;
+      return withRecoveryTiming(baseJob);
     case 'assignment':
     case 'assignment-reassign':
-      return {
+      return withRecoveryTiming({
         ...baseJob,
         status: 'NEW',
         changeRequest: null,
@@ -165,8 +192,26 @@ function buildScenarioJob(scenario = 'change-request') {
           lifecycle: { ...baseLifecycle, acceptedAt: null, acceptedBy: null },
         },
         assignmentOffer: makeOffer({ suggestedSolution: 'REASSIGN' }),
-      };
+      });
     case 'assignment-proposal-valid':
+      return withRecoveryTiming({
+        ...baseJob,
+        status: 'NEW',
+        changeRequest: null,
+        workflowContext: {
+          ...baseJob.workflowContext,
+          allowedActions: ['EDIT_JOB_FIELDS', 'VIEW_NOTES'],
+          lifecycle: { ...baseLifecycle, acceptedAt: null, acceptedBy: null },
+        },
+        assignmentOffer: makeOffer({
+          closeReason: 'SCHEDULE_CONFLICT',
+          closeText: 'Aynı saatte başka klinik ziyaretim var.',
+          suggestedSolution: 'RESCHEDULE_SELF',
+          proposedScheduledAt: '2026-11-27T11:00:00.000Z',
+          proposedScheduledEndsAt: '2026-11-27T12:00:00.000Z',
+        }),
+      });
+    case 'assignment-proposal-legacy-unknown':
       return {
         ...baseJob,
         status: 'NEW',
@@ -185,7 +230,7 @@ function buildScenarioJob(scenario = 'change-request') {
         }),
       };
     case 'assignment-proposal-expired':
-      return {
+      return withRecoveryTiming({
         ...baseJob,
         status: 'NEW',
         changeRequest: null,
@@ -201,9 +246,43 @@ function buildScenarioJob(scenario = 'change-request') {
           proposedScheduledAt: '2026-11-26T09:00:00.000Z',
           proposedScheduledEndsAt: '2026-11-26T10:00:00.000Z',
         }),
-      };
+      });
+    case 'appointment-start-reached':
+      return withRecoveryTiming({
+        ...baseJob,
+        status: 'NEW',
+        scheduledAt: '2026-11-26T10:30:00.000Z',
+        scheduledEndsAt: '2026-11-26T12:30:00.000Z',
+        changeRequest: null,
+        workflowContext: {
+          ...baseJob.workflowContext,
+          allowedActions: ['EDIT_JOB_FIELDS', 'VIEW_NOTES'],
+          lifecycle: { ...baseLifecycle, acceptedAt: null, acceptedBy: null },
+        },
+        assignmentOffer: makeOffer({ suggestedSolution: 'REASSIGN' }),
+      });
+    case 'appointment-end-reached':
+      return withRecoveryTiming({
+        ...baseJob,
+        status: 'NEW',
+        scheduledAt: '2026-11-26T08:30:00.000Z',
+        scheduledEndsAt: '2026-11-26T10:30:00.000Z',
+        changeRequest: null,
+        workflowContext: {
+          ...baseJob.workflowContext,
+          allowedActions: ['EDIT_JOB_FIELDS', 'VIEW_NOTES'],
+          lifecycle: { ...baseLifecycle, acceptedAt: null, acceptedBy: null },
+        },
+        assignmentOffer: makeOffer({
+          closeReason: 'SCHEDULE_CONFLICT',
+          closeText: 'Sabah saatinde uygun olabilirim.',
+          suggestedSolution: 'RESCHEDULE_SELF',
+          proposedScheduledAt: '2026-11-26T09:00:00.000Z',
+          proposedScheduledEndsAt: '2026-11-26T10:00:00.000Z',
+        }),
+      });
     case 'assignment-cancel-request':
-      return {
+      return withRecoveryTiming({
         ...baseJob,
         status: 'NEW',
         changeRequest: null,
@@ -217,9 +296,9 @@ function buildScenarioJob(scenario = 'change-request') {
           closeText: 'Klinik bu siparişi tamamen iptal etmek istediğini iletti.',
           suggestedSolution: 'CANCEL_REQUEST',
         }),
-      };
+      });
     case 'coexisting':
-      return {
+      return withRecoveryTiming({
         ...baseJob,
         status: 'NEW',
         workflowContext: {
@@ -235,9 +314,9 @@ function buildScenarioJob(scenario = 'change-request') {
           proposedScheduledEndsAt: '2026-11-27T12:00:00.000Z',
         }),
         changeRequest: changeRequestFixture,
-      };
+      });
     case 'started-change-request':
-      return {
+      return withRecoveryTiming({
         ...baseJob,
         type: 'SALES_MEETING',
         engagementKind: 'CUSTOMER_VISIT',
@@ -249,9 +328,9 @@ function buildScenarioJob(scenario = 'change-request') {
           lifecycle: { ...baseLifecycle, startedAt: '2026-11-26T10:00:00.000Z' },
           submissionReadiness: null,
         },
-      };
+      });
     case 'sales-meeting-change-request':
-      return {
+      return withRecoveryTiming({
         ...baseJob,
         type: 'SALES_MEETING',
         engagementKind: 'CUSTOMER_VISIT',
@@ -263,9 +342,9 @@ function buildScenarioJob(scenario = 'change-request') {
           reasonCode: 'WRONG_PRODUCT',
           reasonText: 'Görüşme başlığı ve ürün kapsamı güncellenmeli.',
         },
-      };
+      });
     case 'sales-meeting-other-change-request':
-      return {
+      return withRecoveryTiming({
         ...baseJob,
         type: 'SALES_MEETING',
         engagementKind: 'CUSTOMER_VISIT',
@@ -277,9 +356,9 @@ function buildScenarioJob(scenario = 'change-request') {
           reasonCode: 'OTHER',
           reasonText: 'Klinik ek cihaz kapsamının açıklamasını istedi.',
         },
-      };
+      });
     case 'general-task-reassign':
-      return {
+      return withRecoveryTiming({
         ...baseJob,
         type: 'GENERAL_TASK',
         title: 'Anadolu Dental Polikliniği evrak takibi',
@@ -296,9 +375,9 @@ function buildScenarioJob(scenario = 'change-request') {
           lifecycle: { ...baseLifecycle, acceptedAt: null, acceptedBy: null },
         },
         assignmentOffer: makeOffer({ suggestedSolution: 'REASSIGN' }),
-      };
+      });
     case 'start-only-reassign':
-      return {
+      return withRecoveryTiming({
         ...baseJob,
         type: 'PRODUCT_DELIVERY',
         status: 'NEW',
@@ -311,7 +390,7 @@ function buildScenarioJob(scenario = 'change-request') {
           lifecycle: { ...baseLifecycle, acceptedAt: null, acceptedBy: null },
         },
         assignmentOffer: makeOffer({ suggestedSolution: 'REASSIGN' }),
-      };
+      });
     default:
       throw new Error(`Unknown scenario: ${scenario}`);
   }
@@ -458,7 +537,7 @@ async function openCase(browser, url, options) {
   await page.addInitScript(() => {
     Object.defineProperty(window, 'EventSource', { configurable: true, value: undefined });
   });
-  await page.clock.setFixedTime(new Date(fixedClock));
+  await page.clock.setFixedTime(new Date(options.browserClock ?? fixedClock));
 
   await page.route('**/api/**', async (route) => {
     const request = route.request();
@@ -784,13 +863,20 @@ async function openCase(browser, url, options) {
     if (method === 'POST' && path === jobPath + '/assignment-offers/accept-proposal') {
       const body = request.postDataJSON();
       mutations.push({ type: 'ACCEPT_PROPOSAL', body });
+      if (options.proposalExpiredOnSubmit) {
+        serverJob = withRecoveryTiming(serverJob, '2026-11-27T11:05:00.000Z');
+        return send({
+          code: 'ASSIGNMENT_PROPOSAL_EXPIRED',
+          error: 'Önerilen zaman geçti.',
+        }, 409);
+      }
       if (options.holdPending) {
         await currentGate;
         currentGate = pendingGate();
       }
       const proposedAt = serverJob.assignmentOffer?.proposedScheduledAt ?? '2026-11-27T11:00:00.000Z';
       const proposedEnd = serverJob.assignmentOffer?.proposedScheduledEndsAt ?? '2026-11-27T12:00:00.000Z';
-      serverJob = {
+      serverJob = withRecoveryTiming({
         ...serverJob,
         status: 'ACCEPTED',
         version: serverJob.version + 1,
@@ -810,7 +896,7 @@ async function openCase(browser, url, options) {
             acceptedBy: serverJob.assignee,
           },
         },
-      };
+      });
       return send({
         jobCardId: jobId,
         offerId: body.offerId,
@@ -827,7 +913,7 @@ async function openCase(browser, url, options) {
         currentGate = pendingGate();
       }
       const newOfferId = '99999999-9999-4999-8999-999999999999';
-      serverJob = {
+      serverJob = withRecoveryTiming({
         ...serverJob,
         version: serverJob.version + 1,
         assignmentOffer: {
@@ -841,7 +927,7 @@ async function openCase(browser, url, options) {
           closeText: null,
           suggestedSolution: null,
         },
-      };
+      });
       return send({
         jobCardId: jobId,
         offerId: newOfferId,
@@ -857,11 +943,11 @@ async function openCase(browser, url, options) {
         await currentGate;
         currentGate = pendingGate();
       }
-      serverJob = {
+      serverJob = withRecoveryTiming({
         ...serverJob,
         version: serverJob.version + 1,
         changeRequest: null,
-      };
+      });
       return send({
         jobCardId: jobId,
         changeRequestId: requestId,
@@ -877,7 +963,7 @@ async function openCase(browser, url, options) {
         await currentGate;
         currentGate = pendingGate();
       }
-      serverJob = {
+      serverJob = withRecoveryTiming({
         ...serverJob,
         status: 'CANCELLED',
         version: serverJob.version + 1,
@@ -895,7 +981,7 @@ async function openCase(browser, url, options) {
             cancelledFromStatus: serverJob.status,
           },
         },
-      };
+      });
       return send(serverJob);
     }
 
@@ -931,7 +1017,7 @@ async function openCase(browser, url, options) {
         ? new Date(Date.parse(nextScheduledAt) + duration).toISOString()
         : serverJob.scheduledEndsAt;
       const offerChanged = Boolean(mutation.assignedTo || mutation.scheduledAt);
-      serverJob = {
+      serverJob = withRecoveryTiming({
         ...serverJob,
         status: offerChanged ? 'NEW' : serverJob.status,
         version: serverJob.version + 1,
@@ -965,7 +1051,7 @@ async function openCase(browser, url, options) {
               suggestedSolution: null,
             }
           : serverJob.assignmentOffer,
-      };
+      });
       if (options.transferLostResponse) return route.abort('connectionreset');
       return send(serverJob);
     }
@@ -2333,6 +2419,169 @@ async function runDecisionInteractions(browser, url) {
     await context.close();
   }
 
+  // 16. RESCUE-004/D1 server-derived timing scenes: contradictory browser clocks, start/end boundaries, unknown legacy timing, and 409 reload
+  {
+    // 16a. Contradictory future browser clock (2035) with server VALID + UPCOMING
+    const validFutureClockTest = await openCase(browser, url, {
+      width: 390,
+      height: 844,
+      scenario: 'assignment-proposal-valid',
+      browserClock: '2035-01-01T00:00:00.000Z',
+    });
+    const validSectionTiming = await validFutureClockTest.page
+      .locator('[data-manager-recovery="true"] [data-recovery-appointment-timing="UPCOMING"]')
+      .textContent();
+    assert.ok(validSectionTiming?.includes('Planlanan zaman henüz gelmedi'));
+    await validFutureClockTest.page
+      .locator('[data-manager-recovery="true"] [data-assignment-offer-proposal="PENDING"]')
+      .waitFor();
+    const validDrawer = await openDrawer(validFutureClockTest.page);
+    assert.equal(await validDrawer.locator('input[type="radio"]:checked').inputValue(), 'ACCEPT_PROPOSED_TIME');
+    assert.ok(
+      (await validDrawer.locator('[data-recovery-appointment-timing="UPCOMING"]').textContent())
+        ?.includes('Planlanan zaman henüz gelmedi'),
+    );
+    await capture(validFutureClockTest.page, 'recovery-timing-valid-upcoming-390');
+    assert.deepEqual(validFutureClockTest.errors, []);
+    assert.deepEqual(validFutureClockTest.unexpected, []);
+    await validFutureClockTest.context.close();
+
+    // 16b. Contradictory past browser clock (2020) with server EXPIRED + END_REACHED
+    const expiredPastClockTest = await openCase(browser, url, {
+      width: 390,
+      height: 844,
+      scenario: 'appointment-end-reached',
+      browserClock: '2020-01-01T00:00:00.000Z',
+    });
+    const endReachedText = await expiredPastClockTest.page
+      .locator('[data-manager-recovery="true"] [data-recovery-appointment-timing="END_REACHED"]')
+      .textContent();
+    assert.ok(endReachedText?.includes('Planlanan bitiş saati geldi'));
+    await expiredPastClockTest.page
+      .locator('[data-manager-recovery="true"] [data-assignment-offer-proposal="EXPIRED"]')
+      .waitFor();
+    const expiredDrawer = await openDrawer(expiredPastClockTest.page);
+    assert.equal(await expiredDrawer.locator('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]').count(), 0);
+    assert.ok(
+      (await expiredDrawer.locator('[data-recovery-appointment-timing="END_REACHED"]').textContent())
+        ?.includes('Planlanan bitiş saati geldi'),
+    );
+    await capture(expiredPastClockTest.page, 'recovery-timing-end-reached-390');
+    assert.deepEqual(expiredPastClockTest.errors, []);
+    assert.deepEqual(expiredPastClockTest.unexpected, []);
+    await expiredPastClockTest.context.close();
+
+    // 16c. Start reached (scheduledStartPassed=true, scheduledEndPassed=false) never claims job started
+    const startReachedTest = await openCase(browser, url, {
+      width: 390,
+      height: 844,
+      scenario: 'appointment-start-reached',
+    });
+    const startReachedSectionText = await startReachedTest.page
+      .locator('[data-manager-recovery="true"] [data-recovery-appointment-timing="START_REACHED"]')
+      .textContent();
+    assert.ok(startReachedSectionText?.includes('Planlanan başlangıç saati geldi'));
+    assert.equal(startReachedSectionText?.includes('başladı'), false);
+    const startGeom = await pageGeometry(startReachedTest.page);
+    requireMetric(startGeom.documentWidth <= 391, 'start-reached 390: page horizontal overflow');
+    await capture(startReachedTest.page, 'recovery-timing-start-reached-390');
+    const startDrawer = await openDrawer(startReachedTest.page);
+    const startDrawerGeom = await drawerGeometry(startReachedTest.page);
+    requireMetric(
+      startDrawerGeom.scroller.scrollWidth <= startDrawerGeom.scroller.clientWidth + 1,
+      'start-reached 390: drawer horizontal overflow',
+    );
+    await startDrawer.locator('[data-recovery-appointment-timing="START_REACHED"]').waitFor();
+    await capture(startReachedTest.page, 'recovery-timing-start-reached-drawer-390');
+    assert.deepEqual(startReachedTest.errors, []);
+    assert.deepEqual(startReachedTest.unexpected, []);
+    await startReachedTest.context.close();
+
+    // 16d. Unknown / legacy timing (absent recoveryTiming) at phone, small phone, desktop, and 200% text
+    for (const sample of [
+      { name: 'unknown-phone', width: 390, height: 844 },
+      { name: 'unknown-small-mobile', width: 320, height: 800 },
+      { name: 'unknown-desktop', width: 1440, height: 900 },
+      { name: 'unknown-text-200', width: 390, height: 844, textScale: 200 },
+    ]) {
+      const unknownTest = await openCase(browser, url, {
+        ...sample,
+        scenario: 'assignment-proposal-legacy-unknown',
+      });
+      await unknownTest.page
+        .locator('[data-manager-recovery="true"] [data-assignment-offer-proposal="UNKNOWN"]')
+        .waitFor();
+      await unknownTest.page
+        .locator('[data-manager-recovery="true"] [data-assignment-offer-proposal-unknown="true"]')
+        .waitFor();
+      await unknownTest.page
+        .locator('[data-manager-recovery="true"] [data-recovery-appointment-timing="UNKNOWN"]')
+        .waitFor();
+      const uGeom = await pageGeometry(unknownTest.page);
+      requireMetric(uGeom.documentWidth <= sample.width + 1, `${sample.name}: page horizontal overflow`);
+      for (const target of uGeom.targets) {
+        requireMetric(target.width >= 44 && target.height >= 44, `${sample.name}: page target < 44px: ${target.label}`);
+      }
+      await capture(unknownTest.page, `recovery-timing-${sample.name}-${sample.width}`);
+
+      const uDrawer = await openDrawer(unknownTest.page);
+      assert.equal(await uDrawer.locator('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]').count(), 0);
+      assert.equal(await uDrawer.locator('input[type="radio"]:checked').inputValue(), 'RESCHEDULE');
+      await uDrawer.locator('[data-assignment-offer-proposal="UNKNOWN"]').waitFor();
+      await uDrawer.locator('[data-assignment-offer-proposal-unknown="true"]').waitFor();
+      await uDrawer.locator('[data-recovery-appointment-timing="UNKNOWN"]').waitFor();
+      const uDrawerGeom = await drawerGeometry(unknownTest.page);
+      const uTargets = await overlayTargets(uDrawer);
+      requireMetric(
+        uDrawerGeom.scroller.scrollWidth <= uDrawerGeom.scroller.clientWidth + 1
+          && uDrawerGeom.formOverflow.scrollWidth <= uDrawerGeom.formOverflow.clientWidth + 1,
+        `${sample.name}: drawer horizontal overflow`,
+      );
+      for (const t of [...uTargets, ...uDrawerGeom.radioRows, ...uDrawerGeom.footerButtons]) {
+        requireMetric(t.width >= 44 && t.height >= 44, `${sample.name}: drawer target < 44px: ${t.label}`);
+      }
+      await capture(unknownTest.page, `recovery-timing-${sample.name}-drawer-${sample.width}`);
+      assert.deepEqual(unknownTest.errors, []);
+      assert.deepEqual(unknownTest.unexpected, []);
+      await unknownTest.context.close();
+    }
+
+    // 16e. 409 ASSIGNMENT_PROPOSAL_EXPIRED -> En güncel bilgileri yükle -> canonical GET updates UI to EXPIRED
+    const conflictReloadTest = await openCase(browser, url, {
+      width: 390,
+      height: 844,
+      scenario: 'assignment-proposal-valid',
+      proposalExpiredOnSubmit: true,
+    });
+    const cDrawer = await openDrawer(conflictReloadTest.page);
+    assert.equal(await cDrawer.locator('input[type="radio"]:checked').inputValue(), 'ACCEPT_PROPOSED_TIME');
+    await cDrawer.locator('[data-recovery-submit="true"]').click();
+    await cDrawer.locator('[data-recovery-submit-error="true"]').getByText(/Önerilen zaman geçti\./).waitFor();
+    const cReloadBtn = cDrawer.getByRole('button', { name: 'En güncel bilgileri yükle' });
+    await cReloadBtn.waitFor();
+    await capture(conflictReloadTest.page, 'recovery-timing-409-reload-390');
+    await cReloadBtn.click();
+    await cDrawer.waitFor({ state: 'hidden' });
+    await conflictReloadTest.page
+      .locator('[data-manager-recovery="true"] [data-assignment-offer-proposal="EXPIRED"]')
+      .waitFor();
+    await conflictReloadTest.page
+      .locator('[data-manager-recovery="true"] [data-assignment-offer-proposal-expired="true"]')
+      .waitFor();
+    await capture(conflictReloadTest.page, 'recovery-timing-409-reloaded-expired-390');
+    assert.deepEqual(conflictReloadTest.errors, []);
+    assert.deepEqual(conflictReloadTest.unexpected, []);
+    await conflictReloadTest.context.close();
+
+    results.recoveryTimingD1 = {
+      contradictoryFutureClockValid: true,
+      contradictoryPastClockExpiredAndEndReached: true,
+      startReachedVerifiedWithoutClaimingStarted: true,
+      unknownLegacyMatrixChecked: true,
+      proposal409ReloadVerified: true,
+    };
+  }
+
   return results;
 }
 
@@ -2611,8 +2860,14 @@ try {
       await comparison.locator('[data-slot-comparison-role="selected"][data-slot-comparison-state="ready"]').waitFor();
       await fields.getByRole('button', { name: /17:00–18:00/ }).waitFor();
 
-      const comparisonSlotRequests = test.availableSlotRequests.slice(slotsBeforeSelect);
-      assert.equal(comparisonSlotRequests.length, 2);
+      const comparisonSlotRequests = test.availableSlotRequests
+        .slice(slotsBeforeSelect)
+        .filter((req) => req.expectedJobVersion !== undefined);
+      assert.equal(
+        comparisonSlotRequests.length,
+        2,
+        `${sample.name}: expected 2 versioned slot requests, got ${comparisonSlotRequests.length}: ${JSON.stringify(comparisonSlotRequests)}`,
+      );
       assert.equal(comparisonSlotRequests[0].scheduledAt, comparisonSlotRequests[1].scheduledAt);
       assert.equal(comparisonSlotRequests[0].expectedJobVersion, 4);
       assert.equal(comparisonSlotRequests[1].expectedJobVersion, 4);

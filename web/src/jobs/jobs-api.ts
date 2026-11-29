@@ -371,6 +371,20 @@ export type JobCard = {
    * otherwise null.
    */
   correctionDueAt: string | null;
+  /**
+   * RESCUE-004/D1: optional top-level server timing snapshot evaluated at
+   * `evaluatedAt` (presentDetail / 049 receipt). Absent or malformed values
+   * fall back to UNKNOWN in recovery policy (never browser Date.now()).
+   */
+  recoveryTiming?: JobRecoveryTiming;
+};
+export const RECOVERY_PROPOSAL_STATUSES = ['NONE', 'VALID', 'EXPIRED'] as const;
+export type RecoveryProposalStatus = (typeof RECOVERY_PROPOSAL_STATUSES)[number];
+export type JobRecoveryTiming = {
+  evaluatedAt: string;
+  proposalStatus: RecoveryProposalStatus;
+  scheduledStartPassed: boolean | null;
+  scheduledEndPassed: boolean | null;
 };
 /**
  * JOB-010 release 2b: one assignment offer as the server presents it. An OPEN
@@ -768,11 +782,16 @@ function exactRelated(value: unknown, field: string): RelatedName {
   const v = exactObject(value, field, ['id', 'name']);
   return { id: string(v.id, `${field}.id`), name: string(v.name, `${field}.name`) };
 }
+export function isCanonicalInstant(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const instant = new Date(value);
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)
+    && !Number.isNaN(instant.valueOf())
+    && instant.toISOString() === value;
+}
 function canonicalInstant(value: unknown, field: string) {
   const parsed = string(value, field);
-  const instant = new Date(parsed);
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(parsed)
-    || Number.isNaN(instant.valueOf()) || instant.toISOString() !== parsed) invalid(field);
+  if (!isCanonicalInstant(parsed)) invalid(field);
   return parsed;
 }
 function nullableCanonicalInstant(value: unknown, field: string) {
@@ -1005,6 +1024,34 @@ function parseHasOpenOverdueIncident(value: unknown): boolean {
 function parseCorrectionDueAt(value: unknown): string | null {
   return value === undefined ? null : nullableCanonicalInstant(value, 'correctionDueAt');
 }
+/**
+ * RESCUE-004/D1: parses the optional top-level recovery timing snapshot
+ * tolerantly. Absent, null, or malformed timing maps to undefined so the
+ * recovery policy fails closed to UNKNOWN without breaking detail loads.
+ */
+export function parseRecoveryTiming(value: unknown): JobRecoveryTiming | undefined {
+  if (value === undefined || value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return undefined;
+  }
+  const v = value as Record<string, unknown>;
+  if (!isCanonicalInstant(v.evaluatedAt)) return undefined;
+  if (typeof v.proposalStatus !== 'string'
+    || !(RECOVERY_PROPOSAL_STATUSES as readonly string[]).includes(v.proposalStatus)) {
+    return undefined;
+  }
+  if (v.scheduledStartPassed !== null && typeof v.scheduledStartPassed !== 'boolean') {
+    return undefined;
+  }
+  if (v.scheduledEndPassed !== null && typeof v.scheduledEndPassed !== 'boolean') {
+    return undefined;
+  }
+  return {
+    evaluatedAt: v.evaluatedAt,
+    proposalStatus: v.proposalStatus as RecoveryProposalStatus,
+    scheduledStartPassed: v.scheduledStartPassed,
+    scheduledEndPassed: v.scheduledEndPassed,
+  };
+}
 function parseEngagementKind(value: unknown, type: JobCardType): JobCardEngagementKind | null {
   if (type === 'SALES_MEETING') {
     return oneOf(value, 'engagementKind', JOB_CARD_ENGAGEMENT_KINDS);
@@ -1181,6 +1228,7 @@ function parseJobCard(value: unknown): JobCard {
   if ('sourceJobCardId' in v || 'followUpInstructions' in v) invalid('jobCard');
   if (!('followUpContext' in v)) invalid('followUpContext');
   const type = oneOf(v.type, 'type', JOB_CARD_TYPES);
+  const recoveryTiming = parseRecoveryTiming(v.recoveryTiming);
   return {
     id: string(v.id, 'id'), organizationId: string(v.organizationId, 'organizationId'),
     ...(v.organizationTimezone === undefined ? {} : {
@@ -1214,6 +1262,7 @@ function parseJobCard(value: unknown): JobCard {
     assignmentOffer: parseAssignmentOffer(v.assignmentOffer),
     hasOpenOverdueIncident: parseHasOpenOverdueIncident(v.hasOpenOverdueIncident),
     correctionDueAt: parseCorrectionDueAt(v.correctionDueAt),
+    ...(recoveryTiming !== undefined ? { recoveryTiming } : {}),
     ...('linkedDelivery' in v ? { linkedDelivery: parseLinkedDelivery(v.linkedDelivery) } : {}),
     ...('deliverySourceSaleId' in v && v.deliverySourceSaleId !== undefined
       ? { deliverySourceSaleId: nullableString(v.deliverySourceSaleId, 'deliverySourceSaleId') }

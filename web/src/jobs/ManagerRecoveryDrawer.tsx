@@ -66,6 +66,8 @@ import {
 import {
   buildManagerRecoveryPlan,
   buildManagerRecoveryPreview,
+  describeAppointmentTimeFact,
+  describeProposalTimingFact,
   evaluateCorrectClosureEligibility,
   type ManagerRecoveryDecisionId,
 } from './manager-recovery-policy';
@@ -924,6 +926,8 @@ export function ManagerRecoveryDrawer({
   const offer = reviewedJob.assignmentOffer ?? null;
   const changeRequest = plan.hasOpenChangeRequest ? reviewedJob.changeRequest : null;
   const urgentReasonLabel = assignmentOfferUrgentReasonLabel(offer?.urgentReason);
+  const appointmentFact = describeAppointmentTimeFact(plan.timing);
+  const proposalFact = describeProposalTimingFact(plan.proposalStatus, 'drawer');
 
   const selectedTransferStaffName =
     selectedDecision === 'REASSIGN_KEEP_TIME'
@@ -1696,6 +1700,22 @@ export function ManagerRecoveryDrawer({
                     <dd>{formatContextSchedule(reviewedJob)}</dd>
                   </div>
                 )}
+                {appointmentFact && (
+                  <div>
+                    <dt>Randevu zaman durumu</dt>
+                    <dd>
+                      <span
+                        className={appointmentFact.toneClass}
+                        data-recovery-appointment-timing={appointmentFact.status}
+                      >
+                        <span className="status-chip-shape" aria-hidden="true">
+                          <SignalGlyph name={appointmentFact.glyph} className="status-chip-icon" size={14} />
+                        </span>
+                        {appointmentFact.label}
+                      </span>
+                    </dd>
+                  </div>
+                )}
                 {reviewedJob.hasOpenOverdueIncident && (
                   <div>
                     <dt>Gecikme durumu</dt>
@@ -1736,14 +1756,10 @@ export function ManagerRecoveryDrawer({
                         </dd>
                       </div>
                     )}
-                    {proposedTimeLabel && offer.proposedScheduledAt && (
+                    {plan.timing.hasPendingProposal && proposedTimeLabel && offer.proposedScheduledAt && proposalFact && (
                       <div>
                         <dt>Önerilen zaman</dt>
-                        <dd
-                          data-assignment-offer-proposal={
-                            plan.proposalStatus === 'EXPIRED' ? 'EXPIRED' : 'PENDING'
-                          }
-                        >
+                        <dd data-assignment-offer-proposal={proposalFact.dataStatus}>
                           <time dateTime={offer.proposedScheduledAt}>{proposedTimeLabel}</time>
                         </dd>
                       </div>
@@ -1757,6 +1773,19 @@ export function ManagerRecoveryDrawer({
                       </div>
                     )}
                   </dl>
+                  {proposalFact && (
+                    <p
+                      className={proposalFact.noteClass}
+                      data-assignment-offer-proposal-valid={proposalFact.status === 'VALID' ? 'true' : undefined}
+                      data-assignment-offer-proposal-expired={proposalFact.status === 'EXPIRED' ? 'true' : undefined}
+                      data-assignment-offer-proposal-unknown={proposalFact.status === 'UNKNOWN' ? 'true' : undefined}
+                    >
+                      <SignalGlyph name={proposalFact.glyph} size={16} />
+                      <span>
+                        <strong>{proposalFact.headline}</strong> — {proposalFact.detail}
+                      </span>
+                    </p>
+                  )}
                 </div>
               )}
 

@@ -86,6 +86,12 @@ function offerJob(overrides: Partial<JobCard> = {}): JobCard {
     changeRequest: null,
     assignmentOffer: openOffer(),
     hasOpenOverdueIncident: false, correctionDueAt: null,
+    recoveryTiming: {
+      evaluatedAt: '2026-11-24T11:05:00.000Z',
+      proposalStatus: 'VALID',
+      scheduledStartPassed: true,
+      scheduledEndPassed: true,
+    },
     ...overrides,
   };
 }
