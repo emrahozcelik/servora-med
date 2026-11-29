@@ -46,6 +46,7 @@ import {
 } from './jobs-api';
 import {
   describeAppointmentTimeFact,
+  describeOfferDeadlineDurationFact,
   describeProposalTimingFact,
   resolveJobRecoveryTiming,
 } from './manager-recovery-policy';
@@ -348,6 +349,7 @@ export function AssignmentOfferSection({
     ? describeAppointmentTimeFact(timing, job.type === 'GENERAL_TASK' ? 'planned' : 'appointment')
     : null;
   const proposalFact = recovery ? describeProposalTimingFact(timing.proposalStatus, 'offer') : null;
+  const offerDeadlineFact = describeOfferDeadlineDurationFact(timing);
   const proposedAt = offer.proposedScheduledAt;
   const pendingProposal = timing.hasPendingProposal && proposedAt !== null && proposalFact !== null;
   const proposalIntervalText = pendingProposal && proposedAt !== null
@@ -595,6 +597,29 @@ export function AssignmentOfferSection({
               <dd>{offer.assignee.name}</dd>
             </div>
             {suggestedSolutionRow}
+            {offerDeadlineFact && (
+              <div>
+                <dt>Kalan süre</dt>
+                <dd>
+                  <span data-assignment-offer-deadline-delta={offerDeadlineFact.sign}>
+                    {offerDeadlineFact.label}
+                  </span>
+                </dd>
+              </div>
+            )}
+            {offerDeadlineFact && timing.evaluatedAt !== null && (
+              <div>
+                <dt>Son değerlendirme</dt>
+                <dd>
+                  <time
+                    dateTime={timing.evaluatedAt}
+                    data-assignment-offer-evaluated-at="true"
+                  >
+                    {formatInstant(timing.evaluatedAt)}
+                  </time>
+                </dd>
+              </div>
+            )}
           </dl>
         </>
       )}

@@ -67,7 +67,9 @@ import {
 import {
   buildManagerRecoveryPlan,
   buildManagerRecoveryPreview,
+  describeAppointmentDurationFacts,
   describeAppointmentTimeFact,
+  describeOfferDeadlineDurationFact,
   describeProposalTimingFact,
   evaluateCorrectClosureEligibility,
   type ManagerRecoveryDecisionId,
@@ -1082,6 +1084,8 @@ export function ManagerRecoveryDrawer({
     reviewedJob.type === 'GENERAL_TASK' ? 'planned' : 'appointment',
   );
   const proposalFact = describeProposalTimingFact(plan.proposalStatus, 'drawer');
+  const appointmentDurations = describeAppointmentDurationFacts(plan.timing);
+  const offerDeadlineFact = describeOfferDeadlineDurationFact(plan.timing);
 
   const selectedTransferStaffName =
     selectedDecision === 'REASSIGN_KEEP_TIME'
@@ -1885,6 +1889,24 @@ export function ManagerRecoveryDrawer({
                     </dd>
                   </div>
                 )}
+                {appointmentDurations && (
+                  <div>
+                    <dt>Zaman sınırı</dt>
+                    <dd data-recovery-appointment-durations="true">
+                      {appointmentDurations.startText !== null && (
+                        <span data-recovery-start-delta={appointmentDurations.startSign}>
+                          {appointmentDurations.startText}
+                        </span>
+                      )}
+                      {appointmentDurations.startText !== null && appointmentDurations.endText !== null && ' · '}
+                      {appointmentDurations.endText !== null && (
+                        <span data-recovery-end-delta={appointmentDurations.endSign}>
+                          {appointmentDurations.endText}
+                        </span>
+                      )}
+                    </dd>
+                  </div>
+                )}
                 {lastVerifiedEvaluatedAt && (
                   <div>
                     <dt>
@@ -1963,6 +1985,16 @@ export function ManagerRecoveryDrawer({
                         <dt>Karar zamanı</dt>
                         <dd>
                           <time dateTime={offer.closedAt}>{formatRecoveryInstant(offer.closedAt)}</time>
+                        </dd>
+                      </div>
+                    )}
+                    {offerDeadlineFact && (
+                      <div>
+                        <dt>Kabul için son</dt>
+                        <dd>
+                          <span data-assignment-offer-deadline-delta={offerDeadlineFact.sign}>
+                            {offerDeadlineFact.label}
+                          </span>
                         </dd>
                       </div>
                     )}

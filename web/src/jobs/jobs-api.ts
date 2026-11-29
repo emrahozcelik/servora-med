@@ -380,11 +380,23 @@ export type JobCard = {
 };
 export const RECOVERY_PROPOSAL_STATUSES = ['NONE', 'VALID', 'EXPIRED'] as const;
 export type RecoveryProposalStatus = (typeof RECOVERY_PROPOSAL_STATUSES)[number];
+/**
+ * RESCUE-004/D2: optional additive server-derived durations. Each value is the
+ * persisted boundary minus the server `evaluatedAt` in signed integer
+ * milliseconds (positive remaining, negative elapsed, zero at the boundary).
+ * A per-field null means absent, inapplicable, invalid or unsafe.
+ */
+export type JobRecoveryDurations = {
+  assignmentResponseDeadlineDeltaMs: number | null;
+  scheduledStartDeltaMs: number | null;
+  scheduledEndDeltaMs: number | null;
+};
 export type JobRecoveryTiming = {
   evaluatedAt: string;
   proposalStatus: RecoveryProposalStatus;
   scheduledStartPassed: boolean | null;
   scheduledEndPassed: boolean | null;
+  durations?: JobRecoveryDurations;
 };
 /**
  * JOB-010 release 2b: one assignment offer as the server presents it. An OPEN
@@ -1024,10 +1036,28 @@ function parseHasOpenOverdueIncident(value: unknown): boolean {
 function parseCorrectionDueAt(value: unknown): string | null {
   return value === undefined ? null : nullableCanonicalInstant(value, 'correctionDueAt');
 }
+function parseRecoveryDurationDelta(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value)) return null;
+  // Normalize -0 so an exact boundary never arrives as a negative zero.
+  return value === 0 ? 0 : value;
+}
+function parseRecoveryDurations(value: unknown): JobRecoveryDurations | undefined {
+  if (value === undefined || value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return undefined;
+  }
+  const v = value as Record<string, unknown>;
+  return {
+    assignmentResponseDeadlineDeltaMs: parseRecoveryDurationDelta(v.assignmentResponseDeadlineDeltaMs),
+    scheduledStartDeltaMs: parseRecoveryDurationDelta(v.scheduledStartDeltaMs),
+    scheduledEndDeltaMs: parseRecoveryDurationDelta(v.scheduledEndDeltaMs),
+  };
+}
 /**
  * RESCUE-004/D1: parses the optional top-level recovery timing snapshot
  * tolerantly. Absent, null, or malformed timing maps to undefined so the
  * recovery policy fails closed to UNKNOWN without breaking detail loads.
+ * RESCUE-004/D2 durations parse per field: a legacy payload omits the object,
+ * a malformed field stays null, and neither invalidates the D1 snapshot.
  */
 export function parseRecoveryTiming(value: unknown): JobRecoveryTiming | undefined {
   if (value === undefined || value === null || typeof value !== 'object' || Array.isArray(value)) {
@@ -1045,11 +1075,13 @@ export function parseRecoveryTiming(value: unknown): JobRecoveryTiming | undefin
   if (v.scheduledEndPassed !== null && typeof v.scheduledEndPassed !== 'boolean') {
     return undefined;
   }
+  const durations = parseRecoveryDurations(v.durations);
   return {
     evaluatedAt: v.evaluatedAt,
     proposalStatus: v.proposalStatus as RecoveryProposalStatus,
     scheduledStartPassed: v.scheduledStartPassed,
     scheduledEndPassed: v.scheduledEndPassed,
+    ...(durations !== undefined ? { durations } : {}),
   };
 }
 function parseEngagementKind(value: unknown, type: JobCardType): JobCardEngagementKind | null {

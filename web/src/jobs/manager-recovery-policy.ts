@@ -1,5 +1,9 @@
 import type { SignalGlyphName } from '../ui/signal-icons';
 import {
+  formatDurationDeltaMs,
+  type DurationDeltaSign,
+} from '../ui/duration';
+import {
   formatProposedInterval,
   hasManagementRecoveryOffer,
 } from './assignment-transfer-helpers';
@@ -11,6 +15,8 @@ import {
   type JobCard,
   type JobCardEngagementKind,
   type JobCardPriority,
+  type JobRecoveryDurations,
+  type JobRecoveryTiming,
 } from './jobs-api';
 
 export const MANAGER_RECOVERY_DECISION_IDS = [
@@ -67,7 +73,102 @@ export type ResolvedRecoveryTiming = {
   scheduledEndPassed: boolean | null;
   missingStartBound: boolean;
   missingEndBound: boolean;
+  assignmentResponseDeadlineDeltaMs: number | null;
+  scheduledStartDeltaMs: number | null;
+  scheduledEndDeltaMs: number | null;
 };
+
+export type AppointmentDurationFacts = {
+  startSign: DurationDeltaSign | null;
+  startText: string | null;
+  endSign: DurationDeltaSign | null;
+  endText: string | null;
+};
+
+export type OfferDeadlineDurationFact = {
+  sign: DurationDeltaSign;
+  label: string;
+};
+
+const NO_RECOVERY_DURATIONS: JobRecoveryDurations = {
+  assignmentResponseDeadlineDeltaMs: null,
+  scheduledStartDeltaMs: null,
+  scheduledEndDeltaMs: null,
+};
+
+function alignBoundaryDelta(deltaMs: number | null, passed: boolean | null): number | null {
+  if (deltaMs === null || passed === null) return null;
+  if (passed) return deltaMs <= 0 ? deltaMs : null;
+  return deltaMs > 0 ? deltaMs : null;
+}
+
+/**
+ * RESCUE-004/D2: a duration is only usable when the D1 snapshot agrees with
+ * its sign, so a malformed or stale duration never contradicts (or replaces)
+ * the appointment fact D1 already established. The offer countdown is limited
+ * to already-visible OPEN/EXPIRED states on a live NEW/ACCEPTED job; answered,
+ * withdrawn and terminal jobs keep their server deadline but get no countdown.
+ */
+function resolveRecoveryDurations(
+  job: JobCard,
+  timing: JobRecoveryTiming | undefined,
+): JobRecoveryDurations {
+  const raw = timing?.durations;
+  if (raw === undefined) return NO_RECOVERY_DURATIONS;
+  const offer = job.assignmentOffer ?? null;
+  const terminalJob = job.status === 'COMPLETED' || job.status === 'CANCELLED';
+  let offerDelta = raw.assignmentResponseDeadlineDeltaMs;
+  if (
+    offerDelta !== null
+    && (terminalJob
+      || offer === null
+      || (offer.state !== 'OPEN' && offer.state !== 'EXPIRED')
+      || (offer.state === 'OPEN' && offerDelta < 0)
+      || (offer.state === 'EXPIRED' && offerDelta > 0))
+  ) {
+    offerDelta = null;
+  }
+  if (terminalJob || job.type === 'SALE' || job.scheduledAt == null || timing === undefined) {
+    return {
+      assignmentResponseDeadlineDeltaMs: offerDelta,
+      scheduledStartDeltaMs: null,
+      scheduledEndDeltaMs: null,
+    };
+  }
+  const endBoundKnown = job.scheduledEndsAt !== null && timing.scheduledEndPassed !== null;
+  return {
+    assignmentResponseDeadlineDeltaMs: offerDelta,
+    scheduledStartDeltaMs: alignBoundaryDelta(raw.scheduledStartDeltaMs, timing.scheduledStartPassed),
+    scheduledEndDeltaMs: endBoundKnown
+      ? alignBoundaryDelta(raw.scheduledEndDeltaMs, timing.scheduledEndPassed)
+      : null,
+  };
+}
+
+export function describeOfferDeadlineDurationFact(
+  timing: ResolvedRecoveryTiming,
+): OfferDeadlineDurationFact | null {
+  const delta = timing.assignmentResponseDeadlineDeltaMs;
+  if (delta === null) return null;
+  const formatted = formatDurationDeltaMs(delta);
+  return { sign: formatted.sign, label: formatted.label };
+}
+
+export function describeAppointmentDurationFacts(
+  timing: ResolvedRecoveryTiming,
+): AppointmentDurationFacts | null {
+  const start = timing.scheduledStartDeltaMs;
+  const end = timing.scheduledEndDeltaMs;
+  if (start === null && end === null) return null;
+  const startFormatted = start === null ? null : formatDurationDeltaMs(start);
+  const endFormatted = end === null ? null : formatDurationDeltaMs(end);
+  return {
+    startSign: startFormatted?.sign ?? null,
+    startText: startFormatted === null ? null : `Planlanan başlangıç: ${startFormatted.label}`,
+    endSign: endFormatted?.sign ?? null,
+    endText: endFormatted === null ? null : `Planlanan bitiş: ${endFormatted.label}`,
+  };
+}
 
 export type AppointmentTimeFactPresentation = {
   status: Exclude<AppointmentTimeStatus, 'NOT_APPLICABLE'>;
@@ -112,6 +213,7 @@ export function isOlderRecoverySnapshot(incoming: JobCard, current: JobCard): bo
  */
 export function resolveJobRecoveryTiming(job: JobCard): ResolvedRecoveryTiming {
   const timing = parseRecoveryTiming(job.recoveryTiming);
+  const durations = resolveRecoveryDurations(job, timing);
   const hasServerTiming = timing !== undefined;
   const hasRecoveryOffer = hasManagementRecoveryOffer(job);
   const offer = job.assignmentOffer ?? null;
@@ -138,6 +240,7 @@ export function resolveJobRecoveryTiming(job: JobCard): ResolvedRecoveryTiming {
       scheduledEndPassed: null,
       missingStartBound: false,
       missingEndBound: false,
+      ...durations,
     };
   }
 
@@ -157,6 +260,7 @@ export function resolveJobRecoveryTiming(job: JobCard): ResolvedRecoveryTiming {
       scheduledEndPassed: null,
       missingStartBound: true,
       missingEndBound: true,
+      ...durations,
     };
   }
 
@@ -180,6 +284,7 @@ export function resolveJobRecoveryTiming(job: JobCard): ResolvedRecoveryTiming {
       scheduledEndPassed: null,
       missingStartBound: false,
       missingEndBound,
+      ...durations,
     };
   }
 
@@ -195,6 +300,7 @@ export function resolveJobRecoveryTiming(job: JobCard): ResolvedRecoveryTiming {
       scheduledEndPassed: true,
       missingStartBound: false,
       missingEndBound: false,
+      ...durations,
     };
   }
 
@@ -209,6 +315,7 @@ export function resolveJobRecoveryTiming(job: JobCard): ResolvedRecoveryTiming {
       scheduledEndPassed,
       missingStartBound: false,
       missingEndBound,
+      ...durations,
     };
   }
 
@@ -222,6 +329,7 @@ export function resolveJobRecoveryTiming(job: JobCard): ResolvedRecoveryTiming {
     scheduledEndPassed,
     missingStartBound: false,
     missingEndBound,
+    ...durations,
   };
 }
 

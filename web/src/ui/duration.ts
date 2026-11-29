@@ -15,6 +15,8 @@
 
 export type SecondParts = { days: number; hours: number; minutes: number; seconds: number };
 export type MinuteParts = { hours: number; minutes: number };
+export type DurationDeltaSign = 'remaining' | 'elapsed' | 'boundary';
+export type DurationDeltaPresentation = { sign: DurationDeltaSign; label: string };
 
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3_600;
@@ -67,4 +69,21 @@ export function formatDurationSeconds(totalSeconds: number): string {
  */
 export function formatOverdueLateness(totalSeconds: number): string {
   return `${formatDurationSeconds(totalSeconds)} gecikti`;
+}
+
+/**
+ * RESCUE-004/D2: signed server-derived millisecond delta between one persisted
+ * boundary and the server's `evaluatedAt`. Positive means remaining, negative
+ * elapsed, exact zero is the boundary itself. Sub-minute magnitudes reuse the
+ * shared "1 dakikadan az" copy; zero never renders as a magnitude.
+ */
+export function formatDurationDeltaMs(deltaMs: number): DurationDeltaPresentation {
+  if (!Number.isSafeInteger(deltaMs)) {
+    throw new RangeError('formatDurationDeltaMs requires a safe integer of milliseconds');
+  }
+  if (deltaMs === 0) return { sign: 'boundary', label: 'sınır geldi' };
+  const magnitudeSeconds = Math.floor(Math.abs(deltaMs) / 1_000);
+  return deltaMs > 0
+    ? { sign: 'remaining', label: `${formatDurationSeconds(magnitudeSeconds)} kaldı` }
+    : { sign: 'elapsed', label: `${formatDurationSeconds(magnitudeSeconds)} geçti` };
 }

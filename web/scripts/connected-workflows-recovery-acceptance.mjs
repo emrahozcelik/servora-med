@@ -161,11 +161,20 @@ function computeRecoveryTiming(job, evaluatedAt = fixedClock) {
   if (recoveryOffer && offer.proposedScheduledAt !== null && offer.proposalAcceptedAt === null) {
     proposalStatus = Date.parse(offer.proposedScheduledAt) <= evalMs ? 'EXPIRED' : 'VALID';
   }
+  const offerCountdown =
+    offer !== null && (offer.state === 'OPEN' || offer.state === 'EXPIRED')
+      ? Date.parse(offer.acceptanceDueAt) - evalMs
+      : null;
   return {
     evaluatedAt,
     proposalStatus,
     scheduledStartPassed: job.scheduledAt === null ? null : Date.parse(job.scheduledAt) <= evalMs,
     scheduledEndPassed: job.scheduledEndsAt === null ? null : Date.parse(job.scheduledEndsAt) <= evalMs,
+    durations: {
+      assignmentResponseDeadlineDeltaMs: offerCountdown,
+      scheduledStartDeltaMs: job.scheduledAt === null ? null : Date.parse(job.scheduledAt) - evalMs,
+      scheduledEndDeltaMs: job.scheduledEndsAt === null ? null : Date.parse(job.scheduledEndsAt) - evalMs,
+    },
   };
 }
 
@@ -391,6 +400,97 @@ function buildScenarioJob(scenario = 'change-request') {
         },
         assignmentOffer: makeOffer({ suggestedSolution: 'REASSIGN' }),
       });
+    case 'offer-open-future':
+      return withRecoveryTiming({
+        ...baseJob,
+        status: 'NEW',
+        changeRequest: null,
+        workflowContext: {
+          ...baseJob.workflowContext,
+          allowedActions: ['EDIT_JOB_FIELDS', 'VIEW_NOTES'],
+          lifecycle: { ...baseLifecycle, acceptedAt: null, acceptedBy: null },
+        },
+        assignmentOffer: makeOffer({
+          state: 'OPEN',
+          acceptanceDueAt: '2026-11-26T11:30:00.000Z',
+          closedAt: null,
+          closeReason: null,
+          closeText: null,
+          suggestedSolution: null,
+        }),
+      });
+    case 'offer-expired-past':
+      return withRecoveryTiming({
+        ...baseJob,
+        assignmentOffer: makeOffer({
+          state: 'EXPIRED',
+          acceptanceDueAt: '2026-11-26T10:00:00.000Z',
+          closedAt: null,
+          closeReason: null,
+          closeText: null,
+          suggestedSolution: null,
+        }),
+      });
+    case 'offer-expired-zero':
+      return withRecoveryTiming({
+        ...baseJob,
+        assignmentOffer: makeOffer({
+          state: 'EXPIRED',
+          acceptanceDueAt: fixedClock,
+          closedAt: null,
+          closeReason: null,
+          closeText: null,
+          suggestedSolution: null,
+        }),
+      });
+    case 'appointment-legacy-durations': {
+      const job = {
+        ...baseJob,
+        status: 'NEW',
+        scheduledAt: '2026-11-26T10:30:00.000Z',
+        scheduledEndsAt: '2026-11-26T12:30:00.000Z',
+        changeRequest: null,
+        workflowContext: {
+          ...baseJob.workflowContext,
+          allowedActions: ['EDIT_JOB_FIELDS', 'VIEW_NOTES'],
+          lifecycle: { ...baseLifecycle, acceptedAt: null, acceptedBy: null },
+        },
+        assignmentOffer: makeOffer({ suggestedSolution: 'REASSIGN' }),
+      };
+      return {
+        ...job,
+        recoveryTiming: {
+          evaluatedAt: fixedClock,
+          proposalStatus: 'NONE',
+          scheduledStartPassed: true,
+          scheduledEndPassed: false,
+        },
+      };
+    }
+    case 'appointment-clock-skew': {
+      const job = withRecoveryTiming({
+        ...baseJob,
+        status: 'NEW',
+        changeRequest: null,
+        workflowContext: {
+          ...baseJob.workflowContext,
+          allowedActions: ['EDIT_JOB_FIELDS', 'VIEW_NOTES'],
+          lifecycle: { ...baseLifecycle, acceptedAt: null, acceptedBy: null },
+        },
+        assignmentOffer: makeOffer({ suggestedSolution: 'REASSIGN' }),
+      });
+      return {
+        ...job,
+        recoveryTiming: {
+          ...job.recoveryTiming,
+          durations: {
+            assignmentResponseDeadlineDeltaMs: null,
+            scheduledStartDeltaMs: 300_000,
+            scheduledEndDeltaMs: 600_000,
+          },
+        },
+      };
+    }
     default:
       throw new Error(`Unknown scenario: ${scenario}`);
   }
@@ -2542,6 +2642,14 @@ async function runDecisionInteractions(browser, url) {
       .textContent();
     assert.ok(validSectionTiming?.includes('Planlanan zaman henüz gelmedi'));
     await validSection.locator('[data-assignment-offer-proposal="PENDING"]').waitFor();
+    assert.equal(
+      (await validSection.locator('[data-recovery-start-delta="remaining"]').textContent())?.trim(),
+      'Planlanan başlangıç: 1 gün 2 saat kaldı',
+    );
+    assert.equal(
+      (await validSection.locator('[data-recovery-end-delta="remaining"]').textContent())?.trim(),
+      'Planlanan bitiş: 1 gün 3 saat kaldı',
+    );
     const validDrawer = await openDrawer(validFutureClockTest.page);
     await validDrawer.locator('[data-recovery-submit="true"]:not([disabled])').waitFor();
     assert.equal(await validDrawer.locator('input[type="radio"]:checked').inputValue(), 'ACCEPT_PROPOSED_TIME');
@@ -2568,6 +2676,14 @@ async function runDecisionInteractions(browser, url) {
       .textContent();
     assert.ok(endReachedText?.includes('Planlanan bitiş saati geldi'));
     await expiredSection.locator('[data-assignment-offer-proposal="EXPIRED"]').waitFor();
+    assert.equal(
+      (await expiredSection.locator('[data-recovery-start-delta="elapsed"]').textContent())?.trim(),
+      'Planlanan başlangıç: 2 saat 30 dakika geçti',
+    );
+    assert.equal(
+      (await expiredSection.locator('[data-recovery-end-delta="elapsed"]').textContent())?.trim(),
+      'Planlanan bitiş: 30 dakika geçti',
+    );
     const expiredDrawer = await openDrawer(expiredPastClockTest.page);
     assert.equal(await expiredDrawer.locator('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]').count(), 0);
     assert.ok(
@@ -2591,6 +2707,18 @@ async function runDecisionInteractions(browser, url) {
       .textContent();
     assert.ok(startReachedSectionText?.includes('Planlanan başlangıç saati geldi'));
     assert.equal(startReachedSectionText?.includes('başladı'), false);
+    assert.equal(
+      (await startReachedTest.page
+        .locator('[data-manager-recovery="true"] [data-recovery-start-delta="elapsed"]')
+        .textContent())?.trim(),
+      'Planlanan başlangıç: 30 dakika geçti',
+    );
+    assert.equal(
+      (await startReachedTest.page
+        .locator('[data-manager-recovery="true"] [data-recovery-end-delta="remaining"]')
+        .textContent())?.trim(),
+      'Planlanan bitiş: 1 saat 30 dakika kaldı',
+    );
     const startGeom = await pageGeometry(startReachedTest.page);
     requireMetric(startGeom.documentWidth <= 391, 'start-reached 390: page horizontal overflow');
     await capture(startReachedTest.page, 'recovery-timing-start-reached-390');
@@ -2711,6 +2839,11 @@ async function runDecisionInteractions(browser, url) {
     await invDrawer.locator('[data-recovery-canonical-state="pending"]').waitFor();
     assert.equal(await invDrawer.locator('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]').count(), 0);
     assert.equal(
+      await invDrawer.locator('[data-recovery-appointment-durations]').count(),
+      0,
+      '16f: pending canonical read must mask D2 durations',
+    );
+    assert.equal(
       await invDrawer.locator('[data-recovery-submit="true"]').isDisabled(),
       true,
       '16f: pending open reload must prevent accepting old VALID snapshot',
@@ -2738,6 +2871,7 @@ async function runDecisionInteractions(browser, url) {
     assert.equal(await invDrawer.locator('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]').count(), 0);
     await invDrawer.locator('[data-assignment-offer-proposal="EXPIRED"]').waitFor();
     await assertTimingEvaluatedAt(invDrawer, '2026-11-27T11:05:00.000Z');
+    assert.equal(await invDrawer.locator('[data-recovery-appointment-durations]').count(), 1);
     await openReloadInvalidationTest.page.waitForFunction(
       () => document.querySelectorAll('input[type="radio"][name="manager-recovery-decision"]:checked').length === 0,
     );
@@ -2953,6 +3087,11 @@ async function runDecisionInteractions(browser, url) {
     assert.equal(await errDrawer.locator('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]').count(), 0);
     assert.equal(await errDrawer.locator('[data-recovery-submit="true"]').isDisabled(), true);
     assert.equal(
+      await errDrawer.locator('[data-recovery-appointment-durations]').count(),
+      0,
+      '16i: failed canonical read must mask D2 durations',
+    );
+    assert.equal(
       await errDrawer.locator('[data-recovery-preview="NONE"]').count(),
       1,
       '16i: failed opening read must not preview the old ACCEPT plan',
@@ -2981,6 +3120,7 @@ async function runDecisionInteractions(browser, url) {
     await errDrawer.locator('[data-recovery-canonical-state="pending"]').waitFor({ state: 'detached' });
     await errDrawer.locator('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]').waitFor();
     assert.equal(openErrorRetryTest.jobDetailRequests.length - getsBeforeRetry, 1);
+    assert.equal(await errDrawer.locator('[data-recovery-appointment-durations]').count(), 1);
     await assertTimingEvaluatedAt(errDrawer, '2026-11-26T11:05:00.000Z');
     await errDrawer.locator('[data-recovery-submit="true"]:not([disabled])').waitFor();
     await errDrawer.locator('[data-recovery-submit="true"]').click();
@@ -2994,6 +3134,65 @@ async function runDecisionInteractions(browser, url) {
     assert.deepEqual(openErrorRetryTest.unexpected, []);
     await openErrorRetryTest.context.close();
 
+    // 16j. RESCUE-004/D2 durations: normal OPEN/EXPIRED offer rows, legacy
+    // payloads, and deltas that disagree with the persisted ISO boundary
+    for (const sample of [
+      { name: 'offer-open-future', expectSign: 'remaining', expectText: '30 dakika kaldı', capture: 'recovery-durations-offer-open' },
+      { name: 'offer-expired-past', expectSign: 'elapsed', expectText: '1 saat geçti', capture: 'recovery-durations-offer-expired-past' },
+      { name: 'offer-expired-zero', expectSign: 'boundary', expectText: 'sınır geldi', capture: 'recovery-durations-offer-expired-zero' },
+    ]) {
+      const offerTest = await openCase(browser, url, { width: 390, height: 844, scenario: sample.name });
+      await offerTest.page.locator('[data-manager-recovery="true"]').waitFor({ state: 'detached' });
+      const delta = offerTest.page.locator(`[data-assignment-offer-deadline-delta="${sample.expectSign}"]`);
+      await delta.waitFor();
+      assert.equal((await delta.textContent())?.trim(), sample.expectText);
+      const offerEval = offerTest.page.locator('[data-assignment-offer-evaluated-at="true"]');
+      assert.equal(await offerEval.getAttribute('datetime'), fixedClock);
+      await capture(offerTest.page, `${sample.capture}-390`);
+      assert.deepEqual(offerTest.errors, []);
+      assert.deepEqual(offerTest.unexpected, []);
+      await offerTest.context.close();
+    }
+
+    const legacyDurationTest = await openCase(browser, url, {
+      width: 390,
+      height: 844,
+      scenario: 'appointment-legacy-durations',
+    });
+    await legacyDurationTest.page
+      .locator('[data-manager-recovery="true"] [data-recovery-appointment-timing="START_REACHED"]')
+      .waitFor();
+    assert.equal(
+      await legacyDurationTest.page.locator('[data-manager-recovery="true"] [data-recovery-appointment-durations]').count(),
+      0,
+      '16j: legacy timing without durations must not invent a countdown',
+    );
+    const legacyDurationDrawer = await openDrawer(legacyDurationTest.page);
+    assert.equal(await legacyDurationDrawer.locator('[data-recovery-appointment-durations]').count(), 0);
+    await assertTimingEvaluatedAt(legacyDurationDrawer, fixedClock);
+    await capture(legacyDurationTest.page, 'recovery-durations-legacy-390');
+    assert.deepEqual(legacyDurationTest.errors, []);
+    assert.deepEqual(legacyDurationTest.unexpected, []);
+    await legacyDurationTest.context.close();
+
+    const skewTest = await openCase(browser, url, { width: 390, height: 844, scenario: 'appointment-clock-skew' });
+    assert.equal(
+      (await skewTest.page
+        .locator('[data-manager-recovery="true"] [data-recovery-start-delta="remaining"]')
+        .textContent())?.trim(),
+      'Planlanan başlangıç: 5 dakika kaldı',
+    );
+    assert.equal(
+      (await skewTest.page
+        .locator('[data-manager-recovery="true"] [data-recovery-end-delta="remaining"]')
+        .textContent())?.trim(),
+      'Planlanan bitiş: 10 dakika kaldı',
+    );
+    await capture(skewTest.page, 'recovery-durations-clock-skew-390');
+    assert.deepEqual(skewTest.errors, []);
+    assert.deepEqual(skewTest.unexpected, []);
+    await skewTest.context.close();
+
     results.recoveryTimingD1 = {
       contradictoryFutureClockValid: true,
       contradictoryPastClockExpiredAndEndReached: true,
@@ -3006,6 +3205,16 @@ async function runDecisionInteractions(browser, url) {
       rejectedOlderReplyLeftCanonicalErrorAndLastVerifiedSnapshot: true,
       rejectedOlderReplyRetrySettledCurrentExpiredWithoutAccept: true,
       openingCanonicalErrorBlockedAndRetriedToValid: true,
+    };
+    results.recoveryTimingD2 = {
+      appointmentUpcomingDeltas: true,
+      appointmentInWindowElapsedAndRemaining: true,
+      startReachedElapsedWithoutEventClaim: true,
+      offerOpenFutureRemaining: true,
+      offerExpiredPastAndExactZero: true,
+      legacyWithoutDurationsMasked: true,
+      pendingAndErrorCanonicalReadsMaskDrawerDurations: true,
+      persistedBoundaryIsoOutvotedByServerDelta: true,
     };
   }
 

@@ -18,7 +18,7 @@ import {
 } from '../src/jobs/manager-recovery-policy';
 import { ManagerRecoverySection } from '../src/jobs/ManagerRecoverySection';
 import type { CurrentUser, StaffMember } from '../src/services/api';
-import { withoutSaleCapability, workflowContext } from './fixtures/job-workflow';
+import { workflowContext } from './fixtures/job-workflow';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -651,15 +651,15 @@ describe('RESCUE-004/D2 server-derived recovery durations', () => {
     let detailCall = 0;
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input.toString();
-      if (url === '/api/job-cards/job-1') {
+      if (url.split('?')[0] === '/api/job-cards/job-1') {
         detailCall += 1;
         if (detailCall === 1) {
-          return json(withoutSaleCapability(makeJob({ recoveryTiming: initialTiming })));
+          return json(makeJob({ recoveryTiming: initialTiming }));
         }
         if (detailCall === 2) {
           return json({ error: 'Geçici hata' }, 500);
         }
-        return json(withoutSaleCapability(makeJob({ recoveryTiming: refreshedTiming })));
+        return json(makeJob({ recoveryTiming: refreshedTiming }));
       }
       if (url === '/api/staff?status=active') {
         return json({ items: staffList });
