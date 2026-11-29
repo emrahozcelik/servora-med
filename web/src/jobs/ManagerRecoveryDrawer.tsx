@@ -48,6 +48,7 @@ import {
   acceptAssignmentProposal,
   cancelJobCard,
   getRecoveryStaffCandidates,
+  isCanonicalInstant,
   JOB_CARD_ENGAGEMENT_KINDS,
   pastStartAcknowledgementPayload,
   patchJobCard,
@@ -464,7 +465,22 @@ export function ManagerRecoveryDrawer({
       canonicalRetryBtnRef.current?.focus();
       return;
     }
-    submitBtnRef.current?.focus();
+    const submit = submitBtnRef.current;
+    if (submit && !submit.disabled) {
+      submit.focus();
+      return;
+    }
+    // RESCUE-004/D1: when a fresh answer leaves no enabled submit (an
+    // invalidated selection or a blocked lookup), focus the current recovery
+    // decision or retry instead of a disabled submit.
+    const form = submit?.closest('form')
+      ?? document.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]');
+    const decision = form?.querySelector<HTMLInputElement>(
+      'input[name="manager-recovery-decision"]:checked',
+    ) ?? form?.querySelector<HTMLInputElement>(
+      'input[name="manager-recovery-decision"]:not(:disabled)',
+    );
+    (decision ?? canonicalRetryBtnRef.current)?.focus();
   }, [canonicalRead.kind]);
 
   // Initialize snapshot and drafts each time the drawer opens.
@@ -581,6 +597,20 @@ export function ManagerRecoveryDrawer({
       : reviewedJob)
     : { ...reviewedJob, recoveryTiming: undefined };
   const plan = buildManagerRecoveryPlan({ job: planJob, presentation });
+  // RESCUE-004/D1: while freshness is unproven, the last server evaluation may
+  // stay visible only as a verified snapshot, never as the current timing fact
+  // that could back an acceptance.
+  const currentTimingEvaluatedAt =
+    timingTrusted && isCanonicalInstant(plan.timing.evaluatedAt)
+      ? plan.timing.evaluatedAt
+      : null;
+  const lastVerifiedEvaluatedAt = currentTimingEvaluatedAt
+    ?? (isCanonicalInstant(job.recoveryTiming?.evaluatedAt)
+      ? job.recoveryTiming.evaluatedAt
+      : (isCanonicalInstant(reviewedJob.recoveryTiming?.evaluatedAt)
+        ? reviewedJob.recoveryTiming.evaluatedAt
+        : null));
+  const timingSnapshotIsCurrent = currentTimingEvaluatedAt !== null;
 
   const selectedDecisionEligible =
     selectedDecision === null || plan.options.some((option) => option.id === selectedDecision);
@@ -1850,16 +1880,28 @@ export function ManagerRecoveryDrawer({
                     </dd>
                   </div>
                 )}
-                {plan.timing.evaluatedAt && (
+                {lastVerifiedEvaluatedAt && (
                   <div>
-                    <dt>Son değerlendirme</dt>
+                    <dt>
+                      {timingSnapshotIsCurrent
+                        ? 'Son değerlendirme'
+                        : 'Son doğrulanmış değerlendirme'}
+                    </dt>
                     <dd>
                       <time
-                        dateTime={plan.timing.evaluatedAt}
+                        dateTime={lastVerifiedEvaluatedAt}
                         data-recovery-timing-evaluated-at="true"
+                        data-recovery-timing-current={timingSnapshotIsCurrent ? 'true' : 'false'}
                       >
-                        {formatRecoveryInstant(plan.timing.evaluatedAt)}
+                        {formatRecoveryInstant(lastVerifiedEvaluatedAt)}
                       </time>
+                      {' '}
+                      {!timingSnapshotIsCurrent && (
+                        <span className="field-hint" data-recovery-timing-snapshot-note="true">
+                          Güncel doğrulama tamamlanmadı; bu saat son doğrulanmış
+                          değerlendirmedir ve tek başına karar için geçerli değildir.
+                        </span>
+                      )}
                     </dd>
                   </div>
                 )}
@@ -2051,7 +2093,7 @@ export function ManagerRecoveryDrawer({
                   {(canonicalFailed || timingRefreshRecommended) && (
                     <button
                       ref={canonicalRetryBtnRef}
-                      className="secondary-button compact-button"
+                      className="secondary-button"
                       type="button"
                       data-recovery-timing-refresh="true"
                       onClick={canonicalFailed ? retryCanonicalRead : reloadCanonicalTiming}
@@ -2978,7 +3020,13 @@ export function ManagerRecoveryDrawer({
                     : 'primary-button compact-button'
                 }
                 type="submit"
-                disabled={pending || disabled || submitBlockedByLookup || canonicalBlocked}
+                disabled={
+                  pending
+                  || disabled
+                  || submitBlockedByLookup
+                  || canonicalBlocked
+                  || (selectedDecision !== null && !selectedDecisionEligible)
+                }
                 data-recovery-submit="true"
               >
                 {pending && <SignalGlyph name="clock" className="detail-feedback-icon" size={16} />}

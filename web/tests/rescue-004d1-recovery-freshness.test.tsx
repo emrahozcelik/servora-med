@@ -354,6 +354,11 @@ describe('RESCUE-004/D1 fresh recovery entry and selection integrity', () => {
       '[data-recovery-timing-refresh="true"]',
     );
     expect(retry?.textContent?.trim()).toBe('En güncel bilgileri yükle');
+    // Canonical secondary control keeps the shared 44px target; the compact
+    // 40px variant must not leak into this recovery-only retry.
+    expect(retry?.className).toBe('secondary-button');
+    expect(retry?.closest('.manager-recovery-fieldset')).toBeNull();
+    expect(retry?.closest('.review-buttons')).toBeNull();
     await act(async () => {
       retry!.click();
     });
@@ -697,9 +702,128 @@ describe('RESCUE-004/D1 fresh recovery entry and selection integrity', () => {
     expect(host.querySelector('[data-assignment-offer-proposal="EXPIRED"]')).not.toBeNull();
     expect(host.querySelector('[data-assignment-offer-proposal-valid="true"]')).toBeNull();
     const form = recoveryForm(host)!;
+    // The older answer was not committed: the drawer fails closed instead of
+    // certifying the previous EXPIRED snapshot as the settled current fact.
+    expect(form.textContent).toContain('Güncel iş bilgileri yüklenemedi');
     expect(form.querySelector('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]')).toBeNull();
     expect(form.querySelector('[data-assignment-offer-proposal-valid="true"]')).toBeNull();
-    expect(form.textContent).toContain('Önerilen zaman geçti');
+    expect(
+      form.querySelector<HTMLButtonElement>('[data-recovery-submit="true"]')?.disabled,
+    ).toBe(true);
+    const retry = form.querySelector<HTMLButtonElement>(
+      '[data-recovery-timing-refresh="true"]',
+    );
+    expect(retry?.textContent?.trim()).toBe('En güncel bilgileri yükle');
+    // The last server-verified instant stays visible, but not as current.
+    const lastVerified = form.querySelector<HTMLTimeElement>(
+      '[data-recovery-timing-evaluated-at="true"]',
+    );
+    expect(lastVerified?.getAttribute('datetime')).toBe('2026-11-27T15:00:00.000Z');
+    expect(lastVerified?.getAttribute('data-recovery-timing-current')).toBe('false');
+    expect(form.textContent).toContain('Son doğrulanmış değerlendirme');
+    expect(form.textContent).not.toContain('Son değerlendirme');
+  });
+
+  it('fails closed when the opening read is an older VALID and only accepts after a fresh retry', async () => {
+    const freshTiming: JobRecoveryTiming = {
+      evaluatedAt: '2026-11-26T12:00:00.000Z',
+      proposalStatus: 'VALID',
+      scheduledStartPassed: false,
+      scheduledEndPassed: false,
+    };
+    const olderValidJob = makeJob({
+      version: 3,
+      recoveryTiming: {
+        evaluatedAt: '2026-11-26T10:00:00.000Z',
+        proposalStatus: 'VALID',
+        scheduledStartPassed: false,
+        scheduledEndPassed: false,
+      },
+    });
+    const freshValidJob = makeJob({ version: 3, recoveryTiming: freshTiming });
+    let detailGetCount = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = withoutSaleCapability(String(input));
+      const path = url.split('?')[0] ?? url;
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.endsWith('/api/notifications/read-by-entity')) return json({});
+      if (url.includes('/delivery-items')) return json({ items: [] });
+      if (url.includes('/notes?') || url.includes('/activity?') || url.includes('/overdue-incidents') || url.includes('/follow-ups')) {
+        return json({ items: [], total: 0, limit: 50, offset: 0 });
+      }
+      if (url.includes('/submission-lateness')) return json({ open: null });
+      if (url.startsWith('/api/staff?')) return json(staffList);
+      if (method === 'GET' && path === '/api/job-cards/job-1') {
+        detailGetCount += 1;
+        if (detailGetCount === 1) return json(makeJob());
+        if (detailGetCount === 2) return json(olderValidJob);
+        return json(freshValidJob);
+      }
+      throw new Error(`Unexpected ${method} ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await act(async () => {
+      root.render(
+        <JobDetailScreen jobId="job-1" user={managerUser} onBack={() => {}} onChanged={() => {}} />,
+      );
+    });
+    await settle();
+    expect(detailGetCount).toBe(1);
+    expect(host.querySelector('[data-assignment-offer-proposal-valid="true"]')).not.toBeNull();
+
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await settle();
+    expect(detailGetCount).toBe(2);
+
+    const failedForm = recoveryForm(host)!;
+    expect(failedForm.textContent).toContain('Güncel iş bilgileri yüklenemedi');
+    // The rejected older VALID must not unlock acceptance.
+    expect(failedForm.querySelector('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]')).toBeNull();
+    expect(failedForm.querySelector('[data-assignment-offer-proposal-valid="true"]')).toBeNull();
+    expect(
+      failedForm.querySelector<HTMLButtonElement>('[data-recovery-submit="true"]')?.disabled,
+    ).toBe(true);
+    const lastVerified = failedForm.querySelector<HTMLTimeElement>(
+      '[data-recovery-timing-evaluated-at="true"]',
+    );
+    expect(lastVerified?.getAttribute('datetime')).toBe(VALID_TIMING.evaluatedAt);
+    expect(lastVerified?.getAttribute('data-recovery-timing-current')).toBe('false');
+    expect(failedForm.textContent).toContain('Son doğrulanmış değerlendirme');
+
+    await act(async () => {
+      failedForm.querySelector<HTMLButtonElement>('[data-recovery-timing-refresh="true"]')!.click();
+    });
+    await settle();
+    expect(detailGetCount).toBe(3);
+
+    const readyForm = recoveryForm(host)!;
+    expect(readyForm.querySelector('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]')).not.toBeNull();
+    expect(readyForm.querySelector('[data-recovery-timing-refresh="true"]')).toBeNull();
+    const currentTime = readyForm.querySelector<HTMLTimeElement>(
+      '[data-recovery-timing-evaluated-at="true"]',
+    );
+    expect(currentTime?.getAttribute('datetime')).toBe(freshTiming.evaluatedAt);
+    expect(currentTime?.getAttribute('data-recovery-timing-current')).toBe('true');
+    expect(readyForm.textContent).toContain('Son değerlendirme');
+    expect(readyForm.textContent).not.toContain('Son doğrulanmış değerlendirme');
+
+    // Now enabled, the fresh proposal is accepted only by an explicit choice.
+    await act(async () => {
+      readyForm.querySelector<HTMLInputElement>('input[value="RESCHEDULE"]')!.click();
+    });
+    await settle();
+    expect(checkedDecision(host)?.value).toBe('RESCHEDULE');
+    await act(async () => {
+      readyForm.querySelector<HTMLInputElement>('input[value="ACCEPT_PROPOSED_TIME"]')!.click();
+    });
+    await settle();
+    expect(checkedDecision(host)?.value).toBe('ACCEPT_PROPOSED_TIME');
+    expect(
+      recoveryForm(host)!.querySelector<HTMLButtonElement>('[data-recovery-submit="true"]')?.disabled,
+    ).toBe(false);
   });
 
   it('still applies a genuine newer job revision even when its server evaluation instant is older', async () => {
