@@ -670,6 +670,83 @@ describe('RESCUE-004/D2 server-derived recovery durations', () => {
     expect(legacy.querySelector('[data-recovery-timing-evaluated-at]')).toBeNull();
   });
 
+  it('renders exactly one offer duration on JobDetail when an OPEN offer coexists with a change request', async () => {
+    const changeRequest = {
+      id: 'request-1',
+      reasonCode: 'CUSTOMER_POSTPONED' as const,
+      reasonText: 'Klinik teslimatı daha geç bir saate almak istiyor.',
+      requestedAt: '2026-11-26T10:30:00.000Z',
+      requestedBy: { id: 'staff-1', name: 'Ayşe Personel' },
+    };
+    const openOfferJob = makeJob({
+      assignmentOffer: makeOffer({
+        state: 'OPEN',
+        closedAt: null,
+        closeReason: null,
+        closeText: null,
+        suggestedSolution: null,
+      }),
+      changeRequest,
+      workflowContext: {
+        ...workflowContext,
+        allowedActions: [...workflowContext.allowedActions, 'RESOLVE_CHANGE_REQUEST'],
+      },
+      recoveryTiming: {
+        evaluatedAt: '2026-11-26T11:00:00.000Z',
+        proposalStatus: 'NONE',
+        scheduledStartPassed: false,
+        scheduledEndPassed: false,
+        durations: {
+          assignmentResponseDeadlineDeltaMs: 1_800_000,
+          scheduledStartDeltaMs: 9_000_000,
+          scheduledEndDeltaMs: 12_600_000,
+        },
+      },
+    });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.split('?')[0] === '/api/job-cards/job-1') return json(openOfferJob);
+      if (url.startsWith('/api/staff')) return json({ items: staffList });
+      return json({ items: [], total: 0, limit: 25, offset: 0 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await act(async () => {
+      root.render(
+        <JobDetailScreen
+          jobId="job-1"
+          user={managerUser}
+          onBack={vi.fn()}
+          onOpenJob={vi.fn()}
+        />,
+      );
+    });
+    await settle();
+
+    const recovery = host.querySelector('[data-manager-recovery="true"]');
+    expect(recovery).not.toBeNull();
+    expect(recovery!.querySelector('[data-change-request="management"]')).not.toBeNull();
+    // OPEN is not a management recovery offer: the recovery section owns the
+    // change request only, while the normal offer section owns the countdown.
+    expect(recovery!.querySelector('[data-assignment-offer-recovery]')).toBeNull();
+    expect(recovery!.querySelector('[data-assignment-offer-deadline-delta]')).toBeNull();
+
+    const openOffer = host.querySelector(
+      'section[data-assignment-offer="OPEN"]:not([data-assignment-offer-recovery])',
+    );
+    expect(openOffer).not.toBeNull();
+    expect(openOffer!.textContent).toContain('Yanıt süresi');
+    expect(host.querySelectorAll('[data-assignment-offer-deadline-delta]')).toHaveLength(1);
+    expect(openOffer!.querySelector('[data-assignment-offer-deadline-delta="remaining"]')?.textContent)
+      .toBe('30 dakika kaldı');
+
+    // The change-request-only shared facts still render the planned durations.
+    expect(recovery!.querySelector('[data-recovery-start-delta="remaining"]')?.textContent)
+      .toBe('Planlanan başlangıç: 2 saat 30 dakika kaldı');
+    expect(recovery!.querySelector('[data-recovery-end-delta="remaining"]')?.textContent)
+      .toBe('Planlanan bitiş: 3 saat 30 dakika kaldı');
+  });
+
   it('shows non-redundant durations + evaluatedAt in ManagerRecoverySection and gates drawer durations on settled canonical reads', async () => {
     const firstJob = makeJob({
       assignmentOffer: makeOffer({

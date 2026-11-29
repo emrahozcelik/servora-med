@@ -83,7 +83,11 @@ export function ManagerRecoverySection({
   );
   const proposalFact = describeProposalTimingFact(timing.proposalStatus, 'section');
   const appointmentDurations = describeAppointmentDurationFacts(timing);
-  const offerDeadlineFact = describeOfferDeadlineDurationFact(timing);
+  // RESCUE-004/D2: the recovery section owns the clock only for its own
+  // recovery offer. An OPEN/EXPIRED normal offer stays with
+  // AssignmentOfferSection so the same response duration is never rendered
+  // twice on one JobDetail.
+  const offerDeadlineFact = offer !== null ? describeOfferDeadlineDurationFact(timing) : null;
   const hasSharedDurations = appointmentDurations !== null || offerDeadlineFact !== null;
   const proposedAt = offer?.proposedScheduledAt ?? null;
   const pendingProposal = timing.hasPendingProposal && proposedAt !== null && proposalFact !== null;
