@@ -1,8 +1,8 @@
 # RESCUE-004/D3B — Yönetici risk değerlendirmesi görsel kabulü
 
-Doğrulama, `bdf4349a80e23ada7ac6a6d5a1dc93df03bbd3f0` kaynak commit’inden alındı. D3B’nin tabanı #549’daki `91a2a84d58ab6c5e218ee9a35decbfd178267001` commit’i. [JOB-015 sözleşmesi](https://github.com/emrahozcelik/servora-med/blob/91a2a84d58ab6c5e218ee9a35decbfd178267001/docs/features/assignment-recovery-risk.md)
+Doğrulama, `3e4e16b65122316f0900376d878d8834cb5bcf04` kaynak commit’inden alındı. D3B’nin tabanı #549’daki `91a2a84d58ab6c5e218ee9a35decbfd178267001` commit’i. [JOB-015 sözleşmesi](https://github.com/emrahozcelik/servora-med/blob/91a2a84d58ab6c5e218ee9a35decbfd178267001/docs/features/assignment-recovery-risk.md)
 
-D3B mevcut yönetici formunda sunucunun risk düzeyini ve ayrı teklif ile talep nedenlerini gösterir. Risk göstergesi tek başına karar formunu açmaz. Zaman sınırında sayfa aynı iş detayını okur. Eski veya doğrulanamayan bilgi risk önerisini yönlendirmez. Geçerli seçim ve taslak korunur. Uygunluğu doğrulanan bir aynı-saat adayı, mevcut randevuyu koruma önerisini destekleyebilir.
+D3B mevcut yönetici formunda sunucunun risk düzeyini ve ayrı teklif ile talep nedenlerini gösterir. Risk göstergesi tek başına karar formunu açmaz. Zaman sınırında sayfa aynı iş detayını okur. Eski veya doğrulanamayan bilgi risk önerisini yönlendirmez. Geçerli seçim ve taslak korunur. Aynı saatte uygunluğu doğrulanan aday, planlama veya devir önerisini iyileştirebilir. Geçerli personel zaman önerisi ve bilgi düzeltme önceliği korunur.
 
 ## Doğrulama
 
@@ -11,7 +11,7 @@ Komutlar `web/` dizininde Node 22.23.3 ve `TZ=UTC` ile çalıştı.
 | Kontrol | Sonuç |
 | --- | --- |
 | `npm run build` | Başarılı |
-| `./node_modules/.bin/vitest run` | 289 dosya, **3.922 test** başarılı |
+| `./node_modules/.bin/vitest run` | 289 dosya, **3.928 test** başarılı |
 | D3B açık gerçek AppShell | 7 mod, 6 risk düzeyi ve 26 etkileşim grubu başarılı |
 | AppShell regresyon koşusu | 7 mod ve 26 etkileşim grubu başarılı |
 
@@ -19,7 +19,7 @@ Tam AppShell komutları
 
 ```sh
 export TZ=UTC
-export CONNECTED_VISUAL_SOURCE=bdf4349a80e23ada7ac6a6d5a1dc93df03bbd3f0
+export CONNECTED_VISUAL_SOURCE=3e4e16b65122316f0900376d878d8834cb5bcf04
 FLEET_EVIDENCE_DIR=/tmp/servora-d3b-risk CONNECTED_VISUAL_D3B=1 node scripts/connected-workflows-recovery-acceptance.mjs
 FLEET_EVIDENCE_DIR=/tmp/servora-d3b-regression node scripts/connected-workflows-recovery-acceptance.mjs
 ```
@@ -47,4 +47,8 @@ Her modda formun altındaki işlem alanına erişildi. Koşu navigasyonu, yaşam
 - [Eski riskle açık seçim](screenshots/recovery-risk-refresh-stale-390.png) · [Yenileme bekleniyor](screenshots/recovery-risk-refresh-pending-390.png) · [Yenileme sonrası korunan personel ve karar](screenshots/recovery-risk-refresh-selected-field-390.png)
 - [Açık wheel picker](screenshots/decision-reschedule-wheel-open.png) · [Form doğrulama hatası](screenshots/decision-transfer-validation.png) · [Takvim çakışması](screenshots/decision-transfer-calendar-conflict.png) · [İşlem bekleniyor](screenshots/decision-transfer-pending.png) · [Başarı](screenshots/decision-transfer-success.png)
 
-Sınır senaryosunda ilk otomatik detay isteği 500 döndü. Elle yenileme güncel nedenleri yükledi, seçili `REASSIGN_KEEP_TIME` kararı ile personeli korudu ve yazma isteği oluşmadı. Tarihsel değerlendirme taşıyan işlem yanıtı için Vitest regresyonu, güncel riskin sonraki kanonik GET’ten geldiğini ayrıca doğruladı.
+Sınır senaryosunda ilk otomatik detay isteği 500 döndü. Elle yenileme güncel nedenleri yükledi, seçili `REASSIGN_KEEP_TIME` kararı ile personeli korudu ve yazma isteği oluşmadı.
+
+Vitest, zaman sınırı olmayan geçerli risk değerlendirmesi için canlı güncellemenin tetiklediği detay okumasını 500 ile sonlandırdı. Risk yenileme düğmesine art arda iki kez basıldığında bir kanonik GET yapıldı. Beklerken düğme devre dışı kaldı ve güncel yanıtla eski risk uyarısı kalktı. Tarihsel işlem yanıtı regresyonu, güncel riskin sonraki kanonik GET’ten geldiğini ayrıca doğruladı.
+
+Öneri regresyonları `DECLINED` teklif, `OFFER_DECLINED` risk nedeni ve doğrulanmış uygun adayla çalıştı. Geçerli eski tip zaman önerisi ve `CORRECT_DETAILS` önceliği korundu.
