@@ -1,6 +1,19 @@
 # Connected Workflows UI/UX acceptance gate
 
-Status: required for all new Connected Workflows slices.
+Status: required for all new Connected Workflows slices. This is the owning
+feature UI/UX acceptance gate; it supplements, not replaces, the application-wide
+[AGENTS.md](../../AGENTS.md), [PRODUCT.md](../../PRODUCT.md), [DESIGN.md](../../DESIGN.md)
+and accepted [UI-001/003/005 decisions](../../DECISIONS.md).
+
+## Current-main and regression contract
+
+Start from the current main and applicable accepted domain and UI contracts.
+A dated handoff, old mockup, draft PR (#522), or session transcript is context,
+not authority to revert an accepted surface or start a deferred slice. Preserve
+working behavior and evidence; explicit, owner-approved supersession belongs in
+the owning contract and tested implementation PR. Do not reapply an old branch
+wholesale. Distinguish accepted requirements, observed implementation, proposals,
+and known evidence limitations.
 
 ## Implementation
 
@@ -8,7 +21,11 @@ Status: required for all new Connected Workflows slices.
 - Use `WheelDateTimeField` for every date and time input. Reuse shared time shortcuts and available-slot components.
 - Build decision forms with the existing `ReasonDialog`, form controls, status labels and feedback mechanisms. Use one primary action per form. Show conditional fields only for the selected decision.
 - Use existing spacing and surface rules. Avoid redundant nested containers and repeated headings. Give each interactive target at least 44 × 44 CSS px.
-- Communicate every action outcome through text, a status icon and a semantic status color.
+- Communicate every action outcome through text, a status icon and a semantic status color. Follow DESIGN.md: confirmed success is distinct from neutral acknowledgement/rejection, error, conflict, stale reads and unknown writes.
+- Keep simple direct actions direct. Use a decision form when the user must choose among meaningful alternatives, supply conditional input, or review consequences; do not wrap unrelated straightforward commands merely to copy the recovery pattern.
+- Reuse the accepted recovery layout when a management recovery decision is involved: one entry and one owned ResponsiveFormDrawer, distinct offer/request facts, native accessible decision selection, only the selected fields, truthful consequence preview and one explicit primary submit plus cancel. Recommendations never execute a decision; destructive cancellation is not auto-selected. Keep existing shared component, spacing, typography, focus and semantic-color ownership; no competing picker, ad hoc controls, or duplicate wrappers.
+- Preserve server authority and existing command guards. Candidate and slot previews are advisory; version/conflict handling and a fresh authoritative read must not silently retarget or resend a write. D1/D2 timing and duration come from the server; unknown or invalidated inputs stay unknown/unavailable, not a guessed safe state. Preserve the applicable draft during refresh/conflicts and require renewed review for invalid decisions; do not automatically choose a replacement. Preserve JOB-014, SCH-001, OVR-7 and current permission/optional-module semantics.
+- Reuse page-owned confirmed receipts and existing canonical refresh/locking. Distinguish pending, definitive error, conflict, ambiguous write, successful commit with stale read, and post-commit access loss. Do not claim success on a mere GET, retry mutations automatically, or erase a confirmed receipt on read failure. Restore focus; keep controls, footer, wheel and dismissal reachable with mobile shell, safe areas and enlarged text.
 
 ## Rendered evidence required in each UI PR
 
@@ -24,7 +41,17 @@ Status: required for all new Connected Workflows slices.
 
 Follow the [UI-003 rendered evidence workflow](../ui/visual-review-workflow.md). Run the actual app entry, AppShell and navigation with production styles. A component fixture provides supplementary evidence. Exercise the open wheel picker, conditional fields, validation errors, pending submission and a successful result in the applicable workflows. Use deterministic synthetic data at the API boundary and identify mocked services.
 
-Link measurements and screenshots in the PR. Record the exact source, viewport, text and zoom methods, motion preference, roles and scenarios. Measure target sizes and horizontal overflow, and verify lifecycle order, keyboard interaction, visible focus and the settled outcome. Compare against the baseline where the PR changes an existing surface. List any missing case before acceptance.
+Link measurements and screenshots in the PR. Record the exact accessible source SHA/tree, any uncommitted source diff, viewport, text and zoom methods, motion preference, roles and scenarios, runner/command and mocked services. Measure target sizes and horizontal overflow; preserve DESIGN.md reflow without unintended horizontal task scroll/clipped meaning. For affected manager-recovery MF-12, no horizontal document/form overflow; intentionally scrollable shared chip/slot strips keep the overflow affordance and remain usable. Inspect the actual PNGs for hierarchy, section gaps, touch targets, wrapping, keyboard interaction, visible focus, lifecycle order and the settled outcome, not just a passing screenshot script. Compare with the accepted baseline at identical settings where a surface changes. If visual evidence predates the final head, make the source accessible and verify the relevant source/runner/style diff; recapture if relevant changes or provenance cannot be established. Never label old screenshots as the current head without proof. List any missing case, failed check and emulation/accessibility limitation before acceptance.
+
+For the recovery decision form and its reuse, evaluate each applicable
+[MF-01–MF-14 case](../backlog/2026-11-28-rescue-003b/09-manager-recovery-form-ui-spec.md#7-acceptance-and-implementation-handoff)
+individually (PASS / FAIL / DEFERRED or justified not-applicable), including the
+later accepted amendments, and retain relevant R-A/UI-F regression coverage.
+Record exact head, evidence links, independent visual/reviewer findings and
+remaining limitations. Green CI alone is not UI acceptance: affected rendered
+flows, accessible interactions, applicable domain/integration tests and reviewer
+sign-off must also satisfy the slice contract. A docs-only change does not claim
+new rendered or runtime evidence.
 
 The [RESCUE-003 capture runner](../../web/scripts/connected-workflows-recovery-acceptance.mjs)
 runs the real job detail route. From `web/`, set `FLEET_EVIDENCE_DIR` to the
@@ -49,3 +76,10 @@ against the real AppShell and production styles across all required viewports,
 text/zoom scales, reduced-motion, coexisting source facts, conditional decision
 fields, and error/pending/settled/unknown states (preserving RESCUE-003/A's
 evidence directory untouched).
+
+## Later accepted recovery slices — regression starting points
+
+- [004/A](../evidence/rescue-004a/README.md): released reservation is the accepted SCH-001 rule, not a UI-inferred availability decision.
+- [004/B](../evidence/rescue-004b/README.md): same-interval candidate list, refresh and conflict recovery.
+- [004/C](../evidence/rescue-004c/README.md): compare earliest available slots in the existing form; source/version guard and server conflict feedback.
+- [004/D1](../evidence/rescue-004d/README.md) and [004/D2](../evidence/rescue-004d2/README.md): server-owned timing/freshness/durations and responsive evidence. Preserve these through future risk UI and queues; review the exact main source and applicable feature/API contracts. No draft risk thresholds or new queue ordering are authorized by this index.
