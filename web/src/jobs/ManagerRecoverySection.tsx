@@ -84,6 +84,7 @@ export function ManagerRecoverySection({
   const proposalFact = describeProposalTimingFact(timing.proposalStatus, 'section');
   const appointmentDurations = describeAppointmentDurationFacts(timing);
   const offerDeadlineFact = describeOfferDeadlineDurationFact(timing);
+  const hasSharedDurations = appointmentDurations !== null || offerDeadlineFact !== null;
   const proposedAt = offer?.proposedScheduledAt ?? null;
   const pendingProposal = timing.hasPendingProposal && proposedAt !== null && proposalFact !== null;
   const proposalIntervalText =
@@ -165,47 +166,6 @@ export function ManagerRecoverySection({
                   </dd>
                 </div>
               )}
-              {offerDeadlineFact && (
-                <div>
-                  <dt>Kabul için son</dt>
-                  <dd>
-                    <span data-assignment-offer-deadline-delta={offerDeadlineFact.sign}>
-                      {offerDeadlineFact.label}
-                    </span>
-                  </dd>
-                </div>
-              )}
-              {appointmentDurations && (
-                <div>
-                  <dt>Zaman sınırı</dt>
-                  <dd data-recovery-appointment-durations="true">
-                    {appointmentDurations.startText !== null && (
-                      <span data-recovery-start-delta={appointmentDurations.startSign}>
-                        {appointmentDurations.startText}
-                      </span>
-                    )}
-                    {appointmentDurations.startText !== null && appointmentDurations.endText !== null && ' · '}
-                    {appointmentDurations.endText !== null && (
-                      <span data-recovery-end-delta={appointmentDurations.endSign}>
-                        {appointmentDurations.endText}
-                      </span>
-                    )}
-                  </dd>
-                </div>
-              )}
-              {timing.evaluatedAt !== null && (
-                <div>
-                  <dt>Son değerlendirme</dt>
-                  <dd>
-                    <time
-                      dateTime={timing.evaluatedAt}
-                      data-recovery-timing-evaluated-at="true"
-                    >
-                      {formatRecoveryInstant(timing.evaluatedAt)}
-                    </time>
-                  </dd>
-                </div>
-              )}
             </dl>
             {proposalFact && (
               <p
@@ -250,6 +210,52 @@ export function ManagerRecoverySection({
               </p>
             )}
           </div>
+        )}
+
+        {hasSharedDurations && (
+          <dl className="job-row-facts job-recovery-shared-facts">
+            {offerDeadlineFact && (
+              <div>
+                <dt>Kabul için son</dt>
+                <dd>
+                  <span data-assignment-offer-deadline-delta={offerDeadlineFact.sign}>
+                    {offerDeadlineFact.label}
+                  </span>
+                </dd>
+              </div>
+            )}
+            {appointmentDurations && (
+              <div>
+                <dt>Zaman sınırı</dt>
+                <dd data-recovery-appointment-durations="true">
+                  {appointmentDurations.startText !== null && (
+                    <span data-recovery-start-delta={appointmentDurations.startSign}>
+                      {appointmentDurations.startText}
+                    </span>
+                  )}
+                  {appointmentDurations.startText !== null && appointmentDurations.endText !== null && ' · '}
+                  {appointmentDurations.endText !== null && (
+                    <span data-recovery-end-delta={appointmentDurations.endSign}>
+                      {appointmentDurations.endText}
+                    </span>
+                  )}
+                </dd>
+              </div>
+            )}
+            {timing.evaluatedAt !== null && (
+              <div>
+                <dt>Son değerlendirme</dt>
+                <dd>
+                  <time
+                    dateTime={timing.evaluatedAt}
+                    data-recovery-timing-evaluated-at="true"
+                  >
+                    {formatRecoveryInstant(timing.evaluatedAt)}
+                  </time>
+                </dd>
+              </div>
+            )}
+          </dl>
         )}
       </div>
 

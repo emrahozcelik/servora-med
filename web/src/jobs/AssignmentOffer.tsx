@@ -599,7 +599,7 @@ export function AssignmentOfferSection({
             {suggestedSolutionRow}
             {offerDeadlineFact && (
               <div>
-                <dt>Kalan süre</dt>
+                <dt>Yanıt süresi</dt>
                 <dd>
                   <span data-assignment-offer-deadline-delta={offerDeadlineFact.sign}>
                     {offerDeadlineFact.label}

@@ -400,6 +400,21 @@ function buildScenarioJob(scenario = 'change-request') {
         },
         assignmentOffer: makeOffer({ suggestedSolution: 'REASSIGN' }),
       });
+    case 'end-only-reassign':
+      return withRecoveryTiming({
+        ...baseJob,
+        type: 'PRODUCT_DELIVERY',
+        status: 'NEW',
+        scheduledAt: null,
+        scheduledEndsAt: '2026-11-27T14:30:00.000Z',
+        changeRequest: null,
+        workflowContext: {
+          ...baseJob.workflowContext,
+          allowedActions: ['EDIT_JOB_FIELDS', 'VIEW_NOTES'],
+          lifecycle: { ...baseLifecycle, acceptedAt: null, acceptedBy: null },
+        },
+        assignmentOffer: makeOffer({ suggestedSolution: 'REASSIGN' }),
+      });
     case 'offer-open-future':
       return withRecoveryTiming({
         ...baseJob,
@@ -3193,6 +3208,76 @@ async function runDecisionInteractions(browser, url) {
     assert.deepEqual(skewTest.unexpected, []);
     await skewTest.context.close();
 
+    // 16k. A change request without any offer still shows the shared planned
+    // durations and as-of at 320, 390 and desktop widths. An end-only schedule
+    // shows the end without inventing a start.
+    for (const sample of [
+      { width: 320, height: 800 },
+      { width: 390, height: 844 },
+      { width: 1440, height: 900 },
+    ]) {
+      const changeRequestDurationTest = await openCase(browser, url, {
+        width: sample.width,
+        height: sample.height,
+        scenario: 'change-request',
+      });
+      const changeRequestSection = changeRequestDurationTest.page.locator('[data-manager-recovery="true"]');
+      await changeRequestSection.locator('[data-change-request="management"]').waitFor();
+      assert.equal(await changeRequestSection.locator('[data-assignment-offer-recovery]').count(), 0);
+      assert.equal(
+        (await changeRequestSection.locator('[data-recovery-start-delta="remaining"]').textContent())?.trim(),
+        'Planlanan başlangıç: 1 gün 2 saat kaldı',
+      );
+      assert.equal(
+        (await changeRequestSection.locator('[data-recovery-end-delta="remaining"]').textContent())?.trim(),
+        'Planlanan bitiş: 1 gün 3 saat kaldı',
+      );
+      await assertTimingEvaluatedAt(changeRequestSection, fixedClock);
+      const changeRequestGeometry = await changeRequestDurationTest.page.evaluate(() => {
+        const section = document.querySelector('[data-manager-recovery="true"]');
+        const rect = section.getBoundingClientRect();
+        return {
+          innerWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          left: rect.left,
+          right: rect.right,
+        };
+      });
+      requireMetric(
+        changeRequestGeometry.documentWidth <= changeRequestGeometry.innerWidth + 1,
+        `${sample.width}: change-request D2 section horizontal overflow`,
+      );
+      requireMetric(
+        changeRequestGeometry.left >= -1 && changeRequestGeometry.right <= changeRequestGeometry.innerWidth + 1,
+        `${sample.width}: change-request D2 section outside viewport`,
+      );
+      await capture(changeRequestDurationTest.page, `recovery-durations-change-request-${sample.width}`);
+      assert.deepEqual(changeRequestDurationTest.errors, []);
+      assert.deepEqual(changeRequestDurationTest.unexpected, []);
+      await changeRequestDurationTest.context.close();
+    }
+
+    const endOnlyDurationTest = await openCase(browser, url, {
+      width: 390,
+      height: 844,
+      scenario: 'end-only-reassign',
+    });
+    const endOnlySection = endOnlyDurationTest.page.locator('[data-manager-recovery="true"]');
+    await endOnlySection.locator('[data-recovery-end-delta="remaining"]').waitFor();
+    assert.equal(
+      await endOnlySection.locator('[data-recovery-start-delta]').count(),
+      0,
+      '16k: end-only schedule must not invent a start duration',
+    );
+    assert.equal(
+      (await endOnlySection.locator('[data-recovery-end-delta="remaining"]').textContent())?.trim(),
+      'Planlanan bitiş: 3 saat 30 dakika kaldı',
+    );
+    await capture(endOnlyDurationTest.page, 'recovery-durations-end-only-390');
+    assert.deepEqual(endOnlyDurationTest.errors, []);
+    assert.deepEqual(endOnlyDurationTest.unexpected, []);
+    await endOnlyDurationTest.context.close();
+
     results.recoveryTimingD1 = {
       contradictoryFutureClockValid: true,
       contradictoryPastClockExpiredAndEndReached: true,
@@ -3215,6 +3300,8 @@ async function runDecisionInteractions(browser, url) {
       legacyWithoutDurationsMasked: true,
       pendingAndErrorCanonicalReadsMaskDrawerDurations: true,
       persistedBoundaryIsoOutvotedByServerDelta: true,
+      changeRequestOnlySharedDurationsAt320to1440: true,
+      endOnlyScheduleShowsEndWithoutStart: true,
     };
   }
 

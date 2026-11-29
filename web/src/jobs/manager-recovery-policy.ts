@@ -105,9 +105,12 @@ function alignBoundaryDelta(deltaMs: number | null, passed: boolean | null): num
 /**
  * RESCUE-004/D2: a duration is only usable when the D1 snapshot agrees with
  * its sign, so a malformed or stale duration never contradicts (or replaces)
- * the appointment fact D1 already established. The offer countdown is limited
- * to already-visible OPEN/EXPIRED states on a live NEW/ACCEPTED job; answered,
- * withdrawn and terminal jobs keep their server deadline but get no countdown.
+ * the appointment fact D1 already established. Each planned bound is gated on
+ * its own persisted boundary, so an end-only schedule can still show the end
+ * and never invents a start. A contradictory D1 pair suppresses both planned
+ * durations. The offer countdown is limited to already-visible OPEN/EXPIRED
+ * states on a live NEW/ACCEPTED job; answered, withdrawn and terminal jobs
+ * keep their server deadline but get no countdown.
  */
 function resolveRecoveryDurations(
   job: JobCard,
@@ -116,7 +119,8 @@ function resolveRecoveryDurations(
   const raw = timing?.durations;
   if (raw === undefined) return NO_RECOVERY_DURATIONS;
   const offer = job.assignmentOffer ?? null;
-  const terminalJob = job.status === 'COMPLETED' || job.status === 'CANCELLED';
+  const terminalJob =
+    job.status === 'COMPLETED' || job.status === 'CANCELLED' || job.status === 'INVALIDATED';
   let offerDelta = raw.assignmentResponseDeadlineDeltaMs;
   if (
     offerDelta !== null
@@ -128,17 +132,29 @@ function resolveRecoveryDurations(
   ) {
     offerDelta = null;
   }
-  if (terminalJob || job.type === 'SALE' || job.scheduledAt == null || timing === undefined) {
+  if (terminalJob || job.type === 'SALE' || timing === undefined) {
     return {
       assignmentResponseDeadlineDeltaMs: offerDelta,
       scheduledStartDeltaMs: null,
       scheduledEndDeltaMs: null,
     };
   }
-  const endBoundKnown = job.scheduledEndsAt !== null && timing.scheduledEndPassed !== null;
+  const contradictoryBounds =
+    timing.scheduledStartPassed === false && timing.scheduledEndPassed === true;
+  if (contradictoryBounds) {
+    return {
+      assignmentResponseDeadlineDeltaMs: offerDelta,
+      scheduledStartDeltaMs: null,
+      scheduledEndDeltaMs: null,
+    };
+  }
+  const startBoundKnown = job.scheduledAt != null && timing.scheduledStartPassed !== null;
+  const endBoundKnown = job.scheduledEndsAt != null && timing.scheduledEndPassed !== null;
   return {
     assignmentResponseDeadlineDeltaMs: offerDelta,
-    scheduledStartDeltaMs: alignBoundaryDelta(raw.scheduledStartDeltaMs, timing.scheduledStartPassed),
+    scheduledStartDeltaMs: startBoundKnown
+      ? alignBoundaryDelta(raw.scheduledStartDeltaMs, timing.scheduledStartPassed)
+      : null,
     scheduledEndDeltaMs: endBoundKnown
       ? alignBoundaryDelta(raw.scheduledEndDeltaMs, timing.scheduledEndPassed)
       : null,

@@ -7287,8 +7287,14 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
   overflow-wrap: anywhere;
 }
 
-.job-recovery-source .job-row-facts {
+.job-recovery-source .job-row-facts,
+.job-recovery-shared-facts {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+}
+
+.job-recovery-shared-facts {
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
 }
 
 .job-recovery-source .form-help {

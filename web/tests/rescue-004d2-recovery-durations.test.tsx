@@ -332,6 +332,49 @@ describe('RESCUE-004/D2 server-derived recovery durations', () => {
       endText: null,
     });
 
+    // END_ONLY: a present end bound shows independently and never invents a start
+    const endOnly = resolveJobRecoveryTiming(makeJob({
+      scheduledAt: null,
+      scheduledEndsAt: '2026-11-27T14:30:00.000Z',
+      recoveryTiming: {
+        evaluatedAt: '2026-11-27T12:30:00.000Z',
+        proposalStatus: 'NONE',
+        scheduledStartPassed: null,
+        scheduledEndPassed: false,
+        durations: {
+          assignmentResponseDeadlineDeltaMs: null,
+          scheduledStartDeltaMs: 60_000,
+          scheduledEndDeltaMs: 7_200_000,
+        },
+      },
+    }));
+    expect(endOnly.scheduledStartDeltaMs).toBeNull();
+    expect(endOnly.scheduledEndDeltaMs).toBe(7_200_000);
+    expect(describeAppointmentDurationFacts(endOnly)).toEqual({
+      startSign: null,
+      startText: null,
+      endSign: 'remaining',
+      endText: 'Planlanan bitiş: 2 saat kaldı',
+    });
+
+    const endOnlyPassed = resolveJobRecoveryTiming(makeJob({
+      scheduledAt: null,
+      scheduledEndsAt: '2026-11-27T10:30:00.000Z',
+      recoveryTiming: {
+        evaluatedAt: '2026-11-27T11:30:00.000Z',
+        proposalStatus: 'NONE',
+        scheduledStartPassed: null,
+        scheduledEndPassed: true,
+        durations: {
+          assignmentResponseDeadlineDeltaMs: null,
+          scheduledStartDeltaMs: null,
+          scheduledEndDeltaMs: -3_600_000,
+        },
+      },
+    }));
+    expect(endOnlyPassed.scheduledStartDeltaMs).toBeNull();
+    expect(endOnlyPassed.scheduledEndDeltaMs).toBe(-3_600_000);
+
     // Contradictory signs fail closed for D2 while preserving D1 appointmentStatus
     const contradictory = resolveJobRecoveryTiming(makeJob({
       recoveryTiming: {
@@ -349,6 +392,25 @@ describe('RESCUE-004/D2 server-derived recovery durations', () => {
     expect(contradictory.appointmentStatus).toBe('UPCOMING');
     expect(contradictory.scheduledStartDeltaMs).toBeNull();
     expect(contradictory.scheduledEndDeltaMs).toBe(5_000);
+
+    // A D1 pair that claims the end passed before the start is contradictory:
+    // both planned D2 durations fail closed while the D1 status stays UNKNOWN.
+    const contradictoryPair = resolveJobRecoveryTiming(makeJob({
+      recoveryTiming: {
+        evaluatedAt: '2026-11-26T11:00:00.000Z',
+        proposalStatus: 'NONE',
+        scheduledStartPassed: false,
+        scheduledEndPassed: true,
+        durations: {
+          assignmentResponseDeadlineDeltaMs: null,
+          scheduledStartDeltaMs: 1_800_000,
+          scheduledEndDeltaMs: -1_800_000,
+        },
+      },
+    }));
+    expect(contradictoryPair.appointmentStatus).toBe('UNKNOWN');
+    expect(contradictoryPair.scheduledStartDeltaMs).toBeNull();
+    expect(contradictoryPair.scheduledEndDeltaMs).toBeNull();
   });
 
   it('suppresses offer deadline countdowns on answered, withdrawn, or terminal jobs', () => {
@@ -371,7 +433,7 @@ describe('RESCUE-004/D2 server-derived recovery durations', () => {
       expect(describeOfferDeadlineDurationFact(resolved)).toBeNull();
     }
 
-    for (const status of ['COMPLETED', 'CANCELLED'] as const) {
+    for (const status of ['COMPLETED', 'CANCELLED', 'INVALIDATED'] as const) {
       const resolved = resolveJobRecoveryTiming(makeJob({
         status,
         assignmentOffer: makeOffer({ state: 'EXPIRED', closedAt: null, closeReason: null }),
@@ -426,6 +488,8 @@ describe('RESCUE-004/D2 server-derived recovery durations', () => {
       );
     });
     expect(host.textContent).toContain('Kabul için son');
+    expect(host.textContent).toContain('Yanıt süresi');
+    expect(host.textContent).not.toContain('Kalan süre');
     expect(host.querySelector('[data-assignment-offer-deadline-delta="remaining"]')?.textContent)
       .toBe('1 dakikadan az kaldı');
     expect(host.textContent).toContain('Son değerlendirme');
@@ -513,6 +577,97 @@ describe('RESCUE-004/D2 server-derived recovery durations', () => {
     });
     expect(host.textContent).toContain('Kabul için son');
     expect(host.querySelector('[data-assignment-offer-deadline-delta]')).toBeNull();
+  });
+
+  it('shows shared planned durations + evaluatedAt for a change-request-only recovery and drops them on a legacy snapshot', async () => {
+    const changeRequest = {
+      id: 'request-1',
+      reasonCode: 'CUSTOMER_POSTPONED' as const,
+      reasonText: 'Klinik teslimatı daha geç bir saate almak istiyor.',
+      requestedAt: '2026-11-26T10:30:00.000Z',
+      requestedBy: { id: 'staff-1', name: 'Ayşe Personel' },
+    };
+    const changeRequestJob = makeJob({
+      assignmentOffer: null,
+      changeRequest,
+      workflowContext: {
+        ...workflowContext,
+        allowedActions: [...workflowContext.allowedActions, 'RESOLVE_CHANGE_REQUEST'],
+      },
+      recoveryTiming: {
+        evaluatedAt: '2026-11-27T13:00:00.000Z',
+        proposalStatus: 'NONE',
+        scheduledStartPassed: false,
+        scheduledEndPassed: false,
+        durations: {
+          assignmentResponseDeadlineDeltaMs: null,
+          scheduledStartDeltaMs: 1_800_000,
+          scheduledEndDeltaMs: 3_600_000,
+        },
+      },
+    });
+
+    await act(async () => {
+      root.render(
+        <ManagerRecoverySection
+          job={changeRequestJob}
+          user={managerUser}
+          onCommitted={vi.fn().mockResolvedValue(undefined)}
+          onActionStart={vi.fn()}
+          onRefresh={vi.fn().mockResolvedValue(true)}
+          onUnknownOutcome={vi.fn()}
+          onReassigned={vi.fn()}
+          onChanged={vi.fn()}
+          loadStaffFn={vi.fn().mockResolvedValue(staffList)}
+        />,
+      );
+    });
+    await settle();
+
+    const section = host.querySelector('[data-manager-recovery="true"]')!;
+    expect(section.querySelector('[data-assignment-offer-recovery]')).toBeNull();
+    expect(section.querySelector('[data-change-request="management"]')).not.toBeNull();
+    expect(section.querySelector('[data-recovery-start-delta="remaining"]')?.textContent)
+      .toBe('Planlanan başlangıç: 30 dakika kaldı');
+    expect(section.querySelector('[data-recovery-end-delta="remaining"]')?.textContent)
+      .toBe('Planlanan bitiş: 1 saat kaldı');
+    expect(section.querySelector('[data-recovery-timing-evaluated-at="true"]')?.getAttribute('datetime'))
+      .toBe('2026-11-27T13:00:00.000Z');
+    expect(
+      section.querySelector('[data-change-request="management"] [data-recovery-appointment-durations]'),
+    ).toBeNull();
+
+    await act(async () => {
+      root.render(
+        <ManagerRecoverySection
+          job={makeJob({
+            assignmentOffer: null,
+            changeRequest,
+            workflowContext: changeRequestJob.workflowContext,
+            recoveryTiming: {
+              evaluatedAt: '2026-11-26T11:00:00.000Z',
+              proposalStatus: 'NONE',
+              scheduledStartPassed: false,
+              scheduledEndPassed: false,
+            },
+          })}
+          user={managerUser}
+          onCommitted={vi.fn().mockResolvedValue(undefined)}
+          onActionStart={vi.fn()}
+          onRefresh={vi.fn().mockResolvedValue(true)}
+          onUnknownOutcome={vi.fn()}
+          onReassigned={vi.fn()}
+          onChanged={vi.fn()}
+          loadStaffFn={vi.fn().mockResolvedValue(staffList)}
+        />,
+      );
+    });
+    await settle();
+
+    const legacy = host.querySelector('[data-manager-recovery="true"]')!;
+    expect(legacy.querySelector('[data-change-request="management"]')).not.toBeNull();
+    expect(legacy.querySelector('[data-recovery-appointment-durations]')).toBeNull();
+    expect(legacy.querySelector('[data-recovery-timing-evaluated-at]')).toBeNull();
   });
 
   it('shows non-redundant durations + evaluatedAt in ManagerRecoverySection and gates drawer durations on settled canonical reads', async () => {
