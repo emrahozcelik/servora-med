@@ -420,7 +420,7 @@ describe('RESCUE-004/D1 server-derived recovery timing', () => {
     }
   });
 
-  it('replaces an unsafe ACCEPT selection after a same-version canonical timing refresh', async () => {
+  it('clears an unsafe ACCEPT selection after a same-version canonical timing refresh and requires an explicit choice', async () => {
     // Browser clock is far in the future; only server EXPIRED may drive the UI.
     vi.setSystemTime(new Date('2035-01-01T00:00:00.000Z'));
     const sharedProps = {
@@ -461,11 +461,22 @@ describe('RESCUE-004/D1 server-derived recovery timing', () => {
 
     const drawer = host.querySelector('[data-manager-recovery-form="true"]')!;
     expect(drawer.querySelector('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]')).toBeNull();
-    expect(drawer.querySelector<HTMLInputElement>('input[value="RESCHEDULE"]')?.checked)
-      .toBe(true);
-    expect(drawer.querySelector('[data-recovery-fields="RESCHEDULE"]')).not.toBeNull();
+    expect(drawer.querySelector<HTMLInputElement>(
+      'input[name="manager-recovery-decision"]:checked',
+    )).toBeNull();
+    expect(drawer.querySelector('[data-recovery-fields]')).toBeNull();
+    expect(drawer.querySelector(
+      '[data-recovery-decision="RESCHEDULE"] .manager-recovery-tag--recommended',
+    )?.textContent).toContain('Önerilen');
     expect(drawer.querySelector('[data-assignment-offer-proposal-expired="true"]')?.textContent)
       .toContain('Önerilen zaman geçti');
+
+    await act(async () => {
+      drawer.querySelector<HTMLButtonElement>('[data-recovery-submit="true"]')!.click();
+    });
+    await settle();
+    expect(drawer.querySelector('[data-recovery-submit-error="true"]')?.textContent)
+      .toContain('Devam etmek için bir karar seçin.');
   });
 
   it('uses planned-time wording instead of appointment wording for an unscheduled GENERAL_TASK', async () => {
@@ -728,11 +739,13 @@ describe('RESCUE-004/D1 server-derived recovery timing', () => {
     expect(detailGetCount).toBe(1);
     expect(host.querySelector('[data-assignment-offer-proposal="PENDING"]')).not.toBeNull();
 
-    // Open drawer and submit ACCEPT_PROPOSED_TIME while stale client still shows VALID
+    // Open drawer (one serialized canonical read) and submit ACCEPT_PROPOSED_TIME
+    // while the stale client still shows VALID.
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
     });
     await settle();
+    expect(detailGetCount).toBe(2);
     await act(async () => {
       host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]')!.requestSubmit();
     });
@@ -748,7 +761,7 @@ describe('RESCUE-004/D1 server-derived recovery timing', () => {
     await act(async () => { reloadButton!.click(); });
     await settle();
 
-    expect(detailGetCount).toBe(2);
+    expect(detailGetCount).toBe(3);
     expect(host.querySelector('[data-manager-recovery-form="true"]')).toBeNull();
     expect(host.querySelector('[data-assignment-offer-proposal="EXPIRED"]')).not.toBeNull();
     expect(host.querySelector('[data-assignment-offer-proposal-expired="true"]')?.textContent)
@@ -759,6 +772,7 @@ describe('RESCUE-004/D1 server-derived recovery timing', () => {
       host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
     });
     await settle();
+    expect(detailGetCount).toBe(4);
     expect(host.querySelector('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]')).toBeNull();
   });
 });

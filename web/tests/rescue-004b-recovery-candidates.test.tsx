@@ -697,7 +697,8 @@ describe('RESCUE-004/B ManagerRecoveryDrawer REASSIGN_KEEP_TIME candidate flow',
       reloadBtn.click();
     });
     await settle();
-    expect(onRefresh).toHaveBeenCalledTimes(1);
+    // Opening read + the explicit conflict reload.
+    expect(onRefresh).toHaveBeenCalledTimes(2);
 
     // Interval drift with same version
     await act(async () => {
@@ -1594,7 +1595,12 @@ describe('RESCUE-004/B ManagerRecoveryDrawer REASSIGN_KEEP_TIME candidate flow',
     });
     await settle();
     expect(host.querySelector('[data-recovery-submit-error="true"]')).toBeNull();
-    expect(host.textContent).not.toContain('En güncel bilgileri yükle');
+    // Only the blocked/stale footer reload is disallowed here; the explicit
+    // UNKNOWN timing reload may still be offered as a secondary action.
+    expect(
+      Array.from(host.querySelectorAll<HTMLButtonElement>('.manager-recovery-footer button'))
+        .some((button) => button.textContent?.includes('En güncel bilgileri yükle')),
+    ).toBe(false);
 
     // Refresh resolves with hasMore=true
     await act(async () => {

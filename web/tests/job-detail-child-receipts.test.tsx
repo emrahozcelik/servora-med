@@ -441,12 +441,15 @@ type Decision = {
   retryAfterFailure?: (host: HTMLElement) => Promise<void>;
   /** Expected GET count on a rejected decision (defaults to 2 for auto-reload sections). */
   detailGetsAfterFailure?: number;
+  /** The manager recovery drawer performs one canonical read when it opens. */
+  opensRecoveryDrawer?: boolean;
   sale?: { before: SaleDetails; after: () => SaleDetails };
 };
 
 const decisions: Decision[] = [
   {
     name: 'assignment proposal acceptance',
+    opensRecoveryDrawer: true,
     receipt: 'Önerilen zaman onaylandı; iş Ayşe Personel için kabul edildi.',
     mutationPath: '/api/job-cards/job-1/assignment-offers/accept-proposal',
     before: () => offerJob(),
@@ -474,10 +477,11 @@ const decisions: Decision[] = [
     lockedControl: '[data-manager-recovery-trigger="true"]',
     sectionGone: '[data-manager-recovery="true"]',
     section: '[data-manager-recovery="true"]',
-    detailGetsAfterFailure: 1,
+    detailGetsAfterFailure: 2,
   },
   {
     name: 'assignment re-offer',
+    opensRecoveryDrawer: true,
     receipt: 'Yeni atama teklifi açıldı; personelin yanıtı bekleniyor.',
     mutationPath: '/api/job-cards/job-1/assignment-offers/reoffer',
     before: () => offerJob({
@@ -522,10 +526,11 @@ const decisions: Decision[] = [
     lockedControl: '[data-manager-recovery-trigger="true"]',
     sectionGone: '[data-manager-recovery="true"]',
     section: '[data-manager-recovery="true"]',
-    detailGetsAfterFailure: 1,
+    detailGetsAfterFailure: 2,
   },
   {
     name: 'change request record-only closure',
+    opensRecoveryDrawer: true,
     receipt: 'Öneri kayda alındı ve kapatıldı. İş bilgileri, planlanan zaman ve gecikme kaydı değişmedi.',
     feedbackTone: 'info',
     mutationPath: '/api/job-cards/job-1/change-requests/request-1/resolve',
@@ -556,7 +561,7 @@ const decisions: Decision[] = [
     lockedControl: '[data-manager-recovery-trigger="true"]',
     sectionGone: '[data-manager-recovery="true"]',
     section: '[data-manager-recovery="true"]',
-    detailGetsAfterFailure: 1,
+    detailGetsAfterFailure: 2,
   },
   {
     name: 'early start authorization',
@@ -730,7 +735,7 @@ describe('JobDetail child decision receipts', () => {
           if (section !== null) expect(section.contains(feedback)).toBe(false);
         }
         expect(harness.mutationCalls()).toBe(1);
-        expect(harness.detailGets()).toBe(2);
+        expect(harness.detailGets()).toBe(decision.opensRecoveryDrawer ? 3 : 2);
       });
 
       it('keeps the receipt in the committed notice when the canonical read fails', async () => {
@@ -763,7 +768,7 @@ describe('JobDetail child decision receipts', () => {
         const feedback = host.querySelector<HTMLElement>('[data-job-detail-section="feedback"]');
         expect(feedback?.textContent).toContain(decision.receipt);
         expect(harness.mutationCalls()).toBe(1);
-        expect(harness.detailGets()).toBe(3);
+        expect(harness.detailGets()).toBe(decision.opensRecoveryDrawer ? 4 : 3);
       });
 
       it('becomes the terminal access-lost state when the canonical read is forbidden', async () => {
@@ -781,7 +786,7 @@ describe('JobDetail child decision receipts', () => {
         expect(host.querySelector(decision.localReceipt)).toBeNull();
         expect(receiptRegions(decision.receipt)).toHaveLength(0);
         expect(harness.mutationCalls()).toBe(1);
-        expect(harness.detailGets()).toBe(2);
+        expect(harness.detailGets()).toBe(decision.opensRecoveryDrawer ? 3 : 2);
       });
 
       it('keeps a rejected decision local and only reloads the canonical card', async () => {
@@ -1062,12 +1067,20 @@ describe('JobDetail child decision receipts', () => {
     });
     await renderScreen(before, fetch, source);
 
+    // The opening canonical read settles before the manager can decide.
+    await click(host, 'Görevi çözüme ulaştır');
+    await settle();
     holdNextRead = true;
     await act(async () => {
       source.emitJobUpdate('job-1', '1');
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
-    await openRecoveryAndSelect(host, 'REOFFER');
+    const reofferRadio = host.querySelector<HTMLInputElement>(
+      'input[name="manager-recovery-decision"][value="REOFFER"]',
+    );
+    if (reofferRadio === null) throw new Error('Decision radio not found: REOFFER');
+    await act(async () => { reofferRadio.click(); });
+    await settle();
     await act(async () => {
       host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]')!.requestSubmit();
     });
@@ -1424,12 +1437,20 @@ describe('JobDetail child decision receipts', () => {
     });
     await renderScreen(before, fetch, source);
 
+    // The opening canonical read settles before the manager can decide.
+    await click(host, 'Görevi çözüme ulaştır');
+    await settle();
     holdNextRead = true;
     await act(async () => {
       source.emitJobUpdate('job-1', '1');
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
-    await openRecoveryAndSelect(host, 'REOFFER');
+    const reofferRadio = host.querySelector<HTMLInputElement>(
+      'input[name="manager-recovery-decision"][value="REOFFER"]',
+    );
+    if (reofferRadio === null) throw new Error('Decision radio not found: REOFFER');
+    await act(async () => { reofferRadio.click(); });
+    await settle();
     await act(async () => {
       host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]')!.requestSubmit();
     });
@@ -1503,10 +1524,14 @@ describe('JobDetail child decision receipts', () => {
         detailGets += 1;
         if (detailGets === 1) return json(before);
         if (detailGets === 2) {
+          // The drawer opening read settles before any decision.
+          return json(before);
+        }
+        if (detailGets === 3) {
           // The rejected grant's serialized reload.
           return new Promise<Response>((resolve) => { releaseReload = resolve; });
         }
-        if (detailGets === 3) {
+        if (detailGets === 4) {
           // The re-offer's post-commit read. In the "held-first" order it is
           // held so the older 403 can land before it; otherwise it fails 500.
           if (order === 'held-first') {
@@ -1514,7 +1539,7 @@ describe('JobDetail child decision receipts', () => {
           }
           return json({ error: 'Sunucu hatası.' }, 500);
         }
-        if (detailGets === 4) {
+        if (detailGets === 5) {
           return new Promise<Response>((resolve) => { releaseRecheck = resolve; });
         }
         return json(before);
@@ -1551,14 +1576,24 @@ describe('JobDetail child decision receipts', () => {
     const harness = deferredChildDecisionAccessHarness(order, recheck);
     await renderScreen(harness.before, harness.fetch);
 
+    // Opening the drawer settles its canonical read before decisions are allowed.
+    await click(host, 'Görevi çözüme ulaştır');
+    await settle();
+    expect(harness.detailGets()).toBe(2);
+
     await click(host, 'Erken başlamaya izin ver');
     await click(host, 'Erken başlama iznini kaydet');
     await settle();
     expect(harness.grantPosts()).toBe(1);
     expect(harness.reloadHeld()).toBe(true);
-    expect(harness.detailGets()).toBe(2);
+    expect(harness.detailGets()).toBe(3);
 
-    await openRecoveryAndSelect(host, 'REOFFER');
+    const reofferRadio = host.querySelector<HTMLInputElement>(
+      'input[name="manager-recovery-decision"][value="REOFFER"]',
+    );
+    if (reofferRadio === null) throw new Error('Decision radio not found: REOFFER');
+    await act(async () => { reofferRadio.click(); });
+    await settle();
     await act(async () => {
       host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]')!.requestSubmit();
     });
@@ -1595,7 +1630,7 @@ describe('JobDetail child decision receipts', () => {
     expect(harness.recheckHeld()).toBe(true);
     await act(async () => { harness.releaseRecheck(recheck()); });
     await settle();
-    expect(harness.detailGets()).toBe(4);
+    expect(harness.detailGets()).toBe(5);
     return harness;
   }
 
@@ -1701,14 +1736,18 @@ describe('JobDetail child decision receipts', () => {
         detailGets += 1;
         if (detailGets === 1) return json(before);
         if (detailGets === 2) {
+          // The drawer opening read settles before any decision.
+          return json(before);
+        }
+        if (detailGets === 3) {
           // The older early-start reload.
           return new Promise<Response>((resolve) => { releaseOld = resolve; });
         }
-        if (detailGets === 3) {
+        if (detailGets === 4) {
           // The re-offer's post-commit read, held until after the terminal.
           return new Promise<Response>((resolve) => { releasePostCommit = resolve; });
         }
-        if (detailGets === 4) {
+        if (detailGets === 5) {
           return new Promise<Response>((resolve) => { releaseRecheck = resolve; });
         }
         return json(before);
@@ -1743,12 +1782,19 @@ describe('JobDetail child decision receipts', () => {
     async (status) => {
       const harness = terminalAfterRecheckHarness(status);
       await renderScreen(harness.before, harness.fetch);
+      await click(host, 'Görevi çözüme ulaştır');
+      await settle();
       await click(host, 'Erken başlamaya izin ver');
       await click(host, 'Erken başlama iznini kaydet');
       await settle();
       expect(harness.oldHeld()).toBe(true);
 
-      await openRecoveryAndSelect(host, 'REOFFER');
+      const reofferRadio = host.querySelector<HTMLInputElement>(
+        'input[name="manager-recovery-decision"][value="REOFFER"]',
+      );
+      if (reofferRadio === null) throw new Error('Decision radio not found: REOFFER');
+      await act(async () => { reofferRadio.click(); });
+      await settle();
       await act(async () => {
         host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]')!.requestSubmit();
       });
@@ -1775,7 +1821,7 @@ describe('JobDetail child decision receipts', () => {
       });
       await settle();
 
-      expect(harness.detailGets()).toBe(4);
+      expect(harness.detailGets()).toBe(5);
       expect(host.textContent).toContain(harness.error.error);
       expect(host.querySelector('main[data-job-detail="true"]')).toBeNull();
       expect(receiptRegions('Yeni atama teklifi açıldı; personelin yanıtı bekleniyor.')).toHaveLength(0);
@@ -1824,10 +1870,11 @@ describe('JobDetail child decision receipts', () => {
       if (method === 'GET' && detailUrlMatches(url, before.id)) {
         detailGets += 1;
         if (detailGets === 1) return json(before);
-        if (detailGets === 2) {
+        if (detailGets === 2) return json(before);
+        if (detailGets === 3) {
           return new Promise<Response>((resolve) => { releaseOld = resolve; });
         }
-        if (detailGets === 3) return json({ ...before, version: 4 });
+        if (detailGets === 4) return json({ ...before, version: 4 });
         // Completion order cannot prove which read is newer, so the deferred
         // 403 is rechecked once; access is still valid here.
         return json({ ...before, version: 4 });
@@ -1835,12 +1882,19 @@ describe('JobDetail child decision receipts', () => {
       throw new Error(`Unexpected request: ${method} ${url}`);
     });
     await renderScreen(before, fetch);
+    await click(host, 'Görevi çözüme ulaştır');
+    await settle();
     await click(host, 'Erken başlamaya izin ver');
     await click(host, 'Erken başlama iznini kaydet');
     await settle();
     expect(releaseOld).not.toBeNull();
 
-    await openRecoveryAndSelect(host, 'REOFFER');
+    const reofferRadio = host.querySelector<HTMLInputElement>(
+      'input[name="manager-recovery-decision"][value="REOFFER"]',
+    );
+    if (reofferRadio === null) throw new Error('Decision radio not found: REOFFER');
+    await act(async () => { reofferRadio.click(); });
+    await settle();
     await act(async () => {
       host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]')!.requestSubmit();
     });
@@ -1855,7 +1909,7 @@ describe('JobDetail child decision receipts', () => {
     await settle();
     await settle();
 
-    expect(detailGets).toBe(4);
+    expect(detailGets).toBe(5);
     expect(host.querySelector('main[data-job-detail="true"]')).not.toBeNull();
     expect(host.textContent).not.toContain('Bu iş başka bir oturumda güncellendi.');
     expect(host.textContent).not.toContain('İş yüklenemedi');

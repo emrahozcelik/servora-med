@@ -133,6 +133,7 @@ import { EarlyStartAuthorizationSection } from './jobs/EarlyStartAuthorization';
 import { ChangeRequestSection } from './jobs/ChangeRequests';
 import { AssignmentTransferAction, type RenderAssignmentTransfer } from './jobs/AssignmentTransferForm';
 import { ManagerRecoverySection } from './jobs/ManagerRecoverySection';
+import { isOlderRecoverySnapshot } from './jobs/manager-recovery-policy';
 import {
   AssignmentOfferSection,
   EMPTY_ASSIGNMENT_REASON,
@@ -1952,6 +1953,23 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   /** Counts fully reconciled canonical reads, so a caller can tell success. */
   const reconciledReadCount = useRef(0);
   /**
+   * RESCUE-004/D1: the latest canonical detail committed to the screen. A
+   * delayed read for the same record tuple must not replace it with an older
+   * server evaluation (`recoveryTiming.evaluatedAt`).
+   */
+  const latestCanonicalDetail = useRef<LoadedJobDetail | null>(null);
+
+  function commitCanonicalDetail(detail: LoadedJobDetail): boolean {
+    const current = latestCanonicalDetail.current;
+    if (current !== null && isOlderRecoverySnapshot(detail.job, current.job)) {
+      return false;
+    }
+    latestCanonicalDetail.current = detail;
+    setState({ kind: 'ready', detail });
+    return true;
+  }
+
+  /**
    * A 403/404 deferred because a newer mutation started; access must be
    * rechecked once that mutation ends unless a newer canonical read already
    * proved it.
@@ -2054,6 +2072,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     mutationInFlight.current = false;
     committedReceiptPendingRef.current = false;
     accessLostRef.current = false;
+    latestCanonicalDetail.current = null;
     lifecycleAttempt.current = null;
     withdrawEditAttempt.current = null;
     setUncertain(false);
@@ -2092,16 +2111,18 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
 
   useEffect(() => {
     let active = true; setState({ kind: 'loading' });
+    latestCanonicalDetail.current = null;
     loadJobDetail(jobId)
       .then((detail) => {
         if (!active) return;
-        setState({ kind: 'ready', detail });
+        commitCanonicalDetail(detail);
         // Entity-view notification reconciliation is a secondary consistency
         // side effect: it must never fail the successfully loaded job view.
         markNotificationsReadByEntity('job-card', jobId).catch(() => {});
       })
       .catch((error) => {
         if (active) {
+          latestCanonicalDetail.current = null;
           setState({
             kind: 'error',
             message: error instanceof ApiError ? error.message : 'İş yüklenemedi.',
@@ -2151,7 +2172,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       realtimeDrainRequested.current = true;
       return true;
     }
-    setState({ kind: 'ready', detail });
+    commitCanonicalDetail(detail);
     setTimelineKey((value) => value + 1);
     setLifecycleNoteKey((value) => value + 1);
     markReconciledThrough(generationAtStart);
@@ -2182,6 +2203,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         // Terminal: an older read still in flight must not reopen the record.
         mutationEpoch.current += 1;
         accessRecheckPending.current = false;
+        latestCanonicalDetail.current = null;
         setState({
           kind: 'error',
           message: 'İşlem kaydedildi. İşin güncel kaydına artık erişilemiyor.',
@@ -2245,7 +2267,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     try {
       const detail = await loadJobDetail(operationJobId);
       if (!isOperationCurrent(operationSession, operationJobId)) return;
-      setState({ kind: 'ready', detail });
+      commitCanonicalDetail(detail);
       setTimelineKey((value) => value + 1);
       setLifecycleNoteKey((value) => value + 1);
       markReconciledThrough(generationAtStart);
@@ -2325,6 +2347,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
               : { ...state.detail.meetingDetails, jobCardVersion: updated.version },
           }
         : { ...state.detail, job: updated } as LoadedJobDetail;
+      latestCanonicalDetail.current = updatedDetail;
       setState({ kind: 'ready', detail: updatedDetail });
       setInvalidationMutation({ kind: 'idle' });
       setTimelineKey((value) => value + 1);
@@ -2407,7 +2430,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           realtimeDrainRequested.current = true;
           return true;
         }
-        setState({ kind: 'ready', detail });
+        commitCanonicalDetail(detail);
         if (realtimeInvalidationGeneration.current === generationAtStart) {
           markReconciledThrough(generationAtStart);
           return true;
@@ -2440,6 +2463,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           // Terminal: an older read still in flight must not reopen the record.
           mutationEpoch.current += 1;
           accessRecheckPending.current = false;
+          latestCanonicalDetail.current = null;
           setState({
             kind: 'error',
             message: committedReceiptPendingRef.current

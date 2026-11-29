@@ -5,6 +5,7 @@ import {
 } from './assignment-transfer-helpers';
 import type { JobWorkflowPresentation } from './job-workflow-presentation';
 import {
+  isCanonicalInstant,
   parseRecoveryTiming,
   type ChangeRequestReasonCode,
   type JobCard,
@@ -83,6 +84,26 @@ export type ProposalTimingFactPresentation = {
   headline: string;
   detail: string;
 };
+
+/**
+ * RESCUE-004/D1: a delayed canonical read must not replace a newer server
+ * evaluation for the same record tuple. Only canonical server instants are
+ * compared; a different job revision, offer, request or a legacy snapshot
+ * without server timing is never treated as older, so genuine updates and
+ * missing legacy facts are not masked.
+ */
+export function isOlderRecoverySnapshot(incoming: JobCard, current: JobCard): boolean {
+  if (incoming.id !== current.id) return false;
+  if (incoming.version !== current.version) return false;
+  if ((incoming.assignmentOffer?.id ?? null) !== (current.assignmentOffer?.id ?? null)) return false;
+  if ((incoming.changeRequest?.id ?? null) !== (current.changeRequest?.id ?? null)) return false;
+  const incomingEvaluatedAt = incoming.recoveryTiming?.evaluatedAt;
+  const currentEvaluatedAt = current.recoveryTiming?.evaluatedAt;
+  if (!isCanonicalInstant(incomingEvaluatedAt) || !isCanonicalInstant(currentEvaluatedAt)) {
+    return false;
+  }
+  return Date.parse(incomingEvaluatedAt) < Date.parse(currentEvaluatedAt);
+}
 
 /**
  * Single shared recovery timing policy (RESCUE-004/D1): derives proposal

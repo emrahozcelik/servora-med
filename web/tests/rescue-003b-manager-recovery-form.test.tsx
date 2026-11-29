@@ -1190,7 +1190,8 @@ describe('RESCUE-003/B ManagerRecoverySection & JobDetail UI integration', () =>
     expect(reloadButton).toBeDefined();
     await act(async () => { reloadButton!.click(); });
     await settle();
-    expect(onRefresh).toHaveBeenCalledTimes(1);
+    // Opening read + the explicit conflict reload.
+    expect(onRefresh).toHaveBeenCalledTimes(2);
 
     // Staff user never gets management recovery surface
     await act(async () => {
