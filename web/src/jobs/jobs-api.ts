@@ -282,9 +282,10 @@ export type AvailableSlotsInput = {
   scheduledAt: string;
   scheduledEndsAt?: string;
   jobCardId?: string | null;
+  expectedJobVersion?: number;
 };
 export type AvailableSlot = { startsAt: string; endsAt: string };
-export type AvailableSlotsResponse = { slots: AvailableSlot[] };
+export type AvailableSlotsResponse = { slots: AvailableSlot[]; jobVersion?: number };
 export const RECOVERY_STAFF_CANDIDATE_AVAILABILITIES = ['AVAILABLE', 'CALENDAR_CONFLICT'] as const;
 export type RecoveryStaffCandidateAvailability =
   (typeof RECOVERY_STAFF_CANDIDATE_AVAILABILITIES)[number];
@@ -745,6 +746,11 @@ function positiveCount(value: unknown, field: string) {
   if (parsed < 1) invalid(field);
   return parsed;
 }
+function positiveSafeInteger(value: unknown, field: string) {
+  const parsed = positiveCount(value, field);
+  if (!Number.isSafeInteger(parsed)) invalid(field);
+  return parsed;
+}
 function positiveFiniteNumber(value: unknown, field: string) {
   const parsed = number(value, field);
   if (parsed <= 0) invalid(field);
@@ -1096,18 +1102,33 @@ function parseCustomerScheduleEvaluation(value: unknown): CustomerScheduleEvalua
   };
 }
 
-function parseAvailableSlotsResponse(value: unknown): AvailableSlotsResponse {
+function parseAvailableSlotItems(rawSlots: unknown): AvailableSlot[] {
+  if (!Array.isArray(rawSlots)) invalid('slots');
+  return rawSlots.map((raw, index) => {
+    const slot = exactObject(raw, `slots[${index}]`, ['startsAt', 'endsAt']);
+    const startsAt = canonicalInstant(slot.startsAt, `slots[${index}].startsAt`);
+    const endsAt = canonicalInstant(slot.endsAt, `slots[${index}].endsAt`);
+    if (Date.parse(endsAt) <= Date.parse(startsAt)) invalid(`slots[${index}]`);
+    return { startsAt, endsAt };
+  });
+}
+
+function parseAvailableSlotsResponse(
+  value: unknown,
+  expectedJobVersion?: number,
+): AvailableSlotsResponse {
+  if (expectedJobVersion !== undefined) {
+    if (typeof expectedJobVersion !== 'number' || !Number.isSafeInteger(expectedJobVersion) || expectedJobVersion < 1) {
+      invalid('expectedJobVersion');
+    }
+    const root = exactObject(value, 'availableSlots', ['slots', 'jobVersion']);
+    const slots = parseAvailableSlotItems(root.slots);
+    const jobVersion = positiveSafeInteger(root.jobVersion, 'jobVersion');
+    if (jobVersion !== expectedJobVersion) invalid('jobVersion');
+    return { slots, jobVersion };
+  }
   const root = exactObject(value, 'availableSlots', ['slots']);
-  if (!Array.isArray(root.slots)) invalid('slots');
-  return {
-    slots: root.slots.map((raw, index) => {
-      const slot = exactObject(raw, `slots[${index}]`, ['startsAt', 'endsAt']);
-      const startsAt = canonicalInstant(slot.startsAt, `slots[${index}].startsAt`);
-      const endsAt = canonicalInstant(slot.endsAt, `slots[${index}].endsAt`);
-      if (Date.parse(endsAt) <= Date.parse(startsAt)) invalid(`slots[${index}]`);
-      return { startsAt, endsAt };
-    }),
-  };
+  return { slots: parseAvailableSlotItems(root.slots) };
 }
 function parseRecoveryStaffCandidates(
   value: unknown,
@@ -2192,10 +2213,24 @@ export const previewCustomerSchedule = async (input: CustomerSchedulePreviewInpu
   parseCustomerScheduleEvaluation(
     await request('/api/job-cards/customer-schedule/evaluate', json('POST', input)),
   );
-export const findAvailableSlots = async (input: AvailableSlotsInput) =>
-  parseAvailableSlotsResponse(
+export const findAvailableSlots = async (input: AvailableSlotsInput) => {
+  if (input.expectedJobVersion !== undefined) {
+    if (
+      typeof input.expectedJobVersion !== 'number'
+      || !Number.isSafeInteger(input.expectedJobVersion)
+      || input.expectedJobVersion < 1
+    ) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'Geçersiz iş sürümü.');
+    }
+    if (typeof input.jobCardId !== 'string' || input.jobCardId.trim().length === 0) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'Geçerli iş kartı kimliği gerekli.');
+    }
+  }
+  return parseAvailableSlotsResponse(
     await request('/api/job-cards/available-slots', json('POST', input)),
+    input.expectedJobVersion,
   );
+};
 export const getRecoveryStaffCandidates = async (
   id: string,
   page: { limit?: number; offset?: number } = {},

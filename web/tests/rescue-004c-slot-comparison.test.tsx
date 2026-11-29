@@ -245,6 +245,32 @@ describe('RESCUE-004/C StaffSlotComparison pure state & rendering', () => {
         scope,
       ),
     ).toEqual({ kind: 'stale' });
+    expect(
+      deriveStaffSlotComparisonRowState(
+        {
+          ...baseResult,
+          slots: [earliest],
+          resolvedScope: { ...fullScope, jobVersion: null },
+        },
+        scope,
+      ),
+    ).toEqual({ kind: 'stale' });
+    expect(
+      deriveStaffSlotComparisonRowState(
+        {
+          ...baseResult,
+          slots: [earliest],
+          versionConflict: true,
+        },
+        scope,
+      ),
+    ).toEqual({ kind: 'stale' });
+    expect(
+      deriveStaffSlotComparisonRowState(
+        { ...baseResult, slots: [earliest] },
+        { ...scope, jobVersion: 0 },
+      ),
+    ).toEqual({ kind: 'stale' });
   });
 
   it('renders no workload/risk/ranking claims and formats earliest slot using shared clock', async () => {
@@ -310,9 +336,12 @@ describe('RESCUE-004/C StaffSlotComparison pure state & rendering', () => {
     const currentRow = host.querySelector('[data-slot-comparison-role="current"]')!;
     const selectedRow = host.querySelector('[data-slot-comparison-role="selected"]')!;
     const statusRegion = host.querySelector('[data-slot-comparison-status="true"]')!;
+    const anchorNote = host.querySelector('[data-slot-comparison-anchor="true"]')!;
     expect(comparisonRoot.classList.contains('field-group')).toBe(true);
     expect(host.querySelector('dl.job-row-facts')).not.toBeNull();
     expect(host.querySelectorAll('h1, h2, h3, h4, h5, h6')).toHaveLength(0);
+    expect(anchorNote.textContent).toContain('En erken uygun saat önerisi');
+    expect(anchorNote.textContent).not.toContain('En erken uygun saat (');
     expect(currentRow.getAttribute('data-slot-comparison-state')).toBe('error');
     expect(currentRow.textContent).toContain('Yüklenemedi');
     expect(currentRow.textContent).not.toContain('En erken öneri');
@@ -320,8 +349,8 @@ describe('RESCUE-004/C StaffSlotComparison pure state & rendering', () => {
     expect(selectedRow.querySelector('time')?.getAttribute('dateTime')).toBe('2026-11-30T12:00:00.000Z');
     expect(selectedRow.textContent).not.toContain('En erken öneri');
     expect(statusRegion.getAttribute('role')).toBe('status');
-    expect(statusRegion.textContent).toContain('Seçilen personel Deniz Personel: en erken');
-    expect(statusRegion.textContent).toContain('uygun saatler yüklenemedi');
+    expect(statusRegion.textContent).toContain('Seçilen personel Deniz Personel: en erken öneri');
+    expect(statusRegion.textContent).toContain('uygun saat önerileri yüklenemedi');
     expect(host.querySelectorAll('button')).toHaveLength(0);
     expect(host.querySelectorAll('.surface-flat, .detail-summary')).toHaveLength(0);
   });
@@ -402,7 +431,7 @@ describe('RESCUE-004/C StaffSlotComparison pure state & rendering', () => {
             id: 'staff-1',
             name: 'Ayşe Personel',
             result: {
-              slots: [{ startsAt: '2026-12-01T09:00:00.000Z', endsAt: '2026-12-01T10:00:00.000Z' }],
+              slots: [{ startsAt: '2026-12-01T10:00:00.000Z', endsAt: '2026-12-01T11:00:00.000Z' }],
               searching: false,
               searched: true,
               error: null,
@@ -429,8 +458,11 @@ describe('RESCUE-004/C StaffSlotComparison pure state & rendering', () => {
     });
 
     expect(host.querySelector('[data-slot-comparison-status="true"]')).toBe(statusNode);
-    expect(statusNode.textContent).toContain('Mevcut sorumlu Ayşe Personel: en erken');
-    expect(statusNode.textContent).toContain('Seçilen personel Deniz Personel: uygun saat bulunamadı');
+    expect(host.querySelector('[data-slot-comparison-chip="empty"]')?.textContent?.trim()).toBe(
+      'Uygun saat önerisi bulunamadı',
+    );
+    expect(statusNode.textContent).toContain('Mevcut sorumlu Ayşe Personel: en erken öneri');
+    expect(statusNode.textContent).toContain('Seçilen personel Deniz Personel: uygun saat önerisi bulunamadı');
   });
 });
 
@@ -468,7 +500,14 @@ describe('RESCUE-004/C ManagerRecoveryDrawer comparison integration', () => {
 
   it('activates only with eligible active replacement Staff + valid schedule, shares anchor across chip selection, avoids duplicate current-staff request, and preserves PATCH', async () => {
     const job = makeJob();
-    const slotRequests: Array<{ assignedTo: string; scheduledAt: string; type: string; customerId: string; jobCardId: string | null }> = [];
+    const slotRequests: Array<{
+      assignedTo: string;
+      scheduledAt: string;
+      type: string;
+      customerId: string;
+      jobCardId: string | null;
+      expectedJobVersion?: number;
+    }> = [];
     const patchRequests: Array<Record<string, unknown>> = [];
     const onCommitted = vi.fn().mockResolvedValue(undefined);
 
@@ -490,9 +529,13 @@ describe('RESCUE-004/C ManagerRecoveryDrawer comparison integration', () => {
       if (method === 'POST' && url === '/api/job-cards/available-slots') {
         const body = JSON.parse(String(init?.body)) as (typeof slotRequests)[number];
         slotRequests.push(body);
+        const versionPayload = body.expectedJobVersion !== undefined
+          ? { jobVersion: body.expectedJobVersion }
+          : {};
         if (body.assignedTo === 'staff-1') {
           return json({
-            slots: [{ startsAt: '2026-12-01T09:00:00.000Z', endsAt: '2026-12-01T10:00:00.000Z' }],
+            slots: [{ startsAt: '2026-12-01T10:00:00.000Z', endsAt: '2026-12-01T11:00:00.000Z' }],
+            ...versionPayload,
           });
         }
         if (body.assignedTo === 'staff-2') {
@@ -501,10 +544,12 @@ describe('RESCUE-004/C ManagerRecoveryDrawer comparison integration', () => {
               { startsAt: '2026-11-30T13:00:00.000Z', endsAt: '2026-11-30T14:00:00.000Z' },
               { startsAt: '2026-11-30T15:00:00.000Z', endsAt: '2026-11-30T16:00:00.000Z' },
             ],
+            ...versionPayload,
           });
         }
         return json({
           slots: [{ startsAt: '2026-11-30T16:00:00.000Z', endsAt: '2026-11-30T17:00:00.000Z' }],
+          ...versionPayload,
         });
       }
       if (method === 'PATCH' && url === '/api/job-cards/job-1') {
@@ -583,6 +628,7 @@ describe('RESCUE-004/C ManagerRecoveryDrawer comparison integration', () => {
           assignedTo: 'staff-2',
           scheduledAt: expectedAnchorIso,
           jobCardId: 'job-1',
+          expectedJobVersion: 4,
         },
         {
           type: 'PRODUCT_DELIVERY',
@@ -590,6 +636,7 @@ describe('RESCUE-004/C ManagerRecoveryDrawer comparison integration', () => {
           assignedTo: 'staff-1',
           scheduledAt: expectedAnchorIso,
           jobCardId: 'job-1',
+          expectedJobVersion: 4,
         },
       ]),
     );
@@ -664,6 +711,121 @@ describe('RESCUE-004/C ManagerRecoveryDrawer comparison integration', () => {
     expect(onCommitted).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the server-confirmed shared anchor and issues no new current lookup after choosing a returned slot', async () => {
+    const job = makeJob();
+    const slotRequests: Array<{ assignedTo: string; scheduledAt: string; expectedJobVersion?: number }> = [];
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = withoutSaleCapability(String(input));
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.startsWith('/api/job-cards/job-1/recovery-staff-candidates')) {
+        return json({
+          jobCardId: 'job-1',
+          jobVersion: 4,
+          scheduledAt: FUTURE_START,
+          scheduledEndsAt: FUTURE_END,
+          items: [],
+          limit: 25,
+          offset: 0,
+          hasMore: false,
+        });
+      }
+      if (method === 'POST' && url === '/api/job-cards/available-slots') {
+        const body = JSON.parse(String(init?.body)) as {
+          assignedTo: string;
+          scheduledAt: string;
+          expectedJobVersion?: number;
+        };
+        slotRequests.push(body);
+        const receipt = body.expectedJobVersion !== undefined
+          ? { jobVersion: body.expectedJobVersion }
+          : {};
+        if (body.assignedTo === 'staff-2') {
+          return json({
+            slots: [
+              { startsAt: '2026-11-30T13:00:00.000Z', endsAt: '2026-11-30T14:00:00.000Z' },
+              { startsAt: '2026-11-30T15:00:00.000Z', endsAt: '2026-11-30T16:00:00.000Z' },
+            ],
+            ...receipt,
+          });
+        }
+        return json({
+          slots: [{ startsAt: '2026-11-30T12:00:00.000Z', endsAt: '2026-11-30T13:00:00.000Z' }],
+          ...receipt,
+        });
+      }
+      throw new Error(`Unexpected ${method} ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await act(async () => {
+      root.render(
+        <ManagerRecoverySection
+          job={job}
+          user={managerUser}
+          onCommitted={vi.fn().mockResolvedValue(undefined)}
+          onActionStart={vi.fn()}
+          onRefresh={vi.fn().mockResolvedValue(true)}
+          onUnknownOutcome={vi.fn()}
+          onReassigned={vi.fn()}
+          onChanged={vi.fn()}
+          loadStaffFn={vi.fn().mockResolvedValue(staffList)}
+        />,
+      );
+    });
+    await flushMicrotasks();
+
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await flushMicrotasks();
+    await act(async () => {
+      host.querySelector<HTMLInputElement>('input[value="REASSIGN_AND_RESCHEDULE"]')!.click();
+    });
+    await flushMicrotasks();
+
+    const staffSelect = host.querySelector<HTMLSelectElement>(
+      '[data-recovery-fields="REASSIGN_AND_RESCHEDULE"] select[name="assignedTo"]',
+    )!;
+    await act(async () => { setSelectValue(staffSelect, 'staff-2'); });
+    await flushMicrotasks();
+    await act(async () => { vi.advanceTimersByTime(250); });
+    await flushMicrotasks();
+
+    const originalAnchorIso = localDateTimeToIso(isoInstantToLocalDateTime(FUTURE_START));
+    expect(slotRequests).toHaveLength(2);
+    expect(slotRequests).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ assignedTo: 'staff-2', scheduledAt: originalAnchorIso, expectedJobVersion: 4 }),
+        expect.objectContaining({ assignedTo: 'staff-1', scheduledAt: originalAnchorIso, expectedJobVersion: 4 }),
+      ]),
+    );
+    expect(host.querySelector('[data-slot-comparison-role="current"]')?.getAttribute('data-slot-comparison-state')).toBe('ready');
+    expect(host.querySelector('[data-slot-comparison-role="selected"]')?.getAttribute('data-slot-comparison-state')).toBe('ready');
+
+    const anchorNode = host.querySelector('[data-slot-comparison-anchor="true"] time')!;
+    expect(anchorNode.getAttribute('dateTime')).toBe(originalAnchorIso);
+
+    // Choosing the earliest returned slot (13:00Z, not the requested anchor) must
+    // preserve the verified shared anchor: no re-query for either Staff.
+    const slotButtons = host.querySelectorAll<HTMLButtonElement>('[data-available-slot]');
+    expect(slotButtons).toHaveLength(2);
+    await act(async () => { slotButtons[0]!.click(); });
+    await flushMicrotasks();
+    await act(async () => { vi.advanceTimersByTime(300); });
+    await flushMicrotasks();
+
+    expect(slotRequests).toHaveLength(2);
+    expect(host.querySelector('[data-slot-comparison-anchor="true"] time')?.getAttribute('dateTime')).toBe(originalAnchorIso);
+    expect(
+      host.querySelector<HTMLInputElement>('[data-recovery-fields="REASSIGN_AND_RESCHEDULE"] input[name="scheduledAt"]')?.value,
+    ).toBe(isoInstantToLocalDateTime('2026-11-30T13:00:00.000Z'));
+    expect(host.querySelector('[data-slot-comparison-role="current"]')?.getAttribute('data-slot-comparison-state')).toBe('ready');
+    expect(host.querySelector('[data-slot-comparison-role="selected"]')?.getAttribute('data-slot-comparison-state')).toBe('ready');
+    expect(host.querySelector('[data-slot-comparison-status="true"]')?.textContent).toContain('en erken öneri');
+    expect(host.querySelector('[data-slot-comparison-status="true"]')?.textContent).not.toContain('eşleşmiyor');
+  });
+
   it('handles independent empty/error/unavailable states and discards stale assignee, time, and job responses', async () => {
     const job = makeJob();
     let resolveSlowStaff2: ((res: Response) => void) | undefined;
@@ -686,21 +848,34 @@ describe('RESCUE-004/C ManagerRecoveryDrawer comparison integration', () => {
         });
       }
       if (method === 'POST' && url === '/api/job-cards/available-slots') {
-        const body = JSON.parse(String(init?.body)) as { assignedTo: string; scheduledAt: string };
+        const body = JSON.parse(String(init?.body)) as {
+          assignedTo: string;
+          scheduledAt: string;
+          expectedJobVersion?: number;
+        };
+        const versionPayload = body.expectedJobVersion !== undefined
+          ? { jobVersion: body.expectedJobVersion }
+          : {};
         if (mode === 'stale-assignee') {
           if (body.assignedTo === 'staff-2') {
             return new Promise<Response>((resolve) => { resolveSlowStaff2 = resolve; });
           }
           if (body.assignedTo === 'staff-3') {
-            return json({ slots: [] });
+            return json({ slots: [], ...versionPayload });
           }
-          return json({ slots: [{ startsAt: '2026-12-01T10:00:00.000Z', endsAt: '2026-12-01T11:00:00.000Z' }] });
+          return json({
+            slots: [{ startsAt: '2026-12-01T10:00:00.000Z', endsAt: '2026-12-01T11:00:00.000Z' }],
+            ...versionPayload,
+          });
         }
         if (mode === 'stale-time') {
           if (body.assignedTo === 'staff-1' && body.scheduledAt === FUTURE_START) {
             return new Promise<Response>((resolve) => { resolveSlowStaff1Time1 = resolve; });
           }
-          return json({ slots: [{ startsAt: '2026-12-02T09:00:00.000Z', endsAt: '2026-12-02T10:00:00.000Z' }] });
+          return json({
+            slots: [{ startsAt: '2026-12-01T14:30:00.000Z', endsAt: '2026-12-01T15:30:00.000Z' }],
+            ...versionPayload,
+          });
         }
         if (body.assignedTo === 'staff-1') {
           return json({ code: 'NOT_FOUND', error: 'Bulunamadı' }, 404);
@@ -756,6 +931,7 @@ describe('RESCUE-004/C ManagerRecoveryDrawer comparison integration', () => {
     await act(async () => {
       resolveSlowStaff2?.(json({
         slots: [{ startsAt: '2026-11-30T11:30:00.000Z', endsAt: '2026-11-30T12:30:00.000Z' }],
+        jobVersion: 4,
       }));
     });
     await flushMicrotasks();
@@ -780,6 +956,7 @@ describe('RESCUE-004/C ManagerRecoveryDrawer comparison integration', () => {
     await act(async () => {
       resolveSlowStaff1Time1?.(json({
         slots: [{ startsAt: '2026-11-30T10:30:00.000Z', endsAt: '2026-11-30T11:30:00.000Z' }],
+        jobVersion: 4,
       }));
     });
     await flushMicrotasks();
@@ -797,5 +974,480 @@ describe('RESCUE-004/C ManagerRecoveryDrawer comparison integration', () => {
     await renderWithJob({ ...job, version: 5 });
     expect(host.querySelector('[data-recovery-slot-comparison="true"]')).toBeNull();
     expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain('İş başka bir işlemle güncellendi.');
+  });
+
+  it('invalidates both comparison sides and selectable suggestions on mixed-version race (both arrival orders) and recovers via shared reload', async () => {
+    let currentJob = makeJob({ version: 4 });
+    let phase: 'order1-ready-then-conflict' | 'order2-conflict-then-late-ready' | 'recovered-v5' =
+      'order1-ready-then-conflict';
+    let resolveCurrentOrder1: ((res: Response) => void) | undefined;
+    let resolveSelectedOrder2: ((res: Response) => void) | undefined;
+    const slotRequests: Array<{ assignedTo: string; expectedJobVersion?: number }> = [];
+    const patchRequests: Array<Record<string, unknown>> = [];
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = withoutSaleCapability(String(input));
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.startsWith('/api/job-cards/job-1/recovery-staff-candidates')) {
+        return json({
+          jobCardId: 'job-1',
+          jobVersion: currentJob.version,
+          scheduledAt: FUTURE_START,
+          scheduledEndsAt: FUTURE_END,
+          items: [],
+          limit: 25,
+          offset: 0,
+          hasMore: false,
+        });
+      }
+      if (method === 'POST' && url === '/api/job-cards/available-slots') {
+        const body = JSON.parse(String(init?.body)) as { assignedTo: string; expectedJobVersion?: number };
+        slotRequests.push(body);
+        if (phase === 'order1-ready-then-conflict') {
+          if (body.assignedTo === 'staff-2') {
+            return json({
+              slots: [{ startsAt: '2026-11-30T13:00:00.000Z', endsAt: '2026-11-30T14:00:00.000Z' }],
+              jobVersion: 4,
+            });
+          }
+          return new Promise<Response>((resolve) => { resolveCurrentOrder1 = resolve; });
+        }
+        if (phase === 'order2-conflict-then-late-ready') {
+          if (body.assignedTo === 'staff-1') {
+            return json({ code: 'VERSION_CONFLICT', error: 'JobCard güncellendi.' }, 409);
+          }
+          return new Promise<Response>((resolve) => { resolveSelectedOrder2 = resolve; });
+        }
+        return json({
+          slots: [{ startsAt: '2026-11-30T14:00:00.000Z', endsAt: '2026-11-30T15:00:00.000Z' }],
+          jobVersion: currentJob.version,
+        });
+      }
+      if (method === 'PATCH' && url === '/api/job-cards/job-1') {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        patchRequests.push(body);
+        return json({ ...currentJob, version: 6, assignedTo: String(body.assignedTo) });
+      }
+      throw new Error(`Unexpected ${method} ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const renderSection = async (jobProp: JobCard, onRefresh: () => Promise<boolean>) => {
+      await act(async () => {
+        root.render(
+          <ManagerRecoverySection
+            job={jobProp}
+            user={managerUser}
+            onCommitted={vi.fn().mockResolvedValue(undefined)}
+            onActionStart={vi.fn()}
+            onRefresh={onRefresh}
+            onUnknownOutcome={vi.fn()}
+            onReassigned={vi.fn()}
+            onChanged={vi.fn()}
+            loadStaffFn={vi.fn().mockResolvedValue(staffList)}
+          />,
+        );
+      });
+      await flushMicrotasks();
+    };
+
+    const onRefreshOrder1 = vi.fn(async () => {
+      currentJob = makeJob({ version: 5 });
+      phase = 'recovered-v5';
+      return true;
+    });
+
+    // Arrival order 1: selected returns 200 { slots, jobVersion: 4 } first, then current returns 409 VERSION_CONFLICT.
+    await renderSection(currentJob, onRefreshOrder1);
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await flushMicrotasks();
+    await act(async () => {
+      host.querySelector<HTMLInputElement>('input[value="REASSIGN_AND_RESCHEDULE"]')!.click();
+    });
+    await flushMicrotasks();
+
+    const staffSelect = () => host.querySelector<HTMLSelectElement>(
+      '[data-recovery-fields="REASSIGN_AND_RESCHEDULE"] select[name="assignedTo"]',
+    )!;
+    await act(async () => { setSelectValue(staffSelect(), 'staff-2'); });
+    await act(async () => { vi.advanceTimersByTime(250); });
+    await flushMicrotasks();
+
+    const statusNode = host.querySelector('[data-slot-comparison-status="true"]')!;
+    expect(host.querySelector('[data-slot-comparison-role="selected"]')?.getAttribute('data-slot-comparison-state')).toBe('ready');
+    expect(host.querySelector('[data-slot-comparison-role="current"]')?.getAttribute('data-slot-comparison-state')).toBe('loading');
+    expect(host.querySelectorAll('[data-available-slot]')).toHaveLength(1);
+
+    await act(async () => {
+      resolveCurrentOrder1?.(json({ code: 'VERSION_CONFLICT', error: 'JobCard güncellendi.' }, 409));
+    });
+    await flushMicrotasks();
+
+    expect(host.querySelector('[data-slot-comparison-status="true"]')).toBe(statusNode);
+    expect(host.querySelector('[data-slot-comparison-role="current"]')?.getAttribute('data-slot-comparison-state')).toBe('stale');
+    expect(host.querySelector('[data-slot-comparison-role="selected"]')?.getAttribute('data-slot-comparison-state')).toBe('stale');
+    expect(statusNode.textContent).toContain('öneri sonucu güncel seçimle eşleşmiyor');
+    expect(host.querySelectorAll('[data-available-slot]')).toHaveLength(0);
+    expect(host.querySelector<HTMLFieldSetElement>('.manager-recovery-fieldset')?.disabled).toBe(true);
+    expect(host.querySelector('[data-recovery-submit="true"]')).toBeNull();
+    expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain('İş başka bir işlemle güncellendi.');
+    expect(patchRequests).toHaveLength(0);
+
+    // Reload recovery via shared drawer button -> fetches/reopens at v5 and submits with expectedVersion: 5
+    const reloadBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('.manager-recovery-footer button'))
+      .find((btn) => btn.textContent?.includes('En güncel bilgileri yükle'))!;
+    expect(reloadBtn).toBeDefined();
+    await act(async () => { reloadBtn.click(); });
+    await flushMicrotasks();
+    expect(onRefreshOrder1).toHaveBeenCalledTimes(1);
+    await renderSection(currentJob, onRefreshOrder1);
+
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await flushMicrotasks();
+    await act(async () => {
+      host.querySelector<HTMLInputElement>('input[value="REASSIGN_AND_RESCHEDULE"]')!.click();
+    });
+    await flushMicrotasks();
+    await act(async () => { setSelectValue(staffSelect(), 'staff-2'); });
+    await act(async () => { vi.advanceTimersByTime(250); });
+    await flushMicrotasks();
+
+    expect(slotRequests.slice(-2)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ assignedTo: 'staff-2', expectedJobVersion: 5 }),
+        expect.objectContaining({ assignedTo: 'staff-1', expectedJobVersion: 5 }),
+      ]),
+    );
+    expect(host.querySelector('[data-slot-comparison-role="current"]')?.getAttribute('data-slot-comparison-state')).toBe('ready');
+    expect(host.querySelector('[data-slot-comparison-role="selected"]')?.getAttribute('data-slot-comparison-state')).toBe('ready');
+
+    const timeInput = host.querySelector<HTMLInputElement>(
+      '[data-recovery-fields="REASSIGN_AND_RESCHEDULE"] input[name="scheduledAt"]',
+    )!;
+    await act(async () => { setInputValue(timeInput, '2026-12-01T11:00'); });
+    await act(async () => { vi.advanceTimersByTime(250); });
+    await flushMicrotasks();
+    await act(async () => {
+      host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]')!.requestSubmit();
+    });
+    await flushMicrotasks();
+    expect(patchRequests).toHaveLength(1);
+    expect(patchRequests[0]?.expectedVersion).toBe(5);
+
+    // Arrival order 2: current returns 409 VERSION_CONFLICT first, then selected's late v4 200 arrives and is discarded.
+    currentJob = makeJob({ version: 4 });
+    phase = 'order2-conflict-then-late-ready';
+    const onRefreshOrder2 = vi.fn().mockResolvedValue(true);
+    await renderSection(currentJob, onRefreshOrder2);
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await flushMicrotasks();
+    await act(async () => {
+      host.querySelector<HTMLInputElement>('input[value="REASSIGN_AND_RESCHEDULE"]')!.click();
+    });
+    await flushMicrotasks();
+    await act(async () => { setSelectValue(staffSelect(), 'staff-2'); });
+    await act(async () => { vi.advanceTimersByTime(250); });
+    await flushMicrotasks();
+
+    expect(host.querySelector('[data-slot-comparison-role="current"]')?.getAttribute('data-slot-comparison-state')).toBe('stale');
+    expect(host.querySelector('[data-slot-comparison-role="selected"]')?.getAttribute('data-slot-comparison-state')).toBe('stale');
+
+    await act(async () => {
+      resolveSelectedOrder2?.(json({
+        slots: [{ startsAt: '2026-11-30T13:00:00.000Z', endsAt: '2026-11-30T14:00:00.000Z' }],
+        jobVersion: 4,
+      }));
+    });
+    await flushMicrotasks();
+
+    expect(host.querySelector('[data-slot-comparison-role="current"]')?.getAttribute('data-slot-comparison-state')).toBe('stale');
+    expect(host.querySelector('[data-slot-comparison-role="selected"]')?.getAttribute('data-slot-comparison-state')).toBe('stale');
+    expect(host.querySelectorAll('[data-available-slot]')).toHaveLength(0);
+    expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain('İş başka bir işlemle güncellendi.');
+    expect(patchRequests).toHaveLength(1);
+  });
+
+  it('invalidates both rows for absent/wrong receipts on either side and ignores late valid replies', async () => {
+    let currentJob = makeJob({ version: 4 });
+    let phase: 'missing-selected-late-current' | 'wrong-current-late-selected' =
+      'missing-selected-late-current';
+    let resolveLateCurrent: ((res: Response) => void) | undefined;
+    let resolveLateSelected: ((res: Response) => void) | undefined;
+    const slotRequests: Array<{ assignedTo: string; expectedJobVersion?: number }> = [];
+    const patchRequests: Array<Record<string, unknown>> = [];
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = withoutSaleCapability(String(input));
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.startsWith('/api/job-cards/job-1/recovery-staff-candidates')) {
+        return json({
+          jobCardId: 'job-1',
+          jobVersion: currentJob.version,
+          scheduledAt: FUTURE_START,
+          scheduledEndsAt: FUTURE_END,
+          items: [],
+          limit: 25,
+          offset: 0,
+          hasMore: false,
+        });
+      }
+      if (method === 'POST' && url === '/api/job-cards/available-slots') {
+        const body = JSON.parse(String(init?.body)) as { assignedTo: string; expectedJobVersion?: number };
+        slotRequests.push(body);
+        if (phase === 'missing-selected-late-current') {
+          if (body.assignedTo === 'staff-2') {
+            // Missing receipt on the selected side.
+            return json({
+              slots: [{ startsAt: '2026-11-30T13:00:00.000Z', endsAt: '2026-11-30T14:00:00.000Z' }],
+            });
+          }
+          return new Promise<Response>((resolve) => { resolveLateCurrent = resolve; });
+        }
+        if (body.assignedTo === 'staff-1') {
+          // Wrong receipt on the current side.
+          return json({
+            slots: [{ startsAt: '2026-12-01T10:00:00.000Z', endsAt: '2026-12-01T11:00:00.000Z' }],
+            jobVersion: 3,
+          });
+        }
+        return new Promise<Response>((resolve) => { resolveLateSelected = resolve; });
+      }
+      if (method === 'PATCH' && url === '/api/job-cards/job-1') {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        patchRequests.push(body);
+        return json({ ...currentJob, version: currentJob.version + 1, assignedTo: String(body.assignedTo) });
+      }
+      throw new Error(`Unexpected ${method} ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const renderSection = async (onRefresh: () => Promise<boolean>) => {
+      await act(async () => {
+        root.render(
+          <ManagerRecoverySection
+            job={currentJob}
+            user={managerUser}
+            onCommitted={vi.fn().mockResolvedValue(undefined)}
+            onActionStart={vi.fn()}
+            onRefresh={onRefresh}
+            onUnknownOutcome={vi.fn()}
+            onReassigned={vi.fn()}
+            onChanged={vi.fn()}
+            loadStaffFn={vi.fn().mockResolvedValue(staffList)}
+          />,
+        );
+      });
+      await flushMicrotasks();
+    };
+
+    const openComparison = async () => {
+      await act(async () => {
+        host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+      });
+      await flushMicrotasks();
+      await act(async () => {
+        host.querySelector<HTMLInputElement>('input[value="REASSIGN_AND_RESCHEDULE"]')!.click();
+      });
+      await flushMicrotasks();
+    };
+
+    const assertWholeComparisonStale = () => {
+      expect(host.querySelector('[data-slot-comparison-role="current"]')?.getAttribute('data-slot-comparison-state')).toBe('stale');
+      expect(host.querySelector('[data-slot-comparison-role="selected"]')?.getAttribute('data-slot-comparison-state')).toBe('stale');
+      expect(host.querySelectorAll('[data-available-slot]')).toHaveLength(0);
+      expect(host.querySelector<HTMLFieldSetElement>('.manager-recovery-fieldset')?.disabled).toBe(true);
+      expect(host.querySelector('[data-recovery-submit="true"]')).toBeNull();
+      expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain('İş başka bir işlemle güncellendi.');
+    };
+
+    // Phase 1: selected returns an absent receipt first; a late valid current
+    // reply must not resurrect a selectable row.
+    const onRefresh1 = vi.fn().mockResolvedValue(true);
+    await renderSection(onRefresh1);
+    await openComparison();
+    const staffSelect = () => host.querySelector<HTMLSelectElement>(
+      '[data-recovery-fields="REASSIGN_AND_RESCHEDULE"] select[name="assignedTo"]',
+    )!;
+    await act(async () => { setSelectValue(staffSelect(), 'staff-2'); });
+    await act(async () => { vi.advanceTimersByTime(250); });
+    await flushMicrotasks();
+    expect(slotRequests).toHaveLength(2);
+    assertWholeComparisonStale();
+    expect(
+      Array.from(host.querySelectorAll<HTMLButtonElement>('.manager-recovery-footer button'))
+        .some((btn) => btn.textContent?.includes('En güncel bilgileri yükle')),
+    ).toBe(true);
+
+    await act(async () => {
+      resolveLateCurrent?.(json({
+        slots: [{ startsAt: '2026-12-01T10:00:00.000Z', endsAt: '2026-12-01T11:00:00.000Z' }],
+        jobVersion: 4,
+      }));
+    });
+    await flushMicrotasks();
+    assertWholeComparisonStale();
+
+    const reloadBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('.manager-recovery-footer button'))
+      .find((btn) => btn.textContent?.includes('En güncel bilgileri yükle'))!;
+    await act(async () => { reloadBtn.click(); });
+    await flushMicrotasks();
+    expect(onRefresh1).toHaveBeenCalledTimes(1);
+    expect(patchRequests).toHaveLength(0);
+
+    // Phase 2: current returns a wrong receipt while the selected request is
+    // still in flight; its late valid reply must also stay stale.
+    currentJob = makeJob({ version: 4 });
+    phase = 'wrong-current-late-selected';
+    const onRefresh2 = vi.fn().mockResolvedValue(false);
+    await renderSection(onRefresh2);
+    await openComparison();
+    await act(async () => { setSelectValue(staffSelect(), 'staff-2'); });
+    await act(async () => { vi.advanceTimersByTime(250); });
+    await flushMicrotasks();
+    expect(slotRequests).toHaveLength(4);
+    assertWholeComparisonStale();
+
+    await act(async () => {
+      resolveLateSelected?.(json({
+        slots: [{ startsAt: '2026-11-30T13:00:00.000Z', endsAt: '2026-11-30T14:00:00.000Z' }],
+        jobVersion: 4,
+      }));
+    });
+    await flushMicrotasks();
+    assertWholeComparisonStale();
+    expect(patchRequests).toHaveLength(0);
+  });
+
+  it('fails closed on missing or wrong jobVersion receipts and preserves unversioned normal RESCHEDULE', async () => {
+    const job = makeJob({ version: 4 });
+    const slotRequests: Array<Record<string, unknown>> = [];
+    let receiptMode: 'missing-on-selected' | 'wrong-on-current-empty-on-selected' = 'missing-on-selected';
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = withoutSaleCapability(String(input));
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.startsWith('/api/job-cards/job-1/recovery-staff-candidates')) {
+        return json({
+          jobCardId: 'job-1',
+          jobVersion: 4,
+          scheduledAt: FUTURE_START,
+          scheduledEndsAt: FUTURE_END,
+          items: [],
+          limit: 25,
+          offset: 0,
+          hasMore: false,
+        });
+      }
+      if (method === 'POST' && url === '/api/job-cards/available-slots') {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        slotRequests.push(body);
+        if (body.expectedJobVersion === undefined) {
+          return json({
+            slots: [{ startsAt: '2026-11-30T12:00:00.000Z', endsAt: '2026-11-30T13:00:00.000Z' }],
+          });
+        }
+        if (receiptMode === 'missing-on-selected') {
+          if (body.assignedTo === 'staff-2') {
+            return json({
+              slots: [{ startsAt: '2026-11-30T13:00:00.000Z', endsAt: '2026-11-30T14:00:00.000Z' }],
+            });
+          }
+          return json({
+            slots: [{ startsAt: '2026-12-01T10:00:00.000Z', endsAt: '2026-12-01T11:00:00.000Z' }],
+            jobVersion: 4,
+          });
+        }
+        if (body.assignedTo === 'staff-1') {
+          return json({
+            slots: [{ startsAt: '2026-12-01T10:00:00.000Z', endsAt: '2026-12-01T11:00:00.000Z' }],
+            jobVersion: 3,
+          });
+        }
+        return json({ slots: [], jobVersion: 4 });
+      }
+      throw new Error(`Unexpected ${method} ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await act(async () => {
+      root.render(
+        <ManagerRecoverySection
+          job={job}
+          user={managerUser}
+          onCommitted={vi.fn().mockResolvedValue(undefined)}
+          onActionStart={vi.fn()}
+          onRefresh={vi.fn().mockResolvedValue(true)}
+          onUnknownOutcome={vi.fn()}
+          onReassigned={vi.fn()}
+          onChanged={vi.fn()}
+          loadStaffFn={vi.fn().mockResolvedValue(staffList)}
+        />,
+      );
+    });
+    await flushMicrotasks();
+
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await flushMicrotasks();
+
+    // Normal RESCHEDULE caller remains unversioned and accepts { slots } without jobVersion.
+    await act(async () => {
+      host.querySelector<HTMLInputElement>('input[value="RESCHEDULE"]')!.click();
+    });
+    await flushMicrotasks();
+    await act(async () => { vi.advanceTimersByTime(250); });
+    await flushMicrotasks();
+    expect(slotRequests).toHaveLength(1);
+    expect('expectedJobVersion' in slotRequests[0]!).toBe(false);
+    expect(host.querySelectorAll('[data-available-slot]')).toHaveLength(1);
+
+    // Switch to REASSIGN_AND_RESCHEDULE: missing jobVersion on selected fails closed (no chips, row stale).
+    await act(async () => {
+      host.querySelector<HTMLInputElement>('input[value="REASSIGN_AND_RESCHEDULE"]')!.click();
+    });
+    await flushMicrotasks();
+    const staffSelect = host.querySelector<HTMLSelectElement>(
+      '[data-recovery-fields="REASSIGN_AND_RESCHEDULE"] select[name="assignedTo"]',
+    )!;
+    await act(async () => { setSelectValue(staffSelect, 'staff-2'); });
+    await act(async () => { vi.advanceTimersByTime(250); });
+    await flushMicrotasks();
+
+    // A missing receipt fails the whole comparison closed: neither row may look valid.
+    expect(host.querySelector('[data-slot-comparison-role="selected"]')?.getAttribute('data-slot-comparison-state')).toBe('stale');
+    expect(host.querySelector('[data-slot-comparison-role="current"]')?.getAttribute('data-slot-comparison-state')).toBe('stale');
+    expect(host.querySelectorAll('[data-available-slot]')).toHaveLength(0);
+    expect(host.querySelector<HTMLFieldSetElement>('.manager-recovery-fieldset')?.disabled).toBe(true);
+    expect(host.querySelector('[data-recovery-submit="true"]')).toBeNull();
+    expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain('İş başka bir işlemle güncellendi.');
+    expect(
+      Array.from(host.querySelectorAll<HTMLButtonElement>('.manager-recovery-footer button'))
+        .some((btn) => btn.textContent?.includes('En güncel bilgileri yükle')),
+    ).toBe(true);
+
+    // Wrong jobVersion on current also invalidates both rows instead of leaving
+    // the selected side as a valid-looking empty result.
+    receiptMode = 'wrong-on-current-empty-on-selected';
+    const timeInput = host.querySelector<HTMLInputElement>(
+      '[data-recovery-fields="REASSIGN_AND_RESCHEDULE"] input[name="scheduledAt"]',
+    )!;
+    await act(async () => { setSelectValue(staffSelect, 'staff-3'); });
+    await act(async () => { setInputValue(timeInput, '2026-12-01T15:00'); });
+    await act(async () => { vi.advanceTimersByTime(250); });
+    await flushMicrotasks();
+
+    expect(host.querySelector('[data-slot-comparison-role="current"]')?.getAttribute('data-slot-comparison-state')).toBe('stale');
+    expect(host.querySelector('[data-slot-comparison-role="selected"]')?.getAttribute('data-slot-comparison-state')).toBe('stale');
+    expect(host.querySelector('[data-slot-comparison-chip="empty"]')).toBeNull();
+    expect(host.querySelectorAll('[data-available-slot]')).toHaveLength(0);
+    expect(host.querySelector<HTMLFieldSetElement>('.manager-recovery-fieldset')?.disabled).toBe(true);
+    expect(host.querySelector('[data-recovery-submit="true"]')).toBeNull();
   });
 });

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAvailableSlotSearch } from '../src/jobs/useAvailableSlotSearch';
 import { isoInstantToLocalDateTime, localDateTimeToIso } from '../src/jobs/scheduling';
+import { ApiError } from '../src/services/api';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -20,6 +21,7 @@ function Probe({
   start = '2026-08-16T10:00',
   jobCardId = null,
   jobVersion = null,
+  expectedJobVersion = null,
   preserveSlotsWhenAnchorMatches = true,
 }: {
   type?: 'SALES_MEETING' | 'PRODUCT_DELIVERY';
@@ -27,6 +29,7 @@ function Probe({
   start?: string;
   jobCardId?: string | null;
   jobVersion?: number | null;
+  expectedJobVersion?: number | null;
   preserveSlotsWhenAnchorMatches?: boolean;
 }) {
   const result = useAvailableSlotSearch({
@@ -36,6 +39,7 @@ function Probe({
     scheduledStartLocal: start,
     jobCardId,
     jobVersion,
+    expectedJobVersion,
     enabled: true,
     preserveSlotsWhenAnchorMatches,
   });
@@ -44,8 +48,11 @@ function Probe({
       data-state={result.searching ? 'searching' : 'ready'}
       data-count={result.slots.length}
       data-anchor-local={result.anchor?.scheduledStartLocal ?? ''}
+      data-anchor-version={result.anchor?.jobVersion == null ? '' : String(result.anchor.jobVersion)}
       data-resolved-at={result.resolvedScope?.scheduledAt ?? ''}
       data-resolved-version={result.resolvedScope?.jobVersion == null ? '' : String(result.resolvedScope.jobVersion)}
+      data-version-conflict={String(Boolean(result.versionConflict))}
+      data-has-error={String(Boolean(result.error))}
     />
   );
 }
@@ -269,5 +276,119 @@ describe('useAvailableSlotSearch', () => {
     await act(async () => { vi.advanceTimersByTime(250); });
     expect(jobs.findAvailableSlots).toHaveBeenCalledTimes(3);
     expect(container.querySelector('output')?.dataset.anchorLocal).toBe('');
+  });
+
+  it('confirms the anchor from the server receipt and invalidates the whole comparison on absent/wrong receipts or 409', async () => {
+    const slotA = { startsAt: '2026-08-17T10:00:00.000Z', endsAt: '2026-08-17T11:00:00.000Z' };
+    jobs.findAvailableSlots
+      .mockResolvedValueOnce({ slots: [slotA], jobVersion: 4 })
+      .mockResolvedValueOnce({ slots: [slotA], jobVersion: 4 })
+      .mockResolvedValueOnce({ slots: [slotA] })
+      .mockResolvedValueOnce({ slots: [slotA], jobVersion: 3 })
+      .mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'İş güncellendi.'))
+      .mockRejectedValueOnce(new ApiError(0, 'INVALID_RESPONSE', 'Yanıt geçersiz.'));
+
+    await act(async () => root.render(
+      <Probe jobCardId="job-1" jobVersion={4} expectedJobVersion={4} preserveSlotsWhenAnchorMatches={false} />,
+    ));
+    await act(async () => { vi.advanceTimersByTime(250); });
+    await act(async () => { await Promise.resolve(); });
+
+    expect(jobs.findAvailableSlots).toHaveBeenCalledWith({
+      type: 'SALES_MEETING',
+      customerId: 'customer-1',
+      assignedTo: 'staff-1',
+      scheduledAt: localDateTimeToIso('2026-08-16T10:00'),
+      jobCardId: 'job-1',
+      expectedJobVersion: 4,
+    });
+    expect(container.querySelector('output')?.dataset).toMatchObject({
+      state: 'ready',
+      count: '1',
+      anchorVersion: '4',
+      resolvedVersion: '4',
+      versionConflict: 'false',
+      hasError: 'false',
+    });
+
+    // A versioned search whose request scope carries no jobVersion still adopts
+    // the server-confirmed version on the anchor when the receipt arrives.
+    await act(async () => root.render(
+      <Probe
+        jobCardId="job-1"
+        jobVersion={null}
+        expectedJobVersion={4}
+        start="2026-08-16T10:30"
+        preserveSlotsWhenAnchorMatches={false}
+      />,
+    ));
+    await act(async () => { vi.advanceTimersByTime(250); });
+    await act(async () => { await Promise.resolve(); });
+    expect(container.querySelector('output')?.dataset).toMatchObject({
+      state: 'ready',
+      count: '1',
+      anchorVersion: '4',
+      resolvedVersion: '4',
+      versionConflict: 'false',
+      hasError: 'false',
+    });
+
+    // Missing jobVersion receipt fails the whole versioned comparison closed.
+    await act(async () => root.render(
+      <Probe jobCardId="job-1" jobVersion={4} expectedJobVersion={4} start="2026-08-16T11:00" preserveSlotsWhenAnchorMatches={false} />,
+    ));
+    await act(async () => { vi.advanceTimersByTime(250); });
+    await act(async () => { await Promise.resolve(); });
+    expect(container.querySelector('output')?.dataset).toMatchObject({
+      state: 'ready',
+      count: '0',
+      resolvedVersion: '',
+      versionConflict: 'true',
+      hasError: 'true',
+    });
+
+    // Mismatched jobVersion receipt fails the whole versioned comparison closed.
+    await act(async () => root.render(
+      <Probe jobCardId="job-1" jobVersion={4} expectedJobVersion={4} start="2026-08-16T12:00" preserveSlotsWhenAnchorMatches={false} />,
+    ));
+    await act(async () => { vi.advanceTimersByTime(250); });
+    await act(async () => { await Promise.resolve(); });
+    expect(container.querySelector('output')?.dataset).toMatchObject({
+      state: 'ready',
+      count: '0',
+      resolvedVersion: '',
+      versionConflict: 'true',
+      hasError: 'true',
+    });
+
+    // 409 VERSION_CONFLICT flags versionConflict and leaves resolvedScope unset.
+    await act(async () => root.render(
+      <Probe jobCardId="job-1" jobVersion={4} expectedJobVersion={4} start="2026-08-16T13:00" preserveSlotsWhenAnchorMatches={false} />,
+    ));
+    await act(async () => { vi.advanceTimersByTime(250); });
+    await act(async () => { await Promise.resolve(); });
+    expect(container.querySelector('output')?.dataset).toMatchObject({
+      state: 'ready',
+      count: '0',
+      resolvedVersion: '',
+      versionConflict: 'true',
+      hasError: 'true',
+    });
+
+    // An ordinary unversioned INVALID_RESPONSE stays row-local: it resolves the
+    // requested scope with an error and never claims a comparison conflict.
+    await act(async () => root.render(
+      <Probe jobCardId="job-1" jobVersion={4} start="2026-08-16T14:00" preserveSlotsWhenAnchorMatches={false} />,
+    ));
+    await act(async () => { vi.advanceTimersByTime(250); });
+    await act(async () => { await Promise.resolve(); });
+    expect(container.querySelector('output')?.dataset).toMatchObject({
+      state: 'ready',
+      count: '0',
+      anchorVersion: '4',
+      resolvedAt: localDateTimeToIso('2026-08-16T14:00'),
+      versionConflict: 'false',
+      hasError: 'true',
+    });
   });
 });

@@ -357,6 +357,71 @@ function requireMetric(condition, message) {
   if (!condition) issues.push(message);
 }
 
+const ISTANBUL_OFFSET_MS = 3 * 3_600_000;
+const JOB_011_DURATION_MS = 60 * 60_000;
+const JOB_011_HORIZON_DAYS = 7;
+
+function generateJob011SyntheticSlots(scheduledAtIso, blockers = []) {
+  const startsAtMs = Date.parse(scheduledAtIso);
+  const notBeforeMs = Date.parse(fixedClock);
+  const localAnchor = new Date(startsAtMs + ISTANBUL_OFFSET_MS);
+  const year = localAnchor.getUTCFullYear();
+  const month = localAnchor.getUTCMonth();
+  const day = localAnchor.getUTCDate();
+  const hour = localAnchor.getUTCHours();
+  const minute = localAnchor.getUTCMinutes();
+  const second = localAnchor.getUTCSeconds();
+
+  const touchesSunday = (startMs, endMs) => {
+    const startLocal = new Date(startMs + ISTANBUL_OFFSET_MS);
+    const endInclusiveLocal = new Date(endMs - 1 + ISTANBUL_OFFSET_MS);
+    return startLocal.getUTCDay() === 0 || endInclusiveLocal.getUTCDay() === 0;
+  };
+
+  const candidates = [];
+  const firstSameDayMinute = Math.max(480, Math.floor((hour * 60 + minute) / 30) * 30 + 30);
+  for (let m = firstSameDayMinute; m < 1140; m += 30) {
+    const cHour = Math.floor(m / 60);
+    const cMinute = m % 60;
+    const cStartMs = Date.UTC(year, month, day, cHour, cMinute, 0) - ISTANBUL_OFFSET_MS;
+    const cEndMs = cStartMs + JOB_011_DURATION_MS;
+    if (cStartMs <= startsAtMs || cStartMs <= notBeforeMs) continue;
+    const endLocal = new Date(cEndMs + ISTANBUL_OFFSET_MS);
+    const endMinute = endLocal.getUTCHours() * 60 + endLocal.getUTCMinutes();
+    if (
+      endLocal.getUTCFullYear() !== year
+      || endLocal.getUTCMonth() !== month
+      || endLocal.getUTCDate() !== day
+      || !(endMinute < 1140 || (endMinute === 1140 && endLocal.getUTCSeconds() === 0))
+    ) {
+      continue;
+    }
+    if (touchesSunday(cStartMs, cEndMs)) continue;
+    candidates.push({ startsAtMs: cStartMs, endsAtMs: cEndMs });
+  }
+
+  for (let d = 1; d <= JOB_011_HORIZON_DAYS; d += 1) {
+    const cStartMs = Date.UTC(year, month, day + d, hour, minute, second) - ISTANBUL_OFFSET_MS;
+    const cEndMs = cStartMs + JOB_011_DURATION_MS;
+    if (cStartMs <= notBeforeMs) continue;
+    if (touchesSunday(cStartMs, cEndMs)) continue;
+    candidates.push({ startsAtMs: cStartMs, endsAtMs: cEndMs });
+  }
+
+  const parsedBlockers = blockers.map((b) => ({
+    startsAtMs: Date.parse(b.startsAt),
+    endsAtMs: Date.parse(b.endsAt),
+  }));
+  return candidates
+    .filter((candidate) => !parsedBlockers.some(
+      (b) => b.startsAtMs < candidate.endsAtMs && candidate.startsAtMs < b.endsAtMs,
+    ))
+    .map((candidate) => ({
+      startsAt: new Date(candidate.startsAtMs).toISOString(),
+      endsAt: new Date(candidate.endsAtMs).toISOString(),
+    }));
+}
+
 async function openCase(browser, url, options) {
   const currentJob = buildScenarioJob(options.scenario ?? 'change-request');
   const context = await browser.newContext({
@@ -413,6 +478,34 @@ async function openCase(browser, url, options) {
       const slotBody = request.postDataJSON();
       availableSlotRequests.push(slotBody);
       const slotMode = options.slotComparisonMode ?? 'default';
+      const isVersioned = slotBody.expectedJobVersion !== undefined;
+      const finishVersioned = (slots) => {
+        if (!isVersioned) return send({ slots });
+        if (slotBody.jobCardId !== serverJob.id) {
+          return send({ code: 'JOB_CARD_NOT_FOUND', error: 'JobCard bulunamadı.' }, 404);
+        }
+        if (slotBody.expectedJobVersion !== serverJob.version) {
+          return send({ code: 'VERSION_CONFLICT', error: 'JobCard başka bir işlem tarafından güncellendi.' }, 409);
+        }
+        return send({ slots, jobVersion: serverJob.version });
+      };
+
+      const currentStaffFriBusy = [
+        { startsAt: '2026-11-27T12:30:00.000Z', endsAt: '2026-11-27T16:00:00.000Z' },
+      ];
+      const fullHorizonBlocked = [
+        { startsAt: '2026-11-26T00:00:00.000Z', endsAt: '2026-12-10T00:00:00.000Z' },
+      ];
+
+      if (slotMode === 'version-conflict' && slotComparisonGateArmed && slotBody.assignedTo === staff.id) {
+        currentSlotGatedCount += 1;
+        if (currentSlotGatedCount === 1) {
+          await currentSlotGate;
+          currentSlotGate = currentSlotPendingGate();
+          serverJob = { ...serverJob, version: serverJob.version + 1 };
+          return finishVersioned(generateJob011SyntheticSlots(slotBody.scheduledAt, currentStaffFriBusy));
+        }
+      }
       if (slotMode === 'loading-and-error' && slotComparisonGateArmed && slotBody.assignedTo === staff.id) {
         currentSlotGatedCount += 1;
         if (currentSlotGatedCount === 1) {
@@ -420,29 +513,21 @@ async function openCase(browser, url, options) {
           currentSlotGate = currentSlotPendingGate();
           return send({ code: 'INTERNAL_ERROR', error: 'Uygun saatler yüklenemedi.' }, 500);
         }
-        return send({
-          slots: [{ startsAt: '2026-11-28T07:00:00.000Z', endsAt: '2026-11-28T08:00:00.000Z' }],
-        });
+        return finishVersioned(generateJob011SyntheticSlots(slotBody.scheduledAt, currentStaffFriBusy));
       }
       if (slotMode === 'empty-replacement' && slotBody.assignedTo === backupSuccessor.id) {
-        return send({ slots: [] });
+        return finishVersioned(generateJob011SyntheticSlots(slotBody.scheduledAt, fullHorizonBlocked));
       }
-      if ((slotMode === 'distinct-staff' || slotMode === 'empty-replacement') && slotBody.assignedTo === staff.id) {
-        return send({
-          slots: [{ startsAt: '2026-11-28T07:00:00.000Z', endsAt: '2026-11-28T08:00:00.000Z' }],
-        });
+      if (
+        (slotMode === 'distinct-staff'
+          || slotMode === 'empty-replacement'
+          || slotMode === 'loading-and-error'
+          || slotMode === 'version-conflict')
+        && slotBody.assignedTo === staff.id
+      ) {
+        return finishVersioned(generateJob011SyntheticSlots(slotBody.scheduledAt, currentStaffFriBusy));
       }
-      if (slotMode === 'distinct-staff' || slotMode === 'empty-replacement' || slotMode === 'loading-and-error') {
-        return send({
-          slots: [
-            { startsAt: '2026-11-27T14:00:00.000Z', endsAt: '2026-11-27T15:00:00.000Z' },
-            { startsAt: '2026-11-27T15:30:00.000Z', endsAt: '2026-11-27T16:30:00.000Z' },
-          ],
-        });
-      }
-      return send({
-        slots: [{ startsAt: '2026-11-27T14:00:00.000Z', endsAt: '2026-11-27T15:00:00.000Z' }],
-      });
+      return finishVersioned(generateJob011SyntheticSlots(slotBody.scheduledAt));
     }
     if (method === 'GET' && path === jobPath + '/recovery-staff-candidates') {
       const limit = Number(parsedUrl.searchParams.get('limit') ?? '25');
@@ -1073,10 +1158,16 @@ async function drawerGeometry(page) {
           backgroundTransparent: comparisonStyle.backgroundColor === 'rgba(0, 0, 0, 0)',
           headingCount: comparisonEl.querySelectorAll('h1, h2, h3, h4, h5, h6').length,
           statusRegionMounted: Boolean(comparisonEl.querySelector('[data-slot-comparison-status="true"][role="status"]')),
+          anchorText: comparisonEl.querySelector('[data-slot-comparison-anchor="true"]')?.textContent?.trim() ?? '',
+          statusText: comparisonEl.querySelector('[data-slot-comparison-status="true"]')?.textContent?.trim() ?? '',
           listTag: comparisonListEl?.tagName ?? null,
           gridColumns: comparisonListStyle ? comparisonListStyle.gridTemplateColumns.trim().split(/\s+/).length : null,
           readyChipTexts,
           noRedundantReadyLabel: readyChipTexts.every((text) => !text.includes('En erken öneri')),
+          currentSlotDateTime:
+            comparisonEl.querySelector('[data-slot-comparison-role="current"] time')?.getAttribute('dateTime') ?? null,
+          currentSlotText:
+            comparisonEl.querySelector('[data-slot-comparison-role="current"] [data-slot-comparison-chip]')?.textContent?.trim() ?? '',
         }
       : null;
 
@@ -2061,6 +2152,9 @@ async function runDecisionInteractions(browser, url) {
       await comparison.locator('[data-slot-comparison-role="selected"]').getAttribute('data-slot-comparison-state'),
       'ready',
     );
+    const errorStatusText = await comparison.locator('[data-slot-comparison-status="true"]').textContent();
+    assert.equal(errorStatusText?.includes('en erken öneri'), true);
+    assert.equal(errorStatusText?.includes('uygun saat önerileri yüklenemedi'), true);
     assert.equal(await drawer.locator('[data-recovery-submit="true"]').isDisabled(), false);
     await capture(page, 'recovery-slot-comparison-error-390');
 
@@ -2082,8 +2176,8 @@ async function runDecisionInteractions(browser, url) {
     const comparisonRequestsBeforeChip = test.availableSlotRequests.length - slotsBeforeSelect;
     assert.equal(comparisonRequestsBeforeChip, 4);
 
-    // Selecting a slot chip updates transfer time WITHOUT firing extra /available-slots requests
-    await fields.getByRole('button', { name: /18:30–19:30/ }).click();
+    // Selecting a JOB-011 30-min grid slot chip (18:00-19:00) updates transfer time WITHOUT firing extra /available-slots requests
+    await fields.getByRole('button', { name: /18:00–19:00/ }).click();
     await page.waitForTimeout(350);
     assert.equal(test.availableSlotRequests.length - slotsBeforeSelect, comparisonRequestsBeforeChip);
 
@@ -2103,7 +2197,7 @@ async function runDecisionInteractions(browser, url) {
     assert.deepEqual(mutations[0].body, {
       expectedVersion: 4,
       assignedTo: successor.id,
-      scheduledAt: '2026-11-27T15:30:00.000Z',
+      scheduledAt: '2026-11-27T15:00:00.000Z',
     });
     assert.deepEqual(errors, []);
     assert.deepEqual(unexpected, []);
@@ -2142,14 +2236,24 @@ async function runDecisionInteractions(browser, url) {
     let comparisonRequests = test.availableSlotRequests.slice(slotsBeforeSelect);
     assert.equal(comparisonRequests.length, 2);
     assert.equal(comparisonRequests[0].scheduledAt, comparisonRequests[1].scheduledAt);
+    assert.equal(comparisonRequests[0].expectedJobVersion, 4);
+    assert.equal(comparisonRequests[1].expectedJobVersion, 4);
 
     // Switch to backupSuccessor (empty slots) on same anchor -> only 1 new request (no duplicate for staff.id!)
     await person.selectOption(backupSuccessor.id);
     await comparison.locator('[data-slot-comparison-role="selected"][data-slot-comparison-state="empty"]').waitFor();
+    assert.equal(
+      await comparison.locator('[data-slot-comparison-chip="empty"]').textContent(),
+      'Uygun saat önerisi bulunamadı',
+    );
+    const emptyStatusText = await comparison.locator('[data-slot-comparison-status="true"]').textContent();
+    assert.equal(emptyStatusText?.includes('en erken öneri'), true);
+    assert.equal(emptyStatusText?.includes('uygun saat önerisi bulunamadı'), true);
     comparisonRequests = test.availableSlotRequests.slice(slotsBeforeSelect);
     assert.equal(comparisonRequests.length, 3);
     assert.equal(comparisonRequests[2].assignedTo, backupSuccessor.id);
     assert.equal(comparisonRequests[2].scheduledAt, comparisonRequests[0].scheduledAt);
+    assert.equal(comparisonRequests[2].expectedJobVersion, 4);
     assert.equal(
       await comparison.locator('[data-slot-comparison-role="current"]').getAttribute('data-slot-comparison-state'),
       'ready',
@@ -2159,6 +2263,72 @@ async function runDecisionInteractions(browser, url) {
     results.slotComparisonNoDuplicateAndEmpty = {
       requests: comparisonRequests,
       emptyStateRendered: true,
+    };
+    await context.close();
+  }
+
+  // 15c. RESCUE-004/C version conflict proof: mixed-version race invalidates both sides & stale suggestions, recovers via shared reload
+  {
+    const test = await openCase(browser, url, {
+      width: 390,
+      height: 844,
+      scenario: 'assignment-reassign',
+      slotComparisonMode: 'version-conflict',
+    });
+    const { page, context, mutations, armSlotComparisonGate, releaseCurrentSlot, errors, unexpected } = test;
+    const drawer = await openDrawer(page);
+    await drawer.locator('[data-recovery-decision="REASSIGN_AND_RESCHEDULE"]').click();
+    const fields = drawer.locator('[data-recovery-fields="REASSIGN_AND_RESCHEDULE"]');
+    const person = fields.getByRole('combobox', { name: 'Yeni sorumlu personel' });
+    const comparison = fields.locator('[data-recovery-slot-comparison="true"]');
+
+    await person.waitFor();
+    const slotsBeforeSelect = test.availableSlotRequests.length;
+    armSlotComparisonGate();
+    await person.selectOption(successor.id);
+    await comparison.locator('[data-slot-comparison-role="selected"][data-slot-comparison-state="ready"]').waitFor();
+    assert.equal(await fields.locator('[data-available-slot]').count() > 0, true);
+
+    // Server advances to v5 before current-staff request finishes -> 409 VERSION_CONFLICT
+    releaseCurrentSlot();
+    await comparison.locator('[data-slot-comparison-role="current"][data-slot-comparison-state="stale"]').waitFor();
+    await comparison.locator('[data-slot-comparison-role="selected"][data-slot-comparison-state="stale"]').waitFor();
+    assert.equal(await fields.locator('[data-available-slot]').count(), 0);
+    assert.equal(await person.isDisabled(), true);
+    assert.equal(await fields.locator('.manager-recovery-fieldset').evaluate((el) => el.disabled), true);
+    await drawer.locator('[data-recovery-submit-error="true"]').getByText(/İş başka bir işlemle güncellendi\./).waitFor();
+    assert.equal(await drawer.locator('[data-recovery-submit="true"]').count(), 0);
+    const reloadBtn = drawer.getByRole('button', { name: 'En güncel bilgileri yükle' });
+    await reloadBtn.waitFor();
+    const reloadBox = await reloadBtn.boundingBox();
+    requireMetric(reloadBox && reloadBox.height >= 44 && reloadBox.width >= 44, 'slotComparison conflict reload button below 44 CSS px');
+    assert.equal(mutations.length, 0);
+    await comparison.scrollIntoViewIfNeeded();
+    await capture(page, 'recovery-slot-comparison-conflict-390');
+
+    // Shared reload closes stale drawer -> reopen at v5 -> sends expectedJobVersion: 5 cleanly
+    await reloadBtn.click();
+    await drawer.waitFor({ state: 'hidden' });
+    const refreshedDrawer = await openDrawer(page);
+    await refreshedDrawer.locator('[data-recovery-decision="REASSIGN_AND_RESCHEDULE"]').click();
+    const refreshedFields = refreshedDrawer.locator('[data-recovery-fields="REASSIGN_AND_RESCHEDULE"]');
+    await refreshedFields.getByRole('combobox', { name: 'Yeni sorumlu personel' }).selectOption(successor.id);
+    await refreshedFields.locator('[data-slot-comparison-role="current"][data-slot-comparison-state="ready"]').waitFor();
+    await refreshedFields.locator('[data-slot-comparison-role="selected"][data-slot-comparison-state="ready"]').waitFor();
+
+    const conflictRequests = test.availableSlotRequests.slice(slotsBeforeSelect);
+    assert.equal(conflictRequests.length, 4);
+    assert.equal(conflictRequests[0].expectedJobVersion, 4);
+    assert.equal(conflictRequests[1].expectedJobVersion, 4);
+    assert.equal(conflictRequests[2].expectedJobVersion, 5);
+    assert.equal(conflictRequests[3].expectedJobVersion, 5);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(unexpected, []);
+    results.slotComparisonVersionConflictProof = {
+      invalidatedBothSides: true,
+      clearedSelectableSuggestions: true,
+      sharedReloadRecoveredAtVersion5: true,
+      requests: conflictRequests,
     };
     await context.close();
   }
@@ -2444,6 +2614,8 @@ try {
       const comparisonSlotRequests = test.availableSlotRequests.slice(slotsBeforeSelect);
       assert.equal(comparisonSlotRequests.length, 2);
       assert.equal(comparisonSlotRequests[0].scheduledAt, comparisonSlotRequests[1].scheduledAt);
+      assert.equal(comparisonSlotRequests[0].expectedJobVersion, 4);
+      assert.equal(comparisonSlotRequests[1].expectedJobVersion, 4);
 
       const dGeom = await drawerGeometry(page);
       const dTargets = await overlayTargets(drawer);
@@ -2479,8 +2651,12 @@ try {
           && dGeom.slotComparison.backgroundTransparent
           && dGeom.slotComparison.headingCount === 0
           && dGeom.slotComparison.statusRegionMounted
-          && dGeom.slotComparison.noRedundantReadyLabel,
-        'slotComparison ' + sample.name + ': flattened layout / heading / label / status gate failed',
+          && dGeom.slotComparison.noRedundantReadyLabel
+          && dGeom.slotComparison.anchorText.startsWith('En erken uygun saat önerisi (aynı başlangıç:')
+          && dGeom.slotComparison.statusText.includes('en erken öneri')
+          && dGeom.slotComparison.currentSlotDateTime === '2026-11-28T13:30:00.000Z'
+          && dGeom.slotComparison.currentSlotText.includes('16:30–17:30'),
+        'slotComparison ' + sample.name + ': flattened layout / heading / label / JOB-011 / status gate failed',
       );
       requireMetric(
         footerReach.hitTargetOk && footerReach.inViewport,

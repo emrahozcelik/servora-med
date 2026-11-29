@@ -308,6 +308,9 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .secondary-button { border: 1px solid var(--rule); color: var(--ink); background: var(--paper); }
 .secondary-button:hover:not(:disabled) { background: var(--canvas); border-color: var(--border-control); }
 .secondary-button.btn-full { width: 100%; }
+.available-slots-notice {
+  min-width: 0;
+}
 .available-slots-strip-shell {
   position: relative;
   min-width: 0;
@@ -7522,6 +7525,7 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
 
 .manager-recovery-fieldset .field-group {
   gap: 0.5rem;
+  min-width: 0;
   margin-top: 0;
 }
 
@@ -7554,6 +7558,10 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
   margin-top: 0;
 }
 
+.manager-recovery-slot-comparison {
+  min-width: 0;
+}
+
 .manager-recovery-slot-comparison .form-help {
   margin: 0;
   font-variant-numeric: tabular-nums;
@@ -7562,6 +7570,10 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
 
 .manager-recovery-slot-comparison-list {
   grid-template-columns: minmax(0, 1fr);
+}
+
+.manager-recovery-slot-comparison-list > div {
+  min-width: 0;
 }
 
 .manager-recovery-slot-comparison-list dt {

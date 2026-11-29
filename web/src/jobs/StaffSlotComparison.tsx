@@ -30,14 +30,21 @@ export function deriveStaffSlotComparisonRowState(
   result: AvailableSlotSearchResult,
   expectedScope: StaffSlotComparisonExpectedScope & { assignedTo: string },
 ): StaffSlotComparisonRowState {
+  if (result.versionConflict) return { kind: 'stale' };
   if (result.searching) return { kind: 'loading' };
 
+  const validExpectedVersion =
+    typeof expectedScope.jobVersion === 'number'
+    && Number.isSafeInteger(expectedScope.jobVersion)
+    && expectedScope.jobVersion >= 1;
   const resolved = result.resolvedScope;
-  const scopeMatches = resolved !== null
+  const scopeMatches = validExpectedVersion
+    && resolved !== null
     && resolved.type === expectedScope.type
     && resolved.customerId === expectedScope.customerId
     && resolved.assignedTo === expectedScope.assignedTo
     && resolved.jobCardId === expectedScope.jobCardId
+    && resolved.jobVersion !== null
     && resolved.jobVersion === expectedScope.jobVersion
     && resolved.scheduledAt === expectedScope.scheduledAt;
 
@@ -72,7 +79,7 @@ function chipPresentation(state: StaffSlotComparisonRowState): {
       return {
         className: 'status-chip status-chip--waiting_approval',
         glyph: 'circle',
-        label: 'Uygun saat yok',
+        label: 'Uygun saat önerisi bulunamadı',
       };
     case 'stale':
       return {
@@ -119,20 +126,20 @@ function settledRowSummary(
     case 'loading':
       return null;
     case 'ready':
-      return formattedSlot ? `${roleLabel} ${staffName}: en erken ${formattedSlot}` : null;
+      return formattedSlot ? `${roleLabel} ${staffName}: en erken öneri ${formattedSlot}` : null;
     case 'empty':
-      return `${roleLabel} ${staffName}: uygun saat bulunamadı`;
+      return `${roleLabel} ${staffName}: uygun saat önerisi bulunamadı`;
     case 'error':
-      return `${roleLabel} ${staffName}: uygun saatler yüklenemedi`;
+      return `${roleLabel} ${staffName}: uygun saat önerileri yüklenemedi`;
     case 'unavailable':
-      return `${roleLabel} ${staffName}: uygun saat araması kullanılamıyor`;
+      return `${roleLabel} ${staffName}: uygun saat önerisi araması kullanılamıyor`;
     case 'stale':
-      return `${roleLabel} ${staffName}: arama sonucu güncel seçimle eşleşmiyor`;
+      return `${roleLabel} ${staffName}: öneri sonucu güncel seçimle eşleşmiyor`;
   }
 }
 
 /**
- * Advisory flattened comparison of the earliest canonical suggested slot on
+ * Advisory flattened comparison of the earliest returned slot suggestion on
  * the same schedule anchor for the current Staff and the selected replacement.
  */
 export function StaffSlotComparison({
@@ -141,6 +148,7 @@ export function StaffSlotComparison({
   expectedScope,
   currentStaff,
   selectedStaff,
+  conflictInvalidated = false,
 }: {
   anchorLocal: string;
   anchorIso: string;
@@ -155,28 +163,38 @@ export function StaffSlotComparison({
     name: string;
     result: AvailableSlotSearchResult;
   };
+  conflictInvalidated?: boolean;
 }) {
   const anchorId = useId();
   const anchorLabel = formatWheelDisplay('datetime', anchorLocal) || anchorLocal;
+  const anyConflict = Boolean(
+    conflictInvalidated
+    || currentStaff.result.versionConflict
+    || selectedStaff.result.versionConflict,
+  );
 
   const rows = [
     {
       role: 'current' as const,
       roleLabel: 'Mevcut sorumlu',
       staffName: currentStaff.name,
-      state: deriveStaffSlotComparisonRowState(currentStaff.result, {
-        ...expectedScope,
-        assignedTo: currentStaff.id,
-      }),
+      state: anyConflict
+        ? ({ kind: 'stale' } as const)
+        : deriveStaffSlotComparisonRowState(currentStaff.result, {
+            ...expectedScope,
+            assignedTo: currentStaff.id,
+          }),
     },
     {
       role: 'selected' as const,
       roleLabel: 'Seçilen personel',
       staffName: selectedStaff.name,
-      state: deriveStaffSlotComparisonRowState(selectedStaff.result, {
-        ...expectedScope,
-        assignedTo: selectedStaff.id,
-      }),
+      state: anyConflict
+        ? ({ kind: 'stale' } as const)
+        : deriveStaffSlotComparisonRowState(selectedStaff.result, {
+            ...expectedScope,
+            assignedTo: selectedStaff.id,
+          }),
     },
   ].map((row) => {
     const formattedSlot =
@@ -207,7 +225,7 @@ export function StaffSlotComparison({
         {statusAnnouncement}
       </p>
       <p className="form-help" id={anchorId} data-slot-comparison-anchor="true">
-        En erken uygun saat (aynı başlangıç: <time dateTime={anchorIso}>{anchorLabel}</time>)
+        En erken uygun saat önerisi (aynı başlangıç: <time dateTime={anchorIso}>{anchorLabel}</time>)
       </p>
       <dl
         className="job-row-facts manager-recovery-slot-comparison-list"

@@ -80,7 +80,10 @@ import {
   isoInstantToLocalDateTime,
   localDateTimeToIso,
 } from './scheduling';
-import { useAvailableSlotSearch } from './useAvailableSlotSearch';
+import {
+  useAvailableSlotSearch,
+  type AvailableSlotSearchScope,
+} from './useAvailableSlotSearch';
 
 type DrawerPanel =
   | 'closed'
@@ -104,6 +107,16 @@ type CandidateLoadState =
       loadingMore: boolean;
       loadMoreError: string | null;
     };
+type ComparisonConflictSnapshot = {
+  jobCardId: string;
+  jobVersion: number;
+  anchorLocal: string;
+  anchorIso: string;
+  currentStaffId: string;
+  currentStaffName: string;
+  selectedStaffId: string;
+  selectedStaffName: string;
+};
 
 const CANDIDATE_PAGE_SIZE = 25;
 
@@ -134,6 +147,24 @@ function isCandidateResponseFresh(
     return false;
   }
   return true;
+}
+
+/**
+ * A settled result may only preserve an earlier shared anchor when it was
+ * produced by the currently requested search scope. The server-confirmed
+ * version is compared separately; the request's own version label may still be
+ * null for a versioned comparison.
+ */
+function isSameSlotSearchRequest(
+  left: AvailableSlotSearchScope,
+  right: AvailableSlotSearchScope,
+): boolean {
+  return left.type === right.type
+    && left.customerId === right.customerId
+    && left.assignedTo === right.assignedTo
+    && left.jobCardId === right.jobCardId
+    && left.scheduledStartLocal === right.scheduledStartLocal
+    && left.scheduledAt === right.scheduledAt;
 }
 
 function isSelectUserInvalid(element: HTMLSelectElement, interacted: boolean): boolean {
@@ -313,6 +344,7 @@ export function ManagerRecoveryDrawer({
   const [submitError, setSubmitError] = useState('');
   const [validationFocusTick, setValidationFocusTick] = useState(0);
   const [refreshRequired, setRefreshRequired] = useState(false);
+  const [comparisonConflict, setComparisonConflict] = useState<ComparisonConflictSnapshot | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [pending, setPending] = useState(false);
 
@@ -363,6 +395,7 @@ export function ManagerRecoveryDrawer({
   useEffect(() => {
     if (!open) {
       candidateSeqRef.current += 1;
+      setComparisonConflict(null);
       setPanel('closed');
       return;
     }
@@ -421,6 +454,7 @@ export function ManagerRecoveryDrawer({
     setErrors({});
     setSubmitError('');
     setRefreshRequired(false);
+    setComparisonConflict(null);
     intentActionIdRef.current = null;
     setPanel('recovery');
     // Only re-initialize when opening transitions from false -> true.
@@ -739,6 +773,13 @@ export function ManagerRecoveryDrawer({
     && selectedTransferStaff !== null
     && validTransferLocal !== null;
 
+  const transferComparisonExpectedVersion =
+    reviewedJob.assignedTo
+    && selectedTransferStaff !== null
+    && selectedTransferStaff.user.id !== reviewedJob.assignedTo
+      ? reviewedJob.version
+      : null;
+
   const transferSlotSearch = useAvailableSlotSearch({
     type: intervalType ?? 'SALES_MEETING',
     customerId: reviewedJob.customerId,
@@ -746,16 +787,22 @@ export function ManagerRecoveryDrawer({
     scheduledStartLocal: validTransferLocal?.local ?? '',
     jobCardId: reviewedJob.id,
     jobVersion: reviewedJob.version,
+    expectedJobVersion: transferComparisonExpectedVersion,
     enabled: transferSlotSearchEnabled,
   });
 
   const matchesExistingTransferSlot =
     transferSlotSearchEnabled
+    && !transferSlotSearch.searching
+    && !transferSlotSearch.versionConflict
     && selectedTransferStaff !== null
-    && transferSlotSearch.anchor?.assignedTo === selectedTransferStaff.user.id
-    && transferSlotSearch.anchor.jobCardId === reviewedJob.id
-    && transferSlotSearch.anchor.jobVersion === reviewedJob.version
     && validTransferLocal !== null
+    && transferSlotSearch.resolvedScope !== null
+    && transferSlotSearch.anchor !== null
+    && transferSlotSearch.resolvedScope.assignedTo === selectedTransferStaff.user.id
+    && transferSlotSearch.resolvedScope.jobCardId === reviewedJob.id
+    && transferSlotSearch.resolvedScope.jobVersion === reviewedJob.version
+    && isSameSlotSearchRequest(transferSlotSearch.resolvedScope, transferSlotSearch.anchor)
     && transferSlotSearch.slots.some((slot) => {
       try {
         return isoInstantToLocalDateTime(slot.startsAt) === validTransferLocal.local;
@@ -789,9 +836,49 @@ export function ManagerRecoveryDrawer({
     scheduledStartLocal: comparisonAnchor?.local ?? '',
     jobCardId: reviewedJob.id,
     jobVersion: reviewedJob.version,
+    expectedJobVersion: canCompareTransferSlots ? reviewedJob.version : null,
     enabled: canCompareTransferSlots,
     preserveSlotsWhenAnchorMatches: false,
   });
+
+  useEffect(() => {
+    if (!formOpen || blocked || selectedDecision !== 'REASSIGN_AND_RESCHEDULE') return;
+    if (!transferSlotSearch.versionConflict && !currentStaffSlotSearch.versionConflict) return;
+    if (
+      comparisonAnchor
+      && selectedTransferStaff
+      && intervalType
+      && reviewedJob.customerId
+      && reviewedJob.assignedTo
+    ) {
+      setComparisonConflict({
+        jobCardId: reviewedJob.id,
+        jobVersion: reviewedJob.version,
+        anchorLocal: comparisonAnchor.local,
+        anchorIso: comparisonAnchor.iso,
+        currentStaffId: reviewedJob.assignedTo,
+        currentStaffName: reviewedJob.assignee.name,
+        selectedStaffId: selectedTransferStaff.user.id,
+        selectedStaffName: selectedTransferStaff.user.name,
+      });
+    }
+    setRefreshRequired(true);
+    setSubmitError(STALE_MESSAGE);
+  }, [
+    formOpen,
+    blocked,
+    selectedDecision,
+    transferSlotSearch.versionConflict,
+    currentStaffSlotSearch.versionConflict,
+    comparisonAnchor,
+    selectedTransferStaff,
+    intervalType,
+    reviewedJob.id,
+    reviewedJob.version,
+    reviewedJob.customerId,
+    reviewedJob.assignedTo,
+    reviewedJob.assignee.name,
+  ]);
 
   const candidateItems = candidateLoad.kind === 'ready' ? candidateLoad.items : [];
   const availableCandidates = candidateItems.filter((c) => c.availability === 'AVAILABLE');
@@ -918,6 +1005,7 @@ export function ManagerRecoveryDrawer({
     try {
       if (await onRefresh()) {
         setRefreshRequired(false);
+        setComparisonConflict(null);
         setPanel('closed');
         onClose();
       }
@@ -2229,41 +2317,78 @@ export function ManagerRecoveryDrawer({
                           </p>
                         )}
                       </div>
-                      <AvailableSlotsNotice
-                        {...transferSlotSearch}
-                        selectedStartLocal={transferLocal}
-                        onSelect={(slot) => {
-                          setTransferLocal(isoInstantToLocalDateTime(slot.startsAt));
-                          setAcknowledgement(undefined);
-                          setTransferReason('');
-                          setTransferReasonRequired(false);
-                          setErrors((prev) => ({ ...prev, scheduledAt: undefined }));
-                          setSubmitError('');
-                          clearIntentKey();
-                        }}
-                        disabled={pending || blocked}
-                      />
-                      {canCompareTransferSlots && comparisonAnchor && selectedTransferStaff && intervalType && reviewedJob.customerId && (
+                      {!blocked
+                        && !transferSlotSearch.versionConflict
+                        && !currentStaffSlotSearch.versionConflict
+                        && comparisonConflict === null && (
+                        <AvailableSlotsNotice
+                          {...transferSlotSearch}
+                          selectedStartLocal={transferLocal}
+                          onSelect={(slot) => {
+                            setTransferLocal(isoInstantToLocalDateTime(slot.startsAt));
+                            setAcknowledgement(undefined);
+                            setTransferReason('');
+                            setTransferReasonRequired(false);
+                            setErrors((prev) => ({ ...prev, scheduledAt: undefined }));
+                            setSubmitError('');
+                            clearIntentKey();
+                          }}
+                          disabled={pending || blocked}
+                        />
+                      )}
+                      {((canCompareTransferSlots && comparisonAnchor && selectedTransferStaff)
+                        || (comparisonConflict !== null
+                          && !stale
+                          && comparisonConflict.jobCardId === reviewedJob.id))
+                        && intervalType
+                        && reviewedJob.customerId && (
                         <StaffSlotComparison
-                          anchorLocal={comparisonAnchor.local}
-                          anchorIso={comparisonAnchor.iso}
+                          anchorLocal={
+                            comparisonConflict !== null && !stale
+                              ? comparisonConflict.anchorLocal
+                              : comparisonAnchor!.local
+                          }
+                          anchorIso={
+                            comparisonConflict !== null && !stale
+                              ? comparisonConflict.anchorIso
+                              : comparisonAnchor!.iso
+                          }
                           expectedScope={{
                             type: intervalType,
                             customerId: reviewedJob.customerId,
                             jobCardId: reviewedJob.id,
-                            jobVersion: reviewedJob.version,
-                            scheduledAt: comparisonAnchor.iso,
+                            jobVersion:
+                              comparisonConflict !== null && !stale
+                                ? comparisonConflict.jobVersion
+                                : reviewedJob.version,
+                            scheduledAt:
+                              comparisonConflict !== null && !stale
+                                ? comparisonConflict.anchorIso
+                                : comparisonAnchor!.iso,
                           }}
                           currentStaff={{
-                            id: reviewedJob.assignedTo,
-                            name: reviewedJob.assignee.name,
+                            id:
+                              comparisonConflict !== null && !stale
+                                ? comparisonConflict.currentStaffId
+                                : reviewedJob.assignedTo,
+                            name:
+                              comparisonConflict !== null && !stale
+                                ? comparisonConflict.currentStaffName
+                                : reviewedJob.assignee.name,
                             result: currentStaffSlotSearch,
                           }}
                           selectedStaff={{
-                            id: selectedTransferStaff.user.id,
-                            name: selectedTransferStaff.user.name,
+                            id:
+                              comparisonConflict !== null && !stale
+                                ? comparisonConflict.selectedStaffId
+                                : selectedTransferStaff!.user.id,
+                            name:
+                              comparisonConflict !== null && !stale
+                                ? comparisonConflict.selectedStaffName
+                                : selectedTransferStaff!.user.name,
                             result: transferSlotSearch,
                           }}
+                          conflictInvalidated={comparisonConflict !== null && !stale}
                         />
                       )}
                       {changeRequest && (
