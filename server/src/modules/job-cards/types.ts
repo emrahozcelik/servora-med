@@ -238,6 +238,27 @@ export type JobAssignmentOfferView = {
   proposalAcceptedAt: string | null;
 };
 
+/**
+ * RESCUE-004/D1: server-derived recovery timing facts carried by the job
+ * detail (and every detail-shaped response). Time only: `VALID` never means
+ * "may accept" — permissions, eligibility and occupancy keep their own
+ * authorities.
+ */
+export type JobRecoveryTiming = {
+  /** The single request instant the enclosing detail projection used. */
+  evaluatedAt: string;
+  /**
+   * A visible, pending JOB-012 proposal: `VALID` strictly before its proposed
+   * start, `EXPIRED` at or after it. `NONE` when there is no proposal, it was
+   * already accepted, or the viewer cannot see the answer.
+   */
+  proposalStatus: 'NONE' | 'VALID' | 'EXPIRED';
+  /** Planned start reached at `evaluatedAt` (inclusive), or null if absent. */
+  scheduledStartPassed: boolean | null;
+  /** Planned end reached at `evaluatedAt` (inclusive), or null if absent. */
+  scheduledEndPassed: boolean | null;
+};
+
 /** Latest offer fact carried by the list/board/follow-up projections. */
 export type JobAssignmentOfferSummary = {
   state: JobAssignmentOfferState;
@@ -918,6 +939,13 @@ export type JobCardDetail = Omit<
   followUpProposal: FollowUpProposal | null;
   /** JOB-010 release 2b: latest offer, an OPEN offer past its deadline is EXPIRED. */
   assignmentOffer: JobAssignmentOfferView | null;
+  /**
+   * RESCUE-004/D1: server-derived proposal expiry and appointment time facts,
+   * evaluated at the same request instant as the rest of this detail. An
+   * additive top-level member: previous bundles ignore top-level keys they do
+   * not parse, while `assignmentOffer` / `workflowContext` stay exact.
+   */
+  recoveryTiming: JobRecoveryTiming;
   /**
    * Slice 2 advisory comparison of the just-completed SUBMIT, present only
    * for explicitly opted-in readers (same reader gate as the SUBMIT

@@ -108,6 +108,18 @@ Response `200 { jobCardId, offerId, scheduledAt, scheduledEndsAt }`, where
 - Job detail `assignmentOffer` gains `proposedScheduledAt: string | null` and
   `proposedScheduledEndsAt: string | null` (derived interval), and
   `proposalAcceptedAt: string | null`. Same readers as today.
+- **RESCUE-004/D1 server timing.** The job detail and every detail-shaped
+  response (including 049 receipt replays) add one top-level
+  `recoveryTiming: { evaluatedAt: string; proposalStatus: 'NONE' | 'VALID' |
+  'EXPIRED'; scheduledStartPassed: boolean | null; scheduledEndPassed: boolean
+  | null }`, derived from the same request instant the detail already used (the
+  049 reservation instant on a replay). `VALID`/`EXPIRED` are time facts about
+  a visible, unconfirmed proposal: `VALID` strictly before
+  `proposedScheduledAt`, `EXPIRED` at or after it; `NONE` means no proposal, an
+  already accepted one, or one hidden from this viewer. Schedule boundaries are
+  inclusive, and a missing bound stays `null` (`START_ONLY`, unscheduled
+  historical jobs). The field changes no permission, eligibility, occupancy or
+  command precondition.
 - `ASSIGNMENT_DECISION` activity details gain `proposedScheduledAt: string |
   null`, under the same reader scope as `reasonCode` / `reasonText`
   (management and the answering Staff member; other Staff readers get `null`).

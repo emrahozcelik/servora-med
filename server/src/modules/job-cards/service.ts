@@ -94,9 +94,11 @@ import {
   assignmentProposedInterval,
   computeAcceptanceDueAt,
   decideAssignmentOfferOpen,
+  deriveRecoveryTiming,
   isAcceptanceOnTime,
   isAssignmentOfferEligible,
   isAssignmentOfferJobType,
+  isAssignmentProposalExpired,
   nextAssignmentOfferOpenedAt,
 } from './assignment-offer-policy.js';
 import {
@@ -5880,7 +5882,7 @@ export class JobCardService {
           throw notAvailable();
         }
         const proposedScheduledAt = latest.proposedScheduledAt.toISOString();
-        if (Date.parse(proposedScheduledAt) <= requestTime.valueOf()) {
+        if (isAssignmentProposalExpired(proposedScheduledAt, requestTime)) {
           throw new AppError(
             'ASSIGNMENT_PROPOSAL_EXPIRED',
             409,
@@ -9693,6 +9695,13 @@ export class JobCardService {
         proposedBy: persisted.proposer,
       };
     }
+    // JOB-010 release 2b: latest offer, EXPIRED at read time once its
+    // deadline passed. RESCUE-004/D1 derives the top-level timing facts from
+    // this same role-filtered view, so a hidden answer cannot leak through
+    // them.
+    const assignmentOffer = this.presentAssignmentOffer(
+      persisted.assignmentOffer, evaluatedAt, persisted, actor,
+    );
     return {
       ...job,
       workflowContext: {
@@ -9749,9 +9758,8 @@ export class JobCardService {
         },
       // JOB-010 release 2b: latest offer, EXPIRED at read time once its
       // deadline passed.
-      assignmentOffer: this.presentAssignmentOffer(
-        persisted.assignmentOffer, evaluatedAt, persisted, actor,
-      ),
+      assignmentOffer,
+      recoveryTiming: deriveRecoveryTiming(job, assignmentOffer, evaluatedAt),
     };
   }
 
