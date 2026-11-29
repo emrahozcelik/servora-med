@@ -4204,3 +4204,21 @@ restart, and a customer ADMIN must not be able to switch it.
 - Contract: [docs/features/messaging-module-registry.md](docs/features/messaging-module-registry.md).
 - No migration. Delivered as MSG-001 (runtime module) and MSG-002 (participant
   lifecycle), then MSG-003 acceptance on the real app run locally (no staging exists).
+
+## JOB-015 — Derived assignment recovery risk (RESCUE-004/D3A)
+
+- Date: 2026-11-29. Owner approved the revised risk policy and implementation direction.
+- Contract: [assignment-recovery-risk.md](docs/features/assignment-recovery-risk.md).
+
+Management-only, read-only, deterministic risk reasons use the same request instant as
+recoveryTiming. Applies only to NEW/ACCEPTED PRODUCT_DELIVERY and SALES_MEETING.
+Reuse JOB-010 60/10 minute thresholds and OVR-2 LATE_START boundary; no 24-hour
+threshold, score, persistence, worker, notifications, availability query or new status.
+Risk and recorded priority remain separate; quiet hours do not alter risk.
+UNKNOWN never masks verified WATCH/HIGH/CRITICAL. Source identities and the next
+strictly future reason transition are retained. STAFF receives no recoveryRisk key.
+Future RESCUE-005 SQL ordering: risk, relevant verified boundary (past clamped to now,
+unknown last), priority, decision wait age, stable ID. Shared TS/SQL rule predicates
+and PostgreSQL equivalence tests; current queue ownership/order remain unchanged until
+an explicit RESCUE-005 amendment. D3B owns presentation and canonical refresh.
+No amendment of SCH-001, OVR-6/7, REPORT-002 or existing action admission.

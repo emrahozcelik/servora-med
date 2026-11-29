@@ -1738,6 +1738,18 @@ precondition, and does not move the job lifecycle with the clock. The read still
 detail query and the one request instant; an earlier web bundle that omits or cannot parse
 the child keeps the D1 facts and fails closed for D2.
 
+JOB-015 adds an optional top-level `recoveryRisk` on detail-shaped responses for
+MANAGER/ADMIN only (omitted for STAFF), alongside unchanged recoveryTiming. Shape:
+`{ policyVersion: 1, evaluatedAt, nextEvaluationAt, overallLevel, reasons }`.
+Levels: CRITICAL, HIGH, WATCH, UNKNOWN, NORMAL, NOT_APPLICABLE. Reasons contain
+`{ code, level, source, sourceId, facts }`, with typed SCHEDULE, OFFER or CHANGE_REQUEST
+facts, including a nullable relevant boundaryAt. The exact vocabulary, facts and
+thresholds are in [assignment-recovery-risk.md](docs/features/assignment-recovery-risk.md).
+The evaluation instant is exactly recoveryTiming.evaluatedAt, including receipt reads.
+nextEvaluationAt is strictly future or null, and means the next clock-only reason
+transition, not a client-side calculation or guarantee of freshness. No new permissions,
+write, notification, list field, or queue ordering is introduced.
+
 For a job in the window in `NEW`/`ACCEPTED`, a Staff patch that changes `scheduledAt`,
 `scheduledEndsAt` or `dueDate` returns `403 CUSTOMER_TIME_MANAGEMENT_ONLY`.
 

@@ -1203,3 +1203,10 @@ assigned at 12:00 unless stated.
   endpoints in the release that adds them.
 - New env flag for the expiry worker, off by default; production activation is
   a separate, explicit step.
+
+### JOB-015 — Management recovery risk (RESCUE-004/D3A)
+
+See [assignment-recovery-risk.md](assignment-recovery-risk.md). The derived detail risk
+reuses this contract's effective expiry, acceptance lead and minimum window, with no
+changes to deadlines, occupancy, ownership, existing queue order or command admission.
+The future risk-first paginated queue requires a separate RESCUE-005 amendment.

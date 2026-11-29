@@ -1,3 +1,4 @@
+import type { JobRecoveryRisk } from './recovery-risk-policy.js';
 import type { UserRole } from '../auth/types.js';
 import type { JobActionLocationComparison } from './location-types.js';
 import type {
@@ -969,6 +970,8 @@ export type JobCardDetail = Omit<
    * not parse, while `assignmentOffer` / `workflowContext` stay exact.
    */
   recoveryTiming: JobRecoveryTiming;
+  /** JOB-015: management-only derived risk; omitted for Staff. */
+  recoveryRisk?: JobRecoveryRisk;
   /**
    * Slice 2 advisory comparison of the just-completed SUBMIT, present only
    * for explicitly opted-in readers (same reader gate as the SUBMIT
