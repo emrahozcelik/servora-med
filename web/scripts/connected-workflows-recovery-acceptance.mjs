@@ -895,6 +895,7 @@ function buildD3BRefreshCase() {
   );
   return {
     initialJob: withD3BRisk(refreshJob, initialRisk),
+    updatedJob: withD3BRisk(refreshJob, updatedRisk),
     initialRisk,
     updatedRisk,
     initialEvaluatedAt: initialRisk.evaluatedAt,
@@ -1117,6 +1118,11 @@ async function openCase(browser, url, options) {
   let jobDetailCallCount = 0;
   let candidateCallCount = 0;
   let jobDetailGateArmed = false;
+  // One-shot server failure for the next job-detail read. Armed by the caller
+  // at the moment the boundary refresh is due, so the opening canonical read
+  // is never the request that fails. The optional payload replaces the stored
+  // server job before the failure, so the retry observes the later snapshot.
+  let jobDetailFailureJob = null;
   let slotComparisonGateArmed = false;
   let currentSlotGatedCount = 0;
   let releasePending;
@@ -1159,6 +1165,20 @@ async function openCase(browser, url, options) {
         ? options.jobDetailPlan({ call: jobDetailCallCount, serverJob })
         : undefined;
       const seqEntry = planned ?? sequenced;
+      if (jobDetailFailureJob !== null) {
+        serverJob = structuredClone(jobDetailFailureJob);
+        jobDetailFailureJob = null;
+        jobDetailRequests.push({
+          call: jobDetailCallCount,
+          version: serverJob.version,
+          evaluatedAt: null,
+          proposalStatus: null,
+          riskLevel: null,
+          riskEvaluatedAt: null,
+          status: 500,
+        });
+        return send({ error: 'Güncel iş bilgileri alınamadı.' }, 500);
+      }
       const shouldGate = Boolean(seqEntry?.gate) || (jobDetailGateArmed && jobDetailCallCount > 1);
       if (shouldGate) {
         await currentJobDetailGate;
@@ -1763,6 +1783,7 @@ async function openCase(browser, url, options) {
     availableSlotRequests,
     release: () => releasePending?.(),
     armJobDetailGate: () => { jobDetailGateArmed = true; },
+    armJobDetailFailure: (nextJob) => { jobDetailFailureJob = structuredClone(nextJob); },
     releaseJobDetail: () => releaseJobDetail?.(),
     armSlotComparisonGate: () => { slotComparisonGateArmed = true; },
     releaseCurrentSlot: () => releaseCurrentSlot?.(),
@@ -4643,11 +4664,6 @@ try {
           height: 844,
           jobOverride: refreshCase.initialJob,
           browserClock: refreshCase.initialEvaluatedAt,
-          jobDetailPlan: ({ call }) => {
-            if (call === 3) return { status: 500 };
-            if (call === 4) return { gate: true, recoveryRisk: refreshCase.updatedRisk };
-            return undefined;
-          },
         });
         const { page, context } = test;
         const drawer = await openDrawer(page);
@@ -4661,6 +4677,9 @@ try {
           .inputValue();
         assert.equal(decisionBefore, 'REASSIGN_KEEP_TIME');
         const requestsBeforeRefresh = test.jobDetailRequests.length;
+        // The one-shot failure must belong to the timed boundary attempt, not
+        // to an arbitrary ordinal, so arm it after the drawer is settled.
+        test.armJobDetailFailure(refreshCase.updatedJob);
         await assertNoPollingStorm(page, test.jobDetailRequests, 1200);
 
         await waitForRiskState(page, ['stale', 'error']);
@@ -4684,6 +4703,7 @@ try {
         await capture(page, 'recovery-risk-refresh-stale-390');
         await assertNoPollingStorm(page, test.jobDetailRequests, 1200);
 
+        test.armJobDetailGate();
         await drawer.locator('[data-recovery-timing-refresh]').first().click();
         await drawer.locator('[data-recovery-canonical-state="pending"]').waitFor();
         await capture(page, 'recovery-risk-refresh-pending-390');
