@@ -19,11 +19,15 @@ function Probe({
   assignedTo = 'staff-1',
   start = '2026-08-16T10:00',
   jobCardId = null,
+  jobVersion = null,
+  preserveSlotsWhenAnchorMatches = true,
 }: {
   type?: 'SALES_MEETING' | 'PRODUCT_DELIVERY';
   assignedTo?: string;
   start?: string;
   jobCardId?: string | null;
+  jobVersion?: number | null;
+  preserveSlotsWhenAnchorMatches?: boolean;
 }) {
   const result = useAvailableSlotSearch({
     type,
@@ -31,9 +35,19 @@ function Probe({
     assignedTo,
     scheduledStartLocal: start,
     jobCardId,
+    jobVersion,
     enabled: true,
+    preserveSlotsWhenAnchorMatches,
   });
-  return <output data-state={result.searching ? 'searching' : 'ready'} data-count={result.slots.length} />;
+  return (
+    <output
+      data-state={result.searching ? 'searching' : 'ready'}
+      data-count={result.slots.length}
+      data-anchor-local={result.anchor?.scheduledStartLocal ?? ''}
+      data-resolved-at={result.resolvedScope?.scheduledAt ?? ''}
+      data-resolved-version={result.resolvedScope?.jobVersion == null ? '' : String(result.resolvedScope.jobVersion)}
+    />
+  );
 }
 
 describe('useAvailableSlotSearch', () => {
@@ -190,5 +204,70 @@ describe('useAvailableSlotSearch', () => {
     await act(async () => { await Promise.resolve(); });
 
     expect(jobs.findAvailableSlots).toHaveBeenCalledTimes(3);
+  });
+
+  it('re-queries when preserveSlotsWhenAnchorMatches is false and discards stale jobVersion responses', async () => {
+    const slotA = { startsAt: '2026-08-17T10:00:00.000Z', endsAt: '2026-08-17T11:00:00.000Z' };
+    let resolveVersion2: ((value: { slots: typeof slotA[] }) => void) | undefined;
+    let resolveVersion3: ((value: { slots: typeof slotA[] }) => void) | undefined;
+    jobs.findAvailableSlots
+      .mockResolvedValueOnce({ slots: [slotA] })
+      .mockReturnValueOnce(new Promise((resolve) => { resolveVersion2 = resolve; }))
+      .mockReturnValueOnce(new Promise((resolve) => { resolveVersion3 = resolve; }));
+
+    await act(async () => root.render(
+      <Probe jobCardId="job-1" jobVersion={2} preserveSlotsWhenAnchorMatches={false} />,
+    ));
+    await act(async () => { vi.advanceTimersByTime(250); });
+    await act(async () => { await Promise.resolve(); });
+
+    expect(jobs.findAvailableSlots).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('output')?.dataset).toMatchObject({
+      anchorLocal: '2026-08-16T10:00',
+      resolvedAt: localDateTimeToIso('2026-08-16T10:00'),
+      resolvedVersion: '2',
+    });
+
+    // Moving to slotA with preserveSlotsWhenAnchorMatches=false still re-queries on the new anchor.
+    await act(async () => root.render(
+      <Probe
+        jobCardId="job-1"
+        jobVersion={2}
+        start={isoInstantToLocalDateTime(slotA.startsAt)}
+        preserveSlotsWhenAnchorMatches={false}
+      />,
+    ));
+    await act(async () => { vi.advanceTimersByTime(250); });
+    expect(jobs.findAvailableSlots).toHaveBeenCalledTimes(2);
+
+    // Changing jobVersion discards the v2 in-flight promise.
+    await act(async () => root.render(
+      <Probe
+        jobCardId="job-1"
+        jobVersion={3}
+        start={isoInstantToLocalDateTime(slotA.startsAt)}
+        preserveSlotsWhenAnchorMatches={false}
+      />,
+    ));
+    await act(async () => { vi.advanceTimersByTime(250); });
+    expect(jobs.findAvailableSlots).toHaveBeenCalledTimes(3);
+
+    await act(async () => { resolveVersion2?.({ slots: [slotA] }); });
+    expect(container.querySelector('output')?.dataset.state).toBe('searching');
+
+    await act(async () => { resolveVersion3?.({ slots: [slotA] }); });
+    expect(container.querySelector('output')?.dataset).toMatchObject({
+      state: 'ready',
+      count: '1',
+      resolvedVersion: '3',
+    });
+
+    // Invalid calendar dates do not fire a request.
+    await act(async () => root.render(
+      <Probe jobCardId="job-1" jobVersion={3} start="2026-02-31T10:00" preserveSlotsWhenAnchorMatches={false} />,
+    ));
+    await act(async () => { vi.advanceTimersByTime(250); });
+    expect(jobs.findAvailableSlots).toHaveBeenCalledTimes(3);
+    expect(container.querySelector('output')?.dataset.anchorLocal).toBe('');
   });
 });

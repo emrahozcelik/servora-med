@@ -7554,6 +7554,26 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
   margin-top: 0;
 }
 
+.manager-recovery-slot-comparison .form-help {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.manager-recovery-slot-comparison-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.manager-recovery-slot-comparison-list dt {
+  overflow-wrap: anywhere;
+}
+
+.manager-recovery-slot-comparison-list .status-chip {
+  justify-self: start;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 .manager-recovery-preview {
   display: grid;
   gap: 0.5rem;
@@ -7651,6 +7671,10 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
     gap: 1.5rem;
     align-items: start;
+  }
+
+  .manager-recovery-slot-comparison-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

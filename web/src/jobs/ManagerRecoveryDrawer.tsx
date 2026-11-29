@@ -10,7 +10,7 @@ import { ResponsiveFormDrawer } from '../ui/antd/ResponsiveFormDrawer';
 import { counterState } from '../ui/counter-policy';
 import { SignalGlyph } from '../ui/signal-icons';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
-import { formatWheelDisplay } from '../ui/wheel-datetime';
+import { formatWheelDisplay, parseWheelValue } from '../ui/wheel-datetime';
 import { apiFieldError } from './api-field-error';
 import { assignmentWindowErrorMessage } from './assignment-window-errors';
 import {
@@ -18,12 +18,14 @@ import {
   filterEligibleTransferStaff,
   formatProposedInterval,
   formatRecoveryInstant,
+  formatScheduledSlotRange,
   hasManagementRecoveryOffer,
   plannedIntervalDurationMinutes,
   proposalAcceptErrorMessage,
   recoveryOfferHeadline,
 } from './assignment-transfer-helpers';
 import { AvailableSlotsNotice } from './AvailableSlotsNotice';
+import { StaffSlotComparison } from './StaffSlotComparison';
 import { CustomerSearchSelect } from './CustomerSearchSelect';
 import {
   EMPTY_FOLLOW_UP_CANCEL_CONTINUITY,
@@ -164,21 +166,10 @@ const STALE_MESSAGE =
 
 function formatContextSchedule(job: JobCard): string {
   if (!job.scheduledAt) return 'Planlanmadı';
-  const startDisplay = formatWheelDisplay('datetime', isoInstantToLocalDateTime(job.scheduledAt));
-  if (!job.scheduledEndsAt) return startDisplay;
-  const start = new Date(job.scheduledAt);
-  const end = new Date(job.scheduledEndsAt);
-  const sameDay =
-    start.getFullYear() === end.getFullYear()
-    && start.getMonth() === end.getMonth()
-    && start.getDate() === end.getDate();
-  const endDisplay = sameDay
-    ? new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' }).format(end)
-    : formatWheelDisplay('datetime', isoInstantToLocalDateTime(job.scheduledEndsAt));
-  const minutes = Math.round((end.valueOf() - start.valueOf()) / 60_000);
-  return minutes > 0
-    ? `${startDisplay}–${endDisplay} (${minutes} dk)`
-    : `${startDisplay}–${endDisplay}`;
+  const range = formatScheduledSlotRange(job.scheduledAt, job.scheduledEndsAt ?? null);
+  if (!job.scheduledEndsAt) return range;
+  const minutes = Math.round((Date.parse(job.scheduledEndsAt) - Date.parse(job.scheduledAt)) / 60_000);
+  return minutes > 0 ? `${range} (${minutes} dk)` : range;
 }
 
 function resolveFollowUpCancelContinuity(
@@ -709,12 +700,28 @@ export function ManagerRecoveryDrawer({
     ? isoInstantToLocalDateTime(reviewedJob.scheduledAt)
     : '';
 
+  const eligibleStaff = staffLoad.kind === 'ready' ? staffLoad.staff : [];
+  const selectedTransferStaff =
+    selectedDecision === 'REASSIGN_AND_RESCHEDULE' && staffLoad.kind === 'ready'
+      ? eligibleStaff.find((profile) => profile.user.id === transferStaffId) ?? null
+      : null;
+  const validTransferLocal = (() => {
+    const trimmed = transferLocal.trim();
+    if (!trimmed || parseWheelValue('datetime', trimmed) === null) return null;
+    try {
+      return { local: trimmed, iso: localDateTimeToIso(trimmed) };
+    } catch {
+      return null;
+    }
+  })();
+
   const rescheduleSlotSearch = useAvailableSlotSearch({
     type: intervalType ?? 'SALES_MEETING',
     customerId: reviewedJob.customerId,
     assignedTo: reviewedJob.assignedTo,
     scheduledStartLocal: rescheduleLocal,
     jobCardId: reviewedJob.id,
+    jobVersion: reviewedJob.version,
     enabled:
       formOpen
       && selectedDecision === 'RESCHEDULE'
@@ -723,22 +730,69 @@ export function ManagerRecoveryDrawer({
       && !blocked,
   });
 
+  const transferSlotSearchEnabled =
+    formOpen
+    && !blocked
+    && selectedDecision === 'REASSIGN_AND_RESCHEDULE'
+    && intervalType !== null
+    && Boolean(reviewedJob.customerId)
+    && selectedTransferStaff !== null
+    && validTransferLocal !== null;
+
   const transferSlotSearch = useAvailableSlotSearch({
     type: intervalType ?? 'SALES_MEETING',
     customerId: reviewedJob.customerId,
-    assignedTo: transferStaffId || null,
-    scheduledStartLocal: transferLocal,
+    assignedTo: selectedTransferStaff?.user.id ?? null,
+    scheduledStartLocal: validTransferLocal?.local ?? '',
     jobCardId: reviewedJob.id,
-    enabled:
-      formOpen
-      && selectedDecision === 'REASSIGN_AND_RESCHEDULE'
-      && intervalType !== null
-      && transferStaffId !== ''
-      && transferLocal !== ''
-      && !blocked,
+    jobVersion: reviewedJob.version,
+    enabled: transferSlotSearchEnabled,
   });
 
-  const eligibleStaff = staffLoad.kind === 'ready' ? staffLoad.staff : [];
+  const matchesExistingTransferSlot =
+    transferSlotSearchEnabled
+    && selectedTransferStaff !== null
+    && transferSlotSearch.anchor?.assignedTo === selectedTransferStaff.user.id
+    && transferSlotSearch.anchor.jobCardId === reviewedJob.id
+    && transferSlotSearch.anchor.jobVersion === reviewedJob.version
+    && validTransferLocal !== null
+    && transferSlotSearch.slots.some((slot) => {
+      try {
+        return isoInstantToLocalDateTime(slot.startsAt) === validTransferLocal.local;
+      } catch {
+        return false;
+      }
+    });
+
+  const comparisonAnchor = (() => {
+    if (!transferSlotSearchEnabled || validTransferLocal === null) return null;
+    if (matchesExistingTransferSlot && transferSlotSearch.anchor) {
+      return {
+        local: transferSlotSearch.anchor.scheduledStartLocal,
+        iso: transferSlotSearch.anchor.scheduledAt,
+      };
+    }
+    return validTransferLocal;
+  })();
+
+  const canCompareTransferSlots =
+    transferSlotSearchEnabled
+    && comparisonAnchor !== null
+    && Boolean(reviewedJob.assignedTo)
+    && selectedTransferStaff !== null
+    && selectedTransferStaff.user.id !== reviewedJob.assignedTo;
+
+  const currentStaffSlotSearch = useAvailableSlotSearch({
+    type: intervalType ?? 'SALES_MEETING',
+    customerId: reviewedJob.customerId,
+    assignedTo: reviewedJob.assignedTo || null,
+    scheduledStartLocal: comparisonAnchor?.local ?? '',
+    jobCardId: reviewedJob.id,
+    jobVersion: reviewedJob.version,
+    enabled: canCompareTransferSlots,
+    preserveSlotsWhenAnchorMatches: false,
+  });
+
   const candidateItems = candidateLoad.kind === 'ready' ? candidateLoad.items : [];
   const availableCandidates = candidateItems.filter((c) => c.availability === 'AVAILABLE');
   const conflictCandidates = candidateItems.filter((c) => c.availability === 'CALENDAR_CONFLICT');
@@ -2189,6 +2243,29 @@ export function ManagerRecoveryDrawer({
                         }}
                         disabled={pending || blocked}
                       />
+                      {canCompareTransferSlots && comparisonAnchor && selectedTransferStaff && intervalType && reviewedJob.customerId && (
+                        <StaffSlotComparison
+                          anchorLocal={comparisonAnchor.local}
+                          anchorIso={comparisonAnchor.iso}
+                          expectedScope={{
+                            type: intervalType,
+                            customerId: reviewedJob.customerId,
+                            jobCardId: reviewedJob.id,
+                            jobVersion: reviewedJob.version,
+                            scheduledAt: comparisonAnchor.iso,
+                          }}
+                          currentStaff={{
+                            id: reviewedJob.assignedTo,
+                            name: reviewedJob.assignee.name,
+                            result: currentStaffSlotSearch,
+                          }}
+                          selectedStaff={{
+                            id: selectedTransferStaff.user.id,
+                            name: selectedTransferStaff.user.name,
+                            result: transferSlotSearch,
+                          }}
+                        />
+                      )}
                       {changeRequest && (
                         <div className="form-checkbox-row">
                           <input
