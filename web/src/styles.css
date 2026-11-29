@@ -7525,6 +7525,35 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
   margin-top: 0;
 }
 
+.manager-recovery-fieldset select[aria-invalid="true"],
+.manager-recovery-fieldset input[aria-invalid="true"],
+.manager-recovery-fieldset textarea[aria-invalid="true"] {
+  border-color: var(--border-error-strong);
+}
+
+.manager-recovery-fieldset button {
+  min-height: var(--control-height);
+}
+
+.manager-recovery-fieldset button[aria-disabled="true"] {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.manager-recovery-fieldset .pagination-actions {
+  margin-top: 0.25rem;
+}
+
+.manager-recovery-candidate-retry {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+
+.manager-recovery-candidate-retry .field-error {
+  margin-top: 0;
+}
+
 .manager-recovery-preview {
   display: grid;
   gap: 0.5rem;
@@ -7595,6 +7624,11 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
   border-radius: var(--radius-control);
   background: var(--error-wash);
   overflow-wrap: anywhere;
+}
+
+.manager-recovery-error-summary svg {
+  flex: none;
+  margin-top: 0.15rem;
 }
 
 .manager-recovery-footer.review-buttons {

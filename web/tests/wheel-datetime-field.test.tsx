@@ -269,6 +269,8 @@ describe('compact wheel sheet', () => {
   });
 
   it('clamps an out-of-range stored value into min/max', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 10, 25, 10, 2, 30));
     resizeTo(390);
     await renderField({
       mode: 'datetime',
