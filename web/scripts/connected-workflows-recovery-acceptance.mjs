@@ -2864,7 +2864,9 @@ async function runDecisionInteractions(browser, url) {
     // certify a proposal fact until a read succeeds.
     await mSection.locator('[data-assignment-offer-proposal="EXPIRED"]').waitFor();
     await mSection.locator('[data-assignment-offer-proposal-expired="true"]').waitFor();
-    assert.equal(await mDrawer.locator('[data-assignment-offer-proposal]').count(), 0);
+    assert.equal(await mDrawer.locator('[data-assignment-offer-proposal="EXPIRED"]').count(), 0);
+    assert.equal(await mDrawer.locator('[data-assignment-offer-proposal-valid="true"]').count(), 0);
+    await mDrawer.locator('[data-assignment-offer-proposal="UNKNOWN"]').waitFor();
     // The last verified instant stays readable, but only as a snapshot.
     const mLastVerified = mDrawer.locator('[data-recovery-timing-evaluated-at="true"]');
     await mLastVerified.waitFor();
