@@ -986,9 +986,10 @@ export type RecoveryRiskRecommendation = {
  * JOB-015 / RESCUE-004/D3B: risk may refine the advisory recommendation but
  * never command admission. A verified same-time candidate is preferred over
  * unnecessary movement only while the original planned interval is still
- * ahead, the staff member did not ask to move/cancel, and no open change
- * request is waiting for its own decision. The manager's selected decision is
- * owned by the form and is never changed here.
+ * ahead and the baseline recommendation is a scheduling or transfer option.
+ * Staff time, correction and cancellation suggestions take precedence, as
+ * does an open change request. This function leaves the manager's selection
+ * to the form.
  */
 export function recommendRecoveryDecision(input: {
   options: readonly ManagerRecoveryDecisionOption[];
@@ -1006,16 +1007,16 @@ export function recommendRecoveryDecision(input: {
   if (input.risk.overallLevel === 'NOT_APPLICABLE') return base;
   if (!input.verifiedSameTimeCandidateAvailable) return base;
   if (!input.options.some((option) => option.id === 'REASSIGN_KEEP_TIME')) return base;
-  if (input.recommendedId === null
-    || input.recommendedId === 'CANCEL'
-    || input.recommendedId === 'ACKNOWLEDGED_ONLY'
-    || input.recommendedId === 'REJECT_CHANGE_REQUEST') {
+  if (input.recommendedId !== 'RESCHEDULE'
+    && input.recommendedId !== 'REASSIGN_AND_RESCHEDULE'
+    && input.recommendedId !== 'REASSIGN_KEEP_TIME') {
     return base;
   }
   // Keeping the original appointment is only "feasible" before it starts.
   if (input.appointmentStatus !== 'UPCOMING') return base;
   // Respect the Staff member's typed suggestion and the request reason.
   if (input.suggestedSolution === 'RESCHEDULE_SELF'
+    || input.suggestedSolution === 'CORRECT_DETAILS'
     || input.suggestedSolution === 'CANCEL_REQUEST') {
     return base;
   }

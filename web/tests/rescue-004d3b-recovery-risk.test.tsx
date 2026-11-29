@@ -400,11 +400,66 @@ describe('RESCUE-004/D3B risk-aware recommendation', () => {
     expect(result.note).toContain('zamanı değiştirmeden');
   });
 
-  it('does not override an accepted valid proposal or a staff reschedule suggestion', () => {
+  it.each([null, 'MANAGEMENT_DECIDES'] as const)(
+    'preserves a valid legacy time proposal on a declined offer with suggestion %s',
+    (suggestedSolution) => {
+      const job = makeJob({
+        assignmentOffer: makeOffer({ suggestedSolution }),
+        recoveryRisk: risk('WATCH', [declinedOfferReason()]),
+        recoveryTiming: {
+          evaluatedAt: EVALUATED_AT,
+          proposalStatus: 'VALID',
+          scheduledStartPassed: false,
+          scheduledEndPassed: false,
+        },
+      });
+      const plan = buildManagerRecoveryPlan({ job, presentation: present(job) });
+      expect(plan.recommendedId).toBe('ACCEPT_PROPOSED_TIME');
+      expect(plan.options.some((option) => option.id === 'REASSIGN_KEEP_TIME')).toBe(true);
+      expect(recommend({
+        options: plan.options,
+        recommendedId: plan.recommendedId,
+        risk: job.recoveryRisk,
+        appointmentStatus: plan.timing.appointmentStatus,
+        suggestedSolution,
+      })).toMatchObject({ recommendedId: 'ACCEPT_PROPOSED_TIME', sameTimeCandidatePreferred: false });
+    },
+  );
+
+  it.each([
+    ['SALES_MEETING', 'CORRECT'],
+    ['PRODUCT_DELIVERY', 'RESCHEDULE'],
+  ] as const)('respects a correction request on a declined %s offer', (type, expected) => {
+    const job = makeJob({
+      type,
+      assignmentOffer: makeOffer({
+        suggestedSolution: 'CORRECT_DETAILS',
+        closeReason: 'WRONG_PRODUCT',
+        proposedScheduledAt: null,
+        proposedScheduledEndsAt: null,
+      }),
+      recoveryRisk: risk('WATCH', [declinedOfferReason()]),
+    });
+    const plan = buildManagerRecoveryPlan({ job, presentation: present(job) });
+    expect(plan.recommendedId).toBe(expected);
+    expect(plan.options.some((option) => option.id === 'REASSIGN_KEEP_TIME')).toBe(true);
     expect(recommend({
-      recommendedId: 'ACCEPT_PROPOSED_TIME',
-      risk: risk('NORMAL', []),
-    }).recommendedId).toBe('ACCEPT_PROPOSED_TIME');
+      options: plan.options,
+      recommendedId: plan.recommendedId,
+      risk: job.recoveryRisk,
+      appointmentStatus: plan.timing.appointmentStatus,
+      suggestedSolution: 'CORRECT_DETAILS',
+    })).toMatchObject({ recommendedId: expected, sameTimeCandidatePreferred: false });
+  });
+
+  it('does not turn a renewed offer into a transfer suggestion', () => {
+    expect(recommend({ recommendedId: 'REOFFER' })).toMatchObject({
+      recommendedId: 'REOFFER',
+      sameTimeCandidatePreferred: false,
+    });
+  });
+
+  it('respects staff reschedule and cancellation suggestions', () => {
     expect(recommend({ suggestedSolution: 'RESCHEDULE_SELF' }).recommendedId).toBe('RESCHEDULE');
     expect(recommend({ suggestedSolution: 'CANCEL_REQUEST' }).recommendedId).toBe('RESCHEDULE');
   });

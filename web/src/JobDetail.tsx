@@ -4311,7 +4311,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   // boundary timer itself has not failed. The last verified risk stays
   // visible only with its explicit stale notice.
   const managerRiskRefresh = (recoveryRiskRefresh.stale || realtimeStale || committedStale !== null)
-    ? { ...recoveryRiskRefresh, stale: true }
+    ? {
+        ...recoveryRiskRefresh,
+        stale: true,
+        refreshing: recoveryRiskRefresh.refreshing || realtimeReloadPending,
+      }
     : recoveryRiskRefresh;
   const canTransfer = isManagementUser(user)
     && (detail.kind === 'SALES_MEETING' || detail.kind === 'PRODUCT_DELIVERY')

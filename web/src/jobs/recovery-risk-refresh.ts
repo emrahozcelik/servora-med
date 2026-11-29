@@ -36,7 +36,7 @@ export type RecoveryRiskRefreshView = {
    */
   trusted: boolean;
   nextEvaluationAt: string | null;
-  /** Manual path for a failed or same-boundary refresh. */
+  /** Manual canonical read, including risk with no scheduled boundary. */
   retry: () => void;
 };
 
@@ -353,9 +353,14 @@ export function useRecoveryRiskBoundaryRefresh(input: {
   }
 
   function retry() {
-    const episode = episodeRef.current;
-    if (!episode || inFlightRef.current !== null) return;
-    void tick('manual');
+    if (!enabled || episodeKey === null || inFlightRef.current !== null) return;
+    if (episodeRef.current !== null) {
+      void tick('manual');
+    } else {
+      // A realtime failure can make a snapshot stale even without a future
+      // boundary. The canonical detail loader owns pending and coalescing.
+      void refreshRef.current();
+    }
   }
 
   // One timer owner per canonical episode. Re-renders that keep the same

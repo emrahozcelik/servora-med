@@ -29,6 +29,7 @@ import type {
   RecoveryRiskReason,
 } from '../src/jobs/jobs-api';
 import type { CurrentUser, StaffMember } from '../src/services/api';
+import { RealtimeProvider } from '../src/realtime/RealtimeProvider';
 import { workflowContext, withoutSaleCapability } from './fixtures/job-workflow';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -245,7 +246,7 @@ function setNativeValue(element: HTMLInputElement | HTMLTextAreaElement, value: 
   element.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-describe('RESCUE-004/D3B receipt freshness', () => {
+describe('RESCUE-004/D3B canonical risk freshness', () => {
   let host: HTMLDivElement;
   let root: Root;
 
@@ -270,6 +271,114 @@ describe('RESCUE-004/D3B receipt freshness', () => {
     host.remove();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('reads canonical detail when retrying stale risk without a scheduled boundary', async () => {
+    const unscheduledTiming: JobRecoveryTiming = {
+      evaluatedAt: BEFORE_TIMING.evaluatedAt,
+      proposalStatus: 'NONE',
+      scheduledStartPassed: null,
+      scheduledEndPassed: null,
+    };
+    const unscheduledRisk: JobRecoveryRisk = {
+      policyVersion: 1,
+      evaluatedAt: unscheduledTiming.evaluatedAt,
+      nextEvaluationAt: null,
+      overallLevel: 'UNKNOWN',
+      reasons: [
+        ...(['MISSING_PLANNED_START', 'MISSING_PLANNED_END'] as const).map((code) => ({
+          code,
+          level: 'UNKNOWN' as const,
+          source: 'SCHEDULE' as const,
+          sourceId: 'job-1',
+          facts: { scheduledAt: null, scheduledEndsAt: null, boundaryAt: null },
+        })),
+        {
+          code: 'MISSING_OFFER',
+          level: 'UNKNOWN',
+          source: 'OFFER',
+          sourceId: null,
+          facts: { state: null, urgentReason: null, acceptanceDueAt: null, decisionSinceAt: null, boundaryAt: null },
+        },
+      ],
+    };
+    const before = makeJob({
+      scheduledAt: null,
+      scheduledEndsAt: null,
+      changeRequest: null,
+      recoveryTiming: unscheduledTiming,
+      recoveryRisk: unscheduledRisk,
+    });
+    const reviewedAt = CANONICAL_TIMING.evaluatedAt;
+    const after = {
+      ...before,
+      version: before.version + 1,
+      title: 'Güncel ziyaret ayrıntısı',
+      recoveryTiming: { ...unscheduledTiming, evaluatedAt: reviewedAt },
+      recoveryRisk: { ...unscheduledRisk, evaluatedAt: reviewedAt },
+    };
+    const source = Object.assign(new EventTarget(), { close: vi.fn() });
+    const retryRead = Promise.withResolvers<Response>();
+    const detailMethods: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = withoutSaleCapability(String(input));
+      const path = new URL(url, 'http://localhost').pathname;
+      const method = init?.method ?? 'GET';
+      if (path === '/api/job-cards/job-1') {
+        detailMethods.push(method);
+        if (detailMethods.length === 1) return json(before);
+        if (detailMethods.length === 2) return json({}, 500);
+        return retryRead.promise;
+      }
+      if (path === '/api/notifications/read-by-entity') return json({});
+      if (path.endsWith('/submission-lateness')) return json({ open: null });
+      return json(emptyPage);
+    }));
+
+    await act(async () => {
+      root.render(
+        <RealtimeProvider eventSourceFactory={() => source}>
+          <JobDetailScreen jobId="job-1" user={managerUser} onChanged={vi.fn()} />
+        </RealtimeProvider>,
+      );
+    });
+    await settle();
+    const state = () => host.querySelector('[data-recovery-risk-panel]')?.getAttribute('data-recovery-risk-state');
+    const button = () => host.querySelector<HTMLButtonElement>('[data-recovery-risk-refresh]');
+    expect(state()).toBe('current');
+    expect(host.querySelector('[data-recovery-risk-next-evaluation]')).toBeNull();
+
+    await act(async () => {
+      source.dispatchEvent(new MessageEvent('servora.change', {
+        data: JSON.stringify({
+          id: '1',
+          type: 'job.updated',
+          entity: { type: 'job-card', id: 'job-1' },
+          resourceKeys: ['job-detail:job-1'],
+          occurredAt: reviewedAt,
+        }),
+      }));
+    });
+    await settle();
+    expect(detailMethods).toEqual(['GET', 'GET']);
+    expect(state()).toBe('stale');
+    expect(button()?.disabled).toBe(false);
+
+    await act(async () => {
+      button()!.click();
+      button()!.click();
+    });
+    expect(detailMethods).toEqual(['GET', 'GET', 'GET']);
+    expect(button()?.disabled).toBe(true);
+    expect(button()?.getAttribute('aria-busy')).toBe('true');
+
+    await act(async () => retryRead.resolve(json(after)));
+    await settle();
+    expect(state()).toBe('current');
+    expect(button()).toBeNull();
+    expect(host.textContent).toContain(after.title);
+    expect(host.querySelector('[data-recovery-risk-next-evaluation]')).toBeNull();
+    expect(detailMethods).toEqual(['GET', 'GET', 'GET']);
   });
 
   it('does not display or schedule a historical receipt risk over the canonical read', async () => {
