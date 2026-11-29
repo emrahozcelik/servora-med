@@ -566,6 +566,16 @@ async function openCase(browser, url, options) {
         currentJobDetailGate = jobDetailPendingGate();
         jobDetailGateArmed = false;
       }
+      if (seqEntry?.status && seqEntry.status >= 400) {
+        jobDetailRequests.push({
+          call: jobDetailCallCount,
+          version: serverJob.version,
+          evaluatedAt: null,
+          proposalStatus: null,
+          status: seqEntry.status,
+        });
+        return send(seqEntry.errorBody ?? { error: 'Güncel iş bilgileri alınamadı.' }, seqEntry.status);
+      }
       let payload = serverJob;
       if (seqEntry) {
         const nextBase = {
@@ -1331,6 +1341,7 @@ async function drawerGeometry(page) {
       nestedPermanentCards,
       slotComparison,
       hasTimingRefresh: Boolean(form.querySelector('[data-recovery-timing-refresh]')),
+      timingEvaluatedAtDateTime: form.querySelector('[data-recovery-timing-evaluated-at]')?.getAttribute('datetime') ?? null,
       timingEvaluatedAtText: form.querySelector('[data-recovery-timing-evaluated-at]')?.textContent?.trim() ?? null,
       primaryFont: primaryBtn ? parseFloat(getComputedStyle(primaryBtn).fontSize) : null,
       radioRows,
@@ -1376,7 +1387,7 @@ async function openDrawer(page, { expectSubmitButton = true, waitForTimingSettle
   const drawer = page.locator('[data-servora-form-drawer] [role="dialog"]');
   await drawer.locator('[data-manager-recovery-form="true"]').waitFor();
   if (waitForTimingSettle) {
-    await drawer.locator('[data-recovery-timing-refresh][aria-busy="true"]').waitFor({ state: 'detached' });
+    await drawer.locator('[data-recovery-canonical-state="pending"]').waitFor({ state: 'detached' });
   }
   if (expectSubmitButton) {
     assert.equal(await drawer.locator('button[type="submit"]').count(), 1);
@@ -1395,10 +1406,11 @@ function formatIstanbulInstant(iso) {
 async function assertTimingEvaluatedAt(scope, expectedIso) {
   const container = scope.locator('[data-recovery-timing-evaluated-at]').first();
   await container.waitFor();
-  const timeEl = container.locator('time').first();
-  if ((await timeEl.count()) > 0) {
-    assert.equal(await timeEl.getAttribute('dateTime'), expectedIso);
-  }
+  const tagName = await container.evaluate((el) => el.tagName);
+  const timeEl = tagName === 'TIME' ? container : container.locator('time').first();
+  assert.equal(await timeEl.count(), 1, 'evaluatedAt must render a semantic <time> element');
+  assert.equal(await timeEl.getAttribute('datetime'), expectedIso);
+  assert.equal(await timeEl.isVisible(), true);
   const text = ((await container.textContent()) ?? '').trim();
   assert.ok(text.length > 0, 'evaluatedAt container must render visible text');
   const expectedDisplay = formatIstanbulInstant(expectedIso);
@@ -2346,13 +2358,16 @@ async function runDecisionInteractions(browser, url) {
 
     await comparison.locator('[data-slot-comparison-role="current"][data-slot-comparison-state="ready"]').waitFor();
     await comparison.locator('[data-slot-comparison-role="selected"][data-slot-comparison-state="ready"]').waitFor();
-    const comparisonRequestsBeforeChip = test.availableSlotRequests.length - slotsBeforeSelect;
+    const comparisonRequestsBeforeChip = test.availableSlotRequests
+      .slice(slotsBeforeSelect)
+      .filter((req) => req.expectedJobVersion !== undefined).length;
     assert.equal(comparisonRequestsBeforeChip, 4);
 
     // Selecting a JOB-011 30-min grid slot chip (18:00-19:00) updates transfer time WITHOUT firing extra /available-slots requests
+    const totalSlotsBeforeChip = test.availableSlotRequests.length;
     await fields.getByRole('button', { name: /18:00–19:00/ }).click();
     await page.waitForTimeout(350);
-    assert.equal(test.availableSlotRequests.length - slotsBeforeSelect, comparisonRequestsBeforeChip);
+    assert.equal(test.availableSlotRequests.length, totalSlotsBeforeChip);
 
     await drawer.locator('[data-recovery-submit="true"]').click();
     const pendingBtn = drawer.getByRole('button', { name: 'Kaydediliyor…' });
@@ -2406,7 +2421,9 @@ async function runDecisionInteractions(browser, url) {
     await person.selectOption(successor.id);
     await comparison.locator('[data-slot-comparison-role="current"][data-slot-comparison-state="ready"]').waitFor();
     await comparison.locator('[data-slot-comparison-role="selected"][data-slot-comparison-state="ready"]').waitFor();
-    let comparisonRequests = test.availableSlotRequests.slice(slotsBeforeSelect);
+    let comparisonRequests = test.availableSlotRequests
+      .slice(slotsBeforeSelect)
+      .filter((req) => req.expectedJobVersion !== undefined);
     assert.equal(comparisonRequests.length, 2);
     assert.equal(comparisonRequests[0].scheduledAt, comparisonRequests[1].scheduledAt);
     assert.equal(comparisonRequests[0].expectedJobVersion, 4);
@@ -2422,7 +2439,9 @@ async function runDecisionInteractions(browser, url) {
     const emptyStatusText = await comparison.locator('[data-slot-comparison-status="true"]').textContent();
     assert.equal(emptyStatusText?.includes('en erken öneri'), true);
     assert.equal(emptyStatusText?.includes('uygun saat önerisi bulunamadı'), true);
-    comparisonRequests = test.availableSlotRequests.slice(slotsBeforeSelect);
+    comparisonRequests = test.availableSlotRequests
+      .slice(slotsBeforeSelect)
+      .filter((req) => req.expectedJobVersion !== undefined);
     assert.equal(comparisonRequests.length, 3);
     assert.equal(comparisonRequests[2].assignedTo, backupSuccessor.id);
     assert.equal(comparisonRequests[2].scheduledAt, comparisonRequests[0].scheduledAt);
@@ -2489,7 +2508,9 @@ async function runDecisionInteractions(browser, url) {
     await refreshedFields.locator('[data-slot-comparison-role="current"][data-slot-comparison-state="ready"]').waitFor();
     await refreshedFields.locator('[data-slot-comparison-role="selected"][data-slot-comparison-state="ready"]').waitFor();
 
-    const conflictRequests = test.availableSlotRequests.slice(slotsBeforeSelect);
+    const conflictRequests = test.availableSlotRequests
+      .slice(slotsBeforeSelect)
+      .filter((req) => req.expectedJobVersion !== undefined);
     assert.equal(conflictRequests.length, 4);
     assert.equal(conflictRequests[0].expectedJobVersion, 4);
     assert.equal(conflictRequests[1].expectedJobVersion, 4);
@@ -2508,7 +2529,7 @@ async function runDecisionInteractions(browser, url) {
 
   // 16. RESCUE-004/D1 server-derived timing scenes: contradictory browser clocks, start/end boundaries, unknown legacy timing, fresh open/manual reload, monotonicity, and 409 reload
   {
-    // 16a. Contradictory future browser clock (2035) with server VALID + UPCOMING + last evaluation time
+    // 16a. Contradictory future browser clock (2035) with server VALID + UPCOMING + drawer Son değerlendirme
     const validFutureClockTest = await openCase(browser, url, {
       width: 390,
       height: 844,
@@ -2521,7 +2542,6 @@ async function runDecisionInteractions(browser, url) {
       .textContent();
     assert.ok(validSectionTiming?.includes('Planlanan zaman henüz gelmedi'));
     await validSection.locator('[data-assignment-offer-proposal="PENDING"]').waitFor();
-    await assertTimingEvaluatedAt(validSection, fixedClock);
     const validDrawer = await openDrawer(validFutureClockTest.page);
     await validDrawer.locator('[data-recovery-submit="true"]:not([disabled])').waitFor();
     assert.equal(await validDrawer.locator('input[type="radio"]:checked').inputValue(), 'ACCEPT_PROPOSED_TIME');
@@ -2535,7 +2555,7 @@ async function runDecisionInteractions(browser, url) {
     assert.deepEqual(validFutureClockTest.unexpected, []);
     await validFutureClockTest.context.close();
 
-    // 16b. Contradictory past browser clock (2020) with server EXPIRED + END_REACHED + last evaluation time
+    // 16b. Contradictory past browser clock (2020) with server EXPIRED + END_REACHED + drawer Son değerlendirme
     const expiredPastClockTest = await openCase(browser, url, {
       width: 390,
       height: 844,
@@ -2548,7 +2568,6 @@ async function runDecisionInteractions(browser, url) {
       .textContent();
     assert.ok(endReachedText?.includes('Planlanan bitiş saati geldi'));
     await expiredSection.locator('[data-assignment-offer-proposal="EXPIRED"]').waitFor();
-    await assertTimingEvaluatedAt(expiredSection, fixedClock);
     const expiredDrawer = await openDrawer(expiredPastClockTest.page);
     assert.equal(await expiredDrawer.locator('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]').count(), 0);
     assert.ok(
@@ -2636,7 +2655,7 @@ async function runDecisionInteractions(browser, url) {
       await unknownTest.context.close();
     }
 
-    // 16e. 409 ASSIGNMENT_PROPOSAL_EXPIRED after fresh canonical read on open -> En güncel bilgileri yükle -> EXPIRED
+    // 16e. 409 ASSIGNMENT_PROPOSAL_EXPIRED after fresh canonical read on open -> En güncel bilgileri yükle -> EXPIRED + reopen drawer Son değerlendirme
     const conflictReloadTest = await openCase(browser, url, {
       width: 390,
       height: 844,
@@ -2665,13 +2684,17 @@ async function runDecisionInteractions(browser, url) {
     const cSection = conflictReloadTest.page.locator('[data-manager-recovery="true"]');
     await cSection.locator('[data-assignment-offer-proposal="EXPIRED"]').waitFor();
     await cSection.locator('[data-assignment-offer-proposal-expired="true"]').waitFor();
-    await assertTimingEvaluatedAt(cSection, '2026-11-27T11:05:00.000Z');
     await capture(conflictReloadTest.page, 'recovery-timing-409-reloaded-expired-390');
+
+    const cReopenedDrawer = await openDrawer(conflictReloadTest.page);
+    assert.equal(await cReopenedDrawer.locator('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]').count(), 0);
+    await cReopenedDrawer.locator('[data-assignment-offer-proposal="EXPIRED"]').waitFor();
+    await assertTimingEvaluatedAt(cReopenedDrawer, '2026-11-27T11:05:00.000Z');
     assert.deepEqual(conflictReloadTest.errors, []);
     assert.deepEqual(conflictReloadTest.unexpected, []);
     await conflictReloadTest.context.close();
 
-    // 16f. Automatic canonical reload on open: pending blocks old VALID snapshot -> same-version EXPIRED invalidates -> explicit choice & draft preserved across manual refresh
+    // 16f. Automatic canonical reload on open: [data-recovery-canonical-state="pending"] blocks old VALID snapshot -> same-version EXPIRED invalidates & requires explicit choice
     const openReloadInvalidationTest = await openCase(browser, url, {
       width: 390,
       height: 844,
@@ -2680,11 +2703,12 @@ async function runDecisionInteractions(browser, url) {
       jobDetailSequence: [
         { evaluatedAt: fixedClock },
         { gate: true, evaluatedAt: '2026-11-27T11:05:00.000Z' },
-        { evaluatedAt: '2026-11-27T11:06:00.000Z' },
       ],
     });
     const getsBeforeOpenReload = openReloadInvalidationTest.jobDetailRequests.length;
     const invDrawer = await openDrawer(openReloadInvalidationTest.page, { waitForTimingSettle: false });
+    await invDrawer.locator('[data-recovery-canonical-state="pending"]').waitFor();
+    assert.equal(await invDrawer.locator('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]').count(), 0);
     assert.equal(
       await invDrawer.locator('[data-recovery-submit="true"]').isDisabled(),
       true,
@@ -2694,6 +2718,7 @@ async function runDecisionInteractions(browser, url) {
     await capture(openReloadInvalidationTest.page, 'recovery-timing-open-pending-390');
 
     openReloadInvalidationTest.releaseJobDetail();
+    await invDrawer.locator('[data-recovery-canonical-state="pending"]').waitFor({ state: 'detached' });
     await invDrawer.locator('[data-assignment-offer-proposal-expired="true"]').waitFor();
     assert.ok(
       openReloadInvalidationTest.jobDetailRequests.length > getsBeforeOpenReload,
@@ -2702,35 +2727,19 @@ async function runDecisionInteractions(browser, url) {
     assert.equal(await invDrawer.locator('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]').count(), 0);
     await invDrawer.locator('[data-assignment-offer-proposal="EXPIRED"]').waitFor();
     await assertTimingEvaluatedAt(invDrawer, '2026-11-27T11:05:00.000Z');
-    const checkedBeforeExplicit = await invDrawer
-      .locator('input[type="radio"][name="manager-recovery-decision"]:checked')
-      .evaluateAll((els) => els[0]?.value ?? null);
-    assert.notEqual(checkedBeforeExplicit, 'ACCEPT_PROPOSED_TIME');
+    await openReloadInvalidationTest.page.waitForFunction(
+      () => document.querySelectorAll('input[type="radio"][name="manager-recovery-decision"]:checked').length === 0,
+    );
+    await invDrawer.locator('[data-recovery-submit="true"]').click();
+    await invDrawer.locator('[data-recovery-submit-error="true"]').getByText('Devam etmek için bir karar seçin.').waitFor();
+    assert.equal(openReloadInvalidationTest.mutations.length, 0);
     await capture(openReloadInvalidationTest.page, 'recovery-timing-open-expired-invalidated-390');
 
-    // Explicit choice after invalidation + draft preservation across subsequent manual timing refresh
+    // Explicit choice after invalidation -> RESCHEDULE succeeds
     await invDrawer.locator('[data-recovery-decision="RESCHEDULE"]').click();
     const invFields = invDrawer.locator('[data-recovery-fields="RESCHEDULE"]');
     await invFields.waitFor();
     await invFields.getByRole('button', { name: /17:00–18:00/ }).click();
-    const invWheelTriggerTextBefore = (await invFields.locator('.wheel-field-trigger').first().textContent())?.trim() ?? '';
-
-    const getsBeforeDraftRefresh = openReloadInvalidationTest.jobDetailRequests.length;
-    const invRefreshBtn = invDrawer.locator('[data-recovery-timing-refresh]');
-    await invRefreshBtn.waitFor();
-    await invRefreshBtn.click();
-    await invDrawer.locator('[data-recovery-timing-refresh][aria-busy="true"]').waitFor({ state: 'detached' });
-    assert.equal(openReloadInvalidationTest.jobDetailRequests.length - getsBeforeDraftRefresh, 1);
-    await assertTimingEvaluatedAt(invDrawer, '2026-11-27T11:06:00.000Z');
-    assert.equal(
-      await invDrawer.locator('input[type="radio"][name="manager-recovery-decision"]:checked').inputValue(),
-      'RESCHEDULE',
-    );
-    assert.equal(
-      (await invFields.locator('.wheel-field-trigger').first().textContent())?.trim() ?? '',
-      invWheelTriggerTextBefore,
-    );
-
     await invDrawer.locator('[data-recovery-submit="true"]').click();
     await openReloadInvalidationTest.page
       .locator('[data-job-detail-section="feedback"]')
@@ -2747,7 +2756,7 @@ async function runDecisionInteractions(browser, url) {
     assert.deepEqual(openReloadInvalidationTest.unexpected, []);
     await openReloadInvalidationTest.context.close();
 
-    // 16g. UNKNOWN timing with actual manual reload [data-recovery-timing-refresh] -> pending -> VALID -> accept
+    // 16g. UNKNOWN timing with actual manual reload [data-recovery-timing-refresh] -> preserves draft -> pending disappears -> VALID -> explicit accept
     const unknownManualReloadTest = await openCase(browser, url, {
       width: 390,
       height: 844,
@@ -2773,17 +2782,33 @@ async function runDecisionInteractions(browser, url) {
       manualTimingBox && manualTimingBox.width >= 44 && manualTimingBox.height >= 44,
       '16g: [data-recovery-timing-refresh] below 44 CSS px',
     );
+
+    const uFields = uReloadDrawer.locator('[data-recovery-fields="RESCHEDULE"]');
+    await uFields.waitFor();
+    await uFields.getByRole('button', { name: /17:00–18:00/ }).click();
+    const uWheelTriggerTextBefore = (await uFields.locator('.wheel-field-trigger').first().textContent())?.trim() ?? '';
     await capture(unknownManualReloadTest.page, 'recovery-timing-unknown-refresh-ready-390');
 
     const getsBeforeManualUnknown = unknownManualReloadTest.jobDetailRequests.length;
     await manualTimingBtn.click();
+    await uReloadDrawer.locator('[data-recovery-canonical-state="pending"]').waitFor();
     assert.equal(await uReloadDrawer.locator('[data-recovery-submit="true"]').isDisabled(), true);
+    assert.equal(unknownManualReloadTest.mutations.length, 0);
     unknownManualReloadTest.releaseJobDetail();
 
+    await uReloadDrawer.locator('[data-recovery-canonical-state="pending"]').waitFor({ state: 'detached' });
     await uReloadDrawer.locator('[data-assignment-offer-proposal="PENDING"]').waitFor();
     assert.equal(await uReloadDrawer.locator('[data-assignment-offer-proposal-unknown="true"]').count(), 0);
     assert.equal(unknownManualReloadTest.jobDetailRequests.length - getsBeforeManualUnknown, 1);
     await assertTimingEvaluatedAt(uReloadDrawer, '2026-11-26T11:05:00.000Z');
+    assert.equal(
+      await uReloadDrawer.locator('input[type="radio"][name="manager-recovery-decision"]:checked').inputValue(),
+      'RESCHEDULE',
+    );
+    assert.equal(
+      (await uFields.locator('.wheel-field-trigger').first().textContent())?.trim() ?? '',
+      uWheelTriggerTextBefore,
+    );
     await uReloadDrawer.locator('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]').waitFor();
     await capture(unknownManualReloadTest.page, 'recovery-timing-unknown-reloaded-valid-390');
 
@@ -2800,28 +2825,30 @@ async function runDecisionInteractions(browser, url) {
     assert.deepEqual(unknownManualReloadTest.unexpected, []);
     await unknownManualReloadTest.context.close();
 
-    // 16h. Monotonicity: newer EXPIRED then older VALID must not win
+    // 16h. Monotonicity / out-of-order: newer EXPIRED detail on page then older VALID snapshot arrives on drawer open -> EXPIRED wins
     const monotonicTest = await openCase(browser, url, {
       width: 390,
       height: 844,
       scenario: 'assignment-proposal-valid',
       browserClock: '2035-01-01T00:00:00.000Z',
       jobDetailSequence: [
-        { evaluatedAt: fixedClock },
         { evaluatedAt: '2026-11-27T11:10:00.000Z' },
-        { evaluatedAt: '2026-11-26T11:02:00.000Z', persistToServer: false },
+        { gate: true, evaluatedAt: '2026-11-26T11:02:00.000Z', persistToServer: false },
       ],
     });
-    const mDrawer = await openDrawer(monotonicTest.page);
-    await mDrawer.locator('[data-assignment-offer-proposal="EXPIRED"]').waitFor();
-    await mDrawer.locator('[data-assignment-offer-proposal-expired="true"]').waitFor();
-    assert.equal(await mDrawer.locator('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]').count(), 0);
-    await assertTimingEvaluatedAt(mDrawer, '2026-11-27T11:10:00.000Z');
+    const mSection = monotonicTest.page.locator('[data-manager-recovery="true"]');
+    await mSection.locator('[data-assignment-offer-proposal="EXPIRED"]').waitFor();
+    await mSection.locator('[data-assignment-offer-proposal-expired="true"]').waitFor();
 
-    const getsBeforeOlderValid = monotonicTest.jobDetailRequests.length;
-    await mDrawer.locator('[data-recovery-timing-refresh]').first().click();
-    await mDrawer.locator('[data-recovery-timing-refresh][aria-busy="true"]').waitFor({ state: 'detached' });
-    assert.equal(monotonicTest.jobDetailRequests.length - getsBeforeOlderValid, 1);
+    const getsBeforeOlderOnOpen = monotonicTest.jobDetailRequests.length;
+    const mDrawer = await openDrawer(monotonicTest.page, { waitForTimingSettle: false });
+    await mDrawer.locator('[data-recovery-canonical-state="pending"]').waitFor();
+    assert.equal(await mDrawer.locator('[data-recovery-submit="true"]').isDisabled(), true);
+    assert.equal(monotonicTest.mutations.length, 0);
+
+    monotonicTest.releaseJobDetail();
+    await mDrawer.locator('[data-recovery-canonical-state="pending"]').waitFor({ state: 'detached' });
+    assert.equal(monotonicTest.jobDetailRequests.length - getsBeforeOlderOnOpen, 1);
     assert.equal(await mDrawer.locator('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]').count(), 0);
     await mDrawer.locator('[data-assignment-offer-proposal="EXPIRED"]').waitFor();
     await mDrawer.locator('[data-assignment-offer-proposal-expired="true"]').waitFor();
@@ -2831,15 +2858,64 @@ async function runDecisionInteractions(browser, url) {
     assert.deepEqual(monotonicTest.unexpected, []);
     await monotonicTest.context.close();
 
+    // 16i. Transient opening canonical read failure -> [data-recovery-canonical-state="error"] blocks submit -> retry via [data-recovery-timing-refresh] -> VALID
+    const openErrorRetryTest = await openCase(browser, url, {
+      width: 390,
+      height: 844,
+      scenario: 'assignment-proposal-valid',
+      jobDetailSequence: [
+        { evaluatedAt: fixedClock },
+        { status: 500 },
+        { gate: true, evaluatedAt: '2026-11-26T11:05:00.000Z' },
+      ],
+    });
+    const errDrawer = await openDrawer(openErrorRetryTest.page);
+    await errDrawer.locator('[data-recovery-canonical-state="error"]').waitFor();
+    await errDrawer.locator('[data-recovery-canonical-state="error"]').getByText(/Güncel iş bilgileri yüklenemedi/).waitFor();
+    assert.equal(await errDrawer.locator('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]').count(), 0);
+    assert.equal(await errDrawer.locator('[data-recovery-submit="true"]').isDisabled(), true);
+    assert.equal(openErrorRetryTest.mutations.length, 0);
+    const errRetryBtn = errDrawer.locator('[data-recovery-timing-refresh]').first();
+    await errRetryBtn.waitFor();
+    const errRetryBox = await errRetryBtn.boundingBox();
+    requireMetric(
+      errRetryBox && errRetryBox.width >= 44 && errRetryBox.height >= 44,
+      '16i: opening error retry [data-recovery-timing-refresh] below 44 CSS px',
+    );
+    await capture(openErrorRetryTest.page, 'recovery-timing-open-error-390');
+
+    const getsBeforeRetry = openErrorRetryTest.jobDetailRequests.length;
+    await errRetryBtn.click();
+    await errDrawer.locator('[data-recovery-canonical-state="pending"]').waitFor();
+    assert.equal(await errDrawer.locator('[data-recovery-submit="true"]').isDisabled(), true);
+    openErrorRetryTest.releaseJobDetail();
+
+    await errDrawer.locator('[data-recovery-canonical-state="pending"]').waitFor({ state: 'detached' });
+    await errDrawer.locator('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]').waitFor();
+    assert.equal(openErrorRetryTest.jobDetailRequests.length - getsBeforeRetry, 1);
+    await assertTimingEvaluatedAt(errDrawer, '2026-11-26T11:05:00.000Z');
+    await errDrawer.locator('[data-recovery-submit="true"]:not([disabled])').waitFor();
+    await errDrawer.locator('[data-recovery-submit="true"]').click();
+    await openErrorRetryTest.page
+      .locator('[data-job-detail-section="feedback"]')
+      .getByText('Önerilen zaman onaylandı; iş Ayşe Personel için kabul edildi.')
+      .waitFor();
+    assert.equal(openErrorRetryTest.mutations.length, 1);
+    assert.equal(openErrorRetryTest.mutations[0].type, 'ACCEPT_PROPOSAL');
+    assert.deepEqual(openErrorRetryTest.errors, []);
+    assert.deepEqual(openErrorRetryTest.unexpected, []);
+    await openErrorRetryTest.context.close();
+
     results.recoveryTimingD1 = {
       contradictoryFutureClockValid: true,
       contradictoryPastClockExpiredAndEndReached: true,
       startReachedVerifiedWithoutClaimingStarted: true,
       unknownLegacyMatrixChecked: true,
       proposal409AfterFreshReadAndReloadVerified: true,
-      openReloadPendingBlockedAndExpiredInvalidatedWithExplicitChoiceAndPreservation: true,
-      unknownManualRefreshToValidAndAccepted: true,
-      monotonicNewerExpiredBeatOlderValid: true,
+      openReloadPendingBlockedAndExpiredInvalidatedWithExplicitChoice: true,
+      unknownManualRefreshPreservedDraftToValidAndAccepted: true,
+      monotonicNewerExpiredBeatOlderValidOnOpen: true,
+      openingCanonicalErrorBlockedAndRetriedToValid: true,
     };
   }
 
