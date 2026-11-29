@@ -2908,11 +2908,14 @@ async function runDecisionInteractions(browser, url) {
     assert.equal(await mDrawer.locator('[data-recovery-timing-refresh="true"]').count(), 0);
     assert.equal(monotonicTest.mutations.length, 0);
     await capture(monotonicTest.page, 'recovery-timing-monotonic-expired-current-390');
-    // A settled current EXPIRED fact still requires an explicit decision.
-    await mDrawer.locator('[data-recovery-submit="true"]').click();
-    await mDrawer.locator('[data-recovery-submit-error="true"]')
-      .getByText('Devam etmek için bir karar seçin.')
-      .waitFor();
+    // A settled current EXPIRED fact never certifies an ACCEPT option. The
+    // initial already-eligible RESCHEDULE may stay selected through the timing
+    // retry, so this case asserts a stable decision scope instead of the
+    // no-selection rule that 16f owns; nothing is submitted here.
+    const mCheckedDecision = mDrawer.locator('input[type="radio"][name="manager-recovery-decision"]:checked');
+    if (await mCheckedDecision.count()) {
+      assert.equal(await mCheckedDecision.inputValue(), 'RESCHEDULE');
+    }
     assert.equal(monotonicTest.mutations.length, 0);
     assert.deepEqual(monotonicTest.errors, []);
     assert.deepEqual(monotonicTest.unexpected, []);
