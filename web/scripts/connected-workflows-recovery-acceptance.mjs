@@ -415,6 +415,49 @@ function buildScenarioJob(scenario = 'change-request') {
         },
         assignmentOffer: makeOffer({ suggestedSolution: 'REASSIGN' }),
       });
+    case 'appointment-start-zero':
+      return withRecoveryTiming({
+        ...baseJob,
+        status: 'NEW',
+        scheduledAt: fixedClock,
+        scheduledEndsAt: '2026-11-26T12:00:00.000Z',
+        changeRequest: null,
+        workflowContext: {
+          ...baseJob.workflowContext,
+          allowedActions: ['EDIT_JOB_FIELDS', 'VIEW_NOTES'],
+          lifecycle: { ...baseLifecycle, acceptedAt: null, acceptedBy: null },
+        },
+        assignmentOffer: makeOffer({ suggestedSolution: 'REASSIGN' }),
+      });
+    case 'appointment-end-zero':
+      return withRecoveryTiming({
+        ...baseJob,
+        status: 'NEW',
+        scheduledAt: '2026-11-26T10:00:00.000Z',
+        scheduledEndsAt: fixedClock,
+        changeRequest: null,
+        workflowContext: {
+          ...baseJob.workflowContext,
+          allowedActions: ['EDIT_JOB_FIELDS', 'VIEW_NOTES'],
+          lifecycle: { ...baseLifecycle, acceptedAt: null, acceptedBy: null },
+        },
+        assignmentOffer: makeOffer({ suggestedSolution: 'REASSIGN' }),
+      });
+    case 'end-only-zero':
+      return withRecoveryTiming({
+        ...baseJob,
+        type: 'PRODUCT_DELIVERY',
+        status: 'NEW',
+        scheduledAt: null,
+        scheduledEndsAt: fixedClock,
+        changeRequest: null,
+        workflowContext: {
+          ...baseJob.workflowContext,
+          allowedActions: ['EDIT_JOB_FIELDS', 'VIEW_NOTES'],
+          lifecycle: { ...baseLifecycle, acceptedAt: null, acceptedBy: null },
+        },
+        assignmentOffer: makeOffer({ suggestedSolution: 'REASSIGN' }),
+      });
     case 'offer-open-future':
       return withRecoveryTiming({
         ...baseJob,
@@ -3148,7 +3191,7 @@ async function runDecisionInteractions(browser, url) {
     for (const sample of [
       { name: 'offer-open-future', expectSign: 'remaining', expectText: '30 dakika kaldı', capture: 'recovery-durations-offer-open' },
       { name: 'offer-expired-past', expectSign: 'elapsed', expectText: '1 saat geçti', capture: 'recovery-durations-offer-expired-past' },
-      { name: 'offer-expired-zero', expectSign: 'boundary', expectText: 'sınır geldi', capture: 'recovery-durations-offer-expired-zero' },
+      { name: 'offer-expired-zero', expectSign: 'boundary', expectText: 'doldu', expectRowCopy: 'Yanıt süresi doldu', capture: 'recovery-durations-offer-expired-zero' },
     ]) {
       const offerTest = await openCase(browser, url, { width: 390, height: 844, scenario: sample.name });
       assert.equal(
@@ -3165,6 +3208,15 @@ async function runDecisionInteractions(browser, url) {
       await delta.waitFor();
       await delta.evaluate((node) => node.scrollIntoView({ block: 'center' }));
       assert.equal((await delta.textContent())?.trim(), sample.expectText);
+      if (sample.expectRowCopy) {
+        // The normal offer row's dt already names the subject, so the exact
+        // zero value is only "doldu"; together the row reads the requested
+        // copy without repeating "Yanıt süresi".
+        const deltaRow = delta.locator('xpath=ancestor::div[1]');
+        assert.equal((await deltaRow.locator('dt').innerText()).trim(), 'Yanıt süresi');
+        const rowCopy = `${(await deltaRow.locator('dt').innerText()).trim()} ${(await delta.innerText()).trim()}`;
+        assert.equal(rowCopy, sample.expectRowCopy);
+      }
       const offerEval = offerTest.page.locator('[data-assignment-offer-evaluated-at="true"]');
       assert.equal(await offerEval.getAttribute('datetime'), fixedClock);
       await capture(offerTest.page, `${sample.capture}-390`);
@@ -3172,6 +3224,92 @@ async function runDecisionInteractions(browser, url) {
       assert.deepEqual(offerTest.unexpected, []);
       await offerTest.context.close();
     }
+
+    // 16j-2. Exact-zero planned bounds: the contextual sentence is announced
+    // once, by the D1 chip that owns it, and the shared row keeps the remaining
+    // independent bound.
+    for (const sample of [
+      {
+        name: 'appointment-start-zero',
+        capture: 'recovery-durations-start-zero',
+        chipStatus: 'START_REACHED',
+        chipCopy: 'Planlanan başlangıç saati geldi',
+        startDelta: null,
+        endDelta: ['remaining', 'Planlanan bitiş: 1 saat kaldı'],
+      },
+      {
+        name: 'appointment-end-zero',
+        capture: 'recovery-durations-end-zero',
+        chipStatus: 'END_REACHED',
+        chipCopy: 'Planlanan bitiş saati geldi',
+        startDelta: ['elapsed', 'Planlanan başlangıç: 1 saat geçti'],
+        endDelta: null,
+      },
+    ]) {
+      const zeroTest = await openCase(browser, url, { width: 390, height: 844, scenario: sample.name });
+      const zeroSection = zeroTest.page.locator('[data-manager-recovery="true"]');
+      const zeroChip = zeroSection.locator(`[data-recovery-appointment-timing="${sample.chipStatus}"]`);
+      await zeroChip.waitFor();
+      assert.ok(
+        (await zeroChip.textContent())?.includes(sample.chipCopy),
+        `${sample.name}: D1 chip must announce the exact boundary`,
+      );
+      assert.equal(
+        ((await zeroSection.textContent())?.match(new RegExp(sample.chipCopy, 'g')) ?? []).length,
+        1,
+        `${sample.name}: the contextual exact-zero copy must not be duplicated by the shared row`,
+      );
+      for (const [attr, expected] of [
+        ['start', sample.startDelta],
+        ['end', sample.endDelta],
+      ]) {
+        const locator = zeroSection.locator(`[data-recovery-${attr}-delta]`);
+        if (expected === null) {
+          assert.equal(await locator.count(), 0, `${sample.name}: ${attr} boundary belongs to the chip only`);
+        } else {
+          assert.equal(await locator.count(), 1, `${sample.name}: independent ${attr} bound must stay`);
+          assert.equal(
+            (await zeroSection.locator(`[data-recovery-${attr}-delta="${expected[0]}"]`).textContent())?.trim(),
+            expected[1],
+          );
+        }
+      }
+      assert.equal((await zeroSection.textContent())?.includes('sınır geldi'), false);
+      await zeroChip.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+      await capture(zeroTest.page, `${sample.capture}-390`);
+      assert.deepEqual(zeroTest.errors, []);
+      assert.deepEqual(zeroTest.unexpected, []);
+      await zeroTest.context.close();
+    }
+
+    const endOnlyZeroTest = await openCase(browser, url, {
+      width: 390,
+      height: 844,
+      scenario: 'end-only-zero',
+    });
+    const endOnlyZeroSection = endOnlyZeroTest.page.locator('[data-manager-recovery="true"]');
+    const endOnlyZeroChip = endOnlyZeroSection.locator('[data-recovery-appointment-timing="UNKNOWN"]');
+    await endOnlyZeroChip.waitFor();
+    assert.equal((await endOnlyZeroChip.textContent())?.includes('Planlanan başlangıç bilinmiyor'), true);
+    assert.equal(
+      (await endOnlyZeroSection.textContent())?.includes('Planlanan zaman sınırı bilinmiyor'),
+      false,
+      '16j-2: an end-only schedule must name the missing start instead of a generic unknown limit',
+    );
+    assert.equal(
+      await endOnlyZeroSection.locator('[data-recovery-start-delta]').count(),
+      0,
+      '16j-2: an end-only schedule must not invent a start duration',
+    );
+    assert.equal(
+      (await endOnlyZeroSection.locator('[data-recovery-end-delta="boundary"]').textContent())?.trim(),
+      'Planlanan bitiş saati geldi',
+    );
+    await endOnlyZeroChip.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+    await capture(endOnlyZeroTest.page, 'recovery-durations-end-only-zero-390');
+    assert.deepEqual(endOnlyZeroTest.errors, []);
+    assert.deepEqual(endOnlyZeroTest.unexpected, []);
+    await endOnlyZeroTest.context.close();
 
     const legacyDurationTest = await openCase(browser, url, {
       width: 390,
@@ -3272,6 +3410,17 @@ async function runDecisionInteractions(browser, url) {
     const endOnlySection = endOnlyDurationTest.page.locator('[data-manager-recovery="true"]');
     await endOnlySection.locator('[data-recovery-end-delta="remaining"]').waitFor();
     assert.equal(
+      (await endOnlySection.locator('[data-recovery-appointment-timing="UNKNOWN"]').textContent())
+        ?.includes('Planlanan başlangıç bilinmiyor'),
+      true,
+      '16k: an end-only schedule names the missing start in the D1 chip',
+    );
+    assert.equal(
+      (await endOnlySection.textContent())?.includes('Planlanan zaman sınırı bilinmiyor'),
+      false,
+      '16k: the generic unknown limit must not shadow the end-only schedule',
+    );
+    assert.equal(
       await endOnlySection.locator('[data-recovery-start-delta]').count(),
       0,
       '16k: end-only schedule must not invent a start duration',
@@ -3306,12 +3455,16 @@ async function runDecisionInteractions(browser, url) {
       appointmentInWindowElapsedAndRemaining: true,
       startReachedElapsedWithoutEventClaim: true,
       offerOpenFutureRemaining: true,
-      offerExpiredPastAndExactZero: true,
+      offerExpiredPastAndExactZeroWithoutRepeatingDt: true,
+      exactZeroStartCopyOwnedByD1Chip: true,
+      exactZeroEndCopyOwnedByD1Chip: true,
       legacyWithoutDurationsMasked: true,
       pendingAndErrorCanonicalReadsMaskDrawerDurations: true,
       persistedBoundaryIsoOutvotedByServerDelta: true,
       changeRequestOnlySharedDurationsAt320to1440: true,
       endOnlyScheduleShowsEndWithoutStart: true,
+      endOnlyChipNamesMissingStart: true,
+      endOnlyZeroChipNamesMissingStartWithBoundaryEnd: true,
     };
   }
 

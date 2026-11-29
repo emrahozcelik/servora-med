@@ -150,14 +150,31 @@ function resolveRecoveryDurations(
   }
   const startBoundKnown = job.scheduledAt != null && timing.scheduledStartPassed !== null;
   const endBoundKnown = job.scheduledEndsAt != null && timing.scheduledEndPassed !== null;
+  let scheduledStartDeltaMs = startBoundKnown
+    ? alignBoundaryDelta(raw.scheduledStartDeltaMs, timing.scheduledStartPassed)
+    : null;
+  let scheduledEndDeltaMs = endBoundKnown
+    ? alignBoundaryDelta(raw.scheduledEndDeltaMs, timing.scheduledEndPassed)
+    : null;
+  /**
+   * The persisted planned interval is strictly positive (`scheduledEndsAt >
+   * scheduledAt`, schema 043) whenever an end exists. Both deltas share one
+   * server `evaluatedAt`, so a valid pair must also be strictly increasing.
+   * A non-null pair that is equal or inverted cannot describe that interval,
+   * so both fail closed together; one-sided and legacy values stay untouched.
+   */
+  if (
+    scheduledStartDeltaMs !== null
+    && scheduledEndDeltaMs !== null
+    && scheduledEndDeltaMs <= scheduledStartDeltaMs
+  ) {
+    scheduledStartDeltaMs = null;
+    scheduledEndDeltaMs = null;
+  }
   return {
     assignmentResponseDeadlineDeltaMs: offerDelta,
-    scheduledStartDeltaMs: startBoundKnown
-      ? alignBoundaryDelta(raw.scheduledStartDeltaMs, timing.scheduledStartPassed)
-      : null,
-    scheduledEndDeltaMs: endBoundKnown
-      ? alignBoundaryDelta(raw.scheduledEndDeltaMs, timing.scheduledEndPassed)
-      : null,
+    scheduledStartDeltaMs,
+    scheduledEndDeltaMs,
   };
 }
 
@@ -167,9 +184,20 @@ export function describeOfferDeadlineDurationFact(
   const delta = timing.assignmentResponseDeadlineDeltaMs;
   if (delta === null) return null;
   const formatted = formatDurationDeltaMs(delta);
-  return { sign: formatted.sign, label: formatted.label };
+  return {
+    sign: formatted.sign,
+    label: formatted.sign === 'boundary' ? 'Yanıt süresi doldu' : formatted.label,
+  };
 }
 
+/**
+ * The D1 appointment chip is the authority for an exact planned boundary and
+ * already announces it ("Planlanan başlangıç saati geldi" / "Planlanan bitiş
+ * saati geldi"). The shared duration row is rendered beside that chip, so it
+ * keeps only the bounds the chip does not state; otherwise one instant would be
+ * printed twice inside the same recovery group. The chip itself stays the only
+ * place that speaks about a missing start bound.
+ */
 export function describeAppointmentDurationFacts(
   timing: ResolvedRecoveryTiming,
 ): AppointmentDurationFacts | null {
@@ -178,11 +206,26 @@ export function describeAppointmentDurationFacts(
   if (start === null && end === null) return null;
   const startFormatted = start === null ? null : formatDurationDeltaMs(start);
   const endFormatted = end === null ? null : formatDurationDeltaMs(end);
+  const startStatedByChip =
+    startFormatted?.sign === 'boundary' && timing.appointmentStatus === 'START_REACHED';
+  const endStatedByChip =
+    endFormatted?.sign === 'boundary' && timing.appointmentStatus === 'END_REACHED';
+  const startFact = startFormatted === null || startStatedByChip ? null : startFormatted;
+  const endFact = endFormatted === null || endStatedByChip ? null : endFormatted;
+  if (startFact === null && endFact === null) return null;
   return {
-    startSign: startFormatted?.sign ?? null,
-    startText: startFormatted === null ? null : `Planlanan başlangıç: ${startFormatted.label}`,
-    endSign: endFormatted?.sign ?? null,
-    endText: endFormatted === null ? null : `Planlanan bitiş: ${endFormatted.label}`,
+    startSign: startFact?.sign ?? null,
+    startText: startFact === null
+      ? null
+      : startFact.sign === 'boundary'
+        ? 'Planlanan başlangıç saati geldi'
+        : `Planlanan başlangıç: ${startFact.label}`,
+    endSign: endFact?.sign ?? null,
+    endText: endFact === null
+      ? null
+      : endFact.sign === 'boundary'
+        ? 'Planlanan bitiş saati geldi'
+        : `Planlanan bitiş: ${endFact.label}`,
   };
 }
 
@@ -382,17 +425,30 @@ export function describeAppointmentTimeFact(
         glyph: 'exclamation',
         toneClass: 'status-chip status-chip--waiting_approval',
       };
-    case 'UNKNOWN':
+    case 'UNKNOWN': {
+      /**
+       * An end-only schedule keeps its own validated end fact row, so the chip
+       * must name only the missing start instead of repeating a generic
+       * "time limit unknown". The generic wording stays for schedules whose end
+       * is unknown too.
+       */
+      let label: string;
+      if (timing.missingStartBound) {
+        label = timing.scheduledEndDeltaMs === null
+          ? 'Planlanan zaman sınırı bilinmiyor'
+          : 'Planlanan başlangıç bilinmiyor';
+      } else {
+        label = subject === 'planned'
+          ? 'Planlanan zaman durumu bilinmiyor'
+          : 'Randevu zaman durumu bilinmiyor';
+      }
       return {
         status: 'UNKNOWN',
-        label: timing.missingStartBound
-          ? 'Planlanan zaman sınırı bilinmiyor'
-          : subject === 'planned'
-            ? 'Planlanan zaman durumu bilinmiyor'
-            : 'Randevu zaman durumu bilinmiyor',
+        label,
         glyph: 'circle',
         toneClass: 'status-chip',
       };
+    }
   }
 }
 

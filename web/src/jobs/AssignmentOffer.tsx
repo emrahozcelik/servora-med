@@ -602,7 +602,9 @@ export function AssignmentOfferSection({
                 <dt>Yanıt süresi</dt>
                 <dd>
                   <span data-assignment-offer-deadline-delta={offerDeadlineFact.sign}>
-                    {offerDeadlineFact.label}
+                    {/* The dt already names the subject; repeating it in the
+                        value would read "Yanıt süresi" twice in one row. */}
+                    {offerDeadlineFact.sign === 'boundary' ? 'doldu' : offerDeadlineFact.label}
                   </span>
                 </dd>
               </div>
