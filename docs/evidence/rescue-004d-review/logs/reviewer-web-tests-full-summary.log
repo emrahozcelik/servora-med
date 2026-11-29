@@ -1,0 +1,11 @@
+Full web Vitest — independent Codex reviewer run
+source: 9ecc090f0d4f558d02575efd6df15125873a68bf
+source check: git rev-parse HEAD in the reviewer worktree 20261129-145552-deepseek-4b1e
+command: vitest run (web/, full suite; TZ=UTC, Node 22, Vitest 4.1.12)
+exit: 0
+raw proof (15147 lines): /tmp/servora-547-d1-9ecc090-review-web.log
+extracted unchanged from the raw log:
+
+ Test Files  284 passed (284)
+      Tests  3854 passed (3854)
+   Duration  61.17s (transform 13.58s, setup 3.18s, import 186.93s, tests 226.42s, environment 85.35s)
