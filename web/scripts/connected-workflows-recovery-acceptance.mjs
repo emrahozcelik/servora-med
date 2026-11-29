@@ -419,12 +419,6 @@ function buildScenarioJob(scenario = 'change-request') {
       return withRecoveryTiming({
         ...baseJob,
         status: 'NEW',
-        changeRequest: null,
-        workflowContext: {
-          ...baseJob.workflowContext,
-          allowedActions: ['EDIT_JOB_FIELDS', 'VIEW_NOTES'],
-          lifecycle: { ...baseLifecycle, acceptedAt: null, acceptedBy: null },
-        },
         assignmentOffer: makeOffer({
           state: 'OPEN',
           acceptanceDueAt: '2026-11-26T11:30:00.000Z',
@@ -3157,7 +3151,11 @@ async function runDecisionInteractions(browser, url) {
       { name: 'offer-expired-zero', expectSign: 'boundary', expectText: 'sınır geldi', capture: 'recovery-durations-offer-expired-zero' },
     ]) {
       const offerTest = await openCase(browser, url, { width: 390, height: 844, scenario: sample.name });
-      await offerTest.page.locator('[data-manager-recovery="true"]').waitFor({ state: 'detached' });
+      assert.equal(
+        await offerTest.page.locator('[data-manager-recovery="true"] [data-assignment-offer-recovery]').count(),
+        0,
+        `${sample.name}: an OPEN/EXPIRED normal offer must not open the recovery branch`,
+      );
       const delta = offerTest.page.locator(`[data-assignment-offer-deadline-delta="${sample.expectSign}"]`);
       await delta.waitFor();
       assert.equal((await delta.textContent())?.trim(), sample.expectText);
