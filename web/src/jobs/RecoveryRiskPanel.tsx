@@ -13,39 +13,45 @@ import {
  * server snapshot is authoritative; this component only presents validated
  * reasons and facts. A stale snapshot keeps its last verified text but is
  * announced as stale and offers the canonical reload path.
+ *
+ * The evaluation instant is intentionally not shown here: the D1
+ * "Son değerlendirme" fact already owns that server instant. The next boundary
+ * is a client read hint, not a promise that the server evaluates then.
  */
 export function RecoveryRiskPanel({
   risk,
   stale,
   refreshing,
-  nextEvaluationAt,
   onRefresh,
   refreshDisabled = false,
+  showRefresh = true,
   variant = 'section',
 }: {
   risk: JobRecoveryRisk | undefined;
   stale: boolean;
   refreshing: boolean;
-  nextEvaluationAt?: string | null;
   onRefresh: () => void;
   refreshDisabled?: boolean;
+  /** The active drawer reuses its one canonical refresh control. */
+  showRefresh?: boolean;
   variant?: 'section' | 'drawer';
 }) {
   const idPrefix = useId();
   const headingId = `${idPrefix}-risk-heading`;
   const presentation = resolveRecoveryRiskPresentation(risk);
   if (presentation === null) return null;
-  const scheduledNext = nextEvaluationAt ?? presentation.nextEvaluationAt;
   const verification = recoveryRiskVerificationLabel({
     hasRisk: true,
     stale,
     refreshing,
   });
+  const state = stale ? 'stale' : (refreshing ? 'unknown' : 'current');
   return (
     <div
       className={`recovery-risk recovery-risk--${variant}`}
       data-recovery-risk-panel="true"
       data-recovery-risk-level={presentation.level}
+      data-recovery-risk-state={state}
       data-recovery-risk-stale={stale ? 'true' : undefined}
       data-recovery-risk-refreshing={refreshing ? 'true' : undefined}
       role="group"
@@ -96,7 +102,9 @@ export function RecoveryRiskPanel({
               key={reason.key}
               className="recovery-risk-reason"
               data-recovery-risk-reason={reason.code}
-              data-recovery-risk-reason-source={reason.source}
+              data-recovery-risk-source={reason.source}
+              data-recovery-risk-source-id={reason.sourceId ?? ''}
+              data-recovery-risk-reason-level={reason.level}
             >
               <div className="recovery-risk-reason-head">
                 <span className="recovery-risk-reason-label">{reason.label}</span>
@@ -132,33 +140,33 @@ export function RecoveryRiskPanel({
         </ul>
       )}
 
-      <div className="recovery-risk-foot">
-        <p className="field-hint" data-recovery-risk-evaluated-at={presentation.evaluatedAt}>
-          Değerlendirme:{' '}
-          <time dateTime={presentation.evaluatedAt}>
-            {formatRecoveryInstant(presentation.evaluatedAt)}
-          </time>
-          {scheduledNext !== null && (
-            <>
-              {' · '}
-              Planlanan sonraki sunucu değerlendirmesi:{' '}
-              <time dateTime={scheduledNext}>{formatRecoveryInstant(scheduledNext)}</time>
-            </>
+      {(presentation.nextEvaluationAt !== null || (stale && showRefresh)) && (
+        <div className="recovery-risk-foot">
+          {presentation.nextEvaluationAt !== null && (
+            <p className="field-hint" data-recovery-risk-next-check="true">
+              Sonraki risk kontrolü:{' '}
+              <time
+                dateTime={presentation.nextEvaluationAt}
+                data-recovery-risk-next-evaluation="true"
+              >
+                {formatRecoveryInstant(presentation.nextEvaluationAt)}
+              </time>
+            </p>
           )}
-        </p>
-        {stale && (
-          <button
-            className="secondary-button compact-button"
-            type="button"
-            data-recovery-risk-refresh="true"
-            aria-busy={refreshing ? 'true' : undefined}
-            disabled={refreshDisabled || refreshing}
-            onClick={onRefresh}
-          >
-            {refreshing ? 'Risk bilgisi yükleniyor…' : 'Risk bilgisini yenile'}
-          </button>
-        )}
-      </div>
+          {stale && showRefresh && (
+            <button
+              className="secondary-button compact-button"
+              type="button"
+              data-recovery-risk-refresh="true"
+              aria-busy={refreshing ? 'true' : undefined}
+              disabled={refreshDisabled || refreshing}
+              onClick={onRefresh}
+            >
+              {refreshing ? 'Risk bilgisi yükleniyor…' : 'Risk bilgisini yenile'}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

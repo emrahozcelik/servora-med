@@ -21,10 +21,6 @@ import {
   type JobRecoveryTiming,
   type RecoveryRiskLevel,
 } from './jobs-api';
-import {
-  RECOVERY_RISK_LEVEL_LABELS,
-  RECOVERY_RISK_REASON_LABELS,
-} from './recovery-risk-presentation';
 
 export const MANAGER_RECOVERY_DECISION_IDS = [
   'ACCEPT_PROPOSED_TIME',
@@ -674,21 +670,15 @@ function describeRiskNote(
   risk: JobRecoveryRisk | undefined,
   riskStatus: ManagerRecoveryRiskStatus,
 ): string | null {
+  // The panel owns the level, reason names and facts. The recommendation note
+  // only explains the consequence of an unverified snapshot instead of
+  // repeating the same summary a second time.
   if (riskStatus === 'stale') {
-    return 'Doğrulanmış risk bilgisi güncel değil. Son doğrulanmış sunucu değerlendirmesi '
-      + 'yalnızca bilgi olarak gösterilir; güncel risk bilgisi yüklenmeden risk sıralamasına güvenilmez.';
+    return 'Risk bilgisi doğrulanmadığı için öneri yalnızca kayıtlı iş, teklif ve '
+      + 'talep bilgilerine dayanır.';
   }
   if (risk === undefined || risk.overallLevel === 'NOT_APPLICABLE') return null;
-  const level = RECOVERY_RISK_LEVEL_LABELS[risk.overallLevel];
-  if (risk.reasons.length === 0) {
-    return `Sunucu risk değerlendirmesi: ${level}. Doğrulanmış risk nedeni yok.`;
-  }
-  const reasons = risk.reasons
-    .slice(0, 3)
-    .map((reason) => RECOVERY_RISK_REASON_LABELS[reason.code])
-    .join('; ');
-  return `Sunucu risk değerlendirmesi: ${level}. ${reasons}. `
-    + 'Risk kayıtlı öncelikten ayrıdır ve tek başına bir komutu zorunlu kılmaz.';
+  return null;
 }
 
 export function buildManagerRecoveryPlan(input: {
@@ -968,12 +958,10 @@ export function buildManagerRecoveryPlan(input: {
   const advisoryNote = timing.hasServerTiming
     ? 'Sıralama mevcut iş, teklif, talep kayıtları ve sunucu zaman değerlendirmesine göre önerilir; '
       + 'personel uygunluğu ve ek randevu riskleri bilinmiyor kabul edilir. '
-      + 'Atama riski yalnızca sunucunun doğrulanmış değerlendirmesinden okunur; risk bilgisi yoksa bilinmiyor kabul edilir. '
       + 'Kesin geçerlilik ve takvim çakışması kaydetme sırasında sunucu tarafından doğrulanır.'
     : 'Sıralama mevcut iş, teklif ve talep kayıtlarına göre önerilir; '
       + 'sunucu zaman bilgisi alınamadığı için öneri ve randevu sınırları bilinmiyor kabul edilir. '
       + 'Personel uygunluğu ve ek randevu riskleri bilinmiyor kabul edilir. '
-      + 'Atama riski yalnızca sunucunun doğrulanmış değerlendirmesinden okunur; risk bilgisi yoksa bilinmiyor kabul edilir. '
       + 'Kesin geçerlilik ve takvim çakışması kaydetme sırasında sunucu tarafından doğrulanır.';
 
   return {

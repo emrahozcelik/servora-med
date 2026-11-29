@@ -37,13 +37,13 @@ const LEVEL_TONES: Record<
 
 export const RECOVERY_RISK_REASON_LABELS: Record<RecoveryRiskReasonCode, string> = {
   APPOINTMENT_END_REACHED_UNACCEPTED:
-    'Randevu bitiş sınırı geçti; atama henüz kabul edilmedi',
-  LATE_START_BOUNDARY_REACHED: 'Planlanan bitiş sınırı geçti',
+    'Randevu bitiş sınırına ulaşıldı; atama henüz kabul edilmedi',
+  LATE_START_BOUNDARY_REACHED: 'Planlanan bitiş sınırına ulaşıldı',
   APPOINTMENT_START_REACHED_UNACCEPTED:
-    'Randevu başlangıç sınırı geçti; atama henüz kabul edilmedi',
+    'Randevu başlangıç sınırına ulaşıldı; atama henüz kabul edilmedi',
   OFFER_START_PASSED: 'Atama teklifinin başlangıç saati geçti',
   APPOINTMENT_START_REACHED_REQUEST_OPEN:
-    'Randevu başlangıç sınırı geçti; açık değişiklik talebi var',
+    'Randevu başlangıç sınırına ulaşıldı; açık değişiklik talebi var',
   APPOINTMENT_APPROACHING_UNRESOLVED:
     'Randevu yaklaşıyor; çözülmemiş bir atama veya talep var',
   OFFER_SHORT_NOTICE: 'Kısa süreli atama teklifi yanıt bekliyor',
@@ -51,7 +51,7 @@ export const RECOVERY_RISK_REASON_LABELS: Record<RecoveryRiskReasonCode, string>
   OFFER_PLANNED_WINDOW_PASSED:
     'Atama teklifi planlanan zaman penceresi geçtiği için kapandı',
   ACCEPTED_START_NOT_RECORDED:
-    'Randevu başlangıç sınırı geçti; başlangıç kaydı yok',
+    'Randevu başlangıç sınırına ulaşıldı; başlangıç kaydı yok',
   OFFER_RESPONSE_DUE_SOON: 'Atama teklifinin yanıt süresi dolmak üzere',
   OFFER_DECLINED: 'Atama teklifi reddedildi',
   OFFER_RELEASED: 'Atama teklifi serbest bırakıldı',
@@ -87,6 +87,7 @@ export type RecoveryRiskReasonPresentation = {
   key: string;
   code: RecoveryRiskReasonCode;
   source: RecoveryRiskReason['source'];
+  sourceId: string | null;
   sourceLabel: string;
   level: RecoveryRiskLevel;
   levelLabel: string;
@@ -192,6 +193,7 @@ export function resolveRecoveryRiskPresentation(
     key: reasonKey(reason),
     code: reason.code,
     source: reason.source,
+    sourceId: reason.sourceId,
     sourceLabel: SOURCE_LABELS[reason.source],
     level: reason.level,
     levelLabel: RECOVERY_RISK_LEVEL_LABELS[reason.level],

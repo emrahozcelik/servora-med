@@ -63,7 +63,10 @@ export function ManagerRecoverySection({
   loadStaffFn?: typeof listStaff;
   loadCandidatesFn?: typeof getRecoveryStaffCandidates;
   /** JOB-015: detail-level one-shot boundary refresh shared with the drawer. */
-  riskRefresh?: Pick<RecoveryRiskRefreshView, 'stale' | 'refreshing' | 'nextEvaluationAt' | 'retry'>;
+  riskRefresh?: Pick<
+    RecoveryRiskRefreshView,
+    'stale' | 'refreshing' | 'trusted' | 'nextEvaluationAt' | 'retry'
+  >;
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [overlayHost, setOverlayHost] = useState<Element | null>(null);
@@ -73,20 +76,17 @@ export function ManagerRecoverySection({
   const hasChangeRequest =
     job.changeRequest != null
     && job.workflowContext.allowedActions.includes('RESOLVE_CHANGE_REQUEST');
+  // Risk-only data is a read-only management panel. The existing decision
+  // action stays tied to its original offer/request admission condition.
+  const hasRecoveryAction = hasOffer || hasChangeRequest;
   const riskPresentation = resolveRecoveryRiskPresentation(job.recoveryRisk);
   const hasRisk = riskPresentation !== null;
 
-  if (!isManagementUser(user) || (!hasOffer && !hasChangeRequest && !hasRisk)) {
+  if (!isManagementUser(user)
+    || (!hasRecoveryAction && !hasRisk && !drawerOpen)) {
     return null;
   }
-  const interventionRisk =
-    riskPresentation !== null
-    && (riskPresentation.level === 'CRITICAL'
-      || riskPresentation.level === 'HIGH'
-      || riskPresentation.level === 'WATCH');
-  const heading = hasOffer || hasChangeRequest || interventionRisk
-    ? 'Müdahale gereken durum'
-    : 'Randevu riski';
+  const heading = hasRecoveryAction ? 'Müdahale gereken durum' : 'Randevu riski';
 
   const offer = hasOffer ? job.assignmentOffer! : null;
   const request = hasChangeRequest ? job.changeRequest! : null;
@@ -139,9 +139,12 @@ export function ManagerRecoverySection({
         <RecoveryRiskPanel
           risk={job.recoveryRisk}
           stale={riskRefresh?.stale ?? false}
-          refreshing={riskRefresh?.refreshing ?? false}
-          nextEvaluationAt={riskRefresh?.nextEvaluationAt ?? null}
+          refreshing={
+            riskRefresh?.refreshing === true
+            || (riskRefresh !== undefined && riskRefresh.trusted === false && !riskRefresh.stale)
+          }
           refreshDisabled={disabled}
+          showRefresh={!drawerOpen}
           onRefresh={() => {
             if (riskRefresh !== undefined) riskRefresh.retry();
             else void onRefresh();
@@ -293,26 +296,28 @@ export function ManagerRecoverySection({
         )}
       </div>
 
-      <div className="review-buttons">
-        <button
-          ref={triggerRef}
-          type="button"
-          className="primary-button compact-button"
-          data-manager-recovery-trigger="true"
-          disabled={disabled}
-          aria-expanded={drawerOpen}
-          onClick={(event) => {
-            setOverlayHost(
-              event.currentTarget.closest('[data-job-detail="true"]')
-                ?? event.currentTarget.closest('section')
-                ?? document.body,
-            );
-            setDrawerOpen(true);
-          }}
-        >
-          Görevi çözüme ulaştır
-        </button>
-      </div>
+      {hasRecoveryAction && (
+        <div className="review-buttons">
+          <button
+            ref={triggerRef}
+            type="button"
+            className="primary-button compact-button"
+            data-manager-recovery-trigger="true"
+            disabled={disabled}
+            aria-expanded={drawerOpen}
+            onClick={(event) => {
+              setOverlayHost(
+                event.currentTarget.closest('[data-job-detail="true"]')
+                  ?? event.currentTarget.closest('section')
+                  ?? document.body,
+              );
+              setDrawerOpen(true);
+            }}
+          >
+            Görevi çözüme ulaştır
+          </button>
+        </div>
+      )}
 
       {drawerOpen && overlayHost && createPortal(
         <ManagerRecoveryDrawer

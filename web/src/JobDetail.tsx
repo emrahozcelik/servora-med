@@ -138,7 +138,6 @@ import {
   useRecoveryRiskBoundaryRefresh,
   type RecoveryRiskRefreshResult,
 } from './jobs/recovery-risk-refresh';
-import { resolveRecoveryRiskPresentation } from './jobs/recovery-risk-presentation';
 import {
   AssignmentOfferSection,
   EMPTY_ASSIGNMENT_REASON,
@@ -4302,9 +4301,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const hasRecoveryOffer = hasManagementRecoveryOffer(detail.job);
   const hasOpenChangeRequest = detail.job.changeRequest != null
     && detail.job.workflowContext.allowedActions.includes('RESOLVE_CHANGE_REQUEST');
-  const hasManagerRisk = resolveRecoveryRiskPresentation(detail.job.recoveryRisk) !== null;
-  const showManagerRecovery = isManagementUser(user)
-    && (hasRecoveryOffer || hasOpenChangeRequest || hasManagerRisk);
+  // The risk panel may mount the read-only management section on its own, but
+  // the existing decision action and ChangeRequest fallback stay owned by the
+  // original offer/request eligibility independent of risk visibility. The
+  // section is always mounted for management so an already-open drawer and
+  // its draft survive a valid refresh that removes its entry conditions.
+  const hasManagementRecoveryAction = hasRecoveryOffer || hasOpenChangeRequest;
   // JOB-015: a stale page truth is a stale risk snapshot even when the risk
   // boundary timer itself has not failed. The last verified risk stays
   // visible only with its explicit stale notice.
@@ -4443,7 +4445,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       />
     }
     managerRecovery={
-      showManagerRecovery ? (
+      isManagementUser(user) ? (
         <ManagerRecoverySection
           job={detail.job}
           user={user}
@@ -4468,7 +4470,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       ) : undefined
     }
     changeRequest={
-      !(isManagementUser(user) && showManagerRecovery) ? (
+      !(isManagementUser(user) && hasManagementRecoveryAction) ? (
         <ChangeRequestSection
           job={detail.job}
           user={user}

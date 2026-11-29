@@ -557,15 +557,17 @@ function buildScenarioJob(scenario = 'change-request') {
 // runs this exact source with CONNECTED_VISUAL_D3B=1. Default runs keep the
 // existing D1/D2 scenarios byte-for-byte in behaviour.
 //
-// Proposed selector contract (final integration may rename, not weaken):
+// Shipped selector contract:
+//   [data-recovery-risk-panel]            the read-only management panel
 //   [data-recovery-risk-level]            overallLevel on the risk container
-//   [data-recovery-risk-state]            current | stale | error | unknown
+//   [data-recovery-risk-state]            current | stale | unknown
 //   [data-recovery-risk-reason]           one row per retained reason, value=code
 //   [data-recovery-risk-source]           SCHEDULE | OFFER | CHANGE_REQUEST
 //   [data-recovery-risk-source-id]        canonical job/offer/request identity
 //   [data-recovery-risk-reason-level]     severity of that single reason
-//   [data-recovery-risk-next-evaluation]  <time datetime=...> server boundary
-// Manual refresh reuses the existing [data-recovery-timing-refresh] control.
+//   [data-recovery-risk-next-evaluation]  <time datetime=...> client read hint
+// The active drawer has one canonical refresh control,
+// [data-recovery-timing-refresh], shown only after a failed/withheld read.
 // All browser assertions read server-provided instants; no exact Turkish copy
 // is asserted except the stable D1 refresh path.
 // ---------------------------------------------------------------------------
@@ -577,7 +579,6 @@ const D3B_SELECTORS = Object.freeze({
   nextEvaluationAt: '[data-recovery-risk-next-evaluation]',
 });
 const D3B_POLICY_VERSION = 1;
-const D3B_LEVEL_ORDER = ['CRITICAL', 'HIGH', 'WATCH', 'UNKNOWN', 'NORMAL', 'NOT_APPLICABLE'];
 const D3B_REASON_STATES = ['current', 'stale', 'error', 'unknown'];
 // JOB-015 catalogue order; the wire array is stable in this order.
 const D3B_CATALOGUE = Object.freeze({
@@ -601,7 +602,6 @@ const D3B_CATALOGUE = Object.freeze({
   MISSING_OFFER: { level: 'UNKNOWN', source: 'OFFER' },
   OFFER_NOT_ACTIONABLE: { level: 'UNKNOWN', source: 'OFFER' },
 });
-const D3B_REASON_ORDER = Object.keys(D3B_CATALOGUE);
 const D3B_SECOND = 1_000;
 const D3B_MINUTE = 60 * D3B_SECOND;
 const D3B_HOUR = 60 * D3B_MINUTE;
@@ -766,6 +766,24 @@ function buildD3BRiskCases() {
     null,
   );
 
+  const coexistingJob = d3bNewJob({
+    assignmentOffer: makeOffer({ suggestedSolution: 'REASSIGN' }),
+    changeRequest: changeRequestFixture,
+    workflowContext: {
+      ...baseJob.workflowContext,
+      allowedActions: ['EDIT_JOB_FIELDS', 'VIEW_NOTES', 'RESOLVE_CHANGE_REQUEST'],
+      lifecycle: { ...baseLifecycle, acceptedAt: null, acceptedBy: null },
+    },
+  });
+  const coexistingRisk = d3bRisk(
+    'WATCH',
+    [
+      d3bOfferReason(coexistingJob, 'OFFER_DECLINED', coexistingJob.scheduledAt),
+      d3bRequestReason(coexistingJob, 'OPEN_CHANGE_REQUEST', coexistingJob.scheduledAt),
+    ],
+    d3bAt(26.5 * D3B_HOUR - D3B_HOUR),
+  );
+
   const unknownJob = d3bNewJob({ scheduledAt: null, scheduledEndsAt: null });
   const unknownRisk = d3bRisk(
     'UNKNOWN',
@@ -785,7 +803,7 @@ function buildD3BRiskCases() {
     status: 'NEW',
     scheduledAt: null,
     scheduledEndsAt: null,
-    assignmentOffer: makeOffer({ suggestedSolution: 'REASSIGN' }),
+    assignmentOffer: null,
     changeRequest: null,
     workflowContext: {
       ...baseJob.workflowContext,
@@ -798,6 +816,12 @@ function buildD3BRiskCases() {
   const cases = [
     { id: 'NORMAL', job: normalJob, risk: normalRisk, expectedReasons: [] },
     { id: 'WATCH', job: watchJob, risk: watchRisk, expectedReasons: ['OFFER_DECLINED'] },
+    {
+      id: 'COEXISTING',
+      job: coexistingJob,
+      risk: coexistingRisk,
+      expectedReasons: ['OFFER_DECLINED', 'OPEN_CHANGE_REQUEST'],
+    },
     {
       id: 'HIGH',
       job: highJob,
@@ -836,11 +860,41 @@ function buildD3BRiskCases() {
 }
 
 function buildD3BRefreshCase() {
-  const { highJob, highRiskAt } = buildD3BRiskCases();
-  const initialRisk = highRiskAt(d3bAt(-20 * D3B_SECOND));
-  const updatedRisk = highRiskAt(highJob.scheduledAt);
+  // A dedicated fixture whose next server boundary is 20 seconds after the
+  // browser clock, so the real timer can be observed without waiting 30
+  // minutes. The server instants (not the browser) define the duration.
+  const refreshJob = d3bNewJob({
+    scheduledAt: d3bAt(20 * D3B_SECOND),
+    scheduledEndsAt: d3bAt(60 * D3B_MINUTE),
+    assignmentOffer: makeOffer({ closedAt: d3bAt(-30 * D3B_MINUTE), suggestedSolution: 'REASSIGN' }),
+    changeRequest: changeRequestFixture,
+    workflowContext: {
+      ...baseJob.workflowContext,
+      allowedActions: ['EDIT_JOB_FIELDS', 'VIEW_NOTES', 'RESOLVE_CHANGE_REQUEST'],
+      lifecycle: { ...baseLifecycle, acceptedAt: null, acceptedBy: null },
+    },
+  });
+  const initialRisk = d3bRisk(
+    'HIGH',
+    [
+      d3bScheduleReason(refreshJob, 'APPOINTMENT_APPROACHING_UNRESOLVED', refreshJob.scheduledAt),
+      d3bOfferReason(refreshJob, 'OFFER_DECLINED', refreshJob.scheduledAt),
+      d3bRequestReason(refreshJob, 'OPEN_CHANGE_REQUEST', refreshJob.scheduledAt),
+    ],
+    refreshJob.scheduledAt,
+  );
+  const updatedRisk = d3bRisk(
+    'HIGH',
+    [
+      d3bScheduleReason(refreshJob, 'APPOINTMENT_START_REACHED_REQUEST_OPEN', refreshJob.scheduledAt),
+      d3bOfferReason(refreshJob, 'OFFER_DECLINED', refreshJob.scheduledAt),
+      d3bRequestReason(refreshJob, 'OPEN_CHANGE_REQUEST', refreshJob.scheduledAt),
+    ],
+    refreshJob.scheduledEndsAt,
+    refreshJob.scheduledAt,
+  );
   return {
-    initialJob: withD3BRisk(highJob, initialRisk),
+    initialJob: withD3BRisk(refreshJob, initialRisk),
     initialRisk,
     updatedRisk,
     initialEvaluatedAt: initialRisk.evaluatedAt,
@@ -853,96 +907,13 @@ function buildD3BStaffDetail(detail) {
   return staffDetail;
 }
 
-function validateRecoveryRiskPayload(risk, job) {
-  assert.equal(risk.policyVersion, D3B_POLICY_VERSION, 'recoveryRisk.policyVersion');
-  assert.equal(
-    new Date(risk.evaluatedAt).toISOString(),
-    risk.evaluatedAt,
-    'recoveryRisk.evaluatedAt must be a canonical UTC instant',
-  );
-  if (risk.nextEvaluationAt !== null) {
-    assert.equal(
-      new Date(risk.nextEvaluationAt).toISOString(),
-      risk.nextEvaluationAt,
-      'recoveryRisk.nextEvaluationAt must be a canonical UTC instant',
-    );
-    assert.ok(
-      Date.parse(risk.nextEvaluationAt) > Date.parse(risk.evaluatedAt),
-      'recoveryRisk.nextEvaluationAt must be strictly future',
-    );
-  }
-  assert.ok(D3B_LEVEL_ORDER.includes(risk.overallLevel), 'recoveryRisk.overallLevel');
-  assert.ok(Array.isArray(risk.reasons), 'recoveryRisk.reasons');
-  const codes = risk.reasons.map((reason) => reason.code);
-  assert.equal(new Set(codes).size, codes.length, 'recoveryRisk reasons must be unique');
-  const positions = codes.map((code) => {
-    assert.ok(D3B_REASON_ORDER.includes(code), `unknown recovery reason ${code}`);
-    return D3B_REASON_ORDER.indexOf(code);
-  });
-  assert.deepEqual(
-    positions,
-    [...positions].sort((a, b) => a - b),
-    'recoveryRisk reasons must keep the stable catalogue order',
-  );
-  for (const reason of risk.reasons) {
-    const rule = D3B_CATALOGUE[reason.code];
-    assert.equal(reason.level, rule.level, `${reason.code} severity`);
-    assert.equal(reason.source, rule.source, `${reason.code} source`);
-    assert.ok(reason.facts && typeof reason.facts === 'object', `${reason.code} facts`);
-    if (rule.source === 'SCHEDULE') {
-      assert.equal(reason.sourceId, job.id, `${reason.code} sourceId must be the canonical job`);
-      assert.equal(reason.facts.scheduledAt, job.scheduledAt, `${reason.code} scheduledAt`);
-      assert.equal(reason.facts.scheduledEndsAt, job.scheduledEndsAt, `${reason.code} scheduledEndsAt`);
-      assert.ok(
-        reason.facts.boundaryAt === null
-          || reason.facts.boundaryAt === job.scheduledAt
-          || reason.facts.boundaryAt === job.scheduledEndsAt,
-        `${reason.code} boundaryAt must be a canonical schedule instant`,
-      );
-    } else if (rule.source === 'OFFER') {
-      assert.equal(
-        reason.sourceId,
-        job.assignmentOffer?.id ?? null,
-        `${reason.code} sourceId must be the current canonical offer`,
-      );
-      assert.equal(
-        reason.facts.state,
-        job.assignmentOffer?.state ?? null,
-        `${reason.code} offer state`,
-      );
-      assert.equal(
-        reason.facts.acceptanceDueAt,
-        job.assignmentOffer?.acceptanceDueAt ?? null,
-        `${reason.code} acceptanceDueAt`,
-      );
-    } else {
-      assert.ok(job.changeRequest, `${reason.code} requires an open change request`);
-      assert.equal(reason.sourceId, job.changeRequest.id, `${reason.code} sourceId must be the canonical request`);
-      assert.equal(reason.facts.requestedAt, job.changeRequest.requestedAt, `${reason.code} requestedAt`);
-    }
-  }
-  const derivedOverall =
-    D3B_LEVEL_ORDER.find((level) => risk.reasons.some((reason) => reason.level === level))
-    ?? 'NORMAL';
-  if (risk.overallLevel === 'NOT_APPLICABLE') {
-    assert.equal(risk.reasons.length, 0, 'NOT_APPLICABLE must not retain reasons');
-    assert.equal(risk.nextEvaluationAt, null, 'NOT_APPLICABLE has no next evaluation');
-    assert.ok(
-      !['PRODUCT_DELIVERY', 'SALES_MEETING'].includes(job.type)
-        || !['NEW', 'ACCEPTED'].includes(job.status),
-      'NOT_APPLICABLE fixture must be outside the applicable type/state set',
-    );
-  } else {
-    assert.equal(risk.overallLevel, derivedOverall, 'overallLevel must be the highest-severity reason');
-  }
-  return true;
-}
-
 function runD3BFixtureSelfCheck() {
+  // Fixture invariants only. The production parser in web/src/jobs/jobs-api.ts
+  // is the real DTO validator; do not duplicate its drift-prone rules here.
   const { cases, legacyDetail } = buildD3BRiskCases();
   const summary = [];
   for (const entry of cases) {
-    validateRecoveryRiskPayload(entry.risk, entry.job);
+    assert.equal(entry.job.recoveryRisk, entry.risk, `${entry.id}: fixture risk identity`);
     assert.equal(
       entry.job.recoveryTiming.evaluatedAt,
       entry.risk.evaluatedAt,
@@ -986,25 +957,6 @@ function runD3BFixtureSelfCheck() {
     'the boundary refresh must expose the start-reached reason',
   );
 
-  const malformed = [
-    ['unsupported policy version', { ...high.risk, policyVersion: 2 }],
-    ['unknown level', { ...high.risk, overallLevel: 'SEVERE' }],
-    ['reason severity mismatch', { ...high.risk, reasons: [{ ...high.risk.reasons[0], level: 'WATCH' }] }],
-    ['unknown reason code', { ...high.risk, reasons: [{ ...high.risk.reasons[0], code: 'FUTURE_RULE' }] }],
-    ['job source identity mismatch', {
-      ...high.risk,
-      reasons: high.risk.reasons.map((reason) =>
-        reason.source === 'SCHEDULE' ? { ...reason, sourceId: offerId } : reason),
-    }],
-    ['malformed evaluatedAt', { ...high.risk, evaluatedAt: '2026-11-26 11:00' }],
-    ['equal nextEvaluationAt', { ...high.risk, nextEvaluationAt: high.risk.evaluatedAt }],
-    ['duplicate reason', { ...high.risk, reasons: [high.risk.reasons[0], high.risk.reasons[0]] }],
-    ['NORMAL with a retained reason', { ...high.risk, overallLevel: 'NORMAL' }],
-  ];
-  for (const [label, risk] of malformed) {
-    assert.throws(() => validateRecoveryRiskPayload(risk, high.job), `${label} must be rejected`);
-  }
-
   return {
     policyVersion: D3B_POLICY_VERSION,
     cases: summary,
@@ -1012,7 +964,6 @@ function runD3BFixtureSelfCheck() {
     legacyOmission: true,
     coexistingOfferAndRequestIdentity: true,
     boundaryRefreshChangesServerReasons: true,
-    malformedRejected: malformed.length,
   };
 }
 
@@ -1055,12 +1006,12 @@ const report = {
     policyVersion: D3B_POLICY_VERSION,
     assumptionNotes: [
       '[data-recovery-risk-level] carries overallLevel exactly once on the risk container.',
-      '[data-recovery-risk-state] carries current|stale|error|unknown; missing payloads are never NORMAL.',
+      '[data-recovery-risk-state] carries current|stale|unknown; a missing payload never renders a panel.',
       '[data-recovery-risk-reason] repeats per retained reason; its value is the catalogue code.',
       '[data-recovery-risk-source] and [data-recovery-risk-source-id] carry the canonical identity.',
       '[data-recovery-risk-reason-level] carries the single reason severity for accessible text.',
-      '[data-recovery-risk-next-evaluation] is a <time datetime> with the server boundary.',
-      'Manual retry reuses the existing [data-recovery-timing-refresh] control.',
+      '[data-recovery-risk-next-evaluation] is a <time datetime> with the client read hint.',
+      'Manual retry reuses the active drawer [data-recovery-timing-refresh] control.',
     ],
     fixtureSelfCheck: null,
     levels: [],
@@ -1068,6 +1019,7 @@ const report = {
     refresh: null,
     legacy: null,
     roleScope: null,
+    coexisting: null,
   },
 };
 const issues = [];
@@ -4455,7 +4407,17 @@ try {
           });
           const detail = test.page.locator('[data-job-detail="true"]');
           let scope = detail;
-          if (drawerLevel) scope = await openDrawer(test.page);
+          if (drawerLevel) {
+            scope = await openDrawer(test.page);
+          } else {
+            // NORMAL and UNKNOWN are risk-only jobs: readable panel, no
+            // decision action and no drawer.
+            assert.equal(
+              await detail.locator('[data-manager-recovery-trigger="true"]').count(),
+              0,
+              `levels ${level} ${sample.name}: risk-only job mounted a decision trigger`,
+            );
+          }
           await scope.locator(D3B_SELECTORS.level).waitFor();
           const dom = await recoveryRiskDom(scope);
           assertD3BRiskDom(dom, {
@@ -4500,10 +4462,13 @@ try {
           width: 390,
           height: 844,
           jobOverride: entry.job,
+          expectRecovery: false,
         });
         const detail = test.page.locator('[data-job-detail="true"]');
         assert.equal(await detail.locator(D3B_SELECTORS.level).count(), 0);
         assert.equal(await detail.locator(D3B_SELECTORS.state).count(), 0);
+        assert.equal(await detail.locator('[data-manager-recovery="true"]').count(), 0);
+        assert.equal(await detail.locator('[data-manager-recovery-trigger="true"]').count(), 0);
         await capture(test.page, 'recovery-risk-not-applicable-390');
         report.d3b.levels.push({
           level: 'NOT_APPLICABLE',
@@ -4515,6 +4480,37 @@ try {
         requireMetric(test.errors.length === 0, 'notApplicable: ' + test.errors.join(', '));
         requireMetric(test.unexpected.length === 0, 'notApplicable: ' + test.unexpected.join(', '));
         assert.equal(test.mutations.length, 0, 'notApplicable: hidden mutation');
+        await test.context.close();
+      }
+
+      // 2d-2b. Two independent reasons with distinct canonical identities are
+      // both retained and readable on the detail surface.
+      {
+        const entry = caseById('COEXISTING');
+        const test = await openCase(browser, url, {
+          width: 390,
+          height: 844,
+          jobOverride: entry.job,
+        });
+        const detail = test.page.locator('[data-job-detail="true"]');
+        assert.equal(await detail.locator('[data-manager-recovery-trigger="true"]').count(), 1);
+        await detail.locator(D3B_SELECTORS.level).waitFor();
+        const dom = await recoveryRiskDom(detail);
+        assertD3BRiskDom(dom, {
+          level: 'WATCH',
+          reasonCodes: ['OFFER_DECLINED', 'OPEN_CHANGE_REQUEST'],
+          nextEvaluationAt: entry.risk.nextEvaluationAt,
+          sourceIds: { OFFER: offerId, CHANGE_REQUEST: requestId },
+        }, 'coexisting reasons');
+        await capture(test.page, 'recovery-risk-coexisting-reasons-390');
+        report.d3b.coexisting = {
+          level: 'WATCH',
+          dom,
+          screenshot: 'screenshots/recovery-risk-coexisting-reasons-390.png',
+        };
+        requireMetric(test.errors.length === 0, 'coexisting: ' + test.errors.join(', '));
+        requireMetric(test.unexpected.length === 0, 'coexisting: ' + test.unexpected.join(', '));
+        assert.equal(test.mutations.length, 0, 'coexisting: hidden mutation');
         await test.context.close();
       }
 
@@ -4675,6 +4671,16 @@ try {
         assert.notEqual(staleDom.state, 'current');
         assert.ok(['stale', 'error'].includes(staleDom.state));
         assert.ok(staleDom.manualRefreshCount >= 1, 'stale risk must expose the manual refresh path');
+        const staleRefreshBox = await drawer
+          .locator('[data-recovery-timing-refresh]')
+          .first()
+          .boundingBox();
+        requireMetric(
+          staleRefreshBox !== null
+            && staleRefreshBox.width >= 44
+            && staleRefreshBox.height >= 44,
+          'refresh stale: canonical refresh target below 44 CSS px',
+        );
         await capture(page, 'recovery-risk-refresh-stale-390');
         await assertNoPollingStorm(page, test.jobDetailRequests, 1200);
 

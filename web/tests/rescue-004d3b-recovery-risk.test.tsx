@@ -95,6 +95,22 @@ function declinedOfferReason(): RecoveryRiskReason {
   };
 }
 
+function expiredOfferReason(): RecoveryRiskReason {
+  return {
+    code: 'OFFER_EXPIRED',
+    level: 'HIGH',
+    source: 'OFFER',
+    sourceId: 'offer-1',
+    facts: {
+      state: 'EXPIRED',
+      urgentReason: null,
+      acceptanceDueAt: '2026-11-29T09:30:00.000Z',
+      decisionSinceAt: '2026-11-29T09:30:00.000Z',
+      boundaryAt: '2026-11-29T09:30:00.000Z',
+    },
+  };
+}
+
 function appointmentEndReachedReason(): RecoveryRiskReason {
   return {
     code: 'APPOINTMENT_END_REACHED_UNACCEPTED',
@@ -255,11 +271,17 @@ async function settle() {
 }
 
 function riskRefresh(
-  overrides: Partial<Pick<RecoveryRiskRefreshView, 'stale' | 'refreshing' | 'nextEvaluationAt' | 'retry'>> = {},
-): Pick<RecoveryRiskRefreshView, 'stale' | 'refreshing' | 'nextEvaluationAt' | 'retry'> {
+  overrides: Partial<
+    Pick<RecoveryRiskRefreshView, 'stale' | 'refreshing' | 'trusted' | 'nextEvaluationAt' | 'retry'>
+  > = {},
+): Pick<
+  RecoveryRiskRefreshView,
+  'stale' | 'refreshing' | 'trusted' | 'nextEvaluationAt' | 'retry'
+> {
   return {
     stale: false,
     refreshing: false,
+    trusted: true,
     nextEvaluationAt: NEXT_EVALUATION_AT,
     retry: vi.fn(),
     ...overrides,
@@ -294,9 +316,35 @@ describe('RESCUE-004/D3B risk presentation', () => {
     ]);
     expect(new Set(presentation!.reasons.map((reason) => reason.key)).size)
       .toBe(presentation!.reasons.length);
+    expect(presentation!.reasons[0]?.sourceId).toBe('offer-1');
+    expect(presentation!.reasons[1]?.sourceId).toBe('req-1');
     expect(presentation!.reasons[0]?.facts.map((fact) => fact.label)).toContain('Teklif durumu');
     expect(presentation!.reasons[0]?.facts.map((fact) => fact.label)).not.toContain('Kalan süre');
     expect(presentation!.reasons[1]?.facts.map((fact) => fact.label)).toContain('Talep zamanı');
+  });
+
+  it('uses reached wording for a boundary at exact zero and keeps the canonical expiry phrase', () => {
+    const boundary = resolveRecoveryRiskPresentation(risk('CRITICAL', [
+      appointmentEndReachedReason(),
+    ]));
+    expect(boundary?.reasons[0]?.label).toBe(
+      'Randevu bitiş sınırına ulaşıldı; atama henüz kabul edilmedi',
+    );
+    expect(boundary?.reasons[0]?.label).not.toContain('geçti');
+    const expired = resolveRecoveryRiskPresentation(risk('HIGH', [{
+      code: 'OFFER_EXPIRED',
+      level: 'HIGH',
+      source: 'OFFER',
+      sourceId: 'offer-1',
+      facts: {
+        state: 'EXPIRED',
+        urgentReason: null,
+        acceptanceDueAt: '2026-11-29T09:30:00.000Z',
+        decisionSinceAt: '2026-11-29T09:30:00.000Z',
+        boundaryAt: '2026-11-29T09:30:00.000Z',
+      },
+    }]));
+    expect(expired?.reasons[0]?.label).toBe('Atama teklifinin yanıt süresi doldu');
   });
 
   it('keeps stale verification distinct from a server UNKNOWN level', () => {
@@ -389,12 +437,12 @@ describe('RESCUE-004/D3B risk-aware recommendation', () => {
     expect(noCandidate.recommendedId).toBe('RESCHEDULE');
   });
 
-  it('adds a risk note to the plan but keeps admission unchanged', () => {
+  it('does not repeat the risk summary in the recommendation note and keeps admission unchanged', () => {
     const job = makeJob({ recoveryRisk: risk('WATCH', [changeRequestReason()]) });
     const plan = buildManagerRecoveryPlan({ job, presentation: present(job) });
     expect(plan.riskLevel).toBe('WATCH');
-    expect(plan.riskNote).toContain('Sunucu risk değerlendirmesi');
-    expect(plan.riskNote).toContain('tek başına bir komutu zorunlu kılmaz');
+    expect(plan.riskNote).toBeNull();
+    expect(plan.advisoryNote).not.toContain('Atama riski');
     expect(plan.options.map((option) => option.id)).toContain('CANCEL');
     expect(plan.recommendedId).not.toBe('CANCEL');
     const stale = buildManagerRecoveryPlan({
@@ -403,7 +451,8 @@ describe('RESCUE-004/D3B risk-aware recommendation', () => {
       riskStatus: 'stale',
     });
     expect(stale.riskLevel).toBeNull();
-    expect(stale.riskNote).toContain('güncel değil');
+    expect(stale.riskNote).toContain('Risk bilgisi doğrulanmadığı için öneri');
+    expect(stale.riskNote).not.toContain('OPEN_CHANGE_REQUEST');
   });
 });
 
@@ -434,14 +483,23 @@ describe('RESCUE-004/D3B manager risk surface', () => {
     vi.restoreAllMocks();
   });
 
-  it('shows the risk panel to management only and hides NOT_APPLICABLE', async () => {
+  it('shows a read-only risk-only panel to management and hides NOT_APPLICABLE', async () => {
     const job = makeJob({ recoveryRisk: risk('NORMAL', []) });
     await act(async () => {
       root.render(<ManagerRecoverySection job={job} {...openProps()} />);
     });
     expect(host.querySelector('[data-recovery-risk-panel="true"]')).not.toBeNull();
     expect(host.querySelector('[data-recovery-risk-level="NORMAL"]')).not.toBeNull();
+    expect(host.querySelector('[data-recovery-risk-state="current"]')).not.toBeNull();
     expect(host.textContent).toContain('Randevu riski');
+    // Risk-only data never mounts the decision action or its drawer.
+    expect(host.querySelector('[data-manager-recovery-trigger="true"]')).toBeNull();
+    expect(host.querySelector('[data-manager-recovery-form="true"]')).toBeNull();
+
+    await act(async () => {
+      root.render(<ManagerRecoverySection job={job} {...openProps({ user: adminUser })} />);
+    });
+    expect(host.querySelector('[data-recovery-risk-panel="true"]')).not.toBeNull();
 
     await act(async () => {
       root.render(<ManagerRecoverySection job={job} {...openProps({ user: staffUser })} />);
@@ -455,7 +513,67 @@ describe('RESCUE-004/D3B manager risk surface', () => {
         {...openProps({ user: adminUser })}
       />);
     });
+    expect(host.querySelector('[data-manager-recovery="true"]')).toBeNull();
     expect(host.querySelector('[data-recovery-risk-panel="true"]')).toBeNull();
+    expect(host.querySelector('[data-manager-recovery-trigger="true"]')).toBeNull();
+  });
+
+  it('keeps the existing decision action for an eligible offer and not for risk-only UNKNOWN', async () => {
+    const offerJob = makeJob({
+      assignmentOffer: makeOffer(),
+      recoveryRisk: risk('WATCH', [declinedOfferReason()]),
+    });
+    await act(async () => {
+      root.render(<ManagerRecoverySection job={offerJob} {...openProps()} />);
+    });
+    expect(host.querySelector('[data-manager-recovery-trigger="true"]')).not.toBeNull();
+    expect(host.textContent).toContain('Müdahale gereken durum');
+
+    const unknownJob = makeJob({
+      recoveryRisk: risk('UNKNOWN', [missingOfferReason()], { nextEvaluationAt: null }),
+    });
+    await act(async () => {
+      root.render(<ManagerRecoverySection job={unknownJob} {...openProps()} />);
+    });
+    expect(host.querySelector('[data-recovery-risk-level="UNKNOWN"]')).not.toBeNull();
+    expect(host.querySelector('[data-manager-recovery-trigger="true"]')).toBeNull();
+  });
+
+  it('exposes semantic source identity, severity and the client next-check hint', async () => {
+    const job = makeJob({
+      assignmentOffer: makeOffer(),
+      recoveryRisk: risk('WATCH', [declinedOfferReason(), changeRequestReason()]),
+      changeRequest: {
+        id: 'req-1',
+        reasonCode: 'OTHER',
+        reasonText: 'Saat uygun değil.',
+        requestedAt: '2026-11-29T09:00:00.000Z',
+        requestedBy: { id: 'staff-1', name: 'Ayşe Personel' },
+      },
+      workflowContext: {
+        ...workflowContext,
+        allowedCommands: ['CANCEL'],
+        allowedActions: ['RESOLVE_CHANGE_REQUEST'],
+        lifecycle: { ...workflowContext.lifecycle, startedAt: null },
+      },
+    });
+    await act(async () => {
+      root.render(<ManagerRecoverySection job={job} {...openProps()} />);
+    });
+    const reasons = [...host.querySelectorAll('[data-recovery-risk-reason]')];
+    expect(reasons.map((reason) => reason.getAttribute('data-recovery-risk-reason')))
+      .toEqual(['OFFER_DECLINED', 'OPEN_CHANGE_REQUEST']);
+    expect(reasons.map((reason) => reason.getAttribute('data-recovery-risk-source')))
+      .toEqual(['OFFER', 'CHANGE_REQUEST']);
+    expect(reasons.map((reason) => reason.getAttribute('data-recovery-risk-source-id')))
+      .toEqual(['offer-1', 'req-1']);
+    expect(reasons.map((reason) => reason.getAttribute('data-recovery-risk-reason-level')))
+      .toEqual(['WATCH', 'WATCH']);
+    const next = host.querySelector<HTMLTimeElement>('[data-recovery-risk-next-evaluation]');
+    expect(next?.tagName).toBe('TIME');
+    expect(next?.getAttribute('datetime')).toBe(NEXT_EVALUATION_AT);
+    // The panel does not duplicate the D1 evaluation instant.
+    expect(host.querySelector('[data-recovery-risk-evaluated-at]')).toBeNull();
   });
 
   it('renders stale risk explicitly and exposes the canonical retry control', async () => {
@@ -543,6 +661,176 @@ describe('RESCUE-004/D3B manager risk surface', () => {
       .toBe(true);
     expect(currentForm.querySelector('[data-recovery-risk-level="HIGH"]')).not.toBeNull();
     expect(currentForm.querySelector<HTMLInputElement>('input[value="CANCEL"]:checked')).toBeNull();
+  });
+
+  it('withholds the risk-aware recommendation while the boundary is unverified', async () => {
+    const job = makeJob({
+      assignmentOffer: makeOffer(),
+      recoveryRisk: risk('WATCH', [declinedOfferReason()]),
+      recoveryTiming: {
+        evaluatedAt: EVALUATED_AT,
+        proposalStatus: 'VALID',
+        scheduledStartPassed: false,
+        scheduledEndPassed: false,
+      },
+    });
+    await act(async () => {
+      root.render(<ManagerRecoverySection
+        job={job}
+        {...openProps()}
+        riskRefresh={riskRefresh({ trusted: false })}
+      />);
+    });
+    await settle();
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await settle();
+    const form = host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]')!;
+    const panel = form.querySelector('[data-recovery-risk-panel="true"]');
+    expect(panel?.getAttribute('data-recovery-risk-state')).toBe('unknown');
+    expect(panel?.querySelector('[data-recovery-risk-verifying="true"]')).not.toBeNull();
+    expect(panel?.querySelector('[data-recovery-risk-stale-note="true"]')).toBeNull();
+    expect(form.querySelector('[data-recovery-risk-note="true"]')?.textContent)
+      .toContain('Risk bilgisi doğrulanmadığı için öneri');
+    // The active drawer owns exactly one canonical refresh control, and only
+    // after the read has failed; an in-flight/withheld read adds none.
+    expect(form.querySelectorAll('[data-recovery-timing-refresh]').length).toBe(0);
+    expect(form.querySelectorAll('[data-recovery-risk-refresh]').length).toBe(0);
+  });
+
+  it('updates effective EXPIRED eligibility and ordering for the same offer identity while keeping the selection', async () => {
+    const offer = makeOffer();
+    const oldJob = makeJob({
+      assignmentOffer: offer,
+      recoveryRisk: risk('WATCH', [declinedOfferReason()]),
+    });
+    const onCommitted = vi.fn().mockResolvedValue(undefined);
+    await act(async () => {
+      root.render(<ManagerRecoverySection job={oldJob} {...openProps({ onCommitted })} />);
+    });
+    await settle();
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await settle();
+    const form = host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]')!;
+    await act(async () => {
+      form.querySelector<HTMLInputElement>('input[value="RESCHEDULE"]')!.click();
+    });
+    expect(form.querySelector<HTMLInputElement>('input[value="RESCHEDULE"]')?.checked).toBe(true);
+
+    const expiredJob = makeJob({
+      assignmentOffer: {
+        ...offer,
+        state: 'EXPIRED',
+        closedAt: '2026-11-29T10:20:00.000Z',
+        closeReason: null,
+        closeText: null,
+        suggestedSolution: null,
+      },
+      recoveryRisk: risk('HIGH', [expiredOfferReason()], {
+        evaluatedAt: '2026-11-29T10:20:00.000Z',
+        nextEvaluationAt: '2026-11-29T10:50:00.000Z',
+      }),
+      recoveryTiming: {
+        evaluatedAt: '2026-11-29T10:20:00.000Z',
+        proposalStatus: 'NONE',
+        scheduledStartPassed: false,
+        scheduledEndPassed: false,
+      },
+    });
+    await act(async () => {
+      root.render(<ManagerRecoverySection job={expiredJob} {...openProps({ onCommitted })} />);
+    });
+    await settle();
+    const currentForm = host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]')!;
+    const order = [...currentForm.querySelectorAll('[data-recovery-decision]')]
+      .map((element) => element.getAttribute('data-recovery-decision'));
+    expect(order[0]).toBe('RESCHEDULE');
+    expect(order).toContain('REOFFER');
+    expect(currentForm.querySelector<HTMLInputElement>('input[value="RESCHEDULE"]')?.checked)
+      .toBe(true);
+    expect(currentForm.querySelector('[data-recovery-risk-level="HIGH"]')).not.toBeNull();
+    expect(onCommitted).not.toHaveBeenCalled();
+  });
+
+  it('retains the drawer and draft when a refresh removes the recoverable record', async () => {
+    const offerJob = makeJob({
+      assignmentOffer: makeOffer(),
+      recoveryRisk: risk('WATCH', [declinedOfferReason()]),
+    });
+    await act(async () => {
+      root.render(<ManagerRecoverySection job={offerJob} {...openProps()} />);
+    });
+    await settle();
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await settle();
+    const form = host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]')!;
+    await act(async () => {
+      form.querySelector<HTMLInputElement>('input[value="RESCHEDULE"]')!.click();
+    });
+
+    const riskOnlyJob = makeJob({
+      assignmentOffer: null,
+      changeRequest: null,
+      recoveryRisk: risk('NORMAL', []),
+    });
+    await act(async () => {
+      root.render(<ManagerRecoverySection job={riskOnlyJob} {...openProps()} />);
+    });
+    await settle();
+    const retainedForm = host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]');
+    expect(retainedForm).not.toBeNull();
+    expect(retainedForm?.querySelector<HTMLInputElement>('input[value="RESCHEDULE"]')?.checked)
+      .toBe(true);
+    // The action itself still follows the original offer/request condition.
+    expect(host.querySelector('[data-manager-recovery-trigger="true"]')).toBeNull();
+  });
+
+  it('clears an ineligible proposal selection instead of auto-choosing another decision', async () => {
+    const offer = makeOffer({
+      proposedScheduledAt: '2026-11-30T11:00:00.000Z',
+      proposedScheduledEndsAt: '2026-11-30T12:00:00.000Z',
+    });
+    const validJob = makeJob({
+      assignmentOffer: offer,
+      recoveryRisk: risk('WATCH', [declinedOfferReason()]),
+      recoveryTiming: {
+        evaluatedAt: EVALUATED_AT,
+        proposalStatus: 'VALID',
+        scheduledStartPassed: false,
+        scheduledEndPassed: false,
+      },
+    });
+    await act(async () => {
+      root.render(<ManagerRecoverySection job={validJob} {...openProps()} />);
+    });
+    await settle();
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await settle();
+    const form = host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]')!;
+    expect(form.querySelector<HTMLInputElement>('input[value="ACCEPT_PROPOSED_TIME"]')?.checked)
+      .toBe(true);
+
+    const expiredProposal = {
+      ...validJob,
+      recoveryTiming: {
+        ...validJob.recoveryTiming!,
+        proposalStatus: 'EXPIRED' as const,
+      },
+    };
+    await act(async () => {
+      root.render(<ManagerRecoverySection job={expiredProposal} {...openProps()} />);
+    });
+    await settle();
+    const currentForm = host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]')!;
+    expect(currentForm.querySelector('input[name="manager-recovery-decision"]:checked')).toBeNull();
+    expect(currentForm.querySelector('input[value="CANCEL"]:checked')).toBeNull();
   });
 
   it('keeps an UNKNOWN risk distinct from a stale refresh and preserves all reasons', async () => {

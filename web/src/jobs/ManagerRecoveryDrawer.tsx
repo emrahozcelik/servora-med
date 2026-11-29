@@ -305,7 +305,10 @@ export function ManagerRecoveryDrawer({
   loadStaffFn?: typeof listStaff;
   loadCandidatesFn?: typeof getRecoveryStaffCandidates;
   /** JOB-015: detail-level boundary refresh state, never a second timer. */
-  riskRefresh?: Pick<RecoveryRiskRefreshView, 'stale' | 'refreshing' | 'nextEvaluationAt' | 'retry'>;
+  riskRefresh?: Pick<
+    RecoveryRiskRefreshView,
+    'stale' | 'refreshing' | 'trusted' | 'nextEvaluationAt' | 'retry'
+  >;
 }) {
   const [panel, setPanel] = useState<DrawerPanel>('closed');
   const [reviewedJob, setReviewedJob] = useState<JobCard>(job);
@@ -601,12 +604,18 @@ export function ManagerRecoveryDrawer({
   // write or version change. Keep the open form draft, but evaluate the plan
   // against the latest server timing for the same record context.
   const riskStale = riskRefresh?.stale === true
+    || riskRefresh?.trusted === false
     || canonicalFailed
     || (stale && job.recoveryRisk !== undefined);
+  // A canonical refresh can move the current offer to effective EXPIRED while
+  // its ID and the job version stay identical. Keep the manager's drafts, but
+  // evaluate eligibility, ordering and risk against the refreshed records.
   const planJob = timingTrusted
     ? (sameRecordSnapshot
       ? {
           ...reviewedJob,
+          assignmentOffer: job.assignmentOffer,
+          changeRequest: job.changeRequest,
           recoveryTiming: job.recoveryTiming,
           recoveryRisk: job.recoveryRisk,
         }
@@ -1067,8 +1076,8 @@ export function ManagerRecoveryDrawer({
     risk: planJob.recoveryRisk,
     riskStatus,
     appointmentStatus: plan.timing.appointmentStatus,
-    suggestedSolution: reviewedJob.assignmentOffer?.suggestedSolution ?? null,
-    changeRequestReason: reviewedJob.changeRequest?.reasonCode ?? null,
+    suggestedSolution: planJob.assignmentOffer?.suggestedSolution ?? null,
+    changeRequestReason: planJob.changeRequest?.reasonCode ?? null,
     hasOpenChangeRequest: plan.hasOpenChangeRequest,
     verifiedSameTimeCandidateAvailable: availableCandidates.length > 0,
   });
@@ -1076,8 +1085,16 @@ export function ManagerRecoveryDrawer({
   const riskForPanel = riskStale
     ? (job.recoveryRisk ?? reviewedJob.recoveryRisk)
     : planJob.recoveryRisk;
-  const riskPanelRefreshing = riskRefresh?.refreshing === true || canonicalPending;
-  const riskPanelStale = (riskStale || riskRefresh?.stale === true) && riskForPanel !== undefined;
+
+  const riskPanelStale = (
+    riskRefresh?.stale === true
+    || canonicalFailed
+    || (stale && job.recoveryRisk !== undefined)
+  ) && riskForPanel !== undefined;
+  const riskPanelWithheld = riskStale && !riskPanelStale && riskForPanel !== undefined;
+  const riskPanelRefreshing = riskRefresh?.refreshing === true
+    || canonicalPending
+    || riskPanelWithheld;
 
   const correctEligibility = evaluateCorrectClosureEligibility(reviewedJob, {
     title: correctTitle,
@@ -1984,9 +2001,9 @@ export function ManagerRecoveryDrawer({
                   risk={riskForPanel}
                   stale={riskPanelStale}
                   refreshing={riskPanelRefreshing}
-                  nextEvaluationAt={riskRefresh?.nextEvaluationAt ?? null}
                   refreshDisabled={pending || blocked || canonicalPending}
                   onRefresh={reloadCanonicalTiming}
+                  showRefresh={false}
                   variant="drawer"
                 />
               )}
@@ -2175,7 +2192,8 @@ export function ManagerRecoveryDrawer({
               )}
 
               {!blocked
-                && (canonicalPending || canonicalFailed || timingRefreshRecommended) && (
+                && (canonicalPending || canonicalFailed || timingRefreshRecommended
+                  || riskPanelStale) && (
                 <div
                   className="manager-recovery-candidate-retry"
                   data-recovery-canonical-state={canonicalRead.kind}
@@ -2191,7 +2209,7 @@ export function ManagerRecoveryDrawer({
                       doğrulanmadan karar uygulanamaz.
                     </p>
                   )}
-                  {(canonicalFailed || timingRefreshRecommended) && (
+                  {(canonicalFailed || timingRefreshRecommended || riskPanelStale) && (
                     <button
                       ref={canonicalRetryBtnRef}
                       className="secondary-button"
