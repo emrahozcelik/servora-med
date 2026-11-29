@@ -2702,6 +2702,7 @@ async function runDecisionInteractions(browser, url) {
       browserClock: '2035-01-01T00:00:00.000Z',
       jobDetailSequence: [
         { evaluatedAt: fixedClock },
+        { evaluatedAt: fixedClock },
         { gate: true, evaluatedAt: '2026-11-27T11:05:00.000Z' },
       ],
     });
@@ -2762,6 +2763,7 @@ async function runDecisionInteractions(browser, url) {
       height: 844,
       scenario: 'assignment-proposal-legacy-unknown',
       jobDetailSequence: [
+        { omitRecoveryTiming: true },
         { omitRecoveryTiming: true },
         { omitRecoveryTiming: true },
         { gate: true, evaluatedAt: '2026-11-26T11:05:00.000Z' },
@@ -2832,6 +2834,7 @@ async function runDecisionInteractions(browser, url) {
       scenario: 'assignment-proposal-valid',
       browserClock: '2035-01-01T00:00:00.000Z',
       jobDetailSequence: [
+        { evaluatedAt: '2026-11-27T11:10:00.000Z' },
         { evaluatedAt: '2026-11-27T11:10:00.000Z' },
         { gate: true, evaluatedAt: '2026-11-26T11:02:00.000Z', persistToServer: false },
       ],
@@ -2911,6 +2914,7 @@ async function runDecisionInteractions(browser, url) {
       height: 844,
       scenario: 'assignment-proposal-valid',
       jobDetailSequence: [
+        { evaluatedAt: fixedClock },
         { evaluatedAt: fixedClock },
         { status: 500 },
         { gate: true, evaluatedAt: '2026-11-26T11:05:00.000Z' },
