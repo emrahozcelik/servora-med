@@ -2716,6 +2716,7 @@ async function runDecisionInteractions(browser, url) {
       '16f: pending open reload must prevent accepting old VALID snapshot',
     );
     assert.equal(openReloadInvalidationTest.mutations.length, 0);
+    await invDrawer.locator('[data-recovery-canonical-state="pending"]').scrollIntoViewIfNeeded();
     await capture(openReloadInvalidationTest.page, 'recovery-timing-open-pending-390');
 
     openReloadInvalidationTest.releaseJobDetail();
@@ -2812,6 +2813,7 @@ async function runDecisionInteractions(browser, url) {
       uWheelTriggerTextBefore,
     );
     await uReloadDrawer.locator('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]').waitFor();
+    await uReloadDrawer.locator('[data-recovery-timing-evaluated-at="true"]').scrollIntoViewIfNeeded();
     await capture(unknownManualReloadTest.page, 'recovery-timing-unknown-reloaded-valid-390');
 
     await uReloadDrawer.locator('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]').click();
@@ -2884,6 +2886,7 @@ async function runDecisionInteractions(browser, url) {
       mRetryBox && mRetryBox.width >= 44 && mRetryBox.height >= 44,
       '16h: rejected older read retry [data-recovery-timing-refresh] below 44 CSS px',
     );
+    await mCanonicalError.scrollIntoViewIfNeeded();
     await capture(monotonicTest.page, 'recovery-timing-monotonic-old-reply-rejected-390');
 
     // The retry performs a real canonical GET and settles a current EXPIRED
@@ -2908,6 +2911,8 @@ async function runDecisionInteractions(browser, url) {
     assert.equal(await mDrawer.locator('[data-recovery-timing-refresh="true"]').count(), 0);
     assert.equal(monotonicTest.mutations.length, 0);
     await capture(monotonicTest.page, 'recovery-timing-monotonic-expired-current-390');
+    await mCurrentTime.scrollIntoViewIfNeeded();
+    await capture(monotonicTest.page, 'recovery-timing-monotonic-expired-fact-390');
     // A settled current EXPIRED fact never certifies an ACCEPT option. The
     // initial already-eligible RESCHEDULE may stay selected through the timing
     // retry, so this case asserts a stable decision scope instead of the
@@ -2946,6 +2951,7 @@ async function runDecisionInteractions(browser, url) {
       errRetryBox && errRetryBox.width >= 44 && errRetryBox.height >= 44,
       '16i: opening error retry [data-recovery-timing-refresh] below 44 CSS px',
     );
+    await errDrawer.locator('[data-recovery-canonical-state="error"]').scrollIntoViewIfNeeded();
     await capture(openErrorRetryTest.page, 'recovery-timing-open-error-390');
 
     const getsBeforeRetry = openErrorRetryTest.jobDetailRequests.length;
