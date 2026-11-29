@@ -2897,7 +2897,7 @@ async function runDecisionInteractions(browser, url) {
     assert.equal(monotonicTest.jobDetailRequests.length - getsBeforeRejectedRetry, 1);
     await mDrawer.locator('[data-recovery-canonical-state="error"]').waitFor({ state: 'detached' });
     assert.equal(await mDrawer.locator('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]').count(), 0);
-    assert.equal(await mDrawer.locator('[data-recovery-submit="true"]').isDisabled(), true);
+    assert.equal(await mDrawer.locator('[data-recovery-submit="true"]').isDisabled(), false);
     assert.equal(await mDrawer.locator('[data-assignment-offer-proposal="EXPIRED"]').count(), 1);
     const mCurrentTime = mDrawer.locator('[data-recovery-timing-evaluated-at="true"]');
     await mCurrentTime.waitFor();
@@ -2908,6 +2908,12 @@ async function runDecisionInteractions(browser, url) {
     assert.equal(await mDrawer.locator('[data-recovery-timing-refresh="true"]').count(), 0);
     assert.equal(monotonicTest.mutations.length, 0);
     await capture(monotonicTest.page, 'recovery-timing-monotonic-expired-current-390');
+    // A settled current EXPIRED fact still requires an explicit decision.
+    await mDrawer.locator('[data-recovery-submit="true"]').click();
+    await mDrawer.locator('[data-recovery-submit-error="true"]')
+      .getByText('Devam etmek için bir karar seçin.')
+      .waitFor();
+    assert.equal(monotonicTest.mutations.length, 0);
     assert.deepEqual(monotonicTest.errors, []);
     assert.deepEqual(monotonicTest.unexpected, []);
     await monotonicTest.context.close();
