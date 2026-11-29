@@ -1,6 +1,7 @@
 # Connected Workflows UI/UX acceptance gate
 
-Status: required for all new Connected Workflows slices. This is the owning
+Status: required for all new Connected Workflows slices (including RESCUE,
+UI-FEEDBACK, ENG, FLOW and related CRM/reporting UI). This is the owning
 feature UI/UX acceptance gate; it supplements, not replaces, the application-wide
 [AGENTS.md](../../AGENTS.md), [PRODUCT.md](../../PRODUCT.md), [DESIGN.md](../../DESIGN.md)
 and accepted [UI-001/003/005 decisions](../../DECISIONS.md).
@@ -31,7 +32,7 @@ and known evidence limitations.
 
 | Case | Required setting |
 | --- | --- |
-| Small phone | 320 CSS px viewport |
+| Small phone | 320 × 800 CSS px viewport |
 | Standard phone | 390 × 844 CSS px |
 | Tablet | 768 × 1024 CSS px |
 | Desktop | 1440 × 900 CSS px |
@@ -41,7 +42,7 @@ and known evidence limitations.
 
 Follow the [UI-003 rendered evidence workflow](../ui/visual-review-workflow.md). Run the actual app entry, AppShell and navigation with production styles. A component fixture provides supplementary evidence. Exercise the open wheel picker, conditional fields, validation errors, pending submission and a successful result in the applicable workflows. Use deterministic synthetic data at the API boundary and identify mocked services.
 
-Link measurements and screenshots in the PR. Record the exact accessible source SHA/tree, any uncommitted source diff, viewport, text and zoom methods, motion preference, roles and scenarios, runner/command and mocked services. Measure target sizes and horizontal overflow; preserve DESIGN.md reflow without unintended horizontal task scroll/clipped meaning. For affected manager-recovery MF-12, no horizontal document/form overflow; intentionally scrollable shared chip/slot strips keep the overflow affordance and remain usable. Inspect the actual PNGs for hierarchy, section gaps, touch targets, wrapping, keyboard interaction, visible focus, lifecycle order and the settled outcome, not just a passing screenshot script. Compare with the accepted baseline at identical settings where a surface changes. If visual evidence predates the final head, make the source accessible and verify the relevant source/runner/style diff; recapture if relevant changes or provenance cannot be established. Never label old screenshots as the current head without proof. List any missing case, failed check and emulation/accessibility limitation before acceptance.
+Link measurements and screenshots in the PR. Record the exact accessible source SHA/tree, any uncommitted source diff, viewport, text and zoom methods, motion preference, roles and scenarios, runner/command and mocked services. Measure target sizes and horizontal overflow; preserve DESIGN.md reflow without unintended horizontal task scroll/clipped meaning. For affected manager-recovery MF-12, no horizontal document/form overflow; intentionally scrollable shared chip/slot strips keep the overflow affordance and remain usable. Inspect the actual PNGs for hierarchy, section gaps, touch targets, wrapping, keyboard interaction, visible focus, lifecycle order and the settled outcome, not just a passing screenshot script. Use the actual standard-phone viewport (390 × 844), not a tall mobile viewport as a substitute for first-screen evidence. Compare with the accepted baseline at identical settings where a surface changes. If visual evidence predates the final head, make the source accessible and verify the relevant source/runner/style diff; recapture if relevant changes or provenance cannot be established. Never label old screenshots as the current head without proof. List any missing case, failed check and emulation/accessibility limitation before acceptance.
 
 For the recovery decision form and its reuse, evaluate each applicable
 [MF-01–MF-14 case](../backlog/2026-11-28-rescue-003b/09-manager-recovery-form-ui-spec.md#7-acceptance-and-implementation-handoff)

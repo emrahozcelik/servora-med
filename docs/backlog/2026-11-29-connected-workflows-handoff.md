@@ -117,7 +117,7 @@ PR file list: gh pr view --json files #543 ve #547 için yalnız 100 döndürür
 
 Rendered acceptance: `web/scripts/connected-workflows-recovery-acceptance.mjs`; FLEET_EVIDENCE_DIR, CONNECTED_VISUAL_SOURCE, karşılaştırma için ayrı baseline checkout + CONNECTED_VISUAL_BASELINE=1. Runner ve komut için güncel gate/evidence okuyun; geçmiş test sonucu yalnız kendi SHA'sına aittir.
 
-## 7. Açık işler (önerilen sıra; her dilim için ayrı yetki)
+## 7. Açık işler (29 Kasım snapshot; önerilen sıra, her dilim için ayrı yetki)
 
 1. #542'yi merge etmeden kapat; üç dosya güncel main'de superseded. #543 ve sonraki kabul edilmiş içerikleri koru.
 2. #549 D3A review + exact-head hosted CI; bu handoff bir merge onayı değil. D3A server-only, risk persistence/worker/UI/queue yok.
