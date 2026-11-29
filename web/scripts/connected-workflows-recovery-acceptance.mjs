@@ -31,6 +31,7 @@ const customerId = '55555555-5555-4555-8555-555555555555';
 const jobPath = '/api/job-cards/' + jobId;
 const staff = { id: '33333333-3333-4333-8333-333333333333', name: 'Ayşe Personel' };
 const successor = { id: '66666666-6666-4666-8666-666666666666', name: 'Deniz Personel' };
+const backupSuccessor = { id: '99999999-9999-4999-8999-888888888888', name: 'Kerem Personel' };
 const conflictStaff = { id: '88888888-8888-4888-8888-888888888888', name: 'Bora Çakışan' };
 const manager = {
   id: '44444444-4444-4444-8444-444444444444',
@@ -412,6 +413,67 @@ async function openCase(browser, url, options) {
       candidateRequests.push({ limit, offset });
 
       const mode = options.candidatesMode ?? 'default';
+      if (mode === 'manual-refresh') {
+        if (candidateCallCount === 1) {
+          return send({
+            jobCardId: serverJob.id,
+            jobVersion: serverJob.version,
+            scheduledAt: serverJob.scheduledAt,
+            scheduledEndsAt: serverJob.scheduledEndsAt,
+            items: [{ id: conflictStaff.id, name: conflictStaff.name, availability: 'CALENDAR_CONFLICT' }],
+            limit,
+            offset,
+            hasMore: false,
+          });
+        }
+        await currentGate;
+        currentGate = pendingGate();
+        return send({
+          jobCardId: serverJob.id,
+          jobVersion: serverJob.version,
+          scheduledAt: serverJob.scheduledAt,
+          scheduledEndsAt: serverJob.scheduledEndsAt,
+          items: [
+            { id: successor.id, name: successor.name, availability: 'AVAILABLE' },
+            { id: conflictStaff.id, name: conflictStaff.name, availability: 'CALENDAR_CONFLICT' },
+          ],
+          limit,
+          offset,
+          hasMore: false,
+        });
+      }
+      if (options.keepTimeConflict) {
+        if (candidateCallCount === 1) {
+          return send({
+            jobCardId: serverJob.id,
+            jobVersion: serverJob.version,
+            scheduledAt: serverJob.scheduledAt,
+            scheduledEndsAt: serverJob.scheduledEndsAt,
+            items: [
+              { id: conflictStaff.id, name: conflictStaff.name, availability: 'CALENDAR_CONFLICT' },
+              { id: successor.id, name: successor.name, availability: 'AVAILABLE' },
+              { id: backupSuccessor.id, name: backupSuccessor.name, availability: 'AVAILABLE' },
+            ],
+            limit,
+            offset,
+            hasMore: false,
+          });
+        }
+        return send({
+          jobCardId: serverJob.id,
+          jobVersion: serverJob.version,
+          scheduledAt: serverJob.scheduledAt,
+          scheduledEndsAt: serverJob.scheduledEndsAt,
+          items: [
+            { id: conflictStaff.id, name: conflictStaff.name, availability: 'CALENDAR_CONFLICT' },
+            { id: successor.id, name: successor.name, availability: 'CALENDAR_CONFLICT' },
+            { id: backupSuccessor.id, name: backupSuccessor.name, availability: 'AVAILABLE' },
+          ],
+          limit,
+          offset,
+          hasMore: false,
+        });
+      }
       if (mode === 'error-no-fallback') {
         return send({ error: 'Aday listesi geçici olarak alınamadı.' }, 500);
       }
@@ -731,9 +793,11 @@ async function openCase(browser, url, options) {
       const nextAssignee =
         mutation.assignedTo === successor.id
           ? successor
-          : mutation.assignedTo === staff.id
-            ? staff
-            : serverJob.assignee;
+          : mutation.assignedTo === backupSuccessor.id
+            ? backupSuccessor
+            : mutation.assignedTo === staff.id
+              ? staff
+              : serverJob.assignee;
       const duration =
         serverJob.scheduledEndsAt && serverJob.scheduledAt
           ? Date.parse(serverJob.scheduledEndsAt) - Date.parse(serverJob.scheduledAt)
@@ -1684,7 +1748,7 @@ async function runDecisionInteractions(browser, url) {
     results.keepTimeFreshness = true;
   }
 
-  // 12. RESCUE-004/B 409 conflict preserving draft -> pending -> confirmed receipt
+  // 12. RESCUE-004/B 409 conflict clearing rejected selection and reloading offset 0 -> pending -> confirmed receipt
   {
     const test = await openCase(browser, url, {
       width: 390,
@@ -1702,9 +1766,15 @@ async function runDecisionInteractions(browser, url) {
     await drawer.locator('[data-recovery-submit-error="true"]')
       .getByText('Seçilen personelin bu saatte başka randevusu var.')
       .waitFor();
-    assert.equal(await select.inputValue(), successor.id);
+    await select.locator(`option[value="${successor.id}"][disabled]`).waitFor({ state: 'attached' });
+    assert.equal(await select.inputValue(), '');
+    assert.deepEqual(test.candidateRequests, [
+      { limit: 25, offset: 0 },
+      { limit: 25, offset: 0 },
+    ]);
     await capture(page, 'recovery-keep-time-conflict-390');
 
+    await select.selectOption(backupSuccessor.id);
     await drawer.locator('[data-recovery-submit="true"]').click();
     const pendingBtn = drawer.getByRole('button', { name: 'Kaydediliyor…' });
     await pendingBtn.waitFor();
@@ -1717,11 +1787,12 @@ async function runDecisionInteractions(browser, url) {
     assert.equal(await feedback.evaluate((el) => el.classList.contains('detail-feedback-confirmed')), true);
     await capture(page, 'recovery-keep-time-success-390');
     assert.equal(mutations.length, 2);
-    assert.deepEqual(mutations[1].body, { expectedVersion: 4, assignedTo: successor.id });
+    assert.deepEqual(mutations[1].body, { expectedVersion: 4, assignedTo: backupSuccessor.id });
     assert.deepEqual(errors, []);
     assert.deepEqual(unexpected, []);
     results.keepTimeConflictPendingSuccess = {
-      conflictPreservedDraft: true,
+      conflictClearedSelection: true,
+      reloadedOffsets: test.candidateRequests,
       pending: true,
       committed: true,
       patch: mutations[1].body,
@@ -1813,6 +1884,55 @@ async function runDecisionInteractions(browser, url) {
       submitDisabled: true,
     };
     await noFallbackTest.context.close();
+  }
+
+  // 14. RESCUE-004/B manual Adayları yenile keeps keyboard focus and reloads offset 0
+  {
+    const test = await openCase(browser, url, {
+      width: 390,
+      height: 844,
+      scenario: 'assignment-reassign',
+      candidatesMode: 'manual-refresh',
+    });
+    const { page, context, release, errors, unexpected } = test;
+    const drawer = await openDrawer(page);
+    const fields = drawer.locator('[data-recovery-fields="REASSIGN_KEEP_TIME"]');
+    await fields.locator('[data-recovery-no-availability="true"]').waitFor();
+    const refreshBtn = fields.locator('[data-recovery-candidates-refresh="true"]');
+    await refreshBtn.waitFor();
+    const refreshBox = await refreshBtn.boundingBox();
+    requireMetric(refreshBox && refreshBox.height >= 44 && refreshBox.width >= 44, 'keep-time manual refresh button below 44 CSS px');
+
+    await refreshBtn.focus();
+    await page.keyboard.press('Enter');
+    await fields.getByText('Aday listesi yenileniyor…').waitFor();
+    assert.equal(await refreshBtn.getAttribute('aria-disabled'), 'true');
+    assert.equal(await refreshBtn.getAttribute('aria-busy'), 'true');
+    assert.equal(await drawer.locator('[data-recovery-submit="true"]').isDisabled(), true);
+    assert.equal(await refreshBtn.evaluate((el) => el === document.activeElement), true);
+
+    release();
+    const select = fields.getByRole('combobox', { name: 'Yeni sorumlu personel' });
+    await select.locator(`option[value="${successor.id}"]:not([disabled])`).waitFor({ state: 'attached' });
+    assert.equal(await refreshBtn.evaluate((el) => el === document.activeElement), true);
+    assert.equal(
+      await fields.locator('[data-recovery-candidates-status="true"]').textContent(),
+      'Aday listesi yenilendi: 2 aday, 1 uygun personel.',
+    );
+    assert.equal(await fields.locator('[role="status"]').count(), 1);
+    assert.deepEqual(test.candidateRequests, [
+      { limit: 25, offset: 0 },
+      { limit: 25, offset: 0 },
+    ]);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(unexpected, []);
+    results.keepTimeManualRefresh = {
+      requests: test.candidateRequests,
+      refreshHeightPx: refreshBox?.height ?? null,
+      keptFocusWhileRefreshing: true,
+      keptFocusAfterReady: true,
+    };
+    await context.close();
   }
 
   return results;

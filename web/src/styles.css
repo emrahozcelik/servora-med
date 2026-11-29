@@ -7535,6 +7535,11 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
   min-height: var(--control-height);
 }
 
+.manager-recovery-fieldset button[aria-disabled="true"] {
+  cursor: wait;
+  opacity: 0.65;
+}
+
 .manager-recovery-fieldset .pagination-actions {
   margin-top: 0.25rem;
 }

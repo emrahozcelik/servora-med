@@ -1,6 +1,6 @@
 # RESCUE-004/B Manager Recovery `REASSIGN_KEEP_TIME` Candidate List — Rendered Acceptance
 
-Recaptured on November 29, 2026, from base `86537cd2f0d4a45b45f766db28c1dc267f3ff6fd` (`Merge PR #544: RESCUE-004/A staff reservation recovery`) on `fleet/20261128-232641-hydrogen-f484`, rendered directly from web source commit `7d6e274f112842954c7ca0cb2af3f6d1ef332bb0` (code parity preserved to HEAD; only `docs/evidence/rescue-004b/**` updated afterwards).
+Recaptured on November 29, 2026, from base `3aba6ee2de1c5a3bb328f11c78ee311da3197afb` on `fleet/20261129-072400-hydrogen-143b`, rendered directly from web source commit `2ef97264530274a23c9c3640d3c0b11f3ba4e482` (only `docs/evidence/rescue-004b/**` updated afterwards).
 
 The runner drove the real React entry, `ServoraAntProvider`, `AppShell`, the `/jobs/:id` route, and production CSS through a local Vite dev server against a deterministic synthetic `/api/**` boundary (`EventSource` disabled, `serviceWorkers: 'block'`). No production, live backend, or PostgreSQL database was used by the UI acceptance runner.
 
@@ -11,7 +11,7 @@ The runner drove the real React entry, `ServoraAntProvider`, `AppShell`, the `/j
 - **Legacy `listStaff → PATCH` lane:** Preserved for other valid `REASSIGN_KEEP_TIME` cases (`GENERAL_TASK`, historical on-site `START_ONLY` / `INCOMPLETE`, and unscheduled on-site `MISSING` jobs) with zero `/recovery-staff-candidates` calls, zero `/available-slots` calls, no availability claims, and the same atomic `PATCH { expectedVersion, assignedTo }`.
 - Enforces `jobCardId`, `jobVersion`, and `scheduledAt`/`scheduledEndsAt` freshness against `reviewedJob`; drift blocks submission and exposes `En güncel bilgileri yükle`.
 - Preserves native `<select required>`, `aria-invalid="false"` until invalid/interacted blur or submit, active-error-only `aria-describedby`, and focus restoration onto the actual invalid `<select>` after failed submission in both lanes.
-- Labels `CALENDAR_CONFLICT` options as `disabled` with textual `(Takvim çakışması)` suffix in the scheduled lane, handles loading/error/retry/empty/no-availability and `hasMore` append paging (`offset + items.length`) with load-more retry, removes `AvailableSlotsNotice` from `REASSIGN_KEEP_TIME`, and keeps the existing preview and atomic `PATCH` + `onReassigned` cleanup path.
+- Labels `CALENDAR_CONFLICT` options as `disabled` with textual `(Takvim çakışması)` suffix in the scheduled lane, handles loading/error/retry/empty/no-availability and `hasMore` append paging (`offset + items.length`) with load-more retry, exposes manual `Adayları yenile` (`offset=0`, `44 px` target, `aria-disabled`/`aria-busy` preserving keyboard focus and single status announcement, invalidating stale in-flight `loadMore`, and preserving confirmed `AVAILABLE` selection or clearing), clears rejected selection and restarts candidates at `offset=0` on `409 CALENDAR_CONFLICT` (offering retry without restoring stale candidates on refresh/conflict-reload errors), removes `AvailableSlotsNotice` from `REASSIGN_KEEP_TIME`, and keeps the existing preview and atomic `PATCH` + `onReassigned` cleanup path.
 - Preserves `RESCHEDULE` and `REASSIGN_AND_RESCHEDULE` choose-new-time flows (`listStaff`, `WheelDateTimeField`, `ScheduleQuickControls`, `AvailableSlotsNotice`, `ReasonDialog`).
 
 ## Environment
@@ -43,7 +43,7 @@ The runner drove the real React entry, `ServoraAntProvider`, `AppShell`, the `/j
 - Terminal no-availability state (submit disabled): [recovery-keep-time-no-availability-390.png](screenshots/recovery-keep-time-no-availability-390.png)
 - Native select validation + active error `aria-describedby` + focus on `<select>`: [recovery-keep-time-validation-390.png](screenshots/recovery-keep-time-validation-390.png)
 - Stale `jobVersion` / interval freshness lock + `En güncel bilgileri yükle`: [recovery-keep-time-stale-390.png](screenshots/recovery-keep-time-stale-390.png)
-- `409 CALENDAR_CONFLICT` preserving draft: [recovery-keep-time-conflict-390.png](screenshots/recovery-keep-time-conflict-390.png)
+- `409 CALENDAR_CONFLICT` clearing rejected selection and reloading `offset=0`: [recovery-keep-time-conflict-390.png](screenshots/recovery-keep-time-conflict-390.png)
 - Controlled `PATCH` pending state: [recovery-keep-time-pending-390.png](screenshots/recovery-keep-time-pending-390.png)
 - Confirmed receipt (`detail-feedback-confirmed`): [recovery-keep-time-success-390.png](screenshots/recovery-keep-time-success-390.png)
 - Legacy `listStaff → PATCH` (`GENERAL_TASK`, no candidate/slot lookup, no availability claim): [recovery-keep-time-general-task-390.png](screenshots/recovery-keep-time-general-task-390.png)
@@ -58,4 +58,4 @@ The runner drove the real React entry, `ServoraAntProvider`, `AppShell`, the `/j
 
 - Chromium emulation only; `320 × 225` DPR 4 and `html { font-size: 200% }` do not replace Safari/WebKit or physical mobile devices.
 - Synthetic `/api/**` boundary verifies client transport, freshness guards, validation, and rendered UI; backend endpoint `GET /api/job-cards/:id/recovery-staff-candidates` correctness belongs to the backend/integration slice.
-- Pre-existing unrelated wall-clock limitation observed during full Vitest run at `23:56` local time: `tests/meeting-details.test.tsx:60` and `tests/sale-create.test.tsx:50` press `ArrowUp` on the `Saat` wheel when `max` is `now` in hour `23`, leaving the value unchanged (`23:56`).
+- Pre-existing unrelated wall-clock limitation observed during full Vitest run on `2026-11-29`: `tests/wheel-datetime-field.test.tsx:282` expects `30 Kas` instead of `Yarın` when the system date is November 29 (280/281 test files, 3818/3819 tests passed; focused 4-file recovery suite 86/86 passed).

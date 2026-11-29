@@ -990,6 +990,7 @@ describe('RESCUE-004/B ManagerRecoveryDrawer REASSIGN_KEEP_TIME candidate flow',
     const fields = host.querySelector('[data-recovery-fields="REASSIGN_KEEP_TIME"]')!;
     const select = fields.querySelector<HTMLSelectElement>('select[name="assignedTo"]')!;
     expect(select).not.toBeNull();
+    expect(fields.querySelector('[data-recovery-candidates-refresh="true"]')).toBeNull();
     expect(host.querySelector('.available-slots-notice')).toBeNull();
     expect(fields.querySelector('[data-recovery-conflict-note="true"]')).toBeNull();
     expect(fields.querySelector('[data-recovery-no-availability="true"]')).toBeNull();
@@ -1125,6 +1126,7 @@ describe('RESCUE-004/B ManagerRecoveryDrawer REASSIGN_KEEP_TIME candidate flow',
 
     expect(loadStaffFn).toHaveBeenCalledTimes(2);
     expect(loadCandidatesFn).not.toHaveBeenCalled();
+    expect(fields.querySelector('[data-recovery-candidates-refresh="true"]')).toBeNull();
     expect(host.querySelector('.available-slots-notice')).toBeNull();
     expect(fields.textContent).not.toContain('Takvim çakışması');
 
@@ -1198,18 +1200,46 @@ describe('RESCUE-004/B ManagerRecoveryDrawer REASSIGN_KEEP_TIME candidate flow',
     expect(loadStaffFn).toHaveBeenCalledTimes(3);
   });
 
-  it('preserves draft on 409 CALENDAR_CONFLICT during PATCH and keeps REASSIGN_AND_RESCHEDULE on listStaff + AvailableSlotsNotice', async () => {
+  it('clears rejected selection and restarts candidates at offset 0 on 409 CALENDAR_CONFLICT, keeps REASSIGN_AND_RESCHEDULE on listStaff + AvailableSlotsNotice', async () => {
     const job = makeJob();
+    let candidateCall = 0;
+    const requestedCandidateUrls: string[] = [];
+    const patchedBodies: Array<Record<string, unknown>> = [];
+
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = withoutSaleCapability(String(input));
       const method = (init?.method ?? 'GET').toUpperCase();
-      if (url === '/api/job-cards/job-1/recovery-staff-candidates?limit=25&offset=0') {
+      if (url.startsWith('/api/job-cards/job-1/recovery-staff-candidates')) {
+        requestedCandidateUrls.push(url);
+        candidateCall += 1;
+        if (candidateCall === 1) {
+          return json(
+            makeCandidatePage([
+              { id: 'staff-2', name: 'Mehmet Personel', availability: 'AVAILABLE' },
+              { id: 'staff-4', name: 'Zeynep Personel', availability: 'AVAILABLE' },
+            ]),
+          );
+        }
         return json(
-          makeCandidatePage([{ id: 'staff-2', name: 'Mehmet Personel', availability: 'AVAILABLE' }]),
+          makeCandidatePage([
+            { id: 'staff-2', name: 'Mehmet Personel', availability: 'CALENDAR_CONFLICT' },
+            { id: 'staff-4', name: 'Zeynep Personel', availability: 'AVAILABLE' },
+          ]),
         );
       }
       if (method === 'PATCH' && url === '/api/job-cards/job-1') {
-        return json({ error: 'Seçilen personelin bu saatte başka randevusu var.', code: 'CALENDAR_CONFLICT' }, 409);
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        patchedBodies.push(body);
+        if (patchedBodies.length === 1) {
+          return json({ error: 'Seçilen personelin bu saatte başka randevusu var.', code: 'CALENDAR_CONFLICT' }, 409);
+        }
+        return json({
+          ...job,
+          version: 4,
+          assignedTo: 'staff-4',
+          assignee: { id: 'staff-4', name: 'Zeynep Personel' },
+          assignmentOffer: null,
+        });
       }
       if (url === '/api/job-cards/available-slots') {
         return json({ slots: [{ startsAt: '2026-12-01T10:00:00.000Z', endsAt: '2026-12-01T11:00:00.000Z' }] });
@@ -1218,13 +1248,14 @@ describe('RESCUE-004/B ManagerRecoveryDrawer REASSIGN_KEEP_TIME candidate flow',
     });
     vi.stubGlobal('fetch', fetchMock);
     const loadStaffFn = vi.fn().mockResolvedValue(staffList);
+    const onCommitted = vi.fn().mockResolvedValue(undefined);
 
     await act(async () => {
       root.render(
         <ManagerRecoverySection
           job={job}
           user={managerUser}
-          onCommitted={vi.fn().mockResolvedValue(undefined)}
+          onCommitted={onCommitted}
           onActionStart={vi.fn()}
           onRefresh={vi.fn().mockResolvedValue(true)}
           onUnknownOutcome={vi.fn()}
@@ -1243,7 +1274,7 @@ describe('RESCUE-004/B ManagerRecoveryDrawer REASSIGN_KEEP_TIME candidate flow',
 
     expect(loadStaffFn).not.toHaveBeenCalled();
 
-    const keepSelect = host.querySelector<HTMLSelectElement>('select[name="assignedTo"]')!;
+    let keepSelect = host.querySelector<HTMLSelectElement>('select[name="assignedTo"]')!;
     await act(async () => {
       selectValue(keepSelect, 'staff-2');
     });
@@ -1254,10 +1285,36 @@ describe('RESCUE-004/B ManagerRecoveryDrawer REASSIGN_KEEP_TIME candidate flow',
     });
     await settle();
 
+    // 409 CALENDAR_CONFLICT keeps form & action, keeps conflict feedback, clears rejected selection, reloads offset 0
     expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain(
       'Seçilen personelin bu saatte başka randevusu var.',
     );
-    expect(keepSelect.value).toBe('staff-2');
+    expect(host.querySelector('[data-recovery-submit="true"]')?.textContent).toContain('Personeli değiştir');
+    keepSelect = host.querySelector<HTMLSelectElement>('select[name="assignedTo"]')!;
+    expect(keepSelect.value).toBe('');
+    expect(requestedCandidateUrls).toEqual([
+      '/api/job-cards/job-1/recovery-staff-candidates?limit=25&offset=0',
+      '/api/job-cards/job-1/recovery-staff-candidates?limit=25&offset=0',
+    ]);
+    expect(
+      Array.from(keepSelect.querySelectorAll('option')).map((o) => ({
+        value: o.value,
+        disabled: o.disabled,
+      })),
+    ).toEqual([
+      { value: '', disabled: false },
+      { value: 'staff-2', disabled: true },
+      { value: 'staff-4', disabled: false },
+    ]);
+
+    // Submitting without choosing a new non-conflicting selection fails validation and focuses select
+    await act(async () => {
+      host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]')!.requestSubmit();
+    });
+    await settle();
+    expect(patchedBodies).toHaveLength(1);
+    expect(keepSelect.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(keepSelect);
 
     // Switch to REASSIGN_AND_RESCHEDULE -> still uses loadStaffFn + WheelDateTimeField + AvailableSlotsNotice
     await act(async () => {
@@ -1266,5 +1323,448 @@ describe('RESCUE-004/B ManagerRecoveryDrawer REASSIGN_KEEP_TIME candidate flow',
     await settle();
     expect(loadStaffFn).toHaveBeenCalledWith('active');
     expect(host.querySelector('[data-recovery-fields="REASSIGN_AND_RESCHEDULE"] input[name="scheduledAt"]')).not.toBeNull();
+
+    // Switch back to REASSIGN_KEEP_TIME, select new non-conflicting candidate, and commit
+    await act(async () => {
+      host.querySelector<HTMLInputElement>('input[value="REASSIGN_KEEP_TIME"]')!.click();
+    });
+    await settle();
+    keepSelect = host.querySelector<HTMLSelectElement>('select[name="assignedTo"]')!;
+    await act(async () => {
+      selectValue(keepSelect, 'staff-4');
+    });
+    await settle();
+    await act(async () => {
+      host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]')!.requestSubmit();
+    });
+    await settle();
+    expect(patchedBodies).toEqual([
+      { expectedVersion: 3, assignedTo: 'staff-2' },
+      { expectedVersion: 3, assignedTo: 'staff-4' },
+    ]);
+    expect(onCommitted).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports manual Adayları yenile after empty/only-conflicts, handles cross-page reorder, preserves AVAILABLE selection or clears, keeps keyboard focus and single status announcement', async () => {
+    const job = makeJob();
+    const page1ConflictItems: RecoveryStaffCandidate[] = Array.from({ length: 25 }, (_, i) => ({
+      id: `conflict-${i + 1}`,
+      name: `Çakışan Personel ${i + 1}`,
+      availability: 'CALENDAR_CONFLICT',
+    }));
+
+    let resolveManualRefresh: ((res: RecoveryStaffCandidatesResponse) => void) | null = null;
+    const requestedOffsets: Array<{ limit?: number; offset?: number }> = [];
+    let step = 0;
+
+    const loadCandidatesFn = vi.fn(async (_jobId: string, page?: { limit?: number; offset?: number }) => {
+      requestedOffsets.push(page ?? {});
+      step += 1;
+      // 1: empty
+      if (step === 1) return makeCandidatePage([], { limit: 25, offset: 0, hasMore: false });
+      // 2: manual refresh -> only conflicts (no availability)
+      if (step === 2) {
+        return makeCandidatePage(
+          [{ id: 'conflict-only', name: 'Bora Çakışan', availability: 'CALENDAR_CONFLICT' }],
+          { limit: 25, offset: 0, hasMore: false },
+        );
+      }
+      // 3: manual refresh -> page 1 all conflict with hasMore=true
+      if (step === 3) return makeCandidatePage(page1ConflictItems, { limit: 25, offset: 0, hasMore: true });
+      // 4: load more -> page 2 with staff-4 AVAILABLE
+      if (step === 4) {
+        return makeCandidatePage(
+          [
+            { id: 'staff-2', name: 'Mehmet Personel', availability: 'AVAILABLE' },
+            { id: 'staff-4', name: 'Zeynep Personel', availability: 'AVAILABLE' },
+          ],
+          { limit: 25, offset: 25, hasMore: false },
+        );
+      }
+      // 5: manual refresh (deferred) -> reordered page 1 where staff-4 stays AVAILABLE
+      if (step === 5) {
+        return new Promise<RecoveryStaffCandidatesResponse>((resolve) => {
+          resolveManualRefresh = resolve;
+        });
+      }
+      // 6: manual refresh -> staff-4 is now CALENDAR_CONFLICT, staff-2 is AVAILABLE
+      return makeCandidatePage(
+        [
+          { id: 'staff-2', name: 'Mehmet Personel', availability: 'AVAILABLE' },
+          { id: 'staff-4', name: 'Zeynep Personel', availability: 'CALENDAR_CONFLICT' },
+        ],
+        { limit: 25, offset: 0, hasMore: false },
+      );
+    });
+
+    await act(async () => {
+      root.render(
+        <ManagerRecoverySection
+          job={job}
+          user={managerUser}
+          onCommitted={vi.fn().mockResolvedValue(undefined)}
+          onActionStart={vi.fn()}
+          onRefresh={vi.fn().mockResolvedValue(true)}
+          onUnknownOutcome={vi.fn()}
+          onReassigned={vi.fn()}
+          onChanged={vi.fn()}
+          loadStaffFn={vi.fn().mockResolvedValue(staffList)}
+          loadCandidatesFn={loadCandidatesFn}
+        />,
+      );
+    });
+    await settle();
+
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await settle();
+
+    const fields = host.querySelector('[data-recovery-fields="REASSIGN_KEEP_TIME"]')!;
+    // Empty state still exposes Adayları yenile
+    expect(fields.querySelector('[data-recovery-candidates-empty="true"]')).not.toBeNull();
+    let refreshBtn = fields.querySelector<HTMLButtonElement>('[data-recovery-candidates-refresh="true"]')!;
+    expect(refreshBtn).not.toBeNull();
+    expect(refreshBtn.textContent?.trim()).toBe('Adayları yenile');
+    expect(refreshBtn.classList.contains('secondary-button')).toBe(true);
+
+    // Refresh from empty -> only-conflicts (Adayları yenile stays visible)
+    await act(async () => {
+      refreshBtn.focus();
+      refreshBtn.click();
+    });
+    await settle();
+    expect(fields.querySelector('[data-recovery-no-availability="true"]')).not.toBeNull();
+    expect(document.activeElement).toBe(fields.querySelector('[data-recovery-candidates-refresh="true"]'));
+    expect(fields.querySelectorAll('[role="status"]')).toHaveLength(1);
+
+    // Refresh -> page 1 hasMore=true, then load page 2 and select staff-4
+    await act(async () => {
+      fields.querySelector<HTMLButtonElement>('[data-recovery-candidates-refresh="true"]')!.click();
+    });
+    await settle();
+    await act(async () => {
+      fields.querySelector<HTMLButtonElement>('[data-recovery-candidates-more="true"]')!.click();
+    });
+    await settle();
+    let select = fields.querySelector<HTMLSelectElement>('select[name="assignedTo"]')!;
+    expect(select.querySelectorAll('option')).toHaveLength(28);
+    await act(async () => {
+      selectValue(select, 'staff-4');
+    });
+    await settle();
+    expect(select.value).toBe('staff-4');
+
+    // Focus Adayları yenile and trigger deferred refresh -> blocks submit and keeps focus on refresh button
+    refreshBtn = fields.querySelector<HTMLButtonElement>('[data-recovery-candidates-refresh="true"]')!;
+    await act(async () => {
+      refreshBtn.focus();
+      refreshBtn.click();
+    });
+    await settle();
+    expect(host.querySelector<HTMLButtonElement>('[data-recovery-submit="true"]')?.disabled).toBe(true);
+    expect(refreshBtn.getAttribute('aria-disabled')).toBe('true');
+    expect(refreshBtn.getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(refreshBtn);
+
+    // Resolve reordered page 1 where staff-4 moved to page 1 as AVAILABLE -> list replaced, selection preserved, focus kept, 1 status announcement
+    await act(async () => {
+      resolveManualRefresh!(
+        makeCandidatePage(
+          [
+            { id: 'staff-4', name: 'Zeynep Personel', availability: 'AVAILABLE' },
+            { id: 'staff-2', name: 'Mehmet Personel', availability: 'AVAILABLE' },
+          ],
+          { limit: 25, offset: 0, hasMore: false },
+        ),
+      );
+    });
+    await settle();
+    select = fields.querySelector<HTMLSelectElement>('select[name="assignedTo"]')!;
+    expect(select.querySelectorAll('option')).toHaveLength(3);
+    expect(select.value).toBe('staff-4');
+    expect(fields.querySelector('[data-recovery-candidates-more="true"]')).toBeNull();
+    expect(document.activeElement).toBe(fields.querySelector('[data-recovery-candidates-refresh="true"]'));
+    const statusRegion = fields.querySelector('[data-recovery-candidates-status="true"]');
+    expect(statusRegion?.getAttribute('role')).toBe('status');
+    expect(statusRegion?.classList.contains('sr-only')).toBe(true);
+    expect(statusRegion?.textContent).toContain('2 aday');
+    expect(fields.querySelectorAll('[role="status"]')).toHaveLength(1);
+
+    // Second manual refresh where staff-4 turns CALENDAR_CONFLICT -> clears selection
+    await act(async () => {
+      fields.querySelector<HTMLButtonElement>('[data-recovery-candidates-refresh="true"]')!.click();
+    });
+    await settle();
+    select = fields.querySelector<HTMLSelectElement>('select[name="assignedTo"]')!;
+    expect(select.value).toBe('');
+    expect(requestedOffsets).toEqual([
+      { limit: 25, offset: 0 },
+      { limit: 25, offset: 0 },
+      { limit: 25, offset: 0 },
+      { limit: 25, offset: 25 },
+      { limit: 25, offset: 0 },
+      { limit: 25, offset: 0 },
+    ]);
+  });
+
+  it('invalidates pending load-more when Adayları yenile restarts at offset 0 so stale/failed/extra load-more responses cannot corrupt state', async () => {
+    const job = makeJob();
+    let resolveLoadMore: ((res: RecoveryStaffCandidatesResponse) => void) | null = null;
+    let rejectLoadMore: ((err: unknown) => void) | null = null;
+    let resolveRefresh: ((res: RecoveryStaffCandidatesResponse) => void) | null = null;
+    let callNum = 0;
+
+    const loadCandidatesFn = vi.fn(async (_jobId: string, page?: { limit?: number; offset?: number }) => {
+      callNum += 1;
+      // 1: initial page 1 with hasMore=true
+      if (callNum === 1) {
+        return makeCandidatePage(
+          [{ id: 'conflict-1', name: 'Bora Çakışan', availability: 'CALENDAR_CONFLICT' }],
+          { limit: 25, offset: 0, hasMore: true },
+        );
+      }
+      // 2: first load-more (deferred, will return stale version AFTER refresh)
+      if (callNum === 2 && page?.offset === 1) {
+        return new Promise<RecoveryStaffCandidatesResponse>((resolve) => {
+          resolveLoadMore = resolve;
+        });
+      }
+      // 3: manual refresh while load-more in flight
+      if (callNum === 3 && page?.offset === 0) {
+        return new Promise<RecoveryStaffCandidatesResponse>((resolve) => {
+          resolveRefresh = resolve;
+        });
+      }
+      // 4: second load-more (will reject AFTER second refresh)
+      if (callNum === 4 && page?.offset === 1) {
+        return new Promise<RecoveryStaffCandidatesResponse>((_resolve, reject) => {
+          rejectLoadMore = reject;
+        });
+      }
+      // 5: second manual refresh
+      return makeCandidatePage(
+        [{ id: 'staff-2', name: 'Mehmet Personel', availability: 'AVAILABLE' }],
+        { limit: 25, offset: 0, hasMore: false },
+      );
+    });
+
+    await act(async () => {
+      root.render(
+        <ManagerRecoverySection
+          job={job}
+          user={managerUser}
+          onCommitted={vi.fn().mockResolvedValue(undefined)}
+          onActionStart={vi.fn()}
+          onRefresh={vi.fn().mockResolvedValue(true)}
+          onUnknownOutcome={vi.fn()}
+          onReassigned={vi.fn()}
+          onChanged={vi.fn()}
+          loadStaffFn={vi.fn().mockResolvedValue(staffList)}
+          loadCandidatesFn={loadCandidatesFn}
+        />,
+      );
+    });
+    await settle();
+
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await settle();
+
+    const fields = host.querySelector('[data-recovery-fields="REASSIGN_KEEP_TIME"]')!;
+    // Start load-more (offset 1), then click Adayları yenile before it settles
+    await act(async () => {
+      fields.querySelector<HTMLButtonElement>('[data-recovery-candidates-more="true"]')!.click();
+    });
+    await settle();
+    await act(async () => {
+      fields.querySelector<HTMLButtonElement>('[data-recovery-candidates-refresh="true"]')!.click();
+    });
+    await settle();
+
+    // Older load-more resolves with stale jobVersion=99 AND extra items -> must be ignored!
+    await act(async () => {
+      resolveLoadMore!(
+        makeCandidatePage(
+          [{ id: 'stale-extra', name: 'Eski Sayfa', availability: 'AVAILABLE' }],
+          { jobVersion: 99, offset: 1, hasMore: false },
+        ),
+      );
+    });
+    await settle();
+    expect(host.querySelector('[data-recovery-submit-error="true"]')).toBeNull();
+    expect(host.textContent).not.toContain('En güncel bilgileri yükle');
+
+    // Refresh resolves with hasMore=true
+    await act(async () => {
+      resolveRefresh!(
+        makeCandidatePage(
+          [{ id: 'staff-4', name: 'Zeynep Personel', availability: 'AVAILABLE' }],
+          { limit: 25, offset: 0, hasMore: true },
+        ),
+      );
+    });
+    await settle();
+    let select = fields.querySelector<HTMLSelectElement>('select[name="assignedTo"]')!;
+    expect(Array.from(select.querySelectorAll('option')).map((o) => o.value)).toEqual(['', 'staff-4']);
+
+    // Start another load-more, then trigger another refresh, then reject the older load-more -> no loadMoreError
+    await act(async () => {
+      fields.querySelector<HTMLButtonElement>('[data-recovery-candidates-more="true"]')!.click();
+    });
+    await settle();
+    await act(async () => {
+      fields.querySelector<HTMLButtonElement>('[data-recovery-candidates-refresh="true"]')!.click();
+    });
+    await settle();
+    await act(async () => {
+      rejectLoadMore!(new Error('Eski sayfa hatası'));
+    });
+    await settle();
+
+    select = fields.querySelector<HTMLSelectElement>('select[name="assignedTo"]')!;
+    expect(Array.from(select.querySelectorAll('option')).map((o) => o.value)).toEqual(['', 'staff-2']);
+    expect(fields.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('offers retry without restoring stale candidates when 409-triggered reload or manual refresh fails', async () => {
+    const job = makeJob();
+    let candidateAttempt = 0;
+    const loadCandidatesFn = vi.fn(async () => {
+      candidateAttempt += 1;
+      // 1: initial succeeds
+      if (candidateAttempt === 1) {
+        return makeCandidatePage([{ id: 'staff-2', name: 'Mehmet Personel', availability: 'AVAILABLE' }]);
+      }
+      // 2: manual refresh fails
+      if (candidateAttempt === 2) {
+        throw new Error('Yenileme geçici hatası');
+      }
+      // 3: retry after manual refresh failure succeeds
+      if (candidateAttempt === 3) {
+        return makeCandidatePage([{ id: 'staff-2', name: 'Mehmet Personel', availability: 'AVAILABLE' }]);
+      }
+      // 4: 409-triggered reload fails
+      if (candidateAttempt === 4) {
+        throw new Error('409 sonrası yenileme hatası');
+      }
+      // 5: retry after 409 reload failure succeeds with new candidate
+      return makeCandidatePage([
+        { id: 'staff-2', name: 'Mehmet Personel', availability: 'CALENDAR_CONFLICT' },
+        { id: 'staff-4', name: 'Zeynep Personel', availability: 'AVAILABLE' },
+      ]);
+    });
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = withoutSaleCapability(String(input));
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (method === 'PATCH' && url === '/api/job-cards/job-1') {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        if (body.assignedTo === 'staff-2') {
+          return json({ error: 'Seçilen personelin bu saatte başka randevusu var.', code: 'CALENDAR_CONFLICT' }, 409);
+        }
+        return json({
+          ...job,
+          version: 4,
+          assignedTo: 'staff-4',
+          assignee: { id: 'staff-4', name: 'Zeynep Personel' },
+          assignmentOffer: null,
+        });
+      }
+      throw new Error(`Unexpected ${method} ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const onCommitted = vi.fn().mockResolvedValue(undefined);
+
+    await act(async () => {
+      root.render(
+        <ManagerRecoverySection
+          job={job}
+          user={managerUser}
+          onCommitted={onCommitted}
+          onActionStart={vi.fn()}
+          onRefresh={vi.fn().mockResolvedValue(true)}
+          onUnknownOutcome={vi.fn()}
+          onReassigned={vi.fn()}
+          onChanged={vi.fn()}
+          loadStaffFn={vi.fn().mockResolvedValue(staffList)}
+          loadCandidatesFn={loadCandidatesFn}
+        />,
+      );
+    });
+    await settle();
+
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await settle();
+
+    const fields = host.querySelector('[data-recovery-fields="REASSIGN_KEEP_TIME"]')!;
+    // Select staff-2, then manual refresh fails -> must NOT restore stale candidates, offers Tekrar dene, moves focus to retry
+    await act(async () => {
+      selectValue(fields.querySelector<HTMLSelectElement>('select[name="assignedTo"]')!, 'staff-2');
+    });
+    await settle();
+    const refreshBtn = fields.querySelector<HTMLButtonElement>('[data-recovery-candidates-refresh="true"]')!;
+    await act(async () => {
+      refreshBtn.focus();
+      refreshBtn.click();
+    });
+    await settle();
+
+    expect(fields.querySelector('select[name="assignedTo"]')).toBeNull();
+    expect(fields.querySelector('[role="alert"]')?.textContent).toContain('Personel adayları yüklenemedi.');
+    expect(host.querySelector<HTMLButtonElement>('[data-recovery-submit="true"]')?.disabled).toBe(true);
+    let retryBtn = Array.from(fields.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Tekrar dene'),
+    )!;
+    expect(retryBtn).toBeDefined();
+    expect(document.activeElement).toBe(retryBtn);
+
+    // Retry manual refresh -> succeeds and returns focus to Adayları yenile
+    await act(async () => {
+      retryBtn.click();
+    });
+    await settle();
+    expect(document.activeElement).toBe(fields.querySelector('[data-recovery-candidates-refresh="true"]'));
+
+    // Select staff-2 and submit -> 409 -> auto-reload fails -> must NOT restore stale candidates, keeps 409 alert, offers retry
+    await act(async () => {
+      selectValue(fields.querySelector<HTMLSelectElement>('select[name="assignedTo"]')!, 'staff-2');
+    });
+    await settle();
+    await act(async () => {
+      host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]')!.requestSubmit();
+    });
+    await settle();
+
+    expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain(
+      'Seçilen personelin bu saatte başka randevusu var.',
+    );
+    expect(fields.querySelector('select[name="assignedTo"]')).toBeNull();
+    expect(fields.querySelector('[role="alert"]')?.textContent).toContain('Personel adayları yüklenemedi.');
+    expect(host.querySelector<HTMLButtonElement>('[data-recovery-submit="true"]')?.disabled).toBe(true);
+
+    // Retry 409 reload -> succeeds with fresh list and empty selection, then pick staff-4 and commit
+    retryBtn = Array.from(fields.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Tekrar dene'),
+    )!;
+    await act(async () => {
+      retryBtn.click();
+    });
+    await settle();
+
+    const select = fields.querySelector<HTMLSelectElement>('select[name="assignedTo"]')!;
+    expect(select.value).toBe('');
+    await act(async () => {
+      selectValue(select, 'staff-4');
+    });
+    await settle();
+    await act(async () => {
+      host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]')!.requestSubmit();
+    });
+    await settle();
+    expect(onCommitted).toHaveBeenCalledTimes(1);
   });
 });

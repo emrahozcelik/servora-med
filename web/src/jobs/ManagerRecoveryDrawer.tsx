@@ -88,8 +88,12 @@ type DrawerPanel =
   | 'cancel-confirm'
   | 'correct-resolve';
 type StaffLoadState = { kind: 'loading' | 'error' } | { kind: 'ready'; staff: StaffProfile[] };
+type CandidateLoadSource = 'initial' | 'refresh' | 'conflict';
 type CandidateLoadState =
-  | { kind: 'idle' | 'loading' | 'error' | 'stale' }
+  | { kind: 'idle' }
+  | { kind: 'loading'; source: CandidateLoadSource }
+  | { kind: 'error'; source: CandidateLoadSource }
+  | { kind: 'stale' }
   | {
       kind: 'ready';
       items: RecoveryStaffCandidate[];
@@ -100,6 +104,22 @@ type CandidateLoadState =
     };
 
 const CANDIDATE_PAGE_SIZE = 25;
+
+function formatCandidateStatusAnnouncement(
+  items: RecoveryStaffCandidate[],
+  hasMore: boolean,
+): string {
+  if (items.length === 0 && !hasMore) {
+    return 'Aday listesi yenilendi: aktif başka personel bulunmuyor.';
+  }
+  const availableCount = items.filter((item) => item.availability === 'AVAILABLE').length;
+  if (availableCount === 0) {
+    return hasMore
+      ? `Aday listesi yenilendi: ${items.length} aday listelendi, uygun personel yok; diğer adayları yükleyebilirsiniz.`
+      : `Aday listesi yenilendi: ${items.length} aday listelendi, uygun personel yok.`;
+  }
+  return `Aday listesi yenilendi: ${items.length} aday, ${availableCount} uygun personel.`;
+}
 
 function isCandidateResponseFresh(
   res: RecoveryStaffCandidatesResponse,
@@ -258,9 +278,10 @@ export function ManagerRecoveryDrawer({
   const [candidateLoad, setCandidateLoad] = useState<CandidateLoadState>({ kind: 'idle' });
   const candidateLoadRef = useRef<CandidateLoadState>({ kind: 'idle' });
   candidateLoadRef.current = candidateLoad;
-  const [candidateReloadKey, setCandidateReloadKey] = useState(0);
   const candidateSeqRef = useRef(0);
   const keepStaffInteractedRef = useRef(false);
+  const [candidateStatusAnnouncement, setCandidateStatusAnnouncement] = useState('');
+  const pendingCandidateFocusRef = useRef<'retry' | 'refresh' | 'select' | null>(null);
 
   // Conditional drafts (preserved across decision switches within the open session)
   const [rescheduleLocal, setRescheduleLocal] = useState('');
@@ -338,6 +359,8 @@ export function ManagerRecoveryDrawer({
   const rescheduleDueDateRef = useRef<HTMLElement | null>(null);
   const rescheduleReasonRef = useRef<HTMLTextAreaElement>(null);
   const reassignKeepStaffRef = useRef<HTMLSelectElement>(null);
+  const candidateRefreshBtnRef = useRef<HTMLButtonElement>(null);
+  const candidateRetryBtnRef = useRef<HTMLButtonElement>(null);
   const transferStaffRef = useRef<HTMLSelectElement>(null);
   const transferTimeRef = useRef<HTMLElement | null>(null);
   const correctTitleRef = useRef<HTMLInputElement>(null);
@@ -367,10 +390,11 @@ export function ManagerRecoveryDrawer({
     setStaffLoad({ kind: 'loading' });
     candidateSeqRef.current += 1;
     keepStaffInteractedRef.current = false;
+    pendingCandidateFocusRef.current = null;
+    setCandidateStatusAnnouncement('');
     const idleState: CandidateLoadState = { kind: 'idle' };
     candidateLoadRef.current = idleState;
     setCandidateLoad(idleState);
-    setCandidateReloadKey((v) => v + 1);
 
     setRescheduleLocal(startLocal);
     setRescheduleDueDate(job.dueDate ?? '');
@@ -468,62 +492,132 @@ export function ManagerRecoveryDrawer({
     };
   }, [active, needsStaffList, reviewedJob.assignedTo, staffReloadKey, loadStaffFn]);
 
-  useEffect(() => {
-    if (!active || !needsRecoveryCandidates || blocked) return;
-    if (candidateLoadRef.current.kind !== 'idle') return;
+  function startCandidateLoad(source: CandidateLoadSource) {
     const seq = ++candidateSeqRef.current;
-    setCandidateLoad({ kind: 'loading' });
+    if (source !== 'initial') {
+      setCandidateStatusAnnouncement('');
+    }
+    const loadingState: CandidateLoadState = { kind: 'loading', source };
+    candidateLoadRef.current = loadingState;
+    setCandidateLoad(loadingState);
     void loadCandidatesFn(reviewedJob.id, { limit: CANDIDATE_PAGE_SIZE, offset: 0 })
       .then((response) => {
         if (candidateSeqRef.current !== seq) return;
         if (!isCandidateResponseFresh(response, reviewedJob)) {
-          setCandidateLoad({ kind: 'stale' });
+          const staleState: CandidateLoadState = { kind: 'stale' };
+          candidateLoadRef.current = staleState;
+          setCandidateLoad(staleState);
           setRefreshRequired(true);
           setSubmitError(STALE_MESSAGE);
           return;
         }
         const effectiveHasMore = response.hasMore && response.items.length > 0;
-        setCandidateLoad({
+        const readyState: CandidateLoadState = {
           kind: 'ready',
           items: response.items,
           nextOffset: response.offset + response.items.length,
           hasMore: effectiveHasMore,
           loadingMore: false,
           loadMoreError: null,
-        });
-        setReassignKeepStaffId((current) => (
-          current !== ''
-          && !response.items.some((item) => item.id === current && item.availability === 'AVAILABLE')
-            ? ''
-            : current
-        ));
+        };
+        candidateLoadRef.current = readyState;
+        setCandidateLoad(readyState);
+        if (source === 'conflict') {
+          setReassignKeepStaffId('');
+          keepStaffInteractedRef.current = false;
+        } else {
+          setReassignKeepStaffId((current) => {
+            if (current === '') return '';
+            const confirmedAvailable = response.items.some(
+              (item) => item.id === current && item.availability === 'AVAILABLE',
+            );
+            if (!confirmedAvailable) {
+              keepStaffInteractedRef.current = false;
+              return '';
+            }
+            return current;
+          });
+        }
+        if (source !== 'initial') {
+          setCandidateStatusAnnouncement(
+            formatCandidateStatusAnnouncement(response.items, effectiveHasMore),
+          );
+        }
       })
       .catch((caught: unknown) => {
         if (candidateSeqRef.current !== seq) return;
         if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
-          setCandidateLoad({ kind: 'stale' });
+          const staleState: CandidateLoadState = { kind: 'stale' };
+          candidateLoadRef.current = staleState;
+          setCandidateLoad(staleState);
           setRefreshRequired(true);
           setSubmitError(STALE_MESSAGE);
           return;
         }
-        setCandidateLoad({ kind: 'error' });
+        if (source === 'refresh') {
+          setReassignKeepStaffId('');
+          keepStaffInteractedRef.current = false;
+          if (document.activeElement === candidateRefreshBtnRef.current) {
+            pendingCandidateFocusRef.current = 'retry';
+          }
+        }
+        const errorState: CandidateLoadState = { kind: 'error', source };
+        candidateLoadRef.current = errorState;
+        setCandidateLoad(errorState);
       });
-  }, [
-    active,
-    needsRecoveryCandidates,
-    blocked,
-    reviewedJob,
-    candidateReloadKey,
-    loadCandidatesFn,
-  ]);
+  }
 
-  function retryInitialCandidates() {
-    if (pending || blocked) return;
+  useEffect(() => {
+    if (!active || blocked) {
+      candidateSeqRef.current += 1;
+    }
+  }, [active, blocked]);
+
+  useEffect(() => {
+    if (!active || !needsRecoveryCandidates || blocked) return;
+    if (candidateLoadRef.current.kind !== 'idle') return;
+    startCandidateLoad('initial');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, needsRecoveryCandidates, blocked, reviewedJob, loadCandidatesFn, candidateLoad.kind]);
+
+  useEffect(() => {
+    if (!formOpen || blocked || !useRecoveryCandidatesLane) return;
+    const target = pendingCandidateFocusRef.current;
+    if (!target) return;
+    if (candidateLoad.kind === 'error') {
+      pendingCandidateFocusRef.current = null;
+      candidateRetryBtnRef.current?.focus();
+      return;
+    }
+    if (candidateLoad.kind === 'ready') {
+      pendingCandidateFocusRef.current = null;
+      if (target === 'refresh') {
+        candidateRefreshBtnRef.current?.focus();
+      } else if (target === 'select') {
+        reassignKeepStaffRef.current?.focus();
+      }
+    }
+  }, [formOpen, blocked, useRecoveryCandidatesLane, candidateLoad.kind]);
+
+  function refreshCandidates() {
+    if (pending || blocked || candidateLoadRef.current.kind === 'loading') return;
+    pendingCandidateFocusRef.current =
+      document.activeElement === candidateRefreshBtnRef.current ? 'refresh' : null;
+    setErrors((prev) => (prev.staff ? { ...prev, staff: undefined } : prev));
+    setSubmitError('');
+    clearIntentKey();
+    startCandidateLoad('refresh');
+  }
+
+  function retryCandidates() {
+    if (pending || blocked || candidateLoadRef.current.kind !== 'error') return;
+    const errorSource = candidateLoadRef.current.source;
+    pendingCandidateFocusRef.current =
+      document.activeElement === candidateRetryBtnRef.current
+        ? (errorSource === 'refresh' ? 'refresh' : 'select')
+        : null;
     keepStaffInteractedRef.current = false;
-    const idleState: CandidateLoadState = { kind: 'idle' };
-    candidateLoadRef.current = idleState;
-    setCandidateLoad(idleState);
-    setCandidateReloadKey((v) => v + 1);
+    startCandidateLoad(errorSource);
   }
 
   function loadMoreCandidates() {
@@ -533,12 +627,21 @@ export function ManagerRecoveryDrawer({
     }
     const seq = ++candidateSeqRef.current;
     const requestOffset = current.nextOffset;
-    setCandidateLoad({ ...current, loadingMore: true, loadMoreError: null });
+    setCandidateStatusAnnouncement('');
+    const loadingMoreState: CandidateLoadState = {
+      ...current,
+      loadingMore: true,
+      loadMoreError: null,
+    };
+    candidateLoadRef.current = loadingMoreState;
+    setCandidateLoad(loadingMoreState);
     void loadCandidatesFn(reviewedJob.id, { limit: CANDIDATE_PAGE_SIZE, offset: requestOffset })
       .then((response) => {
         if (candidateSeqRef.current !== seq) return;
         if (!isCandidateResponseFresh(response, reviewedJob)) {
-          setCandidateLoad({ kind: 'stale' });
+          const staleState: CandidateLoadState = { kind: 'stale' };
+          candidateLoadRef.current = staleState;
+          setCandidateLoad(staleState);
           setRefreshRequired(true);
           setSubmitError(STALE_MESSAGE);
           return;
@@ -551,7 +654,7 @@ export function ManagerRecoveryDrawer({
             ...prev.items,
             ...response.items.filter((item) => !seen.has(item.id)),
           ];
-          return {
+          const readyState: CandidateLoadState = {
             kind: 'ready',
             items: merged,
             nextOffset: response.offset + response.items.length,
@@ -559,21 +662,30 @@ export function ManagerRecoveryDrawer({
             loadingMore: false,
             loadMoreError: null,
           };
+          candidateLoadRef.current = readyState;
+          return readyState;
         });
       })
       .catch((caught: unknown) => {
         if (candidateSeqRef.current !== seq) return;
         if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
-          setCandidateLoad({ kind: 'stale' });
+          const staleState: CandidateLoadState = { kind: 'stale' };
+          candidateLoadRef.current = staleState;
+          setCandidateLoad(staleState);
           setRefreshRequired(true);
           setSubmitError(STALE_MESSAGE);
           return;
         }
-        setCandidateLoad((prev) => (
-          prev.kind === 'ready'
-            ? { ...prev, loadingMore: false, loadMoreError: 'Diğer personel adayları yüklenemedi.' }
-            : prev
-        ));
+        setCandidateLoad((prev) => {
+          if (prev.kind !== 'ready') return prev;
+          const errState: CandidateLoadState = {
+            ...prev,
+            loadingMore: false,
+            loadMoreError: 'Diğer personel adayları yüklenemedi.',
+          };
+          candidateLoadRef.current = errState;
+          return errState;
+        });
       });
   }
 
@@ -963,6 +1075,21 @@ export function ManagerRecoveryDrawer({
       onChanged();
       onReassigned(reviewedJob, patched);
     } catch (caught) {
+      if (
+        useRecoveryCandidatesLane
+        && caught instanceof ApiError
+        && caught.code === 'CALENDAR_CONFLICT'
+      ) {
+        clearIntentKey();
+        setReassignKeepStaffId('');
+        keepStaffInteractedRef.current = false;
+        pendingCandidateFocusRef.current = null;
+        setErrors((prev) => (prev.staff ? { ...prev, staff: undefined } : prev));
+        setSubmitError(assignmentWindowErrorMessage(caught, 'Sorumlu personel güncellenemedi.'));
+        setPanel('recovery');
+        startCandidateLoad('conflict');
+        return;
+      }
       handleMutationError(caught, 'Sorumlu personel güncellenemedi.', {
         onPastStart:
           nextAck === undefined
@@ -1733,6 +1860,18 @@ export function ManagerRecoveryDrawer({
                     const keepTimeReady = useRecoveryCandidatesLane
                       ? candidateLoad.kind === 'ready'
                       : staffLoad.kind === 'ready';
+                    const isCandidateRefreshing =
+                      useRecoveryCandidatesLane
+                      && candidateLoad.kind === 'loading'
+                      && candidateLoad.source === 'refresh';
+                    const isCandidateConflictReloading =
+                      useRecoveryCandidatesLane
+                      && candidateLoad.kind === 'loading'
+                      && candidateLoad.source === 'conflict';
+                    const showCandidateRefreshAction =
+                      useRecoveryCandidatesLane
+                      && !blocked
+                      && (candidateLoad.kind === 'ready' || isCandidateRefreshing);
                     return (
                       <fieldset className="manager-recovery-fieldset" disabled={pending || blocked}>
                         <div className="field-group">
@@ -1741,8 +1880,16 @@ export function ManagerRecoveryDrawer({
                           </label>
                           {useRecoveryCandidatesLane ? (
                             <>
-                              {(candidateLoad.kind === 'idle' || candidateLoad.kind === 'loading') && !blocked && (
+                              <p className="sr-only" role="status" data-recovery-candidates-status="true">
+                                {candidateStatusAnnouncement}
+                              </p>
+                              {(candidateLoad.kind === 'idle'
+                                || (candidateLoad.kind === 'loading' && candidateLoad.source === 'initial'))
+                                && !blocked && (
                                 <p className="field-status" role="status">Uygun personel adayları yükleniyor…</p>
+                              )}
+                              {(isCandidateRefreshing || isCandidateConflictReloading) && !blocked && (
+                                <p className="field-status">Aday listesi yenileniyor…</p>
                               )}
                               {candidateLoad.kind === 'stale' && (
                                 <p className="form-help">
@@ -1753,9 +1900,10 @@ export function ManagerRecoveryDrawer({
                                 <div className="manager-recovery-candidate-retry">
                                   <p className="field-error" role="alert">Personel adayları yüklenemedi.</p>
                                   <button
+                                    ref={candidateRetryBtnRef}
                                     className="secondary-button compact-button"
                                     type="button"
-                                    onClick={retryInitialCandidates}
+                                    onClick={retryCandidates}
                                   >
                                     Tekrar dene
                                   </button>
@@ -1836,12 +1984,20 @@ export function ManagerRecoveryDrawer({
                               {useRecoveryCandidatesLane ? (
                                 <>
                                   {candidateItems.length === 0 && candidateLoad.kind === 'ready' && !candidateLoad.hasMore && (
-                                    <p className="form-help" role="status" data-recovery-candidates-empty="true">
+                                    <p
+                                      className="form-help"
+                                      role={candidateStatusAnnouncement ? undefined : 'status'}
+                                      data-recovery-candidates-empty="true"
+                                    >
                                       Aktif başka personel bulunmuyor.
                                     </p>
                                   )}
                                   {candidateItems.length > 0 && availableCandidates.length === 0 && (
-                                    <p className="form-help" role="status" data-recovery-no-availability="true">
+                                    <p
+                                      className="form-help"
+                                      role={candidateStatusAnnouncement ? undefined : 'status'}
+                                      data-recovery-no-availability="true"
+                                    >
                                       {candidateLoad.kind === 'ready' && candidateLoad.hasMore
                                         ? 'Yüklenen adayların bu zaman aralığında takvim çakışması var. Diğer adayları yükleyebilir veya zamanı değiştiren bir karar seçebilirsiniz.'
                                         : 'Bu zaman aralığı için uygun personel bulunmuyor; tüm adayların takvim çakışması var. Zamanı değiştiren bir karar seçebilirsiniz.'}
@@ -1865,20 +2021,6 @@ export function ManagerRecoveryDrawer({
                                       </button>
                                     </div>
                                   )}
-                                  {candidateLoad.kind === 'ready' && candidateLoad.hasMore && (
-                                    <div className="pagination-actions">
-                                      <button
-                                        className="secondary-button compact-button"
-                                        type="button"
-                                        disabled={pending || blocked || candidateLoad.loadingMore}
-                                        aria-busy={candidateLoad.loadingMore ? true : undefined}
-                                        data-recovery-candidates-more="true"
-                                        onClick={loadMoreCandidates}
-                                      >
-                                        {candidateLoad.loadingMore ? 'Yükleniyor…' : 'Daha fazla personel göster'}
-                                      </button>
-                                    </div>
-                                  )}
                                 </>
                               ) : (
                                 eligibleStaff.length === 0 && (
@@ -1888,6 +2030,33 @@ export function ManagerRecoveryDrawer({
                                 )
                               )}
                             </>
+                          )}
+                          {showCandidateRefreshAction && (
+                            <div className="pagination-actions">
+                              <button
+                                ref={candidateRefreshBtnRef}
+                                className="secondary-button compact-button"
+                                type="button"
+                                aria-disabled={isCandidateRefreshing || undefined}
+                                aria-busy={isCandidateRefreshing || undefined}
+                                data-recovery-candidates-refresh="true"
+                                onClick={refreshCandidates}
+                              >
+                                Adayları yenile
+                              </button>
+                              {candidateLoad.kind === 'ready' && candidateLoad.hasMore && (
+                                <button
+                                  className="secondary-button compact-button"
+                                  type="button"
+                                  disabled={pending || blocked || candidateLoad.loadingMore}
+                                  aria-busy={candidateLoad.loadingMore ? true : undefined}
+                                  data-recovery-candidates-more="true"
+                                  onClick={loadMoreCandidates}
+                                >
+                                  {candidateLoad.loadingMore ? 'Yükleniyor…' : 'Daha fazla personel göster'}
+                                </button>
+                              )}
+                            </div>
                           )}
                         </div>
                         <dl className="job-row-facts">

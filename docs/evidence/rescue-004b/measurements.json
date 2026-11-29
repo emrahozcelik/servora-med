@@ -1,7 +1,7 @@
 {
   "fixedClock": "2026-11-26T11:00:00.000Z",
   "timezone": "Europe/Istanbul",
-  "source": "7d6e274f112842954c7ca0cb2af3f6d1ef332bb0",
+  "source": "2ef97264530274a23c9c3640d3c0b11f3ba4e482",
   "baseline": false,
   "samples": [
     {
@@ -1398,6 +1398,11 @@
           "height": 44
         },
         {
+          "label": "Adayları yenile",
+          "width": 134.234375,
+          "height": 44
+        },
+        {
           "label": "Vazgeç",
           "width": 286,
           "height": 47.75
@@ -1502,6 +1507,11 @@
         {
           "label": "Personel seçinBora Çakışan (Takvim çakışması)Deniz Personel",
           "width": 356,
+          "height": 44
+        },
+        {
+          "label": "Adayları yenile",
+          "width": 134.234375,
           "height": 44
         },
         {
@@ -1612,6 +1622,11 @@
           "height": 44
         },
         {
+          "label": "Adayları yenile",
+          "width": 134.234375,
+          "height": 44
+        },
+        {
           "label": "Vazgeç",
           "width": 112,
           "height": 47.75
@@ -1716,6 +1731,11 @@
         {
           "label": "Personel seçinBora Çakışan (Takvim çakışması)Deniz Personel",
           "width": 465.5625,
+          "height": 44
+        },
+        {
+          "label": "Adayları yenile",
+          "width": 134.234375,
           "height": 44
         },
         {
@@ -1827,6 +1847,11 @@
           "height": 88
         },
         {
+          "label": "Adayları yenile",
+          "width": 266.46875,
+          "height": 88
+        },
+        {
           "label": "Vazgeç",
           "width": 324,
           "height": 93.5
@@ -1935,6 +1960,11 @@
           "height": 44
         },
         {
+          "label": "Adayları yenile",
+          "width": 134.234375,
+          "height": 44
+        },
+        {
           "label": "Vazgeç",
           "width": 286,
           "height": 47.75
@@ -2040,6 +2070,11 @@
         {
           "label": "Personel seçinBora Çakışan (Takvim çakışması)Deniz Personel",
           "width": 356,
+          "height": 44
+        },
+        {
+          "label": "Adayları yenile",
+          "width": 134.234375,
           "height": 44
         },
         {
@@ -2999,12 +3034,22 @@
     "keepTimeEmptyAndNoAvailability": true,
     "keepTimeFreshness": true,
     "keepTimeConflictPendingSuccess": {
-      "conflictPreservedDraft": true,
+      "conflictClearedSelection": true,
+      "reloadedOffsets": [
+        {
+          "limit": 25,
+          "offset": 0
+        },
+        {
+          "limit": 25,
+          "offset": 0
+        }
+      ],
       "pending": true,
       "committed": true,
       "patch": {
         "expectedVersion": 4,
-        "assignedTo": "66666666-6666-4666-8666-666666666666"
+        "assignedTo": "99999999-9999-4999-8999-888888888888"
       }
     },
     "legacyKeepTime_generalTask": {
@@ -3030,6 +3075,21 @@
       "staffRequestsBeforeSwitch": 0,
       "staffRequestsAfterSwitchBack": 1,
       "submitDisabled": true
+    },
+    "keepTimeManualRefresh": {
+      "requests": [
+        {
+          "limit": 25,
+          "offset": 0
+        },
+        {
+          "limit": 25,
+          "offset": 0
+        }
+      ],
+      "refreshHeightPx": 44,
+      "keptFocusWhileRefreshing": true,
+      "keptFocusAfterReady": true
     }
   },
   "browser": "140.0.7339.186",
