@@ -331,12 +331,22 @@ describe('Sales Meeting create transaction', () => {
       proposalStatus: 'NONE',
       scheduledStartPassed: false,
       scheduledEndPassed: false,
+      durations: {
+        assignmentResponseDeadlineDeltaMs: null,
+        scheduledStartDeltaMs: 70_199_919,
+        scheduledEndDeltaMs: 73_799_919,
+      },
     });
     expect(replayTiming).toEqual({
       evaluatedAt: '2026-07-19T14:30:00.082Z',
       proposalStatus: 'NONE',
       scheduledStartPassed: false,
       scheduledEndPassed: false,
+      durations: {
+        assignmentResponseDeadlineDeltaMs: null,
+        scheduledStartDeltaMs: 70_199_918,
+        scheduledEndDeltaMs: 73_799_918,
+      },
     });
 
     expect(repository.jobs).toHaveLength(1);

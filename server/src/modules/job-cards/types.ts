@@ -239,6 +239,27 @@ export type JobAssignmentOfferView = {
 };
 
 /**
+ * RESCUE-004/D2: signed millisecond distances from the same `evaluatedAt` to
+ * each persisted boundary that the enclosing projection already carries.
+ * Positive means time remaining, negative means elapsed, zero is the exact
+ * boundary. `null` means absent, inapplicable, malformed or unsafe. These are
+ * time facts only: no permission, urgency rank or threshold is derived here.
+ */
+export type JobRecoveryTimingDurations = {
+  /**
+   * The visible latest offer's `acceptanceDueAt` while that offer is `OPEN` or
+   * `EXPIRED` (including an `OPEN` offer the read presents as expired). Null
+   * for an answered or withdrawn offer, which has no response deadline left to
+   * count, and for no offer at all.
+   */
+  assignmentResponseDeadlineDeltaMs: number | null;
+  /** Planned start minus `evaluatedAt`; null when the bound is absent/unknown. */
+  scheduledStartDeltaMs: number | null;
+  /** Planned end minus `evaluatedAt`; null for a START_ONLY or unknown bound. */
+  scheduledEndDeltaMs: number | null;
+};
+
+/**
  * RESCUE-004/D1: server-derived recovery timing facts carried by the job
  * detail (and every detail-shaped response). Time only: `VALID` never means
  * "may accept" — permissions, eligibility and occupancy keep their own
@@ -257,6 +278,8 @@ export type JobRecoveryTiming = {
   scheduledStartPassed: boolean | null;
   /** Planned end reached at `evaluatedAt` (inclusive), or null if absent. */
   scheduledEndPassed: boolean | null;
+  /** RESCUE-004/D2: signed distances from the same `evaluatedAt`. */
+  durations: JobRecoveryTimingDurations;
 };
 
 /** Latest offer fact carried by the list/board/follow-up projections. */

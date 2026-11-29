@@ -1,0 +1,57 @@
+command: FLEET_EVIDENCE_DIR=<run-evidence>/acceptance CONNECTED_VISUAL_SOURCE=672fa37a38ba49b477f78c3f6c99820d5e63e237 TZ=UTC node scripts/connected-workflows-recovery-acceptance.mjs (exit 0)
+source: 672fa37a38ba49b477f78c3f6c99820d5e63e237
+completed: True
+issues: []
+browser: 140.0.7339.186
+fixedClock: 2026-11-26T11:00:00.000Z
+timezone: Europe/Istanbul
+samples/keepTimeMatrix/slotComparisonMatrix: 7/7/7
+
+Seven matrix settings (page and drawer):
+- small-mobile: viewport=320x800; documentWidth=320; pageMinTarget=44; drawerWidth=320; drawerMinTarget=44; drawerOverflow=False; gridColumns=1; nestedPermanentCards=0; footerReachable=True
+- phone: viewport=390x844; documentWidth=390; pageMinTarget=44; drawerWidth=390; drawerMinTarget=44; drawerOverflow=False; gridColumns=1; nestedPermanentCards=0; footerReachable=True
+- tablet: viewport=768x1024; documentWidth=768; pageMinTarget=44; drawerWidth=480; drawerMinTarget=44; drawerOverflow=False; gridColumns=1; nestedPermanentCards=0; footerReachable=True
+- desktop: viewport=1440x900; documentWidth=1440; pageMinTarget=44; drawerWidth=896; drawerMinTarget=44; drawerOverflow=False; gridColumns=2; nestedPermanentCards=0; footerReachable=True
+- text-200: viewport=390x844; documentWidth=390; pageMinTarget=181.1875; drawerWidth=390; drawerMinTarget=88; drawerOverflow=False; gridColumns=1; nestedPermanentCards=0; footerReachable=True
+- reflow-400-equivalent: viewport=320x225; documentWidth=320; pageMinTarget=44; drawerWidth=320; drawerMinTarget=44; drawerOverflow=False; gridColumns=1; nestedPermanentCards=0; footerReachable=True
+- reduced-motion: viewport=390x844; documentWidth=390; pageMinTarget=44; drawerWidth=390; drawerMinTarget=44; drawerOverflow=False; gridColumns=1; nestedPermanentCards=0; footerReachable=True
+
+Entry cases: 6 (declined offer, coexisting offer+change request, started job; phone and desktop)
+Keep-time matrix: 7 modes, no drawer overflow, nested cards 0, footer reachable, targets >=44
+Slot-comparison matrix: 7 modes, no drawer/comparison overflow, targets >=44
+
+RESCUE-004/D2 interactions:
+- appointmentUpcomingDeltas: True
+- appointmentInWindowElapsedAndRemaining: True
+- startReachedElapsedWithoutEventClaim: True
+- offerOpenFutureRemaining: True
+- offerExpiredPastAndExactZero: True
+- legacyWithoutDurationsMasked: True
+- pendingAndErrorCanonicalReadsMaskDrawerDurations: True
+- persistedBoundaryIsoOutvotedByServerDelta: True
+- changeRequestOnlySharedDurationsAt320to1440: True
+- endOnlyScheduleShowsEndWithoutStart: True
+
+16j offer durations (390): runner asserts exactly one [data-assignment-offer-deadline-delta] per sample and asserts the recovery section has no recovery offer branch:
+- offer-open-future: remaining "30 dakika kaldı"; OPEN offer + coexisting change request; count===1
+- offer-expired-past: elapsed "1 saat geçti"; count===1
+- offer-expired-zero: boundary "sınır geldi"; count===1
+- appointment-legacy-durations: no D2 duration in section or drawer
+- appointment-clock-skew: start "5 dakika kaldı"; end "10 dakika kaldı"
+
+16k change-request / end-only captures:
+- change-request: 320, 390, 1440; planned start "1 gün 2 saat kaldı", planned end "1 gün 3 saat kaldı"; evaluatedAt rendered; no horizontal overflow; captures centered on the shared facts
+- end-only-reassign: end "1 gün 3 saat kaldı"; no start duration invented
+
+State captures in this pass:
+- wheel datetime open: decision-reschedule-wheel-open.png
+- canonical open pending: recovery-timing-open-pending-390.png (no D2 durations)
+- canonical open error: recovery-timing-open-error-390.png (no D2 durations, retry target >=44)
+- 16f expired invalidation after canonical reload: recovery-timing-open-expired-invalidated-390.png
+- transfer pending: decision-transfer-pending.png; success: decision-transfer-success.png; unknown: decision-transfer-outcome-unknown.png
+- bottom navigation visible in every mobile capture; no horizontal overflow in any mode
+
+Screenshots total: 115
+Note: the runner writes no stdout on success, so acceptance-run.log is 0 bytes; exit 0 plus
+measurements.json (source 672fa37, completed true, issues []) is the acceptance record.
+Raw values: measurements.json. Derived comparison: comparison-vs-a.json.

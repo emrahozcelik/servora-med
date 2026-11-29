@@ -1,0 +1,8 @@
+672fa37 test(web): center D2 duration captures
+bf6d4f5 test(web): correct end-only D2 acceptance expectation
+0d7bd4f fix(web): scope recovery offer duration to its own offer
+8e6e7b4 test(web): fix D2 acceptance offer and shared-duration scopes
+b2d386e fix(web): expose shared D2 durations for change-request recoveries
+2cd396e feat(server): add recovery timing durations to job detail (RESCUE-004/D2)
+f9cb51f feat(web): render server-derived recovery durations (RESCUE-004/D2)
+a0a1f9a fleet 20261129-160542-hydrogen-a3af: uncommitted worker changes

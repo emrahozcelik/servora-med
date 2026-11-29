@@ -1,5 +1,9 @@
 import type { SignalGlyphName } from '../ui/signal-icons';
 import {
+  formatDurationDeltaMs,
+  type DurationDeltaSign,
+} from '../ui/duration';
+import {
   formatProposedInterval,
   hasManagementRecoveryOffer,
 } from './assignment-transfer-helpers';
@@ -11,6 +15,8 @@ import {
   type JobCard,
   type JobCardEngagementKind,
   type JobCardPriority,
+  type JobRecoveryDurations,
+  type JobRecoveryTiming,
 } from './jobs-api';
 
 export const MANAGER_RECOVERY_DECISION_IDS = [
@@ -67,7 +73,161 @@ export type ResolvedRecoveryTiming = {
   scheduledEndPassed: boolean | null;
   missingStartBound: boolean;
   missingEndBound: boolean;
+  assignmentResponseDeadlineDeltaMs: number | null;
+  scheduledStartDeltaMs: number | null;
+  scheduledEndDeltaMs: number | null;
 };
+
+export type AppointmentDurationFacts = {
+  startSign: DurationDeltaSign | null;
+  startText: string | null;
+  endSign: DurationDeltaSign | null;
+  endText: string | null;
+};
+
+export type OfferDeadlineDurationFact = {
+  sign: DurationDeltaSign;
+  label: string;
+};
+
+const NO_RECOVERY_DURATIONS: JobRecoveryDurations = {
+  assignmentResponseDeadlineDeltaMs: null,
+  scheduledStartDeltaMs: null,
+  scheduledEndDeltaMs: null,
+};
+
+function alignBoundaryDelta(deltaMs: number | null, passed: boolean | null): number | null {
+  if (deltaMs === null || passed === null) return null;
+  if (passed) return deltaMs <= 0 ? deltaMs : null;
+  return deltaMs > 0 ? deltaMs : null;
+}
+
+/**
+ * RESCUE-004/D2: a duration is only usable when the D1 snapshot agrees with
+ * its sign, so a malformed or stale duration never contradicts (or replaces)
+ * the appointment fact D1 already established. Each planned bound is gated on
+ * its own persisted boundary, so an end-only schedule can still show the end
+ * and never invents a start. A contradictory D1 pair suppresses both planned
+ * durations. The offer countdown is limited to already-visible OPEN/EXPIRED
+ * states on a live NEW/ACCEPTED job; answered, withdrawn and terminal jobs
+ * keep their server deadline but get no countdown.
+ */
+function resolveRecoveryDurations(
+  job: JobCard,
+  timing: JobRecoveryTiming | undefined,
+): JobRecoveryDurations {
+  const raw = timing?.durations;
+  if (raw === undefined) return NO_RECOVERY_DURATIONS;
+  const offer = job.assignmentOffer ?? null;
+  const terminalJob =
+    job.status === 'COMPLETED' || job.status === 'CANCELLED' || job.status === 'INVALIDATED';
+  let offerDelta = raw.assignmentResponseDeadlineDeltaMs;
+  if (
+    offerDelta !== null
+    && (terminalJob
+      || offer === null
+      || (offer.state !== 'OPEN' && offer.state !== 'EXPIRED')
+      || (offer.state === 'OPEN' && offerDelta < 0)
+      || (offer.state === 'EXPIRED' && offerDelta > 0))
+  ) {
+    offerDelta = null;
+  }
+  if (terminalJob || job.type === 'SALE' || timing === undefined) {
+    return {
+      assignmentResponseDeadlineDeltaMs: offerDelta,
+      scheduledStartDeltaMs: null,
+      scheduledEndDeltaMs: null,
+    };
+  }
+  const contradictoryBounds =
+    timing.scheduledStartPassed === false && timing.scheduledEndPassed === true;
+  if (contradictoryBounds) {
+    return {
+      assignmentResponseDeadlineDeltaMs: offerDelta,
+      scheduledStartDeltaMs: null,
+      scheduledEndDeltaMs: null,
+    };
+  }
+  const startBoundKnown = job.scheduledAt != null && timing.scheduledStartPassed !== null;
+  const endBoundKnown = job.scheduledEndsAt != null && timing.scheduledEndPassed !== null;
+  let scheduledStartDeltaMs = startBoundKnown
+    ? alignBoundaryDelta(raw.scheduledStartDeltaMs, timing.scheduledStartPassed)
+    : null;
+  let scheduledEndDeltaMs = endBoundKnown
+    ? alignBoundaryDelta(raw.scheduledEndDeltaMs, timing.scheduledEndPassed)
+    : null;
+  /**
+   * The persisted planned interval is strictly positive (`scheduledEndsAt >
+   * scheduledAt`, schema 043) whenever an end exists. Both deltas share one
+   * server `evaluatedAt`, so a valid pair must also be strictly increasing.
+   * A non-null pair that is equal or inverted cannot describe that interval,
+   * so both fail closed together; one-sided and legacy values stay untouched.
+   */
+  if (
+    scheduledStartDeltaMs !== null
+    && scheduledEndDeltaMs !== null
+    && scheduledEndDeltaMs <= scheduledStartDeltaMs
+  ) {
+    scheduledStartDeltaMs = null;
+    scheduledEndDeltaMs = null;
+  }
+  return {
+    assignmentResponseDeadlineDeltaMs: offerDelta,
+    scheduledStartDeltaMs,
+    scheduledEndDeltaMs,
+  };
+}
+
+export function describeOfferDeadlineDurationFact(
+  timing: ResolvedRecoveryTiming,
+): OfferDeadlineDurationFact | null {
+  const delta = timing.assignmentResponseDeadlineDeltaMs;
+  if (delta === null) return null;
+  const formatted = formatDurationDeltaMs(delta);
+  return {
+    sign: formatted.sign,
+    label: formatted.sign === 'boundary' ? 'Yanıt süresi doldu' : formatted.label,
+  };
+}
+
+/**
+ * The D1 appointment chip is the authority for an exact planned boundary and
+ * already announces it ("Planlanan başlangıç saati geldi" / "Planlanan bitiş
+ * saati geldi"). The shared duration row is rendered beside that chip, so it
+ * keeps only the bounds the chip does not state; otherwise one instant would be
+ * printed twice inside the same recovery group. The chip itself stays the only
+ * place that speaks about a missing start bound.
+ */
+export function describeAppointmentDurationFacts(
+  timing: ResolvedRecoveryTiming,
+): AppointmentDurationFacts | null {
+  const start = timing.scheduledStartDeltaMs;
+  const end = timing.scheduledEndDeltaMs;
+  if (start === null && end === null) return null;
+  const startFormatted = start === null ? null : formatDurationDeltaMs(start);
+  const endFormatted = end === null ? null : formatDurationDeltaMs(end);
+  const startStatedByChip =
+    startFormatted?.sign === 'boundary' && timing.appointmentStatus === 'START_REACHED';
+  const endStatedByChip =
+    endFormatted?.sign === 'boundary' && timing.appointmentStatus === 'END_REACHED';
+  const startFact = startFormatted === null || startStatedByChip ? null : startFormatted;
+  const endFact = endFormatted === null || endStatedByChip ? null : endFormatted;
+  if (startFact === null && endFact === null) return null;
+  return {
+    startSign: startFact?.sign ?? null,
+    startText: startFact === null
+      ? null
+      : startFact.sign === 'boundary'
+        ? 'Planlanan başlangıç saati geldi'
+        : `Planlanan başlangıç: ${startFact.label}`,
+    endSign: endFact?.sign ?? null,
+    endText: endFact === null
+      ? null
+      : endFact.sign === 'boundary'
+        ? 'Planlanan bitiş saati geldi'
+        : `Planlanan bitiş: ${endFact.label}`,
+  };
+}
 
 export type AppointmentTimeFactPresentation = {
   status: Exclude<AppointmentTimeStatus, 'NOT_APPLICABLE'>;
@@ -112,6 +272,7 @@ export function isOlderRecoverySnapshot(incoming: JobCard, current: JobCard): bo
  */
 export function resolveJobRecoveryTiming(job: JobCard): ResolvedRecoveryTiming {
   const timing = parseRecoveryTiming(job.recoveryTiming);
+  const durations = resolveRecoveryDurations(job, timing);
   const hasServerTiming = timing !== undefined;
   const hasRecoveryOffer = hasManagementRecoveryOffer(job);
   const offer = job.assignmentOffer ?? null;
@@ -138,6 +299,7 @@ export function resolveJobRecoveryTiming(job: JobCard): ResolvedRecoveryTiming {
       scheduledEndPassed: null,
       missingStartBound: false,
       missingEndBound: false,
+      ...durations,
     };
   }
 
@@ -157,6 +319,7 @@ export function resolveJobRecoveryTiming(job: JobCard): ResolvedRecoveryTiming {
       scheduledEndPassed: null,
       missingStartBound: true,
       missingEndBound: true,
+      ...durations,
     };
   }
 
@@ -180,6 +343,7 @@ export function resolveJobRecoveryTiming(job: JobCard): ResolvedRecoveryTiming {
       scheduledEndPassed: null,
       missingStartBound: false,
       missingEndBound,
+      ...durations,
     };
   }
 
@@ -195,6 +359,7 @@ export function resolveJobRecoveryTiming(job: JobCard): ResolvedRecoveryTiming {
       scheduledEndPassed: true,
       missingStartBound: false,
       missingEndBound: false,
+      ...durations,
     };
   }
 
@@ -209,6 +374,7 @@ export function resolveJobRecoveryTiming(job: JobCard): ResolvedRecoveryTiming {
       scheduledEndPassed,
       missingStartBound: false,
       missingEndBound,
+      ...durations,
     };
   }
 
@@ -222,6 +388,7 @@ export function resolveJobRecoveryTiming(job: JobCard): ResolvedRecoveryTiming {
     scheduledEndPassed,
     missingStartBound: false,
     missingEndBound,
+    ...durations,
   };
 }
 
@@ -258,17 +425,30 @@ export function describeAppointmentTimeFact(
         glyph: 'exclamation',
         toneClass: 'status-chip status-chip--waiting_approval',
       };
-    case 'UNKNOWN':
+    case 'UNKNOWN': {
+      /**
+       * An end-only schedule keeps its own validated end fact row, so the chip
+       * must name only the missing start instead of repeating a generic
+       * "time limit unknown". The generic wording stays for schedules whose end
+       * is unknown too.
+       */
+      let label: string;
+      if (timing.missingStartBound) {
+        label = timing.scheduledEndDeltaMs === null
+          ? 'Planlanan zaman sınırı bilinmiyor'
+          : 'Planlanan başlangıç bilinmiyor';
+      } else {
+        label = subject === 'planned'
+          ? 'Planlanan zaman durumu bilinmiyor'
+          : 'Randevu zaman durumu bilinmiyor';
+      }
       return {
         status: 'UNKNOWN',
-        label: timing.missingStartBound
-          ? 'Planlanan zaman sınırı bilinmiyor'
-          : subject === 'planned'
-            ? 'Planlanan zaman durumu bilinmiyor'
-            : 'Randevu zaman durumu bilinmiyor',
+        label,
         glyph: 'circle',
         toneClass: 'status-chip',
       };
+    }
   }
 }
 

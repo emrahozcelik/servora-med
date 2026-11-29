@@ -116,6 +116,11 @@ describe('RESCUE-004/D1 proposal expiry on the detail projection', () => {
       proposalStatus: 'VALID',
       scheduledStartPassed: false,
       scheduledEndPassed: false,
+      durations: {
+        assignmentResponseDeadlineDeltaMs: null,
+        scheduledStartDeltaMs: 7_200_000,
+        scheduledEndDeltaMs: 10_800_000,
+      },
     });
   });
 
@@ -225,6 +230,231 @@ describe('RESCUE-004/D1 appointment time facts', () => {
   });
 });
 
+describe('RESCUE-004/D2 recovery timing durations', () => {
+  it('reports a signed remaining delta on each side of the exact boundary', async () => {
+    const plusOne = await serviceWith(detail({
+      scheduledAt: '2026-11-24T10:00:00.001Z',
+      scheduledEndsAt: '2026-11-24T11:00:00.000Z',
+    })).detail(staff, 'job-1');
+    expect(plusOne.recoveryTiming.durations).toEqual({
+      assignmentResponseDeadlineDeltaMs: null,
+      scheduledStartDeltaMs: 1,
+      scheduledEndDeltaMs: 3_600_000,
+    });
+
+    const exact = await serviceWith(detail({
+      scheduledAt: '2026-11-24T10:00:00.000Z',
+      scheduledEndsAt: '2026-11-24T11:00:00.000Z',
+    })).detail(staff, 'job-1');
+    expect(exact.recoveryTiming.durations.scheduledStartDeltaMs).toBe(0);
+    expect(exact.recoveryTiming.durations.scheduledEndDeltaMs).toBe(3_600_000);
+
+    const minusOne = await serviceWith(detail({
+      scheduledAt: '2026-11-24T09:59:59.999Z',
+      scheduledEndsAt: '2026-11-24T11:00:00.000Z',
+    })).detail(staff, 'job-1');
+    expect(minusOne.recoveryTiming.durations.scheduledStartDeltaMs).toBe(-1);
+  });
+
+  it('keeps start and end deltas independent across the appointment', async () => {
+    const upcoming = await serviceWith(detail()).detail(staff, 'job-1');
+    expect(upcoming.recoveryTiming.durations).toMatchObject({
+      scheduledStartDeltaMs: 7_200_000,
+      scheduledEndDeltaMs: 10_800_000,
+    });
+
+    const inWindow = await serviceWith(detail({
+      scheduledAt: '2026-11-24T09:30:00.000Z',
+      scheduledEndsAt: '2026-11-24T10:30:00.000Z',
+    })).detail(staff, 'job-1');
+    expect(inWindow.recoveryTiming.durations.scheduledStartDeltaMs).toBe(-1_800_000);
+    expect(inWindow.recoveryTiming.durations.scheduledEndDeltaMs).toBe(1_800_000);
+    expect(inWindow.recoveryTiming.scheduledStartPassed).toBe(true);
+    expect(inWindow.recoveryTiming.scheduledEndPassed).toBe(false);
+
+    const past = await serviceWith(detail({
+      scheduledAt: '2026-11-24T08:00:00.000Z',
+      scheduledEndsAt: '2026-11-24T09:00:00.000Z',
+    })).detail(staff, 'job-1');
+    expect(past.recoveryTiming.durations.scheduledStartDeltaMs).toBe(-7_200_000);
+    expect(past.recoveryTiming.durations.scheduledEndDeltaMs).toBe(-3_600_000);
+  });
+
+  it('never guesses an absent or malformed boundary, and each side stays independent', async () => {
+    const startOnly = await serviceWith(detail({
+      scheduledAt: '2026-11-24T12:00:00.000Z',
+      scheduledEndsAt: null,
+    })).detail(staff, 'job-1');
+    expect(startOnly.recoveryTiming.durations).toEqual({
+      assignmentResponseDeadlineDeltaMs: null,
+      scheduledStartDeltaMs: 7_200_000,
+      scheduledEndDeltaMs: null,
+    });
+
+    const unscheduled = await serviceWith(detail({
+      type: 'GENERAL_TASK',
+      scheduledAt: null,
+      scheduledEndsAt: null,
+    })).detail(staff, 'job-1');
+    expect(unscheduled.recoveryTiming.durations).toEqual({
+      assignmentResponseDeadlineDeltaMs: null,
+      scheduledStartDeltaMs: null,
+      scheduledEndDeltaMs: null,
+    });
+
+    const malformedStart = await serviceWith(detail({
+      scheduledAt: 'not-an-instant',
+      scheduledEndsAt: '2026-11-24T13:00:00.000Z',
+    })).detail(staff, 'job-1');
+    expect(malformedStart.recoveryTiming.durations.scheduledStartDeltaMs).toBeNull();
+    expect(malformedStart.recoveryTiming.durations.scheduledEndDeltaMs).toBe(10_800_000);
+  });
+
+  it('counts the response deadline only while the projected offer is OPEN or EXPIRED', async () => {
+    const open = await serviceWith(detail({
+      assignmentOffer: offer({
+        state: 'OPEN',
+        closedAt: null,
+        closeReason: null,
+        closeText: null,
+        proposedScheduledAt: null,
+        acceptanceDueAt: new Date('2026-11-24T10:05:00.000Z'),
+      }),
+    })).detail(staff, 'job-1');
+    expect(open.assignmentOffer?.state).toBe('OPEN');
+    expect(open.recoveryTiming.proposalStatus).toBe('NONE');
+    expect(open.recoveryTiming.durations.assignmentResponseDeadlineDeltaMs).toBe(300_000);
+
+    const exact = await serviceWith(detail({
+      assignmentOffer: offer({
+        state: 'OPEN',
+        closedAt: null,
+        closeReason: null,
+        closeText: null,
+        proposedScheduledAt: null,
+        acceptanceDueAt: NOW,
+      }),
+    })).detail(staff, 'job-1');
+    expect(exact.assignmentOffer?.state).toBe('EXPIRED');
+    expect(exact.recoveryTiming.durations.assignmentResponseDeadlineDeltaMs).toBe(0);
+
+    const readTimeExpired = await serviceWith(detail({
+      assignmentOffer: offer({
+        state: 'OPEN',
+        closedAt: null,
+        closeReason: null,
+        closeText: null,
+        proposedScheduledAt: null,
+        acceptanceDueAt: new Date('2026-11-24T09:59:59.999Z'),
+      }),
+    })).detail(staff, 'job-1');
+    expect(readTimeExpired.assignmentOffer?.state).toBe('EXPIRED');
+    expect(readTimeExpired.recoveryTiming.durations.assignmentResponseDeadlineDeltaMs).toBe(-1);
+
+    const persistedExpired = await serviceWith(detail({
+      assignmentOffer: offer({
+        state: 'EXPIRED',
+        closedAt: new Date('2026-11-24T09:30:00.000Z'),
+        closeReason: null,
+        closeText: null,
+        proposedScheduledAt: null,
+        acceptanceDueAt: new Date('2026-11-24T09:30:00.000Z'),
+      }),
+    })).detail(manager, 'job-1');
+    expect(persistedExpired.recoveryTiming.durations.assignmentResponseDeadlineDeltaMs)
+      .toBe(-1_800_000);
+  });
+
+  it('leaves the response deadline null once the offer has an answer or is withdrawn', async () => {
+    for (const state of ['DECLINED', 'RELEASED', 'ACCEPTED', 'WITHDRAWN'] as const) {
+      const result = await serviceWith(detail({
+        assignmentOffer: offer({
+          state,
+          proposedScheduledAt: null,
+          acceptanceDueAt: new Date('2026-11-24T10:05:00.000Z'),
+        }),
+      })).detail(manager, 'job-1');
+
+      expect({ state, deadline: result.recoveryTiming.durations.assignmentResponseDeadlineDeltaMs })
+        .toEqual({ state, deadline: null });
+    }
+  });
+
+  it('derives the deadline from the role-filtered offer view', async () => {
+    const result = await serviceWith(detail({
+      assignedTo: 'staff-2',
+      assignee: { id: 'staff-2', name: 'Diğer Personel' },
+      assignmentOffer: offer({
+        state: 'OPEN',
+        closedAt: null,
+        closeReason: null,
+        closeText: null,
+        acceptanceDueAt: new Date('2026-11-24T10:05:00.000Z'),
+        proposedScheduledAt: new Date('2026-11-25T09:00:00.000Z'),
+      }),
+    })).detail(otherStaff, 'job-1');
+
+    // The other member's answer stays hidden, while the deadline that is
+    // already part of the visible offer projection is counted.
+    expect(result.assignmentOffer?.proposedScheduledAt).toBeNull();
+    expect(result.recoveryTiming.proposalStatus).toBe('NONE');
+    expect(result.recoveryTiming.durations.assignmentResponseDeadlineDeltaMs).toBe(300_000);
+  });
+
+  it('recomputes the deltas on a fresh read at a later request instant', async () => {
+    let now = NOW;
+    const service = serviceWith(detail({
+      assignmentOffer: offer({
+        state: 'OPEN',
+        closedAt: null,
+        closeReason: null,
+        closeText: null,
+        proposedScheduledAt: null,
+        acceptanceDueAt: new Date('2026-11-24T10:05:00.000Z'),
+      }),
+    }), () => now);
+
+    const first = await service.detail(staff, 'job-1');
+    now = new Date('2026-11-24T10:04:00.000Z');
+    const shifted = await service.detail(staff, 'job-1');
+
+    expect(first.recoveryTiming.durations).toEqual({
+      assignmentResponseDeadlineDeltaMs: 300_000,
+      scheduledStartDeltaMs: 7_200_000,
+      scheduledEndDeltaMs: 10_800_000,
+    });
+    expect(shifted.recoveryTiming.durations).toEqual({
+      assignmentResponseDeadlineDeltaMs: 60_000,
+      scheduledStartDeltaMs: 6_960_000,
+      scheduledEndDeltaMs: 10_560_000,
+    });
+    expect(shifted.recoveryTiming.evaluatedAt).toBe('2026-11-24T10:04:00.000Z');
+  });
+
+  it('reuses the detail read and never issues a second repository query', async () => {
+    let reads = 0;
+    const service = new JobCardService(
+      {
+        findJobCardDetail: async () => {
+          reads += 1;
+          return detail();
+        },
+      } as never,
+      () => NOW,
+      undefined,
+      { enabled: false },
+      undefined,
+      undefined,
+      undefined,
+      { enabled: true },
+    );
+
+    await service.detail(staff, 'job-1');
+
+    expect(reads).toBe(1);
+  });
+});
+
 describe('RESCUE-004/D1 request clock and wire discipline', () => {
   it('uses the detail request instant and reads the clock exactly once', async () => {
     let calls = 0;
@@ -259,5 +489,13 @@ describe('RESCUE-004/D1 request clock and wire discipline', () => {
       'submissionReadiness',
     ]);
     expect(result).toHaveProperty('recoveryTiming');
+    // RESCUE-004/D2 stays a typed additive child: no new top-level timing
+    // members and no new offer keys.
+    expect(Object.keys(result.recoveryTiming).sort()).toEqual([
+      'durations', 'evaluatedAt', 'proposalStatus', 'scheduledEndPassed', 'scheduledStartPassed',
+    ]);
+    expect(Object.keys(result.recoveryTiming.durations).sort()).toEqual([
+      'assignmentResponseDeadlineDeltaMs', 'scheduledEndDeltaMs', 'scheduledStartDeltaMs',
+    ]);
   });
 });

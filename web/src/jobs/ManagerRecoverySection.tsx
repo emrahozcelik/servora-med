@@ -18,7 +18,9 @@ import {
 } from './job-labels';
 import type { getRecoveryStaffCandidates, JobCard, MeetingDetails } from './jobs-api';
 import {
+  describeAppointmentDurationFacts,
   describeAppointmentTimeFact,
+  describeOfferDeadlineDurationFact,
   describeProposalTimingFact,
   resolveJobRecoveryTiming,
 } from './manager-recovery-policy';
@@ -80,6 +82,13 @@ export function ManagerRecoverySection({
     job.type === 'GENERAL_TASK' ? 'planned' : 'appointment',
   );
   const proposalFact = describeProposalTimingFact(timing.proposalStatus, 'section');
+  const appointmentDurations = describeAppointmentDurationFacts(timing);
+  // RESCUE-004/D2: the recovery section owns the clock only for its own
+  // recovery offer. An OPEN/EXPIRED normal offer stays with
+  // AssignmentOfferSection so the same response duration is never rendered
+  // twice on one JobDetail.
+  const offerDeadlineFact = offer !== null ? describeOfferDeadlineDurationFact(timing) : null;
+  const hasSharedDurations = appointmentDurations !== null || offerDeadlineFact !== null;
   const proposedAt = offer?.proposedScheduledAt ?? null;
   const pendingProposal = timing.hasPendingProposal && proposedAt !== null && proposalFact !== null;
   const proposalIntervalText =
@@ -205,6 +214,52 @@ export function ManagerRecoverySection({
               </p>
             )}
           </div>
+        )}
+
+        {hasSharedDurations && (
+          <dl className="job-row-facts job-recovery-shared-facts">
+            {offerDeadlineFact && (
+              <div>
+                <dt>Kabul için son</dt>
+                <dd>
+                  <span data-assignment-offer-deadline-delta={offerDeadlineFact.sign}>
+                    {offerDeadlineFact.label}
+                  </span>
+                </dd>
+              </div>
+            )}
+            {appointmentDurations && (
+              <div>
+                <dt>Zaman sınırı</dt>
+                <dd data-recovery-appointment-durations="true">
+                  {appointmentDurations.startText !== null && (
+                    <span data-recovery-start-delta={appointmentDurations.startSign}>
+                      {appointmentDurations.startText}
+                    </span>
+                  )}
+                  {appointmentDurations.startText !== null && appointmentDurations.endText !== null && ' · '}
+                  {appointmentDurations.endText !== null && (
+                    <span data-recovery-end-delta={appointmentDurations.endSign}>
+                      {appointmentDurations.endText}
+                    </span>
+                  )}
+                </dd>
+              </div>
+            )}
+            {timing.evaluatedAt !== null && (
+              <div>
+                <dt>Son değerlendirme</dt>
+                <dd>
+                  <time
+                    dateTime={timing.evaluatedAt}
+                    data-recovery-timing-evaluated-at="true"
+                  >
+                    {formatRecoveryInstant(timing.evaluatedAt)}
+                  </time>
+                </dd>
+              </div>
+            )}
+          </dl>
         )}
       </div>
 
