@@ -2837,6 +2837,7 @@ async function runDecisionInteractions(browser, url) {
         { evaluatedAt: '2026-11-27T11:10:00.000Z' },
         { evaluatedAt: '2026-11-27T11:10:00.000Z' },
         { gate: true, evaluatedAt: '2026-11-26T11:02:00.000Z', persistToServer: false },
+        { gate: true },
       ],
     });
     const mSection = monotonicTest.page.locator('[data-manager-recovery="true"]');
@@ -2891,6 +2892,7 @@ async function runDecisionInteractions(browser, url) {
     await mRetry.click();
     await mDrawer.locator('[data-recovery-canonical-state="pending"]').waitFor();
     assert.equal(await mDrawer.locator('[data-recovery-submit="true"]').isDisabled(), true);
+    monotonicTest.releaseJobDetail();
     await mDrawer.locator('[data-recovery-canonical-state="pending"]').waitFor({ state: 'detached' });
     assert.equal(monotonicTest.jobDetailRequests.length - getsBeforeRejectedRetry, 1);
     await mDrawer.locator('[data-recovery-canonical-state="error"]').waitFor({ state: 'detached' });
