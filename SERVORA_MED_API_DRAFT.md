@@ -1572,13 +1572,24 @@ organization's Staff:
 appointment: active on-site Jobs (including the RESCUE-004/A released reservation) and, only
 while the Calendar module is enabled, `ACTIVE` manual entries. It is a boolean; the conflicting
 record's id, title and path are never returned. Ordering is `AVAILABLE` first, then `name`, then
-`id`; `limit` (1–100, default 25) and `offset` page over that single order, so pages are stable
-and disjoint, and `hasMore` comes from one extra row. Any non-negative safe-integer `offset` is
+`id`; `limit` (1–100, default 25) and `offset` page over that single order. A page is
+deterministic while the candidate set and that ordering are unchanged, so consecutive pages of
+that unchanged set are disjoint. Offset paging is stateless and not snapshot-consistent across
+requests: if availability, eligible membership or order changes between reads, appending pages
+can duplicate or skip candidates. Clients use `id` as the key, append only unseen ids and do not
+treat concatenated pages as a consistent snapshot; a refresh or conflict recovery restarts at
+`offset=0`. `hasMore` comes from one extra row. Any non-negative safe-integer `offset` is
 accepted; an offset beyond the result set — including one above `2147483647` — is an empty page
 with `hasMore: false`, never a server error. Preview only: the read writes nothing (no
 offer, activity, schedule revision, audit, notification or realtime event), `jobVersion` is the
-current row version, and the existing version-checked `PATCH` remains authoritative. No flag,
-migration, risk score or alternate-time suggestion is part of this slice (RESCUE-004/C/D).
+current row version, and the existing version-checked `PATCH` remains authoritative: it re-checks
+occupancy under its users-first lock and a `409 CALENDAR_CONFLICT` writes nothing. In the manager
+recovery `REASSIGN_KEEP_TIME` lane, the manual **Adayları yenile** action and a
+`409 CALENDAR_CONFLICT` from that `PATCH` restart the candidate read at `offset=0`; a manual
+refresh preserves a selection only when the fresh page confirms it as `AVAILABLE`, while a
+`409 CALENDAR_CONFLICT` clears the rejected selection before the fresh read. This is client
+behavior and adds no request, response, flag, migration or SQL change. No risk score or
+alternate-time suggestion is part of this slice (RESCUE-004/C/D).
 
 `GET /api/job-cards/assignment-offers/needs-action?limit&offset`
 

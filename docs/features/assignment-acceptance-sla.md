@@ -1018,11 +1018,17 @@ end and the RESCUE-004/A released reservation, plus `ACTIVE` manual Calendar
 entries only while the Calendar module is enabled. Only the boolean is
 returned; the conflicting job/manual entry id, title, path or note is never
 exposed. Ordering is available first, then `name`, then `id`; `limit` (1–100,
-default 25) and `offset` page over that single order so pages are deterministic
-and disjoint, and `hasMore` is derived from one extra row instead of an
-unbounded preload. Any non-negative safe-integer `offset` is accepted; an offset
-beyond the result set, including one above `2147483647`, is an empty page with
-`hasMore: false`, never a server error.
+default 25) and `offset` page over that single order. A page is deterministic
+while the candidate set and that ordering are unchanged, so consecutive pages
+of one unchanged set are disjoint. Offset paging is not snapshot-consistent
+across requests: when availability, eligible membership or order changes
+between reads, appending pages can duplicate or miss candidates. The web keys
+options by candidate `id` and appends only ids it has not loaded; it never
+treats the accumulated preview as a consistent snapshot. `hasMore` is derived
+from one extra row instead of an unbounded preload. Any non-negative
+safe-integer `offset` is accepted; an offset beyond the result set, including
+one above `2147483647`, is an empty page with `hasMore: false`, never a server
+error.
 
 The endpoint is preview-only: `jobVersion` is the current row version and the
 read writes no offer, activity, schedule revision, audit, notification or
@@ -1030,6 +1036,36 @@ realtime event. The existing version-checked `PATCH` and assignment-offer
 producers stay authoritative and re-check availability under their own locks.
 No flag, migration, risk ranking or alternate-time search is added; those
 remain RESCUE-004/C and RESCUE-004/D.
+
+#### Candidate refresh and conflict recovery (PR #545 P2 UI)
+
+The `REASSIGN_KEEP_TIME` candidate lane exposes a visible secondary
+**Adayları yenile** action, including after an empty page or a page with only
+`CALENDAR_CONFLICT` candidates. A manual refresh discards the accumulated
+pages, restarts at `offset=0`, replaces the list and invalidates any in-flight
+load-more, so an older page response can neither append to nor overwrite the
+refreshed list. Submit is blocked while the fresh page loads, and the existing
+`jobCardId`, `jobVersion`, `scheduledAt` / `scheduledEndsAt` freshness checks
+stay in force. A selection is preserved across a manual refresh only if the
+refreshed page confirms that same candidate as `AVAILABLE`; otherwise it is
+cleared. A failed refresh offers retry and never restores the previous
+candidates.
+
+When the lane's existing atomic `PATCH` returns `409 CALENDAR_CONFLICT`, the
+form and the conflict feedback stay visible, the rejected person's selection
+is cleared, and the candidate list automatically restarts at `offset=0`;
+management must choose a new candidate that the fresh page confirms as
+`AVAILABLE`. The `PATCH` is not retried automatically. **Adayları yenile**
+keeps keyboard focus on the triggering control while the request is in flight,
+uses the shared secondary-button/44 px target, and leaves one primary action.
+
+This refresh behavior is web-only. It adds no endpoint, request or response
+field, flag, migration, occupancy query or SQL change. The preview, refresh and
+selection are advisory: the existing version-checked `PATCH` remains the
+atomic write guard, re-checks occupancy under its users-first lock, and a
+`409 CALENDAR_CONFLICT` writes nothing. The legacy `GENERAL_TASK` / START_ONLY
+keep-time lane and the change-time (`RESCHEDULE` / `REASSIGN_AND_RESCHEDULE`)
+flows are unchanged.
 
 ### Expiry worker
 
