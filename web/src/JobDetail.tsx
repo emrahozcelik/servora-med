@@ -48,7 +48,7 @@ import {
   pastStartAcknowledgementPayload,
   requestJobCardRevision, resumeJobCard, startJobCard, submitJobCardForApproval,
   withdrawJobCardFromApproval,
-  type ApproveDeliveryInput, type ApproveFollowUpInput, type AssignmentReasonCode, type CustomerScheduleEvaluation,
+  type ApproveDeliveryInput, type ApproveFollowUpInput, type AssignmentReasonCode, type AssignmentSuggestedSolution, type CustomerScheduleEvaluation,
   type DeliveryItem, type FollowUpProposalInput,
   type FollowUpCancelContinuity,
   type FollowUpProposalOrigin, type JobCard, type LifecycleCommand, type MeetingDetails,
@@ -89,6 +89,7 @@ import { apiFieldError } from './jobs/api-field-error';
 import type { RevisionCorrectionDraft } from './jobs/RevisionCorrectionDueField';
 import { hasValidPlannedIntervalForStart, plannedIntervalShape } from './jobs/job-schedule-integrity';
 import { ResultState } from './ui/antd/ResultState';
+import { SignalGlyph } from './ui/signal-icons';
 import { WheelDateTimeField } from './ui/WheelDateTimeField';
 import { formatWheelDisplay } from './ui/wheel-datetime';
 import { JobApprovalReviewPanel } from './jobs/JobApprovalReviewPanel';
@@ -130,10 +131,14 @@ import {
 } from './jobs/SubmissionLateness';
 import { EarlyStartAuthorizationSection } from './jobs/EarlyStartAuthorization';
 import { ChangeRequestSection } from './jobs/ChangeRequests';
+import { AssignmentTransferAction, type RenderAssignmentTransfer } from './jobs/AssignmentTransferForm';
+import { ManagerRecoverySection } from './jobs/ManagerRecoverySection';
+import { isOlderRecoverySnapshot } from './jobs/manager-recovery-policy';
 import {
   AssignmentOfferSection,
   EMPTY_ASSIGNMENT_REASON,
   SCHEDULE_EDITOR_OPEN_EVENT,
+  hasManagementRecoveryOffer,
   type AssignmentReasonDraft,
 } from './jobs/AssignmentOffer';
 import { PastStartAcknowledgementDrawer, isPastStartAcknowledgementRequired } from './jobs/PastStartAcknowledgementDrawer';
@@ -172,9 +177,10 @@ import {
   StaffFollowUpProposalNotice,
   SystemSelectedFollowUpNotice,
 } from './jobs/FollowUpContinuity';
-import { isDefinitiveMutationError } from './jobs/mutation-attempt-error';
+import { isAmbiguousMutationError, isDefinitiveMutationError } from './jobs/mutation-attempt-error';
 
 type StaffCommand = 'start' | 'submit';
+type CommittedStaleNoticeState = { kind: 'committed' | 'unknown'; message: string };
 type CommandDependencies = {
   start: typeof startJobCard;
   submit: typeof submitJobCardForApproval;
@@ -510,6 +516,7 @@ function JobScheduleEditForm({
   user,
   deadlineExtensionError = null,
   scheduleShiftSignal,
+  scheduleCommittedSignal = 0,
   onRequestChange,
   onSave,
 }: {
@@ -520,6 +527,8 @@ function JobScheduleEditForm({
   /** OVR-5 §5.4: server field error after 400 DEADLINE_EXTENSION_REASON_REQUIRED. */
   deadlineExtensionError?: string | null;
   scheduleShiftSignal?: number;
+  /** UI-FEEDBACK/A: increments when a schedule save committed but its re-read failed. */
+  scheduleCommittedSignal?: number;
   onRequestChange?: () => void;
   onSave?: (
     scheduledAt: string | null,
@@ -576,6 +585,19 @@ function JobScheduleEditForm({
     setReasonVisible(true);
     setReasonError(deadlineExtensionError);
   }, [deadlineExtensionError]);
+
+  // UI-FEEDBACK/A: a schedule save that committed but could not re-read
+  // supersedes this form's previous inline failure (for example the past-start
+  // acknowledgement request). Only a schedule commit clears this form's errors;
+  // other forms' commits leave them untouched.
+  const lastScheduleCommittedSignalRef = useRef(scheduleCommittedSignal);
+  useEffect(() => {
+    if (scheduleCommittedSignal === lastScheduleCommittedSignalRef.current) return;
+    lastScheduleCommittedSignalRef.current = scheduleCommittedSignal;
+    setFieldError('');
+    setSubmitError('');
+    setReasonError('');
+  }, [scheduleCommittedSignal]);
 
   useEffect(() => {
     if (scheduleShiftSignal === undefined || scheduleShiftSignal <= 0) {
@@ -926,12 +948,57 @@ function JobScheduleEditForm({
   );
 }
 
+/**
+ * UI-FEEDBACK/A (07-manager-action-feedback §2 "Committed, refresh failed"):
+ * the server already accepted the mutation, but the follow-up canonical read
+ * failed. The record on screen may be stale, so this notice never reports a
+ * mutation failure and its only action reuses the serialized realtime reload.
+ */
+export function CommittedStaleNotice({ message, kind = 'committed', reloadPending, onReload, feedbackRef }: {
+  message: string;
+  /** "unknown": the mutation outcome itself is unverified, not only the read. */
+  kind?: 'committed' | 'unknown';
+  reloadPending: boolean;
+  onReload: () => void;
+  feedbackRef?: Ref<HTMLDivElement>;
+}) {
+  return (
+    <div
+      ref={feedbackRef}
+      className="detail-feedback detail-feedback-stale"
+      role="status"
+      tabIndex={-1}
+      data-job-detail-section="feedback"
+      data-job-detail-committed-refresh="true"
+    >
+      <p className="detail-feedback-stale-heading">
+        <SignalGlyph name="exclamation" className="detail-feedback-stale-icon" size={16} />
+        <span>
+          {kind === 'unknown'
+            ? message
+            : `${message ? `${message} ` : ''}Güncel kayıt henüz yüklenemedi.`}
+        </span>
+      </p>
+      <p className="detail-feedback-stale-help">
+        {kind === 'unknown'
+          ? 'Kaydın son durumunu görmek ve sonucu kontrol etmek için yenileyin.'
+          : 'Gösterilen bilgiler eski olabilir; son durumu görmek için yenileyin.'}
+      </p>
+      <button className="secondary-button" type="button" disabled={reloadPending} onClick={onReload}>
+        {reloadPending ? 'Yükleniyor…' : 'Güncel durumu yenile'}
+      </button>
+    </div>
+  );
+}
+
 export function JobDetailPanel({
-  job, items, user, pending, message, messageIsError = false,
+  job, items, user, pending, message, messageIsError = false, messageIsConfirmed = false,
+  messageIsInfo = false,
   feedbackRef, onCommand, onRecordEdit, onSaveSchedule, onSaveDeliveredAt,
-  onSaveAllDeliveredAtNow, scheduleShiftSignal, onRequestChange,
-  meetingDetails = null, records, realtimeStaleNotice, notes, timeline, children,
-  pendingLabel, pendingCommand, continuity, submissionLateness, earlyStart, changeRequest, assignmentOffer,
+  onSaveAllDeliveredAtNow, scheduleShiftSignal, scheduleCommittedSignal, onRequestChange,
+  meetingDetails = null, records, realtimeStaleNotice, committedStaleNotice, notes, timeline, children,
+  pendingLabel, pendingCommand, continuity, submissionLateness, earlyStart, managerRecovery,
+  changeRequest, assignmentOffer,
   overdueHistory, onCreateFollowUp, existingChildrenCount, messagingAction,
   messagingActionVisible = false, invalidationAction, mutationLocked = false,
   deadlineExtensionError = null, pairGuidance, pairManagedCommand = null,
@@ -944,6 +1011,8 @@ export function JobDetailPanel({
   pendingCommand?: LifecycleCommand | null;
   message: string;
   messageIsError?: boolean;
+  messageIsConfirmed?: boolean;
+  messageIsInfo?: boolean;
   feedbackRef?: Ref<HTMLDivElement>;
   onCommand: (command: LifecycleCommand, trigger: HTMLButtonElement) => void;
   onRecordEdit?: (
@@ -958,10 +1027,13 @@ export function JobDetailPanel({
   onSaveDeliveredAt?: (itemId: string, deliveredAt: string) => Promise<void>;
   onSaveAllDeliveredAtNow?: () => Promise<void> | void;
   scheduleShiftSignal?: number;
+  scheduleCommittedSignal?: number;
   onRequestChange?: () => void;
   meetingDetails?: MeetingDetails | null;
   records?: ReactNode;
   realtimeStaleNotice?: ReactNode;
+  /** UI-FEEDBACK/A: committed mutation whose canonical re-read failed. */
+  committedStaleNotice?: ReactNode;
   notes?: ReactNode;
   timeline?: ReactNode;
   children?: ReactNode;
@@ -969,6 +1041,8 @@ export function JobDetailPanel({
   submissionLateness?: ReactNode;
   /** JOB-010 §1a early-start authorization action/status. */
   earlyStart?: ReactNode;
+  /** RESCUE-003/B unified management recovery surface. */
+  managerRecovery?: ReactNode;
   /** JOB-010 release 2a Staff change/termination request and its decision path. */
   changeRequest?: ReactNode;
   /** JOB-010 release 2b server-owned assignment offer and management recovery. */
@@ -997,7 +1071,10 @@ export function JobDetailPanel({
     meetingDetails: job.type === 'SALES_MEETING' ? meetingDetails : null,
     pairManagedCommand,
   });
+  /** UI-FEEDBACK/A: the committed notice is the single visible/announced result. */
+  const committedStale = committedStaleNotice !== undefined && committedStaleNotice !== null;
   const managementReview = job.status === 'WAITING_APPROVAL' && isManagementUser(user);
+  const recoveryContent = <>{changeRequest}{assignmentOffer}</>;
   const canEditDelivery = job.type === 'PRODUCT_DELIVERY'
     && job.workflowContext.allowedActions.includes('EDIT_DELIVERY_ACTUAL_TIME')
     && onSaveDeliveredAt !== undefined;
@@ -1190,7 +1267,11 @@ export function JobDetailPanel({
   ) : null;
 
   return (
-    <main className="job-detail" data-job-detail="true">
+    <main
+      className="job-detail"
+      data-job-detail="true"
+      data-job-detail-committed-stale={committedStale ? 'true' : undefined}
+    >
       {/* DOM/keyboard (owner decision 2026-11-25): heading → lifecycle strip →
           feedback → lateness signal → change request/assignment offer → facts →
           schedule → early start → type content → management review → actions →
@@ -1208,18 +1289,27 @@ export function JobDetailPanel({
       {lifecycleSection}
       {message && (
         <div
-          ref={feedbackRef}
-          className={`detail-feedback${messageIsError ? ' detail-feedback-error' : ''}`}
+          ref={committedStaleNotice ? undefined : feedbackRef}
+          className={`detail-feedback${messageIsError ? ' detail-feedback-error'
+            : messageIsInfo ? ' detail-feedback-info'
+              : messageIsConfirmed ? ' detail-feedback-confirmed' : ''}`}
           role={messageIsError ? 'alert' : 'status'}
           tabIndex={-1}
           data-job-detail-section="feedback"
         >
+          {messageIsConfirmed && !messageIsError && !messageIsInfo && (
+            <SignalGlyph name="timeline-success" className="detail-feedback-icon" size={16} />
+          )}
+          {messageIsInfo && !messageIsError && (
+            <SignalGlyph name="timeline-info" className="detail-feedback-icon" size={16} />
+          )}
           {message}
         </div>
       )}
+      {committedStaleNotice}
       {pairGuidance && (
         <div
-          ref={message ? undefined : feedbackRef}
+          ref={message || committedStaleNotice ? undefined : feedbackRef}
           tabIndex={-1}
           data-job-detail-section="feedback"
           data-job-detail-pair-guidance="true"
@@ -1230,8 +1320,8 @@ export function JobDetailPanel({
       {realtimeStaleNotice}
       {continuity}
       {submissionLateness}
-      {changeRequest}
-      {assignmentOffer}
+      {managerRecovery}
+      {recoveryContent}
       {!narrow && overdueHistory}
       {job.followUpProposal?.origin === 'SYSTEM' && job.status === 'WAITING_APPROVAL' && (
         <SystemSelectedFollowUpNotice proposal={job.followUpProposal} />
@@ -1277,6 +1367,7 @@ export function JobDetailPanel({
               user={user}
               deadlineExtensionError={deadlineExtensionError}
               scheduleShiftSignal={scheduleShiftSignal}
+              scheduleCommittedSignal={scheduleCommittedSignal}
               onRequestChange={onRequestChange}
               onSave={onSaveSchedule}
             />
@@ -1501,7 +1592,12 @@ async function executeLifecycleCommand(
     followUp?: ApproveFollowUpInput;
     /** SALE-002 §5.1: the optional delivery an approval that completes a sale opens. */
     delivery?: ApproveDeliveryInput;
-    assignmentReason?: { code: AssignmentReasonCode; text: string; proposedScheduledAt?: string };
+    assignmentReason?: {
+      code: AssignmentReasonCode;
+      text: string;
+      suggestedSolution: AssignmentSuggestedSolution;
+      proposedScheduledAt?: string;
+    };
     correctionDueAt?: string;
     /** SALE-002 §4.5: present only for a coordinated pair command. */
     expectedSaleVersion?: number;
@@ -1517,6 +1613,9 @@ async function executeLifecycleCommand(
         ...lifecycleInput,
         reasonCode: input.assignmentReason?.code ?? 'OTHER',
         reasonText: input.assignmentReason?.text ?? reason,
+        ...(input.assignmentReason
+          ? { suggestedSolution: input.assignmentReason.suggestedSolution }
+          : {}),
         ...(input.assignmentReason?.proposedScheduledAt !== undefined
           ? { proposedScheduledAt: input.assignmentReason.proposedScheduledAt }
           : {}),
@@ -1526,6 +1625,9 @@ async function executeLifecycleCommand(
         ...lifecycleInput,
         reasonCode: input.assignmentReason?.code ?? 'OTHER',
         reasonText: input.assignmentReason?.text ?? reason,
+        ...(input.assignmentReason
+          ? { suggestedSolution: input.assignmentReason.suggestedSolution }
+          : {}),
         ...(input.assignmentReason?.proposedScheduledAt !== undefined
           ? { proposedScheduledAt: input.assignmentReason.proposedScheduledAt }
           : {}),
@@ -1605,8 +1707,16 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const [submitPendingPhase, setSubmitPendingPhase] = useState<'capturing' | 'submitting' | null>(null);
   const [changeRequestSignal, setChangeRequestSignal] = useState(0);
   const [scheduleShiftSignal, setScheduleShiftSignal] = useState(0);
+  const [scheduleCommittedSignal, setScheduleCommittedSignal] = useState(0);
+  /** UI-FEEDBACK/A: the page notice shows the last meeting save's receipt. */
+  const meetingReceiptOnPageRef = useRef(false);
   const [message, setMessage] = useState('');
   const [messageIsError, setMessageIsError] = useState(false);
+  const [committedChildReceipt, setCommittedChildReceipt] = useState<string | null>(null);
+  const [committedChildTone, setCommittedChildTone] = useState<'confirmed' | 'info'>('confirmed');
+  /** UI-FEEDBACK/A: a committed mutation whose canonical re-read failed. */
+  const [committedStale, setCommittedStale] = useState<CommittedStaleNoticeState | null>(null);
+  const committedStaleRef = useRef<CommittedStaleNoticeState | null>(null);
   const [meetingSubmissionError, setMeetingSubmissionError] = useState<ApiError | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [timelineKey, setTimelineKey] = useState(0);
@@ -1614,6 +1724,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const [notesRealtimeKey, setNotesRealtimeKey] = useState(0);
   const [messagingActionVisible, setMessagingActionVisible] = useState(false);
   const [followUpChildrenCount, setFollowUpChildrenCount] = useState<number | null>(null);
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [invalidationMutation, setInvalidationMutation] = useState<JobInvalidationMutationState>({ kind: 'idle' });
   const [dialog, setDialog] = useState<JobWorkflowDialogKind | null>(null);
   /**
@@ -1642,8 +1753,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const [assignmentReason, setAssignmentReason] = useState<{
     draft: AssignmentReasonDraft;
     inlineError: string | null;
-    /** JOB-012: inline error of the proposed-time field (SCHEDULE_CONFLICT). */
+    /** RESCUE-002: inline error of the mandatory suggested-solution group. */
+    suggestionError: string | null;
+    /** JOB-012: inline error of the proposed-time field (RESCHEDULE_SELF). */
     scheduleError: string | null;
+    /** RESCUE-002: server field error of the explanation textarea. */
+    reasonTextError: string | null;
   } | null>(null);
   /**
    * JOB-010 release 2b: a management create/edit answer that the server
@@ -1659,6 +1774,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const [pastStartAckPending, setPastStartAckPending] = useState(false);
   const [pastStartAckError, setPastStartAckError] = useState('');
   const pastStartAckOpenerRef = useRef<HTMLElement | null>(null);
+  /**
+   * UI-FEEDBACK/A: the drawer's focus target. It normally returns to the
+   * opener, but a committed-but-stale save must land on the page notice
+   * instead of the old save control that is still on screen.
+   */
+  const pastStartAckReturnFocusRef = useRef<HTMLElement | null>(null);
   const lastSavePatchErrorRef = useRef('');
   const [followUp, setFollowUp] = useState<{
     draft: FollowUpDraft | null;
@@ -1690,6 +1811,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const dialogTriggerRef = useRef<HTMLElement | null>(null);
   const dialogFocusRestoreEnabledRef = useRef(true);
   const mutationInFlight = useRef(false);
+  /** UI-FEEDBACK/A: a post-commit drain is reconciling a known receipt. */
+  const committedReceiptPendingRef = useRef(false);
+  /** A terminal 403/404 ended the screen; no continuation may re-settle it. */
+  const accessLostRef = useRef(false);
   const lifecycleAttempt = useRef<{
     command: LifecycleCommand;
     input: StartJobCardInput & {
@@ -1697,7 +1822,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       followUp?: ApproveFollowUpInput;
       delivery?: ApproveDeliveryInput;
       followUpContinuity?: FollowUpCancelContinuity;
-      assignmentReason?: { code: AssignmentReasonCode; text: string; proposedScheduledAt?: string };
+      assignmentReason?: {
+        code: AssignmentReasonCode;
+        text: string;
+        suggestedSolution: AssignmentSuggestedSolution;
+        proposedScheduledAt?: string;
+      };
       correctionDueAt?: string;
     };
     reason: string;
@@ -1820,6 +1950,32 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const reloadTokenCounter = useRef(0);
   const realtimeInvalidationGeneration = useRef(0);
   const reconciledRealtimeGeneration = useRef(0);
+  /** Counts fully reconciled canonical reads, so a caller can tell success. */
+  const reconciledReadCount = useRef(0);
+  /**
+   * RESCUE-004/D1: the latest canonical detail committed to the screen. A
+   * delayed read for the same record tuple must not replace it with an older
+   * server evaluation (`recoveryTiming.evaluatedAt`). A rejected read returns
+   * false; callers must not treat it as a reconciled or fresh answer.
+   */
+  const latestCanonicalDetail = useRef<LoadedJobDetail | null>(null);
+
+  function commitCanonicalDetail(detail: LoadedJobDetail): boolean {
+    const current = latestCanonicalDetail.current;
+    if (current !== null && isOlderRecoverySnapshot(detail.job, current.job)) {
+      return false;
+    }
+    latestCanonicalDetail.current = detail;
+    setState({ kind: 'ready', detail });
+    return true;
+  }
+
+  /**
+   * A 403/404 deferred because a newer mutation started; access must be
+   * rechecked once that mutation ends unless a newer canonical read already
+   * proved it.
+   */
+  const accessRecheckPending = useRef(false);
   const mutationEpoch = useRef(0);
   const mutationOwner = useRef<{ sessionToken: number; operationToken: number } | null>(null);
   const mutationOperationToken = useRef(0);
@@ -1832,6 +1988,16 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       && jobId === operationJobId;
   }
 
+  /**
+   * The notice is read by async continuations (not only by render), so the ref
+   * mirrors the state synchronously; `markReconciledThrough` uses it to turn a
+   * temporary committed notice into its ordinary success receipt.
+   */
+  function updateCommittedStale(next: CommittedStaleNoticeState | null) {
+    committedStaleRef.current = next;
+    setCommittedStale(next);
+  }
+
   function hasPendingRealtimeInvalidation() {
     return realtimeInvalidationGeneration.current > reconciledRealtimeGeneration.current;
   }
@@ -1841,7 +2007,18 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       reconciledRealtimeGeneration.current = generationSnapshot;
     }
     if (realtimeInvalidationGeneration.current <= reconciledRealtimeGeneration.current) {
+      reconciledReadCount.current += 1;
+      accessRecheckPending.current = false;
       setRealtimeStale(false);
+      // A notice raised while a drain was incomplete is temporary: the next
+      // real reconcile turns the stored receipt back into its normal success
+      // message. An "unknown" outcome is not a success and is only cleared.
+      const settledNotice = committedStaleRef.current;
+      if (settledNotice?.kind === 'committed') {
+        setMessage(settledNotice.message);
+        setMessageIsError(false);
+      }
+      updateCommittedStale(null);
       setSaleOriginPending(false);
     }
   }
@@ -1854,6 +2031,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     const owner = { sessionToken, operationToken: ++mutationOperationToken.current };
     mutationOwner.current = owner;
     mutationInFlight.current = true;
+    // A previous access loss belongs to its own operation; a later realtime
+    // read may have restored access, so every new mutation starts clean.
+    accessLostRef.current = false;
     return owner;
   }
 
@@ -1866,7 +2046,19 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       setPendingCommand(null);
       setStartPendingPhase(null);
       setSubmitPendingPhase(null);
+      runPendingAccessRecheck();
     }
+  }
+
+  /**
+   * A deferred 403/404 that no newer reconciled read superseded is rechecked
+   * once through the existing serialized drain (never a mutation).
+   */
+  function runPendingAccessRecheck() {
+    if (!accessRecheckPending.current) return;
+    accessRecheckPending.current = false;
+    realtimeReloadRequested.current = true;
+    void requestRealtimeDrain();
   }
 
   useEffect(() => {
@@ -1879,6 +2071,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     mutationEpoch.current = 0;
     mutationOwner.current = null;
     mutationInFlight.current = false;
+    committedReceiptPendingRef.current = false;
+    accessLostRef.current = false;
+    latestCanonicalDetail.current = null;
     lifecycleAttempt.current = null;
     withdrawEditAttempt.current = null;
     setUncertain(false);
@@ -1889,6 +2084,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     dialogTriggerRef.current = null;
     dialogFocusRestoreEnabledRef.current = true;
     setRealtimeStale(false);
+    updateCommittedStale(null);
     setSaleOriginPending(false);
     setRealtimeReloadPending(false);
     setEditing(false);
@@ -1896,6 +2092,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     setPendingCommand(null);
     setMessage('');
     setMessageIsError(false);
+    setCommittedChildReceipt(null);
+    setCommittedChildTone('confirmed');
     setMeetingSubmissionError(null);
     setInvalidationMutation({ kind: 'idle' });
     setDialog(null);
@@ -1914,16 +2112,18 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
 
   useEffect(() => {
     let active = true; setState({ kind: 'loading' });
+    latestCanonicalDetail.current = null;
     loadJobDetail(jobId)
       .then((detail) => {
         if (!active) return;
-        setState({ kind: 'ready', detail });
+        commitCanonicalDetail(detail);
         // Entity-view notification reconciliation is a secondary consistency
         // side effect: it must never fail the successfully loaded job view.
         markNotificationsReadByEntity('job-card', jobId).catch(() => {});
       })
       .catch((error) => {
         if (active) {
+          latestCanonicalDetail.current = null;
           setState({
             kind: 'error',
             message: error instanceof ApiError ? error.message : 'İş yüklenemedi.',
@@ -1937,6 +2137,15 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   useEffect(() => {
     if (feedbackFocusRequest > 0) feedbackRef.current?.focus();
   }, [feedbackFocusRequest]);
+
+  // UI-FEEDBACK/A: a past-start acknowledgement retry that commits but fails
+  // its canonical re-read must return drawer focus to the stale notice, not to
+  // the old save control. Refs attach before layout effects, and the drawer
+  // reads this ref when it restores focus after unmount.
+  useLayoutEffect(() => {
+    if (pastStartAck !== null || !committedStale) return;
+    if (feedbackRef.current) pastStartAckReturnFocusRef.current = feedbackRef.current;
+  }, [committedStale, pastStartAck]);
 
   function resetFollowUpState() {
     followUpLoadTokenRef.current += 1;
@@ -1953,22 +2162,107 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     setAssignmentReason(null);
     setRevisionCorrection(null);
   }
-  async function refreshTruth(): Promise<boolean> {
+  async function refreshTruth(): Promise<'fresh' | 'rejected' | 'inactive'> {
     const operationJobId = jobId;
     const operationSession = sessionLifetime.current.token;
     const generationAtStart = realtimeInvalidationGeneration.current;
     const epochAtStart = mutationEpoch.current;
     const detail = await loadJobDetail(operationJobId);
-    if (!isOperationCurrent(operationSession, operationJobId)) return false;
+    if (!isOperationCurrent(operationSession, operationJobId)) return 'inactive';
     if (mutationEpoch.current !== epochAtStart) {
       realtimeDrainRequested.current = true;
-      return true;
+      return 'fresh';
     }
-    setState({ kind: 'ready', detail });
+    // RESCUE-004/D1: an older same-record evaluation was not committed, so it
+    // cannot certify freshness or settle a committed receipt.
+    if (!commitCanonicalDetail(detail)) return 'rejected';
     setTimelineKey((value) => value + 1);
     setLifecycleNoteKey((value) => value + 1);
     markReconciledThrough(generationAtStart);
-    return true;
+    return 'fresh';
+  }
+
+  /**
+   * UI-FEEDBACK/A: keep the committed receipt separate from its canonical
+   * re-read. `refreshTruth` stays the single serialized reconciliation path;
+   * this wrapper only classifies its outcome. A 403/404 after a committed
+   * mutation means access to the current record was lost: the screen becomes
+   * the terminal error state, never a mutation failure and never the stale
+   * record. Any other read failure is not a mutation failure: the notice offers
+   * the existing serialized reload instead of starting a second read pipeline
+   * or retrying the mutation.
+   */
+  async function refreshAfterCommit(
+    successMessage: string,
+  ): Promise<'fresh' | 'stale' | 'inactive' | 'access-lost'> {
+    const operationJobId = jobId;
+    const operationSession = sessionLifetime.current.token;
+    try {
+      const read = await refreshTruth();
+      if (read === 'inactive') return 'inactive';
+      if (read === 'rejected') {
+        // The mutation is committed, but the older canonical answer cannot
+        // prove current server facts. Keep the receipt as a stale notice.
+        updateCommittedStale({ kind: 'committed', message: successMessage });
+        setMessage('');
+        return 'stale';
+      }
+      return 'fresh';
+    } catch (caught) {
+      if (!isOperationCurrent(operationSession, operationJobId)) return 'inactive';
+      if (caught instanceof ApiError && (caught.status === 403 || caught.status === 404)) {
+        accessLostRef.current = true;
+        // Terminal: an older read still in flight must not reopen the record.
+        mutationEpoch.current += 1;
+        accessRecheckPending.current = false;
+        latestCanonicalDetail.current = null;
+        setState({
+          kind: 'error',
+          message: 'İşlem kaydedildi. İşin güncel kaydına artık erişilemiyor.',
+          retryable: false,
+        });
+        updateCommittedStale(null);
+        setMessage('');
+        setMessageIsError(false);
+        return 'access-lost';
+      }
+      updateCommittedStale({ kind: 'committed', message: successMessage });
+      setMessage('');
+      return 'stale';
+    }
+  }
+
+  /**
+   * UI-FEEDBACK/A P2-a: a successful canonical read does not by itself settle
+   * queued realtime invalidations. `requestRealtimeDrain` reports whether this
+   * continuation is still current, not whether its chain reconciled; a failed
+   * chain leaves the invalidation pending and sets the realtime-stale state. The
+   * committed receipt must not disappear in that case, so this wrapper moves it
+   * to the committed-stale notice. The drain itself is unchanged.
+   */
+  async function drainAfterCommit(
+    successMessage: string,
+  ): Promise<'settled' | 'stale' | 'inactive' | 'access-lost'> {
+    // A 403/404 while this known receipt is being reconciled is reported with
+    // the committed wording, never as a generic read failure.
+    committedReceiptPendingRef.current = true;
+    // Only invalidations known when this drain started decide the outcome; one
+    // arriving after a successful drain is ordinary realtime work, not a failed
+    // reconcile of this receipt.
+    const generationAtStart = realtimeInvalidationGeneration.current;
+    try {
+      const settled = await requestRealtimeDrain();
+      if (accessLostRef.current) return 'access-lost';
+      if (!settled) return 'inactive';
+      if (reconciledRealtimeGeneration.current < generationAtStart) {
+        updateCommittedStale({ kind: 'committed', message: successMessage });
+        setMessage('');
+        return 'stale';
+      }
+      return 'settled';
+    } finally {
+      committedReceiptPendingRef.current = false;
+    }
   }
 
   async function reconcileInvalidationAttempt(
@@ -1985,10 +2279,13 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     try {
       const detail = await loadJobDetail(operationJobId);
       if (!isOperationCurrent(operationSession, operationJobId)) return;
-      setState({ kind: 'ready', detail });
-      setTimelineKey((value) => value + 1);
-      setLifecycleNoteKey((value) => value + 1);
-      markReconciledThrough(generationAtStart);
+      // RESCUE-004/D1: an older same-record read keeps the screen and must not
+      // advance the reconciled generation.
+      if (commitCanonicalDetail(detail)) {
+        setTimelineKey((value) => value + 1);
+        setLifecycleNoteKey((value) => value + 1);
+        markReconciledThrough(generationAtStart);
+      }
       onChanged();
       if (detail.job.status === 'INVALIDATED') {
         setInvalidationMutation({ kind: 'idle' });
@@ -2045,6 +2342,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     setPending(true);
     setMessage('');
     setMessageIsError(false);
+    setCommittedChildReceipt(null);
+    setCommittedChildTone('confirmed');
     try {
       const input: JobCardInvalidationInput = {
         clientActionId: attempt.clientActionId,
@@ -2063,6 +2362,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
               : { ...state.detail.meetingDetails, jobCardVersion: updated.version },
           }
         : { ...state.detail, job: updated } as LoadedJobDetail;
+      latestCanonicalDetail.current = updatedDetail;
       setState({ kind: 'ready', detail: updatedDetail });
       setInvalidationMutation({ kind: 'idle' });
       setTimelineKey((value) => value + 1);
@@ -2133,17 +2433,26 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   }
   async function runRealtimeDrainChain(sessionToken: number): Promise<boolean> {
     const operationJobId = jobId;
+    let roundEpochAtStart = mutationEpoch.current;
     try {
       for (let round = 0; round < MAX_REALTIME_DRAIN_ROUNDS; round += 1) {
         const generationAtStart = realtimeInvalidationGeneration.current;
         const epochAtStart = mutationEpoch.current;
+        roundEpochAtStart = epochAtStart;
         const detail = await loadJobDetail(operationJobId);
         if (!isOperationCurrent(sessionToken, operationJobId)) return true;
         if (mutationEpoch.current !== epochAtStart) {
           realtimeDrainRequested.current = true;
           return true;
         }
-        setState({ kind: 'ready', detail });
+        // RESCUE-004/D1: an older same-record evaluation is not committed and
+        // cannot settle a realtime or explicit canonical refresh.
+        if (!commitCanonicalDetail(detail)) {
+          if (isOperationCurrent(sessionToken, operationJobId)) {
+            setRealtimeStale(true);
+          }
+          return false;
+        }
         if (realtimeInvalidationGeneration.current === generationAtStart) {
           markReconciledThrough(generationAtStart);
           return true;
@@ -2154,10 +2463,39 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       }
       return false;
     } catch (error) {
+      // Same guard as the success branch: a read that started before a later
+      // mutation must not decide the screen, not even with a 403/404.
+      if (isOperationCurrent(sessionToken, operationJobId)
+        && mutationEpoch.current !== roundEpochAtStart) {
+        realtimeDrainRequested.current = true;
+        // Completion order does not prove which read is newer, so a deferred
+        // 403/404 is always rechecked once; an extra read is the safe cost.
+        if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+          accessRecheckPending.current = true;
+          // If the newer operation already ended, nobody else will recheck:
+          // do it after this chain settles.
+          if (mutationOwner.current === null) setTimeout(runPendingAccessRecheck, 0);
+        }
+        return true;
+      }
       if (isOperationCurrent(sessionToken, operationJobId)) {
-        if (state.kind === 'ready' && error instanceof ApiError && error.status === 404) {
-          setState({ kind: 'error', message: error.message, retryable: false });
+        if (state.kind === 'ready' && error instanceof ApiError
+          && (error.status === 403 || error.status === 404)) {
+          accessLostRef.current = true;
+          // Terminal: an older read still in flight must not reopen the record.
+          mutationEpoch.current += 1;
+          accessRecheckPending.current = false;
+          latestCanonicalDetail.current = null;
+          setState({
+            kind: 'error',
+            message: committedReceiptPendingRef.current
+              || committedStaleRef.current?.kind === 'committed'
+              ? 'İşlem kaydedildi. İşin güncel kaydına artık erişilemiyor.'
+              : error.message,
+            retryable: false,
+          });
           setRealtimeStale(false);
+          updateCommittedStale(null);
         } else setRealtimeStale(true);
       }
       // A failed read cannot settle queued invalidations. Stop this drain;
@@ -2202,6 +2540,60 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       realtimeDrainRequested.current = false;
     }
   }
+  /**
+   * UI-FEEDBACK/B: a new manager decision retires the previous page receipt
+   * before its own request starts. A repeated success with identical wording
+   * must be a new live-region update, not a silent text mutation.
+   */
+  function clearChildReceipt() {
+    mutationEpoch.current += 1;
+    setCommittedChildReceipt(null);
+    setCommittedChildTone('confirmed');
+    setMessage('');
+    setMessageIsError(false);
+  }
+
+  /**
+   * UI-FEEDBACK/B: a manager decision made inside a child section owns the same
+   * committed-receipt boundary as an in-page command. The receipt is announced
+   * once by the page so it survives the child section unmounting; a failed or
+   * inaccessible canonical read keeps the existing committed-stale / terminal
+   * access-lost states instead of surfacing a false mutation failure. The
+   * helper never throws for a read failure, so a committed child mutation is
+   * never re-sent by a caller that caught one.
+   */
+  async function settleChildCommit(receipt: string, tone: 'confirmed' | 'info' = 'confirmed') {
+    setCommittedChildReceipt(receipt);
+    setCommittedChildTone(tone);
+    // A child decision is a mutation too: invalidate reads that started before
+    // the server accepted it, exactly like the in-page handlers do before their
+    // request. An older realtime/refresh read must never overwrite the receipt
+    // with pre-decision truth when it completes last.
+    mutationEpoch.current += 1;
+    // Like startMutationOperation: an earlier access loss belongs to its own
+    // operation; this decision starts clean. Within the operation the flag is
+    // only set by a terminal answer and is never cleared by its own reads.
+    accessLostRef.current = false;
+    let read = await refreshAfterCommit(receipt);
+    if (read === 'access-lost' || read === 'inactive') return;
+    if (read === 'fresh') {
+      const drain = await drainAfterCommit(receipt);
+      if (drain === 'access-lost' || drain === 'inactive') return;
+      if (drain === 'stale') read = 'stale';
+    }
+    if (read === 'fresh') {
+      setMessage(receipt);
+      setMessageIsError(false);
+      setTimelineKey((value) => value + 1);
+    }
+    // A fresh receipt or a committed-stale notice must own focus; the child
+    // section (and its local status line) may be gone by then.
+    setFeedbackFocusRequest((value) => value + 1);
+    // A child decision has no mutation owner; settle any deferred access check
+    // its own read did not supersede (e.g. that read failed transiently).
+    runPendingAccessRecheck();
+  }
+
   async function reloadStaleTruth() {
     const operationJobId = jobId;
     const sessionToken = sessionLifetime.current.token;
@@ -2234,13 +2626,28 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       }
     }
   }
-  useRealtimeInvalidation([`job-detail:${jobId}`,
-    ...(state.kind === 'ready' && state.detail.kind === 'SALE' ? ['sale-origin-context:' + user.id] : []),
-  ], () => {
+  /**
+   * UI-FEEDBACK/B: the committed-stale safety reload is also a fresh canonical
+   * read, so the activity timeline must refetch even when realtime is offline
+   * and nothing else bumps `timelineKey`.
+   */
+  /** Serialized reload for children; resolves true only after a reconciled read. */
+  async function reloadCommittedTruth(): Promise<boolean> {
+    const before = reconciledReadCount.current;
+    await reloadStaleTruth();
+    setTimelineKey((value) => value + 1);
+    return reconciledReadCount.current > before;
+  }
+  // Named so child job-detail listeners can be told apart from the page's
+  // canonical reconciliation handler without matching source text.
+  function handleJobDetailRealtimeInvalidation() {
     realtimeInvalidationGeneration.current += 1;
     if (state.kind === 'ready' && state.detail.kind === 'SALE') setSaleOriginPending(true);
     void reconcileRealtimeTruth();
-  });
+  }
+  useRealtimeInvalidation([`job-detail:${jobId}`,
+    ...(state.kind === 'ready' && state.detail.kind === 'SALE' ? ['sale-origin-context:' + user.id] : []),
+  ], handleJobDetailRealtimeInvalidation);
   useRealtimeInvalidation([`job-notes:${jobId}`], () => {
     setNotesRealtimeKey((value) => value + 1);
   });
@@ -2270,6 +2677,23 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   function salePairId(): string | null {
     return pairState.kind === 'ready' ? pairState.sale.id : null;
   }
+  /**
+   * UI-FEEDBACK/A: a committed lifecycle command whose canonical read was
+   * answered with 403/404 is finished. The record is inaccessible, so the
+   * frozen attempt, its captures and any open dialog must not survive to be
+   * replayed by a later realtime read.
+   */
+  function settleAccessLostLifecycleAttempt(command: LifecycleCommand) {
+    lifecycleAttempt.current = null;
+    setUncertain(false);
+    if (command === 'START') startCapture.current = null;
+    if (command === 'SUBMIT_FOR_APPROVAL') submitCapture.current = null;
+    setDialog(null);
+    resetFollowUpState();
+    setCancelContinuity(null);
+    setAssignmentReason(null);
+    setRevisionCorrection(null);
+  }
   async function execute(
     command: LifecycleCommand,
     reason = '',
@@ -2278,7 +2702,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       followUp?: ApproveFollowUpInput;
       delivery?: ApproveDeliveryInput;
       followUpContinuity?: FollowUpCancelContinuity;
-      assignmentReason?: { code: AssignmentReasonCode; text: string; proposedScheduledAt?: string };
+      assignmentReason?: {
+        code: AssignmentReasonCode;
+        text: string;
+        suggestedSolution: AssignmentSuggestedSolution;
+        proposedScheduledAt?: string;
+      };
       correctionDueAt?: string;
     },
   ) {
@@ -2289,6 +2718,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     const operationJobId = jobId;
     mutationEpoch.current += 1;
     setPending(true); setPendingCommand(command); setMessage(''); setMessageIsError(false); setMeetingSubmissionError(null);
+    updateCommittedStale(null);
     setPairGuidance(null);
     const retained = lifecycleAttempt.current;
     const input = retained?.input ?? { clientActionId: crypto.randomUUID(), expectedVersion: state.detail.job.version };
@@ -2299,7 +2729,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         followUp?: ApproveFollowUpInput;
         delivery?: ApproveDeliveryInput;
         followUpContinuity?: FollowUpCancelContinuity;
-        assignmentReason?: { code: AssignmentReasonCode; text: string; proposedScheduledAt?: string };
+        assignmentReason?: {
+          code: AssignmentReasonCode;
+          text: string;
+          suggestedSolution: AssignmentSuggestedSolution;
+          proposedScheduledAt?: string;
+        };
         correctionDueAt?: string;
         expectedSaleVersion?: number;
       } = input;
@@ -2361,9 +2796,65 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       if (!attempt) return;
       const updated = await executeLifecycleCommand(operationJobId, attempt.command, attempt.input, attempt.reason);
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
+      // The receipt text is known before the re-read, so a committed-but-stale
+      // notice can name exactly what the server accepted (UI-FEEDBACK/A).
+      const transition = findTransition(presentation, command);
+      const continuity = attempt.input.followUpContinuity;
+      let receiptMessage = transition
+        ? transition.successMessage
+          + pairSuccessSuffix(command, updated.linkedSaleJobCardId ?? null)
+          + (updated.deliveryJobCardId ? ' Teslim işi oluşturuldu.' : '')
+        : '';
+      if (command === 'CANCEL' && continuity?.decision === 'RESCHEDULE') {
+        receiptMessage = `İş iptal edildi. Yeni takip ziyareti ${new Intl.DateTimeFormat('tr-TR', {
+          dateStyle: 'medium', timeStyle: 'short',
+        }).format(new Date(continuity.scheduledAt))} için planlandı.`;
+      } else if (command === 'CANCEL' && continuity?.decision === 'END_CYCLE') {
+        receiptMessage = 'İş iptal edildi ve takip döngüsü sonlandırıldı.';
+      }
+      // #347: location is advisory at both checkpoints. Precedence is
+      // deterministic: the lifecycle already succeeded, an unavailable local
+      // snapshot yields enablement guidance, a captured SUBMIT keeps the
+      // Slice-2 DIFFERENT distance advisory, everything else stays ordinary.
+      // The advisory remains additional information; the stale heading keeps
+      // the receipt sentence so a committed submit is never reported as only a
+      // location warning.
+      let advisoryMessage = '';
+      const localCapture = attempt.input.locationCapture;
+      if (command === 'START' && localCapture?.outcome === 'unavailable') {
+        advisoryMessage = startLocationUnavailableAdvisory({
+          reason: localCapture.reason,
+          device: classifyDevice(readDeviceSignals()),
+        });
+      } else if (command === 'SUBMIT_FOR_APPROVAL' && localCapture?.outcome === 'unavailable') {
+        advisoryMessage = submitLocationUnavailableGuidance({
+          reason: localCapture.reason,
+          device: classifyDevice(readDeviceSignals()),
+        });
+      } else if (command === 'SUBMIT_FOR_APPROVAL'
+        && updated.submitLocationComparison?.outcome === 'DIFFERENT') {
+        advisoryMessage = submitComparisonWarning(updated.submitLocationComparison.distanceMeters);
+      }
+      const committedMessage = advisoryMessage
+        ? `${receiptMessage} ${advisoryMessage}`.trim()
+        : receiptMessage;
+      let read: 'fresh' | 'stale' | 'inactive' | 'access-lost' = 'fresh';
       if (retained || (state.detail.kind === 'SALES_MEETING' && command === 'START')) {
-        if (!(await refreshTruth())) return;
-        if (!(await requestRealtimeDrain())) return;
+        read = await refreshAfterCommit(committedMessage);
+        if (read === 'access-lost') {
+          settleAccessLostLifecycleAttempt(command);
+          return;
+        }
+        if (read === 'inactive') return;
+        if (read === 'fresh') {
+          const drain = await drainAfterCommit(committedMessage);
+          if (drain === 'access-lost') {
+            settleAccessLostLifecycleAttempt(command);
+            return;
+          }
+          if (drain === 'inactive') return;
+          if (drain === 'stale') read = 'stale';
+        }
       } else {
         setState({
           kind: 'ready',
@@ -2378,7 +2869,23 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
             : { ...state.detail, job: updated } as LoadedJobDetail,
         });
         if (hasPendingRealtimeInvalidation()) {
-          if (!(await requestRealtimeDrain())) return;
+          // The response already proved the commit; only a 403/404 during this
+          // drain needs the committed wording and the attempt cleanup.
+          committedReceiptPendingRef.current = true;
+          // Only an access loss seen by this drain counts; an older realtime
+          // read that failed while the command was in flight does not.
+          accessLostRef.current = false;
+          let settled: boolean;
+          try {
+            settled = await requestRealtimeDrain();
+          } finally {
+            committedReceiptPendingRef.current = false;
+          }
+          if (accessLostRef.current) {
+            settleAccessLostLifecycleAttempt(command);
+            return;
+          }
+          if (!settled) return;
         }
       }
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
@@ -2390,47 +2897,16 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       setLifecycleNoteKey((value) => value + 1);
       const completedDialogCommand = dialog !== null;
       if (completedDialogCommand) {
+        // A committed-but-stale receipt owns focus; the old trigger must not
+        // steal it back after the dialog unmounts.
+        if (read === 'stale') dialogFocusRestoreEnabledRef.current = false;
         setDialog(null);
         resetFollowUpState();
         setCancelContinuity(null);
         setAssignmentReason(null);
         setRevisionCorrection(null);
       }
-      const transition = findTransition(presentation, command);
-      if (transition) {
-        setMessage(
-          transition.successMessage
-          + pairSuccessSuffix(command, updated.linkedSaleJobCardId ?? null)
-          + (updated.deliveryJobCardId ? ' Teslim işi oluşturuldu.' : ''),
-        );
-      }
-      const continuity = attempt.input.followUpContinuity;
-      if (command === 'CANCEL' && continuity?.decision === 'RESCHEDULE') {
-        setMessage(`İş iptal edildi. Yeni takip ziyareti ${new Intl.DateTimeFormat('tr-TR', {
-          dateStyle: 'medium', timeStyle: 'short',
-        }).format(new Date(continuity.scheduledAt))} için planlandı.`);
-      } else if (command === 'CANCEL' && continuity?.decision === 'END_CYCLE') {
-        setMessage('İş iptal edildi ve takip döngüsü sonlandırıldı.');
-      }
-      // #347: location is advisory at both checkpoints. Precedence is
-      // deterministic: the lifecycle already succeeded, an unavailable local
-      // snapshot yields enablement guidance, a captured SUBMIT keeps the
-      // Slice-2 DIFFERENT distance advisory, everything else stays ordinary.
-      const localCapture = attempt.input.locationCapture;
-      if (command === 'START' && localCapture?.outcome === 'unavailable') {
-        setMessage(startLocationUnavailableAdvisory({
-          reason: localCapture.reason,
-          device: classifyDevice(readDeviceSignals()),
-        }));
-      } else if (command === 'SUBMIT_FOR_APPROVAL' && localCapture?.outcome === 'unavailable') {
-        setMessage(submitLocationUnavailableGuidance({
-          reason: localCapture.reason,
-          device: classifyDevice(readDeviceSignals()),
-        }));
-      } else if (command === 'SUBMIT_FOR_APPROVAL'
-        && updated.submitLocationComparison?.outcome === 'DIFFERENT') {
-        setMessage(submitComparisonWarning(updated.submitLocationComparison.distanceMeters));
-      }
+      if (read === 'fresh') setMessage(advisoryMessage || receiptMessage);
       if (completedDialogCommand) setFeedbackFocusRequest((value) => value + 1);
       onChanged();
     } catch (caught) {
@@ -2441,7 +2917,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         if (command === 'START') startCapture.current = null;
       if (command === 'SUBMIT_FOR_APPROVAL') submitCapture.current = null;
         try {
-          if (!(await refreshTruth())) return;
+          if ((await refreshTruth()) !== 'fresh') return;
           if (!(await requestRealtimeDrain())) return;
           setMessage('İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.');
         } catch {
@@ -2486,7 +2962,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           resetFollowUpState();
           setPairGuidance(guidance);
           try {
-            if (!(await refreshTruth())) return;
+            if ((await refreshTruth()) !== 'fresh') return;
             if (!(await requestRealtimeDrain())) return;
           } catch {
             if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
@@ -2519,7 +2995,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           setDialog(null);
           setAssignmentReason(null);
           try {
-            if (!(await refreshTruth())) return;
+            if ((await refreshTruth()) !== 'fresh') return;
             if (!(await requestRealtimeDrain())) return;
           } catch {
             if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
@@ -2556,6 +3032,39 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         if (caught instanceof ApiError
           && (dialog?.kind === 'decline' || dialog?.kind === 'release')
           && assignmentReason) {
+          // RESCUE-002: every server field error stays inside the open dialog
+          // and is attached to its own control, in form order.
+          const reasonCodeMessage = caught.code === 'VALIDATION_ERROR'
+            ? apiFieldError(caught, 'reasonCode', '')
+            : '';
+          if (reasonCodeMessage) {
+            if (isDefinitiveMutationError(caught)) {
+              // The corrected reason is a new intent with a fresh action id.
+              lifecycleAttempt.current = null;
+              setUncertain(false);
+            }
+            setAssignmentReason((current) => current
+              ? { ...current, inlineError: reasonCodeMessage }
+              : current);
+            focusAssignmentReasonControl('reason');
+            return;
+          }
+          // RESCUE-002: the suggestion is answered inside the still-open dialog.
+          const suggestionMessage = caught.code === 'VALIDATION_ERROR'
+            ? apiFieldError(caught, 'suggestedSolution', '')
+            : '';
+          if (suggestionMessage) {
+            if (isDefinitiveMutationError(caught)) {
+              // The corrected suggestion is a new intent with a fresh action id.
+              lifecycleAttempt.current = null;
+              setUncertain(false);
+            }
+            setAssignmentReason((current) => current
+              ? { ...current, suggestionError: suggestionMessage }
+              : current);
+            focusAssignmentReasonControl('suggestion');
+            return;
+          }
           // JOB-012: the proposed time is answered inside the still-open dialog,
           // not in the page feedback behind the modal.
           const scheduleMessage = caught.code === 'CALENDAR_CONFLICT'
@@ -2571,6 +3080,22 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
             }
             setAssignmentReason((current) => current
               ? { ...current, scheduleError: scheduleMessage }
+              : current);
+            focusAssignmentReasonControl('time');
+            return;
+          }
+          // RESCUE-002: the explanation is owned by ReasonDialog; the external
+          // error is rendered under the textarea and focused there.
+          const reasonTextMessage = caught.code === 'VALIDATION_ERROR'
+            ? apiFieldError(caught, 'reasonText', '')
+            : '';
+          if (reasonTextMessage) {
+            if (isDefinitiveMutationError(caught)) {
+              lifecycleAttempt.current = null;
+              setUncertain(false);
+            }
+            setAssignmentReason((current) => current
+              ? { ...current, reasonTextError: reasonTextMessage }
               : current);
             return;
           }
@@ -2601,18 +3126,30 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     const operationJobId = jobId;
     mutationEpoch.current += 1;
     setPending(true); setMessage(''); setMessageIsError(false); setMeetingSubmissionError(null);
+    updateCommittedStale(null);
+    meetingReceiptOnPageRef.current = false;
     try {
       const meetingDetails = await patchMeetingDetails(operationJobId, input);
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return meetingDetails;
-      if (!(await refreshTruth())) return meetingDetails;
-      if (!(await requestRealtimeDrain())) return meetingDetails;
+      let read = await refreshAfterCommit('Görüşme sonucu kaydedildi.');
+      if (read === 'access-lost') return meetingDetails;
+      if (read === 'inactive') return meetingDetails;
+      if (read === 'fresh') {
+        const drain = await drainAfterCommit('Görüşme sonucu kaydedildi.');
+        if (drain === 'access-lost') return meetingDetails;
+        if (drain === 'inactive') return meetingDetails;
+        if (drain === 'stale') read = 'stale';
+      }
+      // The page notice now owns this receipt; the section skips its own note.
+      meetingReceiptOnPageRef.current = read === 'stale';
       setTimelineKey((value) => value + 1);
+      if (read === 'stale') setFeedbackFocusRequest((value) => value + 1);
       onChanged();
       return meetingDetails;
     } catch (caught) {
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) throw caught;
       if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
-        if (!(await refreshTruth())) throw caught;
+        if ((await refreshTruth()) !== 'fresh') throw caught;
         if (!(await requestRealtimeDrain())) throw caught;
         throw new ApiError(409, 'VERSION_CONFLICT', 'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.');
       }
@@ -2623,7 +3160,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     } finally { endMutationOperation(owner); }
   }
   function openRecordEditDialog(action: RecordEditPresentation['action'], trigger: HTMLElement) {
-    if (state.kind !== 'ready'
+    if (state.kind !== 'ready' || committedStale !== null
       || !['SALES_MEETING', 'PRODUCT_DELIVERY', 'GENERAL_TASK'].includes(state.detail.kind)) return;
     if (action === 'EDIT_JOB_FIELDS') {
       setDeadlineExtensionError(null);
@@ -2694,7 +3231,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         withdrawEditAttempt.current = null;
         setUncertain(false);
         try {
-          if (!(await refreshTruth())) return;
+          if ((await refreshTruth()) !== 'fresh') return;
           if (!(await requestRealtimeDrain())) return;
           setMessage('İş güncellendi. En güncel durum gösteriliyor.');
         } catch {
@@ -2732,9 +3269,55 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     pastStartAckOpenerRef.current = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;
+    pastStartAckReturnFocusRef.current = pastStartAckOpenerRef.current;
     setPastStartAckError('');
     setPastStartAck(request);
   }
+  function offerReassignmentSync(previous: JobCard, patched: Awaited<ReturnType<typeof patchJobCard>>) {
+    if (!patched.assignmentTransitionId || previous.assignedTo === patched.assignedTo) return;
+    setMessagingLookupKey((value) => value + 1);
+    void reassignmentSync.offerSync({
+      transitionId: patched.assignmentTransitionId,
+      oldAssignee: { id: previous.assignedTo, name: previous.assignee.name },
+      newAssignee: { id: patched.assignedTo, name: patched.assignee.name },
+    });
+  }
+
+  async function commitAssignmentTransfer(
+    input: PatchJobCardInput,
+    onConfirmed: (patched: JobCard) => string,
+  ) {
+    const owner = state.kind === 'ready' && committedStaleRef.current === null ? startMutationOperation() : null;
+    if (!owner || state.kind !== 'ready') throw new ApiError(409, 'JOB_MUTATION_IN_PROGRESS', 'İş için başka bir işlem sürüyor.');
+    const previous = state.detail.job;
+    mutationEpoch.current += 1;
+    clearChildReceipt();
+    setPending(true);
+    try {
+      const patched = await patchJobCard(jobId, input).catch((caught: unknown) => {
+        if (!isAmbiguousMutationError(caught)) throw caught;
+        if (isOperationCurrent(owner.sessionToken, jobId)) {
+          // A read begun during the PATCH can still describe the pre-write job.
+          mutationEpoch.current += 1;
+          updateCommittedStale({
+            kind: 'unknown',
+            message: 'Personel ve plan değişikliğinin sonucu doğrulanamadı.',
+          });
+          setFeedbackFocusRequest((value) => value + 1);
+        }
+        return null;
+      });
+      if (!patched || !isOperationCurrent(owner.sessionToken, jobId)) return;
+      const receipt = onConfirmed(patched);
+      await settleChildCommit(receipt);
+      if (!isOperationCurrent(owner.sessionToken, jobId) || accessLostRef.current) return;
+      onChanged();
+      offerReassignmentSync(previous, patched);
+    } finally {
+      endMutationOperation(owner);
+    }
+  }
+
   async function saveJobPatch(
     input: PatchJobCardInput,
     successMessage: string,
@@ -2754,28 +3337,39 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     mutationEpoch.current += 1;
     lastSavePatchErrorRef.current = '';
     setPending(true); setMessage(''); setMessageIsError(false);
+    updateCommittedStale(null);
     setDeadlineExtensionError(null);
     try {
       const patched = await patchJobCard(operationJobId, acknowledgement
         ? { ...input, ...pastStartAcknowledgementPayload(acknowledgement) }
         : input);
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return false;
-      if (!(await refreshTruth())) return false;
-      setEditing(false); setTimelineKey((value) => value + 1);
-      if (!(await requestRealtimeDrain())) return false;
-      setMessage(successMessage); onChanged();
-      if (
-        patched.assignmentTransitionId
-        && input.assignedTo !== undefined
-        && input.assignedTo !== state.detail.job.assignedTo
-      ) {
-        setMessagingLookupKey((value) => value + 1);
-        void reassignmentSync.offerSync({
-          transitionId: patched.assignmentTransitionId,
-          oldAssignee: { id: state.detail.job.assignedTo, name: state.detail.job.assignee.name },
-          newAssignee: { id: input.assignedTo ?? null, name: patched.assignee.name },
-        });
+      let read = await refreshAfterCommit(successMessage);
+      if (read === 'access-lost') {
+        // A committed but inaccessible record must not keep its old drafts or
+        // the acknowledgement retry that could re-send a mutation later.
+        setEditing(false);
+        setPastStartAck(null);
+        setPastStartAckError('');
+        return false;
       }
+      if (read === 'inactive') return false;
+      setEditing(false); setTimelineKey((value) => value + 1);
+      if (read === 'fresh') {
+        const drain = await drainAfterCommit(successMessage);
+        if (drain === 'access-lost') {
+          setEditing(false);
+          setPastStartAck(null);
+          setPastStartAckError('');
+          return false;
+        }
+        if (drain === 'inactive') return false;
+        if (drain === 'stale') read = 'stale';
+      }
+      if (read === 'fresh') setMessage(successMessage);
+      else setFeedbackFocusRequest((value) => value + 1);
+      onChanged();
+      if (input.assignedTo !== undefined) offerReassignmentSync(state.detail.job, patched);
       return true;
     } catch (caught) {
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return false;
@@ -2805,7 +3399,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       }
       let resolvedError: string;
       if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
-        if (!(await refreshTruth())) return false;
+        if ((await refreshTruth()) !== 'fresh') return false;
         setEditing(false);
         if (!(await requestRealtimeDrain())) return false;
         resolvedError = 'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.';
@@ -2871,6 +3465,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     const operationJobId = jobId;
     mutationEpoch.current += 1;
     setPending(true); setMessage(''); setMessageIsError(false);
+    updateCommittedStale(null);
     setDeadlineExtensionError(null);
     try {
       await patchJobCard(operationJobId, {
@@ -2890,10 +3485,26 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         ...pastStartAcknowledgementPayload(acknowledgement),
       });
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
-      if (!(await refreshTruth())) return;
-      if (!(await requestRealtimeDrain())) return;
+      let read = await refreshAfterCommit('Planlanan zaman güncellendi.');
+      if (read === 'access-lost') {
+        setPastStartAck(null);
+        setPastStartAckError('');
+        return;
+      }
+      if (read === 'inactive') return;
+      if (read === 'fresh') {
+        const drain = await drainAfterCommit('Planlanan zaman güncellendi.');
+        if (drain === 'access-lost') {
+          setPastStartAck(null);
+          setPastStartAckError('');
+          return;
+        }
+        if (drain === 'inactive') return;
+        if (drain === 'stale') read = 'stale';
+      }
       setTimelineKey((value) => value + 1);
-      setMessage('Planlanan zaman güncellendi.');
+      if (read === 'fresh') setMessage('Planlanan zaman güncellendi.');
+      else setScheduleCommittedSignal((value) => value + 1);
       setFeedbackFocusRequest((value) => value + 1);
       onChanged();
     } catch (caught) {
@@ -2931,7 +3542,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         );
       }
       if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
-        if (!(await refreshTruth())) throw caught;
+        if ((await refreshTruth()) !== 'fresh') throw caught;
         if (!(await requestRealtimeDrain())) throw caught;
         setMessage('İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.');
         setMessageIsError(true);
@@ -2966,21 +3577,30 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     const operationJobId = jobId;
     mutationEpoch.current += 1;
     setPending(true); setMessage(''); setMessageIsError(false);
+    updateCommittedStale(null);
     try {
       await patchDeliveryItem(operationJobId, itemId, {
         expectedVersion: state.detail.job.version,
         deliveredAt,
       });
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
-      if (!(await refreshTruth())) return;
-      if (!(await requestRealtimeDrain())) return;
+      let read = await refreshAfterCommit('Gerçekleşen teslim zamanı kaydedildi.');
+      if (read === 'access-lost') return;
+      if (read === 'inactive') return;
+      if (read === 'fresh') {
+        const drain = await drainAfterCommit('Gerçekleşen teslim zamanı kaydedildi.');
+        if (drain === 'access-lost') return;
+        if (drain === 'inactive') return;
+        if (drain === 'stale') read = 'stale';
+      }
       setTimelineKey((value) => value + 1);
-      setMessage('Gerçekleşen teslim zamanı kaydedildi.');
+      if (read === 'fresh') setMessage('Gerçekleşen teslim zamanı kaydedildi.');
+      else setFeedbackFocusRequest((value) => value + 1);
       onChanged();
     } catch (caught) {
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) throw caught;
       if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
-        if (!(await refreshTruth())) throw caught;
+        if ((await refreshTruth()) !== 'fresh') throw caught;
         if (!(await requestRealtimeDrain())) throw caught;
         setMessage('İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.');
         setMessageIsError(true);
@@ -3019,8 +3639,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     const deliveredAt = localDateTimeToIso(defaultDeliveredAtLocalValue());
     mutationEpoch.current += 1;
     setPending(true); setMessage(''); setMessageIsError(false);
+    updateCommittedStale(null);
     let expectedVersion = state.detail.job.version;
     let savedCount = 0;
+    const receipt = `${entries.length} kalem için gerçekleşen teslim zamanı kaydedildi.`;
     try {
       for (const entry of entries) {
         const updated = await patchDeliveryItem(operationJobId, entry.id, {
@@ -3031,15 +3653,21 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         expectedVersion = updated.jobCardVersion;
         savedCount += 1;
       }
-      if (!(await refreshTruth())) return;
-      if (!(await requestRealtimeDrain())) return;
+      const read = await refreshAfterCommit(receipt);
+      if (read === 'access-lost') return;
+      if (read === 'inactive') return;
       setTimelineKey((value) => value + 1);
-      setMessage(`${entries.length} kalem için gerçekleşen teslim zamanı kaydedildi.`);
+      if (read === 'fresh') {
+        const drain = await drainAfterCommit(receipt);
+        if (drain === 'access-lost') return;
+        if (drain === 'inactive') return;
+        if (drain !== 'stale') setMessage(receipt);
+      }
       onChanged();
     } catch (caught) {
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
       try {
-        if (!(await refreshTruth())) return;
+        if ((await refreshTruth()) !== 'fresh') return;
         if (!(await requestRealtimeDrain())) return;
       } catch {
         if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
@@ -3055,18 +3683,31 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         : caught instanceof ApiError
           ? caught.message
           : 'Gerçekleşen teslim zamanı kaydedilemedi.';
-      setMessage(
-        savedCount > 0
-          ? `${savedCount}/${entries.length} kalem kaydedildi; sonraki adımda hata oluştu: ${errorText}`
-          : errorText,
-      );
+      // An ambiguous per-item outcome may already be committed on the server:
+      // never report it as a failure, never retry it automatically, and keep the
+      // stale record locked until a successful reload resolves the unknown.
+      if (isAmbiguousMutationError(caught)) {
+        updateCommittedStale({
+          kind: 'unknown',
+          message: savedCount > 0
+            ? `${savedCount}/${entries.length} kalem kaydedildi; sonraki kalemin sonucu doğrulanamadı.`
+            : 'Gerçekleşen teslim zamanının sonucu doğrulanamadı.',
+        });
+        setMessage('');
+        setMessageIsError(false);
+        setFeedbackFocusRequest((value) => value + 1);
+        return;
+      }
+      setMessage(savedCount > 0
+        ? `${savedCount}/${entries.length} kalem kaydedildi; sonraki adımda hata oluştu: ${errorText}`
+        : errorText);
       setMessageIsError(true);
     } finally {
       endMutationOperation(owner);
     }
   }
   function command(commandName: LifecycleCommand, trigger: HTMLElement) {
-    if (state.kind !== 'ready' || saleCorrectionLockedRef.current) return;
+    if (state.kind !== 'ready' || saleCorrectionLockedRef.current || committedStale !== null) return;
     const presentation = presentationFor(state.detail);
     if (commandName === 'APPROVE') {
       const transition = findTransition(presentation, 'APPROVE');
@@ -3121,7 +3762,13 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       if (!transition) return;
       dialogTriggerRef.current = trigger;
       dialogFocusRestoreEnabledRef.current = true;
-      setAssignmentReason({ draft: EMPTY_ASSIGNMENT_REASON, inlineError: null, scheduleError: null });
+      setAssignmentReason({
+        draft: EMPTY_ASSIGNMENT_REASON,
+        inlineError: null,
+        suggestionError: null,
+        scheduleError: null,
+        reasonTextError: null,
+      });
       setDialog({
         kind: commandName === 'DECLINE_ASSIGNMENT' ? 'decline' : 'release',
         presentation: transition,
@@ -3302,6 +3949,21 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       : current);
   }
 
+  /**
+   * RESCUE-002: after a failed submit or a server field error, move focus to
+   * the first invalid assignment control so its message is announced.
+   */
+  function focusAssignmentReasonControl(target: 'reason' | 'suggestion' | 'time') {
+    requestAnimationFrame(() => {
+      const element = target === 'suggestion'
+        ? document.querySelector<HTMLElement>('input[name="assignment-suggested-solution"]')
+        : document.getElementById(
+            target === 'reason' ? 'assignment-reason-code' : 'assignment-proposed-at',
+          );
+      element?.focus();
+    });
+  }
+
   function retryUncertainAttempt() {
     const attempt = lifecycleAttempt.current;
     if (attempt) void execute(attempt.command);
@@ -3422,10 +4084,20 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           ? 'Görevi geri bırakma nedenini seçin.'
           : 'Görevi reddetme nedenini seçin.';
         setAssignmentReason({ ...assignmentReason, inlineError: message });
+        focusAssignmentReasonControl('reason');
         return message;
       }
-      // JOB-012: a SCHEDULE_CONFLICT answer must carry a future proposed time.
-      if (assignmentReason.draft.code === 'SCHEDULE_CONFLICT') {
+      // RESCUE-002: the typed suggested solution is mandatory on the new-client
+      // path; the server rejects a decline/release without it.
+      if (assignmentReason.draft.suggestedSolution === null) {
+        const message = 'Çözüm önerisi zorunludur.';
+        setAssignmentReason({ ...assignmentReason, suggestionError: message });
+        focusAssignmentReasonControl('suggestion');
+        return message;
+      }
+      // JOB-012 / RESCUE-002: only "kendim yapabilirim" carries a future
+      // proposed time. The reason code no longer decides this.
+      if (assignmentReason.draft.suggestedSolution === 'RESCHEDULE_SELF') {
         const localValue = assignmentReason.draft.proposedScheduledLocal.trim();
         let proposedScheduledAt = '';
         if (localValue) {
@@ -3436,13 +4108,15 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           }
         }
         if (!proposedScheduledAt) {
-          const message = 'Plan çakışması için önerdiğiniz zamanı seçin.';
+          const message = 'Önerilen zaman zorunludur.';
           setAssignmentReason({ ...assignmentReason, scheduleError: message });
+          focusAssignmentReasonControl('time');
           return message;
         }
         if (Date.parse(proposedScheduledAt) <= Date.now()) {
           const message = 'Önerilen zaman gelecekte olmalı.';
           setAssignmentReason({ ...assignmentReason, scheduleError: message });
+          focusAssignmentReasonControl('time');
           return message;
         }
       }
@@ -3517,12 +4191,14 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       if (text.length === 0) {
         setAssignmentReason({
           ...assignmentReason,
-          inlineError: 'Durumu açıklayan metin zorunludur.',
+          reasonTextError: 'Durumu açıklayan metin zorunludur.',
         });
         return;
       }
-      // The prelude already validated the value; only SCHEDULE_CONFLICT sends it.
-      const proposedScheduledAt = code === 'SCHEDULE_CONFLICT'
+      // The prelude already validated the value; only RESCHEDULE_SELF sends a time.
+      const suggestedSolution = assignmentReason.draft.suggestedSolution;
+      if (suggestedSolution === null) return;
+      const proposedScheduledAt = suggestedSolution === 'RESCHEDULE_SELF'
         ? localDateTimeToIso(assignmentReason.draft.proposedScheduledLocal.trim())
         : undefined;
       void execute(
@@ -3532,6 +4208,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           assignmentReason: {
             code: code as AssignmentReasonCode,
             text,
+            suggestedSolution,
             ...(proposedScheduledAt !== undefined ? { proposedScheduledAt } : {}),
           },
         },
@@ -3589,10 +4266,34 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const invalidationMutationLocked = invalidationMutation.kind === 'submitting'
     || invalidationMutation.kind === 'reconciling'
     || invalidationMutation.kind === 'retry-ready';
-  const invalidationLocked = pending || uncertain || invalidationMutationLocked || saleCorrectionLocked;
+  const invalidationLocked = pending || uncertain || invalidationMutationLocked
+    || saleCorrectionLocked || recoveryBusy || committedStale !== null;
   // JOB-010 recovery: the assignment guidance reuses the one record-edit
   // reassignment flow the decision panel already offers.
-  const assignmentRecordEdit = presentationFor(detail).recordEditAction;
+  const detailPresentation = presentationFor(detail);
+  const assignmentRecordEdit = detailPresentation.recordEditAction;
+  const hasRecoveryOffer = hasManagementRecoveryOffer(detail.job);
+  const hasOpenChangeRequest = detail.job.changeRequest != null
+    && detail.job.workflowContext.allowedActions.includes('RESOLVE_CHANGE_REQUEST');
+  const showManagerRecovery = isManagementUser(user)
+    && (hasRecoveryOffer || hasOpenChangeRequest);
+  const canTransfer = isManagementUser(user)
+    && (detail.kind === 'SALES_MEETING' || detail.kind === 'PRODUCT_DELIVERY')
+    && assignmentRecordEdit?.action === 'EDIT_JOB_FIELDS'
+    && detailPresentation.scheduleEdit !== null;
+  const transferFromChangeRequest = detail.job.changeRequest != null
+    && detail.job.workflowContext.allowedActions.includes('RESOLVE_CHANGE_REQUEST');
+  const renderTransferAction: RenderAssignmentTransfer | undefined = canTransfer
+    ? ({ disabled, primary }) => (
+      <AssignmentTransferAction
+        job={detail.job}
+        disabled={disabled}
+        primary={primary}
+        onTransfer={commitAssignmentTransfer}
+        onRefresh={reloadCommittedTruth}
+      />
+    )
+    : undefined;
 
   const recordContent = <>
     {detail.kind === 'SALE' && <SaleDetailsSection details={detail.saleDetails} originPending={saleOriginPending} />}
@@ -3603,15 +4304,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     />}
     {detail.kind === 'SALE' && detail.job.customerId && (actions.includes('EDIT_JOB_FIELDS') || saleCorrectionLocked)
       && <SaleCorrectionSection details={detail.saleDetails} customerId={detail.job.customerId}
-        disabled={pending || uncertain || invalidationMutationLocked || !actions.includes('EDIT_JOB_FIELDS')}
+        disabled={pending || uncertain || invalidationMutationLocked || committedStale !== null
+          || !actions.includes('EDIT_JOB_FIELDS')}
         onLockChange={(locked) => { saleCorrectionLockedRef.current = locked; setSaleCorrectionLocked(locked); }}
-        onChanged={async () => {
-          try { if (!(await refreshTruth())) throw new Error('Güncel kayıt yüklenemedi.'); onChanged(); }
-          catch (caught) {
-            if (caught instanceof ApiError && caught.status === 404) setState({ kind: 'error', message: caught.message, retryable: false });
-            throw caught;
-          }
-        }} />}
+        onCommitted={settleChildCommit}
+        onActionStart={clearChildReceipt}
+        onRefresh={() => reloadCommittedTruth()} />}
     {detail.kind === 'SALE' && <LinkedDeliveryPanel
       linkedDelivery={detail.job.linkedDelivery !== undefined
         ? detail.job.linkedDelivery
@@ -3647,6 +4345,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
             mutationPending={invalidationLocked}
             submissionError={meetingSubmissionError}
             onSave={saveMeeting}
+            receiptShownByPage={() => meetingReceiptOnPageRef.current}
           />
           : null}
     <CustomerCompletenessAction job={detail.job} user={user} disabled={invalidationLocked} />
@@ -3671,12 +4370,21 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     pendingCommand={pendingCommand}
     message={message}
     messageIsError={messageIsError}
+    messageIsConfirmed={message === committedChildReceipt && committedChildTone === 'confirmed'}
+    messageIsInfo={message === committedChildReceipt && committedChildTone === 'info'}
     feedbackRef={feedbackRef}
-    realtimeStaleNotice={realtimeStale ? <div className="detail-feedback detail-feedback-error" role="status">
+    realtimeStaleNotice={realtimeStale && !committedStale ? <div className="detail-feedback detail-feedback-error" role="status">
       <p>Bu iş başka bir oturumda güncellendi. Açık düzenlemeniz korunuyor.</p>
       <button className="secondary-button" type="button" disabled={pending || realtimeReloadPending}
         onClick={() => void reloadStaleTruth()}>{realtimeReloadPending ? 'Yükleniyor…' : 'En güncel bilgileri yükle'}</button>
     </div> : undefined}
+    committedStaleNotice={committedStale ? <CommittedStaleNotice
+      message={committedStale.message}
+      kind={committedStale.kind}
+      reloadPending={pending || realtimeReloadPending}
+      onReload={() => { void reloadCommittedTruth(); }}
+      feedbackRef={feedbackRef}
+    /> : undefined}
     continuity={detail.kind !== 'SALE' && isManagementUser(user) ? <FollowUpBreadcrumb job={detail.job} /> : undefined}
     submissionLateness={
       detail.job.status === 'IN_PROGRESS' || detail.job.status === 'REVISION_REQUESTED' || isManagementUser(user)
@@ -3694,43 +4402,75 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       <EarlyStartAuthorizationSection
         job={detail.job}
         user={user}
-        onGranted={() => {
-          setTimelineKey((value) => value + 1);
-          void refreshTruth();
-        }}
+        disabled={invalidationLocked}
+        onCommitted={settleChildCommit}
+        onActionStart={clearChildReceipt}
+        onRefresh={() => reloadCommittedTruth()}
       />
+    }
+    managerRecovery={
+      showManagerRecovery ? (
+        <ManagerRecoverySection
+          job={detail.job}
+          user={user}
+          disabled={pending || uncertain || invalidationMutationLocked || saleCorrectionLocked || committedStale !== null}
+          meetingDetails={detail.kind === 'SALES_MEETING' ? detail.meetingDetails : null}
+          onCommitted={settleChildCommit}
+          onActionStart={clearChildReceipt}
+          onRefresh={reloadCommittedTruth}
+          onUnknownOutcome={(unknownMessage) => {
+            mutationEpoch.current += 1;
+            updateCommittedStale({ kind: 'unknown', message: unknownMessage });
+            setFeedbackFocusRequest((value) => value + 1);
+          }}
+          onReassigned={offerReassignmentSync}
+          onChanged={() => {
+            setTimelineKey((value) => value + 1);
+            onChanged();
+          }}
+          onBusyChange={setRecoveryBusy}
+        />
+      ) : undefined
     }
     changeRequest={
-      <ChangeRequestSection
-        job={detail.job}
-        user={user}
-        disabled={invalidationLocked}
-        openRequestSignal={changeRequestSignal}
-        canSetNewTime={Boolean(presentationFor(detail).scheduleEdit)}
-        onReassign={assignmentRecordEdit?.action === 'EDIT_JOB_FIELDS'
-          ? (trigger) => { openRecordEditDialog('EDIT_JOB_FIELDS', trigger); }
-          : undefined}
-        onCancel={(trigger) => { command('CANCEL', trigger); }}
-        onChanged={() => {
-          setTimelineKey((value) => value + 1);
-          void refreshTruth();
-        }}
-      />
+      !(isManagementUser(user) && showManagerRecovery) ? (
+        <ChangeRequestSection
+          job={detail.job}
+          user={user}
+          disabled={invalidationLocked}
+          openRequestSignal={changeRequestSignal}
+          canSetNewTime={Boolean(detailPresentation.scheduleEdit)}
+          renderTransferAction={transferFromChangeRequest ? renderTransferAction : undefined}
+          onReassign={assignmentRecordEdit?.action === 'EDIT_JOB_FIELDS'
+            ? (trigger) => { openRecordEditDialog('EDIT_JOB_FIELDS', trigger); }
+            : undefined}
+          onCancel={(trigger) => { command('CANCEL', trigger); }}
+          onCommitted={settleChildCommit}
+          onActionStart={clearChildReceipt}
+          onRefresh={() => reloadCommittedTruth()}
+          onChanged={() => {
+            setTimelineKey((value) => value + 1);
+            void refreshTruth();
+          }}
+        />
+      ) : undefined
     }
     assignmentOffer={
-      <AssignmentOfferSection
-        job={detail.job}
-        user={user}
-        disabled={invalidationLocked}
-        onChanged={() => {
-          setTimelineKey((value) => value + 1);
-          void refreshTruth();
-        }}
-        canSetNewTime={Boolean(presentationFor(detail).scheduleEdit)}
-        onReassign={assignmentRecordEdit?.action === 'EDIT_JOB_FIELDS'
-          ? (trigger) => { openRecordEditDialog('EDIT_JOB_FIELDS', trigger); }
-          : undefined}
-      />
+      !(isManagementUser(user) && hasRecoveryOffer) ? (
+        <AssignmentOfferSection
+          job={detail.job}
+          user={user}
+          disabled={invalidationLocked}
+          onCommitted={settleChildCommit}
+          onActionStart={clearChildReceipt}
+          onRefresh={() => reloadCommittedTruth()}
+          canSetNewTime={Boolean(detailPresentation.scheduleEdit)}
+          renderTransferAction={transferFromChangeRequest ? undefined : renderTransferAction}
+          onReassign={assignmentRecordEdit?.action === 'EDIT_JOB_FIELDS'
+            ? (trigger) => { openRecordEditDialog('EDIT_JOB_FIELDS', trigger); }
+            : undefined}
+        />
+      ) : undefined
     }
     overdueHistory={isManagementUser(user) ? (
       <OverdueIncidentHistorySection jobId={jobId} collapsible={narrowDetail} />
@@ -3742,13 +4482,14 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     }}
     onSaveSchedule={saveSchedule}
     scheduleShiftSignal={scheduleShiftSignal}
+    scheduleCommittedSignal={scheduleCommittedSignal}
     onRequestChange={() => setChangeRequestSignal((value) => value + 1)}
     onSaveDeliveredAt={detail.kind === 'PRODUCT_DELIVERY' ? saveDeliveredAt : undefined}
     onSaveAllDeliveredAtNow={detail.kind === 'PRODUCT_DELIVERY' ? saveAllDeliveredAtNow : undefined}
     deadlineExtensionError={deadlineExtensionError}
     onCreateFollowUp={onCreateFollowUp}
     existingChildrenCount={followUpChildrenCount}
-    mutationLocked={invalidationMutationLocked || uncertain || saleCorrectionLocked}
+    mutationLocked={invalidationMutationLocked || uncertain || saleCorrectionLocked || committedStale !== null}
     pairGuidance={pairGuidance ? <SalePairGuidanceNotice guidance={pairGuidance} /> : undefined}
     pairManagedCommand={detail.kind === 'SALE' && !saleOriginPending
       && detail.saleDetails.sourceVisit.kind === 'SALE_FROM_VISIT'
@@ -3788,6 +4529,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       <JobInvalidationAction
         job={detail.job}
         mutationState={invalidationMutation}
+        disabled={committedStale !== null}
         onSubmit={(attempt) => { void submitInvalidation(attempt); }}
         onRecheck={() => { void recheckInvalidation(); }}
         onRetry={() => {
@@ -3899,15 +4641,25 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           ? {
               draft: assignmentReason.draft,
               inlineError: assignmentReason.inlineError,
+              suggestionError: assignmentReason.suggestionError,
               scheduleError: assignmentReason.scheduleError,
+              reasonTextError: assignmentReason.reasonTextError,
               onChange: (patch) => setAssignmentReason((current) => {
                 if (!current) return current;
-                // JOB-012: the proposal belongs to SCHEDULE_CONFLICT only;
-                // switching away clears the value and its error.
-                const nextDraft = patch.code !== undefined && patch.code !== 'SCHEDULE_CONFLICT'
+                // RESCUE-002: the proposed time belongs to RESCHEDULE_SELF only;
+                // switching to another suggestion clears the value and its error.
+                const clearsProposal = patch.suggestedSolution !== undefined
+                  && patch.suggestedSolution !== 'RESCHEDULE_SELF';
+                const nextDraft = clearsProposal
                   ? { ...current.draft, ...patch, proposedScheduledLocal: '' }
                   : { ...current.draft, ...patch };
-                return { ...current, draft: nextDraft, inlineError: null, scheduleError: null };
+                return {
+                  ...current,
+                  draft: nextDraft,
+                  inlineError: null,
+                  suggestionError: null,
+                  scheduleError: null,
+                };
               }),
             }
           : undefined)
@@ -3928,7 +4680,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       pending={pastStartAckPending}
       error={pastStartAckError}
       onShiftToFuture={pastStartAck?.onShiftToFuture}
-      returnFocusRef={pastStartAckOpenerRef}
+      returnFocusRef={pastStartAckReturnFocusRef}
       onDismiss={() => {
         if (!pastStartAckPending) {
           setPastStartAck(null);

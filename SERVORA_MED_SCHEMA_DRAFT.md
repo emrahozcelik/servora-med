@@ -686,6 +686,44 @@ data is changed.
 - Index `operator_audit_events_module_idx` on `(module_key, occurred_at)`, partial on
   `module_key IS NOT NULL`.
 
+### 8.3 JOB-013 assignment answer suggestion (migration 076)
+
+Migration `076_assignment_offer_suggested_solution.sql`. Decision: `DECISIONS.md`
+JOB-013; contract: `docs/features/assignment-time-proposal.md` § JOB-013. Additive, no
+data is changed; existing rows keep a null suggestion.
+
+- `job_card_assignment_offers.close_reason`: the `DECLINED`/`RELEASED` reasons gain
+  `OUT_OF_TOWN`, `CUSTOMER_POSTPONED`, `WRONG_PRODUCT` (close-reason and closure CHECKs
+  replaced with the same names and the complete lists).
+- `suggested_solution TEXT NULL`: `RESCHEDULE_SELF`, `REASSIGN`, `CORRECT_DETAILS`,
+  `CANCEL_REQUEST`, `MANAGEMENT_DECIDES`; only on `DECLINED`/`RELEASED`.
+- `proposed_scheduled_at` is allowed only with `RESCHEDULE_SELF`, or with a null
+  suggestion and `SCHEDULE_CONFLICT` (earlier clients); `RESCHEDULE_SELF` requires it.
+- The migration refuses to run if the 065/073 constraints it replaces differ from their
+  accepted definitions.
+
+### 8.4 RESCUE-003/B neutral change-request acknowledgement (migration 077)
+
+Migration `077_change_request_acknowledged_only.sql`. Decision: `DECISIONS.md` JOB-014;
+contract: [docs/features/assignment-acceptance-sla.md](docs/features/assignment-acceptance-sla.md#neutral-acknowledgement-for-rescue-003).
+Additive-only with zero DML/backfill (all pre-existing `OPEN` and `CLOSED` rows satisfy
+both widened constraints).
+
+- Precondition (fail-closed): verifies `job_card_change_requests` exists with
+  `resolution`, `resolution_note`, and `linked_job_card_id`, and that
+  `job_card_change_requests_resolution_check` and
+  `job_card_change_requests_closure_check` match their exact migration `064` definitions
+  before replacing them.
+- `job_card_change_requests_resolution_check`: accepts `NULL` or
+  `('CANCELLED', 'CORRECTED', 'RESCHEDULED', 'LINKED_JOB_CREATED', 'REJECTED',
+  'SUPERSEDED', 'ACKNOWLEDGED_ONLY')`.
+- `job_card_change_requests_closure_check`: keeps the `OPEN` all-null guards and
+  `LINKED_JOB_CREATED` non-self link invariant (`linked_job_card_id <> job_card_id`), and
+  requires `resolution_note IS NOT NULL` for both `REJECTED` and `ACKNOWLEDGED_ONLY`
+  (`resolution NOT IN ('REJECTED', 'ACKNOWLEDGED_ONLY') OR resolution_note IS NOT NULL`).
+- Post-check verifies both replaced constraints preserve the full `064` vocabulary and
+  enforce the `ACKNOWLEDGED_ONLY` rules.
+
 ## 9. Explicit Omissions
 
 - stock quantity and stock movements

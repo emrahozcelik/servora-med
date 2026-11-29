@@ -115,9 +115,9 @@ export const CHANGE_REQUEST_REASON_CODES = [
   'MISSING_STOCK_OR_EQUIPMENT', 'VISIT_NOT_POSSIBLE', 'OTHER',
 ] as const;
 export type ChangeRequestReasonCode = (typeof CHANGE_REQUEST_REASON_CODES)[number];
-/** The management decisions release 2a lets a manager record right now. */
+/** The management decisions release 2a / RESCUE-003/B lets a manager record. */
 export const CHANGE_REQUEST_RESOLUTIONS = [
-  'CORRECTED', 'RESCHEDULED', 'LINKED_JOB_CREATED', 'REJECTED',
+  'CORRECTED', 'RESCHEDULED', 'LINKED_JOB_CREATED', 'REJECTED', 'ACKNOWLEDGED_ONLY',
 ] as const;
 export type ChangeRequestResolution = (typeof CHANGE_REQUEST_RESOLUTIONS)[number];
 /**
@@ -134,8 +134,15 @@ export type AssignmentOfferUrgentReason = (typeof ASSIGNMENT_OFFER_URGENT_REASON
 /** Staff reasons for declining or releasing an assigned job. */
 export const ASSIGNMENT_REASON_CODES = [
   'SCHEDULE_CONFLICT', 'ON_LEAVE', 'TOO_FAR', 'MISSING_STOCK_OR_EQUIPMENT', 'OTHER',
+  // RESCUE-002: additive codes for the typed suggestion path.
+  'OUT_OF_TOWN', 'CUSTOMER_POSTPONED', 'WRONG_PRODUCT',
 ] as const;
 export type AssignmentReasonCode = (typeof ASSIGNMENT_REASON_CODES)[number];
+/** RESCUE-002: the typed solution a Staff member proposes with a decline/release. */
+export const ASSIGNMENT_SUGGESTED_SOLUTIONS = [
+  'RESCHEDULE_SELF', 'REASSIGN', 'CORRECT_DETAILS', 'CANCEL_REQUEST', 'MANAGEMENT_DECIDES',
+] as const;
+export type AssignmentSuggestedSolution = (typeof ASSIGNMENT_SUGGESTED_SOLUTIONS)[number];
 /** Every recorded offer close reason: Staff answers plus management closers. */
 export const ASSIGNMENT_OFFER_CLOSE_REASONS = [
   ...ASSIGNMENT_REASON_CODES,
@@ -275,9 +282,28 @@ export type AvailableSlotsInput = {
   scheduledAt: string;
   scheduledEndsAt?: string;
   jobCardId?: string | null;
+  expectedJobVersion?: number;
 };
 export type AvailableSlot = { startsAt: string; endsAt: string };
-export type AvailableSlotsResponse = { slots: AvailableSlot[] };
+export type AvailableSlotsResponse = { slots: AvailableSlot[]; jobVersion?: number };
+export const RECOVERY_STAFF_CANDIDATE_AVAILABILITIES = ['AVAILABLE', 'CALENDAR_CONFLICT'] as const;
+export type RecoveryStaffCandidateAvailability =
+  (typeof RECOVERY_STAFF_CANDIDATE_AVAILABILITIES)[number];
+export type RecoveryStaffCandidate = {
+  id: string;
+  name: string;
+  availability: RecoveryStaffCandidateAvailability;
+};
+export type RecoveryStaffCandidatesResponse = {
+  jobCardId: string;
+  jobVersion: number;
+  scheduledAt: string | null;
+  scheduledEndsAt: string | null;
+  items: RecoveryStaffCandidate[];
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+};
 export type FollowUpSuggestion = {
   scheduledAt: string | null;
   type: JobCardType;
@@ -345,6 +371,32 @@ export type JobCard = {
    * otherwise null.
    */
   correctionDueAt: string | null;
+  /**
+   * RESCUE-004/D1: optional top-level server timing snapshot evaluated at
+   * `evaluatedAt` (presentDetail / 049 receipt). Absent or malformed values
+   * fall back to UNKNOWN in recovery policy (never browser Date.now()).
+   */
+  recoveryTiming?: JobRecoveryTiming;
+};
+export const RECOVERY_PROPOSAL_STATUSES = ['NONE', 'VALID', 'EXPIRED'] as const;
+export type RecoveryProposalStatus = (typeof RECOVERY_PROPOSAL_STATUSES)[number];
+/**
+ * RESCUE-004/D2: optional additive server-derived durations. Each value is the
+ * persisted boundary minus the server `evaluatedAt` in signed integer
+ * milliseconds (positive remaining, negative elapsed, zero at the boundary).
+ * A per-field null means absent, inapplicable, invalid or unsafe.
+ */
+export type JobRecoveryDurations = {
+  assignmentResponseDeadlineDeltaMs: number | null;
+  scheduledStartDeltaMs: number | null;
+  scheduledEndDeltaMs: number | null;
+};
+export type JobRecoveryTiming = {
+  evaluatedAt: string;
+  proposalStatus: RecoveryProposalStatus;
+  scheduledStartPassed: boolean | null;
+  scheduledEndPassed: boolean | null;
+  durations?: JobRecoveryDurations;
 };
 /**
  * JOB-010 release 2b: one assignment offer as the server presents it. An OPEN
@@ -365,9 +417,13 @@ export type AssignmentOffer = {
   /** The Staff member's own answer text, when one was written. */
   closeText: string | null;
   /**
+   * RESCUE-002: the typed solution the Staff member proposed. Legacy rows
+   * (closed before the suggestion existed) carry null.
+   */
+  suggestedSolution: AssignmentSuggestedSolution | null;
+  /**
    * JOB-012: the time the answering Staff member proposed instead of the
-   * offered one. Only a DECLINED / RELEASED offer closed with
-   * `SCHEDULE_CONFLICT` carries one.
+   * offered one. Carried only when `suggestedSolution` is `RESCHEDULE_SELF`.
    */
   proposedScheduledAt: string | null;
   /** JOB-012: the server-derived end of the proposed interval. */
@@ -533,9 +589,12 @@ export type JobCardActivityDetails =
       decision: 'DECLINED' | 'RELEASED';
       reasonCode: AssignmentReasonCode | null;
       reasonText: string | null;
+      /** RESCUE-002: the typed solution, under the same reader scope as the reason. */
+      suggestedSolution: AssignmentSuggestedSolution | null;
       /** JOB-012: the proposed time, under the same reader scope as the reason. */
       proposedScheduledAt: string | null;
     }
+  | { kind: 'CHANGE_REQUEST_RESOLVED'; resolution: string }
   | { kind: 'NONE' };
 export type JobCardActivity = {
   id: string; jobCardId: string; eventType: string; actor: RelatedName | null;
@@ -586,7 +645,7 @@ export type PatchJobCardInput = {
    */
   changeRequestResolution?: {
     changeRequestId: string;
-    resolution: 'RESCHEDULED';
+    resolution: 'RESCHEDULED' | 'CORRECTED';
     note?: string | null;
   };
 };
@@ -713,6 +772,11 @@ function positiveCount(value: unknown, field: string) {
   if (parsed < 1) invalid(field);
   return parsed;
 }
+function positiveSafeInteger(value: unknown, field: string) {
+  const parsed = positiveCount(value, field);
+  if (!Number.isSafeInteger(parsed)) invalid(field);
+  return parsed;
+}
 function positiveFiniteNumber(value: unknown, field: string) {
   const parsed = number(value, field);
   if (parsed <= 0) invalid(field);
@@ -730,11 +794,16 @@ function exactRelated(value: unknown, field: string): RelatedName {
   const v = exactObject(value, field, ['id', 'name']);
   return { id: string(v.id, `${field}.id`), name: string(v.name, `${field}.name`) };
 }
+export function isCanonicalInstant(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const instant = new Date(value);
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)
+    && !Number.isNaN(instant.valueOf())
+    && instant.toISOString() === value;
+}
 function canonicalInstant(value: unknown, field: string) {
   const parsed = string(value, field);
-  const instant = new Date(parsed);
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(parsed)
-    || Number.isNaN(instant.valueOf()) || instant.toISOString() !== parsed) invalid(field);
+  if (!isCanonicalInstant(parsed)) invalid(field);
   return parsed;
 }
 function nullableCanonicalInstant(value: unknown, field: string) {
@@ -905,7 +974,7 @@ function parseAssignmentOffer(value: unknown): AssignmentOffer | null {
   if (value === undefined || value === null) return null;
   const v = exactObject(value, 'assignmentOffer', [
     'id', 'state', 'openedAt', 'acceptanceDueAt', 'urgentReason', 'assignee',
-    'closedAt', 'closeReason', 'closeText', 'proposedScheduledAt',
+    'closedAt', 'closeReason', 'closeText', 'suggestedSolution', 'proposedScheduledAt',
     'proposedScheduledEndsAt', 'proposalAcceptedAt',
   ]);
   return {
@@ -922,6 +991,14 @@ function parseAssignmentOffer(value: unknown): AssignmentOffer | null {
       ? null
       : oneOf(v.closeReason, 'assignmentOffer.closeReason', ASSIGNMENT_OFFER_CLOSE_REASONS),
     closeText: nullableString(v.closeText, 'assignmentOffer.closeText'),
+    // RESCUE-002: additive field; an older backend shape stays readable as null.
+    suggestedSolution: v.suggestedSolution === undefined || v.suggestedSolution === null
+      ? null
+      : oneOf(
+          v.suggestedSolution,
+          'assignmentOffer.suggestedSolution',
+          ASSIGNMENT_SUGGESTED_SOLUTIONS,
+        ),
     proposedScheduledAt: nullableCanonicalInstant(
       v.proposedScheduledAt,
       'assignmentOffer.proposedScheduledAt',
@@ -958,6 +1035,54 @@ function parseHasOpenOverdueIncident(value: unknown): boolean {
 }
 function parseCorrectionDueAt(value: unknown): string | null {
   return value === undefined ? null : nullableCanonicalInstant(value, 'correctionDueAt');
+}
+function parseRecoveryDurationDelta(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value)) return null;
+  // Normalize -0 so an exact boundary never arrives as a negative zero.
+  return value === 0 ? 0 : value;
+}
+function parseRecoveryDurations(value: unknown): JobRecoveryDurations | undefined {
+  if (value === undefined || value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return undefined;
+  }
+  const v = value as Record<string, unknown>;
+  return {
+    assignmentResponseDeadlineDeltaMs: parseRecoveryDurationDelta(v.assignmentResponseDeadlineDeltaMs),
+    scheduledStartDeltaMs: parseRecoveryDurationDelta(v.scheduledStartDeltaMs),
+    scheduledEndDeltaMs: parseRecoveryDurationDelta(v.scheduledEndDeltaMs),
+  };
+}
+/**
+ * RESCUE-004/D1: parses the optional top-level recovery timing snapshot
+ * tolerantly. Absent, null, or malformed timing maps to undefined so the
+ * recovery policy fails closed to UNKNOWN without breaking detail loads.
+ * RESCUE-004/D2 durations parse per field: a legacy payload omits the object,
+ * a malformed field stays null, and neither invalidates the D1 snapshot.
+ */
+export function parseRecoveryTiming(value: unknown): JobRecoveryTiming | undefined {
+  if (value === undefined || value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return undefined;
+  }
+  const v = value as Record<string, unknown>;
+  if (!isCanonicalInstant(v.evaluatedAt)) return undefined;
+  if (typeof v.proposalStatus !== 'string'
+    || !(RECOVERY_PROPOSAL_STATUSES as readonly string[]).includes(v.proposalStatus)) {
+    return undefined;
+  }
+  if (v.scheduledStartPassed !== null && typeof v.scheduledStartPassed !== 'boolean') {
+    return undefined;
+  }
+  if (v.scheduledEndPassed !== null && typeof v.scheduledEndPassed !== 'boolean') {
+    return undefined;
+  }
+  const durations = parseRecoveryDurations(v.durations);
+  return {
+    evaluatedAt: v.evaluatedAt,
+    proposalStatus: v.proposalStatus as RecoveryProposalStatus,
+    scheduledStartPassed: v.scheduledStartPassed,
+    scheduledEndPassed: v.scheduledEndPassed,
+    ...(durations !== undefined ? { durations } : {}),
+  };
 }
 function parseEngagementKind(value: unknown, type: JobCardType): JobCardEngagementKind | null {
   if (type === 'SALES_MEETING') {
@@ -1056,17 +1181,66 @@ function parseCustomerScheduleEvaluation(value: unknown): CustomerScheduleEvalua
   };
 }
 
-function parseAvailableSlotsResponse(value: unknown): AvailableSlotsResponse {
+function parseAvailableSlotItems(rawSlots: unknown): AvailableSlot[] {
+  if (!Array.isArray(rawSlots)) invalid('slots');
+  return rawSlots.map((raw, index) => {
+    const slot = exactObject(raw, `slots[${index}]`, ['startsAt', 'endsAt']);
+    const startsAt = canonicalInstant(slot.startsAt, `slots[${index}].startsAt`);
+    const endsAt = canonicalInstant(slot.endsAt, `slots[${index}].endsAt`);
+    if (Date.parse(endsAt) <= Date.parse(startsAt)) invalid(`slots[${index}]`);
+    return { startsAt, endsAt };
+  });
+}
+
+function parseAvailableSlotsResponse(
+  value: unknown,
+  expectedJobVersion?: number,
+): AvailableSlotsResponse {
+  if (expectedJobVersion !== undefined) {
+    if (typeof expectedJobVersion !== 'number' || !Number.isSafeInteger(expectedJobVersion) || expectedJobVersion < 1) {
+      invalid('expectedJobVersion');
+    }
+    const root = exactObject(value, 'availableSlots', ['slots', 'jobVersion']);
+    const slots = parseAvailableSlotItems(root.slots);
+    const jobVersion = positiveSafeInteger(root.jobVersion, 'jobVersion');
+    if (jobVersion !== expectedJobVersion) invalid('jobVersion');
+    return { slots, jobVersion };
+  }
   const root = exactObject(value, 'availableSlots', ['slots']);
-  if (!Array.isArray(root.slots)) invalid('slots');
+  return { slots: parseAvailableSlotItems(root.slots) };
+}
+function parseRecoveryStaffCandidates(
+  value: unknown,
+  expectedJobId: string,
+): RecoveryStaffCandidatesResponse {
+  const root = exactObject(value, 'recoveryStaffCandidates', [
+    'jobCardId', 'jobVersion', 'scheduledAt', 'scheduledEndsAt',
+    'items', 'limit', 'offset', 'hasMore',
+  ]);
+  const jobCardId = string(root.jobCardId, 'jobCardId');
+  if (jobCardId !== expectedJobId) invalid('recoveryStaffCandidates');
+  const parsedItems = array(root.items, 'items').map((raw, index) => {
+    const candidate = exactObject(raw, `items[${index}]`, ['id', 'name', 'availability']);
+    return {
+      id: string(candidate.id, `items[${index}].id`),
+      name: string(candidate.name, `items[${index}].name`),
+      availability: oneOf(
+        candidate.availability,
+        `items[${index}].availability`,
+        RECOVERY_STAFF_CANDIDATE_AVAILABILITIES,
+      ),
+    };
+  });
+  uniqueValues(parsedItems.map((item) => item.id), 'items');
   return {
-    slots: root.slots.map((raw, index) => {
-      const slot = exactObject(raw, `slots[${index}]`, ['startsAt', 'endsAt']);
-      const startsAt = canonicalInstant(slot.startsAt, `slots[${index}].startsAt`);
-      const endsAt = canonicalInstant(slot.endsAt, `slots[${index}].endsAt`);
-      if (Date.parse(endsAt) <= Date.parse(startsAt)) invalid(`slots[${index}]`);
-      return { startsAt, endsAt };
-    }),
+    jobCardId,
+    jobVersion: positiveCount(root.jobVersion, 'jobVersion'),
+    scheduledAt: nullableCanonicalInstant(root.scheduledAt, 'scheduledAt'),
+    scheduledEndsAt: nullableCanonicalInstant(root.scheduledEndsAt, 'scheduledEndsAt'),
+    items: parsedItems,
+    limit: positiveCount(root.limit, 'limit'),
+    offset: count(root.offset, 'offset'),
+    hasMore: boolean(root.hasMore, 'hasMore'),
   };
 }
 export function parseFollowUpSuggestion(value: unknown): FollowUpSuggestion {
@@ -1086,6 +1260,7 @@ function parseJobCard(value: unknown): JobCard {
   if ('sourceJobCardId' in v || 'followUpInstructions' in v) invalid('jobCard');
   if (!('followUpContext' in v)) invalid('followUpContext');
   const type = oneOf(v.type, 'type', JOB_CARD_TYPES);
+  const recoveryTiming = parseRecoveryTiming(v.recoveryTiming);
   return {
     id: string(v.id, 'id'), organizationId: string(v.organizationId, 'organizationId'),
     ...(v.organizationTimezone === undefined ? {} : {
@@ -1119,6 +1294,7 @@ function parseJobCard(value: unknown): JobCard {
     assignmentOffer: parseAssignmentOffer(v.assignmentOffer),
     hasOpenOverdueIncident: parseHasOpenOverdueIncident(v.hasOpenOverdueIncident),
     correctionDueAt: parseCorrectionDueAt(v.correctionDueAt),
+    ...(recoveryTiming !== undefined ? { recoveryTiming } : {}),
     ...('linkedDelivery' in v ? { linkedDelivery: parseLinkedDelivery(v.linkedDelivery) } : {}),
     ...('deliverySourceSaleId' in v && v.deliverySourceSaleId !== undefined
       ? { deliverySourceSaleId: nullableString(v.deliverySourceSaleId, 'deliverySourceSaleId') }
@@ -1329,7 +1505,8 @@ function parseDetails(value: unknown): JobCardActivityDetails {
   if (kind === 'NOTE') return { kind, noteId: string(v.noteId, 'noteId') };
   if (kind === 'ASSIGNMENT_DECISION') {
     const detail = exactObject(v, 'details', [
-      'kind', 'decision', 'reasonCode', 'reasonText', 'proposedScheduledAt',
+      'kind', 'decision', 'reasonCode', 'reasonText', 'suggestedSolution',
+      'proposedScheduledAt',
     ]);
     return {
       kind,
@@ -1338,6 +1515,11 @@ function parseDetails(value: unknown): JobCardActivityDetails {
         ? null
         : oneOf(detail.reasonCode, 'reasonCode', ASSIGNMENT_REASON_CODES),
       reasonText: nullableString(detail.reasonText, 'reasonText'),
+      // RESCUE-002: additive field; an older backend shape stays readable as null.
+      suggestedSolution: detail.suggestedSolution === undefined
+        || detail.suggestedSolution === null
+        ? null
+        : oneOf(detail.suggestedSolution, 'suggestedSolution', ASSIGNMENT_SUGGESTED_SOLUTIONS),
       proposedScheduledAt: nullableCanonicalInstant(
         detail.proposedScheduledAt,
         'proposedScheduledAt',
@@ -1352,6 +1534,9 @@ function parseDetails(value: unknown): JobCardActivityDetails {
       MEETING_DETAIL_FIELDS.indexOf(field) <= (index === 0
         ? -1 : MEETING_DETAIL_FIELDS.indexOf(changedFields[index - 1]!)))) invalid('changedFields');
     return { kind, changedFields };
+  }
+  if (kind === 'CHANGE_REQUEST_RESOLVED') {
+    return { kind, resolution: string(v.resolution, 'resolution') };
   }
   return invalid('details.kind');
 }
@@ -1998,8 +2183,14 @@ export type AssignmentReasonInput = {
   reasonCode: AssignmentReasonCode;
   reasonText: string;
   /**
-   * JOB-012: required for `SCHEDULE_CONFLICT`, absent for every other reason.
-   * Staff only propose here; management confirms separately.
+   * RESCUE-002: the typed solution. The web always sends a code; null/absent
+   * is the server's legacy path for clients released before the suggestion.
+   */
+  suggestedSolution?: AssignmentSuggestedSolution | null;
+  /**
+   * JOB-012 / RESCUE-002: required when `suggestedSolution` is
+   * `RESCHEDULE_SELF`, forbidden for every other suggestion. Staff only
+   * propose here; management confirms separately.
    */
   proposedScheduledAt?: string | null;
 };
@@ -2103,10 +2294,35 @@ export const previewCustomerSchedule = async (input: CustomerSchedulePreviewInpu
   parseCustomerScheduleEvaluation(
     await request('/api/job-cards/customer-schedule/evaluate', json('POST', input)),
   );
-export const findAvailableSlots = async (input: AvailableSlotsInput) =>
-  parseAvailableSlotsResponse(
+export const findAvailableSlots = async (input: AvailableSlotsInput) => {
+  if (input.expectedJobVersion !== undefined) {
+    if (
+      typeof input.expectedJobVersion !== 'number'
+      || !Number.isSafeInteger(input.expectedJobVersion)
+      || input.expectedJobVersion < 1
+    ) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'Geçersiz iş sürümü.');
+    }
+    if (typeof input.jobCardId !== 'string' || input.jobCardId.trim().length === 0) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'Geçerli iş kartı kimliği gerekli.');
+    }
+  }
+  return parseAvailableSlotsResponse(
     await request('/api/job-cards/available-slots', json('POST', input)),
+    input.expectedJobVersion,
   );
+};
+export const getRecoveryStaffCandidates = async (
+  id: string,
+  page: { limit?: number; offset?: number } = {},
+): Promise<RecoveryStaffCandidatesResponse> => {
+  const limit = page.limit ?? 25;
+  const offset = page.offset ?? 0;
+  return parseRecoveryStaffCandidates(
+    await request(`${jobPath(id)}/recovery-staff-candidates${query({ limit, offset })}`),
+    id,
+  );
+};
 export const requestJobCardRevision = (
   id: string,
   input: PairLifecycleInput & {

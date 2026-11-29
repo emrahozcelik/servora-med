@@ -204,6 +204,112 @@ describe('JobCard workspace transport', () => {
     }));
   });
 
+  it('enforces versioned available-slots receipts (fail closed) and leaves unversioned callers strict', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json({
+        slots: [{ startsAt: '2026-08-17T10:00:00.000Z', endsAt: '2026-08-17T11:00:00.000Z' }],
+        jobVersion: 4,
+      }))
+      .mockResolvedValueOnce(json({ slots: [], jobVersion: 4 }))
+      .mockResolvedValueOnce(json({
+        slots: [{ startsAt: '2026-08-17T10:00:00.000Z', endsAt: '2026-08-17T11:00:00.000Z' }],
+      }))
+      .mockResolvedValueOnce(json({
+        slots: [{ startsAt: '2026-08-17T10:00:00.000Z', endsAt: '2026-08-17T11:00:00.000Z' }],
+        jobVersion: 3,
+      }))
+      .mockResolvedValueOnce(json({ code: 'VERSION_CONFLICT', error: 'JobCard güncellendi.' }, 409))
+      .mockResolvedValueOnce(json({ slots: [], jobVersion: 4 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(findAvailableSlots({
+      type: 'PRODUCT_DELIVERY',
+      customerId: 'customer-1',
+      assignedTo: 'staff-2',
+      scheduledAt: '2026-08-16T10:00:00.000Z',
+      jobCardId: 'job-1',
+      expectedJobVersion: 4,
+    })).resolves.toEqual({
+      slots: [{ startsAt: '2026-08-17T10:00:00.000Z', endsAt: '2026-08-17T11:00:00.000Z' }],
+      jobVersion: 4,
+    });
+    expect(JSON.parse(String((fetchMock.mock.calls[0]?.[1] as RequestInit).body))).toEqual({
+      type: 'PRODUCT_DELIVERY',
+      customerId: 'customer-1',
+      assignedTo: 'staff-2',
+      scheduledAt: '2026-08-16T10:00:00.000Z',
+      jobCardId: 'job-1',
+      expectedJobVersion: 4,
+    });
+
+    await expect(findAvailableSlots({
+      type: 'PRODUCT_DELIVERY',
+      customerId: 'customer-1',
+      assignedTo: 'staff-2',
+      scheduledAt: '2026-08-16T10:00:00.000Z',
+      jobCardId: 'job-1',
+      expectedJobVersion: 4,
+    })).resolves.toEqual({ slots: [], jobVersion: 4 });
+
+    // Missing or mismatched jobVersion receipt fails closed.
+    await expect(findAvailableSlots({
+      type: 'PRODUCT_DELIVERY',
+      customerId: 'customer-1',
+      assignedTo: 'staff-2',
+      scheduledAt: '2026-08-16T10:00:00.000Z',
+      jobCardId: 'job-1',
+      expectedJobVersion: 4,
+    })).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+
+    await expect(findAvailableSlots({
+      type: 'PRODUCT_DELIVERY',
+      customerId: 'customer-1',
+      assignedTo: 'staff-2',
+      scheduledAt: '2026-08-16T10:00:00.000Z',
+      jobCardId: 'job-1',
+      expectedJobVersion: 4,
+    })).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+
+    // 409 VERSION_CONFLICT surfaces ApiError cleanly.
+    await expect(findAvailableSlots({
+      type: 'PRODUCT_DELIVERY',
+      customerId: 'customer-1',
+      assignedTo: 'staff-2',
+      scheduledAt: '2026-08-16T10:00:00.000Z',
+      jobCardId: 'job-1',
+      expectedJobVersion: 4,
+    })).rejects.toMatchObject({ status: 409, code: 'VERSION_CONFLICT' });
+
+    // Unversioned caller still rejects unexpected extra keys such as jobVersion.
+    await expect(findAvailableSlots({
+      type: 'PRODUCT_DELIVERY',
+      customerId: 'customer-1',
+      assignedTo: 'staff-2',
+      scheduledAt: '2026-08-16T10:00:00.000Z',
+      jobCardId: 'job-1',
+    })).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+
+    // Invalid expectedJobVersion or missing jobCardId fails closed without fetch.
+    const callsBeforeValidation = fetchMock.mock.calls.length;
+    await expect(findAvailableSlots({
+      type: 'PRODUCT_DELIVERY',
+      customerId: 'customer-1',
+      assignedTo: 'staff-2',
+      scheduledAt: '2026-08-16T10:00:00.000Z',
+      jobCardId: null,
+      expectedJobVersion: 4,
+    })).rejects.toMatchObject({ status: 400, code: 'VALIDATION_ERROR' });
+    await expect(findAvailableSlots({
+      type: 'PRODUCT_DELIVERY',
+      customerId: 'customer-1',
+      assignedTo: 'staff-2',
+      scheduledAt: '2026-08-16T10:00:00.000Z',
+      jobCardId: 'job-1',
+      expectedJobVersion: 0,
+    })).rejects.toMatchObject({ status: 400, code: 'VALIDATION_ERROR' });
+    expect(fetchMock).toHaveBeenCalledTimes(callsBeforeValidation);
+  });
+
   it('strictly parses workflow context and actor-scoped list commands', async () => {
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce(json({ ...job, workflowContext }))
@@ -1286,4 +1392,72 @@ it('parses the SALE-002 S3 sale-delivery activity and rejects drift', async () =
     fetch.mockResolvedValueOnce(Response.json({ items: [{ ...activity, details }], total: 1, limit: 50, offset: 0 }));
     await expect(listActivity('sale')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
   }
+});
+
+describe('RESCUE-004/D1 recoveryTiming wire parsing', () => {
+  it('parses valid top-level recoveryTiming and preserves absent/legacy payloads', async () => {
+    const timing = {
+      evaluatedAt: '2026-11-26T11:00:00.000Z',
+      proposalStatus: 'VALID' as const,
+      scheduledStartPassed: false,
+      scheduledEndPassed: null,
+    };
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(json(job))
+      .mockResolvedValueOnce(json({ ...job, recoveryTiming: null }))
+      .mockResolvedValueOnce(json({ ...job, recoveryTiming: timing })));
+
+    const legacy = await getJobCard('job-1');
+    expect('recoveryTiming' in legacy).toBe(false);
+
+    const nulled = await getJobCard('job-1');
+    expect(nulled.recoveryTiming).toBeUndefined();
+
+    const withTiming = await getJobCard('job-1');
+    expect(withTiming.recoveryTiming).toEqual(timing);
+  });
+
+  it('safely maps malformed top-level recoveryTiming to undefined without loosening nested exactObjects', async () => {
+    const malformedPayloads = [
+      'bad',
+      [],
+      {},
+      { evaluatedAt: '2026-11-26T11:00:00Z', proposalStatus: 'VALID', scheduledStartPassed: false, scheduledEndPassed: false },
+      { evaluatedAt: '2026-11-26T11:00:00.000Z', proposalStatus: 'UNKNOWN', scheduledStartPassed: false, scheduledEndPassed: false },
+      { evaluatedAt: '2026-11-26T11:00:00.000Z', proposalStatus: 'VALID', scheduledStartPassed: 'false', scheduledEndPassed: false },
+      { evaluatedAt: '2026-11-26T11:00:00.000Z', proposalStatus: 'VALID', scheduledStartPassed: false, scheduledEndPassed: 1 },
+    ];
+    for (const badTiming of malformedPayloads) {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({ ...job, recoveryTiming: badTiming })));
+      const parsed = await getJobCard('job-1');
+      expect(parsed.recoveryTiming).toBeUndefined();
+    }
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({
+      ...job,
+      workflowContext: { ...workflowContext, unexpectedKey: true },
+    })));
+    await expect(getJobCard('job-1')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({
+      ...job,
+      assignmentOffer: {
+        id: 'offer-1',
+        state: 'OPEN',
+        openedAt: '2026-11-26T09:00:00.000Z',
+        acceptanceDueAt: '2026-11-26T12:00:00.000Z',
+        urgentReason: null,
+        assignee: related('s1', 'Ayşe'),
+        closedAt: null,
+        closeReason: null,
+        closeText: null,
+        suggestedSolution: null,
+        proposedScheduledAt: null,
+        proposedScheduledEndsAt: null,
+        proposalAcceptedAt: null,
+        unexpectedKey: true,
+      },
+    })));
+    await expect(getJobCard('job-1')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  });
 });

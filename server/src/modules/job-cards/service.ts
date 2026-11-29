@@ -26,6 +26,7 @@ import {
   assertCanReofferAssignment,
   assertCanAcceptAssignmentProposal,
   assertCanListAssignmentOffersNeedingAction,
+  assertCanListRecoveryStaffCandidates,
   assertCanListUnacceptedPastStart,
   assertCanEdit, assertCanEditDeliveryActualTime,
   assertCanEditMeetingResult,
@@ -89,13 +90,16 @@ import {
 } from './sale-pair-policy.js';
 import {
   assignmentOfferRequiredState,
-  assignmentProposalRequiresReason,
+  assignmentProposalRequirement,
   assignmentProposedInterval,
   computeAcceptanceDueAt,
   decideAssignmentOfferOpen,
+  deriveRecoveryTiming,
   isAcceptanceOnTime,
   isAssignmentOfferEligible,
   isAssignmentOfferJobType,
+  isAssignmentProposalExpired,
+  nextAssignmentOfferOpenedAt,
 } from './assignment-offer-policy.js';
 import {
   ACTIVE_JOB_CARD_STATUSES,
@@ -162,6 +166,8 @@ import {
   type OpenChangeRequestItem,
   type JobChangeRequestDecision,
   type JobChangeRequestReasonCode,
+  type PatchChangeRequestResolution,
+  type PatchJobCardInput,
   type AssignmentOfferDecisionInput,
   type AcceptAssignmentProposalInput,
   type AcceptAssignmentProposalReceipt,
@@ -172,6 +178,7 @@ import {
   type JobAssignmentOfferWithdrawReasonCode,
   type JobAssignmentOfferView,
   type NeedsActionAssignmentOfferItem,
+  type RecoveryStaffCandidatesResponse,
   type UnacceptedPastStartItem,
   type PastStartAcknowledgementInput,
   type ReofferAssignmentInput,
@@ -179,6 +186,9 @@ import {
   JOB_CHANGE_REQUEST_DECISIONS,
   JOB_CHANGE_REQUEST_REASON_CODES,
   JOB_ASSIGNMENT_OFFER_DECLINE_REASON_CODES,
+  JOB_ASSIGNMENT_OFFER_LEGACY_DECLINE_REASON_CODES,
+  JOB_ASSIGNMENT_OFFER_SUGGESTED_SOLUTIONS,
+  type JobAssignmentOfferSuggestedSolution,
 } from './types.js';
 import {
   jobCardInvalidationRequestHash,
@@ -355,30 +365,13 @@ function unwrapBreach(evaluation: OverdueBreachEvaluation): OverdueIncidentIdent
   return evaluation.kind === 'breached' ? evaluation.identity : null;
 }
 
-type PatchInput = {
-  expectedVersion: number; title?: string; description?: string | null;
-  customerId?: string; contactId?: string | null; assignedTo?: string; priority?: JobCardPriority;
-  dueDate?: string | null; scheduledAt?: string | null;
-  scheduledEndsAt?: string | null;
-  engagementKind?: JobCardEngagementKind;
-  overrideReason?: string | null;
-  /** JOB-010 release 2b: required when a direct producer opens a passed-start offer. */
-  pastStartAcknowledgement?: PastStartAcknowledgementInput | null;
-  /** OVR-5b §4.5: the reason of an extension that ends open lateness. */
-  deadlineExtensionReason?: string | null;
-  /** OVR-5b §4.11: resolve the job's OPEN change request in this same patch. */
-  changeRequestResolution?: ChangeRequestResolutionInput | null;
-};
+type PatchInput = PatchJobCardInput;
 
-/** OVR-5b §4.11: the atomic JOB-010 resolution carried by a deadline patch. */
-type ChangeRequestResolutionInput = {
-  changeRequestId: string;
-  resolution: 'RESCHEDULED';
-  note?: string | null;
-};
+/** OVR-5b §4.11 / RESCUE-003/B: the atomic JOB-010 resolution carried by a job patch. */
+type ChangeRequestResolutionInput = PatchChangeRequestResolution;
 
-/** OVR-5b §4.11: the only resolution a deadline patch may record. */
-const PATCH_CHANGE_REQUEST_RESOLUTIONS = ['RESCHEDULED'] as const;
+/** OVR-5b §4.11 / RESCUE-003/B: the resolutions a job patch may record. */
+const PATCH_CHANGE_REQUEST_RESOLUTIONS = ['RESCHEDULED', 'CORRECTED'] as const;
 
 /** OVR-5b §4.11: the complete nested shape; no other key is accepted. */
 const CHANGE_REQUEST_RESOLUTION_FIELDS: readonly string[] = [
@@ -494,6 +487,8 @@ type LifecycleDefinition = {
   assignmentReason?: {
     code: string;
     text: string;
+    /** RESCUE-002: the typed solution the answer proposes. */
+    suggestedSolution?: JobAssignmentOfferSuggestedSolution | null;
     /** JOB-012: the proposed time a schedule-conflict answer carries. */
     proposedScheduledAt?: string | null;
   } | null;
@@ -888,9 +883,24 @@ function patchChangeRequestResolution(
   if (note !== undefined && note !== null && typeof note !== 'string') throw fail();
   const trimmedNote = typeof note === 'string' ? note.trim() : null;
   if (trimmedNote !== null && codePointLength(trimmedNote) > 2_000) throw fail();
+  const resolution = record.resolution as (typeof PATCH_CHANGE_REQUEST_RESOLUTIONS)[number];
+  if (resolution === 'CORRECTED') {
+    // RESCUE-003/B: the note is the management attestation of how the
+    // persisted correction addressed the open request, never optional filler.
+    if (trimmedNote === null || trimmedNote === '') {
+      throw changeRequestResolutionError(
+        'Düzeltme kapanışı için düzeltmenin talebi nasıl karşıladığını açıklayan bir not zorunludur.',
+      );
+    }
+    return {
+      changeRequestId: record.changeRequestId as string,
+      resolution,
+      note: trimmedNote,
+    };
+  }
   return {
     changeRequestId: record.changeRequestId as string,
-    resolution: 'RESCHEDULED',
+    resolution,
     note: trimmedNote === null || trimmedNote === '' ? null : trimmedNote,
   };
 }
@@ -1342,8 +1352,18 @@ export class JobCardService {
     if (scheduledAt === null) return null;
     const scheduledEndsAt = input.job.scheduledEndsAt
       ?? canonicalScheduledEnd(input.job.type, scheduledAt);
+    // RESCUE-004/A ordering: the canonical latest is read under the caller's
+    // JobCard lock, and the new offer records `max(requestTime, latest + 1 ms)`
+    // so a tied or regressed request clock cannot leave the fresh OPEN offer
+    // ranked below the DECLINED/RELEASED answer it re-acquires.
+    const latestOffer = await tx.getLatestAssignmentOffer(
+      input.actor.organizationId, input.job.id,
+    );
+    const openedAt = nextAssignmentOfferOpenedAt(
+      input.requestTime, latestOffer?.openedAt ?? null,
+    );
     const decision = decideAssignmentOfferOpen({
-      openedAt: input.requestTime,
+      openedAt,
       scheduledAt: new Date(scheduledAt),
       scheduledEndsAt: scheduledEndsAt === null ? null : new Date(scheduledEndsAt),
       direct: input.direct,
@@ -1373,7 +1393,7 @@ export class JobCardService {
       organizationId: input.actor.organizationId,
       jobCardId: input.job.id,
       assigneeUserId: input.job.assignedTo,
-      openedAt: input.requestTime,
+      openedAt,
       openedReason: input.openedReason,
       openedBy: input.actor.id,
       assignmentHistoryId: null,
@@ -1383,7 +1403,8 @@ export class JobCardService {
       ackText: acknowledgement?.text ?? null,
       closeImmediately: decision.kind === 'planned-window-passed'
         ? {
-          closedAt: input.requestTime,
+          // The close instant cannot precede the (possibly bumped) open.
+          closedAt: openedAt,
           closedBy: input.actor.id,
           closeReason: 'PLANNED_WINDOW_PASSED',
         }
@@ -1538,6 +1559,49 @@ export class JobCardService {
     return offer;
   }
 
+  /**
+   * RESCUE-004/A: with the assignment window off, a legacy ACCEPT/START must
+   * not silently reclaim a planned slot this Staff member already released.
+   * When the newest offer for the current assignee is `DECLINED`/`RELEASED`,
+   * the same user-first lock and occupancy reader every scheduling write uses
+   * must prove the interval is still free (this job excluded); a conflict
+   * writes nothing. Jobs without such an answer keep the release 2a rules.
+   *
+   * The branch mirrors the release predicate exactly: a row without a real
+   * positive persisted interval (legacy START_ONLY: start, no end) never
+   * occupied Staff time, so it has no released capacity to re-check. Such
+   * rows keep the pre-RESCUE-004 lifecycle, including the existing START
+   * interval validation.
+   */
+  private async assertLegacyReleasedReclaimAvailable(
+    tx: JobCardTransaction,
+    organizationId: string,
+    job: JobCard,
+  ) {
+    if (this.assignmentWindowEnabled()) return;
+    if (job.status !== 'NEW' && job.status !== 'ACCEPTED') return;
+    if (!isAssignmentOfferJobType(job.type)
+      || job.scheduledAt === null
+      || job.scheduledEndsAt === null) {
+      return;
+    }
+    if (!hasValidPlannedInterval(job.type, job.scheduledAt, job.scheduledEndsAt)) return;
+    const latest = await tx.getLatestAssignmentOffer(organizationId, job.id);
+    if (latest === null
+      || latest.assigneeUserId !== job.assignedTo
+      || (latest.state !== 'DECLINED' && latest.state !== 'RELEASED')) {
+      return;
+    }
+    await tx.assertCalendarAvailability({
+      organizationId,
+      jobCardId: job.id,
+      assignedUserId: job.assignedTo,
+      startsAt: job.scheduledAt,
+      endsAt: job.scheduledEndsAt,
+      includeCalendarEvents: this.calendar.enabled,
+    });
+  }
+
   /** The offer summary `allowedCommands` reads, or null outside the window. */
   private assignmentOfferSummary(
     offer: {
@@ -1568,22 +1632,34 @@ export class JobCardService {
       urgentReason: JobAssignmentOfferUrgentReason | null;
       assigneeId: string;
       assigneeName: string | null;
+      assigneeUserId: string;
       closedAt: Date | null;
       closeReason: string | null;
       closeText: string | null;
       proposedScheduledAt: Date | null;
+      suggestedSolution: JobAssignmentOfferSuggestedSolution | null;
       proposalAcceptedAt: Date | null;
     } | null | undefined,
     evaluatedAt: Date,
     job: Pick<PersistedJobCardDetail, 'type' | 'scheduledAt' | 'scheduledEndsAt'>,
+    viewer: JobCardActor,
   ): JobAssignmentOfferView | null {
     if (offer === null || offer === undefined) return null;
     const expired = offer.state === 'OPEN'
       && evaluatedAt.valueOf() >= offer.acceptanceDueAt.valueOf();
+    // JOB-012 item 5 / JOB-013 item 5: the proposal and the typed suggestion
+    // are private to management and the Staff member who answered this offer.
+    // After a reassignment the previous answer's offer can still be the latest
+    // one (for example while the assignment window is disabled); the new
+    // assignee must not read the previous member's answer.
+    const answerVisible = viewer.role !== 'STAFF' || offer.assigneeUserId === viewer.id;
+    const showAnswer = !expired && answerVisible;
     // JOB-012: the proposed end is derived from the persisted planned duration,
     // exactly like the confirmation's interval — never stored, never computed
     // by the client.
-    const proposedScheduledAt = offer.proposedScheduledAt?.toISOString() ?? null;
+    const proposedScheduledAt = showAnswer
+      ? offer.proposedScheduledAt?.toISOString() ?? null
+      : null;
     const proposedInterval = proposedScheduledAt === null
       ? null
       : assignmentProposedInterval(job, proposedScheduledAt);
@@ -1601,6 +1677,7 @@ export class JobCardService {
       closeText: expired ? null : offer.closeText,
       proposedScheduledAt,
       proposedScheduledEndsAt: proposedInterval?.endsAt.toISOString() ?? null,
+      suggestedSolution: showAnswer ? offer.suggestedSolution : null,
       proposalAcceptedAt: offer.proposalAcceptedAt?.toISOString() ?? null,
     };
   }
@@ -3792,7 +3869,17 @@ export class JobCardService {
     const changeRequestResolution = patchChangeRequestResolution(input);
     delete fields.deadlineExtensionReason;
     delete fields.changeRequestResolution;
-    if (Object.keys(fields).length === 0 || (fields.title !== undefined && !fields.title.trim()) ||
+    if (Object.keys(fields).length === 0) {
+      if (changeRequestResolution !== null) {
+        throw changeRequestResolutionError(
+          changeRequestResolution.resolution === 'RESCHEDULED'
+            ? 'Değişiklik talebi yalnızca zaman planı değişen bir güncellemeyle sonuçlandırılabilir.'
+            : 'Değişiklik talebi yalnızca iş bilgilerinde gerçek bir değişiklik yapan güncellemeyle sonuçlandırılabilir.',
+        );
+      }
+      throw new AppError('VALIDATION_ERROR', 400, 'JobCard güncelleme bilgileri geçersiz.');
+    }
+    if ((fields.title !== undefined && !fields.title.trim()) ||
       (fields.priority !== undefined && !JOB_CARD_PRIORITIES.includes(fields.priority))) {
       throw new AppError('VALIDATION_ERROR', 400, 'JobCard güncelleme bilgileri geçersiz.');
     }
@@ -4074,18 +4161,58 @@ export class JobCardService {
         || nextScheduledEndsAt !== (job.scheduledEndsAt ?? null);
       scheduleRevisionChanged = scheduleChanged || dueDateChanged;
       const management = isManagementRole(actor.role);
-      // OVR-5b §4.11: only management may resolve the Staff request, and only
-      // a patch that really appends a schedule revision. Nothing is written.
+      // RESCUE-003/B: a PATCH `CORRECTED` closure must be bound to the locked
+      // request's reason code and actual persisted evidence. Only reason
+      // `OTHER` has a supported correction in the recovery form: a real
+      // description change, or a permitted SALES_MEETING customer or
+      // engagement-kind change. Title, priority, schedule, assignee and
+      // contact edits are never sufficient evidence; every other reason stays
+      // open (neutral acknowledgement has its own command).
+      const correctedEvidence =
+        (fields.description !== undefined && fields.description !== (job.description ?? null))
+        || (job.type === 'SALES_MEETING'
+          && ((fields.customerId !== undefined && fields.customerId !== (job.customerId ?? null))
+            || (fields.engagementKind !== undefined
+              && fields.engagementKind !== (job.engagementKind ?? null))));
+      // OVR-5b §4.11 / RESCUE-003/B: only management may resolve the Staff request.
+      // RESCHEDULED requires a schedule revision; CORRECTED requires the OPEN
+      // request's reason plus supporting persisted evidence and a management
+      // attestation note. Nothing is written on failure.
       if (changeRequestResolution !== null) {
         if (!management) {
           throw changeRequestResolutionError(
             'Değişiklik talebini yalnızca yönetim sonuçlandırabilir.',
           );
         }
-        if (!scheduleRevisionChanged) {
+        if (changeRequestResolution.resolution === 'RESCHEDULED' && !scheduleRevisionChanged) {
           throw changeRequestResolutionError(
             'Değişiklik talebi yalnızca zaman planı değişen bir güncellemeyle sonuçlandırılabilir.',
           );
+        }
+        if (changeRequestResolution.resolution === 'CORRECTED') {
+          const request = await transaction.getChangeRequestForUpdate(
+            actor.organizationId, jobCardId, changeRequestResolution.changeRequestId,
+          );
+          if (!request) {
+            throw new AppError('CHANGE_REQUEST_NOT_FOUND', 404, 'Öneri bulunamadı.');
+          }
+          if (request.state !== 'OPEN') {
+            throw new AppError(
+              'CHANGE_REQUEST_NOT_OPEN',
+              409,
+              'Bu öneri zaten sonuçlandırılmış.',
+            );
+          }
+          if (request.reasonCode !== 'OTHER') {
+            throw changeRequestResolutionError(
+              'Bu talep nedeni için iş bilgileri düzeltmesiyle kapatma desteklenmiyor; talebi açık bırakın veya kayda alarak kapatın.',
+            );
+          }
+          if (!correctedEvidence) {
+            throw changeRequestResolutionError(
+              'Düzeltme yalnızca açıklama veya uygun satış görüşmesi müşteri/tür değişikliğiyle kapatılabilir.',
+            );
+          }
         }
       }
       // JOB-010 §4 (Q9, P1-B): for a job in the window in NEW or ACCEPTED,
@@ -5393,7 +5520,9 @@ export class JobCardService {
     const note = input.note === undefined || input.note === null
       ? null
       : optionalBoundedString(input.note, 'note', 2_000);
-    if (resolution === 'REJECTED' && note === null) throw validation('note');
+    if ((resolution === 'REJECTED' || resolution === 'ACKNOWLEDGED_ONLY') && note === null) {
+      throw validation('note');
+    }
     const linkedJobCardId = input.linkedJobCardId === undefined
       || input.linkedJobCardId === null
       ? null
@@ -5539,7 +5668,14 @@ export class JobCardService {
         await this.lockUsersInOrder(tx, actor.organizationId, [snapshot.assignedTo]);
         const job = await tx.getJobForUpdate(actor.organizationId, jobCardId);
         if (!job) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
-        if (job.version !== input.expectedVersion) {
+        // The User row locked above is the snapshot assignee. A reassignment
+        // that committed while this request waited on that lock (or on the
+        // JobCard row) moves the offer target to a Staff member whose User lock
+        // this transaction does not hold, so every occupancy/offer write below
+        // would run outside the SCH-001 users-first contract. Fail closed like
+        // grantEarlyStartAuthorization: only the observed assignee may be
+        // re-offered to.
+        if (job.version !== input.expectedVersion || job.assignedTo !== snapshot.assignedTo) {
           throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
         }
         if (job.status !== 'NEW'
@@ -5553,14 +5689,37 @@ export class JobCardService {
         }
         const realtimeEvents: RealtimeEventRecord[] = [];
         const latest = await tx.getLatestAssignmentOffer(actor.organizationId, jobCardId);
+        // Established JOB-010 precedence: a live, on-time OPEN offer rejects
+        // before any occupancy check, even when stale/historical rows overlap
+        // the interval. Nothing below (including the calendar read) runs.
+        if (latest !== null && latest.state === 'OPEN'
+          && isAcceptanceOnTime(requestTime, latest.acceptanceDueAt)) {
+          throw new AppError(
+            'ASSIGNMENT_OFFER_ALREADY_OPEN',
+            409,
+            'Bu iş için hâlâ yanıtlanmayı bekleyen bir atama teklifi var.',
+          );
+        }
+        // RESCUE-004/A: a re-offer makes the reservation active again (the
+        // newest offer stops being DECLINED/RELEASED). Under the same
+        // user-first lock every scheduling writer takes, prove the original
+        // interval is still free without counting this job; a conflict writes
+        // nothing, including the overdue-offer close below. Only a row with a
+        // real positive persisted interval released capacity; a legacy
+        // START_ONLY row (start, no end) has no stored interval to acquire and
+        // keeps its existing canonical-end offer policy.
+        if (job.scheduledEndsAt !== null
+          && hasValidPlannedInterval(job.type, job.scheduledAt, job.scheduledEndsAt)) {
+          await tx.assertCalendarAvailability({
+            organizationId: actor.organizationId,
+            jobCardId,
+            assignedUserId: job.assignedTo,
+            startsAt: job.scheduledAt,
+            endsAt: job.scheduledEndsAt,
+            includeCalendarEvents: this.calendar.enabled,
+          });
+        }
         if (latest !== null && latest.state === 'OPEN') {
-          if (isAcceptanceOnTime(requestTime, latest.acceptanceDueAt)) {
-            throw new AppError(
-              'ASSIGNMENT_OFFER_ALREADY_OPEN',
-              409,
-              'Bu iş için hâlâ yanıtlanmayı bekleyen bir atama teklifi var.',
-            );
-          }
           const expired = await tx.closeAssignmentOffer({
             organizationId: actor.organizationId,
             jobCardId,
@@ -5723,7 +5882,7 @@ export class JobCardService {
           throw notAvailable();
         }
         const proposedScheduledAt = latest.proposedScheduledAt.toISOString();
-        if (Date.parse(proposedScheduledAt) <= requestTime.valueOf()) {
+        if (isAssignmentProposalExpired(proposedScheduledAt, requestTime)) {
           throw new AppError(
             'ASSIGNMENT_PROPOSAL_EXPIRED',
             409,
@@ -5930,6 +6089,59 @@ export class JobCardService {
   }
 
   /**
+   * RESCUE-004/B: management preview of Staff who could take the job's stored
+   * customer appointment. Read-only and preview-only — the version-checked
+   * PATCH (or a later recovery command) remains authoritative. Only a
+   * pre-start (`NEW` / `ACCEPTED`) planned on-site card with a positive stored
+   * interval can be reassigned at that same appointment; anything else is
+   * `409 JOB_NOT_EDITABLE`. Availability comes from the canonical occupancy
+   * reader with the optional Calendar contribution and the RESCUE-004/A
+   * released reservation. The current assignee is never a candidate.
+   */
+  async listRecoveryStaffCandidates(
+    actor: JobCardActor,
+    jobCardId: string,
+    page: PageQuery,
+  ): Promise<RecoveryStaffCandidatesResponse> {
+    assertCanListRecoveryStaffCandidates(actor);
+    const job = await this.repository.findJobCard(actor.organizationId, jobCardId);
+    if (!job) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+    const scheduledAt = job.scheduledAt;
+    const scheduledEndsAt = job.scheduledEndsAt;
+    if (!isOnSiteJobType(job.type)
+      || (job.status !== 'NEW' && job.status !== 'ACCEPTED')
+      || scheduledAt === null
+      || scheduledEndsAt === null
+      || !hasValidPlannedInterval(job.type, scheduledAt, scheduledEndsAt)) {
+      throw new AppError(
+        'JOB_NOT_EDITABLE',
+        409,
+        'Bu iş için sabit randevulu personel adayları listelenemez.',
+      );
+    }
+    const candidates = await this.repository.listRecoveryStaffCandidates({
+      organizationId: actor.organizationId,
+      excludeUserId: job.assignedTo,
+      startsAt: scheduledAt,
+      endsAt: scheduledEndsAt,
+      excludeJobCardId: job.id,
+      includeCalendarEvents: this.calendar.enabled,
+      limit: page.limit,
+      offset: page.offset,
+    });
+    return {
+      jobCardId: job.id,
+      jobVersion: job.version,
+      scheduledAt,
+      scheduledEndsAt,
+      items: candidates.items,
+      limit: page.limit,
+      offset: page.offset,
+      hasMore: candidates.hasMore,
+    };
+  }
+
+  /**
    * OVR-6 §6.2: jobs JOB-010 does not own whose planned start passed without an
    * acceptance. Read-time clock, oldest planned start first, management only.
    * The list itself is never quiet-hours gated; only the automatic alert is.
@@ -6035,47 +6247,95 @@ export class JobCardService {
   }
 
   /**
-   * JOB-010 §5 + JOB-012: the answer's structured reason and its optional
-   * proposal, validated before the reservation so nothing is written. The
-   * proposal is required with `SCHEDULE_CONFLICT` and forbidden with every
-   * other reason. Its "in the future" bound is time-dependent, so it is checked
-   * against the 049 reservation instant (`assertProposalInFuture`), after the
-   * replay lookup: a completed answer still replays once its proposal passed.
+   * JOB-010 §5 + JOB-012 + RESCUE-002: the answer's structured reason, its
+   * typed suggestion and its optional proposal, validated before the
+   * reservation so nothing is written. A new-client answer may suggest any of
+   * the five solutions; a time is required only with `RESCHEDULE_SELF` and
+   * forbidden with every other suggestion. A legacy answer (no suggestion)
+   * keeps the JOB-012 rule: only the original five reasons, with a time
+   * required for `SCHEDULE_CONFLICT` and forbidden otherwise.
    */
   private assignmentDecisionReason(
     input: AssignmentOfferDecisionInput,
-  ): { code: string; text: string; proposedScheduledAt: string | null } {
+  ): {
+    code: string;
+    text: string;
+    suggestedSolution: JobAssignmentOfferSuggestedSolution | null;
+    proposedScheduledAt: string | null;
+  } {
     if (!(JOB_ASSIGNMENT_OFFER_DECLINE_REASON_CODES as readonly string[])
       .includes(input.reasonCode)) {
       throw validation('reasonCode');
     }
-    const proposed = input.proposedScheduledAt === undefined || input.proposedScheduledAt === null
+    const suggestedSolution = input.suggestedSolution === undefined
+      || input.suggestedSolution === null
       ? null
-      : isoInstant(input.proposedScheduledAt, 'proposedScheduledAt');
-    if (assignmentProposalRequiresReason(input.reasonCode)) {
-      if (proposed === null) {
-        throw new AppError(
-          'VALIDATION_ERROR',
-          400,
-          'Önerilen zaman zorunludur.',
-          { fieldErrors: { proposedScheduledAt: 'Önerilen zaman zorunludur.' } },
-        );
-      }
-    } else if (proposed !== null) {
+      : input.suggestedSolution;
+    if (suggestedSolution !== null
+      && !(JOB_ASSIGNMENT_OFFER_SUGGESTED_SOLUTIONS as readonly string[])
+        .includes(suggestedSolution)) {
+      throw validation('suggestedSolution');
+    }
+    // The three RESCUE-002 reason codes exist only with a typed suggestion; a
+    // legacy client cannot select them and have the server fabricate one.
+    if (suggestedSolution === null
+      && !(JOB_ASSIGNMENT_OFFER_LEGACY_DECLINE_REASON_CODES as readonly string[])
+        .includes(input.reasonCode)) {
       throw new AppError(
         'VALIDATION_ERROR',
         400,
-        'Önerilen zaman yalnızca plan çakışması nedeniyle verilebilir.',
-        {
-          fieldErrors: {
-            proposedScheduledAt: 'Önerilen zaman yalnızca plan çakışması nedeniyle verilebilir.',
-          },
-        },
+        'Çözüm önerisi zorunludur.',
+        { fieldErrors: { suggestedSolution: 'Çözüm önerisi zorunludur.' } },
+      );
+    }
+    const hasProposedTime = input.proposedScheduledAt !== undefined
+      && input.proposedScheduledAt !== null;
+    // RESCUE-002: the "time only with RESCHEDULE_SELF" rule is decided before
+    // instant parsing, so a malformed time sent with another suggestion still
+    // gets the contract copy instead of a generic parse error. The legacy path
+    // deliberately keeps its existing parse-first order below.
+    if (suggestedSolution !== null
+      && suggestedSolution !== 'RESCHEDULE_SELF'
+      && hasProposedTime) {
+      const message = 'Önerilen zaman yalnızca "Başka bir zamanda kendim yapabilirim" seçildiğinde verilebilir.';
+      throw new AppError(
+        'VALIDATION_ERROR',
+        400,
+        message,
+        { fieldErrors: { proposedScheduledAt: message } },
+      );
+    }
+    const proposed = input.proposedScheduledAt === undefined
+      || input.proposedScheduledAt === null
+      ? null
+      : isoInstant(input.proposedScheduledAt, 'proposedScheduledAt');
+    const requirement = assignmentProposalRequirement({
+      reasonCode: input.reasonCode,
+      suggestedSolution,
+    });
+    if (requirement === 'REQUIRED' && proposed === null) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        400,
+        'Önerilen zaman zorunludur.',
+        { fieldErrors: { proposedScheduledAt: 'Önerilen zaman zorunludur.' } },
+      );
+    }
+    if (requirement === 'FORBIDDEN' && proposed !== null) {
+      // Only the legacy path can reach this now; the new-client path is
+      // rejected above before parsing.
+      const message = 'Önerilen zaman yalnızca plan çakışması nedeniyle verilebilir.';
+      throw new AppError(
+        'VALIDATION_ERROR',
+        400,
+        message,
+        { fieldErrors: { proposedScheduledAt: message } },
       );
     }
     return {
       code: input.reasonCode,
       text: requireLifecycleReason(input.reasonText, 'reasonText'),
+      suggestedSolution,
       proposedScheduledAt: proposed,
     };
   }
@@ -7308,6 +7568,15 @@ export class JobCardService {
         if (definition.command === 'START') {
           assertPlannedIntervalForStart(job);
         }
+        // RESCUE-004/A: an assignment-window flag toggle must never make a
+        // released reservation silently occupied again.
+        if (!this.assignmentWindowEnabled()
+          && (definition.command === 'ACCEPT_ASSIGNMENT'
+            || definition.command === 'START')) {
+          await this.assertLegacyReleasedReclaimAvailable(
+            tx, actor.organizationId, job,
+          );
+        }
         if (definition.command === 'CANCEL') {
           assertFollowUpCancelContinuity(job, definition.cancelContinuity ?? null, requestTime);
         }
@@ -7467,6 +7736,7 @@ export class JobCardService {
             || definition.command === 'RELEASE_ASSIGNMENT')) {
           const reasonCode = definition.assignmentReason?.code ?? null;
           const reasonText = definition.assignmentReason?.text ?? null;
+          const suggestedSolution = definition.assignmentReason?.suggestedSolution ?? null;
           const closeState = definition.command === 'ACCEPT_ASSIGNMENT'
             ? 'ACCEPTED' as const
             : definition.command === 'DECLINE_ASSIGNMENT'
@@ -7482,6 +7752,9 @@ export class JobCardService {
             closedBy: actor.id,
             closeReason: closeState === 'ACCEPTED' ? null : reasonCode,
             closeText: closeState === 'ACCEPTED' ? null : reasonText,
+            // RESCUE-002: the typed suggestion lives on the answer that closed
+            // the offer; it never fabricates one for a legacy client.
+            suggestedSolution: closeState === 'ACCEPTED' ? null : suggestedSolution,
             // JOB-012: the proposal lives on the answer that closed the offer.
             proposedScheduledAt: closeState === 'ACCEPTED'
               ? null
@@ -7500,6 +7773,9 @@ export class JobCardService {
                 offerId: lifecycleAssignmentOffer.id,
                 reasonCode,
                 reasonText,
+                ...(suggestedSolution === null
+                  ? {}
+                  : { suggestedSolution }),
                 ...(assignmentProposal === null
                   ? {}
                   : { proposedScheduledAt: assignmentProposal.startsAt.toISOString() }),
@@ -7829,6 +8105,12 @@ export class JobCardService {
           const mayScheduleFollowUp = definition.command === 'SUBMIT_FOR_APPROVAL'
             || definition.command === 'APPROVE';
           const mayReschedule = definition.cancelContinuity?.decision === 'RESCHEDULE';
+          // RESCUE-004/A: a legacy (window-off) ACCEPT/START can make a
+          // released job occupy its original interval again, so the assignee
+          // joins the users-first lock set exactly like a reschedule.
+          const mayReclaimReleasedSlot = !this.assignmentWindowEnabled()
+            && (definition.command === 'ACCEPT_ASSIGNMENT'
+              || definition.command === 'START');
           // The transition note's author snapshot is a users-row lock taken
           // further down, under the JobCard lock. Its id is known here, so it
           // joins the same sorted users-first lock set as the scheduling ids.
@@ -7837,13 +8119,13 @@ export class JobCardService {
           const userIds: Array<string | null | undefined> = [
             ...(mayWriteTransitionNote ? [actor.id] : []),
           ];
-          if (mayReschedule || mayScheduleFollowUp) {
+          if (mayReschedule || mayScheduleFollowUp || mayReclaimReleasedSlot) {
             // One unlocked snapshot decides which users to lock; the finalize
             // transaction re-checks it under the JobCard lock.
             const jobSnapshot = await tx.getJob(actor.organizationId, jobCardId);
             if (!jobSnapshot) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
             lockedJobSnapshot = jobSnapshot;
-            if (mayReschedule) {
+            if (mayReschedule || mayReclaimReleasedSlot) {
               userIds.push(jobSnapshot.assignedTo);
             }
             if (mayScheduleFollowUp) {
@@ -9057,6 +9339,12 @@ export class JobCardService {
     input: AvailableSlotsInput,
   ): Promise<AvailableSlotsResponse> {
     assertCreateAssignmentRequest(actor, input.assignedTo);
+    // The additive version precondition is only meaningful against a concrete
+    // JobCard anchor; the HTTP parser enforces the same rule.
+    if (input.expectedJobVersion !== undefined
+      && (input.jobCardId === null || input.jobCardId === undefined)) {
+      throw validation('expectedJobVersion');
+    }
     const startsAt = new Date(isoInstant(input.scheduledAt, 'scheduledAt'));
     const canonicalEnd = canonicalScheduledEnd(input.type, input.scheduledAt);
     if (canonicalEnd === null) throw validation('scheduledAt');
@@ -9086,6 +9374,9 @@ export class JobCardService {
   ): Promise<AvailableSlotsResponse> {
     let excludeJobId: string | undefined;
     let effectiveEndsAt = endsAt;
+    // Set only when the request supplied an additive version precondition, so
+    // the legacy no-precondition receipt keeps exactly `{ slots }`.
+    let versionedJobVersion: number | undefined;
     if (input.jobCardId !== null && input.jobCardId !== undefined) {
       const job = await tx.getJob(actor.organizationId, input.jobCardId);
       if (!job
@@ -9101,6 +9392,9 @@ export class JobCardService {
         throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
       }
       excludeJobId = job.id;
+      // The version precondition and the persisted duration both come from
+      // this one JobCard read in this transaction; no second snapshot is used.
+      if (input.expectedJobVersion !== undefined) versionedJobVersion = job.version;
       const persistedDurationMs = persistedScheduledDurationMs(
         job.scheduledAt,
         job.scheduledEndsAt,
@@ -9116,6 +9410,16 @@ export class JobCardService {
     if (!(await tx.customerExists(actor.organizationId, input.customerId))) {
       throw new AppError('CUSTOMER_NOT_FOUND', 404, 'Müşteri bulunamadı.');
     }
+    // Eligibility and concealment keep their existing precedence: only a
+    // reachable, editable job with an eligible assignee can reach this check.
+    if (input.expectedJobVersion !== undefined
+      && versionedJobVersion !== input.expectedJobVersion) {
+      throw new AppError(
+        'VERSION_CONFLICT',
+        409,
+        'JobCard başka bir işlem tarafından güncellendi.',
+      );
+    }
 
     const timezone = await tx.getOrganizationTimezone(actor.organizationId);
     const candidates = generateAvailableSlotCandidates({
@@ -9125,7 +9429,11 @@ export class JobCardService {
       horizonDays: FOLLOW_UP_SEARCH_HORIZON_DAYS,
       notBefore: this.now(),
     });
-    if (candidates.length === 0) return { slots: [] };
+    if (candidates.length === 0) {
+      return versionedJobVersion === undefined
+        ? { slots: [] }
+        : { slots: [], jobVersion: versionedJobVersion };
+    }
 
     const lastCandidate = candidates[candidates.length - 1]!;
     const assigneeIntervals = await tx.listAssigneeCalendarIntervals(
@@ -9142,12 +9450,13 @@ export class JobCardService {
         endsAt: new Date(interval.endsAt),
       })),
     );
-    return {
-      slots: available.map((slot) => ({
-        startsAt: slot.startsAt.toISOString(),
-        endsAt: slot.endsAt.toISOString(),
-      })),
-    };
+    const slots = available.map((slot) => ({
+      startsAt: slot.startsAt.toISOString(),
+      endsAt: slot.endsAt.toISOString(),
+    }));
+    return versionedJobVersion === undefined
+      ? { slots }
+      : { slots, jobVersion: versionedJobVersion };
   }
 
   private async previewInTransaction(
@@ -9386,6 +9695,13 @@ export class JobCardService {
         proposedBy: persisted.proposer,
       };
     }
+    // JOB-010 release 2b: latest offer, EXPIRED at read time once its
+    // deadline passed. RESCUE-004/D1 derives the top-level timing facts from
+    // this same role-filtered view, so a hidden answer cannot leak through
+    // them.
+    const assignmentOffer = this.presentAssignmentOffer(
+      persisted.assignmentOffer, evaluatedAt, persisted, actor,
+    );
     return {
       ...job,
       workflowContext: {
@@ -9442,9 +9758,8 @@ export class JobCardService {
         },
       // JOB-010 release 2b: latest offer, EXPIRED at read time once its
       // deadline passed.
-      assignmentOffer: this.presentAssignmentOffer(
-        persisted.assignmentOffer, evaluatedAt, persisted,
-      ),
+      assignmentOffer,
+      recoveryTiming: deriveRecoveryTiming(job, assignmentOffer, evaluatedAt),
     };
   }
 

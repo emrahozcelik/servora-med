@@ -50,4 +50,82 @@ describe('parseAvailableSlotsInput', () => {
       scheduledEndsAt: undefined,
     });
   });
+
+  it('keeps the legacy no-precondition request free of the additive field', () => {
+    const parsed = parseAvailableSlotsInput({
+      type: 'PRODUCT_DELIVERY',
+      customerId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      assignedTo: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      scheduledAt: '2026-08-16T10:00:00.000Z',
+      jobCardId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    });
+
+    expect(parsed).toEqual({
+      type: 'PRODUCT_DELIVERY',
+      customerId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      assignedTo: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      scheduledAt: '2026-08-16T10:00:00.000Z',
+      scheduledEndsAt: undefined,
+      jobCardId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    });
+    expect(parsed).not.toHaveProperty('expectedJobVersion');
+  });
+
+  it('normalizes an optional positive safe-integer expectedJobVersion with a job anchor', () => {
+    expect(parseAvailableSlotsInput({
+      type: 'PRODUCT_DELIVERY',
+      customerId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      assignedTo: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      scheduledAt: '2026-08-16T10:00:00.000Z',
+      jobCardId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      expectedJobVersion: 7,
+    })).toEqual({
+      type: 'PRODUCT_DELIVERY',
+      customerId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      assignedTo: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      scheduledAt: '2026-08-16T10:00:00.000Z',
+      scheduledEndsAt: undefined,
+      jobCardId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      expectedJobVersion: 7,
+    });
+  });
+
+  it('requires a non-null jobCardId when expectedJobVersion is present', () => {
+    const base = {
+      type: 'PRODUCT_DELIVERY',
+      customerId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      assignedTo: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      scheduledAt: '2026-08-16T10:00:00.000Z',
+      expectedJobVersion: 7,
+    };
+    expect(() => parseAvailableSlotsInput(base)).toThrow();
+    expect(() => parseAvailableSlotsInput({ ...base, jobCardId: null })).toThrow();
+    expect(() => parseAvailableSlotsInput({
+      ...base,
+      jobCardId: 'not-a-uuid',
+    })).toThrow();
+  });
+
+  it('rejects every non-positive-safe-integer expectedJobVersion', () => {
+    const base = {
+      type: 'PRODUCT_DELIVERY',
+      customerId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      assignedTo: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      scheduledAt: '2026-08-16T10:00:00.000Z',
+      jobCardId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    };
+    for (const expectedJobVersion of [
+      0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY,
+      Number.MAX_SAFE_INTEGER + 1, '7', null, true,
+    ]) {
+      expect(
+        () => parseAvailableSlotsInput({ ...base, expectedJobVersion }),
+        String(expectedJobVersion),
+      ).toThrow();
+    }
+    expect(parseAvailableSlotsInput({
+      ...base,
+      expectedJobVersion: Number.MAX_SAFE_INTEGER,
+    })).toMatchObject({ expectedJobVersion: Number.MAX_SAFE_INTEGER });
+  });
 });

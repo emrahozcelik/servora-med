@@ -1,0 +1,23 @@
+RESCUE-004/D1 P2 AppShell acceptance summary
+source=9ecc090f0d4f558d02575efd6df15125873a68bf
+completed=true
+issues=[]
+browser=140.0.7339.186
+fixedClock=2026-11-26T11:00:00.000Z
+timezone=Europe/Istanbul
+samples=7
+keepTimeMatrix=7
+slotComparisonMatrix=7
+recoveryTimingD1=11/11
+  contradictoryFutureClockValid=true
+  contradictoryPastClockExpiredAndEndReached=true
+  startReachedVerifiedWithoutClaimingStarted=true
+  unknownLegacyMatrixChecked=true
+  proposal409AfterFreshReadAndReloadVerified=true
+  openReloadPendingBlockedAndExpiredInvalidatedWithExplicitChoice=true
+  unknownManualRefreshPreservedDraftToValidAndAccepted=true
+  monotonicNewerExpiredBeatOlderValidOnOpen=true
+  rejectedOlderReplyLeftCanonicalErrorAndLastVerifiedSnapshot=true
+  rejectedOlderReplyRetrySettledCurrentExpiredWithoutAccept=true
+  openingCanonicalErrorBlockedAndRetriedToValid=true
+matrix=small-mobile 320x800 drawer=320; phone 390x844 drawer=390; tablet 768x1024 drawer=480; desktop 1440x900 drawer=896; text-200 390x844 drawer=390; reflow-400-equivalent 320x225 drawer=320; reduced-motion 390x844 drawer=390

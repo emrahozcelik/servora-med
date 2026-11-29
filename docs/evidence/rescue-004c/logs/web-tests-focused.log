@@ -1,0 +1,9 @@
+
+ RUN  v4.1.12 /Users/emrah/Documents/Codex/2026-11-27/ba-lant-l-i-ak-lar/work/fleet-connected-ui/worktrees/20261129-103135-deepseek-b578/web
+
+
+ Test Files  8 passed (8)
+      Tests  93 passed (93)
+   Start at  07:42:52
+   Duration  4.26s (transform 3.33s, setup 178ms, import 11.13s, tests 7.14s, environment 4.85s)
+

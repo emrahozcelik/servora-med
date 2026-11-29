@@ -8,7 +8,9 @@ import { ResultState } from '../ui/antd/ResultState';
 import { ResponsiveFormDrawer } from '../ui/antd/ResponsiveFormDrawer';
 import { ServoraListPagination } from '../ui/antd/ServoraPagination';
 import { DEFAULT_LIST_PAGE_SIZE, lastListPageOffset } from '../ui/pagination';
+import { SignalGlyph } from '../ui/signal-icons';
 import { focusScheduleEditor } from './AssignmentOffer';
+import type { RenderAssignmentTransfer } from './AssignmentTransferForm';
 import {
   changeRequestReasonLabel,
   changeRequestResolutionLabel,
@@ -288,7 +290,11 @@ export function ManagementChangeRequestPanel({
   job,
   disabled = false,
   onChanged,
+  onCommitted,
+  onActionStart,
+  onRefresh,
   onReassign,
+  renderTransferAction,
   canSetNewTime = true,
   onCancel,
   loadLinkedJobs = listJobCards,
@@ -297,10 +303,21 @@ export function ManagementChangeRequestPanel({
   disabled?: boolean;
   onChanged?: () => void;
   /**
+   * UI-FEEDBACK/B: the page owns the committed receipt so it survives this
+   * panel unmounting. When provided, the panel never renders its own success
+   * status line.
+   */
+  onCommitted?: (receipt: string) => Promise<void>;
+  /** Clears the previous page receipt when a new decision starts. */
+  onActionStart?: () => void;
+  /** Serialized canonical reload after a failed or conflicting decision. */
+  onRefresh?: () => Promise<unknown>;
+  /**
    * Opens the existing record-edit reassignment form. Purpose-bound so this
    * guidance never grows a second assignee form of its own.
    */
   onReassign?: (trigger: HTMLButtonElement) => void;
+  renderTransferAction?: RenderAssignmentTransfer;
   /** False when this viewer has no planned-time editor on the page. */
   canSetNewTime?: boolean;
   /** Opens the existing cancel command dialog; never a second cancel form. */
@@ -322,12 +339,22 @@ export function ManagementChangeRequestPanel({
   const [resolved, setResolved] = useState<ChangeRequestResolution | null>(null);
   const [alreadyClosed, setAlreadyClosed] = useState(false);
   const closureTriggerRef = useRef<HTMLButtonElement>(null);
+  const rejectionNoteRef = useRef<HTMLTextAreaElement>(null);
+  const linkedJobRef = useRef<HTMLSelectElement>(null);
+
+  useEffect(() => {
+    if (formError) (rejectionNoteRef.current ?? linkedJobRef.current)?.focus();
+  }, [formError]);
 
   const requestId = request?.id ?? null;
   // The (job, request) the panel is answering. An async closure that settles
-  // after the reader moved on must not write its outcome onto another one.
-  const activeKey = useRef('');
-  activeKey.current = `${job.id}:${requestId ?? ''}`;
+  // after the reader moved on must not write its outcome onto another one, but
+  // a request that our own decision just closed (id becomes null on the
+  // refreshed card) is still the same record and must keep its receipt.
+  const latestTarget = useRef<{ jobId: string; requestId: string | null }>({
+    jobId: job.id, requestId,
+  });
+  latestTarget.current = { jobId: job.id, requestId };
   const outcomeRef = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
@@ -438,12 +465,21 @@ export function ManagementChangeRequestPanel({
     ? null
     : CLOSURE_ACTIONS.find((entry) => entry.resolution === dialog)?.label ?? null;
 
+  async function refreshAfterFailure() {
+    if (onRefresh !== undefined) {
+      await onRefresh();
+      return;
+    }
+    onChanged?.();
+  }
+
   async function submitResolution(
     resolution: ChangeRequestResolution,
     extra: { note?: string; linkedJobCardId?: string } = {},
   ) {
     if (request === null || locked) return;
-    const key = activeKey.current;
+    const operation = { jobId: job.id, requestId: request.id };
+    onActionStart?.();
     setPending(resolution);
     setMutationError('');
     try {
@@ -452,16 +488,26 @@ export function ManagementChangeRequestPanel({
         resolution,
         ...extra,
       });
-      if (activeKey.current !== key) return;
-      setResolved(resolution);
+      const currentTarget = latestTarget.current;
+      const stillSameRecord = currentTarget.jobId === operation.jobId
+        && (currentTarget.requestId === null || currentTarget.requestId === operation.requestId);
+      if (!stillSameRecord) return;
+      const receipt = resolution === 'REJECTED'
+        ? 'Öneri reddedildi. İş bilgileri değişmedi.'
+        : `Öneri kapatıldı: ${changeRequestResolutionLabel(resolution)}. İş bilgileri değişmedi.`;
+      if (onCommitted === undefined) setResolved(resolution);
       setAlreadyClosed(false);
       setDialog(null);
       setNote('');
       setLinkedJobCardId('');
       setFormError('');
-      onChanged?.();
+      if (onCommitted !== undefined) await onCommitted(receipt);
+      else onChanged?.();
     } catch (caught) {
-      if (activeKey.current !== key) return;
+      const currentTarget = latestTarget.current;
+      const stillSameRecord = currentTarget.jobId === operation.jobId
+        && (currentTarget.requestId === null || currentTarget.requestId === operation.requestId);
+      if (!stillSameRecord) return;
       if (caught instanceof ApiError && caught.code === 'CHANGE_REQUEST_NOT_OPEN') {
         // Another manager closed it meanwhile: refresh the card and say so
         // instead of leaving the drawer open on a request that no longer is.
@@ -472,7 +518,7 @@ export function ManagementChangeRequestPanel({
         setLinkedJobCardId('');
         setFormError('');
         setMutationError('');
-        onChanged?.();
+        await refreshAfterFailure();
         return;
       }
       setMutationError(caught instanceof ApiError ? caught.message : 'Öneri karara bağlanamadı.');
@@ -541,7 +587,7 @@ export function ManagementChangeRequestPanel({
             Sorumlu personel değişti; öneriyi kapatmayı unutmayın.
           </p>
         )}
-        {guidanceActions.length > 0 && (
+        {(guidanceActions.length > 0 || renderTransferAction) && (
           <>
             <p className="change-request-guidance-label"><strong>Ne yapabilirsiniz</strong></p>
             <div className="review-buttons change-request-guidance-actions">
@@ -559,6 +605,7 @@ export function ManagementChangeRequestPanel({
                   {action.label}
                 </button>
               ))}
+              {renderTransferAction?.({ disabled: locked, primary: guidanceActions.length === 0 })}
             </div>
           </>
         )}
@@ -590,7 +637,7 @@ export function ManagementChangeRequestPanel({
             </div>
           </div>
         )}
-        {resolved !== null && (
+        {resolved !== null && onCommitted === undefined && (
           <p role="status" data-change-request-resolved={resolved}>
             Öneri kapatıldı: {changeRequestResolutionLabel(resolved)}
           </p>
@@ -603,27 +650,25 @@ export function ManagementChangeRequestPanel({
 
       <ResponsiveFormDrawer
         open={dialog !== null && dialogLabel !== null}
-        title={`Öneriyi kapat: ${dialogLabel ?? ''}`}
+        title={dialogLabel ?? ''}
         onDismiss={closeDialog}
         returnFocusRef={closureTriggerRef}
         dismissDisabled={pending !== null}
       >
         {dialog !== null && dialogLabel !== null && (
           <form className="change-request-form" onSubmit={submitClosure} noValidate>
-            <p data-change-request-closure-outcome={dialog}>
-              <strong>{dialogLabel}</strong>
-            </p>
             <p>{CLOSURE_CONFIRMATION}</p>
             {dialog === 'REJECTED' && (
               <div className="field-group">
                 <label htmlFor="change-request-reject-note">Açıklama</label>
                 <textarea
                   id="change-request-reject-note"
+                  ref={rejectionNoteRef}
                   rows={4}
                   value={note}
                   disabled={pending !== null}
                   required
-                  aria-invalid={formError ? true : undefined}
+                  aria-invalid={Boolean(formError)}
                   aria-describedby={formError
                     ? 'change-request-reject-help change-request-closure-error'
                     : 'change-request-reject-help'}
@@ -654,10 +699,11 @@ export function ManagementChangeRequestPanel({
                   <>
                     <select
                       id="change-request-linked-job"
+                      ref={linkedJobRef}
                       value={linkedJobCardId}
                       disabled={pending !== null}
                       required
-                      aria-invalid={formError ? true : undefined}
+                      aria-invalid={Boolean(formError)}
                       aria-describedby={formError
                         ? 'change-request-linked-job-help change-request-closure-error'
                         : 'change-request-linked-job-help'}
@@ -681,14 +727,23 @@ export function ManagementChangeRequestPanel({
               </div>
             )}
             {formError && (
-              <p className="field-error" id="change-request-closure-error" role="alert">{formError}</p>
+              <p className="field-error" id="change-request-closure-error" role="alert">
+                <SignalGlyph name="exclamation" className="detail-feedback-icon" size={16} />
+                {formError}
+              </p>
             )}
-            {mutationError && <p className="field-error" role="alert">{mutationError}</p>}
+            {mutationError && (
+              <p className="field-error" role="alert">
+                <SignalGlyph name="exclamation" className="detail-feedback-icon" size={16} />
+                {mutationError}
+              </p>
+            )}
             <div className="review-buttons">
               <button className="secondary-button" type="button" disabled={pending !== null} onClick={closeDialog}>
                 Vazgeç
               </button>
               <button className="primary-button compact-button" type="submit" disabled={pending !== null}>
+                {pending !== null && <SignalGlyph name="clock" className="detail-feedback-icon" size={16} />}
                 {pending !== null ? 'Kaydediliyor…' : 'Öneriyi kapat'}
               </button>
             </div>
@@ -706,8 +761,12 @@ export function ChangeRequestSection({
   disabled = false,
   openRequestSignal,
   onChanged,
+  onCommitted,
+  onActionStart,
+  onRefresh,
   canSetNewTime = true,
   onReassign,
+  renderTransferAction,
   onCancel,
 }: {
   job: JobCard;
@@ -715,10 +774,17 @@ export function ChangeRequestSection({
   disabled?: boolean;
   openRequestSignal?: number;
   onChanged?: () => void;
+  /** UI-FEEDBACK/B: page-owned committed receipt for the management decision. */
+  onCommitted?: (receipt: string) => Promise<void>;
+  /** Clears the previous page receipt when a new decision starts. */
+  onActionStart?: () => void;
+  /** Serialized canonical reload after a failed management decision. */
+  onRefresh?: () => Promise<unknown>;
   /** False when this viewer has no planned-time editor on the page. */
   canSetNewTime?: boolean;
   /** Opens the existing reassignment form (management guidance only). */
   onReassign?: (trigger: HTMLButtonElement) => void;
+  renderTransferAction?: RenderAssignmentTransfer;
   /** Opens the existing cancel command dialog (management guidance only). */
   onCancel?: (trigger: HTMLButtonElement) => void;
 }) {
@@ -728,8 +794,12 @@ export function ChangeRequestSection({
         job={job}
         disabled={disabled}
         onChanged={onChanged}
+        onCommitted={onCommitted}
+        onActionStart={onActionStart}
+        onRefresh={onRefresh}
         canSetNewTime={canSetNewTime}
         onReassign={onReassign}
+        renderTransferAction={renderTransferAction}
         onCancel={onCancel}
       />
     );

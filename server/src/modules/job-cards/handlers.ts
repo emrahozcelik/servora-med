@@ -170,7 +170,9 @@ const LIFECYCLE_FIELDS = ['clientActionId', 'expectedVersion'] as const;
 // JOB-010 release 2b: Staff decline/release answers and the management re-offer.
 const ASSIGNMENT_DECISION_FIELDS = [
   'clientActionId', 'expectedVersion', 'reasonCode', 'reasonText',
-  // JOB-012: the alternative time a schedule-conflict answer proposes.
+  // RESCUE-002: the typed solution the answer proposes to management.
+  'suggestedSolution',
+  // JOB-012: the alternative time a RESCHEDULE_SELF answer proposes.
   'proposedScheduledAt',
 ] as const;
 const ASSIGNMENT_REOFFER_FIELDS = [
@@ -361,6 +363,12 @@ export function createJobCardHandlers(service: JobCardService) {
       ),
     listAssignmentOffersNeedingAction: async (request: FastifyRequest) =>
       service.listAssignmentOffersNeedingAction(actor(request), page(request.query, 25)),
+    // RESCUE-004/B: fixed-appointment candidate preview shares the same
+    // bounded pagination contract (limit/offset, default 25).
+    listRecoveryStaffCandidates: async (request: FastifyRequest<{ Params: Params }>) =>
+      service.listRecoveryStaffCandidates(
+        actor(request), uuidString(request.params.id, 'jobCardId'), page(request.query, 25),
+      ),
     // OVR-6 §6.2: the management unaccepted past-start list shares the
     // needs-action pagination contract (limit/offset, default 25).
     listUnacceptedPastStart: async (request: FastifyRequest) =>
