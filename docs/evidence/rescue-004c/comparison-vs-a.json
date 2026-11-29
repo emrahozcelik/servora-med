@@ -1,7 +1,7 @@
 {
   "baselineSource": "d2bc099d4bd3131228f951d54e425ac24e75d9be",
-  "candidateSource": "1d6890a59eeb46c395759280f554326340468da6",
-  "comparedAt": "2026-11-29T05:47:49.095Z",
+  "candidateSource": "44d0a921ab33e5c25bdf24f42bce59ee98652fd1",
+  "comparedAt": "2026-11-29T07:41:55.420Z",
   "comparisons": [
     {
       "name": "small-mobile",
@@ -17,7 +17,7 @@
         "transferScrollOverflow": false
       },
       "candidateB": {
-        "source": "1d6890a59eeb46c395759280f554326340468da6",
+        "source": "44d0a921ab33e5c25bdf24f42bce59ee98652fd1",
         "documentWidth": 320,
         "pageActionCount": 1,
         "drawerDecisionCount": 6,
@@ -47,7 +47,7 @@
         "transferScrollOverflow": false
       },
       "candidateB": {
-        "source": "1d6890a59eeb46c395759280f554326340468da6",
+        "source": "44d0a921ab33e5c25bdf24f42bce59ee98652fd1",
         "documentWidth": 390,
         "pageActionCount": 1,
         "drawerDecisionCount": 6,
@@ -77,7 +77,7 @@
         "transferScrollOverflow": false
       },
       "candidateB": {
-        "source": "1d6890a59eeb46c395759280f554326340468da6",
+        "source": "44d0a921ab33e5c25bdf24f42bce59ee98652fd1",
         "documentWidth": 768,
         "pageActionCount": 1,
         "drawerDecisionCount": 6,
@@ -107,7 +107,7 @@
         "transferScrollOverflow": false
       },
       "candidateB": {
-        "source": "1d6890a59eeb46c395759280f554326340468da6",
+        "source": "44d0a921ab33e5c25bdf24f42bce59ee98652fd1",
         "documentWidth": 1440,
         "pageActionCount": 1,
         "drawerDecisionCount": 6,
@@ -137,7 +137,7 @@
         "transferScrollOverflow": false
       },
       "candidateB": {
-        "source": "1d6890a59eeb46c395759280f554326340468da6",
+        "source": "44d0a921ab33e5c25bdf24f42bce59ee98652fd1",
         "documentWidth": 390,
         "pageActionCount": 1,
         "drawerDecisionCount": 6,
@@ -167,7 +167,7 @@
         "transferScrollOverflow": false
       },
       "candidateB": {
-        "source": "1d6890a59eeb46c395759280f554326340468da6",
+        "source": "44d0a921ab33e5c25bdf24f42bce59ee98652fd1",
         "documentWidth": 320,
         "pageActionCount": 1,
         "drawerDecisionCount": 6,
@@ -197,7 +197,7 @@
         "transferScrollOverflow": false
       },
       "candidateB": {
-        "source": "1d6890a59eeb46c395759280f554326340468da6",
+        "source": "44d0a921ab33e5c25bdf24f42bce59ee98652fd1",
         "documentWidth": 390,
         "pageActionCount": 1,
         "drawerDecisionCount": 6,
