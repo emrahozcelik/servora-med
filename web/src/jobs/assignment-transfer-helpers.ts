@@ -1,12 +1,13 @@
 import { ApiError } from '../services/api';
 import type { StaffProfile } from '../services/people-api';
+import { formatWheelDisplay } from '../ui/wheel-datetime';
 import { assignmentWindowErrorMessage } from './assignment-window-errors';
 import type {
   AssignmentOffer,
   AssignmentOfferState,
   JobCard,
 } from './jobs-api';
-import { CANONICAL_DURATION_MINUTES } from './scheduling';
+import { CANONICAL_DURATION_MINUTES, isoInstantToLocalDateTime } from './scheduling';
 
 /**
  * Closed offers that leave the next move with management. A planned window
@@ -52,6 +53,24 @@ export function formatProposedInterval(start: string, end: string | null): strin
   const from = proposalTimeFormatter.format(new Date(start));
   if (end === null) return `${date} ${from}`;
   return `${date} ${from}–${proposalTimeFormatter.format(new Date(end))}`;
+}
+
+const slotClockFormatter = new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' });
+
+/** Format a canonical ISO interval using the shared wheel date/clock display. */
+export function formatScheduledSlotRange(startsAt: string, endsAt: string | null): string {
+  const startDisplay = formatWheelDisplay('datetime', isoInstantToLocalDateTime(startsAt));
+  if (!endsAt) return startDisplay;
+  const start = new Date(startsAt);
+  const end = new Date(endsAt);
+  const sameDay =
+    start.getFullYear() === end.getFullYear()
+    && start.getMonth() === end.getMonth()
+    && start.getDate() === end.getDate();
+  const endDisplay = sameDay
+    ? slotClockFormatter.format(end)
+    : formatWheelDisplay('datetime', isoInstantToLocalDateTime(endsAt));
+  return `${startDisplay}–${endDisplay}`;
 }
 
 export function formatRecoveryInstant(value: string): string {

@@ -9337,6 +9337,12 @@ export class JobCardService {
     input: AvailableSlotsInput,
   ): Promise<AvailableSlotsResponse> {
     assertCreateAssignmentRequest(actor, input.assignedTo);
+    // The additive version precondition is only meaningful against a concrete
+    // JobCard anchor; the HTTP parser enforces the same rule.
+    if (input.expectedJobVersion !== undefined
+      && (input.jobCardId === null || input.jobCardId === undefined)) {
+      throw validation('expectedJobVersion');
+    }
     const startsAt = new Date(isoInstant(input.scheduledAt, 'scheduledAt'));
     const canonicalEnd = canonicalScheduledEnd(input.type, input.scheduledAt);
     if (canonicalEnd === null) throw validation('scheduledAt');
@@ -9366,6 +9372,9 @@ export class JobCardService {
   ): Promise<AvailableSlotsResponse> {
     let excludeJobId: string | undefined;
     let effectiveEndsAt = endsAt;
+    // Set only when the request supplied an additive version precondition, so
+    // the legacy no-precondition receipt keeps exactly `{ slots }`.
+    let versionedJobVersion: number | undefined;
     if (input.jobCardId !== null && input.jobCardId !== undefined) {
       const job = await tx.getJob(actor.organizationId, input.jobCardId);
       if (!job
@@ -9381,6 +9390,9 @@ export class JobCardService {
         throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
       }
       excludeJobId = job.id;
+      // The version precondition and the persisted duration both come from
+      // this one JobCard read in this transaction; no second snapshot is used.
+      if (input.expectedJobVersion !== undefined) versionedJobVersion = job.version;
       const persistedDurationMs = persistedScheduledDurationMs(
         job.scheduledAt,
         job.scheduledEndsAt,
@@ -9396,6 +9408,16 @@ export class JobCardService {
     if (!(await tx.customerExists(actor.organizationId, input.customerId))) {
       throw new AppError('CUSTOMER_NOT_FOUND', 404, 'Müşteri bulunamadı.');
     }
+    // Eligibility and concealment keep their existing precedence: only a
+    // reachable, editable job with an eligible assignee can reach this check.
+    if (input.expectedJobVersion !== undefined
+      && versionedJobVersion !== input.expectedJobVersion) {
+      throw new AppError(
+        'VERSION_CONFLICT',
+        409,
+        'JobCard başka bir işlem tarafından güncellendi.',
+      );
+    }
 
     const timezone = await tx.getOrganizationTimezone(actor.organizationId);
     const candidates = generateAvailableSlotCandidates({
@@ -9405,7 +9427,11 @@ export class JobCardService {
       horizonDays: FOLLOW_UP_SEARCH_HORIZON_DAYS,
       notBefore: this.now(),
     });
-    if (candidates.length === 0) return { slots: [] };
+    if (candidates.length === 0) {
+      return versionedJobVersion === undefined
+        ? { slots: [] }
+        : { slots: [], jobVersion: versionedJobVersion };
+    }
 
     const lastCandidate = candidates[candidates.length - 1]!;
     const assigneeIntervals = await tx.listAssigneeCalendarIntervals(
@@ -9422,12 +9448,13 @@ export class JobCardService {
         endsAt: new Date(interval.endsAt),
       })),
     );
-    return {
-      slots: available.map((slot) => ({
-        startsAt: slot.startsAt.toISOString(),
-        endsAt: slot.endsAt.toISOString(),
-      })),
-    };
+    const slots = available.map((slot) => ({
+      startsAt: slot.startsAt.toISOString(),
+      endsAt: slot.endsAt.toISOString(),
+    }));
+    return versionedJobVersion === undefined
+      ? { slots }
+      : { slots, jobVersion: versionedJobVersion };
   }
 
   private async previewInTransaction(

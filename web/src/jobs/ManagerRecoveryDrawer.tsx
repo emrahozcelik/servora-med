@@ -10,7 +10,7 @@ import { ResponsiveFormDrawer } from '../ui/antd/ResponsiveFormDrawer';
 import { counterState } from '../ui/counter-policy';
 import { SignalGlyph } from '../ui/signal-icons';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
-import { formatWheelDisplay } from '../ui/wheel-datetime';
+import { formatWheelDisplay, parseWheelValue } from '../ui/wheel-datetime';
 import { apiFieldError } from './api-field-error';
 import { assignmentWindowErrorMessage } from './assignment-window-errors';
 import {
@@ -18,12 +18,14 @@ import {
   filterEligibleTransferStaff,
   formatProposedInterval,
   formatRecoveryInstant,
+  formatScheduledSlotRange,
   hasManagementRecoveryOffer,
   plannedIntervalDurationMinutes,
   proposalAcceptErrorMessage,
   recoveryOfferHeadline,
 } from './assignment-transfer-helpers';
 import { AvailableSlotsNotice } from './AvailableSlotsNotice';
+import { StaffSlotComparison } from './StaffSlotComparison';
 import { CustomerSearchSelect } from './CustomerSearchSelect';
 import {
   EMPTY_FOLLOW_UP_CANCEL_CONTINUITY,
@@ -78,7 +80,10 @@ import {
   isoInstantToLocalDateTime,
   localDateTimeToIso,
 } from './scheduling';
-import { useAvailableSlotSearch } from './useAvailableSlotSearch';
+import {
+  useAvailableSlotSearch,
+  type AvailableSlotSearchScope,
+} from './useAvailableSlotSearch';
 
 type DrawerPanel =
   | 'closed'
@@ -102,6 +107,16 @@ type CandidateLoadState =
       loadingMore: boolean;
       loadMoreError: string | null;
     };
+type ComparisonConflictSnapshot = {
+  jobCardId: string;
+  jobVersion: number;
+  anchorLocal: string;
+  anchorIso: string;
+  currentStaffId: string;
+  currentStaffName: string;
+  selectedStaffId: string;
+  selectedStaffName: string;
+};
 
 const CANDIDATE_PAGE_SIZE = 25;
 
@@ -134,6 +149,24 @@ function isCandidateResponseFresh(
   return true;
 }
 
+/**
+ * A settled result may only preserve an earlier shared anchor when it was
+ * produced by the currently requested search scope. The server-confirmed
+ * version is compared separately; the request's own version label may still be
+ * null for a versioned comparison.
+ */
+function isSameSlotSearchRequest(
+  left: AvailableSlotSearchScope,
+  right: AvailableSlotSearchScope,
+): boolean {
+  return left.type === right.type
+    && left.customerId === right.customerId
+    && left.assignedTo === right.assignedTo
+    && left.jobCardId === right.jobCardId
+    && left.scheduledStartLocal === right.scheduledStartLocal
+    && left.scheduledAt === right.scheduledAt;
+}
+
 function isSelectUserInvalid(element: HTMLSelectElement, interacted: boolean): boolean {
   try {
     if (element.matches(':user-invalid')) return true;
@@ -164,21 +197,10 @@ const STALE_MESSAGE =
 
 function formatContextSchedule(job: JobCard): string {
   if (!job.scheduledAt) return 'Planlanmadı';
-  const startDisplay = formatWheelDisplay('datetime', isoInstantToLocalDateTime(job.scheduledAt));
-  if (!job.scheduledEndsAt) return startDisplay;
-  const start = new Date(job.scheduledAt);
-  const end = new Date(job.scheduledEndsAt);
-  const sameDay =
-    start.getFullYear() === end.getFullYear()
-    && start.getMonth() === end.getMonth()
-    && start.getDate() === end.getDate();
-  const endDisplay = sameDay
-    ? new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' }).format(end)
-    : formatWheelDisplay('datetime', isoInstantToLocalDateTime(job.scheduledEndsAt));
-  const minutes = Math.round((end.valueOf() - start.valueOf()) / 60_000);
-  return minutes > 0
-    ? `${startDisplay}–${endDisplay} (${minutes} dk)`
-    : `${startDisplay}–${endDisplay}`;
+  const range = formatScheduledSlotRange(job.scheduledAt, job.scheduledEndsAt ?? null);
+  if (!job.scheduledEndsAt) return range;
+  const minutes = Math.round((Date.parse(job.scheduledEndsAt) - Date.parse(job.scheduledAt)) / 60_000);
+  return minutes > 0 ? `${range} (${minutes} dk)` : range;
 }
 
 function resolveFollowUpCancelContinuity(
@@ -322,6 +344,7 @@ export function ManagerRecoveryDrawer({
   const [submitError, setSubmitError] = useState('');
   const [validationFocusTick, setValidationFocusTick] = useState(0);
   const [refreshRequired, setRefreshRequired] = useState(false);
+  const [comparisonConflict, setComparisonConflict] = useState<ComparisonConflictSnapshot | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [pending, setPending] = useState(false);
 
@@ -372,6 +395,7 @@ export function ManagerRecoveryDrawer({
   useEffect(() => {
     if (!open) {
       candidateSeqRef.current += 1;
+      setComparisonConflict(null);
       setPanel('closed');
       return;
     }
@@ -430,6 +454,7 @@ export function ManagerRecoveryDrawer({
     setErrors({});
     setSubmitError('');
     setRefreshRequired(false);
+    setComparisonConflict(null);
     intentActionIdRef.current = null;
     setPanel('recovery');
     // Only re-initialize when opening transitions from false -> true.
@@ -709,12 +734,28 @@ export function ManagerRecoveryDrawer({
     ? isoInstantToLocalDateTime(reviewedJob.scheduledAt)
     : '';
 
+  const eligibleStaff = staffLoad.kind === 'ready' ? staffLoad.staff : [];
+  const selectedTransferStaff =
+    selectedDecision === 'REASSIGN_AND_RESCHEDULE' && staffLoad.kind === 'ready'
+      ? eligibleStaff.find((profile) => profile.user.id === transferStaffId) ?? null
+      : null;
+  const validTransferLocal = (() => {
+    const trimmed = transferLocal.trim();
+    if (!trimmed || parseWheelValue('datetime', trimmed) === null) return null;
+    try {
+      return { local: trimmed, iso: localDateTimeToIso(trimmed) };
+    } catch {
+      return null;
+    }
+  })();
+
   const rescheduleSlotSearch = useAvailableSlotSearch({
     type: intervalType ?? 'SALES_MEETING',
     customerId: reviewedJob.customerId,
     assignedTo: reviewedJob.assignedTo,
     scheduledStartLocal: rescheduleLocal,
     jobCardId: reviewedJob.id,
+    jobVersion: reviewedJob.version,
     enabled:
       formOpen
       && selectedDecision === 'RESCHEDULE'
@@ -723,22 +764,122 @@ export function ManagerRecoveryDrawer({
       && !blocked,
   });
 
+  const transferSlotSearchEnabled =
+    formOpen
+    && !blocked
+    && selectedDecision === 'REASSIGN_AND_RESCHEDULE'
+    && intervalType !== null
+    && Boolean(reviewedJob.customerId)
+    && selectedTransferStaff !== null
+    && validTransferLocal !== null;
+
+  const transferComparisonExpectedVersion =
+    reviewedJob.assignedTo
+    && selectedTransferStaff !== null
+    && selectedTransferStaff.user.id !== reviewedJob.assignedTo
+      ? reviewedJob.version
+      : null;
+
   const transferSlotSearch = useAvailableSlotSearch({
     type: intervalType ?? 'SALES_MEETING',
     customerId: reviewedJob.customerId,
-    assignedTo: transferStaffId || null,
-    scheduledStartLocal: transferLocal,
+    assignedTo: selectedTransferStaff?.user.id ?? null,
+    scheduledStartLocal: validTransferLocal?.local ?? '',
     jobCardId: reviewedJob.id,
-    enabled:
-      formOpen
-      && selectedDecision === 'REASSIGN_AND_RESCHEDULE'
-      && intervalType !== null
-      && transferStaffId !== ''
-      && transferLocal !== ''
-      && !blocked,
+    jobVersion: reviewedJob.version,
+    expectedJobVersion: transferComparisonExpectedVersion,
+    enabled: transferSlotSearchEnabled,
   });
 
-  const eligibleStaff = staffLoad.kind === 'ready' ? staffLoad.staff : [];
+  const matchesExistingTransferSlot =
+    transferSlotSearchEnabled
+    && !transferSlotSearch.searching
+    && !transferSlotSearch.versionConflict
+    && selectedTransferStaff !== null
+    && validTransferLocal !== null
+    && transferSlotSearch.resolvedScope !== null
+    && transferSlotSearch.anchor !== null
+    && transferSlotSearch.resolvedScope.assignedTo === selectedTransferStaff.user.id
+    && transferSlotSearch.resolvedScope.jobCardId === reviewedJob.id
+    && transferSlotSearch.resolvedScope.jobVersion === reviewedJob.version
+    && isSameSlotSearchRequest(transferSlotSearch.resolvedScope, transferSlotSearch.anchor)
+    && transferSlotSearch.slots.some((slot) => {
+      try {
+        return isoInstantToLocalDateTime(slot.startsAt) === validTransferLocal.local;
+      } catch {
+        return false;
+      }
+    });
+
+  const comparisonAnchor = (() => {
+    if (!transferSlotSearchEnabled || validTransferLocal === null) return null;
+    if (matchesExistingTransferSlot && transferSlotSearch.anchor) {
+      return {
+        local: transferSlotSearch.anchor.scheduledStartLocal,
+        iso: transferSlotSearch.anchor.scheduledAt,
+      };
+    }
+    return validTransferLocal;
+  })();
+
+  const canCompareTransferSlots =
+    transferSlotSearchEnabled
+    && comparisonAnchor !== null
+    && Boolean(reviewedJob.assignedTo)
+    && selectedTransferStaff !== null
+    && selectedTransferStaff.user.id !== reviewedJob.assignedTo;
+
+  const currentStaffSlotSearch = useAvailableSlotSearch({
+    type: intervalType ?? 'SALES_MEETING',
+    customerId: reviewedJob.customerId,
+    assignedTo: reviewedJob.assignedTo || null,
+    scheduledStartLocal: comparisonAnchor?.local ?? '',
+    jobCardId: reviewedJob.id,
+    jobVersion: reviewedJob.version,
+    expectedJobVersion: canCompareTransferSlots ? reviewedJob.version : null,
+    enabled: canCompareTransferSlots,
+    preserveSlotsWhenAnchorMatches: false,
+  });
+
+  useEffect(() => {
+    if (!formOpen || blocked || selectedDecision !== 'REASSIGN_AND_RESCHEDULE') return;
+    if (!transferSlotSearch.versionConflict && !currentStaffSlotSearch.versionConflict) return;
+    if (
+      comparisonAnchor
+      && selectedTransferStaff
+      && intervalType
+      && reviewedJob.customerId
+      && reviewedJob.assignedTo
+    ) {
+      setComparisonConflict({
+        jobCardId: reviewedJob.id,
+        jobVersion: reviewedJob.version,
+        anchorLocal: comparisonAnchor.local,
+        anchorIso: comparisonAnchor.iso,
+        currentStaffId: reviewedJob.assignedTo,
+        currentStaffName: reviewedJob.assignee.name,
+        selectedStaffId: selectedTransferStaff.user.id,
+        selectedStaffName: selectedTransferStaff.user.name,
+      });
+    }
+    setRefreshRequired(true);
+    setSubmitError(STALE_MESSAGE);
+  }, [
+    formOpen,
+    blocked,
+    selectedDecision,
+    transferSlotSearch.versionConflict,
+    currentStaffSlotSearch.versionConflict,
+    comparisonAnchor,
+    selectedTransferStaff,
+    intervalType,
+    reviewedJob.id,
+    reviewedJob.version,
+    reviewedJob.customerId,
+    reviewedJob.assignedTo,
+    reviewedJob.assignee.name,
+  ]);
+
   const candidateItems = candidateLoad.kind === 'ready' ? candidateLoad.items : [];
   const availableCandidates = candidateItems.filter((c) => c.availability === 'AVAILABLE');
   const conflictCandidates = candidateItems.filter((c) => c.availability === 'CALENDAR_CONFLICT');
@@ -864,6 +1005,7 @@ export function ManagerRecoveryDrawer({
     try {
       if (await onRefresh()) {
         setRefreshRequired(false);
+        setComparisonConflict(null);
         setPanel('closed');
         onClose();
       }
@@ -2175,20 +2317,80 @@ export function ManagerRecoveryDrawer({
                           </p>
                         )}
                       </div>
-                      <AvailableSlotsNotice
-                        {...transferSlotSearch}
-                        selectedStartLocal={transferLocal}
-                        onSelect={(slot) => {
-                          setTransferLocal(isoInstantToLocalDateTime(slot.startsAt));
-                          setAcknowledgement(undefined);
-                          setTransferReason('');
-                          setTransferReasonRequired(false);
-                          setErrors((prev) => ({ ...prev, scheduledAt: undefined }));
-                          setSubmitError('');
-                          clearIntentKey();
-                        }}
-                        disabled={pending || blocked}
-                      />
+                      {!blocked
+                        && !transferSlotSearch.versionConflict
+                        && !currentStaffSlotSearch.versionConflict
+                        && comparisonConflict === null && (
+                        <AvailableSlotsNotice
+                          {...transferSlotSearch}
+                          selectedStartLocal={transferLocal}
+                          onSelect={(slot) => {
+                            setTransferLocal(isoInstantToLocalDateTime(slot.startsAt));
+                            setAcknowledgement(undefined);
+                            setTransferReason('');
+                            setTransferReasonRequired(false);
+                            setErrors((prev) => ({ ...prev, scheduledAt: undefined }));
+                            setSubmitError('');
+                            clearIntentKey();
+                          }}
+                          disabled={pending || blocked}
+                        />
+                      )}
+                      {((canCompareTransferSlots && comparisonAnchor && selectedTransferStaff)
+                        || (comparisonConflict !== null
+                          && !stale
+                          && comparisonConflict.jobCardId === reviewedJob.id))
+                        && intervalType
+                        && reviewedJob.customerId && (
+                        <StaffSlotComparison
+                          anchorLocal={
+                            comparisonConflict !== null && !stale
+                              ? comparisonConflict.anchorLocal
+                              : comparisonAnchor!.local
+                          }
+                          anchorIso={
+                            comparisonConflict !== null && !stale
+                              ? comparisonConflict.anchorIso
+                              : comparisonAnchor!.iso
+                          }
+                          expectedScope={{
+                            type: intervalType,
+                            customerId: reviewedJob.customerId,
+                            jobCardId: reviewedJob.id,
+                            jobVersion:
+                              comparisonConflict !== null && !stale
+                                ? comparisonConflict.jobVersion
+                                : reviewedJob.version,
+                            scheduledAt:
+                              comparisonConflict !== null && !stale
+                                ? comparisonConflict.anchorIso
+                                : comparisonAnchor!.iso,
+                          }}
+                          currentStaff={{
+                            id:
+                              comparisonConflict !== null && !stale
+                                ? comparisonConflict.currentStaffId
+                                : reviewedJob.assignedTo,
+                            name:
+                              comparisonConflict !== null && !stale
+                                ? comparisonConflict.currentStaffName
+                                : reviewedJob.assignee.name,
+                            result: currentStaffSlotSearch,
+                          }}
+                          selectedStaff={{
+                            id:
+                              comparisonConflict !== null && !stale
+                                ? comparisonConflict.selectedStaffId
+                                : selectedTransferStaff!.user.id,
+                            name:
+                              comparisonConflict !== null && !stale
+                                ? comparisonConflict.selectedStaffName
+                                : selectedTransferStaff!.user.name,
+                            result: transferSlotSearch,
+                          }}
+                          conflictInvalidated={comparisonConflict !== null && !stale}
+                        />
+                      )}
                       {changeRequest && (
                         <div className="form-checkbox-row">
                           <input

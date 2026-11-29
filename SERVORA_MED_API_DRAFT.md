@@ -1071,6 +1071,29 @@ row still satisfies it), is deployed schema-first, and moves
 `HEALTH_SCHEMA_VERSION` to `072_sale_submit_without_start`.
 
 
+### POST `/api/job-cards/available-slots` (advisory preview)
+
+Authenticated; role and assignee eligibility are unchanged. Request:
+`{ type: 'SALES_MEETING' | 'PRODUCT_DELIVERY', customerId, assignedTo, scheduledAt,
+scheduledEndsAt?, jobCardId?, expectedJobVersion? }`. The preview writes nothing (no offer,
+activity, schedule revision, audit, notification or realtime event) and is advisory only; the
+version-checked `PATCH` remains the atomic booking guard.
+
+`expectedJobVersion` is an optional positive safe integer read precondition (the RESCUE-004/C
+current-vs-alternate comparison transport). It requires a non-null `jobCardId`; a null or
+non-safe-integer value, or supplying it without a non-null `jobCardId`, is `400
+VALIDATION_ERROR`. When present, the JobCard read in the same transaction that supplies the
+persisted duration must still be at this version. A stale precondition is `409
+VERSION_CONFLICT`, returns no slots and writes nothing. Only a reachable, editable
+same-organization job with an eligible assignee and customer reaches the comparison, so
+unknown, cross-organization and unauthorized `jobCardId` values keep their `404
+JOB_CARD_NOT_FOUND` concealment, and the existing `404 ASSIGNEE_NOT_FOUND` / `403 FORBIDDEN` /
+`404 CUSTOMER_NOT_FOUND` responses keep their precedence.
+
+A versioned request returns `{ slots, jobVersion }`, including when `slots` is empty;
+`jobVersion` is the version from that same read, never the request value. A request without
+`expectedJobVersion` keeps the legacy `{ slots }` response exactly.
+
 ## 11. Delivery Items
 
 | Method | Path | Roles | Idempotency |
