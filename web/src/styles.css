@@ -7236,6 +7236,13 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
   border-radius: var(--radius-control);
 }
 
+/* A risk-only NORMAL snapshot is information, not an intervention: keep the
+   neutral surface so amber continues to mean "a manager must act". */
+.job-recovery[data-manager-recovery="true"].job-recovery--risk-only-healthy {
+  background: var(--paper);
+  border-color: var(--rule);
+}
+
 .job-recovery-header {
   display: flex;
   flex-wrap: wrap;
@@ -7307,32 +7314,22 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
   display: grid;
   gap: 0.75rem;
   min-width: 0;
-  padding: 0.9rem;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-control);
-  background: var(--paper);
 }
 
+/* The risk panel continues its hosting recovery section instead of nesting a
+   second bordered surface inside the amber intervention wash. */
 .recovery-risk--drawer {
-  padding: 0.75rem;
-  background: var(--canvas);
+  padding: 0;
+  background: transparent;
 }
 
 .recovery-risk-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 0.5rem;
   min-width: 0;
-}
-
-.recovery-risk-heading {
-  margin: 0;
-  font-size: 0.9375rem;
-  font-weight: 720;
-  color: var(--ink);
-  overflow-wrap: anywhere;
 }
 
 .recovery-risk-chip {
@@ -7371,13 +7368,6 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
   background: var(--success-soft);
 }
 
-.recovery-risk-summary {
-  margin: 0;
-  color: var(--ink);
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-
 .recovery-risk-stale {
   display: flex;
   gap: 0.5rem;
@@ -7414,25 +7404,11 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
   border-top: 0;
 }
 
-.recovery-risk-reason-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.5rem;
-  min-width: 0;
-}
-
 .recovery-risk-reason-label {
+  margin: 0;
   font-weight: 650;
   color: var(--ink);
   overflow-wrap: anywhere;
-}
-
-.recovery-risk-reason-source {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.875rem;
 }
 
 .recovery-risk-facts {

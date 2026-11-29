@@ -4636,6 +4636,13 @@ try {
         for (const t of allTargets) {
           requireMetric(t.width >= 44 && t.height >= 44, `riskDrawer ${sample.name}: target below 44 CSS px: ` + t.label);
         }
+        // Footer reach, target sizes and geometry were measured above. Only
+        // then scroll the drawer to the first retained reason so the 320px and
+        // 200% captures picture the risk itself instead of the drawer top.
+        const riskAnchor = (await drawer.locator(D3B_SELECTORS.reason).count())
+          ? drawer.locator(D3B_SELECTORS.reason).first()
+          : drawer.locator(D3B_SELECTORS.level).first();
+        await riskAnchor.evaluate((node) => node.scrollIntoView({ block: 'center', inline: 'nearest' }));
         const screenshot = `recovery-risk-${sample.name}-${sample.width}`;
         await capture(page, screenshot);
         report.d3b.matrix.push({

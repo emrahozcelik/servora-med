@@ -81,6 +81,10 @@ export function ManagerRecoverySection({
   const hasRecoveryAction = hasOffer || hasChangeRequest;
   const riskPresentation = resolveRecoveryRiskPresentation(job.recoveryRisk);
   const hasRisk = riskPresentation !== null;
+  // A risk-only NORMAL snapshot has no intervention to announce, so its
+  // information section keeps the neutral surface instead of the amber
+  // intervention wash used by an actionable recovery branch.
+  const riskOnlyHealthy = !hasRecoveryAction && riskPresentation?.level === 'NORMAL';
 
   if (!isManagementUser(user)
     || (!hasRecoveryAction && !hasRisk && !drawerOpen)) {
@@ -114,7 +118,7 @@ export function ManagerRecoverySection({
 
   return (
     <section
-      className="detail-summary surface-flat job-recovery"
+      className={`detail-summary surface-flat job-recovery${riskOnlyHealthy ? ' job-recovery--risk-only-healthy' : ''}`}
       data-manager-recovery="true"
       aria-labelledby="job-recovery-title"
     >

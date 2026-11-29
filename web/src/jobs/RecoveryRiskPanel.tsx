@@ -1,5 +1,3 @@
-import { useId } from 'react';
-
 import { SignalGlyph } from '../ui/signal-icons';
 import { formatRecoveryInstant } from './assignment-transfer-helpers';
 import type { JobRecoveryRisk } from './jobs-api';
@@ -13,6 +11,14 @@ import {
  * server snapshot is authoritative; this component only presents validated
  * reasons and facts. A stale snapshot keeps its last verified text but is
  * announced as stale and offers the canonical reload path.
+ *
+ * The panel is a flat continuation of the hosting recovery section: the
+ * section heading and the level chip already own the overview, so there is no
+ * nested card, second heading or repeated summary here. Each reason keeps its
+ * canonical code/source/severity attributes and wording; the source caption is
+ * exposed to assistive technology instead of repeating the reason sentence,
+ * and a fact printed by an earlier reason (for example one shared boundary
+ * instant) is not printed again.
  *
  * The evaluation instant is intentionally not shown here: the D1
  * "Son değerlendirme" fact already owns that server instant. The next boundary
@@ -36,8 +42,6 @@ export function RecoveryRiskPanel({
   showRefresh?: boolean;
   variant?: 'section' | 'drawer';
 }) {
-  const idPrefix = useId();
-  const headingId = `${idPrefix}-risk-heading`;
   const presentation = resolveRecoveryRiskPresentation(risk);
   if (presentation === null) return null;
   const verification = recoveryRiskVerificationLabel({
@@ -46,6 +50,9 @@ export function RecoveryRiskPanel({
     refreshing,
   });
   const state = stale ? 'stale' : (refreshing ? 'unknown' : 'current');
+  // Display-only trim: one instant is printed once per panel, not once per
+  // reason. Identity attributes and reason wording stay untouched.
+  const printedFacts = new Set<string>();
   return (
     <div
       className={`recovery-risk recovery-risk--${variant}`}
@@ -55,12 +62,9 @@ export function RecoveryRiskPanel({
       data-recovery-risk-stale={stale ? 'true' : undefined}
       data-recovery-risk-refreshing={refreshing ? 'true' : undefined}
       role="group"
-      aria-labelledby={headingId}
+      aria-label="Sunucu risk değerlendirmesi"
     >
       <div className="recovery-risk-head">
-        <h3 id={headingId} className="recovery-risk-heading">
-          Sunucu risk değerlendirmesi
-        </h3>
         <span
           className={`status-chip recovery-risk-chip recovery-risk-chip--${presentation.toneModifier}`}
           data-recovery-risk-level-chip={presentation.level}
@@ -71,10 +75,6 @@ export function RecoveryRiskPanel({
           {presentation.levelLabel}
         </span>
       </div>
-
-      <p className="recovery-risk-summary" data-recovery-risk-summary="true">
-        {presentation.summary}
-      </p>
 
       {stale && verification !== null && (
         <p
@@ -97,46 +97,43 @@ export function RecoveryRiskPanel({
 
       {presentation.reasons.length > 0 && (
         <ul className="recovery-risk-reasons" data-recovery-risk-reasons="true">
-          {presentation.reasons.map((reason) => (
-            <li
-              key={reason.key}
-              className="recovery-risk-reason"
-              data-recovery-risk-reason={reason.code}
-              data-recovery-risk-source={reason.source}
-              data-recovery-risk-source-id={reason.sourceId ?? ''}
-              data-recovery-risk-reason-level={reason.level}
-            >
-              <div className="recovery-risk-reason-head">
-                <span className="recovery-risk-reason-label">{reason.label}</span>
-                <span
-                  className={`status-chip recovery-risk-chip recovery-risk-chip--${reason.level === 'CRITICAL'
-                    ? 'critical'
-                    : reason.level === 'HIGH'
-                      ? 'high'
-                      : reason.level === 'WATCH'
-                        ? 'watch'
-                        : 'unknown'}`}
-                >
-                  {reason.levelLabel}
-                </span>
-              </div>
-              <p className="recovery-risk-reason-source">{reason.sourceLabel}</p>
-              {reason.facts.length > 0 && (
-                <dl className="job-row-facts recovery-risk-facts">
-                  {reason.facts.map((fact) => (
-                    <div key={`${reason.key}:${fact.label}`}>
-                      <dt>{fact.label}</dt>
-                      <dd>
-                        {fact.dateTime === undefined
-                          ? fact.value
-                          : <time dateTime={fact.dateTime}>{fact.value}</time>}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
-            </li>
-          ))}
+          {presentation.reasons.map((reason) => {
+            const facts = reason.facts.filter((fact) => {
+              const key = `${fact.label}|${fact.dateTime ?? fact.value}`;
+              if (printedFacts.has(key)) return false;
+              printedFacts.add(key);
+              return true;
+            });
+            return (
+              <li
+                key={reason.key}
+                className="recovery-risk-reason"
+                data-recovery-risk-reason={reason.code}
+                data-recovery-risk-source={reason.source}
+                data-recovery-risk-source-id={reason.sourceId ?? ''}
+                data-recovery-risk-reason-level={reason.level}
+              >
+                <p className="recovery-risk-reason-label">
+                  {reason.label}
+                  <span className="visually-hidden"> — Kaynak: {reason.sourceLabel}</span>
+                </p>
+                {facts.length > 0 && (
+                  <dl className="job-row-facts recovery-risk-facts">
+                    {facts.map((fact) => (
+                      <div key={`${reason.key}:${fact.label}`}>
+                        <dt>{fact.label}</dt>
+                        <dd>
+                          {fact.dateTime === undefined
+                            ? fact.value
+                            : <time dateTime={fact.dateTime}>{fact.value}</time>}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
 
