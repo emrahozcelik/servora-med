@@ -2715,6 +2715,15 @@ async function runDecisionInteractions(browser, url) {
       true,
       '16f: pending open reload must prevent accepting old VALID snapshot',
     );
+    assert.equal(
+      await invDrawer.locator('[data-recovery-preview="NONE"]').count(),
+      1,
+      '16f: pending open reload must not preview the old ACCEPT plan',
+    );
+    assert.equal(
+      await invDrawer.locator('[data-recovery-preview="ACCEPT_PROPOSED_TIME"]').count(),
+      0,
+    );
     assert.equal(openReloadInvalidationTest.mutations.length, 0);
     await invDrawer.locator('[data-recovery-canonical-state="pending"]').scrollIntoViewIfNeeded();
     await capture(openReloadInvalidationTest.page, 'recovery-timing-open-pending-390');
@@ -2943,6 +2952,15 @@ async function runDecisionInteractions(browser, url) {
     await errDrawer.locator('[data-recovery-canonical-state="error"]').getByText(/Güncel iş bilgileri yüklenemedi/).waitFor();
     assert.equal(await errDrawer.locator('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]').count(), 0);
     assert.equal(await errDrawer.locator('[data-recovery-submit="true"]').isDisabled(), true);
+    assert.equal(
+      await errDrawer.locator('[data-recovery-preview="NONE"]').count(),
+      1,
+      '16i: failed opening read must not preview the old ACCEPT plan',
+    );
+    assert.equal(
+      await errDrawer.locator('[data-recovery-preview="ACCEPT_PROPOSED_TIME"]').count(),
+      0,
+    );
     assert.equal(openErrorRetryTest.mutations.length, 0);
     const errRetryBtn = errDrawer.locator('[data-recovery-timing-refresh]').first();
     await errRetryBtn.waitFor();

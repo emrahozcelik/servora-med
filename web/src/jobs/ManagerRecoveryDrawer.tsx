@@ -614,6 +614,11 @@ export function ManagerRecoveryDrawer({
 
   const selectedDecisionEligible =
     selectedDecision === null || plan.options.some((option) => option.id === selectedDecision);
+  // RESCUE-004/D1: the recorded choice and its drafts stay intact, but a
+  // preview/label may only describe it while the canonical facts can back it.
+  // A pending or failed opening read must never render the old proposal plan.
+  const displayDecision =
+    blocked || canonicalBlocked || !selectedDecisionEligible ? null : selectedDecision;
   const formLocked = pending || blocked || canonicalBlocked;
   const timingRefreshRecommended =
     timingTrusted
@@ -1109,7 +1114,7 @@ export function ManagerRecoveryDrawer({
 
   const preview = buildManagerRecoveryPreview({
     job: reviewedJob,
-    selectedDecisionId: selectedDecision,
+    selectedDecisionId: displayDecision,
     hasRecoveryOffer: plan.hasRecoveryOffer,
     hasOpenChangeRequest: plan.hasOpenChangeRequest,
     selectedStaffName: selectedTransferStaffName,
@@ -2945,7 +2950,7 @@ export function ManagerRecoveryDrawer({
               <section
                 className={`manager-recovery-preview manager-recovery-preview--${preview.tone}`}
                 aria-label="İşlem sonucu önizlemesi"
-                data-recovery-preview={selectedDecision ?? 'NONE'}
+                data-recovery-preview={displayDecision ?? 'NONE'}
               >
                 <h3>İşlem sonucu</h3>
                 <p className="manager-recovery-preview-summary">{preview.summary}</p>
@@ -3015,7 +3020,7 @@ export function ManagerRecoveryDrawer({
               <button
                 ref={submitBtnRef}
                 className={
-                  selectedDecision === 'CANCEL'
+                  displayDecision === 'CANCEL'
                     ? 'destructive-button compact-button'
                     : 'primary-button compact-button'
                 }
@@ -3034,7 +3039,7 @@ export function ManagerRecoveryDrawer({
                   ? 'Kaydediliyor…'
                   : canonicalPending
                     ? 'Güncel bilgiler yükleniyor…'
-                    : submitButtonLabel(selectedDecision, canOptInCorrectClosure && correctResolveCr)}
+                    : submitButtonLabel(displayDecision, canOptInCorrectClosure && correctResolveCr)}
               </button>
             )}
           </div>

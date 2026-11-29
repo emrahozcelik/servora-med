@@ -387,6 +387,85 @@ describe('RESCUE-004/D1 fresh recovery entry and selection integrity', () => {
     );
   });
 
+  it('never previews or labels the recorded ACCEPT choice while the opening canonical read is pending or failed', async () => {
+    const gate = deferred<boolean>();
+    const onRefresh = vi.fn()
+      .mockImplementationOnce(() => gate.promise)
+      .mockRejectedValueOnce(new Error('offline'));
+    const openProps = {
+      user: managerUser,
+      onCommitted: vi.fn().mockResolvedValue(undefined),
+      onActionStart: vi.fn(),
+      onRefresh,
+      onUnknownOutcome: vi.fn(),
+      onReassigned: vi.fn(),
+      onChanged: vi.fn(),
+      loadStaffFn: vi.fn().mockResolvedValue(staffList),
+    };
+
+    await act(async () => {
+      root.render(<ManagerRecoverySection job={makeJob()} {...openProps} />);
+    });
+    await settle();
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await settle();
+
+    const pendingForm = recoveryForm(host)!;
+    expect(pendingForm.querySelector('[data-recovery-preview="ACCEPT_PROPOSED_TIME"]')).toBeNull();
+    expect(pendingForm.querySelector('[data-recovery-preview="NONE"]')).not.toBeNull();
+    expect(pendingForm.textContent).not.toContain('taşınacak');
+    expect(pendingForm.textContent).not.toContain('kabul edilmiş olacak');
+    expect(pendingForm.textContent).toContain('Devam etmek için yukarıdan bir karar seçin.');
+    const pendingSubmit = pendingForm.querySelector<HTMLButtonElement>(
+      '[data-recovery-submit="true"]',
+    );
+    expect(pendingSubmit?.disabled).toBe(true);
+    expect(pendingSubmit?.textContent?.trim()).toBe('Güncel bilgiler yükleniyor…');
+
+    // Only a settled, exact, eligible snapshot may describe the plan.
+    await act(async () => {
+      gate.resolve(true);
+    });
+    await settle();
+    const readyForm = recoveryForm(host)!;
+    expect(checkedDecision(host)?.value).toBe('ACCEPT_PROPOSED_TIME');
+    const readyPreview = readyForm.querySelector('[data-recovery-preview="ACCEPT_PROPOSED_TIME"]');
+    expect(readyPreview?.textContent).toContain('taşınacak');
+    expect(readyPreview?.textContent).toContain('kabul edilmiş olacak');
+    expect(
+      readyForm.querySelector<HTMLButtonElement>('[data-recovery-submit="true"]')?.textContent?.trim(),
+    ).toBe('Önerilen zamanı onayla');
+
+    await act(async () => {
+      buttonByText(readyForm, 'Vazgeç')!.click();
+    });
+    await settle();
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+
+    // A failed opening read still holds the same recorded choice and drafts,
+    // but the unverified plan must not be previewed or named on the action.
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await settle();
+    expect(onRefresh).toHaveBeenCalledTimes(2);
+    const failedForm = recoveryForm(host)!;
+    expect(failedForm.textContent).toContain('Güncel iş bilgileri yüklenemedi');
+    expect(failedForm.querySelector('[data-recovery-preview="ACCEPT_PROPOSED_TIME"]')).toBeNull();
+    expect(failedForm.querySelector('[data-recovery-preview="NONE"]')).not.toBeNull();
+    expect(failedForm.textContent).not.toContain('taşınacak');
+    expect(failedForm.textContent).not.toContain('kabul edilmiş olacak');
+    expect(failedForm.textContent).toContain('Devam etmek için yukarıdan bir karar seçin.');
+    const failedSubmit = failedForm.querySelector<HTMLButtonElement>(
+      '[data-recovery-submit="true"]',
+    );
+    expect(failedSubmit?.disabled).toBe(true);
+    expect(failedSubmit?.textContent?.trim()).not.toBe('Önerilen zamanı onayla');
+    expect(failedSubmit?.textContent?.trim()).toBe('Kararı uygula');
+  });
+
   it('clears a same-version invalidated choice without auto-selecting or dropping the draft', async () => {
     const onRefresh = vi.fn().mockResolvedValue(true);
     const openProps = {
