@@ -3163,7 +3163,7 @@ async function runDecisionInteractions(browser, url) {
         `${sample.name}: exactly one offer duration belongs to the normal offer section`,
       );
       await delta.waitFor();
-      await delta.scrollIntoViewIfNeeded();
+      await delta.evaluate((node) => node.scrollIntoView({ block: 'center' }));
       assert.equal((await delta.textContent())?.trim(), sample.expectText);
       const offerEval = offerTest.page.locator('[data-assignment-offer-evaluated-at="true"]');
       assert.equal(await offerEval.getAttribute('datetime'), fixedClock);
@@ -3255,7 +3255,9 @@ async function runDecisionInteractions(browser, url) {
         changeRequestGeometry.left >= -1 && changeRequestGeometry.right <= changeRequestGeometry.innerWidth + 1,
         `${sample.width}: change-request D2 section outside viewport`,
       );
-      await changeRequestSection.locator('[data-recovery-start-delta]').scrollIntoViewIfNeeded();
+      await changeRequestSection.locator('[data-recovery-start-delta]').evaluate(
+        (node) => node.scrollIntoView({ block: 'center' }),
+      );
       await capture(changeRequestDurationTest.page, `recovery-durations-change-request-${sample.width}`);
       assert.deepEqual(changeRequestDurationTest.errors, []);
       assert.deepEqual(changeRequestDurationTest.unexpected, []);
@@ -3278,7 +3280,9 @@ async function runDecisionInteractions(browser, url) {
       (await endOnlySection.locator('[data-recovery-end-delta="remaining"]').textContent())?.trim(),
       'Planlanan bitiş: 1 gün 3 saat kaldı',
     );
-    await endOnlySection.locator('[data-recovery-end-delta]').scrollIntoViewIfNeeded();
+    await endOnlySection.locator('[data-recovery-end-delta]').evaluate(
+      (node) => node.scrollIntoView({ block: 'center' }),
+    );
     await capture(endOnlyDurationTest.page, 'recovery-durations-end-only-390');
     assert.deepEqual(endOnlyDurationTest.errors, []);
     assert.deepEqual(endOnlyDurationTest.unexpected, []);
