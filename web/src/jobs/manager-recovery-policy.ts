@@ -666,10 +666,7 @@ function uniqueOrder(order: readonly ManagerRecoveryDecisionId[]): ManagerRecove
 
 export type ManagerRecoveryRiskStatus = 'verified' | 'stale' | 'unavailable';
 
-function describeRiskNote(
-  risk: JobRecoveryRisk | undefined,
-  riskStatus: ManagerRecoveryRiskStatus,
-): string | null {
+function describeRiskNote(riskStatus: ManagerRecoveryRiskStatus): string | null {
   // The panel owns the level, reason names and facts. The recommendation note
   // only explains the consequence of an unverified snapshot instead of
   // repeating the same summary a second time.
@@ -677,7 +674,6 @@ function describeRiskNote(
     return 'Risk bilgisi doğrulanmadığı için öneri yalnızca kayıtlı iş, teklif ve '
       + 'talep bilgilerine dayanır.';
   }
-  if (risk === undefined || risk.overallLevel === 'NOT_APPLICABLE') return null;
   return null;
 }
 
@@ -976,7 +972,7 @@ export function buildManagerRecoveryPlan(input: {
     advisoryNote,
     unavailableNotes,
     riskLevel: riskStatus === 'verified' ? verifiedRisk?.overallLevel ?? null : null,
-    riskNote: describeRiskNote(job.recoveryRisk, riskStatus),
+    riskNote: describeRiskNote(riskStatus),
   };
 }
 
