@@ -1,3 +1,4 @@
+import type { JobRecoveryRisk } from './recovery-risk-policy.js';
 import type { UserRole } from '../auth/types.js';
 import type { JobActionLocationComparison } from './location-types.js';
 import type {
@@ -87,6 +88,7 @@ export const JOB_CHANGE_REQUEST_RESOLUTIONS = [
   'LINKED_JOB_CREATED',
   'REJECTED',
   'SUPERSEDED',
+  'ACKNOWLEDGED_ONLY',
 ] as const;
 export type JobChangeRequestResolution = (typeof JOB_CHANGE_REQUEST_RESOLUTIONS)[number];
 
@@ -96,6 +98,7 @@ export const JOB_CHANGE_REQUEST_DECISIONS = [
   'RESCHEDULED',
   'LINKED_JOB_CREATED',
   'REJECTED',
+  'ACKNOWLEDGED_ONLY',
 ] as const;
 export type JobChangeRequestDecision = (typeof JOB_CHANGE_REQUEST_DECISIONS)[number];
 
@@ -149,16 +152,45 @@ export const JOB_ASSIGNMENT_OFFER_ACK_CODES = [
 ] as const;
 export type JobAssignmentOfferAckCode = (typeof JOB_ASSIGNMENT_OFFER_ACK_CODES)[number];
 
-/** JOB-010 §5: Staff decline/release reason codes (Q5). */
-export const JOB_ASSIGNMENT_OFFER_DECLINE_REASON_CODES = [
+/**
+ * JOB-010 §5: the original Staff decline/release reason codes (Q5). A legacy
+ * answer (no typed suggestion) still accepts exactly these five.
+ */
+export const JOB_ASSIGNMENT_OFFER_LEGACY_DECLINE_REASON_CODES = [
   'SCHEDULE_CONFLICT',
   'ON_LEAVE',
   'TOO_FAR',
   'MISSING_STOCK_OR_EQUIPMENT',
   'OTHER',
 ] as const;
+
+/**
+ * RESCUE-002: Staff decline/release reason codes. The three new codes are
+ * appended after the original five so no existing value is renamed or
+ * reordered. UI display order is owned by the web label map.
+ */
+export const JOB_ASSIGNMENT_OFFER_DECLINE_REASON_CODES = [
+  ...JOB_ASSIGNMENT_OFFER_LEGACY_DECLINE_REASON_CODES,
+  'OUT_OF_TOWN',
+  'CUSTOMER_POSTPONED',
+  'WRONG_PRODUCT',
+] as const;
 export type JobAssignmentOfferDeclineReasonCode =
   (typeof JOB_ASSIGNMENT_OFFER_DECLINE_REASON_CODES)[number];
+
+/**
+ * RESCUE-002: the typed solution a decline/release answer proposes to
+ * management. A suggestion never authorizes a mutation; management decides.
+ */
+export const JOB_ASSIGNMENT_OFFER_SUGGESTED_SOLUTIONS = [
+  'RESCHEDULE_SELF',
+  'REASSIGN',
+  'CORRECT_DETAILS',
+  'CANCEL_REQUEST',
+  'MANAGEMENT_DECIDES',
+] as const;
+export type JobAssignmentOfferSuggestedSolution =
+  (typeof JOB_ASSIGNMENT_OFFER_SUGGESTED_SOLUTIONS)[number];
 
 /** JOB-010 §3: every management/system producer that takes an offer back. */
 export const JOB_ASSIGNMENT_OFFER_WITHDRAW_REASON_CODES = [
@@ -190,14 +222,65 @@ export type JobAssignmentOfferView = {
   closeReason: string | null;
   closeText: string | null;
   /**
-   * JOB-012: the time the answering Staff member proposed on a
-   * `SCHEDULE_CONFLICT` decline/release, or null. The end is derived at read
-   * time from the job's planned duration, never stored.
+   * JOB-012: the time the answering Staff member proposed when the suggestion
+   * is `RESCHEDULE_SELF`, or null. It is private to management and the
+   * answering member (JOB-012 item 5); any other Staff viewer sees null. The
+   * end is derived at read time from the job's planned duration, never stored.
    */
   proposedScheduledAt: string | null;
   proposedScheduledEndsAt: string | null;
+  /**
+   * RESCUE-002: the typed solution the answer proposes, or null. Null also
+   * covers a legacy answer and a Staff viewer who did not answer this offer
+   * (JOB-013 item 5).
+   */
+  suggestedSolution: JobAssignmentOfferSuggestedSolution | null;
   /** JOB-012: set once, when management confirmed the proposal. */
   proposalAcceptedAt: string | null;
+};
+
+/**
+ * RESCUE-004/D2: signed millisecond distances from the same `evaluatedAt` to
+ * each persisted boundary that the enclosing projection already carries.
+ * Positive means time remaining, negative means elapsed, zero is the exact
+ * boundary. `null` means absent, inapplicable, malformed or unsafe. These are
+ * time facts only: no permission, urgency rank or threshold is derived here.
+ */
+export type JobRecoveryTimingDurations = {
+  /**
+   * The visible latest offer's `acceptanceDueAt` while that offer is `OPEN` or
+   * `EXPIRED` (including an `OPEN` offer the read presents as expired). Null
+   * for an answered or withdrawn offer, which has no response deadline left to
+   * count, and for no offer at all.
+   */
+  assignmentResponseDeadlineDeltaMs: number | null;
+  /** Planned start minus `evaluatedAt`; null when the bound is absent/unknown. */
+  scheduledStartDeltaMs: number | null;
+  /** Planned end minus `evaluatedAt`; null for a START_ONLY or unknown bound. */
+  scheduledEndDeltaMs: number | null;
+};
+
+/**
+ * RESCUE-004/D1: server-derived recovery timing facts carried by the job
+ * detail (and every detail-shaped response). Time only: `VALID` never means
+ * "may accept" — permissions, eligibility and occupancy keep their own
+ * authorities.
+ */
+export type JobRecoveryTiming = {
+  /** The single request instant the enclosing detail projection used. */
+  evaluatedAt: string;
+  /**
+   * A visible, pending JOB-012 proposal: `VALID` strictly before its proposed
+   * start, `EXPIRED` at or after it. `NONE` when there is no proposal, it was
+   * already accepted, or the viewer cannot see the answer.
+   */
+  proposalStatus: 'NONE' | 'VALID' | 'EXPIRED';
+  /** Planned start reached at `evaluatedAt` (inclusive), or null if absent. */
+  scheduledStartPassed: boolean | null;
+  /** Planned end reached at `evaluatedAt` (inclusive), or null if absent. */
+  scheduledEndPassed: boolean | null;
+  /** RESCUE-004/D2: signed distances from the same `evaluatedAt`. */
+  durations: JobRecoveryTimingDurations;
 };
 
 /** Latest offer fact carried by the list/board/follow-up projections. */
@@ -220,9 +303,16 @@ export type AssignmentOfferDecisionInput = {
   reasonCode: JobAssignmentOfferDeclineReasonCode;
   reasonText: string;
   /**
-   * JOB-012: the alternative time a `SCHEDULE_CONFLICT` answer proposes.
-   * Required with `SCHEDULE_CONFLICT`, forbidden with every other reason, and
-   * always in the future. Management confirms it explicitly.
+   * RESCUE-002: the typed solution the answer proposes. When present, a time is
+   * required only with `RESCHEDULE_SELF` and forbidden with every other
+   * suggestion. When absent/null (legacy), only the original five reasons are
+   * accepted and `SCHEDULE_CONFLICT` still requires a time.
+   */
+  suggestedSolution?: JobAssignmentOfferSuggestedSolution | null;
+  /**
+   * JOB-012: the alternative time a `RESCHEDULE_SELF` answer proposes (or, on
+   * the legacy path, a `SCHEDULE_CONFLICT` answer). Always in the future.
+   * Management confirms it explicitly.
    */
   proposedScheduledAt?: string | null;
 };
@@ -277,6 +367,40 @@ export type NeedsActionAssignmentOfferItem = {
   assignee: { id: string; name: string | null };
   customer: { id: string; name: string } | null;
   jobPath: string;
+};
+
+/**
+ * RESCUE-004/B: whether an active assignable Staff member is free at the job's
+ * stored customer appointment. Occupancy is the canonical SCH-001 definition
+ * (including the optional Calendar contribution and the RESCUE-004/A released
+ * reservation); the conflicting record itself is never exposed.
+ */
+export const RECOVERY_STAFF_CANDIDATE_AVAILABILITIES = [
+  'AVAILABLE',
+  'CALENDAR_CONFLICT',
+] as const;
+export type RecoveryStaffCandidateAvailability =
+  (typeof RECOVERY_STAFF_CANDIDATE_AVAILABILITIES)[number];
+
+export type RecoveryStaffCandidate = {
+  id: string;
+  name: string;
+  availability: RecoveryStaffCandidateAvailability;
+};
+
+/**
+ * RESCUE-004/B fixed-appointment candidate preview. Preview-only: the existing
+ * version-checked PATCH (or a later recovery command) stays authoritative.
+ */
+export type RecoveryStaffCandidatesResponse = {
+  jobCardId: string;
+  jobVersion: number;
+  scheduledAt: string;
+  scheduledEndsAt: string;
+  items: RecoveryStaffCandidate[];
+  limit: number;
+  offset: number;
+  hasMore: boolean;
 };
 
 /**
@@ -473,6 +597,12 @@ export type AvailableSlotsInput = {
   scheduledAt: string;
   scheduledEndsAt?: string;
   jobCardId?: string | null;
+  /**
+   * Additive preview precondition: when present, the same transaction JobCard
+   * read that supplies the persisted duration must still be at this version.
+   * Only valid together with a non-null `jobCardId`.
+   */
+  expectedJobVersion?: number;
 };
 
 export type AvailableSlot = {
@@ -482,6 +612,12 @@ export type AvailableSlot = {
 
 export type AvailableSlotsResponse = {
   slots: AvailableSlot[];
+  /**
+   * Present only for a request that supplied `expectedJobVersion`: the
+   * server-verified version from the same JobCard read. Legacy responses stay
+   * `{ slots }`.
+   */
+  jobVersion?: number;
 };
 
 export type MeetingDetails = {
@@ -643,6 +779,8 @@ export type JobAssignmentOfferRecord = {
   closeText: string | null;
   /** JOB-012: the pending Staff proposal, or null. */
   proposedScheduledAt: Date | null;
+  /** RESCUE-002: the typed solution the answer proposes, or null (legacy). */
+  suggestedSolution: JobAssignmentOfferSuggestedSolution | null;
   /** JOB-012: set once, when management confirmed the proposal. */
   proposalAcceptedAt: Date | null;
 };
@@ -666,6 +804,46 @@ export type CreateChangeRequestReceipt = {
   jobCardId: string;
   changeRequestId: string;
   requestedAt: string;
+};
+
+/**
+ * OVR-5b §4.11 / RESCUE-003/B: the change-request closure carried by a job
+ * patch. `CORRECTED` is evidence-bound: the patch must persist a supported
+ * field change AND the manager must attest in `note` (trimmed 1–2000 code
+ * points) how the correction addressed the open request. `RESCHEDULED` keeps
+ * its optional note.
+ */
+export type PatchChangeRequestResolution =
+  | {
+    changeRequestId: string;
+    resolution: 'RESCHEDULED';
+    note?: string | null;
+  }
+  | {
+    changeRequestId: string;
+    resolution: 'CORRECTED';
+    note: string;
+  };
+
+export type PatchJobCardInput = {
+  expectedVersion: number;
+  title?: string;
+  description?: string | null;
+  customerId?: string;
+  contactId?: string | null;
+  assignedTo?: string;
+  priority?: JobCardPriority;
+  dueDate?: string | null;
+  scheduledAt?: string | null;
+  scheduledEndsAt?: string | null;
+  engagementKind?: JobCardEngagementKind;
+  overrideReason?: string | null;
+  /** JOB-010 release 2b: required when a direct producer opens a passed-start offer. */
+  pastStartAcknowledgement?: PastStartAcknowledgementInput | null;
+  /** OVR-5b §4.5: the reason of an extension that ends open lateness. */
+  deadlineExtensionReason?: string | null;
+  /** OVR-5b §4.11 / RESCUE-003/B: resolve the job's OPEN change request in this same patch. */
+  changeRequestResolution?: PatchChangeRequestResolution | null;
 };
 
 export type ResolveChangeRequestInput = {
@@ -785,6 +963,15 @@ export type JobCardDetail = Omit<
   followUpProposal: FollowUpProposal | null;
   /** JOB-010 release 2b: latest offer, an OPEN offer past its deadline is EXPIRED. */
   assignmentOffer: JobAssignmentOfferView | null;
+  /**
+   * RESCUE-004/D1: server-derived proposal expiry and appointment time facts,
+   * evaluated at the same request instant as the rest of this detail. An
+   * additive top-level member: previous bundles ignore top-level keys they do
+   * not parse, while `assignmentOffer` / `workflowContext` stay exact.
+   */
+  recoveryTiming: JobRecoveryTiming;
+  /** JOB-015: management-only derived risk; omitted for Staff. */
+  recoveryRisk?: JobRecoveryRisk;
   /**
    * Slice 2 advisory comparison of the just-completed SUBMIT, present only
    * for explicitly opted-in readers (same reader gate as the SUBMIT
@@ -1282,8 +1469,14 @@ export type JobCardActivityDetails =
       decision: 'DECLINED' | 'RELEASED';
       reasonCode: JobAssignmentOfferDeclineReasonCode | null;
       reasonText: string | null;
+      /** RESCUE-002: the typed solution the answer proposed, or null. */
+      suggestedSolution: JobAssignmentOfferSuggestedSolution | null;
       /** JOB-012: the Staff proposal, under the same reader scope. */
       proposedScheduledAt: string | null;
+    }
+  | {
+      kind: 'CHANGE_REQUEST_RESOLVED';
+      resolution: JobChangeRequestResolution;
     }
   | { kind: 'NONE' };
 

@@ -308,6 +308,9 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .secondary-button { border: 1px solid var(--rule); color: var(--ink); background: var(--paper); }
 .secondary-button:hover:not(:disabled) { background: var(--canvas); border-color: var(--border-control); }
 .secondary-button.btn-full { width: 100%; }
+.available-slots-notice {
+  min-width: 0;
+}
 .available-slots-strip-shell {
   position: relative;
   min-width: 0;
@@ -3283,9 +3286,10 @@ label.field-group > input, label.field-group > select, label.field-group > texta
    Critical Red and never Ant's `error` status (DESIGN.md semantic colors,
    DECISIONS.md UI-005). */
 .servora-workflow-step--attention .servora-ant-steps-item-title { color: var(--warning); }
-/* Manager-only lateness history: expanded above the workflow on desktop, a
-   native collapsed disclosure below the record details on mobile (UI-005). */
+/* Native job detail disclosures share the same keyboard and touch target. */
+.job-recovery,
 .overdue-history { min-width: 0; }
+.job-recovery-summary,
 .overdue-history-summary {
   min-height: var(--control-height);
   padding: 0.5rem 0.15rem;
@@ -3294,6 +3298,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
+.job-recovery-summary { font-size: 1rem; }
 .overdue-history-count {
   margin-inline-start: 0.4rem;
   color: var(--muted);
@@ -3431,6 +3436,60 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   border-color: var(--border-error);
   background: var(--error-soft);
 }
+.detail-feedback-confirmed {
+  color: var(--success);
+  border-color: var(--border-success);
+  background: var(--success-soft);
+}
+.detail-feedback-info {
+  color: var(--info);
+  border-color: var(--border-accent);
+  background: var(--info-soft);
+}
+.detail-feedback-icon {
+  width: 1em;
+  height: 1em;
+  margin-inline-end: 0.4rem;
+  vertical-align: -0.15em;
+}
+/* UI-FEEDBACK/B: the owned Ant App resets its subtree to a fixed px base; the
+   JobDetail page receipt keeps a rem size so 200% text enlarges it
+   (UI-001, DESIGN.md accessibility). */
+.job-detail > .detail-feedback[data-job-detail-section="feedback"] {
+  font-size: 1rem;
+}
+/* UI-FEEDBACK/A: a mutation the server already accepted, whose canonical
+   re-read failed. Warning tone (icon + text, never color alone) with the
+   action that reuses the serialized realtime reload. Inner sizes stay in rem
+   so 200% text scales; the existing .detail-feedback rules are unchanged. */
+.detail-feedback.detail-feedback-stale {
+  display: grid;
+  gap: 0.45rem;
+  max-width: 48rem;
+  color: var(--ink);
+  border-color: var(--border-warning);
+  background: var(--warning-wash);
+}
+.detail-feedback-stale > p {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+.detail-feedback-stale .detail-feedback-stale-heading {
+  color: var(--warning);
+  font-weight: 600;
+}
+.detail-feedback-stale .detail-feedback-stale-icon {
+  width: 1em;
+  height: 1em;
+  margin-right: 0.4rem;
+  vertical-align: -0.15em;
+}
+.detail-feedback-stale > button {
+  justify-self: start;
+  min-height: var(--control-height);
+  font-size: 0.95rem;
+}
 .detail-summary {
   display: block;
   margin: 0;
@@ -3445,6 +3504,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 /* Stacked job-detail panels (Staff request, assignment offer) keep a visible gap
    so two panels never read as one box. Early start lives inside the main column
    next to the schedule, where the grid gap owns its spacing. */
+.job-recovery > .detail-summary.surface-flat,
 .job-detail > .detail-summary.surface-flat { margin-block: 0.75rem; }
 .early-start-authorization h2 { margin: 0 0 0.35rem; font-size: 1rem; }
 .early-start-authorization .form-help { margin: 0 0 0.75rem; }
@@ -3917,8 +3977,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   font-size: 0.75rem;
   font-weight: 650;
 }
-/* JOB-010 recovery: a closed assignment offer keeps its next step visible.
-   Tonal Delay Amber callout (no nested bordered box), never the cancelled red. */
+/* JOB-010 uses one warning surface for the closed offer and its next steps. */
 .assignment-offer-recovery {
   display: grid;
   gap: 0.6rem;
@@ -3926,6 +3985,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   margin: 0 0 0.85rem;
   padding: 0.85rem 0.95rem;
   border: 0;
+  border-radius: var(--radius-control);
   background: var(--warning-wash);
 }
 .assignment-offer-recovery-headline {
@@ -3935,7 +3995,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   overflow-wrap: anywhere;
 }
 .assignment-offer-recovery .job-row-facts {
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
 }
 .assignment-offer-recovery-actions-label {
   margin: 0;
@@ -3948,6 +4008,67 @@ label.field-group > input, label.field-group > select, label.field-group > texta
    right-aligned form footer. */
 .assignment-offer-recovery .review-buttons {
   justify-content: flex-start;
+}
+/* RESCUE-002: the mandatory suggested-solution group in the Staff
+   decline/release form. The divider lives on the wrapper so it sits above the
+   legend instead of cutting through it. */
+.assignment-suggestion-block {
+  margin-top: 1.35rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+}
+.assignment-suggestion-block[data-invalid="true"] {
+  border-top-color: var(--border-error-strong);
+}
+.assignment-reason-section .assignment-suggestion-section {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.assignment-reason-section .assignment-suggestion-section legend {
+  padding: 0;
+  font-size: 0.9rem;
+  font-weight: 680;
+}
+.assignment-reason-section .assignment-suggestion-section .form-help {
+  margin: 0;
+}
+.assignment-suggestion-choices {
+  display: grid;
+  gap: 0.15rem;
+  border-radius: var(--radius-control);
+}
+.assignment-suggestion-choices[data-invalid="true"] {
+  outline: 1px solid var(--border-error-strong);
+  outline-offset: 0.35rem;
+}
+.assignment-suggestion-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  padding-block: 0.35rem;
+  cursor: pointer;
+}
+.assignment-suggestion-choice input {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  min-height: 0;
+  margin: 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+.assignment-suggestion-choice span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* Critical Red as the second channel beside the error text. IDs keep this
+   slice's invalid border ahead of the generic focus-visible select rule. */
+#assignment-reason-code[aria-invalid="true"],
+#assignment-proposed-at[aria-invalid="true"] {
+  border-color: var(--border-error-strong);
 }
 /* JOB-010 management guidance: the real commands come first; the record-only
    closures sit in their own separated, confirmed group below them. */
@@ -3964,7 +4085,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   overflow-wrap: anywhere;
 }
 .change-request-guidance .job-row-facts {
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
 }
 .change-request-guidance-label {
   margin: 0;
@@ -3977,13 +4098,28 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .change-request-closures .review-buttons {
   justify-content: flex-start;
 }
+.assignment-offer-recovery .review-buttons button,
 .change-request-guidance .review-buttons button,
+.change-request-form .review-buttons button,
+.assignment-transfer-form .review-buttons button,
 .change-request-closures .review-buttons button {
   min-height: var(--control-height);
 }
-.change-request-form {
+.change-request-form,
+.assignment-transfer-form,
+.assignment-transfer-fields {
   display: grid;
   gap: 1rem;
+}
+.assignment-transfer-form,
+[data-assignment-offer-action="transfer-and-reschedule"] {
+  font-size: 0.875rem;
+}
+.assignment-transfer-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 .change-request-closures {
   display: grid;
@@ -4413,6 +4549,9 @@ a + .follow-up-badge { margin-left: 0.5rem; }
 .product-dialog { width: min(100%, 30rem); padding: 1.5rem; border: 1px solid var(--rule); border-radius: 0.7rem; background: var(--paper); }
 .product-dialog h2 { margin: 0; font-size: 1.25rem; }
 .product-dialog p { color: var(--muted); line-height: 1.55; }
+/* Field errors keep Critical Red; the generic copy-paragraph rule above would
+   otherwise override .field-error by specificity. */
+.product-dialog .field-error { color: var(--error); }
 .product-dialog-actions { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem; }
 .product-dialog [aria-disabled="true"] { cursor: wait; opacity: 0.65; }
 .product-lifecycle-conflict { margin-top: 1.25rem; }
@@ -4830,6 +4969,10 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   }
   .desktop-shell-new-job .new-job-menu-trigger {
     gap: 0.45rem;
+  }
+  .desktop-shell-new-job .desktop-shell-page-create {
+    min-height: var(--control-height);
+    font-size: 1rem;
   }
   /* The desktop topbar shows the page's own create action (page-create-action.tsx),
      so the page header does not repeat it: one primary create per viewport. */
@@ -5386,6 +5529,11 @@ a + .follow-up-badge { margin-left: 0.5rem; }
 .calendar-workspace {
   display: grid;
   gap: 1rem;
+  font-size: 1rem;
+}
+
+.calendar-workspace .page-create-action {
+  font-size: 1rem;
 }
 
 .calendar-toolbar {
@@ -5566,16 +5714,18 @@ a + .follow-up-badge { margin-left: 0.5rem; }
 }
 
 /* Month-cell chip: two text lines (time + visible source cue, then a two-line
-   clamped title) and no box chrome inside the cell. The global button
-   min-height must not turn these into 44px pills (visual review, C1 follow-up). */
+   clamped title), no box chrome, and the owner-approved --control-height
+   target floor without stretching the day-number button (.servora-calendar-date). */
 .servora-calendar-event-summary {
   background: none;
   border: 0;
   border-radius: 0.3rem;
   cursor: pointer;
-  display: block;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   width: 100%;
-  min-height: 0;
+  min-height: var(--control-height);
   font: inherit;
   font-size: 0.75rem;
   line-height: 1.2;
@@ -5593,6 +5743,29 @@ a + .follow-up-badge { margin-left: 0.5rem; }
 .servora-calendar-event-summary--manual {
   background: var(--canvas);
   color: var(--muted);
+}
+
+.servora-calendar-event-summary--released {
+  background: var(--warning-soft);
+  color: var(--warning);
+  box-shadow: inset 0 0 0 1px var(--border-warning);
+}
+
+.servora-calendar-event-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-weight: 700;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.servora-calendar-event-status-icon {
+  flex: 0 0 auto;
+  width: 0.95em;
+  height: 0.95em;
 }
 
 .servora-calendar-event-meta {
@@ -5645,10 +5818,26 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   padding: 0 0.25rem;
 }
 
+.servora-calendar-count--attention {
+  background: var(--warning-soft);
+  color: var(--warning);
+  border-radius: 0.3rem;
+  box-shadow: inset 0 0 0 1px var(--border-warning);
+}
+
 @media (max-width: 40rem) {
+  .servora-calendar--compact {
+    container-type: inline-size;
+    container-name: servora-compact-calendar;
+  }
+
   /* Keep the native compact row rhythm stable; the count is decoration, not cell content. */
   .servora-calendar--compact .servora-calendar-item {
     position: relative;
+  }
+
+  .servora-calendar--compact .servora-calendar-item [class*="picker-cell-inner"][class*="picker-calendar-date"] {
+    max-width: 100%;
   }
 
   .servora-calendar--compact .servora-calendar-count {
@@ -5668,6 +5857,52 @@ a + .follow-up-badge { margin-left: 0.5rem; }
     /* 1.3rem count badge + its 0.2rem inset keeps clear of the date value. */
     padding-inline: 0.2rem 1.5rem;
     text-align: start;
+  }
+
+  /* When rem scaling (e.g. 200% text) or narrow cells make side-by-side
+     date+badge exceed the cell width, stack the count badge below the date
+     inside its own cell so it stays clear of adjacent dates and rows. */
+  @container servora-compact-calendar (max-width: 16rem) {
+    .servora-calendar--compact .servora-calendar-item [class*="picker-cell-inner"][class*="picker-calendar-date"] {
+      align-items: center;
+      display: inline-flex;
+      flex-direction: column;
+      gap: 0.15rem;
+      height: auto;
+      justify-content: flex-start;
+      min-height: var(--control-height);
+      padding: 0.12rem 0.05rem;
+      width: 100%;
+    }
+
+    .servora-calendar--compact .servora-calendar-item [class*="picker-calendar-date-value"],
+    .servora-calendar--compact .servora-calendar-item:has(.servora-calendar-count)
+      [class*="picker-calendar-date-value"] {
+      height: auto;
+      line-height: 1.35;
+      padding-inline: 0.05rem;
+      text-align: center;
+    }
+
+    .servora-calendar--compact .servora-calendar-item [class*="picker-calendar-date-content"] {
+      display: flex;
+      height: auto;
+      justify-content: center;
+      line-height: 1.1;
+      width: 100%;
+    }
+
+    .servora-calendar--compact .servora-calendar-count {
+      bottom: auto;
+      height: auto;
+      line-height: 1.1;
+      max-width: 100%;
+      min-height: 1.05rem;
+      min-width: min(1.1rem, 100%);
+      padding: 0.05rem 0.2rem;
+      position: static;
+      right: auto;
+    }
   }
 }
 
@@ -5848,11 +6083,103 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   color: var(--muted);
 }
 
+.calendar-event-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.calendar-event-badges .calendar-follow-up-badge {
+  margin: 0;
+}
+
+.calendar-released-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--border-warning);
+  border-radius: var(--radius-chip);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.calendar-released-badge-icon {
+  flex: 0 0 auto;
+  width: 1em;
+  height: 1em;
+}
+
+.servora-operational-card.calendar-event-card--released:not(.servora-operational-card--selected) {
+  border-color: var(--border-warning);
+}
+
+.calendar-event-card .calendar-event-released-note {
+  margin-top: 0.45rem;
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.calendar-form-released-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  margin: 0;
+  color: var(--warning);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
 .calendar-event-actions,
 .calendar-form-times {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
+}
+
+.calendar-event-actions > button {
+  font-size: 1rem;
+}
+
+/* Beat Ant Card's injected action-anchor rule (.servora-ant-card
+   .servora-ant-card-actions > li > span a:not(.servora-ant-card-btn),
+   specificity 0-3-3 / 0-4-3 on :hover) using owned classes only (0-4-1 / 0-5-1)
+   so job links keep Servora accent contrast, content width, and focus styling
+   without !important. */
+.servora-operational-card.calendar-event-card .servora-operational-card__actions .calendar-event-actions > a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: var(--control-height);
+  padding: 0.55rem 0.95rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-button);
+  color: var(--accent-hover);
+  background: var(--paper);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-decoration: none;
+}
+
+.servora-operational-card.calendar-event-card .servora-operational-card__actions .calendar-event-actions > a:hover {
+  border-color: var(--border-accent);
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+}
+
+.servora-operational-card.calendar-event-card .servora-operational-card__actions .calendar-event-actions > a:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: 3px;
 }
 
 /* ── Form (inside drawer) ── */
@@ -6172,6 +6499,8 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .calendar-toolbar > *,
   .calendar-toolbar label,
   .calendar-event-actions > *,
+  .servora-operational-card.calendar-event-card .servora-operational-card__actions .calendar-event-actions > *,
+  .servora-operational-card.calendar-event-card .servora-operational-card__actions .calendar-event-actions > a,
   .calendar-form-times > * {
     width: 100%;
   }
@@ -6891,6 +7220,641 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
   [data-weekly-report-detail="true"] .servora-ant-descriptions.servora-ant-descriptions-bordered .servora-ant-descriptions-item-content {
     border-inline-end: 0;
     padding-top: 0.25rem;
+  }
+}
+
+/* ── RESCUE-003/B unified manager recovery surface & drawer ── */
+
+.job-recovery[data-manager-recovery="true"] {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+  margin-block: 0.75rem 1rem;
+  font-size: 1rem;
+  background: var(--warning-wash);
+  border: 1px solid var(--border-warning);
+  border-radius: var(--radius-control);
+}
+
+/* A risk-only NORMAL snapshot is information, not an intervention: keep the
+   neutral surface so amber continues to mean "a manager must act". */
+.job-recovery[data-manager-recovery="true"].job-recovery--risk-only-healthy {
+  background: var(--paper);
+  border-color: var(--rule);
+}
+
+.job-recovery-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.job-recovery-header .status-chip,
+.manager-recovery-facts .status-chip,
+.assignment-offer .status-chip {
+  justify-self: start;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.job-recovery-heading {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 720;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.job-recovery-sources {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.job-recovery-source {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.job-recovery-source + .job-recovery-source {
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+}
+
+.job-recovery-source-headline {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.job-recovery-source .job-row-facts,
+.job-recovery-shared-facts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+}
+
+.job-recovery-shared-facts {
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+}
+
+.job-recovery-source .form-help {
+  margin: 0;
+}
+
+/* ── JOB-015 assignment recovery risk (RESCUE-004/D3B) ── */
+
+.recovery-risk {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+/* The risk panel continues its hosting recovery section instead of nesting a
+   second bordered surface inside the amber intervention wash. */
+.recovery-risk--drawer {
+  padding: 0;
+  background: transparent;
+}
+
+.recovery-risk-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.recovery-risk-chip {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.recovery-risk-chip--critical {
+  color: var(--error);
+  border-color: var(--border-error);
+  background: var(--error-soft);
+}
+
+.recovery-risk-chip--high {
+  color: var(--warning);
+  border-color: var(--border-warning);
+  background: var(--warning-soft);
+}
+
+.recovery-risk-chip--watch {
+  color: var(--info);
+  border-color: var(--border-accent);
+  background: var(--accent-soft);
+}
+
+.recovery-risk-chip--unknown {
+  color: var(--muted);
+  border-color: var(--border-control);
+  background: var(--frame);
+}
+
+.recovery-risk-chip--normal {
+  color: var(--success);
+  border-color: var(--border-success);
+  background: var(--success-soft);
+}
+
+.recovery-risk-stale {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  margin: 0;
+  color: var(--warning);
+  overflow-wrap: anywhere;
+}
+
+.recovery-risk-stale .detail-feedback-icon {
+  flex: none;
+  margin-top: 0.15rem;
+}
+
+.recovery-risk-reasons {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.recovery-risk-reason {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--rule);
+}
+
+.recovery-risk-reason:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.recovery-risk-reason-label {
+  margin: 0;
+  font-weight: 650;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.recovery-risk-facts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  margin: 0;
+}
+
+.recovery-risk-facts dt {
+  overflow-wrap: anywhere;
+}
+
+.recovery-risk-facts dd {
+  overflow-wrap: anywhere;
+}
+
+.recovery-risk-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.recovery-risk-foot .field-hint {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.recovery-risk-foot button {
+  min-height: var(--control-height);
+}
+
+.manager-recovery-risk-note {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.job-recovery[data-manager-recovery="true"] .review-buttons {
+  justify-content: flex-start;
+  gap: 0.65rem;
+}
+
+.job-recovery[data-manager-recovery="true"] .review-buttons button {
+  min-height: var(--control-height);
+}
+
+.manager-recovery-drawer-root ~ .product-dialog-backdrop.dialog-backdrop {
+  z-index: 110;
+}
+
+.manager-recovery-form {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+  font-size: 1rem;
+}
+
+.manager-recovery-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.manager-recovery-context {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  background: var(--canvas);
+}
+
+.manager-recovery-context-head {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.manager-recovery-context-head h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 720;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.manager-recovery-context-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.manager-recovery-facts,
+.manager-recovery-source .job-row-facts {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.manager-recovery-source {
+  display: grid;
+  gap: 0.55rem;
+  min-width: 0;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--rule);
+}
+
+.manager-recovery-source h4 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.manager-recovery-source .form-help {
+  margin: 0;
+}
+
+.manager-recovery-main {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+  align-content: start;
+}
+
+.manager-recovery-decisions {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.manager-recovery-decisions legend {
+  padding: 0;
+  margin-bottom: 0.25rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.manager-recovery-advisory-note {
+  margin: 0 0 0.25rem;
+}
+
+.manager-recovery-decision-list {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.manager-recovery-decision-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  min-height: var(--control-height);
+  min-width: 0;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  cursor: pointer;
+}
+
+.manager-recovery-decision-row:hover {
+  border-color: var(--border-control-hover);
+  background: var(--surface-hover);
+}
+
+.manager-recovery-decision-row:has(input:focus-visible) {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: 2px;
+}
+
+.manager-recovery-decision-row--selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.manager-recovery-decision-row--destructive.manager-recovery-decision-row--selected {
+  border-color: var(--border-error-strong);
+  background: var(--error-wash);
+}
+
+.manager-recovery-decision-row input[type="radio"] {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  min-height: 0;
+  margin: 0.15rem 0 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+
+.manager-recovery-decision-body {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.manager-recovery-decision-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.manager-recovery-decision-title {
+  font-weight: 680;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.manager-recovery-decision-desc {
+  font-size: 0.85rem;
+  color: var(--muted);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.manager-recovery-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.5rem;
+  border-radius: var(--radius-chip);
+  font-size: 0.78rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.manager-recovery-tag--recommended {
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.manager-recovery-tag--staff {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.manager-recovery-unavailable {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  background: var(--canvas);
+}
+
+.manager-recovery-unavailable .form-help {
+  margin: 0;
+}
+
+.manager-recovery-fields {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--rule);
+}
+
+.manager-recovery-fieldset {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.manager-recovery-fieldset .field-group {
+  gap: 0.5rem;
+  min-width: 0;
+  margin-top: 0;
+}
+
+.manager-recovery-fieldset select[aria-invalid="true"],
+.manager-recovery-fieldset input[aria-invalid="true"],
+.manager-recovery-fieldset textarea[aria-invalid="true"] {
+  border-color: var(--border-error-strong);
+}
+
+.manager-recovery-fieldset button {
+  min-height: var(--control-height);
+}
+
+.manager-recovery-fieldset button[aria-disabled="true"] {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.manager-recovery-fieldset .pagination-actions {
+  margin-top: 0.25rem;
+}
+
+.manager-recovery-candidate-retry {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+
+.manager-recovery-candidate-retry .field-error {
+  margin-top: 0;
+}
+
+.manager-recovery-slot-comparison {
+  min-width: 0;
+}
+
+.manager-recovery-slot-comparison .form-help {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.manager-recovery-slot-comparison-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.manager-recovery-slot-comparison-list > div {
+  min-width: 0;
+}
+
+.manager-recovery-slot-comparison-list dt {
+  overflow-wrap: anywhere;
+}
+
+.manager-recovery-slot-comparison-list .status-chip {
+  justify-self: start;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.manager-recovery-preview {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.85rem 0.95rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  background: var(--canvas);
+}
+
+.manager-recovery-preview--info {
+  border-color: var(--border-accent);
+  background: var(--info-soft);
+}
+
+.manager-recovery-preview--warning {
+  border-color: var(--border-warning);
+  background: var(--warning-wash);
+}
+
+.manager-recovery-preview--danger {
+  border-color: var(--border-error);
+  background: var(--error-wash);
+}
+
+.manager-recovery-preview h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.manager-recovery-preview-summary {
+  margin: 0;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.manager-recovery-preview-unchanged {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.manager-recovery-preview-list {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.875rem;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.manager-recovery-preview .form-help {
+  margin: 0;
+}
+
+.manager-recovery-error-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--border-error);
+  border-radius: var(--radius-control);
+  background: var(--error-wash);
+  overflow-wrap: anywhere;
+}
+
+.manager-recovery-error-summary svg {
+  flex: none;
+  margin-top: 0.15rem;
+}
+
+.manager-recovery-footer.review-buttons {
+  justify-content: flex-end;
+  gap: 0.65rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--rule);
+}
+
+.manager-recovery-footer.review-buttons button {
+  min-height: var(--control-height);
+}
+
+@media (min-width: 64rem) {
+  .form-drawer:has(.manager-recovery-form) {
+    width: min(56rem, 92vw);
+  }
+
+  .manager-recovery-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    gap: 1.5rem;
+    align-items: start;
+  }
+
+  .manager-recovery-slot-comparison-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .manager-recovery-decision-row {
+    transition: none;
   }
 }
 

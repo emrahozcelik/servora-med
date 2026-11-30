@@ -2927,6 +2927,63 @@ host transition and the first one-action deployment need separate owner go-ahead
 
 Owning runbook: [docs/operations/production-deployment.md](docs/operations/production-deployment.md).
 
+### Addendum (SCH-001 §7) — no-migration automatic rollback after candidate ingress
+
+- **Date:** 2026-11-28
+- **Status:** clarification of existing accepted rules (OPS-DEPLOY-002 and
+  SCH-001 §7) for the RESCUE-004/A release class. Documentation only: it adds
+  no deploy-code path, no live-host capability, no automatic data action, and no
+  production authority, and it makes no claim about which release production
+  currently runs.
+
+OPS-DEPLOY-002's normal route switches and restarts the candidate, checks host
+health, and only then runs the runner's public browser smoke. A smoke failure
+with zero applied migrations automatically switches the previous release back.
+That automatic switch is not SCH-001 §7's rollback path: it happens after
+candidate ingress can persist released-offer / occupancy state, while SCH-001 §7
+requires effective write quiescence, an overlap inventory, and explicit
+reconciliation before an older binary serves writers. The older binary counts a
+`DECLINED`/`RELEASED` newest offer as occupying again, so stored overlaps
+(`released+held` and `released+released`) become conflicts.
+
+**Applicability.** Any candidate release containing the SCH-001 addendum's
+released-reservation predicate (`JOB_STAFF_RESERVATION_RELEASED_SQL`,
+RESCUE-004/A). Releases without it keep OPS-DEPLOY-002 exactly as written. This
+correction is pre-merge: no deployment, rollback, or data change is authorized
+or performed by this record, and the gate is decided manually before dispatch.
+
+**Pre-dispatch gate.**
+
+- **Verified write fence:** acceptable on the normal route only when an
+  independently verified write fence (blocked authenticated/public/API ingress
+  plus drained in-flight write paths and relevant workers) covers candidate
+  activation, smoke, and any old-service restart without breaking the selected
+  route. `max(...)` timestamp snapshots are supporting negative-evidence signals
+  only, never sole proof.
+- **Attempt-bound R4 fallback:** if writers cannot be safely fenced on the
+  normal route, use a separately authorized attempt-bound R4 route
+  (`ops/deploy-production.sh --attempt-id ...`), whose browser-smoke failure
+  stops at `MANUAL_REQUIRED_ATTEMPT_FENCED` instead of reverting, and keep a
+  forward-fix candidate ready. Any later manual rollback remains gated by
+  SCH-001 §7.
+- **Production HOLD:** if neither a safe verified write fence nor a separately
+  authorized attempt-bound R4 path exists, the candidate stays on production
+  **HOLD** and is not dispatched.
+
+**Rollback and reconciliation sequence.** Under the write fence, run the
+read-only `REPEATABLE READ` inventory **before** rollback (never passing
+credential-bearing PostgreSQL URLs in `psql` process `argv`), approve and
+execute each reconciliation via normal application commands using authorized
+operator-only access, repeat the inventory until zero overlaps remain, maintain
+the fence across return to the older binary, and optionally run a post-check
+before lifting the fence. Never auto-edit job cards, offers, assignments,
+customers, or calendar rows, and never change deploy code to bypass this gate.
+
+Exact audit method, SQL, and evidence template:
+[docs/operations/rescue-004a-rollback-reconciliation.md](docs/operations/rescue-004a-rollback-reconciliation.md)
+and
+[docs/operations/sql/rescue-004a-rollback-inventory.sql](docs/operations/sql/rescue-004a-rollback-inventory.sql).
+
 ## U3-A — Offboarded Staff cannot be reactivated
 
 Status: accepted by the owner on 2026-11-17 ("Ayrılan personel yeniden
@@ -3286,6 +3343,23 @@ management decision list.
   accepted, is resolved: `getAllowedJobActions` grants the assigned Staff member
   `ADD_NOTE` in `NEW` (and `ACCEPTED`) for every type, matching JOB-006 §6.
 
+> Addendum (RESCUE-003/B): `ACKNOWLEDGED_ONLY` neutral change-request closure,
+> atomic `PATCH` `CORRECTED` closure, and the unified Job Detail recovery drawer
+> are specified in [JOB-014](#job-014--neutral-change-request-acknowledgement-atomic-correction-closure-and-unified-manager-recovery-surface-rescue-003b).
+>
+> Addendum (RESCUE-004/A, 2026-11-28, owner-approved "DECLINED + RELEASED
+> ONLY"): a recorded `DECLINED` or `RELEASED` answer releases the Staff
+> reservation of the job's planned interval, without cancelling the job or
+> erasing its customer plan. Occupancy, its single SQL predicate, the Calendar
+> projection and the rollback/reconciliation rule are owned by
+> [SCH-001](#sch-001--staff-occupancy-is-a-core-rule-the-calendar-module-contributes)
+> ("Addendum (RESCUE-004/A)"). JOB-010 §5's deadline, answers, history and
+> notifications are unchanged; only the occupancy consequence is amended.
+> Re-offer keeps `ASSIGNMENT_OFFER_ALREADY_OPEN` precedence for a live, on-time
+> `OPEN` offer before the occupancy check, and the new-offer `opened_at`
+> monotonic bump (with the deadline computed from that effective instant) is
+> owned by the SCH-001 addendum item 8.
+
 ## OVR-5 — Revision correction deadline and authorized deadline extension
 
 - **Date:** 2026-11-21
@@ -3447,6 +3521,11 @@ management decision list.
    separate group "Yönetimce sonuçlandırılan değişiklik talebiyle ilişkili
    gecikmeler" and is not added to Staff responsibility. The group states a
    relationship, not a proven cause.
+
+> Addendum (RESCUE-003/B): `ACKNOWLEDGED_ONLY` (migration `077`) is excluded from
+> the OVR-7 operational allowlist (`cr.resolution IN ('CORRECTED', 'RESCHEDULED',
+> 'LINKED_JOB_CREATED')`, plus non-assignee `CANCELLED`), keeping the incident
+> and its attribution unchanged; see [JOB-014](#job-014--neutral-change-request-acknowledgement-atomic-correction-closure-and-unified-manager-recovery-surface-rescue-003b).
 
 ### Consequences
 
@@ -3668,6 +3747,163 @@ alternative is usually later the same day.
 Contract, data, API and acceptance scenarios:
 [docs/features/assignment-time-proposal.md](docs/features/assignment-time-proposal.md).
 
+> Item 1 is amended by JOB-013: the proposal follows the Staff member's typed
+> suggestion (`RESCHEDULE_SELF`), not the reason. Items 2–5 are unchanged.
+
+## JOB-013 — Typed suggestion on a declined or released assignment (RESCUE-002)
+
+- **Date:** 2026-11-27
+- **Status:** Accepted by the owner (connected-workflows planning package,
+  PR #522 06 §3 / D13: "ret/geri bırakma ve yönetici müdahalesi önerileri
+  kabul edildi", 2026-11-26; slice choices confirmed 2026-11-27: all three
+  reason codes, five mandatory suggestions, time tied to "kendim yaparım").
+  Amends JOB-010 Q5 (reason codes) and JOB-012 item 1. Does not change the
+  offer state machine, JobCard statuses, occupancy (SCH-001), change-request
+  vocabulary or the management confirmation command.
+
+### Context
+
+A Staff member who cannot do an assigned job could only give one of five
+reasons, and could propose another time only for `SCHEDULE_CONFLICT`. A Staff
+member out of town or on leave who could do the job another day had no way to
+say so, and management had to infer what the Staff member suggested from free
+text.
+
+### Decision
+
+1. The decline/release reason vocabulary gains `OUT_OF_TOWN`,
+   `CUSTOMER_POSTPONED` and `WRONG_PRODUCT` (additive). The last two are the
+   same literals and labels as the change-request codes; the two vocabularies
+   and their CHECKs stay separate.
+2. A decline or release carries a typed **suggested solution**, separate from
+   the reason: `RESCHEDULE_SELF`, `REASSIGN`, `CORRECT_DETAILS`,
+   `CANCEL_REQUEST`, `MANAGEMENT_DECIDES`. It is mandatory for the current
+   client and never authorizes a mutation: management still decides, and Staff
+   still never cancel (JOB-010 D1).
+3. The JOB-012 time proposal is **required** with `RESCHEDULE_SELF` and
+   **forbidden** with every other suggestion, whatever the reason. JOB-012
+   items 2–5 apply unchanged.
+4. Compatibility: a request without a suggestion follows the JOB-012 rules
+   exactly (only the five original reasons; time required with
+   `SCHEDULE_CONFLICT`, forbidden otherwise) and stores no suggestion. A new
+   reason without a suggestion is rejected. Existing rows are unchanged and
+   no suggestion is inferred for them.
+5. The suggestion is shown to management and to the answering Staff member
+   only, like the reason.
+
+Contract, data and API: [docs/features/assignment-time-proposal.md](docs/features/assignment-time-proposal.md)
+§ JOB-013.
+
+### Consequences
+
+- Migration 076 widens the offer close-reason CHECKs, adds
+  `suggested_solution` and ties `proposed_scheduled_at` to it.
+- Management sees what the Staff member proposes. A single recovery form and
+  suggestion-based action ordering remain RESCUE-003.
+
+## JOB-014 — Neutral change-request acknowledgement, atomic correction closure and unified manager recovery surface (RESCUE-003/B)
+
+- **Date:** 2026-11-28
+- **Status:** Accepted product direction
+  ([09-manager-recovery-form-ui-spec.md](docs/backlog/2026-11-28-rescue-003b/09-manager-recovery-form-ui-spec.md),
+  owner-approved handoff following PR #541 RESCUE-003/A). Extends JOB-010 D1,
+  JOB-013 and OVR-5b §4.11; keeps OVR-7 operational classification unchanged.
+  Implemented and covered by PostgreSQL and UI tests on unmerged feature branch
+  `feat/rescue-003b-manager-recovery-form`, pending PR review and merge sign-off;
+  no separate production activation is authorized by this record.
+
+### Context
+
+RESCUE-003/A grouped recovery panels under Job Detail and added atomic
+reassignment + rescheduling, but managers still faced scattered action buttons
+and disclosure rows, could not close an open Staff change request atomically on
+a non-schedule field correction, and had no truthful neutral closure when a
+request needed acknowledgement without mutating the JobCard or hiding lateness.
+
+### Decision
+
+1. **Neutral acknowledgement (`ACKNOWLEDGED_ONLY`).**
+   `job_card_change_requests` accepts `ACKNOWLEDGED_ONLY` (migration
+   `077_change_request_acknowledged_only.sql`), requiring a trimmed 1–2000
+   character `note` (enforced by API validation and
+   `job_card_change_requests_closure_check`) and forbidding `linkedJobCardId`.
+   - Zero mutation to the JobCard row, `version`, assignee, schedule, deadline,
+     assignment offer, overdue incidents, or accountability attribution.
+   - Commits inside the existing `resolveChangeRequest` transaction with
+     idempotent `clientActionId` replay/payload-hash conflict checks and
+     single-winner `FOR UPDATE` locking, appending
+     `JOB_CHANGE_REQUEST_RESOLVED` (projected as
+     `{ kind: 'CHANGE_REQUEST_RESOLVED', resolution }`), realtime
+     `job.updated`, and one `job.change_request_resolved` requester notification
+     while the requester is active.
+   - Excluded from the OVR-7 operational allowlist (`cr.resolution IN
+     ('CORRECTED', 'RESCHEDULED', 'LINKED_JOB_CREATED')` plus non-assignee
+     `CANCELLED` in `server/src/modules/reports/repository.ts`), preserving the
+     incident in its existing classification while allowing a separate later
+     qualifying resolution on the same job to regroup under normal OVR-7 rules.
+   - Clears `open.changeRequestOpenSince` and resumes eligible undelivered
+     OVR-4 (`STAFF_REMINDER`, `MANAGEMENT_ESCALATION`) and OVR-6 (`START_REMINDER`,
+     `APPROVAL_WAIT_ALERT`, `PENDING_ACCEPTANCE_ALERT`) automatic alerts under
+     their original due times and organization quiet hours, while preserving
+     suppression for already-delivered alert kinds/identities.
+2. **Evidence-bound atomic `PATCH` `CORRECTED` closure.** `PATCH /api/job-cards/:id`
+   accepts `changeRequestResolution: { changeRequestId, resolution: 'CORRECTED',
+   note }` alongside `'RESCHEDULED'` (OVR-5b §4.11). Only `MANAGER`/`ADMIN` may send
+   it. `'CORRECTED'` requires the named request to be `OPEN` on that job with
+   reason code `OTHER`, a trimmed 1–2000 character `note` that attests how the
+   correction addressed the request, and at least one supported actual persisted
+   field change: a real `description` change, or a permitted `SALES_MEETING`
+   `customerId` or `engagementKind` change. Title, priority, schedule, assignee
+   and contact-only edits are never sufficient evidence. `WRONG_PRODUCT` and
+   every other reason have no supported correction in this command: leave the
+   request open or close it neutrally with `ACKNOWLEDGED_ONLY`. The legacy `POST`
+   endpoint's compatibility is recorded separately in item 5 and is not an
+   alternative route around this evidence rule. An unsupported reason or edit, a
+   no-op, a missing, blank or oversized note and a `STAFF` call fail with
+   `400 VALIDATION_ERROR` (`fieldErrors.changeRequestResolution`) and roll back
+   the field edit, request closure, activity and requester notification
+   together.
+3. **Relationship and replacement boundary.** The `PATCH` correction closure
+   accepts no linked-job or replacement relation. The existing contract does not
+   prove an explicit authorized replacement relation for this command: a same
+   tenant/customer job, a generic follow-up (`source_job_card_id`) or an
+   operator-selected row is not replacement evidence. The RESCUE-003/B decision
+   surface therefore offers no relationship/replacement decision in this slice.
+   `LINKED_JOB_CREATED` remains the legacy `POST` decision and historical
+   records stay valid; JOB-009 cancellation replacement and SALE-002/003
+   delivery replacement keep their own contracts.
+4. **Unified RESCUE-003/B manager recovery decision surface.** Job Detail
+   replaces scattered recovery buttons for `MANAGER`/`ADMIN` with one
+   `Müdahale gereken durum` region (`ManagerRecoverySection`) and a single
+   **Görevi çözüme ulaştır** trigger opening `ManagerRecoveryDrawer`
+   (`ResponsiveFormDrawer`):
+   - Single-select native radio decision list (`Kararınız`) ordered by JOB-013
+     suggestion, offer state, and change-request reason, with no pre-selected
+     destructive `CANCEL`.
+   - Conditional fields only for the selected decision, action-specific
+     `İşlem sonucu` preview (`Değişmeyenler`, offer outcome, request disposition),
+     and non-stacked `ReasonDialog` / `PastStartAcknowledgementDrawer` overlays.
+   - Informational non-green feedback (`detail-feedback-info`) for neutral
+     acknowledgement and rejection receipts.
+5. **Backward compatibility and scope boundaries.**
+   `POST /api/job-cards/:id/change-requests/:requestId/resolve` remains
+   backward-compatible for `CORRECTED`, `RESCHEDULED`, `LINKED_JOB_CREATED`,
+   `REJECTED`, and `ACKNOWLEDGED_ONLY`. Rich candidate ranking/occupancy
+   policy, intervention queue routing, and broader workflow surfaces remain
+   separate in RESCUE-004, RESCUE-005, and RESCUE-006.
+
+### Consequences
+
+- Migration `077_change_request_acknowledged_only.sql` is additive-only (widens
+  two CHECK constraints on `job_card_change_requests` with fail-closed 064
+  precondition checks and zero backfill).
+- Contracts and acceptance gates:
+  [docs/features/assignment-acceptance-sla.md](docs/features/assignment-acceptance-sla.md),
+  [docs/features/connected-workflows-ui-acceptance.md](docs/features/connected-workflows-ui-acceptance.md),
+  [docs/features/reporting/lateness-reports.md](docs/features/reporting/lateness-reports.md),
+  [SERVORA_MED_API_DRAFT.md](SERVORA_MED_API_DRAFT.md), and
+  [SERVORA_MED_SCHEMA_DRAFT.md](SERVORA_MED_SCHEMA_DRAFT.md).
+
 ## SCH-001 — Staff occupancy is a core rule; the Calendar module contributes
 
 - **Date:** 2026-11-25
@@ -3731,6 +3967,101 @@ turning a module off must not weaken a core workflow rule.
 - Research and owner answers:
   [docs/backlog/2026-11-25-core-modules-architecture-research.md](docs/backlog/2026-11-25-core-modules-architecture-research.md)
   §2 V10/V10+, §5a and §5b.
+
+### Addendum (RESCUE-004/A) — a recorded refusal releases the Staff reservation
+
+- **Date:** 2026-11-28
+- **Status:** Accepted by the owner ("DECLINED + RELEASED ONLY"). Clarifies
+  SCH-001 §1–§3, JOB-010 §5 and JOB-012 item 5; it does not change the offer
+  state machine, JobCard statuses, change-request rules, OVR-7 attribution or
+  notifications.
+
+#### Decision
+
+1. **Released means free.** A planned on-site job (`SALES_MEETING`,
+   `PRODUCT_DELIVERY`) in `NEW` does not occupy its assignee's time when the
+   **newest** assignment offer for that job belongs to the job's current
+   assignee and its state is `DECLINED` or `RELEASED`. The newest offer is
+   selected by canonical order (`opened_at DESC, id DESC`) **before** any
+   assignee/state filter. Older rows never color or release newer work. Only a
+   **positive persisted interval** can be released (`scheduled_at IS NOT NULL`,
+   `scheduled_ends_at IS NOT NULL`, `scheduled_ends_at > scheduled_at`): a
+   legacy START_ONLY row is projected in the Calendar with a start and no end
+   but never held a Staff interval, so it is never reported as released and
+   keeps its pre-existing lifecycle (including the START interval validation).
+2. **Everything else keeps SCH-001.** `OPEN`, `ACCEPTED`, `EXPIRED`,
+   `WITHDRAWN`, no offer, only a change request, another assignee's newest
+   offer, and every other status (`ACCEPTED`, `IN_PROGRESS`,
+   `WAITING_APPROVAL`, `REVISION_REQUESTED`) still occupy exactly as before.
+   Urgent `OPEN` offers still occupy.
+3. **One definition.** `server/src/modules/job-cards/occupancy.ts` owns the
+   reusable predicate; the shared reader uses it for conflict checks and busy
+   intervals, and the Calendar job projection reuses the same SQL for the
+   additive `staffReservationReleased` boolean. Every actual occupancy
+   consumer (create, product delivery, follow-up, sale-approval delivery,
+   management patch, JOB-012 proposal approval, available slots,
+   follow-up auto-scheduler, Staff offboarding transfer and manual Calendar
+   writes) continues through the shared reader.
+4. **The job is not deleted or moved.** Decline/release keeps the job, status
+   `NEW`, assignee, customer plan, history, assignment/OVR-7 evidence and
+   notifications. The Calendar keeps projecting the authorized event at its
+   original interval and marks it `staffReservationReleased: true`; the
+   optional Calendar module being off does not change the core rule.
+5. **Re-acquiring a slot is checked.** `REOFFER`, reassignment/reschedule,
+   JOB-012 proposal acceptance and every other allowed path that can make a
+   released job occupy again acquire the existing users-first lock and check
+   the interval with the same reader, excluding the job. A conflict is the
+   existing `409 CALENDAR_CONFLICT` envelope and writes nothing. A live,
+   on-time `OPEN` offer keeps the established `409 ASSIGNMENT_OFFER_ALREADY_OPEN`
+   precedence, even when stale/historical overlapping rows exist; otherwise the
+   occupancy check runs under that lock **before** an overdue-offer close or
+   any offer write, so a conflict rolls back the close too. Because the
+   assignment-window flag is optional, a legacy (window-off) `ACCEPT_ASSIGNMENT`
+   or `START` of a job whose newest offer is `DECLINED`/`RELEASED` performs the
+   same lock and check, so toggling the flag cannot blindly reclaim a slot.
+   Like the release predicate, that legacy branch and the re-offer occupancy
+   check apply only to a positive persisted interval; a START_ONLY row has no
+   interval to acquire and keeps its old behavior.
+6. **No new flag or migration.** The latest-offer history already carries the
+   fact; there is no backfill. Realtime refresh reuses the existing
+   `job.updated` event and its `calendar` resource key; no new notification
+   kind is introduced.
+7. **Rollback is operational, not automatic.** An older binary would count the
+   released rows again. Before reverting, pause writers that could create
+   conflicting reservations, enumerate the overlapping active Staff intervals
+   and reconcile them explicitly (for example reassign, reschedule or cancel
+   through normal authorized commands). Never auto-edit customer appointments,
+   the job, its assignee or history. Turning the optional Calendar or the
+   assignment window off does not erase the recorded refusal or restore
+   ownership of the released slot.
+8. **Monotonic offer order.** Every producer that opens an answerable offer
+   through `openAssignmentOffer` (create, sale approval, follow-up, reassign,
+   reschedule, re-offer) records the new offer at
+   `max(requestTime, canonical latest opened_at + 1 ms)` and computes the
+   opening policy (deadline, urgency, past-start acknowledgement) from that
+   effective instant. This is at most a 1 ms logical bump and affects only
+   a request clock that ties or regresses behind the latest persisted offer; it
+   guarantees a successful re-acquisition inserts an `OPEN` offer that canonical
+   `opened_at DESC, id DESC` reads see as newest instead of the `DECLINED` /
+   `RELEASED` answer it replaces. Existing rows are never updated; the
+   alternative would be a retriable atomic conflict on a truly regressed
+   clock, which is not needed for this bounded guarantee. `acceptance_due_at`,
+   urgency and the response therefore agree with the stored `opened_at`, and
+   SLA behavior is otherwise unchanged. A START_ONLY row still has no interval
+   to acquire.
+
+#### Consequences
+
+- R03 in the RESCUE-001 audit is reclassified from "keeps occupying" to the
+  accepted RESCUE-004/A behavior; its PostgreSQL expectation is updated in the
+  same change.
+- Read-only Calendar consumers must treat an absent
+  `staffReservationReleased` as `false` (legacy payloads).
+- Extended verification: exact latest-offer matrix (supersession, different
+  assignee, active use, module toggles), shared-reader bookings/slots,
+  released-slot reuse, re-offer success/conflict rollback and concurrency,
+  JOB-012 proposal and offboarding transfer coverage, and the Calendar
+  projection/authorization.
 
 ## MOD-002 — Installation operator and runtime module state (Overview pilot)
 
@@ -3831,3 +4162,63 @@ the research for three of them proposed the same migration number.
   one index (no data change).
 - Messaging, Calendar, Warehouse, Maintenance and Accounting slices build on this
   record; each still needs its own decision and contract before its registry entry.
+
+## MOD-004 — Messaging is a runtime installation module
+
+- **Date:** 2026-11-26
+- **Status:** Accepted by the owner (review of the Messaging research, PR #518,
+  `RESEARCH_ACCEPTABLE — CONTRACT_REVISION_REQUIRED`, with the revisions applied;
+  "r0 tamamlandı. sıradaki işlere geçebiliriz. Önerin mantıklı böyle devam edelim.",
+  2026-11-26). Builds on MOD-002 and MOD-003.
+
+### Context
+
+Messaging is switched by `MESSAGING_ENABLED`, read once at startup. Customers buy
+modules separately, so the installation operator must switch Messaging without a
+restart, and a customer ADMIN must not be able to switch it.
+
+### Decision
+
+1. **Registry module.** `MESSAGING` is an installation module. Its env key is taken
+   over once and then is legacy. There is no env ceiling: Messaging has no secret or
+   infrastructure in env; Web Push stays its own channel.
+2. **Off means absent, data kept.** When off, customers experience the installation as
+   if Messaging did not exist. Messaging API answers `404`, unreadable state `503`.
+   Conversations, messages, participants, read state, notifications, push rows,
+   realtime events, idempotency receipts and audit are never deleted or rewritten by
+   the switch.
+3. **One visibility decision.** While off or unreadable: conversation notifications
+   are hidden from lists, counts and bulk actions; pending message pushes are
+   abandoned with `MODULE_DISABLED` and never revived; messaging realtime events are
+   skipped in live delivery and replay; Overview omits the unread summary.
+4. **Core keeps working.** Staff offboarding, demo-data and backup/restore stay
+   independent of the module state.
+5. **Participant lifecycle (MSG-002).** Job reassignment stays independent of
+   Messaging and membership sync stays explicit (#131), but a pending assignee sync
+   can be performed later, by any same-organization ADMIN/MANAGER who can read the
+   conversation. Offboarding replacements start with unread 0; inactive users get no
+   new message notifications.
+
+### Consequences
+
+- Contract: [docs/features/messaging-module-registry.md](docs/features/messaging-module-registry.md).
+- No migration. Delivered as MSG-001 (runtime module) and MSG-002 (participant
+  lifecycle), then MSG-003 acceptance on the real app run locally (no staging exists).
+
+## JOB-015 — Derived assignment recovery risk (RESCUE-004/D3A)
+
+- Date: 2026-11-29. Owner approved the revised risk policy and implementation direction.
+- Contract: [assignment-recovery-risk.md](docs/features/assignment-recovery-risk.md).
+
+Management-only, read-only, deterministic risk reasons use the same request instant as
+recoveryTiming. Applies only to NEW/ACCEPTED PRODUCT_DELIVERY and SALES_MEETING.
+Reuse JOB-010 60/10 minute thresholds and OVR-2 LATE_START boundary; no 24-hour
+threshold, score, persistence, worker, notifications, availability query or new status.
+Risk and recorded priority remain separate; quiet hours do not alter risk.
+UNKNOWN never masks verified WATCH/HIGH/CRITICAL. Source identities and the next
+strictly future reason transition are retained. STAFF receives no recoveryRisk key.
+Future RESCUE-005 SQL ordering: risk, relevant verified boundary (past clamped to now,
+unknown last), priority, decision wait age, stable ID. Shared TS/SQL rule predicates
+and PostgreSQL equivalence tests; current queue ownership/order remain unchanged until
+an explicit RESCUE-005 amendment. D3B owns presentation and canonical refresh.
+No amendment of SCH-001, OVR-6/7, REPORT-002 or existing action admission.
