@@ -1,17 +1,17 @@
 {
   "feature": "RESCUE-005/B",
-  "source": "af1b5d303f871ae05549f06ee18a48e99b1da843",
-  "gitHead": "af1b5d303f871ae05549f06ee18a48e99b1da843",
+  "source": "b1a7930667244d3e6b2a4ca88481c44c78166a8b",
+  "gitHead": "b1a7930667244d3e6b2a4ca88481c44c78166a8b",
   "sourceFileHashes": {
-    "web/scripts/rescue-005b-intervention-acceptance.mjs": "3e5bd263d76d4bad0b5859637a6d478afd69b6a752be5fc71bff1dfc8242a9bc",
+    "web/scripts/rescue-005b-intervention-acceptance.mjs": "552b6d4dc5a401d8a750195a70425d267f03c8f7efbc3484693a81af5e11e820",
     "web/src/App.tsx": "9c6fc031c287a9db9cce6c9c6414fbe1c2a603e032050ed5db37419f84a1823d",
     "web/src/AppShell.tsx": "1fe476d19f177ad5e7b4b8452368d92c6ef6638f7ce805db76a5714a1b939b76",
-    "web/src/jobs/InterventionCenterPage.tsx": "b01f4ca7d39ed486ec27c419661acc86ab103aaf64c6dc4f6c692f39bea3d0d0",
-    "web/src/jobs/intervention-center.css": "431ab1f5f17526f4f4119763119176e7ed541678dd6e01402cc08a0cf4d0ac5d",
-    "web/src/jobs/useInterventionQueue.ts": "4090b0cac2d52ebaccd90b7159e149f60f2a34c6f57134ec7805906ff57b9f1a",
+    "web/src/jobs/InterventionCenterPage.tsx": "37fc9a69922fc5ed4f0fa613c221e4f9465a7ca95a2ab48ff52d483978412a7d",
+    "web/src/jobs/intervention-center.css": "86ef84e1a607568517c2f2937bd3b0af69a8672daee686a0954da2fdb2aff266",
+    "web/src/jobs/useInterventionQueue.ts": "c7313a8460d3424ecaf4552542e2223b245d6a0f12ab91f7934e381061c4097f",
     "web/src/jobs/intervention-queue-api.ts": "b67b28b057e6a4c2f7073ecc0b308488ac48747298d548b275a46d12fda737bb"
   },
-  "generatedAt": "2026-11-30T16:24:36.378Z",
+  "generatedAt": "2026-11-30T20:02:47.762Z",
   "fixedClock": "2026-11-30T09:00:00.000Z",
   "timezone": "Europe/Istanbul",
   "runner": "web/scripts/rescue-005b-intervention-acceptance.mjs",
@@ -81,7 +81,7 @@
           "label": "Tümü",
           "fontPx": 16,
           "x": 16,
-          "y": 180.375,
+          "y": 174.78125,
           "width": 67.328125,
           "height": 44
         },
@@ -89,7 +89,7 @@
           "label": "Randevu riski",
           "fontPx": 16,
           "x": 91.328125,
-          "y": 180.375,
+          "y": 174.78125,
           "width": 122.421875,
           "height": 44
         },
@@ -97,7 +97,7 @@
           "label": "Personel talepleri",
           "fontPx": 16,
           "x": 221.75,
-          "y": 180.375,
+          "y": 174.78125,
           "width": 150.515625,
           "height": 44
         },
@@ -105,7 +105,7 @@
           "label": "Teklifler",
           "fontPx": 16,
           "x": 16,
-          "y": 232.375,
+          "y": 226.78125,
           "width": 84.84375,
           "height": 44
         },
@@ -113,7 +113,7 @@
           "label": "Kabul edilmemiş işler",
           "fontPx": 16,
           "x": 108.84375,
-          "y": 232.375,
+          "y": 226.78125,
           "width": 177.453125,
           "height": 44
         }
@@ -123,41 +123,44 @@
         "x": 16,
         "y": 69,
         "width": 358,
-        "height": 281.375
+        "height": 275.78125
       },
+      "firstRiskReason": null,
+      "firstAction": null,
+      "mobileNavTop": 782.296875,
       "filters": [
         {
           "value": "all",
           "x": 16,
-          "y": 180.375,
+          "y": 174.78125,
           "width": 67.328125,
           "height": 44
         },
         {
           "value": "appointment-risk",
           "x": 91.328125,
-          "y": 180.375,
+          "y": 174.78125,
           "width": 122.421875,
           "height": 44
         },
         {
           "value": "staff-requests",
           "x": 221.75,
-          "y": 180.375,
+          "y": 174.78125,
           "width": 150.515625,
           "height": 44
         },
         {
           "value": "offers",
           "x": 16,
-          "y": 232.375,
+          "y": 226.78125,
           "width": 84.84375,
           "height": 44
         },
         {
           "value": "unaccepted",
           "x": 108.84375,
-          "y": 232.375,
+          "y": 226.78125,
           "width": 177.453125,
           "height": 44
         }

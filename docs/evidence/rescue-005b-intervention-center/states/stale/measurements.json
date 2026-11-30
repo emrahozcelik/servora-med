@@ -1,17 +1,17 @@
 {
   "feature": "RESCUE-005/B",
-  "source": "af1b5d303f871ae05549f06ee18a48e99b1da843",
-  "gitHead": "af1b5d303f871ae05549f06ee18a48e99b1da843",
+  "source": "b1a7930667244d3e6b2a4ca88481c44c78166a8b",
+  "gitHead": "b1a7930667244d3e6b2a4ca88481c44c78166a8b",
   "sourceFileHashes": {
-    "web/scripts/rescue-005b-intervention-acceptance.mjs": "3e5bd263d76d4bad0b5859637a6d478afd69b6a752be5fc71bff1dfc8242a9bc",
+    "web/scripts/rescue-005b-intervention-acceptance.mjs": "552b6d4dc5a401d8a750195a70425d267f03c8f7efbc3484693a81af5e11e820",
     "web/src/App.tsx": "9c6fc031c287a9db9cce6c9c6414fbe1c2a603e032050ed5db37419f84a1823d",
     "web/src/AppShell.tsx": "1fe476d19f177ad5e7b4b8452368d92c6ef6638f7ce805db76a5714a1b939b76",
-    "web/src/jobs/InterventionCenterPage.tsx": "b01f4ca7d39ed486ec27c419661acc86ab103aaf64c6dc4f6c692f39bea3d0d0",
-    "web/src/jobs/intervention-center.css": "431ab1f5f17526f4f4119763119176e7ed541678dd6e01402cc08a0cf4d0ac5d",
-    "web/src/jobs/useInterventionQueue.ts": "4090b0cac2d52ebaccd90b7159e149f60f2a34c6f57134ec7805906ff57b9f1a",
+    "web/src/jobs/InterventionCenterPage.tsx": "37fc9a69922fc5ed4f0fa613c221e4f9465a7ca95a2ab48ff52d483978412a7d",
+    "web/src/jobs/intervention-center.css": "86ef84e1a607568517c2f2937bd3b0af69a8672daee686a0954da2fdb2aff266",
+    "web/src/jobs/useInterventionQueue.ts": "c7313a8460d3424ecaf4552542e2223b245d6a0f12ab91f7934e381061c4097f",
     "web/src/jobs/intervention-queue-api.ts": "b67b28b057e6a4c2f7073ecc0b308488ac48747298d548b275a46d12fda737bb"
   },
-  "generatedAt": "2026-11-30T16:24:47.575Z",
+  "generatedAt": "2026-11-30T20:03:01.217Z",
   "fixedClock": "2026-11-30T09:00:00.000Z",
   "timezone": "Europe/Istanbul",
   "runner": "web/scripts/rescue-005b-intervention-acceptance.mjs",
@@ -106,7 +106,7 @@
           "label": "Tümü",
           "fontPx": 16,
           "x": 16,
-          "y": 273.765625,
+          "y": 264.171875,
           "width": 67.328125,
           "height": 44
         },
@@ -114,7 +114,7 @@
           "label": "Randevu riski",
           "fontPx": 16,
           "x": 91.328125,
-          "y": 273.765625,
+          "y": 264.171875,
           "width": 122.421875,
           "height": 44
         },
@@ -122,7 +122,7 @@
           "label": "Personel talepleri",
           "fontPx": 16,
           "x": 221.75,
-          "y": 273.765625,
+          "y": 264.171875,
           "width": 150.515625,
           "height": 44
         },
@@ -130,7 +130,7 @@
           "label": "Teklifler",
           "fontPx": 16,
           "x": 16,
-          "y": 325.765625,
+          "y": 316.171875,
           "width": 84.84375,
           "height": 44
         },
@@ -138,7 +138,7 @@
           "label": "Kabul edilmemiş işler",
           "fontPx": 16,
           "x": 108.84375,
-          "y": 325.765625,
+          "y": 316.171875,
           "width": 177.453125,
           "height": 44
         },
@@ -146,7 +146,7 @@
           "label": "Listeyi yenile",
           "fontPx": 16,
           "x": 29,
-          "y": 450.734375,
+          "y": 441.140625,
           "width": 126.390625,
           "height": 47.75
         },
@@ -154,7 +154,7 @@
           "label": "İşi incele: İmplant seti teslimatı",
           "fontPx": 16,
           "x": 29.796875,
-          "y": 919.453125,
+          "y": 678.796875,
           "width": 95.296875,
           "height": 47.75
         },
@@ -162,7 +162,7 @@
           "label": "İşi incele: Protez numunesi teslimatı",
           "fontPx": 16,
           "x": 29.796875,
-          "y": 1297.75,
+          "y": 1176.8125,
           "width": 95.296875,
           "height": 47.75
         },
@@ -170,7 +170,7 @@
           "label": "İşi incele: Ölçü malzemesi teslimatı",
           "fontPx": 16,
           "x": 29.796875,
-          "y": 1676.046875,
+          "y": 1583.609375,
           "width": 95.296875,
           "height": 47.75
         },
@@ -178,7 +178,7 @@
           "label": "İşi incele: Sterilizasyon sarfı teslimatı",
           "fontPx": 16,
           "x": 29.796875,
-          "y": 2054.34375,
+          "y": 1990.40625,
           "width": 95.296875,
           "height": 47.75
         },
@@ -186,7 +186,7 @@
           "label": "İşi incele: Stok sayımı",
           "fontPx": 16,
           "x": 29.796875,
-          "y": 2432.640625,
+          "y": 2368.703125,
           "width": 95.296875,
           "height": 47.75
         },
@@ -194,7 +194,7 @@
           "label": "İşi incele: Teslimat hazırlığı 1",
           "fontPx": 16,
           "x": 29.796875,
-          "y": 2810.9375,
+          "y": 2747,
           "width": 95.296875,
           "height": 47.75
         },
@@ -202,7 +202,7 @@
           "label": "İşi incele: Teslimat hazırlığı 2",
           "fontPx": 16,
           "x": 29.796875,
-          "y": 3189.234375,
+          "y": 3125.296875,
           "width": 95.296875,
           "height": 47.75
         },
@@ -210,7 +210,7 @@
           "label": "İşi incele: Teslimat hazırlığı 3",
           "fontPx": 16,
           "x": 29.796875,
-          "y": 3567.53125,
+          "y": 3503.59375,
           "width": 95.296875,
           "height": 47.75
         },
@@ -218,7 +218,7 @@
           "label": "İşi incele: Teslimat hazırlığı 4",
           "fontPx": 16,
           "x": 29.796875,
-          "y": 3945.828125,
+          "y": 3881.890625,
           "width": 95.296875,
           "height": 47.75
         },
@@ -226,7 +226,7 @@
           "label": "İşi incele: Teslimat hazırlığı 5",
           "fontPx": 16,
           "x": 29.796875,
-          "y": 4324.125,
+          "y": 4260.1875,
           "width": 95.296875,
           "height": 47.75
         },
@@ -234,7 +234,7 @@
           "label": "İşi incele: Teslimat hazırlığı 6",
           "fontPx": 16,
           "x": 29.796875,
-          "y": 4702.421875,
+          "y": 4638.484375,
           "width": 95.296875,
           "height": 47.75
         },
@@ -242,7 +242,7 @@
           "label": "İşi incele: Teslimat hazırlığı 7",
           "fontPx": 16,
           "x": 29.796875,
-          "y": 5080.71875,
+          "y": 5016.78125,
           "width": 95.296875,
           "height": 47.75
         },
@@ -250,7 +250,7 @@
           "label": "İşi incele: Teslimat hazırlığı 8",
           "fontPx": 16,
           "x": 29.796875,
-          "y": 5459.015625,
+          "y": 5395.078125,
           "width": 95.296875,
           "height": 47.75
         },
@@ -258,7 +258,7 @@
           "label": "İşi incele: Teslimat hazırlığı 9",
           "fontPx": 16,
           "x": 29.796875,
-          "y": 5837.3125,
+          "y": 5773.375,
           "width": 95.296875,
           "height": 47.75
         },
@@ -266,7 +266,7 @@
           "label": "İşi incele: Teslimat hazırlığı 10",
           "fontPx": 16,
           "x": 29.796875,
-          "y": 6215.609375,
+          "y": 6151.671875,
           "width": 95.296875,
           "height": 47.75
         },
@@ -274,7 +274,7 @@
           "label": "İşi incele: Teslimat hazırlığı 11",
           "fontPx": 16,
           "x": 29.796875,
-          "y": 6593.90625,
+          "y": 6529.96875,
           "width": 95.296875,
           "height": 47.75
         },
@@ -282,7 +282,7 @@
           "label": "İşi incele: Teslimat hazırlığı 12",
           "fontPx": 16,
           "x": 29.796875,
-          "y": 6972.203125,
+          "y": 6908.265625,
           "width": 95.296875,
           "height": 47.75
         },
@@ -290,7 +290,7 @@
           "label": "İşi incele: Teslimat hazırlığı 13",
           "fontPx": 16,
           "x": 29.796875,
-          "y": 7350.5,
+          "y": 7286.5625,
           "width": 95.296875,
           "height": 47.75
         },
@@ -298,7 +298,7 @@
           "label": "İşi incele: Teslimat hazırlığı 14",
           "fontPx": 16,
           "x": 29.796875,
-          "y": 7728.796875,
+          "y": 7664.859375,
           "width": 95.296875,
           "height": 47.75
         },
@@ -306,7 +306,7 @@
           "label": "İşi incele: Teslimat hazırlığı 15",
           "fontPx": 16,
           "x": 29.796875,
-          "y": 8107.09375,
+          "y": 8043.15625,
           "width": 95.296875,
           "height": 47.75
         },
@@ -314,7 +314,7 @@
           "label": "İşi incele: Teslimat hazırlığı 16",
           "fontPx": 16,
           "x": 29.796875,
-          "y": 8485.390625,
+          "y": 8421.453125,
           "width": 95.296875,
           "height": 47.75
         },
@@ -322,7 +322,7 @@
           "label": "İşi incele: Teslimat hazırlığı 17",
           "fontPx": 16,
           "x": 29.796875,
-          "y": 8863.6875,
+          "y": 8799.75,
           "width": 95.296875,
           "height": 47.75
         },
@@ -330,7 +330,7 @@
           "label": "İşi incele: Teslimat hazırlığı 18",
           "fontPx": 16,
           "x": 29.796875,
-          "y": 9241.984375,
+          "y": 9178.046875,
           "width": 95.296875,
           "height": 47.75
         },
@@ -338,7 +338,7 @@
           "label": "İşi incele: Teslimat hazırlığı 19",
           "fontPx": 16,
           "x": 29.796875,
-          "y": 9620.28125,
+          "y": 9556.34375,
           "width": 95.296875,
           "height": 47.75
         },
@@ -346,7 +346,7 @@
           "label": "İşi incele: Teslimat hazırlığı 20",
           "fontPx": 16,
           "x": 29.796875,
-          "y": 9998.578125,
+          "y": 9934.640625,
           "width": 95.296875,
           "height": 47.75
         },
@@ -354,7 +354,7 @@
           "label": "Daha fazla yükle",
           "fontPx": 16,
           "x": 16,
-          "y": 10074.515625,
+          "y": 10198.625,
           "width": 149.578125,
           "height": 47.75
         }
@@ -362,151 +362,151 @@
       "cardRects": [
         {
           "x": 16,
-          "y": 523.484375,
+          "y": 513.890625,
           "width": 358,
-          "height": 457.515625
+          "height": 505.71875
         },
         {
           "x": 16,
-          "y": 993,
+          "y": 1031.609375,
           "width": 358,
-          "height": 366.296875
+          "height": 394.796875
         },
         {
           "x": 16,
-          "y": 1371.296875,
+          "y": 1438.40625,
           "width": 358,
-          "height": 366.296875
+          "height": 394.796875
         },
         {
           "x": 16,
-          "y": 1749.59375,
+          "y": 1845.203125,
           "width": 358,
-          "height": 366.296875
+          "height": 394.796875
         },
         {
           "x": 16,
-          "y": 2127.890625,
-          "width": 358,
-          "height": 366.296875
-        },
-        {
-          "x": 16,
-          "y": 2506.1875,
+          "y": 2252,
           "width": 358,
           "height": 366.296875
         },
         {
           "x": 16,
-          "y": 2884.484375,
+          "y": 2630.296875,
           "width": 358,
           "height": 366.296875
         },
         {
           "x": 16,
-          "y": 3262.78125,
+          "y": 3008.59375,
           "width": 358,
           "height": 366.296875
         },
         {
           "x": 16,
-          "y": 3641.078125,
+          "y": 3386.890625,
           "width": 358,
           "height": 366.296875
         },
         {
           "x": 16,
-          "y": 4019.375,
+          "y": 3765.1875,
           "width": 358,
           "height": 366.296875
         },
         {
           "x": 16,
-          "y": 4397.671875,
+          "y": 4143.484375,
           "width": 358,
           "height": 366.296875
         },
         {
           "x": 16,
-          "y": 4775.96875,
+          "y": 4521.78125,
           "width": 358,
           "height": 366.296875
         },
         {
           "x": 16,
-          "y": 5154.265625,
+          "y": 4900.078125,
           "width": 358,
           "height": 366.296875
         },
         {
           "x": 16,
-          "y": 5532.5625,
+          "y": 5278.375,
           "width": 358,
           "height": 366.296875
         },
         {
           "x": 16,
-          "y": 5910.859375,
+          "y": 5656.671875,
           "width": 358,
           "height": 366.296875
         },
         {
           "x": 16,
-          "y": 6289.15625,
+          "y": 6034.96875,
           "width": 358,
           "height": 366.296875
         },
         {
           "x": 16,
-          "y": 6667.453125,
+          "y": 6413.265625,
           "width": 358,
           "height": 366.296875
         },
         {
           "x": 16,
-          "y": 7045.75,
+          "y": 6791.5625,
           "width": 358,
           "height": 366.296875
         },
         {
           "x": 16,
-          "y": 7424.046875,
+          "y": 7169.859375,
           "width": 358,
           "height": 366.296875
         },
         {
           "x": 16,
-          "y": 7802.34375,
+          "y": 7548.15625,
           "width": 358,
           "height": 366.296875
         },
         {
           "x": 16,
-          "y": 8180.640625,
+          "y": 7926.453125,
           "width": 358,
           "height": 366.296875
         },
         {
           "x": 16,
-          "y": 8558.9375,
+          "y": 8304.75,
           "width": 358,
           "height": 366.296875
         },
         {
           "x": 16,
-          "y": 8937.234375,
+          "y": 8683.046875,
           "width": 358,
           "height": 366.296875
         },
         {
           "x": 16,
-          "y": 9315.53125,
+          "y": 9061.34375,
           "width": 358,
           "height": 366.296875
         },
         {
           "x": 16,
-          "y": 9693.828125,
+          "y": 9439.640625,
+          "width": 358,
+          "height": 366.296875
+        },
+        {
+          "x": 16,
+          "y": 9817.9375,
           "width": 358,
           "height": 366.296875
         }
@@ -515,41 +515,49 @@
         "x": 16,
         "y": 69,
         "width": 358,
-        "height": 10067.65625
+        "height": 10191.765625
       },
+      "firstRiskReason": "Randevu bitiş sınırına ulaşıldı; atama henüz kabul edilmedi",
+      "firstAction": {
+        "x": 29.796875,
+        "y": 678.796875,
+        "width": 95.296875,
+        "height": 47.75
+      },
+      "mobileNavTop": 782.296875,
       "filters": [
         {
           "value": "all",
           "x": 16,
-          "y": 273.765625,
+          "y": 264.171875,
           "width": 67.328125,
           "height": 44
         },
         {
           "value": "appointment-risk",
           "x": 91.328125,
-          "y": 273.765625,
+          "y": 264.171875,
           "width": 122.421875,
           "height": 44
         },
         {
           "value": "staff-requests",
           "x": 221.75,
-          "y": 273.765625,
+          "y": 264.171875,
           "width": 150.515625,
           "height": 44
         },
         {
           "value": "offers",
           "x": 16,
-          "y": 325.765625,
+          "y": 316.171875,
           "width": 84.84375,
           "height": 44
         },
         {
           "value": "unaccepted",
           "x": 108.84375,
-          "y": 325.765625,
+          "y": 316.171875,
           "width": 177.453125,
           "height": 44
         }
