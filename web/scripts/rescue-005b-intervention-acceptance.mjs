@@ -330,7 +330,7 @@ const webNodeModules = resolve(scriptDir, '../node_modules');
 if (existsSync(webNodeModules)) viteAllowDirs.push(realpathSync(webNodeModules));
 const vite = await createServer({
   cacheDir: resolve(evidence, '.vite-cache'),
-  server: { host: '127.0.0.1', port: 0, fs: { allow: viteAllowDirs } },
+  server: { host: '127.0.0.1', port: 0, fs: { allow: [...viteAllowDirs, evidence, realpathSync(evidence)] } },
   logLevel: 'error',
 });
 let browser;
