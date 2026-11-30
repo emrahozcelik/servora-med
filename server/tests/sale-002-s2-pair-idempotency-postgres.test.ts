@@ -44,6 +44,33 @@ async function count(fixture: Fixture, sql: string, values: unknown[] = []): Pro
   return (await fixture.pool.query<{ n: number }>(sql, values)).rows[0]!.n;
 }
 
+async function nextFollowUpDates(fixture: Fixture) {
+  // Lifecycle reservations use the database clock. Keep the three slots
+  // on distinct weekdays in the fixture organization's next local week.
+  const { rows } = await fixture.pool.query<{
+    proposal_at: Date;
+    override_at: Date;
+    changed_override_at: Date;
+  }>(`
+    WITH fixture_week AS (
+      SELECT timezone,
+             date_trunc('week', clock_timestamp() AT TIME ZONE timezone) + interval '1 week' AS monday
+        FROM organizations
+       WHERE id = $1
+    )
+    SELECT (monday + interval '10 hours') AT TIME ZONE timezone AS proposal_at,
+           (monday + interval '2 days 10 hours') AT TIME ZONE timezone AS override_at,
+           (monday + interval '3 days 10 hours') AT TIME ZONE timezone AS changed_override_at
+      FROM fixture_week
+  `, [fixture.organizationId]);
+  const dates = rows[0]!;
+  return {
+    proposalAt: dates.proposal_at.toISOString(),
+    overrideAt: dates.override_at.toISOString(),
+    changedOverrideAt: dates.changed_override_at.toISOString(),
+  };
+}
+
 async function jobRow(fixture: Fixture, jobCardId: string) {
   return (await fixture.pool.query<{ status: string; version: number }>(
     'SELECT status, version FROM job_cards WHERE id = $1',
@@ -228,6 +255,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-002 S2 pair idempotency', 
   it('marks both intents FAILED after a definitive approval failure and refuses the same key', async () => {
     await withSaleFixture(async (f) => {
       const pair = await readyPair(f);
+      const { proposalAt } = await nextFollowUpDates(f);
       let submitted: Record<string, unknown> = {};
       await withApp(f, () => f.staff, async (app) => {
         const response = await app.inject({
@@ -241,7 +269,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-002 S2 pair idempotency', 
             // A human-chosen slot is persisted verbatim; a SYSTEM-origin proposal would be
             // re-slotted automatically at approval and never fail (existing JOB-008 rule).
             followUpProposal: {
-              scheduledAt: '2026-11-30T07:00:00.000Z',
+              scheduledAt: proposalAt,
               type: 'SALES_MEETING',
               assignedTo: f.staff.id,
               followUpInstructions: 'Takip: Clinic visit',
@@ -346,6 +374,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-002 S2 pair idempotency', 
   it('rejects the same approve key with a changed approval follow-up override and replays an identical one', async () => {
     await withSaleFixture(async (f) => {
       const pair = await readyPair(f);
+      const { proposalAt, overrideAt, changedOverrideAt } = await nextFollowUpDates(f);
       let submitted: Record<string, unknown> = {};
       await withApp(f, () => f.staff, async (app) => {
         const response = await app.inject({
@@ -357,7 +386,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-002 S2 pair idempotency', 
             expectedSaleVersion: pair.saleVersion,
             note: 'Ziyaret ve bağlı satış kaydı onaya hazır.',
             followUpProposal: {
-              scheduledAt: '2026-11-30T07:00:00.000Z',
+              scheduledAt: proposalAt,
               type: 'SALES_MEETING',
               assignedTo: f.staff.id,
               followUpInstructions: 'Takip: Clinic visit',
@@ -372,7 +401,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-002 S2 pair idempotency', 
         expectedVersion: submitted.version as number,
         expectedSaleVersion: (await jobRow(f, pair.sale.jobCardId)).version,
         followUp: {
-          scheduledAt: '2026-12-02T07:00:00.000Z',
+          scheduledAt: overrideAt,
           type: 'SALES_MEETING',
           assignedTo: f.staff.id,
           followUpInstructions: 'Takip: yeni tarihte görüşün.',
@@ -393,7 +422,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-002 S2 pair idempotency', 
         expect(await sideEffectCounts(f)).toEqual(before);
 
         for (const followUp of [
-          { ...payload.followUp, scheduledAt: '2026-12-03T07:00:00.000Z' },
+          { ...payload.followUp, scheduledAt: changedOverrideAt },
           { ...payload.followUp, priority: 'high' },
           { ...payload.followUp, followUpInstructions: 'Takip: başka talimat.' },
         ]) {
