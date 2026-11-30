@@ -22,7 +22,13 @@ const queuePage = {
       customer: { id: 'customer-1', name: 'Örnek Diş Kliniği' }, assignee: { id: 'staff-1', name: 'Ayşe Yılmaz', active: true },
       scheduledAt: '2026-11-30T10:00:00.000Z', scheduledEndsAt: '2026-11-30T11:00:00.000Z', proposal: null,
       recoveryRisk: { policyVersion: 1 as const, evaluatedAt: '2026-11-30T08:00:00.000Z', nextEvaluationAt: null,
-        overallLevel: 'CRITICAL' as const, reasons: [] }, decisionSinceAt: null,
+        overallLevel: 'CRITICAL' as const, reasons: [
+          { code: 'OPEN_CHANGE_REQUEST', level: 'WATCH', source: 'CHANGE_REQUEST', sourceId: 'request-1',
+            facts: { requestedAt: '2026-11-30T07:00:00.000Z', boundaryAt: null } },
+          { code: 'LATE_START_BOUNDARY_REACHED', level: 'CRITICAL', source: 'SCHEDULE', sourceId: 'job-first',
+            facts: { scheduledAt: '2026-11-30T10:00:00.000Z', scheduledEndsAt: '2026-11-30T11:00:00.000Z',
+              boundaryAt: '2026-11-30T11:00:00.000Z' } },
+        ] }, decisionSinceAt: null,
       cases: [{ kind: 'CHANGE_REQUEST' as const, sourceId: 'request-1', decisionSinceAt: '2026-11-30T07:00:00.000Z', reasonCode: 'OTHER' }],
     },
     {
@@ -57,6 +63,9 @@ describe('intervention center active queue', () => {
     expect(host.querySelectorAll('[data-intervention-card]')).toHaveLength(2);
     expect(host.querySelectorAll('[data-intervention-card]')[0]?.getAttribute('data-intervention-card')).toBe('job-first');
     expect(host.textContent).toContain('Risk: Kritik');
+    expect(host.querySelector('[data-intervention-card="job-first"] .intervention-risk-reason')?.textContent)
+      .toBe('Planlanan bitiş sınırına ulaşıldı');
+    expect(host.querySelector('[data-intervention-card="job-second"] .intervention-risk-reason')).toBeNull();
     expect(host.textContent).toContain('Kayıtlı öncelik: Yüksek');
     expect(host.textContent).toContain('Planlanan zaman');
     expect(host.textContent).toContain('Personel talebi');

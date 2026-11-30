@@ -12,7 +12,7 @@ import {
   jobTypeLabel, assignmentOfferStateLabels, assignmentOfferUrgentReasonLabels,
   changeRequestReasonLabels,
 } from './job-labels';
-import { RECOVERY_RISK_LEVEL_LABELS } from './recovery-risk-presentation';
+import { RECOVERY_RISK_LEVEL_LABELS, RECOVERY_RISK_REASON_LABELS } from './recovery-risk-presentation';
 import { SignalGlyph } from '../ui/signal-icons';
 import './intervention-center.css';
 
@@ -85,6 +85,7 @@ function InterventionCard({ item, returnState, onOpen }: {
 }) {
   const risk = item.recoveryRisk?.overallLevel ?? 'UNKNOWN';
   const riskLabel = RECOVERY_RISK_LEVEL_LABELS[risk];
+  const mainRiskReason = item.recoveryRisk?.reasons.find(reason => reason.level === risk);
   const actualInterval = item.scheduledAt === null
     ? item.scheduledEndsAt === null
       ? 'Belirtilmemiş'
@@ -104,14 +105,7 @@ function InterventionCard({ item, returnState, onOpen }: {
         </div>
         <h2 className="intervention-card-title">{jobTypeLabel(item.type)} — {item.customer?.name ?? 'Müşteri belirtilmemiş'}</h2>
         <p className="intervention-card-job-title">{item.title}</p>
-        <dl className="intervention-facts">
-          <div><dt>Personel</dt><dd>{item.assignee.name}{item.assignee.active ? '' : ' · Pasif'}</dd></div>
-          <div><dt>Planlanan zaman</dt><dd>{actualInterval}</dd></div>
-          {item.proposal && <div><dt>Personelin önerdiği zaman</dt><dd>{formatScheduledSlotRange(item.proposal.scheduledAt, item.proposal.scheduledEndsAt)}</dd></div>}
-        </dl>
-        <p className="intervention-case-summary">{caseSummary(item)}</p>
-        <p className="intervention-case-facts">{caseFactSummary(item)}</p>
-        <p className="intervention-case-count">{item.cases.length} açık vaka</p>
+        {mainRiskReason && <p className="intervention-risk-reason">{RECOVERY_RISK_REASON_LABELS[mainRiskReason.code]}</p>}
         <Link
           className="primary-button intervention-open-job"
           to={paths.job(item.jobCardId)}
@@ -122,6 +116,14 @@ function InterventionCard({ item, returnState, onOpen }: {
             if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onOpen(item.jobCardId);
           }}
         >İşi incele</Link>
+        <dl className="intervention-facts">
+          <div><dt>Personel</dt><dd>{item.assignee.name}{item.assignee.active ? '' : ' · Pasif'}</dd></div>
+          <div><dt>Planlanan zaman</dt><dd>{actualInterval}</dd></div>
+          {item.proposal && <div><dt>Personelin önerdiği zaman</dt><dd>{formatScheduledSlotRange(item.proposal.scheduledAt, item.proposal.scheduledEndsAt)}</dd></div>}
+        </dl>
+        <p className="intervention-case-summary">{caseSummary(item)}</p>
+        <p className="intervention-case-facts">{caseFactSummary(item)}</p>
+        <p className="intervention-case-count">{item.cases.length} açık vaka</p>
       </article>
     </li>
   );

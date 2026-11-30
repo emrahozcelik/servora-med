@@ -252,6 +252,7 @@
   overflow-wrap: anywhere;
 }
 
+.intervention-risk-reason,
 .intervention-case-summary,
 .intervention-case-facts,
 .intervention-case-count {
@@ -267,6 +268,7 @@
 
 .intervention-case-count,
 .intervention-case-facts,
+.intervention-risk-reason,
 .intervention-refresh-hint {
   color: var(--muted);
   font-size: 0.85rem;
@@ -297,6 +299,10 @@
 }
 
 @media (max-width: 40rem) {
+  .intervention-center .page-header {
+    margin-bottom: 0.75rem;
+  }
+
   .intervention-card article {
     padding: 0.8rem;
   }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../services/api';
 import { useRealtimeInvalidationWithReason } from '../realtime/RealtimeProvider';
+import { RECOVERY_RISK_MAX_TIMER_DELAY_MS } from './recovery-risk-refresh';
 import { getInterventionPage, type InterventionFilter, type InterventionPage } from './intervention-queue-api';
 
 export type InterventionQueuePhase = 'loading' | 'ready' | 'stale' | 'error' | 'forbidden';
@@ -87,9 +88,10 @@ export function useInterventionQueue(filter: InterventionFilter) {
   }, [filter, refresh]);
 
   useRealtimeInvalidationWithReason(['job-list', 'workspace'], (reason) => {
-    if (reason === 'fallback' || reason === 'initial') return;
-    if (reason === 'reconcile') {
-      if (!busyRefresh.current) refresh();
+    if (reason !== 'change') {
+      // A connection or reconciliation can invalidate a snapshot already in flight.
+      // A periodic fallback tick can use the canonical read already under way.
+      if (reason !== 'fallback' || !busyRefresh.current) refresh();
       return;
     }
     generation.current += 1;
@@ -121,14 +123,20 @@ export function useInterventionQueue(filter: InterventionFilter) {
     if (state.phase !== 'ready' || !page?.nextRefreshAt || consumedBoundary.current === page.nextRefreshAt) return;
     const boundaryKey = page.nextRefreshAt;
     const delay = Math.max(0, Date.parse(page.nextRefreshAt) - Date.parse(page.evaluatedAt));
-    if (delay > 2_147_000_000) return;
     const receivedAt = pageReceivedAt.current?.evaluatedAt === page.evaluatedAt ? pageReceivedAt.current.at : performance.now();
     const targetAt = receivedAt + delay;
-    const timer = window.setTimeout(() => {
+    const nextDelay = () => Math.max(0, Math.min(Math.ceil(targetAt - performance.now()), RECOVERY_RISK_MAX_TIMER_DELAY_MS));
+    const onTimer = () => {
       if (consumedBoundary.current === boundaryKey) return;
+      const remaining = nextDelay();
+      if (remaining > 0) {
+        timer = window.setTimeout(onTimer, remaining);
+        return;
+      }
       consumedBoundary.current = boundaryKey;
       refresh();
-    }, Math.max(0, targetAt - performance.now()));
+    };
+    let timer = window.setTimeout(onTimer, nextDelay());
     return () => window.clearTimeout(timer);
   }, [state.page, state.phase, refresh]);
 

@@ -396,6 +396,8 @@ try {
       const cards = [...document.querySelectorAll('[data-intervention-card]')];
       const buttons = [...root.querySelectorAll('button,a,[role="button"]')].filter((node) => node.getClientRects().length > 0);
       const shellTitle = document.querySelector('.mobile-shell-title');
+      const mobileNav = document.querySelector('.mobile-bottom-nav');
+      const firstAction = cards[0]?.querySelector('.intervention-open-job');
       const rect = (node) => { const r = node.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
       return {
         viewport: [innerWidth, innerHeight], documentWidth: document.documentElement.scrollWidth,
@@ -408,6 +410,9 @@ try {
           fontPx: parseFloat(getComputedStyle(x).fontSize), ...rect(x),
         })),
         cardRects: cards.map(rect), rootRect: rect(root),
+        firstRiskReason: cards[0]?.querySelector('.intervention-risk-reason')?.textContent.trim() ?? null,
+        firstAction: firstAction ? rect(firstAction) : null,
+        mobileNavTop: mobileNav?.getBoundingClientRect().top ?? null,
         filters: [...root.querySelectorAll('[data-intervention-filter]')].map((x) => ({ value: x.getAttribute('data-intervention-filter'), ...rect(x) })),
         navLinks: [...document.querySelectorAll('a[href]')].map((x) => ({ href: x.getAttribute('href'), label: x.textContent.trim() })),
         fonts: [...document.fonts].filter((x) => x.status === 'loaded').map((x) => x.family),
@@ -429,7 +434,17 @@ try {
         assert.ok(scaled && standard && scaled.fontPx >= standard.fontPx * 2, `${sample.name}: target text did not double: ${label}`);
       }
     }
-    if (scenario === 'ready') assert.ok(geometry.cards > 0, `${sample.name}: fixture did not render cards`);
+    if (scenario === 'ready') {
+      assert.ok(geometry.cards > 0, `${sample.name}: fixture did not render cards`);
+      assert.equal(geometry.firstRiskReason, 'Randevu bitiş sınırına ulaşıldı; atama henüz kabul edilmedi',
+        `${sample.name}: missing first job risk reason`);
+      if (sample.name === 'standard-phone') {
+        assert.ok(geometry.firstAction && geometry.mobileNavTop > 0
+          && geometry.firstAction.y >= 0
+          && geometry.firstAction.y + geometry.firstAction.height <= geometry.mobileNavTop,
+        'standard-phone: first job action is outside the initial viewport or covered by mobile navigation');
+      }
+    }
     for (const target of geometry.targets) assert.ok(target.width >= 44 && target.height >= 44, `${sample.name}: target under 44px: ${target.label}`);
     assert.ok(api.calls.some((x) => x.path === '/api/job-cards/interventions'), `${sample.name}: no JOB-016 request`);
     if (scenario === 'ready' && (sample.textScale || sample.dpr)) {

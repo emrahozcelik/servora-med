@@ -90,13 +90,56 @@ describe('useInterventionQueue', () => {
     expect(current.page?.items.map(item => item.jobCardId)).toEqual(['new-earlier-row', 'old-order']);
   });
 
-  it('ignores disconnected fallback reconciliation for this queue', async () => {
-    mock.getPage.mockResolvedValueOnce(page(['current'], 'cursor'));
+  it('keeps rows stale during disconnected fallback and reads a canonical first page', async () => {
+    const fallback = deferred<InterventionPage>();
+    mock.getPage.mockResolvedValueOnce(page(['visible'], 'cursor')).mockReturnValueOnce(fallback.promise);
     await act(async () => { root.render(<Probe filter="ALL" />); await Promise.resolve(); });
     act(() => mock.onInvalidate?.('fallback'));
+    expect(current.phase).toBe('stale');
+    expect(current.page?.items.map(item => item.jobCardId)).toEqual(['visible']);
+    act(() => { mock.onInvalidate?.('fallback'); current.loadMore(); });
+    expect(mock.getPage.mock.calls.map(call => call[1])).toEqual([undefined, undefined]);
+    fallback.resolve(page(['current'], 'new-cursor'));
     await flush();
-    expect(mock.getPage).toHaveBeenCalledTimes(1);
     expect(current.phase).toBe('ready');
+    expect(current.page?.items.map(item => item.jobCardId)).toEqual(['current']);
+  });
+
+  it('supersedes the mount read when the first SSE connection opens during the snapshot window', async () => {
+    const mount = deferred<InterventionPage>();
+    const connected = deferred<InterventionPage>();
+    mock.getPage.mockReturnValueOnce(mount.promise).mockReturnValueOnce(connected.promise);
+    await act(async () => { root.render(<Probe filter="ALL" />); });
+    act(() => mock.onInvalidate?.('initial'));
+    expect(mock.getPage.mock.calls.map(call => call[1])).toEqual([undefined, undefined]);
+    expect(mock.getPage.mock.calls[0]![2].aborted).toBe(true);
+    mount.resolve(page(['snapshot-before-sse'], 'old'));
+    await flush();
+    expect(current.phase).toBe('loading');
+    expect(current.page).toBeNull();
+    connected.resolve(page(['snapshot-after-sse'], 'new'));
+    await flush();
+    expect(current.page?.items.map(item => item.jobCardId)).toEqual(['snapshot-after-sse']);
+  });
+
+  it('supersedes a pending first-page read on reconnect and leaves late rows outside the snapshot', async () => {
+    const manual = deferred<InterventionPage>();
+    const reconnect = deferred<InterventionPage>();
+    mock.getPage.mockResolvedValueOnce(page(['visible'], 'cursor'))
+      .mockReturnValueOnce(manual.promise).mockReturnValueOnce(reconnect.promise);
+    await act(async () => { root.render(<Probe filter="ALL" />); });
+    act(() => current.refresh());
+    act(() => mock.onInvalidate?.('reconcile'));
+    expect(mock.getPage.mock.calls.map(call => call[1])).toEqual([undefined, undefined, undefined]);
+    expect(mock.getPage.mock.calls[1]![2].aborted).toBe(true);
+    manual.resolve(page(['before-reconnect'], 'stale'));
+    await flush();
+    expect(current.phase).toBe('stale');
+    expect(current.page?.items.map(item => item.jobCardId)).toEqual(['visible']);
+    reconnect.resolve(page(['after-reconnect'], 'new'));
+    await flush();
+    expect(current.phase).toBe('ready');
+    expect(current.page?.items.map(item => item.jobCardId)).toEqual(['after-reconnect']);
   });
 
   it.each([
@@ -127,6 +170,28 @@ describe('useInterventionQueue', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(1); });
     expect(mock.getPage).toHaveBeenCalledTimes(2);
     await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    expect(mock.getPage).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits through long timer chunks and reads only at the actual boundary', async () => {
+    vi.useFakeTimers();
+    const firstPage = page(['boundary'], null);
+    const chunkMs = 2_147_000_000;
+    const boundaryPage = {
+      ...firstPage,
+      nextRefreshAt: new Date(Date.parse(firstPage.evaluatedAt) + chunkMs + 5_000).toISOString(),
+    };
+    mock.getPage.mockResolvedValue(boundaryPage);
+    await act(async () => { root.render(<Probe filter="ALL" />); await Promise.resolve(); });
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(chunkMs); });
+    expect(mock.getPage).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_999); });
+    expect(mock.getPage).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(mock.getPage).toHaveBeenCalledTimes(2);
+    expect(mock.getPage.mock.calls.map(call => call[1])).toEqual([undefined, undefined]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(chunkMs + 5_000); });
     expect(mock.getPage).toHaveBeenCalledTimes(2);
   });
 
