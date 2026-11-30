@@ -4224,3 +4224,27 @@ unknown last), priority, decision wait age, stable ID. Shared TS/SQL rule predic
 and PostgreSQL equivalence tests; current queue ownership/order remain unchanged until
 an explicit RESCUE-005 amendment. D3B owns presentation and canonical refresh.
 No amendment of SCH-001, OVR-6/7, REPORT-002 or existing action admission.
+
+## JOB-016 — Read-only active intervention queue (RESCUE-005/A)
+
+- Date: 2026-11-30. Owner accepted design `3953509` in #553 and released 005/A.
+- Contract: [Intervention Center](docs/features/intervention-center.md).
+
+`GET /api/job-cards/interventions` is a core ADMIN/MANAGER read. It folds
+existing JOB-010 actionable offer, open change-request and OVR-6 unaccepted
+past-start membership into one row per job while preserving each source ID.
+The existing lists keep their membership and order. A risk level by itself
+does not admit a row.
+
+This queue alone admits jobs outside JOB-015 and ranks `NOT_APPLICABLE` with
+`NORMAL`. It keeps the original risk value, no invented risk bound and no
+change to the detail policy. Sort by risk rank, highest-level verified
+boundary (past clamped to evaluation, null last), stored priority, oldest
+source decision instant (null last) and stable job ID. The Randevu riski
+filter includes only WATCH/HIGH/CRITICAL members.
+
+One response uses one PostgreSQL read snapshot for rows, source counts and
+refresh hints. The integrity-protected keyset cursor keeps the original
+server evaluation for up to 15 minutes. New writes can move rows between
+pages. A client refresh starts a new evaluation. No command, migration,
+worker, reminder, lifecycle state, UI route or deployment is introduced by A.

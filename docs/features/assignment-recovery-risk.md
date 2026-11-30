@@ -92,9 +92,12 @@ For queue ordering use risk rank ASC, earliest
 verified intervention boundary among the highest-severity reasons ASC NULLS
 LAST (past clamped to evaluatedAt), recorded priority urgent/high/normal/low,
 oldest management decision age, stable job ID. Decision age is the oldest
-applicable open issue, not worker closure time for expiry. NOT_APPLICABLE is
-excluded. Preserve one evaluation instant across pages; concurrent mutations
-still need a defined cursor/refresh contract in RESCUE-005. No candidate
+applicable open issue, not worker closure time for expiry. [JOB-016](intervention-center.md)
+allows `NOT_APPLICABLE` only in the new intervention queue when an existing
+source admits the job. Its queue rank ties `NORMAL` and its returned level
+remains `NOT_APPLICABLE`. The detail policy and other callers keep the shared
+rank. The queue retains one evaluation instant across pages and uses the
+documented 15-minute keyset cursor and refresh behavior. No candidate
 truncation before risk ordering. No queue change in D3A.
 
 ## Verification

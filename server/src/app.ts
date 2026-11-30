@@ -21,6 +21,8 @@ import type { JobCardRepository } from './modules/job-cards/repository.js';
 import type { JobHistoryReadPort } from './modules/job-cards/history-port.js';
 import type { WeeklyReportHistoryReadPort } from './modules/weekly-reports/history-port.js';
 import { JobCardService } from './modules/job-cards/service.js';
+import { InterventionQueueService } from './modules/job-cards/intervention-queue.js';
+import { PostgresInterventionQueueReader } from './modules/job-cards/intervention-queue-repository.js';
 import { jobCardRoutes } from './modules/job-cards/routes.js';
 import { requireAuthentication, requirePasswordChanged } from './modules/auth/middleware.js';
 import { referenceRoutes } from './modules/job-cards/reference-routes.js';
@@ -312,6 +314,9 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
         prefix: '/api/job-cards',
         service: jobCardService,
         authenticate: authenticateDomain,
+        interventionQueue: dependencies.pool
+          ? new InterventionQueueService(new PostgresInterventionQueueReader(dependencies.pool))
+          : undefined,
       });
       // JOB-010 release 2b: the expiry / reminder worker is a clock-only
       // system producer. It shares the process lifecycle so shutdown waits for

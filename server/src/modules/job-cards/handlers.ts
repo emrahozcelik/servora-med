@@ -2,6 +2,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { AppError } from '../../errors/index.js';
 import type { JobCardService } from './service.js';
+import type { InterventionQueueService } from './intervention-queue.js';
 import type { JobCardActor } from './types.js';
 import {
   parseAvailableSlotsInput,
@@ -32,6 +33,15 @@ type Params = { id: string; itemId?: string };
 function actor(request: FastifyRequest): JobCardActor {
   const user = request.currentUser!;
   return { id: user.id, organizationId: user.organizationId, role: user.role };
+}
+
+export type InterventionQueueEndpoint = Pick<InterventionQueueService, 'list'>;
+
+export function createInterventionQueueHandler(queue: InterventionQueueEndpoint) {
+  return (request: FastifyRequest, reply: FastifyReply) => {
+    reply.header('cache-control', 'private, no-store');
+    return queue.list(actor(request), request.query);
+  };
 }
 
 function body(request: FastifyRequest, allowed: readonly string[]) {

@@ -5414,6 +5414,11 @@ function organizationTermSql(refs: { organizationId?: string; job: string }): st
     : `${refs.job}.organization_id = ${refs.organizationId}\n          AND `;
 }
 
+/** Current management-request membership. Alias is a trusted SQL identifier. */
+export function openChangeRequestStateSql(alias: string): string {
+  return `${alias}.state = 'OPEN'`;
+}
+
 /**
  * JOB-010 release 2b / OVR-6 §6.1: the single owner of "which list owns a
  * `NEW` job", shared by the needs-action list and the unaccepted past-start
@@ -7274,8 +7279,8 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
   }): Promise<{ items: readonly OpenChangeRequestRow[]; total: number }> {
     const count = await this.pool.query<{ total: number }>(
       `SELECT COUNT(*)::int AS total
-         FROM job_card_change_requests
-        WHERE organization_id = $1 AND state = 'OPEN'`,
+         FROM job_card_change_requests cr
+        WHERE cr.organization_id = $1 AND ${openChangeRequestStateSql('cr')}`,
       [input.organizationId],
     );
     const result = await this.pool.query<{
@@ -7301,7 +7306,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
            ON c.organization_id = j.organization_id
           AND c.id = j.customer_id
         WHERE cr.organization_id = $1
-          AND cr.state = 'OPEN'
+          AND ${openChangeRequestStateSql('cr')}
         ORDER BY cr.requested_at ASC, cr.id ASC
         LIMIT $2 OFFSET $3`,
       [input.organizationId, input.limit, input.offset],

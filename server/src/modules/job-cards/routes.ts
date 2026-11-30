@@ -1,9 +1,13 @@
 import type { FastifyPluginAsync, preHandlerHookHandler } from 'fastify';
 
-import { createJobCardHandlers } from './handlers.js';
+import { createInterventionQueueHandler, createJobCardHandlers, type InterventionQueueEndpoint } from './handlers.js';
 import type { JobCardService } from './service.js';
 
-export type JobCardRoutesOptions = { service: JobCardService; authenticate: preHandlerHookHandler };
+export type JobCardRoutesOptions = {
+  service: JobCardService;
+  authenticate: preHandlerHookHandler;
+  interventionQueue?: InterventionQueueEndpoint;
+};
 
 export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (app, options) => {
   const h = createJobCardHandlers(options.service);
@@ -41,6 +45,10 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
   // management unaccepted past-start list can never be shadowed by the
   // one-segment job detail route.
   app.get('/pending-acceptance/past-start', secured, h.listUnacceptedPastStart);
+  if (options.interventionQueue) {
+    app.get('/interventions', { preHandler: options.authenticate },
+      createInterventionQueueHandler(options.interventionQueue));
+  }
   app.get<{ Params: { id: string } }>('/:id', secured, h.detail);
   app.get<{ Params: { id: string } }>('/:id/sale-create-context', secured, h.saleCreateContext);
   app.get<{ Params: { id: string } }>('/:id/sales', secured, h.relatedSales);

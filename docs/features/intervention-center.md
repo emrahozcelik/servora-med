@@ -1,6 +1,6 @@
 # RESCUE-005 — Müdahale Merkezi / Intervention Center
 
-Status: design GO, final design acceptance pending. Implementation HOLD and production HOLD. JOB-016 remains a draft outside the accepted runtime decisions. Baseline: main `035f39a9e0a4253b86db657cbb0a5f081fa7e61a`, 2026-11-30. Revalidate current main before each implementation slice.
+Status: design `3953509` accepted in #553. Only 005/A is released for implementation, from main `47c1967ecd881d466f7b560f5514bd3a554f9b69`, 2026-11-30. B and C require their own acceptance. Production remains HOLD. Revalidate current main before each implementation slice.
 
 ## 1. Purpose and authority
 
@@ -24,7 +24,7 @@ Queue rank only: CRITICAL, HIGH, WATCH, UNKNOWN, NORMAL and NOT_APPLICABLE tied.
 
 ## 3. API and refresh
 
-Proposed GET /api/job-cards/interventions (005/A) with bounded page size, opaque keyset cursor, validated filters. Register static route before dynamic /:id as applicable; STAFF 403; unauthenticated and cross-tenant requests follow existing conventions. Every request rechecks access; tenant scope never comes from cursor. No write commands. DTO contract: evaluatedAt, nextRefreshAt (nullable), policyVersion, items, nextCursor (nullable), totals {jobs,cases}, filterCounts (document overlapping semantics). Each item includes jobCardId, jobPath, title/type/status/priority, customer/assignee summaries, actual planned interval, proposal where available and distinctly labelled, canonical recoveryRisk, decisionSinceAt, typed source cases with IDs and effective facts. Use current API naming/types where available; lock exact shape before B. Omit private text unless explicitly permitted by owning endpoint and required; default summary uses reason codes. No N+1 full detail fetch. Existing needs-action, change-requests/open, OVR list endpoints and their order unchanged.
+005/A adds the read-only [JOB-016 API](../../SERVORA_MED_API_DRAFT.md#job-016-active-intervention-queue) at `GET /api/job-cards/interventions`. Its static route precedes job detail. Every request checks management access and scopes queries to the authenticated organization. The bounded page includes source cases, the actual planned interval, any current-assignee proposal and canonical recovery risk. Counts cover the full active queue and filter counts can overlap. A single repository read supplies rows, counts and refresh time. Free-text reasons remain in job detail. Existing needs-action, change-requests/open and OVR list endpoints keep their order.
 
 The first page supplies one server `evaluatedAt`. Subsequent pages use that same instant. The opaque, integrity-protected cursor binds the tenant, normalized filters, sort policy version, evaluation instant, and the complete last sort tuple including null markers and job ID. Reauthorize each request and validate format, bounds, scope and age. The cursor expires **15 minutes** after the first page's server evaluation instant. Fetching another page does not extend it. At expiry the server rejects continuation and the UI offers a first-page refresh.
 
@@ -33,6 +33,8 @@ Within each response, rows, counts and the refresh boundary use one read snapsho
 When a relevant realtime event is received, mark the list stale, keep the visible rows, show **Listeyi yenile**, and disable further paging. Ignore any continuation response from the invalidated list, including one that was already in flight. On reconnect, visibility return or manual refresh, read the first page with a new evaluation instant and start a new list. Keep the server evaluation time visible. A cursor expiry also requires a first-page refresh. Tests must cover a delivered event during a pending request and a missed event followed by a refresh.
 
 nextRefreshAt is the earliest strictly future transition affecting active list membership, reasons, order or relevant counts across all qualifying and potentially entering rows. Include normal OPEN offer expiry, possible unaccepted past-start entry under existing predicates and relevant risk boundaries at start-60m, start, end, deadline-10m and deadline. Exclude unrelated ACCEPTED risk-only rows. Extend the existing SQL catalogue/helper and add PostgreSQL parity tests. A documented conservative earlier refresh is acceptable with no missed entry and no perpetual loop. Membership comparisons retain their owning policy precision. Risk comparisons use JOB-015 milliseconds. The empty queue still supplies nextRefreshAt when future membership is possible.
+
+The queue SQL uses the shared JOB-015 candidate boundaries for active rows. It can refresh early when a candidate belongs to a rule whose other conditions no longer apply. It only reports strictly future instants. Sub-millisecond source membership transitions are rounded up for the response, while membership itself uses the original database instant.
 
 At a known server boundary, invalidate pending continuation and attempt one automatic first-page read. On failure retain the visible rows and show stale/error with manual retry. The client does not compute risk or membership. Use actual server time for refresh and current command guards.
 
@@ -107,3 +109,14 @@ Before implementation, inspect persisted offer IDs, close codes/actors, request 
 | IC-14 | No runtime migration/new worker/new status/notification/OVR event, existing SCH/JOB/REPORT/OVR regressions; docs and API match code. |
 
 All implementation PRs normal CI; docs-only design PR skip ci does not establish runtime, PG or visual acceptance. Independent reviewer must report PASS/FAIL/DEFERRED or justified N/A for applicable rows, exact head, actual commands/results and remaining limitations. See [agent execution plan](../backlog/2026-11-30-rescue-005/agent-execution-plan.md) and [JOB-016 proposal](../backlog/2026-11-30-rescue-005/job-016-draft.md).
+
+### 005/A local SQL baseline
+
+PostgreSQL 17, synthetic tenants with one open request on every job, an effective expired offer on half, and an unaccepted past start on the other half. The test uses the production query, runs `ANALYZE`, verifies one application query per page, then runs `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` with the same parameters. The default page returns 25 jobs and full-queue counts. The measured payload is the serialized JSON for that page, before transport compression.
+
+| Jobs | Cases | Planning | Execution | Shared buffer hits | Temporary writes | Page bytes |
+| --- | --- | --- | --- | --- | --- | --- |
+| 300 | 600 | 1.32 ms | 6.22 ms | 920 | 0 | 48,187 |
+| 3,000 | 6,000 | 1.32 ms | 41.39 ms | 7,677 | 0 | 48,243 |
+
+Both plans sort and aggregate the tenant-scoped candidates. The 3,000-job plan uses the existing `job_card_assignment_offers_job_idx` for the latest-offer join. These are local measurements. No new index is proposed in A.
