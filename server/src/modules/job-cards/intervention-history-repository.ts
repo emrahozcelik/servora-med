@@ -274,6 +274,7 @@ const historySql = `
        AND s.job_card_id = a.job_card_id
        AND s.id = CASE WHEN lower(a.metadata->>'offerId') ~ '${UUID_TEXT}'
          THEN (a.metadata->>'offerId')::uuid END
+       AND s.id <> p.source_id
        AND s.opened_reason = 'PROPOSAL_ACCEPTED'
        AND s.state IN ('ACCEPTED', 'RELEASED')
        AND s.assignee_user_id = p.assignee_user_id
