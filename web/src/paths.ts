@@ -5,6 +5,7 @@ export const paths = {
   calendar: '/calendar',
   messages: '/messages',
   jobs: '/jobs',
+  interventions: '/jobs/interventions',
   docs: '/docs',
   help: '/help',
   settings: '/settings',

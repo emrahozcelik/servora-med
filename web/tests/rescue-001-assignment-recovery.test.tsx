@@ -306,7 +306,7 @@ describe('RESCUE-001 web characterization (R05 & R02)', () => {
     vi.restoreAllMocks();
   });
 
-  it('R05: JobAttentionPanel caps groups at 3 compact rows (omitting close reason/text/proposal) and its overflow link loops back to /jobs when Overview is off', async () => {
+  it('R05: keeps three compact rows per group and opens the full intervention queue with Overview off or on', async () => {
     const crPage = [1, 2, 3].map(makeChangeRequest);
     const offerPage = [
       makeOnLeaveOfferItem(1),
@@ -314,6 +314,33 @@ describe('RESCUE-001 web characterization (R05 & R02)', () => {
       makeOnLeaveOfferItem(3),
     ];
     const unaccPage = [1, 2, 3].map(makeUnacceptedItem);
+    const evaluatedAt = '2026-11-26T08:00:00.000Z';
+    const decisionSinceAt = '2026-11-26T07:30:00.000Z';
+    const queuedOffers = [1, 2, 3, 4, 5].map(makeOnLeaveOfferItem);
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).startsWith('/api/job-cards/interventions?')) {
+        return json({
+          evaluatedAt, policyVersion: 1, nextCursor: null, nextRefreshAt: null,
+          totals: { jobs: 5, cases: 5 },
+          filterCounts: { ALL: 5, APPOINTMENT_RISK: 5, CHANGE_REQUEST: 0, ASSIGNMENT_OFFER: 5, UNACCEPTED_PAST_START: 0 },
+          items: queuedOffers.map((offer) => ({
+            jobCardId: offer.jobCardId, jobPath: offer.jobPath, title: offer.jobTitle,
+            type: offer.jobType, status: 'NEW', priority: 'normal',
+            customer: offer.customer, assignee: { ...offer.assignee, active: true },
+            scheduledAt: offer.scheduledAt, scheduledEndsAt: '2026-11-26T18:00:00.000Z', proposal: null, decisionSinceAt,
+            recoveryRisk: { evaluatedAt, policyVersion: 1, nextEvaluationAt: null, overallLevel: 'WATCH',
+              reasons: [{ code: 'OFFER_DECLINED', level: 'WATCH', source: 'OFFER', sourceId: offer.offerId,
+                facts: { state: offer.state, urgentReason: null, acceptanceDueAt: offer.acceptanceDueAt,
+                  boundaryAt: offer.scheduledAt, decisionSinceAt } }],
+            },
+            cases: [{ kind: 'ASSIGNMENT_OFFER', sourceId: offer.offerId, state: offer.state,
+              assigneeId: offer.assignee.id, urgency: null, acceptanceDueAt: offer.acceptanceDueAt,
+              closeReason: offer.closeReason, decisionSinceAt }],
+          })),
+        });
+      }
+      return json({ items: [makeJobListItem('offer-job-4', 'Reddedilen Atama 4')], total: 1, limit: 25, offset: 0 });
+    }));
 
     const loadChangeRequests = vi.fn().mockResolvedValue({ items: crPage, total: 5, limit: 3, offset: 0 });
     const loadAssignmentOffers = vi.fn().mockResolvedValue({ items: offerPage, total: 5, limit: 3, offset: 0 });
@@ -360,7 +387,8 @@ describe('RESCUE-001 web characterization (R05 & R02)', () => {
     routerMocks.attentionLoaders.loadAssignmentOffers.mockResolvedValue({ items: offerPage, total: 5, limit: 3, offset: 0 });
     routerMocks.attentionLoaders.loadUnacceptedPastStart.mockResolvedValue({ items: unaccPage, total: 4, limit: 3, offset: 0 });
 
-    // Positive control: when Overview is ON, clicking the overflow link reaches /overview.
+    // Overview still appears in navigation when enabled. The overflow link
+    // opens the same core queue for both module states.
     const onUser = managerUser(true);
     expect(buildNavigationModel(onUser).destinations.some((d) => d.id === 'overview')).toBe(true);
     await act(async () => {
@@ -380,11 +408,12 @@ describe('RESCUE-001 web characterization (R05 & R02)', () => {
     await settle();
 
     const onOverflowLink = container.querySelector<HTMLAnchorElement>('.job-attention-overview-link a');
-    expect(onOverflowLink?.getAttribute('href')).toBe('/overview');
+    expect(onOverflowLink?.getAttribute('href')).toBe('/jobs/interventions');
     await act(async () => { onOverflowLink!.click(); });
     await act(async () => { await vi.dynamicImportSettled(); });
-    expect(container.querySelector('[data-location]')?.textContent).toBe('/overview');
-    expect(container.querySelector('[data-page="overview"]')).not.toBeNull();
+    await settle();
+    expect(container.querySelector('[data-location]')?.textContent).toBe('/jobs/interventions');
+    expect(container.querySelectorAll('[data-intervention-card]')).toHaveLength(5);
 
     // Overview OFF: direct /overview route redirects to /jobs.
     const offUser = managerUser(false);
@@ -409,21 +438,19 @@ describe('RESCUE-001 web characterization (R05 & R02)', () => {
     expect(container.querySelector('[data-location]')?.textContent).toBe('/jobs');
     expect(container.querySelector('[data-page="overview"]')).toBeNull();
 
-    // Overview OFF on /jobs: clicking "Tümünü Genel bakışta gör" redirects straight back to /jobs,
-    // leaving the intervention queue continuation (items 4+) unreachable as a queue.
+    // Overview is disabled and items beyond the three-row preview are reachable.
     const offOverflowLink = container.querySelector<HTMLAnchorElement>('.job-attention-overview-link a');
-    expect(offOverflowLink?.getAttribute('href')).toBe('/overview');
+    expect(offOverflowLink?.getAttribute('href')).toBe('/jobs/interventions');
     await act(async () => { offOverflowLink!.click(); });
     await act(async () => { await vi.dynamicImportSettled(); });
     await settle();
-    expect(container.querySelector('[data-location]')?.textContent).toBe('/jobs');
+    expect(container.querySelector('[data-location]')?.textContent).toBe('/jobs/interventions');
     expect(container.querySelector('[data-page="overview"]')).toBeNull();
-    expect(container.querySelectorAll('[data-job-attention-row="true"]')).toHaveLength(9);
+    expect(container.querySelectorAll('[data-intervention-card]')).toHaveLength(5);
 
-    // Individual known jobs (e.g. item #4) remain reachable only via the general /jobs list/search,
-    // while parseJobSearch offers no intervention-queue filter.
-    expect(container.querySelector('a[href="/jobs/offer-job-4"]')?.textContent)
-      .toContain('Reddedilen Atama 4');
+    const fourth = container.querySelector('a[href="/jobs/offer-job-4"]');
+    expect(fourth?.getAttribute('aria-label')).toContain('Reddedilen Atama 4');
+    // Jobs search keeps its own membership vocabulary.
     const search = parseJobSearch(new URLSearchParams(
       'assignmentOffer=DECLINED&changeRequest=OPEN&unaccepted=true',
     ));

@@ -1,0 +1,252 @@
+{
+  "feature": "RESCUE-005/B",
+  "source": "b1a7930667244d3e6b2a4ca88481c44c78166a8b",
+  "gitHead": "b1a7930667244d3e6b2a4ca88481c44c78166a8b",
+  "sourceFileHashes": {
+    "web/scripts/rescue-005b-intervention-acceptance.mjs": "552b6d4dc5a401d8a750195a70425d267f03c8f7efbc3484693a81af5e11e820",
+    "web/src/App.tsx": "9c6fc031c287a9db9cce6c9c6414fbe1c2a603e032050ed5db37419f84a1823d",
+    "web/src/AppShell.tsx": "1fe476d19f177ad5e7b4b8452368d92c6ef6638f7ce805db76a5714a1b939b76",
+    "web/src/jobs/InterventionCenterPage.tsx": "37fc9a69922fc5ed4f0fa613c221e4f9465a7ca95a2ab48ff52d483978412a7d",
+    "web/src/jobs/intervention-center.css": "86ef84e1a607568517c2f2937bd3b0af69a8672daee686a0954da2fdb2aff266",
+    "web/src/jobs/useInterventionQueue.ts": "c7313a8460d3424ecaf4552542e2223b245d6a0f12ab91f7934e381061c4097f",
+    "web/src/jobs/intervention-queue-api.ts": "b67b28b057e6a4c2f7073ecc0b308488ac48747298d548b275a46d12fda737bb"
+  },
+  "generatedAt": "2026-11-30T20:02:52.128Z",
+  "fixedClock": "2026-11-30T09:00:00.000Z",
+  "timezone": "Europe/Istanbul",
+  "runner": "web/scripts/rescue-005b-intervention-acceptance.mjs",
+  "scenario": "empty",
+  "mocked": [
+    "GET /api/auth/me (synthetic MANAGER/ADMIN/STAFF)",
+    "GET /api/job-cards/interventions and related Jobs GETs (synthetic DTOs)",
+    "local synthetic EventSource carrying canonical servora.change envelopes"
+  ],
+  "selectorContract": {
+    "root": "[data-intervention-center=\"true\"]",
+    "card": "[data-intervention-card]",
+    "filter": "[data-intervention-filter]",
+    "phase": "[data-intervention-phase=\"active\"]",
+    "state": "[data-intervention-state]",
+    "filters": [
+      "all",
+      "appointment-risk",
+      "staff-requests",
+      "offers",
+      "unaccepted"
+    ],
+    "entryAction": "İşi incele",
+    "navigation": "Müdahale Merkezi"
+  },
+  "fixture": {
+    "jobs": 30,
+    "cases": 31,
+    "filterValues": [
+      "ALL",
+      "APPOINTMENT_RISK",
+      "CHANGE_REQUEST",
+      "ASSIGNMENT_OFFER",
+      "UNACCEPTED_PAST_START"
+    ]
+  },
+  "captures": [
+    {
+      "name": "standard-phone",
+      "width": 390,
+      "height": 844,
+      "scenario": "empty",
+      "screenshot": "screenshots/intervention-standard-phone-empty.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "documentWidth": 390,
+      "rootFontPx": 16,
+      "shellTitleOverflow": false,
+      "state": "empty",
+      "cards": 0,
+      "headings": [
+        "Müdahale Merkezi",
+        "Müdahale gerekenler"
+      ],
+      "targets": [
+        {
+          "label": "İşler'e dön",
+          "fontPx": 16,
+          "x": 16,
+          "y": 69,
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "Tümü · 0",
+          "fontPx": 16,
+          "x": 16,
+          "y": 264.171875,
+          "width": 86.671875,
+          "height": 44
+        },
+        {
+          "label": "Randevu riski · 0",
+          "fontPx": 16,
+          "x": 110.671875,
+          "y": 264.171875,
+          "width": 141.765625,
+          "height": 44
+        },
+        {
+          "label": "Personel talepleri · 0",
+          "fontPx": 16,
+          "x": 16,
+          "y": 316.171875,
+          "width": 169.859375,
+          "height": 44
+        },
+        {
+          "label": "Teklifler · 0",
+          "fontPx": 16,
+          "x": 193.859375,
+          "y": 316.171875,
+          "width": 104.1875,
+          "height": 44
+        },
+        {
+          "label": "Kabul edilmemiş işler · 0",
+          "fontPx": 16,
+          "x": 16,
+          "y": 368.171875,
+          "width": 196.796875,
+          "height": 44
+        }
+      ],
+      "cardRects": [],
+      "rootRect": {
+        "x": 16,
+        "y": 69,
+        "width": 358,
+        "height": 433.171875
+      },
+      "firstRiskReason": null,
+      "firstAction": null,
+      "mobileNavTop": 782.296875,
+      "filters": [
+        {
+          "value": "all",
+          "x": 16,
+          "y": 264.171875,
+          "width": 86.671875,
+          "height": 44
+        },
+        {
+          "value": "appointment-risk",
+          "x": 110.671875,
+          "y": 264.171875,
+          "width": 141.765625,
+          "height": 44
+        },
+        {
+          "value": "staff-requests",
+          "x": 16,
+          "y": 316.171875,
+          "width": 169.859375,
+          "height": 44
+        },
+        {
+          "value": "offers",
+          "x": 193.859375,
+          "y": 316.171875,
+          "width": 104.1875,
+          "height": 44
+        },
+        {
+          "value": "unaccepted",
+          "x": 16,
+          "y": 368.171875,
+          "width": 196.796875,
+          "height": 44
+        }
+      ],
+      "navLinks": [
+        {
+          "href": "/jobs",
+          "label": "İşler"
+        },
+        {
+          "href": "/jobs",
+          "label": "‹ İşler"
+        },
+        {
+          "href": "/jobs",
+          "label": "İşler"
+        },
+        {
+          "href": "/customers",
+          "label": "Müşt."
+        },
+        {
+          "href": "/reports",
+          "label": "Rapor"
+        }
+      ],
+      "fonts": [
+        "Source Sans 3 Variable",
+        "Source Sans 3 Variable"
+      ],
+      "apiCalls": [
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/job-cards/interventions",
+          "query": "?filter=ALL&limit=25"
+        },
+        {
+          "method": "GET",
+          "path": "/api/job-cards/interventions",
+          "query": "?filter=ALL&limit=25"
+        }
+      ]
+    }
+  ],
+  "checks": [],
+  "dialogs": [],
+  "limitations": [
+    "Role checks verify UI presentation with synthetic sessions. The JOB-016 server suite verifies authorization.",
+    "400% reflow is emulated by 320×225 CSS px with deviceScaleFactor 4; it is not browser zoom.",
+    "Realtime uses a local synthetic EventSource, not a live server connection."
+  ],
+  "browser": "140.0.7339.186",
+  "unexpectedApiCalls": []
+}

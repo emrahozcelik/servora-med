@@ -1,6 +1,6 @@
 # RESCUE-005 — Müdahale Merkezi / Intervention Center
 
-Status: design `3953509` accepted in #553. Only 005/A is released for implementation, from main `47c1967ecd881d466f7b560f5514bd3a554f9b69`, 2026-11-30. B and C require their own acceptance. Production remains HOLD. Revalidate current main before each implementation slice.
+Design `3953509` was accepted in #553. The 005/A server queue merged in [#554](https://github.com/emrahozcelik/servora-med/pull/554) at `950ea014f20f426fdb5f0fae7160cc667892aeb7` and passed [main CI and release packaging](https://github.com/emrahozcelik/servora-med/actions/runs/46447615234). 005/B starts from that commit. C requires its own evidence gate and acceptance. Production remains HOLD.
 
 ## 1. Purpose and authority
 
@@ -64,6 +64,8 @@ Desktop concept (use existing spacing, typography, tokens and controls):
     … [Daha fazla yükle]
 
 Mobile concept: header/back, compact summary, accessible wrapping filter controls, same single-column list cards in server order; no horizontal task scroll. Cards show risk and recorded priority separately, job/customer, staff, actual appointment vs proposed appointment when present, concise source facts, case count and one existing job-detail entry. Unknown and not applicable are distinct neutral labels, never green "safe". Do not repeat full reason text or nested wrappers. No inline destructive action; no auto-selected cancellation, no automatic opening of form because risk rises. Navigate to canonical detail, reuse one existing ManagerRecoveryDrawer and applicable source context; preserve return focus/list position where safe, refresh on return. No second drawer/form or new picker. Preserve confirmed receipt and entered draft during refresh, pending/conflict/unknown writes; never auto-retry a mutation or silently retarget it. Distinguish loading, true empty, error, partial/stale read, refresh, access loss; stale count cannot look authoritative. One primary action, meaningful labels, text+icon+semantic color. Keyboard focus, 44×44 targets, 320/390 viewport, 200% text, 400% reflow and reduced motion mandatory.
+
+The [005/B local acceptance record](../evidence/rescue-005b-intervention-center/README.md) covers the active queue, seven AppShell modes, the Jobs panel baseline comparison and the shared recovery-form regression.
 
 ## 5. Tracking and history evidence gate (005/C)
 
