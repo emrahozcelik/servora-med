@@ -1838,6 +1838,42 @@ remain readable on the activity timeline; new code does not write them.
 Accept body uses the base lifecycle command shape (`clientActionId`, `expectedVersion`,
 optional note). Manager/Admin calling `/accept` receive `403 FORBIDDEN`.
 
+### JOB-016 active intervention queue
+
+`GET /api/job-cards/interventions?filter=ALL&limit=25&cursor=…`
+
+ADMIN/MANAGER only. The authenticated organization scopes rows, counts, and
+source references. STAFF receives `403 FORBIDDEN` before a repository read.
+This read works with optional modules and the assignment worker disabled.
+Responses use `Cache-Control: private, no-store` so refreshes are canonical reads.
+`limit` defaults to 25 and may be 1–100. Valid filters are `ALL` (default),
+`APPOINTMENT_RISK`, `CHANGE_REQUEST`, `ASSIGNMENT_OFFER` and
+`UNACCEPTED_PAST_START`. Unknown or repeated query fields are rejected.
+
+The response is `{ evaluatedAt, nextRefreshAt, policyVersion: 1, items,
+nextCursor, totals: { jobs, cases }, filterCounts }`. Totals and overlapping
+filter counts cover the full active queue, independent of filter and page.
+Each item contains `jobCardId, jobPath, title, type, status, priority,
+customer, assignee, scheduledAt, scheduledEndsAt, proposal, recoveryRisk,
+decisionSinceAt, cases`. Customer is nullable. Assignee includes `id`,
+`name`, `active`. A pending proposal for the current assignee contains
+`offerId`, `scheduledAt` and the derived `scheduledEndsAt`.
+
+Each case contains `kind, sourceId, decisionSinceAt`. An assignment offer
+also has `state, assigneeId, urgency, acceptanceDueAt, closeReason`. It uses
+effective expiry even if the worker has not closed the row. A change
+request includes `reasonCode`. An unaccepted past-start case uses the job
+ID. Free-text reasons remain in the authorized detail endpoint. `proposal`
+and unverified schedule or age fields may be null.
+
+Continuation uses the first page's `evaluatedAt`. A valid cursor expires
+15 minutes after that instant with `409 CURSOR_RESTART_REQUIRED`. Invalid
+or mismatched cursors receive `400 VALIDATION_ERROR`, including a cursor
+signed by a previous server process after restart. In either case request
+a new first page. `nextRefreshAt` is a server hint for the full queue,
+including future membership. A cursor is not a snapshot of concurrent
+writes. See the [JOB-016 contract](docs/features/intervention-center.md).
+
 ## 15. Board Read Projection
 
 `GET /api/job-cards/board` may return grouped lists without becoming a second data source:

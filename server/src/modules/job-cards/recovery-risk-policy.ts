@@ -251,7 +251,7 @@ export type RecoveryRiskSqlRefs = {
   changeRequestId: string; evaluatedAt: string;
 };
 export function recoveryRiskSql(r: RecoveryRiskSqlRefs): {
-  level: string; rank: string; boundaryAt: string;
+  level: string; rank: string; boundaryAt: string; nextCandidateAt: string;
 } {
   const and = (...xs: string[]) => '(' + xs.join(' AND ') + ')';
   const or = (...xs: string[]) => '(' + xs.join(' OR ') + ')';
@@ -312,5 +312,18 @@ export function recoveryRiskSql(r: RecoveryRiskSqlRefs): {
     + groups.map(g => 'WHEN ' + g.predicate + ' THEN LEAST(' + g.rules.map(rule =>
       '(CASE WHEN ' + matches[rule.code] + ' THEN ' + bounds[rule.boundary] + ' END)').join(', ') + ')').join(' ')
     + ' ELSE NULL::timestamptz END)';
-  return { level, rank, boundaryAt: '(CASE WHEN ' + boundary + ' IS NULL THEN NULL::timestamptz ELSE GREATEST(' + boundary + ', ' + now + ') END)' };
+  // A queue may refresh conservatively at the first potential transition;
+  // the detail model still reports only an actual reason change.
+  const minus = (at: string, ms: number) => '(' + at + " - (" + ms + " * interval '1 millisecond'))";
+  const candidates = [
+    minus(start, ASSIGNMENT_ACCEPTANCE_LEAD_MS), start, end,
+    minus(due, ASSIGNMENT_OFFER_MINIMUM_WINDOW_MS), due,
+  ];
+  const nextCandidateAt = '(CASE WHEN ' + applies + ' THEN LEAST(' + candidates
+    .map(at => 'CASE WHEN isfinite(' + at + ') AND ' + at + ' > ' + now + ' THEN ' + at + ' END')
+    .join(', ') + ') END)';
+  return {
+    level, rank, nextCandidateAt,
+    boundaryAt: '(CASE WHEN ' + boundary + ' IS NULL THEN NULL::timestamptz ELSE GREATEST(' + boundary + ', ' + now + ') END)',
+  };
 }
