@@ -328,7 +328,11 @@ async function installApi(page, { actor = manager, emptyPanel = false } = {}) {
 const viteAllowDirs = [repoRoot];
 const webNodeModules = resolve(scriptDir, '../node_modules');
 if (existsSync(webNodeModules)) viteAllowDirs.push(realpathSync(webNodeModules));
-const vite = await createServer({ server: { host: '127.0.0.1', port: 0, fs: { allow: viteAllowDirs } }, logLevel: 'error' });
+const vite = await createServer({
+  cacheDir: resolve(evidence, '.vite-cache'),
+  server: { host: '127.0.0.1', port: 0, fs: { allow: viteAllowDirs } },
+  logLevel: 'error',
+});
 let browser;
 try {
   await vite.listen();
@@ -370,7 +374,10 @@ try {
     await page.goto(`${baseUrl}/jobs/interventions`);
     if (sample.textScale) await page.addStyleTag({ content: `html { font-size: ${sample.textScale}%; }` });
     const root = page.locator('[data-intervention-center="true"]');
-    await root.waitFor({ timeout: 15_000 });
+    await root.waitFor({ timeout: 15_000 }).catch(async (error) => {
+      report.loadFailure = { mode: sample.name, text: await page.locator('body').innerText(), calls: api.calls };
+      throw error;
+    });
     if (scenario === 'loading') await page.locator('[data-intervention-state="loading"]').waitFor({ timeout: 5_000 });
     else {
       const state = scenario === 'stale' ? 'ready' : scenario;
