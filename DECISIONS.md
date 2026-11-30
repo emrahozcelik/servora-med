@@ -3808,9 +3808,11 @@ Contract, data and API: [docs/features/assignment-time-proposal.md](docs/feature
   ([09-manager-recovery-form-ui-spec.md](docs/backlog/2026-11-28-rescue-003b/09-manager-recovery-form-ui-spec.md),
   owner-approved handoff following PR #541 RESCUE-003/A). Extends JOB-010 D1,
   JOB-013 and OVR-5b §4.11; keeps OVR-7 operational classification unchanged.
-  Implemented and covered by PostgreSQL and UI tests on unmerged feature branch
-  `feat/rescue-003b-manager-recovery-form`, pending PR review and merge sign-off;
-  no separate production activation is authorized by this record.
+  Implemented and merged in [PR #543](https://github.com/emrahozcelik/servora-med/pull/543)
+  on 2026-11-28 (merge `c5213c00a2489fc770f82ad9b02080267d41a6ac`), with
+  PostgreSQL and UI acceptance evidence bound to the reviewed source. This status
+  correction does not change the decision, assert current runtime verification,
+  or authorize separate production activation.
 
 ### Context
 

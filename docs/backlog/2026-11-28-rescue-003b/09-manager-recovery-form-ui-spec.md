@@ -1,5 +1,18 @@
 # RESCUE-003/B — Manager recovery form UI specification
 
+> **Historical approved design / implemented scope note (2026-11-29):** B was
+> implemented in [#543](https://github.com/emrahozcelik/servora-med/pull/543).
+> Keep MF-01–MF-14 and the applicable design and interaction requirements as
+> regression criteria. Sections describing future work or A-only behavior record
+> the original handoff, not instructions to rebuild/revert B. JOB-014, §8 below,
+> [DESIGN.md](../../../DESIGN.md) and the current owning feature/API contracts
+> govern the implemented result: neutral/rejected receipts are non-green
+> informational feedback, neutral acknowledgement exists (077), and the new
+> drawer's unproven linked/replacement decision is deferred. Subsequent accepted
+> 004/A–D2 amendments govern occupancy, candidate/slot reads and server timing.
+> Use current main and the [UI acceptance gate](../../features/connected-workflows-ui-acceptance.md);
+> do not copy old wireframes or future-policy wording over accepted behavior.
+
 Status: OWNER_APPROVED_PRODUCT_DIRECTION / IMPLEMENTATION_HANDOFF. Source-only design
 reference; not a claim of implemented behavior or an accepted change to existing
 backend policy. Parent implementation: PR #541 (RESCUE-003/A), merged at

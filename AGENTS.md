@@ -442,6 +442,15 @@ For **every UI, UX, interaction, responsive, or accessibility task**, read
 workflow/acceptance criteria before implementation or review. UI-001 owns design
 skill precedence and accessibility completion requirements.
 
+For Connected Workflows / RESCUE / UI-FEEDBACK UI work, also read the required
+[Connected Workflows UI/UX acceptance gate](docs/features/connected-workflows-ui-acceptance.md)
+and applicable linked decision-form and evidence contracts. Treat dated handoffs,
+old screenshots, draft PRs and session transcripts as context, not replacement
+instructions. Start from current main, preserve accepted UI/UX and behavior,
+and report any proposed supersession explicitly in its owning contract and
+evidence. Do not apply a historical roadmap or restore a superseded surface
+wholesale.
+
 | Document | Owns | Read when |
 | -------- | ---- | --------- |
 | `DECISIONS.md` | Accepted architectural and domain decisions (UI/DOM/ARC/SEC/SALE/MOD) | Before changing behavior, scope, or boundaries |

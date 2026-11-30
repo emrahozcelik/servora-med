@@ -7236,6 +7236,13 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
   border-radius: var(--radius-control);
 }
 
+/* A risk-only NORMAL snapshot is information, not an intervention: keep the
+   neutral surface so amber continues to mean "a manager must act". */
+.job-recovery[data-manager-recovery="true"].job-recovery--risk-only-healthy {
+  background: var(--paper);
+  border-color: var(--rule);
+}
+
 .job-recovery-header {
   display: flex;
   flex-wrap: wrap;
@@ -7299,6 +7306,145 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
 
 .job-recovery-source .form-help {
   margin: 0;
+}
+
+/* ── JOB-015 assignment recovery risk (RESCUE-004/D3B) ── */
+
+.recovery-risk {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+/* The risk panel continues its hosting recovery section instead of nesting a
+   second bordered surface inside the amber intervention wash. */
+.recovery-risk--drawer {
+  padding: 0;
+  background: transparent;
+}
+
+.recovery-risk-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.recovery-risk-chip {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.recovery-risk-chip--critical {
+  color: var(--error);
+  border-color: var(--border-error);
+  background: var(--error-soft);
+}
+
+.recovery-risk-chip--high {
+  color: var(--warning);
+  border-color: var(--border-warning);
+  background: var(--warning-soft);
+}
+
+.recovery-risk-chip--watch {
+  color: var(--info);
+  border-color: var(--border-accent);
+  background: var(--accent-soft);
+}
+
+.recovery-risk-chip--unknown {
+  color: var(--muted);
+  border-color: var(--border-control);
+  background: var(--frame);
+}
+
+.recovery-risk-chip--normal {
+  color: var(--success);
+  border-color: var(--border-success);
+  background: var(--success-soft);
+}
+
+.recovery-risk-stale {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  margin: 0;
+  color: var(--warning);
+  overflow-wrap: anywhere;
+}
+
+.recovery-risk-stale .detail-feedback-icon {
+  flex: none;
+  margin-top: 0.15rem;
+}
+
+.recovery-risk-reasons {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.recovery-risk-reason {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--rule);
+}
+
+.recovery-risk-reason:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.recovery-risk-reason-label {
+  margin: 0;
+  font-weight: 650;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.recovery-risk-facts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  margin: 0;
+}
+
+.recovery-risk-facts dt {
+  overflow-wrap: anywhere;
+}
+
+.recovery-risk-facts dd {
+  overflow-wrap: anywhere;
+}
+
+.recovery-risk-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.recovery-risk-foot .field-hint {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.recovery-risk-foot button {
+  min-height: var(--control-height);
+}
+
+.manager-recovery-risk-note {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .job-recovery[data-manager-recovery="true"] .review-buttons {
