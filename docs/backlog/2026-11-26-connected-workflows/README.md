@@ -7,6 +7,8 @@ Owner input: 26 Kasım 2026 görüşme/ziyaretlerin satışa dönüşmesi, birbi
 Owner follow-up (26 Kasım): ret/geri bırakma ve yönetici müdahalesi önerileri kabul edildi; yönetici kararlarının sonucunun açıkça görünmesi ayrıca istendi.
 This package is a planning handoff, not shipped behavior, a merge authorization, or a production enablement authorization.
 
+**30 Kasım 2026 — güncel durum.** [09 — Güncel main ile karar eşlemesi](09-current-main-disposition.md), uygulanan RESCUE ve UI-FEEDBACK dilimlerini, #553’e taşınan tasarım kapsamını ve henüz kabul kararı bekleyen önerileri kaydeder. Bu dokuz tarihsel belge önerilerin geçmişini korur. Güncel çalışma için 09 ve orada bağlantısı verilen sahip sözleşmeleri kullanılır. Paket için toplu merge onayı yoktur.
+
 ## Amaç
 Personel mevcut müşteri bağlamından kopmadan gerçek bir ihtiyacı sonraki işe dönüştürebilsin; yönetici aynı ticari ve operasyonel zinciri görebilsin. Görüşmenin gerçekleşmesi, ticari sonucu, takip niyeti, satış anlaşması, fiziksel teslimat, stok ve finans ayrı gerçeklerdir. Mevcut JobCard ve modül sahipliği korunur. Genel amaçlı workflow engine, generic JSON form builder, yeni state machine veya SaaS geçişi yok.
 
@@ -18,6 +20,8 @@ Personel mevcut müşteri bağlamından kopmadan gerçek bir ihtiyacı sonraki i
 5. [05 — uygulama dilimleri, sahip dokümanlar, kabul matrisi ve handoff](05-implementation-acceptance.md)
 6. [06 — RESCUE iş kurtarma ve yönetici müdahale sözleşmesi](06-assignment-recovery-contract.md)
 7. [07 — yönetici aksiyonları ve işlem sonucu görünürlüğü](07-manager-action-feedback.md)
+8. [08 — ilk inceleme uzlaştırması](08-review-reconciliation.md)
+9. [09 — güncel main ile karar eşlemesi](09-current-main-disposition.md)
 
 FLOW-001, ENG-001, FLOW-002, SALE-003, CRM-FLOW, REPORT-FLOW, MOD-FLOW, RESCUE-001–006 and UI-FEEDBACK are provisional identifiers; confirm uniqueness and ownership at slice start. Product direction is approved; detailed defaults in these drafts are recommendations, not retrospective approval of every field or policy. Explicit choices in 01 §4 and 06 gate the affected implementation; independently verified defects may be fixed in their own vertical slice. AGENTS.md §§3–4, 9, 11, 13, 15 govern. Existing DECISIONS.md remains authoritative until explicitly amended with code and tests. No canonical decision/schema/API/MVP rewrite in this docs-only PR.
 
