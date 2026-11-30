@@ -59,8 +59,10 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
   // RESCUE-005/C1: static two-segment read, registered before '/:id' so the
   // read-only history collection can never be shadowed by the job detail route.
   if (options.interventionHistory) {
-    app.get('/interventions/history', { preHandler: options.authenticate },
-      createInterventionHistoryHandler(options.interventionHistory));
+    app.get('/interventions/history', {
+      onRequest: async (_request, reply) => { reply.header('cache-control', 'private, no-store'); },
+      preHandler: options.authenticate,
+    }, createInterventionHistoryHandler(options.interventionHistory));
   }
   app.get<{ Params: { id: string } }>('/:id', secured, h.detail);
   app.get<{ Params: { id: string } }>('/:id/sale-create-context', secured, h.saleCreateContext);

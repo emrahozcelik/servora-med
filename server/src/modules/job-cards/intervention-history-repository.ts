@@ -1,6 +1,7 @@
 import type { Pool } from 'pg';
 
 import { AppError } from '../../errors/index.js';
+import { INTERVENTION_HISTORY_DEFAULT_RANGE_DAYS } from './intervention-history.js';
 import type {
   InterventionHistoryItem,
   InterventionHistoryQuery,
@@ -110,62 +111,70 @@ const requestOutcome = `CASE cr.resolution
 END`;
 
 /**
- * Local-date boundary resolution. A bare `timestamp AT TIME ZONE zone` picks
- * the later fold of a repeated midnight, so the first real instant is chosen
- * explicitly: both offsets around the boundary produce a candidate UTC instant,
- * and only candidates whose local rendering is at or after the boundary are
- * eligible. That keeps the earlier Havana overlap instant, maps a skipped
- * midnight to the first representable local instant, and maps a fully skipped
- * date to the first instant of the next existing date. The upper bound is the
- * exclusive first instant of `toDate + 1`.
+ * Find the first occurrence of each local midnight. During a forward jump
+ * that skips midnight, bisect between the instants on either side of the
+ * gap to find the first real instant of the date (or the next existing date).
+ * Range, cohort and page use the same database snapshot.
  */
 const historySql = `
-  WITH organization AS (
-    SELECT o.timezone
-      FROM organizations o
-     WHERE o.id = $1::uuid
+  WITH RECURSIVE organization AS (
+    SELECT timezone, ($2::timestamptz AT TIME ZONE timezone)::date AS today
+      FROM organizations
+     WHERE id = $1::uuid
   ), bounds AS (
-    SELECT organization.timezone,
-           COALESCE($4::date, date_trunc('day',
-             $2::timestamptz AT TIME ZONE organization.timezone)::date) AS from_date,
-           COALESCE($5::date, (date_trunc('day',
-             $2::timestamptz AT TIME ZONE organization.timezone) - interval '6 days')::date) AS to_date
+    SELECT timezone, COALESCE($4::date, today - ${INTERVENTION_HISTORY_DEFAULT_RANGE_DAYS - 1}) AS from_date,
+           COALESCE($5::date, today) AS to_date
       FROM organization
-  ), probes AS (
-    SELECT b.timezone, b.from_date, b.to_date,
-           b.from_date::timestamp AT TIME ZONE b.timezone AS from_probe,
-           (b.to_date + 1)::timestamp AT TIME ZONE b.timezone AS end_probe
+  ), days AS (
+    SELECT b.timezone, d.kind, d.local_midnight,
+           d.local_midnight AT TIME ZONE b.timezone AS probe
       FROM bounds b
-  ), offsets AS (
-    SELECT p.timezone, p.from_date, p.to_date, p.from_probe, p.end_probe,
-           ((p.from_probe - interval '1 day') AT TIME ZONE p.timezone)
-             - ((p.from_probe - interval '1 day') AT TIME ZONE 'UTC') AS from_offset_before,
-           ((p.from_probe + interval '1 day') AT TIME ZONE p.timezone)
-             - ((p.from_probe + interval '1 day') AT TIME ZONE 'UTC') AS from_offset_after,
-           ((p.end_probe - interval '1 day') AT TIME ZONE p.timezone)
-             - ((p.end_probe - interval '1 day') AT TIME ZONE 'UTC') AS end_offset_before,
-           ((p.end_probe + interval '1 day') AT TIME ZONE p.timezone)
-             - ((p.end_probe + interval '1 day') AT TIME ZONE 'UTC') AS end_offset_after
-      FROM probes p
+      CROSS JOIN LATERAL (VALUES
+        (0, b.from_date::timestamp), (1, (b.to_date + 1)::timestamp)
+      ) d(kind, local_midnight)
+  ), candidates AS (
+    SELECT d.kind, d.timezone, d.local_midnight, d.probe,
+           min(c.instant) FILTER (WHERE c.local_time = d.local_midnight) AS exact_midnight,
+           max(c.instant) FILTER (WHERE c.local_time < d.local_midnight) AS before_gap,
+           min(c.instant) FILTER (WHERE c.local_time > d.local_midnight) AS after_gap
+      FROM days d
+      CROSS JOIN LATERAL (VALUES
+        (d.probe - interval '24 hours'), (d.probe), (d.probe + interval '24 hours')
+      ) sample(instant)
+      CROSS JOIN LATERAL (
+        SELECT (d.local_midnight - (
+          (sample.instant AT TIME ZONE d.timezone) - (sample.instant AT TIME ZONE 'UTC')
+        )) AT TIME ZONE 'UTC' AS instant
+      ) candidate
+      CROSS JOIN LATERAL (
+        SELECT candidate.instant, candidate.instant AT TIME ZONE d.timezone AS local_time
+      ) c
+     GROUP BY d.kind, d.timezone, d.local_midnight, d.probe
+  ), gap(kind, timezone, local_midnight, low, high) AS (
+    SELECT kind, timezone, local_midnight, before_gap, after_gap
+      FROM candidates
+     WHERE exact_midnight IS NULL AND before_gap < after_gap
+    UNION ALL
+    SELECT g.kind, g.timezone, g.local_midnight,
+           CASE WHEN probe.reaches_date THEN g.low ELSE midpoint.instant END,
+           CASE WHEN probe.reaches_date THEN midpoint.instant ELSE g.high END
+      FROM gap g
+      CROSS JOIN LATERAL (SELECT g.low + (g.high - g.low) / 2 AS instant) midpoint
+      CROSS JOIN LATERAL (
+        SELECT (midpoint.instant AT TIME ZONE g.timezone) >= g.local_midnight AS reaches_date
+      ) probe
+     WHERE g.high - g.low > interval '1 microsecond'
+  ), first_instants AS (
+    SELECT c.kind, COALESCE(c.exact_midnight, (
+      SELECT g.high FROM gap g
+       WHERE g.kind = c.kind AND g.high - g.low <= interval '1 microsecond'
+    ), c.probe) AS instant
+      FROM candidates c
   ), resolved AS (
-    SELECT o.timezone, o.from_date, o.to_date,
-           COALESCE((
-             SELECT min(candidate.instant)
-               FROM (VALUES
-                 ((o.from_date::timestamp - o.from_offset_before) AT TIME ZONE 'UTC'),
-                 ((o.from_date::timestamp - o.from_offset_after) AT TIME ZONE 'UTC')
-               ) AS candidate(instant)
-              WHERE (candidate.instant AT TIME ZONE o.timezone) >= o.from_date::timestamp
-           ), o.from_probe) AS start_at,
-           COALESCE((
-             SELECT min(candidate.instant)
-               FROM (VALUES
-                 (((o.to_date + 1)::timestamp - o.end_offset_before) AT TIME ZONE 'UTC'),
-                 (((o.to_date + 1)::timestamp - o.end_offset_after) AT TIME ZONE 'UTC')
-               ) AS candidate(instant)
-              WHERE (candidate.instant AT TIME ZONE o.timezone) >= (o.to_date + 1)::timestamp
-           ), o.end_probe) AS end_exclusive_at
-      FROM offsets o
+    SELECT b.*, lo.instant AS start_at, hi.instant AS end_exclusive_at
+      FROM bounds b
+      JOIN first_instants lo ON lo.kind = 0
+      JOIN first_instants hi ON hi.kind = 1
   ), episodes AS MATERIALIZED (
     SELECT source_kind, source_kind_rank, source_id, organization_id, job_card_id, job_type,
            event_at, source_case_at, physical_closed_at, outcome_code, closed_by_user_id,
@@ -208,11 +217,15 @@ const historySql = `
           CROSS JOIN resolved r
          WHERE o.organization_id = $1::uuid
            AND $3::text IN ('ALL', 'ASSIGNMENT_OFFER')
+           AND isfinite(o.opened_at)
+           AND isfinite(o.acceptance_due_at)
+           AND (o.closed_at IS NULL OR isfinite(o.closed_at))
            AND o.state <> 'ACCEPTED'
+           AND (o.opened_reason <> 'PROPOSAL_ACCEPTED' OR o.state = 'RELEASED')
         UNION ALL
         SELECT 'CHANGE_REQUEST', 1,
                cr.id, cr.organization_id, cr.job_card_id, j.type,
-               cr.resolved_at, cr.resolved_at, cr.resolved_at,
+               cr.resolved_at, cr.requested_at, cr.resolved_at,
                ${requestOutcome}, cr.resolved_by,
                NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
                cr.reason_code, cr.resolution, cr.linked_job_card_id,
@@ -225,6 +238,7 @@ const historySql = `
          WHERE cr.organization_id = $1::uuid
            AND $3::text IN ('ALL', 'CHANGE_REQUEST')
            AND cr.state = 'CLOSED'
+           AND isfinite(cr.requested_at)
            AND cr.resolution IS NOT NULL
            AND cr.resolved_at IS NOT NULL
       ) e
@@ -254,16 +268,19 @@ const historySql = `
        AND a.metadata->>'via' = 'TIME_PROPOSAL'
        AND a.metadata->>'proposalOfferId' = p.source_id::text
        AND a.actor_id = p.proposal_accepted_by
+       AND a.metadata->>'proposerId' = p.assignee_user_id::text
       JOIN job_card_assignment_offers s
         ON s.organization_id = a.organization_id
        AND s.job_card_id = a.job_card_id
-       AND lower(a.metadata->>'offerId') ~ '${UUID_TEXT}'
-       AND s.id::text = lower(a.metadata->>'offerId')
+       AND s.id = CASE WHEN lower(a.metadata->>'offerId') ~ '${UUID_TEXT}'
+         THEN (a.metadata->>'offerId')::uuid END
        AND s.opened_reason = 'PROPOSAL_ACCEPTED'
        AND s.state IN ('ACCEPTED', 'RELEASED')
        AND s.assignee_user_id = p.assignee_user_id
+       AND s.opened_by = p.proposal_accepted_by
+       AND s.opened_at = p.proposal_accepted_at
      WHERE p.source_kind = 'ASSIGNMENT_OFFER'
-       AND p.proposal_accepted_at IS NOT NULL
+       AND isfinite(p.proposal_accepted_at)
        AND p.proposal_accepted_by IS NOT NULL
      GROUP BY p.source_id
   )
@@ -288,7 +305,7 @@ const historySql = `
                'closedByUserId', p.closed_by_user_id,
                'managerResolution', CASE
                  WHEN p.source_kind = 'ASSIGNMENT_OFFER'
-                  AND p.proposal_accepted_at IS NOT NULL
+                  AND isfinite(p.proposal_accepted_at)
                   AND p.proposal_accepted_by IS NOT NULL
                    THEN jsonb_build_object(
                      'kind', 'PROPOSAL_ACCEPTED',
@@ -324,7 +341,8 @@ const historySql = `
              ORDER BY p.event_at DESC, p.source_kind_rank ASC, p.source_id ASC
            )
            FROM page p
-           LEFT JOIN association ON association.source_id = p.source_id
+           LEFT JOIN association ON p.source_kind = 'ASSIGNMENT_OFFER'
+             AND association.source_id = p.source_id
          ), '[]'::jsonb) AS items
     FROM resolved r
 `;

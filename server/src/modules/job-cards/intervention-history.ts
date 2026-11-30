@@ -203,7 +203,10 @@ function parseQuery(raw: unknown) {
 function assertLocalRange(fromDate: string, toDate: string) {
   const from = Date.parse(`${fromDate}T00:00:00Z`);
   const to = Date.parse(`${toDate}T00:00:00Z`);
-  if (to < from) throw validation('toDate');
+  // Leave room for a zone offset around each bound without leaving the
+  // four-digit calendar accepted by the API and the signed cursor.
+  if (fromDate < '0001-01-02') throw validation('fromDate');
+  if (to < from || toDate > '9999-12-30') throw validation('toDate');
   if ((to - from) / 86_400_000 + 1 > INTERVENTION_HISTORY_MAX_RANGE_DAYS) {
     throw validation('toDate');
   }
