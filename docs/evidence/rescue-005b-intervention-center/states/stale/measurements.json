@@ -1,0 +1,741 @@
+{
+  "feature": "RESCUE-005/B",
+  "source": "af1b5d303f871ae05549f06ee18a48e99b1da843",
+  "gitHead": "af1b5d303f871ae05549f06ee18a48e99b1da843",
+  "sourceFileHashes": {
+    "web/scripts/rescue-005b-intervention-acceptance.mjs": "3e5bd263d76d4bad0b5859637a6d478afd69b6a752be5fc71bff1dfc8242a9bc",
+    "web/src/App.tsx": "9c6fc031c287a9db9cce6c9c6414fbe1c2a603e032050ed5db37419f84a1823d",
+    "web/src/AppShell.tsx": "1fe476d19f177ad5e7b4b8452368d92c6ef6638f7ce805db76a5714a1b939b76",
+    "web/src/jobs/InterventionCenterPage.tsx": "b01f4ca7d39ed486ec27c419661acc86ab103aaf64c6dc4f6c692f39bea3d0d0",
+    "web/src/jobs/intervention-center.css": "431ab1f5f17526f4f4119763119176e7ed541678dd6e01402cc08a0cf4d0ac5d",
+    "web/src/jobs/useInterventionQueue.ts": "4090b0cac2d52ebaccd90b7159e149f60f2a34c6f57134ec7805906ff57b9f1a",
+    "web/src/jobs/intervention-queue-api.ts": "b67b28b057e6a4c2f7073ecc0b308488ac48747298d548b275a46d12fda737bb"
+  },
+  "generatedAt": "2026-11-30T16:24:47.575Z",
+  "fixedClock": "2026-11-30T09:00:00.000Z",
+  "timezone": "Europe/Istanbul",
+  "runner": "web/scripts/rescue-005b-intervention-acceptance.mjs",
+  "scenario": "stale",
+  "mocked": [
+    "GET /api/auth/me (synthetic MANAGER/ADMIN/STAFF)",
+    "GET /api/job-cards/interventions and related Jobs GETs (synthetic DTOs)",
+    "local synthetic EventSource carrying canonical servora.change envelopes"
+  ],
+  "selectorContract": {
+    "root": "[data-intervention-center=\"true\"]",
+    "card": "[data-intervention-card]",
+    "filter": "[data-intervention-filter]",
+    "phase": "[data-intervention-phase=\"active\"]",
+    "state": "[data-intervention-state]",
+    "filters": [
+      "all",
+      "appointment-risk",
+      "staff-requests",
+      "offers",
+      "unaccepted"
+    ],
+    "entryAction": "İşi incele",
+    "navigation": "Müdahale Merkezi"
+  },
+  "fixture": {
+    "jobs": 30,
+    "cases": 31,
+    "filterValues": [
+      "ALL",
+      "APPOINTMENT_RISK",
+      "CHANGE_REQUEST",
+      "ASSIGNMENT_OFFER",
+      "UNACCEPTED_PAST_START"
+    ]
+  },
+  "captures": [
+    {
+      "name": "standard-phone",
+      "width": 390,
+      "height": 844,
+      "scenario": "stale",
+      "screenshot": "screenshots/intervention-standard-phone-stale.png",
+      "viewport": [
+        390,
+        844
+      ],
+      "documentWidth": 390,
+      "rootFontPx": 16,
+      "shellTitleOverflow": false,
+      "state": "stale",
+      "cards": 25,
+      "headings": [
+        "Müdahale Merkezi",
+        "Müdahale gerekenler",
+        "Ürün teslimi — Anadolu Dental Polikliniği",
+        "Ürün teslimi — Anadolu Dental Polikliniği",
+        "Ürün teslimi — Anadolu Dental Polikliniği",
+        "Ürün teslimi — Anadolu Dental Polikliniği",
+        "Genel görev — Anadolu Dental Polikliniği",
+        "Genel görev — Anadolu Dental Polikliniği",
+        "Genel görev — Anadolu Dental Polikliniği",
+        "Genel görev — Anadolu Dental Polikliniği",
+        "Genel görev — Anadolu Dental Polikliniği",
+        "Genel görev — Anadolu Dental Polikliniği",
+        "Genel görev — Anadolu Dental Polikliniği",
+        "Genel görev — Anadolu Dental Polikliniği",
+        "Genel görev — Anadolu Dental Polikliniği",
+        "Genel görev — Anadolu Dental Polikliniği",
+        "Genel görev — Anadolu Dental Polikliniği",
+        "Genel görev — Anadolu Dental Polikliniği",
+        "Genel görev — Anadolu Dental Polikliniği",
+        "Genel görev — Anadolu Dental Polikliniği",
+        "Genel görev — Anadolu Dental Polikliniği",
+        "Genel görev — Anadolu Dental Polikliniği",
+        "Genel görev — Anadolu Dental Polikliniği",
+        "Genel görev — Anadolu Dental Polikliniği",
+        "Genel görev — Anadolu Dental Polikliniği",
+        "Genel görev — Anadolu Dental Polikliniği",
+        "Genel görev — Anadolu Dental Polikliniği"
+      ],
+      "targets": [
+        {
+          "label": "İşler'e dön",
+          "fontPx": 16,
+          "x": 16,
+          "y": 69,
+          "width": 44,
+          "height": 44
+        },
+        {
+          "label": "Tümü",
+          "fontPx": 16,
+          "x": 16,
+          "y": 273.765625,
+          "width": 67.328125,
+          "height": 44
+        },
+        {
+          "label": "Randevu riski",
+          "fontPx": 16,
+          "x": 91.328125,
+          "y": 273.765625,
+          "width": 122.421875,
+          "height": 44
+        },
+        {
+          "label": "Personel talepleri",
+          "fontPx": 16,
+          "x": 221.75,
+          "y": 273.765625,
+          "width": 150.515625,
+          "height": 44
+        },
+        {
+          "label": "Teklifler",
+          "fontPx": 16,
+          "x": 16,
+          "y": 325.765625,
+          "width": 84.84375,
+          "height": 44
+        },
+        {
+          "label": "Kabul edilmemiş işler",
+          "fontPx": 16,
+          "x": 108.84375,
+          "y": 325.765625,
+          "width": 177.453125,
+          "height": 44
+        },
+        {
+          "label": "Listeyi yenile",
+          "fontPx": 16,
+          "x": 29,
+          "y": 450.734375,
+          "width": 126.390625,
+          "height": 47.75
+        },
+        {
+          "label": "İşi incele: İmplant seti teslimatı",
+          "fontPx": 16,
+          "x": 29.796875,
+          "y": 919.453125,
+          "width": 95.296875,
+          "height": 47.75
+        },
+        {
+          "label": "İşi incele: Protez numunesi teslimatı",
+          "fontPx": 16,
+          "x": 29.796875,
+          "y": 1297.75,
+          "width": 95.296875,
+          "height": 47.75
+        },
+        {
+          "label": "İşi incele: Ölçü malzemesi teslimatı",
+          "fontPx": 16,
+          "x": 29.796875,
+          "y": 1676.046875,
+          "width": 95.296875,
+          "height": 47.75
+        },
+        {
+          "label": "İşi incele: Sterilizasyon sarfı teslimatı",
+          "fontPx": 16,
+          "x": 29.796875,
+          "y": 2054.34375,
+          "width": 95.296875,
+          "height": 47.75
+        },
+        {
+          "label": "İşi incele: Stok sayımı",
+          "fontPx": 16,
+          "x": 29.796875,
+          "y": 2432.640625,
+          "width": 95.296875,
+          "height": 47.75
+        },
+        {
+          "label": "İşi incele: Teslimat hazırlığı 1",
+          "fontPx": 16,
+          "x": 29.796875,
+          "y": 2810.9375,
+          "width": 95.296875,
+          "height": 47.75
+        },
+        {
+          "label": "İşi incele: Teslimat hazırlığı 2",
+          "fontPx": 16,
+          "x": 29.796875,
+          "y": 3189.234375,
+          "width": 95.296875,
+          "height": 47.75
+        },
+        {
+          "label": "İşi incele: Teslimat hazırlığı 3",
+          "fontPx": 16,
+          "x": 29.796875,
+          "y": 3567.53125,
+          "width": 95.296875,
+          "height": 47.75
+        },
+        {
+          "label": "İşi incele: Teslimat hazırlığı 4",
+          "fontPx": 16,
+          "x": 29.796875,
+          "y": 3945.828125,
+          "width": 95.296875,
+          "height": 47.75
+        },
+        {
+          "label": "İşi incele: Teslimat hazırlığı 5",
+          "fontPx": 16,
+          "x": 29.796875,
+          "y": 4324.125,
+          "width": 95.296875,
+          "height": 47.75
+        },
+        {
+          "label": "İşi incele: Teslimat hazırlığı 6",
+          "fontPx": 16,
+          "x": 29.796875,
+          "y": 4702.421875,
+          "width": 95.296875,
+          "height": 47.75
+        },
+        {
+          "label": "İşi incele: Teslimat hazırlığı 7",
+          "fontPx": 16,
+          "x": 29.796875,
+          "y": 5080.71875,
+          "width": 95.296875,
+          "height": 47.75
+        },
+        {
+          "label": "İşi incele: Teslimat hazırlığı 8",
+          "fontPx": 16,
+          "x": 29.796875,
+          "y": 5459.015625,
+          "width": 95.296875,
+          "height": 47.75
+        },
+        {
+          "label": "İşi incele: Teslimat hazırlığı 9",
+          "fontPx": 16,
+          "x": 29.796875,
+          "y": 5837.3125,
+          "width": 95.296875,
+          "height": 47.75
+        },
+        {
+          "label": "İşi incele: Teslimat hazırlığı 10",
+          "fontPx": 16,
+          "x": 29.796875,
+          "y": 6215.609375,
+          "width": 95.296875,
+          "height": 47.75
+        },
+        {
+          "label": "İşi incele: Teslimat hazırlığı 11",
+          "fontPx": 16,
+          "x": 29.796875,
+          "y": 6593.90625,
+          "width": 95.296875,
+          "height": 47.75
+        },
+        {
+          "label": "İşi incele: Teslimat hazırlığı 12",
+          "fontPx": 16,
+          "x": 29.796875,
+          "y": 6972.203125,
+          "width": 95.296875,
+          "height": 47.75
+        },
+        {
+          "label": "İşi incele: Teslimat hazırlığı 13",
+          "fontPx": 16,
+          "x": 29.796875,
+          "y": 7350.5,
+          "width": 95.296875,
+          "height": 47.75
+        },
+        {
+          "label": "İşi incele: Teslimat hazırlığı 14",
+          "fontPx": 16,
+          "x": 29.796875,
+          "y": 7728.796875,
+          "width": 95.296875,
+          "height": 47.75
+        },
+        {
+          "label": "İşi incele: Teslimat hazırlığı 15",
+          "fontPx": 16,
+          "x": 29.796875,
+          "y": 8107.09375,
+          "width": 95.296875,
+          "height": 47.75
+        },
+        {
+          "label": "İşi incele: Teslimat hazırlığı 16",
+          "fontPx": 16,
+          "x": 29.796875,
+          "y": 8485.390625,
+          "width": 95.296875,
+          "height": 47.75
+        },
+        {
+          "label": "İşi incele: Teslimat hazırlığı 17",
+          "fontPx": 16,
+          "x": 29.796875,
+          "y": 8863.6875,
+          "width": 95.296875,
+          "height": 47.75
+        },
+        {
+          "label": "İşi incele: Teslimat hazırlığı 18",
+          "fontPx": 16,
+          "x": 29.796875,
+          "y": 9241.984375,
+          "width": 95.296875,
+          "height": 47.75
+        },
+        {
+          "label": "İşi incele: Teslimat hazırlığı 19",
+          "fontPx": 16,
+          "x": 29.796875,
+          "y": 9620.28125,
+          "width": 95.296875,
+          "height": 47.75
+        },
+        {
+          "label": "İşi incele: Teslimat hazırlığı 20",
+          "fontPx": 16,
+          "x": 29.796875,
+          "y": 9998.578125,
+          "width": 95.296875,
+          "height": 47.75
+        },
+        {
+          "label": "Daha fazla yükle",
+          "fontPx": 16,
+          "x": 16,
+          "y": 10074.515625,
+          "width": 149.578125,
+          "height": 47.75
+        }
+      ],
+      "cardRects": [
+        {
+          "x": 16,
+          "y": 523.484375,
+          "width": 358,
+          "height": 457.515625
+        },
+        {
+          "x": 16,
+          "y": 993,
+          "width": 358,
+          "height": 366.296875
+        },
+        {
+          "x": 16,
+          "y": 1371.296875,
+          "width": 358,
+          "height": 366.296875
+        },
+        {
+          "x": 16,
+          "y": 1749.59375,
+          "width": 358,
+          "height": 366.296875
+        },
+        {
+          "x": 16,
+          "y": 2127.890625,
+          "width": 358,
+          "height": 366.296875
+        },
+        {
+          "x": 16,
+          "y": 2506.1875,
+          "width": 358,
+          "height": 366.296875
+        },
+        {
+          "x": 16,
+          "y": 2884.484375,
+          "width": 358,
+          "height": 366.296875
+        },
+        {
+          "x": 16,
+          "y": 3262.78125,
+          "width": 358,
+          "height": 366.296875
+        },
+        {
+          "x": 16,
+          "y": 3641.078125,
+          "width": 358,
+          "height": 366.296875
+        },
+        {
+          "x": 16,
+          "y": 4019.375,
+          "width": 358,
+          "height": 366.296875
+        },
+        {
+          "x": 16,
+          "y": 4397.671875,
+          "width": 358,
+          "height": 366.296875
+        },
+        {
+          "x": 16,
+          "y": 4775.96875,
+          "width": 358,
+          "height": 366.296875
+        },
+        {
+          "x": 16,
+          "y": 5154.265625,
+          "width": 358,
+          "height": 366.296875
+        },
+        {
+          "x": 16,
+          "y": 5532.5625,
+          "width": 358,
+          "height": 366.296875
+        },
+        {
+          "x": 16,
+          "y": 5910.859375,
+          "width": 358,
+          "height": 366.296875
+        },
+        {
+          "x": 16,
+          "y": 6289.15625,
+          "width": 358,
+          "height": 366.296875
+        },
+        {
+          "x": 16,
+          "y": 6667.453125,
+          "width": 358,
+          "height": 366.296875
+        },
+        {
+          "x": 16,
+          "y": 7045.75,
+          "width": 358,
+          "height": 366.296875
+        },
+        {
+          "x": 16,
+          "y": 7424.046875,
+          "width": 358,
+          "height": 366.296875
+        },
+        {
+          "x": 16,
+          "y": 7802.34375,
+          "width": 358,
+          "height": 366.296875
+        },
+        {
+          "x": 16,
+          "y": 8180.640625,
+          "width": 358,
+          "height": 366.296875
+        },
+        {
+          "x": 16,
+          "y": 8558.9375,
+          "width": 358,
+          "height": 366.296875
+        },
+        {
+          "x": 16,
+          "y": 8937.234375,
+          "width": 358,
+          "height": 366.296875
+        },
+        {
+          "x": 16,
+          "y": 9315.53125,
+          "width": 358,
+          "height": 366.296875
+        },
+        {
+          "x": 16,
+          "y": 9693.828125,
+          "width": 358,
+          "height": 366.296875
+        }
+      ],
+      "rootRect": {
+        "x": 16,
+        "y": 69,
+        "width": 358,
+        "height": 10067.65625
+      },
+      "filters": [
+        {
+          "value": "all",
+          "x": 16,
+          "y": 273.765625,
+          "width": 67.328125,
+          "height": 44
+        },
+        {
+          "value": "appointment-risk",
+          "x": 91.328125,
+          "y": 273.765625,
+          "width": 122.421875,
+          "height": 44
+        },
+        {
+          "value": "staff-requests",
+          "x": 221.75,
+          "y": 273.765625,
+          "width": 150.515625,
+          "height": 44
+        },
+        {
+          "value": "offers",
+          "x": 16,
+          "y": 325.765625,
+          "width": 84.84375,
+          "height": 44
+        },
+        {
+          "value": "unaccepted",
+          "x": 108.84375,
+          "y": 325.765625,
+          "width": 177.453125,
+          "height": 44
+        }
+      ],
+      "navLinks": [
+        {
+          "href": "/jobs",
+          "label": "İşler"
+        },
+        {
+          "href": "/jobs",
+          "label": "‹ İşler"
+        },
+        {
+          "href": "/jobs/10000000-0000-4000-8000-000000000001",
+          "label": "İşi incele"
+        },
+        {
+          "href": "/jobs/10000000-0000-4000-8000-000000000002",
+          "label": "İşi incele"
+        },
+        {
+          "href": "/jobs/10000000-0000-4000-8000-000000000003",
+          "label": "İşi incele"
+        },
+        {
+          "href": "/jobs/10000000-0000-4000-8000-000000000004",
+          "label": "İşi incele"
+        },
+        {
+          "href": "/jobs/10000000-0000-4000-8000-000000000005",
+          "label": "İşi incele"
+        },
+        {
+          "href": "/jobs/10000000-0000-4000-8000-000000000006",
+          "label": "İşi incele"
+        },
+        {
+          "href": "/jobs/10000000-0000-4000-8000-000000000007",
+          "label": "İşi incele"
+        },
+        {
+          "href": "/jobs/10000000-0000-4000-8000-000000000008",
+          "label": "İşi incele"
+        },
+        {
+          "href": "/jobs/10000000-0000-4000-8000-000000000009",
+          "label": "İşi incele"
+        },
+        {
+          "href": "/jobs/10000000-0000-4000-8000-000000000010",
+          "label": "İşi incele"
+        },
+        {
+          "href": "/jobs/10000000-0000-4000-8000-000000000011",
+          "label": "İşi incele"
+        },
+        {
+          "href": "/jobs/10000000-0000-4000-8000-000000000012",
+          "label": "İşi incele"
+        },
+        {
+          "href": "/jobs/10000000-0000-4000-8000-000000000013",
+          "label": "İşi incele"
+        },
+        {
+          "href": "/jobs/10000000-0000-4000-8000-000000000014",
+          "label": "İşi incele"
+        },
+        {
+          "href": "/jobs/10000000-0000-4000-8000-000000000015",
+          "label": "İşi incele"
+        },
+        {
+          "href": "/jobs/10000000-0000-4000-8000-000000000016",
+          "label": "İşi incele"
+        },
+        {
+          "href": "/jobs/10000000-0000-4000-8000-000000000017",
+          "label": "İşi incele"
+        },
+        {
+          "href": "/jobs/10000000-0000-4000-8000-000000000018",
+          "label": "İşi incele"
+        },
+        {
+          "href": "/jobs/10000000-0000-4000-8000-000000000019",
+          "label": "İşi incele"
+        },
+        {
+          "href": "/jobs/10000000-0000-4000-8000-000000000020",
+          "label": "İşi incele"
+        },
+        {
+          "href": "/jobs/10000000-0000-4000-8000-000000000021",
+          "label": "İşi incele"
+        },
+        {
+          "href": "/jobs/10000000-0000-4000-8000-000000000022",
+          "label": "İşi incele"
+        },
+        {
+          "href": "/jobs/10000000-0000-4000-8000-000000000023",
+          "label": "İşi incele"
+        },
+        {
+          "href": "/jobs/10000000-0000-4000-8000-000000000024",
+          "label": "İşi incele"
+        },
+        {
+          "href": "/jobs/10000000-0000-4000-8000-000000000025",
+          "label": "İşi incele"
+        },
+        {
+          "href": "/jobs",
+          "label": "İşler"
+        },
+        {
+          "href": "/customers",
+          "label": "Müşt."
+        },
+        {
+          "href": "/reports",
+          "label": "Rapor"
+        }
+      ],
+      "fonts": [
+        "Source Sans 3 Variable",
+        "Source Sans 3 Variable"
+      ],
+      "apiCalls": [
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/job-cards/interventions",
+          "query": "?filter=ALL&limit=25"
+        },
+        {
+          "method": "GET",
+          "path": "/api/job-cards/interventions",
+          "query": "?filter=ALL&limit=25"
+        }
+      ]
+    }
+  ],
+  "checks": [],
+  "dialogs": [],
+  "limitations": [
+    "Role checks verify UI presentation with synthetic sessions. The JOB-016 server suite verifies authorization.",
+    "400% reflow is emulated by 320×225 CSS px with deviceScaleFactor 4; it is not browser zoom.",
+    "Realtime uses a local synthetic EventSource, not a live server connection."
+  ],
+  "browser": "140.0.7339.186",
+  "unexpectedApiCalls": []
+}

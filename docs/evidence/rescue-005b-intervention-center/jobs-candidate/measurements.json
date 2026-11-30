@@ -1,0 +1,340 @@
+{
+  "feature": "RESCUE-005/B",
+  "source": "af1b5d303f871ae05549f06ee18a48e99b1da843",
+  "gitHead": "af1b5d303f871ae05549f06ee18a48e99b1da843",
+  "sourceFileHashes": {
+    "web/scripts/rescue-005b-intervention-acceptance.mjs": "3e5bd263d76d4bad0b5859637a6d478afd69b6a752be5fc71bff1dfc8242a9bc",
+    "web/src/App.tsx": "9c6fc031c287a9db9cce6c9c6414fbe1c2a603e032050ed5db37419f84a1823d",
+    "web/src/AppShell.tsx": "1fe476d19f177ad5e7b4b8452368d92c6ef6638f7ce805db76a5714a1b939b76",
+    "web/src/jobs/InterventionCenterPage.tsx": "b01f4ca7d39ed486ec27c419661acc86ab103aaf64c6dc4f6c692f39bea3d0d0",
+    "web/src/jobs/intervention-center.css": "431ab1f5f17526f4f4119763119176e7ed541678dd6e01402cc08a0cf4d0ac5d",
+    "web/src/jobs/useInterventionQueue.ts": "4090b0cac2d52ebaccd90b7159e149f60f2a34c6f57134ec7805906ff57b9f1a",
+    "web/src/jobs/intervention-queue-api.ts": "b67b28b057e6a4c2f7073ecc0b308488ac48747298d548b275a46d12fda737bb"
+  },
+  "generatedAt": "2026-11-30T16:24:51.669Z",
+  "fixedClock": "2026-11-30T09:00:00.000Z",
+  "timezone": "Europe/Istanbul",
+  "runner": "web/scripts/rescue-005b-intervention-acceptance.mjs",
+  "scenario": "ready",
+  "mocked": [
+    "GET /api/auth/me (synthetic MANAGER/ADMIN/STAFF)",
+    "GET /api/job-cards/interventions and related Jobs GETs (synthetic DTOs)",
+    "local synthetic EventSource carrying canonical servora.change envelopes"
+  ],
+  "selectorContract": {
+    "root": "[data-intervention-center=\"true\"]",
+    "card": "[data-intervention-card]",
+    "filter": "[data-intervention-filter]",
+    "phase": "[data-intervention-phase=\"active\"]",
+    "state": "[data-intervention-state]",
+    "filters": [
+      "all",
+      "appointment-risk",
+      "staff-requests",
+      "offers",
+      "unaccepted"
+    ],
+    "entryAction": "İşi incele",
+    "navigation": "Müdahale Merkezi"
+  },
+  "fixture": {
+    "jobs": 30,
+    "cases": 31,
+    "filterValues": [
+      "ALL",
+      "APPOINTMENT_RISK",
+      "CHANGE_REQUEST",
+      "ASSIGNMENT_OFFER",
+      "UNACCEPTED_PAST_START"
+    ]
+  },
+  "captures": [],
+  "checks": [],
+  "dialogs": [],
+  "limitations": [
+    "Role checks verify UI presentation with synthetic sessions. The JOB-016 server suite verifies authorization.",
+    "400% reflow is emulated by 320×225 CSS px with deviceScaleFactor 4; it is not browser zoom.",
+    "Realtime uses a local synthetic EventSource, not a live server connection."
+  ],
+  "browser": "140.0.7339.186",
+  "jobsPanelBaseline": {
+    "screenshot": "screenshots/jobs-panel-baseline-phone.png",
+    "viewport": [
+      390,
+      844
+    ],
+    "documentWidth": 390,
+    "jobsNavigation": {
+      "label": "Aktif işler",
+      "x": 16,
+      "y": 92.984375,
+      "width": 97.15625,
+      "height": 44,
+      "bottom": 136.984375
+    },
+    "panel": {
+      "text": "Müdahale gerekenler\n9 kayıt",
+      "x": 16,
+      "y": 330.59375,
+      "width": 358,
+      "height": 62,
+      "bottom": 392.59375,
+      "disclosureOpen": false
+    },
+    "firstJob": {
+      "x": 16,
+      "y": 405.59375,
+      "width": 358,
+      "height": 337.734375,
+      "bottom": 743.328125
+    },
+    "firstScreenActions": [
+      {
+        "label": "Bildirimler",
+        "x": 332.40625,
+        "y": 8,
+        "width": 44,
+        "height": 44,
+        "bottom": 52
+      },
+      {
+        "label": "Aktif işler",
+        "x": 16,
+        "y": 92.984375,
+        "width": 97.15625,
+        "height": 44,
+        "bottom": 136.984375
+      },
+      {
+        "label": "Takip işleri",
+        "x": 120.34375,
+        "y": 92.984375,
+        "width": 105.6875,
+        "height": 44,
+        "bottom": 136.984375
+      },
+      {
+        "label": "Onay kuyruğu",
+        "x": 233.21875,
+        "y": 92.984375,
+        "width": 127.6875,
+        "height": 44,
+        "bottom": 136.984375
+      },
+      {
+        "label": "Düzeltme istenenler",
+        "x": 368.09375,
+        "y": 92.984375,
+        "width": 170.140625,
+        "height": 44,
+        "bottom": 136.984375
+      },
+      {
+        "label": "Biten işler",
+        "x": 545.421875,
+        "y": 92.984375,
+        "width": 100.046875,
+        "height": 44,
+        "bottom": 136.984375
+      },
+      {
+        "label": "Geciken",
+        "x": 652.65625,
+        "y": 92.984375,
+        "width": 85.0625,
+        "height": 44,
+        "bottom": 136.984375
+      },
+      {
+        "label": "Ara",
+        "x": 258.609375,
+        "y": 237.609375,
+        "width": 44,
+        "height": 44,
+        "bottom": 281.609375
+      },
+      {
+        "label": "Filtreler",
+        "x": 313,
+        "y": 237.609375,
+        "width": 44,
+        "height": 44,
+        "bottom": 281.609375
+      },
+      {
+        "label": "Anadolu Dental teslimat saat talebi 1",
+        "x": 56.1875,
+        "y": 412.78125,
+        "width": 257.984375,
+        "height": 44,
+        "bottom": 456.78125
+      },
+      {
+        "label": "Anadolu Dental teslimat saat talebi 2",
+        "x": 56.1875,
+        "y": 487.8125,
+        "width": 257.984375,
+        "height": 44,
+        "bottom": 531.8125
+      },
+      {
+        "label": "Anadolu Dental teslimat saat talebi 3",
+        "x": 56.1875,
+        "y": 562.84375,
+        "width": 257.984375,
+        "height": 44,
+        "bottom": 606.84375
+      },
+      {
+        "label": "Anadolu Dental ekip görevlendirmesi 1",
+        "x": 56.1875,
+        "y": 672.46875,
+        "width": 272.140625,
+        "height": 44,
+        "bottom": 716.46875
+      },
+      {
+        "label": "Anadolu Dental ekip görevlendirmesi 2",
+        "x": 56.1875,
+        "y": 747.5,
+        "width": 272.140625,
+        "height": 44,
+        "bottom": 791.5
+      },
+      {
+        "label": "Anadolu Dental ekip görevlendirmesi 3",
+        "x": 56.1875,
+        "y": 822.53125,
+        "width": 272.140625,
+        "height": 44,
+        "bottom": 866.53125
+      },
+      {
+        "label": "İmplant seti teslimatı",
+        "x": 18.390625,
+        "y": 420.59375,
+        "width": 164.078125,
+        "height": 25,
+        "bottom": 445.59375
+      },
+      {
+        "label": "İşler",
+        "x": 5.59375,
+        "y": 788.890625,
+        "width": 73.84375,
+        "height": 49.515625,
+        "bottom": 838.40625
+      },
+      {
+        "label": "Müşteriler",
+        "x": 81.828125,
+        "y": 788.890625,
+        "width": 73.84375,
+        "height": 49.515625,
+        "bottom": 838.40625
+      },
+      {
+        "label": "Yeni iş",
+        "x": 158.0625,
+        "y": 788.890625,
+        "width": 73.859375,
+        "height": 49.515625,
+        "bottom": 838.40625
+      },
+      {
+        "label": "Raporlar",
+        "x": 234.3125,
+        "y": 788.890625,
+        "width": 73.84375,
+        "height": 49.515625,
+        "bottom": 838.40625
+      },
+      {
+        "label": "Menü",
+        "x": 310.546875,
+        "y": 788.890625,
+        "width": 73.84375,
+        "height": 49.515625,
+        "bottom": 838.40625
+      }
+    ],
+    "apiCalls": [
+      {
+        "method": "GET",
+        "path": "/api/auth/me",
+        "query": ""
+      },
+      {
+        "method": "GET",
+        "path": "/api/auth/me",
+        "query": ""
+      },
+      {
+        "method": "GET",
+        "path": "/api/notifications/unread-count",
+        "query": ""
+      },
+      {
+        "method": "GET",
+        "path": "/api/job-cards/change-requests/open",
+        "query": "?limit=3&offset=0"
+      },
+      {
+        "method": "GET",
+        "path": "/api/job-cards/assignment-offers/needs-action",
+        "query": "?limit=3&offset=0"
+      },
+      {
+        "method": "GET",
+        "path": "/api/job-cards/pending-acceptance/past-start",
+        "query": "?limit=3&offset=0"
+      },
+      {
+        "method": "GET",
+        "path": "/api/job-cards",
+        "query": "?offset=0&status=active&limit=25&includeSaleCapability=true"
+      },
+      {
+        "method": "GET",
+        "path": "/api/web-push/status",
+        "query": ""
+      },
+      {
+        "method": "GET",
+        "path": "/api/notifications/unread-count",
+        "query": ""
+      },
+      {
+        "method": "GET",
+        "path": "/api/job-cards/change-requests/open",
+        "query": "?limit=3&offset=0"
+      },
+      {
+        "method": "GET",
+        "path": "/api/job-cards/assignment-offers/needs-action",
+        "query": "?limit=3&offset=0"
+      },
+      {
+        "method": "GET",
+        "path": "/api/job-cards/pending-acceptance/past-start",
+        "query": "?limit=3&offset=0"
+      },
+      {
+        "method": "GET",
+        "path": "/api/job-cards",
+        "query": "?offset=0&status=active&limit=25&includeSaleCapability=true"
+      },
+      {
+        "method": "GET",
+        "path": "/api/web-push/status",
+        "query": ""
+      },
+      {
+        "method": "GET",
+        "path": "/api/web-push/status",
+        "query": ""
+      }
+    ]
+  },
+  "unexpectedApiCalls": []
+}
