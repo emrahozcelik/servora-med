@@ -4,6 +4,21 @@
 **Source baseline:** `main` @ `a1308df357e56a3395f504917a5c6f4e52fbb2a1` (#548 merge)
 **Statü:** HISTORICAL_HANDOFF / NON_AUTHORITATIVE — devir, yönlendirme ve kanıt indeksi; kod, politika, kapsam, merge veya production yetkisi vermez.
 
+## 30 Kasım güncellemesi
+
+Güncel çalışma tabanı, #551’in `0a6b71bbf78a34f11f5fbff811007c2f3448e056` merge commit’idir. Aşağıdaki 29 Kasım tabloları tarihsel kaydı korur. Yeni çalışma için bu güncelleme ve güncel main esas alınır.
+
+| PR | Güncel sonuç |
+| --- | --- |
+| [#542](https://github.com/emrahozcelik/servora-med/pull/542) | #543 ve sonraki kabul edilmiş dilimler tarafından karşılandı ve kapatıldı. |
+| [#549](https://github.com/emrahozcelik/servora-med/pull/549) | D3A main’de. JOB-015 sunucu risk sözleşmesi `ec933e0` üzerinden üretilen main paketinde doğrulandı. |
+| [#552](https://github.com/emrahozcelik/servora-med/pull/552) | SALE-002 test tarihi düzeltmesi main’de, `425968a`. [Main CI ve paket](https://github.com/emrahozcelik/servora-med/actions/runs/46387454964) başarılı. |
+| [#551](https://github.com/emrahozcelik/servora-med/pull/551) | D3B main’de, `0a6b71b`. `cbf299c` hosted CI ve bağımsız incelemeden geçti. [Görsel kabul](../evidence/rescue-004d3b/README.md), [main CI](https://github.com/emrahozcelik/servora-med/actions/runs/46395457272). |
+| [#522](https://github.com/emrahozcelik/servora-med/pull/522) | Tarihsel taslağın kalan kararları güncel sahip sözleşmeleriyle tek tek eşlenir. Paket için toplu merge onayı yoktur. |
+| [#553](https://github.com/emrahozcelik/servora-med/pull/553) | RESCUE-005 tasarımına GO. Uygulama ve production HOLD. #550 ve #522 dokümantasyon kapılarından sonra güncel main ile son uyum kontrolü yapılır. |
+
+RESCUE-004’ün kabul edilen kapsamı main’de tamamlandı. RESCUE-005 sıralama ve kuyruk üyeliği için mevcut JOB-010, OVR-6 ve JOB-015 sözleşmeleri yürürlükte. #553’teki tasarım önerileri bu sözleşmeleri kendiliğinden değiştirmez.
+
 ## 1. Ajanın okuma sırası ve regresyon koruması
 
 1. Güncel main, [AGENTS.md §15](../../AGENTS.md#15-document-authority-and-reading-map), [doküman indeksi](../README.md), [DECISIONS.md](../../DECISIONS.md) ve ilgili kabul edilmiş sahip sözleşmeleri.
@@ -117,7 +132,7 @@ PR file list: gh pr view --json files #543 ve #547 için yalnız 100 döndürür
 
 Rendered acceptance: `web/scripts/connected-workflows-recovery-acceptance.mjs`; FLEET_EVIDENCE_DIR, CONNECTED_VISUAL_SOURCE, karşılaştırma için ayrı baseline checkout + CONNECTED_VISUAL_BASELINE=1. Runner ve komut için güncel gate/evidence okuyun; geçmiş test sonucu yalnız kendi SHA'sına aittir.
 
-## 7. Açık işler (29 Kasım snapshot; önerilen sıra, her dilim için ayrı yetki)
+## 7. Tarihsel açık işler (29 Kasım snapshot)
 
 1. #542'yi merge etmeden kapat; üç dosya güncel main'de superseded. #543 ve sonraki kabul edilmiş içerikleri koru.
 2. #549 D3A review + exact-head hosted CI; bu handoff bir merge onayı değil. D3A server-only, risk persistence/worker/UI/queue yok.

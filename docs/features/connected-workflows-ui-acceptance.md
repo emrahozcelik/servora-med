@@ -54,6 +54,12 @@ flows, accessible interactions, applicable domain/integration tests and reviewer
 sign-off must also satisfy the slice contract. A docs-only change does not claim
 new rendered or runtime evidence.
 
+When raw measurements name supplemental screenshots that are absent from the
+published evidence, record their scenario, count and archival status in the
+acceptance report. Distinguish measured results from images a reviewer can
+open. Keep every required AppShell capture and every report-linked image
+available for review.
+
 The [RESCUE-003 capture runner](../../web/scripts/connected-workflows-recovery-acceptance.mjs)
 runs the real job detail route. From `web/`, set `FLEET_EVIDENCE_DIR` to the
 output path and `CONNECTED_VISUAL_SOURCE` to the tested SHA, then run
@@ -84,3 +90,4 @@ evidence directory untouched).
 - [004/B](../evidence/rescue-004b/README.md): same-interval candidate list, refresh and conflict recovery.
 - [004/C](../evidence/rescue-004c/README.md): compare earliest available slots in the existing form; source/version guard and server conflict feedback.
 - [004/D1](../evidence/rescue-004d/README.md) and [004/D2](../evidence/rescue-004d2/README.md): server-owned timing/freshness/durations and responsive evidence. Preserve these through future risk UI and queues; review the exact main source and applicable feature/API contracts. No draft risk thresholds or new queue ordering are authorized by this index.
+- [004/D3A](assignment-recovery-risk.md) and [004/D3B](../evidence/rescue-004d3b/README.md): JOB-015 supplies a management-only risk read model. The existing decision form preserves valid time proposals and correction priority. A stale read offers a canonical reload even when the server supplies no next evaluation boundary. This risk display confers no new decision permission or queue membership.
