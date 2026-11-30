@@ -3,16 +3,17 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InterventionFilter, InterventionPage } from '../src/jobs/intervention-queue-api';
+import { ApiError } from '../src/services/api';
 
 const mock = vi.hoisted(() => ({
-  getPage: vi.fn(), onInvalidate: null as null | (() => void),
+  getPage: vi.fn(), onInvalidate: null as null | ((reason: 'change' | 'initial' | 'reconcile' | 'fallback') => void),
 }));
 vi.mock('../src/jobs/intervention-queue-api', async () => {
   const actual = await vi.importActual<typeof import('../src/jobs/intervention-queue-api')>('../src/jobs/intervention-queue-api');
   return { ...actual, getInterventionPage: mock.getPage };
 });
 vi.mock('../src/realtime/RealtimeProvider', () => ({
-  useRealtimeInvalidation: (_keys: readonly string[], callback: () => void) => { mock.onInvalidate = callback; },
+  useRealtimeInvalidationWithReason: (_keys: readonly string[], callback: (reason: 'change' | 'initial' | 'reconcile' | 'fallback') => void) => { mock.onInvalidate = callback; },
 }));
 import { useInterventionQueue } from '../src/jobs/useInterventionQueue';
 
@@ -45,7 +46,7 @@ afterEach(() => { act(() => root.unmount()); });
 describe('useInterventionQueue', () => {
   it('keeps server page order and uses its cursor for continuation', async () => {
     mock.getPage.mockResolvedValueOnce(page(['server-first'], 'opaque-cursor'))
-      .mockResolvedValueOnce(page(['server-second'], null));
+      .mockResolvedValueOnce(page(['server-first', 'server-second'], null));
     await act(async () => { root.render(<Probe filter="ALL" />); await Promise.resolve(); });
     expect(current.page?.items.map(item => item.jobCardId)).toEqual(['server-first']);
     act(() => current.loadMore());
@@ -54,29 +55,78 @@ describe('useInterventionQueue', () => {
     expect(current.page?.items.map(item => item.jobCardId)).toEqual(['server-first', 'server-second']);
   });
 
-  it('drops an append invalidated by a delivered event and replaces from page one', async () => {
+  it('keeps rows stale after a delivered job-list event during append until manual first-page refresh', async () => {
     const append = deferred<InterventionPage>();
     mock.getPage.mockResolvedValueOnce(page(['before'], 'cursor'))
       .mockReturnValueOnce(append.promise)
       .mockResolvedValueOnce(page(['canonical-after-event'], null));
     await act(async () => { root.render(<Probe filter="ALL" />); await Promise.resolve(); });
     act(() => current.loadMore());
-    act(() => mock.onInvalidate?.());
+    act(() => mock.onInvalidate?.('change'));
+    expect(current.phase).toBe('stale');
+    expect(current.page?.items.map(item => item.jobCardId)).toEqual(['before']);
+    expect(current.appending).toBe(false);
+    expect(mock.getPage).toHaveBeenCalledTimes(2);
     await flush();
     append.resolve(page(['stale-append'], null));
+    await flush();
+    expect(mock.getPage.mock.calls.map(call => call[1])).toEqual([undefined, 'cursor']);
+    expect(current.page?.items.map(item => item.jobCardId)).toEqual(['before']);
+    mock.getPage.mockResolvedValueOnce(page(['canonical-after-event'], null));
+    act(() => current.refresh());
     await flush();
     expect(mock.getPage.mock.calls.map(call => call[1])).toEqual([undefined, 'cursor', undefined]);
     expect(current.page?.items.map(item => item.jobCardId)).toEqual(['canonical-after-event']);
     expect(current.phase).toBe('ready');
   });
 
-  it('refreshes canonical page one after a missed event invalidation', async () => {
+  it('refreshes canonical page one after a missed event is detected on visibility return', async () => {
     mock.getPage.mockResolvedValueOnce(page(['old-order'], 'old-cursor'))
       .mockResolvedValueOnce(page(['new-earlier-row', 'old-order'], 'new-cursor'));
     await act(async () => { root.render(<Probe filter="ALL" />); await Promise.resolve(); });
-    act(() => mock.onInvalidate?.());
+    act(() => mock.onInvalidate?.('reconcile'));
     await flush();
     expect(mock.getPage.mock.calls.map(call => call[1])).toEqual([undefined, undefined]);
     expect(current.page?.items.map(item => item.jobCardId)).toEqual(['new-earlier-row', 'old-order']);
+  });
+
+  it('ignores disconnected fallback reconciliation for this queue', async () => {
+    mock.getPage.mockResolvedValueOnce(page(['current'], 'cursor'));
+    await act(async () => { root.render(<Probe filter="ALL" />); await Promise.resolve(); });
+    act(() => mock.onInvalidate?.('fallback'));
+    await flush();
+    expect(mock.getPage).toHaveBeenCalledTimes(1);
+    expect(current.phase).toBe('ready');
+  });
+
+  it.each([
+    ['expired cursor', new ApiError(409, 'CURSOR_RESTART_REQUIRED', 'expired')],
+    ['server-restart cursor', new ApiError(400, 'VALIDATION_ERROR', 'cursor invalid after restart', false, { fieldErrors: { cursor: 'invalid' } })],
+  ])('retains current rows and waits for manual refresh on %s', async (_label, cursorError) => {
+    mock.getPage.mockResolvedValueOnce(page(['visible'], 'cursor'))
+      .mockRejectedValueOnce(cursorError)
+      .mockResolvedValueOnce(page(['fresh'], null));
+    await act(async () => { root.render(<Probe filter="ALL" />); await Promise.resolve(); });
+    act(() => current.loadMore());
+    await flush();
+    expect(current.phase).toBe('stale');
+    expect(current.page?.items.map(item => item.jobCardId)).toEqual(['visible']);
+    expect(mock.getPage).toHaveBeenCalledTimes(2);
+    act(() => current.refresh());
+    await flush();
+    expect(current.page?.items.map(item => item.jobCardId)).toEqual(['fresh']);
+  });
+
+  it('automatically reads once at the first-page boundary using evaluatedAt-relative time', async () => {
+    vi.useFakeTimers();
+    const boundaryPage = { ...page(['boundary'], null), nextRefreshAt: '2026-11-30T10:00:05.000Z' };
+    mock.getPage.mockResolvedValueOnce(boundaryPage).mockResolvedValueOnce(boundaryPage);
+    await act(async () => { root.render(<Probe filter="ALL" />); await Promise.resolve(); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_999); });
+    expect(mock.getPage).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(mock.getPage).toHaveBeenCalledTimes(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    expect(mock.getPage).toHaveBeenCalledTimes(2);
   });
 });

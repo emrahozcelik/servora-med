@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../services/api';
-import { useRealtimeInvalidation } from '../realtime/RealtimeProvider';
+import { useRealtimeInvalidationWithReason } from '../realtime/RealtimeProvider';
 import { getInterventionPage, type InterventionFilter, type InterventionPage } from './intervention-queue-api';
 
 export type InterventionQueuePhase = 'loading' | 'ready' | 'stale' | 'error' | 'forbidden';
@@ -13,8 +13,10 @@ export function useInterventionQueue(filter: InterventionFilter) {
   const pageRef = useRef<InterventionPage | null>(null);
   const busyAppend = useRef(false);
   const busyRefresh = useRef(false);
+  const appendAllowed = useRef(false);
   const requestController = useRef<AbortController | null>(null);
   const consumedBoundary = useRef<string | null>(null);
+  const pageReceivedAt = useRef<{ evaluatedAt: string; at: number } | null>(null);
 
   const refresh = useCallback(() => {
     generation.current += 1;
@@ -23,10 +25,13 @@ export function useInterventionQueue(filter: InterventionFilter) {
     requestController.current = new AbortController();
     busyRefresh.current = true;
     busyAppend.current = false;
+    appendAllowed.current = false;
     setState(previous => ({ ...previous, phase: previous.page ? 'stale' : 'loading', issue: null, refreshing: true, appending: false }));
     void getInterventionPage(filter, undefined, requestController.current.signal).then(page => {
       if (gen !== generation.current) return;
       pageRef.current = page;
+      pageReceivedAt.current = { evaluatedAt: page.evaluatedAt, at: performance.now() };
+      appendAllowed.current = true;
       setState({ page, phase: 'ready', issue: null, refreshing: false, appending: false });
     }).catch(error => {
       if (gen !== generation.current || (error instanceof DOMException && error.name === 'AbortError')) return;
@@ -41,15 +46,27 @@ export function useInterventionQueue(filter: InterventionFilter) {
 
   const loadMore = useCallback(() => {
     const current = pageRef.current;
-    if (!current?.nextCursor || busyAppend.current || busyRefresh.current) return;
+    if (!current?.nextCursor || !appendAllowed.current || busyAppend.current || busyRefresh.current) return;
     const cursor = current.nextCursor;
     const gen = generation.current;
     busyAppend.current = true;
     setState(previous => ({ ...previous, appending: true, issue: null }));
     void getInterventionPage(filter, cursor).then(next => {
       if (gen !== generation.current || pageRef.current !== current) return;
-      const merged = { ...next, items: [...current.items, ...next.items] };
+      if (next.evaluatedAt !== current.evaluatedAt) {
+        appendAllowed.current = false;
+        setState(previous => ({ ...previous, phase: 'stale', issue: 'Liste güncelliğini yitirdi. İlk sayfayı yenileyin.', appending: false }));
+        return;
+      }
+      const seen = new Set(current.items.map(item => item.jobCardId));
+      const appended = next.items.filter(item => {
+        if (seen.has(item.jobCardId)) return false;
+        seen.add(item.jobCardId);
+        return true;
+      });
+      const merged = { ...next, items: [...current.items, ...appended] };
       pageRef.current = merged;
+      appendAllowed.current = true;
       setState({ page: merged, phase: 'ready', issue: null, refreshing: false, appending: false });
     }).catch(error => {
       if (gen !== generation.current) return;
@@ -61,20 +78,39 @@ export function useInterventionQueue(filter: InterventionFilter) {
         || (error.status === 400 && error.code === 'VALIDATION_ERROR' && Boolean(error.details?.fieldErrors
           && typeof error.details.fieldErrors === 'object' && 'cursor' in error.details.fieldErrors))
       )) {
-        pageRef.current = null;
-        setState(previous => ({ ...previous, phase: 'stale', issue: null, appending: false }));
-        refresh();
+        appendAllowed.current = false;
+        setState(previous => ({ ...previous, phase: 'stale', issue: 'Liste güncel değil. İlk sayfayı yenileyin.', appending: false }));
       } else {
         setState(previous => ({ ...previous, issue: error instanceof Error ? error.message : 'Sonraki sayfa yüklenemedi.', appending: false }));
       }
     }).finally(() => { if (gen === generation.current) busyAppend.current = false; });
   }, [filter, refresh]);
 
-  useRealtimeInvalidation(['job-card', 'workspace'], () => refresh());
+  useRealtimeInvalidationWithReason(['job-list', 'workspace'], (reason) => {
+    if (reason === 'fallback' || reason === 'initial') return;
+    if (reason === 'reconcile') {
+      if (!busyRefresh.current) refresh();
+      return;
+    }
+    generation.current += 1;
+    busyAppend.current = false;
+    appendAllowed.current = false;
+    requestController.current?.abort();
+    busyRefresh.current = false;
+    if (!pageRef.current) {
+      refresh();
+      return;
+    }
+    setState(previous => previous.page
+      ? { ...previous, phase: 'stale', issue: null, refreshing: false, appending: false }
+      : previous);
+  });
 
   useEffect(() => {
     pageRef.current = null;
     consumedBoundary.current = null;
+    pageReceivedAt.current = null;
+    appendAllowed.current = false;
     setState(initial());
     refresh();
     return () => { generation.current += 1; requestController.current?.abort(); };
@@ -83,13 +119,16 @@ export function useInterventionQueue(filter: InterventionFilter) {
   useEffect(() => {
     const page = state.page;
     if (state.phase !== 'ready' || !page?.nextRefreshAt || consumedBoundary.current === page.nextRefreshAt) return;
-    const delay = Date.parse(page.nextRefreshAt) - Date.now();
+    const boundaryKey = page.nextRefreshAt;
+    const delay = Math.max(0, Date.parse(page.nextRefreshAt) - Date.parse(page.evaluatedAt));
     if (delay > 2_147_000_000) return;
+    const receivedAt = pageReceivedAt.current?.evaluatedAt === page.evaluatedAt ? pageReceivedAt.current.at : performance.now();
+    const targetAt = receivedAt + delay;
     const timer = window.setTimeout(() => {
-      if (consumedBoundary.current === page.nextRefreshAt) return;
-      consumedBoundary.current = page.nextRefreshAt;
+      if (consumedBoundary.current === boundaryKey) return;
+      consumedBoundary.current = boundaryKey;
       refresh();
-    }, Math.max(0, delay));
+    }, Math.max(0, targetAt - performance.now()));
     return () => window.clearTimeout(timer);
   }, [state.page, state.phase, refresh]);
 
