@@ -403,7 +403,10 @@ try {
         shellTitleOverflow: shellTitle ? shellTitle.scrollWidth > shellTitle.clientWidth + 1 : null,
         state: root?.getAttribute('data-intervention-state'), cards: cards.length,
         headings: [...root.querySelectorAll('h1,h2,h3')].map((x) => x.textContent.trim()),
-        targets: buttons.map((x) => ({ label: x.getAttribute('aria-label') || x.textContent.trim(), ...rect(x) })),
+        targets: buttons.map((x) => ({
+          label: x.getAttribute('aria-label') || x.textContent.trim(),
+          fontPx: parseFloat(getComputedStyle(x).fontSize), ...rect(x),
+        })),
         cardRects: cards.map(rect), rootRect: rect(root),
         filters: [...root.querySelectorAll('[data-intervention-filter]')].map((x) => ({ value: x.getAttribute('data-intervention-filter'), ...rect(x) })),
         navLinks: [...document.querySelectorAll('a[href]')].map((x) => ({ href: x.getAttribute('href'), label: x.textContent.trim() })),
@@ -417,6 +420,15 @@ try {
     assert.ok(geometry.documentWidth <= sample.width + 1, `${sample.name}: horizontal page overflow (${geometry.documentWidth}px)`);
     assert.ok(geometry.navLinks.some((x) => x.href === '/jobs'), `${sample.name}: Jobs navigation missing`);
     assert.notEqual(geometry.shellTitleOverflow, true, `${sample.name}: clipped mobile page title`);
+    if (scenario === 'ready' && sample.textScale) {
+      const phone = report.captures.find((entry) => entry.name === 'standard-phone');
+      for (const label of [geometry.targets.find((t) => t.label.startsWith('Tümü'))?.label,
+        geometry.targets.find((t) => t.label.startsWith('İşi incele'))?.label]) {
+        const scaled = geometry.targets.find((t) => t.label === label);
+        const standard = phone?.targets.find((t) => t.label === label);
+        assert.ok(scaled && standard && scaled.fontPx >= standard.fontPx * 2, `${sample.name}: target text did not double: ${label}`);
+      }
+    }
     if (scenario === 'ready') assert.ok(geometry.cards > 0, `${sample.name}: fixture did not render cards`);
     for (const target of geometry.targets) assert.ok(target.width >= 44 && target.height >= 44, `${sample.name}: target under 44px: ${target.label}`);
     assert.ok(api.calls.some((x) => x.path === '/api/job-cards/interventions'), `${sample.name}: no JOB-016 request`);
