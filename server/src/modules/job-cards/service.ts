@@ -95,12 +95,14 @@ import {
   computeAcceptanceDueAt,
   decideAssignmentOfferOpen,
   deriveRecoveryTiming,
+  effectiveAssignmentOfferState,
   isAcceptanceOnTime,
   isAssignmentOfferEligible,
   isAssignmentOfferJobType,
   isAssignmentProposalExpired,
   nextAssignmentOfferOpenedAt,
 } from './assignment-offer-policy.js';
+import { deriveRecoveryRisk } from './recovery-risk-policy.js';
 import {
   ACTIVE_JOB_CARD_STATUSES,
   DELIVERY_PURPOSES,
@@ -1646,7 +1648,7 @@ export class JobCardService {
   ): JobAssignmentOfferView | null {
     if (offer === null || offer === undefined) return null;
     const expired = offer.state === 'OPEN'
-      && evaluatedAt.valueOf() >= offer.acceptanceDueAt.valueOf();
+      && effectiveAssignmentOfferState(offer.state, offer.acceptanceDueAt, evaluatedAt) === 'EXPIRED';
     // JOB-012 item 5 / JOB-013 item 5: the proposal and the typed suggestion
     // are private to management and the Staff member who answered this offer.
     // After a reassignment the previous answer's offer can still be the latest
@@ -9760,6 +9762,12 @@ export class JobCardService {
       // deadline passed.
       assignmentOffer,
       recoveryTiming: deriveRecoveryTiming(job, assignmentOffer, evaluatedAt),
+      ...(isManagementRole(actor.role) ? {
+        recoveryRisk: deriveRecoveryRisk({ ...persisted,
+          assignmentOffer: persisted.assignmentOffer ?? null,
+          changeRequest: persisted.changeRequest ?? null,
+        }, evaluatedAt),
+      } : {}),
     };
   }
 

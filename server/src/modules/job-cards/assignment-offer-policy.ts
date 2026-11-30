@@ -102,6 +102,16 @@ export function isAcceptanceOnTime(requestTime: Date, acceptanceDueAt: Date): bo
   return requestTime.valueOf() < acceptanceDueAt.valueOf();
 }
 
+/** JOB-010 read-time expiry, shared by the detail and recovery risk. */
+export function effectiveAssignmentOfferState(
+  state: JobAssignmentOfferState,
+  acceptanceDueAt: Date,
+  evaluatedAt: Date,
+): JobAssignmentOfferState {
+  return state === 'OPEN' && !isAcceptanceOnTime(evaluatedAt, acceptanceDueAt)
+    ? 'EXPIRED' : state;
+}
+
 /**
  * JOB-012 boundary: the proposal is expired at or after its proposed start
  * (`<=`), the same equality rule the management confirmation applies. Shared

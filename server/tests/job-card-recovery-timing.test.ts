@@ -499,3 +499,38 @@ describe('RESCUE-004/D1 request clock and wire discipline', () => {
     ]);
   });
 });
+
+describe('RESCUE-004/D3A risk detail projection', () => {
+  it('exposes management risk at exactly the D2 evaluation instant with one clock read', async () => {
+    let calls = 0;
+    const service = serviceWith(detail(), () => { calls++; return NOW; });
+    const result = await service.detail(manager, 'job-1');
+    expect(calls).toBe(1);
+    expect(result.recoveryRisk?.evaluatedAt).toBe(result.recoveryTiming.evaluatedAt);
+    expect(result.recoveryRisk?.overallLevel).toBe('UNKNOWN');
+    const admin = await service.detail({ ...manager, role: 'ADMIN' }, 'job-1');
+    expect(admin.recoveryRisk).toEqual(result.recoveryRisk);
+  });
+
+  it('omits risk completely for staff, including JSON serialization', async () => {
+    const result = await serviceWith(detail({ assignmentOffer: offer() })).detail(staff, 'job-1');
+    expect(result).not.toHaveProperty('recoveryRisk');
+    expect(JSON.parse(JSON.stringify(result))).not.toHaveProperty('recoveryRisk');
+  });
+
+  it('keeps D2 and risk aligned at exact offer expiry with the worker not run', async () => {
+    const result = await serviceWith(detail({
+      scheduledAt: '2026-11-24T11:00:00.000Z',
+      scheduledEndsAt: '2026-11-24T12:00:00.000Z',
+      assignmentOffer: offer({
+        state: 'OPEN', openedAt: new Date('2026-11-24T09:00:00.000Z'),
+        acceptanceDueAt: NOW, closedAt: null, closeReason: null,
+        closeText: null, proposedScheduledAt: null,
+      }),
+    })).detail(manager, 'job-1');
+    expect(result.assignmentOffer?.state).toBe('EXPIRED');
+    expect(result.recoveryTiming.durations.assignmentResponseDeadlineDeltaMs).toBe(0);
+    expect(result.recoveryRisk?.overallLevel).toBe('HIGH');
+    expect(result.recoveryRisk?.reasons.map(r => r.code)).toContain('OFFER_EXPIRED');
+  });
+});

@@ -135,6 +135,10 @@ import { AssignmentTransferAction, type RenderAssignmentTransfer } from './jobs/
 import { ManagerRecoverySection } from './jobs/ManagerRecoverySection';
 import { isOlderRecoverySnapshot } from './jobs/manager-recovery-policy';
 import {
+  useRecoveryRiskBoundaryRefresh,
+  type RecoveryRiskRefreshResult,
+} from './jobs/recovery-risk-refresh';
+import {
   AssignmentOfferSection,
   EMPTY_ASSIGNMENT_REASON,
   SCHEDULE_EDITOR_OPEN_EVENT,
@@ -2638,6 +2642,28 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     setTimelineKey((value) => value + 1);
     return reconciledReadCount.current > before;
   }
+
+  /**
+   * JOB-015 / RESCUE-004/D3B: the detail page owns the one canonical risk
+   * boundary read. The drawer and section only render its state. A mutation
+   * defers the read instead of turning a temporary lock into a stale risk.
+   */
+  async function refreshRecoveryRiskCanonical(): Promise<RecoveryRiskRefreshResult> {
+    if (pending || mutationOwner.current !== null) return 'blocked';
+    try {
+      return (await reloadCommittedTruth()) ? 'fresh' : 'stale';
+    } catch {
+      return 'stale';
+    }
+  }
+  const recoveryRiskJob = state.kind === 'ready' ? state.detail.job : null;
+  const recoveryRiskRefresh = useRecoveryRiskBoundaryRefresh({
+    enabled: state.kind === 'ready' && isManagementUser(user),
+    job: recoveryRiskJob,
+    refresh: refreshRecoveryRiskCanonical,
+    getLatestJob: () => latestCanonicalDetail.current?.job ?? null,
+    isBlocked: () => pending || mutationOwner.current !== null,
+  });
   // Named so child job-detail listeners can be told apart from the page's
   // canonical reconciliation handler without matching source text.
   function handleJobDetailRealtimeInvalidation() {
@@ -4275,8 +4301,22 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const hasRecoveryOffer = hasManagementRecoveryOffer(detail.job);
   const hasOpenChangeRequest = detail.job.changeRequest != null
     && detail.job.workflowContext.allowedActions.includes('RESOLVE_CHANGE_REQUEST');
-  const showManagerRecovery = isManagementUser(user)
-    && (hasRecoveryOffer || hasOpenChangeRequest);
+  // The risk panel may mount the read-only management section on its own, but
+  // the existing decision action and ChangeRequest fallback stay owned by the
+  // original offer/request eligibility independent of risk visibility. The
+  // section is always mounted for management so an already-open drawer and
+  // its draft survive a valid refresh that removes its entry conditions.
+  const hasManagementRecoveryAction = hasRecoveryOffer || hasOpenChangeRequest;
+  // JOB-015: a stale page truth is a stale risk snapshot even when the risk
+  // boundary timer itself has not failed. The last verified risk stays
+  // visible only with its explicit stale notice.
+  const managerRiskRefresh = (recoveryRiskRefresh.stale || realtimeStale || committedStale !== null)
+    ? {
+        ...recoveryRiskRefresh,
+        stale: true,
+        refreshing: recoveryRiskRefresh.refreshing || realtimeReloadPending,
+      }
+    : recoveryRiskRefresh;
   const canTransfer = isManagementUser(user)
     && (detail.kind === 'SALES_MEETING' || detail.kind === 'PRODUCT_DELIVERY')
     && assignmentRecordEdit?.action === 'EDIT_JOB_FIELDS'
@@ -4409,7 +4449,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       />
     }
     managerRecovery={
-      showManagerRecovery ? (
+      isManagementUser(user) ? (
         <ManagerRecoverySection
           job={detail.job}
           user={user}
@@ -4429,11 +4469,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
             onChanged();
           }}
           onBusyChange={setRecoveryBusy}
+          riskRefresh={managerRiskRefresh}
         />
       ) : undefined
     }
     changeRequest={
-      !(isManagementUser(user) && showManagerRecovery) ? (
+      !(isManagementUser(user) && hasManagementRecoveryAction) ? (
         <ChangeRequestSection
           job={detail.job}
           user={user}
