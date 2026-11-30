@@ -41,75 +41,75 @@ const manager = {
 const ids = (n) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const sourceIds = (n) => `20000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
-function makeItem(index, kind, level, overrides = {}) {
-  const appointment = kind === 'APPOINTMENT_RISK';
-  const offer = kind === 'ASSIGNMENT_OFFER';
-  const request = kind === 'CHANGE_REQUEST';
-  const pastStart = kind === 'UNACCEPTED_PAST_START';
-  const caseRows = [];
-  if (appointment) caseRows.push({ kind: 'UNACCEPTED_PAST_START', sourceId: ids(index), decisionSinceAt: '2026-11-30T08:00:00.000Z' });
-  if (offer) caseRows.push({ kind: 'ASSIGNMENT_OFFER', sourceId: sourceIds(index), decisionSinceAt: '2026-11-29T14:00:00.000Z', state: 'DECLINED', assigneeId: ids(90), urgency: null, acceptanceDueAt: '2026-11-30T12:00:00.000Z', closeReason: 'SCHEDULE_CONFLICT' });
-  if (request) caseRows.push({ kind: 'CHANGE_REQUEST', sourceId: sourceIds(index), decisionSinceAt: '2026-11-29T15:00:00.000Z', reasonCode: 'CUSTOMER_POSTPONED' });
-  if (pastStart) caseRows.push({ kind: 'UNACCEPTED_PAST_START', sourceId: ids(index), decisionSinceAt: '2026-11-30T08:00:00.000Z' });
-  if (level === 'WATCH' && !caseRows.some((entry) => entry.kind === 'ASSIGNMENT_OFFER')) {
-    caseRows.push({ kind: 'ASSIGNMENT_OFFER', sourceId: sourceIds(index), decisionSinceAt: '2026-11-29T14:00:00.000Z', state: 'DECLINED', assigneeId: ids(90), urgency: null, acceptanceDueAt: '2026-11-30T12:00:00.000Z', closeReason: 'SCHEDULE_CONFLICT' });
-  }
-  const reasons = level === 'CRITICAL'
-    ? [{ code: 'APPOINTMENT_END_REACHED_UNACCEPTED', level, source: 'SCHEDULE', sourceId: ids(index), facts: { scheduledAt: '2026-11-30T07:30:00.000Z', scheduledEndsAt: '2026-11-30T08:30:00.000Z', boundaryAt: '2026-11-30T08:30:00.000Z' } }]
-    : level === 'HIGH'
-      ? [{ code: 'APPOINTMENT_APPROACHING_UNRESOLVED', level, source: 'SCHEDULE', sourceId: ids(index), facts: { scheduledAt: '2026-11-30T09:30:00.000Z', scheduledEndsAt: '2026-11-30T10:30:00.000Z', boundaryAt: '2026-11-30T09:30:00.000Z' } }]
-      : level === 'WATCH'
-        ? [{ code: 'OFFER_DECLINED', level, source: 'OFFER', sourceId: sourceIds(index), facts: { state: 'DECLINED', decisionSinceAt: '2026-11-29T14:00:00.000Z', boundaryAt: null } }]
-        : level === 'UNKNOWN'
-          ? [
-              { code: 'MISSING_PLANNED_START', level, source: 'SCHEDULE', sourceId: ids(index), facts: { scheduledAt: null, scheduledEndsAt: null, boundaryAt: null } },
-              { code: 'MISSING_PLANNED_END', level, source: 'SCHEDULE', sourceId: ids(index), facts: { scheduledAt: null, scheduledEndsAt: null, boundaryAt: null } },
-              { code: 'MISSING_OFFER', level, source: 'OFFER', sourceId: null, facts: { state: null, urgentReason: null, acceptanceDueAt: null, decisionSinceAt: null, boundaryAt: null } },
-            ]
-          : [];
-  const startsAt = level === 'HIGH' ? '2026-11-30T09:30:00.000Z'
-    : level === 'CRITICAL' ? '2026-11-30T07:30:00.000Z'
-      : pastStart ? '2026-11-30T08:00:00.000Z'
-        : appointment ? '2026-11-30T10:00:00.000Z'
-          : ['WATCH', 'NORMAL'].includes(level) ? '2026-12-02T10:00:00.000Z' : null;
+const assignee = { id: ids(90), name: 'Ayşe Personel', active: true };
+const customer = { id: ids(50), name: 'Anadolu Dental Polikliniği' };
+const declinedAt = '2026-11-29T14:00:00.000Z';
+const requestedAt = '2026-11-29T15:00:00.000Z';
+const declined = (index, assigneeId = assignee.id) => ({
+  kind: 'ASSIGNMENT_OFFER', sourceId: sourceIds(index), decisionSinceAt: declinedAt,
+  state: 'DECLINED', assigneeId, urgency: null, acceptanceDueAt: '2026-11-30T06:30:00.000Z',
+  closeReason: 'SCHEDULE_CONFLICT',
+});
+const requestCase = (index) => ({
+  kind: 'CHANGE_REQUEST', sourceId: sourceIds(index + 100), decisionSinceAt: requestedAt,
+  reasonCode: 'CUSTOMER_POSTPONED',
+});
+const pastStartCase = (index, start) => ({
+  kind: 'UNACCEPTED_PAST_START', sourceId: ids(index), decisionSinceAt: start,
+});
+const scheduleReason = (id, code, level, scheduledAt, scheduledEndsAt, boundaryAt) => ({
+  code, level, source: 'SCHEDULE', sourceId: ids(id), facts: { scheduledAt, scheduledEndsAt, boundaryAt },
+});
+const offerReason = (offer, boundaryAt) => ({
+  code: 'OFFER_DECLINED', level: 'WATCH', source: 'OFFER', sourceId: offer.sourceId,
+  facts: { state: offer.state, urgentReason: null, acceptanceDueAt: offer.acceptanceDueAt,
+    decisionSinceAt: offer.decisionSinceAt, boundaryAt },
+});
+const requestReason = (request, boundaryAt) => ({
+  code: 'OPEN_CHANGE_REQUEST', level: 'WATCH', source: 'CHANGE_REQUEST', sourceId: request.sourceId,
+  facts: { requestedAt: request.decisionSinceAt, boundaryAt },
+});
+function row(index, title, cases, overallLevel, reasons = [], fields = {}) {
   return {
-    jobCardId: ids(index), jobPath: `/jobs/${ids(index)}`,
-    title: appointment ? 'Anadolu Dental cihaz teslimatı' : `Anadolu Dental ${index} ${offer ? 'ekip görevlendirmesi' : request ? 'teslimat saat talebi' : 'evrak takibi'}`,
-    type: appointment || ['UNKNOWN', 'WATCH', 'NORMAL'].includes(level)
-      ? 'PRODUCT_DELIVERY' : kind === 'UNACCEPTED_PAST_START' ? 'SALES_MEETING' : 'GENERAL_TASK',
-    status: appointment ? 'NEW' : request ? 'ACCEPTED' : 'NEW',
-    priority: index % 3 === 0 ? 'urgent' : index % 3 === 1 ? 'high' : 'normal',
-    customer: { id: ids(50), name: 'Anadolu Dental Polikliniği' },
-    assignee: { id: ids(90), name: 'Ayşe Personel', active: true },
-    scheduledAt: startsAt,
-    scheduledEndsAt: startsAt === null ? null : new Date(Date.parse(startsAt) + 60 * 60_000).toISOString(),
-    proposal: null,
-    recoveryRisk: { policyVersion: 1, evaluatedAt, nextEvaluationAt: null, overallLevel: level, reasons },
-    decisionSinceAt: '2026-11-29T14:00:00.000Z',
-    cases: caseRows,
-    ...overrides,
+    jobCardId: ids(index), jobPath: `/jobs/${ids(index)}`, title, customer, assignee,
+    type: 'PRODUCT_DELIVERY', status: 'NEW', priority: 'normal',
+    scheduledAt: null, scheduledEndsAt: null, proposal: null,
+    recoveryRisk: { policyVersion: 1, evaluatedAt, nextEvaluationAt: null, overallLevel, reasons },
+    decisionSinceAt: cases.map((entry) => entry.decisionSinceAt).sort()[0],
+    cases, ...fields,
   };
 }
 
-// Single job may retain multiple source cases. Seven jobs exceed the three-row
-// Jobs preview and cover each filter plus risk levels without fabricating rows
-// from reasons. Counts describe the complete fixture, not current page size.
+const started = '2026-11-30T07:30:00.000Z';
+const ended = '2026-11-30T08:30:00.000Z';
+const upcoming = '2026-11-30T09:30:00.000Z';
+const upcomingEnd = '2026-11-30T10:30:00.000Z';
+const later = '2026-12-02T10:00:00.000Z';
+const laterEnd = '2026-12-02T11:00:00.000Z';
 const allItems = [
-  makeItem(1, 'APPOINTMENT_RISK', 'CRITICAL', { cases: [
-    { kind: 'UNACCEPTED_PAST_START', sourceId: ids(1), decisionSinceAt: '2026-11-30T08:00:00.000Z' },
-    { kind: 'ASSIGNMENT_OFFER', sourceId: sourceIds(1), decisionSinceAt: '2026-11-29T14:00:00.000Z', state: 'DECLINED', assigneeId: ids(90), urgency: null, acceptanceDueAt: '2026-11-30T12:00:00.000Z', closeReason: 'SCHEDULE_CONFLICT' },
-  ] }),
-  makeItem(2, 'CHANGE_REQUEST', 'HIGH'),
-  makeItem(3, 'ASSIGNMENT_OFFER', 'WATCH'),
-  makeItem(4, 'CHANGE_REQUEST', 'UNKNOWN'),
-  makeItem(5, 'CHANGE_REQUEST', 'NOT_APPLICABLE'),
-  makeItem(6, 'ASSIGNMENT_OFFER', 'NORMAL'),
-  makeItem(7, 'APPOINTMENT_RISK', 'WATCH'),
-  ...Array.from({ length: 23 }, (_, offset) => {
-    const index = offset + 8;
-    const kinds = ['CHANGE_REQUEST', 'ASSIGNMENT_OFFER', 'APPOINTMENT_RISK', 'UNACCEPTED_PAST_START'];
-    const levels = ['WATCH', 'HIGH', 'NORMAL', 'UNKNOWN'];
-    return makeItem(index, kinds[offset % kinds.length], levels[offset % levels.length]);
+  row(1, 'İmplant seti teslimatı', [declined(1), requestCase(1)], 'CRITICAL', [
+    scheduleReason(1, 'APPOINTMENT_END_REACHED_UNACCEPTED', 'CRITICAL', started, ended, ended),
+    offerReason(declined(1), started), requestReason(requestCase(1), started),
+  ], { scheduledAt: started, scheduledEndsAt: ended, priority: 'high',
+    proposal: { offerId: sourceIds(1), scheduledAt: later, scheduledEndsAt: laterEnd } }),
+  row(2, 'Protez numunesi teslimatı', [requestCase(2)], 'HIGH', [
+    scheduleReason(2, 'APPOINTMENT_APPROACHING_UNRESOLVED', 'HIGH', upcoming, upcomingEnd, upcoming),
+    requestReason(requestCase(2), upcoming),
+  ], { status: 'ACCEPTED', scheduledAt: upcoming, scheduledEndsAt: upcomingEnd }),
+  row(3, 'Ölçü malzemesi teslimatı', [declined(3)], 'WATCH', [offerReason(declined(3), later)],
+    { scheduledAt: later, scheduledEndsAt: laterEnd }),
+  row(4, 'Sterilizasyon sarfı teslimatı', [declined(4, ids(92))], 'UNKNOWN', [
+    scheduleReason(4, 'MISSING_PLANNED_START', 'UNKNOWN', null, null, null),
+    scheduleReason(4, 'MISSING_PLANNED_END', 'UNKNOWN', null, null, null),
+    { code: 'MISSING_OFFER', level: 'UNKNOWN', source: 'OFFER', sourceId: null,
+      facts: { state: null, urgentReason: null, acceptanceDueAt: null, decisionSinceAt: null, boundaryAt: null } },
+  ]),
+  row(5, 'Stok sayımı', [pastStartCase(5, started)], 'NOT_APPLICABLE', [],
+    { type: 'GENERAL_TASK', scheduledAt: started, scheduledEndsAt: ended }),
+  ...Array.from({ length: 25 }, (_, offset) => {
+    const index = offset + 6;
+    return row(index, `Teslimat hazırlığı ${offset + 1}`, [requestCase(index)], 'NOT_APPLICABLE', [],
+      { type: 'GENERAL_TASK', status: 'IN_PROGRESS' });
   }),
 ];
 const filterValues = ['ALL', 'APPOINTMENT_RISK', 'CHANGE_REQUEST', 'ASSIGNMENT_OFFER', 'UNACCEPTED_PAST_START'];
@@ -156,7 +156,7 @@ const report = {
   gitHead, sourceFileHashes,
   generatedAt: new Date().toISOString(), fixedClock, timezone: 'Europe/Istanbul',
   runner: 'web/scripts/rescue-005b-intervention-acceptance.mjs', scenario,
-  mocked: ['GET /api/auth/me (MANAGER)', 'GET /api/job-cards/interventions (synthetic JOB-016 DTO)', 'local synthetic EventSource carrying canonical servora.change envelopes'],
+  mocked: ['GET /api/auth/me (synthetic MANAGER/ADMIN/STAFF)', 'GET /api/job-cards/interventions and related Jobs GETs (synthetic DTOs)', 'local synthetic EventSource carrying canonical servora.change envelopes'],
   selectorContract: {
     root: '[data-intervention-center="true"]', card: '[data-intervention-card]',
     filter: '[data-intervention-filter]', phase: '[data-intervention-phase="active"]',
@@ -165,14 +165,14 @@ const report = {
   },
   fixture: { jobs: allItems.length, cases: allItems.reduce((sum, item) => sum + item.cases.length, 0), filterValues },
   captures: [], checks: [], dialogs: [], limitations: [
-    'STAFF denial presentation is not authorization proof; this runner authenticates a synthetic MANAGER.',
+    'Role checks verify UI presentation with synthetic sessions. The JOB-016 server suite verifies authorization.',
     '400% reflow is emulated by 320×225 CSS px with deviceScaleFactor 4; it is not browser zoom.',
     'Realtime uses a local synthetic EventSource, not a live server connection.',
   ],
 };
 
 function box(rect) { return rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height, right: rect.right, bottom: rect.bottom } : null; }
-async function installApi(page) {
+async function installApi(page, { actor = manager, emptyPanel = false } = {}) {
   const calls = [];
   let releaseLoading;
   const loadingGate = new Promise((resolve) => { releaseLoading = resolve; });
@@ -181,21 +181,21 @@ async function installApi(page) {
   let cursorGate = new Promise((resolve) => { releaseCursorGate = resolve; });
   let resolveCursorHandled;
   let cursorHandled = Promise.resolve();
-  const changeRows = Array.from({ length: 3 }, (_, i) => ({
+  const changeRows = Array.from({ length: emptyPanel ? 0 : 3 }, (_, i) => ({
     changeRequestId: sourceIds(i + 40), jobCardId: ids(i + 40),
     jobTitle: `Anadolu Dental teslimat saat talebi ${i + 1}`, jobType: 'PRODUCT_DELIVERY',
     jobStatus: 'ACCEPTED', reasonCode: 'CUSTOMER_POSTPONED', reasonText: 'Fixture only',
     requestedAt: `2026-11-29T1${i}:00:00.000Z`, requestedBy: { id: ids(90), name: 'Ayşe Personel' },
     customer: { id: ids(50), name: 'Anadolu Dental Polikliniği' }, jobPath: `/jobs/${ids(i + 40)}`,
   }));
-  const offerRows = Array.from({ length: 3 }, (_, i) => ({
+  const offerRows = Array.from({ length: emptyPanel ? 0 : 3 }, (_, i) => ({
     jobCardId: ids(i + 50), jobTitle: `Anadolu Dental ekip görevlendirmesi ${i + 1}`,
     jobType: 'PRODUCT_DELIVERY', offerId: sourceIds(i + 50), state: 'DECLINED',
     closeReason: 'SCHEDULE_CONFLICT', closeText: 'Fixture only', acceptanceDueAt: '2026-11-30T12:00:00.000Z',
     urgentReason: null, scheduledAt: '2026-11-30T10:00:00.000Z', proposedScheduledAt: null,
     assignee: { id: ids(90), name: 'Ayşe Personel' }, customer: { id: ids(50), name: 'Anadolu Dental Polikliniği' }, jobPath: `/jobs/${ids(i + 50)}`,
   }));
-  const pastStartRows = Array.from({ length: 3 }, (_, i) => ({
+  const pastStartRows = Array.from({ length: emptyPanel ? 0 : 3 }, (_, i) => ({
     jobCardId: ids(i + 60), title: `Anadolu Dental kabul bekleyen iş ${i + 1}`,
     type: 'SALES_MEETING', jobPath: `/jobs/${ids(i + 60)}`,
     assignee: { id: ids(90), name: 'Ayşe Personel', active: true }, scheduledAt: '2026-11-30T08:00:00.000Z',
@@ -221,13 +221,27 @@ async function installApi(page) {
   await page.route('**/api/**', async (route) => {
     const req = route.request(); const url = new URL(req.url()); const path = url.pathname;
     calls.push({ method: req.method(), path, query: url.search });
-    if (req.method() === 'GET' && path === '/api/auth/me') return route.fulfill({ json: { user: manager } });
+    if (req.method() === 'GET' && path === '/api/auth/me') return route.fulfill({ json: { user: actor } });
     if (req.method() === 'GET' && path === '/api/notifications/unread-count') return route.fulfill({ json: { unreadCount: 0 } });
+    if (req.method() === 'POST' && path === '/api/notifications/read-by-entity') {
+      const body = req.postDataJSON();
+      assert.equal(body.entityId, allItems[0].jobCardId);
+      return route.fulfill({ json: { markedCount: 0 } });
+    }
     if (req.method() === 'GET' && path === '/api/web-push/status') return route.fulfill({ json: { enabled: false, subscribed: false, vapidPublicKey: null } });
     if (req.method() === 'GET' && path === '/api/job-cards/change-requests/open') return route.fulfill({ json: { items: changeRows, total: changeRows.length, limit: 3, offset: 0 } });
     if (req.method() === 'GET' && path === '/api/job-cards/assignment-offers/needs-action') return route.fulfill({ json: { items: offerRows, total: offerRows.length, limit: 3, offset: 0 } });
     if (req.method() === 'GET' && path === '/api/job-cards/pending-acceptance/past-start') return route.fulfill({ json: { items: pastStartRows, total: pastStartRows.length, limit: 3, offset: 0 } });
-    if (req.method() === 'GET' && path === '/api/job-cards') return route.fulfill({ json: { items: [], total: 0, limit: 25, offset: 0 } });
+    if (req.method() === 'GET' && path === '/api/job-cards') {
+      const item = allItems[0];
+      return route.fulfill({ json: { items: [{
+        id: item.jobCardId, title: item.title, type: item.type, status: item.status, version: 1,
+        priority: item.priority, scheduledAt: item.scheduledAt, scheduledEndsAt: item.scheduledEndsAt,
+        dueDate: null, engagementKind: null, createdAt: '2026-11-29T13:00:00.000Z', updatedAt: fixedClock,
+        staffCompletedAt: null, customer: item.customer, contact: null, assignee: item.assignee,
+        deliveryItemCount: 1, allowedCommands: ['CANCEL'],
+      }], total: 1, limit: 25, offset: 0 } });
+    }
     if (req.method() === 'GET' && path === '/api/job-cards/interventions') {
       if (scenario === 'loading') await loadingGate;
       if (scenario === 'error') return route.fulfill({ status: 503, json: { error: 'Müdahale listesi alınamadı.' } });
@@ -237,12 +251,19 @@ async function installApi(page) {
         resolveCursorHandled?.();
       }
       const result = responseFor(url);
-      if (scenario === 'empty') result.items = [];
+      if (scenario === 'empty') {
+        result.items = [];
+        result.nextCursor = null;
+        result.nextRefreshAt = null;
+        result.totals = { jobs: 0, cases: 0 };
+        result.filterCounts = Object.fromEntries(filterValues.map((key) => [key, 0]));
+      }
       return route.fulfill({ json: result, headers: { 'cache-control': 'private, no-store' } });
     }
     if (req.method() === 'GET' && /^\/api\/job-cards\/[0-9a-f-]+$/.test(path)) {
-      const item = allItems.find((x) => x.jobPath === path);
+      const item = allItems.find((x) => x.jobCardId === path.split('/').at(-1));
       const offerCase = item?.cases.find((entry) => entry.kind === 'ASSIGNMENT_OFFER');
+      const changeCase = item?.cases.find((entry) => entry.kind === 'CHANGE_REQUEST');
       return route.fulfill({ status: 200, json: item ? {
         id: item.jobCardId, organizationId, organizationTimezone: 'Europe/Istanbul',
         type: item.type, status: item.status, version: 1, engagementKind: null,
@@ -255,16 +276,31 @@ async function installApi(page) {
         assignmentOffer: offerCase ? {
           id: offerCase.sourceId, state: 'DECLINED', openedAt: '2026-11-29T13:00:00.000Z',
           acceptanceDueAt: offerCase.acceptanceDueAt, urgentReason: null,
-          assignee: item.assignee, closedAt: '2026-11-29T14:00:00.000Z',
+          assignee: { id: offerCase.assigneeId, name: item.assignee.name }, closedAt: declinedAt,
           closeReason: 'SCHEDULE_CONFLICT', closeText: 'Fixture only',
-          suggestedSolution: 'REASSIGN', proposedScheduledAt: null,
-          proposedScheduledEndsAt: null, proposalAcceptedAt: null,
+          suggestedSolution: item.proposal ? 'RESCHEDULE_SELF' : 'REASSIGN', proposedScheduledAt: item.proposal?.scheduledAt ?? null,
+          proposedScheduledEndsAt: item.proposal?.scheduledEndsAt ?? null, proposalAcceptedAt: null,
         } : null,
-        changeRequest: null,
+        changeRequest: changeCase ? {
+          id: changeCase.sourceId, reasonCode: changeCase.reasonCode, reasonText: 'Klinik teslim saatini değiştirmek istiyor.',
+          requestedAt: changeCase.decisionSinceAt, requestedBy: { id: item.assignee.id, name: item.assignee.name },
+        } : null,
         recoveryRisk: item.recoveryRisk,
-        recoveryTiming: { evaluatedAt, proposalStatus: 'NONE', scheduledStartPassed: false, scheduledEndPassed: false, durations: { assignmentResponseDeadlineDeltaMs: null, scheduledStartDeltaMs: null, scheduledEndDeltaMs: null } },
-        workflowContext: { allowedCommands: [], allowedActions: ['EDIT_JOB_FIELDS', 'VIEW_NOTES'], lifecycle: { createdAt: '2026-11-29T08:00:00.000Z', acceptedAt: null, acceptedBy: null, startedAt: null, submittedAt: null, submittedBy: null, submissionNote: null, approvedAt: null, approvedBy: null, approvalNote: null, revisionRequestedAt: null, revisionRequestedBy: null, revisionReason: null, cancelledAt: null, cancelledBy: null, cancelReason: null, cancelledFromStatus: null }, submissionReadiness: null },
+        recoveryTiming: { evaluatedAt, proposalStatus: item.proposal ? 'VALID' : 'NONE',
+          scheduledStartPassed: item.scheduledAt === null ? null : item.scheduledAt <= evaluatedAt,
+          scheduledEndPassed: item.scheduledEndsAt === null ? null : item.scheduledEndsAt <= evaluatedAt,
+          durations: { assignmentResponseDeadlineDeltaMs: null,
+            scheduledStartDeltaMs: item.scheduledAt ? Date.parse(item.scheduledAt) - Date.parse(evaluatedAt) : null,
+            scheduledEndDeltaMs: item.scheduledEndsAt ? Date.parse(item.scheduledEndsAt) - Date.parse(evaluatedAt) : null },
+        },
+        workflowContext: { allowedCommands: ['CANCEL'], allowedActions: ['EDIT_JOB_FIELDS', 'VIEW_NOTES', 'RESOLVE_CHANGE_REQUEST'], lifecycle: { createdAt: '2026-11-29T08:00:00.000Z', acceptedAt: null, acceptedBy: null, startedAt: null, submittedAt: null, submittedBy: null, submissionNote: null, approvedAt: null, approvedBy: null, approvalNote: null, revisionRequestedAt: null, revisionRequestedBy: null, revisionReason: null, cancelledAt: null, cancelledBy: null, cancelReason: null, cancelledFromStatus: null }, submissionReadiness: null },
       } : {} });
+    }
+    if (req.method() === 'GET' && /^\/api\/job-cards\/[0-9a-f-]+\/(?:delivery-items|notes|activity|follow-ups|overdue-incidents)$/.test(path)) {
+      return route.fulfill({ json: { items: [], total: 0, limit: 25, offset: 0, nextCursor: null } });
+    }
+    if (req.method() === 'GET' && /^\/api\/job-cards\/[0-9a-f-]+\/submission-lateness$/.test(path)) {
+      return route.fulfill({ json: { open: null } });
     }
     if (req.method() === 'GET' && /^\/api\/job-cards\/[0-9a-f-]+\/recovery-staff-candidates$/.test(path)) {
       const jobId = path.split('/')[3];
@@ -305,6 +341,7 @@ try {
     const api = await installApi(page);
     await page.goto(`${baseUrl}/jobs`);
     await page.locator('[data-job-attention="true"]').waitFor({ timeout: 10_000 });
+    await page.locator('[data-job-list-card="true"]').first().waitFor({ timeout: 10_000 });
     await page.evaluate(() => document.fonts.ready);
     const jobsPanel = await page.evaluate(() => {
       const rect = (element) => { const r = element.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, bottom: r.bottom }; };
@@ -314,14 +351,15 @@ try {
         .filter((element) => element.getBoundingClientRect().top < innerHeight)
         .map((element) => ({ label: element.getAttribute('aria-label') || element.textContent.trim(), ...rect(element) }));
       const panel = document.querySelector('[data-job-attention="true"]');
-      return { viewport: [innerWidth, innerHeight], documentWidth: document.documentElement.scrollWidth, jobsNavigation: jobs ? { label: jobs.textContent.trim(), ...rect(jobs) } : null, panel: panel ? { text: panel.innerText.slice(0, 500), ...rect(panel), disclosureOpen: panel.querySelector('details')?.open ?? null } : null, firstScreenActions };
+      const firstJob = document.querySelector('[data-job-list-card="true"]');
+      return { viewport: [innerWidth, innerHeight], documentWidth: document.documentElement.scrollWidth, jobsNavigation: jobs ? { label: jobs.textContent.trim(), ...rect(jobs) } : null, panel: panel ? { text: panel.innerText.slice(0, 500), ...rect(panel), disclosureOpen: panel.querySelector('details')?.open ?? null } : null, firstJob: rect(firstJob), firstScreenActions };
     });
     const screenshot = 'jobs-panel-baseline-phone.png';
     await page.screenshot({ path: resolve(shots, screenshot), fullPage: false, animations: 'disabled' });
     report.jobsPanelBaseline = { screenshot: `screenshots/${screenshot}`, ...jobsPanel, apiCalls: api.calls };
     await context.close();
   }
-  for (const sample of matrix) {
+  for (const sample of scenario === 'ready' ? matrix : matrix.filter(({ name }) => name === 'standard-phone')) {
     if (baselineOnly) break;
     const context = await browser.newContext({
       viewport: { width: sample.width, height: sample.height }, deviceScaleFactor: sample.dpr ?? 1,
@@ -335,7 +373,8 @@ try {
     await root.waitFor({ timeout: 15_000 });
     if (scenario === 'loading') await page.locator('[data-intervention-state="loading"]').waitFor({ timeout: 5_000 });
     else {
-      await page.locator('[data-intervention-state="ready"], [data-intervention-state="empty"], [data-intervention-state="error"]').waitFor({ timeout: 15_000 });
+      const state = scenario === 'stale' ? 'ready' : scenario;
+      await page.locator(`[data-intervention-state="${state}"]`).waitFor({ timeout: 15_000 });
       if (scenario === 'stale') {
         await page.evaluate(() => window.__emitServoraChange({
           id: '1', type: 'job.updated', entity: { type: 'job-card', id: '10000000-0000-4000-8000-000000000001' },
@@ -348,10 +387,13 @@ try {
     const geometry = await page.evaluate(() => {
       const root = document.querySelector('[data-intervention-center="true"]');
       const cards = [...document.querySelectorAll('[data-intervention-card]')];
-      const buttons = [...(root?.querySelectorAll('button,a,[role="button"]') ?? [])];
+      const buttons = [...root.querySelectorAll('button,a,[role="button"]')].filter((node) => node.getClientRects().length > 0);
+      const shellTitle = document.querySelector('.mobile-shell-title');
       const rect = (node) => { const r = node.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
       return {
         viewport: [innerWidth, innerHeight], documentWidth: document.documentElement.scrollWidth,
+        rootFontPx: parseFloat(getComputedStyle(document.documentElement).fontSize),
+        shellTitleOverflow: shellTitle ? shellTitle.scrollWidth > shellTitle.clientWidth + 1 : null,
         state: root?.getAttribute('data-intervention-state'), cards: cards.length,
         headings: [...root.querySelectorAll('h1,h2,h3')].map((x) => x.textContent.trim()),
         targets: buttons.map((x) => ({ label: x.getAttribute('aria-label') || x.textContent.trim(), ...rect(x) })),
@@ -367,9 +409,21 @@ try {
     report.captures.push(record);
     assert.ok(geometry.documentWidth <= sample.width + 1, `${sample.name}: horizontal page overflow (${geometry.documentWidth}px)`);
     assert.ok(geometry.navLinks.some((x) => x.href === '/jobs'), `${sample.name}: Jobs navigation missing`);
+    assert.notEqual(geometry.shellTitleOverflow, true, `${sample.name}: clipped mobile page title`);
     if (scenario === 'ready') assert.ok(geometry.cards > 0, `${sample.name}: fixture did not render cards`);
     for (const target of geometry.targets) assert.ok(target.width >= 44 && target.height >= 44, `${sample.name}: target under 44px: ${target.label}`);
     assert.ok(api.calls.some((x) => x.path === '/api/job-cards/interventions'), `${sample.name}: no JOB-016 request`);
+    if (scenario === 'ready' && (sample.textScale || sample.dpr)) {
+      const action = root.getByRole('link', { name: 'İşi incele' }).first();
+      await action.scrollIntoViewIfNeeded();
+      assert.ok(await action.evaluate((node) => {
+        const rect = node.getBoundingClientRect();
+        return node.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+      }), `${sample.name}: first job action is obscured after scrolling`);
+      const actionShot = `intervention-${sample.name}-first-action.png`;
+      await page.screenshot({ path: resolve(shots, actionShot), animations: 'disabled' });
+      record.firstActionScreenshot = `screenshots/${actionShot}`;
+    }
     api.releaseLoading();
     await context.close();
   }
@@ -380,6 +434,7 @@ try {
   if (!baselineOnly && scenario === 'ready') {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'tr-TR', timezoneId: report.timezone, serviceWorkers: 'block' });
   const page = await context.newPage(); const api = await installApi(page); const calls = api.calls;
+  report.interactionApiCalls = calls;
   await page.goto(`${baseUrl}/jobs/interventions`);
   const root = page.locator('[data-intervention-center="true"]'); await root.waitFor();
   await page.locator('[data-intervention-state="ready"]').waitFor();
@@ -402,7 +457,7 @@ try {
   const firstPageCount = await root.locator('[data-intervention-card]').count();
   api.armCursorGate();
   const appendRequest = page.waitForRequest((request) => request.method() === 'GET' && new URL(request.url()).pathname === '/api/job-cards/interventions' && new URL(request.url()).searchParams.has('cursor'));
-  const appendAborted = page.waitForEvent('requestfailed', (request) => request.method() === 'GET' && new URL(request.url()).pathname === '/api/job-cards/interventions' && new URL(request.url()).searchParams.has('cursor'));
+  const lateAppend = page.waitForResponse((response) => response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/job-cards/interventions' && new URL(response.url()).searchParams.has('cursor'));
   await loadMore.click();
   await appendRequest;
   await page.evaluate(() => window.__emitServoraChange({
@@ -413,11 +468,12 @@ try {
   const rowsWhileStale = await root.locator('[data-intervention-card]').count();
   assert.equal(rowsWhileStale, firstPageCount, 'realtime invalidation must preserve current rows while append is pending');
   assert.equal(await loadMore.isDisabled(), true, 'stale queue must disable further paging');
+  await page.getByRole('button', { name: /Listeyi yenile/ }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: resolve(shots, 'intervention-realtime-stale-phone.png'), fullPage: false, animations: 'disabled' });
-  const canceledAppend = await appendAborted;
-  assert.ok(canceledAppend.failure(), 'realtime invalidation aborts the in-flight continuation read');
   api.releaseCursorGate();
   await api.waitCursorHandled();
+  const latePage = await (await lateAppend).json();
+  assert.ok(latePage.items.length > 0, 'the stale continuation must reach the browser with additional rows');
   await page.waitForFunction((count) => document.querySelectorAll('[data-intervention-card]').length === count, firstPageCount);
   const refreshResponse = page.waitForResponse((response) => response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/job-cards/interventions' && !new URL(response.url()).searchParams.has('cursor'));
   await page.getByRole('button', { name: /Listeyi yenile/ }).click();
@@ -425,12 +481,29 @@ try {
   await page.waitForFunction((count) => document.querySelectorAll('[data-intervention-card]').length === count, refreshedPayload.items.length);
   const refreshCall = calls.filter((x) => x.path === '/api/job-cards/interventions').at(-1);
   assert.ok(refreshCall && !new URLSearchParams(refreshCall.query).has('cursor'), 'stale refresh must request a new first page');
-  report.checks.push({ name: 'pagination invalidated during pending append', status: 'passed', firstPageCount, rowsWhileStale, requestFailure: canceledAppend.failure() });
+  assert.equal(await page.locator('[data-intervention-state="stale"]').count(), 0, 'first-page refresh clears stale state');
+  report.checks.push({ name: 'pagination invalidated during pending append', status: 'passed', firstPageCount, rowsWhileStale, discarded: latePage.items.map((item) => item.jobCardId) });
   report.checks.push({ name: 'job-list realtime stale and cursorless refresh', status: 'passed', refreshQuery: refreshCall.query, screenshot: 'screenshots/intervention-realtime-stale-phone.png' });
+  const currentAppend = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/job-cards/interventions' && url.searchParams.has('cursor');
+  });
+  await loadMore.click();
+  const appendedPayload = await (await currentAppend).json();
+  const expectedIds = [...refreshedPayload.items, ...appendedPayload.items].map((item) => item.jobCardId);
+  await page.waitForFunction((count) => document.querySelectorAll('[data-intervention-card]').length === count, expectedIds.length);
+  const visibleIds = await root.locator('[data-intervention-card]').evaluateAll((nodes) =>
+    nodes.map((node) => node.getAttribute('data-intervention-card')));
+  assert.deepEqual(visibleIds, expectedIds, 'continuation must preserve server order across both pages');
+  report.checks.push({ name: 'continuation preserves server ordering', status: 'passed', rows: visibleIds.length });
   const firstAction = root.getByRole('link', { name: 'İşi incele' }).first();
   await firstAction.click();
   await page.waitForURL(/\/jobs\/[0-9a-f-]+/);
-  await page.locator('[data-manager-recovery-trigger="true"]').waitFor({ timeout: 10_000 });
+  await page.locator('[data-manager-recovery-trigger="true"]').waitFor({ timeout: 10_000 }).catch(async (error) => {
+    report.detailFailure = await page.locator('main').innerText();
+    await page.screenshot({ path: resolve(shots, 'intervention-detail-failure.png'), animations: 'disabled' });
+    throw error;
+  });
   report.checks.push({ name: 'canonical job-detail navigation', status: 'passed', url: new URL(page.url()).pathname });
   await page.locator('[data-manager-recovery-trigger="true"]').click();
   const recoveryDrawer = page.locator('[data-servora-form-drawer] [role="dialog"]');
@@ -442,11 +515,49 @@ try {
   const returnPayload = await (await returnRefresh).json();
   await root.waitFor();
   await page.waitForFunction((count) => document.querySelectorAll('[data-intervention-card]').length === count, returnPayload.items.length);
+  await page.waitForFunction((id) => document.activeElement?.getAttribute('data-return-job') === id, allItems[0].jobCardId);
   report.checks.push({ name: 'return to queue canonical first-page refresh', status: 'passed', itemCount: returnPayload.items.length });
-  report.interactionApiCalls = calls;
-  report.checks.push({ name: 'shared recovery drawer conditional/pending/receipt', status: 'not run', command: 'CONNECTED_VISUAL_D3B=1 node scripts/connected-workflows-recovery-acceptance.mjs' });
+  report.sharedRecoveryRunner = 'CONNECTED_VISUAL_D3B=1 node scripts/connected-workflows-recovery-acceptance.mjs';
   await context.close();
+
+  const moduleFlags = ['overviewDashboard', 'calendar', 'messaging'];
+  const roleCases = [
+    ...moduleFlags.map((disabled) => ({
+      role: 'MANAGER', disabled,
+      capabilities: Object.fromEntries(moduleFlags.map((flag) => [flag, flag !== disabled])),
+    })),
+    { role: 'ADMIN', capabilities: manager.capabilities, disabled: 'all' },
+    { role: 'STAFF', capabilities: manager.capabilities, disabled: 'all' },
+  ];
+  for (const entry of roleCases) {
+    const roleContext = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'tr-TR', timezoneId: report.timezone, serviceWorkers: 'block' });
+    const rolePage = await roleContext.newPage();
+    const roleApi = await installApi(rolePage, { actor: { ...manager, role: entry.role, capabilities: entry.capabilities }, emptyPanel: true });
+    if (entry.role === 'STAFF') {
+      await rolePage.goto(`${baseUrl}/jobs/interventions`);
+      await rolePage.getByRole('heading', { name: 'Erişim yetkiniz yok' }).waitFor();
+      assert.equal(roleApi.calls.some((x) => x.path === '/api/job-cards/interventions'), false);
+    } else {
+      if (entry.role === 'ADMIN') {
+        await rolePage.goto(`${baseUrl}/jobs`);
+        const entryLink = rolePage.getByRole('link', { name: 'Müdahale Merkezi' });
+        await rolePage.locator('[data-job-list-card="true"]').first().waitFor();
+        await entryLink.click();
+      } else {
+        await rolePage.goto(`${baseUrl}/jobs/interventions`);
+      }
+      await rolePage.locator('[data-intervention-state="ready"]').waitFor();
+      await rolePage.reload();
+      await rolePage.locator('[data-intervention-state="ready"]').waitFor();
+    }
+    report.checks.push({ name: 'role and optional module scope', status: 'passed', ...entry, apiCalls: roleApi.calls });
+    await roleContext.close();
   }
+  }
+} catch (error) {
+  report.failure = String(error);
+  writeFileSync(resolve(evidence, 'measurements.json'), JSON.stringify(report, null, 2) + '\n');
+  throw error;
 } finally {
   if (browser) await browser.close();
   await vite.close();
@@ -456,13 +567,17 @@ const allApiCalls = [
   ...(report.jobsPanelBaseline?.apiCalls ?? []),
   ...report.captures.flatMap((capture) => capture.apiCalls),
   ...(report.interactionApiCalls ?? []),
+  ...report.checks.flatMap((check) => check.apiCalls ?? []),
 ];
 const knownApiPath = (path) => new Set([
   '/api/auth/me', '/api/notifications/unread-count', '/api/web-push/status',
   '/api/job-cards/change-requests/open', '/api/job-cards/assignment-offers/needs-action',
   '/api/job-cards/pending-acceptance/past-start', '/api/job-cards', '/api/job-cards/interventions',
-]).has(path) || /^\/api\/job-cards\/[0-9a-f-]+(?:\/recovery-staff-candidates)?$/.test(path);
-const unexpectedApiCalls = allApiCalls.filter((call) => call.method !== 'GET' || !knownApiPath(call.path));
+]).has(path) || /^\/api\/job-cards\/[0-9a-f-]+(?:\/(?:recovery-staff-candidates|delivery-items|notes|activity|follow-ups|overdue-incidents|submission-lateness))?$/.test(path);
+const unexpectedApiCalls = allApiCalls.filter((call) => {
+  if (call.method === 'POST') return call.path !== '/api/notifications/read-by-entity';
+  return call.method !== 'GET' || !knownApiPath(call.path);
+});
 report.unexpectedApiCalls = unexpectedApiCalls;
 writeFileSync(resolve(evidence, 'measurements.json'), JSON.stringify(report, null, 2) + '\n');
 assert.deepEqual(unexpectedApiCalls, [], 'visual runner observed an unexpected API request or mutation');

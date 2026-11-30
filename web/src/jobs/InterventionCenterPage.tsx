@@ -175,7 +175,7 @@ export function InterventionCenterPage({ user }: { user: CurrentUser }) {
     <main className="workspace intervention-center" data-intervention-center="true" data-intervention-state={
       isStale ? 'stale' : queue.phase === 'ready' && rowCount === 0 ? 'empty' : queue.phase
     } data-intervention-phase="active" data-intervention-role={user.role}>
-      <PageHeader description="Açık personel taleplerini, teklifleri ve kabul bekleyen işleri tek sırada inceleyin." />
+      <PageHeader fallbackTitle="Müdahale Merkezi" />
       <section className="intervention-summary" aria-label="Müdahale özeti" aria-live={isStale ? 'polite' : undefined}>
         <strong>{countLabel}</strong>
         {queue.page?.evaluatedAt && <span>Sunucu değerlendirmesi: <time dateTime={queue.page.evaluatedAt}>{displayInstant(queue.page.evaluatedAt)}</time></span>}

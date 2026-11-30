@@ -2,6 +2,21 @@
   min-width: 0;
 }
 
+.intervention-center :is(.route-return-link, .route-context-control, .route-breadcrumb a) {
+  min-inline-size: var(--control-height);
+  min-block-size: var(--control-height);
+  align-items: center;
+}
+
+.intervention-center .route-breadcrumb a {
+  display: inline-flex;
+}
+
+.authenticated-shell--mobile:has(.intervention-center) .mobile-shell-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .intervention-summary {
   display: flex;
   flex-wrap: wrap;
