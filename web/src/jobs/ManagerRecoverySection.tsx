@@ -24,6 +24,9 @@ import {
   describeProposalTimingFact,
   resolveJobRecoveryTiming,
 } from './manager-recovery-policy';
+import { RecoveryRiskPanel } from './RecoveryRiskPanel';
+import type { RecoveryRiskRefreshView } from './recovery-risk-refresh';
+import { resolveRecoveryRiskPresentation } from './recovery-risk-presentation';
 import { ManagerRecoveryDrawer } from './ManagerRecoveryDrawer';
 
 function isManagementUser(user: CurrentUser): boolean {
@@ -44,6 +47,7 @@ export function ManagerRecoverySection({
   onBusyChange,
   loadStaffFn,
   loadCandidatesFn,
+  riskRefresh,
 }: {
   job: JobCard;
   user: CurrentUser;
@@ -58,6 +62,11 @@ export function ManagerRecoverySection({
   onBusyChange?: (busy: boolean) => void;
   loadStaffFn?: typeof listStaff;
   loadCandidatesFn?: typeof getRecoveryStaffCandidates;
+  /** JOB-015: detail-level one-shot boundary refresh shared with the drawer. */
+  riskRefresh?: Pick<
+    RecoveryRiskRefreshView,
+    'stale' | 'refreshing' | 'trusted' | 'nextEvaluationAt' | 'retry'
+  >;
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [overlayHost, setOverlayHost] = useState<Element | null>(null);
@@ -67,10 +76,21 @@ export function ManagerRecoverySection({
   const hasChangeRequest =
     job.changeRequest != null
     && job.workflowContext.allowedActions.includes('RESOLVE_CHANGE_REQUEST');
+  // Risk-only data is a read-only management panel. The existing decision
+  // action stays tied to its original offer/request admission condition.
+  const hasRecoveryAction = hasOffer || hasChangeRequest;
+  const riskPresentation = resolveRecoveryRiskPresentation(job.recoveryRisk);
+  const hasRisk = riskPresentation !== null;
+  // A risk-only NORMAL snapshot has no intervention to announce, so its
+  // information section keeps the neutral surface instead of the amber
+  // intervention wash used by an actionable recovery branch.
+  const riskOnlyHealthy = !hasRecoveryAction && riskPresentation?.level === 'NORMAL';
 
-  if (!isManagementUser(user) || (!hasOffer && !hasChangeRequest)) {
+  if (!isManagementUser(user)
+    || (!hasRecoveryAction && !hasRisk && !drawerOpen)) {
     return null;
   }
+  const heading = hasRecoveryAction ? 'Müdahale gereken durum' : 'Randevu riski';
 
   const offer = hasOffer ? job.assignmentOffer! : null;
   const request = hasChangeRequest ? job.changeRequest! : null;
@@ -98,13 +118,13 @@ export function ManagerRecoverySection({
 
   return (
     <section
-      className="detail-summary surface-flat job-recovery"
+      className={`detail-summary surface-flat job-recovery${riskOnlyHealthy ? ' job-recovery--risk-only-healthy' : ''}`}
       data-manager-recovery="true"
       aria-labelledby="job-recovery-title"
     >
       <div className="job-recovery-header">
         <h2 id="job-recovery-title" className="job-recovery-heading">
-          Müdahale gereken durum
+          {heading}
         </h2>
         {appointmentFact && (
           <span
@@ -118,6 +138,23 @@ export function ManagerRecoverySection({
           </span>
         )}
       </div>
+
+      {hasRisk && (
+        <RecoveryRiskPanel
+          risk={job.recoveryRisk}
+          stale={riskRefresh?.stale ?? false}
+          refreshing={
+            riskRefresh?.refreshing === true
+            || (riskRefresh !== undefined && riskRefresh.trusted === false && !riskRefresh.stale)
+          }
+          refreshDisabled={disabled}
+          showRefresh={!drawerOpen}
+          onRefresh={() => {
+            if (riskRefresh !== undefined) riskRefresh.retry();
+            else void onRefresh();
+          }}
+        />
+      )}
 
       <div className="job-recovery-sources">
         {offer && (
@@ -263,26 +300,28 @@ export function ManagerRecoverySection({
         )}
       </div>
 
-      <div className="review-buttons">
-        <button
-          ref={triggerRef}
-          type="button"
-          className="primary-button compact-button"
-          data-manager-recovery-trigger="true"
-          disabled={disabled}
-          aria-expanded={drawerOpen}
-          onClick={(event) => {
-            setOverlayHost(
-              event.currentTarget.closest('[data-job-detail="true"]')
-                ?? event.currentTarget.closest('section')
-                ?? document.body,
-            );
-            setDrawerOpen(true);
-          }}
-        >
-          Görevi çözüme ulaştır
-        </button>
-      </div>
+      {hasRecoveryAction && (
+        <div className="review-buttons">
+          <button
+            ref={triggerRef}
+            type="button"
+            className="primary-button compact-button"
+            data-manager-recovery-trigger="true"
+            disabled={disabled}
+            aria-expanded={drawerOpen}
+            onClick={(event) => {
+              setOverlayHost(
+                event.currentTarget.closest('[data-job-detail="true"]')
+                  ?? event.currentTarget.closest('section')
+                  ?? document.body,
+              );
+              setDrawerOpen(true);
+            }}
+          >
+            Görevi çözüme ulaştır
+          </button>
+        </div>
+      )}
 
       {drawerOpen && overlayHost && createPortal(
         <ManagerRecoveryDrawer
@@ -302,6 +341,7 @@ export function ManagerRecoverySection({
           onBusyChange={onBusyChange}
           loadStaffFn={loadStaffFn}
           loadCandidatesFn={loadCandidatesFn}
+          riskRefresh={riskRefresh}
         />,
         overlayHost,
       )}

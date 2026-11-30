@@ -72,8 +72,12 @@ import {
   describeOfferDeadlineDurationFact,
   describeProposalTimingFact,
   evaluateCorrectClosureEligibility,
+  recommendRecoveryDecision,
   type ManagerRecoveryDecisionId,
+  type ManagerRecoveryRiskStatus,
 } from './manager-recovery-policy';
+import { RecoveryRiskPanel } from './RecoveryRiskPanel';
+import type { RecoveryRiskRefreshView } from './recovery-risk-refresh';
 import { isAmbiguousMutationError, isDefinitiveMutationError } from './mutation-attempt-error';
 import {
   isPastStartAcknowledgementRequired,
@@ -282,6 +286,7 @@ export function ManagerRecoveryDrawer({
   onBusyChange,
   loadStaffFn = listStaff,
   loadCandidatesFn = getRecoveryStaffCandidates,
+  riskRefresh,
 }: {
   open: boolean;
   job: JobCard;
@@ -299,6 +304,11 @@ export function ManagerRecoveryDrawer({
   onBusyChange?: (busy: boolean) => void;
   loadStaffFn?: typeof listStaff;
   loadCandidatesFn?: typeof getRecoveryStaffCandidates;
+  /** JOB-015: detail-level boundary refresh state, never a second timer. */
+  riskRefresh?: Pick<
+    RecoveryRiskRefreshView,
+    'stale' | 'refreshing' | 'trusted' | 'nextEvaluationAt' | 'retry'
+  >;
 }) {
   const [panel, setPanel] = useState<DrawerPanel>('closed');
   const [reviewedJob, setReviewedJob] = useState<JobCard>(job);
@@ -593,12 +603,28 @@ export function ManagerRecoveryDrawer({
   // A canonical refresh can move a time fact (VALID -> EXPIRED) without any
   // write or version change. Keep the open form draft, but evaluate the plan
   // against the latest server timing for the same record context.
+  const riskStale = riskRefresh?.stale === true
+    || riskRefresh?.trusted === false
+    || canonicalFailed
+    || (stale && job.recoveryRisk !== undefined);
+  // A canonical refresh can move the current offer to effective EXPIRED while
+  // its ID and the job version stay identical. Keep the manager's drafts, but
+  // evaluate eligibility, ordering and risk against the refreshed records.
   const planJob = timingTrusted
     ? (sameRecordSnapshot
-      ? { ...reviewedJob, recoveryTiming: job.recoveryTiming }
+      ? {
+          ...reviewedJob,
+          assignmentOffer: job.assignmentOffer,
+          changeRequest: job.changeRequest,
+          recoveryTiming: job.recoveryTiming,
+          recoveryRisk: job.recoveryRisk,
+        }
       : reviewedJob)
-    : { ...reviewedJob, recoveryTiming: undefined };
-  const plan = buildManagerRecoveryPlan({ job: planJob, presentation });
+    : { ...reviewedJob, recoveryTiming: undefined, recoveryRisk: undefined };
+  const riskStatus: ManagerRecoveryRiskStatus = riskStale
+    ? 'stale'
+    : (job.recoveryRisk === undefined ? 'unavailable' : 'verified');
+  const plan = buildManagerRecoveryPlan({ job: planJob, presentation, riskStatus });
   // RESCUE-004/D1: while freshness is unproven, the last server evaluation may
   // stay visible only as a verified snapshot, never as the current timing fact
   // that could back an acceptance.
@@ -1039,6 +1065,36 @@ export function ManagerRecoveryDrawer({
   const availableCandidates = candidateItems.filter((c) => c.availability === 'AVAILABLE');
   const conflictCandidates = candidateItems.filter((c) => c.availability === 'CALENDAR_CONFLICT');
   const isFollowUp = reviewedJob.followUpContext !== null;
+
+  // JOB-015: risk may refine which option is tagged as recommended. It never
+  // changes the recorded selection or any command admission. A same-time
+  // candidate is used only from the currently loaded, server-verified page and
+  // only while the planned appointment is still ahead.
+  const riskRecommendation = recommendRecoveryDecision({
+    options: plan.options,
+    recommendedId: plan.recommendedId,
+    risk: planJob.recoveryRisk,
+    riskStatus,
+    appointmentStatus: plan.timing.appointmentStatus,
+    suggestedSolution: planJob.assignmentOffer?.suggestedSolution ?? null,
+    changeRequestReason: planJob.changeRequest?.reasonCode ?? null,
+    hasOpenChangeRequest: plan.hasOpenChangeRequest,
+    verifiedSameTimeCandidateAvailable: availableCandidates.length > 0,
+  });
+  const effectiveRecommendedId = riskRecommendation.recommendedId;
+  const riskForPanel = riskStale
+    ? (job.recoveryRisk ?? reviewedJob.recoveryRisk)
+    : planJob.recoveryRisk;
+
+  const riskPanelStale = (
+    riskRefresh?.stale === true
+    || canonicalFailed
+    || (stale && job.recoveryRisk !== undefined)
+  ) && riskForPanel !== undefined;
+  const riskPanelWithheld = riskStale && !riskPanelStale && riskForPanel !== undefined;
+  const riskPanelRefreshing = riskRefresh?.refreshing === true
+    || canonicalPending
+    || riskPanelWithheld;
 
   const correctEligibility = evaluateCorrectClosureEligibility(reviewedJob, {
     title: correctTitle,
@@ -1940,6 +1996,18 @@ export function ManagerRecoveryDrawer({
                 )}
               </dl>
 
+              {riskForPanel !== undefined && (
+                <RecoveryRiskPanel
+                  risk={riskForPanel}
+                  stale={riskPanelStale}
+                  refreshing={riskPanelRefreshing}
+                  refreshDisabled={pending || blocked || canonicalPending}
+                  onRefresh={reloadCanonicalTiming}
+                  showRefresh={false}
+                  variant="drawer"
+                />
+              )}
+
               {plan.hasRecoveryOffer && offer && (
                 <div className="manager-recovery-source" data-recovery-source="offer">
                   <h4>{recoveryOfferHeadline(offer)}</h4>
@@ -2056,6 +2124,19 @@ export function ManagerRecoveryDrawer({
                 <p className="form-help manager-recovery-advisory-note" data-recovery-advisory-note="true">
                   {plan.advisoryNote}
                 </p>
+                {plan.riskNote !== null && (
+                  <p className="form-help manager-recovery-risk-note" data-recovery-risk-note="true">
+                    {plan.riskNote}
+                  </p>
+                )}
+                {riskRecommendation.note !== null && (
+                  <p
+                    className="form-help manager-recovery-risk-note"
+                    data-recovery-risk-candidate-note="true"
+                  >
+                    {riskRecommendation.note}
+                  </p>
+                )}
                 <div className="manager-recovery-decision-list">
                   {plan.options.map((option) => {
                     const radioId = `${idPrefix}-decision-${option.id}`;
@@ -2078,7 +2159,7 @@ export function ManagerRecoveryDrawer({
                         <span className="manager-recovery-decision-body">
                           <span className="manager-recovery-decision-title-line">
                             <span className="manager-recovery-decision-title">{option.label}</span>
-                            {option.recommended && (
+                            {option.id === effectiveRecommendedId && (
                               <span className="manager-recovery-tag manager-recovery-tag--recommended">
                                 Önerilen
                               </span>
@@ -2111,7 +2192,8 @@ export function ManagerRecoveryDrawer({
               )}
 
               {!blocked
-                && (canonicalPending || canonicalFailed || timingRefreshRecommended) && (
+                && (canonicalPending || canonicalFailed || timingRefreshRecommended
+                  || riskPanelStale) && (
                 <div
                   className="manager-recovery-candidate-retry"
                   data-recovery-canonical-state={canonicalRead.kind}
@@ -2127,7 +2209,7 @@ export function ManagerRecoveryDrawer({
                       doğrulanmadan karar uygulanamaz.
                     </p>
                   )}
-                  {(canonicalFailed || timingRefreshRecommended) && (
+                  {(canonicalFailed || timingRefreshRecommended || riskPanelStale) && (
                     <button
                       ref={canonicalRetryBtnRef}
                       className="secondary-button"
