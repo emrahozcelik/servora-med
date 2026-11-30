@@ -6,6 +6,7 @@ import { PageHeader } from '../ui/PageHeader';
 import type { CurrentUser } from '../services/api';
 import { paths } from '../paths';
 import { useInterventionQueue } from './useInterventionQueue';
+import { formatRecoveryInstant, formatScheduledSlotRange } from './assignment-transfer-helpers';
 import { INTERVENTION_FILTERS, type InterventionFilter, type InterventionItem } from './intervention-queue-api';
 import {
   jobTypeLabel, assignmentOfferStateLabels, assignmentOfferUrgentReasonLabels,
@@ -46,11 +47,7 @@ function readPendingReturn(key: string): PendingReturn | null {
 }
 
 function displayInstant(value: string | null): string {
-  if (!value) return 'Belirtilmemiş';
-  const date = new Date(value);
-  return Number.isNaN(date.valueOf())
-    ? 'Doğrulanamıyor'
-    : new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  return value === null ? 'Belirtilmemiş' : formatRecoveryInstant(value);
 }
 
 function caseSummary(item: InterventionItem): string {
@@ -88,10 +85,11 @@ function InterventionCard({ item, returnState, onOpen }: {
 }) {
   const risk = item.recoveryRisk?.overallLevel ?? 'UNKNOWN';
   const riskLabel = RECOVERY_RISK_LEVEL_LABELS[risk];
-  const actualStart = displayInstant(item.scheduledAt);
-  const actualEnd = item.scheduledEndsAt ? displayInstant(item.scheduledEndsAt) : null;
-  const proposedStart = item.proposal?.scheduledAt ?? null;
-  const proposedEnd = item.proposal?.scheduledEndsAt ?? null;
+  const actualInterval = item.scheduledAt === null
+    ? item.scheduledEndsAt === null
+      ? 'Belirtilmemiş'
+      : `Başlangıç belirtilmemiş · Bitiş ${formatRecoveryInstant(item.scheduledEndsAt)}`
+    : formatScheduledSlotRange(item.scheduledAt, item.scheduledEndsAt);
   return (
     <li className="intervention-card" data-intervention-card={item.jobCardId}>
       <article>
@@ -108,8 +106,8 @@ function InterventionCard({ item, returnState, onOpen }: {
         <p className="intervention-card-job-title">{item.title}</p>
         <dl className="intervention-facts">
           <div><dt>Personel</dt><dd>{item.assignee.name}{item.assignee.active ? '' : ' · Pasif'}</dd></div>
-          <div><dt>Planlanan zaman</dt><dd>{actualStart}{actualEnd ? ` – ${actualEnd}` : ''}</dd></div>
-          {proposedStart && <div><dt>Personelin önerdiği zaman</dt><dd>{displayInstant(proposedStart)}{proposedEnd ? ` – ${displayInstant(proposedEnd)}` : ''}</dd></div>}
+          <div><dt>Planlanan zaman</dt><dd>{actualInterval}</dd></div>
+          {item.proposal && <div><dt>Personelin önerdiği zaman</dt><dd>{formatScheduledSlotRange(item.proposal.scheduledAt, item.proposal.scheduledEndsAt)}</dd></div>}
         </dl>
         <p className="intervention-case-summary">{caseSummary(item)}</p>
         <p className="intervention-case-facts">{caseFactSummary(item)}</p>
