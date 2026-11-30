@@ -79,14 +79,12 @@ export type RealtimeEventSourceFactory = (url: string) => RealtimeEventSource | 
 
 type RealtimeContextValue = Readonly<{
   connectionState: RealtimeConnectionState;
-  subscribe(resourceKeys: readonly string[], callback: () => void): () => void;
-  subscribeWithReason(resourceKeys: readonly string[], callback: (reason: RealtimeInvalidationReason) => void): () => void;
+  subscribe(resourceKeys: readonly string[], callback: (reason: RealtimeInvalidationReason) => void): () => void;
 }>;
 
 const inertRealtimeContext: RealtimeContextValue = {
   connectionState: 'disconnected',
   subscribe: () => () => {},
-  subscribeWithReason: () => () => {},
 };
 
 const RealtimeContext = createContext<RealtimeContextValue>(inertRealtimeContext);
@@ -180,7 +178,7 @@ export function RealtimeProvider({
     queueCallbacks(callbacks, reason);
   }, [queueCallbacks]);
 
-  const subscribeWithReason = useCallback((resourceKeys: readonly string[], callback: (reason: RealtimeInvalidationReason) => void) => {
+  const subscribe = useCallback((resourceKeys: readonly string[], callback: (reason: RealtimeInvalidationReason) => void) => {
     resourceKeys.forEach((resourceKey) => {
       const registered = subscriptions.current.get(resourceKey) ?? new Set<(reason: RealtimeInvalidationReason) => void>();
       registered.add(callback);
@@ -195,8 +193,6 @@ export function RealtimeProvider({
       });
     };
   }, []);
-  const subscribe = useCallback((resourceKeys: readonly string[], callback: () => void) =>
-    subscribeWithReason(resourceKeys, () => callback()), [subscribeWithReason]);
 
   useEffect(() => {
     const eventSource = eventSourceFactory('/api/realtime/events');
@@ -259,7 +255,7 @@ export function RealtimeProvider({
     return () => window.clearInterval(timer);
   }, [connectionState, reconcileAll]);
 
-  const context = useMemo<RealtimeContextValue>(() => ({ connectionState, subscribe, subscribeWithReason }), [connectionState, subscribe, subscribeWithReason]);
+  const context = useMemo<RealtimeContextValue>(() => ({ connectionState, subscribe }), [connectionState, subscribe]);
   return <RealtimeContext.Provider value={context}>{children}</RealtimeContext.Provider>;
 }
 
@@ -280,10 +276,10 @@ export function useRealtimeInvalidationWithReason(
   resourceKeys: readonly string[],
   onInvalidate: (reason: RealtimeInvalidationReason) => void,
 ) {
-  const { subscribeWithReason } = useContext(RealtimeContext);
+  const { subscribe } = useContext(RealtimeContext);
   const callback = useRef(onInvalidate);
   callback.current = onInvalidate;
   const key = resourceKeys.join('\u001f');
   const stableResourceKeys = useMemo(() => key ? key.split('\u001f') : [], [key]);
-  useEffect(() => subscribeWithReason(stableResourceKeys, (reason) => callback.current(reason)), [stableResourceKeys, subscribeWithReason]);
+  useEffect(() => subscribe(stableResourceKeys, (reason) => callback.current(reason)), [stableResourceKeys, subscribe]);
 }
