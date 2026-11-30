@@ -129,4 +129,33 @@ describe('useInterventionQueue', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
     expect(mock.getPage).toHaveBeenCalledTimes(2);
   });
+
+  it('keeps the original boundary after an append and leaves a failed refresh for manual retry', async () => {
+    vi.useFakeTimers();
+    const nextRefreshAt = '2026-11-30T10:00:05.000Z';
+    mock.getPage.mockResolvedValueOnce({ ...page(['first'], 'cursor'), nextRefreshAt })
+      .mockResolvedValueOnce({ ...page(['second'], null), nextRefreshAt })
+      .mockRejectedValueOnce(new ApiError(503, 'UNAVAILABLE', 'Yenileme başarısız'))
+      .mockResolvedValueOnce(page(['fresh'], null));
+    await act(async () => { root.render(<Probe filter="ALL" />); await Promise.resolve(); });
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+    act(() => current.loadMore());
+    await flush();
+    expect(current.page?.items.map(item => item.jobCardId)).toEqual(['first', 'second']);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_999); });
+    expect(mock.getPage).toHaveBeenCalledTimes(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(mock.getPage).toHaveBeenCalledTimes(3);
+    expect(current.phase).toBe('stale');
+    expect(current.issue).toBe('Yenileme başarısız');
+    expect(current.page?.items.map(item => item.jobCardId)).toEqual(['first', 'second']);
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    expect(mock.getPage).toHaveBeenCalledTimes(3);
+    act(() => current.refresh());
+    await flush();
+    expect(mock.getPage.mock.calls.map(call => call[1])).toEqual([undefined, 'cursor', undefined, undefined]);
+    expect(current.page?.items.map(item => item.jobCardId)).toEqual(['fresh']);
+  });
 });
