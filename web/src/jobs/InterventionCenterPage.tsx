@@ -174,10 +174,10 @@ export function InterventionCenterPage({ user }: { user: CurrentUser }) {
       isStale ? 'stale' : queue.phase === 'ready' && rowCount === 0 ? 'empty' : queue.phase
     } data-intervention-phase="active" data-intervention-role={user.role}>
       <PageHeader fallbackTitle="Müdahale Merkezi" />
-      <section className="intervention-summary" aria-label="Müdahale özeti" aria-live={isStale ? 'polite' : undefined}>
+      {queue.page && <section className="intervention-summary" aria-label="Müdahale özeti">
         <strong>{countLabel}</strong>
-        {queue.page?.evaluatedAt && <span>Sunucu değerlendirmesi: <time dateTime={queue.page.evaluatedAt}>{displayInstant(queue.page.evaluatedAt)}</time></span>}
-      </section>
+        <span>Sunucu değerlendirmesi: <time dateTime={queue.page.evaluatedAt}>{displayInstant(queue.page.evaluatedAt)}</time></span>
+      </section>}
       <h2 className="intervention-section-title">Müdahale gerekenler</h2>
       <div className="intervention-filters" role="group" aria-label="Müdahale türüne göre filtrele">
         {INTERVENTION_FILTERS.map((value) => {
