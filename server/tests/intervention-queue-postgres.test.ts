@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { PostgresInterventionQueueReader } from '../src/modules/job-cards/intervention-queue-repository.js';
 import { InterventionQueueService } from '../src/modules/job-cards/intervention-queue.js';
 import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
+import type { JobCardPriority } from '../src/modules/job-cards/types.js';
 import { insertProofJob, insertProofOrg, insertProofUser, withIntentSchema } from './support/lifecycle-intent-harness.js';
 
 const now = new Date('2026-11-30T14:00:00.000Z');
@@ -48,28 +49,31 @@ async function openRequest(pool: Pool, tenant: Tenant, job: string, status = 'IN
   `, [tenant.organizationId, job, tenant.staffId, at(-20), status, randomUUID()])).rows[0]!.id;
 }
 
-async function visit(pool: Pool, tenant: Tenant, start: Date, status = 'NEW', priority = 'normal') {
-  const end = new Date(start.valueOf() + 60 * 60_000);
+async function visit(pool: Pool, tenant: Tenant, start: Date | null, {
+  status = 'NEW', priority = 'normal', id = randomUUID(),
+}: { status?: 'NEW' | 'ACCEPTED'; priority?: JobCardPriority; id?: string } = {}) {
+  const end = start === null ? null : new Date(start.valueOf() + 60 * 60_000);
   const accepted = status === 'ACCEPTED';
   return (await pool.query<{ id: string }>(`
     INSERT INTO job_cards
       (organization_id,type,title,status,priority,assigned_to,created_by,
-       customer_id,engagement_kind,scheduled_at,scheduled_ends_at,accepted_at,accepted_by)
-    VALUES ($1,'SALES_MEETING','Queue visit',$2,$3,$4,$5,$6,'CUSTOMER_VISIT',$7,$8,$9,$10)
+       customer_id,engagement_kind,scheduled_at,scheduled_ends_at,accepted_at,accepted_by,id)
+    VALUES ($1,'SALES_MEETING','Queue visit',$2,$3,$4,$5,$6,'CUSTOMER_VISIT',$7,$8,$9,$10,$11)
     RETURNING id
   `, [tenant.organizationId, status, priority, tenant.staffId, tenant.managerId,
-    tenant.customerId, start, end, accepted ? at(-120) : null, accepted ? tenant.staffId : null])).rows[0]!.id;
+    tenant.customerId, start, end, accepted ? at(-120) : null, accepted ? tenant.staffId : null, id])).rows[0]!.id;
 }
 
-async function offer(pool: Pool, tenant: Tenant, job: string, state: 'DECLINED' | 'OPEN',
-  due: Date, assignee = tenant.staffId, urgency?: 'SHORT_NOTICE') {
+async function offer(pool: Pool, tenant: Tenant, job: string, state: 'DECLINED' | 'OPEN', due: Date, {
+  assignee = tenant.staffId, urgency, openedAt = at(-120),
+}: { assignee?: string; urgency?: 'SHORT_NOTICE'; openedAt?: Date } = {}) {
   return (await pool.query<{ id: string }>(`
     INSERT INTO job_card_assignment_offers
       (organization_id, job_card_id, assignee_user_id, opened_at, opened_reason,
        opened_by, acceptance_due_at, urgent_reason, state,
        closed_at, closed_by, close_reason, close_text, proposed_scheduled_at)
     VALUES ($1,$2,$3,$4,'CREATE',$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id
-  `, [tenant.organizationId, job, assignee, at(-120), tenant.managerId, due, urgency ?? null, state,
+  `, [tenant.organizationId, job, assignee, openedAt, tenant.managerId, due, urgency ?? null, state,
     ...(state === 'DECLINED' ? [at(-70), assignee, 'SCHEDULE_CONFLICT', 'Synthetic offer reason', at(180)]
       : [null, null, null, null, null])])).rows[0]!.id;
 }
@@ -109,8 +113,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('JOB-016 PostgreSQL active inter
       const past = await visit(pool, tenant, at(-10));
       const mismatched = await visit(pool, tenant, at(240));
       const former = await insertProofUser(pool, tenant.organizationId, 'STAFF');
-      await offer(pool, tenant, mismatched, 'DECLINED', at(-45), former);
-      await visit(pool, tenant, at(-90), 'ACCEPTED');
+      await offer(pool, tenant, mismatched, 'DECLINED', at(-45), { assignee: former });
+      await visit(pool, tenant, at(-90), { status: 'ACCEPTED' });
       const reader = new PostgresInterventionQueueReader(pool);
       const queue = new InterventionQueueService(reader, () => now);
       const lists = new PostgresJobCardRepository(pool);
@@ -150,6 +154,49 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('JOB-016 PostgreSQL active inter
     });
   });
 
+  it('keeps an open request in WAITING_APPROVAL and uses only the latest offer for membership', async () => {
+    await withIntentSchema(process.env.TEST_DATABASE_URL, async pool => {
+      const tenant = await org(pool, '005A approval and offer history');
+      const waiting = await insertProofJob(pool, tenant.organizationId, tenant.staffId);
+      await pool.query(`
+        UPDATE job_cards
+           SET status = 'WAITING_APPROVAL', accepted_at = $2, accepted_by = $3,
+               started_at = $4, staff_completed_at = $5, staff_completed_by = $3
+         WHERE id = $1
+      `, [waiting, at(-100), tenant.staffId, at(-90), at(-30)]);
+      const request = await openRequest(pool, tenant, waiting, 'WAITING_APPROVAL');
+
+      const former = await insertProofUser(pool, tenant.organizationId, 'STAFF');
+      const urgent = await visit(pool, tenant, at(240));
+      const latest = await offer(pool, tenant, urgent, 'OPEN', at(10), {
+        assignee: former, urgency: 'SHORT_NOTICE', openedAt: at(-60),
+      });
+      await offer(pool, tenant, urgent, 'DECLINED', at(-50));
+      const answerable = await visit(pool, tenant, at(240));
+      await offer(pool, tenant, answerable, 'DECLINED', at(-50));
+      await offer(pool, tenant, answerable, 'OPEN', at(30), { openedAt: at(-60) });
+
+      const queue = new InterventionQueueService(new PostgresInterventionQueueReader(pool), () => now);
+      const result = await queue.list(tenant.manager, {});
+      expect(result.totals).toEqual({ jobs: 2, cases: 2 });
+      expect(result.filterCounts).toEqual({
+        ALL: 2, APPOINTMENT_RISK: 0, CHANGE_REQUEST: 1, ASSIGNMENT_OFFER: 1, UNACCEPTED_PAST_START: 0,
+      });
+      expect(result.items).toMatchObject([
+        {
+          jobCardId: urgent, proposal: null,
+          recoveryRisk: { overallLevel: 'UNKNOWN', reasons: [{ code: 'MISSING_OFFER', sourceId: null }] },
+          cases: [{ kind: 'ASSIGNMENT_OFFER', sourceId: latest, state: 'OPEN', assigneeId: former }],
+        },
+        {
+          jobCardId: waiting, status: 'WAITING_APPROVAL',
+          recoveryRisk: { overallLevel: 'NOT_APPLICABLE', reasons: [] },
+          cases: [{ kind: 'CHANGE_REQUEST', sourceId: request }],
+        },
+      ]);
+    });
+  });
+
   it('returns future entry boundaries even for an empty queue and rounds raw membership to the next millisecond', async () => {
     await withIntentSchema(process.env.TEST_DATABASE_URL, async pool => {
       const tenant = await org(pool, '005A future');
@@ -158,7 +205,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('JOB-016 PostgreSQL active inter
       const approaching = await visit(pool, tenant, at(1));
       await pool.query(`UPDATE job_cards SET scheduled_at = $2::timestamptz + interval '500 microseconds'
                          WHERE id = $1`, [approaching, now]);
-      await visit(pool, tenant, at(-60), 'ACCEPTED');
+      await visit(pool, tenant, at(-60), { status: 'ACCEPTED' });
       const queue = new InterventionQueueService(new PostgresInterventionQueueReader(pool), () => now);
       const empty = await queue.list(tenant.manager, {});
       expect(empty.items).toEqual([]);
@@ -176,7 +223,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('JOB-016 PostgreSQL active inter
       const tenant = await org(pool, '005A risk threshold');
       const visible = await visit(pool, tenant, at(30));
       await offer(pool, tenant, visible, 'DECLINED', at(-50));
-      const upcoming = await visit(pool, tenant, at(60), 'NEW', 'urgent');
+      const upcoming = await visit(pool, tenant, at(60), { priority: 'urgent' });
       await offer(pool, tenant, upcoming, 'DECLINED', at(-50));
       const reader = new PostgresInterventionQueueReader(pool);
       let clock = new Date(now.valueOf() - 1);
@@ -228,6 +275,39 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('JOB-016 PostgreSQL active inter
       await expect(queue.list(admin, { cursor })).rejects.toMatchObject({
         statusCode: 409, code: 'CURSOR_RESTART_REQUIRED',
       });
+    });
+  });
+
+  it('pages null risk boundaries last within a rank and breaks full sort ties by job ID', async () => {
+    await withIntentSchema(process.env.TEST_DATABASE_URL, async pool => {
+      const tenant = await org(pool, '005A cursor null boundary');
+      const former = await insertProofUser(pool, tenant.organizationId, 'STAFF');
+      const [firstNullId, lastNullId] = [randomUUID(), randomUUID()].sort();
+      const lastNull = await visit(pool, tenant, null, { id: lastNullId });
+      const firstNull = await visit(pool, tenant, null, { id: firstNullId });
+      const scheduled = at(240);
+      const bounded = await visit(pool, tenant, scheduled, { priority: 'low' });
+      for (const job of [lastNull, firstNull, bounded]) {
+        await offer(pool, tenant, job, 'DECLINED', at(-45), { assignee: former });
+      }
+      const queue = new InterventionQueueService(new PostgresInterventionQueueReader(pool), () => now);
+
+      let cursor: string | null = null;
+      for (const [jobCardId, boundaryAt] of [
+        [bounded, scheduled.toISOString()], [firstNull, null], [lastNull, null],
+      ] as const) {
+        const page = await queue.list(tenant.manager, cursor === null ? { limit: '1' } : { limit: '1', cursor });
+        expect(page.totals).toEqual({ jobs: 3, cases: 3 });
+        expect(page.items).toMatchObject([{
+          jobCardId, decisionSinceAt: at(-70).toISOString(),
+          recoveryRisk: { overallLevel: 'UNKNOWN', reasons: expect.arrayContaining([
+            expect.objectContaining({ code: 'MISSING_OFFER', facts: expect.objectContaining({ boundaryAt }) }),
+          ]) },
+        }]);
+        cursor = page.nextCursor;
+        if (jobCardId !== lastNull) expect(cursor).toBeTypeOf('string');
+      }
+      expect(cursor).toBeNull();
     });
   });
 
