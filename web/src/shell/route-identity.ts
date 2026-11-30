@@ -10,7 +10,7 @@ import { paths } from '../paths';
  * parentLocation builders call those builders instead of duplicating them.
  */
 export type RouteId =
-  | 'overview' | 'calendar' | 'messages' | 'jobs'
+  | 'overview' | 'calendar' | 'messages' | 'jobs' | 'interventions'
   | 'saleCreate' | 'saleStandaloneCreate' | 'jobCreateDelivery' | 'jobCreateTask' | 'jobCreateMeeting' | 'jobCreateWeeklyReport' | 'followUpCreate' | 'jobDetail'
   | 'customers' | 'customerCreate' | 'customerDetail' | 'contactDetail' | 'duplicateCustomers' | 'duplicateReviewRegister' | 'duplicateComparison'
   | 'products' | 'productCreate' | 'productDetail'
@@ -49,6 +49,7 @@ const IDENTITIES: Record<RouteId, IdentityRecord> = {
   calendar: { title: 'Takvim', parentId: null, section: 'Operasyon' },
   messages: { title: 'Mesajlar', parentId: null, section: 'Operasyon' },
   jobs: { title: 'İşler', parentId: null, section: 'Operasyon' },
+  interventions: { title: 'Müdahale Merkezi', parentId: 'jobs', section: 'Operasyon' },
   jobCreateDelivery: { title: 'Yeni ürün teslimi', parentId: 'jobs', section: 'Operasyon' },
   jobCreateTask: { title: 'Yeni genel görev', parentId: 'jobs', section: 'Operasyon' },
   jobCreateMeeting: { title: 'Görüşme / ziyaret planla', parentId: 'jobs', section: 'Operasyon' },
@@ -155,6 +156,7 @@ const PATTERNS: RoutePattern[] = [
   { id: 'settingsApplication', test: matchExact(paths.settingsApplication) },
   { id: 'settings', test: matchExact(paths.settings) },
   { id: 'jobCreateDelivery', test: matchExact(paths.newDelivery) },
+  { id: 'interventions', test: matchExact(paths.interventions) },
   { id: 'jobCreateTask', test: matchExact(paths.newTask) },
   { id: 'jobCreateMeeting', test: matchExact(paths.newMeeting) },
   { id: 'jobCreateWeeklyReport', test: matchExact(paths.newWeeklyReport) },
@@ -206,6 +208,7 @@ export function routePathForIdentity(id: RouteId, params: RouteParams): string |
     case 'calendar': return paths.calendar;
     case 'messages': return paths.messages;
     case 'jobs': return paths.jobs;
+    case 'interventions': return paths.interventions;
     case 'jobCreateDelivery': return paths.newDelivery;
     case 'jobCreateTask': return paths.newTask;
     case 'jobCreateMeeting': return paths.newMeeting;

@@ -1,6 +1,6 @@
 # RESCUE-005 — Müdahale Merkezi / Intervention Center
 
-Status: design `3953509` accepted in #553. Only 005/A is released for implementation, from main `47c1967ecd881d466f7b560f5514bd3a554f9b69`, 2026-11-30. B and C require their own acceptance. Production remains HOLD. Revalidate current main before each implementation slice.
+Design `3953509` was accepted in #553. The 005/A server queue merged in [#554](https://github.com/emrahozcelik/servora-med/pull/554) at `950ea014f20f426fdb5f0fae7160cc667892aeb7` and passed [main CI and release packaging](https://github.com/emrahozcelik/servora-med/actions/runs/46447615234). 005/B starts from that commit. C requires its own evidence gate and acceptance. Production remains HOLD.
 
 ## 1. Purpose and authority
 

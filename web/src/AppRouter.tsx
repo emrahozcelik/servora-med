@@ -45,6 +45,10 @@ const FollowUpCreatePage = lazy(() =>
   })),
 );
 
+const InterventionCenterPage = lazy(() =>
+  import('./jobs/InterventionCenterPage').then((module) => ({ default: module.InterventionCenterPage })),
+);
+
 const CustomerListScreen = lazy(() =>
   import('./CustomerList').then((module) => ({
     default: module.CustomerListScreen,
@@ -421,6 +425,8 @@ export function AppRouter({ user, notice, onDeliveryCreated, onSessionEnded, onM
           ? <BackupRecoveryPage /> : <ForbiddenView />} />
         <Route path={paths.jobs} element={<JobWorkspace user={user} notice={notice}
           onCommand={(intent) => navigate(paths.job(intent.jobId))} />} />
+        <Route path={paths.interventions} element={canAccessRoute('interventions', user)
+          ? <InterventionCenterPage key={`${user.organizationId}:${user.id}`} user={user} /> : <ForbiddenView />} />
         <Route path={paths.newDelivery} element={<DeliveryCreateRoute user={user}
           navigate={navigate} onDeliveryCreated={onDeliveryCreated} />} />
         <Route path={paths.newTask} element={<GeneralTaskCreateRoute user={user}

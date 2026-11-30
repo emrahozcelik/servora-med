@@ -22,6 +22,9 @@ describe('canAccessRoute', () => {
   });
 
   it('denies staff on manager/admin routes', () => {
+    expect(canAccessRoute('interventions', base)).toBe(false);
+    expect(canAccessRoute('interventions', manager)).toBe(true);
+    expect(canAccessRoute('interventions', admin)).toBe(true);
     expect(canAccessRoute('reports', base)).toBe(false);
     expect(canAccessRoute('reports', manager)).toBe(true);
     expect(canAccessRoute('users', manager)).toBe(false);
