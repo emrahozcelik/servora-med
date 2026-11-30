@@ -13,6 +13,7 @@ defines authority, accepted amendments, and how to report policy/code drift.
 | Product scope and workflows | [PRODUCT_REQUIREMENTS.md](../PRODUCT_REQUIREMENTS.md) |
 | UI, UX, and accessibility | [DESIGN.md](../DESIGN.md), [PRODUCT.md](../PRODUCT.md), and DECISIONS.md UI-001 |
 | Default visual inspection method for all agents | [Rendered UI evidence workflow](ui/visual-review-workflow.md), DECISIONS.md UI-003 |
+| Connected Workflows / RESCUE / UI-FEEDBACK UI/UX | [Required feature UI acceptance gate](features/connected-workflows-ui-acceptance.md), DESIGN.md and applicable accepted decisions; [manager recovery MF-01–MF-14](backlog/2026-11-28-rescue-003b/09-manager-recovery-form-ui-spec.md) as reconciled by subsequent accepted amendments |
 | Architecture and module boundaries | [Architecture baseline](../SERVORA_MED_ARCHITECTURE_PLAN.md), with accepted decision amendments |
 | Data model and API contracts | [Schema baseline](../SERVORA_MED_SCHEMA_DRAFT.md), [API baseline](../SERVORA_MED_API_DRAFT.md), with accepted decision/feature amendments |
 | Delivery order and recorded acceptance | [MVP slice ledger](../SERVORA_MED_MVP_SLICES.md); completed checkpoints are historical |
@@ -68,6 +69,14 @@ Preserve [acceptance evidence](evidence/), [UI screenshots](ui/screenshots/),
 [restore records](operations/restore-rehearsals/), and the recovery contracts above.
 [Backlog](backlog/) entries require their own accepted scope before implementation.
 An old successful CI result belongs to its recorded SHA/tree.
+
+**Connected Workflows:** the [29 Nov handoff](backlog/2026-11-29-connected-workflows-handoff.md)
+and [historical session record](backlog/2026-11-29-connected-workflows-claude-sessions.md)
+are navigation/provenance only. The [original #522 planning draft](https://github.com/emrahozcelik/servora-med/tree/e882e0ba6fca0d3f900fd7ca9707786ddaa89e1a/docs/backlog/2026-11-26-connected-workflows)
+contains unresolved proposals and superseded descriptions; do not merge or apply it
+wholesale. Reconcile outstanding scope against the current owners and obtain
+explicit acceptance before implementation. The accepted [UI gate](features/connected-workflows-ui-acceptance.md)
+and current main, not historical mockups or agent instructions, govern new slices.
 
 The [2026-11-05 visual improvement review](ui/reviews/2026-11-05-visual-improvements.md)
 prioritizes proposed UI slices and records corrections to the initial review.

@@ -40,6 +40,18 @@ Koşular gerçek uygulama girişini, AppShell’i, yönlendirmeyi ve uygulama CS
 
 Her modda formun altındaki işlem alanına erişildi. Koşu navigasyonu, yaşam döngüsü düzenini, klavye kullanımını ve açık wheel picker’ı da doğruladı. [D3B ham ölçümler](measurements.json) · [Regresyon ölçümleri](regression-measurements.json)
 
+## Arşiv kapsamı ve P3
+
+Yedi zorunlu AppShell modunun PNG’leri ve bu raporda bağlantısı verilen tüm PNG’ler depoda bulunur. Ham ölçümler aşağıdaki 13 ek görüntüye de referans verir. Bu görüntüler depodaki kanıt paketine alınmadı.
+
+| Ek görüntüler | Arşivde bulunmayan |
+| --- | --- |
+| Masaüstü risk seviyeleri | 5, `recovery-risk-level-*-1440.png` |
+| Elle yenileme sonrası güncel risk | 1, `recovery-risk-refresh-current-390.png` |
+| Slot karşılaştırması regresyonu | 7, `recovery-slot-comparison-*.png` |
+
+İki ham ölçüm dosyasında da `completed: true` ve `issues: []` kayıtlıdır. Kanıt kaynağı `3e4e16b` ile #551’in incelenen `cbf299c` başı ve `0a6b71b` merge commit’i arasında web kaynakları, CSS ve kabul koşucusu birebir aynıdır. Ek dosyaların arşiv kapsamı ürün sahibinin kabulünde merge engeli olmayan P3 olarak kaydedildi. [#551 kabul kaydı](https://github.com/emrahozcelik/servora-med/pull/551)
+
 ## Risk ve form durumları
 
 - [Normal](screenshots/recovery-risk-level-normal-390.png) · [İzlemede](screenshots/recovery-risk-level-watch-390.png) · [Yüksek](screenshots/recovery-risk-level-high-390.png) · [Kritik](screenshots/recovery-risk-level-critical-390.png) · [Bilinmiyor](screenshots/recovery-risk-level-unknown-390.png)
