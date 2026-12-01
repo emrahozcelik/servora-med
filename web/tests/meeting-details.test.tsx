@@ -324,22 +324,36 @@ describe('MeetingDetailsSection post-retry canonical reconciliation', () => {
     expect(summaryValue()).toBe('Taze özet');
   });
 
-  it('RECON-B: ambiguous -> B -> definitive rejection -> B reconciled and editing restored', async () => {
+  it('RECON-B: a definitive validation rejection keeps the draft and reconciles untouched fields', async () => {
+    const original = { ...details, outcome: 'POSITIVE' as const, meetingAt: '2026-07-15T09:20:00.000Z' };
+    const canonical = { ...original, outcome: 'NO_DECISION' as const, meetingSummary: 'Eşzamanlı özet',
+      meetingAt: '2026-07-16T10:30:00.000Z', jobCardVersion: 4 };
     const onSave = vi.fn()
       .mockRejectedValueOnce(new ApiError(0, 'NETWORK_ERROR', 'Bağlantı kesildi.', true))
-      .mockRejectedValueOnce(new ApiError(400, 'VALIDATION_ERROR', 'Görüşme özeti geçersiz.', false));
-    await renderSection(onSave, 3, details);
+      .mockRejectedValueOnce(new ApiError(400, 'VALIDATION_ERROR', 'Görüşme sonucu doğrulanamadı.', false))
+      .mockResolvedValueOnce({ ...canonical, meetingSummary: 'Özgün özet', jobCardVersion: 5 });
+    await renderSection(onSave, 3, original);
     await submitDraft('Özgün özet');
-    await renderSection(onSave, 4, { ...details, meetingSummary: 'Eşzamanlı özet', jobCardVersion: 4 });
+    await renderSection(onSave, 4, canonical);
     expect(summaryValue()).toBe('Özgün özet');
 
     await clickOriginalRetry();
     expect(onSave).toHaveBeenCalledTimes(2);
-    // Frozen attempt resolved: retry affordance gone, editing available, B applied.
+    expect(onSave.mock.calls[1]?.[0]).toBe(onSave.mock.calls[0]?.[0]);
     expect(container.querySelector('[data-original-retry]')).toBeNull();
     expect(container.querySelector('form fieldset')).toHaveProperty('disabled', false);
-    expect(summaryValue()).toBe('Eşzamanlı özet');
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('Görüşme özeti geçersiz.');
+    expect(summaryValue()).toBe('Özgün özet');
+    expect(container.querySelector('#meeting-outcome')).toHaveProperty('value', 'NO_DECISION');
+    expect(container.querySelector('details')?.textContent).toContain('Eşzamanlı özet');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('Görüşme sonucu doğrulanamadı.');
+
+    await act(async () => (container.querySelector('form') as HTMLFormElement).requestSubmit());
+    expect(onSave).toHaveBeenCalledTimes(3);
+    expect(onSave.mock.calls[2]?.[0]).toMatchObject({
+      expectedVersion: 4, meetingSummary: 'Özgün özet', outcome: 'NO_DECISION', meetingAt: canonical.meetingAt,
+    });
+    expect(onSave.mock.calls[2]?.[0].clientActionId).not.toBe(onSave.mock.calls[0]?.[0].clientActionId);
+    expect(container.querySelector('details')).toBeNull();
   });
 
   it('RECON-C: definitive rejection without deferred canonical preserves the user draft', async () => {

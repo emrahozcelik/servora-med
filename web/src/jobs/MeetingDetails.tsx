@@ -267,8 +267,9 @@ function MeetingDetailsForm({
       // the attempt resolved (status-0, retryable, ACTION_IN_PROGRESS and
       // unknown errors are ambiguous — see isAmbiguousMutationError).
       const definitive = isDefinitiveMutationError(caught);
-      const conflict = caught instanceof ApiError && caught.code === 'VERSION_CONFLICT';
-      if (definitive) resolveAttempt(undefined, conflict);
+      const code = caught instanceof ApiError ? caught.code : null;
+      const conflict = code === 'VERSION_CONFLICT';
+      if (definitive) resolveAttempt(undefined, conflict || code === 'VALIDATION_ERROR');
       else setAmbiguous(true);
       setFieldErrors(serverFieldErrors(caught));
       const pageOwnsConflict = definitive && conflict && conflictNoticeShownByPage?.();
