@@ -383,6 +383,36 @@ async function createMeetingJob(
   }));
 }
 
+async function seedOffboardingOfferTransfer(pool: Pool) {
+  const baseline = await readDbBaseline(pool);
+  const organizationId = await insertOrg(pool);
+  const adminId = await insertUser(pool, organizationId, 'ADMIN');
+  const targetId = await insertUser(pool, organizationId, 'STAFF', 'Ayrılan Personel');
+  const replacementId = await insertUser(pool, organizationId, 'STAFF', 'Yeni Personel');
+  const admin = (await pool.query<SafeUser>(
+    `SELECT id, organization_id AS "organizationId", name, email, role,
+            must_change_password AS "mustChangePassword", is_active AS "isActive", version
+       FROM users WHERE id = $1`, [adminId],
+  )).rows[0]!;
+  const clock = { now: baseline };
+  const { service } = buildService(pool, clock, WINDOW_ON);
+  const job = await createMeetingJob(service, admin, {
+    customerId: await insertCustomer(pool, organizationId), assignedTo: targetId,
+    scheduledAt: isoOffset(baseline, 240 * MINUTE_MS),
+    scheduledEndsAt: isoOffset(baseline, 300 * MINUTE_MS),
+  });
+  const offboarding = new PostgresStaffOffboardingService(pool, undefined, () => clock.now, WINDOW_ON);
+  const transfer = async () => {
+    const plan = await offboarding.preview(admin, targetId);
+    return offboarding.execute(admin, targetId, {
+      clientActionId: randomUUID(), planHash: plan.planHash, reasonCode: 'ACCESS_ENDED',
+      jobDecisions: [{ jobCardId: job.id, replacementUserId: replacementId }],
+      calendarDecisions: [], followUpDecisions: [], customerDecisions: [], reminderDecisions: [],
+    });
+  };
+  return { baseline, organizationId, admin, targetId, replacementId, clock, service, job, transfer };
+}
+
 function isoOffset(baseline: Date, offsetMs: number): string {
   return new Date(baseline.getTime() + offsetMs).toISOString();
 }
@@ -1649,6 +1679,103 @@ describe.skipIf(!databaseUrl)('JOB-010 release 2b — assignment offer', () => {
       await expect(service.listAssignmentOffersNeedingAction(
         actor(staffId, organizationId, 'STAFF'), { limit: 10, offset: 0 },
       )).rejects.toMatchObject({ code: 'FORBIDDEN', statusCode: 403 });
+    });
+  });
+
+  it('PRE-2: keeps the transferred offer canonical ahead of a future-dated predecessor', async () => {
+    await withSchema(async (pool) => {
+      const { baseline, organizationId, admin, targetId, replacementId, clock, service, job, transfer } =
+        await seedOffboardingOfferTransfer(pool);
+      const [original] = await readOffers(pool, job.id);
+      expect(original).toMatchObject({ state: 'OPEN', assignee_user_id: targetId });
+      const predecessorAt = new Date(baseline.valueOf() + 60 * MINUTE_MS);
+      const predecessorId = await insertOffer(pool, {
+        organizationId, jobCardId: job.id, assigneeUserId: targetId, openedBy: admin.id,
+        openedAt: predecessorAt, acceptanceDueAt: new Date(baseline.valueOf() + 180 * MINUTE_MS),
+        state: 'DECLINED', closedBy: targetId, closeReason: 'OTHER', closeText: 'Saat uygun değildi.',
+        closedAt: new Date(predecessorAt.valueOf() + MINUTE_MS),
+      });
+      await transfer();
+
+      const transferredAt = new Date(predecessorAt.valueOf() + 1);
+      const [withdrawn, predecessor, transferred] = await readOffers(pool, job.id);
+      expect(transferred).toMatchObject({
+        opened_at: transferredAt, opened_reason: 'OFFBOARDING_TRANSFER',
+        assignee_user_id: replacementId, state: 'OPEN',
+      });
+      expect(withdrawn).toMatchObject({
+        id: original!.id, assignee_user_id: targetId, state: 'WITHDRAWN',
+        close_reason: 'OFFBOARDING_TRANSFER', closed_at: transferredAt,
+      });
+      expect(predecessor).toMatchObject({ id: predecessorId, opened_at: predecessorAt, state: 'DECLINED' });
+      expect((await service.detail(admin, job.id)).assignmentOffer).toMatchObject({ id: transferred!.id });
+      expect(await readJob(pool, job.id)).toMatchObject({
+        assigned_to: replacementId,
+        scheduled_at: new Date(job.scheduledAt!),
+        scheduled_ends_at: new Date(job.scheduledEndsAt!),
+      });
+
+      clock.now = new Date(baseline.valueOf() + 62 * MINUTE_MS);
+      const patched = await service.patch(admin, job.id, {
+        expectedVersion: job.version + 1, scheduledAt: isoOffset(baseline, 300 * MINUTE_MS),
+        scheduledEndsAt: isoOffset(baseline, 360 * MINUTE_MS),
+      });
+      const rescheduledOffer = (await readOffers(pool, job.id)).at(-1)!;
+      expect(rescheduledOffer).toMatchObject({ opened_reason: 'RESCHEDULE', state: 'OPEN' });
+      clock.now = rescheduledOffer.acceptance_due_at;
+      const reoffered = await service.reofferAssignment(admin, job.id, {
+        clientActionId: randomUUID(), expectedVersion: patched.version,
+      });
+      const finalOffers = await readOffers(pool, job.id);
+      expect(finalOffers.filter((offer) => offer.state === 'OPEN').map((offer) => offer.id)).toEqual([reoffered.offerId]);
+      expect(finalOffers.at(-1)).toMatchObject({ id: reoffered.offerId, opened_reason: 'REOFFER', assignee_user_id: replacementId });
+    });
+  });
+
+  it('PRE-2: rolls back offboarding when a noncanonical OPEN offer belongs to another Staff member', async () => {
+    await withSchema(async (pool) => {
+      const { baseline, organizationId, admin, targetId, job, transfer } =
+        await seedOffboardingOfferTransfer(pool);
+      const otherStaffId = await insertUser(pool, organizationId, 'STAFF', 'Başka Personel');
+      const [open] = await readOffers(pool, job.id);
+      // Simulate a legacy inconsistency that can sit below a closed latest row.
+      await pool.query('UPDATE job_card_assignment_offers SET assignee_user_id = $1 WHERE id = $2',
+        [otherStaffId, open!.id]);
+      await insertOffer(pool, {
+        organizationId, jobCardId: job.id, assigneeUserId: targetId, openedBy: admin.id,
+        openedAt: new Date(baseline.valueOf() + MINUTE_MS),
+        acceptanceDueAt: new Date(baseline.valueOf() + 180 * MINUTE_MS),
+        state: 'DECLINED', closedBy: targetId, closeReason: 'OTHER', closeText: 'Saat uygun değildi.',
+        closedAt: new Date(baseline.valueOf() + 2 * MINUTE_MS),
+      });
+      const offers = await readOffers(pool, job.id);
+      const savedJob = await readJob(pool, job.id);
+      const activities = await selectActivities(pool, job.id);
+      const notifications = await selectNotifications(pool, organizationId, job.id);
+      const sessionId = (await pool.query<{ id: string }>(
+        `INSERT INTO sessions (user_id, token_hash, created_at, expires_at)
+         VALUES ($1, $2, $3, $4) RETURNING id`,
+        [targetId, randomUUID().replaceAll('-', '').padEnd(64, '0'), baseline,
+          new Date(baseline.valueOf() + 60 * MINUTE_MS)],
+      )).rows[0]!.id;
+
+      await expect(transfer()).rejects.toMatchObject({ code: 'VERSION_CONFLICT', statusCode: 409 });
+      expect(await readOffers(pool, job.id)).toEqual(offers);
+      expect(await readJob(pool, job.id)).toEqual(savedJob);
+      expect(await selectActivities(pool, job.id)).toEqual(activities);
+      expect(await selectNotifications(pool, organizationId, job.id)).toEqual(notifications);
+      expect((await pool.query('SELECT is_active FROM users WHERE id = $1', [targetId])).rows[0])
+        .toMatchObject({ is_active: true });
+      expect((await pool.query('SELECT revoked_at FROM sessions WHERE id = $1', [sessionId])).rows[0])
+        .toMatchObject({ revoked_at: null });
+      expect((await pool.query(
+        'SELECT count(*)::int AS count FROM processed_actions WHERE organization_id = $1 AND operation_key = $2',
+        [organizationId, `USER_OFFBOARDING:${targetId}`],
+      )).rows[0]).toMatchObject({ count: 0 });
+      expect((await pool.query(
+        "SELECT count(*)::int AS count FROM audit_events WHERE subject_id = $1 AND event_type = 'USER_OFFBOARDED'",
+        [targetId],
+      )).rows[0]).toMatchObject({ count: 0 });
     });
   });
 

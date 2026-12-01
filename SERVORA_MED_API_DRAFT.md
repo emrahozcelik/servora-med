@@ -331,6 +331,10 @@ SOF-2B WeeklyReport draft/cancellation contract:
 
 `reasonCode` is one of `ACCESS_ENDED`, `ROLE_CHANGED`, `ACCOUNT_CORRECTION`, or `OTHER_ADMINISTRATIVE`; replacement users must be active Staff in the same organization. A changed plan returns `409 STALE_PLAN`; reusing a `clientActionId` for different input returns `409 CLIENT_ACTION_REUSED`. The response is `{ status: "OFFBOARDED", targetUserId, planHash, summary }`.
 
+During an assignment-window transfer, an open offer on the job that belongs
+to someone other than the departing Staff user returns `409 VERSION_CONFLICT`.
+The transaction rolls back the transfer, session changes, audit and receipt.
+
 
 ## 6. Staff `/api/staff`
 
