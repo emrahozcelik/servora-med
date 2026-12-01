@@ -1885,6 +1885,10 @@ days. It defaults to seven days and accepts up to 31. The full filtered cohort
 count and source episode page come from one PostgreSQL snapshot per response.
 The [C1 contract](docs/features/intervention-history.md) owns the inclusion
 matrix, typed DTO, date boundary, redaction and continuation behavior.
+Each episode's `currentContext` carries the tenant-scoped current job title,
+customer summary, historical actor and offer-assignee identity summaries, and
+linked-job availability. Context is resolved after the page limit in the same
+snapshot. Existing episode fields and cursor semantics stay stable.
 
 ## 15. Board Read Projection
 

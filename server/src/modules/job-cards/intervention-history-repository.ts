@@ -39,6 +39,9 @@ const utc = (expression: string) =>
  * computed deadline, so a compound producer that closes a short window at
  * opening never disappears behind a deadline that lies in the future.
  */
+const personJson = (alias: string) => `CASE WHEN ${alias}.id IS NOT NULL THEN
+  jsonb_build_object('id', ${alias}.id, 'name', ${alias}.name, 'active', ${alias}.is_active) END`;
+
 const offerEventAt = `CASE
   WHEN o.state IN ('DECLINED', 'RELEASED') THEN o.closed_at
   WHEN o.state IN ('EXPIRED', 'OPEN') THEN o.acceptance_due_at
@@ -248,7 +251,7 @@ const historySql = `
        AND event_at >= start_at
        AND event_at < end_exclusive_at
        AND event_at <= $2::timestamptz
-  ), page AS (
+  ), page AS MATERIALIZED (
     SELECT e.*
       FROM episodes e
      WHERE $7::timestamptz IS NULL
@@ -339,11 +342,35 @@ const historySql = `
                  'resolution', p.request_resolution,
                  'linkedJobCardId', p.linked_job_card_id))
              ELSE '{}'::jsonb END
+             || jsonb_build_object('currentContext', jsonb_build_object(
+               'jobTitle', current_job.title,
+               'customer', CASE WHEN c.id IS NOT NULL THEN
+                 jsonb_build_object('id', c.id, 'name', c.name, 'status', c.status) END,
+               'offerAssignee', ${personJson('assignee')},
+               'closedBy', ${personJson('closer')},
+               'resolutionActor', CASE
+                 WHEN p.source_kind = 'ASSIGNMENT_OFFER' AND isfinite(p.proposal_accepted_at)
+                   THEN ${personJson('approver')}
+                 WHEN p.request_resolution IN ${RESOLUTION_KINDS} THEN ${personJson('closer')}
+                 END,
+               'linkedJobAvailable', linked_job.id IS NOT NULL))
              ORDER BY p.event_at DESC, p.source_kind_rank ASC, p.source_id ASC
            )
            FROM page p
            LEFT JOIN association ON p.source_kind = 'ASSIGNMENT_OFFER'
              AND association.source_id = p.source_id
+           LEFT JOIN job_cards current_job ON current_job.organization_id = p.organization_id
+             AND current_job.id = p.job_card_id
+           LEFT JOIN customers c ON c.organization_id = current_job.organization_id
+             AND c.id = current_job.customer_id
+           LEFT JOIN users assignee ON assignee.organization_id = p.organization_id
+             AND assignee.id = p.assignee_user_id
+           LEFT JOIN users closer ON closer.organization_id = p.organization_id
+             AND closer.id = p.closed_by_user_id
+           LEFT JOIN users approver ON approver.organization_id = p.organization_id
+             AND approver.id = p.proposal_accepted_by
+           LEFT JOIN job_cards linked_job ON linked_job.organization_id = p.organization_id
+             AND linked_job.id = p.linked_job_card_id
          ), '[]'::jsonb) AS items
     FROM resolved r
 `;

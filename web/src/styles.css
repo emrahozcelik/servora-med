@@ -6631,6 +6631,39 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   font-weight: 640;
 }
 
+.servora-settings-tabs--wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0 0.75rem;
+  margin-block: 0.75rem;
+  border-block-end: 1px solid var(--rule);
+}
+
+.servora-settings-tabs--wrap [role="tab"] {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  max-inline-size: 100%;
+  padding: 0.45rem 0.35rem;
+  border-block-end: 3px solid transparent;
+  color: var(--muted);
+  font-weight: 650;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.servora-settings-tabs--wrap [aria-selected="true"] {
+  border-block-end-color: var(--accent);
+  color: var(--ink);
+}
+
+.servora-settings-tabs--wrap [role="tab"]:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: -2px;
+}
+
 .servora-settings-tabs .servora-ant-tabs-nav::before {
   border-bottom-color: var(--rule);
 }

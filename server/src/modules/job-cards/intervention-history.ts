@@ -11,6 +11,7 @@ import type {
   JobChangeRequestReasonCode,
   JobChangeRequestResolution,
 } from './types.js';
+import type { CustomerStatus } from '../crm/types.js';
 import { isoDate, uuidString, validation } from './validation.js';
 
 /**
@@ -95,6 +96,8 @@ export type InterventionHistoryRequestFacts = {
   linkedJobCardId: string | null;
 };
 
+type HistoryPerson = { id: string; name: string; active: boolean };
+
 export type InterventionHistoryItem = {
   sourceKind: InterventionHistorySourceKind;
   sourceId: string;
@@ -108,6 +111,14 @@ export type InterventionHistoryItem = {
   outcomeCode: InterventionHistoryOutcomeCode;
   closedByUserId: string | null;
   managerResolution: InterventionHistoryManagerResolution | null;
+  currentContext: {
+    jobTitle: string | null;
+    customer: { id: string; name: string; status: CustomerStatus } | null;
+    offerAssignee: HistoryPerson | null;
+    closedBy: HistoryPerson | null;
+    resolutionActor: HistoryPerson | null;
+    linkedJobAvailable: boolean;
+  };
   offer?: InterventionHistoryOfferFacts;
   request?: InterventionHistoryRequestFacts;
 };

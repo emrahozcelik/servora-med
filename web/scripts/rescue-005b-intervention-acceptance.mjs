@@ -11,15 +11,23 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { createServer } from 'vite';
+import { createServer, preview } from 'vite';
+import { runHistoryAcceptance } from './rescue-005c4a-history-acceptance.mjs';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptDir, '../..');
+const historyOnly = process.env.RESCUE_005C4A_HISTORY === '1';
 const sourcePaths = [
   'web/scripts/rescue-005b-intervention-acceptance.mjs',
   'web/src/App.tsx', 'web/src/AppShell.tsx',
   'web/src/jobs/InterventionCenterPage.tsx', 'web/src/jobs/intervention-center.css',
   'web/src/jobs/useInterventionQueue.ts', 'web/src/jobs/intervention-queue-api.ts',
+  ...(historyOnly ? [
+    'web/scripts/rescue-005c4a-history-acceptance.mjs',
+    'web/src/jobs/InterventionHistoryView.tsx', 'web/src/jobs/intervention-history-api.ts',
+    'web/src/jobs/useInterventionHistory.ts', 'web/src/jobs/intervention-return.ts',
+    'web/src/ui/antd/SettingsTabs.tsx', 'web/src/ui/WheelDateTimeField.tsx', 'web/src/ui/wheel-picker.css', 'web/src/styles.css',
+  ] : []),
 ];
 const gitHead = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim();
 const sourceFileHashes = Object.fromEntries(sourcePaths
@@ -152,7 +160,7 @@ const scenario = process.env.RESCUE_005B_SCENARIO ?? 'ready';
 assert.ok(['ready', 'empty', 'error', 'stale', 'loading'].includes(scenario), `Unknown RESCUE_005B_SCENARIO: ${scenario}`);
 const baselineOnly = process.env.RESCUE_005B_BASELINE_ONLY === '1';
 const report = {
-  feature: 'RESCUE-005/B', source: process.env.CONNECTED_VISUAL_SOURCE ?? gitHead,
+  feature: historyOnly ? 'RESCUE-005/C4-a' : 'RESCUE-005/B', source: process.env.CONNECTED_VISUAL_SOURCE ?? gitHead,
   gitHead, sourceFileHashes,
   generatedAt: new Date().toISOString(), fixedClock, timezone: 'Europe/Istanbul',
   runner: 'web/scripts/rescue-005b-intervention-acceptance.mjs', scenario,
@@ -328,17 +336,23 @@ async function installApi(page, { actor = manager, emptyPanel = false } = {}) {
 const viteAllowDirs = [repoRoot];
 const webNodeModules = resolve(scriptDir, '../node_modules');
 if (existsSync(webNodeModules)) viteAllowDirs.push(realpathSync(webNodeModules));
-const vite = await createServer({
-  cacheDir: resolve(evidence, '.vite-cache'),
-  server: { host: '127.0.0.1', port: 0, fs: { allow: [...viteAllowDirs, evidence, realpathSync(evidence)] } },
-  logLevel: 'error',
-});
+const vite = historyOnly
+  ? await preview({ preview: { host: '127.0.0.1', port: 0 }, logLevel: 'error' })
+  : await createServer({
+    cacheDir: resolve(evidence, '.vite-cache'),
+    server: { host: '127.0.0.1', port: 0, fs: { allow: [...viteAllowDirs, evidence, realpathSync(evidence)] } },
+    logLevel: 'error',
+  });
 let browser;
 try {
-  await vite.listen();
+  if ('listen' in vite) await vite.listen();
   browser = await chromium.launch();
   report.browser = browser.version();
   const baseUrl = `http://127.0.0.1:${vite.httpServer.address().port}`;
+  if (historyOnly) {
+    report.mocked.push('C1 history DTOs at the API boundary');
+    await runHistoryAcceptance({ browser, baseUrl, shots, report, matrix, installApi, allItems, manager });
+  }
   if (baselineOnly) {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'tr-TR', timezoneId: report.timezone, serviceWorkers: 'block' });
     const page = await context.newPage();
@@ -364,7 +378,7 @@ try {
     await context.close();
   }
   for (const sample of scenario === 'ready' ? matrix : matrix.filter(({ name }) => name === 'standard-phone')) {
-    if (baselineOnly) break;
+    if (baselineOnly || historyOnly) break;
     const context = await browser.newContext({
       viewport: { width: sample.width, height: sample.height }, deviceScaleFactor: sample.dpr ?? 1,
       locale: 'tr-TR', timezoneId: report.timezone, reducedMotion: sample.motion ?? 'no-preference', serviceWorkers: 'block',
@@ -465,7 +479,7 @@ try {
   // Standard-phone interaction checks: filter semantics, page continuation,
   // canonical detail navigation and list return. More complex drawer behaviors
   // remain covered by the shared recovery acceptance runner.
-  if (!baselineOnly && scenario === 'ready') {
+  if (!baselineOnly && !historyOnly && scenario === 'ready') {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'tr-TR', timezoneId: report.timezone, serviceWorkers: 'block' });
   const page = await context.newPage(); const api = await installApi(page); const calls = api.calls;
   report.interactionApiCalls = calls;
