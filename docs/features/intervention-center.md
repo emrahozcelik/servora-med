@@ -71,6 +71,13 @@ The [005/B local acceptance record](../evidence/rescue-005b-intervention-center/
 
 Before implementation, inspect persisted offer IDs, close codes/actors, request resolution IDs/actors/times and existing activity metadata/receipts for a provable relationship between a resolved intervention and subsequent OPEN offer. REASSIGN/RESCHEDULE opened_reason, chronological proximity or same job alone is insufficient. Require explicit causal link or transaction evidence, report unknown if absent. No migration, new correlation store or speculative backfill; escalate if evidence insufficient. Track only current canonical answerable offers proven to arise from intervention; expired/urgent actionable offer or new request returns job to active queue. Accepted/withdrawn outcomes update tracking; re-refusal is a new offer episode. No routine first offer in tracking. Keep history as separate paginated read of source episodes, using actual closed_at/resolved_at and effective expiry facts where applicable. Expiry/worker close is not manager action, ACKNOWLEDGED_ONLY is not correction, SUPERSEDED/CANCELLED not automatically a successful recovery. Show known actor/action/outcome, distinguish decision resolved from acceptance pending, no invented causal link. Include closed episode once by source kind + ID; historical count uses same date/filter cohort as history results, separate from active unique jobs. Do not collapse or alter REPORT-002, introduce employee scoring, or prematurely implement RESCUE-006 metrics.
 
+### 005/C1 history backend
+
+The owner accepted the separate [history cohort and API contract](intervention-history.md)
+on 2026-12-01. C1 reads closed source episodes and effective expiry. IC-13 and the
+applicable IC-07/14 protections apply. The C2 evidence decision and IC-12 tracking
+remain separately gated. UI acceptance belongs to C4.
+
 ## 6. Implementation gates and supersessions
 
 ### Completed prerequisites
