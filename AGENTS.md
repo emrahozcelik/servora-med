@@ -1,6 +1,6 @@
-# AGENTS.md — Servora-Med Coding Discipline
+# AGENTS.md — OPNEX (formerly Servora-Med) Coding Discipline
 
-This file is the mandatory operating contract for every AI agent, coding assistant, or human contributor working on Servora-Med.
+This file is the mandatory operating contract for every AI agent, coding assistant, or human contributor working on OPNEX (formerly Servora-Med).
 
 Servora-Med is a web-based B2B sales, CRM, Kanban job tracking, product delivery, and staff management system for medical/dental product companies.
 
@@ -15,6 +15,12 @@ operations platform on PostgreSQL, Fastify, and React/Vite. Product scope is
 owned by `PRODUCT_REQUIREMENTS.md` (see §4 and §15).
 
 Do not import domain concepts from unrelated legacy systems. Model medical/dental B2B sales only.
+
+The product name is OPNEX (`DECISIONS.md` PROD-001). Technical identifiers that
+still contain `servora` (repository, packages, databases, environment variables,
+ops paths, component and CSS names) stay unchanged until a separately approved
+migration plan. The [OPNEX vision reference](docs/product/opnex-vision.md) is
+strategy context; it does not widen the product scope above.
 
 ---
 
