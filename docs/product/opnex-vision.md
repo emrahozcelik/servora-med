@@ -1,5 +1,13 @@
 # OPNEX vision reference (2026-12-01)
 
+**OPNEX — Bütünleşik Kurumsal Operasyon Yönetim Platformu**
+
+*Integrated Enterprise Operations Management Platform*
+
+This is the product category OPNEX uses for brand, positioning and future
+product design. It names the direction; it does not widen the accepted product
+scope described below.
+
 **Status:** strategy reference, non-authoritative. Accepted with
 [DECISIONS.md PROD-001](../../DECISIONS.md#prod-001--opnex-product-name).
 It grants no implementation, scope, migration or release authority. Scope stays
