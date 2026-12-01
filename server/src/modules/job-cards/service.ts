@@ -5883,6 +5883,16 @@ export class JobCardService {
         if (!proposer || proposer.role !== 'STAFF' || !proposer.isActive) {
           throw notAvailable();
         }
+        // RESCUE-005/C PRE-1: one offer-ordering instant for the confirmation,
+        // read under the JobCard lock like every other offer opener. It equals
+        // `requestTime` unless the clock tied or regressed against the answered
+        // offer, so the new ACCEPTED offer is always the canonical latest. The
+        // answered offer's `proposal_accepted_at` and the new offer's
+        // `opened_at` share it, which keeps the C1 verified successor link
+        // (`s.opened_at = p.proposal_accepted_at`). The job's own business
+        // instants below (accepted_at, schedule revision, early-start void,
+        // proposal expiry) stay on `requestTime`.
+        const acceptedAt = nextAssignmentOfferOpenedAt(requestTime, latest.openedAt);
         const proposedScheduledAt = latest.proposedScheduledAt.toISOString();
         if (isAssignmentProposalExpired(proposedScheduledAt, requestTime)) {
           throw new AppError(
@@ -5973,7 +5983,7 @@ export class JobCardService {
           organizationId: actor.organizationId,
           jobCardId,
           offerId: latest.id,
-          proposalAcceptedAt: requestTime,
+          proposalAcceptedAt: acceptedAt,
           proposalAcceptedBy: actor.id,
         });
         if (!confirmed) throw notAvailable();
@@ -5984,17 +5994,17 @@ export class JobCardService {
           organizationId: actor.organizationId,
           jobCardId,
           assigneeUserId: job.assignedTo,
-          openedAt: requestTime,
+          openedAt: acceptedAt,
           openedReason: 'PROPOSAL_ACCEPTED',
           openedBy: actor.id,
           assignmentHistoryId: null,
-          acceptanceDueAt: computeAcceptanceDueAt(requestTime, interval.startsAt),
+          acceptanceDueAt: computeAcceptanceDueAt(acceptedAt, interval.startsAt),
           urgentReason: null,
           ackCode: null,
           ackText: null,
           closeImmediately: {
             state: 'ACCEPTED',
-            closedAt: requestTime,
+            closedAt: acceptedAt,
             closedBy: job.assignedTo,
             closeReason: null,
           },
