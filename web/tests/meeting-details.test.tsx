@@ -407,6 +407,23 @@ describe('MeetingDetailsSection post-retry canonical reconciliation', () => {
     expect(container.querySelector('#meeting-actual-at')).toHaveProperty('value', '');
   });
 
+  it('F10: saving a local summary keeps the refreshed not-held time empty', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-26T11:00:00.000Z'));
+    const onSave = vi.fn().mockResolvedValue(details);
+    await renderSection(onSave, 3, { ...details, meetingAt: '2026-11-25T11:00:00.000Z', outcome: 'POSITIVE' });
+    await act(async () => change(container.querySelector('#meeting-summary')!, 'Yerel taslak'));
+    await renderSection(onSave, 4, {
+      ...details, jobCardVersion: 4, outcome: 'FOLLOW_UP_REQUIRED', unsuccessfulReason: 'CUSTOMER_UNREACHABLE',
+    });
+    expect(container.querySelector('#meeting-actual-at')).toHaveProperty('value', '');
+    await act(async () => (container.querySelector('form') as HTMLFormElement).requestSubmit());
+    expect(onSave.mock.calls[0]![0]).toMatchObject({
+      expectedVersion: 4, meetingSummary: 'Yerel taslak', meetingAt: null, nextFollowUpAt: null,
+      outcome: 'FOLLOW_UP_REQUIRED', unsuccessfulReason: 'CUSTOMER_UNREACHABLE',
+    });
+  });
+
   it('F10: an edit reverted to the saved value follows the next refresh', async () => {
     const onSave = vi.fn();
     await renderSection(onSave, 3, details);

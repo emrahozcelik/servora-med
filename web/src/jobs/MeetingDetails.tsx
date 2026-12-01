@@ -73,7 +73,7 @@ type MeetingFormValues = {
 
 function meetingFormValues(details: MeetingDetails): MeetingFormValues {
   return {
-    meetingAt: meetingLocalValue(details.meetingAt),
+    meetingAt: localValue(details.meetingAt),
     outcome: details.outcome ?? '',
     unsuccessfulReason: details.unsuccessfulReason ?? '',
     summary: details.meetingSummary ?? '',
@@ -131,14 +131,27 @@ type MeetingDetailsProps = {
    * then skips its own success note so the result is announced once.
    */
   receiptShownByPage?: () => boolean;
+  conflictNoticeShownByPage?: () => boolean;
 };
 
 export function MeetingDetailsSection(props: MeetingDetailsProps) {
   return <MeetingDetailsForm key={props.details.jobCardId} {...props} />;
 }
 
-function MeetingDetailsForm({ job, details, user, canEdit: canEditOverride, mutationPending, submissionError, onSave, receiptShownByPage }: MeetingDetailsProps) {
-  const [form, setForm] = useState(() => initialForm(meetingFormValues(details)));
+function MeetingDetailsForm({
+  job, details, user, canEdit: canEditOverride, mutationPending, submissionError, onSave,
+  receiptShownByPage, conflictNoticeShownByPage,
+}: MeetingDetailsProps) {
+  const [form, setForm] = useState(() => {
+    const saved = meetingFormValues(details);
+    // Pre-fill only a new result. Reconciliation always uses the recorded time.
+    if (details.meetingAt === null && details.outcome === null && details.meetingSummary === null
+      && details.metContactId === null && details.nextFollowUpAt === null
+      && (details.unsuccessfulReason ?? null) === null) {
+      saved.meetingAt = meetingLocalValue(null);
+    }
+    return initialForm(saved);
+  });
   const { meetingAt, outcome, unsuccessfulReason, summary, metContactId } = form.draft;
   function editFields(fields: Partial<MeetingFormValues>) {
     setForm((current) => {
@@ -254,10 +267,12 @@ function MeetingDetailsForm({ job, details, user, canEdit: canEditOverride, muta
       // the attempt resolved (status-0, retryable, ACTION_IN_PROGRESS and
       // unknown errors are ambiguous — see isAmbiguousMutationError).
       const definitive = isDefinitiveMutationError(caught);
-      if (definitive) resolveAttempt(undefined, caught instanceof ApiError && caught.code === 'VERSION_CONFLICT');
+      const conflict = caught instanceof ApiError && caught.code === 'VERSION_CONFLICT';
+      if (definitive) resolveAttempt(undefined, conflict);
       else setAmbiguous(true);
       setFieldErrors(serverFieldErrors(caught));
-      setError(caught instanceof Error ? caught.message : 'Görüşme sonucu kaydedilemedi.');
+      const pageOwnsConflict = definitive && conflict && conflictNoticeShownByPage?.();
+      setError(pageOwnsConflict ? '' : caught instanceof Error ? caught.message : 'Görüşme sonucu kaydedilemedi.');
     }
   }
 
