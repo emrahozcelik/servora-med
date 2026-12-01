@@ -1666,7 +1666,8 @@ async function executeLifecycleCommand(
 }
 
 export function JobDetailScreen({ jobId, user, onChanged, onCreateFollowUp, onOpenMessaging }: JobDetailScreenProps) {
-  return <JobDetailSessionScreen key={jobId} jobId={jobId} user={user} onChanged={onChanged} onCreateFollowUp={onCreateFollowUp} onOpenMessaging={onOpenMessaging} />;
+  const sessionKey = JSON.stringify([jobId, user.id, user.organizationId, user.role, user.isActive]);
+  return <JobDetailSessionScreen key={sessionKey} jobId={jobId} user={user} onChanged={onChanged} onCreateFollowUp={onCreateFollowUp} onOpenMessaging={onOpenMessaging} />;
 }
 
 type JobDetailScreenProps = {
@@ -1710,8 +1711,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const [changeRequestSignal, setChangeRequestSignal] = useState(0);
   const [scheduleShiftSignal, setScheduleShiftSignal] = useState(0);
   const [scheduleCommittedSignal, setScheduleCommittedSignal] = useState(0);
-  /** UI-FEEDBACK/A: the page notice shows the last meeting save's receipt. */
-  const meetingReceiptOnPageRef = useRef(false);
+  const meetingConflictNoticeRef = useRef<HTMLDivElement>(null);
   const [message, setMessage] = useState('');
   const [messageIsError, setMessageIsError] = useState(false);
   const [committedChildReceipt, setCommittedChildReceipt] = useState<string | null>(null);
@@ -2137,7 +2137,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   }, [jobId, reloadKey]);
 
   useEffect(() => {
-    if (feedbackFocusRequest > 0) feedbackRef.current?.focus();
+    if (feedbackFocusRequest > 0) (meetingConflictNoticeRef.current ?? feedbackRef.current)?.focus();
   }, [feedbackFocusRequest]);
 
   // UI-FEEDBACK/A: a past-start acknowledgement retry that commits but fails
@@ -3155,21 +3155,22 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     mutationEpoch.current += 1;
     setPending(true); setMessage(''); setMessageIsError(false); setMeetingSubmissionError(null);
     updateCommittedStale(null);
-    meetingReceiptOnPageRef.current = false;
+    const receipt = 'Görüşme sonucu kaydedildi.';
     try {
       const meetingDetails = await patchMeetingDetails(operationJobId, input);
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return meetingDetails;
-      let read = await refreshAfterCommit('Görüşme sonucu kaydedildi.');
+      let read = await refreshAfterCommit(receipt);
       if (read === 'access-lost') return meetingDetails;
       if (read === 'inactive') return meetingDetails;
       if (read === 'fresh') {
-        const drain = await drainAfterCommit('Görüşme sonucu kaydedildi.');
+        const drain = await drainAfterCommit(receipt);
         if (drain === 'access-lost') return meetingDetails;
         if (drain === 'inactive') return meetingDetails;
         if (drain === 'stale') read = 'stale';
       }
-      // The page notice now owns this receipt; the section skips its own note.
-      meetingReceiptOnPageRef.current = read === 'stale';
+      setCommittedChildReceipt(receipt);
+      setCommittedChildTone('confirmed');
+      if (read === 'fresh') setMessage(receipt);
       setTimelineKey((value) => value + 1);
       if (read === 'stale') setFeedbackFocusRequest((value) => value + 1);
       onChanged();
@@ -4351,6 +4352,14 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     )
     : undefined;
 
+  const meetingOwnsConflict = committedStale?.kind === 'conflict' && showMeetingResult && editMeeting && !editing;
+  const staleNotice = committedStale ? <CommittedStaleNotice
+    message={committedStale.message}
+    kind={committedStale.kind}
+    reloadPending={pending || realtimeReloadPending}
+    onReload={() => { void reloadCommittedTruth(); }}
+    feedbackRef={meetingOwnsConflict ? meetingConflictNoticeRef : feedbackRef}
+  /> : undefined;
   const recordContent = <>
     {detail.kind === 'SALE' && <SaleDetailsSection details={detail.saleDetails} originPending={saleOriginPending} />}
     {detail.kind === 'SALE' && <SalePairContextPanel
@@ -4392,19 +4401,20 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
             pending={invalidationLocked}
             deadlineExtensionError={deadlineExtensionError}
             onCancel={() => setEditing(false)} onSave={saveGeneralTask} />
-          : showMeetingResult && detail.kind === 'SALES_MEETING' && detail.meetingDetails
-          ? <MeetingDetailsSection
-            job={detail.job}
-            details={detail.meetingDetails}
-            user={user}
-            canEdit={editMeeting}
-            mutationPending={invalidationLocked}
-            submissionError={meetingSubmissionError}
-            onSave={saveMeeting}
-            receiptShownByPage={() => meetingReceiptOnPageRef.current}
-            conflictNoticeShownByPage={() => committedStaleRef.current?.kind === 'conflict'}
-          />
           : null}
+    {showMeetingResult && detail.kind === 'SALES_MEETING' && detail.meetingDetails && <MeetingDetailsSection
+      job={detail.job}
+      details={detail.meetingDetails}
+      user={user}
+      canEdit={editMeeting}
+      hidden={editing}
+      mutationPending={invalidationLocked}
+      submissionError={meetingSubmissionError}
+      onSave={saveMeeting}
+      pageOwnsReceipt
+      conflictNotice={meetingOwnsConflict ? staleNotice : undefined}
+      conflictNoticeShownByPage={() => committedStaleRef.current?.kind === 'conflict'}
+    />}
     <CustomerCompletenessAction job={detail.job} user={user} disabled={invalidationLocked} />
   </>;
 
@@ -4435,13 +4445,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       <button className="secondary-button" type="button" disabled={pending || realtimeReloadPending}
         onClick={() => void reloadStaleTruth()}>{realtimeReloadPending ? 'Yükleniyor…' : 'En güncel bilgileri yükle'}</button>
     </div> : undefined}
-    committedStaleNotice={committedStale ? <CommittedStaleNotice
-      message={committedStale.message}
-      kind={committedStale.kind}
-      reloadPending={pending || realtimeReloadPending}
-      onReload={() => { void reloadCommittedTruth(); }}
-      feedbackRef={feedbackRef}
-    /> : undefined}
+    committedStaleNotice={meetingOwnsConflict ? undefined : staleNotice}
     continuity={detail.kind !== 'SALE' && isManagementUser(user) ? <FollowUpBreadcrumb job={detail.job} /> : undefined}
     submissionLateness={
       detail.job.status === 'IN_PROGRESS' || detail.job.status === 'REVISION_REQUESTED' || isManagementUser(user)

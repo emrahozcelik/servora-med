@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { act } from 'react';
+import { openMeetingDrawer } from './helpers/meeting-drawer';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -27,9 +28,10 @@ function change(element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElem
   element.dispatchEvent(new Event(element instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
 }
 async function settle() { await act(async () => { await Promise.resolve(); }); }
-function renderSection(onSave: (input: never) => Promise<MeetingDetails>, root: Root, container: HTMLDivElement) {
-  return act(async () => root.render(<MeetingDetailsSection job={job} details={details}
+async function renderSection(onSave: (input: never) => Promise<MeetingDetails>, root: Root, container: HTMLDivElement) {
+  await act(async () => root.render(<MeetingDetailsSection job={job} details={details}
     user={user} mutationPending={false} onSave={onSave as never} />));
+  await openMeetingDrawer(container);
 }
 
 describe('MeetingDetailsSection stale error lifecycle', () => {
@@ -91,6 +93,7 @@ describe('MeetingDetailsSection stale error lifecycle', () => {
     await settle();
     expect(container.querySelector('[role="alert"]')).toBeNull();
 
+    await openMeetingDrawer(container);
     change(container.querySelector('#meeting-summary')!, 'Bozuk özet');
     await act(async () => { (container.querySelector('form') as HTMLFormElement).requestSubmit(); });
     await settle();

@@ -457,6 +457,16 @@ async function meetingReconciliationCase(fixture) {
   await loginBrowser(context, fixture.admin);
   await meetingPage.goto(`/jobs/${fixture.meetingJob}`);
   const summary = meetingPage.locator('#meeting-summary');
+  async function openMeetingEditor() {
+    const entry = meetingPage.locator('.meeting-summary-header button');
+    await Promise.race([entry.waitFor(), summary.waitFor()]);
+    if (await entry.isVisible()) {
+      await summary.waitFor({ state: 'hidden' });
+      await entry.click();
+    }
+    await summary.waitFor();
+  }
+  await openMeetingEditor();
   const outcome = meetingPage.locator('#meeting-outcome');
   const reason = meetingPage.locator('#meeting-unsuccessful-reason');
   const time = meetingPage.locator('#meeting-actual-at');
@@ -505,6 +515,7 @@ async function meetingReconciliationCase(fixture) {
     && requests[2].meetingSummary === localSummary, 'corrected explicit PATCH committed on version 2');
   await receipt.waitFor();
 
+  await openMeetingEditor();
   await summary.fill('Sonraki görüşme notu.');
   await save.click();
   await retry.waitFor();
@@ -518,6 +529,7 @@ async function meetingReconciliationCase(fixture) {
     JSON.stringify(requests[3]) === JSON.stringify(requests[4]) && replay.jobCardVersion === 4,
     'same identity, body and expected version; no second version bump');
 
+  await openMeetingEditor();
   await summary.fill('Erişim kaybından önceki kayıt.');
   saved = patchResponse(200);
   await save.click();

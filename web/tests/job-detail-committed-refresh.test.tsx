@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { act } from 'react';
+import { openMeetingDrawer } from './helpers/meeting-drawer';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -649,6 +650,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       throw new Error(`Unexpected request: ${method} ${url}`);
     });
     await renderScreen(card, new FakeRealtimeEventSource(), fetch);
+    await openMeetingDrawer(host);
     const summary = host.querySelector('#meeting-summary') as HTMLTextAreaElement;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(summary, 'Yerel taslak');
@@ -664,6 +666,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     const notice = committedNotice(host);
     expect(notice?.textContent).toContain('Görüşme taslağınız korundu.');
     expect(document.activeElement).toBe(notice);
+    expect(notice?.closest('[role="dialog"]')).toBeTruthy();
 
     await act(async () => buttonByName(notice!, 'Güncel durumu yenile')?.click());
     await settle();
@@ -690,7 +693,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     expect(calls[1]?.clientActionId).not.toBe(calls[0]?.clientActionId);
   });
 
-  it('saveMeeting: keeps the committed receipt out of the child error state and locks the form', async () => {
+  it('saveMeeting: puts the stale receipt on the page and locks the drawer entry', async () => {
     const card = meetingJob();
     let meetingPatches = 0;
     let detailGets = 0;
@@ -723,6 +726,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
 
     // The contact request is satisfied, so the section has no unrelated alert.
     expect(host.querySelectorAll('.meeting-details [role="alert"]')).toHaveLength(0);
+    await openMeetingDrawer(host);
     const summary = host.querySelector('#meeting-summary') as HTMLTextAreaElement;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')
@@ -749,12 +753,9 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       .filter((region) => region.textContent?.includes('Görüşme sonucu kaydedildi.'))).toHaveLength(1);
     expect(styles).not.toMatch(/\.meeting-details > \.detail-feedback \{[^}]*display: none/);
 
-    // The stale record locks the section: the save control is disabled and no
-    // validation or contact alert appears while the notice is up.
-    const staleSave = host.querySelector<HTMLButtonElement>('.meeting-result-form button[type="submit"]')!;
-    expect(staleSave).not.toBeNull();
-    expect(staleSave.textContent).toBe('Kaydediliyor…');
-    expect(staleSave.disabled).toBe(true);
+    // A committed write dismisses the form. Only a canonical read unlocks the entry.
+    expect(host.querySelector('.meeting-result-form')).toBeNull();
+    expect(buttonByName(host, 'Görüşme sonucunu düzenle')).toHaveProperty('disabled', true);
     expect(host.querySelectorAll('.meeting-details [role="alert"]')).toHaveLength(0);
     expect(host.textContent).not.toContain('İlgili kişiler yüklenemedi');
 
@@ -764,6 +765,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     });
 
     expect(committedNotice(host)).toBeNull();
+    await openMeetingDrawer(host);
     const enabledSave = buttonByName(host, 'Görüşme sonucunu kaydet') as HTMLButtonElement;
     expect(enabledSave).not.toBeNull();
     expect(enabledSave.disabled).toBe(false);
@@ -788,7 +790,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     expect(host.querySelector('.meeting-details #meeting-summary-error')?.textContent)
       .toBe('Görüşme özeti en fazla 4.000 karakter olabilir.');
     expect(host.textContent).not.toContain('İlgili kişiler yüklenemedi');
-    expect(host.querySelector('.meeting-details > .detail-feedback')?.textContent)
+    expect(host.querySelector('.meeting-result-drawer .detail-feedback')?.textContent)
       .toContain('Görüşme sonucunu kaydetmeden önce işaretli alanı düzeltin.');
   });
 
@@ -944,6 +946,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     });
     await renderScreen(card, new FakeRealtimeEventSource(), fetch);
 
+    await openMeetingDrawer(host);
     const summary = host.querySelector('#meeting-summary') as HTMLTextAreaElement;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')

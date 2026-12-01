@@ -14,7 +14,7 @@ import { preview } from 'vite';
 const root = resolve(process.env.F10_WEB_ROOT ?? fileURLToPath(new URL('../', import.meta.url)));
 const evidence = resolve(process.env.F10_EVIDENCE_DIR ?? '.ui-evidence/f10-meeting-refresh');
 const profile = process.env.F10_PROFILE ?? 'final';
-assert(['main', 'pre-recon', 'final'].includes(profile));
+assert(['main', 'pre-recon', 'final', 'drawer-base', 'drawer'].includes(profile));
 const source = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
 
 const jobId = '11111111-1111-4111-8111-111111111111';
@@ -72,6 +72,8 @@ const matrix = [
   { name: 'text-200', width: 1280, height: 900, text: 200 },
   { name: 'reflow-400', width: 320, height: 225, touch: true },
 ];
+const drawerMatrix = [...matrix, { name: 'reduced-motion', width: 390, height: 844, touch: true, motion: 'reduce' }];
+const drawerProfile = profile === 'drawer-base' || profile === 'drawer';
 const standard = matrix.filter(({ name }) => ['phone-390', 'desktop'].includes(name));
 const measurements = [];
 
@@ -87,7 +89,8 @@ let browser;
 async function openCase(label, size, role = 'STAFF') {
   const page = await browser.newPage({
     viewport: { width: size.width, height: size.height }, hasTouch: !!size.touch,
-    locale: 'tr-TR', timezoneId: 'Europe/Istanbul', reducedMotion: 'reduce', serviceWorkers: 'block',
+    locale: 'tr-TR', timezoneId: 'Europe/Istanbul',
+    reducedMotion: size.motion ?? (drawerProfile ? 'no-preference' : 'reduce'), serviceWorkers: 'block',
   });
   await page.clock.setFixedTime(new Date(clock));
   const actor = {
@@ -101,6 +104,8 @@ async function openCase(label, size, role = 'STAFF') {
   const writes = [];
   let current = { ...original };
   let patch = () => { throw new Error('Unexpected meeting PATCH'); };
+  let createContact = () => { throw new Error('Unexpected contact POST'); };
+  const customerState = { ...customer };
   let readFailures = 0;
   let detailReads = 0;
   page.on('pageerror', error => failures.push(error.message));
@@ -114,6 +119,9 @@ async function openCase(label, size, role = 'STAFF') {
       const body = request.postDataJSON();
       writes.push(body);
       return patch({ route, send, body, count: writes.length });
+    }
+    if (method === 'POST' && path === '/api/customers/' + customerId + '/enrichment/contacts') {
+      return createContact({ send, body: request.postDataJSON(), customerState });
     }
     if (method === 'POST' && path === '/api/notifications/read-by-entity') return send({ markedCount: 0 });
     if (method === 'GET') {
@@ -137,9 +145,9 @@ async function openCase(label, size, role = 'STAFF') {
         plannedContact: null, metContact: null, activeSale: null,
       });
       if (path === jobPath + '/submission-lateness') return send({ open: null });
-      if (path === '/api/customers/' + customerId) return send(customer);
+      if (path === '/api/customers/' + customerId) return send(customerState);
       if (path === '/api/customers/' + customerId + '/enrichment') {
-        return send({ canEnrich: false, canCreateContact: false });
+        return send({ canEnrich: drawerProfile && role === 'STAFF', canCreateContact: drawerProfile && role === 'STAFF' });
       }
       if (path === '/api/notifications/unread-count') return send({ unreadCount: 0 });
       if (path === '/api/web-push/status') return send({ enabled: false, subscribed: false, vapidPublicKey: null });
@@ -157,13 +165,16 @@ async function openCase(label, size, role = 'STAFF') {
   const summary = form.locator('#meeting-summary');
   const outcome = form.locator('#meeting-outcome');
   const save = form.locator('button[type="submit"]');
-  await summary.waitFor();
+  const entry = page.locator('.meeting-summary-header button');
+  if (profile === 'drawer') await entry.waitFor();
+  else await summary.waitFor();
   await page.getByText('Erişilebilir satış kaydı bulunmuyor.', { exact: true }).waitFor();
   await page.evaluate(() => document.fonts.ready);
   if (size.text) await page.addStyleTag({ content: `html { font-size: ${size.text}% !important; }` });
 
   return {
-    page, form, summary, outcome, save, writes,
+    page, form, summary, outcome, save, writes, entry,
+    handleContact: handler => { createContact = handler; },
     reads: () => detailReads,
     nextReadFails: count => { readFailures = count; },
     handlePatch: handler => { patch = handler; },
@@ -178,16 +189,28 @@ async function openCase(label, size, role = 'STAFF') {
       await target.evaluate(el => el.scrollIntoView({ block: 'center' }));
       const geometry = await page.evaluate(() => {
         const form = document.querySelector('.meeting-result-form');
+        const drawer = document.querySelector('.meeting-result-drawer .form-drawer');
+        const panel = drawer?.getBoundingClientRect();
         return {
           documentWidth: document.documentElement.scrollWidth, viewportWidth: innerWidth,
           formWidth: form?.clientWidth, formScrollWidth: form?.scrollWidth,
+          drawerWidth: drawer?.clientWidth, drawerScrollWidth: drawer?.scrollWidth,
+          drawerTop: panel?.top, drawerBottom: panel?.bottom, viewportHeight: innerHeight,
         };
       });
       assert(geometry.documentWidth <= geometry.viewportWidth + 1, JSON.stringify(geometry));
-      assert(geometry.formScrollWidth <= geometry.formWidth + 1, JSON.stringify(geometry));
+      if (geometry.formWidth !== undefined) {
+        assert(geometry.formScrollWidth <= geometry.formWidth + 1, JSON.stringify(geometry));
+      }
+      if (geometry.drawerWidth !== undefined) {
+        assert(geometry.drawerScrollWidth <= geometry.drawerWidth + 1, JSON.stringify(geometry));
+        assert(geometry.drawerTop >= -1 && geometry.drawerBottom <= geometry.viewportHeight + 1, JSON.stringify(geometry));
+      }
       const box = await target.boundingBox();
       assert(box);
-      if (touchTarget) assert(box.height >= 44 && box.width >= 44, JSON.stringify(box));
+      if (touchTarget && profile !== 'drawer-base') {
+        assert(box.height >= 44 && box.width >= 44, JSON.stringify(box));
+      }
       if (touchTarget) {
         const unobscured = await target.evaluate((el) => {
           const rect = el.getBoundingClientRect();
@@ -371,24 +394,203 @@ async function conflictCase(size) {
   await f.close();
 }
 
+async function drawerMatrixCase(size, role = 'STAFF') {
+  const f = await openCase('drawer-' + role.toLowerCase(), size, role);
+  const { page } = f;
+  const resultHeading = page.getByRole('heading', { name: 'Görüşme sonucu', exact: true }).first();
+  await f.capture('page', resultHeading);
+  if (profile === 'drawer') {
+    assert.equal(await f.form.count(), 0);
+    await f.entry.click();
+  }
+  const time = f.form.locator('#meeting-actual-at');
+  await f.form.waitFor();
+  await f.capture('fields', time, { touchTarget: true });
+
+  await f.outcome.selectOption('FOLLOW_UP_REQUIRED');
+  await page.locator('#meeting-unsuccessful-reason').selectOption('CUSTOMER_UNREACHABLE');
+  if (await time.evaluate(el => el instanceof HTMLButtonElement)) {
+    await time.click();
+    const wheel = page.locator('[data-servora-wheel-sheet="true"]');
+    await f.capture('wheel', wheel.getByRole('button', { name: 'Tamam', exact: true }), { touchTarget: true });
+    await page.keyboard.press('Escape');
+    await wheel.waitFor({ state: 'hidden' });
+    assert(await time.evaluate(el => el === document.activeElement));
+    assert(await f.form.isVisible());
+  }
+  await f.capture('actions', f.save, { touchTarget: true });
+  if (profile === 'drawer') {
+    const preview = page.getByRole('heading', { name: 'İşlem sonucu', exact: true });
+    assert(await preview.isVisible());
+    await f.form.getByRole('button', { name: 'Vazgeç', exact: true }).click();
+    assert(await f.entry.evaluate(el => el === document.activeElement));
+  }
+  await f.close();
+}
+
+async function drawerSafetyCase(size) {
+  const f = await openCase('drawer-safety', size);
+  const { page } = f;
+  const drawer = page.locator('.meeting-result-drawer .form-drawer');
+  const close = drawer.getByRole('button', { name: 'Formu kapat', exact: true });
+  const discard = drawer.getByRole('button', { name: 'Vazgeç', exact: true });
+  const retry = drawer.getByRole('button', { name: 'Özgün isteği tekrar dene', exact: true });
+  const backdrop = page.locator('.meeting-result-drawer .form-drawer-backdrop');
+  const name = drawer.locator('#meeting-new-contact-name');
+  async function assertPendingLock() {
+    for (const button of [close, backdrop, discard]) assert(await button.isDisabled());
+    for (const key of ['Escape', 'Tab', 'Shift+Tab']) {
+      await page.keyboard.press(key);
+      assert(await drawer.evaluate(el => el === document.activeElement));
+    }
+  }
+  await f.entry.click();
+  assert(await close.evaluate(el => el === document.activeElement));
+  await page.keyboard.press('Shift+Tab');
+  assert(await f.save.evaluate(el => el === document.activeElement));
+  await page.keyboard.press('Tab');
+  assert(await close.evaluate(el => el === document.activeElement));
+  const add = drawer.getByRole('button', { name: 'Yeni ilgili kişi ekle', exact: true });
+  await add.click();
+  assert(await name.evaluate(el => el === document.activeElement));
+  const cancelContact = drawer.getByRole('button', { name: 'Kişi eklemeyi iptal et', exact: true });
+  await cancelContact.focus();
+  await page.keyboard.press('Enter');
+  assert(await add.evaluate(el => el === document.activeElement));
+  await add.click();
+  const fields = [
+    [name, 'Yeni Doktor'],
+    [drawer.locator('#meeting-new-contact-title'), 'Ortodontist'],
+    [drawer.locator('#meeting-new-contact-phone'), '5551234567'],
+    [drawer.locator('#meeting-new-contact-email'), 'new@example.test'],
+  ];
+  for (const [field, value] of fields) await field.fill(value);
+  const entered = await Promise.all(fields.map(([field]) => field.inputValue()));
+  await close.click();
+  await f.entry.click();
+  assert.deepEqual(await Promise.all(fields.map(([field]) => field.inputValue())), entered);
+  let finishContact;
+  const contactPending = new Promise(resolve => { finishContact = resolve; });
+  const contact = {
+    id: '99999999-9999-4999-8999-999999999999', customerId, organizationId,
+    name: 'Yeni Doktor', title: 'Ortodontist', phone: '+905551234567', email: 'new@example.test',
+    isActive: true, isPrimary: false, version: 1, hasOperationHistory: false,
+  };
+  f.handleContact(async ({ send, body, customerState }) => {
+    assert.equal(body.name, contact.name);
+    await contactPending;
+    Object.assign(customerState, { version: 2, contacts: [contact] });
+    return send({ customer: customerState, contact }, 201);
+  });
+  await name.press('Enter');
+  const adding = drawer.getByRole('button', { name: 'Ekleniyor…', exact: true });
+  await adding.waitFor();
+  await assertPendingLock();
+  await f.capture('contact-pending', adding);
+  finishContact();
+  await name.waitFor({ state: 'hidden' });
+  const picker = drawer.locator('#meeting-met-contact');
+  await page.waitForFunction(() => document.activeElement?.id === 'meeting-met-contact');
+  assert.equal(await picker.inputValue(), contact.id);
+  await f.capture('contact-added', picker, { touchTarget: true });
+
+  await f.summary.fill('x'.repeat(4001));
+  await f.save.click();
+  const alert = drawer.locator('.detail-feedback-error');
+  await f.capture('validation', alert);
+  assert(await alert.evaluate(el => el === document.activeElement));
+  assert.equal(f.writes.length, 0);
+  await f.summary.fill(localSummary);
+  let finishWrite;
+  const meetingPending = new Promise(resolve => { finishWrite = resolve; });
+  f.handlePatch(async ({ route, send, body, count }) => {
+    if (count === 1) {
+      await meetingPending;
+      return route.abort('failed');
+    }
+    if (count === 2) return send({ code: 'VALIDATION_ERROR', error: validationMessage }, 400);
+    if (count === 3) {
+      f.update({ jobCardVersion: 5, meetingAt: null, outcome: 'FOLLOW_UP_REQUIRED',
+        unsuccessfulReason: 'CUSTOMER_UNREACHABLE', meetingSummary: serverSummary });
+      f.nextReadFails(1);
+      return send({ code: 'VERSION_CONFLICT', error: 'Kart güncellendi.' }, 409);
+    }
+    assert.equal(count, 4);
+    const { expectedVersion, clientActionId, ...updates } = body;
+    assert.equal(expectedVersion, 5);
+    assert.equal(updates.meetingAt, null);
+    f.update({ ...updates, metContact: { id: contact.id, name: contact.name, title: contact.title },
+      jobCardVersion: 6 });
+    return send(f.current());
+  });
+  await f.save.click();
+  const saving = drawer.getByRole('button', { name: 'Kaydediliyor…', exact: true });
+  await saving.waitFor();
+  await assertPendingLock();
+  await f.capture('save-pending', saving);
+  finishWrite();
+  await retry.waitFor();
+  assert(await discard.isDisabled());
+  await f.capture('unknown', retry, { touchTarget: true });
+  await close.click();
+  assert(await f.entry.evaluate(el => el === document.activeElement));
+  await f.entry.click();
+  assert.equal(await f.summary.inputValue(), localSummary);
+  f.update({ jobCardVersion: 4, meetingAt: updatedTime, outcome: 'NO_DECISION', meetingSummary: serverSummary });
+  await f.refresh();
+  await retry.click();
+  await retry.waitFor({ state: 'hidden' });
+  await alert.waitFor();
+  assert.deepEqual(f.writes[0], f.writes[1]);
+  assert.equal(await f.summary.inputValue(), localSummary);
+  assert.equal(await f.outcome.inputValue(), 'NO_DECISION');
+  await f.capture('recon-b', alert);
+  await f.save.click();
+  const reload = drawer.getByRole('button', { name: 'Güncel durumu yenile', exact: true });
+  await reload.waitFor();
+  assert(await reload.locator('..').evaluate(el => el === document.activeElement));
+  await f.capture('conflict-read', reload, { touchTarget: true });
+  await reload.press('Enter');
+  await reload.waitFor({ state: 'hidden' });
+  assert.equal(f.writes.length, 3);
+  assert.equal(await f.summary.inputValue(), localSummary);
+  await f.save.click();
+  await drawer.waitFor({ state: 'hidden' });
+  const receipt = page.getByRole('status').filter({ hasText: 'Görüşme sonucu kaydedildi.' });
+  await receipt.waitFor();
+  assert.equal(await receipt.count(), 1);
+  assert.equal(await receipt.locator('xpath=ancestor::*[@role="dialog"]').count(), 0);
+  await f.capture('page-receipt', receipt);
+  await f.close();
+}
+
 try {
   browser = await chromium.launch({
     headless: true, executablePath: process.env.F10_BROWSER_EXECUTABLE || undefined,
   });
-  if (profile !== 'pre-recon') {
-    for (const size of matrix) await refreshCase(size);
-  }
-  if (profile !== 'main') {
-    for (const size of standard) await reconCase(size);
-  }
-  if (profile === 'final') {
-    for (const size of standard) await conflictCase(size);
-    await reconCase(standard[0], 'MANAGER');
-    await reconCase(standard[1], 'ADMIN');
+  if (drawerProfile) {
+    for (const size of drawerMatrix) await drawerMatrixCase(size);
+    if (profile === 'drawer') {
+      await drawerSafetyCase(standard[0]);
+      await drawerMatrixCase(standard[0], 'MANAGER');
+      await drawerMatrixCase(standard[1], 'ADMIN');
+    }
+  } else {
+    if (profile !== 'pre-recon') {
+      for (const size of matrix) await refreshCase(size);
+    }
+    if (profile !== 'main') {
+      for (const size of standard) await reconCase(size);
+    }
+    if (profile === 'final') {
+      for (const size of standard) await conflictCase(size);
+      await reconCase(standard[0], 'MANAGER');
+      await reconCase(standard[1], 'ADMIN');
+    }
   }
   await writeFile(resolve(evidence, 'measurements.json'), JSON.stringify({
     source, profile, browser: browser.version(), role: 'see measurements',
-    locale: 'tr-TR', timezone: 'Europe/Istanbul', clock, reducedMotion: true,
+    locale: 'tr-TR', timezone: 'Europe/Istanbul', clock, reducedMotion: drawerProfile ? 'separate matrix case' : true,
     zoomMethod: '1280x900 at 400% represented by 320x225 CSS pixels',
     textMethod: 'root font-size set to 200%',
     boundary: 'Built AppShell and JobDetail; local synthetic HTTP; online event drives real refresh with SSE disabled',

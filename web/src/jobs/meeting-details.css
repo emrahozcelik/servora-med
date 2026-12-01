@@ -1,0 +1,81 @@
+.meeting-summary-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.meeting-summary-header h2 {
+  margin: 0;
+}
+
+.meeting-summary-header button {
+  min-height: var(--control-height);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.meeting-result-drawer .form-drawer {
+  min-width: 0;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+.meeting-result-drawer .form-drawer-body {
+  min-width: 0;
+}
+
+.meeting-result-context {
+  display: grid;
+  gap: 0.125rem;
+  margin-bottom: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.meeting-result-context span {
+  color: var(--muted);
+}
+
+.meeting-details .meeting-result-drawer .detail-summary {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.75rem 1rem;
+}
+
+.meeting-result-drawer :is(button, summary, select, input:not([tabindex="-1"])) {
+  min-height: var(--control-height);
+  max-width: 100%;
+}
+
+.meeting-result-drawer .form-drawer-backdrop,
+.meeting-result-drawer .wheel-sheet-backdrop {
+  min-height: 0;
+}
+
+.meeting-result-preview {
+  border-top: 1px solid var(--rule);
+  padding-top: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.meeting-result-preview h3 {
+  font-size: 1rem;
+  margin: 0;
+}
+
+.meeting-result-preview p {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.meeting-result-actions {
+  margin-top: 1rem;
+}
+
+.meeting-result-drawer .meeting-result-actions button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
