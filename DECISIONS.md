@@ -4248,3 +4248,36 @@ refresh hints. The integrity-protected keyset cursor keeps the original
 server evaluation for up to 15 minutes. New writes can move rows between
 pages. A client refresh starts a new evaluation. No command, migration,
 worker, reminder, lifecycle state, UI route or deployment is introduced by A.
+
+## PROD-001 — OPNEX product name
+
+- **Date:** 2026-12-01
+- **Status:** Accepted by the product owner
+- **Scope:** Product and platform name in documentation; vision reference
+
+### Decision
+
+The product formerly called Servora-Med is named **OPNEX**.
+
+- OPNEX is the platform and product name. End users keep seeing the
+  installation's white-label identity (today **Dünya Dental**) in the
+  interface, document titles and PWA. This decision changes no UI text.
+- Current owner documents (AGENTS.md, PRODUCT.md, DESIGN.md) use the new name.
+  Historical plans, evidence and decision records keep the name they were
+  written with; Servora-Med and OPNEX refer to the same product.
+- Technical identifiers that contain `servora` (repository, npm packages,
+  databases such as `servora_med_*`, `SERVORA_*` environment variables, ops and
+  systemd paths, `Servora*` component and `servora-` CSS names) are unchanged.
+  Renaming them affects the production deployment chain and needs a separate
+  migration plan and approval.
+- The [OPNEX vision reference](docs/product/opnex-vision.md) (2026-12-01)
+  records the long-term positioning as connected operations across CRM, ERP
+  capabilities, workforce and workflows. It is strategy context, not scope:
+  PRODUCT_REQUIREMENTS.md, AGENTS.md §0 and §13 and MOD-001 still own the
+  product scope and module boundaries. Widening the scope beyond medical and
+  dental B2B operations needs its own decision.
+
+### Consequences
+
+- New documents use OPNEX. Agents do not bulk-rename historical documents or
+  technical identifiers.

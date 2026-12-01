@@ -1,15 +1,15 @@
 ---
-name: Servora-Med
+name: OPNEX
 description: Reliable, simple, and orderly product UI for mobile field action and desktop operational oversight.
 ---
 
-# Design System: Servora-Med
+# Design System: OPNEX
 
 ## Overview
 
 **Creative North Star: "The Clear Field Ledger"**
 
-Servora-Med (platform name; rendered to end users under the white-label **Dünya Dental** identity) should feel like a carefully maintained field ledger translated into a modern product interface. Information is calm, structured, and immediately trustworthy. The surface gives staff enough guidance to act quickly on a phone while preserving the density managers need to oversee work on a desktop.
+OPNEX (platform name, formerly Servora-Med; rendered to end users under the installation's white-label identity, currently **Dünya Dental**; DECISIONS.md PROD-001) should feel like a carefully maintained field ledger translated into a modern product interface. Information is calm, structured, and immediately trustworthy. The surface gives staff enough guidance to act quickly on a phone while preserving the density managers need to oversee work on a desktop.
 
 The physical scene is a field employee using a phone in a bright clinic corridor and a manager scanning approvals on a desktop during a busy workday. This requires a light-first, high-contrast system with restrained color, readable controls, visible focus, and no dependence on subtle translucency. Dark mode is not assumed; it can be designed later from measured need.
 
