@@ -130,40 +130,113 @@ owned components, status vocabulary and feedback semantics in this document.
 Modules use this shared language to build the workflow they need; they do not
 copy one fixed template.
 
-- **Dashboard (Genel Bakış and operational overviews).** An operations center
-  for decisions, not a passive chart wall. Lead with what needs attention now
-  and its count. Every attention item links to the screen where it is
-  resolved. Metrics state their period and source; no fake hero metrics. An
-  optional module dashboard is never the only path to core work.
-- **List or queue.** Server-owned order, counts and filters with visible
-  counts. One row per subject, showing status and the facts needed to choose
-  the next item, with one entry to the canonical detail. Loading, true empty,
-  error and stale states are distinct. Mobile uses single-column cards in
-  server order without horizontal task scrolling.
-- **Detail.** Status-first header, then lifecycle guidance, responsibility,
-  requirements, records, notes and history (the detail-first order under Job
-  lifecycle guidance). Actions sit in the section they affect. Related records
-  are links, not copies.
-- **Form or decision.** Follows the decision form rules below.
+**Dashboard (Genel Bakış and operational overviews).** An operations center
+for decisions, not a passive chart wall. The visual tone stays calm; the
+action path stays strong.
+
+- Order content by the viewer's role and need: what needs attention now and
+  its count, the way into acting on it, then today's and upcoming work and
+  workload, then performance and trends. A module, role or business need can
+  drop or reorder sections; it does not invent sections without data.
+- A summarized count uses the same scope, filters and permission boundary as
+  the list or queue it summarizes. Selecting it opens that screen with the
+  same scope and filters where the target supports them.
+- Not loaded, failed, stale and a true zero are visibly different states. A
+  missing value is never shown as 0.
+- Counts and previews never reveal records the viewer cannot open.
+- Metrics state their period and source; no fake hero metrics. An optional
+  module dashboard is never the only path to core work.
+
+**Standard list and operational queue.** Both use server-owned results and
+counts, distinct loading, true empty, error and stale states, one row per
+subject with one entry to the canonical detail, and mobile single-column cards
+without horizontal task scrolling. They differ in purpose:
+
+| | Standard list | Operational queue |
+| --- | --- | --- |
+| Purpose | Find and inspect records (customers, products, staff, jobs). | Resolve the records that need intervention. |
+| Order | Search, filters and the sort options the screen offers. | The owning domain's accepted priority policy, for example JOB-015/JOB-016 for the intervention queue. The user does not re-sort it. |
+| Row facts | Identity and the facts needed to recognize the record. | Status, risk or urgency, the relevant boundary or waiting age, and the source of the case. |
+
+A queue's ordering policy belongs to its owning decision. It is not a default
+for other lists, and a new queue gets its own accepted policy.
+
+**Detail.** Shared visual language, domain-specific information hierarchy.
+Every detail screen leads with the record's current state and the facts that
+matter most for its domain, keeps actions in the section they affect, and
+links related records instead of copying them.
+
+- The JobCard detail keeps its accepted order (UI-005 and Job lifecycle
+  guidance below): header and status, lifecycle guidance, responsibility, then
+  requirements, records, notes and history. Other record types do not copy this
+  order.
+- Other details choose their own order from their domain. For example, a
+  customer detail leads with identity, responsible staff and relationship
+  history; a staff detail with working status, responsibilities and planning;
+  a product detail with the informational catalog facts that DOM-004 allows.
+  A future module defines its own hierarchy when its scope is accepted.
+
+**Form or decision.** Follows the decision form rules below.
+
+### Connected records
+
+Connected navigation also governs how one module shows another module's data.
+
+- Link to the canonical record and keep its identity, the owning module's
+  permission check and the return context. A screen that shows another
+  module's facts reads them through that module's contract.
+- Do not copy another module's data into a second source of truth. A summary
+  on a connected screen is a read of the owner, not a new record.
+- Show only what the viewer may read. A disabled module or a denied record is
+  omitted or explained, not revealed through counts or labels.
+- Carry the context forward so the user does not search for it again. For
+  example, a customer detail can show visits, sales and linked jobs the viewer
+  may read, and a new visit planned from there starts with that customer.
 
 ### Decision forms
 
-- Keep simple direct actions direct. `ReasonDialog` stays the surface for a
-  single command that only needs a reason or confirmation.
-- When the user must choose among meaningful alternatives, enter conditional
-  input or review consequences, use the owned `ResponsiveFormDrawer`. The form
-  shows a context summary, native decision selection, only the selected
-  decision's fields, an `İşlem sonucu` preview of what changes and what stays,
-  and one primary submit next to `Vazgeç`. An existing dedicated page form
-  (for example follow-up creation) keeps its surface and adopts the same
-  content order.
-- Build on `ResponsiveFormDrawer`, the existing form controls,
-  `WheelDateTimeField` and feedback components. Do not add a generic decision
-  form framework until a concrete producer and consumer need is shown.
-- The outcome preview is truthful: it comes from server rules, or it is
-  labelled as an estimate. It never claims an effect the command does not
-  perform. Workflow stages stay separate: recording a meeting outcome does not
-  create the follow-up job. The follow-up plan is proposed when the job is
+Pick the surface by the decision's shape:
+
+| Need | Surface |
+| --- | --- |
+| Simple direct action | The existing button or command. |
+| Short confirmation without input | `CompactConfirmationAction` |
+| One command that needs a reason | `ReasonDialog` |
+| One command whose consequences must be confirmed | `ConfirmationAction` |
+| Alternatives, conditional fields or a broad consequence review | `ResponsiveFormDrawer` |
+| An existing dedicated form page (for example follow-up creation) | Keep the page; adopt the content order below. |
+
+Accepted workflow surfaces such as `JobWorkflowDialog` keep their behavior.
+This table does not move an accepted surface; a change needs its own slice and
+evidence.
+
+A `ResponsiveFormDrawer` decision shows a context summary, native decision
+selection, only the selected decision's fields, an `İşlem sonucu` preview of
+what changes and what stays, and one primary submit next to `Vazgeç`. Build on
+it, the existing form controls, `WheelDateTimeField` and feedback components.
+Do not add a generic decision form framework until a concrete producer and
+consumer need is shown.
+
+Every decision surface follows these rules. Domain rules (for example
+JOB-014's request dispositions) stay with their owning decisions.
+
+- A recommendation is not a command. A suggested option is never applied
+  automatically, and a destructive option is never preselected.
+- A preview is not a receipt. The preview comes from server rules or is
+  labelled as an estimate, and never claims an effect the command does not
+  perform. Only the server's confirmed result is shown as done.
+- When server data changes while the form is open, keep the user's valid
+  input and ask for a renewed review if the decision may no longer be valid.
+  Do not switch the decision automatically.
+- On a version conflict, keep the valid input, show the fresh state and ask
+  the user to review it. Do not retry or retarget the write automatically.
+- Pending, definitive error, conflict, unknown write outcome, success with a
+  stale read and loss of access after commit are distinct states. An unknown
+  outcome is never resent automatically.
+- Confirmed success, neutral acknowledgement or rejection, warning and error
+  use distinct text, icon and semantic color.
+- Workflow stages stay separate. For example, recording a meeting outcome does
+  not create the follow-up job: the follow-up plan is proposed when the job is
   submitted for review and created on manager approval (JOB-008).
 
 ### Outcome preview rollout candidates
@@ -329,7 +402,7 @@ A notification `showProgress` bar represents the remaining auto-close duration o
 
 ### Popconfirm and confirmation dialogs
 
-Use `CompactConfirmationAction` / Popconfirm for short, low-complexity confirmations that need no additional input. Use `ConfirmationAction` or `ReasonDialog` when the user must review consequences, enter a reason, resolve conflicts, or confirm an irreversible/destructive workflow. Never combine `window.confirm` or `window.prompt` with the Servora interaction system.
+Use `CompactConfirmationAction` / Popconfirm for short, low-complexity confirmations that need no additional input. Use `ReasonDialog` for a single command that needs a reason, and `ConfirmationAction` for a single command whose consequences, conflicts or irreversible/destructive effect must be confirmed. A decision among alternatives, with conditional fields or a broad consequence review, uses `ResponsiveFormDrawer` (see Decision forms under Screen principles). Never combine `window.confirm` or `window.prompt` with the Servora interaction system.
 
 ### Notifications
 

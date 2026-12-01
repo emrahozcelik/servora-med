@@ -356,10 +356,29 @@ owns the rules.
   They are not a reason to redesign an accepted screen, and a change made in
   their name must not regress accepted behavior or evidence without explicit
   owner approval.
-- A decision form that needs alternatives, conditional input or a consequence
-  review uses the owned `ResponsiveFormDrawer` with a truthful `İşlem sonucu`
-  preview. Simple direct actions stay direct, and `ReasonDialog` stays the
-  single-reason surface.
+- Decision surfaces are chosen by the decision's shape: a direct action stays
+  a button, a short confirmation uses `CompactConfirmationAction`, a single
+  reason uses `ReasonDialog`, a single consequence confirmation uses
+  `ConfirmationAction`, and alternatives, conditional fields or a broad
+  consequence review use the owned `ResponsiveFormDrawer` with a truthful
+  `İşlem sonucu` preview. Existing dedicated form pages and accepted workflow
+  surfaces such as `JobWorkflowDialog` keep their surface.
+- Every decision surface follows the general safety rules in DESIGN.md: a
+  recommendation is never applied automatically, a destructive option is never
+  preselected, a preview is not a receipt, valid input survives refresh and
+  conflict, unknown write outcomes are never resent automatically, and
+  success, neutral, warning and error stay semantically distinct. Domain rules
+  such as JOB-014 stay with their owning decisions.
+- A standard list and an operational queue are different screen types. A
+  queue's ordering policy (for example JOB-015/JOB-016) belongs to its owning
+  decision and is not a default for other lists.
+- Detail screens share the visual language but use a domain-specific
+  information hierarchy. The JobCard order from UI-005 stays as accepted and is
+  not copied to other record types.
+- Dashboard counts match the scope and permissions of the screen they open,
+  and not loaded, failed, stale and true zero stay distinct. Connected screens
+  link to canonical records and never copy another module's data into a second
+  source of truth.
 - No generic decision form framework is introduced. The pattern grows through
   the existing drawer, form controls and feedback components.
 - The first outcome-preview rollout candidates are the calendar job plan edit
@@ -369,7 +388,9 @@ owns the rules.
 ### Consequences
 
 - UI work reads the DESIGN.md section together with UI-001, PRODUCT.md and the
-  applicable feature gate. Reviews may cite a principle as a finding, but the
+  applicable feature gate; AGENTS.md §15 lists UI-007 in the UI reading set.
+  UI-007 alone does not authorize redesigning an accepted screen or opening
+  new development scope. Reviews may cite a principle as a finding, but the
   principle does not override an accepted feature contract.
 - Workflow stages remain those of the owning domain decisions. For example,
   recording a meeting outcome and creating its follow-up job stay separate

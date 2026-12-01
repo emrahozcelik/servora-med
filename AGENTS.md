@@ -438,9 +438,11 @@ unapproved interpretation. Reconcile through an authorized decision and then
 update the owning document and verification.
 
 For **every UI, UX, interaction, responsive, or accessibility task**, read
-`DECISIONS.md` UI-001, `DESIGN.md`, and `PRODUCT.md` together with the applicable
-workflow/acceptance criteria before implementation or review. UI-001 owns design
-skill precedence and accessibility completion requirements.
+`DECISIONS.md` UI-001 and UI-007, `DESIGN.md`, and `PRODUCT.md` together with the
+applicable workflow/acceptance criteria before implementation or review. UI-001
+owns design skill precedence and accessibility completion requirements. UI-007
+alone does not authorize redesigning an accepted screen or opening new
+development scope.
 
 For Connected Workflows / RESCUE / UI-FEEDBACK UI work, also read the required
 [Connected Workflows UI/UX acceptance gate](docs/features/connected-workflows-ui-acceptance.md)
