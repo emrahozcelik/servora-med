@@ -1,6 +1,7 @@
 # RESCUE-005/C — 01 C2 nedensel kanıt matrisi
 
-**Kaynak:** `dab1ebe`. Satır kanıtları ve 24 yolun tamamı
+**Kaynak:** `dab1ebe`; sunucu kaynakları inceleme tabanı `8aec9c1` ile aynı.
+Satır kanıtları ve 24 yolun tamamı
 [01a-producer-evidence-raw.md](01a-producer-evidence-raw.md) içindedir (P01–P24).
 Bu belge, yönetici müdahalesi açısından anlamlı yolları özetler.
 
@@ -31,7 +32,7 @@ Bu belge, yönetici müdahalesi açısından anlamlı yolları özetler.
 | P03–P07 | Satış onayı teslimatı, takip ziyareti, onayla takip | Yok (yeni iş) | — | 049 intent / receipt | Yeni işte ilk teklif | `JOB_CREATED {sourceJobCardId}` vb. | Uygulanamaz | Uygun değil (rutin ilk teklif) |
 | P01–P02 | Rutin oluşturma | Yok | — | Receipt | `CREATE` teklifi | `OFFER_OPENED` | Uygulanamaz | Uygun değil |
 | — | UNACCEPTED_PAST_START'tan yeniden teklif veya aynı zamanla yeniden atama | Türetilmiş durum, kalıcı kaynak yok | — | — | `START_PASSED` acil teklif, zorunlu ack | Teklifte `ack_code/ack_text` | Kaynak kalıcı değil | Uygun değil: acil teklif işi aktif kuyrukta tutar |
-| — | UNACCEPTED_PAST_START'tan PATCH ile **ileri bir zamana** taşıma (başlangıç ≥ açılış + 60 dk) | Türetilmiş durum | — | Yok | **Acil olmayan** OPEN teklif | `OFFER_OPENED` | **YOK** | **Takip adayı.** İş iki listeden de düşer; kanıt yazılmazsa görünmez olur (bkz. 07 C2-D05) |
+| — | UNACCEPTED_PAST_START'tan PATCH ile **ileri bir zamana** taşıma (başlangıç ≥ açılış + 60 dk) | Türetilmiş durum | — | Yok | **Acil olmayan** OPEN teklif | `OFFER_OPENED` | **YOK** | İş aktif listeden çıkar. Takibe alınması açık C3-S3 kapsam kararıdır; V1 önerisi yalnız bu kaynakla takibe almamaktır. |
 
 ## Bulgular
 

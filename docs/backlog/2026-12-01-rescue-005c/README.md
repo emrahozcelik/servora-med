@@ -1,23 +1,25 @@
 # RESCUE-005/C — C2, C3, C4 mimari paketi
 
-**Kaynak:** `origin/main` `dab1ebe` (#556). **Durum:** tasarım; uygulama,
-migration, merge ve production **HOLD**. Bu paket karar kaydı ve plandır;
+**İnceleme tabanı:** `origin/main` `8aec9c1`. Sunucu kodu C1'in merge
+edildiği `dab1ebe` ile aynı. **Durum:** tasarım; uygulama, migration,
+merge ve production **HOLD**. Bu paket karar kaydı ve plandır;
 sahip belgeleri (`DECISIONS.md`, `docs/features/`, API taslağı) ancak ilgili
 uygulama PR'ında güncellenir.
 
 ## Özet
 
 - **C1** (main'de): gerçekleşen kaynak olaylarının salt okunur geçmişi.
-- **C2:** Bugün takip için yeterli nedensel kanıt yok. Ürün sahibi **seçenek B**'yi
-  kabul etti: yönetici yeni teklif açtığında sunucu, karar anındaki aktif
+- **C2:** Bugün takip için yeterli nedensel kanıt yok. Önerilen **seçenek B**,
+  uygun yönetici komutu yeni teklif açtığında karar anındaki kapsam içi
   kaynakları aynı transaction'da `JOB_ASSIGNMENT_OFFER_OPENED` metadata'sına
-  `recovery` olarak yazar. Migration yok; eski teklifler UNKNOWN.
+  `recovery` olarak yazar. Migration yok; eski veya bozuk kanıt UNKNOWN.
+  B ve nullable JSONB adayı B′ [ölçüldü](09-c2-storage-comparison.md).
 - **C3:** "Yanıt beklenenler": kanıtlı müdahaleden doğan, acil olmayan, zamanında,
   doğru kişiye ait OPEN teklif; iş aktif kuyrukta değil. Yeni uç nokta
   `GET /api/job-cards/interventions/tracking`.
 - **C4:** Aynı rotada görünüm seçici: önce C4-a (Müdahale gerekenler | Geçmiş),
   C3'ten sonra C4-b (Yanıt beklenenler). Yer tutucu sekme yok; mevcut detay ve tek karar formu.
-- **Ön koşul:** R1 (JOB-012) ve R2 (offboarding) kanonik son teklif açıkları C3'ten önce düzeltilir.
+- **Ön koşul:** R1 (JOB-012) ve R2 (offboarding) kanonik son teklif açıkları önerilen sırada C2 yazımından önce ele alınır.
 
 ## Belgeler
 
@@ -31,26 +33,27 @@ uygulama PR'ında güncellenir.
 | [04](04-c3-tracking-architecture.md) | Takip okuma modeli ve API |
 | [05](05-c4-ui-ux-architecture.md) · [05b](05b-ui-critic-raw.md) | Birleşik arayüz ve üçüncü bağımsız eleştiri |
 | [06](06-test-and-acceptance.md) | Test ve kabul matrisi |
-| [07](07-decisions-and-risks.md) | Kararlar (kabul edilenler işaretli) ve riskler |
+| [07](07-decisions-and-risks.md) | Karar önerileri ve riskler |
 | [08](08-implementation-handoff.md) | Dilim sırası ve devir kuralları |
-
-## Kabul edilen kararlar (ürün sahibi, 2026-12-01)
-
-C2-D01/D02 seçenek B; C2-D09 zincir; C3-S1 offboarding takip dışı; C3-S2
-iptal + yeni ziyaret takip dışı; C2-PRE R1/R2 önce; §5 maddesi; C3 sırası ve
-ayrı sayaçlar.
+| [09](09-c2-storage-comparison.md) · [09a](09a-storage-measurement-script.md) | PostgreSQL 17 depolama karşılaştırması ve ölçüm betiği |
 
 ## Açık kararlar
 
-1. C4-D02: C1 geçmiş projeksiyonuna isim, başlık ve müşteri eklemek (kabul
-   edilmiş C1 sözleşmesini değiştirir).
-2. `intervention-center.md` §4 değişiklikleri: sekme adı "Yanıt beklenenler",
-   özet "Geçmiş: N kayıt", etkin görünüm sayaçları ve lazy yükleme.
+1. **C2 depolama ve kapsam:** B/B′ seçimi, C2-D09 zincir, C3-S1/S2,
+   C2-PRE, §5 değişikliği, takip sırası ve sayaç önerileri. Sahip kaydı
+   #562'de veya bağlantılı sabit kararda tutulur.
+2. **C3-S3:** Yalnız past-start kaynaklı müdahale. V1 önerisi takip dışı.
+3. **C4-D02:** C1 geçmiş projeksiyonuna güncel, yetkili isim, başlık ve
+   müşteri bilgisi eklemek. Kabul edilmiş C1 sözleşmesini değiştirir.
+4. **`intervention-center.md` §4:** sekme adı, özet etiketleri, etkin görünüm
+   sayaçları ve yalnız görünen görünümü yükleme.
 
 Bkz. [08 §4](08-implementation-handoff.md).
 
 ## Kanıt sınırı
 
-Bu paket statik kaynak incelemesidir. Hiçbir test, PostgreSQL ölçümü veya
-görsel kanıt bu çalışmada üretilmedi. Fleet çıktıları ham ekler olarak
-korunmuş ve lead tarafından kodda doğrulanmıştır.
+Statik kaynak incelemesine ek olarak [09](09-c2-storage-comparison.md),
+izole PostgreSQL'de gerçek migration tablolarından alınan oturumluk
+sentetik karşılaştırmayı belgeler. Sunucu test paketi, hosted CI ve
+AppShell görsel kabulü bu belge PR'ında çalıştırılmadı. Ham Fleet inceleme
+ekleri asıl kaynak SHA ve bulgularıyla saklanır.

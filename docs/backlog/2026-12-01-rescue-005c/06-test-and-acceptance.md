@@ -1,6 +1,7 @@
 # RESCUE-005/C — 06 Test ve kabul
 
-**Durum:** Öneri. Her dilim [intervention-center.md](../../features/intervention-center.md)
+**Durum:** Öneri. C4, [UI-007](https://github.com/emrahozcelik/servora-med/blob/8aec9c13d57c12f26bd920de7fa78683b4f39bb0/DECISIONS.md#ui-007-screen-principles-screen-types-and-decision-form-surface), DESIGN.md ve
+[zorunlu UI/UX kapısını](https://github.com/emrahozcelik/servora-med/blob/8aec9c13d57c12f26bd920de7fa78683b4f39bb0/docs/features/connected-workflows-ui-acceptance.md) uygular. Her dilim [intervention-center.md](../../features/intervention-center.md)
 §7 matrisini PASS / FAIL / DEFERRED / gerekçeli N/A olarak, exact head, gerçek
 komut ve sonuçlarla raporlar. Mock testler PostgreSQL transaction kanıtının,
 yeşil CI görsel kabulün yerine geçmez.
@@ -26,10 +27,17 @@ yeşil CI görsel kabulün yerine geçmez.
 
 ## 2. PRE — R1 ve R2
 
-- R1: JOB-012 onayında yeni ACCEPTED teklif, öncülle aynı/ileri milisaniyede
-  bile kanonik son olur (`nextAssignmentOfferOpenedAt`, kilit altında okunan öncül).
+- R1: Kilit altında tek bir `acceptedAt = nextAssignmentOfferOpenedAt(requestTime, latest.openedAt)`
+  hesaplanır. Bu değer hem yanıtlanan teklifin `proposal_accepted_at` alanına hem
+  de yeni `PROPOSAL_ACCEPTED` teklifinin `opened_at`/`closed_at` alanlarına ve
+  `acceptance_due_at` tabanına yazılır. Böylece C1'in halef bağlantı koşulu
+  `s.opened_at = p.proposal_accepted_at` (`intervention-history-repository.ts:282`)
+  korunur. Eşit saat ve geri kalan saat senaryolarında yeni teklif kanonik son
+  olmalı ve C1 geçmişi doğrulanmış `successorOfferId` değerini null olmadan döndürmelidir.
 - R2: offboarding teklifi, ileri tarihli öncül varken kanonik son olur; sonraki
-  PATCH/REOFFER 23505 vermez; WITHDRAWN güncellemesi yalnız hedef OPEN teklif.
+  PATCH/REOFFER 23505 vermez. Geri çekme yalnız doğrulanmış hedef OPEN teklife
+  uygulanır. Aynı işte başka personele ait beklenmedik OPEN varsa transaction
+  kontrollü biçimde durur; başka teklif çekilmez veya 23505 yayılmaz.
 - Sahte saat ile deterministik; 005/A kuyruk ve C1 geçmiş testleri geçer.
 
 ## 3. C2 (PostgreSQL)
@@ -39,8 +47,11 @@ yeşil CI görsel kabulün yerine geçmez.
 ## 4. C3 (PostgreSQL + rota)
 
 - Üyelik: [04 §2](04-c3-tracking-architecture.md) yaşam döngüsü tablosunun her
-  satırı ayrı test; atanan uyuşmazlığı, canlı 049 rezervasyonu, iki OPENED
-  activity ve bozuk `recovery` dışlanır.
+  satırı ayrı test. Atanan uyuşmazlığı, deadline geçmişken canlı 049
+  rezervasyonu, iki OPENED activity, bozuk veya bilinmeyen sürüm, eksik veya
+  başka iş/kuruma ait referans ve uyuşmayan zincir takip ile tüm sayaçlardan
+  dışlanır. Deadline öncesinde verilen bir rezervasyon, teklif henüz açık ve
+  zamanındaysa tek başına takip üyeliğini değiştirmez.
 - Ayrışma: aynı fixture'da iki uç nokta; hiçbir iş ikisinde birden yok.
 - Sayfalama: değişmeyen veride boşluk/çift yok; geçersiz, süresi dolmuş, başka
   tenant'a ait cursor reddi; mikrosaniye sıra anahtarı.
@@ -60,6 +71,9 @@ yeşil CI görsel kabulün yerine geçmez.
 - Geçmiş: Uygula olmadan istek yok; hazır seçimler saat dilimi gelene kadar
   pasif; 31 gün ve ters aralık hataları; aktör türü ayrımı (§6); "Karar:"
   satırı yalnız PROPOSAL_ACCEPTED'da.
+- C4-D02 onaylanırsa: pasif kullanıcı/müşteri, arşiv, merge edilmiş veya
+  erişim dışı kayıt, eksik aktör, başka tenant, sayım/cursor paritesi ve N+1
+  kontrolü. Tarihsel aktör güncel sorumlu ile yer değiştirmez.
 - Sekme seçici: 320 px / %200 metinde sarma; ok tuşu + Enter/Space ile görünüm değişimi.
 - **Görsel kanıt** (kabul kapısı): yedi AppShell modu, gerçek uygulama girişi ve
   üretim stilleri; 005/B kabul ekranlarıyla aynı ayarlarda karşılaştırma ve Jobs

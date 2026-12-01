@@ -1,6 +1,6 @@
 # RESCUE-005/C — 03 C2 işlem sözleşmesi
 
-**Durum:** Öneri, seçenek B üzerine. Uygulama HOLD. Veri: [02](02-c2-storage-architecture.md).
+**Durum:** Seçenek B önerisi üzerine. Uygulama HOLD. Veri: [02](02-c2-storage-architecture.md).
 Bağımsız eleştiri: [03b](03b-design-critic-raw.md) bu sürüme işlendi.
 
 ## 1. Akış
@@ -38,18 +38,25 @@ değerlendirme emsali: `matchesUnacceptedPastStart` (`repository.ts:4888`).
 ikincisini birincinin olumsuzu ile tanımlar). Bu okuma, 005/A kuyruğunun aynı
 anda göreceği üyeliğin aynısıdır.
 
-## 3. Karar sonrası hesap
+## 3. Yazılacak kanıtın hesabı
 
-Yeni teklif gerçekten açıldıktan sonra (`openAssignmentOffer` null dönmediyse):
+Yazılacak kanıt, kilit altında alınan ön değişiklik olguları ve varsa bu
+transaction'da doğrulanan talep çözümüyle `openAssignmentOffer` çağrılmadan
+hesaplanır. Çağrı gerçekten yeni bir teklif ve OPENED activity oluşturursa
+kanıt aynı yazıma girer.
 
 1. **Karar anında iş aktif kuyruktaydıysa** (`offerCase ∨ pastStartCase ∨ openRequestId`),
-   o andaki bütün aktif kaynaklar yazılır:
+   o andaki bütün kapsamdaki kaynaklar yazılır:
    - `offerCase` → `{ kind: OFFER, id, state: offerEffectiveState }`
-   - `openRequestId` → `{ kind: CHANGE_REQUEST, id, resolution: <bu transaction'da kapandıysa çözüm, değilse null> }`
-   - `pastStartCase` → `{ kind: UNACCEPTED_PAST_START }`
+   - `openRequestId` → `{ kind: CHANGE_REQUEST, id, resolution: <bu transaction'da kapandıysa çözüm, değilse null> }`.
+     REOFFER talebi kapatmaz ve açık talebi `resolution: null` ile kaydeder.
+   - `pastStartCase` → `{ kind: UNACCEPTED_PAST_START }`. Bu tek kaynaksa
+     V1 önerisi kanıt yazmamak ve takibe almamaktır. Bkz. [C3-S3](07-decisions-and-risks.md#kapsam-kararları).
 
-   `recovery = { v: 1, sources }`. Talep açık kaldıysa iş aktif kuyrukta kalır;
-   talep sonradan kapanınca iş bu kanıtla takibe girer.
+   `recovery = { v: 1, sources }` karar anının değişmez kaydıdır. Talep açık
+   kaldıysa iş aktif kuyrukta kalır. Daha sonra ayrı bir komutla, tarafsız
+   kapatma dahil, kapanırsa hâlâ uygun olan teklif takibe girebilir. Talebin
+   sonraki sonucu kaydı değiştirmez ve `resolution: null` düzeltme iddiası taşımaz.
 2. **Aktif değildi ama `predecessorRecovery` varsa** (takipteki teklif yeniden
    düzenlendi): `recovery = { v: 1, continuesOfferId: latestOffer.id, sources: predecessorRecovery.sources }`.
 3. Aksi halde `recovery` yazılmaz (rutin düzenleme).
@@ -78,19 +85,23 @@ doğru kabul edilir.
 | Yeni teklif açılamadı | Komut hata ile geri alınır; recovery dahil hiçbir şey kalmaz. |
 | Commit oldu, cevap kayboldu | REOFFER: aynı `clientActionId` ile receipt. PATCH: istemci detayı okur. |
 | Eski ekrandan müdahale | Kaynak istemciden gelmez; talep kimliği açık değilse `CHANGE_REQUEST_NOT_OPEN`. |
-| R1/R2 ile araya giren teklif | Kanıt yazma anında alındığı için değişmez; R1/R2 yine C3'ten önce düzeltilir (07 C2-PRE). |
+| R1/R2 ile araya giren teklif | Kanıt yazma anında alındığı için değişmez. Önerilen sırada R1/R2, C2 yazımından önce düzeltilir (07 C2-PRE). |
 
 ## 6. Kabul testleri (PostgreSQL)
 
 - Pozitif: DECLINED, RELEASED, kalıcı EXPIRED, effective expiry (worker kapalı),
   süresi dolmuş acil OPEN (`EXPIRED` yazılır), zamanında acil OPEN,
   PLANNED_WINDOW_PASSED; ACCEPTED iş + talep (çözülen ve açık kalan);
-  past-start → ileri zaman ve teklifsiz past-start; talep + teklif birlikte.
-- Negatif: rutin düzenleme, yeni iş, offboarding, JOB-012; reddedilen PATCH
+  talep + teklif birlikte; REOFFER ile açık talep `resolution: null`,
+  sonra tarafsız kapatma ve değişmeyen kanıt.
+- Negatif: rutin düzenleme, yeni iş, offboarding, JOB-012, V1 önerisinde
+  yalnız past-start → ileri zaman (teklifli ve teklifsiz); reddedilen PATCH
   anlık görüntü okumaz.
 - Zincir: takipteki teklifin PATCH ile değişmesi; takipteki teklife talep gelince zincir yerine talep kaynağı.
 - Sıra: değişiklik sonrası okuma bu testleri düşürmelidir.
-- Tekillik: aynı teklif için iki OPENED activity → öncül recovery UNKNOWN.
+- Tekillik ve referanslar: aynı teklif için iki OPENED activity, eksik veya
+  farklı kuruma/işe ait kaynak, geçmişe gitmeyen öncül, değişen zincir kaynakları
+  ve bozuk payload → UNKNOWN.
 - Rollback, tekrar oynatma, `ACTION_IN_PROGRESS`, eşzamanlı yönetici ve personel.
 - Presenter: `recovery` zaman çizelgesi DTO'sunda görünmez.
 - Regresyon: 005/A, C1, JOB-010/012/014/015, SCH-001.

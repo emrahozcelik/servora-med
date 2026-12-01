@@ -1,7 +1,7 @@
 # RESCUE-005/C — 05 C4 birleşik arayüz
 
-**Durum:** Öneri. Uygulama HOLD. Okunan sözleşmeler: `DECISIONS.md` UI-001,
-`DESIGN.md`, `PRODUCT.md`, [UI/UX kabul kapısı](../../features/connected-workflows-ui-acceptance.md),
+**Durum:** Öneri. Uygulama HOLD. Okunan sözleşmeler: `DECISIONS.md` UI-001, UI-007,
+`DESIGN.md`, `PRODUCT.md`, [UI/UX kabul kapısı](https://github.com/emrahozcelik/servora-med/blob/8aec9c13d57c12f26bd920de7fa78683b4f39bb0/docs/features/connected-workflows-ui-acceptance.md),
 [intervention-center.md](../../features/intervention-center.md) §4. Temel: 005/B
 `web/src/jobs/InterventionCenterPage.tsx` ve `useInterventionQueue.ts`.
 Bağımsız eleştiri: [05b](05b-ui-critic-raw.md) bu sürüme işlendi.
@@ -149,7 +149,24 @@ C1 DTO'su isim, başlık ve müşteri içermez (bilerek; `intervention-history.m
 | --- | --- |
 | Satır başına iş detayı okumak | N+1; yasak. |
 | İstemcide personel/müşteri listelerinden çözmek | Pasif personel, yetki ve sayfalama tutarsızlığı. |
-| **C1 projeksiyonunu ekleyerek genişletmek** (öneri) | Aynı snapshot, N+1 yok; 005/A ve C3 emsali: `title`, `customer {id,name} | null`, teklif `assignee {id,name,active}`, karar aktörü `{id,name}`. Notlar, gerekçeler, `clientActionId` yine yok. **Kabul edilmiş C1 sözleşmesini değiştirir → ürün sahibi kararı; IC-04 ölçümü gerekir.** |
+| **C1 projeksiyonunu genişletmek** (öneri) | 005/A emsaliyle tenant ve okuma yetkisine bağlı toplu projeksiyon, aynı sayfa snapshot'ı ve N+1 yok. İzinli alanlar aşağıda. **C1 sözleşme değişikliği; sahip kararı ve IC-04 ölçümü gerekir.** |
+
+- `title`, müşteri `{id,name}`, teklifin kayıtlı atananı `{id,name,active}`
+  ve olay/karar aktörü `{id,name,active}` için **güncel** yetkili kayıttan
+  okuma önerilir. Aktör ve atanan kimliği tarihsel kaynaktan gelir. İşin yeni
+  sorumlusu veya güncel kullanıcı rolü eski olaya atanmaz. Görünüm güncel
+  iş bağlamını tarihsel olay ve karar olgularından ayırır.
+- Okunabilen pasif kullanıcı adı “Pasif” bilgisiyle gösterilir. Okunabilen
+  pasif müşteri adı mevcut durum etiketiyle gösterilir. Arşivde/merge olmuş,
+  silinmiş veya erişilemeyen kayıtta ilgili zenginleştirme `null` kalır.
+  Eski müşteri yerine başka kaydın adı tahmin edilmez. İlişkili alan yoksa
+  gösterim atlanır veya “Kayıtlı değil” denir. İşin başlığı alınamıyorsa
+  yetkili C1 olay satırı kalır ve iş türü gösterilir. Erişilemeyen hedefe
+  detay bağlantısı verilmez. Doğrudan URL için mevcut 403/404 korunur.
+- Join'ler sayfa sınırından sonra, aynı tenant ve görünürlük koşulunda çalışır.
+  Episode üyeliği, sayım, sıralama ve cursor değişmez. Notlar, açıklamalar, ret
+  metni, ham activity ve `clientActionId` projeksiyona girmez. Onay verilene
+  kadar örneklerdeki isim/başlık/müşteri alanları tasarım varsayımıdır.
 
 ## 5. Detaya geçiş ve geri dönüş (C4-D04)
 

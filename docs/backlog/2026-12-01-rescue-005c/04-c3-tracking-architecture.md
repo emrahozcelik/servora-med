@@ -21,7 +21,8 @@ Bir iş, aşağıdakilerin **hepsi** aynı snapshot'ta doğruysa takiptedir:
    Uyuşmazlık (yalnız atama penceresi bayrağı kapalıyken yapılan yeniden atamada
    oluşabilir) takibe alınmaz; aksi halde yanıt yanlış kişiden bekleniyor görünür.
 4. O teklifin **tekil** `JOB_ASSIGNMENT_OFFER_OPENED` activity'si SQL'de doğrulanmış
-   geçerli bir `recovery` taşıyor ([02 §4](02-c2-storage-architecture.md)).
+   geçerli bir `recovery` taşıyor. Kaynaklar ve varsa zincir doğrulanır;
+   UNKNOWN listeye, sayaca veya yenileme sınırına girmez ([02 §4](02-c2-storage-architecture.md)).
 5. İş aktif kuyrukta **değil**: 005/A'nın üyelik ifadesi
    (`offer_case OR past_start_case OR open request`) yanlış.
 
@@ -41,11 +42,12 @@ koruyucuyu kullanmadığı için aktifte kalır; takip de onu dışlar. Ayrışm
 | Personel kabul eder | Çıkar (teklif ACCEPTED) |
 | Personel reddeder / bırakır | Çıkar → aktif (yeni vaka) |
 | Kabul süresi dolar (worker çalışmasa da) | Çıkar → aktif (madde 2, `evaluatedAt` ile) |
-| Yeni açık talep | Çıkar → aktif (madde 4); talep kapanınca, teklif hâlâ uygunsa geri girer |
+| Yeni açık talep | Çıkar → aktif (madde 5); talep kapanınca, teklif hâlâ uygunsa geri girer |
 | Takipteki teklif PATCH ile değişir | Zincir (`continuesOfferId`) ile kalır |
 | İş iptal / geçersiz kılma | Çıkar (teklif WITHDRAWN, iş terminal) |
 | JOB-012 onayı | Girmez (teklif ACCEPTED doğar) |
-| Offboarding devri | Girmez (C3-S1) |
+| Offboarding devri | Girmez (C3-S1 önerisi) |
+| Yalnız geçmiş başlangıç kaynaklı müdahale | V1 önerisinde girmez; C3-S3 açık. |
 
 Geçen zaman bir işi takibe **sokmaz**; yalnız yazma işlemleri sokar. Zaman
 yalnızca çıkarır (kabul süresinin dolması).
@@ -62,9 +64,9 @@ yalnızca çıkarır (kabul süresinin dolması).
 ```json
 {
   "jobCardId": "…", "jobType": "PRODUCT_DELIVERY", "title": "…", "priority": "normal",
-  "customer": { "id": "…", "name": "…" } | null,
+  "customer": { "id": "…", "name": "…" },
   "assignee": { "id": "…", "name": "…", "active": true },
-  "scheduledAt": "…", "scheduledEndsAt": "…" | null,
+  "scheduledAt": "…", "scheduledEndsAt": null,
   "offer": { "id": "…", "openedAt": "…", "openedReason": "REASSIGN",
              "openedByUserId": "…", "acceptanceDueAt": "…" },
   "recovery": {
@@ -74,7 +76,8 @@ yalnızca çıkarır (kabul süresinin dolması).
 }
 ```
 
-  İsim alanları 005/A kuyruğuyla aynı emsali izler. Ret gerekçesi, notlar ve
+  İsim alanları 005/A kuyruğuyla aynı emsali izler. Müşteri ve planlanan
+  bitiş alanları nullable'dır. Ret gerekçesi, notlar ve
   serbest metin dahil edilmez; ayrıntı iş detayındadır.
 - `Cache-Control: private, no-store`.
 
@@ -132,13 +135,13 @@ candidates = job_cards (org, status = 'NEW', type ∈ teklif türleri)
              WHERE a.organization_id = j.organization_id ∧ a.job_card_id = j.id
                ∧ a.event_type = 'JOB_ASSIGNMENT_OFFER_OPENED'
                ∧ a.metadata->>'offerId' = latest.id::text)  -- activity_job_time_idx
-  WHERE count = 1 ∧ recovery SQL şema doğrulamasından geçer
+  WHERE count = 1 ∧ recovery SQL tür, referans ve zincir doğrulamasından geçer
 ```
 
-Aday küme küçüktür (yalnız NEW + OPEN zamanında teklifli işler). İndeks önerisi
-yalnız `EXPLAIN (ANALYZE, BUFFERS)` ile; 1.200 / 12.000 iş, çok sayıda geçmiş
-müdahale ve az bekleyen teklif senaryolarında ölçülür. İndeks gerekirse
-migration ve ayrı karar olur.
+Aday küme yalnız zamanında OPEN teklifi olan NEW işleri içerir. Karşılaştırmalı
+prototip planları [09](09-c2-storage-comparison.md) içindedir. Uygulamanın gerçek
+projeksiyonu ve sorgusu IC-04 kapsamında yeniden ölçülür. Gerekirse indeks ayrı
+migration ve sahip kararıdır.
 
 ## 8. Ön koşullar
 

@@ -1,7 +1,9 @@
 # RESCUE-005/C — 00 Güncel main denetimi
 
 **Durum:** Tasarım çalışması. Uygulama, migration, merge ve production **HOLD**.
-**Kaynak:** `origin/main` `dab1ebe0793f45fad2107f6afe0894405579972b` (#556 merge).
+**Kaynak:** `origin/main` `8aec9c13d57c12f26bd920de7fa78683b4f39bb0` (inceleme tabanı).
+Sunucu kodu #556 merge commit’i `dab1ebe` ile aynı. UI-007 ve güncellenen
+UI/UX kabul sözleşmesi bu inceleme tabanından okunur.
 Main CI [46618645101](https://github.com/emrahozcelik/servora-med/actions/runs/46618645101)
 release-package dahil 9/9 başarılı.
 
@@ -17,7 +19,7 @@ ayrıca işaretlenir.
 | [agent-execution-plan.md](../2026-11-30-rescue-005/agent-execution-plan.md) §3 | Önce salt okunur kanıt denetimi, pozitif/negatif fixture; yetersizse UNKNOWN ve sahip kararı. |
 | `DECISIONS.md` JOB-010, JOB-012, JOB-013, JOB-014, JOB-015, JOB-016, SCH-001, OVR-2/6/7, REPORT-002 | Teklif penceresi, öneri onayı, tipli öneri, nötr "alındı" ve birleşik form, risk, aktif kuyruk, işgal, gecikme sahipliği, rapor atfı. |
 | Migration 049 `job_card_lifecycle_intents` | Kabul/ret komutlarının kalıcı rezervasyonu; C1 effective expiry bunu kullanır. (Handoff'taki "JOB-049" diye bir karar yoktur.) |
-| [connected-workflows-ui-acceptance.md](../../features/connected-workflows-ui-acceptance.md) | C4 için yedi AppShell modu ve UI kabul şartları. |
+| [connected-workflows-ui-acceptance.md](https://github.com/emrahozcelik/servora-med/blob/8aec9c13d57c12f26bd920de7fa78683b4f39bb0/docs/features/connected-workflows-ui-acceptance.md), [UI-007](https://github.com/emrahozcelik/servora-med/blob/8aec9c13d57c12f26bd920de7fa78683b4f39bb0/DECISIONS.md#ui-007-screen-principles-screen-types-and-decision-form-surface) | C4 için ekran ilkeleri, yedi AppShell modu ve UI kabul şartları. |
 
 ## 2. Gözlenen mevcut mimari
 
