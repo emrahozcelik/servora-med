@@ -207,6 +207,7 @@ function MeetingDetailsForm({
   const [fieldErrors, setFieldErrors] = useState<MeetingFieldErrors>({});
   const feedbackRef = useRef<HTMLDivElement>(null);
   const attemptRef = useRef<MeetingAttempt | null>(null); const [ambiguous, setAmbiguous] = useState(false);
+  const showUnknown = ambiguous && request !== 'meeting';
   const seenVersion = useRef(details.jobCardVersion);
   const deferredCanonicalRef = useRef<MeetingDetails | null>(null);
   useEffect(() => {
@@ -225,8 +226,8 @@ function MeetingDetailsForm({
     if (canEdit && Object.keys(errors).length > 0) setOpen(true);
   }, [canEdit, submissionError]);
   useEffect(() => {
-    if (open && (feedback || error)) feedbackRef.current?.focus();
-  }, [feedback, error, open]);
+    if (open && (feedback || error || showUnknown)) feedbackRef.current?.focus();
+  }, [feedback, error, open, showUnknown]);
   useEffect(() => {
     if (open && creatingContact) contactNameRef.current?.focus();
   }, [open, creatingContact]);
@@ -352,7 +353,8 @@ function MeetingDetailsForm({
       }
       setFieldErrors(serverFieldErrors(caught));
       const pageOwnsConflict = definitive && conflict && conflictNoticeShownByPage?.();
-      setError(pageOwnsConflict ? '' : caught instanceof Error ? caught.message : 'Görüşme sonucu kaydedilemedi.');
+      setError(!definitive || pageOwnsConflict ? ''
+        : caught instanceof Error ? caught.message : 'Görüşme sonucu kaydedilemedi.');
     } finally {
       endRequest();
     }
@@ -448,6 +450,10 @@ function MeetingDetailsForm({
       {job.customer && <span>{job.customer.name}</span>}
     </div>
     {conflictNotice}
+    {showUnknown && <div ref={feedbackRef} className="detail-feedback meeting-result-unknown" role="status" tabIndex={-1}>
+      <SignalGlyph name="exclamation" className="detail-feedback-icon" size={16} />
+      Kaydın tamamlanıp tamamlanmadığı doğrulanamadı. Sonucu öğrenmek için özgün isteği tekrar deneyin.
+    </div>}
     {(feedback || showError) && <div ref={feedbackRef} className={`detail-feedback${showError ? ' detail-feedback-error' : ''}`}
       role={showError ? 'alert' : 'status'} tabIndex={-1}>
       {showError && <SignalGlyph name="exclamation" className="detail-feedback-icon" size={16} />}

@@ -79,3 +79,9 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+.meeting-result-drawer .meeting-result-unknown {
+  color: var(--warning);
+  border-color: var(--border-warning);
+  background: var(--warning-wash);
+}

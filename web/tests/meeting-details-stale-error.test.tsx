@@ -60,7 +60,7 @@ describe('MeetingDetailsSection stale error lifecycle', () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toBe('Görüşme özeti geçersiz.');
   });
 
-  it('STALE-2: a successful original-attempt retry removes the obsolete ambiguous error', async () => {
+  it('STALE-2: a successful original-attempt retry removes the obsolete unknown result warning', async () => {
     const onSave = vi.fn()
       .mockRejectedValueOnce(new ApiError(0, 'NETWORK_ERROR', 'Bağlantı kesildi.', true))
       .mockResolvedValueOnce({ ...details, meetingSummary: 'Özgün özet', jobCardVersion: 4 });
@@ -68,7 +68,10 @@ describe('MeetingDetailsSection stale error lifecycle', () => {
     change(container.querySelector('#meeting-summary')!, 'Özgün özet');
     await act(async () => { (container.querySelector('form') as HTMLFormElement).requestSubmit(); });
     await settle();
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('Bağlantı kesildi.');
+    const warning = container.querySelector('.meeting-result-unknown[role="status"]');
+    expect(warning?.textContent).toContain('Kaydın tamamlanıp tamamlanmadığı doğrulanamadı.');
+    expect(document.activeElement).toBe(warning);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
     expect(container.querySelector('[data-original-retry]')).toBeTruthy();
 
     await act(async () => { (container.querySelector('[data-original-retry]') as HTMLButtonElement).click(); });

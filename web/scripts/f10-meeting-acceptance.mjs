@@ -532,6 +532,9 @@ async function drawerSafetyCase(size) {
   finishWrite();
   await retry.waitFor();
   assert(await discard.isDisabled());
+  const unknownStatus = drawer.locator('.meeting-result-unknown[role="status"]');
+  await f.capture('unknown-message', unknownStatus);
+  assert(await unknownStatus.evaluate(el => el === document.activeElement));
   await f.capture('unknown', retry, { touchTarget: true });
   await close.click();
   assert(await f.entry.evaluate(el => el === document.activeElement));
