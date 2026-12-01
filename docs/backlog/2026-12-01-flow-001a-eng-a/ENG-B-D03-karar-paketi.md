@@ -1,6 +1,6 @@
 # ENG-B · K5/D03 için saha karar paketi
 
-**1 Aralık 2026 · Ön araştırma GO, ürün tercihleri açık.** Ürün sahibinin kararı, personelin işi bitirmesini sağlayan ve takip sözünü kaybetmeyen akışı seçmek. ENG-A gerçekleşmeyi, sonucu ve gönderim kanıtını kaydeder. ENG-B takip niyetini yönetici kararına ve gerekiyorsa gerçek takip işine dönüştürür. İki dilim aynı örneklerle tasarlanacak ve ayrı uygulanacaktır. [ENG-A sözleşmesi ve uyumluluk matrisi](FLOW-001A-ENG-A.md)
+**1 Aralık 2026 · Ön araştırma GO. D03-1–6 için seçilen kurallar en alttaki “Seçilen kurallar” bölümünde; bu PR’ın merge edilmesi ürün sahibinin kabulüdür.** Ürün sahibinin kararı, personelin işi bitirmesini sağlayan ve takip sözünü kaybetmeyen akışı seçmek. ENG-A gerçekleşmeyi, sonucu ve gönderim kanıtını kaydeder. ENG-B takip niyetini yönetici kararına ve gerekiyorsa gerçek takip işine dönüştürür. İki dilim aynı örneklerle tasarlanacak ve ayrı uygulanacaktır. [ENG-A sözleşmesi ve uyumluluk matrisi](FLOW-001A-ENG-A.md)
 
 ## Bugün hangi davranış var?
 
@@ -29,4 +29,27 @@ Tablodaki öneriler ENG-B içindir. 7/14 gün örneklerinde açık tarih verilme
 3. **Ayrı uygulama dilimleri (yetki sonrası).** ENG-A güncel detay, erişim kontrollü geçmiş ve okur/yazar uyumluluğunu teslim eder. ENG-B takip/döngü komutunu sahip kararlarıyla teslim eder. Zaman politikası 15 dakika taban, kuruluşun saat dilimi, otomatik 08–19, pazar ve 30 günlük ufuk kurallarını korur. Boş slot yoksa açık manuel planlama yolu korunur. Kısmi yazım veya “takip planlandı” makbuzu üretilmez. [Boş slot ve insan seçimi fixture’ları](https://github.com/emrahozcelik/servora-med/blob/64cc3c344fd2e6cacc805f1ea28c453b1991c7c5/server/tests/follow-up-proposal-postgres.test.ts#L444)
 4. **Genel açılış kanıtı.** Gerçekleşmeyen OTHER, kararsız + istenen tarih, ticari olmayan eğitim, gerçekleşen OTHER, yönetici ret/uyarlaması, çiftli satış onayı, eski istemci, çift tıklama/yeniden deneme, geç onay ve dolu takvim için sentetik PG ve gerçek form senaryoları istenir. Olağan bir işin kalıcı taslağa düşmesi veya kullanıcının legacy sözlük seçmesi açılışı engeller. Held/attempted rapor zamanları, REPORT-002 atfı ve opsiyonel modül bağımsızlığı ayrıca korunur.
 
-**Karar bekleyenler:** D03-1–6 ve tipli sonuçların legacy uyumluluk yolu. Bu paket ürün tercihlerini onaya sunar. ENG-A kodlama, C2/C3/C4 ve production **HOLD**.
+## Seçilen kurallar (1 Aralık, ikinci inceleme)
+
+D03-1–6 yukarıdaki önerilen davranışlarla, aşağıdaki ek koşullarla seçildi. Kurallar ENG-B tasarımına ve uygulamasına girdidir. JOB-008/JOB-009’u değiştiren her madde, ENG-B uygulama PR’ında testleriyle birlikte DECISIONS.md’ye işlenir. O zamana kadar mevcut kurallar yürürlükte.
+
+**Ortak kurallar**
+
+- Takip niyeti personelin beyanıdır. Takip işi yalnız yönetici onayında oluşur. Personel beyanı, gönderim önerisi ve yönetici kararı ayrı kayıtlardır.
+- Takip kanalı ile iş türü ayrıdır. Müşterinin “telefonla arayın” talebinden sessizce saha ziyareti oluşturulmaz. Telefonla takibin nasıl temsil edileceği FLOW-C araştırmasında ayrıca kararlaştırılır. Bu karar verilmeden ENG-B telefon kanalı için otomatik öneri üretmez. Personel kanalı beyan eder, yönetici kanalı görür ve planı kendisi seçer.
+- `NOT_INTERESTED`, `OTHER` ve döngü sonlandırma (`END_CYCLE`) birbirinin karşılığı değildir. Hiçbir sonuç veya neden kodu tek başına döngüyü bitirmez.
+- `OTHER` seçildiğinde, gerçekleşmeyen ziyaret nedeni olarak da gerçekleşen görüşme sonucu olarak da, açıklama zorunludur.
+
+| Karar | Seçilen kural |
+| --- | --- |
+| **D03-1 · Karar bekleniyor** | Sonuç `DECISION_PENDING`. Açık takip isteğinde verilen zaman, tarih verilmemiş rutin devamda 7 gün hedeflenir. Niyet boşsa form rutin devam etkisini gösterir ve teyit ister. Takip işi yönetici onayında oluşur. |
+| **D03-2 · Olumlu ilgi** | Olumlu ilgi, satın alma kararı ve yeni randevu kabulü ayrı olgulardır. Rutin devam teyit edildiyse 14 gün; müşteri belirli bir tarih istediyse o tarih değerlendirilir; niyet belirtilmediyse teyit istenir; “bu görüşme için takip istemiyorum” yönetici değerlendirmesine gider; döngünün bitmesi isteniyorsa D03-4 uygulanır. |
+| **D03-3 · Ziyaret yapılamadı** | Geçerli nedenle 7 gün. Kayıt: gerçekleşme hayır; gerçek saat, görüşülen kişi ve ticari sonuç boş; neden ve özet zorunlu; takip niyeti ayrı. Gerçekleşmeyen ziyaret, gerçekleşmiş ama başarısız görüşme olarak raporlanmaz. |
+| **D03-4 · Döngüyü sonlandırma** | Personel yalnız gerekçeli sonlandırma **talebi** oluşturur. Sonlandırma yönetici kararı olmadan gerçekleşmez. Yönetici reddederse uygulanabilir bir devam planı seçer; açık tarih yoksa 7 gün hedeflenebilir. Sonlandırma yalnız ilgili rutin ziyaret döngüsünü kapatır: müşteriyi pasifleştirmez, diğer işleri veya satışları iptal etmez. Personel talebi ve yönetici kararı ayrı saklanır. |
+| **D03-5 · Rutin dışı iş** | Eğitim veya demo ek ihtiyaç olmadan takipsiz tamamlanır. Demo sonrası tekrar görüşme talebinde açık tarih ya da 7 gün; olumlu ilgi ve açık takip talebinde açık tarih ya da 14 gün. Yeni eğitim ihtiyacı eğitim amaçlı yeni işle, ürün teslimi mevcut satış/teslimat akışıyla karşılanır. 7/14 gün yalnız uygun takip senaryolarının varsayılanıdır; rutin dışı işler kendiliğinden sürekli ziyaret döngüsü başlatmaz. |
+| **D03-6 · Zaman sözü** | Dört bilgi ayrı saklanır: personelin müşteriden aldığı zaman, onaya gönderilen öneri, yöneticinin nihai kararı ve oluşan takip işi. Müşteriyle **kesinleşmiş** zaman ile yalnız **tercih edilen** zaman ayırt edilir. Yönetici kesinleşmiş bir sözü değiştiriyorsa form bunu açıkça gösterir; sistem müşterinin yeni zamanı kabul ettiğini varsaymaz. SYSTEM önerilerinde mevcut geç onay ve uygunluk hesaplaması sürer. |
+| **Uyumluluk** | Önce uyumlu okuyucular, sunucu kontrolleri ve raporlar hazırlanır, yeni form ondan sonra genel kullanıma açılır. Eski sonuç sözlüğüne yapay eşleme yapılmaz. |
+
+**JOB-008 etkisi.** Bugün rutin ziyarette `NO_DECISION` veya `NOT_INTERESTED` sonucu teklifsiz gönderilir ve döngü sessizce durur (JOB-008 zorunlu teklif koşulu yalnız `POSITIVE` ve gerekçeli `FOLLOW_UP_REQUIRED` içindir). D03-1, D03-2 ve D03-4 bunu değiştirir: rutin döngü yönetici kararı olmadan bitmez. Bu bir JOB-008 değişikliğidir ve ENG-B PR’ında açık bir DECISIONS kaydı gerektirir.
+
+**Durum:** D03-1–6 ve uyumluluk yolu seçildi. Telefon kanalı FLOW-C’de açık. ENG-A mimari tasarımı GO; ENG-A ve ENG-B kodlama, RESCUE-005 C2/C3/C4 ve production **HOLD**.
