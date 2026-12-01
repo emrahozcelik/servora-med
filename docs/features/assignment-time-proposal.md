@@ -85,12 +85,16 @@ Effects, one transaction:
    authorization voided (`RESCHEDULED`), `JOB_FIELDS_UPDATED` activity with
    `scheduledAt` / `scheduledEndsAt`, calendar realtime and the existing
    "rescheduled" notification to the assignee.
-2. The declined/released offer gets `proposal_accepted_at = requestTime`,
-   `proposal_accepted_by = actor`.
+2. The declined/released offer gets `proposal_accepted_at = acceptedAt`,
+   `proposal_accepted_by = actor`. `acceptedAt` is the offer-ordering instant
+   `max(requestTime, answeredOffer.opened_at + 1 ms)`, computed once under the
+   JobCard lock (RESCUE-005/C PRE-1). It equals `requestTime` unless the clock
+   tied or regressed against the answered offer.
 3. A new offer: `opened_reason = 'PROPOSAL_ACCEPTED'`, `opened_by = actor`,
    addressed to the assignee, created directly in state `ACCEPTED` with
-   `closed_at = requestTime`, `closed_by = assignee` (the proposer accepted by
-   proposing). Its `acceptance_due_at` follows the existing ACCEPTED-offer
+   `opened_at = closed_at = acceptedAt`, `closed_by = assignee` (the proposer
+   accepted by proposing). It is therefore always the canonical latest offer,
+   and the C1 history successor link (`opened_at = proposal_accepted_at`) holds. Its `acceptance_due_at` follows the existing ACCEPTED-offer
    constraints. `JOB_ASSIGNMENT_OFFER_OPENED` is **not** emitted for it and no
    offer reminder/expiry is scheduled.
 4. Job `NEW → ACCEPTED`, `accepted_at = requestTime`, `accepted_by = assignee`;
