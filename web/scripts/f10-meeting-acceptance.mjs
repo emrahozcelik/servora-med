@@ -401,6 +401,7 @@ async function drawerMatrixCase(size, role = 'STAFF') {
   await f.capture('page', resultHeading);
   if (profile === 'drawer') {
     assert.equal(await f.form.count(), 0);
+    await f.capture('entry', f.entry, { touchTarget: true });
     await f.entry.click();
   }
   const time = f.form.locator('#meeting-actual-at');
