@@ -1,6 +1,6 @@
 # RESCUE-005/C — 04 C3 takip edilenler
 
-**Durum:** Öneri, C2 seçenek B üzerine. Uygulama HOLD.
+**Durum:** C2 seçenek B üzerine; kapsam ve sıralama kararları [10](10-owner-decisions-2026-12-01.md) içinde. Uygulama HOLD.
 Bağımsız eleştiri: [03b](03b-design-critic-raw.md) bu sürüme işlendi.
 
 ## 1. Tanım
@@ -21,8 +21,10 @@ Bir iş, aşağıdakilerin **hepsi** aynı snapshot'ta doğruysa takiptedir:
    Uyuşmazlık (yalnız atama penceresi bayrağı kapalıyken yapılan yeniden atamada
    oluşabilir) takibe alınmaz; aksi halde yanıt yanlış kişiden bekleniyor görünür.
 4. O teklifin **tekil** `JOB_ASSIGNMENT_OFFER_OPENED` activity'si SQL'de doğrulanmış
-   geçerli bir `recovery` taşıyor. Kaynaklar ve varsa zincir doğrulanır;
-   UNKNOWN listeye, sayaca veya yenileme sınırına girmez ([02 §4](02-c2-storage-architecture.md)).
+   geçerli bir `recovery` taşıyor ve en az bir kaynağın rolü `INTERVENED` veya
+   `RESOLVED`. Yalnız `CONTEXT` taşıyan kanıt üyelik üretmez. Kaynaklar ve
+   varsa zincir doğrulanır; UNKNOWN listeye, sayaca veya yenileme sınırına
+   girmez ([02 §4](02-c2-storage-architecture.md)).
 5. İş aktif kuyrukta **değil**: 005/A'nın üyelik ifadesi
    (`offer_case OR past_start_case OR open request`) yanlış.
 
@@ -31,6 +33,8 @@ Bu, bir işin aynı anda iki listede ana kayıt olmasını sunucuda imkânsız k
 (madde 2 zaten `offer_case`'i dışlar; madde 5 açık talebi ve past-start'ı dışlar).
 Kabul süresi dolmuş ama canlı 049 rezervasyonu olan teklif, 005/A kuyruğu bu
 koruyucuyu kullanmadığı için aktifte kalır; takip de onu dışlar. Ayrışma korunur.
+Aktif kuyrukta görünmek kesinleşmiş bir süre dolması olayı anlamına gelmez; C1
+geçmişi yalnız kalıcı kapanışı gösterir. Bu anlam farkı korunur ve testle sabitlenir.
 
 ### Yaşam döngüsü
 
@@ -46,8 +50,9 @@ koruyucuyu kullanmadığı için aktifte kalır; takip de onu dışlar. Ayrışm
 | Takipteki teklif PATCH ile değişir | Zincir (`continuesOfferId`) ile kalır |
 | İş iptal / geçersiz kılma | Çıkar (teklif WITHDRAWN, iş terminal) |
 | JOB-012 onayı | Girmez (teklif ACCEPTED doğar) |
-| Offboarding devri | Girmez (C3-S1 önerisi) |
-| Yalnız geçmiş başlangıç kaynaklı müdahale | V1 önerisinde girmez; C3-S3 açık. |
+| Offboarding devri | Girmez (C3-S1, K-06) |
+| Yalnız geçmiş başlangıç kaynaklı müdahale, ileri zamana alınıp acil olmayan teklif açıldı | Girer (C3-S3 kapsamda, K-02) |
+| Açık talep varken talep çözülmeden yeni teklif (yalnız `CONTEXT`) | Girmez; zincirdeyse öncül kaynaklarıyla kalır |
 
 Geçen zaman bir işi takibe **sokmaz**; yalnız yazma işlemleri sokar. Zaman
 yalnızca çıkarır (kabul süresinin dolması).
@@ -70,7 +75,7 @@ yalnızca çıkarır (kabul süresinin dolması).
   "offer": { "id": "…", "openedAt": "…", "openedReason": "REASSIGN",
              "openedByUserId": "…", "acceptanceDueAt": "…" },
   "recovery": {
-    "sources": [ { "kind": "OFFER", "id": "…", "state": "DECLINED" } ],
+    "sources": [ { "kind": "OFFER", "role": "INTERVENED", "id": "…", "state": "DECLINED" } ],
     "continuesOfferId": null
   }
 }
@@ -114,7 +119,7 @@ Tam sıra anahtarı: `acceptance_due_at ASC, offer.opened_at ASC, job.id ASC`
 ## 6. Sayaçlar ve snapshot'lar (C3-D03)
 
 Aktif, takip ve geçmiş üç ayrı istek ve üç ayrı snapshot'tır. Her yanıt kendi
-içinde tutarlıdır. Öneri: **ortak snapshot kurma**; her sayaç kendi listesinin
+içinde tutarlıdır. Karar (K-06): **ortak snapshot kurma**; her sayaç kendi listesinin
 `evaluatedAt` değerini taşır ve toplanmaz. Bir olay sonrası listeler kısa süre
 farklı anları gösterebilir; bayat işareti ve ilk sayfa okuması bunu kapatır.
 Alternatif (aktif yanıtına `awaitingAcceptanceJobs` sayacı eklemek) JOB-016

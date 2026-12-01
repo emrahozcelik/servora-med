@@ -1,6 +1,6 @@
 # RESCUE-005/C — 05 C4 birleşik arayüz
 
-**Durum:** Öneri. Uygulama HOLD. Okunan sözleşmeler: `DECISIONS.md` UI-001, UI-007,
+**Durum:** Sahip kararları [10](10-owner-decisions-2026-12-01.md) K-06/K-07 ile işlendi. Uygulama HOLD. Okunan sözleşmeler: `DECISIONS.md` UI-001, UI-007,
 `DESIGN.md`, `PRODUCT.md`, [UI/UX kabul kapısı](https://github.com/emrahozcelik/servora-med/blob/8aec9c13d57c12f26bd920de7fa78683b4f39bb0/docs/features/connected-workflows-ui-acceptance.md),
 [intervention-center.md](../../features/intervention-center.md) §4. Temel: 005/B
 `web/src/jobs/InterventionCenterPage.tsx` ve `useInterventionQueue.ts`.
@@ -30,7 +30,7 @@ Tek rota `/jobs/interventions`, tek rota kimliği (`route-identity.ts`
   `role="tab"` üzerinde ok tuşu + Enter/Space gerçekten görünüm değiştirir
   (bugün iç `<a>` bağlantısına ayrıca Tab ile gelmek gerekiyor olabilir).
   005/B'den kalan kullanılmayan `.intervention-view-tabs` CSS'i kaldırılır.
-- **Sekme adı:** "Yanıt beklenenler" önerilir. Gerekçe: DESIGN.md'de `Takip`
+- **Sekme adı:** "Yanıt beklenenler" (kabul, K-06). Gerekçe: DESIGN.md'de `Takip`
   rozeti **takip sürekliliğini** (başka bir kartın takibinden doğan iş) işaret
   eder ve uygulamada birçok ekranda görünür; "Takip edilenler" bununla karışır.
   Bu, `intervention-center.md` §4'ün açık değişikliğidir (bkz. 08 §4).
@@ -85,9 +85,12 @@ Tek sütun liste kartı (005/B kart ailesi), sunucu sırasında (en yakın kabul
 | OFFER `EXPIRED` | Yanıt süresi doldu |
 | OFFER `WITHDRAWN_PLANNED_WINDOW_PASSED` | Planlanan zaman geçmişti |
 | OFFER `OPEN_URGENT` | Acil teklif yanıtlanmamıştı |
-| CHANGE_REQUEST, `resolution` dolu | Personel talebi çözüldü (yeni zaman / düzeltme) |
-| CHANGE_REQUEST, `resolution: null` | Personel talebi vardı (ayrıca kapatıldı) |
-| UNACCEPTED_PAST_START | Kabul edilmeden başlangıç geçmişti |
+| CHANGE_REQUEST, `role: RESOLVED` | Personel talebi çözüldü (yeni zaman / düzeltme) |
+| CHANGE_REQUEST, `role: CONTEXT` | Müdahale sırasında açık personel talebi vardı (bu kararla çözülmedi) |
+| UNACCEPTED_PAST_START | Kabul edilmeden başlangıç geçmişti (önceki plan: `previousScheduledAt`) |
+
+  `CONTEXT` öğesi ayrı, nötr ve ikincil satırda gösterilir; "→ karar" okuna
+  bağlanmaz ve neden-sonuç cümlesi kurmaz.
 
   | `openedReason` | Karar |
   | --- | --- |
@@ -149,7 +152,7 @@ C1 DTO'su isim, başlık ve müşteri içermez (bilerek; `intervention-history.m
 | --- | --- |
 | Satır başına iş detayı okumak | N+1; yasak. |
 | İstemcide personel/müşteri listelerinden çözmek | Pasif personel, yetki ve sayfalama tutarsızlığı. |
-| **C1 projeksiyonunu genişletmek** (öneri) | 005/A emsaliyle tenant ve okuma yetkisine bağlı toplu projeksiyon, aynı sayfa snapshot'ı ve N+1 yok. İzinli alanlar aşağıda. **C1 sözleşme değişikliği; sahip kararı ve IC-04 ölçümü gerekir.** |
+| **C1 projeksiyonunu genişletmek** (kabul, K-07) | 005/A emsaliyle tenant ve okuma yetkisine bağlı minimal toplu projeksiyon, aynı sayfa snapshot'ı ve N+1 yok. İzinli alanlar aşağıda. C4-a PR'ı C1 sözleşmesini (`intervention-history.md`, API taslağı) günceller ve IC-04'ü ölçer. |
 
 - `title`, müşteri `{id,name}`, teklifin kayıtlı atananı `{id,name,active}`
   ve olay/karar aktörü `{id,name,active}` için **güncel** yetkili kayıttan
@@ -165,8 +168,10 @@ C1 DTO'su isim, başlık ve müşteri içermez (bilerek; `intervention-history.m
   detay bağlantısı verilmez. Doğrudan URL için mevcut 403/404 korunur.
 - Join'ler sayfa sınırından sonra, aynı tenant ve görünürlük koşulunda çalışır.
   Episode üyeliği, sayım, sıralama ve cursor değişmez. Notlar, açıklamalar, ret
-  metni, ham activity ve `clientActionId` projeksiyona girmez. Onay verilene
-  kadar örneklerdeki isim/başlık/müşteri alanları tasarım varsayımıdır.
+  metni, ham activity ve `clientActionId` projeksiyona girmez. Güncel isimler
+  tarihsel olgu gibi sunulmaz: satırda "güncel kayıt" bağlamı tarihsel olay
+  satırından görsel ve metin olarak ayrıdır; testler yeni alanların episode
+  üyeliğini, `totalEpisodes` sayacını ve cursor sırasını değiştirmediğini sabitler.
 
 ## 5. Detaya geçiş ve geri dönüş (C4-D04)
 

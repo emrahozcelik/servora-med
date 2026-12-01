@@ -1,7 +1,8 @@
 # RESCUE-005/C — 09 C2 depolama karşılaştırması
 
-**Karar bekliyor.** Öneri, mevcut activity metadata'sını kullanmak. Bu rapor
-C2/C3 uygulamasını veya bir migration'ı yetkilendirmez.
+**Karar: V1 için B** ([10](10-owner-decisions-2026-12-01.md) K-01). Bu rapor
+C2/C3 uygulamasını veya bir migration'ı yetkilendirmez; ölçümler production
+performans garantisi değildir.
 
 ## Adaylar ve yöntem
 
@@ -16,7 +17,8 @@ Sütun, CHECK ve indeksler kopyalandı. FK'ler kopyalanmadığı için bozuk
 referanslar sentetik olarak sınanabildi. B′ sütunu yalnız geçici tabloya
 eklendi. Katılım, mevcut 005/A SQL yardımcıları ve [02 §4](02-c2-storage-architecture.md#4-okuma-ve-yorum)
 doğrulamalarıyla hesaplandı. Yalnız past-start kaynaklı müdahale için ölçüm,
-açık **C3-S3** kararının V1 önerisini uygular. Derlenmiş sunucu kodu
+o tarihteki C3-S3 önerisini (takip dışı) uyguladı; sahip bu kapsamı K-02 ile
+dahil etti. Past-start üyeleri ve `role` alanı C3 IC-04 ölçümünde eklenir. Derlenmiş sunucu kodu
 `00476c3` ile `8aec9c1` arasında aynı. Yöntem ve komutlar [09a](09a-storage-measurement-script.md).
 
 ## Ölçüm

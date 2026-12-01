@@ -1,6 +1,6 @@
 # RESCUE-005/C — 03 C2 işlem sözleşmesi
 
-**Durum:** Seçenek B önerisi üzerine. Uygulama HOLD. Veri: [02](02-c2-storage-architecture.md).
+**Durum:** Seçenek B (V1, sahip kararı [10](10-owner-decisions-2026-12-01.md) K-01). Uygulama HOLD. Veri: [02](02-c2-storage-architecture.md).
 Bağımsız eleştiri: [03b](03b-design-critic-raw.md) bu sürüme işlendi.
 
 ## 1. Akış
@@ -31,8 +31,9 @@ değerlendirme emsali: `matchesUnacceptedPastStart` (`repository.ts:4888`).
 | `offerCase` | `COALESCE(assignmentOfferNeedsActionSql, FALSE)` @ requestTime |
 | `offerEffectiveState` | `effectiveAssignmentOfferState` ile aynı öncelik: süresi dolan OPEN → `EXPIRED`, sonra acil OPEN → `OPEN_URGENT` |
 | `pastStartCase` | `unacceptedPastStartSql` @ requestTime |
+| `jobVersion`, `previousScheduledAt` | kilit altında okunan, değişiklikten önceki `job.version` ve `job.scheduled_at` (past-start kanıtı için) |
 | `openRequestId` | açık talep |
-| `predecessorRecovery` | `latestOffer` OPEN, `urgent_reason IS NULL` ve `acceptance_due_at > requestTime` ise, onun tekil OPENED activity'sindeki geçerli `recovery` ([02 §4](02-c2-storage-architecture.md)) |
+| `predecessorRecovery` | `latestOffer` OPEN, `urgent_reason IS NULL` ve `acceptance_due_at > requestTime` ise, onun tekil OPENED activity'sindeki `recovery`; okuma tarafıyla **aynı tam doğrulamadan** (şema, rol, referans, tekillik ve tek adım öncül) geçmesi gerekir ([02 §4](02-c2-storage-architecture.md)). Geçmezse null. |
 
 `offerCase` ve `pastStartCase` aynı anda doğru olamaz (`unacceptedPastStartSql`
 ikincisini birincinin olumsuzu ile tanımlar). Bu okuma, 005/A kuyruğunun aynı
@@ -46,24 +47,32 @@ hesaplanır. Çağrı gerçekten yeni bir teklif ve OPENED activity oluşturursa
 kanıt aynı yazıma girer.
 
 1. **Karar anında iş aktif kuyruktaydıysa** (`offerCase ∨ pastStartCase ∨ openRequestId`),
-   o andaki bütün kapsamdaki kaynaklar yazılır:
-   - `offerCase` → `{ kind: OFFER, id, state: offerEffectiveState }`
-   - `openRequestId` → `{ kind: CHANGE_REQUEST, id, resolution: <bu transaction'da kapandıysa çözüm, değilse null> }`.
-     REOFFER talebi kapatmaz ve açık talebi `resolution: null` ile kaydeder.
-   - `pastStartCase` → `{ kind: UNACCEPTED_PAST_START }`. Bu tek kaynaksa
-     V1 önerisi kanıt yazmamak ve takibe almamaktır. Bkz. [C3-S3](07-decisions-and-risks.md#kapsam-kararları).
+   o andaki bütün kaynaklar rolleriyle yazılır (K-03):
+   - `offerCase` → `{ kind: OFFER, role: INTERVENED, id, state: offerEffectiveState }`
+   - `pastStartCase` → `{ kind: UNACCEPTED_PAST_START, role: INTERVENED, observedAt: requestTime, jobVersion, previousScheduledAt }` (C3-S3 kapsamda, K-02)
+   - `openRequestId` → bu transaction'da `RESCHEDULED`/`CORRECTED` ile
+     kapandıysa `{ kind: CHANGE_REQUEST, role: RESOLVED, id, resolution }`,
+     açık kaldıysa `{ kind: CHANGE_REQUEST, role: CONTEXT, id, resolution: null }`.
+     REOFFER talebi hiç kapatmaz; açık talep her zaman `CONTEXT` olur.
 
-   `recovery = { v: 1, sources }` karar anının değişmez kaydıdır. Talep açık
-   kaldıysa iş aktif kuyrukta kalır. Daha sonra ayrı bir komutla, tarafsız
-   kapatma dahil, kapanırsa hâlâ uygun olan teklif takibe girebilir. Talebin
-   sonraki sonucu kaydı değiştirmez ve `resolution: null` düzeltme iddiası taşımaz.
-2. **Aktif değildi ama `predecessorRecovery` varsa** (takipteki teklif yeniden
-   düzenlendi): `recovery = { v: 1, continuesOfferId: latestOffer.id, sources: predecessorRecovery.sources }`.
+   En az bir `INTERVENED` veya `RESOLVED` öğe yoksa (yalnız `CONTEXT`)
+   `recovery` **yazılmaz**: açık talebin varlığı müdahalenin o talep için
+   yapıldığını kanıtlamaz. `recovery = { v: 1, sources }` karar anının
+   değişmez kaydıdır. Talep açık kaldıysa iş aktif kuyrukta kalır; daha sonra
+   ayrı bir komutla, tarafsız kapatma dahil, kapanırsa teklif yalnız
+   `INTERVENED`/`RESOLVED` kaynağı sayesinde takibe girebilir. `CONTEXT`
+   öğesi arayüzde "Müdahale sırasında açık talep vardı" olarak gösterilir;
+   çözüm veya düzeltme iddiası taşımaz.
+2. **Aktif değildi ama doğrulanmış `predecessorRecovery` varsa** (takipteki
+   teklif yeniden düzenlendi): `recovery = { v: 1, continuesOfferId: latestOffer.id, sources: predecessorRecovery.sources }`.
+   Öncül kaydı tam doğrulamadan geçmezse zincir kurulmaz ve yeni teklif kanıtsız kalır (K-04).
 3. Aksi halde `recovery` yazılmaz (rutin düzenleme).
 
-Takipteki teklifte yeni bir açık talep varsa iş zaten aktiftir; kural 1 uygulanır
-ve kaynak yeni taleptir, zincir kurulmaz. Talep doğrudan neden olduğu için bu
-doğru kabul edilir.
+Takipteki teklifte yeni bir açık talep varsa iş zaten aktiftir ve kural 1
+uygulanır. Yönetici talebi bu komutla çözerse kaynak `RESOLVED` taleptir ve
+zincir kurulmaz. Talebi çözmeden yeniden düzenlerse kural 1 yalnız `CONTEXT`
+üretir; bu durumda kural 2 uygulanır ve takip, öncülün kaynaklarıyla zincirden
+sürer (açık talep yeni kanıta eklenmez, ilişki kurulmaz).
 
 ## 4. Komut bazında yerleşim
 
@@ -94,10 +103,18 @@ doğru kabul edilir.
   PLANNED_WINDOW_PASSED; ACCEPTED iş + talep (çözülen ve açık kalan);
   talep + teklif birlikte; REOFFER ile açık talep `resolution: null`,
   sonra tarafsız kapatma ve değişmeyen kanıt.
-- Negatif: rutin düzenleme, yeni iş, offboarding, JOB-012, V1 önerisinde
-  yalnız past-start → ileri zaman (teklifli ve teklifsiz); reddedilen PATCH
+- Past-start (C3-S3): yalnız past-start → ileri zaman (teklifli ve teklifsiz)
+  kanıt yazar; `observedAt`, `jobVersion`, `previousScheduledAt` kilit altındaki
+  değerlerdir; aynı zamanda kalan yeniden atama acil teklif üretir ve aktif kalır.
+- Roller: REOFFER + açık talep → `CONTEXT`; PATCH talebi çözerse `RESOLVED`;
+  yalnız `CONTEXT` olacak karar (zamanında OPEN teklif + açık talep, talep
+  çözülmeden yeniden atama) `recovery` yazmaz.
+- Negatif: rutin düzenleme, yeni iş, offboarding, JOB-012; reddedilen PATCH
   anlık görüntü okumaz.
-- Zincir: takipteki teklifin PATCH ile değişmesi; takipteki teklife talep gelince zincir yerine talep kaynağı.
+- Zincir: takipteki teklifin PATCH ile değişmesi; takipteki teklife talep gelince
+  zincir yerine talep kaynağı; öncül kaydı bozuk/çift/yabancı referanslıysa
+  zincir kurulmaz; üç halkalı zincirde okuma yalnız tek adım denetler (eski
+  halkanın sonradan bozulması gösterilen kaynakları değiştirmez).
 - Sıra: değişiklik sonrası okuma bu testleri düşürmelidir.
 - Tekillik ve referanslar: aynı teklif için iki OPENED activity, eksik veya
   farklı kuruma/işe ait kaynak, geçmişe gitmeyen öncül, değişen zincir kaynakları

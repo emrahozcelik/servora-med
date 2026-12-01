@@ -5,12 +5,14 @@ bekler (HOLD). Bu belge sırayı ve sınırları tanımlar; yeni yetki vermez.
 
 ## 1. Sıra
 
+Sahip kararı ([10](10-owner-decisions-2026-12-01.md) K-08):
+
 ```
-PRE-1 (R1)  ─┐
-PRE-2 (R2)  ─┼─► C2 yazma ─► C3 okuma ─► C4-b Yanıt beklenenler (3. sekme)
-             │
-C4-D02 ve §4 kararları ─► C4-a Geçmiş (2 sekme: Müdahale gerekenler | Geçmiş)
+PRE-1 (R1, ayrı PR) ─► C4-a Geçmiş ─► PRE-2 (R2, ayrı PR) ─► C2 yazma ─► C3 okuma ─► C4-b Yanıt beklenenler
 ```
+
+C4-a, C2/C3'ten bağımsızdır ve paralel ilerleyebilir; ancak aynı dosyayı iki
+dilim aynı anda düzenlemez ve entegrasyon bu sırayla yapılır.
 
 | Dilim | Kapsam | Dosya sahipliği (yaklaşık) | Kapı |
 | --- | --- | --- | --- |
@@ -18,15 +20,19 @@ C4-D02 ve §4 kararları ─► C4-a Geçmiş (2 sekme: Müdahale gerekenler | G
 | PRE-2 | Offboarding teklifine kilitli son teklif okuma + monotonluk; WITHDRAWN kapsamı | `people/offboarding.ts`; testler | [06 §2](06-test-and-acceptance.md) |
 | C2 | Anlık görüntü, `recovery` hesabı, `openAssignmentOffer` parametresi | `service.ts` (patch, reoffer, openAssignmentOffer), `repository.ts`; `DECISIONS.md` JOB-017; `intervention-center.md` §5 + IC-14; `SERVORA_MED_API_DRAFT.md` notu; testler | [03 §6](03-c2-transaction-contract.md) |
 | C3 | `GET /interventions/tracking`, ortak aktif-üyelik ifadesi | yeni `intervention-tracking*.ts`, `intervention-queue-repository.ts`, `routes.ts`, `handlers.ts`, `app.ts`; API taslağı; `intervention-center.md` §4–§5; testler | [06 §4](06-test-and-acceptance.md) |
-| C4-a | İki sekmeli seçici + Geçmiş görünümü; C4-D02 kabul edilirse C1 projeksiyon genişletmesi | `InterventionCenterPage.tsx`, yeni hook/bileşenler, `jobs-api.ts`, CSS, web testleri, kanıt runner'ı; (D02) `intervention-history*.ts`, `intervention-history-postgres.test.ts`, `intervention-history.md`, API taslağı; `intervention-center.md` §4 | [06 §5](06-test-and-acceptance.md) |
+| C4-a | İki sekmeli seçici + Geçmiş görünümü + C1 minimal projeksiyon genişletmesi (C4-D02 kabul, K-07) | `InterventionCenterPage.tsx`, yeni hook/bileşenler, `jobs-api.ts`, CSS, web testleri, kanıt runner'ı; (D02) `intervention-history*.ts`, `intervention-history-postgres.test.ts`, `intervention-history.md`, API taslağı; `intervention-center.md` §4 | [06 §5](06-test-and-acceptance.md) |
 | C4-b | Üçüncü sekme "Yanıt beklenenler" | aynı web alanı; `intervention-center.md` §4 | [06 §5](06-test-and-acceptance.md) |
 
 - **C4-a yer tutucu sekme göstermez.** `?view=tracking` C4-b'ye kadar aktif
   görünüme düşer (agent-execution-plan: sahte takip/geçmiş arayüzü yok).
 - C2 ve C3 aynı PR'da birleştirilebilir; C3 üretimde C2'den önce açılamaz.
-- C4-a, C2/C3'e bağlı değildir. C4-D02 ve C4-a'yı etkileyen §4 kararları
-  ile ayrı uygulama onayını bekler. C4-b başlamadan takip sekmesinin adı ve
-  görünüm koşulları da onaylanır.
+- C4-a, C2/C3'e bağlı değildir. C4-D02 ve §4 kararları verildi (K-06, K-07);
+  C4-a yalnız ayrı uygulama onayını bekler.
+- **ENG-A (#558):** mimari tasarımı ayrı worktree'de araştırma olarak
+  ilerleyebilir. `JobDetail.tsx`, `ManagerRecoveryDrawer` ve
+  `InterventionCenterPage.tsx` gibi ortak dosyalarda RESCUE-005/C ile
+  eşzamanlı uygulama değişikliği yapılmaz; ilk dokunan dilim merge edilmeden
+  diğeri bu dosyalara başlamaz.
 
 ## 2. Her dilimde
 
@@ -49,13 +55,10 @@ geri alındığında yazılmış `recovery` anahtarları zararsız kalır (okuya
 C2 yayınından sonra takip listesi, yayın öncesi açılmış teklifler kapanana kadar
 eksiktir; C4-b'deki kalıcı not bunu açıklar.
 
-## 4. Açık kararlar
+## 4. Kararlar
 
-1. **C2:** [09](09-c2-storage-comparison.md) üzerindeki B/B′ kararı, zincir,
-   PRE, §5 ve takip kapsamına ait sahip kaydını bağla.
-2. **C3-S3:** Yalnız past-start kaynaklı müdahale. V1 önerisi hariç tutmak.
-3. **C4-D02:** C1 geçmiş projeksiyonuna isim, başlık ve müşteri eklenmesi
-   ([05 §4](05-c4-ui-ux-architecture.md)). Kabul edilmiş C1 sözleşmesini değiştirir.
-4. **`intervention-center.md` §4 değişiklikleri:** sekme adı "Takip edilenler" →
-   "Yanıt beklenenler"; özet "Sonuçlanan" → "Geçmiş: N kayıt"; üç sayaçlı tek
-   satır yerine etkin görünümün sayaçları ve lazy yükleme ([05 §1](05-c4-ui-ux-architecture.md)).
+Tasarım kararları verildi: [10](10-owner-decisions-2026-12-01.md) K-01…K-08.
+Uygulama PR'ları sahip belgelerini kendi dilimlerinde günceller:
+`intervention-center.md` §4/§5 ve IC-14 (C2, C3, C4), `intervention-history.md`
+ve API taslağı (C4-a), `DECISIONS.md` JOB-017 (C2). Açık kalan tek kapı her
+dilimin uygulama, merge ve production onayıdır.

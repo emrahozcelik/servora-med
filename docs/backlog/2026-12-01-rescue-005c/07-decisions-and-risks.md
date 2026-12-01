@@ -1,7 +1,8 @@
 # RESCUE-005/C — 07 Kararlar ve riskler (C2 taslağı)
 
-**Durum:** Karar önerileri. #562'de izlenebilir sahip kararı ve kapsam onayı
-bekleniyor. Depolama ölçümü [09](09-c2-storage-comparison.md) içindedir.
+**Durum:** Ürün sahibi kararları 2026-12-01'de verildi ve
+[10](10-owner-decisions-2026-12-01.md) içinde K-01…K-08 olarak kayıtlı.
+Depolama ölçümü [09](09-c2-storage-comparison.md) içindedir.
 Uygulama, migration, merge ve production **HOLD**.
 Kanıt: [01-c2-evidence-matrix.md](01-c2-evidence-matrix.md). Bağımsız eleştiri
 (Hydrogen, `20261201-150934-hydrogen-a9d1`) bu sürüme işlendi.
@@ -24,12 +25,12 @@ Bir karar en çok iki aktif kaynakla ilişkilidir.
 | C. Teklif satırına tipli sütunlar | `recovery_*` sütunları + FK/CHECK. | En güçlü bütünlük ve indeks. | Migration; §5 ve IC-14 değişikliği. C3 için ağır. |
 | D. Ayrı ilişki tablosu | — | — | Bu sınırlarda gereksiz. Önerilmez. |
 
-**Öneri: B.** B ile B′ arasındaki seçim [09](09-c2-storage-comparison.md)
-üzerinden #562'de açık sahip kaydını bekler. B′ seçilirse nullable sütun için
-ayrı §5/IC-14 kararı gerekir. Her iki adayda geçmişe dönük doldurma yoktur.
+**Karar: V1 için B** ([10](10-owner-decisions-2026-12-01.md) K-01). B genel
+amaçlı ilişki deposu değildir; daha geniş ilişki sorguları ayrı mimari karar
+ister. Geçmişe dönük doldurma yoktur.
 Ayrıntılar: [02](02-c2-storage-architecture.md), [03](03-c2-transaction-contract.md).
 
-### B için önerilen yazma kuralı
+### B'nin yazma kuralı
 
 1. **Değişiklikten önce anlık görüntü.** PATCH talebi çözmeden ve OPEN teklifi
    WITHDRAWN yapmadan; REOFFER gecikmiş teklifi EXPIRED yapmadan **önce**,
@@ -39,9 +40,10 @@ Ayrıntılar: [02](02-c2-storage-architecture.md), [03](03-c2-transaction-contra
    değişiklik sonrası olduğundan kullanılamaz.
 2. **Ne zaman yazılır:** karar anında iş aktif kuyruktaysa (öncül teklif aktif
    kaynak, açık talep veya UNACCEPTED_PAST_START) ve karar yeni bir teklif açtıysa.
-   O andaki **kapsamdaki** aktif kaynaklar yazılır. REOFFER mevcut açık
-   talebi `resolution: null` kaydeder. Talep sonradan kapansa da kanıt değişmez.
-   Yalnız past-start için V1 önerisi takip dışıdır. Kesin hesap:
+   O andaki aktif kaynaklar rolleriyle (`INTERVENED`/`RESOLVED`/`CONTEXT`,
+   K-03) yazılır. REOFFER açık talebi `CONTEXT` kaydeder. Yalnız `CONTEXT`
+   olacaksa kanıt yazılmaz. Talep sonradan kapansa da kanıt değişmez.
+   Yalnız past-start kaynaklı müdahale kapsamdadır (K-02). Kesin hesap:
    [03 §3](03-c2-transaction-contract.md).
 3. **Ne yazılır:** `recovery = { v: 1, sources: [...] }`; alanlar
    [02 §2](02-c2-storage-architecture.md). Serbest metin, not, isim ve
@@ -49,32 +51,33 @@ Ayrıntılar: [02](02-c2-storage-architecture.md), [03](03-c2-transaction-contra
 4. **Zincir (C2-D09):** Öncül, `recovery` taşıyan ve henüz yanıtlanmamış bir OPEN
    teklifse (takipteki teklif yeniden düzenlendi), yeni teklif
    `recovery = { v: 1, continuesOfferId: <öncül>, sources: <öncülünkiyle aynı> }`
-   alır. Takip kesintisiz sürer; kaynak bilgisi korunur.
+   alır. Öncül kaydı yazma anında tam doğrulamadan geçmezse zincir kurulmaz;
+   okuma yalnız tek adım denetler (K-04).
 5. **Yazılmaz:** rutin ilk teklif, offboarding, JOB-012, iptal/yerine yeni iş,
-   iş aktif kuyrukta değilken yapılan zincir dışı rutin düzenleme ve V1 önerisinde yalnız past-start.
+   iş aktif kuyrukta değilken yapılan zincir dışı rutin düzenleme ve yalnız `CONTEXT` kaynaklı karar.
 
 ## Diğer C2 kararları
 
-| ID | Öneri |
+| ID | Karar |
 | --- | --- |
 | C2-D03 Çoklu kaynak | `sources` en çok iki girdi: açık talep ve varsa aktif öncül teklif ya da past-start. |
 | C2-D04 Teklif üretmeyen kararlar | Yeni kayıt yok. Reddet, "alındı", iptal ve geçersiz kılma zaten açık activity bırakıyor; C1 bunları gösteriyor. |
-| C2-D05 UNACCEPTED_PAST_START | Past-start bir **karar anı olgusu** olarak `sources` içine yazılır. C1'e episode eklenmez, sahte teklif veya talep oluşmaz. Tek kaynak past-start ise V1 önerisinde kanıt yazılmaz; C3-S3 açık. |
+| C2-D05 UNACCEPTED_PAST_START | **Kabul (K-02).** Past-start, `observedAt`, `jobVersion`, `previousScheduledAt` ile kilitli **karar anı olgusu** olarak yazılır; tek kaynak olsa da takibe girer. C1'e episode eklenmez, sahte teklif veya talep oluşmaz. |
 | C2-D06 Doğrulama ve idempotency | Kaynaklar sunucuda, kilit altında, değişiklikten önce belirlenir; istemcinin gönderdiği talep kimliği yalnız doğrulanır. REOFFER tekrar oynatması saklı receipt'i döner. PATCH `expectedVersion` ile tek sefer yazar. |
 | C2-D07 Eski kayıtlar | `recovery` yoksa UNKNOWN; takibe girmez, backfill yok. |
 | C2-D08 Yaşam döngüsü | Activity log append-only; iş ile birlikte saklanır. Ayrı retention yok. |
-| C2-D09 Zincir | Öneri yukarıdaki kural 4. Sahip kaydı bekleniyor. |
+| C2-D09 Zincir | **Kabul (K-04).** Yukarıdaki kural 4. |
 
 ## Kapsam kararları
 
-| ID | Soru | Öneri |
+| ID | Soru | Karar |
 | --- | --- | --- |
-| C3-S1 | Offboarding devri sonucu açılan teklif takibe girer mi? | **Öneri: Hayır.** Merkez kararı değil; açık kapsam kuralı. |
-| C3-S2 | İptal + yerine yeni ziyaret (başka iş) takibe girer mi? | **Öneri: Hayır.** Yeni işin ilk teklifi rutin. |
-| C3-S3 | Yalnız `UNACCEPTED_PAST_START` kaynaklı müdahale takibe girer mi? | **Açık. V1 önerisi: Hayır.** Kalıcı kaynak vaka yok; bir gün genişletilirse kilitli karar anı olgusu olarak test edilir. C1 için episode üretilmez. |
-| C2-PRE | R1 (JOB-012 eşit zaman) ve R2 (offboarding monotonluk) | **Öneri: C2 yazımından önce** ayrı PRE dilimleri. JOB-012 tek `acceptedAt` ile C1 halef bağlantısını korur. Offboarding son teklifi kilit altında okur ve beklenmedik OPEN karşısında kontrollü durur. [Kabul](06-test-and-acceptance.md#2-pre--r1-ve-r2). |
-| §5 | Metadata'ya `recovery` eklemek "yeni correlation store" sayılır mı? | **Öneri: mevcut activity'nin kullanımı yeni depo sayılmaz.** Sahip onayından sonra C2 uygulama PR'ı `intervention-center.md` §5'e ve IC-14'e bunu açıkça yazar. |
-| C3-D02/D03 | Takip sırası ve sayaçlar | **Öneri.** En yakın kabul süresi önce; aktif, takip ve geçmiş sayaçları ayrı okumalar, toplanmaz ([04](04-c3-tracking-architecture.md) §4, §6). |
+| C3-S1 | Offboarding devri sonucu açılan teklif takibe girer mi? | **Kabul: Hayır** (K-06). Merkez kararı değil. |
+| C3-S2 | İptal + yerine yeni ziyaret (başka iş) takibe girer mi? | **Kabul: Hayır** (K-06). Yeni işin ilk teklifi rutin. |
+| C3-S3 | Yalnız `UNACCEPTED_PAST_START` kaynaklı müdahale takibe girer mi? | **Kabul: Evet** (K-02). Kilitli karar anı olgusu; C1 için episode üretilmez. |
+| C2-PRE | R1 (JOB-012 eşit zaman) ve R2 (offboarding monotonluk) | **Kabul (K-05): C2 yazımından önce iki ayrı küçük PR.** JOB-012 tek `acceptedAt` ile C1 halef bağlantısını korur. Offboarding son teklifi kilit altında okur ve beklenmedik OPEN karşısında kontrollü durur. [Kabul](06-test-and-acceptance.md#2-pre--r1-ve-r2). |
+| §5 | Metadata'ya `recovery` eklemek "yeni correlation store" sayılır mı? | **Kabul (K-01): mevcut activity'nin sınırlı kullanımı yeni depo sayılmaz.** C2 uygulama PR'ı `intervention-center.md` §5'e ve IC-14'e bunu açıkça yazar. |
+| C3-D02/D03 | Takip sırası ve sayaçlar | **Kabul (K-06).** En yakın kabul süresi önce; aktif, takip ve geçmiş sayaçları ayrı okumalar, toplanmaz ([04](04-c3-tracking-architecture.md) §4, §6). |
 
 ## Riskler
 

@@ -1,6 +1,6 @@
 # RESCUE-005/C — 06 Test ve kabul
 
-**Durum:** Öneri. C4, [UI-007](https://github.com/emrahozcelik/servora-med/blob/8aec9c13d57c12f26bd920de7fa78683b4f39bb0/DECISIONS.md#ui-007-screen-principles-screen-types-and-decision-form-surface), DESIGN.md ve
+**Durum:** Kabul kapısı (sahip kararları [10](10-owner-decisions-2026-12-01.md)). C4, [UI-007](https://github.com/emrahozcelik/servora-med/blob/8aec9c13d57c12f26bd920de7fa78683b4f39bb0/DECISIONS.md#ui-007-screen-principles-screen-types-and-decision-form-surface), DESIGN.md ve
 [zorunlu UI/UX kapısını](https://github.com/emrahozcelik/servora-med/blob/8aec9c13d57c12f26bd920de7fa78683b4f39bb0/docs/features/connected-workflows-ui-acceptance.md) uygular. Her dilim [intervention-center.md](../../features/intervention-center.md)
 §7 matrisini PASS / FAIL / DEFERRED / gerekçeli N/A olarak, exact head, gerçek
 komut ve sonuçlarla raporlar. Mock testler PostgreSQL transaction kanıtının,
@@ -13,7 +13,7 @@ yeşil CI görsel kabulün yerine geçmez.
 | IC-01 kaynak eşliği | ✓ kanonik son teklif | ✓ anlık görüntü = kuyruk üyeliği | ✓ ortak aktif ifadesi | — | — |
 | IC-02 benzersiz sayım | — | — | ✓ `totalJobs` | ✓ kayıt sayısı | ✓ sayaçlar toplanmaz |
 | IC-03 risk sırası | regresyon | regresyon | N/A (risk kullanılmaz) + regresyon | N/A | N/A |
-| IC-04 PG performans | — | yazma yolu ek okuma ölçümü | ✓ EXPLAIN | ✓ C4-D02 kabul edilirse | — |
+| IC-04 PG performans | — | yazma yolu ek okuma ölçümü | ✓ EXPLAIN | ✓ (C4-D02 kabul, K-07) | — |
 | IC-05 sayfalama/bayat | — | — | ✓ | ✓ | ✓ |
 | IC-06 zaman/yenileme | — | — | ✓ ms tavanı | ✓ yalnız etkin görünüm | ✓ tek otomatik okuma |
 | IC-07 yetki/tenant | — | ✓ | ✓ | ✓ | ✓ |
@@ -34,11 +34,19 @@ yeşil CI görsel kabulün yerine geçmez.
   `s.opened_at = p.proposal_accepted_at` (`intervention-history-repository.ts:282`)
   korunur. Eşit saat ve geri kalan saat senaryolarında yeni teklif kanonik son
   olmalı ve C1 geçmişi doğrulanmış `successorOfferId` değerini null olmadan döndürmelidir.
+  `acceptedAt` yalnız teklif sıralama zamanıdır. İşin iş anlamı taşıyan
+  zamanları değişmez: `scheduled_at`/`scheduled_ends_at` önerilen aralığın
+  aynısı, `job.accepted_at`, öneri süresi kontrolü, takvim revizyonu ve
+  erken başlama iptali `requestTime` kullanır. Test, normal saatte
+  `acceptedAt = requestTime` olduğunu, eşitlik/geri saatte farkın öncülün
+  `opened_at + 1 ms` sınırını aşmadığını ve planlanan başlangıcın
+  değişmediğini doğrular.
 - R2: offboarding teklifi, ileri tarihli öncül varken kanonik son olur; sonraki
   PATCH/REOFFER 23505 vermez. Geri çekme yalnız doğrulanmış hedef OPEN teklife
   uygulanır. Aynı işte başka personele ait beklenmedik OPEN varsa transaction
   kontrollü biçimde durur; başka teklif çekilmez veya 23505 yayılmaz.
 - Sahte saat ile deterministik; 005/A kuyruk ve C1 geçmiş testleri geçer.
+- PRE-1 ve PRE-2 **iki ayrı küçük PR**'dır (K-05); her biri kendi kabulünü taşır.
 
 ## 3. C2 (PostgreSQL)
 
@@ -52,6 +60,14 @@ yeşil CI görsel kabulün yerine geçmez.
   başka iş/kuruma ait referans ve uyuşmayan zincir takip ile tüm sayaçlardan
   dışlanır. Deadline öncesinde verilen bir rezervasyon, teklif henüz açık ve
   zamanındaysa tek başına takip üyeliğini değiştirmez.
+- Roller ve C3-S3: yalnız `CONTEXT` taşıyan kanıt üyelik üretmez; yalnız
+  past-start kaynaklı, ileri zamana alınmış acil olmayan teklif girer;
+  past-start alanları (`observedAt`, `jobVersion`, `previousScheduledAt`)
+  sıralama ve tutarlılık kontrollerinden geçmezse UNKNOWN.
+- Zincir: tek adım okuma; üç halkalı zincirde en eski halkanın sonradan
+  bozulması gösterilen kaynakları değiştirmez (kabul edilen sınır, K-04).
+- Aktif/geçmiş anlamı: deadline'ı geçmiş canlı 049 rezervasyonlu teklif aktif
+  kuyrukta görünür, C1'de EXPIRED episode'u yoktur.
 - Ayrışma: aynı fixture'da iki uç nokta; hiçbir iş ikisinde birden yok.
 - Sayfalama: değişmeyen veride boşluk/çift yok; geçersiz, süresi dolmuş, başka
   tenant'a ait cursor reddi; mikrosaniye sıra anahtarı.
@@ -71,7 +87,7 @@ yeşil CI görsel kabulün yerine geçmez.
 - Geçmiş: Uygula olmadan istek yok; hazır seçimler saat dilimi gelene kadar
   pasif; 31 gün ve ters aralık hataları; aktör türü ayrımı (§6); "Karar:"
   satırı yalnız PROPOSAL_ACCEPTED'da.
-- C4-D02 onaylanırsa: pasif kullanıcı/müşteri, arşiv, merge edilmiş veya
+- C4-D02 (kabul, K-07): pasif kullanıcı/müşteri, arşiv, merge edilmiş veya
   erişim dışı kayıt, eksik aktör, başka tenant, sayım/cursor paritesi ve N+1
   kontrolü. Tarihsel aktör güncel sorumlu ile yer değiştirmez.
 - Sekme seçici: 320 px / %200 metinde sarma; ok tuşu + Enter/Space ile görünüm değişimi.
