@@ -885,9 +885,9 @@ describe('Manager review', () => {
       });
 
       const drawer = host.querySelector('.meeting-result-drawer [role="dialog"]')!;
-      const alert = drawer.querySelector<HTMLElement>('[role="alert"]')!;
+      const alert = drawer.querySelector<HTMLElement>('.detail-feedback-error[role="alert"]')!;
       expect(host.querySelectorAll('[role="dialog"]')).toHaveLength(1);
-      expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
+      expect(host.querySelector('[data-job-detail-section="feedback"]')).toBeNull();
       expect(alert).toBe(document.activeElement);
       expect(alert.textContent).toContain('yapılandırılmış sonuç bilgileri');
       for (const [controlId, errorId] of [
