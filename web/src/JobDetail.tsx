@@ -184,7 +184,7 @@ import {
 import { isAmbiguousMutationError, isDefinitiveMutationError } from './jobs/mutation-attempt-error';
 
 type StaffCommand = 'start' | 'submit';
-type CommittedStaleNoticeState = { kind: 'committed' | 'unknown'; message: string };
+type CommittedStaleNoticeState = { kind: 'committed' | 'unknown' | 'conflict'; message: string };
 type CommandDependencies = {
   start: typeof startJobCard;
   submit: typeof submitJobCardForApproval;
@@ -954,14 +954,12 @@ function JobScheduleEditForm({
 
 /**
  * UI-FEEDBACK/A (07-manager-action-feedback §2 "Committed, refresh failed"):
- * the server already accepted the mutation, but the follow-up canonical read
- * failed. The record on screen may be stale, so this notice never reports a
- * mutation failure and its only action reuses the serialized realtime reload.
+ * The record on screen may be stale after a mutation or a version conflict.
+ * The notice's only action reuses the serialized realtime reload.
  */
 export function CommittedStaleNotice({ message, kind = 'committed', reloadPending, onReload, feedbackRef }: {
   message: string;
-  /** "unknown": the mutation outcome itself is unverified, not only the read. */
-  kind?: 'committed' | 'unknown';
+  kind?: CommittedStaleNoticeState['kind'];
   reloadPending: boolean;
   onReload: () => void;
   feedbackRef?: Ref<HTMLDivElement>;
@@ -2016,7 +2014,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       setRealtimeStale(false);
       // A notice raised while a drain was incomplete is temporary: the next
       // real reconcile turns the stored receipt back into its normal success
-      // message. An "unknown" outcome is not a success and is only cleared.
+      // message. Other notices are simply cleared.
       const settledNotice = committedStaleRef.current;
       if (settledNotice?.kind === 'committed') {
         setMessage(settledNotice.message);
@@ -2196,8 +2194,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
    * the existing serialized reload instead of starting a second read pipeline
    * or retrying the mutation.
    */
-  async function refreshAfterCommit(
-    successMessage: string,
+  function refreshAfterCommit(successMessage: string) {
+    return refreshAfterMutation({ kind: 'committed', message: successMessage });
+  }
+
+  async function refreshAfterMutation(
+    notice: CommittedStaleNoticeState,
   ): Promise<'fresh' | 'stale' | 'inactive' | 'access-lost'> {
     const operationJobId = jobId;
     const operationSession = sessionLifetime.current.token;
@@ -2205,9 +2207,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       const read = await refreshTruth();
       if (read === 'inactive') return 'inactive';
       if (read === 'rejected') {
-        // The mutation is committed, but the older canonical answer cannot
-        // prove current server facts. Keep the receipt as a stale notice.
-        updateCommittedStale({ kind: 'committed', message: successMessage });
+        updateCommittedStale(notice);
         setMessage('');
         return 'stale';
       }
@@ -2222,7 +2222,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         latestCanonicalDetail.current = null;
         setState({
           kind: 'error',
-          message: 'İşlem kaydedildi. İşin güncel kaydına artık erişilemiyor.',
+          message: notice.kind === 'committed'
+            ? 'İşlem kaydedildi. İşin güncel kaydına artık erişilemiyor.'
+            : caught.message,
           retryable: false,
         });
         updateCommittedStale(null);
@@ -2230,7 +2232,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         setMessageIsError(false);
         return 'access-lost';
       }
-      updateCommittedStale({ kind: 'committed', message: successMessage });
+      updateCommittedStale(notice);
       setMessage('');
       return 'stale';
     }
@@ -3175,9 +3177,23 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     } catch (caught) {
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) throw caught;
       if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
-        if ((await refreshTruth()) !== 'fresh') throw caught;
-        if (!(await requestRealtimeDrain())) throw caught;
-        throw new ApiError(409, 'VERSION_CONFLICT', 'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.');
+        const notice = {
+          kind: 'conflict',
+          message: 'İş başka bir işlemle güncellendi. Görüşme taslağınız korundu.',
+        } satisfies CommittedStaleNoticeState;
+        const read = await refreshAfterMutation(notice);
+        if (read === 'inactive' || read === 'access-lost') throw caught;
+        if (read === 'fresh') {
+          const generation = realtimeInvalidationGeneration.current;
+          if (!(await requestRealtimeDrain()) || accessLostRef.current) throw caught;
+          if (reconciledRealtimeGeneration.current >= generation) {
+            throw new ApiError(409, 'VERSION_CONFLICT', 'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.');
+          }
+          updateCommittedStale(notice);
+        }
+        setFeedbackFocusRequest((value) => value + 1);
+        // Keep the PATCH rejection definitive even if the follow-up read failed.
+        throw caught;
       }
       if (hasPendingRealtimeInvalidation()) {
         setRealtimeStale(true);
@@ -4386,6 +4402,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
             submissionError={meetingSubmissionError}
             onSave={saveMeeting}
             receiptShownByPage={() => meetingReceiptOnPageRef.current}
+            conflictNoticeShownByPage={() => committedStaleRef.current?.kind === 'conflict'}
           />
           : null}
     <CustomerCompletenessAction job={detail.job} user={user} disabled={invalidationLocked} />

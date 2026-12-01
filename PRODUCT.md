@@ -8,7 +8,7 @@ product
 
 ## Users
 
-Servora-Med (kullanıcı arayüzünde white-label **Dünya Dental** markasıyla sunulur) medikal ve dental ürün firmalarında çalışan üç temel kullanıcı grubuna hizmet eder:
+OPNEX (eski adı Servora-Med; kullanıcı arayüzünde kurulumun white-label markasıyla, bugün **Dünya Dental** olarak sunulur; DECISIONS.md PROD-001) medikal ve dental ürün firmalarında çalışan üç temel kullanıcı grubuna hizmet eder:
 
 - Saha ve satış personeli, mobil cihazdan müşteri ziyareti, ürün teslimi, satış kaydı, haftalık rapor, genel görev ve takvimdeki kişisel planlarını hızlıca kaydeder, mesajlaşma üzerinden ekiple haberleşir ve işlerini yönetici onayına gönderir.
 - Yöneticiler, Genel Bakış paneli ve iş kuyruğu üzerinden ekibin açık işlerini, gecikmeleri, teslimleri, satışları, raporları ve onay kuyruğunu izler; işleri onaylar veya düzeltmeye gönderir ve takvim/takip planlamasını yönetir.
@@ -18,7 +18,7 @@ Personel arayüzü sahada, çoğunlukla tek elle ve değişken bağlantı koşul
 
 ## Product Purpose
 
-Servora-Med, medikal ve dental firmaların müşteri ilişkilerini, satış kayıtlarını, ürün teslimlerini, haftalık raporlarını, takvim planlarını ve operasyonel ekip iletişimini JobCard merkezli bir akışta yönetmesini sağlar.
+OPNEX, medikal ve dental firmaların müşteri ilişkilerini, satış kayıtlarını, ürün teslimlerini, haftalık raporlarını, takvim planlarını ve operasyonel ekip iletişimini JobCard merkezli bir akışta yönetmesini sağlar.
 
 Ürünün temel amacı, serbest kart kullanımının hızını yapılandırılmış ticari veri ve denetlenebilir iş kurallarıyla birleştirmektir. Personel bir işi tamamladığını bildirir, ancak yönetici onayı olmadan JobCard `COMPLETED` olmaz. Kritik işlemler activity geçmişinde izlenebilir kalır; kapsam sahibi `PRODUCT_REQUIREMENTS.md` belgesidir.
 

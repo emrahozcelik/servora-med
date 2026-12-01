@@ -334,6 +334,68 @@ at the top of its `SKILL.md` owns the details.
 - The upstream compiled `AGENTS.md` is not vendored, so that agent hosts do not
   read it as directory instructions.
 
+## UI-007: Screen principles, screen types and decision form surface
+
+- **Date:** 2026-12-01
+- **Status:** Accepted by the product owner
+- **Scope:** New and changed UI in `web/` by all contributors and agents
+
+### Decision
+
+Servora-Med adopts six screen principles: status-first, action-oriented,
+progressive disclosure, context-aware, connected navigation and responsive
+composition. Dashboard, list or queue, detail and form screens get separate
+but compatible composition standards. A dashboard is an operations center for
+decisions, not a passive data wall. Modules share one design language and
+build the workflow they need instead of copying a fixed template.
+[DESIGN.md § Screen principles and screen types](DESIGN.md#screen-principles-and-screen-types)
+owns the rules.
+
+- The principles complement DESIGN.md, UI-001/003/005, the AppShell contract
+  and the Connected Workflows UI/UX acceptance gate. They do not replace them.
+  They are not a reason to redesign an accepted screen, and a change made in
+  their name must not regress accepted behavior or evidence without explicit
+  owner approval.
+- Decision surfaces are chosen by the decision's shape: a direct action stays
+  a button, a short confirmation uses `CompactConfirmationAction`, a single
+  reason uses `ReasonDialog`, a single consequence confirmation uses
+  `ConfirmationAction`, and alternatives, conditional fields or a broad
+  consequence review use the owned `ResponsiveFormDrawer` with a truthful
+  `İşlem sonucu` preview. Existing dedicated form pages and accepted workflow
+  surfaces such as `JobWorkflowDialog` keep their surface.
+- Every decision surface follows the general safety rules in DESIGN.md: a
+  recommendation is never applied automatically, a destructive option is never
+  preselected, a preview is not a receipt, valid input survives refresh and
+  conflict, unknown write outcomes are never resent automatically, and
+  success, neutral, warning and error stay semantically distinct. Domain rules
+  such as JOB-014 stay with their owning decisions.
+- A standard list and an operational queue are different screen types. A
+  queue's ordering policy (for example JOB-015/JOB-016) belongs to its owning
+  decision and is not a default for other lists.
+- Detail screens share the visual language but use a domain-specific
+  information hierarchy. The JobCard order from UI-005 stays as accepted and is
+  not copied to other record types.
+- Dashboard counts match the scope and permissions of the screen they open,
+  and not loaded, failed, stale and true zero stay distinct. Connected screens
+  link to canonical records and never copy another module's data into a second
+  source of truth.
+- No generic decision form framework is introduced. The pattern grows through
+  the existing drawer, form controls and feedback components.
+- The first outcome-preview rollout candidates are the calendar job plan edit
+  and linked follow-up creation. They and the later candidates listed in
+  DESIGN.md each need their own slice, acceptance and rendered evidence.
+
+### Consequences
+
+- UI work reads the DESIGN.md section together with UI-001, PRODUCT.md and the
+  applicable feature gate; AGENTS.md §15 lists UI-007 in the UI reading set.
+  UI-007 alone does not authorize redesigning an accepted screen or opening
+  new development scope. Reviews may cite a principle as a finding, but the
+  principle does not override an accepted feature contract.
+- Workflow stages remain those of the owning domain decisions. For example,
+  recording a meeting outcome and creating its follow-up job stay separate
+  stages (JOB-008).
+
 ## DOM-001: Delivery purpose without financial tracking
 
 - **Date:** 2026-07-10
@@ -4248,3 +4310,36 @@ refresh hints. The integrity-protected keyset cursor keeps the original
 server evaluation for up to 15 minutes. New writes can move rows between
 pages. A client refresh starts a new evaluation. No command, migration,
 worker, reminder, lifecycle state, UI route or deployment is introduced by A.
+
+## PROD-001 — OPNEX product name
+
+- **Date:** 2026-12-01
+- **Status:** Accepted by the product owner
+- **Scope:** Product and platform name in documentation; vision reference
+
+### Decision
+
+The product formerly called Servora-Med is named **OPNEX**.
+
+- OPNEX is the platform and product name. End users keep seeing the
+  installation's white-label identity (today **Dünya Dental**) in the
+  interface, document titles and PWA. This decision changes no UI text.
+- Current owner documents (AGENTS.md, PRODUCT.md, DESIGN.md) use the new name.
+  Historical plans, evidence and decision records keep the name they were
+  written with; Servora-Med and OPNEX refer to the same product.
+- Technical identifiers that contain `servora` (repository, npm packages,
+  databases such as `servora_med_*`, `SERVORA_*` environment variables, ops and
+  systemd paths, `Servora*` component and `servora-` CSS names) are unchanged.
+  Renaming them affects the production deployment chain and needs a separate
+  migration plan and approval.
+- The [OPNEX vision reference](docs/product/opnex-vision.md) (2026-12-01)
+  records the long-term positioning as connected operations across CRM, ERP
+  capabilities, workforce and workflows. It is strategy context, not scope:
+  PRODUCT_REQUIREMENTS.md, AGENTS.md §0 and §13 and MOD-001 still own the
+  product scope and module boundaries. Widening the scope beyond medical and
+  dental B2B operations needs its own decision.
+
+### Consequences
+
+- New documents use OPNEX. Agents do not bulk-rename historical documents or
+  technical identifiers.

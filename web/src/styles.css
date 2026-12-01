@@ -3531,6 +3531,11 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 /* The panel now sits next to the schedule it describes, so it uses the tighter
    detail-panel rhythm instead of the stacked-banner padding. */
 .job-detail-main .early-start-authorization { padding: 0.75rem 0.85rem; }
+.meeting-details .detail-feedback summary {
+  min-height: var(--control-height);
+  padding-block: 0.65rem;
+  cursor: pointer;
+}
 .meeting-details .detail-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem 2rem; }
 .meeting-details .detail-summary > div { display: grid; gap: 0.25rem; }
 .detail-summary dt, .delivery-lines dt { color: var(--muted); font-size: 0.75rem; font-weight: 650; }
