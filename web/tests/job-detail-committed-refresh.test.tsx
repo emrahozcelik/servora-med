@@ -614,6 +614,82 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     expect(detailGets).toBe(2);
   });
 
+  it('saveMeeting: a failed read after a version conflict retries only the read and preserves the draft', async () => {
+    const card = meetingJob();
+    const calls: Array<Record<string, unknown>> = [];
+    let gets = 0;
+    let version = card.version;
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = withoutSaleCapability(String(input));
+      const method = init?.method ?? 'GET';
+      if (url.endsWith('/api/notifications/read-by-entity')) return Response.json({});
+      if (url === '/api/customers/c1') return Response.json(customerPayload);
+      if (url === '/api/customers/c1/enrichment') return Response.json({ canEnrich: false, canCreateContact: false });
+      if (url.includes('/meeting-details') && method === 'PATCH') {
+        calls.push(JSON.parse(String(init?.body)));
+        if (calls.length === 1) {
+          version += 1;
+          return Response.json({ error: 'Kart güncellendi', code: 'VERSION_CONFLICT' }, { status: 409 });
+        }
+        version += 1;
+        return Response.json({ ...meetingDetails, meetingSummary: 'Yerel taslak', outcome: 'NO_DECISION', jobCardVersion: version });
+      }
+      if (url.includes('/meeting-details')) {
+        return Response.json({ ...meetingDetails, jobCardVersion: version,
+          outcome: version > card.version ? 'NO_DECISION' : meetingDetails.outcome,
+          meetingSummary: version > card.version ? 'Sunucu özeti' : meetingDetails.meetingSummary });
+      }
+      if (url.includes('/notes?')) return Response.json(emptyPage);
+      if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
+      if (detailUrlMatches(url, card.id)) {
+        gets += 1;
+        if (gets === 2 || gets === 3) throw new TypeError('network unavailable for GET');
+        return Response.json({ ...card, version });
+      }
+      throw new Error(`Unexpected request: ${method} ${url}`);
+    });
+    await renderScreen(card, new FakeRealtimeEventSource(), fetch);
+    const summary = host.querySelector('#meeting-summary') as HTMLTextAreaElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(summary, 'Yerel taslak');
+      summary.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => buttonByName(host, 'Görüşme sonucunu kaydet')?.click());
+    await settle();
+    expect(calls).toHaveLength(1);
+    expect((host.querySelector('#meeting-summary') as HTMLTextAreaElement).value).toBe('Yerel taslak');
+    expect(gets).toBe(2);
+    expect(host.querySelector('[data-original-retry]')).toBeNull();
+    expect(host.querySelector('form.meeting-result-form fieldset')).toHaveProperty('disabled', true);
+    const notice = committedNotice(host);
+    expect(notice?.textContent).toContain('Görüşme taslağınız korundu.');
+    expect(document.activeElement).toBe(notice);
+
+    await act(async () => buttonByName(notice!, 'Güncel durumu yenile')?.click());
+    await settle();
+    expect(calls).toHaveLength(1);
+    expect(gets).toBe(3);
+    expect(summary.value).toBe('Yerel taslak');
+    expect(committedNotice(host)).toBe(notice);
+    expect(host.querySelector('[data-original-retry]')).toBeNull();
+
+    await act(async () => buttonByName(notice!, 'Güncel durumu yenile')?.click());
+    await settle();
+    expect(calls).toHaveLength(1);
+    expect(gets).toBe(4);
+    expect(committedNotice(host)).toBeNull();
+    expect(summary.value).toBe('Yerel taslak');
+    expect(host.querySelector('.meeting-details details')?.textContent).toContain('Sunucu özeti');
+    expect(host.querySelector('#meeting-outcome')).toHaveProperty('value', 'NO_DECISION');
+    expect(host.querySelector('form.meeting-result-form fieldset')).toHaveProperty('disabled', false);
+
+    await act(async () => buttonByName(host, 'Görüşme sonucunu kaydet')?.click());
+    await settle();
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toMatchObject({ expectedVersion: card.version + 1, meetingSummary: 'Yerel taslak', outcome: 'NO_DECISION' });
+    expect(calls[1]?.clientActionId).not.toBe(calls[0]?.clientActionId);
+  });
+
   it('saveMeeting: keeps the committed receipt out of the child error state and locks the form', async () => {
     const card = meetingJob();
     let meetingPatches = 0;

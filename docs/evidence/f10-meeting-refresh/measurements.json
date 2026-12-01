@@ -1,0 +1,82 @@
+{
+  "source": "47cbd7ad1442d14c92104e9f48cace9f90f5b207",
+  "clock": "2026-11-26T11:00:00.000Z",
+  "timezone": "Europe/Istanbul",
+  "locale": "tr-TR",
+  "role": "STAFF",
+  "reducedMotion": true,
+  "backend": "synthetic HTTP handlers, real AppShell and production assets",
+  "refresh": "online event -> authoritative GET, first with clean form, then with unsaved summary",
+  "checks": [
+    "clean summary refreshed",
+    "local summary and keyboard focus preserved",
+    "Enter on disclosure revealed authoritative summary",
+    "zero automatic meeting PATCH",
+    "no horizontal document overflow",
+    "disclosure at least 44 x 44 CSS px"
+  ],
+  "zoomMethod": "320 x 225 CSS viewport represents 1280 x 900 at 400%, no native browser zoom",
+  "textMethod": "200% root font size",
+  "measurements": [
+    {
+      "width": 1440,
+      "height": 900,
+      "textScale": 1,
+      "browser": "158.0.8127.88",
+      "scroll": 1440,
+      "viewport": 1440,
+      "summaryTargetHeight": 44.78125,
+      "patches": 0
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "textScale": 1,
+      "browser": "158.0.8127.88",
+      "scroll": 390,
+      "viewport": 390,
+      "summaryTargetHeight": 44.78125,
+      "patches": 0
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "textScale": 1,
+      "browser": "158.0.8127.88",
+      "scroll": 768,
+      "viewport": 768,
+      "summaryTargetHeight": 44.78125,
+      "patches": 0
+    },
+    {
+      "width": 320,
+      "height": 800,
+      "textScale": 1,
+      "browser": "158.0.8127.88",
+      "scroll": 320,
+      "viewport": 320,
+      "summaryTargetHeight": 44.78125,
+      "patches": 0
+    },
+    {
+      "width": 1280,
+      "height": 900,
+      "textScale": 2,
+      "browser": "158.0.8127.88",
+      "scroll": 1280,
+      "viewport": 1280,
+      "summaryTargetHeight": 88,
+      "patches": 0
+    },
+    {
+      "width": 320,
+      "height": 225,
+      "textScale": 1,
+      "browser": "158.0.8127.88",
+      "scroll": 320,
+      "viewport": 320,
+      "summaryTargetHeight": 44.78125,
+      "patches": 0
+    }
+  ]
+}
