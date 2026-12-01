@@ -104,6 +104,10 @@ import {
 } from './assignment-offer-policy.js';
 import { deriveRecoveryRisk } from './recovery-risk-policy.js';
 import {
+  buildRecoveryEvidence,
+  type RecoveryEvidenceV1,
+} from './intervention-recovery-evidence.js';
+import {
   ACTIVE_JOB_CARD_STATUSES,
   DELIVERY_PURPOSES,
   JOB_CARD_ENGAGEMENT_KINDS,
@@ -1346,6 +1350,13 @@ export class JobCardService {
        * for every other producer, whose error shape is unchanged.
        */
       scheduleField?: string;
+      /**
+       * RESCUE-005/C2: the intervention evidence computed under the JobCard
+       * lock. Only PATCH (reassign/reschedule) and REOFFER pass it; every
+       * other producer leaves it undefined and the activity metadata keeps
+       * exactly the four keys it always had.
+       */
+      recovery?: RecoveryEvidenceV1 | null;
     },
   ): Promise<{ offer: AssignmentOfferRecord; realtimeEvents: RealtimeEventRecord[] } | null> {
     if (!this.assignmentWindowEnabled()) return null;
@@ -1423,6 +1434,9 @@ export class JobCardService {
         openedReason: input.openedReason,
         acceptanceDueAt: decision.acceptanceDueAt.toISOString(),
         urgentReason: decision.urgentReason,
+        // RESCUE-005/C2: present only when a caller computed evidence; the
+        // routine producers never send the key at all.
+        ...(input.recovery != null ? { recovery: input.recovery } : {}),
       },
     });
     realtimeEvents.push(...await this.appendRealtimeForActivity(tx, {
@@ -4305,6 +4319,22 @@ export class JobCardService {
         });
       }
 
+      // RESCUE-005/C2 §4: the recovery snapshot is read after every
+      // validation and BEFORE the first mutation, at the command's own clock.
+      // Only a management reassign/reschedule of an offer-type job can open a
+      // new offer, so a rejected or routine patch never pays for the read.
+      // The request is still OPEN here; it is closed later in this same
+      // transaction with `resolved_at = requestTime`, which is exactly the
+      // `observedAt` the evidence records.
+      const recoverySnapshot = this.assignmentWindowEnabled() && management
+        && isAssignmentOfferJobType(job.type) && (assigneeChanged || scheduleChanged)
+        ? await transaction.getRecoverySnapshot({
+          organizationId: actor.organizationId,
+          jobCardId,
+          requestTime,
+        })
+        : null;
+
       // OVR-2: read eligibility BEFORE the row update below: the update
       // itself may void the acceptance (management edit returns NEW), while
       // assignment history and schedule revisions still resolve pre-move
@@ -4596,6 +4626,21 @@ export class JobCardService {
           requestTime,
           direct: true,
           acknowledgement: pastStartAcknowledgement,
+          // RESCUE-005/C2: the pre-mutation snapshot plus the request this
+          // same transaction is closing. When the resolution targets a
+          // different request the open one stays CONTEXT, exactly as the
+          // snapshot observed it.
+          recovery: recoverySnapshot === null
+            ? null
+            : buildRecoveryEvidence(
+              recoverySnapshot,
+              changeRequestResolution === null
+                ? null
+                : {
+                  id: changeRequestResolution.changeRequestId,
+                  resolution: changeRequestResolution.resolution,
+                },
+            ),
         });
         if (assignmentOffer) realtimeEvents.push(...assignmentOffer.realtimeEvents);
       }
@@ -5702,6 +5747,16 @@ export class JobCardService {
             'Bu iş için hâlâ yanıtlanmayı bekleyen bir atama teklifi var.',
           );
         }
+        // RESCUE-005/C2 §4: the snapshot is read after the state guards and
+        // before the EXPIRED close below, with the command's existing clock.
+        // A re-offer never resolves a request, so an open request can only
+        // ever be CONTEXT, and the on-time OPEN guard above means the latest
+        // offer is never a chain predecessor here.
+        const recoverySnapshot = await tx.getRecoverySnapshot({
+          organizationId: actor.organizationId,
+          jobCardId,
+          requestTime,
+        });
         // RESCUE-004/A: a re-offer makes the reservation active again (the
         // newest offer stops being DECLINED/RELEASED). Under the same
         // user-first lock every scheduling writer takes, prove the original
@@ -5773,6 +5828,7 @@ export class JobCardService {
           requestTime,
           direct: true,
           acknowledgement,
+          recovery: buildRecoveryEvidence(recoverySnapshot, null),
         });
         if (opened === null) {
           throw new AppError(

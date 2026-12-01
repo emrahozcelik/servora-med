@@ -4311,6 +4311,34 @@ server evaluation for up to 15 minutes. New writes can move rows between
 pages. A client refresh starts a new evaluation. No command, migration,
 worker, reminder, lifecycle state, UI route or deployment is introduced by A.
 
+## JOB-017 — Intervention recovery evidence in offer activity (RESCUE-005/C2)
+
+- Date: 2026-12-01. Owner decisions K-01…K-10 on the RESCUE-005/C design
+  package (#562, main `4943784`).
+- Contract: [02 data](docs/backlog/2026-12-01-rescue-005c/02-c2-storage-architecture.md),
+  [03 transaction](docs/backlog/2026-12-01-rescue-005c/03-c2-transaction-contract.md),
+  [Intervention Center §5](docs/features/intervention-center.md#5-tracking-and-history-evidence-gate-005c).
+
+Causal evidence that a new assignment offer came from an Intervention Center
+decision is stored as a versioned `recovery` object in the metadata of the
+offer's existing `JOB_ASSIGNMENT_OFFER_OPENED` activity (storage B, V1). Only
+management PATCH reassignment/reschedule and REOFFER write it, and only when
+the job was in the active queue at the lock-time decision instant or the
+replaced offer carried verified evidence (one-hop chain). Routine first offers,
+offboarding, JOB-012 confirmations and cancel replacements never write it.
+
+Sources carry a server-derived role: `INTERVENED` (the offer or past-start
+case the command handled), `RESOLVED` (a request closed in the same
+transaction) and `CONTEXT` (a request open at the decision but not resolved).
+Context alone writes no evidence and is never a causal claim. Readers validate
+schema, roles, references, uniqueness and the one-hop predecessor in SQL;
+anything else is UNKNOWN. The write path validates a predecessor fully before
+chaining; reads do not recurse.
+
+B is not a general relationship store for Connected Workflows. A wider
+relationship query (for example RESCUE-006) needs its own decision. No
+migration, worker, notification, lifecycle state or UI is introduced by C2.
+
 ## PROD-001 — OPNEX product name
 
 - **Date:** 2026-12-01

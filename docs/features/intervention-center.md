@@ -78,6 +78,23 @@ on 2026-12-01. C1 reads closed source episodes and effective expiry. IC-13 and t
 applicable IC-07/14 protections apply. The C2 evidence decision and IC-12 tracking
 remain separately gated. UI acceptance belongs to C4.
 
+### 005/C2 recovery evidence (write side)
+
+The owner selected storage B for V1 (2026-12-01, K-01; JOB-017). A PATCH
+reassignment/reschedule or REOFFER that opens a new offer while the job was in
+the active queue at the decision instant adds a `recovery` key to that offer's
+existing `JOB_ASSIGNMENT_OFFER_OPENED` activity metadata, in the same
+transaction. The key records roles (`INTERVENED`, `RESOLVED`, `CONTEXT`), the
+lock-time `observedAt` and, for a reworked tracked offer, `continuesOfferId`.
+This key is **not** a new correlation store in the sense of §5: it adds no
+table, column, migration, backfill or worker, and it is append-only evidence
+of the opening transaction. A missing, malformed, duplicated or unverifiable
+record reads as UNKNOWN and never enters tracking. The full data and
+transaction contracts are in the RESCUE-005/C design package
+([02](../backlog/2026-12-01-rescue-005c/02-c2-storage-architecture.md),
+[03](../backlog/2026-12-01-rescue-005c/03-c2-transaction-contract.md)). C2 adds
+no read surface; IC-12 tracking membership belongs to C3.
+
 ## 6. Implementation gates and supersessions
 
 ### Completed prerequisites
@@ -115,7 +132,7 @@ remain separately gated. UI acceptance belongs to C4.
 | IC-11 | The seven real AppShell modes in the mandatory UI/UX gate, 44×44 targets, horizontal overflow/reflow, required screenshots and measurements, exact source provenance, documented supplemental gaps and relevant MF-01–14/R-A/UI-F regressions. |
 | IC-12 | C: causal proof vs routine offer, no double membership active/tracking, re-refusal new episode; unknown evidence not guessed. |
 | IC-13 | C: 7-day default and 31-day maximum in organization-local calendar days, DST and exclusive upper bound, actor/action distinction, expiry vs management decision, ACKNOWLEDGED_ONLY not correction, count/drilldown parity, bounded pagination. |
-| IC-14 | No runtime migration/new worker/new status/notification/OVR event, existing SCH/JOB/REPORT/OVR regressions; docs and API match code. |
+| IC-14 | No runtime migration/new worker/new status/notification/OVR event, existing SCH/JOB/REPORT/OVR regressions; docs and API match code. The C2 `recovery` key in existing OPENED activity metadata is not a new correlation store (JOB-017). |
 
 All implementation PRs normal CI; docs-only design PR skip ci does not establish runtime, PG or visual acceptance. Independent reviewer must report PASS/FAIL/DEFERRED or justified N/A for applicable rows, exact head, actual commands/results and remaining limitations. See [agent execution plan](../backlog/2026-11-30-rescue-005/agent-execution-plan.md) and [JOB-016 proposal](../backlog/2026-11-30-rescue-005/job-016-draft.md).
 

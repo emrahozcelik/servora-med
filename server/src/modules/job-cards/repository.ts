@@ -1,4 +1,9 @@
 import { assigneeAtInstantSql } from './assignment-history-sql.js';
+import {
+  parseRecoveryEvidence,
+  validRecoveryEvidenceSql,
+  type RecoverySnapshot,
+} from './intervention-recovery-evidence.js';
 import { PostgresSaleReader, type SaleReadPort } from './sale-reader.js';
 import { PostgresSaleTransaction, selectSaleSubmission, type SaleTransaction, type SaleSubmissionSnapshot } from './sale-repository.js';
 import { FREQUENCY_ENGAGEMENT_KINDS, type CustomerVisitDuplicateInput, type CustomerVisitDuplicate } from './customer-schedule.js';
@@ -1600,6 +1605,17 @@ export interface JobCardTransaction extends SubmissionReader {
     jobCardId: string;
     requestTime: Date;
   }): Promise<boolean>;
+  /**
+   * RESCUE-005/C2 (`03-c2-transaction-contract.md` §2): one under-lock read of
+   * the decision instant the new offer's recovery evidence is computed from.
+   * Callers hold the JobCard row lock and must call this before the command's
+   * first mutation, with the command's own `requestTime`.
+   */
+  getRecoverySnapshot(input: {
+    organizationId: string;
+    jobCardId: string;
+    requestTime: Date;
+  }): Promise<RecoverySnapshot>;
 
   /**
    * OVR-4: one automatic delivery of a kind anchored to a canonical incident,
@@ -4909,6 +4925,108 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
       [input.organizationId, input.requestTime, input.jobCardId],
     );
     return result.rows[0]?.present === true;
+  }
+
+  async getRecoverySnapshot(input: {
+    organizationId: string;
+    jobCardId: string;
+    requestTime: Date;
+  }): Promise<RecoverySnapshot> {
+    // RESCUE-005/C2 §2: one read, under the caller's JobCard lock, evaluated
+    // with the caller's own clock. The three queue facts reuse the exact
+    // predicates the management list renders, so write-time membership can
+    // never drift from what a manager saw. `predecessorRecovery` is only
+    // offered while the latest offer is still answerable, and only when its
+    // own OPENED activity passes the same full v1 validation the read side
+    // applies (`validRecoveryEvidenceSql`).
+    const ownership = {
+      organizationId: '$1',
+      requestTime: '$3::timestamptz',
+      job: 'rce_job',
+      latest: 'rce_latest',
+    };
+    const predecessor = `rce_latest.state = 'OPEN'
+          AND rce_latest.urgent_reason IS NULL
+          AND rce_latest.acceptance_due_at > $3::timestamptz
+          AND ${validRecoveryEvidenceSql({ offer: 'rce_latest' })}`;
+    const result = await this.client.query<{
+      job_version: number;
+      previous_scheduled_at: Date | null;
+      offer_id: string | null;
+      offer_state: JobAssignmentOfferState | null;
+      offer_close_reason: string | null;
+      offer_urgent_reason: JobAssignmentOfferUrgentReason | null;
+      offer_acceptance_due_at: Date | null;
+      offer_case: boolean;
+      past_start_case: boolean;
+      open_request_id: string | null;
+      predecessor_recovery: unknown;
+    }>(
+      `WITH rce_job AS (
+         SELECT j.id, j.organization_id, j.status, j.type, j.assigned_to,
+                j.version, j.scheduled_at
+           FROM job_cards j
+          WHERE j.organization_id = $1::uuid AND j.id = $2::uuid
+       )
+       SELECT rce_job.version AS job_version,
+              rce_job.scheduled_at AS previous_scheduled_at,
+              rce_latest.id AS offer_id,
+              rce_latest.state AS offer_state,
+              rce_latest.close_reason AS offer_close_reason,
+              rce_latest.urgent_reason AS offer_urgent_reason,
+              rce_latest.acceptance_due_at AS offer_acceptance_due_at,
+              COALESCE(${assignmentOfferNeedsActionSql(ownership)}, FALSE) AS offer_case,
+              COALESCE(${unacceptedPastStartSql(ownership)}, FALSE) AS past_start_case,
+              rce_open_request.id AS open_request_id,
+              CASE WHEN ${predecessor} THEN (
+                SELECT rce_opened.metadata -> 'recovery'
+                  FROM job_card_activity_logs rce_opened
+                 WHERE rce_opened.organization_id = rce_job.organization_id
+                   AND rce_opened.job_card_id = rce_job.id
+                   AND rce_opened.event_type = 'JOB_ASSIGNMENT_OFFER_OPENED'
+                   AND jsonb_typeof(rce_opened.metadata) = 'object'
+                   AND lower(rce_opened.metadata ->> 'offerId') = rce_latest.id::text
+              ) END AS predecessor_recovery
+         FROM rce_job
+         LEFT JOIN ${latestAssignmentOfferLateralSql({
+           job: 'rce_job',
+           latest: 'rce_latest',
+           columns: `o.id, o.organization_id, o.job_card_id, o.state, o.close_reason,
+             o.urgent_reason, o.acceptance_due_at, o.opened_at, o.opened_by, o.opened_reason`,
+         })} ON TRUE
+         LEFT JOIN LATERAL (
+           SELECT cr.id
+             FROM job_card_change_requests cr
+            WHERE cr.organization_id = rce_job.organization_id
+              AND cr.job_card_id = rce_job.id
+              AND ${openChangeRequestStateSql('cr')}
+            LIMIT 1
+         ) rce_open_request ON TRUE`,
+      [input.organizationId, input.jobCardId, input.requestTime],
+    );
+    const row = result.rows[0];
+    if (!row) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+    return {
+      requestTime: input.requestTime,
+      latestOffer: row.offer_id === null
+        || row.offer_state === null || row.offer_acceptance_due_at === null
+        ? null
+        : {
+          id: row.offer_id,
+          state: row.offer_state,
+          closeReason: row.offer_close_reason,
+          urgentReason: row.offer_urgent_reason,
+          acceptanceDueAt: row.offer_acceptance_due_at,
+        },
+      offerCase: row.offer_case === true,
+      pastStartCase: row.past_start_case === true,
+      jobVersion: Number(row.job_version),
+      previousScheduledAt: row.previous_scheduled_at === null
+        ? null
+        : row.previous_scheduled_at.toISOString(),
+      openRequestId: row.open_request_id,
+      predecessorRecovery: parseRecoveryEvidence(row.predecessor_recovery),
+    };
   }
 
   async getOverdueNotificationDelivery(input: {

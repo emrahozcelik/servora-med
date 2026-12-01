@@ -1514,6 +1514,12 @@ be closed `EXPIRED` (no actor) and a new `REOFFER` offer be written to the curre
 (`version` +1); the conflict rolls the overdue close back too. Idempotent through the request
 hash. The new offer's `opened_at` is monotonic (see "Released Staff reservation").
 
+RESCUE-005/C2 (JOB-017): when the job was in the active intervention queue at the lock-time
+decision instant, this command and a management PATCH reassignment/reschedule add a
+`recovery` evidence key to the new offer's `JOB_ASSIGNMENT_OFFER_OPENED` activity metadata in
+the same transaction. Request bodies, responses, error codes and the timeline DTO are
+unchanged; the key is never returned to clients (the OPENED presenter stays `NONE`).
+
 Response `201`:
 
 ```json
