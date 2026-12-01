@@ -1,12 +1,19 @@
 import type { FastifyPluginAsync, preHandlerHookHandler } from 'fastify';
 
-import { createInterventionQueueHandler, createJobCardHandlers, type InterventionQueueEndpoint } from './handlers.js';
+import {
+  createInterventionHistoryHandler,
+  createInterventionQueueHandler,
+  createJobCardHandlers,
+  type InterventionHistoryEndpoint,
+  type InterventionQueueEndpoint,
+} from './handlers.js';
 import type { JobCardService } from './service.js';
 
 export type JobCardRoutesOptions = {
   service: JobCardService;
   authenticate: preHandlerHookHandler;
   interventionQueue?: InterventionQueueEndpoint;
+  interventionHistory?: InterventionHistoryEndpoint;
 };
 
 export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (app, options) => {
@@ -48,6 +55,14 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
   if (options.interventionQueue) {
     app.get('/interventions', { preHandler: options.authenticate },
       createInterventionQueueHandler(options.interventionQueue));
+  }
+  // RESCUE-005/C1: static two-segment read, registered before '/:id' so the
+  // read-only history collection can never be shadowed by the job detail route.
+  if (options.interventionHistory) {
+    app.get('/interventions/history', {
+      onRequest: async (_request, reply) => { reply.header('cache-control', 'private, no-store'); },
+      preHandler: options.authenticate,
+    }, createInterventionHistoryHandler(options.interventionHistory));
   }
   app.get<{ Params: { id: string } }>('/:id', secured, h.detail);
   app.get<{ Params: { id: string } }>('/:id/sale-create-context', secured, h.saleCreateContext);

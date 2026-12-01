@@ -3,6 +3,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { AppError } from '../../errors/index.js';
 import type { JobCardService } from './service.js';
 import type { InterventionQueueService } from './intervention-queue.js';
+import type { InterventionHistoryService } from './intervention-history.js';
 import type { JobCardActor } from './types.js';
 import {
   parseAvailableSlotsInput,
@@ -41,6 +42,15 @@ export function createInterventionQueueHandler(queue: InterventionQueueEndpoint)
   return (request: FastifyRequest, reply: FastifyReply) => {
     reply.header('cache-control', 'private, no-store');
     return queue.list(actor(request), request.query);
+  };
+}
+
+export type InterventionHistoryEndpoint = Pick<InterventionHistoryService, 'list'>;
+
+export function createInterventionHistoryHandler(history: InterventionHistoryEndpoint) {
+  return (request: FastifyRequest, reply: FastifyReply) => {
+    reply.header('cache-control', 'private, no-store');
+    return history.list(actor(request), request.query);
   };
 }
 
