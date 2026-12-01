@@ -1874,6 +1874,18 @@ a new first page. `nextRefreshAt` is a server hint for the full queue,
 including future membership. A cursor is not a snapshot of concurrent
 writes. See the [JOB-016 contract](docs/features/intervention-center.md).
 
+### RESCUE-005/C1 intervention history
+
+`GET /api/job-cards/interventions/history?filter=ALL&fromDate=2026-11-25&toDate=2026-12-01&limit=25`
+
+ADMIN/MANAGER only, scoped to the authenticated organization. Response
+`{ evaluatedAt, range, filter, totalEpisodes, items, nextCursor }` uses
+`Cache-Control: private, no-store`. The range is in organization-local calendar
+days. It defaults to seven days and accepts up to 31. The full filtered cohort
+count and source episode page come from one PostgreSQL snapshot per response.
+The [C1 contract](docs/features/intervention-history.md) owns the inclusion
+matrix, typed DTO, date boundary, redaction and continuation behavior.
+
 ## 15. Board Read Projection
 
 `GET /api/job-cards/board` may return grouped lists without becoming a second data source:

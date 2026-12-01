@@ -23,6 +23,8 @@ import type { WeeklyReportHistoryReadPort } from './modules/weekly-reports/histo
 import { JobCardService } from './modules/job-cards/service.js';
 import { InterventionQueueService } from './modules/job-cards/intervention-queue.js';
 import { PostgresInterventionQueueReader } from './modules/job-cards/intervention-queue-repository.js';
+import { InterventionHistoryService } from './modules/job-cards/intervention-history.js';
+import { PostgresInterventionHistoryReader } from './modules/job-cards/intervention-history-repository.js';
 import { jobCardRoutes } from './modules/job-cards/routes.js';
 import { requireAuthentication, requirePasswordChanged } from './modules/auth/middleware.js';
 import { referenceRoutes } from './modules/job-cards/reference-routes.js';
@@ -316,6 +318,9 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
         authenticate: authenticateDomain,
         interventionQueue: dependencies.pool
           ? new InterventionQueueService(new PostgresInterventionQueueReader(dependencies.pool))
+          : undefined,
+        interventionHistory: dependencies.pool
+          ? new InterventionHistoryService(new PostgresInterventionHistoryReader(dependencies.pool))
           : undefined,
       });
       // JOB-010 release 2b: the expiry / reminder worker is a clock-only
