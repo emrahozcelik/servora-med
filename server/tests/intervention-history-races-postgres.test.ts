@@ -202,6 +202,59 @@ describe.skipIf(!databaseUrl)('RESCUE-005/C1 PostgreSQL history across real tran
     15_000,
   );
 
+  it.each([
+    ['reschedule', 'RESCHEDULED'],
+    ['invalidate', 'INVALIDATED'],
+  ] as const)(
+    'keeps the original deadline episode when %s withdraws an elapsed OPEN offer before the worker',
+    async (command, closeReason) => {
+      await withIntentSchema(databaseUrl, async pool => {
+        const scope = await tenant(pool);
+        const deadline = offset(await readDbClock(pool), -30 * minute);
+        const target = await offer(pool, scope, deadline);
+        const history = new InterventionHistoryService(new PostgresInterventionHistoryReader(pool));
+        const before = await history.list(scope.manager, {});
+        expect(before.totalEpisodes).toBe(1);
+        expect(before.items).toMatchObject([{
+          sourceId: target.sourceId, eventAt: precise(deadline), physicalClosedAt: null,
+          offer: { persistedState: 'OPEN', expirySource: 'EFFECTIVE' },
+        }]);
+
+        const service = commands(pool);
+        if (command === 'reschedule') {
+          await service.patch(scope.manager, target.jobId, {
+            expectedVersion: target.version,
+            scheduledAt: offset(await readDbClock(pool), 180 * minute).toISOString(),
+          });
+          const { rows } = await pool.query(
+            `SELECT state, opened_reason, urgent_reason, acceptance_due_at
+               FROM job_card_assignment_offers WHERE job_card_id = $1 AND id <> $2`,
+            [target.jobId, target.sourceId],
+          );
+          expect(rows).toMatchObject([{
+            state: 'OPEN', opened_reason: 'RESCHEDULE', urgent_reason: null,
+          }]);
+          expect(rows[0]!.acceptance_due_at.valueOf()).toBeGreaterThan((await readDbClock(pool)).valueOf());
+        } else {
+          const adminId = await insertProofUser(pool, scope.organizationId, 'MANAGER');
+          await pool.query("UPDATE users SET role = 'ADMIN' WHERE id = $1", [adminId]);
+          const admin = { organizationId: scope.organizationId, id: adminId, role: 'ADMIN' as const };
+          await service.invalidate(admin, target.jobId, {
+            clientActionId: randomUUID(), expectedVersion: target.version, reasonCode: 'DUPLICATE', note: null,
+          });
+        }
+
+        const after = await history.list(scope.manager, {});
+        expect(after.totalEpisodes).toBe(1);
+        expect(after.items).toMatchObject([{
+          sourceId: target.sourceId, eventAt: precise(deadline), physicalClosedAt: expect.any(String),
+          outcomeCode: 'OFFER_WITHDRAWN_AFTER_DEADLINE',
+          offer: { persistedState: 'WITHDRAWN', expirySource: null, closeReason },
+        }]);
+      });
+    },
+  );
+
   it.each(['manager', 'worker'] as const)(
     'retains one deadline episode when %s wins the cancellation/expiry ordering',
     async (first) => {
