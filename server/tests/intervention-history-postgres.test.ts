@@ -26,6 +26,7 @@ const requested = '2026-12-01T09:15:00.000000Z';
 const deadline = '2026-12-01T10:00:00.000000Z';
 const before = '2026-12-01T09:30:00.000000Z';
 const closed = '2026-12-01T10:30:00.000000Z';
+const jobTitle = 'İmplant seti teslimatı';
 const privateText = 'C1 fixture text must stay in job detail';
 
 async function fixture(pool: Pool, name = 'C1 organization') {
@@ -49,10 +50,10 @@ async function addJob(pool: Pool, scope: Scope, scheduledAt = '2026-12-01T14:00:
     `INSERT INTO job_cards
        (organization_id, type, title, description, status, assigned_to, created_by,
         scheduled_at, scheduled_ends_at, engagement_kind)
-     VALUES ($1, 'SALES_MEETING', $2::text, $2::text, 'NEW', $3, $4,
-             $5::timestamptz, $5::timestamptz + interval '1 hour', 'SALES_MEETING')
+     VALUES ($1, 'SALES_MEETING', $2, $3, 'NEW', $4, $5,
+             $6::timestamptz, $6::timestamptz + interval '1 hour', 'SALES_MEETING')
      RETURNING id`,
-    [scope.organizationId, privateText, scope.staff.id, scope.manager.id, scheduledAt],
+    [scope.organizationId, jobTitle, privateText, scope.staff.id, scope.manager.id, scheduledAt],
   );
   return job!.id;
 }
@@ -227,7 +228,10 @@ describe.skipIf(!databaseUrl)('RESCUE-005/C1 PostgreSQL intervention history', (
       for (const item of requests) {
         expect(item).toMatchObject({ eventAt: closed, sourceCaseAt: requested, physicalClosedAt: closed });
       }
-      expect(requests.find(item => item.request?.resolution === 'SUPERSEDED')).toMatchObject({ closedByUserId: null, managerResolution: null });
+      expect(requests.find(item => item.request?.resolution === 'SUPERSEDED')).toMatchObject({
+        closedByUserId: null, managerResolution: null,
+        currentContext: { customer: null, closedBy: null, resolutionActor: null, linkedJobAvailable: false },
+      });
       expect(requests.find(item => item.request?.resolution === 'LINKED_JOB_CREATED')).toMatchObject({
         request: { linkedJobCardId: linkedJobId }, managerResolution: { kind: 'LINKED_JOB_CREATED', at: closed, successorOfferId: null },
       });
@@ -236,6 +240,59 @@ describe.skipIf(!databaseUrl)('RESCUE-005/C1 PostgreSQL intervention history', (
       });
       expect(JSON.stringify(page)).not.toContain(privateText);
       expect((await history(pool).list(scope.manager, { filter: 'CHANGE_REQUEST' })).totalEpisodes).toBe(7);
+    });
+  });
+
+  it('projects only organization-visible current context for the page without changing historical actors or count', async () => {
+    await withIntentSchema(databaseUrl, async pool => {
+      const scope = await fixture(pool);
+      const other = await fixture(pool, 'Other organization');
+      const jobId = await addJob(pool, scope);
+      const linkedJobId = await addJob(pool, scope);
+      const offerId = await addOffer(pool, scope, jobId, { state: 'DECLINED' });
+      const requestId = await addRequest(pool, scope, jobId, 'LINKED_JOB_CREATED', {
+        linkedJobId, resolvedAt: '2026-12-01T11:00:00Z',
+      });
+      await addOffer(pool, other, await addJob(pool, other), { state: 'DECLINED' });
+
+      const { rows: [customer] } = await pool.query<{ id: string }>(
+        `INSERT INTO customers (organization_id, name, customer_type, status, address)
+         VALUES ($1, 'Örnek Klinik', 'clinic', 'inactive', $2) RETURNING id`,
+        [scope.organizationId, privateText],
+      );
+      const newAssignee = await insertProofUser(pool, scope.organizationId, 'STAFF');
+      await pool.query('UPDATE users SET name = $2, is_active = false WHERE id = $1', [scope.staff.id, 'Ayşe Yılmaz']);
+      await pool.query('UPDATE users SET name = $2 WHERE id = $1', [scope.manager.id, 'Murat Yönetici']);
+      await pool.query('UPDATE job_cards SET assigned_to = $1, customer_id = $2 WHERE id = $3',
+        [newAssignee, customer!.id, jobId]);
+
+      const service = history(pool);
+      const first = await service.list(scope.manager, { limit: '1' });
+      expect(first.totalEpisodes).toBe(2);
+      expect(first.items).toMatchObject([{
+        sourceId: requestId,
+        currentContext: {
+          jobTitle, customer: { id: customer!.id, name: 'Örnek Klinik', status: 'inactive' },
+          offerAssignee: null, linkedJobAvailable: true,
+          closedBy: { id: scope.manager.id, name: 'Murat Yönetici', active: true },
+          resolutionActor: { id: scope.manager.id, name: 'Murat Yönetici', active: true },
+        },
+      }]);
+      expect(first.nextCursor).not.toBeNull();
+      const next = await service.list(scope.manager, { cursor: first.nextCursor, limit: '1' });
+      expect(next.totalEpisodes).toBe(first.totalEpisodes);
+      expect(next.nextCursor).toBeNull();
+      expect(next.items).toMatchObject([{
+        sourceId: offerId,
+        currentContext: {
+          jobTitle, linkedJobAvailable: false,
+          offerAssignee: { id: scope.staff.id, name: 'Ayşe Yılmaz', active: false },
+          closedBy: { id: scope.staff.id, name: 'Ayşe Yılmaz', active: false },
+          resolutionActor: null,
+        },
+      }]);
+      expect(JSON.stringify([first, next])).not.toContain(privateText);
+      expect(JSON.stringify(next)).not.toContain(newAssignee);
     });
   });
 
@@ -350,7 +407,10 @@ describe.skipIf(!databaseUrl)('RESCUE-005/C1 PostgreSQL intervention history', (
       }]);
       await activity(successor);
       await activity(successor);
-      expect((await get()).items).toMatchObject([{ managerResolution: { ...approval, successorOfferId: successor } }]);
+      expect((await get()).items).toMatchObject([{
+        managerResolution: { ...approval, successorOfferId: successor },
+        currentContext: { closedBy: { id: scope.staff.id }, resolutionActor: { id: approver } },
+      }]);
       const releasedAt = '2026-12-01T11:30:00.000000Z';
       await pool.query(
         `UPDATE job_card_assignment_offers SET state='RELEASED', closed_at=$2, close_reason='OTHER', close_text=$3 WHERE id=$1`,

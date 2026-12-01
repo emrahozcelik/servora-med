@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
 import { buildContextState } from '../shell/context-return';
 import { PageHeader } from '../ui/PageHeader';
+import { SettingsTabs } from '../ui/antd/SettingsTabs';
 import type { CurrentUser } from '../services/api';
 import { paths } from '../paths';
 import { useInterventionQueue } from './useInterventionQueue';
@@ -14,6 +15,8 @@ import {
 } from './job-labels';
 import { RECOVERY_RISK_LEVEL_LABELS, RECOVERY_RISK_REASON_LABELS } from './recovery-risk-presentation';
 import { SignalGlyph } from '../ui/signal-icons';
+import { InterventionHistoryView } from './InterventionHistoryView';
+import { useInterventionReturn, useRestoreInterventionReturn } from './intervention-return';
 import './intervention-center.css';
 
 const FILTER_LABELS: Record<InterventionFilter, string> = {
@@ -29,23 +32,6 @@ const RISK_TONE: Record<string, string> = {
   CRITICAL: 'critical', HIGH: 'high', WATCH: 'watch', UNKNOWN: 'unknown', NORMAL: 'normal',
   NOT_APPLICABLE: 'unknown',
 };
-type PendingReturn = { scrollY: number; jobId: string; filter: InterventionFilter };
-
-function readPendingReturn(key: string): PendingReturn | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = sessionStorage.getItem(key);
-    if (!raw) return null;
-    const saved = JSON.parse(raw) as Partial<PendingReturn> | null;
-    if (!saved?.filter || !INTERVENTION_FILTERS.includes(saved.filter)
-      || typeof saved.scrollY !== 'number' || !Number.isFinite(saved.scrollY)
-      || typeof saved.jobId !== 'string') return null;
-    return { filter: saved.filter, scrollY: Math.max(0, saved.scrollY), jobId: saved.jobId };
-  } catch {
-    return null;
-  }
-}
-
 function displayInstant(value: string | null): string {
   return value === null ? 'Belirtilmemiş' : formatRecoveryInstant(value);
 }
@@ -111,6 +97,7 @@ function InterventionCard({ item, returnState, onOpen }: {
           to={paths.job(item.jobCardId)}
           state={returnState}
           data-return-job={item.jobCardId}
+          data-return-target={item.jobCardId}
           aria-label={`İşi incele: ${item.title}`}
           onClick={(event) => {
             if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onOpen(item.jobCardId);
@@ -129,41 +116,16 @@ function InterventionCard({ item, returnState, onOpen }: {
   );
 }
 
-export function InterventionCenterPage({ user }: { user: CurrentUser }) {
-  const returnKey = `servora.interventions.return:${user.organizationId}:${user.id}`;
-  const [pendingReturn, setPendingReturn] = useState(() => readPendingReturn(returnKey));
-  const [filter, setFilter] = useState<InterventionFilter>(pendingReturn?.filter ?? 'ALL');
+function InterventionActiveView({ user, returnKey }: { user: CurrentUser; returnKey: string }) {
+  const restoration = useInterventionReturn(returnKey, 'active');
+  const [filter, setFilter] = useState<InterventionFilter>(restoration.pending?.filter ?? 'ALL');
   const queue = useInterventionQueue(filter);
   const location = useLocation();
-  const listRef = useRef<HTMLOListElement>(null);
+  const panel = useRef<HTMLElement>(null);
   const returnState = useMemo(() => buildContextState(location), [location]);
-  const rowCount = queue.page?.items.length ?? 0;
   const activeRows = queue.page?.items ?? [];
 
-  useEffect(() => {
-    if (queue.phase !== 'ready' || pendingReturn === null) return;
-    const frame = window.requestAnimationFrame(() => {
-      try {
-        sessionStorage.removeItem(returnKey);
-      } catch {
-        // Storage access can change while a page is open.
-      }
-      window.scrollTo({ top: pendingReturn.scrollY, behavior: 'auto' });
-      const target = Array.from(listRef.current?.querySelectorAll<HTMLAnchorElement>('[data-return-job]') ?? [])
-        .find((link) => link.dataset.returnJob === pendingReturn.jobId);
-      (target ?? listRef.current)?.focus({ preventScroll: true });
-      setPendingReturn(null);
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [pendingReturn, queue.phase, returnKey]);
-
-  function rememberReturn(jobId: string) {
-    try {
-      sessionStorage.setItem(returnKey, JSON.stringify({ scrollY: window.scrollY, jobId, filter }));
-    } catch {
-      // The browser's own history restoration remains available when storage is disabled.
-    }
-  }
+  useRestoreInterventionReturn(restoration, queue.phase, panel);
 
   const isStale = queue.phase === 'stale';
   const isLoading = queue.phase === 'loading';
@@ -172,15 +134,16 @@ export function InterventionCenterPage({ user }: { user: CurrentUser }) {
     : 'Güncel sayım alınamadı';
 
   return (
-    <main className="workspace intervention-center" data-intervention-center="true" data-intervention-state={
-      isStale ? 'stale' : queue.phase === 'ready' && rowCount === 0 ? 'empty' : queue.phase
+    <section ref={panel} data-intervention-center="true" data-intervention-state={
+      isStale ? 'stale' : queue.phase === 'ready' && activeRows.length === 0 ? 'empty' : queue.phase
     } data-intervention-phase="active" data-intervention-role={user.role}>
-      <PageHeader fallbackTitle="Müdahale Merkezi" />
-      {queue.page && <section className="intervention-summary" aria-label="Müdahale özeti">
+      {queue.page && <section className="intervention-summary" aria-label="Müdahale özeti"
+        tabIndex={-1} data-intervention-return-fallback={
+          queue.phase === 'ready' && activeRows.length > 0 ? true : undefined
+        }>
         <strong>{countLabel}</strong>
         <span>Sunucu değerlendirmesi: <time dateTime={queue.page.evaluatedAt}>{displayInstant(queue.page.evaluatedAt)}</time></span>
       </section>}
-      <h2 className="intervention-section-title">Müdahale gerekenler</h2>
       <div className="intervention-filters" role="group" aria-label="Müdahale türüne göre filtrele">
         {INTERVENTION_FILTERS.map((value) => {
           const label = FILTER_LABELS[value];
@@ -199,7 +162,7 @@ export function InterventionCenterPage({ user }: { user: CurrentUser }) {
           {queue.refreshing ? 'Yenileniyor…' : 'Listeyi yenile'}
         </button>
       </div>}
-      {queue.phase === 'error' && <div className="intervention-error" role="alert">
+      {queue.phase === 'error' && <div className="intervention-error" role="alert" tabIndex={-1} data-intervention-return-fallback>
         <span className="intervention-message-icon"><SignalGlyph name="timeline-danger" size={18} /></span>
         <p>{queue.issue ?? 'Müdahale listesi yüklenemedi.'}</p>
         <button className="secondary-button" type="button" onClick={queue.refresh} disabled={queue.refreshing}>Tekrar dene</button>
@@ -211,21 +174,47 @@ export function InterventionCenterPage({ user }: { user: CurrentUser }) {
           {queue.appending ? 'Yükleniyor…' : 'Tekrar dene'}
         </button>
       </div>}
-      {queue.phase === 'forbidden' && <div className="intervention-error" role="alert">
+      {queue.phase === 'forbidden' && <div className="intervention-error" role="alert" tabIndex={-1} data-intervention-return-fallback>
         <p>Bu alana erişim yetkiniz yok.</p>
         <Link className="secondary-button" to={paths.jobs}>İşlere dön</Link>
       </div>}
       {isLoading && <p className="intervention-loading" role="status">Müdahale listesi yükleniyor…</p>}
-      {queue.phase === 'ready' && activeRows.length === 0 && <p className="intervention-empty">Bu filtrede müdahale gerektiren iş yok.</p>}
-      {(queue.phase === 'ready' || isStale) && <ol className="intervention-list" ref={listRef} tabIndex={-1} aria-label="Müdahale gerektiren işler">
+      {queue.phase === 'ready' && activeRows.length === 0 && <p className="intervention-empty" role="status" tabIndex={-1} data-intervention-return-fallback>Bu filtrede müdahale gerektiren iş yok.</p>}
+      {(queue.phase === 'ready' || isStale) && activeRows.length > 0 && <ol className="intervention-list" aria-label="Müdahale gerektiren işler">
         {activeRows.map((item) => <InterventionCard key={item.jobCardId} item={item} returnState={returnState}
-          onOpen={rememberReturn} />)}
+          onOpen={(jobId) => restoration.remember(jobId, filter)} />)}
       </ol>}
       {(queue.phase === 'ready' || isStale) && queue.page?.nextCursor && <button className="secondary-button intervention-load-more"
         type="button" onClick={queue.loadMore} disabled={isStale || queue.appending}>
         {queue.appending ? 'Yükleniyor…' : 'Daha fazla yükle'}
       </button>}
       {queue.phase === 'ready' && queue.page?.nextRefreshAt && <p className="intervention-refresh-hint">Sonraki güncelleme: {displayInstant(queue.page.nextRefreshAt)}</p>}
+    </section>
+  );
+}
+
+const PANEL_ID = 'intervention-view';
+const VIEWS = [
+  { key: 'active', label: 'Müdahale gerekenler', to: paths.interventions },
+  { key: 'history', label: 'Geçmiş', to: `${paths.interventions}?view=history` },
+];
+
+export function InterventionCenterPage({ user }: { user: CurrentUser }) {
+  const { search } = useLocation();
+  const view = new URLSearchParams(search).get('view') === 'history' ? 'history' : 'active';
+  const returnKey = `servora.interventions.return:${user.organizationId}:${user.id}`;
+  return (
+    <main className="workspace intervention-center">
+      <PageHeader fallbackTitle="Müdahale Merkezi" />
+      <SettingsTabs items={VIEWS} activeKey={view} ariaLabel="Müdahale Merkezi görünümleri" panelId={PANEL_ID} />
+      {VIEWS.map(({ key }) => (
+        <div key={key} id={`${PANEL_ID}-${key}`} role="tabpanel"
+          aria-labelledby={`${PANEL_ID}-${key}-tab`} hidden={key !== view}>
+          {key === view && (view === 'history'
+            ? <InterventionHistoryView key={returnKey} returnKey={returnKey} />
+            : <InterventionActiveView key={returnKey} user={user} returnKey={returnKey} />)}
+        </div>
+      ))}
     </main>
   );
 }

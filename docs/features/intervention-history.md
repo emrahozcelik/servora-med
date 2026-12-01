@@ -84,8 +84,20 @@ openedReason, acceptanceDueAt, persistedState, expirySource, urgentReason,
 closeReason and openedByUserId. Request fields are status, reasonCode,
 resolution and linkedJobCardId. Nullable decision facts preserve unknown
 actors and links. managerResolution provides kind, at, actorUserId and
-successorOfferId when a decision fact exists. Notes, descriptions, titles,
-names, raw activity records and client action identities are excluded.
+successorOfferId when a decision fact exists. Notes, descriptions, free-text
+reasons, raw activity records and client action identities stay in their
+owning surfaces.
+
+C4-a adds the nullable enrichment fields under each episode's `currentContext`:
+`jobTitle`, `customer` (`id`, `name`, `status`), `offerAssignee`,
+`closedBy`, `resolutionActor` (people each have `id`,
+`name`, `active`), and the boolean `linkedJobAvailable`. Job and customer
+context come from the current authorized tenant record. Person IDs come from
+the historical offer, closure or verified decision, then resolve within
+that tenant. Inactive records remain labeled, and unavailable related records
+yield null context or a hidden detail link. The same query resolves the
+context only after selecting the bounded page, preserving membership, count
+and cursor semantics.
 
 The count and page use the same filtered cohort before the page limit, with
 a single PostgreSQL snapshot per response. The keyset order is event_at DESC,

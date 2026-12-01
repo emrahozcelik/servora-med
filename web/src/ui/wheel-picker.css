@@ -1,9 +1,8 @@
 /*
  * Wheel date/time picker (compact viewports).
  *
- * Geometry is fixed on purpose: 5 visible rows × 44px. The scroller pads by
- * two rows top and bottom so any row can sit in the centered highlight band at
- * `scrollTop = index * 44`, which is also what the selection math assumes.
+ * Wheel rows stay 44px tall. A symmetric inset keeps any row centered at
+ * `scrollTop = index * 44` as the number of visible rows changes.
  */
 
 .wheel-field-label {
@@ -75,6 +74,8 @@
 }
 
 .wheel-sheet {
+  --wheel-selection-inset: 88px;
+  --wheel-fade-size: 52px;
   position: relative;
   z-index: 1;
   display: flex;
@@ -171,7 +172,7 @@
 
 .wheel-column {
   position: relative;
-  height: calc(5 * 44px);
+  height: calc(2 * var(--wheel-selection-inset) + 44px);
   min-width: 0;
   border-radius: var(--radius-control);
 }
@@ -180,7 +181,7 @@
   position: relative;
   z-index: 1;
   height: 100%;
-  padding: 88px 0;
+  padding: var(--wheel-selection-inset) 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-snap-type: y mandatory;
@@ -234,7 +235,7 @@
   position: absolute;
   z-index: 0;
   inset-inline: 0;
-  top: 88px;
+  top: var(--wheel-selection-inset);
   height: 44px;
   border-radius: var(--radius-control);
   background: var(--accent-soft);
@@ -246,7 +247,7 @@
   z-index: 2;
   left: 0;
   right: 0;
-  height: 52px;
+  height: var(--wheel-fade-size);
   pointer-events: none;
 }
 
@@ -258,6 +259,22 @@
 .wheel-column-fade--bottom {
   bottom: 0;
   background: linear-gradient(to top, var(--paper), transparent);
+}
+
+@media (max-height: 400px) {
+  .wheel-sheet {
+    --wheel-selection-inset: 44px;
+    --wheel-fade-size: 28px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+@media (max-height: 256px) {
+  .wheel-sheet {
+    --wheel-selection-inset: 0px;
+    --wheel-fade-size: 0px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

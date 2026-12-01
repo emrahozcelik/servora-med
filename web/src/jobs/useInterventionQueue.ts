@@ -16,6 +16,7 @@ export function useInterventionQueue(filter: InterventionFilter) {
   const busyRefresh = useRef(false);
   const appendAllowed = useRef(false);
   const requestController = useRef<AbortController | null>(null);
+  const appendController = useRef<AbortController | null>(null);
   const consumedBoundary = useRef<string | null>(null);
   const pageReceivedAt = useRef<{ evaluatedAt: string; at: number } | null>(null);
 
@@ -49,10 +50,13 @@ export function useInterventionQueue(filter: InterventionFilter) {
     const current = pageRef.current;
     if (!current?.nextCursor || !appendAllowed.current || busyAppend.current || busyRefresh.current) return;
     const cursor = current.nextCursor;
+    appendController.current?.abort();
     const gen = generation.current;
+    const controller = new AbortController();
+    appendController.current = controller;
     busyAppend.current = true;
     setState(previous => ({ ...previous, appending: true, issue: null }));
-    void getInterventionPage(filter, cursor).then(next => {
+    void getInterventionPage(filter, cursor, controller.signal).then(next => {
       if (gen !== generation.current || pageRef.current !== current) return;
       if (next.evaluatedAt !== current.evaluatedAt) {
         appendAllowed.current = false;
@@ -84,7 +88,10 @@ export function useInterventionQueue(filter: InterventionFilter) {
       } else {
         setState(previous => ({ ...previous, issue: error instanceof Error ? error.message : 'Sonraki sayfa yüklenemedi.', appending: false }));
       }
-    }).finally(() => { if (gen === generation.current) busyAppend.current = false; });
+    }).finally(() => {
+      if (appendController.current === controller) appendController.current = null;
+      if (gen === generation.current) busyAppend.current = false;
+    });
   }, [filter, refresh]);
 
   useRealtimeInvalidationWithReason(['job-list', 'workspace'], (reason) => {
@@ -115,7 +122,11 @@ export function useInterventionQueue(filter: InterventionFilter) {
     appendAllowed.current = false;
     setState(initial());
     refresh();
-    return () => { generation.current += 1; requestController.current?.abort(); };
+    return () => {
+      generation.current += 1;
+      requestController.current?.abort();
+      appendController.current?.abort();
+    };
   }, [filter, refresh]);
 
   useEffect(() => {
