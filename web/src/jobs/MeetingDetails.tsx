@@ -27,21 +27,6 @@ const unsuccessfulReasonLabels: Record<UnsuccessfulVisitReasonCode, string> = {
 };
 type MeetingFieldErrors = Partial<Record<MeetingDetailField, string>>;
 type MeetingAttempt = { input: PatchMeetingDetailsInput };
-/**
- * Latest canonical field values seen while a frozen attempt was unresolved.
- * The retry request body/ID/version is never derived from this; it is only a
- * deferred reconciliation candidate applied to the visible fields when the
- * attempt resolves. Carries its own jobCardId so a deferred snapshot can
- * never be applied to another job's form.
- */
-type DeferredCanonical = {
-  jobCardId: string;
-  meetingAt: string | null;
-  outcome: MeetingOutcome | null;
-  unsuccessfulReason: UnsuccessfulVisitReasonCode | null;
-  meetingSummary: string | null;
-  metContactId: string | null;
-};
 const meetingFields: MeetingDetailField[] = [
   'meetingAt', 'outcome', 'unsuccessfulReason', 'meetingSummary', 'nextFollowUpAt', 'metContactId',
 ];
@@ -78,7 +63,64 @@ function describedBy(...ids: Array<string | false | undefined>) {
   return ids.filter(Boolean).join(' ') || undefined;
 }
 
-export function MeetingDetailsSection({ job, details, user, canEdit: canEditOverride, mutationPending, submissionError, onSave, receiptShownByPage }: {
+type MeetingFormValues = {
+  meetingAt: string;
+  outcome: MeetingOutcome | '';
+  unsuccessfulReason: UnsuccessfulVisitReasonCode | '';
+  summary: string;
+  metContactId: string;
+};
+
+function meetingFormValues(details: MeetingDetails): MeetingFormValues {
+  return {
+    meetingAt: meetingLocalValue(details.meetingAt),
+    outcome: details.outcome ?? '',
+    unsuccessfulReason: details.unsuccessfulReason ?? '',
+    summary: details.meetingSummary ?? '',
+    metContactId: details.metContactId ?? '',
+  };
+}
+
+function initialForm(saved: MeetingFormValues) {
+  return { saved, draft: saved, refreshed: false };
+}
+
+function hasDraftChanges(draft: MeetingFormValues, saved: MeetingFormValues) {
+  return draft.meetingAt !== saved.meetingAt || draft.summary !== saved.summary
+    || draft.metContactId !== saved.metContactId || draft.outcome !== saved.outcome
+    || draft.unsuccessfulReason !== saved.unsuccessfulReason;
+}
+
+function reconcileForm(form: ReturnType<typeof initialForm>, saved: MeetingFormValues) {
+  const previous = form.saved;
+  const local = form.draft;
+  // A reason is meaningful only with its outcome. Refresh them as one choice.
+  const keepOutcome = local.outcome !== previous.outcome
+    || local.unsuccessfulReason !== previous.unsuccessfulReason;
+  const draft = {
+    meetingAt: local.meetingAt === previous.meetingAt ? saved.meetingAt : local.meetingAt,
+    summary: local.summary === previous.summary ? saved.summary : local.summary,
+    metContactId: local.metContactId === previous.metContactId ? saved.metContactId : local.metContactId,
+    outcome: keepOutcome ? local.outcome : saved.outcome,
+    unsuccessfulReason: keepOutcome ? local.unsuccessfulReason : saved.unsuccessfulReason,
+  };
+  return { saved, draft, refreshed: hasDraftChanges(draft, saved) };
+}
+
+function MeetingResultFacts({ details }: { details: MeetingDetails }) {
+  return <dl className="detail-summary">
+      <div><dt>Gerçekleşme zamanı</dt><dd>{formatInstant(details.meetingAt)}</dd></div>
+      <div><dt>Sonuç</dt><dd>{details.outcome ? outcomeLabels[details.outcome] : 'Belirtilmedi'}</dd></div>
+      {details.outcome === 'FOLLOW_UP_REQUIRED' && <div><dt>Görüşme nedeni</dt><dd>
+        {details.unsuccessfulReason ? unsuccessfulReasonLabels[details.unsuccessfulReason] : 'Belirtilmedi'}
+      </dd></div>}
+      <div><dt>Görüşülen kişi</dt><dd>{details.metContact?.name ?? 'Belirtilmedi'}</dd></div>
+      <div><dt>Takip zamanı</dt><dd>{formatInstant(details.nextFollowUpAt)}</dd></div>
+      <div className="detail-summary-wide"><dt>Görüşme özeti</dt><dd>{details.meetingSummary ?? 'Belirtilmedi'}</dd></div>
+    </dl>;
+}
+
+type MeetingDetailsProps = {
   job: JobCard; details: MeetingDetails; user: CurrentUser; mutationPending: boolean;
   canEdit?: boolean;
   submissionError?: ApiError | null;
@@ -89,14 +131,21 @@ export function MeetingDetailsSection({ job, details, user, canEdit: canEditOver
    * then skips its own success note so the result is announced once.
    */
   receiptShownByPage?: () => boolean;
-}) {
-  const [meetingAt, setMeetingAt] = useState(() => meetingLocalValue(details.meetingAt));
-  const [outcome, setOutcome] = useState<MeetingOutcome | ''>(details.outcome ?? '');
-  const [unsuccessfulReason, setUnsuccessfulReason] = useState<UnsuccessfulVisitReasonCode | ''>(
-    details.unsuccessfulReason ?? '',
-  );
-  const [summary, setSummary] = useState(details.meetingSummary ?? '');
-  const [metContactId, setMetContactId] = useState(details.metContactId ?? '');
+};
+
+export function MeetingDetailsSection(props: MeetingDetailsProps) {
+  return <MeetingDetailsForm key={props.details.jobCardId} {...props} />;
+}
+
+function MeetingDetailsForm({ job, details, user, canEdit: canEditOverride, mutationPending, submissionError, onSave, receiptShownByPage }: MeetingDetailsProps) {
+  const [form, setForm] = useState(() => initialForm(meetingFormValues(details)));
+  const { meetingAt, outcome, unsuccessfulReason, summary, metContactId } = form.draft;
+  function editFields(fields: Partial<MeetingFormValues>) {
+    setForm((current) => {
+      const draft = { ...current.draft, ...fields };
+      return { ...current, draft, refreshed: current.refreshed && hasDraftChanges(draft, current.saved) };
+    });
+  }
   const [contactsState, setContactsState] = useState<ContactOptionState>({ kind: 'loading' });
   const [canCreateContact, setCanCreateContact] = useState(false);
   const [customerVersion, setCustomerVersion] = useState<number | null>(null);
@@ -108,35 +157,17 @@ export function MeetingDetailsSection({ job, details, user, canEdit: canEditOver
   const [fieldErrors, setFieldErrors] = useState<MeetingFieldErrors>({});
   const feedbackRef = useRef<HTMLDivElement>(null);
   const attemptRef = useRef<MeetingAttempt | null>(null); const [ambiguous, setAmbiguous] = useState(false);
-  const canonicalRef = useRef({ jobCardId: details.jobCardId, version: details.jobCardVersion });
-  const deferredCanonicalRef = useRef<DeferredCanonical | null>(null);
-  function applyCanonicalFields(snapshot: DeferredCanonical) {
-    setMeetingAt(meetingLocalValue(snapshot.meetingAt)); setOutcome(snapshot.outcome ?? '');
-    setUnsuccessfulReason(snapshot.unsuccessfulReason ?? '');
-    setSummary(snapshot.meetingSummary ?? '');
-    setMetContactId(snapshot.metContactId ?? '');
-  }
+  const seenVersion = useRef(details.jobCardVersion);
+  const deferredCanonicalRef = useRef<MeetingDetails | null>(null);
   useEffect(() => {
-    if (canonicalRef.current.jobCardId === details.jobCardId
-      && canonicalRef.current.version === details.jobCardVersion) return;
-    canonicalRef.current = { jobCardId: details.jobCardId, version: details.jobCardVersion };
-    // While a frozen attempt is unresolved the visible draft must stay frozen,
-    // so the latest canonical state is only remembered for deferred
-    // reconciliation when the attempt resolves. Each arrival overwrites the
-    // previous one: only the latest authoritative snapshot is ever applied.
+    if (seenVersion.current === details.jobCardVersion) return;
+    seenVersion.current = details.jobCardVersion;
     if (attemptRef.current) {
-      deferredCanonicalRef.current = {
-        jobCardId: details.jobCardId, meetingAt: details.meetingAt, outcome: details.outcome,
-        unsuccessfulReason: details.unsuccessfulReason, meetingSummary: details.meetingSummary,
-        metContactId: details.metContactId,
-      };
+      deferredCanonicalRef.current = details;
       return;
     }
-    applyCanonicalFields({
-      jobCardId: details.jobCardId, meetingAt: details.meetingAt, outcome: details.outcome,
-      unsuccessfulReason: details.unsuccessfulReason, meetingSummary: details.meetingSummary,
-      metContactId: details.metContactId,
-    });
+    const saved = meetingFormValues(details);
+    setForm((current) => reconcileForm(current, saved));
   }, [details]);
   useEffect(() => { setFieldErrors(serverFieldErrors(submissionError)); }, [submissionError]);
   useEffect(() => { if (feedback || error) feedbackRef.current?.focus(); }, [feedback, error]);
@@ -192,7 +223,7 @@ export function MeetingDetailsSection({ job, details, user, canEdit: canEditOver
       setContactsState((current) => current.kind === 'ready'
         ? { kind: 'ready', contacts: [...current.contacts, result.contact] }
         : current);
-      setMetContactId(result.contact.id);
+      editFields({ metContactId: result.contact.id });
       setCreatingContact(false);
     } catch (caught) {
       if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
@@ -210,8 +241,8 @@ export function MeetingDetailsSection({ job, details, user, canEdit: canEditOver
 
   async function sendAttempt(input: PatchMeetingDetailsInput) {
     try {
-      await onSave(input);
-      resolveAttempt();
+      const confirmed = await onSave(input);
+      resolveAttempt(confirmed);
       // A successful attempt resolves the previous failure state: without
       // this, an error set by an earlier failed attempt (e.g. an ambiguous
       // attempt retried via the original-retry button, which bypasses the
@@ -223,25 +254,21 @@ export function MeetingDetailsSection({ job, details, user, canEdit: canEditOver
       // the attempt resolved (status-0, retryable, ACTION_IN_PROGRESS and
       // unknown errors are ambiguous — see isAmbiguousMutationError).
       const definitive = isDefinitiveMutationError(caught);
-      if (definitive) resolveAttempt();
+      if (definitive) resolveAttempt(undefined, caught instanceof ApiError && caught.code === 'VERSION_CONFLICT');
       else setAmbiguous(true);
       setFieldErrors(serverFieldErrors(caught));
       setError(caught instanceof Error ? caught.message : 'Görüşme sonucu kaydedilemedi.');
     }
   }
 
-  /**
-   * Resolves the frozen attempt and, only when canonical state was deferred
-   * while the attempt was unresolved, flushes the latest deferred snapshot to
-   * the visible fields. With no deferred snapshot the current draft is left
-   * untouched, so an ordinary definitive rejection never erases valid user
-   * edits. The jobCardId guard keeps a deferred snapshot job-scoped.
-   */
-  function resolveAttempt() {
+  function resolveAttempt(confirmed?: MeetingDetails, preserveDraft = false) {
     attemptRef.current = null; setAmbiguous(false);
-    const deferred = deferredCanonicalRef.current;
+    const snapshot = deferredCanonicalRef.current ?? confirmed;
     deferredCanonicalRef.current = null;
-    if (deferred && deferred.jobCardId === details.jobCardId) applyCanonicalFields(deferred);
+    if (snapshot) {
+      const saved = meetingFormValues(snapshot);
+      setForm((current) => preserveDraft ? reconcileForm(current, saved) : initialForm(saved));
+    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -252,7 +279,8 @@ export function MeetingDetailsSection({ job, details, user, canEdit: canEditOver
       setError('Görüşme sonucunu kaydetmeden önce işaretli alanı düzeltin.');
       return;
     }
-    const meetingAtValue = instant(meetingAt);
+    const meetingAtValue = details.meetingAt !== null && meetingAt === localValue(details.meetingAt)
+      ? details.meetingAt : instant(meetingAt);
     const candidate = {
       meetingAt: meetingAtValue, outcome: outcome || null,
       unsuccessfulReason: outcome === 'FOLLOW_UP_REQUIRED' ? (unsuccessfulReason || null) : null,
@@ -278,16 +306,7 @@ export function MeetingDetailsSection({ job, details, user, canEdit: canEditOver
   }
 
   if (!canEdit) return <section className="meeting-details" aria-labelledby="meeting-details-title">
-    <h2 id="meeting-details-title">Görüşme sonucu</h2><dl className="detail-summary">
-      <div><dt>Gerçekleşme zamanı</dt><dd>{formatInstant(details.meetingAt)}</dd></div>
-      <div><dt>Sonuç</dt><dd>{details.outcome ? outcomeLabels[details.outcome] : 'Belirtilmedi'}</dd></div>
-      {details.outcome === 'FOLLOW_UP_REQUIRED' && <div><dt>Görüşme nedeni</dt><dd>
-        {details.unsuccessfulReason ? unsuccessfulReasonLabels[details.unsuccessfulReason] : 'Belirtilmedi'}
-      </dd></div>}
-      <div><dt>Görüşülen kişi</dt><dd>{details.metContact?.name ?? 'Belirtilmedi'}</dd></div>
-      <div><dt>Takip zamanı</dt><dd>{formatInstant(details.nextFollowUpAt)}</dd></div>
-      <div className="detail-summary-wide"><dt>Görüşme özeti</dt><dd>{details.meetingSummary ?? 'Belirtilmedi'}</dd></div>
-    </dl>{ambiguous && <button data-original-retry className="secondary-button" type="button" disabled={mutationPending}
+    <h2 id="meeting-details-title">Görüşme sonucu</h2><MeetingResultFacts details={details} />{ambiguous && <button data-original-retry className="secondary-button" type="button" disabled={mutationPending}
       onClick={() => { const attempt = attemptRef.current; if (attempt) void sendAttempt(attempt.input); }}>Özgün isteği tekrar dene</button>}</section>;
 
   const followUpHint = 'Takip işi planı, işi kontrole gönderirken oluşturulur.';
@@ -302,6 +321,10 @@ export function MeetingDetailsSection({ job, details, user, canEdit: canEditOver
     <h2 id="meeting-details-title">Görüşme sonucu</h2>
     {(feedback || error) && <div ref={feedbackRef} className={`detail-feedback${error ? ' detail-feedback-error' : ''}`}
       role={error ? 'alert' : 'status'} tabIndex={-1}>{error || feedback}</div>}
+    {form.refreshed && <div className="detail-feedback">
+      <p role="status">Kayıt değişti. Düzenlemeleriniz korundu. Kaydetmeden önce güncel bilgileri inceleyin.</p>
+      <details><summary>Güncel görüşme bilgileri</summary><MeetingResultFacts details={details} /></details>
+    </div>}
     <form className="meeting-result-form" onSubmit={submit} noValidate><fieldset disabled={mutationPending || ambiguous}>
       <div className="field-group">
         <label htmlFor="meeting-actual-at">
@@ -312,7 +335,7 @@ export function MeetingDetailsSection({ job, details, user, canEdit: canEditOver
             mode="datetime"
             id="meeting-actual-at"
             value={meetingAt}
-            onChange={setMeetingAt}
+            onChange={(value) => editFields({ meetingAt: value })}
             required={!meetingOptional}
             invalid={Boolean(fieldErrors.meetingAt)}
             aria-describedby={describedBy(
@@ -326,7 +349,7 @@ export function MeetingDetailsSection({ job, details, user, canEdit: canEditOver
             className="secondary-button compact-button"
             type="button"
             disabled={mutationPending || ambiguous}
-            onClick={() => setMeetingAt(isoInstantToLocalDateTime(new Date().toISOString()))}
+            onClick={() => editFields({ meetingAt: isoInstantToLocalDateTime(new Date().toISOString()) })}
           >
             Şimdi
           </button>
@@ -341,8 +364,7 @@ export function MeetingDetailsSection({ job, details, user, canEdit: canEditOver
           aria-describedby={fieldErrors.outcome ? 'meeting-outcome-error' : undefined}
           onChange={(event) => {
             const next = event.target.value as MeetingOutcome | '';
-            setOutcome(next);
-            if (next !== 'FOLLOW_UP_REQUIRED') setUnsuccessfulReason('');
+            editFields({ outcome: next, unsuccessfulReason: next === 'FOLLOW_UP_REQUIRED' ? unsuccessfulReason : '' });
           }}>
           <option value="">Sonuç seçin</option>{Object.entries(outcomeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
         {fieldErrors.outcome && <span id="meeting-outcome-error" className="field-error">{fieldErrors.outcome}</span>}</div>
@@ -350,7 +372,7 @@ export function MeetingDetailsSection({ job, details, user, canEdit: canEditOver
         <select id="meeting-unsuccessful-reason" value={unsuccessfulReason}
           aria-invalid={fieldErrors.unsuccessfulReason ? true : undefined}
           aria-describedby={fieldErrors.unsuccessfulReason ? 'meeting-unsuccessful-reason-error' : undefined}
-          onChange={(event) => setUnsuccessfulReason(event.target.value as UnsuccessfulVisitReasonCode | '')}>
+          onChange={(event) => editFields({ unsuccessfulReason: event.target.value as UnsuccessfulVisitReasonCode | '' })}>
           <option value="">Neden seçin</option>
           {Object.entries(unsuccessfulReasonLabels).map(([value, label]) => (
             <option key={value} value={value}>{label}</option>
@@ -367,7 +389,7 @@ export function MeetingDetailsSection({ job, details, user, canEdit: canEditOver
           <button className="secondary-button compact-button" type="button" disabled={mutationPending}
             onClick={() => setContactLoadKey((value) => value + 1)}>Tekrar dene</button></div>}
         {contactsState.kind === 'ready' && <select id="meeting-met-contact" value={metContactId}
-          onChange={(event) => setMetContactId(event.target.value)}>
+          onChange={(event) => editFields({ metContactId: event.target.value })}>
           <option value="">Kişi seçilmedi</option>
           {contactsState.contacts.map((contact) => <option key={contact.id} value={contact.id}>
             {contact.name}{contact.title ? ` — ${contact.title}` : ''}</option>)}
@@ -412,7 +434,7 @@ export function MeetingDetailsSection({ job, details, user, canEdit: canEditOver
         <textarea id="meeting-summary" rows={5} value={summary}
           aria-invalid={fieldErrors.meetingSummary ? true : undefined}
           aria-describedby={fieldErrors.meetingSummary ? 'meeting-summary-error' : undefined}
-          onChange={(event) => setSummary(event.target.value)} />
+          onChange={(event) => editFields({ summary: event.target.value })} />
         {fieldErrors.meetingSummary && <span id="meeting-summary-error" className="field-error">{fieldErrors.meetingSummary}</span>}</div>
       <p className="form-help">{followUpHint}</p>
     </fieldset><div className="review-buttons inline-form-actions">

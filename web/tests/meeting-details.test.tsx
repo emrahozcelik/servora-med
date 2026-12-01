@@ -281,7 +281,7 @@ describe('MeetingDetailsSection post-retry canonical reconciliation', () => {
     return (container.querySelector('#meeting-summary') as HTMLTextAreaElement).value;
   }
   async function renderSection(onSave: (input: never) => Promise<MeetingDetails>, jobVersion: number, canonical: MeetingDetails) {
-    await act(async () => root.render(<MeetingDetailsSection job={{ ...job, version: jobVersion }}
+    await act(async () => root.render(<MeetingDetailsSection job={{ ...job, id: canonical.jobCardId, version: jobVersion }}
       details={canonical} user={user} mutationPending={false} onSave={onSave as never} />));
   }
   async function submitDraft(summary: string) {
@@ -366,6 +366,80 @@ describe('MeetingDetailsSection post-retry canonical reconciliation', () => {
 
     await clickOriginalRetry();
     expect(summaryValue()).toBe('C özeti');
+  });
+
+  it('F10: preserves unsaved fields across versions and refreshes untouched fields', async () => {
+    const onSave = vi.fn().mockResolvedValue(details);
+    const original = { ...details, meetingAt: '2026-07-15T09:20:00.000Z', meetingSummary: 'İlk özet' };
+    await renderSection(onSave, 3, original);
+    await act(async () => change(container.querySelector('#meeting-summary')!, 'Yerel taslak'));
+    await renderSection(onSave, 4, { ...original, jobCardVersion: 4 });
+    expect(summaryValue()).toBe('Yerel taslak');
+    await renderSection(onSave, 5, {
+      ...original, jobCardVersion: 5, meetingSummary: 'Sunucudaki son özet', outcome: 'NO_DECISION',
+      meetingAt: '2026-07-15T09:45:37.123Z',
+    });
+    expect(summaryValue()).toBe('Yerel taslak');
+    expect(container.querySelector('#meeting-outcome')).toHaveProperty('value', 'NO_DECISION');
+    expect(container.textContent).toContain('Kayıt değişti');
+    expect(container.textContent).toContain('Sunucudaki son özet');
+    expect(onSave).not.toHaveBeenCalled();
+    await act(async () => (container.querySelector('form') as HTMLFormElement).requestSubmit());
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0]![0]).toMatchObject({
+      expectedVersion: 5, meetingSummary: 'Yerel taslak', outcome: 'NO_DECISION', meetingAt: '2026-07-15T09:45:37.123Z',
+    });
+  });
+
+  it('F10: preserves a changed reason with its outcome and an explicitly cleared meeting time', async () => {
+    const onSave = vi.fn();
+    const original = { ...details, outcome: 'FOLLOW_UP_REQUIRED' as const,
+      unsuccessfulReason: 'OTHER' as const, meetingAt: '2026-07-15T09:20:00.000Z' };
+    await renderSection(onSave, 3, original);
+    await act(async () => {
+      change(container.querySelector('#meeting-unsuccessful-reason')!, 'REQUESTED_LATER');
+      change(container.querySelector('#meeting-actual-at')!, '');
+    });
+    await renderSection(onSave, 4, { ...original, jobCardVersion: 4, outcome: 'POSITIVE',
+      unsuccessfulReason: null, meetingAt: '2026-07-16T09:20:00.000Z' });
+    expect(container.querySelector('#meeting-outcome')).toHaveProperty('value', 'FOLLOW_UP_REQUIRED');
+    expect(container.querySelector('#meeting-unsuccessful-reason')).toHaveProperty('value', 'REQUESTED_LATER');
+    expect(container.querySelector('#meeting-actual-at')).toHaveProperty('value', '');
+  });
+
+  it('F10: an edit reverted to the saved value follows the next refresh', async () => {
+    const onSave = vi.fn();
+    await renderSection(onSave, 3, details);
+    await act(async () => change(container.querySelector('#meeting-summary')!, 'Geçici taslak'));
+    await act(async () => change(container.querySelector('#meeting-summary')!, ''));
+    await renderSection(onSave, 4, { ...details, jobCardVersion: 4, meetingSummary: 'Yeni özet' });
+    expect(summaryValue()).toBe('Yeni özet');
+    expect(container.textContent).not.toContain('Kayıt değişti');
+  });
+
+  it('F10: switching cards at the same version opens the new card with a clean form', async () => {
+    const onSave = vi.fn();
+    await renderSection(onSave, 3, details);
+    await act(async () => change(container.querySelector('#meeting-summary')!, 'İlk kartın taslağı'));
+    await renderSection(onSave, 4, { ...details, jobCardVersion: 4 });
+    await renderSection(onSave, 4, { ...details, jobCardId: 'job-2', jobCardVersion: 4, meetingSummary: 'İkinci kart' });
+    expect(summaryValue()).toBe('İkinci kart');
+    expect(container.textContent).not.toContain('Kayıt değişti');
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('F10: keeps the draft when a deferred refresh resolves with a version conflict', async () => {
+    const onSave = vi.fn()
+      .mockRejectedValueOnce(new ApiError(0, 'NETWORK_ERROR', 'Bağlantı kesildi.', true))
+      .mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'Kayıt değişti.', false));
+    await renderSection(onSave, 3, details);
+    await submitDraft('Yerel taslak');
+    await renderSection(onSave, 4, { ...details, jobCardVersion: 4, meetingSummary: 'Sunucudaki son özet' });
+    await clickOriginalRetry();
+    expect(onSave.mock.calls[1]![0]).toBe(onSave.mock.calls[0]![0]);
+    expect(summaryValue()).toBe('Yerel taslak');
+    expect(container.querySelector('details')?.textContent).toContain('Sunucudaki son özet');
+    expect(container.querySelector('form fieldset')).toHaveProperty('disabled', false);
   });
 
   it('RECON-E: ordinary canonical update without an attempt still syncs immediately', async () => {
