@@ -869,7 +869,7 @@ non-self actor, resulting in `NEW`:
 | re-offer | direct | new endpoint below |
 | JOB-008 approve-created child in `NEW` | compound | approve finalize |
 | JOB-009 `RESCHEDULE` replacement in `NEW` | compound | cancel finalize |
-| offboarding transfer of a `NEW`/`ACCEPTED` job | compound | offboarding transaction; an `OPEN` offer is closed `WITHDRAWN` (`OFFBOARDING_TRANSFER`) |
+| offboarding transfer of a `NEW`/`ACCEPTED` job | compound | offboarding transaction; an `OPEN` offer belonging to the departing assignee is closed `WITHDRAWN` (`OFFBOARDING_TRANSFER`) |
 
 Rules at open (`t` = opened_at, `S` = scheduledAt, `E` = scheduledEndsAt):
 
@@ -891,6 +891,13 @@ Rules at open (`t` = opened_at, `S` = scheduledAt, `E` = scheduledEndsAt):
 - `CANCEL` and ADMIN invalidation close an `OPEN` offer `WITHDRAWN`
   (`CANCELLED` / `INVALIDATED`); lifecycle closures use the 049 reservation
   instant as `closed_at`.
+- Offboarding reads the canonical latest offer under the locked job. It uses
+  `max(requestTime, latest.opened_at + 1 ms)` for the new offer, its window
+  calculation and the withdrawal instant. With no predecessor it uses
+  `requestTime`. An `OPEN` offer can predate the
+  canonical latest row. Offboarding checks its owner separately and returns
+  `409 VERSION_CONFLICT` with a full rollback when that offer belongs to
+  another Staff member.
 - Offboarding sends the replacement `job.reassigned` only while the flag is on.
 
 ### Commands (flag on, job in the window)

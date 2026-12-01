@@ -13,6 +13,7 @@ import { isTerminalJobStatus } from '../job-cards/policy.js';
 import {
   decideAssignmentOfferOpen,
   isAssignmentOfferJobType,
+  nextAssignmentOfferOpenedAt,
 } from '../job-cards/assignment-offer-policy.js';
 import { materializeLateStartIfBreached, overdueRevisionMissingError } from '../job-cards/overdue-breach-producer.js';
 import { PostgresJobCardTransaction } from '../job-cards/repository.js';
@@ -628,6 +629,7 @@ export class PostgresStaffOffboardingService {
           await this.appendAssignmentOfferEffect(client, actor, input, {
             jobCardId: jobId,
             assigneeUserId: nextAssignee,
+            previousAssigneeUserId: previousJob.assignedTo,
             type: transferredJob.type,
             scheduledAt: transferredJob.scheduledAt,
             scheduledEndsAt: transferredJob.scheduledEndsAt,
@@ -777,13 +779,18 @@ export class PostgresStaffOffboardingService {
     offer: {
       jobCardId: string;
       assigneeUserId: string;
+      previousAssigneeUserId: string;
       type: JobCardType;
       scheduledAt: string;
       scheduledEndsAt: string | null;
     },
   ) {
-    const openedAt = this.now();
     if (offer.assigneeUserId === actor.id) return;
+    const requestTime = this.now();
+    // The locked execute plan already holds this JobCard row for the transfer.
+    const transaction = new PostgresJobCardTransaction(client);
+    const latest = await transaction.getLatestAssignmentOffer(actor.organizationId, offer.jobCardId);
+    const openedAt = nextAssignmentOfferOpenedAt(requestTime, latest?.openedAt ?? null);
     // JOB-010 §3: the planned interval is canonical when the row carries no
     // explicit end, exactly as the JobCardService producers compute it.
     const scheduledEndsAt = offer.scheduledEndsAt
@@ -799,23 +806,40 @@ export class PostgresStaffOffboardingService {
       // Unreachable for a compound producer (it never rejects); fail closed.
       throw new AppError('ASSIGNMENT_WINDOW_TOO_SHORT', 409, 'Planlanan zaman kabul için çok kısa.');
     }
-    // A live OPEN offer of the offboarded Staff member is withdrawn first.
-    const open = await client.query<{ id: string }>(
-      `UPDATE job_card_assignment_offers
-          SET state = 'WITHDRAWN', closed_at = $3, closed_by = $4,
-              close_reason = 'OFFBOARDING_TRANSFER'
+    // A legacy OPEN row can sit behind a newer closed offer. Inspect it
+    // separately so the canonical read cannot hide an ownership conflict.
+    const openOffer = (await client.query<{ id: string; assignee_user_id: string }>(
+      `SELECT id, assignee_user_id
+         FROM job_card_assignment_offers
         WHERE organization_id = $1 AND job_card_id = $2 AND state = 'OPEN'
-        RETURNING id`,
-      [actor.organizationId, offer.jobCardId, openedAt, actor.id],
-    );
-    for (const withdrawn of open.rows) {
+        FOR UPDATE`,
+      [actor.organizationId, offer.jobCardId],
+    )).rows[0];
+    if (openOffer) {
+      if (openOffer.assignee_user_id !== offer.previousAssigneeUserId) {
+        throw new AppError('VERSION_CONFLICT', 409, 'Bu işin açık atama teklifi başka bir personele ait. Devirden önce teklifi inceleyin.');
+      }
+      const withdrawn = await transaction.closeAssignmentOffer({
+        organizationId: actor.organizationId,
+        jobCardId: offer.jobCardId,
+        offerId: openOffer.id,
+        expectedState: 'OPEN',
+        state: 'WITHDRAWN',
+        closedAt: openedAt,
+        closedBy: actor.id,
+        closeReason: 'OFFBOARDING_TRANSFER',
+        closeText: null,
+      });
+      if (!withdrawn) {
+        throw new AppError('VERSION_CONFLICT', 409, 'Açık atama teklifi başka bir işlem tarafından güncellendi.');
+      }
       await this.appendAssignmentOfferFact(client, actor, input, {
         jobCardId: offer.jobCardId,
         assigneeUserId: offer.assigneeUserId,
         event: 'JOB_ASSIGNMENT_OFFER_WITHDRAWN',
-        metadata: { offerId: withdrawn.id, closeReason: 'OFFBOARDING_TRANSFER' },
+        metadata: { offerId: openOffer.id, closeReason: 'OFFBOARDING_TRANSFER' },
         at: openedAt,
-        resourceKeySuffix: `offer-withdrawn:${withdrawn.id}`,
+        resourceKeySuffix: `offer-withdrawn:${openOffer.id}`,
       });
     }
     const plannedWindowPassed = decision.kind === 'planned-window-passed';
