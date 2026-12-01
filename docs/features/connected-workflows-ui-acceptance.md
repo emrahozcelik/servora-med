@@ -18,7 +18,7 @@ and known evidence limitations.
 
 ## Implementation
 
-- Follow [DESIGN.md](../../DESIGN.md), UI-001, UI-003, UI-005 and subsequent applicable accepted UI decisions in [DECISIONS.md](../../DECISIONS.md). Preserve the current job detail lifecycle order and mobile layout.
+- Follow [DESIGN.md](../../DESIGN.md), UI-001, UI-003, UI-005 and subsequent applicable accepted UI decisions in [DECISIONS.md](../../DECISIONS.md), including the UI-007 [screen principles and screen types](../../DESIGN.md#screen-principles-and-screen-types). Preserve the current job detail lifecycle order and mobile layout.
 - Use `WheelDateTimeField` for every date and time input. Reuse shared time shortcuts and available-slot components.
 - Build decision forms with the existing `ReasonDialog`, form controls, status labels and feedback mechanisms. Use one primary action per form. Show conditional fields only for the selected decision.
 - Use existing spacing and surface rules. Avoid redundant nested containers and repeated headings. Give each interactive target at least 44 × 44 CSS px.
