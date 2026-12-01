@@ -18,4 +18,14 @@ kaynak koduna ve yayımlanan ölçüm betiğine dayanır; ölçümler yeniden
 | K-07 | **C4-D02 kabul:** C1'e yetki kontrollü, minimal isim/başlık/müşteri projeksiyonu. Güncel müşteri/personel bilgisi tarihsel olgularla karıştırılmaz; yeni alanlar episode üyeliğini, sayaçları ve cursor sırasını değiştirmez. Geçmiş ekranı (C4-a) C3'ü beklemeden geliştirilebilir. | [05 §4](05-c4-ui-ux-architecture.md), [06 §5](06-test-and-acceptance.md) |
 | K-08 | **Uygulama sırası:** PRE-1 → C4-a → PRE-2 → C2 → C3 → C4-b. C4-a bağımsız ilerleyebilir; dosya sahipliği ve entegrasyon sırası korunur. ENG-A (#558) mimari tasarımı ayrı worktree'de araştırma olarak ilerleyebilir; `JobDetail.tsx` gibi ortak dosyalarda eşzamanlı uygulama değişikliğine izin verilmez. | [08](08-implementation-handoff.md) |
 
+## Ek inceleme (2026-12-01, head `e0f0249`)
+
+Sahip incelemesi P0/P1 bulmadı; iki P2 sözleşme düzeltmesi istedi ve
+yalnız belgelerde işlendi:
+
+| ID | Düzeltme | İşlendiği yer |
+| --- | --- | --- |
+| K-09 | `RESOLVED` kaynağı gerçek talep satırıyla eşleşir (kapalı durum, çözüm kodu, `resolved_at = recovery.observedAt`); uyuşmazlık UNKNOWN. `CONTEXT`, talep sonradan kapansa da geçerli kalır. Karar anı `observedAt` bu yüzden `recovery` düzeyine taşındı ve zincirde aynen kopyalanır. Migration 064 alanları yeterli; yeni migration yok. | [02 §2, §4](02-c2-storage-architecture.md), [03 §3](03-c2-transaction-contract.md) |
+| K-10 | `CONTEXT` ve zincir davranışı tek tabloda (CTX-1…CTX-5) tanımlandı; sahibi 03 §3a, 01/04/06/07 aynı kopyayı taşır. | [03 §3a](03-c2-transaction-contract.md#3a-bağlam-ve-zincir-sözleşmesi) |
+
 Her dilim için uygulama başlangıcı, merge ve production ayrı açık onay ister.

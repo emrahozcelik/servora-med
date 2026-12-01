@@ -52,6 +52,18 @@ yeşil CI görsel kabulün yerine geçmez.
 
 [03 §6](03-c2-transaction-contract.md) listesinin tamamı.
 
+C2 testleri ayrıca CTX-1…CTX-5'in yazma tarafını ayrı ayrı sabitler:
+
+Ortak sözleşme; sahibi [03 §3a](03-c2-transaction-contract.md#3a-bağlam-ve-zincir-sözleşmesi). Değişiklik yalnız orada yapılır ve bu kopyalar aynı PR'da eşitlenir.
+
+| ID | Senaryo | Sonuç |
+| --- | --- | --- |
+| CTX-1 | Yalnız `CONTEXT` (açık talep, çözülmedi), geçerli önceki kanıt yok | `recovery` yazılmaz. Teklif, talep sonradan kapansa da Yanıt beklenenlere girmez. |
+| CTX-2 | Yalnız `CONTEXT`, geçerli önceki zincir var | Zincir korunur: yeni teklif `continuesOfferId` ile öncülün `observedAt` ve `sources` değerini aynen taşır. Açık talep yeni kanıta eklenmez. |
+| CTX-3 | Geçerli zincir var, açık talep devam ediyor | İş **Müdahale gerekenler**'de kalır (açık talep aktif üyeliktir); Yanıt beklenenlerde görünmez. |
+| CTX-4 | Açık talep ayrı bir komutla kapanır (sonucu ne olursa olsun), iş terminal değil ve teklif hâlâ uygun | **Yanıt beklenenler**'e döner; kanıt değişmez. Talep iptal ile kapanıp iş iptal olursa uygun değildir. |
+| CTX-5 | Yeni talep aynı işlemde (`RESCHEDULED`/`CORRECTED`) çözülür | Yeni nedensel kaynak oluşur: `role: RESOLVED`; zincir kurulmaz, yeni `observedAt` yazılır. |
+
 ## 4. C3 (PostgreSQL + rota)
 
 - Üyelik: [04 §2](04-c3-tracking-architecture.md) yaşam döngüsü tablosunun her
@@ -60,9 +72,15 @@ yeşil CI görsel kabulün yerine geçmez.
   başka iş/kuruma ait referans ve uyuşmayan zincir takip ile tüm sayaçlardan
   dışlanır. Deadline öncesinde verilen bir rezervasyon, teklif henüz açık ve
   zamanındaysa tek başına takip üyeliğini değiştirmez.
+- CTX-1…CTX-5'in okuma tarafı: her satır uçtan uca ayrı test (aynı fixture'da
+  aktif kuyruk ve takip uç noktası birlikte okunur).
+- `RESOLVED` satır eşleşmesi: metadata `RESCHEDULED` iken talep `REJECTED`,
+  farklı `resolved_at`, açık talep veya (zincirsiz) farklı `resolved_by` →
+  UNKNOWN. `CONTEXT`: talep sonradan herhangi bir sonuçla kapanınca geçerli
+  kalır; karar anından önce kapanmış talep → UNKNOWN.
 - Roller ve C3-S3: yalnız `CONTEXT` taşıyan kanıt üyelik üretmez; yalnız
   past-start kaynaklı, ileri zamana alınmış acil olmayan teklif girer;
-  past-start alanları (`observedAt`, `jobVersion`, `previousScheduledAt`)
+  past-start alanları (`recovery.observedAt`, `jobVersion`, `previousScheduledAt`)
   sıralama ve tutarlılık kontrollerinden geçmezse UNKNOWN.
 - Zincir: tek adım okuma; üç halkalı zincirde en eski halkanın sonradan
   bozulması gösterilen kaynakları değiştirmez (kabul edilen sınır, K-04).

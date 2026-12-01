@@ -49,7 +49,7 @@ kanıt aynı yazıma girer.
 1. **Karar anında iş aktif kuyruktaydıysa** (`offerCase ∨ pastStartCase ∨ openRequestId`),
    o andaki bütün kaynaklar rolleriyle yazılır (K-03):
    - `offerCase` → `{ kind: OFFER, role: INTERVENED, id, state: offerEffectiveState }`
-   - `pastStartCase` → `{ kind: UNACCEPTED_PAST_START, role: INTERVENED, observedAt: requestTime, jobVersion, previousScheduledAt }` (C3-S3 kapsamda, K-02)
+   - `pastStartCase` → `{ kind: UNACCEPTED_PAST_START, role: INTERVENED, jobVersion, previousScheduledAt }` (C3-S3 kapsamda, K-02)
    - `openRequestId` → bu transaction'da `RESCHEDULED`/`CORRECTED` ile
      kapandıysa `{ kind: CHANGE_REQUEST, role: RESOLVED, id, resolution }`,
      açık kaldıysa `{ kind: CHANGE_REQUEST, role: CONTEXT, id, resolution: null }`.
@@ -57,22 +57,30 @@ kanıt aynı yazıma girer.
 
    En az bir `INTERVENED` veya `RESOLVED` öğe yoksa (yalnız `CONTEXT`)
    `recovery` **yazılmaz**: açık talebin varlığı müdahalenin o talep için
-   yapıldığını kanıtlamaz. `recovery = { v: 1, sources }` karar anının
+   yapıldığını kanıtlamaz; kural 2 denenir. `recovery = { v: 1, observedAt: requestTime, sources }` karar anının
    değişmez kaydıdır. Talep açık kaldıysa iş aktif kuyrukta kalır; daha sonra
    ayrı bir komutla, tarafsız kapatma dahil, kapanırsa teklif yalnız
    `INTERVENED`/`RESOLVED` kaynağı sayesinde takibe girebilir. `CONTEXT`
    öğesi arayüzde "Müdahale sırasında açık talep vardı" olarak gösterilir;
    çözüm veya düzeltme iddiası taşımaz.
-2. **Aktif değildi ama doğrulanmış `predecessorRecovery` varsa** (takipteki
-   teklif yeniden düzenlendi): `recovery = { v: 1, continuesOfferId: latestOffer.id, sources: predecessorRecovery.sources }`.
+2. **Kural 1 kanıt üretmediyse** (iş aktif değildi veya yalnız `CONTEXT` vardı)
+   **ve doğrulanmış `predecessorRecovery` varsa** (takipteki teklif yeniden
+   düzenlendi): `recovery = { v: 1, continuesOfferId: latestOffer.id, observedAt: predecessorRecovery.observedAt, sources: predecessorRecovery.sources }`.
    Öncül kaydı tam doğrulamadan geçmezse zincir kurulmaz ve yeni teklif kanıtsız kalır (K-04).
 3. Aksi halde `recovery` yazılmaz (rutin düzenleme).
 
-Takipteki teklifte yeni bir açık talep varsa iş zaten aktiftir ve kural 1
-uygulanır. Yönetici talebi bu komutla çözerse kaynak `RESOLVED` taleptir ve
-zincir kurulmaz. Talebi çözmeden yeniden düzenlerse kural 1 yalnız `CONTEXT`
-üretir; bu durumda kural 2 uygulanır ve takip, öncülün kaynaklarıyla zincirden
-sürer (açık talep yeni kanıta eklenmez, ilişki kurulmaz).
+### 3a. Bağlam ve zincir sözleşmesi
+
+Bu tablo `CONTEXT` ve zincir davranışının **tek sahibidir**; 01, 04, 06 ve 07
+aynı tabloyu kopya olarak taşır.
+
+| ID | Senaryo | Sonuç |
+| --- | --- | --- |
+| CTX-1 | Yalnız `CONTEXT` (açık talep, çözülmedi), geçerli önceki kanıt yok | `recovery` yazılmaz. Teklif, talep sonradan kapansa da Yanıt beklenenlere girmez. |
+| CTX-2 | Yalnız `CONTEXT`, geçerli önceki zincir var | Zincir korunur: yeni teklif `continuesOfferId` ile öncülün `observedAt` ve `sources` değerini aynen taşır. Açık talep yeni kanıta eklenmez. |
+| CTX-3 | Geçerli zincir var, açık talep devam ediyor | İş **Müdahale gerekenler**'de kalır (açık talep aktif üyeliktir); Yanıt beklenenlerde görünmez. |
+| CTX-4 | Açık talep ayrı bir komutla kapanır (sonucu ne olursa olsun), iş terminal değil ve teklif hâlâ uygun | **Yanıt beklenenler**'e döner; kanıt değişmez. Talep iptal ile kapanıp iş iptal olursa uygun değildir. |
+| CTX-5 | Yeni talep aynı işlemde (`RESCHEDULED`/`CORRECTED`) çözülür | Yeni nedensel kaynak oluşur: `role: RESOLVED`; zincir kurulmaz, yeni `observedAt` yazılır. |
 
 ## 4. Komut bazında yerleşim
 

@@ -56,13 +56,25 @@ Ayrıntılar: [02](02-c2-storage-architecture.md), [03](03-c2-transaction-contra
 5. **Yazılmaz:** rutin ilk teklif, offboarding, JOB-012, iptal/yerine yeni iş,
    iş aktif kuyrukta değilken yapılan zincir dışı rutin düzenleme ve yalnız `CONTEXT` kaynaklı karar.
 
+### Bağlam ve zincir (CTX)
+
+Ortak sözleşme; sahibi [03 §3a](03-c2-transaction-contract.md#3a-bağlam-ve-zincir-sözleşmesi). Değişiklik yalnız orada yapılır ve bu kopyalar aynı PR'da eşitlenir.
+
+| ID | Senaryo | Sonuç |
+| --- | --- | --- |
+| CTX-1 | Yalnız `CONTEXT` (açık talep, çözülmedi), geçerli önceki kanıt yok | `recovery` yazılmaz. Teklif, talep sonradan kapansa da Yanıt beklenenlere girmez. |
+| CTX-2 | Yalnız `CONTEXT`, geçerli önceki zincir var | Zincir korunur: yeni teklif `continuesOfferId` ile öncülün `observedAt` ve `sources` değerini aynen taşır. Açık talep yeni kanıta eklenmez. |
+| CTX-3 | Geçerli zincir var, açık talep devam ediyor | İş **Müdahale gerekenler**'de kalır (açık talep aktif üyeliktir); Yanıt beklenenlerde görünmez. |
+| CTX-4 | Açık talep ayrı bir komutla kapanır (sonucu ne olursa olsun), iş terminal değil ve teklif hâlâ uygun | **Yanıt beklenenler**'e döner; kanıt değişmez. Talep iptal ile kapanıp iş iptal olursa uygun değildir. |
+| CTX-5 | Yeni talep aynı işlemde (`RESCHEDULED`/`CORRECTED`) çözülür | Yeni nedensel kaynak oluşur: `role: RESOLVED`; zincir kurulmaz, yeni `observedAt` yazılır. |
+
 ## Diğer C2 kararları
 
 | ID | Karar |
 | --- | --- |
 | C2-D03 Çoklu kaynak | `sources` en çok iki girdi: açık talep ve varsa aktif öncül teklif ya da past-start. |
 | C2-D04 Teklif üretmeyen kararlar | Yeni kayıt yok. Reddet, "alındı", iptal ve geçersiz kılma zaten açık activity bırakıyor; C1 bunları gösteriyor. |
-| C2-D05 UNACCEPTED_PAST_START | **Kabul (K-02).** Past-start, `observedAt`, `jobVersion`, `previousScheduledAt` ile kilitli **karar anı olgusu** olarak yazılır; tek kaynak olsa da takibe girer. C1'e episode eklenmez, sahte teklif veya talep oluşmaz. |
+| C2-D05 UNACCEPTED_PAST_START | **Kabul (K-02).** Past-start, `recovery.observedAt`, `jobVersion`, `previousScheduledAt` ile kilitli **karar anı olgusu** olarak yazılır; tek kaynak olsa da takibe girer. C1'e episode eklenmez, sahte teklif veya talep oluşmaz. |
 | C2-D06 Doğrulama ve idempotency | Kaynaklar sunucuda, kilit altında, değişiklikten önce belirlenir; istemcinin gönderdiği talep kimliği yalnız doğrulanır. REOFFER tekrar oynatması saklı receipt'i döner. PATCH `expectedVersion` ile tek sefer yazar. |
 | C2-D07 Eski kayıtlar | `recovery` yoksa UNKNOWN; takibe girmez, backfill yok. |
 | C2-D08 Yaşam döngüsü | Activity log append-only; iş ile birlikte saklanır. Ayrı retention yok. |
