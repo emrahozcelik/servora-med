@@ -334,6 +334,47 @@ at the top of its `SKILL.md` owns the details.
 - The upstream compiled `AGENTS.md` is not vendored, so that agent hosts do not
   read it as directory instructions.
 
+## UI-007: Screen principles, screen types and decision form surface
+
+- **Date:** 2026-12-01
+- **Status:** Accepted by the product owner
+- **Scope:** New and changed UI in `web/` by all contributors and agents
+
+### Decision
+
+Servora-Med adopts six screen principles: status-first, action-oriented,
+progressive disclosure, context-aware, connected navigation and responsive
+composition. Dashboard, list or queue, detail and form screens get separate
+but compatible composition standards. A dashboard is an operations center for
+decisions, not a passive data wall. Modules share one design language and
+build the workflow they need instead of copying a fixed template.
+[DESIGN.md § Screen principles and screen types](DESIGN.md#screen-principles-and-screen-types)
+owns the rules.
+
+- The principles complement DESIGN.md, UI-001/003/005, the AppShell contract
+  and the Connected Workflows UI/UX acceptance gate. They do not replace them.
+  They are not a reason to redesign an accepted screen, and a change made in
+  their name must not regress accepted behavior or evidence without explicit
+  owner approval.
+- A decision form that needs alternatives, conditional input or a consequence
+  review uses the owned `ResponsiveFormDrawer` with a truthful `İşlem sonucu`
+  preview. Simple direct actions stay direct, and `ReasonDialog` stays the
+  single-reason surface.
+- No generic decision form framework is introduced. The pattern grows through
+  the existing drawer, form controls and feedback components.
+- The first outcome-preview rollout candidates are the calendar job plan edit
+  and linked follow-up creation. They and the later candidates listed in
+  DESIGN.md each need their own slice, acceptance and rendered evidence.
+
+### Consequences
+
+- UI work reads the DESIGN.md section together with UI-001, PRODUCT.md and the
+  applicable feature gate. Reviews may cite a principle as a finding, but the
+  principle does not override an accepted feature contract.
+- Workflow stages remain those of the owning domain decisions. For example,
+  recording a meeting outcome and creating its follow-up job stay separate
+  stages (JOB-008).
+
 ## DOM-001: Delivery purpose without financial tracking
 
 - **Date:** 2026-07-10

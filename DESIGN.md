@@ -101,6 +101,89 @@ layout:
 
 **The Mobile Action Rule.** Phone layouts optimize one-hand JobCard action. Desktop layouts optimize manager oversight. Mobile is not a shrunk desktop board.
 
+## Screen principles and screen types
+
+Accepted in DECISIONS.md UI-007 (2026-12-01). These principles complement this
+document, UI-001/003/005, the AppShell contract below (shell responsibility,
+route identity and the return model) and the
+[Connected Workflows UI/UX acceptance gate](docs/features/connected-workflows-ui-acceptance.md).
+They do not replace any of them and they are not a reason to redesign an
+accepted screen. A change made in their name keeps the accepted behavior,
+layout gains and rendered evidence, or names the regression and gets explicit
+owner approval first.
+
+### Principles
+
+| Principle | Rule | Existing reference |
+| --- | --- | --- |
+| Status-first | The user sees the current state and the most important fact before anything else. | Job detail header and status before lifecycle and requirements (UI-005). |
+| Action-oriented | A command sits with the information group it acts on. Each group has at most one primary action. | `Müdahale gereken durum` region with its single `Görevi çözüme ulaştır` action. |
+| Progressive disclosure | Secondary detail opens when needed. Required business facts and the primary action are never hidden behind disclosure. | Three-row Jobs intervention preview with the full Müdahale Merkezi behind it; `ContentCollapse`. |
+| Context-aware | Content and commands follow the job type, lifecycle state and the backend-enforced role. The UI never offers what the backend denies. | Manager-only recovery form; Staff-only submission commands. |
+| Connected navigation | The user moves between related customer, staff, product and job records without losing context, following the return model. | Müdahale Merkezi → Job Detail → return with focus restored. |
+| Responsive composition | On mobile, components restack by importance; the desktop order is not shrunk. | The Mobile Action Rule; UI-005 work priority. |
+
+### Screen types
+
+Each screen type has its own composition. All of them share the tokens,
+owned components, status vocabulary and feedback semantics in this document.
+Modules use this shared language to build the workflow they need; they do not
+copy one fixed template.
+
+- **Dashboard (Genel Bakış and operational overviews).** An operations center
+  for decisions, not a passive chart wall. Lead with what needs attention now
+  and its count. Every attention item links to the screen where it is
+  resolved. Metrics state their period and source; no fake hero metrics. An
+  optional module dashboard is never the only path to core work.
+- **List or queue.** Server-owned order, counts and filters with visible
+  counts. One row per subject, showing status and the facts needed to choose
+  the next item, with one entry to the canonical detail. Loading, true empty,
+  error and stale states are distinct. Mobile uses single-column cards in
+  server order without horizontal task scrolling.
+- **Detail.** Status-first header, then lifecycle guidance, responsibility,
+  requirements, records, notes and history (the detail-first order under Job
+  lifecycle guidance). Actions sit in the section they affect. Related records
+  are links, not copies.
+- **Form or decision.** Follows the decision form rules below.
+
+### Decision forms
+
+- Keep simple direct actions direct. `ReasonDialog` stays the surface for a
+  single command that only needs a reason or confirmation.
+- When the user must choose among meaningful alternatives, enter conditional
+  input or review consequences, use the owned `ResponsiveFormDrawer`. The form
+  shows a context summary, native decision selection, only the selected
+  decision's fields, an `İşlem sonucu` preview of what changes and what stays,
+  and one primary submit next to `Vazgeç`. An existing dedicated page form
+  (for example follow-up creation) keeps its surface and adopts the same
+  content order.
+- Build on `ResponsiveFormDrawer`, the existing form controls,
+  `WheelDateTimeField` and feedback components. Do not add a generic decision
+  form framework until a concrete producer and consumer need is shown.
+- The outcome preview is truthful: it comes from server rules, or it is
+  labelled as an estimate. It never claims an effect the command does not
+  perform. Workflow stages stay separate: recording a meeting outcome does not
+  create the follow-up job. The follow-up plan is proposed when the job is
+  submitted for review and created on manager approval (JOB-008).
+
+### Outcome preview rollout candidates
+
+The 2026-12-01 form review found that the decision pattern already exists in
+several screens. The targets below are candidates, not accepted
+implementation. Each needs its own slice, acceptance and rendered evidence.
+
+| Order | Screen | Candidate |
+| --- | --- | --- |
+| 1 | Calendar job plan edit | Before saving, show the old and new staff and time, the duration kept and the expected assignment effect. |
+| 1 | Linked follow-up job creation | Summarize the job to be created and its source link in one `İşlem sonucu` section. |
+| Later | Staff offboarding transfer | Summarize which jobs move to whom and which assignments end before the final confirmation. |
+| Later | Duplicate customer review | Align the decision area and result presentation with the recovery standard. |
+| Later | Manager approval and revision | Decision presentation may improve; evaluate first whether an extra step helps a frequent approval. |
+
+The current customer detail has no activate/deactivate decision; its
+responsible staff member changes through the general information form. Do not
+design from an assumed customer status decision.
+
 ## Elevation and purpose-layered surfaces
 
 Servora-Med uses layers according to purpose rather than enforcing flatness as an end in itself. Background tone and spacing remain the first tools for hierarchy, but cards, borders, tonal fills, and restrained shadows are allowed when they make a subject, deadline, action group, or selected state easier to understand.
