@@ -221,16 +221,18 @@ function MeetingDetailsForm({
     setForm((current) => reconcileForm(current, saved));
   }, [details]);
   useEffect(() => {
-    const errors = serverFieldErrors(submissionError);
-    setFieldErrors(errors);
-    if (canEdit && Object.keys(errors).length > 0) setOpen(true);
+    setFieldErrors(serverFieldErrors(submissionError));
+    if (canEdit && submissionError?.code === 'MEETING_NOT_READY') {
+      setError(submissionError.message);
+      setOpen(true);
+    }
   }, [canEdit, submissionError]);
-  useEffect(() => {
-    if (open && (feedback || error || showUnknown)) feedbackRef.current?.focus();
-  }, [feedback, error, open, showUnknown]);
   useEffect(() => {
     if (open && creatingContact) contactNameRef.current?.focus();
   }, [open, creatingContact]);
+  useEffect(() => {
+    if (open && (feedback || error || showUnknown)) feedbackRef.current?.focus();
+  }, [feedback, error, open, showUnknown]);
   useEffect(() => {
     if (open && !controlsLocked && returnToContactPicker.current) {
       returnToContactPicker.current = false;

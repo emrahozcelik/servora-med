@@ -4352,6 +4352,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     )
     : undefined;
 
+  const meetingOwnsReadinessError = messageIsError && meetingSubmissionError !== null
+    && message === meetingSubmissionError.message && showMeetingResult && editMeeting && !editing;
   const meetingOwnsConflict = committedStale?.kind === 'conflict' && showMeetingResult && editMeeting && !editing;
   const staleNotice = committedStale ? <CommittedStaleNotice
     message={committedStale.message}
@@ -4435,7 +4437,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     pending={pending || saleCorrectionLocked}
     pendingLabel={activePendingLabel}
     pendingCommand={pendingCommand}
-    message={message}
+    message={meetingOwnsReadinessError ? '' : message}
     messageIsError={messageIsError}
     messageIsConfirmed={message === committedChildReceipt && committedChildTone === 'confirmed'}
     messageIsInfo={message === committedChildReceipt && committedChildTone === 'info'}
