@@ -271,8 +271,10 @@ describe.skipIf(!databaseUrl)('RESCUE-005/C1 PostgreSQL intervention history', (
     await withIntentSchema(databaseUrl, async pool => {
       const scope = await fixture(pool);
       const service = history(pool);
+      // Havana repeated midnight on this recorded fall-back day.
+      const havanaFold = '2025-11-02';
       for (const [zone, day, startAt, endExclusiveAt] of [
-        ['America/Havana', '2026-11-01', '2026-11-01T04:00:00.000000Z', '2026-11-02T05:00:00.000000Z'],
+        ['America/Havana', havanaFold, '2025-11-02T04:00:00.000000Z', '2025-11-03T05:00:00.000000Z'],
         ['America/Havana', '2026-03-08', '2026-03-08T05:00:00.000000Z', '2026-03-09T04:00:00.000000Z'],
         ['America/Nassau', '1919-03-31', '1919-03-31T04:30:00.000000Z', '1919-04-01T04:00:00.000000Z'],
         ['Pacific/Apia', '2011-12-30', '2011-12-30T10:00:00.000000Z', '2011-12-30T10:00:00.000000Z'],
@@ -284,17 +286,17 @@ describe.skipIf(!databaseUrl)('RESCUE-005/C1 PostgreSQL intervention history', (
       const job = await addJob(pool, scope);
       await pool.query("UPDATE organizations SET timezone = 'America/Havana' WHERE id = $1", [scope.organizationId]);
       const boundary = await addOffer(pool, scope, job, {
-        state: 'DECLINED', openedAt: '2026-11-01T03:00:00Z', dueAt: '2026-11-01T04:30:00Z',
-        closedAt: '2026-11-01T04:00:00Z',
+        state: 'DECLINED', openedAt: '2025-11-02T03:00:00Z', dueAt: '2025-11-02T04:30:00Z',
+        closedAt: '2025-11-02T04:00:00Z',
       });
       await addOffer(pool, scope, job, {
-        state: 'DECLINED', openedAt: '2026-11-02T04:00:00Z', dueAt: '2026-11-02T05:30:00Z',
-        closedAt: '2026-11-02T05:00:00Z',
+        state: 'DECLINED', openedAt: '2025-11-03T04:00:00Z', dueAt: '2025-11-03T05:30:00Z',
+        closedAt: '2025-11-03T05:00:00Z',
       });
-      const day = await service.list(scope.manager, { fromDate: '2026-11-01', toDate: '2026-11-01' });
+      const day = await service.list(scope.manager, { fromDate: havanaFold, toDate: havanaFold });
       expect(day.totalEpisodes).toBe(1);
       expect(day.items.map(item => item.sourceId)).toEqual([boundary]);
-      expect((await service.list(scope.manager, { fromDate: '2026-10-31', toDate: '2026-10-31' })).totalEpisodes).toBe(0);
+      expect((await service.list(scope.manager, { fromDate: '2025-11-01', toDate: '2025-11-01' })).totalEpisodes).toBe(0);
       expect((await service.list(scope.manager, {})).range).toMatchObject({ fromDate: '2026-11-25', toDate: '2026-12-01' });
       expect((await service.list(scope.manager, { fromDate: '2026-11-01', toDate: '2026-12-01' })).range.toDate).toBe('2026-12-01');
       for (const invalid of [
