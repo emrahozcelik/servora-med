@@ -75,9 +75,9 @@ export async function runTrackingAcceptance({ browser, baseUrl, shots, report, m
       try {
         await route.fulfill({ json: {
           evaluatedAt: empty && atRequest === 'boundary' ? boundary : evaluatedAt,
-          totalJobs: empty ? 0 : atRequest === 'boundary' ? 1 : items.length,
+          totalJobs: empty ? 0 : (atRequest === 'boundary' || atRequest === 'single') ? 1 : items.length,
           items: empty ? [] : atRequest === 'boundary' ? [boundaryItem] : cursor ? items.slice(1) : items.slice(0, 1),
-          nextCursor: !empty && !cursor && atRequest !== 'boundary' ? 'fixture-next' : null,
+          nextCursor: !empty && !cursor && !['boundary', 'single'].includes(atRequest) ? 'fixture-next' : null,
           nextRefreshAt: empty ? null : atRequest === 'boundary' ? boundary : deadline,
         } });
       } catch (error) {
@@ -165,9 +165,13 @@ export async function runTrackingAcceptance({ browser, baseUrl, shots, report, m
     assert.equal(await page.locator('[data-tracking-job]').count(), 1);
     await pass('Continuation error retains current rows', 'append-error');
     setScenario('ready');
-    await retry.click();
+    await page.mouse.move(1, 1);
+    await retry.focus();
+    await page.keyboard.press('Enter');
     const continuedCard = page.locator(`[data-tracking-job="${items[1].jobCardId}"]`);
     await continuedCard.waitFor();
+    assert.equal(await continuedCard.getByRole('link', { name: /^İşi incele/ })
+      .evaluate(node => node === document.activeElement), true, 'the final page must focus its first appended job');
     assert.deepEqual(await page.locator('[data-tracking-job]').evaluateAll(nodes =>
       nodes.map(node => node.getAttribute('data-tracking-job'))), items.map(item => item.jobCardId));
     const continuedSummary = await continuedCard.locator('.intervention-case-summary').textContent();
@@ -247,9 +251,27 @@ export async function runTrackingAcceptance({ browser, baseUrl, shots, report, m
     const paginationRefresh = page.locator('.intervention-pagination').getByRole('button', { name: 'Listeyi yenile' });
     assert.equal(await paginationRefresh.evaluate(node => node === document.activeElement), true);
     await pass('Expired cursor requires first-page refresh', 'cursor-expired');
+    setScenario('single');
+    await page.keyboard.press('Enter');
+    const refreshedHeading = state(page).getByRole('heading', { name: 'Yanıt bekleyen müdahaleler' });
+    await refreshedHeading.waitFor();
+    assert.equal(await refreshedHeading.evaluate(node => node === document.activeElement), true,
+      'the single-page refresh must focus the list heading');
+
     setScenario('ready');
-    await paginationRefresh.click();
+    await page.reload();
     await state(page).waitFor();
+    setScenario('expired');
+    await more.focus();
+    await page.keyboard.press('Enter');
+    await paginationRefresh.waitFor();
+    setScenario('empty');
+    await page.keyboard.press('Enter');
+    const refreshedEmpty = state(page, 'empty').locator('[data-intervention-return-fallback]');
+    await refreshedEmpty.waitFor();
+    assert.equal(await refreshedEmpty.evaluate(node => node === document.activeElement), true,
+      'the empty refresh must keep keyboard focus in the selected view');
+    await pass('Refresh focuses the heading or empty state when pagination ends');
 
     setScenario('error');
     await page.reload();
@@ -277,6 +299,25 @@ export async function runTrackingAcceptance({ browser, baseUrl, shots, report, m
       trackingReads: boundary.reads, apiCalls: boundary.api.calls });
   } finally {
     await boundary.context.close();
+  }
+
+  const focusProbe = await open(sample);
+  try {
+    await focusProbe.page.goto(baseUrl + ROUTE);
+    await state(focusProbe.page).waitFor();
+    focusProbe.setScenario('held');
+    const request = focusProbe.page.waitForRequest(candidate => candidate.url().includes('cursor=fixture-next'));
+    await focusProbe.page.getByRole('button', { name: 'Daha fazla yükle' }).click();
+    await request;
+    const tab = focusProbe.page.getByRole('tab', { name: 'Yanıt beklenenler' });
+    await tab.focus();
+    focusProbe.release();
+    await focusProbe.page.locator(`[data-tracking-job="${items[1].jobCardId}"]`).waitFor();
+    assert.equal(await tab.evaluate(node => node === document.activeElement), true);
+    report.checks.push({ name: 'Continuation leaves focus alone after the user moved it', status: 'passed',
+      trackingReads: focusProbe.reads, apiCalls: focusProbe.api.calls });
+  } finally {
+    await focusProbe.context.close();
   }
 
   for (const role of ['ADMIN', 'STAFF']) {

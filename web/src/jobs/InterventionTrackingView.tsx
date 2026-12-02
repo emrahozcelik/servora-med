@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
 import { paths } from '../paths';
@@ -111,6 +111,27 @@ export function InterventionTrackingView({ returnKey }: { returnKey: string }) {
   const paginationAction = isStale && paginationIssue ? refresh : loadMore;
   const paginationLabel = refreshing ? 'Yenileniyor…' : appending ? 'Yükleniyor…'
     : paginationIssue ? (isStale ? 'Listeyi yenile' : 'Tekrar dene') : 'Daha fazla yükle';
+  const paginationButton = useRef<HTMLButtonElement | null>(null);
+  const removedWithFocus = useRef(false);
+  const firstAppendedIndex = useRef<number | null>(null);
+  const setPaginationButton = useCallback((button: HTMLButtonElement | null) => {
+    // React detaches the ref before removing the focused DOM node.
+    if (!button && paginationButton.current && paginationButton.current === document.activeElement) {
+      removedWithFocus.current = true;
+    }
+    paginationButton.current = button;
+  }, []);
+
+  useLayoutEffect(() => {
+    const index = firstAppendedIndex.current;
+    if (!appending && !refreshing) firstAppendedIndex.current = null;
+    if (!removedWithFocus.current) return;
+    removedWithFocus.current = false;
+    if (document.activeElement !== document.body) return;
+    const target = index === null ? null
+      : panel.current?.querySelectorAll<HTMLElement>('[data-return-target]')[index];
+    (target ?? panel.current?.querySelector<HTMLElement>('[data-intervention-return-fallback]'))?.focus();
+  }, [appending, page, refreshing]);
 
   return (
     <section ref={panel} data-intervention-phase="tracking" data-intervention-state={isEmpty ? 'empty' : phase}>
@@ -158,8 +179,12 @@ export function InterventionTrackingView({ returnKey }: { returnKey: string }) {
               <span>{issue}</span>
             </>}
           </div>
-          <button type="button" className="secondary-button" aria-disabled={paginationDisabled}
-            onClick={() => { if (!paginationDisabled) paginationAction(); }}>{paginationLabel}</button>
+          <button ref={setPaginationButton} type="button" className="secondary-button" aria-disabled={paginationDisabled}
+            onClick={() => {
+              if (paginationDisabled) return;
+              firstAppendedIndex.current = isStale ? null : items.length;
+              paginationAction();
+            }}>{paginationLabel}</button>
         </div>
       )}
     </section>
