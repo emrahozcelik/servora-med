@@ -285,8 +285,8 @@ class MemoryJobCardRepository implements JobCardRepository {
     return null;
   }
 
-  async findCompletedPairParticipant(): Promise<null> {
-    return null;
+  async findLifecycleActionIdentities(): Promise<[]> {
+    return [];
   }
 
   async getLifecyclePair(): Promise<LifecyclePairSnapshot | null> {
