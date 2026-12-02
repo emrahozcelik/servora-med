@@ -1,17 +1,31 @@
 # RESCUE-005/C — C2, C3, C4 mimari paketi
 
-**İnceleme tabanı:** `origin/main` `3889874` ile birleştirildi. Paketin
-dayandığı sunucu davranışı C1'in merge edildiği `dab1ebe` ile aynıdır.
-**Durum:** ürün sahibi tasarım kararlarını verdi ([10](10-owner-decisions-2026-12-01.md));
-#562 revizyonu GO. Uygulama, migration, merge ve production **HOLD**. Bu paket karar kaydı ve plandır;
-sahip belgeleri (`DECISIONS.md`, `docs/features/`, API taslağı) ancak ilgili
-uygulama PR'ında güncellenir.
+**Durum — Tamamlandı (2026-12-02).** RESCUE-005/C uygulaması `main` üzerinde
+kapandı. Son uygulama merge commit'i `1fafe33a36c126af0e569776d5cf256fd0acd435`
+paketleme dahil 9/9 hosted kontrolden geçti. [Main CI](https://github.com/emrahozcelik/servora-med/actions/runs/46855296288)
+
+**Production HOLD.** Aktivasyon ve geri alma kararı ayrı release kapısındadır.
+
+Tasarım incelemesinin tabanı `3889874`, C1'in merge commit'i `dab1ebe`
+idi. Ürün sahibi kararları [10](10-owner-decisions-2026-12-01.md) içinde kayıtlı.
+
+## Kapanış kaydı
+
+| Aşama | `main` kaydı | Sonuç |
+| --- | --- | --- |
+| C1 | [#556](https://github.com/emrahozcelik/servora-med/pull/556) · `dab1ebe` | Kaynak olaylarının Geçmiş API'si. [Kabul](../../evidence/rescue-005c1-history/README.md) |
+| Mimari | [#562](https://github.com/emrahozcelik/servora-med/pull/562) · `4943784` | C2, C3 ve C4 sözleşmeleri. |
+| PRE-1 | [#564](https://github.com/emrahozcelik/servora-med/pull/564) · `9774854` | JOB-012 teklif zaman sırası ve C1 halef bağlantısı. |
+| C4-a | [#565](https://github.com/emrahozcelik/servora-med/pull/565) · `4703031` | Müdahale Merkezi'nde Geçmiş. [Kabul](../../evidence/rescue-005c4a-history/README.md) |
+| PRE-2 | [#566](https://github.com/emrahozcelik/servora-med/pull/566) · `b43790f` | Offboarding teklif sırası ve güvenli geri çekme. |
+| C2 | [#568](https://github.com/emrahozcelik/servora-med/pull/568) · `c5e0d9e` | Nedensel kanıtın teklif açılışıyla aynı işlemde yazılması. |
+| C3 | [#569](https://github.com/emrahozcelik/servora-med/pull/569) · `2077777` | Doğrulanmış kanıta dayalı takip API'si. [Kabul](../../evidence/rescue-005c3-tracking/README.md) |
+| C4-b | [#570](https://github.com/emrahozcelik/servora-med/pull/570) · `1fafe33` | Yanıt beklenenler, Geçmiş'te güncel iş başlığı ve sayfalama odağı. [Kabul](../../evidence/rescue-005c4b-tracking/README.md) |
 
 ## Özet
 
 - **C1** (main'de): gerçekleşen kaynak olaylarının salt okunur geçmişi.
-- **C2:** Bugün takip için yeterli nedensel kanıt yok. V1 için **seçenek B**
-  seçildi: uygun yönetici komutu yeni teklif açtığında karar anındaki
+- **C2:** V1 için **seçenek B** kullanılır. Uygun yönetici komutu yeni teklif açtığında karar anındaki
   kaynakları rolleriyle (`INTERVENED`/`RESOLVED`/`CONTEXT`) aynı
   transaction'da `JOB_ASSIGNMENT_OFFER_OPENED` metadata'sına `recovery`
   olarak yazar. Migration yok; eski veya bozuk kanıt UNKNOWN. B genel amaçlı
@@ -49,6 +63,6 @@ uygulama, merge ve production onayı ayrıdır ([08](08-implementation-handoff.m
 
 Statik kaynak incelemesine ek olarak [09](09-c2-storage-comparison.md),
 izole PostgreSQL'de gerçek migration tablolarından alınan oturumluk
-sentetik karşılaştırmayı belgeler. Sunucu test paketi, hosted CI ve
-AppShell görsel kabulü bu belge PR'ında çalıştırılmadı. Ham Fleet inceleme
-ekleri asıl kaynak SHA ve bulgularıyla saklanır.
+sentetik karşılaştırmayı belgeler. #562'nin tasarım kanıtı bu araştırmayı,
+kapanış tablosu ise uygulamanın PostgreSQL, AppShell ve hosted CI kanıtlarını
+gösterir. Ham Fleet inceleme ekleri asıl kaynak SHA ve bulgularıyla saklanır.

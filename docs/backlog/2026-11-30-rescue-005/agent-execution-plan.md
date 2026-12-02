@@ -19,6 +19,10 @@ Branch from accepted A on current main, after D3B/UI gate merged. UI owner exclu
 
 ## 3. RESCUE-005/C — tracking and history
 
+Status: implementation complete on 2026-12-02. The final C4-b merge
+`1fafe33` passed all nine main CI jobs, including release packaging.
+Production remains **HOLD**. [Closeout and acceptance evidence](../2026-12-01-rescue-005c/README.md#kapanış-kaydı).
+
 Read-only evidence audit first, on current main after B. Backend agent identifies existing persisted causal links, transaction evidence and closure semantics, and provides positive and negative fixtures. If insufficient, report UNKNOWN and obtain an owning decision before adding storage, inference or backfill. Record the cohort, DTO and endpoint naming and verify the accepted 7-day default and 31-day maximum using organization-local calendar boundaries. Backend owner implements bounded reads, counts and actor/outcome facts. Web owner implements tabs after the API contract is accepted. Preserve active queue and existing endpoints. Distinguish active decisions from waiting acceptance and count history by episode. A new refusal is a new case. Run IC-12/13 and affected A/B/14 regressions, with seven-mode AppShell evidence for UI changes. If C is deferred, explicitly record missing tracking/history.
 
 ## 4. Collaboration and review protocol

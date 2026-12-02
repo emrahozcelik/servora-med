@@ -1,7 +1,9 @@
 # RESCUE-005/C — 08 Uygulama devri
 
-**Durum:** Plan. Her dilim için uygulama, merge ve production ayrı açık onay
-bekler (HOLD). Bu belge sırayı ve sınırları tanımlar; yeni yetki vermez.
+**Durum — Uygulama devri tamamlandı.** Dilimlerin merge ve kabul kayıtları
+[kapanış kaydında](README.md#kapanış-kaydı). Production **HOLD** ve ayrı
+sahip kararı gerektirir. Aşağıdaki bölümler uygulama sırasını ve sınırlarını
+belgeler.
 
 ## 1. Sıra
 
@@ -26,8 +28,8 @@ dilim aynı anda düzenlemez ve entegrasyon bu sırayla yapılır.
 - **C4-a yer tutucu sekme göstermez.** `?view=tracking` C4-b'ye kadar aktif
   görünüme düşer (agent-execution-plan: sahte takip/geçmiş arayüzü yok).
 - C2 ve C3 aynı PR'da birleştirilebilir; C3 üretimde C2'den önce açılamaz.
-- C4-a, C2/C3'e bağlı değildir. C4-D02 ve §4 kararları verildi (K-06, K-07);
-  C4-a yalnız ayrı uygulama onayını bekler.
+- C4-a, C2/C3'e bağlı değildir. C4-D02 ve §4 kararları C4-a uygulamasına
+  işlendi (K-06, K-07).
 - **ENG-A (#558):** mimari tasarımı ayrı worktree'de araştırma olarak
   ilerleyebilir. `JobDetail.tsx`, `ManagerRecoveryDrawer` ve
   `InterventionCenterPage.tsx` gibi ortak dosyalarda RESCUE-005/C ile
@@ -60,5 +62,5 @@ eksiktir; C4-b'deki kalıcı not bunu açıklar.
 Tasarım kararları verildi: [10](10-owner-decisions-2026-12-01.md) K-01…K-08.
 Uygulama PR'ları sahip belgelerini kendi dilimlerinde günceller:
 `intervention-center.md` §4/§5 ve IC-14 (C2, C3, C4), `intervention-history.md`
-ve API taslağı (C4-a), `DECISIONS.md` JOB-017 (C2). Açık kalan tek kapı her
-dilimin uygulama, merge ve production onayıdır.
+ve API taslağı (C4-a), `DECISIONS.md` JOB-017 (C2). Uygulama ve merge
+kapıları kapandı. Production aktivasyonu ve geri alma kararı ayrı kalır.

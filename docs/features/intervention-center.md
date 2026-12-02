@@ -108,6 +108,17 @@ activation remains gated on C2 and the separate release decision.
 
 ## 6. Implementation gates and supersessions
 
+### 005/C closeout
+
+The tracking and history implementation is complete on `main` as of
+2026-12-02. C4-b merged in [#570](https://github.com/emrahozcelik/servora-med/pull/570)
+at `1fafe33a36c126af0e569776d5cf256fd0acd435`. All nine
+[main CI jobs](https://github.com/emrahozcelik/servora-med/actions/runs/46855296288)
+passed, including release packaging. The
+[closeout record](../backlog/2026-12-01-rescue-005c/README.md#kapanış-kaydı)
+links the implementation PRs and acceptance evidence. Production remains
+**HOLD**, subject to the separate release decision.
+
 ### Completed prerequisites
 
 | Prerequisite | Verified result |
