@@ -1,10 +1,8 @@
 # RESCUE-006 — Intervention operations report (V1 contract)
 
-**Status:** 006/0 design contract. Merging this document records the owner's
-acceptance of the V1 choices in §9. Implementation slices 006/A–C start only
-after the owner releases 006/A. Production stays HOLD. The proposed decision is
-[JOB-018](../backlog/2026-12-02-rescue-006/job-018-draft.md); it enters
-DECISIONS.md with the 006/A implementation, as JOB-016 did.
+**Status:** V1 design accepted in #576. The owner released 006/A on
+2026-12-02. [JOB-018](../../DECISIONS.md#job-018--intervention-operations-report-rescue-006a)
+owns the read API and data scope. 006/B owns the UI. Production stays HOLD.
 
 Baseline: main `6077dc6`. Owning contracts read for this design:
 [Intervention Center](intervention-center.md) (JOB-016),
@@ -63,9 +61,13 @@ afterwards. It is process measurement.
   day after the last date, as in C1. Each metric names its anchor date.
   Live metrics use the evaluation instant, not the window.
 - **Consistency:** summary and detail use the same filters, unit and scope.
-  Totals cover all matching rows; detail pages are bounded. The evaluation
-  instant is shown, and a later computation can differ because answers
-  finalize late or records are invalidated.
+  Totals cover all matching rows; detail pages are bounded. Each response
+  reads one PostgreSQL snapshot. Continuation keeps the first evaluation
+  instant and checks that the resolved date bounds, report summary and full
+  selected detail cohort still match. A changed answer, invalidation or
+  other relevant committed change can require a fresh first page. A changed
+  report or expired cursor returns `409 CURSOR_RESTART_REQUIRED` without
+  a continuation page.
 - **Invalidated jobs:** shown and marked in historical case volume; excluded
   from the numerators and denominators of decision time, acceptance, repeat
   and continuity metrics (consistent with DOM-006).
@@ -99,6 +101,12 @@ case time. End: the first verified manager decision for that case.
 | Expiry or worker closure | No |
 | Action without a verified causal link | Not measurable |
 
+C2 uses the verified root `observedAt` for the decision and its evaluation
+cutoff. Under the clock-regression behavior accepted in #573, the
+successor's logical `opened_at` can be later than that cutoff. The decision
+still counts when `observedAt` is in bounds. The offer-opening cohorts use
+logical `opened_at` independently.
+
 Show median, mean, measurable count, total count and the not-measurable count
 by cause. A negative or inconsistent duration is not clamped to zero; it moves
 to the not-measurable group. Unaccepted past-start cases have no C1 episode and
@@ -117,7 +125,9 @@ in the window, each counted once by offer ID.
 - **Expired:** persisted or effective expiry under C1 and the 049 reservation
   rule.
 - Not in the denominator, shown as separate counts: still open, withdrawn
-  before the deadline without an answer, unknown outcome.
+  before the deadline without an answer, unknown outcome. C1
+  `OFFER_WITHDRAWN_AFTER_DEADLINE` stays a withdrawal in case volume; withdrawal
+  alone does not supply an expiry or staff answer for this ratio.
 - JOB-012 `PROPOSAL_ACCEPTED` offers start accepted; they are shown as their
   own count, not in the rate.
 - Show `numerator / denominator` and the evaluation instant. Denominator 0 →
@@ -125,10 +135,19 @@ in the window, each counted once by offer ID.
 
 ### 5.4 Repeat refusal and re-intervention
 
-A different offer opened after a verified intervention that is `DECLINED`,
-`RELEASED` or expires under C1, counted on the new offer's event date. Jobs that
-re-enter the active queue in the same evaluation are shown separately, unique
-by job ID. Repeats without a verified link stay in the general case volume.
+The historical repeat cohort counts distinct successor offers with verified
+C2 or JOB-012 evidence and a C1 refusal, release or expiry. The selected
+date window uses the successor offer's C1 event time. Evidence-free cases
+remain in the general case volume.
+
+`repeat.liveReenteredJobs` counts distinct JOB-016 active-queue jobs at the
+evaluation instant whose current active offer case is that verified successor
+and has reached a C1 refusal, release or expiry. A change request, an
+unaccepted past start or an appointment risk by itself supplies no evidence
+for this counter. It uses the selected data scope across all dates. A
+historical `REPEAT` row has `inLiveQueue: true` only when that same offer is
+the job's current active offer case. The historical detail is a
+date-filtered cohort and can omit offers represented by the live count.
 
 ### 5.5 Unresolved waiting age (live)
 
@@ -140,6 +159,12 @@ for a staff answer (C3 tracking) are aged from their own opening and shown
 separately.
 
 ### 5.6 Intervention outcomes and continuity actions
+
+The window uses the offer opening time for C2 actions, the recorded approval
+time for JOB-012 and the actual cancellation time for cancellation,
+replacement and cycle-end actions. Held visits count distinct visit job IDs
+linked to those actions with a completed, canonical meeting result as of the
+evaluation.
 
 V1 counts only actions that current evidence proves. The section is named
 **Müdahale sonuçları ve süreklilik işlemleri**.
@@ -173,7 +198,7 @@ with JOB-015 and is never recomputed backwards.
 - `ADMIN` and `MANAGER` read their own organization; `STAFF` gets 403. Existing
   permission and optional module rules stay.
 - Responses are private/no-store, tenant-scoped and free of private text, as
-  in C1.
+  in C1. See the [read API contract](../../SERVORA_MED_API_DRAFT.md#job-018-intervention-operations-report).
 
 ## 7. Slices
 
@@ -181,7 +206,7 @@ with JOB-015 and is never recomputed backwards.
 | --- | --- | --- |
 | 006/0 | This contract, the JOB-018 draft, metric definitions, cohorts and denominators | Owner acceptance (this PR) |
 | 006/A | Read-only PostgreSQL report query, shared C1/C2 validation, API, the shared data scope parameter for the JOB-016 queue, C1 and C3 reads | PostgreSQL acceptance (§8), `EXPLAIN (ANALYZE, BUFFERS)` on a dense 31-day dataset, independent review, normal hosted CI; JOB-018 into DECISIONS.md |
-| 006/B | Report UI in Reports, the scope selector on both screens, filters, links to the jobs | Seven AppShell modes, UI-007 and the Connected Workflows gate, independent visual review |
+| 006/B | [UI handoff](../backlog/2026-12-02-rescue-006/006b-ui-handoff.md), report in Reports, scope selector on both screens, filters and job links | Seven AppShell modes, UI-007 and the Connected Workflows gate, independent visual review |
 | 006/C | Performance follow-up, the deferred C3 performance rerun reported separately, closeout | Measurements and closure record |
 
 ## 8. Acceptance
@@ -193,8 +218,11 @@ with JOB-015 and is never recomputed backwards.
    computation; organization day boundaries and a DST transition are tested.
 3. **Decision and acceptance.** A decision accepted two days later ends the
    decision time at the decision. A later release keeps the earlier acceptance
-   only when `JOB_ACCEPTED.offerId` proves it. A chain continuation is not a
-   second decision. A negative duration is not measurable, not zero.
+   only when `JOB_ACCEPTED.offerId` proves it. A release between pages
+   invalidates a changed result and a new first page reads the released
+   offer. A chain continuation is not a second decision. Clock regression
+   can put the logical opening after evaluation while the verified decision
+   remains measurable. A negative duration is not measurable, not zero.
 4. **Evidence.** Missing or malformed C2 evidence, an unrelated edit, a
    `CONTEXT`-only relation and a `BASELINE` revision produce no decision or
    success. Each included continuity action has a positive and a negative
@@ -205,6 +233,24 @@ with JOB-015 and is never recomputed backwards.
    default shows the same rows as before.
 6. **Performance.** One bounded query per page, measured plans and payload on
    representative synthetic tenants; no index proposed without a measured need.
+
+### 006/A local PostgreSQL profile
+
+PostgreSQL 17.11, 31 synthetic days, two offers per job and verified C2 evidence
+on the second offer. The data includes repeat declines and live tracked offers.
+The actual report query was run with `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)`,
+with one bounded read for the 25-row reasons detail, the full summary and
+the selected-cohort fingerprint.
+
+| Jobs | Offers | Planning | Execution | Shared buffer hits | Temp writes | Response bytes |
+| --- | --- | --- | --- | --- | --- | --- |
+| 310 | 620 | 10.64 ms | 20.59 ms | 5,134 | 0 | 9,358 |
+| 3,100 | 6,200 | 11.39 ms | 191.33 ms | 69,647 | 0 | 9,381 |
+
+The plan uses the existing assignment offer, job and activity indexes. The
+report resolves the job for each selected source using its tenant/job key
+and computes first verified decisions once for the cohort. Measurements are
+local. The separate C3 performance rerun belongs to 006/C.
 
 ## 9. V1 choices recorded by this contract
 

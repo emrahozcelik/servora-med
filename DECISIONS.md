@@ -4348,6 +4348,32 @@ from the lock-time SQL snapshot, never from a millisecond JS comparison. The
 JOB-012 offer-ordering instant is never earlier than the staff answer it
 confirms. No migration or new surface.
 
+## JOB-018 — Intervention operations report (RESCUE-006/A)
+
+- Date: 2026-12-02. V1 design accepted through PR #576. The owner released
+  implementation of 006/A on 2026-12-02.
+- Contract: [Intervention operations report](docs/features/intervention-operations-report.md).
+
+This core, read-only ADMIN/MANAGER report measures the organization's
+intervention process. It uses C1 episodes, the shared JOB-017 validator,
+verified JOB-012 associations, recorded request resolutions and live
+JOB-016/C3 membership. Scope and PostgreSQL snapshot are shared by each
+summary and its detail page. Case, job, decision and offer remain distinct
+units. No staff score, ranking, blame, private text, migration, relationship
+store or worker is added.
+
+The queue, C1 history, C3 tracking and report accept `ALL` (default),
+`BUSINESS` or `DEMO`. Each read remains tenant-scoped and the selection binds
+its cursor. Invalidated jobs stay marked in historical case volume and are
+excluded from the decision, acceptance, repeat and continuity metrics.
+Continuity covers verified actions and completed meeting results. Original
+time kept, hours saved and appointment loss prevented remain deferred.
+Historical priority stays outside V1. REPORT-002, OVR-6/7, JOB-015 risk
+and existing list order keep their owning rules.
+
+006/B owns the Reports UI and shared selector. Production requires its own
+release decision.
+
 ## PROD-001 — OPNEX product name
 
 - **Date:** 2026-12-01

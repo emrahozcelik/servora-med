@@ -2,10 +2,12 @@ import type { FastifyPluginAsync, preHandlerHookHandler } from 'fastify';
 
 import {
   createInterventionHistoryHandler,
+  createInterventionOperationsReportHandler,
   createInterventionQueueHandler,
   createInterventionTrackingHandler,
   createJobCardHandlers,
   type InterventionHistoryEndpoint,
+  type InterventionOperationsReportEndpoint,
   type InterventionQueueEndpoint,
   type InterventionTrackingEndpoint,
 } from './handlers.js';
@@ -17,6 +19,7 @@ export type JobCardRoutesOptions = {
   interventionQueue?: InterventionQueueEndpoint;
   interventionHistory?: InterventionHistoryEndpoint;
   interventionTracking?: InterventionTrackingEndpoint;
+  interventionOperationsReport?: InterventionOperationsReportEndpoint;
 };
 
 export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (app, options) => {
@@ -72,6 +75,12 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
       onRequest: async (_request, reply) => { reply.header('cache-control', 'private, no-store'); },
       preHandler: options.authenticate,
     }, createInterventionTrackingHandler(options.interventionTracking));
+  }
+  if (options.interventionOperationsReport) {
+    app.get('/interventions/operations-report', {
+      onRequest: async (_request, reply) => { reply.header('cache-control', 'private, no-store'); },
+      preHandler: options.authenticate,
+    }, createInterventionOperationsReportHandler(options.interventionOperationsReport));
   }
   app.get<{ Params: { id: string } }>('/:id', secured, h.detail);
   app.get<{ Params: { id: string } }>('/:id/sale-create-context', secured, h.saleCreateContext);
