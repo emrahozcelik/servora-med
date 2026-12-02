@@ -165,6 +165,8 @@ Mevcut SALE-002 kilit sırasını koru: kullanıcılar → müşteri → kişile
 
 ### ENG-A2 / ENG-B uygulama handoff kapıları
 
+[ENG-A2.1 fiziksel veri, sürümlü okuma ve restore taslağı](ENG-A2.1-veri-ve-okuma.md) ilk dilimin tablo, yetki ve kabul önerilerini içerir.
+
 Aşağıdaki sözleşme netleştirmeleri fiziksel şema veya kodlama onayı değildir. İlgili tasarım PR’ında çözüm ve test kanıtı ayrıca incelenir.
 
 | Kapı | Uygulama öncesi netleştirilecek sözleşme |
