@@ -117,7 +117,7 @@ const active = (pool: Pool, clock = () => now, key?: Buffer) =>
 const ids = (page: { items: Array<{ jobCardId: string }> }) => page.items.map(item => item.jobCardId);
 
 describe.skipIf(!databaseUrl)('RESCUE-005/C3 PostgreSQL tracking', () => {
-  it('projects one verified member and keeps routine, urgent, terminal, foreign and inconsistent offers out', async () => {
+  it('projects one verified member with a tenant-safe DTO and uses only the canonical latest offer', async () => {
     await withIntentSchema(databaseUrl, async pool => {
       const t = await tenant(pool, 'Tracking own');
       const foreign = await tenant(pool, 'Tracking foreign');
@@ -125,15 +125,6 @@ describe.skipIf(!databaseUrl)('RESCUE-005/C3 PostgreSQL tracking', () => {
       const visible = await job(pool, t, 'SALES_MEETING');
       const { sourceId, offerId } = await tracked(pool, t, visible);
       await tracked(pool, foreign, otherJob);
-      for (const options of [
-        { reason: 'CREATE' }, { reason: 'OFFBOARDING_TRANSFER' },
-        { state: 'ACCEPTED', reason: 'RESCHEDULE' }, { state: 'WITHDRAWN' },
-        { state: 'DECLINED' }, { state: 'RELEASED' }, { state: 'EXPIRED' },
-        { urgency: 'SHORT_NOTICE' as const }, { dueAt: now.toISOString() }, { dueAt: 'infinity' },
-        { assignee: t.otherStaffId },
-      ]) {
-        await tracked(pool, t, await job(pool, t), options);
-      }
       await tracked(pool, t, await job(pool, t, 'GENERAL_TASK'));
       const unknown = await job(pool, t);
       await evidence(pool, t, unknown, await offer(pool, t, unknown));
@@ -157,6 +148,63 @@ describe.skipIf(!databaseUrl)('RESCUE-005/C3 PostgreSQL tracking', () => {
       }
       expect(ids(await active(pool).list(t.manager, {}))).not.toContain(visible);
       expect(ids(await tracking(pool).list(foreign.manager, {}))).toEqual([otherJob]);
+    });
+  });
+
+  const excludedOffers: Array<{
+    scenario: string;
+    options: NonNullable<Parameters<typeof offer>[3]>;
+    needsAction: boolean;
+  }> = [
+    { scenario: 'routine opening', options: { reason: 'CREATE' }, needsAction: false },
+    { scenario: 'offboarding transfer', options: { reason: 'OFFBOARDING_TRANSFER' }, needsAction: false },
+    { scenario: 'proposal accepted at opening', options: { state: 'ACCEPTED', reason: 'RESCHEDULE' }, needsAction: false },
+    { scenario: 'withdrawal', options: { state: 'WITHDRAWN' }, needsAction: false },
+    { scenario: 'decline', options: { state: 'DECLINED' }, needsAction: true },
+    { scenario: 'release', options: { state: 'RELEASED' }, needsAction: true },
+    { scenario: 'persisted expiry', options: { state: 'EXPIRED' }, needsAction: true },
+    { scenario: 'urgent successor', options: { urgency: 'SHORT_NOTICE' }, needsAction: true },
+    { scenario: 'unmaterialized expiry', options: { dueAt: now.toISOString() }, needsAction: true },
+    { scenario: 'nonfinite deadline', options: { dueAt: 'infinity' }, needsAction: false },
+  ];
+
+  it.each(excludedOffers)('excludes $scenario from tracking', async ({ scenario, options, needsAction }) => {
+    await withIntentSchema(databaseUrl, async pool => {
+      const t = await tenant(pool, scenario);
+      const jobId = await job(pool, t);
+      await tracked(pool, t, jobId, options);
+      expect(await tracking(pool).list(t.manager, {})).toMatchObject({ totalJobs: 0, items: [], nextRefreshAt: null });
+      expect(ids(await active(pool).list(t.manager, {}))).toEqual(needsAction ? [jobId] : []);
+    });
+  });
+
+  it('excludes an offer made to a former assignee', async () => {
+    await withIntentSchema(databaseUrl, async pool => {
+      const t = await tenant(pool, 'Former assignee');
+      await tracked(pool, t, await job(pool, t), { assignee: t.otherStaffId });
+      expect(await tracking(pool).list(t.manager, {})).toMatchObject({ totalJobs: 0, items: [], nextRefreshAt: null });
+    });
+  });
+
+  it.each(['CANCELLED', 'INVALIDATED'])('excludes a %s job even if its latest offer is still answerable', async status => {
+    await withIntentSchema(databaseUrl, async pool => {
+      const t = await tenant(pool, status);
+      const jobId = await job(pool, t);
+      await tracked(pool, t, jobId);
+      const read = () => tracking(pool).list(t.manager, {});
+      expect(ids(await read())).toEqual([jobId]);
+      await pool.query(
+        `UPDATE job_cards SET status = $2::varchar,
+           cancelled_at = CASE WHEN $2::varchar = 'CANCELLED' THEN $3::timestamptz END,
+           cancelled_by = CASE WHEN $2::varchar = 'CANCELLED' THEN $4::uuid END,
+           cancel_reason = CASE WHEN $2::varchar = 'CANCELLED' THEN 'Synthetic cancellation' END,
+           invalidated_at = CASE WHEN $2::varchar = 'INVALIDATED' THEN $3::timestamptz END,
+           invalidated_by = CASE WHEN $2::varchar = 'INVALIDATED' THEN $4::uuid END,
+           invalidation_reason_code = CASE WHEN $2::varchar = 'INVALIDATED' THEN 'DUPLICATE' END
+         WHERE id = $1`, [jobId, status, now, t.managerId],
+      );
+      expect(await read()).toMatchObject({ totalJobs: 0, items: [], nextRefreshAt: null });
+      expect(ids(await active(pool).list(t.manager, {}))).toEqual([]);
     });
   });
 

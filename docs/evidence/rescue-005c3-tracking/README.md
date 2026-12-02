@@ -8,9 +8,10 @@ Production HOLD. Arayüz kabulü C4-b kapsamındadır.
 ## Yerel doğrulama
 
 - Node.js 22 ile server ve web `npm run build` başarılı.
-- PostgreSQL 17 üzerinde 7 paket, 87 test başarılı. Gerçek REOFFER ve
-  `ACKNOWLEDGED_ONLY` çözümüyle açık talep kapanmadan önce aktif kuyruk
-  üyeliği, kapandıktan sonra doğrulanmış takip üyeliği doğrulandı.
+- PostgreSQL 17 üzerinde 7 paket, 100 test başarılı. Gerçek PATCH/REOFFER ve
+  `ACKNOWLEDGED_ONLY` çözümüyle CTX üyelik geçişleri doğrulandı. Ayrı
+  yaşam döngüsü testleri, kanıtlı bir teklif hâlâ açık olsa bile iptal edilen
+  veya geçersiz kılınan işin takipten çıktığını doğruluyor.
 - Takip testleri hatalı/çoğul kanıt, yabancı referans, request sonucu ve aktör
   eşleşmesi, bir adımlık zincir, 049 rezervasyonu, tenant/cursor ayrımı,
   mikrosaniye sırası, yenileme sınırı ve gerçek Fastify rotasını kapsar.
