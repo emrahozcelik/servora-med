@@ -7,7 +7,7 @@
 FLOW-001/A §5’te “FLOW-C paralel araştırması GO” kaydı var. Bu belge FLOW-C’ye bırakılmış iki konuyu ele alır:
 
 1. **SALE-003 · Geç teslim ve yeniden teslim denemesi.** #522’deki D06/D07 önerileri: onaylı satışa sonradan bağlı teslim açmak, iptal veya geçersiz kılınmış bir teslimin yerine yeni deneme açmak ve fiziksel kanıt kuralı.
-2. **Telefonla takibin temsili.** ENG-B-D03 ve ENG-B.1 telefon kanalını buraya bıraktı. Bu karar verilene kadar telefon niyeti “T” kalır ve sistem otomatik saha ziyareti önermez.
+2. **Sınırlı telefon desteği.** ENG-B-D03 ve ENG-B.1 telefon kanalını buraya bıraktı. 2 Aralık 2026 ürün sahibi kararı (§4–5): saha ziyareti esas; telefon yalnız uygun takip, sipariş teyidi ve satış sonrası takipte yardımcıdır. Uyumlu uygulama kabul edilene kadar açık telefon niyeti T kalır; otomatik saha ziyaretiyle değiştirilmez.
 
 **Kapsam dışı (kendi sahiplerinde açık):** FLOW-A bağlı aksiyon matrisi (D04), FLOW-B satış sonrası ziyaret ilişkisi ve TRAINING satış kaynağı (D05), ENG-C ürün ilgisi (D08), REPORT-FLOW yeni metrikleri (D09), CRM-FLOW ve modül yazımları (D10–D11). Kısmi sevk, kalan miktar, stok ters kaydı ve finans yazımı MOD-001 gereği bu araştırmanın dışındadır.
 
@@ -86,21 +86,138 @@ Yeni deneme açılabilmesi, önceki denemenin hangi kanıtı taşıdığına ba�
 
 Satış detayındaki teslim bölümü durum önce gösterilir: “Teslim yok”, “Atama bekliyor”, “Planlandı”, “Sürüyor”, “Teslim edildi”, “İptal edildi”, “Mutabakat gerekiyor”. Birincil işlem duruma göre tek: “Teslim aç” veya “Yeni teslim denemesi aç”. Form `ResponsiveFormDrawer` ile açılır ve onaydaki `SaleApprovalDeliverySection` alanlarını yeniden kullanır. Engellenen durumda düğme gizlenmez, neden ve sonraki adım yazılır (örnek: “Önceki denemede ürün teslim edilmiş görünüyor. Yeni teslim açmadan önce iade veya düzeltme kaydı gerekir.”). Sonuç sayfa makbuzuyla gösterilir; belirsiz yazma otomatik tekrarlanmaz.
 
-## 4. Telefonla takip · Seçenekler ve öneri
+## 4. Sınırlı telefon desteği · Ürün sahibi kararı (2 Aralık 2026)
 
-| Seçenek | Açıklama | Değerlendirme |
+**Ana ilke:** Opnex'in önceliği aktif saha ziyareti, müşterinin ve bağlı satış/teslimat gibi işlerin canlı takibidir. Telefonla iletişim ilişkiyi sürdürür; saha ziyaretinin alternatifi veya personelin işi tamamlamadan kapatabileceği bir kaçış mekanizması değildir. Bu karar önceki geniş telefon kanalı önerisinin yerine geçer. Yeni telefon kartı, modül, genel görev yolu veya tüm kartlara yayılan kanal seçicisi açılmaz.
+
+### 4.1 İdeal müşteri yaşam döngüsü
+
+```mermaid
+flowchart TD
+    A["1. İlk müşteri ziyareti<br/>Tanışma, ihtiyaç, ürün tanıtımı"] --> B{"Numune gerekiyor mu?"}
+    B -->|Evet| C["Fiziksel numune teslimi"]
+    B -->|Hayır| D["Takip işi<br/>Saha varsayılan"]
+    C --> D
+    D --> E{"İlk fiziksel ziyaret tamamlandı<br/>ve yönetici telefon takibini seçti mi?"}
+    E -->|Hayır| F["Fiziksel takip ziyareti"]
+    E -->|Evet| G["Telefonla takip<br/>Numune, teklif, ihtiyaç"]
+    F --> H{"Müşteri ürün istiyor mu?"}
+    G --> H
+    H -->|Henüz değil| D
+    H -->|Evet| I["Satış<br/>Sipariş telefonla da teyit edilebilir"]
+    I --> J["Fiziksel ürün teslimatı"]
+    J --> K["Satış sonrası takip<br/>Memnuniyet ve tedarik"]
+    K --> L{"Yönetici telefon takibini seçti mi?"}
+    L -->|Evet| M["Telefonla memnuniyet / tedarik takibi"]
+    L -->|Hayır| N["Fiziksel takip ziyareti"]
+    M --> O["Sonraki saha ziyareti<br/>Yeni ihtiyaçlar ve tekrar satış"]
+    N --> O
+    O --> D
+    classDef field fill:#e6f3e9,stroke:#397d50,color:#173b23
+    classDef phone fill:#e4eefb,stroke:#4776aa,color:#1b3558
+    class A,C,F,J,N,O field
+    class G,I,M phone
+```
+
+Yeşil adımlar fiziksel işlemi, mavi adımlar telefonun yardımcı olabildiği noktaları gösterir. Satış kutusunun mavi olması satışın yalnız telefonla yapılacağı anlamına gelmez. Şema örnek bir canlı müşteri ilişkisini anlatır; numune, satış ve teslim her görüşmede zorunlu değildir. Her bağlantı mevcut sahip sözleşmesine tabidir. Takip ihtiyacı otomatik öneri veya yönetici planıyla karşılanır; kabul edilmiş D03 sonlandırma kuralları korunur. Şemadaki dönüş okları yeni otomatik komut veya kesin saha sıklığı tanımlamaz.
+
+| Aşama | Telefon |
+|---|---|
+| İlk müşteri ziyareti / ilk ürün tanıtımı | Hayır; fiziksel ziyaret zorunlu. |
+| Fiziksel ürün tanıtımı ve numune teslimi | Hayır; fiziksel işlem zorunlu. |
+| Numune geri bildirimi, fiyat teklifi ve ihtiyaç takibi | Evet; uygun takipte yönetici planıyla. |
+| Sipariş alınması ve tekrar sipariş | Evet; mevcut satış formunda basit müşteri teyidi beyanı. |
+| Fiziksel ürün teslimatı | Hayır; telefon teslim kanıtı değildir. |
+| Satış sonrası memnuniyet ve tedarik takibi | Evet; uygun takipte yönetici planıyla. |
+| Sonraki rutin saha ziyareti ve yeni fiziksel tanıtım | Saha öncelikli; telefon fiziksel ziyaret yerine sayılmaz. |
+
+### 4.2 Örnek saha senaryosu · Örnek Diş Kliniği
+
+Tarihler ve miktarlar temsili olup gerçek müşteri/production verisi değildir.
+
+| Tarih | İş | Sonuç |
 |---|---|---|
-| T1 · Yeni görüşme türü `PHONE_CALL` | 015 CHECK’e yeni tür eklenir. | Kanalı iş türüne gömer; D03 “kanal ile iş türü ayrıdır” kuralıyla çelişir. Telefonla yapılan bir rutin takip artık FOLLOW_UP sayılmaz; JOB-008/009 döngü kuralları ve raporlar kırılır. **Önerilmez.** |
-| **T2 · SALES_MEETING üzerinde ayrı planlı kanal (önerilen)** | Takip işi aynı tür (CUSTOMER_VISIT/FOLLOW_UP) olarak açılır; ayrı bir `channel` alanı `FIELD` veya `PHONE` taşır. Beyan edilen kanal (ENG-A2.1 `requested_channel`), yöneticinin planladığı kanal ve gerçekleşen kanal ayrı tutulur. | Döngü sürekliliği korunur. Raporlar kanal kırılımıyla ziyareti telefondan ayırabilir. İleri migration, 027 takip önerisine kanal, onay snapshot’ına kanal ve okuyuculara kanal gerekir. |
-| T3 · GENERAL_TASK “Müşteriyi ara” | Telefon için genel görev açılır. | Görüşme detayı, sonuç ve takip niyeti yok; JOB-008 döngüsü kopar veya sessizce biter (D03-1 ihlali riski). **Önerilmez.** |
-| T4 · Bugünkü durum | Telefon niyeti T kalır; yönetici elle saha ziyareti veya görev seçer. | Güvenli ama manuel. ENG-B genel aktivasyonu için yeterli olabilir; saha sürtünmesi devam eder. |
+| 1 Aralık | İlk fiziksel ziyaret | Ürün tanıtıldı; 2 adet numune bırakıldı (teslim olgusu ayrı kaydedilir). |
+| 5 Aralık | Telefonla takip | Yönetici planıyla numune değerlendirmesi; müşteri ürünü beğendi. |
+| 8 Aralık | İkinci fiziksel ziyaret | İhtiyaçlar ve ticari koşullar görüşüldü. |
+| 10 Aralık | Satış | Müşteri telefonla 20 adet sipariş verdi; mevcut satış ve yönetici onay akışı çalışır. |
+| 12 Aralık | Fiziksel teslimat | 20 adet ürün teslim edildi. |
+| 19 Aralık | Satış sonrası telefon takibi | Müşteri memnun; tedarik ihtiyacı takip ediliyor. |
+| 26 Aralık | Sonraki fiziksel ziyaret planı | Ürün tüketimi ve yeni ihtiyaçlar değerlendirilecek. |
 
-**Önerilen yol: T2, iki aşamalı.**
+```mermaid
+flowchart TD
+    A["1 Aralık · Saha<br/>İlk ziyaret ve 2 numune"] --> B["5 Aralık · Telefon<br/>Numune geri bildirimi"]
+    B --> C["8 Aralık · Saha<br/>İhtiyaç ve ticari koşullar"]
+    C --> D["10 Aralık · Satış<br/>Telefonla 20 adet sipariş teyidi"]
+    D --> E["12 Aralık · Fiziksel teslim<br/>20 adet"]
+    E --> F["19 Aralık · Telefon<br/>Memnuniyet ve tedarik"]
+    F --> G["26 Aralık · Saha planı<br/>Yeni ihtiyaçlar"]
+    classDef field fill:#e6f3e9,stroke:#397d50,color:#173b23
+    classDef phone fill:#e4eefb,stroke:#4776aa,color:#1b3558
+    class A,C,E,G field
+    class B,D,F phone
+```
 
-1. **ENG-B ile birlikte (en dar).** Yönetici, telefon niyetli beyanı onaylarken takip işini `PHONE` kanalıyla planlayabilir. Sistem, telefon niyetine otomatik saha önerisi üretmez; otomatik öneri ancak kanal = beyan edilen kanal ise üretilir. Telefon kanallı işte START konum kanıtı beklenmez; SALE’deki gibi `ACCEPTED`’dan gönderim mümkün olur. Doluluk (SCH-001), 15 dk taban, 08–19 ve pazar dışı kuralları aynen geçerli.
-2. **REPORT-FLOW ile.** Raporlarda kanal kırılımı. Telefon görüşmesinin “ziyaret” sayısına girip girmediği REPORT sahibinin kararıdır; o karar verilene kadar mevcut sayımlar değiştirilmez ve kanal ayrı gösterilir.
+Satış, teslim, görüşme ve sonraki takip kendi gerçeklerini korur; telefon adımı kaynak bağını koparmaz veya sahte ziyaret/teslim oluşturmaz. Satış sonrası takip bağının teknik kurulumu FLOW-B'nin sahip sözleşmesinde tasarlanır.
 
-## 5. Karar bekleyen sorular
+### 4.3 Telefonun kaçış mekanizması olmaması
+
+- Telefonla takip yalnız aynı müşterinin gerçekleşmiş ve tamamlanmış ilk fiziksel ziyaretinden sonra uygun takip bağlamında açılır. Sunucu uygunluğu doğrular; eski ve doğrulanamayan kayıttan telefon hakkı veya sahte fiziksel ziyaret geçmişi üretilmez. Legacy kanıt ölçütü fiziksel tasarımda kesinleştirilir.
+- Otomatik rutin takip varsayılan olarak sahadır. Açık telefon niyeti yalnız uygun takip için telefon önerisine dönüşebilir; nihai kanal yönetici kararıdır. Destek hazır değilse telefon niyeti T kalır, sessizce saha önerisine çevrilmez.
+- Personel saha işini kendi başına telefona çevirip kapatamaz. Mevcut not/beyan yolunda telefonla iletişimi kaydedebilir, ancak saha işi açık kalır. Kanal değişikliği uygun takipte yalnız yönetici tarafından, sürüm ve plan denetimleriyle yapılabilir. İlk ziyaret, fiziksel tanıtım ve teslimat için yönetici de telefonla tamamlama muafiyeti veremez.
+- Ulaşılamayan müşteri gerçekleşmiş görüşme sayılmaz; NOT_HELD ve uygun neden/özet kullanılır. Rutin döngü D03/JOB-008/009 yönetici kararı olmadan sessizce kapanmaz.
+- Telefon son fiziksel ziyaret tarihini güncellemez veya saha ihtiyacını ortadan kaldırmaz. Şimdilik ardışık telefon sayısı veya saha sıklığı için yeni katı eşik yoktur; müşteri ihtiyacı ve yönetici planı esastır.
+
+```mermaid
+flowchart TD
+    A["Telefonla takip talebi"] --> B{"İlk fiziksel ziyaret tamamlandı mı?"}
+    B -->|Hayır veya kanıt belirsiz| C["Telefonla takip planlama yok<br/>Fiziksel ziyaret"]
+    B -->|Evet| D{"Uygun takip ve yönetici onayı var mı?"}
+    D -->|Hayır| E["Mevcut saha planı korunur<br/>Telefon notu işi kapatmaz"]
+    D -->|Evet| F["Mevcut takip işinde PHONE"]
+    F --> G{"Müşteriye ulaşıldı mı?"}
+    G -->|Evet| H["Gerçekleşen temas ve sonuç"]
+    G -->|Hayır| I["NOT_HELD ve neden"]
+    H --> J["D03 takip kararı<br/>Son fiziksel ziyaret değişmez"]
+    I --> J
+```
+
+### 4.4 Dar temsil, zaman sorumluluğu ve uygulama sınırı
+
+| Seçenek | Karar |
+|---|---|
+| T1 · Yeni PHONE_CALL türü | Reddedildi; iş türünü kanalla karıştırır, JOB-008/009 döngüsünü bozar. |
+| T2 · Sınırlı takip kanalı | Seçildi: uygun mevcut SALES_MEETING/FOLLOW_UP işinde FIELD/PHONE planı; satışta ayrı basit sipariş teyidi beyanı. |
+| T3 · GENERAL_TASK ile telefon | Reddedildi; görüşme sonucu ve rutin döngü kaybolur. |
+| T4 · Geçici T | Uyumlu uygulama hazır olana kadar güvenli davranış; otomatik saha önerisi yok. |
+
+ENG-A2.1'in requested_channel beyanı, yönetici tarafından planlanan kanal ve gerçekleşen takip kanalı aynı anlam değildir. Gönderim/onay kanıtında kayıpsız korunur. Fiziksel model, sürümlü okuyucu ve 027/onay snapshot'ı tasarımı ENG-A2/B sahiplerinde kesinleşir; her karta üç kanal sütunu eklenmesi bu kararın gereği değildir.
+
+Satışta mevcut formda “Müşteri siparişi telefonla mı teyit etti?” şeklinde basit beyan yeterlidir. Beyan imza, yönetici onayı, ayrı görüşme kaydı veya teslim kanıtı değildir. Mevcut SALE-002 kaynak ve bağımsız satış kuralları, yetki, hazırlık, tekli/çiftli onay ve makbuz değişmez. Yapay ilk ziyaret bağı veya bilinmeyen tarihsel kanal üretilmez. Satış alanı satış sözleşmesinin sahibinde dar dilim olarak tasarlanır.
+
+**Zaman ve sorumluluk güvenliği.** Yönetici tarafından yetkili olarak telefonla planlanan uygun takipte fiziksel START/konum zorunluluğu aranmaz. Ancak işin zamanında yapılması ve sonucun bildirilmesi yükümlülüğü devam eder. ACCEPTED → SUBMIT yolu ancak JOB-010, JOB-015, OVR (LATE_START/LATE_SUBMISSION ve açık olayların kapanışı), RESCUE üyeliği, tekli/çiftli submit ve SQL/TS zaman eşdeğerliğiyle birlikte tasarlanıp test edildikten sonra açılır. Telefon seçimi gecikmeyi gizleyemez, geçmişi silemez veya sahte START üretemez. Saha kuralları ve SCH-001 doluluk, 15 dk taban, 08–19 ve pazar dışı planlama korunur.
+
+**UI:** Mevcut ResponsiveFormDrawer, Job Detail, yönetici karar formu ve makbuz korunur. Takipte yalnız uygun bağlamda kanal; satışta tek basit teyit sorusu. İlk ziyaret, fiziksel tanıtım ve teslimat formuna telefonla tamamla seçeneği eklenmez. UI-007 ve yedi AppShell modu kabulü geçerlidir.
+
+### 4.5 Müşteriler 2.0 ve raporlama
+
+Gerçekleşmiş telefon görüşmesi fiziksel ziyaret değildir, ancak müşteri temasıdır. Ulaşılamayan arama ayrı girişimdir; gerçekleşmiş temas değildir. Satıştaki telefon teyidi ikinci görüşme/ziyaret sayacı üretmez. Bilinmeyen tarihsel kanal otomatik saha veya telefon sayılmaz. REPORT-FLOW/CRM-FLOW sahipleri kohort ve projeksiyonu tasarlar; mevcut sayaçlar bu docs-only PR ile değiştirilmez.
+
+| Müşteri detayında (19 Aralık itibarıyla, temsili) | Gösterim |
+|---|---|
+| Son fiziksel ziyaret | 8 Aralık · 11 gün önce |
+| Son gerçekleşen müşteri iletişimi | 19 Aralık · Telefonla |
+| Son satış ve teslim | 10 Aralık satış · 12 Aralık teslim |
+| Sonraki plan | 26 Aralık · Fiziksel müşteri ziyareti |
+
+Bu ayrım, telefonla düzenli temas eden personelin müşteriyle fiziksel ilişkiyi ihmal edip etmediğini görünür kılar. Yeni ekran veya sabit saha eşiği kararı değildir.
+
+## 5. Karar durumu
+
+**SALE-003 (C-1…C-8):** öneriler ürün sahibi kararı için açık; telefon kapsamı kararı bu sekiz soruyu kabul edilmiş yapmaz.
+
+**Telefon (C-T1…C-T4):** 2 Aralık 2026 ürün sahibi kapsam kararı aşağıda netleştirildi. Bu karar uygulama yetkisi değildir; PR merge'ü belge kabul kaydı olacaktır.
 
 | Kod | Soru | Öneri |
 |---|---|---|
@@ -112,10 +229,10 @@ Satış detayındaki teslim bölümü durum önce gösterilir: “Teslim yok”,
 | C-6 | STAFF yeni deneme talep edebilsin mi? | Bu dilimde hayır. |
 | C-7 | Depolama S1 (kısmi indeks + önceki deneme bağı) kabul mü? | Evet. |
 | C-8 | `linkedDelivery` seçim kuralı (canlı → tamamlanmış → son terminal) kabul mü? | Evet. |
-| C-T1 | Telefonla takip, rutin döngünün üyesi sayılsın mı? | Evet (T2). |
-| C-T2 | Telefon kanallı işte konum kanıtı ve START zorunluluğu kalksın mı? | Evet; konum karşılaştırması bu işte çalışmaz, START isteğe bağlı. |
-| C-T3 | Sistem telefon niyetinde telefon kanallı otomatik öneri üretsin mi? | Evet, yalnız kanal = beyan; yönetici her zaman değiştirebilir. |
-| C-T4 | Telefon görüşmesi raporlarda ziyaret sayılsın mı? | REPORT sahibine bırakılır; o zamana kadar ayrı kırılım, mevcut sayımlar aynı. |
+| C-T1 | Telefonla takip, rutin döngünün üyesi sayılsın mı? | **Kabul:** yalnız tamamlanmış ilk fiziksel ziyaret sonrası uygun takip (satış sonrası dahil); mevcut iş türü ve bağlar korunur. Satışta ayrı sipariş teyidi beyanı. İlk ziyaret/tanıtım/teslimat telefonla tamamlanamaz. |
+| C-T2 | Telefon kanallı işte konum kanıtı ve START zorunluluğu kalksın mı? | **Kabul, koşullu:** yalnız yönetici tarafından yetkili telefon planında; zaman ve sonuç sorumluluğu korunur. §4.4 uygulama önkoşulu. Personel saha işini kendi başına çeviremez. |
+| C-T3 | Sistem telefon niyetinde telefon kanallı otomatik öneri üretsin mi? | **Kabul, sınırlı:** rutin varsayılan saha; uygun açık telefon niyetinde telefon önerisi, nihai kanal yönetici kararı. Destek yoksa T; sessiz saha dönüşümü yok. |
+| C-T4 | Telefon görüşmesi raporlarda ziyaret sayılsın mı? | **Kabul: hayır.** Gerçekleşmiş müşteri teması olarak ayrı ölçülür; son fiziksel ziyareti güncellemez. Rapor tasarımı REPORT-FLOW sahibi. |
 
 ## 6. Kabul örnekleri (taslak)
 
@@ -132,8 +249,16 @@ Satış detayındaki teslim bölümü durum önce gösterilir: “Teslim yok”,
 11. Mevcut veride migration: satış başına tek bağlı kart; yeni indeks çakışmasız kurulur; beklenmedik çoklu bağ varsa migration açık hata verir.
 12. Raporlar: iki denemeli bir satış, satış ve teslim raporlarında bir kez sayılır; yalnız tamamlanan denemenin kalemleri sayılır.
 13. Opsiyonel modüller kapalıyken (takvim, mesajlaşma) çekirdek geç teslim çalışır; stok ve finans yazımı yok.
-14. Telefon niyetli rutin beyanın onayı: yönetici `PHONE` kanallı takip planlar; çocuk tek, döngü açık; saha önerisi üretilmez.
-15. Telefon kanallı işte START olmadan gönderim kabul edilir; konum uyarısı üretilmez. Saha kanallı işte bugünkü davranış aynen kalır.
+14. İlk fiziksel ziyaret yok, gerçekleşmemiş veya doğrulanamıyor: telefonla takip planlama reddedilir; ilk ziyaret telefonla kapatılamaz. Fiziksel ürün tanıtımı, numune/ürün tesliminde telefonla tamamlama yoktur.
+15. Geçerli ilk fiziksel ziyaret sonrası açık telefon niyeti: yönetici uygun PHONE takip planını onaylar; mevcut tür/bağ korunur, tek çocuk ve açık döngü; sessiz saha önerisi üretilmez. Telefon desteği hazır değilse niyet T kalır.
+16. Açık telefon niyeti olmayan otomatik rutin takip saha olarak önerilir; ardışık telefonlar için yeni katı eşik yoktur.
+17. STAFF saha kartını kendi başına PHONE yapamaz; telefon notu saha görevini tamamlamaz. Yetkili yönetici uygun takipte planı değiştirebilir; özgün niyet ve değişiklik geçmişi korunur. Eski istemci/API/replay de kuralı atlayamaz.
+18. Yetkili PHONE takipte START olmadan gönderim ve konum muafiyeti yalnız §4.4 zaman/yaşam döngüsü koşulları sağlanınca kabul edilir. Gecikmiş telefon işi görünür, sonuç yükümlülüğü işler; açık OVR olayı sahte START veya sessiz kapanış almaz. Saha/telefon SQL/TS, RESCUE, tekli/çiftli submit ve replay regresyonları doğrulanır.
+19. Müşteri telefonu açmaz: NOT_HELD ve geçerli neden; gerçekleşmiş temas sayılmaz, rutin döngü yetkisiz sonlanmaz.
+20. §4.2 saha senaryosunun tamamı: tüm kaynak bağları korunur; tek satış, gerçek numune/ürün teslimi, sahte ziyaret veya ikinci onay yok.
+21. Satıştaki telefon teyidi yalnız beyan: mevcut SALE-002 tekli/çiftli onay, bağımsız satış, yetki, hazırlık ve makbuz değişmez; telefonla teslim kanıtı üretilemez.
+22. Gerçekleşmiş telefon takibi son iletişim tarihine girer, fiziksel ziyaret tarihini ve sayısını değiştirmez. Sipariş teyidi aynı teması ikinci kez saymaz; eski kanal belirsizliği korunur.
+23. Mevcut drawer ve yönetici kararı yalnız uygun takipte kanal, satışta basit teyit sorusu gösterir. İlk ziyaret/teslimat ve diğer kartlara genel kanal seçicisi eklenmez; UI-007, yedi AppShell modu, Jobs paneli, odak ve makbuz regresyonları korunur.
 
 ## 7. Ölçüm sorgusu (çalıştırılmadı)
 
@@ -155,7 +280,7 @@ Bu sorgu yalnız mevcut kalem durumunu ölçer; geçmişte silinmiş teslim zama
 ## 8. ENG-A2/ENG-B ile ilişki ve sıra
 
 - SALE-003, ENG-A2 veya ENG-B şemasına bağlı değildir (FLOW-001/A §7). Kararlar kabul edilirse ayrı, dar bir kod PR’ı olarak ilerleyebilir. Ortak dosyalar (`service.ts`, `repository.ts`, `types.ts`, `JobDetail.tsx`, `SaleApprovalDeliverySection.tsx`) FLOW-001/A §7’deki entegrasyon sırasına uyar; migration numarası uygulama anında alınır.
-- Telefon kanalı ENG-A2.1’in `requested_channel` sütununa ve ENG-B.1’in onay/çocuk tasarımına bağlıdır. Önerilen 1. aşama ENG-B uygulama PR’ının içinde veya hemen ardından gelmeli. Ayrı bir JOB-008 değişikliği olarak DECISIONS kaydı ister.
+- Sınırlı telefon takibi ENG-A2.1’in `requested_channel` tasarımına ve ENG-B.1’in onay/çocuk tasarımına bağlıdır. #581 ve sahip belgeleri fiziksel şema onayından önce §4 ile uzlaştırılmalı; JOB-008/009, OVR/JOB-010/JOB-015 ve RESCUE uyumu ayrı kabul gerektirir. Telefon yazımı ve aktivasyon bu şartlardan önce açılmaz. Satıştaki basit sipariş teyidi beyanı satış sözleşmesinde ayrı dar dilim olarak planlanır; FLOW-B satış sonrası bağlı aksiyonun, REPORT-FLOW/CRM-FLOW projeksiyonların sahibidir. Kabul edilen kurallar kodla birlikte DECISIONS kaydı ister.
 - Kabul edilen SALE-003 kuralları, SALE-002 §6 ve Q4’ü açıkça ve yalnız bu konuda değiştiren yeni bir DECISIONS kaydıyla koda birlikte gelir.
 
-**Durum:** FLOW-C araştırması tamamlandı ve karar için sunuluyor. SALE-003 ve telefon kanalı kodlaması, genel aktivasyon ve production **HOLD**.
+**Durum:** FLOW-C araştırması tamamlandı. Telefon kapsamı (C-T1…C-T4) 2 Aralık ürün sahibi kararıyla netleşti; SALE-003 (C-1…C-8) ve uygulama tasarımı/kabulü açık. SALE-003 ve telefon desteği kodlaması, migration, genel aktivasyon ve production **HOLD**.
