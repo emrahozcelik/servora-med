@@ -10,10 +10,10 @@ describe('RESCUE-005/C3 tracking service', () => {
     const read = vi.fn().mockResolvedValue({ rows: [], totalJobs: 0, nextRefreshAt: null });
     const service = new InterventionTrackingService({ read }, () => now);
     await expect(service.list(manager, {})).resolves.toEqual({
-      evaluatedAt: now.toISOString(), totalJobs: 0, nextRefreshAt: null, items: [], nextCursor: null,
+      evaluatedAt: now.toISOString(), dataScope: 'ALL', totalJobs: 0, nextRefreshAt: null, items: [], nextCursor: null,
     });
     expect(read).toHaveBeenCalledExactlyOnceWith({
-      organizationId: manager.organizationId, evaluatedAt: now, limit: 26, after: null,
+      organizationId: manager.organizationId, evaluatedAt: now, dataScope: 'ALL', limit: 26, after: null,
     });
     await expect(service.list(manager, { filter: 'ALL' })).rejects.toMatchObject({ statusCode: 400 });
     await expect(service.list({ ...manager, role: 'STAFF' }, {})).rejects.toMatchObject({ statusCode: 403 });

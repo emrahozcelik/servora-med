@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { interventionDataScopeSql } from './intervention-data-scope.js';
 
 import { AppError } from '../../errors/index.js';
 import { INTERVENTION_HISTORY_DEFAULT_RANGE_DAYS } from './intervention-history.js';
@@ -26,11 +27,11 @@ const STAFF_CLOSE_REASONS = `(
 const WITHDRAW_REASONS = `(
   'REASSIGNED', 'RESCHEDULED', 'CANCELLED', 'INVALIDATED', 'OFFBOARDING_TRANSFER'
 )`;
-const RESOLUTION_KINDS = `(
+export const INTERVENTION_DECISION_RESOLUTIONS_SQL = `(
   'CORRECTED', 'RESCHEDULED', 'LINKED_JOB_CREATED', 'REJECTED', 'ACKNOWLEDGED_ONLY'
 )`;
 const UUID_TEXT = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
-const utc = (expression: string) =>
+export const interventionUtcSql = (expression: string) =>
   `to_char(${expression} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
 /**
@@ -68,7 +69,7 @@ END`;
  * expiry needs the 049 reservation predicate: a live, on-time ACCEPT/DECLINE
  * reservation hides it, and `expires_at = evaluatedAt` is already dead.
  */
-const offerOutcome = `CASE
+export const interventionOfferOutcomeSql = `CASE
   WHEN o.state = 'DECLINED' AND o.close_reason IN ${STAFF_CLOSE_REASONS}
        AND o.closed_at IS NOT NULL THEN 'OFFER_DECLINED'
   WHEN o.state = 'RELEASED' AND o.close_reason IN ${STAFF_CLOSE_REASONS}
@@ -119,8 +120,7 @@ END`;
  * gap to find the first real instant of the date (or the next existing date).
  * Range, cohort and page use the same database snapshot.
  */
-const historySql = `
-  WITH RECURSIVE organization AS (
+export const interventionRangeCtes = `organization AS (
     SELECT timezone, ($2::timestamptz AT TIME ZONE timezone)::date AS today
       FROM organizations
      WHERE id = $1::uuid
@@ -178,13 +178,36 @@ const historySql = `
       FROM bounds b
       JOIN first_instants lo ON lo.kind = 0
       JOIN first_instants hi ON hi.kind = 1
-  ), episodes AS MATERIALIZED (
+  )`;
+
+export function interventionEpisodeCte({ scope, filter, includeReportAnchors = false }: {
+  scope: string;
+  filter?: string;
+  includeReportAnchors?: boolean;
+}) {
+  const eventInWindow = 'event_at >= start_at AND event_at < end_exclusive_at';
+  const inWindow = includeReportAnchors
+    ? `((${eventInWindow}) OR (source_case_at >= start_at AND source_case_at < end_exclusive_at)
+       OR (physical_closed_at >= start_at AND physical_closed_at < end_exclusive_at))`
+    : eventInWindow;
+  // For reporting, select matching source events first and look up their owning jobs
+  // by the tenant/job key. The lateral fence avoids a cross-product nested loop
+  // when PostgreSQL underestimates the combined report time anchors.
+  const jobJoin = (source: 'o' | 'cr') => {
+    const key = `j.organization_id = ${source}.organization_id AND j.id = ${source}.job_card_id`;
+    return includeReportAnchors
+      ? `JOIN LATERAL (
+           SELECT j.type, j.status, j.data_class FROM job_cards j WHERE ${key} OFFSET 0
+         ) j ON TRUE`
+      : `JOIN job_cards j ON ${key}`;
+  };
+  return `episodes AS MATERIALIZED (
     SELECT source_kind, source_kind_rank, source_id, organization_id, job_card_id, job_type,
            event_at, source_case_at, physical_closed_at, outcome_code, closed_by_user_id,
            persisted_state, opened_at, opened_reason, acceptance_due_at, urgent_reason,
            close_reason, opened_by_user_id, assignee_user_id, proposal_accepted_at,
            proposal_accepted_by, expiry_source, request_reason_code, request_resolution,
-           linked_job_card_id
+           linked_job_card_id, invalidated
       FROM (
         SELECT 'ASSIGNMENT_OFFER'::text AS source_kind,
                0 AS source_kind_rank,
@@ -195,7 +218,7 @@ const historySql = `
                ${offerEventAt} AS event_at,
                ${offerSourceCaseAt} AS source_case_at,
                o.closed_at AS physical_closed_at,
-               ${offerOutcome} AS outcome_code,
+               ${interventionOfferOutcomeSql} AS outcome_code,
                o.closed_by AS closed_by_user_id,
                o.state AS persisted_state,
                o.opened_at,
@@ -211,15 +234,15 @@ const historySql = `
                NULL::text AS request_reason_code,
                NULL::text AS request_resolution,
                NULL::uuid AS linked_job_card_id,
+               j.status = 'INVALIDATED' AS invalidated,
                r.start_at,
                r.end_exclusive_at
           FROM job_card_assignment_offers o
-          JOIN job_cards j
-            ON j.organization_id = o.organization_id
-           AND j.id = o.job_card_id
+          ${jobJoin('o')}
           CROSS JOIN resolved r
          WHERE o.organization_id = $1::uuid
-           AND $3::text IN ('ALL', 'ASSIGNMENT_OFFER')
+           AND ${interventionDataScopeSql('j', scope)}
+           ${filter ? `AND ${filter}::text IN ('ALL', 'ASSIGNMENT_OFFER')` : ''}
            AND isfinite(o.opened_at)
            AND isfinite(o.acceptance_due_at)
            AND (o.closed_at IS NULL OR isfinite(o.closed_at))
@@ -232,14 +255,14 @@ const historySql = `
                ${requestOutcome}, cr.resolved_by,
                NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
                cr.reason_code, cr.resolution, cr.linked_job_card_id,
+               j.status = 'INVALIDATED',
                r.start_at, r.end_exclusive_at
           FROM job_card_change_requests cr
-          JOIN job_cards j
-            ON j.organization_id = cr.organization_id
-           AND j.id = cr.job_card_id
+          ${jobJoin('cr')}
           CROSS JOIN resolved r
          WHERE cr.organization_id = $1::uuid
-           AND $3::text IN ('ALL', 'CHANGE_REQUEST')
+           AND ${interventionDataScopeSql('j', scope)}
+           ${filter ? `AND ${filter}::text IN ('ALL', 'CHANGE_REQUEST')` : ''}
            AND cr.state = 'CLOSED'
            AND isfinite(cr.requested_at)
            AND cr.resolution IS NOT NULL
@@ -248,22 +271,16 @@ const historySql = `
      WHERE outcome_code IS NOT NULL
        AND event_at IS NOT NULL
        AND isfinite(event_at)
-       AND event_at >= start_at
-       AND event_at < end_exclusive_at
+       AND ${inWindow}
        AND event_at <= $2::timestamptz
-  ), page AS MATERIALIZED (
-    SELECT e.*
-      FROM episodes e
-     WHERE $7::timestamptz IS NULL
-        OR e.event_at < $7::timestamptz
-        OR (e.event_at = $7::timestamptz
-            AND (e.source_kind_rank, e.source_id) > ($8::int, $9::uuid))
-     ORDER BY e.event_at DESC, e.source_kind_rank ASC, e.source_id ASC
-     LIMIT $6::int
-  ), association AS (
+  )`;
+}
+
+export function interventionProposalAssociationCte(episodeSource: string) {
+  return `association AS (
     SELECT p.source_id,
            CASE WHEN count(DISTINCT s.id) = 1 THEN min(s.id::text) END AS successor_offer_id
-      FROM page p
+      FROM ${episodeSource} p
       JOIN job_card_activity_logs a
         ON a.organization_id = $1::uuid
        AND a.job_card_id = p.job_card_id
@@ -287,12 +304,27 @@ const historySql = `
        AND isfinite(p.proposal_accepted_at)
        AND p.proposal_accepted_by IS NOT NULL
      GROUP BY p.source_id
-  )
+  )`;
+}
+
+const historySql = `
+  WITH RECURSIVE ${interventionRangeCtes},
+  ${interventionEpisodeCte({ scope: '$10', filter: '$3' })},
+  page AS MATERIALIZED (
+    SELECT e.*
+      FROM episodes e
+     WHERE $7::timestamptz IS NULL
+        OR e.event_at < $7::timestamptz
+        OR (e.event_at = $7::timestamptz
+            AND (e.source_kind_rank, e.source_id) > ($8::int, $9::uuid))
+     ORDER BY e.event_at DESC, e.source_kind_rank ASC, e.source_id ASC
+     LIMIT $6::int
+  ), ${interventionProposalAssociationCte('page')}
   SELECT r.timezone AS time_zone,
          to_char(r.from_date, 'YYYY-MM-DD') AS from_date,
          to_char(r.to_date, 'YYYY-MM-DD') AS to_date,
-         ${utc('r.start_at')} AS start_at,
-         ${utc('r.end_exclusive_at')} AS end_exclusive_at,
+         ${interventionUtcSql('r.start_at')} AS start_at,
+         ${interventionUtcSql('r.end_exclusive_at')} AS end_exclusive_at,
          (SELECT count(*)::int FROM episodes) AS total_episodes,
          COALESCE((
            SELECT jsonb_agg(
@@ -301,10 +333,10 @@ const historySql = `
                'sourceId', p.source_id,
                'jobCardId', p.job_card_id,
                'jobType', p.job_type,
-               'eventAt', ${utc('p.event_at')},
-               'sourceCaseAt', ${utc('p.source_case_at')},
+               'eventAt', ${interventionUtcSql('p.event_at')},
+               'sourceCaseAt', ${interventionUtcSql('p.source_case_at')},
                'physicalClosedAt', CASE WHEN p.physical_closed_at IS NULL
-                 THEN NULL ELSE ${utc('p.physical_closed_at')} END,
+                 THEN NULL ELSE ${interventionUtcSql('p.physical_closed_at')} END,
                'outcomeCode', p.outcome_code,
                'closedByUserId', p.closed_by_user_id,
                'managerResolution', CASE
@@ -313,22 +345,22 @@ const historySql = `
                   AND p.proposal_accepted_by IS NOT NULL
                    THEN jsonb_build_object(
                      'kind', 'PROPOSAL_ACCEPTED',
-                     'at', ${utc('p.proposal_accepted_at')},
+                     'at', ${interventionUtcSql('p.proposal_accepted_at')},
                      'actorUserId', p.proposal_accepted_by,
                      'successorOfferId', association.successor_offer_id)
                  WHEN p.source_kind = 'CHANGE_REQUEST'
-                  AND p.request_resolution IN ${RESOLUTION_KINDS}
+                  AND p.request_resolution IN ${INTERVENTION_DECISION_RESOLUTIONS_SQL}
                    THEN jsonb_build_object(
                      'kind', p.request_resolution,
-                     'at', ${utc('p.event_at')},
+                     'at', ${interventionUtcSql('p.event_at')},
                      'actorUserId', p.closed_by_user_id,
                      'successorOfferId', NULL)
                  END
              ) || CASE WHEN p.source_kind = 'ASSIGNMENT_OFFER' THEN jsonb_build_object(
                'offer', jsonb_build_object(
-                 'openedAt', ${utc('p.opened_at')},
+                 'openedAt', ${interventionUtcSql('p.opened_at')},
                  'openedReason', p.opened_reason,
-                 'acceptanceDueAt', ${utc('p.acceptance_due_at')},
+                 'acceptanceDueAt', ${interventionUtcSql('p.acceptance_due_at')},
                  'persistedState', p.persisted_state,
                  'expirySource', p.expiry_source,
                  'urgentReason', p.urgent_reason,
@@ -351,7 +383,7 @@ const historySql = `
                'resolutionActor', CASE
                  WHEN p.source_kind = 'ASSIGNMENT_OFFER' AND isfinite(p.proposal_accepted_at)
                    THEN ${personJson('approver')}
-                 WHEN p.request_resolution IN ${RESOLUTION_KINDS} THEN ${personJson('closer')}
+                 WHEN p.request_resolution IN ${INTERVENTION_DECISION_RESOLUTIONS_SQL} THEN ${personJson('closer')}
                  END,
                'linkedJobAvailable', linked_job.id IS NOT NULL))
              ORDER BY p.event_at DESC, p.source_kind_rank ASC, p.source_id ASC
@@ -400,6 +432,7 @@ export class PostgresInterventionHistoryReader implements InterventionHistoryRea
       after === null ? null : after[0],
       after === null ? null : after[1],
       after === null ? null : after[2],
+      input.dataScope,
     ]);
     const row = result.rows[0];
     if (!row) throw new AppError('NOT_FOUND', 404, 'Kurum bulunamadı.');

@@ -1,10 +1,8 @@
 # RESCUE-006 — Intervention operations report (V1 contract)
 
-**Status:** 006/0 design contract. Merging this document records the owner's
-acceptance of the V1 choices in §9. Implementation slices 006/A–C start only
-after the owner releases 006/A. Production stays HOLD. The proposed decision is
-[JOB-018](../backlog/2026-12-02-rescue-006/job-018-draft.md); it enters
-DECISIONS.md with the 006/A implementation, as JOB-016 did.
+**Status:** V1 design accepted in #576. The owner released 006/A on
+2026-12-02. [JOB-018](../../DECISIONS.md#job-018--intervention-operations-report-rescue-006a)
+owns the read API and data scope. 006/B owns the UI. Production stays HOLD.
 
 Baseline: main `6077dc6`. Owning contracts read for this design:
 [Intervention Center](intervention-center.md) (JOB-016),
@@ -117,7 +115,9 @@ in the window, each counted once by offer ID.
 - **Expired:** persisted or effective expiry under C1 and the 049 reservation
   rule.
 - Not in the denominator, shown as separate counts: still open, withdrawn
-  before the deadline without an answer, unknown outcome.
+  before the deadline without an answer, unknown outcome. C1
+  `OFFER_WITHDRAWN_AFTER_DEADLINE` stays a withdrawal in case volume; withdrawal
+  alone does not supply an expiry or staff answer for this ratio.
 - JOB-012 `PROPOSAL_ACCEPTED` offers start accepted; they are shown as their
   own count, not in the rate.
 - Show `numerator / denominator` and the evaluation instant. Denominator 0 →
@@ -125,7 +125,7 @@ in the window, each counted once by offer ID.
 
 ### 5.4 Repeat refusal and re-intervention
 
-A different offer opened after a verified intervention that is `DECLINED`,
+A different offer with a verified C2 or JOB-012 link that is `DECLINED`,
 `RELEASED` or expires under C1, counted on the new offer's event date. Jobs that
 re-enter the active queue in the same evaluation are shown separately, unique
 by job ID. Repeats without a verified link stay in the general case volume.
@@ -140,6 +140,12 @@ for a staff answer (C3 tracking) are aged from their own opening and shown
 separately.
 
 ### 5.6 Intervention outcomes and continuity actions
+
+The window uses the offer opening time for C2 actions, the recorded approval
+time for JOB-012 and the actual cancellation time for cancellation,
+replacement and cycle-end actions. Held visits count distinct visit job IDs
+linked to those actions with a completed, canonical meeting result as of the
+evaluation.
 
 V1 counts only actions that current evidence proves. The section is named
 **Müdahale sonuçları ve süreklilik işlemleri**.
@@ -173,7 +179,7 @@ with JOB-015 and is never recomputed backwards.
 - `ADMIN` and `MANAGER` read their own organization; `STAFF` gets 403. Existing
   permission and optional module rules stay.
 - Responses are private/no-store, tenant-scoped and free of private text, as
-  in C1.
+  in C1. See the [read API contract](../../SERVORA_MED_API_DRAFT.md#job-018-intervention-operations-report).
 
 ## 7. Slices
 
@@ -205,6 +211,23 @@ with JOB-015 and is never recomputed backwards.
    default shows the same rows as before.
 6. **Performance.** One bounded query per page, measured plans and payload on
    representative synthetic tenants; no index proposed without a measured need.
+
+### 006/A local PostgreSQL profile
+
+PostgreSQL 17.11, 31 synthetic days, two offers per job and verified C2 evidence
+on the second offer. The data includes repeat declines and live tracked offers.
+The actual report query was run with `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)`,
+with one bounded read for the 25-row reasons detail and the full summary.
+
+| Jobs | Offers | Planning | Execution | Shared buffer hits | Temp writes | Response bytes |
+| --- | --- | --- | --- | --- | --- | --- |
+| 310 | 620 | 12.25 ms | 20.35 ms | 5,041 | 0 | 9,239 |
+| 3,100 | 6,200 | 13.52 ms | 211.78 ms | 68,708 | 0 | 9,262 |
+
+The plan uses the existing assignment offer, job and activity indexes. The
+report resolves the job for each selected source using its tenant/job key
+and computes first verified decisions once for the cohort. Measurements are
+local. The separate C3 performance rerun belongs to 006/C.
 
 ## 9. V1 choices recorded by this contract
 

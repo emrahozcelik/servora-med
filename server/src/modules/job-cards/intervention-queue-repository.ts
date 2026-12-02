@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { interventionDataScopeSql } from './intervention-data-scope.js';
 import { assignmentProposedInterval } from './assignment-offer-policy.js';
 import type {
   InterventionCase, InterventionItem, InterventionQuery, InterventionQueueRead, InterventionSortKey,
@@ -88,8 +89,8 @@ const riskRankSql = riskRanks.map((level, index) => `WHEN '${level}' THEN ${inde
 // JOB-010 ownership uses actual DB instants even when an offer belongs to a
 // former assignee. The JOB-015 SQL/TS helpers independently match the assignee
 // for risk. Never filter the latest offer join by assignee.
-const queueSql = `
-  WITH sources AS MATERIALIZED (
+export function interventionQueueMembershipCtes(scope: string) {
+  return `sources AS MATERIALIZED (
     SELECT j.id, j.organization_id, j.title, j.type, j.status, j.priority,
            j.assigned_to, j.customer_id, j.scheduled_at, j.scheduled_ends_at,
            latest.id AS offer_id, latest.state AS offer_state,
@@ -120,7 +121,8 @@ const queueSql = `
       LEFT JOIN job_card_change_requests cr
         ON cr.organization_id = j.organization_id AND cr.job_card_id = j.id
        AND ${openChangeRequestStateSql('cr')}
-     WHERE j.organization_id = $1::uuid AND (j.status = 'NEW' OR cr.id IS NOT NULL)
+     WHERE j.organization_id = $1::uuid AND ${interventionDataScopeSql('j', scope)}
+       AND (j.status = 'NEW' OR cr.id IS NOT NULL)
   ), active AS MATERIALIZED (
     SELECT s.*, ${risk.level} AS risk_level,
            ${risk.boundaryAt} AS risk_boundary, ${risk.nextCandidateAt} AS risk_refresh_at,
@@ -133,7 +135,11 @@ const queueSql = `
      WHERE ${activeInterventionMembershipSql({
        offerCase: 's.offer_case', pastStartCase: 's.past_start_case', requestId: 's.request_id',
      })}
-  ), ranked AS MATERIALIZED (
+  )`;
+}
+
+const queueSql = `
+  WITH ${interventionQueueMembershipCtes('$10')}, ranked AS MATERIALIZED (
     SELECT a.*,
            CASE risk_level ${riskRankSql} ELSE ${riskRanks.indexOf('NORMAL')} END AS risk_rank,
            CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END AS priority_rank,
@@ -250,9 +256,9 @@ export class PostgresInterventionQueueReader {
   constructor(private readonly pool: Pool) {}
 
   async read(input: InterventionQuery): Promise<InterventionQueueRead> {
-    const { organizationId, evaluatedAt, filter, limit, after } = input;
+    const { organizationId, evaluatedAt, filter, limit, after, dataScope } = input;
     const { rows: [result] } = await this.pool.query<QueryResult>(queueSql, [
-      organizationId, evaluatedAt, filter, limit, ...(after ?? [null, null, null, null, null]),
+      organizationId, evaluatedAt, filter, limit, ...(after ?? [null, null, null, null, null]), dataScope,
     ]);
     return {
       rows: result.items.map(row => mapQueueRow(row, evaluatedAt)),

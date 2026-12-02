@@ -24,6 +24,10 @@ Queue rank only: CRITICAL, HIGH, WATCH, UNKNOWN, NORMAL and NOT_APPLICABLE tied.
 
 ## 3. API and refresh
 
+JOB-018 adds `dataScope=ALL|BUSINESS|DEMO` to the active, history and tracking
+reads. The default is `ALL`. Each cursor binds the selected scope, which is
+applied to rows, totals and refresh hints before pagination.
+
 005/A adds the read-only [JOB-016 API](../../SERVORA_MED_API_DRAFT.md#job-016-active-intervention-queue) at `GET /api/job-cards/interventions`. Its static route precedes job detail. Every request checks management access and scopes queries to the authenticated organization. The bounded page includes source cases, the actual planned interval, any current-assignee proposal and canonical recovery risk. Counts cover the full active queue and filter counts can overlap. A single repository read supplies rows, counts and refresh time. Free-text reasons remain in job detail. Existing needs-action, change-requests/open and OVR list endpoints keep their order.
 
 The first page supplies one server `evaluatedAt`. Subsequent pages use that same instant. The opaque, integrity-protected cursor binds the tenant, normalized filters, sort policy version, evaluation instant, and the complete last sort tuple including null markers and job ID. Reauthorize each request and validate format, bounds, scope and age. The cursor expires **15 minutes** after the first page's server evaluation instant. Fetching another page does not extend it. At expiry the server rejects continuation and the UI offers a first-page refresh.

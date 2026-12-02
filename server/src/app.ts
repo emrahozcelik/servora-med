@@ -27,6 +27,8 @@ import { InterventionHistoryService } from './modules/job-cards/intervention-his
 import { PostgresInterventionHistoryReader } from './modules/job-cards/intervention-history-repository.js';
 import { InterventionTrackingService } from './modules/job-cards/intervention-tracking.js';
 import { PostgresInterventionTrackingReader } from './modules/job-cards/intervention-tracking-repository.js';
+import { InterventionOperationsReportService } from './modules/job-cards/intervention-operations-report.js';
+import { PostgresInterventionOperationsReportReader } from './modules/job-cards/intervention-operations-report-repository.js';
 import { jobCardRoutes } from './modules/job-cards/routes.js';
 import { requireAuthentication, requirePasswordChanged } from './modules/auth/middleware.js';
 import { referenceRoutes } from './modules/job-cards/reference-routes.js';
@@ -323,6 +325,9 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
           : undefined,
         interventionHistory: dependencies.pool
           ? new InterventionHistoryService(new PostgresInterventionHistoryReader(dependencies.pool))
+          : undefined,
+        interventionOperationsReport: dependencies.pool
+          ? new InterventionOperationsReportService(new PostgresInterventionOperationsReportReader(dependencies.pool))
           : undefined,
         interventionTracking: dependencies.pool
           ? new InterventionTrackingService(new PostgresInterventionTrackingReader(dependencies.pool))
