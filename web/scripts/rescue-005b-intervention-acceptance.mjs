@@ -523,7 +523,8 @@ try {
   const firstPageCount = await root.locator('[data-intervention-card]').count();
   api.armCursorGate();
   const appendRequest = page.waitForRequest((request) => request.method() === 'GET' && new URL(request.url()).pathname === '/api/job-cards/interventions' && new URL(request.url()).searchParams.has('cursor'));
-  const lateAppend = page.waitForResponse((response) => response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/job-cards/interventions' && new URL(response.url()).searchParams.has('cursor'));
+  // The invalidated continuation is aborted in the browser, not only ignored.
+  const abortedAppend = page.waitForEvent('requestfailed', (request) => request.method() === 'GET' && new URL(request.url()).pathname === '/api/job-cards/interventions' && new URL(request.url()).searchParams.has('cursor'));
   await loadMore.click();
   await appendRequest;
   await page.evaluate(() => window.__emitServoraChange({
@@ -536,10 +537,11 @@ try {
   assert.equal(await loadMore.isDisabled(), true, 'stale queue must disable further paging');
   await page.getByRole('button', { name: /Listeyi yenile/ }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: resolve(shots, 'intervention-realtime-stale-phone.png'), fullPage: false, animations: 'disabled' });
+  const abortedRequest = await abortedAppend;
+  const abortReason = abortedRequest.failure()?.errorText ?? '';
+  assert.match(abortReason, /ABORTED|cancel/i, 'realtime invalidation must abort the pending continuation');
   api.releaseCursorGate();
   await api.waitCursorHandled();
-  const latePage = await (await lateAppend).json();
-  assert.ok(latePage.items.length > 0, 'the stale continuation must reach the browser with additional rows');
   await page.waitForFunction((count) => document.querySelectorAll('[data-intervention-card]').length === count, firstPageCount);
   const refreshResponse = page.waitForResponse((response) => response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/job-cards/interventions' && !new URL(response.url()).searchParams.has('cursor'));
   await page.getByRole('button', { name: /Listeyi yenile/ }).click();
@@ -548,7 +550,7 @@ try {
   const refreshCall = calls.filter((x) => x.path === '/api/job-cards/interventions').at(-1);
   assert.ok(refreshCall && !new URLSearchParams(refreshCall.query).has('cursor'), 'stale refresh must request a new first page');
   assert.equal(await page.locator('[data-intervention-state="stale"]').count(), 0, 'first-page refresh clears stale state');
-  report.checks.push({ name: 'pagination invalidated during pending append', status: 'passed', firstPageCount, rowsWhileStale, discarded: latePage.items.map((item) => item.jobCardId) });
+  report.checks.push({ name: 'pagination invalidated during pending append', status: 'passed', firstPageCount, rowsWhileStale, abortedAppend: abortReason });
   report.checks.push({ name: 'job-list realtime stale and cursorless refresh', status: 'passed', refreshQuery: refreshCall.query, screenshot: 'screenshots/intervention-realtime-stale-phone.png' });
   const currentAppend = page.waitForResponse((response) => {
     const url = new URL(response.url());
