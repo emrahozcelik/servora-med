@@ -615,6 +615,151 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     expect(detailGets).toBe(2);
   });
 
+  function meetingSessionFixture() {
+    const card = meetingJob();
+    const source = new FakeRealtimeEventSource();
+    const writes: Array<Record<string, unknown>> = [];
+    let canonical = card;
+    let canonicalMeeting = meetingDetails;
+    let accessLost = false;
+    let submits = 0;
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = withoutSaleCapability(String(input));
+      const method = init?.method ?? 'GET';
+      if (url.endsWith('/api/notifications/read-by-entity')) return Response.json({});
+      if (url === '/api/customers/c1') return Response.json(customerPayload);
+      if (url === '/api/customers/c1/enrichment') return Response.json({ canEnrich: false, canCreateContact: false });
+      if (url.includes('/submit-for-approval')) { submits += 1; throw new Error('Unexpected submit'); }
+      if (url.includes('/meeting-details') && method === 'PATCH') {
+        writes.push(JSON.parse(String(init?.body)));
+        if (writes.length === 1) throw new TypeError('meeting response lost');
+        canonical = { ...canonical, version: canonical.version + 1 };
+        canonicalMeeting = { ...canonicalMeeting, meetingSummary: 'Yerel görüşme taslağı', jobCardVersion: canonical.version };
+        return Response.json(canonicalMeeting);
+      }
+      if (url.includes('/meeting-details')) return Response.json(canonicalMeeting);
+      if (url.includes('/notes?')) return Response.json(emptyPage);
+      if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
+      if (detailUrlMatches(url, card.id)) {
+        if (accessLost) return Response.json({ code: 'JOB_CARD_NOT_FOUND', error: 'İş bulunamadı.' }, { status: 404 });
+        return Response.json(canonical);
+      }
+      throw new Error(`Unexpected request: ${method} ${url}`);
+    });
+    return {
+      card, source, fetch, writes, submitCount: () => submits,
+      goReadOnly() {
+        canonical = { ...card, version: card.version + 1, status: 'WAITING_APPROVAL',
+          workflowContext: staffContext('WAITING_APPROVAL', {}, {
+            allowedActions: ['VIEW_MEETING_RESULT', 'VIEW_NOTES'],
+          }) };
+        canonicalMeeting = { ...meetingDetails, jobCardVersion: canonical.version };
+      },
+      revokeAccess() { accessLost = true; },
+    };
+  }
+
+  async function enterLocalMeetingDraft() {
+    await openMeetingDrawer(host);
+    const summary = host.querySelector('#meeting-summary') as HTMLTextAreaElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')
+        ?.set?.call(summary, 'Yerel görüşme taslağı');
+      summary.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+
+  async function closeMeetingDrawer() {
+    await act(async () => host.querySelector<HTMLButtonElement>('.form-drawer button[aria-label="Formu kapat"]')!.click());
+  }
+
+  it('locks submit and other lifecycle commands after closing an unknown meeting write until the exact replay settles', async () => {
+    const fixture = meetingSessionFixture();
+    await renderScreen(fixture.card, fixture.source, fixture.fetch);
+    await enterLocalMeetingDraft();
+    await act(async () => buttonByName(host, 'Görüşme sonucunu kaydet')!.click());
+    await settle();
+    await closeMeetingDrawer();
+
+    expect(host.querySelector('.meeting-result-unknown')?.textContent).toContain('Görüşme kaydının sonucu doğrulanamadı.');
+    const submit = buttonByName(host, 'Kontrole gönder')!;
+    expect(submit).toHaveProperty('disabled', true);
+    expect(buttonByName(host, 'İşi iptal et')).toHaveProperty('disabled', true);
+    await act(async () => submit.click());
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+    expect(fixture.submitCount()).toBe(0);
+
+    await act(async () => buttonByName(host, 'Kaydı incele')!.click());
+    await act(async () => buttonByName(host, 'Özgün isteği tekrar dene')!.click());
+    await settle();
+    expect(fixture.writes).toHaveLength(2);
+    expect(fixture.writes[1]).toEqual(fixture.writes[0]);
+    expect(host.querySelector('.meeting-result-unknown')).toBeNull();
+    expect(host.textContent).toContain('Görüşme sonucu kaydedildi.');
+    expect(buttonByName(host, 'Kontrole gönder')).toHaveProperty('disabled', false);
+  });
+
+  it.each(['read-only', 'access-lost'] as const)(
+    'handles the %s canonical read without confusing it with the unknown meeting write',
+    async (mode) => {
+      const fixture = meetingSessionFixture();
+      await renderScreen(fixture.card, fixture.source, fixture.fetch);
+      await enterLocalMeetingDraft();
+      await act(async () => buttonByName(host, 'Görüşme sonucunu kaydet')!.click());
+      await settle();
+      await closeMeetingDrawer();
+      if (mode === 'read-only') fixture.goReadOnly();
+      else fixture.revokeAccess();
+      await act(async () => fixture.source.emitJobUpdate('1'));
+      await settle();
+      expect(fixture.writes).toHaveLength(1);
+      expect(host.textContent).not.toContain('Yerel görüşme taslağı');
+      expect(host.querySelector('#meeting-summary')).toBeNull();
+      if (mode === 'access-lost') {
+        expect(host.textContent).toContain('İş bulunamadı.');
+        expect(buttonByName(host, 'Özgün isteği tekrar dene')).toBeNull();
+        expect(host.querySelector('.meeting-result-unknown')).toBeNull();
+      } else {
+        expect(buttonByName(host, 'Kaydı incele')).toBeNull();
+        expect(host.querySelectorAll('.meeting-result-unknown')).toHaveLength(1);
+        await act(async () => buttonByName(host, 'Özgün isteği tekrar dene')!.click());
+        await settle();
+        expect(fixture.writes).toHaveLength(2);
+        expect(fixture.writes[1]).toEqual(fixture.writes[0]);
+        expect(host.querySelector('.meeting-result-unknown')).toBeNull();
+      }
+    },
+  );
+
+  it('shows an unsaved meeting draft on the page and before submit, then clears the notices on discard', async () => {
+    const fixture = meetingSessionFixture();
+    await renderScreen(fixture.card, fixture.source, fixture.fetch);
+    await enterLocalMeetingDraft();
+    await closeMeetingDrawer();
+
+    expect(host.querySelector('.meeting-draft-status')?.textContent).toBe('Kaydedilmemiş değişiklikler var.');
+    expect(host.querySelector('.meeting-details dl')?.textContent).toContain(meetingDetails.meetingSummary);
+    expect(host.textContent).not.toContain('Yerel görüşme taslağı');
+    const submit = buttonByName(host, 'Kontrole gönder')!;
+    expect(submit).toHaveProperty('disabled', false);
+    await act(async () => submit.click());
+    const dialog = host.querySelector('[role="dialog"]')!;
+    const describedBy = dialog.getAttribute('aria-describedby')?.split(' ') ?? [];
+    expect(describedBy.some((id) => document.getElementById(id)?.textContent
+      ?.includes('Kontrole gönderirseniz yalnızca kayıtlı görüşme bilgileri kullanılır.'))).toBe(true);
+    await act(async () => buttonByName(dialog, 'Vazgeç')!.click());
+    await act(async () => buttonByName(host, 'Düzenlemeye devam et')!.click());
+    expect(host.querySelector('#meeting-summary')).toHaveProperty('value', 'Yerel görüşme taslağı');
+    await act(async () => buttonByName(host.querySelector('.form-drawer')!, 'Vazgeç')!.click());
+
+    expect(host.querySelector('.meeting-draft-status')).toBeNull();
+    expect(buttonByName(host, 'Düzenlemeye devam et')).toBeNull();
+    expect(fixture.writes).toHaveLength(0);
+    expect(fixture.submitCount()).toBe(0);
+    await act(async () => buttonByName(host, 'Kontrole gönder')!.click());
+    expect(host.querySelector('[role="dialog"]')?.textContent).not.toContain('Kaydedilmemiş görüşme değişiklikleri var.');
+  });
+
   it('saveMeeting: a failed read after a version conflict retries only the read and preserves the draft', async () => {
     const card = meetingJob();
     const calls: Array<Record<string, unknown>> = [];

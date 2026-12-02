@@ -128,8 +128,25 @@ async function openCase(label, size, role = 'STAFF') {
       if (path === '/api/auth/me') return send({ user: actor });
       if (path === jobPath) {
         detailReads++;
+        const submitReady = label === 'drawer-safety';
         return send({ ...job, version: current.jobCardVersion,
-          title: current.jobCardVersion === 3 ? title : title + ' · güncel' });
+          title: current.jobCardVersion === 3 ? title : title + ' · güncel',
+          ...(submitReady ? {
+            engagementKind: 'SALES_MEETING',
+            workflowContext: {
+              ...job.workflowContext,
+              allowedCommands: ['SUBMIT_FOR_APPROVAL'],
+              submissionReadiness: {
+                evaluatedAt: clock, ready: true,
+                items: [
+                  { code: 'MEETING_TIME_VALID', state: 'met' },
+                  { code: 'MEETING_OUTCOME_VALID', state: 'met' },
+                  { code: 'MEETING_SUMMARY_PRESENT', state: 'met' },
+                ],
+              },
+            },
+          } : {}),
+        });
       }
       if (path === jobPath + '/meeting-details') {
         if (readFailures > 0) {
@@ -451,6 +468,21 @@ async function drawerSafetyCase(size) {
   assert(await f.save.evaluate(el => el === document.activeElement));
   await page.keyboard.press('Tab');
   assert(await close.evaluate(el => el === document.activeElement));
+  const submit = page.getByRole('button', { name: 'Kontrole gönder', exact: true });
+  await f.summary.fill(localSummary);
+  await close.click();
+  await f.capture('draft-closed', page.locator('.meeting-draft-status'));
+  assert.equal(await f.entry.textContent(), 'Düzenlemeye devam et');
+  assert(await submit.isEnabled());
+  await submit.click();
+  const submitDialog = page.getByRole('dialog');
+  const submitWarning = submitDialog.getByText('Kaydedilmemiş görüşme değişiklikleri var.', { exact: false });
+  await f.capture('draft-before-submit', submitWarning);
+  assert((await submitWarning.textContent()).includes('yalnızca kayıtlı görüşme bilgileri kullanılır'));
+  await submitDialog.getByRole('button', { name: 'Vazgeç', exact: true }).click();
+  await f.entry.click();
+  assert.equal(await f.summary.inputValue(), localSummary);
+  await f.summary.fill(baselineSummary);
   const add = drawer.getByRole('button', { name: 'Yeni ilgili kişi ekle', exact: true });
   await add.click();
   assert(await name.evaluate(el => el === document.activeElement));
@@ -538,6 +570,10 @@ async function drawerSafetyCase(size) {
   await f.capture('unknown', retry, { touchTarget: true });
   await close.click();
   assert(await f.entry.evaluate(el => el === document.activeElement));
+  const pageWarning = page.locator('.meeting-details .meeting-result-unknown[role="status"]');
+  await f.capture('unknown-closed', pageWarning);
+  assert(await submit.isDisabled());
+  await f.capture('unknown-submit-locked', submit);
   await f.entry.click();
   assert.equal(await f.summary.inputValue(), localSummary);
   f.update({ jobCardVersion: 4, meetingAt: updatedTime, outcome: 'NO_DECISION', meetingSummary: serverSummary });
@@ -564,6 +600,7 @@ async function drawerSafetyCase(size) {
   await receipt.waitFor();
   assert.equal(await receipt.count(), 1);
   assert.equal(await receipt.locator('xpath=ancestor::*[@role="dialog"]').count(), 0);
+  assert(await submit.isEnabled());
   await f.capture('page-receipt', receipt);
   await f.close();
 }

@@ -80,8 +80,14 @@
   overflow-wrap: anywhere;
 }
 
-.meeting-result-drawer .meeting-result-unknown {
+.detail-feedback.meeting-result-unknown {
   color: var(--warning);
   border-color: var(--border-warning);
   background: var(--warning-wash);
+}
+
+.meeting-draft-status {
+  color: var(--muted);
+  margin: 0 0 0.75rem;
+  overflow-wrap: anywhere;
 }

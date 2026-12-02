@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 import { ApiError, type CurrentUser } from '../services/api';
 import {
@@ -133,6 +133,8 @@ type MeetingDetailsProps = {
   submissionError?: ApiError | null;
   onSave: (input: PatchMeetingDetailsInput) => Promise<MeetingDetails>;
   pageOwnsReceipt?: boolean;
+  retainedAttempt?: PatchMeetingDetailsInput | null;
+  onDraftChange?: (dirty: boolean) => void;
   conflictNotice?: ReactNode;
   conflictNoticeShownByPage?: () => boolean;
 };
@@ -150,7 +152,8 @@ export function MeetingDetailsSection(props: MeetingDetailsProps) {
 }
 
 function MeetingDetailsForm({
-  job, details, canEdit, hidden, mutationPending, submissionError, onSave, pageOwnsReceipt, conflictNotice, conflictNoticeShownByPage,
+  job, details, canEdit, hidden, mutationPending, submissionError, onSave, pageOwnsReceipt,
+  retainedAttempt, onDraftChange, conflictNotice, conflictNoticeShownByPage,
 }: MeetingDetailsProps) {
   // Keep the editor mounted at the card scope, including while the drawer body is closed.
   const [open, setOpen] = useState(false);
@@ -206,20 +209,26 @@ function MeetingDetailsForm({
   const [feedback, setFeedback] = useState(''); const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<MeetingFieldErrors>({});
   const feedbackRef = useRef<HTMLDivElement>(null);
-  const attemptRef = useRef<MeetingAttempt | null>(null); const [ambiguous, setAmbiguous] = useState(false);
+  const attemptRef = useRef<MeetingAttempt | null>(null);
+  const [localAmbiguous, setLocalAmbiguous] = useState(false);
+  const ambiguous = retainedAttempt === undefined ? localAmbiguous : retainedAttempt !== null;
+  const dirty = Boolean(canEdit) && (hasDraftChanges(form.draft, form.saved)
+    || Object.values(contactDraft).some((value) => value !== ''));
+  useLayoutEffect(() => { onDraftChange?.(dirty); }, [dirty, onDraftChange]);
+  useLayoutEffect(() => () => { onDraftChange?.(false); }, [onDraftChange]);
   const showUnknown = ambiguous && request !== 'meeting';
   const seenVersion = useRef(details.jobCardVersion);
   const deferredCanonicalRef = useRef<MeetingDetails | null>(null);
   useEffect(() => {
     if (seenVersion.current === details.jobCardVersion) return;
     seenVersion.current = details.jobCardVersion;
-    if (attemptRef.current) {
+    if (attemptRef.current || retainedAttempt) {
       deferredCanonicalRef.current = details;
       return;
     }
     const saved = meetingFormValues(details);
     setForm((current) => reconcileForm(current, saved));
-  }, [details]);
+  }, [details, retainedAttempt]);
   useEffect(() => {
     setFieldErrors(serverFieldErrors(submissionError));
     if (canEdit && submissionError?.code === 'MEETING_NOT_READY') {
@@ -348,8 +357,8 @@ function MeetingDetailsForm({
       const definitive = isDefinitiveMutationError(caught);
       const code = caught instanceof ApiError ? caught.code : null;
       const conflict = code === 'VERSION_CONFLICT';
-      if (definitive) resolveAttempt(undefined, conflict || code === 'VALIDATION_ERROR');
-      else setAmbiguous(true);
+      if (definitive) resolveAttempt(undefined, conflict || code === 'VALIDATION_ERROR' || code === 'MEETING_SAVE_BUSY');
+      else setLocalAmbiguous(true);
       if (definitive && caught instanceof ApiError && (caught.status === 403 || code === 'JOB_CARD_NOT_FOUND')) {
         resetDraft();
       }
@@ -363,7 +372,7 @@ function MeetingDetailsForm({
   }
 
   function resolveAttempt(confirmed?: MeetingDetails, preserveDraft = false) {
-    attemptRef.current = null; setAmbiguous(false);
+    attemptRef.current = null; setLocalAmbiguous(false);
     const snapshot = deferredCanonicalRef.current ?? confirmed;
     deferredCanonicalRef.current = null;
     if (snapshot) {
@@ -419,7 +428,7 @@ function MeetingDetailsForm({
   }
 
   function discardDraft() {
-    if (requestRef.current !== null || attemptRef.current !== null) return;
+    if (requestRef.current !== null || ambiguous || attemptRef.current !== null) return;
     resetDraft();
     setOpen(false);
   }
@@ -439,9 +448,16 @@ function MeetingDetailsForm({
       <h2 id="meeting-details-title">Görüşme sonucu</h2>
       {canEdit && <button ref={triggerRef} type="button" className="secondary-button"
         disabled={controlsLocked && !conflictNotice} onClick={() => setOpen(true)}>
-        {ambiguous ? 'Kaydı incele' : hasResult ? 'Görüşme sonucunu düzenle' : 'Görüşmeyi kaydet'}
+        {ambiguous ? 'Kaydı incele' : dirty ? 'Düzenlemeye devam et' : hasResult ? 'Görüşme sonucunu düzenle' : 'Görüşmeyi kaydet'}
       </button>}
     </div>
+    {canEdit && !open && showUnknown && <p className="detail-feedback meeting-result-unknown" role="status">
+      <SignalGlyph name="exclamation" className="detail-feedback-icon" size={16} />
+      Görüşme kaydının sonucu doğrulanamadı. Diğer işlemlere devam etmek için kaydı inceleyin.
+    </p>}
+    {!open && !ambiguous && dirty && <p className="meeting-draft-status" role="status">
+      Kaydedilmemiş değişiklikler var.
+    </p>}
     {hasResult ? <MeetingResultFacts details={details} /> : <p className="form-help">Henüz kaydedilmedi.</p>}
     {savedHere && <p role="status" className="detail-feedback detail-feedback-confirmed">Görüşme sonucu kaydedildi.</p>}
     {!open && conflictNotice}
@@ -590,7 +606,7 @@ function MeetingDetailsForm({
         <button type="button" className="secondary-button" disabled={request !== null || ambiguous}
           onClick={discardDraft}>Vazgeç</button>
         {ambiguous ? <button data-original-retry className="primary-button" type="button" disabled={controlsLocked}
-          onClick={() => { const attempt = attemptRef.current; if (attempt) void sendAttempt(attempt.input); }}>
+          onClick={() => { const input = retainedAttempt ?? attemptRef.current?.input; if (input) void sendAttempt(input); }}>
           {request === 'meeting' ? 'Kaydediliyor…' : 'Özgün isteği tekrar dene'}
         </button> : <button ref={saveRef} className="primary-button" type="submit" disabled={controlsLocked}>
           {request === 'meeting' ? 'Kaydediliyor…' : 'Görüşme sonucunu kaydet'}

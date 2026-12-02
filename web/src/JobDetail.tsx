@@ -998,11 +998,11 @@ export function JobDetailPanel({
   messageIsInfo = false,
   feedbackRef, onCommand, onRecordEdit, onSaveSchedule, onSaveDeliveredAt,
   onSaveAllDeliveredAtNow, scheduleShiftSignal, scheduleCommittedSignal, onRequestChange,
-  meetingDetails = null, records, realtimeStaleNotice, committedStaleNotice, notes, timeline, children,
+  meetingDetails = null, records, realtimeStaleNotice, committedStaleNotice, meetingAttemptNotice, notes, timeline, children,
   pendingLabel, pendingCommand, continuity, submissionLateness, earlyStart, managerRecovery,
   changeRequest, assignmentOffer,
   overdueHistory, onCreateFollowUp, existingChildrenCount, messagingAction,
-  messagingActionVisible = false, invalidationAction, mutationLocked = false,
+  messagingActionVisible = false, invalidationAction, mutationLocked = false, meetingWriteLocked = false,
   deadlineExtensionError = null, pairGuidance, pairManagedCommand = null,
 }: {
   job: JobCard;
@@ -1033,6 +1033,7 @@ export function JobDetailPanel({
   onRequestChange?: () => void;
   meetingDetails?: MeetingDetails | null;
   records?: ReactNode;
+  meetingAttemptNotice?: ReactNode;
   realtimeStaleNotice?: ReactNode;
   /** UI-FEEDBACK/A: committed mutation whose canonical re-read failed. */
   committedStaleNotice?: ReactNode;
@@ -1058,6 +1059,7 @@ export function JobDetailPanel({
   messagingActionVisible?: boolean;
   invalidationAction?: ReactNode;
   mutationLocked?: boolean;
+  meetingWriteLocked?: boolean;
   /** SALE-002 §4.2: server-named next action for a redirected pair command. */
   pairGuidance?: ReactNode;
   /** SALE-002 S2: sale command the live visit pair withholds from this card. */
@@ -1169,7 +1171,7 @@ export function JobDetailPanel({
     && job.status === 'COMPLETED'
     && onCreateFollowUp !== undefined
     && !showFollowUpRecommendation;
-  const localMutationPending = pending || mutationLocked;
+  const localMutationPending = pending || mutationLocked || meetingWriteLocked;
   const narrow = useNarrowDetail();
   const showRequirements = !managementReview
     && presentation.terminalState === null
@@ -1190,7 +1192,8 @@ export function JobDetailPanel({
       primary={presentation.primaryTransition}
       secondary={presentation.secondaryTransitions}
       recordEditAction={presentation.recordEditAction}
-      pending={localMutationPending}
+      pending={pending || mutationLocked}
+      blocked={meetingWriteLocked}
       pendingLabel={pendingLabel}
       pendingCommand={pendingCommand}
       startLocationCaptureEnabled={job.workflowContext.startLocationCaptureEnabled}
@@ -1309,6 +1312,7 @@ export function JobDetailPanel({
         </div>
       )}
       {committedStaleNotice}
+      {meetingAttemptNotice}
       {pairGuidance && (
         <div
           ref={message || committedStaleNotice ? undefined : feedbackRef}
@@ -1842,6 +1846,17 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const [saleCorrectionLocked, setSaleCorrectionLocked] = useState(false);
   const saleCorrectionLockedRef = useRef(false);
   const [uncertain, setUncertain] = useState(false);
+  // The card lock survives drawer dismissal and changes to the editor's
+  // edit capability. The ref also guards command entry before React renders.
+  const meetingAttemptRef = useRef<PatchMeetingDetailsInput | null>(null);
+  const [meetingAttempt, setMeetingAttempt] = useState<PatchMeetingDetailsInput | null>(null);
+  const [meetingDraftDirty, setMeetingDraftDirty] = useState(false);
+
+  function retainMeetingAttempt(input: PatchMeetingDetailsInput | null) {
+    if (meetingAttemptRef.current === input) return;
+    meetingAttemptRef.current = input;
+    setMeetingAttempt(input);
+  }
   const startCapture = useRef<{
     clientActionId: string;
     capture: StartLocationCapture;
@@ -1967,6 +1982,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     if (current !== null && isOlderRecoverySnapshot(detail.job, current.job)) {
       return false;
     }
+    if (detail.kind !== 'SALES_MEETING' || !detail.job.workflowContext.allowedActions.includes('VIEW_MEETING_RESULT')) {
+      retainMeetingAttempt(null);
+    }
     latestCanonicalDetail.current = detail;
     setState({ kind: 'ready', detail });
     return true;
@@ -2025,8 +2043,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     }
   }
 
-  function startMutationOperation() {
-    if (saleCorrectionLockedRef.current) return null;
+  function startMutationOperation(meetingInput?: PatchMeetingDetailsInput) {
+    if (saleCorrectionLockedRef.current
+      || (meetingAttemptRef.current !== null && meetingAttemptRef.current !== meetingInput)) return null;
     const sessionToken = sessionLifetime.current.token;
     if (!sessionLifetime.current.active) return null;
     if (mutationOwner.current?.sessionToken === sessionToken) return null;
@@ -2079,6 +2098,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     lifecycleAttempt.current = null;
     withdrawEditAttempt.current = null;
     setUncertain(false);
+    retainMeetingAttempt(null);
+    setMeetingDraftDirty(false);
     saleCorrectionLockedRef.current = false;
     setSaleCorrectionLocked(false);
     startCapture.current = null;
@@ -2216,6 +2237,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       if (!isOperationCurrent(operationSession, operationJobId)) return 'inactive';
       if (caught instanceof ApiError && (caught.status === 403 || caught.status === 404)) {
         accessLostRef.current = true;
+        retainMeetingAttempt(null);
         // Terminal: an older read still in flight must not reopen the record.
         mutationEpoch.current += 1;
         accessRecheckPending.current = false;
@@ -2488,6 +2510,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         if (state.kind === 'ready' && error instanceof ApiError
           && (error.status === 403 || error.status === 404)) {
           accessLostRef.current = true;
+          retainMeetingAttempt(null);
           // Terminal: an older read still in flight must not reopen the record.
           mutationEpoch.current += 1;
           accessRecheckPending.current = false;
@@ -3142,14 +3165,15 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       endMutationOperation(owner);
     }
   }
-  async function saveMeeting(input: PatchMeetingDetailsInput) {
+  async function saveMeeting(input: PatchMeetingDetailsInput, { withoutEditor = false } = {}) {
     if (state.kind !== 'ready' || state.detail.kind !== 'SALES_MEETING'
+      || !latestCanonicalDetail.current?.job.workflowContext.allowedActions.includes('VIEW_MEETING_RESULT')
       || mutationOwner.current?.sessionToken === sessionLifetime.current.token) {
-      throw new ApiError(409, 'ACTION_IN_PROGRESS', 'Başka bir işlem devam ediyor.', true);
+      throw new ApiError(409, 'MEETING_SAVE_BUSY', 'Başka bir işlem devam ediyor.');
     }
-    const owner = startMutationOperation();
+    const owner = startMutationOperation(input);
     if (!owner) {
-      throw new ApiError(409, 'ACTION_IN_PROGRESS', 'Başka bir işlem devam ediyor.', true);
+      throw new ApiError(409, 'MEETING_SAVE_BUSY', 'Başka bir işlem devam ediyor.');
     }
     const operationJobId = jobId;
     mutationEpoch.current += 1;
@@ -3159,6 +3183,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     try {
       const meetingDetails = await patchMeetingDetails(operationJobId, input);
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return meetingDetails;
+      retainMeetingAttempt(null);
       let read = await refreshAfterCommit(receipt);
       if (read === 'access-lost') return meetingDetails;
       if (read === 'inactive') return meetingDetails;
@@ -3172,15 +3197,20 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       setCommittedChildTone('confirmed');
       if (read === 'fresh') setMessage(receipt);
       setTimelineKey((value) => value + 1);
-      if (read === 'stale') setFeedbackFocusRequest((value) => value + 1);
+      if (read === 'stale' || withoutEditor) setFeedbackFocusRequest((value) => value + 1);
       onChanged();
       return meetingDetails;
     } catch (caught) {
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) throw caught;
+      if (!accessLostRef.current
+        && latestCanonicalDetail.current?.job.workflowContext.allowedActions.includes('VIEW_MEETING_RESULT')) {
+        retainMeetingAttempt(isAmbiguousMutationError(caught) ? input : null);
+      }
       if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
         const notice = {
           kind: 'conflict',
-          message: 'İş başka bir işlemle güncellendi. Görüşme taslağınız korundu.',
+          message: withoutEditor ? 'İş başka bir işlemle güncellendi.'
+            : 'İş başka bir işlemle güncellendi. Görüşme taslağınız korundu.',
         } satisfies CommittedStaleNoticeState;
         const read = await refreshAfterMutation(notice);
         if (read === 'inactive' || read === 'access-lost') throw caught;
@@ -3202,8 +3232,21 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       throw caught;
     } finally { endMutationOperation(owner); }
   }
+  async function retryMeetingWithoutEditor() {
+    const input = meetingAttemptRef.current;
+    if (input === null) return;
+    try {
+      await saveMeeting(input, { withoutEditor: true });
+    } catch (caught) {
+      if (!sessionLifetime.current.active || accessLostRef.current || committedStaleRef.current
+        || !isDefinitiveMutationError(caught)) return;
+      setMessage(caught instanceof Error ? caught.message : 'Görüşme sonucu kaydedilemedi.');
+      setMessageIsError(true);
+      setFeedbackFocusRequest((value) => value + 1);
+    }
+  }
   function openRecordEditDialog(action: RecordEditPresentation['action'], trigger: HTMLElement) {
-    if (state.kind !== 'ready' || committedStale !== null
+    if (state.kind !== 'ready' || meetingAttemptRef.current || committedStale !== null
       || !['SALES_MEETING', 'PRODUCT_DELIVERY', 'GENERAL_TASK'].includes(state.detail.kind)) return;
     if (action === 'EDIT_JOB_FIELDS') {
       setDeadlineExtensionError(null);
@@ -3750,7 +3793,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     }
   }
   function command(commandName: LifecycleCommand, trigger: HTMLElement) {
-    if (state.kind !== 'ready' || saleCorrectionLockedRef.current || committedStale !== null) return;
+    if (state.kind !== 'ready' || meetingAttemptRef.current || saleCorrectionLockedRef.current
+      || committedStale !== null) return;
     const presentation = presentationFor(state.detail);
     if (commandName === 'APPROVE') {
       const transition = findTransition(presentation, 'APPROVE');
@@ -4178,6 +4222,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   }
 
   function confirmDialog(reason: string) {
+    if (meetingAttemptRef.current) return;
     if (uncertain) { retryUncertainAttempt(); return; }
     if (!dialog) return;
     if (validateDialogPrelude() !== null) return;
@@ -4309,8 +4354,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const invalidationMutationLocked = invalidationMutation.kind === 'submitting'
     || invalidationMutation.kind === 'reconciling'
     || invalidationMutation.kind === 'retry-ready';
-  const invalidationLocked = pending || uncertain || invalidationMutationLocked
+  const meetingEditorLocked = pending || uncertain || invalidationMutationLocked
     || saleCorrectionLocked || recoveryBusy || committedStale !== null;
+  const meetingWriteUncertain = meetingAttempt !== null;
+  const invalidationLocked = meetingEditorLocked || meetingWriteUncertain;
   // JOB-010 recovery: the assignment guidance reuses the one record-edit
   // reassignment flow the decision panel already offers.
   const detailPresentation = presentationFor(detail);
@@ -4410,7 +4457,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       user={user}
       canEdit={editMeeting}
       hidden={editing}
-      mutationPending={invalidationLocked}
+      mutationPending={meetingEditorLocked}
+      retainedAttempt={meetingAttempt}
+      onDraftChange={setMeetingDraftDirty}
       submissionError={meetingSubmissionError}
       onSave={saveMeeting}
       pageOwnsReceipt
@@ -4448,6 +4497,15 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         onClick={() => void reloadStaleTruth()}>{realtimeReloadPending ? 'Yükleniyor…' : 'En güncel bilgileri yükle'}</button>
     </div> : undefined}
     committedStaleNotice={meetingOwnsConflict ? undefined : staleNotice}
+    meetingAttemptNotice={meetingWriteUncertain && (!showMeetingResult || !editMeeting) ? (
+      <div className="detail-feedback detail-feedback-stale meeting-result-unknown">
+        <p role="status"><SignalGlyph name="exclamation" className="detail-feedback-icon" size={16} />
+          Görüşme kaydının sonucu doğrulanamadı. Diğer işlemlere devam etmek için özgün isteği tekrar deneyin.
+        </p>
+        <button className="secondary-button" type="button" disabled={meetingEditorLocked}
+          onClick={() => { void retryMeetingWithoutEditor(); }}>Özgün isteği tekrar dene</button>
+      </div>
+    ) : undefined}
     continuity={detail.kind !== 'SALE' && isManagementUser(user) ? <FollowUpBreadcrumb job={detail.job} /> : undefined}
     submissionLateness={
       detail.job.status === 'IN_PROGRESS' || detail.job.status === 'REVISION_REQUESTED' || isManagementUser(user)
@@ -4476,7 +4534,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         <ManagerRecoverySection
           job={detail.job}
           user={user}
-          disabled={pending || uncertain || invalidationMutationLocked || saleCorrectionLocked || committedStale !== null}
+          disabled={pending || uncertain || invalidationMutationLocked || saleCorrectionLocked
+            || meetingWriteUncertain || committedStale !== null}
           meetingDetails={detail.kind === 'SALES_MEETING' ? detail.meetingDetails : null}
           onCommitted={settleChildCommit}
           onActionStart={clearChildReceipt}
@@ -4554,6 +4613,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     onCreateFollowUp={onCreateFollowUp}
     existingChildrenCount={followUpChildrenCount}
     mutationLocked={invalidationMutationLocked || uncertain || saleCorrectionLocked || committedStale !== null}
+    meetingWriteLocked={meetingWriteUncertain}
     pairGuidance={pairGuidance ? <SalePairGuidanceNotice guidance={pairGuidance} /> : undefined}
     pairManagedCommand={detail.kind === 'SALE' && !saleOriginPending
       && detail.saleDetails.sourceVisit.kind === 'SALE_FROM_VISIT'
@@ -4593,7 +4653,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       <JobInvalidationAction
         job={detail.job}
         mutationState={invalidationMutation}
-        disabled={committedStale !== null}
+        disabled={meetingWriteUncertain || committedStale !== null}
         onSubmit={(attempt) => { void submitInvalidation(attempt); }}
         onRecheck={() => { void recheckInvalidation(); }}
         onRetry={() => {
@@ -4622,8 +4682,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       uncertain={uncertain}
       loadingFollowUp={followUpLoading}
       followUpLoadError={followUpLoadError}
-      confirmBlocked={dialog.kind === 'approve' && detail.kind === 'SALES_MEETING'
-        && pairState.kind === 'loading'}
+      confirmBlocked={meetingWriteUncertain || (dialog.kind === 'approve' && detail.kind === 'SALES_MEETING'
+        && pairState.kind === 'loading')}
+      submitDraftWarning={meetingDraftDirty && viewMeeting && editMeeting
+        ? 'Kaydedilmemiş görüşme değişiklikleri var. Kontrole gönderirseniz yalnızca kayıtlı görüşme bilgileri kullanılır.'
+        : undefined}
       validatePrelude={validateDialogPrelude}
       onClose={() => { if (!uncertain) closeDialog(); }}
       onConfirm={confirmDialog}
