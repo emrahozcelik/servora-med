@@ -1,4 +1,5 @@
 import { withoutSaleCapability } from './fixtures/job-workflow';
+import { openMeetingDrawer } from './helpers/meeting-drawer';
 /** @vitest-environment jsdom */
 import { readFileSync } from 'node:fs';
 import { StrictMode, act } from 'react';
@@ -1820,6 +1821,7 @@ describe('Staff JobCard detail', () => {
     await renderRealtimeScreen(meeting, source, fetch);
     const jobRequests = () => fetch.mock.calls.filter(([input]) => detailUrlMatches(String(input), 'job-1'));
 
+    await openMeetingDrawer(host);
     await act(async () => {
       const summary = host.querySelector('#meeting-summary') as HTMLTextAreaElement;
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')
@@ -1998,6 +2000,7 @@ describe('Staff JobCard detail', () => {
       throw new Error(`Unexpected request: ${url}`);
     });
     await renderRealtimeScreen(meeting, source, fetch);
+    await openMeetingDrawer(host);
     await act(async () => {
       const summary = host.querySelector('#meeting-summary') as HTMLTextAreaElement;
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')
@@ -4231,6 +4234,7 @@ describe('Staff JobCard detail', () => {
     }
     expect(buttonByName(host, 'Kontrole gönder')).not.toBeNull();
 
+    await openMeetingDrawer(host);
     await act(async () => {
       change(host.querySelector('#meeting-actual-at') as HTMLInputElement, '2026-07-16T13:00');
       change(host.querySelector('#meeting-outcome') as HTMLSelectElement, 'POSITIVE');

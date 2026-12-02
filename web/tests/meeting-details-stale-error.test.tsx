@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { act } from 'react';
+import { openMeetingDrawer } from './helpers/meeting-drawer';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -27,9 +28,10 @@ function change(element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElem
   element.dispatchEvent(new Event(element instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
 }
 async function settle() { await act(async () => { await Promise.resolve(); }); }
-function renderSection(onSave: (input: never) => Promise<MeetingDetails>, root: Root, container: HTMLDivElement) {
-  return act(async () => root.render(<MeetingDetailsSection job={job} details={details}
+async function renderSection(onSave: (input: never) => Promise<MeetingDetails>, root: Root, container: HTMLDivElement) {
+  await act(async () => root.render(<MeetingDetailsSection job={job} details={details}
     user={user} mutationPending={false} onSave={onSave as never} />));
+  await openMeetingDrawer(container);
 }
 
 describe('MeetingDetailsSection stale error lifecycle', () => {
@@ -58,7 +60,7 @@ describe('MeetingDetailsSection stale error lifecycle', () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toBe('Görüşme özeti geçersiz.');
   });
 
-  it('STALE-2: a successful original-attempt retry removes the obsolete ambiguous error', async () => {
+  it('STALE-2: a successful original-attempt retry removes the obsolete unknown result warning', async () => {
     const onSave = vi.fn()
       .mockRejectedValueOnce(new ApiError(0, 'NETWORK_ERROR', 'Bağlantı kesildi.', true))
       .mockResolvedValueOnce({ ...details, meetingSummary: 'Özgün özet', jobCardVersion: 4 });
@@ -66,7 +68,10 @@ describe('MeetingDetailsSection stale error lifecycle', () => {
     change(container.querySelector('#meeting-summary')!, 'Özgün özet');
     await act(async () => { (container.querySelector('form') as HTMLFormElement).requestSubmit(); });
     await settle();
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('Bağlantı kesildi.');
+    const warning = container.querySelector('.meeting-result-unknown[role="status"]');
+    expect(warning?.textContent).toContain('Kaydın tamamlanıp tamamlanmadığı doğrulanamadı.');
+    expect(document.activeElement).toBe(warning);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
     expect(container.querySelector('[data-original-retry]')).toBeTruthy();
 
     await act(async () => { (container.querySelector('[data-original-retry]') as HTMLButtonElement).click(); });
@@ -91,6 +96,7 @@ describe('MeetingDetailsSection stale error lifecycle', () => {
     await settle();
     expect(container.querySelector('[role="alert"]')).toBeNull();
 
+    await openMeetingDrawer(container);
     change(container.querySelector('#meeting-summary')!, 'Bozuk özet');
     await act(async () => { (container.querySelector('form') as HTMLFormElement).requestSubmit(); });
     await settle();

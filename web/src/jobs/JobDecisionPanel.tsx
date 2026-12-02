@@ -14,6 +14,7 @@ export function JobDecisionPanel({
   secondary,
   recordEditAction,
   pending,
+  blocked = false,
   pendingLabel,
   pendingCommand,
   startLocationCaptureEnabled,
@@ -27,6 +28,7 @@ export function JobDecisionPanel({
   secondary: JobWorkflowPresentation['secondaryTransitions'];
   recordEditAction: JobWorkflowPresentation['recordEditAction'];
   pending: boolean;
+  blocked?: boolean;
   pendingLabel?: string;
   pendingCommand?: LifecycleCommand | null;
   startLocationCaptureEnabled: boolean;
@@ -60,7 +62,7 @@ export function JobDecisionPanel({
     || secondary.some((transition) => transition.command === 'START');
   const hasSubmit = primary?.command === 'SUBMIT_FOR_APPROVAL'
     || secondary.some((transition) => transition.command === 'SUBMIT_FOR_APPROVAL');
-  const commandBlocked = (command: LifecycleCommand) => pending
+  const commandBlocked = (command: LifecycleCommand) => pending || blocked
     || disabledCommands.includes(command)
     || Boolean(startScheduleBlockedReason && command === 'START');
   const commandPending = (command: LifecycleCommand) => pending
@@ -164,7 +166,7 @@ export function JobDecisionPanel({
       <button
         className="secondary-button compact-button"
         type="button"
-        disabled={pending}
+        disabled={pending || blocked}
         onClick={(event) => onRecordEdit?.(recordEditAction.action, event.currentTarget)}
       >
         {recordEditPending ? (pendingLabel ?? 'İşleniyor…') : (
