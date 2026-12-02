@@ -54,6 +54,7 @@ export function JobWorkflowDialog(props: {
   /** Locks the confirm while another dependency (the visit pair) is still loading. */
   confirmBlocked?: boolean;
   validatePrelude?: () => string | null;
+  submitDraftWarning?: string;
   /**
    * SALE-002 §8.1: pair summary rendered above the preludes for the visit
    * submit / approve / revision dialogs, and appended to the withdraw
@@ -95,7 +96,7 @@ export function JobWorkflowDialog(props: {
   const {
     dialog, pending, pendingLabel, uncertain = false, onClose, onConfirm, followUp, cancelContinuity,
     assignmentReason, revisionCorrection, returnFocusRef, restoreFocusEnabledRef,
-    pairNote, pairDetails = [], saleDelivery,
+    pairNote, pairDetails = [], saleDelivery, submitDraftWarning,
     loadingFollowUp = false, followUpLoadError = null, confirmBlocked = false, validatePrelude,
   } = props;
   const continuity = dialog.kind === 'cancel' ? cancelContinuity : undefined;
@@ -129,6 +130,7 @@ export function JobWorkflowDialog(props: {
     : undefined;
   const dialogDetails = dialog.kind === 'approve' || dialog.kind === 'submit'
     ? [
+        ...(dialog.kind === 'submit' && submitDraftWarning ? [submitDraftWarning] : []),
         ...(dialog.presentation.confirmation?.details ?? []),
         ...(deliveryCopy ? [deliveryCopy.detail] : []),
       ]

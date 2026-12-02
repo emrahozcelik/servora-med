@@ -9,7 +9,7 @@ export type PhoneInputProps = {
   required?: boolean;
   invalid?: boolean;
   describedBy?: string;
-  onChange?: () => void;
+  onChange?: (value: string) => void;
 };
 
 /**
@@ -37,6 +37,6 @@ export function PhoneInput({
       const { value, caret } = trPhoneEdit(input.value, input.selectionStart ?? input.value.length);
       if (input.value !== value) input.value = value;
       input.setSelectionRange(caret, caret);
-      onChange?.();
+      onChange?.(value);
     }} />;
 }

@@ -4,7 +4,11 @@ const FOCUSABLE =
   'summary, button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export function focusableElements(root: HTMLElement | null): HTMLElement[] {
-  return Array.from(root?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
+  return Array.from(root?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter((element) =>
+    (element.getAttribute('tabindex') === null || element.tabIndex >= 0)
+    && !element.matches(':disabled, input[type="hidden"]')
+    && !element.closest('[hidden], [inert]'),
+  );
 }
 
 export function trapTabKey(
@@ -35,7 +39,7 @@ export function trapTabKey(
     first.focus();
     return;
   }
-  if (!root.contains(document.activeElement)) {
+  if (document.activeElement === root || !root.contains(document.activeElement)) {
     event.preventDefault();
     (event.shiftKey ? last : first).focus();
   }

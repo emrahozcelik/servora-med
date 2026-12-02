@@ -53,7 +53,7 @@ describe('inline JobDetail form action spacing', () => {
 
   it('gives Meeting result save a scoped action-spacing contract', () => {
     expect(meetingDetailsSource).toMatch(
-      /<div className="review-buttons inline-form-actions">[\s\S]*Görüşme sonucunu kaydet/,
+      /<div className="form-actions meeting-result-actions">[\s\S]*Vazgeç[\s\S]*Görüşme sonucunu kaydet/,
     );
   });
 
