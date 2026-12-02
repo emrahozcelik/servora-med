@@ -276,23 +276,26 @@ export type RecoveryEvidenceSqlRefs = {
   offer: string;
 };
 
+/** `02 §4`: whether this offer's unique OPENED activity carries valid recovery. */
+export function validRecoveryEvidenceSql(refs: RecoveryEvidenceSqlRefs): string {
+  return `(${verifiedRecoveryEvidenceSql(refs)}) IS NOT NULL`;
+}
+
 /**
- * `02 §4`: "this offer row's unique `JOB_ASSIGNMENT_OFFER_OPENED` activity
- * carries a fully valid v1 recovery" as a boolean SQL expression.
+ * The unique OPENED activity's validated v1 recovery JSONB, or NULL for UNKNOWN.
  *
  * Uniqueness is counted, never joined: a second OPENED row for the same offer
- * makes the expression FALSE instead of duplicating the caller's rows. Every
+ * yields NULL instead of duplicating the caller's rows. Every
  * JSON member is type-checked before any `uuid`/`timestamptz`/`int` cast and
- * the casts are written as `CASE` branches, so a malformed payload yields FALSE
+ * the casts are written as `CASE` branches, so a malformed payload yields NULL
  * and can never raise a SQL error. Reference checks (same organization, same
  * job, strictly earlier `opened_at`, the request row's own resolution facts)
  * are part of the same expression. `continuesOfferId` is verified one hop deep
  * only; a chain is never walked recursively.
  *
- * The expression is correlated with the offer alias and contains no parameters
- * of its own, so the C3 tracking read can reuse it unchanged.
+ * The C2 writer and C3 reader share this expression, correlated to the offer.
  */
-export function validRecoveryEvidenceSql(refs: RecoveryEvidenceSqlRefs): string {
+export function verifiedRecoveryEvidenceSql(refs: RecoveryEvidenceSqlRefs): string {
   const offer = refs.offer;
   const sourceValidity = `CASE rce_source.kind
     WHEN 'OFFER' THEN
@@ -394,9 +397,9 @@ export function validRecoveryEvidenceSql(refs: RecoveryEvidenceSqlRefs): string 
               = (rce_evidence.value -> 'sources')
        )
   )`;
-  return `COALESCE((
-    SELECT count(*) = 1
-       AND count(*) FILTER (WHERE COALESCE((
+  return `CASE WHEN ${offer}.opened_reason IN ('REASSIGN', 'RESCHEDULE', 'REOFFER') THEN (
+    SELECT CASE WHEN count(*) = 1 THEN
+      (array_agg(rce_evidence.value) FILTER (WHERE (
          rce_evidence.value IS NOT NULL
          AND rce_fields.version_text = '1'
          AND rce_instant.observed_at IS NOT NULL
@@ -411,7 +414,7 @@ export function validRecoveryEvidenceSql(refs: RecoveryEvidenceSqlRefs): string 
            NOT (rce_evidence.value ? 'continuesOfferId')
            OR ${continuesValidity}
          )
-       ), FALSE)) = 1
+       )))[1] END
       FROM job_card_activity_logs rce_opened
       CROSS JOIN LATERAL (
         SELECT CASE WHEN jsonb_typeof(rce_opened.metadata) = 'object'
@@ -487,6 +490,5 @@ export function validRecoveryEvidenceSql(refs: RecoveryEvidenceSqlRefs): string 
        AND rce_opened.event_type = 'JOB_ASSIGNMENT_OFFER_OPENED'
        AND jsonb_typeof(rce_opened.metadata) = 'object'
        AND lower(rce_opened.metadata ->> 'offerId') = ${offer}.id::text
-  ), FALSE)
-  AND ${offer}.opened_reason IN ('REASSIGN', 'RESCHEDULE', 'REOFFER')`;
+  ) END`;
 }

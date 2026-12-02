@@ -55,6 +55,19 @@ type QueryResult = {
   refresh_at: Date | null; items: QueueRow[];
 };
 
+/** SQL inputs are trusted expressions for the three JOB-016 source cases. */
+export function activeInterventionMembershipSql(refs: {
+  offerCase: string; pastStartCase: string; requestId: string;
+}): string {
+  return `(COALESCE((${refs.offerCase}), FALSE) OR (${refs.pastStartCase}) OR ${refs.requestId} IS NOT NULL)`;
+}
+
+/** A fractional boundary must advance past the millisecond returned to clients. */
+export function refreshInstantSql(at: string): string {
+  return `CASE WHEN ${at} = date_trunc('milliseconds', ${at}) THEN ${at}
+          ELSE date_trunc('milliseconds', ${at}) + interval '1 millisecond' END`;
+}
+
 const evaluatedAt = '$2::timestamptz';
 const ownership = { job: 'j', latest: 'latest', requestTime: evaluatedAt };
 const risk = recoveryRiskSql({
@@ -117,7 +130,9 @@ const queueSql = `
                   THEN offer_opened_at
                 WHEN offer_case AND isfinite(offer_closed_at) THEN offer_closed_at END AS offer_decision_at
       FROM sources s
-     WHERE offer_case OR past_start_case OR request_id IS NOT NULL
+     WHERE ${activeInterventionMembershipSql({
+       offerCase: 's.offer_case', pastStartCase: 's.past_start_case', requestId: 's.request_id',
+     })}
   ), ranked AS MATERIALIZED (
     SELECT a.*,
            CASE risk_level ${riskRankSql} ELSE ${riskRanks.indexOf('NORMAL')} END AS risk_rank,
@@ -157,10 +172,7 @@ const queueSql = `
                  (SELECT MIN(risk_refresh_at) FROM active)) AS at
   )
   SELECT totals.*,
-         -- JS returns milliseconds. Round future membership boundaries up so a
-         -- sub-millisecond DB transition never schedules the same time twice.
-         CASE WHEN at = date_trunc('milliseconds', at) THEN at
-              ELSE date_trunc('milliseconds', at) + interval '1 millisecond' END AS refresh_at,
+         ${refreshInstantSql('at')} AS refresh_at,
          COALESCE((SELECT jsonb_agg(page ORDER BY ${order('page')}) FROM page), '[]'::jsonb) AS items
     FROM totals CROSS JOIN refresh
 `;

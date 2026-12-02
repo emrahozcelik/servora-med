@@ -4,6 +4,7 @@ import { AppError } from '../../errors/index.js';
 import type { JobCardService } from './service.js';
 import type { InterventionQueueService } from './intervention-queue.js';
 import type { InterventionHistoryService } from './intervention-history.js';
+import type { InterventionTrackingService } from './intervention-tracking.js';
 import type { JobCardActor } from './types.js';
 import {
   parseAvailableSlotsInput,
@@ -52,6 +53,12 @@ export function createInterventionHistoryHandler(history: InterventionHistoryEnd
     reply.header('cache-control', 'private, no-store');
     return history.list(actor(request), request.query);
   };
+}
+
+export type InterventionTrackingEndpoint = Pick<InterventionTrackingService, 'list'>;
+
+export function createInterventionTrackingHandler(tracking: InterventionTrackingEndpoint) {
+  return (request: FastifyRequest) => tracking.list(actor(request), request.query);
 }
 
 function body(request: FastifyRequest, allowed: readonly string[]) {

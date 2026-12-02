@@ -9,6 +9,10 @@ import { runMigrations } from '../src/db/migrate-runner.js';
 import { reofferAssignmentRequestHash } from '../src/modules/job-cards/critical-action-request-hash.js';
 import { parseJobCardCreateInput } from '../src/modules/job-cards/create-input.js';
 import { validRecoveryEvidenceSql } from '../src/modules/job-cards/intervention-recovery-evidence.js';
+import { PostgresInterventionQueueReader } from '../src/modules/job-cards/intervention-queue-repository.js';
+import { InterventionQueueService } from '../src/modules/job-cards/intervention-queue.js';
+import { PostgresInterventionTrackingReader } from '../src/modules/job-cards/intervention-tracking-repository.js';
+import { InterventionTrackingService } from '../src/modules/job-cards/intervention-tracking.js';
 import {
   PostgresJobCardRepository,
   PostgresJobCardTransaction,
@@ -774,6 +778,11 @@ describe.skipIf(!databaseUrl)('RESCUE-005/C2 PostgreSQL recovery evidence', () =
       expect(await evidenceIsValid(pool, receipt.offerId)).toBe(true);
       const before = JSON.stringify(stored);
 
+      const active = new InterventionQueueService(new PostgresInterventionQueueReader(pool), () => scope.clock.now);
+      const tracking = new InterventionTrackingService(new PostgresInterventionTrackingReader(pool), () => scope.clock.now);
+      expect((await active.list(scope.manager, {})).items).toMatchObject([{ jobCardId: job.id }]);
+      expect((await tracking.list(scope.manager, {})).totalJobs).toBe(0);
+
       scope.clock.now = new Date(scope.baseline.getTime() + 5 * MINUTE_MS);
       await scope.service.resolveChangeRequest(scope.manager, job.id, requestId, {
         clientActionId: randomUUID(),
@@ -784,6 +793,13 @@ describe.skipIf(!databaseUrl)('RESCUE-005/C2 PostgreSQL recovery evidence', () =
       const after = JSON.stringify(await recoveryOf(pool, job.id, receipt.offerId));
       expect(after).toBe(before);
       expect(await evidenceIsValid(pool, receipt.offerId)).toBe(true);
+      expect((await active.list(scope.manager, {})).totals.jobs).toBe(0);
+      expect((await tracking.list(scope.manager, {})).items).toMatchObject([{
+        jobCardId: job.id,
+        customer: { id: scope.customerId },
+        offer: { id: receipt.offerId, openedReason: 'REOFFER' },
+        recovery: { sources: expected.sources, continuesOfferId: null },
+      }]);
     });
   });
 
