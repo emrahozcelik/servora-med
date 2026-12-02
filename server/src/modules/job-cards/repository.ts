@@ -2,6 +2,7 @@ import { assigneeAtInstantSql } from './assignment-history-sql.js';
 import {
   parseRecoveryEvidence,
   validRecoveryEvidenceSql,
+  type RecoveryOfferSourceState,
   type RecoverySnapshot,
 } from './intervention-recovery-evidence.js';
 import { PostgresSaleReader, type SaleReadPort } from './sale-reader.js';
@@ -4957,6 +4958,10 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
       offer_close_reason: string | null;
       offer_urgent_reason: JobAssignmentOfferUrgentReason | null;
       offer_acceptance_due_at: Date | null;
+      // 11 §2: both are computed by the snapshot SQL with the same
+      // microsecond `$3::timestamptz` comparison the queue predicate uses.
+      offer_source_state: RecoveryOfferSourceState | null;
+      offer_answerable: boolean;
       offer_case: boolean;
       past_start_case: boolean;
       open_request_id: string | null;
@@ -4975,6 +4980,24 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
               rce_latest.close_reason AS offer_close_reason,
               rce_latest.urgent_reason AS offer_urgent_reason,
               rce_latest.acceptance_due_at AS offer_acceptance_due_at,
+              CASE
+                WHEN rce_latest.id IS NULL THEN NULL
+                WHEN rce_latest.state = 'OPEN' THEN
+                  CASE
+                    WHEN rce_latest.acceptance_due_at <= $3::timestamptz THEN 'EXPIRED'
+                    WHEN rce_latest.urgent_reason IS NOT NULL THEN 'OPEN_URGENT'
+                  END
+                WHEN rce_latest.state IN ('DECLINED', 'RELEASED', 'EXPIRED')
+                  THEN rce_latest.state
+                WHEN rce_latest.state = 'WITHDRAWN'
+                  AND rce_latest.close_reason = 'PLANNED_WINDOW_PASSED'
+                  THEN 'WITHDRAWN_PLANNED_WINDOW_PASSED'
+              END AS offer_source_state,
+              COALESCE(
+                rce_latest.state = 'OPEN'
+                AND rce_latest.acceptance_due_at > $3::timestamptz,
+                FALSE
+              ) AS offer_answerable,
               COALESCE(${assignmentOfferNeedsActionSql(ownership)}, FALSE) AS offer_case,
               COALESCE(${unacceptedPastStartSql(ownership)}, FALSE) AS past_start_case,
               rce_open_request.id AS open_request_id,
@@ -5017,6 +5040,8 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
           closeReason: row.offer_close_reason,
           urgentReason: row.offer_urgent_reason,
           acceptanceDueAt: row.offer_acceptance_due_at,
+          sourceState: row.offer_source_state,
+          answerable: row.offer_answerable === true,
         },
       offerCase: row.offer_case === true,
       pastStartCase: row.past_start_case === true,

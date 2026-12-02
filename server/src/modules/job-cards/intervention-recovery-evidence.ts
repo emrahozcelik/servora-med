@@ -18,7 +18,6 @@
  * Every value is server-derived under the lock; nothing comes from the client.
  */
 
-import { isAcceptanceOnTime } from './assignment-offer-policy.js';
 import type {
   JobAssignmentOfferState,
   JobAssignmentOfferUrgentReason,
@@ -83,6 +82,14 @@ export type RecoverySnapshotOffer = {
   closeReason: string | null;
   urgentReason: JobAssignmentOfferUrgentReason | null;
   acceptanceDueAt: Date;
+  /**
+   * 11 §2: the effective state computed by the snapshot SQL with the same
+   * microsecond comparison as `assignmentOfferNeedsActionSql`. Null for a
+   * combination the queue predicate can never present.
+   */
+  sourceState: RecoveryOfferSourceState | null;
+  /** 11 §2: `state = 'OPEN' AND acceptance_due_at > requestTime`, in SQL. */
+  answerable: boolean;
 };
 
 /**
@@ -108,31 +115,6 @@ export type RecoverySnapshot = {
 };
 
 /**
- * The effective state of the offer at the decision instant. Same precedence as
- * `effectiveAssignmentOfferState`: an OPEN offer past its deadline is `EXPIRED`
- * even when it was urgent. Returns null for a combination the queue predicate
- * can never present (an OPEN, on-time, non-urgent offer), so an unexpected
- * snapshot fails closed instead of writing a value outside the enum.
- */
-export function recoveryOfferSourceState(
-  offer: RecoverySnapshotOffer,
-  requestTime: Date,
-): RecoveryOfferSourceState | null {
-  if (offer.state === 'OPEN') {
-    if (!isAcceptanceOnTime(requestTime, offer.acceptanceDueAt)) return 'EXPIRED';
-    if (offer.urgentReason !== null) return 'OPEN_URGENT';
-    return null;
-  }
-  if (offer.state === 'DECLINED' || offer.state === 'RELEASED' || offer.state === 'EXPIRED') {
-    return offer.state;
-  }
-  if (offer.state === 'WITHDRAWN' && offer.closeReason === 'PLANNED_WINDOW_PASSED') {
-    return 'WITHDRAWN_PLANNED_WINDOW_PASSED';
-  }
-  return null;
-}
-
-/**
  * `03 §3`: the evidence a command writes, or null for a routine edit.
  *
  * Rule 1 — the job was in the active queue at the decision instant: every
@@ -152,7 +134,8 @@ export function buildRecoveryEvidence(
     if (snapshot.offerCase) {
       // The queue predicate guarantees a latest offer for an offer case.
       if (snapshot.latestOffer === null) return null;
-      const state = recoveryOfferSourceState(snapshot.latestOffer, snapshot.requestTime);
+      // 11 §2: the effective state is a snapshot fact, never recomputed here.
+      const state = snapshot.latestOffer.sourceState;
       if (state === null) return null;
       sources.push({
         kind: 'OFFER', role: 'INTERVENED', id: snapshot.latestOffer.id, state,
@@ -190,8 +173,8 @@ export function buildRecoveryEvidence(
     }
   }
   if (snapshot.predecessorRecovery !== null) {
-    // A predecessor only exists while a latest offer is answerable.
-    if (snapshot.latestOffer === null) return null;
+    // A predecessor only exists while a latest offer is answerable (11 §2).
+    if (snapshot.latestOffer === null || !snapshot.latestOffer.answerable) return null;
     return {
       v: 1,
       continuesOfferId: snapshot.latestOffer.id,
@@ -289,9 +272,10 @@ export function validRecoveryEvidenceSql(refs: RecoveryEvidenceSqlRefs): string 
  * JSON member is type-checked before any `uuid`/`timestamptz`/`int` cast and
  * the casts are written as `CASE` branches, so a malformed payload yields NULL
  * and can never raise a SQL error. Reference checks (same organization, same
- * job, strictly earlier `opened_at`, the request row's own resolution facts)
- * are part of the same expression. `continuesOfferId` is verified one hop deep
- * only; a chain is never walked recursively.
+ * job, strictly earlier `opened_at`, the source offer's own state and canonical
+ * `(opened_at, id)` predecessor agreement, the request row's own resolution
+ * facts) are part of the same expression. `continuesOfferId` is verified one
+ * hop deep only; a chain is never walked recursively.
  *
  * The C2 writer and C3 reader share this expression, correlated to the offer.
  */
@@ -311,6 +295,64 @@ export function verifiedRecoveryEvidenceSql(refs: RecoveryEvidenceSqlRefs): stri
            AND rce_source_offer.id = ${uuidTextValue('rce_source.id_text')}
            AND rce_source_offer.id <> ${offer}.id
            AND rce_source_offer.opened_at < ${offer}.opened_at
+           -- 11 §1a: canonical predecessor by (opened_at, id). Unchained, the
+           -- cited source is the new offer's immediate predecessor; chained,
+           -- the source is the predecessor of the copied first link.
+           AND (
+             CASE WHEN rce_evidence.value ? 'continuesOfferId' THEN EXISTS (
+               SELECT 1
+                 FROM job_card_assignment_offers rce_source_predecessor
+                WHERE rce_source_predecessor.organization_id = ${offer}.organization_id
+                  AND rce_source_predecessor.job_card_id = ${offer}.job_card_id
+                  AND rce_source_predecessor.id
+                    = ${uuidTextValue('rce_fields.continues_text')}
+                  AND rce_source_offer.opened_at
+                    < rce_source_predecessor.opened_at
+             ) ELSE NOT EXISTS (
+               SELECT 1
+                 FROM job_card_assignment_offers rce_between
+                WHERE rce_between.organization_id = ${offer}.organization_id
+                  AND rce_between.job_card_id = ${offer}.job_card_id
+                  AND (rce_between.opened_at, rce_between.id)
+                    > (rce_source_offer.opened_at, rce_source_offer.id)
+                  AND (rce_between.opened_at, rce_between.id)
+                    < (${offer}.opened_at, ${offer}.id)
+             ) END
+           )
+           -- 11 §1b: the metadata state matches the row's own state. A
+           -- clock-only EXPIRED may close at any time; a withdrawal may not
+           -- stand in for an expiry/urgency it did not perform.
+           AND (
+             (rce_source.state = 'DECLINED'
+               AND rce_source_offer.state = 'DECLINED')
+             OR (rce_source.state = 'RELEASED'
+               AND rce_source_offer.state = 'RELEASED')
+             OR (
+               rce_source.state = 'EXPIRED'
+               AND (
+                 rce_source_offer.state = 'EXPIRED'
+                 OR (
+                   rce_source_offer.state = 'WITHDRAWN'
+                   AND rce_source_offer.close_reason IN ('REASSIGNED', 'RESCHEDULED')
+                   AND rce_source_offer.closed_at = rce_instant.observed_at
+                   AND rce_source_offer.acceptance_due_at <= rce_instant.observed_at
+                 )
+               )
+             )
+             OR (
+               rce_source.state = 'OPEN_URGENT'
+               AND rce_source_offer.state = 'WITHDRAWN'
+               AND rce_source_offer.close_reason IN ('REASSIGNED', 'RESCHEDULED')
+               AND rce_source_offer.closed_at = rce_instant.observed_at
+               AND rce_source_offer.urgent_reason IS NOT NULL
+               AND rce_source_offer.acceptance_due_at > rce_instant.observed_at
+             )
+             OR (
+               rce_source.state = 'WITHDRAWN_PLANNED_WINDOW_PASSED'
+               AND rce_source_offer.state = 'WITHDRAWN'
+               AND rce_source_offer.close_reason = 'PLANNED_WINDOW_PASSED'
+             )
+           )
       )
     WHEN 'CHANGE_REQUEST' THEN
       rce_source.request_keys_ok
@@ -367,6 +409,17 @@ export function verifiedRecoveryEvidenceSql(refs: RecoveryEvidenceSqlRefs): stri
        AND rce_predecessor.id = ${uuidTextValue('rce_fields.continues_text')}
        AND rce_predecessor.id <> ${offer}.id
        AND rce_predecessor.opened_at < ${offer}.opened_at
+       -- 11 §1a: the chain predecessor is the new offer's direct predecessor.
+       AND NOT EXISTS (
+         SELECT 1
+           FROM job_card_assignment_offers rce_between
+          WHERE rce_between.organization_id = ${offer}.organization_id
+            AND rce_between.job_card_id = ${offer}.job_card_id
+            AND (rce_between.opened_at, rce_between.id)
+              > (rce_predecessor.opened_at, rce_predecessor.id)
+            AND (rce_between.opened_at, rce_between.id)
+              < (${offer}.opened_at, ${offer}.id)
+       )
        AND rce_predecessor.state = 'WITHDRAWN'
        AND rce_predecessor.close_reason IN ('REASSIGNED', 'RESCHEDULED')
        AND (

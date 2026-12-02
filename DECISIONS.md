@@ -4339,6 +4339,15 @@ B is not a general relationship store for Connected Workflows. A wider
 relationship query (for example RESCUE-006) needs its own decision. No
 migration, worker, notification, lifecycle state or UI is introduced by C2.
 
+Amendment 2026-12-02 (Hardening A, [11](docs/backlog/2026-12-01-rescue-005c/11-hardening-a.md)):
+an `OFFER` source must also be the canonical predecessor (unchained) and its
+recorded state must match the source row's persisted state and close facts; a
+chain predecessor must be the new offer's canonical predecessor. The offer's
+effective state at the decision instant, and REOFFER's on-time rejection, come
+from the lock-time SQL snapshot, never from a millisecond JS comparison. The
+JOB-012 offer-ordering instant is never earlier than the staff answer it
+confirms. No migration or new surface.
+
 ## PROD-001 — OPNEX product name
 
 - **Date:** 2026-12-01

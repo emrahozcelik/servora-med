@@ -5736,27 +5736,36 @@ export class JobCardService {
         }
         const realtimeEvents: RealtimeEventRecord[] = [];
         const latest = await tx.getLatestAssignmentOffer(actor.organizationId, jobCardId);
-        // Established JOB-010 precedence: a live, on-time OPEN offer rejects
-        // before any occupancy check, even when stale/historical rows overlap
-        // the interval. Nothing below (including the calendar read) runs.
+        // RESCUE-005/C2 §4: the snapshot is read before the on-time guard, with
+        // the command's existing clock. It is a pure read: a rejected request
+        // writes nothing.
+        const recoverySnapshot = await tx.getRecoverySnapshot({
+          organizationId: actor.organizationId,
+          jobCardId,
+          requestTime,
+        });
+        // 11 §2: the "live, on-time OPEN offer" rejection uses the snapshot's
+        // SQL microsecond comparison (`answerable`), so a sub-millisecond
+        // deadline cannot let this command expire an offer the queue still
+        // shows as answerable. Established JOB-010 precedence is unchanged: the
+        // rejection happens before any occupancy check, even when stale or
+        // historical rows overlap the interval. Nothing below (including the
+        // calendar read) runs.
+        const snapshotLatest = recoverySnapshot.latestOffer;
+        const snapshotMatchesLatest = latest !== null
+          && snapshotLatest !== null
+          && snapshotLatest.id === latest.id;
         if (latest !== null && latest.state === 'OPEN'
-          && isAcceptanceOnTime(requestTime, latest.acceptanceDueAt)) {
+          && (!snapshotMatchesLatest || snapshotLatest.answerable)) {
           throw new AppError(
             'ASSIGNMENT_OFFER_ALREADY_OPEN',
             409,
             'Bu iş için hâlâ yanıtlanmayı bekleyen bir atama teklifi var.',
           );
         }
-        // RESCUE-005/C2 §4: the snapshot is read after the state guards and
-        // before the EXPIRED close below, with the command's existing clock.
         // A re-offer never resolves a request, so an open request can only
         // ever be CONTEXT, and the on-time OPEN guard above means the latest
         // offer is never a chain predecessor here.
-        const recoverySnapshot = await tx.getRecoverySnapshot({
-          organizationId: actor.organizationId,
-          jobCardId,
-          requestTime,
-        });
         // RESCUE-004/A: a re-offer makes the reservation active again (the
         // newest offer stops being DECLINED/RELEASED). Under the same
         // user-first lock every scheduling writer takes, prove the original
@@ -5939,16 +5948,23 @@ export class JobCardService {
         if (!proposer || proposer.role !== 'STAFF' || !proposer.isActive) {
           throw notAvailable();
         }
-        // RESCUE-005/C PRE-1: one offer-ordering instant for the confirmation,
-        // read under the JobCard lock like every other offer opener. It equals
-        // `requestTime` unless the clock tied or regressed against the answered
-        // offer, so the new ACCEPTED offer is always the canonical latest. The
+        // RESCUE-005/C PRE-1 + 11 §3: one offer-ordering instant for the
+        // confirmation, read under the JobCard lock like every other offer
+        // opener. It equals `requestTime` unless the clock tied or regressed
+        // against the answered offer, so the new ACCEPTED offer is always the
+        // canonical latest. 11 §3 adds the staff answer as a floor: the
+        // ordering instant may never precede `answeredOffer.closed_at`, or C1
+        // history would show the proposal accepted before it was answered. The
         // answered offer's `proposal_accepted_at` and the new offer's
         // `opened_at` share it, which keeps the C1 verified successor link
         // (`s.opened_at = p.proposal_accepted_at`). The job's own business
         // instants below (accepted_at, schedule revision, early-start void,
         // proposal expiry) stay on `requestTime`.
-        const acceptedAt = nextAssignmentOfferOpenedAt(requestTime, latest.openedAt);
+        const answeredNotBefore = latest.closedAt !== null
+          && latest.closedAt.valueOf() > requestTime.valueOf()
+          ? latest.closedAt
+          : requestTime;
+        const acceptedAt = nextAssignmentOfferOpenedAt(answeredNotBefore, latest.openedAt);
         const proposedScheduledAt = latest.proposedScheduledAt.toISOString();
         if (isAssignmentProposalExpired(proposedScheduledAt, requestTime)) {
           throw new AppError(

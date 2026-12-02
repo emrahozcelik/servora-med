@@ -2786,4 +2786,391 @@ describe.skipIf(!databaseUrl)('RESCUE-005/C2 PostgreSQL recovery evidence', () =
       }
     });
   });
+
+  // =====================================================================
+  // RESCUE-005/C 11 §1 (P2-01) and §2 (P2-02)
+  //
+  // 11 §1: the OFFER source is checked against its own row (state) and against
+  // the canonical `(opened_at, id)` order (immediate predecessor). 11 §2: the
+  // effective state and the "still answerable" fact are snapshot facts the
+  // snapshot SQL computes with the same microsecond comparison as
+  // `assignmentOfferNeedsActionSql`. Every negative below is otherwise a fully
+  // valid record naming a real UUID, so only the named rule can make it
+  // UNKNOWN.
+  // =====================================================================
+
+  type RuleOneSource = {
+    openedAt: Date;
+    acceptanceDueAt: Date;
+    state: OfferState;
+    urgentReason?: 'SHORT_NOTICE' | 'START_PASSED' | null;
+    closedAt?: Date | null;
+    closedBy?: string | null;
+    closeReason?: string | null;
+  };
+
+  type RuleOneCase = {
+    label: string;
+    source: RuleOneSource;
+    metadataState: string;
+    /** An extra offer that sorts after the source and before the new offer. */
+    between?: { openedAt: Date; state: 'DECLINED' | 'RELEASED' } | null;
+    /** The new offer's `opened_at`; defaults to 10 minutes after `observedAt`. */
+    newOfferOpenedAt?: Date;
+    observedAt: Date;
+  };
+
+  /** One job: the cited source offer, an optional intervening offer, the new offer. */
+  async function seedRuleOneCase(pool: Pool, scope: Scope, input: RuleOneCase): Promise<{
+    jobId: string; sourceOfferId: string; offerId: string;
+  }> {
+    const window = futureWindow(scope);
+    const job = await insertJob(pool, {
+      organizationId: scope.organizationId, type: 'SALES_MEETING', status: 'NEW',
+      assignedTo: scope.staffId, createdBy: scope.managerId, customerId: scope.customerId,
+      scheduledAt: window.scheduledAt, scheduledEndsAt: window.scheduledEndsAt,
+    });
+    const sourceOfferId = await insertOffer(pool, {
+      organizationId: scope.organizationId, jobCardId: job.id, assigneeUserId: scope.staffId,
+      openedBy: scope.managerId, openedAt: input.source.openedAt,
+      acceptanceDueAt: input.source.acceptanceDueAt,
+      state: input.source.state,
+      urgentReason: input.source.urgentReason ?? null,
+      closedAt: input.source.closedAt ?? null,
+      // 065 closure CHECK: EXPIRED is the clock-only system close and owns no
+      // closing actor; every other closed state names one.
+      closedBy: input.source.closedBy !== undefined
+        ? input.source.closedBy
+        : input.source.state === 'EXPIRED' ? null : scope.staffId,
+      closeReason: input.source.closeReason ?? null,
+      // DECLINED/RELEASED own a mandatory text; ACCEPTED/EXPIRED/WITHDRAWN
+      // must state none.
+      closeText: input.source.state === 'DECLINED' || input.source.state === 'RELEASED'
+        ? 'Fixture cevabı.'
+        : null,
+    });
+    if (input.between) {
+      await insertOffer(pool, {
+        organizationId: scope.organizationId, jobCardId: job.id, assigneeUserId: scope.staffId,
+        openedBy: scope.managerId, openedAt: input.between.openedAt,
+        acceptanceDueAt: new Date(input.between.openedAt.getTime() + 60 * MINUTE_MS),
+        state: input.between.state, openedReason: 'REASSIGN',
+        closedAt: new Date(input.between.openedAt.getTime() + MINUTE_MS),
+        closedBy: scope.managerId, closeReason: 'OTHER',
+        closeText: 'Ara teklif cevabı.',
+      });
+    }
+    const offerId = await insertOffer(pool, {
+      organizationId: scope.organizationId, jobCardId: job.id, assigneeUserId: scope.staffId,
+      openedBy: scope.managerId,
+      openedAt: input.newOfferOpenedAt ?? new Date(input.observedAt.getTime() + 10 * MINUTE_MS),
+      acceptanceDueAt: new Date(input.observedAt.getTime() + 70 * MINUTE_MS),
+      openedReason: 'REASSIGN',
+    });
+    await insertOpenedActivity(pool, {
+      organizationId: scope.organizationId, jobCardId: job.id, actorId: scope.managerId, offerId,
+      recovery: {
+        v: 1,
+        observedAt: input.observedAt.toISOString(),
+        sources: [{
+          kind: 'OFFER', role: 'INTERVENED', id: sourceOfferId, state: input.metadataState,
+        }],
+      },
+    });
+    return { jobId: job.id, sourceOfferId, offerId };
+  }
+
+  it('11 §1 (P2-01): the OFFER source must match its own row and the canonical predecessor', async () => {
+    await withSchema(async (pool) => {
+      const scope = await createScope(pool);
+      const baseline = scope.baseline;
+      const observedAt = baseline;
+      const earlier = new Date(baseline.getTime() - 60 * MINUTE_MS);
+      const answeredAt = new Date(baseline.getTime() - 20 * MINUTE_MS);
+      const betweenAt = new Date(baseline.getTime() - 30 * MINUTE_MS);
+      const futureDue = new Date(baseline.getTime() + 60 * MINUTE_MS);
+      const pastDue = new Date(baseline.getTime() - MINUTE_MS);
+      // A regressed clock (03 §2 PRE-1) legitimately leaves the cited source
+      // opened after `observedAt`; 11 §1 explicitly does not require
+      // `opened_at <= observedAt`.
+      const regressedOpened = new Date(baseline.getTime() + 10 * MINUTE_MS);
+
+      const declined: RuleOneSource = {
+        openedAt: earlier, acceptanceDueAt: futureDue, state: 'DECLINED',
+        closedAt: answeredAt, closeReason: 'OTHER',
+      };
+      const released: RuleOneSource = {
+        openedAt: earlier, acceptanceDueAt: futureDue, state: 'RELEASED',
+        closedAt: answeredAt, closeReason: 'ON_LEAVE',
+      };
+      const withdrawnReassigned = (
+        overrides: Partial<RuleOneSource> = {},
+      ): RuleOneSource => ({
+        openedAt: earlier, acceptanceDueAt: futureDue, state: 'WITHDRAWN',
+        urgentReason: 'SHORT_NOTICE', closedAt: observedAt, closeReason: 'REASSIGNED',
+        ...overrides,
+      });
+
+      const validCases: RuleOneCase[] = [
+        { label: 'DECLINED', source: declined, metadataState: 'DECLINED', observedAt },
+        { label: 'RELEASED', source: released, metadataState: 'RELEASED', observedAt },
+        {
+          label: 'persistent EXPIRED',
+          source: {
+            openedAt: earlier, acceptanceDueAt: pastDue, state: 'EXPIRED', closedAt: answeredAt,
+          },
+          metadataState: 'EXPIRED', observedAt,
+        },
+        {
+          label: 'effective expiry withdrawn by this PATCH',
+          source: withdrawnReassigned({ acceptanceDueAt: pastDue, closeReason: 'RESCHEDULED' }),
+          metadataState: 'EXPIRED', observedAt,
+        },
+        { label: 'OPEN_URGENT', source: withdrawnReassigned(), metadataState: 'OPEN_URGENT', observedAt },
+        {
+          label: 'WITHDRAWN_PLANNED_WINDOW_PASSED',
+          source: {
+            openedAt: earlier, acceptanceDueAt: futureDue, state: 'WITHDRAWN',
+            closedAt: answeredAt, closeReason: 'PLANNED_WINDOW_PASSED',
+          },
+          metadataState: 'WITHDRAWN_PLANNED_WINDOW_PASSED', observedAt,
+        },
+        {
+          label: 'regressed clock: the DECLINED source opened after observedAt',
+          source: { ...declined, openedAt: regressedOpened, acceptanceDueAt: futureDue },
+          metadataState: 'DECLINED', observedAt,
+          newOfferOpenedAt: new Date(regressedOpened.getTime() + MINUTE_MS),
+        },
+        {
+          label: 'regressed clock: the withdrawn OPEN_URGENT source closed at observedAt',
+          source: withdrawnReassigned({ openedAt: regressedOpened }),
+          metadataState: 'OPEN_URGENT', observedAt,
+          newOfferOpenedAt: new Date(regressedOpened.getTime() + MINUTE_MS),
+        },
+      ];
+
+      const invalidCases: RuleOneCase[] = [
+        {
+          label: 'DECLINED metadata for a real ACCEPTED source',
+          source: {
+            openedAt: earlier, acceptanceDueAt: futureDue, state: 'ACCEPTED', closedAt: answeredAt,
+          },
+          metadataState: 'DECLINED', observedAt,
+        },
+        {
+          label: 'DECLINED metadata for a real RELEASED source',
+          source: released, metadataState: 'DECLINED', observedAt,
+        },
+        {
+          label: 'EXPIRED metadata for a real ACCEPTED source',
+          source: {
+            openedAt: earlier, acceptanceDueAt: pastDue, state: 'ACCEPTED', closedAt: answeredAt,
+          },
+          metadataState: 'EXPIRED', observedAt,
+        },
+        {
+          label: 'PLANNED_WINDOW_PASSED metadata for a reassignment withdrawal',
+          source: {
+            openedAt: earlier, acceptanceDueAt: futureDue, state: 'WITHDRAWN',
+            closedAt: answeredAt, closeReason: 'REASSIGNED',
+          },
+          metadataState: 'WITHDRAWN_PLANNED_WINDOW_PASSED', observedAt,
+        },
+        {
+          label: 'another offer between the source and the new offer',
+          source: declined, metadataState: 'DECLINED', observedAt,
+          between: { openedAt: betweenAt, state: 'DECLINED' },
+        },
+        {
+          label: 'OPEN_URGENT with closed_at before observedAt',
+          source: withdrawnReassigned({ closedAt: new Date(baseline.getTime() - MINUTE_MS) }),
+          metadataState: 'OPEN_URGENT', observedAt,
+        },
+        {
+          label: 'OPEN_URGENT with a NULL urgent_reason',
+          source: withdrawnReassigned({ urgentReason: null }),
+          metadataState: 'OPEN_URGENT', observedAt,
+        },
+        {
+          label: 'OPEN_URGENT whose deadline is not after observedAt',
+          source: withdrawnReassigned({ acceptanceDueAt: observedAt }),
+          metadataState: 'OPEN_URGENT', observedAt,
+        },
+        {
+          label: 'EXPIRED withdrawn while its deadline is still in the future',
+          source: withdrawnReassigned({ acceptanceDueAt: futureDue }),
+          metadataState: 'EXPIRED', observedAt,
+        },
+        {
+          label: 'EXPIRED metadata for a cancelled withdrawal',
+          source: withdrawnReassigned({
+            acceptanceDueAt: pastDue, closeReason: 'CANCELLED',
+          }),
+          metadataState: 'EXPIRED', observedAt,
+        },
+      ];
+
+      for (const entry of validCases) {
+        const seeded = await seedRuleOneCase(pool, scope, entry);
+        expect(await evidenceIsValid(pool, seeded.offerId), `${entry.label} must read as valid`)
+          .toBe(true);
+      }
+      for (const entry of invalidCases) {
+        const seeded = await seedRuleOneCase(pool, scope, entry);
+        await expectUnknown(pool, seeded.offerId, entry.label);
+      }
+    });
+  });
+
+  it('11 §1 (P2-01): a chained record must cite the immediate canonical predecessor', async () => {
+    await withSchema(async (pool) => {
+      const scope = await createScope(pool);
+      const chained = await seedValidChainedEvidence(pool, scope);
+      expect(await evidenceIsValid(pool, chained.chainedOfferId)).toBe(true);
+
+      // The chain's predecessor opened at the baseline; the new offer at
+      // baseline + 1 minute. An offer that sorts strictly between them breaks
+      // the "immediate predecessor" guarantee of the cited link.
+      const betweenId = await insertOffer(pool, {
+        organizationId: scope.organizationId, jobCardId: chained.jobId,
+        assigneeUserId: scope.staffId, openedBy: scope.managerId,
+        openedAt: new Date(scope.baseline.getTime() + 30_000),
+        acceptanceDueAt: new Date(scope.baseline.getTime() + 90_000),
+        openedReason: 'REASSIGN', state: 'WITHDRAWN',
+        closedAt: new Date(scope.baseline.getTime() + 45_000),
+        closedBy: scope.managerId, closeReason: 'REASSIGNED',
+      });
+      await expectUnknown(
+        pool, chained.chainedOfferId, 'another offer between predecessor and new offer',
+      );
+      await pool.query('DELETE FROM job_card_assignment_offers WHERE id = $1', [betweenId]);
+      expect(await evidenceIsValid(pool, chained.chainedOfferId), 'restored chain control')
+        .toBe(true);
+
+      // An unchained record whose cited source is not the immediate
+      // predecessor is equally UNKNOWN: the DECLINED row itself is valid and
+      // strictly earlier, only its canonical position is wrong.
+      const source = await insertOffer(pool, {
+        organizationId: scope.organizationId, jobCardId: chained.jobId,
+        assigneeUserId: scope.staffId, openedBy: scope.managerId,
+        openedAt: new Date(scope.baseline.getTime() - 120 * MINUTE_MS),
+        acceptanceDueAt: new Date(scope.baseline.getTime() + 60 * MINUTE_MS),
+        openedReason: 'CREATE', state: 'DECLINED',
+        closedAt: new Date(scope.baseline.getTime() - 90 * MINUTE_MS),
+        closedBy: scope.staffId, closeReason: 'OTHER',
+        closeText: 'Kaynak teklif cevaplandı.',
+      });
+      const lastOfferId = (await latestOfferId(pool, chained.jobId))!;
+      await replaceRecovery(pool, chained.jobId, lastOfferId, {
+        v: 1,
+        observedAt: scope.baseline.toISOString(),
+        sources: [{ kind: 'OFFER', role: 'INTERVENED', id: source, state: 'DECLINED' }],
+      });
+      await expectUnknown(pool, lastOfferId, 'unchained source that is not the immediate predecessor');
+    });
+  });
+
+  it('11 §2 (P2-02): sub-millisecond deadlines use the snapshot SQL comparison', async () => {
+    await withSchema(async (pool) => {
+      const scope = await createScope(pool);
+      const window = futureWindow(scope);
+      const baseline = scope.baseline;
+      // PostgreSQL stores microseconds; a JS `Date` cannot. `due` is 500 µs
+      // after `requestTime`, so the queue predicate (microseconds) still sees an
+      // answerable OPEN offer while the JS comparison (milliseconds) sees a tie.
+      const dueText = baseline.toISOString().replace(/Z$/, '500Z');
+      const truncatedDue = new Date(dueText);
+      expect(truncatedDue.getTime(), 'the JS Date truncates the microseconds')
+        .toBe(baseline.getTime());
+
+      // 1. An urgent OPEN offer past the JS-visible millisecond tie is still
+      //    OPEN_URGENT at the decision instant: the PATCH writes that fact and
+      //    the record validates against the withdrawn row.
+      const replacementId = await insertUser(pool, scope.organizationId, 'STAFF', 'Alt ms yedek');
+      const urgentJob = await insertJob(pool, {
+        organizationId: scope.organizationId, type: 'SALES_MEETING', status: 'NEW',
+        assignedTo: scope.staffId, createdBy: scope.managerId, customerId: scope.customerId,
+        scheduledAt: window.scheduledAt, scheduledEndsAt: window.scheduledEndsAt,
+      });
+      const urgentOfferId = await insertOffer(pool, {
+        organizationId: scope.organizationId, jobCardId: urgentJob.id,
+        assigneeUserId: scope.staffId, openedBy: scope.managerId,
+        openedAt: new Date(baseline.getTime() - 30 * MINUTE_MS),
+        acceptanceDueAt: new Date(baseline.getTime() + 60 * MINUTE_MS),
+        urgentReason: 'SHORT_NOTICE',
+      });
+      await pool.query(
+        `UPDATE job_card_assignment_offers SET acceptance_due_at = $2::timestamptz
+          WHERE id = $1`,
+        [urgentOfferId, dueText],
+      );
+
+      await scope.service.patch(scope.manager, urgentJob.id, {
+        expectedVersion: urgentJob.version, assignedTo: replacementId,
+      });
+      const urgentNewOfferId = (await latestOfferId(pool, urgentJob.id))!;
+      expect(await recoveryOf(pool, urgentJob.id, urgentNewOfferId)).toEqual({
+        v: 1,
+        observedAt: baseline.toISOString(),
+        sources: [{
+          kind: 'OFFER', role: 'INTERVENED', id: urgentOfferId, state: 'OPEN_URGENT',
+        }],
+      });
+      expect(await evidenceIsValid(pool, urgentNewOfferId)).toBe(true);
+
+      // 2. A normal OPEN offer in the same sub-millisecond situation is still
+      //    answerable: REOFFER returns its established 409 and writes nothing.
+      const normalJob = await insertJob(pool, {
+        organizationId: scope.organizationId, type: 'SALES_MEETING', status: 'NEW',
+        assignedTo: scope.staffId, createdBy: scope.managerId, customerId: scope.customerId,
+        scheduledAt: window.scheduledAt, scheduledEndsAt: window.scheduledEndsAt,
+      });
+      const normalOfferId = await insertOffer(pool, {
+        organizationId: scope.organizationId, jobCardId: normalJob.id,
+        assigneeUserId: scope.staffId, openedBy: scope.managerId,
+        openedAt: new Date(baseline.getTime() - 30 * MINUTE_MS),
+        acceptanceDueAt: new Date(baseline.getTime() + 60 * MINUTE_MS),
+      });
+      await pool.query(
+        `UPDATE job_card_assignment_offers SET acceptance_due_at = $2::timestamptz
+          WHERE id = $1`,
+        [normalOfferId, dueText],
+      );
+      const offersBefore = (await pool.query(
+        'SELECT id FROM job_card_assignment_offers WHERE job_card_id = $1', [normalJob.id],
+      )).rows.length;
+      const activityBefore = (await pool.query(
+        'SELECT id FROM job_card_activity_logs WHERE job_card_id = $1', [normalJob.id],
+      )).rows.length;
+
+      await expect(scope.service.reofferAssignment(scope.manager, normalJob.id, {
+        clientActionId: randomUUID(), expectedVersion: normalJob.version,
+      })).rejects.toMatchObject({
+        code: 'ASSIGNMENT_OFFER_ALREADY_OPEN', statusCode: 409,
+      });
+
+      expect(await latestOfferId(pool, normalJob.id)).toBe(normalOfferId);
+      expect((await pool.query(
+        'SELECT id FROM job_card_assignment_offers WHERE job_card_id = $1', [normalJob.id],
+      )).rows.length).toBe(offersBefore);
+      expect((await pool.query(
+        'SELECT id FROM job_card_activity_logs WHERE job_card_id = $1', [normalJob.id],
+      )).rows.length).toBe(activityBefore);
+      expect(await readJobVersion(pool, normalJob.id)).toBe(normalJob.version);
+      const untouched = (await pool.query<{
+        state: string; has_sub_ms: boolean; unchanged: boolean;
+      }>(
+        `SELECT state,
+                acceptance_due_at > date_trunc('millisecond', acceptance_due_at)
+                  AS has_sub_ms,
+                acceptance_due_at = $2::timestamptz AS unchanged
+           FROM job_card_assignment_offers WHERE id = $1`,
+        [normalOfferId, dueText],
+      )).rows[0]!;
+      expect(untouched.state).toBe('OPEN');
+      // The stored microsecond precision survived the rejected command.
+      expect(untouched.has_sub_ms).toBe(true);
+      expect(untouched.unchanged).toBe(true);
+    });
+  });
 });
