@@ -1904,6 +1904,29 @@ customer summary, historical actor and offer-assignee identity summaries, and
 linked-job availability. Context is resolved after the page limit in the same
 snapshot. Existing episode fields and cursor semantics stay stable.
 
+### RESCUE-005/C3 intervention tracking
+
+`GET /api/job-cards/interventions/tracking?limit=25` is a read-only
+ADMIN/MANAGER endpoint scoped to the authenticated organization. STAFF
+receives 403. Every response has `Cache-Control: private, no-store`. The
+endpoint accepts only scalar `limit` (1–100, default 25) and `cursor`.
+
+The response is `{ evaluatedAt, totalJobs, items, nextCursor, nextRefreshAt }`.
+Each item includes the job ID, type, title, priority, current customer and
+assignee summaries, schedule, offer ID/opening actor and acceptance deadline,
+and the verified recovery sources and optional predecessor offer ID. See the
+[membership and DTO contract](docs/backlog/2026-12-01-rescue-005c/04-c3-tracking-architecture.md).
+The full cohort count, deadline, and page come from one database snapshot per
+response. The earliest future deadline across the cohort is rounded up to a
+millisecond for `nextRefreshAt`, which is null for an empty cohort.
+
+Items sort by acceptance deadline, offer opening time, and job ID, ascending.
+Continuation preserves the server evaluation instant and exact PostgreSQL
+microseconds in the signed tenant-specific cursor. Invalid or mismatched
+cursors receive 400. At 15 minutes a valid cursor receives
+`409 CURSOR_RESTART_REQUIRED`. Each continuation reads current persisted data
+again at the original logical evaluation instant.
+
 ## 15. Board Read Projection
 
 `GET /api/job-cards/board` may return grouped lists without becoming a second data source:

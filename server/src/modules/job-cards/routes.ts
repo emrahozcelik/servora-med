@@ -3,9 +3,11 @@ import type { FastifyPluginAsync, preHandlerHookHandler } from 'fastify';
 import {
   createInterventionHistoryHandler,
   createInterventionQueueHandler,
+  createInterventionTrackingHandler,
   createJobCardHandlers,
   type InterventionHistoryEndpoint,
   type InterventionQueueEndpoint,
+  type InterventionTrackingEndpoint,
 } from './handlers.js';
 import type { JobCardService } from './service.js';
 
@@ -14,6 +16,7 @@ export type JobCardRoutesOptions = {
   authenticate: preHandlerHookHandler;
   interventionQueue?: InterventionQueueEndpoint;
   interventionHistory?: InterventionHistoryEndpoint;
+  interventionTracking?: InterventionTrackingEndpoint;
 };
 
 export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (app, options) => {
@@ -63,6 +66,12 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
       onRequest: async (_request, reply) => { reply.header('cache-control', 'private, no-store'); },
       preHandler: options.authenticate,
     }, createInterventionHistoryHandler(options.interventionHistory));
+  }
+  if (options.interventionTracking) {
+    app.get('/interventions/tracking', {
+      onRequest: async (_request, reply) => { reply.header('cache-control', 'private, no-store'); },
+      preHandler: options.authenticate,
+    }, createInterventionTrackingHandler(options.interventionTracking));
   }
   app.get<{ Params: { id: string } }>('/:id', secured, h.detail);
   app.get<{ Params: { id: string } }>('/:id/sale-create-context', secured, h.saleCreateContext);

@@ -95,6 +95,17 @@ transaction contracts are in the RESCUE-005/C design package
 [03](../backlog/2026-12-01-rescue-005c/03-c2-transaction-contract.md)). C2 adds
 no read surface; IC-12 tracking membership belongs to C3.
 
+### 005/C3 tracking backend
+
+The [tracking contract](../backlog/2026-12-01-rescue-005c/04-c3-tracking-architecture.md)
+adds the management-only `GET /api/job-cards/interventions/tracking` projection.
+It returns currently answerable canonical offers for NEW Product Delivery and
+Sales Meeting jobs with verified C2 evidence. An open change request keeps the
+job in the active queue until it closes. Totals and the next acceptance boundary
+cover the complete verified organization cohort, while the page has its own
+signed continuation. C4-b owns display and refresh behavior. Production
+activation remains gated on C2 and the separate release decision.
+
 ## 6. Implementation gates and supersessions
 
 ### Completed prerequisites

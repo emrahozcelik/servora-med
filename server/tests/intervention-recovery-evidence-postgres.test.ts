@@ -9,6 +9,10 @@ import { runMigrations } from '../src/db/migrate-runner.js';
 import { reofferAssignmentRequestHash } from '../src/modules/job-cards/critical-action-request-hash.js';
 import { parseJobCardCreateInput } from '../src/modules/job-cards/create-input.js';
 import { validRecoveryEvidenceSql } from '../src/modules/job-cards/intervention-recovery-evidence.js';
+import { PostgresInterventionQueueReader } from '../src/modules/job-cards/intervention-queue-repository.js';
+import { InterventionQueueService } from '../src/modules/job-cards/intervention-queue.js';
+import { PostgresInterventionTrackingReader } from '../src/modules/job-cards/intervention-tracking-repository.js';
+import { InterventionTrackingService } from '../src/modules/job-cards/intervention-tracking.js';
 import {
   PostgresJobCardRepository,
   PostgresJobCardTransaction,
@@ -343,6 +347,15 @@ async function evidenceIsValid(pool: Pool, offerId: string): Promise<boolean> {
     [offerId],
   );
   return result.rows[0]?.valid === true;
+}
+
+async function readInterventions(pool: Pool, scope: Scope) {
+  const active = new InterventionQueueService(new PostgresInterventionQueueReader(pool), () => scope.clock.now);
+  const tracking = new InterventionTrackingService(new PostgresInterventionTrackingReader(pool), () => scope.clock.now);
+  return {
+    active: await active.list(scope.manager, {}),
+    tracking: await tracking.list(scope.manager, {}),
+  };
 }
 
 async function latestOfferId(pool: Pool, jobCardId: string): Promise<string | null> {
@@ -717,7 +730,7 @@ describe.skipIf(!databaseUrl)('RESCUE-005/C2 PostgreSQL recovery evidence', () =
         openedBy: scope.managerId, openedAt: new Date(scope.baseline.getTime() - 60 * MINUTE_MS),
         acceptanceDueAt: new Date(scope.baseline.getTime() + 60 * MINUTE_MS),
       });
-      await insertChangeRequest(pool, {
+      const requestId = await insertChangeRequest(pool, {
         organizationId: scope.organizationId, jobCardId: job.id,
         requestedBy: scope.staffId, requestedAt: new Date(scope.baseline.getTime() - 30 * MINUTE_MS),
       });
@@ -731,6 +744,16 @@ describe.skipIf(!databaseUrl)('RESCUE-005/C2 PostgreSQL recovery evidence', () =
       const newOfferId = (await latestOfferId(pool, job.id))!;
       expectNoRecovery(await openedMetadata(pool, job.id, newOfferId));
       expect(await evidenceIsValid(pool, newOfferId)).toBe(false);
+      const open = await readInterventions(pool, scope);
+      expect(open.active.items).toMatchObject([{ jobCardId: job.id }]);
+      expect(open.tracking.totalJobs).toBe(0);
+      scope.clock.now = new Date(scope.baseline.getTime() + MINUTE_MS);
+      await scope.service.resolveChangeRequest(scope.manager, job.id, requestId, {
+        clientActionId: randomUUID(), resolution: 'ACKNOWLEDGED_ONLY', note: 'Kayda alındı.',
+      });
+      const closed = await readInterventions(pool, scope);
+      expect(closed.active.totals.jobs).toBe(0);
+      expect(closed.tracking.totalJobs).toBe(0);
     });
   });
 
@@ -774,6 +797,10 @@ describe.skipIf(!databaseUrl)('RESCUE-005/C2 PostgreSQL recovery evidence', () =
       expect(await evidenceIsValid(pool, receipt.offerId)).toBe(true);
       const before = JSON.stringify(stored);
 
+      const open = await readInterventions(pool, scope);
+      expect(open.active.items).toMatchObject([{ jobCardId: job.id }]);
+      expect(open.tracking.totalJobs).toBe(0);
+
       scope.clock.now = new Date(scope.baseline.getTime() + 5 * MINUTE_MS);
       await scope.service.resolveChangeRequest(scope.manager, job.id, requestId, {
         clientActionId: randomUUID(),
@@ -784,6 +811,14 @@ describe.skipIf(!databaseUrl)('RESCUE-005/C2 PostgreSQL recovery evidence', () =
       const after = JSON.stringify(await recoveryOf(pool, job.id, receipt.offerId));
       expect(after).toBe(before);
       expect(await evidenceIsValid(pool, receipt.offerId)).toBe(true);
+      const closed = await readInterventions(pool, scope);
+      expect(closed.active.totals.jobs).toBe(0);
+      expect(closed.tracking.items).toMatchObject([{
+        jobCardId: job.id,
+        customer: { id: scope.customerId },
+        offer: { id: receipt.offerId, openedReason: 'REOFFER' },
+        recovery: { sources: expected.sources, continuesOfferId: null },
+      }]);
     });
   });
 
@@ -1004,6 +1039,19 @@ describe.skipIf(!databaseUrl)('RESCUE-005/C2 PostgreSQL recovery evidence', () =
       expect(chained.sources.map((source) => source.id)).toEqual([sourceId]);
       expect(requestId).not.toBe(sourceId);
       expect(await evidenceIsValid(pool, chainedOfferId)).toBe(true);
+      const open = await readInterventions(pool, scope);
+      expect(open.active.items).toMatchObject([{ jobCardId: job.id }]);
+      expect(open.tracking.totalJobs).toBe(0);
+      scope.clock.now = new Date(scope.baseline.getTime() + 2 * MINUTE_MS);
+      await scope.service.resolveChangeRequest(scope.manager, job.id, requestId, {
+        clientActionId: randomUUID(), resolution: 'ACKNOWLEDGED_ONLY', note: 'Kayda alındı.',
+      });
+      const closed = await readInterventions(pool, scope);
+      expect(closed.active.totals.jobs).toBe(0);
+      expect(closed.tracking.items).toMatchObject([{
+        jobCardId: job.id, offer: { id: chainedOfferId },
+        recovery: { continuesOfferId: trackedOfferId, sources: tracked.sources },
+      }]);
     });
   });
 
@@ -1055,6 +1103,12 @@ describe.skipIf(!databaseUrl)('RESCUE-005/C2 PostgreSQL recovery evidence', () =
       expect(Object.prototype.hasOwnProperty.call(evidence, 'continuesOfferId')).toBe(false);
       expect(sourceId).not.toBe(newOfferId);
       expect(await evidenceIsValid(pool, newOfferId)).toBe(true);
+      const page = await readInterventions(pool, scope);
+      expect(page.active.totals.jobs).toBe(0);
+      expect(page.tracking.items).toMatchObject([{
+        jobCardId: job.id, offer: { id: newOfferId },
+        recovery: { continuesOfferId: null, sources: evidence.sources },
+      }]);
     });
   });
 

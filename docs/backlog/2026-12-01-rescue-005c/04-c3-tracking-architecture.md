@@ -160,6 +160,8 @@ prototip planları [09](09-c2-storage-comparison.md) içindedir. Uygulamanın ge
 projeksiyonu ve sorgusu IC-04 kapsamında yeniden ölçülür. Gerekirse indeks ayrı
 migration ve sahip kararıdır.
 
+C3 uygulamasının [PostgreSQL kabul kaydı ve IC-04 ölçümü](../../evidence/rescue-005c3-tracking/README.md).
+
 ## 8. Ön koşullar
 
 - C2 (yazma tarafı) yayında olmalı; öncesi tüm teklifler UNKNOWN'dır.
