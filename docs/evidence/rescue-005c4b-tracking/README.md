@@ -1,7 +1,7 @@
 # RESCUE-005/C4-b Yanıt beklenenler
 
 Main tabanı `2077777dc1d0a8cd84f003ff3a798fbd7bdc6390` ([#569 main CI](https://github.com/emrahozcelik/servora-med/actions/runs/46836834633)).
-Takip ve Jobs paneli ölçümü `d49c3dfb2477c80a852127575ecfd29ddfe50d17`
+Takip ve Jobs paneli ölçümü `39ad84e1663e30cc7775fe16f4afb79fdece2f4d`
 kaynağından alındı. Geçmiş ve aktif kuyruk ölçümleri
 `a832dda97028d51bc788f4d5d1b89d6eb9fc8a72` kaynağından. Ham kayıtlar kaynak
 dosya SHA-256 değerlerini taşır. Chromium 140.0.7339.186, `tr-TR`,
@@ -36,7 +36,10 @@ Takip sayacının ilk ve devam sayfalarında sunucu sırası korundu.
 [süresi dolan cursor](tracking/screenshots/tracking-cursor-expired.png) ve
 [erişim kaybı](tracking/screenshots/tracking-forbidden.png) ayrı ayrı doğrulandı.
 Cursor süresi dolunca yenileme eylemi sayfalama kontrolünün yerinde kaldı ve
-klavye odağını korudu. Sunucu zamanı sınırında yalnız bir ilk sayfa okundu.
+klavye odağını korudu. Son devam sayfasında odak ilk eklenen iş bağlantısına
+geçti. Yenileme sayfalama düğmesini kaldırdığında odak liste başlığına veya
+boş durum mesajına geçti. Kullanıcı istek sürerken odağı başka yere taşıdıysa
+orada kaldı. Sunucu zamanı sınırında yalnız bir ilk sayfa okundu.
 Job Detail dönüşünde yalnız takip ilk sayfası okundu. İş listeden çıktıysa
 boş durum mesajı odaklandı.
 
@@ -58,9 +61,9 @@ klasörlerinde. %400 eşdeğeri gerçek tarayıcı zoom’u yerine kısa CSS gö
 ve DPR 4 ile ölçüldü. Ekran okuyucu, Safari ve fiziksel cihaz denenmedi.
 
 Web derlemesi ve Vitest’in tamamı başarılı, 291 dosyada 3.960 test.
-Chromium’da takip için 16, Geçmiş için 22 ve aktif kuyruk için 12 ek kontrol
-geçti. İkinci kart düzeltmesinde derleme, 14 hedefli Vitest testi ve 16 takip
-kontrolü tekrar geçti. Aktif form regresyonundaki POST slot önizlemesi
+Chromium’da takip için 18, Geçmiş için 22 ve aktif kuyruk için 12 ek kontrol
+geçti. İkinci kart ve sayfalama odağı düzeltmelerinde derleme ve 14 hedefli
+Vitest testi tekrar geçti. Aktif form regresyonundaki POST slot önizlemesi
 sentetik ve salt okunur.
 Takip koşusunun Vite günlüğünde sayfa kapanırken yerel Web Push proxy uyarısı
 görüldü. Kabul kaydında beklenmeyen API isteği ve sayfa hatası bulunmadı.
@@ -75,18 +78,27 @@ görüldü. Kabul kaydında beklenmeyen API isteği ve sayfa hatası bulunmadı.
 | IC-05/06 | PASS. Devam, bayatlık, odak, görünüm değişiminde iptal ve tek sınır okuması. |
 | IC-07/08 | PASS. Yönetim rolleriyle doğrudan rota ve STAFF engeli, opsiyonel modüller kapalı erişim, Jobs paneli regresyonu. |
 | IC-09/10 | PASS. Aktif kuyruk, mevcut ManagerRecoveryDrawer, Job Detail dönüşü. Mevcut karar ve makbuz testleri owning workflow kapsamı. |
-| IC-11 | Yerel PASS. Yedi AppShell modu. Bağımsız görsel inceleme ayrı kabul adımı. |
+| IC-11 | PASS. Yedi AppShell modu ve bağımsız görsel inceleme. |
 | IC-12 | PASS. C3’ün doğrulanmış nedensel kaynakları kullanılır. CONTEXT ayrı satırda. |
 | IC-13 | PASS. Geçmiş tarih, filtre, sayfalama ve aktör regresyonu. Güncel başlık etiketi ayrıldı. |
-| IC-14 | Yerel PASS. Üretim davranışı değişikliği için hosted CI ve bağımsız inceleme kapısı sürüyor. |
+| IC-14 | Yerel PASS. Bağımsız kaynak incelemesi açık bulgu bırakmadı. Hosted CI PR kontrollerinden izlenir. |
 
 MF-01/10/11/12/13 için kanonik detay, salt okunur hata ve odak akışları,
 ölçülen hedefler ve rol matrisi doğrulandı. MF-02/03/04/05/06/08/09 mevcut
 karar formu/komut kapsamı. MF-07’de nötr bekleme ve bağlam bilgisi ayrı
-gösterildi. MF-14 için kaynak/ölçüm kaydı var, bağımsız inceleme ve hosted
-CI bekliyor. UI-F04/06/10/11/12 için zaman verisi, erişim, nötr durum,
+gösterildi. MF-14 için kaynak, ölçüm ve bağımsız inceleme kaydedildi. Hosted
+CI PR kontrollerinden izlenir. UI-F04/06/10/11/12 için zaman verisi, erişim, nötr durum,
 erişilebilirlik ve bayatlık yerel PASS. Kalan UI-F ve R-A yazma senaryoları
 mevcut karar formu kapsamı, C4-b bu komutları değiştirmiyor.
+
+## Bağımsız inceleme
+
+Kaynak ve ekran incelemesinde ikinci kartın metni ve tam görünümü, Geçmiş
+başlığının güncel veri alanında yer alması ve Jobs paneli regresyonu
+doğrulandı. Son devam sayfasında klavye odağının kaybolduğu P3 bulgusu
+giderildi. Bağımsız kaynak incelemesi odak aktarımını ve mevcut odağın
+korunduğu durumları doğruladı. Ortak erişim kutusu ikonu ve hover stili
+C4-b kapsamı dışında değerlendirildi.
 
 ## Tekrar üretim
 
