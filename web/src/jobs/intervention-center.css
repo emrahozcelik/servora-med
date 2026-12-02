@@ -195,6 +195,26 @@
   color: var(--success);
 }
 
+.intervention-tracking-status {
+  border-color: var(--info);
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.intervention-tracking-status svg {
+  flex: 0 0 auto;
+}
+
+.intervention-tracking-note {
+  margin-block: 0.75rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.intervention-tracking-card .intervention-case-summary {
+  color: var(--ink);
+}
+
 .intervention-card-title,
 .intervention-card-job-title {
   min-width: 0;

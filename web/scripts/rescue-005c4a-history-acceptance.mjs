@@ -113,6 +113,8 @@ export async function runHistoryAcceptance({ browser, baseUrl, shots, report, ma
       assert.ok(target.width >= 44 && target.height >= 44, `${sample.name}: small target ${JSON.stringify(target)}`);
     }
     assert.equal(await page.locator('[data-history-episode]').count(), 2);
+    assert.equal(await page.locator('dt', { hasText: /^Güncel iş başlığı$/ }).count(), 2);
+    assert.equal(await page.locator('[data-history-episode] h3', { hasText: job.title }).count(), 0);
     assert.equal(await page.locator('dt', { hasText: /^Karar$/ }).count(), 1);
     assert.match(await page.getByText(/Önerilen zaman onaylandı/).textContent(), /Murat Yönetici/);
     assert.equal(await page.getByText('Ayşe Personel · Pasif', { exact: true }).count(), 2);
@@ -153,12 +155,13 @@ export async function runHistoryAcceptance({ browser, baseUrl, shots, report, ma
 
   const run = await open({ width: 1440, height: 900 });
   const { page, api, historyReads } = run;
-  await page.goto(`${baseUrl}${ROUTE}?view=tracking`);
+  await page.goto(`${baseUrl}${ROUTE}?view=unknown`);
   const activeTab = page.getByRole('tab', { name: 'Müdahale gerekenler' });
   const historyTab = page.getByRole('tab', { name: 'Geçmiş' });
   await page.locator('[data-intervention-phase="active"][data-intervention-state="ready"]').waitFor();
   assert.equal(historyReads.length, 0);
   await activeTab.focus();
+  await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   assert.equal(await historyTab.evaluate((el) => el === document.activeElement), true);
   assert.equal(historyReads.length, 0);
@@ -244,6 +247,7 @@ export async function runHistoryAcceptance({ browser, baseUrl, shots, report, ma
   await more.click();
   await cursorRequest;
   await historyTab.focus();
+  await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('Space');
   await cancelled;

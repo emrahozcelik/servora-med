@@ -16,6 +16,7 @@ import {
 import { RECOVERY_RISK_LEVEL_LABELS, RECOVERY_RISK_REASON_LABELS } from './recovery-risk-presentation';
 import { SignalGlyph } from '../ui/signal-icons';
 import { InterventionHistoryView } from './InterventionHistoryView';
+import { InterventionTrackingView } from './InterventionTrackingView';
 import { useInterventionReturn, useRestoreInterventionReturn } from './intervention-return';
 import './intervention-center.css';
 
@@ -195,14 +196,21 @@ function InterventionActiveView({ user, returnKey }: { user: CurrentUser; return
 
 const PANEL_ID = 'intervention-view';
 const VIEWS = [
-  { key: 'active', label: 'Müdahale gerekenler', to: paths.interventions },
-  { key: 'history', label: 'Geçmiş', to: `${paths.interventions}?view=history` },
+  { key: 'active' as const, label: 'Müdahale gerekenler', to: paths.interventions },
+  { key: 'tracking' as const, label: 'Yanıt beklenenler', to: `${paths.interventions}?view=tracking` },
+  { key: 'history' as const, label: 'Geçmiş', to: `${paths.interventions}?view=history` },
 ];
 
 export function InterventionCenterPage({ user }: { user: CurrentUser }) {
   const { search } = useLocation();
-  const view = new URLSearchParams(search).get('view') === 'history' ? 'history' : 'active';
+  const requestedView = new URLSearchParams(search).get('view');
+  const view = VIEWS.find(item => item.key === requestedView)?.key ?? 'active';
   const returnKey = `servora.interventions.return:${user.organizationId}:${user.id}`;
+  const panels = {
+    active: <InterventionActiveView key={returnKey} user={user} returnKey={returnKey} />,
+    tracking: <InterventionTrackingView key={returnKey} returnKey={returnKey} />,
+    history: <InterventionHistoryView key={returnKey} returnKey={returnKey} />,
+  };
   return (
     <main className="workspace intervention-center">
       <PageHeader fallbackTitle="Müdahale Merkezi" />
@@ -210,9 +218,7 @@ export function InterventionCenterPage({ user }: { user: CurrentUser }) {
       {VIEWS.map(({ key }) => (
         <div key={key} id={`${PANEL_ID}-${key}`} role="tabpanel"
           aria-labelledby={`${PANEL_ID}-${key}-tab`} hidden={key !== view}>
-          {key === view && (view === 'history'
-            ? <InterventionHistoryView key={returnKey} returnKey={returnKey} />
-            : <InterventionActiveView key={returnKey} user={user} returnKey={returnKey} />)}
+          {key === view && panels[key]}
         </div>
       ))}
     </main>
