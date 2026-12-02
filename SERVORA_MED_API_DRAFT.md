@@ -705,6 +705,10 @@ post-revision MUTATION producers, the deadline-extension boundary comparison and
 change-request `resolved_at`. A patch that waited behind another transaction is judged at
 the moment it actually applies.
 
+A management reassignment or reschedule that opens a new assignment offer may also record
+RESCUE-005/C2 recovery evidence in that offer's activity metadata at the same instant; see
+the note under the reoffer endpoint (JOB-017). The request and response are unchanged.
+
 ### PATCH deadline extension and change-request resolution (OVR-5b)
 
 Two optional request keys carry the OVR-5 write intent. They are request intent, never

@@ -251,9 +251,14 @@ function uuidTextValue(expression: string): string {
     THEN lower(${expression})::uuid END`;
 }
 
-/** Instant text as `timestamptz`, or NULL. Never casts an unvalidated string. */
+/**
+ * Instant text as `timestamptz`, or NULL. Never casts an unvalidated string:
+ * the shape regex also matches impossible calendar values (`2026-02-30`), so
+ * PostgreSQL's own input check gates the cast (PG 16+; PG 17 is required).
+ */
 function instantTextValue(expression: string): string {
   return `CASE WHEN ${expression} ~ '${ISO_INSTANT_TEXT_REGEX}'
+      AND pg_input_is_valid(${expression}, 'timestamptz')
     THEN (${expression})::timestamptz END`;
 }
 

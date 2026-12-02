@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { PostgresMigrationStore } from '../src/db/index.js';
 import { runMigrations } from '../src/db/migrate-runner.js';
+import { reofferAssignmentRequestHash } from '../src/modules/job-cards/critical-action-request-hash.js';
 import { parseJobCardCreateInput } from '../src/modules/job-cards/create-input.js';
 import { validRecoveryEvidenceSql } from '../src/modules/job-cards/intervention-recovery-evidence.js';
 import {
@@ -1939,6 +1940,796 @@ describe.skipIf(!databaseUrl)('RESCUE-005/C2 PostgreSQL recovery evidence', () =
       // The OPENED fact itself is still part of the timeline.
       expect(activity.items.some((item) => item.eventType === 'JOB_ASSIGNMENT_OFFER_OPENED'))
         .toBe(true);
+    });
+  });
+
+  // =====================================================================
+  // Independent-review gap closure (2026-12-02)
+  //
+  // Contract: 02 §4 (read validation), 03 §5 (concurrency) and 03 §6. Every
+  // negative case must return FALSE, never raise a SQL error, and no positive
+  // case may depend on implementation detail the contract does not state.
+  // =====================================================================
+
+  /** `02 §4`: FALSE is UNKNOWN; a SQL error is a contract violation. */
+  async function expectUnknown(pool: Pool, offerId: string, label: string): Promise<void> {
+    let valid: boolean;
+    try {
+      valid = await evidenceIsValid(pool, offerId);
+    } catch (error) {
+      throw new Error(
+        `${label}: the validator raised instead of returning FALSE: ${(error as Error).message}`,
+      );
+    }
+    expect(valid, `${label} must read as UNKNOWN`).toBe(false);
+  }
+
+  /** Test-only corruption of one stored `recovery` member. */
+  async function setRecoveryMember(
+    pool: Pool,
+    jobCardId: string,
+    offerId: string,
+    path: string,
+    json: string,
+  ): Promise<void> {
+    await pool.query(
+      `UPDATE job_card_activity_logs
+          SET metadata = jsonb_set(metadata, $4::text[], $3::jsonb)
+        WHERE job_card_id = $1 AND event_type = 'JOB_ASSIGNMENT_OFFER_OPENED'
+          AND metadata ->> 'offerId' = $2`,
+      [jobCardId, offerId, json, path],
+    );
+  }
+
+  /** Test-only replacement of the whole stored `recovery` object. */
+  async function replaceRecovery(
+    pool: Pool,
+    jobCardId: string,
+    offerId: string,
+    recovery: unknown,
+  ): Promise<void> {
+    await pool.query(
+      `UPDATE job_card_activity_logs
+          SET metadata = jsonb_set(metadata, '{recovery}', $3::jsonb)
+        WHERE job_card_id = $1 AND event_type = 'JOB_ASSIGNMENT_OFFER_OPENED'
+          AND metadata ->> 'offerId' = $2`,
+      [jobCardId, offerId, JSON.stringify(recovery)],
+    );
+  }
+
+  /**
+   * An otherwise valid rule-1 record (`02 §4`): the DECLINED offer that the new
+   * offer replaced is cited as its INTERVENED source. Only the member a case
+   * targets is changed afterwards, so FALSE isolates that one rule.
+   */
+  async function seedValidOfferEvidence(pool: Pool, scope: Scope): Promise<{
+    jobId: string; offerId: string; sourceOfferId: string;
+  }> {
+    const window = futureWindow(scope);
+    const baseline = scope.baseline;
+    const job = await insertJob(pool, {
+      organizationId: scope.organizationId, type: 'SALES_MEETING', status: 'NEW',
+      assignedTo: scope.staffId, createdBy: scope.managerId, customerId: scope.customerId,
+      scheduledAt: window.scheduledAt, scheduledEndsAt: window.scheduledEndsAt,
+    });
+    const sourceOfferId = await insertOffer(pool, {
+      organizationId: scope.organizationId, jobCardId: job.id, assigneeUserId: scope.staffId,
+      openedBy: scope.managerId, openedAt: new Date(baseline.getTime() - 60 * MINUTE_MS),
+      acceptanceDueAt: new Date(baseline.getTime() + 60 * MINUTE_MS),
+      state: 'DECLINED', closedAt: new Date(baseline.getTime() - 20 * MINUTE_MS),
+      closedBy: scope.staffId, closeReason: 'OTHER', closeText: 'Müşteri erteledi.',
+    });
+    const offerId = await insertOffer(pool, {
+      organizationId: scope.organizationId, jobCardId: job.id, assigneeUserId: scope.staffId,
+      openedBy: scope.managerId, openedAt: baseline,
+      acceptanceDueAt: new Date(baseline.getTime() + 120 * MINUTE_MS),
+      openedReason: 'REASSIGN',
+    });
+    await insertOpenedActivity(pool, {
+      organizationId: scope.organizationId, jobCardId: job.id, actorId: scope.managerId, offerId,
+      recovery: {
+        v: 1,
+        observedAt: baseline.toISOString(),
+        sources: [{ kind: 'OFFER', role: 'INTERVENED', id: sourceOfferId, state: 'DECLINED' }],
+      },
+    });
+    return { jobId: job.id, offerId, sourceOfferId };
+  }
+
+  /** An otherwise valid past-start record: `jobVersion` must be < the job's version. */
+  async function seedValidPastStartEvidence(pool: Pool, scope: Scope): Promise<{
+    jobId: string; offerId: string;
+  }> {
+    const window = futureWindow(scope);
+    const baseline = scope.baseline;
+    const job = await insertJob(pool, {
+      organizationId: scope.organizationId, type: 'SALES_MEETING', status: 'NEW',
+      assignedTo: scope.staffId, createdBy: scope.managerId, customerId: scope.customerId,
+      scheduledAt: window.scheduledAt, scheduledEndsAt: window.scheduledEndsAt,
+    });
+    await pool.query('UPDATE job_cards SET version = 3 WHERE id = $1', [job.id]);
+    const offerId = await insertOffer(pool, {
+      organizationId: scope.organizationId, jobCardId: job.id, assigneeUserId: scope.staffId,
+      openedBy: scope.managerId, openedAt: baseline,
+      acceptanceDueAt: new Date(baseline.getTime() + 120 * MINUTE_MS),
+      openedReason: 'REASSIGN',
+    });
+    await insertOpenedActivity(pool, {
+      organizationId: scope.organizationId, jobCardId: job.id, actorId: scope.managerId, offerId,
+      recovery: {
+        v: 1,
+        observedAt: baseline.toISOString(),
+        sources: [{
+          kind: 'UNACCEPTED_PAST_START', role: 'INTERVENED', jobVersion: 2,
+          previousScheduledAt: iso(baseline, -30 * MINUTE_MS),
+        }],
+      },
+    });
+    return { jobId: job.id, offerId };
+  }
+
+  /**
+   * An otherwise valid chained record (`02 §4`): the tracked offer is WITHDRAWN
+   * by a reassignment, carries one valid v1 record, and the new offer copies it
+   * one hop.
+   */
+  async function seedValidChainedEvidence(pool: Pool, scope: Scope): Promise<{
+    jobId: string; sourceOfferId: string; trackedOfferId: string; chainedOfferId: string;
+  }> {
+    const window = futureWindow(scope);
+    const baseline = scope.baseline;
+    const job = await insertJob(pool, {
+      organizationId: scope.organizationId, type: 'SALES_MEETING', status: 'NEW',
+      assignedTo: scope.staffId, createdBy: scope.managerId, customerId: scope.customerId,
+      scheduledAt: window.scheduledAt, scheduledEndsAt: window.scheduledEndsAt,
+    });
+    const sourceOfferId = await insertOffer(pool, {
+      organizationId: scope.organizationId, jobCardId: job.id, assigneeUserId: scope.staffId,
+      openedBy: scope.managerId, openedAt: new Date(baseline.getTime() - 60 * MINUTE_MS),
+      acceptanceDueAt: new Date(baseline.getTime() + 60 * MINUTE_MS),
+      state: 'DECLINED', closedAt: new Date(baseline.getTime() - 20 * MINUTE_MS),
+      closedBy: scope.staffId, closeReason: 'OTHER', closeText: 'Müşteri erteledi.',
+    });
+    const trackedOfferId = await insertOffer(pool, {
+      organizationId: scope.organizationId, jobCardId: job.id, assigneeUserId: scope.staffId,
+      openedBy: scope.managerId, openedAt: baseline,
+      acceptanceDueAt: new Date(baseline.getTime() + 60 * MINUTE_MS),
+      openedReason: 'REASSIGN', state: 'WITHDRAWN',
+      closedAt: new Date(baseline.getTime() + 30_000), closedBy: scope.managerId,
+      closeReason: 'REASSIGNED',
+    });
+    const trackedRecovery = {
+      v: 1,
+      observedAt: baseline.toISOString(),
+      sources: [{ kind: 'OFFER', role: 'INTERVENED', id: sourceOfferId, state: 'DECLINED' }],
+    };
+    await insertOpenedActivity(pool, {
+      organizationId: scope.organizationId, jobCardId: job.id, actorId: scope.managerId,
+      offerId: trackedOfferId, recovery: trackedRecovery,
+    });
+    const chainedOfferId = await insertOffer(pool, {
+      organizationId: scope.organizationId, jobCardId: job.id, assigneeUserId: scope.staffId,
+      openedBy: scope.managerId, openedAt: new Date(baseline.getTime() + MINUTE_MS),
+      acceptanceDueAt: new Date(baseline.getTime() + 120 * MINUTE_MS),
+      openedReason: 'REASSIGN',
+    });
+    await insertOpenedActivity(pool, {
+      organizationId: scope.organizationId, jobCardId: job.id, actorId: scope.managerId,
+      offerId: chainedOfferId,
+      recovery: { ...trackedRecovery, continuesOfferId: trackedOfferId },
+    });
+    return { jobId: job.id, sourceOfferId, trackedOfferId, chainedOfferId };
+  }
+
+  // ---------------------------------------------------------------------
+  // A. Malformed instants and out-of-range past-start versions
+  // ---------------------------------------------------------------------
+  it('02 §4: impossible instants and out-of-range past-start versions are UNKNOWN, never a SQL error', async () => {
+    await withSchema(async (pool) => {
+      const scope = await createScope(pool);
+      const baseline = scope.baseline;
+
+      // Regression: the shape regex accepts an impossible calendar date, so the
+      // `timestamptz` cast used to raise SQLSTATE 22008 instead of yielding
+      // UNKNOWN. The record is otherwise valid.
+      const offerRecord = await seedValidOfferEvidence(pool, scope);
+      expect(await evidenceIsValid(pool, offerRecord.offerId)).toBe(true);
+      const validObservedAt = JSON.stringify(baseline.toISOString());
+      for (const impossible of ['2026-02-30T12:00:00.000Z', '2026-99-99T99:99:99.999Z']) {
+        await setRecoveryMember(
+          pool, offerRecord.jobId, offerRecord.offerId,
+          '{recovery,observedAt}', JSON.stringify(impossible),
+        );
+        await expectUnknown(pool, offerRecord.offerId, `observedAt ${impossible}`);
+        await setRecoveryMember(
+          pool, offerRecord.jobId, offerRecord.offerId, '{recovery,observedAt}', validObservedAt,
+        );
+        expect(await evidenceIsValid(pool, offerRecord.offerId), 'restored observedAt control')
+          .toBe(true);
+      }
+
+      // The same two shapes on the past-start instant, plus a value outside the
+      // shape entirely.
+      const pastStart = await seedValidPastStartEvidence(pool, scope);
+      expect(await evidenceIsValid(pool, pastStart.offerId)).toBe(true);
+      const validPrevious = JSON.stringify(iso(baseline, -30 * MINUTE_MS));
+      for (const previous of ['2026-02-30T12:00:00.000Z', 'not-a-date']) {
+        await setRecoveryMember(
+          pool, pastStart.jobId, pastStart.offerId,
+          '{recovery,sources,0,previousScheduledAt}', JSON.stringify(previous),
+        );
+        await expectUnknown(pool, pastStart.offerId, `previousScheduledAt ${previous}`);
+        await setRecoveryMember(
+          pool, pastStart.jobId, pastStart.offerId,
+          '{recovery,sources,0,previousScheduledAt}', validPrevious,
+        );
+        expect(await evidenceIsValid(pool, pastStart.offerId), 'restored previousScheduledAt control')
+          .toBe(true);
+      }
+
+      // `jobVersion` is a positive int strictly below the job's locked version.
+      // Zero, negative, fractional, int-overflow-sized and string forms all fail
+      // closed without an `int` cast error.
+      const versionCases: Array<{ label: string; json: string }> = [
+        { label: '0', json: '0' },
+        { label: '-1', json: '-1' },
+        { label: '7.5', json: '7.5' },
+        { label: '9999999999 (int overflow)', json: '9999999999' },
+        { label: '"7" (string)', json: '"7"' },
+      ];
+      for (const entry of versionCases) {
+        await setRecoveryMember(
+          pool, pastStart.jobId, pastStart.offerId,
+          '{recovery,sources,0,jobVersion}', entry.json,
+        );
+        await expectUnknown(pool, pastStart.offerId, `past-start jobVersion ${entry.label}`);
+        await setRecoveryMember(
+          pool, pastStart.jobId, pastStart.offerId, '{recovery,sources,0,jobVersion}', '2',
+        );
+        expect(await evidenceIsValid(pool, pastStart.offerId), 'restored jobVersion control')
+          .toBe(true);
+      }
+    });
+  });
+
+  // ---------------------------------------------------------------------
+  // B. References: missing, cross-job and cross-organization
+  // ---------------------------------------------------------------------
+  it('02 §4: missing, cross-job and cross-organization source references are UNKNOWN', async () => {
+    await withSchema(async (pool) => {
+      const scope = await createScope(pool);
+      const window = futureWindow(scope);
+      const baseline = scope.baseline;
+      const otherStaffId = await insertUser(pool, scope.organizationId, 'STAFF', 'Referans yedek');
+      const otherOrganizationId = await insertOrg(pool, 'Referans yabancı kurum');
+      const foreignStaffId = await insertUser(pool, otherOrganizationId, 'STAFF', 'Yabancı personel');
+      const foreignManagerId = await insertUser(pool, otherOrganizationId, 'MANAGER', 'Yabancı müdür');
+
+      // Same organization, different job: the cited offer and the cited request
+      // are otherwise perfectly valid rows, so only the job reference rejects
+      // the citation.
+      const otherJob = await insertJob(pool, {
+        organizationId: scope.organizationId, type: 'SALES_MEETING', status: 'NEW',
+        assignedTo: otherStaffId, createdBy: scope.managerId, customerId: scope.customerId,
+        scheduledAt: window.scheduledAt, scheduledEndsAt: window.scheduledEndsAt,
+      });
+      const otherJobOfferId = await insertOffer(pool, {
+        organizationId: scope.organizationId, jobCardId: otherJob.id, assigneeUserId: otherStaffId,
+        openedBy: scope.managerId, openedAt: new Date(baseline.getTime() - 120 * MINUTE_MS),
+        acceptanceDueAt: new Date(baseline.getTime() - 60 * MINUTE_MS),
+        state: 'WITHDRAWN', closedAt: new Date(baseline.getTime() - 60 * MINUTE_MS),
+        closedBy: scope.managerId, closeReason: 'REASSIGNED',
+      });
+      const otherJobRequestId = await insertChangeRequest(pool, {
+        organizationId: scope.organizationId, jobCardId: otherJob.id, requestedBy: otherStaffId,
+        requestedAt: new Date(baseline.getTime() - 30 * MINUTE_MS),
+        state: 'CLOSED', resolution: 'RESCHEDULED', resolvedBy: scope.managerId,
+        resolvedAt: baseline,
+      });
+
+      // Another organization: the same shapes under a different tenant.
+      const foreignJob = await insertJob(pool, {
+        organizationId: otherOrganizationId, type: 'SALES_MEETING', status: 'NEW',
+        assignedTo: foreignStaffId, createdBy: foreignManagerId,
+        scheduledAt: window.scheduledAt, scheduledEndsAt: window.scheduledEndsAt,
+      });
+      const foreignOfferId = await insertOffer(pool, {
+        organizationId: otherOrganizationId, jobCardId: foreignJob.id,
+        assigneeUserId: foreignStaffId, openedBy: foreignManagerId,
+        openedAt: new Date(baseline.getTime() - 120 * MINUTE_MS),
+        acceptanceDueAt: new Date(baseline.getTime() - 60 * MINUTE_MS),
+        state: 'WITHDRAWN', closedAt: new Date(baseline.getTime() - 60 * MINUTE_MS),
+        closedBy: foreignManagerId, closeReason: 'REASSIGNED',
+      });
+      const foreignRequestId = await insertChangeRequest(pool, {
+        organizationId: otherOrganizationId, jobCardId: foreignJob.id,
+        requestedBy: foreignStaffId, requestedAt: new Date(baseline.getTime() - 30 * MINUTE_MS),
+        state: 'CLOSED', resolution: 'RESCHEDULED', resolvedBy: foreignManagerId,
+        resolvedAt: baseline,
+      });
+
+      const offerSource = (id: string) => ({
+        kind: 'OFFER', role: 'INTERVENED', id, state: 'DECLINED',
+      });
+      const resolvedSource = (id: string) => ({
+        kind: 'CHANGE_REQUEST', role: 'RESOLVED', id, resolution: 'RESCHEDULED',
+      });
+
+      const record = await seedValidOfferEvidence(pool, scope);
+      const valid = await recoveryOf(pool, record.jobId, record.offerId);
+      expect(await evidenceIsValid(pool, record.offerId)).toBe(true);
+
+      const cases: Array<{ label: string; sources: unknown[] }> = [
+        { label: 'OFFER source: no such offer', sources: [offerSource(randomUUID())] },
+        {
+          label: 'OFFER source: another job of the same organization',
+          sources: [offerSource(otherJobOfferId)],
+        },
+        {
+          label: 'CHANGE_REQUEST source: another job of the same organization',
+          sources: [resolvedSource(otherJobRequestId)],
+        },
+        {
+          label: 'CHANGE_REQUEST source: another organization',
+          sources: [resolvedSource(foreignRequestId)],
+        },
+        {
+          label: 'CHANGE_REQUEST source: no such request',
+          sources: [resolvedSource(randomUUID())],
+        },
+      ];
+      for (const entry of cases) {
+        await replaceRecovery(pool, record.jobId, record.offerId, {
+          v: 1, observedAt: baseline.toISOString(), sources: entry.sources,
+        });
+        await expectUnknown(pool, record.offerId, entry.label);
+      }
+      await replaceRecovery(pool, record.jobId, record.offerId, valid);
+      expect(await evidenceIsValid(pool, record.offerId), 'restored reference control').toBe(true);
+
+      // The same three references as a chain predecessor.
+      const chained = await seedValidChainedEvidence(pool, scope);
+      const validChain = await recoveryOf(pool, chained.jobId, chained.chainedOfferId) as
+        Record<string, unknown>;
+      expect(await evidenceIsValid(pool, chained.chainedOfferId)).toBe(true);
+      const chainCases: Array<{ label: string; continuesOfferId: string }> = [
+        { label: 'continuesOfferId: no such offer', continuesOfferId: randomUUID() },
+        {
+          label: 'continuesOfferId: another job of the same organization',
+          continuesOfferId: otherJobOfferId,
+        },
+        {
+          label: 'continuesOfferId: another organization',
+          continuesOfferId: foreignOfferId,
+        },
+      ];
+      for (const entry of chainCases) {
+        await replaceRecovery(pool, chained.jobId, chained.chainedOfferId, {
+          ...validChain, continuesOfferId: entry.continuesOfferId,
+        });
+        await expectUnknown(pool, chained.chainedOfferId, entry.label);
+      }
+      await replaceRecovery(pool, chained.jobId, chained.chainedOfferId, validChain);
+      expect(await evidenceIsValid(pool, chained.chainedOfferId), 'restored chain control')
+        .toBe(true);
+    });
+  });
+
+  // ---------------------------------------------------------------------
+  // C. continuesOfferId predecessor rules
+  // ---------------------------------------------------------------------
+  it('02 §4: a chained record fails closed when its predecessor changed or has two OPENED rows', async () => {
+    await withSchema(async (pool) => {
+      const scope = await createScope(pool);
+      const chained = await seedValidChainedEvidence(pool, scope);
+      expect(await evidenceIsValid(pool, chained.chainedOfferId)).toBe(true);
+
+      const restorePredecessor = async () => {
+        await pool.query(
+          `UPDATE job_card_assignment_offers
+              SET state = 'WITHDRAWN', close_reason = 'REASSIGNED', close_text = NULL,
+                  closed_at = $2::timestamptz, closed_by = $3::uuid
+            WHERE id = $1`,
+          [chained.trackedOfferId, iso(scope.baseline, 30_000), scope.managerId],
+        );
+      };
+
+      // A withdrawn predecessor for any reason other than a reassignment or a
+      // reschedule is not a chain link.
+      await pool.query(
+        `UPDATE job_card_assignment_offers SET close_reason = 'CANCELLED' WHERE id = $1`,
+        [chained.trackedOfferId],
+      );
+      await expectUnknown(pool, chained.chainedOfferId, 'predecessor close_reason CANCELLED');
+      await restorePredecessor();
+      expect(await evidenceIsValid(pool, chained.chainedOfferId), 'restored WITHDRAWN control')
+        .toBe(true);
+
+      // Neither is a predecessor that is no longer WITHDRAWN at all.
+      await pool.query(
+        `UPDATE job_card_assignment_offers
+            SET state = 'DECLINED', close_reason = 'OTHER', close_text = 'Müşteri erteledi.',
+                closed_at = $2::timestamptz, closed_by = $3::uuid
+          WHERE id = $1`,
+        [chained.trackedOfferId, iso(scope.baseline, 30_000), scope.staffId],
+      );
+      await expectUnknown(pool, chained.chainedOfferId, 'predecessor state DECLINED');
+      await restorePredecessor();
+      expect(await evidenceIsValid(pool, chained.chainedOfferId), 'restored WITHDRAWN control')
+        .toBe(true);
+
+      // Uniqueness is counted, never joined: a second OPENED row for the
+      // predecessor makes the chain UNKNOWN at read time.
+      await insertOpenedActivity(pool, {
+        organizationId: scope.organizationId, jobCardId: chained.jobId,
+        actorId: scope.managerId, offerId: chained.trackedOfferId,
+        recovery: await recoveryOf(pool, chained.jobId, chained.trackedOfferId),
+        createdAt: new Date(scope.baseline.getTime() + 10_000),
+      });
+      await expectUnknown(pool, chained.chainedOfferId, 'predecessor with two OPENED rows');
+      expect((await openedActivities(pool, chained.jobId))
+        .filter((row) => row.metadata?.offerId === chained.trackedOfferId)).toHaveLength(2);
+    });
+  });
+
+  // ---------------------------------------------------------------------
+  // D. A chained RESOLVED record with a different actor (03 §3a CTX-2)
+  // ---------------------------------------------------------------------
+  it('CTX-2: a chained RESOLVED record stays valid when a second manager reassigns', async () => {
+    await withSchema(async (pool) => {
+      const scope = await createScope(pool);
+      const secondManagerId = await insertUser(pool, scope.organizationId, 'ADMIN', 'İkinci yönetici');
+      const secondManager = actor(secondManagerId, scope.organizationId, 'ADMIN');
+      const firstAssignee = await insertUser(pool, scope.organizationId, 'STAFF', 'İlk personel');
+      const secondAssignee = await insertUser(pool, scope.organizationId, 'STAFF', 'İkinci personel');
+      const thirdAssignee = await insertUser(pool, scope.organizationId, 'STAFF', 'Üçüncü personel');
+      const window = futureWindow(scope);
+      const job = await insertJob(pool, {
+        organizationId: scope.organizationId, type: 'SALES_MEETING', status: 'NEW',
+        assignedTo: firstAssignee, createdBy: scope.managerId, customerId: scope.customerId,
+        scheduledAt: window.scheduledAt, scheduledEndsAt: window.scheduledEndsAt,
+      });
+      // An on-time, non-urgent OPEN offer keeps the job out of the OFFER queue,
+      // so rule 1 can only cite the request this PATCH resolves.
+      await insertOffer(pool, {
+        organizationId: scope.organizationId, jobCardId: job.id,
+        assigneeUserId: firstAssignee, openedBy: scope.managerId,
+        openedAt: new Date(scope.baseline.getTime() - 60 * MINUTE_MS),
+        acceptanceDueAt: new Date(scope.baseline.getTime() + 60 * MINUTE_MS),
+      });
+      const requestId = await insertChangeRequest(pool, {
+        organizationId: scope.organizationId, jobCardId: job.id,
+        requestedBy: firstAssignee,
+        requestedAt: new Date(scope.baseline.getTime() - 30 * MINUTE_MS),
+      });
+
+      // M1 resolves the request and reassigns: rule 1 writes RESOLVED, and
+      // `resolved_by` is M1 — the new offer's `opened_by`.
+      await scope.service.patch(scope.manager, job.id, {
+        expectedVersion: job.version,
+        assignedTo: secondAssignee,
+        scheduledAt: iso(scope.baseline, 360 * MINUTE_MS),
+        scheduledEndsAt: iso(scope.baseline, 420 * MINUTE_MS),
+        changeRequestResolution: { changeRequestId: requestId, resolution: 'RESCHEDULED' },
+      });
+      const trackedOfferId = (await latestOfferId(pool, job.id))!;
+      const tracked = await recoveryOf(pool, job.id, trackedOfferId) as Record<string, unknown>;
+      expect(tracked).toEqual({
+        v: 1,
+        observedAt: scope.baseline.toISOString(),
+        sources: [{
+          kind: 'CHANGE_REQUEST', role: 'RESOLVED', id: requestId, resolution: 'RESCHEDULED',
+        }],
+      });
+      expect(await evidenceIsValid(pool, trackedOfferId)).toBe(true);
+
+      // M2 reassigns while that offer is still OPEN, on time and not urgent: the
+      // new record continues the chain instead of re-deriving a source.
+      scope.clock.now = new Date(scope.baseline.getTime() + MINUTE_MS);
+      await scope.service.patch(secondManager, job.id, {
+        expectedVersion: await readJobVersion(pool, job.id),
+        assignedTo: thirdAssignee,
+      });
+      const chainedOfferId = (await latestOfferId(pool, job.id))!;
+      expect(chainedOfferId).not.toBe(trackedOfferId);
+      expect(await recoveryOf(pool, job.id, chainedOfferId)).toEqual({
+        v: 1,
+        continuesOfferId: trackedOfferId,
+        observedAt: tracked.observedAt,
+        sources: tracked.sources,
+      });
+
+      // The read-side RESOLVED rule would demand `resolved_by = opened_by` on an
+      // unchained record. Here they differ by construction.
+      const facts = (await pool.query<{ resolved_by: string; opened_by: string }>(
+        `SELECT r.resolved_by, o.opened_by
+           FROM job_card_change_requests r, job_card_assignment_offers o
+          WHERE r.id = $1 AND o.id = $2`,
+        [requestId, chainedOfferId],
+      )).rows[0]!;
+      expect(facts.resolved_by).toBe(scope.managerId);
+      expect(facts.opened_by).toBe(secondManagerId);
+      expect(facts.resolved_by).not.toBe(facts.opened_by);
+      expect(await evidenceIsValid(pool, chainedOfferId)).toBe(true);
+
+      // Dropping the chain turns it into an unchained RESOLVED record, which the
+      // same read must reject because the resolver is not the new offer's opener.
+      await pool.query(
+        `UPDATE job_card_activity_logs
+            SET metadata = metadata #- '{recovery,continuesOfferId}'
+          WHERE job_card_id = $1 AND event_type = 'JOB_ASSIGNMENT_OFFER_OPENED'
+            AND metadata ->> 'offerId' = $2`,
+        [job.id, chainedOfferId],
+      );
+      expect(await recoveryOf(pool, job.id, chainedOfferId))
+        .not.toHaveProperty('continuesOfferId');
+      await expectUnknown(pool, chainedOfferId, 'unchained RESOLVED with a different resolver');
+    });
+  });
+
+  // ---------------------------------------------------------------------
+  // E1. Two managers reassign one queued job with the same expectedVersion
+  // ---------------------------------------------------------------------
+  it('03 §5: two managers reassigning one queued job: exactly one wins, one VERSION_CONFLICT', async () => {
+    await withSchema(async (pool) => {
+      const scope = await createScope(pool);
+      const secondManagerId = await insertUser(pool, scope.organizationId, 'ADMIN', 'İkinci yönetici');
+      const secondManager = actor(secondManagerId, scope.organizationId, 'ADMIN');
+      const window = futureWindow(scope);
+      const job = await insertJob(pool, {
+        organizationId: scope.organizationId, type: 'SALES_MEETING', status: 'NEW',
+        assignedTo: scope.staffId, createdBy: scope.managerId, customerId: scope.customerId,
+        scheduledAt: window.scheduledAt, scheduledEndsAt: window.scheduledEndsAt,
+      });
+      // A DECLINED latest offer is the active intervention queue membership that
+      // makes the winner's new offer carry rule-1 evidence.
+      const declinedOfferId = await insertOffer(pool, {
+        organizationId: scope.organizationId, jobCardId: job.id, assigneeUserId: scope.staffId,
+        openedBy: scope.managerId, openedAt: new Date(scope.baseline.getTime() - 60 * MINUTE_MS),
+        acceptanceDueAt: new Date(scope.baseline.getTime() + 60 * MINUTE_MS),
+        state: 'DECLINED', closedAt: new Date(scope.baseline.getTime() - 20 * MINUTE_MS),
+        closedBy: scope.staffId, closeReason: 'OTHER', closeText: 'Müşteri erteledi.',
+      });
+      const targetA = await insertUser(pool, scope.organizationId, 'STAFF', 'Hedef A');
+      const targetB = await insertUser(pool, scope.organizationId, 'STAFF', 'Hedef B');
+
+      const outcomes = await Promise.allSettled([
+        scope.service.patch(scope.manager, job.id, {
+          expectedVersion: job.version, assignedTo: targetA,
+        }),
+        scope.service.patch(secondManager, job.id, {
+          expectedVersion: job.version, assignedTo: targetB,
+        }),
+      ]);
+      const fulfilled = outcomes.filter((outcome) => outcome.status === 'fulfilled');
+      const rejected = outcomes.filter((outcome) => outcome.status === 'rejected');
+      expect(fulfilled).toHaveLength(1);
+      expect(rejected).toHaveLength(1);
+      expect((rejected[0] as PromiseRejectedResult).reason)
+        .toMatchObject({ code: 'VERSION_CONFLICT', statusCode: 409 });
+
+      // Exactly one new offer and exactly one OPENED activity, carrying valid
+      // evidence for the state the locked snapshot saw.
+      const offers = (await pool.query<{ id: string }>(
+        'SELECT id FROM job_card_assignment_offers WHERE job_card_id = $1',
+        [job.id],
+      )).rows;
+      expect(offers).toHaveLength(2);
+      const newOfferId = (await latestOfferId(pool, job.id))!;
+      expect(newOfferId).not.toBe(declinedOfferId);
+      const opened = await openedActivities(pool, job.id);
+      expect(opened).toHaveLength(1);
+      expect(opened[0]!.metadata?.offerId).toBe(newOfferId);
+      expect(await recoveryOf(pool, job.id, newOfferId)).toEqual({
+        v: 1,
+        observedAt: scope.baseline.toISOString(),
+        sources: [{
+          kind: 'OFFER', role: 'INTERVENED', id: declinedOfferId, state: 'DECLINED',
+        }],
+      });
+      expect(await evidenceIsValid(pool, newOfferId)).toBe(true);
+
+      const persisted = (await pool.query<{ version: number; assigned_to: string }>(
+        'SELECT version, assigned_to FROM job_cards WHERE id = $1', [job.id],
+      )).rows[0]!;
+      expect(Number(persisted.version)).toBe(job.version + 1);
+      expect([targetA, targetB]).toContain(persisted.assigned_to);
+    });
+  });
+
+  // ---------------------------------------------------------------------
+  // E2. REOFFER while the identical request is still in flight
+  // ---------------------------------------------------------------------
+  it('03 §5: a live REOFFER claim returns ACTION_IN_PROGRESS and writes nothing', async () => {
+    await withSchema(async (pool) => {
+      const scope = await createScope(pool);
+      const window = futureWindow(scope);
+      const job = await insertJob(pool, {
+        organizationId: scope.organizationId, type: 'SALES_MEETING', status: 'NEW',
+        assignedTo: scope.staffId, createdBy: scope.managerId, customerId: scope.customerId,
+        scheduledAt: window.scheduledAt, scheduledEndsAt: window.scheduledEndsAt,
+      });
+      const overdueOfferId = await insertOffer(pool, {
+        organizationId: scope.organizationId, jobCardId: job.id, assigneeUserId: scope.staffId,
+        openedBy: scope.managerId, openedAt: new Date(scope.baseline.getTime() - 80 * MINUTE_MS),
+        acceptanceDueAt: new Date(scope.baseline.getTime() - 10 * MINUTE_MS),
+      });
+      const clientActionId = randomUUID();
+      // The committed in-flight claim `runCriticalAction` reads as `processing`.
+      await pool.query(
+        `INSERT INTO processed_actions
+           (organization_id, user_id, client_action_id, operation_key, request_hash, status)
+         VALUES ($1, $2, $3, $4, $5, 'processing')`,
+        [
+          scope.organizationId, scope.managerId, clientActionId,
+          `JOB_ASSIGNMENT_REOFFER:${job.id}`,
+          reofferAssignmentRequestHash(job.id, job.version, null),
+        ],
+      );
+      await expect(scope.service.reofferAssignment(scope.manager, job.id, {
+        clientActionId, expectedVersion: job.version,
+      })).rejects.toMatchObject({ code: 'ACTION_IN_PROGRESS', statusCode: 409 });
+
+      // The rejected request wrote no offer, no OPENED fact and no version bump.
+      expect((await pool.query('SELECT id FROM job_card_assignment_offers WHERE job_card_id = $1',
+        [job.id])).rows).toHaveLength(1);
+      expect(await openedActivities(pool, job.id)).toEqual([]);
+      expect(await readJobVersion(pool, job.id)).toBe(job.version);
+
+      // The in-flight attempt released its claim (a rolled-back attempt leaves
+      // no row); the identical request then commits exactly one evidence record.
+      await pool.query(
+        `DELETE FROM processed_actions
+          WHERE organization_id = $1 AND user_id = $2 AND client_action_id = $3`,
+        [scope.organizationId, scope.managerId, clientActionId],
+      );
+      const receipt = await scope.service.reofferAssignment(scope.manager, job.id, {
+        clientActionId, expectedVersion: job.version,
+      });
+      const replay = await scope.service.reofferAssignment(scope.manager, job.id, {
+        clientActionId, expectedVersion: job.version,
+      });
+      expect(replay).toEqual(receipt);
+
+      const opened = await openedActivities(pool, job.id);
+      expect(opened).toHaveLength(1);
+      expect(opened[0]!.metadata?.offerId).toBe(receipt.offerId);
+      expect(await recoveryOf(pool, job.id, receipt.offerId)).toEqual({
+        v: 1,
+        observedAt: scope.baseline.toISOString(),
+        sources: [{ kind: 'OFFER', role: 'INTERVENED', id: overdueOfferId, state: 'EXPIRED' }],
+      });
+      expect(await evidenceIsValid(pool, receipt.offerId)).toBe(true);
+    });
+  });
+
+  // ---------------------------------------------------------------------
+  // E3. A staff decline and a management PATCH on the same job
+  // ---------------------------------------------------------------------
+  it('03 §5: a staff decline and a stale management PATCH never both commit', async () => {
+    await withSchema(async (pool) => {
+      const scope = await createScope(pool);
+      const window = futureWindow(scope);
+      const replacementId = await insertUser(pool, scope.organizationId, 'STAFF', 'Devir yedek');
+      const job = await insertJob(pool, {
+        organizationId: scope.organizationId, type: 'SALES_MEETING', status: 'NEW',
+        assignedTo: scope.staffId, createdBy: scope.managerId, customerId: scope.customerId,
+        scheduledAt: window.scheduledAt, scheduledEndsAt: window.scheduledEndsAt,
+      });
+      const declinedOfferId = await insertOffer(pool, {
+        organizationId: scope.organizationId, jobCardId: job.id, assigneeUserId: scope.staffId,
+        openedBy: scope.managerId, openedAt: new Date(scope.baseline.getTime() - 60 * MINUTE_MS),
+        acceptanceDueAt: new Date(scope.baseline.getTime() + 60 * MINUTE_MS),
+      });
+
+      // 1. Staff answers first: the lifecycle command commits version+1.
+      const declined = await scope.service.declineAssignment(scope.staff, job.id, {
+        clientActionId: randomUUID(),
+        expectedVersion: job.version,
+        reasonCode: 'OTHER',
+        reasonText: 'Aynı saatte başka bir klinik ziyareti var.',
+      });
+      expect(declined).toMatchObject({ status: 'NEW', version: job.version + 1 });
+      expect(await readJobVersion(pool, job.id)).toBe(job.version + 1);
+
+      // 2. The stale management request loses the version fence and writes
+      //    nothing at all: no offer, no OPENED fact, no evidence.
+      await expect(scope.service.patch(scope.manager, job.id, {
+        expectedVersion: job.version,
+        assignedTo: replacementId,
+      })).rejects.toMatchObject({ code: 'VERSION_CONFLICT', statusCode: 409 });
+      expect(await openedActivities(pool, job.id)).toEqual([]);
+      expect((await pool.query('SELECT id FROM job_card_assignment_offers WHERE job_card_id = $1',
+        [job.id])).rows).toHaveLength(1);
+      expect(await readJobVersion(pool, job.id)).toBe(job.version + 1);
+
+      // 3. A current management request reads the committed DECLINED answer
+      //    under the lock and records exactly that state as its source.
+      await scope.service.patch(scope.manager, job.id, {
+        expectedVersion: job.version + 1,
+        assignedTo: replacementId,
+      });
+      const newOfferId = (await latestOfferId(pool, job.id))!;
+      expect(newOfferId).not.toBe(declinedOfferId);
+      expect(await recoveryOf(pool, job.id, newOfferId)).toEqual({
+        v: 1,
+        observedAt: scope.baseline.toISOString(),
+        sources: [{
+          kind: 'OFFER', role: 'INTERVENED', id: declinedOfferId, state: 'DECLINED',
+        }],
+      });
+      const opened = await openedActivities(pool, job.id);
+      expect(opened).toHaveLength(1);
+      expect(opened[0]!.metadata?.offerId).toBe(newOfferId);
+      expect(await evidenceIsValid(pool, newOfferId)).toBe(true);
+      // Never two OPENED facts for one offer, whatever the interleaving.
+      const perOffer = new Map<string, number>();
+      for (const row of opened) {
+        const offerId = String(row.metadata?.offerId);
+        perOffer.set(offerId, (perOffer.get(offerId) ?? 0) + 1);
+      }
+      expect([...perOffer.values()]).toEqual([1]);
+
+      // 4. The same two commands started together: the version fence still
+      //    admits exactly one, and the loser is the same 409.
+      const racedJob = await insertJob(pool, {
+        organizationId: scope.organizationId, type: 'SALES_MEETING', status: 'NEW',
+        assignedTo: scope.staffId, createdBy: scope.managerId, customerId: scope.customerId,
+        scheduledAt: iso(scope.baseline, 300 * MINUTE_MS),
+        scheduledEndsAt: iso(scope.baseline, 360 * MINUTE_MS),
+      });
+      // One shared pre-state both commands may legally act on: the offer is
+      // OPEN and answerable (so the Staff decline passes its state guard) and
+      // on-time urgent (so the management PATCH is a rule-1 intervention).
+      const racedOfferId = await insertOffer(pool, {
+        organizationId: scope.organizationId, jobCardId: racedJob.id,
+        assigneeUserId: scope.staffId, openedBy: scope.managerId,
+        openedAt: new Date(scope.baseline.getTime() - 30 * MINUTE_MS),
+        acceptanceDueAt: new Date(scope.baseline.getTime() + 30 * MINUTE_MS),
+        urgentReason: 'SHORT_NOTICE',
+      });
+      const race = await Promise.allSettled([
+        scope.service.declineAssignment(scope.staff, racedJob.id, {
+          clientActionId: randomUUID(),
+          expectedVersion: racedJob.version,
+          reasonCode: 'OTHER',
+          reasonText: 'Aynı saatte başka bir klinik ziyareti var.',
+        }),
+        scope.service.patch(scope.manager, racedJob.id, {
+          expectedVersion: racedJob.version,
+          assignedTo: replacementId,
+        }),
+      ]);
+      expect(race.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1);
+      const loser = race.find((outcome) => outcome.status === 'rejected') as PromiseRejectedResult;
+      expect(loser.reason).toMatchObject({ code: 'VERSION_CONFLICT', statusCode: 409 });
+      expect(await readJobVersion(pool, racedJob.id)).toBe(racedJob.version + 1);
+      const racedOffers = (await pool.query<{ id: string }>(
+        'SELECT id FROM job_card_assignment_offers WHERE job_card_id = $1',
+        [racedJob.id],
+      )).rows;
+      const racedOpened = await openedActivities(pool, racedJob.id);
+      if (race[1]!.status === 'fulfilled') {
+        // The manager won: one replacement offer carrying valid evidence that
+        // names the urgent offer it withdrew.
+        expect(racedOffers).toHaveLength(2);
+        expect(racedOpened).toHaveLength(1);
+        const racedNewOfferId = (await latestOfferId(pool, racedJob.id))!;
+        expect(racedOpened[0]!.metadata?.offerId).toBe(racedNewOfferId);
+        expect(await recoveryOf(pool, racedJob.id, racedNewOfferId)).toEqual({
+          v: 1,
+          observedAt: scope.baseline.toISOString(),
+          sources: [{
+            kind: 'OFFER', role: 'INTERVENED', id: racedOfferId, state: 'OPEN_URGENT',
+          }],
+        });
+        expect(await evidenceIsValid(pool, racedNewOfferId)).toBe(true);
+      } else {
+        // Staff won: the answer closed the only offer and opened nothing.
+        expect(racedOffers).toHaveLength(1);
+        expect(racedOffers[0]!.id).toBe(racedOfferId);
+        expect(racedOpened).toEqual([]);
+      }
     });
   });
 });
