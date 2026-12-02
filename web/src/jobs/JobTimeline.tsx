@@ -10,6 +10,8 @@ import { ResultState } from '../ui/antd/ResultState';
 import type { SignalGlyphName } from '../ui/signal-icons';
 import {
   assignmentOfferCloseReasonLabel,
+  assignmentSuggestedSolutionLabel,
+  changeRequestResolutionLabel,
   historicalJobStatusLabels,
   isKnownJobCardActivityEvent,
   jobActivityLabel,
@@ -71,7 +73,17 @@ const ACTIVITY_META: Record<KnownJobCardActivityEvent, ActivityVisualMeta> = {
   SALE_ITEM_REMOVED: { tone: 'neutral', icon: 'timeline-neutral' },
 };
 
-function activityPresentationMeta(eventType: string): ActivityVisualMeta {
+function activityPresentationMeta(
+  eventType: string,
+  details?: JobCardActivityDetails,
+): ActivityVisualMeta {
+  if (
+    eventType === 'JOB_CHANGE_REQUEST_RESOLVED'
+    && details?.kind === 'CHANGE_REQUEST_RESOLVED'
+    && (details.resolution === 'ACKNOWLEDGED_ONLY' || details.resolution === 'REJECTED')
+  ) {
+    return { tone: 'info', icon: 'timeline-info' };
+  }
   return isKnownJobCardActivityEvent(eventType)
     ? ACTIVITY_META[eventType]
     : { tone: 'neutral', icon: 'timeline-neutral' };
@@ -162,11 +174,15 @@ function detailText(details: JobCardActivityDetails) {
   if (details.kind === 'NOTE') return 'Not geçmişe eklendi';
   if (details.kind === 'ASSIGNMENT_DECISION') {
     // The event label already says declined/released; the detail adds the
-    // recorded reason and the Staff member's own words.
+    // recorded reason, the Staff member's own words and the typed suggestion.
     // Recorded fact, third person ("İzinli / müsait değil"), not the Staff
     // form's first-person option text.
     const reasonLabel = assignmentOfferCloseReasonLabel(details.reasonCode);
     const reasonText = details.reasonText?.trim();
+    // RESCUE-002: the suggestion is part of the answer, when one was recorded.
+    const suggestion = details.suggestedSolution
+      ? `Personelin önerisi: ${assignmentSuggestedSolutionLabel(details.suggestedSolution)}`
+      : null;
     // JOB-012: the proposed time is part of the answer, when one was asked for.
     const proposed = details.proposedScheduledAt !== null
       ? `Önerilen: ${formatInstant(details.proposedScheduledAt)}`
@@ -174,11 +190,15 @@ function detailText(details: JobCardActivityDetails) {
     return [
       reasonLabel,
       reasonText ? `“${reasonText}”` : null,
+      suggestion,
       proposed,
     ].filter(Boolean).join(' · ');
   }
   if (details.kind === 'MEETING_DETAILS') return details.changedFields
     .map((field) => meetingFieldLabels[field]).join(', ');
+  if (details.kind === 'CHANGE_REQUEST_RESOLVED') {
+    return changeRequestResolutionLabel(details.resolution);
+  }
   return '';
 }
 
@@ -202,7 +222,7 @@ function submitComparisonBadge(details: JobCardActivityDetails): ActivityTimelin
 }
 
 function presentActivity(activity: JobCardActivity): ActivityTimelineItem {
-  const meta = activityPresentationMeta(activity.eventType);
+  const meta = activityPresentationMeta(activity.eventType, activity.details);
   return {
     key: activity.id,
     action: jobActivityLabel(activity.eventType),

@@ -1,0 +1,101 @@
+{
+  "source": "fa43aae0fdf2353db13ba96ee615a5395c552017",
+  "clock": "2026-11-26T11:00:00.000Z",
+  "timezone": "Europe/Istanbul",
+  "locale": "tr-TR",
+  "role": "STAFF",
+  "reducedMotion": true,
+  "backend": "Synthetic API handlers with actual AppShell and production assets",
+  "scenario": "Meeting PATCH 409, immediate detail GET fails, manual detail GET fails then succeeds with an empty meeting time",
+  "checks": [
+    "Draft remains visible through both failures",
+    "Notice receives focus after conflict",
+    "Keyboard activates the read retry",
+    "Two manual read attempts do not add a meeting PATCH",
+    "New manual save uses version 4, a fresh action ID and meetingAt null",
+    "No horizontal document overflow",
+    "Read retry control is at least 44 by 44 CSS pixels"
+  ],
+  "zoomMethod": "320x225 CSS viewport represents 1280x900 at 400%, no native browser zoom",
+  "textMethod": "200% root font size",
+  "measurements": [
+    {
+      "width": 1440,
+      "height": 900,
+      "textScale": 1,
+      "browser": "158.0.8127.88",
+      "scroll": 1440,
+      "viewport": 1440,
+      "reloadTargetHeight": 46.546875,
+      "attemptsDuringRetry": 1,
+      "readRetries": 2,
+      "savedMeetingAt": null,
+      "savedExpectedVersion": 4
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "textScale": 1,
+      "browser": "158.0.8127.88",
+      "scroll": 390,
+      "viewport": 390,
+      "reloadTargetHeight": 46.546875,
+      "attemptsDuringRetry": 1,
+      "readRetries": 2,
+      "savedMeetingAt": null,
+      "savedExpectedVersion": 4
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "textScale": 1,
+      "browser": "158.0.8127.88",
+      "scroll": 768,
+      "viewport": 768,
+      "reloadTargetHeight": 46.546875,
+      "attemptsDuringRetry": 1,
+      "readRetries": 2,
+      "savedMeetingAt": null,
+      "savedExpectedVersion": 4
+    },
+    {
+      "width": 320,
+      "height": 800,
+      "textScale": 1,
+      "browser": "158.0.8127.88",
+      "scroll": 320,
+      "viewport": 320,
+      "reloadTargetHeight": 46.546875,
+      "attemptsDuringRetry": 1,
+      "readRetries": 2,
+      "savedMeetingAt": null,
+      "savedExpectedVersion": 4
+    },
+    {
+      "width": 1280,
+      "height": 900,
+      "textScale": 2,
+      "browser": "158.0.8127.88",
+      "scroll": 1280,
+      "viewport": 1280,
+      "reloadTargetHeight": 91.109375,
+      "attemptsDuringRetry": 1,
+      "readRetries": 2,
+      "savedMeetingAt": null,
+      "savedExpectedVersion": 4
+    },
+    {
+      "width": 320,
+      "height": 225,
+      "textScale": 1,
+      "browser": "158.0.8127.88",
+      "scroll": 320,
+      "viewport": 320,
+      "reloadTargetHeight": 46.546875,
+      "attemptsDuringRetry": 1,
+      "readRetries": 2,
+      "savedMeetingAt": null,
+      "savedExpectedVersion": 4
+    }
+  ]
+}

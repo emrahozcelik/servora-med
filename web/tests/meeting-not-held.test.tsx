@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { act } from 'react';
+import { openMeetingDrawer } from './helpers/meeting-drawer';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -58,6 +59,7 @@ describe('not-held Sales Meeting (JOB-010 release 2a)', () => {
         onSave={onSave}
       />,
     ));
+    await openMeetingDrawer(container);
   }
 
   function label() {

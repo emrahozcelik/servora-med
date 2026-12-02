@@ -1,9 +1,19 @@
 import { assigneeAtInstantSql } from './assignment-history-sql.js';
+import {
+  parseRecoveryEvidence,
+  validRecoveryEvidenceSql,
+  type RecoveryOfferSourceState,
+  type RecoverySnapshot,
+} from './intervention-recovery-evidence.js';
 import { PostgresSaleReader, type SaleReadPort } from './sale-reader.js';
 import { PostgresSaleTransaction, selectSaleSubmission, type SaleTransaction, type SaleSubmissionSnapshot } from './sale-repository.js';
 import { FREQUENCY_ENGAGEMENT_KINDS, type CustomerVisitDuplicateInput, type CustomerVisitDuplicate } from './customer-schedule.js';
 import { canonicalScheduledDurationMs } from './job-card-duration.js';
-import { findStaffOccupancyConflicts, listStaffOccupiedIntervals } from './occupancy.js';
+import {
+  findStaffOccupancyConflicts,
+  listStaffOccupiedIntervals,
+  staffOccupancyConflictExistsSql,
+} from './occupancy.js';
 import {
   ACTIVE_JOB_CARD_STATUSES,
   FOLLOW_UP_CYCLE_END_REASONS,
@@ -28,6 +38,7 @@ import {
   type JobAssignmentOfferAckCode,
   type JobAssignmentOfferOpenedReason,
   type JobAssignmentOfferState,
+  type JobAssignmentOfferSuggestedSolution,
   type JobAssignmentOfferUrgentReason,
   type JobAssignmentOfferWithdrawReasonCode,
   type JobChangeRequestReasonCode,
@@ -46,6 +57,7 @@ import {
   type UnsuccessfulVisitReasonCode,
   type ReferenceContact,
   type ReferenceCustomer,
+  type RecoveryStaffCandidate,
   type RelatedIdentity,
 } from './types.js';
 import {
@@ -995,9 +1007,15 @@ export type AssignmentOfferRecord = {
   closeText: string | null;
   /** JOB-012: the Staff proposal stored on the answer that closed it. */
   proposedScheduledAt: Date | null;
+  /** RESCUE-002: the typed solution stored on the answer that closed it. */
+  suggestedSolution: JobAssignmentOfferSuggestedSolution | null;
   /** JOB-012: the one-way management confirmation, or null. */
   proposalAcceptedAt: Date | null;
   proposalAcceptedBy: string | null;
+};
+
+export type AssignmentOfferResponseSnapshot = AssignmentOfferRecord & {
+  acceptanceOnTime: boolean;
 };
 
 /** JOB-010 release 2b: one management needs-action row with navigation context. */
@@ -1344,6 +1362,12 @@ export interface JobCardTransaction
     organizationId: string,
     jobCardId: string,
   ): Promise<AssignmentOfferRecord | null>;
+  /** JOB-010 §4: evaluate the raw deadline at the canonical reservation instant under the JobCard lock. */
+  getLatestAssignmentOfferForResponse(
+    organizationId: string,
+    jobCardId: string,
+    reservedAt: Date,
+  ): Promise<AssignmentOfferResponseSnapshot | null>;
   /** JOB-010 release 2b: durable offer row; caller holds the job lock. */
   insertAssignmentOffer(input: {
     organizationId: string;
@@ -1384,7 +1408,9 @@ export interface JobCardTransaction
     closedBy: string | null;
     closeReason: string | null;
     closeText: string | null;
-    /** JOB-012: the Staff proposal carried by the answer (schedule conflict only). */
+    /** RESCUE-002: the typed solution carried by the answer. */
+    suggestedSolution?: JobAssignmentOfferSuggestedSolution | null;
+    /** JOB-012: the Staff proposal carried by the answer (RESCHEDULE_SELF or legacy schedule conflict). */
     proposedScheduledAt?: Date | null;
   }): Promise<boolean>;
   /**
@@ -1575,6 +1601,17 @@ export interface JobCardTransaction
     jobCardId: string;
     requestTime: Date;
   }): Promise<boolean>;
+  /**
+   * RESCUE-005/C2 (`03-c2-transaction-contract.md` §2): one under-lock read of
+   * the decision instant the new offer's recovery evidence is computed from.
+   * Callers hold the JobCard row lock and must call this before the command's
+   * first mutation, with the command's own `requestTime`.
+   */
+  getRecoverySnapshot(input: {
+    organizationId: string;
+    jobCardId: string;
+    requestTime: Date;
+  }): Promise<RecoverySnapshot>;
 
   /**
    * OVR-4: one automatic delivery of a kind anchored to a canonical incident,
@@ -1736,6 +1773,22 @@ export interface JobCardRepository extends SubmissionReader, WeeklyReportReadRep
     closedCounts: JobCardBoard['closedCounts'];
   }>;
   findJobCard(organizationId: string, jobCardId: string): Promise<JobCard | null>;
+  /**
+   * RESCUE-004/B: one bounded, availability-ordered page of active assignable
+   * same-organization Staff (current assignee excluded) at the stored interval.
+   * Uses the canonical SCH-001 occupancy projection; `hasMore` comes from one
+   * extra row, so no unbounded count or preload is needed.
+   */
+  listRecoveryStaffCandidates(input: {
+    organizationId: string;
+    excludeUserId: string;
+    startsAt: string;
+    endsAt: string;
+    excludeJobCardId: string;
+    includeCalendarEvents: boolean;
+    limit: number;
+    offset: number;
+  }): Promise<{ items: RecoveryStaffCandidate[]; hasMore: boolean }>;
   findJobCardDetail(organizationId: string, jobCardId: string): Promise<PersistedJobCardDetail | null>;
   /** Advisory lock-free mirror of the transactional active child guard. */
   hasActiveFollowUpChildren(organizationId: string, sourceJobCardId: string): Promise<boolean>;
@@ -2012,6 +2065,8 @@ type JobCardDetailRow = JobCardRow & {
   assignment_offer_assignee_name: string | null;
   /** JOB-012: the pending Staff proposal and its one-way confirmation. */
   assignment_offer_proposed_scheduled_at: Date | null;
+  /** RESCUE-002: the typed solution the answer proposed. */
+  assignment_offer_suggested_solution: JobAssignmentOfferSuggestedSolution | null;
   assignment_offer_proposal_accepted_at: Date | null;
 };
 type JobCardListRow = {
@@ -2419,6 +2474,7 @@ type AssignmentOfferRow = {
   close_reason: string | null;
   close_text: string | null;
   proposed_scheduled_at: Date | null;
+  suggested_solution: JobAssignmentOfferSuggestedSolution | null;
   proposal_accepted_at: Date | null;
   proposal_accepted_by: string | null;
 };
@@ -2426,10 +2482,12 @@ type AssignmentOfferRow = {
 const ASSIGNMENT_OFFER_COLUMNS = `id, organization_id, job_card_id, assignee_user_id,
   opened_at, opened_reason, opened_by, assignment_history_id, acceptance_due_at,
   urgent_reason, ack_code, ack_text, state, closed_at, closed_by, close_reason, close_text,
-  proposed_scheduled_at, proposal_accepted_at, proposal_accepted_by`;
+  proposed_scheduled_at, suggested_solution, proposal_accepted_at, proposal_accepted_by`;
 
-const ASSIGNMENT_OFFER_SELECT = `SELECT ${ASSIGNMENT_OFFER_COLUMNS}
-  FROM job_card_assignment_offers`;
+const LATEST_ASSIGNMENT_OFFER_FROM = `FROM job_card_assignment_offers
+  WHERE organization_id = $1 AND job_card_id = $2
+  ORDER BY opened_at DESC, id DESC
+  LIMIT 1`;
 
 function mapAssignmentOffer(row: AssignmentOfferRow): AssignmentOfferRecord {
   return {
@@ -2451,6 +2509,7 @@ function mapAssignmentOffer(row: AssignmentOfferRow): AssignmentOfferRecord {
     closeReason: row.close_reason,
     closeText: row.close_text,
     proposedScheduledAt: row.proposed_scheduled_at,
+    suggestedSolution: row.suggested_solution,
     proposalAcceptedAt: row.proposal_accepted_at,
     proposalAcceptedBy: row.proposal_accepted_by,
   };
@@ -2556,6 +2615,7 @@ const JOB_CARD_DETAIL_QUERY = `SELECT j.id, j.organization_id, j.type, j.status,
        assignment_offer.close_reason AS assignment_offer_close_reason,
        assignment_offer.close_text AS assignment_offer_close_text,
        assignment_offer.proposed_scheduled_at AS assignment_offer_proposed_scheduled_at,
+       assignment_offer.suggested_solution AS assignment_offer_suggested_solution,
        assignment_offer.proposal_accepted_at AS assignment_offer_proposal_accepted_at,
        assignment_offer.assignee_user_id AS assignment_offer_assignee_user_id,
        assignment_offer.assignee_id AS assignment_offer_assignee_id,
@@ -2672,6 +2732,7 @@ LEFT JOIN LATERAL (
          offer_assignee.id AS assignee_id,
          offer_assignee.name AS assignee_name,
          o.proposed_scheduled_at,
+         o.suggested_solution,
          o.proposal_accepted_at
   FROM job_card_assignment_offers o
   JOIN users offer_assignee
@@ -2819,6 +2880,7 @@ function mapJobCardDetail(row: JobCardDetailRow): PersistedJobCardDetail {
           closeReason: row.assignment_offer_close_reason,
           closeText: row.assignment_offer_close_text,
           proposedScheduledAt: row.assignment_offer_proposed_scheduled_at,
+          suggestedSolution: row.assignment_offer_suggested_solution,
           proposalAcceptedAt: row.assignment_offer_proposal_accepted_at,
         },
   };
@@ -4066,13 +4128,23 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
     jobCardId: string,
   ): Promise<AssignmentOfferRecord | null> {
     const result = await this.client.query<AssignmentOfferRow>(
-      `${ASSIGNMENT_OFFER_SELECT}
-        WHERE organization_id = $1 AND job_card_id = $2
-        ORDER BY opened_at DESC, id DESC
-        LIMIT 1`,
+      `SELECT ${ASSIGNMENT_OFFER_COLUMNS} ${LATEST_ASSIGNMENT_OFFER_FROM}`,
       [organizationId, jobCardId],
     );
     return result.rows[0] ? mapAssignmentOffer(result.rows[0]) : null;
+  }
+
+  async getLatestAssignmentOfferForResponse(
+    organizationId: string,
+    jobCardId: string,
+    reservedAt: Date,
+  ): Promise<AssignmentOfferResponseSnapshot | null> {
+    const { rows: [offer] } = await this.client.query<AssignmentOfferRow & { acceptance_on_time: boolean }>(
+      `SELECT ${ASSIGNMENT_OFFER_COLUMNS}, $3::timestamptz < acceptance_due_at AS acceptance_on_time
+       ${LATEST_ASSIGNMENT_OFFER_FROM}`,
+      [organizationId, jobCardId, reservedAt],
+    );
+    return offer ? { ...mapAssignmentOffer(offer), acceptanceOnTime: offer.acceptance_on_time } : null;
   }
 
   async insertAssignmentOffer(input: {
@@ -4124,6 +4196,7 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
     closedBy: string | null;
     closeReason: string | null;
     closeText: string | null;
+    suggestedSolution?: JobAssignmentOfferSuggestedSolution | null;
     proposedScheduledAt?: Date | null;
   }): Promise<boolean> {
     // One-way close: the state predicate makes a stale view a no-op that the
@@ -4132,11 +4205,12 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
       `UPDATE job_card_assignment_offers
           SET state = $4, closed_at = $5, closed_by = $6,
               close_reason = $7, close_text = $8,
-              proposed_scheduled_at = $10
+              suggested_solution = $11, proposed_scheduled_at = $10
         WHERE organization_id = $1 AND job_card_id = $2 AND id = $3 AND state = $9`,
       [input.organizationId, input.jobCardId, input.offerId, input.state,
         input.closedAt, input.closedBy, input.closeReason, input.closeText,
-        input.expectedState, input.proposedScheduledAt ?? null],
+        input.expectedState, input.proposedScheduledAt ?? null,
+        input.suggestedSolution ?? null],
     );
     return (result.rowCount ?? 0) === 1;
   }
@@ -4632,6 +4706,132 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
     return result.rows[0]?.present === true;
   }
 
+  async getRecoverySnapshot(input: {
+    organizationId: string;
+    jobCardId: string;
+    requestTime: Date;
+  }): Promise<RecoverySnapshot> {
+    // RESCUE-005/C2 §2: one read, under the caller's JobCard lock, evaluated
+    // with the caller's own clock. The three queue facts reuse the exact
+    // predicates the management list renders, so write-time membership can
+    // never drift from what a manager saw. `predecessorRecovery` is only
+    // offered while the latest offer is still answerable, and only when its
+    // own OPENED activity passes the same full v1 validation the read side
+    // applies (`validRecoveryEvidenceSql`).
+    const ownership = {
+      organizationId: '$1',
+      requestTime: '$3::timestamptz',
+      job: 'rce_job',
+      latest: 'rce_latest',
+    };
+    const predecessor = `rce_latest.state = 'OPEN'
+          AND rce_latest.urgent_reason IS NULL
+          AND rce_latest.acceptance_due_at > $3::timestamptz
+          AND ${validRecoveryEvidenceSql({ offer: 'rce_latest' })}`;
+    const result = await this.client.query<{
+      job_version: number;
+      previous_scheduled_at: Date | null;
+      offer_id: string | null;
+      offer_state: JobAssignmentOfferState | null;
+      offer_close_reason: string | null;
+      offer_urgent_reason: JobAssignmentOfferUrgentReason | null;
+      offer_acceptance_due_at: Date | null;
+      // 11 §2: both are computed by the snapshot SQL with the same
+      // microsecond `$3::timestamptz` comparison the queue predicate uses.
+      offer_source_state: RecoveryOfferSourceState | null;
+      offer_answerable: boolean;
+      offer_case: boolean;
+      past_start_case: boolean;
+      open_request_id: string | null;
+      predecessor_recovery: unknown;
+    }>(
+      `WITH rce_job AS (
+         SELECT j.id, j.organization_id, j.status, j.type, j.assigned_to,
+                j.version, j.scheduled_at
+           FROM job_cards j
+          WHERE j.organization_id = $1::uuid AND j.id = $2::uuid
+       )
+       SELECT rce_job.version AS job_version,
+              rce_job.scheduled_at AS previous_scheduled_at,
+              rce_latest.id AS offer_id,
+              rce_latest.state AS offer_state,
+              rce_latest.close_reason AS offer_close_reason,
+              rce_latest.urgent_reason AS offer_urgent_reason,
+              rce_latest.acceptance_due_at AS offer_acceptance_due_at,
+              CASE
+                WHEN rce_latest.id IS NULL THEN NULL
+                WHEN rce_latest.state = 'OPEN' THEN
+                  CASE
+                    WHEN rce_latest.acceptance_due_at <= $3::timestamptz THEN 'EXPIRED'
+                    WHEN rce_latest.urgent_reason IS NOT NULL THEN 'OPEN_URGENT'
+                  END
+                WHEN rce_latest.state IN ('DECLINED', 'RELEASED', 'EXPIRED')
+                  THEN rce_latest.state
+                WHEN rce_latest.state = 'WITHDRAWN'
+                  AND rce_latest.close_reason = 'PLANNED_WINDOW_PASSED'
+                  THEN 'WITHDRAWN_PLANNED_WINDOW_PASSED'
+              END AS offer_source_state,
+              COALESCE(
+                rce_latest.state = 'OPEN'
+                AND rce_latest.acceptance_due_at > $3::timestamptz,
+                FALSE
+              ) AS offer_answerable,
+              COALESCE(${assignmentOfferNeedsActionSql(ownership)}, FALSE) AS offer_case,
+              COALESCE(${unacceptedPastStartSql(ownership)}, FALSE) AS past_start_case,
+              rce_open_request.id AS open_request_id,
+              CASE WHEN ${predecessor} THEN (
+                SELECT rce_opened.metadata -> 'recovery'
+                  FROM job_card_activity_logs rce_opened
+                 WHERE rce_opened.organization_id = rce_job.organization_id
+                   AND rce_opened.job_card_id = rce_job.id
+                   AND rce_opened.event_type = 'JOB_ASSIGNMENT_OFFER_OPENED'
+                   AND jsonb_typeof(rce_opened.metadata) = 'object'
+                   AND lower(rce_opened.metadata ->> 'offerId') = rce_latest.id::text
+              ) END AS predecessor_recovery
+         FROM rce_job
+         LEFT JOIN ${latestAssignmentOfferLateralSql({
+           job: 'rce_job',
+           latest: 'rce_latest',
+           columns: `o.id, o.organization_id, o.job_card_id, o.state, o.close_reason,
+             o.urgent_reason, o.acceptance_due_at, o.opened_at, o.opened_by, o.opened_reason`,
+         })} ON TRUE
+         LEFT JOIN LATERAL (
+           SELECT cr.id
+             FROM job_card_change_requests cr
+            WHERE cr.organization_id = rce_job.organization_id
+              AND cr.job_card_id = rce_job.id
+              AND ${openChangeRequestStateSql('cr')}
+            LIMIT 1
+         ) rce_open_request ON TRUE`,
+      [input.organizationId, input.jobCardId, input.requestTime],
+    );
+    const row = result.rows[0];
+    if (!row) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+    return {
+      requestTime: input.requestTime,
+      latestOffer: row.offer_id === null
+        || row.offer_state === null || row.offer_acceptance_due_at === null
+        ? null
+        : {
+          id: row.offer_id,
+          state: row.offer_state,
+          closeReason: row.offer_close_reason,
+          urgentReason: row.offer_urgent_reason,
+          acceptanceDueAt: row.offer_acceptance_due_at,
+          sourceState: row.offer_source_state,
+          answerable: row.offer_answerable === true,
+        },
+      offerCase: row.offer_case === true,
+      pastStartCase: row.past_start_case === true,
+      jobVersion: Number(row.job_version),
+      previousScheduledAt: row.previous_scheduled_at === null
+        ? null
+        : row.previous_scheduled_at.toISOString(),
+      openRequestId: row.open_request_id,
+      predecessorRecovery: parseRecoveryEvidence(row.predecessor_recovery),
+    };
+  }
+
   async getOverdueNotificationDelivery(input: {
     organizationId: string;
     incidentId: string;
@@ -5032,6 +5232,11 @@ function organizationTermSql(refs: { organizationId?: string; job: string }): st
   return refs.organizationId === undefined
     ? ''
     : `${refs.job}.organization_id = ${refs.organizationId}\n          AND `;
+}
+
+/** Current management-request membership. Alias is a trusted SQL identifier. */
+export function openChangeRequestStateSql(alias: string): string {
+  return `${alias}.state = 'OPEN'`;
 }
 
 /**
@@ -5658,6 +5863,58 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
        FROM job_cards WHERE organization_id = $1 AND id = $2`, [organizationId, jobCardId],
     );
     return result.rows[0] ? mapJobCard(result.rows[0]) : null;
+  }
+
+  async listRecoveryStaffCandidates(input: {
+    organizationId: string;
+    excludeUserId: string;
+    startsAt: string;
+    endsAt: string;
+    excludeJobCardId: string;
+    includeCalendarEvents: boolean;
+    limit: number;
+    offset: number;
+  }) {
+    const result = await this.pool.query<{ id: string; name: string; busy: boolean }>(
+      `SELECT u.id, u.name,
+         ${staffOccupancyConflictExistsSql({
+           organizationParam: '$1',
+           userExpression: 'u.id',
+           startsAtParam: '$3',
+           endsAtParam: '$4',
+           excludeJobCardParam: '$5',
+           excludeCalendarEventParam: null,
+           includeCalendarEventsParam: '$6',
+         })} AS busy
+       FROM users u
+       WHERE u.organization_id = $1
+         AND u.role = 'STAFF'
+         AND u.is_active = TRUE
+         AND u.id <> $2
+       /* Boolean ASC sorts AVAILABLE (false) before CALENDAR_CONFLICT (true). */
+       ORDER BY busy ASC, u.name ASC, u.id ASC
+       /* The shared page() accepts any safe integer; OFFSET must be bigint so a
+          validated offset above 2147483647 stays an empty page, not SQL 22003. */
+       LIMIT $7::int OFFSET $8::bigint`,
+      [
+        input.organizationId,
+        input.excludeUserId,
+        input.startsAt,
+        input.endsAt,
+        input.excludeJobCardId,
+        input.includeCalendarEvents,
+        input.limit + 1,
+        input.offset,
+      ],
+    );
+    return {
+      items: result.rows.slice(0, input.limit).map((row): RecoveryStaffCandidate => ({
+        id: row.id,
+        name: row.name,
+        availability: row.busy ? 'CALENDAR_CONFLICT' : 'AVAILABLE',
+      })),
+      hasMore: result.rows.length > input.limit,
+    };
   }
 
   async findJobCardDetail(organizationId: string, jobCardId: string) {
@@ -6796,8 +7053,8 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
   }): Promise<{ items: readonly OpenChangeRequestRow[]; total: number }> {
     const count = await this.pool.query<{ total: number }>(
       `SELECT COUNT(*)::int AS total
-         FROM job_card_change_requests
-        WHERE organization_id = $1 AND state = 'OPEN'`,
+         FROM job_card_change_requests cr
+        WHERE cr.organization_id = $1 AND ${openChangeRequestStateSql('cr')}`,
       [input.organizationId],
     );
     const result = await this.pool.query<{
@@ -6823,7 +7080,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
            ON c.organization_id = j.organization_id
           AND c.id = j.customer_id
         WHERE cr.organization_id = $1
-          AND cr.state = 'OPEN'
+          AND ${openChangeRequestStateSql('cr')}
         ORDER BY cr.requested_at ASC, cr.id ASC
         LIMIT $2 OFFSET $3`,
       [input.organizationId, input.limit, input.offset],

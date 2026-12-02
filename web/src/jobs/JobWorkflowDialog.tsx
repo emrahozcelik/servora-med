@@ -54,6 +54,7 @@ export function JobWorkflowDialog(props: {
   /** Locks the confirm while another dependency (the visit pair) is still loading. */
   confirmBlocked?: boolean;
   validatePrelude?: () => string | null;
+  submitDraftWarning?: string;
   /**
    * SALE-002 §8.1: pair summary rendered above the preludes for the visit
    * submit / approve / revision dialogs, and appended to the withdraw
@@ -73,8 +74,12 @@ export function JobWorkflowDialog(props: {
   assignmentReason?: {
     draft: AssignmentReasonDraft;
     inlineError: string | null;
+    /** RESCUE-002: inline error of the mandatory suggested-solution group. */
+    suggestionError: string | null;
     /** JOB-012: inline error of the proposed-time field. */
     scheduleError: string | null;
+    /** RESCUE-002: server field error of the explanation textarea. */
+    reasonTextError: string | null;
     onChange: (patch: Partial<AssignmentReasonDraft>) => void;
   };
   /**
@@ -91,7 +96,7 @@ export function JobWorkflowDialog(props: {
   const {
     dialog, pending, pendingLabel, uncertain = false, onClose, onConfirm, followUp, cancelContinuity,
     assignmentReason, revisionCorrection, returnFocusRef, restoreFocusEnabledRef,
-    pairNote, pairDetails = [], saleDelivery,
+    pairNote, pairDetails = [], saleDelivery, submitDraftWarning,
     loadingFollowUp = false, followUpLoadError = null, confirmBlocked = false, validatePrelude,
   } = props;
   const continuity = dialog.kind === 'cancel' ? cancelContinuity : undefined;
@@ -125,6 +130,7 @@ export function JobWorkflowDialog(props: {
     : undefined;
   const dialogDetails = dialog.kind === 'approve' || dialog.kind === 'submit'
     ? [
+        ...(dialog.kind === 'submit' && submitDraftWarning ? [submitDraftWarning] : []),
         ...(dialog.presentation.confirmation?.details ?? []),
         ...(deliveryCopy ? [deliveryCopy.detail] : []),
       ]
@@ -174,6 +180,7 @@ export function JobWorkflowDialog(props: {
             <AssignmentReasonSection
               draft={assignmentReason.draft}
               inlineError={assignmentReason.inlineError}
+              suggestionError={assignmentReason.suggestionError}
               scheduleError={assignmentReason.scheduleError}
               onChange={assignmentReason.onChange}
               initialFocusRef={followUpInitialFocusRef}
@@ -237,6 +244,7 @@ export function JobWorkflowDialog(props: {
       validatePrelude={validatePrelude}
       initialFocusRef={hasPreludeFocus ? followUpInitialFocusRef : undefined}
       initialFocusReady={hasPreludeFocus}
+      externalError={assignmentReason?.reasonTextError ?? null}
       returnFocusRef={returnFocusRef}
       restoreFocusEnabledRef={restoreFocusEnabledRef}
       onCancel={onClose}

@@ -4,6 +4,8 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { request as httpRequest } from 'node:http';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -19,7 +21,7 @@ const postgresBins = [process.env.JCID_POSTGRES_BIN, '/opt/homebrew/opt/postgres
 const postgresBin = postgresBins.find((p) => existsSync(`${p}/initdb`) && existsSync(`${p}/pg_ctl`));
 if (!postgresBin) throw new Error('JCID_POSTGRES_BIN or a local PostgreSQL installation is required');
 
-const evidenceDir = process.env.JCID_EVIDENCE_DIR || mkdtempSync('/private/tmp/servora-jobcard-idempotency-');
+const evidenceDir = process.env.JCID_EVIDENCE_DIR || mkdtempSync(join(tmpdir(), 'servora-jobcard-idempotency-'));
 const assertions = [];
 const screenshots = [];
 const processes = [];
@@ -84,7 +86,7 @@ async function ready(url, child) {
   throw new Error(`${url} did not become ready`);
 }
 async function startPostgres() {
-  cluster = mkdtempSync('/private/tmp/servora-jcid-postgres-');
+  cluster = mkdtempSync(join(tmpdir(), 'servora-jcid-postgres-'));
   clusterPort = await port();
   await command(`${postgresBin}/initdb`, ['-D', cluster, '--auth=trust', '--username=servora_jcid', '--encoding=UTF8', '--no-locale'], { cwd: root });
   await command(`${postgresBin}/pg_ctl`, ['-D', cluster, '-l', `${cluster}/postgres.log`, '-o', `-h 127.0.0.1 -p ${clusterPort} -F`, 'start', '-w'], { cwd: root });
@@ -157,8 +159,8 @@ async function loginBrowser(context, credentials) {
   const [name, value] = session.cookie.split('=', 2);
   await context.addCookies([{ name, value, domain: '127.0.0.1', path: '/', httpOnly: true }]);
 }
-async function api(cookie, path, body) {
-  const response = await fetch(`${serverOrigin}${path}`, { method: body ? 'POST' : 'GET', headers: { origin: webOrigin, cookie, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+async function api(cookie, path, body, method = body ? 'POST' : 'GET') {
+  const response = await fetch(`${serverOrigin}${path}`, { method, headers: { origin: webOrigin, cookie, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
   let parsed = null; try { parsed = await response.json(); } catch { /* no body */ }
   return { status: response.status, body: parsed };
 }
@@ -413,6 +415,132 @@ async function meetingCase(fixture) {
   await context.close();
 }
 
+// Targeted acceptance for the current meeting editor. A transport shim holds
+// the real initial 400, then delivers it when the browser retries the exact
+// request. The concurrent update, subsequent save and success replay hit Fastify.
+async function meetingReconciliationCase(fixture) {
+  browser ??= await chromium.launch(browserLaunchOptions);
+  const context = await browser.newContext({ baseURL: webOrigin, timezoneId: 'Europe/Istanbul', viewport: { width: 1440, height: 900 } });
+  const meetingPage = await context.newPage();
+  activePage = meetingPage;
+  const cardPath = `/api/job-cards/${fixture.meetingJob}`;
+  const detailPath = cardPath + '/meeting-details';
+  const meetingUrl = detailPath + '?includeMetContactCapability=true';
+  const requests = [];
+  let rejected;
+  let committed;
+  let loseAccess = false;
+  await meetingPage.route(url => url.pathname === cardPath, route => loseAccess
+    ? route.fulfill({ status: 404, json: { code: 'JOB_CARD_NOT_FOUND', error: 'JobCard bulunamadı.' } })
+    : route.continue());
+  await meetingPage.route(url => url.pathname === detailPath, async route => {
+    if (route.request().method() !== 'PATCH') return route.continue();
+    requests.push(route.request().postDataJSON());
+    switch (requests.length) {
+      case 1:
+        rejected = await route.fetch();
+        return route.abort('connectionfailed');
+      case 2:
+        return route.fulfill({ response: rejected });
+      case 4:
+        committed = await route.fetch();
+        return route.abort('connectionfailed');
+      case 6: {
+        const response = await route.fetch();
+        loseAccess = true;
+        return route.fulfill({ response });
+      }
+      default:
+        return route.continue();
+    }
+  });
+  await loginBrowser(context, fixture.admin);
+  await meetingPage.goto(`/jobs/${fixture.meetingJob}`);
+  const summary = meetingPage.locator('#meeting-summary');
+  async function openMeetingEditor() {
+    const entry = meetingPage.locator('.meeting-summary-header button');
+    await Promise.race([entry.waitFor(), summary.waitFor()]);
+    if (await entry.isVisible()) {
+      await summary.waitFor({ state: 'hidden' });
+      await entry.click();
+    }
+    await summary.waitFor();
+  }
+  await openMeetingEditor();
+  const outcome = meetingPage.locator('#meeting-outcome');
+  const reason = meetingPage.locator('#meeting-unsuccessful-reason');
+  const time = meetingPage.locator('#meeting-actual-at');
+  const save = meetingPage.getByRole('button', { name: 'Görüşme sonucunu kaydet', exact: true });
+  const retry = meetingPage.getByRole('button', { name: 'Özgün isteği tekrar dene', exact: true });
+  const receipt = meetingPage.getByText('Görüşme sonucu kaydedildi.', { exact: true });
+  const patchResponse = status => meetingPage.waitForResponse(response =>
+    response.request().method() === 'PATCH' && new URL(response.url()).pathname === detailPath
+    && response.status() === status);
+  const localSummary = 'Saha notu: yeniden aranmak istedi.';
+  await outcome.selectOption('FOLLOW_UP_REQUIRED');
+  await summary.fill(localSummary);
+  await save.click();
+  await retry.waitFor();
+  record('F10-REAL-VALIDATION-REJECTION',
+    rejected.status() === 400 && (await rejected.json()).code === 'VALIDATION_ERROR',
+    `first PATCH returned ${rejected.status()}`);
+
+  const { cookie } = await login(fixture.admin);
+  const authoritative = await api(cookie, meetingUrl, {
+    clientActionId: 'f10-authoritative-b', expectedVersion: 1,
+    meetingAt: '2026-11-26T09:30:00.000Z', outcome: 'NO_DECISION', meetingSummary: 'Güncel sunucu özeti.',
+  }, 'PATCH');
+  record('F10-REAL-CONCURRENT-COMMIT', authoritative.status === 200 && authoritative.body?.jobCardVersion === 2,
+    `concurrent PATCH returned ${authoritative.status}, version ${authoritative.body?.jobCardVersion}`);
+  const fresh = meetingPage.waitForResponse(async response =>
+    response.request().method() === 'GET' && new URL(response.url()).pathname === detailPath
+    && response.ok() && (await response.json()).jobCardVersion === 2);
+  await meetingPage.evaluate(() => window.dispatchEvent(new Event('online')));
+  await fresh;
+  // Let the JobDetail render and defer the received canonical snapshot before retrying.
+  await meetingPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await retry.click();
+  await retry.waitFor({ state: 'hidden' });
+  await meetingPage.locator('.meeting-details [role="alert"]').waitFor();
+  record('F10-VALIDATION-RECONCILES-WITH-DRAFT',
+    JSON.stringify(requests[0]) === JSON.stringify(requests[1])
+      && await summary.inputValue() === localSummary && await outcome.inputValue() === 'FOLLOW_UP_REQUIRED'
+      && await time.inputValue() === '2026-11-26T12:30' && await save.isEnabled(),
+    'exact original retry settled; local draft and canonical time coexist');
+  await reason.selectOption('REQUESTED_LATER');
+  let saved = patchResponse(200);
+  await save.click();
+  record('F10-REAL-CORRECTED-COMMIT', (await (await saved).json()).jobCardVersion === 3
+    && requests[2].expectedVersion === 2 && requests[2].clientActionId !== requests[0].clientActionId
+    && requests[2].meetingSummary === localSummary, 'corrected explicit PATCH committed on version 2');
+  await receipt.waitFor();
+
+  await openMeetingEditor();
+  await summary.fill('Sonraki görüşme notu.');
+  await save.click();
+  await retry.waitFor();
+  record('F10-REAL-COMMIT-WITH-LOST-RESPONSE', committed.status() === 200
+    && (await committed.json()).jobCardVersion === 4, 'commit retained despite lost HTTP response');
+  saved = patchResponse(200);
+  await retry.click();
+  const replay = await (await saved).json();
+  await receipt.waitFor();
+  record('F10-REAL-EXACT-SUCCESS-REPLAY',
+    JSON.stringify(requests[3]) === JSON.stringify(requests[4]) && replay.jobCardVersion === 4,
+    'same identity, body and expected version; no second version bump');
+
+  await openMeetingEditor();
+  await summary.fill('Erişim kaybından önceki kayıt.');
+  saved = patchResponse(200);
+  await save.click();
+  const final = await (await saved).json();
+  await meetingPage.getByText('İşlem kaydedildi. İşin güncel kaydına artık erişilemiyor.', { exact: true }).waitFor();
+  record('F10-POST-COMMIT-ACCESS-LOSS', final.jobCardVersion === 5
+    && await meetingPage.locator('.meeting-details').count() === 0,
+    'real commit followed by a simulated 404 read; stale form removed');
+  await context.close();
+}
+
 async function deliveryCase(fixture) {
   if (!browser) browser = await chromium.launch(browserLaunchOptions);
   const context = await browser.newContext({ baseURL: webOrigin, viewport: { width: 1440, height: 1000 } });
@@ -649,8 +777,12 @@ try {
     sseStack.unshift(...added);
   }
   await viteServer.listen();
-  await backendCases(fixture); await meetingCase(fixture); await browserCase(fixture);
-  await deliveryCase(fixture); await followUpCase(fixture); await noteCase(fixture); await invalidResponseCase(fixture);
+  if (process.env.JCID_CASE === 'f10') {
+    await meetingReconciliationCase(fixture);
+  } else {
+    await backendCases(fixture); await meetingCase(fixture); await browserCase(fixture);
+    await deliveryCase(fixture); await followUpCase(fixture); await noteCase(fixture); await invalidResponseCase(fixture);
+  }
 } catch (error) { failure = error; if (activePage) try { await screenshot('failure.png', activePage); } catch { /* best effort */ } }
 finally {
   if (viteServer) await viteServer.close().catch(() => {});

@@ -9,6 +9,8 @@ import { runMigrations } from '../src/db/migrate-runner.js';
 import type { AppError } from '../src/errors/index.js';
 import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
 import { JobCardService } from '../src/modules/job-cards/service.js';
+import { PostgresInterventionHistoryReader } from '../src/modules/job-cards/intervention-history-repository.js';
+import { InterventionHistoryService } from '../src/modules/job-cards/intervention-history.js';
 import type {
   AssignmentOfferDecisionInput,
   JobAssignmentOfferView,
@@ -46,6 +48,10 @@ import { MINUTE_MS, readDbBaseline } from './support/db-clock-baseline.js';
  *   11 → "11. STAFF cannot confirm and the disabled flag gates the command"
  *   12 → "12. a later Staff assignee reads the decision without the reason …"
  *   13 → "13. management may ignore the proposal and reschedule with the …"
+ *
+ * RESCUE-005/C PRE-1 (docs/backlog/2026-12-01-rescue-005c/06 §2):
+ *   tied clock      → "PRE-1. a confirmation on a tied clock …"
+ *   regressed clock → "PRE-1. a confirmation on a regressed clock …"
  *
  * This file does not pass until migration `073_assignment_offer_time_proposal`
  * and `JobCardService.acceptAssignmentProposal` are merged: the reads below
@@ -988,15 +994,21 @@ describe.skipIf(!databaseUrl)('JOB-012 — assignment time proposal', () => {
       });
       expect(acceptedOffer.closed_at).not.toBeNull();
 
-      // The contract binds accepted_at, proposal_accepted_at and the new
-      // offer's closed_at/opened_at to one request instant: the injected clock.
+      // Contract binds accepted_at (the business instant) to the injected
+      // clock; the offer-ordering instants share the 11 §3 floor:
+      // `max(requestTime, answeredOffer.closed_at, answeredOffer.opened_at + 1ms)`.
+      expect(persisted.accepted_at?.toISOString()).toBe(clock.now.toISOString());
+      const orderingInstant = new Date(Math.max(
+        clock.now.getTime(),
+        proposalOffer.closed_at!.getTime(),
+        proposalOffer.opened_at.getTime() + 1,
+      ));
       for (const instant of [
-        persisted.accepted_at,
         proposalOffer.proposal_accepted_at,
         acceptedOffer.closed_at,
         acceptedOffer.opened_at,
       ]) {
-        expect(instant?.toISOString()).toBe(clock.now.toISOString());
+        expect(instant?.toISOString()).toBe(orderingInstant.toISOString());
       }
       // OVR-2: the acceptance basis is the new, future interval, so the
       // confirmation materializes no LATE_START incident.
@@ -1476,4 +1488,129 @@ describe.skipIf(!databaseUrl)('JOB-012 — assignment time proposal', () => {
       expect(activityTypes).not.toContain('JOB_ACCEPTED');
     });
   });
+
+  // RESCUE-005/C PRE-1: the confirmation's offer-ordering instant is
+  // `max(requestTime, answeredOffer.opened_at + 1 ms)`, shared by the answered
+  // offer's `proposal_accepted_at` and the new offer's `opened_at`/`closed_at`.
+  // Business instants stay on `requestTime`.
+  const istanbulDate = (instant: Date): string => new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(instant);
+
+  for (const scenario of [
+    {
+      name: 'a tied clock',
+      offerOpenedOffsetMs: 0,
+      acceptOffsetMs: 0,
+    },
+    {
+      name: 'a regressed clock',
+      offerOpenedOffsetMs: -60 * MINUTE_MS,
+      acceptOffsetMs: -90 * MINUTE_MS,
+    },
+  ]) {
+    it(`PRE-1. a confirmation on ${scenario.name} keeps the new offer canonical and the C1 successor link`, async () => {
+      await withSchema(async (pool) => {
+        const baseline = await readDbBaseline(pool);
+        const seed = await seedOrganization(pool, `PRE-1 ${scenario.name}`);
+        const { job, offerId } = await seedOfferedJob(pool, seed, baseline, {
+          offerOpenedOffsetMs: scenario.offerOpenedOffsetMs,
+        });
+        const clock = { now: baseline };
+        const { service } = buildService(pool, clock, WINDOW_ON);
+        const commands = withProposalCommands(service);
+
+        const proposal = isoOffset(baseline, 300 * MINUTE_MS);
+        const proposalEndsAt = isoOffset(baseline, 420 * MINUTE_MS);
+        await service.declineAssignment(seed.staff, job.id, proposalDecisionInput({
+          clientActionId: randomUUID(),
+          expectedVersion: job.version,
+          reasonCode: 'SCHEDULE_CONFLICT',
+          reasonText: 'Öğleden sonra kliniğe ancak yetişebilirim.',
+          proposedScheduledAt: proposal,
+        }));
+
+        const answeredOpenedAt = new Date(baseline.getTime() + scenario.offerOpenedOffsetMs);
+        clock.now = new Date(baseline.getTime() + scenario.acceptOffsetMs);
+        const requestTime = clock.now;
+        // Precondition of the regression this test pins: the request clock does
+        // not move past the answered offer.
+        expect(requestTime.getTime()).toBeLessThanOrEqual(answeredOpenedAt.getTime());
+        // P3-01: the shared ordering instant is
+        // `max(requestTime, answeredOffer.closed_at, answeredOffer.opened_at + 1ms)`.
+        // A regressed clock leaves the staff answer (`closed_at`) later than both
+        // `requestTime` and `opened_at + 1ms`, so the confirmation may never
+        // claim the proposal was accepted before it was answered.
+        const answeredBefore = (await readOffers(pool, job.id)).find((row) => row.id === offerId)!;
+        const answeredClosedAt = answeredBefore.closed_at!;
+        const expectedAcceptedAt = new Date(Math.max(
+          requestTime.getTime(),
+          answeredClosedAt.getTime(),
+          answeredOpenedAt.getTime() + 1,
+        ));
+
+        const receipt = await commands.acceptAssignmentProposal(seed.manager, job.id, {
+          clientActionId: randomUUID(),
+          expectedVersion: job.version + 1,
+          offerId,
+        });
+
+        // The new ACCEPTED offer is the canonical latest by the shared order.
+        const { rows: [latest] } = await pool.query<{ id: string }>(
+          `SELECT id FROM job_card_assignment_offers
+            WHERE job_card_id = $1
+            ORDER BY opened_at DESC, id DESC LIMIT 1`,
+          [job.id],
+        );
+        expect(latest!.id).toBe(receipt.offerId);
+        expect(offerViewOf(await service.detail(seed.manager, job.id))).toMatchObject({
+          id: receipt.offerId, state: 'ACCEPTED',
+        });
+
+        const offers = await readOffers(pool, job.id);
+        const answered = offers.find((row) => row.id === offerId)!;
+        const confirmed = offers.find((row) => row.id === receipt.offerId)!;
+        expect(answered.opened_at.toISOString()).toBe(answeredOpenedAt.toISOString());
+        // P3-01 acceptance: the ordering instant is never earlier than the
+        // staff answer it follows.
+        expect(answered.proposal_accepted_at!.getTime())
+          .toBeGreaterThanOrEqual(answered.closed_at!.getTime());
+        for (const instant of [
+          answered.proposal_accepted_at,
+          confirmed.opened_at,
+          confirmed.closed_at,
+        ]) {
+          expect(instant?.toISOString()).toBe(expectedAcceptedAt.toISOString());
+        }
+        // C1 successor link: the ACCEPTED offer opens exactly at the answered
+        // proposal's acceptance instant.
+        expect(confirmed.opened_at.getTime()).toBe(answered.proposal_accepted_at!.getTime());
+
+        // Business instants keep the request clock and the proposed interval.
+        const persisted = await readJob(pool, job.id);
+        expect(persisted.accepted_at?.toISOString()).toBe(requestTime.toISOString());
+        expect(persisted.scheduled_at?.toISOString()).toBe(proposal);
+        expect(persisted.scheduled_ends_at?.toISOString()).toBe(proposalEndsAt);
+        const revisions = await readScheduleRevisions(pool, job.id);
+        expect(revisions.map((row) => row.source)).toEqual(['CREATE', 'RESCHEDULE']);
+        expect(revisions[1]!.scheduled_at?.toISOString()).toBe(proposal);
+
+        // C1 still verifies the successor offer of the approved proposal.
+        const evaluation = new Date(baseline.getTime() + 24 * 60 * MINUTE_MS);
+        const history = new InterventionHistoryService(
+          new PostgresInterventionHistoryReader(pool), () => evaluation,
+        );
+        const page = await history.list(seed.manager, {
+          filter: 'ASSIGNMENT_OFFER',
+          fromDate: istanbulDate(new Date(baseline.getTime() - 24 * 60 * MINUTE_MS)),
+          toDate: istanbulDate(evaluation),
+        });
+        const episode = page.items.find((item) => item.sourceId === offerId);
+        expect(episode?.managerResolution).toMatchObject({
+          kind: 'PROPOSAL_ACCEPTED',
+          successorOfferId: receipt.offerId,
+        });
+      });
+    });
+  }
 });

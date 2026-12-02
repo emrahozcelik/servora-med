@@ -1,0 +1,1200 @@
+{
+  "feature": "RESCUE-005/C4-b",
+  "source": "39ad84e1663e30cc7775fe16f4afb79fdece2f4d",
+  "gitHead": "39ad84e1663e30cc7775fe16f4afb79fdece2f4d",
+  "sourceFileHashes": {
+    "web/scripts/rescue-005b-intervention-acceptance.mjs": "528923a46d7cd9114267c34cebd658227129437c4b37fd9b791e8fa1087fe45c",
+    "web/src/App.tsx": "9c6fc031c287a9db9cce6c9c6414fbe1c2a603e032050ed5db37419f84a1823d",
+    "web/src/AppShell.tsx": "1fe476d19f177ad5e7b4b8452368d92c6ef6638f7ce805db76a5714a1b939b76",
+    "web/src/jobs/InterventionCenterPage.tsx": "b77e79699419fce825e5e5319dfd8c4b974411bc375cdb8bfcb5cde6ed1991d1",
+    "web/src/jobs/intervention-center.css": "be0a1d2e52833ae17870185b3240468c337cc9b633d7d599bb63b1b7a7dcae89",
+    "web/src/jobs/useInterventionQueue.ts": "e74f0d0aa3d8cd831027b8da44593af5d8cbf3e1c768225b1a230dd38497fa47",
+    "web/src/jobs/useInterventionFeed.ts": "1d75aa08d5160520613b5a725a5715ece4a10471804706f7724e85f3d1657f0e",
+    "web/src/jobs/intervention-queue-api.ts": "b67b28b057e6a4c2f7073ecc0b308488ac48747298d548b275a46d12fda737bb",
+    "web/scripts/rescue-005c4b-tracking-acceptance.mjs": "f30758bcd707d12d3b73efde361c73816b9b2367e3752cc3529b19d08de0fbaf",
+    "web/src/jobs/InterventionTrackingView.tsx": "c56f85936fafbf1b970b31ed0ccd7d19480d3e01b0af00c685dbdeda0d7fffdd",
+    "web/src/jobs/intervention-tracking-api.ts": "cd25520d9a14789ca7918f8c5c31ba7db800e79c125b0a9416d211547b2adc1a",
+    "web/scripts/rescue-005c4a-history-acceptance.mjs": "b5d1d89e94291ba3a12aef1f4f2a92c0f957bd97abc2b81e98b8f26771f26043",
+    "web/src/jobs/InterventionHistoryView.tsx": "a0a17dc055107f3a76dac3d3768f794bd9cc4f00a828dde82bfa9101741e911f",
+    "web/src/jobs/intervention-history-api.ts": "84685ae817b1aee282510060b34ba5b7f876bff27c1cf7cfc1faf3130e1f7a5b",
+    "web/src/jobs/useInterventionHistory.ts": "35e69d2a95d2e83afb4f5ed9654de4f2d7983819b39dfd4e95d7df35f19a13a5",
+    "web/src/jobs/intervention-return.ts": "bb8f98c832b598d57b5925db65bd539a017b2c44fb4071674c98a964829e7235",
+    "web/src/ui/antd/SettingsTabs.tsx": "97208b09b980ab4d3e9c2e42de08c52a2fa2173471d94910d16c6543905ae67a",
+    "web/src/ui/WheelDateTimeField.tsx": "34d0a6d98870e6a8d0703b8b103e4a27cd6f05aa57dac38318dcfb2bb0f69e2c",
+    "web/src/ui/wheel-picker.css": "a0209ddd537e29e9d04ccf7653c3987a434d7432b1c7433c6edd59c3174fc812",
+    "web/src/styles.css": "ad97699ebcd2f8dd0d6e2cccf387c3c190b62eea471c5ef01af477e01293ea7c"
+  },
+  "generatedAt": "2026-12-02T09:34:27.390Z",
+  "fixedClock": "2026-11-30T09:00:00.000Z",
+  "timezone": "Europe/Istanbul",
+  "runner": "web/scripts/rescue-005b-intervention-acceptance.mjs",
+  "scenario": "ready",
+  "mocked": [
+    "GET /api/auth/me (synthetic MANAGER/ADMIN/STAFF)",
+    "GET /api/job-cards/interventions and related Jobs GETs (synthetic DTOs)",
+    "local synthetic EventSource carrying canonical servora.change envelopes",
+    "C3 tracking DTOs at the API boundary"
+  ],
+  "selectorContract": {
+    "root": "[data-intervention-center=\"true\"]",
+    "card": "[data-intervention-card]",
+    "filter": "[data-intervention-filter]",
+    "phase": "[data-intervention-phase=\"active\"]",
+    "state": "[data-intervention-state]",
+    "filters": [
+      "all",
+      "appointment-risk",
+      "staff-requests",
+      "offers",
+      "unaccepted"
+    ],
+    "entryAction": "İşi incele",
+    "navigation": "Müdahale Merkezi"
+  },
+  "fixture": {
+    "jobs": 30,
+    "cases": 31,
+    "filterValues": [
+      "ALL",
+      "APPOINTMENT_RISK",
+      "CHANGE_REQUEST",
+      "ASSIGNMENT_OFFER",
+      "UNACCEPTED_PAST_START"
+    ]
+  },
+  "captures": [
+    {
+      "name": "small-mobile",
+      "width": 320,
+      "height": 800,
+      "geometry": {
+        "width": 320,
+        "font": 16,
+        "targets": [
+          {
+            "label": "Müdahale gerekenler",
+            "width": 157.71875,
+            "height": 44,
+            "x": 16,
+            "y": 134.59375
+          },
+          {
+            "label": "Yanıt beklenenler",
+            "width": 132.703125,
+            "height": 44,
+            "x": 16,
+            "y": 178.59375
+          },
+          {
+            "label": "Geçmiş",
+            "width": 61.84375,
+            "height": 44,
+            "x": 160.703125,
+            "y": 178.59375
+          },
+          {
+            "label": "İşi incele: İmplant bağlantı parçalarının teslimatı",
+            "width": 95.296875,
+            "height": 47.75,
+            "x": 29.796875,
+            "y": 844.546875
+          },
+          {
+            "label": "Daha fazla yükle",
+            "width": 149.578125,
+            "height": 47.75,
+            "x": 16,
+            "y": 920.484375
+          }
+        ]
+      },
+      "apiCalls": [
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        }
+      ],
+      "trackingReads": [
+        {
+          "cursor": null
+        }
+      ],
+      "screenshot": "screenshots/tracking-small-mobile.png"
+    },
+    {
+      "name": "standard-phone",
+      "width": 390,
+      "height": 844,
+      "geometry": {
+        "width": 390,
+        "font": 16,
+        "targets": [
+          {
+            "label": "Müdahale gerekenler",
+            "width": 157.71875,
+            "height": 44,
+            "x": 16,
+            "y": 134.59375
+          },
+          {
+            "label": "Yanıt beklenenler",
+            "width": 132.703125,
+            "height": 44,
+            "x": 185.71875,
+            "y": 134.59375
+          },
+          {
+            "label": "Geçmiş",
+            "width": 61.84375,
+            "height": 44,
+            "x": 16,
+            "y": 178.59375
+          },
+          {
+            "label": "İşi incele: İmplant bağlantı parçalarının teslimatı",
+            "width": 95.296875,
+            "height": 47.75,
+            "x": 29.796875,
+            "y": 761.640625
+          },
+          {
+            "label": "Daha fazla yükle",
+            "width": 149.578125,
+            "height": 47.75,
+            "x": 16,
+            "y": 837.578125
+          }
+        ]
+      },
+      "apiCalls": [
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        }
+      ],
+      "trackingReads": [
+        {
+          "cursor": null
+        }
+      ],
+      "screenshot": "screenshots/tracking-standard-phone.png"
+    },
+    {
+      "name": "tablet",
+      "width": 768,
+      "height": 1024,
+      "geometry": {
+        "width": 768,
+        "font": 16,
+        "targets": [
+          {
+            "label": "Müdahale gerekenler",
+            "width": 157.71875,
+            "height": 44,
+            "x": 16,
+            "y": 144.1875
+          },
+          {
+            "label": "Yanıt beklenenler",
+            "width": 132.703125,
+            "height": 44,
+            "x": 185.71875,
+            "y": 144.1875
+          },
+          {
+            "label": "Geçmiş",
+            "width": 61.84375,
+            "height": 44,
+            "x": 330.421875,
+            "y": 144.1875
+          },
+          {
+            "label": "İşi incele: İmplant bağlantı parçalarının teslimatı",
+            "width": 95.296875,
+            "height": 47.75,
+            "x": 33,
+            "y": 611.828125
+          },
+          {
+            "label": "Daha fazla yükle",
+            "width": 149.578125,
+            "height": 47.75,
+            "x": 16,
+            "y": 690.96875
+          }
+        ]
+      },
+      "apiCalls": [
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        }
+      ],
+      "trackingReads": [
+        {
+          "cursor": null
+        }
+      ],
+      "screenshot": "screenshots/tracking-tablet.png"
+    },
+    {
+      "name": "desktop",
+      "width": 1440,
+      "height": 900,
+      "geometry": {
+        "width": 1440,
+        "font": 16,
+        "targets": [
+          {
+            "label": "Müdahale gerekenler",
+            "width": 157.71875,
+            "height": 44,
+            "x": 312,
+            "y": 231.78125
+          },
+          {
+            "label": "Yanıt beklenenler",
+            "width": 132.703125,
+            "height": 44,
+            "x": 481.71875,
+            "y": 231.78125
+          },
+          {
+            "label": "Geçmiş",
+            "width": 61.84375,
+            "height": 44,
+            "x": 626.421875,
+            "y": 231.78125
+          },
+          {
+            "label": "İşi incele: İmplant bağlantı parçalarının teslimatı",
+            "width": 95.296875,
+            "height": 47.75,
+            "x": 329,
+            "y": 651.09375
+          },
+          {
+            "label": "Daha fazla yükle",
+            "width": 149.578125,
+            "height": 47.75,
+            "x": 312,
+            "y": 730.234375
+          }
+        ]
+      },
+      "apiCalls": [
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        }
+      ],
+      "trackingReads": [
+        {
+          "cursor": null
+        }
+      ],
+      "screenshot": "screenshots/tracking-desktop.png"
+    },
+    {
+      "name": "text-200",
+      "width": 390,
+      "height": 844,
+      "textScale": 200,
+      "geometry": {
+        "width": 390,
+        "font": 32,
+        "targets": [
+          {
+            "label": "Müdahale gerekenler",
+            "width": 315.421875,
+            "height": 79.78125,
+            "x": 32,
+            "y": 288.1875
+          },
+          {
+            "label": "Yanıt beklenenler",
+            "width": 265.390625,
+            "height": 79.78125,
+            "x": 32,
+            "y": 367.96875
+          },
+          {
+            "label": "Geçmiş",
+            "width": 123.6875,
+            "height": 79.78125,
+            "x": 32,
+            "y": 447.75
+          },
+          {
+            "label": "İşi incele: İmplant bağlantı parçalarının teslimatı",
+            "width": 188.578125,
+            "height": 93.5,
+            "x": 58.59375,
+            "y": 2317.4375
+          },
+          {
+            "label": "Daha fazla yükle",
+            "width": 297.15625,
+            "height": 93.5,
+            "x": 32,
+            "y": 2466.328125
+          }
+        ]
+      },
+      "apiCalls": [
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        }
+      ],
+      "trackingReads": [
+        {
+          "cursor": null
+        }
+      ],
+      "screenshot": "screenshots/tracking-text-200.png"
+    },
+    {
+      "name": "reflow-400-equivalent",
+      "width": 320,
+      "height": 225,
+      "dpr": 4,
+      "geometry": {
+        "width": 320,
+        "font": 16,
+        "targets": [
+          {
+            "label": "Müdahale gerekenler",
+            "width": 157.71875,
+            "height": 44,
+            "x": 16,
+            "y": 134.59375
+          },
+          {
+            "label": "Yanıt beklenenler",
+            "width": 132.703125,
+            "height": 44,
+            "x": 16,
+            "y": 178.59375
+          },
+          {
+            "label": "Geçmiş",
+            "width": 61.84375,
+            "height": 44,
+            "x": 160.703125,
+            "y": 178.59375
+          },
+          {
+            "label": "İşi incele: İmplant bağlantı parçalarının teslimatı",
+            "width": 95.296875,
+            "height": 47.75,
+            "x": 29.796875,
+            "y": 844.546875
+          },
+          {
+            "label": "Daha fazla yükle",
+            "width": 149.578125,
+            "height": 47.75,
+            "x": 16,
+            "y": 920.484375
+          }
+        ]
+      },
+      "apiCalls": [
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        }
+      ],
+      "trackingReads": [
+        {
+          "cursor": null
+        }
+      ],
+      "screenshot": "screenshots/tracking-reflow-400-equivalent.png"
+    },
+    {
+      "name": "reduced-motion",
+      "width": 390,
+      "height": 844,
+      "motion": "reduce",
+      "geometry": {
+        "width": 390,
+        "font": 16,
+        "targets": [
+          {
+            "label": "Müdahale gerekenler",
+            "width": 157.71875,
+            "height": 44,
+            "x": 16,
+            "y": 134.59375
+          },
+          {
+            "label": "Yanıt beklenenler",
+            "width": 132.703125,
+            "height": 44,
+            "x": 185.71875,
+            "y": 134.59375
+          },
+          {
+            "label": "Geçmiş",
+            "width": 61.84375,
+            "height": 44,
+            "x": 16,
+            "y": 178.59375
+          },
+          {
+            "label": "İşi incele: İmplant bağlantı parçalarının teslimatı",
+            "width": 95.296875,
+            "height": 47.75,
+            "x": 29.796875,
+            "y": 761.640625
+          },
+          {
+            "label": "Daha fazla yükle",
+            "width": 149.578125,
+            "height": 47.75,
+            "x": 16,
+            "y": 837.578125
+          }
+        ]
+      },
+      "apiCalls": [
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        }
+      ],
+      "trackingReads": [
+        {
+          "cursor": null
+        }
+      ],
+      "screenshot": "screenshots/tracking-reduced-motion.png"
+    }
+  ],
+  "checks": [
+    {
+      "name": "text-200 tracking action",
+      "status": "passed",
+      "screenshot": "screenshots/tracking-text-200-action.png"
+    },
+    {
+      "name": "reflow-400-equivalent tracking action",
+      "status": "passed",
+      "screenshot": "screenshots/tracking-reflow-400-equivalent-action.png"
+    },
+    {
+      "name": "Tracking loading",
+      "status": "passed",
+      "screenshot": "screenshots/tracking-loading.png"
+    },
+    {
+      "name": "Continuation error retains current rows",
+      "status": "passed",
+      "screenshot": "screenshots/tracking-append-error.png"
+    },
+    {
+      "name": "Continuation preserves server order and chain",
+      "status": "passed",
+      "screenshot": "screenshots/tracking-continuation.png"
+    },
+    {
+      "name": "Job Detail and URL-specific focus return",
+      "status": "passed"
+    },
+    {
+      "name": "Missing job focuses the empty state",
+      "status": "passed",
+      "screenshot": "screenshots/tracking-empty.png"
+    },
+    {
+      "name": "Keyboard URL navigation cancels hidden continuation",
+      "status": "passed"
+    },
+    {
+      "name": "Realtime marks current rows stale without another read",
+      "status": "passed",
+      "screenshot": "screenshots/tracking-realtime-stale.png"
+    },
+    {
+      "name": "Expired cursor requires first-page refresh",
+      "status": "passed",
+      "screenshot": "screenshots/tracking-cursor-expired.png"
+    },
+    {
+      "name": "Refresh focuses the heading or empty state when pagination ends",
+      "status": "passed"
+    },
+    {
+      "name": "First-page failure",
+      "status": "passed",
+      "screenshot": "screenshots/tracking-error.png"
+    },
+    {
+      "name": "Access loss hides the job list",
+      "status": "passed",
+      "screenshot": "screenshots/tracking-forbidden.png"
+    },
+    {
+      "name": "Tracking route interaction requests",
+      "status": "passed",
+      "apiCalls": [
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/job-cards/91000000-0000-4000-8000-000000000001",
+          "query": "?includeSubmitLocationCapability=true&includeSaleCapability=true"
+        },
+        {
+          "method": "GET",
+          "path": "/api/job-cards/91000000-0000-4000-8000-000000000001",
+          "query": "?includeSubmitLocationCapability=true&includeSaleCapability=true"
+        },
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/job-cards/interventions",
+          "query": "?filter=ALL&limit=25"
+        },
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        }
+      ],
+      "trackingReads": [
+        {
+          "cursor": null
+        },
+        {
+          "cursor": "fixture-next"
+        },
+        {
+          "cursor": "fixture-next"
+        },
+        {
+          "cursor": null
+        },
+        {
+          "cursor": null
+        },
+        {
+          "cursor": null
+        },
+        {
+          "cursor": "fixture-next"
+        },
+        {
+          "cursor": null
+        },
+        {
+          "cursor": null
+        },
+        {
+          "cursor": "fixture-next"
+        },
+        {
+          "cursor": null
+        },
+        {
+          "cursor": null
+        },
+        {
+          "cursor": "fixture-next"
+        },
+        {
+          "cursor": null
+        },
+        {
+          "cursor": null
+        },
+        {
+          "cursor": null
+        }
+      ],
+      "views": [
+        "/api/job-cards/interventions/tracking",
+        "/api/job-cards/interventions/tracking",
+        "/api/job-cards/interventions/tracking",
+        "/api/job-cards/interventions/tracking",
+        "/api/job-cards/interventions/tracking",
+        "/api/job-cards/interventions/tracking",
+        "/api/job-cards/interventions/tracking",
+        "/api/job-cards/interventions",
+        "/api/job-cards/interventions/tracking",
+        "/api/job-cards/interventions/tracking",
+        "/api/job-cards/interventions/tracking",
+        "/api/job-cards/interventions/tracking",
+        "/api/job-cards/interventions/tracking",
+        "/api/job-cards/interventions/tracking",
+        "/api/job-cards/interventions/tracking",
+        "/api/job-cards/interventions/tracking",
+        "/api/job-cards/interventions/tracking"
+      ]
+    },
+    {
+      "name": "Server deadline refreshes the selected view once",
+      "status": "passed",
+      "trackingReads": [
+        {
+          "cursor": null
+        },
+        {
+          "cursor": null
+        }
+      ],
+      "apiCalls": [
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        }
+      ]
+    },
+    {
+      "name": "Continuation leaves focus alone after the user moved it",
+      "status": "passed",
+      "trackingReads": [
+        {
+          "cursor": null
+        },
+        {
+          "cursor": "fixture-next"
+        }
+      ],
+      "apiCalls": [
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        }
+      ]
+    },
+    {
+      "name": "ADMIN direct tracking route",
+      "status": "passed",
+      "apiCalls": [
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        }
+      ],
+      "trackingReads": [
+        {
+          "cursor": null
+        }
+      ]
+    },
+    {
+      "name": "STAFF direct tracking route",
+      "status": "passed",
+      "apiCalls": [
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        }
+      ],
+      "trackingReads": []
+    }
+  ],
+  "dialogs": [],
+  "limitations": [
+    "Role checks verify UI presentation with synthetic sessions. The JOB-016 server suite verifies authorization.",
+    "400% reflow is emulated by 320×225 CSS px with deviceScaleFactor 4; it is not browser zoom.",
+    "Realtime uses a local synthetic EventSource, not a live server connection."
+  ],
+  "browser": "140.0.7339.186",
+  "jobsPanelBaseline": {
+    "screenshot": "screenshots/jobs-panel-baseline-phone.png",
+    "viewport": [
+      390,
+      844
+    ],
+    "documentWidth": 390,
+    "jobsNavigation": {
+      "label": "Aktif işler",
+      "x": 16,
+      "y": 92.984375,
+      "width": 97.15625,
+      "height": 44,
+      "bottom": 136.984375
+    },
+    "panel": {
+      "text": "Müdahale gerekenler\n9 kayıt",
+      "x": 16,
+      "y": 330.59375,
+      "width": 358,
+      "height": 62,
+      "bottom": 392.59375,
+      "disclosureOpen": false
+    },
+    "firstJob": {
+      "x": 16,
+      "y": 405.59375,
+      "width": 358,
+      "height": 337.734375,
+      "bottom": 743.328125
+    },
+    "firstScreenActions": [
+      {
+        "label": "Bildirimler",
+        "x": 332.40625,
+        "y": 8,
+        "width": 44,
+        "height": 44,
+        "bottom": 52
+      },
+      {
+        "label": "Aktif işler",
+        "x": 16,
+        "y": 92.984375,
+        "width": 97.15625,
+        "height": 44,
+        "bottom": 136.984375
+      },
+      {
+        "label": "Takip işleri",
+        "x": 120.34375,
+        "y": 92.984375,
+        "width": 105.6875,
+        "height": 44,
+        "bottom": 136.984375
+      },
+      {
+        "label": "Onay kuyruğu",
+        "x": 233.21875,
+        "y": 92.984375,
+        "width": 127.6875,
+        "height": 44,
+        "bottom": 136.984375
+      },
+      {
+        "label": "Düzeltme istenenler",
+        "x": 368.09375,
+        "y": 92.984375,
+        "width": 170.140625,
+        "height": 44,
+        "bottom": 136.984375
+      },
+      {
+        "label": "Biten işler",
+        "x": 545.421875,
+        "y": 92.984375,
+        "width": 100.046875,
+        "height": 44,
+        "bottom": 136.984375
+      },
+      {
+        "label": "Geciken",
+        "x": 652.65625,
+        "y": 92.984375,
+        "width": 85.0625,
+        "height": 44,
+        "bottom": 136.984375
+      },
+      {
+        "label": "Ara",
+        "x": 258.609375,
+        "y": 237.609375,
+        "width": 44,
+        "height": 44,
+        "bottom": 281.609375
+      },
+      {
+        "label": "Filtreler",
+        "x": 313,
+        "y": 237.609375,
+        "width": 44,
+        "height": 44,
+        "bottom": 281.609375
+      },
+      {
+        "label": "Anadolu Dental teslimat saat talebi 1",
+        "x": 56.1875,
+        "y": 412.78125,
+        "width": 257.984375,
+        "height": 44,
+        "bottom": 456.78125
+      },
+      {
+        "label": "Anadolu Dental teslimat saat talebi 2",
+        "x": 56.1875,
+        "y": 487.8125,
+        "width": 257.984375,
+        "height": 44,
+        "bottom": 531.8125
+      },
+      {
+        "label": "Anadolu Dental teslimat saat talebi 3",
+        "x": 56.1875,
+        "y": 562.84375,
+        "width": 257.984375,
+        "height": 44,
+        "bottom": 606.84375
+      },
+      {
+        "label": "Anadolu Dental ekip görevlendirmesi 1",
+        "x": 56.1875,
+        "y": 672.46875,
+        "width": 272.140625,
+        "height": 44,
+        "bottom": 716.46875
+      },
+      {
+        "label": "Anadolu Dental ekip görevlendirmesi 2",
+        "x": 56.1875,
+        "y": 747.5,
+        "width": 272.140625,
+        "height": 44,
+        "bottom": 791.5
+      },
+      {
+        "label": "Anadolu Dental ekip görevlendirmesi 3",
+        "x": 56.1875,
+        "y": 822.53125,
+        "width": 272.140625,
+        "height": 44,
+        "bottom": 866.53125
+      },
+      {
+        "label": "İmplant seti teslimatı",
+        "x": 18.390625,
+        "y": 420.59375,
+        "width": 164.078125,
+        "height": 25,
+        "bottom": 445.59375
+      },
+      {
+        "label": "İşler",
+        "x": 5.59375,
+        "y": 788.890625,
+        "width": 73.84375,
+        "height": 49.515625,
+        "bottom": 838.40625
+      },
+      {
+        "label": "Müşteriler",
+        "x": 81.828125,
+        "y": 788.890625,
+        "width": 73.84375,
+        "height": 49.515625,
+        "bottom": 838.40625
+      },
+      {
+        "label": "Yeni iş",
+        "x": 158.0625,
+        "y": 788.890625,
+        "width": 73.859375,
+        "height": 49.515625,
+        "bottom": 838.40625
+      },
+      {
+        "label": "Raporlar",
+        "x": 234.3125,
+        "y": 788.890625,
+        "width": 73.84375,
+        "height": 49.515625,
+        "bottom": 838.40625
+      },
+      {
+        "label": "Menü",
+        "x": 310.546875,
+        "y": 788.890625,
+        "width": 73.84375,
+        "height": 49.515625,
+        "bottom": 838.40625
+      }
+    ],
+    "apiCalls": [
+      {
+        "method": "GET",
+        "path": "/api/auth/me",
+        "query": ""
+      },
+      {
+        "method": "GET",
+        "path": "/api/notifications/unread-count",
+        "query": ""
+      },
+      {
+        "method": "GET",
+        "path": "/api/job-cards/change-requests/open",
+        "query": "?limit=3&offset=0"
+      },
+      {
+        "method": "GET",
+        "path": "/api/job-cards/assignment-offers/needs-action",
+        "query": "?limit=3&offset=0"
+      },
+      {
+        "method": "GET",
+        "path": "/api/job-cards/pending-acceptance/past-start",
+        "query": "?limit=3&offset=0"
+      },
+      {
+        "method": "GET",
+        "path": "/api/job-cards",
+        "query": "?offset=0&status=active&limit=25&includeSaleCapability=true"
+      },
+      {
+        "method": "GET",
+        "path": "/api/web-push/status",
+        "query": ""
+      },
+      {
+        "method": "GET",
+        "path": "/api/web-push/status",
+        "query": ""
+      }
+    ]
+  },
+  "unexpectedApiCalls": []
+}

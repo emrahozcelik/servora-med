@@ -13,6 +13,7 @@ import { isTerminalJobStatus } from '../job-cards/policy.js';
 import {
   decideAssignmentOfferOpen,
   isAssignmentOfferJobType,
+  nextAssignmentOfferOpenedAt,
 } from '../job-cards/assignment-offer-policy.js';
 import { materializeLateStartIfBreached, overdueRevisionMissingError } from '../job-cards/overdue-breach-producer.js';
 import { PostgresJobCardTransaction } from '../job-cards/repository.js';
@@ -628,6 +629,7 @@ export class PostgresStaffOffboardingService {
           await this.appendAssignmentOfferEffect(client, actor, input, {
             jobCardId: jobId,
             assigneeUserId: nextAssignee,
+            previousAssigneeUserId: previousJob.assignedTo,
             type: transferredJob.type,
             scheduledAt: transferredJob.scheduledAt,
             scheduledEndsAt: transferredJob.scheduledEndsAt,
@@ -777,13 +779,18 @@ export class PostgresStaffOffboardingService {
     offer: {
       jobCardId: string;
       assigneeUserId: string;
+      previousAssigneeUserId: string;
       type: JobCardType;
       scheduledAt: string;
       scheduledEndsAt: string | null;
     },
   ) {
-    const openedAt = this.now();
     if (offer.assigneeUserId === actor.id) return;
+    const requestTime = this.now();
+    // The locked execute plan already holds this JobCard row for the transfer.
+    const transaction = new PostgresJobCardTransaction(client);
+    const latest = await transaction.getLatestAssignmentOffer(actor.organizationId, offer.jobCardId);
+    const openedAt = nextAssignmentOfferOpenedAt(requestTime, latest?.openedAt ?? null);
     // JOB-010 §3: the planned interval is canonical when the row carries no
     // explicit end, exactly as the JobCardService producers compute it.
     const scheduledEndsAt = offer.scheduledEndsAt
@@ -799,23 +806,40 @@ export class PostgresStaffOffboardingService {
       // Unreachable for a compound producer (it never rejects); fail closed.
       throw new AppError('ASSIGNMENT_WINDOW_TOO_SHORT', 409, 'Planlanan zaman kabul için çok kısa.');
     }
-    // A live OPEN offer of the offboarded Staff member is withdrawn first.
-    const open = await client.query<{ id: string }>(
-      `UPDATE job_card_assignment_offers
-          SET state = 'WITHDRAWN', closed_at = $3, closed_by = $4,
-              close_reason = 'OFFBOARDING_TRANSFER'
+    // A legacy OPEN row can sit behind a newer closed offer. Inspect it
+    // separately so the canonical read cannot hide an ownership conflict.
+    const openOffer = (await client.query<{ id: string; assignee_user_id: string }>(
+      `SELECT id, assignee_user_id
+         FROM job_card_assignment_offers
         WHERE organization_id = $1 AND job_card_id = $2 AND state = 'OPEN'
-        RETURNING id`,
-      [actor.organizationId, offer.jobCardId, openedAt, actor.id],
-    );
-    for (const withdrawn of open.rows) {
+        FOR UPDATE`,
+      [actor.organizationId, offer.jobCardId],
+    )).rows[0];
+    if (openOffer) {
+      if (openOffer.assignee_user_id !== offer.previousAssigneeUserId) {
+        throw new AppError('VERSION_CONFLICT', 409, 'Bu işin açık atama teklifi başka bir personele ait. Devirden önce teklifi inceleyin.');
+      }
+      const withdrawn = await transaction.closeAssignmentOffer({
+        organizationId: actor.organizationId,
+        jobCardId: offer.jobCardId,
+        offerId: openOffer.id,
+        expectedState: 'OPEN',
+        state: 'WITHDRAWN',
+        closedAt: openedAt,
+        closedBy: actor.id,
+        closeReason: 'OFFBOARDING_TRANSFER',
+        closeText: null,
+      });
+      if (!withdrawn) {
+        throw new AppError('VERSION_CONFLICT', 409, 'Açık atama teklifi başka bir işlem tarafından güncellendi.');
+      }
       await this.appendAssignmentOfferFact(client, actor, input, {
         jobCardId: offer.jobCardId,
         assigneeUserId: offer.assigneeUserId,
         event: 'JOB_ASSIGNMENT_OFFER_WITHDRAWN',
-        metadata: { offerId: withdrawn.id, closeReason: 'OFFBOARDING_TRANSFER' },
+        metadata: { offerId: openOffer.id, closeReason: 'OFFBOARDING_TRANSFER' },
         at: openedAt,
-        resourceKeySuffix: `offer-withdrawn:${withdrawn.id}`,
+        resourceKeySuffix: `offer-withdrawn:${openOffer.id}`,
       });
     }
     const plannedWindowPassed = decision.kind === 'planned-window-passed';
@@ -956,23 +980,18 @@ export class PostgresStaffOffboardingService {
     replacementUserId: string,
     event: StaffOffboardingPlan['calendar'][number],
   ) {
-    const conflict = await client.query(
-      `SELECT 1
-          FROM calendar_events e
-         WHERE e.organization_id = $1 AND e.assigned_user_id = $2 AND e.status = 'ACTIVE'
-           AND e.id <> $3 AND e.starts_at < $5 AND $4 < e.ends_at
-        UNION ALL
-        SELECT 1
-          FROM job_cards j
-         WHERE j.organization_id = $1 AND j.assigned_to = $2
-           AND j.status IN ('NEW','ACCEPTED','IN_PROGRESS','WAITING_APPROVAL','REVISION_REQUESTED')
-           AND j.scheduled_at IS NOT NULL AND j.scheduled_ends_at IS NOT NULL
-           AND j.scheduled_at < ${JOB_CALENDAR_OCCUPIED_ENDS_AT_SQL}
-           AND j.scheduled_at < $5 AND $4 < ${JOB_CALENDAR_OCCUPIED_ENDS_AT_SQL}
-        LIMIT 1`,
-      [organizationId, replacementUserId, event.id, event.startsAt, event.endsAt],
-    );
-    if (conflict.rows.length > 0) {
+    // Explicit manual-event transfer preserves manual-to-manual conflict checks
+    // even when the optional Calendar UI is off; on-site job occupancy comes
+    // from the shared SCH-001 reader.
+    const conflicts = await findStaffOccupancyConflicts(client, {
+      organizationId,
+      assignedUserId: replacementUserId,
+      startsAt: event.startsAt,
+      endsAt: event.endsAt,
+      excludeCalendarEventId: event.id,
+      includeCalendarEvents: true,
+    }, 1);
+    if (conflicts.length > 0) {
       throw new AppError('CALENDAR_CONFLICT', 409, 'Seçilen replacement Staff için çakışan bir takvim sorumluluğu bulunuyor.');
     }
   }
@@ -1007,18 +1026,45 @@ export class PostgresStaffOffboardingService {
     plan: StaffOffboardingPlan,
   ) {
     const transfers = input.jobDecisions.filter((item) => item.replacementUserId);
+    const replacementRoles = new Map<string, string | null>();
     for (const transfer of transfers.sort((a, b) => a.jobCardId.localeCompare(b.jobCardId))) {
       const conversations = plan.jobConversations.filter((item) => item.jobCardId === transfer.jobCardId);
+      if (conversations.length === 0) continue;
+      let replacementRole = replacementRoles.get(transfer.replacementUserId);
+      if (replacementRole === undefined) {
+        const roleResult = await client.query<{ role: string }>(
+          `SELECT role FROM users WHERE organization_id = $1 AND id = $2`,
+          [actor.organizationId, transfer.replacementUserId],
+        );
+        replacementRole = roleResult.rows[0]?.role ?? null;
+        replacementRoles.set(transfer.replacementUserId, replacementRole);
+      }
+      const isStaffReplacement = replacementRole === 'STAFF';
       for (const conversation of conversations) {
         await client.query(
           `DELETE FROM conversation_participants WHERE conversation_id = $1 AND user_id = $2`,
           [conversation.conversationId, targetUserId],
         );
-        await client.query(
-          `INSERT INTO conversation_participants (conversation_id, user_id, organization_id)
-           VALUES ($1, $2, $3) ON CONFLICT (conversation_id, user_id) DO NOTHING`,
-          [conversation.conversationId, transfer.replacementUserId, actor.organizationId],
-        );
+        const addedUserIds: string[] = [];
+        if (isStaffReplacement) {
+          const latestMessage = await client.query<{ id: string }>(
+            `SELECT id
+               FROM messages
+              WHERE organization_id = $1 AND conversation_id = $2
+              ORDER BY created_at DESC, id DESC
+              LIMIT 1`,
+            [actor.organizationId, conversation.conversationId],
+          );
+          const latestMessageId = latestMessage.rows[0]?.id ?? null;
+          await client.query(
+            `INSERT INTO conversation_participants
+               (conversation_id, user_id, organization_id, last_read_message_id)
+             VALUES ($1, $2, $3, $4)
+             ON CONFLICT (conversation_id, user_id) DO NOTHING`,
+            [conversation.conversationId, transfer.replacementUserId, actor.organizationId, latestMessageId],
+          );
+          addedUserIds.push(transfer.replacementUserId);
+        }
         const actionId = `${input.clientActionId}:${conversation.conversationId}`;
         const activity = await client.query<{ id: string }>(
           `INSERT INTO messaging_activity_logs
@@ -1027,7 +1073,7 @@ export class PostgresStaffOffboardingService {
            ON CONFLICT (organization_id, actor_user_id, client_action_id, action) DO NOTHING
            RETURNING id`,
           [actor.organizationId, conversation.conversationId, actor.id, actionId,
-            JSON.stringify({ removedUserIds: [targetUserId], addedUserIds: [transfer.replacementUserId] })],
+            JSON.stringify({ removedUserIds: [targetUserId], addedUserIds })],
         );
         if (activity.rows[0]) {
           await acquireRealtimeOrderingLock(client, actor.organizationId);
@@ -1037,10 +1083,10 @@ export class PostgresStaffOffboardingService {
                entity_type, entity_id, actor_user_id, audience_roles, audience_user_ids,
                resource_keys, created_at)
              VALUES ($1, NULL, $2, 'conversation.participants_changed', 'conversation', $3::uuid,
-               $4, ARRAY['ADMIN','MANAGER']::VARCHAR(20)[], ARRAY[$5]::UUID[],
+               $4, ARRAY['ADMIN','MANAGER']::VARCHAR(20)[], $5::UUID[],
                ARRAY['messaging','conversation:' || $3::text], $6)`,
             [actor.organizationId, activity.rows[0].id, conversation.conversationId, actor.id,
-              transfer.replacementUserId, this.now()],
+              addedUserIds, this.now()],
           );
         }
       }

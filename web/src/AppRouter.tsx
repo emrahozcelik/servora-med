@@ -45,6 +45,10 @@ const FollowUpCreatePage = lazy(() =>
   })),
 );
 
+const InterventionCenterPage = lazy(() =>
+  import('./jobs/InterventionCenterPage').then((module) => ({ default: module.InterventionCenterPage })),
+);
+
 const CustomerListScreen = lazy(() =>
   import('./CustomerList').then((module) => ({
     default: module.CustomerListScreen,
@@ -208,6 +212,8 @@ type AppRouterProps = {
   notice: string;
   onDeliveryCreated: () => void;
   onSessionEnded: () => void;
+  /** Module endpoint answered 404 (module switched off): ask the shell to revalidate the identity once. */
+  onModuleUnavailable?: () => void;
 };
 
 function ForbiddenView() {
@@ -387,7 +393,7 @@ export function FollowUpCreateRoute({ user, navigate }: {
     onCreated={(jobCardId) => navigate(paths.job(jobCardId))} />;
 }
 
-export function AppRouter({ user, notice, onDeliveryCreated, onSessionEnded }: AppRouterProps) {
+export function AppRouter({ user, notice, onDeliveryCreated, onSessionEnded, onModuleUnavailable }: AppRouterProps) {
   const navigate = useNavigate();
   const overviewAllowed = canAccessRoute('overview', user);
   const calendarAllowed = canAccessRoute('calendar', user);
@@ -399,11 +405,11 @@ export function AppRouter({ user, notice, onDeliveryCreated, onSessionEnded }: A
         <Route path="/" element={<Navigate to={landingPath} replace />} />
         <Route path="/login" element={<Navigate to={landingPath} replace />} />
         <Route path={paths.overview} element={overviewAllowed
-          ? <OverviewPage user={user} /> : <Navigate to={paths.jobs} replace />} />
+          ? <OverviewPage user={user} onUnavailable={onModuleUnavailable} /> : <Navigate to={paths.jobs} replace />} />
         <Route path={paths.calendar} element={calendarAllowed
           ? <CalendarPage user={user} /> : <Navigate to={paths.jobs} replace />} />
         <Route path={paths.messages} element={messagingAllowed
-          ? <MessagingPage user={user} /> : <Navigate to={paths.jobs} replace />} />
+          ? <MessagingPage user={user} onUnavailable={onModuleUnavailable} /> : <Navigate to={paths.jobs} replace />} />
         <Route path={paths.docs} element={<DocumentationPage user={user} />} />
         <Route path={paths.help} element={<HelpCenterPage user={user} />} />
         <Route path={paths.settings} element={<SettingsLandingPage user={user} />} />
@@ -419,6 +425,8 @@ export function AppRouter({ user, notice, onDeliveryCreated, onSessionEnded }: A
           ? <BackupRecoveryPage /> : <ForbiddenView />} />
         <Route path={paths.jobs} element={<JobWorkspace user={user} notice={notice}
           onCommand={(intent) => navigate(paths.job(intent.jobId))} />} />
+        <Route path={paths.interventions} element={canAccessRoute('interventions', user)
+          ? <InterventionCenterPage key={`${user.organizationId}:${user.id}`} user={user} /> : <ForbiddenView />} />
         <Route path={paths.newDelivery} element={<DeliveryCreateRoute user={user}
           navigate={navigate} onDeliveryCreated={onDeliveryCreated} />} />
         <Route path={paths.newTask} element={<GeneralTaskCreateRoute user={user}

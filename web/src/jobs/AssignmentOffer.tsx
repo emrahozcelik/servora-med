@@ -7,9 +7,19 @@ import { ConfirmationAction } from '../ui/antd/ConfirmationAction';
 import { OperationalCard } from '../ui/antd/OperationalCard';
 import { ResultState } from '../ui/antd/ResultState';
 import { ServoraListPagination } from '../ui/antd/ServoraPagination';
+import { SignalGlyph } from '../ui/signal-icons';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
 import { DEFAULT_LIST_PAGE_SIZE, lastListPageOffset } from '../ui/pagination';
 import { assignmentWindowErrorMessage } from './assignment-window-errors';
+import {
+  formatProposedInterval,
+  formatRecoveryInstant,
+  hasManagementRecoveryOffer,
+  proposalAcceptErrorMessage,
+  recoveryOfferHeadline,
+} from './assignment-transfer-helpers';
+export { hasManagementRecoveryOffer };
+import type { RenderAssignmentTransfer } from './AssignmentTransferForm';
 import { PastStartAcknowledgementDrawer, isPastStartAcknowledgementRequired } from './PastStartAcknowledgementDrawer';
 import { ScheduleQuickControls } from './ScheduleQuickControls';
 import {
@@ -17,9 +27,10 @@ import {
   assignmentOfferStateLabel,
   assignmentOfferUrgentReasonLabel,
   assignmentReasonLabels,
+  assignmentSuggestedSolutionLabel,
 } from './job-labels';
 import {
-  ASSIGNMENT_REASON_CODES,
+  ASSIGNMENT_SUGGESTED_SOLUTIONS,
   acceptAssignmentProposal,
   listAssignmentOffersNeedingAction,
   pastStartAcknowledgementPayload,
@@ -29,23 +40,29 @@ import {
   type AssignmentOfferState,
   type AssignmentOfferNeedingActionItem,
   type AssignmentReasonCode,
+  type AssignmentSuggestedSolution,
   type JobCard,
   type PastStartAcknowledgement,
 } from './jobs-api';
+import {
+  describeAppointmentTimeFact,
+  describeOfferDeadlineDurationFact,
+  describeProposalTimingFact,
+  resolveJobRecoveryTiming,
+} from './manager-recovery-policy';
+
+/**
+ * RESCUE-002 display order for the Staff reason select. The vocabulary order
+ * in `jobs-api` stays append-only for the wire contract.
+ */
+const ASSIGNMENT_REASON_DISPLAY_ORDER: readonly AssignmentReasonCode[] = [
+  'SCHEDULE_CONFLICT', 'ON_LEAVE', 'OUT_OF_TOWN', 'TOO_FAR',
+  'CUSTOMER_POSTPONED', 'WRONG_PRODUCT', 'MISSING_STOCK_OR_EQUIPMENT', 'OTHER',
+];
 
 /** Offer states where management recovery is expected to open a new offer. */
 const REOFFERABLE_OFFER_STATES: readonly AssignmentOfferState[] = [
   'DECLINED', 'RELEASED', 'EXPIRED', 'WITHDRAWN',
-];
-
-/**
- * Closed offers that leave the next move with management. A planned window
- * that simply passed is the only WITHDRAWN shape the manager recovers from
- * here; every other withdrawal came from an action that already opened a
- * newer offer.
- */
-const MANAGEMENT_RECOVERY_OFFER_STATES: readonly AssignmentOfferState[] = [
-  'DECLINED', 'RELEASED', 'EXPIRED',
 ];
 
 /** Reasons where the recovery starts with a new planned time. */
@@ -64,67 +81,8 @@ function isManagementUser(user: CurrentUser): boolean {
   return user.role === 'MANAGER' || user.role === 'ADMIN';
 }
 
-function formatInstant(value: string): string {
-  return new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short' })
-    .format(new Date(value));
-}
-
-const proposalDateFormatter = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium' });
-const proposalTimeFormatter = new Intl.DateTimeFormat('tr-TR', { timeStyle: 'short' });
-
-/** JOB-012 proposal interval as `<date> <start>–<end>` (end is server-derived). */
-function formatProposedInterval(start: string, end: string | null): string {
-  const date = proposalDateFormatter.format(new Date(start));
-  const from = proposalTimeFormatter.format(new Date(start));
-  if (end === null) return `${date} ${from}`;
-  return `${date} ${from}–${proposalTimeFormatter.format(new Date(end))}`;
-}
-
-/**
- * JOB-012: a rejected proposal confirmation means the offer, the schedule or
- * the Staff calendar moved on. The explanation is Turkish and the card is
- * refreshed by the caller; unknown codes keep the server text.
- */
-function proposalAcceptErrorMessage(caught: unknown): string {
-  if (caught instanceof ApiError) {
-    switch (caught.code) {
-      case 'ASSIGNMENT_PROPOSAL_NOT_AVAILABLE':
-        return 'Personelin önerdiği zaman artık onaylanamıyor. İş güncellenmiş olabilir; en güncel durum gösteriliyor.';
-      case 'ASSIGNMENT_PROPOSAL_EXPIRED':
-        return 'Önerilen zaman geçti. Onaylanamıyor; personelden yeni bir zaman isteyin.';
-      case 'VERSION_CONFLICT':
-        return 'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.';
-      case 'CALENDAR_CONFLICT':
-        return caught.message || 'Önerilen zaman personelin takvimiyle çakışıyor.';
-      default:
-        return assignmentWindowErrorMessage(caught, 'Önerilen zaman onaylanamadı.');
-    }
-  }
-  return caught instanceof Error ? caught.message : 'Önerilen zaman onaylanamadı.';
-}
-
-function isManagementRecoveryOffer(job: JobCard, offer: AssignmentOffer): boolean {
-  if (job.status !== 'NEW') return false;
-  if (MANAGEMENT_RECOVERY_OFFER_STATES.includes(offer.state)) return true;
-  return offer.state === 'WITHDRAWN' && offer.closeReason === 'PLANNED_WINDOW_PASSED';
-}
-
-/** The state headline a management viewer reads first. */
-function recoveryHeadline(offer: AssignmentOffer): string {
-  switch (offer.state) {
-    case 'DECLINED':
-      return `${offer.assignee.name} görevi reddetti`;
-    case 'RELEASED':
-      return `${offer.assignee.name} görevi geri bıraktı`;
-    case 'EXPIRED':
-      return `${offer.assignee.name} teklifi süresinde yanıtlamadı`;
-    case 'WITHDRAWN':
-      return 'Planlanan zaman geçti';
-    case 'OPEN':
-    case 'ACCEPTED':
-      return assignmentOfferStateLabel(offer.state);
-  }
-}
+const formatInstant = formatRecoveryInstant;
+const recoveryHeadline = recoveryOfferHeadline;
 
 /** Moves the reader to the existing planned-time editor; no new route. */
 export const SCHEDULE_EDITOR_OPEN_EVENT = 'servora:schedule-editor-open';
@@ -145,33 +103,43 @@ export function focusScheduleEditor(): void {
 export type AssignmentReasonDraft = {
   code: AssignmentReasonCode | '';
   /**
-   * JOB-012: device-local proposed time, required only for
-   * `SCHEDULE_CONFLICT`. Converted with `localDateTimeToIso` on submit.
+   * RESCUE-002: mandatory typed solution. `RESCHEDULE_SELF` is the only value
+   * that carries a proposed time.
+   */
+  suggestedSolution: AssignmentSuggestedSolution | null;
+  /**
+   * JOB-012 / RESCUE-002: device-local proposed time, required only for
+   * `RESCHEDULE_SELF`. Converted with `localDateTimeToIso` on submit.
    */
   proposedScheduledLocal: string;
 };
 
 export const EMPTY_ASSIGNMENT_REASON: AssignmentReasonDraft = {
   code: '',
+  suggestedSolution: null,
   proposedScheduledLocal: '',
 };
 
 export function AssignmentReasonSection({
   draft,
   inlineError,
+  suggestionError,
   scheduleError,
   onChange,
   initialFocusRef,
 }: {
   draft: AssignmentReasonDraft;
   inlineError: string | null;
+  /** RESCUE-002: inline error of the mandatory suggested-solution group. */
+  suggestionError: string | null;
   /** JOB-012: inline error of the proposed-time field, if any. */
   scheduleError: string | null;
   onChange: (patch: Partial<AssignmentReasonDraft>) => void;
   initialFocusRef?: RefObject<HTMLElement | null>;
 }) {
+  const proposedTimeVisible = draft.suggestedSolution === 'RESCHEDULE_SELF';
   return (
-    <fieldset className="assignment-reason-section" aria-describedby={inlineError ? 'assignment-reason-error' : undefined}>
+    <fieldset className="assignment-reason-section">
       <legend className="sr-only">Atama yanıt nedeni</legend>
       <div className="field-group">
         <label htmlFor="assignment-reason-code">Neden</label>
@@ -182,18 +150,67 @@ export function AssignmentReasonSection({
           id="assignment-reason-code"
           required
           value={draft.code}
+          aria-invalid={inlineError ? true : false}
+          aria-describedby={[
+            'assignment-reason-help',
+            inlineError ? 'assignment-reason-error' : null,
+          ].filter(Boolean).join(' ')}
           onChange={(event) => onChange({ code: event.target.value as AssignmentReasonCode | '' })}
         >
           <option value="">Neden seçin</option>
-          {ASSIGNMENT_REASON_CODES.map((code) => (
+          {ASSIGNMENT_REASON_DISPLAY_ORDER.map((code) => (
             <option key={code} value={code}>{assignmentReasonLabels[code]}</option>
           ))}
         </select>
-        <p className="form-help">
-          Açıklamayı aşağıdaki alana yazın. Neden ve açıklama yöneticiye iletilir ve iş geçmişinde saklanır.
+        <p className="form-help" id="assignment-reason-help">
+          Neden, çözüm önerisi ve açıklama yöneticiye iletilir ve iş geçmişinde saklanır.
         </p>
+        {inlineError && (
+          <p id="assignment-reason-error" className="field-error" role="alert">{inlineError}</p>
+        )}
       </div>
-      {draft.code === 'SCHEDULE_CONFLICT' && (
+      <div
+        className="assignment-suggestion-block"
+        data-invalid={suggestionError ? 'true' : undefined}
+      >
+        <fieldset
+          className="assignment-suggestion-section"
+          aria-describedby={[
+            'assignment-suggested-solution-help',
+            suggestionError ? 'assignment-suggested-solution-error' : null,
+          ].filter(Boolean).join(' ')}
+        >
+          <legend>Çözüm öneriniz</legend>
+          <p className="form-help" id="assignment-suggested-solution-help">
+            Yönetici bu öneriyi dikkate alır; iş üzerinde tek başına değişiklik yapmaz.
+          </p>
+          <div
+            className="assignment-suggestion-choices"
+            data-invalid={suggestionError ? 'true' : undefined}
+          >
+            {ASSIGNMENT_SUGGESTED_SOLUTIONS.map((code) => (
+              <label className="assignment-suggestion-choice" key={code}>
+                <input
+                  type="radio"
+                  name="assignment-suggested-solution"
+                  value={code}
+                  checked={draft.suggestedSolution === code}
+                  required
+                  aria-invalid={suggestionError ? true : false}
+                  onChange={() => onChange({ suggestedSolution: code })}
+                />
+                <span>{assignmentSuggestedSolutionLabel(code)}</span>
+              </label>
+            ))}
+          </div>
+          {suggestionError && (
+            <p id="assignment-suggested-solution-error" className="field-error" role="alert">
+              {suggestionError}
+            </p>
+          )}
+        </fieldset>
+      </div>
+      {proposedTimeVisible && (
         <div className="field-group" data-assignment-proposal-field="true">
           <WheelDateTimeField
             mode="datetime"
@@ -221,7 +238,6 @@ export function AssignmentReasonSection({
           )}
         </div>
       )}
-      {inlineError && <p id="assignment-reason-error" className="field-error" role="alert">{inlineError}</p>}
     </fieldset>
   );
 }
@@ -235,12 +251,23 @@ export function AssignmentReasonSection({
  * clock except to hide a confirm control for an already-passed proposal.
  */
 export function AssignmentOfferSection({
-  job, user, disabled = false, onChanged, onReassign, canSetNewTime = true,
+  job, user, disabled = false, onChanged, onCommitted, onActionStart, onRefresh, onReassign, canSetNewTime = true,
+  renderTransferAction,
 }: {
   job: JobCard;
   user: CurrentUser;
   disabled?: boolean;
   onChanged?: () => void;
+  /**
+   * UI-FEEDBACK/B: the page owns the committed receipt so it survives this
+   * section unmounting. When provided, this section never renders its own
+   * success status line.
+   */
+  onCommitted?: (receipt: string) => Promise<void>;
+  /** Clears the previous page receipt when a new decision starts. */
+  onActionStart?: () => void;
+  /** Serialized canonical reload after a failed or conflicting decision. */
+  onRefresh?: () => Promise<unknown>;
   /**
    * Opens the existing record-edit reassignment form. Purpose-bound so this
    * guidance never grows a second assignee form of its own.
@@ -248,6 +275,7 @@ export function AssignmentOfferSection({
   onReassign?: (trigger: HTMLButtonElement) => void;
   /** False when this viewer has no planned-time editor on the page. */
   canSetNewTime?: boolean;
+  renderTransferAction?: RenderAssignmentTransfer;
 }) {
   const offer = job.assignmentOffer ?? null;
   const [pending, setPending] = useState(false);
@@ -265,9 +293,16 @@ export function AssignmentOfferSection({
   const [proposalDoneOfferIds, setProposalDoneOfferIds] = useState<readonly string[]>([]);
   const reofferTriggerRef = useRef<HTMLButtonElement>(null);
   const proposalTriggerRef = useRef<HTMLButtonElement>(null);
+  // A conflict refresh replaces the job version; the rejection copy is still
+  // the answer to the decision the manager just made, so it must survive it.
+  const preserveErrorOnVersionChange = useRef(false);
+  const lastJobId = useRef(job.id);
 
   useEffect(() => {
-    setError('');
+    const sameJob = lastJobId.current === job.id;
+    lastJobId.current = job.id;
+    if (!sameJob || !preserveErrorOnVersionChange.current) setError('');
+    preserveErrorOnVersionChange.current = false;
     setDone(false);
     setAckOpen(false);
     setAckError('');
@@ -290,7 +325,7 @@ export function AssignmentOfferSection({
     && REOFFERABLE_OFFER_STATES.includes(offer.state);
   // A declined/released/expired offer with a NEW job leaves recovery to
   // management: the bare state row alone never says what to do next.
-  const recovery = management && isManagementRecoveryOffer(job, offer);
+  const recovery = management && hasManagementRecoveryOffer(job);
   const closeReasonLabel = assignmentOfferCloseReasonLabel(offer.closeReason);
   const newTimeFirst = offer.state === 'EXPIRED'
     || (offer.closeReason !== null && NEW_TIME_FIRST_CLOSE_REASONS.includes(offer.closeReason));
@@ -304,20 +339,23 @@ export function AssignmentOfferSection({
     ? [newTimeAction, reassignAction]
     : [reassignAction, newTimeAction]).filter((action): action is RecoveryAction => action !== null);
   /**
-   * JOB-012: the latest closed offer carries a Staff time proposal that
-   * management has not answered yet. The browser clock only decides whether
-   * the confirm control is still offered; the server re-checks the start.
+   * JOB-012 / RESCUE-004/D1: the latest closed offer carries a Staff time
+   * proposal that management has not answered yet. Proposal validity and
+   * appointment boundary facts come from the shared server-timing policy
+   * (`resolveJobRecoveryTiming`), never from browser `Date.now()`.
    */
+  const timing = resolveJobRecoveryTiming(job);
+  const appointmentFact = recovery
+    ? describeAppointmentTimeFact(timing, job.type === 'GENERAL_TASK' ? 'planned' : 'appointment')
+    : null;
+  const proposalFact = recovery ? describeProposalTimingFact(timing.proposalStatus, 'offer') : null;
+  const offerDeadlineFact = describeOfferDeadlineDurationFact(timing);
   const proposedAt = offer.proposedScheduledAt;
-  const pendingProposal = recovery
-    && proposedAt !== null
-    && offer.proposalAcceptedAt === null;
-  const proposalStartPassed = pendingProposal && proposedAt !== null
-    && Date.parse(proposedAt) <= Date.now();
+  const pendingProposal = timing.hasPendingProposal && proposedAt !== null && proposalFact !== null;
   const proposalIntervalText = pendingProposal && proposedAt !== null
     ? formatProposedInterval(proposedAt, offer.proposedScheduledEndsAt)
     : null;
-  const proposalPrimary = proposalIntervalText !== null && !proposalStartPassed;
+  const proposalPrimary = proposalIntervalText !== null && timing.proposalStatus === 'VALID';
   const reofferButton = canReoffer ? (
     <button
       ref={reofferTriggerRef}
@@ -331,9 +369,31 @@ export function AssignmentOfferSection({
       {pending && !ackOpen ? 'Kaydediliyor…' : 'Aynı zamanla yeniden teklif et'}
     </button>
   ) : null;
+  // RESCUE-002: the recorded suggestion is a fact row next to the proposed
+  // time, including a cancelled job where the recovery box does not render.
+  const suggestedSolutionRow = management && offer.suggestedSolution != null ? (
+    <div>
+      <dt>Personelin önerisi</dt>
+      <dd data-assignment-offer-suggested-solution={offer.suggestedSolution}>
+        {assignmentSuggestedSolutionLabel(offer.suggestedSolution)}
+      </dd>
+    </div>
+  ) : null;
+
+  async function refreshAfterFailure(allowChangedFallback = true) {
+    if (onRefresh !== undefined) {
+      preserveErrorOnVersionChange.current = true;
+      await onRefresh();
+      return;
+    }
+    // Legacy callers keep their pre-receipt behaviour: proposal rejection
+    // refreshed through onChanged, a plain re-offer rejection only warned.
+    if (allowChangedFallback) onChanged?.();
+  }
 
   async function confirmProposal(target: AssignmentOffer) {
     if (target.proposedScheduledAt === null) return;
+    onActionStart?.();
     setProposalPending(true);
     setProposalError('');
     try {
@@ -344,18 +404,23 @@ export function AssignmentOfferSection({
       });
       setProposalDoneOfferIds([target.id, receipt.offerId]);
       setProposalConfirmOpen(false);
-      onChanged?.();
+      if (onCommitted !== undefined) {
+        await onCommitted(`Önerilen zaman onaylandı; iş ${target.assignee.name} için kabul edildi.`);
+      } else {
+        onChanged?.();
+      }
     } catch (caught) {
       setProposalConfirmOpen(false);
       setProposalError(proposalAcceptErrorMessage(caught));
       // The rejected proposal means the offer or the calendar moved: refresh.
-      onChanged?.();
+      await refreshAfterFailure();
     } finally {
       setProposalPending(false);
     }
   }
 
   async function sendReoffer(acknowledgement?: PastStartAcknowledgement): Promise<boolean> {
+    onActionStart?.();
     setPending(true);
     setError('');
     if (acknowledgement !== undefined) setAckError('');
@@ -368,7 +433,11 @@ export function AssignmentOfferSection({
       setDone(true);
       setAckOpen(false);
       setAckError('');
-      onChanged?.();
+      if (onCommitted !== undefined) {
+        await onCommitted('Yeni atama teklifi açıldı; personelin yanıtı bekleniyor.');
+      } else {
+        onChanged?.();
+      }
       return true;
     } catch (caught) {
       if (acknowledgement === undefined && isPastStartAcknowledgementRequired(caught)) {
@@ -381,6 +450,12 @@ export function AssignmentOfferSection({
         setAckError(message);
       } else {
         setError(message);
+        // A plain re-offer rejection means the offer/job moved on; reconcile
+        // without claiming a success receipt. Only a page-owned refresh is
+        // used: legacy `onChanged` callers keep their local-warning behaviour.
+        // The acknowledgement retry keeps its drawer and inline error so the
+        // manager can correct the input.
+        await refreshAfterFailure(false);
       }
       return false;
     } finally {
@@ -400,14 +475,14 @@ export function AssignmentOfferSection({
 
   return (
     <section
-      className="detail-summary surface-flat assignment-offer"
+      className={recovery ? 'assignment-offer assignment-offer-recovery' : 'detail-summary surface-flat assignment-offer'}
       aria-labelledby="assignment-offer-title"
       data-assignment-offer={offer.state}
+      data-assignment-offer-recovery={recovery ? offer.state : undefined}
     >
-      <h2 id="assignment-offer-title">Görev kabul durumu</h2>
       {recovery ? (
-        <div className="assignment-offer-recovery" data-assignment-offer-recovery={offer.state}>
-          <h3 className="assignment-offer-recovery-headline">{recoveryHeadline(offer)}</h3>
+        <>
+          <h2 id="assignment-offer-title" className="assignment-offer-recovery-headline">{recoveryHeadline(offer)}</h2>
           <dl className="job-row-facts">
             {closeReasonLabel !== null && (
               <div>
@@ -421,10 +496,11 @@ export function AssignmentOfferSection({
                 <dd>“{offer.closeText.trim()}”</dd>
               </div>
             )}
-            {pendingProposal && proposedAt !== null && proposalIntervalText !== null && (
+            {suggestedSolutionRow}
+            {pendingProposal && proposedAt !== null && proposalIntervalText !== null && proposalFact !== null && (
               <div>
                 <dt>Personelin önerdiği zaman</dt>
-                <dd data-assignment-offer-proposal={proposalStartPassed ? 'EXPIRED' : 'PENDING'}>
+                <dd data-assignment-offer-proposal={proposalFact.dataStatus}>
                   <time dateTime={proposedAt}>{proposalIntervalText}</time>
                 </dd>
               </div>
@@ -433,6 +509,24 @@ export function AssignmentOfferSection({
               <div>
                 <dt>Karar zamanı</dt>
                 <dd><time dateTime={offer.closedAt}>{formatInstant(offer.closedAt)}</time></dd>
+              </div>
+            )}
+            {appointmentFact && (
+              <div>
+                <dt>
+                  {job.type === 'GENERAL_TASK' ? 'Planlanan zaman durumu' : 'Randevu zaman durumu'}
+                </dt>
+                <dd>
+                  <span
+                    className={appointmentFact.toneClass}
+                    data-recovery-appointment-timing={appointmentFact.status}
+                  >
+                    <span className="status-chip-shape" aria-hidden="true">
+                      <SignalGlyph name={appointmentFact.glyph} className="status-chip-icon" size={14} />
+                    </span>
+                    {appointmentFact.label}
+                  </span>
+                </dd>
               </div>
             )}
           </dl>
@@ -469,6 +563,10 @@ export function AssignmentOfferSection({
                 {action.label}
               </button>
             ))}
+            {renderTransferAction?.({
+              disabled: disabled || pending || proposalPending || done,
+              primary: recoveryActions.length === 0 && !proposalPrimary,
+            })}
             {reofferButton}
           </div>
           {canReoffer && (
@@ -479,24 +577,53 @@ export function AssignmentOfferSection({
               Planlanan zamanı kaydettiğinizde {offer.assignee.name} kişisine yeni atama teklifi gider.
             </p>
           )}
-        </div>
+        </>
       ) : (
-        <dl className="job-row-facts">
-          <div>
-            <dt>Durum</dt>
-            <dd data-assignment-offer-state={offer.state}>{assignmentOfferStateLabel(offer.state)}</dd>
-          </div>
-          <div>
-            <dt>Kabul için son</dt>
-            <dd>
-              <time dateTime={offer.acceptanceDueAt}>{formatInstant(offer.acceptanceDueAt)}</time>
-            </dd>
-          </div>
-          <div>
-            <dt>Personel</dt>
-            <dd>{offer.assignee.name}</dd>
-          </div>
-        </dl>
+        <>
+          <h2 id="assignment-offer-title">Görev kabul durumu</h2>
+          <dl className="job-row-facts">
+            <div>
+              <dt>Durum</dt>
+              <dd data-assignment-offer-state={offer.state}>{assignmentOfferStateLabel(offer.state)}</dd>
+            </div>
+            <div>
+              <dt>Kabul için son</dt>
+              <dd>
+                <time dateTime={offer.acceptanceDueAt}>{formatInstant(offer.acceptanceDueAt)}</time>
+              </dd>
+            </div>
+            <div>
+              <dt>Personel</dt>
+              <dd>{offer.assignee.name}</dd>
+            </div>
+            {suggestedSolutionRow}
+            {offerDeadlineFact && (
+              <div>
+                <dt>Yanıt süresi</dt>
+                <dd>
+                  <span data-assignment-offer-deadline-delta={offerDeadlineFact.sign}>
+                    {/* The dt already names the subject; repeating it in the
+                        value would read "Yanıt süresi" twice in one row. */}
+                    {offerDeadlineFact.sign === 'boundary' ? 'doldu' : offerDeadlineFact.label}
+                  </span>
+                </dd>
+              </div>
+            )}
+            {offerDeadlineFact && timing.evaluatedAt !== null && (
+              <div>
+                <dt>Son değerlendirme</dt>
+                <dd>
+                  <time
+                    dateTime={timing.evaluatedAt}
+                    data-assignment-offer-evaluated-at="true"
+                  >
+                    {formatInstant(timing.evaluatedAt)}
+                  </time>
+                </dd>
+              </div>
+            )}
+          </dl>
+        </>
       )}
       {urgentReasonLabel !== null && (
         <p className="assignment-offer-urgent" data-assignment-offer-urgent={offer.urgentReason}>
@@ -504,18 +631,25 @@ export function AssignmentOfferSection({
           {' '}— müşteri zamanı risk altında.
         </p>
       )}
-      {done && (
+      {done && onCommitted === undefined && (
         <p role="status" data-assignment-offer-reoffered="true">
           Yeni atama teklifi açıldı; personelin yanıtı bekleniyor.
         </p>
       )}
       {error && <p className="field-error" role="alert">{error}</p>}
-      {proposalStartPassed && (
-        <p data-assignment-offer-proposal-expired="true">
-          <strong>Önerilen zaman geçti</strong> — personelden yeni bir zaman isteyin.
+      {proposalFact && (proposalFact.status === 'EXPIRED' || proposalFact.status === 'UNKNOWN') && (
+        <p
+          className={proposalFact.noteClass}
+          data-assignment-offer-proposal-expired={proposalFact.status === 'EXPIRED' ? 'true' : undefined}
+          data-assignment-offer-proposal-unknown={proposalFact.status === 'UNKNOWN' ? 'true' : undefined}
+        >
+          <SignalGlyph name={proposalFact.glyph} className="detail-feedback-icon" size={16} />
+          <span>
+            <strong>{proposalFact.headline}</strong> — {proposalFact.detail}
+          </span>
         </p>
       )}
-      {proposalDoneOfferIds.includes(offer.id) && (
+      {proposalDoneOfferIds.includes(offer.id) && onCommitted === undefined && (
         <p role="status" data-assignment-offer-proposal-accepted="true">
           Önerilen zaman onaylandı; iş {offer.assignee.name} için kabul edildi.
         </p>

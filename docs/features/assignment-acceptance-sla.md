@@ -215,8 +215,9 @@ urgent_reason     = START_PASSED   if opened_at >= scheduledAt
   `LATE_START`).
 - **The server enforces the deadline, not the worker.** `ACCEPT_ASSIGNMENT`
   and `DECLINE_ASSIGNMENT` compare the canonical 049 reservation instant with
-  `acceptance_due_at` in the reservation preflight and again in the finalize
-  transaction. A late request is rejected with 409
+  `acceptance_due_at` in PostgreSQL during reservation preflight and again
+  in the finalize transaction. The transition policy uses that comparison
+  result, preserving the stored deadline's microseconds. A late request is rejected with 409
   (`ACCEPTANCE_WINDOW_CLOSED`) and writes nothing, whether or not the expiry
   worker has run. A late decline is rejected the same way: the job is already
   in the management list (§8). Reads present such an offer as expired. To let
@@ -441,7 +442,7 @@ decision point to these answers.
 | Q2 | Staff reminder in V1, and when | Yes, once, halfway between open and deadline |
 | Q3 | Staff cancellation for jobs in the window in `IN_PROGRESS` and later | Superseded by decision D1: Staff never cancel any JobCard |
 | Q4 | Pre-rollout `NEW` jobs | No offer until the next management producer |
-| Q5 | Decline/release reason codes | `SCHEDULE_CONFLICT`, `ON_LEAVE`, `TOO_FAR`, `MISSING_STOCK_OR_EQUIPMENT`, `OTHER` |
+| Q5 | Decline/release reason codes | `SCHEDULE_CONFLICT`, `ON_LEAVE`, `TOO_FAR`, `MISSING_STOCK_OR_EQUIPMENT`, `OTHER`; JOB-013 adds `OUT_OF_TOWN`, `CUSTOMER_POSTPONED`, `WRONG_PRODUCT` and a typed suggested solution ([assignment-time-proposal.md](assignment-time-proposal.md) § JOB-013) |
 | Q6 | Who receives management notifications; notify on accept? | All active MANAGER/ADMIN (as OVR-4); no accept notification |
 | Q7 | Remove the acceptance not-before gate for all types | Yes |
 | Q8 | Include `GENERAL_TASK` with `scheduledAt` | No |
@@ -666,6 +667,127 @@ the server contract, vocabulary and permissions are unchanged.
    refreshes the card and explains that the request was already closed.
    Mobile: the actions stack in the documented order, 44px targets.
 
+#### Job detail recovery entry
+
+Managers and admins find open change requests and assignments requiring
+recovery under **Müdahale gereken durum** (`ManagerRecoverySection`) with one
+primary **Görevi çözüme ulaştır** action in Job Detail, instead of scattered
+per-panel recovery buttons. When an assignment offer and an open change request
+coexist, both distinct source facts appear in that region without competing
+CTAs. Clicking **Görevi çözüme ulaştır** opens the unified
+`ManagerRecoveryDrawer` (`ResponsiveFormDrawer`):
+
+- One single-select native radio fieldset (`Kararınız`) ordered by JOB-013
+  suggestion, offer state, and change-request reason, with no pre-selected
+  destructive `CANCEL`.
+- Conditional inputs rendered only for the selected decision (drafts preserved
+  across decision switches in an open drawer without sending hidden fields).
+- Authoritative `İşlem sonucu` preview (`Değişmeyenler`, offer outcome, request
+  disposition) and non-stacked `ReasonDialog` /
+  `PastStartAcknowledgementDrawer` overlays when required.
+- Informational non-green feedback (`detail-feedback-info`) for neutral
+  acknowledgement and rejection receipts, and `En güncel bilgileri yükle`
+  recovery on version/request conflicts while preserving the manager's draft.
+
+The ordinary `CORRECT` (`İş bilgilerini düzelt`) edit option is an authorized
+field edit and stays available for every request reason; it does not by itself
+close the request. The drawer additionally offers an opt-in `CORRECTED` closure
+only for an open request whose reason is `OTHER`, when the selected edit
+persists a supported evidence field (`description`, or a permitted
+`SALES_MEETING` `customerId`/`engagementKind` change), and the manager supplies
+the trimmed 1–2000 character management attestation note. For `WRONG_PRODUCT`
+and every other reason the drawer keeps the ordinary edit option but sends no
+`CORRECTED` closure: it leaves the request open or offers neutral
+acknowledgement or rejection instead of sending a false `CORRECTED`; it must not
+silently widen the server evidence list. The drawer also
+renders no linked-job/replacement/relationship selector: the contract proves no
+authorized replacement relation for this command, so that decision is deferred
+and `LINKED_JOB_CREATED` stays in the legacy `POST` path with its history.
+
+The legacy `POST /api/job-cards/:id/change-requests/:requestId/resolve` endpoint
+remains backward-compatible on the backend (`CORRECTED`, `RESCHEDULED`,
+`LINKED_JOB_CREATED`, `REJECTED`, and `ACKNOWLEDGED_ONLY`). Design specification:
+[RESCUE-003/B manager recovery form UI spec](../backlog/2026-11-28-rescue-003b/09-manager-recovery-form-ui-spec.md).
+UI changes to this recovery path follow the
+[Connected Workflows acceptance gate](connected-workflows-ui-acceptance.md).
+
+#### Combined assignment transfer and rescheduling
+
+Management can change the owner and planned start together from a pre-start
+sales meeting or product delivery in assignment recovery or with an open
+personnel request. The action uses the existing edit capabilities and submits
+one version-checked job PATCH. The job keeps its planned duration. The existing
+calendar, occupancy, past-start and overdue-extension rules apply to the new
+assignee and time together.
+
+When assignment offers apply, the transaction closes the old offer as needed
+and creates one offer for the new assignee. The committed response determines
+whether the receipt says that an answer is pending. Management can explicitly
+close an open personnel request as `RESCHEDULED` in the same transaction when
+the PATCH appends a schedule revision. The `CORRECTED` (RESCUE-003/B) closure is
+evidence-bound to the open request's reason: it is accepted only for reason
+`OTHER`, only when the same management PATCH persists a supported actual field
+change (a real `description` change, or a permitted `SALES_MEETING` `customerId`
+or `engagementKind` change) and the manager supplies a trimmed 1–2000 character
+`note` attesting how the correction addressed the request. Title, priority,
+schedule, assignee and contact-only edits are not evidence. `WRONG_PRODUCT` and
+every other reason remain open (or close neutrally with `ACKNOWLEDGED_ONLY` under
+the neutral contract below); no-op, unsupported, unrelated, missing/blank-note
+and `STAFF` calls fail with `400 VALIDATION_ERROR`
+(`fieldErrors.changeRequestResolution`) and roll back the field edit, request
+closure, activity and requester notification together.
+
+The `PATCH` correction closure has no linked-job or replacement relation. The
+existing contract does not prove an explicit authorized replacement relation
+for this command: a same tenant/customer job, a generic follow-up
+(`source_job_card_id`) or an operator-selected row is not replacement evidence.
+The unified recovery form therefore offers no relationship/replacement decision
+in this slice. The legacy `POST` `LINKED_JOB_CREATED` decision and its historical
+records remain unchanged; JOB-009 cancellation replacement and SALE-002/003
+delivery replacement keep their own contracts.
+
+#### Neutral acknowledgement for RESCUE-003
+
+The neutral acknowledgement contract (`ACKNOWLEDGED_ONLY`, `DECISIONS.md`
+JOB-014) is implemented in migration `077_change_request_acknowledged_only.sql`
+(widening `job_card_change_requests_resolution_check` and
+`job_card_change_requests_closure_check`), `resolveChangeRequest`, activity
+projection (`CHANGE_REQUEST_RESOLVED` on `JOB_CHANGE_REQUEST_RESOLVED`), and the
+PostgreSQL acceptance suite
+(`server/tests/rescue-003b-neutral-acknowledgement-postgres.test.ts`). A manager
+or admin closes an open request with an explicit note of 1–2000 characters
+after trimming (`linkedJobCardId` forbidden). The job, assignee, planned
+interval, deadline, assignment offer, incidents and their attribution retain
+their current values. The decision uses the existing resolution transaction,
+idempotency receipt, activity and requester notification (`job.change_request_resolved`).
+Concurrent close attempts have one winner (`FOR UPDATE`), and a repeated matching
+request returns its committed receipt.
+
+| Request or decision | OVR-7 | Automatic OVR-4 and OVR-6 alerts |
+| --- | --- | --- |
+| Open | The incident keeps its persisted accountability. | The applicable discovery and lock-time checks pause alerts for the job. Manual management reminders remain available. |
+| Neutral acknowledgement | Keep the existing classification. The neutral closure contributes no qualifying resolution. | The next eligible scan can send an undelivered alert for the original active obligation. Existing delivery keys, due times and quiet hours apply. |
+| Rejection | Keep the existing classification. | Use the same eligible-scan and delivery rules as neutral closure. |
+| Evidence-bound correction, reschedule, linked replacement or qualifying cancellation | Apply existing OVR-7 overlap, accountability and resolution rules. | Apply the committed operation's existing effects on the obligation. Eligibility follows the resulting job and incident state. |
+
+The closure notification tells the requester that management recorded and
+closed the proposal. Persist it once with the decision. Resume automatic
+alerts through their normal workers. Already recorded deliveries stay recorded,
+and an alert blocked by quiet hours waits until the next OVR-6 sending window
+(Monday–Saturday, 08:00–21:00 organization local time). The original due time
+still governs eligibility. Independent intervention queue entries follow their
+own job, offer and incident rules.
+Resolve or worker paths keep their existing lock-time open-state checks and
+re-evaluate the current job, recipient and obligation. JOB-010 assignment
+offer reminders and Calendar notifications keep their own contracts.
+
+Keep the OVR-7 allowlist and historical grouping intact. A separate qualifying
+resolution can still contribute to the report under its normal rules.
+`POST /api/job-cards/:id/change-requests/:requestId/resolve` remains
+backward-compatible for `CORRECTED`, `RESCHEDULED`, `LINKED_JOB_CREATED`,
+`REJECTED`, and `ACKNOWLEDGED_ONLY` alongside atomic `PATCH` `RESCHEDULED` and
+`CORRECTED` closure.
+
 ### Ownership for parallel work
 
 | Worker | Owns |
@@ -713,7 +835,7 @@ runs. Turning the flag on is release 2c (owner approval). Migration: `065`.
 | `ack_code`, `ack_text` | NULL or (`CUSTOMER_CONFIRMED_LATER_TIME`, `CUSTOMER_WAITING`, `OTHER`) + text 1–2000; only with `START_PASSED` |
 | `state` | `OPEN`, `ACCEPTED`, `DECLINED`, `RELEASED`, `EXPIRED`, `WITHDRAWN` |
 | `closed_at`, `closed_by` | NULL while `OPEN`; `closed_by` NULL only for `EXPIRED` |
-| `close_reason` | `DECLINED`/`RELEASED`: `SCHEDULE_CONFLICT`, `ON_LEAVE`, `TOO_FAR`, `MISSING_STOCK_OR_EQUIPMENT`, `OTHER`; `WITHDRAWN`: `REASSIGNED`, `RESCHEDULED`, `CANCELLED`, `INVALIDATED`, `OFFBOARDING_TRANSFER`, `PLANNED_WINDOW_PASSED`; NULL otherwise |
+| `close_reason` | `DECLINED`/`RELEASED`: `SCHEDULE_CONFLICT`, `ON_LEAVE`, `TOO_FAR`, `MISSING_STOCK_OR_EQUIPMENT`, `OTHER` (076 adds `OUT_OF_TOWN`, `CUSTOMER_POSTPONED`, `WRONG_PRODUCT`); `WITHDRAWN`: `REASSIGNED`, `RESCHEDULED`, `CANCELLED`, `INVALIDATED`, `OFFBOARDING_TRANSFER`, `PLANNED_WINDOW_PASSED`; NULL otherwise |
 | `close_text` | text 1–2000 required with `DECLINED`/`RELEASED`, else NULL |
 | `recorded_at` | default `now()` |
 
@@ -748,7 +870,7 @@ non-self actor, resulting in `NEW`:
 | re-offer | direct | new endpoint below |
 | JOB-008 approve-created child in `NEW` | compound | approve finalize |
 | JOB-009 `RESCHEDULE` replacement in `NEW` | compound | cancel finalize |
-| offboarding transfer of a `NEW`/`ACCEPTED` job | compound | offboarding transaction; an `OPEN` offer is closed `WITHDRAWN` (`OFFBOARDING_TRANSFER`) |
+| offboarding transfer of a `NEW`/`ACCEPTED` job | compound | offboarding transaction; an `OPEN` offer belonging to the departing assignee is closed `WITHDRAWN` (`OFFBOARDING_TRANSFER`) |
 
 Rules at open (`t` = opened_at, `S` = scheduledAt, `E` = scheduledEndsAt):
 
@@ -770,6 +892,13 @@ Rules at open (`t` = opened_at, `S` = scheduledAt, `E` = scheduledEndsAt):
 - `CANCEL` and ADMIN invalidation close an `OPEN` offer `WITHDRAWN`
   (`CANCELLED` / `INVALIDATED`); lifecycle closures use the 049 reservation
   instant as `closed_at`.
+- Offboarding reads the canonical latest offer under the locked job. It uses
+  `max(requestTime, latest.opened_at + 1 ms)` for the new offer, its window
+  calculation and the withdrawal instant. With no predecessor it uses
+  `requestTime`. An `OPEN` offer can predate the
+  canonical latest row. Offboarding checks its owner separately and returns
+  `409 VERSION_CONFLICT` with a full rollback when that offer belongs to
+  another Staff member.
 - Offboarding sends the replacement `job.reassigned` only while the flag is on.
 
 ### Commands (flag on, job in the window)
@@ -806,12 +935,160 @@ hash extended with `assignmentReason { code, text }`), STAFF assignee only.
 `{ clientActionId, expectedVersion, pastStartAcknowledgement? }`.
 MANAGER/ADMIN only (STAFF 403 before lookup), job `NEW`, `PRODUCT_DELIVERY` /
 `SALES_MEETING` with `scheduledAt`, flag on (else 409 `ASSIGNMENT_WINDOW_DISABLED`).
-A live `OPEN` offer (`now < due`) → 409 `ASSIGNMENT_OFFER_ALREADY_OPEN`; an
-overdue `OPEN` offer is closed `EXPIRED` (closed_by NULL) in the same
-transaction, with its activity but no expiry notification (the acting manager
-is handling it). Opens a new offer (`REOFFER`) to the current assignee with the
-rules above; version +1; idempotent with request hash; assignee locked before
-the job. Response 201 `{ jobCardId, offerId, acceptanceDueAt, urgentReason }`.
+A live, on-time `OPEN` offer (`now < due`) → 409 `ASSIGNMENT_OFFER_ALREADY_OPEN`
+**before** any occupancy check, even when stale/historical rows overlap the
+interval. Otherwise, under the same assignee-before-job lock, the current
+assignee's planned interval is re-checked with the shared occupancy reader,
+this job excluded: a conflict is `409 CALENDAR_CONFLICT` and writes nothing.
+Only a free interval lets an overdue `OPEN` offer be closed `EXPIRED`
+(closed_by NULL) in the same transaction, with its activity but no expiry
+notification (the acting manager is handling it), and a new offer (`REOFFER`)
+be opened to the current assignee with the rules above; version +1; idempotent
+with request hash. The conflict rolls the overdue close back too. Response 201
+`{ jobCardId, offerId, acceptanceDueAt, urgentReason }`. The new offer's
+`opened_at` follows the monotonic rule in the next section.
+
+### Released Staff reservation (RESCUE-004/A)
+
+A planned on-site job in `NEW` stops occupying its assignee's time when the
+job's **newest** assignment offer (`opened_at DESC, id DESC`, selected before
+any assignee/state filter) belongs to the current assignee and is `DECLINED` or
+`RELEASED`. This is the only release, and only a positive persisted interval
+can be released (`scheduled_at` and `scheduled_ends_at` present,
+`scheduled_ends_at > scheduled_at`). A legacy START_ONLY row
+(`scheduled_ends_at` NULL) is projected with a start and no end but never held
+a Staff interval, so it is never reported as released. `OPEN`, `ACCEPTED`,
+`EXPIRED`, `WITHDRAWN`, no offer, a different assignee's answer, an older
+answer and every other status keep the SCH-001 occupancy exactly; urgent `OPEN`
+offers still occupy.
+
+- The job, its `NEW` status, assignee, customer plan, history,
+  assignment/OVR-7 evidence and notifications remain unchanged. Decline and
+  release never cancel, delete or reassign.
+- The optional Calendar module keeps projecting the authorized job event at its
+  original interval and adds `staffReservationReleased: boolean` (server
+  computed; an absent field means `false` in legacy payloads). The Calendar
+  being off changes nothing about the core rule.
+- Re-offer, reassignment/reschedule, JOB-012 proposal acceptance and every
+  other allowed path that can make a released job occupy again take the
+  existing users-first lock and re-check the interval with the shared reader,
+  excluding the job. A conflict is the existing `409 CALENDAR_CONFLICT`
+  envelope and writes nothing.
+- With the assignment window off, a legacy `ACCEPT_ASSIGNMENT` / `START` of a
+  job whose newest offer is `DECLINED`/`RELEASED` performs the same users-first
+  lock and check, so toggling the flag cannot blindly reclaim a released slot.
+  That branch, like the release predicate and the re-offer pre-write check,
+  applies only to a positive persisted interval; a START_ONLY row has no
+  interval to acquire and keeps its old lifecycle (including the existing START
+  interval requirement).
+- Re-offer keeps `ASSIGNMENT_OFFER_ALREADY_OPEN` precedence for a live on-time
+  `OPEN` offer before the occupancy check. Every producer that opens an
+  answerable offer through `openAssignmentOffer` records
+  `opened_at = max(requestTime, latest_opened_at + 1 ms)` and computes
+  the deadline/urgency/acknowledgement from that effective instant, so a tied
+  or regressed request clock cannot leave the fresh `OPEN` offer ranked below
+  the `DECLINED`/`RELEASED` answer it re-acquires. Historical rows are never
+  updated; the logical bump is at most 1 ms beyond the latest persisted offer.
+- Realtime refresh reuses the existing `job.updated` event and its `calendar`
+  resource key; no notification kind is added. No flag or migration is added.
+  `server/src/modules/job-cards/occupancy.ts` owns the single predicate, used
+  by the shared reader and the Calendar projection.
+
+Rollback note: an older binary counts the released rows as occupied again.
+Before reverting, pause writers that could create conflicting reservations,
+enumerate the overlapping active Staff intervals and reconcile them explicitly
+through authorized commands; never auto-edit customer appointments, the job,
+its assignee or history. Turning the optional Calendar or assignment window
+off does not erase the recorded refusal or restore ownership of the slot.
+
+### Fixed-appointment Staff candidates (RESCUE-004/B)
+
+`GET /api/job-cards/:id/recovery-staff-candidates?limit=25&offset=0` is the
+read-only management preview behind "reassign at the same appointment".
+MANAGER/ADMIN only (`403 FORBIDDEN` before any JobCard lookup); unknown and
+other-organization jobs stay `404 JOB_CARD_NOT_FOUND`. The job must be a
+pre-start planned on-site card (`SALES_MEETING` / `PRODUCT_DELIVERY` in `NEW`
+or `ACCEPTED`) with a stored positive interval (`scheduled_at`,
+`scheduled_ends_at`, `scheduled_ends_at > scheduled_at`); anything else —
+`GENERAL_TASK`, `IN_PROGRESS` and later, terminal cards, or a legacy START_ONLY
+row with no `scheduled_ends_at` — is `409 JOB_NOT_EDITABLE`, because there is no
+fixed appointment to keep. "Pre-start" is the lifecycle state, not a wall-clock
+check: a passed stored start still lists candidates so management can use the
+existing past-start acknowledgement, while alternate-time search stays
+RESCUE-004/C.
+
+Candidates are active same-organization `STAFF` rows under the existing
+assignment eligibility rule; the current assignee, management roles, inactive
+Staff and other organizations never appear. `availability` is `AVAILABLE` or
+`CALENDAR_CONFLICT`, projected from the same occupancy predicates as the
+conflict reader (`occupancy.ts`): active on-site Jobs with the JOB-007 occupied
+end and the RESCUE-004/A released reservation, plus `ACTIVE` manual Calendar
+entries only while the Calendar module is enabled. Only the boolean is
+returned; the conflicting job/manual entry id, title, path or note is never
+exposed. Ordering is available first, then `name`, then `id`; `limit` (1–100,
+default 25) and `offset` page over that single order. A page is deterministic
+while the candidate set and that ordering are unchanged, so consecutive pages
+of one unchanged set are disjoint. Offset paging is not snapshot-consistent
+across requests: when availability, eligible membership or order changes
+between reads, appending pages can duplicate or miss candidates. The web keys
+options by candidate `id` and appends only ids it has not loaded; it never
+treats the accumulated preview as a consistent snapshot. `hasMore` is derived
+from one extra row instead of an unbounded preload. Any non-negative
+safe-integer `offset` is accepted; an offset beyond the result set, including
+one above `2147483647`, is an empty page with `hasMore: false`, never a server
+error.
+
+The endpoint is preview-only: `jobVersion` is the current row version and the
+read writes no offer, activity, schedule revision, audit, notification or
+realtime event. The existing version-checked `PATCH` and assignment-offer
+producers stay authoritative and re-check availability under their own locks.
+No flag, migration, risk ranking or alternate-time search is added; those
+remain RESCUE-004/C and RESCUE-004/D.
+
+#### Candidate refresh and conflict recovery (PR #545 P2 UI)
+
+The `REASSIGN_KEEP_TIME` candidate lane exposes a visible secondary
+**Adayları yenile** action, including after an empty page or a page with only
+`CALENDAR_CONFLICT` candidates. A manual refresh discards the accumulated
+pages, restarts at `offset=0`, replaces the list and invalidates any in-flight
+load-more, so an older page response can neither append to nor overwrite the
+refreshed list. Submit is blocked while the fresh page loads, and the existing
+`jobCardId`, `jobVersion`, `scheduledAt` / `scheduledEndsAt` freshness checks
+stay in force. A selection is preserved across a manual refresh only if the
+refreshed page confirms that same candidate as `AVAILABLE`; otherwise it is
+cleared. A failed refresh offers retry and never restores the previous
+candidates.
+
+When the lane's existing atomic `PATCH` returns `409 CALENDAR_CONFLICT`, the
+form and the conflict feedback stay visible, the rejected person's selection
+is cleared, and the candidate list automatically restarts at `offset=0`;
+management must choose a new candidate that the fresh page confirms as
+`AVAILABLE`. The `PATCH` is not retried automatically. **Adayları yenile**
+keeps keyboard focus on the triggering control while the request is in flight,
+uses the shared secondary-button/44 px target, and leaves one primary action.
+
+This refresh behavior is web-only. It adds no endpoint, request or response
+field, flag, migration, occupancy query or SQL change. The preview, refresh and
+selection are advisory: the existing version-checked `PATCH` remains the
+atomic write guard, re-checks occupancy under its users-first lock, and a
+`409 CALENDAR_CONFLICT` writes nothing. The legacy `GENERAL_TASK` / START_ONLY
+keep-time lane and the change-time (`RESCHEDULE` / `REASSIGN_AND_RESCHEDULE`)
+flows are unchanged.
+
+#### Available-slot version precondition (PR #546 server P2-3)
+
+`POST /api/job-cards/available-slots` accepts an optional positive safe-integer
+`expectedJobVersion` when a non-null `jobCardId` anchors the request. The server compares it
+against the JobCard row read in the same transaction that supplies the persisted duration, so a
+committed duration change and its new version cannot be mixed with the old anchor. A stale
+precondition is `409 VERSION_CONFLICT` with no slots and no write. Missing,
+cross-organization and unauthorized anchors keep their `404 JOB_CARD_NOT_FOUND` concealment,
+and ineligible assignees/customers keep their existing `404`/`403` precedence, so the
+precondition cannot be used to probe a concealed card. A versioned success, including an empty
+slot list, returns `{ slots, jobVersion }` with the version from that same server read; a
+request without the field keeps the legacy `{ slots }` output. The preview stays advisory: the
+version-checked `PATCH` is still the atomic write guard and re-checks occupancy under its own
+lock.
 
 ### Expiry worker
 
@@ -857,8 +1134,10 @@ overview's server-owned intervention lists under one "Müdahale gerekenler"
 heading: open Staff change/termination requests ("Personel önerileri"), offers
 needing a management answer ("Müdahale gereken atamalar") and unaccepted
 past-start jobs ("Kabul bekleyen işler"). Each group shows at most three compact
-rows with the reason label, assignee and relevant time, plus a link to the
-overview when a group's total exceeds the preview. An offer the server marks
+rows with the reason label, assignee and relevant time. Group overflow links lead
+to the [Müdahale Merkezi](intervention-center.md) at `/jobs/interventions`.
+Managers can open the center from Jobs even if the preview is empty or Overview
+is disabled. An offer the server marks
 urgent keeps its urgent reason (for example "Başlangıç geçti") and the
 customer-time risk wording, so an `OPEN` offer is never reduced to a calm
 "Yanıt bekliyor". A failed read keeps the groups that loaded and shows an inline
@@ -870,8 +1149,8 @@ remembered on the device in `localStorage` under
 `servora.jobs.attentionPanel.open` (unavailable storage falls back to closed).
 Desktop always shows the panel expanded. While the disclosure is closed, a
 failure and its "Tekrar dene" action stay directly below the summary, so the
-error is never hidden. These are reads of the existing lists — no new endpoint
-or business rule — and the "Düzeltme istenenler" quick view remains the
+error is never hidden. The previews read the existing lists, and the center
+uses the JOB-016 queue. The "Düzeltme istenenler" quick view remains the
 manager-requested revision membership, unchanged.
 
 ### Ownership for parallel work
@@ -911,6 +1190,7 @@ assigned at 12:00 unless stated.
 | A20 | Request open on a late job | No further OVR-4 Staff reminder; incident kept; request→decision time reported as management wait | 2a |
 | A21 | Management cancels on a Staff request | Staff performance metrics unchanged by it | 2a |
 | A18 | Offboarding transfers an `IN_PROGRESS` job | No offer opened; job not in the management list | 2b |
+| A22 | Declined or released job; another customer booking needs the same Staff interval | The booking succeeds (Calendar on/off). The job, its `NEW` status and its customer plan stay. Re-offer without a new conflict acquires the slot again; with one it returns `409 CALENDAR_CONFLICT` and writes nothing. Calendar projects the job at the original interval with `staffReservationReleased: true`. | 2b |
 
 ## Consequences
 
@@ -933,3 +1213,10 @@ assigned at 12:00 unless stated.
   endpoints in the release that adds them.
 - New env flag for the expiry worker, off by default; production activation is
   a separate, explicit step.
+
+### JOB-015 — Management recovery risk (RESCUE-004/D3A)
+
+See [assignment-recovery-risk.md](assignment-recovery-risk.md). The derived detail risk
+reuses this contract's effective expiry, acceptance lead and minimum window, with no
+changes to deadlines, occupancy, ownership, existing queue order or command admission.
+The future risk-first paginated queue requires a separate RESCUE-005 amendment.

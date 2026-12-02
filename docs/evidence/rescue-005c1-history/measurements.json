@@ -1,0 +1,2669 @@
+{
+  "runtimeSource": "11d39d48b85191a89e6a9cb5ea90aa95387491c4",
+  "postgresMajor": 17,
+  "runsPerScenario": 11,
+  "warmupRuns": 2,
+  "fixtures": {
+    "smallJobs": 1200,
+    "largeJobs": 12000,
+    "offersPerJob": 3,
+    "closedRequestsPerThreeJobs": 1
+  },
+  "results": [
+    {
+      "scenario": "small narrow",
+      "p50Ms": 4.999292000000423,
+      "p95Ms": 6.164375000000291,
+      "total": 52,
+      "returned": 52,
+      "bytes": 34572,
+      "planMs": 2.725,
+      "buffers": {
+        "sharedHit": 297,
+        "sharedRead": 0,
+        "tempWritten": 0
+      },
+      "nodes": [
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 6,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Values Scan",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "Values Scan",
+          "rows": 3,
+          "loops": 2
+        },
+        {
+          "name": "Recursive Union",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "WorkTable Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 52,
+          "loops": 1
+        },
+        {
+          "name": "Append",
+          "rows": 52,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 39,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 39,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Bitmap Heap Scan",
+          "rows": 3600,
+          "loops": 1
+        },
+        {
+          "name": "job_card_assignment_offers_job_idx",
+          "rows": 3600,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 1200
+        },
+        {
+          "name": "job_cards_pkey",
+          "rows": 1,
+          "loops": 39
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 13
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 13,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 13,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 13,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Bitmap Heap Scan",
+          "rows": 400,
+          "loops": 1
+        },
+        {
+          "name": "job_card_change_requests_state_idx",
+          "rows": 400,
+          "loops": 1
+        },
+        {
+          "name": "job_cards_pkey",
+          "rows": 1,
+          "loops": 13
+        },
+        {
+          "name": "Limit",
+          "rows": 52,
+          "loops": 1
+        },
+        {
+          "name": "Sort",
+          "rows": 52,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 52,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 52,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 52,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 52,
+          "loops": 1
+        },
+        {
+          "name": "Materialize",
+          "rows": 0,
+          "loops": 52
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Sort",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "job_card_assignment_offers_pkey",
+          "rows": 0,
+          "loops": 0
+        }
+      ]
+    },
+    {
+      "scenario": "small broad first",
+      "p50Ms": 7.732625000000553,
+      "p95Ms": 8.69012500000099,
+      "total": 1452,
+      "returned": 100,
+      "bytes": 66161,
+      "planMs": 5.29,
+      "buffers": {
+        "sharedHit": 4497,
+        "sharedRead": 0,
+        "tempWritten": 0
+      },
+      "nodes": [
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 6,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Values Scan",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "Values Scan",
+          "rows": 3,
+          "loops": 2
+        },
+        {
+          "name": "Recursive Union",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "WorkTable Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 1452,
+          "loops": 1
+        },
+        {
+          "name": "Append",
+          "rows": 1452,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1299,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1299,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Bitmap Heap Scan",
+          "rows": 3600,
+          "loops": 1
+        },
+        {
+          "name": "job_card_assignment_offers_job_idx",
+          "rows": 3600,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 1200
+        },
+        {
+          "name": "job_cards_pkey",
+          "rows": 1,
+          "loops": 1299
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 433
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 153,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 153,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 153,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Bitmap Heap Scan",
+          "rows": 400,
+          "loops": 1
+        },
+        {
+          "name": "job_card_change_requests_state_idx",
+          "rows": 400,
+          "loops": 1
+        },
+        {
+          "name": "job_cards_pkey",
+          "rows": 1,
+          "loops": 153
+        },
+        {
+          "name": "Limit",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "Sort",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1452,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1452,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "Materialize",
+          "rows": 0,
+          "loops": 101
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Sort",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "job_card_assignment_offers_pkey",
+          "rows": 0,
+          "loops": 0
+        }
+      ]
+    },
+    {
+      "scenario": "small broad next",
+      "p50Ms": 7.789749999999913,
+      "p95Ms": 8.694958000000042,
+      "total": 1452,
+      "returned": 100,
+      "bytes": 66273,
+      "planMs": 5.269,
+      "buffers": {
+        "sharedHit": 4497,
+        "sharedRead": 0,
+        "tempWritten": 0
+      },
+      "nodes": [
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 6,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Values Scan",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "Values Scan",
+          "rows": 3,
+          "loops": 2
+        },
+        {
+          "name": "Recursive Union",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "WorkTable Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 1452,
+          "loops": 1
+        },
+        {
+          "name": "Append",
+          "rows": 1452,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1299,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1299,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Bitmap Heap Scan",
+          "rows": 3600,
+          "loops": 1
+        },
+        {
+          "name": "job_card_assignment_offers_job_idx",
+          "rows": 3600,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 1200
+        },
+        {
+          "name": "job_cards_pkey",
+          "rows": 1,
+          "loops": 1299
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 433
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 153,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 153,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 153,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Bitmap Heap Scan",
+          "rows": 400,
+          "loops": 1
+        },
+        {
+          "name": "job_card_change_requests_state_idx",
+          "rows": 400,
+          "loops": 1
+        },
+        {
+          "name": "job_cards_pkey",
+          "rows": 1,
+          "loops": 153
+        },
+        {
+          "name": "Limit",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "Sort",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1352,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1452,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "Materialize",
+          "rows": 0,
+          "loops": 101
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Sort",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "job_card_assignment_offers_pkey",
+          "rows": 0,
+          "loops": 0
+        }
+      ]
+    },
+    {
+      "scenario": "small broad request",
+      "p50Ms": 2.9172080000007554,
+      "p95Ms": 3.3508750000000873,
+      "total": 153,
+      "returned": 100,
+      "bytes": 65550,
+      "planMs": 1.127,
+      "buffers": {
+        "sharedHit": 479,
+        "sharedRead": 0,
+        "tempWritten": 0
+      },
+      "nodes": [
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 6,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Values Scan",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "Values Scan",
+          "rows": 3,
+          "loops": 2
+        },
+        {
+          "name": "Recursive Union",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "WorkTable Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 153,
+          "loops": 1
+        },
+        {
+          "name": "Append",
+          "rows": 153,
+          "loops": 1
+        },
+        {
+          "name": "Result",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 153,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 153,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 153,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Bitmap Heap Scan",
+          "rows": 400,
+          "loops": 1
+        },
+        {
+          "name": "job_card_change_requests_state_idx",
+          "rows": 400,
+          "loops": 1
+        },
+        {
+          "name": "job_cards_pkey",
+          "rows": 1,
+          "loops": 153
+        },
+        {
+          "name": "Limit",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "Sort",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 153,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 153,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "Materialize",
+          "rows": 0,
+          "loops": 101
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Sort",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "job_card_assignment_offers_pkey",
+          "rows": 0,
+          "loops": 0
+        }
+      ]
+    },
+    {
+      "scenario": "small post-worker broad",
+      "p50Ms": 6.614792000000307,
+      "p95Ms": 6.978624999999738,
+      "total": 1452,
+      "returned": 100,
+      "bytes": 67001,
+      "planMs": 4.532,
+      "buffers": {
+        "sharedHit": 4523,
+        "sharedRead": 0,
+        "tempWritten": 0
+      },
+      "nodes": [
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 6,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Values Scan",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "Values Scan",
+          "rows": 3,
+          "loops": 2
+        },
+        {
+          "name": "Recursive Union",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "WorkTable Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 1452,
+          "loops": 1
+        },
+        {
+          "name": "Append",
+          "rows": 1452,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1299,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1299,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Bitmap Heap Scan",
+          "rows": 3600,
+          "loops": 1
+        },
+        {
+          "name": "job_card_assignment_offers_job_idx",
+          "rows": 4800,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "job_cards_pkey",
+          "rows": 1,
+          "loops": 1299
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 153,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 153,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 153,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Bitmap Heap Scan",
+          "rows": 400,
+          "loops": 1
+        },
+        {
+          "name": "job_card_change_requests_state_idx",
+          "rows": 400,
+          "loops": 1
+        },
+        {
+          "name": "job_cards_pkey",
+          "rows": 1,
+          "loops": 153
+        },
+        {
+          "name": "Limit",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "Sort",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1452,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1452,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "Materialize",
+          "rows": 0,
+          "loops": 101
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Sort",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "job_card_assignment_offers_pkey",
+          "rows": 0,
+          "loops": 0
+        }
+      ]
+    },
+    {
+      "scenario": "large narrow",
+      "p50Ms": 23.642041999999492,
+      "p95Ms": 23.888208000000304,
+      "total": 532,
+      "returned": 100,
+      "bytes": 65525,
+      "planMs": 21.745,
+      "buffers": {
+        "sharedHit": 2671,
+        "sharedRead": 0,
+        "tempWritten": 0
+      },
+      "nodes": [
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 6,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Values Scan",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "Values Scan",
+          "rows": 3,
+          "loops": 2
+        },
+        {
+          "name": "Recursive Union",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "WorkTable Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 532,
+          "loops": 1
+        },
+        {
+          "name": "Append",
+          "rows": 532,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 399,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 399,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 36000,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 12000
+        },
+        {
+          "name": "job_cards_pkey",
+          "rows": 1,
+          "loops": 399
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 133
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 133,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 133,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 133,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 4000,
+          "loops": 1
+        },
+        {
+          "name": "job_cards_pkey",
+          "rows": 1,
+          "loops": 133
+        },
+        {
+          "name": "Limit",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "Sort",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 532,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 532,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "Materialize",
+          "rows": 0,
+          "loops": 101
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Sort",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "job_card_assignment_offers_pkey",
+          "rows": 0,
+          "loops": 0
+        }
+      ]
+    },
+    {
+      "scenario": "large broad first",
+      "p50Ms": 42.99895800000013,
+      "p95Ms": 45.06574999999975,
+      "total": 13932,
+      "returned": 100,
+      "bytes": 65527,
+      "planMs": 46.192,
+      "buffers": {
+        "sharedHit": 42871,
+        "sharedRead": 0,
+        "tempWritten": 384
+      },
+      "nodes": [
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 6,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Values Scan",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "Values Scan",
+          "rows": 3,
+          "loops": 2
+        },
+        {
+          "name": "Recursive Union",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "WorkTable Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 13932,
+          "loops": 1
+        },
+        {
+          "name": "Append",
+          "rows": 13932,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 12459,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 12459,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 36000,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 12000
+        },
+        {
+          "name": "job_cards_pkey",
+          "rows": 1,
+          "loops": 12459
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 4153
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 1473,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1473,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1473,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 4000,
+          "loops": 1
+        },
+        {
+          "name": "job_cards_pkey",
+          "rows": 1,
+          "loops": 1473
+        },
+        {
+          "name": "Limit",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "Sort",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 13932,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 13932,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "Materialize",
+          "rows": 0,
+          "loops": 101
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Sort",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "job_card_assignment_offers_pkey",
+          "rows": 0,
+          "loops": 0
+        }
+      ]
+    },
+    {
+      "scenario": "large broad next",
+      "p50Ms": 43.98662499999955,
+      "p95Ms": 44.58999999999833,
+      "total": 13932,
+      "returned": 100,
+      "bytes": 65745,
+      "planMs": 44.616,
+      "buffers": {
+        "sharedHit": 42871,
+        "sharedRead": 0,
+        "tempWritten": 384
+      },
+      "nodes": [
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 6,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Values Scan",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "Values Scan",
+          "rows": 3,
+          "loops": 2
+        },
+        {
+          "name": "Recursive Union",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "WorkTable Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 13932,
+          "loops": 1
+        },
+        {
+          "name": "Append",
+          "rows": 13932,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 12459,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 12459,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 36000,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 12000
+        },
+        {
+          "name": "job_cards_pkey",
+          "rows": 1,
+          "loops": 12459
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 4153
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 1473,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1473,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1473,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 4000,
+          "loops": 1
+        },
+        {
+          "name": "job_cards_pkey",
+          "rows": 1,
+          "loops": 1473
+        },
+        {
+          "name": "Limit",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "Sort",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 13832,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 13932,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "Materialize",
+          "rows": 0,
+          "loops": 101
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Sort",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "job_card_assignment_offers_pkey",
+          "rows": 0,
+          "loops": 0
+        }
+      ]
+    },
+    {
+      "scenario": "large broad request",
+      "p50Ms": 5.243999999998778,
+      "p95Ms": 5.667875000001004,
+      "total": 1473,
+      "returned": 100,
+      "bytes": 65551,
+      "planMs": 3.125,
+      "buffers": {
+        "sharedHit": 4546,
+        "sharedRead": 0,
+        "tempWritten": 0
+      },
+      "nodes": [
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 6,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Values Scan",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "Values Scan",
+          "rows": 3,
+          "loops": 2
+        },
+        {
+          "name": "Recursive Union",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "WorkTable Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 1473,
+          "loops": 1
+        },
+        {
+          "name": "Append",
+          "rows": 1473,
+          "loops": 1
+        },
+        {
+          "name": "Result",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 1473,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1473,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1473,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 4000,
+          "loops": 1
+        },
+        {
+          "name": "job_cards_pkey",
+          "rows": 1,
+          "loops": 1473
+        },
+        {
+          "name": "Limit",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "Sort",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1473,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1473,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "Materialize",
+          "rows": 0,
+          "loops": 101
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Sort",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "job_card_assignment_offers_pkey",
+          "rows": 0,
+          "loops": 0
+        }
+      ]
+    },
+    {
+      "scenario": "large post-worker broad",
+      "p50Ms": 38.39879099999962,
+      "p95Ms": 42.15337499999987,
+      "total": 13932,
+      "returned": 100,
+      "bytes": 65527,
+      "planMs": 39.546,
+      "buffers": {
+        "sharedHit": 43116,
+        "sharedRead": 0,
+        "tempWritten": 388
+      },
+      "nodes": [
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 6,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Values Scan",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "Values Scan",
+          "rows": 3,
+          "loops": 2
+        },
+        {
+          "name": "Recursive Union",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "WorkTable Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 13932,
+          "loops": 1
+        },
+        {
+          "name": "Append",
+          "rows": 13932,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 12459,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 12459,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 36000,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "job_cards_pkey",
+          "rows": 1,
+          "loops": 12459
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 1473,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1473,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 1473,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 4000,
+          "loops": 1
+        },
+        {
+          "name": "job_cards_pkey",
+          "rows": 1,
+          "loops": 1473
+        },
+        {
+          "name": "Limit",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "Sort",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 13932,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 13932,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 101,
+          "loops": 1
+        },
+        {
+          "name": "Materialize",
+          "rows": 0,
+          "loops": 101
+        },
+        {
+          "name": "Subquery Scan",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Aggregate",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Sort",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Nested Loop",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "CTE Scan",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "name": "Seq Scan",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "name": "job_card_assignment_offers_pkey",
+          "rows": 0,
+          "loops": 0
+        }
+      ]
+    }
+  ]
+}

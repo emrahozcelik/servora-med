@@ -71,15 +71,23 @@ function serviceDouble() {
       id: 'note-1', jobCardId: 'job-1', note: 'Klinik arandı',
       author: { id: 'staff-1', name: 'Staff' }, createdAt: '2026-07-13T12:00:00.000Z',
     }),
+    listRecoveryStaffCandidates: vi.fn().mockResolvedValue({
+      jobCardId: 'job-1', jobVersion: 3,
+      scheduledAt: '2026-07-20T08:00:00.000Z', scheduledEndsAt: '2026-07-20T09:00:00.000Z',
+      items: [{ id: 'staff-2', name: 'Personel B', availability: 'AVAILABLE' }],
+      limit: 25, offset: 0, hasMore: false,
+    }),
   };
 }
 
-async function createApp(authenticated = true) {
+async function createApp(authenticated = true, role: JobCardActor['role'] = 'STAFF') {
   const app = Fastify({ logger: false }); const service = serviceDouble();
   app.setErrorHandler((error, _request, reply) => { const response = toErrorResponse(error); reply.code(response.statusCode).send(response.body); });
   const authenticate = async (request: FastifyRequest, _reply: FastifyReply) => {
     if (!authenticated) throw new AppError('UNAUTHENTICATED', 401, 'Oturum açmanız gerekiyor.');
-    request.currentUser = { ...actor, name: 'Staff', email: 'staff@example.com', mustChangePassword: false };
+    request.currentUser = {
+      ...actor, role, name: 'Staff', email: 'staff@example.com', mustChangePassword: false,
+    };
   };
   await app.register(jobCardRoutes, { prefix: '/api/job-cards', service: service as never, authenticate });
   await app.register(weeklyReportRoutes, {
@@ -153,6 +161,62 @@ describe('JobCard routes', () => {
     });
   });
 
+  it('lists recovery staff candidates for management with the shared page contract', async () => {
+    const { app, service } = await createApp(true, 'MANAGER');
+    const jobCardId = '66666666-6666-4666-8666-666666666666';
+    const response = await app.inject({
+      method: 'GET', url: `/api/job-cards/${jobCardId}/recovery-staff-candidates?limit=25&offset=0`,
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      jobCardId: 'job-1', jobVersion: 3,
+      scheduledAt: '2026-07-20T08:00:00.000Z', scheduledEndsAt: '2026-07-20T09:00:00.000Z',
+      items: [{ id: 'staff-2', name: 'Personel B', availability: 'AVAILABLE' }],
+      limit: 25, offset: 0, hasMore: false,
+    });
+    expect(service.listRecoveryStaffCandidates).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'staff-1', organizationId: 'org-1', role: 'MANAGER' }),
+      jobCardId,
+      { limit: 25, offset: 0 },
+    );
+
+    const unauthenticated = await createApp(false, 'MANAGER');
+    expect((await unauthenticated.app.inject({
+      method: 'GET', url: `/api/job-cards/${jobCardId}/recovery-staff-candidates`,
+    })).statusCode).toBe(401);
+  });
+
+  it('rejects malformed recovery-candidate paging and unknown query keys', async () => {
+    const { app } = await createApp(true, 'MANAGER');
+    for (const query of ['limit=0', 'limit=101', 'limit=abc', 'offset=-1', 'unknown=1']) {
+      const response = await app.inject({
+        method: 'GET', url: `/api/job-cards/job-1/recovery-staff-candidates?${query}`,
+      });
+      expect(response.statusCode).toBe(400);
+    }
+    const malformedId = await app.inject({
+      method: 'GET', url: '/api/job-cards/not-a-uuid/recovery-staff-candidates',
+    });
+    expect(malformedId.statusCode).toBe(400);
+  });
+
+  it('forwards a safe-integer offset above int32 through the shared page contract', async () => {
+    const { app, service } = await createApp(true, 'MANAGER');
+    const jobCardId = '66666666-6666-4666-8666-666666666666';
+    const response = await app.inject({
+      method: 'GET',
+      url: `/api/job-cards/${jobCardId}/recovery-staff-candidates?offset=2147483648`,
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(service.listRecoveryStaffCandidates).toHaveBeenLastCalledWith(
+      expect.objectContaining({ role: 'MANAGER' }),
+      jobCardId,
+      { limit: 25, offset: 2_147_483_648 },
+    );
+  });
+
   it('gates the SUBMIT capability flag behind an explicit reader opt-in', async () => {
     const { app, service } = await createApp();
     await app.inject({ method: 'GET', url: '/api/job-cards/job-1?includeSubmitLocationCapability=true' });
@@ -223,6 +287,55 @@ describe('JobCard routes', () => {
         jobCardId: null,
       },
     );
+  });
+
+  it('dispatches the additive expectedJobVersion and its versioned receipt', async () => {
+    const { app, service } = await createApp();
+    service.availableSlots.mockResolvedValueOnce({ slots: [], jobVersion: 7 });
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/job-cards/available-slots',
+      payload: {
+        type: 'SALES_MEETING',
+        customerId: '22222222-2222-4222-8222-222222222222',
+        assignedTo: '11111111-1111-4111-8111-111111111111',
+        scheduledAt: '2026-07-17T14:00:00+03:00',
+        jobCardId: '33333333-3333-4333-8333-333333333333',
+        expectedJobVersion: 7,
+      },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ slots: [], jobVersion: 7 });
+    expect(service.availableSlots).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'staff-1', organizationId: 'org-1' }),
+      {
+        type: 'SALES_MEETING',
+        customerId: '22222222-2222-4222-8222-222222222222',
+        assignedTo: '11111111-1111-4111-8111-111111111111',
+        scheduledAt: '2026-07-17T11:00:00.000Z',
+        scheduledEndsAt: undefined,
+        jobCardId: '33333333-3333-4333-8333-333333333333',
+        expectedJobVersion: 7,
+      },
+    );
+
+    const rejected = await app.inject({
+      method: 'POST',
+      url: '/api/job-cards/available-slots',
+      payload: {
+        type: 'SALES_MEETING',
+        customerId: '22222222-2222-4222-8222-222222222222',
+        assignedTo: '11111111-1111-4111-8111-111111111111',
+        scheduledAt: '2026-07-17T14:00:00+03:00',
+        expectedJobVersion: 7,
+      },
+    });
+    expect(rejected.statusCode).toBe(400);
+    expect(rejected.json()).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: { fieldErrors: { expectedJobVersion: expect.any(String) } },
+    });
   });
 
   it('dispatches patch with an override reason for frequency-exceeded reschedules', async () => {

@@ -1,10 +1,24 @@
 import type { FastifyPluginAsync, preHandlerHookHandler } from 'fastify';
 
-import { createJobCardHandlers } from './handlers.js';
+import {
+  createInterventionHistoryHandler,
+  createInterventionQueueHandler,
+  createInterventionTrackingHandler,
+  createJobCardHandlers,
+  type InterventionHistoryEndpoint,
+  type InterventionQueueEndpoint,
+  type InterventionTrackingEndpoint,
+} from './handlers.js';
 import { securedJobCardRoutes } from './http-access.js';
 import type { JobCardService } from './service.js';
 
-export type JobCardRoutesOptions = { service: JobCardService; authenticate: preHandlerHookHandler };
+export type JobCardRoutesOptions = {
+  service: JobCardService;
+  authenticate: preHandlerHookHandler;
+  interventionQueue?: InterventionQueueEndpoint;
+  interventionHistory?: InterventionHistoryEndpoint;
+  interventionTracking?: InterventionTrackingEndpoint;
+};
 
 export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (app, options) => {
   const h = createJobCardHandlers(options.service);
@@ -22,6 +36,24 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
   // management unaccepted past-start list can never be shadowed by the
   // one-segment job detail route.
   app.get('/pending-acceptance/past-start', secured, h.listUnacceptedPastStart);
+  if (options.interventionQueue) {
+    app.get('/interventions', { preHandler: options.authenticate },
+      createInterventionQueueHandler(options.interventionQueue));
+  }
+  // RESCUE-005/C1: static two-segment read, registered before '/:id' so the
+  // read-only history collection can never be shadowed by the job detail route.
+  if (options.interventionHistory) {
+    app.get('/interventions/history', {
+      onRequest: async (_request, reply) => { reply.header('cache-control', 'private, no-store'); },
+      preHandler: options.authenticate,
+    }, createInterventionHistoryHandler(options.interventionHistory));
+  }
+  if (options.interventionTracking) {
+    app.get('/interventions/tracking', {
+      onRequest: async (_request, reply) => { reply.header('cache-control', 'private, no-store'); },
+      preHandler: options.authenticate,
+    }, createInterventionTrackingHandler(options.interventionTracking));
+  }
   app.get<{ Params: { id: string } }>('/:id', secured, h.detail);
   app.get<{ Params: { id: string } }>('/:id/sale-create-context', secured, h.saleCreateContext);
   app.get<{ Params: { id: string } }>('/:id/sales', secured, h.relatedSales);
@@ -58,6 +90,12 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
   );
   // Static two-segment path: never collides with '/:id'.
   app.get('/assignment-offers/needs-action', secured, h.listAssignmentOffersNeedingAction);
+  // RESCUE-004/B: read-only fixed-appointment Staff candidate preview.
+  app.get<{ Params: { id: string } }>(
+    '/:id/recovery-staff-candidates',
+    secured,
+    h.listRecoveryStaffCandidates,
+  );
   app.post<{ Params: { id: string } }>('/:id/start', secured, h.start);
   app.post<{ Params: { id: string } }>('/:id/submit-for-approval', secured, h.submit);
   app.post<{ Params: { id: string } }>('/:id/approve', secured, h.approve);

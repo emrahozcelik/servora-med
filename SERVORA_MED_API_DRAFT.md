@@ -331,6 +331,10 @@ SOF-2B WeeklyReport draft/cancellation contract:
 
 `reasonCode` is one of `ACCESS_ENDED`, `ROLE_CHANGED`, `ACCOUNT_CORRECTION`, or `OTHER_ADMINISTRATIVE`; replacement users must be active Staff in the same organization. A changed plan returns `409 STALE_PLAN`; reusing a `clientActionId` for different input returns `409 CLIENT_ACTION_REUSED`. The response is `{ status: "OFFBOARDED", targetUserId, planHash, summary }`.
 
+During an assignment-window transfer, an open offer on the job that belongs
+to someone other than the departing Staff user returns `409 VERSION_CONFLICT`.
+The transaction rolls back the transfer, session changes, audit and receipt.
+
 
 ## 6. Staff `/api/staff`
 
@@ -701,6 +705,10 @@ post-revision MUTATION producers, the deadline-extension boundary comparison and
 change-request `resolved_at`. A patch that waited behind another transaction is judged at
 the moment it actually applies.
 
+A management reassignment or reschedule that opens a new assignment offer may also record
+RESCUE-005/C2 recovery evidence in that offer's activity metadata at the same instant; see
+the note under the reoffer endpoint (JOB-017). The request and response are unchanged.
+
 ### PATCH deadline extension and change-request resolution (OVR-5b)
 
 Two optional request keys carry the OVR-5 write intent. They are request intent, never
@@ -712,12 +720,14 @@ type PatchDeadlineExtensionInput = {
   // ...ordinary editable fields
   /** Required when the change ends at least one open deadline obligation. */
   deadlineExtensionReason?: string
-  /** Resolves the job's OPEN change request atomically with a deadline move. */
-  changeRequestResolution?: {
-    changeRequestId: string
-    resolution: 'RESCHEDULED'
-    note?: string | null
-  }
+  /**
+   * Resolves the job's OPEN change request atomically. RESCHEDULED accompanies
+   * a schedule revision; CORRECTED is evidence-bound and requires an
+   * attestation note.
+   */
+  changeRequestResolution?:
+    | { changeRequestId: string; resolution: 'RESCHEDULED'; note?: string | null }
+    | { changeRequestId: string; resolution: 'CORRECTED'; note: string }
 }
 ```
 
@@ -756,17 +766,45 @@ type PatchDeadlineExtensionInput = {
   is appended per patch that ended something, with the delay types, per-episode old/new
   boundary, reason and revision number.
 - **Atomic change-request resolution.** `changeRequestResolution` is accepted only from
-  MANAGER/ADMIN and only when the same patch appends a schedule revision; otherwise
-  `400 VALIDATION_ERROR` with `fieldErrors.changeRequestResolution`. The named request
-  must be this job's OPEN request: another job's or an unknown id is
+  MANAGER/ADMIN (`STAFF` receives `400 VALIDATION_ERROR` with
+  `fieldErrors.changeRequestResolution`). `RESCHEDULED` is accepted only when the same
+  patch appends a schedule revision (`scheduledAt`, `scheduledEndsAt`, or `dueDate`
+  change). `CORRECTED` (RESCUE-003/B) is evidence-bound to the named request:
+  - The request must be this job's `OPEN` request with `reason_code = 'OTHER'`;
+    another job's or an unknown id is `404 CHANGE_REQUEST_NOT_FOUND`, an already
+    resolved one is `409 CHANGE_REQUEST_NOT_OPEN`.
+  - `note` is required, trimmed, 1–2000 code points and attests how the persisted
+    correction addressed the request.
+  - The same patch must persist at least one supported evidence change: a real
+    `description` change, or a permitted `SALES_MEETING` `customerId` or
+    `engagementKind` change. `title`, `priority`, `contactId`, schedule/`dueDate`,
+    `assignedTo` and other edits are never evidence on their own.
+  - `WRONG_PRODUCT` and every other reason are unsupported for this command:
+    leave the request open or close it with `ACKNOWLEDGED_ONLY`. The legacy
+    `POST` endpoint above stays backward-compatible as a separate fact, but it is
+    not an alternative route around this evidence rule. Unsupported
+    reason/evidence, no-ops, missing/blank or oversized notes return
+    `400 VALIDATION_ERROR` with `fieldErrors.changeRequestResolution` and write
+    nothing.
+
+  The named request must be this job's OPEN request: another job's or an unknown id is
   `404 CHANGE_REQUEST_NOT_FOUND`, an already resolved one is
-  `409 CHANGE_REQUEST_NOT_OPEN`, and nothing is written. Only `RESCHEDULED` is accepted;
-  `note` is optional and at most 2 000 characters. The resolution commits inside the
-  patch transaction (state, resolution, `resolved_by`, `resolved_at` = the patch instant,
-  `JOB_CHANGE_REQUEST_RESOLVED` activity, Staff notification and realtime event), in the
-  users → JobCard → change-request lock order. The server never resolves a request the
-  patch did not name. A replay of the same patch fails with the ordinary
-  `409 VERSION_CONFLICT` and resolves nothing twice.
+  `409 CHANGE_REQUEST_NOT_OPEN`, and nothing is written. Only `RESCHEDULED` and
+  `CORRECTED` are accepted here; the `RESCHEDULED` note is optional and at most 2 000
+  characters. The resolution commits inside the patch transaction (state, resolution,
+  `resolved_by`, `resolved_at` = the patch instant, `JOB_CHANGE_REQUEST_RESOLVED`
+  activity, Staff notification and realtime event), in the users → JobCard →
+  change-request lock order. A failed `CORRECTED` validation runs before the field
+  write, and any later failure still rolls back the field edit, closure, activity and
+  notification together. The server never resolves a request the patch did not name.
+  A replay of the same patch fails with the ordinary `409 VERSION_CONFLICT` and
+  resolves nothing twice.
+
+  This patch command accepts no `linkedJobCardId` or replacement relation. A same
+  tenant/customer job, a generic follow-up or an operator-selected row is not
+  replacement evidence; `LINKED_JOB_CREATED` remains a legacy `POST` decision and
+  historical records stay valid. JOB-009 cancellation replacement and SALE-002/003
+  delivery replacement keep their own contracts.
 
 ### Overdue incident history (OVR-2 / OVR-4 / OVR-5 readers)
 
@@ -1040,6 +1078,29 @@ Nothing is fabricated: no `STARTED` accountability fact is written and
 row still satisfies it), is deployed schema-first, and moves
 `HEALTH_SCHEMA_VERSION` to `072_sale_submit_without_start`.
 
+
+### POST `/api/job-cards/available-slots` (advisory preview)
+
+Authenticated; role and assignee eligibility are unchanged. Request:
+`{ type: 'SALES_MEETING' | 'PRODUCT_DELIVERY', customerId, assignedTo, scheduledAt,
+scheduledEndsAt?, jobCardId?, expectedJobVersion? }`. The preview writes nothing (no offer,
+activity, schedule revision, audit, notification or realtime event) and is advisory only; the
+version-checked `PATCH` remains the atomic booking guard.
+
+`expectedJobVersion` is an optional positive safe integer read precondition (the RESCUE-004/C
+current-vs-alternate comparison transport). It requires a non-null `jobCardId`; a null or
+non-safe-integer value, or supplying it without a non-null `jobCardId`, is `400
+VALIDATION_ERROR`. When present, the JobCard read in the same transaction that supplies the
+persisted duration must still be at this version. A stale precondition is `409
+VERSION_CONFLICT`, returns no slots and writes nothing. Only a reachable, editable
+same-organization job with an eligible assignee and customer reaches the comparison, so
+unknown, cross-organization and unauthorized `jobCardId` values keep their `404
+JOB_CARD_NOT_FOUND` concealment, and the existing `404 ASSIGNEE_NOT_FOUND` / `403 FORBIDDEN` /
+`404 CUSTOMER_NOT_FOUND` responses keep their precedence.
+
+A versioned request returns `{ slots, jobVersion }`, including when `slots` is empty;
+`jobVersion` is the version from that same read, never the request value. A request without
+`expectedJobVersion` keeps the legacy `{ slots }` response exactly.
 
 ## 11. Delivery Items
 
@@ -1325,15 +1386,23 @@ Response `201`:
 
 - MANAGER/ADMIN only: STAFF gets `403 FORBIDDEN` before any lookup; cross-org and unknown
   jobs or requests return `404`.
-- `resolution` is `CORRECTED`, `RESCHEDULED`, `LINKED_JOB_CREATED` or `REJECTED`.
-  `REJECTED` requires `note` (1–2000 code points); `LINKED_JOB_CREATED` requires a
-  `linkedJobCardId` that belongs to the same organization and is not this job. Both are
-  `400 VALIDATION_ERROR` otherwise.
+- `resolution` is `CORRECTED`, `RESCHEDULED`, `LINKED_JOB_CREATED`, `REJECTED` or
+  `ACKNOWLEDGED_ONLY` (RESCUE-003/B). Both `REJECTED` and `ACKNOWLEDGED_ONLY` require
+  `note` (trimmed, 1–2000 code points) and forbid `linkedJobCardId`; `LINKED_JOB_CREATED`
+  requires a `linkedJobCardId` that belongs to the same organization and is not this job
+  (and forbids `linkedJobCardId` on every other resolution). Violations return
+  `400 VALIDATION_ERROR`.
 - An already closed request returns `409 CHANGE_REQUEST_NOT_OPEN`.
 - It records the decision only; correcting, rescheduling, creating the linked job and
-  cancelling stay the existing commands. The `JOB_CHANGE_REQUEST_RESOLVED` activity, its
-  realtime `job.updated` event and a `job.change_request_resolved` notification to the
-  requester (while still active) commit in the same transaction.
+  cancelling stay the existing commands. `ACKNOWLEDGED_ONLY` leaves the JobCard,
+  assignee, planned interval, deadline, assignment offer, and overdue incidents and
+  their attribution unchanged, clears `open.changeRequestOpenSince`, and allows eligible
+  undelivered OVR-4/OVR-6 alerts to resume under their original due times and quiet
+  hours while preserving already-delivered suppression. The `JOB_CHANGE_REQUEST_RESOLVED`
+  activity (projected as `details: { kind: 'CHANGE_REQUEST_RESOLVED', resolution }`, or
+  `{ kind: 'NONE' }` when metadata is missing/invalid), its realtime `job.updated` event
+  and a `job.change_request_resolved` notification to the requester (while still active)
+  commit in the same transaction.
 
 Response `200`:
 
@@ -1400,8 +1469,13 @@ replacement, offboarding transfer) record the offer without an acknowledgement a
 ```
 
 Assigned STAFF only, `NEW` with an `OPEN` offer before the deadline. `reasonCode` is one of
-`SCHEDULE_CONFLICT`, `ON_LEAVE`, `TOO_FAR`, `MISSING_STOCK_OR_EQUIPMENT`, `OTHER`;
-`reasonText` is mandatory. The status stays `NEW` (`version` +1), the offer closes
+`SCHEDULE_CONFLICT`, `ON_LEAVE`, `TOO_FAR`, `MISSING_STOCK_OR_EQUIPMENT`, `OTHER`, and
+(JOB-013, only with a suggestion) `OUT_OF_TOWN`, `CUSTOMER_POSTPONED`, `WRONG_PRODUCT`;
+`reasonText` is mandatory. `suggestedSolution` (JOB-013) is one of `RESCHEDULE_SELF`,
+`REASSIGN`, `CORRECT_DETAILS`, `CANCEL_REQUEST`, `MANAGEMENT_DECIDES`; with it,
+`proposedScheduledAt` is required for `RESCHEDULE_SELF` and forbidden otherwise, whatever
+the reason. Without it the JOB-012 rules below apply unchanged. Full contract:
+docs/features/assignment-time-proposal.md § JOB-013. The status stays `NEW` (`version` +1), the offer closes
 `DECLINED`, the `JOB_ASSIGNMENT_DECLINED` activity commits with the reason, and every active
 MANAGER/ADMIN receives `job.assignment_declined`. A missing/stale offer returns
 `409 ASSIGNMENT_OFFER_NOT_OPEN`.
@@ -1435,10 +1509,20 @@ receives `job.assignment_declined`. A `SCHEDULE_CONFLICT` release carries the sa
 
 MANAGER/ADMIN only (`403 FORBIDDEN` before lookup), flag on (else
 `409 ASSIGNMENT_WINDOW_DISABLED`), job `NEW`, `PRODUCT_DELIVERY` / `SALES_MEETING` with a
-`scheduledAt`. A live `OPEN` offer (`requestTime < acceptanceDueAt`) returns
-`409 ASSIGNMENT_OFFER_ALREADY_OPEN`; an overdue one is closed `EXPIRED` (no actor) in the
-same transaction. A new `REOFFER` offer opens to the current assignee and `version` +1.
-Idempotent through the request hash.
+`scheduledAt`. A live, on-time `OPEN` offer (`requestTime < acceptanceDueAt`) returns
+`409 ASSIGNMENT_OFFER_ALREADY_OPEN` **before** any occupancy check, even when stale/historical
+rows overlap the interval. Otherwise, under the same users-first lock, the current assignee's
+planned interval is re-checked with the shared occupancy reader (this job excluded); a conflict
+is `409 CALENDAR_CONFLICT` and writes nothing. Only a free interval lets an overdue `OPEN` offer
+be closed `EXPIRED` (no actor) and a new `REOFFER` offer be written to the current assignee
+(`version` +1); the conflict rolls the overdue close back too. Idempotent through the request
+hash. The new offer's `opened_at` is monotonic (see "Released Staff reservation").
+
+RESCUE-005/C2 (JOB-017): when the job was in the active intervention queue at the lock-time
+decision instant, this command and a management PATCH reassignment/reschedule add a
+`recovery` evidence key to the new offer's `JOB_ASSIGNMENT_OFFER_OPENED` activity metadata in
+the same transaction. Request bodies, responses, error codes and the timeline DTO are
+unchanged; the key is never returned to clients (the OPENED presenter stays `NONE`).
 
 Response `201`:
 
@@ -1446,6 +1530,103 @@ Response `201`:
 { "jobCardId": "uuid", "offerId": "uuid",
   "acceptanceDueAt": "2026-11-20T11:50:00.000Z", "urgentReason": "SHORT_NOTICE" }
 ```
+
+#### Released Staff reservation (SCH-001 addendum, RESCUE-004/A)
+
+A planned `PRODUCT_DELIVERY` / `SALES_MEETING` in `NEW` releases its Staff reservation when the
+job's newest assignment offer (canonical `opened_at DESC, id DESC`, inspected before any
+assignee/state filter) belongs to the job's current assignee and is `DECLINED` or `RELEASED`.
+`OPEN` (including urgent), `ACCEPTED`, `EXPIRED`, `WITHDRAWN`, no offer, a different assignee's
+answer, an older answer and every other status still occupy exactly as SCH-001 says. Only a
+positive persisted interval can be released: a legacy START_ONLY row (`scheduled_ends_at` NULL)
+is projected in the Calendar with a start and no end but never held a Staff interval, so it is
+not reported as released and keeps its pre-existing ACCEPT/START lifecycle. Decline and
+release never change the job status, assignee, customer plan, history, assignment/OVR-7 evidence
+or notifications. The `409 CALENDAR_CONFLICT` envelope is unchanged.
+
+All occupancy writers route through `server/src/modules/job-cards/occupancy.ts`: create,
+product-delivery create, follow-up create, sale-approval delivery, management patch, JOB-012
+proposal acceptance, available slots, follow-up auto-scheduler, offboarding transfer and manual
+Calendar writes. Re-offer, reassign/reschedule, proposal acceptance and any other allowed path
+that makes a released job occupy again take the users-first lock and re-check the interval with
+this job excluded. With the assignment window off, a legacy `ACCEPT_ASSIGNMENT` / `START` of a
+job whose newest offer is `DECLINED`/`RELEASED` performs the same lock and check, so a flag
+toggle cannot blindly reclaim the slot. That legacy branch, like the release predicate and the
+re-offer pre-write check, applies only to a positive persisted interval; a START_ONLY row has no
+interval to acquire and keeps its old ACCEPT/START behavior.
+
+Every producer that opens an answerable offer through `openAssignmentOffer` writes it at
+`opened_at = max(requestTime, latest_opened_at + 1 ms)` and computes the opening policy
+(acceptance deadline, urgency, past-start acknowledgement) from that effective instant. Equal
+request timestamps or a request clock behind the latest writer therefore cannot leave a fresh
+`OPEN` offer ranked below the `DECLINED`/`RELEASED` answer it re-acquires. Historical rows are
+never updated; the bump is at most 1 ms beyond the latest persisted offer, so SLA behavior is
+otherwise unchanged. A START_ONLY row has no interval to acquire.
+
+`GET /api/calendar` (and any Calendar job projection) adds exactly one additive job field:
+
+```json
+{ "source": "JOB", "jobCardId": "uuid", "startsAt": "…", "endsAt": "…",
+  "staffReservationReleased": true }
+```
+
+`staffReservationReleased` is server-computed from the same predicate and is `false` for every
+other job. The event stays projected at the original interval, so the job, customer plan and
+assignee are not erased by the freed Staff interval. A legacy payload without the field is
+treated as `false`. Calendar remains optional; the field carries no new permission. Realtime
+refresh reuses the existing `job.updated` event and `calendar` resource key; no notification is
+added. No new flag or migration: the newest offer history already carries the fact.
+
+Rollback: an older binary counts released rows as occupied again. Pause conflicting reservation
+writers, enumerate the overlapping active Staff intervals and reconcile them through authorized
+commands before reverting; never auto-edit customer appointments, the job, assignee or history.
+Turning the optional Calendar or assignment window off does not erase the refusal or restore
+ownership of the slot.
+
+`GET /api/job-cards/:id/recovery-staff-candidates?limit=25&offset=0`
+(RESCUE-004/B fixed-appointment candidate preview)
+
+Authenticated, MANAGER/ADMIN only (`403 FORBIDDEN` before any JobCard lookup). Unknown and
+cross-organization jobs stay `404 JOB_CARD_NOT_FOUND`. The job must be a pre-start planned
+on-site card (`SALES_MEETING` / `PRODUCT_DELIVERY` in `NEW` or `ACCEPTED`) with a stored positive
+interval (`scheduled_at`, `scheduled_ends_at`, `scheduled_ends_at > scheduled_at`); otherwise
+`409 JOB_NOT_EDITABLE`. "Pre-start" is the lifecycle state, not a wall-clock check: a passed
+stored start still lists candidates (the existing `PATCH` past-start acknowledgement applies
+when a change is actually committed). The response lists active assignable same-organization
+`STAFF` only — never the current assignee, management roles, inactive Staff or another
+organization's Staff:
+
+```json
+{ "jobCardId": "uuid", "jobVersion": 7,
+  "scheduledAt": "2026-11-30T11:00:00.000Z",
+  "scheduledEndsAt": "2026-11-30T12:00:00.000Z",
+  "items": [ { "id": "uuid", "name": "Ayşe Kaya", "availability": "AVAILABLE" },
+             { "id": "uuid", "name": "Mehmet Demir", "availability": "CALENDAR_CONFLICT" } ],
+  "limit": 25, "offset": 0, "hasMore": false }
+```
+
+`availability` is projected from the canonical SCH-001 occupancy reader at the stored
+appointment: active on-site Jobs (including the RESCUE-004/A released reservation) and, only
+while the Calendar module is enabled, `ACTIVE` manual entries. It is a boolean; the conflicting
+record's id, title and path are never returned. Ordering is `AVAILABLE` first, then `name`, then
+`id`; `limit` (1–100, default 25) and `offset` page over that single order. A page is
+deterministic while the candidate set and that ordering are unchanged, so consecutive pages of
+that unchanged set are disjoint. Offset paging is stateless and not snapshot-consistent across
+requests: if availability, eligible membership or order changes between reads, appending pages
+can duplicate or skip candidates. Clients use `id` as the key, append only unseen ids and do not
+treat concatenated pages as a consistent snapshot; a refresh or conflict recovery restarts at
+`offset=0`. `hasMore` comes from one extra row. Any non-negative safe-integer `offset` is
+accepted; an offset beyond the result set — including one above `2147483647` — is an empty page
+with `hasMore: false`, never a server error. Preview only: the read writes nothing (no
+offer, activity, schedule revision, audit, notification or realtime event), `jobVersion` is the
+current row version, and the existing version-checked `PATCH` remains authoritative: it re-checks
+occupancy under its users-first lock and a `409 CALENDAR_CONFLICT` writes nothing. In the manager
+recovery `REASSIGN_KEEP_TIME` lane, the manual **Adayları yenile** action and a
+`409 CALENDAR_CONFLICT` from that `PATCH` restart the candidate read at `offset=0`; a manual
+refresh preserves a selection only when the fresh page confirms it as `AVAILABLE`, while a
+`409 CALENDAR_CONFLICT` clears the rejected selection before the fresh read. This is client
+behavior and adds no request or response fields, flags, migrations or SQL changes. No risk score or
+alternate-time suggestion is part of this slice (RESCUE-004/C/D).
 
 `GET /api/job-cards/assignment-offers/needs-action?limit&offset`
 
@@ -1525,10 +1706,11 @@ sent only Monday–Saturday 08:00–21:00 organization time; outside that window
 The job detail exposes the latest offer as
 `assignmentOffer: { id, state, acceptanceDueAt, openedAt, urgentReason, assignee: { id, name },
 closedAt, closeReason, closeText, proposedScheduledAt, proposedScheduledEndsAt,
-proposalAcceptedAt } | null` (management and assignee). `closedAt` is the
+proposalAcceptedAt, suggestedSolution } | null` (management and assignee). `closedAt` is the
 persisted close instant (`null` while `OPEN`). `closeReason` is the persisted close reason
 code — a decline/release code (`SCHEDULE_CONFLICT`, `ON_LEAVE`, `TOO_FAR`,
-`MISSING_STOCK_OR_EQUIPMENT`, `OTHER`) for `DECLINED`/`RELEASED`, a withdraw code
+`MISSING_STOCK_OR_EQUIPMENT`, `OTHER`, and since JOB-013 `OUT_OF_TOWN`, `CUSTOMER_POSTPONED`,
+`WRONG_PRODUCT`) for `DECLINED`/`RELEASED`, a withdraw code
 (`REASSIGNED`, `RESCHEDULED`, `CANCELLED`, `INVALIDATED`, `OFFBOARDING_TRANSFER`,
 `PLANNED_WINDOW_PASSED`) for `WITHDRAWN`, and `null` for `ACCEPTED` and for an `EXPIRED`
 close without a reason; `closeText` is the Staff member's own text. An `OPEN` offer past
@@ -1540,6 +1722,47 @@ stored), and `proposalAcceptedAt` is set once when management confirmed it. With
 `allowedCommands` in the window are
 `ACCEPT_ASSIGNMENT` + `DECLINE_ASSIGNMENT` in `NEW`, and `START` + `RELEASE_ASSIGNMENT` in
 `ACCEPTED`; Staff never receive `CANCEL` for any JobCard type or status.
+
+The same detail (and every detail-shaped response, including 049 receipt replays) adds one
+top-level, additive `recoveryTiming` member, outside the strict `assignmentOffer` object:
+`{ evaluatedAt, proposalStatus: 'NONE' | 'VALID' | 'EXPIRED', scheduledStartPassed,
+scheduledEndPassed }`. `evaluatedAt` is the request instant the detail already used (the 049
+reservation instant on a replay). `proposalStatus` is `VALID` strictly before a visible,
+unconfirmed `proposedScheduledAt`, `EXPIRED` at or after it, and `NONE` when there is no
+proposal, it was already accepted, or the viewer cannot see the answer.
+`scheduledStartPassed` / `scheduledEndPassed` are inclusive (`evaluatedAt >= bound`) and
+`null` when the bound is absent. These are time facts only; permissions, eligibility and the
+confirmation command are unchanged.
+
+RESCUE-004/D2 adds one additive `durations` child to the same `recoveryTiming` object:
+`durations: { assignmentResponseDeadlineDeltaMs, scheduledStartDeltaMs,
+scheduledEndDeltaMs }`. Each value is the persisted boundary instant minus the same
+`evaluatedAt`, in signed integer milliseconds — positive remaining, negative elapsed, exactly
+`0` at the boundary — or `null` when the bound is absent, inapplicable, malformed or outside
+the safe integer range. `assignmentResponseDeadlineDeltaMs` counts the visible latest offer's
+`acceptanceDueAt` only while that offer is `OPEN` or `EXPIRED` (including an `OPEN` offer the
+read presents as expired); an answered (`DECLINED` / `RELEASED` / `ACCEPTED`) or `WITHDRAWN`
+offer has no response deadline left and reports `null`. `scheduledStartDeltaMs` /
+`scheduledEndDeltaMs` each follow the persisted planned start/end independently, so a
+`START_ONLY` schedule reports the start and a `null` end, and neither side is guessed from a
+missing bound. `durations` is a child of `recoveryTiming` only: `assignmentOffer` and
+`workflowContext` keep their exact shapes. It is not a JOB-012 proposal delta (that remains
+`recoveryTiming.proposalStatus`), adds no permission, eligibility, occupancy or command
+precondition, and does not move the job lifecycle with the clock. The read still uses one
+detail query and the one request instant; an earlier web bundle that omits or cannot parse
+the child keeps the D1 facts and fails closed for D2.
+
+JOB-015 adds an optional top-level `recoveryRisk` on detail-shaped responses for
+MANAGER/ADMIN only (omitted for STAFF), alongside unchanged recoveryTiming. Shape:
+`{ policyVersion: 1, evaluatedAt, nextEvaluationAt, overallLevel, reasons }`.
+Levels: CRITICAL, HIGH, WATCH, UNKNOWN, NORMAL, NOT_APPLICABLE. Reasons contain
+`{ code, level, source, sourceId, facts }`, with typed SCHEDULE, OFFER or CHANGE_REQUEST
+facts, including a nullable relevant boundaryAt. The exact vocabulary, facts and
+thresholds are in [assignment-recovery-risk.md](docs/features/assignment-recovery-risk.md).
+The evaluation instant is exactly recoveryTiming.evaluatedAt, including receipt reads.
+nextEvaluationAt is strictly future or null, and means the next clock-only reason
+transition, not a client-side calculation or guarantee of freshness. No new permissions,
+write, notification, list field, or queue ordering is introduced.
 
 For a job in the window in `NEW`/`ACCEPTED`, a Staff patch that changes `scheduledAt`,
 `scheduledEndsAt` or `dueDate` returns `403 CUSTOMER_TIME_MANAGEMENT_ONLY`.
@@ -1562,11 +1785,15 @@ notifications, because the acting manager is already handling the recovery.
 
 The `JOB_ASSIGNMENT_DECLINED` and `JOB_ASSIGNMENT_RELEASED` activity rows project
 `details: { kind: 'ASSIGNMENT_DECISION', decision: 'DECLINED' | 'RELEASED', reasonCode,
-reasonText, proposedScheduledAt }`. `reasonCode` is read from metadata and must be one of
-`SCHEDULE_CONFLICT`, `ON_LEAVE`, `TOO_FAR`, `MISSING_STOCK_OR_EQUIPMENT`, `OTHER`;
+reasonText, proposedScheduledAt, suggestedSolution }` (`suggestedSolution`, JOB-013, is
+reader-scoped like `reasonCode` and `null` when none was given). `reasonCode` is read from
+metadata and must be one of `SCHEDULE_CONFLICT`, `ON_LEAVE`, `TOO_FAR`,
+`MISSING_STOCK_OR_EQUIPMENT`, `OTHER`, `OUT_OF_TOWN`, `CUSTOMER_POSTPONED`, `WRONG_PRODUCT`;
 `reasonText` is the trimmed non-empty text. An unknown or missing code, and a blank
 text, project as `null`; both answers write `reasonCode` / `reasonText` into the same
-metadata as `offerId`, and a `SCHEDULE_CONFLICT` answer also writes `proposedScheduledAt`
+metadata as `offerId`, an answer with a suggestion writes `suggestedSolution`, and an answer
+with a proposal (`SCHEDULE_CONFLICT` without a suggestion, or `RESCHEDULE_SELF`) also writes
+`proposedScheduledAt`
 (JOB-012) there as a canonical instant (a missing or unparseable value projects as `null`).
 The reason and the proposal are reader-scoped: MANAGER/ADMIN and the Staff member
 who answered see `reasonCode` / `reasonText` / `proposedScheduledAt`; any other Staff reader of
@@ -1624,6 +1851,81 @@ remain readable on the activity timeline; new code does not write them.
 
 Accept body uses the base lifecycle command shape (`clientActionId`, `expectedVersion`,
 optional note). Manager/Admin calling `/accept` receive `403 FORBIDDEN`.
+
+### JOB-016 active intervention queue
+
+`GET /api/job-cards/interventions?filter=ALL&limit=25&cursor=…`
+
+ADMIN/MANAGER only. The authenticated organization scopes rows, counts, and
+source references. STAFF receives `403 FORBIDDEN` before a repository read.
+This read works with optional modules and the assignment worker disabled.
+Responses use `Cache-Control: private, no-store` so refreshes are canonical reads.
+`limit` defaults to 25 and may be 1–100. Valid filters are `ALL` (default),
+`APPOINTMENT_RISK`, `CHANGE_REQUEST`, `ASSIGNMENT_OFFER` and
+`UNACCEPTED_PAST_START`. Unknown or repeated query fields are rejected.
+
+The response is `{ evaluatedAt, nextRefreshAt, policyVersion: 1, items,
+nextCursor, totals: { jobs, cases }, filterCounts }`. Totals and overlapping
+filter counts cover the full active queue, independent of filter and page.
+Each item contains `jobCardId, jobPath, title, type, status, priority,
+customer, assignee, scheduledAt, scheduledEndsAt, proposal, recoveryRisk,
+decisionSinceAt, cases`. Customer is nullable. Assignee includes `id`,
+`name`, `active`. A pending proposal for the current assignee contains
+`offerId`, `scheduledAt` and the derived `scheduledEndsAt`.
+
+Each case contains `kind, sourceId, decisionSinceAt`. An assignment offer
+also has `state, assigneeId, urgency, acceptanceDueAt, closeReason`. It uses
+effective expiry even if the worker has not closed the row. A change
+request includes `reasonCode`. An unaccepted past-start case uses the job
+ID. Free-text reasons remain in the authorized detail endpoint. `proposal`
+and unverified schedule or age fields may be null.
+
+Continuation uses the first page's `evaluatedAt`. A valid cursor expires
+15 minutes after that instant with `409 CURSOR_RESTART_REQUIRED`. Invalid
+or mismatched cursors receive `400 VALIDATION_ERROR`, including a cursor
+signed by a previous server process after restart. In either case request
+a new first page. `nextRefreshAt` is a server hint for the full queue,
+including future membership. A cursor is not a snapshot of concurrent
+writes. See the [JOB-016 contract](docs/features/intervention-center.md).
+
+### RESCUE-005/C1 intervention history
+
+`GET /api/job-cards/interventions/history?filter=ALL&fromDate=2026-11-25&toDate=2026-12-01&limit=25`
+
+ADMIN/MANAGER only, scoped to the authenticated organization. Response
+`{ evaluatedAt, range, filter, totalEpisodes, items, nextCursor }` uses
+`Cache-Control: private, no-store`. The range is in organization-local calendar
+days. It defaults to seven days and accepts up to 31. The full filtered cohort
+count and source episode page come from one PostgreSQL snapshot per response.
+The [C1 contract](docs/features/intervention-history.md) owns the inclusion
+matrix, typed DTO, date boundary, redaction and continuation behavior.
+Each episode's `currentContext` carries the tenant-scoped current job title,
+customer summary, historical actor and offer-assignee identity summaries, and
+linked-job availability. Context is resolved after the page limit in the same
+snapshot. Existing episode fields and cursor semantics stay stable.
+
+### RESCUE-005/C3 intervention tracking
+
+`GET /api/job-cards/interventions/tracking?limit=25` is a read-only
+ADMIN/MANAGER endpoint scoped to the authenticated organization. STAFF
+receives 403. Every response has `Cache-Control: private, no-store`. The
+endpoint accepts only scalar `limit` (1–100, default 25) and `cursor`.
+
+The response is `{ evaluatedAt, totalJobs, items, nextCursor, nextRefreshAt }`.
+Each item includes the job ID, type, title, priority, current customer and
+assignee summaries, schedule, offer ID/opening actor and acceptance deadline,
+and the verified recovery sources and optional predecessor offer ID. See the
+[membership and DTO contract](docs/backlog/2026-12-01-rescue-005c/04-c3-tracking-architecture.md).
+The full cohort count, deadline, and page come from one database snapshot per
+response. The earliest future deadline across the cohort is rounded up to a
+millisecond for `nextRefreshAt`, which is null for an empty cohort.
+
+Items sort by acceptance deadline, offer opening time, and job ID, ascending.
+Continuation preserves the server evaluation instant and exact PostgreSQL
+microseconds in the signed tenant-specific cursor. Invalid or mismatched
+cursors receive 400. At 15 minutes a valid cursor receives
+`409 CURSOR_RESTART_REQUIRED`. Each continuation reads current persisted data
+again at the original logical evaluation instant.
 
 ## 15. Board Read Projection
 
@@ -1839,3 +2141,190 @@ type DeliveryItemDto = {
 - public unauthenticated CRM endpoints
 - restaurant tables, orders, payments, shifts, and printer routes
 - WebSocket as an MVP requirement
+
+## 20. Installation operator API (MOD-002)
+
+Contract: [docs/features/operator-module-pilot.md](docs/features/operator-module-pilot.md)
+§3, §6, §7 and §12. The installation operator is an installation-level identity
+(migration 074, see [SERVORA_MED_SCHEMA_DRAFT.md](SERVORA_MED_SCHEMA_DRAFT.md) §8.1).
+It is never a `users` row and has no customer role. Customer APIs and
+`/api/health` expose nothing about operators.
+
+### Session, transport and origin
+
+- Prefix: `/api/operator`. The operator cookie authenticates only these routes.
+  The customer session cookie is rejected here with `401 OPERATOR_UNAUTHENTICATED`;
+  the operator cookie is not accepted by customer routes.
+- Cookie `servora_operator_session`: `HttpOnly`, `SameSite=Strict`,
+  `Path=/api/operator`, `Secure` in production, `Max-Age=7200`. Two hours
+  absolute; sessions are never renewed. Logout clears the cookie with the same
+  `Path`.
+- Only the SHA-256 hash of the opaque token is stored (`operator_sessions.token_hash`).
+  Login JSON does not return the token.
+- Origin: every non-safe method under `/api/operator` (including `POST /login` and
+  `POST /logout`) requires an `Origin` header equal to `CORS_ORIGIN`. A missing,
+  `null` or different origin returns `403 INVALID_ORIGIN`. This applies in every
+  environment, and the check runs before rate limiting and body parsing.
+- Every operator response carries `Cache-Control: no-store`.
+- Body limits: login 2,048 bytes; `PUT /modules/:key` 1,024 bytes. An oversized body
+  returns `413 PAYLOAD_TOO_LARGE`; a malformed body returns `400 VALIDATION_ERROR`.
+- Each authenticated request checks that the session is not expired, not revoked and
+  that its account is active. Mutations re-check the session and the capability inside
+  their transaction, under the account row lock.
+
+### Rate limits and login
+
+- Login is limited per client address (`request.ip`, proxy-aware) and per normalized
+  email (SHA-256 of the trimmed, lower-cased address as the key). Both limits are
+  evaluated before any password work and use the same configuration as the customer
+  login limit (`LOGIN_RATE_LIMIT_MAX`, default 5, per `RATE_LIMIT_WINDOW_MS`, default
+  60000) in counter groups separate from the customer login.
+- Every login request counts, not only failed ones. An exceeded limit returns
+  `429 RATE_LIMIT_EXCEEDED`.
+- Unknown email, inactive account and wrong password perform the same fixed password
+  work and return the same `401 INVALID_CREDENTIALS` body.
+- Successful login locks the account row, re-checks the hash and `is_active`, then writes
+  the session and the `OPERATOR_LOGIN_SUCCEEDED` audit event in one transaction. Failed
+  logins are not audited.
+
+### Endpoints
+
+| Method | Path | Auth | Behavior |
+| --- | --- | --- | --- |
+| POST | `/login` | public | email/password; sets the operator cookie |
+| POST | `/logout` | cookie (optional) | revokes the session when present, clears the cookie, `204` |
+| GET | `/me` | operator session | current operator |
+| GET | `/modules` | operator session + `MODULE_MANAGEMENT` | installation module state list |
+| PUT | `/modules/:key` | operator session + `MODULE_MANAGEMENT` | sets `enabled` with an optimistic `expectedVersion` |
+
+Check order for `PUT /modules/:key`: Origin, body limit, session, capability, key
+lookup (`404` for an unknown key), body validation, then the transaction.
+
+#### POST `/api/operator/login`
+
+Request:
+
+```json
+{
+  "email": "operator@example.com",
+  "password": "operator-supplied-secret"
+}
+```
+
+Response `200` (plus `Set-Cookie: servora_operator_session=...`):
+
+```json
+{
+  "operator": {
+    "id": "uuid",
+    "name": "Kurulum Operatörü",
+    "email": "operator@example.com",
+    "capabilities": ["MODULE_MANAGEMENT"]
+  }
+}
+```
+
+Errors: `400 VALIDATION_ERROR`, `401 INVALID_CREDENTIALS`, `403 INVALID_ORIGIN`,
+`413 PAYLOAD_TOO_LARGE`, `429 RATE_LIMIT_EXCEEDED`.
+
+#### POST `/api/operator/logout`
+
+No body. Response `204` with the cookie cleared. Errors: `403 INVALID_ORIGIN`.
+
+#### GET `/api/operator/me`
+
+Response `200`:
+
+```json
+{
+  "operator": {
+    "id": "uuid",
+    "name": "Kurulum Operatörü",
+    "email": "operator@example.com",
+    "capabilities": ["MODULE_MANAGEMENT"]
+  }
+}
+```
+
+Errors: `401 OPERATOR_UNAUTHENTICATED`.
+
+#### GET `/api/operator/modules`
+
+Response `200`:
+
+```json
+{
+  "modules": [
+    {
+      "key": "OVERVIEW",
+      "label": "Genel Bakış",
+      "description": "Dönem özeti, onay kuyruğu, yaklaşan ve tamamlanan işleri tek ekranda gösteren başlangıç sayfası.",
+      "whenDisabled": ["Genel Bakış menüsü ve sayfası", "Genel Bakış'ın açılış sayfası olarak kullanılması"],
+      "preserved": ["İşler, onaylar ve raporlar", "Geçmiş kayıtlar ve audit kayıtları"],
+      "enabled": true,
+      "version": 3,
+      "source": "OPERATOR",
+      "updatedAt": "2026-11-26T09:00:00.000Z"
+    }
+  ]
+}
+```
+
+`source` is `ENV_TAKEOVER`, `OPERATOR` or `FRESH_INSTALL` (module without a legacy env
+key, MOD-003). `description`, `whenDisabled` and `preserved` are Turkish operator copy
+from the code registry; the `PUT` response carries the same fields. Errors: `401 OPERATOR_UNAUTHENTICATED`,
+`403 FORBIDDEN` (no `MODULE_MANAGEMENT`), `503 MODULE_STATE_UNAVAILABLE`.
+
+#### PUT `/api/operator/modules/:key`
+
+Request:
+
+```json
+{
+  "enabled": false,
+  "expectedVersion": 3
+}
+```
+
+Response `200`:
+
+```json
+{
+  "module": {
+    "key": "OVERVIEW",
+    "label": "Genel Bakış",
+    "enabled": false,
+    "version": 4,
+    "source": "OPERATOR",
+    "updatedAt": "2026-11-26T09:05:00.000Z"
+  }
+}
+```
+
+Semantics, in one transaction:
+
+- `expectedVersion` differs from the stored version → `409 MODULE_VERSION_CONFLICT`,
+  also when the requested value equals the stored one.
+- Current version and same value → `200` with the current row; no version bump and no
+  audit event.
+- Current version and different value → update, `version + 1`, and a
+  `MODULE_STATE_CHANGED` audit event in the same transaction.
+
+Errors: `400 VALIDATION_ERROR`, `401 OPERATOR_UNAUTHENTICATED`,
+`403 FORBIDDEN` (no `MODULE_MANAGEMENT`) or `403 INVALID_ORIGIN`, `404 NOT_FOUND`
+(unknown key), `409 MODULE_VERSION_CONFLICT`, `413 PAYLOAD_TOO_LARGE`,
+`503 MODULE_STATE_UNAVAILABLE`.
+
+The `413` code is returned by the operator routes but is not listed in
+contract §12.
+
+### Customer contract changes (MOD-002)
+
+- `POST /api/auth/login` and `GET /api/auth/me` compute
+  `user.capabilities.overviewDashboard` per request from the `OVERVIEW` row of
+  `installation_module_state`. A read failure (or a missing row) returns `false` and logs
+  the error. There is no environment fallback after takeover.
+- `GET /api/overview`:
+  - `enabled = false` → `404 NOT_FOUND` ("Sayfa bulunamadı.") as before.
+  - Missing row or failed state read → `503 MODULE_STATE_UNAVAILABLE`.
+  - A request that has already passed the gate may complete. The route stays registered.
