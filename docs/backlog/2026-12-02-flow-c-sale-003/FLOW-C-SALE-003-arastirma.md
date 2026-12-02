@@ -354,6 +354,7 @@ Bu sorgu yalnız mevcut kalem durumunu ölçer; silinmiş kalemlerdeki veya boş
 
 - SALE-003, ENG-A2 veya ENG-B şemasına bağlı değildir (FLOW-001/A §7). Kararlar kabul edilirse ayrı, dar bir kod PR’ı olarak ilerleyebilir. Ortak dosyalar (`service.ts`, `repository.ts`, `types.ts`, `JobDetail.tsx`, `SaleApprovalDeliverySection.tsx`) FLOW-001/A §7’deki entegrasyon sırasına uyar; migration numarası uygulama anında alınır.
 - Sınırlı telefon takibi ENG-A2.1’in `requested_channel` tasarımına ve ENG-B.1’in onay/çocuk tasarımına bağlıdır. #581 ve sahip belgeleri fiziksel şema onayından önce §4 ile uzlaştırılmalı; JOB-008/009, OVR/JOB-010/JOB-015 ve RESCUE uyumu ayrı kabul gerektirir. Telefon yazımı ve aktivasyon bu şartlardan önce açılmaz. Satıştaki basit sipariş teyidi beyanı satış sözleşmesinde ayrı dar dilim olarak planlanır; FLOW-B satış sonrası bağlı aksiyonun, REPORT-FLOW/CRM-FLOW projeksiyonların sahibidir. Kabul edilen kurallar kodla birlikte DECISIONS kaydı ister.
+- SALE-003 uygulama mimarisi önerisi: [SALE-003.1](SALE-003.1-uygulama-mimarisi.md).
 - Kabul edilen SALE-003 kuralları, SALE-002 §6 ve Q4’ü açıkça ve yalnız bu konuda değiştiren yeni bir DECISIONS kaydıyla koda birlikte gelir.
 
 **Durum:** FLOW-C araştırması tamamlandı. Telefon kapsamı (C-T1…C-T4) ve SALE-003 (C-1…C-8) 2 Aralık ürün sahibi kararıyla netleşti. Uygulama tasarımı (kalıcı ilk kanıt işaretinin fiziksel modeli, indeks biçimi, alan adları) ve kabulü açık. SALE-003 ve telefon desteği kodlaması, migration, genel aktivasyon ve production **HOLD**.
