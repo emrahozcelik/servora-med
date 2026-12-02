@@ -11,8 +11,8 @@ import {
 } from '../src/shell/route-identity';
 
 describe('route identity registry', () => {
-  it('contains the actual 45 registered identities', () => {
-    expect(routeIdentityIds()).toHaveLength(45);
+  it('contains the actual 46 registered identities', () => {
+    expect(routeIdentityIds()).toHaveLength(46);
   });
 
   it('resolves every canonical static path to an identity', () => {

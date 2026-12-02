@@ -1,3 +1,4 @@
+import type { InterventionDataScope } from './intervention-filters';
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
@@ -94,8 +95,9 @@ function TrackingCard({ item, evaluatedAt, returnState, onOpen }: {
   );
 }
 
-export function InterventionTrackingView({ returnKey }: { returnKey: string }) {
-  const feed = useInterventionFeed(getInterventionTrackingPage, 'Yanıt bekleyen müdahaleler yenilenemedi.');
+export function InterventionTrackingView({ returnKey, scope }: { returnKey: string; scope: InterventionDataScope }) {
+  const read = useCallback((cursor: string | undefined, signal: AbortSignal) => getInterventionTrackingPage(cursor, signal, scope), [scope]);
+  const feed = useInterventionFeed(read, 'Yanıt bekleyen müdahaleler yenilenemedi.');
   const location = useLocation();
   const returnState = useMemo(() => buildContextState(location), [location]);
   const restoration = useInterventionReturn(returnKey, 'tracking');

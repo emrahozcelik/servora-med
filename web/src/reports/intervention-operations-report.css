@@ -1,0 +1,221 @@
+.intervention-report {
+  min-inline-size: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.intervention-report-tools,
+.intervention-report-period,
+.intervention-report-metric-heading,
+.intervention-report-detail-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .75rem 1rem;
+}
+
+.intervention-report-tools {
+  margin-block: 1rem;
+}
+
+.intervention-report-tools > a {
+  margin-inline-start: auto;
+}
+
+.intervention-report-cohort {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  display: grid;
+  gap: .375rem;
+  font-weight: 600;
+}
+
+.intervention-report-cohort select {
+  min-inline-size: 0;
+  inline-size: 100%;
+  max-inline-size: 22rem;
+  min-block-size: 44px;
+  padding: .55rem .65rem;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  background-color: var(--paper);
+  color: var(--ink);
+}
+
+.intervention-report :is(button:not(.wheel-sheet-backdrop), a) {
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  max-inline-size: 100%;
+  white-space: normal;
+}
+
+.intervention-report-range {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  margin-block-end: 1rem;
+}
+
+.intervention-report-range > button {
+  justify-self: start;
+}
+
+.intervention-report-period {
+  justify-content: space-between;
+  align-items: start;
+  padding-block-end: .75rem;
+  border-block-end: 1px solid var(--rule);
+  color: var(--muted);
+}
+
+.intervention-report-period strong {
+  color: var(--ink);
+}
+
+.intervention-report-status:not(:empty) {
+  padding-block: .75rem;
+  color: var(--muted);
+}
+
+.intervention-report-section {
+  margin-block: 1.75rem 2rem;
+  scroll-margin-block-start: 6rem;
+}
+
+.intervention-report-section h2 {
+  margin: 0 0 .35rem;
+  font-size: 1.25rem;
+}
+
+.intervention-report-section > p,
+.intervention-report-note,
+.intervention-report-metric-heading p {
+  margin: .25rem 0;
+  color: var(--muted);
+  max-inline-size: 70ch;
+}
+
+.intervention-report-live,
+.intervention-report-history {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  column-gap: 1.75rem;
+  margin-block-start: .75rem;
+}
+
+.intervention-report-metric {
+  min-inline-size: 0;
+  padding-block: .875rem 1.25rem;
+  border-block-start: 1px solid var(--rule);
+}
+
+.intervention-report-metric-heading {
+  align-items: start;
+  justify-content: space-between;
+}
+
+.intervention-report-metric-heading > div {
+  flex: 1 1 11rem;
+}
+
+.intervention-report-metric h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.intervention-report-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: .6rem .875rem;
+  margin: .8rem 0 0;
+}
+
+.intervention-report-facts dt,
+.intervention-report-reasons small {
+  color: var(--muted);
+}
+
+.intervention-report-facts dd {
+  margin: .1rem 0 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.intervention-report-breakdown,
+.intervention-report-note {
+  margin-block-start: .85rem;
+}
+
+.intervention-report-rate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .275rem .65rem;
+  margin-block-start: .6rem;
+}
+
+.intervention-report-rate strong {
+  font-size: 1.2rem;
+}
+
+.intervention-report-reasons,
+.intervention-report-detail-list {
+  padding: 0;
+  margin: .75rem 0;
+  list-style: none;
+}
+
+.intervention-report-reasons li,
+.intervention-report-detail-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .5rem 1rem;
+  padding-block: .6rem;
+  border-block-start: 1px solid var(--rule);
+}
+
+.intervention-report-reasons li > div {
+  display: grid;
+}
+
+.intervention-report-distribution {
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.intervention-report-detail-record p {
+  margin: .25rem 0 0;
+}
+
+.intervention-report-detail-record strong {
+  margin-inline-end: .6rem;
+}
+
+.intervention-report-detail-record time {
+  color: var(--muted);
+}
+
+.intervention-report-more {
+  margin-block-start: .375rem;
+}
+
+@media (max-width: 40rem) {
+  .intervention-report-tools > a {
+    margin-inline-start: 0;
+  }
+}
+
+.authenticated-shell--mobile:has(.intervention-report) .mobile-shell-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* The responsive report form stretches its own buttons, including nested
+   calendar controls. Keep the wheel sheet's header action intrinsic. */
+.intervention-report-range .wheel-sheet-clear {
+  inline-size: auto;
+}
+.intervention-report-range .wheel-sheet {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

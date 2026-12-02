@@ -10,6 +10,7 @@ import { WheelDateTimeField } from '../ui/WheelDateTimeField';
 import { changeRequestReasonLabels, jobTypeLabel } from './job-labels';
 import { HISTORY_FILTERS, historyKey, type HistoryFilter, type HistoryItem, type HistoryOutcome, type HistoryPerson } from './intervention-history-api';
 import { useInterventionReturn, useRestoreInterventionReturn } from './intervention-return';
+import { interventionCalendarInstant, interventionFilterParams, interventionRangeError, type InterventionDataScope } from './intervention-filters';
 import { useInterventionHistory } from './useInterventionHistory';
 
 const FILTER_LABELS: Record<HistoryFilter, string> = {
@@ -57,31 +58,15 @@ const WITHDRAW_CONTEXT: Record<string, { suffix: string; category: string }> = {
   OFFBOARDING_TRANSFER: { suffix: 'personel devri sırasında', category: 'İşlem sonucu · Personel devri' },
 };
 
-function calendarInstant(value: string) {
-  const date = new Date(`${value}T00:00:00Z`);
-  return /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(date.getTime())
-    && date.toISOString().slice(0, 10) === value ? date.getTime() : NaN;
-}
-
-function rangeError(from: string, to: string, maximum = '9999-12-30') {
-  const start = calendarInstant(from);
-  const end = calendarInstant(to);
-  if (!Number.isFinite(start) || !Number.isFinite(end) || from < '0001-01-02') return 'Başlangıç ve bitiş tarihlerini seçin.';
-  if (start > end) return 'Başlangıç tarihi bitiş tarihinden sonra olamaz.';
-  if (to > maximum) return 'Bitiş tarihi bugün veya daha önce olmalıdır.';
-  if ((end - start) / 86_400_000 >= 31) return 'En fazla 31 günlük bir aralık seçin.';
-  return '';
-}
-
-function selectionFromSearch(search: string) {
+function selectionFromSearch(search: string, dataScope: InterventionDataScope) {
   const params = new URLSearchParams(search);
   const filter = HISTORY_FILTERS.find((entry) => entry === params.get('filter')) ?? 'ALL';
   const fromDate = params.get('fromDate');
   const toDate = params.get('toDate');
   const hasRange = fromDate !== null || toDate !== null;
-  const valid = !hasRange || !rangeError(fromDate ?? '', toDate ?? '');
+  const valid = !hasRange || !interventionRangeError(fromDate ?? '', toDate ?? '');
   return {
-    selection: { filter, fromDate: valid ? fromDate ?? undefined : undefined, toDate: valid ? toDate ?? undefined : undefined },
+    selection: { filter, dataScope, fromDate: valid ? fromDate ?? undefined : undefined, toDate: valid ? toDate ?? undefined : undefined },
     invalid: !valid,
   };
 }
@@ -177,11 +162,11 @@ function HistoryCard({ item, formatter, returnState, onOpen }: {
   );
 }
 
-export function InterventionHistoryView({ returnKey }: { returnKey: string }) {
+export function InterventionHistoryView({ returnKey, scope }: { returnKey: string; scope: InterventionDataScope }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { search } = location;
-  const { selection, invalid } = useMemo(() => selectionFromSearch(search), [search]);
+  const { selection, invalid } = useMemo(() => selectionFromSearch(search, scope), [search, scope]);
   const history = useInterventionHistory(selection);
   const restoration = useInterventionReturn(returnKey, 'history', search);
   const panel = useRef<HTMLElement>(null);
@@ -228,19 +213,16 @@ export function InterventionHistoryView({ returnKey }: { returnKey: string }) {
   useRestoreInterventionReturn(restoration, history.phase, panel);
 
   function openSelection(filter: HistoryFilter, nextFrom?: string, nextTo?: string) {
-    const params = new URLSearchParams({ view: 'history' });
+    const params = interventionFilterParams(scope, { fromDate: nextFrom, toDate: nextTo });
+    params.set('view', 'history');
     if (filter !== 'ALL') params.set('filter', filter);
-    if (nextFrom && nextTo) {
-      params.set('fromDate', nextFrom);
-      params.set('toDate', nextTo);
-    }
     if (`?${params}` !== search) navigate({ search: params.toString() }, { preventScrollReset: true });
   }
 
   function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const latestDay = timeZone ? formatYmd(calendarDayInTimeZone(new Date(), timeZone)) : maximum;
-    const message = rangeError(from, to, latestDay);
+    const message = interventionRangeError(from, to, latestDay);
     setError({ search, message });
     if (message) {
       fromControl.current?.focus();
@@ -273,8 +255,8 @@ export function InterventionHistoryView({ returnKey }: { returnKey: string }) {
       data-intervention-state={empty ? 'empty' : history.phase}>
       {page && <div className="intervention-summary" aria-label="Geçmiş özeti">
         <strong>{ready ? `${page.totalEpisodes} kayıt` : 'Güncel sayım alınamadı'}</strong>
-        <span>{rangeDateFormatter.formatRange(new Date(calendarInstant(page.range.fromDate)),
-          new Date(calendarInstant(page.range.toDate)))} · {timeZone}</span>
+        <span>{rangeDateFormatter.formatRange(new Date(interventionCalendarInstant(page.range.fromDate)),
+          new Date(interventionCalendarInstant(page.range.toDate)))} · {timeZone}</span>
       </div>}
       {history.phase !== 'forbidden' && <>
         <div className="intervention-history-presets">

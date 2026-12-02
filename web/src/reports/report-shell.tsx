@@ -7,7 +7,7 @@ import { EmptyState, IconSegmented, LoadingSkeleton, ResultState } from '../ui/a
 import { resolveDatePreset, type ReportDatePreset } from './report-range';
 import { reportSectionHref, type ReportRangeContext } from './report-navigation';
 
-export type ReportNavSection = 'summary' | 'staff' | 'customers' | 'deliveries' | 'approvals' | 'salesFollowUp';
+export type ReportNavSection = 'summary' | 'staff' | 'customers' | 'deliveries' | 'approvals' | 'salesFollowUp' | 'interventions';
 
 const NAV: Array<{ id: ReportNavSection; label: string }> = [
   { id: 'summary', label: 'Özet' },
@@ -16,6 +16,7 @@ const NAV: Array<{ id: ReportNavSection; label: string }> = [
   { id: 'deliveries', label: 'Teslimler' },
   { id: 'approvals', label: 'Onaylar' },
   { id: 'salesFollowUp', label: 'Satış ve takip' },
+  { id: 'interventions', label: 'Müdahale Operasyon Analizi' },
 ];
 
 export type ReportPresetOption = { id: ReportDatePreset; label: string };
@@ -59,12 +60,21 @@ export function ReportNavigation({
   useEffect(() => {
     const nav = navRef.current;
     const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!nav || !active || nav.scrollWidth <= nav.clientWidth) return;
-    const start = active.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft;
-    const end = start + active.getBoundingClientRect().width;
-    if (start < nav.scrollLeft || end > nav.scrollLeft + nav.clientWidth) {
-      nav.scrollLeft = Math.max(0, start - 8);
-    }
+    if (!nav || !active) return;
+    const revealCurrent = () => {
+      if (nav.scrollWidth <= nav.clientWidth) return;
+      const item = active.getBoundingClientRect();
+      const strip = nav.getBoundingClientRect();
+      if (item.left < strip.left || item.right > strip.right) {
+        nav.scrollLeft = Math.max(0, nav.scrollLeft + item.left - strip.left - 8);
+      }
+    };
+    revealCurrent();
+    if (current !== 'interventions' || typeof ResizeObserver !== 'function') return;
+    const observer = new ResizeObserver(revealCurrent);
+    observer.observe(nav);
+    observer.observe(active);
+    return () => observer.disconnect();
   }, [current]);
   return (
     <nav ref={navRef} className="report-nav" aria-label="Rapor bölümleri">
