@@ -75,3 +75,15 @@ JCID_CASE=f10 JCID_POSTGRES_BIN=/path/to/postgresql/17/bin \
 ## Sınırlar
 
 %200 metin kök yazı boyutuyla, %400 reflow kalibre CSS viewport ile temsil edildi. Bu koşu Chrome masaüstü emülasyonunu kullandı. Fiziksel cihaz, Safari, yerel tarayıcı yakınlaştırması ve ekran okuyucu ayrı olarak çalıştırılmadı. Rol render’ları sentetik izin verisini, gerçek komut koşusu ise odaklı F10 sunucu yollarını doğrular. Bağımsız inceleme ve son PR SHA’sının hosted CI sonucu [#567’de](https://github.com/emrahozcelik/servora-med/pull/567) kaydedilir.
+
+## #567 bağımsız inceleme sonrası P1 ve P2
+
+Bu koşu, `fbbd71436a65665f272c9db567ff5ef8833357dd` incelemesinden sonra yapılan iki düzeltmeyi doğrular. Güncel [55 aday çekimi ve geometri kaydı](review-fixes/measurements.json) `bbbfaee0a44c7eb1aeccc8bdbdc2e83d17fbf598` kaynak ve runner commit’iyle alındı. Yukarıdaki 26 main çekimi aynı baseline olarak kullanılabilir. Kanıt commit’i çalışma zamanını ve runner’ı değiştirmez.
+
+| Senaryo | Doğrulanan davranış |
+| --- | --- |
+| P1, drawer kapalı | Sonucu belirsiz yazım kart oturumunda saklanır. Sonucun doğrulanamadığı görünür, kullanıcı **Kaydı incele** ile döner. Bağımsız durum kilidi **Kontrole gönder** ve diğer çakışan komutları devre dışı bırakır. [Uyarı](review-fixes/drawer-safety-phone-390-unknown-closed.png) · [Kilitli işlem](review-fixes/drawer-safety-phone-390-unknown-submit-locked.png) |
+| P1, kesinleşme ve erişim | Yalnız aynı istek kimliği, sürümü ve gövdesi kullanıcı eylemiyle yeniden gönderilir. Kart salt okunur duruma geçerse ve görüntüleme yetkisi sürüyorsa aynı istek sayfadan çözülebilir. Kanonik GET 404 döndüğünde sayfa erişim kaybını gösterir ve tekrar girişini kaldırır. Normal başarı, kesin doğrulama reddi ve kanonik okuma hatası farklı akışlardır. [Gerçek Fastify/PostgreSQL sonuçları](review-fixes/live-command-results.json) |
+| P2, kaydedilmemiş taslak | Kapalı drawer’da **Kaydedilmemiş değişiklikler var** ve **Düzenlemeye devam et** görünür. Önceki kayıtlı özet yerinde kalır. Normal taslak onaya göndermeyi kilitlemez. Mevcut gönderim diyaloğunun erişilebilir açıklaması, yalnızca kayıtlı görüşme bilgilerinin kullanılacağını söyler. [Kapalı drawer](review-fixes/drawer-safety-phone-390-draft-closed.png) · [Gönderim uyarısı](review-fixes/drawer-safety-phone-390-draft-before-submit.png) |
+
+Yedi modluk aday koşusu aynı Node 22, Chrome 158, sabit tarih, zaman dilimi ve `F10_PROFILE=drawer` komutuyla yeniden üretilebilir. Yeni durumlar standart telefonda gerçek AppShell ve sentetik HTTP ile sınandı. Birim ve ekran regresyonları salt okunur geçişi, 404 erişim kaybını, kapalı drawer’dan kilitli ve yeniden açılabilir akışları ve taslak atıldığında bildirimin kalkmasını kapsar. [Dosya doğrulama listesi](review-fixes/SHA256SUMS).
