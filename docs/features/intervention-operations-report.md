@@ -61,9 +61,13 @@ afterwards. It is process measurement.
   day after the last date, as in C1. Each metric names its anchor date.
   Live metrics use the evaluation instant, not the window.
 - **Consistency:** summary and detail use the same filters, unit and scope.
-  Totals cover all matching rows; detail pages are bounded. The evaluation
-  instant is shown, and a later computation can differ because answers
-  finalize late or records are invalidated.
+  Totals cover all matching rows; detail pages are bounded. Each response
+  reads one PostgreSQL snapshot. Continuation keeps the first evaluation
+  instant and checks that the resolved date bounds, report summary and full
+  selected detail cohort still match. A changed answer, invalidation or
+  other relevant committed change can require a fresh first page. A changed
+  report or expired cursor returns `409 CURSOR_RESTART_REQUIRED` without
+  a continuation page.
 - **Invalidated jobs:** shown and marked in historical case volume; excluded
   from the numerators and denominators of decision time, acceptance, repeat
   and continuity metrics (consistent with DOM-006).
@@ -97,6 +101,12 @@ case time. End: the first verified manager decision for that case.
 | Expiry or worker closure | No |
 | Action without a verified causal link | Not measurable |
 
+C2 uses the verified root `observedAt` for the decision and its evaluation
+cutoff. Under the clock-regression behavior accepted in #573, the
+successor's logical `opened_at` can be later than that cutoff. The decision
+still counts when `observedAt` is in bounds. The offer-opening cohorts use
+logical `opened_at` independently.
+
 Show median, mean, measurable count, total count and the not-measurable count
 by cause. A negative or inconsistent duration is not clamped to zero; it moves
 to the not-measurable group. Unaccepted past-start cases have no C1 episode and
@@ -125,10 +135,19 @@ in the window, each counted once by offer ID.
 
 ### 5.4 Repeat refusal and re-intervention
 
-A different offer with a verified C2 or JOB-012 link that is `DECLINED`,
-`RELEASED` or expires under C1, counted on the new offer's event date. Jobs that
-re-enter the active queue in the same evaluation are shown separately, unique
-by job ID. Repeats without a verified link stay in the general case volume.
+The historical repeat cohort counts distinct successor offers with verified
+C2 or JOB-012 evidence and a C1 refusal, release or expiry. The selected
+date window uses the successor offer's C1 event time. Evidence-free cases
+remain in the general case volume.
+
+`repeat.liveReenteredJobs` counts distinct JOB-016 active-queue jobs at the
+evaluation instant whose current active offer case is that verified successor
+and has reached a C1 refusal, release or expiry. A change request, an
+unaccepted past start or an appointment risk by itself supplies no evidence
+for this counter. It uses the selected data scope across all dates. A
+historical `REPEAT` row has `inLiveQueue: true` only when that same offer is
+the job's current active offer case. The historical detail is a
+date-filtered cohort and can omit offers represented by the live count.
 
 ### 5.5 Unresolved waiting age (live)
 
@@ -187,7 +206,7 @@ with JOB-015 and is never recomputed backwards.
 | --- | --- | --- |
 | 006/0 | This contract, the JOB-018 draft, metric definitions, cohorts and denominators | Owner acceptance (this PR) |
 | 006/A | Read-only PostgreSQL report query, shared C1/C2 validation, API, the shared data scope parameter for the JOB-016 queue, C1 and C3 reads | PostgreSQL acceptance (§8), `EXPLAIN (ANALYZE, BUFFERS)` on a dense 31-day dataset, independent review, normal hosted CI; JOB-018 into DECISIONS.md |
-| 006/B | Report UI in Reports, the scope selector on both screens, filters, links to the jobs | Seven AppShell modes, UI-007 and the Connected Workflows gate, independent visual review |
+| 006/B | [UI handoff](../backlog/2026-12-02-rescue-006/006b-ui-handoff.md), report in Reports, scope selector on both screens, filters and job links | Seven AppShell modes, UI-007 and the Connected Workflows gate, independent visual review |
 | 006/C | Performance follow-up, the deferred C3 performance rerun reported separately, closeout | Measurements and closure record |
 
 ## 8. Acceptance
@@ -199,8 +218,11 @@ with JOB-015 and is never recomputed backwards.
    computation; organization day boundaries and a DST transition are tested.
 3. **Decision and acceptance.** A decision accepted two days later ends the
    decision time at the decision. A later release keeps the earlier acceptance
-   only when `JOB_ACCEPTED.offerId` proves it. A chain continuation is not a
-   second decision. A negative duration is not measurable, not zero.
+   only when `JOB_ACCEPTED.offerId` proves it. A release between pages
+   invalidates a changed result and a new first page reads the released
+   offer. A chain continuation is not a second decision. Clock regression
+   can put the logical opening after evaluation while the verified decision
+   remains measurable. A negative duration is not measurable, not zero.
 4. **Evidence.** Missing or malformed C2 evidence, an unrelated edit, a
    `CONTEXT`-only relation and a `BASELINE` revision produce no decision or
    success. Each included continuity action has a positive and a negative
@@ -217,12 +239,13 @@ with JOB-015 and is never recomputed backwards.
 PostgreSQL 17.11, 31 synthetic days, two offers per job and verified C2 evidence
 on the second offer. The data includes repeat declines and live tracked offers.
 The actual report query was run with `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)`,
-with one bounded read for the 25-row reasons detail and the full summary.
+with one bounded read for the 25-row reasons detail, the full summary and
+the selected-cohort fingerprint.
 
 | Jobs | Offers | Planning | Execution | Shared buffer hits | Temp writes | Response bytes |
 | --- | --- | --- | --- | --- | --- | --- |
-| 310 | 620 | 12.25 ms | 20.35 ms | 5,041 | 0 | 9,239 |
-| 3,100 | 6,200 | 13.52 ms | 211.78 ms | 68,708 | 0 | 9,262 |
+| 310 | 620 | 10.64 ms | 20.59 ms | 5,134 | 0 | 9,358 |
+| 3,100 | 6,200 | 11.39 ms | 191.33 ms | 69,647 | 0 | 9,381 |
 
 The plan uses the existing assignment offer, job and activity indexes. The
 report resolves the job for each selected source using its tenant/job key

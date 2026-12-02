@@ -102,6 +102,7 @@ export type InterventionOperationsReportRead = {
   range: InterventionHistoryRange;
   summary: InterventionOperationsSummary;
   detailTotal: number;
+  snapshotFingerprint: string;
   rows: Array<{ item: InterventionReportDetail; key: DetailKey }>;
 };
 
@@ -117,8 +118,13 @@ type ReportCursor = {
   selection: ReportSelection;
   evaluatedAt: string;
   range: InterventionHistoryRange;
+  snapshotFingerprint: string;
   after: DetailKey;
 };
+
+function cursorRestartRequired() {
+  return new AppError('CURSOR_RESTART_REQUIRED', 409, 'Rapor güncel değil. İlk sayfadan başlayın.');
+}
 
 function parseQuery(raw: unknown) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw validation('query');
@@ -174,7 +180,11 @@ export class InterventionOperationsReportService {
     });
     const { range, rows } = read;
     if (signed && (range.timeZone !== signed.range.timeZone || range.startAt !== signed.range.startAt
-      || range.endExclusiveAt !== signed.range.endExclusiveAt)) throw validation('cursor');
+      || range.endExclusiveAt !== signed.range.endExclusiveAt
+      || read.snapshotFingerprint !== signed.snapshotFingerprint)) {
+      // The cursor fixes the clock, not the database snapshot between requests.
+      throw cursorRestartRequired();
+    }
     const page = rows.slice(0, limit);
     const last = page.at(-1);
     return {
@@ -187,14 +197,15 @@ export class InterventionOperationsReportService {
         nextCursor: rows.length > limit && last ? this.encodeCursor({
           organizationId: actor.organizationId,
           selection: { ...selection, fromDate: range.fromDate, toDate: range.toDate },
-          range, evaluatedAt: evaluatedAt.toISOString(), after: last.key,
+          range, evaluatedAt: evaluatedAt.toISOString(),
+          snapshotFingerprint: read.snapshotFingerprint, after: last.key,
         }) : null,
       },
     };
   }
 
   private signature(payload: string) {
-    return createHmac('sha256', this.cursorKey).update('intervention-operations-report-v1\0').update(payload).digest();
+    return createHmac('sha256', this.cursorKey).update('intervention-operations-report-v2\0').update(payload).digest();
   }
 
   private encodeCursor(value: ReportCursor) {
@@ -214,7 +225,7 @@ export class InterventionOperationsReportService {
     if (signed.organizationId !== organizationId) throw validation('cursor');
     const age = now.valueOf() - Date.parse(signed.evaluatedAt);
     if (!Number.isFinite(age) || age < 0 || age >= INTERVENTION_HISTORY_CURSOR_AGE_MS) {
-      throw new AppError('CURSOR_RESTART_REQUIRED', 409, 'Rapor güncel değil. İlk sayfadan başlayın.');
+      throw cursorRestartRequired();
     }
     return signed;
   }

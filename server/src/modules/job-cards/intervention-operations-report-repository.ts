@@ -86,8 +86,11 @@ export const INTERVENTION_OPERATIONS_REPORT_SQL = `
       LEFT JOIN live_queue q ON q.offer_case AND q.offer_id = o.id
       CROSS JOIN resolved r
      WHERE o.opened_reason IN ('REASSIGN', 'RESCHEDULE', 'REOFFER')
-       AND isfinite(o.opened_at) AND o.opened_at <= ${evaluatedAt}
-       AND (${inRange('o.opened_at')} OR e.source_id IS NOT NULL OR d.job_card_id IS NOT NULL OR q.id IS NOT NULL)
+       AND isfinite(o.opened_at)
+       -- A clock-safe logical opening can be later than the C2 decision.
+       -- Root decisions have their own observedAt cutoff below.
+       AND (d.job_card_id IS NOT NULL OR (o.opened_at <= ${evaluatedAt}
+         AND (${inRange('o.opened_at')} OR e.source_id IS NOT NULL OR q.id IS NOT NULL)))
   ), proposal_sources AS (
     SELECT o.id AS source_id, o.job_card_id, j.type AS job_type,
            o.assignee_user_id, o.proposal_accepted_by, o.proposal_accepted_at,
@@ -183,7 +186,8 @@ export const INTERVENTION_OPERATIONS_REPORT_SQL = `
         ON o.organization_id = $1::uuid AND o.job_card_id = p.job_card_id AND o.id = p.successor_offer_id
       CROSS JOIN resolved r WHERE ${inRange('p.proposal_accepted_at')}
   ), verified_successors AS (
-    SELECT id, job_card_id FROM report_offers WHERE evidence IS NOT NULL
+    SELECT id, job_card_id FROM report_offers
+     WHERE evidence IS NOT NULL AND opened_at <= ${evaluatedAt}
     UNION ALL
     SELECT successor_offer_id, job_card_id FROM proposals GROUP BY successor_offer_id, job_card_id
   ), repeat_cases AS MATERIALIZED (
@@ -294,7 +298,7 @@ export const INTERVENTION_OPERATIONS_REPORT_SQL = `
                       FROM (SELECT action, count(DISTINCT (decision_kind, decision_id))
                               FROM decision_results WHERE decision_id IS NOT NULL GROUP BY action) a),
         'medianSeconds', percentile_cont(0.5) WITHIN GROUP (ORDER BY elapsed_seconds),
-        'meanSeconds', avg(elapsed_seconds), 'notMeasurable', jsonb_build_object(
+        'meanSeconds', avg(elapsed_seconds::numeric)::double precision, 'notMeasurable', jsonb_build_object(
           'noVerifiedDecision', count(*) FILTER (WHERE decision_id IS NULL),
           'inconsistentTime', count(*) FILTER (WHERE decision_id IS NOT NULL AND elapsed_seconds IS NULL))
       ) FROM decision_results),
@@ -359,6 +363,16 @@ export const INTERVENTION_OPERATIONS_REPORT_SQL = `
     SELECT 'CONTINUITY', action, source_id, job_card_id, job_type, action_at,
            jsonb_build_object('action', action, 'visitJobId', visit_job_id, 'visitHeld', visit_held)
       FROM continuity WHERE $6::text = 'CONTINUITY'
+  ), detail_snapshot AS (
+    -- Compare the full selected cohort across pages using fixed-length row hashes.
+    SELECT count(*)::int AS total,
+           COALESCE(string_agg(
+             sha256(convert_to(jsonb_build_array(
+               metric, kind, source_id, job_card_id, job_type, ${utc('at')}, facts
+             )::text, 'UTF8')),
+             ''::bytea ORDER BY at DESC NULLS LAST, kind, source_id
+           ), ''::bytea) AS row_hashes
+      FROM detail
   ), detail_page AS (
     SELECT *, COALESCE(at, '-infinity'::timestamptz) AS sort_at
       FROM detail
@@ -370,13 +384,14 @@ export const INTERVENTION_OPERATIONS_REPORT_SQL = `
   SELECT jsonb_build_object(
       'fromDate', to_char(r.from_date, 'YYYY-MM-DD'), 'toDate', to_char(r.to_date, 'YYYY-MM-DD'),
       'timeZone', r.timezone, 'startAt', ${utc('r.start_at')}, 'endExclusiveAt', ${utc('r.end_exclusive_at')}
-    ) AS range, metrics AS summary, (SELECT count(*)::int FROM detail) AS detail_total,
+    ) AS range, metrics AS summary, detail_snapshot.total AS detail_total,
+    encode(sha256(convert_to(metrics::text, 'UTF8') || detail_snapshot.row_hashes), 'hex') AS snapshot_fingerprint,
     (SELECT COALESCE(jsonb_agg(jsonb_build_object(
        'key', jsonb_build_array(COALESCE(${utc('at')}, '-infinity'), kind, source_id),
        'item', facts || jsonb_build_object('metric', metric, 'sourceId', source_id, 'jobCardId', job_card_id,
                                           'jobType', job_type, 'at', ${utc('at')})
      ) ORDER BY sort_at DESC, kind, source_id), '[]'::jsonb) FROM detail_page) AS items
-    FROM resolved r CROSS JOIN summary
+    FROM resolved r CROSS JOIN summary CROSS JOIN detail_snapshot
 `;
 
 export function interventionOperationsReportParameters(input: InterventionOperationsReportQuery) {
@@ -388,6 +403,7 @@ export function interventionOperationsReportParameters(input: InterventionOperat
 
 type ReportRow = Pick<InterventionOperationsReportRead, 'range' | 'summary'> & {
   detail_total: number;
+  snapshot_fingerprint: string;
   items: Array<{ item: InterventionReportDetail; key: InterventionOperationsReportRead['rows'][number]['key'] }>;
 };
 
@@ -400,6 +416,9 @@ export class PostgresInterventionOperationsReportReader {
     );
     const row = result.rows[0];
     if (!row) throw new AppError('NOT_FOUND', 404, 'Kurum bulunamadı.');
-    return { range: row.range, summary: row.summary, detailTotal: row.detail_total, rows: row.items };
+    return {
+      range: row.range, summary: row.summary, detailTotal: row.detail_total,
+      snapshotFingerprint: row.snapshot_fingerprint, rows: row.items,
+    };
   }
 }

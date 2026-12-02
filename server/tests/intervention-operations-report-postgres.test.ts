@@ -245,6 +245,136 @@ describe.skipIf(!databaseUrl)('RESCUE-006/A intervention operations report (Post
   });
 
 
+  it('requires a fresh report when an accepted offer is released between pages', async () => {
+    await withIntentSchema(databaseUrl, async pool => {
+      const own = await tenant(pool, 'Release between report pages');
+      const accepted = [];
+      const acceptedAt = onTime('11:45');
+      for (const opening of ['11:00', '11:30']) {
+        const job = await insertJob(pool, own);
+        const source = await insertOffer(pool, own, job, {
+          state: 'DECLINED', opened: onTime('09:00'), closed: onTime('09:45'),
+        });
+        const offer = await insertOffer(pool, own, job, {
+          state: 'ACCEPTED', openedReason: 'REOFFER', opened: onTime(opening), closed: acceptedAt,
+        });
+        await recordRecovery(pool, own, job, offer, source, onTime(opening));
+        await addActivity(pool, own, job, 'JOB_ACCEPTED', { offerId: offer }, { actor: own.staffId });
+        await pool.query(
+          "UPDATE job_cards SET status = 'ACCEPTED', accepted_at = $2, accepted_by = $3 WHERE id = $1",
+          [job, acceptedAt, own.staffId],
+        );
+        accepted.push({ job, offer });
+      }
+      const [older, newer] = accepted;
+      let clock = now;
+      const report = createReport(pool, () => clock);
+      const first = await report.list(own.manager, { metric: 'ACCEPTANCE', dataScope: 'BUSINESS', limit: '1' });
+      expect(first.summary.acceptance).toMatchObject({ numerator: 2, denominator: 2, released: 0 });
+      expect(first.detail?.items).toMatchObject([{ sourceId: newer.offer, outcome: 'ACCEPTED', released: false }]);
+      const cursor = first.detail?.nextCursor;
+      expect(cursor).toBeTypeOf('string');
+
+      clock = new Date('2026-12-02T12:00:30Z');
+      const unchanged = await report.list(own.manager, { cursor });
+      expect(unchanged.evaluatedAt).toBe(first.evaluatedAt);
+      expect(unchanged.summary).toEqual(first.summary);
+      expect(unchanged.detail?.items).toMatchObject([{ sourceId: older.offer, outcome: 'ACCEPTED', released: false }]);
+
+      await pool.query(
+        `WITH returned_job AS (
+           UPDATE job_cards SET status = 'NEW', accepted_at = NULL, accepted_by = NULL WHERE id = $1
+         )
+         UPDATE job_card_assignment_offers SET state = 'RELEASED', closed_at = $3,
+           close_reason = 'OTHER', close_text = $4 WHERE id = $2`,
+        [older.job, older.offer, onTime('12:01'), privateText],
+      );
+      clock = new Date(onTime('12:02'));
+      await expect(report.list(own.manager, { cursor }))
+        .rejects.toMatchObject({ statusCode: 409, code: 'CURSOR_RESTART_REQUIRED' });
+
+      const refreshed = await report.list(own.manager, { metric: 'ACCEPTANCE', dataScope: 'BUSINESS' });
+      expect(refreshed.evaluatedAt).toBe(clock.toISOString());
+      expect(refreshed.summary.acceptance).toMatchObject({ numerator: 2, denominator: 2, released: 1 });
+      expect(refreshed.detail?.items).toMatchObject([
+        { sourceId: newer.offer, outcome: 'ACCEPTED', released: false },
+        { sourceId: older.offer, outcome: 'ACCEPTED', released: true },
+      ]);
+      const earlierWindow = await report.list(own.manager, {
+        metric: 'REPEAT', dataScope: 'BUSINESS', fromDate: '2026-12-01', toDate: '2026-12-01',
+      });
+      expect(earlierWindow.summary.repeat).toMatchObject({ totalOffers: 0, liveReenteredJobs: 1 });
+      expect(earlierWindow.detail).toMatchObject({ total: 0, items: [] });
+    });
+  });
+
+  it('requires a fresh page when the selected detail changes with the same aggregate totals', async () => {
+    await withIntentSchema(databaseUrl, async pool => {
+      const own = await tenant(pool, 'Detail drift with unchanged totals');
+      const oldOffer = await insertOffer(pool, own, await insertJob(pool, own), {
+        state: 'DECLINED', opened: onTime('09:00'), closed: onTime('09:45'), closeReason: 'OTHER',
+      });
+      const newOffer = await insertOffer(pool, own, await insertJob(pool, own), {
+        state: 'DECLINED', opened: onTime('09:00'), closed: onTime('10:00'), closeReason: 'TOO_FAR',
+      });
+      const report = createReport(pool);
+      const first = await report.list(own.manager, { metric: 'REASONS', limit: '1' });
+      expect(first.detail?.items).toMatchObject([{ sourceId: newOffer, reasonCode: 'TOO_FAR' }]);
+      expect(first.detail?.nextCursor).toBeTypeOf('string');
+
+      await pool.query(
+        `UPDATE job_card_assignment_offers
+            SET close_reason = CASE WHEN id = $1 THEN 'TOO_FAR' ELSE 'OTHER' END
+          WHERE id IN ($1, $2)`,
+        [oldOffer, newOffer],
+      );
+      const refreshed = await report.list(own.manager, { metric: 'REASONS', limit: '1' });
+      expect(refreshed.summary).toEqual(first.summary);
+      expect(refreshed.detail?.items).toMatchObject([{ sourceId: newOffer, reasonCode: 'OTHER' }]);
+      await expect(report.list(own.manager, { cursor: first.detail?.nextCursor }))
+        .rejects.toMatchObject({ statusCode: 409, code: 'CURSOR_RESTART_REQUIRED' });
+    });
+  });
+
+  it('keeps the C2 decision when a regressed clock puts the offer opening after the report cutoff', async () => {
+    await withIntentSchema(databaseUrl, async pool => {
+      const own = await tenant(pool, 'Regressed recovery clock');
+      const job = await insertJob(pool, own);
+      const source = await insertOffer(pool, own, job, {
+        state: 'DECLINED', opened: onTime('12:00'), closed: onTime('11:59'),
+      });
+      const offer = await insertOffer(pool, own, job, {
+        state: 'OPEN', openedReason: 'REOFFER', opened: '2026-12-02T12:00:00.001Z',
+      });
+      const observedAt = '2026-12-02T11:59:59.997Z';
+      await recordRecovery(pool, own, job, offer, source, observedAt);
+
+      let clock = new Date('2026-12-02T11:59:59.996Z');
+      const report = createReport(pool, () => clock);
+      const beforeDecision = await report.list(own.manager, { metric: 'DECISIONS' });
+      expect(beforeDecision.summary.decisions).toMatchObject({
+        totalCases: 1, totalDecisions: 0, measurableCases: 0,
+      });
+
+      clock = now;
+      const beforeLogicalOpening = await report.list(own.manager, { metric: 'DECISIONS' });
+      expect(beforeLogicalOpening.summary.decisions).toMatchObject({
+        totalCases: 1, totalDecisions: 1, measurableCases: 1, meanSeconds: 59.997,
+      });
+      expect(beforeLogicalOpening.detail?.items).toMatchObject([{
+        sourceId: source, decisionAt: '2026-12-02T11:59:59.997000Z', decisionAction: 'REOFFER',
+      }]);
+      expect(beforeLogicalOpening.summary.acceptance.totalOffers).toBe(0);
+      expect(beforeLogicalOpening.summary.continuity.actions).toEqual([]);
+
+      clock = new Date('2026-12-02T12:00:00.002Z');
+      const afterLogicalOpening = await report.list(own.manager, { metric: 'ACCEPTANCE' });
+      expect(afterLogicalOpening.summary.decisions.totalDecisions).toBe(1);
+      expect(afterLogicalOpening.summary.acceptance).toMatchObject({ totalOffers: 1, open: 1 });
+      expect(afterLogicalOpening.detail?.items).toMatchObject([{ sourceId: offer, outcome: 'OPEN' }]);
+    });
+  });
+
   it('keeps C1 event and source dates distinct and never counts a continued offer as a second decision', async () => {
     await withIntentSchema(databaseUrl, async pool => {
       const own = await tenant(pool, 'Different cohort anchors');

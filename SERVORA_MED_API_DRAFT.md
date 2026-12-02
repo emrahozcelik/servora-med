@@ -1955,8 +1955,12 @@ are seconds. Acceptance `rate` is between 0 and 1, or null for an empty
 denominator. `unverifiedCandidates` counts PATCH/REOFFER candidates with
 unknown recovery evidence, including routine changes. Those candidates
 contribute to neither the verified offer count nor the rate.
-`repeat.liveReenteredJobs` counts current active jobs whose active offer case
-has verified repeat evidence, independent of the historical window.
+`repeat.liveReenteredJobs` counts distinct JOB-016 active jobs whose current
+active offer case is a verified C2 or JOB-012 successor with a C1 refusal,
+release or expiry at evaluation. The selected data scope applies across all
+dates. `REPEAT` detail lists successor offer events in the selected window.
+Its `inLiveQueue` flag matches the same offer to the job's current active
+offer case.
 
 `detail` is null without a metric. Otherwise it is
 `{ metric, total, items, nextCursor }`. Each item includes `metric`,
@@ -1964,10 +1968,14 @@ has verified repeat evidence, independent of the historical window.
 `at` may be null for a live case with unknown timing. The report payload
 contains no employee names, private text or raw audit rows. Summary, detail
 total and page use a single PostgreSQL read snapshot. The cursor keeps
-the evaluation instant, tenant, metric, scope and local date bounds.
-Explicit changes to the selection require a new first page. Continuations
-expire after 15 minutes with `409 CURSOR_RESTART_REQUIRED`. Concurrent
-commits can change the visible facts between responses.
+the evaluation instant, tenant, metric, scope, local date bounds and a
+fingerprint of the summary and full selected detail cohort. A continuation
+returns `409 CURSOR_RESTART_REQUIRED` after 15 minutes, when resolved calendar
+bounds change or when the report fingerprint changes. For example, an
+acceptance followed by a release between pages may invalidate the cursor.
+On 409, discard the summary and all accumulated detail rows and request page
+one with the selected filters and no cursor. A malformed cursor or explicit
+selection mismatch returns 400.
 
 ## 15. Board Read Projection
 
