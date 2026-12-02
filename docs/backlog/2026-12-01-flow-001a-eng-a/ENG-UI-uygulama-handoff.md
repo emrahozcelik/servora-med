@@ -23,16 +23,22 @@ JobCard, müşteri ve rol bağlamı rota/sunucudan gelir. Masaüstünde aynı ol
 | İlk soru | “Görüşme gerçekleşti mi?” → Evet | “Görüşme gerçekleşti mi?” → Hayır |
 | Koşullu alanlar | Gerçek saat, isteğe bağlı fiilî kişi, tek gözlem, özet. Planlanan kişi ayrı bilgi olarak kalır. | Neden ve özet. “Diğer” için açıklama. Gerçek saat, fiilî kişi ve ticari sonuç girilmez. |
 | Takip | “Bu görüşmeye özel ek takip önermiyorum.” | “Rutin ziyaret planını sürdür.” |
-| İşlem sonucu | “Kaydettiğinizde beyan iş kartına yazılacak. Rutin takibi yönetici değerlendirecek.” | Koşullar sağlandığında “Onaya gönderildiğinde yaklaşık 7 gün sonrası önerilecek. Ziyaret yönetici onayında planlanacak.” |
+| İşlem sonucu | “Kaydettiğinizde beyan iş kartına yazılacak. Rutin takibi yönetici değerlendirecek.” | Kayıttan sonra, sunucu yaklaşık 7 günlük hedef döndürürse “Önerilen takip yaklaşık 7 gün sonra. Ziyaret yönetici onayında planlanacak.” |
 | Alt eylemler | Vazgeç · **Kaydet** | Vazgeç · **Kaydet** |
 
 **Gözlem.** HELD için “Olumlu ilgi bildirdi”, “Karar bekleniyor”, “İlgilenmedi”, uygun eğitim/demo amaçlarında “Ticari olmayan çalışma tamamlandı” ve “Diğer” seçenekleri sunulur. “Diğer” açıklama açar. İlgiyi satış veya ürün bazlı sipariş olarak göstermeyiz. Kullanıcı aynı gözlemi eski sözlükte yeniden seçmez. Gerçekleşme seçimi değiştirilirken kaybolacak saat/kişi/sonuç görünür şekilde belirtilir. Kullanıcı değişikliği geri alabilir. Sunucuya ancak tutarlı birleşim ve gerekli açık temizlemeler gönderilir. Yeni ilgili kişi ekleme mevcut alt formu ve odağa dönüşü kullanır.
 
 **Takip sorusu.** Sunucunun izin verdiği seçenekler görüşme amacı ve süreklilik sınıfına göre gösterilir. Yanıtsız niyet ayrı kalır. “Takip planlanmasını istiyorum” seçimi kanal ve varsa tercih edilen veya müşteriyle kesinleşmiş zamanı açar. Rutin plan teyidi sunucunun gösterdiği etkiye bağlanır. Açık talep “Rutin ziyaret döngüsünün sonlandırılmasını talep ediyorum” ise gerekçe ve etkilenecek rutin görünür. İlgi, isteksizlik veya gerçekleşmeme tek başına sonlandırma talebi oluşturmaz. Telefon talebi otomatik saha ziyaretine çevrilemez. Desteklenmeyen kanal/sonuçta kullanıcıya kaydın taslakta kalma nedeni ve yetkili sonraki yol gösterilir.
 
-**Önizlemenin veri sözleşmesi.** Sunucu yanıtı değerlendirilen kart sürümü, politika, beyan bağlamı, süreklilik sınıfı, kaydetme/gönderme yeterliliği, alan bazlı engeller, plan kaynağı, hedef zaman ve zamanın niteliğini içerir. Arayüz 7/14 gün veya uygun slot hesaplamaz. Kalıcı kart için alınan readiness henüz kaydedilmemiş değerlerle eşleşmiyorsa “Değişiklikler kaydedilince plan yeniden değerlendirilecek” gösterilir. Canlı taslak önizlemesi istenirse önce salt okunur bir aday-değerlendirme sözleşmesi sağlanmalıdır. Geç gelen yanıt ancak aynı kart, aynı düzenleme ve aynı yetki kapsamındaysa kullanılabilir. Niyet, zaman, amaç, atanan veya politika etkisi değişince önceki teyit yeniden istenir. Kaydın kendi sürüm artışı ve ilgisiz başlık değişikliği tek başına tekrar teyit doğurmaz.
+**İlk sürümde rutin plan teyidi.**
 
-**Kaydetme ve gönderme.** Kaydedilebilir eksik taslakta **Kaydet** kullanılabilir. **Kontrole gönder** için eksik alanlar ve düzeltme girişi gösterilir. Kaydedilmemiş değişiklikle gönderim girişinde değerlendirilecek olan kaydedilmiş sürüm açıkça yazılır. Salt legacy kayıt kendi sözleşmesinde açılır. V2 yeteneği yoksa tipli niyeti taşıyamayan yazım engellenir ve uyumlu istemciye yönlendirme gösterilir. “Henüz girilmedi”, “Gerçekleşti · eski kayıt” ve “Eski kayıtta gerçekleşme doğrulanamadı” farklı okuma durumlarıdır. [K2/K3](FLOW-001A-ENG-A.md) · [Drawer ve kişi alanları](../../../web/src/jobs/MeetingDetails.tsx#L446-L599)
+1. Personel gerçekleşme, sonuç, niyet ve varsa zaman bilgilerini doldurur.
+2. **Kaydet** ile geçerli taslak teyit beklemeden saklanır. Kaydedilmemiş değerler varken önceki plan ve teyit eylemi kaldırılır. “Değişiklikler kaydedilince plan yeniden değerlendirilecek” gösterilir.
+3. Başarılı kayıttan sonra ENG-A2.2’nin kaydedilmiş karta ait okuma/readiness sözleşmesi planı değerlendirir. Yanıt değerlendirilen kart sürümü, politika, beyan bağlamı, süreklilik sınıfı, gönderime uygunluk, alan bazlı engeller, planın kaynağı, hedef zaman ve zamanın niteliğini gösterir. Arayüz hedefi veya slotu hesaplamaz. Okuma başarısızsa taslak kayıtlı kalır ve yalnızca okuma yeniden denenir. Canlı aday önizlemesi sonraki dilime bırakılır.
+4. Teyit gerektiğinde personel gösterilen hedefi ve takip etkisini **Rutin planı teyit et** ile kabul eder. Kontrollü PATCH, teyidi gösterilen bağlama bağlar. İstemci yalnız aynı karta, yetki kapsamına ve hâlâ geçerli kaydedilmiş beyana ait yanıtı kullanır. Etkiyi değiştiren niyet, atama, zaman, amaç veya politika değişikliği yeni değerlendirme ve teyit ister. İlgisiz başlık değişikliği veya teyit PATCH’inin kendi sürüm artışı tek başına yeniden teyit doğurmaz.
+5. **Kontrole gönder** güncel kaydedilmiş beyan ve gerekli teyit üzerinden ilerler. Sunucu, beklenen sürüm ve planın uygulanabilirliğiyle birlikte bunları tekli ve çiftli submit’in nihai transaction’ında tekrar doğrular. Kirli form, eksik teyit veya plan engelinde arayüz gerekli eylemi gösterir. Submit taslağı örtülü kaydetmez veya teyit etmez. [Rutin etki teyidi ve submit sözleşmesi](ENG-A2.2-komut-sozlesmesi.md#rutin-etki-teyidi)
+
+Salt legacy kayıt kendi sözleşmesinde açılır. V2 yeteneği yoksa tipli niyeti taşıyamayan yazım engellenir ve uyumlu istemciye yönlendirme gösterilir. “Henüz girilmedi”, “Gerçekleşti · eski kayıt” ve “Eski kayıtta gerçekleşme doğrulanamadı” farklı okuma durumlarıdır. [K2/K3](FLOW-001A-ENG-A.md) · [Drawer ve kişi alanları](../../../web/src/jobs/MeetingDetails.tsx#L446-L599)
 
 ## 3. Yönetici · Gönderimi ve uygulanacak planı inceleme
 
@@ -55,17 +61,33 @@ Müşteri kimliği ve operasyonel özet korunur. İş geçmişine komşu bir “
 
 | Sunucunun süreklilik bilgisi | Gösterim ve eylem |
 |---|---|
-| Yeni rutin kökü, ilk etki bekleniyor | “İlk ziyaret planlandı”. İş bağlantısı verilir. Etkin döngü sayısına eklenmez. |
+| Kanıtlı yeni rutin kökü, henüz döngü UUID’si yok | Aşağıdaki iş durumu etiketlerinden biri ve yetkili kart bağlantısı gösterilir. |
 | Kanıtlı üye | “Sürüyor” veya “Sonlandırıldı”. Yalnız aktif güncel üye ve sunucunun izin verdiği komutlar ilerletilebilir. Geçmiş üye salt okunur. Aktif uçta doğrudan idari geçersizleştirme engeli, varsa yetkili iptal/ikame veya inceleme yolu ile gösterilir. |
 | Tek seferlik takip | İlgili iş geçmişinde “Tek seferlik takip”. Bu iş için iptal veya tek seferlik ikame, uygun sunucu komutu varsa sunulur. Rutin bitişi etiketi kullanılmaz. |
 | Eski kayıtta üyelik bilinmiyor | “Eski kaydın rutin bağlantısı doğrulanamadı”. Kişinin görmeye yetkili olduğu kaynak iş gösterilebilir. Yeni nesil kaydın zorunlu kanıtı bozuksa ayrı bütünlük hatası ve inceleme gösterilir. |
 | Veri yükleniyor / okuma hatası / eski veri / doğrulanmış boş sonuç | Sırasıyla yükleme durumu, okumayı tekrar deneme, güncellik uyarısı veya “Görüntüleyebileceğiniz ziyaret döngüsü yok” gösterilir. Erişilemeyen işler sayı ya da bağlantıyla açığa çıkmaz. |
 
+**UUID öncesinde ilk ziyaret.** Etiket sunucunun bildirdiği kanonik kart durumuna dayanır.
+
+| İlk ziyaret durumu | Etiket |
+|---|---|
+| Planlanmış | İlk ziyaret planlandı |
+| Yürütülüyor | İlk ziyaret sürüyor |
+| Onay bekliyor | İlk ziyaret değerlendirmede |
+| İptal edilmiş | İlk ziyaret iptal edildi |
+| Geçersizleştirilmiş | İlk ziyaret geçersiz kılındı |
+
+Bu kartlar ACTIVE döngü sayısına dahil edilmez. “Sonlandırıldı” yalnız kanıtlı ENDED döngüyü ifade eder. İptal ve geçersizleştirme, döngü kurulmamışsa ilk ziyaretin kart geçmişinde kalır. UUID oluştuğunda liste kanıtlı döngü durumunu gösterir. [ENG-B.1 ilk etki ve INVALIDATE sözleşmesi](ENG-B.1-dongu-ve-karar.md)
+
 **Yeni bağımsız rutin başlat.** Müşteri Detayı’ndaki yönetim girişi tek ResponsiveFormDrawer açar. Kaynak, belirsiz eski zincir veya eğitim/demo sonrası tek seferlik iş olabilir. Staff ihtiyacı bildirebilir. Yeni kök açma eylemi MANAGER/ADMIN yeteneğiyle gösterilir. İhtiyaç iletimi için kabul edilmiş bir komut yoksa arayüz gönderildi makbuzu üretmez.
 
 1. Kaynak işi ve kapsam dahilindeki açık planları göster. Eski zincirde açık teyit: “Önceki zinciri devralmadan veya kapatmadan ayrı bir rutin başlatıyorum.” Tek seferlik işte: “Önceki iş tek seferlik olarak kalacak.” Hiçbir teyit önceden seçilmez.
 2. Yeni amaç/kapsam, sorumlu, geçerli ilk ziyaret zamanı ve gerekçe alınır. Çakışma veya aynı kapsamda tekrar varsa sunucu nedenini yetki sınırında bildirir. Aynı müşteride açık iş bulunması tek başına engel değildir. Eski iş, başka döngü veya satış otomatik kapatılmaz.
-3. “İşlem sonucu” bölümünde yeni kök kartın sorumlusu ve ilk planı gösterilir. Birincil eylem **İlk ziyareti oluştur**. Başarılı makbuz “Yeni rutinin ilk ziyareti oluşturuldu” ve yetkili Job Detail bağlantısı verir. Döngü UUID’si ilk geçerli rutin etkide oluşur. İlk işlem replay’inde aynı kök döner. Kaynak kart yerinde dönüştürülmez. [#580 başlangıç kararları](ENG-B.1-dongu-ve-karar.md)
+3. “İşlem sonucu” bölümünde yeni kök kartın sorumlusu ve ilk planı gösterilir. Birincil eylem **İlk ziyareti oluştur**. Başarılı makbuz “Yeni rutinin ilk ziyareti oluşturuldu” ve yetkili Job Detail bağlantısı verir. Döngü UUID’si ilk geçerli rutin etkide oluşur. Kök oluşturma komutunun özgün tekrarında aynı kök döner. Kaynak kart yerinde dönüştürülmez. [#580 başlangıç kararları](ENG-B.1-dongu-ve-karar.md)
+
+**Müşteri form oturumu ve belirsiz sonuç.** #567’deki oturum koruması müşteri kimliği, kullanıcı, kurum, rol ve geçerli erişim kapsamına uyarlanır. Müşteri değiştiğinde yerel taslak ve makbuz yeni ekrana taşınmaz. Belirsiz girişim yalnız özgün müşteri ve yetkili oturum kapsamında çözülür. İstek sürerken kapatma ve ikinci oluşturma engellenir. Yanıt kaybolursa Müşteri Detayı özgün `clientActionId`, hedef ve gönderilen gövdeyi drawer’dan bağımsız olarak aynı yetkili oturumda tutar. Drawer kapalıyken “Oluşturma sonucunu incele” girişi kalır. Yeniden açma özgün girişimi gösterir. Sonuç hâlâ belirsizse yalnızca aynı kimlik ve gövde kullanıcı eylemiyle tekrar gönderilebilir. Liste yenilemesi tek başına sonucu kanıtlamaz. Belirsizlik çözülene kadar ikinci oluşturma ve yeni anahtar engellenir. Aynı müşteri için başarılı makbuz, liste yenilemesi başarısız olsa da görünür ve yalnız liste okuması tekrarlanır. Yetki kaybında taslak, hassas makbuz, bağlantılar ve tekrar eylemi temizlenir. Replay yanıtı da güncel okuma yetkisine göre sunulur. [#567 oturum sınırı](../../../web/src/JobDetail.tsx#L1672-L1675) · [Canlı komut kanıtı](../../evidence/eng-a1-meeting-drawer/README.md)
+
+**Aynı kapsam denetimi, ENG-B.1 uygulama önkoşulu.** Fiziksel model ve kök oluşturma komutu, aynı kapsamı tanımlayan otoritatif sunucu alanlarını, bunların sabit kimliğini ve hangi açık planlarla karşılaştırılacağını birlikte kesinleştirir. Karşılaştırma en azından UUID öncesi açık kökleri ve ACTIVE döngüleri kapsar. Legacy planlarda hangi kalıcı kanıtın kapsamı doğrulayacağı ve kapsam kanıtlanamıyorsa izlenecek yetkili yol da karara bağlanır. Serbest metin benzerliği veya yalnız müşteri kimliği kapsam eşitliğine karar vermez. Takvim, ziyaret tekilliği ve sıklık denetimi ayrı uygulanır. Sunucu, iki farklı istek aynı anda geldiğinde kapsamı müşteri/plan kilitleri altında yeniden doğrular. Aynı kapsam için ikinci kökü reddeder ve yetkisiz detay açıklamaz. Farklı, kanıtlı kapsam ve uygun planla aynı müşteride bağımsız rutin açılabilir. Anadolu Dental’de açık implant rutini ikinci implant rutinini engeller. Görüntüleme cihazı rutini kendi kapsam ve plan denetiminden geçebilir. Yetkili kapsam kuralı ve yarış kanıtı kesinleşene kadar bağımsız başlangıç komutu açılmaz. [Mevcut planlama denetimi](../../../server/src/modules/job-cards/service.ts#L9026-L9043) · [#580 çakışma kararı](ENG-B.1-dongu-ve-karar.md)
 
 ## 5. Etkileşim ve erişilebilirlik kabulü
 
@@ -91,16 +113,27 @@ Her etkilenen UI PR’ı gerçek AppShell, kanonik rota ve üretim CSS’iyle ke
 
 Her PR’da rol ve sentetik veri, izin verilen eylemler, mock sınırı, exact SHA/tree, runner/komut, tarayıcı, viewport, zoom ve hareket ayarı kaydedilir. Taşma, hedef boyutu, klavye/ekran okuyucu, yükleme, kesin hata, 409, belirsizlik ve commit sonrası erişim kaybı ölçülür. Aynı ayarlarda baseline ile gerçek PNG’ler bağımsız incelenir. Kapalı kapıdaki senaryo “geçti” sayılmaz. [Connected Workflows kabul kapısı](../../features/connected-workflows-ui-acceptance.md) · [Görsel inceleme yöntemi](../../ui/visual-review-workflow.md)
 
+**Gerçek komut kabulü.** Sentetik HTTP ile yedi modun görüntü kanıtı üretilebilir. Kritik akışların kabulü ayrıca izole PostgreSQL 17, gerçek Fastify ve tarayıcıyla kanonik rota üzerinden doğrulanır. Taşıma katmanı, gerçek commit sonrası yanıt kaybını kontrollü olarak üretebilir. Yazım ve makbuz etkileri veritabanından doğrulanır.
+
+| Uygulama dilimi | Gerçek komut yolunda doğrulanacak senaryo |
+|---|---|
+| ENG-UI-A | Teyitsiz geçerli taslak → kayıtlı sürümden değerlendirme → teyit → submit. Anlamlı eşzamanlı değişiklikte eski teyit reddedilir. Yanıt kaybında özgün istek aynı sonucu getirir. |
+| ENG-UI-B | Tekli ve bağlı satışlı çiftli karar, A/B/C, iki yönetici yarışı ve kayıp yanıt sonrası özgün tekrar. Bir başarılı kapanış oluşur ve iş etkileri yinelenmez. |
+| ENG-UI-C | Aynı kapsamda eşzamanlı farklı anahtarla oluşturma, farklı kapsamda uygun ikinci başlangıç, kayıp yanıt ve drawer’ı yeniden açma. Aynı anahtarla aynı kök döner. Müşteri veya oturum değiştiğinde önceki form ve makbuz yeni bağlama taşınmaz. Başarı sonrası liste hatası makbuzu korur, erişim kaybı hassas bilgiyi ve tekrar eylemini kaldırır. Döngü öncesi iptal ve geçersizleştirme ACTIVE sayısını artırmaz. |
+
+İlgili uygulama PR’ı koşulan kaynak SHA’sını, fixture’ı, komutu, hata enjeksiyonu sınırını ve kalıcı sonuçları yayımlar. [#567 canlı komut runner’ı ve sonuçları](../../evidence/eng-a1-meeting-drawer/README.md)
+
 ## 7. Birleşik uygulama sırası
 
 | Gelecekteki PR | Önkoşul ve teslim | Bir sonraki dilime geçiş kanıtı |
 |---|---|---|
-| Backend · ENG-A2.1 depolama ve okuma | Eklemeli şema ayrı onay alır. Sürümlü detay/geçmiş, K2, yetki ve eski okuyucu projeksiyonu gelir. | Temiz kurulum, eski veriden yükseltme, iki nesil restore, kayıpsız legacy hash/okuma ve erişim. |
-| Backend · ENG-A2.2 yazım ve kapanış | Tüm sunucu örneklerinde uyumlu okuma hazır. Kontrollü PATCH/readiness, tekli/çiftli submit, snapshot, A/B/C ve makbuz. | PostgreSQL komut yollarında bağlam değişimi, niyet–027 uyumu, rutin teyidi, #579 özgün replay, yarış ve rollback. |
-| Backend · ENG-B.1 döngü ve yetenekler | A2 kapanış ve intent bağı hazır. Dört süreklilik sınıfı, üyelik, D03/JOB-009, INVALIDATE koruması, müşteri okuması ve ayrı kök komutu. | Tek halef, terminal olmayan aktif uç, rol/sınıf ayrımı, iki bağımsız kök, aynı kapsam çakışması, purge ve restore. Canonical kararlar yalnız onaylı uygulama diliminde güncellenir. |
-| Frontend · personel | V2 okuma, yazım ve sunucu readiness hazır. Mevcut drawer, kaydedilmiş özet ve ayrı submit bağlanır. | #567 gerilemeleri ve yedi mod. ENG-B gerektiren hücreler sunucu izin verene kadar kalıcı taslaktır. |
-| Frontend · yönetici | Hedef snapshot, A/B/C, desteklenen D03 kararları ve uygulanabilir plan önizlemesi hazır. Mevcut karar diyaloğuna bağlanır. | İki yönetici yarışı, devir, slot yokluğu, eş satış ve belirsiz onayda doğru makbuz. |
-| Frontend · müşteri | Yetki süzülmüş döngü/iş okuması ve özel başlangıç komutu hazır. Müşteri bölümüne ve drawer’a bağlanır. | Staff görünümü, iki özel başlangıç yolu, gerçek tekrar/çakışma reddi, eski işin korunması ve geri dönüş. |
-| Ortak kabul ve aktivasyon kararı | Eski/yeni istemciler, rapor kohortları ve tamamlanma atfı, modüller kapalıyken çekirdek iş, PostgreSQL/restore, yedi mod, bağımsız inceleme ve son commit CI birlikte değerlendirilir. | Olağan saha işi kalıcı taslakta mahsur kalıyorsa genel açılış HOLD. Geri alım yeni yazımı durdururken kayıtlı tipli gönderimleri okuyup güvenle sonuçlandırabilmeli. Production ayrı onay gerektirir. |
+| 01 · ENG-PRE | Güncel davranışta #579 replay riskini izole PostgreSQL ile yeniden üret. Tekli submit → geri çekme → bağlı satış oluşturma → ilk submit’in özgün replay’i. Regresyon doğrulanırsa ayrı runtime düzeltmesi sun ve aynı deneyi tekrar çalıştır. | Özgün makbuz, güncel çift yönlendirmesine takılmadan döner ve sıfır ek iş etkisi üretir. Yeni anahtarlı komut güncel çift kuralını uygular. |
+| 02 · ENG-A2.1 depolama ve okuma | ENG-PRE kabulü tamamlanır. Eklemeli şema ayrı onay alır. Sürümlü detay/geçmiş, K2, yetki ve eski okuyucu projeksiyonu gelir. | Temiz kurulum, eski veriden yükseltme, iki nesil restore, kayıpsız legacy hash/okuma ve erişim. |
+| 03 · ENG-A2.2 yazım ve kapanış | Tüm sunucu örneklerinde uyumlu okuma hazır. Kontrollü PATCH/readiness, tekli/çiftli submit, snapshot, A/B/C ve makbuz. | PostgreSQL komut yollarında bağlam değişimi, niyet–027 uyumu, rutin teyidi, #579 özgün replay, yarış ve rollback. |
+| 04 · ENG-B.1 döngü ve yetenekler | A2 kapanış ve intent bağı hazır. Dört süreklilik sınıfı, üyelik, D03/JOB-009, INVALIDATE koruması, müşteri okuması ve ayrı kök komutu. Fiziksel kapsam kuralı ve açık plan karşılaştırması komuttan önce kesinleşir. | Tek halef, terminal olmayan aktif uç, rol/sınıf ayrımı, iki bağımsız kök, aynı kapsam çakışması, purge ve restore. Canonical kararlar yalnız onaylı uygulama diliminde güncellenir. |
+| 05 · ENG-UI-A · Personel | V2 okuma, yazım ve sunucu readiness hazır. Mevcut drawer, kaydedilmiş özet ve ayrı submit bağlanır. | #567 gerilemeleri ve yedi mod. ENG-B gerektiren hücreler sunucu izin verene kadar kalıcı taslaktır. |
+| 06 · ENG-UI-B · Yönetici | Hedef snapshot, A/B/C, desteklenen D03 kararları ve uygulanabilir plan önizlemesi hazır. Mevcut karar diyaloğuna bağlanır. | İki yönetici yarışı, devir, slot yokluğu, eş satış ve belirsiz onayda doğru makbuz. |
+| 07 · ENG-UI-C · Müşteri | Yetki süzülmüş döngü/iş okuması ve özel başlangıç komutu hazır. Müşteri bölümüne ve drawer’a bağlanır. | Staff görünümü, iki özel başlangıç yolu, gerçek tekrar/çakışma reddi, eski işin korunması ve geri dönüş. |
+| 08 · ENG-ACCEPT · Birleşik kabul ve aktivasyon kararı | Eski/yeni istemciler, rapor kohortları ve tamamlanma atfı, modüller kapalıyken çekirdek iş, PostgreSQL/restore, gerçek komut kabulü, yedi mod, bağımsız inceleme ve son commit CI birlikte değerlendirilir. | Olağan saha işi kalıcı taslakta mahsur kalıyorsa genel açılış HOLD. Geri alım yeni yazımı durdururken kayıtlı tipli gönderimleri okuyup güvenle sonuçlandırabilmeli. Production ayrı onay gerektirir. |
 
 UI ekipleri sentetik sözleşmeyle paralel tasarım yapabilir. Gerçek komut bağlama ilgili sunucu dilimine bağlıdır. Job Detail, komut DTO’su, çiftli onay, makbuz veya FLOW-C teslimat dosyalarında eşzamanlı değişim gerekiyorsa sahip PR’lar sıralanır. Bu taslakta yeni API, ekran görüntüsü, test sonucu veya çalışma zamanı davranışı yayımlanmıyor.
