@@ -1,7 +1,9 @@
 # RESCUE-005/C4-b Yanıt beklenenler
 
 Main tabanı `2077777dc1d0a8cd84f003ff3a798fbd7bdc6390` ([#569 main CI](https://github.com/emrahozcelik/servora-med/actions/runs/46836834633)).
-Ölçülen kaynak `a832dda97028d51bc788f4d5d1b89d6eb9fc8a72`. Ham kayıtlar kaynak
+Takip ve Jobs paneli ölçümü `d49c3dfb2477c80a852127575ecfd29ddfe50d17`
+kaynağından alındı. Geçmiş ve aktif kuyruk ölçümleri
+`a832dda97028d51bc788f4d5d1b89d6eb9fc8a72` kaynağından. Ham kayıtlar kaynak
 dosya SHA-256 değerlerini taşır. Chromium 140.0.7339.186, `tr-TR`,
 `Europe/Istanbul` ve 30 Kasım 2026 sabit saati kullanıldı. Takip ve Geçmiş
 derlenmiş Vite paketi üzerinden gerçek uygulama girişini ve AppShell’i açar.
@@ -38,6 +40,11 @@ klavye odağını korudu. Sunucu zamanı sınırında yalnız bir ilk sayfa okun
 Job Detail dönüşünde yalnız takip ilk sayfası okundu. İş listeden çıktıysa
 boş durum mesajı odaklandı.
 
+Devam sayfasındaki ikinci kartta önceki planın tarih ve saati, yeni zaman
+kararı ve zincir eki tek bir metin eşleşmesiyle doğrulandı. 390 × 844
+görünümünde kartın iki ucu da sabit gezinme elemanlarından bağımsız olarak
+görülebilir durumdayken ekran kaydı alındı.
+
 Geçmiş’te güncel başlık, olay kartının tarihsel başlığından çıkarıldı ve
 güncel kayıt alanında “Güncel iş başlığı” etiketiyle gösterildi. Jobs paneli
 390 × 844 görünümünde 62 CSS px, ilk iş başlangıcı 405,59 CSS px ölçüldü.
@@ -52,7 +59,9 @@ ve DPR 4 ile ölçüldü. Ekran okuyucu, Safari ve fiziksel cihaz denenmedi.
 
 Web derlemesi ve Vitest’in tamamı başarılı, 291 dosyada 3.960 test.
 Chromium’da takip için 16, Geçmiş için 22 ve aktif kuyruk için 12 ek kontrol
-geçti. Aktif form regresyonundaki POST slot önizlemesi sentetik ve salt okunur.
+geçti. İkinci kart düzeltmesinde derleme, 14 hedefli Vitest testi ve 16 takip
+kontrolü tekrar geçti. Aktif form regresyonundaki POST slot önizlemesi
+sentetik ve salt okunur.
 Takip koşusunun Vite günlüğünde sayfa kapanırken yerel Web Push proxy uyarısı
 görüldü. Kabul kaydında beklenmeyen API isteği ve sayfa hatası bulunmadı.
 
