@@ -1010,6 +1010,10 @@ export type AssignmentOfferRecord = {
   proposalAcceptedBy: string | null;
 };
 
+export type AssignmentOfferResponseSnapshot = AssignmentOfferRecord & {
+  acceptanceOnTime: boolean;
+};
+
 /** JOB-010 release 2b: one management needs-action row with navigation context. */
 export type NeedsActionAssignmentOfferRow = {
   organizationId: string;
@@ -1373,6 +1377,12 @@ export interface JobCardTransaction extends SubmissionReader {
     organizationId: string,
     jobCardId: string,
   ): Promise<AssignmentOfferRecord | null>;
+  /** JOB-010 §4: evaluate the raw deadline at the canonical reservation instant under the JobCard lock. */
+  getLatestAssignmentOfferForResponse(
+    organizationId: string,
+    jobCardId: string,
+    reservedAt: Date,
+  ): Promise<AssignmentOfferResponseSnapshot | null>;
   /** JOB-010 release 2b: durable offer row; caller holds the job lock. */
   insertAssignmentOffer(input: {
     organizationId: string;
@@ -2697,8 +2707,10 @@ const ASSIGNMENT_OFFER_COLUMNS = `id, organization_id, job_card_id, assignee_use
   urgent_reason, ack_code, ack_text, state, closed_at, closed_by, close_reason, close_text,
   proposed_scheduled_at, suggested_solution, proposal_accepted_at, proposal_accepted_by`;
 
-const ASSIGNMENT_OFFER_SELECT = `SELECT ${ASSIGNMENT_OFFER_COLUMNS}
-  FROM job_card_assignment_offers`;
+const LATEST_ASSIGNMENT_OFFER_FROM = `FROM job_card_assignment_offers
+  WHERE organization_id = $1 AND job_card_id = $2
+  ORDER BY opened_at DESC, id DESC
+  LIMIT 1`;
 
 function mapAssignmentOffer(row: AssignmentOfferRow): AssignmentOfferRecord {
   return {
@@ -4360,13 +4372,23 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
     jobCardId: string,
   ): Promise<AssignmentOfferRecord | null> {
     const result = await this.client.query<AssignmentOfferRow>(
-      `${ASSIGNMENT_OFFER_SELECT}
-        WHERE organization_id = $1 AND job_card_id = $2
-        ORDER BY opened_at DESC, id DESC
-        LIMIT 1`,
+      `SELECT ${ASSIGNMENT_OFFER_COLUMNS} ${LATEST_ASSIGNMENT_OFFER_FROM}`,
       [organizationId, jobCardId],
     );
     return result.rows[0] ? mapAssignmentOffer(result.rows[0]) : null;
+  }
+
+  async getLatestAssignmentOfferForResponse(
+    organizationId: string,
+    jobCardId: string,
+    reservedAt: Date,
+  ): Promise<AssignmentOfferResponseSnapshot | null> {
+    const { rows: [offer] } = await this.client.query<AssignmentOfferRow & { acceptance_on_time: boolean }>(
+      `SELECT ${ASSIGNMENT_OFFER_COLUMNS}, $3::timestamptz < acceptance_due_at AS acceptance_on_time
+       ${LATEST_ASSIGNMENT_OFFER_FROM}`,
+      [organizationId, jobCardId, reservedAt],
+    );
+    return offer ? { ...mapAssignmentOffer(offer), acceptanceOnTime: offer.acceptance_on_time } : null;
   }
 
   async insertAssignmentOffer(input: {

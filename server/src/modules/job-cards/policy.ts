@@ -123,7 +123,7 @@ export function getAllowedLifecycleCommands(
   const mayAnswerOffer = offer !== null
     && offer.state === 'OPEN'
     && offer.assigneeUserId === actor.id
-    && requestTime.valueOf() < Date.parse(offer.acceptanceDueAt);
+    && (offer.acceptanceOnTime ?? (requestTime.valueOf() < Date.parse(offer.acceptanceDueAt)));
   const mayReleaseOffer = offer !== null
     && offer.state === 'ACCEPTED'
     && offer.assigneeUserId === actor.id;
