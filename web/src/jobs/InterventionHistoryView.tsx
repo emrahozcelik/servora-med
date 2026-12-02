@@ -114,8 +114,15 @@ function HistoryCard({ item, formatter, returnState, onOpen }: {
   const actorLabel = outcome.actor === 'Açan' && !item.hasClosedBy ? undefined : outcome.actor;
   const canOpen = Boolean(context?.jobTitle);
 
-  function remember(event: MouseEvent<HTMLAnchorElement>) {
-    if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onOpen(target);
+  // Each link has its own return target so returning from either job focuses
+  // the link that was used; the episode key alone would match both links.
+  const currentTarget = `${target}:current`;
+  const linkedTarget = `${target}:linked`;
+
+  function remember(returnTarget: string) {
+    return (event: MouseEvent<HTMLAnchorElement>) => {
+      if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onOpen(returnTarget);
+    };
   }
 
   return (
@@ -159,10 +166,10 @@ function HistoryCard({ item, formatter, returnState, onOpen }: {
         )}
         {(canOpen || linked) && <div className="intervention-history-links">
           {canOpen && <Link className="secondary-button" to={paths.job(item.jobCardId)} state={returnState}
-            data-return-target={target} onClick={remember}
+            data-return-target={currentTarget} onClick={remember(currentTarget)}
           >İşin güncel durumunu aç</Link>}
           {linked && <Link className="secondary-button" to={paths.job(linked)} state={returnState}
-            data-return-target={target} onClick={remember}
+            data-return-target={linkedTarget} onClick={remember(linkedTarget)}
           >Bağlantılı işi aç</Link>}
         </div>}
       </article>
