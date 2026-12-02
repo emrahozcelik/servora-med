@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-import { Pool } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 import { describe, expect, it } from 'vitest';
 
 import { PostgresMigrationStore } from '../src/db/index.js';
@@ -359,6 +359,44 @@ function buildService(
     assignmentWindow,
   );
   return { service, published };
+}
+
+function withDeadlineRelativeToReservation(pool: Pool, offerId: string, offsetMicros: number) {
+  const samples: Array<{ reservedAt: Date; remainingMicros: number }> = [];
+  const reservationClock = "SELECT date_trunc('milliseconds', clock_timestamp()) AS reserved_at";
+  const wrapClient = (client: PoolClient) => new Proxy(client, {
+    get(target, property) {
+      if (property === 'query') return (statement: unknown, ...args: unknown[]) => {
+        if (statement !== reservationClock) return Reflect.apply(target.query, target, [statement, ...args]);
+        return (async () => {
+          const sampled = await target.query<{ reserved_at: Date }>(reservationClock);
+          const reservedAt = sampled.rows[0]!.reserved_at;
+          // Set the fixture deadline from the real database sample while the
+          // reservation transaction owns the JobCard lock. Keep the sample
+          // passed to preflight and persisted by 049 untouched.
+          const { rows: [deadline] } = await target.query<{ remaining: number }>(
+            `UPDATE job_card_assignment_offers
+                SET acceptance_due_at = $2::timestamptz + $3::int * interval '1 microsecond'
+              WHERE id = $1
+              RETURNING (extract(epoch FROM (acceptance_due_at - $2::timestamptz)) * 1000000)::int AS remaining`,
+            [offerId, reservedAt, offsetMicros],
+          );
+          samples.push({ reservedAt, remainingMicros: deadline!.remaining });
+          return sampled;
+        })();
+      };
+      const value: unknown = Reflect.get(target, property);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  const instrumentedPool = new Proxy(pool, {
+    get(target, property) {
+      if (property === 'connect') return async () => wrapClient(await target.connect());
+      const value: unknown = Reflect.get(target, property);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  return { pool: instrumentedPool, samples };
 }
 
 function actor(id: string, organizationId: string, role: 'ADMIN' | 'MANAGER' | 'STAFF'): JobCardActor {
@@ -843,6 +881,70 @@ describe.skipIf(!databaseUrl)('JOB-010 release 2b — assignment offer', () => {
         .filter((notification) => notification.kind === 'job.assignment_declined')).toHaveLength(0);
     });
   });
+
+  it.each((['ACCEPT_ASSIGNMENT', 'DECLINE_ASSIGNMENT'] as const).flatMap(command => [
+    { command, offsetMicros: 500 }, { command, offsetMicros: 0 }, { command, offsetMicros: -500 },
+  ]))(
+    '#574: $command respects a deadline $offsetMicros µs from the reservation',
+    async ({ command, offsetMicros }) => withSchema(async pool => {
+      const baseline = await readDbBaseline(pool);
+      const organizationId = await insertOrg(pool);
+      const managerId = await insertUser(pool, organizationId, 'MANAGER');
+      const staffId = await insertUser(pool, organizationId, 'STAFF');
+      const staff = actor(staffId, organizationId, 'STAFF');
+      const job = await insertJob(pool, {
+        organizationId, type: 'PRODUCT_DELIVERY', status: 'NEW',
+        assignedTo: staffId, createdBy: managerId,
+        scheduledAt: isoOffset(baseline, 120 * MINUTE_MS),
+        scheduledEndsAt: isoOffset(baseline, 180 * MINUTE_MS),
+      });
+      const offerId = await insertOffer(pool, {
+        organizationId, jobCardId: job.id, assigneeUserId: staffId, openedBy: managerId,
+        openedAt: new Date(baseline.getTime() - 60 * MINUTE_MS),
+        acceptanceDueAt: new Date(baseline.getTime() + 60 * MINUTE_MS),
+      });
+      const deadline = withDeadlineRelativeToReservation(pool, offerId, offsetMicros);
+      const { service, published } = buildService(deadline.pool, { now: baseline }, WINDOW_ON);
+      const input = { clientActionId: randomUUID(), expectedVersion: job.version };
+      const accepting = command === 'ACCEPT_ASSIGNMENT';
+      const answer = () => accepting
+        ? service.acceptAssignment(staff, job.id, input)
+        : service.declineAssignment(staff, job.id, {
+          ...input, reasonCode: 'ON_LEAVE', reasonText: 'İzin günüme denk geldi.',
+        });
+      if (offsetMicros <= 0) {
+        const originalJob = await readJob(pool, job.id);
+        const originalOffers = await readOffers(pool, job.id);
+        await expect(answer()).rejects.toMatchObject({ code: 'ACCEPTANCE_WINDOW_CLOSED', statusCode: 409 });
+        expect(deadline.samples).toMatchObject([{ remainingMicros: offsetMicros }]);
+        expect(await readJob(pool, job.id)).toEqual(originalJob);
+        expect(await readOffers(pool, job.id)).toEqual(originalOffers);
+        expect(await selectActivities(pool, job.id)).toEqual([]);
+        expect(await selectNotifications(pool, organizationId, job.id)).toEqual([]);
+        expect(published).toEqual([]);
+        const { rows: [writes] } = await pool.query(
+          `SELECT EXISTS (
+             SELECT 1 FROM job_card_lifecycle_intents WHERE organization_id = $1 AND client_action_id = $2
+           ) AS intent, EXISTS (
+             SELECT 1 FROM processed_actions WHERE organization_id = $1 AND client_action_id = $2
+           ) AS receipt`,
+          [organizationId, input.clientActionId],
+        );
+        expect(writes).toEqual({ intent: false, receipt: false });
+        return;
+      }
+
+      const result = await answer();
+      const reservedAt = await readReservedAt(pool, job.id, command, input.clientActionId);
+      const status = accepting ? 'ACCEPTED' : 'NEW';
+      expect(result.status).toBe(status);
+      const [answered] = await readOffers(pool, job.id);
+      expect(answered).toMatchObject({ state: accepting ? 'ACCEPTED' : 'DECLINED', closed_at: reservedAt });
+      expect(answered!.acceptance_due_at).toEqual(reservedAt); // pg's JS Date truncates the extra 500 µs.
+      expect((await answer()).status).toBe(status);
+      expect(deadline.samples).toEqual([{ reservedAt, remainingMicros: offsetMicros }]);
+    }),
+  );
 
   it('A5: a reservation taken before the deadline wins over a finalize after it', async () => {
     await withSchema(async (pool) => {

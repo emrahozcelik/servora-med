@@ -1032,7 +1032,10 @@ export type JobPermissionSubject = Pick<
    * is outside the acceptance window, so the pre-2b rules apply. Only read when
    * `assignmentWindowEnabled` is passed to the policy.
    */
-  assignmentOffer?: JobAssignmentOfferSummary | null;
+  assignmentOffer?: (JobAssignmentOfferSummary & {
+    /** Result of the locked PostgreSQL comparison at the command's 049 reservation instant. */
+    acceptanceOnTime?: boolean;
+  }) | null;
 };
 
 export const JOB_WORKFLOW_ACTIONS = [

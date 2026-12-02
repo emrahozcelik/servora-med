@@ -352,7 +352,7 @@ describe('JOB-012 Staff answer validation', () => {
     });
     const tx = {
       getJobForUpdate: async () => job(),
-      getLatestAssignmentOffer: async () => openOffer,
+      getLatestAssignmentOfferForResponse: async () => ({ ...openOffer, acceptanceOnTime: true }),
       transitionWithVersion: async () => job({ version: 4 }),
       closeAssignmentOffer: vi.fn(async () => true),
       appendActivity: vi.fn(async () => ({ id: 'activity-1', createdAt: NOW })),

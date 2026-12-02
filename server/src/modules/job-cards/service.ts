@@ -59,6 +59,7 @@ import type {
   PersistedFollowUpListItem,
   SubmissionReader,
   AssignmentOfferRecord,
+  AssignmentOfferResponseSnapshot,
 } from './repository.js';
 import {
   deliveryItemCreateRequestHash,
@@ -96,7 +97,6 @@ import {
   decideAssignmentOfferOpen,
   deriveRecoveryTiming,
   effectiveAssignmentOfferState,
-  isAcceptanceOnTime,
   isAssignmentOfferEligible,
   isAssignmentOfferJobType,
   isAssignmentProposalExpired,
@@ -179,7 +179,6 @@ import {
   type AcceptAssignmentProposalReceipt,
   type JobAssignmentOfferOpenedReason,
   type JobAssignmentOfferState,
-  type JobAssignmentOfferSummary,
   type JobAssignmentOfferUrgentReason,
   type JobAssignmentOfferWithdrawReasonCode,
   type JobAssignmentOfferView,
@@ -1537,7 +1536,7 @@ export class JobCardService {
     job: JobCard,
     command: LifecycleCommand,
     requestTime: Date,
-  ): Promise<AssignmentOfferRecord | null> {
+  ): Promise<AssignmentOfferResponseSnapshot | null> {
     if (!this.assignmentWindowEnabled()) return null;
     if (command !== 'ACCEPT_ASSIGNMENT' && command !== 'DECLINE_ASSIGNMENT'
       && command !== 'RELEASE_ASSIGNMENT') return null;
@@ -1545,7 +1544,7 @@ export class JobCardService {
     // the offer check only narrows a request the actor was otherwise allowed
     // to make.
     if (actor.role !== 'STAFF' || actor.id !== job.assignedTo) return null;
-    const offer = await tx.getLatestAssignmentOffer(actor.organizationId, job.id);
+    const offer = await tx.getLatestAssignmentOfferForResponse(actor.organizationId, job.id, requestTime);
     if (offer === null) {
       if (command === 'ACCEPT_ASSIGNMENT') return null;
       throw new AppError(
@@ -1564,8 +1563,7 @@ export class JobCardService {
     }
     // JOB-010 §4: the canonical 049 reservation instant compared with the
     // deadline; a late answer writes nothing whether or not the worker ran.
-    if (command !== 'RELEASE_ASSIGNMENT'
-      && !isAcceptanceOnTime(requestTime, offer.acceptanceDueAt)) {
+    if (command !== 'RELEASE_ASSIGNMENT' && !offer.acceptanceOnTime) {
       throw new AppError(
         'ACCEPTANCE_WINDOW_CLOSED',
         409,
@@ -1624,13 +1622,15 @@ export class JobCardService {
       state: JobAssignmentOfferState;
       acceptanceDueAt: Date;
       assigneeUserId: string;
+      acceptanceOnTime?: boolean;
     } | null | undefined,
-  ): JobAssignmentOfferSummary | null {
+  ): NonNullable<JobPermissionSubject['assignmentOffer']> | null {
     if (offer === null || offer === undefined) return null;
     return {
       state: offer.state,
       acceptanceDueAt: offer.acceptanceDueAt.toISOString(),
       assigneeUserId: offer.assigneeUserId,
+      acceptanceOnTime: offer.acceptanceOnTime,
     };
   }
 

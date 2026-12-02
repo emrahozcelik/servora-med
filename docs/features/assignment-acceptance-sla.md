@@ -215,8 +215,9 @@ urgent_reason     = START_PASSED   if opened_at >= scheduledAt
   `LATE_START`).
 - **The server enforces the deadline, not the worker.** `ACCEPT_ASSIGNMENT`
   and `DECLINE_ASSIGNMENT` compare the canonical 049 reservation instant with
-  `acceptance_due_at` in the reservation preflight and again in the finalize
-  transaction. A late request is rejected with 409
+  `acceptance_due_at` in PostgreSQL during reservation preflight and again
+  in the finalize transaction. The transition policy uses that comparison
+  result, preserving the stored deadline's microseconds. A late request is rejected with 409
   (`ACCEPTANCE_WINDOW_CLOSED`) and writes nothing, whether or not the expiry
   worker has run. A late decline is rejected the same way: the job is already
   in the management list (§8). Reads present such an offer as expired. To let
