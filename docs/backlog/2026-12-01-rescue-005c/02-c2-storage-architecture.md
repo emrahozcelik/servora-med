@@ -103,7 +103,8 @@ kilit altında doğrulandıktan sonra yazılır.
   için birden çok OPENED activity var. UNKNOWN asla takibe alınmaz.
 - **Referans doğrulaması da SQL'de yapılır** (#562 P1-1). `OFFER` kaynağı aynı
   kurum ve işteki, kendisinden farklı ve `opened_at` değeri yeni teklifinkinden
-  küçük bir teklif olmalı. `CHANGE_REQUEST` kaynağı aynı kurum ve işte,
+  küçük bir teklif olmalı; ayrıca kanonik öncül ve gerçek satırla durum uyumu
+  denetlenir ([11 §1](11-hardening-a.md), Hardening A). `CHANGE_REQUEST` kaynağı aynı kurum ve işte,
   `requested_at ≤ observedAt` olan bir talep olmalı. Ek olarak role göre gerçek
   talep satırı denetlenir (#562 P2; migration 064 alanları, yeni migration yok):
   - **`RESOLVED`:** talep `state = 'CLOSED'`; `resolution` metadata'daki
@@ -118,7 +119,8 @@ kilit altında doğrulandıktan sonra yazılır.
     sonuçla kapandığı bağlamı geçersiz kılmaz; `resolved_at < observedAt`
     (karar anında zaten kapalı) UNKNOWN üretir.
   `continuesOfferId` aynı kurum ve işte, daha önce açılmış ve PATCH ile geri
-  çekilmiş (`WITHDRAWN`, `REASSIGNED`/`RESCHEDULED`) bir teklif olmalı. Öncülün
+  çekilmiş (`WITHDRAWN`, `REASSIGNED`/`RESCHEDULED`) ve yeni teklifin doğrudan
+  kanonik öncülü olan bir teklif olmalı. Öncülün
   aday depodaki tekil v1 kaydının `observedAt` ve `sources` değerleri de birebir aynı olmalı.
   Zamanın her adımda geriye gitmesi çevrimi engeller.
 - **Zincir bütünlüğü (K-04):** iki ayrı garanti tanımlanır.

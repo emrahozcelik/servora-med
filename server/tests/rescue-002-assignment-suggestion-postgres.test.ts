@@ -204,6 +204,8 @@ async function insertOffer(pool: Pool, input: {
 type OfferRow = {
   id: string;
   state: string;
+  opened_at: Date;
+  closed_at: Date | null;
   closed_by: string | null;
   close_reason: string | null;
   close_text: string | null;
@@ -215,7 +217,7 @@ type OfferRow = {
 
 async function readOffers(pool: Pool, jobCardId: string): Promise<OfferRow[]> {
   return (await pool.query<OfferRow>(
-    `SELECT id, state, closed_by, close_reason, close_text,
+    `SELECT id, state, opened_at, closed_at, closed_by, close_reason, close_text,
             proposed_scheduled_at, suggested_solution,
             proposal_accepted_at, proposal_accepted_by
        FROM job_card_assignment_offers
@@ -918,7 +920,15 @@ describe.skipIf(!databaseUrl)('RESCUE-002 — assignment suggested solution', ()
         suggested_solution: 'RESCHEDULE_SELF',
         proposal_accepted_by: seed.managerId,
       });
-      expect(answered.proposal_accepted_at?.valueOf()).toBe(baseline.valueOf());
+      // RESCUE-005/C Hardening A (11 §3): the offer-ordering instant is
+      // `max(requestTime, answeredOffer.closed_at, answeredOffer.opened_at + 1 ms)`.
+      // The staff answer's `closed_at` is the lifecycle `reserved_at`, which can
+      // sit after the injected request clock.
+      expect(answered.proposal_accepted_at?.valueOf()).toBe(Math.max(
+        baseline.valueOf(),
+        answered.closed_at!.valueOf(),
+        answered.opened_at.valueOf() + 1,
+      ));
       const confirmedOffer = offers.find((row) => row.id === confirmed.offerId)!;
       expect(confirmedOffer).toMatchObject({
         state: 'ACCEPTED',

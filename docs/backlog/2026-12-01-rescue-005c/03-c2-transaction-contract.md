@@ -29,7 +29,7 @@ değerlendirme emsali: `matchesUnacceptedPastStart` (`repository.ts:4888`).
 | --- | --- |
 | `latestOffer` (id, state, close_reason, urgent_reason, acceptance_due_at) | kanonik son teklif (açık `columns` listesiyle) |
 | `offerCase` | `COALESCE(assignmentOfferNeedsActionSql, FALSE)` @ requestTime |
-| `offerEffectiveState` | `effectiveAssignmentOfferState` ile aynı öncelik: süresi dolan OPEN → `EXPIRED`, sonra acil OPEN → `OPEN_URGENT` |
+| `offerEffectiveState` | `effectiveAssignmentOfferState` ile aynı öncelik: süresi dolan OPEN → `EXPIRED`, sonra acil OPEN → `OPEN_URGENT`. Bu sorguda, `offerCase` ile aynı SQL karşılaştırmasıyla hesaplanır; JS yeniden hesaplamaz ([11 §2](11-hardening-a.md)). REOFFER'ın zamanında OPEN reddi de aynı olguyu kullanır. |
 | `pastStartCase` | `unacceptedPastStartSql` @ requestTime |
 | `jobVersion`, `previousScheduledAt` | kilit altında okunan, değişiklikten önceki `job.version` ve `job.scheduled_at` (past-start kanıtı için) |
 | `openRequestId` | açık talep |

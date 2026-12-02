@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildRecoveryEvidence,
   type RecoveryEvidenceV1,
+  type RecoveryOfferSourceState,
   type RecoverySnapshot,
 } from '../src/modules/job-cards/intervention-recovery-evidence.js';
 import type { JobAssignmentOfferState } from '../src/modules/job-cards/types.js';
@@ -47,11 +48,14 @@ function snapshot(overrides: Partial<RecoverySnapshot> = {}): RecoverySnapshot {
 
 function offer(
   state: JobAssignmentOfferState,
+  sourceState: RecoveryOfferSourceState | null,
   overrides: Partial<NonNullable<RecoverySnapshot['latestOffer']>> = {},
 ): NonNullable<RecoverySnapshot['latestOffer']> {
   return {
     id: OFFER_ID,
     state,
+    sourceState,
+    answerable: false,
     closeReason: null,
     urgentReason: null,
     acceptanceDueAt: new Date('2026-12-01T13:00:00.000Z'),
@@ -61,11 +65,24 @@ function offer(
 
 describe('buildRecoveryEvidence — rule 1: every effective OFFER state', () => {
   it.each([
-    ['DECLINED', offer('DECLINED', { closeReason: 'SCHEDULE_CONFLICT' })],
-    ['RELEASED', offer('RELEASED', { closeReason: 'ON_LEAVE' })],
-    ['EXPIRED', offer('EXPIRED')],
-    ['WITHDRAWN_PLANNED_WINDOW_PASSED', offer('WITHDRAWN', { closeReason: 'PLANNED_WINDOW_PASSED' })],
-    ['OPEN_URGENT', offer('OPEN', { urgentReason: 'SHORT_NOTICE' })],
+    ['DECLINED', offer('DECLINED', 'DECLINED', { closeReason: 'SCHEDULE_CONFLICT' })],
+    ['RELEASED', offer('RELEASED', 'RELEASED', { closeReason: 'ON_LEAVE' })],
+    ['EXPIRED', offer('EXPIRED', 'EXPIRED')],
+    [
+      'WITHDRAWN_PLANNED_WINDOW_PASSED',
+      offer('WITHDRAWN', 'WITHDRAWN_PLANNED_WINDOW_PASSED', {
+        closeReason: 'PLANNED_WINDOW_PASSED',
+      }),
+    ],
+    [
+      'OPEN_URGENT',
+      // 11 §2: the effective state is a snapshot fact. This synthetic snapshot
+      // deliberately carries no urgent_reason and a millisecond-tied deadline:
+      // the builder must carry `sourceState` instead of deriving it in JS.
+      offer('OPEN', 'OPEN_URGENT', {
+        urgentReason: null, acceptanceDueAt: REQUEST_TIME,
+      }),
+    ],
   ] as const)('writes %s as an INTERVENED offer source', (state, latestOffer) => {
     const result = buildRecoveryEvidence(
       snapshot({ offerCase: true, latestOffer }),
@@ -78,23 +95,29 @@ describe('buildRecoveryEvidence — rule 1: every effective OFFER state', () => 
     });
   });
 
-  it('effective expiry wins over urgency for an overdue OPEN offer', () => {
-    const result = buildRecoveryEvidence(snapshot({
+  it('carries the snapshot effective state without a JS deadline comparison', () => {
+    // SQL said OPEN_URGENT even though the millisecond-truncated JS view ties.
+    const urgent = buildRecoveryEvidence(snapshot({
       offerCase: true,
-      latestOffer: offer('OPEN', {
+      latestOffer: offer('OPEN', 'OPEN_URGENT', { acceptanceDueAt: REQUEST_TIME }),
+    }), null);
+    expect(urgent?.sources[0]).toMatchObject({ state: 'OPEN_URGENT' });
+
+    // SQL said EXPIRED even though the JS view sees a future deadline.
+    const expired = buildRecoveryEvidence(snapshot({
+      offerCase: true,
+      latestOffer: offer('OPEN', 'EXPIRED', {
         urgentReason: 'START_PASSED',
-        acceptanceDueAt: new Date('2026-12-01T11:59:59.999Z'),
+        acceptanceDueAt: new Date('2026-12-01T13:00:00.000Z'),
       }),
     }), null);
-    expect(result?.sources).toEqual([{
-      kind: 'OFFER', role: 'INTERVENED', id: OFFER_ID, state: 'EXPIRED',
-    }]);
+    expect(expired?.sources[0]).toMatchObject({ state: 'EXPIRED' });
   });
 
-  it('treats the exact acceptance deadline as expired', () => {
+  it('treats the exact acceptance deadline as expired when the snapshot says so', () => {
     const result = buildRecoveryEvidence(snapshot({
       offerCase: true,
-      latestOffer: offer('OPEN', { acceptanceDueAt: REQUEST_TIME }),
+      latestOffer: offer('OPEN', 'EXPIRED', { acceptanceDueAt: REQUEST_TIME }),
     }), null);
     expect(result?.sources[0]).toMatchObject({ state: 'EXPIRED' });
   });
@@ -102,7 +125,7 @@ describe('buildRecoveryEvidence — rule 1: every effective OFFER state', () => 
   it('fails closed for an offer state the queue predicate cannot present', () => {
     const result = buildRecoveryEvidence(snapshot({
       offerCase: true,
-      latestOffer: offer('OPEN'),
+      latestOffer: offer('OPEN', null),
     }), null);
     expect(result).toBeNull();
   });
@@ -139,7 +162,7 @@ describe('buildRecoveryEvidence — rule 1: past-start and change requests', () 
     const result = buildRecoveryEvidence(snapshot({
       openRequestId: REQUEST_ID,
       offerCase: true,
-      latestOffer: offer('DECLINED'),
+      latestOffer: offer('DECLINED', 'DECLINED'),
     }), { id: REQUEST_ID, resolution: 'RESCHEDULED' });
     expect(result?.sources).toEqual([
       { kind: 'OFFER', role: 'INTERVENED', id: OFFER_ID, state: 'DECLINED' },
@@ -153,7 +176,7 @@ describe('buildRecoveryEvidence — rule 1: past-start and change requests', () 
     const result = buildRecoveryEvidence(snapshot({
       openRequestId: REQUEST_ID,
       offerCase: true,
-      latestOffer: offer('RELEASED'),
+      latestOffer: offer('RELEASED', 'RELEASED'),
     }), { id: REQUEST_ID, resolution: 'CORRECTED' });
     expect(result?.sources[1]).toEqual({
       kind: 'CHANGE_REQUEST', role: 'RESOLVED', id: REQUEST_ID, resolution: 'CORRECTED',
@@ -164,7 +187,7 @@ describe('buildRecoveryEvidence — rule 1: past-start and change requests', () 
     const result = buildRecoveryEvidence(snapshot({
       openRequestId: REQUEST_ID,
       offerCase: true,
-      latestOffer: offer('DECLINED'),
+      latestOffer: offer('DECLINED', 'DECLINED'),
     }), null);
     expect(result?.sources[1]).toEqual({
       kind: 'CHANGE_REQUEST', role: 'CONTEXT', id: REQUEST_ID, resolution: null,
@@ -175,7 +198,7 @@ describe('buildRecoveryEvidence — rule 1: past-start and change requests', () 
     const result = buildRecoveryEvidence(snapshot({
       openRequestId: REQUEST_ID,
       offerCase: true,
-      latestOffer: offer('DECLINED'),
+      latestOffer: offer('DECLINED', 'DECLINED'),
     }), { id: OTHER_REQUEST_ID, resolution: 'RESCHEDULED' });
     expect(result?.sources[1]).toEqual({
       kind: 'CHANGE_REQUEST', role: 'CONTEXT', id: REQUEST_ID, resolution: null,
@@ -185,7 +208,7 @@ describe('buildRecoveryEvidence — rule 1: past-start and change requests', () 
   it('keeps the OFFER source first and the request second', () => {
     const result = buildRecoveryEvidence(snapshot({
       offerCase: true,
-      latestOffer: offer('DECLINED'),
+      latestOffer: offer('DECLINED', 'DECLINED'),
       openRequestId: REQUEST_ID,
     }), { id: REQUEST_ID, resolution: 'RESCHEDULED' });
     expect(result?.sources.map((source) => source.kind))
@@ -201,7 +224,7 @@ describe('buildRecoveryEvidence — rule 2: the chain', () => {
   it('CTX-2: only CONTEXT plus a valid predecessor copies observedAt and sources', () => {
     const result = buildRecoveryEvidence(snapshot({
       openRequestId: REQUEST_ID,
-      latestOffer: offer('OPEN'),
+      latestOffer: offer('OPEN', null, { answerable: true }),
       predecessorRecovery: predecessorEvidence,
     }), null);
     expect(result).toEqual({
@@ -215,7 +238,7 @@ describe('buildRecoveryEvidence — rule 2: the chain', () => {
 
   it('chains a routine edit while the latest offer is still answerable', () => {
     const result = buildRecoveryEvidence(snapshot({
-      latestOffer: offer('OPEN'),
+      latestOffer: offer('OPEN', null, { answerable: true }),
       predecessorRecovery: predecessorEvidence,
     }), null);
     expect(result?.continuesOfferId).toBe(OFFER_ID);
@@ -225,7 +248,7 @@ describe('buildRecoveryEvidence — rule 2: the chain', () => {
   it('CTX-5: a resolved request produces new causal evidence, never a chain', () => {
     const result = buildRecoveryEvidence(snapshot({
       openRequestId: REQUEST_ID,
-      latestOffer: offer('OPEN'),
+      latestOffer: offer('OPEN', null, { answerable: true }),
       predecessorRecovery: predecessorEvidence,
     }), { id: REQUEST_ID, resolution: 'RESCHEDULED' });
     expect(result).toEqual({
@@ -243,6 +266,15 @@ describe('buildRecoveryEvidence — rule 2: the chain', () => {
       snapshot({ predecessorRecovery: predecessorEvidence }),
       null,
     )).toBeNull();
+    // 11 §2: the snapshot's `answerable` fact gates the chain; an offer that
+    // merely reads OPEN but is past its microsecond deadline never chains.
+    expect(buildRecoveryEvidence(
+      snapshot({
+        latestOffer: offer('OPEN', 'EXPIRED', { answerable: false }),
+        predecessorRecovery: predecessorEvidence,
+      }),
+      null,
+    )).toBeNull();
   });
 });
 
@@ -253,7 +285,7 @@ describe('buildRecoveryEvidence — rule 3: routine edits', () => {
 
   it('writes nothing for an accepted latest offer', () => {
     expect(buildRecoveryEvidence(snapshot({
-      latestOffer: offer('ACCEPTED'),
+      latestOffer: offer('ACCEPTED', null),
     }), null)).toBeNull();
   });
 });

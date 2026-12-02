@@ -994,15 +994,21 @@ describe.skipIf(!databaseUrl)('JOB-012 — assignment time proposal', () => {
       });
       expect(acceptedOffer.closed_at).not.toBeNull();
 
-      // The contract binds accepted_at, proposal_accepted_at and the new
-      // offer's closed_at/opened_at to one request instant: the injected clock.
+      // Contract binds accepted_at (the business instant) to the injected
+      // clock; the offer-ordering instants share the 11 §3 floor:
+      // `max(requestTime, answeredOffer.closed_at, answeredOffer.opened_at + 1ms)`.
+      expect(persisted.accepted_at?.toISOString()).toBe(clock.now.toISOString());
+      const orderingInstant = new Date(Math.max(
+        clock.now.getTime(),
+        proposalOffer.closed_at!.getTime(),
+        proposalOffer.opened_at.getTime() + 1,
+      ));
       for (const instant of [
-        persisted.accepted_at,
         proposalOffer.proposal_accepted_at,
         acceptedOffer.closed_at,
         acceptedOffer.opened_at,
       ]) {
-        expect(instant?.toISOString()).toBe(clock.now.toISOString());
+        expect(instant?.toISOString()).toBe(orderingInstant.toISOString());
       }
       // OVR-2: the acceptance basis is the new, future interval, so the
       // confirmation materializes no LATE_START incident.
@@ -1530,7 +1536,18 @@ describe.skipIf(!databaseUrl)('JOB-012 — assignment time proposal', () => {
         // Precondition of the regression this test pins: the request clock does
         // not move past the answered offer.
         expect(requestTime.getTime()).toBeLessThanOrEqual(answeredOpenedAt.getTime());
-        const expectedAcceptedAt = new Date(answeredOpenedAt.getTime() + 1);
+        // P3-01: the shared ordering instant is
+        // `max(requestTime, answeredOffer.closed_at, answeredOffer.opened_at + 1ms)`.
+        // A regressed clock leaves the staff answer (`closed_at`) later than both
+        // `requestTime` and `opened_at + 1ms`, so the confirmation may never
+        // claim the proposal was accepted before it was answered.
+        const answeredBefore = (await readOffers(pool, job.id)).find((row) => row.id === offerId)!;
+        const answeredClosedAt = answeredBefore.closed_at!;
+        const expectedAcceptedAt = new Date(Math.max(
+          requestTime.getTime(),
+          answeredClosedAt.getTime(),
+          answeredOpenedAt.getTime() + 1,
+        ));
 
         const receipt = await commands.acceptAssignmentProposal(seed.manager, job.id, {
           clientActionId: randomUUID(),
@@ -1554,6 +1571,10 @@ describe.skipIf(!databaseUrl)('JOB-012 — assignment time proposal', () => {
         const answered = offers.find((row) => row.id === offerId)!;
         const confirmed = offers.find((row) => row.id === receipt.offerId)!;
         expect(answered.opened_at.toISOString()).toBe(answeredOpenedAt.toISOString());
+        // P3-01 acceptance: the ordering instant is never earlier than the
+        // staff answer it follows.
+        expect(answered.proposal_accepted_at!.getTime())
+          .toBeGreaterThanOrEqual(answered.closed_at!.getTime());
         for (const instant of [
           answered.proposal_accepted_at,
           confirmed.opened_at,
@@ -1561,6 +1582,9 @@ describe.skipIf(!databaseUrl)('JOB-012 — assignment time proposal', () => {
         ]) {
           expect(instant?.toISOString()).toBe(expectedAcceptedAt.toISOString());
         }
+        // C1 successor link: the ACCEPTED offer opens exactly at the answered
+        // proposal's acceptance instant.
+        expect(confirmed.opened_at.getTime()).toBe(answered.proposal_accepted_at!.getTime());
 
         // Business instants keep the request clock and the proposed interval.
         const persisted = await readJob(pool, job.id);
