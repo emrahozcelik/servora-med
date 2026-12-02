@@ -34,10 +34,18 @@ export function useInterventionFeed<Page extends FeedPage>(
   const consumedBoundary = useRef<string | null>(null);
   const pageReceivedAt = useRef<{ evaluatedAt: string; at: number } | null>(null);
 
+  // A continuation belongs to the list generation that started it; invalidating
+  // that generation cancels the request instead of only discarding its result.
+  const abortAppend = useCallback(() => {
+    appendController.current?.abort();
+    appendController.current = null;
+  }, []);
+
   const refresh = useCallback(() => {
     generation.current += 1;
     const gen = generation.current;
     requestController.current?.abort();
+    abortAppend();
     requestController.current = new AbortController();
     busyRefresh.current = true;
     busyAppend.current = false;
@@ -61,7 +69,7 @@ export function useInterventionFeed<Page extends FeedPage>(
       }
       setState(previous => ({ ...previous, phase: previous.page ? 'stale' : 'error', issue: error instanceof Error ? error.message : refreshError, refreshing: false, appending: false }));
     }).finally(() => { if (gen === generation.current) busyRefresh.current = false; });
-  }, [read, refreshError]);
+  }, [abortAppend, read, refreshError]);
 
   const loadMore = useCallback(() => {
     const current = pageRef.current;
@@ -131,6 +139,7 @@ export function useInterventionFeed<Page extends FeedPage>(
     busyAppend.current = false;
     appendAllowed.current = false;
     requestController.current?.abort();
+    abortAppend();
     busyRefresh.current = false;
     if (!pageRef.current) {
       refresh();
@@ -151,9 +160,9 @@ export function useInterventionFeed<Page extends FeedPage>(
     return () => {
       generation.current += 1;
       requestController.current?.abort();
-      appendController.current?.abort();
+      abortAppend();
     };
-  }, [refresh]);
+  }, [abortAppend, refresh]);
 
   useEffect(() => {
     const page = state.page;

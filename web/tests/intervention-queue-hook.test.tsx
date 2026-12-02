@@ -80,6 +80,45 @@ describe('useInterventionQueue', () => {
     expect(current.phase).toBe('ready');
   });
 
+  it('aborts a pending append on manual refresh and never applies its late result', async () => {
+    const append = deferred<InterventionPage>();
+    const fresh = deferred<InterventionPage>();
+    mock.getPage.mockResolvedValueOnce(page(['before'], 'cursor'))
+      .mockReturnValueOnce(append.promise)
+      .mockReturnValueOnce(fresh.promise);
+    await act(async () => { root.render(<Probe filter="ALL" />); await Promise.resolve(); });
+    act(() => current.loadMore());
+    const appendSignal = mock.getPage.mock.calls[1]![2] as AbortSignal;
+    expect(appendSignal.aborted).toBe(false);
+    act(() => current.refresh());
+    expect(appendSignal.aborted).toBe(true);
+    expect(current.appending).toBe(false);
+    append.resolve(page(['stale-append'], null));
+    await flush();
+    expect(current.page?.items.map(item => item.jobCardId)).toEqual(['before']);
+    fresh.resolve(page(['canonical'], null));
+    await flush();
+    expect(mock.getPage.mock.calls.map(call => call[1])).toEqual([undefined, 'cursor', undefined]);
+    expect(current.page?.items.map(item => item.jobCardId)).toEqual(['canonical']);
+    expect(current.phase).toBe('ready');
+  });
+
+  it('aborts a pending append on a delivered realtime change and keeps the visible rows', async () => {
+    const append = deferred<InterventionPage>();
+    mock.getPage.mockResolvedValueOnce(page(['before'], 'cursor')).mockReturnValueOnce(append.promise);
+    await act(async () => { root.render(<Probe filter="ALL" />); await Promise.resolve(); });
+    act(() => current.loadMore());
+    const appendSignal = mock.getPage.mock.calls[1]![2] as AbortSignal;
+    act(() => mock.onInvalidate?.('change'));
+    expect(appendSignal.aborted).toBe(true);
+    expect(current.phase).toBe('stale');
+    append.resolve(page(['stale-append'], null));
+    await flush();
+    expect(mock.getPage).toHaveBeenCalledTimes(2);
+    expect(current.page?.items.map(item => item.jobCardId)).toEqual(['before']);
+    expect(current.phase).toBe('stale');
+  });
+
   it('refreshes canonical page one after a missed event is detected on visibility return', async () => {
     mock.getPage.mockResolvedValueOnce(page(['old-order'], 'old-cursor'))
       .mockResolvedValueOnce(page(['new-earlier-row', 'old-order'], 'new-cursor'));

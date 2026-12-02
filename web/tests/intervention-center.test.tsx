@@ -1,13 +1,21 @@
 /** @vitest-environment jsdom */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { InterventionCenterPage } from '../src/jobs/InterventionCenterPage';
+import type { HistoryItem, HistoryPage } from '../src/jobs/intervention-history-api';
+import { ResolvedIdentityProvider } from '../src/shell/resolved-identity';
+import { RouteNavigationProvider } from '../src/shell/route-navigation-provider';
+import { matchRouteIdentity } from '../src/shell/route-identity';
 import { renderWithRoute, routeTestManager } from './route-test-helpers';
 
-const { useInterventionQueue } = vi.hoisted(() => ({ useInterventionQueue: vi.fn() }));
+const { useInterventionQueue, useInterventionHistory } = vi.hoisted(() => ({
+  useInterventionQueue: vi.fn(), useInterventionHistory: vi.fn(),
+}));
 vi.mock('../src/jobs/useInterventionQueue', () => ({ useInterventionQueue }));
+vi.mock('../src/jobs/useInterventionHistory', () => ({ useInterventionHistory }));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -99,5 +107,97 @@ describe('intervention center active queue', () => {
     expect(String(fetch.mock.calls[0]?.[0])).toContain('/api/job-cards/interventions/tracking?limit=25');
     expect(useInterventionQueue).not.toHaveBeenCalled();
     expect(host.textContent).toContain('Yanıt bekleyen müdahale yok.');
+  });
+});
+
+const historyItem: HistoryItem = {
+  sourceKind: 'CHANGE_REQUEST', sourceId: 'request-9', jobCardId: 'job-current', jobType: 'PRODUCT_DELIVERY',
+  eventAt: '2026-12-01T09:00:00.000Z', sourceCaseAt: '2026-12-01T08:00:00.000Z', physicalClosedAt: null,
+  hasClosedBy: true, outcomeCode: 'REQUEST_LINK_RECORDED', proposalApprovedAt: null, offer: null,
+  request: { reasonCode: 'OTHER', linkedJobCardId: 'job-linked' },
+  currentContext: {
+    jobTitle: 'İmplant teslimatı', customer: { name: 'Örnek Diş Kliniği', status: 'active' },
+    offerAssignee: null, closedBy: { id: 'm1', name: 'M', active: true }, resolutionActor: null,
+    linkedJobAvailable: true,
+  },
+};
+const historyPage: HistoryPage = {
+  evaluatedAt: '2026-12-02T12:00:00.000Z',
+  range: { fromDate: '2026-11-26', toDate: '2026-12-02', timeZone: 'Europe/Istanbul' },
+  totalEpisodes: 1, items: [historyItem], nextCursor: null,
+};
+const returnKey = `servora.interventions.return:${routeTestManager.organizationId}:${routeTestManager.id}`;
+
+describe('intervention center history return focus', () => {
+  let host: HTMLDivElement;
+  let root: Root;
+
+  async function renderHistory() {
+    const match = matchRouteIdentity('/jobs/interventions');
+    if (!match) throw new Error('expected intervention route identity');
+    await act(async () => root.render(
+      <MemoryRouter initialEntries={['/jobs/interventions?view=history']}>
+        <ResolvedIdentityProvider match={match} role={routeTestManager.role}>
+          <RouteNavigationProvider user={routeTestManager}>
+            <Routes>
+              <Route path="/jobs/interventions" element={<InterventionCenterPage user={routeTestManager} />} />
+              <Route path="/jobs/:jobId" element={<p data-job-detail-stub>İş detayı</p>} />
+            </Routes>
+          </RouteNavigationProvider>
+        </ResolvedIdentityProvider>
+      </MemoryRouter>,
+    ));
+    await act(async () => { await new Promise(requestAnimationFrame); });
+  }
+
+  function link(label: string) {
+    return Array.from(host.querySelectorAll<HTMLAnchorElement>('[data-history-episode] a'))
+      .find((entry) => entry.textContent === label)!;
+  }
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+    useInterventionHistory.mockReturnValue({
+      page: historyPage, phase: 'ready', issue: null, paginationIssue: false,
+      refreshing: false, appending: false, refresh: vi.fn(), loadMore: vi.fn(),
+    });
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    host.remove(); useInterventionHistory.mockReset(); sessionStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it('gives each history link its own return target and refocuses the linked-job link on return', async () => {
+    await renderHistory();
+    const current = link('İşin güncel durumunu aç');
+    const linked = link('Bağlantılı işi aç');
+    expect(current.getAttribute('data-return-target')).toBe('CHANGE_REQUEST:request-9:current');
+    expect(linked.getAttribute('data-return-target')).toBe('CHANGE_REQUEST:request-9:linked');
+    expect(linked.getAttribute('href')).toBe('/jobs/job-linked');
+
+    await act(async () => linked.click());
+    expect(host.querySelector('[data-job-detail-stub]')).not.toBeNull();
+    expect(JSON.parse(sessionStorage.getItem(returnKey) ?? 'null')).toMatchObject({
+      view: 'history', target: 'CHANGE_REQUEST:request-9:linked', search: '?view=history',
+    });
+
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await renderHistory();
+    expect(document.activeElement?.textContent).toBe('Bağlantılı işi aç');
+    expect(document.activeElement?.getAttribute('data-return-target')).toBe('CHANGE_REQUEST:request-9:linked');
+  });
+
+  it('falls back to the history heading for an episode-level target stored before per-link targets', async () => {
+    sessionStorage.setItem(returnKey, JSON.stringify({
+      view: 'history', target: 'CHANGE_REQUEST:request-9', scrollY: 0, search: '?view=history',
+    }));
+    await renderHistory();
+    expect(document.activeElement?.textContent).toBe('Geçmiş kayıtları');
+    expect(document.activeElement?.hasAttribute('data-intervention-return-fallback')).toBe(true);
   });
 });
