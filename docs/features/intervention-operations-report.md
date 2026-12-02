@@ -1,0 +1,225 @@
+# RESCUE-006 — Intervention operations report (V1 contract)
+
+**Status:** 006/0 design contract. Merging this document records the owner's
+acceptance of the V1 choices in §9. Implementation slices 006/A–C start only
+after the owner releases 006/A. Production stays HOLD. The proposed decision is
+[JOB-018](../backlog/2026-12-02-rescue-006/job-018-draft.md); it enters
+DECISIONS.md with the 006/A implementation, as JOB-016 did.
+
+Baseline: main `6077dc6`. Owning contracts read for this design:
+[Intervention Center](intervention-center.md) (JOB-016),
+[C1 history](intervention-history.md), JOB-017 (C2 recovery evidence),
+JOB-012, JOB-014, JOB-015, JOB-009, REPORT-002, OVR-6/7, DOM-006 and UI-007.
+Source draft: [#522 06 §7](https://github.com/emrahozcelik/servora-med/blob/56b27c9b918daca97c438a6622296bb9290169f3/docs/backlog/2026-11-26-connected-workflows/06-assignment-recovery-contract.md#7-operational-report-rescue-006).
+
+## 1. Purpose and boundaries
+
+The report measures, for one organization, why jobs needed intervention, how
+long management took to decide, and what happened to the new assignment
+afterwards. It is process measurement.
+
+- No staff score, ranking, comparison or automatic blame.
+- REPORT-002 attribution and OVR-6/7 results keep their own rules.
+- No migration, worker, notification, lifecycle state or new relationship
+  store. JOB-017 storage B is reused only through JOB-018.
+- Free-text reasons, private notes and raw activity rows are never returned.
+  Reason codes are aggregated.
+
+## 2. Units
+
+| Unit | Identity | Rule |
+| --- | --- | --- |
+| Case | `(sourceKind, sourceId)` from C1 | An offer and a change request closed by one transaction are two cases and one job. |
+| Job | job ID | Live job age is the age of its oldest open case. |
+| Manager decision | the verified decision event (§5.2) | One decision may resolve several cases; it is still one decision. Case, decision and offer counts are reported separately. |
+| Offer | offer ID | A new offer is counted once by offer ID. |
+
+## 3. Evidence sources
+
+- **History:** C1 episodes, cohort and time rules, including deadline anchors,
+  049 reservations and late-finalized answers. A recomputation can change an
+  effective expiry when a valid answer finalizes later.
+- **Recovery evidence:** the existing SQL validator in
+  `intervention-recovery-evidence.ts` (JOB-017). The report calls the same
+  validator; it does not reimplement it. `INTERVENED` and `RESOLVED` link a
+  decision to a new offer. `CONTEXT` alone is never a causal link. Missing,
+  malformed, duplicate or contradictory evidence is **Unknown**. A later offer
+  on the same job, the same customer or a near time is not a link.
+- **JOB-012:** a staff time proposal accepted by management, through C1's
+  verified `proposal_accepted_at/by` association.
+- **Change requests:** the recorded resolution and `resolved_at`.
+- **Live state:** the JOB-016 queue and C3 tracking at the evaluation instant.
+  Today's queue is never presented as a past day's queue.
+
+## 4. Scope, window and computation
+
+- **Data scope:** the Intervention Center and this report share one selector:
+  **Tümü** (default), **Gerçek veriler** (`BUSINESS`) and **Demo** (`DEMO`).
+  The default keeps today's Intervention Center behavior. The selector grants
+  no access. Other existing reports keep their current scope; this work does
+  not change them silently.
+- **Window:** today and the previous six organization-local days by default,
+  at most 31 days, from the first day's local midnight up to, excluding, the
+  day after the last date, as in C1. Each metric names its anchor date.
+  Live metrics use the evaluation instant, not the window.
+- **Consistency:** summary and detail use the same filters, unit and scope.
+  Totals cover all matching rows; detail pages are bounded. The evaluation
+  instant is shown, and a later computation can differ because answers
+  finalize late or records are invalidated.
+- **Invalidated jobs:** shown and marked in historical case volume; excluded
+  from the numerators and denominators of decision time, acceptance, repeat
+  and continuity metrics (consistent with DOM-006).
+- **No historical priority filter in V1.** `JOB_FIELDS_UPDATED` stores old and
+  new values, but no verified priority-at-event model exists.
+
+## 5. Metrics
+
+### 5.1 Intervention reasons
+
+C1 cases by `eventAt`. Offer outcomes `DECLINED`, `RELEASED`, `EXPIRED` and the
+C1-qualifying `WITHDRAWN` outcomes are shown separately. Staff decline/release
+reason codes and change-request reason codes are grouped within their own code
+sets. A percentage's denominator is every case of the same source kind that
+matches the filter. A case without a reason shows under its outcome; an
+unverifiable reason shows as Unknown.
+
+### 5.2 Time to manager decision
+
+Cohort: C1 cases whose `sourceCaseAt` falls in the window. Start: the C1 source
+case time. End: the first verified manager decision for that case.
+
+| Evidence | Counts as a decision |
+| --- | --- |
+| First verified C2 decision (`observedAt`) | Yes |
+| C2 chain continuation (copied `observedAt`) | No, never a second decision |
+| Verified JOB-012 `PROPOSAL_ACCEPTED` (`proposal_accepted_at`) | Yes |
+| `CORRECTED`, `RESCHEDULED`, `LINKED_JOB_CREATED`, `REJECTED` | Yes |
+| `ACKNOWLEDGED_ONLY` | Yes, shown as its own action; not a successful correction |
+| `SUPERSEDED`, lifecycle `CANCELLED` | No |
+| Expiry or worker closure | No |
+| Action without a verified causal link | Not measurable |
+
+Show median, mean, measurable count, total count and the not-measurable count
+by cause. A negative or inconsistent duration is not clamped to zero; it moves
+to the not-measurable group. Unaccepted past-start cases have no C1 episode and
+are not in this metric; the live queue shows them.
+
+### 5.3 Post-intervention acceptance
+
+Cohort: new offers with verified C2 `INTERVENED` or `RESOLVED` evidence, opened
+in the window, each counted once by offer ID.
+
+`acceptance rate = accepted / (accepted + declined + expired)`
+
+- **Accepted:** verified staff acceptance. An offer accepted and later released
+  stays accepted if the acceptance is proven by `JOB_ACCEPTED.metadata.offerId`;
+  the release is reported separately.
+- **Expired:** persisted or effective expiry under C1 and the 049 reservation
+  rule.
+- Not in the denominator, shown as separate counts: still open, withdrawn
+  before the deadline without an answer, unknown outcome.
+- JOB-012 `PROPOSAL_ACCEPTED` offers start accepted; they are shown as their
+  own count, not in the rate.
+- Show `numerator / denominator` and the evaluation instant. Denominator 0 →
+  **Hesaplanamadı**; numerator 0 with a positive denominator → **%0**.
+
+### 5.4 Repeat refusal and re-intervention
+
+A different offer opened after a verified intervention that is `DECLINED`,
+`RELEASED` or expires under C1, counted on the new offer's event date. Jobs that
+re-enter the active queue in the same evaluation are shown separately, unique
+by job ID. Repeats without a verified link stay in the general case volume.
+
+### 5.5 Unresolved waiting age (live)
+
+For each case in the live decision queue: `evaluatedAt − decisionSinceAt`, with
+the JOB-016 start rules (offer start as in C1 and the queue, open request
+`requestedAt`, unaccepted past start at the planned start). Show case and job
+counts, median, longest wait and the count with unknown start. Offers waiting
+for a staff answer (C3 tracking) are aged from their own opening and shown
+separately.
+
+### 5.6 Intervention outcomes and continuity actions
+
+V1 counts only actions that current evidence proves. The section is named
+**Müdahale sonuçları ve süreklilik işlemleri**.
+
+| Action | V1 | Evidence |
+| --- | --- | --- |
+| Staff changed | Included | C2-evidenced offer with `opened_reason = REASSIGN`. The time may also have changed. |
+| Rescheduled with the same staff | Included | C2-evidenced offer with `opened_reason = RESCHEDULE`. |
+| Re-offered | Included | C2-evidenced offer with `opened_reason = REOFFER`. |
+| Staff time proposal accepted | Included | Verified JOB-012 association. |
+| Replacement visit created | Included | JOB-009 `JOB_CREATED.replacesJobCardId` on a job whose case closed by that cancellation. |
+| Job cancelled | Included | C1 case closed by cancellation. |
+| Follow-up cycle ended | Included | JOB-009 explicit end decision on that cancellation. |
+| Original appointment time kept | Deferred | 043 schedule revisions carry no decision ID; a revision-linked evidence decision is needed. |
+| Hours saved by the intervention | Deferred | No proven baseline. |
+| Customer appointment loss prevented | Deferred | No proven counterfactual. |
+
+`opened_reason` only classifies an offer that already has verified C2 evidence;
+it is never a causal link on its own (Intervention Center §5). A new plan, its
+acceptance and the visit actually taking place are separate facts; a visit
+counts as held only from its canonical meeting result. 006/A confirms each
+included association on positive and negative fixtures first; one it cannot
+prove moves to Deferred instead of being inferred. Live appointment risk stays
+with JOB-015 and is never recomputed backwards.
+
+## 6. Access and placement
+
+- One canonical report, **Müdahale Operasyon Analizi**, owned by the Reports
+  screen. The Intervention Center links to it with the current scope and
+  window. No second copy.
+- `ADMIN` and `MANAGER` read their own organization; `STAFF` gets 403. Existing
+  permission and optional module rules stay.
+- Responses are private/no-store, tenant-scoped and free of private text, as
+  in C1.
+
+## 7. Slices
+
+| Slice | Scope | Exit |
+| --- | --- | --- |
+| 006/0 | This contract, the JOB-018 draft, metric definitions, cohorts and denominators | Owner acceptance (this PR) |
+| 006/A | Read-only PostgreSQL report query, shared C1/C2 validation, API, the shared data scope parameter for the JOB-016 queue, C1 and C3 reads | PostgreSQL acceptance (§8), `EXPLAIN (ANALYZE, BUFFERS)` on a dense 31-day dataset, independent review, normal hosted CI; JOB-018 into DECISIONS.md |
+| 006/B | Report UI in Reports, the scope selector on both screens, filters, links to the jobs | Seven AppShell modes, UI-007 and the Connected Workflows gate, independent visual review |
+| 006/C | Performance follow-up, the deferred C3 performance rerun reported separately, closeout | Measurements and closure record |
+
+## 8. Acceptance
+
+1. **Cases and jobs.** One transaction closing an offer and a request shows two
+   cases, one job and one decision. Paging does not change totals.
+2. **Time boundaries.** A worker-delayed expiry anchors at the deadline; a valid
+   049 reservation follows C1; a later-finalized valid answer changes a new
+   computation; organization day boundaries and a DST transition are tested.
+3. **Decision and acceptance.** A decision accepted two days later ends the
+   decision time at the decision. A later release keeps the earlier acceptance
+   only when `JOB_ACCEPTED.offerId` proves it. A chain continuation is not a
+   second decision. A negative duration is not measurable, not zero.
+4. **Evidence.** Missing or malformed C2 evidence, an unrelated edit, a
+   `CONTEXT`-only relation and a `BASELINE` revision produce no decision or
+   success. Each included continuity action has a positive and a negative
+   fixture.
+5. **Scope and access.** Organizations and data classes never mix in rows or
+   totals; the Tümü/Gerçek/Demo totals add up; `STAFF` gets 403; no private
+   text; REPORT-002 and OVR-7 results are unchanged; the Intervention Center
+   default shows the same rows as before.
+6. **Performance.** One bounded query per page, measured plans and payload on
+   representative synthetic tenants; no index proposed without a measured need.
+
+## 9. V1 choices recorded by this contract
+
+| Choice | V1 |
+| --- | --- |
+| Acceptance rate | Per offer, over offers with a decided outcome (§5.3) |
+| Window | 7-day default, 31-day maximum |
+| Invalidated jobs | Marked in volume, outside ratios and durations |
+| C2 validator | Shared through JOB-018 |
+| Data scope | Shared selector, default Tümü |
+| Continuity | Only provable actions (§5.6) |
+| Historical priority | Out of V1 |
+| Placement | Reports, linked from the Intervention Center |
+| Migration / worker | None in V1 |
+| Staff score | Out of scope |
+
+Production data coverage of C1/C2 has not been measured; no coverage
+percentage for past periods is assumed.
