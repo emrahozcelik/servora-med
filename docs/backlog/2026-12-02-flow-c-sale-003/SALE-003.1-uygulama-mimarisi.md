@@ -140,7 +140,7 @@ Sınıf, satışın **bütün** denemeleri için aynı işlemde, kilitli satış
 
 Satışın sınıfı, denemelerinin en yüksek sınıfıdır. 3. satır savunma amaçlıdır; yazarlar doğru çalışıyorsa oluşmaz, oluşursa engel üretir.
 
-**Kanıtsız geçersiz kılınmış deneme.** 5. satır onu iptal edilmiş deneme gibi değerlendirir. Bu bir ürün kuralıdır ve §10’da onaya sunulur. Kabul edilmezse sınıf değişmez, yalnız `blockedReason: INVALIDATED_ATTEMPT` ile ayrı bir engel eklenir. Geçersiz kılınmadan fiziksel teslim sonucu çıkarılmaz.
+**Kanıtsız geçersiz kılınmış deneme.** 5. satır onu iptal edilmiş deneme gibi değerlendirir. Bu ürün kuralı §10-6 ile kabul edildi; bu yüzden ayrı bir `INVALIDATED_ATTEMPT` engeli yoktur. Geçersiz kılınmadan fiziksel teslim sonucu çıkarılmaz.
 
 **Teknik okuma sınırı (P3-01).** Zincir okuması bir derinlik sınırıyla korunur. Sınırın aşılması sınıf 4 veya mutabakat değildir; ayrı bir teknik hata (`DELIVERY_CHAIN_LIMIT`) olarak döner ve işlem açılmaz. Sınır bir ürün kuralı değildir.
 
@@ -246,7 +246,7 @@ flowchart TD
   "evidenceClass": "NONE | STARTED | DECLARED | UNVERIFIABLE",
   "reconciliationRequired": false,
   "availableAction": "OPEN_FIRST | OPEN_REPLACEMENT | NONE",
-  "blockedReason": "LIVE_ATTEMPT | COMPLETED | RECONCILIATION | SALE_NOT_ELIGIBLE | INVALIDATED_ATTEMPT | FEATURE_DISABLED | null",
+  "blockedReason": "LIVE_ATTEMPT | COMPLETED | RECONCILIATION | SALE_NOT_ELIGIBLE | FEATURE_DISABLED | null",
   "confirmationRequired": false
 }
 ```
@@ -336,16 +336,18 @@ Server testleri PostgreSQL 17 ve açık `TEST_DATABASE_URL` ile çalışır. Num
 | C | Web | Form doğrulaması, teyit kutusu, makbuz ve çakışma, Playwright görsel kanıtı (§6). |
 | C | Regresyon | SALE-002 onaydaki teslim, tekli/çiftli onay ve geri alma; JOB-010 teklif; SCH-001 doluluk. |
 
-## 10. Karar bekleyen noktalar (revize öneriler)
+## 10. Kararlar (3 Aralık 2026, ürün sahibi kabulü)
 
-| # | Konu | Öneri |
+Aşağıdaki altı öneri ürün sahibi tarafından kabul edildi. Kabul uygulama yetkisi değildir; PR merge’ü belge kabul kaydıdır.
+
+| # | Konu | Karar |
 |---|---|---|
 | 1 | Alan ve uç adları (`delivery_predecessor_id`, `delivery_evidence*`, `delivery-attempts`, `delivery-continuity`) | Kabul. |
 | 2 | Bağsız teslimlerde kanıt işareti | Evet, A diliminden sonra yazılır. Bağsız eski kayıtlarda boş işaret “değerlendirilmedi” anlamındadır; ileride Depo/Stok bunları otomatik kanıtsız sayamaz. |
 | 3 | Özellik bayrağı | Zorunlu: `SALE_DELIVERY_ATTEMPTS_ENABLED`, varsayılanı `false`. Yönetici yetkisi tek başına yayın kapısı değildir. Açılması §7’deki önkoşullara ve ayrı onaya bağlıdır. |
 | 4 | Sınıf 2 teyit metni | Kabul: “Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.” |
 | 5 | Deneme üst sınırı | Ürün kuralı yok. Yalnız teknik okuma sınırı vardır; aşılması mutabakat veya sınıf 4 sayılmaz (§3). |
-| 6 | Kanıtsız geçersiz kılınmış deneme (yeni) | İptal edilmiş deneme gibi değerlendirilsin: sınıf 1/2 kuralları uygulanır. Geçersiz kılma tek başına fiziksel teslim sonucu üretmez. |
+| 6 | Kanıtsız geçersiz kılınmış deneme | İptal edilmiş deneme gibi değerlendirilir: sınıf 1/2 kuralları uygulanır. Geçersiz kılma tek başına fiziksel teslim sonucu üretmez. |
 
 ## 11. Dış inceleme izlenebilirliği (Revizyon 1)
 
@@ -363,4 +365,4 @@ Server testleri PostgreSQL 17 ve açık `TEST_DATABASE_URL` ile çalışır. Num
 | §5 Depo/Stok ve lojistik sınırı | Kabul; #517 açık araştırma PR’ı olarak sahipliğini korur. | §3, §8 |
 | §6 Üç dilim | Kabul. | §0, §7, §9 |
 
-**Durum:** Revize uygulama mimarisi incelemeye sunuluyor. SALE-003.1A/B/C kodlaması, migration, bayrak aktivasyonu ve production **HOLD**.
+**Durum:** Revize uygulama mimarisi ve §10’daki altı karar 3 Aralık’ta kabul edildi. Uygulama A dilimiyle başlar; her dilimin kodlaması ayrı onayla açılır. SALE-003.1A/B/C kodlaması, migration, bayrak aktivasyonu ve production **HOLD**.
