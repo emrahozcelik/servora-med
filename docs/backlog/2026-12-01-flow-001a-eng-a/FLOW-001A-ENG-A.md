@@ -165,7 +165,7 @@ Mevcut SALE-002 kilit sırasını koru: kullanıcılar → müşteri → kişile
 
 ### ENG-A2 / ENG-B uygulama handoff kapıları
 
-[ENG-A2.1 veri ve okuma sözleşmesi](ENG-A2.1-veri-ve-okuma.md) #578 ile kabul edildi. [ENG-A2.2 komut taslağı](ENG-A2.2-komut-sozlesmesi.md) kontrollü PATCH, tekli ve çiftli gönderim, snapshot, karar ve transaction sınırlarını incelemeye sunar.
+[ENG-A2.1 veri ve okuma sözleşmesi](ENG-A2.1-veri-ve-okuma.md) #578 ile, [ENG-A2.2 komut sözleşmesi](ENG-A2.2-komut-sozlesmesi.md) #579 ile kabul edildi. [ENG-B.1 döngü ve karar taslağı](ENG-B.1-dongu-ve-karar.md) üyeliği, JOB-009 ikamesini ve yarış koşullarını incelemeye sunar.
 
 Aşağıdaki sözleşme netleştirmeleri fiziksel şema veya kodlama onayı değildir. İlgili tasarım PR’ında çözüm ve test kanıtı ayrıca incelenir.
 
