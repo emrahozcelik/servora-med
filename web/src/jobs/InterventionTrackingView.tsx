@@ -34,7 +34,7 @@ function sourceLabel(source: CausalSource): string {
     case 'CHANGE_REQUEST': return source.resolution === 'RESCHEDULED'
       ? 'Personel talebi çözüldü (yeni zaman)' : 'Personel talebi çözüldü (düzeltme)';
     case 'UNACCEPTED_PAST_START': return 'Kabul edilmeden başlangıç geçmişti'
-      + ` (önceki plan ${formatRecoveryInstant(source.previousScheduledAt)})`;
+      + ` (önceki plan: ${formatRecoveryInstant(source.previousScheduledAt)})`;
   }
 }
 
@@ -74,7 +74,7 @@ function TrackingCard({ item, evaluatedAt, returnState, onOpen }: {
         </dl>
         <p className="intervention-case-summary">
           Önceki durum: {previous.join(' · ')} → {DECISION_LABELS[offer.openedReason]}
-          {recovery.continuesOfferId && ' · Önceki müdahale yeniden düzenlendi'}
+          {recovery.continuesOfferId && ' · önceki müdahale yeniden düzenlendi'}
         </p>
         {recovery.sources.some(source => source.role === 'CONTEXT') && <p className="intervention-case-facts">
           Müdahale sırasında açık personel talebi vardı (bu kararla çözülmedi).

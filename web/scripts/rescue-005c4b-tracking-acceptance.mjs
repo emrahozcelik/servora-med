@@ -166,9 +166,18 @@ export async function runTrackingAcceptance({ browser, baseUrl, shots, report, m
     await pass('Continuation error retains current rows', 'append-error');
     setScenario('ready');
     await retry.click();
-    await page.locator(`[data-tracking-job="${items[1].jobCardId}"]`).waitFor();
+    const continuedCard = page.locator(`[data-tracking-job="${items[1].jobCardId}"]`);
+    await continuedCard.waitFor();
     assert.deepEqual(await page.locator('[data-tracking-job]').evaluateAll(nodes =>
       nodes.map(node => node.getAttribute('data-tracking-job'))), items.map(item => item.jobCardId));
+    const continuedSummary = await continuedCard.locator('.intervention-case-summary').textContent();
+    assert.equal(continuedSummary.trim().replaceAll(/\s+/g, ' '),
+      'Önceki durum: Kabul edilmeden başlangıç geçmişti (önceki plan: 30 Kas 2026 11:30) → Yeni zaman verildi · önceki müdahale yeniden düzenlendi');
+    await continuedCard.evaluate(node => node.scrollIntoView({ block: 'center' }));
+    assert.ok(await continuedCard.evaluate(node => {
+      const { top, bottom, left, width } = node.getBoundingClientRect();
+      return [top + 12, bottom - 12].every(y => node.contains(document.elementFromPoint(left + width / 2, y)));
+    }), 'the continuation card must be fully visible above the mobile navigation');
     await pass('Continuation preserves server order and chain', 'continuation');
 
     const detail = page.getByRole('link', { name: /^İşi incele/ }).first();
