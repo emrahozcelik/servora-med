@@ -167,7 +167,7 @@ Mevcut SALE-002 kilit sırasını koru: kullanıcılar → müşteri → kişile
 
 ### ENG-A2 / ENG-B uygulama handoff kapıları
 
-[ENG-A2.1 veri ve okuma sözleşmesi](ENG-A2.1-veri-ve-okuma.md) #578 ile, [ENG-A2.2 komut sözleşmesi](ENG-A2.2-komut-sozlesmesi.md) #579 ile kabul edildi. [ENG-B.1 döngü ve karar taslağı](ENG-B.1-dongu-ve-karar.md) üyeliği, JOB-009 ikamesini, tek seferlik/rutin ayrımını, INVALIDATE kapanışını, karma istemci kapısını ve iki ek ürün kararını incelemeye sunar.
+[ENG-A2.1 veri ve okuma sözleşmesi](ENG-A2.1-veri-ve-okuma.md) #578 ile, [ENG-A2.2 komut sözleşmesi](ENG-A2.2-komut-sozlesmesi.md) #579 ile kabul edildi. [ENG-B.1 döngü ve karar sözleşmesi](ENG-B.1-dongu-ve-karar.md) #580 ile kabul edildi. [ENG-A2/B UI/UX tasarımı ve birleşik uygulama sırası](ENG-UI-uygulama-handoff.md) personel, yönetici ve müşteri yüzeylerini incelemeye sunar.
 
 Aşağıdaki sözleşme netleştirmeleri fiziksel şema veya kodlama onayı değildir. İlgili tasarım PR’ında çözüm ve test kanıtı ayrıca incelenir.
 
