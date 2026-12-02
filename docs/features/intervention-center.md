@@ -47,11 +47,11 @@ Three conceptual views, not four competing lists:
 2. Yanıt beklenenler (C4-b): evidence-linked intervention completed, awaiting new acceptance; not a manager-decision backlog. If same job again needs a decision, active view wins; follow-up facts shown as secondary context, not duplicate active row.
 3. Geçmiş (C4-a): actual completed/closed source episodes and outcomes; never inferred from later unrelated edit.
 
-B ships the active view. C4-a adds Geçmiş on the same route using the C1 endpoint. The URL selects the view and holds the history filter and applied date range. C4-b introduces Yanıt beklenenler after the tracking evidence gate. Until then, an unrecognized or tracking view falls back to Müdahale gerekenler. Only the selected view mounts its data reader. The active view summarizes jobs and open cases. Geçmiş summarizes the filtered episode count and selected range. Each view owns its count. History defaults to **7 calendar days** in the organization's time zone: today and the previous six days. The maximum selectable range is **31 calendar days**, inclusive of the selected dates. Query from the first selected day's local midnight up to, excluding, the day after the last selected date at local midnight. Keep pagination bounded and test a daylight saving transition.
+B ships the active view. C4-a adds Geçmiş on the same route using the C1 endpoint. C4-b opens Yanıt beklenenler from the C3 endpoint with `?view=tracking`. The URL selects the view and holds the history filter and applied date range. Unrecognized views fall back to Müdahale gerekenler. Only the selected view mounts its data reader. Active summarizes jobs and open cases, tracking summarizes jobs waiting for a response, and history summarizes the filtered episode count and selected range. History labels the current job title with its current record context. Each view owns its count. History defaults to **7 calendar days** in the organization's time zone: today and the previous six days. The maximum selectable range is **31 calendar days**, inclusive of the selected dates. Query from the first selected day's local midnight up to, excluding, the day after the last selected date at local midnight. Keep pagination bounded and test a daylight saving transition.
 
 Desktop concept (use existing spacing, typography, tokens and controls):
     Jobs / Müdahale Merkezi
-    Müdahale gerekenler | Geçmiş   (C4-b adds Yanıt beklenenler)
+    Müdahale gerekenler | Yanıt beklenenler | Geçmiş
     [Müdahale gerekenler: 8 iş / 11 vaka]
     Tümü · 8   Randevu riski · 4   Personel talepleri · 3   Teklifler …
     [Liste değişti · Yenile] (only when stale)

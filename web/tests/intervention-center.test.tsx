@@ -55,6 +55,7 @@ describe('intervention center active queue', () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     host.remove(); useInterventionQueue.mockReset();
+    vi.unstubAllGlobals();
   });
 
   it('renders each server-ordered job once with risk separated from recorded priority', async () => {
@@ -80,5 +81,23 @@ describe('intervention center active queue', () => {
     await act(async () => button.click());
     expect(useInterventionQueue).toHaveBeenLastCalledWith('ASSIGNMENT_OFFER');
     expect(host.querySelector('[data-intervention-filter="offers"]')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('reads only the C3 endpoint when the Yanıt beklenenler tab is activated', async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      evaluatedAt: '2026-12-02T12:00:00.000Z', totalJobs: 0,
+      items: [], nextCursor: null, nextRefreshAt: null,
+    }), { headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetch);
+    await renderWithRoute(root, '/jobs/interventions', <InterventionCenterPage user={routeTestManager} />);
+    expect(fetch).not.toHaveBeenCalled();
+    const trackingTab = host.querySelector<HTMLAnchorElement>('[role="tab"][href$="?view=tracking"]');
+    expect(trackingTab?.textContent).toBe('Yanıt beklenenler');
+    useInterventionQueue.mockClear();
+    await act(async () => trackingTab?.click());
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(String(fetch.mock.calls[0]?.[0])).toContain('/api/job-cards/interventions/tracking?limit=25');
+    expect(useInterventionQueue).not.toHaveBeenCalled();
+    expect(host.textContent).toContain('Yanıt bekleyen müdahale yok.');
   });
 });

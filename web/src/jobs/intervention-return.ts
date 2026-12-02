@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type RefObject } from 'react';
 
 import { INTERVENTION_FILTERS, type InterventionFilter } from './intervention-queue-api';
 
-type ReturnView = 'active' | 'history';
+type ReturnView = 'active' | 'tracking' | 'history';
 type PendingReturn = { view: ReturnView; scrollY: number; target: string; filter?: InterventionFilter; search?: string };
 
 function storedReturn(key: string): PendingReturn | null {
@@ -15,6 +15,7 @@ function storedReturn(key: string): PendingReturn | null {
     if (saved.view === 'history' && typeof saved.search === 'string') {
       return { view: 'history', target, scrollY: saved.scrollY, search: saved.search };
     }
+    if (saved.view === 'tracking') return { view: 'tracking', target, scrollY: saved.scrollY };
     if ((saved.view === 'active' || saved.view === undefined) && saved.filter && INTERVENTION_FILTERS.includes(saved.filter)) {
       return { view: 'active', target, scrollY: saved.scrollY, filter: saved.filter };
     }
@@ -27,7 +28,7 @@ function storedReturn(key: string): PendingReturn | null {
 export function useInterventionReturn(key: string, view: ReturnView, search?: string) {
   const [pending, setPending] = useState(() => {
     const stored = storedReturn(key);
-    return stored?.view === view && (view === 'active' || stored.search === search) ? stored : null;
+    return stored?.view === view && (view !== 'history' || stored.search === search) ? stored : null;
   });
 
   useEffect(() => {

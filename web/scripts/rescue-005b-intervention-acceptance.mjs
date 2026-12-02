@@ -13,16 +13,22 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { createServer, preview } from 'vite';
 import { runHistoryAcceptance } from './rescue-005c4a-history-acceptance.mjs';
+import { runTrackingAcceptance } from './rescue-005c4b-tracking-acceptance.mjs';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptDir, '../..');
 const historyOnly = process.env.RESCUE_005C4A_HISTORY === '1';
+const trackingOnly = process.env.RESCUE_005C4B_TRACKING === '1';
 const sourcePaths = [
   'web/scripts/rescue-005b-intervention-acceptance.mjs',
   'web/src/App.tsx', 'web/src/AppShell.tsx',
   'web/src/jobs/InterventionCenterPage.tsx', 'web/src/jobs/intervention-center.css',
-  'web/src/jobs/useInterventionQueue.ts', 'web/src/jobs/intervention-queue-api.ts',
-  ...(historyOnly ? [
+  'web/src/jobs/useInterventionQueue.ts', 'web/src/jobs/useInterventionFeed.ts', 'web/src/jobs/intervention-queue-api.ts',
+  ...(trackingOnly ? [
+    'web/scripts/rescue-005c4b-tracking-acceptance.mjs',
+    'web/src/jobs/InterventionTrackingView.tsx', 'web/src/jobs/intervention-tracking-api.ts',
+  ] : []),
+  ...(historyOnly || trackingOnly ? [
     'web/scripts/rescue-005c4a-history-acceptance.mjs',
     'web/src/jobs/InterventionHistoryView.tsx', 'web/src/jobs/intervention-history-api.ts',
     'web/src/jobs/useInterventionHistory.ts', 'web/src/jobs/intervention-return.ts',
@@ -160,7 +166,8 @@ const scenario = process.env.RESCUE_005B_SCENARIO ?? 'ready';
 assert.ok(['ready', 'empty', 'error', 'stale', 'loading'].includes(scenario), `Unknown RESCUE_005B_SCENARIO: ${scenario}`);
 const baselineOnly = process.env.RESCUE_005B_BASELINE_ONLY === '1';
 const report = {
-  feature: historyOnly ? 'RESCUE-005/C4-a' : 'RESCUE-005/B', source: process.env.CONNECTED_VISUAL_SOURCE ?? gitHead,
+  feature: trackingOnly ? 'RESCUE-005/C4-b' : historyOnly ? 'RESCUE-005/C4-a' : 'RESCUE-005/B',
+  source: process.env.CONNECTED_VISUAL_SOURCE ?? gitHead,
   gitHead, sourceFileHashes,
   generatedAt: new Date().toISOString(), fixedClock, timezone: 'Europe/Istanbul',
   runner: 'web/scripts/rescue-005b-intervention-acceptance.mjs', scenario,
@@ -180,7 +187,7 @@ const report = {
 };
 
 function box(rect) { return rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height, right: rect.right, bottom: rect.bottom } : null; }
-async function installApi(page, { actor = manager, emptyPanel = false } = {}) {
+async function installApi(page, { actor = manager, emptyPanel = false, extraDetails = [] } = {}) {
   const calls = [];
   let releaseLoading;
   const loadingGate = new Promise((resolve) => { releaseLoading = resolve; });
@@ -233,8 +240,14 @@ async function installApi(page, { actor = manager, emptyPanel = false } = {}) {
     if (req.method() === 'GET' && path === '/api/notifications/unread-count') return route.fulfill({ json: { unreadCount: 0 } });
     if (req.method() === 'POST' && path === '/api/notifications/read-by-entity') {
       const body = req.postDataJSON();
-      assert.equal(body.entityId, allItems[0].jobCardId);
+      assert.ok([allItems[0], ...extraDetails].some(item => item.jobCardId === body.entityId));
       return route.fulfill({ json: { markedCount: 0 } });
+    }
+    if (req.method() === 'POST' && path === '/api/job-cards/available-slots') {
+      const body = req.postDataJSON();
+      assert.equal(body.expectedJobVersion, 1);
+      assert.equal(body.jobCardId, allItems[0].jobCardId);
+      return route.fulfill({ json: { jobVersion: 1, slots: [] } });
     }
     if (req.method() === 'GET' && path === '/api/web-push/status') return route.fulfill({ json: { enabled: false, subscribed: false, vapidPublicKey: null } });
     if (req.method() === 'GET' && path === '/api/job-cards/change-requests/open') return route.fulfill({ json: { items: changeRows, total: changeRows.length, limit: 3, offset: 0 } });
@@ -269,7 +282,8 @@ async function installApi(page, { actor = manager, emptyPanel = false } = {}) {
       return route.fulfill({ json: result, headers: { 'cache-control': 'private, no-store' } });
     }
     if (req.method() === 'GET' && /^\/api\/job-cards\/[0-9a-f-]+$/.test(path)) {
-      const item = allItems.find((x) => x.jobCardId === path.split('/').at(-1));
+      const jobId = path.split('/').at(-1);
+      const item = allItems.find((x) => x.jobCardId === jobId) ?? extraDetails.find((x) => x.jobCardId === jobId);
       const offerCase = item?.cases.find((entry) => entry.kind === 'ASSIGNMENT_OFFER');
       const changeCase = item?.cases.find((entry) => entry.kind === 'CHANGE_REQUEST');
       return route.fulfill({ status: 200, json: item ? {
@@ -281,14 +295,14 @@ async function installApi(page, { actor = manager, emptyPanel = false } = {}) {
         createdBy: manager.id, priority: item.priority, dueDate: null,
         scheduledAt: item.scheduledAt, scheduledEndsAt: item.scheduledEndsAt,
         followUpContext: null, hasOpenOverdueIncident: false, correctionDueAt: null,
-        assignmentOffer: offerCase ? {
+        assignmentOffer: item.assignmentOffer ?? (offerCase ? {
           id: offerCase.sourceId, state: 'DECLINED', openedAt: '2026-11-29T13:00:00.000Z',
           acceptanceDueAt: offerCase.acceptanceDueAt, urgentReason: null,
           assignee: { id: offerCase.assigneeId, name: item.assignee.name }, closedAt: declinedAt,
           closeReason: 'SCHEDULE_CONFLICT', closeText: 'Fixture only',
           suggestedSolution: item.proposal ? 'RESCHEDULE_SELF' : 'REASSIGN', proposedScheduledAt: item.proposal?.scheduledAt ?? null,
           proposedScheduledEndsAt: item.proposal?.scheduledEndsAt ?? null, proposalAcceptedAt: null,
-        } : null,
+        } : null),
         changeRequest: changeCase ? {
           id: changeCase.sourceId, reasonCode: changeCase.reasonCode, reasonText: 'Klinik teslim saatini değiştirmek istiyor.',
           requestedAt: changeCase.decisionSinceAt, requestedBy: { id: item.assignee.id, name: item.assignee.name },
@@ -336,7 +350,7 @@ async function installApi(page, { actor = manager, emptyPanel = false } = {}) {
 const viteAllowDirs = [repoRoot];
 const webNodeModules = resolve(scriptDir, '../node_modules');
 if (existsSync(webNodeModules)) viteAllowDirs.push(realpathSync(webNodeModules));
-const vite = historyOnly
+const vite = historyOnly || trackingOnly
   ? await preview({ preview: { host: '127.0.0.1', port: 0 }, logLevel: 'error' })
   : await createServer({
     cacheDir: resolve(evidence, '.vite-cache'),
@@ -352,6 +366,10 @@ try {
   if (historyOnly) {
     report.mocked.push('C1 history DTOs at the API boundary');
     await runHistoryAcceptance({ browser, baseUrl, shots, report, matrix, installApi, allItems, manager });
+  }
+  if (trackingOnly) {
+    report.mocked.push('C3 tracking DTOs at the API boundary');
+    await runTrackingAcceptance({ browser, baseUrl, shots, report, matrix, installApi, allItems, manager });
   }
   if (baselineOnly) {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'tr-TR', timezoneId: report.timezone, serviceWorkers: 'block' });
@@ -378,7 +396,7 @@ try {
     await context.close();
   }
   for (const sample of scenario === 'ready' ? matrix : matrix.filter(({ name }) => name === 'standard-phone')) {
-    if (baselineOnly || historyOnly) break;
+    if (baselineOnly || historyOnly || trackingOnly) break;
     const context = await browser.newContext({
       viewport: { width: sample.width, height: sample.height }, deviceScaleFactor: sample.dpr ?? 1,
       locale: 'tr-TR', timezoneId: report.timezone, reducedMotion: sample.motion ?? 'no-preference', serviceWorkers: 'block',
@@ -479,7 +497,7 @@ try {
   // Standard-phone interaction checks: filter semantics, page continuation,
   // canonical detail navigation and list return. More complex drawer behaviors
   // remain covered by the shared recovery acceptance runner.
-  if (!baselineOnly && !historyOnly && scenario === 'ready') {
+  if (!baselineOnly && !historyOnly && !trackingOnly && scenario === 'ready') {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'tr-TR', timezoneId: report.timezone, serviceWorkers: 'block' });
   const page = await context.newPage(); const api = await installApi(page); const calls = api.calls;
   report.interactionApiCalls = calls;
@@ -623,7 +641,9 @@ const knownApiPath = (path) => new Set([
   '/api/job-cards/pending-acceptance/past-start', '/api/job-cards', '/api/job-cards/interventions',
 ]).has(path) || /^\/api\/job-cards\/[0-9a-f-]+(?:\/(?:recovery-staff-candidates|delivery-items|notes|activity|follow-ups|overdue-incidents|submission-lateness))?$/.test(path);
 const unexpectedApiCalls = allApiCalls.filter((call) => {
-  if (call.method === 'POST') return call.path !== '/api/notifications/read-by-entity';
+  if (call.method === 'POST') {
+    return !['/api/notifications/read-by-entity', '/api/job-cards/available-slots'].includes(call.path);
+  }
   return call.method !== 'GET' || !knownApiPath(call.path);
 });
 report.unexpectedApiCalls = unexpectedApiCalls;

@@ -129,7 +129,7 @@ function HistoryCard({ item, formatter, returnState, onOpen }: {
           </span>
           <span className="intervention-history-category">{outcome.category}</span>
         </div>
-        <h3 className="intervention-card-title">{jobTypeLabel(item.jobType)}{context?.jobTitle ? ` — ${context.jobTitle}` : ''}</h3>
+        <h3 className="intervention-card-title">{jobTypeLabel(item.jobType)}</h3>
         <dl className="intervention-facts intervention-history-facts">
           <div><dt>Olay zamanı</dt><dd>{date(item.eventAt)}</dd></div>
           <div><dt>{item.offer ? 'Teklifin açılışı' : 'Personel talebi'}</dt><dd>
@@ -144,10 +144,11 @@ function HistoryCard({ item, formatter, returnState, onOpen }: {
             {' · '}{date(item.proposalApprovedAt)}
           </dd></div>}
         </dl>
-        {(context?.customer || actorLabel || (item.offer && item.outcomeCode !== 'OFFER_EXPIRED')) && (
+        {(context?.jobTitle || context?.customer || actorLabel || (item.offer && item.outcomeCode !== 'OFFER_EXPIRED')) && (
           <div className="intervention-history-context">
             <p>Güncel kayıtlardaki bilgiler</p>
             <dl className="intervention-facts">
+              {context?.jobTitle && <div><dt>Güncel iş başlığı</dt><dd>{context.jobTitle}</dd></div>}
               {context?.customer && <div><dt>Müşteri</dt><dd>
                 {context.customer.name}{context.customer.status === 'inactive' ? ' · Pasif' : ''}
               </dd></div>}
