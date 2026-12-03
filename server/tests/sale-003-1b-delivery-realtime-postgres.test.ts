@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
+import { canonicalScheduledEnd } from '../src/modules/job-cards/job-card-duration.js';
 import { JobCardService } from '../src/modules/job-cards/service.js';
 import type { JobCardActor } from '../src/modules/job-cards/types.js';
 import { PostgresStaffOffboardingService } from '../src/modules/people/offboarding.js';
@@ -39,6 +40,9 @@ const MINUTE = 60_000;
 const at = (offsetMs: number) => new Date(Math.floor((Date.now() + offsetMs) / MINUTE) * MINUTE).toISOString();
 // Inside the START tolerance so the attempt starts without an early-start grant.
 const DELIVERY_AT = at(5 * MINUTE);
+// Derived from DELIVERY_AT, never from a second clock read: a minute boundary
+// between the two reads made the end non-canonical on slower runners.
+const DELIVERY_ENDS_AT = canonicalScheduledEnd('PRODUCT_DELIVERY', DELIVERY_AT)!;
 
 function windowedService(f: Fixture) {
   return new JobCardService(
@@ -314,7 +318,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-003.1B delivery → sale r
         priority: 'normal',
         dueDate: null,
         scheduledAt: DELIVERY_AT,
-        scheduledEndsAt: at(35 * MINUTE),
+        scheduledEndsAt: DELIVERY_ENDS_AT,
         overrideReason: null,
         deliveryPurpose: 'SALE',
         deliveryNote: null,
@@ -675,7 +679,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-003.1B delivery → sale r
         priority: 'normal',
         dueDate: null,
         scheduledAt: DELIVERY_AT,
-        scheduledEndsAt: at(35 * MINUTE),
+        scheduledEndsAt: DELIVERY_ENDS_AT,
         overrideReason: null,
         deliveryPurpose: 'SALE',
         deliveryNote: null,
