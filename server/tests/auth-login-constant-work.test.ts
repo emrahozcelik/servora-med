@@ -366,7 +366,6 @@ const appConfig = {
     calendar: false,
     messaging: false,
     backup: false,
-    demoDatasetCreation: false,
   },
   support: {
     displayLabel: 'Operasyon desteği',

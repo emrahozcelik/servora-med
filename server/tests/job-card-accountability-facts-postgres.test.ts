@@ -12,8 +12,6 @@ import { loadMigrationCatalog } from '../src/db/migration-catalog.js';
 import { runMigrations } from '../src/db/migrate-runner.js';
 import type { RestoreManifestV1 } from '../src/modules/backup/restore/manifest.js';
 import { validateRestoredDatabase } from '../src/modules/backup/restore/postgres.js';
-import { DemoDatasetService } from '../src/modules/demo-data/service.js';
-import { PostgresDemoDatasetRepository } from '../src/modules/demo-data/repository.js';
 import type { SafeUser } from '../src/modules/auth/types.js';
 import {
   PostgresJobCardRepository,
@@ -187,11 +185,11 @@ describe.skipIf(!databaseUrl)('FOUNDATION-2 accountability facts on real Postgre
         migrationsDirectory: MIGRATIONS_DIRECTORY,
         store: new PostgresMigrationStore(pool),
       });
-      expect(applied.appliedVersions).toEqual(['044_job_card_accountability_facts', '045_calendar_request_hash', '046_notification_state_realtime', '047_job_card_overdue_incidents', '048_overdue_episode_activation_legacy_first', '049_job_card_lifecycle_intents', '050_overdue_incident_scanner_source', '051_weekly_report_foundation', '052_weekly_report_recurrence', '053_overdue_submission_reminders', '054_job_action_locations_submit_approval', '055_job_submit_location_comparison', '056_meeting_met_contact', '057_sale_from_visit', '058_sale_integer_quantity', '059_crm_duplicate_read_indexes', '060_crm_duplicate_review_decisions', '061_weekly_report_removal', '062_follow_up_cycle_end_reason', '063_job_card_early_start_authorizations', '064_job_card_change_requests', '065_job_card_assignment_offers', '066_overdue_correction_deadline_and_extension', '067_overdue_delivery_identity_per_incident', '068_weekly_report_workweek', '069_lateness_alerts_and_quiet_hours', '070_overdue_incident_invalidation_closure', '071_sale_standalone_and_delivery_link', '072_sale_submit_without_start', '073_assignment_offer_time_proposal', '074_installation_operator_and_module_state', '075_installation_module_registry_widening', '076_assignment_offer_suggested_solution', '077_change_request_acknowledged_only', '078_sale_delivery_attempt_foundation']);
+      expect(applied.appliedVersions).toEqual(['044_job_card_accountability_facts', '045_calendar_request_hash', '046_notification_state_realtime', '047_job_card_overdue_incidents', '048_overdue_episode_activation_legacy_first', '049_job_card_lifecycle_intents', '050_overdue_incident_scanner_source', '051_weekly_report_foundation', '052_weekly_report_recurrence', '053_overdue_submission_reminders', '054_job_action_locations_submit_approval', '055_job_submit_location_comparison', '056_meeting_met_contact', '057_sale_from_visit', '058_sale_integer_quantity', '059_crm_duplicate_read_indexes', '060_crm_duplicate_review_decisions', '061_weekly_report_removal', '062_follow_up_cycle_end_reason', '063_job_card_early_start_authorizations', '064_job_card_change_requests', '065_job_card_assignment_offers', '066_overdue_correction_deadline_and_extension', '067_overdue_delivery_identity_per_incident', '068_weekly_report_workweek', '069_lateness_alerts_and_quiet_hours', '070_overdue_incident_invalidation_closure', '071_sale_standalone_and_delivery_link', '072_sale_submit_without_start', '073_assignment_offer_time_proposal', '074_installation_operator_and_module_state', '075_installation_module_registry_widening', '076_assignment_offer_suggested_solution', '077_change_request_acknowledged_only', '078_sale_delivery_attempt_foundation', '079_sale_delivery_attempts_writer']);
 
       const catalog = await loadMigrationCatalog(MIGRATIONS_DIRECTORY);
-      expect(catalog.count).toBe(78);
-      expect(catalog.head?.version).toBe('078_sale_delivery_attempt_foundation');
+      expect(catalog.count).toBe(79);
+      expect(catalog.head?.version).toBe('079_sale_delivery_attempts_writer');
 
       const after = await pool.query<{ count: string }>('SELECT COUNT(*)::text AS count FROM job_cards');
       expect(after.rows[0]!.count).toBe('1');
@@ -613,82 +611,6 @@ describe.skipIf(!databaseUrl)('FOUNDATION-2 accountability facts on real Postgre
     });
   });
 
-  it('demo purge removes only targeted demo facts', async () => {
-    await withSchema(async (pool) => {
-      const organizationId = (await pool.query<{ id: string }>(
-        `INSERT INTO organizations (name) VALUES ('F2 purge') RETURNING id`,
-      )).rows[0]!.id;
-      const adminId = await insertUser(pool, organizationId, 'ADMIN', 'Admin');
-      const managerId = await insertUser(pool, organizationId, 'MANAGER', 'Manager');
-      const demoStaffId = await insertUser(pool, organizationId, 'STAFF', 'Demo Staff');
-      const businessStaffId = await insertUser(pool, organizationId, 'STAFF', 'Business Staff');
-      const datasetId = (await pool.query<{ id: string }>(
-        `INSERT INTO demo_datasets (organization_id, dataset_key, seed_version, created_by)
-         VALUES ($1, $2, 'f2-acceptance', $3) RETURNING id`,
-        [organizationId, `dataset-${randomUUID()}`, demoStaffId],
-      )).rows[0]!.id;
-      await pool.query(
-        `UPDATE users SET data_class = 'DEMO', demo_dataset_id = $2
-          WHERE organization_id = $1 AND id = $3`,
-        [organizationId, datasetId, demoStaffId],
-      );
-      const insertJobWithFact = async (title: string, assignee: string, dataClass: string, ds: string | null) => {
-        const jobId = (await pool.query<{ id: string }>(
-          `INSERT INTO job_cards
-             (organization_id, type, status, title, assigned_to, created_by, priority, started_at,
-              data_class, demo_dataset_id)
-           VALUES ($1, 'GENERAL_TASK', 'IN_PROGRESS', $2, $3, $3, 'normal', NOW(), $4, $5) RETURNING id`,
-          [organizationId, title, assignee, dataClass, ds],
-        )).rows[0]!.id;
-        await pool.query(
-          `INSERT INTO job_card_schedule_revisions
-             (organization_id, job_card_id, revision_no, organization_timezone, source)
-           VALUES ($1, $2, 1, 'Europe/Istanbul', 'BASELINE')`,
-          [organizationId, jobId],
-        );
-        const activityId = (await pool.query<{ id: string }>(
-          `INSERT INTO job_card_activity_logs (organization_id, job_card_id, actor_id, event_type)
-           VALUES ($1, $2, $3, 'JOB_STARTED') RETURNING id`,
-          [organizationId, jobId, assignee],
-        )).rows[0]!.id;
-        await pool.query(
-          `INSERT INTO job_card_accountability_facts
-             (organization_id, job_card_id, fact_type, seq_no, occurred_at,
-              schedule_revision_no, responsible_user_id, actor_user_id, source_activity_id)
-           VALUES ($1, $2, 'STARTED', 1, NOW(), 1, $3, $3, $4)`,
-          [organizationId, jobId, assignee, activityId],
-        );
-        return jobId;
-      };
-      const demoJobId = await insertJobWithFact('Demo iş', demoStaffId, 'DEMO', datasetId);
-      const businessJobId = await insertJobWithFact('Business iş', businessStaffId, 'BUSINESS', null);
-
-      const admin: SafeUser = {
-        id: adminId, organizationId, name: 'Admin',
-        email: `admin-${randomUUID()}@test.local`, role: 'ADMIN',
-        mustChangePassword: false, isActive: true, version: 1,
-      };
-      const purgeService = new DemoDatasetService(new PostgresDemoDatasetRepository(pool));
-      const preview = await purgeService.preview(admin, datasetId);
-      expect(preview.safeToPurge).toBe(true);
-      await purgeService.purge(admin, datasetId, {
-        clientActionId: randomUUID(),
-        planHash: preview.planHash,
-      });
-
-      const remaining = await pool.query<{ job_card_id: string }>(
-        `SELECT job_card_id FROM job_card_accountability_facts WHERE organization_id = $1`,
-        [organizationId],
-      );
-      expect(remaining.rows.map((row) => row.job_card_id)).toEqual([businessJobId]);
-      const jobs = await pool.query<{ id: string }>(
-        `SELECT id FROM job_cards WHERE organization_id = $1`, [organizationId],
-      );
-      expect(jobs.rows.map((row) => row.id)).toEqual([businessJobId]);
-      void demoJobId;
-    });
-  });
-
   it('user deletion inspection flags accountability fact references', async () => {
     await withSchema(async (pool) => {
       const organizationId = (await pool.query<{ id: string }>(
@@ -740,10 +662,10 @@ describe.skipIf(!databaseUrl)('FOUNDATION-2 accountability facts on real Postgre
       await service.start(staffA, job.id, { clientActionId: randomUUID(), expectedVersion: job.version });
 
       const manifest = {
-        database: { schemaVersion: '078_sale_delivery_attempt_foundation' },
+        database: { schemaVersion: '079_sale_delivery_attempts_writer' },
       } as unknown as RestoreManifestV1;
       const evidence = await validateRestoredDatabase(url.toString(), manifest, await loadMigrationCatalog(MIGRATIONS_DIRECTORY));
-      expect(evidence.schemaVersion).toBe('078_sale_delivery_attempt_foundation');
+      expect(evidence.schemaVersion).toBe('079_sale_delivery_attempts_writer');
       expect(evidence.relations).toContain('job_card_accountability_facts');
       expect(evidence.orphanJobCards).toBe(0);
     } finally {

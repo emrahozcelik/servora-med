@@ -80,17 +80,14 @@ describe('auth setup', () => {
     });
   });
 
-  it('marks new development seed roots with an explicit demo dataset request', async () => {
+  it('creates the development seed without a demo dataset request', async () => {
     const repository = new MemorySetupRepository();
 
     await seedDevelopment(repository, {
       organizationName: 'Demo Org', password: 'Development-1!',
     }, 'development');
 
-    expect(repository.requests[0]!.demoDataset).toEqual({
-      datasetKey: 'servora-development-seed',
-      seedVersion: 'r1',
-    });
+    expect(repository.requests[0]).not.toHaveProperty('demoDataset');
   });
 
   it('does not create a Staff profile for Admin bootstrap', async () => {

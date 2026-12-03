@@ -436,11 +436,11 @@ describe.skipIf(!databaseUrl)('SALE-003.1A verification job', () => {
     await withIntentSchema(databaseUrl, async (pool, schema) => {
       const seed = await seedOrganization(pool);
       const saleId = await insertSale(pool, seed);
-      // Slice A still carries 071's unconditional one-delivery-per-sale index;
-      // slice C replaces it with the root-only rule. This isolated schema
-      // simulates the later shape so the job's forward-defense preflight is
-      // exercised: one root plus one successor for the same sale.
-      await pool.query('DROP INDEX job_cards_one_delivery_per_sale_idx');
+      // SALE-003.1C (migration 079) replaced 071's index with the
+      // open-or-completed rule. This isolated schema simulates a legacy shape
+      // the job must still defend against: one root plus one successor for the
+      // same sale, both non-terminal.
+      await pool.query('DROP INDEX job_cards_one_open_or_completed_delivery_per_sale_idx');
       const root = await insertDelivery(pool, seed, { saleId, status: 'WAITING_APPROVAL' });
       const successor = await insertDelivery(pool, seed, {
         saleId, status: 'WAITING_APPROVAL', predecessorId: root,
@@ -460,6 +460,55 @@ describe.skipIf(!databaseUrl)('SALE-003.1A verification job', () => {
 
       expect(await evidenceRow(pool, root)).toMatchObject({ delivery_evidence: null });
       expect(await evidenceRow(pool, successor)).toMatchObject({ delivery_evidence: null });
+    });
+  });
+
+  it('accepts a valid CANCELLED root + NEW successor chain with zero preflight and chain errors', async () => {
+    await withIntentSchema(databaseUrl, async (pool, schema) => {
+      const seed = await seedOrganization(pool);
+      const saleId = await insertSale(pool, seed);
+      const root = await insertDelivery(pool, seed, { saleId });
+      const rootItem = await insertItem(pool, seed, root, T1);
+      await insertActivity(pool, seed, root, 'DELIVERY_ITEM_ADDED',
+        null, { itemId: rootItem, deliveredAt: T1.toISOString() }, T1);
+      await pool.query(
+        `UPDATE job_cards
+            SET status = 'CANCELLED', cancelled_at = $2,
+                cancelled_by = $3, cancel_reason = 'Yeniden denenecek.'
+          WHERE id = $1`,
+        [root, T2, seed.userId],
+      );
+      const successor = await insertDelivery(pool, seed, {
+        saleId, status: 'NEW', predecessorId: root,
+      });
+      const successorItem = await insertItem(pool, seed, successor, T1);
+      await insertActivity(pool, seed, successor, 'DELIVERY_ITEM_ADDED',
+        null, { itemId: successorItem, deliveredAt: T1.toISOString() }, T1);
+
+      // SALE-003.1C: one cancelled attempt plus its successor is a valid chain.
+      // It must not be reported as the slice-A "more than one linked delivery"
+      // preflight error, and every chain rule must accept it.
+      const dry = runVerify(schema);
+      expect(dry.exitCode).toBe(0);
+      expect(dry.stderr).toBe('');
+      expect(dry.summary).toMatchObject({
+        mode: 'dry-run', inspected: 2, alreadyMarked: 0, preflightErrors: 0,
+        chainErrors: 0, pending: 2, derived: 2, conflicts: 0, activationReady: false,
+      });
+
+      const applied = runVerify(schema, ['--apply']);
+      expect(applied.exitCode).toBe(0);
+      expect(applied.stderr).toBe('');
+      expect(applied.summary).toMatchObject({
+        mode: 'apply', inspected: 2, derived: 2, unverifiable: 0,
+        preflightErrors: 0, chainErrors: 0, conflicts: 0,
+      });
+      expect(await evidenceRow(pool, root)).toMatchObject({
+        delivery_evidence: 'DECLARED', delivery_evidence_source: 'LEGACY_DERIVED',
+      });
+      expect(await evidenceRow(pool, successor)).toMatchObject({
+        delivery_evidence: 'DECLARED', delivery_evidence_source: 'LEGACY_DERIVED',
+      });
     });
   });
 
@@ -579,7 +628,9 @@ describe.skipIf(!databaseUrl)('SALE-003.1A verification job', () => {
       expect(run.exitCode).toBe(1);
       expect(run.stderr).toContain('SALE_DELIVERY_EVIDENCE_CHAIN_INVALID');
       expect(run.stderr).toContain('PREDECESSOR_OTHER_SALE');
-      expect(run.stderr).toContain('PREDECESSOR_BEFORE_SLICE_C');
+      // SALE-003.1C: a predecessor link is no longer "ahead of its writer"; a
+      // valid chain is allowed and only real chain errors block the run.
+      expect(run.stderr).not.toContain('PREDECESSOR_BEFORE_SLICE_C');
       expect(run.summary).toMatchObject({
         mode: 'apply', inspected: 2, alreadyMarked: 0, pending: 2,
         derived: 0, unverifiable: 0, preflightErrors: 0, activationReady: false,

@@ -365,7 +365,6 @@ function applicationEnvironment(databaseUrl, messagingEnabled) {
     ACTION_SCOPED_GEOLOCATION_ENABLED: 'false',
     CRM_DUPLICATE_COMPARISON_ENABLED: 'false',
     BACKUP_ENABLED: 'false',
-    DEMO_DATA_CREATION_ENABLED: 'false',
   };
 }
 
@@ -600,7 +599,7 @@ async function runR1() {
   const migration = await migrateDatabase(primaryUrl, 'primary');
   assertGroup(
     'MIGRATED-TO-HEAD',
-    migration.head === '078_sale_delivery_attempt_foundation',
+    migration.head === '079_sale_delivery_attempts_writer',
     `applied=${migration.count}, head=${migration.head}`,
   );
 
@@ -851,7 +850,7 @@ async function runR4() {
   const migration = await migrateDatabase(sourceUrl, 'pre-takeover-source');
   assertGroup(
     'PRE-TAKEOVER-SOURCE-MIGRATED-TO-HEAD',
-    migration.head === '078_sale_delivery_attempt_foundation',
+    migration.head === '079_sale_delivery_attempts_writer',
     `applied=${migration.count}, head=${migration.head}`,
   );
 

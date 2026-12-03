@@ -54,7 +54,6 @@ const baseConfig = {
     calendar: false,
     messaging: false,
     backup: false,
-    demoDatasetCreation: false,
     duplicateCustomerComparison: false,
   },
   support: {
@@ -93,6 +92,19 @@ describe('auth HTTP routes', () => {
     }) });
     expect(response.body).not.toContain('passwordHash');
     expect(response.headers['set-cookie']).toMatch(/servora_session=.*HttpOnly.*SameSite=Lax/i);
+  });
+
+  it('no longer exposes the retired demo dataset admin routes to an authenticated ADMIN', async () => {
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login',
+      headers: { origin: baseConfig.corsOrigin },
+      payload: { email: 'admin@example.com', password: 'correct-password' } });
+    const cookie = login.headers['set-cookie'] as string;
+
+    const list = await app.inject({ method: 'GET', url: '/api/admin/demo-datasets', headers: { cookie } });
+    const create = await app.inject({ method: 'POST', url: '/api/admin/demo-datasets', headers: { cookie } });
+
+    expect(list.statusCode).toBe(404);
+    expect(create.statusCode).toBe(404);
   });
 
   it('returns a generic unauthorized response for invalid credentials', async () => {

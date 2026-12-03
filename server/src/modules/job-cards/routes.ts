@@ -87,6 +87,17 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
   app.get<{ Params: { id: string } }>('/:id/sales', secured, h.relatedSales);
   app.post<{ Params: { id: string } }>('/:id/sales', secured, h.createSale);
   app.get<{ Params: { id: string } }>('/:id/sale-details', secured, h.saleDetails);
+  // SALE-003.1B §5.2: a dedicated read surface; authentication only, because
+  // the legacy sale guard would hide every sale behind `includeSaleCapability`.
+  app.get<{ Params: { id: string } }>(
+    '/:id/delivery-continuity', { preHandler: [options.authenticate] }, h.saleDeliveryContinuity,
+  );
+  // SALE-003.1C §4: the named delivery-attempt command. Authentication only
+  // for the same reason as the continuity read; the service enforces the
+  // current role, the organization and the feature flag.
+  app.post<{ Params: { id: string } }>(
+    '/:id/delivery-attempts', { preHandler: [options.authenticate] }, h.createSaleDeliveryAttempt,
+  );
   app.patch<{ Params: { id: string } }>('/:id/sale-details', secured, h.patchSaleDetails);
   app.post<{ Params: { id: string } }>('/:id/sale-items', secured, h.addSaleItem);
   app.patch<{ Params: { id: string; itemId: string } }>('/:id/sale-items/:itemId', secured, h.patchSaleItem);

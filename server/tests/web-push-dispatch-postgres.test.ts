@@ -403,8 +403,11 @@ describe('Web Push dispatch — PostgreSQL', () => {
         clock: () => at,
       });
       dispatcher.start();
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      await dispatcher.stop();
+      try {
+        await expect.poll(() => providerCalls, { timeout: 2_000 }).toBeGreaterThan(0);
+      } finally {
+        await dispatcher.stop();
+      }
       expect(providerCalls).toBe(1);
     });
   });

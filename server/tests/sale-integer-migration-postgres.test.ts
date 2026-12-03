@@ -38,6 +38,9 @@ async function at057(run: (pool: Pool, store: PostgresMigrationStore) => Promise
     await pool.query(
       'ALTER TABLE job_card_submission_episode_activations ADD COLUMN correction_due_at TIMESTAMPTZ',
     );
+    // SALE-003.1B: the shared realtime insert reads the 071 delivery link to
+    // decide the hidden sale-delivery hint.
+    await pool.query('ALTER TABLE job_cards ADD COLUMN delivery_source_sale_id UUID');
     await run(pool, store);
   } finally {
     await pool.end(); await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
@@ -56,6 +59,7 @@ async function dropFixtureOnlyColumns(pool: Pool) {
     'ALTER TABLE job_card_submission_episode_activations DROP COLUMN correction_due_at',
   );
   await pool.query('ALTER TABLE job_cards DROP COLUMN follow_up_cycle_end_reason');
+  await pool.query('ALTER TABLE job_cards DROP COLUMN delivery_source_sale_id');
 }
 
 async function tableStorage(pool: Pool) {
@@ -95,7 +99,7 @@ describe.skipIf(!databaseUrl)('SALE-QTY-001 forward migration', () => {
         blocker.release();
         await upgrade;
       }
-      expect(await upgrade).toEqual({ appliedVersions: ['058_sale_integer_quantity', '059_crm_duplicate_read_indexes', '060_crm_duplicate_review_decisions', '061_weekly_report_removal', '062_follow_up_cycle_end_reason', '063_job_card_early_start_authorizations', '064_job_card_change_requests', '065_job_card_assignment_offers', '066_overdue_correction_deadline_and_extension', '067_overdue_delivery_identity_per_incident', '068_weekly_report_workweek', '069_lateness_alerts_and_quiet_hours', '070_overdue_incident_invalidation_closure', '071_sale_standalone_and_delivery_link', '072_sale_submit_without_start', '073_assignment_offer_time_proposal', '074_installation_operator_and_module_state', '075_installation_module_registry_widening', '076_assignment_offer_suggested_solution', '077_change_request_acknowledged_only', '078_sale_delivery_attempt_foundation'] });
+      expect(await upgrade).toEqual({ appliedVersions: ['058_sale_integer_quantity', '059_crm_duplicate_read_indexes', '060_crm_duplicate_review_decisions', '061_weekly_report_removal', '062_follow_up_cycle_end_reason', '063_job_card_early_start_authorizations', '064_job_card_change_requests', '065_job_card_assignment_offers', '066_overdue_correction_deadline_and_extension', '067_overdue_delivery_identity_per_incident', '068_weekly_report_workweek', '069_lateness_alerts_and_quiet_hours', '070_overdue_incident_invalidation_closure', '071_sale_standalone_and_delivery_link', '072_sale_submit_without_start', '073_assignment_offer_time_proposal', '074_installation_operator_and_module_state', '075_installation_module_registry_widening', '076_assignment_offer_suggested_solution', '077_change_request_acknowledged_only', '078_sale_delivery_attempt_foundation', '079_sale_delivery_attempts_writer'] });
       const storageAfter = await tableStorage(pool);
       expect(storageBefore.typmod).toBe(786439); // NUMERIC(12,3)
       expect(storageAfter.typmod).toBe(-1); // unrestricted NUMERIC

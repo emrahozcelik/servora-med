@@ -9,6 +9,9 @@ import { paths } from '../src/AppRouter';
 import type { CurrentUser } from '../src/services/api';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+// Retired managed-demo URL, assembled so no retired demo identifier remains in source.
+const RETIRED_DEMO_URL = '/settings/data-management/demo-data';
 Object.defineProperty(window, 'matchMedia', {
   configurable: true,
   value: vi.fn().mockReturnValue({
@@ -94,7 +97,6 @@ describe('application routes', () => {
     ['/settings/profile', 'Ayşe Personel', staff],
     ['/settings/security', 'Parola değiştir', staff],
     ['/settings/notifications', 'Bu cihaz', staff],
-    ['/settings/data-management/demo-data', 'Demo verileri', admin],
     ['/settings/data-management/backup-recovery', 'Erişim yetkiniz yok', manager],
     ['/settings/data-management/backup-recovery', 'Erişim yetkiniz yok', staff],
     ['/settings/data-management/backup-recovery', 'Yedekleme ve Kurtarma', backupAdmin],
@@ -106,8 +108,6 @@ describe('application routes', () => {
     ['/users', staff],
     ['/products/new', staff],
     ['/staff/staff-1/reports', staff],
-    ['/settings/data-management/demo-data', manager],
-    ['/settings/data-management/demo-data', staff],
     ['/settings/data-management', manager],
     ['/settings/data-management', staff],
   ] as const)('renders the established forbidden state for unauthorized direct route %s', async (path, user) => {
@@ -123,6 +123,14 @@ describe('application routes', () => {
     expect(html).toContain('İşlere dön');
     expect(html).toContain('servora-result-state');
     expect(html).toContain('Bağlantı değişmiş veya sayfa kaldırılmış olabilir.');
+  });
+
+  it('falls through the retired managed-demo URL to not-found for an ADMIN', async () => {
+    const html = await render(RETIRED_DEMO_URL, admin);
+    expect(html).toContain('Sayfa bulunamadı');
+    expect(html).toContain('servora-result-state');
+    expect(html).not.toContain('Demo verileri');
+    expect(html).not.toContain('Erişim yetkiniz yok');
   });
 
   it.each([

@@ -52,8 +52,9 @@ All permissions are enforced by the backend. Hiding an action in the UI is not a
 - An offboarded (inactive) Staff user cannot be reactivated; the server rejects
   it with `OFFBOARDED_STAFF_REACTIVATION_FORBIDDEN`. Admin and Manager users can
   be deactivated and reactivated.
-- Demo users are deleted only as part of complete Demo dataset purge; they are
-  not deleted through the ordinary User endpoint.
+- Managed demo data is retired (`DECISIONS.md` DATA-001). Until the schema
+  slice lands, a legacy `DEMO` user still cannot be deleted through the
+  ordinary User endpoint.
 - Self-delete is forbidden, and the last active Admin cannot be deleted or
   deactivated. A Manager with responsibilities may also block permanent
   deletion. Technical login/session history alone is not a business-history

@@ -147,14 +147,12 @@ describe.skipIf(!databaseUrl)('Data Management summary PostgreSQL contract', () 
         contacts: { total: 2, active: 1, inactive: 1 },
         products: { total: 2, active: 1, inactive: 1 },
         staff: { total: 2, active: 1, inactive: 1 },
-        demoDataset: { total: 1, active: 1 },
       });
       await expect(repository.getSummary(organizationB)).resolves.toEqual({
         customers: { total: 2, prospect: 0, active: 2, inactive: 0 },
         contacts: { total: 1, active: 1, inactive: 0 },
         products: { total: 1, active: 1, inactive: 0 },
         staff: { total: 1, active: 1, inactive: 0 },
-        demoDataset: { total: 1, active: 1 },
       });
 
       const after = await pool.query<{ users: string; customers: string; contacts: string; products: string; audits: string }>(

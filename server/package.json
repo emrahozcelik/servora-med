@@ -32,7 +32,6 @@
     "operator": "tsx --env-file-if-exists=.env src/db/operator-cli-main.ts",
     "operator:prod": "node dist/db/operator-cli-main.js",
     "db:seed:dev": "tsx --env-file=.env src/db/seed-dev.ts",
-    "demo:dev": "tsx --env-file=.env src/db/demo-dev.ts",
     "test": "node --env-file-if-exists=.env scripts/run-tests.mjs",
     "test:db": "tsx scripts/test-db.ts"
   },
