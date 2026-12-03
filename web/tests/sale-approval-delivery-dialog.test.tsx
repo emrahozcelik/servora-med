@@ -278,22 +278,28 @@ describe('SALE-002 S3 approval delivery section', () => {
   it('renders and commits the compact wheel trigger for the delivery time', async () => {
     stubMatchMedia({ narrow: true });
     resizeTo(390);
-    await openVisitApproval(pairScenario());
-    const trigger = section().querySelector<HTMLButtonElement>('.wheel-field-trigger')!;
-    expect(trigger.tagName).toBe('BUTTON');
-    expect(trigger.hasAttribute('name')).toBe(false);
-    const before = trigger.textContent;
-    await act(async () => trigger.click());
-    const hour = document.querySelector<HTMLElement>('[role="spinbutton"][aria-label="Saat"]')!;
-    await act(async () => {
-      hour.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
-    });
-    const ok = [...document.querySelectorAll<HTMLButtonElement>('.wheel-sheet-actions button')]
-      .find((button) => button.textContent === 'Tamam')!;
-    await act(async () => ok.click());
-    expect(trigger.textContent).not.toBe(before);
-    stubMatchMedia();
-    resizeTo(1024);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 4, 10));
+      await openVisitApproval(pairScenario());
+      const trigger = section().querySelector<HTMLButtonElement>('.wheel-field-trigger')!;
+      expect(trigger.tagName).toBe('BUTTON');
+      expect(trigger.hasAttribute('name')).toBe(false);
+      const before = trigger.textContent;
+      await act(async () => trigger.click());
+      const hour = document.querySelector<HTMLElement>('[role="spinbutton"][aria-label="Saat"]')!;
+      await act(async () => {
+        hour.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+      });
+      const ok = [...document.querySelectorAll<HTMLButtonElement>('.wheel-sheet-actions button')]
+        .find((button) => button.textContent === 'Tamam')!;
+      await act(async () => ok.click());
+      expect(trigger.textContent).not.toBe(before);
+    } finally {
+      vi.useRealTimers();
+      stubMatchMedia();
+      resizeTo(1024);
+    }
   });
   const independentScenario = (extra: Partial<Scenario> = {}): Scenario => ({
     main: saleCard('WAITING_APPROVAL', { workflowContext: context(['APPROVE', 'REQUEST_REVISION', 'CANCEL']) }),

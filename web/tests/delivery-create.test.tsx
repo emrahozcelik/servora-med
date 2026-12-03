@@ -25,6 +25,8 @@ describe('Product Delivery creation', () => {
     document.body.append(container);
     const root = createRoot(container);
     try {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 11, 4, 10));
       await act(async () => root.render(
         <MemoryRouter><DeliveryCreateView user={user} onCancel={() => {}} onCreated={() => {}} /></MemoryRouter>,
       ));
@@ -43,6 +45,7 @@ describe('Product Delivery creation', () => {
       expect(trigger.textContent).not.toBe(before);
       expect(document.body.style.overflow).toBe('');
     } finally {
+      vi.useRealTimers();
       await act(async () => root.unmount());
       container.remove();
       stubMatchMedia();
