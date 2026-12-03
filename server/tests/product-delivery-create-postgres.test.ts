@@ -280,30 +280,24 @@ describe.skipIf(!databaseUrl)('Product Delivery atomic create PostgreSQL contrac
         details: { fieldErrors: { quantity: 'quantity geçersizdir.' } },
       });
 
-      // A DEMO product cannot be referenced by a BUSINESS delivery; otherwise
-      // the demo purge analyzer reports DEMO_PRODUCT_TO_BUSINESS_JOB.
-      const datasetId = (await pool.query<{ id: string }>(
-        `INSERT INTO demo_datasets (organization_id, dataset_key, seed_version, created_by)
-         VALUES ($1, 'quantity-demo', 'demo-standard-v1', $2) RETURNING id`,
-        [organizationId, managerId],
-      )).rows[0]!.id;
-      const demoProductId = (await pool.query<{ id: string }>(
-        `INSERT INTO products (organization_id, name, unit, is_active, data_class, demo_dataset_id)
-         VALUES ($1, 'Demo Quantity Product', 'adet', TRUE, 'DEMO', $2) RETURNING id`,
-        [organizationId, datasetId],
+      // Inactive products stay concealed; eligibility keeps every non-class rule.
+      const inactiveProductId = (await pool.query<{ id: string }>(
+        `INSERT INTO products (organization_id, name, unit, is_active)
+         VALUES ($1, 'Inactive Quantity Product', 'adet', FALSE) RETURNING id`,
+        [organizationId],
       )).rows[0]!.id;
       await expect(service.createProductDelivery(manager, {
         ...input,
-        clientActionId: 'postgres-demo-product',
+        clientActionId: 'postgres-inactive-product',
         // SCH-001: occupancy is checked before product eligibility, so this
         // request uses a free slot to keep asserting PRODUCT_NOT_FOUND.
         scheduledAt: '2026-08-18T14:00:00.000Z',
         scheduledEndsAt: '2026-08-18T14:30:00.000Z',
-        items: [{ productId: demoProductId, quantity: 1 }],
+        items: [{ productId: inactiveProductId, quantity: 1 }],
       })).rejects.toMatchObject({ code: 'PRODUCT_NOT_FOUND', statusCode: 404 });
       expect((await pool.query<{ count: string }>(
         `SELECT COUNT(*)::text AS count FROM job_card_delivery_items WHERE product_id = $1`,
-        [demoProductId],
+        [inactiveProductId],
       )).rows[0]!.count).toBe('0');
     } finally {
       await pool?.end();

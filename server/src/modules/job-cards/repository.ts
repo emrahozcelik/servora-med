@@ -584,8 +584,6 @@ export type CreateJobCardRecord = {
    * PRODUCT_DELIVERY carries one (migration 078's shape CHECK).
    */
   deliveryPredecessorId?: string | null;
-  dataClass?: 'BUSINESS' | 'DEMO';
-  demoDatasetId?: string | null;
   historySource: JobCardCreationHistorySource;
   historyRecordedAt: Date;
 };
@@ -952,11 +950,7 @@ export type AssigneeCalendarInterval = Readonly<{
 }>;
 export type ProductReference = {
   id: string; organizationId: string; name: string; sku: string | null; model: string | null;
-  unit: string | null; isActive: boolean; dataClass: 'BUSINESS' | 'DEMO'; demoDatasetId: string | null;
-};
-export type JobDeliveryScope = {
-  dataClass: 'BUSINESS' | 'DEMO';
-  demoDatasetId: string | null;
+  unit: string | null; isActive: boolean;
 };
 export type DeliveryItemRecord = DeliveryItem & {
   id: string; organizationId: string; jobCardId: string; unit: string | null;
@@ -1208,8 +1202,6 @@ export type FollowUpSourceReference = {
   startedAt: string | null;
   staffCompletedAt: string | null;
   managerApprovedAt: string | null;
-  dataClass: 'BUSINESS' | 'DEMO';
-  demoDatasetId: string | null;
   customer: ReferenceCustomer | null;
   contact: ReferenceContact | null;
   meetingAt: string | null;
@@ -1776,8 +1768,6 @@ export interface JobCardTransaction extends SubmissionReader {
   assertCalendarAvailability(input: CalendarAvailabilityInput): Promise<void>;
   synchronizeCalendarReminder(input: JobCalendarSchedule): Promise<void>;
   getProduct(organizationId: string, productId: string): Promise<ProductReference | null>;
-  /** Data-class scope of the job's delivery graph; callers already hold the JobCard row lock. */
-  getJobDeliveryScope(organizationId: string, jobCardId: string): Promise<JobDeliveryScope | null>;
   getDeliveryItemForUpdate(organizationId: string, jobCardId: string, itemId: string): Promise<DeliveryItemRecord | null>;
   /**
    * `sortOrder` is the line's position in the request. When omitted (a later
@@ -2655,7 +2645,6 @@ const SALE_SOURCE_VISIT_QUERY = `SELECT ${JOB_CARD_BASE_COLUMNS}
 const FOLLOW_UP_SOURCE_QUERY = `SELECT j.id, j.organization_id, j.type, j.status,
        j.customer_id, j.contact_id, j.assigned_to, j.source_job_card_id,
        j.scheduled_at, j.started_at, j.staff_completed_at, j.manager_approved_at,
-       j.data_class, j.demo_dataset_id,
        c.id AS customer_id_join, c.name AS customer_name, c.customer_type, c.status AS customer_status,
        ct.id AS contact_id_join, ct.name AS contact_name, ct.title AS contact_title,
        md.meeting_at, md.outcome
@@ -2674,7 +2663,6 @@ type FollowUpSourceRow = {
   source_job_card_id: string | null;
   scheduled_at: Date | null; started_at: Date | null;
   staff_completed_at: Date | null; manager_approved_at: Date | null;
-  data_class: 'BUSINESS' | 'DEMO'; demo_dataset_id: string | null;
   customer_id_join: string | null; customer_name: string | null;
   customer_type: string | null; customer_status: string | null;
   contact_id_join: string | null; contact_name: string | null; contact_title: string | null;
@@ -2695,8 +2683,6 @@ function mapFollowUpSource(row: FollowUpSourceRow): FollowUpSourceReference {
     startedAt: mapInstant(row.started_at),
     staffCompletedAt: mapInstant(row.staff_completed_at),
     managerApprovedAt: mapInstant(row.manager_approved_at),
-    dataClass: row.data_class,
-    demoDatasetId: row.demo_dataset_id,
     customer: row.customer_id_join === null
       ? null
       : {
@@ -4171,25 +4157,6 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
   }
 
   private async insertJobCardRow(input: CreateJobCardRecord): Promise<JobCard> {
-    if (input.dataClass === 'DEMO' && input.demoDatasetId) {
-      // Server-authoritative DEMO provenance for linked children: a follow-up of a
-      // DEMO source inherits the source dataset directly at creation.
-      const demoResult = await this.client.query<JobCardRow>(
-        `INSERT INTO job_cards
-           (organization_id, type, status, title, description, customer_id, contact_id,
-            assigned_to, created_by, priority, due_date, scheduled_at, scheduled_ends_at,
-            engagement_kind, accepted_at, accepted_by, source_job_card_id, follow_up_instructions,
-            data_class, demo_dataset_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
-         RETURNING ${JOB_CARD_BASE_COLUMNS}`,
-        [input.organizationId, input.type, input.status, input.title, input.description,
-          input.customerId, input.contactId, input.assignedTo, input.createdBy, input.priority,
-          input.dueDate, input.scheduledAt, input.scheduledEndsAt, input.engagementKind,
-          input.acceptedAt, input.acceptedBy, input.sourceJobCardId, input.followUpInstructions,
-          input.dataClass, input.demoDatasetId],
-      );
-      return mapJobCard(demoResult.rows[0]!);
-    }
     // SALE-002 §5.3 / SALE-003.1C: the delivery link columns (migrations 071
     // and 078) are named only when a sale-linked delivery is created, so every
     // other insert keeps its exact statement and the schema it ran against.
@@ -5481,25 +5448,13 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
     const result = await this.client.query<{
       id: string; organization_id: string; name: string; sku: string | null;
       model: string | null; unit: string | null; is_active: boolean;
-      data_class: 'BUSINESS' | 'DEMO'; demo_dataset_id: string | null;
     }>(
-      `SELECT id, organization_id, name, sku, model, unit, is_active, data_class, demo_dataset_id
+      `SELECT id, organization_id, name, sku, model, unit, is_active
        FROM products
        WHERE organization_id = $1 AND id = $2 FOR SHARE`, [organizationId, productId]);
     const row = result.rows[0];
     return row ? { id: row.id, organizationId: row.organization_id, name: row.name, sku: row.sku,
-      model: row.model, unit: row.unit, isActive: row.is_active, dataClass: row.data_class,
-      demoDatasetId: row.demo_dataset_id } : null;
-  }
-
-  async getJobDeliveryScope(organizationId: string, jobCardId: string) {
-    const result = await this.client.query<{
-      data_class: 'BUSINESS' | 'DEMO'; demo_dataset_id: string | null;
-    }>(
-      `SELECT data_class, demo_dataset_id FROM job_cards
-       WHERE organization_id = $1 AND id = $2`, [organizationId, jobCardId]);
-    const row = result.rows[0];
-    return row ? { dataClass: row.data_class, demoDatasetId: row.demo_dataset_id } : null;
+      model: row.model, unit: row.unit, isActive: row.is_active } : null;
   }
 
   async listSaleDeliveryAttemptIds(organizationId: string, saleId: string) {
@@ -5930,11 +5885,10 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
     };
     const result = await this.pool.query<{
       id: string; organizationId: string; status: JobCardStatus; version: number;
-      dataClass: 'BUSINESS' | 'DEMO' | null; customerActive: boolean | null;
+      customerActive: boolean | null;
       attempts: AttemptRow[];
     }>(
       `SELECT sale.id, sale.organization_id AS "organizationId", sale.status, sale.version,
-        sale.data_class AS "dataClass",
         (SELECT c.status = 'active'
            FROM customers c
           WHERE c.organization_id = sale.organization_id AND c.id = sale.customer_id)
@@ -5983,9 +5937,8 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
         organizationId: row.organizationId,
         status: row.status,
         version: Number(row.version),
-        // SALE-003.1C §5.2: the action table reads the sale's data class and
-        // its customer's active state from this same statement.
-        ...(row.dataClass === null ? {} : { dataClass: row.dataClass }),
+        // SALE-003.1C §5.2: the action table reads the customer's active
+        // state from this same statement.
         customerActive: row.customerActive,
       },
       attempts: row.attempts.map((attempt) => ({

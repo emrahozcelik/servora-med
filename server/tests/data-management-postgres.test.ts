@@ -41,25 +41,15 @@ async function createUser(
   pool: Pool,
   organizationId: string,
   role: 'ADMIN' | 'MANAGER' | 'STAFF',
-  options: { active?: boolean; dataClass?: 'BUSINESS' | 'DEMO'; demoDatasetId?: string | null } = {},
+  options: { active?: boolean } = {},
 ) {
   return (await pool.query<{ id: string }>(
     `INSERT INTO users
-       (organization_id, name, email, password_hash, role, is_active, data_class, demo_dataset_id)
-     VALUES ($1, $2, $3, 'test-hash', $4, $5, $6, $7)
+       (organization_id, name, email, password_hash, role, is_active)
+     VALUES ($1, $2, $3, 'test-hash', $4, $5)
      RETURNING id`,
     [organizationId, `${role}-${randomUUID()}`, `${randomUUID()}@test.local`, role,
-      options.active ?? true, options.dataClass ?? 'BUSINESS', options.demoDatasetId ?? null],
-  )).rows[0]!.id;
-}
-
-async function createDataset(pool: Pool, organizationId: string, createdBy: string) {
-  return (await pool.query<{ id: string }>(
-    `INSERT INTO demo_datasets
-       (organization_id, dataset_key, seed_version, created_by)
-     VALUES ($1, $2, 'u2-test', $3)
-     RETURNING id`,
-    [organizationId, `u2-${randomUUID()}`, createdBy],
+      options.active ?? true],
   )).rows[0]!.id;
 }
 
@@ -67,15 +57,13 @@ async function createCustomer(
   pool: Pool,
   organizationId: string,
   status: 'prospect' | 'active' | 'inactive',
-  dataClass: 'BUSINESS' | 'DEMO' = 'BUSINESS',
-  demoDatasetId: string | null = null,
 ) {
   return (await pool.query<{ id: string }>(
     `INSERT INTO customers
-       (organization_id, name, customer_type, status, data_class, demo_dataset_id)
-     VALUES ($1, $2, 'clinic', $3, $4, $5)
+       (organization_id, name, customer_type, status)
+     VALUES ($1, $2, 'clinic', $3)
      RETURNING id`,
-    [organizationId, `Customer ${randomUUID()}`, status, dataClass, demoDatasetId],
+    [organizationId, `Customer ${randomUUID()}`, status],
   )).rows[0]!.id;
 }
 
@@ -91,45 +79,37 @@ async function createProduct(
   pool: Pool,
   organizationId: string,
   active: boolean,
-  dataClass: 'BUSINESS' | 'DEMO' = 'BUSINESS',
-  demoDatasetId: string | null = null,
 ) {
   await pool.query(
     `INSERT INTO products
-       (organization_id, sku, name, unit, is_active, data_class, demo_dataset_id)
-     VALUES ($1, $2, $3, 'adet', $4, $5, $6)`,
-    [organizationId, `U2-${randomUUID()}`, `Product ${randomUUID()}`, active, dataClass, demoDatasetId],
+       (organization_id, sku, name, unit, is_active)
+     VALUES ($1, $2, $3, 'adet', $4)`,
+    [organizationId, `U2-${randomUUID()}`, `Product ${randomUUID()}`, active],
   );
 }
 
 describe.skipIf(!databaseUrl)('Data Management summary PostgreSQL contract', () => {
-  it('keeps tenant, BUSINESS/DEMO, Contact ownership, and read-only semantics isolated', async () => {
+  it('keeps tenant, Contact ownership, and read-only semantics isolated', async () => {
     await withIsolatedDatabase(async (pool) => {
       const organizationA = await createOrganization(pool, 'U2 Organization A');
       const organizationB = await createOrganization(pool, 'U2 Organization B');
-      const adminA = await createUser(pool, organizationA, 'ADMIN');
-      const adminB = await createUser(pool, organizationB, 'ADMIN');
-      const activeDatasetA = await createDataset(pool, organizationA, adminA);
-      const activeDatasetB = await createDataset(pool, organizationB, adminB);
+      await createUser(pool, organizationA, 'ADMIN');
+      await createUser(pool, organizationB, 'ADMIN');
 
       await createUser(pool, organizationA, 'STAFF');
       await createUser(pool, organizationA, 'STAFF', { active: false });
-      await createUser(pool, organizationA, 'STAFF', { dataClass: 'DEMO', demoDatasetId: activeDatasetA });
       await createUser(pool, organizationB, 'STAFF');
 
       const businessActiveCustomer = await createCustomer(pool, organizationA, 'active');
       await createCustomer(pool, organizationA, 'prospect');
       await createCustomer(pool, organizationA, 'inactive');
-      const demoCustomer = await createCustomer(pool, organizationA, 'active', 'DEMO', activeDatasetA);
       await createCustomer(pool, organizationB, 'active');
 
       await createContact(pool, organizationA, businessActiveCustomer, true);
       await createContact(pool, organizationA, businessActiveCustomer, false);
-      await createContact(pool, organizationA, demoCustomer, true);
       await createContact(pool, organizationB, (await createCustomer(pool, organizationB, 'active')), true);
       await createProduct(pool, organizationA, true);
       await createProduct(pool, organizationA, false);
-      await createProduct(pool, organizationA, true, 'DEMO', activeDatasetA);
       await createProduct(pool, organizationB, true);
 
       const before = await pool.query<{ users: string; customers: string; contacts: string; products: string; audits: string }>(

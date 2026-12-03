@@ -29,8 +29,8 @@ beforeAll(async () => {
   await admin.query(`CREATE SCHEMA ${schema}`);
   await runMigrations({ migrationsDirectory: fileURLToPath(new URL('../src/db/migrations', import.meta.url)), store: new PostgresMigrationStore(pool) });
   await pool.query("INSERT INTO organizations(id,name) VALUES($1,'Synthetic race')", [org]);
-  await pool.query(`INSERT INTO customers(id,organization_id,name,customer_type,status,data_class)
-    VALUES($1,$3,'Sentetik Klinik','clinic','active','BUSINESS'),($2,$3,'SENTETİK KLİNİK','clinic','active','BUSINESS')`, [a, b, org]);
+  await pool.query(`INSERT INTO customers(id,organization_id,name,customer_type,status)
+    VALUES($1,$3,'Sentetik Klinik','clinic','active'),($2,$3,'SENTETİK KLİNİK','clinic','active')`, [a, b, org]);
   await pool.query(`INSERT INTO contacts(id,organization_id,customer_id,name,is_active)
     VALUES($1,$2,$3,'Sentetik Kişi',true)`, [contactId, org, a]);
 });

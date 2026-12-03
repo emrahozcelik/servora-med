@@ -80,16 +80,6 @@ describe('auth setup', () => {
     });
   });
 
-  it('creates the development seed without a demo dataset request', async () => {
-    const repository = new MemorySetupRepository();
-
-    await seedDevelopment(repository, {
-      organizationName: 'Demo Org', password: 'Development-1!',
-    }, 'development');
-
-    expect(repository.requests[0]).not.toHaveProperty('demoDataset');
-  });
-
   it('does not create a Staff profile for Admin bootstrap', async () => {
     const repository = new MemorySetupRepository();
     await bootstrapAdmin(repository, {

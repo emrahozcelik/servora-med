@@ -104,7 +104,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-002 S1 standalone sale cre
         const saleId = created.json().jobCardId as string;
 
         const root = (await f.pool.query(
-          `SELECT type, status, version, data_class, customer_id, assigned_to, created_by,
+          `SELECT type, status, version, customer_id, assigned_to, created_by,
                   sale_source_visit_id, source_job_card_id, scheduled_at, scheduled_ends_at,
                   due_date, contact_id, title, description, accepted_at, accepted_by,
                   manager_approved_at
@@ -115,7 +115,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-002 S1 standalone sale cre
           type: 'SALE',
           status: 'ACCEPTED',
           version: 1,
-          data_class: 'BUSINESS',
           customer_id: f.customerId,
           assigned_to: f.staff.id,
           created_by: f.staff.id,
@@ -300,16 +299,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-002 S1 standalone sale cre
 
   it('rejects ineligible customers, contacts and products atomically', async () => {
     await withSaleFixture(async (f) => {
-      const demoDatasetId = (await f.pool.query<{ id: string }>(
-        `INSERT INTO demo_datasets (organization_id, dataset_key, seed_version, created_by)
-         VALUES ($1, 's1-demo', 'demo-standard-v1', $2) RETURNING id`,
-        [f.organizationId, f.admin.id],
-      )).rows[0]!.id;
-      const demoProductId = (await f.pool.query<{ id: string }>(
-        `INSERT INTO products (organization_id, name, unit, is_active, data_class, demo_dataset_id)
-         VALUES ($1, 'Demo ürün', 'adet', TRUE, 'DEMO', $2) RETURNING id`,
-        [f.organizationId, demoDatasetId],
-      )).rows[0]!.id;
       const inactiveProductId = (await f.pool.query<{ id: string }>(
         `INSERT INTO products (organization_id, name, unit, is_active)
          VALUES ($1, 'Pasif ürün', 'adet', FALSE) RETURNING id`,
@@ -355,8 +344,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-002 S1 standalone sale cre
 
         const cases: Array<[string, Record<string, unknown>, number | null, string]> = [
           ['inactive product', { items: [{ productId: inactiveProductId, quantity: 1 }] }, 404, 'PRODUCT_NOT_FOUND'],
-          // The contract names these codes but not their HTTP status; any 4xx is contract-compliant.
-          ['demo product', { items: [{ productId: demoProductId, quantity: 1 }] }, null, 'SALE_REFERENCE_NOT_ELIGIBLE'],
           ['foreign product', { items: [{ productId: foreignProductId, quantity: 1 }] }, 404, 'PRODUCT_NOT_FOUND'],
           ['inactive contact', { saleContactId: inactiveContactId }, 409, 'CONTACT_INACTIVE'],
           ['contact of another customer', { saleContactId: otherCustomerContactId }, 409, 'CONTACT_NOT_IN_CUSTOMER'],

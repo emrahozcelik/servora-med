@@ -38,7 +38,7 @@ const staff: DeliveryContinuityActor = { id: 'staff-1', role: 'STAFF' };
 
 const sale: DeliveryContinuitySale = {
   id: SALE_ID, organizationId: ORG_ID, status: 'COMPLETED', version: 7,
-  dataClass: 'BUSINESS', customerActive: true,
+  customerActive: true,
 };
 
 function attempt(
@@ -107,11 +107,10 @@ describe('SALE-003.1C continuity action table (§5.2, first matching row wins)',
     }).blockedReason).toBe('FEATURE_DISABLED');
   });
 
-  it('blocks with SALE_NOT_ELIGIBLE for a non-COMPLETED, DEMO or inactive-customer sale', () => {
+  it('blocks with SALE_NOT_ELIGIBLE for a non-COMPLETED or inactive-customer sale', () => {
     for (const input of [
       { saleStatus: 'WAITING_APPROVAL' as const },
       { saleStatus: 'INVALIDATED' as const },
-      { saleDataClass: 'DEMO' as const },
       { customerActive: false },
     ]) {
       expect(decide({ hasAttempt: true, ...input })).toEqual({

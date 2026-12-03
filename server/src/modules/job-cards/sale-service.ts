@@ -164,7 +164,6 @@ export class JobCardSaleService {
       if (items.length >= MAX_SALE_ITEMS) throw new AppError('SALE_ITEM_LIMIT', 409, 'Satış kalemi sınırına ulaşıldı.');
       const [product] = await tx.sale.getProductsForShare(actor.organizationId, [input.productId]);
       if (!product?.isActive) throw new AppError('PRODUCT_NOT_FOUND', 404, 'Aktif ürün bulunamadı.');
-      if (product.dataClass !== 'BUSINESS') throw new AppError('SALE_REFERENCE_NOT_ELIGIBLE', 409, 'Satış kaydı BUSINESS ürünleri gerektirir.');
       const item = await tx.sale.createItem({ organizationId: actor.organizationId, jobCardId,
         productId: product.id, quantity: input.quantity, productNameSnapshot: product.name,
         productSkuSnapshot: product.sku, productBrandSnapshot: product.brand,
@@ -231,7 +230,6 @@ export class JobCardSaleService {
         const customer = await tx.sale.getCustomerForUpdate(actor.organizationId, input.customerId);
         if (!customer) throw new AppError('CUSTOMER_NOT_FOUND', 404, 'Müşteri bulunamadı.');
         if (customer.status === 'inactive') throw new AppError('CUSTOMER_INACTIVE', 409, 'Pasif müşteri için satış kaydı oluşturulamaz.');
-        if (customer.dataClass !== 'BUSINESS') throw new AppError('SALE_REFERENCE_NOT_ELIGIBLE', 409, 'Satış kaydı BUSINESS kayıtları gerektirir.');
         const contactIds = input.saleContactId ? [input.saleContactId] : [];
         const contacts = new Map((await tx.sale.getContactsForShare(actor.organizationId, contactIds))
           .map((contact) => [contact.id, contact]));
@@ -250,9 +248,6 @@ export class JobCardSaleService {
         for (const entry of input.items) {
           const product = products.get(entry.productId);
           if (!product?.isActive) throw new AppError('PRODUCT_NOT_FOUND', 404, 'Aktif ürün bulunamadı.');
-          if (product.dataClass !== 'BUSINESS') {
-            throw new AppError('SALE_REFERENCE_NOT_ELIGIBLE', 409, 'Satış kaydı BUSINESS ürünleri gerektirir.');
-          }
         }
         const selfAccepted = actor.role === 'STAFF';
         const job = await tx.createJobCard({
@@ -329,7 +324,6 @@ export class JobCardSaleService {
         const customer = source.customerId ? await tx.sale.getCustomerForUpdate(actor.organizationId, source.customerId) : null;
         if (!customer) throw new AppError('CUSTOMER_NOT_FOUND', 404, 'Müşteri bulunamadı.');
         if (customer.status === 'inactive') throw new AppError('CUSTOMER_INACTIVE', 409, 'Pasif müşteri için satış kaydı oluşturulamaz.');
-        if (customer.dataClass !== 'BUSINESS') throw new AppError('SALE_REFERENCE_NOT_ELIGIBLE', 409, 'Satış kaydı BUSINESS kayıtları gerektirir.');
         const contactIds = [...new Set([source.contactId, source.metContactId, input.saleContactId]
           .filter((id): id is string => id !== null))].sort();
         const contacts = new Map((await tx.sale.getContactsForShare(actor.organizationId, contactIds)).map((contact) => [contact.id, contact]));
@@ -346,7 +340,6 @@ export class JobCardSaleService {
         for (const entry of input.items) {
           const product = products.get(entry.productId);
           if (!product?.isActive) throw new AppError('PRODUCT_NOT_FOUND', 404, 'Aktif ürün bulunamadı.');
-          if (product.dataClass !== 'BUSINESS') throw new AppError('SALE_REFERENCE_NOT_ELIGIBLE', 409, 'Satış kaydı BUSINESS ürünleri gerektirir.');
         }
         const selfAccepted = actor.role === 'STAFF';
         const job = await tx.createJobCard({

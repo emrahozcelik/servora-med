@@ -5,7 +5,6 @@ import type { PeopleRepository, PeopleTransaction } from '../src/modules/people/
 import type {
   AppendAuditInput,
   ManagedUserRecord,
-  UserDataClass,
   StaffProfileRecord,
   StaffProfileDetails,
   StaffProfileSummary,
@@ -49,7 +48,6 @@ class MemoryPeopleRepository implements PeopleRepository {
   customerAssignments = [{ customerId: 'customer-active', staffUserId: 'staff-1' }, { customerId: 'customer-inactive', staffUserId: 'staff-1' }];
   cleanupCalls: string[] = [];
   failAudit = false;
-  deletionDataClasses: Record<string, UserDataClass> = {};
   deletionHistory = new Set<string>();
   deletionResponsibilities = new Set<string>();
 
@@ -93,14 +91,13 @@ class MemoryPeopleRepository implements PeopleRepository {
       lockActiveAdmins: async () => undefined,
       lockUserForDeletion: async (org, id) => {
         const found = this.users.find((item) => item.organizationId === org && item.id === id);
-        return found ? { ...found, dataClass: this.deletionDataClasses[id] ?? 'BUSINESS' } : null;
+        return found ? { ...found } : null;
       },
       inspectUserDeletion: async (org, id) => {
         const found = this.users.find((item) => item.organizationId === org && item.id === id);
         if (!found) return null;
         const assigned = this.customerAssignments.some((item) => item.staffUserId === id);
         return {
-          dataClass: this.deletionDataClasses[id] ?? 'BUSINESS',
           hasBusinessHistory: this.deletionHistory.has(id) || this.activeJobCards,
           hasActiveResponsibilities: this.deletionResponsibilities.has(id) || assigned || this.activeJobCards || this.assignedStaff,
         };
@@ -301,8 +298,9 @@ describe('PeopleService policy', () => {
     expect(repository.profiles.some((item) => item.userId === targetId)).toBe(false);
     expect(repository.audits).toEqual([expect.objectContaining({
       eventType: 'USER_DELETED', subjectId: targetId, actorUserId: 'admin-1',
-      oldValue: expect.objectContaining({ id: targetId, dataClass: 'BUSINESS' }),
+      oldValue: expect.objectContaining({ id: targetId }),
     })]);
+    expect(repository.audits[0]!.oldValue).not.toHaveProperty('dataClass');
   });
 
   it('allows permanent deletion of a pristine non-final Admin', async () => {
@@ -314,7 +312,7 @@ describe('PeopleService policy', () => {
     expect(repository.users.some((item) => item.id === 'admin-2')).toBe(false);
   });
 
-  it('blocks self, final Admin, Demo, history, and active-responsibility deletion', async () => {
+  it('blocks self, final Admin, history, and active-responsibility deletion', async () => {
     const selfRepository = pristineRepository();
     const { service: selfPeople } = service(selfRepository);
     await expect(selfPeople.deleteUser(admin, 'admin-1', 1)).rejects.toMatchObject({ code: 'SELF_DELETE_FORBIDDEN' });
@@ -324,11 +322,6 @@ describe('PeopleService policy', () => {
     finalAdminRepository.activeAdminCount = 1;
     const { service: finalAdminPeople } = service(finalAdminRepository);
     await expect(finalAdminPeople.deleteUser(admin, 'admin-2', 1)).rejects.toMatchObject({ code: 'LAST_ACTIVE_ADMIN_REQUIRED' });
-
-    const demoRepository = pristineRepository();
-    demoRepository.deletionDataClasses['staff-1'] = 'DEMO';
-    const { service: demoPeople } = service(demoRepository);
-    await expect(demoPeople.deleteUser(admin, 'staff-1', 1)).rejects.toMatchObject({ code: 'DEMO_USER_DELETE_FORBIDDEN' });
 
     const historyRepository = pristineRepository();
     historyRepository.deletionHistory.add('staff-1');

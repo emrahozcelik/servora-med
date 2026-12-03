@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type {
-  CriticalActionClaim, DeliveryItemRecord, JobCardRepository, JobCardTransaction, JobDeliveryScope, ProductReference,
+  CriticalActionClaim, DeliveryItemRecord, JobCardRepository, JobCardTransaction, ProductReference,
 } from '../src/modules/job-cards/repository.js';
 import { JobCardService } from '../src/modules/job-cards/service.js';
 import type { JobCard, JobCardActor } from '../src/modules/job-cards/types.js';
@@ -10,11 +10,8 @@ class DeliveryRepository implements JobCardRepository {
   job: JobCard = { id: 'job-1', organizationId: 'org-1', type: 'PRODUCT_DELIVERY', status: 'IN_PROGRESS', version: 1,
     title: 'Teslim', description: null, customerId: 'customer-1', assignedTo: 'staff-1', createdBy: 'staff-1',
     priority: 'normal', dueDate: null, scheduledAt: '2026-07-20T10:00:00.000Z' };
-  deliveryScope: JobDeliveryScope = { dataClass: 'BUSINESS', demoDatasetId: null };
-  product: ProductReference = { id: 'product-1', organizationId: 'org-1', name: 'İmplant Seti', sku: 'IMP-1', model: 'M1', unit: 'adet', isActive: true, dataClass: 'BUSINESS', demoDatasetId: null };
-  replacementProduct: ProductReference = { id: 'product-2', organizationId: 'org-1', name: 'Greft Seti', sku: 'GRF-2', model: 'G2', unit: 'kutu', isActive: true, dataClass: 'BUSINESS', demoDatasetId: null };
-  demoProduct: ProductReference = { id: 'product-demo-1', organizationId: 'org-1', name: 'Demo Matrix', sku: 'DEMO-1', model: 'D1', unit: 'adet', isActive: true, dataClass: 'DEMO', demoDatasetId: 'dataset-1' };
-  foreignDemoProduct: ProductReference = { id: 'product-demo-2', organizationId: 'org-1', name: 'Yabancı Demo', sku: 'DEMO-2', model: 'D2', unit: 'adet', isActive: true, dataClass: 'DEMO', demoDatasetId: 'dataset-2' };
+  product: ProductReference = { id: 'product-1', organizationId: 'org-1', name: 'İmplant Seti', sku: 'IMP-1', model: 'M1', unit: 'adet', isActive: true };
+  replacementProduct: ProductReference = { id: 'product-2', organizationId: 'org-1', name: 'Greft Seti', sku: 'GRF-2', model: 'G2', unit: 'kutu', isActive: true };
   items: DeliveryItemRecord[] = []; events: string[] = [];
   activity: Array<{ event: string; oldValue?: unknown; newValue?: unknown }> = [];
   completed = new Map<string, unknown>();
@@ -25,9 +22,6 @@ class DeliveryRepository implements JobCardRepository {
 
   private tx(): JobCardTransaction { return {
     getJobForUpdate: async (org, id) => org === this.job.organizationId && id === this.job.id ? { ...this.job } : null,
-    getJobDeliveryScope: async (org, id) => (
-      org === this.job.organizationId && id === this.job.id ? { ...this.deliveryScope } : null
-    ),
     transitionWithVersion: async () => null,
     markDeliveryEvidence: async () => true,
     appendActivity: async (i) => {
@@ -46,7 +40,7 @@ class DeliveryRepository implements JobCardRepository {
     updateFieldsWithVersion: async () => null,
     getProduct: async (org, id) => {
       this.getProductCalls.push(id);
-      const product = [this.product, this.replacementProduct, this.demoProduct, this.foreignDemoProduct]
+      const product = [this.product, this.replacementProduct]
         .find((candidate) => candidate.organizationId === org && candidate.id === id);
       return product ? { ...product } : null;
     },
@@ -409,45 +403,18 @@ describe('delivery quantity integrity', () => {
 });
 
 describe('delivery product eligibility', () => {
-  it('conceals a DEMO product from a BUSINESS delivery on add and patch', async () => {
+  it('accepts any active product of the organization; no data class narrows the catalog', async () => {
     const repo = new DeliveryRepository(); const service = new JobCardService(repo);
 
-    await expect(service.addDeliveryItem(staff, 'job-1', { ...create, productId: repo.demoProduct.id }))
-      .rejects.toMatchObject({ code: 'PRODUCT_NOT_FOUND', statusCode: 404 });
-    expect(repo.items).toHaveLength(0);
-    expect(repo.events).toHaveLength(0);
-
-    const added = await service.addDeliveryItem(staff, 'job-1', create);
-    await expect(service.patchDeliveryItem(staff, 'job-1', added.item.id!, {
-      expectedVersion: 2, productId: repo.demoProduct.id,
-    })).rejects.toMatchObject({ code: 'PRODUCT_NOT_FOUND', statusCode: 404 });
-    expect(repo.items[0]).toMatchObject({ productId: 'product-1', quantity: 2 });
-    expect(repo.events).toEqual(['DELIVERY_ITEM_ADDED']);
-  });
-
-  it('keeps a BUSINESS product and a same-dataset DEMO product usable on a DEMO delivery', async () => {
-    const repo = new DeliveryRepository();
-    repo.deliveryScope = { dataClass: 'DEMO', demoDatasetId: 'dataset-1' };
-    const service = new JobCardService(repo);
-
-    const business = await service.addDeliveryItem(staff, 'job-1', {
-      ...create, clientActionId: 'demo-job-business', productId: repo.replacementProduct.id,
+    const added = await service.addDeliveryItem(staff, 'job-1', {
+      ...create, productId: repo.replacementProduct.id,
     });
-    expect(business.item.productId).toBe(repo.replacementProduct.id);
+    expect(added.item.productId).toBe(repo.replacementProduct.id);
 
-    const demo = await service.addDeliveryItem(staff, 'job-1', {
-      ...create, clientActionId: 'demo-job-demo', expectedVersion: 2, productId: repo.demoProduct.id,
+    const patched = await service.patchDeliveryItem(staff, 'job-1', added.item.id!, {
+      expectedVersion: 2, productId: repo.product.id,
     });
-    expect(demo.item.productId).toBe(repo.demoProduct.id);
-  });
-
-  it('rejects a DEMO product from another dataset on a DEMO delivery', async () => {
-    const repo = new DeliveryRepository();
-    repo.deliveryScope = { dataClass: 'DEMO', demoDatasetId: 'dataset-1' };
-
-    await expect(new JobCardService(repo).addDeliveryItem(staff, 'job-1', {
-      ...create, productId: repo.foreignDemoProduct.id,
-    })).rejects.toMatchObject({ code: 'PRODUCT_NOT_FOUND', statusCode: 404 });
-    expect(repo.items).toHaveLength(0);
+    expect(patched.item.productId).toBe(repo.product.id);
+    expect(repo.items[0]).toMatchObject({ productId: 'product-1' });
   });
 });
