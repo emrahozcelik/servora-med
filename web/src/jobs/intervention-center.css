@@ -478,8 +478,17 @@
   flex-wrap: wrap;
   align-items: end;
   justify-content: space-between;
-  gap: .75rem 1rem;
-  margin-block: .75rem;
+  gap: .5rem .75rem;
+  margin-block: .25rem;
+}
+
+.intervention-center-tools .intervention-data-scope {
+  gap: .25rem;
+}
+
+.intervention-center-tools .intervention-data-scope > span {
+  font-size: .875rem;
+  line-height: 1.25;
 }
 
 .intervention-center-tools a {

@@ -245,9 +245,9 @@ export function InterventionCenterPage({ user }: { user: CurrentUser }) {
           setInterventionDataScope(params, value);
           navigate({ search: params.toString() }, { preventScrollReset: true, state: location.state });
         }} />
-        <Link className="secondary-button" state={buildContextState(location)}
+        <Link className="secondary-button" aria-label="Müdahale Operasyon Analizi" state={buildContextState(location)}
           to={interventionFilterHref(paths.interventionReports, interventionFilterParams(scope, range))}>
-          Müdahale Operasyon Analizi
+          Operasyon Analizi
         </Link>
       </div>
       {VIEWS.map(({ key }) => (
