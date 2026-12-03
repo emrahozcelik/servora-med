@@ -1,7 +1,7 @@
 # OPNEX UI pattern catalog — design language plus design engineering
 
 - Date: 2026-12-03
-- Status: **PROPOSED — product-owner decision required** (work ID UI-STANDARD-001, revision 4)
+- Status: **PLAN WITH OWNER DECISIONS (2026-12-03)** — the six structural decisions in §8 are recorded; stage S1 is complete. The binding DESIGN.md catalog, DECISIONS.md record and AGENTS.md change land in S2 (work ID UI-STANDARD-001, revision 4).
 - Scope: plan and proposed structure only; documentation only.
 - Inspected main: `733f80e46698df26b76b770aa01cb4a15e7c9044`. Source measurements below were taken on that tree and are counts, not defect claims.
 - Implementation, binding document changes, CI changes, merge and production: **HOLD**. This plan is not an accepted UI decision, a new authority source or implementation permission.
@@ -23,7 +23,7 @@ Non-goals: no fixed page template (UI-007 keeps screen composition per screen ty
 | 3. Owned components | `web/src/ui/`, `web/src/ui/antd/` | Partly exists (see §5). Some recurring patterns have no owner. |
 | 4. Guards | `web/tests/*-contract.test.*`, `web/scripts/*-geometry.mjs`, CI | Partly exists. No pattern-level rendered reference; the RESCUE-006/B gain has no always-on guard (see the UI-STANDARD-001 review). |
 
-Skills support the layers; they do not replace them. Order of authority stays UI-001: product documents and accepted decisions → WCAG 2.2 AA and user safety → DESIGN.md (including the catalog) → `impeccable` (UI-008, [#597](https://github.com/emrahozcelik/servora-med/pull/597)) → selective Apple interaction reference. `modern-web-guidance` is a platform/implementation reference for current web APIs (dialog, popover, container queries, forms); its required status is an open decision (§8).
+Skills support the layers; they do not replace them. Order of authority stays UI-001: product documents and accepted decisions → WCAG 2.2 AA and user safety → DESIGN.md (including the catalog) → `impeccable` (UI-008, [#597](https://github.com/emrahozcelik/servora-med/pull/597)) → selective Apple interaction reference. `modern-web-guidance` is a platform/implementation reference for current web APIs (dialog, popover, container queries, forms); by owner decision it is recommended when the host provides it, not required and not vendored (§8).
 
 ## 3. Design engineering principles
 
@@ -71,11 +71,11 @@ Counts were measured on `733f80e` with `grep` over `web/src`. They show where de
 | P-12 | **Inputs beyond text** (date/time, selection, slot pickers, phone) | `WheelDateTimeField` (25), `ServoraSelect`, `PhoneInput`, ScheduleQuickControls | Covered by DESIGN.md; codify alongside P-02. | 3 |
 | P-13 | **Rhythm** (spacing scale, density, icon use, motion) | Tokens, No-Container-Stack Rule, motion rules | Spacing between regions is chosen per screen. | 3 |
 
-Wave 1 targets the mistakes the owner corrects most often. Each family can be its own slice; P-05 is ready for owner decision now.
+Wave 1 targets the mistakes the owner corrects most often. Owner-approved wave 1 order: **P-05** (first card, from UI-STANDARD-001 revision 3), **P-01**, **P-02**, **P-03**. Each family can be its own slice.
 
-## 6. How a UI task starts (proposed AGENTS.md §15 addition after approval)
+## 6. How a UI task starts (owner-approved; enters AGENTS.md §15 in S2)
 
-1. Load the vendored `impeccable` skill (UI-008) and read PRODUCT.md, the DESIGN.md sections the task needs including the catalog, UI-001, UI-007 and the applicable feature gate. Use `modern-web-guidance` for platform API choices when the host provides it (status per §8).
+1. Load the vendored `impeccable` skill (UI-008) and read PRODUCT.md, the DESIGN.md sections the task needs including the catalog, UI-001, UI-007 and the applicable feature gate. Use `modern-web-guidance` for platform API choices when the host provides it (recommended, not required; §8).
 2. Write a short **screen spec** in the PR or plan: screen type, regions in order, the catalog pattern for each region and the owned component used.
 3. Build with the owned components and patterns. Do not add a new `*-actions`/strip/overflow implementation or custom ARIA protocol outside the owned layer.
 4. If no pattern fits, stop and write a **pattern proposal** (card format, §4) for owner approval. A feature may ship a registered local exception only with owner approval.
@@ -83,27 +83,33 @@ Wave 1 targets the mistakes the owner corrects most often. Each family can be it
 
 ## 7. Guards and the pattern fixture
 
-- **Pattern fixture (living reference).** One deterministic fixture page per wave, rendered by the existing Playwright tooling with real providers, tokens and CSS and synthetic data, in the style of `web/scripts/messaging-geometry-fixture.tsx`. It is not a production route and adds no dependency. It doubles as the visual reference agents compare against and as the component-level regression baseline (principle 3).
+- **Pattern fixture (living reference, owner-approved approach).** One deterministic fixture page per wave, rendered by the existing Playwright tooling with real providers, tokens and CSS and synthetic data, in the style of `web/scripts/messaging-geometry-fixture.tsx`. It is not a production route and adds no dependency. It doubles as the visual reference agents compare against and as the component-level regression baseline (principle 3).
 - **Contract tests** for each accepted card where an objective rule exists, next to the existing `*-contract.test.*` files.
 - **Scoped ratchet** (UI-STANDARD-001 G-06): new action-group, strip, overflow or tab implementations outside the owned layer fail; existing ones are registered exceptions with IDs.
 - **E0-L** always-on guard for the RESCUE-006/B compactness gain (UI-STANDARD-001 §6.1). It needs separate CI approval.
 
-## 8. Decisions requested from the owner
+## 8. Owner decisions (2026-12-03)
 
-1. **Catalog location.** Recommended: a `Pattern catalog` section in DESIGN.md with one card per pattern. Alternative if DESIGN.md grows too large: DESIGN.md keeps the index and a DECISIONS-approved split moves cards to linked files, with no second authority.
-2. **Wave order and scope** in §5, and whether P-05 (UI-STANDARD-001 D01–D10) is accepted as the first card.
-3. **Owned layout primitives.** Whether a pattern such as P-01 may get a small owned layout component, or must stay a CSS contract like Button.
-4. **modern-web-guidance.** Recommended, required, or out of scope. It is a host plugin today and is not vendored; requiring it would need its own adoption decision like UI-008.
-5. **Pattern fixture approach** in §7.
-6. **Start procedure** in §6 for AGENTS.md §15.
+The product owner chose the following in the review session for this revision. They settle the structure of the work; card wording and every implementation slice still need their own approval.
+
+| # | Decision | Choice |
+| --- | --- | --- |
+| 1 | Catalog location | A `Pattern catalog` section in DESIGN.md, one card per pattern. DESIGN.md stays the single authority; a later split needs its own DECISIONS.md record. |
+| 2 | Wave 1 scope and order | P-05 view selection (first card, from UI-STANDARD-001 revision 3 D01–D10), then P-01 action groups, P-02 form anatomy, P-03 page header and context. |
+| 3 | Owned layout primitives | Allowed when a pattern cannot be expressed with existing components and CSS contracts: one component per slice, with tests and explicit owner approval. Button stays a CSS class contract. |
+| 4 | `modern-web-guidance` | Recommended when the host provides it; not required and not vendored. No separate adoption decision. |
+| 5 | Pattern fixture | Deterministic Playwright fixture under `web/scripts/` with real providers, tokens and CSS and synthetic data; no production route and no new dependency (§7). |
+| 6 | UI task start procedure | The five steps in §6, added to AGENTS.md §15 in S2. |
+
+The accepted catalog decision is recorded in DECISIONS.md under the next free UI ID in S2, after UI-008 ([#597](https://github.com/emrahozcelik/servora-med/pull/597)) merges, so that the IDs do not collide.
 
 ## 9. Delivery sequence
 
 | Stage | Deliverable | Gate |
 | --- | --- | --- |
 | S0 | `impeccable` vendored and scoped (UI-008, #597). | Owner review and merge. |
-| S1 | Decisions in §8. | Explicit owner approval; then record the accepted catalog decision in DECISIONS.md under the next free UI ID. |
-| S2 | Docs PR: DESIGN.md catalog section with wave-1 cards (P-01, P-02, P-03, P-05) built from existing accepted rules; AGENTS.md §15 start procedure. impeccable `document`/`critique` may be run read-only as input; its output is a proposal, not a DESIGN.md rewrite. | Owner approves card wording; links and doc checks. |
+| S1 | Decisions in §8. | **Done 2026-12-03.** |
+| S2 | Docs PR: DECISIONS.md catalog record, DESIGN.md catalog section with wave-1 cards (P-05, P-01, P-02, P-03) built from existing accepted rules; AGENTS.md §15 start procedure. impeccable `document`/`critique` may be run read-only as input; its output is a proposal, not a DESIGN.md rewrite. | Owner approves card wording; links and doc checks. |
 | S3 | Read-only audit of wave-1 families across live routes and roles; findings classified PASS / FAIL / NOT_APPLICABLE / NOT_RUN / PROPOSAL. | No code change. |
 | S4 | Guards: E0-L, wave-1 pattern fixture, ratchet with exception register. | Separate CI approval; deliberate-regression proof. |
 | S5 | Owned components for confirmed gaps, one per slice, with tests and fixture entries. | Scoped authorization; existing UI and domain gates. |
