@@ -352,7 +352,7 @@ describe('JOB-012 Staff answer validation', () => {
     });
     const tx = {
       getJobForUpdate: async () => job(),
-      getLatestAssignmentOffer: async () => openOffer,
+      getLatestAssignmentOfferForResponse: async () => ({ ...openOffer, acceptanceOnTime: true }),
       transitionWithVersion: async () => job({ version: 4 }),
       closeAssignmentOffer: vi.fn(async () => true),
       appendActivity: vi.fn(async () => ({ id: 'activity-1', createdAt: NOW })),
@@ -641,6 +641,15 @@ describe('JOB-012 accept-proposal command', () => {
       .rejects.toMatchObject({ code: 'ASSIGNMENT_PROPOSAL_EXPIRED', statusCode: 409 });
     expect(tx.transitionWithVersion).not.toHaveBeenCalled();
     expect(tx.markAssignmentOfferProposalAccepted).not.toHaveBeenCalled();
+  });
+
+  it('rejects the proposal at exactly its proposed start (shared inclusive boundary)', async () => {
+    const tx = acceptingTx({
+      getLatestAssignmentOffer: vi.fn(async () => offer({ proposedScheduledAt: NOW })),
+    });
+    await expect(runWith(tx).service.acceptAssignmentProposal(manager, JOB_ID, proposalInput))
+      .rejects.toMatchObject({ code: 'ASSIGNMENT_PROPOSAL_EXPIRED', statusCode: 409 });
+    expect(tx.transitionWithVersion).not.toHaveBeenCalled();
   });
 
   it('rejects a Staff calendar conflict without writing', async () => {

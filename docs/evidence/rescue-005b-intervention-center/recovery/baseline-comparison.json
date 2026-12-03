@@ -1,0 +1,318 @@
+{
+  "baseline": {
+    "source": "950ea014f20f426fdb5f0fae7160cc667892aeb7",
+    "matrix": [
+      {
+        "mode": "small-mobile",
+        "viewport": [
+          320,
+          800
+        ],
+        "documentWidth": 320,
+        "drawerScrollWidth": 318,
+        "drawerClientWidth": 318,
+        "formScrollWidth": 286,
+        "formClientWidth": 286,
+        "lifecycleOrder": [
+          "heading",
+          "lifecycle",
+          "responsibility",
+          "actions",
+          "facts",
+          "notes",
+          "lateness-history",
+          "timeline"
+        ]
+      },
+      {
+        "mode": "phone",
+        "viewport": [
+          390,
+          844
+        ],
+        "documentWidth": 390,
+        "drawerScrollWidth": 388,
+        "drawerClientWidth": 388,
+        "formScrollWidth": 356,
+        "formClientWidth": 356,
+        "lifecycleOrder": [
+          "heading",
+          "lifecycle",
+          "responsibility",
+          "actions",
+          "facts",
+          "notes",
+          "lateness-history",
+          "timeline"
+        ]
+      },
+      {
+        "mode": "tablet",
+        "viewport": [
+          768,
+          1024
+        ],
+        "documentWidth": 768,
+        "drawerScrollWidth": 478,
+        "drawerClientWidth": 478,
+        "formScrollWidth": 446,
+        "formClientWidth": 446,
+        "lifecycleOrder": [
+          "heading",
+          "lifecycle",
+          "responsibility",
+          "actions",
+          "facts",
+          "notes",
+          "lateness-history",
+          "timeline"
+        ]
+      },
+      {
+        "mode": "desktop",
+        "viewport": [
+          1440,
+          900
+        ],
+        "documentWidth": 1440,
+        "drawerScrollWidth": 894,
+        "drawerClientWidth": 894,
+        "formScrollWidth": 862,
+        "formClientWidth": 862,
+        "lifecycleOrder": [
+          "heading",
+          "lifecycle",
+          "responsibility",
+          "facts",
+          "actions",
+          "notes",
+          "timeline"
+        ]
+      },
+      {
+        "mode": "text-200",
+        "viewport": [
+          390,
+          844
+        ],
+        "documentWidth": 390,
+        "drawerScrollWidth": 388,
+        "drawerClientWidth": 388,
+        "formScrollWidth": 324,
+        "formClientWidth": 324,
+        "lifecycleOrder": [
+          "heading",
+          "lifecycle",
+          "responsibility",
+          "actions",
+          "facts",
+          "notes",
+          "lateness-history",
+          "timeline"
+        ]
+      },
+      {
+        "mode": "reflow-400-equivalent",
+        "viewport": [
+          320,
+          225
+        ],
+        "documentWidth": 320,
+        "drawerScrollWidth": 318,
+        "drawerClientWidth": 318,
+        "formScrollWidth": 286,
+        "formClientWidth": 286,
+        "lifecycleOrder": [
+          "heading",
+          "lifecycle",
+          "responsibility",
+          "actions",
+          "facts",
+          "notes",
+          "lateness-history",
+          "timeline"
+        ]
+      },
+      {
+        "mode": "reduced-motion",
+        "viewport": [
+          390,
+          844
+        ],
+        "documentWidth": 390,
+        "drawerScrollWidth": 388,
+        "drawerClientWidth": 388,
+        "formScrollWidth": 356,
+        "formClientWidth": 356,
+        "lifecycleOrder": [
+          "heading",
+          "lifecycle",
+          "responsibility",
+          "actions",
+          "facts",
+          "notes",
+          "lateness-history",
+          "timeline"
+        ]
+      }
+    ]
+  },
+  "candidate": {
+    "source": "af1af4af183b52a3f0a20c42b5cfb29746d4e811",
+    "matrix": [
+      {
+        "mode": "small-mobile",
+        "viewport": [
+          320,
+          800
+        ],
+        "documentWidth": 320,
+        "drawerScrollWidth": 318,
+        "drawerClientWidth": 318,
+        "formScrollWidth": 286,
+        "formClientWidth": 286,
+        "lifecycleOrder": [
+          "heading",
+          "lifecycle",
+          "responsibility",
+          "actions",
+          "facts",
+          "notes",
+          "lateness-history",
+          "timeline"
+        ]
+      },
+      {
+        "mode": "phone",
+        "viewport": [
+          390,
+          844
+        ],
+        "documentWidth": 390,
+        "drawerScrollWidth": 388,
+        "drawerClientWidth": 388,
+        "formScrollWidth": 356,
+        "formClientWidth": 356,
+        "lifecycleOrder": [
+          "heading",
+          "lifecycle",
+          "responsibility",
+          "actions",
+          "facts",
+          "notes",
+          "lateness-history",
+          "timeline"
+        ]
+      },
+      {
+        "mode": "tablet",
+        "viewport": [
+          768,
+          1024
+        ],
+        "documentWidth": 768,
+        "drawerScrollWidth": 478,
+        "drawerClientWidth": 478,
+        "formScrollWidth": 446,
+        "formClientWidth": 446,
+        "lifecycleOrder": [
+          "heading",
+          "lifecycle",
+          "responsibility",
+          "actions",
+          "facts",
+          "notes",
+          "lateness-history",
+          "timeline"
+        ]
+      },
+      {
+        "mode": "desktop",
+        "viewport": [
+          1440,
+          900
+        ],
+        "documentWidth": 1440,
+        "drawerScrollWidth": 894,
+        "drawerClientWidth": 894,
+        "formScrollWidth": 862,
+        "formClientWidth": 862,
+        "lifecycleOrder": [
+          "heading",
+          "lifecycle",
+          "responsibility",
+          "facts",
+          "actions",
+          "notes",
+          "timeline"
+        ]
+      },
+      {
+        "mode": "text-200",
+        "viewport": [
+          390,
+          844
+        ],
+        "documentWidth": 390,
+        "drawerScrollWidth": 388,
+        "drawerClientWidth": 388,
+        "formScrollWidth": 324,
+        "formClientWidth": 324,
+        "lifecycleOrder": [
+          "heading",
+          "lifecycle",
+          "responsibility",
+          "actions",
+          "facts",
+          "notes",
+          "lateness-history",
+          "timeline"
+        ]
+      },
+      {
+        "mode": "reflow-400-equivalent",
+        "viewport": [
+          320,
+          225
+        ],
+        "documentWidth": 320,
+        "drawerScrollWidth": 318,
+        "drawerClientWidth": 318,
+        "formScrollWidth": 286,
+        "formClientWidth": 286,
+        "lifecycleOrder": [
+          "heading",
+          "lifecycle",
+          "responsibility",
+          "actions",
+          "facts",
+          "notes",
+          "lateness-history",
+          "timeline"
+        ]
+      },
+      {
+        "mode": "reduced-motion",
+        "viewport": [
+          390,
+          844
+        ],
+        "documentWidth": 390,
+        "drawerScrollWidth": 388,
+        "drawerClientWidth": 388,
+        "formScrollWidth": 356,
+        "formClientWidth": 356,
+        "lifecycleOrder": [
+          "heading",
+          "lifecycle",
+          "responsibility",
+          "actions",
+          "facts",
+          "notes",
+          "lateness-history",
+          "timeline"
+        ]
+      }
+    ]
+  }
+}

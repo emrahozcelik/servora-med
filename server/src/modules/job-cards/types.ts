@@ -1,3 +1,4 @@
+import type { JobRecoveryRisk } from './recovery-risk-policy.js';
 import type { UserRole } from '../auth/types.js';
 import type { JobActionLocationComparison } from './location-types.js';
 import type {
@@ -87,6 +88,7 @@ export const JOB_CHANGE_REQUEST_RESOLUTIONS = [
   'LINKED_JOB_CREATED',
   'REJECTED',
   'SUPERSEDED',
+  'ACKNOWLEDGED_ONLY',
 ] as const;
 export type JobChangeRequestResolution = (typeof JOB_CHANGE_REQUEST_RESOLUTIONS)[number];
 
@@ -96,6 +98,7 @@ export const JOB_CHANGE_REQUEST_DECISIONS = [
   'RESCHEDULED',
   'LINKED_JOB_CREATED',
   'REJECTED',
+  'ACKNOWLEDGED_ONLY',
 ] as const;
 export type JobChangeRequestDecision = (typeof JOB_CHANGE_REQUEST_DECISIONS)[number];
 
@@ -236,6 +239,50 @@ export type JobAssignmentOfferView = {
   proposalAcceptedAt: string | null;
 };
 
+/**
+ * RESCUE-004/D2: signed millisecond distances from the same `evaluatedAt` to
+ * each persisted boundary that the enclosing projection already carries.
+ * Positive means time remaining, negative means elapsed, zero is the exact
+ * boundary. `null` means absent, inapplicable, malformed or unsafe. These are
+ * time facts only: no permission, urgency rank or threshold is derived here.
+ */
+export type JobRecoveryTimingDurations = {
+  /**
+   * The visible latest offer's `acceptanceDueAt` while that offer is `OPEN` or
+   * `EXPIRED` (including an `OPEN` offer the read presents as expired). Null
+   * for an answered or withdrawn offer, which has no response deadline left to
+   * count, and for no offer at all.
+   */
+  assignmentResponseDeadlineDeltaMs: number | null;
+  /** Planned start minus `evaluatedAt`; null when the bound is absent/unknown. */
+  scheduledStartDeltaMs: number | null;
+  /** Planned end minus `evaluatedAt`; null for a START_ONLY or unknown bound. */
+  scheduledEndDeltaMs: number | null;
+};
+
+/**
+ * RESCUE-004/D1: server-derived recovery timing facts carried by the job
+ * detail (and every detail-shaped response). Time only: `VALID` never means
+ * "may accept" — permissions, eligibility and occupancy keep their own
+ * authorities.
+ */
+export type JobRecoveryTiming = {
+  /** The single request instant the enclosing detail projection used. */
+  evaluatedAt: string;
+  /**
+   * A visible, pending JOB-012 proposal: `VALID` strictly before its proposed
+   * start, `EXPIRED` at or after it. `NONE` when there is no proposal, it was
+   * already accepted, or the viewer cannot see the answer.
+   */
+  proposalStatus: 'NONE' | 'VALID' | 'EXPIRED';
+  /** Planned start reached at `evaluatedAt` (inclusive), or null if absent. */
+  scheduledStartPassed: boolean | null;
+  /** Planned end reached at `evaluatedAt` (inclusive), or null if absent. */
+  scheduledEndPassed: boolean | null;
+  /** RESCUE-004/D2: signed distances from the same `evaluatedAt`. */
+  durations: JobRecoveryTimingDurations;
+};
+
 /** Latest offer fact carried by the list/board/follow-up projections. */
 export type JobAssignmentOfferSummary = {
   state: JobAssignmentOfferState;
@@ -320,6 +367,40 @@ export type NeedsActionAssignmentOfferItem = {
   assignee: { id: string; name: string | null };
   customer: { id: string; name: string } | null;
   jobPath: string;
+};
+
+/**
+ * RESCUE-004/B: whether an active assignable Staff member is free at the job's
+ * stored customer appointment. Occupancy is the canonical SCH-001 definition
+ * (including the optional Calendar contribution and the RESCUE-004/A released
+ * reservation); the conflicting record itself is never exposed.
+ */
+export const RECOVERY_STAFF_CANDIDATE_AVAILABILITIES = [
+  'AVAILABLE',
+  'CALENDAR_CONFLICT',
+] as const;
+export type RecoveryStaffCandidateAvailability =
+  (typeof RECOVERY_STAFF_CANDIDATE_AVAILABILITIES)[number];
+
+export type RecoveryStaffCandidate = {
+  id: string;
+  name: string;
+  availability: RecoveryStaffCandidateAvailability;
+};
+
+/**
+ * RESCUE-004/B fixed-appointment candidate preview. Preview-only: the existing
+ * version-checked PATCH (or a later recovery command) stays authoritative.
+ */
+export type RecoveryStaffCandidatesResponse = {
+  jobCardId: string;
+  jobVersion: number;
+  scheduledAt: string;
+  scheduledEndsAt: string;
+  items: RecoveryStaffCandidate[];
+  limit: number;
+  offset: number;
+  hasMore: boolean;
 };
 
 /**
@@ -516,6 +597,12 @@ export type AvailableSlotsInput = {
   scheduledAt: string;
   scheduledEndsAt?: string;
   jobCardId?: string | null;
+  /**
+   * Additive preview precondition: when present, the same transaction JobCard
+   * read that supplies the persisted duration must still be at this version.
+   * Only valid together with a non-null `jobCardId`.
+   */
+  expectedJobVersion?: number;
 };
 
 export type AvailableSlot = {
@@ -525,6 +612,12 @@ export type AvailableSlot = {
 
 export type AvailableSlotsResponse = {
   slots: AvailableSlot[];
+  /**
+   * Present only for a request that supplied `expectedJobVersion`: the
+   * server-verified version from the same JobCard read. Legacy responses stay
+   * `{ slots }`.
+   */
+  jobVersion?: number;
 };
 
 export type MeetingDetails = {
@@ -713,6 +806,46 @@ export type CreateChangeRequestReceipt = {
   requestedAt: string;
 };
 
+/**
+ * OVR-5b §4.11 / RESCUE-003/B: the change-request closure carried by a job
+ * patch. `CORRECTED` is evidence-bound: the patch must persist a supported
+ * field change AND the manager must attest in `note` (trimmed 1–2000 code
+ * points) how the correction addressed the open request. `RESCHEDULED` keeps
+ * its optional note.
+ */
+export type PatchChangeRequestResolution =
+  | {
+    changeRequestId: string;
+    resolution: 'RESCHEDULED';
+    note?: string | null;
+  }
+  | {
+    changeRequestId: string;
+    resolution: 'CORRECTED';
+    note: string;
+  };
+
+export type PatchJobCardInput = {
+  expectedVersion: number;
+  title?: string;
+  description?: string | null;
+  customerId?: string;
+  contactId?: string | null;
+  assignedTo?: string;
+  priority?: JobCardPriority;
+  dueDate?: string | null;
+  scheduledAt?: string | null;
+  scheduledEndsAt?: string | null;
+  engagementKind?: JobCardEngagementKind;
+  overrideReason?: string | null;
+  /** JOB-010 release 2b: required when a direct producer opens a passed-start offer. */
+  pastStartAcknowledgement?: PastStartAcknowledgementInput | null;
+  /** OVR-5b §4.5: the reason of an extension that ends open lateness. */
+  deadlineExtensionReason?: string | null;
+  /** OVR-5b §4.11 / RESCUE-003/B: resolve the job's OPEN change request in this same patch. */
+  changeRequestResolution?: PatchChangeRequestResolution | null;
+};
+
 export type ResolveChangeRequestInput = {
   clientActionId: string;
   resolution: JobChangeRequestDecision;
@@ -831,6 +964,15 @@ export type JobCardDetail = Omit<
   /** JOB-010 release 2b: latest offer, an OPEN offer past its deadline is EXPIRED. */
   assignmentOffer: JobAssignmentOfferView | null;
   /**
+   * RESCUE-004/D1: server-derived proposal expiry and appointment time facts,
+   * evaluated at the same request instant as the rest of this detail. An
+   * additive top-level member: previous bundles ignore top-level keys they do
+   * not parse, while `assignmentOffer` / `workflowContext` stay exact.
+   */
+  recoveryTiming: JobRecoveryTiming;
+  /** JOB-015: management-only derived risk; omitted for Staff. */
+  recoveryRisk?: JobRecoveryRisk;
+  /**
    * Slice 2 advisory comparison of the just-completed SUBMIT, present only
    * for explicitly opted-in readers (same reader gate as the SUBMIT
    * capability flag). Absent (undefined) on plain reads and for previous
@@ -890,7 +1032,10 @@ export type JobPermissionSubject = Pick<
    * is outside the acceptance window, so the pre-2b rules apply. Only read when
    * `assignmentWindowEnabled` is passed to the policy.
    */
-  assignmentOffer?: JobAssignmentOfferSummary | null;
+  assignmentOffer?: (JobAssignmentOfferSummary & {
+    /** Result of the locked PostgreSQL comparison at the command's 049 reservation instant. */
+    acceptanceOnTime?: boolean;
+  }) | null;
 };
 
 export const JOB_WORKFLOW_ACTIONS = [
@@ -1331,6 +1476,10 @@ export type JobCardActivityDetails =
       suggestedSolution: JobAssignmentOfferSuggestedSolution | null;
       /** JOB-012: the Staff proposal, under the same reader scope. */
       proposedScheduledAt: string | null;
+    }
+  | {
+      kind: 'CHANGE_REQUEST_RESOLVED';
+      resolution: JobChangeRequestResolution;
     }
   | { kind: 'NONE' };
 

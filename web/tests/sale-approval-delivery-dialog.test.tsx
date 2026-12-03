@@ -808,8 +808,11 @@ describe('SALE-002 S3 approval delivery section', () => {
         linkedDelivery: { id: 'delivery-9', status: 'NEW' },
       });
       await renderCard({ main: completed, sale: completed, standalone: true });
+      // SALE-003.1B: the continuity read fails in this fixture, so the section
+      // shows its own heading and error line with the legacy facts inline.
+      expect(host.querySelector('[data-sale-delivery-section="error"]')?.textContent)
+        .toContain('Teslimat geçmişi yüklenemedi.');
       const panel = host.querySelector('[data-sale-delivery-link]');
-      expect(panel?.textContent).toContain('Bağlı teslimat');
       expect(panel?.querySelector('a[href="/jobs/delivery-9"]')).not.toBeNull();
       expect(panel?.textContent).toContain('Atandı');
     });

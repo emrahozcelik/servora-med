@@ -1,3 +1,4 @@
+import { assertCriticalActionRequestHash, clientActionReused } from '../../db/critical-action.js';
 import { uuidString } from './validation.js';
 import { AppError } from '../../errors/index.js';
 import { isManagementRole } from '../auth/types.js';
@@ -11,6 +12,10 @@ import {
   type SaleApprovalDeliveryInput,
 } from './sale-approval-delivery-input.js';
 import { parseDeliveryQuantity } from './delivery-input.js';
+import {
+  DELIVERY_CHAIN_READ_LIMIT,
+  buildDeliveryContinuity,
+} from './delivery-continuity.js';
 import {
   assertCanCreateForAssignee,
   assertCanCreateFollowUp,
@@ -26,6 +31,7 @@ import {
   assertCanReofferAssignment,
   assertCanAcceptAssignmentProposal,
   assertCanListAssignmentOffersNeedingAction,
+  assertCanListRecoveryStaffCandidates,
   assertCanListUnacceptedPastStart,
   assertCanEdit, assertCanEditDeliveryActualTime,
   assertCanEditMeetingResult,
@@ -58,6 +64,7 @@ import type {
   PersistedFollowUpListItem,
   SubmissionReader,
   AssignmentOfferRecord,
+  AssignmentOfferResponseSnapshot,
 } from './repository.js';
 import {
   deliveryItemCreateRequestHash,
@@ -79,7 +86,6 @@ import {
   expectedSaleVersionRequired,
   isLivePairSource,
   isPairOwnedTogether,
-  isSalePairCommand,
   noCoordinatedPair,
   redirectsSaleCommand,
   salePairAssigneeConflict,
@@ -93,10 +99,18 @@ import {
   assignmentProposedInterval,
   computeAcceptanceDueAt,
   decideAssignmentOfferOpen,
-  isAcceptanceOnTime,
+  deriveRecoveryTiming,
+  effectiveAssignmentOfferState,
   isAssignmentOfferEligible,
   isAssignmentOfferJobType,
+  isAssignmentProposalExpired,
+  nextAssignmentOfferOpenedAt,
 } from './assignment-offer-policy.js';
+import { deriveRecoveryRisk } from './recovery-risk-policy.js';
+import {
+  buildRecoveryEvidence,
+  type RecoveryEvidenceV1,
+} from './intervention-recovery-evidence.js';
 import {
   ACTIVE_JOB_CARD_STATUSES,
   DELIVERY_PURPOSES,
@@ -162,16 +176,18 @@ import {
   type OpenChangeRequestItem,
   type JobChangeRequestDecision,
   type JobChangeRequestReasonCode,
+  type PatchChangeRequestResolution,
+  type PatchJobCardInput,
   type AssignmentOfferDecisionInput,
   type AcceptAssignmentProposalInput,
   type AcceptAssignmentProposalReceipt,
   type JobAssignmentOfferOpenedReason,
   type JobAssignmentOfferState,
-  type JobAssignmentOfferSummary,
   type JobAssignmentOfferUrgentReason,
   type JobAssignmentOfferWithdrawReasonCode,
   type JobAssignmentOfferView,
   type NeedsActionAssignmentOfferItem,
+  type RecoveryStaffCandidatesResponse,
   type UnacceptedPastStartItem,
   type PastStartAcknowledgementInput,
   type ReofferAssignmentInput,
@@ -358,30 +374,13 @@ function unwrapBreach(evaluation: OverdueBreachEvaluation): OverdueIncidentIdent
   return evaluation.kind === 'breached' ? evaluation.identity : null;
 }
 
-type PatchInput = {
-  expectedVersion: number; title?: string; description?: string | null;
-  customerId?: string; contactId?: string | null; assignedTo?: string; priority?: JobCardPriority;
-  dueDate?: string | null; scheduledAt?: string | null;
-  scheduledEndsAt?: string | null;
-  engagementKind?: JobCardEngagementKind;
-  overrideReason?: string | null;
-  /** JOB-010 release 2b: required when a direct producer opens a passed-start offer. */
-  pastStartAcknowledgement?: PastStartAcknowledgementInput | null;
-  /** OVR-5b §4.5: the reason of an extension that ends open lateness. */
-  deadlineExtensionReason?: string | null;
-  /** OVR-5b §4.11: resolve the job's OPEN change request in this same patch. */
-  changeRequestResolution?: ChangeRequestResolutionInput | null;
-};
+type PatchInput = PatchJobCardInput;
 
-/** OVR-5b §4.11: the atomic JOB-010 resolution carried by a deadline patch. */
-type ChangeRequestResolutionInput = {
-  changeRequestId: string;
-  resolution: 'RESCHEDULED';
-  note?: string | null;
-};
+/** OVR-5b §4.11 / RESCUE-003/B: the atomic JOB-010 resolution carried by a job patch. */
+type ChangeRequestResolutionInput = PatchChangeRequestResolution;
 
-/** OVR-5b §4.11: the only resolution a deadline patch may record. */
-const PATCH_CHANGE_REQUEST_RESOLUTIONS = ['RESCHEDULED'] as const;
+/** OVR-5b §4.11 / RESCUE-003/B: the resolutions a job patch may record. */
+const PATCH_CHANGE_REQUEST_RESOLUTIONS = ['RESCHEDULED', 'CORRECTED'] as const;
 
 /** OVR-5b §4.11: the complete nested shape; no other key is accepted. */
 const CHANGE_REQUEST_RESOLUTION_FIELDS: readonly string[] = [
@@ -420,6 +419,7 @@ type RevisionInput = PairLifecycleInput & {
   correctionDueAt?: string | null;
 };
 type CancelInput = LifecycleInput & { cancelReason: string; followUpContinuity?: unknown };
+type PairLifecycleDefinition = LifecycleDefinition & { command: SalePairCommand };
 
 /** §4.2: the resolved coordination of the command being executed. */
 type PairPlan =
@@ -893,9 +893,24 @@ function patchChangeRequestResolution(
   if (note !== undefined && note !== null && typeof note !== 'string') throw fail();
   const trimmedNote = typeof note === 'string' ? note.trim() : null;
   if (trimmedNote !== null && codePointLength(trimmedNote) > 2_000) throw fail();
+  const resolution = record.resolution as (typeof PATCH_CHANGE_REQUEST_RESOLUTIONS)[number];
+  if (resolution === 'CORRECTED') {
+    // RESCUE-003/B: the note is the management attestation of how the
+    // persisted correction addressed the open request, never optional filler.
+    if (trimmedNote === null || trimmedNote === '') {
+      throw changeRequestResolutionError(
+        'Düzeltme kapanışı için düzeltmenin talebi nasıl karşıladığını açıklayan bir not zorunludur.',
+      );
+    }
+    return {
+      changeRequestId: record.changeRequestId as string,
+      resolution,
+      note: trimmedNote,
+    };
+  }
   return {
     changeRequestId: record.changeRequestId as string,
-    resolution: 'RESCHEDULED',
+    resolution,
     note: trimmedNote === null || trimmedNote === '' ? null : trimmedNote,
   };
 }
@@ -1339,6 +1354,13 @@ export class JobCardService {
        * for every other producer, whose error shape is unchanged.
        */
       scheduleField?: string;
+      /**
+       * RESCUE-005/C2: the intervention evidence computed under the JobCard
+       * lock. Only PATCH (reassign/reschedule) and REOFFER pass it; every
+       * other producer leaves it undefined and the activity metadata keeps
+       * exactly the four keys it always had.
+       */
+      recovery?: RecoveryEvidenceV1 | null;
     },
   ): Promise<{ offer: AssignmentOfferRecord; realtimeEvents: RealtimeEventRecord[] } | null> {
     if (!this.assignmentWindowEnabled()) return null;
@@ -1347,8 +1369,18 @@ export class JobCardService {
     if (scheduledAt === null) return null;
     const scheduledEndsAt = input.job.scheduledEndsAt
       ?? canonicalScheduledEnd(input.job.type, scheduledAt);
+    // RESCUE-004/A ordering: the canonical latest is read under the caller's
+    // JobCard lock, and the new offer records `max(requestTime, latest + 1 ms)`
+    // so a tied or regressed request clock cannot leave the fresh OPEN offer
+    // ranked below the DECLINED/RELEASED answer it re-acquires.
+    const latestOffer = await tx.getLatestAssignmentOffer(
+      input.actor.organizationId, input.job.id,
+    );
+    const openedAt = nextAssignmentOfferOpenedAt(
+      input.requestTime, latestOffer?.openedAt ?? null,
+    );
     const decision = decideAssignmentOfferOpen({
-      openedAt: input.requestTime,
+      openedAt,
       scheduledAt: new Date(scheduledAt),
       scheduledEndsAt: scheduledEndsAt === null ? null : new Date(scheduledEndsAt),
       direct: input.direct,
@@ -1378,7 +1410,7 @@ export class JobCardService {
       organizationId: input.actor.organizationId,
       jobCardId: input.job.id,
       assigneeUserId: input.job.assignedTo,
-      openedAt: input.requestTime,
+      openedAt,
       openedReason: input.openedReason,
       openedBy: input.actor.id,
       assignmentHistoryId: null,
@@ -1388,7 +1420,8 @@ export class JobCardService {
       ackText: acknowledgement?.text ?? null,
       closeImmediately: decision.kind === 'planned-window-passed'
         ? {
-          closedAt: input.requestTime,
+          // The close instant cannot precede the (possibly bumped) open.
+          closedAt: openedAt,
           closedBy: input.actor.id,
           closeReason: 'PLANNED_WINDOW_PASSED',
         }
@@ -1405,6 +1438,9 @@ export class JobCardService {
         openedReason: input.openedReason,
         acceptanceDueAt: decision.acceptanceDueAt.toISOString(),
         urgentReason: decision.urgentReason,
+        // RESCUE-005/C2: present only when a caller computed evidence; the
+        // routine producers never send the key at all.
+        ...(input.recovery != null ? { recovery: input.recovery } : {}),
       },
     });
     realtimeEvents.push(...await this.appendRealtimeForActivity(tx, {
@@ -1505,7 +1541,7 @@ export class JobCardService {
     job: JobCard,
     command: LifecycleCommand,
     requestTime: Date,
-  ): Promise<AssignmentOfferRecord | null> {
+  ): Promise<AssignmentOfferResponseSnapshot | null> {
     if (!this.assignmentWindowEnabled()) return null;
     if (command !== 'ACCEPT_ASSIGNMENT' && command !== 'DECLINE_ASSIGNMENT'
       && command !== 'RELEASE_ASSIGNMENT') return null;
@@ -1513,7 +1549,7 @@ export class JobCardService {
     // the offer check only narrows a request the actor was otherwise allowed
     // to make.
     if (actor.role !== 'STAFF' || actor.id !== job.assignedTo) return null;
-    const offer = await tx.getLatestAssignmentOffer(actor.organizationId, job.id);
+    const offer = await tx.getLatestAssignmentOfferForResponse(actor.organizationId, job.id, requestTime);
     if (offer === null) {
       if (command === 'ACCEPT_ASSIGNMENT') return null;
       throw new AppError(
@@ -1532,8 +1568,7 @@ export class JobCardService {
     }
     // JOB-010 §4: the canonical 049 reservation instant compared with the
     // deadline; a late answer writes nothing whether or not the worker ran.
-    if (command !== 'RELEASE_ASSIGNMENT'
-      && !isAcceptanceOnTime(requestTime, offer.acceptanceDueAt)) {
+    if (command !== 'RELEASE_ASSIGNMENT' && !offer.acceptanceOnTime) {
       throw new AppError(
         'ACCEPTANCE_WINDOW_CLOSED',
         409,
@@ -1543,19 +1578,64 @@ export class JobCardService {
     return offer;
   }
 
+  /**
+   * RESCUE-004/A: with the assignment window off, a legacy ACCEPT/START must
+   * not silently reclaim a planned slot this Staff member already released.
+   * When the newest offer for the current assignee is `DECLINED`/`RELEASED`,
+   * the same user-first lock and occupancy reader every scheduling write uses
+   * must prove the interval is still free (this job excluded); a conflict
+   * writes nothing. Jobs without such an answer keep the release 2a rules.
+   *
+   * The branch mirrors the release predicate exactly: a row without a real
+   * positive persisted interval (legacy START_ONLY: start, no end) never
+   * occupied Staff time, so it has no released capacity to re-check. Such
+   * rows keep the pre-RESCUE-004 lifecycle, including the existing START
+   * interval validation.
+   */
+  private async assertLegacyReleasedReclaimAvailable(
+    tx: JobCardTransaction,
+    organizationId: string,
+    job: JobCard,
+  ) {
+    if (this.assignmentWindowEnabled()) return;
+    if (job.status !== 'NEW' && job.status !== 'ACCEPTED') return;
+    if (!isAssignmentOfferJobType(job.type)
+      || job.scheduledAt === null
+      || job.scheduledEndsAt === null) {
+      return;
+    }
+    if (!hasValidPlannedInterval(job.type, job.scheduledAt, job.scheduledEndsAt)) return;
+    const latest = await tx.getLatestAssignmentOffer(organizationId, job.id);
+    if (latest === null
+      || latest.assigneeUserId !== job.assignedTo
+      || (latest.state !== 'DECLINED' && latest.state !== 'RELEASED')) {
+      return;
+    }
+    await tx.assertCalendarAvailability({
+      organizationId,
+      jobCardId: job.id,
+      assignedUserId: job.assignedTo,
+      startsAt: job.scheduledAt,
+      endsAt: job.scheduledEndsAt,
+      includeCalendarEvents: this.calendar.enabled,
+    });
+  }
+
   /** The offer summary `allowedCommands` reads, or null outside the window. */
   private assignmentOfferSummary(
     offer: {
       state: JobAssignmentOfferState;
       acceptanceDueAt: Date;
       assigneeUserId: string;
+      acceptanceOnTime?: boolean;
     } | null | undefined,
-  ): JobAssignmentOfferSummary | null {
+  ): NonNullable<JobPermissionSubject['assignmentOffer']> | null {
     if (offer === null || offer === undefined) return null;
     return {
       state: offer.state,
       acceptanceDueAt: offer.acceptanceDueAt.toISOString(),
       assigneeUserId: offer.assigneeUserId,
+      acceptanceOnTime: offer.acceptanceOnTime,
     };
   }
 
@@ -1587,7 +1667,7 @@ export class JobCardService {
   ): JobAssignmentOfferView | null {
     if (offer === null || offer === undefined) return null;
     const expired = offer.state === 'OPEN'
-      && evaluatedAt.valueOf() >= offer.acceptanceDueAt.valueOf();
+      && effectiveAssignmentOfferState(offer.state, offer.acceptanceDueAt, evaluatedAt) === 'EXPIRED';
     // JOB-012 item 5 / JOB-013 item 5: the proposal and the typed suggestion
     // are private to management and the Staff member who answered this offer.
     // After a reassignment the previous answer's offer can still be the latest
@@ -3572,6 +3652,33 @@ export class JobCardService {
     return detail;
   }
 
+  /**
+   * SALE-003.1B §5.2: the read-only delivery continuity view of one sale. The
+   * slice B flag is hard-wired off, so the response never offers an action.
+   * The attempt chain read bound is technical (§3 P3-01), not a product rule.
+   */
+  async getSaleDeliveryContinuity(actor: JobCardActor, saleId: string) {
+    if (!this.repository.readSaleDeliveryContinuity) {
+      throw new Error('Sale delivery continuity reader unavailable');
+    }
+    const snapshot = await this.repository.readSaleDeliveryContinuity(
+      actor, uuidString(saleId, 'jobCardId'),
+    );
+    if (!snapshot) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+    if (snapshot.attempts.length > DELIVERY_CHAIN_READ_LIMIT) {
+      throw new AppError(
+        'DELIVERY_CHAIN_LIMIT', 409,
+        'Teslim denemesi zinciri okunabilir sınırı aşıyor.',
+      );
+    }
+    return buildDeliveryContinuity({
+      sale: snapshot.sale,
+      attempts: snapshot.attempts,
+      actor,
+      attemptsEnabled: false,
+    });
+  }
+
   async assertSaleCapability(actor: JobCardActor, jobCardId: string, enabled: boolean) {
     const job = await this.repository.findJobCard(actor.organizationId, uuidString(jobCardId, 'jobCardId'));
     if (!job || (job.type === 'SALE' && (!enabled || (actor.role === 'STAFF' && job.assignedTo !== actor.id)))) {
@@ -3810,7 +3917,17 @@ export class JobCardService {
     const changeRequestResolution = patchChangeRequestResolution(input);
     delete fields.deadlineExtensionReason;
     delete fields.changeRequestResolution;
-    if (Object.keys(fields).length === 0 || (fields.title !== undefined && !fields.title.trim()) ||
+    if (Object.keys(fields).length === 0) {
+      if (changeRequestResolution !== null) {
+        throw changeRequestResolutionError(
+          changeRequestResolution.resolution === 'RESCHEDULED'
+            ? 'Değişiklik talebi yalnızca zaman planı değişen bir güncellemeyle sonuçlandırılabilir.'
+            : 'Değişiklik talebi yalnızca iş bilgilerinde gerçek bir değişiklik yapan güncellemeyle sonuçlandırılabilir.',
+        );
+      }
+      throw new AppError('VALIDATION_ERROR', 400, 'JobCard güncelleme bilgileri geçersiz.');
+    }
+    if ((fields.title !== undefined && !fields.title.trim()) ||
       (fields.priority !== undefined && !JOB_CARD_PRIORITIES.includes(fields.priority))) {
       throw new AppError('VALIDATION_ERROR', 400, 'JobCard güncelleme bilgileri geçersiz.');
     }
@@ -4092,18 +4209,58 @@ export class JobCardService {
         || nextScheduledEndsAt !== (job.scheduledEndsAt ?? null);
       scheduleRevisionChanged = scheduleChanged || dueDateChanged;
       const management = isManagementRole(actor.role);
-      // OVR-5b §4.11: only management may resolve the Staff request, and only
-      // a patch that really appends a schedule revision. Nothing is written.
+      // RESCUE-003/B: a PATCH `CORRECTED` closure must be bound to the locked
+      // request's reason code and actual persisted evidence. Only reason
+      // `OTHER` has a supported correction in the recovery form: a real
+      // description change, or a permitted SALES_MEETING customer or
+      // engagement-kind change. Title, priority, schedule, assignee and
+      // contact edits are never sufficient evidence; every other reason stays
+      // open (neutral acknowledgement has its own command).
+      const correctedEvidence =
+        (fields.description !== undefined && fields.description !== (job.description ?? null))
+        || (job.type === 'SALES_MEETING'
+          && ((fields.customerId !== undefined && fields.customerId !== (job.customerId ?? null))
+            || (fields.engagementKind !== undefined
+              && fields.engagementKind !== (job.engagementKind ?? null))));
+      // OVR-5b §4.11 / RESCUE-003/B: only management may resolve the Staff request.
+      // RESCHEDULED requires a schedule revision; CORRECTED requires the OPEN
+      // request's reason plus supporting persisted evidence and a management
+      // attestation note. Nothing is written on failure.
       if (changeRequestResolution !== null) {
         if (!management) {
           throw changeRequestResolutionError(
             'Değişiklik talebini yalnızca yönetim sonuçlandırabilir.',
           );
         }
-        if (!scheduleRevisionChanged) {
+        if (changeRequestResolution.resolution === 'RESCHEDULED' && !scheduleRevisionChanged) {
           throw changeRequestResolutionError(
             'Değişiklik talebi yalnızca zaman planı değişen bir güncellemeyle sonuçlandırılabilir.',
           );
+        }
+        if (changeRequestResolution.resolution === 'CORRECTED') {
+          const request = await transaction.getChangeRequestForUpdate(
+            actor.organizationId, jobCardId, changeRequestResolution.changeRequestId,
+          );
+          if (!request) {
+            throw new AppError('CHANGE_REQUEST_NOT_FOUND', 404, 'Öneri bulunamadı.');
+          }
+          if (request.state !== 'OPEN') {
+            throw new AppError(
+              'CHANGE_REQUEST_NOT_OPEN',
+              409,
+              'Bu öneri zaten sonuçlandırılmış.',
+            );
+          }
+          if (request.reasonCode !== 'OTHER') {
+            throw changeRequestResolutionError(
+              'Bu talep nedeni için iş bilgileri düzeltmesiyle kapatma desteklenmiyor; talebi açık bırakın veya kayda alarak kapatın.',
+            );
+          }
+          if (!correctedEvidence) {
+            throw changeRequestResolutionError(
+              'Düzeltme yalnızca açıklama veya uygun satış görüşmesi müşteri/tür değişikliğiyle kapatılabilir.',
+            );
+          }
         }
       }
       // JOB-010 §4 (Q9, P1-B): for a job in the window in NEW or ACCEPTED,
@@ -4193,6 +4350,22 @@ export class JobCardService {
           includeCalendarEvents: this.calendar.enabled,
         });
       }
+
+      // RESCUE-005/C2 §4: the recovery snapshot is read after every
+      // validation and BEFORE the first mutation, at the command's own clock.
+      // Only a management reassign/reschedule of an offer-type job can open a
+      // new offer, so a rejected or routine patch never pays for the read.
+      // The request is still OPEN here; it is closed later in this same
+      // transaction with `resolved_at = requestTime`, which is exactly the
+      // `observedAt` the evidence records.
+      const recoverySnapshot = this.assignmentWindowEnabled() && management
+        && isAssignmentOfferJobType(job.type) && (assigneeChanged || scheduleChanged)
+        ? await transaction.getRecoverySnapshot({
+          organizationId: actor.organizationId,
+          jobCardId,
+          requestTime,
+        })
+        : null;
 
       // OVR-2: read eligibility BEFORE the row update below: the update
       // itself may void the acceptance (management edit returns NEW), while
@@ -4485,6 +4658,21 @@ export class JobCardService {
           requestTime,
           direct: true,
           acknowledgement: pastStartAcknowledgement,
+          // RESCUE-005/C2: the pre-mutation snapshot plus the request this
+          // same transaction is closing. When the resolution targets a
+          // different request the open one stays CONTEXT, exactly as the
+          // snapshot observed it.
+          recovery: recoverySnapshot === null
+            ? null
+            : buildRecoveryEvidence(
+              recoverySnapshot,
+              changeRequestResolution === null
+                ? null
+                : {
+                  id: changeRequestResolution.changeRequestId,
+                  resolution: changeRequestResolution.resolution,
+                },
+            ),
         });
         if (assignmentOffer) realtimeEvents.push(...assignmentOffer.realtimeEvents);
       }
@@ -4550,6 +4738,7 @@ export class JobCardService {
   async addDeliveryItem(actor: JobCardActor, jobCardId: string, input: AddDeliveryInput) {
     assertKnownFields(input, ['clientActionId', ...DELIVERY_FIELDS]);
     if (!input.clientActionId.trim()) throw new AppError('VALIDATION_ERROR', 400, 'clientActionId zorunludur.');
+    const requestTime = this.now();
     const result = await this.repository.executeCriticalAction(
       { organizationId: actor.organizationId, userId: actor.id, clientActionId: input.clientActionId, operationKey: 'DELIVERY_ITEM_CREATE',
         requestHash: deliveryItemCreateRequestHash(jobCardId, input) },
@@ -4582,6 +4771,15 @@ export class JobCardService {
             quantity: item.quantity,
             deliveredAt: item.deliveredAt === null ? null : item.deliveredAt.toISOString(),
           } });
+        // SALE-003.1A §3: a written delivery time is physical delivery evidence.
+        // Same transaction as the item and its activity; write-once.
+        if (item.deliveredAt !== null) {
+          await tx.markDeliveryEvidence({
+            organizationId: actor.organizationId, jobCardId,
+            evidence: 'DECLARED', source: 'ITEM_DELIVERED',
+            occurredAt: requestTime, recordedAt: requestTime,
+          });
+        }
         return { response: { item, jobCardVersion: updated.version }, realtimeEvents: [] };
       });
     if (result.kind === 'processing') throw new AppError('ACTION_IN_PROGRESS', 409, 'Aynı işlem halen devam ediyor.');
@@ -4591,6 +4789,7 @@ export class JobCardService {
 
   async patchDeliveryItem(actor: JobCardActor, jobCardId: string, itemId: string, input: PatchDeliveryInput) {
     assertKnownFields(input, DELIVERY_FIELDS);
+    const requestTime = this.now();
     return this.repository.executeTransaction(async (tx) => {
       const job = await tx.getJobForUpdate(actor.organizationId, jobCardId);
       if (!job) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
@@ -4650,6 +4849,15 @@ export class JobCardService {
           itemId, quantity: item.quantity, deliveryPurpose: item.deliveryPurpose,
           deliveredAt: item.deliveredAt === null ? null : item.deliveredAt.toISOString(),
         } });
+      // SALE-003.1A §3: the resulting item carries a delivery time. Clearing it
+      // never reverses an already written marker (the marker is one-way).
+      if (item.deliveredAt !== null) {
+        await tx.markDeliveryEvidence({
+          organizationId: actor.organizationId, jobCardId,
+          evidence: 'DECLARED', source: 'ITEM_DELIVERED',
+          occurredAt: requestTime, recordedAt: requestTime,
+        });
+      }
       return { item, jobCardVersion: updated.version };
     });
   }
@@ -5411,7 +5619,9 @@ export class JobCardService {
     const note = input.note === undefined || input.note === null
       ? null
       : optionalBoundedString(input.note, 'note', 2_000);
-    if (resolution === 'REJECTED' && note === null) throw validation('note');
+    if ((resolution === 'REJECTED' || resolution === 'ACKNOWLEDGED_ONLY') && note === null) {
+      throw validation('note');
+    }
     const linkedJobCardId = input.linkedJobCardId === undefined
       || input.linkedJobCardId === null
       ? null
@@ -5557,7 +5767,14 @@ export class JobCardService {
         await this.lockUsersInOrder(tx, actor.organizationId, [snapshot.assignedTo]);
         const job = await tx.getJobForUpdate(actor.organizationId, jobCardId);
         if (!job) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
-        if (job.version !== input.expectedVersion) {
+        // The User row locked above is the snapshot assignee. A reassignment
+        // that committed while this request waited on that lock (or on the
+        // JobCard row) moves the offer target to a Staff member whose User lock
+        // this transaction does not hold, so every occupancy/offer write below
+        // would run outside the SCH-001 users-first contract. Fail closed like
+        // grantEarlyStartAuthorization: only the observed assignee may be
+        // re-offered to.
+        if (job.version !== input.expectedVersion || job.assignedTo !== snapshot.assignedTo) {
           throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
         }
         if (job.status !== 'NEW'
@@ -5571,14 +5788,56 @@ export class JobCardService {
         }
         const realtimeEvents: RealtimeEventRecord[] = [];
         const latest = await tx.getLatestAssignmentOffer(actor.organizationId, jobCardId);
+        // RESCUE-005/C2 §4: the snapshot is read before the on-time guard, with
+        // the command's existing clock. It is a pure read: a rejected request
+        // writes nothing.
+        const recoverySnapshot = await tx.getRecoverySnapshot({
+          organizationId: actor.organizationId,
+          jobCardId,
+          requestTime,
+        });
+        // 11 §2: the "live, on-time OPEN offer" rejection uses the snapshot's
+        // SQL microsecond comparison (`answerable`), so a sub-millisecond
+        // deadline cannot let this command expire an offer the queue still
+        // shows as answerable. Established JOB-010 precedence is unchanged: the
+        // rejection happens before any occupancy check, even when stale or
+        // historical rows overlap the interval. Nothing below (including the
+        // calendar read) runs.
+        const snapshotLatest = recoverySnapshot.latestOffer;
+        const snapshotMatchesLatest = latest !== null
+          && snapshotLatest !== null
+          && snapshotLatest.id === latest.id;
+        if (latest !== null && latest.state === 'OPEN'
+          && (!snapshotMatchesLatest || snapshotLatest.answerable)) {
+          throw new AppError(
+            'ASSIGNMENT_OFFER_ALREADY_OPEN',
+            409,
+            'Bu iş için hâlâ yanıtlanmayı bekleyen bir atama teklifi var.',
+          );
+        }
+        // A re-offer never resolves a request, so an open request can only
+        // ever be CONTEXT, and the on-time OPEN guard above means the latest
+        // offer is never a chain predecessor here.
+        // RESCUE-004/A: a re-offer makes the reservation active again (the
+        // newest offer stops being DECLINED/RELEASED). Under the same
+        // user-first lock every scheduling writer takes, prove the original
+        // interval is still free without counting this job; a conflict writes
+        // nothing, including the overdue-offer close below. Only a row with a
+        // real positive persisted interval released capacity; a legacy
+        // START_ONLY row (start, no end) has no stored interval to acquire and
+        // keeps its existing canonical-end offer policy.
+        if (job.scheduledEndsAt !== null
+          && hasValidPlannedInterval(job.type, job.scheduledAt, job.scheduledEndsAt)) {
+          await tx.assertCalendarAvailability({
+            organizationId: actor.organizationId,
+            jobCardId,
+            assignedUserId: job.assignedTo,
+            startsAt: job.scheduledAt,
+            endsAt: job.scheduledEndsAt,
+            includeCalendarEvents: this.calendar.enabled,
+          });
+        }
         if (latest !== null && latest.state === 'OPEN') {
-          if (isAcceptanceOnTime(requestTime, latest.acceptanceDueAt)) {
-            throw new AppError(
-              'ASSIGNMENT_OFFER_ALREADY_OPEN',
-              409,
-              'Bu iş için hâlâ yanıtlanmayı bekleyen bir atama teklifi var.',
-            );
-          }
           const expired = await tx.closeAssignmentOffer({
             organizationId: actor.organizationId,
             jobCardId,
@@ -5630,6 +5889,7 @@ export class JobCardService {
           requestTime,
           direct: true,
           acknowledgement,
+          recovery: buildRecoveryEvidence(recoverySnapshot, null),
         });
         if (opened === null) {
           throw new AppError(
@@ -5740,8 +6000,25 @@ export class JobCardService {
         if (!proposer || proposer.role !== 'STAFF' || !proposer.isActive) {
           throw notAvailable();
         }
+        // RESCUE-005/C PRE-1 + 11 §3: one offer-ordering instant for the
+        // confirmation, read under the JobCard lock like every other offer
+        // opener. It equals `requestTime` unless the clock tied or regressed
+        // against the answered offer, so the new ACCEPTED offer is always the
+        // canonical latest. 11 §3 adds the staff answer as a floor: the
+        // ordering instant may never precede `answeredOffer.closed_at`, or C1
+        // history would show the proposal accepted before it was answered. The
+        // answered offer's `proposal_accepted_at` and the new offer's
+        // `opened_at` share it, which keeps the C1 verified successor link
+        // (`s.opened_at = p.proposal_accepted_at`). The job's own business
+        // instants below (accepted_at, schedule revision, early-start void,
+        // proposal expiry) stay on `requestTime`.
+        const answeredNotBefore = latest.closedAt !== null
+          && latest.closedAt.valueOf() > requestTime.valueOf()
+          ? latest.closedAt
+          : requestTime;
+        const acceptedAt = nextAssignmentOfferOpenedAt(answeredNotBefore, latest.openedAt);
         const proposedScheduledAt = latest.proposedScheduledAt.toISOString();
-        if (Date.parse(proposedScheduledAt) <= requestTime.valueOf()) {
+        if (isAssignmentProposalExpired(proposedScheduledAt, requestTime)) {
           throw new AppError(
             'ASSIGNMENT_PROPOSAL_EXPIRED',
             409,
@@ -5830,7 +6107,7 @@ export class JobCardService {
           organizationId: actor.organizationId,
           jobCardId,
           offerId: latest.id,
-          proposalAcceptedAt: requestTime,
+          proposalAcceptedAt: acceptedAt,
           proposalAcceptedBy: actor.id,
         });
         if (!confirmed) throw notAvailable();
@@ -5841,17 +6118,17 @@ export class JobCardService {
           organizationId: actor.organizationId,
           jobCardId,
           assigneeUserId: job.assignedTo,
-          openedAt: requestTime,
+          openedAt: acceptedAt,
           openedReason: 'PROPOSAL_ACCEPTED',
           openedBy: actor.id,
           assignmentHistoryId: null,
-          acceptanceDueAt: computeAcceptanceDueAt(requestTime, interval.startsAt),
+          acceptanceDueAt: computeAcceptanceDueAt(acceptedAt, interval.startsAt),
           urgentReason: null,
           ackCode: null,
           ackText: null,
           closeImmediately: {
             state: 'ACCEPTED',
-            closedAt: requestTime,
+            closedAt: acceptedAt,
             closedBy: job.assignedTo,
             closeReason: null,
           },
@@ -5944,6 +6221,59 @@ export class JobCardService {
       total: result.total,
       limit: page.limit,
       offset: page.offset,
+    };
+  }
+
+  /**
+   * RESCUE-004/B: management preview of Staff who could take the job's stored
+   * customer appointment. Read-only and preview-only — the version-checked
+   * PATCH (or a later recovery command) remains authoritative. Only a
+   * pre-start (`NEW` / `ACCEPTED`) planned on-site card with a positive stored
+   * interval can be reassigned at that same appointment; anything else is
+   * `409 JOB_NOT_EDITABLE`. Availability comes from the canonical occupancy
+   * reader with the optional Calendar contribution and the RESCUE-004/A
+   * released reservation. The current assignee is never a candidate.
+   */
+  async listRecoveryStaffCandidates(
+    actor: JobCardActor,
+    jobCardId: string,
+    page: PageQuery,
+  ): Promise<RecoveryStaffCandidatesResponse> {
+    assertCanListRecoveryStaffCandidates(actor);
+    const job = await this.repository.findJobCard(actor.organizationId, jobCardId);
+    if (!job) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+    const scheduledAt = job.scheduledAt;
+    const scheduledEndsAt = job.scheduledEndsAt;
+    if (!isOnSiteJobType(job.type)
+      || (job.status !== 'NEW' && job.status !== 'ACCEPTED')
+      || scheduledAt === null
+      || scheduledEndsAt === null
+      || !hasValidPlannedInterval(job.type, scheduledAt, scheduledEndsAt)) {
+      throw new AppError(
+        'JOB_NOT_EDITABLE',
+        409,
+        'Bu iş için sabit randevulu personel adayları listelenemez.',
+      );
+    }
+    const candidates = await this.repository.listRecoveryStaffCandidates({
+      organizationId: actor.organizationId,
+      excludeUserId: job.assignedTo,
+      startsAt: scheduledAt,
+      endsAt: scheduledEndsAt,
+      excludeJobCardId: job.id,
+      includeCalendarEvents: this.calendar.enabled,
+      limit: page.limit,
+      offset: page.offset,
+    });
+    return {
+      jobCardId: job.id,
+      jobVersion: job.version,
+      scheduledAt,
+      scheduledEndsAt,
+      items: candidates.items,
+      limit: page.limit,
+      offset: page.offset,
+      hasMore: candidates.hasMore,
     };
   }
 
@@ -6213,89 +6543,25 @@ export class JobCardService {
     presentation?: { includeSubmitLocationCapability?: boolean },
   ) {
     const lifecycleInput = this.lifecycleInput(input);
-    const definition: LifecycleDefinition = {
+    const definition: PairLifecycleDefinition = {
       command: 'SUBMIT_FOR_APPROVAL', operationKey: 'JOB_SUBMIT_FOR_APPROVAL',
       target: 'WAITING_APPROVAL', event: 'JOB_SUBMITTED_FOR_APPROVAL',
       note: requireSubmissionNote(input.note), revisionReason: null, cancelReason: null,
       noteContext: 'SUBMIT_FOR_APPROVAL',
       followUpProposal: input.followUpProposal,
     };
-    const plan = await this.resolvePairPlan(
-      actor, jobCardId, definition.command, input.expectedSaleVersion,
-      lifecycleInput.clientActionId,
+    const capture = this.geolocation.enabled && actor.role === 'STAFF'
+      && input.locationCapture !== undefined
+      ? parseActionLocationCapture(input.locationCapture)
+      : undefined;
+    return this.runPairCapableLifecycle(
+      actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion, presentation, capture,
     );
-    if (plan.kind === 'pair') {
-      // SALE-002 §4.3: the pair submission is one transaction. The advisory
-      // SUBMIT location is resolved before the reservation (never under the
-      // JobCard lock); it is recorded on the visit only, and the request hash
-      // covers its normalized core, so the resolution itself is not identity.
-      const capture = this.geolocation.enabled && actor.role === 'STAFF'
-        && input.locationCapture !== undefined
-        ? parseActionLocationCapture(input.locationCapture)
-        : null;
-      const actionLocation = capture === null ? undefined : {
-        action: 'JOB_SUBMITTED_FOR_APPROVAL' as const,
-        capture: await this.resolveActionLocation({
-          organizationId: actor.organizationId,
-          actorUserId: actor.id,
-          capture,
-          correlationId: lifecycleInput.clientActionId,
-          softInfrastructureFailure: true,
-        }),
-      };
-      return this.runPairLifecycle(
-        actor, plan, lifecycleInput, definition, presentation, actionLocation,
-      );
-    }
-    // Slice 1: the SUBMIT location is advisory/soft. Unlike START, an omitted
-    // or unavailable capture never blocks the transition; only a malformed
-    // supplied envelope is a validation error. When action-scoped
-    // geolocation is disabled (or the actor is not Staff) any supplied
-    // capture is discarded before parsing, exactly like the START path.
-    if (!this.geolocation.enabled || actor.role !== 'STAFF') {
-      return this.runLifecycle(actor, jobCardId, lifecycleInput, definition, undefined, undefined, presentation);
-    }
-    if (input.locationCapture === undefined) {
-      return this.runLifecycle(actor, jobCardId, lifecycleInput, definition, undefined, undefined, presentation);
-    }
-    const capture: ActionLocationCapture = parseActionLocationCapture(input.locationCapture);
-    const claim = this.intentClaim(actor, jobCardId, lifecycleInput.clientActionId, definition, lifecycleInput, capture);
-    const completed = await this.repository.findCompletedLifecycleIntent<unknown>(claim);
-    if (completed) {
-      const receipt = decodeJobCardMutationReceipt(completed);
-      return this.presentLifecycleReceipt(actor, receipt, presentation);
-    }
-    // Reserve BEFORE the provider call so geocoder latency never holds the
-    // JobCard lock; the claim hash covers only the pre-provider capture
-    // core, which the normalizer keeps stable across provider resolution.
-    const reserved = await this.repository.reserveLifecycleIntent<JobCardMutationReceipt>(
-      claim,
-      { jobCardId, ttlMs: this.intentTtlMs(),
-        preflight: async (tx, jobs, reservedAt) => this.assertLifecycleReservation(
-          tx, actor, jobs.get(jobCardId)!, definition, reservedAt,
-        ),
-      },
-    );
-    if (reserved.kind === 'replay') {
-      const receipt = decodeJobCardMutationReceipt(reserved.response);
-      return this.presentLifecycleReceipt(actor, receipt, presentation);
-    }
-    const resolvedCapture = await this.resolveActionLocation({
-      organizationId: actor.organizationId,
-      actorUserId: actor.id,
-      capture,
-      correlationId: lifecycleInput.clientActionId,
-      softInfrastructureFailure: true,
-    });
-    return this.runLifecycle(actor, jobCardId, lifecycleInput, definition, { action: 'JOB_SUBMITTED_FOR_APPROVAL', capture: resolvedCapture }, {
-      claim,
-      reservation: reserved.reservation,
-    }, presentation);
   }
 
   async approve(actor: JobCardActor, jobCardId: string, input: ApproveInput) {
     const lifecycleInput = this.lifecycleInput(input);
-    const definition: LifecycleDefinition = {
+    const definition: PairLifecycleDefinition = {
       command: 'APPROVE', operationKey: 'JOB_APPROVE', target: 'COMPLETED', event: 'JOB_APPROVED',
       note: optionalLifecycleNote(input.note), revisionReason: null, cancelReason: null,
       noteContext: 'APPROVE',
@@ -6306,78 +6572,42 @@ export class JobCardService {
         ? {}
         : { saleDelivery: parseSaleApprovalDelivery(input.delivery) }),
     };
-    const plan = await this.resolvePairPlan(
-      actor, jobCardId, definition.command, input.expectedSaleVersion,
-      lifecycleInput.clientActionId,
-    );
-    // §5.1: `delivery` completes a SALE. Anything but a sale or a coordinated
-    // pair is a 400 and the approval is not executed. A card's type never
-    // changes, so this early rejection can never hide a replay; the pair's
-    // sale status is proven under the locks (assertPairPolicy).
-    if (definition.saleDelivery !== undefined && plan.kind === 'single'
-      && plan.cardType !== 'SALE') {
-      throw saleApprovalDeliveryNotAllowed();
-    }
-    if (plan.kind === 'pair') {
-      return this.runPairLifecycle(actor, plan, lifecycleInput, definition);
-    }
-    return this.runLifecycle(actor, jobCardId, lifecycleInput, definition);
+    return this.runPairCapableLifecycle(actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion);
   }
 
   async requestRevision(actor: JobCardActor, jobCardId: string, input: RevisionInput) {
     // OVR-5b §3.1: syntax first, before the intent claim and the hash.
     const correctionDueAt = revisionCorrectionDueAt(input);
     const lifecycleInput = this.lifecycleInput(input);
-    const definition: LifecycleDefinition = {
+    const definition: PairLifecycleDefinition = {
       command: 'REQUEST_REVISION', operationKey: 'JOB_REQUEST_REVISION', target: 'REVISION_REQUESTED',
       event: 'JOB_REVISION_REQUESTED', note: null,
       revisionReason: lifecycleReason(input.revisionReason, 'revisionReason'), cancelReason: null,
       noteContext: 'REQUEST_REVISION',
       ...(correctionDueAt === undefined ? {} : { correctionDueAt }),
     };
-    const plan = await this.resolvePairPlan(
-      actor, jobCardId, definition.command, input.expectedSaleVersion,
-      lifecycleInput.clientActionId,
-    );
-    if (plan.kind === 'pair') {
-      return this.runPairLifecycle(actor, plan, lifecycleInput, definition);
-    }
-    return this.runLifecycle(actor, jobCardId, lifecycleInput, definition);
+    return this.runPairCapableLifecycle(actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion);
   }
 
   async withdrawFromApproval(actor: JobCardActor, jobCardId: string, input: PairLifecycleInput) {
     const lifecycleInput = this.lifecycleInput(input);
-    const definition: LifecycleDefinition = {
+    const definition: PairLifecycleDefinition = {
       command: 'WITHDRAW_FROM_APPROVAL', operationKey: 'JOB_WITHDRAW_FROM_APPROVAL',
       target: 'IN_PROGRESS', event: 'JOB_APPROVAL_WITHDRAWN',
       note: null, revisionReason: null, cancelReason: null,
       noteContext: null,
     };
-    const plan = await this.resolvePairPlan(
-      actor, jobCardId, definition.command, input.expectedSaleVersion,
-      lifecycleInput.clientActionId,
-    );
-    if (plan.kind === 'pair') {
-      return this.runPairLifecycle(actor, plan, lifecycleInput, definition);
-    }
-    return this.runLifecycle(actor, jobCardId, lifecycleInput, definition);
+    return this.runPairCapableLifecycle(actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion);
   }
 
   async resume(actor: JobCardActor, jobCardId: string, input: PairLifecycleInput) {
     const lifecycleInput = this.lifecycleInput(input);
-    const definition: LifecycleDefinition = {
+    const definition: PairLifecycleDefinition = {
       command: 'RESUME', operationKey: 'JOB_RESUME', target: 'IN_PROGRESS', event: 'JOB_RESUMED',
       note: null, revisionReason: null, cancelReason: null,
       noteContext: null,
     };
-    const plan = await this.resolvePairPlan(
-      actor, jobCardId, definition.command, input.expectedSaleVersion,
-      lifecycleInput.clientActionId,
-    );
-    if (plan.kind === 'pair') {
-      return this.runPairLifecycle(actor, plan, lifecycleInput, definition);
-    }
-    return this.runLifecycle(actor, jobCardId, lifecycleInput, definition);
+    return this.runPairCapableLifecycle(actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion);
   }
 
   async cancel(actor: JobCardActor, jobCardId: string, input: CancelInput) {
@@ -6433,6 +6663,137 @@ export class JobCardService {
     assertProposalInFuture(definition.assignmentReason?.proposedScheduledAt ?? null, reservedAt);
   }
 
+  private async runPairCapableLifecycle(
+    actor: JobCardActor,
+    jobCardId: string,
+    input: { clientActionId: string; expectedVersion: number },
+    definition: PairLifecycleDefinition,
+    expectedSaleVersionInput: unknown,
+    presentation?: { includeSubmitLocationCapability?: boolean },
+    capture?: ActionLocationCapture,
+  ) {
+    const expectedSaleVersion = this.expectedSaleVersionValue(expectedSaleVersionInput);
+    const singleClaim = this.intentClaim(actor, jobCardId, input.clientActionId, definition, input, capture);
+    const pairKey = `${PAIR_OPERATION_KEYS[definition.command]}:${jobCardId}`;
+    const findReplay = () => this.findPairCapableReplay(
+      actor, jobCardId, input, definition, singleClaim, pairKey, expectedSaleVersion, capture,
+    );
+    const replay = await findReplay();
+    if (replay) return this.presentLifecycleReceipt(actor, replay, presentation);
+
+    try {
+      const plan = await this.resolvePairPlan(actor, jobCardId, definition.command, expectedSaleVersion);
+      if (plan.kind === 'pair') {
+        return await this.runPairLifecycle(actor, plan, input, definition, presentation, capture);
+      }
+      if (definition.saleDelivery !== undefined && plan.cardType !== 'SALE') {
+        throw saleApprovalDeliveryNotAllowed();
+      }
+    } catch (error) {
+      // A concurrent completion can change the route or its participant
+      // between the initial lookup and reservation.
+      if (!(error instanceof AppError) || !this.isPairRoutingConflict(error)) throw error;
+      const completed = await findReplay();
+      if (completed) return this.presentLifecycleReceipt(actor, completed, presentation);
+      throw error;
+    }
+    if (capture === undefined) {
+      return this.runLifecycle(actor, jobCardId, input, definition, undefined, undefined, presentation);
+    }
+
+    // Geolocation for a single submit runs after reservation so an exact
+    // retry can recover the receipt without making another provider call.
+    const reserved = await this.repository.reserveLifecycleIntent<JobCardMutationReceipt>(
+      singleClaim,
+      { jobCardId, ttlMs: this.intentTtlMs(),
+        preflight: async (tx, jobs, reservedAt) => this.assertLifecycleReservation(
+          tx, actor, jobs.get(jobCardId)!, definition, reservedAt,
+        ),
+      },
+    );
+    if (reserved.kind === 'replay') {
+      return this.presentLifecycleReceipt(actor, decodeJobCardMutationReceipt(reserved.response), presentation);
+    }
+    const resolvedCapture = await this.resolveSubmitLocation(actor, input.clientActionId, capture);
+    return this.runLifecycle(
+      actor, jobCardId, input, definition, { action: 'JOB_SUBMITTED_FOR_APPROVAL', capture: resolvedCapture },
+      { claim: singleClaim, reservation: reserved.reservation }, presentation,
+    );
+  }
+
+  private isPairRoutingConflict(error: AppError): boolean {
+    return error.code === 'CLIENT_ACTION_REUSED'
+      || error.code === 'SALE_PAIR_STATE_CONFLICT'
+      || error.code === 'VALIDATION_ERROR'
+      || error.code.endsWith('_VIA_VISIT_REQUIRED');
+  }
+
+  private resolveSubmitLocation(actor: JobCardActor, clientActionId: string, capture: ActionLocationCapture) {
+    return this.resolveActionLocation({
+      organizationId: actor.organizationId,
+      actorUserId: actor.id,
+      capture,
+      correlationId: clientActionId,
+      softInfrastructureFailure: true,
+    });
+  }
+
+  private async findPairCapableReplay(
+    actor: JobCardActor,
+    jobCardId: string,
+    input: { clientActionId: string; expectedVersion: number },
+    definition: PairLifecycleDefinition,
+    singleClaim: LifecycleIntentClaim,
+    pairKey: string,
+    expectedSaleVersion: number | undefined,
+    capture?: ActionLocationCapture,
+  ) {
+    const identities = await this.repository.findLifecycleActionIdentities(
+      singleClaim, singleClaim.operationKey, pairKey,
+    );
+    const [identity] = identities;
+    if (identity === undefined) return null;
+
+    const job = await this.repository.findJobCard(actor.organizationId, jobCardId);
+    if (!job || (actor.role === 'STAFF' && job.assignedTo !== actor.id)) {
+      throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+    }
+    const paired = identity.operationKey === pairKey;
+    if (identities.length > 1 || paired !== (expectedSaleVersion !== undefined)) {
+      throw clientActionReused();
+    }
+
+    let claim = singleClaim;
+    if (expectedSaleVersion !== undefined) {
+      if (identity.participantId === null) invariantViolation();
+      claim = this.pairIntentClaim(actor, jobCardId, identity.participantId, expectedSaleVersion, input, definition, capture);
+    }
+    assertCriticalActionRequestHash(claim.requestHash, identity.requestHash);
+    let response = identity.receipt;
+    if (response === null) {
+      // 049 arbitrates a known pending/failed identity under its original
+      // locks. It may have finished since the read, so use its receipt check.
+      const reserved = await this.repository.reserveLifecycleIntent<JobCardMutationReceipt>(claim, {
+        jobCardId,
+        ttlMs: this.intentTtlMs(),
+        ...(identity.participantId !== null && expectedSaleVersion !== undefined ? {
+          additionalJobCardIds: [identity.participantId],
+          expectedVersions: { [identity.participantId]: expectedSaleVersion },
+        } : {}),
+        preflight: async () => invariantViolation(), // A recorded attempt cannot become a new one.
+      });
+      if (reserved.kind !== 'replay') invariantViolation();
+      response = reserved.response;
+    }
+    const receipt = decodeJobCardMutationReceipt(response);
+    if (receipt.jobCardId !== jobCardId
+      || (paired && receipt.linkedSaleJobCardId !== null
+        && receipt.linkedSaleJobCardId !== identity.participantId)) {
+      invariantViolation();
+    }
+    return receipt;
+  }
+
   /**
    * SALE-002 §4.2: decide whether this command is a coordinated pair command,
    * a redirected single-card sale command, or an independent single-card
@@ -6442,12 +6803,9 @@ export class JobCardService {
   private async resolvePairPlan(
     actor: JobCardActor,
     jobCardId: string,
-    command: LifecycleCommand,
-    expectedSaleVersionInput: unknown,
-    clientActionId: string,
+    command: SalePairCommand,
+    expectedSaleVersion: number | undefined,
   ): Promise<PairPlan> {
-    const expectedSaleVersion = this.expectedSaleVersionValue(expectedSaleVersionInput);
-    if (!isSalePairCommand(command)) return { kind: 'single' };
     const pair = await this.repository.getLifecyclePair(actor.organizationId, jobCardId);
     if (!pair) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
     const card: LifecyclePairSide = {
@@ -6479,25 +6837,7 @@ export class JobCardService {
       && isPairOwnedTogether(card, sale)
       && this.pairVisitCommandStatus(command) === card.status;
     if (!coordinated) {
-      if (expectedSaleVersion !== undefined) {
-        // §4.5: a completed pair command must still replay after both cards
-        // left the command's state (a joint approve leaves a terminal source,
-        // a submit leaves a WAITING_APPROVAL visit). The participant intent of
-        // this exact identity names the sale, so the pair request hash stays
-        // verifiable and a changed body stays CLIENT_ACTION_REUSED.
-        const replayed = await this.repository.findCompletedPairParticipant({
-          organizationId: actor.organizationId,
-          userId: actor.id,
-          clientActionId,
-          participantKey: `${PAIR_OPERATION_KEYS[command]}:${jobCardId}:participant`,
-        });
-        if (replayed !== null) {
-          return {
-            kind: 'pair', command, visit: card, sale: replayed, expectedSaleVersion,
-          };
-        }
-        throw noCoordinatedPair();
-      }
+      if (expectedSaleVersion !== undefined) throw noCoordinatedPair();
       return { kind: 'single', cardType: pair.cardType };
     }
     if (expectedSaleVersion === undefined) throw expectedSaleVersionRequired();
@@ -6613,24 +6953,17 @@ export class JobCardService {
     }
   }
 
-  /**
-   * SALE-002 §4.3/§4.6: one pair command = one transaction, two intents and
-   * two JobCard row locks. The visit is the receipt anchor; the sale is the
-   * participant. A replay returns the stored anchor receipt and publishes
-   * nothing.
-   */
-  private async runPairLifecycle(
+  private pairIntentClaim(
     actor: JobCardActor,
-    plan: Extract<PairPlan, { kind: 'pair' }>,
+    visitId: string,
+    saleId: string,
+    saleExpectedVersion: number,
     input: { clientActionId: string; expectedVersion: number },
-    definition: LifecycleDefinition,
-    presentation?: { includeSubmitLocationCapability?: boolean },
-    actionLocation?: { action: JobActionLocationAction; capture: JobActionLocationCapture },
-  ) {
-    const visitId = plan.visit.id;
-    const saleId = plan.sale.id;
-    const pairOperation = PAIR_OPERATION_KEYS[plan.command];
-    const claim: LifecycleIntentClaim = {
+    definition: PairLifecycleDefinition,
+    capture?: LifecycleLocationCapture,
+  ): LifecycleIntentClaim {
+    const pairOperation = PAIR_OPERATION_KEYS[definition.command];
+    return {
       organizationId: actor.organizationId,
       userId: actor.id,
       clientActionId: input.clientActionId,
@@ -6644,27 +6977,38 @@ export class JobCardService {
         visitId,
         visitExpectedVersion: input.expectedVersion,
         saleId,
-        saleExpectedVersion: plan.expectedSaleVersion,
+        saleExpectedVersion,
         note: definition.note,
         revisionReason: definition.revisionReason,
         followUpProposal: definition.followUpProposal ?? null,
         approveFollowUp: definition.approveFollowUp ?? null,
-        locationCapture: actionLocation?.capture ?? null,
+        locationCapture: capture ?? null,
         correctionDueAt: definition.correctionDueAt ?? null,
         delivery: definition.saleDelivery ?? null,
       }),
     };
-    const legacyCompleted = await this.repository.findCompletedCriticalAction<unknown>({
-      organizationId: claim.organizationId,
-      userId: claim.userId,
-      clientActionId: claim.clientActionId,
-      operationKey: claim.operationKey,
-      requestHash: claim.requestHash,
-    });
-    if (legacyCompleted) {
-      const receipt = decodeJobCardMutationReceipt(legacyCompleted);
-      return this.presentLifecycleReceipt(actor, receipt, presentation);
-    }
+  }
+
+  /**
+   * SALE-002 §4.3/§4.6: one pair command = one transaction, two intents and
+   * two JobCard row locks. The visit is the receipt anchor; the sale is the
+   * participant. A replay returns the stored anchor receipt and publishes
+   * nothing.
+   */
+  private async runPairLifecycle(
+    actor: JobCardActor,
+    plan: Extract<PairPlan, { kind: 'pair' }>,
+    input: { clientActionId: string; expectedVersion: number },
+    definition: PairLifecycleDefinition,
+    presentation?: { includeSubmitLocationCapability?: boolean },
+    capture?: ActionLocationCapture,
+  ) {
+    const visitId = plan.visit.id;
+    const saleId = plan.sale.id;
+    const claim = this.pairIntentClaim(
+      actor, visitId, saleId, plan.expectedSaleVersion, input,
+      definition, capture,
+    );
     const reserved = await this.repository.reserveLifecycleIntent<JobCardMutationReceipt>(
       claim,
       {
@@ -6681,6 +7025,12 @@ export class JobCardService {
       const receipt = decodeJobCardMutationReceipt(reserved.response);
       return this.presentLifecycleReceipt(actor, receipt, presentation);
     }
+    // Advisory SUBMIT geolocation runs only for the reservation winner and
+    // never holds the JobCard locks while calling the provider.
+    const actionLocation = capture === undefined ? undefined : {
+      action: 'JOB_SUBMITTED_FOR_APPROVAL' as const,
+      capture: await this.resolveSubmitLocation(actor, input.clientActionId, capture),
+    };
     const requestTime = reserved.reservation.reservedAt;
     let lockedAssignees = new Map<string, JobCardAssignee>();
     // The visit's unlocked pre-lock snapshot decides the users-first locks; the
@@ -7325,7 +7675,7 @@ export class JobCardService {
       );
     if (reserved.kind === 'replay') {
       const receipt = decodeJobCardMutationReceipt(reserved.response);
-      return this.presentLifecycleReceipt(actor, receipt);
+      return this.presentLifecycleReceipt(actor, receipt, presentation);
     }
     // 049: business time is the reservation instant sampled under the
     // JobCard lock — never service-entry time.
@@ -7373,6 +7723,15 @@ export class JobCardService {
         );
         if (definition.command === 'START') {
           assertPlannedIntervalForStart(job);
+        }
+        // RESCUE-004/A: an assignment-window flag toggle must never make a
+        // released reservation silently occupied again.
+        if (!this.assignmentWindowEnabled()
+          && (definition.command === 'ACCEPT_ASSIGNMENT'
+            || definition.command === 'START')) {
+          await this.assertLegacyReleasedReclaimAvailable(
+            tx, actor.organizationId, job,
+          );
         }
         if (definition.command === 'CANCEL') {
           assertFollowUpCancelContinuity(job, definition.cancelContinuity ?? null, requestTime);
@@ -7521,6 +7880,17 @@ export class JobCardService {
           followUpProposal: persistedProposal,
         });
         if (!updated) throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
+        // SALE-003.1A §3: a successful PRODUCT_DELIVERY submission is physical
+        // delivery evidence, written in the same finalize transaction as the
+        // transition (anything failing later rolls both back). Write-once: an
+        // item-level ITEM_DELIVERED marker keeps the value it was written with.
+        if (definition.command === 'SUBMIT_FOR_APPROVAL' && job.type === 'PRODUCT_DELIVERY') {
+          await tx.markDeliveryEvidence({
+            organizationId: actor.organizationId, jobCardId,
+            evidence: 'DECLARED', source: 'SUBMITTED',
+            occurredAt: occurredAt, recordedAt: occurredAt,
+          });
+        }
         // JOB-010 release 2b: the answer commands close their offer in this
         // same transaction. CANCEL takes a live OPEN offer back. The offer id
         // rides the command's own activity so every close has an activity row
@@ -7902,6 +8272,12 @@ export class JobCardService {
           const mayScheduleFollowUp = definition.command === 'SUBMIT_FOR_APPROVAL'
             || definition.command === 'APPROVE';
           const mayReschedule = definition.cancelContinuity?.decision === 'RESCHEDULE';
+          // RESCUE-004/A: a legacy (window-off) ACCEPT/START can make a
+          // released job occupy its original interval again, so the assignee
+          // joins the users-first lock set exactly like a reschedule.
+          const mayReclaimReleasedSlot = !this.assignmentWindowEnabled()
+            && (definition.command === 'ACCEPT_ASSIGNMENT'
+              || definition.command === 'START');
           // The transition note's author snapshot is a users-row lock taken
           // further down, under the JobCard lock. Its id is known here, so it
           // joins the same sorted users-first lock set as the scheduling ids.
@@ -7910,13 +8286,13 @@ export class JobCardService {
           const userIds: Array<string | null | undefined> = [
             ...(mayWriteTransitionNote ? [actor.id] : []),
           ];
-          if (mayReschedule || mayScheduleFollowUp) {
+          if (mayReschedule || mayScheduleFollowUp || mayReclaimReleasedSlot) {
             // One unlocked snapshot decides which users to lock; the finalize
             // transaction re-checks it under the JobCard lock.
             const jobSnapshot = await tx.getJob(actor.organizationId, jobCardId);
             if (!jobSnapshot) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
             lockedJobSnapshot = jobSnapshot;
-            if (mayReschedule) {
+            if (mayReschedule || mayReclaimReleasedSlot) {
               userIds.push(jobSnapshot.assignedTo);
             }
             if (mayScheduleFollowUp) {
@@ -7967,14 +8343,25 @@ export class JobCardService {
       ...presentation,
       submitLocationComparison: receipt.submitLocationComparison,
     });
-    // SALE-002 §5.1: the presented detail of the anchor (visit) carries every
-    // card this command created or moved, so a replay returns exactly the
-    // stored result.
+    // Re-project the durable links against current access, including when a
+    // replay was recovered by the reservation rather than the early lookup.
+    const visibleLink = async (id: string | null) => {
+      if (id && actor.role === 'STAFF') {
+        const linkedJob = await this.repository.findJobCard(actor.organizationId, id);
+        return linkedJob?.assignedTo === actor.id ? id : undefined;
+      }
+      return id;
+    };
+    const [followUpJobCardId, linkedSaleJobCardId, deliveryJobCardId] = await Promise.all([
+      visibleLink(receipt.followUpJobCardId),
+      visibleLink(receipt.linkedSaleJobCardId),
+      visibleLink(receipt.deliveryJobCardId),
+    ]);
     return {
       ...detail,
-      ...(receipt.followUpJobCardId ? { followUpJobCardId: receipt.followUpJobCardId } : {}),
-      ...(receipt.linkedSaleJobCardId ? { linkedSaleJobCardId: receipt.linkedSaleJobCardId } : {}),
-      ...(receipt.deliveryJobCardId ? { deliveryJobCardId: receipt.deliveryJobCardId } : {}),
+      ...(followUpJobCardId ? { followUpJobCardId } : {}),
+      ...(linkedSaleJobCardId ? { linkedSaleJobCardId } : {}),
+      ...(deliveryJobCardId ? { deliveryJobCardId } : {}),
     };
   }
 
@@ -9130,6 +9517,12 @@ export class JobCardService {
     input: AvailableSlotsInput,
   ): Promise<AvailableSlotsResponse> {
     assertCreateAssignmentRequest(actor, input.assignedTo);
+    // The additive version precondition is only meaningful against a concrete
+    // JobCard anchor; the HTTP parser enforces the same rule.
+    if (input.expectedJobVersion !== undefined
+      && (input.jobCardId === null || input.jobCardId === undefined)) {
+      throw validation('expectedJobVersion');
+    }
     const startsAt = new Date(isoInstant(input.scheduledAt, 'scheduledAt'));
     const canonicalEnd = canonicalScheduledEnd(input.type, input.scheduledAt);
     if (canonicalEnd === null) throw validation('scheduledAt');
@@ -9159,6 +9552,9 @@ export class JobCardService {
   ): Promise<AvailableSlotsResponse> {
     let excludeJobId: string | undefined;
     let effectiveEndsAt = endsAt;
+    // Set only when the request supplied an additive version precondition, so
+    // the legacy no-precondition receipt keeps exactly `{ slots }`.
+    let versionedJobVersion: number | undefined;
     if (input.jobCardId !== null && input.jobCardId !== undefined) {
       const job = await tx.getJob(actor.organizationId, input.jobCardId);
       if (!job
@@ -9174,6 +9570,9 @@ export class JobCardService {
         throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
       }
       excludeJobId = job.id;
+      // The version precondition and the persisted duration both come from
+      // this one JobCard read in this transaction; no second snapshot is used.
+      if (input.expectedJobVersion !== undefined) versionedJobVersion = job.version;
       const persistedDurationMs = persistedScheduledDurationMs(
         job.scheduledAt,
         job.scheduledEndsAt,
@@ -9189,6 +9588,16 @@ export class JobCardService {
     if (!(await tx.customerExists(actor.organizationId, input.customerId))) {
       throw new AppError('CUSTOMER_NOT_FOUND', 404, 'Müşteri bulunamadı.');
     }
+    // Eligibility and concealment keep their existing precedence: only a
+    // reachable, editable job with an eligible assignee can reach this check.
+    if (input.expectedJobVersion !== undefined
+      && versionedJobVersion !== input.expectedJobVersion) {
+      throw new AppError(
+        'VERSION_CONFLICT',
+        409,
+        'JobCard başka bir işlem tarafından güncellendi.',
+      );
+    }
 
     const timezone = await tx.getOrganizationTimezone(actor.organizationId);
     const candidates = generateAvailableSlotCandidates({
@@ -9198,7 +9607,11 @@ export class JobCardService {
       horizonDays: FOLLOW_UP_SEARCH_HORIZON_DAYS,
       notBefore: this.now(),
     });
-    if (candidates.length === 0) return { slots: [] };
+    if (candidates.length === 0) {
+      return versionedJobVersion === undefined
+        ? { slots: [] }
+        : { slots: [], jobVersion: versionedJobVersion };
+    }
 
     const lastCandidate = candidates[candidates.length - 1]!;
     const assigneeIntervals = await tx.listAssigneeCalendarIntervals(
@@ -9215,12 +9628,13 @@ export class JobCardService {
         endsAt: new Date(interval.endsAt),
       })),
     );
-    return {
-      slots: available.map((slot) => ({
-        startsAt: slot.startsAt.toISOString(),
-        endsAt: slot.endsAt.toISOString(),
-      })),
-    };
+    const slots = available.map((slot) => ({
+      startsAt: slot.startsAt.toISOString(),
+      endsAt: slot.endsAt.toISOString(),
+    }));
+    return versionedJobVersion === undefined
+      ? { slots }
+      : { slots, jobVersion: versionedJobVersion };
   }
 
   private async previewInTransaction(
@@ -9459,6 +9873,13 @@ export class JobCardService {
         proposedBy: persisted.proposer,
       };
     }
+    // JOB-010 release 2b: latest offer, EXPIRED at read time once its
+    // deadline passed. RESCUE-004/D1 derives the top-level timing facts from
+    // this same role-filtered view, so a hidden answer cannot leak through
+    // them.
+    const assignmentOffer = this.presentAssignmentOffer(
+      persisted.assignmentOffer, evaluatedAt, persisted, actor,
+    );
     return {
       ...job,
       workflowContext: {
@@ -9515,9 +9936,14 @@ export class JobCardService {
         },
       // JOB-010 release 2b: latest offer, EXPIRED at read time once its
       // deadline passed.
-      assignmentOffer: this.presentAssignmentOffer(
-        persisted.assignmentOffer, evaluatedAt, persisted, actor,
-      ),
+      assignmentOffer,
+      recoveryTiming: deriveRecoveryTiming(job, assignmentOffer, evaluatedAt),
+      ...(isManagementRole(actor.role) ? {
+        recoveryRisk: deriveRecoveryRisk({ ...persisted,
+          assignmentOffer: persisted.assignmentOffer ?? null,
+          changeRequest: persisted.changeRequest ?? null,
+        }, evaluatedAt),
+      } : {}),
     };
   }
 

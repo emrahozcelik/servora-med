@@ -34,6 +34,8 @@ export function canAccessRoute(
       return true;
     case 'overview':
       return user.capabilities?.overviewDashboard === true;
+    case 'interventions':
+      return user.role === 'ADMIN' || user.role === 'MANAGER';
     case 'calendar':
       return user.capabilities?.calendar === true;
     case 'messages':
@@ -45,6 +47,7 @@ export function canAccessRoute(
     case 'reportCustomers':
     case 'reportDeliveries':
     case 'reportApprovals':
+    case 'reportInterventions':
     case 'reportSalesFollowUp':
     case 'staffReport':
       return user.role !== 'STAFF';

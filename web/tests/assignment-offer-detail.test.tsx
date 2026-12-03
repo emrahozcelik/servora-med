@@ -82,12 +82,31 @@ function proposedOffer(overrides: Partial<AssignmentOffer> = {}): AssignmentOffe
 }
 
 function jobCard(overrides: Partial<JobCard> = {}): JobCard {
+  const offerValue = overrides.assignmentOffer === undefined ? offer : overrides.assignmentOffer;
+  const scheduledAt = overrides.scheduledAt === undefined ? '2026-11-21T11:00:00.000Z' : overrides.scheduledAt;
+  const scheduledEndsAt = overrides.scheduledEndsAt === undefined ? '2026-11-21T12:00:00.000Z' : overrides.scheduledEndsAt;
+  const evaluatedAt = '2026-11-21T11:30:00.000Z';
+  const defaultRecoveryTiming = offerValue?.proposedScheduledAt && offerValue.proposalAcceptedAt === null
+    ? {
+        evaluatedAt,
+        proposalStatus: Date.parse(offerValue.proposedScheduledAt) <= Date.parse(evaluatedAt)
+          ? 'EXPIRED' as const
+          : 'VALID' as const,
+        scheduledStartPassed: scheduledAt ? Date.parse(scheduledAt) <= Date.parse(evaluatedAt) : null,
+        scheduledEndPassed: scheduledEndsAt ? Date.parse(scheduledEndsAt) <= Date.parse(evaluatedAt) : null,
+      }
+    : {
+        evaluatedAt,
+        proposalStatus: 'NONE' as const,
+        scheduledStartPassed: scheduledAt ? Date.parse(scheduledAt) <= Date.parse(evaluatedAt) : null,
+        scheduledEndPassed: scheduledEndsAt ? Date.parse(scheduledEndsAt) <= Date.parse(evaluatedAt) : null,
+      };
   return {
     id: 'job-1', organizationId: 'org-1', organizationTimezone: 'Europe/Istanbul',
     type: 'PRODUCT_DELIVERY', status: 'NEW', version: 3,
     title: 'Klinik teslimi', description: null, customerId: 'c1', contactId: null,
     assignedTo: 'staff-1', createdBy: 'manager-1', priority: 'normal', dueDate: null,
-    scheduledAt: '2026-11-21T11:00:00.000Z', scheduledEndsAt: '2026-11-21T12:00:00.000Z',
+    scheduledAt, scheduledEndsAt,
     engagementKind: null,
     assignee: { id: 'staff-1', name: 'Ayşe Personel' },
     customer: { id: 'c1', name: 'ABC Klinik' }, contact: null,
@@ -105,6 +124,7 @@ function jobCard(overrides: Partial<JobCard> = {}): JobCard {
     assignmentOffer: offer,
     hasOpenOverdueIncident: false,
     correctionDueAt: null,
+    recoveryTiming: defaultRecoveryTiming,
     ...overrides,
   };
 }
@@ -255,7 +275,8 @@ describe('assignment offer detail surface', () => {
 
     const block = host.querySelector('[data-assignment-offer-recovery="DECLINED"]');
     expect(block).not.toBeNull();
-    expect(block?.querySelector('h3')?.textContent).toBe('Ayşe Personel görevi reddetti');
+    expect(block?.matches('section[data-assignment-offer]')).toBe(true);
+    expect(block?.querySelector('h2')?.textContent).toBe('Ayşe Personel görevi reddetti');
     expect(block?.textContent).toContain('Plan çakışması');
     expect(block?.textContent).toContain('“Önümüzdeki haftaya ziyaret sağlanacak”');
     expect(block?.querySelector('time')?.getAttribute('dateTime')).toBe('2026-11-21T11:20:00.000Z');
@@ -281,14 +302,14 @@ describe('assignment offer detail surface', () => {
     ['EXPIRED', 'Ayşe Personel teklifi süresinde yanıtlamadı'],
   ] as const)('names the %s state in the guidance headline', async (state, headline) => {
     await renderSection(jobCard({ assignmentOffer: closedOffer({ state }) }), manager);
-    expect(host.querySelector('[data-assignment-offer-recovery] h3')?.textContent).toBe(headline);
+    expect(host.querySelector('[data-assignment-offer-recovery] h2')?.textContent).toBe(headline);
   });
 
   it('reads a passed planned window as a passed planned time, and only that withdrawal', async () => {
     await renderSection(jobCard({
       assignmentOffer: closedOffer({ state: 'WITHDRAWN', closeReason: 'PLANNED_WINDOW_PASSED', closeText: null }),
     }), manager);
-    expect(host.querySelector('[data-assignment-offer-recovery] h3')?.textContent)
+    expect(host.querySelector('[data-assignment-offer-recovery] h2')?.textContent)
       .toBe('Planlanan zaman geçti');
 
     // Any other withdrawal already opened a newer offer: no recovery copy.
@@ -780,6 +801,18 @@ describe('decline and release dialogs', () => {
       }
       if (url.endsWith('/delivery-items')) return json({ items: [] });
       if (url.startsWith('/api/staff?')) return json([]);
+      if (path === `/api/job-cards/${card.id}/recovery-staff-candidates`) {
+        return json({
+          jobCardId: card.id,
+          jobVersion: card.version,
+          scheduledAt: card.scheduledAt ?? null,
+          scheduledEndsAt: card.scheduledEndsAt ?? null,
+          items: [],
+          limit: 25,
+          offset: 0,
+          hasMore: false,
+        });
+      }
       if (url.includes('/meeting-details')) return json({ ...meetingDetails, jobCardVersion: card.version });
       if (url.includes('/notes?')) return json({ items: [], total: 0, limit: 25, offset: 0, nextCursor: null });
       if (url.includes('/activity?')) return json({ items: [], total: 0, limit: 50, offset: 0 });
@@ -1067,7 +1100,7 @@ describe('decline and release dialogs', () => {
       .toBe('Personelin takviminde çakışma var: Klinik ziyareti 09:00.');
   });
 
-  it('opens the existing reassignment form from the declined-offer guidance', async () => {
+  it('opens the unified manager recovery drawer with reassignment pre-selected for ON_LEAVE', async () => {
     const card = jobCard({
       assignmentOffer: closedOffer({ closeReason: 'ON_LEAVE' }),
       workflowContext: {
@@ -1080,15 +1113,19 @@ describe('decline and release dialogs', () => {
     const fetchMock = mockDetailFetch(card);
     await renderScreen(card, fetchMock, manager);
 
-    expect(host.querySelector('[data-assignment-offer-recovery="DECLINED"]')).not.toBeNull();
-    const trigger = host.querySelector<HTMLButtonElement>('[data-assignment-offer-action="reassign"]');
-    expect(trigger).not.toBeNull();
+    expect(host.querySelector('[data-manager-recovery="true"]')).not.toBeNull();
+    const trigger = host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]');
+    expect(trigger?.textContent?.trim()).toBe('Görevi çözüme ulaştır');
     await act(async () => trigger!.click());
     await settle();
 
-    // The shared record-edit reassignment form, not a second copy in the block.
-    expect(host.querySelector('.delivery-assignee-details')).not.toBeNull();
-    expect(host.textContent).toContain('Sorumlu personel düzenleme alanı açıldı.');
+    const form = host.querySelector('[data-manager-recovery-form="true"]');
+    expect(form).not.toBeNull();
+    const reassignRadio = form?.querySelector<HTMLInputElement>(
+      'input[name="manager-recovery-decision"][value="REASSIGN_KEEP_TIME"]',
+    );
+    expect(reassignRadio?.checked).toBe(true);
+    expect(form?.querySelector('select[name="assignedTo"]')).not.toBeNull();
   });
 
   it('closes the stale dialog and reloads when the acceptance window has closed', async () => {

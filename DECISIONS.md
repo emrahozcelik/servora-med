@@ -334,6 +334,115 @@ at the top of its `SKILL.md` owns the details.
 - The upstream compiled `AGENTS.md` is not vendored, so that agent hosts do not
   read it as directory instructions.
 
+## UI-007: Screen principles, screen types and decision form surface
+
+- **Date:** 2026-12-01
+- **Status:** Accepted by the product owner
+- **Scope:** New and changed UI in `web/` by all contributors and agents
+
+### Decision
+
+Servora-Med adopts six screen principles: status-first, action-oriented,
+progressive disclosure, context-aware, connected navigation and responsive
+composition. Dashboard, list or queue, detail and form screens get separate
+but compatible composition standards. A dashboard is an operations center for
+decisions, not a passive data wall. Modules share one design language and
+build the workflow they need instead of copying a fixed template.
+[DESIGN.md § Screen principles and screen types](DESIGN.md#screen-principles-and-screen-types)
+owns the rules.
+
+- The principles complement DESIGN.md, UI-001/003/005, the AppShell contract
+  and the Connected Workflows UI/UX acceptance gate. They do not replace them.
+  They are not a reason to redesign an accepted screen, and a change made in
+  their name must not regress accepted behavior or evidence without explicit
+  owner approval.
+- Decision surfaces are chosen by the decision's shape: a direct action stays
+  a button, a short confirmation uses `CompactConfirmationAction`, a single
+  reason uses `ReasonDialog`, a single consequence confirmation uses
+  `ConfirmationAction`, and alternatives, conditional fields or a broad
+  consequence review use the owned `ResponsiveFormDrawer` with a truthful
+  `İşlem sonucu` preview. Existing dedicated form pages and accepted workflow
+  surfaces such as `JobWorkflowDialog` keep their surface.
+- Every decision surface follows the general safety rules in DESIGN.md: a
+  recommendation is never applied automatically, a destructive option is never
+  preselected, a preview is not a receipt, valid input survives refresh and
+  conflict, unknown write outcomes are never resent automatically, and
+  success, neutral, warning and error stay semantically distinct. Domain rules
+  such as JOB-014 stay with their owning decisions.
+- A standard list and an operational queue are different screen types. A
+  queue's ordering policy (for example JOB-015/JOB-016) belongs to its owning
+  decision and is not a default for other lists.
+- Detail screens share the visual language but use a domain-specific
+  information hierarchy. The JobCard order from UI-005 stays as accepted and is
+  not copied to other record types.
+- Dashboard counts match the scope and permissions of the screen they open,
+  and not loaded, failed, stale and true zero stay distinct. Connected screens
+  link to canonical records and never copy another module's data into a second
+  source of truth.
+- No generic decision form framework is introduced. The pattern grows through
+  the existing drawer, form controls and feedback components.
+- The first outcome-preview rollout candidates are the calendar job plan edit
+  and linked follow-up creation. They and the later candidates listed in
+  DESIGN.md each need their own slice, acceptance and rendered evidence.
+
+### Consequences
+
+- UI work reads the DESIGN.md section together with UI-001, PRODUCT.md and the
+  applicable feature gate; AGENTS.md §15 lists UI-007 in the UI reading set.
+  UI-007 alone does not authorize redesigning an accepted screen or opening
+  new development scope. Reviews may cite a principle as a finding, but the
+  principle does not override an accepted feature contract.
+- Workflow stages remain those of the owning domain decisions. For example,
+  recording a meeting outcome and creating its follow-up job stay separate
+  stages (JOB-008).
+
+## UI-008: Vendored, scoped impeccable skill
+
+- **Date:** 2026-12-03
+- **Status:** Accepted by the product owner
+- **Scope:** UI design, review and implementation in `web/` by all contributors and agents
+
+### Context
+
+UI-001 names `impeccable` as the primary UI design and quality framework, but
+the repository did not ship it. Claude Code sessions could not load it, and
+other agent hosts used different, unpinned user-level copies (4.3.1 and 4.9.0
+at the time of this decision), so agents started UI work from different
+baselines.
+
+### Decision
+
+The upstream `impeccable` skill (`pbakaus/impeccable`, Apache-2.0, tag
+`skill-v4.13.1`, commit `1fa36c1d1b478d7bb3bc8ec51c9a5e94ce2e7b61`, Claude Code
+build) is vendored at `.claude/skills/impeccable/`. The binding OPNEX scope
+section at the top of its `SKILL.md` owns the details.
+
+- Only `SKILL.md`, `reference/`, `LICENSE` and `NOTICE.md` are vendored. The
+  launcher, native binary, design-detector hooks, live-browser scripts, sign-in
+  and update flows are not, so the skill adds no executable code, network
+  access or project hooks.
+- The authenticated product is an Operate surface. The skill refines work inside
+  the existing OPNEX design language; a redesign, a new visual world and the
+  expressive commands (`bolder`, `colorize`, `delight`, `overdrive`, `animate`)
+  need an explicit owner request.
+- `DESIGN.md`, `PRODUCT.md` and `DECISIONS.md` stay owner-approved policy. Skill
+  commands that would write them produce a proposed diff for owner review.
+- UI-001 precedence, UI-003 rendered evidence, UI-007 screen rules, accepted
+  feature gates and AGENTS.md dependency rules win over any skill instruction.
+
+### Consequences
+
+- UI work loads the skill together with the UI reading set in AGENTS.md §15.
+  A skill critique or audit is review input, not acceptance.
+- Updating the vendored copy is a deliberate change that pins a new upstream
+  commit, keeps the text-only scope and re-checks the scope section. The skill
+  must not be auto-updated.
+- User-level copies in other agent hosts are outside this repository; the
+  vendored copy and its scope section are the project baseline. Hosts that do
+  not discover `.claude/skills/` automatically, such as Codex, Gemini or
+  OpenCode, read the pinned `SKILL.md` and its references directly, as AGENTS.md
+  §15 states.
+
 ## DOM-001: Delivery purpose without financial tracking
 
 - **Date:** 2026-07-10
@@ -2927,6 +3036,63 @@ host transition and the first one-action deployment need separate owner go-ahead
 
 Owning runbook: [docs/operations/production-deployment.md](docs/operations/production-deployment.md).
 
+### Addendum (SCH-001 §7) — no-migration automatic rollback after candidate ingress
+
+- **Date:** 2026-11-28
+- **Status:** clarification of existing accepted rules (OPS-DEPLOY-002 and
+  SCH-001 §7) for the RESCUE-004/A release class. Documentation only: it adds
+  no deploy-code path, no live-host capability, no automatic data action, and no
+  production authority, and it makes no claim about which release production
+  currently runs.
+
+OPS-DEPLOY-002's normal route switches and restarts the candidate, checks host
+health, and only then runs the runner's public browser smoke. A smoke failure
+with zero applied migrations automatically switches the previous release back.
+That automatic switch is not SCH-001 §7's rollback path: it happens after
+candidate ingress can persist released-offer / occupancy state, while SCH-001 §7
+requires effective write quiescence, an overlap inventory, and explicit
+reconciliation before an older binary serves writers. The older binary counts a
+`DECLINED`/`RELEASED` newest offer as occupying again, so stored overlaps
+(`released+held` and `released+released`) become conflicts.
+
+**Applicability.** Any candidate release containing the SCH-001 addendum's
+released-reservation predicate (`JOB_STAFF_RESERVATION_RELEASED_SQL`,
+RESCUE-004/A). Releases without it keep OPS-DEPLOY-002 exactly as written. This
+correction is pre-merge: no deployment, rollback, or data change is authorized
+or performed by this record, and the gate is decided manually before dispatch.
+
+**Pre-dispatch gate.**
+
+- **Verified write fence:** acceptable on the normal route only when an
+  independently verified write fence (blocked authenticated/public/API ingress
+  plus drained in-flight write paths and relevant workers) covers candidate
+  activation, smoke, and any old-service restart without breaking the selected
+  route. `max(...)` timestamp snapshots are supporting negative-evidence signals
+  only, never sole proof.
+- **Attempt-bound R4 fallback:** if writers cannot be safely fenced on the
+  normal route, use a separately authorized attempt-bound R4 route
+  (`ops/deploy-production.sh --attempt-id ...`), whose browser-smoke failure
+  stops at `MANUAL_REQUIRED_ATTEMPT_FENCED` instead of reverting, and keep a
+  forward-fix candidate ready. Any later manual rollback remains gated by
+  SCH-001 §7.
+- **Production HOLD:** if neither a safe verified write fence nor a separately
+  authorized attempt-bound R4 path exists, the candidate stays on production
+  **HOLD** and is not dispatched.
+
+**Rollback and reconciliation sequence.** Under the write fence, run the
+read-only `REPEATABLE READ` inventory **before** rollback (never passing
+credential-bearing PostgreSQL URLs in `psql` process `argv`), approve and
+execute each reconciliation via normal application commands using authorized
+operator-only access, repeat the inventory until zero overlaps remain, maintain
+the fence across return to the older binary, and optionally run a post-check
+before lifting the fence. Never auto-edit job cards, offers, assignments,
+customers, or calendar rows, and never change deploy code to bypass this gate.
+
+Exact audit method, SQL, and evidence template:
+[docs/operations/rescue-004a-rollback-reconciliation.md](docs/operations/rescue-004a-rollback-reconciliation.md)
+and
+[docs/operations/sql/rescue-004a-rollback-inventory.sql](docs/operations/sql/rescue-004a-rollback-inventory.sql).
+
 ## U3-A — Offboarded Staff cannot be reactivated
 
 Status: accepted by the owner on 2026-11-17 ("Ayrılan personel yeniden
@@ -3286,6 +3452,23 @@ management decision list.
   accepted, is resolved: `getAllowedJobActions` grants the assigned Staff member
   `ADD_NOTE` in `NEW` (and `ACCEPTED`) for every type, matching JOB-006 §6.
 
+> Addendum (RESCUE-003/B): `ACKNOWLEDGED_ONLY` neutral change-request closure,
+> atomic `PATCH` `CORRECTED` closure, and the unified Job Detail recovery drawer
+> are specified in [JOB-014](#job-014--neutral-change-request-acknowledgement-atomic-correction-closure-and-unified-manager-recovery-surface-rescue-003b).
+>
+> Addendum (RESCUE-004/A, 2026-11-28, owner-approved "DECLINED + RELEASED
+> ONLY"): a recorded `DECLINED` or `RELEASED` answer releases the Staff
+> reservation of the job's planned interval, without cancelling the job or
+> erasing its customer plan. Occupancy, its single SQL predicate, the Calendar
+> projection and the rollback/reconciliation rule are owned by
+> [SCH-001](#sch-001--staff-occupancy-is-a-core-rule-the-calendar-module-contributes)
+> ("Addendum (RESCUE-004/A)"). JOB-010 §5's deadline, answers, history and
+> notifications are unchanged; only the occupancy consequence is amended.
+> Re-offer keeps `ASSIGNMENT_OFFER_ALREADY_OPEN` precedence for a live, on-time
+> `OPEN` offer before the occupancy check, and the new-offer `opened_at`
+> monotonic bump (with the deadline computed from that effective instant) is
+> owned by the SCH-001 addendum item 8.
+
 ## OVR-5 — Revision correction deadline and authorized deadline extension
 
 - **Date:** 2026-11-21
@@ -3447,6 +3630,11 @@ management decision list.
    separate group "Yönetimce sonuçlandırılan değişiklik talebiyle ilişkili
    gecikmeler" and is not added to Staff responsibility. The group states a
    relationship, not a proven cause.
+
+> Addendum (RESCUE-003/B): `ACKNOWLEDGED_ONLY` (migration `077`) is excluded from
+> the OVR-7 operational allowlist (`cr.resolution IN ('CORRECTED', 'RESCHEDULED',
+> 'LINKED_JOB_CREATED')`, plus non-assignee `CANCELLED`), keeping the incident
+> and its attribution unchanged; see [JOB-014](#job-014--neutral-change-request-acknowledgement-atomic-correction-closure-and-unified-manager-recovery-surface-rescue-003b).
 
 ### Consequences
 
@@ -3722,6 +3910,111 @@ Contract, data and API: [docs/features/assignment-time-proposal.md](docs/feature
 - Management sees what the Staff member proposes. A single recovery form and
   suggestion-based action ordering remain RESCUE-003.
 
+## JOB-014 — Neutral change-request acknowledgement, atomic correction closure and unified manager recovery surface (RESCUE-003/B)
+
+- **Date:** 2026-11-28
+- **Status:** Accepted product direction
+  ([09-manager-recovery-form-ui-spec.md](docs/backlog/2026-11-28-rescue-003b/09-manager-recovery-form-ui-spec.md),
+  owner-approved handoff following PR #541 RESCUE-003/A). Extends JOB-010 D1,
+  JOB-013 and OVR-5b §4.11; keeps OVR-7 operational classification unchanged.
+  Implemented and merged in [PR #543](https://github.com/emrahozcelik/servora-med/pull/543)
+  on 2026-11-28 (merge `c5213c00a2489fc770f82ad9b02080267d41a6ac`), with
+  PostgreSQL and UI acceptance evidence bound to the reviewed source. This status
+  correction does not change the decision, assert current runtime verification,
+  or authorize separate production activation.
+
+### Context
+
+RESCUE-003/A grouped recovery panels under Job Detail and added atomic
+reassignment + rescheduling, but managers still faced scattered action buttons
+and disclosure rows, could not close an open Staff change request atomically on
+a non-schedule field correction, and had no truthful neutral closure when a
+request needed acknowledgement without mutating the JobCard or hiding lateness.
+
+### Decision
+
+1. **Neutral acknowledgement (`ACKNOWLEDGED_ONLY`).**
+   `job_card_change_requests` accepts `ACKNOWLEDGED_ONLY` (migration
+   `077_change_request_acknowledged_only.sql`), requiring a trimmed 1–2000
+   character `note` (enforced by API validation and
+   `job_card_change_requests_closure_check`) and forbidding `linkedJobCardId`.
+   - Zero mutation to the JobCard row, `version`, assignee, schedule, deadline,
+     assignment offer, overdue incidents, or accountability attribution.
+   - Commits inside the existing `resolveChangeRequest` transaction with
+     idempotent `clientActionId` replay/payload-hash conflict checks and
+     single-winner `FOR UPDATE` locking, appending
+     `JOB_CHANGE_REQUEST_RESOLVED` (projected as
+     `{ kind: 'CHANGE_REQUEST_RESOLVED', resolution }`), realtime
+     `job.updated`, and one `job.change_request_resolved` requester notification
+     while the requester is active.
+   - Excluded from the OVR-7 operational allowlist (`cr.resolution IN
+     ('CORRECTED', 'RESCHEDULED', 'LINKED_JOB_CREATED')` plus non-assignee
+     `CANCELLED` in `server/src/modules/reports/repository.ts`), preserving the
+     incident in its existing classification while allowing a separate later
+     qualifying resolution on the same job to regroup under normal OVR-7 rules.
+   - Clears `open.changeRequestOpenSince` and resumes eligible undelivered
+     OVR-4 (`STAFF_REMINDER`, `MANAGEMENT_ESCALATION`) and OVR-6 (`START_REMINDER`,
+     `APPROVAL_WAIT_ALERT`, `PENDING_ACCEPTANCE_ALERT`) automatic alerts under
+     their original due times and organization quiet hours, while preserving
+     suppression for already-delivered alert kinds/identities.
+2. **Evidence-bound atomic `PATCH` `CORRECTED` closure.** `PATCH /api/job-cards/:id`
+   accepts `changeRequestResolution: { changeRequestId, resolution: 'CORRECTED',
+   note }` alongside `'RESCHEDULED'` (OVR-5b §4.11). Only `MANAGER`/`ADMIN` may send
+   it. `'CORRECTED'` requires the named request to be `OPEN` on that job with
+   reason code `OTHER`, a trimmed 1–2000 character `note` that attests how the
+   correction addressed the request, and at least one supported actual persisted
+   field change: a real `description` change, or a permitted `SALES_MEETING`
+   `customerId` or `engagementKind` change. Title, priority, schedule, assignee
+   and contact-only edits are never sufficient evidence. `WRONG_PRODUCT` and
+   every other reason have no supported correction in this command: leave the
+   request open or close it neutrally with `ACKNOWLEDGED_ONLY`. The legacy `POST`
+   endpoint's compatibility is recorded separately in item 5 and is not an
+   alternative route around this evidence rule. An unsupported reason or edit, a
+   no-op, a missing, blank or oversized note and a `STAFF` call fail with
+   `400 VALIDATION_ERROR` (`fieldErrors.changeRequestResolution`) and roll back
+   the field edit, request closure, activity and requester notification
+   together.
+3. **Relationship and replacement boundary.** The `PATCH` correction closure
+   accepts no linked-job or replacement relation. The existing contract does not
+   prove an explicit authorized replacement relation for this command: a same
+   tenant/customer job, a generic follow-up (`source_job_card_id`) or an
+   operator-selected row is not replacement evidence. The RESCUE-003/B decision
+   surface therefore offers no relationship/replacement decision in this slice.
+   `LINKED_JOB_CREATED` remains the legacy `POST` decision and historical
+   records stay valid; JOB-009 cancellation replacement and SALE-002/003
+   delivery replacement keep their own contracts.
+4. **Unified RESCUE-003/B manager recovery decision surface.** Job Detail
+   replaces scattered recovery buttons for `MANAGER`/`ADMIN` with one
+   `Müdahale gereken durum` region (`ManagerRecoverySection`) and a single
+   **Görevi çözüme ulaştır** trigger opening `ManagerRecoveryDrawer`
+   (`ResponsiveFormDrawer`):
+   - Single-select native radio decision list (`Kararınız`) ordered by JOB-013
+     suggestion, offer state, and change-request reason, with no pre-selected
+     destructive `CANCEL`.
+   - Conditional fields only for the selected decision, action-specific
+     `İşlem sonucu` preview (`Değişmeyenler`, offer outcome, request disposition),
+     and non-stacked `ReasonDialog` / `PastStartAcknowledgementDrawer` overlays.
+   - Informational non-green feedback (`detail-feedback-info`) for neutral
+     acknowledgement and rejection receipts.
+5. **Backward compatibility and scope boundaries.**
+   `POST /api/job-cards/:id/change-requests/:requestId/resolve` remains
+   backward-compatible for `CORRECTED`, `RESCHEDULED`, `LINKED_JOB_CREATED`,
+   `REJECTED`, and `ACKNOWLEDGED_ONLY`. Rich candidate ranking/occupancy
+   policy, intervention queue routing, and broader workflow surfaces remain
+   separate in RESCUE-004, RESCUE-005, and RESCUE-006.
+
+### Consequences
+
+- Migration `077_change_request_acknowledged_only.sql` is additive-only (widens
+  two CHECK constraints on `job_card_change_requests` with fail-closed 064
+  precondition checks and zero backfill).
+- Contracts and acceptance gates:
+  [docs/features/assignment-acceptance-sla.md](docs/features/assignment-acceptance-sla.md),
+  [docs/features/connected-workflows-ui-acceptance.md](docs/features/connected-workflows-ui-acceptance.md),
+  [docs/features/reporting/lateness-reports.md](docs/features/reporting/lateness-reports.md),
+  [SERVORA_MED_API_DRAFT.md](SERVORA_MED_API_DRAFT.md), and
+  [SERVORA_MED_SCHEMA_DRAFT.md](SERVORA_MED_SCHEMA_DRAFT.md).
+
 ## SCH-001 — Staff occupancy is a core rule; the Calendar module contributes
 
 - **Date:** 2026-11-25
@@ -3785,6 +4078,101 @@ turning a module off must not weaken a core workflow rule.
 - Research and owner answers:
   [docs/backlog/2026-11-25-core-modules-architecture-research.md](docs/backlog/2026-11-25-core-modules-architecture-research.md)
   §2 V10/V10+, §5a and §5b.
+
+### Addendum (RESCUE-004/A) — a recorded refusal releases the Staff reservation
+
+- **Date:** 2026-11-28
+- **Status:** Accepted by the owner ("DECLINED + RELEASED ONLY"). Clarifies
+  SCH-001 §1–§3, JOB-010 §5 and JOB-012 item 5; it does not change the offer
+  state machine, JobCard statuses, change-request rules, OVR-7 attribution or
+  notifications.
+
+#### Decision
+
+1. **Released means free.** A planned on-site job (`SALES_MEETING`,
+   `PRODUCT_DELIVERY`) in `NEW` does not occupy its assignee's time when the
+   **newest** assignment offer for that job belongs to the job's current
+   assignee and its state is `DECLINED` or `RELEASED`. The newest offer is
+   selected by canonical order (`opened_at DESC, id DESC`) **before** any
+   assignee/state filter. Older rows never color or release newer work. Only a
+   **positive persisted interval** can be released (`scheduled_at IS NOT NULL`,
+   `scheduled_ends_at IS NOT NULL`, `scheduled_ends_at > scheduled_at`): a
+   legacy START_ONLY row is projected in the Calendar with a start and no end
+   but never held a Staff interval, so it is never reported as released and
+   keeps its pre-existing lifecycle (including the START interval validation).
+2. **Everything else keeps SCH-001.** `OPEN`, `ACCEPTED`, `EXPIRED`,
+   `WITHDRAWN`, no offer, only a change request, another assignee's newest
+   offer, and every other status (`ACCEPTED`, `IN_PROGRESS`,
+   `WAITING_APPROVAL`, `REVISION_REQUESTED`) still occupy exactly as before.
+   Urgent `OPEN` offers still occupy.
+3. **One definition.** `server/src/modules/job-cards/occupancy.ts` owns the
+   reusable predicate; the shared reader uses it for conflict checks and busy
+   intervals, and the Calendar job projection reuses the same SQL for the
+   additive `staffReservationReleased` boolean. Every actual occupancy
+   consumer (create, product delivery, follow-up, sale-approval delivery,
+   management patch, JOB-012 proposal approval, available slots,
+   follow-up auto-scheduler, Staff offboarding transfer and manual Calendar
+   writes) continues through the shared reader.
+4. **The job is not deleted or moved.** Decline/release keeps the job, status
+   `NEW`, assignee, customer plan, history, assignment/OVR-7 evidence and
+   notifications. The Calendar keeps projecting the authorized event at its
+   original interval and marks it `staffReservationReleased: true`; the
+   optional Calendar module being off does not change the core rule.
+5. **Re-acquiring a slot is checked.** `REOFFER`, reassignment/reschedule,
+   JOB-012 proposal acceptance and every other allowed path that can make a
+   released job occupy again acquire the existing users-first lock and check
+   the interval with the same reader, excluding the job. A conflict is the
+   existing `409 CALENDAR_CONFLICT` envelope and writes nothing. A live,
+   on-time `OPEN` offer keeps the established `409 ASSIGNMENT_OFFER_ALREADY_OPEN`
+   precedence, even when stale/historical overlapping rows exist; otherwise the
+   occupancy check runs under that lock **before** an overdue-offer close or
+   any offer write, so a conflict rolls back the close too. Because the
+   assignment-window flag is optional, a legacy (window-off) `ACCEPT_ASSIGNMENT`
+   or `START` of a job whose newest offer is `DECLINED`/`RELEASED` performs the
+   same lock and check, so toggling the flag cannot blindly reclaim a slot.
+   Like the release predicate, that legacy branch and the re-offer occupancy
+   check apply only to a positive persisted interval; a START_ONLY row has no
+   interval to acquire and keeps its old behavior.
+6. **No new flag or migration.** The latest-offer history already carries the
+   fact; there is no backfill. Realtime refresh reuses the existing
+   `job.updated` event and its `calendar` resource key; no new notification
+   kind is introduced.
+7. **Rollback is operational, not automatic.** An older binary would count the
+   released rows again. Before reverting, pause writers that could create
+   conflicting reservations, enumerate the overlapping active Staff intervals
+   and reconcile them explicitly (for example reassign, reschedule or cancel
+   through normal authorized commands). Never auto-edit customer appointments,
+   the job, its assignee or history. Turning the optional Calendar or the
+   assignment window off does not erase the recorded refusal or restore
+   ownership of the released slot.
+8. **Monotonic offer order.** Every producer that opens an answerable offer
+   through `openAssignmentOffer` (create, sale approval, follow-up, reassign,
+   reschedule, re-offer) records the new offer at
+   `max(requestTime, canonical latest opened_at + 1 ms)` and computes the
+   opening policy (deadline, urgency, past-start acknowledgement) from that
+   effective instant. This is at most a 1 ms logical bump and affects only
+   a request clock that ties or regresses behind the latest persisted offer; it
+   guarantees a successful re-acquisition inserts an `OPEN` offer that canonical
+   `opened_at DESC, id DESC` reads see as newest instead of the `DECLINED` /
+   `RELEASED` answer it replaces. Existing rows are never updated; the
+   alternative would be a retriable atomic conflict on a truly regressed
+   clock, which is not needed for this bounded guarantee. `acceptance_due_at`,
+   urgency and the response therefore agree with the stored `opened_at`, and
+   SLA behavior is otherwise unchanged. A START_ONLY row still has no interval
+   to acquire.
+
+#### Consequences
+
+- R03 in the RESCUE-001 audit is reclassified from "keeps occupying" to the
+  accepted RESCUE-004/A behavior; its PostgreSQL expectation is updated in the
+  same change.
+- Read-only Calendar consumers must treat an absent
+  `staffReservationReleased` as `false` (legacy payloads).
+- Extended verification: exact latest-offer matrix (supersession, different
+  assignee, active use, module toggles), shared-reader bookings/slots,
+  released-slot reuse, re-offer success/conflict rollback and concurrency,
+  JOB-012 proposal and offboarding transfer coverage, and the Calendar
+  projection/authorization.
 
 ## MOD-002 — Installation operator and runtime module state (Overview pilot)
 
@@ -3927,3 +4315,187 @@ restart, and a customer ADMIN must not be able to switch it.
 - Contract: [docs/features/messaging-module-registry.md](docs/features/messaging-module-registry.md).
 - No migration. Delivered as MSG-001 (runtime module) and MSG-002 (participant
   lifecycle), then MSG-003 acceptance on the real app run locally (no staging exists).
+
+## JOB-015 — Derived assignment recovery risk (RESCUE-004/D3A)
+
+- Date: 2026-11-29. Owner approved the revised risk policy and implementation direction.
+- Contract: [assignment-recovery-risk.md](docs/features/assignment-recovery-risk.md).
+
+Management-only, read-only, deterministic risk reasons use the same request instant as
+recoveryTiming. Applies only to NEW/ACCEPTED PRODUCT_DELIVERY and SALES_MEETING.
+Reuse JOB-010 60/10 minute thresholds and OVR-2 LATE_START boundary; no 24-hour
+threshold, score, persistence, worker, notifications, availability query or new status.
+Risk and recorded priority remain separate; quiet hours do not alter risk.
+UNKNOWN never masks verified WATCH/HIGH/CRITICAL. Source identities and the next
+strictly future reason transition are retained. STAFF receives no recoveryRisk key.
+Future RESCUE-005 SQL ordering: risk, relevant verified boundary (past clamped to now,
+unknown last), priority, decision wait age, stable ID. Shared TS/SQL rule predicates
+and PostgreSQL equivalence tests; current queue ownership/order remain unchanged until
+an explicit RESCUE-005 amendment. D3B owns presentation and canonical refresh.
+No amendment of SCH-001, OVR-6/7, REPORT-002 or existing action admission.
+
+## JOB-016 — Read-only active intervention queue (RESCUE-005/A)
+
+- Date: 2026-11-30. Owner accepted design `3953509` in #553 and released 005/A.
+- Contract: [Intervention Center](docs/features/intervention-center.md).
+
+`GET /api/job-cards/interventions` is a core ADMIN/MANAGER read. It folds
+existing JOB-010 actionable offer, open change-request and OVR-6 unaccepted
+past-start membership into one row per job while preserving each source ID.
+The existing lists keep their membership and order. A risk level by itself
+does not admit a row.
+
+This queue alone admits jobs outside JOB-015 and ranks `NOT_APPLICABLE` with
+`NORMAL`. It keeps the original risk value, no invented risk bound and no
+change to the detail policy. Sort by risk rank, highest-level verified
+boundary (past clamped to evaluation, null last), stored priority, oldest
+source decision instant (null last) and stable job ID. The Randevu riski
+filter includes only WATCH/HIGH/CRITICAL members.
+
+One response uses one PostgreSQL read snapshot for rows, source counts and
+refresh hints. The integrity-protected keyset cursor keeps the original
+server evaluation for up to 15 minutes. New writes can move rows between
+pages. A client refresh starts a new evaluation. No command, migration,
+worker, reminder, lifecycle state, UI route or deployment is introduced by A.
+
+## JOB-017 — Intervention recovery evidence in offer activity (RESCUE-005/C2)
+
+- Date: 2026-12-01. Owner decisions K-01…K-10 on the RESCUE-005/C design
+  package (#562, main `4943784`).
+- Contract: [02 data](docs/backlog/2026-12-01-rescue-005c/02-c2-storage-architecture.md),
+  [03 transaction](docs/backlog/2026-12-01-rescue-005c/03-c2-transaction-contract.md),
+  [Intervention Center §5](docs/features/intervention-center.md#5-tracking-and-history-evidence-gate-005c).
+
+Causal evidence that a new assignment offer came from an Intervention Center
+decision is stored as a versioned `recovery` object in the metadata of the
+offer's existing `JOB_ASSIGNMENT_OFFER_OPENED` activity (storage B, V1). Only
+management PATCH reassignment/reschedule and REOFFER write it, and only when
+the job was in the active queue at the lock-time decision instant or the
+replaced offer carried verified evidence (one-hop chain). Routine first offers,
+offboarding, JOB-012 confirmations and cancel replacements never write it.
+
+Sources carry a server-derived role: `INTERVENED` (the offer or past-start
+case the command handled), `RESOLVED` (a request closed in the same
+transaction) and `CONTEXT` (a request open at the decision but not resolved).
+Context alone writes no evidence and is never a causal claim. Readers validate
+schema, roles, references, uniqueness and the one-hop predecessor in SQL;
+anything else is UNKNOWN. The write path validates a predecessor fully before
+chaining; reads do not recurse.
+
+B is not a general relationship store for Connected Workflows. A wider
+relationship query (for example RESCUE-006) needs its own decision. No
+migration, worker, notification, lifecycle state or UI is introduced by C2.
+
+Amendment 2026-12-02 (Hardening A, [11](docs/backlog/2026-12-01-rescue-005c/11-hardening-a.md)):
+an `OFFER` source must also be the canonical predecessor (unchained) and its
+recorded state must match the source row's persisted state and close facts; a
+chain predecessor must be the new offer's canonical predecessor. The offer's
+effective state at the decision instant, and REOFFER's on-time rejection, come
+from the lock-time SQL snapshot, never from a millisecond JS comparison. The
+JOB-012 offer-ordering instant is never earlier than the staff answer it
+confirms. No migration or new surface.
+
+## JOB-018 — Intervention operations report (RESCUE-006/A)
+
+- Date: 2026-12-02. V1 design accepted through PR #576. The owner released
+  implementation of 006/A on 2026-12-02.
+- Contract: [Intervention operations report](docs/features/intervention-operations-report.md).
+
+This core, read-only ADMIN/MANAGER report measures the organization's
+intervention process. It uses C1 episodes, the shared JOB-017 validator,
+verified JOB-012 associations, recorded request resolutions and live
+JOB-016/C3 membership. Scope and PostgreSQL snapshot are shared by each
+summary and its detail page. Case, job, decision and offer remain distinct
+units. No staff score, ranking, blame, private text, migration, relationship
+store or worker is added.
+
+The queue, C1 history, C3 tracking and report accept `ALL` (default),
+`BUSINESS` or `DEMO`. Each read remains tenant-scoped and the selection binds
+its cursor. Invalidated jobs stay marked in historical case volume and are
+excluded from the decision, acceptance, repeat and continuity metrics.
+Continuity covers verified actions and completed meeting results. Original
+time kept, hours saved and appointment loss prevented remain deferred.
+Historical priority stays outside V1. REPORT-002, OVR-6/7, JOB-015 risk
+and existing list order keep their owning rules.
+
+006/B owns the Reports UI and shared selector. Production requires its own
+release decision.
+
+## PROD-001 — OPNEX product name
+
+- **Date:** 2026-12-01
+- **Status:** Accepted by the product owner
+- **Scope:** Product and platform name in documentation; vision reference
+
+### Decision
+
+The product formerly called Servora-Med is named **OPNEX**.
+
+- OPNEX is the platform and product name. End users keep seeing the
+  installation's white-label identity (today **Dünya Dental**) in the
+  interface, document titles and PWA. This decision changes no UI text.
+- Current owner documents (AGENTS.md, PRODUCT.md, DESIGN.md) use the new name.
+  Historical plans, evidence and decision records keep the name they were
+  written with; Servora-Med and OPNEX refer to the same product.
+- Technical identifiers that contain `servora` (repository, npm packages,
+  databases such as `servora_med_*`, `SERVORA_*` environment variables, ops and
+  systemd paths, `Servora*` component and `servora-` CSS names) are unchanged.
+  Renaming them affects the production deployment chain and needs a separate
+  migration plan and approval.
+- The [OPNEX vision reference](docs/product/opnex-vision.md) (2026-12-01)
+  records the long-term positioning as connected operations across CRM, ERP
+  capabilities, workforce and workflows. It is strategy context, not scope:
+  PRODUCT_REQUIREMENTS.md, AGENTS.md §0 and §13 and MOD-001 still own the
+  product scope and module boundaries. Widening the scope beyond medical and
+  dental B2B operations needs its own decision.
+
+### Consequences
+
+- New documents use OPNEX. Agents do not bulk-rename historical documents or
+  technical identifiers.
+
+## SALE-003A — Delivery evidence marker foundation (SALE-003.1A)
+
+- **Date:** 2026-12-03
+- **Status:** Implemented in SALE-003.1A (migration 078). Product rules were accepted in
+  [#582](https://github.com/emrahozcelik/servora-med/pull/582) (C-1…C-8) and the architecture in
+  [#586](https://github.com/emrahozcelik/servora-med/pull/586). This record covers only slice A; the full
+  `SALE-003` record that amends SALE-002 §6/Q4 ships with slice C.
+- **Scope:** storage foundation and evidence writers. No reader, endpoint, UI or delivery-attempt command.
+
+### Decision
+
+1. Migration 078 adds the delivery predecessor link (no fork, one root per sale) and a write-once
+   delivery evidence marker on `PRODUCT_DELIVERY` cards. 071 and `job_cards_one_delivery_per_sale_idx`
+   stay unchanged until slice C (M2).
+2. The marker is a recorded **physical delivery declaration**. It is not a stock movement, stock
+   deduction right or accounting record; those belong to the Warehouse/Stock contract (#517) under MOD-001.
+3. Live writers, in the same transaction as the mutation, on linked and unlinked deliveries:
+   an item delivery time written by `addDeliveryItem`/`patchDeliveryItem` (`ITEM_DELIVERED`) and a
+   successful delivery submission (`SUBMITTED`). Cancel, withdraw, revision, resume, invalidate and item
+   removal never change it. One repository statement writes the four columns, only while the marker is
+   NULL; it does not bump the card version or append activity.
+4. Legacy sale-linked deliveries are filled only by the re-runnable `sale-delivery-evidence:verify` job
+   (dry run by default, `--apply` fills NULL markers, fails closed when a sale has more than one linked
+   delivery). It reads item rows and item/submission activity, including `old_value.deliveredAt`;
+   `INVALIDATED` alone is not evidence. An unknown source time stays NULL; the run time is only
+   `recorded_at`. History it cannot verify (invalid delivery time, update or add without the
+   matching item trail, mismatched item ids) is `UNVERIFIABLE`, never "no evidence".
+6. The job checks every sale-linked delivery, marked or not, from one consistent view: a dry run
+   reads in a single read-only snapshot; `--apply` locks all linked delivery cards in id order before
+   reading their history. It never changes an existing marker. A stored `DECLARED` marker without
+   supporting history is a blocking conflict; a stored `UNVERIFIABLE` marker whose history now proves
+   delivery is reported as strengthened and does not block, because both classes block a new attempt.
+   Chain integrity (predecessor in the same sale, terminal and replaceable, one root, no fork, no
+   cycle) is validated by the shared pure function slice C reuses; until slice C any predecessor link
+   is invalid. Preflight, chain or conflict errors write nothing and exit non-zero. The summary's
+   `activationReady` is true only with zero preflight, chain and conflict errors and zero pending
+   NULL markers.
+5. A NULL marker on an unlinked delivery created before this slice means "not evaluated", never
+   "no evidence". Later Warehouse/Stock work must not read it as proof that nothing was delivered.
+
+### Consequences
+
+- `HEALTH_SCHEMA_VERSION` moves to `078_sale_delivery_attempt_foundation`.
+- Slice C activation requires the verification job to run after the last (re)activation of this slice
+  (SALE-003.1 §7).

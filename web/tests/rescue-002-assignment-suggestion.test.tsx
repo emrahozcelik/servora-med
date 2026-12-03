@@ -674,7 +674,15 @@ describe('RESCUE-002 manager and timeline presentation', () => {
     ['CUSTOMER_POSTPONED', 'Müşteri erteledi'],
     ['WRONG_PRODUCT', 'Ürün veya kayıt bilgisi hatalı'],
   ] as const)('offers the proposal confirmation for a %s reschedule-self proposal', async (reason) => {
-    await renderOffer(jobCard({ assignmentOffer: futureProposal(reason) }));
+    await renderOffer(jobCard({
+      assignmentOffer: futureProposal(reason),
+      recoveryTiming: {
+        evaluatedAt: '2026-11-21T11:30:00.000Z',
+        proposalStatus: 'VALID',
+        scheduledStartPassed: false,
+        scheduledEndPassed: false,
+      },
+    }));
 
     const terms = Array.from(host.querySelectorAll('dt')).map((node) => node.textContent);
     const suggestionIndex = terms.indexOf('Personelin önerisi');

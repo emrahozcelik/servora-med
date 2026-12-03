@@ -10,11 +10,11 @@ import { paths } from '../paths';
  * parentLocation builders call those builders instead of duplicating them.
  */
 export type RouteId =
-  | 'overview' | 'calendar' | 'messages' | 'jobs'
+  | 'overview' | 'calendar' | 'messages' | 'jobs' | 'interventions'
   | 'saleCreate' | 'saleStandaloneCreate' | 'jobCreateDelivery' | 'jobCreateTask' | 'jobCreateMeeting' | 'jobCreateWeeklyReport' | 'followUpCreate' | 'jobDetail'
   | 'customers' | 'customerCreate' | 'customerDetail' | 'contactDetail' | 'duplicateCustomers' | 'duplicateReviewRegister' | 'duplicateComparison'
   | 'products' | 'productCreate' | 'productDetail'
-  | 'reports' | 'reportStaff' | 'reportCustomers' | 'reportDeliveries' | 'reportApprovals' | 'reportSalesFollowUp'
+  | 'reports' | 'reportStaff' | 'reportCustomers' | 'reportDeliveries' | 'reportApprovals' | 'reportSalesFollowUp' | 'reportInterventions'
   | 'users' | 'userCreate' | 'userDetail'
   | 'staff' | 'staffProfile' | 'staffReport'
   | 'settings' | 'settingsProfile' | 'settingsSecurity' | 'settingsNotifications' | 'settingsApplication'
@@ -49,6 +49,7 @@ const IDENTITIES: Record<RouteId, IdentityRecord> = {
   calendar: { title: 'Takvim', parentId: null, section: 'Operasyon' },
   messages: { title: 'Mesajlar', parentId: null, section: 'Operasyon' },
   jobs: { title: 'İşler', parentId: null, section: 'Operasyon' },
+  interventions: { title: 'Müdahale Merkezi', parentId: 'jobs', section: 'Operasyon' },
   jobCreateDelivery: { title: 'Yeni ürün teslimi', parentId: 'jobs', section: 'Operasyon' },
   jobCreateTask: { title: 'Yeni genel görev', parentId: 'jobs', section: 'Operasyon' },
   jobCreateMeeting: { title: 'Görüşme / ziyaret planla', parentId: 'jobs', section: 'Operasyon' },
@@ -75,6 +76,7 @@ const IDENTITIES: Record<RouteId, IdentityRecord> = {
   reportStaff: { title: 'Personel Operasyon Analizi', parentId: 'reports', section: 'Analiz' },
   reportCustomers: { title: 'Müşteri operasyon aktivitesi', parentId: 'reports', section: 'Analiz' },
   reportDeliveries: { title: 'Teslim raporu', parentId: 'reports', section: 'Analiz' },
+  reportInterventions: { title: 'Müdahale Operasyon Analizi', parentId: 'reports', section: 'Analiz' },
   reportApprovals: { title: 'Onay kuyruğu', parentId: 'reports', section: 'Analiz' },
   reportSalesFollowUp: { title: 'Satış ve Takip Operasyon Analizi', parentId: 'reports', section: 'Analiz' },
   users: { title: 'Kullanıcılar', parentId: null, section: 'Ekip' },
@@ -155,6 +157,7 @@ const PATTERNS: RoutePattern[] = [
   { id: 'settingsApplication', test: matchExact(paths.settingsApplication) },
   { id: 'settings', test: matchExact(paths.settings) },
   { id: 'jobCreateDelivery', test: matchExact(paths.newDelivery) },
+  { id: 'interventions', test: matchExact(paths.interventions) },
   { id: 'jobCreateTask', test: matchExact(paths.newTask) },
   { id: 'jobCreateMeeting', test: matchExact(paths.newMeeting) },
   { id: 'jobCreateWeeklyReport', test: matchExact(paths.newWeeklyReport) },
@@ -176,6 +179,7 @@ const PATTERNS: RoutePattern[] = [
   { id: 'reportStaff', test: matchExact(paths.staffPerformanceReports) },
   { id: 'reportCustomers', test: matchExact(paths.customerReports) },
   { id: 'reportDeliveries', test: matchExact(paths.deliveryReports) },
+  { id: 'reportInterventions', test: matchExact(paths.interventionReports) },
   { id: 'reportApprovals', test: matchExact(paths.approvalReports) },
   { id: 'reportSalesFollowUp', test: matchExact(paths.salesFollowUpReports) },
   { id: 'reports', test: matchExact(paths.reports) },
@@ -206,6 +210,7 @@ export function routePathForIdentity(id: RouteId, params: RouteParams): string |
     case 'calendar': return paths.calendar;
     case 'messages': return paths.messages;
     case 'jobs': return paths.jobs;
+    case 'interventions': return paths.interventions;
     case 'jobCreateDelivery': return paths.newDelivery;
     case 'jobCreateTask': return paths.newTask;
     case 'jobCreateMeeting': return paths.newMeeting;
@@ -229,6 +234,7 @@ export function routePathForIdentity(id: RouteId, params: RouteParams): string |
     case 'reportStaff': return paths.staffPerformanceReports;
     case 'reportCustomers': return paths.customerReports;
     case 'reportDeliveries': return paths.deliveryReports;
+    case 'reportInterventions': return paths.interventionReports;
     case 'reportApprovals': return paths.approvalReports;
     case 'reportSalesFollowUp': return paths.salesFollowUpReports;
     case 'users': return paths.users;

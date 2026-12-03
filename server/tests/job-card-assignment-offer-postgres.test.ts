@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-import { Pool } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 import { describe, expect, it } from 'vitest';
 
 import { PostgresMigrationStore } from '../src/db/index.js';
@@ -361,6 +361,44 @@ function buildService(
   return { service, published };
 }
 
+function withDeadlineRelativeToReservation(pool: Pool, offerId: string, offsetMicros: number) {
+  const samples: Array<{ reservedAt: Date; remainingMicros: number }> = [];
+  const reservationClock = "SELECT date_trunc('milliseconds', clock_timestamp()) AS reserved_at";
+  const wrapClient = (client: PoolClient) => new Proxy(client, {
+    get(target, property) {
+      if (property === 'query') return (statement: unknown, ...args: unknown[]) => {
+        if (statement !== reservationClock) return Reflect.apply(target.query, target, [statement, ...args]);
+        return (async () => {
+          const sampled = await target.query<{ reserved_at: Date }>(reservationClock);
+          const reservedAt = sampled.rows[0]!.reserved_at;
+          // Set the fixture deadline from the real database sample while the
+          // reservation transaction owns the JobCard lock. Keep the sample
+          // passed to preflight and persisted by 049 untouched.
+          const { rows: [deadline] } = await target.query<{ remaining: number }>(
+            `UPDATE job_card_assignment_offers
+                SET acceptance_due_at = $2::timestamptz + $3::int * interval '1 microsecond'
+              WHERE id = $1
+              RETURNING (extract(epoch FROM (acceptance_due_at - $2::timestamptz)) * 1000000)::int AS remaining`,
+            [offerId, reservedAt, offsetMicros],
+          );
+          samples.push({ reservedAt, remainingMicros: deadline!.remaining });
+          return sampled;
+        })();
+      };
+      const value: unknown = Reflect.get(target, property);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  const instrumentedPool = new Proxy(pool, {
+    get(target, property) {
+      if (property === 'connect') return async () => wrapClient(await target.connect());
+      const value: unknown = Reflect.get(target, property);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  return { pool: instrumentedPool, samples };
+}
+
 function actor(id: string, organizationId: string, role: 'ADMIN' | 'MANAGER' | 'STAFF'): JobCardActor {
   return { id, organizationId, role };
 }
@@ -381,6 +419,36 @@ async function createMeetingJob(
     scheduledEndsAt: input.scheduledEndsAt,
     engagementKind: 'SALES_MEETING',
   }));
+}
+
+async function seedOffboardingOfferTransfer(pool: Pool) {
+  const baseline = await readDbBaseline(pool);
+  const organizationId = await insertOrg(pool);
+  const adminId = await insertUser(pool, organizationId, 'ADMIN');
+  const targetId = await insertUser(pool, organizationId, 'STAFF', 'Ayrılan Personel');
+  const replacementId = await insertUser(pool, organizationId, 'STAFF', 'Yeni Personel');
+  const admin = (await pool.query<SafeUser>(
+    `SELECT id, organization_id AS "organizationId", name, email, role,
+            must_change_password AS "mustChangePassword", is_active AS "isActive", version
+       FROM users WHERE id = $1`, [adminId],
+  )).rows[0]!;
+  const clock = { now: baseline };
+  const { service } = buildService(pool, clock, WINDOW_ON);
+  const job = await createMeetingJob(service, admin, {
+    customerId: await insertCustomer(pool, organizationId), assignedTo: targetId,
+    scheduledAt: isoOffset(baseline, 240 * MINUTE_MS),
+    scheduledEndsAt: isoOffset(baseline, 300 * MINUTE_MS),
+  });
+  const offboarding = new PostgresStaffOffboardingService(pool, undefined, () => clock.now, WINDOW_ON);
+  const transfer = async () => {
+    const plan = await offboarding.preview(admin, targetId);
+    return offboarding.execute(admin, targetId, {
+      clientActionId: randomUUID(), planHash: plan.planHash, reasonCode: 'ACCESS_ENDED',
+      jobDecisions: [{ jobCardId: job.id, replacementUserId: replacementId }],
+      calendarDecisions: [], followUpDecisions: [], customerDecisions: [], reminderDecisions: [],
+    });
+  };
+  return { baseline, organizationId, admin, targetId, replacementId, clock, service, job, transfer };
 }
 
 function isoOffset(baseline: Date, offsetMs: number): string {
@@ -406,7 +474,7 @@ describe.skipIf(!databaseUrl)('JOB-010 release 2b — assignment offer', () => {
       const head = await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1',
       );
-      expect(head.rows[0]?.version).toMatch(/^076_/);
+      expect(head.rows[0]?.version).toMatch(/^078_/);
       for (const table of ['job_card_assignment_offers', 'job_card_assignment_offer_notifications']) {
         const found = await pool.query<{ name: string | null }>(
           'SELECT to_regclass($1)::text AS name', [table],
@@ -813,6 +881,70 @@ describe.skipIf(!databaseUrl)('JOB-010 release 2b — assignment offer', () => {
         .filter((notification) => notification.kind === 'job.assignment_declined')).toHaveLength(0);
     });
   });
+
+  it.each((['ACCEPT_ASSIGNMENT', 'DECLINE_ASSIGNMENT'] as const).flatMap(command => [
+    { command, offsetMicros: 500 }, { command, offsetMicros: 0 }, { command, offsetMicros: -500 },
+  ]))(
+    '#574: $command respects a deadline $offsetMicros µs from the reservation',
+    async ({ command, offsetMicros }) => withSchema(async pool => {
+      const baseline = await readDbBaseline(pool);
+      const organizationId = await insertOrg(pool);
+      const managerId = await insertUser(pool, organizationId, 'MANAGER');
+      const staffId = await insertUser(pool, organizationId, 'STAFF');
+      const staff = actor(staffId, organizationId, 'STAFF');
+      const job = await insertJob(pool, {
+        organizationId, type: 'PRODUCT_DELIVERY', status: 'NEW',
+        assignedTo: staffId, createdBy: managerId,
+        scheduledAt: isoOffset(baseline, 120 * MINUTE_MS),
+        scheduledEndsAt: isoOffset(baseline, 180 * MINUTE_MS),
+      });
+      const offerId = await insertOffer(pool, {
+        organizationId, jobCardId: job.id, assigneeUserId: staffId, openedBy: managerId,
+        openedAt: new Date(baseline.getTime() - 60 * MINUTE_MS),
+        acceptanceDueAt: new Date(baseline.getTime() + 60 * MINUTE_MS),
+      });
+      const deadline = withDeadlineRelativeToReservation(pool, offerId, offsetMicros);
+      const { service, published } = buildService(deadline.pool, { now: baseline }, WINDOW_ON);
+      const input = { clientActionId: randomUUID(), expectedVersion: job.version };
+      const accepting = command === 'ACCEPT_ASSIGNMENT';
+      const answer = () => accepting
+        ? service.acceptAssignment(staff, job.id, input)
+        : service.declineAssignment(staff, job.id, {
+          ...input, reasonCode: 'ON_LEAVE', reasonText: 'İzin günüme denk geldi.',
+        });
+      if (offsetMicros <= 0) {
+        const originalJob = await readJob(pool, job.id);
+        const originalOffers = await readOffers(pool, job.id);
+        await expect(answer()).rejects.toMatchObject({ code: 'ACCEPTANCE_WINDOW_CLOSED', statusCode: 409 });
+        expect(deadline.samples).toMatchObject([{ remainingMicros: offsetMicros }]);
+        expect(await readJob(pool, job.id)).toEqual(originalJob);
+        expect(await readOffers(pool, job.id)).toEqual(originalOffers);
+        expect(await selectActivities(pool, job.id)).toEqual([]);
+        expect(await selectNotifications(pool, organizationId, job.id)).toEqual([]);
+        expect(published).toEqual([]);
+        const { rows: [writes] } = await pool.query(
+          `SELECT EXISTS (
+             SELECT 1 FROM job_card_lifecycle_intents WHERE organization_id = $1 AND client_action_id = $2
+           ) AS intent, EXISTS (
+             SELECT 1 FROM processed_actions WHERE organization_id = $1 AND client_action_id = $2
+           ) AS receipt`,
+          [organizationId, input.clientActionId],
+        );
+        expect(writes).toEqual({ intent: false, receipt: false });
+        return;
+      }
+
+      const result = await answer();
+      const reservedAt = await readReservedAt(pool, job.id, command, input.clientActionId);
+      const status = accepting ? 'ACCEPTED' : 'NEW';
+      expect(result.status).toBe(status);
+      const [answered] = await readOffers(pool, job.id);
+      expect(answered).toMatchObject({ state: accepting ? 'ACCEPTED' : 'DECLINED', closed_at: reservedAt });
+      expect(answered!.acceptance_due_at).toEqual(reservedAt); // pg's JS Date truncates the extra 500 µs.
+      expect((await answer()).status).toBe(status);
+      expect(deadline.samples).toEqual([{ reservedAt, remainingMicros: offsetMicros }]);
+    }),
+  );
 
   it('A5: a reservation taken before the deadline wins over a finalize after it', async () => {
     await withSchema(async (pool) => {
@@ -1327,6 +1459,101 @@ describe.skipIf(!databaseUrl)('JOB-010 release 2b — assignment offer', () => {
     });
   });
 
+  it.each(['SALES_MEETING', 'PRODUCT_DELIVERY'] as const)(
+    'RESCUE-003: moves the %s assignment and interval with one new offer',
+    async (type) => {
+      await withSchema(async (pool) => {
+        const baseline = await readDbBaseline(pool);
+        const organizationId = await insertOrg(pool);
+        const managerId = await insertUser(pool, organizationId, 'MANAGER');
+        const original = await insertUser(pool, organizationId, 'STAFF', 'Original staff');
+        const replacement = await insertUser(pool, organizationId, 'STAFF', 'Replacement staff');
+        const customerId = await insertCustomer(pool, organizationId);
+        const otherCustomerId = await insertCustomer(pool, organizationId, 'Other clinic');
+        const time = (minutes: number) => isoOffset(baseline, minutes * MINUTE_MS);
+        const manager = actor(managerId, organizationId, 'MANAGER');
+        const { service } = buildService(pool, { now: new Date(time(90)) }, WINDOW_ON);
+        const job = await insertJob(pool, {
+          organizationId, customerId, type, status: 'NEW', assignedTo: original,
+          createdBy: managerId, scheduledAt: time(120), scheduledEndsAt: time(180),
+        });
+        const previousOffer = await insertOffer(pool, {
+          organizationId, jobCardId: job.id, assigneeUserId: original, openedBy: managerId,
+          openedAt: new Date(time(60)), acceptanceDueAt: new Date(time(100)),
+        });
+        await insertJob(pool, {
+          organizationId, customerId: otherCustomerId, type, status: 'ACCEPTED', assignedTo: replacement,
+          createdBy: managerId, scheduledAt: time(240), scheduledEndsAt: time(300),
+          acceptedAt: time(70),
+        });
+
+        const moving = {
+          expectedVersion: job.version, assignedTo: replacement,
+          scheduledAt: time(360),
+        };
+        await expect(service.patch(manager, job.id, {
+          ...moving, scheduledAt: time(240),
+        })).rejects.toMatchObject({ code: 'CALENDAR_CONFLICT', statusCode: 409 });
+        await expect(readJob(pool, job.id)).resolves.toMatchObject({
+          version: job.version, assigned_to: original,
+          scheduled_at: new Date(time(120)), scheduled_ends_at: new Date(time(180)),
+        });
+        await expect(readOffers(pool, job.id)).resolves.toMatchObject([
+          { id: previousOffer, state: 'OPEN' },
+        ]);
+        expect(await selectNotifications(pool, organizationId, job.id)).toEqual([]);
+
+        // The request lookup runs after the job and revision writes. Its
+        // failure must roll back the entire edit, including history.
+        await expect(service.patch(manager, job.id, {
+          ...moving,
+          changeRequestResolution: { changeRequestId: randomUUID(), resolution: 'RESCHEDULED' },
+        })).rejects.toMatchObject({ code: 'CHANGE_REQUEST_NOT_FOUND', statusCode: 404 });
+        await expect(readJob(pool, job.id)).resolves.toMatchObject({
+          version: job.version, assigned_to: original,
+          scheduled_at: new Date(time(120)), scheduled_ends_at: new Date(time(180)),
+        });
+        await expect(readOffers(pool, job.id)).resolves.toMatchObject([
+          { id: previousOffer, state: 'OPEN' },
+        ]);
+        expect(await selectActivities(pool, job.id)).toEqual([]);
+        expect(await selectNotifications(pool, organizationId, job.id)).toEqual([]);
+
+        const updated = await service.patch(manager, job.id, moving);
+        expect(updated).toMatchObject({
+          version: job.version + 1, status: 'NEW', assignedTo: replacement,
+          scheduledAt: time(360), scheduledEndsAt: time(420),
+          assignmentOffer: { state: 'OPEN', assignee: { id: replacement } },
+        });
+        await expect(service.patch(manager, job.id, moving))
+          .rejects.toMatchObject({ code: 'VERSION_CONFLICT', statusCode: 409 });
+        await expect(readOffers(pool, job.id)).resolves.toMatchObject([
+          { id: previousOffer, state: 'WITHDRAWN', close_reason: 'REASSIGNED' },
+          { state: 'OPEN', opened_reason: 'REASSIGN', assignee_user_id: replacement },
+        ]);
+        const notificationRecipients = (await selectNotifications(pool, organizationId, job.id))
+          .filter((notification) => notification.kind === 'job.reassigned')
+          .map((notification) => notification.recipient_user_id);
+        expect(notificationRecipients).toEqual([replacement]);
+        const revisions = await pool.query<{ revision_no: number; scheduled_at: Date }>(
+          `SELECT revision_no, scheduled_at FROM job_card_schedule_revisions
+            WHERE organization_id = $1 AND job_card_id = $2 ORDER BY revision_no`,
+          [organizationId, job.id],
+        );
+        expect(revisions.rows).toEqual([
+          { revision_no: 1, scheduled_at: new Date(time(120)) },
+          { revision_no: 2, scheduled_at: new Date(time(360)) },
+        ]);
+        const assignments = await pool.query<{ to_user_id: string }>(
+          `SELECT to_user_id FROM job_card_assignment_history
+            WHERE organization_id = $1 AND job_card_id = $2 ORDER BY changed_at, id`,
+          [organizationId, job.id],
+        );
+        expect(assignments.rows.map((row) => row.to_user_id)).toEqual([original, replacement]);
+      });
+    },
+  );
+
   it('manager cancel withdraws the live offer', async () => {
     await withSchema(async (pool) => {
       const baseline = await readDbBaseline(pool);
@@ -1554,6 +1781,103 @@ describe.skipIf(!databaseUrl)('JOB-010 release 2b — assignment offer', () => {
       await expect(service.listAssignmentOffersNeedingAction(
         actor(staffId, organizationId, 'STAFF'), { limit: 10, offset: 0 },
       )).rejects.toMatchObject({ code: 'FORBIDDEN', statusCode: 403 });
+    });
+  });
+
+  it('PRE-2: keeps the transferred offer canonical ahead of a future-dated predecessor', async () => {
+    await withSchema(async (pool) => {
+      const { baseline, organizationId, admin, targetId, replacementId, clock, service, job, transfer } =
+        await seedOffboardingOfferTransfer(pool);
+      const [original] = await readOffers(pool, job.id);
+      expect(original).toMatchObject({ state: 'OPEN', assignee_user_id: targetId });
+      const predecessorAt = new Date(baseline.valueOf() + 60 * MINUTE_MS);
+      const predecessorId = await insertOffer(pool, {
+        organizationId, jobCardId: job.id, assigneeUserId: targetId, openedBy: admin.id,
+        openedAt: predecessorAt, acceptanceDueAt: new Date(baseline.valueOf() + 180 * MINUTE_MS),
+        state: 'DECLINED', closedBy: targetId, closeReason: 'OTHER', closeText: 'Saat uygun değildi.',
+        closedAt: new Date(predecessorAt.valueOf() + MINUTE_MS),
+      });
+      await transfer();
+
+      const transferredAt = new Date(predecessorAt.valueOf() + 1);
+      const [withdrawn, predecessor, transferred] = await readOffers(pool, job.id);
+      expect(transferred).toMatchObject({
+        opened_at: transferredAt, opened_reason: 'OFFBOARDING_TRANSFER',
+        assignee_user_id: replacementId, state: 'OPEN',
+      });
+      expect(withdrawn).toMatchObject({
+        id: original!.id, assignee_user_id: targetId, state: 'WITHDRAWN',
+        close_reason: 'OFFBOARDING_TRANSFER', closed_at: transferredAt,
+      });
+      expect(predecessor).toMatchObject({ id: predecessorId, opened_at: predecessorAt, state: 'DECLINED' });
+      expect((await service.detail(admin, job.id)).assignmentOffer).toMatchObject({ id: transferred!.id });
+      expect(await readJob(pool, job.id)).toMatchObject({
+        assigned_to: replacementId,
+        scheduled_at: new Date(job.scheduledAt!),
+        scheduled_ends_at: new Date(job.scheduledEndsAt!),
+      });
+
+      clock.now = new Date(baseline.valueOf() + 62 * MINUTE_MS);
+      const patched = await service.patch(admin, job.id, {
+        expectedVersion: job.version + 1, scheduledAt: isoOffset(baseline, 300 * MINUTE_MS),
+        scheduledEndsAt: isoOffset(baseline, 360 * MINUTE_MS),
+      });
+      const rescheduledOffer = (await readOffers(pool, job.id)).at(-1)!;
+      expect(rescheduledOffer).toMatchObject({ opened_reason: 'RESCHEDULE', state: 'OPEN' });
+      clock.now = rescheduledOffer.acceptance_due_at;
+      const reoffered = await service.reofferAssignment(admin, job.id, {
+        clientActionId: randomUUID(), expectedVersion: patched.version,
+      });
+      const finalOffers = await readOffers(pool, job.id);
+      expect(finalOffers.filter((offer) => offer.state === 'OPEN').map((offer) => offer.id)).toEqual([reoffered.offerId]);
+      expect(finalOffers.at(-1)).toMatchObject({ id: reoffered.offerId, opened_reason: 'REOFFER', assignee_user_id: replacementId });
+    });
+  });
+
+  it('PRE-2: rolls back offboarding when a noncanonical OPEN offer belongs to another Staff member', async () => {
+    await withSchema(async (pool) => {
+      const { baseline, organizationId, admin, targetId, job, transfer } =
+        await seedOffboardingOfferTransfer(pool);
+      const otherStaffId = await insertUser(pool, organizationId, 'STAFF', 'Başka Personel');
+      const [open] = await readOffers(pool, job.id);
+      // Simulate a legacy inconsistency that can sit below a closed latest row.
+      await pool.query('UPDATE job_card_assignment_offers SET assignee_user_id = $1 WHERE id = $2',
+        [otherStaffId, open!.id]);
+      await insertOffer(pool, {
+        organizationId, jobCardId: job.id, assigneeUserId: targetId, openedBy: admin.id,
+        openedAt: new Date(baseline.valueOf() + MINUTE_MS),
+        acceptanceDueAt: new Date(baseline.valueOf() + 180 * MINUTE_MS),
+        state: 'DECLINED', closedBy: targetId, closeReason: 'OTHER', closeText: 'Saat uygun değildi.',
+        closedAt: new Date(baseline.valueOf() + 2 * MINUTE_MS),
+      });
+      const offers = await readOffers(pool, job.id);
+      const savedJob = await readJob(pool, job.id);
+      const activities = await selectActivities(pool, job.id);
+      const notifications = await selectNotifications(pool, organizationId, job.id);
+      const sessionId = (await pool.query<{ id: string }>(
+        `INSERT INTO sessions (user_id, token_hash, created_at, expires_at)
+         VALUES ($1, $2, $3, $4) RETURNING id`,
+        [targetId, randomUUID().replaceAll('-', '').padEnd(64, '0'), baseline,
+          new Date(baseline.valueOf() + 60 * MINUTE_MS)],
+      )).rows[0]!.id;
+
+      await expect(transfer()).rejects.toMatchObject({ code: 'VERSION_CONFLICT', statusCode: 409 });
+      expect(await readOffers(pool, job.id)).toEqual(offers);
+      expect(await readJob(pool, job.id)).toEqual(savedJob);
+      expect(await selectActivities(pool, job.id)).toEqual(activities);
+      expect(await selectNotifications(pool, organizationId, job.id)).toEqual(notifications);
+      expect((await pool.query('SELECT is_active FROM users WHERE id = $1', [targetId])).rows[0])
+        .toMatchObject({ is_active: true });
+      expect((await pool.query('SELECT revoked_at FROM sessions WHERE id = $1', [sessionId])).rows[0])
+        .toMatchObject({ revoked_at: null });
+      expect((await pool.query(
+        'SELECT count(*)::int AS count FROM processed_actions WHERE organization_id = $1 AND operation_key = $2',
+        [organizationId, `USER_OFFBOARDING:${targetId}`],
+      )).rows[0]).toMatchObject({ count: 0 });
+      expect((await pool.query(
+        "SELECT count(*)::int AS count FROM audit_events WHERE subject_id = $1 AND event_type = 'USER_OFFBOARDED'",
+        [targetId],
+      )).rows[0]).toMatchObject({ count: 0 });
     });
   });
 

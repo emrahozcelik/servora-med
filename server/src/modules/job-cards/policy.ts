@@ -123,7 +123,7 @@ export function getAllowedLifecycleCommands(
   const mayAnswerOffer = offer !== null
     && offer.state === 'OPEN'
     && offer.assigneeUserId === actor.id
-    && requestTime.valueOf() < Date.parse(offer.acceptanceDueAt);
+    && (offer.acceptanceOnTime ?? (requestTime.valueOf() < Date.parse(offer.acceptanceDueAt)));
   const mayReleaseOffer = offer !== null
     && offer.state === 'ACCEPTED'
     && offer.assigneeUserId === actor.id;
@@ -333,6 +333,15 @@ export function assertCanAcceptAssignmentProposal(actor: JobCardActor) {
 }
 
 export function assertCanListAssignmentOffersNeedingAction(actor: JobCardActor) {
+  if (!isManagementRole(actor.role)) forbidden();
+}
+
+/**
+ * RESCUE-004/B: the fixed-appointment Staff candidate preview is management
+ * recovery context. STAFF is rejected with 403 before any job lookup, so the
+ * endpoint never becomes a second job-read path.
+ */
+export function assertCanListRecoveryStaffCandidates(actor: JobCardActor) {
   if (!isManagementRole(actor.role)) forbidden();
 }
 

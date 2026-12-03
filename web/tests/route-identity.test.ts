@@ -11,14 +11,14 @@ import {
 } from '../src/shell/route-identity';
 
 describe('route identity registry', () => {
-  it('contains the actual 44 registered identities', () => {
-    expect(routeIdentityIds()).toHaveLength(44);
+  it('contains the actual 46 registered identities', () => {
+    expect(routeIdentityIds()).toHaveLength(46);
   });
 
   it('resolves every canonical static path to an identity', () => {
     const staticPaths = [
       paths.overview, paths.calendar, paths.messages, paths.jobs,
-      paths.newDelivery, paths.newTask, paths.newMeeting, paths.newWeeklyReport,
+      paths.interventions, paths.newDelivery, paths.newTask, paths.newMeeting, paths.newWeeklyReport,
       paths.newStandaloneSale,
       paths.customers, paths.newCustomer, paths.duplicateCustomers, paths.duplicateReviewRegister,
       paths.products, paths.newProduct,

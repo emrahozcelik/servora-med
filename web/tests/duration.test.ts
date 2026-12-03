@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  formatDurationDeltaMs,
   formatDurationSeconds,
   formatOverdueLateness,
   formatWaitingMinutes,
@@ -46,5 +47,25 @@ describe('shared duration authority', () => {
     expect(formatWaitingMinutes(45)).toBe('45 dakika');
     expect(formatWaitingMinutes(120)).toBe('2 saat');
     expect(formatWaitingMinutes(0)).toBe('0 dakika');
+  });
+
+  it('formats signed millisecond deltas distinctly for remaining, exact zero boundary, and elapsed', () => {
+    expect(formatDurationDeltaMs(0)).toEqual({ sign: 'boundary', label: 'sınır geldi' });
+    expect(formatDurationDeltaMs(-0)).toEqual({ sign: 'boundary', label: 'sınır geldi' });
+    expect(formatDurationDeltaMs(500)).toEqual({ sign: 'remaining', label: '1 dakikadan az kaldı' });
+    expect(formatDurationDeltaMs(42_000)).toEqual({ sign: 'remaining', label: '1 dakikadan az kaldı' });
+    expect(formatDurationDeltaMs(-500)).toEqual({ sign: 'elapsed', label: '1 dakikadan az geçti' });
+    expect(formatDurationDeltaMs(-42_000)).toEqual({ sign: 'elapsed', label: '1 dakikadan az geçti' });
+    expect(formatDurationDeltaMs(3_600_000)).toEqual({ sign: 'remaining', label: '1 saat kaldı' });
+    expect(formatDurationDeltaMs(-11_700_000)).toEqual({
+      sign: 'elapsed',
+      label: '3 saat 15 dakika geçti',
+    });
+    expect(formatDurationDeltaMs(176_400_000)).toEqual({
+      sign: 'remaining',
+      label: '2 gün 1 saat kaldı',
+    });
+    expect(() => formatDurationDeltaMs(Number.NaN)).toThrow();
+    expect(() => formatDurationDeltaMs(1.5)).toThrow();
   });
 });

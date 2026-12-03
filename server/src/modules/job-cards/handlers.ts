@@ -2,6 +2,10 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { AppError } from '../../errors/index.js';
 import type { JobCardService } from './service.js';
+import type { InterventionQueueService } from './intervention-queue.js';
+import type { InterventionHistoryService } from './intervention-history.js';
+import type { InterventionTrackingService } from './intervention-tracking.js';
+import type { InterventionOperationsReportService } from './intervention-operations-report.js';
 import type { JobCardActor } from './types.js';
 import {
   parseAvailableSlotsInput,
@@ -32,6 +36,36 @@ type Params = { id: string; itemId?: string };
 function actor(request: FastifyRequest): JobCardActor {
   const user = request.currentUser!;
   return { id: user.id, organizationId: user.organizationId, role: user.role };
+}
+
+export type InterventionQueueEndpoint = Pick<InterventionQueueService, 'list'>;
+
+export function createInterventionQueueHandler(queue: InterventionQueueEndpoint) {
+  return (request: FastifyRequest, reply: FastifyReply) => {
+    reply.header('cache-control', 'private, no-store');
+    return queue.list(actor(request), request.query);
+  };
+}
+
+export type InterventionHistoryEndpoint = Pick<InterventionHistoryService, 'list'>;
+
+export function createInterventionHistoryHandler(history: InterventionHistoryEndpoint) {
+  return (request: FastifyRequest, reply: FastifyReply) => {
+    reply.header('cache-control', 'private, no-store');
+    return history.list(actor(request), request.query);
+  };
+}
+
+export type InterventionTrackingEndpoint = Pick<InterventionTrackingService, 'list'>;
+
+export function createInterventionTrackingHandler(tracking: InterventionTrackingEndpoint) {
+  return (request: FastifyRequest) => tracking.list(actor(request), request.query);
+}
+
+export type InterventionOperationsReportEndpoint = Pick<InterventionOperationsReportService, 'list'>;
+
+export function createInterventionOperationsReportHandler(report: InterventionOperationsReportEndpoint) {
+  return (request: FastifyRequest) => report.list(actor(request), request.query);
 }
 
 function body(request: FastifyRequest, allowed: readonly string[]) {
@@ -270,6 +304,11 @@ export function createJobCardHandlers(service: JobCardService) {
       requireSaleCapability(request);
       return service.getSaleDetails(actor(request), request.params.id);
     },
+    // SALE-003.1B §5.2: a dedicated new read surface, so no legacy
+    // `includeSaleCapability` opt-in is required (and must not be demanded:
+    // the legacy guard would 404 every sale).
+    saleDeliveryContinuity: async (request: FastifyRequest<{ Params: Params }>) =>
+      service.getSaleDeliveryContinuity(actor(request), request.params.id),
     createStandaloneSale: async (request: FastifyRequest, reply: FastifyReply) =>
       // SALE-002 §6.1: a dedicated route is already an explicit new-client
       // surface, so it needs no legacy `includeSaleCapability` opt-in.
@@ -363,6 +402,12 @@ export function createJobCardHandlers(service: JobCardService) {
       ),
     listAssignmentOffersNeedingAction: async (request: FastifyRequest) =>
       service.listAssignmentOffersNeedingAction(actor(request), page(request.query, 25)),
+    // RESCUE-004/B: fixed-appointment candidate preview shares the same
+    // bounded pagination contract (limit/offset, default 25).
+    listRecoveryStaffCandidates: async (request: FastifyRequest<{ Params: Params }>) =>
+      service.listRecoveryStaffCandidates(
+        actor(request), uuidString(request.params.id, 'jobCardId'), page(request.query, 25),
+      ),
     // OVR-6 §6.2: the management unaccepted past-start list shares the
     // needs-action pagination contract (limit/offset, default 25).
     listUnacceptedPastStart: async (request: FastifyRequest) =>

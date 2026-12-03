@@ -170,7 +170,10 @@ function stubMatchMedia(desktop: boolean) {
   });
 }
 
-function declinedJob(offerOverrides: Partial<AssignmentOffer> = {}): JobCard {
+function declinedJob(
+  offerOverrides: Partial<AssignmentOffer> = {},
+  jobOverrides: Partial<JobCard> = {},
+): JobCard {
   const offer: AssignmentOffer = {
     id: 'offer-1',
     state: 'DECLINED',
@@ -186,6 +189,7 @@ function declinedJob(offerOverrides: Partial<AssignmentOffer> = {}): JobCard {
     proposalAcceptedAt: null,
     ...offerOverrides,
   };
+  const evaluatedAt = '2026-11-26T09:00:00.000Z';
   return {
     id: 'job-1',
     organizationId: 'org-1',
@@ -224,6 +228,15 @@ function declinedJob(offerOverrides: Partial<AssignmentOffer> = {}): JobCard {
     assignmentOffer: offer,
     hasOpenOverdueIncident: false,
     correctionDueAt: null,
+    recoveryTiming: {
+      evaluatedAt,
+      proposalStatus: offer.proposedScheduledAt
+        ? (Date.parse(offer.proposedScheduledAt) <= Date.parse(evaluatedAt) ? 'EXPIRED' : 'VALID')
+        : 'NONE',
+      scheduledStartPassed: false,
+      scheduledEndPassed: false,
+    },
+    ...jobOverrides,
   };
 }
 
@@ -240,6 +253,18 @@ function mockDetailFetch(card: JobCard) {
     const path = url.split('?')[0] ?? url;
     if (url.endsWith('/delivery-items')) return json({ items: [] });
     if (url.startsWith('/api/staff?')) return json([]);
+    if (path === `/api/job-cards/${card.id}/recovery-staff-candidates`) {
+      return json({
+        jobCardId: card.id,
+        jobVersion: card.version,
+        scheduledAt: card.scheduledAt ?? null,
+        scheduledEndsAt: card.scheduledEndsAt ?? null,
+        items: [],
+        limit: 25,
+        offset: 0,
+        hasMore: false,
+      });
+    }
     if (url.includes('/notes?')) return json({ items: [], total: 0, limit: 25, offset: 0, nextCursor: null });
     if (url.includes('/activity?')) return json({ items: [], total: 0, limit: 50, offset: 0 });
     if (url.includes('/submission-lateness')) return json({ open: null });
@@ -281,7 +306,7 @@ describe('RESCUE-001 web characterization (R05 & R02)', () => {
     vi.restoreAllMocks();
   });
 
-  it('R05: JobAttentionPanel caps groups at 3 compact rows (omitting close reason/text/proposal) and its overflow link loops back to /jobs when Overview is off', async () => {
+  it('R05: keeps three compact rows per group and opens the full intervention queue with Overview off or on', async () => {
     const crPage = [1, 2, 3].map(makeChangeRequest);
     const offerPage = [
       makeOnLeaveOfferItem(1),
@@ -289,6 +314,33 @@ describe('RESCUE-001 web characterization (R05 & R02)', () => {
       makeOnLeaveOfferItem(3),
     ];
     const unaccPage = [1, 2, 3].map(makeUnacceptedItem);
+    const evaluatedAt = '2026-11-26T08:00:00.000Z';
+    const decisionSinceAt = '2026-11-26T07:30:00.000Z';
+    const queuedOffers = [1, 2, 3, 4, 5].map(makeOnLeaveOfferItem);
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).startsWith('/api/job-cards/interventions?')) {
+        return json({
+          evaluatedAt, policyVersion: 1, nextCursor: null, nextRefreshAt: null,
+          totals: { jobs: 5, cases: 5 },
+          filterCounts: { ALL: 5, APPOINTMENT_RISK: 5, CHANGE_REQUEST: 0, ASSIGNMENT_OFFER: 5, UNACCEPTED_PAST_START: 0 },
+          items: queuedOffers.map((offer) => ({
+            jobCardId: offer.jobCardId, jobPath: offer.jobPath, title: offer.jobTitle,
+            type: offer.jobType, status: 'NEW', priority: 'normal',
+            customer: offer.customer, assignee: { ...offer.assignee, active: true },
+            scheduledAt: offer.scheduledAt, scheduledEndsAt: '2026-11-26T18:00:00.000Z', proposal: null, decisionSinceAt,
+            recoveryRisk: { evaluatedAt, policyVersion: 1, nextEvaluationAt: null, overallLevel: 'WATCH',
+              reasons: [{ code: 'OFFER_DECLINED', level: 'WATCH', source: 'OFFER', sourceId: offer.offerId,
+                facts: { state: offer.state, urgentReason: null, acceptanceDueAt: offer.acceptanceDueAt,
+                  boundaryAt: offer.scheduledAt, decisionSinceAt } }],
+            },
+            cases: [{ kind: 'ASSIGNMENT_OFFER', sourceId: offer.offerId, state: offer.state,
+              assigneeId: offer.assignee.id, urgency: null, acceptanceDueAt: offer.acceptanceDueAt,
+              closeReason: offer.closeReason, decisionSinceAt }],
+          })),
+        });
+      }
+      return json({ items: [makeJobListItem('offer-job-4', 'Reddedilen Atama 4')], total: 1, limit: 25, offset: 0 });
+    }));
 
     const loadChangeRequests = vi.fn().mockResolvedValue({ items: crPage, total: 5, limit: 3, offset: 0 });
     const loadAssignmentOffers = vi.fn().mockResolvedValue({ items: offerPage, total: 5, limit: 3, offset: 0 });
@@ -335,7 +387,8 @@ describe('RESCUE-001 web characterization (R05 & R02)', () => {
     routerMocks.attentionLoaders.loadAssignmentOffers.mockResolvedValue({ items: offerPage, total: 5, limit: 3, offset: 0 });
     routerMocks.attentionLoaders.loadUnacceptedPastStart.mockResolvedValue({ items: unaccPage, total: 4, limit: 3, offset: 0 });
 
-    // Positive control: when Overview is ON, clicking the overflow link reaches /overview.
+    // Overview still appears in navigation when enabled. The overflow link
+    // opens the same core queue for both module states.
     const onUser = managerUser(true);
     expect(buildNavigationModel(onUser).destinations.some((d) => d.id === 'overview')).toBe(true);
     await act(async () => {
@@ -355,11 +408,12 @@ describe('RESCUE-001 web characterization (R05 & R02)', () => {
     await settle();
 
     const onOverflowLink = container.querySelector<HTMLAnchorElement>('.job-attention-overview-link a');
-    expect(onOverflowLink?.getAttribute('href')).toBe('/overview');
+    expect(onOverflowLink?.getAttribute('href')).toBe('/jobs/interventions');
     await act(async () => { onOverflowLink!.click(); });
     await act(async () => { await vi.dynamicImportSettled(); });
-    expect(container.querySelector('[data-location]')?.textContent).toBe('/overview');
-    expect(container.querySelector('[data-page="overview"]')).not.toBeNull();
+    await settle();
+    expect(container.querySelector('[data-location]')?.textContent).toBe('/jobs/interventions');
+    expect(container.querySelectorAll('[data-intervention-card]')).toHaveLength(5);
 
     // Overview OFF: direct /overview route redirects to /jobs.
     const offUser = managerUser(false);
@@ -384,21 +438,19 @@ describe('RESCUE-001 web characterization (R05 & R02)', () => {
     expect(container.querySelector('[data-location]')?.textContent).toBe('/jobs');
     expect(container.querySelector('[data-page="overview"]')).toBeNull();
 
-    // Overview OFF on /jobs: clicking "Tümünü Genel bakışta gör" redirects straight back to /jobs,
-    // leaving the intervention queue continuation (items 4+) unreachable as a queue.
+    // Overview is disabled and items beyond the three-row preview are reachable.
     const offOverflowLink = container.querySelector<HTMLAnchorElement>('.job-attention-overview-link a');
-    expect(offOverflowLink?.getAttribute('href')).toBe('/overview');
+    expect(offOverflowLink?.getAttribute('href')).toBe('/jobs/interventions');
     await act(async () => { offOverflowLink!.click(); });
     await act(async () => { await vi.dynamicImportSettled(); });
     await settle();
-    expect(container.querySelector('[data-location]')?.textContent).toBe('/jobs');
+    expect(container.querySelector('[data-location]')?.textContent).toBe('/jobs/interventions');
     expect(container.querySelector('[data-page="overview"]')).toBeNull();
-    expect(container.querySelectorAll('[data-job-attention-row="true"]')).toHaveLength(9);
+    expect(container.querySelectorAll('[data-intervention-card]')).toHaveLength(5);
 
-    // Individual known jobs (e.g. item #4) remain reachable only via the general /jobs list/search,
-    // while parseJobSearch offers no intervention-queue filter.
-    expect(container.querySelector('a[href="/jobs/offer-job-4"]')?.textContent)
-      .toContain('Reddedilen Atama 4');
+    const fourth = container.querySelector('a[href="/jobs/offer-job-4"]');
+    expect(fourth?.getAttribute('aria-label')).toContain('Reddedilen Atama 4');
+    // Jobs search keeps its own membership vocabulary.
     const search = parseJobSearch(new URLSearchParams(
       'assignmentOffer=DECLINED&changeRequest=OPEN&unaccepted=true',
     ));
@@ -464,9 +516,8 @@ describe('RESCUE-001 web characterization (R05 & R02)', () => {
     expect(container.querySelector('[data-assignment-offer-proposal-expired="true"]')?.textContent)
       .toContain('Önerilen zaman geçti');
 
-    // 2) Full JobDetailScreen integration (ON_LEAVE): verifies real button order,
-    // clicking "Sorumlu personeli değiştir" opens the shared DeliveryAssigneeEditForm,
-    // and "İşi iptal et" sits separately in the İşlemler decision panel.
+    // 2) Full JobDetailScreen integration (ON_LEAVE): verifies single unified
+    // recovery entry ("Görevi çözüme ulaştır") and ManagerRecoveryDrawer ordering.
     const onLeaveCard = declinedJob({ closeReason: 'ON_LEAVE' });
     vi.stubGlobal('fetch', mockDetailFetch(onLeaveCard));
     await act(async () => {
@@ -481,31 +532,38 @@ describe('RESCUE-001 web characterization (R05 & R02)', () => {
     });
     await settle();
 
-    const recoveryBlock = container.querySelector('[data-assignment-offer-recovery="DECLINED"]');
+    const recoveryBlock = container.querySelector('[data-manager-recovery="true"]');
     expect(recoveryBlock).not.toBeNull();
-    const screenButtons = Array.from(recoveryBlock!.querySelectorAll<HTMLButtonElement>(
-      '[data-assignment-offer-action]',
-    ));
-    expect(screenButtons.map((b) => b.textContent?.trim())).toEqual([
-      'Sorumlu personeli değiştir',
-      'Yeni zaman belirle',
-      'Aynı zamanla yeniden teklif et',
-    ]);
-    expect(screenButtons[0]?.className).toContain('primary-button');
-    expect(recoveryBlock!.textContent).not.toContain('İşi iptal et');
-    expect(Array.from(container.querySelectorAll('button')).map((b) => b.textContent?.trim()))
-      .toContain('İşi iptal et');
+    const triggerButtons = recoveryBlock!.querySelectorAll<HTMLButtonElement>('button');
+    expect(triggerButtons).toHaveLength(1);
+    expect(triggerButtons[0]?.textContent?.trim()).toBe('Görevi çözüme ulaştır');
+    expect(triggerButtons[0]?.className).toContain('primary-button');
 
     await act(async () => {
-      recoveryBlock!.querySelector<HTMLButtonElement>('[data-assignment-offer-action="reassign"]')!.click();
+      triggerButtons[0]!.click();
     });
     await settle();
-    expect(container.querySelector('.delivery-assignee-details')).not.toBeNull();
-    expect(container.textContent).toContain('Sorumlu personel düzenleme alanı açıldı.');
+
+    const form = container.querySelector('[data-manager-recovery-form="true"]');
+    expect(form).not.toBeNull();
+    const onLeaveDecisions = Array.from(
+      form!.querySelectorAll<HTMLInputElement>('input[name="manager-recovery-decision"]'),
+    ).map((input) => input.value);
+    expect(onLeaveDecisions).toEqual([
+      'REASSIGN_KEEP_TIME',
+      'REASSIGN_AND_RESCHEDULE',
+      'RESCHEDULE',
+      'REOFFER',
+      'CANCEL',
+    ]);
+    expect(
+      form!.querySelector<HTMLInputElement>('input[name="manager-recovery-decision"][value="REASSIGN_KEEP_TIME"]')?.checked,
+    ).toBe(true);
+    expect(form!.querySelector('select[name="assignedTo"]')).not.toBeNull();
 
     // 3) Full JobDetailScreen integration (SCHEDULE_CONFLICT with future proposal):
-    // verifies "Önerilen zamanı onayla" is primary first and clicking "Yeni zaman belirle"
-    // opens and focuses the real #job-scheduled-at planned-time editor.
+    // verifies "Önerilen zamanı onayla" is pre-selected first and selecting
+    // "Farklı bir zaman belirle" exposes the planned-time input inside the drawer.
     const futureStart = new Date(Date.now() + 2 * 86_400_000).toISOString();
     const futureEnd = new Date(Date.parse(futureStart) + 30 * 60_000).toISOString();
     const proposalCard = declinedJob({
@@ -514,12 +572,6 @@ describe('RESCUE-001 web characterization (R05 & R02)', () => {
       proposedScheduledEndsAt: futureEnd,
     });
     vi.stubGlobal('fetch', mockDetailFetch(proposalCard));
-    const scrollIntoView = vi.fn();
-    Object.defineProperty(Element.prototype, 'scrollIntoView', {
-      configurable: true,
-      writable: true,
-      value: scrollIntoView,
-    });
 
     await act(async () => {
       root.render(
@@ -534,23 +586,38 @@ describe('RESCUE-001 web characterization (R05 & R02)', () => {
     });
     await settle();
 
-    const proposalButtons = Array.from(container.querySelectorAll<HTMLButtonElement>(
-      '[data-assignment-offer-recovery="DECLINED"] [data-assignment-offer-action]',
-    ));
-    expect(proposalButtons.map((b) => b.textContent?.trim())).toEqual([
-      'Önerilen zamanı onayla',
-      'Yeni zaman belirle',
-      'Sorumlu personeli değiştir',
-      'Aynı zamanla yeniden teklif et',
-    ]);
-    expect(proposalButtons[0]?.className).toContain('primary-button');
-    expect(proposalButtons.slice(1).every((b) => b.className.includes('secondary-button'))).toBe(true);
-
+    const proposalTrigger = container.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]');
+    expect(proposalTrigger).not.toBeNull();
     await act(async () => {
-      container.querySelector<HTMLButtonElement>('[data-assignment-offer-action="new-time"]')!.click();
+      proposalTrigger!.click();
     });
     await settle();
-    expect(container.querySelector('#job-scheduled-at')).not.toBeNull();
-    expect(document.activeElement?.id).toBe('job-scheduled-at');
+
+    const proposalForm = container.querySelector('[data-manager-recovery-form="true"]');
+    expect(proposalForm).not.toBeNull();
+    const proposalDecisions = Array.from(
+      proposalForm!.querySelectorAll<HTMLInputElement>('input[name="manager-recovery-decision"]'),
+    ).map((input) => input.value);
+    expect(proposalDecisions).toEqual([
+      'ACCEPT_PROPOSED_TIME',
+      'RESCHEDULE',
+      'REASSIGN_AND_RESCHEDULE',
+      'REASSIGN_KEEP_TIME',
+      'REOFFER',
+      'CANCEL',
+    ]);
+    expect(
+      proposalForm!.querySelector<HTMLInputElement>(
+        'input[name="manager-recovery-decision"][value="ACCEPT_PROPOSED_TIME"]',
+      )?.checked,
+    ).toBe(true);
+
+    await act(async () => {
+      proposalForm!.querySelector<HTMLInputElement>(
+        'input[name="manager-recovery-decision"][value="RESCHEDULE"]',
+      )!.click();
+    });
+    await settle();
+    expect(proposalForm!.querySelector('input[name="scheduledAt"]')).not.toBeNull();
   });
 });

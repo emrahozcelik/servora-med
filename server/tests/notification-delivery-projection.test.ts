@@ -13,6 +13,7 @@ import {
 } from '../src/modules/notifications/repository.js';
 import { PostgresWebPushTransaction } from '../src/modules/web-push/repository.js';
 import type { JobCardActor } from '../src/modules/job-cards/types.js';
+import { addRealtimeDeliveryLinkColumn } from './support/realtime-delivery-link-column.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 
@@ -47,7 +48,7 @@ const MIGRATIONS = [
   '047_job_card_overdue_incidents.sql',
   '048_overdue_episode_activation_legacy_first.sql',
   '049_job_card_lifecycle_intents.sql',
-  '050_overdue_incident_scanner_source.sql', '053_overdue_submission_reminders.sql', '062_follow_up_cycle_end_reason.sql', '063_job_card_early_start_authorizations.sql', '064_job_card_change_requests.sql', '065_job_card_assignment_offers.sql', '066_overdue_correction_deadline_and_extension.sql', '073_assignment_offer_time_proposal.sql', '076_assignment_offer_suggested_solution.sql',
+  '050_overdue_incident_scanner_source.sql', '053_overdue_submission_reminders.sql', '062_follow_up_cycle_end_reason.sql', '063_job_card_early_start_authorizations.sql', '064_job_card_change_requests.sql', '065_job_card_assignment_offers.sql', '066_overdue_correction_deadline_and_extension.sql', '073_assignment_offer_time_proposal.sql', '076_assignment_offer_suggested_solution.sql', '077_change_request_acknowledged_only.sql',
   // SALE-002: the lifecycle service reads the visit+sale pair columns as part
   // of every pair-capable command (057 adds them).
   '057_sale_from_visit.sql',
@@ -164,6 +165,7 @@ async function withDeliveryFixture(run: (fixture: DeliveryFixture) => Promise<vo
       );
       await pool.query(await readFile(path, 'utf8'));
     }
+    await addRealtimeDeliveryLinkColumn(pool);
 
     const organizationId = (await pool.query<{ id: string }>(
       `INSERT INTO organizations (name) VALUES ('Delivery projection') RETURNING id`,

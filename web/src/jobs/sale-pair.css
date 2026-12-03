@@ -80,3 +80,87 @@
 .sale-pair-guidance > p {
   margin: 0 0 0.5rem;
 }
+
+/* SALE-003.1B §6: read-only "Teslimat" section. The card surface is the
+   existing .sale-pair-note; these rules only carry the section's own parts. */
+.sale-delivery {
+  min-width: 0;
+  /* The owned Ant App resets its subtree to a fixed px base; the section root
+     keeps a rem size so 200% text enlarges every body line, the warning, the
+     history rows and the reload button (UI-001, DESIGN.md accessibility). */
+  font-size: 1rem;
+}
+/* Same h2 style as the sibling "Satış anlaşması" / "Bağlı satışlar" sections;
+   only the card's own margin is trimmed. */
+.sale-delivery > h2 {
+  margin: 0;
+}
+.sale-delivery-attempt {
+  font-weight: 650;
+}
+.sale-delivery-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+}
+.sale-delivery-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  color: var(--error);
+}
+.sale-delivery-error-icon {
+  flex: 0 0 auto;
+  width: 1em;
+  height: 1em;
+  margin-top: 0.15em;
+}
+.sale-delivery-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border-warning);
+  border-radius: var(--radius-control);
+  background: var(--warning-wash);
+  color: var(--warning);
+}
+.sale-delivery-warning-icon {
+  flex: 0 0 auto;
+  width: 1em;
+  height: 1em;
+  margin-top: 0.15em;
+}
+.sale-delivery-fallback-summary {
+  min-width: 0;
+}
+.sale-delivery > .secondary-button {
+  justify-self: start;
+}
+.sale-delivery-history-summary {
+  min-height: var(--control-height);
+  padding-block: 0.7rem;
+  line-height: 1.4;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.sale-delivery-history-list {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sale-delivery-history-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  /* Flex items trim their own edge whitespace, so the " · " separators need
+     the column gap to keep their spacing. */
+  gap: 0.15rem 0.3rem;
+  overflow-wrap: anywhere;
+}
+.sale-delivery-history-number {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}

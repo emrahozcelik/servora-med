@@ -1,0 +1,32 @@
+{
+  "source": "bdcdba79aa6382609860f0a2a535aa5cfb424ba1",
+  "baseline": "bf62b835c6154182262f0cedec034133f6ab10df",
+  "firstAction390x844": {
+    "active": {
+      "actionBottomCssPx": 775.14,
+      "bottomNavTopCssPx": 782.3
+    },
+    "activeBaseline": {
+      "actionBottomCssPx": 697.64,
+      "bottomNavTopCssPx": 782.3
+    }
+  },
+  "suites": {
+    "active": {
+      "captures": 7,
+      "checks": 12
+    },
+    "activeBaseline": {
+      "captures": 7,
+      "checks": 12
+    },
+    "history": {
+      "captures": 7,
+      "checks": 22
+    },
+    "tracking": {
+      "captures": 7,
+      "checks": 18
+    }
+  }
+}

@@ -21,6 +21,14 @@ import type { JobCardRepository } from './modules/job-cards/repository.js';
 import type { JobHistoryReadPort } from './modules/job-cards/history-port.js';
 import type { WeeklyReportHistoryReadPort } from './modules/weekly-reports/history-port.js';
 import { JobCardService } from './modules/job-cards/service.js';
+import { InterventionQueueService } from './modules/job-cards/intervention-queue.js';
+import { PostgresInterventionQueueReader } from './modules/job-cards/intervention-queue-repository.js';
+import { InterventionHistoryService } from './modules/job-cards/intervention-history.js';
+import { PostgresInterventionHistoryReader } from './modules/job-cards/intervention-history-repository.js';
+import { InterventionTrackingService } from './modules/job-cards/intervention-tracking.js';
+import { PostgresInterventionTrackingReader } from './modules/job-cards/intervention-tracking-repository.js';
+import { InterventionOperationsReportService } from './modules/job-cards/intervention-operations-report.js';
+import { PostgresInterventionOperationsReportReader } from './modules/job-cards/intervention-operations-report-repository.js';
 import { jobCardRoutes } from './modules/job-cards/routes.js';
 import { requireAuthentication, requirePasswordChanged } from './modules/auth/middleware.js';
 import { referenceRoutes } from './modules/job-cards/reference-routes.js';
@@ -312,6 +320,18 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
         prefix: '/api/job-cards',
         service: jobCardService,
         authenticate: authenticateDomain,
+        interventionQueue: dependencies.pool
+          ? new InterventionQueueService(new PostgresInterventionQueueReader(dependencies.pool))
+          : undefined,
+        interventionHistory: dependencies.pool
+          ? new InterventionHistoryService(new PostgresInterventionHistoryReader(dependencies.pool))
+          : undefined,
+        interventionOperationsReport: dependencies.pool
+          ? new InterventionOperationsReportService(new PostgresInterventionOperationsReportReader(dependencies.pool))
+          : undefined,
+        interventionTracking: dependencies.pool
+          ? new InterventionTrackingService(new PostgresInterventionTrackingReader(dependencies.pool))
+          : undefined,
       });
       // JOB-010 release 2b: the expiry / reminder worker is a clock-only
       // system producer. It shares the process lifecycle so shutdown waits for
@@ -351,6 +371,7 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
             undefined,
             { enabled: config.assignmentWindow?.enabled === true },
             { enabled: config.capabilities?.calendar ?? false },
+            dependencies.realtimePublisher,
           )
           : undefined,
       });

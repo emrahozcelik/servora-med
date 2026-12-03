@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
 import { JobCardService } from '../src/modules/job-cards/service.js';
 import type { JobCardActor, JobCardListQuery } from '../src/modules/job-cards/types.js';
+import { addRealtimeDeliveryLinkColumn } from './support/realtime-delivery-link-column.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 
@@ -46,7 +47,7 @@ const MIGRATIONS = [
   '053_overdue_submission_reminders.sql',
   '056_meeting_met_contact.sql',
   '057_sale_from_visit.sql',
-  '058_sale_integer_quantity.sql', '059_crm_duplicate_read_indexes.sql', '060_crm_duplicate_review_decisions.sql', '062_follow_up_cycle_end_reason.sql', '063_job_card_early_start_authorizations.sql', '064_job_card_change_requests.sql', '065_job_card_assignment_offers.sql', '066_overdue_correction_deadline_and_extension.sql', '073_assignment_offer_time_proposal.sql', '076_assignment_offer_suggested_solution.sql',
+  '058_sale_integer_quantity.sql', '059_crm_duplicate_read_indexes.sql', '060_crm_duplicate_review_decisions.sql', '062_follow_up_cycle_end_reason.sql', '063_job_card_early_start_authorizations.sql', '064_job_card_change_requests.sql', '065_job_card_assignment_offers.sql', '066_overdue_correction_deadline_and_extension.sql', '073_assignment_offer_time_proposal.sql', '076_assignment_offer_suggested_solution.sql', '077_change_request_acknowledged_only.sql',
 ];
 
 function listQuery(overrides: Partial<JobCardListQuery> = {}): JobCardListQuery {
@@ -70,6 +71,7 @@ describe.skipIf(!databaseUrl)('JobCard workspace follow-up filter PostgreSQL con
         const path = fileURLToPath(new URL(`../src/db/migrations/${migration}`, import.meta.url));
         await pool.query(await readFile(path, 'utf8'));
       }
+      await addRealtimeDeliveryLinkColumn(pool);
 
       const organizationId = (await pool.query<{ id: string }>(
         `INSERT INTO organizations (name) VALUES ('Follow-up workspace') RETURNING id`,

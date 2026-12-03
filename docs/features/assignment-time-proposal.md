@@ -85,12 +85,17 @@ Effects, one transaction:
    authorization voided (`RESCHEDULED`), `JOB_FIELDS_UPDATED` activity with
    `scheduledAt` / `scheduledEndsAt`, calendar realtime and the existing
    "rescheduled" notification to the assignee.
-2. The declined/released offer gets `proposal_accepted_at = requestTime`,
-   `proposal_accepted_by = actor`.
+2. The declined/released offer gets `proposal_accepted_at = acceptedAt`,
+   `proposal_accepted_by = actor`. `acceptedAt` is the offer-ordering instant
+   `max(requestTime, answeredOffer.closed_at, answeredOffer.opened_at + 1 ms)`,
+   computed once under the JobCard lock (RESCUE-005/C PRE-1, Hardening A
+   P3-01). It equals `requestTime` unless the clock tied or regressed against
+   the answered offer; it is never earlier than the staff answer it confirms.
 3. A new offer: `opened_reason = 'PROPOSAL_ACCEPTED'`, `opened_by = actor`,
    addressed to the assignee, created directly in state `ACCEPTED` with
-   `closed_at = requestTime`, `closed_by = assignee` (the proposer accepted by
-   proposing). Its `acceptance_due_at` follows the existing ACCEPTED-offer
+   `opened_at = closed_at = acceptedAt`, `closed_by = assignee` (the proposer
+   accepted by proposing). It is therefore always the canonical latest offer,
+   and the C1 history successor link (`opened_at = proposal_accepted_at`) holds. Its `acceptance_due_at` follows the existing ACCEPTED-offer
    constraints. `JOB_ASSIGNMENT_OFFER_OPENED` is **not** emitted for it and no
    offer reminder/expiry is scheduled.
 4. Job `NEW → ACCEPTED`, `accepted_at = requestTime`, `accepted_by = assignee`;
@@ -108,6 +113,38 @@ Response `200 { jobCardId, offerId, scheduledAt, scheduledEndsAt }`, where
 - Job detail `assignmentOffer` gains `proposedScheduledAt: string | null` and
   `proposedScheduledEndsAt: string | null` (derived interval), and
   `proposalAcceptedAt: string | null`. Same readers as today.
+- **RESCUE-004/D1 server timing.** The job detail and every detail-shaped
+  response (including 049 receipt replays) add one top-level
+  `recoveryTiming: { evaluatedAt: string; proposalStatus: 'NONE' | 'VALID' |
+  'EXPIRED'; scheduledStartPassed: boolean | null; scheduledEndPassed: boolean
+  | null }`, derived from the same request instant the detail already used (the
+  049 reservation instant on a replay). `VALID`/`EXPIRED` are time facts about
+  a visible, unconfirmed proposal: `VALID` strictly before
+  `proposedScheduledAt`, `EXPIRED` at or after it; `NONE` means no proposal, an
+  already accepted one, or one hidden from this viewer. Schedule boundaries are
+  inclusive, and a missing bound stays `null` (`START_ONLY`, unscheduled
+  historical jobs). The field changes no permission, eligibility, occupancy or
+  command precondition.
+- **RESCUE-004/D2 server durations.** The same top-level `recoveryTiming` gains
+  one additive child `durations: { assignmentResponseDeadlineDeltaMs,
+  scheduledStartDeltaMs, scheduledEndDeltaMs }`. Each value is the persisted
+  boundary instant minus the same `evaluatedAt`, as a signed integer
+  millisecond count (positive remaining, negative elapsed, `0` exactly on the
+  boundary), or `null` when the bound is absent, inapplicable, malformed or
+  outside the safe integer range. The response deadline is counted only from
+  the role-filtered latest offer view while that offer is `OPEN` or `EXPIRED`
+  (including an `OPEN` offer the read presents as expired); `DECLINED`,
+  `RELEASED`, `ACCEPTED` and `WITHDRAWN` answers report `null` because they no
+  longer have a deadline to count. The start and end deltas follow the
+  persisted planned boundaries independently: a `START_ONLY` schedule reports
+  the start and a null end, and no missing bound is guessed. The child adds no
+  threshold, urgency rank, permission, eligibility, occupancy or command
+  precondition, does not compute a proposed alternative time (D1
+  `proposalStatus` stays that fact), and never advances or changes the job
+  lifecycle. The projection reuses the one detail read and request instant (the
+  049 reservation instant on a receipt replay or reread); a legacy snapshot
+  that omits or cannot parse `durations` keeps its D1 facts and fails closed
+  for D2.
 - `ASSIGNMENT_DECISION` activity details gain `proposedScheduledAt: string |
   null`, under the same reader scope as `reasonCode` / `reasonText`
   (management and the answering Staff member; other Staff readers get `null`).

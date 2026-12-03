@@ -13,12 +13,16 @@ import { isTerminalJobStatus } from '../job-cards/policy.js';
 import {
   decideAssignmentOfferOpen,
   isAssignmentOfferJobType,
+  nextAssignmentOfferOpenedAt,
 } from '../job-cards/assignment-offer-policy.js';
 import { materializeLateStartIfBreached, overdueRevisionMissingError } from '../job-cards/overdue-breach-producer.js';
 import { PostgresJobCardTransaction } from '../job-cards/repository.js';
 import type { JobCardStatus, JobCardType } from '../job-cards/types.js';
 import { acquireRealtimeOrderingLock } from '../realtime/ordering.js';
+import { saleDeliveryContextHintSql } from '../realtime/repository.js';
+import type { RealtimeEventPublisher } from '../realtime/event-bus.js';
 import type { RealtimeService } from '../realtime/service.js';
+import type { RealtimeEventRecord, RealtimeEventType } from '../realtime/types.js';
 
 export const STAFF_OFFBOARDING_REASON_CODES = [
   'ACCESS_ENDED',
@@ -235,6 +239,39 @@ function asUser(row: {
   };
 }
 
+/**
+ * SALE-003.1B P2-01b: the published record mirrors what the insert stored.
+ * `resource_keys` comes back from the database, so it already carries the
+ * hidden linked-delivery hint. The bus only routes the wake-up; every client
+ * payload is still produced by replay under current access.
+ */
+function appendedJobCardEvent(
+  row: { id: string; resource_keys: string[] },
+  input: {
+    organizationId: string;
+    sourceActivityId: string;
+    type: RealtimeEventType;
+    entityId: string;
+    actorUserId: string;
+    audienceUserIds: readonly string[];
+    occurredAt: Date;
+  },
+): RealtimeEventRecord {
+  return {
+    id: BigInt(row.id),
+    organizationId: input.organizationId,
+    sourceActivityId: input.sourceActivityId,
+    messagingActivityId: null,
+    type: input.type,
+    entityType: 'job-card',
+    entityId: input.entityId,
+    actorUserId: input.actorUserId,
+    audience: { roles: ['ADMIN', 'MANAGER'], userIds: input.audienceUserIds },
+    resourceKeys: row.resource_keys,
+    occurredAt: input.occurredAt,
+  };
+}
+
 export class PostgresStaffOffboardingService {
   constructor(
     private readonly pool: Pool,
@@ -252,6 +289,13 @@ export class PostgresStaffOffboardingService {
      * count only when the calendar module is enabled.
      */
     private readonly calendar: Readonly<{ enabled: boolean }> = { enabled: false },
+    /**
+     * SALE-003.1B P2-01b: the job-card events this service appends are
+     * published after commit, exactly like every other producer, so a connected
+     * sale owner is woken live instead of waiting for a reconnect. Publishing is
+     * a transport concern only: the stored event and its audience are unchanged.
+     */
+    private readonly publisher?: RealtimeEventPublisher,
   ) {}
 
   async preview(actor: SafeUser, targetUserId: string): Promise<StaffOffboardingPlan> {
@@ -434,7 +478,8 @@ export class PostgresStaffOffboardingService {
         throw new AppError('INVALID_REPLACEMENT_STAFF', 409, 'Replacement Staff geçersiz veya aktif değil.');
       }
 
-      const summary = await this.applyMutations(client, actor, targetUserId, input, currentPlan);
+      const appended: RealtimeEventRecord[] = [];
+      const summary = await this.applyMutations(client, actor, targetUserId, input, currentPlan, appended);
       await client.query(
         `UPDATE sessions SET revoked_at = COALESCE(revoked_at, $2) WHERE user_id = $1`,
         [targetUserId, this.now()],
@@ -472,6 +517,13 @@ export class PostgresStaffOffboardingService {
       );
       await client.query('COMMIT');
       committed = true;
+      // SALE-003.1B P2-01b: the job-card events this transaction appended are
+      // published only after commit, exactly like the JobCardService producers.
+      // Without this a linked delivery's transfer stayed invisible to connected
+      // clients until their next reconnect.
+      for (const event of appended) {
+        try { this.publisher?.publish(event); } catch { /* transport is not authoritative */ }
+      }
       try { this.realtime?.disconnectUser(actor.organizationId, targetUserId); } catch { /* durable state is authoritative */ }
       return response;
     } catch (error) {
@@ -529,6 +581,7 @@ export class PostgresStaffOffboardingService {
     targetUserId: string,
     input: OffboardingDecisionInput,
     plan: StaffOffboardingPlan,
+    appended: RealtimeEventRecord[],
   ): Promise<OffboardingSummary> {
     const jobDecision = new Map(input.jobDecisions.map((item) => [item.jobCardId, item.replacementUserId]));
     const followUpDecision = new Map(input.followUpDecisions.map((item) => [item.jobCardId, item.replacementUserId]));
@@ -610,8 +663,8 @@ export class PostgresStaffOffboardingService {
         );
       }
       if (jobDecision.has(jobId) && previousJob) {
-        await this.appendJobAssignmentEffect(client, actor, input, jobId, previousJob.assignedTo, jobDecision.get(jobId)!,
-          previousJob.status === 'ACCEPTED' && previousJob.assignedTo !== jobDecision.get(jobId));
+        appended.push(await this.appendJobAssignmentEffect(client, actor, input, jobId, previousJob.assignedTo, jobDecision.get(jobId)!,
+          previousJob.status === 'ACCEPTED' && previousJob.assignedTo !== jobDecision.get(jobId)));
         // JOB-010 release 2b: a NEW/ACCEPTED transfer is a management
         // assignment, so the replacement receives an offer (compound rules:
         // no acknowledgement, a planned window that no longer fits is
@@ -625,17 +678,18 @@ export class PostgresStaffOffboardingService {
           && transferredJob.type !== null
           && isAssignmentOfferJobType(transferredJob.type)
           && transferredJob.scheduledAt !== null) {
-          await this.appendAssignmentOfferEffect(client, actor, input, {
+          appended.push(...await this.appendAssignmentOfferEffect(client, actor, input, {
             jobCardId: jobId,
             assigneeUserId: nextAssignee,
+            previousAssigneeUserId: previousJob.assignedTo,
             type: transferredJob.type,
             scheduledAt: transferredJob.scheduledAt,
             scheduledEndsAt: transferredJob.scheduledEndsAt,
-          });
+          }));
         }
       }
       if (followUpDecision.has(jobId) && previousFollowUp) {
-        await this.appendJobFieldsEffect(
+        appended.push(await this.appendJobFieldsEffect(
           client,
           actor,
           input,
@@ -643,7 +697,7 @@ export class PostgresStaffOffboardingService {
           { followUpProposedAssignee: previousFollowUp.proposedAssignee },
           { followUpProposedAssignee: followUpDecision.get(jobId)! },
           followUpDecision.get(jobId)!,
-        );
+        ));
       }
     }
 
@@ -738,30 +792,44 @@ export class PostgresStaffOffboardingService {
     // replacement receive the same `job.reassigned` notice a management
     // reassignment sends. With the flag off this keeps the release 2a surface
     // exactly: no notification row and unchanged realtime resource keys.
+    // SALE-003.1B P2-01b: the only stored addition is the hidden, never
+    // presented 'sale-delivery-context' hint, and only when the transferred
+    // card is a delivery linked to a sale.
     const notifyReplacement = this.assignmentWindow.enabled;
-    const realtime = await client.query<{ id: string }>(
+    const realtime = await client.query<{ id: string; resource_keys: string[] }>(
       `INSERT INTO realtime_events
         (organization_id, source_activity_id, event_type, entity_type, entity_id, actor_user_id,
          audience_roles, audience_user_ids, resource_keys, created_at)
        VALUES ($1, $2, 'job.assignment_changed', 'job-card', $3::uuid, $4,
          ARRAY['ADMIN','MANAGER']::varchar(20)[], ARRAY[$5]::uuid[],
-         ARRAY['jobs','job:' || $3::text,'overview']
-           || CASE WHEN $7::boolean THEN ARRAY['notifications']::text[] ELSE ARRAY[]::text[] END,
+         ${saleDeliveryContextHintSql(`ARRAY['jobs','job:' || $3::text,'overview']
+           || CASE WHEN $7::boolean THEN ARRAY['notifications']::text[] ELSE ARRAY[]::text[] END`,
+    '$1', '$3')},
          $6)
-       RETURNING id`,
+       RETURNING id, resource_keys`,
       [actor.organizationId, activity.rows[0]!.id, jobCardId, actor.id,
         nextAssignee, activity.rows[0]!.created_at, notifyReplacement],
     );
-    if (!notifyReplacement) return;
-    await client.query(
-      `INSERT INTO in_app_notifications
-        (organization_id, recipient_user_id, source_realtime_event_id, kind,
-         entity_type, entity_id, created_at)
-       VALUES ($1, $2, $3, 'job.reassigned', 'job-card', $4::uuid, $5)
-       ON CONFLICT (recipient_user_id, source_realtime_event_id) DO NOTHING`,
-      [actor.organizationId, nextAssignee, realtime.rows[0]!.id, jobCardId,
-        activity.rows[0]!.created_at],
-    );
+    if (notifyReplacement) {
+      await client.query(
+        `INSERT INTO in_app_notifications
+          (organization_id, recipient_user_id, source_realtime_event_id, kind,
+           entity_type, entity_id, created_at)
+         VALUES ($1, $2, $3, 'job.reassigned', 'job-card', $4::uuid, $5)
+         ON CONFLICT (recipient_user_id, source_realtime_event_id) DO NOTHING`,
+        [actor.organizationId, nextAssignee, realtime.rows[0]!.id, jobCardId,
+          activity.rows[0]!.created_at],
+      );
+    }
+    return appendedJobCardEvent(realtime.rows[0]!, {
+      organizationId: actor.organizationId,
+      sourceActivityId: activity.rows[0]!.id,
+      type: 'job.assignment_changed',
+      entityId: jobCardId,
+      actorUserId: actor.id,
+      audienceUserIds: [nextAssignee],
+      occurredAt: activity.rows[0]!.created_at,
+    });
   }
 
   /**
@@ -777,13 +845,19 @@ export class PostgresStaffOffboardingService {
     offer: {
       jobCardId: string;
       assigneeUserId: string;
+      previousAssigneeUserId: string;
       type: JobCardType;
       scheduledAt: string;
       scheduledEndsAt: string | null;
     },
-  ) {
-    const openedAt = this.now();
-    if (offer.assigneeUserId === actor.id) return;
+  ): Promise<RealtimeEventRecord[]> {
+    if (offer.assigneeUserId === actor.id) return [];
+    const appended: RealtimeEventRecord[] = [];
+    const requestTime = this.now();
+    // The locked execute plan already holds this JobCard row for the transfer.
+    const transaction = new PostgresJobCardTransaction(client);
+    const latest = await transaction.getLatestAssignmentOffer(actor.organizationId, offer.jobCardId);
+    const openedAt = nextAssignmentOfferOpenedAt(requestTime, latest?.openedAt ?? null);
     // JOB-010 §3: the planned interval is canonical when the row carries no
     // explicit end, exactly as the JobCardService producers compute it.
     const scheduledEndsAt = offer.scheduledEndsAt
@@ -799,24 +873,41 @@ export class PostgresStaffOffboardingService {
       // Unreachable for a compound producer (it never rejects); fail closed.
       throw new AppError('ASSIGNMENT_WINDOW_TOO_SHORT', 409, 'Planlanan zaman kabul için çok kısa.');
     }
-    // A live OPEN offer of the offboarded Staff member is withdrawn first.
-    const open = await client.query<{ id: string }>(
-      `UPDATE job_card_assignment_offers
-          SET state = 'WITHDRAWN', closed_at = $3, closed_by = $4,
-              close_reason = 'OFFBOARDING_TRANSFER'
+    // A legacy OPEN row can sit behind a newer closed offer. Inspect it
+    // separately so the canonical read cannot hide an ownership conflict.
+    const openOffer = (await client.query<{ id: string; assignee_user_id: string }>(
+      `SELECT id, assignee_user_id
+         FROM job_card_assignment_offers
         WHERE organization_id = $1 AND job_card_id = $2 AND state = 'OPEN'
-        RETURNING id`,
-      [actor.organizationId, offer.jobCardId, openedAt, actor.id],
-    );
-    for (const withdrawn of open.rows) {
-      await this.appendAssignmentOfferFact(client, actor, input, {
+        FOR UPDATE`,
+      [actor.organizationId, offer.jobCardId],
+    )).rows[0];
+    if (openOffer) {
+      if (openOffer.assignee_user_id !== offer.previousAssigneeUserId) {
+        throw new AppError('VERSION_CONFLICT', 409, 'Bu işin açık atama teklifi başka bir personele ait. Devirden önce teklifi inceleyin.');
+      }
+      const withdrawn = await transaction.closeAssignmentOffer({
+        organizationId: actor.organizationId,
+        jobCardId: offer.jobCardId,
+        offerId: openOffer.id,
+        expectedState: 'OPEN',
+        state: 'WITHDRAWN',
+        closedAt: openedAt,
+        closedBy: actor.id,
+        closeReason: 'OFFBOARDING_TRANSFER',
+        closeText: null,
+      });
+      if (!withdrawn) {
+        throw new AppError('VERSION_CONFLICT', 409, 'Açık atama teklifi başka bir işlem tarafından güncellendi.');
+      }
+      appended.push(await this.appendAssignmentOfferFact(client, actor, input, {
         jobCardId: offer.jobCardId,
         assigneeUserId: offer.assigneeUserId,
         event: 'JOB_ASSIGNMENT_OFFER_WITHDRAWN',
-        metadata: { offerId: withdrawn.id, closeReason: 'OFFBOARDING_TRANSFER' },
+        metadata: { offerId: openOffer.id, closeReason: 'OFFBOARDING_TRANSFER' },
         at: openedAt,
-        resourceKeySuffix: `offer-withdrawn:${withdrawn.id}`,
-      });
+        resourceKeySuffix: `offer-withdrawn:${openOffer.id}`,
+      }));
     }
     const plannedWindowPassed = decision.kind === 'planned-window-passed';
     const inserted = await client.query<{ id: string; acceptance_due_at: Date }>(
@@ -835,7 +926,7 @@ export class PostgresStaffOffboardingService {
         plannedWindowPassed ? 'PLANNED_WINDOW_PASSED' : null],
     );
     const created = inserted.rows[0]!;
-    await this.appendAssignmentOfferFact(client, actor, input, {
+    appended.push(await this.appendAssignmentOfferFact(client, actor, input, {
       jobCardId: offer.jobCardId,
       assigneeUserId: offer.assigneeUserId,
       event: 'JOB_ASSIGNMENT_OFFER_OPENED',
@@ -847,17 +938,18 @@ export class PostgresStaffOffboardingService {
       },
       at: openedAt,
       resourceKeySuffix: `offer-opened:${created.id}`,
-    });
+    }));
     if (plannedWindowPassed) {
-      await this.appendAssignmentOfferFact(client, actor, input, {
+      appended.push(await this.appendAssignmentOfferFact(client, actor, input, {
         jobCardId: offer.jobCardId,
         assigneeUserId: offer.assigneeUserId,
         event: 'JOB_ASSIGNMENT_OFFER_WITHDRAWN',
         metadata: { offerId: created.id, closeReason: 'PLANNED_WINDOW_PASSED' },
         at: openedAt,
         resourceKeySuffix: `offer-window:${created.id}`,
-      });
+      }));
     }
+    return appended;
   }
 
   private async appendAssignmentOfferFact(
@@ -883,16 +975,27 @@ export class PostgresStaffOffboardingService {
         `${input.clientActionId}:${fact.resourceKeySuffix}`],
     );
     await acquireRealtimeOrderingLock(client, actor.organizationId);
-    await client.query(
+    const realtime = await client.query<{ id: string; resource_keys: string[] }>(
       `INSERT INTO realtime_events
         (organization_id, source_activity_id, event_type, entity_type, entity_id, actor_user_id,
          audience_roles, audience_user_ids, resource_keys, created_at)
        VALUES ($1, $2, 'job.updated', 'job-card', $3::uuid, $4,
          ARRAY['ADMIN','MANAGER']::varchar(20)[], ARRAY[$5]::uuid[],
-         ARRAY['jobs','job:' || $3::text,'overview','assignment-offers'], $6)`,
+         ${saleDeliveryContextHintSql(
+    `ARRAY['jobs','job:' || $3::text,'overview','assignment-offers']`, '$1', '$3')}, $6)
+       RETURNING id, resource_keys`,
       [actor.organizationId, activity.rows[0]!.id, fact.jobCardId, actor.id,
         fact.assigneeUserId, fact.at],
     );
+    return appendedJobCardEvent(realtime.rows[0]!, {
+      organizationId: actor.organizationId,
+      sourceActivityId: activity.rows[0]!.id,
+      type: 'job.updated',
+      entityId: fact.jobCardId,
+      actorUserId: actor.id,
+      audienceUserIds: [fact.assigneeUserId],
+      occurredAt: fact.at,
+    });
   }
 
   private async appendJobFieldsEffect(
@@ -913,15 +1016,27 @@ export class PostgresStaffOffboardingService {
         JSON.stringify({ reason: 'STAFF_OFFBOARDED' }), `${input.clientActionId}:follow-up:${jobCardId}`],
     );
     await acquireRealtimeOrderingLock(client, actor.organizationId);
-    await client.query(
+    const occurredAt = this.now();
+    const realtime = await client.query<{ id: string; resource_keys: string[] }>(
       `INSERT INTO realtime_events
         (organization_id, source_activity_id, event_type, entity_type, entity_id, actor_user_id,
          audience_roles, audience_user_ids, resource_keys, created_at)
        VALUES ($1, $2, 'job.updated', 'job-card', $3::uuid, $4,
          ARRAY['ADMIN','MANAGER']::varchar(20)[], ARRAY[$5]::uuid[],
-         ARRAY['jobs','job:' || $3::text,'overview'], $6)`,
-      [actor.organizationId, activity.rows[0]!.id, jobCardId, actor.id, audienceUserId, this.now()],
+         ${saleDeliveryContextHintSql(
+    `ARRAY['jobs','job:' || $3::text,'overview']`, '$1', '$3')}, $6)
+       RETURNING id, resource_keys`,
+      [actor.organizationId, activity.rows[0]!.id, jobCardId, actor.id, audienceUserId, occurredAt],
     );
+    return appendedJobCardEvent(realtime.rows[0]!, {
+      organizationId: actor.organizationId,
+      sourceActivityId: activity.rows[0]!.id,
+      type: 'job.updated',
+      entityId: jobCardId,
+      actorUserId: actor.id,
+      audienceUserIds: [audienceUserId],
+      occurredAt,
+    });
   }
 
   private async appendCalendarAssignmentEffect(
@@ -956,23 +1071,18 @@ export class PostgresStaffOffboardingService {
     replacementUserId: string,
     event: StaffOffboardingPlan['calendar'][number],
   ) {
-    const conflict = await client.query(
-      `SELECT 1
-          FROM calendar_events e
-         WHERE e.organization_id = $1 AND e.assigned_user_id = $2 AND e.status = 'ACTIVE'
-           AND e.id <> $3 AND e.starts_at < $5 AND $4 < e.ends_at
-        UNION ALL
-        SELECT 1
-          FROM job_cards j
-         WHERE j.organization_id = $1 AND j.assigned_to = $2
-           AND j.status IN ('NEW','ACCEPTED','IN_PROGRESS','WAITING_APPROVAL','REVISION_REQUESTED')
-           AND j.scheduled_at IS NOT NULL AND j.scheduled_ends_at IS NOT NULL
-           AND j.scheduled_at < ${JOB_CALENDAR_OCCUPIED_ENDS_AT_SQL}
-           AND j.scheduled_at < $5 AND $4 < ${JOB_CALENDAR_OCCUPIED_ENDS_AT_SQL}
-        LIMIT 1`,
-      [organizationId, replacementUserId, event.id, event.startsAt, event.endsAt],
-    );
-    if (conflict.rows.length > 0) {
+    // Explicit manual-event transfer preserves manual-to-manual conflict checks
+    // even when the optional Calendar UI is off; on-site job occupancy comes
+    // from the shared SCH-001 reader.
+    const conflicts = await findStaffOccupancyConflicts(client, {
+      organizationId,
+      assignedUserId: replacementUserId,
+      startsAt: event.startsAt,
+      endsAt: event.endsAt,
+      excludeCalendarEventId: event.id,
+      includeCalendarEvents: true,
+    }, 1);
+    if (conflicts.length > 0) {
       throw new AppError('CALENDAR_CONFLICT', 409, 'Seçilen replacement Staff için çakışan bir takvim sorumluluğu bulunuyor.');
     }
   }

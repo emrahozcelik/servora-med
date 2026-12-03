@@ -45,6 +45,10 @@ const FollowUpCreatePage = lazy(() =>
   })),
 );
 
+const InterventionCenterPage = lazy(() =>
+  import('./jobs/InterventionCenterPage').then((module) => ({ default: module.InterventionCenterPage })),
+);
+
 const CustomerListScreen = lazy(() =>
   import('./CustomerList').then((module) => ({
     default: module.CustomerListScreen,
@@ -124,6 +128,10 @@ const StaffOperationalReportScreen = lazy(() =>
   import('./reports/StaffOperationalReport').then((module) => ({
     default: module.StaffOperationalReportScreen,
   })),
+);
+
+const InterventionOperationsReport = lazy(() =>
+  import('./reports/InterventionOperationsReport').then(module => ({ default: module.InterventionOperationsReport })),
 );
 
 const ReportsDashboard = lazy(() =>
@@ -421,6 +429,8 @@ export function AppRouter({ user, notice, onDeliveryCreated, onSessionEnded, onM
           ? <BackupRecoveryPage /> : <ForbiddenView />} />
         <Route path={paths.jobs} element={<JobWorkspace user={user} notice={notice}
           onCommand={(intent) => navigate(paths.job(intent.jobId))} />} />
+        <Route path={paths.interventions} element={canAccessRoute('interventions', user)
+          ? <InterventionCenterPage key={`${user.organizationId}:${user.id}`} user={user} /> : <ForbiddenView />} />
         <Route path={paths.newDelivery} element={<DeliveryCreateRoute user={user}
           navigate={navigate} onDeliveryCreated={onDeliveryCreated} />} />
         <Route path={paths.newTask} element={<GeneralTaskCreateRoute user={user}
@@ -440,6 +450,8 @@ export function AppRouter({ user, notice, onDeliveryCreated, onSessionEnded, onM
         <Route path={paths.staff} element={<StaffRoute user={user} />} />
         <Route path="/staff/:staffUserId" element={<StaffRoute user={user} />} />
         <Route path="/staff/:staffUserId/reports" element={<StaffReportRoute user={user} />} />
+        <Route path={paths.interventionReports} element={canAccessRoute('reportInterventions', user)
+          ? <InterventionOperationsReport key={user.organizationId} /> : <ForbiddenView />} />
         <Route path={paths.reports} element={canAccessRoute('reports', user) ? <ReportsDashboard /> : <ForbiddenView />} />
         <Route path={paths.staffPerformanceReports} element={canAccessRoute('reportStaff', user)
           ? <StaffPerformanceReport />

@@ -570,6 +570,7 @@ SALE-002 S1 is `071_sale_standalone_and_delivery_link`; SALE-002 S2 adds
 | `009_job_acceptance_and_scheduling.sql` | `ACCEPTED` status, `accepted_at`/`accepted_by`/`scheduled_at`, `JOB_ACCEPTED`, nullable delivery `delivered_at`, legacy `PLANNED -> NEW` |
 | `071_sale_standalone_and_delivery_link.sql` | SALE-002 S1: replaces `job_cards_sale_source_present_check` with "only a SALE may carry a source"; adds the nullable, non-self `delivery_source_sale_id` same-organization FK restricted to `PRODUCT_DELIVERY`, excludes a sale-linked follow-up child, and creates the partial unique `job_cards_one_delivery_per_sale_idx`; makes the three required sale-source snapshots nullable and adds the all-or-none `job_card_sale_details_source_shape_check`; adds assignment-offer reason `SALE_APPROVAL` and activity event `SALE_DELIVERY_CREATED`. Additive, no DML/backfill; the one-active-sale-per-visit index is unchanged. |
 | `072_sale_submit_without_start.sql` | SALE-002 S2 / R9 (accepted Q1): relaxes 006's `job_cards_started_status_timestamp_check` so a `SALE` may reach `IN_PROGRESS`/`WAITING_APPROVAL`/`REVISION_REQUESTED`/`COMPLETED` without a `started_at` (the sale may be submitted from `ACCEPTED` without `START`; the accountability facts stay the evidence and nothing is fabricated). Additive and weaker: every existing row still satisfies it; no DML/backfill. `HEALTH_SCHEMA_VERSION` moves to `072_sale_submit_without_start`. |
+| `078_sale_delivery_attempt_foundation.sql` | SALE-003.1A: adds the nullable, non-self `delivery_predecessor_id` same-organization FK (only on a sale-linked `PRODUCT_DELIVERY`) with the partial unique indexes `job_cards_one_successor_per_delivery_idx` (no fork) and `job_cards_one_root_delivery_per_sale_idx` (one root per sale); adds the write-once delivery evidence marker `delivery_evidence` (`DECLARED`/`UNVERIFIABLE`), `delivery_evidence_source`, `delivery_evidence_occurred_at` and `delivery_evidence_recorded_at` with the all-or-none, type/source-paired `job_cards_delivery_evidence_shape_check`; adds assignment-offer reason `SALE_DELIVERY_ATTEMPT`. Additive, no DML/backfill, no triggers; 071 and `job_cards_one_delivery_per_sale_idx` are unchanged. The marker is written only by the repository's `markDeliveryEvidence` (item delivery time, delivery submission) and by the re-runnable `sale-delivery-evidence:verify` job for legacy sale-linked deliveries; a NULL marker on an unlinked legacy delivery means "not evaluated". |
 
 Applied migrations 001–008 are immutable. Migration 009 is additive for acceptance and
 scheduling. Reports and General Task required no dedicated schema migration beyond the
@@ -701,6 +702,28 @@ data is changed; existing rows keep a null suggestion.
   suggestion and `SCHEDULE_CONFLICT` (earlier clients); `RESCHEDULE_SELF` requires it.
 - The migration refuses to run if the 065/073 constraints it replaces differ from their
   accepted definitions.
+
+### 8.4 RESCUE-003/B neutral change-request acknowledgement (migration 077)
+
+Migration `077_change_request_acknowledged_only.sql`. Decision: `DECISIONS.md` JOB-014;
+contract: [docs/features/assignment-acceptance-sla.md](docs/features/assignment-acceptance-sla.md#neutral-acknowledgement-for-rescue-003).
+Additive-only with zero DML/backfill (all pre-existing `OPEN` and `CLOSED` rows satisfy
+both widened constraints).
+
+- Precondition (fail-closed): verifies `job_card_change_requests` exists with
+  `resolution`, `resolution_note`, and `linked_job_card_id`, and that
+  `job_card_change_requests_resolution_check` and
+  `job_card_change_requests_closure_check` match their exact migration `064` definitions
+  before replacing them.
+- `job_card_change_requests_resolution_check`: accepts `NULL` or
+  `('CANCELLED', 'CORRECTED', 'RESCHEDULED', 'LINKED_JOB_CREATED', 'REJECTED',
+  'SUPERSEDED', 'ACKNOWLEDGED_ONLY')`.
+- `job_card_change_requests_closure_check`: keeps the `OPEN` all-null guards and
+  `LINKED_JOB_CREATED` non-self link invariant (`linked_job_card_id <> job_card_id`), and
+  requires `resolution_note IS NOT NULL` for both `REJECTED` and `ACKNOWLEDGED_ONLY`
+  (`resolution NOT IN ('REJECTED', 'ACKNOWLEDGED_ONLY') OR resolution_note IS NOT NULL`).
+- Post-check verifies both replaced constraints preserve the full `064` vocabulary and
+  enforce the `ACKNOWLEDGED_ONLY` rules.
 
 ## 9. Explicit Omissions
 

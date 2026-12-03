@@ -1,0 +1,78 @@
+
+ RUN  v4.1.12 /Users/emrah/Documents/Codex/2026-11-27/ba-lant-l-i-ak-lar/work/fleet-connected-ui/worktrees/20261129-145552-deepseek-4b1e/web
+
+ ❯ tests/rescue-004d1-recovery-freshness.test.tsx (11 tests | 1 failed) 988ms
+     × never previews or labels the recorded ACCEPT choice while the opening canonical read is pending or failed 41ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/rescue-004d1-recovery-freshness.test.tsx > RESCUE-004/D1 fresh recovery entry and selection integrity > never previews or labels the recorded ACCEPT choice while the opening canonical read is pending or failed
+AssertionError: expected <section …(3)>…(5)</section> to be null
+
+- Expected:
+null
+
++ Received:
+<section
+  aria-label="İşlem sonucu önizlemesi"
+  class="manager-recovery-preview manager-recovery-preview--info"
+  data-recovery-preview="ACCEPT_PROPOSED_TIME"
+>
+  <h3>
+    İşlem sonucu
+  </h3>
+  <p
+    class="manager-recovery-preview-summary"
+  >
+    İş önerilen zamana (27 Kas 2026 11:00–12:00) taşınacak ve Ayşe Personel için kabul edilmiş olacak.
+  </p>
+  <ul
+    class="manager-recovery-preview-list"
+  >
+    <li>
+      Planlanan zaman 27 Kas 2026 11:00–12:00 olarak güncellenir.
+    </li>
+    <li>
+      İş Ayşe Personel için “Kabul edildi” aşamasına geçer.
+    </li>
+  </ul>
+  <div
+    class="manager-recovery-preview-unchanged"
+  >
+    <strong>
+      Değişmeyenler
+    </strong>
+    <ul
+      class="manager-recovery-preview-list"
+    >
+      <li>
+        İkinci bir atama teklifi açılmaz.
+      </li>
+    </ul>
+  </div>
+  <p
+    class="form-help"
+  >
+    <strong>
+      Atama teklifi:
+    </strong>
+
+    Önerilen zaman onaylanır ve atama kabul edilmiş sayılır.
+  </p>
+</section>
+
+ ❯ tests/rescue-004d1-recovery-freshness.test.tsx:416:89
+    414|
+    415|     const pendingForm = recoveryForm(host)!;
+    416|     expect(pendingForm.querySelector('[data-recovery-preview="ACCEPT_P…
+       |                                                                                         ^
+    417|     expect(pendingForm.querySelector('[data-recovery-preview="NONE"]')…
+    418|     expect(pendingForm.textContent).not.toContain('taşınacak');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 10 passed (11)
+   Start at  11:58:16
+   Duration  2.54s (transform 511ms, setup 10ms, import 1.22s, tests 988ms, environment 227ms)

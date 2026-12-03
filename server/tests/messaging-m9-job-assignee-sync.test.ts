@@ -14,6 +14,7 @@ import { staticModuleStateReader } from '../src/modules/installation-modules/sta
 import { MessagingService } from '../src/modules/messaging/service.js';
 import { messagingRoutes } from '../src/modules/messaging/routes.js';
 import type { SafeUser } from '../src/modules/auth/types.js';
+import { addRealtimeDeliveryLinkColumn } from './support/realtime-delivery-link-column.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 
@@ -50,7 +51,7 @@ const MIGRATIONS = [
   '040_demo_lifecycle_simplification.sql',
   '041_user_lifecycle_reconciliation.sql',
   '042_unsuccessful_visit_reason.sql',
-  '043_job_card_schedule_and_assignment_history.sql', '047_job_card_overdue_incidents.sql', '048_overdue_episode_activation_legacy_first.sql', '053_overdue_submission_reminders.sql', '062_follow_up_cycle_end_reason.sql', '063_job_card_early_start_authorizations.sql', '064_job_card_change_requests.sql', '065_job_card_assignment_offers.sql', '066_overdue_correction_deadline_and_extension.sql', '073_assignment_offer_time_proposal.sql', '076_assignment_offer_suggested_solution.sql',
+  '043_job_card_schedule_and_assignment_history.sql', '047_job_card_overdue_incidents.sql', '048_overdue_episode_activation_legacy_first.sql', '053_overdue_submission_reminders.sql', '062_follow_up_cycle_end_reason.sql', '063_job_card_early_start_authorizations.sql', '064_job_card_change_requests.sql', '065_job_card_assignment_offers.sql', '066_overdue_correction_deadline_and_extension.sql', '073_assignment_offer_time_proposal.sql', '076_assignment_offer_suggested_solution.sql', '077_change_request_acknowledged_only.sql',
 ] as const;
 
 type Fixture = {
@@ -78,6 +79,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>) {
       );
       await pool.query(await readFile(path, 'utf8'));
     }
+    await addRealtimeDeliveryLinkColumn(pool);
 
     const org = (await pool.query<{ id: string }>(
       `INSERT INTO organizations (name) VALUES ('M9 Org') RETURNING id`,
