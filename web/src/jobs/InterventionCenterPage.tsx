@@ -238,6 +238,7 @@ export function InterventionCenterPage({ user }: { user: CurrentUser }) {
     history: <InterventionHistoryView key={returnKey} returnKey={returnKey} scope={scope} />,
   };
   const tabs = VIEWS.map(item => {
+    if (item.key === view) return { ...item, to: contextReturnHref(location), state: location.state };
     const selection = interventionFilterParams(scope, range);
     if (item.key !== 'active') selection.set('view', item.key);
     return { ...item, to: interventionFilterHref(paths.interventions, selection), state: location.state };

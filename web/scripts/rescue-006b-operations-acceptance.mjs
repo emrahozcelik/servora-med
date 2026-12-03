@@ -438,6 +438,12 @@ async function exerciseRoundTrip(run) {
   await page.getByText('31 gün', { exact: true }).click();
   await page.getByRole('button', { name: 'Uygula', exact: true }).click();
   await page.waitForURL(url => url.searchParams.get('fromDate') === '2026-11-02');
+  const historyFilter = page.getByRole('button', { name: 'Personel talepleri', exact: true });
+  await historyFilter.click();
+  await page.getByRole('tab', { name: 'Geçmiş' }).click();
+  assertSelection('DEMO', '2026-11-02');
+  assert.equal(query(page).get('filter'), 'CHANGE_REQUEST');
+  assert.equal(await historyFilter.getAttribute('aria-pressed'), 'true');
   await page.waitForFunction(() => {
     const href = document.querySelector('.route-return-link')?.href;
     return href && new URL(href).searchParams.get('fromDate') === '2026-11-02';
@@ -634,6 +640,10 @@ try {
         }),
         page.getByRole('button', { name: 'Teklifler', exact: false }).click(),
       ]);
+      await page.getByRole('tab', { name: 'Müdahale gerekenler' }).click();
+      assert.equal(query(page).get('filter'), 'ASSIGNMENT_OFFER');
+      assert.equal(query(page).get('dataScope'), 'DEMO');
+      assert.equal(await page.getByRole('button', { name: 'Teklifler', exact: false }).getAttribute('aria-pressed'), 'true');
       await page.getByRole('link', { name: 'Müdahale Operasyon Analizi', exact: true }).click();
       await page.getByRole('heading', { name: 'Müdahale sonrası kabul', exact: true }).waitFor();
       assert.match(await page.locator('.intervention-report-rate strong').textContent(), /Hesaplanamadı/);
