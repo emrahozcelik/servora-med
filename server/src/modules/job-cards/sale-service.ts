@@ -30,12 +30,44 @@ export function mapSaleIntegrityError(error: unknown): never {
   if (isUniqueViolation(error, 'job_cards_one_delivery_per_sale_idx')) {
     throw saleDeliveryAlreadyExists();
   }
+  // SALE-003.1C (M2) replaced 071's index. The approval path keeps its own
+  // public code for its own slot conflict; the attempt command maps this same
+  // index to SALE_DELIVERY_OPEN_OR_COMPLETED instead (see below). Both names
+  // are mapped because a schema-first deploy can run new code against 078.
+  if (isUniqueViolation(error, 'job_cards_one_open_or_completed_delivery_per_sale_idx')) {
+    throw saleDeliveryAlreadyExists();
+  }
   throw error;
 }
 
 /** SALE-002 §4.8: the one-delivery-per-sale conflict, shared by the pre-check and the index. */
 export function saleDeliveryAlreadyExists() {
   return new AppError('SALE_DELIVERY_ALREADY_EXISTS', 409, 'Bu satış kaydı için zaten bir teslim işi açılmış.');
+}
+
+/**
+ * SALE-003.1C §4.2 step 10: the delivery-attempt command's own 23505 mapping,
+ * by constraint name exactly as the accepted table says. Any other integrity
+ * error is rethrown unchanged — a lost race is not inferred from an arbitrary
+ * constraint.
+ */
+export function mapSaleDeliveryAttemptIntegrityError(error: unknown): never {
+  if (isUniqueViolation(error, 'job_cards_one_open_or_completed_delivery_per_sale_idx')) {
+    throw new AppError(
+      'SALE_DELIVERY_OPEN_OR_COMPLETED',
+      409,
+      'Bu satışta açık veya tamamlanmış bir teslim denemesi var.',
+    );
+  }
+  if (isUniqueViolation(error, 'job_cards_one_root_delivery_per_sale_idx')
+    || isUniqueViolation(error, 'job_cards_one_successor_per_delivery_idx')) {
+    throw new AppError(
+      'SALE_DELIVERY_CHAIN_CONFLICT',
+      409,
+      'Teslim denemesi zinciri bu istekle çelişiyor.',
+    );
+  }
+  throw error;
 }
 
 /** Transactional Sale domain service; HTTP wiring delegates without changing receipt semantics. */

@@ -310,6 +310,7 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
         },
         { intentTtlMs: config.lifecycleIntentTtlMs },
         { enabled: config.assignmentWindow?.enabled === true },
+        { enabled: config.saleDeliveryAttempts?.enabled === true },
       );
       await app.register(jobCardRoutes, {
         prefix: '/api/job-cards',
@@ -366,6 +367,7 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
             undefined,
             { enabled: config.assignmentWindow?.enabled === true },
             { enabled: config.capabilities?.calendar ?? false },
+            dependencies.realtimePublisher,
           )
           : undefined,
       });

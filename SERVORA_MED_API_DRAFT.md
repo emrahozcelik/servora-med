@@ -1067,6 +1067,170 @@ activity timeline projects `SALE_DELIVERY_CREATED` as
 `{ kind: 'SALE_DELIVERY', deliveryJobCardId, assignedTo, scheduledAt, itemCount, items }`
 for sale-capable readers and as `{ kind: 'NONE' }` for every other reader.
 
+### Delivery continuity read (SALE-003.1B)
+
+From SALE-003.1B, `linkedDelivery` is the sale's **current** delivery attempt in chain order
+(`delivery_predecessor_id`): a live attempt, else the completed one, else the last attempt.
+Its shape and id-hiding are unchanged. Until slice C replaces 071's index a sale still has
+at most one linked delivery. When the chain is invalid, or longer than the technical read
+bound, the same priority is applied to creation order instead (newest live attempt, else
+newest completed, else newest attempt). The field carries no attempt number, so it never
+claims a chain position, and the job detail never fails because of the bound.
+
+`GET /api/job-cards/:saleId/delivery-continuity` is a read-only, dedicated surface (no
+`includeSaleCapability` opt-in). Access matches `sale-details`: management reads any sale of
+its organization, STAFF only a sale assigned to them; anything else is `404
+JOB_CARD_NOT_FOUND`. One SQL statement reads the sale and its linked attempts, so the
+versions, chain and evidence class come from one view. The statement itself reads at most
+21 attempts (the read bound plus one) and only their items.
+
+```json
+{
+  "saleId": "uuid", "saleVersion": 7,
+  "chainStatus": "VALID | INVALID",
+  "current": null | { "attemptNumber": 1, "id": "uuid|null", "version": 3, "status": "COMPLETED", "scheduledAt": "iso|null" },
+  "previous": [ { "attemptNumber": 1, "id": "uuid|null", "status": "CANCELLED", "scheduledAt": "iso|null", "reason": "text|null" } ],
+  "evidenceClass": "NONE | STARTED | DECLARED | UNVERIFIABLE",
+  "reconciliationRequired": false,
+  "availableAction": "NONE",
+  "blockedReason": "FEATURE_DISABLED | null",
+  "confirmationRequired": false
+}
+```
+
+- `previous` is in chain order (oldest first) and excludes `current`.
+- STAFF see an attempt id and its cancel reason only for attempts assigned to them; only
+  management receives `current.version`.
+- `evidenceClass` is the highest class of the sale's attempts (SALE-003A).
+  `reconciliationRequired` is computed on every read: the evidence class is `DECLARED` or
+  `UNVERIFIABLE` and there is no live or completed attempt. It is a warning, not a lifecycle
+  status.
+- `chainStatus: "INVALID"` means the predecessor links do not form one trustworthy history
+  (fork, cycle, another sale, a non-replaceable predecessor, more than one root). No order is
+  invented: `current` is `null`, `previous` is `[]`, `evidenceClass` is `UNVERIFIABLE` and
+  `reconciliationRequired` is `true` even when a live or completed attempt exists. The UI
+  shows a data-integrity warning with the legacy `linkedDelivery` facts.
+- The action is computed by the server, never by the client (SALE-003.1C). STAFF always get
+  `availableAction: "NONE"`, `blockedReason: null`. For management, the first matching row
+  wins:
+
+  | Condition | `availableAction` | `blockedReason` |
+  |---|---|---|
+  | `SALE_DELIVERY_ATTEMPTS_ENABLED` is off | `NONE` | `FEATURE_DISABLED` |
+  | Sale not `COMPLETED`, not BUSINESS, or its customer is inactive | `NONE` | `SALE_NOT_ELIGIBLE` |
+  | A live attempt exists | `NONE` | `LIVE_ATTEMPT` |
+  | A completed attempt exists | `NONE` | `COMPLETED` |
+  | `chainStatus` is `INVALID`, or `evidenceClass` is `DECLARED` / `UNVERIFIABLE` | `NONE` | `RECONCILIATION` |
+  | No attempt | `OPEN_FIRST` | `null` |
+  | Otherwise (class `NONE` or `STARTED`) | `OPEN_REPLACEMENT` | `null` |
+
+  `confirmationRequired` is `true` only for `OPEN_REPLACEMENT` with `evidenceClass:
+  "STARTED"`. `current.version` (management only) is the `expectedPreviousVersion` of a
+  replacement. An `INVALIDATED` sale is not `COMPLETED`, so it is `SALE_NOT_ELIGIBLE`.
+- More than 20 linked attempts returns `409 DELIVERY_CHAIN_LIMIT`, a technical read bound,
+  not a product rule and not reconciliation. The delivery-attempt command refuses a new
+  attempt when the sale already has 20, so it never creates a chain this read cannot read.
+- Realtime: an event on a linked delivery card also invalidates `job-detail:<saleId>`. The
+  link is resolved at replay against current access: management and the delivery assignee
+  get the full event (management also the sale key); the current STAFF sale owner who does
+  not carry the delivery gets a sale-only `job.updated` signal (sale id, that one key, no
+  actor, no delivery identity) even when the stored audience names them (SALE-002 §5.5),
+  unless they are a participant of that very delivery handover; a delivery assignee who does
+  not own the sale gets no sale key. Every job-card event of a linked delivery, from any
+  producer including staff offboarding, stores a never-delivered hint key at insert time, so
+  the live stream wakes the sale owner through the existing current-access probe.
+  Offboarding publishes its job-card events after commit like every other producer. The sale page re-reads this endpoint whenever it commits a
+  canonical job detail (realtime, reconnect, reload).
+
+### POST `/api/job-cards/:saleId/delivery-attempts` (SALE-003.1C)
+
+Opens the first delivery of an approved sale that has none (late delivery, C-1) or a
+replacement attempt after a cancelled or invalidated attempt (C-2). Behind
+`SALE_DELIVERY_ATTEMPTS_ENABLED` (default `false`). Migration `079` replaces 071's
+`job_cards_one_delivery_per_sale_idx` with `job_cards_one_open_or_completed_delivery_per_sale_idx`
+(at most one live attempt and no new attempt after a completed one).
+
+Authorization runs before the critical-action receipt lookup: the request actor's current
+role must be MANAGER or ADMIN and the sale must be readable in their organization. A user who
+lost the role or access gets the same error with or without a stored receipt, so a replay
+never returns a receipt, sale id or delivery id to them. Operation key
+`SALE_DELIVERY_ATTEMPT:<saleId>`. Unknown top-level or `delivery` keys are rejected.
+
+```json
+{
+  "clientActionId": "uuid",
+  "expectedVersion": 7,
+  "previousDeliveryId": "uuid",
+  "expectedPreviousVersion": 4,
+  "reason": "Müşteri yerinde bulunamadı",
+  "notDeliveredConfirmed": true,
+  "delivery": {
+    "assignedTo": "uuid",
+    "scheduledAt": "iso",
+    "scheduledEndsAt": "iso",
+    "deliveryPurpose": "SALE",
+    "note": "text|null",
+    "items": [{ "productId": "uuid", "quantity": 20 }],
+    "pastStartAcknowledgement": { "...": "same shape as the approval delivery" }
+  }
+}
+```
+
+- `expectedVersion` is the sale version. `previousDeliveryId` and `expectedPreviousVersion` are
+  both required when the sale has attempts and both forbidden when it has none (one without
+  the other is `400`). The previous attempt must be the chain tip.
+- `reason` (the lifecycle note bound, not blank) is required for a replacement and optional for
+  the first late delivery.
+- `notDeliveredConfirmed` must be `true` when the attempts' evidence class is `STARTED`; `true`
+  in any other class is `400 VALIDATION_ERROR` on `notDeliveredConfirmed`. `false` means the
+  same as omitting it. The confirmation
+  text is "Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum."
+- `delivery` is parsed exactly like the approval `delivery` object (SALE-002 §5): same fields,
+  same validation, field errors under `delivery.`, JOB-010 offer window and past-start
+  acknowledgement unchanged. `assignedTo` omitted means the sale's assignee.
+
+Steps, in one transaction after authorization and replay: lock order assignee user → customer →
+products (`FOR SHARE`, sorted) → sale `FOR UPDATE` → the sale's attempts `FOR UPDATE` by id →
+re-read the attempt set (a different set is `409 SALE_DELIVERY_ATTEMPTS_CHANGED`, retryable).
+The sale is locked before its attempts on purpose: every writer of a sale-linked delivery locks
+the sale first, so the set cannot grow after that lock. Then: sale checks; chain and live/completed
+checks; the evidence class from the markers **and** a fresh re-read of every attempt's history
+(`deriveDeliveryEvidenceFromHistory`; a marker/history mismatch blocks and is logged); the
+delivery is created through the same internal path as the approval delivery with
+`delivery_predecessor_id = previousDeliveryId`, status `NEW`, offer reason
+`SALE_DELIVERY_ATTEMPT`; the sale version is bumped; `JOB_CREATED` on the new card and
+`SALE_DELIVERY_CREATED` on the sale with `origin` (`LATE` | `REPLACEMENT`; the approval path now
+writes `APPROVAL`, and a missing `origin` in older rows reads as `APPROVAL`), `predecessorId`,
+`reason`, `evidenceClass` and `notDeliveredConfirmed`. Realtime is published after commit and
+carries no name, contact or reason text.
+
+`201` response (replay returns the original receipt):
+
+```json
+{ "saleId": "uuid", "saleVersion": 8, "deliveryId": "uuid", "deliveryVersion": 3, "attemptNumber": 2 }
+```
+
+`deliveryVersion` is the delivery's version after every item was added.
+
+| Status | Code | When |
+|---|---|---|
+| 400 | `VALIDATION_ERROR` | Shape, unknown keys, field rules above, `delivery.*` field errors |
+| 403 | `FORBIDDEN` | Current role is STAFF |
+| 404 | `JOB_CARD_NOT_FOUND` | Sale missing, not a sale, other organization, or no longer readable |
+| 409 | `SALE_DELIVERY_ATTEMPTS_DISABLED` | Flag off |
+| 409 | `VERSION_CONFLICT` | Sale or previous attempt version differs |
+| 409 | `SALE_NOT_ELIGIBLE` | Sale not `COMPLETED` (incl. `INVALIDATED`), not BUSINESS |
+| 409 | `SALE_DELIVERY_OPEN_OR_COMPLETED` | A live or completed attempt exists (also the new partial index) |
+| 409 | `SALE_DELIVERY_CHAIN_CONFLICT` | Previous attempt given without attempts, missing with attempts, not the tip, or the root/successor index |
+| 409 | `SALE_DELIVERY_RECONCILIATION_REQUIRED` | Chain invalid, or class `DECLARED` / `UNVERIFIABLE` (markers or history) |
+| 409 | `SALE_DELIVERY_CONFIRMATION_REQUIRED` | Class `STARTED` without `notDeliveredConfirmed: true` |
+| 409 | `SALE_DELIVERY_ATTEMPTS_CHANGED` | Attempt set changed between lock and re-read |
+| 409 | `DELIVERY_CHAIN_LIMIT` | The sale already has 20 attempts (the read bound); a technical bound, not a product rule |
+
+Customer, calendar, product and offer-window errors keep their existing codes and the
+`delivery.*` field. `23505` is mapped only by constraint name; any other integrity error is
+raised unchanged. No stock, accounting or finance row is written.
+
 ### Database note: SALE without START (SALE-002 R9, migration `072`)
 
 Accepted Q1 allows `SUBMIT_FOR_APPROVAL` from `ACCEPTED` for a `SALE`, so a sale

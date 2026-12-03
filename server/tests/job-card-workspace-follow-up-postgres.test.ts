@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
 import { JobCardService } from '../src/modules/job-cards/service.js';
 import type { JobCardActor, JobCardListQuery } from '../src/modules/job-cards/types.js';
+import { addRealtimeDeliveryLinkColumn } from './support/realtime-delivery-link-column.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 
@@ -70,6 +71,7 @@ describe.skipIf(!databaseUrl)('JobCard workspace follow-up filter PostgreSQL con
         const path = fileURLToPath(new URL(`../src/db/migrations/${migration}`, import.meta.url));
         await pool.query(await readFile(path, 'utf8'));
       }
+      await addRealtimeDeliveryLinkColumn(pool);
 
       const organizationId = (await pool.query<{ id: string }>(
         `INSERT INTO organizations (name) VALUES ('Follow-up workspace') RETURNING id`,

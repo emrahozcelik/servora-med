@@ -28,6 +28,7 @@ const MIGRATION_075 = '075_installation_module_registry_widening';
 const MIGRATION_076 = '076_assignment_offer_suggested_solution';
 const MIGRATION_077 = '077_change_request_acknowledged_only';
 const MIGRATION_078 = '078_sale_delivery_attempt_foundation';
+const MIGRATION_079 = '079_sale_delivery_attempts_writer';
 
 async function withSchema(run: (pool: Pool) => Promise<void>): Promise<void> {
   const admin = new Pool({ connectionString: databaseUrl });
@@ -175,7 +176,7 @@ describe.skipIf(!databaseUrl)('SALE-002 S2 migration 072 (R9)', () => {
         [startedSale])).rows[0];
 
       const upgrade = await runMigrations({ migrationsDirectory, store });
-      expect(upgrade).toEqual({ appliedVersions: [MIGRATION_072, MIGRATION_073, MIGRATION_074, MIGRATION_075, MIGRATION_076, MIGRATION_077, MIGRATION_078] });
+      expect(upgrade).toEqual({ appliedVersions: [MIGRATION_072, MIGRATION_073, MIGRATION_074, MIGRATION_075, MIGRATION_076, MIGRATION_077, MIGRATION_078, MIGRATION_079] });
       const {
         delivery_predecessor_id: _predecessor, delivery_evidence: _evidence,
         delivery_evidence_source: _source, delivery_evidence_occurred_at: _occurredAt,
@@ -188,7 +189,7 @@ describe.skipIf(!databaseUrl)('SALE-002 S2 migration 072 (R9)', () => {
       const history = (await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version',
       )).rows;
-      expect(history.at(-1)!.version).toBe(MIGRATION_078);
+      expect(history.at(-1)!.version).toBe(MIGRATION_079);
     } finally {
       await pool?.end();
       await rm(previous, { recursive: true, force: true });
@@ -197,10 +198,10 @@ describe.skipIf(!databaseUrl)('SALE-002 S2 migration 072 (R9)', () => {
     }
   });
 
-  it('moves the health schema version to 078', async () => {
+  it('moves the health schema version to 079', async () => {
     const catalog = await loadMigrationCatalog(migrationsDirectory);
-    expect(catalog.head?.version).toBe(MIGRATION_078);
-    expect(getHealthSchemaVersionMismatchError(catalog, MIGRATION_078)).toBeNull();
+    expect(catalog.head?.version).toBe(MIGRATION_079);
+    expect(getHealthSchemaVersionMismatchError(catalog, MIGRATION_079)).toBeNull();
     expect(getHealthSchemaVersionMismatchError(catalog, MIGRATION_073)).not.toBeNull();
     expect(getHealthSchemaVersionMismatchError(catalog, MIGRATION_072)).not.toBeNull();
   });
