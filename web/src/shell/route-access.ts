@@ -47,6 +47,7 @@ export function canAccessRoute(
     case 'reportCustomers':
     case 'reportDeliveries':
     case 'reportApprovals':
+    case 'reportInterventions':
     case 'reportSalesFollowUp':
     case 'staffReport':
       return user.role !== 'STAFF';

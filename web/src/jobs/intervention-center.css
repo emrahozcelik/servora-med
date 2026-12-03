@@ -472,3 +472,70 @@
   opacity: 0.65;
   cursor: not-allowed;
 }
+
+.intervention-center .page-header-actions {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+}
+
+.intervention-center-scope {
+  color: var(--muted);
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+
+.intervention-center-report-link {
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  text-align: center;
+  white-space: normal;
+}
+
+@media (max-width: 63.99rem) {
+  .intervention-center .page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .25rem .5rem;
+    margin-block-end: .75rem;
+  }
+
+  .intervention-center .page-header-main {
+    max-inline-size: 100%;
+    margin-inline-start: auto;
+  }
+
+  .intervention-center .page-header-actions {
+    justify-content: flex-end;
+  }
+
+  .intervention-center .route-return-link {
+    max-inline-size: 100%;
+    margin-block-end: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.intervention-center .horizontal-control-strip:has(.servora-settings-tabs--wrap) {
+  margin-block: .75rem;
+}
+
+.intervention-center .horizontal-control-scroll.servora-settings-tabs--wrap,
+.intervention-center .horizontal-control-scroll.intervention-filters {
+  margin-block: 0;
+}
+
+.intervention-center .horizontal-control-strip:has(.intervention-filters) {
+  margin-block: .75rem;
+}
+
+.intervention-center .horizontal-control-scroll.intervention-filters {
+  padding-block: 3px;
+}
+
+.intervention-center .horizontal-control-scroll .intervention-filter:focus-visible {
+  outline-offset: -3px;
+}

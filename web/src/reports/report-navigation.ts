@@ -14,6 +14,7 @@ export function reportSectionHref(
   section: ReportNavSection,
   range: ReportRangeContext | null | undefined,
 ): string {
+  if (section === 'interventions') return paths.interventionReports;
   if (section === 'approvals') return paths.approvalReports;
 
   const search = new URLSearchParams();

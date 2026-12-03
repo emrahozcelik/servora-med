@@ -51,11 +51,12 @@ afterwards. It is process measurement.
 
 ## 4. Scope, window and computation
 
-- **Data scope:** the Intervention Center and this report share one selector:
-  **Tümü** (default), **Gerçek veriler** (`BUSINESS`) and **Demo** (`DEMO`).
-  The default keeps today's Intervention Center behavior. The selector grants
-  no access. Other existing reports keep their current scope; this work does
-  not change them silently.
+- **Data scope:** the report selector offers **Tümü** (default),
+  **Gerçek veriler** (`BUSINESS`) and **Demo** (`DEMO`). Links between the
+  report and the Intervention Center carry the selected scope. The Center
+  displays a non-default scope as text and opens in **Tümü** by default.
+  Authorization applies independently of the selected scope. Other reports
+  keep their current scope.
 - **Window:** today and the previous six organization-local days by default,
   at most 31 days, from the first day's local midnight up to, excluding, the
   day after the last date, as in C1. Each metric names its anchor date.
@@ -206,7 +207,7 @@ with JOB-015 and is never recomputed backwards.
 | --- | --- | --- |
 | 006/0 | This contract, the JOB-018 draft, metric definitions, cohorts and denominators | Owner acceptance (this PR) |
 | 006/A | Read-only PostgreSQL report query, shared C1/C2 validation, API, the shared data scope parameter for the JOB-016 queue, C1 and C3 reads | PostgreSQL acceptance (§8), `EXPLAIN (ANALYZE, BUFFERS)` on a dense 31-day dataset, independent review, normal hosted CI; JOB-018 into DECISIONS.md |
-| 006/B | [UI handoff](../backlog/2026-12-02-rescue-006/006b-ui-handoff.md), report in Reports, scope selector on both screens, filters and job links | Seven AppShell modes, UI-007 and the Connected Workflows gate, independent visual review |
+| 006/B | [UI handoff](../backlog/2026-12-02-rescue-006/006b-ui-handoff.md), report in Reports, shared scope navigation, filters and job links | Seven AppShell modes, UI-007 and the Connected Workflows gate, independent visual review |
 | 006/C | Performance follow-up, the deferred C3 performance rerun reported separately, closeout | Measurements and closure record |
 
 ## 8. Acceptance
@@ -260,7 +261,7 @@ local. The separate C3 performance rerun belongs to 006/C.
 | Window | 7-day default, 31-day maximum |
 | Invalidated jobs | Marked in volume, outside ratios and durations |
 | C2 validator | Shared through JOB-018 |
-| Data scope | Shared selector, default Tümü |
+| Data scope | Report selector and shared navigation, default Tümü |
 | Continuity | Only provable actions (§5.6) |
 | Historical priority | Out of V1 |
 | Placement | Reports, linked from the Intervention Center |
