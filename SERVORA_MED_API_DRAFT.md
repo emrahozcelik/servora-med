@@ -1128,7 +1128,8 @@ versions, chain and evidence class come from one view. The statement itself read
   "STARTED"`. `current.version` (management only) is the `expectedPreviousVersion` of a
   replacement. An `INVALIDATED` sale is not `COMPLETED`, so it is `SALE_NOT_ELIGIBLE`.
 - More than 20 linked attempts returns `409 DELIVERY_CHAIN_LIMIT`, a technical read bound,
-  not a product rule and not reconciliation.
+  not a product rule and not reconciliation. The delivery-attempt command refuses a new
+  attempt when the sale already has 20, so it never creates a chain this read cannot read.
 - Realtime: an event on a linked delivery card also invalidates `job-detail:<saleId>`. The
   link is resolved at replay against current access: management and the delivery assignee
   get the full event (management also the sale key); the current STAFF sale owner who does
@@ -1224,7 +1225,7 @@ carries no name, contact or reason text.
 | 409 | `SALE_DELIVERY_RECONCILIATION_REQUIRED` | Chain invalid, or class `DECLARED` / `UNVERIFIABLE` (markers or history) |
 | 409 | `SALE_DELIVERY_CONFIRMATION_REQUIRED` | Class `STARTED` without `notDeliveredConfirmed: true` |
 | 409 | `SALE_DELIVERY_ATTEMPTS_CHANGED` | Attempt set changed between lock and re-read |
-| 409 | `DELIVERY_CHAIN_LIMIT` | More than 20 attempts |
+| 409 | `DELIVERY_CHAIN_LIMIT` | The sale already has 20 attempts (the read bound); a technical bound, not a product rule |
 
 Customer, calendar, product and offer-window errors keep their existing codes and the
 `delivery.*` field. `23505` is mapped only by constraint name; any other integrity error is

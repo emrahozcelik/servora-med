@@ -3889,7 +3889,11 @@ export class JobCardService {
             'Teslim denemeleri bu istek sırasında değişti; aynı istekle yeniden deneyin.',
           );
         }
-        if (attempts.length > DELIVERY_CHAIN_READ_LIMIT) {
+        // §3 P3-01: the bound is technical, not a product rule and not a
+        // reconciliation state. A write that would create a chain the read
+        // side refuses (more than DELIVERY_CHAIN_READ_LIMIT attempts) is
+        // rejected before anything is written.
+        if (attempts.length >= DELIVERY_CHAIN_READ_LIMIT) {
           throw new AppError(
             'DELIVERY_CHAIN_LIMIT', 409,
             'Teslim denemesi zinciri okunabilir sınırı aşıyor.',

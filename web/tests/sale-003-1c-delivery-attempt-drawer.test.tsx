@@ -405,6 +405,7 @@ describe('SaleDeliverySection delivery-attempt action', () => {
     ['SALE_DELIVERY_CONFIRMATION_REQUIRED', 'hiçbir ürün teslim edilmediğini teyit edin'],
     ['SALE_NOT_ELIGIBLE', 'Bu satış için yeni teslim denemesi açılamıyor'],
     ['SALE_DELIVERY_ATTEMPTS_DISABLED', 'Teslim denemesi özelliği bu kurulumda kapalı.'],
+    ['DELIVERY_CHAIN_LIMIT', 'deneme sayısı teknik sınıra ulaştı'],
   ])('keeps the input and re-reads after %s', async (code, expected) => {
     const state: State = {
       continuity: continuity({ availableAction: 'OPEN_FIRST' }),
@@ -541,6 +542,224 @@ describe('SaleDeliverySection delivery-attempt action', () => {
     expect(text).toContain('Bu işlem artık geçerli değil');
     expect((text.match(/güncel durumu/g) ?? [])).toHaveLength(1);
     expect(submitButton(form).disabled).toBe(true);
+  });
+
+  it('drops the confirmation and freezes the form when the previous attempt id changed', async () => {
+    const state: State = {
+      continuity: cancelledAttempt({ evidenceClass: 'STARTED', confirmationRequired: true }),
+      continuityReads: 0,
+      posts: [],
+      respond: () => Response.json({ code: 'VERSION_CONFLICT', error: 'x' }, { status: 409 }),
+    };
+    await renderSection(state);
+    const form = await openDrawer('Yeni teslimat denemesi oluştur');
+    const checkbox = form.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    await act(async () => {
+      checkbox.click();
+      await flush();
+    });
+    expect(checkbox.checked).toBe(true);
+    const reason = form.querySelector('textarea')!;
+    await fill(reason, 'Yeniden teslimat');
+
+    // The re-read names a different previous attempt: the manager's
+    // confirmation was about the old one, so it cannot carry over.
+    state.continuity = cancelledAttempt({
+      evidenceClass: 'STARTED',
+      confirmationRequired: true,
+      current: {
+        attemptNumber: 2, id: 'delivery-2', version: 1, status: 'CANCELLED', scheduledAt: null,
+      },
+    });
+    await submitForm(form);
+
+    expect(state.posts).toHaveLength(1);
+    expect(checkbox.checked).toBe(false);
+    expect(submitButton(form).disabled).toBe(true);
+    expect(form.querySelector('.sale-delivery-attempt-message')?.textContent)
+      .toContain('Bu işlem artık geçerli değil');
+    // The user's input stays visible; only the stale confirmation is dropped.
+    expect(reason.value).toBe('Yeniden teslimat');
+    expect(host.querySelector('[data-sale-delivery-attempt-form="true"]')).not.toBeNull();
+  });
+
+  it('drops the confirmation when the previous attempt version changed', async () => {
+    const state: State = {
+      continuity: cancelledAttempt({ evidenceClass: 'STARTED', confirmationRequired: true }),
+      continuityReads: 0,
+      posts: [],
+      respond: () => Response.json({ code: 'VERSION_CONFLICT', error: 'x' }, { status: 409 }),
+    };
+    await renderSection(state);
+    const form = await openDrawer('Yeni teslimat denemesi oluştur');
+    const checkbox = form.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    await act(async () => {
+      checkbox.click();
+      await flush();
+    });
+    await fill(form.querySelector('textarea')!, 'Yeniden teslimat');
+
+    // Same attempt id, newer version: the previous attempt itself moved.
+    state.continuity = cancelledAttempt({
+      evidenceClass: 'STARTED',
+      confirmationRequired: true,
+      current: {
+        attemptNumber: 1, id: 'delivery-1', version: 5, status: 'CANCELLED', scheduledAt: null,
+      },
+    });
+    await submitForm(form);
+
+    expect(state.posts).toHaveLength(1);
+    expect(checkbox.checked).toBe(false);
+    expect(submitButton(form).disabled).toBe(true);
+    expect(form.querySelector('.sale-delivery-attempt-message')?.textContent)
+      .toContain('Bu işlem artık geçerli değil');
+  });
+
+  it('keeps the confirmation when only the sale version moved and resubmits at the fresh version', async () => {
+    const state: State = {
+      continuity: cancelledAttempt({ evidenceClass: 'STARTED', confirmationRequired: true }),
+      continuityReads: 0,
+      posts: [],
+      respond: (index) => index === 0
+        ? Response.json({ code: 'VERSION_CONFLICT', error: 'x' }, { status: 409 })
+        : Response.json(receipt, { status: 201 }),
+    };
+    await renderSection(state);
+    const form = await openDrawer('Yeni teslimat denemesi oluştur');
+    const checkbox = form.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    await act(async () => {
+      checkbox.click();
+      await flush();
+    });
+    await fill(form.querySelector('textarea')!, 'Yeniden teslimat');
+
+    // The previous attempt is unchanged; only the sale moved (e.g. a note
+    // was added). The confirmation still describes the same attempt.
+    state.continuity = cancelledAttempt({
+      saleVersion: 9,
+      evidenceClass: 'STARTED',
+      confirmationRequired: true,
+    });
+    await submitForm(form);
+
+    expect(state.posts).toHaveLength(1);
+    expect(checkbox.checked).toBe(true);
+    expect(submitButton(form).disabled).toBe(false);
+
+    await submitForm(form);
+    expect(state.posts).toHaveLength(2);
+    const second = state.posts[1]!;
+    expect(second.clientActionId).not.toBe(state.posts[0]!.clientActionId);
+    expect(second.expectedVersion).toBe(9);
+    expect(second.previousDeliveryId).toBe('delivery-1');
+    expect(second.expectedPreviousVersion).toBe(4);
+    expect(second.notDeliveredConfirmed).toBe(true);
+  });
+
+  it('keeps the newest continuity when a late conflict re-read resolves', async () => {
+    const continuityResolvers: Array<(response: Response) => void> = [];
+    let continuityReads = 0;
+    const posts: Array<Record<string, unknown>> = [];
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input), 'https://test.invalid').pathname;
+      if (path === `/api/job-cards/${saleId}/delivery-continuity`) {
+        continuityReads += 1;
+        if (continuityReads === 1) {
+          return Response.json(continuity({ availableAction: 'OPEN_FIRST' }));
+        }
+        return new Promise<Response>((resolve) => { continuityResolvers.push(resolve); });
+      }
+      if (path === '/api/staff') return Response.json(staff);
+      if (path === '/api/products') {
+        return Response.json({ items: [], total: 0, limit: 25, offset: 0 });
+      }
+      if (path === `/api/job-cards/${saleId}/delivery-attempts` && init?.method === 'POST') {
+        posts.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+        return Response.json({ code: 'VERSION_CONFLICT', error: 'x' }, { status: 409 });
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    vi.stubGlobal('fetch', fetch);
+    const onCommitted = vi.fn(async () => {});
+    const onRefresh = vi.fn(async () => true);
+    const section = (refreshKey: number) => <SaleDeliverySection
+      saleId={saleId}
+      linkedDelivery={null}
+      refreshKey={refreshKey}
+      attemptSource={source}
+      onCommitted={onCommitted}
+      onActionStart={() => {}}
+      onRefresh={onRefresh}
+    />;
+    await act(async () => {
+      root.render(section(0));
+      await flush(); await flush();
+    });
+    const form = await openDrawer('Teslimat oluştur');
+    await fill(form.querySelector<HTMLTextAreaElement>('textarea[id$="-note"]')!, 'Kapıda bırakıldı');
+
+    // The conflict starts the drawer's re-read (deferred). The page's own
+    // canonical re-read bumps `refreshKey` in parallel and starts a newer one.
+    await submitForm(form);
+    expect(posts).toHaveLength(1);
+    expect(continuityResolvers).toHaveLength(1);
+    await act(async () => {
+      root.render(section(1));
+      await flush();
+    });
+    expect(continuityResolvers).toHaveLength(2);
+
+    // The newer read answers first with a state that has no action...
+    await act(async () => {
+      continuityResolvers[1]!(Response.json(continuity({
+        current: {
+          attemptNumber: 1, id: 'delivery-1', version: 5, status: 'NEW', scheduledAt: null,
+        },
+        availableAction: 'NONE',
+        blockedReason: 'LIVE_ATTEMPT',
+      })));
+      await flush(); await flush();
+    });
+    // ...and the older conflict re-read arrives late with the stale action.
+    await act(async () => {
+      continuityResolvers[0]!(Response.json(continuity({ availableAction: 'OPEN_FIRST' })));
+      await flush(); await flush(); await flush();
+    });
+
+    // The stale answer never reaches the section or the drawer.
+    const ready = host.querySelector('[data-sale-delivery-section="ready"]')!;
+    expect(ready.querySelectorAll('button')).toHaveLength(0);
+    expect(ready.textContent).not.toContain('Teslimat oluştur');
+    expect(form.querySelector('.sale-delivery-attempt-message')?.textContent)
+      .toContain('Bu işlem artık geçerli değil');
+    expect(submitButton(form).disabled).toBe(true);
+    expect(posts).toHaveLength(1);
+  });
+
+  it('freezes the form when the conflict re-read fails', async () => {
+    const state: State = {
+      continuity: continuity({ availableAction: 'OPEN_FIRST' }),
+      continuityReads: 0,
+      posts: [],
+      respond: () => Response.json({ code: 'VERSION_CONFLICT', error: 'x' }, { status: 409 }),
+    };
+    await renderSection(state);
+    const form = await openDrawer('Teslimat oluştur');
+    const note = form.querySelector<HTMLTextAreaElement>('textarea[id$="-note"]')!;
+    await fill(note, 'Kapıda bırakıldı');
+    state.continuityError = true;
+    await submitForm(form);
+
+    expect(state.posts).toHaveLength(1);
+    expect(form.querySelector('.sale-delivery-attempt-message')?.textContent)
+      .toContain('Bu işlem artık geçerli değil');
+    expect(submitButton(form).disabled).toBe(true);
+    expect(note.value).toBe('Kapıda bırakıldı');
+    // The section falls back to its failed-read state; no write is offered.
+    const failed = host.querySelector('[data-sale-delivery-section="error"]')!;
+    expect(failed).not.toBeNull();
+    expect(failed.querySelector('button')?.textContent).toBe('Yeniden yükle');
   });
 
   it('uses attempt wording when every product is removed', async () => {

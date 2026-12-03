@@ -55,6 +55,11 @@ const CONFLICT_MESSAGES: Record<string, string> = {
     'Bu satış için yeni teslim denemesi açılamıyor. Girdileriniz korundu; güncel durumu inceleyin.',
   SALE_DELIVERY_ATTEMPTS_DISABLED:
     'Teslim denemesi özelliği bu kurulumda kapalı.',
+  // A technical read bound, not a product rule: the server refuses a new
+  // attempt when the sale already has DELIVERY_CHAIN_READ_LIMIT attempts.
+  DELIVERY_CHAIN_LIMIT:
+    'Bu satış için yeni teslim denemesi açılamıyor: deneme sayısı teknik sınıra ulaştı. '
+    + 'Girdileriniz korundu; destek için sistem yöneticinize başvurun.',
 };
 
 const UNKNOWN_OUTCOME_MESSAGE =
@@ -225,13 +230,28 @@ export function SaleDeliveryAttemptDrawer(props: {
    */
   async function rereadAfterConflict() {
     const [fresh] = await Promise.all([onReloadContinuity(), onRefresh()]);
-    if (!fresh) return;
+    if (!fresh) {
+      // P2-02: a failed re-read leaves nothing the open form can trust; the
+      // next deliberate submit would be built from a view that no longer
+      // exists. Freeze it and ask for a reopen instead of leaving it live.
+      setSubmitBlocked(true);
+      setMessage((current) => `${current} ${REOPEN_MESSAGE}`.trim());
+      return;
+    }
     const freshReplacement = fresh.availableAction === 'OPEN_REPLACEMENT';
     const sameShape = fresh.availableAction !== 'NONE'
       && freshReplacement === replacement
       && fresh.confirmationRequired === confirmationRequired
       && (!freshReplacement || (fresh.current?.id != null && fresh.current.version != null));
-    if (!sameShape) {
+    // P2-01: the class-2 confirmation belongs to one previous attempt
+    // id+version. A fresh previous attempt (or a new version of it) cannot
+    // inherit the user's statement about the old one, so it is unchecked and
+    // the form is frozen; reason and delivery fields stay visible.
+    const samePrevious = !replacement
+      || (fresh.current?.id === baseline.previousDeliveryId
+        && fresh.current.version === baseline.previousVersion);
+    if (!sameShape || !samePrevious) {
+      if (!samePrevious) setConfirmed(false);
       setSubmitBlocked(true);
       setMessage((current) => `${current} ${REOPEN_MESSAGE}`.trim());
       return;

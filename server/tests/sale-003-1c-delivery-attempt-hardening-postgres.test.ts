@@ -458,11 +458,16 @@ describe.skipIf(!databaseUrl)(
     });
 
     describe('chain read limit', () => {
-      async function seedChain(f: Fixture, saleId: string, count: number) {
+      async function seedChain(
+        f: Fixture,
+        saleId: string,
+        count: number,
+        tipStatus: 'NEW' | 'CANCELLED' = 'NEW',
+      ) {
         let previousId: string | null = null;
         let tipId = '';
         for (let index = 0; index < count; index += 1) {
-          const status = index === count - 1 ? 'NEW' : 'CANCELLED';
+          const status = index === count - 1 ? tipStatus : 'CANCELLED';
           const cancelled = status === 'CANCELLED';
           const id = (await f.pool.query<{ id: string }>(
             `INSERT INTO job_cards
@@ -504,6 +509,66 @@ describe.skipIf(!databaseUrl)(
           expect(continuity.statusCode).toBe(409);
           expect(continuity.json()).toMatchObject({ code: 'DELIVERY_CHAIN_LIMIT' });
           expect(await deliveryCount(f, saleId)).toBe(21);
+        });
+      });
+
+      it('opens the 20th attempt when 19 exist and the continuity read then succeeds', async () => {
+        await withSaleFixture(async (f) => {
+          const service = saleDeliveryAttemptService(f, { saleDeliveryAttemptsEnabled: true });
+          const { saleId, saleVersion } = await approveStandalone(f, service, 'h-limit-19');
+          // A finished chain: the 20th attempt is the write that reaches the
+          // read bound exactly, so the read side must still accept it.
+          const tipId = await seedChain(f, saleId, 19, 'CANCELLED');
+
+          const post = await postAttempt(f.manager, saleId, {
+            clientActionId: 'h-limit-19-attempt',
+            expectedVersion: saleVersion,
+            previousDeliveryId: tipId,
+            expectedPreviousVersion: 1,
+            reason: 'Yirminci deneme.',
+            delivery: deliveryPayload(f, { scheduledAt: DELIVERY_AT_2 }),
+          }, service);
+          expect(post.statusCode).toBe(201);
+          expect(post.json()).toMatchObject({ saleId, attemptNumber: 20 });
+          expect(await deliveryCount(f, saleId)).toBe(20);
+
+          const continuity = await getContinuity(f.manager, saleId, service);
+          expect(continuity.statusCode).toBe(200);
+          expect(continuity.json()).toMatchObject({
+            current: { attemptNumber: 20 },
+            availableAction: 'NONE',
+            blockedReason: 'LIVE_ATTEMPT',
+          });
+          expect(continuity.json().previous).toHaveLength(19);
+        });
+      });
+
+      it('refuses the 21st attempt at 20 existing attempts and writes nothing', async () => {
+        await withSaleFixture(async (f) => {
+          const service = saleDeliveryAttemptService(f, { saleDeliveryAttemptsEnabled: true });
+          const { saleId, saleVersion } = await approveStandalone(f, service, 'h-limit-20');
+          const tipId = await seedChain(f, saleId, 20);
+
+          const post = await postAttempt(f.manager, saleId, {
+            clientActionId: 'h-limit-20-attempt',
+            expectedVersion: saleVersion,
+            previousDeliveryId: tipId,
+            expectedPreviousVersion: 1,
+            reason: 'Sınır denemesi.',
+            delivery: deliveryPayload(f, { scheduledAt: DELIVERY_AT_2 }),
+          }, service);
+          expect(post.statusCode).toBe(409);
+          expect(post.json()).toMatchObject({ code: 'DELIVERY_CHAIN_LIMIT' });
+          expect(await deliveryCount(f, saleId)).toBe(20);
+          expect(await cardVersion(f, saleId)).toBe(saleVersion);
+
+          // The 20-attempt chain is still readable: the write bound is the
+          // read bound, so the refusal protects the read side rather than
+          // creating a chain it would reject.
+          const continuity = await getContinuity(f.manager, saleId, service);
+          expect(continuity.statusCode).toBe(200);
+          expect(continuity.json()).toMatchObject({ current: { attemptNumber: 20 } });
+          expect(continuity.json().previous).toHaveLength(19);
         });
       });
     });

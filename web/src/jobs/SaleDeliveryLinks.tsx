@@ -129,6 +129,11 @@ export function SaleDeliverySection(props: {
   const [attempt, setAttempt] = useState<DeliveryContinuity | null>(null);
   const [overlayHost, setOverlayHost] = useState<Element | null>(null);
   const requestRef = useRef(0);
+  /** The newest continuity read; `reloadContinuity` resolves through it. */
+  const latestReadRef = useRef<{
+    id: number;
+    promise: Promise<DeliveryContinuity | null>;
+  } | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const reloadRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -140,13 +145,46 @@ export function SaleDeliverySection(props: {
     && props.onCommitted != null
     && props.onRefresh != null;
 
-  async function reloadContinuity(): Promise<DeliveryContinuity | null> {
-    try {
-      const fresh = await fetchDeliveryContinuity(saleId);
-      setState({ kind: 'ready', continuity: fresh, refreshing: false });
-      return fresh;
-    } catch {
+  /**
+   * P2-02: every continuity read — the effect read, the manual "Yeniden yükle"
+   * and the drawer's post-conflict re-read — shares one order. Each read takes
+   * the next request id and only the latest id may write the section state, so
+   * a late conflict re-read can never overwrite a newer realtime/manual answer.
+   */
+  function startContinuityRead(): {
+    id: number;
+    promise: Promise<DeliveryContinuity | null>;
+  } {
+    requestRef.current += 1;
+    const requestId = requestRef.current;
+    const promise = fetchDeliveryContinuity(saleId).then((continuity) => {
+      if (requestRef.current === requestId) {
+        setState({ kind: 'ready', continuity, refreshing: false });
+      }
+      return continuity;
+    }).catch(() => {
+      if (requestRef.current === requestId) setState({ kind: 'error' });
       return null;
+    });
+    const read = { id: requestId, promise };
+    latestReadRef.current = read;
+    return read;
+  }
+
+  /**
+   * The drawer's re-read answer: the continuity that is actually on screen
+   * after the newest read settles. A superseded read is the normal case here
+   * (`onRefresh` bumps `refreshKey` in parallel), so it awaits the newest
+   * in-flight read instead of returning its own stale answer; a failed newest
+   * read is `null`.
+   */
+  async function reloadContinuity(): Promise<DeliveryContinuity | null> {
+    let read = startContinuityRead();
+    for (;;) {
+      const result = await read.promise;
+      const latest = latestReadRef.current;
+      if (latest === null || latest.id === read.id) return result;
+      read = latest;
     }
   }
 
@@ -212,25 +250,14 @@ export function SaleDeliverySection(props: {
   }
 
   useEffect(() => {
-    let current = true;
-    requestRef.current += 1;
-    const requestId = requestRef.current;
     // P2-01: a background re-read keeps the last ready content on screen (no
     // loading flicker, no layout jump). Only the first read, or a read that
     // follows a failure, shows the loading state.
     setState((previous) => previous.kind === 'ready'
       ? { ...previous, refreshing: true }
       : { kind: 'loading' });
-    void fetchDeliveryContinuity(saleId).then((continuity) => {
-      // Only the latest request may update the state: a slower older response
-      // must never overwrite a newer one.
-      if (!current || requestRef.current !== requestId) return;
-      setState({ kind: 'ready', continuity, refreshing: false });
-    }).catch(() => {
-      if (!current || requestRef.current !== requestId) return;
-      setState({ kind: 'error' });
-    });
-    return () => { current = false; };
+    // The shared order (P2-02) decides which read may write the state.
+    startContinuityRead();
   }, [saleId, refreshKey, retry]);
 
   // P2-01: a successful reload removes the only control of the error state, so
