@@ -436,11 +436,11 @@ describe.skipIf(!databaseUrl)('SALE-003.1A verification job', () => {
     await withIntentSchema(databaseUrl, async (pool, schema) => {
       const seed = await seedOrganization(pool);
       const saleId = await insertSale(pool, seed);
-      // Slice A still carries 071's unconditional one-delivery-per-sale index;
-      // slice C replaces it with the root-only rule. This isolated schema
-      // simulates the later shape so the job's forward-defense preflight is
-      // exercised: one root plus one successor for the same sale.
-      await pool.query('DROP INDEX job_cards_one_delivery_per_sale_idx');
+      // SALE-003.1C (migration 079) replaced 071's index with the
+      // open-or-completed rule. This isolated schema simulates a legacy shape
+      // the job must still defend against: one root plus one successor for the
+      // same sale, both non-terminal.
+      await pool.query('DROP INDEX job_cards_one_open_or_completed_delivery_per_sale_idx');
       const root = await insertDelivery(pool, seed, { saleId, status: 'WAITING_APPROVAL' });
       const successor = await insertDelivery(pool, seed, {
         saleId, status: 'WAITING_APPROVAL', predecessorId: root,
@@ -579,7 +579,9 @@ describe.skipIf(!databaseUrl)('SALE-003.1A verification job', () => {
       expect(run.exitCode).toBe(1);
       expect(run.stderr).toContain('SALE_DELIVERY_EVIDENCE_CHAIN_INVALID');
       expect(run.stderr).toContain('PREDECESSOR_OTHER_SALE');
-      expect(run.stderr).toContain('PREDECESSOR_BEFORE_SLICE_C');
+      // SALE-003.1C: a predecessor link is no longer "ahead of its writer"; a
+      // valid chain is allowed and only real chain errors block the run.
+      expect(run.stderr).not.toContain('PREDECESSOR_BEFORE_SLICE_C');
       expect(run.summary).toMatchObject({
         mode: 'apply', inspected: 2, alreadyMarked: 0, pending: 2,
         derived: 0, unverifiable: 0, preflightErrors: 0, activationReady: false,

@@ -4,17 +4,27 @@ import { AppError } from '../../errors/index.js';
 import { isManagementRole } from '../auth/types.js';
 import { randomUUID } from 'node:crypto';
 import { presentActivity } from './activity-presenter.js';
-import { JobCardSaleService, mapSaleIntegrityError, saleDeliveryAlreadyExists } from './sale-service.js';
+import { JobCardSaleService, mapSaleDeliveryAttemptIntegrityError, mapSaleIntegrityError, saleDeliveryAlreadyExists } from './sale-service.js';
 import {
   SALE_APPROVAL_DELIVERY_SCHEDULE_FIELD,
   parseSaleApprovalDelivery,
   saleApprovalDeliveryNotAllowed,
   type SaleApprovalDeliveryInput,
 } from './sale-approval-delivery-input.js';
+import {
+  notDeliveredConfirmationNotAllowed,
+  parseSaleDeliveryAttemptInput,
+} from './sale-delivery-attempt-input.js';
+import {
+  assessSaleDeliveryAttempts,
+  deriveDeliveryEvidenceFromHistory,
+  validateDeliveryChains,
+} from './delivery-evidence.js';
 import { parseDeliveryQuantity } from './delivery-input.js';
 import {
   DELIVERY_CHAIN_READ_LIMIT,
   buildDeliveryContinuity,
+  isLiveDeliveryAttempt,
 } from './delivery-continuity.js';
 import {
   assertCanCreateForAssignee,
@@ -79,6 +89,7 @@ import {
   productDeliveryCreateRequestHash,
   reofferAssignmentRequestHash,
   salePairLifecycleRequestHash,
+  saleDeliveryAttemptRequestHash,
   type LifecycleLocationCapture,
 } from './critical-action-request-hash.js';
 import {
@@ -667,10 +678,42 @@ function offerFieldDetails(field: string | undefined, message: string) {
   return field === undefined ? null : { fieldErrors: { [field]: message } };
 }
 
-type SaleApprovalDeliveryResult = {
+type SaleLinkedDeliveryResult = {
   deliveryJobCardId: string;
+  /** The delivery's version after every initial item was added. */
+  deliveryVersion: number;
   realtimeEvents: RealtimeEventRecord[];
 };
+
+/** SALE-002 §5.1 / SALE-003.1C: the delivery card a sale command created. */
+type SaleApprovalDeliveryResult = SaleLinkedDeliveryResult;
+
+/** SALE-003.1C §4.2: the sale is not a COMPLETED BUSINESS sale. */
+function saleDeliveryNotEligible() {
+  return new AppError(
+    'SALE_NOT_ELIGIBLE',
+    409,
+    'Teslim denemesi yalnız tamamlanmış bir BUSINESS satış için açılabilir.',
+  );
+}
+
+/** SALE-003.1C §4.2: the previous attempt is missing, extra or not the tip. */
+function saleDeliveryChainConflict() {
+  return new AppError(
+    'SALE_DELIVERY_CHAIN_CONFLICT',
+    409,
+    'Teslim denemesi zinciri bu istekle çelişiyor.',
+  );
+}
+
+/** SALE-003.1C §4.2: the chain or the evidence class needs reconciliation. */
+function saleDeliveryReconciliationRequired() {
+  return new AppError(
+    'SALE_DELIVERY_RECONCILIATION_REQUIRED',
+    409,
+    'Teslim denemesi geçmişi mutabakat gerektiriyor.',
+  );
+}
 
 type DecodedLifecycleReceipt = {
   jobCardId: string;
@@ -990,6 +1033,14 @@ export class JobCardService {
      * release 2a behaviour exactly.
      */
     private readonly assignmentWindow: Readonly<{
+      enabled: boolean;
+    }> = { enabled: false },
+    /**
+     * SALE-003.1C: `SALE_DELIVERY_ATTEMPTS_ENABLED`. Off by default, so a
+     * deployment that never sets the flag keeps slice B exactly: the command
+     * rejects and the continuity read offers no action.
+     */
+    private readonly saleDeliveryAttempts: Readonly<{
       enabled: boolean;
     }> = { enabled: false },
   ) {
@@ -2898,43 +2949,59 @@ export class JobCardService {
   }
 
   /**
-   * SALE-002 §5: the delivery a manager opens while approving a sale. The one
-   * implementation behind both the independent-sale approval and the pair
-   * approval. It runs inside the approval's finalize transaction, after the
-   * sale's COMPLETED transition, with the sale row, the delivery assignee, the
-   * customer and the products already locked (see `lockApprovalReferences`).
-   * Every failure rolls the approval back with it.
+   * SALE-002 §5 / SALE-003.1C §4.2 step 7: the ONE internal delivery-creation
+   * path behind both the sale-approval delivery and the delivery-attempt
+   * command. It runs inside the caller's transaction, after the sale's
+   * transition (approval) or its sale checks (attempt), with the sale row, the
+   * delivery assignee, the customer and the products already locked.
+   * Every failure rolls the caller's transaction back with it.
    *
    * It mirrors `createProductDelivery` and reuses its pieces: assignee policy,
    * customer validation, calendar availability, product eligibility,
    * `insertInitialDeliveryItems` and the JOB-010 offer producer.
+   *
+   * Returns the delivery's final version (after every initial item bumped it).
    */
-  private async createSaleApprovalDelivery(
+  private async createSaleLinkedDelivery(
     tx: JobCardTransaction,
     input: {
       actor: JobCardActor;
-      /** The sale after its COMPLETED transition (locked by this transaction). */
+      /** The sale after its COMPLETED transition, locked by this transaction. */
       sale: JobCard;
       delivery: SaleApprovalDeliveryInput;
       requestTime: Date;
       clientActionId: string;
       lockedAssignees: ReadonlyMap<string, JobCardAssignee>;
+      /** NULL for the first attempt and for the approval delivery. */
+      predecessorId: string | null;
+      openedReason: JobAssignmentOfferOpenedReason;
+      /**
+       * The `origin` and attempt facts of `SALE_DELIVERY_CREATED`. The approval
+       * path writes only `origin: 'APPROVAL'`; a row without the key reads as
+       * APPROVAL.
+       */
+      deliveryActivity: Record<string, unknown>;
+      /** The approval path keeps "one delivery per sale" as its own guard. */
+      rejectExistingDelivery: boolean;
+      /** Each caller maps its own 23505 constraint names. */
+      mapIntegrityError: (error: unknown) => never;
     },
-  ): Promise<SaleApprovalDeliveryResult> {
+  ): Promise<SaleLinkedDeliveryResult> {
     const { actor, sale, delivery, requestTime, clientActionId } = input;
     if (sale.type !== 'SALE' || sale.customerId === null) {
       throw new AppError('INVARIANT_VIOLATION', 500, 'Satış kaydı tutarsız.');
     }
-    // One delivery per sale: the locked sale row serializes this check; the
-    // unique index below stays the last authority.
-    if (await tx.hasDeliveryForSale(actor.organizationId, sale.id)) {
+    // The approval path's one-delivery-per-sale pre-check: the locked sale row
+    // serializes it; the unique index below stays the last authority.
+    if (input.rejectExistingDelivery
+      && await tx.hasDeliveryForSale(actor.organizationId, sale.id)) {
       throw saleDeliveryAlreadyExists();
     }
     const assigneeId = delivery.assignedTo ?? sale.assignedTo;
     const assignee = this.requiredLockedAssignee(input.lockedAssignees, assigneeId);
     assertCanCreateForAssignee(actor, assignee);
     // Inactive customer: only the delivery is blocked, but it rolls the whole
-    // approval back (one transaction), so nothing is partially approved.
+    // caller back (one transaction), so nothing is partially approved/opened.
     await this.validateJobReferences(tx, actor.organizationId, sale.customerId, null);
     await tx.assertCalendarAvailability({
       organizationId: actor.organizationId,
@@ -2967,11 +3034,12 @@ export class JobCardService {
         engagementKind: null, acceptedAt: null, acceptedBy: null,
         sourceJobCardId: null, followUpInstructions: null,
         deliverySourceSaleId: sale.id,
+        deliveryPredecessorId: input.predecessorId,
         historySource: 'CREATE', historyRecordedAt: requestTime,
       });
     } catch (error) {
-      // The unique index is the last authority for "one delivery per sale".
-      return mapSaleIntegrityError(error);
+      // The unique index is the last authority for the caller's slot rule.
+      return input.mapIntegrityError(error);
     }
     if (this.calendar.enabled) {
       await tx.synchronizeCalendarReminder({
@@ -2999,7 +3067,7 @@ export class JobCardService {
       // staff member carries it. Audience only; the sale id is never a key here.
       extraAudienceUserIds: [sale.assignedTo],
     });
-    await this.insertInitialDeliveryItems(tx, actor, {
+    const deliveryVersion = await this.insertInitialDeliveryItems(tx, actor, {
       jobCardId: job.id,
       jobVersion: job.version,
       clientActionId,
@@ -3011,7 +3079,7 @@ export class JobCardService {
     const assignmentOffer = await this.openAssignmentOffer(tx, {
       actor,
       job,
-      openedReason: 'SALE_APPROVAL',
+      openedReason: input.openedReason,
       requestTime,
       direct: true,
       acknowledgement: delivery.pastStartAcknowledgement ?? null,
@@ -3029,9 +3097,39 @@ export class JobCardService {
         items: delivery.items.map((item) => ({
           productId: item.productId, quantity: item.quantity,
         })),
+        ...input.deliveryActivity,
       },
     });
-    return { deliveryJobCardId: job.id, realtimeEvents };
+    return { deliveryJobCardId: job.id, deliveryVersion, realtimeEvents };
+  }
+
+  /**
+   * SALE-002 §5: the delivery a manager opens while approving a sale. The one
+   * implementation behind both the independent-sale approval and the pair
+   * approval, delegating to the shared path with the approval's own guards.
+   */
+  private async createSaleApprovalDelivery(
+    tx: JobCardTransaction,
+    input: {
+      actor: JobCardActor;
+      /** The sale after its COMPLETED transition (locked by this transaction). */
+      sale: JobCard;
+      delivery: SaleApprovalDeliveryInput;
+      requestTime: Date;
+      clientActionId: string;
+      lockedAssignees: ReadonlyMap<string, JobCardAssignee>;
+    },
+  ): Promise<SaleApprovalDeliveryResult> {
+    return this.createSaleLinkedDelivery(tx, {
+      ...input,
+      predecessorId: null,
+      openedReason: 'SALE_APPROVAL',
+      // SALE-003.1C: the approval delivery records its origin from now on; a
+      // row written before this slice has no key and reads as APPROVAL.
+      deliveryActivity: { origin: 'APPROVAL' },
+      rejectExistingDelivery: true,
+      mapIntegrityError: mapSaleIntegrityError,
+    });
   }
 
   async createProductDelivery(actor: JobCardActor, input: ProductDeliveryCreateInput) {    const title = input.title.trim();
@@ -3653,9 +3751,10 @@ export class JobCardService {
   }
 
   /**
-   * SALE-003.1B §5.2: the read-only delivery continuity view of one sale. The
-   * slice B flag is hard-wired off, so the response never offers an action.
-   * The attempt chain read bound is technical (§3 P3-01), not a product rule.
+   * SALE-003.1B §5.2 / SALE-003.1C §5.2: the read-only delivery continuity view
+   * of one sale. The action is computed here, never by the client; with the
+   * flag off the surface stays exactly as in slice B. The attempt chain read
+   * bound is technical (§3 P3-01), not a product rule.
    */
   async getSaleDeliveryContinuity(actor: JobCardActor, saleId: string) {
     if (!this.repository.readSaleDeliveryContinuity) {
@@ -3675,8 +3774,236 @@ export class JobCardService {
       sale: snapshot.sale,
       attempts: snapshot.attempts,
       actor,
-      attemptsEnabled: false,
+      attemptsEnabled: this.saleDeliveryAttempts.enabled,
     });
+  }
+
+  /**
+   * SALE-003.1C §4.2: open the first delivery of an approved sale that has
+   * none (C-1), or a replacement attempt after a cancelled or invalidated one
+   * (C-2). Behind `SALE_DELIVERY_ATTEMPTS_ENABLED` (default off).
+   *
+   * Authorization runs BEFORE the critical-action receipt lookup (K9): the
+   * infrastructure returns a completed receipt without running the work
+   * function, so a user who lost the role or the sale must be rejected here —
+   * otherwise a replay would hand them a sale id and a delivery id.
+   *
+   * The flag is checked after that current authority and before any write, so
+   * a disabled deployment stores no receipt at all and a demoted user learns
+   * nothing about the feature state.
+   */
+  async createSaleDeliveryAttempt(actor: JobCardActor, saleIdValue: string, value: unknown) {
+    const saleId = uuidString(saleIdValue, 'jobCardId').toLowerCase();
+    const input = parseSaleDeliveryAttemptInput(value);
+
+    const currentActor = await this.repository.getAssignee(actor.organizationId, actor.id);
+    if (!currentActor?.isActive || !isManagementRole(currentActor.role)) {
+      throw new AppError('FORBIDDEN', 403, 'Bu işlem için yetkiniz bulunmuyor.');
+    }
+    const readableSale = await this.repository.findJobCard(actor.organizationId, saleId);
+    if (!readableSale || readableSale.type !== 'SALE') {
+      throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+    }
+    if (!this.saleDeliveryAttempts.enabled) {
+      throw new AppError(
+        'SALE_DELIVERY_ATTEMPTS_DISABLED',
+        409,
+        'Teslim denemesi özelliği bu kurulumda kapalı.',
+      );
+    }
+
+    const requestTime = this.now();
+    const result = await this.repository.executeCriticalAction(
+      {
+        organizationId: actor.organizationId, userId: actor.id,
+        clientActionId: input.clientActionId,
+        operationKey: `SALE_DELIVERY_ATTEMPT:${saleId}`,
+        requestHash: saleDeliveryAttemptRequestHash(saleId, input),
+      },
+      async (tx) => {
+        // §4.2 lock order: assignee user -> customer -> products (FOR SHARE,
+        // sorted) -> sale FOR UPDATE -> the sale's attempts FOR UPDATE by id.
+        //
+        // The sale is locked BEFORE its attempts on purpose. Every writer of a
+        // sale-linked delivery (the approval path and this command) locks the
+        // sale row first, so once this transaction holds it the attempt set
+        // cannot grow; locking the attempts first would let a concurrent
+        // creator slip a new attempt between the read and the lock.
+        const snapshot = await tx.getJob(actor.organizationId, saleId);
+        if (!snapshot || snapshot.type !== 'SALE') {
+          throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+        }
+        const assigneeId = input.delivery.assignedTo ?? snapshot.assignedTo;
+        const lockedAssignees = await lockAssigneesInOrder(tx, actor.organizationId,
+          [actor.id, assigneeId]);
+        const lockedActor = lockedAssignees.get(actor.id);
+        if (!lockedActor?.isActive || !isManagementRole(lockedActor.role)) {
+          throw new AppError('FORBIDDEN', 403, 'Bu işlem için yetkiniz bulunmuyor.');
+        }
+        if (snapshot.customerId !== null) {
+          const customer = await tx.getCustomerForUpdate(actor.organizationId, snapshot.customerId);
+          if (!customer) throw new AppError('CUSTOMER_NOT_FOUND', 404, 'Müşteri bulunamadı.');
+        }
+        for (const productId of [...new Set(input.delivery.items.map((item) => item.productId))].sort()) {
+          await tx.getProduct(actor.organizationId, productId);
+        }
+
+        const sale = await tx.getJobForUpdate(actor.organizationId, saleId);
+        if (!sale || sale.type !== 'SALE') {
+          throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+        }
+        // §4.2 step 4: the sale must still be the version the client saw, a
+        // COMPLETED BUSINESS sale. INVALIDATED is not COMPLETED.
+        if (sale.version !== input.expectedVersion) {
+          throw new AppError('VERSION_CONFLICT', 409, 'Satış başka bir işlem tarafından güncellendi.');
+        }
+        if (sale.status !== 'COMPLETED') throw saleDeliveryNotEligible();
+        const scope = await tx.getJobDeliveryScope(actor.organizationId, saleId);
+        if (!scope || scope.dataClass !== 'BUSINESS') throw saleDeliveryNotEligible();
+
+        // §4.2 step 3: ids first, then FOR UPDATE by id, then a re-read. A set
+        // that changed between the read and the lock is never continued with a
+        // partial lock; the client retries.
+        const attemptIds = await tx.listSaleDeliveryAttemptIds(actor.organizationId, saleId);
+        const attempts = await tx.lockSaleDeliveryAttempts(
+          actor.organizationId, saleId, attemptIds,
+        );
+        const recheckedIds = await tx.listSaleDeliveryAttemptIds(actor.organizationId, saleId);
+        if (attempts.length !== attemptIds.length
+          || attemptIds.length !== recheckedIds.length
+          || attemptIds.some((id, index) => id !== recheckedIds[index])) {
+          throw new AppError(
+            'SALE_DELIVERY_ATTEMPTS_CHANGED',
+            409,
+            'Teslim denemeleri bu istek sırasında değişti; aynı istekle yeniden deneyin.',
+          );
+        }
+        if (attempts.length > DELIVERY_CHAIN_READ_LIMIT) {
+          throw new AppError(
+            'DELIVERY_CHAIN_LIMIT', 409,
+            'Teslim denemesi zinciri okunabilir sınırı aşıyor.',
+          );
+        }
+
+        // §4.2 step 5: one trustworthy history, no live and no completed slot.
+        if (validateDeliveryChains(attempts).length > 0) throw saleDeliveryReconciliationRequired();
+        if (attempts.some((attempt) => isLiveDeliveryAttempt(attempt.status))
+          || attempts.some((attempt) => attempt.status === 'COMPLETED')) {
+          throw new AppError(
+            'SALE_DELIVERY_OPEN_OR_COMPLETED',
+            409,
+            'Bu satışta açık veya tamamlanmış bir teslim denemesi var.',
+          );
+        }
+
+        // §4.2 step 5: the previous attempt must be the chain tip. With a
+        // valid chain exactly one attempt has no successor.
+        const predecessorIds = new Set(attempts
+          .map((attempt) => attempt.deliveryPredecessorId)
+          .filter((id): id is string => id !== null));
+        const tip = attempts.filter((attempt) => !predecessorIds.has(attempt.id));
+        if (attempts.length === 0) {
+          if (input.previousDeliveryId !== undefined) throw saleDeliveryChainConflict();
+        } else {
+          if (input.previousDeliveryId === undefined || tip.length !== 1
+            || tip[0]!.id !== input.previousDeliveryId) {
+            throw saleDeliveryChainConflict();
+          }
+          if (tip[0]!.version !== input.expectedPreviousVersion) {
+            throw new AppError(
+              'VERSION_CONFLICT', 409,
+              'Önceki teslim denemesi başka bir işlem tarafından güncellendi.',
+            );
+          }
+        }
+
+        // §4.2 step 6: the class comes from the markers AND a fresh re-read of
+        // every attempt's own history, so a rollback window that wrote no
+        // marker cannot turn a declared delivery into permission.
+        const assessed = assessSaleDeliveryAttempts(attempts.map((attempt) => ({
+          deliveryEvidence: attempt.deliveryEvidence,
+          status: attempt.status,
+          startedAt: attempt.startedAt,
+          items: attempt.items,
+          history: deriveDeliveryEvidenceFromHistory({
+            status: attempt.status,
+            staffCompletedAt: attempt.staffCompletedAt,
+            items: attempt.items,
+            activities: attempt.activities,
+          }),
+        })));
+        if (assessed.markerConflict) {
+          // Never log the reason, a customer name or any contact detail: the
+          // warning is only the fact that a stored marker and its own history
+          // disagree.
+          console.warn('SALE_DELIVERY_EVIDENCE_MARKER_CONFLICT', {
+            saleId,
+            deliveryIds: attempts.map((attempt) => attempt.id),
+          });
+          throw saleDeliveryReconciliationRequired();
+        }
+        if (assessed.evidenceClass === 'DECLARED' || assessed.evidenceClass === 'UNVERIFIABLE') {
+          throw saleDeliveryReconciliationRequired();
+        }
+        if (assessed.evidenceClass === 'STARTED') {
+          if (!input.notDeliveredConfirmed) {
+            throw new AppError(
+              'SALE_DELIVERY_CONFIRMATION_REQUIRED',
+              409,
+              'Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit edin.',
+            );
+          }
+        } else if (input.notDeliveredConfirmed) {
+          // The confirmation only means something for a STARTED attempt.
+          throw notDeliveredConfirmationNotAllowed();
+        }
+
+        // §4.2 step 7-9: the same creation path as the approval delivery, with
+        // the attempt's origin and facts recorded on the sale's activity.
+        const origin = attempts.length === 0 ? 'LATE' : 'REPLACEMENT';
+        const delivery = await this.createSaleLinkedDelivery(tx, {
+          actor,
+          sale,
+          delivery: input.delivery,
+          requestTime,
+          clientActionId: input.clientActionId,
+          lockedAssignees,
+          predecessorId: input.previousDeliveryId ?? null,
+          openedReason: 'SALE_DELIVERY_ATTEMPT',
+          deliveryActivity: {
+            origin,
+            predecessorId: input.previousDeliveryId ?? null,
+            reason: input.reason,
+            evidenceClass: assessed.evidenceClass,
+            notDeliveredConfirmed: input.notDeliveredConfirmed,
+          },
+          rejectExistingDelivery: false,
+          mapIntegrityError: mapSaleDeliveryAttemptIntegrityError,
+        });
+        // §4.2 step 8: the sale version moves in the same transaction, so a
+        // second request built from the old view gets VERSION_CONFLICT.
+        const bumped = await tx.bumpVersion(actor.organizationId, saleId, sale.version);
+        if (!bumped) {
+          throw new AppError('VERSION_CONFLICT', 409, 'Satış başka bir işlem tarafından güncellendi.');
+        }
+        return {
+          response: {
+            saleId,
+            saleVersion: bumped.version,
+            deliveryId: delivery.deliveryJobCardId,
+            deliveryVersion: delivery.deliveryVersion,
+            attemptNumber: attempts.length + 1,
+          },
+          realtimeEvents: delivery.realtimeEvents,
+        };
+      },
+    ).catch(mapSaleDeliveryAttemptIntegrityError);
+    if (result.kind === 'processing') {
+      throw new AppError('ACTION_IN_PROGRESS', 409, 'Aynı işlem halen devam ediyor.');
+    }
+    // §4.2 step 11: publish after commit, like every other command.
+    if (result.kind === 'completed') this.publishRealtime(result.realtimeEvents);
+    return result.response;
   }
 
   async assertSaleCapability(actor: JobCardActor, jobCardId: string, enabled: boolean) {

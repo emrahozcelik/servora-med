@@ -21,7 +21,8 @@ import {
  * It is also the activation gate (§7): it reports the chain integrity of the
  * linked deliveries and compares every already-stored marker with the
  * derivation. A conflict, a chain error or the slice-A preflight blocks the
- * whole run and writes nothing, even with `--apply`.
+ * whole run and writes nothing, even with `--apply`. From SALE-003.1C a valid
+ * predecessor chain is accepted; only a broken one blocks.
  *
  * Unlinked legacy deliveries are intentionally NOT filled: a null marker there
  * means "not evaluated", never "no evidence" (SALE-003.1 §2.3, decision 2).
@@ -36,9 +37,6 @@ const CHAIN_INVALID = 'SALE_DELIVERY_EVIDENCE_CHAIN_INVALID';
 const CONFLICT = 'SALE_DELIVERY_EVIDENCE_CONFLICT';
 const WRITE_SKIPPED = 'SALE_DELIVERY_EVIDENCE_WRITE_SKIPPED';
 const VERIFY_FAILED = 'SALE_DELIVERY_EVIDENCE_VERIFY_FAILED';
-
-/** Slice A has no producer for `delivery_predecessor_id`; slice C adds it. */
-const PREDECESSOR_BEFORE_SLICE_C = 'PREDECESSOR_BEFORE_SLICE_C';
 
 type Mode = 'dry-run' | 'apply';
 
@@ -138,24 +136,17 @@ function preflightErrors(rows: readonly LinkedDeliveryEvidenceRow[]): PreflightE
  */
 function analyze(rows: readonly LinkedDeliveryEvidenceRow[]): Analysis {
   const preflight = preflightErrors(rows);
-  const chainErrors: ReportedChainError[] = [
-    ...validateDeliveryChains(rows.map((row) => ({
-      id: row.id,
-      organizationId: row.organizationId,
-      deliverySourceSaleId: row.deliverySourceSaleId,
-      status: row.status,
-      deliveryPredecessorId: row.deliveryPredecessorId,
-    }))),
-    // 071's one-delivery-per-sale index still holds in slice A, so no valid
-    // predecessor can exist yet: any non-null link is ahead of its writer.
-    ...rows
-      .filter((row) => row.deliveryPredecessorId !== null)
-      .map((row) => ({
-        code: PREDECESSOR_BEFORE_SLICE_C,
-        saleId: row.deliverySourceSaleId,
-        deliveryIds: [row.id, row.deliveryPredecessorId!],
-      })),
-  ];
+  // SALE-003.1C: a valid attempt chain is allowed from slice C on, so the
+  // slice-A "any predecessor link is ahead of its writer" rule is gone. Every
+  // other chain rule (same sale, terminal and replaceable predecessor, one
+  // root, no fork, no cycle) still blocks the run.
+  const chainErrors: ReportedChainError[] = validateDeliveryChains(rows.map((row) => ({
+    id: row.id,
+    organizationId: row.organizationId,
+    deliverySourceSaleId: row.deliverySourceSaleId,
+    status: row.status,
+    deliveryPredecessorId: row.deliveryPredecessorId,
+  })));
 
   const conflictIds: string[] = [];
   const planned: PlannedWrite[] = [];

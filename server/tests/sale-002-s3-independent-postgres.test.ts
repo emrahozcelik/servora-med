@@ -434,6 +434,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-002 S3 independent sale ap
           { productId: f.products[1], quantity: 4 },
           { productId: f.products[0], quantity: 2 },
         ],
+        // SALE-003.1C: the approval delivery now records its origin; rows
+        // written before the slice have no key and read as APPROVAL.
+        origin: 'APPROVAL',
       });
       // The delivery carries no back-link fact of its own.
       expect(await activities(f, delivery.id, 'SALE_DELIVERY_CREATED')).toHaveLength(0);
@@ -1382,9 +1385,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-002 S3 one delivery per sa
         deliveryNote: null,
         items: [{ productId: f.products[1]!, quantity: 1 }],
       });
+      // SALE-003.1C (M2) replaced 071's index. The second delivery has no
+      // predecessor, so it is a second root and the root rule is the index
+      // that refuses it.
       await expect(f.pool.query(
         'UPDATE job_cards SET delivery_source_sale_id = $2 WHERE id = $1', [second.jobCardId, saleId],
-      )).rejects.toMatchObject({ code: '23505', constraint: 'job_cards_one_delivery_per_sale_idx' });
+      )).rejects.toMatchObject({ code: '23505', constraint: 'job_cards_one_root_delivery_per_sale_idx' });
       expect(await deliveriesOf(f, saleId)).toHaveLength(1);
     });
   });
