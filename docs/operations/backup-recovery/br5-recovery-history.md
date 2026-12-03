@@ -1,6 +1,6 @@
 # BR5 Recovery History
 
-The restart baseline is `1550aa29c2bd9ec29a363efb244f1a6f3e4d87a1` (tree `42c259d05d137d72d8e7be68d22c3c3aea42148f`, migration catalog `078_sale_delivery_attempt_foundation`). The drafts below preserve distinct decisions and evidence. Each result applies to the documented commit and environment. [Restart instruction](https://chatgpt.com/space/page_6b111b7581008191a783168368c5b57a)
+The restart baseline is `1550aa29c2bd9ec29a363efb244f1a6f3e4d87a1` (tree `42c259d05d137d72d8e7be68d22c3c3aea42148f`, migration catalog `078_sale_delivery_attempt_foundation`). The drafts below preserve distinct decisions and evidence. Each result applies to the documented commit and environment.
 
 ## Drafts and evidence identity
 
