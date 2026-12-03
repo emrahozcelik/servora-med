@@ -74,6 +74,7 @@ import { passThroughReportReadSnapshot } from './support/report-read-snapshot.js
 const MIGRATIONS_DIRECTORY = fileURLToPath(new URL('../src/db/migrations', import.meta.url));
 const MIGRATION_076 = '076_assignment_offer_suggested_solution';
 const MIGRATION_077 = '077_change_request_acknowledged_only';
+const MIGRATION_078 = '078_sale_delivery_attempt_foundation';
 const TZ = 'Europe/Istanbul';
 
 async function rejectionOf(action: () => Promise<unknown>): Promise<AppError> {
@@ -209,7 +210,7 @@ describe.skipIf(!databaseUrl)('RESCUE-003/B neutral acknowledgement and atomic C
       )).rows[0]!.id;
 
       const upgrade = await runMigrations({ migrationsDirectory: MIGRATIONS_DIRECTORY, store });
-      expect(upgrade.appliedVersions).toEqual([MIGRATION_077]);
+      expect(upgrade.appliedVersions).toEqual([MIGRATION_077, MIGRATION_078]);
       expect(await runMigrations({ migrationsDirectory: MIGRATIONS_DIRECTORY, store })).toEqual({
         appliedVersions: [],
       });
@@ -366,6 +367,7 @@ describe.skipIf(!databaseUrl)('RESCUE-003/B neutral acknowledgement and atomic C
       )).rows.map((row) => row.version);
       expect(applied.at(-1)).toBe(MIGRATION_076);
       expect(applied).not.toContain(MIGRATION_077);
+      expect(applied).not.toContain(MIGRATION_078);
     } finally {
       await pool?.end();
       await adminPool.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);

@@ -65,6 +65,12 @@ import {
   latenessSecondsSql,
   overdueSinceSql,
 } from './overdue-contract.js';
+import type {
+  DeliveryEvidence,
+  DeliveryEvidenceHistoryActivity,
+  DeliveryEvidenceHistoryItem,
+  DeliveryEvidenceSource,
+} from './delivery-evidence.js';
 import type { LatenessAlertKind } from './lateness-alert-policy.js';
 import {
   DEFAULT_NOTIFICATION_WINDOW,
@@ -893,6 +899,20 @@ export type DeliveryItemRecord = DeliveryItem & {
   lotNo: string | null; serialNo: string | null; expiryDate: string | null; deliveryNote: string | null;
 };
 export type SubmissionDeliveryItem = DeliveryItemRecord;
+
+/**
+ * SALE-003.1A §2.1: the one write of the delivery evidence marker.
+ * `occurredAt` is the source event instant or null when unknown; `recordedAt`
+ * is when the fact was written.
+ */
+export type MarkDeliveryEvidenceInput = {
+  organizationId: string;
+  jobCardId: string;
+  evidence: DeliveryEvidence;
+  source: DeliveryEvidenceSource;
+  occurredAt: Date | null;
+  recordedAt: Date;
+};
 export type ActivityRecord = {
   id: string; jobCardId: string; actorId: string | null; actorName: string | null;
   eventType: JobCardActivityEvent;
@@ -1685,6 +1705,14 @@ export interface JobCardTransaction extends SubmissionReader {
   createDeliveryItem(input: Omit<DeliveryItemRecord, 'id'>, sortOrder?: number): Promise<DeliveryItemRecord>;
   updateDeliveryItem(itemId: string, input: Omit<DeliveryItemRecord, 'id'>): Promise<DeliveryItemRecord>;
   deleteDeliveryItem(itemId: string): Promise<void>;
+  /**
+   * SALE-003.1A §2.1: write the one-way delivery evidence marker. Only a NULL
+   * marker and a PRODUCT_DELIVERY card are updated, so a second call is a
+   * no-op that keeps the first value. It never bumps the card version and never
+   * appends activity. This is the ONLY statement in the code base that writes
+   * the four `delivery_evidence*` columns.
+   */
+  markDeliveryEvidence(input: MarkDeliveryEvidenceInput): Promise<boolean>;
   bumpVersion(organizationId: string, jobCardId: string, expectedVersion: number): Promise<JobCard | null>;
   /** Draft replacement on this client; caller holds User, JobCard and report locks. */
   updateWeeklyReportDraftRow(input: WeeklyDraftRowUpdate): Promise<WeeklyReportRow | null>;
@@ -5413,6 +5441,27 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
 
   async deleteDeliveryItem(itemId: string) { await this.client.query('DELETE FROM job_card_delivery_items WHERE id = $1', [itemId]); }
 
+  /**
+   * SALE-003.1A §2.1: the single write point of the delivery evidence marker.
+   * `delivery_evidence IS NULL` makes the fact one-way and a duplicate a
+   * no-op; `type = 'PRODUCT_DELIVERY'` keeps the DB CHECK from ever rejecting a
+   * non-delivery write. No version bump and no activity: the marker is a
+   * derived read fact, not a lifecycle command.
+   */
+  async markDeliveryEvidence(input: MarkDeliveryEvidenceInput): Promise<boolean> {
+    const result = await this.client.query(
+      `UPDATE job_cards
+          SET delivery_evidence = $3,
+              delivery_evidence_source = $4,
+              delivery_evidence_occurred_at = $5,
+              delivery_evidence_recorded_at = $6
+        WHERE organization_id = $1 AND id = $2 AND type = 'PRODUCT_DELIVERY'
+          AND delivery_evidence IS NULL`,
+      [input.organizationId, input.jobCardId, input.evidence, input.source,
+        input.occurredAt, input.recordedAt]);
+    return result.rowCount === 1;
+  }
+
   async bumpVersion(organizationId: string, jobCardId: string, expectedVersion: number) {
     const result = await this.client.query<JobCardRow>(
       `UPDATE job_cards SET version=version+1, updated_at=NOW()
@@ -7739,4 +7788,104 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
     }));
   }
 
+}
+
+/**
+ * SALE-003.1A §2.3: the read model the legacy verification job derives from.
+ * One row per sale-linked `PRODUCT_DELIVERY`, with its current items and the
+ * item/submission activity rows the derivation reads. Read-only.
+ */
+export type LinkedDeliveryEvidenceRow = {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly deliverySourceSaleId: string;
+  readonly status: JobCardStatus;
+  readonly startedAt: Date | null;
+  readonly staffCompletedAt: Date | null;
+  readonly deliveryPredecessorId: string | null;
+  readonly deliveryEvidence: DeliveryEvidence | null;
+  readonly deliveryEvidenceSource: DeliveryEvidenceSource | null;
+  readonly items: readonly DeliveryEvidenceHistoryItem[];
+  readonly activities: readonly DeliveryEvidenceHistoryActivity[];
+};
+
+/** The query surface shared by the pool and a checked-out transaction client. */
+type LinkedDeliveryEvidenceQueryable = Pick<Pool, 'query'> | Pick<PoolClient, 'query'>;
+
+/**
+ * Every linked delivery's own history, marked or not: a marked card is
+ * compared against the derivation, so it needs the same history as a null one.
+ *
+ * The caller owns the transaction. Passing one client gives every statement the
+ * same snapshot (dry run) or the same locks (apply).
+ */
+export async function loadLinkedDeliveryEvidence(
+  db: LinkedDeliveryEvidenceQueryable,
+): Promise<LinkedDeliveryEvidenceRow[]> {
+  const cards = await db.query<{
+    id: string; organization_id: string; delivery_source_sale_id: string;
+    status: JobCardStatus; started_at: Date | null; staff_completed_at: Date | null;
+    delivery_predecessor_id: string | null; delivery_evidence: DeliveryEvidence | null;
+    delivery_evidence_source: DeliveryEvidenceSource | null;
+  }>(
+    `SELECT j.id, j.organization_id, j.delivery_source_sale_id, j.status,
+            j.started_at, j.staff_completed_at, j.delivery_predecessor_id,
+            j.delivery_evidence, j.delivery_evidence_source
+       FROM job_cards j
+      WHERE j.type = 'PRODUCT_DELIVERY' AND j.delivery_source_sale_id IS NOT NULL
+      ORDER BY j.organization_id, j.delivery_source_sale_id, j.created_at, j.id`,
+  );
+  if (cards.rows.length === 0) return [];
+
+  const items = await db.query<{ job_card_id: string; id: string; delivered_at: Date | null }>(
+    `SELECT i.job_card_id, i.id, i.delivered_at
+       FROM job_card_delivery_items i
+       JOIN job_cards j
+         ON j.organization_id = i.organization_id AND j.id = i.job_card_id
+      WHERE j.type = 'PRODUCT_DELIVERY' AND j.delivery_source_sale_id IS NOT NULL
+      ORDER BY i.job_card_id, i.sort_order, i.created_at, i.id`,
+  );
+  const activities = await db.query<{
+    job_card_id: string; event_type: string; old_value: unknown;
+    new_value: unknown; created_at: Date;
+  }>(
+    `SELECT a.job_card_id, a.event_type, a.old_value, a.new_value, a.created_at
+       FROM job_card_activity_logs a
+       JOIN job_cards j
+         ON j.organization_id = a.organization_id AND j.id = a.job_card_id
+      WHERE j.type = 'PRODUCT_DELIVERY' AND j.delivery_source_sale_id IS NOT NULL
+        AND a.event_type IN ('DELIVERY_ITEM_ADDED', 'DELIVERY_ITEM_UPDATED',
+                             'DELIVERY_ITEM_REMOVED', 'JOB_SUBMITTED_FOR_APPROVAL')
+      ORDER BY a.job_card_id, a.created_at, a.id`,
+  );
+
+  const itemsByCard = new Map<string, DeliveryEvidenceHistoryItem[]>();
+  for (const row of items.rows) {
+    const list = itemsByCard.get(row.job_card_id) ?? [];
+    list.push({ id: row.id, deliveredAt: row.delivered_at });
+    itemsByCard.set(row.job_card_id, list);
+  }
+  const activitiesByCard = new Map<string, DeliveryEvidenceHistoryActivity[]>();
+  for (const row of activities.rows) {
+    const list = activitiesByCard.get(row.job_card_id) ?? [];
+    list.push({
+      eventType: row.event_type, createdAt: row.created_at,
+      oldValue: row.old_value, newValue: row.new_value,
+    });
+    activitiesByCard.set(row.job_card_id, list);
+  }
+
+  return cards.rows.map((row) => ({
+    id: row.id,
+    organizationId: row.organization_id,
+    deliverySourceSaleId: row.delivery_source_sale_id,
+    status: row.status,
+    startedAt: row.started_at,
+    staffCompletedAt: row.staff_completed_at,
+    deliveryPredecessorId: row.delivery_predecessor_id,
+    deliveryEvidence: row.delivery_evidence,
+    deliveryEvidenceSource: row.delivery_evidence_source,
+    items: itemsByCard.get(row.id) ?? [],
+    activities: activitiesByCard.get(row.id) ?? [],
+  }));
 }
