@@ -396,6 +396,53 @@ owns the rules.
   recording a meeting outcome and creating its follow-up job stay separate
   stages (JOB-008).
 
+## UI-008: Vendored, scoped impeccable skill
+
+- **Date:** 2026-12-03
+- **Status:** Accepted by the product owner
+- **Scope:** UI design, review and implementation in `web/` by all contributors and agents
+
+### Context
+
+UI-001 names `impeccable` as the primary UI design and quality framework, but
+the repository did not ship it. Claude Code sessions could not load it, and
+other agent hosts used different, unpinned user-level copies (4.3.1 and 4.9.0
+at the time of this decision), so agents started UI work from different
+baselines.
+
+### Decision
+
+The upstream `impeccable` skill (`pbakaus/impeccable`, Apache-2.0, tag
+`skill-v4.13.1`, commit `1fa36c1d1b478d7bb3bc8ec51c9a5e94ce2e7b61`, Claude Code
+build) is vendored at `.claude/skills/impeccable/`. The binding OPNEX scope
+section at the top of its `SKILL.md` owns the details.
+
+- Only `SKILL.md`, `reference/`, `LICENSE` and `NOTICE.md` are vendored. The
+  launcher, native binary, design-detector hooks, live-browser scripts, sign-in
+  and update flows are not, so the skill adds no executable code, network
+  access or project hooks.
+- The authenticated product is an Operate surface. The skill refines work inside
+  the existing OPNEX design language; a redesign, a new visual world and the
+  expressive commands (`bolder`, `colorize`, `delight`, `overdrive`, `animate`)
+  need an explicit owner request.
+- `DESIGN.md`, `PRODUCT.md` and `DECISIONS.md` stay owner-approved policy. Skill
+  commands that would write them produce a proposed diff for owner review.
+- UI-001 precedence, UI-003 rendered evidence, UI-007 screen rules, accepted
+  feature gates and AGENTS.md dependency rules win over any skill instruction.
+
+### Consequences
+
+- UI work loads the skill together with the UI reading set in AGENTS.md §15.
+  A skill critique or audit is review input, not acceptance.
+- Updating the vendored copy is a deliberate change that pins a new upstream
+  commit, keeps the text-only scope and re-checks the scope section. The skill
+  must not be auto-updated.
+- User-level copies in other agent hosts are outside this repository; the
+  vendored copy and its scope section are the project baseline. Hosts that do
+  not discover `.claude/skills/` automatically, such as Codex, Gemini or
+  OpenCode, read the pinned `SKILL.md` and its references directly, as AGENTS.md
+  §15 states.
+
 ## DOM-001: Delivery purpose without financial tracking
 
 - **Date:** 2026-07-10
