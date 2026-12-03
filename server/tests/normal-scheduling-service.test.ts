@@ -145,6 +145,8 @@ class SchedulingMemoryRepository implements JobCardRepository {
       },
       appendJobActionLocation: async (input) => ({ id: 'loc-1', jobCardId: input.jobCardId, activityId: input.activityId, actorUserId: input.actorUserId, action: input.action, capture: input.capture, createdAt: new Date() }),
       findStartActionLocationForComparison: async () => null,
+      // In-memory fake: no card is a sale-linked delivery.
+      getDeliverySourceSaleId: async () => null,
       appendRealtimeEvent: async (input) => ({ ...input, id: 1n }),
       listActiveManagementRecipients: async () => [],
       appendNotifications: async () => [],

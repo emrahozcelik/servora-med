@@ -70,11 +70,19 @@ function formatScheduledAt(value: string | null): string {
 const RECONCILIATION_DECLARED = 'Mutabakat gerekiyor: Önceki teslimat iptal edilmiş ancak fiziksel '
   + 'teslimat beyanı bulunuyor. Yeni teslimat öncesinde ürünlerin fiziksel durumu netleştirilmelidir.';
 const RECONCILIATION_UNVERIFIABLE = 'Mutabakat gerekiyor: Önceki teslimat geçmişi doğrulanamıyor.';
+/**
+ * P2-02: an invalid chain is not a reconciliation state, so it gets its own
+ * single warning instead of the reconciliation line. It states what cannot be
+ * read and who must look at it; it never numbers or orders the attempts.
+ */
+const INVALID_CHAIN_WARNING = 'Teslimat geçmişi doğrulanamıyor. Bağlı teslimat kayıtları tutarlı bir '
+  + 'sıra oluşturmuyor; kayıtların yönetici tarafından incelenmesi gerekiyor.';
 
 type ContinuityState =
   | { kind: 'loading' }
   | { kind: 'error' }
-  | { kind: 'ready'; continuity: DeliveryContinuity };
+  /** `refreshing` keeps the last ready content on screen during a re-read. */
+  | { kind: 'ready'; continuity: DeliveryContinuity; refreshing: boolean };
 
 function scheduledDate(value: string | null): ReactNode {
   return value === null
@@ -91,23 +99,37 @@ function scheduledDate(value: string | null): ReactNode {
 export function SaleDeliverySection(props: {
   saleId: string;
   linkedDelivery: LinkedDelivery | null | undefined;
-  /** Job-detail reload/commit signal; a change re-reads the continuity view. */
-  refreshKey?: number;
+  /**
+   * Job-detail canonical commit signal; a change re-reads the continuity view.
+   * The page owns reconciliation, so this section never subscribes itself.
+   */
+  refreshKey?: string | number;
 }): ReactNode {
   const titleId = useId();
   const [state, setState] = useState<ContinuityState>({ kind: 'loading' });
   const [retry, setRetry] = useState(0);
   const requestRef = useRef(0);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const reloadRef = useRef<HTMLButtonElement>(null);
+  /** True while a user-triggered reload has not produced its outcome yet. */
+  const retryFocusPending = useRef(false);
   const { saleId, refreshKey } = props;
 
   useEffect(() => {
     let current = true;
     requestRef.current += 1;
     const requestId = requestRef.current;
-    setState({ kind: 'loading' });
+    // P2-01: a background re-read keeps the last ready content on screen (no
+    // loading flicker, no layout jump). Only the first read, or a read that
+    // follows a failure, shows the loading state.
+    setState((previous) => previous.kind === 'ready'
+      ? { ...previous, refreshing: true }
+      : { kind: 'loading' });
     void fetchDeliveryContinuity(saleId).then((continuity) => {
+      // Only the latest request may update the state: a slower older response
+      // must never overwrite a newer one.
       if (!current || requestRef.current !== requestId) return;
-      setState({ kind: 'ready', continuity });
+      setState({ kind: 'ready', continuity, refreshing: false });
     }).catch(() => {
       if (!current || requestRef.current !== requestId) return;
       setState({ kind: 'error' });
@@ -115,13 +137,26 @@ export function SaleDeliverySection(props: {
     return () => { current = false; };
   }, [saleId, refreshKey, retry]);
 
+  // P2-01: a successful reload removes the only control of the error state, so
+  // focus moves to the section heading instead of falling back to <body>. A
+  // reload that fails again lands back on the reload button.
+  useEffect(() => {
+    if (!retryFocusPending.current) return;
+    if (state.kind === 'ready') {
+      retryFocusPending.current = false;
+      headingRef.current?.focus();
+    } else if (state.kind === 'error') {
+      reloadRef.current?.focus();
+    }
+  }, [state]);
+
   if (state.kind === 'error') {
     // The section keeps its own card, heading and live status line; the legacy
     // facts render inline so there is no card-in-card double border.
     const hasFallback = props.linkedDelivery !== undefined;
     return <section className="sale-pair-note sale-delivery" aria-labelledby={titleId}
       data-sale-delivery-section="error">
-      <h2 id={titleId}>Teslimat</h2>
+      <h2 id={titleId} ref={headingRef} tabIndex={-1}>Teslimat</h2>
       <p className="sale-delivery-error" role="status">
         <SignalGlyph name="exclamation" className="sale-delivery-error-icon" size={16} />
         <span>{hasFallback
@@ -129,7 +164,11 @@ export function SaleDeliverySection(props: {
           : 'Teslimat geçmişi yüklenemedi. Yeniden deneyebilirsiniz.'}</span>
       </p>
       <LinkedDeliveryPanel linkedDelivery={props.linkedDelivery} inline />
-      <button type="button" className="secondary-button" onClick={() => setRetry((value) => value + 1)}>
+      <button ref={reloadRef} type="button" className="secondary-button"
+        onClick={() => {
+          retryFocusPending.current = true;
+          setRetry((value) => value + 1);
+        }}>
         Yeniden yükle
       </button>
     </section>;
@@ -138,16 +177,34 @@ export function SaleDeliverySection(props: {
   if (state.kind === 'loading') {
     return <section className="sale-pair-note sale-delivery" aria-labelledby={titleId}
       aria-busy="true" data-sale-delivery-section="loading">
-      <h2 id={titleId}>Teslimat</h2>
+      <h2 id={titleId} ref={headingRef} tabIndex={-1}>Teslimat</h2>
       <p role="status" className="sale-pair-status">Teslimat bilgisi yükleniyor…</p>
     </section>;
   }
 
   const { continuity } = state;
+  const busy = state.refreshing ? 'true' : undefined;
+  if (continuity.chainStatus === 'INVALID') {
+    // P2-02: the stored links do not form one trustworthy history. The section
+    // shows one warning and the legacy linked-delivery facts so an existing
+    // delivery card stays reachable; it never numbers attempts or claims order.
+    return <section className="sale-pair-note sale-delivery" aria-labelledby={titleId}
+      aria-busy={busy} data-sale-delivery-section="ready" data-delivery-chain="invalid"
+      data-delivery-evidence-class={continuity.evidenceClass}>
+      <h2 id={titleId} ref={headingRef} tabIndex={-1}>Teslimat</h2>
+      <p className="sale-delivery-warning" data-delivery-chain-warning="true">
+        <SignalGlyph name="exclamation" className="sale-delivery-warning-icon" size={16} />
+        <span>{INVALID_CHAIN_WARNING}</span>
+      </p>
+      <LinkedDeliveryPanel linkedDelivery={props.linkedDelivery} inline />
+    </section>;
+  }
+
   const current = continuity.current;
   return <section className="sale-pair-note sale-delivery" aria-labelledby={titleId}
-    data-sale-delivery-section="ready" data-delivery-evidence-class={continuity.evidenceClass}>
-    <h2 id={titleId}>Teslimat</h2>
+    aria-busy={busy} data-sale-delivery-section="ready"
+    data-delivery-evidence-class={continuity.evidenceClass}>
+    <h2 id={titleId} ref={headingRef} tabIndex={-1}>Teslimat</h2>
     {current === null
       ? <p>Henüz planlanmadı</p>
       : <>

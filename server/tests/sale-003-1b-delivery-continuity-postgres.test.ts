@@ -125,6 +125,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-003.1B delivery continuity
       expect(view).toEqual({
         saleId: sale.jobCardId,
         saleVersion: await saleVersion(f, sale.jobCardId),
+        chainStatus: 'VALID',
         current: null,
         previous: [],
         evidenceClass: 'NONE',
@@ -145,6 +146,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-003.1B delivery continuity
       expect(managerView).toEqual({
         saleId,
         saleVersion: await saleVersion(f, saleId),
+        chainStatus: 'VALID',
         current: {
           attemptNumber: 1,
           id: deliveryId,
@@ -166,6 +168,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-003.1B delivery continuity
       expect(staffView).toEqual({
         saleId,
         saleVersion: managerView.saleVersion,
+        chainStatus: 'VALID',
         current: {
           attemptNumber: 1,
           id: null,
@@ -299,6 +302,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-003.1B delivery continuity
       expect(response.json()).toEqual({
         saleId,
         saleVersion: await saleVersion(f, saleId),
+        chainStatus: 'VALID',
         current: {
           attemptNumber: 1, id: deliveryId, version: await cardVersion(f, deliveryId),
           status: 'NEW', scheduledAt: DELIVERY_AT,

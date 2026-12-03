@@ -93,9 +93,18 @@ export type DeliveryContinuityPreviousAttempt = {
   readonly reason: string | null;
 };
 
+/**
+ * P2-02: whether the stored predecessor links form one trustworthy history.
+ * `INVALID` is not a reconciliation state by itself; it is the statement that
+ * the history cannot be numbered or read, so no attempt order is exposed.
+ */
+export const DELIVERY_CHAIN_STATUSES = ['VALID', 'INVALID'] as const;
+export type DeliveryChainStatus = (typeof DELIVERY_CHAIN_STATUSES)[number];
+
 export type DeliveryContinuityResponse = {
   readonly saleId: string;
   readonly saleVersion: number;
+  readonly chainStatus: DeliveryChainStatus;
   readonly current: DeliveryContinuityCurrentAttempt | null;
   readonly previous: readonly DeliveryContinuityPreviousAttempt[];
   readonly evidenceClass: DeliveryEvidenceClass;
@@ -161,6 +170,26 @@ export function selectCurrentAttempt<T extends { readonly status: JobCardStatus 
   return ordered.length === 0 ? null : ordered[ordered.length - 1]!;
 }
 
+/**
+ * P2-02: the legacy job-detail `linkedDelivery` selection, defined for both
+ * chain shapes so an invalid chain cannot hide the delivery panel.
+ *
+ * - A valid chain keeps today's rule: the current attempt by chain order.
+ * - An invalid chain is never ordered or numbered. The same priority is applied
+ *   to creation order instead (newest live attempt, else newest `COMPLETED`,
+ *   else newest attempt), which is the order the reader supplies.
+ *
+ * The caller exposes only `{ id, status, assignedTo }`, so this selection makes
+ * no claim about attempt numbers or chain position; the panel stays usable
+ * without inventing a history.
+ */
+export function selectLegacyLinkedDelivery<T extends DeliveryChainCard>(
+  attemptsInCreationOrder: readonly T[],
+): T | null {
+  const order = orderDeliveryChain(attemptsInCreationOrder);
+  return selectCurrentAttempt(order.invalid ? attemptsInCreationOrder : order.ordered);
+}
+
 export type BuildDeliveryContinuityInput = {
   readonly sale: DeliveryContinuitySale;
   readonly attempts: readonly DeliveryContinuityAttempt[];
@@ -191,12 +220,18 @@ function visibleReason(actor: DeliveryContinuityActor, attempt: DeliveryContinui
  * never stored: a sale whose attempts are all finished while its evidence class
  * is `DECLARED` or `UNVERIFIABLE` needs a new attempt that the feature cannot
  * offer yet.
+ *
+ * P2-02: an invalid chain has no trustworthy history, so the response never
+ * numbers attempts, never claims a current attempt and always asks for
+ * reconciliation — even when a live or completed attempt exists — because the
+ * order those facts belong to cannot be established.
  */
 export function buildDeliveryContinuity(input: BuildDeliveryContinuityInput): DeliveryContinuityResponse {
   const { sale, actor } = input;
   const order = orderDeliveryChain(input.attempts);
-  const current = selectCurrentAttempt(order.ordered);
-  const evidenceClass: DeliveryEvidenceClass = order.invalid
+  const invalid = order.invalid;
+  const current = invalid ? null : selectCurrentAttempt(order.ordered);
+  const evidenceClass: DeliveryEvidenceClass = invalid
     ? 'UNVERIFIABLE'
     : classifySaleDeliveryEvidence(input.attempts);
 
@@ -204,26 +239,29 @@ export function buildDeliveryContinuity(input: BuildDeliveryContinuityInput): De
     (attempt) => !FINISHED_ATTEMPT_STATUSES.includes(attempt.status),
   );
   const hasCompletedAttempt = input.attempts.some((attempt) => attempt.status === 'COMPLETED');
-  const reconciliationRequired = (evidenceClass === 'DECLARED' || evidenceClass === 'UNVERIFIABLE')
-    && !hasLiveAttempt
-    && !hasCompletedAttempt;
+  const reconciliationRequired = invalid
+    || ((evidenceClass === 'DECLARED' || evidenceClass === 'UNVERIFIABLE')
+      && !hasLiveAttempt
+      && !hasCompletedAttempt);
 
   const previous: DeliveryContinuityPreviousAttempt[] = [];
   let currentNumber: number | null = null;
-  order.ordered.forEach((attempt, index) => {
-    const attemptNumber = index + 1;
-    if (attempt === current) {
-      currentNumber = attemptNumber;
-      return;
-    }
-    previous.push({
-      attemptNumber,
-      id: visibleAttemptId(actor, attempt),
-      status: attempt.status,
-      scheduledAt: isoInstant(attempt.scheduledAt),
-      reason: visibleReason(actor, attempt),
+  if (!invalid) {
+    order.ordered.forEach((attempt, index) => {
+      const attemptNumber = index + 1;
+      if (attempt === current) {
+        currentNumber = attemptNumber;
+        return;
+      }
+      previous.push({
+        attemptNumber,
+        id: visibleAttemptId(actor, attempt),
+        status: attempt.status,
+        scheduledAt: isoInstant(attempt.scheduledAt),
+        reason: visibleReason(actor, attempt),
+      });
     });
-  });
+  }
 
   // Slice B has no command, so management always sees the flag as the reason
   // no action is offered; STAFF never receive a management-only blocker.
@@ -233,6 +271,7 @@ export function buildDeliveryContinuity(input: BuildDeliveryContinuityInput): De
   return {
     saleId: sale.id,
     saleVersion: sale.version,
+    chainStatus: invalid ? 'INVALID' : 'VALID',
     current: current === null ? null : {
       attemptNumber: currentNumber!,
       id: visibleAttemptId(actor, current),

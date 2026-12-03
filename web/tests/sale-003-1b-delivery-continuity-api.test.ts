@@ -8,6 +8,7 @@ import {
 const full: DeliveryContinuity = {
   saleId: 'sale-1',
   saleVersion: 7,
+  chainStatus: 'VALID',
   current: {
     attemptNumber: 3,
     id: 'delivery-3',
@@ -41,12 +42,27 @@ const full: DeliveryContinuity = {
 const noAttempt: DeliveryContinuity = {
   saleId: 'sale-1',
   saleVersion: 3,
+  chainStatus: 'VALID',
   current: null,
   previous: [],
   evidenceClass: 'NONE',
   reconciliationRequired: false,
   availableAction: 'NONE',
   blockedReason: null,
+  confirmationRequired: false,
+};
+
+/** P2-02: an invalid chain never carries an attempt order. */
+const invalidChain: DeliveryContinuity = {
+  saleId: 'sale-1',
+  saleVersion: 9,
+  chainStatus: 'INVALID',
+  current: null,
+  previous: [],
+  evidenceClass: 'UNVERIFIABLE',
+  reconciliationRequired: true,
+  availableAction: 'NONE',
+  blockedReason: 'RECONCILIATION',
   confirmationRequired: false,
 };
 
@@ -57,6 +73,20 @@ describe('parseDeliveryContinuity', () => {
 
   it('accepts the no-attempt shape with null current, empty previous and null blocker', () => {
     expect(parseDeliveryContinuity(structuredClone(noAttempt))).toEqual(noAttempt);
+  });
+
+  it('accepts an INVALID chain with no attempt order', () => {
+    expect(parseDeliveryContinuity(structuredClone(invalidChain))).toEqual(invalidChain);
+  });
+
+  it('rejects an unknown chain status', () => {
+    const bad = { ...structuredClone(full), chainStatus: 'BROKEN' };
+    expect(() => parseDeliveryContinuity(bad)).toThrowError(/geçersiz/);
+  });
+
+  it('rejects a response without chainStatus', () => {
+    const { chainStatus: _omitted, ...missing } = structuredClone(full);
+    expect(() => parseDeliveryContinuity(missing)).toThrowError(/geçersiz/);
   });
 
   it('accepts a null attempt id and a null version (non-management viewer)', () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { AppError } from '../src/errors/index.js';
 import {
@@ -6,12 +6,17 @@ import {
   buildDeliveryContinuity,
   orderDeliveryChain,
   selectCurrentAttempt,
+  selectLegacyLinkedDelivery,
   type DeliveryContinuityActor,
   type DeliveryContinuityAttempt,
   type DeliveryContinuitySale,
   type SaleDeliveryContinuitySnapshot,
 } from '../src/modules/job-cards/delivery-continuity.js';
-import type { JobCardRepository } from '../src/modules/job-cards/repository.js';
+import {
+  PostgresJobCardRepository,
+  selectSaleDeliveryLinks,
+  type JobCardRepository,
+} from '../src/modules/job-cards/repository.js';
 import { JobCardService } from '../src/modules/job-cards/service.js';
 
 /**
@@ -151,6 +156,7 @@ describe('SALE-003.1B buildDeliveryContinuity shape', () => {
     expect(build([])).toEqual({
       saleId: SALE_ID,
       saleVersion: 7,
+      chainStatus: 'VALID',
       current: null,
       previous: [],
       evidenceClass: 'NONE',
@@ -175,6 +181,7 @@ describe('SALE-003.1B buildDeliveryContinuity shape', () => {
 
     const view = build([current, middle, root]);
 
+    expect(view.chainStatus).toBe('VALID');
     expect(view.current).toEqual({
       attemptNumber: 3, id: 'c', version: 4, status: 'ACCEPTED', scheduledAt: SCHEDULED_AT.toISOString(),
     });
@@ -257,6 +264,56 @@ describe('SALE-003.1B evidence class and reconciliation', () => {
     expect(view.reconciliationRequired).toBe(true);
   });
 
+  it('shows an invalid chain as INVALID with no invented history (P2-02)', () => {
+    const root = attempt('a', {
+      status: 'CANCELLED', cancelReason: 'Müşteri erteledi.', scheduledAt: new Date('2026-12-01T09:00:00.000Z'),
+    });
+    const left = attempt('b', {
+      status: 'COMPLETED', deliveryPredecessorId: 'a', deliveryEvidence: 'DECLARED', version: 4,
+    });
+    const right = attempt('c', { status: 'IN_PROGRESS', deliveryPredecessorId: 'a', version: 2 });
+
+    const view = build([root, left, right]);
+
+    expect(view).toEqual({
+      saleId: SALE_ID,
+      saleVersion: 7,
+      chainStatus: 'INVALID',
+      // No attempt numbers are invented and no attempt is claimed current.
+      current: null,
+      previous: [],
+      evidenceClass: 'UNVERIFIABLE',
+      // Always, even though a live and a completed attempt exist: the order
+      // those facts belong to cannot be established.
+      reconciliationRequired: true,
+      availableAction: 'NONE',
+      blockedReason: 'FEATURE_DISABLED',
+      confirmationRequired: false,
+    });
+  });
+
+  it('keeps the invalid-chain blocker rule and hides management-only blockers from STAFF (P2-02)', () => {
+    const root = attempt('a', { status: 'CANCELLED', assignedTo: 'staff-a' });
+    const left = attempt('b', { status: 'CANCELLED', deliveryPredecessorId: 'a', assignedTo: 'staff-b' });
+    const right = attempt('c', { status: 'NEW', deliveryPredecessorId: 'a', assignedTo: 'staff-b' });
+
+    for (const actor of [manager, admin]) {
+      const view = build([root, left, right], actor);
+      expect(view.chainStatus).toBe('INVALID');
+      expect(view.current).toBeNull();
+      expect(view.previous).toEqual([]);
+      expect(view.blockedReason).toBe('FEATURE_DISABLED');
+      expect(view.availableAction).toBe('NONE');
+      expect(view.confirmationRequired).toBe(false);
+    }
+    const staffView = build([root, left, right], staff('staff-b'));
+    expect(staffView.chainStatus).toBe('INVALID');
+    expect(staffView.current).toBeNull();
+    expect(staffView.previous).toEqual([]);
+    expect(staffView.blockedReason).toBeNull();
+    expect(staffView.reconciliationRequired).toBe(true);
+  });
+
   it('requires reconciliation only when declared or unverifiable evidence has no live and no completed attempt', () => {
     const cases: {
       label: string; attempts: DeliveryContinuityAttempt[]; expected: boolean;
@@ -303,6 +360,152 @@ describe('SALE-003.1B evidence class and reconciliation', () => {
       expect(view.reconciliationRequired, testCase.label).toBe(testCase.expected);
       expect(view.availableAction, testCase.label).toBe('NONE');
     }
+  });
+});
+
+describe('SALE-003.1B selectLegacyLinkedDelivery (P2-02)', () => {
+  it('uses chain order for a valid chain, even when creation order disagrees', () => {
+    const root = attempt('a', { status: 'CANCELLED' });
+    const tip = attempt('b', { status: 'CANCELLED', deliveryPredecessorId: 'a' });
+
+    // Trusting the input order would pick the last element (a); the chain
+    // order (a → b) must give b instead.
+    expect(selectLegacyLinkedDelivery([tip, root])?.id).toBe('b');
+    expect(selectLegacyLinkedDelivery([root, tip])?.id).toBe('b');
+  });
+
+  it('falls back to creation-order priority for an invalid chain', () => {
+    // Two roots: the chain is invalid, so creation order decides.
+    const first = attempt('a', { status: 'CANCELLED' });
+    const second = attempt('b', { status: 'IN_PROGRESS' });
+
+    expect(selectLegacyLinkedDelivery([first, second])?.id).toBe('b');
+  });
+
+  it('prefers a completed attempt over a newer finished one on an invalid chain', () => {
+    const completed = attempt('a', { status: 'COMPLETED' });
+    const newerCancelled = attempt('b', { status: 'CANCELLED' });
+
+    expect(selectLegacyLinkedDelivery([completed, newerCancelled])?.id).toBe('a');
+  });
+
+  it('prefers a live attempt over a completed one on an invalid chain', () => {
+    const completed = attempt('a', { status: 'COMPLETED' });
+    const live = attempt('b', { status: 'NEW' });
+
+    expect(selectLegacyLinkedDelivery([completed, live])?.id).toBe('b');
+  });
+
+  it('returns the newest attempt when every attempt is finished on an invalid chain', () => {
+    const older = attempt('a', { status: 'CANCELLED' });
+    const newer = attempt('b', { status: 'INVALIDATED' });
+
+    expect(selectLegacyLinkedDelivery([older, newer])?.id).toBe('b');
+  });
+
+  it('returns null for no attempts', () => {
+    expect(selectLegacyLinkedDelivery([])).toBeNull();
+  });
+});
+
+describe('SALE-003.1B read bound applied in SQL (P3-01)', () => {
+  type LinkRow = {
+    id: string; status: string; assigned_to: string; delivery_predecessor_id: string | null;
+  };
+
+  function linkRows(count: number): LinkRow[] {
+    return Array.from({ length: count }, (_, index) => ({
+      id: `delivery-${index}`,
+      status: 'CANCELLED',
+      assigned_to: 'staff-a',
+      delivery_predecessor_id: index === 0 ? null : `delivery-${index - 1}`,
+    }));
+  }
+
+  it('selectSaleDeliveryLinks bounds its first query and never falls back at the limit', async () => {
+    const query = vi.fn().mockResolvedValue({ rows: linkRows(DELIVERY_CHAIN_READ_LIMIT) });
+    const links = await selectSaleDeliveryLinks(
+      { query } as never, ORG_ID, SALE_ID, 'SALE',
+    );
+
+    expect(query).toHaveBeenCalledTimes(1);
+    const [sql, values] = query.mock.calls[0]! as [string, unknown[]];
+    expect(sql).toContain('ORDER BY created_at, id');
+    expect(sql).toContain('LIMIT $3');
+    expect(values).toEqual([ORG_ID, SALE_ID, DELIVERY_CHAIN_READ_LIMIT + 1]);
+    // Every attempt is finished, so the legacy rule returns the newest one.
+    expect(links.linkedDelivery).toEqual({
+      id: `delivery-${DELIVERY_CHAIN_READ_LIMIT - 1}`, status: 'CANCELLED', assignedTo: 'staff-a',
+    });
+  });
+
+  it('selectSaleDeliveryLinks applies the creation-order priority in SQL past the bound', async () => {
+    const query = vi.fn()
+      .mockResolvedValueOnce({ rows: linkRows(DELIVERY_CHAIN_READ_LIMIT + 1) })
+      .mockResolvedValueOnce({
+        rows: [{ id: 'delivery-live', status: 'IN_PROGRESS', assigned_to: 'staff-b' }],
+      });
+    const links = await selectSaleDeliveryLinks(
+      { query } as never, ORG_ID, SALE_ID, 'SALE',
+    );
+
+    expect(query).toHaveBeenCalledTimes(2);
+    const [fallbackSql, fallbackValues] = query.mock.calls[1]! as [string, unknown[]];
+    expect(fallbackSql).toContain(
+      "ORDER BY (status NOT IN ('COMPLETED', 'CANCELLED', 'INVALIDATED')) DESC,\n"
+      + "                 (status = 'COMPLETED') DESC,\n"
+      + '                 created_at DESC, id DESC',
+    );
+    expect(fallbackSql).toContain('LIMIT 1');
+    expect(fallbackValues).toEqual([ORG_ID, SALE_ID]);
+    expect(links.linkedDelivery).toEqual({
+      id: 'delivery-live', status: 'IN_PROGRESS', assignedTo: 'staff-b',
+    });
+  });
+
+  it('readSaleDeliveryContinuity limits the attempt subquery and reads 21 rows at most', async () => {
+    const attempts = Array.from({ length: DELIVERY_CHAIN_READ_LIMIT + 1 }, (_, index) => ({
+      id: `delivery-${index}`,
+      organizationId: ORG_ID,
+      deliverySourceSaleId: SALE_ID,
+      deliveryPredecessorId: index === 0 ? null : `delivery-${index - 1}`,
+      status: 'CANCELLED',
+      version: 1,
+      assignedTo: 'staff-a',
+      scheduledAt: null,
+      cancelReason: null,
+      startedAt: null,
+      deliveryEvidence: null,
+      items: [],
+    }));
+    const query = vi.fn().mockResolvedValue({
+      rows: [{ id: SALE_ID, organizationId: ORG_ID, status: 'COMPLETED', version: 7, attempts }],
+    });
+    const repository = new PostgresJobCardRepository({ query } as never);
+
+    const snapshot = await repository.readSaleDeliveryContinuity(
+      { id: 'manager-1', organizationId: ORG_ID, role: 'MANAGER' }, SALE_ID,
+    );
+
+    expect(query).toHaveBeenCalledTimes(1);
+    const [sql, values] = query.mock.calls[0]! as [string, unknown[]];
+    expect(sql).toContain('LIMIT $4');
+    expect(sql).toContain('ORDER BY d.created_at, d.id');
+    expect(sql).toContain('AND ($3::uuid IS NULL OR sale.assigned_to = $3)');
+    expect(values).toEqual([ORG_ID, SALE_ID, null, DELIVERY_CHAIN_READ_LIMIT + 1]);
+    expect(snapshot?.attempts).toHaveLength(DELIVERY_CHAIN_READ_LIMIT + 1);
+  });
+
+  it('readSaleDeliveryContinuity keeps the STAFF sale-access parameter', async () => {
+    const query = vi.fn().mockResolvedValue({ rows: [] });
+    const repository = new PostgresJobCardRepository({ query } as never);
+
+    await repository.readSaleDeliveryContinuity(
+      { id: 'staff-1', organizationId: ORG_ID, role: 'STAFF' }, SALE_ID,
+    );
+
+    const [, values] = query.mock.calls[0]! as [string, unknown[]];
+    expect(values).toEqual([ORG_ID, SALE_ID, 'staff-1', DELIVERY_CHAIN_READ_LIMIT + 1]);
   });
 });
 

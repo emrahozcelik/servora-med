@@ -1726,6 +1726,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const [meetingSubmissionError, setMeetingSubmissionError] = useState<ApiError | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [timelineKey, setTimelineKey] = useState(0);
+  /**
+   * SALE-003.1B P2-01: counts every canonical detail the screen accepted, so
+   * child read-only views can follow a realtime drain, a reconnect reconcile,
+   * an explicit reload and a mutation settle through the one owning path.
+   */
+  const [canonicalRevision, setCanonicalRevision] = useState(0);
   const [lifecycleNoteKey, setLifecycleNoteKey] = useState(0);
   const [notesRealtimeKey, setNotesRealtimeKey] = useState(0);
   const [messagingActionVisible, setMessagingActionVisible] = useState(false);
@@ -1987,6 +1993,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     }
     latestCanonicalDetail.current = detail;
     setState({ kind: 'ready', detail });
+    // Every accepted canonical detail (initial load, realtime drain, reconnect
+    // reconcile, explicit reload, mutation settle) advances this counter.
+    setCanonicalRevision((value) => value + 1);
     return true;
   }
 
@@ -4426,7 +4435,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         onRefresh={() => reloadCommittedTruth()} />}
     {detail.kind === 'SALE' && <SaleDeliverySection
       saleId={detail.job.id}
-      refreshKey={timelineKey}
+      refreshKey={`${timelineKey}:${canonicalRevision}`}
       linkedDelivery={detail.job.linkedDelivery !== undefined
         ? detail.job.linkedDelivery
         : detail.saleDetails.linkedDelivery}

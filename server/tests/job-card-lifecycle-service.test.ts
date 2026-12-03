@@ -146,6 +146,8 @@ class LifecycleRepository implements JobCardRepository {
         org === this.job.organizationId && id === this.job.id ? { ...this.job } : null,
       getJobForUpdate: async (org, id) =>
         org === this.job.organizationId && id === this.job.id ? { ...this.job } : null,
+      // In-memory fake: no card is a sale-linked delivery.
+      getDeliverySourceSaleId: async () => null,
       getJobDeliveryScope: async () => ({ dataClass: 'BUSINESS', demoDatasetId: null }),
       getJobDetail: async (org, id) => org === this.job.organizationId && id === this.job.id
         ? this.persistedDetail
@@ -576,6 +578,8 @@ function twoJobRepository() {
           const job = jobs.get(id);
           return job?.organizationId === organizationId ? { ...job } : null;
         },
+        // In-memory fake: no card is a sale-linked delivery.
+        getDeliverySourceSaleId: async () => null,
         getJobDeliveryScope: async () => ({ dataClass: 'BUSINESS' as const, demoDatasetId: null }),
         getJobDetail: async (organizationId: string, id: string) => detailFor(organizationId, id),
         transitionWithVersion: async (input: TransitionInput) => {

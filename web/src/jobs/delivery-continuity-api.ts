@@ -16,7 +16,14 @@ export const DELIVERY_CONTINUITY_ACTIONS = ['NONE', 'OPEN_FIRST', 'OPEN_REPLACEM
 export const DELIVERY_CONTINUITY_BLOCKED_REASONS = [
   'LIVE_ATTEMPT', 'COMPLETED', 'RECONCILIATION', 'SALE_NOT_ELIGIBLE', 'FEATURE_DISABLED',
 ] as const;
+/**
+ * P2-02: whether the stored predecessor links form one trustworthy history.
+ * `INVALID` is not a reconciliation state; it says the history cannot be
+ * numbered, so the response carries no current attempt and no previous list.
+ */
+export const DELIVERY_CHAIN_STATUSES = ['VALID', 'INVALID'] as const;
 
+export type DeliveryChainStatus = (typeof DELIVERY_CHAIN_STATUSES)[number];
 export type DeliveryContinuityEvidenceClass = (typeof DELIVERY_CONTINUITY_EVIDENCE_CLASSES)[number];
 export type DeliveryContinuityAction = (typeof DELIVERY_CONTINUITY_ACTIONS)[number];
 export type DeliveryContinuityBlockedReason = (typeof DELIVERY_CONTINUITY_BLOCKED_REASONS)[number];
@@ -38,6 +45,8 @@ export type DeliveryContinuityPreviousAttempt = {
 export type DeliveryContinuity = {
   saleId: string;
   saleVersion: number;
+  /** Chain trust; `INVALID` never carries an attempt order. */
+  chainStatus: DeliveryChainStatus;
   current: DeliveryContinuityCurrentAttempt | null;
   /** Chain order (oldest first); presentation reverses it. */
   previous: DeliveryContinuityPreviousAttempt[];
@@ -97,13 +106,14 @@ function previousAttempt(value: unknown): DeliveryContinuityPreviousAttempt {
 
 export function parseDeliveryContinuity(value: unknown): DeliveryContinuity {
   const row = exact(value, [
-    'saleId', 'saleVersion', 'current', 'previous', 'evidenceClass',
+    'saleId', 'saleVersion', 'chainStatus', 'current', 'previous', 'evidenceClass',
     'reconciliationRequired', 'availableAction', 'blockedReason', 'confirmationRequired',
   ]);
   if (!Array.isArray(row.previous)) invalid();
   return {
     saleId: string(row.saleId, 'saleId'),
     saleVersion: positiveVersion(row.saleVersion),
+    chainStatus: oneOf(row.chainStatus, DELIVERY_CHAIN_STATUSES),
     current: currentAttempt(row.current),
     previous: row.previous.map(previousAttempt),
     evidenceClass: oneOf(row.evidenceClass, DELIVERY_CONTINUITY_EVIDENCE_CLASSES),

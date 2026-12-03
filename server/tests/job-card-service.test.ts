@@ -143,6 +143,8 @@ class MemoryJobCardRepository implements JobCardRepository {
         this.job.organizationId === organizationId && this.job.id === id ? { ...this.job } : null,
       getJobForUpdate: async (organizationId, id) =>
         this.job.organizationId === organizationId && this.job.id === id ? { ...this.job } : null,
+      // In-memory fake: no card is a sale-linked delivery.
+      getDeliverySourceSaleId: async () => null,
       getJobDeliveryScope: async () => ({ dataClass: 'BUSINESS', demoDatasetId: null }),
       getJobDetail: async (organizationId, id) =>
         this.job.organizationId === organizationId && this.job.id === id

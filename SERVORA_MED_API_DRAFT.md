@@ -1072,17 +1072,22 @@ for sale-capable readers and as `{ kind: 'NONE' }` for every other reader.
 From SALE-003.1B, `linkedDelivery` is the sale's **current** delivery attempt in chain order
 (`delivery_predecessor_id`): a live attempt, else the completed one, else the last attempt.
 Its shape and id-hiding are unchanged. Until slice C replaces 071's index a sale still has
-at most one linked delivery.
+at most one linked delivery. When the chain is invalid, or longer than the technical read
+bound, the same priority is applied to creation order instead (newest live attempt, else
+newest completed, else newest attempt). The field carries no attempt number, so it never
+claims a chain position, and the job detail never fails because of the bound.
 
 `GET /api/job-cards/:saleId/delivery-continuity` is a read-only, dedicated surface (no
 `includeSaleCapability` opt-in). Access matches `sale-details`: management reads any sale of
 its organization, STAFF only a sale assigned to them; anything else is `404
-JOB_CARD_NOT_FOUND`. One SQL statement reads the sale and every linked attempt, so the
-versions, chain and evidence class come from one view.
+JOB_CARD_NOT_FOUND`. One SQL statement reads the sale and its linked attempts, so the
+versions, chain and evidence class come from one view. The statement itself reads at most
+21 attempts (the read bound plus one) and only their items.
 
 ```json
 {
   "saleId": "uuid", "saleVersion": 7,
+  "chainStatus": "VALID | INVALID",
   "current": null | { "attemptNumber": 1, "id": "uuid|null", "version": 3, "status": "COMPLETED", "scheduledAt": "iso|null" },
   "previous": [ { "attemptNumber": 1, "id": "uuid|null", "status": "CANCELLED", "scheduledAt": "iso|null", "reason": "text|null" } ],
   "evidenceClass": "NONE | STARTED | DECLARED | UNVERIFIABLE",
@@ -1096,16 +1101,29 @@ versions, chain and evidence class come from one view.
 - `previous` is in chain order (oldest first) and excludes `current`.
 - STAFF see an attempt id and its cancel reason only for attempts assigned to them; only
   management receives `current.version`.
-- `evidenceClass` is the highest class of the sale's attempts (SALE-003A); an invalid chain
-  reads as `UNVERIFIABLE`. `reconciliationRequired` is computed on every read: the evidence
-  class is `DECLARED` or `UNVERIFIABLE` and there is no live or completed attempt. It is a
-  warning, not a lifecycle status.
+- `evidenceClass` is the highest class of the sale's attempts (SALE-003A).
+  `reconciliationRequired` is computed on every read: the evidence class is `DECLARED` or
+  `UNVERIFIABLE` and there is no live or completed attempt. It is a warning, not a lifecycle
+  status.
+- `chainStatus: "INVALID"` means the predecessor links do not form one trustworthy history
+  (fork, cycle, another sale, a non-replaceable predecessor, more than one root). No order is
+  invented: `current` is `null`, `previous` is `[]`, `evidenceClass` is `UNVERIFIABLE` and
+  `reconciliationRequired` is `true` even when a live or completed attempt exists. The UI
+  shows a data-integrity warning with the legacy `linkedDelivery` facts.
 - Slice B never offers an action: `availableAction` is `NONE`, `blockedReason` is
   `FEATURE_DISABLED` for management and `null` for STAFF. The full vocabularies
   (`OPEN_FIRST`, `OPEN_REPLACEMENT`; `LIVE_ATTEMPT`, `COMPLETED`, `RECONCILIATION`,
   `SALE_NOT_ELIGIBLE`) are reserved for slice C.
 - More than 20 linked attempts returns `409 DELIVERY_CHAIN_LIMIT`, a technical read bound,
   not a product rule and not reconciliation.
+- Realtime: an event on a linked delivery card also invalidates `job-detail:<saleId>`. The
+  link is resolved at replay against current access: management and a STAFF viewer already
+  in the event's audience get the extra key; the current STAFF sale owner who is not in that
+  audience gets a sale-only `job.updated` signal (sale id, that one key, no actor, no
+  delivery identity); a delivery assignee who does not own the sale gets no sale key. A
+  stored, never-delivered hint key lets the live stream wake the sale owner through the
+  existing current-access probe. The sale page re-reads this endpoint whenever it commits a
+  canonical job detail (realtime, reconnect, reload).
 
 ### Database note: SALE without START (SALE-002 R9, migration `072`)
 
