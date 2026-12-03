@@ -1,0 +1,1470 @@
+{
+  "sha": "bdcdba79aa6382609860f0a2a535aa5cfb424ba1",
+  "tree": "46940f47437c938cb036fa8c75e1655547f9f165",
+  "status": "",
+  "baseline": false,
+  "locale": "tr-TR",
+  "timeZone": "Europe/Istanbul",
+  "clock": "2026-12-02T09:00:00.000Z",
+  "runner": "Playwright Chromium 140.0.7339.186, production Vite preview",
+  "mocks": [
+    "auth",
+    "notifications",
+    "web-push status",
+    "EventSource",
+    "JOB-016/C1/C3",
+    "JOB-018"
+  ],
+  "limits": [
+    "Automated Chromium rendered evidence, existing install prompt dismissed on both trees",
+    "200% root font-size simulation",
+    "400% equivalent 320×225 CSS viewport with DPR 4"
+  ],
+  "checks": [
+    {
+      "name": "center-small-mobile",
+      "setting": {
+        "name": "small-mobile",
+        "width": 320,
+        "height": 800
+      },
+      "layout": {
+        "width": 320,
+        "documentWidth": 320,
+        "rootTextSize": "16px",
+        "bodyTextSize": "16px",
+        "reducedMotion": false,
+        "titleOverflow": false,
+        "activeReportLinkClips": false,
+        "controls": [
+          {
+            "width": 44,
+            "height": 44,
+            "label": "İşler'e dön"
+          },
+          {
+            "width": 157.71875,
+            "height": 44,
+            "label": "Müdahale gerekenler"
+          },
+          {
+            "width": 132.703125,
+            "height": 44,
+            "label": "Yanıt beklenenler"
+          },
+          {
+            "width": 61.84375,
+            "height": 44,
+            "label": "Geçmiş"
+          },
+          {
+            "width": 138.78125,
+            "height": 44,
+            "label": "TümüGerçek verilerDemo"
+          },
+          {
+            "width": 160.828125,
+            "height": 47.75,
+            "label": "Müdahale Operasyon Analizi"
+          },
+          {
+            "width": 86.671875,
+            "height": 44,
+            "label": "Tümü · 1"
+          },
+          {
+            "width": 141.765625,
+            "height": 44,
+            "label": "Randevu riski · 1"
+          },
+          {
+            "width": 169.859375,
+            "height": 44,
+            "label": "Personel talepleri · 1"
+          },
+          {
+            "width": 104.1875,
+            "height": 44,
+            "label": "Teklifler · 0"
+          },
+          {
+            "width": 196.796875,
+            "height": 44,
+            "label": "Kabul edilmemiş işler · 0"
+          },
+          {
+            "width": 95.296875,
+            "height": 47.75,
+            "label": "İşi incele: Klinik değerlendirme ziyareti"
+          }
+        ]
+      }
+    },
+    {
+      "name": "report-small-mobile",
+      "setting": {
+        "name": "small-mobile",
+        "width": 320,
+        "height": 800
+      },
+      "layout": {
+        "width": 320,
+        "documentWidth": 320,
+        "rootTextSize": "16px",
+        "bodyTextSize": "16px",
+        "reducedMotion": false,
+        "titleOverflow": false,
+        "activeReportLinkClips": false,
+        "controls": [
+          {
+            "width": 138.78125,
+            "height": 44,
+            "label": "TümüGerçek verilerDemo"
+          },
+          {
+            "width": 288,
+            "height": 44,
+            "label": "Yalnızca özetMüdahale nedenleriYönetici karar süresiMüdahale sonrası kabulTekrarlanan olumsuz teklif sonuçlarıYönetici kararı bekleyenlerPersonel yanıtı bekleyenlerMüdahale sonuçları ve süreklilik işlemleri"
+          },
+          {
+            "width": 161.65625,
+            "height": 47.75,
+            "label": "Müdahale Merkezi"
+          },
+          {
+            "width": 85.421875,
+            "height": 44,
+            "label": "Son 7 gün"
+          },
+          {
+            "width": 92.703125,
+            "height": 44,
+            "label": "Son 30 gün"
+          },
+          {
+            "width": 288,
+            "height": 49.03125,
+            "label": "Başlangıç: Per 26 Kas 2026"
+          },
+          {
+            "width": 288,
+            "height": 49.03125,
+            "label": "Bitiş: Çar 2 Ara 2026"
+          },
+          {
+            "width": 288,
+            "height": 47.75,
+            "label": "Uygula"
+          },
+          {
+            "width": 131.765625,
+            "height": 47.75,
+            "label": "Raporu yenile"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Yönetici kararı bekleyenler ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Personel yanıtı bekleyenler ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Müdahale nedenleri ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Yönetici karar süresi ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Müdahale sonrası kabul ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Tekrarlanan olumsuz teklif sonuçları ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Müdahale sonuçları ve süreklilik işlemleri ayrıntıları"
+          }
+        ]
+      }
+    },
+    {
+      "name": "center-standard-phone",
+      "setting": {
+        "name": "standard-phone",
+        "width": 390,
+        "height": 844
+      },
+      "layout": {
+        "width": 390,
+        "documentWidth": 390,
+        "rootTextSize": "16px",
+        "bodyTextSize": "16px",
+        "reducedMotion": false,
+        "titleOverflow": false,
+        "activeReportLinkClips": false,
+        "controls": [
+          {
+            "width": 44,
+            "height": 44,
+            "label": "İşler'e dön"
+          },
+          {
+            "width": 157.71875,
+            "height": 44,
+            "label": "Müdahale gerekenler"
+          },
+          {
+            "width": 132.703125,
+            "height": 44,
+            "label": "Yanıt beklenenler"
+          },
+          {
+            "width": 61.84375,
+            "height": 44,
+            "label": "Geçmiş"
+          },
+          {
+            "width": 138.78125,
+            "height": 44,
+            "label": "TümüGerçek verilerDemo"
+          },
+          {
+            "width": 160.828125,
+            "height": 47.75,
+            "label": "Müdahale Operasyon Analizi"
+          },
+          {
+            "width": 86.671875,
+            "height": 44,
+            "label": "Tümü · 1"
+          },
+          {
+            "width": 141.765625,
+            "height": 44,
+            "label": "Randevu riski · 1"
+          },
+          {
+            "width": 169.859375,
+            "height": 44,
+            "label": "Personel talepleri · 1"
+          },
+          {
+            "width": 104.1875,
+            "height": 44,
+            "label": "Teklifler · 0"
+          },
+          {
+            "width": 196.796875,
+            "height": 44,
+            "label": "Kabul edilmemiş işler · 0"
+          },
+          {
+            "width": 95.296875,
+            "height": 47.75,
+            "label": "İşi incele: Klinik değerlendirme ziyareti"
+          }
+        ]
+      }
+    },
+    {
+      "name": "report-standard-phone",
+      "setting": {
+        "name": "standard-phone",
+        "width": 390,
+        "height": 844
+      },
+      "layout": {
+        "width": 390,
+        "documentWidth": 390,
+        "rootTextSize": "16px",
+        "bodyTextSize": "16px",
+        "reducedMotion": false,
+        "titleOverflow": false,
+        "activeReportLinkClips": false,
+        "controls": [
+          {
+            "width": 138.78125,
+            "height": 44,
+            "label": "TümüGerçek verilerDemo"
+          },
+          {
+            "width": 326.78125,
+            "height": 44,
+            "label": "Yalnızca özetMüdahale nedenleriYönetici karar süresiMüdahale sonrası kabulTekrarlanan olumsuz teklif sonuçlarıYönetici kararı bekleyenlerPersonel yanıtı bekleyenlerMüdahale sonuçları ve süreklilik işlemleri"
+          },
+          {
+            "width": 161.65625,
+            "height": 47.75,
+            "label": "Müdahale Merkezi"
+          },
+          {
+            "width": 85.421875,
+            "height": 44,
+            "label": "Son 7 gün"
+          },
+          {
+            "width": 92.703125,
+            "height": 44,
+            "label": "Son 30 gün"
+          },
+          {
+            "width": 358,
+            "height": 49.03125,
+            "label": "Başlangıç: Per 26 Kas 2026"
+          },
+          {
+            "width": 358,
+            "height": 49.03125,
+            "label": "Bitiş: Çar 2 Ara 2026"
+          },
+          {
+            "width": 358,
+            "height": 47.75,
+            "label": "Uygula"
+          },
+          {
+            "width": 131.765625,
+            "height": 47.75,
+            "label": "Raporu yenile"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Yönetici kararı bekleyenler ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Personel yanıtı bekleyenler ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Müdahale nedenleri ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Yönetici karar süresi ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Müdahale sonrası kabul ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Tekrarlanan olumsuz teklif sonuçları ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Müdahale sonuçları ve süreklilik işlemleri ayrıntıları"
+          }
+        ]
+      }
+    },
+    {
+      "name": "center-tablet",
+      "setting": {
+        "name": "tablet",
+        "width": 768,
+        "height": 1024
+      },
+      "layout": {
+        "width": 768,
+        "documentWidth": 768,
+        "rootTextSize": "16px",
+        "bodyTextSize": "16px",
+        "reducedMotion": false,
+        "titleOverflow": false,
+        "activeReportLinkClips": false,
+        "controls": [
+          {
+            "width": 44,
+            "height": 44,
+            "label": "İşler'e dön"
+          },
+          {
+            "width": 157.71875,
+            "height": 44,
+            "label": "Müdahale gerekenler"
+          },
+          {
+            "width": 132.703125,
+            "height": 44,
+            "label": "Yanıt beklenenler"
+          },
+          {
+            "width": 61.84375,
+            "height": 44,
+            "label": "Geçmiş"
+          },
+          {
+            "width": 138.78125,
+            "height": 44,
+            "label": "TümüGerçek verilerDemo"
+          },
+          {
+            "width": 160.828125,
+            "height": 47.75,
+            "label": "Müdahale Operasyon Analizi"
+          },
+          {
+            "width": 86.671875,
+            "height": 44,
+            "label": "Tümü · 1"
+          },
+          {
+            "width": 141.765625,
+            "height": 44,
+            "label": "Randevu riski · 1"
+          },
+          {
+            "width": 169.859375,
+            "height": 44,
+            "label": "Personel talepleri · 1"
+          },
+          {
+            "width": 104.1875,
+            "height": 44,
+            "label": "Teklifler · 0"
+          },
+          {
+            "width": 196.796875,
+            "height": 44,
+            "label": "Kabul edilmemiş işler · 0"
+          },
+          {
+            "width": 95.296875,
+            "height": 47.75,
+            "label": "İşi incele: Klinik değerlendirme ziyareti"
+          }
+        ]
+      }
+    },
+    {
+      "name": "report-tablet",
+      "setting": {
+        "name": "tablet",
+        "width": 768,
+        "height": 1024
+      },
+      "layout": {
+        "width": 768,
+        "documentWidth": 768,
+        "rootTextSize": "16px",
+        "bodyTextSize": "16px",
+        "reducedMotion": false,
+        "titleOverflow": false,
+        "activeReportLinkClips": false,
+        "controls": [
+          {
+            "width": 138.78125,
+            "height": 44,
+            "label": "TümüGerçek verilerDemo"
+          },
+          {
+            "width": 326.78125,
+            "height": 44,
+            "label": "Yalnızca özetMüdahale nedenleriYönetici karar süresiMüdahale sonrası kabulTekrarlanan olumsuz teklif sonuçlarıYönetici kararı bekleyenlerPersonel yanıtı bekleyenlerMüdahale sonuçları ve süreklilik işlemleri"
+          },
+          {
+            "width": 161.65625,
+            "height": 47.75,
+            "label": "Müdahale Merkezi"
+          },
+          {
+            "width": 85.421875,
+            "height": 44,
+            "label": "Son 7 gün"
+          },
+          {
+            "width": 92.703125,
+            "height": 44,
+            "label": "Son 30 gün"
+          },
+          {
+            "width": 237.328125,
+            "height": 49.03125,
+            "label": "Başlangıç: Per 26 Kas 2026"
+          },
+          {
+            "width": 237.328125,
+            "height": 49.03125,
+            "label": "Bitiş: Çar 2 Ara 2026"
+          },
+          {
+            "width": 237.328125,
+            "height": 47.75,
+            "label": "Uygula"
+          },
+          {
+            "width": 131.765625,
+            "height": 47.75,
+            "label": "Raporu yenile"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Yönetici kararı bekleyenler ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Personel yanıtı bekleyenler ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Müdahale nedenleri ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Yönetici karar süresi ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Müdahale sonrası kabul ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Tekrarlanan olumsuz teklif sonuçları ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Müdahale sonuçları ve süreklilik işlemleri ayrıntıları"
+          }
+        ]
+      }
+    },
+    {
+      "name": "center-desktop",
+      "setting": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 900
+      },
+      "layout": {
+        "width": 1440,
+        "documentWidth": 1440,
+        "rootTextSize": "16px",
+        "bodyTextSize": "16px",
+        "reducedMotion": false,
+        "titleOverflow": false,
+        "activeReportLinkClips": false,
+        "controls": [
+          {
+            "width": 157.71875,
+            "height": 44,
+            "label": "Müdahale gerekenler"
+          },
+          {
+            "width": 132.703125,
+            "height": 44,
+            "label": "Yanıt beklenenler"
+          },
+          {
+            "width": 61.84375,
+            "height": 44,
+            "label": "Geçmiş"
+          },
+          {
+            "width": 138.78125,
+            "height": 44,
+            "label": "TümüGerçek verilerDemo"
+          },
+          {
+            "width": 160.828125,
+            "height": 47.75,
+            "label": "Müdahale Operasyon Analizi"
+          },
+          {
+            "width": 86.671875,
+            "height": 44,
+            "label": "Tümü · 1"
+          },
+          {
+            "width": 141.765625,
+            "height": 44,
+            "label": "Randevu riski · 1"
+          },
+          {
+            "width": 169.859375,
+            "height": 44,
+            "label": "Personel talepleri · 1"
+          },
+          {
+            "width": 104.1875,
+            "height": 44,
+            "label": "Teklifler · 0"
+          },
+          {
+            "width": 196.796875,
+            "height": 44,
+            "label": "Kabul edilmemiş işler · 0"
+          },
+          {
+            "width": 95.296875,
+            "height": 47.75,
+            "label": "İşi incele: Klinik değerlendirme ziyareti"
+          }
+        ]
+      }
+    },
+    {
+      "name": "report-desktop",
+      "setting": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 900
+      },
+      "layout": {
+        "width": 1440,
+        "documentWidth": 1440,
+        "rootTextSize": "16px",
+        "bodyTextSize": "16px",
+        "reducedMotion": false,
+        "titleOverflow": false,
+        "activeReportLinkClips": false,
+        "controls": [
+          {
+            "width": 138.78125,
+            "height": 44,
+            "label": "TümüGerçek verilerDemo"
+          },
+          {
+            "width": 326.78125,
+            "height": 44,
+            "label": "Yalnızca özetMüdahale nedenleriYönetici karar süresiMüdahale sonrası kabulTekrarlanan olumsuz teklif sonuçlarıYönetici kararı bekleyenlerPersonel yanıtı bekleyenlerMüdahale sonuçları ve süreklilik işlemleri"
+          },
+          {
+            "width": 161.65625,
+            "height": 47.75,
+            "label": "Müdahale Merkezi"
+          },
+          {
+            "width": 85.421875,
+            "height": 44,
+            "label": "Son 7 gün"
+          },
+          {
+            "width": 92.703125,
+            "height": 44,
+            "label": "Son 30 gün"
+          },
+          {
+            "width": 83.640625,
+            "height": 47.75,
+            "label": "Uygula"
+          },
+          {
+            "width": 131.765625,
+            "height": 47.75,
+            "label": "Raporu yenile"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Yönetici kararı bekleyenler ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Personel yanıtı bekleyenler ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Müdahale nedenleri ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Yönetici karar süresi ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Müdahale sonrası kabul ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Tekrarlanan olumsuz teklif sonuçları ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Müdahale sonuçları ve süreklilik işlemleri ayrıntıları"
+          }
+        ]
+      }
+    },
+    {
+      "name": "center-text-200",
+      "setting": {
+        "name": "text-200",
+        "width": 390,
+        "height": 844,
+        "textScale": 200
+      },
+      "layout": {
+        "width": 390,
+        "documentWidth": 390,
+        "rootTextSize": "32px",
+        "bodyTextSize": "32px",
+        "reducedMotion": false,
+        "titleOverflow": false,
+        "activeReportLinkClips": false,
+        "controls": [
+          {
+            "width": 88,
+            "height": 88,
+            "label": "İşler'e dön"
+          },
+          {
+            "width": 315.421875,
+            "height": 79.78125,
+            "label": "Müdahale gerekenler"
+          },
+          {
+            "width": 265.390625,
+            "height": 79.78125,
+            "label": "Yanıt beklenenler"
+          },
+          {
+            "width": 123.6875,
+            "height": 79.78125,
+            "label": "Geçmiş"
+          },
+          {
+            "width": 254.59375,
+            "height": 85.1875,
+            "label": "TümüGerçek verilerDemo"
+          },
+          {
+            "width": 319.640625,
+            "height": 93.5,
+            "label": "Müdahale Operasyon Analizi"
+          },
+          {
+            "width": 171.328125,
+            "height": 72.375,
+            "label": "Tümü · 1"
+          },
+          {
+            "width": 281.53125,
+            "height": 72.375,
+            "label": "Randevu riski · 1"
+          },
+          {
+            "width": 326,
+            "height": 113.96875,
+            "label": "Personel talepleri · 1"
+          },
+          {
+            "width": 206.34375,
+            "height": 72.375,
+            "label": "Teklifler · 0"
+          },
+          {
+            "width": 326,
+            "height": 113.96875,
+            "label": "Kabul edilmemiş işler · 0"
+          },
+          {
+            "width": 188.578125,
+            "height": 93.5,
+            "label": "İşi incele: Klinik değerlendirme ziyareti"
+          }
+        ]
+      }
+    },
+    {
+      "name": "report-text-200",
+      "setting": {
+        "name": "text-200",
+        "width": 390,
+        "height": 844,
+        "textScale": 200
+      },
+      "layout": {
+        "width": 390,
+        "documentWidth": 390,
+        "rootTextSize": "32px",
+        "bodyTextSize": "32px",
+        "reducedMotion": false,
+        "titleOverflow": false,
+        "activeReportLinkClips": false,
+        "controls": [
+          {
+            "width": 254.59375,
+            "height": 85.1875,
+            "label": "TümüGerçek verilerDemo"
+          },
+          {
+            "width": 326,
+            "height": 85.1875,
+            "label": "Yalnızca özetMüdahale nedenleriYönetici karar süresiMüdahale sonrası kabulTekrarlanan olumsuz teklif sonuçlarıYönetici kararı bekleyenlerPersonel yanıtı bekleyenlerMüdahale sonuçları ve süreklilik işlemleri"
+          },
+          {
+            "width": 321.3125,
+            "height": 93.5,
+            "label": "Müdahale Merkezi"
+          },
+          {
+            "width": 168.828125,
+            "height": 69.59375,
+            "label": "Son 7 gün"
+          },
+          {
+            "width": 183.40625,
+            "height": 69.59375,
+            "label": "Son 30 gün"
+          },
+          {
+            "width": 326,
+            "height": 96.0625,
+            "label": "Başlangıç: Per 26 Kas 2026"
+          },
+          {
+            "width": 326,
+            "height": 96.0625,
+            "label": "Bitiş: Çar 2 Ara 2026"
+          },
+          {
+            "width": 326,
+            "height": 93.5,
+            "label": "Uygula"
+          },
+          {
+            "width": 261.515625,
+            "height": 93.5,
+            "label": "Raporu yenile"
+          },
+          {
+            "width": 200.25,
+            "height": 93.5,
+            "label": "Yönetici kararı bekleyenler ayrıntıları"
+          },
+          {
+            "width": 200.25,
+            "height": 93.5,
+            "label": "Personel yanıtı bekleyenler ayrıntıları"
+          },
+          {
+            "width": 200.25,
+            "height": 93.5,
+            "label": "Müdahale nedenleri ayrıntıları"
+          },
+          {
+            "width": 200.25,
+            "height": 93.5,
+            "label": "Yönetici karar süresi ayrıntıları"
+          },
+          {
+            "width": 200.25,
+            "height": 93.5,
+            "label": "Müdahale sonrası kabul ayrıntıları"
+          },
+          {
+            "width": 200.25,
+            "height": 93.5,
+            "label": "Tekrarlanan olumsuz teklif sonuçları ayrıntıları"
+          },
+          {
+            "width": 200.25,
+            "height": 93.5,
+            "label": "Müdahale sonuçları ve süreklilik işlemleri ayrıntıları"
+          }
+        ]
+      }
+    },
+    {
+      "name": "center-reflow-400-equivalent",
+      "setting": {
+        "name": "reflow-400-equivalent",
+        "width": 320,
+        "height": 225,
+        "dpr": 4
+      },
+      "layout": {
+        "width": 320,
+        "documentWidth": 320,
+        "rootTextSize": "16px",
+        "bodyTextSize": "16px",
+        "reducedMotion": false,
+        "titleOverflow": false,
+        "activeReportLinkClips": false,
+        "controls": [
+          {
+            "width": 44,
+            "height": 44,
+            "label": "İşler'e dön"
+          },
+          {
+            "width": 157.71875,
+            "height": 44,
+            "label": "Müdahale gerekenler"
+          },
+          {
+            "width": 132.703125,
+            "height": 44,
+            "label": "Yanıt beklenenler"
+          },
+          {
+            "width": 61.84375,
+            "height": 44,
+            "label": "Geçmiş"
+          },
+          {
+            "width": 138.78125,
+            "height": 44,
+            "label": "TümüGerçek verilerDemo"
+          },
+          {
+            "width": 160.828125,
+            "height": 47.75,
+            "label": "Müdahale Operasyon Analizi"
+          },
+          {
+            "width": 86.671875,
+            "height": 44,
+            "label": "Tümü · 1"
+          },
+          {
+            "width": 141.765625,
+            "height": 44,
+            "label": "Randevu riski · 1"
+          },
+          {
+            "width": 169.859375,
+            "height": 44,
+            "label": "Personel talepleri · 1"
+          },
+          {
+            "width": 104.1875,
+            "height": 44,
+            "label": "Teklifler · 0"
+          },
+          {
+            "width": 196.796875,
+            "height": 44,
+            "label": "Kabul edilmemiş işler · 0"
+          },
+          {
+            "width": 95.296875,
+            "height": 47.75,
+            "label": "İşi incele: Klinik değerlendirme ziyareti"
+          }
+        ]
+      }
+    },
+    {
+      "name": "report-reflow-400-equivalent",
+      "setting": {
+        "name": "reflow-400-equivalent",
+        "width": 320,
+        "height": 225,
+        "dpr": 4
+      },
+      "layout": {
+        "width": 320,
+        "documentWidth": 320,
+        "rootTextSize": "16px",
+        "bodyTextSize": "16px",
+        "reducedMotion": false,
+        "titleOverflow": false,
+        "activeReportLinkClips": false,
+        "controls": [
+          {
+            "width": 138.78125,
+            "height": 44,
+            "label": "TümüGerçek verilerDemo"
+          },
+          {
+            "width": 288,
+            "height": 44,
+            "label": "Yalnızca özetMüdahale nedenleriYönetici karar süresiMüdahale sonrası kabulTekrarlanan olumsuz teklif sonuçlarıYönetici kararı bekleyenlerPersonel yanıtı bekleyenlerMüdahale sonuçları ve süreklilik işlemleri"
+          },
+          {
+            "width": 161.65625,
+            "height": 47.75,
+            "label": "Müdahale Merkezi"
+          },
+          {
+            "width": 85.421875,
+            "height": 44,
+            "label": "Son 7 gün"
+          },
+          {
+            "width": 92.703125,
+            "height": 44,
+            "label": "Son 30 gün"
+          },
+          {
+            "width": 288,
+            "height": 49.03125,
+            "label": "Başlangıç: Per 26 Kas 2026"
+          },
+          {
+            "width": 288,
+            "height": 49.03125,
+            "label": "Bitiş: Çar 2 Ara 2026"
+          },
+          {
+            "width": 288,
+            "height": 47.75,
+            "label": "Uygula"
+          },
+          {
+            "width": 131.765625,
+            "height": 47.75,
+            "label": "Raporu yenile"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Yönetici kararı bekleyenler ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Personel yanıtı bekleyenler ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Müdahale nedenleri ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Yönetici karar süresi ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Müdahale sonrası kabul ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Tekrarlanan olumsuz teklif sonuçları ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Müdahale sonuçları ve süreklilik işlemleri ayrıntıları"
+          }
+        ]
+      }
+    },
+    {
+      "name": "center-reduced-motion",
+      "setting": {
+        "name": "reduced-motion",
+        "width": 390,
+        "height": 844,
+        "motion": "reduce"
+      },
+      "layout": {
+        "width": 390,
+        "documentWidth": 390,
+        "rootTextSize": "16px",
+        "bodyTextSize": "16px",
+        "reducedMotion": true,
+        "titleOverflow": false,
+        "activeReportLinkClips": false,
+        "controls": [
+          {
+            "width": 44,
+            "height": 44,
+            "label": "İşler'e dön"
+          },
+          {
+            "width": 157.71875,
+            "height": 44,
+            "label": "Müdahale gerekenler"
+          },
+          {
+            "width": 132.703125,
+            "height": 44,
+            "label": "Yanıt beklenenler"
+          },
+          {
+            "width": 61.84375,
+            "height": 44,
+            "label": "Geçmiş"
+          },
+          {
+            "width": 138.78125,
+            "height": 44,
+            "label": "TümüGerçek verilerDemo"
+          },
+          {
+            "width": 160.828125,
+            "height": 47.75,
+            "label": "Müdahale Operasyon Analizi"
+          },
+          {
+            "width": 86.671875,
+            "height": 44,
+            "label": "Tümü · 1"
+          },
+          {
+            "width": 141.765625,
+            "height": 44,
+            "label": "Randevu riski · 1"
+          },
+          {
+            "width": 169.859375,
+            "height": 44,
+            "label": "Personel talepleri · 1"
+          },
+          {
+            "width": 104.1875,
+            "height": 44,
+            "label": "Teklifler · 0"
+          },
+          {
+            "width": 196.796875,
+            "height": 44,
+            "label": "Kabul edilmemiş işler · 0"
+          },
+          {
+            "width": 95.296875,
+            "height": 47.75,
+            "label": "İşi incele: Klinik değerlendirme ziyareti"
+          }
+        ]
+      }
+    },
+    {
+      "name": "report-reduced-motion",
+      "setting": {
+        "name": "reduced-motion",
+        "width": 390,
+        "height": 844,
+        "motion": "reduce"
+      },
+      "layout": {
+        "width": 390,
+        "documentWidth": 390,
+        "rootTextSize": "16px",
+        "bodyTextSize": "16px",
+        "reducedMotion": true,
+        "titleOverflow": false,
+        "activeReportLinkClips": false,
+        "controls": [
+          {
+            "width": 138.78125,
+            "height": 44,
+            "label": "TümüGerçek verilerDemo"
+          },
+          {
+            "width": 326.78125,
+            "height": 44,
+            "label": "Yalnızca özetMüdahale nedenleriYönetici karar süresiMüdahale sonrası kabulTekrarlanan olumsuz teklif sonuçlarıYönetici kararı bekleyenlerPersonel yanıtı bekleyenlerMüdahale sonuçları ve süreklilik işlemleri"
+          },
+          {
+            "width": 161.65625,
+            "height": 47.75,
+            "label": "Müdahale Merkezi"
+          },
+          {
+            "width": 85.421875,
+            "height": 44,
+            "label": "Son 7 gün"
+          },
+          {
+            "width": 92.703125,
+            "height": 44,
+            "label": "Son 30 gün"
+          },
+          {
+            "width": 358,
+            "height": 49.03125,
+            "label": "Başlangıç: Per 26 Kas 2026"
+          },
+          {
+            "width": 358,
+            "height": 49.03125,
+            "label": "Bitiş: Çar 2 Ara 2026"
+          },
+          {
+            "width": 358,
+            "height": 47.75,
+            "label": "Uygula"
+          },
+          {
+            "width": 131.765625,
+            "height": 47.75,
+            "label": "Raporu yenile"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Yönetici kararı bekleyenler ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Personel yanıtı bekleyenler ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Müdahale nedenleri ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Yönetici karar süresi ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Müdahale sonrası kabul ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Tekrarlanan olumsuz teklif sonuçları ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Müdahale sonuçları ve süreklilik işlemleri ayrıntıları"
+          }
+        ]
+      }
+    },
+    {
+      "name": "repeat-detail-before",
+      "setting": {
+        "name": "standard-phone",
+        "width": 390,
+        "height": 844
+      },
+      "layout": {
+        "width": 390,
+        "documentWidth": 390,
+        "rootTextSize": "16px",
+        "bodyTextSize": "16px",
+        "reducedMotion": false,
+        "titleOverflow": false,
+        "activeReportLinkClips": false,
+        "controls": [
+          {
+            "width": 138.78125,
+            "height": 44,
+            "label": "TümüGerçek verilerDemo"
+          },
+          {
+            "width": 326.78125,
+            "height": 44,
+            "label": "Yalnızca özetMüdahale nedenleriYönetici karar süresiMüdahale sonrası kabulTekrarlanan olumsuz teklif sonuçlarıYönetici kararı bekleyenlerPersonel yanıtı bekleyenlerMüdahale sonuçları ve süreklilik işlemleri"
+          },
+          {
+            "width": 85.421875,
+            "height": 44,
+            "label": "Son 7 gün"
+          },
+          {
+            "width": 92.703125,
+            "height": 44,
+            "label": "Son 30 gün"
+          },
+          {
+            "width": 358,
+            "height": 49.03125,
+            "label": "Başlangıç: Per 26 Kas 2026"
+          },
+          {
+            "width": 358,
+            "height": 49.03125,
+            "label": "Bitiş: Çar 2 Ara 2026"
+          },
+          {
+            "width": 358,
+            "height": 47.75,
+            "label": "Uygula"
+          },
+          {
+            "width": 131.765625,
+            "height": 47.75,
+            "label": "Raporu yenile"
+          },
+          {
+            "width": 95.296875,
+            "height": 47.75,
+            "label": "İşi incele"
+          },
+          {
+            "width": 149.578125,
+            "height": 47.75,
+            "label": "Daha fazla yükle"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Yönetici kararı bekleyenler ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Personel yanıtı bekleyenler ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Müdahale nedenleri ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Yönetici karar süresi ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Müdahale sonrası kabul ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Tekrarlanan olumsuz teklif sonuçları ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Müdahale sonuçları ve süreklilik işlemleri ayrıntıları"
+          }
+        ]
+      }
+    },
+    {
+      "name": "cursor-restart-settled",
+      "setting": {
+        "name": "standard-phone",
+        "width": 390,
+        "height": 844
+      },
+      "layout": {
+        "width": 390,
+        "documentWidth": 390,
+        "rootTextSize": "16px",
+        "bodyTextSize": "16px",
+        "reducedMotion": false,
+        "titleOverflow": false,
+        "activeReportLinkClips": false,
+        "controls": [
+          {
+            "width": 138.78125,
+            "height": 44,
+            "label": "TümüGerçek verilerDemo"
+          },
+          {
+            "width": 326.78125,
+            "height": 44,
+            "label": "Yalnızca özetMüdahale nedenleriYönetici karar süresiMüdahale sonrası kabulTekrarlanan olumsuz teklif sonuçlarıYönetici kararı bekleyenlerPersonel yanıtı bekleyenlerMüdahale sonuçları ve süreklilik işlemleri"
+          },
+          {
+            "width": 85.421875,
+            "height": 44,
+            "label": "Son 7 gün"
+          },
+          {
+            "width": 92.703125,
+            "height": 44,
+            "label": "Son 30 gün"
+          },
+          {
+            "width": 358,
+            "height": 49.03125,
+            "label": "Başlangıç: Per 26 Kas 2026"
+          },
+          {
+            "width": 358,
+            "height": 49.03125,
+            "label": "Bitiş: Çar 2 Ara 2026"
+          },
+          {
+            "width": 358,
+            "height": 47.75,
+            "label": "Uygula"
+          },
+          {
+            "width": 131.765625,
+            "height": 47.75,
+            "label": "Raporu yenile"
+          },
+          {
+            "width": 95.296875,
+            "height": 47.75,
+            "label": "İşi incele"
+          },
+          {
+            "width": 149.578125,
+            "height": 47.75,
+            "label": "Daha fazla yükle"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Yönetici kararı bekleyenler ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Personel yanıtı bekleyenler ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Müdahale nedenleri ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Yönetici karar süresi ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Müdahale sonrası kabul ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Tekrarlanan olumsuz teklif sonuçları ayrıntıları"
+          },
+          {
+            "width": 101.125,
+            "height": 47.75,
+            "label": "Müdahale sonuçları ve süreklilik işlemleri ayrıntıları"
+          }
+        ]
+      }
+    }
+  ]
+}

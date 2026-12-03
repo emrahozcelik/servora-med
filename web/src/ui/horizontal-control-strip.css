@@ -1,0 +1,45 @@
+.horizontal-control-strip {
+  position: relative;
+  min-inline-size: 0;
+}
+
+.horizontal-control-strip > .horizontal-control-scroll {
+  display: flex;
+  flex-wrap: nowrap;
+  min-inline-size: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  padding-inline: 2px;
+}
+
+.horizontal-control-strip > .horizontal-control-scroll > :is(button, a) {
+  flex: none;
+  max-inline-size: calc(100% - 18px);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.horizontal-control-strip[data-overflow-end="true"]::after {
+  content: "";
+  position: absolute;
+  inset-block: 0 1px;
+  inset-inline-end: 0;
+  width: 18px;
+  background: linear-gradient(to right, transparent, var(--paper));
+  pointer-events: none;
+}
+
+.horizontal-control-strip[data-overflow-end="true"]::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset-block-start: calc(50% - 5px);
+  inset-inline-end: 4px;
+  width: 7px;
+  height: 10px;
+  background: var(--muted);
+  clip-path: polygon(0 0, 30% 0, 100% 50%, 30% 100%, 0 100%, 70% 50%);
+  pointer-events: none;
+}

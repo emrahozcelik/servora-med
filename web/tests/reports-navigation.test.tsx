@@ -84,12 +84,13 @@ describe('Management report navigation', () => {
     ['/reports/deliveries', 'Teslim raporu yükleniyor'],
     ['/reports/customers', 'Müşteri operasyon aktivitesi yükleniyor'],
     ['/reports/approvals', 'Onay raporu yükleniyor'],
+    ['/reports/interventions', 'Müdahale Operasyon Analizi'],
   ])('registers stable management route %s', async (path, expected) => {
     expect(await render(path, manager)).toContain(expected);
   });
 
   it.each(['/reports', '/reports/staff', '/reports/deliveries', '/reports/customers',
-    '/reports/approvals'])
+    '/reports/approvals', '/reports/interventions'])
     ('labels report section navigation on %s', async (path) => {
       expect(await render(path, manager)).toContain('aria-label="Rapor bölümleri"');
     });
@@ -102,7 +103,7 @@ describe('Management report navigation', () => {
   });
 
   it.each(['/reports', '/reports/staff', '/reports/deliveries', '/reports/customers',
-    '/reports/approvals'])
+    '/reports/approvals', '/reports/interventions'])
     ('denies Staff direct report route %s', async (path) => {
       expect(await render(path, staff)).toContain('Erişim yetkiniz yok');
     });

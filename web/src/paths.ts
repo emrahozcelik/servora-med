@@ -34,6 +34,7 @@ export const paths = {
   customerReports: '/reports/customers',
   deliveryReports: '/reports/deliveries',
   approvalReports: '/reports/approvals',
+  interventionReports: '/reports/interventions',
   salesFollowUpReports: '/reports/sales-follow-up',
   customers: '/customers',
   duplicateCustomers: '/customers/duplicate-candidates',

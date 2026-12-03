@@ -87,7 +87,7 @@ describe('intervention center active queue', () => {
       .find((entry) => entry.dataset.interventionFilter === 'offers')!;
     expect(button.getAttribute('aria-pressed')).toBe('false');
     await act(async () => button.click());
-    expect(useInterventionQueue).toHaveBeenLastCalledWith('ASSIGNMENT_OFFER');
+    expect(useInterventionQueue).toHaveBeenLastCalledWith('ASSIGNMENT_OFFER', 'ALL');
     expect(host.querySelector('[data-intervention-filter="offers"]')?.getAttribute('aria-pressed')).toBe('true');
   });
 

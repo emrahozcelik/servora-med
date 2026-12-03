@@ -1,9 +1,11 @@
 import { ApiError, boolean, number, object, request, string } from '../services/api';
 import type { JobCardType } from './jobs-api';
 
+import { setInterventionDataScope, type InterventionDataScope } from './intervention-filters';
+
 export const HISTORY_FILTERS = ['ALL', 'ASSIGNMENT_OFFER', 'CHANGE_REQUEST'] as const;
 export type HistoryFilter = (typeof HISTORY_FILTERS)[number];
-export type HistorySelection = { filter: HistoryFilter; fromDate?: string; toDate?: string };
+export type HistorySelection = { filter: HistoryFilter; fromDate?: string; toDate?: string; dataScope?: InterventionDataScope };
 
 export const HISTORY_OUTCOMES = [
   'OFFER_DECLINED', 'OFFER_RELEASED', 'OFFER_EXPIRED', 'OFFER_PLANNED_WINDOW_PASSED',
@@ -109,6 +111,7 @@ function parseItem(value: unknown): HistoryItem {
 
 export async function getInterventionHistory(selection: HistorySelection, cursor: string | null, signal: AbortSignal): Promise<HistoryPage> {
   const params = new URLSearchParams({ limit: '25' });
+  setInterventionDataScope(params, selection.dataScope ?? 'ALL');
   if (cursor) {
     params.set('cursor', cursor);
   } else {
