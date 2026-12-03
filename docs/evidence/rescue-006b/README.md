@@ -1,9 +1,9 @@
 # RESCUE-006/B görsel ve etkileşim kabulü
 
-Raporun test edilen kaynak commit'i `ebbc004204d01b2a60b760094cbe46167da28419`, ağaç kimliği `230aadee41cfb6e09420d7c45a624add24dd04f7`.
+Raporun test edilen kaynak commit'i `bdcdba79aa6382609860f0a2a535aa5cfb424ba1`, ağaç kimliği `46940f47437c938cb036fa8c75e1655547f9f165`.
 Müdahale Merkezi karşılaştırma tabanı `bf62b835c6154182262f0cedec034133f6ab10df`, ağaç kimliği `6902d88be837d1345bae4450a0a368b2e625063f`.
 İki çekimde de kaynak değişikliği yoktu. Kanıt ekleyen takip commit'i için
-`git diff ebbc004204d01b2a60b760094cbe46167da28419 HEAD -- web server .github ops` ile çalışma zamanı ve runner eşdeğerliği doğrulanır.
+`git diff bdcdba79aa6382609860f0a2a535aa5cfb424ba1 HEAD -- web server .github ops` ile çalışma zamanı ve runner eşdeğerliği doğrulanır.
 
 ## AppShell görünümleri
 
@@ -81,3 +81,17 @@ düğme ölçümlerine eklendi. Hydrogen High on sentetik görüntüyü inceleyi
 doğruladı. Etiketler düzeltildi ve son çekimde tek satır şartı doğrulandı.
 409 bildirimi yeni değerlendirme zamanı ile görünür bir durum alanı aldı.
 Ekran görüntüsü dışındaki etkileşimler Playwright ile doğrulandı.
+
+Hydrogen'ın tekrar incelemesinde düzeltilen iki takvim eylemi, görünür tarih
+hatası ve 409 sonrası yeni ilk satır ile 12:05 değerlendirme zamanı geçti.
+
+## Mevcut Müdahale Merkezi kabulü
+
+RESCUE-005/B etkin kuyruk runner'ında yeni üst kontrollerin ilk iş düğmesini
+mobil alt menünün arkasına ittiği doğrulandı. Kapsam ve analiz bağlantısı
+standart telefonda aynı satıra alındı. Düzeltmeden sonra 390 × 844 görünümünde
+ilk **İşi incele** düğmesinin alt kenarı 775.14 CSS px,
+alt menünün üstü 782.3 CSS px ölçüldü.
+Aynı runner'ın etkin kuyruk, Geçmiş ve Yanıt Beklenenler koşuları geçti.
+[Son ilk aksiyon](screenshots/center-first-action-390.png) ·
+[Tabandaki ilk aksiyon](baseline/center-first-action-390.png) · [Regresyon ölçümü](center-regression.json)

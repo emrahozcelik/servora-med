@@ -1,6 +1,6 @@
 {
-  "sha": "ebbc004204d01b2a60b760094cbe46167da28419",
-  "tree": "230aadee41cfb6e09420d7c45a624add24dd04f7",
+  "sha": "bdcdba79aa6382609860f0a2a535aa5cfb424ba1",
+  "tree": "46940f47437c938cb036fa8c75e1655547f9f165",
   "status": "",
   "baseline": false,
   "locale": "tr-TR",
@@ -63,7 +63,7 @@
             "label": "TümüGerçek verilerDemo"
           },
           {
-            "width": 233.359375,
+            "width": 160.828125,
             "height": 47.75,
             "label": "Müdahale Operasyon Analizi"
           },
@@ -241,7 +241,7 @@
             "label": "TümüGerçek verilerDemo"
           },
           {
-            "width": 233.359375,
+            "width": 160.828125,
             "height": 47.75,
             "label": "Müdahale Operasyon Analizi"
           },
@@ -419,7 +419,7 @@
             "label": "TümüGerçek verilerDemo"
           },
           {
-            "width": 233.359375,
+            "width": 160.828125,
             "height": 47.75,
             "label": "Müdahale Operasyon Analizi"
           },
@@ -592,7 +592,7 @@
             "label": "TümüGerçek verilerDemo"
           },
           {
-            "width": 233.359375,
+            "width": 160.828125,
             "height": 47.75,
             "label": "Müdahale Operasyon Analizi"
           },
@@ -761,8 +761,8 @@
             "label": "TümüGerçek verilerDemo"
           },
           {
-            "width": 326,
-            "height": 141.5,
+            "width": 319.640625,
+            "height": 93.5,
             "label": "Müdahale Operasyon Analizi"
           },
           {
@@ -941,7 +941,7 @@
             "label": "TümüGerçek verilerDemo"
           },
           {
-            "width": 233.359375,
+            "width": 160.828125,
             "height": 47.75,
             "label": "Müdahale Operasyon Analizi"
           },
@@ -1121,7 +1121,7 @@
             "label": "TümüGerçek verilerDemo"
           },
           {
-            "width": 233.359375,
+            "width": 160.828125,
             "height": 47.75,
             "label": "Müdahale Operasyon Analizi"
           },
