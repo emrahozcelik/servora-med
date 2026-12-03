@@ -1,0 +1,21 @@
+# Core yetenek olgunluk matrisi
+
+**Gözlem:** 2026-12-03 · main `bf62b83`.
+**Statü:** Bağlayıcı olmayan bilgi/araştırma referansı. Uygulama, migration, aktivasyon veya production yetkisi vermez. Mevcut kabul edilmiş sözleşmeler geçerlidir.
+
+Analitik sınıflandırma; ikinci sektör veya production kanıtı değildir.
+
+| Kabiliyet | Olgunluk yorumu | Kanıt/sınır |
+| --- | --- | --- |
+| Kimlik, yetki, işlem güvenliği | Ortak mekanik | ARC-001/002, SEC-001 |
+| JobCard, atama, approval, audit | Mevcut medikal kapsamda kanıtlı | JOB-004…018 |
+| Planlama ve sorumluluk | Gelişen ortak mekanik | SCH-001, JOB-007/010/015 |
+| Modül registry | Mevcut iki anahtar | MOD-002…004 |
+| Müşteri ve ürün | Domain olgunlaşması | ARC-003, DOM-004 |
+| Satış ve teslim | Domain yeteneği | SALE-002; SALE-003 tasarım |
+| Rapor ve müdahale | Gelişen operasyon | REPORT-002, JOB-018 |
+| Depo, bakım, muhasebe | Gelecek modül tasarımı | #515–517 |
+| Portal, offline, rota, AI, SLA | Araştırma adayları | Ayrı gerçek ihtiyaç ve onay |
+| GL, generic workflow, global bus, fiziksel Core split | Erken/kapsam dışı | MOD-001, UI-002, AGENTS §13 |
+
+[Ayrıntılı katalog](../../product/module-catalog.md), [DECISIONS.md](https://github.com/emrahozcelik/servora-med/blob/bf62b835c6154182262f0cedec034133f6ab10df/DECISIONS.md).
