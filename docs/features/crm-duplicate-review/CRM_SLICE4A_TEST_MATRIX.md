@@ -18,7 +18,7 @@ Orijinal discovery'deki A01–A16 aşağıya değişmeden alındı. Teknik alt t
 | A07 | Existing Turkish name folding is reused. Contains-search results, wildcard matches and unsupported accent/abbreviation equivalence are not represented as exact identity matches. |
 | A08 | Shared phone/address/email and conflicting non-empty tax numbers remain visible with their limitations; they never trigger automatic mutation or a fabricated certainty percentage. |
 | A09 | Contact-only similarity, the same Staff assignee and missing primary/contact data do not prove Customer equality. Primary flags and completeness/submission rules stay unchanged. |
-| A10 | Approved status scope includes the intended inactive records; the UI states its actual coverage. The cross-class BUSINESS/DEMO half is retired by `DECISIONS.md` DATA-001 (one data universe, no data class). |
+| A10 | Approved status/data-class scope includes the intended inactive records and excludes cross-class BUSINESS/DEMO matching; the UI states its actual coverage. |
 | A11 | Confirming or dismissing a candidate writes only the review result, safe audit and receipt atomically, with actor/time/reason; all customer and operational records remain unchanged. |
 | A12 | Changes to either customer or relevant Contact membership, values, primary flags or versions invalidate stale evidence even when Customer.version is unchanged. |
 | A13 | Concurrent opposite decisions with the same review version have one winner. Exact-key retries replay one result; changed-intent key reuse conflicts without extra audit. |
@@ -66,7 +66,7 @@ Her test mümkün olduğunda gerçek Fastify HTTP + PostgreSQL sonucu ve before/
 | --- | --- |
 | SEC-01 | An unauthenticated actor receives the existing 401 behavior; STAFF receives 403 before a pair/review lookup, including guessed IDs, direct routes and replay attempts. |
 | SEC-02 | Foreign-organization, missing and out-of-scope pair sources produce indistinguishable 404 shapes; no count, name, Contact or operational data leaks. Invalid anchors retain the same 404 above the source cap; eligible anchors still receive explicit 422 on overflow. |
-| SEC-03 | Organization scanning includes prospect, active and inactive records. The DEMO-exclusion and cross-class parts are retired by `DECISIONS.md` DATA-001; the scan has no class predicate. |
+| SEC-03 | BUSINESS-only scanning includes prospect, active and inactive records, excludes DEMO and never creates cross-class pairs. |
 | SEC-04 | Every request rejects unknown fields, actor/org overrides, note/free-text, force flags, invalid UUIDs, invalid reason/outcome combinations and malformed/oversized cursors. |
 | SEC-05 | Existing tax normalization/CHECK/unique still rejects same-org normalized duplicates under concurrent creates, including inactive records, while NULL and other-org behavior remains unchanged. |
 | READ-01 | Every GET executes with one read-only repeatable snapshot and creates no review, event, audit, receipt or source business-row change; a mid-read source commit cannot mix snapshots. |
@@ -180,12 +180,12 @@ Gerçek Chrome + synthetic PG17/API/Vite üzerinde desktop ve 390px birlikte; so
 
 | Profile | Synthetic hacim / adversarial yapı | Beklenen ispat |
 | --- | --- | --- |
-| PERF-01 | 0, 1, 1k, 5k, 20k Customer; farklı durum/isim/telefon oranları | Source sınırı, lineer okuma, sabit query sayısı, doğru sıra |
+| PERF-01 | 0, 1, 1k, 5k, 20k BUSINESS; farklı durum/isim/telefon oranları | Source sınırı, lineer okuma, sabit query sayısı, doğru sıra |
 | PERF-02 | 20k aynı isim; ayrıca ortak telefon ve overlap grupları | 199.990.000 pair'i materialize etmeden ilk/ileri sayfa; bilinen total ve dedup |
 | PERF-03 | 32 pair batch, her ilgili Customer'da 200 Contact; uzun UTF-8 alanlar; 201'inci sentinel | Bounded memory/serialization, hiçbir silent truncate yok |
-| PERF-04 | ~~20k BUSINESS + 1m DEMO~~ `DECISIONS.md` DATA-001 ile kaldırıldı | Sınıf predicate'i ve partial index yok; DEMO kohortu kalmadı. Organizasyon scan'i `customers_organization_id_id_key` üzerinden yürür. |
+| PERF-04 | 20k BUSINESS + 1m DEMO | Partial index ile BUSINESS scope; DEMO eşleşme ve payload yok |
 | PERF-05 | Bir Customer'da 1m Contact | Ordered index + 201 sentinel; bütün grubu sort/transport etmeden açık overflow |
-| PERF-06 | 20.001 Customer | Açık CANDIDATE_SCAN_LIMIT; kısmi success ve “no duplicates” yok |
+| PERF-06 | 20.001 BUSINESS | Açık CANDIDATE_SCAN_LIMIT; kısmi success ve “no duplicates” yok |
 | PERF-07 | Tüm incelenen pair'ler current dismissed; attention çok sparse | Work budget, continuation, boş ara sayfa ve query sayısı korunur |
 | PERF-08 | 2 concurrent scan + third request, 10 manager clients, own command contention | Inflight/rate limits, bounded conflict, connection/memory leakage yok |
 

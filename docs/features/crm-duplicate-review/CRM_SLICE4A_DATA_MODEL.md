@@ -33,16 +33,15 @@ ReviewStatus, currentDecision, evidenceRevision, rule version, actor ve decision
 ## DM-3 — Source read indexes
 
 ```sql
--- 059 created customers_duplicate_business_scan_idx on (organization_id, id)
--- WHERE data_class = 'BUSINESS'. Migration 080 drops it (DATA-001 B-D5):
--- without the predicate it equals the existing unique
--- customers_organization_id_id_key, which now serves the scan.
+CREATE INDEX customers_duplicate_business_scan_idx
+  ON customers (organization_id, id)
+  WHERE data_class = 'BUSINESS';
 
 CREATE INDEX contacts_duplicate_membership_idx
   ON contacts (organization_id, customer_id, id);
 ```
 
-Tekil `customers_organization_id_id_key`, her satır kapsam içinde olduğundan sıralı organizasyon scan'ini artık kendisi karşılar. İkincisi her parent için ordered LIMIT+sentinel okumayı destekler. Mevcut Contact (org,customer) index'i, büyük bir Contact grubunda ID sıralaması için bütün grubun sort edilmesini önlediği varsayılamaz. Yeni index'ler isim/telefon eşleştirme index'i değildir; JavaScript canonicalizer'ı kopyalamaz.
+İlki çok sayıda DEMO kaydının BUSINESS scan planını bozmasını önler. İkincisi her parent için ordered LIMIT+sentinel okumayı destekler. Mevcut Contact (org,customer) index'i, büyük bir Contact grubunda ID sıralaması için bütün grubun sort edilmesini önlediği varsayılamaz. Yeni index'ler isim/telefon eşleştirme index'i değildir; JavaScript canonicalizer'ı kopyalamaz.
 
 Index kullanımını planner'a zorlayan GUC/hint konulmaz. EXPLAIN ANALYZE/BUFFERS ve test hacimleriyle plan doğrulanır; uygun index varken kötü plan seçilirse timeout ile sessizce “başarılı boş sonuç” dönülmez. Index adı/varlığı tek başına performance PASS değildir.
 
@@ -146,11 +145,11 @@ Customer pair ID'leri **tarihsel kimlik referansıdır; canlı Customer FK'si de
 - Review kaydını yeni Customer pristine-delete blocker'ına dönüştürmez.
 - Customer/Contact deletion'a cascade edip review history'sini yok etmez.
 - Mevcut silme/pasifleştirme kurallarını yeniden tasarlamaz.
-- Pair creation/command anında iki Customer'ın org/existence kontrolünü SD-6 kilitli servis protokolüne bırakır.
+- Pair creation/command anında iki Customer'ın org/BUSINESS/existence kontrolünü SD-6 kilitli servis protokolüne bırakır.
 
-İlgili Customer sonradan mevcut yetkili pristine-delete akışıyla silinirse review/event kalır. Register `sourceAvailability=UNAVAILABLE` döndürür; sadece tarihsel ID ve güvenli event alanları vardır. Full comparison/decision/reopen 404 olur. Artık org kapsamından çıkmış kaynaklar için de aynı unavailable şekli; kaynak alanları sızdırılmaz.
+İlgili Customer sonradan mevcut yetkili pristine-delete akışıyla silinirse review/event kalır. Register `sourceAvailability=UNAVAILABLE` döndürür; sadece tarihsel ID ve güvenli event alanları vardır. Full comparison/decision/reopen 404 olur. DEMO'ya çevrilmiş veya artık org kapsamından çıkmış kaynaklar için de aynı unavailable şekli; DEMO raw alanı sızdırılmaz.
 
-Böylece DB'nin bu tarihsel ID'ler için canlı Customer ownership FK'si sağladığı iddia edilmez. Bu tradeoff T2 olarak kabul edildi; geçmiş ID herhangi bir canlı Customer erişim yetkisi sağlamaz. Her current read/command org/existence'i yeniden doğrular. Yeni FK blocker'ı eklenmez.
+Böylece DB'nin bu tarihsel ID'ler için canlı Customer ownership FK'si sağladığı iddia edilmez. Bu tradeoff T2 olarak kabul edildi; geçmiş ID herhangi bir canlı Customer erişim yetkisi sağlamaz. Her current read/command org/BUSINESS/existence'i yeniden doğrular. Yeni FK blocker'ı eklenmez.
 
 History'nin UPDATE/DELETE endpoint/repository metodu yoktur; append-only mevcut DOM-005 tarzı uygulama sözleşmesidir. Fiziksel her-yetkili SQL immutability iddiası veya yeni trigger yok. Service, head'i en son committed seq ile birlikte ilerletir; keyfi manual history append'i desteklenen yol değildir.
 
@@ -208,19 +207,21 @@ Aşağıdaki parametre limitleri Design SD-3.3 sabitlerinden gelir; client limit
 SELECT id, name, phone, status
 FROM customers
 WHERE organization_id = $1
+  AND data_class = 'BUSINESS'
   AND status IN ('prospect', 'active', 'inactive')
   AND (
     $3::uuid IS NULL OR EXISTS (
       SELECT 1 FROM customers anchor
       WHERE anchor.organization_id = $1
         AND anchor.id = $3
+        AND anchor.data_class = 'BUSINESS'
     )
   )
 ORDER BY id
 LIMIT $2;
 ```
 
-`$2 = SOURCE_CUSTOMER_LIMIT + 1`. 20.001'inci satır-sentinel sonucu sadece overflow tespitinde kullanılır, normalize edilip kısmi başarılı listeye katılmaz. Global scope tam okunamıyorsa 422 CANDIDATE_SCAN_LIMIT; anchor filtresi cap'i kaldırmaz. Comparison/register global source scan yapmaz; iki ID veya bounded review head üzerinden çalışır. $3 optional anchor ID'dir; EXISTS uncorrelated org/id point probe'dur, bütün source satırlarını anchor'a filtrelemez. Anchor geçersizse gate false olur ve source sonucu boş gelir; non-null anchor + sıfır satır 404'tür. Böylece missing/foreign anchor cap üstünde de aynı 404, uygun anchor + 20.001 source ise 422 alır. Ek SELECT yoktur; EXPLAIN'de eligibility probe'unun bir kez/bounded çalıştığı doğrulanır. ILIKE, SQL lower/regexp veya customer self-JOIN yok.
+`$2 = SOURCE_CUSTOMER_LIMIT + 1`. 20.001'inci satır-sentinel sonucu sadece overflow tespitinde kullanılır, normalize edilip kısmi başarılı listeye katılmaz. Global scope tam okunamıyorsa 422 CANDIDATE_SCAN_LIMIT; anchor filtresi cap'i kaldırmaz. Comparison/register global source scan yapmaz; iki ID veya bounded review head üzerinden çalışır. $3 optional anchor ID'dir; EXISTS uncorrelated org/id point probe'dur, bütün source satırlarını anchor'a filtrelemez. Anchor geçersizse gate false olur ve source sonucu boş gelir; non-null anchor + sıfır satır 404'tür. Böylece missing/foreign/DEMO anchor cap üstünde de aynı 404, uygun anchor + 20.001 source ise 422 alır. Ek SELECT yoktur; EXPLAIN'de eligibility probe'unun bir kez/bounded çalıştığı doğrulanır. ILIKE, SQL lower/regexp veya customer self-JOIN yok.
 
 ### DM-6.2 — Bounded facts
 
@@ -232,6 +233,7 @@ SELECT id, name, customer_type, tax_number, phone, email, city, district,
        assigned_staff_user_id, status, version
 FROM customers
 WHERE organization_id = $1
+  AND data_class = 'BUSINESS'
   AND id = ANY($2::uuid[])
 ORDER BY id;
 ```
@@ -358,14 +360,14 @@ WHERE organization_id = $1 AND id = $2
 FOR SHARE NOWAIT;
 
 SELECT id, name, customer_type, tax_number, phone, email, city, district,
-       address, status, version
+       address, status, data_class, version
 FROM customers
 WHERE organization_id = $1 AND id = ANY($2::uuid[])
 ORDER BY id
 FOR UPDATE NOWAIT;
 ```
 
-İkinci sorgunun gerçek uygulaması DM-6.2 adres overflow guard'ını da kullanır. Lock'tan sonra org/existence check yapılır; kapsam dışı bir Customer'ın alanları response/log'a taşınmaz.
+İkinci sorgunun gerçek uygulaması DM-6.2 adres overflow guard'ını da kullanır. Lock'tan sonra BUSINESS check yapılır; başka data class'ın alanları response/log'a taşınmaz.
 
 Membership sorgusu parent lock'ları altında DM-6.3 ile iki parent için yapılır. Fazla üye yoksa bilinen bütün Contact ID'leri:
 

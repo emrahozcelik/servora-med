@@ -27,6 +27,16 @@ Historical NOT_RUN statements describe the original design checkpoint and are
 not current runtime test results; those statements and all technical decisions
 remain unchanged.
 
+**Superseded by `DECISIONS.md` DATA-001 slice B (2026-12-03).** The five portable
+documents keep their approved bytes, so they still describe the BUSINESS-only
+scope. Current behaviour differs in exactly these points: candidate, review and
+register scans have no `data_class = 'BUSINESS'` predicate (there are no data
+classes); the candidate response `scope` has no `dataClass` field;
+`customers_duplicate_source_idx` from migration 059 is dropped by
+`080_demo_data_retirement` and `customers_organization_id_id_key` serves the
+same lookup; the DEMO-exclusion rows of the test matrix (A10, SEC-03, PERF-04
+DEMO parts) are retired. Every other rule in those documents stands.
+
 ## Implemented boundary and release controls
 
 PR #379 merged PR1: management-only candidate/comparison GETs and virtual pending
