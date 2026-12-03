@@ -144,7 +144,7 @@ describe('standalone Sale create', () => {
     await submit();
 
     expect(productsApi.listProducts).toHaveBeenCalledWith({
-      status: 'active', q: 'implant', limit: 6, offset: 0, dataClass: 'BUSINESS',
+      status: 'active', q: 'implant', limit: 6, offset: 0,
     });
     expect(sale.createStandaloneSale).toHaveBeenCalledTimes(1);
     expect(sale.createStandaloneSale).toHaveBeenCalledWith({

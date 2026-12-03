@@ -679,11 +679,12 @@ describe('Follow-up create page', () => {
     // Selecting a product keeps the follow-up section structure unchanged.
     await addSelectedProduct(host);
     expect(host.querySelector('[data-selected-product-id="product-1"]')).not.toBeNull();
-    // Same BUSINESS-scoped loader as the normal delivery create: a DEMO product
-    // is concealed by the delivery write paths, so the picker must not offer one.
+    // Same active-catalog loader as the normal delivery create; the picker
+    // carries no data class any more.
     expect(products.listProducts).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'active', dataClass: 'BUSINESS' }),
+      expect.objectContaining({ status: 'active' }),
     );
+    for (const [filters] of products.listProducts.mock.calls) expect(filters).not.toHaveProperty('dataClass');
 
     change(host.querySelector('#follow-up-type') as HTMLSelectElement, 'GENERAL_TASK');
     expect(host.querySelector('[data-follow-up-delivery-items]')).toBeNull();

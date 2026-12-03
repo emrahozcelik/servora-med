@@ -8,10 +8,10 @@ import { SettingsTabs } from '../ui/antd/SettingsTabs';
 import type { CurrentUser } from '../services/api';
 import { paths } from '../paths';
 import {
-  INTERVENTION_DATA_SCOPE_LABELS,
-  interventionFilterHref, interventionFilterParams, interventionReturnTarget, readInterventionDataScope, readInterventionDateSelection,
-  syncInterventionReturn, type InterventionDataScope,
+  interventionFilterHref, interventionFilterParams, interventionReturnTarget, readInterventionDateSelection,
+  syncInterventionReturn,
 } from './intervention-filters';
+import { useInterventionUrlCleanup } from './useInterventionUrlCleanup';
 import { useInterventionQueue } from './useInterventionQueue';
 import { formatRecoveryInstant, formatScheduledSlotRange } from './assignment-transfer-helpers';
 import { INTERVENTION_FILTERS, type InterventionFilter, type InterventionItem } from './intervention-queue-api';
@@ -123,15 +123,15 @@ function InterventionCard({ item, returnState, onOpen }: {
   );
 }
 
-function InterventionActiveView({ user, returnKey, scope }: {
-  user: CurrentUser; returnKey: string; scope: InterventionDataScope;
+function InterventionActiveView({ user, returnKey }: {
+  user: CurrentUser; returnKey: string;
 }) {
   const restoration = useInterventionReturn(returnKey, 'active');
   const location = useLocation();
   const navigate = useNavigate();
   const params = new URLSearchParams(location.search);
   const filter = INTERVENTION_FILTERS.find(value => value === params.get('filter')) ?? restoration.pending?.filter ?? 'ALL';
-  const queue = useInterventionQueue(filter, scope);
+  const queue = useInterventionQueue(filter);
 
   function setFilter(value: InterventionFilter) {
     if (value === filter) return;
@@ -218,39 +218,38 @@ const VIEWS = [
 ];
 
 export function InterventionCenterPage({ user }: { user: CurrentUser }) {
+  useInterventionUrlCleanup();
   const location = useLocation();
   const params = new URLSearchParams(location.search);
   const requestedView = params.get('view');
   const view = VIEWS.find(item => item.key === requestedView)?.key ?? 'active';
-  const scope = readInterventionDataScope(params);
   const { range } = readInterventionDateSelection(params);
   const linkedReport = interventionReturnTarget(
-    syncInterventionReturn(location.state, paths.interventionReports, scope, range),
+    syncInterventionReturn(location.state, paths.interventionReports, range),
     paths.interventionReports,
   );
   const reportPath = linkedReport ? contextReturnHref(linkedReport)
-    : interventionFilterHref(paths.interventionReports, interventionFilterParams(scope, range));
+    : interventionFilterHref(paths.interventionReports, interventionFilterParams(range));
   const reportState = linkedReport ? null : buildContextState(location);
-  const returnKey = `servora.interventions.return:${user.organizationId}:${user.id}${scope === 'ALL' ? '' : `:${scope}`}`;
+  const returnKey = `servora.interventions.return:${user.organizationId}:${user.id}`;
   const panels = {
-    active: <InterventionActiveView key={returnKey} user={user} returnKey={returnKey} scope={scope} />,
-    tracking: <InterventionTrackingView key={returnKey} returnKey={returnKey} scope={scope} />,
-    history: <InterventionHistoryView key={returnKey} returnKey={returnKey} scope={scope} />,
+    active: <InterventionActiveView key={returnKey} user={user} returnKey={returnKey} />,
+    tracking: <InterventionTrackingView key={returnKey} returnKey={returnKey} />,
+    history: <InterventionHistoryView key={returnKey} returnKey={returnKey} />,
   };
   const tabs = VIEWS.map(item => {
     if (item.key === view) return { ...item, to: contextReturnHref(location), state: location.state };
-    const selection = interventionFilterParams(scope, range);
+    const selection = interventionFilterParams(range);
     if (item.key !== 'active') selection.set('view', item.key);
     return { ...item, to: interventionFilterHref(paths.interventions, selection), state: location.state };
   });
 
   return (
     <main className="workspace intervention-center">
-      <PageHeader fallbackTitle="Müdahale Merkezi" actions={<>
-        {scope !== 'ALL' && <span className="intervention-center-scope">Kapsam: {INTERVENTION_DATA_SCOPE_LABELS[scope]}</span>}
+      <PageHeader fallbackTitle="Müdahale Merkezi" actions={
         <Link className="secondary-button intervention-center-report-link" aria-label="Müdahale Operasyon Analizi"
           to={reportPath} state={reportState}>Operasyon Analizi</Link>
-      </>} />
+      } />
       <SettingsTabs items={tabs} activeKey={view} ariaLabel="Müdahale Merkezi görünümleri" panelId={PANEL_ID} scrollable />
       {VIEWS.map(({ key }) => (
         <div key={key} id={`${PANEL_ID}-${key}`} role="tabpanel"
