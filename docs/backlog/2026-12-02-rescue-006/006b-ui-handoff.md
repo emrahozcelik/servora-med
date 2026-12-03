@@ -34,3 +34,8 @@ The [006/B evidence](../../evidence/rescue-006b/README.md) records the
 AppShell matrix, shared scope and date navigation, cursor restart, and the
 canonical job return. Hosted checks and independent review belong to the
 implementation PR.
+
+The [pre-merge follow-up evidence](../../evidence/rescue-006b-followup/README.md)
+covers the approved single-row strips, bidirectional scope/date return and
+invalid-date fallback notice. It compares the same standard-phone fixture to
+the previous acceptance and records the exact runtime source.
