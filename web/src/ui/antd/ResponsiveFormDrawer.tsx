@@ -39,6 +39,16 @@ export function ResponsiveFormDrawer({
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
+  const mountedRef = useRef(true);
+  // The latest `open` prop. The focus effect's cleanup closure always sees
+  // `open === true`, so it reads this to tell a real close from a replay.
+  const openRef = useRef(open);
+  openRef.current = open;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -48,7 +58,14 @@ export function ResponsiveFormDrawer({
     closeRef.current?.focus();
     return () => {
       releaseScrollLock();
-      restoreFocus(returnFocusRef, openerRef.current);
+      // StrictMode replays effects on mount (setup → cleanup → setup). Restoring
+      // focus from that replay would pull it back out of an open drawer, so a
+      // replay is skipped (still mounted and still open); a real close or an
+      // unmount still returns focus.
+      queueMicrotask(() => {
+        if (openRef.current && mountedRef.current) return;
+        restoreFocus(returnFocusRef, openerRef.current);
+      });
     };
   }, [open, returnFocusRef]);
 
