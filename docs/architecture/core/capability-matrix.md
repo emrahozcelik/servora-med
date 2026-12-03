@@ -1,6 +1,6 @@
 # Core yetenek olgunluk matrisi
 
-**Gözlem:** 2026-12-03 · main `bf62b83`.
+**Gözlem:** 2026-12-03 · main `bf62b83`; durumlar main `005f62d` ile güncellendi.
 **Statü:** Bağlayıcı olmayan bilgi/araştırma referansı. Uygulama, migration, aktivasyon veya production yetkisi vermez. Mevcut kabul edilmiş sözleşmeler geçerlidir.
 
 Analitik sınıflandırma; ikinci sektör veya production kanıtı değildir.
@@ -12,7 +12,7 @@ Analitik sınıflandırma; ikinci sektör veya production kanıtı değildir.
 | Planlama ve sorumluluk | Gelişen ortak mekanik | SCH-001, JOB-007/010/015 |
 | Modül registry | Mevcut iki anahtar | MOD-002…004 |
 | Müşteri ve ürün | Domain olgunlaşması | ARC-003, DOM-004 |
-| Satış ve teslim | Domain yeteneği | SALE-002; SALE-003 tasarım |
+| Satış ve teslim | Domain yeteneği | SALE-002; SALE-003 kabul, SALE-003A temeli main'de |
 | Rapor ve müdahale | Gelişen operasyon | REPORT-002, JOB-018 |
 | Depo, bakım, muhasebe | Gelecek modül tasarımı | #515–517 |
 | Portal, offline, rota, AI, SLA | Araştırma adayları | Ayrı gerçek ihtiyaç ve onay |
