@@ -9,8 +9,9 @@ seçicisi (Tümü / Gerçek veriler / Demo) kaldırıldıktan sonra. Tek veri ev
 
 - Kaynak commit `8619cc647081bd97ee31ed28416349cf4ad21718`, ağaç
   `22ff7e3af52788b65dc262b413a72b6d14d87a09`; çalışma ağacı temizdi (`measurements.json` → `sha`, `tree`, `status`).
-- Kanıtı ekleyen commit ile eşdeğerlik:
-  `git diff 8619cc647081bd97ee31ed28416349cf4ad21718 HEAD -- web server .github ops` boş olmalıdır.
+- Eşdeğerlik: `git diff 8619cc647081bd97ee31ed28416349cf4ad21718 HEAD -- web server/src .github ops` boş olmalıdır.
+  Sonraki commit'ler yalnızca iki server testinin migration head sabitini (`/^080_/`) ve dokümanları değiştirdi;
+  render edilen ürün kodu aynıdır.
 - Runner: [`web/scripts/rescue-006b-operations-acceptance.mjs`](../../../web/scripts/rescue-006b-operations-acceptance.mjs)
   (RESCUE-006/B kabul runner'ı; bu slice kapsam seçici varsayımlarını kaldırdı ve eski
   `?dataScope=` bağlantısı ile cursor yeniden başlatma senaryosunu ekledi).
