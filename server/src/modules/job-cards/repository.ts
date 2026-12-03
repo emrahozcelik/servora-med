@@ -1,3 +1,4 @@
+import { isSalePairCommand, PAIR_OPERATION_KEYS } from './sale-pair-policy.js';
 import { assigneeAtInstantSql } from './assignment-history-sql.js';
 import {
   parseRecoveryEvidence,
@@ -193,8 +194,6 @@ export type LifecycleIntentClaim = {
 export type LifecycleIntentReservationInput = {
   jobCardId: string;
   ttlMs: number;
-  /** The other single/pair namespace of the same command on this anchor. */
-  alternateOperationKey?: string;
   /**
    * SALE-002 §4.6 (R19): participant cards reserved in the same transaction.
    * The whole lock set is locked FOR UPDATE in sorted id order before the
@@ -217,6 +216,16 @@ export type LifecycleIntentReservationInput = {
     reservedAt: Date,
   ) => Promise<void>;
 };
+
+/** Match the persisted operation key conventions without changing either namespace. */
+function alternateLifecycleOperationKey(claim: LifecycleIntentClaim, jobCardId: string): string | undefined {
+  if (!isSalePairCommand(claim.command)) return undefined;
+  const singleKey = `JOB_${claim.command}:${jobCardId}`;
+  const pairKey = `${PAIR_OPERATION_KEYS[claim.command]}:${jobCardId}`;
+  if (claim.operationKey === singleKey) return pairKey;
+  if (claim.operationKey === pairKey) return singleKey;
+  return undefined;
+}
 
 /**
  * SALE-002 §4.6: the deterministic participant operation key of a pair
@@ -5807,7 +5816,8 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
       const job = locked.get(input.jobCardId)!;
       // Both routes lock the anchor. An identity that appeared since planning
       // cannot acquire a second reservation under the other operation key.
-      if (input.alternateOperationKey !== undefined) {
+      const alternateOperationKey = alternateLifecycleOperationKey(claim, input.jobCardId);
+      if (alternateOperationKey !== undefined) {
         const other = await client.query(
           `SELECT 1 FROM job_card_lifecycle_intents
             WHERE organization_id=$1 AND user_id=$2 AND client_action_id=$3 AND operation_key=$4
@@ -5815,7 +5825,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
            SELECT 1 FROM processed_actions
             WHERE organization_id=$1 AND user_id=$2 AND client_action_id=$3 AND operation_key=$4
            LIMIT 1`,
-          [claim.organizationId, claim.userId, claim.clientActionId, input.alternateOperationKey],
+          [claim.organizationId, claim.userId, claim.clientActionId, alternateOperationKey],
         );
         if (other.rows.length > 0) throw clientActionReused();
       }

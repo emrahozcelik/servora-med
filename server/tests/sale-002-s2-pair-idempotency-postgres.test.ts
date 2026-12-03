@@ -409,6 +409,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-002 S2 pair idempotency', 
             const rejected = await competing;
             expect(rejected.statusCode, rejected.body).toBe(409);
             expect(rejected.json().code).toBe('CLIENT_ACTION_REUSED');
+            const replay = await app.inject({ method: 'POST', url, payload });
+            expect(replay.statusCode, replay.body).toBe(200);
+            expect(replay.json()).toEqual(winning.json());
             expect(await sideEffectCounts(f)).toEqual(beforeReplay);
             expect(await jobRow(f, f.visitId)).toEqual(visitBefore);
             expect(await jobRow(f, pair.sale.jobCardId)).toEqual(saleBefore);
@@ -420,6 +423,80 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-002 S2 pair idempotency', 
       });
     });
   });
+
+  it('blocks a delayed single submit after the same action reserves a pair', async () => {
+    await withSaleFixture(async (f) => {
+      const payload = {
+        clientActionId: 'eng-pre-delayed-single',
+        expectedVersion: await recordVisitResult(f, f.input.expectedSourceVersion, 'eng-pre-delayed-single-meeting'),
+        note: 'Ziyaret onaya hazır.',
+      };
+      const path = `/api/job-cards/${f.visitId}`;
+      const url = `${path}/submit-for-approval`;
+      const singleReservation = gatePoolStatements(f.pool, 'BEGIN ISOLATION LEVEL READ COMMITTED', { exact: true });
+      const pairFinalize = gatePoolStatements(f.pool, 'INSERT INTO processed_actions');
+      const singleService = new JobCardService(new PostgresJobCardRepository(singleReservation.pool), () => saleTime);
+      const pairService = new JobCardService(new PostgresJobCardRepository(pairFinalize.pool), () => saleTime);
+      await withApp({ ...f, service: singleService }, () => f.staff, async (singleApp) => {
+        const single = Promise.resolve(singleApp.inject({ method: 'POST', url, payload }));
+        try {
+          await waitFor(() => Promise.resolve(singleReservation.arrivalCount() > 0), 5_000, 'single reservation entry');
+          await withApp(f, () => f.staff, async (app) => {
+            const sale = await app.inject({
+              method: 'POST',
+              url: `${path}/sales?includeSaleCapability=true`,
+              payload: { ...f.input, expectedSourceVersion: payload.expectedVersion },
+            });
+            expect(sale.statusCode, sale.body).toBe(201);
+            const saleId = sale.json().jobCardId as string;
+            const saleVersion = sale.json().version as number;
+            await withApp({ ...f, service: pairService }, () => f.staff, async (pairApp) => {
+              const pairPayload = { ...payload, expectedSaleVersion: saleVersion };
+              const submitPair = () => Promise.resolve(pairApp.inject({ method: 'POST', url, payload: pairPayload }));
+              const pair = submitPair();
+              try {
+                await waitFor(() => Promise.resolve(pairFinalize.arrivalCount() > 0), 5_000, 'pair finalization entry');
+                const pending = await sideEffectCounts(f);
+                const visitBefore = await jobRow(f, f.visitId);
+                const saleBefore = await jobRow(f, saleId);
+                expect(await count(f,
+                  `SELECT count(*)::int AS n FROM job_card_lifecycle_intents
+                    WHERE client_action_id = $1 AND state = 'PENDING'`, [payload.clientActionId],
+                )).toBe(2);
+
+                singleReservation.release();
+                const rejected = await single;
+                expect(rejected.statusCode, rejected.body).toBe(409);
+                expect(rejected.json().code).toBe('CLIENT_ACTION_REUSED');
+                expect(await sideEffectCounts(f)).toEqual(pending);
+                expect(await jobRow(f, f.visitId)).toEqual(visitBefore);
+                expect(await jobRow(f, saleId)).toEqual(saleBefore);
+
+                pairFinalize.release();
+                const winner = await pair;
+                expect(winner.statusCode, winner.body).toBe(200);
+                expect(winner.json()).toMatchObject({ linkedSaleJobCardId: saleId, version: visitBefore.version + 1 });
+                expect(await jobRow(f, saleId)).toMatchObject({ version: saleBefore.version + 1, status: 'WAITING_APPROVAL' });
+                const settled = await sideEffectCounts(f);
+                expect(settled.intents).toBe(pending.intents);
+                expect(settled.receipts).toBe(pending.receipts + 1);
+                const replay = await submitPair();
+                expect(replay.statusCode, replay.body).toBe(200);
+                expect(replay.json()).toEqual(winner.json());
+                expect(await sideEffectCounts(f)).toEqual(settled);
+              } finally {
+                pairFinalize.release();
+                await Promise.allSettled([pair]);
+              }
+            });
+          });
+        } finally {
+          singleReservation.release();
+          await Promise.allSettled([single]);
+        }
+      });
+    });
+  }, 20_000);
 
   it('converges concurrent exact pair requests on one durable receipt', async () => {
     await withSaleFixture(async (f) => {

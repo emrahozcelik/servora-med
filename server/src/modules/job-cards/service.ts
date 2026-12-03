@@ -82,7 +82,6 @@ import {
   expectedSaleVersionRequired,
   isLivePairSource,
   isPairOwnedTogether,
-  isSalePairCommand,
   noCoordinatedPair,
   redirectsSaleCommand,
   salePairAssigneeConflict,
@@ -6655,7 +6654,7 @@ export class JobCardService {
     // retry can recover the receipt without making another provider call.
     const reserved = await this.repository.reserveLifecycleIntent<JobCardMutationReceipt>(
       singleClaim,
-      { jobCardId, ttlMs: this.intentTtlMs(), alternateOperationKey: pairKey,
+      { jobCardId, ttlMs: this.intentTtlMs(),
         preflight: async (tx, jobs, reservedAt) => this.assertLifecycleReservation(
           tx, actor, jobs.get(jobCardId)!, definition, reservedAt,
         ),
@@ -6726,7 +6725,6 @@ export class JobCardService {
       const reserved = await this.repository.reserveLifecycleIntent<JobCardMutationReceipt>(claim, {
         jobCardId,
         ttlMs: this.intentTtlMs(),
-        alternateOperationKey: paired ? singleClaim.operationKey : pairKey,
         ...(identity.participantId !== null && expectedSaleVersion !== undefined ? {
           additionalJobCardIds: [identity.participantId],
           expectedVersions: { [identity.participantId]: expectedSaleVersion },
@@ -6964,7 +6962,6 @@ export class JobCardService {
       claim,
       {
         jobCardId: visitId,
-        alternateOperationKey: `${definition.operationKey}:${visitId}`,
         // §4.6: both cards are locked (sorted) and reserved together.
         additionalJobCardIds: [saleId],
         expectedVersions: { [saleId]: plan.expectedSaleVersion },
