@@ -7,6 +7,12 @@ import {
   type RecoverySnapshot,
 } from './intervention-recovery-evidence.js';
 import { PostgresSaleReader, type SaleReadPort } from './sale-reader.js';
+import {
+  DELIVERY_CHAIN_READ_LIMIT,
+  selectLegacyLinkedDelivery,
+  type DeliveryContinuityAttempt,
+  type SaleDeliveryContinuitySnapshot,
+} from './delivery-continuity.js';
 import { PostgresSaleTransaction, selectSaleSubmission, type SaleTransaction, type SaleSubmissionSnapshot } from './sale-repository.js';
 import { FREQUENCY_ENGAGEMENT_KINDS, type CustomerVisitDuplicateInput, type CustomerVisitDuplicate } from './customer-schedule.js';
 import { canonicalScheduledDurationMs } from './job-card-duration.js';
@@ -25,6 +31,7 @@ import {
   type FollowUpCycleEndReason,
   type JobCard,
   type JobCardActivityEvent,
+  type JobCardActor,
   type JobCardAssignee,
   type JobCardBaseFilters,
   type JobCardBoard,
@@ -339,7 +346,19 @@ export type SaleDeliveryLinks = {
   linkedDelivery: { id: string; status: JobCardStatus; assignedTo: string } | null;
 };
 
-async function selectSaleDeliveryLinks(
+/**
+ * SALE-003.1B §5.1 (P3-01): the legacy job-detail reader is bounded too, but it
+ * must never fail because of that bound. One creation-ordered page of
+ * `DELIVERY_CHAIN_READ_LIMIT + 1` rows decides the path:
+ *
+ * - at most the limit: the shared pure selection over the loaded chain;
+ * - more rows: one bounded fallback that applies the same creation-order
+ *   priority in SQL, so a long chain still yields one delivery panel row.
+ *
+ * Exported for the repository unit tests: they assert the LIMIT parameter and
+ * the fallback statement against a stub executor.
+ */
+export async function selectSaleDeliveryLinks(
   executor: SqlExecutor,
   organizationId: string,
   jobCardId: string,
@@ -360,12 +379,43 @@ async function selectSaleDeliveryLinks(
     return row ? { ...none, deliverySourceSale: { id: row.id, assignedTo: row.assigned_to } } : none;
   }
   if (type === 'SALE') {
-    const result = await executor.query<{ id: string; status: JobCardStatus; assigned_to: string }>(
+    // SALE-003.1B §5.1: the linked delivery is the current attempt by chain
+    // order, not `rows[0]`. 071 still allows one row per sale; the ordering
+    // rule is already in place for the day slice C lifts that index.
+    const result = await executor.query<{
+      id: string; status: JobCardStatus; assigned_to: string; delivery_predecessor_id: string | null;
+    }>(
+      `SELECT id, status, assigned_to, delivery_predecessor_id FROM job_cards
+        WHERE organization_id = $1 AND delivery_source_sale_id = $2 AND type = 'PRODUCT_DELIVERY'
+        ORDER BY created_at, id
+        LIMIT $3`,
+      [organizationId, jobCardId, DELIVERY_CHAIN_READ_LIMIT + 1],
+    );
+    if (result.rows.length <= DELIVERY_CHAIN_READ_LIMIT) {
+      const current = selectLegacyLinkedDelivery(result.rows.map((row) => ({
+        id: row.id,
+        organizationId,
+        deliverySourceSaleId: jobCardId,
+        status: row.status,
+        deliveryPredecessorId: row.delivery_predecessor_id,
+        assignedTo: row.assigned_to,
+      })));
+      return current === null
+        ? none
+        : { ...none, linkedDelivery: { id: current.id, status: current.status, assignedTo: current.assignedTo } };
+    }
+    // Over the bound: one row, chosen with the same priority in creation order
+    // (newest live, else newest completed, else newest attempt).
+    const fallback = await executor.query<{ id: string; status: JobCardStatus; assigned_to: string }>(
       `SELECT id, status, assigned_to FROM job_cards
-        WHERE organization_id = $1 AND delivery_source_sale_id = $2 AND type = 'PRODUCT_DELIVERY'`,
+        WHERE organization_id = $1 AND delivery_source_sale_id = $2 AND type = 'PRODUCT_DELIVERY'
+        ORDER BY (status NOT IN ('COMPLETED', 'CANCELLED', 'INVALIDATED')) DESC,
+                 (status = 'COMPLETED') DESC,
+                 created_at DESC, id DESC
+        LIMIT 1`,
       [organizationId, jobCardId],
     );
-    const row = result.rows[0];
+    const row = fallback.rows[0];
     return row
       ? { ...none, linkedDelivery: { id: row.id, status: row.status, assignedTo: row.assigned_to } }
       : none;
@@ -1797,6 +1847,15 @@ export interface JobCardTransaction extends SubmissionReader {
 
 export interface JobCardRepository extends SubmissionReader {
   readonly saleReads?: SaleReadPort;
+  /**
+   * SALE-003.1B §5.2: the sale and all its linked delivery attempts in one
+   * statement (a consistent view), or `null` when the actor cannot read the
+   * sale. Optional so the in-memory test repositories stay minimal.
+   */
+  readSaleDeliveryContinuity?(
+    actor: JobCardActor,
+    saleId: string,
+  ): Promise<SaleDeliveryContinuitySnapshot | null>;
   getCurrentScheduleRevision(
     organizationId: string,
     jobCardId: string,
@@ -5722,6 +5781,89 @@ export class PostgresJobCardRepository
 implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyReportHistoryReadPort {
   readonly saleReads: SaleReadPort;
   constructor(private readonly pool: Pool) { this.saleReads = new PostgresSaleReader(pool); }
+
+  /**
+   * SALE-003.1B §5.2 (P2-06): the sale row, every linked attempt and each
+   * attempt's delivered item times are read by ONE statement, so the version,
+   * the chain and the evidence class can never come from different snapshots.
+   * The sale access rule is enforced in the same WHERE clause: management read
+   * any sale of the organization, STAFF only their own assignment, otherwise
+   * the read is indistinguishable from a missing sale (`null` → 404).
+   *
+   * P3-01: the technical read bound is applied in SQL. The attempt subquery
+   * orders by creation and takes `DELIVERY_CHAIN_READ_LIMIT + 1` rows, so at
+   * most one row over the bound — and only its items — is ever read; the
+   * service turns that extra row into `DELIVERY_CHAIN_LIMIT`.
+   */
+  async readSaleDeliveryContinuity(
+    actor: JobCardActor,
+    saleId: string,
+  ): Promise<SaleDeliveryContinuitySnapshot | null> {
+    type AttemptRow = Omit<DeliveryContinuityAttempt, 'scheduledAt' | 'startedAt' | 'items'> & {
+      scheduledAt: string | null;
+      startedAt: string | null;
+      items: { deliveredAt: string | null }[];
+    };
+    const result = await this.pool.query<{
+      id: string; organizationId: string; status: JobCardStatus; version: number; attempts: AttemptRow[];
+    }>(
+      `SELECT sale.id, sale.organization_id AS "organizationId", sale.status, sale.version,
+        COALESCE((
+          SELECT jsonb_agg(jsonb_build_object(
+            'id', d.id,
+            'organizationId', d.organization_id,
+            'deliverySourceSaleId', d.delivery_source_sale_id,
+            'deliveryPredecessorId', d.delivery_predecessor_id,
+            'status', d.status,
+            'version', d.version,
+            'assignedTo', d.assigned_to,
+            'scheduledAt', d.scheduled_at,
+            'cancelReason', d.cancel_reason,
+            'startedAt', d.started_at,
+            'deliveryEvidence', d.delivery_evidence,
+            'items', COALESCE((
+              SELECT jsonb_agg(jsonb_build_object('deliveredAt', i.delivered_at) ORDER BY i.sort_order, i.id)
+                FROM job_card_delivery_items i
+               WHERE i.organization_id = d.organization_id AND i.job_card_id = d.id), '[]'::jsonb)
+          ) ORDER BY d.created_at, d.id)
+          FROM (
+            SELECT d.id, d.organization_id, d.delivery_source_sale_id, d.delivery_predecessor_id,
+                   d.status, d.version, d.assigned_to, d.scheduled_at, d.cancel_reason, d.started_at,
+                   d.delivery_evidence, d.created_at
+              FROM job_cards d
+             WHERE d.organization_id = sale.organization_id
+               AND d.delivery_source_sale_id = sale.id
+               AND d.type = 'PRODUCT_DELIVERY'
+             ORDER BY d.created_at, d.id
+             LIMIT $4
+          ) d
+        ), '[]'::jsonb) AS attempts
+       FROM job_cards sale
+       WHERE sale.organization_id = $1 AND sale.id = $2 AND sale.type = 'SALE'
+         AND ($3::uuid IS NULL OR sale.assigned_to = $3)`,
+      [actor.organizationId, saleId, actor.role === 'STAFF' ? actor.id : null,
+        DELIVERY_CHAIN_READ_LIMIT + 1],
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    return {
+      sale: {
+        id: row.id,
+        organizationId: row.organizationId,
+        status: row.status,
+        version: Number(row.version),
+      },
+      attempts: row.attempts.map((attempt) => ({
+        ...attempt,
+        version: Number(attempt.version),
+        scheduledAt: attempt.scheduledAt === null ? null : new Date(attempt.scheduledAt),
+        startedAt: attempt.startedAt === null ? null : new Date(attempt.startedAt),
+        items: attempt.items.map((item) => ({
+          deliveredAt: item.deliveredAt === null ? null : new Date(item.deliveredAt),
+        })),
+      })),
+    };
+  }
 
   getSubmissionSale(organizationId: string, jobCardId: string) {
     return selectSaleSubmission(this.pool, organizationId, jobCardId);
