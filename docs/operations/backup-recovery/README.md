@@ -20,8 +20,9 @@ implementation roadmap. BR0 changed documentation only: no backup engine,
 no migrations, no API endpoints, no UI, and no Cloudflare resources were
 added or configured.
 
-For the BR5 restart, see the [historical evidence and migration reconciliation](br5-recovery-history.md)
-and the [BR5-R0–R7 roadmap and release gates](br5-recovery-roadmap.md).
+For the BR5 restart, see the [historical evidence and migration reconciliation](br5-recovery-history.md),
+the [BR5-R0–R7 roadmap and release gates](br5-recovery-roadmap.md), and the
+[R5 external alert target architecture and research](br5-external-alert-research.md).
 
 ## Implementation status
 
@@ -200,7 +201,9 @@ separate authorized gate):
   lease heartbeats, bounded three-attempt same-phase retry, DST-aware IANA
   scheduling, current-local-day catch-up, and durable slot dedupe are
   implemented in `modules/backup/worker.ts`, `scheduler.ts`, `retry.ts`, and
-  `pipeline.ts`.
+  `pipeline.ts`. The last consumed local date is a high-water mark. After a
+  clock rollback or a schedule timezone change, the worker waits until the
+  due local date advances beyond that mark before enqueuing again.
 - The pipeline composes BR2 → BR3 → BR4. Only remote verification followed by
   cleanup may call `completeRun()` and produce `SUCCESS`; cleanup failure is a
   verified `SUCCESS` with `warning_code = CLEANUP_FAILED`. Terminal workspace
