@@ -7802,33 +7802,47 @@ export type LinkedDeliveryEvidenceRow = {
   readonly status: JobCardStatus;
   readonly startedAt: Date | null;
   readonly staffCompletedAt: Date | null;
+  readonly deliveryPredecessorId: string | null;
   readonly deliveryEvidence: DeliveryEvidence | null;
+  readonly deliveryEvidenceSource: DeliveryEvidenceSource | null;
   readonly items: readonly DeliveryEvidenceHistoryItem[];
   readonly activities: readonly DeliveryEvidenceHistoryActivity[];
 };
 
-export async function loadLinkedDeliveryEvidence(db: Pool): Promise<LinkedDeliveryEvidenceRow[]> {
+/** The query surface shared by the pool and a checked-out transaction client. */
+type LinkedDeliveryEvidenceQueryable = Pick<Pool, 'query'> | Pick<PoolClient, 'query'>;
+
+/**
+ * Every linked delivery's own history, marked or not: a marked card is
+ * compared against the derivation, so it needs the same history as a null one.
+ *
+ * The caller owns the transaction. Passing one client gives every statement the
+ * same snapshot (dry run) or the same locks (apply).
+ */
+export async function loadLinkedDeliveryEvidence(
+  db: LinkedDeliveryEvidenceQueryable,
+): Promise<LinkedDeliveryEvidenceRow[]> {
   const cards = await db.query<{
     id: string; organization_id: string; delivery_source_sale_id: string;
     status: JobCardStatus; started_at: Date | null; staff_completed_at: Date | null;
-    delivery_evidence: DeliveryEvidence | null;
+    delivery_predecessor_id: string | null; delivery_evidence: DeliveryEvidence | null;
+    delivery_evidence_source: DeliveryEvidenceSource | null;
   }>(
     `SELECT j.id, j.organization_id, j.delivery_source_sale_id, j.status,
-            j.started_at, j.staff_completed_at, j.delivery_evidence
+            j.started_at, j.staff_completed_at, j.delivery_predecessor_id,
+            j.delivery_evidence, j.delivery_evidence_source
        FROM job_cards j
       WHERE j.type = 'PRODUCT_DELIVERY' AND j.delivery_source_sale_id IS NOT NULL
       ORDER BY j.organization_id, j.delivery_source_sale_id, j.created_at, j.id`,
   );
   if (cards.rows.length === 0) return [];
 
-  // Only unmarked cards need their history read; a marked card is final.
   const items = await db.query<{ job_card_id: string; id: string; delivered_at: Date | null }>(
     `SELECT i.job_card_id, i.id, i.delivered_at
        FROM job_card_delivery_items i
        JOIN job_cards j
          ON j.organization_id = i.organization_id AND j.id = i.job_card_id
       WHERE j.type = 'PRODUCT_DELIVERY' AND j.delivery_source_sale_id IS NOT NULL
-        AND j.delivery_evidence IS NULL
       ORDER BY i.job_card_id, i.sort_order, i.created_at, i.id`,
   );
   const activities = await db.query<{
@@ -7840,7 +7854,6 @@ export async function loadLinkedDeliveryEvidence(db: Pool): Promise<LinkedDelive
        JOIN job_cards j
          ON j.organization_id = a.organization_id AND j.id = a.job_card_id
       WHERE j.type = 'PRODUCT_DELIVERY' AND j.delivery_source_sale_id IS NOT NULL
-        AND j.delivery_evidence IS NULL
         AND a.event_type IN ('DELIVERY_ITEM_ADDED', 'DELIVERY_ITEM_UPDATED',
                              'DELIVERY_ITEM_REMOVED', 'JOB_SUBMITTED_FOR_APPROVAL')
       ORDER BY a.job_card_id, a.created_at, a.id`,
@@ -7869,7 +7882,9 @@ export async function loadLinkedDeliveryEvidence(db: Pool): Promise<LinkedDelive
     status: row.status,
     startedAt: row.started_at,
     staffCompletedAt: row.staff_completed_at,
+    deliveryPredecessorId: row.delivery_predecessor_id,
     deliveryEvidence: row.delivery_evidence,
+    deliveryEvidenceSource: row.delivery_evidence_source,
     items: itemsByCard.get(row.id) ?? [],
     activities: activitiesByCard.get(row.id) ?? [],
   }));

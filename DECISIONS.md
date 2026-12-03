@@ -4432,7 +4432,18 @@ The product formerly called Servora-Med is named **OPNEX**.
    (dry run by default, `--apply` fills NULL markers, fails closed when a sale has more than one linked
    delivery). It reads item rows and item/submission activity, including `old_value.deliveredAt`;
    `INVALIDATED` alone is not evidence. An unknown source time stays NULL; the run time is only
-   `recorded_at`.
+   `recorded_at`. History it cannot verify (invalid delivery time, update or add without the
+   matching item trail, mismatched item ids) is `UNVERIFIABLE`, never "no evidence".
+6. The job checks every sale-linked delivery, marked or not, from one consistent view: a dry run
+   reads in a single read-only snapshot; `--apply` locks all linked delivery cards in id order before
+   reading their history. It never changes an existing marker. A stored `DECLARED` marker without
+   supporting history is a blocking conflict; a stored `UNVERIFIABLE` marker whose history now proves
+   delivery is reported as strengthened and does not block, because both classes block a new attempt.
+   Chain integrity (predecessor in the same sale, terminal and replaceable, one root, no fork, no
+   cycle) is validated by the shared pure function slice C reuses; until slice C any predecessor link
+   is invalid. Preflight, chain or conflict errors write nothing and exit non-zero. The summary's
+   `activationReady` is true only with zero preflight, chain and conflict errors and zero pending
+   NULL markers.
 5. A NULL marker on an unlinked delivery created before this slice means "not evaluated", never
    "no evidence". Later Warehouse/Stock work must not read it as proof that nothing was delivered.
 

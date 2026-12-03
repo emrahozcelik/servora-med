@@ -23,11 +23,17 @@ const verifyDist = fileURLToPath(new URL('../dist/db/verify-sale-delivery-eviden
 type Summary = {
   mode: 'dry-run' | 'apply';
   inspected: number;
+  alreadyMarked: number;
+  consistent: number;
+  conflicts: number;
+  strengthened: number;
+  pending: number;
   derived: number;
   unverifiable: number;
   untouched: number;
-  alreadyMarked: number;
   preflightErrors: number;
+  chainErrors: number;
+  activationReady: boolean;
   ranAt: string;
   releaseSha: string;
 };
@@ -255,7 +261,8 @@ describe.skipIf(!databaseUrl)('SALE-003.1A verification job', () => {
       await insertActivity(pool, seed, invalidated, 'DELIVERY_ITEM_ADDED',
         null, { itemId: invalidatedItem, deliveredAt: null }, T1);
 
-      // Already marked: never re-evaluated and never rewritten.
+      // Already marked and supported by its own history: consistent, never
+      // re-evaluated and never rewritten.
       const marked = await insertDelivery(pool, seed, {
         saleId: await insertSale(pool, seed),
         evidence: {
@@ -263,6 +270,9 @@ describe.skipIf(!databaseUrl)('SALE-003.1A verification job', () => {
           occurredAt: T1, recordedAt: T2,
         },
       });
+      const markedItem = await insertItem(pool, seed, marked, T1);
+      await insertActivity(pool, seed, marked, 'DELIVERY_ITEM_ADDED',
+        null, { itemId: markedItem, deliveredAt: T1.toISOString() }, T1);
 
       // Unlinked deliveries are not part of this job at all.
       const unlinked = (await pool.query<{ id: string }>(
@@ -279,11 +289,17 @@ describe.skipIf(!databaseUrl)('SALE-003.1A verification job', () => {
       expect(run.summary).toMatchObject({
         mode: 'dry-run',
         inspected: 5,
+        alreadyMarked: 1,
+        consistent: 1,
+        conflicts: 0,
+        strengthened: 0,
+        pending: 3,
         derived: 2,
         unverifiable: 1,
         untouched: 1,
-        alreadyMarked: 1,
         preflightErrors: 0,
+        chainErrors: 0,
+        activationReady: false,
         releaseSha: 'sale003a-test-sha',
       });
       expect(Number.isNaN(new Date(run.summary!.ranAt).valueOf())).toBe(false);
@@ -333,6 +349,8 @@ describe.skipIf(!databaseUrl)('SALE-003.1A verification job', () => {
       expect(applied.summary).toMatchObject({
         mode: 'apply', inspected: 3, derived: 2, unverifiable: 1,
         untouched: 0, alreadyMarked: 0, preflightErrors: 0,
+        pending: 3, conflicts: 0, strengthened: 0, chainErrors: 0,
+        activationReady: false,
       });
 
       const recordedAt = new Date(applied.summary!.ranAt);
@@ -363,10 +381,21 @@ describe.skipIf(!databaseUrl)('SALE-003.1A verification job', () => {
       expect(second.summary).toMatchObject({
         mode: 'apply', inspected: 3, derived: 0, unverifiable: 0,
         untouched: 0, alreadyMarked: 3, preflightErrors: 0,
+        consistent: 3, conflicts: 0, strengthened: 0, pending: 0,
+        chainErrors: 0, activationReady: true,
       });
       expect(await Promise.all(
         [declaredNullTime, declaredWithTime, unverifiable].map((id) => evidenceRow(pool, id)),
       )).toEqual(first);
+
+      // The activation gate is a dry run against the settled data.
+      const settled = runVerify(schema);
+      expect(settled.exitCode).toBe(0);
+      expect(settled.summary).toMatchObject({
+        mode: 'dry-run', inspected: 3, alreadyMarked: 3, consistent: 3,
+        conflicts: 0, strengthened: 0, pending: 0, derived: 0, unverifiable: 0,
+        untouched: 0, preflightErrors: 0, chainErrors: 0, activationReady: true,
+      });
     });
   });
 
@@ -420,14 +449,193 @@ describe.skipIf(!databaseUrl)('SALE-003.1A verification job', () => {
       const run = runVerify(schema, ['--apply']);
       expect(run.exitCode).toBe(1);
       expect(run.stderr).toContain('SALE_DELIVERY_EVIDENCE_MULTIPLE_LINKED_DELIVERIES');
+      expect(run.stderr).toContain('SALE_DELIVERY_EVIDENCE_CHAIN_INVALID');
       expect(run.stderr).toContain(saleId);
       expect(run.summary).toMatchObject({
         mode: 'apply', inspected: 2, derived: 0, unverifiable: 0,
         untouched: 0, alreadyMarked: 0, preflightErrors: 1,
+        conflicts: 0, activationReady: false,
       });
+      expect(run.summary!.chainErrors).toBeGreaterThan(0);
 
       expect(await evidenceRow(pool, root)).toMatchObject({ delivery_evidence: null });
       expect(await evidenceRow(pool, successor)).toMatchObject({ delivery_evidence: null });
+    });
+  });
+
+  it('counts a live-marked consistent card as consistent and leaves it untouched', async () => {
+    await withIntentSchema(databaseUrl, async (pool, schema) => {
+      const seed = await seedOrganization(pool);
+      const delivery = await insertDelivery(pool, seed, {
+        saleId: await insertSale(pool, seed),
+        evidence: {
+          evidence: 'DECLARED', source: 'ITEM_DELIVERED', occurredAt: T1, recordedAt: T2,
+        },
+      });
+      const itemId = await insertItem(pool, seed, delivery, T1);
+      await insertActivity(pool, seed, delivery, 'DELIVERY_ITEM_ADDED',
+        null, { itemId, deliveredAt: T1.toISOString() }, T1);
+
+      const before = await evidenceRow(pool, delivery);
+      const run = runVerify(schema);
+      expect(run.exitCode).toBe(0);
+      expect(run.stderr).toBe('');
+      expect(run.summary).toMatchObject({
+        mode: 'dry-run', inspected: 1, alreadyMarked: 1, consistent: 1,
+        conflicts: 0, strengthened: 0, pending: 0, derived: 0, unverifiable: 0,
+        untouched: 0, preflightErrors: 0, chainErrors: 0, activationReady: true,
+      });
+      expect(await evidenceRow(pool, delivery)).toEqual(before);
+    });
+  });
+
+  it('fails closed on a stored DECLARED marker with no supporting history', async () => {
+    await withIntentSchema(databaseUrl, async (pool, schema) => {
+      const seed = await seedOrganization(pool);
+      // Direct SQL: a marker the live commands could not have written from this
+      // empty history. It must block the run, not be silently rewritten.
+      const unsupported = await insertDelivery(pool, seed, {
+        saleId: await insertSale(pool, seed),
+        evidence: {
+          evidence: 'DECLARED', source: 'ITEM_DELIVERED', occurredAt: T1, recordedAt: T2,
+        },
+      });
+      const derivable = await insertDelivery(pool, seed, {
+        saleId: await insertSale(pool, seed),
+      });
+      const itemId = await insertItem(pool, seed, derivable, T1);
+      await insertActivity(pool, seed, derivable, 'DELIVERY_ITEM_ADDED',
+        null, { itemId, deliveredAt: T1.toISOString() }, T1);
+
+      const run = runVerify(schema, ['--apply']);
+      expect(run.exitCode).toBe(1);
+      expect(run.stderr).toContain('SALE_DELIVERY_EVIDENCE_CONFLICT');
+      expect(run.stderr).toContain(unsupported);
+      expect(run.summary).toMatchObject({
+        mode: 'apply', inspected: 2, alreadyMarked: 1, consistent: 0,
+        conflicts: 1, strengthened: 0, pending: 1, derived: 0, unverifiable: 0,
+        preflightErrors: 0, chainErrors: 0, activationReady: false,
+      });
+
+      expect(await evidenceRow(pool, derivable)).toEqual({
+        delivery_evidence: null,
+        delivery_evidence_source: null,
+        delivery_evidence_occurred_at: null,
+        delivery_evidence_recorded_at: null,
+      });
+      expect(await evidenceRow(pool, unsupported)).toMatchObject({
+        delivery_evidence: 'DECLARED', delivery_evidence_source: 'ITEM_DELIVERED',
+      });
+    });
+  });
+
+  it('reports a strengthened marker without blocking the run', async () => {
+    await withIntentSchema(databaseUrl, async (pool, schema) => {
+      const seed = await seedOrganization(pool);
+      // A rollback-window marker: UNVERIFIABLE was the best available answer,
+      // but the card's own history proves the delivery. Both classes block a
+      // new attempt, so this is reported, not treated as a conflict.
+      const delivery = await insertDelivery(pool, seed, {
+        saleId: await insertSale(pool, seed),
+        evidence: {
+          evidence: 'UNVERIFIABLE', source: 'LEGACY_UNVERIFIABLE',
+          occurredAt: null, recordedAt: T2,
+        },
+      });
+      const itemId = await insertItem(pool, seed, delivery, T1);
+      await insertActivity(pool, seed, delivery, 'DELIVERY_ITEM_ADDED',
+        null, { itemId, deliveredAt: T1.toISOString() }, T1);
+
+      const before = await evidenceRow(pool, delivery);
+      const run = runVerify(schema, ['--apply']);
+      expect(run.exitCode).toBe(0);
+      expect(run.stderr).toBe('');
+      expect(run.summary).toMatchObject({
+        mode: 'apply', inspected: 1, alreadyMarked: 1, consistent: 0,
+        conflicts: 0, strengthened: 1, pending: 0, derived: 0, unverifiable: 0,
+        preflightErrors: 0, chainErrors: 0, activationReady: true,
+      });
+      expect(await evidenceRow(pool, delivery)).toEqual(before);
+    });
+  });
+
+  it('fails closed when a linked delivery points at another sale', async () => {
+    await withIntentSchema(databaseUrl, async (pool, schema) => {
+      const seed = await seedOrganization(pool);
+      const firstSale = await insertSale(pool, seed);
+      const secondSale = await insertSale(pool, seed);
+      const root = await insertDelivery(pool, seed, { saleId: firstSale });
+      const crossSale = await insertDelivery(pool, seed, {
+        saleId: secondSale, predecessorId: root,
+      });
+      const rootItem = await insertItem(pool, seed, root, T1);
+      await insertActivity(pool, seed, root, 'DELIVERY_ITEM_ADDED',
+        null, { itemId: rootItem, deliveredAt: T1.toISOString() }, T1);
+      const crossItem = await insertItem(pool, seed, crossSale, T1);
+      await insertActivity(pool, seed, crossSale, 'DELIVERY_ITEM_ADDED',
+        null, { itemId: crossItem, deliveredAt: T1.toISOString() }, T1);
+
+      const run = runVerify(schema, ['--apply']);
+      expect(run.exitCode).toBe(1);
+      expect(run.stderr).toContain('SALE_DELIVERY_EVIDENCE_CHAIN_INVALID');
+      expect(run.stderr).toContain('PREDECESSOR_OTHER_SALE');
+      expect(run.stderr).toContain('PREDECESSOR_BEFORE_SLICE_C');
+      expect(run.summary).toMatchObject({
+        mode: 'apply', inspected: 2, alreadyMarked: 0, pending: 2,
+        derived: 0, unverifiable: 0, preflightErrors: 0, activationReady: false,
+      });
+      expect(run.summary!.chainErrors).toBeGreaterThan(0);
+
+      expect(await evidenceRow(pool, root)).toMatchObject({ delivery_evidence: null });
+      expect(await evidenceRow(pool, crossSale)).toMatchObject({ delivery_evidence: null });
+    });
+  });
+
+  it('apply writes only NULL markers and leaves existing markers byte-identical', async () => {
+    await withIntentSchema(databaseUrl, async (pool, schema) => {
+      const seed = await seedOrganization(pool);
+      const marked = await insertDelivery(pool, seed, {
+        saleId: await insertSale(pool, seed),
+        evidence: {
+          evidence: 'DECLARED', source: 'SUBMITTED', occurredAt: T1, recordedAt: T2,
+        },
+      });
+      const markedItem = await insertItem(pool, seed, marked, T1);
+      await insertActivity(pool, seed, marked, 'DELIVERY_ITEM_ADDED',
+        null, { itemId: markedItem, deliveredAt: T1.toISOString() }, T1);
+
+      const empty = await insertDelivery(pool, seed, {
+        saleId: await insertSale(pool, seed),
+      });
+      const emptyItem = await insertItem(pool, seed, empty, T1);
+      await insertActivity(pool, seed, empty, 'DELIVERY_ITEM_ADDED',
+        null, { itemId: emptyItem, deliveredAt: T1.toISOString() }, T1);
+
+      const markedBefore = (await pool.query<{ row: unknown }>(
+        `SELECT to_jsonb(j) AS row FROM job_cards j WHERE j.id = $1`, [marked],
+      )).rows[0]!.row;
+
+      const run = runVerify(schema, ['--apply']);
+      expect(run.exitCode).toBe(0);
+      expect(run.summary).toMatchObject({
+        mode: 'apply', inspected: 2, alreadyMarked: 1, consistent: 1,
+        pending: 1, derived: 1, unverifiable: 0, conflicts: 0,
+        preflightErrors: 0, chainErrors: 0,
+        // pending counts the markers written by this run, so the gate only
+        // reads true on the following dry run.
+        activationReady: false,
+      });
+
+      const markedAfter = (await pool.query<{ row: unknown }>(
+        `SELECT to_jsonb(j) AS row FROM job_cards j WHERE j.id = $1`, [marked],
+      )).rows[0]!.row;
+      expect(markedAfter).toEqual(markedBefore);
+      expect(await evidenceRow(pool, empty)).toEqual({
+        delivery_evidence: 'DECLARED',
+        delivery_evidence_source: 'LEGACY_DERIVED',
+        delivery_evidence_occurred_at: T1,
+        delivery_evidence_recorded_at: new Date(run.summary!.ranAt),
+      });
     });
   });
 

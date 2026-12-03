@@ -131,33 +131,22 @@ describe.skipIf(!databaseUrl)('PostgreSQL backup and restore acceptance', () => 
         )).rows[0]!;
 
         // SALE-003.1A (078): the dump/restore must carry the four
-        // delivery_evidence columns and the predecessor link. Direct SQL is
-        // deliberate: the verification job, not a live command, writes these
-        // values. Two sales are used because 071's unconditional
-        // one-delivery-per-sale index still forbids a same-sale second card in
-        // slice A; the successor is the row that carries all five values.
+        // delivery_evidence columns. Direct SQL is deliberate: the verification
+        // job, not a live command, writes these values. The fixture stays valid
+        // slice-A data: 071's unconditional one-delivery-per-sale index is still
+        // in force, so there is one linked delivery per sale and no predecessor.
+        // Multi-attempt chains and invalid-chain detection belong to slice C and
+        // the verification-job test respectively.
         const customer = (await sourcePool.query<{ id: string }>(
           `INSERT INTO customers (organization_id, name, customer_type, status)
            VALUES ($1, 'Backup Klinik', 'clinic', 'active') RETURNING id`,
           [org.id],
         )).rows[0]!;
-        const saleIds: string[] = [];
-        for (const title of ['Backup sale A', 'Backup sale B']) {
-          saleIds.push((await sourcePool.query<{ id: string }>(
-            `INSERT INTO job_cards
-               (organization_id, type, status, title, assigned_to, created_by, customer_id)
-             VALUES ($1, 'SALE', 'NEW', $2, $3, $3, $4) RETURNING id`,
-            [org.id, title, fixtureUser.id, customer.id],
-          )).rows[0]!.id);
-        }
-        const predecessorId = (await sourcePool.query<{ id: string }>(
+        const saleId = (await sourcePool.query<{ id: string }>(
           `INSERT INTO job_cards
-             (organization_id, type, status, title, assigned_to, created_by,
-              delivery_source_sale_id, started_at)
-           VALUES ($1, 'PRODUCT_DELIVERY', 'IN_PROGRESS', 'Backup delivery root',
-                   $2, $2, $3, '2026-01-05T07:00:00.000Z')
-           RETURNING id`,
-          [org.id, fixtureUser.id, saleIds[0]!],
+             (organization_id, type, status, title, assigned_to, created_by, customer_id)
+           VALUES ($1, 'SALE', 'NEW', 'Backup sale', $2, $2, $3) RETURNING id`,
+          [org.id, fixtureUser.id, customer.id],
         )).rows[0]!.id;
         const evidenceDeliveryId = (await sourcePool.query<{ id: string }>(
           `INSERT INTO job_cards
@@ -165,12 +154,12 @@ describe.skipIf(!databaseUrl)('PostgreSQL backup and restore acceptance', () => 
               delivery_source_sale_id, delivery_predecessor_id, started_at,
               delivery_evidence, delivery_evidence_source,
               delivery_evidence_occurred_at, delivery_evidence_recorded_at)
-           VALUES ($1, 'PRODUCT_DELIVERY', 'IN_PROGRESS', 'Backup delivery successor',
-                   $2, $2, $3, $4, '2026-01-05T07:00:00.000Z',
-                   'DECLARED', 'ITEM_DELIVERED',
+           VALUES ($1, 'PRODUCT_DELIVERY', 'IN_PROGRESS', 'Backup delivery',
+                   $2, $2, $3, NULL, '2026-01-05T07:00:00.000Z',
+                   'DECLARED', 'LEGACY_DERIVED',
                    '2026-01-05T08:00:00.000Z', '2026-01-06T08:00:00.000Z')
            RETURNING id`,
-          [org.id, fixtureUser.id, saleIds[1]!, predecessorId],
+          [org.id, fixtureUser.id, saleId],
         )).rows[0]!.id;
 
         const env = {
@@ -246,7 +235,7 @@ describe.skipIf(!databaseUrl)('PostgreSQL backup and restore acceptance', () => 
           );
           expect(Number(orgs.rows[0]?.count)).toBe(1);
           // SALE-003.1A (078): the restored row keeps the exact marker values
-          // and the predecessor link the dump carried.
+          // the dump carried, and a slice-A row still has no predecessor.
           const evidence = (await targetPool.query<{
             delivery_predecessor_id: string | null;
             delivery_evidence: string | null;
@@ -260,9 +249,9 @@ describe.skipIf(!databaseUrl)('PostgreSQL backup and restore acceptance', () => 
             [evidenceDeliveryId],
           )).rows[0]!;
           expect(evidence).toEqual({
-            delivery_predecessor_id: predecessorId,
+            delivery_predecessor_id: null,
             delivery_evidence: 'DECLARED',
-            delivery_evidence_source: 'ITEM_DELIVERED',
+            delivery_evidence_source: 'LEGACY_DERIVED',
             delivery_evidence_occurred_at: new Date('2026-01-05T08:00:00.000Z'),
             delivery_evidence_recorded_at: new Date('2026-01-06T08:00:00.000Z'),
           });

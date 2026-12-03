@@ -7,6 +7,8 @@ import {
   classifyDeliveryAttemptEvidence,
   classifySaleDeliveryEvidence,
   deriveDeliveryEvidenceFromHistory,
+  validateDeliveryChains,
+  type DeliveryChainCard,
   type DeliveryEvidenceHistoryActivity,
   type DeliveryEvidenceHistoryInput,
 } from '../src/modules/job-cards/delivery-evidence.js';
@@ -206,6 +208,192 @@ describe('SALE-003.1A legacy derivation §2.3', () => {
       items: [{ id: 'item-1', deliveredAt: null }],
       activities: [added('item-1', null)],
     }))).toBeNull();
+  });
+});
+
+/**
+ * P2-02: a history the job cannot read is never "no evidence". Every branch
+ * below used to fall through to `null` and would have left the marker unfilled.
+ */
+describe('SALE-003.1A unverifiable history (P2-02)', () => {
+  it('marks a non-string deliveredAt on DELIVERY_ITEM_ADDED UNVERIFIABLE', () => {
+    expect(deriveDeliveryEvidenceFromHistory(input({
+      activities: [{
+        eventType: 'DELIVERY_ITEM_ADDED', createdAt: T1, oldValue: null,
+        newValue: { itemId: 'item-1', deliveredAt: 42 },
+      }],
+    }))).toEqual({ evidence: 'UNVERIFIABLE' });
+  });
+
+  it('marks an unparseable deliveredAt string UNVERIFIABLE', () => {
+    expect(deriveDeliveryEvidenceFromHistory(input({
+      activities: [{
+        eventType: 'DELIVERY_ITEM_ADDED', createdAt: T1, oldValue: null,
+        newValue: { itemId: 'item-1', deliveredAt: 'not-an-instant' },
+      }],
+    }))).toEqual({ evidence: 'UNVERIFIABLE' });
+  });
+
+  it('does not count an invalid deliveredAt as positive DECLARED evidence', () => {
+    expect(deriveDeliveryEvidenceFromHistory(input({
+      items: [{ id: 'item-1', deliveredAt: null }],
+      activities: [{
+        eventType: 'DELIVERY_ITEM_ADDED', createdAt: T1, oldValue: null,
+        newValue: { itemId: 'item-1', deliveredAt: 'not-an-instant' },
+      }],
+    }))).toEqual({ evidence: 'UNVERIFIABLE' });
+  });
+
+  it('marks an unparseable deliveredAt on either side of DELIVERY_ITEM_UPDATED UNVERIFIABLE', () => {
+    expect(deriveDeliveryEvidenceFromHistory(input({
+      items: [{ id: 'item-1', deliveredAt: null }],
+      activities: [
+        added('item-1', null),
+        {
+          eventType: 'DELIVERY_ITEM_UPDATED', createdAt: T2,
+          oldValue: { itemId: 'item-1', deliveredAt: 'nope' },
+          newValue: { itemId: 'item-1', deliveredAt: null },
+        },
+      ],
+    }))).toEqual({ evidence: 'UNVERIFIABLE' });
+  });
+
+  it('marks an UPDATED activity for an item that was never added UNVERIFIABLE', () => {
+    expect(deriveDeliveryEvidenceFromHistory(input({
+      items: [{ id: 'item-1', deliveredAt: null }],
+      activities: [added('item-1', null), updated('item-2', null, null)],
+    }))).toEqual({ evidence: 'UNVERIFIABLE' });
+  });
+
+  it('marks an added item that has neither a current row nor a removal UNVERIFIABLE', () => {
+    expect(deriveDeliveryEvidenceFromHistory(input({
+      activities: [added('item-1', null)],
+    }))).toEqual({ evidence: 'UNVERIFIABLE' });
+  });
+
+  it('marks an UPDATED activity whose itemIds differ UNVERIFIABLE', () => {
+    expect(deriveDeliveryEvidenceFromHistory(input({
+      items: [{ id: 'item-1', deliveredAt: null }],
+      activities: [
+        added('item-1', null),
+        {
+          eventType: 'DELIVERY_ITEM_UPDATED', createdAt: T2,
+          oldValue: { itemId: 'item-1', deliveredAt: null },
+          newValue: { itemId: 'item-2', deliveredAt: null },
+        },
+      ],
+    }))).toEqual({ evidence: 'UNVERIFIABLE' });
+  });
+
+  it('marks an UPDATED activity with a missing itemId UNVERIFIABLE', () => {
+    expect(deriveDeliveryEvidenceFromHistory(input({
+      items: [{ id: 'item-1', deliveredAt: null }],
+      activities: [
+        added('item-1', null),
+        {
+          eventType: 'DELIVERY_ITEM_UPDATED', createdAt: T2,
+          oldValue: { itemId: 'item-1', deliveredAt: null },
+          newValue: { deliveredAt: null },
+        },
+      ],
+    }))).toEqual({ evidence: 'UNVERIFIABLE' });
+  });
+});
+
+describe('SALE-003.1A chain integrity (P2-03)', () => {
+  const ORG = 'org-1';
+  const SALE = 'sale-1';
+
+  function card(overrides: Partial<DeliveryChainCard> & { id: string }): DeliveryChainCard {
+    return {
+      organizationId: ORG,
+      deliverySourceSaleId: SALE,
+      status: 'IN_PROGRESS',
+      deliveryPredecessorId: null,
+      ...overrides,
+    };
+  }
+
+  it('accepts a single root and a valid replaced chain', () => {
+    expect(validateDeliveryChains([card({ id: 'd1', status: 'CANCELLED' })])).toEqual([]);
+    expect(validateDeliveryChains([
+      card({ id: 'd1', status: 'CANCELLED' }),
+      card({ id: 'd2', status: 'CANCELLED', deliveryPredecessorId: 'd1' }),
+      card({ id: 'd3', deliveryPredecessorId: 'd2' }),
+    ])).toEqual([]);
+    expect(validateDeliveryChains([
+      card({ id: 'd1', status: 'INVALIDATED' }),
+      card({ id: 'd2', deliveryPredecessorId: 'd1' }),
+    ])).toEqual([]);
+  });
+
+  it('reports PREDECESSOR_NOT_FOUND for an unloaded predecessor', () => {
+    expect(validateDeliveryChains([
+      card({ id: 'd2', deliveryPredecessorId: 'missing' }),
+    ])).toEqual([
+      { code: 'PREDECESSOR_NOT_FOUND', saleId: SALE, deliveryIds: ['d2', 'missing'] },
+    ]);
+  });
+
+  it('reports PREDECESSOR_OTHER_SALE for a different sale or organization', () => {
+    expect(validateDeliveryChains([
+      card({ id: 'd1', deliverySourceSaleId: 'sale-2', status: 'CANCELLED' }),
+      card({ id: 'd2', deliveryPredecessorId: 'd1' }),
+    ])).toEqual([
+      { code: 'PREDECESSOR_OTHER_SALE', saleId: SALE, deliveryIds: ['d2', 'd1'] },
+    ]);
+    expect(validateDeliveryChains([
+      card({ id: 'd1', organizationId: 'org-2', status: 'CANCELLED' }),
+      card({ id: 'd2', deliveryPredecessorId: 'd1' }),
+    ])).toEqual([
+      { code: 'PREDECESSOR_OTHER_SALE', saleId: SALE, deliveryIds: ['d2', 'd1'] },
+    ]);
+  });
+
+  it('reports PREDECESSOR_NOT_TERMINAL for a live predecessor', () => {
+    expect(validateDeliveryChains([
+      card({ id: 'd1', status: 'WAITING_APPROVAL' }),
+      card({ id: 'd2', deliveryPredecessorId: 'd1' }),
+    ])).toEqual([
+      { code: 'PREDECESSOR_NOT_TERMINAL', saleId: SALE, deliveryIds: ['d2', 'd1'] },
+    ]);
+  });
+
+  it('reports PREDECESSOR_NOT_REPLACEABLE for a completed predecessor', () => {
+    expect(validateDeliveryChains([
+      card({ id: 'd1', status: 'COMPLETED' }),
+      card({ id: 'd2', deliveryPredecessorId: 'd1' }),
+    ])).toEqual([
+      { code: 'PREDECESSOR_NOT_REPLACEABLE', saleId: SALE, deliveryIds: ['d2', 'd1'] },
+    ]);
+  });
+
+  it('reports MULTIPLE_ROOTS for two root cards in one sale', () => {
+    expect(validateDeliveryChains([
+      card({ id: 'd1' }),
+      card({ id: 'd2' }),
+    ])).toEqual([
+      { code: 'MULTIPLE_ROOTS', saleId: SALE, deliveryIds: ['d1', 'd2'] },
+    ]);
+  });
+
+  it('reports FORK for two successors of one predecessor', () => {
+    expect(validateDeliveryChains([
+      card({ id: 'd1', status: 'CANCELLED' }),
+      card({ id: 'd2', deliveryPredecessorId: 'd1' }),
+      card({ id: 'd3', deliveryPredecessorId: 'd1' }),
+    ])).toEqual([
+      { code: 'FORK', saleId: SALE, deliveryIds: ['d1', 'd2', 'd3'] },
+    ]);
+  });
+
+  it('reports CYCLE once for a looping chain', () => {
+    expect(validateDeliveryChains([
+      card({ id: 'd1', status: 'CANCELLED', deliveryPredecessorId: 'd2' }),
+      card({ id: 'd2', status: 'CANCELLED', deliveryPredecessorId: 'd1' }),
+    ])).toEqual([
+      { code: 'CYCLE', saleId: SALE, deliveryIds: ['d1', 'd2'] },
+    ]);
   });
 });
 

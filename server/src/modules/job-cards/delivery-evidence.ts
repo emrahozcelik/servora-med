@@ -107,6 +107,19 @@ function hasDeliveredInstant(value: unknown): boolean {
   return deliveredAt(value) !== null;
 }
 
+/**
+ * A present `deliveredAt` that is non-null yet not a parseable instant. Such a
+ * value is not positive evidence and it is not a clean plan either: the history
+ * says "delivered at <something unreadable>", which cannot be verified.
+ */
+function hasUnparseableDeliveredAt(value: unknown): boolean {
+  const record = asRecord(value);
+  if (record === null || !Object.prototype.hasOwnProperty.call(record, 'deliveredAt')) return false;
+  const raw = record['deliveredAt'];
+  if (raw === null) return false;
+  return deliveredAt(raw) === null;
+}
+
 function isImperfectItemActivity(activity: DeliveryEvidenceHistoryActivity): boolean {
   if (activity.eventType === DELIVERY_ITEM_EVENT_ADDED) {
     return !hasDeliveredAtKey(activity.newValue);
@@ -121,6 +134,12 @@ function isImperfectItemActivity(activity: DeliveryEvidenceHistoryActivity): boo
  * §2.3 legacy derivation. `DECLARED` wins over `UNVERIFIABLE`: an inconsistent
  * history that still proves a physical delivery is evidence, never a doubt.
  *
+ * With no declared evidence, a history the job cannot read is `UNVERIFIABLE`,
+ * never `null` ("no evidence"): an unreadable delivery time, an update or a
+ * removal without the matching add, an added line that neither exists nor was
+ * removed, an update naming two different items, or a value missing the
+ * `deliveredAt` key. `null` therefore means "evaluated and clean".
+ *
  * `occurredAt` is the earliest *source event time* that is actually known. A
  * delivery item's own `delivered_at` is the promised/actual delivery instant,
  * not the time the fact was recorded, so it is never used here; only activity
@@ -130,12 +149,18 @@ function isImperfectItemActivity(activity: DeliveryEvidenceHistoryActivity): boo
 export function deriveDeliveryEvidenceFromHistory(
   input: DeliveryEvidenceHistoryInput,
 ): DeliveryEvidenceDerivation | null {
-  const itemIdsWithAddedActivity = new Set<string>();
+  const addedItemIds = new Set<string>();
+  const removedItemIds = new Set<string>();
   for (const activity of input.activities) {
-    if (activity.eventType !== DELIVERY_ITEM_EVENT_ADDED) continue;
-    const itemId = activityItemId(activity.newValue);
-    if (itemId !== null) itemIdsWithAddedActivity.add(itemId);
+    if (activity.eventType === DELIVERY_ITEM_EVENT_ADDED) {
+      const itemId = activityItemId(activity.newValue);
+      if (itemId !== null) addedItemIds.add(itemId);
+    } else if (activity.eventType === DELIVERY_ITEM_EVENT_REMOVED) {
+      const itemId = activityItemId(activity.oldValue);
+      if (itemId !== null) removedItemIds.add(itemId);
+    }
   }
+  const currentItemIds = new Set(input.items.map((item) => item.id));
 
   const candidates: Date[] = [];
 
@@ -180,17 +205,59 @@ export function deriveDeliveryEvidenceFromHistory(
     return { evidence: 'DECLARED', occurredAt };
   }
 
-  // No declared evidence at all: an inconsistent history cannot be verified.
-  for (const item of input.items) {
-    if (!itemIdsWithAddedActivity.has(item.id)) return { evidence: 'UNVERIFIABLE' };
-  }
+  // No declared evidence at all. From here every gap is a history the job
+  // cannot verify, and an unverifiable history is never "no evidence" (P2-02).
+
+  // A `deliveredAt` that is present, non-null and unreadable. It is not
+  // positive evidence, but it is not a clean plan either.
   for (const activity of input.activities) {
-    if (isImperfectItemActivity(activity)) return { evidence: 'UNVERIFIABLE' };
-    if (activity.eventType !== DELIVERY_ITEM_EVENT_REMOVED) continue;
-    const itemId = activityItemId(activity.oldValue);
-    if (itemId === null || !itemIdsWithAddedActivity.has(itemId)) {
+    if (activity.eventType === DELIVERY_ITEM_EVENT_ADDED
+      && hasUnparseableDeliveredAt(activity.newValue)) {
       return { evidence: 'UNVERIFIABLE' };
     }
+    if (activity.eventType === DELIVERY_ITEM_EVENT_UPDATED
+      && (hasUnparseableDeliveredAt(activity.oldValue)
+        || hasUnparseableDeliveredAt(activity.newValue))) {
+      return { evidence: 'UNVERIFIABLE' };
+    }
+  }
+
+  // An update must name one and the same item on both sides, and that item
+  // must have been added. Otherwise the update cannot be tied to a line.
+  for (const activity of input.activities) {
+    if (activity.eventType !== DELIVERY_ITEM_EVENT_UPDATED) continue;
+    const oldItemId = activityItemId(activity.oldValue);
+    const newItemId = activityItemId(activity.newValue);
+    if (oldItemId === null || newItemId === null || oldItemId !== newItemId) {
+      return { evidence: 'UNVERIFIABLE' };
+    }
+    if (!addedItemIds.has(newItemId)) return { evidence: 'UNVERIFIABLE' };
+  }
+
+  // A current item row without its add activity.
+  for (const item of input.items) {
+    if (!addedItemIds.has(item.id)) return { evidence: 'UNVERIFIABLE' };
+  }
+
+  // An added item that neither exists now nor was ever removed.
+  for (const itemId of addedItemIds) {
+    if (!currentItemIds.has(itemId) && !removedItemIds.has(itemId)) {
+      return { evidence: 'UNVERIFIABLE' };
+    }
+  }
+
+  // A removal for an item that was never added.
+  for (const activity of input.activities) {
+    if (activity.eventType !== DELIVERY_ITEM_EVENT_REMOVED) continue;
+    const itemId = activityItemId(activity.oldValue);
+    if (itemId === null || !addedItemIds.has(itemId)) {
+      return { evidence: 'UNVERIFIABLE' };
+    }
+  }
+
+  // An item activity that does not carry the deliveredAt key at all.
+  for (const activity of input.activities) {
+    if (isImperfectItemActivity(activity)) return { evidence: 'UNVERIFIABLE' };
   }
 
   return null;
@@ -235,4 +302,161 @@ export function classifySaleDeliveryEvidence(
     }
   }
   return highest;
+}
+
+/**
+ * SALE-003.1 chain rules (§4.2, §7). A predecessor may only be replaced while
+ * it is cancelled or invalidated: a completed attempt already delivered, and a
+ * live attempt is still owned by its staff.
+ */
+export const DELIVERY_CHAIN_ERROR_CODES = [
+  'PREDECESSOR_NOT_FOUND',
+  'PREDECESSOR_OTHER_SALE',
+  'PREDECESSOR_NOT_TERMINAL',
+  'PREDECESSOR_NOT_REPLACEABLE',
+  'MULTIPLE_ROOTS',
+  'FORK',
+  'CYCLE',
+] as const;
+export type DeliveryChainErrorCode = (typeof DELIVERY_CHAIN_ERROR_CODES)[number];
+
+/** The predecessor statuses a new attempt may replace. */
+export const REPLACEABLE_PREDECESSOR_STATUSES: readonly JobCardStatus[] = [
+  'CANCELLED',
+  'INVALIDATED',
+];
+
+export type DeliveryChainCard = {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly deliverySourceSaleId: string;
+  readonly status: JobCardStatus;
+  readonly deliveryPredecessorId: string | null;
+};
+
+export type DeliveryChainError = {
+  readonly code: DeliveryChainErrorCode;
+  /** The sale the offending card belongs to. */
+  readonly saleId: string;
+  /** The delivery cards the error is about, in traversal order. */
+  readonly deliveryIds: readonly string[];
+};
+
+function saleKey(organizationId: string, saleId: string): string {
+  return `${organizationId}:${saleId}`;
+}
+
+/**
+ * Pure §4.2 chain integrity check over the linked deliveries of every sale.
+ * Slice A has no producer for `delivery_predecessor_id`, so this is reused by
+ * slice C where attempts actually chain.
+ *
+ * Ordering is deterministic: per-card errors in input order, then the grouped
+ * root/fork errors, then each distinct cycle once.
+ */
+export function validateDeliveryChains(
+  cards: readonly DeliveryChainCard[],
+): DeliveryChainError[] {
+  const errors: DeliveryChainError[] = [];
+  const byId = new Map(cards.map((card) => [card.id, card]));
+
+  for (const card of cards) {
+    const predecessorId = card.deliveryPredecessorId;
+    if (predecessorId === null) continue;
+    const predecessor = byId.get(predecessorId);
+    if (predecessor === undefined) {
+      errors.push({
+        code: 'PREDECESSOR_NOT_FOUND',
+        saleId: card.deliverySourceSaleId,
+        deliveryIds: [card.id, predecessorId],
+      });
+      continue;
+    }
+    if (
+      predecessor.organizationId !== card.organizationId
+      || predecessor.deliverySourceSaleId !== card.deliverySourceSaleId
+    ) {
+      errors.push({
+        code: 'PREDECESSOR_OTHER_SALE',
+        saleId: card.deliverySourceSaleId,
+        deliveryIds: [card.id, predecessor.id],
+      });
+      continue;
+    }
+    if (predecessor.status === 'COMPLETED') {
+      errors.push({
+        code: 'PREDECESSOR_NOT_REPLACEABLE',
+        saleId: card.deliverySourceSaleId,
+        deliveryIds: [card.id, predecessor.id],
+      });
+      continue;
+    }
+    if (!REPLACEABLE_PREDECESSOR_STATUSES.includes(predecessor.status)) {
+      errors.push({
+        code: 'PREDECESSOR_NOT_TERMINAL',
+        saleId: card.deliverySourceSaleId,
+        deliveryIds: [card.id, predecessor.id],
+      });
+    }
+  }
+
+  // Exactly one root per sale.
+  const rootsBySale = new Map<string, { saleId: string; ids: string[] }>();
+  for (const card of cards) {
+    if (card.deliveryPredecessorId !== null) continue;
+    const key = saleKey(card.organizationId, card.deliverySourceSaleId);
+    const entry = rootsBySale.get(key) ?? { saleId: card.deliverySourceSaleId, ids: [] };
+    entry.ids.push(card.id);
+    rootsBySale.set(key, entry);
+  }
+  for (const entry of rootsBySale.values()) {
+    if (entry.ids.length > 1) {
+      errors.push({ code: 'MULTIPLE_ROOTS', saleId: entry.saleId, deliveryIds: entry.ids });
+    }
+  }
+
+  // No fork: one predecessor, one successor.
+  const childrenByPredecessor = new Map<string, DeliveryChainCard[]>();
+  for (const card of cards) {
+    const predecessorId = card.deliveryPredecessorId;
+    if (predecessorId === null) continue;
+    const children = childrenByPredecessor.get(predecessorId) ?? [];
+    children.push(card);
+    childrenByPredecessor.set(predecessorId, children);
+  }
+  for (const [predecessorId, children] of childrenByPredecessor) {
+    if (children.length > 1) {
+      errors.push({
+        code: 'FORK',
+        saleId: children[0]!.deliverySourceSaleId,
+        deliveryIds: [predecessorId, ...children.map((child) => child.id)],
+      });
+    }
+  }
+
+  // Cycles: follow predecessors until a card repeats or the chain ends.
+  const reportedCycles = new Set<string>();
+  for (const card of cards) {
+    const path: string[] = [];
+    const seenAt = new Map<string, number>();
+    let cursor: DeliveryChainCard | undefined = card;
+    while (cursor !== undefined) {
+      const seenIndex = seenAt.get(cursor.id);
+      if (seenIndex !== undefined) {
+        const cycle = path.slice(seenIndex);
+        const key = [...cycle].sort().join(',');
+        if (!reportedCycles.has(key)) {
+          reportedCycles.add(key);
+          errors.push({ code: 'CYCLE', saleId: cursor.deliverySourceSaleId, deliveryIds: cycle });
+        }
+        break;
+      }
+      seenAt.set(cursor.id, path.length);
+      path.push(cursor.id);
+      const nextId: string | null = cursor.deliveryPredecessorId;
+      cursor = nextId === null ? undefined : byId.get(nextId);
+    }
+  }
+
+  return errors;
 }
