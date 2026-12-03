@@ -189,12 +189,24 @@ async function screenshot(page, name, surface, setting) {
       const rect = node.getBoundingClientRect();
       return { width: rect.width, height: rect.height };
     };
+    const targetBounds = node => {
+      if (!node?.getClientRects().length) return null;
+      const { top, right, bottom, left } = node.getBoundingClientRect();
+      return { top, right, bottom, left };
+    };
+    const centerHeader = root.matches('.intervention-center') ? {
+      scopeSelectors: root.querySelectorAll('.intervention-data-scope').length,
+      scopeText: root.querySelector('.intervention-center-scope')?.textContent ?? null,
+      returnLink: targetBounds(root.querySelector('.route-return-link')),
+      analysisLink: targetBounds(root.querySelector('.intervention-center-report-link')),
+    } : null;
     return {
       width: innerWidth,
       documentWidth: document.documentElement.scrollWidth,
       rootTextSize: getComputedStyle(document.documentElement).fontSize,
       bodyTextSize: getComputedStyle(root).fontSize,
       reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+      centerHeader,
       titleOverflow: [...document.querySelectorAll('.mobile-shell-title')].some(title => title.scrollWidth > title.clientWidth + 1),
       activeReportLinkClips: [...document.querySelectorAll('.report-nav a[aria-current="page"]')].some(link => {
         const strip = link.parentElement.getBoundingClientRect();
@@ -226,6 +238,15 @@ async function screenshot(page, name, surface, setting) {
     assert.equal(layout.activeReportLinkClips, false, `${name} current report link clips`);
   }
   if (!baselineDirectory && surface === 'main.intervention-center') {
+    const { scopeSelectors, scopeText, returnLink, analysisLink } = layout.centerHeader;
+    assert.equal(scopeSelectors, 0, `${name} shows the removed data scope selector`);
+    assert.equal(scopeText, null, `${name} repeats the default scope`);
+    assert.ok(analysisLink && analysisLink.left >= 0 && analysisLink.right <= setting.width + 1,
+      `${name} analysis link is outside the viewport horizontally`);
+    if (setting.name === 'standard-phone') {
+      assert.ok(returnLink && returnLink.right < analysisLink.left && returnLink.top < analysisLink.bottom
+        && analysisLink.top < returnLink.bottom, '390px: back and analysis links must share the header row');
+    }
     assert.equal(layout.strips.length, 2, `${name} missing a control strip`);
     for (const strip of layout.strips) {
       assert.equal(strip.children.length, strip.role === 'tablist' ? 3 : 5);
@@ -370,7 +391,7 @@ async function exerciseStrips(run, setting) {
 async function exerciseRoundTrip(run) {
   const { page, calls } = run;
   const centerLink = page.getByRole('link', { name: 'Müdahale Merkezi', exact: true });
-  const scope = page.locator('main.intervention-center').getByRole('combobox', { name: 'Veri kapsamı' });
+  const reportScope = page.locator('.intervention-report').getByRole('combobox', { name: 'Veri kapsamı' });
   const shellReturn = page.locator('.route-return-link');
   const assertSelection = (value, fromDate) => {
     assert.equal(query(page).get('dataScope'), value);
@@ -397,9 +418,11 @@ async function exerciseRoundTrip(run) {
   assert.equal(query(page).get('metric'), 'REPEAT');
   assert.equal(new URL(page.url()).hash, '#rapor-ayrintilari');
 
+  await reportScope.selectOption('DEMO');
   await centerLink.click();
   await readyCenter(page);
-  await scope.selectOption('DEMO');
+  await page.getByText('Kapsam: Demo', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('combobox', { name: 'Veri kapsamı' }).count(), 0);
   await page.getByRole('tab', { name: 'Geçmiş' }).click();
   await page.locator('[data-intervention-phase="history"][data-intervention-state="empty"]').waitFor();
   await page.getByText('31 gün', { exact: true }).click();
@@ -420,9 +443,10 @@ async function exerciseRoundTrip(run) {
   assert.equal(query(page).get('metric'), 'REPEAT');
   assert.equal(new URL(page.url()).hash, '#rapor-ayrintilari');
 
+  await reportScope.selectOption('BUSINESS');
   await centerLink.click();
-  await scope.selectOption('BUSINESS');
   await readyCenter(page);
+  await page.getByText('Kapsam: Gerçek veriler', { exact: true }).waitFor();
   await page.getByRole('link', { name: 'İşi incele', exact: false }).click();
   await page.getByText('Klinik ürün seti teslimatı', { exact: true }).last().waitFor();
   await shellReturn.click();
@@ -575,14 +599,11 @@ try {
     const run = await openCase(phone, 'MANAGER', true);
     try {
       const { page, calls } = run;
-      await page.goto(`${origin}${centerUrl}?view=history&${dates}`);
-      await page.getByRole('combobox', { name: 'Veri kapsamı' }).waitFor();
+      await page.goto(`${origin}${centerUrl}?view=history&dataScope=DEMO&${dates}`);
+      await page.getByText('Kapsam: Demo', { exact: true }).waitFor();
       await dismissInstallPrompt(page);
-      await Promise.all([
-        page.waitForRequest(request => request.url().includes(`${apiBase}/history`) && request.url().includes('dataScope=DEMO')),
-        page.getByRole('combobox', { name: 'Veri kapsamı' }).selectOption('DEMO'),
-      ]);
       await page.locator('[data-intervention-phase="history"][data-intervention-state="empty"]').waitFor();
+      assert.ok(calls.some(call => call.path === `${apiBase}/history` && call.params.dataScope === 'DEMO'));
       await page.screenshot({ path: resolve(evidence, 'center-history-demo.png'), animations: 'disabled' });
       await Promise.all([
         page.waitForRequest(request => request.url().includes(`${apiBase}/tracking`) && request.url().includes('dataScope=DEMO')),
@@ -595,17 +616,12 @@ try {
         page.getByRole('tab', { name: 'Müdahale gerekenler' }).click(),
       ]);
       await Promise.all([
-        page.waitForRequest(request => new URL(request.url()).pathname === apiBase && request.url().includes('filter=ASSIGNMENT_OFFER')),
+        page.waitForRequest(request => {
+          const url = new URL(request.url());
+          return url.pathname === apiBase && url.searchParams.get('filter') === 'ASSIGNMENT_OFFER'
+            && url.searchParams.get('dataScope') === 'DEMO';
+        }),
         page.getByRole('button', { name: 'Teklifler', exact: false }).click(),
-      ]);
-      await Promise.all([
-        page.waitForRequest(request => new URL(request.url()).pathname === apiBase && request.url().includes('filter=ASSIGNMENT_OFFER')
-          && request.url().includes('dataScope=BUSINESS')),
-        page.getByRole('combobox', { name: 'Veri kapsamı' }).selectOption('BUSINESS'),
-      ]);
-      await Promise.all([
-        page.waitForRequest(request => new URL(request.url()).pathname === apiBase && request.url().includes('dataScope=DEMO')),
-        page.getByRole('combobox', { name: 'Veri kapsamı' }).selectOption('DEMO'),
       ]);
       await page.getByRole('link', { name: 'Müdahale Operasyon Analizi', exact: true }).click();
       await page.getByRole('heading', { name: 'Müdahale sonrası kabul', exact: true }).waitFor();

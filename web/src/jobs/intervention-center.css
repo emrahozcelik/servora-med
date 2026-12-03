@@ -473,28 +473,50 @@
   cursor: not-allowed;
 }
 
-.intervention-center-tools {
-  display: flex;
+.intervention-center .page-header-actions {
+  min-inline-size: 0;
+  max-inline-size: 100%;
   flex-wrap: wrap;
-  align-items: end;
-  justify-content: space-between;
-  gap: .5rem .75rem;
-  margin-block: .25rem;
+  gap: .25rem .75rem;
 }
 
-.intervention-center-tools .intervention-data-scope {
-  gap: .25rem;
-}
-
-.intervention-center-tools .intervention-data-scope > span {
+.intervention-center-scope {
+  color: var(--muted);
   font-size: .875rem;
-  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
-.intervention-center-tools a {
+.intervention-center-report-link {
   min-block-size: 44px;
   max-inline-size: 100%;
+  text-align: center;
   white-space: normal;
+}
+
+@media (max-width: 63.99rem) {
+  .intervention-center .page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .25rem .5rem;
+    margin-block-end: .75rem;
+  }
+
+  .intervention-center .page-header-main {
+    max-inline-size: 100%;
+    margin-inline-start: auto;
+  }
+
+  .intervention-center .page-header-actions {
+    justify-content: flex-end;
+  }
+
+  .intervention-center .route-return-link {
+    max-inline-size: 100%;
+    margin-block-end: 0;
+    overflow-wrap: anywhere;
+  }
 }
 
 .intervention-center .horizontal-control-strip:has(.servora-settings-tabs--wrap) {

@@ -7,10 +7,10 @@ import { PageHeader } from '../ui/PageHeader';
 import { SettingsTabs } from '../ui/antd/SettingsTabs';
 import type { CurrentUser } from '../services/api';
 import { paths } from '../paths';
-import { InterventionDataScopeField } from './InterventionDataScopeField';
 import {
+  INTERVENTION_DATA_SCOPE_LABELS,
   interventionFilterHref, interventionFilterParams, interventionReturnTarget, readInterventionDataScope, readInterventionDateSelection,
-  setInterventionDataScope, syncInterventionReturn, type InterventionDataScope,
+  syncInterventionReturn, type InterventionDataScope,
 } from './intervention-filters';
 import { useInterventionQueue } from './useInterventionQueue';
 import { formatRecoveryInstant, formatScheduledSlotRange } from './assignment-transfer-helpers';
@@ -219,7 +219,6 @@ const VIEWS = [
 
 export function InterventionCenterPage({ user }: { user: CurrentUser }) {
   const location = useLocation();
-  const navigate = useNavigate();
   const params = new URLSearchParams(location.search);
   const requestedView = params.get('view');
   const view = VIEWS.find(item => item.key === requestedView)?.key ?? 'active';
@@ -245,21 +244,12 @@ export function InterventionCenterPage({ user }: { user: CurrentUser }) {
 
   return (
     <main className="workspace intervention-center">
-      <PageHeader fallbackTitle="Müdahale Merkezi" />
+      <PageHeader fallbackTitle="Müdahale Merkezi" actions={<>
+        {scope !== 'ALL' && <span className="intervention-center-scope">Kapsam: {INTERVENTION_DATA_SCOPE_LABELS[scope]}</span>}
+        <Link className="secondary-button intervention-center-report-link" aria-label="Müdahale Operasyon Analizi"
+          to={reportPath} state={buildContextState(location)}>Operasyon Analizi</Link>
+      </>} />
       <SettingsTabs items={tabs} activeKey={view} ariaLabel="Müdahale Merkezi görünümleri" panelId={PANEL_ID} scrollable />
-      <div className="intervention-center-tools">
-        <InterventionDataScopeField value={scope} onChange={value => {
-          setInterventionDataScope(params, value);
-          navigate({ search: params.toString() }, {
-            preventScrollReset: true,
-            state: syncInterventionReturn(location.state, paths.interventionReports, value, range),
-          });
-        }} />
-        <Link className="secondary-button" aria-label="Müdahale Operasyon Analizi" state={buildContextState(location)}
-          to={reportPath}>
-          Operasyon Analizi
-        </Link>
-      </div>
       {VIEWS.map(({ key }) => (
         <div key={key} id={`${PANEL_ID}-${key}`} role="tabpanel"
           aria-labelledby={`${PANEL_ID}-${key}-tab`} hidden={key !== view}>

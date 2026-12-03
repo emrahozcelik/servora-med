@@ -2,6 +2,11 @@ import { buildContextState, type ContextReturnLocation } from '../shell/context-
 
 export const INTERVENTION_DATA_SCOPES = ['ALL', 'BUSINESS', 'DEMO'] as const;
 export type InterventionDataScope = (typeof INTERVENTION_DATA_SCOPES)[number];
+export const INTERVENTION_DATA_SCOPE_LABELS: Record<InterventionDataScope, string> = {
+  ALL: 'Tümü',
+  BUSINESS: 'Gerçek veriler',
+  DEMO: 'Demo',
+};
 
 export type InterventionDateRange = { fromDate?: string; toDate?: string };
 

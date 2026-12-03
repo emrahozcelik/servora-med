@@ -1,11 +1,5 @@
-import { INTERVENTION_DATA_SCOPES, type InterventionDataScope } from './intervention-filters';
+import { INTERVENTION_DATA_SCOPES, INTERVENTION_DATA_SCOPE_LABELS, type InterventionDataScope } from './intervention-filters';
 import './intervention-data-scope.css';
-
-const LABELS: Record<InterventionDataScope, string> = {
-  ALL: 'Tümü',
-  BUSINESS: 'Gerçek veriler',
-  DEMO: 'Demo',
-};
 
 export function InterventionDataScopeField({ value, onChange }: {
   value: InterventionDataScope;
@@ -17,7 +11,7 @@ export function InterventionDataScopeField({ value, onChange }: {
       const selected = INTERVENTION_DATA_SCOPES.find(scope => scope === event.currentTarget.value);
       if (selected) onChange(selected);
     }}>
-      {INTERVENTION_DATA_SCOPES.map(scope => <option key={scope} value={scope}>{LABELS[scope]}</option>)}
+      {INTERVENTION_DATA_SCOPES.map(scope => <option key={scope} value={scope}>{INTERVENTION_DATA_SCOPE_LABELS[scope]}</option>)}
     </select>
   </label>;
 }
