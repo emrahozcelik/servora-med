@@ -165,8 +165,10 @@ export async function withBoundRestoreTarget<T>(databaseUrl: string, binding: Re
     const client = await pool.connect();
     client.on('error', () => undefined);
     try {
-      await client.query('SET search_path = pg_catalog, public');
-      if (binding) await assertRestoreBinding(client, binding);
+      if (binding) {
+        await client.query('SET search_path = pg_catalog, public');
+        await assertRestoreBinding(client, binding);
+      }
       return await use(client);
     } finally { client.release(true); }
   } finally { await pool.end(); }

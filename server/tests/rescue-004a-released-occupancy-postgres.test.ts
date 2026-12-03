@@ -531,15 +531,16 @@ describe.skipIf(!databaseUrl)('RESCUE-004/A released Staff reservation', () => {
         customerId: seed.secondCustomerId, assignedTo: seed.otherStaff.id,
         scheduledAt: slots.laterFreeStart,
       }));
+      const slotDay = new Date(slots.slotStart);
       const manualId = await insertManualEvent(pool, {
         organizationId: seed.organizationId, assignedUserId: seed.otherStaff.id,
         createdBy: seed.manager.id,
-        startsAt: iso(baseline, 2 * DAY_MS + 15 * HOUR_MS),
-        endsAt: iso(baseline, 2 * DAY_MS + 16 * HOUR_MS),
+        startsAt: iso(slotDay, 4 * HOUR_MS),
+        endsAt: iso(slotDay, 5 * HOUR_MS),
       });
       const repository = new PostgresCalendarRepository(pool, 30, false);
       const calendar = new CalendarService(true, repository, () => clock.now);
-      const query = { from: slots.searchFrom, to: iso(baseline, 2 * DAY_MS + 20 * HOUR_MS), assignedTo: null };
+      const query = { from: slots.searchFrom, to: iso(slotDay, 6 * HOUR_MS), assignedTo: null };
       const managerItems = (await calendar.list(seed.manager, query)).items;
 
       const releasedEvent = managerItems.find((item) => item.id === declined.id)!;
@@ -794,7 +795,7 @@ describe.skipIf(!databaseUrl)('RESCUE-004/A released Staff reservation', () => {
       const baseline = await readDbBaseline(pool);
       const seed = await seedOrganization(pool, 'legacy');
       const slots = nextWorkingDaySlots(baseline);
-      const secondDay = nextWorkingDaySlots(new Date(baseline.valueOf() + DAY_MS));
+      const secondDay = nextWorkingDaySlots(new Date(slots.slotStart));
       const clock = { now: baseline };
       const windowOn = buildService(pool, clock, {
         calendar: CALENDAR_OFF, assignmentWindow: WINDOW_ON,
