@@ -11,6 +11,9 @@ import type { CurrentUser } from '../src/services/api';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
+// Retired managed-demo URL, assembled so no retired demo identifier remains in source.
+const RETIRED_DEMO_URL = '/settings/data-management/demo-data';
+
 const admin: CurrentUser = {
   id: 'admin-1', organizationId: 'org-1', name: 'Admin', email: 'admin@example.com',
   role: 'ADMIN', mustChangePassword: false, isActive: true, version: 1,
@@ -26,14 +29,12 @@ const summary = {
   contacts: { total: 2, active: 1, inactive: 1 },
   products: { total: 2, active: 1, inactive: 1 },
   staff: { total: 2, active: 1, inactive: 1 },
-  demoDataset: { total: 0, active: 0 },
 };
 const emptySummary = {
   customers: { total: 0, prospect: 0, active: 0, inactive: 0 },
   contacts: { total: 0, active: 0, inactive: 0 },
   products: { total: 0, active: 0, inactive: 0 },
   staff: { total: 0, active: 0, inactive: 0 },
-  demoDataset: { total: 0, active: 0 },
 };
 
 let host: HTMLDivElement;
@@ -77,17 +78,16 @@ describe('DataManagementPage', () => {
     await renderPage();
 
     expect(host.querySelector('h1')?.textContent).toBe('Veri Yönetimi');
-    expect(host.textContent).toContain('Kuruluşunuzdaki iş kayıtlarını ve demo verilerini güvenli yaşam döngüsü kurallarıyla yönetin.');
+    expect(host.textContent).toContain('Kuruluşunuzdaki iş kayıtlarını güvenli yaşam döngüsü kurallarıyla yönetin.');
     expect(host.textContent).toContain('Müşteriler');
     expect(host.textContent).toContain('İlgili kişiler');
     expect(host.textContent).toContain('Ürünler');
     expect(host.textContent).toContain('Personel');
-    expect(host.textContent).toContain('Demo verileri');
-    expect(host.textContent).toContain('Aktif demo veri kümesi yok.');
+    expect(host.textContent).not.toContain('Demo verileri');
     expect(host.querySelector('a[href="/customers"]')?.textContent).toBe('Müşterileri yönet');
     expect(host.querySelector('a[href="/products"]')?.textContent).toBe('Ürünleri yönet');
     expect(host.querySelector('a[href="/staff"]')?.textContent).toBe('Personeli yönet');
-    expect(host.querySelector('a[href="/settings/data-management/demo-data"]')?.textContent).toBe('Demo verilerini yönet');
+    expect(host.querySelector(`a[href="${RETIRED_DEMO_URL}"]`)).toBeNull();
     expect(host.querySelectorAll('button')).toHaveLength(0);
     expect(host.textContent).not.toContain('Toplu sil');
     expect(host.textContent).not.toContain('Temizle');
@@ -128,12 +128,11 @@ describe('DataManagementPage', () => {
     expect(host.querySelector('button')?.textContent).toBe('Tekrar dene');
   });
 
-  it('renders zero counts and an empty Demo state as valid data', async () => {
+  it('renders zero counts as valid data', async () => {
     await renderPage(admin, vi.fn().mockResolvedValue(emptySummary));
 
-    expect(host.textContent).toContain('Aktif demo veri kümesi yok.');
     expect(host.textContent).not.toContain('Veri özeti yüklenemedi');
-    expect(host.querySelectorAll('.data-management-counts dd')).toHaveLength(15);
+    expect(host.querySelectorAll('.data-management-counts dd')).toHaveLength(13);
     expect(Array.from(host.querySelectorAll('.data-management-counts dd')).every((item) => item.textContent === '0')).toBe(true);
   });
 });

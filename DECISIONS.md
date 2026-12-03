@@ -4499,3 +4499,69 @@ The product formerly called Servora-Med is named **OPNEX**.
 - `HEALTH_SCHEMA_VERSION` moves to `078_sale_delivery_attempt_foundation`.
 - Slice C activation requires the verification job to run after the last (re)activation of this slice
   (SALE-003.1 §7).
+
+## DATA-001 — Managed demo data retirement (DEMO-RETIRE)
+
+- Date: 2026-12-03. Owner decision. Research:
+  [#591](https://github.com/emrahozcelik/servora-med/pull/591)
+  (`docs/backlog/2026-12-03-demo-retire/README.md`).
+- Supersedes, once each slice lands: the D0–D4 managed demo dataset lifecycle
+  (R1 #196, R2A/B #197/#198, D1 #211, D2 #220, D4 #226), the development demo
+  CLI (#467) and, in slice B, the `DEMO` data scope of JOB-018.
+
+### Context
+
+Managed demo datasets (`data_class = DEMO`, `demo_datasets`, create/preview/purge,
+the Admin "Demo verileri" screen, the `demo:dev` CLI) were built so pilots could
+see realistic data. The owner retires the feature: synthetic scenarios are
+created through the ordinary application in isolated test environments.
+Production holds no demo data, and no real job was ever opened on demo data.
+Ordinary-workflow test records in production (for example a test staff account
+and its jobs that were later deactivated, cancelled or invalidated) are
+`BUSINESS` history and are out of scope.
+
+### Decision
+
+1. One operational data universe. The product no longer creates, lists,
+   previews or purges demo data, and no screen, filter, DTO field or URL
+   distinguishes demo from business data.
+2. Retirement is fail-closed and never deletes business data. There is no
+   production purge. The schema slice drops demo structures only after a
+   migration-time check proves zero demo roots, zero `demo_datasets` rows and
+   zero purge receipts; any other state aborts the migration without change.
+3. Historical migrations, audit rows and their event vocabulary
+   (`DEMO_DATASET*`), actor snapshots, user deletion and offboarding rules,
+   the `PRODUCT_DEMO` engagement kind, backups and automated test fixtures stay.
+4. Delivery in two slices:
+   - **Slice A — product surface and write closure (this record's first
+     implementation):** remove the demo-data API module and its route
+     registration, `DEMO_DATA_CREATION_ENABLED` and the `demoDatasetCreation`
+     capability, the `demo:dev` CLI, the demo classification of
+     `db:seed:dev` (its rows are ordinary `BUSINESS` rows), the Data
+     Management demo summary, and the Settings demo card, route and screen.
+     The old `/settings/data-management/demo-data` link falls through to the
+     ordinary not-found handling. Schema, `data_class` predicates, the
+     `DEMO_USER` deletion blocker and the JOB-018 data scope are unchanged in
+     slice A.
+   - **Slice B — schema and consumers:** a forward-only migration with the
+     zero check in point 2 drops `data_class`, `demo_dataset_id`, their
+     constraints and indexes, `demo_datasets` and
+     `demo_dataset_purge_operations`; the 057 SALE check keeps every predicate
+     except the classification one. Job, sale, product, CRM duplicate, People
+     and data-management code lose the class logic; the JOB-018 queue,
+     history, tracking and report read one universe and reject a stale
+     `dataScope` request or cursor rather than reinterpret it. Deployment
+     invariant probes stop counting demo rows in a way that works on both
+     schema sides.
+5. A local development database that still holds seed or CLI demo rows fails
+   the slice B migration; it is recreated with `db:seed:dev`, never cleaned by
+   a product tool.
+
+### Consequences
+
+- Slice A has no migration and does not change `HEALTH_SCHEMA_VERSION`.
+- A host env file that still sets `DEMO_DATA_CREATION_ENABLED` keeps starting;
+  the variable is ignored.
+- Historical documents and evidence about demo data (D1 contract, R2B
+  evidence, demo visual reviews) stay as history and are marked superseded.
+- Production rollout of each slice needs its own release decision.

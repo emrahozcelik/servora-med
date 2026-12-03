@@ -12,8 +12,6 @@ import { loadMigrationCatalog } from '../src/db/migration-catalog.js';
 import { runMigrations } from '../src/db/migrate-runner.js';
 import type { RestoreManifestV1 } from '../src/modules/backup/restore/manifest.js';
 import { validateRestoredDatabase } from '../src/modules/backup/restore/postgres.js';
-import { DemoDatasetService } from '../src/modules/demo-data/service.js';
-import { PostgresDemoDatasetRepository } from '../src/modules/demo-data/repository.js';
 import type { SafeUser } from '../src/modules/auth/types.js';
 import {
   PostgresJobCardRepository,
@@ -610,82 +608,6 @@ describe.skipIf(!databaseUrl)('FOUNDATION-2 accountability facts on real Postgre
         [organizationId, first.id, staffAId, secondFact.source_activity_id],
       )).rejects.toMatchObject({ code: '23503' });
       void firstFact;
-    });
-  });
-
-  it('demo purge removes only targeted demo facts', async () => {
-    await withSchema(async (pool) => {
-      const organizationId = (await pool.query<{ id: string }>(
-        `INSERT INTO organizations (name) VALUES ('F2 purge') RETURNING id`,
-      )).rows[0]!.id;
-      const adminId = await insertUser(pool, organizationId, 'ADMIN', 'Admin');
-      const managerId = await insertUser(pool, organizationId, 'MANAGER', 'Manager');
-      const demoStaffId = await insertUser(pool, organizationId, 'STAFF', 'Demo Staff');
-      const businessStaffId = await insertUser(pool, organizationId, 'STAFF', 'Business Staff');
-      const datasetId = (await pool.query<{ id: string }>(
-        `INSERT INTO demo_datasets (organization_id, dataset_key, seed_version, created_by)
-         VALUES ($1, $2, 'f2-acceptance', $3) RETURNING id`,
-        [organizationId, `dataset-${randomUUID()}`, demoStaffId],
-      )).rows[0]!.id;
-      await pool.query(
-        `UPDATE users SET data_class = 'DEMO', demo_dataset_id = $2
-          WHERE organization_id = $1 AND id = $3`,
-        [organizationId, datasetId, demoStaffId],
-      );
-      const insertJobWithFact = async (title: string, assignee: string, dataClass: string, ds: string | null) => {
-        const jobId = (await pool.query<{ id: string }>(
-          `INSERT INTO job_cards
-             (organization_id, type, status, title, assigned_to, created_by, priority, started_at,
-              data_class, demo_dataset_id)
-           VALUES ($1, 'GENERAL_TASK', 'IN_PROGRESS', $2, $3, $3, 'normal', NOW(), $4, $5) RETURNING id`,
-          [organizationId, title, assignee, dataClass, ds],
-        )).rows[0]!.id;
-        await pool.query(
-          `INSERT INTO job_card_schedule_revisions
-             (organization_id, job_card_id, revision_no, organization_timezone, source)
-           VALUES ($1, $2, 1, 'Europe/Istanbul', 'BASELINE')`,
-          [organizationId, jobId],
-        );
-        const activityId = (await pool.query<{ id: string }>(
-          `INSERT INTO job_card_activity_logs (organization_id, job_card_id, actor_id, event_type)
-           VALUES ($1, $2, $3, 'JOB_STARTED') RETURNING id`,
-          [organizationId, jobId, assignee],
-        )).rows[0]!.id;
-        await pool.query(
-          `INSERT INTO job_card_accountability_facts
-             (organization_id, job_card_id, fact_type, seq_no, occurred_at,
-              schedule_revision_no, responsible_user_id, actor_user_id, source_activity_id)
-           VALUES ($1, $2, 'STARTED', 1, NOW(), 1, $3, $3, $4)`,
-          [organizationId, jobId, assignee, activityId],
-        );
-        return jobId;
-      };
-      const demoJobId = await insertJobWithFact('Demo iş', demoStaffId, 'DEMO', datasetId);
-      const businessJobId = await insertJobWithFact('Business iş', businessStaffId, 'BUSINESS', null);
-
-      const admin: SafeUser = {
-        id: adminId, organizationId, name: 'Admin',
-        email: `admin-${randomUUID()}@test.local`, role: 'ADMIN',
-        mustChangePassword: false, isActive: true, version: 1,
-      };
-      const purgeService = new DemoDatasetService(new PostgresDemoDatasetRepository(pool));
-      const preview = await purgeService.preview(admin, datasetId);
-      expect(preview.safeToPurge).toBe(true);
-      await purgeService.purge(admin, datasetId, {
-        clientActionId: randomUUID(),
-        planHash: preview.planHash,
-      });
-
-      const remaining = await pool.query<{ job_card_id: string }>(
-        `SELECT job_card_id FROM job_card_accountability_facts WHERE organization_id = $1`,
-        [organizationId],
-      );
-      expect(remaining.rows.map((row) => row.job_card_id)).toEqual([businessJobId]);
-      const jobs = await pool.query<{ id: string }>(
-        `SELECT id FROM job_cards WHERE organization_id = $1`, [organizationId],
-      );
-      expect(jobs.rows.map((row) => row.id)).toEqual([businessJobId]);
-      void demoJobId;
     });
   });
 

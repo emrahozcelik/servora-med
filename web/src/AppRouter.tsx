@@ -200,9 +200,6 @@ const ApplicationSettingsPage = lazy(() =>
 const DataManagementPage = lazy(() =>
   import('./settings/DataManagementPage').then((module) => ({ default: module.DataManagementPage })),
 );
-const DemoDataPage = lazy(() =>
-  import('./settings/DemoDataPage').then((module) => ({ default: module.DemoDataPage })),
-);
 const BackupRecoveryPage = lazy(() =>
   import('./settings/BackupRecoveryPage').then((module) => ({ default: module.BackupRecoveryPage })),
 );
@@ -423,8 +420,6 @@ export function AppRouter({ user, notice, onDeliveryCreated, onSessionEnded, onM
         <Route path={paths.settingsApplication} element={<ApplicationSettingsPage />} />
         <Route path={paths.settingsDataManagement} element={canAccessRoute('settingsDataManagement', user)
           ? <DataManagementPage user={user} /> : <ForbiddenView />} />
-        <Route path={paths.settingsDemoData} element={canAccessRoute('settingsDemoData', user)
-          ? <DemoDataPage user={user} /> : <ForbiddenView />} />
         <Route path={paths.settingsBackupRecovery} element={canAccessRoute('settingsBackupRecovery', user)
           ? <BackupRecoveryPage /> : <ForbiddenView />} />
         <Route path={paths.jobs} element={<JobWorkspace user={user} notice={notice}

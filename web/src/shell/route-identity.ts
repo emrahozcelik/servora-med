@@ -18,7 +18,7 @@ export type RouteId =
   | 'users' | 'userCreate' | 'userDetail'
   | 'staff' | 'staffProfile' | 'staffReport'
   | 'settings' | 'settingsProfile' | 'settingsSecurity' | 'settingsNotifications' | 'settingsApplication'
-  | 'settingsDataManagement' | 'settingsDemoData' | 'settingsBackupRecovery'
+  | 'settingsDataManagement' | 'settingsBackupRecovery'
   | 'docs' | 'help';
 
 export type ShellSection = 'Operasyon' | 'Analiz' | 'Ekip' | 'Destek' | 'Hesap';
@@ -94,7 +94,6 @@ const IDENTITIES: Record<RouteId, IdentityRecord> = {
   settingsNotifications: { title: 'Bildirimler', parentId: 'settings', section: 'Hesap' },
   settingsApplication: { title: 'Uygulama', parentId: 'settings', section: 'Hesap' },
   settingsDataManagement: { title: 'Veri Yönetimi', parentId: 'settings', section: 'Hesap' },
-  settingsDemoData: { title: 'Demo verileri', parentId: 'settingsDataManagement', section: 'Hesap' },
   settingsBackupRecovery: { title: 'Yedekleme ve Kurtarma', parentId: 'settingsDataManagement', section: 'Hesap' },
   docs: { title: 'Dokümantasyon', parentId: null, section: 'Destek' },
   help: { title: 'Yardım Merkezi', parentId: null, section: 'Destek' },
@@ -148,7 +147,6 @@ const PATTERNS: RoutePattern[] = [
   { id: 'messages', test: matchExact(paths.messages) },
   { id: 'docs', test: matchExact(paths.docs) },
   { id: 'help', test: matchExact(paths.help) },
-  { id: 'settingsDemoData', test: matchExact(paths.settingsDemoData) },
   { id: 'settingsBackupRecovery', test: matchExact(paths.settingsBackupRecovery) },
   { id: 'settingsDataManagement', test: matchExact(paths.settingsDataManagement) },
   { id: 'settingsProfile', test: matchExact(paths.settingsProfile) },
@@ -249,7 +247,6 @@ export function routePathForIdentity(id: RouteId, params: RouteParams): string |
     case 'settingsNotifications': return paths.settingsNotifications;
     case 'settingsApplication': return paths.settingsApplication;
     case 'settingsDataManagement': return paths.settingsDataManagement;
-    case 'settingsDemoData': return paths.settingsDemoData;
     case 'settingsBackupRecovery': return paths.settingsBackupRecovery;
     case 'docs': return paths.docs;
     case 'help': return paths.help;

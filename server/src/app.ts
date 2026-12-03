@@ -113,10 +113,6 @@ import type { BackupRepository } from './modules/backup/repository.js';
 import { PostgresBackupRepository } from './modules/backup/repository.js';
 import { BackupService } from './modules/backup/service.js';
 import { backupRoutes } from './modules/backup/routes.js';
-import type { DemoDatasetRepository } from './modules/demo-data/types.js';
-import { DemoDatasetService } from './modules/demo-data/service.js';
-import { PostgresDemoDatasetRepository } from './modules/demo-data/repository.js';
-import { demoDatasetRoutes } from './modules/demo-data/routes.js';
 import type { DataManagementReadModel } from './modules/data-management/repository.js';
 import { PostgresDataManagementRepository } from './modules/data-management/repository.js';
 import { DataManagementService } from './modules/data-management/service.js';
@@ -201,7 +197,6 @@ export type AppDependencies = {
   latenessAlertWorker?: LatenessAlertWorker;
   staffConfidentialNotesRepository?: StaffConfidentialNotesRepository;
   backupRepository?: BackupRepository;
-  demoDatasetRepository?: DemoDatasetRepository;
   dataManagementRepository?: DataManagementReadModel;
   /**
    * Runtime module state (MOD-002). Defaults to a `PostgresModuleStateReader`
@@ -571,17 +566,6 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
         service: new StaffConfidentialNotesService(
           dependencies.staffConfidentialNotesRepository,
           dependencies.realtimePublisher,
-        ),
-        authenticate: authenticateDomain,
-      });
-    }
-    if (dependencies.demoDatasetRepository || dependencies.pool) {
-      await app.register(demoDatasetRoutes, {
-        prefix: '/api/admin',
-        service: new DemoDatasetService(
-          dependencies.demoDatasetRepository
-            ?? new PostgresDemoDatasetRepository(dependencies.pool!),
-          () => config.demoDataCreationEnabled,
         ),
         authenticate: authenticateDomain,
       });
