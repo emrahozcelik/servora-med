@@ -2,15 +2,15 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-const helper = fileURLToPath(new URL('../scripts/deploy-production-host.sh', import.meta.url));
+import { stagePlatformDbAccessHost } from '../recovery-tools/stage-platform-db-access-host.mjs';
 
 test('a marked release invokes migrations as the separate OS user with a clean environment', () => {
   const release = mkdtempSync(path.join(tmpdir(), 'platform-deploy-'));
   try {
+    const helper = path.join(stagePlatformDbAccessHost(path.join(release, 'host-candidate')), 'ops/scripts/deploy-production-host.sh');
     const db = path.join(release, 'server/dist/db');
     mkdirSync(db, { recursive: true });
     const output = () => execFileSync('/bin/bash', ['-c', `
@@ -39,9 +39,19 @@ test('a marked release invokes migrations as the separate OS user with a clean e
 });
 
 test('normal deploy and R4 both check ACL before activation', () => {
-  const source = readFileSync(helper, 'utf8');
-  const normal = source.slice(source.indexOf('deploy_phase() {'), source.indexOf('r4_retain_artifact() {'));
-  const r4 = source.slice(source.indexOf('r4_deploy_attempt() {'), source.indexOf('rollback_phase() {'));
-  assert.match(normal, /verify_platform_access.*PLATFORM_DB_ACCESS_UNVERIFIED[\s\S]*run_release_migrations[\s\S]*verify_platform_access.*SERVICE_STOPPED[\s\S]*atomic_switch/);
-  assert.match(r4, /run_release_migrations[\s\S]*verify_platform_access.*PLATFORM_DB_ACCESS_UNVERIFIED_FENCED[\s\S]*r4_controller recover/);
+  const parent = mkdtempSync(path.join(tmpdir(), 'platform-r4-'));
+  try {
+    const output = stagePlatformDbAccessHost(path.join(parent, 'candidate'));
+    const source = readFileSync(path.join(output, 'ops/scripts/deploy-production-host.sh'), 'utf8');
+    const controller = readFileSync(path.join(output, 'ops/scripts/deployment-controller.mjs'), 'utf8');
+    const normal = source.slice(source.indexOf('deploy_phase() {'), source.indexOf('r4_retain_artifact() {'));
+    const r4 = source.slice(source.indexOf('r4_deploy_attempt() {'), source.indexOf('rollback_phase() {'));
+    assert.match(normal, /verify_platform_access.*PLATFORM_DB_ACCESS_UNVERIFIED[\s\S]*run_release_migrations[\s\S]*verify_platform_access.*SERVICE_STOPPED[\s\S]*atomic_switch/);
+    assert.match(r4, /run_release_migrations[\s\S]*verify_platform_access.*PLATFORM_DB_ACCESS_UNVERIFIED_FENCED[\s\S]*r4_controller recover/);
+    assert.match(controller, /SERVORA_REQUIRE_PLATFORM_ACCESS=1/);
+    execFileSync('/bin/bash', ['-n', path.join(output, 'ops/scripts/deploy-production-host.sh')]);
+    execFileSync(process.execPath, ['--check', path.join(output, 'ops/scripts/deployment-controller.mjs')]);
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+  }
 });

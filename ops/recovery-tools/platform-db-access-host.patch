@@ -1,0 +1,77 @@
+diff --git a/ops/scripts/deploy-production-host.sh b/ops/scripts/deploy-production-host.sh
+index 72dd0afd..3bed232b 100755
+--- a/ops/scripts/deploy-production-host.sh
++++ b/ops/scripts/deploy-production-host.sh
+@@ -54,0 +55,4 @@ readonly SERVICE_USER="servora-med"
++readonly MIGRATION_USER="servora-med-migrate"
++readonly MIGRATION_ENV_FILE="/etc/servora-med/servora-med-migration.env"
++readonly PLATFORM_ACCESS_MARKER="server/dist/db/platform-db-access.version"
++readonly PLATFORM_ACCESS_VERSION="servora-platform-db-access-v1"
+@@ -202,0 +207,4 @@ on_error() {
++    if ! verify_platform_access "$RELEASE_ROOT/$SHA"; then
++      echo "PRODUCTION_DEPLOYMENT_FAILED phase=${PHASE:-UNKNOWN} sha=${SHA:-UNKNOWN} reason=PLATFORM_DB_ACCESS_UNVERIFIED_SERVICE_STOPPED" >&2
++      exit "$code"
++    fi
+@@ -695,0 +704,33 @@ run_release_node() {
++verify_platform_access() {
++  local release="$1" marker="$1/$PLATFORM_ACCESS_MARKER"
++  [[ -e "$marker" || -L "$marker" ]] || return 0
++  [[ -f "$marker" && ! -L "$marker" && "$(cat -- "$marker")" == "$PLATFORM_ACCESS_VERSION" ]] || return 1
++  run_release_node "$release" "$release/server/dist/db/platform-access-cli.js" verify >/dev/null
++}
++
++require_platform_migration_config() {
++  local release="$1"
++  [[ -e "$release/$PLATFORM_ACCESS_MARKER" || -L "$release/$PLATFORM_ACCESS_MARKER" ]] || return 0
++  [[ -f "$MIGRATION_ENV_FILE" && ! -L "$MIGRATION_ENV_FILE" && \
++    "$(stat -c '%U:%G:%a:%h' "$MIGRATION_ENV_FILE")" == "root:$MIGRATION_USER:640:1" ]] || return 1
++  id "$MIGRATION_USER" >/dev/null 2>&1 || return 1
++  [[ "$(id -u "$MIGRATION_USER")" != 0 && "$(id -u "$MIGRATION_USER")" != "$(id -u "$SERVICE_USER")" ]] || return 1
++  if sudo -u "$SERVICE_USER" -- test -r "$MIGRATION_ENV_FILE"; then return 1; fi
++  sudo -u "$MIGRATION_USER" -- test -r "$MIGRATION_ENV_FILE"
++}
++
++run_release_migrations() {
++  local release="$1"
++  if [[ ! -e "$release/$PLATFORM_ACCESS_MARKER" && ! -L "$release/$PLATFORM_ACCESS_MARKER" ]]; then
++    run_release_node "$release" "$release/server/dist/db/migrate.js"
++    return
++  fi
++  require_platform_migration_config "$release" || return 1
++  local identity
++  identity="$(run_release_node "$release" "$release/server/dist/db/platform-access-cli.js" connection-id)" || return 1
++  [[ "$identity" =~ ^[0-9]{1,20}:[0-9]{1,10}$ ]] || return 1
++  sudo -u "$MIGRATION_USER" -- /usr/bin/env -i PATH="$SAFE_PATH" NODE_ENV=production \
++    SERVORA_CONTROLLED_MIGRATION=1 MIGRATION_EXPECTED_IDENTITY="$identity" \
++    "$NODE_BIN" --env-file="$MIGRATION_ENV_FILE" "$release/server/dist/db/migrate.js" 9>&-
++}
++
+@@ -1165,0 +1207 @@ rollback_internal() {
++  verify_platform_access "$RELEASE_ROOT/$SHA" || fail ROLLBACK_PLATFORM_DB_ACCESS_UNVERIFIED
+@@ -1275,0 +1318,2 @@ deploy_phase() {
++  require_platform_migration_config "$release" || fail PLATFORM_MIGRATION_CREDENTIAL_UNAVAILABLE
++  verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED
+@@ -1307 +1351 @@ deploy_phase() {
+-  if ! run_release_node "$release" "$release/server/dist/db/migrate.js" \
++  if ! run_release_migrations "$release" \
+@@ -1314,0 +1359 @@ deploy_phase() {
++      verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED_SERVICE_STOPPED
+@@ -1332,0 +1378 @@ deploy_phase() {
++  verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED_SERVICE_STOPPED
+@@ -1345,0 +1392 @@ deploy_phase() {
++      verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED_SERVICE_STOPPED
+@@ -1511 +1558 @@ r4_deploy_attempt() {
+-  run_release_node "$release" "$release/server/dist/db/migrate.js" >>"$migration_log" 2>&1 || migration_exit=$?
++  run_release_migrations "$release" >>"$migration_log" 2>&1 || migration_exit=$?
+@@ -1522,0 +1570 @@ r4_deploy_attempt() {
++  verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED_FENCED
+diff --git a/ops/scripts/deployment-controller.mjs b/ops/scripts/deployment-controller.mjs
+index 652ed8ff..d3970e8f 100644
+--- a/ops/scripts/deployment-controller.mjs
++++ b/ops/scripts/deployment-controller.mjs
+@@ -2227,0 +2228,2 @@ export function runTargetSchemaCheck(context, direction = 'target') {
++    const platformMarker = release+'/server/dist/db/platform-db-access.version';
++    const platformEnv = existsSync(platformMarker) ? ['SERVORA_REQUIRE_PLATFORM_ACCESS=1'] : [];
+@@ -2229 +2231 @@ export function runTargetSchemaCheck(context, direction = 'target') {
+-      'PATH='+COMMAND_ENV.PATH,'NODE_ENV=production','/usr/bin/node','--env-file='+ENV_FILE,
++      'PATH='+COMMAND_ENV.PATH,'NODE_ENV=production',...platformEnv,'/usr/bin/node','--env-file='+ENV_FILE,

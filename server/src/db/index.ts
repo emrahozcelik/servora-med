@@ -55,6 +55,14 @@ export class PostgresMigrationStore {
     private readonly identity?: MigrationIdentity,
   ) {}
 
+  async initialize() {
+    return this.withConnection((client) => new PostgresMigrationSession(client).initialize());
+  }
+
+  async getAppliedVersions() {
+    return this.withConnection((client) => new PostgresMigrationSession(client).getAppliedVersions());
+  }
+
   async applyMigration(version: string, sql: string) {
     return this.withConnection((client) => new PostgresMigrationSession(client).applyMigration(version, sql));
   }

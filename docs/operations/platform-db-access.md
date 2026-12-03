@@ -67,9 +67,20 @@ cluster/database identity independently from the verified runtime connection. Th
 holds `PLATFORM_DB_NAME` and the three nonsecret role names for verification.
 It does not hold the migration credential. The existing pre-deploy backup,
 exact/prefix ledger and explicit migration authorization gates remain in the
-normal and R4 paths. Host helper installation and rollout are separate from
-building this release. Use the existing host installation and approval
-processes.
+normal and R4 paths. The existing B1-02 and OPS-DEPLOY-002 host tool bytes and attestations stay
+pinned to their historical versions. Generate the new reviewed host candidates
+in a separate output directory before their independent host installation
+review:
+
+```sh
+node ops/recovery-tools/stage-platform-db-access-host.mjs /path/to/new-staging-directory
+(cd /path/to/new-staging-directory && sha256sum -c platform-host.sha256)
+```
+
+The staging tool checks the exact old inputs and resulting helper and R4
+controller hashes. It writes candidate files only. Installing the candidates
+and sealing the matching host profile requires its own authorization and
+host runbook review before activating the marked release.
 
 ## BR7 and failure handling
 

@@ -87,7 +87,7 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     }
     if (root) await rm(root, { recursive: true, force: true });
     vi.unstubAllEnvs();
-  });
+  }, 60_000);
 
   it('bootstraps and serializes controlled migration sessions, preserving runtime DML without ownership', async () => {
     await exec(process.execPath, [path.join(dist, 'platform-access-cli.js'), 'bootstrap'], { env: {

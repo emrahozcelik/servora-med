@@ -98,11 +98,12 @@ try {
     if (process.env.SERVORA_REQUIRE_PLATFORM_ACCESS === '1' || process.env.PLATFORM_DB_NAME) {
       const roles = readPlatformRoles(process.env);
       const client = await database.pool.connect();
+      client.on('error', () => undefined);
       try {
         await assertPlatformRuntimeIdentity(client, roles.runtime);
         await verifyPlatformAccess(client, process.env.PLATFORM_DB_NAME ?? '', roles);
       } finally {
-        client.release();
+        client.release(true);
       }
       console.info('Platform DB access: VERIFIED');
     }

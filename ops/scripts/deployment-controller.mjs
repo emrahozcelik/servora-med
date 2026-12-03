@@ -2225,10 +2225,8 @@ export function runTargetSchemaCheck(context, direction = 'target') {
   if (!['old','target'].includes(direction)) throw new Error('RECOVERY_SCHEMA_CHECK_FAILED');
   const release = '/opt/servora-med/releases/'+(direction === 'old' ? context.approval.oldReleaseSha : context.approval.releaseSha);
   try {
-    const platformMarker = release+'/server/dist/db/platform-db-access.version';
-    const platformEnv = existsSync(platformMarker) ? ['SERVORA_REQUIRE_PLATFORM_ACCESS=1'] : [];
     execFileSync('/usr/bin/sudo',['-u','servora-med','--','/usr/bin/env','-i',
-      'PATH='+COMMAND_ENV.PATH,'NODE_ENV=production',...platformEnv,'/usr/bin/node','--env-file='+ENV_FILE,
+      'PATH='+COMMAND_ENV.PATH,'NODE_ENV=production','/usr/bin/node','--env-file='+ENV_FILE,
       release+'/server/dist/db/schema-check.js'],
       {env:COMMAND_ENV,timeout:120000,stdio:['ignore','ignore','ignore']});
   } catch { throw new Error('RECOVERY_SCHEMA_CHECK_FAILED'); }
