@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { execFile, execFileSync } from 'node:child_process';
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,14 +13,19 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PostgresMigrationStore } from '../src/db/index.js';
 import { loadMigrationCatalog } from '../src/db/migration-catalog.js';
 import { runMigrations } from '../src/db/migrate-runner.js';
-import { configurePlatformAccess, platformDatabaseIdentity, provisionPlatformRoles, verifyPlatformAccess } from '../src/db/platform-access.js';
+import { assertLegacyPlatformRollback, configurePlatformAccess, PLATFORM_ACCESS_V1_HEAD, requirePlatformHostGate, platformDatabaseIdentity, provisionPlatformRoles, verifyPlatformAccess } from '../src/db/platform-access.js';
 import { LocalBackupEngine } from '../src/modules/backup/engine.js';
 import { PostgresBackupRepository } from '../src/modules/backup/repository.js';
 import { BackupService } from '../src/modules/backup/service.js';
+import { cleanFailedRestoreTarget, restoreDumpIntoNewDatabase, withBoundRestoreTarget } from '../src/modules/backup/restore/postgres.js';
 import { RestoreService } from '../src/modules/backup/restore/service.js';
 import { createRecoveryReleaseFixture } from './helpers/recovery-release-fixture.js';
 
 const adminUrl = process.env.PLATFORM_TEST_ADMIN_URL;
+const peerUrl = process.env.PLATFORM_TEST_PEER_ADMIN_URL;
+if (process.env.PLATFORM_TEST_REQUIRED === '1' && (!adminUrl || !peerUrl)) {
+  throw new Error('Both isolated platform PostgreSQL fixtures are required');
+}
 const exec = promisify(execFile);
 const migrations = fileURLToPath(new URL('../src/db/migrations/', import.meta.url));
 const dist = fileURLToPath(new URL('../dist/db/', import.meta.url));
@@ -33,10 +38,14 @@ const legacy = `plat_legacy_${suffix}`;
 const sibling = `plat_sibling_${suffix}`;
 const restored = `plat_restored_${suffix}`;
 const rejected = `plat_rejected_${suffix}`;
+const oldRestored = `plat_old_restore_${suffix}`;
+const markedOldRestored = `plat_marked_old_${suffix}`;
+const physical = `plat_physical_${suffix}`;
+const absent = `plat_absent_${suffix}`;
 const interrupted = `plat_interrupted_${suffix}`;
 
-function url(database: string, login?: string) {
-  const value = new URL(adminUrl!);
+function url(database: string, login?: string, host = adminUrl!) {
+  const value = new URL(host);
   value.pathname = `/${database}`;
   if (login) {
     value.username = login;
@@ -54,36 +63,56 @@ async function onDatabase<T>(database: string, login: string | undefined, work: 
 describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 instance', () => {
   let root: string;
   let cluster: Client;
+  let peer: Client;
+  let identity: string;
+  let prefixDirectory: string;
   let expectedVersions: string[];
   const roleEnv = {
     DB_SCHEMA_OWNER_ROLE: roles.owner, DB_MIGRATION_ROLE: roles.migrator, DB_RUNTIME_ROLE: roles.runtime,
   };
 
   beforeAll(async () => {
-    const parsed = new URL(adminUrl!);
-    if (parsed.hostname !== '127.0.0.1' || parsed.pathname !== '/postgres'
-      || parsed.username !== 'platform_pg_admin' || !parsed.port || !parsed.password) {
-      throw new Error('Use the separately initialized platform PostgreSQL 17 fixture');
+    const fixtures = [adminUrl!, peerUrl!].map((value) => new URL(value));
+    if (!peerUrl || fixtures.some((parsed) => parsed.hostname !== '127.0.0.1' || parsed.pathname !== '/postgres'
+      || parsed.username !== 'platform_pg_admin' || !parsed.port || !parsed.password || parsed.search)
+      || fixtures[0]!.port === fixtures[1]!.port) {
+      throw new Error('Use two separately initialized loopback PostgreSQL 17 fixtures');
     }
     root = await mkdtemp(path.join(os.tmpdir(), 'platform-db-test-'));
     cluster = new Client({ connectionString: adminUrl });
+    peer = new Client({ connectionString: peerUrl });
     await cluster.connect();
-    const version = await cluster.query<{ server_version_num: string }>('SHOW server_version_num');
-    expect(version.rows[0]?.server_version_num).toMatch(/^17/);
+    await peer.connect();
+    identity = await platformDatabaseIdentity(cluster);
+    const peerIdentity = await platformDatabaseIdentity(peer);
+    expect(peerIdentity.split(':')[0]).not.toBe(identity.split(':')[0]);
+    for (const [index, client] of [cluster, peer].entries()) {
+      const version = await client.query<{ server_version_num: string }>('SHOW server_version_num');
+      expect(version.rows[0]?.server_version_num).toMatch(/^17/);
+      console.info('Isolated platform fixture', fixtures[index]!.port, version.rows[0]!.server_version_num,
+        index === 0 ? identity : peerIdentity);
+    }
     const catalog = await loadMigrationCatalog(migrations);
     expectedVersions = catalog.entries.map(({ version }) => version);
+    prefixDirectory = path.join(root, 'migrations-078');
+    await mkdir(prefixDirectory);
+    for (const entry of catalog.entries.slice(0, 78)) await copyFile(entry.path, path.join(prefixDirectory, entry.filename));
   });
 
   afterAll(async () => {
     if (cluster) {
       try {
-        for (const database of [clean, legacy, sibling, restored, rejected, interrupted]) {
+        for (const database of [clean, legacy, sibling, restored, rejected, interrupted, oldRestored, markedOldRestored, physical, absent]) {
           await cluster.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
         }
         await cluster.query(`DROP ROLE IF EXISTS ${restoreRole}, ${roles.runtime}, ${roles.migrator}, ${roles.owner}`);
       } finally {
         await cluster.end();
       }
+    }
+    if (peer) {
+      try { await peer.query(`DROP DATABASE IF EXISTS ${physical} WITH (FORCE)`); }
+      finally { await peer.end(); }
     }
     if (root) await rm(root, { recursive: true, force: true });
     vi.unstubAllEnvs();
@@ -93,6 +122,8 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     await exec(process.execPath, [path.join(dist, 'platform-access-cli.js'), 'bootstrap'], { env: {
       ...process.env, ...roleEnv, PLATFORM_DB_ADMIN_URL: adminUrl, PLATFORM_DB_NAME: clean,
       PLATFORM_MIGRATOR_PASSWORD: password, PLATFORM_RUNTIME_PASSWORD: password,
+      PLATFORM_EXPECTED_DB_IDENTITY: identity,
+      PLATFORM_APPROVED_ROLE_SCOPE: [clean, roles.owner, roles.migrator, roles.runtime].join(':'),
     } });
     const controlled = {
       ...process.env, MIGRATION_DATABASE_URL: url(clean, roles.migrator), MIGRATION_EXPECTED_DATABASE: clean,
@@ -113,7 +144,7 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     const results = await Promise.all([1, 2].map(() =>
       exec(process.execPath, [path.join(dist, 'migrate.js')], { env: controlled }),
     ));
-    expect(results.flatMap(({ stdout }) => stdout.match(/Migration applied:/g) ?? [])).toHaveLength(78);
+    expect(results.flatMap(({ stdout }) => stdout.match(/Migration applied:/g) ?? [])).toHaveLength(79);
     await onDatabase(clean, undefined, async (client) => {
       await configurePlatformAccess(client, { database: clean, previousOwner: roles.owner, roles, expectedVersions });
       await client.query('GRANT SELECT ON public.organizations TO PUBLIC');
@@ -129,7 +160,7 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
       await verifyPlatformAccess(client, clean, roles);
       await client.query("INSERT INTO organizations (name, timezone) VALUES ('Platform fixture', 'UTC')");
       await expect(client.query('SELECT count(*)::int AS n FROM schema_migrations'))
-        .resolves.toMatchObject({ rows: [{ n: 78 }] });
+        .resolves.toMatchObject({ rows: [{ n: 79 }] });
       for (const sql of [
         `SET ROLE ${roles.owner}`, 'CREATE TABLE forbidden(id int)',
         'ALTER TABLE organizations DISABLE TRIGGER ALL', 'TRUNCATE organizations',
@@ -144,11 +175,12 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     await cluster.query(`CREATE DATABASE ${sibling} OWNER ${roles.runtime}`);
     const source = new Pool({ connectionString: url(legacy, roles.runtime) });
     try {
-      await runMigrations({ migrationsDirectory: migrations, store: new PostgresMigrationStore(source) });
+      await runMigrations({ migrationsDirectory: prefixDirectory, store: new PostgresMigrationStore(source) });
       await source.query("INSERT INTO organizations (name, timezone) VALUES ('Legacy 078', 'UTC')");
     } finally { await source.end(); }
+    await onDatabase(legacy, roles.runtime, (client) => assertLegacyPlatformRollback(client, legacy, roles.runtime));
     await onDatabase(legacy, undefined, async (client) => {
-      const contract = { database: legacy, previousOwner: roles.runtime, roles, expectedVersions };
+      const contract = { database: legacy, previousOwner: roles.runtime, roles, expectedVersions: expectedVersions.slice(0, 78) };
       await expect(configurePlatformAccess(client, contract)).rejects.toThrow('PLATFORM_ACCESS_REASSIGN_SCOPE_UNSAFE');
       await expect(client.query("SELECT pg_get_userbyid(relowner) AS owner FROM pg_class WHERE oid='public.organizations'::regclass"))
         .resolves.toMatchObject({ rows: [{ owner: roles.runtime }] });
@@ -161,7 +193,90 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
       await configurePlatformAccess(client, contract);
       await expect(client.query("SELECT name FROM organizations")).resolves.toMatchObject({ rows: [{ name: 'Legacy 078' }] });
     });
-    await onDatabase(legacy, roles.runtime, (client) => verifyPlatformAccess(client, legacy, roles));
+    await onDatabase(legacy, roles.runtime, async (client) => {
+      await verifyPlatformAccess(client, legacy, roles);
+      await expect(assertLegacyPlatformRollback(client, legacy, roles.runtime))
+        .rejects.toThrow('PLATFORM_ACCESS_LEGACY_ROLLBACK_UNVERIFIED');
+    });
+  }, 60_000);
+
+  it('rejects drift in routines, triggers, schemas, column and third-party grants', async () => {
+    const mutations = [
+      ['CREATE FUNCTION public.fixture_probe() RETURNS int LANGUAGE sql SECURITY DEFINER AS $$SELECT 1$$',
+        'DROP FUNCTION public.fixture_probe()', 'OBJECT_INVENTORY'],
+      ['CREATE TRIGGER fixture_trigger AFTER INSERT ON public.organizations FOR EACH ROW EXECUTE FUNCTION pg_catalog.suppress_redundant_updates_trigger()',
+        'DROP TRIGGER fixture_trigger ON public.organizations', 'OBJECT_INVENTORY'],
+      ['CREATE SCHEMA unexpected_fixture', 'DROP SCHEMA unexpected_fixture', 'OBJECT_INVENTORY'],
+      [`GRANT UPDATE(name) ON public.organizations TO ${roles.runtime}`,
+        `REVOKE UPDATE(name) ON public.organizations FROM ${roles.runtime}`, 'OBJECT_INVENTORY'],
+      [`GRANT SELECT ON public.organizations TO ${roles.migrator}`,
+        `REVOKE SELECT ON public.organizations FROM ${roles.migrator}`, 'ACL'],
+    ];
+    await onDatabase(clean, undefined, async (admin) => {
+      for (const [grant, revoke, error] of mutations) {
+        await admin.query(grant!);
+        try {
+          await expect(onDatabase(clean, roles.runtime, (client) => verifyPlatformAccess(client, clean, roles)))
+            .rejects.toThrow(`PLATFORM_ACCESS_${error}_MISMATCH`);
+          await expect(configurePlatformAccess(admin, { database: clean, previousOwner: roles.owner, roles, expectedVersions }))
+            .rejects.toThrow(`PLATFORM_ACCESS_${error}_MISMATCH`);
+        } finally { await admin.query(revoke!); }
+      }
+    });
+    await onDatabase(clean, roles.runtime, async (client) => {
+      await expect(client.query('SELECT count(*) FROM public.organizations')).resolves.toBeDefined();
+      await expect(client.query('SELECT public.digest($1, $2) AS digest', ['fixture', 'sha256'])).resolves.toBeDefined();
+      await expect(client.query('SELECT public.fixture_probe()')).rejects.toMatchObject({ code: '42883' });
+    });
+  }, 60_000);
+
+  it('binds CLI and restore activity to one cluster and database incarnation', async () => {
+    const install = `file:///opt/servora-med/releases/${'a'.repeat(40)}/server/dist/db/schema-check.js`;
+    expect(() => requirePlatformHostGate(install, {})).toThrow('PLATFORM_ACCESS_HOST_PROFILE_REQUIRED');
+    expect(requirePlatformHostGate(install, { SERVORA_REQUIRE_PLATFORM_ACCESS: '1' })).toBe(true);
+    expect(requirePlatformHostGate(import.meta.url, {})).toBe(false);
+    const cli = path.join(dist, 'platform-access-cli.js');
+    const approved = [absent, roles.owner, roles.migrator, roles.runtime].join(':');
+    await expect(exec(process.execPath, [cli, 'bootstrap'], { env: {
+      ...process.env, ...roleEnv, PLATFORM_DB_ADMIN_URL: adminUrl, PLATFORM_DB_NAME: absent,
+      PLATFORM_EXPECTED_DB_IDENTITY: identity,
+    } })).rejects.toThrow('PLATFORM_ACCESS_ROLE_SCOPE_MISMATCH');
+    await expect(exec(process.execPath, [cli, 'bootstrap'], { env: {
+      ...process.env, ...roleEnv, PLATFORM_DB_ADMIN_URL: peerUrl, PLATFORM_DB_NAME: absent,
+      PLATFORM_EXPECTED_DB_IDENTITY: identity, PLATFORM_APPROVED_ROLE_SCOPE: approved,
+    } })).rejects.toThrow('PLATFORM_ACCESS_TARGET_IDENTITY_MISMATCH');
+    await expect(peer.query('SELECT 1 FROM pg_database WHERE datname=$1', [absent])).resolves.toMatchObject({ rows: [] });
+    await expect(restoreDumpIntoNewDatabase({
+      adminDatabaseUrl: adminUrl!, accessAdminDatabaseUrl: peerUrl!, targetDatabase: absent,
+      dumpPath: path.join(root, 'unused'), sourceServerVersion: '17.0',
+    })).rejects.toThrow('restore connections disagree on cluster identity');
+    await cluster.query(`CREATE DATABASE ${physical}`);
+    await peer.query(`CREATE DATABASE ${physical}`);
+    const invocation = `servora-br7:${randomUUID()}`;
+    await cluster.query(`COMMENT ON DATABASE ${physical} IS '${invocation}'`);
+    await peer.query(`COMMENT ON DATABASE ${physical} IS '${invocation}'`);
+    const binding = {
+      database: physical, invocation, retainedOnFailure: false,
+      identity: await onDatabase(physical, undefined, platformDatabaseIdentity),
+    };
+    await cleanFailedRestoreTarget(peerUrl!, binding);
+    await expect(withBoundRestoreTarget(url(physical, undefined, peerUrl!), binding, async () => true))
+      .rejects.toThrow('restore target identity mismatch');
+    await expect(peer.query('SELECT 1 FROM pg_database WHERE datname=$1', [physical]))
+      .resolves.toMatchObject({ rowCount: 1 });
+    await cluster.query(`DROP DATABASE ${physical}`);
+    await cluster.query(`CREATE DATABASE ${physical}`);
+    await cluster.query(`COMMENT ON DATABASE ${physical} IS '${invocation}'`);
+    await cleanFailedRestoreTarget(adminUrl!, binding);
+    await expect(withBoundRestoreTarget(url(physical), binding, async () => true))
+      .rejects.toThrow('restore target identity mismatch');
+    await expect(cluster.query('SELECT 1 FROM pg_database WHERE datname=$1', [physical]))
+      .resolves.toMatchObject({ rowCount: 1 });
+    await expect(exec(process.execPath, [cli, 'configure'], { env: {
+      ...process.env, ...roleEnv, PLATFORM_DB_ADMIN_URL: adminUrl, PLATFORM_DB_NAME: physical,
+      PLATFORM_PREVIOUS_OWNER: 'platform_pg_admin', PLATFORM_EXPECTED_DB_IDENTITY: binding.identity,
+      PLATFORM_APPROVED_ROLE_SCOPE: [physical, roles.owner, roles.migrator, roles.runtime].join(':'),
+    } })).rejects.toThrow('PLATFORM_ACCESS_TARGET_IDENTITY_MISMATCH');
   }, 60_000);
 
   it('rolls back and releases the migration lock when the pinned backend disconnects', async () => {
@@ -200,6 +315,33 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     }
   }, 35_000);
 
+  async function makePackage(source: URL, releaseSha: string | null) {
+    const runtime = new Pool({ connectionString: source.toString() });
+    try {
+      const organization = (await runtime.query<{ id: string }>('SELECT id FROM organizations ORDER BY created_at LIMIT 1')).rows[0]!;
+      const user = (await runtime.query<{ id: string }>(
+        `INSERT INTO users (organization_id, name, email, password_hash, role)
+         VALUES ($1, 'Platform Admin', $2, 'synthetic-hash', 'ADMIN') RETURNING id`,
+        [organization.id, `${randomUUID()}@platform.invalid`],
+      )).rows[0]!;
+      const repository = new PostgresBackupRepository(runtime);
+      const backup = new BackupService(repository);
+      const request = await backup.requestManualBackup({
+        id: user.id, organizationId: organization.id, name: 'Platform Admin', email: 'platform@fixture.invalid',
+        role: 'ADMIN', mustChangePassword: false, isActive: true, version: 1,
+      }, { clientActionId: randomUUID(), scope: 'DATABASE' });
+      const packaged = await new LocalBackupEngine({
+        repository, service: backup, pool: runtime, databaseUrl: source.toString(),
+        tempRoot: path.join(root, 'packages'), filesRoot: null,
+        application: { applicationVersion: 'platform-test', gitCommit: releaseSha },
+      }).buildLocalBackup(request.id);
+      if (packaged.outcome !== 'packaged') throw new Error(`Fixture backup failed: ${packaged.failureCode}`);
+      return packaged.packagePath;
+    } finally {
+      await runtime.end();
+    }
+  }
+
   it('seals a real BR7 restore before READY and rejects a missing or broken ACL contract', async () => {
     const catalog = await loadMigrationCatalog(migrations);
     const releaseSha = 'f'.repeat(40);
@@ -225,31 +367,7 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     } });
     expect((await readdir(legacyBackupDir)).filter((name) => name.endsWith('.dump'))).toHaveLength(1);
 
-    const runtime = new Pool({ connectionString: source.toString() });
-    let archiveOrId: string;
-    try {
-      const organization = (await runtime.query<{ id: string }>('SELECT id FROM organizations')).rows[0]!;
-      const user = (await runtime.query<{ id: string }>(
-        `INSERT INTO users (organization_id, name, email, password_hash, role)
-         VALUES ($1, 'Platform Admin', 'platform@fixture.invalid', 'synthetic-hash', 'ADMIN') RETURNING id`,
-        [organization.id],
-      )).rows[0]!;
-      const repository = new PostgresBackupRepository(runtime);
-      const backup = new BackupService(repository);
-      const request = await backup.requestManualBackup({
-        id: user.id, organizationId: organization.id, name: 'Platform Admin', email: 'platform@fixture.invalid',
-        role: 'ADMIN', mustChangePassword: false, isActive: true, version: 1,
-      }, { clientActionId: randomUUID(), scope: 'DATABASE' });
-      const packaged = await new LocalBackupEngine({
-        repository, service: backup, pool: runtime, databaseUrl: source.toString(),
-        tempRoot: path.join(root, 'packages'), filesRoot: null,
-        application: { applicationVersion: 'platform-test', gitCommit: releaseSha },
-      }).buildLocalBackup(request.id);
-      if (packaged.outcome !== 'packaged') throw new Error(`Fixture backup failed: ${packaged.failureCode}`);
-      archiveOrId = packaged.packagePath;
-    } finally {
-      await runtime.end();
-    }
+    const archiveOrId = await makePackage(source, releaseSha);
     const common = {
       releaseSha, targetAdminDatabaseUrl: url('postgres', restoreRole), workspaceRoot: path.join(root, 'workspace'),
       evidenceDirectory: path.join(root, 'evidence'), productionDatabaseUrl: source.toString(),
@@ -273,10 +391,47 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
       await expect(service.restore({ ...request, targetDatabase: rejected })).rejects.toMatchObject({
         code: 'RESTORE_INTEGRITY_FAILED',
       });
-      await expect(cluster.query('SELECT 1 FROM pg_database WHERE datname=$1', [rejected]))
-        .resolves.toMatchObject({ rows: [] });
+      await expect(cluster.query('SELECT pg_get_userbyid(datdba) AS owner FROM pg_database WHERE datname=$1', [rejected]))
+        .resolves.toMatchObject({ rows: [{ owner: restoreRole }] });
     } finally {
       await cluster.query(`REVOKE ${roles.owner} FROM ${roles.runtime}`);
+      await cluster.query(`DROP DATABASE IF EXISTS ${rejected}`);
     }
+  }, 120_000);
+
+  it('restores exact unmarked and V1-marked 078 releases, then upgrades 078 to 079', async () => {
+    const catalog = await loadMigrationCatalog(prefixDirectory);
+    const releases = path.join(root, 'releases');
+    const oldSha = 'a'.repeat(40);
+    const markedOldSha = 'b'.repeat(40);
+    createRecoveryReleaseFixture(releases, oldSha, catalog.entries);
+    createRecoveryReleaseFixture(releases, markedOldSha, catalog.entries, true);
+    vi.stubEnv('TEST_DATABASE_URL', url(clean, roles.runtime));
+    vi.stubEnv('RECOVERY_RELEASES_ROOT', releases);
+    const source = new URL(url(legacy, roles.runtime));
+    const archiveOrId = await makePackage(source, null);
+    for (const [releaseSha, targetDatabase, marked] of [[oldSha, oldRestored, false],
+      [markedOldSha, markedOldRestored, true]] as const) {
+      const result = await new RestoreService({
+        releaseSha, targetAdminDatabaseUrl: url('postgres', restoreRole),
+        platformAccessAdminDatabaseUrl: marked ? adminUrl : undefined,
+        productionDatabaseUrl: source.toString(),
+        workspaceRoot: path.join(root, 'workspace'), evidenceDirectory: path.join(root, 'evidence'),
+      }).restore({ archiveOrId, targetDatabase, mode: 'DISASTER_RECOVERY', acknowledgeDestructiveRestore: true });
+      expect(result.evidence.schemaVersion).toBe(PLATFORM_ACCESS_V1_HEAD);
+      expect(result.evidence.platformAccess).toBe(marked ? 'VERIFIED' : undefined);
+      // The 078 legacy target still belongs to the loader. Keep the next
+      // ownership transfer isolated from this finished fixture.
+      if (!marked) await cluster.query(`DROP DATABASE ${targetDatabase}`);
+    }
+    const migrator = new Pool({ connectionString: url(legacy, roles.migrator) });
+    try {
+      await expect(runMigrations({
+        migrationsDirectory: migrations, requireOrderedPrefix: true,
+        store: new PostgresMigrationStore(migrator, { database: legacy, login: roles.migrator, owner: roles.owner,
+          target: await onDatabase(legacy, undefined, platformDatabaseIdentity) }),
+      })).resolves.toEqual({ appliedVersions: ['079_sale_delivery_attempts_writer'] });
+    } finally { await migrator.end(); }
+    await onDatabase(legacy, roles.runtime, (client) => verifyPlatformAccess(client, legacy, roles));
   }, 120_000);
 });

@@ -26,10 +26,10 @@ import {
   assertPlatformRestoreAdmin,
   inspectPgDumpArchive,
   maintenanceDatabaseUrl,
-  restoreDumpIntoNewDatabase,
+  cleanFailedRestoreTarget, restoreDumpIntoNewDatabase,
   sealRestoredPlatformAccess,
   type NewTargetRestoreResult,
-  validateRestoredDatabase,
+  validateRestoredDatabase, withBoundRestoreTarget, targetDatabaseUrl, RestorePostgresError,
   validateDumpMigrationHistory,
 } from './postgres.js';
 import {
@@ -109,6 +109,7 @@ type SafeRestoreEvidence = {
   workerStateRows: number;
   fullDataRestored: boolean;
   platformAccess?: 'VERIFIED';
+  targetIdentity: string;
 };
 
 export class RestoreCancelledError extends Error {
@@ -404,13 +405,15 @@ export class RestoreService {
         productionDatabaseUrl: this.options.productionDatabaseUrl,
         keepFailedTarget: input.keepFailedTarget,
         restrictTargetAccess: platformRoles !== null,
+        accessAdminDatabaseUrl: platformAccessAdmin,
+        invocationId: runId,
         signal: this.options.signal,
       });
       checkSignal(this.options.signal);
-      const databaseEvidence = await validateRestoredDatabase(target.targetDatabaseUrl, prepared.manifest, release.catalog);
+      const databaseEvidence = await validateRestoredDatabase(target.targetDatabaseUrl, prepared.manifest, release.catalog, target.binding);
       // MOD-002 §9: restored operator accounts/sessions must never carry over
       // to the cutover; reset them before this target can receive traffic.
-      await resetOperatorAccessInRestoredDatabase(target.targetDatabaseUrl);
+      await resetOperatorAccessInRestoredDatabase(target.targetDatabaseUrl, target.binding);
       const fullDataRestored = prepared.manifest.contents.files !== null;
       if (fullDataRestored) {
         if (!input.targetFilesRoot) throw new RestoreOperationError('FULL_DATA restore requires a new --target-files-root', 'RESTORE_INTEGRITY_FAILED');
@@ -430,6 +433,7 @@ export class RestoreService {
         remoteKey: prepared.descriptor?.key ?? null,
         scope: prepared.manifest.backupScope,
         schemaVersion: prepared.manifest.database.schemaVersion,
+        targetIdentity: target.binding.identity,
         pgRestoreVersion: pgRestoreVersion.raw,
         databaseBytes: prepared.componentEvidence.database.bytes,
         filesBytes: prepared.componentEvidence.files?.bytes ?? null,
@@ -442,6 +446,10 @@ export class RestoreService {
         fullDataRestored,
         ...(platformRoles ? { platformAccess: 'VERIFIED' as const } : {}),
       };
+      if (platformRoles) {
+        await withBoundRestoreTarget(targetDatabaseUrl(platformAccessAdmin!, target.targetDatabase), target.binding,
+          async () => undefined);
+      }
       if (repository && restoreRunCreated && repository.updateRestoreRun) {
         await repository.updateRestoreRun(runId, {
           status: 'READY_FOR_CUTOVER',
@@ -450,7 +458,7 @@ export class RestoreService {
           failureCode: null,
         });
       } else {
-        await persistDisasterRecoveryEvidence(target.targetDatabaseUrl, runId, input.targetDatabase, evidence, this.options.evidenceDirectory);
+        await persistDisasterRecoveryEvidence(target, runId, evidence, this.options.evidenceDirectory);
       }
       return {
         outcome: 'READY_FOR_CUTOVER' as const,
@@ -461,8 +469,7 @@ export class RestoreService {
     } catch (error) {
       if (this.options.signal?.aborted) error = new RestoreCancelledError();
       if (target && !input.keepFailedTarget) {
-        const { dropRestoreTargetIfCreated } = await import('./postgres.js');
-        await dropRestoreTargetIfCreated(platformAccessAdmin ?? this.options.targetAdminDatabaseUrl!, target.targetDatabase).catch(() => undefined);
+        await cleanFailedRestoreTarget(this.options.targetAdminDatabaseUrl!, target.binding).catch(() => undefined);
       }
       if (restoreRunCreated && repository?.updateRestoreRun) {
         if (error instanceof RestoreCancelledError) {
@@ -502,21 +509,21 @@ async function verifyComponent(
 }
 
 async function persistDisasterRecoveryEvidence(
-  targetDatabaseUrl: string,
+  target: NewTargetRestoreResult,
   runId: string,
-  targetDatabase: string,
   evidence: SafeRestoreEvidence,
   evidenceDirectory?: string,
 ): Promise<void> {
-  const pool = new Pool({ connectionString: targetDatabaseUrl, max: 1, connectionTimeoutMillis: 5_000 });
+  const { targetDatabase, targetDatabaseUrl, binding } = target;
   try {
-    await pool.query(
+    await withBoundRestoreTarget(targetDatabaseUrl, binding, (client) => client.query(
       `INSERT INTO restore_runs
         (id, backup_id, mode, status, initiated_by, target_database, verification_result)
        VALUES ($1, NULL, 'DISASTER_RECOVERY', 'READY_FOR_CUTOVER', 'operator-cli', $2, $3)`,
       [runId, targetDatabase, JSON.stringify(evidence)],
-    );
-  } catch {
+    ));
+  } catch (error) {
+    if (error instanceof RestorePostgresError) throw error;
     const root = path.resolve(evidenceDirectory ?? process.env.RESTORE_EVIDENCE_DIR ?? path.join(os.tmpdir(), 'servora-med-restore-evidence'));
     await mkdir(root, { recursive: true, mode: 0o700 });
     const destination = path.join(root, `${runId}.json`);
@@ -526,7 +533,5 @@ async function persistDisasterRecoveryEvidence(
       targetDatabase,
       evidence,
     }), { mode: 0o600, flag: 'wx' }));
-  } finally {
-    await pool.end();
   }
 }

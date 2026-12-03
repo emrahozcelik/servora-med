@@ -293,7 +293,7 @@ jobs:
         run: node ../web/scripts/audit-high-policy.mjs --workspace server
       - name: Discover the full server Vitest inventory
         run: |
-          ./node_modules/.bin/vitest list --filesOnly --json="$RUNNER_TEMP/server-files.json"
+          ./node_modules/.bin/vitest list --config vitest.ci.config.ts --filesOnly --json="$RUNNER_TEMP/server-files.json"
           node ../ops/ci/server-vitest-shards.mjs inventory "$RUNNER_TEMP/server-files.json" "$RUNNER_TEMP/coverage.json"
       - uses: actions/upload-artifact@v4
         with:
@@ -341,10 +341,72 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  platform-postgres-acceptance:
+    runs-on: ubuntu-latest
+    defaults: *server-working-directory
+    services:
+      platform:
+        image: postgres:17-alpine
+        env: &platform-fixture-env
+          POSTGRES_USER: platform_pg_admin
+          POSTGRES_PASSWORD: platform_fixture_only
+          POSTGRES_DB: postgres
+        ports:
+          - 55432:5432
+        options: &platform-health >-
+          --health-cmd "pg_isready -U platform_pg_admin -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      platform-peer:
+        image: postgres:17-alpine
+        env: *platform-fixture-env
+        ports:
+          - 55433:5432
+        options: *platform-health
+    env:
+      NODE_ENV: test
+      PLATFORM_TEST_ADMIN_URL: postgresql://platform_pg_admin:platform_fixture_only@127.0.0.1:55432/postgres
+      PLATFORM_TEST_PEER_ADMIN_URL: postgresql://platform_pg_admin:platform_fixture_only@127.0.0.1:55433/postgres
+      PLATFORM_TEST_REQUIRED: '1'
+      PG_DUMP_BIN: /usr/lib/postgresql/17/bin/pg_dump
+      PG_RESTORE_BIN: /usr/lib/postgresql/17/bin/pg_restore
+      PSQL_BIN: /usr/lib/postgresql/17/bin/psql
+    steps:
+      - uses: actions/checkout@v6
+      - *server-node
+      - *install-postgres-client
+      - run: npm ci
+      - run: npm run build
+      - name: Historical helpers cannot use a marked installed release without gates
+        run: |
+          root="/opt/servora-med/releases/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/server"
+          docker run --rm --network none --mount "type=bind,source=$PWD,target=$root,readonly" \
+            --env NODE_ENV=production --env "PLATFORM_TEST_INSTALLED_ROOT=$root" node:22-bookworm bash -ec '
+              for command in migrate schema-check; do
+                if node "$PLATFORM_TEST_INSTALLED_ROOT/dist/db/$command.js" >/tmp/result 2>&1; then exit 1; fi
+                grep -q PLATFORM_ACCESS_HOST_PROFILE_REQUIRED /tmp/result
+              done
+            '
+      - name: Run required isolated platform PostgreSQL tests
+        run: |
+          ./node_modules/.bin/vitest run tests/platform-db-access-postgres.test.ts \
+            --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/platform-tests.json"
+          node --input-type=module - "$RUNNER_TEMP/platform-tests.json" <<'JS'
+          import { readFileSync } from 'node:fs';
+          const report = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+          const suites = report.testResults;
+          const cases = suites.flatMap(({ assertionResults }) => assertionResults);
+          if (suites.length !== 1 || cases.length < 7 || cases.some(({ status }) => status !== 'passed')) {
+            throw new Error('Platform PostgreSQL acceptance requires every case to pass');
+          }
+          console.log(`Platform PostgreSQL acceptance passed ${cases.length} cases`);
+          JS
+
   server:
     # Stable aggregate check consumed by release-package and the hosted receipt.
     if: ${{ always() }}
-    needs: [server-checks, server-shard]
+    needs: [server-checks, server-shard, platform-postgres-acceptance]
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -354,7 +416,8 @@ jobs:
         env:
           SERVER_CHECKS: ${{ needs.server-checks.result }}
           SERVER_SHARDS: ${{ needs.server-shard.result }}
-        run: test "$SERVER_CHECKS" = success && test "$SERVER_SHARDS" = success
+          PLATFORM_POSTGRES: ${{ needs.platform-postgres-acceptance.result }}
+        run: test "$SERVER_CHECKS" = success && test "$SERVER_SHARDS" = success && test "$PLATFORM_POSTGRES" = success
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:

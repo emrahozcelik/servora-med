@@ -7,6 +7,7 @@ import {
   getMigrationsDirectory,
 } from './db/schema-compatibility.js';
 import { loadMigrationCatalog } from './db/migration-catalog.js';
+import { isInstalledPlatformRelease, verifyPlatformRuntime } from './db/platform-access.js';
 import { createPostgresBackupHealth } from './modules/health/postgres-backup-health.js';
 import {
   createDisabledBackupHealth,
@@ -125,6 +126,9 @@ async function main() {
       throw error;
     }
 
+    if (isInstalledPlatformRelease(import.meta.url)) {
+      await verifyPlatformRuntime(database.pool, process.env, catalog.entries.map(({ version }) => version));
+    }
     const credentials = new AuthCredentialAdministration();
     const sessions = new PostgresSessionRevocationPort();
     const customerAssignments = new PostgresCustomerAssignmentCleanup();

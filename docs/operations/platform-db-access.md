@@ -1,8 +1,9 @@
-# Platform database access for the 078 catalog
+# Platform database access through the 079 catalog
 
-Platform access V1 separates the runtime login, the migration login and the
+The platform access policy separates the runtime login, the migration login and the
 non-login schema owner. It is preparation for ENG-A2.1. The implementation is
-limited to the existing 078 catalog and does not add a numbered migration.
+limited to the reviewed 078 and 079 catalogs and adds no numbered migration.
+Sale delivery uses the existing 079 index and migration bytes.
 Deploy, role activation and ENG-A2.1 still require separate authorization.
 
 ## Accounts and release contract
@@ -18,9 +19,12 @@ Deploy, role activation and ENG-A2.1 still require separate authorization.
 The build emits `server/dist/db/platform-db-access.version`. BR7 checks this
 file against the selected installed release content manifest, independently of
 the migration head. An old release without a marker retains its legacy restore
-path. A mismatch or an unknown marker fails closed. V1 checks the full
-078 migration ledger and an explicit relation inventory before granting access.
-Later history tables or guard functions require an updated release policy.
+path. The V1 marker binds the exact 078 ledger. The V2 marker binds the exact
+079 ledger and the SALE-003.1C partial index. A mismatched head or unknown
+marker fails closed. Both contracts verify runtime and role membership, object
+ownership, effective grants, the approved pgcrypto routines, and the absence
+of unexpected schemas, routines, triggers and column grants. Later history
+tables or guard functions require a reviewed policy revision.
 
 ## Provisioning and verification
 
@@ -34,7 +38,14 @@ three intended distinct roles. Set `PLATFORM_DB_NAME` to the exact target
 database for actions that use a database. Use `PLATFORM_DB_ADMIN_URL` as the
 operator-only connection for provisioning, inspection and configuration. Supply
 `PLATFORM_MIGRATOR_PASSWORD` and `PLATFORM_RUNTIME_PASSWORD` only for logins that
-must be created. Existing passwords are left in place.
+must be created. Existing passwords are left in place. Independently confirm
+the maintenance identity via `inspect-cluster` and a target identity via
+`inspect`. Supply the approved `system_identifier:database_oid` as
+`PLATFORM_EXPECTED_DB_IDENTITY` for each mutating action. Provision and
+bootstrap expect the maintenance database identity. Configure expects the
+actual target database identity. In the protected operator input, specify
+`PLATFORM_APPROVED_ROLE_SCOPE` as `database:owner:migrator:runtime` for each
+of those actions. A refused identity or scope is an operator stop.
 
 - **Clean bootstrap.** Run `bootstrap` to create the roles and a DB owned by the
   schema owner. Only the migrator is granted application database access at
@@ -47,7 +58,10 @@ must be created. Existing passwords are left in place.
   without creating a database. Capture the target's `inspect` output, exact
   ledger and verified backup. Stop writes under the established deployment
   fencing before `configure`, with `PLATFORM_PREVIOUS_OWNER` set to the
-  observed legacy owner. The tool rejects unrelated objects in the ownership
+  observed legacy owner. At 078 set
+  `PLATFORM_EXPECTED_CONTRACT=servora-platform-db-access-v1` for the
+  transition. The separate controlled migration can then apply 079 with the
+  normal explicit migration gate. The tool rejects unrelated objects in the ownership
   transfer scope, including another database or tablespace owned by that
   role, and verifies the new ACL before committing. It does not change the
   privileges of roles in other databases or automatically rewrite membership
@@ -67,8 +81,14 @@ cluster/database identity independently from the verified runtime connection. Th
 holds `PLATFORM_DB_NAME` and the three nonsecret role names for verification.
 It does not hold the migration credential. The existing pre-deploy backup,
 exact/prefix ledger and explicit migration authorization gates remain in the
-normal and R4 paths. The existing B1-02 and OPS-DEPLOY-002 host tool bytes and attestations stay
-pinned to their historical versions. Generate the new reviewed host candidates
+normal and R4 paths. A managed installed release requires the host candidate's gate before schema
+check and controlled migration. The application also verifies the platform ACL
+before serving. Before a previous release can restart, the helper checks the
+old pointer, release catalog, and actual runtime login. An unmarked previous
+release also needs a preapproved `PLATFORM_LEGACY_RUNTIME_ROLE` and its
+observed legacy database ownership and DML rights. If it uses a changed ACL
+or if identity is uncertain, keep the service fenced. The existing B1-02
+and OPS-DEPLOY-002 host tool bytes and attestations stay pinned to their historical versions. Generate the new reviewed host candidates
 in a separate output directory before their independent host installation
 review:
 
@@ -87,11 +107,17 @@ host runbook review before activating the marked release.
 For marked releases set the same three role names in the protected restore
 environment and supply `RESTORE_PLATFORM_ACCESS_ADMIN_DATABASE_URL` separately
 from `RESTORE_TARGET_DATABASE_URL`. Both must refer to the same explicit
-PostgreSQL endpoint, with different logins. The target is initially fenced
-from PUBLIC access. The admin finalizes ownership and ACL only after the
-exact ledger/domain checks and operator reset, before `READY_FOR_CUTOVER`.
-If the restore loader can no longer write the target journal after sealing,
-the existing protected evidence file path records the result. The control
+PostgreSQL endpoint, with different logins. BR7 also compares the physical
+cluster identity before creation. It binds the new database OID and an
+invocation marker, and verifies them in the same session as archive loading,
+validation, operator reset and ACL finalization. Loading uses PostgreSQL 17
+`pg_restore` and `psql` with a private temporary SQL file and one checked
+transaction. The target is initially fenced from PUBLIC access. A marked
+target rejected after creation is retained for operator reconciliation.
+PostgreSQL name-based DROP cannot atomically compare the database OID.
+Use a dedicated restore loader role and resolve its failed target before
+using it for another marked restore. After sealing, the protected evidence
+file can record readiness when the loader loses journal access. The control
 database and source database receive no ownership transition.
 
 On failure, inspect both the exact migration ledger and effective ACL under a
@@ -104,10 +130,11 @@ operations.
 
 ## Local acceptance
 
-On a newly initialized loopback PostgreSQL 17 instance with synthetic
-`platform_pg_admin` and no production connection, set
-`PLATFORM_TEST_ADMIN_URL` to its password-bearing maintenance connection. Use
-the PostgreSQL 17 client tools on PATH or set `PG_DUMP_BIN` and `PG_RESTORE_BIN`.
+Use two separately initialized loopback PostgreSQL 17 instances with synthetic
+`platform_pg_admin` accounts. Set `PLATFORM_TEST_ADMIN_URL` and
+`PLATFORM_TEST_PEER_ADMIN_URL` to their maintenance connections, and set
+`PLATFORM_TEST_REQUIRED=1` to require both fixtures. Use the PostgreSQL 17
+client tools on PATH or set `PG_DUMP_BIN`, `PG_RESTORE_BIN` and `PSQL_BIN`.
 Build the server first, then run the repo's focused platform acceptance:
 
 ```sh
@@ -121,7 +148,10 @@ clean bootstrap, two concurrent runners, wrong target rejection, runtime
 permissions, legacy 078 ownership transfer, blocked cross-database scope,
 transaction rollback on ACL failure, both local backup producers under the
 restricted runtime login and real BR7 sealing using a PostgreSQL custom-format
-backup. The host command contract can be checked separately
+backup. It also covers unmarked and V1-marked 078 restore, the 078 to 079
+transition, ACL drift and physical target replacement. GitHub Actions runs
+this suite as a required server check using two disposable clusters. The
+host command contract can be checked separately
 with `node --test ops/tests/platform-db-access-deploy.test.mjs` from the repo
 root. The latter uses a stubbed host shell and does not constitute real
 systemd or R4 host acceptance.

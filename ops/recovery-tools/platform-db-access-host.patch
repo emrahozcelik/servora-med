@@ -1,23 +1,70 @@
 diff --git a/ops/scripts/deploy-production-host.sh b/ops/scripts/deploy-production-host.sh
-index 72dd0afd..3bed232b 100755
+index 72dd0afd..f1d4f7a8 100755
 --- a/ops/scripts/deploy-production-host.sh
 +++ b/ops/scripts/deploy-production-host.sh
-@@ -54,0 +55,4 @@ readonly SERVICE_USER="servora-med"
+@@ -54,0 +55,3 @@ readonly SERVICE_USER="servora-med"
 +readonly MIGRATION_USER="servora-med-migrate"
 +readonly MIGRATION_ENV_FILE="/etc/servora-med/servora-med-migration.env"
 +readonly PLATFORM_ACCESS_MARKER="server/dist/db/platform-db-access.version"
-+readonly PLATFORM_ACCESS_VERSION="servora-platform-db-access-v1"
-@@ -202,0 +207,4 @@ on_error() {
-+    if ! verify_platform_access "$RELEASE_ROOT/$SHA"; then
-+      echo "PRODUCTION_DEPLOYMENT_FAILED phase=${PHASE:-UNKNOWN} sha=${SHA:-UNKNOWN} reason=PLATFORM_DB_ACCESS_UNVERIFIED_SERVICE_STOPPED" >&2
+@@ -204 +207,4 @@ on_error() {
+-      atomic_switch "$OLD_RELEASE" >/dev/null 2>&1 || true
++      if ! atomic_switch "$OLD_RELEASE" >/dev/null 2>&1; then
++        echo "PRODUCTION_DEPLOYMENT_FAILED phase=${PHASE:-UNKNOWN} sha=${SHA:-UNKNOWN} reason=PREVIOUS_POINTER_RESTORE_FAILED" >&2
++        exit "$code"
++      fi
+@@ -217 +223,4 @@ on_error() {
+-    systemctl start "$SERVICE" >/dev/null 2>&1 || true
++    if ! restart_previous_if_compatible "$RELEASE_ROOT/$SHA"; then
++      echo "PRODUCTION_DEPLOYMENT_FAILED phase=${PHASE:-UNKNOWN} sha=${SHA:-UNKNOWN} reason=PREVIOUS_RUNTIME_UNVERIFIED_SERVICE_STOPPED" >&2
 +      exit "$code"
 +    fi
-@@ -695,0 +704,33 @@ run_release_node() {
+@@ -678,0 +688 @@ run_release_node() {
++  local release="$1" platform_schema_gate=0
+@@ -679,0 +690,3 @@ run_release_node() {
++  if [[ "$1" == "$release/server/dist/db/schema-check.js" ]] && release_has_platform_marker "$release"; then
++    platform_schema_gate=1
++  fi
+@@ -691 +704,2 @@ run_release_node() {
+-    shift 2
++    if [[ "$3" == 1 ]]; then export SERVORA_REQUIRE_PLATFORM_ACCESS=1; fi
++    shift 3
+@@ -693 +707,61 @@ run_release_node() {
+-  ' -- "$APP_ENV_FILE" "$SAFE_PATH" "$NODE_BIN" "$@" 9>&-
++  ' -- "$APP_ENV_FILE" "$SAFE_PATH" "$platform_schema_gate" "$NODE_BIN" "$@" 9>&-
++}
++
++release_has_platform_marker() {
++  [[ -e "$1/$PLATFORM_ACCESS_MARKER" || -L "$1/$PLATFORM_ACCESS_MARKER" ]]
++}
++
 +verify_platform_access() {
-+  local release="$1" marker="$1/$PLATFORM_ACCESS_MARKER"
-+  [[ -e "$marker" || -L "$marker" ]] || return 0
-+  [[ -f "$marker" && ! -L "$marker" && "$(cat -- "$marker")" == "$PLATFORM_ACCESS_VERSION" ]] || return 1
++  local release="$1" marker="$1/$PLATFORM_ACCESS_MARKER" version
++  release_has_platform_marker "$release" || return 0
++  [[ -f "$marker" && ! -L "$marker" ]] || return 1
++  version="$(cat -- "$marker")" || return 1
++  [[ "$version" == servora-platform-db-access-v1 || "$version" == servora-platform-db-access-v2 ]] || return 1
 +  run_release_node "$release" "$release/server/dist/db/platform-access-cli.js" verify >/dev/null
++}
++
++verify_previous_runtime() {
++  local previous="$1" candidate="$2"
++  [[ -n "$previous" ]] && assert_release_dir "$previous" || return 1
++  if release_has_platform_marker "$previous"; then
++    verify_platform_access "$previous" || return 1
++    if release_has_platform_marker "$candidate"; then
++      verify_platform_access "$candidate" || return 1
++    fi
++  elif release_has_platform_marker "$candidate"; then
++    run_release_node "$candidate" "$candidate/server/dist/db/platform-access-cli.js" verify-legacy-rollback >/dev/null || return 1
++  fi
++  run_schema_check "$previous"
++}
++
++restart_previous_if_compatible() {
++  [[ "$(current_release)" == "$OLD_RELEASE" ]] || return 1
++  verify_previous_runtime "$OLD_RELEASE" "$1" || return 1
++  systemctl start "$SERVICE" >/dev/null 2>&1 || return 1
++  SERVICE_STOPPED=false
 +}
 +
 +require_platform_migration_config() {
@@ -44,34 +91,57 @@ index 72dd0afd..3bed232b 100755
 +  sudo -u "$MIGRATION_USER" -- /usr/bin/env -i PATH="$SAFE_PATH" NODE_ENV=production \
 +    SERVORA_CONTROLLED_MIGRATION=1 MIGRATION_EXPECTED_IDENTITY="$identity" \
 +    "$NODE_BIN" --env-file="$MIGRATION_ENV_FILE" "$release/server/dist/db/migrate.js" 9>&-
-+}
-+
-@@ -1165,0 +1207 @@ rollback_internal() {
-+  verify_platform_access "$RELEASE_ROOT/$SHA" || fail ROLLBACK_PLATFORM_DB_ACCESS_UNVERIFIED
-@@ -1275,0 +1318,2 @@ deploy_phase() {
+@@ -1165,0 +1240 @@ rollback_internal() {
++  verify_previous_runtime "$OLD_RELEASE" "$RELEASE_ROOT/$SHA" || fail ROLLBACK_PREVIOUS_RUNTIME_UNVERIFIED
+@@ -1275,0 +1351,2 @@ deploy_phase() {
 +  require_platform_migration_config "$release" || fail PLATFORM_MIGRATION_CREDENTIAL_UNAVAILABLE
 +  verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED
-@@ -1307 +1351 @@ deploy_phase() {
+@@ -1307 +1384 @@ deploy_phase() {
 -  if ! run_release_node "$release" "$release/server/dist/db/migrate.js" \
 +  if ! run_release_migrations "$release" \
-@@ -1314,0 +1359 @@ deploy_phase() {
-+      verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED_SERVICE_STOPPED
-@@ -1332,0 +1378 @@ deploy_phase() {
+@@ -1315,2 +1392 @@ deploy_phase() {
+-      systemctl start "$SERVICE" >/dev/null 2>&1 || true
+-      SERVICE_STOPPED=false
++      restart_previous_if_compatible "$release" || fail PREVIOUS_RUNTIME_UNVERIFIED_SERVICE_STOPPED
+@@ -1332,0 +1409 @@ deploy_phase() {
 +  verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED_SERVICE_STOPPED
-@@ -1345,0 +1392 @@ deploy_phase() {
-+      verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED_SERVICE_STOPPED
-@@ -1511 +1558 @@ r4_deploy_attempt() {
+@@ -1354,2 +1431 @@ deploy_phase() {
+-      systemctl start "$SERVICE" >/dev/null 2>&1 || true
+-      SERVICE_STOPPED=false
++      restart_previous_if_compatible "$release" || fail PREVIOUS_RUNTIME_UNVERIFIED_SERVICE_STOPPED
+@@ -1511 +1587 @@ r4_deploy_attempt() {
 -  run_release_node "$release" "$release/server/dist/db/migrate.js" >>"$migration_log" 2>&1 || migration_exit=$?
 +  run_release_migrations "$release" >>"$migration_log" 2>&1 || migration_exit=$?
-@@ -1522,0 +1570 @@ r4_deploy_attempt() {
+@@ -1522,0 +1599 @@ r4_deploy_attempt() {
 +  verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED_FENCED
 diff --git a/ops/scripts/deployment-controller.mjs b/ops/scripts/deployment-controller.mjs
-index 652ed8ff..d3970e8f 100644
+index 652ed8ff..c4ec43f5 100644
 --- a/ops/scripts/deployment-controller.mjs
 +++ b/ops/scripts/deployment-controller.mjs
-@@ -2227,0 +2228,2 @@ export function runTargetSchemaCheck(context, direction = 'target') {
-+    const platformMarker = release+'/server/dist/db/platform-db-access.version';
-+    const platformEnv = existsSync(platformMarker) ? ['SERVORA_REQUIRE_PLATFORM_ACCESS=1'] : [];
-@@ -2229 +2231 @@ export function runTargetSchemaCheck(context, direction = 'target') {
+@@ -2226,0 +2227,8 @@ export function runTargetSchemaCheck(context, direction = 'target') {
++  const candidate = '/opt/servora-med/releases/'+context.approval.releaseSha;
++  const marker = '/server/dist/db/platform-db-access.version';
++  const platformMarker = existsSync(release+marker);
++  const platformEnv = platformMarker ? ['SERVORA_REQUIRE_PLATFORM_ACCESS=1'] : [];
++  const run = (script, environment, args = []) => execFileSync('/usr/bin/sudo',
++    ['-u','servora-med','--','/usr/bin/env','-i','PATH='+COMMAND_ENV.PATH,'NODE_ENV=production',
++      ...environment,'/usr/bin/node','--env-file='+ENV_FILE,script,...args],
++    {env:COMMAND_ENV,timeout:120000,stdio:['ignore','ignore','ignore']});
+@@ -2228,4 +2236,7 @@ export function runTargetSchemaCheck(context, direction = 'target') {
+-    execFileSync('/usr/bin/sudo',['-u','servora-med','--','/usr/bin/env','-i',
 -      'PATH='+COMMAND_ENV.PATH,'NODE_ENV=production','/usr/bin/node','--env-file='+ENV_FILE,
-+      'PATH='+COMMAND_ENV.PATH,'NODE_ENV=production',...platformEnv,'/usr/bin/node','--env-file='+ENV_FILE,
+-      release+'/server/dist/db/schema-check.js'],
+-      {env:COMMAND_ENV,timeout:120000,stdio:['ignore','ignore','ignore']});
++    if (platformMarker && !['servora-platform-db-access-v1\n','servora-platform-db-access-v2\n']
++      .includes(readFileSync(release+marker,'utf8'))) throw new Error('RECOVERY_PLATFORM_MARKER_UNSUPPORTED');
++    if (direction === 'old' && existsSync(candidate+marker)) {
++      const action = platformMarker ? 'verify' : 'verify-legacy-rollback';
++      run(candidate+'/server/dist/db/platform-access-cli.js', [], [action]);
++    }
++    run(release+'/server/dist/db/schema-check.js', platformEnv);
+@@ -2311,0 +2323,2 @@ export async function recoverAttempt(attemptId) {
++    runTargetSchemaCheck(context);
++    await check();
+@@ -2655,0 +2669,2 @@ export async function abortAttempt(attemptId) {
++      runTargetSchemaCheck(context,'old');
++      await check();

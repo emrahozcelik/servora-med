@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { Pool } from 'pg';
 import { compareMigrationState, loadMigrationCatalog, type MigrationCatalog } from './migration-catalog.js';
 
-import { PLATFORM_ACCESS_MARKER, PLATFORM_ACCESS_VERSION } from './platform-access.js';
+import { PLATFORM_ACCESS_MARKER, platformContractHead } from './platform-access.js';
 
 export function assertRecoveryTestContext(databaseUrl: string): void {
   const url = new URL(databaseUrl);
@@ -69,11 +69,13 @@ export async function loadInstalledRecoveryCatalog(releaseSha: string): Promise<
   if (platformLines.length > 1 || markerPresent !== (platformLines.length === 1)) {
     throw new Error('RECOVERY_PLATFORM_ACCESS_BINDING_INVALID');
   }
+  let platformHead: string | undefined;
   if (markerPresent) {
     await protectedEntry(platformPath, false);
     const data = await readFile(platformPath, 'utf8');
     const digest = createHash('sha256').update(data).digest('hex');
-    if (data !== `${PLATFORM_ACCESS_VERSION}\n` || platformLines[0] !== `f ${platformFile} ${digest}`) {
+    platformHead = data.endsWith('\n') ? platformContractHead(data.slice(0, -1)) : undefined;
+    if (!platformHead || platformLines[0] !== `f ${platformFile} ${digest}`) {
       throw new Error('RECOVERY_PLATFORM_ACCESS_BINDING_INVALID');
     }
   }
@@ -93,6 +95,9 @@ export async function loadInstalledRecoveryCatalog(releaseSha: string): Promise<
   }
   const catalog = await loadMigrationCatalog(directory);
   if (!catalog.head) throw new Error('RECOVERY_CATALOG_EMPTY');
+  if (platformHead !== undefined && catalog.head.version !== platformHead) {
+    throw new Error('RECOVERY_PLATFORM_ACCESS_BINDING_INVALID');
+  }
   return { releaseSha, artifactSha256: artifactSha256.trim(), catalog, platformAccess: markerPresent };
 }
 
@@ -103,7 +108,7 @@ export function assertExactRecoveryVersions(versions: readonly string[], catalog
   return catalog.head.version;
 }
 
-export async function assertExactRecoveryHistory(pool: Pool, catalog: MigrationCatalog, expectedHead: string): Promise<string> {
+export async function assertExactRecoveryHistory(pool: Pick<Pool, 'query'>, catalog: MigrationCatalog, expectedHead: string): Promise<string> {
   const history = await pool.query<{ version: string }>('SELECT version FROM schema_migrations ORDER BY version ASC');
   return assertExactRecoveryVersions(history.rows.map((row) => row.version), catalog, expectedHead);
 }

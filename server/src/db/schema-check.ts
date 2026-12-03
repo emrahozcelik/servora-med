@@ -1,4 +1,4 @@
-import { assertPlatformRuntimeIdentity, readPlatformRoles, verifyPlatformAccess } from './platform-access.js';
+import { requirePlatformHostGate, verifyPlatformRuntime } from './platform-access.js';
 import { readDatabaseUrl, readHealthSchemaVersion, readNodeEnvironment } from '../config.js';
 import { closeDatabase, createDatabase } from './index.js';
 import {
@@ -39,6 +39,7 @@ try {
   // Narrow database-maintenance config: schema-check needs only DATABASE_URL
   // and HEALTH_SCHEMA_VERSION. It must NOT require unrelated
   // application-runtime config (notably SERVORA_RELEASE_SHA).
+  const requirePlatform = requirePlatformHostGate(import.meta.url, process.env);
   const nodeEnv = readNodeEnvironment(process.env.NODE_ENV);
   const databaseUrl = readDatabaseUrl(process.env.DATABASE_URL);
   const healthSchemaVersion = readHealthSchemaVersion(process.env.HEALTH_SCHEMA_VERSION, nodeEnv);
@@ -95,16 +96,8 @@ try {
   const compatibility = compareMigrationState(catalog, appliedVersions);
 
   if (compatibility.status === 'COMPATIBLE') {
-    if (process.env.SERVORA_REQUIRE_PLATFORM_ACCESS === '1' || process.env.PLATFORM_DB_NAME) {
-      const roles = readPlatformRoles(process.env);
-      const client = await database.pool.connect();
-      client.on('error', () => undefined);
-      try {
-        await assertPlatformRuntimeIdentity(client, roles.runtime);
-        await verifyPlatformAccess(client, process.env.PLATFORM_DB_NAME ?? '', roles);
-      } finally {
-        client.release(true);
-      }
+    if (requirePlatform) {
+      await verifyPlatformRuntime(database.pool, process.env, catalog.entries.map(({ version }) => version));
       console.info('Platform DB access: VERIFIED');
     }
     console.info(`Schema check: COMPATIBLE (catalog ${catalog.head.version}, count ${catalog.count})`);

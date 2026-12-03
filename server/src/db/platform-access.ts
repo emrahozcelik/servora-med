@@ -1,13 +1,20 @@
+import { fileURLToPath } from 'node:url';
 import type { PoolClient } from 'pg';
 
 import { MIGRATION_ADVISORY_LOCK_KEY } from './index.js';
 
-export const PLATFORM_ACCESS_VERSION = 'servora-platform-db-access-v1';
-export const PLATFORM_ACCESS_HEAD = '078_sale_delivery_attempt_foundation';
+export const PLATFORM_ACCESS_V1 = 'servora-platform-db-access-v1';
+export const PLATFORM_ACCESS_VERSION = 'servora-platform-db-access-v2';
+export const PLATFORM_ACCESS_V1_HEAD = '078_sale_delivery_attempt_foundation';
+export const PLATFORM_ACCESS_HEAD = '079_sale_delivery_attempts_writer';
+export function platformContractHead(marker: string): string | undefined {
+  if (marker === PLATFORM_ACCESS_V1) return PLATFORM_ACCESS_V1_HEAD;
+  if (marker === PLATFORM_ACCESS_VERSION) return PLATFORM_ACCESS_HEAD;
+  return undefined;
+}
 export const PLATFORM_ACCESS_MARKER = 'platform-db-access.version';
 
-// V1 grants compatibility DML only to the application tables in the 078
-// contract. Later tables need their own explicit ACL and policy revision.
+// 079 changes a partial index. Both contracts have the same table and sequence grants.
 const applicationTables = `
   audit_events backup_policy backup_runs backup_storage backup_worker_state
   calendar_event_activity_logs calendar_events calendar_reminders contacts
@@ -28,6 +35,54 @@ const applicationTables = `
   users web_push_deliveries web_push_subscriptions weekly_report_recurrences
   weekly_report_submissions weekly_reports
 `.trim().split(/\s+/);
+
+export function isInstalledPlatformRelease(moduleUrl: string): boolean {
+  return /^\/opt\/servora-med\/releases\/[0-9a-f]{40}\/server\/dist\//.test(fileURLToPath(moduleUrl));
+}
+
+export function requirePlatformHostGate(moduleUrl: string, env: NodeJS.ProcessEnv): boolean {
+  const required = isInstalledPlatformRelease(moduleUrl);
+  if (required && env.SERVORA_REQUIRE_PLATFORM_ACCESS !== '1') {
+    throw new Error('PLATFORM_ACCESS_HOST_PROFILE_REQUIRED');
+  }
+  return required || env.SERVORA_REQUIRE_PLATFORM_ACCESS === '1' || Boolean(env.PLATFORM_DB_NAME);
+}
+
+export async function assertLegacyPlatformRollback(client: QueryClient, database: string, runtime: string) {
+  platformIdentifier(database);
+  platformIdentifier(runtime);
+  await assertPlatformRuntimeIdentity(client, runtime);
+  const { rows } = await client.query<{ valid: boolean }>(`
+    SELECT current_database()=$1 AND EXISTS
+      (SELECT 1 FROM pg_database WHERE datname=$1 AND pg_get_userbyid(datdba)=$2)
+      AND has_schema_privilege($2, 'public', 'USAGE')
+      AND has_sequence_privilege($2, 'public.realtime_events_id_seq', 'USAGE')
+      AND NOT EXISTS (SELECT 1 FROM unnest($3::text[]) t(name)
+        WHERE NOT (has_table_privilege($2, format('public.%I', t.name),'SELECT')
+          AND has_table_privilege($2, format('public.%I', t.name),'INSERT')
+          AND has_table_privilege($2, format('public.%I', t.name),'UPDATE')
+          AND has_table_privilege($2, format('public.%I', t.name),'DELETE'))) AS valid
+  `, [database, runtime, applicationTables]);
+  if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_LEGACY_ROLLBACK_UNVERIFIED');
+}
+
+export async function verifyPlatformRuntime(pool: { connect(): Promise<PoolClient> }, env: NodeJS.ProcessEnv,
+  expectedVersions: readonly string[]) {
+  const roles = readPlatformRoles(env);
+  const client = await pool.connect();
+  client.on('error', () => undefined);
+  try {
+    await client.query('SET search_path = pg_catalog, public');
+    await assertPlatformRuntimeIdentity(client, roles.runtime);
+    await verifyPlatformAccess(client, env.PLATFORM_DB_NAME ?? '', roles);
+    const { rows } = await client.query<{ version: string }>(
+      'SELECT version FROM public.schema_migrations ORDER BY version ASC',
+    );
+    if (rows.length !== expectedVersions.length || rows.some(({ version }, index) => version !== expectedVersions[index])) {
+      throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
+    }
+  } finally { client.release(true); }
+}
 
 export type PlatformRoles = { owner: string; migrator: string; runtime: string };
 type QueryClient = Pick<PoolClient, 'query'>;
@@ -130,6 +185,98 @@ export async function provisionPlatformRoles(client: QueryClient, roles: Platfor
   await verifyMembership(client, roles);
 }
 
+// PostgreSQL 17's pgcrypto routines are extension members implemented in
+// the reviewed extension library. Ordinary user functions are never allowed.
+const pgcryptoRoutines = `
+armor(bytea)=pg_armor
+armor(bytea, text[], text[])=pg_armor
+crypt(text, text)=pg_crypt
+dearmor(text)=pg_dearmor
+decrypt(bytea, bytea, text)=pg_decrypt
+decrypt_iv(bytea, bytea, bytea, text)=pg_decrypt_iv
+digest(bytea, text)=pg_digest
+digest(text, text)=pg_digest
+encrypt(bytea, bytea, text)=pg_encrypt
+encrypt_iv(bytea, bytea, bytea, text)=pg_encrypt_iv
+gen_random_bytes(integer)=pg_random_bytes
+gen_random_uuid()=pg_random_uuid
+gen_salt(text)=pg_gen_salt
+gen_salt(text, integer)=pg_gen_salt_rounds
+hmac(bytea, bytea, text)=pg_hmac
+hmac(text, text, text)=pg_hmac
+pgp_armor_headers(text)=pgp_armor_headers
+pgp_key_id(bytea)=pgp_key_id_w
+pgp_pub_decrypt(bytea, bytea)=pgp_pub_decrypt_text
+pgp_pub_decrypt(bytea, bytea, text)=pgp_pub_decrypt_text
+pgp_pub_decrypt(bytea, bytea, text, text)=pgp_pub_decrypt_text
+pgp_pub_decrypt_bytea(bytea, bytea)=pgp_pub_decrypt_bytea
+pgp_pub_decrypt_bytea(bytea, bytea, text)=pgp_pub_decrypt_bytea
+pgp_pub_decrypt_bytea(bytea, bytea, text, text)=pgp_pub_decrypt_bytea
+pgp_pub_encrypt(text, bytea)=pgp_pub_encrypt_text
+pgp_pub_encrypt(text, bytea, text)=pgp_pub_encrypt_text
+pgp_pub_encrypt_bytea(bytea, bytea)=pgp_pub_encrypt_bytea
+pgp_pub_encrypt_bytea(bytea, bytea, text)=pgp_pub_encrypt_bytea
+pgp_sym_decrypt(bytea, text)=pgp_sym_decrypt_text
+pgp_sym_decrypt(bytea, text, text)=pgp_sym_decrypt_text
+pgp_sym_decrypt_bytea(bytea, text)=pgp_sym_decrypt_bytea
+pgp_sym_decrypt_bytea(bytea, text, text)=pgp_sym_decrypt_bytea
+pgp_sym_encrypt(text, text)=pgp_sym_encrypt_text
+pgp_sym_encrypt(text, text, text)=pgp_sym_encrypt_text
+pgp_sym_encrypt_bytea(bytea, text)=pgp_sym_encrypt_bytea
+pgp_sym_encrypt_bytea(bytea, text, text)=pgp_sym_encrypt_bytea
+`.trim().split('\n');
+
+async function verifyAuxiliaryInventory(client: QueryClient) {
+  const { rows } = await client.query<{ valid: boolean }>(`
+    SELECT
+      NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname NOT IN
+        ('public','pg_catalog','information_schema','pg_toast')
+        AND nspname !~ '^pg_(toast_)?temp_[0-9]+$')
+      AND (SELECT array_agg(extname::text ORDER BY extname) FROM pg_extension)
+        = ARRAY['pgcrypto','plpgsql']
+      AND EXISTS (SELECT 1 FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace
+        WHERE e.extname='pgcrypto' AND n.nspname='public'
+          AND e.extversion='1.3')
+      AND NOT EXISTS (
+        SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+          JOIN pg_language l ON l.oid=p.prolang
+        WHERE p.oid >= 16384 AND NOT (
+          n.nspname='public' AND p.prokind='f' AND l.lanname='c'
+          AND (p.proname || '(' || oidvectortypes(p.proargtypes) || ')=' || p.prosrc)=ANY($1::text[])
+          AND p.probin='$libdir/pgcrypto' AND NOT p.prosecdef AND p.proconfig IS NULL
+          AND EXISTS (
+            SELECT 1 FROM pg_depend d JOIN pg_extension e ON e.oid=d.refobjid
+            WHERE d.classid='pg_proc'::regclass AND d.objid=p.oid
+              AND d.refclassid='pg_extension'::regclass AND d.deptype='e'
+              AND e.extname='pgcrypto'
+          )
+        )
+      )
+      AND NOT EXISTS (SELECT 1 FROM pg_trigger WHERE NOT tgisinternal)
+      AND NOT EXISTS (SELECT 1 FROM pg_event_trigger)
+      AND NOT EXISTS (
+        SELECT 1 FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid
+          JOIN pg_namespace n ON n.oid=c.relnamespace
+        WHERE n.nspname='public' AND a.attnum > 0 AND NOT a.attisdropped AND a.attacl IS NOT NULL
+      ) AS valid
+  `, [pgcryptoRoutines]);
+  if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
+}
+
+async function verifyIndexContract(client: QueryClient, head: string) {
+  const { rows } = await client.query<{ valid: boolean }>(`
+    SELECT count(*) FILTER (WHERE ix.indisvalid AND ix.indisunique
+      AND ix.indrelid='public.job_cards'::regclass AND ix.indpred IS NOT NULL
+      AND c.relname=$1)=1 AND count(*)=1 AS valid
+    FROM pg_index ix JOIN pg_class c ON c.oid=ix.indexrelid
+      JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='public' AND c.relname=ANY($2::name[])
+  `, [head === PLATFORM_ACCESS_HEAD ? 'job_cards_one_open_or_completed_delivery_per_sale_idx'
+    : 'job_cards_one_delivery_per_sale_idx',
+    ['job_cards_one_open_or_completed_delivery_per_sale_idx', 'job_cards_one_delivery_per_sale_idx']]);
+  if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_INDEX_CONTRACT_MISMATCH');
+}
+
 async function verifyInventory(client: QueryClient) {
   const result = await client.query<{ relname: string; relkind: string }>(`
     SELECT c.relname, c.relkind FROM pg_class c
@@ -182,10 +329,16 @@ export async function assertPlatformRuntimeIdentity(client: QueryClient, runtime
 
 export async function platformDatabaseIdentity(client: QueryClient) {
   const result = await client.query<{ identity: string }>(`
-    SELECT (SELECT system_identifier::text FROM pg_control_system()) || ':' || oid::text AS identity
-    FROM pg_database WHERE datname = current_database()
+    SELECT (SELECT system_identifier::text FROM pg_catalog.pg_control_system()) || ':' || oid::text AS identity
+    FROM pg_catalog.pg_database WHERE datname = pg_catalog.current_database()
   `);
   return result.rows[0]!.identity;
+}
+
+export async function assertPlatformDatabaseIdentity(client: QueryClient, expected: string) {
+  if (!/^[0-9]{1,20}:[0-9]{1,10}$/.test(expected) || await platformDatabaseIdentity(client) !== expected) {
+    throw new Error('PLATFORM_ACCESS_TARGET_IDENTITY_MISMATCH');
+  }
 }
 
 /** Catalog-only evidence for an operator. Never reads connection strings,
@@ -224,6 +377,11 @@ export async function verifyPlatformAccess(client: QueryClient, database: string
   await verifyRoleAttributes(client, roles);
   await verifyMembership(client, roles);
   await verifyInventory(client);
+  await verifyAuxiliaryInventory(client);
+  const history = await client.query<{ version: string }>('SELECT version FROM public.schema_migrations ORDER BY version DESC LIMIT 1');
+  const head = history.rows[0]?.version;
+  if (head !== PLATFORM_ACCESS_V1_HEAD && head !== PLATFORM_ACCESS_HEAD) throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
+  await verifyIndexContract(client, head);
   const { rows } = await client.query<{ valid: boolean }>(`
     SELECT current_database() = $1
       AND EXISTS (SELECT 1 FROM pg_database WHERE datname = $1 AND pg_get_userbyid(datdba) = $2)
@@ -246,7 +404,37 @@ export async function verifyPlatformAccess(client: QueryClient, database: string
       AND NOT EXISTS (
         SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
           CROSS JOIN LATERAL aclexplode(c.relacl) a
-        WHERE n.nspname = 'public' AND c.relkind IN ('r','S') AND a.grantee = 0
+        WHERE n.nspname = 'public' AND c.relkind IN ('r','S') AND (a.grantor <> (SELECT oid FROM pg_roles WHERE rolname=$2)
+          OR (a.grantee <> (SELECT oid FROM pg_roles WHERE rolname=$2)
+            AND (a.grantee <> (SELECT oid FROM pg_roles WHERE rolname=$3) OR a.is_grantable
+              OR NOT (a.privilege_type = ANY(CASE
+                  WHEN c.relname='schema_migrations' THEN ARRAY['SELECT']
+                  WHEN c.relkind='S' THEN ARRAY['USAGE','SELECT']
+                  ELSE ARRAY['SELECT','INSERT','UPDATE','DELETE'] END)))))
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM pg_namespace n CROSS JOIN LATERAL aclexplode(n.nspacl) a
+        WHERE n.nspname='public' AND (
+          a.grantor<>n.nspowner OR (a.grantee<>n.nspowner
+            AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname=$3) OR a.is_grantable OR a.privilege_type<>'USAGE')))
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM pg_database d CROSS JOIN LATERAL aclexplode(d.datacl) a
+        WHERE d.datname=$1 AND (a.grantor<>d.datdba OR (a.grantee<>d.datdba
+          AND (a.grantee NOT IN (SELECT oid FROM pg_roles WHERE rolname IN ($3,$4))
+            OR a.is_grantable OR a.privilege_type<>'CONNECT')))
+      )
+      -- Trusted pgcrypto code can be owned by the bootstrap superuser (OID 10).
+      AND NOT EXISTS (
+        SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+          CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE n.nspname='public' AND ((p.proowner<>10 AND pg_get_userbyid(p.proowner)<>$2) OR a.grantor<>p.proowner
+          OR (a.grantee<>p.proowner AND (a.grantee<>0 OR a.is_grantable OR a.privilege_type<>'EXECUTE')))
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM pg_default_acl d JOIN pg_roles r ON r.oid=d.defaclrole
+        WHERE r.rolname<>$2 AND d.defaclnamespace IN
+          (SELECT oid FROM pg_namespace WHERE nspname='public')
       )
       AND EXISTS (
         SELECT 1 FROM pg_roles r JOIN pg_default_acl d ON r.oid = d.defaclrole
@@ -274,6 +462,7 @@ export async function verifyPlatformAccess(client: QueryClient, database: string
 
 export async function configurePlatformAccess(client: QueryClient, input: {
   database: string; previousOwner: string; roles: PlatformRoles; expectedVersions: readonly string[];
+  expectedIdentity?: string;
 }) {
   const { database, previousOwner, roles } = input;
   validateRoleNames(roles);
@@ -294,14 +483,18 @@ export async function configurePlatformAccess(client: QueryClient, input: {
     }
     await verifyRoleAttributes(client, roles);
     await verifyMembership(client, roles);
+    if (input.expectedIdentity !== undefined) await assertPlatformDatabaseIdentity(client, input.expectedIdentity);
     await verifyInventory(client);
+    await verifyAuxiliaryInventory(client);
     const history = await client.query<{ version: string }>(
       'SELECT version FROM public.schema_migrations ORDER BY version ASC',
     );
-    if (input.expectedVersions.at(-1) !== PLATFORM_ACCESS_HEAD || history.rows.length !== input.expectedVersions.length
+    const head = input.expectedVersions.at(-1);
+    if ((head !== PLATFORM_ACCESS_HEAD && head !== PLATFORM_ACCESS_V1_HEAD) || history.rows.length !== input.expectedVersions.length
       || history.rows.some(({ version }, index) => version !== input.expectedVersions[index])) {
       throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
     }
+    await verifyIndexContract(client, head);
     if (previousOwner !== roles.owner) {
       // REASSIGN also touches shared objects; reject ownership outside this
       // target's supported inventory before executing it.
