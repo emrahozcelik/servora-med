@@ -13,6 +13,9 @@
 
 Geçici, yalnızca loopback PostgreSQL 17 üzerinde ayrı test veritabanı ve her koşunun sahip olduğu sentetik şema kullanıldı. Çalıştırıcılar kendi şemalarını kapatır. Kaynak yönetimi [yerel test ortamı](../../operations/local-test-environment.md) ve [kaynak kurtarma politikası](../../operations/local-ci-resource-recovery.md) ile sınırlıdır.
 
+Çalıştırıcılar, bağlantı seçenekleri ve fragment içermeyen, yerel test
+ortamının ürettiği `TEST_DATABASE_URL` biçimini kabul eder.
+
 ```sh
 cd server
 npm run build
@@ -83,6 +86,19 @@ Bütün satırlarda bir SQL sorgusu ve 25 sonuç var. Pekiştirme amacıyla eski
 - 12.400 işte 31 günlük ALL sorgusunda REASONS için p95 ilk/devam 809,65/793,82 ms. REPEAT için 718,71/728,94 ms. Dört planda da 3.688 temp okuma ve 1.620 temp yazma bloğu var. Plan bunları ağırlıklı olarak geniş rapor CTE’lerinin taramalarında gösteriyor. Aynı fixture’ın 7 günlük ALL ve 31 günlük ayrı BUSINESS/DEMO koşularında temp yazımı sıfır. İlk ve devam sayfalarının aynı plan büyüklüğü, özet ve kohort parmak izinin her istekte hesaplanması ile tutarlı.
 - C3’te 12.000 işte medyan yaklaşık 25 ms. Dört planda da mevcut teklif ve activity iş indeksleri kullanıldı. Her sayfa 26 bayt büyüdü. Ölçüm tabanında kapsam bilgisi ve kapsamı taşıyan imleç sözleşmesi mevcut. Önceki p95 yüksek örneği bu tek süreçli tekrarda gözlenmedi.
 - Bir sonraki performans kararı için yoğun tenant dağılımını ve eşzamanlı isteklerde disk-taşma maliyetini ölçmek gerekiyor. Bu kanıt doğrudan bir indeks darboğazı göstermiyor. V1 kapanışında indeks, migration, cache veya worker değişikliği yok.
+
+## Bağlantı doğrulaması sonrası tekrar
+
+Bağlantı seçenekleri içeren test URL'si her iki çalıştırıcıda da PostgreSQL'e
+bağlanmadan reddedildi. İzole PostgreSQL 17 üzerinde 30 JOB-018 ve 4 C3
+senaryosu tekrar geçti. Her senaryonun sorgu sayısı, sonuç adedi ve JSON
+boyutu ilk koşuyla eşleşti.
+
+12.400 işlik 31 gün ALL / REASONS koşusunun ilk ve devam p95 değerleri
+812,41 ve 769,81 ms. Bu iki plan ve aynı fixture'ın ALL / REPEAT planları
+3.688 geçici okuma ve 1.620 geçici yazma bloğu gösterdi. C3 tekrarında
+12.000 işin ilk ve devam sayfa p50 değerleri 25,70 ve 25,71 ms. Dört C3
+planında da geçici G/Ç sıfırdı.
 
 ## Yerel doğrulama ve kaynak kaydı
 

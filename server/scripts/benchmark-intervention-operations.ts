@@ -13,10 +13,12 @@ import {
 const databaseUrl = process.env.TEST_DATABASE_URL;
 assert.ok(databaseUrl, 'TEST_DATABASE_URL is required');
 const database = parseTestDatabaseUrl(databaseUrl);
+const connection = new URL(database.raw);
+assert.ok(!connection.search && !connection.hash, 'TEST_DATABASE_URL must omit benchmark connection options and fragments');
 validateTestDatabaseHost(database, { ci: false });
 validateTestDatabaseCredentials(database);
 validateTestDatabaseIdentity(database, { ci: false });
-const preflight = new Pool({ connectionString: databaseUrl });
+const preflight = new Pool({ connectionString: database.raw });
 try {
   const { rows: [version] } = await preflight.query('SHOW server_version_num');
   assert.match(version.server_version_num, /^17[0-9]{4}$/);
@@ -42,7 +44,7 @@ async function fixture(pool: Pool, jobs: number, mixed: boolean) {
   return manager;
 }
 
-await withIntentSchema(databaseUrl, async pool => {
+await withIntentSchema(database.raw, async pool => {
   await pool.query("SET statement_timeout = '120s'");
   const { rows: [environment] } = await pool.query(
     "SELECT current_setting('server_version') AS postgres, current_setting('jit') AS jit, current_setting('work_mem') AS work_mem",
