@@ -463,6 +463,55 @@ describe.skipIf(!databaseUrl)('SALE-003.1A verification job', () => {
     });
   });
 
+  it('accepts a valid CANCELLED root + NEW successor chain with zero preflight and chain errors', async () => {
+    await withIntentSchema(databaseUrl, async (pool, schema) => {
+      const seed = await seedOrganization(pool);
+      const saleId = await insertSale(pool, seed);
+      const root = await insertDelivery(pool, seed, { saleId });
+      const rootItem = await insertItem(pool, seed, root, T1);
+      await insertActivity(pool, seed, root, 'DELIVERY_ITEM_ADDED',
+        null, { itemId: rootItem, deliveredAt: T1.toISOString() }, T1);
+      await pool.query(
+        `UPDATE job_cards
+            SET status = 'CANCELLED', cancelled_at = $2,
+                cancelled_by = $3, cancel_reason = 'Yeniden denenecek.'
+          WHERE id = $1`,
+        [root, T2, seed.userId],
+      );
+      const successor = await insertDelivery(pool, seed, {
+        saleId, status: 'NEW', predecessorId: root,
+      });
+      const successorItem = await insertItem(pool, seed, successor, T1);
+      await insertActivity(pool, seed, successor, 'DELIVERY_ITEM_ADDED',
+        null, { itemId: successorItem, deliveredAt: T1.toISOString() }, T1);
+
+      // SALE-003.1C: one cancelled attempt plus its successor is a valid chain.
+      // It must not be reported as the slice-A "more than one linked delivery"
+      // preflight error, and every chain rule must accept it.
+      const dry = runVerify(schema);
+      expect(dry.exitCode).toBe(0);
+      expect(dry.stderr).toBe('');
+      expect(dry.summary).toMatchObject({
+        mode: 'dry-run', inspected: 2, alreadyMarked: 0, preflightErrors: 0,
+        chainErrors: 0, pending: 2, derived: 2, conflicts: 0, activationReady: false,
+      });
+
+      const applied = runVerify(schema, ['--apply']);
+      expect(applied.exitCode).toBe(0);
+      expect(applied.stderr).toBe('');
+      expect(applied.summary).toMatchObject({
+        mode: 'apply', inspected: 2, derived: 2, unverifiable: 0,
+        preflightErrors: 0, chainErrors: 0, conflicts: 0,
+      });
+      expect(await evidenceRow(pool, root)).toMatchObject({
+        delivery_evidence: 'DECLARED', delivery_evidence_source: 'LEGACY_DERIVED',
+      });
+      expect(await evidenceRow(pool, successor)).toMatchObject({
+        delivery_evidence: 'DECLARED', delivery_evidence_source: 'LEGACY_DERIVED',
+      });
+    });
+  });
+
   it('counts a live-marked consistent card as consistent and leaves it untouched', async () => {
     await withIntentSchema(databaseUrl, async (pool, schema) => {
       const seed = await seedOrganization(pool);

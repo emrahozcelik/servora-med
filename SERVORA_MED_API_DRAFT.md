@@ -1180,8 +1180,9 @@ never returns a receipt, sale id or delivery id to them. Operation key
   the other is `400`). The previous attempt must be the chain tip.
 - `reason` (the lifecycle note bound, not blank) is required for a replacement and optional for
   the first late delivery.
-- `notDeliveredConfirmed` must be `true` when the attempts' evidence class is `STARTED`; sending
-  it in any other class is `400 VALIDATION_ERROR` on `notDeliveredConfirmed`. The confirmation
+- `notDeliveredConfirmed` must be `true` when the attempts' evidence class is `STARTED`; `true`
+  in any other class is `400 VALIDATION_ERROR` on `notDeliveredConfirmed`. `false` means the
+  same as omitting it. The confirmation
   text is "Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum."
 - `delivery` is parsed exactly like the approval `delivery` object (SALE-002 §5): same fields,
   same validation, field errors under `delivery.`, JOB-010 offer window and past-start

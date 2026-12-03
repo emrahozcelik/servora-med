@@ -3852,6 +3852,17 @@ export class JobCardService {
         if (!sale || sale.type !== 'SALE') {
           throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
         }
+        // The user and customer locks above were chosen from the unlocked
+        // snapshot. If the sale's version, assignee or customer changed in
+        // that window, those locks no longer cover the rows this command will
+        // touch: fail closed with the same 409 as every other stale-view
+        // command instead of locking a customer after the sale or 404-ing on
+        // an assignee row that is no longer current.
+        if (sale.version !== snapshot.version
+          || sale.assignedTo !== snapshot.assignedTo
+          || sale.customerId !== snapshot.customerId) {
+          throw new AppError('VERSION_CONFLICT', 409, 'Satış başka bir işlem tarafından güncellendi.');
+        }
         // §4.2 step 4: the sale must still be the version the client saw, a
         // COMPLETED BUSINESS sale. INVALIDATED is not COMPLETED.
         if (sale.version !== input.expectedVersion) {

@@ -109,10 +109,17 @@ function saleKey(row: LinkedDeliveryEvidenceRow): string {
   return `${row.organizationId}:${row.deliverySourceSaleId}`;
 }
 
-/** §2.3 pre-flight: at most one linked delivery card per sale, ever. */
+/**
+ * §2.3 pre-flight, aligned with migration 079's partial index: a sale may have
+ * more than one linked delivery only when every extra row is terminal
+ * (CANCELLED/INVALIDATED). A valid attempt chain is NOT a preflight error —
+ * root/fork/cycle/terminal-link problems are reported by
+ * `validateDeliveryChains` with their own codes.
+ */
 function preflightErrors(rows: readonly LinkedDeliveryEvidenceRow[]): PreflightError[] {
   const bySale = new Map<string, string[]>();
   for (const row of rows) {
+    if (row.status === 'CANCELLED' || row.status === 'INVALIDATED') continue;
     const key = saleKey(row);
     const ids = bySale.get(key) ?? [];
     ids.push(row.id);
