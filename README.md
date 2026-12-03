@@ -601,6 +601,7 @@ Production secrets must come from the deployment environment. Raw passwords, ses
 
 Scripts and contracts: [docs/operations/backup-restore.md](docs/operations/backup-restore.md).
 Backup & Recovery V1 implementation and operations: [docs/operations/backup-recovery/](docs/operations/backup-recovery/). Production worker enablement and cutover remain separately authorized.
+BR5 restart: [historical evidence and migration reconciliation](docs/operations/backup-recovery/br5-recovery-history.md) and [current gated roadmap](docs/operations/backup-recovery/br5-recovery-roadmap.md).
 
 | Capability | Status |
 |------------|--------|
