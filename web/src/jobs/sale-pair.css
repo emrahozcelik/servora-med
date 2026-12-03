@@ -134,6 +134,30 @@
 .sale-delivery-fallback-summary {
   min-width: 0;
 }
+/* SALE-003.1C: the one primary action of the section. The reconciliation
+   button keeps the aria-disabled state (never native disabled) so its
+   described reason stays keyboard- and screen-reader-reachable. */
+.sale-delivery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.sale-delivery-action {
+  justify-self: start;
+}
+.sale-delivery-action[aria-disabled="true"] {
+  /* Neutral, not a faded primary: the action exists but cannot run yet. */
+  border-color: var(--rule);
+  color: var(--muted);
+  background: var(--canvas);
+  opacity: 1;
+  cursor: not-allowed;
+}
+.sale-delivery-action[aria-disabled="true"]:hover {
+  border-color: var(--rule);
+  color: var(--muted);
+  background: var(--canvas);
+}
 .sale-delivery > .secondary-button {
   justify-self: start;
 }

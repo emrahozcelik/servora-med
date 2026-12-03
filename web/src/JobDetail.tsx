@@ -4439,6 +4439,21 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       linkedDelivery={detail.job.linkedDelivery !== undefined
         ? detail.job.linkedDelivery
         : detail.saleDetails.linkedDelivery}
+      attemptSource={{
+        saleId: detail.job.id,
+        title: detail.job.title,
+        assignedTo: detail.job.assignedTo,
+        customerName: detail.job.customer?.name ?? null,
+        // The server's continuity answer decides eligibility; the sale detail
+        // only prefills the form from the items it already has.
+        customerActive: true,
+        items: detail.saleDetails.items,
+        independent: true,
+      }}
+      disabled={pending || uncertain || invalidationMutationLocked || committedStale !== null}
+      onCommitted={settleChildCommit}
+      onActionStart={clearChildReceipt}
+      onRefresh={() => reloadCommittedTruth()}
     />}
     {detail.kind === 'PRODUCT_DELIVERY' && <DeliveryProvenanceLine sourceSaleId={detail.job.deliverySourceSaleId} />}
     {detail.kind === 'SALE' && isManagementUser(user) && (

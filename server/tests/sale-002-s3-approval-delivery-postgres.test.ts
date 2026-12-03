@@ -174,6 +174,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-002 S3 sale approval deliv
           { productId: f.products[0], quantity: 2 },
           { productId: f.products[1], quantity: 15 },
         ],
+        // SALE-003.1C: the approval delivery now records its origin; a row
+        // written before the slice has no key and reads as APPROVAL.
+        origin: 'APPROVAL',
       });
 
       // §5.4: the manager-created delivery is a direct JOB-010 producer.
