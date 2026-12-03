@@ -451,7 +451,13 @@ async function exerciseRoundTrip(run) {
   assertSelection('BUSINESS', '2026-11-03');
 
   await page.goto(`${origin}${reportUrl}?dataScope=BUSINESS&fromDate=2026-11-26&fromDate=2026-11-26&toDate=2026-12-02&metric=REPEAT`);
-  await page.getByRole('alert').filter({ hasText: 'Bağlantıdaki tarih aralığı geçersiz' }).waitFor();
+  const rangeWarning = page.getByRole('alert').filter({ hasText: 'Bağlantıdaki tarih aralığı geçersiz' });
+  await rangeWarning.waitFor();
+  assert.ok(await rangeWarning.evaluate(node => {
+    const warning = node.getBoundingClientRect();
+    const navigation = document.querySelector('.mobile-bottom-nav')?.getBoundingClientRect();
+    return warning.top >= 0 && warning.bottom <= (navigation?.top ?? innerHeight);
+  }), 'Invalid URL fallback warning must be visible in the initial mobile viewport');
   await page.screenshot({ path: resolve(evidence, 'report-invalid-url-range.png'), animations: 'disabled' });
   assert.ok(calls.some(call => call.path === `${apiBase}/operations-report` && call.params.dataScope === 'BUSINESS'
     && call.params.metric === 'REPEAT' && !('fromDate' in call.params)));

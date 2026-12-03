@@ -121,6 +121,9 @@ export function InterventionOperationsReport() {
   return (
     <ReportShell title={TITLE} current="interventions">
       <div className="intervention-report">
+        {page && invalidRange && <p className="intervention-report-warning" role="alert">
+          {INTERVENTION_INVALID_RANGE_NOTICE}
+        </p>}
         <div className="intervention-report-tools">
           <InterventionDataScopeField value={selection.dataScope}
             onChange={dataScope => updateSelection({ ...selection, dataScope })} />
@@ -140,9 +143,6 @@ export function InterventionOperationsReport() {
           onSubmit={applyRange} onPreset={applyPreset} presetsDisabled={!page} presetOptions={PRESETS}
           selectedPreset={page ? matchingReportPreset(from, to, page.range.timeZone, PRESETS, new Date(page.evaluatedAt)) : null}
           formClass="intervention-report-range" />
-        {page && invalidRange && <p className="intervention-report-warning" role="alert">
-          {INTERVENTION_INVALID_RANGE_NOTICE}
-        </p>}
         {page && <div className="intervention-report-period">
           <div>
             <div><strong>Tarih aralığı</strong>{' '}{REPORT_DAYS.formatRange(
