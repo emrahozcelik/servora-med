@@ -9,6 +9,9 @@
 Bu dizin, v1.0 bilgi tabanı dosya mimarisinin açık repo için seçilmiş ilk dilimidir. Özel sohbetler, özgün araştırma arşivleri, ticari fiyatlandırma stratejisi ve ajana özel görev brifleri bu aktarımda yer almaz. Repo görünürlüğü herkese açıktır; draft PR da gizli değildir. Bu kaynaklar yalnız ayrı, yetkili çalışma alanında tutulur. Bu belge bir karar defteri veya kapsam genişletme değildir.
 
 ## Okuma sırası
+
+**Güncellik kapısı:** Bu paketteki commit'e sabitlenmiş bağlantılar yalnız gözlem/provenans kanıtıdır. Her yeni görevde önce hedef dalın güncel `main` tabanını, `AGENTS.md`, `DECISIONS.md`, `PRODUCT_REQUIREMENTS.md`, `PRODUCT.md`, `DESIGN.md` ve ilgili feature sözleşmesinin güncel sürümünü oku. Açık PR durumlarını ve gerekirse kod/testleri yeniden doğrula. Daha yeni kabul edilmiş karar varsa eski snapshot uygulanmaz; farkı kaydet ve sahibi belge üzerinden uzlaştır. Tarihsel bağlantı hiçbir zaman güncel otorite değildir.
+
 1. [AGENTS.md §15](https://github.com/emrahozcelik/servora-med/blob/bf62b835c6154182262f0cedec034133f6ab10df/AGENTS.md#15-document-authority-and-reading-map), [DECISIONS.md](https://github.com/emrahozcelik/servora-med/blob/bf62b835c6154182262f0cedec034133f6ab10df/DECISIONS.md), [repo belge indeksi](../README.md) ve ilgili feature sahibi. Kod/test gözlenen davranışı, kabul edilen sözleşme beklenen davranışı gösterir.
 2. [Marka](../product/brand-and-positioning.md), [ürün stratejisi](../product/product-strategy.md), [modül ve yetenek kataloğu](../product/module-catalog.md), [yol haritası referansı](../product/product-roadmap.md).
 3. [Core referansı](../architecture/core/architecture-reference.md), [veri sınırları](../architecture/core/module-boundaries.md), [entegrasyon](../architecture/core/integration-boundaries.md), [olgunluk matrisi](../architecture/core/capability-matrix.md), [Core kabul kapıları](../architecture/core/core-admission-rules.md).
