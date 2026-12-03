@@ -3301,7 +3301,8 @@ still be visited.
    - `RESCHEDULE` with a new future `scheduledAt`: the cancel and the creation
      of a replacement follow-up visit commit atomically and idempotently. The
      replacement keeps the customer, contact, assignee, title, priority, the
-     data class and demo dataset (a DEMO visit's replacement stays DEMO), the
+     data class and demo dataset (a DEMO visit's replacement stays DEMO;
+     superseded by DATA-001 slice B, which removes data classes), the
      source link to the completed visit it follows up (a follow-up source is
      always an approved JobCard, never the cancelled one) and the follow-up
      instructions, stays `SALES_MEETING` / `FOLLOW_UP`, is accepted when the actor is the
@@ -3662,7 +3663,7 @@ management decision list.
   replacement quantity is validated. A future integer CHECK migration is
   authorized only after the data owner inspects production rows; it must not
   silently convert or delete historical values.
-- Delivery product eligibility follows the demo data-class boundary: a BUSINESS
+- (Superseded by DATA-001 slice B: no data class.) Delivery product eligibility follows the demo data-class boundary: a BUSINESS
   delivery references only BUSINESS products, while a DEMO delivery may keep a
   BUSINESS product or a DEMO product from its own dataset. Ineligible products
   share the existing inactive/cross-organization concealment.
@@ -4409,6 +4410,7 @@ summary and its detail page. Case, job, decision and offer remain distinct
 units. No staff score, ranking, blame, private text, migration, relationship
 store or worker is added.
 
+(Superseded by DATA-001 slice B: one data universe, no `dataScope`.)
 The queue, C1 history, C3 tracking and report accept `ALL` (default),
 `BUSINESS` or `DEMO`. Each read remains tenant-scoped and the selection binds
 its cursor. Invalidated jobs stay marked in historical case volume and are
@@ -4623,3 +4625,44 @@ and its jobs that were later deactivated, cancelled or invalidated) are
 - Historical documents and evidence about demo data (D1 contract, R2B
   evidence, demo visual reviews) stay as history and are marked superseded.
 - Production rollout of each slice needs its own release decision.
+
+### Addendum — slice B decisions (2026-12-03)
+
+Owner-approved technical decisions for the schema and consumer slice:
+
+- **B-D1 Deployment invariant.** The `demo_data` key of the deployment
+  business invariants stays for compatibility with recorded attempts and the
+  three key lists. Its query works on both schema sides: it counts legacy demo
+  rows only while `demo_datasets` exists and returns 0 otherwise.
+- **B-D2 Retired filters.** `dataScope` (intervention queue, history, tracking,
+  report) and `dataClass` (product list) are no longer accepted query keys and
+  are rejected with the ordinary `400 VALIDATION_ERROR`. No alias: `ALL` is not
+  silently accepted either.
+- **B-D3 Cursors.** Intervention cursors drop the scope element and move to
+  `CURSOR_VERSION = 2`. A version 1 cursor is rejected through the existing
+  `409 CURSOR_RESTART_REQUIRED` path; it is never reinterpreted.
+- **B-D4 CRM duplicate scope.** `scope.dataClass` is removed from the duplicate
+  candidate response; server, web parser and contract change together.
+- **B-D5 Migration.** `080_demo_data_retirement` locks the affected tables,
+  aborts unless demo roots, `demo_datasets` rows and purge receipts are all
+  zero, recreates `job_cards_sale_fields_check` without the class predicate,
+  drops `customers_duplicate_source_idx` (its unpredicated form equals
+  `customers_organization_id_id_key`) and then drops every demo index, FK,
+  check, column and both demo tables by name. No `CASCADE`, no DML.
+- **B-D6 Development seed names.** `db:seed:dev` display names lose the "Demo"
+  wording; emails, roles and the seed flow stay.
+
+Behavioural consequences, accepted with this addendum:
+
+- Follow-ups and cancelled-visit replacements no longer carry a class.
+  Delivery and sale product/customer eligibility keep every rule except the
+  class one; the class-only `SALE_REFERENCE_NOT_ELIGIBLE` branches go away.
+- People deletion loses the `DEMO_USER` blocker and stops writing `dataClass`
+  into new `USER_DELETED` audit values. Existing audit rows are unchanged.
+- Data Management counts and CRM duplicate scans cover all rows; this equals
+  the previous BUSINESS-only result because the migration proves zero demo rows.
+- This addendum supersedes: the class inheritance in JOB-009
+  ("a DEMO visit's replacement stays DEMO"), the delivery product eligibility
+  data-class boundary, and the `ALL`/`BUSINESS`/`DEMO` selection in JOB-018.
+- `HEALTH_SCHEMA_VERSION` moves to `080_demo_data_retirement`. The migration is
+  forward-only: a release older than slice B cannot run after it.
