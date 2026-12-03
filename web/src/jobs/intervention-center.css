@@ -496,3 +496,24 @@
   max-inline-size: 100%;
   white-space: normal;
 }
+
+.intervention-center .horizontal-control-strip:has(.servora-settings-tabs--wrap) {
+  margin-block: .75rem;
+}
+
+.intervention-center .horizontal-control-scroll.servora-settings-tabs--wrap,
+.intervention-center .horizontal-control-scroll.intervention-filters {
+  margin-block: 0;
+}
+
+.intervention-center .horizontal-control-strip:has(.intervention-filters) {
+  margin-block: .75rem;
+}
+
+.intervention-center .horizontal-control-scroll.intervention-filters {
+  padding-block: 3px;
+}
+
+.intervention-center .horizontal-control-scroll .intervention-filter:focus-visible {
+  outline-offset: -3px;
+}

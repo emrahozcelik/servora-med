@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 
+import { HorizontalControlStrip } from '../ui/HorizontalControlStrip';
 import { paths } from '../paths';
 import { addCalendarDays, calendarDayInTimeZone, formatYmd } from '../reports/report-range';
 import { buildContextState } from '../shell/context-return';
@@ -10,7 +11,10 @@ import { WheelDateTimeField } from '../ui/WheelDateTimeField';
 import { changeRequestReasonLabels, jobTypeLabel } from './job-labels';
 import { HISTORY_FILTERS, historyKey, type HistoryFilter, type HistoryItem, type HistoryOutcome, type HistoryPerson } from './intervention-history-api';
 import { useInterventionReturn, useRestoreInterventionReturn } from './intervention-return';
-import { interventionCalendarInstant, interventionFilterParams, interventionRangeError, type InterventionDataScope } from './intervention-filters';
+import {
+  INTERVENTION_INVALID_RANGE_NOTICE, interventionCalendarInstant, interventionFilterParams, interventionRangeError,
+  interventionReturnTarget, readInterventionDateSelection, syncInterventionReturn, type InterventionDataScope,
+} from './intervention-filters';
 import { useInterventionHistory } from './useInterventionHistory';
 
 const FILTER_LABELS: Record<HistoryFilter, string> = {
@@ -61,14 +65,8 @@ const WITHDRAW_CONTEXT: Record<string, { suffix: string; category: string }> = {
 function selectionFromSearch(search: string, dataScope: InterventionDataScope) {
   const params = new URLSearchParams(search);
   const filter = HISTORY_FILTERS.find((entry) => entry === params.get('filter')) ?? 'ALL';
-  const fromDate = params.get('fromDate');
-  const toDate = params.get('toDate');
-  const hasRange = fromDate !== null || toDate !== null;
-  const valid = !hasRange || !interventionRangeError(fromDate ?? '', toDate ?? '');
-  return {
-    selection: { filter, dataScope, fromDate: valid ? fromDate ?? undefined : undefined, toDate: valid ? toDate ?? undefined : undefined },
-    invalid: !valid,
-  };
+  const { range, invalid } = readInterventionDateSelection(params);
+  return { selection: { filter, dataScope, ...range }, invalid };
 }
 
 function presentOutcome(item: HistoryItem): OutcomePresentation {
@@ -171,7 +169,7 @@ export function InterventionHistoryView({ returnKey, scope }: { returnKey: strin
   const restoration = useInterventionReturn(returnKey, 'history', search);
   const panel = useRef<HTMLElement>(null);
   const fromControl = useRef<HTMLElement>(null);
-  const returnState = useMemo(() => buildContextState(location), [location]);
+  const returnState = useMemo(() => buildContextState(location, interventionReturnTarget(location.state, paths.interventionReports)), [location]);
   const page = history.page;
   const timeZone = page?.range.timeZone ?? null;
   const [todayYmd, setTodayYmd] = useState<string>();
@@ -198,7 +196,7 @@ export function InterventionHistoryView({ returnKey, scope }: { returnKey: strin
     && value !== 'custom' && formatYmd(addCalendarDays(today, 1 - Number(value))) === from)?.value ?? 'custom';
   const validation = error.search === search && error.message
     ? error.message
-    : invalid ? 'Bağlantıdaki tarih aralığı geçersiz. Varsayılan aralık gösteriliyor.' : '';
+    : invalid ? INTERVENTION_INVALID_RANGE_NOTICE : '';
   const formatter = useMemo(() => timeZone && new Intl.DateTimeFormat('tr-TR', {
     timeZone, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
   }), [timeZone]);
@@ -213,10 +211,14 @@ export function InterventionHistoryView({ returnKey, scope }: { returnKey: strin
   useRestoreInterventionReturn(restoration, history.phase, panel);
 
   function openSelection(filter: HistoryFilter, nextFrom?: string, nextTo?: string) {
-    const params = interventionFilterParams(scope, { fromDate: nextFrom, toDate: nextTo });
+    const range = { fromDate: nextFrom, toDate: nextTo };
+    const params = interventionFilterParams(scope, range);
     params.set('view', 'history');
     if (filter !== 'ALL') params.set('filter', filter);
-    if (`?${params}` !== search) navigate({ search: params.toString() }, { preventScrollReset: true });
+    if (`?${params}` !== search) navigate({ search: params.toString() }, {
+      preventScrollReset: true,
+      state: syncInterventionReturn(location.state, paths.interventionReports, scope, range),
+    });
   }
 
   function apply(event: FormEvent<HTMLFormElement>) {
@@ -278,11 +280,11 @@ export function InterventionHistoryView({ returnKey, scope }: { returnKey: strin
           <button type="submit" className="secondary-button" disabled={!timeZone}>Uygula</button>
         </form>
         {validation && <p id="history-range-error" className="form-error" role="alert">{validation}</p>}
-        <div className="intervention-filters" role="group" aria-label="Geçmiş türüne göre filtrele">
+        <HorizontalControlStrip activeKey={selection.filter} className="intervention-filters" role="group" label="Geçmiş türüne göre filtrele">
           {HISTORY_FILTERS.map((filter) => <button key={filter} type="button" className="intervention-filter"
             aria-pressed={selection.filter === filter}
             onClick={() => openSelection(filter, selection.fromDate, selection.toDate)}>{FILTER_LABELS[filter]}</button>)}
-        </div>
+        </HorizontalControlStrip>
       </>}
       {stale && !history.paginationIssue && <div className="intervention-stale" role="status">
         <span className="intervention-message-icon"><SignalGlyph name="timeline-warning" size={18} /></span>

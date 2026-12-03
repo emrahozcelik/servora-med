@@ -8,6 +8,7 @@ import { interventionReportFixture, reportJobId, updatedClock } from '../scripts
 import { ApiError } from '../src/services/api';
 import { InterventionOperationsReport } from '../src/reports/InterventionOperationsReport';
 import { getInterventionReport, parseInterventionReport } from '../src/reports/intervention-report-api';
+import { INTERVENTION_INVALID_RANGE_NOTICE } from '../src/jobs/intervention-filters';
 import { formatReportRate } from '../src/reports/intervention-report-presentation';
 
 vi.mock('../src/reports/intervention-report-api', async importOriginal => ({
@@ -86,4 +87,67 @@ describe('JOB-018 report', () => {
     expect(host.querySelector(`a[href="/jobs/${reportJobId(3)}"]`)).not.toBeNull();
     expect(host.textContent).toContain('3 kaydın 1 tanesi gösteriliyor.');
   });
+  async function refresh() {
+    const button = [...host.querySelectorAll('button')].find(element => element.textContent === 'Raporu yenile');
+    expect(button).toBeDefined();
+    await act(async () => button?.click());
+  }
+
+  it('preserves the successful snapshot on failed refresh and replaces it on recovery', async () => {
+    getReport.mockResolvedValueOnce(page('first'))
+      .mockRejectedValueOnce(new ApiError(503, 'UNAVAILABLE', 'Geçici hata'))
+      .mockResolvedValueOnce(page('fresh'));
+    await open();
+
+    await refresh();
+    expect(host.textContent).toContain('Son başarılı değerlendirme gösteriliyor.');
+    expect(host.querySelector(`a[href="/jobs/${reportJobId(1)}"]`)).not.toBeNull();
+    expect(host.querySelector('.intervention-report-more')).toHaveProperty('disabled', true);
+
+    await refresh();
+    expect(host.textContent).not.toContain('Son başarılı değerlendirme gösteriliyor.');
+    expect(host.querySelector(`a[href="/jobs/${reportJobId(1)}"]`)).toBeNull();
+    expect(host.querySelector(`a[href="/jobs/${reportJobId(3)}"]`)).not.toBeNull();
+    expect(getReport).toHaveBeenNthCalledWith(3, selection, null, expect.any(AbortSignal));
+  });
+
+  it('removes the report when a same-selection refresh loses access', async () => {
+    getReport.mockResolvedValueOnce(page('first'))
+      .mockRejectedValueOnce(new ApiError(403, 'FORBIDDEN', 'Erişim yok'));
+    await open();
+    await refresh();
+    expect(host.textContent).toContain('Bu rapora erişim yetkiniz yok.');
+    expect(host.querySelector('.intervention-report-detail-list, .intervention-report-period')).toBeNull();
+  });
+
+  it.each([
+    'fromDate=2026-02-30&toDate=2026-03-02',
+    'fromDate=2026-11-26',
+    'toDate=2026-12-02',
+    'fromDate=&toDate=2026-12-02',
+    'fromDate=2026-11-26&fromDate=2026-11-26&toDate=2026-12-02',
+    'fromDate=2026-11-26&toDate=2026-12-02&toDate=2026-12-02',
+    'fromDate=2026-11-01&toDate=2026-12-02',
+    'fromDate=2026-12-02&toDate=2026-11-26',
+  ])('reports the default-range fallback for %s', async dateQuery => {
+    getReport.mockResolvedValueOnce(page('first'));
+    await open(`dataScope=BUSINESS&metric=REPEAT&${dateQuery}`);
+    expect(getReport).toHaveBeenCalledWith({ dataScope: 'BUSINESS', metric: 'REPEAT' }, null, expect.any(AbortSignal));
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(INTERVENTION_INVALID_RANGE_NOTICE);
+    expect(host.querySelector('.report-preset-button[aria-pressed="true"]')?.textContent).toBe('Son 7 gün');
+  });
+
+  it.each([
+    '',
+    '&fromDate=2026-11-26&toDate=2026-12-02',
+    '&fromDate=2026-11-02&toDate=2026-12-02',
+  ])('keeps an ordinary default or valid date link free of the warning (%s)', async dates => {
+    getReport.mockResolvedValueOnce(page('first'));
+    await open(`dataScope=BUSINESS&metric=REPEAT${dates}`);
+    expect(host.textContent).not.toContain(INTERVENTION_INVALID_RANGE_NOTICE);
+    expect(host.querySelector('.report-nav [aria-current="page"]')?.getAttribute('href')).toBe(
+      `/reports/interventions?dataScope=BUSINESS&metric=REPEAT${dates}`,
+    );
+  });
+
 });

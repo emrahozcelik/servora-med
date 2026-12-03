@@ -1,4 +1,3 @@
-import type { InterventionDataScope } from './intervention-filters';
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
@@ -10,6 +9,7 @@ import { formatDurationDeltaMs } from '../ui/duration';
 import { SignalGlyph } from '../ui/signal-icons';
 import { formatRecoveryInstant, formatScheduledSlotRange } from './assignment-transfer-helpers';
 import { useInterventionReturn, useRestoreInterventionReturn } from './intervention-return';
+import { interventionReturnTarget, type InterventionDataScope } from './intervention-filters';
 import { getInterventionTrackingPage, type TrackingItem } from './intervention-tracking-api';
 import { jobTypeLabel } from './job-labels';
 import { useInterventionFeed } from './useInterventionFeed';
@@ -99,7 +99,7 @@ export function InterventionTrackingView({ returnKey, scope }: { returnKey: stri
   const read = useCallback((cursor: string | undefined, signal: AbortSignal) => getInterventionTrackingPage(cursor, signal, scope), [scope]);
   const feed = useInterventionFeed(read, 'Yanıt bekleyen müdahaleler yenilenemedi.');
   const location = useLocation();
-  const returnState = useMemo(() => buildContextState(location), [location]);
+  const returnState = useMemo(() => buildContextState(location, interventionReturnTarget(location.state, paths.interventionReports)), [location]);
   const restoration = useInterventionReturn(returnKey, 'tracking');
   const panel = useRef<HTMLElement>(null);
   useRestoreInterventionReturn(restoration, feed.phase, panel);

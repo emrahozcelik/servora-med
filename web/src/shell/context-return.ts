@@ -14,6 +14,8 @@ export type ValidContextReturn = ContextReturnLocation & {
   params: RouteParams;
 };
 
+export type ContextReturnState = { from: ContextReturnLocation; fromContext?: ContextReturnLocation };
+
 type RawFrom = {
   pathname?: unknown;
   search?: unknown;
@@ -115,19 +117,26 @@ export function contextReturnHref(valid: ContextReturnLocation): string {
 /**
  * Producer helper: captures the current internal location as canonical
  * context state. Callers must pass the router's current location; only
- * internal pathnames are captured (returns null for anything else).
+ * internal pathnames are captured. An opt-in prior context travels one hop
+ * and is revalidated by the navigation provider before it is replayed.
  */
 export function buildContextState(
   location: { pathname: unknown; search?: unknown; hash?: unknown },
-): { from: ContextReturnLocation } | null {
+  restore?: ContextReturnLocation | null,
+): ContextReturnState | null {
   try {
-    if (!location || typeof location.pathname !== 'string') return null;
-    if (!isSafePathname(location.pathname)) return null;
-    const search = normalizeSearch(location.search ?? '');
-    const hash = normalizeHash(location.hash ?? '');
-    if (search === null || hash === null) return null;
-    return { from: { pathname: location.pathname, search, hash } };
+    const from = safeContextLocation(location);
+    if (!from) return null;
+    const fromContext = restore ? safeContextLocation(restore) : null;
+    return fromContext ? { from, fromContext } : { from };
   } catch {
     return null;
   }
+}
+
+function safeContextLocation(location: RawFrom): ContextReturnLocation | null {
+  if (!location || typeof location.pathname !== 'string' || !isSafePathname(location.pathname)) return null;
+  const search = normalizeSearch(location.search ?? '');
+  const hash = normalizeHash(location.hash ?? '');
+  return search === null || hash === null ? null : { pathname: location.pathname, search, hash };
 }

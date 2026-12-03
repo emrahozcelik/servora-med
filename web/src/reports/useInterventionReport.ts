@@ -8,8 +8,8 @@ import {
 
 type ReportState = {
   page: InterventionReportPage | null;
-  pending: 'first' | 'more' | null;
-  error: 'forbidden' | 'first' | 'more' | null;
+  pending: 'first' | 'more' | 'refresh' | null;
+  error: 'forbidden' | 'first' | 'more' | 'refresh' | null;
   restart: boolean;
 };
 
@@ -24,18 +24,19 @@ export function useInterventionReport(selection: InterventionReportSelection) {
   const state = result?.selection === selection ? result.state : initial;
   const request = useRef<AbortController | null>(null);
 
-  const load = useCallback(async (previous: InterventionReportPage | null = null) => {
+  const load = useCallback(async (previous: InterventionReportPage | null = null, append = false) => {
     if (request.current) return;
-    const cursor = previous?.detail?.nextCursor ?? null;
-    if (previous && !cursor) return;
+    const cursor = append ? previous?.detail?.nextCursor ?? null : null;
+    if (append && !cursor) return;
 
     const controller = new AbortController();
     const { signal } = controller;
     request.current = controller;
     const setState = (state: ReportState) => setResult({ selection, state });
     let restart = false;
-    setState({ page: previous, pending: cursor ? 'more' : 'first', error: null, restart });
-    const currentSelection = previous
+    const pending = append ? 'more' : previous ? 'refresh' : 'first';
+    setState({ page: previous, pending, error: null, restart });
+    const currentSelection = cursor && previous
       ? { ...selection, fromDate: previous.range.fromDate, toDate: previous.range.toDate }
       : selection;
     try {
@@ -51,7 +52,7 @@ export function useInterventionReport(selection: InterventionReportSelection) {
       }
       if (signal.aborted) return;
 
-      if (previous?.detail && page.detail) {
+      if (cursor && previous?.detail && page.detail) {
         if (previous.evaluatedAt !== page.evaluatedAt || previous.detail.total !== page.detail.total
             || previous.range.startAt !== page.range.startAt || previous.range.endExclusiveAt !== page.range.endExclusiveAt
             || previous.range.timeZone !== page.range.timeZone) {
@@ -66,7 +67,7 @@ export function useInterventionReport(selection: InterventionReportSelection) {
       setState({
         page: forbidden ? null : previous,
         pending: null,
-        error: forbidden ? 'forbidden' : previous ? 'more' : 'first',
+        error: forbidden ? 'forbidden' : restart ? 'first' : pending,
         restart,
       });
     } finally {
@@ -82,5 +83,8 @@ export function useInterventionReport(selection: InterventionReportSelection) {
     };
   }, [load]);
 
-  return { ...state, refresh: () => void load(), loadMore: () => void load(state.page) };
+  return {
+    ...state, refresh: () => void load(state.page),
+    loadMore: () => { if (state.error !== 'refresh') void load(state.page, true); },
+  };
 }

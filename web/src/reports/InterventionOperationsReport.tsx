@@ -3,8 +3,9 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import { InterventionDataScopeField } from '../jobs/InterventionDataScopeField';
 import {
-  interventionCalendarInstant, interventionFilterHref, interventionFilterParams, interventionRangeError,
-  readInterventionDataScope, readInterventionDateRange, setInterventionDataScope,
+  INTERVENTION_INVALID_RANGE_NOTICE, interventionCalendarInstant, interventionFilterHref, interventionFilterParams,
+  interventionRangeError, interventionReturnTarget, readInterventionDataScope, readInterventionDateSelection,
+  syncInterventionReturn,
 } from '../jobs/intervention-filters';
 import { paths } from '../paths';
 import { SignalGlyph } from '../ui/signal-icons';
@@ -16,7 +17,7 @@ import {
 } from './intervention-report-api';
 import { formatReportNumber, METRIC_LABELS, REPORT_DAYS, reportClock } from './intervention-report-presentation';
 import { resolveDatePreset, type ReportDatePreset } from './report-range';
-import { ReportDateRangeForm, ReportErrorState, ReportShell } from './report-shell';
+import { matchingReportPreset, ReportDateRangeForm, ReportErrorState, ReportShell } from './report-shell';
 import { useInterventionReport } from './useInterventionReport';
 import './intervention-operations-report.css';
 
@@ -27,20 +28,22 @@ const PRESETS = [
 ] as const;
 const DETAILS_ID = 'rapor-ayrintilari';
 
-function readSelection(search: string): InterventionReportSelection {
+function readSelection(search: string) {
   const query = new URLSearchParams(search);
   const metrics = query.getAll('metric');
-  return {
-    ...readInterventionDateRange(query),
+  const { range, invalid } = readInterventionDateSelection(query);
+  const selection: InterventionReportSelection = {
+    ...range,
     dataScope: readInterventionDataScope(query),
     metric: metrics.length === 1 ? INTERVENTION_METRICS.find(metric => metric === metrics[0]) ?? null : null,
   };
+  return { selection, invalidRange: invalid };
 }
 
 export function InterventionOperationsReport() {
   const location = useLocation();
   const navigate = useNavigate();
-  const selection = useMemo(() => readSelection(location.search), [location.search]);
+  const { selection, invalidRange } = useMemo(() => readSelection(location.search), [location.search]);
   const { page, pending, error, restart, refresh, loadMore } = useInterventionReport(selection);
   const [filterError, setFilterError] = useState<{ search: string; message: string } | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
@@ -49,11 +52,10 @@ export function InterventionOperationsReport() {
   const message = filterError?.search === location.search ? filterError.message : '';
   const from = selection.fromDate ?? page?.range.fromDate ?? '';
   const to = selection.toDate ?? page?.range.toDate ?? '';
-  const returnState = buildContextState({
-    pathname: location.pathname,
-    search: `?${interventionReportSearch({ ...selection, fromDate: from, toDate: to })}`,
-    hash: `#${DETAILS_ID}`,
-  });
+  const reportSearch = interventionReportSearch({ ...selection, fromDate: from, toDate: to }).toString();
+  const reportContext = { ...location, search: reportSearch ? `?${reportSearch}` : '' };
+  const returnState = buildContextState({ ...reportContext, hash: `#${DETAILS_ID}` },
+    interventionReturnTarget(location.state, paths.interventions));
   const centerPath = interventionFilterHref(paths.interventions, interventionFilterParams(selection.dataScope, {
     fromDate: from, toDate: to,
   }));
@@ -76,19 +78,10 @@ export function InterventionOperationsReport() {
     const search = interventionReportSearch(filters).toString();
     setFilterError(null);
     if (search === location.search.slice(1)) return;
-    let state: unknown = location.state;
-    const origin = location.state?.from;
-    if (origin?.pathname === paths.interventions) {
-      const centerSearch = new URLSearchParams(origin.search);
-      setInterventionDataScope(centerSearch, filters.dataScope);
-      for (const field of ['fromDate', 'toDate'] as const) {
-        if (filters[field]) centerSearch.set(field, filters[field]);
-        else centerSearch.delete(field);
-      }
-      const query = centerSearch.toString();
-      state = buildContextState({ pathname: paths.interventions, search: query ? `?${query}` : '' });
-    }
-    navigate({ search }, { preventScrollReset: true, state });
+    navigate({ search, hash: location.hash }, {
+      preventScrollReset: true,
+      state: syncInterventionReturn(location.state, paths.interventions, filters.dataScope, filters),
+    });
   }
 
   function applyRange(event: FormEvent<HTMLFormElement>) {
@@ -141,11 +134,15 @@ export function InterventionOperationsReport() {
             </select>
           </label>
           {location.state?.from?.pathname !== paths.interventions && <Link className="secondary-button"
-            state={buildContextState(location)} to={centerPath}>Müdahale Merkezi</Link>}
+            state={buildContextState(reportContext)} to={centerPath}>Müdahale Merkezi</Link>}
         </div>
         <ReportDateRangeForm formKey={`${from}/${to}`} from={from} to={to} filterError={message} errorRef={errorRef}
           onSubmit={applyRange} onPreset={applyPreset} presetsDisabled={!page} presetOptions={PRESETS}
+          selectedPreset={page ? matchingReportPreset(from, to, page.range.timeZone, PRESETS, new Date(page.evaluatedAt)) : null}
           formClass="intervention-report-range" />
+        {page && invalidRange && <p className="intervention-report-warning" role="alert">
+          {INTERVENTION_INVALID_RANGE_NOTICE}
+        </p>}
         {page && <div className="intervention-report-period">
           <div>
             <div><strong>Tarih aralığı</strong>{' '}{REPORT_DAYS.formatRange(
@@ -160,6 +157,7 @@ export function InterventionOperationsReport() {
         <div role="status" aria-atomic="true" className={`intervention-report-status${restart ? ' intervention-report-status--restart' : ''}`}>
           {pending === 'first' && (restart ? <span>Rapor değişti. İlk sayfa yeniden yükleniyor…</span> : 'Rapor yükleniyor…')}
           {pending === 'more' && 'Sonraki sayfa yükleniyor…'}
+          {pending === 'refresh' && 'Rapor yenileniyor…'}
           {pending === null && restart && page && <span>
             Rapor değişti. <time dateTime={page.evaluatedAt}>{reportClock(page.range.timeZone).format(new Date(page.evaluatedAt))}</time>
             {' değerlendirmesinin ilk sayfası gösteriliyor.'}
@@ -168,6 +166,9 @@ export function InterventionOperationsReport() {
             <SignalGlyph name="timeline-neutral" size={18} />
           </span>}
         </div>
+        {error === 'refresh' && <p className="intervention-report-warning" role="alert">
+          Rapor yenilenemedi. Son başarılı değerlendirme gösteriliyor.
+        </p>}
         {error === 'first' && <ReportErrorState title="Rapor yüklenemedi"
           message={restart ? 'Güncel rapor alınamadı. İlk sayfayı tekrar yükleyin.' : 'Rapor şu anda alınamadı.'}
           onRetry={refresh} />}
@@ -180,7 +181,7 @@ export function InterventionOperationsReport() {
             {page.detail.items.length > 0 && <InterventionReportDetails page={page} returnState={returnState} />}
             {error === 'more' && <p role="alert">Sonraki sayfa yüklenemedi. Yeniden deneyin.</p>}
             {page.detail.nextCursor && <button type="button" className="secondary-button intervention-report-more"
-              onClick={() => { focusDetails.current = true; loadMore(); }} disabled={pending !== null}>
+              onClick={() => { focusDetails.current = true; loadMore(); }} disabled={pending !== null || error === 'refresh'}>
               {error === 'more' ? 'Tekrar dene' : 'Daha fazla yükle'}
             </button>}
           </>}

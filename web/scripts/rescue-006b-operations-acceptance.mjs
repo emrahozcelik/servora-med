@@ -77,6 +77,7 @@ async function openCase(setting, role = 'MANAGER', staleCursor = false) {
   page.setDefaultTimeout(10000);
   const calls = [], errors = [], unexpected = [];
   let restart = false;
+  let nextReportFailure;
   let releaseFirstPage;
   const restartGate = new Promise(resolveGate => { releaseFirstPage = resolveGate; });
   page.on('pageerror', error => errors.push(error.message));
@@ -101,6 +102,11 @@ async function openCase(setting, role = 'MANAGER', staleCursor = false) {
       if (pathname === '/api/notifications/unread-count') return reply({ unreadCount: 0 });
       if (pathname === '/api/web-push/status') return reply({ enabled: false, subscribed: false, vapidPublicKey: null });
       if (pathname === `${apiBase}/operations-report`) {
+        if (nextReportFailure) {
+          const status = nextReportFailure;
+          nextReportFailure = undefined;
+          return route.fulfill({ status, json: { code: 'SERVICE_UNAVAILABLE', error: 'Geçici hata.' } });
+        }
         const metric = searchParams.get('metric');
         const cursor = searchParams.get('cursor');
         if (cursor && staleCursor) {
@@ -115,14 +121,21 @@ async function openCase(setting, role = 'MANAGER', staleCursor = false) {
       }
       if (pathname === apiBase) {
         const count = scope === 'DEMO' ? 0 : 1;
+        const filter = searchParams.get('filter');
+        const rows = count && filter !== 'ASSIGNMENT_OFFER' && filter !== 'UNACCEPTED_PAST_START' ? [item] : [];
         return reply({ evaluatedAt: reportClock, nextRefreshAt: null, policyVersion: 1,
-          items: count ? [item] : [], nextCursor: null, totals: { jobs: count, cases: count },
+          items: rows, nextCursor: null, totals: { jobs: count, cases: count },
           filterCounts: { ALL: count, APPOINTMENT_RISK: count, CHANGE_REQUEST: count, ASSIGNMENT_OFFER: 0, UNACCEPTED_PAST_START: 0 } });
       }
       if (pathname === `${apiBase}/tracking`) return reply({ evaluatedAt: reportClock, totalJobs: 0, items: [], nextCursor: null, nextRefreshAt: null });
-      if (pathname === `${apiBase}/history`) return reply({ evaluatedAt: reportClock, range: reportRange, totalEpisodes: 0, items: [], nextCursor: null });
-      if (pathname === `/api/job-cards/${newJob}`) return reply({
-        id: newJob, organizationId: manager.organizationId, organizationTimezone: timeZone,
+      if (pathname === `${apiBase}/history`) {
+        const range = interventionReportFixture({
+          fromDate: searchParams.get('fromDate') ?? undefined, toDate: searchParams.get('toDate') ?? undefined,
+        }).range;
+        return reply({ evaluatedAt: reportClock, range, totalEpisodes: 0, items: [], nextCursor: null });
+      }
+      if (pathname === `/api/job-cards/${newJob}` || pathname === `/api/job-cards/${oldJob}`) return reply({
+        id: pathname.split('/').at(-1), organizationId: manager.organizationId, organizationTimezone: timeZone,
         type: 'PRODUCT_DELIVERY', status: 'NEW', version: 1, engagementKind: null,
         title: 'Klinik ürün seti teslimatı', description: null, customerId: item.customer.id, contactId: null,
         customer: item.customer, contact: null, assignedTo: item.assignee.id, assignee: item.assignee,
@@ -134,7 +147,7 @@ async function openCase(setting, role = 'MANAGER', staleCursor = false) {
             revisionRequestedAt: null, revisionRequestedBy: null, revisionReason: null, cancelledAt: null, cancelledBy: null,
             cancelReason: null, cancelledFromStatus: null }, submissionReadiness: null },
       });
-      if (pathname.startsWith(`/api/job-cards/${newJob}/`)) {
+      if ([newJob, oldJob].some(id => pathname.startsWith(`/api/job-cards/${id}/`))) {
         const segment = pathname.split('/').at(-1);
         if (segment === 'submission-lateness') return reply({ open: null });
         if (['delivery-items', 'notes', 'activity', 'follow-ups', 'overdue-incidents'].includes(segment)) {
@@ -143,12 +156,13 @@ async function openCase(setting, role = 'MANAGER', staleCursor = false) {
       }
     }
     if (request.method() === 'POST' && pathname === '/api/notifications/read-by-entity'
-        && request.postDataJSON().entityId === newJob) return reply({ markedCount: 0 });
+        && [newJob, oldJob].includes(request.postDataJSON().entityId)) return reply({ markedCount: 0 });
     unexpected.push(`${request.method()} ${pathname}`);
     return route.fulfill({ status: 404, json: { error: 'Unexpected synthetic request' } });
   });
   return {
-    page, calls, releaseFirstPage,
+    page, context, calls, releaseFirstPage,
+    failNextReport(status) { nextReportFailure = status; },
     async close() {
       await context.close();
       assert.deepEqual(errors, [], 'App errors');
@@ -187,6 +201,19 @@ async function screenshot(page, name, surface, setting) {
         const item = link.getBoundingClientRect();
         return item.left < strip.left - 1 || item.right > strip.right + 1;
       }),
+      strips: [...root.querySelectorAll('.horizontal-control-scroll')].filter(strip => strip.getClientRects().length).map(strip => {
+        const bounds = strip.getBoundingClientRect();
+        const children = [...strip.children].map(node => {
+          const box = node.getBoundingClientRect();
+          return { ...dimensions(node), top: box.top, bottom: box.bottom, left: box.left, right: box.right,
+            selected: node.getAttribute('aria-selected') === 'true' || node.getAttribute('aria-pressed') === 'true' };
+        });
+        return { role: strip.getAttribute('role'), clientWidth: strip.clientWidth, scrollWidth: strip.scrollWidth,
+          left: bounds.left, right: bounds.right, top: bounds.top,
+          overflowHint: strip.parentElement.dataset.overflowEnd === 'true',
+          hintVisible: getComputedStyle(strip.parentElement, '::before').content !== 'none',
+          children };
+      }),
       controls: [...root.querySelectorAll('button:not([disabled]), select, a[href]')]
         .filter(node => node.getClientRects().length
           && !node.closest('.report-nav, .route-breadcrumb, .route-context-control, .wheel-field, [role=dialog]'))
@@ -198,6 +225,20 @@ async function screenshot(page, name, surface, setting) {
     assert.equal(layout.titleOverflow, false, `${name} title clips`);
     assert.equal(layout.activeReportLinkClips, false, `${name} current report link clips`);
   }
+  if (!baselineDirectory && surface === 'main.intervention-center') {
+    assert.equal(layout.strips.length, 2, `${name} missing a control strip`);
+    for (const strip of layout.strips) {
+      assert.equal(strip.children.length, strip.role === 'tablist' ? 3 : 5);
+      assert.ok(strip.children.every(item => Math.abs(item.top - strip.children[0].top) < 1),
+        `${name} ${strip.role} has more than one row`);
+      const selected = strip.children.find(item => item.selected);
+      assert.ok(selected && selected.left >= strip.left - 1 && selected.right <= strip.right + 1,
+        `${name}: selected control clipped`);
+      assert.equal(strip.overflowHint, strip.scrollWidth > strip.clientWidth + 2, `${name}: initial overflow hint`);
+      assert.equal(strip.hintVisible, strip.overflowHint, `${name}: visual overflow hint`);
+      if (setting.name === 'desktop') assert.equal(strip.overflowHint, false);
+    }
+  }
   const smallControls = layout.controls.filter(control => control.height < 43.5 || control.width < 43.5);
   assert.deepEqual(smallControls, [], `${name} has small targets`);
   if (setting.textScale) {
@@ -207,6 +248,214 @@ async function screenshot(page, name, surface, setting) {
   if (setting.motion) assert.equal(layout.reducedMotion, true);
   await page.screenshot({ path: resolve(evidence, `${name}.png`), animations: 'disabled' });
   checks.push({ name, setting, layout });
+}
+
+function query(page) {
+  return new URL(page.url()).searchParams;
+}
+
+async function readyCenter(page) {
+  await page.locator('[data-intervention-phase="active"]:is([data-intervention-state="ready"], [data-intervention-state="empty"])').waitFor();
+}
+
+async function exerciseStrips(run, setting) {
+  const { page, context } = run;
+  const tabs = page.getByRole('tablist', { name: 'Müdahale Merkezi görünümleri' });
+  const filters = page.getByRole('group', { name: 'Müdahale türüne göre filtrele' });
+  const tab = tabs.getByRole('tab');
+  const chip = filters.getByRole('button');
+  async function ensureVisible(strip, element) {
+    const bounds = await strip.elementHandle();
+    const control = await element.elementHandle();
+    await page.waitForFunction(([viewport, target]) => {
+      const area = viewport.getBoundingClientRect();
+      const item = target.getBoundingClientRect();
+      return item.left >= area.left - 1 && item.right <= area.right + 1;
+    }, [bounds, control]);
+  }
+
+  // Arrow navigation moves only focus. Space/Enter still activate the existing route.
+  await tab.first().evaluate(node => node.focus({ preventScroll: true }));
+  const tabY = await page.evaluate(() => scrollY);
+  const history = tab.last();
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await tab.nth(1).evaluate(node => node === document.activeElement), true);
+  await ensureVisible(tabs, tab.nth(1));
+  await page.keyboard.press('End');
+  assert.equal(await history.evaluate(node => node === document.activeElement), true);
+  assert.equal(await tab.first().getAttribute('aria-selected'), 'true');
+  await ensureVisible(tabs, history);
+  assert.equal(await page.evaluate(() => scrollY), tabY);
+  await page.keyboard.press('Space');
+  await page.locator('[data-intervention-phase="history"][data-intervention-state="empty"]').waitFor();
+  assert.equal(await history.getAttribute('aria-selected'), 'true');
+  await ensureVisible(tabs, history);
+  await page.screenshot({ path: resolve(evidence, 'center-selected-history.png'), animations: 'disabled' });
+  await page.keyboard.press('Home');
+  await ensureVisible(tabs, tab.first());
+  await page.keyboard.press('Enter');
+  await readyCenter(page);
+
+  // Native Tab traversal keeps every filter reachable, including the last.
+  await chip.first().evaluate(node => node.focus({ preventScroll: true }));
+  const filterY = await page.evaluate(() => scrollY);
+  for (let index = 1; index < 5; index++) {
+    await page.keyboard.press('Tab');
+    assert.equal(await chip.nth(index).evaluate(node => node === document.activeElement), true);
+    await ensureVisible(filters, chip.nth(index));
+  }
+  assert.equal(await page.evaluate(() => scrollY), filterY);
+  assert.equal(await chip.last().evaluate(node => node.matches(':focus-visible') && getComputedStyle(node).outlineStyle === 'solid'), true);
+  await page.screenshot({ path: resolve(evidence, 'center-filter-keyboard-focus.png'), animations: 'disabled' });
+  await page.keyboard.press('Space');
+  await readyCenter(page);
+  assert.equal(query(page).get('filter'), 'UNACCEPTED_PAST_START');
+  await chip.last().and(page.locator('[aria-pressed="true"]')).waitFor();
+  await ensureVisible(filters, chip.last());
+
+  await page.goBack();
+  await chip.first().and(page.locator('[aria-pressed="true"]')).waitFor();
+  await ensureVisible(filters, chip.first());
+  assert.equal(await chip.first().evaluate(node => node === document.activeElement), true);
+  assert.equal(query(page).get('filter'), null);
+  await page.screenshot({ path: resolve(evidence, 'center-filter-browser-return.png'), animations: 'disabled' });
+
+  // Chromium produces a browser touch gesture, exercising native panning.
+  await readyCenter(page);
+  await filters.scrollIntoViewIfNeeded();
+  const client = await context.newCDPSession(page);
+  const shell = filters.locator('..');
+  const overflowGeometry = () => filters.evaluate(node => ({
+    scrollLeft: node.scrollLeft, remaining: node.scrollWidth - node.clientWidth - node.scrollLeft,
+    indicator: node.parentElement.dataset.overflowEnd,
+  }));
+  const start = await overflowGeometry();
+  assert.equal(start.indicator, 'true');
+  async function swipe(strip, distance) {
+    const bounds = await strip.boundingBox();
+    assert.ok(bounds);
+    await client.send('Input.synthesizeScrollGesture', {
+      x: Math.round(bounds.x + bounds.width / 2), y: Math.round(bounds.y + bounds.height / 2),
+      xDistance: distance, yDistance: 0, speed: 800, gestureSourceType: 'touch',
+    });
+  }
+  await swipe(filters, -680);
+  await page.waitForFunction(() => document.querySelector('.intervention-filters').parentElement.dataset.overflowEnd === 'false');
+  const end = await overflowGeometry();
+  assert.ok(end.scrollLeft > start.scrollLeft && end.remaining <= 2);
+  assert.equal(await shell.getAttribute('data-overflow-end'), 'false');
+  await page.screenshot({ path: resolve(evidence, 'center-filter-touch-end.png'), animations: 'disabled' });
+  await chip.last().tap();
+  await readyCenter(page);
+  await chip.last().and(page.locator('[aria-pressed="true"]')).waitFor();
+  // Reload exercises initial selection reveal from URL without focus.
+  await page.reload();
+  await readyCenter(page);
+  await ensureVisible(filters, chip.last());
+  await filters.scrollIntoViewIfNeeded();
+  await swipe(filters, 680);
+  await page.waitForFunction(() => document.querySelector('.intervention-filters').parentElement.dataset.overflowEnd === 'true');
+  const returned = await overflowGeometry();
+  assert.ok(returned.scrollLeft < end.scrollLeft);
+  await tabs.scrollIntoViewIfNeeded();
+  await swipe(tabs, -450);
+  await page.waitForFunction(() => document.querySelector('.servora-settings-tabs--wrap').parentElement.dataset.overflowEnd === 'false');
+  await tab.last().tap();
+  await page.locator('[data-intervention-phase="history"][data-intervention-state="empty"]').waitFor();
+  await ensureVisible(tabs, history);
+  await client.detach();
+  checks.push({ name: 'strip-keyboard-and-native-touch', setting, start, end, returned });
+}
+
+async function exerciseRoundTrip(run) {
+  const { page, calls } = run;
+  const centerLink = page.getByRole('link', { name: 'Müdahale Merkezi', exact: true });
+  const scope = page.locator('main.intervention-center').getByRole('combobox', { name: 'Veri kapsamı' });
+  const shellReturn = page.locator('.route-return-link');
+  const assertSelection = (value, fromDate) => {
+    assert.equal(query(page).get('dataScope'), value);
+    assert.equal(query(page).get('fromDate'), fromDate);
+    assert.equal(query(page).get('toDate'), reportRange.toDate);
+  };
+  await page.goto(`${origin}${reportUrl}?dataScope=BUSINESS&metric=REPEAT#rapor-ayrintilari`);
+  await page.getByRole('heading', { name: 'Canlı durum', exact: true }).waitFor();
+  await dismissInstallPrompt(page);
+  assert.equal(await page.getByRole('button', { name: 'Son 7 gün' }).getAttribute('aria-pressed'), 'true');
+  await centerLink.click();
+  await readyCenter(page);
+  const defaultReturn = new URL(await shellReturn.getAttribute('href'), origin);
+  assert.equal(defaultReturn.searchParams.get('fromDate'), reportRange.fromDate);
+  assert.equal(defaultReturn.searchParams.get('toDate'), reportRange.toDate);
+  assert.equal(defaultReturn.searchParams.get('metric'), 'REPEAT');
+  assert.equal(defaultReturn.hash, '#rapor-ayrintilari');
+  await shellReturn.click();
+  await page.getByRole('heading', { name: 'Canlı durum', exact: true }).waitFor();
+
+  const activeReport = page.locator('.report-nav [aria-current="page"]');
+  await activeReport.click();
+  assertSelection('BUSINESS', reportRange.fromDate);
+  assert.equal(query(page).get('metric'), 'REPEAT');
+  assert.equal(new URL(page.url()).hash, '#rapor-ayrintilari');
+
+  await centerLink.click();
+  await readyCenter(page);
+  await scope.selectOption('DEMO');
+  await page.getByRole('tab', { name: 'Geçmiş' }).click();
+  await page.locator('[data-intervention-phase="history"][data-intervention-state="empty"]').waitFor();
+  await page.getByText('31 gün', { exact: true }).click();
+  await page.getByRole('button', { name: 'Uygula', exact: true }).click();
+  await page.waitForURL(url => url.searchParams.get('fromDate') === '2026-11-02');
+  await page.waitForFunction(() => {
+    const href = document.querySelector('.route-return-link')?.href;
+    return href && new URL(href).searchParams.get('fromDate') === '2026-11-02';
+  });
+  const updatedTarget = new URL(await shellReturn.getAttribute('href'), origin);
+  assert.equal(updatedTarget.pathname, reportUrl);
+  assert.equal(updatedTarget.searchParams.get('fromDate'), '2026-11-02');
+  assert.equal(updatedTarget.searchParams.get('metric'), 'REPEAT');
+  await page.screenshot({ path: resolve(evidence, 'center-history-return-selection.png'), animations: 'disabled' });
+  await shellReturn.click();
+  await page.getByRole('heading', { name: 'Canlı durum', exact: true }).waitFor();
+  assertSelection('DEMO', '2026-11-02');
+  assert.equal(query(page).get('metric'), 'REPEAT');
+  assert.equal(new URL(page.url()).hash, '#rapor-ayrintilari');
+
+  await centerLink.click();
+  await scope.selectOption('BUSINESS');
+  await readyCenter(page);
+  await page.getByRole('link', { name: 'İşi incele', exact: false }).click();
+  await page.getByText('Klinik ürün seti teslimatı', { exact: true }).last().waitFor();
+  await shellReturn.click();
+  await readyCenter(page);
+  assertSelection('BUSINESS', '2026-11-02');
+  assert.equal(new URL(await shellReturn.getAttribute('href'), origin).pathname, reportUrl);
+  await shellReturn.click();
+  await page.getByRole('heading', { name: 'Canlı durum', exact: true }).waitFor();
+  assertSelection('BUSINESS', '2026-11-02');
+  assert.equal(query(page).get('metric'), 'REPEAT');
+  assert.equal(new URL(page.url()).hash, '#rapor-ayrintilari');
+  assert.ok(calls.some(call => call.path === `${apiBase}/operations-report` && call.params.fromDate === '2026-11-02'
+    && call.params.dataScope === 'BUSINESS' && call.params.metric === 'REPEAT'));
+
+  run.failNextReport(503);
+  await page.getByRole('button', { name: 'Raporu yenile' }).click();
+  await page.getByText('Rapor yenilenemedi. Son başarılı değerlendirme gösteriliyor.').waitFor();
+  assert.equal(await page.locator(`.intervention-report-period time[datetime="${reportClock}"]`).count(), 1);
+  assert.equal(await page.getByRole('button', { name: 'Daha fazla yükle' }).isDisabled(), true);
+  await page.screenshot({ path: resolve(evidence, 'report-refresh-stale.png'), animations: 'disabled' });
+  await page.getByRole('button', { name: 'Raporu yenile' }).click();
+  await page.getByText('Rapor yenilenemedi. Son başarılı değerlendirme gösteriliyor.').waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: 'Son 30 gün' }).click();
+  await page.waitForFunction(() => Array.from(document.querySelectorAll('.report-preset-button')).some(node =>
+    node.textContent === 'Son 30 gün' && node.getAttribute('aria-pressed') === 'true'));
+  assertSelection('BUSINESS', '2026-11-03');
+
+  await page.goto(`${origin}${reportUrl}?dataScope=BUSINESS&fromDate=2026-11-26&fromDate=2026-11-26&toDate=2026-12-02&metric=REPEAT`);
+  await page.getByRole('alert').filter({ hasText: 'Bağlantıdaki tarih aralığı geçersiz' }).waitFor();
+  await page.screenshot({ path: resolve(evidence, 'report-invalid-url-range.png'), animations: 'disabled' });
+  assert.ok(calls.some(call => call.path === `${apiBase}/operations-report` && call.params.dataScope === 'BUSINESS'
+    && call.params.metric === 'REPEAT' && !('fromDate' in call.params)));
+  checks.push({ name: 'bidirectional-return-invalid-range-and-refresh', status: 'passed' });
 }
 
 try {
@@ -220,6 +469,25 @@ try {
       if (setting.textScale) await page.addStyleTag({ content: `html { font-size: ${setting.textScale}%; }` });
       await screenshot(page, `center-${setting.name}`, 'main.intervention-center', setting);
       if (baselineDirectory) continue;
+      if (setting.name === 'standard-phone') await exerciseStrips(run, setting);
+      if (setting.textScale || setting.dpr) {
+        await page.goto(`${origin}${centerUrl}?filter=UNACCEPTED_PAST_START`);
+        await readyCenter(page);
+        if (setting.textScale) await page.addStyleTag({ content: `html { font-size: ${setting.textScale}%; }` });
+        const strip = page.getByRole('group', { name: 'Müdahale türüne göre filtrele' });
+        const last = strip.getByRole('button').last();
+        await strip.scrollIntoViewIfNeeded();
+        await page.waitForFunction(() => {
+          const group = document.querySelector('.intervention-filters');
+          const selected = group.querySelector('[aria-pressed="true"]');
+          if (!selected) return false;
+          const bounds = group.getBoundingClientRect();
+          const item = selected.getBoundingClientRect();
+          return item.left >= bounds.left - 1 && item.right <= bounds.right + 1;
+        });
+        assert.equal(await last.getAttribute('aria-pressed'), 'true');
+        await page.screenshot({ path: resolve(evidence, `center-selected-filter-${setting.name}.png`), animations: 'disabled' });
+      }
       await page.goto(`${origin}${reportUrl}?dataScope=BUSINESS&${dates}`);
       await page.getByRole('heading', { name: 'Canlı durum', exact: true }).waitFor();
       await dismissInstallPrompt(page);
@@ -370,6 +638,15 @@ try {
       assert.equal(new URL(page.url()).searchParams.get('metric'), 'REPEAT');
     } finally {
       await run.close();
+    }
+    const roundTrip = await openCase(phone);
+    try {
+      await exerciseRoundTrip(roundTrip);
+    } catch (error) {
+      console.error('Round-trip state', roundTrip.page.url(), roundTrip.calls.slice(-8));
+      throw error;
+    } finally {
+      await roundTrip.close();
     }
     for (const role of ['ADMIN', 'STAFF']) {
       const run = await openCase(phone, role);

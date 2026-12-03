@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
 import { PageHeader } from '../ui/PageHeader';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
@@ -38,10 +38,11 @@ export function matchingReportPreset(
   to: string | null,
   timezone: string | null,
   options: readonly ReportPresetOption[] = PRESETS,
+  now?: Date,
 ): ReportDatePreset | null {
   if (!timezone || !from || !to) return null;
   const match = options.find((preset) => {
-    const range = resolveDatePreset(preset.id, timezone);
+    const range = resolveDatePreset(preset.id, timezone, now);
     return range.from === from && range.to === to;
   });
   return match?.id ?? null;
@@ -54,6 +55,7 @@ export function ReportNavigation({
   current: ReportNavSection;
   range?: ReportRangeContext | null;
 }) {
+  const location = useLocation();
   const navRef = useRef<HTMLElement>(null);
   // On narrow screens the section row scrolls horizontally; keep the current
   // section visible without moving the page vertically.
@@ -78,15 +80,18 @@ export function ReportNavigation({
   }, [current]);
   return (
     <nav ref={navRef} className="report-nav" aria-label="Rapor bölümleri">
-      {NAV.map((item) => (
-        <Link
+      {NAV.map((item) => {
+        const retainSelection = current === 'interventions' && item.id === current;
+        return <Link
           key={item.id}
-          to={reportSectionHref(item.id, range)}
+          to={retainSelection ? location : reportSectionHref(item.id, range)}
+          state={retainSelection ? location.state : undefined}
+          preventScrollReset={retainSelection}
           aria-current={item.id === current ? 'page' : undefined}
         >
           {item.label}
-        </Link>
-      ))}
+        </Link>;
+      })}
     </nav>
   );
 }
