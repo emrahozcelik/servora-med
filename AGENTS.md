@@ -448,7 +448,10 @@ For **every UI, UX, interaction, responsive, or accessibility task**, read
 applicable workflow/acceptance criteria before implementation or review. UI-001
 owns design skill precedence and accessibility completion requirements. UI-007
 alone does not authorize redesigning an accepted screen or opening new
-development scope.
+development scope. Load the vendored `impeccable` skill
+(`.claude/skills/impeccable/`, `DECISIONS.md` UI-008) for this work; the OPNEX
+scope section at the top of its `SKILL.md` binds and its findings are review
+input, not acceptance.
 
 For Connected Workflows / RESCUE / UI-FEEDBACK UI work, also read the required
 [Connected Workflows UI/UX acceptance gate](docs/features/connected-workflows-ui-acceptance.md)
