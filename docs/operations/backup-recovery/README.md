@@ -20,6 +20,9 @@ implementation roadmap. BR0 changed documentation only: no backup engine,
 no migrations, no API endpoints, no UI, and no Cloudflare resources were
 added or configured.
 
+For the BR5 restart, see the [historical evidence and migration reconciliation](br5-recovery-history.md)
+and the [BR5-R0–R7 roadmap and release gates](br5-recovery-roadmap.md).
+
 ## Implementation status
 
 | Slice | Status |

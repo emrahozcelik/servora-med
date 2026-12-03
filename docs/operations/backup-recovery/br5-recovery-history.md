@@ -11,6 +11,12 @@ The restart baseline is `1550aa29c2bd9ec29a363efb244f1a6f3e4d87a1` (tree `42c259
 | [#539](https://github.com/emrahozcelik/servora-med/pull/539) · [`f5b6f0e`](https://github.com/emrahozcelik/servora-med/commit/f5b6f0eeddc05364702c54f1074d8b84912a3fcb) | Scheduler-only port. Under a row lock, the last consumed PostgreSQL DATE is a high-water mark. Older and same-day slots cannot enqueue or replace the pointer. The draft records RED and 35 focused tests in PostgreSQL 17 SCRAM at its original baseline. The refreshed head requires fresh RED/GREEN, build and CI evidence. |
 | [#540](https://github.com/emrahozcelik/servora-med/pull/540) · [`e9b4040`](https://github.com/emrahozcelik/servora-med/commit/e9b404073418cdd3c792c1a2ab47cf8332375b2f) | Port of persistent trusted generation, verification and heartbeat evidence. The draft reports 175 operator-alerting passes and 560 focused passes with four skipped at its historical catalog. Restore-point integrity and transactional audit remain independent of trusted timestamp availability. OT3-C/D keep the public positive verdict blocked. |
 
+## #410 historical Local CI
+
+The 8 November 2026 Local CI retry recorded **27/27 required checks PASS** for `62fa2c3b38db41756d5308e0fbdefec3c98bfecc`, tree `202e4c5fa124c1e901179c878b1d437be17d25e1`. The Colima Linux amd64 run used PostgreSQL 17.11. It recorded 4,427 server passes, 8 skipped, zero failures, and 2,724 web passes. The historical 061→062 PostgreSQL fixture, schema ledger, Playwright availability and Linux host checks passed. The run recorded evidence verification and cleanup PASS. The first attempt stopped on a GitHub download 503. Hosted CI was not run for this historical closeout.
+
+The restart review rehashed 70 original CI bundle files and 28 operation evidence files against their archived manifests. The original `manifest.json` SHA-256 is `cda9d0225a627f4e99c57f648c2fcf169a5c6fb50255247edeb8a909eb7f01a3`. Rehashing confirms the archived bytes. Current-main qualification, OT3-C/D, physical 26-hour freshness, real R2 restore and production activation each require their own acceptance evidence.
+
 ## Migration collisions
 
 | Historical proposal | Current catalog at the restart baseline |
@@ -31,6 +37,7 @@ Archive names and manifest paths below are handles for the local evidence invent
 | TwoClock, failure ordering and continuity under WPvivid | `Servora-Med-BR5-TT1-TwoClock-20261105`, `Servora-Med-BR5-TT1-Linux-FailureOrdering-20261105` and `Servora-Med-BR5-TT1-Continuity-WPvivid-20261105`, each `EVIDENCE_MANIFEST.sha256`. |
 | OT1/OT2/OT3, clock sampling and Format-2/3 | The `Operational-Time`, `OT2-Verification`, `OT3-Minimum-Design`, `SamplingBound` and `Format3-Design` packages under `Servora-Med-BR5-TT1-*`. The Format3 package includes `FORMAT2_FORMAT3_COMPATIBILITY.md` and preserves design evidence. |
 | #410 exact-head, maintenance and stack integration | `Servora-Med-evidence/pr410-20261107`, `pr410-maintenance-20261108`, `pr410-main-integration-20261108` and `pr410-closure-20261108`, each `manifest/SHA256SUMS`. The November 6 scheduler-rollback, scheduled-health and final-fix packages each have `SHA256SUMS`. |
+| #410 exact-head 27/27 Local CI | `Servora-Med-evidence/pr410-local-ci/62fa2c3b38db41756d5308e0fbdefec3c98bfecc/manifest.json` and `pr410-local-ci-ops-20261108/FINAL_REPORT.md`, `manifest/CI_BUNDLE_SHA256SUMS` and `manifest/OPS_SHA256SUMS`. |
 | #416 F1–F6 and protected-role review | `Servora-Med-evidence/pr416-security-20261108` and `pr416-f1f4-regression-20261108`, each `SHA256SUMS`. The historical F6 result concerns role attributes. Any current membership or `SET ROLE` path still needs verification. |
 | Regresyon 12, BR7 and R4 | Original Regresyon 12 attachment identity and complete coverage remain unresolved. R4 references exist in `Servora-Med-Local-Records-20261117` and `Servora-Med-Backups/review-evidence`. Exact BR7/R4 original attachment coverage remains open. The [BR7 CLI](br7-restore-cli.md) and [R4 runbook](../r4-forward-recovery.md) define the current operations contracts. |
 

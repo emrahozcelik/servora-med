@@ -1,6 +1,19 @@
 # BR5 Recovery Roadmap
 
-Use the [historical evidence inventory](br5-recovery-history.md) to bind claims to their exact release. BR5-R0 is the documentation draft. BR5-R1 is the scheduler-only [#539](https://github.com/emrahozcelik/servora-med/pull/539) update. Keep the production cutover on HOLD.
+Use the [historical evidence inventory](br5-recovery-history.md) to bind claims to their exact release. The BR5-R0–R7 slices describe the restart of BR5 within the existing [Backup & Recovery program](README.md). A slice's GO applies to the named scope. Production cutover is HOLD.
+
+## Restart slices
+
+| Slice | Scope | Dependencies | Decision |
+| --- | --- | --- | --- |
+| BR5-R0 | Historical evidence, migration reconciliation and this roadmap | Verified main/078 catalog and archived PR/evidence identities | **GO — documentation and review.** [#601](https://github.com/emrahozcelik/servora-med/pull/601) |
+| BR5-R1 | Scheduler high-water mark and PostgreSQL DATE normalization | Current main RED, PostgreSQL 17 GREEN, server/web builds and exact-head hosted CI | **GO — scheduler change.** [#539](https://github.com/emrahozcelik/servora-med/pull/539) |
+| BR5-R2 | BR5 maintenance role fence and module-specific ACL contract | Independent acceptance of #596's four P2s, #416 effective role/ACL and operator CAS evidence, custody for the trusted owner | **HOLD — implementation awaits platform acceptance.** |
+| BR5-R3 | Trusted-time evidence, immutable producer and fail-closed health | Approved ledger and exact-release impact assessment for the #540 port, BR5-R2 writer/owner boundaries, OT3-C numeric clock proof and OT3-D producer provenance | **HOLD — implementation and public positive health.** |
+| BR5-R4 | Yol A operational reliability and isolated BR7/R4 readiness | BR5-R1, applicable BR5-R2/R3 contracts, exact release/ledger/ACL fixtures, mixed-version drain and independent host rehearsal | **HOLD — operational qualification and host changes.** |
+| BR5-R5 | External alert research and the single existing monitor's acceptance design | Document the legacy and verified-runs contracts first. Research can proceed alongside BR5-R2/R3. Validate production behavior only after the upstream health and operations gates are qualified. | **GO — research and test design. HOLD — rollout and monitor switch.** |
+| BR5-R6 | Real R2 `FULL_DATA` restore acceptance on disposable infrastructure | BR5-R4 isolated restore readiness, exact reviewed release, separate approval and isolated R2 resources | **HOLD — real R2 resources and execution.** |
+| BR5-R7 | Production cutover and legacy retirement | BR5-R2/R3 security and health qualification, BR5-R4 host evidence, BR5-R5 alert acceptance, BR5-R6 real R2 evidence, G0–G10 and explicit operator authorization | **HOLD — production, activation and retirement.** |
 
 ## Sequencing and acceptance
 
