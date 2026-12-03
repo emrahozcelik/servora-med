@@ -707,6 +707,12 @@ admin, staff, customer, product, job, and demo-data counts before and after the
 runner and fails if they move unexpectedly. No arbitrary SQL or automatic
 database restore is available.
 
+The `demo_data` invariant key is kept for compatibility with recorded attempts
+and the three key lists (`DECISIONS.md` DATA-001 B-D1). Its query works on both
+schema sides: it counts legacy demo rows only while `demo_datasets` exists and
+returns 0 otherwise, so once migration `080_demo_data_retirement` has dropped the
+demo schema the before/after value is 0 and cannot move.
+
 This runbook does not assert the current live production schema. The
 deploy-time read-only comparison is authoritative, and derives the pending
 set from the candidate release's `MigrationCatalog`. No fixed current target

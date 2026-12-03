@@ -6,7 +6,7 @@
 
 Mevcut CRM route/service sahipliği ve auth/origin/CSRF zinciri korunur. Bütün yeni endpoint'ler ADMIN/MANAGER-only. STAFF 403 lookup öncesi; unauthenticated istek mevcut 401 davranışını kullanır. Org session'dan gelir; body/query/path ile seçilmez. Existing Customer/Contact endpoint'lerinin response shape'i ve STAFF hakları genişletilmez.
 
-GET source pair için mevcut, aynı org, BUSINESS iki Customer gerekir. Foreign/missing/out-of-scope pair aynı `404 DUPLICATE_PAIR_NOT_FOUND` döner. Review history/register kendi org-scoped tarihsel review ID'siyle çalışır; silinmiş source raw verisi getirilmez.
+GET source pair için mevcut, aynı org iki Customer gerekir. Foreign/missing/out-of-scope pair aynı `404 DUPLICATE_PAIR_NOT_FOUND` döner. Review history/register kendi org-scoped tarihsel review ID'siyle çalışır; silinmiş source raw verisi getirilmez.
 
 UUID input canonical lowercase'a normalize edilir; A/B ters gönderilse de aynı canonical pair ve hash kullanılır. A=B ve bozuk UUID 400. Query/body exact allowlist: unknown key, array yerine scalar, duplicate query scalar, geçersiz enum veya bound dışı değer 400. `organizationId`, `actor`, status override, evidence body, Contact/JobCard ID listesi, free-text note ve `force` kabul edilmez.
 
@@ -41,13 +41,13 @@ Static duplicate yolları mevcut `/customers/:customerId` ile karıştırılmama
 
 `view=ATTENTION|ALL`, default ATTENTION. ATTENTION; virtual pending, reopened pending, REVIEW_REQUIRED ve doğrulanamayan/blocked sonuçları içerir. Güncel confirmed/dismissed kararlar bu görünümde gizlenebilir; freshness hesaplanmadan SQL status filtresiyle atılmaz. ALL bütün raw aday çiftlerini gösterir.
 
-Candidate `anchorCustomerId` optional UUID; current same-org BUSINESS olmayan anchor 404. DM-6.1 eligibility gate'i bu 404'ü cap aşımından önce korur; uygun anchor + 20.001 source açık 422 alır. Bu filtre global scan cap'ini kaldırmaz. `limit` ve diğer bütçeler Design SD-3.3'ten gelir. İstemci PAIR_EVALUATION_BUDGET veya source limit gönderemez.
+Candidate `anchorCustomerId` optional UUID; current same-org olmayan anchor 404. DM-6.1 eligibility gate'i bu 404'ü cap aşımından önce korur; uygun anchor + 20.001 source açık 422 alır. Bu filtre global scan cap'ini kaldırmaz. `limit` ve diğer bütçeler Design SD-3.3'ten gelir. İstemci PAIR_EVALUATION_BUDGET veya source limit gönderemez.
 
 CandidatePage alanları:
 
 | Alan | Tip / anlam |
 | --- | --- |
-| scope | {dataClass:BUSINESS, includesInactive:true, anchorCustomerId:string|null} |
+| scope | {includesInactive:true, anchorCustomerId:string|null} |
 | asOf | UTC ISO request snapshot zamanı |
 | matchingRuleVersion | Active version |
 | items | CandidateListItem[] |
@@ -61,7 +61,6 @@ CandidateListItem: `pair`, A/B için `{id,name,status,city,district}`, `matching
 ```json
 {
   "scope": {
-    "dataClass": "BUSINESS",
     "includesInactive": true,
     "anchorCustomerId": null
   },
@@ -125,7 +124,7 @@ Cursor: HMAC-authenticated opaque base64url, en fazla 2048 karakter; org, normal
 
 ## API-4 — Comparison and ReviewSummary
 
-Comparison, güncel aday **veya** var olan persistent pair için sunulur. Aggregate'siz ve güncel N/P eşleşmesi olmayan pair 404. Persistent pair artık eşleşmiyorsa aynı iki BUSINESS Customer için 200 ve boş matchingCodes mümkündür; geçmiş inceleme yolu korunur.
+Comparison, güncel aday **veya** var olan persistent pair için sunulur. Aggregate'siz ve güncel N/P eşleşmesi olmayan pair 404. Persistent pair artık eşleşmiyorsa aynı iki Customer için 200 ve boş matchingCodes mümkündür; geçmiş inceleme yolu korunur.
 
 PairComparison alanları:
 

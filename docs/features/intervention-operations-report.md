@@ -2,7 +2,8 @@
 
 **Status:** V1 design accepted in #576. The owner released 006/A on
 2026-12-02. [JOB-018](../../DECISIONS.md#job-018--intervention-operations-report-rescue-006a)
-owns the read API and data scope. 006/B owns the UI. Production stays HOLD.
+owns the read API. DATA-001 slice B retires the data-scope selection
+(`DECISIONS.md` DATA-001 B-D2). 006/B owns the UI. Production stays HOLD.
 
 Baseline: main `6077dc6`. Owning contracts read for this design:
 [Intervention Center](intervention-center.md) (JOB-016),
@@ -51,17 +52,16 @@ afterwards. It is process measurement.
 
 ## 4. Scope, window and computation
 
-- **Data scope:** the report selector offers **Tümü** (default),
-  **Gerçek veriler** (`BUSINESS`) and **Demo** (`DEMO`). Links between the
-  report and the Intervention Center carry the selected scope. The Center
-  displays a non-default scope as text and opens in **Tümü** by default.
-  Authorization applies independently of the selected scope. Other reports
-  keep their current scope.
+- **Data universe:** one operational data universe, as everywhere else in the
+  product. The retired `dataScope` selector (**Tümü** / **Gerçek veriler** /
+  **Demo**) no longer exists; the report reads every matching row, and links
+  between the report and the Intervention Center carry no scope
+  (`DECISIONS.md` DATA-001 B-D2). Authorization is unchanged.
 - **Window:** today and the previous six organization-local days by default,
   at most 31 days, from the first day's local midnight up to, excluding, the
   day after the last date, as in C1. Each metric names its anchor date.
   Live metrics use the evaluation instant, not the window.
-- **Consistency:** summary and detail use the same filters, unit and scope.
+- **Consistency:** summary and detail use the same filters and unit.
   Totals cover all matching rows; detail pages are bounded. Each response
   reads one PostgreSQL snapshot. Continuation keeps the first evaluation
   instant and checks that the resolved date bounds, report summary and full
@@ -145,7 +145,7 @@ remain in the general case volume.
 evaluation instant whose current active offer case is that verified successor
 and has reached a C1 refusal, release or expiry. A change request, an
 unaccepted past start or an appointment risk by itself supplies no evidence
-for this counter. It uses the selected data scope across all dates. A
+for this counter. It covers one data universe across all dates. A
 historical `REPEAT` row has `inLiveQueue: true` only when that same offer is
 the job's current active offer case. The historical detail is a
 date-filtered cohort and can omit offers represented by the live count.
@@ -194,8 +194,8 @@ with JOB-015 and is never recomputed backwards.
 ## 6. Access and placement
 
 - One canonical report, **Müdahale Operasyon Analizi**, owned by the Reports
-  screen. The Intervention Center links to it with the current scope and
-  window. No second copy.
+  screen. The Intervention Center links to it with the current window. No
+  second copy.
 - `ADMIN` and `MANAGER` read their own organization; `STAFF` gets 403. Existing
   permission and optional module rules stay.
 - Responses are private/no-store, tenant-scoped and free of private text, as
@@ -206,8 +206,8 @@ with JOB-015 and is never recomputed backwards.
 | Slice | Scope | Exit |
 | --- | --- | --- |
 | 006/0 | This contract, the JOB-018 draft, metric definitions, cohorts and denominators | Owner acceptance (this PR) |
-| 006/A | Read-only PostgreSQL report query, shared C1/C2 validation, API, the shared data scope parameter for the JOB-016 queue, C1 and C3 reads | PostgreSQL acceptance (§8), `EXPLAIN (ANALYZE, BUFFERS)` on a dense 31-day dataset, independent review, normal hosted CI; JOB-018 into DECISIONS.md |
-| 006/B | [UI handoff](../backlog/2026-12-02-rescue-006/006b-ui-handoff.md), report in Reports, shared scope navigation, filters and job links | Seven AppShell modes, UI-007 and the Connected Workflows gate, independent visual review |
+| 006/A | Read-only PostgreSQL report query, shared C1/C2 validation, API, JOB-016 queue, C1 and C3 reads | PostgreSQL acceptance (§8), `EXPLAIN (ANALYZE, BUFFERS)` on a dense 31-day dataset, independent review, normal hosted CI; JOB-018 into DECISIONS.md |
+| 006/B | [UI handoff](../backlog/2026-12-02-rescue-006/006b-ui-handoff.md), report in Reports, filters and job links | Seven AppShell modes, UI-007 and the Connected Workflows gate, independent visual review |
 | 006/C | Performance follow-up, the deferred C3 performance rerun reported separately, closeout | Measurements and closure record |
 
 ## 8. Acceptance
@@ -228,9 +228,9 @@ with JOB-015 and is never recomputed backwards.
    `CONTEXT`-only relation and a `BASELINE` revision produce no decision or
    success. Each included continuity action has a positive and a negative
    fixture.
-5. **Scope and access.** Organizations and data classes never mix in rows or
-   totals; the Tümü/Gerçek/Demo totals add up; `STAFF` gets 403; no private
-   text; REPORT-002 and OVR-7 results are unchanged; the Intervention Center
+5. **Scope and access.** Organizations never mix in rows or totals; totals add
+   up across filters; `STAFF` gets 403; no private text; REPORT-002 and OVR-7
+   results are unchanged; the Intervention Center
    default shows the same rows as before.
 6. **Performance.** One bounded query per page, measured plans and payload on
    representative synthetic tenants; no index proposed without a measured need.
@@ -261,7 +261,7 @@ local. The separate C3 performance rerun belongs to 006/C.
 | Window | 7-day default, 31-day maximum |
 | Invalidated jobs | Marked in volume, outside ratios and durations |
 | C2 validator | Shared through JOB-018 |
-| Data scope | Report selector and shared navigation, default Tümü |
+| Data universe | One universe; no scope selector (`DECISIONS.md` DATA-001) |
 | Continuity | Only provable actions (§5.6) |
 | Historical priority | Out of V1 |
 | Placement | Reports, linked from the Intervention Center |

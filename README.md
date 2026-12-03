@@ -110,7 +110,7 @@ Historical MVP implementation record (application through Slice 11; pilot docs S
 - Operator alerting tooling (merged, default disabled; host activation and webhook configuration require dated operator evidence)
 - Expanded canonical pilot product catalog (781 products)
 - Managed demo data retired (`DECISIONS.md` DATA-001): no demo creation, purge or demo screens; synthetic scenarios use the ordinary application in isolated test environments
-- Admin-controlled User/Staff lifecycle: pristine BUSINESS users may be permanently deleted; history-bearing Staff users use offboarding
+- Admin-controlled User/Staff lifecycle: pristine users may be permanently deleted; history-bearing Staff users use offboarding
 
 ### Operator-owned
 
@@ -159,7 +159,7 @@ npm ci
 npm run dev
 ```
 
-Open the Vite URL (default `http://127.0.0.1:5173`). Use `npm run db:seed:dev` only for local demo data (refuses production).
+Open the Vite URL (default `http://127.0.0.1:5173`). Use `npm run db:seed:dev` only for local seed data (refuses production).
 
 ### Development vs pilot/production commands
 
@@ -170,7 +170,7 @@ Open the Vite URL (default `http://127.0.0.1:5173`). Use `npm run db:seed:dev` o
 | Migrate | `npm run migrate` | `npm run migrate:prod` / `node dist/db/migrate.js` |
 | Start | `npm run dev` | `npm run start:prod` / `node dist/index.js` |
 | First admin | optional after empty DB | `bootstrap:admin` / `bootstrap:admin:prod` |
-| Demo users | `db:seed:dev` only | **never** in production |
+| Seed users | `db:seed:dev` only | **never** in production |
 
 ## Server Setup (detail)
 
@@ -256,7 +256,9 @@ This creates development-only users:
 
 All three are created with the `mustChangePassword` flag. The command refuses `NODE_ENV=production` and refuses a database that already contains users.
 
-The development seed also creates one Staff profile assigned to the seed Manager, `Örnek Dental Klinik`, primary Contact `Dr. Ayşe Yılmaz`, one catalog product, and one Contact-linked `NEW` Product Delivery JobCard with its `JOB_CREATED` activity. These are local reference records, not production migration data.
+The development seed also creates one Staff profile assigned to the seed Manager, `Örnek Dental Klinik`, primary Contact `Dr. Ayşe Yılmaz`, one catalog product (`SEED-001` / `Örnek İmplant Seti`), and one Contact-linked `NEW` Product Delivery JobCard (`Örnek ürün teslimi`) with its `JOB_CREATED` activity. These are local reference records, not production migration data.
+
+A local database that still holds legacy demo rows fails migration `080_demo_data_retirement` (`DECISIONS.md` DATA-001) and is recreated with `npm run db:seed:dev` on an empty database; there is no product-side cleanup.
 
 ### Pilot Product Catalog Import
 
@@ -354,7 +356,7 @@ The flow was manually verified in Chromium at a 390 by 844 CSS px viewport again
 
 Slice 04 adds Admin-only user administration and Admin/Manager Staff profile APIs. Security-sensitive user changes use named role, activation, deactivation, and password-reset commands with integer optimistic versions. Staff profile summaries expose backend-derived open, waiting-approval, revision, completed-this-month, and overdue counters.
 
-The development seed creates one Staff profile linked to the demo Manager in the same transaction as the demo users. A disposable PostgreSQL tracer verified forced password change, Staff creation/profile reads, Manager profile update, assigned-Staff lifecycle protection, eligible deactivation, session revocation, inactive login rejection, and atomic People audit events. The disposable database is removed after verification.
+The development seed creates one Staff profile linked to the seed Manager in the same transaction as the seed users. A disposable PostgreSQL tracer verified forced password change, Staff creation/profile reads, Manager profile update, assigned-Staff lifecycle protection, eligible deactivation, session revocation, inactive login rejection, and atomic People audit events. The disposable database is removed after verification.
 
 The role-aware web workspace now provides Admin user management, Admin/Manager Staff profile maintenance, Staff own-profile counters, and a mandatory first-login password screen. Playwright verified the complete three-role flow at 390×844 CSS px, keyboard focus order, 44 CSS px controls, 200% text enlargement, 320 CSS px effective 400% reflow, reduced motion, and semantic form/status structures.
 
@@ -570,8 +572,8 @@ silent database-name rewrite. See
 | `BOOTSTRAP_ADMIN_NAME` | bootstrap only | first Admin display name |
 | `BOOTSTRAP_ADMIN_EMAIL` | bootstrap only | first Admin email |
 | `BOOTSTRAP_ADMIN_PASSWORD` | bootstrap only | first Admin password; 6–128 characters with at least one uppercase letter, one ASCII digit, and one symbol |
-| `DEV_SEED_ORGANIZATION_NAME` | seed only | local demo organization name |
-| `DEV_SEED_PASSWORD` | seed only | local demo password; 6–128 characters with at least one uppercase letter, one ASCII digit, and one symbol |
+| `DEV_SEED_ORGANIZATION_NAME` | seed only | local seed organization name |
+| `DEV_SEED_PASSWORD` | seed only | local seed password; 6–128 characters with at least one uppercase letter, one ASCII digit, and one symbol |
 
 Production secrets must come from the deployment environment. Raw passwords, session tokens, cookies, and authorization headers must never be committed or logged.
 

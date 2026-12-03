@@ -14,7 +14,7 @@ Read [AGENTS.md](../../AGENTS.md), [DESIGN.md](../../DESIGN.md), [PRODUCT.md](..
 - assignmentOfferNeedsActionSql (JOB-010);
 - open change request (including GENERAL_TASK, IN_PROGRESS, WAITING_APPROVAL where existing policy admits the request);
 - unacceptedPastStartSql (OVR-6, existing mutually exclusive offer/past-start ownership).
-Reuse source predicates, not copies; keep organization, visibility and existing business/demo scope. Do not narrow membership to JOB-015 applicable types/states. Do not broaden membership based on risk alone. An ACCEPTED job without a source is not admitted solely because WATCH or CRITICAL. No OVR ownership transfer. Preserve effective expiry even with worker disabled, and existing rollback semantics. Do not conflate canonical latest-offer membership with current-assignee risk identity; cover stale/mismatched offers explicitly.
+Reuse source predicates, not copies; keep organization and visibility scope. Do not narrow membership to JOB-015 applicable types/states. Do not broaden membership based on risk alone. An ACCEPTED job without a source is not admitted solely because WATCH or CRITICAL. No OVR ownership transfer. Preserve effective expiry even with worker disabled, and existing rollback semantics. Do not conflate canonical latest-offer membership with current-assignee risk identity; cover stale/mismatched offers explicitly.
 
 One job row per jobCardId with every distinct source case retained. Offer case keyed by offer ID, request case keyed by request ID, past-start case keyed by job ID plus source kind (current read fact, not historical episode). Never count each risk reason as a case. Active job total is distinct jobs; case total is source cases. Filter counts count distinct jobs per filter, may overlap; never add filter counts to obtain total. Counts refer to all qualifying rows, not loaded page. Risk filters intersect membership; no client severity computation. Source identifiers survive navigation and refresh; no private reason text copied into risk facts. Risk and recorded priority are separate.
 
@@ -24,13 +24,16 @@ Queue rank only: CRITICAL, HIGH, WATCH, UNKNOWN, NORMAL and NOT_APPLICABLE tied.
 
 ## 3. API and refresh
 
-JOB-018 adds `dataScope=ALL|BUSINESS|DEMO` to the active, history and tracking
-reads. The default is `ALL`. Each cursor binds the selected scope, which is
-applied to rows, totals and refresh hints before pagination.
+The active, history and tracking reads cover one operational data universe.
+The JOB-018 `dataScope` selection is retired (`DECISIONS.md` DATA-001 B-D2):
+the key is no longer accepted and returns `400 VALIDATION_ERROR`. Cursors drop
+the scope element and are version 2; a version 1 cursor is rejected through the
+existing `409 CURSOR_RESTART_REQUIRED` path and is never reinterpreted
+(`DECISIONS.md` DATA-001 B-D3).
 
 005/A adds the read-only [JOB-016 API](../../SERVORA_MED_API_DRAFT.md#job-016-active-intervention-queue) at `GET /api/job-cards/interventions`. Its static route precedes job detail. Every request checks management access and scopes queries to the authenticated organization. The bounded page includes source cases, the actual planned interval, any current-assignee proposal and canonical recovery risk. Counts cover the full active queue and filter counts can overlap. A single repository read supplies rows, counts and refresh time. Free-text reasons remain in job detail. Existing needs-action, change-requests/open and OVR list endpoints keep their order.
 
-The first page supplies one server `evaluatedAt`. Subsequent pages use that same instant. The opaque, integrity-protected cursor binds the tenant, normalized filters, sort policy version, evaluation instant, and the complete last sort tuple including null markers and job ID. Reauthorize each request and validate format, bounds, scope and age. The cursor expires **15 minutes** after the first page's server evaluation instant. Fetching another page does not extend it. At expiry the server rejects continuation and the UI offers a first-page refresh.
+The first page supplies one server `evaluatedAt`. Subsequent pages use that same instant. The opaque, integrity-protected cursor binds the tenant, normalized filters, sort policy version, evaluation instant, and the complete last sort tuple including null markers and job ID. Reauthorize each request and validate format, bounds, version and age. The cursor expires **15 minutes** after the first page's server evaluation instant. Fetching another page does not extend it. At expiry the server rejects continuation and the UI offers a first-page refresh.
 
 Within each response, rows, counts and the refresh boundary use one read snapshot. Across responses, keyset pagination has no gaps or duplicates for unchanged data. The fixed evaluation instant controls time-based ranking. Concurrent writes can still move rows across the cursor. An undelivered or delayed event can leave a gap until the next canonical refresh. No server-side pagination session or cross-page mutation detection is required by this design.
 
