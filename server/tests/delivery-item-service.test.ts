@@ -29,6 +29,7 @@ class DeliveryRepository implements JobCardRepository {
       org === this.job.organizationId && id === this.job.id ? { ...this.deliveryScope } : null
     ),
     transitionWithVersion: async () => null,
+    markDeliveryEvidence: async () => true,
     appendActivity: async (i) => {
       this.events.push(i.event);
       this.activity.push({ event: i.event, oldValue: i.oldValue, newValue: i.newValue });

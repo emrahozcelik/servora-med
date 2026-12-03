@@ -172,6 +172,7 @@ class LifecycleRepository implements JobCardRepository {
         }
         return { ...this.job };
       },
+      markDeliveryEvidence: async () => true,
       appendActivity: async (input) => {
         if (this.failActivity) throw new Error('activity failed');
         this.events.push(input);
@@ -385,8 +386,8 @@ class LifecycleRepository implements JobCardRepository {
     return null;
   }
 
-  async findCompletedPairParticipant(): Promise<null> {
-    return null;
+  async findLifecycleActionIdentities(): Promise<[]> {
+    return [];
   }
 
   async getLifecyclePair(): Promise<LifecyclePairSnapshot | null> {
@@ -584,6 +585,7 @@ function twoJobRepository() {
           jobs.set(job.id, updated);
           return { ...updated };
         },
+        markDeliveryEvidence: async () => true,
         appendActivity: async (input: ActivityInput) => {
           events.push(input);
           return { id: `activity-${events.length}`, createdAt: new Date('2026-07-19T14:30:00.000Z') };
@@ -636,7 +638,7 @@ function twoJobRepository() {
     },
     async getActiveSaleForVisit() { return null; },
     async getSaleSourceVisit() { return null; },
-    async findCompletedPairParticipant() { return null; },
+    async findLifecycleActionIdentities() { return []; },
     async getLifecyclePair(jobCardId: string) {
       const job = jobs.get(jobCardId);
       return job

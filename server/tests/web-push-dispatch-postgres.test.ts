@@ -657,6 +657,58 @@ describe('Web Push dispatch — PostgreSQL', () => {
   });
 });
 
+describe('Web Push protected sends to one subscription — PostgreSQL', () => {
+  it('two concurrent deliveries to the same subscription both record DELIVERED without a deadlock', async () => {
+    await runWithFixture(async ({ pool, organizationId, userId, subscriptionId, at }) => {
+      const repo = new PostgresWebPushRepository(pool);
+      const { eventId, jobCardId } = await createRealtimeEvent(pool, organizationId, userId);
+      const secondNotification = await createNotification(
+        pool, organizationId, userId, eventId, jobCardId, at,
+      );
+      await createDelivery(pool, organizationId, secondNotification, subscriptionId, at);
+
+      const claimed = await repo.claimDueDeliveries({ limit: 4, at });
+      expect(claimed).toHaveLength(2);
+      const sendAt = new Date(at.getTime() + 1_000);
+
+      // Each worker announces that it holds its lifecycle lock, then waits
+      // (bounded) for the other one before recording the provider success.
+      // With shared subscription locks both workers reach this point and then
+      // upgrade the same row lock in opposite order; with an exclusive
+      // subscription lock the second worker waits for the first to commit.
+      const locked = claimed.map(() => {
+        let signal!: () => void;
+        const ready = new Promise<void>((resolve) => { signal = resolve; });
+        return { signal, ready };
+      });
+      const waitBounded = (ready: Promise<void>) =>
+        Promise.race([ready, new Promise<void>((resolve) => setTimeout(resolve, 300))]);
+
+      const results = await Promise.allSettled(claimed.map((delivery, index) =>
+        repo.withDeliveryLifecycleLock(delivery, sendAt, async (guard) => {
+          expect(guard.eligible).toBe(true);
+          locked[index]!.signal();
+          await waitBounded(locked[1 - index]!.ready);
+          return guard.recordDelivered({
+            deliveryId: delivery.deliveryId,
+            leaseToken: delivery.leaseToken,
+            subscriptionId,
+            at: sendAt,
+          });
+        })));
+
+      expect(results.map((result) => result.status)).toEqual(['fulfilled', 'fulfilled']);
+      expect(results.map((result) => result.status === 'fulfilled' && result.value))
+        .toEqual([true, true]);
+      const rows = await pool.query<{ state: string }>(
+        `SELECT state FROM web_push_deliveries WHERE subscription_id = $1`,
+        [subscriptionId],
+      );
+      expect(rows.rows.map((row) => row.state)).toEqual(['DELIVERED', 'DELIVERED']);
+    });
+  });
+});
+
 describe('Web Push cleanupDueDeliveries — PostgreSQL', () => {
   type DeliveryRow = {
     state: string;

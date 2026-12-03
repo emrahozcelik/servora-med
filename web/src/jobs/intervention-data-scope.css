@@ -1,0 +1,20 @@
+.intervention-data-scope {
+  display: grid;
+  align-content: start;
+  gap: .375rem;
+  min-inline-size: 0;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  font-weight: 600;
+}
+
+.intervention-data-scope select {
+  min-block-size: 44px;
+  min-inline-size: min(11rem, 100%);
+  max-inline-size: 100%;
+  padding: .55rem .65rem;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  background-color: var(--paper);
+  color: var(--ink);
+}

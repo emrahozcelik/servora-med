@@ -1,0 +1,178 @@
+{
+  "generatedAt": "2026-12-03T11:28:39.310Z",
+  "baselineDir": "docs/evidence/sale-003-1b-delivery-continuity/baseline",
+  "currentDir": "docs/evidence/sale-003-1b-delivery-continuity",
+  "repeatDir": null,
+  "method": "PNG decode in Playwright Chromium + canvas ImageData. verdict identical = zero differing content pixels and equal dimensions; noise = at most 50 subpixel-border pixels on a capture without a shell rail. The desktop app-shell rail (x < 280 at 1440) is a nondeterministic rendering surface: two consecutive baseline runs of the same tree differ there and nowhere else, so the rail count is recorded but excluded from the verdict.",
+  "shellRailWidth": 280,
+  "maxNoisePixels": 50,
+  "pixels": [
+    {
+      "case": "jobs-panel",
+      "mode": "390",
+      "file": "jobs-panel-390.png",
+      "identical": true,
+      "verdict": "identical",
+      "accepted": true,
+      "acceptedDifferingPixels": 0,
+      "baselineSize": [
+        390,
+        856
+      ],
+      "currentSize": [
+        390,
+        856
+      ],
+      "totalPixels": 333840,
+      "differingPixels": 0,
+      "differingPixelsInShellRail": 0,
+      "differingPixelsInContent": 0,
+      "sameSize": true,
+      "contentLeft": 0
+    },
+    {
+      "case": "jobs-panel",
+      "mode": "1440",
+      "file": "jobs-panel-1440.png",
+      "identical": true,
+      "verdict": "identical",
+      "accepted": true,
+      "acceptedDifferingPixels": 0,
+      "baselineSize": [
+        1440,
+        900
+      ],
+      "currentSize": [
+        1440,
+        900
+      ],
+      "totalPixels": 1296000,
+      "differingPixels": 0,
+      "differingPixelsInShellRail": 0,
+      "differingPixelsInContent": 0,
+      "sameSize": true,
+      "contentLeft": 280
+    },
+    {
+      "case": "delivery-detail",
+      "mode": "390",
+      "file": "delivery-detail-390.png",
+      "identical": true,
+      "verdict": "identical",
+      "accepted": true,
+      "acceptedDifferingPixels": 0,
+      "baselineSize": [
+        390,
+        2510
+      ],
+      "currentSize": [
+        390,
+        2510
+      ],
+      "totalPixels": 978900,
+      "differingPixels": 0,
+      "differingPixelsInShellRail": 0,
+      "differingPixelsInContent": 0,
+      "sameSize": true,
+      "contentLeft": 0
+    },
+    {
+      "case": "delivery-detail",
+      "mode": "1440",
+      "file": "delivery-detail-1440.png",
+      "identical": true,
+      "verdict": "identical",
+      "accepted": true,
+      "acceptedDifferingPixels": 0,
+      "baselineSize": [
+        1440,
+        1805
+      ],
+      "currentSize": [
+        1440,
+        1805
+      ],
+      "totalPixels": 2599200,
+      "differingPixels": 0,
+      "differingPixelsInShellRail": 0,
+      "differingPixelsInContent": 0,
+      "sameSize": true,
+      "contentLeft": 280
+    }
+  ],
+  "repeatability": null,
+  "pairs": [
+    {
+      "case": "no-delivery",
+      "baseline": [
+        "no-delivery-390.png",
+        "no-delivery-1440.png"
+      ],
+      "current": [
+        "no-delivery-390.png",
+        "no-delivery-1440.png"
+      ],
+      "note": "before/after pair (surface changed by design, no pixel comparison)"
+    },
+    {
+      "case": "one-completed",
+      "baseline": [
+        "one-completed-390.png",
+        "one-completed-1440.png"
+      ],
+      "current": [
+        "one-completed-390.png",
+        "one-completed-1440.png"
+      ],
+      "note": "before/after pair (surface changed by design, no pixel comparison)"
+    },
+    {
+      "case": "three-attempts",
+      "baseline": [],
+      "current": [
+        "three-attempts-390.png",
+        "three-attempts-1440.png"
+      ],
+      "note": "no pre-feature equivalent; the surface is new in SALE-003.1B"
+    },
+    {
+      "case": "reconciliation",
+      "baseline": [],
+      "current": [
+        "reconciliation-390.png",
+        "reconciliation-1440.png"
+      ],
+      "note": "no pre-feature equivalent; the surface is new in SALE-003.1B"
+    },
+    {
+      "case": "invalid-chain",
+      "baseline": [],
+      "current": [
+        "invalid-chain-390.png",
+        "invalid-chain-1440.png"
+      ],
+      "note": "no pre-feature equivalent; the surface is new in SALE-003.1B"
+    },
+    {
+      "case": "read-error",
+      "baseline": [],
+      "current": [
+        "read-error-390.png",
+        "read-error-1440.png"
+      ],
+      "note": "no pre-feature equivalent; the surface is new in SALE-003.1B"
+    },
+    {
+      "case": "staff-other-assignee",
+      "baseline": [
+        "staff-other-assignee-390.png",
+        "staff-other-assignee-1440.png"
+      ],
+      "current": [
+        "staff-other-assignee-390.png",
+        "staff-other-assignee-1440.png"
+      ],
+      "note": "before/after pair (surface changed by design, no pixel comparison)"
+    }
+  ]
+}

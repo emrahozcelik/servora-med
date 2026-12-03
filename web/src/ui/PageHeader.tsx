@@ -113,12 +113,13 @@ export function PageHeader({
       <Link
         className="route-return-link"
         to={returnTarget.to}
+        state={navigation?.returnState}
         aria-label={`${returnTarget.label}'e dön`}
       >
         ‹ {returnTarget.label}
       </Link>
       {resolvedReturn.showContextControl && resolvedReturn.desktopContextLabel ? (
-        <Link className="route-context-control" to={returnTarget.to}>
+        <Link className="route-context-control" to={returnTarget.to} state={navigation?.returnState}>
           {resolvedReturn.desktopContextLabel}
         </Link>
       ) : null}

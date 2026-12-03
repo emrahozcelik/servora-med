@@ -596,7 +596,12 @@ export class PostgresWebPushRepository implements WebPushRepository {
             WHERE delivery.id = $4
               AND delivery.lease_token = $5
               AND delivery.state = 'CLAIMED'
-            FOR SHARE OF delivery, subscription, session_record`,
+            -- The provider bookkeeping later updates this subscription row in
+            -- the same transaction. Taking that row lock up front serializes
+            -- protected sends to one subscription; a shared lock here let two
+            -- concurrent sends upgrade it in opposite order and deadlock.
+            FOR NO KEY UPDATE OF subscription
+            FOR SHARE OF delivery, session_record`,
           [
             delivery.notification.organizationId,
             delivery.notification.recipientUserId,

@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
 import { JobCardService } from '../src/modules/job-cards/service.js';
+import { addRealtimeDeliveryLinkColumn } from './support/realtime-delivery-link-column.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const migrations = [
@@ -62,6 +63,7 @@ async function applyMigrations(pool: Pool) {
     );
     await pool.query(await readFile(path, 'utf8'));
   }
+  await addRealtimeDeliveryLinkColumn(pool);
 }
 
 async function withMigratedDatabase(run: (pool: Pool) => Promise<void>) {

@@ -25,6 +25,7 @@ import { presentNotification } from '../src/modules/notifications/presenter.js';
 import type { NotificationRecord } from '../src/modules/notifications/types.js';
 import { buildPushPayload, buildPushTopic } from '../src/modules/web-push/payload.js';
 import { PostgresWebPushRepository } from '../src/modules/web-push/repository.js';
+import { addRealtimeDeliveryLinkColumn } from './support/realtime-delivery-link-column.js';
 import { createServiceWorkerHarness } from '../../web/tests/helpers/service-worker-harness.ts';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -116,6 +117,7 @@ describe.skipIf(!databaseUrl)('Web Push integrated normal path (PostgreSQL → w
         );
         await pool.query(await readFile(path, 'utf8'));
       }
+      await addRealtimeDeliveryLinkColumn(pool);
 
       const organizationId = (await pool.query<{ id: string }>(
         `INSERT INTO organizations (name) VALUES ('Integrated push org') RETURNING id`,

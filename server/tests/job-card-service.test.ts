@@ -159,6 +159,7 @@ class MemoryJobCardRepository implements JobCardRepository {
         this.job = { ...this.job, status: input.status, version: this.job.version + 1 };
         return { ...this.job };
       },
+      markDeliveryEvidence: async () => true,
       createMeetingDetails: async () => { throw new Error('unused'); },
       getAssigneeForUpdate: async () => ({
         id: 'staff-1', organizationId: 'org-1', role: 'STAFF' as const, isActive: true,
@@ -285,8 +286,8 @@ class MemoryJobCardRepository implements JobCardRepository {
     return null;
   }
 
-  async findCompletedPairParticipant(): Promise<null> {
-    return null;
+  async findLifecycleActionIdentities(): Promise<[]> {
+    return [];
   }
 
   async getLifecyclePair(): Promise<LifecyclePairSnapshot | null> {

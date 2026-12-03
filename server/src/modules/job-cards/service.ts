@@ -1,3 +1,4 @@
+import { assertCriticalActionRequestHash, clientActionReused } from '../../db/critical-action.js';
 import { uuidString } from './validation.js';
 import { AppError } from '../../errors/index.js';
 import { isManagementRole } from '../auth/types.js';
@@ -11,6 +12,10 @@ import {
   type SaleApprovalDeliveryInput,
 } from './sale-approval-delivery-input.js';
 import { parseDeliveryQuantity } from './delivery-input.js';
+import {
+  DELIVERY_CHAIN_READ_LIMIT,
+  buildDeliveryContinuity,
+} from './delivery-continuity.js';
 import {
   assertCanCreateForAssignee,
   assertCanCreateFollowUp,
@@ -81,7 +86,6 @@ import {
   expectedSaleVersionRequired,
   isLivePairSource,
   isPairOwnedTogether,
-  isSalePairCommand,
   noCoordinatedPair,
   redirectsSaleCommand,
   salePairAssigneeConflict,
@@ -415,6 +419,7 @@ type RevisionInput = PairLifecycleInput & {
   correctionDueAt?: string | null;
 };
 type CancelInput = LifecycleInput & { cancelReason: string; followUpContinuity?: unknown };
+type PairLifecycleDefinition = LifecycleDefinition & { command: SalePairCommand };
 
 /** §4.2: the resolved coordination of the command being executed. */
 type PairPlan =
@@ -3647,6 +3652,33 @@ export class JobCardService {
     return detail;
   }
 
+  /**
+   * SALE-003.1B §5.2: the read-only delivery continuity view of one sale. The
+   * slice B flag is hard-wired off, so the response never offers an action.
+   * The attempt chain read bound is technical (§3 P3-01), not a product rule.
+   */
+  async getSaleDeliveryContinuity(actor: JobCardActor, saleId: string) {
+    if (!this.repository.readSaleDeliveryContinuity) {
+      throw new Error('Sale delivery continuity reader unavailable');
+    }
+    const snapshot = await this.repository.readSaleDeliveryContinuity(
+      actor, uuidString(saleId, 'jobCardId'),
+    );
+    if (!snapshot) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+    if (snapshot.attempts.length > DELIVERY_CHAIN_READ_LIMIT) {
+      throw new AppError(
+        'DELIVERY_CHAIN_LIMIT', 409,
+        'Teslim denemesi zinciri okunabilir sınırı aşıyor.',
+      );
+    }
+    return buildDeliveryContinuity({
+      sale: snapshot.sale,
+      attempts: snapshot.attempts,
+      actor,
+      attemptsEnabled: false,
+    });
+  }
+
   async assertSaleCapability(actor: JobCardActor, jobCardId: string, enabled: boolean) {
     const job = await this.repository.findJobCard(actor.organizationId, uuidString(jobCardId, 'jobCardId'));
     if (!job || (job.type === 'SALE' && (!enabled || (actor.role === 'STAFF' && job.assignedTo !== actor.id)))) {
@@ -4706,6 +4738,7 @@ export class JobCardService {
   async addDeliveryItem(actor: JobCardActor, jobCardId: string, input: AddDeliveryInput) {
     assertKnownFields(input, ['clientActionId', ...DELIVERY_FIELDS]);
     if (!input.clientActionId.trim()) throw new AppError('VALIDATION_ERROR', 400, 'clientActionId zorunludur.');
+    const requestTime = this.now();
     const result = await this.repository.executeCriticalAction(
       { organizationId: actor.organizationId, userId: actor.id, clientActionId: input.clientActionId, operationKey: 'DELIVERY_ITEM_CREATE',
         requestHash: deliveryItemCreateRequestHash(jobCardId, input) },
@@ -4738,6 +4771,15 @@ export class JobCardService {
             quantity: item.quantity,
             deliveredAt: item.deliveredAt === null ? null : item.deliveredAt.toISOString(),
           } });
+        // SALE-003.1A §3: a written delivery time is physical delivery evidence.
+        // Same transaction as the item and its activity; write-once.
+        if (item.deliveredAt !== null) {
+          await tx.markDeliveryEvidence({
+            organizationId: actor.organizationId, jobCardId,
+            evidence: 'DECLARED', source: 'ITEM_DELIVERED',
+            occurredAt: requestTime, recordedAt: requestTime,
+          });
+        }
         return { response: { item, jobCardVersion: updated.version }, realtimeEvents: [] };
       });
     if (result.kind === 'processing') throw new AppError('ACTION_IN_PROGRESS', 409, 'Aynı işlem halen devam ediyor.');
@@ -4747,6 +4789,7 @@ export class JobCardService {
 
   async patchDeliveryItem(actor: JobCardActor, jobCardId: string, itemId: string, input: PatchDeliveryInput) {
     assertKnownFields(input, DELIVERY_FIELDS);
+    const requestTime = this.now();
     return this.repository.executeTransaction(async (tx) => {
       const job = await tx.getJobForUpdate(actor.organizationId, jobCardId);
       if (!job) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
@@ -4806,6 +4849,15 @@ export class JobCardService {
           itemId, quantity: item.quantity, deliveryPurpose: item.deliveryPurpose,
           deliveredAt: item.deliveredAt === null ? null : item.deliveredAt.toISOString(),
         } });
+      // SALE-003.1A §3: the resulting item carries a delivery time. Clearing it
+      // never reverses an already written marker (the marker is one-way).
+      if (item.deliveredAt !== null) {
+        await tx.markDeliveryEvidence({
+          organizationId: actor.organizationId, jobCardId,
+          evidence: 'DECLARED', source: 'ITEM_DELIVERED',
+          occurredAt: requestTime, recordedAt: requestTime,
+        });
+      }
       return { item, jobCardVersion: updated.version };
     });
   }
@@ -6491,89 +6543,25 @@ export class JobCardService {
     presentation?: { includeSubmitLocationCapability?: boolean },
   ) {
     const lifecycleInput = this.lifecycleInput(input);
-    const definition: LifecycleDefinition = {
+    const definition: PairLifecycleDefinition = {
       command: 'SUBMIT_FOR_APPROVAL', operationKey: 'JOB_SUBMIT_FOR_APPROVAL',
       target: 'WAITING_APPROVAL', event: 'JOB_SUBMITTED_FOR_APPROVAL',
       note: requireSubmissionNote(input.note), revisionReason: null, cancelReason: null,
       noteContext: 'SUBMIT_FOR_APPROVAL',
       followUpProposal: input.followUpProposal,
     };
-    const plan = await this.resolvePairPlan(
-      actor, jobCardId, definition.command, input.expectedSaleVersion,
-      lifecycleInput.clientActionId,
+    const capture = this.geolocation.enabled && actor.role === 'STAFF'
+      && input.locationCapture !== undefined
+      ? parseActionLocationCapture(input.locationCapture)
+      : undefined;
+    return this.runPairCapableLifecycle(
+      actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion, presentation, capture,
     );
-    if (plan.kind === 'pair') {
-      // SALE-002 §4.3: the pair submission is one transaction. The advisory
-      // SUBMIT location is resolved before the reservation (never under the
-      // JobCard lock); it is recorded on the visit only, and the request hash
-      // covers its normalized core, so the resolution itself is not identity.
-      const capture = this.geolocation.enabled && actor.role === 'STAFF'
-        && input.locationCapture !== undefined
-        ? parseActionLocationCapture(input.locationCapture)
-        : null;
-      const actionLocation = capture === null ? undefined : {
-        action: 'JOB_SUBMITTED_FOR_APPROVAL' as const,
-        capture: await this.resolveActionLocation({
-          organizationId: actor.organizationId,
-          actorUserId: actor.id,
-          capture,
-          correlationId: lifecycleInput.clientActionId,
-          softInfrastructureFailure: true,
-        }),
-      };
-      return this.runPairLifecycle(
-        actor, plan, lifecycleInput, definition, presentation, actionLocation,
-      );
-    }
-    // Slice 1: the SUBMIT location is advisory/soft. Unlike START, an omitted
-    // or unavailable capture never blocks the transition; only a malformed
-    // supplied envelope is a validation error. When action-scoped
-    // geolocation is disabled (or the actor is not Staff) any supplied
-    // capture is discarded before parsing, exactly like the START path.
-    if (!this.geolocation.enabled || actor.role !== 'STAFF') {
-      return this.runLifecycle(actor, jobCardId, lifecycleInput, definition, undefined, undefined, presentation);
-    }
-    if (input.locationCapture === undefined) {
-      return this.runLifecycle(actor, jobCardId, lifecycleInput, definition, undefined, undefined, presentation);
-    }
-    const capture: ActionLocationCapture = parseActionLocationCapture(input.locationCapture);
-    const claim = this.intentClaim(actor, jobCardId, lifecycleInput.clientActionId, definition, lifecycleInput, capture);
-    const completed = await this.repository.findCompletedLifecycleIntent<unknown>(claim);
-    if (completed) {
-      const receipt = decodeJobCardMutationReceipt(completed);
-      return this.presentLifecycleReceipt(actor, receipt, presentation);
-    }
-    // Reserve BEFORE the provider call so geocoder latency never holds the
-    // JobCard lock; the claim hash covers only the pre-provider capture
-    // core, which the normalizer keeps stable across provider resolution.
-    const reserved = await this.repository.reserveLifecycleIntent<JobCardMutationReceipt>(
-      claim,
-      { jobCardId, ttlMs: this.intentTtlMs(),
-        preflight: async (tx, jobs, reservedAt) => this.assertLifecycleReservation(
-          tx, actor, jobs.get(jobCardId)!, definition, reservedAt,
-        ),
-      },
-    );
-    if (reserved.kind === 'replay') {
-      const receipt = decodeJobCardMutationReceipt(reserved.response);
-      return this.presentLifecycleReceipt(actor, receipt, presentation);
-    }
-    const resolvedCapture = await this.resolveActionLocation({
-      organizationId: actor.organizationId,
-      actorUserId: actor.id,
-      capture,
-      correlationId: lifecycleInput.clientActionId,
-      softInfrastructureFailure: true,
-    });
-    return this.runLifecycle(actor, jobCardId, lifecycleInput, definition, { action: 'JOB_SUBMITTED_FOR_APPROVAL', capture: resolvedCapture }, {
-      claim,
-      reservation: reserved.reservation,
-    }, presentation);
   }
 
   async approve(actor: JobCardActor, jobCardId: string, input: ApproveInput) {
     const lifecycleInput = this.lifecycleInput(input);
-    const definition: LifecycleDefinition = {
+    const definition: PairLifecycleDefinition = {
       command: 'APPROVE', operationKey: 'JOB_APPROVE', target: 'COMPLETED', event: 'JOB_APPROVED',
       note: optionalLifecycleNote(input.note), revisionReason: null, cancelReason: null,
       noteContext: 'APPROVE',
@@ -6584,78 +6572,42 @@ export class JobCardService {
         ? {}
         : { saleDelivery: parseSaleApprovalDelivery(input.delivery) }),
     };
-    const plan = await this.resolvePairPlan(
-      actor, jobCardId, definition.command, input.expectedSaleVersion,
-      lifecycleInput.clientActionId,
-    );
-    // §5.1: `delivery` completes a SALE. Anything but a sale or a coordinated
-    // pair is a 400 and the approval is not executed. A card's type never
-    // changes, so this early rejection can never hide a replay; the pair's
-    // sale status is proven under the locks (assertPairPolicy).
-    if (definition.saleDelivery !== undefined && plan.kind === 'single'
-      && plan.cardType !== 'SALE') {
-      throw saleApprovalDeliveryNotAllowed();
-    }
-    if (plan.kind === 'pair') {
-      return this.runPairLifecycle(actor, plan, lifecycleInput, definition);
-    }
-    return this.runLifecycle(actor, jobCardId, lifecycleInput, definition);
+    return this.runPairCapableLifecycle(actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion);
   }
 
   async requestRevision(actor: JobCardActor, jobCardId: string, input: RevisionInput) {
     // OVR-5b §3.1: syntax first, before the intent claim and the hash.
     const correctionDueAt = revisionCorrectionDueAt(input);
     const lifecycleInput = this.lifecycleInput(input);
-    const definition: LifecycleDefinition = {
+    const definition: PairLifecycleDefinition = {
       command: 'REQUEST_REVISION', operationKey: 'JOB_REQUEST_REVISION', target: 'REVISION_REQUESTED',
       event: 'JOB_REVISION_REQUESTED', note: null,
       revisionReason: lifecycleReason(input.revisionReason, 'revisionReason'), cancelReason: null,
       noteContext: 'REQUEST_REVISION',
       ...(correctionDueAt === undefined ? {} : { correctionDueAt }),
     };
-    const plan = await this.resolvePairPlan(
-      actor, jobCardId, definition.command, input.expectedSaleVersion,
-      lifecycleInput.clientActionId,
-    );
-    if (plan.kind === 'pair') {
-      return this.runPairLifecycle(actor, plan, lifecycleInput, definition);
-    }
-    return this.runLifecycle(actor, jobCardId, lifecycleInput, definition);
+    return this.runPairCapableLifecycle(actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion);
   }
 
   async withdrawFromApproval(actor: JobCardActor, jobCardId: string, input: PairLifecycleInput) {
     const lifecycleInput = this.lifecycleInput(input);
-    const definition: LifecycleDefinition = {
+    const definition: PairLifecycleDefinition = {
       command: 'WITHDRAW_FROM_APPROVAL', operationKey: 'JOB_WITHDRAW_FROM_APPROVAL',
       target: 'IN_PROGRESS', event: 'JOB_APPROVAL_WITHDRAWN',
       note: null, revisionReason: null, cancelReason: null,
       noteContext: null,
     };
-    const plan = await this.resolvePairPlan(
-      actor, jobCardId, definition.command, input.expectedSaleVersion,
-      lifecycleInput.clientActionId,
-    );
-    if (plan.kind === 'pair') {
-      return this.runPairLifecycle(actor, plan, lifecycleInput, definition);
-    }
-    return this.runLifecycle(actor, jobCardId, lifecycleInput, definition);
+    return this.runPairCapableLifecycle(actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion);
   }
 
   async resume(actor: JobCardActor, jobCardId: string, input: PairLifecycleInput) {
     const lifecycleInput = this.lifecycleInput(input);
-    const definition: LifecycleDefinition = {
+    const definition: PairLifecycleDefinition = {
       command: 'RESUME', operationKey: 'JOB_RESUME', target: 'IN_PROGRESS', event: 'JOB_RESUMED',
       note: null, revisionReason: null, cancelReason: null,
       noteContext: null,
     };
-    const plan = await this.resolvePairPlan(
-      actor, jobCardId, definition.command, input.expectedSaleVersion,
-      lifecycleInput.clientActionId,
-    );
-    if (plan.kind === 'pair') {
-      return this.runPairLifecycle(actor, plan, lifecycleInput, definition);
-    }
-    return this.runLifecycle(actor, jobCardId, lifecycleInput, definition);
+    return this.runPairCapableLifecycle(actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion);
   }
 
   async cancel(actor: JobCardActor, jobCardId: string, input: CancelInput) {
@@ -6711,6 +6663,137 @@ export class JobCardService {
     assertProposalInFuture(definition.assignmentReason?.proposedScheduledAt ?? null, reservedAt);
   }
 
+  private async runPairCapableLifecycle(
+    actor: JobCardActor,
+    jobCardId: string,
+    input: { clientActionId: string; expectedVersion: number },
+    definition: PairLifecycleDefinition,
+    expectedSaleVersionInput: unknown,
+    presentation?: { includeSubmitLocationCapability?: boolean },
+    capture?: ActionLocationCapture,
+  ) {
+    const expectedSaleVersion = this.expectedSaleVersionValue(expectedSaleVersionInput);
+    const singleClaim = this.intentClaim(actor, jobCardId, input.clientActionId, definition, input, capture);
+    const pairKey = `${PAIR_OPERATION_KEYS[definition.command]}:${jobCardId}`;
+    const findReplay = () => this.findPairCapableReplay(
+      actor, jobCardId, input, definition, singleClaim, pairKey, expectedSaleVersion, capture,
+    );
+    const replay = await findReplay();
+    if (replay) return this.presentLifecycleReceipt(actor, replay, presentation);
+
+    try {
+      const plan = await this.resolvePairPlan(actor, jobCardId, definition.command, expectedSaleVersion);
+      if (plan.kind === 'pair') {
+        return await this.runPairLifecycle(actor, plan, input, definition, presentation, capture);
+      }
+      if (definition.saleDelivery !== undefined && plan.cardType !== 'SALE') {
+        throw saleApprovalDeliveryNotAllowed();
+      }
+    } catch (error) {
+      // A concurrent completion can change the route or its participant
+      // between the initial lookup and reservation.
+      if (!(error instanceof AppError) || !this.isPairRoutingConflict(error)) throw error;
+      const completed = await findReplay();
+      if (completed) return this.presentLifecycleReceipt(actor, completed, presentation);
+      throw error;
+    }
+    if (capture === undefined) {
+      return this.runLifecycle(actor, jobCardId, input, definition, undefined, undefined, presentation);
+    }
+
+    // Geolocation for a single submit runs after reservation so an exact
+    // retry can recover the receipt without making another provider call.
+    const reserved = await this.repository.reserveLifecycleIntent<JobCardMutationReceipt>(
+      singleClaim,
+      { jobCardId, ttlMs: this.intentTtlMs(),
+        preflight: async (tx, jobs, reservedAt) => this.assertLifecycleReservation(
+          tx, actor, jobs.get(jobCardId)!, definition, reservedAt,
+        ),
+      },
+    );
+    if (reserved.kind === 'replay') {
+      return this.presentLifecycleReceipt(actor, decodeJobCardMutationReceipt(reserved.response), presentation);
+    }
+    const resolvedCapture = await this.resolveSubmitLocation(actor, input.clientActionId, capture);
+    return this.runLifecycle(
+      actor, jobCardId, input, definition, { action: 'JOB_SUBMITTED_FOR_APPROVAL', capture: resolvedCapture },
+      { claim: singleClaim, reservation: reserved.reservation }, presentation,
+    );
+  }
+
+  private isPairRoutingConflict(error: AppError): boolean {
+    return error.code === 'CLIENT_ACTION_REUSED'
+      || error.code === 'SALE_PAIR_STATE_CONFLICT'
+      || error.code === 'VALIDATION_ERROR'
+      || error.code.endsWith('_VIA_VISIT_REQUIRED');
+  }
+
+  private resolveSubmitLocation(actor: JobCardActor, clientActionId: string, capture: ActionLocationCapture) {
+    return this.resolveActionLocation({
+      organizationId: actor.organizationId,
+      actorUserId: actor.id,
+      capture,
+      correlationId: clientActionId,
+      softInfrastructureFailure: true,
+    });
+  }
+
+  private async findPairCapableReplay(
+    actor: JobCardActor,
+    jobCardId: string,
+    input: { clientActionId: string; expectedVersion: number },
+    definition: PairLifecycleDefinition,
+    singleClaim: LifecycleIntentClaim,
+    pairKey: string,
+    expectedSaleVersion: number | undefined,
+    capture?: ActionLocationCapture,
+  ) {
+    const identities = await this.repository.findLifecycleActionIdentities(
+      singleClaim, singleClaim.operationKey, pairKey,
+    );
+    const [identity] = identities;
+    if (identity === undefined) return null;
+
+    const job = await this.repository.findJobCard(actor.organizationId, jobCardId);
+    if (!job || (actor.role === 'STAFF' && job.assignedTo !== actor.id)) {
+      throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+    }
+    const paired = identity.operationKey === pairKey;
+    if (identities.length > 1 || paired !== (expectedSaleVersion !== undefined)) {
+      throw clientActionReused();
+    }
+
+    let claim = singleClaim;
+    if (expectedSaleVersion !== undefined) {
+      if (identity.participantId === null) invariantViolation();
+      claim = this.pairIntentClaim(actor, jobCardId, identity.participantId, expectedSaleVersion, input, definition, capture);
+    }
+    assertCriticalActionRequestHash(claim.requestHash, identity.requestHash);
+    let response = identity.receipt;
+    if (response === null) {
+      // 049 arbitrates a known pending/failed identity under its original
+      // locks. It may have finished since the read, so use its receipt check.
+      const reserved = await this.repository.reserveLifecycleIntent<JobCardMutationReceipt>(claim, {
+        jobCardId,
+        ttlMs: this.intentTtlMs(),
+        ...(identity.participantId !== null && expectedSaleVersion !== undefined ? {
+          additionalJobCardIds: [identity.participantId],
+          expectedVersions: { [identity.participantId]: expectedSaleVersion },
+        } : {}),
+        preflight: async () => invariantViolation(), // A recorded attempt cannot become a new one.
+      });
+      if (reserved.kind !== 'replay') invariantViolation();
+      response = reserved.response;
+    }
+    const receipt = decodeJobCardMutationReceipt(response);
+    if (receipt.jobCardId !== jobCardId
+      || (paired && receipt.linkedSaleJobCardId !== null
+        && receipt.linkedSaleJobCardId !== identity.participantId)) {
+      invariantViolation();
+    }
+    return receipt;
+  }
+
   /**
    * SALE-002 §4.2: decide whether this command is a coordinated pair command,
    * a redirected single-card sale command, or an independent single-card
@@ -6720,12 +6803,9 @@ export class JobCardService {
   private async resolvePairPlan(
     actor: JobCardActor,
     jobCardId: string,
-    command: LifecycleCommand,
-    expectedSaleVersionInput: unknown,
-    clientActionId: string,
+    command: SalePairCommand,
+    expectedSaleVersion: number | undefined,
   ): Promise<PairPlan> {
-    const expectedSaleVersion = this.expectedSaleVersionValue(expectedSaleVersionInput);
-    if (!isSalePairCommand(command)) return { kind: 'single' };
     const pair = await this.repository.getLifecyclePair(actor.organizationId, jobCardId);
     if (!pair) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
     const card: LifecyclePairSide = {
@@ -6757,25 +6837,7 @@ export class JobCardService {
       && isPairOwnedTogether(card, sale)
       && this.pairVisitCommandStatus(command) === card.status;
     if (!coordinated) {
-      if (expectedSaleVersion !== undefined) {
-        // §4.5: a completed pair command must still replay after both cards
-        // left the command's state (a joint approve leaves a terminal source,
-        // a submit leaves a WAITING_APPROVAL visit). The participant intent of
-        // this exact identity names the sale, so the pair request hash stays
-        // verifiable and a changed body stays CLIENT_ACTION_REUSED.
-        const replayed = await this.repository.findCompletedPairParticipant({
-          organizationId: actor.organizationId,
-          userId: actor.id,
-          clientActionId,
-          participantKey: `${PAIR_OPERATION_KEYS[command]}:${jobCardId}:participant`,
-        });
-        if (replayed !== null) {
-          return {
-            kind: 'pair', command, visit: card, sale: replayed, expectedSaleVersion,
-          };
-        }
-        throw noCoordinatedPair();
-      }
+      if (expectedSaleVersion !== undefined) throw noCoordinatedPair();
       return { kind: 'single', cardType: pair.cardType };
     }
     if (expectedSaleVersion === undefined) throw expectedSaleVersionRequired();
@@ -6891,24 +6953,17 @@ export class JobCardService {
     }
   }
 
-  /**
-   * SALE-002 §4.3/§4.6: one pair command = one transaction, two intents and
-   * two JobCard row locks. The visit is the receipt anchor; the sale is the
-   * participant. A replay returns the stored anchor receipt and publishes
-   * nothing.
-   */
-  private async runPairLifecycle(
+  private pairIntentClaim(
     actor: JobCardActor,
-    plan: Extract<PairPlan, { kind: 'pair' }>,
+    visitId: string,
+    saleId: string,
+    saleExpectedVersion: number,
     input: { clientActionId: string; expectedVersion: number },
-    definition: LifecycleDefinition,
-    presentation?: { includeSubmitLocationCapability?: boolean },
-    actionLocation?: { action: JobActionLocationAction; capture: JobActionLocationCapture },
-  ) {
-    const visitId = plan.visit.id;
-    const saleId = plan.sale.id;
-    const pairOperation = PAIR_OPERATION_KEYS[plan.command];
-    const claim: LifecycleIntentClaim = {
+    definition: PairLifecycleDefinition,
+    capture?: LifecycleLocationCapture,
+  ): LifecycleIntentClaim {
+    const pairOperation = PAIR_OPERATION_KEYS[definition.command];
+    return {
       organizationId: actor.organizationId,
       userId: actor.id,
       clientActionId: input.clientActionId,
@@ -6922,27 +6977,38 @@ export class JobCardService {
         visitId,
         visitExpectedVersion: input.expectedVersion,
         saleId,
-        saleExpectedVersion: plan.expectedSaleVersion,
+        saleExpectedVersion,
         note: definition.note,
         revisionReason: definition.revisionReason,
         followUpProposal: definition.followUpProposal ?? null,
         approveFollowUp: definition.approveFollowUp ?? null,
-        locationCapture: actionLocation?.capture ?? null,
+        locationCapture: capture ?? null,
         correctionDueAt: definition.correctionDueAt ?? null,
         delivery: definition.saleDelivery ?? null,
       }),
     };
-    const legacyCompleted = await this.repository.findCompletedCriticalAction<unknown>({
-      organizationId: claim.organizationId,
-      userId: claim.userId,
-      clientActionId: claim.clientActionId,
-      operationKey: claim.operationKey,
-      requestHash: claim.requestHash,
-    });
-    if (legacyCompleted) {
-      const receipt = decodeJobCardMutationReceipt(legacyCompleted);
-      return this.presentLifecycleReceipt(actor, receipt, presentation);
-    }
+  }
+
+  /**
+   * SALE-002 §4.3/§4.6: one pair command = one transaction, two intents and
+   * two JobCard row locks. The visit is the receipt anchor; the sale is the
+   * participant. A replay returns the stored anchor receipt and publishes
+   * nothing.
+   */
+  private async runPairLifecycle(
+    actor: JobCardActor,
+    plan: Extract<PairPlan, { kind: 'pair' }>,
+    input: { clientActionId: string; expectedVersion: number },
+    definition: PairLifecycleDefinition,
+    presentation?: { includeSubmitLocationCapability?: boolean },
+    capture?: ActionLocationCapture,
+  ) {
+    const visitId = plan.visit.id;
+    const saleId = plan.sale.id;
+    const claim = this.pairIntentClaim(
+      actor, visitId, saleId, plan.expectedSaleVersion, input,
+      definition, capture,
+    );
     const reserved = await this.repository.reserveLifecycleIntent<JobCardMutationReceipt>(
       claim,
       {
@@ -6959,6 +7025,12 @@ export class JobCardService {
       const receipt = decodeJobCardMutationReceipt(reserved.response);
       return this.presentLifecycleReceipt(actor, receipt, presentation);
     }
+    // Advisory SUBMIT geolocation runs only for the reservation winner and
+    // never holds the JobCard locks while calling the provider.
+    const actionLocation = capture === undefined ? undefined : {
+      action: 'JOB_SUBMITTED_FOR_APPROVAL' as const,
+      capture: await this.resolveSubmitLocation(actor, input.clientActionId, capture),
+    };
     const requestTime = reserved.reservation.reservedAt;
     let lockedAssignees = new Map<string, JobCardAssignee>();
     // The visit's unlocked pre-lock snapshot decides the users-first locks; the
@@ -7603,7 +7675,7 @@ export class JobCardService {
       );
     if (reserved.kind === 'replay') {
       const receipt = decodeJobCardMutationReceipt(reserved.response);
-      return this.presentLifecycleReceipt(actor, receipt);
+      return this.presentLifecycleReceipt(actor, receipt, presentation);
     }
     // 049: business time is the reservation instant sampled under the
     // JobCard lock — never service-entry time.
@@ -7808,6 +7880,17 @@ export class JobCardService {
           followUpProposal: persistedProposal,
         });
         if (!updated) throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
+        // SALE-003.1A §3: a successful PRODUCT_DELIVERY submission is physical
+        // delivery evidence, written in the same finalize transaction as the
+        // transition (anything failing later rolls both back). Write-once: an
+        // item-level ITEM_DELIVERED marker keeps the value it was written with.
+        if (definition.command === 'SUBMIT_FOR_APPROVAL' && job.type === 'PRODUCT_DELIVERY') {
+          await tx.markDeliveryEvidence({
+            organizationId: actor.organizationId, jobCardId,
+            evidence: 'DECLARED', source: 'SUBMITTED',
+            occurredAt: occurredAt, recordedAt: occurredAt,
+          });
+        }
         // JOB-010 release 2b: the answer commands close their offer in this
         // same transaction. CANCEL takes a live OPEN offer back. The offer id
         // rides the command's own activity so every close has an activity row
@@ -8260,14 +8343,25 @@ export class JobCardService {
       ...presentation,
       submitLocationComparison: receipt.submitLocationComparison,
     });
-    // SALE-002 §5.1: the presented detail of the anchor (visit) carries every
-    // card this command created or moved, so a replay returns exactly the
-    // stored result.
+    // Re-project the durable links against current access, including when a
+    // replay was recovered by the reservation rather than the early lookup.
+    const visibleLink = async (id: string | null) => {
+      if (id && actor.role === 'STAFF') {
+        const linkedJob = await this.repository.findJobCard(actor.organizationId, id);
+        return linkedJob?.assignedTo === actor.id ? id : undefined;
+      }
+      return id;
+    };
+    const [followUpJobCardId, linkedSaleJobCardId, deliveryJobCardId] = await Promise.all([
+      visibleLink(receipt.followUpJobCardId),
+      visibleLink(receipt.linkedSaleJobCardId),
+      visibleLink(receipt.deliveryJobCardId),
+    ]);
     return {
       ...detail,
-      ...(receipt.followUpJobCardId ? { followUpJobCardId: receipt.followUpJobCardId } : {}),
-      ...(receipt.linkedSaleJobCardId ? { linkedSaleJobCardId: receipt.linkedSaleJobCardId } : {}),
-      ...(receipt.deliveryJobCardId ? { deliveryJobCardId: receipt.deliveryJobCardId } : {}),
+      ...(followUpJobCardId ? { followUpJobCardId } : {}),
+      ...(linkedSaleJobCardId ? { linkedSaleJobCardId } : {}),
+      ...(deliveryJobCardId ? { deliveryJobCardId } : {}),
     };
   }
 

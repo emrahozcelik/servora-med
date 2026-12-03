@@ -2,9 +2,12 @@ import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 
 import { toErrorResponse } from '../src/errors/index.js';
+import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
+import { JobCardService } from '../src/modules/job-cards/service.js';
 import { jobCardRoutes } from '../src/modules/job-cards/routes.js';
 import type { JobCardActor } from '../src/modules/job-cards/types.js';
-import { saleFixture, withSaleFixture } from './support/sale-harness.js';
+import { gatePoolStatements, insertProofOrg, waitFor } from './support/lifecycle-intent-harness.js';
+import { saleFixture, saleTime, withSaleFixture } from './support/sale-harness.js';
 
 /**
  * SALE-002 slice S2 acceptance — pair request identity, replay and definitive
@@ -123,16 +126,111 @@ async function sideEffectCounts(fixture: Fixture) {
     receipts: number;
     realtime: number;
     facts: number;
+    followUps: number;
+    deliveries: number;
+    deliveryItems: number;
   }>(
     `SELECT (SELECT count(*)::int FROM job_card_activity_logs) AS activities,
             (SELECT count(*)::int FROM job_card_lifecycle_intents) AS intents,
             (SELECT count(*)::int FROM processed_actions) AS receipts,
             (SELECT count(*)::int FROM realtime_events) AS realtime,
-            (SELECT count(*)::int FROM job_card_accountability_facts) AS facts`,
+            (SELECT count(*)::int FROM job_card_accountability_facts) AS facts,
+            (SELECT count(*)::int FROM job_cards WHERE source_job_card_id IS NOT NULL) AS "followUps",
+            (SELECT count(*)::int FROM job_cards WHERE delivery_source_sale_id IS NOT NULL) AS deliveries,
+            (SELECT count(*)::int FROM job_card_delivery_items) AS "deliveryItems"`,
   )).rows[0]!;
 }
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-002 S2 pair idempotency', () => {
+  it('replays the original single submit after withdrawal and linked sale creation', async () => {
+    await withSaleFixture(async (f) => {
+      let actor = f.staff;
+      await withApp(f, () => actor, async (app) => {
+        const path = `/api/job-cards/${f.visitId}`;
+        const payload = {
+          clientActionId: 'eng-pre-single-submit',
+          expectedVersion: await recordVisitResult(f, f.input.expectedSourceVersion, 'eng-pre-meeting'),
+          note: 'Ziyaret onaya hazır.',
+        };
+        const submit = (body: typeof payload & { expectedSaleVersion?: number } = payload) =>
+          app.inject({ method: 'POST', url: `${path}/submit-for-approval`, payload: body });
+        const first = await submit();
+        expect(first.statusCode, first.body).toBe(200);
+
+        const storedReceipt = () => f.pool.query(
+          `SELECT request_hash, response_body FROM processed_actions
+             WHERE organization_id = $1 AND user_id = $2 AND client_action_id = $3
+               AND operation_key = $4 AND status = 'completed'`,
+          [f.organizationId, f.staff.id, payload.clientActionId, `JOB_SUBMIT_FOR_APPROVAL:${f.visitId}`],
+        ).then(({ rows }) => rows);
+        const original = await storedReceipt();
+        expect(original).toEqual([{
+          request_hash: expect.any(String),
+          response_body: expect.objectContaining({ jobCardId: f.visitId, evaluatedAt: expect.any(String) }),
+        }]);
+
+        const withdrawn = await app.inject({
+          method: 'POST',
+          url: `${path}/withdraw-from-approval`,
+          payload: { clientActionId: 'eng-pre-withdraw', expectedVersion: first.json().version },
+        });
+        expect(withdrawn.statusCode, withdrawn.body).toBe(200);
+        const sale = await app.inject({
+          method: 'POST',
+          url: `${path}/sales?includeSaleCapability=true`,
+          payload: { ...f.input, expectedSourceVersion: withdrawn.json().version },
+        });
+        expect(sale.statusCode, sale.body).toBe(201);
+        const saleId = sale.json().jobCardId as string;
+        const visitBefore = await jobRow(f, f.visitId);
+        const saleBefore = await jobRow(f, saleId);
+        const effectsBefore = await sideEffectCounts(f);
+
+        const replay = await submit();
+        expect(await sideEffectCounts(f)).toEqual(effectsBefore);
+        expect(await storedReceipt()).toEqual(original);
+        expect(await jobRow(f, f.visitId)).toEqual(visitBefore);
+        expect(await jobRow(f, saleId)).toEqual(saleBefore);
+        expect(replay.statusCode, replay.body).toBe(200);
+        expect(replay.json()).toMatchObject({ id: f.visitId, version: visitBefore.version });
+        expect(replay.json()).not.toHaveProperty('linkedSaleJobCardId');
+
+        const pairVersions = { expectedVersion: visitBefore.version, expectedSaleVersion: saleBefore.version };
+        for (const changed of [{ ...payload, note: 'Başka not.' }, { ...payload, ...pairVersions }]) {
+          const response = await submit(changed);
+          expect(response.statusCode).toBe(409);
+          expect(response.json().code).toBe('CLIENT_ACTION_REUSED');
+        }
+        const missingSaleVersion = await submit({
+          ...payload, clientActionId: 'eng-pre-new-missing-sale-version', expectedVersion: visitBefore.version,
+        });
+        expect(missingSaleVersion.statusCode).toBe(400);
+        expect(missingSaleVersion.json().details.fieldErrors).toHaveProperty('expectedSaleVersion');
+
+        // Both an actor in another tenant and the original staff member after
+        // reassignment must be denied. The recorded receipt must not bypass reads.
+        const otherOrg = await insertProofOrg(f.pool, 'Other tenant');
+        actor = await f.user('ADMIN', otherOrg);
+        const outside = await submit();
+        expect(outside.statusCode).toBe(404);
+        expect(outside.json()).not.toHaveProperty('linkedSaleJobCardId');
+        actor = f.staff;
+        await f.pool.query('UPDATE job_cards SET assigned_to = $2 WHERE id = $1', [f.visitId, f.otherStaff.id]);
+        const revoked = await submit();
+        expect(revoked.statusCode).toBe(404);
+        expect(revoked.json()).not.toHaveProperty('linkedSaleJobCardId');
+        await f.pool.query('UPDATE job_cards SET assigned_to = $2 WHERE id = $1', [f.visitId, f.staff.id]);
+        expect(await sideEffectCounts(f)).toEqual(effectsBefore);
+        expect(await storedReceipt()).toEqual(original);
+
+        const newPair = await submit({ ...payload, ...pairVersions, clientActionId: 'eng-pre-new-pair' });
+        expect(newPair.statusCode, newPair.body).toBe(200);
+        expect(newPair.json()).toMatchObject({ linkedSaleJobCardId: saleId, status: 'WAITING_APPROVAL' });
+        expect(await jobRow(f, saleId)).toMatchObject({ status: 'WAITING_APPROVAL', version: saleBefore.version + 1 });
+      });
+    });
+  });
+
   it('replays an exact pair submit with the stored receipt and publishes nothing new', async () => {
     await withSaleFixture(async (f) => {
       await withApp(f, () => f.staff, async (app) => {
@@ -234,6 +332,34 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-002 S2 pair idempotency', 
         });
         expect(replacement.jobCardId).not.toBe(pair.sale.jobCardId);
 
+        const beforeReplay = await sideEffectCounts(f);
+        const originalPayload = {
+          clientActionId: 's2-pair-other-sale-key',
+          expectedVersion: pair.visitVersion,
+          expectedSaleVersion: pair.saleVersion,
+          note: 'Ziyaret ve bağlı satış kaydı onaya hazır.',
+        };
+        const replay = await app.inject({
+          method: 'POST', url: `/api/job-cards/${f.visitId}/submit-for-approval`, payload: originalPayload,
+        });
+        expect(replay.statusCode, replay.body).toBe(200);
+        expect(replay.json()).toMatchObject({ linkedSaleJobCardId: pair.sale.jobCardId, version: visitVersion });
+        expect(await jobRow(f, pair.sale.jobCardId)).toMatchObject({ status: 'CANCELLED' });
+
+        const { expectedSaleVersion: _omitted, ...singlePayload } = originalPayload;
+        const wrongShape = await app.inject({
+          method: 'POST', url: `/api/job-cards/${f.visitId}/submit-for-approval`, payload: singlePayload,
+        });
+        expect(wrongShape.statusCode).toBe(409);
+        expect(wrongShape.json().code).toBe('CLIENT_ACTION_REUSED');
+
+        await f.pool.query('UPDATE job_cards SET assigned_to = $2 WHERE id = $1', [pair.sale.jobCardId, f.otherStaff.id]);
+        const redacted = await app.inject({
+          method: 'POST', url: `/api/job-cards/${f.visitId}/submit-for-approval`, payload: originalPayload,
+        });
+        expect(redacted.statusCode, redacted.body).toBe(200);
+        expect(redacted.json()).not.toHaveProperty('linkedSaleJobCardId');
+
         const reused = await app.inject({
           method: 'POST',
           url: `/api/job-cards/${f.visitId}/submit-for-approval`,
@@ -248,6 +374,177 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-002 S2 pair idempotency', 
         expect(reused.json().code).toBe('CLIENT_ACTION_REUSED');
         expect(await jobRow(f, f.visitId)).toMatchObject({ status: 'IN_PROGRESS', version: visitVersion });
         expect(await jobRow(f, replacement.jobCardId)).toMatchObject({ status: 'ACCEPTED', version: 1 });
+        expect(await sideEffectCounts(f)).toEqual(beforeReplay);
+      });
+    });
+  });
+
+  it('rechecks the other operation namespace under the 049 reservation locks', async () => {
+    await withSaleFixture(async (f) => {
+      const pair = await readyPair(f);
+      const reservation = gatePoolStatements(f.pool, 'BEGIN ISOLATION LEVEL READ COMMITTED', { exact: true });
+      const gatedService = new JobCardService(new PostgresJobCardRepository(reservation.pool), () => saleTime);
+      const payload = {
+        clientActionId: 'eng-pre-namespace-race',
+        expectedVersion: pair.visitVersion,
+        note: 'Ziyaret onaya hazır.',
+      };
+      const url = `/api/job-cards/${f.visitId}/submit-for-approval`;
+      await withApp({ ...f, service: gatedService }, () => f.staff, async (gatedApp) => {
+        const competing = Promise.resolve(gatedApp.inject({
+          method: 'POST', url, payload: { ...payload, expectedSaleVersion: pair.saleVersion },
+        }));
+        try {
+          await waitFor(() => Promise.resolve(reservation.arrivalCount() > 0), 5_000, 'pair reservation entry');
+          await f.service.cancel(f.manager, pair.sale.jobCardId, {
+            clientActionId: 'eng-pre-release-pair', expectedVersion: pair.saleVersion, cancelReason: 'Satış kapatıldı.',
+          });
+          await withApp(f, () => f.staff, async (app) => {
+            const winning = await app.inject({ method: 'POST', url, payload });
+            expect(winning.statusCode, winning.body).toBe(200);
+            const beforeReplay = await sideEffectCounts(f);
+            const visitBefore = await jobRow(f, f.visitId);
+            const saleBefore = await jobRow(f, pair.sale.jobCardId);
+            reservation.release();
+            const rejected = await competing;
+            expect(rejected.statusCode, rejected.body).toBe(409);
+            expect(rejected.json().code).toBe('CLIENT_ACTION_REUSED');
+            const replay = await app.inject({ method: 'POST', url, payload });
+            expect(replay.statusCode, replay.body).toBe(200);
+            expect(replay.json()).toEqual(winning.json());
+            expect(await sideEffectCounts(f)).toEqual(beforeReplay);
+            expect(await jobRow(f, f.visitId)).toEqual(visitBefore);
+            expect(await jobRow(f, pair.sale.jobCardId)).toEqual(saleBefore);
+          });
+        } finally {
+          reservation.release();
+          await Promise.allSettled([competing]);
+        }
+      });
+    });
+  });
+
+  it('blocks a delayed single submit after the same action reserves a pair', async () => {
+    await withSaleFixture(async (f) => {
+      const payload = {
+        clientActionId: 'eng-pre-delayed-single',
+        expectedVersion: await recordVisitResult(f, f.input.expectedSourceVersion, 'eng-pre-delayed-single-meeting'),
+        note: 'Ziyaret onaya hazır.',
+      };
+      const path = `/api/job-cards/${f.visitId}`;
+      const url = `${path}/submit-for-approval`;
+      const singleReservation = gatePoolStatements(f.pool, 'BEGIN ISOLATION LEVEL READ COMMITTED', { exact: true });
+      const pairFinalize = gatePoolStatements(f.pool, 'INSERT INTO processed_actions');
+      const singleService = new JobCardService(new PostgresJobCardRepository(singleReservation.pool), () => saleTime);
+      const pairService = new JobCardService(new PostgresJobCardRepository(pairFinalize.pool), () => saleTime);
+      await withApp({ ...f, service: singleService }, () => f.staff, async (singleApp) => {
+        const single = Promise.resolve(singleApp.inject({ method: 'POST', url, payload }));
+        try {
+          await waitFor(() => Promise.resolve(singleReservation.arrivalCount() > 0), 5_000, 'single reservation entry');
+          await withApp(f, () => f.staff, async (app) => {
+            const sale = await app.inject({
+              method: 'POST',
+              url: `${path}/sales?includeSaleCapability=true`,
+              payload: { ...f.input, expectedSourceVersion: payload.expectedVersion },
+            });
+            expect(sale.statusCode, sale.body).toBe(201);
+            const saleId = sale.json().jobCardId as string;
+            const saleVersion = sale.json().version as number;
+            await withApp({ ...f, service: pairService }, () => f.staff, async (pairApp) => {
+              const pairPayload = { ...payload, expectedSaleVersion: saleVersion };
+              const submitPair = () => Promise.resolve(pairApp.inject({ method: 'POST', url, payload: pairPayload }));
+              const pair = submitPair();
+              try {
+                await waitFor(() => Promise.resolve(pairFinalize.arrivalCount() > 0), 5_000, 'pair finalization entry');
+                const pending = await sideEffectCounts(f);
+                const visitBefore = await jobRow(f, f.visitId);
+                const saleBefore = await jobRow(f, saleId);
+                expect(await count(f,
+                  `SELECT count(*)::int AS n FROM job_card_lifecycle_intents
+                    WHERE client_action_id = $1 AND state = 'PENDING'`, [payload.clientActionId],
+                )).toBe(2);
+
+                singleReservation.release();
+                const rejected = await single;
+                expect(rejected.statusCode, rejected.body).toBe(409);
+                expect(rejected.json().code).toBe('CLIENT_ACTION_REUSED');
+                expect(await sideEffectCounts(f)).toEqual(pending);
+                expect(await jobRow(f, f.visitId)).toEqual(visitBefore);
+                expect(await jobRow(f, saleId)).toEqual(saleBefore);
+
+                pairFinalize.release();
+                const winner = await pair;
+                expect(winner.statusCode, winner.body).toBe(200);
+                expect(winner.json()).toMatchObject({ linkedSaleJobCardId: saleId, version: visitBefore.version + 1 });
+                expect(await jobRow(f, saleId)).toMatchObject({ version: saleBefore.version + 1, status: 'WAITING_APPROVAL' });
+                const settled = await sideEffectCounts(f);
+                expect(settled.intents).toBe(pending.intents);
+                expect(settled.receipts).toBe(pending.receipts + 1);
+                const replay = await submitPair();
+                expect(replay.statusCode, replay.body).toBe(200);
+                expect(replay.json()).toEqual(winner.json());
+                expect(await sideEffectCounts(f)).toEqual(settled);
+              } finally {
+                pairFinalize.release();
+                await Promise.allSettled([pair]);
+              }
+            });
+          });
+        } finally {
+          singleReservation.release();
+          await Promise.allSettled([single]);
+        }
+      });
+    });
+  }, 20_000);
+
+  it('converges concurrent exact pair requests on one durable receipt', async () => {
+    await withSaleFixture(async (f) => {
+      const pair = await readyPair(f);
+      const finalize = gatePoolStatements(f.pool, 'INSERT INTO processed_actions');
+      const gatedService = new JobCardService(new PostgresJobCardRepository(finalize.pool), () => saleTime);
+      const payload = {
+        clientActionId: 'eng-pre-concurrent-pair',
+        expectedVersion: pair.visitVersion,
+        expectedSaleVersion: pair.saleVersion,
+        note: 'Ziyaret ve bağlı satış kaydı onaya hazır.',
+      };
+      await withApp({ ...f, service: gatedService }, () => f.staff, async (app) => {
+        const submit = () => Promise.resolve(app.inject({
+          method: 'POST', url: `/api/job-cards/${f.visitId}/submit-for-approval`, payload,
+        }));
+        const first = submit();
+        try {
+          await waitFor(() => Promise.resolve(finalize.arrivalCount() > 0), 5_000, 'pair receipt write');
+          const pending = await sideEffectCounts(f);
+          const repeated = await submit();
+          expect(repeated.statusCode, repeated.body).toBe(409);
+          expect(repeated.json().code).toBe('ACTION_IN_PROGRESS');
+          expect(await sideEffectCounts(f)).toEqual(pending);
+
+          finalize.release();
+          const completed = await first;
+          expect(completed.statusCode, completed.body).toBe(200);
+          const settled = await sideEffectCounts(f);
+          expect(settled.intents).toBe(pending.intents);
+          expect(settled.receipts).toBe(pending.receipts + 1);
+          expect(settled.followUps).toBe(pending.followUps);
+          expect(settled.deliveries).toBe(pending.deliveries);
+          const visitBefore = await jobRow(f, f.visitId);
+          const saleBefore = await jobRow(f, pair.sale.jobCardId);
+          expect(visitBefore.version).toBe(pair.visitVersion + 1);
+          expect(saleBefore.version).toBe(pair.saleVersion + 1);
+          for (const replay of await Promise.all([submit(), submit()])) {
+            expect(replay.statusCode, replay.body).toBe(200);
+            expect(replay.json()).toEqual(completed.json());
+          }
+          expect(await sideEffectCounts(f)).toEqual(settled);
+          expect(await jobRow(f, f.visitId)).toEqual(visitBefore);
+          expect(await jobRow(f, pair.sale.jobCardId)).toEqual(saleBefore);
+        } finally {
+          finalize.release();
+          await Promise.allSettled([first]);
+        }
       });
     });
   });

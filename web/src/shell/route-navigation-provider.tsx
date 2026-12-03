@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import { useLocation } from 'react-router-dom';
 
 import type { CurrentUser } from '../services/api';
-import { validateContextReturn, type ValidContextReturn } from './context-return';
+import { validateContextReturn, type ContextReturnState, type ValidContextReturn } from './context-return';
 import { useResolvedIdentity } from './resolved-identity';
 import {
   buildBreadcrumb,
@@ -19,6 +19,7 @@ export type RouteNavigationValue = {
   hierarchyParent: HierarchyParent | null;
   contextReturn: ValidContextReturn | null;
   returnTarget: ReturnTarget | null;
+  returnState: ContextReturnState | null;
   showContextControl: boolean;
   desktopContextLabel: string | null;
 };
@@ -79,6 +80,7 @@ export function RouteNavigationProvider({
         hierarchyParent: null,
         contextReturn: null,
         returnTarget: null,
+        returnState: null,
         showContextControl: false,
         desktopContextLabel: null,
       };
@@ -88,15 +90,22 @@ export function RouteNavigationProvider({
     const hierarchyParent = resolveHierarchyParent(match, ancestorLabels, user.role);
     const contextReturn = validateContextReturn(location.state, user);
     const resolvedReturn = resolveReturnTarget(hierarchyParent, contextReturn, user.role);
+    const restore = contextReturn && resolvedReturn.returnTarget
+      ? validateContextReturn({ from: location.state?.fromContext }, user)
+      : null;
+    const returnState = restore && restore.pathname !== contextReturn?.pathname && restore.pathname !== location.pathname
+      ? { from: { pathname: restore.pathname, search: restore.search, hash: restore.hash } }
+      : null;
     return {
       breadcrumb,
       hierarchyParent,
       contextReturn,
       returnTarget: resolvedReturn.returnTarget,
+      returnState,
       showContextControl: resolvedReturn.showContextControl,
       desktopContextLabel: resolvedReturn.desktopContextLabel,
     };
-  }, [resolved, ancestorLabels, location.state, user]);
+  }, [resolved, ancestorLabels, location.state, location.pathname, user]);
 
   return (
     <RouteNavigationContext.Provider value={value}>

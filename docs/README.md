@@ -12,6 +12,7 @@ defines authority, accepted amendments, and how to report policy/code drift.
 | Accepted product and architecture decisions | [DECISIONS.md](../DECISIONS.md) |
 | Product scope and workflows | [PRODUCT_REQUIREMENTS.md](../PRODUCT_REQUIREMENTS.md) |
 | Product name and long-term vision | DECISIONS.md PROD-001 and the [OPNEX vision reference](product/opnex-vision.md) (strategy context, not scope) |
+| OPNEX product, architecture and research reference | [Knowledge base](research/README.md) (non-authoritative; research and navigation only) |
 | UI, UX, and accessibility | [DESIGN.md](../DESIGN.md), [PRODUCT.md](../PRODUCT.md), and DECISIONS.md UI-001 |
 | Default visual inspection method for all agents | [Rendered UI evidence workflow](ui/visual-review-workflow.md), DECISIONS.md UI-003 |
 | Connected Workflows / RESCUE / UI-FEEDBACK UI/UX | [Required feature UI acceptance gate](features/connected-workflows-ui-acceptance.md), DESIGN.md and applicable accepted decisions; [manager recovery MF-01–MF-14](backlog/2026-11-28-rescue-003b/09-manager-recovery-form-ui-spec.md) as reconciled by subsequent accepted amendments |

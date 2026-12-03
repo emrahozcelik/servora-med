@@ -396,6 +396,53 @@ owns the rules.
   recording a meeting outcome and creating its follow-up job stay separate
   stages (JOB-008).
 
+## UI-008: Vendored, scoped impeccable skill
+
+- **Date:** 2026-12-03
+- **Status:** Accepted by the product owner
+- **Scope:** UI design, review and implementation in `web/` by all contributors and agents
+
+### Context
+
+UI-001 names `impeccable` as the primary UI design and quality framework, but
+the repository did not ship it. Claude Code sessions could not load it, and
+other agent hosts used different, unpinned user-level copies (4.3.1 and 4.9.0
+at the time of this decision), so agents started UI work from different
+baselines.
+
+### Decision
+
+The upstream `impeccable` skill (`pbakaus/impeccable`, Apache-2.0, tag
+`skill-v4.13.1`, commit `1fa36c1d1b478d7bb3bc8ec51c9a5e94ce2e7b61`, Claude Code
+build) is vendored at `.claude/skills/impeccable/`. The binding OPNEX scope
+section at the top of its `SKILL.md` owns the details.
+
+- Only `SKILL.md`, `reference/`, `LICENSE` and `NOTICE.md` are vendored. The
+  launcher, native binary, design-detector hooks, live-browser scripts, sign-in
+  and update flows are not, so the skill adds no executable code, network
+  access or project hooks.
+- The authenticated product is an Operate surface. The skill refines work inside
+  the existing OPNEX design language; a redesign, a new visual world and the
+  expressive commands (`bolder`, `colorize`, `delight`, `overdrive`, `animate`)
+  need an explicit owner request.
+- `DESIGN.md`, `PRODUCT.md` and `DECISIONS.md` stay owner-approved policy. Skill
+  commands that would write them produce a proposed diff for owner review.
+- UI-001 precedence, UI-003 rendered evidence, UI-007 screen rules, accepted
+  feature gates and AGENTS.md dependency rules win over any skill instruction.
+
+### Consequences
+
+- UI work loads the skill together with the UI reading set in AGENTS.md §15.
+  A skill critique or audit is review input, not acceptance.
+- Updating the vendored copy is a deliberate change that pins a new upstream
+  commit, keeps the text-only scope and re-checks the scope section. The skill
+  must not be auto-updated.
+- User-level copies in other agent hosts are outside this repository; the
+  vendored copy and its scope section are the project baseline. Hosts that do
+  not discover `.claude/skills/` automatically, such as Codex, Gemini or
+  OpenCode, read the pinned `SKILL.md` and its references directly, as AGENTS.md
+  §15 states.
+
 ## DOM-001: Delivery purpose without financial tracking
 
 - **Date:** 2026-07-10
@@ -4406,3 +4453,49 @@ The product formerly called Servora-Med is named **OPNEX**.
 
 - New documents use OPNEX. Agents do not bulk-rename historical documents or
   technical identifiers.
+
+## SALE-003A — Delivery evidence marker foundation (SALE-003.1A)
+
+- **Date:** 2026-12-03
+- **Status:** Implemented in SALE-003.1A (migration 078). Product rules were accepted in
+  [#582](https://github.com/emrahozcelik/servora-med/pull/582) (C-1…C-8) and the architecture in
+  [#586](https://github.com/emrahozcelik/servora-med/pull/586). This record covers only slice A; the full
+  `SALE-003` record that amends SALE-002 §6/Q4 ships with slice C.
+- **Scope:** storage foundation and evidence writers. No reader, endpoint, UI or delivery-attempt command.
+
+### Decision
+
+1. Migration 078 adds the delivery predecessor link (no fork, one root per sale) and a write-once
+   delivery evidence marker on `PRODUCT_DELIVERY` cards. 071 and `job_cards_one_delivery_per_sale_idx`
+   stay unchanged until slice C (M2).
+2. The marker is a recorded **physical delivery declaration**. It is not a stock movement, stock
+   deduction right or accounting record; those belong to the Warehouse/Stock contract (#517) under MOD-001.
+3. Live writers, in the same transaction as the mutation, on linked and unlinked deliveries:
+   an item delivery time written by `addDeliveryItem`/`patchDeliveryItem` (`ITEM_DELIVERED`) and a
+   successful delivery submission (`SUBMITTED`). Cancel, withdraw, revision, resume, invalidate and item
+   removal never change it. One repository statement writes the four columns, only while the marker is
+   NULL; it does not bump the card version or append activity.
+4. Legacy sale-linked deliveries are filled only by the re-runnable `sale-delivery-evidence:verify` job
+   (dry run by default, `--apply` fills NULL markers, fails closed when a sale has more than one linked
+   delivery). It reads item rows and item/submission activity, including `old_value.deliveredAt`;
+   `INVALIDATED` alone is not evidence. An unknown source time stays NULL; the run time is only
+   `recorded_at`. History it cannot verify (invalid delivery time, update or add without the
+   matching item trail, mismatched item ids) is `UNVERIFIABLE`, never "no evidence".
+6. The job checks every sale-linked delivery, marked or not, from one consistent view: a dry run
+   reads in a single read-only snapshot; `--apply` locks all linked delivery cards in id order before
+   reading their history. It never changes an existing marker. A stored `DECLARED` marker without
+   supporting history is a blocking conflict; a stored `UNVERIFIABLE` marker whose history now proves
+   delivery is reported as strengthened and does not block, because both classes block a new attempt.
+   Chain integrity (predecessor in the same sale, terminal and replaceable, one root, no fork, no
+   cycle) is validated by the shared pure function slice C reuses; until slice C any predecessor link
+   is invalid. Preflight, chain or conflict errors write nothing and exit non-zero. The summary's
+   `activationReady` is true only with zero preflight, chain and conflict errors and zero pending
+   NULL markers.
+5. A NULL marker on an unlinked delivery created before this slice means "not evaluated", never
+   "no evidence". Later Warehouse/Stock work must not read it as proof that nothing was delivered.
+
+### Consequences
+
+- `HEALTH_SCHEMA_VERSION` moves to `078_sale_delivery_attempt_foundation`.
+- Slice C activation requires the verification job to run after the last (re)activation of this slice
+  (SALE-003.1 §7).
