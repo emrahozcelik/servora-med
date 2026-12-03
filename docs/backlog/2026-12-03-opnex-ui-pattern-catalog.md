@@ -1,7 +1,7 @@
 # OPNEX UI pattern catalog — design language plus design engineering
 
 - Date: 2026-12-03
-- Status: **PLAN WITH OWNER DECISIONS (2026-12-03)** — the six structural decisions in §8 are recorded; stage S1 is complete. The binding DESIGN.md catalog, DECISIONS.md record and AGENTS.md change land in S2 (work ID UI-STANDARD-001, revision 4).
+- Status: **PLAN WITH OWNER DECISIONS (2026-12-03)** — the structural decisions in §8 are recorded; stage S1 is complete. The binding DESIGN.md catalog, DECISIONS.md record and AGENTS.md change land in S2 (work ID UI-STANDARD-001, revision 4).
 - Scope: plan and proposed structure only; documentation only.
 - Inspected main: `733f80e46698df26b76b770aa01cb4a15e7c9044`. Source measurements below were taken on that tree and are counts, not defect claims.
 - Implementation, binding document changes, CI changes, merge and production: **HOLD**. This plan is not an accepted UI decision, a new authority source or implementation permission.
@@ -33,6 +33,7 @@ Skills support the layers; they do not replace them. Order of authority stays UI
 4. **Executable guards over attested reading.** Contract tests, geometry runners and a scoped ratchet catch regressions. A PR checklist is navigation for the reviewer, not proof.
 5. **Change through decisions.** A new pattern or a variation is proposed, approved by the owner and recorded in DESIGN.md (and DECISIONS.md where policy changes). An owner correction is classified as existing-rule compliance, a proposed general rule or a feature exception (UI-STANDARD-001 D10).
 6. **Incremental adoption.** Accepted screens and their evidence are preserved. Existing divergence is audited and migrated slice by slice; it is not treated as a blanket defect.
+7. **Signature patterns are protected.** A pattern the owner names as an OPNEX signature (currently P-14, the Operational Workflow Stepper) keeps its accepted form, semantics and placement. A catalog card codifies it; it does not reinterpret it. Changing or extending it needs an explicit owner decision.
 
 ## 4. Pattern card format
 
@@ -70,12 +71,13 @@ Counts were measured on `733f80e` with `grep` over `web/src`. They show where de
 | P-11 | **Status, priority and badges** | `StatusChip`, `PriorityChip`, DESIGN.md chips, Two-Channel Rule | Mostly accepted; codify. | 3 |
 | P-12 | **Inputs beyond text** (date/time, selection, slot pickers, phone) | `WheelDateTimeField` (25), `ServoraSelect`, `PhoneInput`, ScheduleQuickControls | Covered by DESIGN.md; codify alongside P-02. | 3 |
 | P-13 | **Rhythm** (spacing scale, density, icon use, motion) | Tokens, No-Container-Stack Rule, motion rules | Spacing between regions is chosen per screen. | 3 |
+| P-14 | **Operational Workflow Stepper** (İş Yaşam Döngüsü Göstergesi / Workflow Lifecycle Stepper) — **OPNEX signature pattern** | UI-005 (compact strip directly below the heading on both viewports, `3 / 5 · Uygulanıyor`, attention in Delay Amber with `Dikkat gerekiyor`, never Critical Red or Ant `error`), DESIGN.md Job lifecycle guidance, owned `WorkflowSteps` (`.servora-workflow-steps`; consumers `JobDetail`, `WeeklyReportDetail`), `job-detail-mobile-priority-geometry.mjs` in `smoke:responsive` | Accepted and guarded; no divergence claimed. Risk is erosion: a new workflow building its own stepper or a redesign that drops the ordered list, `aria-current="step"` or text/icon channels. | 1 (codify and protect) |
 
-Wave 1 targets the mistakes the owner corrects most often. Owner-approved wave 1 order: **P-05** (first card, from UI-STANDARD-001 revision 3), **P-01**, **P-02**, **P-03**. Each family can be its own slice.
+Wave 1 targets the mistakes the owner corrects most often. Owner-approved wave 1 order: **P-05** (first card, from UI-STANDARD-001 revision 3), **P-01**, **P-02**, **P-03**. Each family can be its own slice. **P-14** is added to wave 1 by the owner as a protected signature pattern: its card codifies the accepted UI-005 and DESIGN.md rules alongside the first cards and adds no new behavior. Its use for another workflow follows that workflow's own accepted lifecycle decision; UI-007 still forbids copying the JobCard detail order to other record types.
 
 ## 6. How a UI task starts (owner-approved; enters AGENTS.md §15 in S2)
 
-1. Load the vendored `impeccable` skill (UI-008) and read PRODUCT.md, the DESIGN.md sections the task needs including the catalog, UI-001, UI-007 and the applicable feature gate. Use `modern-web-guidance` for platform API choices when the host provides it (recommended, not required; §8).
+1. Load the vendored `impeccable` skill (UI-008) and read PRODUCT.md, the DESIGN.md sections the task needs including the catalog, UI-001, UI-007 and the applicable feature gate. This applies to every agent host, not only Claude Code: a host that does not discover `.claude/skills/` automatically (for example Codex, Gemini or OpenCode) reads the pinned repository copy `.claude/skills/impeccable/SKILL.md` directly, its OPNEX scope section first, and the `reference/` files the task needs. A user-level copy in another host is not the project baseline. Use `modern-web-guidance` for platform API choices when the host provides it (recommended, not required; §8).
 2. Write a short **screen spec** in the PR or plan: screen type, regions in order, the catalog pattern for each region and the owned component used.
 3. Build with the owned components and patterns. Do not add a new `*-actions`/strip/overflow implementation or custom ARIA protocol outside the owned layer.
 4. If no pattern fits, stop and write a **pattern proposal** (card format, §4) for owner approval. A feature may ship a registered local exception only with owner approval.
@@ -86,11 +88,12 @@ Wave 1 targets the mistakes the owner corrects most often. Owner-approved wave 1
 - **Pattern fixture (living reference, owner-approved approach).** One deterministic fixture page per wave, rendered by the existing Playwright tooling with real providers, tokens and CSS and synthetic data, in the style of `web/scripts/messaging-geometry-fixture.tsx`. It is not a production route and adds no dependency. It doubles as the visual reference agents compare against and as the component-level regression baseline (principle 3).
 - **Contract tests** for each accepted card where an objective rule exists, next to the existing `*-contract.test.*` files.
 - **Scoped ratchet** (UI-STANDARD-001 G-06): new action-group, strip, overflow or tab implementations outside the owned layer fail; existing ones are registered exceptions with IDs.
+- **Readiness order.** A guard may only require an owned component or adapter that already exists and has passed its readiness gate (tests, fixture entry, owner approval). In S4 the ratchet freezes the current set of implementations and blocks new parallel ones; it does not force consumers onto a component that S5 has not built yet. A rule that requires such a component activates in the slice that delivers it, after its readiness gate. Until then an existing implementation stays a registered exception, not a failure.
 - **E0-L** always-on guard for the RESCUE-006/B compactness gain (UI-STANDARD-001 §6.1). It needs separate CI approval.
 
 ## 8. Owner decisions (2026-12-03)
 
-The product owner chose the following in the review session for this revision. They settle the structure of the work; card wording and every implementation slice still need their own approval.
+The product owner chose the following in the review session for this revision. Decisions 7 and 8 were added later the same day. They settle the structure of the work; card wording and every implementation slice still need their own approval.
 
 | # | Decision | Choice |
 | --- | --- | --- |
@@ -100,6 +103,8 @@ The product owner chose the following in the review session for this revision. T
 | 4 | `modern-web-guidance` | Recommended when the host provides it; not required and not vendored. No separate adoption decision. |
 | 5 | Pattern fixture | Deterministic Playwright fixture under `web/scripts/` with real providers, tokens and CSS and synthetic data; no production route and no new dependency (§7). |
 | 6 | UI task start procedure | The five steps in §6, added to AGENTS.md §15 in S2. |
+| 7 | Signature pattern | The Operational Workflow Stepper (İş Yaşam Döngüsü Göstergesi / Workflow Lifecycle Stepper) is an OPNEX signature pattern: P-14, protected (principle 7) and codified in wave 1 without new behavior. |
+| 8 | Cross-host skill baseline | Every agent host reads the pinned `.claude/skills/impeccable/` copy; hosts without automatic discovery read its `SKILL.md` directly (§6 step 1). |
 
 The accepted catalog decision is recorded in DECISIONS.md under the next free UI ID in S2, after UI-008 ([#597](https://github.com/emrahozcelik/servora-med/pull/597)) merges, so that the IDs do not collide.
 
@@ -109,10 +114,10 @@ The accepted catalog decision is recorded in DECISIONS.md under the next free UI
 | --- | --- | --- |
 | S0 | `impeccable` vendored and scoped (UI-008, #597). | Owner review and merge. |
 | S1 | Decisions in §8. | **Done 2026-12-03.** |
-| S2 | Docs PR: DECISIONS.md catalog record, DESIGN.md catalog section with wave-1 cards (P-05, P-01, P-02, P-03) built from existing accepted rules; AGENTS.md §15 start procedure. impeccable `document`/`critique` may be run read-only as input; its output is a proposal, not a DESIGN.md rewrite. | Owner approves card wording; links and doc checks. |
+| S2 | Docs PR: DECISIONS.md catalog record, DESIGN.md catalog section with wave-1 cards (P-05, P-01, P-02, P-03 and the protected signature P-14) built from existing accepted rules; AGENTS.md §15 start procedure, including the cross-host instruction to read the pinned skill copy. impeccable `document`/`critique` may be run read-only as input; its output is a proposal, not a DESIGN.md rewrite. | Owner approves card wording; links and doc checks. |
 | S3 | Read-only audit of wave-1 families across live routes and roles; findings classified PASS / FAIL / NOT_APPLICABLE / NOT_RUN / PROPOSAL. | No code change. |
-| S4 | Guards: E0-L, wave-1 pattern fixture, ratchet with exception register. | Separate CI approval; deliberate-regression proof. |
-| S5 | Owned components for confirmed gaps, one per slice, with tests and fixture entries. | Scoped authorization; existing UI and domain gates. |
+| S4 | Guards: E0-L, wave-1 pattern fixture, ratchet with exception register. The ratchet blocks new parallel implementations only; it requires no component that S5 has not delivered (§7 readiness order). | Separate CI approval; deliberate-regression proof. |
+| S5 | Owned components for confirmed gaps, one per slice, with tests and fixture entries. A guard that requires the new component switches on in the same slice, after its readiness gate. | Scoped authorization; readiness gate; existing UI and domain gates. |
 | S6 | Incremental screen adoption; waves 2 and 3 repeat S2–S5. | Separate authorization per slice; UI-003 evidence; preserve accepted screens. |
 
 All stages after S1 stay HOLD until separately authorized. Coordinate shared files (`styles.css`, `web/src/ui/`, DESIGN.md) with parallel ENG/SALE/RESCUE work.
