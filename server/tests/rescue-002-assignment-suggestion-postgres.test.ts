@@ -53,6 +53,7 @@ const databaseUrl = process.env.TEST_DATABASE_URL;
 const MIGRATIONS_DIRECTORY = fileURLToPath(new URL('../src/db/migrations', import.meta.url));
 const MIGRATION_076 = '076_assignment_offer_suggested_solution';
 const MIGRATION_077 = '077_change_request_acknowledged_only';
+const MIGRATION_078 = '078_sale_delivery_attempt_foundation';
 
 const WINDOW_ON = { enabled: true } as const;
 const WINDOW_OFF = { enabled: false } as const;
@@ -977,7 +978,7 @@ describe.skipIf(!databaseUrl)('RESCUE-002 — assignment suggested solution', ()
       });
 
       const upgrade = await runMigrations({ migrationsDirectory: MIGRATIONS_DIRECTORY, store });
-      expect(upgrade.appliedVersions).toEqual([MIGRATION_076, MIGRATION_077]);
+      expect(upgrade.appliedVersions).toEqual([MIGRATION_076, MIGRATION_077, MIGRATION_078]);
 
       const rows = (await readOffers(pool, job.id)).filter((row) => row.state === 'DECLINED');
       expect(rows).toHaveLength(2);

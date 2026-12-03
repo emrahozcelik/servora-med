@@ -124,11 +124,54 @@ describe.skipIf(!databaseUrl)('PostgreSQL backup and restore acceptance', () => 
           `INSERT INTO organizations (name, timezone)
            VALUES ('Backup Fixture Org', 'Europe/Istanbul') RETURNING id`,
         )).rows[0]!;
-        await sourcePool.query(
+        const fixtureUser = (await sourcePool.query<{ id: string }>(
           `INSERT INTO users (organization_id, name, email, password_hash, role)
-           VALUES ($1, 'Backup Admin', $2, 'hash', 'ADMIN')`,
+           VALUES ($1, 'Backup Admin', $2, 'hash', 'ADMIN') RETURNING id`,
           [org.id, `${randomUUID()}@test.local`],
-        );
+        )).rows[0]!;
+
+        // SALE-003.1A (078): the dump/restore must carry the four
+        // delivery_evidence columns and the predecessor link. Direct SQL is
+        // deliberate: the verification job, not a live command, writes these
+        // values. Two sales are used because 071's unconditional
+        // one-delivery-per-sale index still forbids a same-sale second card in
+        // slice A; the successor is the row that carries all five values.
+        const customer = (await sourcePool.query<{ id: string }>(
+          `INSERT INTO customers (organization_id, name, customer_type, status)
+           VALUES ($1, 'Backup Klinik', 'clinic', 'active') RETURNING id`,
+          [org.id],
+        )).rows[0]!;
+        const saleIds: string[] = [];
+        for (const title of ['Backup sale A', 'Backup sale B']) {
+          saleIds.push((await sourcePool.query<{ id: string }>(
+            `INSERT INTO job_cards
+               (organization_id, type, status, title, assigned_to, created_by, customer_id)
+             VALUES ($1, 'SALE', 'NEW', $2, $3, $3, $4) RETURNING id`,
+            [org.id, title, fixtureUser.id, customer.id],
+          )).rows[0]!.id);
+        }
+        const predecessorId = (await sourcePool.query<{ id: string }>(
+          `INSERT INTO job_cards
+             (organization_id, type, status, title, assigned_to, created_by,
+              delivery_source_sale_id, started_at)
+           VALUES ($1, 'PRODUCT_DELIVERY', 'IN_PROGRESS', 'Backup delivery root',
+                   $2, $2, $3, '2026-01-05T07:00:00.000Z')
+           RETURNING id`,
+          [org.id, fixtureUser.id, saleIds[0]!],
+        )).rows[0]!.id;
+        const evidenceDeliveryId = (await sourcePool.query<{ id: string }>(
+          `INSERT INTO job_cards
+             (organization_id, type, status, title, assigned_to, created_by,
+              delivery_source_sale_id, delivery_predecessor_id, started_at,
+              delivery_evidence, delivery_evidence_source,
+              delivery_evidence_occurred_at, delivery_evidence_recorded_at)
+           VALUES ($1, 'PRODUCT_DELIVERY', 'IN_PROGRESS', 'Backup delivery successor',
+                   $2, $2, $3, $4, '2026-01-05T07:00:00.000Z',
+                   'DECLARED', 'ITEM_DELIVERED',
+                   '2026-01-05T08:00:00.000Z', '2026-01-06T08:00:00.000Z')
+           RETURNING id`,
+          [org.id, fixtureUser.id, saleIds[1]!, predecessorId],
+        )).rows[0]!.id;
 
         const env = {
           ...process.env,
@@ -193,7 +236,7 @@ describe.skipIf(!databaseUrl)('PostgreSQL backup and restore acceptance', () => 
           const versions = await targetPool.query<{ version: string }>(
             'SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1',
           );
-          expect(versions.rows[0]?.version).toBe('077_change_request_acknowledged_only');
+          expect(versions.rows[0]?.version).toBe('078_sale_delivery_attempt_foundation');
           const users = await targetPool.query<{ count: string }>(
             'SELECT COUNT(*)::text AS count FROM users',
           );
@@ -202,6 +245,27 @@ describe.skipIf(!databaseUrl)('PostgreSQL backup and restore acceptance', () => 
             `SELECT COUNT(*)::text AS count FROM organizations WHERE name='Backup Fixture Org'`,
           );
           expect(Number(orgs.rows[0]?.count)).toBe(1);
+          // SALE-003.1A (078): the restored row keeps the exact marker values
+          // and the predecessor link the dump carried.
+          const evidence = (await targetPool.query<{
+            delivery_predecessor_id: string | null;
+            delivery_evidence: string | null;
+            delivery_evidence_source: string | null;
+            delivery_evidence_occurred_at: Date | null;
+            delivery_evidence_recorded_at: Date | null;
+          }>(
+            `SELECT delivery_predecessor_id, delivery_evidence, delivery_evidence_source,
+                    delivery_evidence_occurred_at, delivery_evidence_recorded_at
+               FROM job_cards WHERE id = $1`,
+            [evidenceDeliveryId],
+          )).rows[0]!;
+          expect(evidence).toEqual({
+            delivery_predecessor_id: predecessorId,
+            delivery_evidence: 'DECLARED',
+            delivery_evidence_source: 'ITEM_DELIVERED',
+            delivery_evidence_occurred_at: new Date('2026-01-05T08:00:00.000Z'),
+            delivery_evidence_recorded_at: new Date('2026-01-06T08:00:00.000Z'),
+          });
         } finally {
           await targetPool.end();
         }
