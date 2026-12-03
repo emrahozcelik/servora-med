@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import vm from 'node:vm';
 
 import { stagePlatformDbAccessHost } from '../recovery-tools/stage-platform-db-access-host.mjs';
 
@@ -86,5 +87,50 @@ test('zero migration delta never restarts the previous release without a fresh r
     assert.equal(execute('yes', 'yes').trim(), 'START_ALLOWED');
     writeFileSync(path.join(old, 'server/dist/db/platform-db-access.version'), 'unrecognized\n');
     assert.equal(execute('yes', 'yes').trim(), 'FENCED');
+  } finally { rmSync(parent, { recursive: true, force: true }); }
+});
+
+test('R4 checks the old runtime or the marked target before permitting a start', () => {
+  const parent = mkdtempSync(path.join(tmpdir(), 'platform-r4-gates-'));
+  try {
+    const output = stagePlatformDbAccessHost(path.join(parent, 'candidate'));
+    const controller = readFileSync(path.join(output, 'ops/scripts/deployment-controller.mjs'), 'utf8');
+    const recover = controller.slice(controller.indexOf('export async function recoverAttempt('));
+    assert.match(recover, /runTargetSchemaCheck\(context\);\s*await check\(\);\s*record\('START_INTENT'\)/);
+    assert.match(controller, /alignAttemptPointer\(attemptId,'old'\);\s*runTargetSchemaCheck\(context,'old'\);\s*await check\(\);\s*try \{\s*grantStartPermit/);
+
+    const candidate = 'a'.repeat(40);
+    const old = 'b'.repeat(40);
+    const markers = new Map([[candidate, 'servora-platform-db-access-v2\n']]);
+    const markerFor = (file) => markers.get(file.split('/')[4]);
+    const calls = [];
+    let drift = true;
+    const sandbox = {
+      existsSync: (file) => markerFor(file) !== undefined,
+      readFileSync: (file) => markerFor(file),
+      COMMAND_ENV: { PATH: '/usr/bin' },
+      ENV_FILE: '/fixture/runtime.env',
+      execFileSync: (command, args) => {
+        assert.equal(command, '/usr/bin/sudo');
+        calls.push(args);
+        if (drift && args.includes('verify-legacy-rollback')) throw new Error('fixture ACL drift');
+      },
+    };
+    const start = controller.indexOf('export function runTargetSchemaCheck(');
+    const end = controller.indexOf('/** DB056 recovery', start);
+    assert.ok(start >= 0 && end > start);
+    vm.runInNewContext(controller.slice(start, end).replace('export function ', 'function '), sandbox);
+    const context = { approval: { releaseSha: candidate, oldReleaseSha: old } };
+    assert.throws(() => sandbox.runTargetSchemaCheck(context, 'old'), /RECOVERY_SCHEMA_CHECK_FAILED/);
+    assert.equal(calls.length, 1);
+    assert.ok(calls[0].includes('verify-legacy-rollback'));
+    drift = false;
+    sandbox.runTargetSchemaCheck(context, 'old');
+    assert.ok(calls.at(-1).at(-1).includes('/'+old+'/'));
+    sandbox.runTargetSchemaCheck(context);
+    assert.ok(calls.at(-1).includes('SERVORA_REQUIRE_PLATFORM_ACCESS=1'));
+    assert.ok(calls.at(-1).at(-1).includes('/'+candidate+'/'));
+    markers.set(old, 'unrecognized\n');
+    assert.throws(() => sandbox.runTargetSchemaCheck(context, 'old'), /RECOVERY_SCHEMA_CHECK_FAILED/);
   } finally { rmSync(parent, { recursive: true, force: true }); }
 });
