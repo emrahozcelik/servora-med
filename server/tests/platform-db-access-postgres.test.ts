@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { setTimeout as pause } from 'node:timers/promises';
 
 import { Client, Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -32,6 +33,7 @@ const legacy = `plat_legacy_${suffix}`;
 const sibling = `plat_sibling_${suffix}`;
 const restored = `plat_restored_${suffix}`;
 const rejected = `plat_rejected_${suffix}`;
+const interrupted = `plat_interrupted_${suffix}`;
 
 function url(database: string, login?: string) {
   const value = new URL(adminUrl!);
@@ -75,7 +77,7 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
   afterAll(async () => {
     if (cluster) {
       try {
-        for (const database of [clean, legacy, sibling, restored, rejected]) {
+        for (const database of [clean, legacy, sibling, restored, rejected, interrupted]) {
           await cluster.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
         }
         await cluster.query(`DROP ROLE IF EXISTS ${restoreRole}, ${roles.runtime}, ${roles.migrator}, ${roles.owner}`);
@@ -161,6 +163,42 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     });
     await onDatabase(legacy, roles.runtime, (client) => verifyPlatformAccess(client, legacy, roles));
   }, 60_000);
+
+  it('rolls back and releases the migration lock when the pinned backend disconnects', async () => {
+    await cluster.query(`CREATE DATABASE ${interrupted} OWNER ${roles.owner}`);
+    const catalogDirectory = await mkdtemp(path.join(root, 'interruption-'));
+    const migration = path.join(catalogDirectory, '001_interrupt.sql');
+    await writeFile(migration, 'CREATE TABLE interruption_probe(id integer); SELECT pg_sleep(20);');
+    const pool = new Pool({ connectionString: url(interrupted, roles.migrator), application_name: interrupted, max: 1 });
+    const store = new PostgresMigrationStore(pool, {
+      database: interrupted, login: roles.migrator, owner: roles.owner,
+      target: await onDatabase(interrupted, undefined, platformDatabaseIdentity),
+    });
+    try {
+      const attempt = runMigrations({ migrationsDirectory: catalogDirectory, store, requireOrderedPrefix: true })
+        .then(() => 'applied', () => 'disconnected');
+      let pid: number | undefined;
+      for (let retry = 0; retry < 60 && pid === undefined; retry++) {
+        const active = await cluster.query<{ pid: number }>(
+          "SELECT pid FROM pg_stat_activity WHERE datname=$1 AND application_name=$1 AND wait_event='PgSleep'", [interrupted],
+        );
+        pid = active.rows[0]?.pid;
+        if (pid === undefined) await pause(100);
+      }
+      expect(pid).toBeDefined();
+      await cluster.query('SELECT pg_terminate_backend($1)', [pid]);
+      await expect(attempt).resolves.toBe('disconnected');
+      await onDatabase(interrupted, undefined, async (client) => {
+        await expect(client.query("SELECT to_regclass('interruption_probe') AS probe, (SELECT count(*)::int FROM schema_migrations) AS ledger"))
+          .resolves.toMatchObject({ rows: [{ probe: null, ledger: 0 }] });
+      });
+      await writeFile(migration, 'CREATE TABLE interruption_probe(id integer);');
+      await expect(runMigrations({ migrationsDirectory: catalogDirectory, store, requireOrderedPrefix: true }))
+        .resolves.toEqual({ appliedVersions: ['001_interrupt'] });
+    } finally {
+      await pool.end();
+    }
+  }, 35_000);
 
   it('seals a real BR7 restore before READY and rejects a missing or broken ACL contract', async () => {
     const catalog = await loadMigrationCatalog(migrations);

@@ -9,6 +9,8 @@ type QueryResultLike = {
 type MigrationConnection = {
   query(sql: string, values?: unknown[]): Promise<QueryResultLike>;
   release(destroy?: boolean): void;
+  on?(event: 'error', listener: (error: Error) => void): unknown;
+  off?(event: 'error', listener: (error: Error) => void): unknown;
 };
 
 type MigrationIdentity = { database: string; login: string; owner: string; target: string };
@@ -54,25 +56,33 @@ export class PostgresMigrationStore {
   ) {}
 
   async applyMigration(version: string, sql: string) {
-    const client = await this.pool.connect();
-    try {
-      if (this.identity) await this.assumeOwner(client, this.identity);
-      await new PostgresMigrationSession(client).applyMigration(version, sql);
-    } finally {
-      client.release(true);
-    }
+    return this.withConnection((client) => new PostgresMigrationSession(client).applyMigration(version, sql));
   }
 
   async withMigrationLock<T>(fn: (store: MigrationStore) => Promise<T>): Promise<T> {
+    return this.withConnection(async (client) => {
+      await client.query('SELECT pg_advisory_lock($1)', [MIGRATION_ADVISORY_LOCK_KEY]);
+      return fn(new PostgresMigrationSession(client));
+    });
+  }
+
+  private async withConnection<T>(work: (client: MigrationConnection) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
+    let connectionError: Error | undefined;
+    const onError = (error: Error) => { connectionError = error; };
+    // pg removes the pool's idle error listener while the client is checked
+    // out. Handle disconnects even when no SQL statement is in flight.
+    client.on?.('error', onError);
     try {
       if (this.identity) await this.assumeOwner(client, this.identity);
-      await client.query('SELECT pg_advisory_lock($1)', [MIGRATION_ADVISORY_LOCK_KEY]);
-      return await fn(new PostgresMigrationSession(client));
+      const result = await work(client);
+      if (connectionError) throw connectionError;
+      return result;
     } finally {
       // Closing the physical connection releases the lock and never returns an
       // elevated or potentially broken session to the pool.
       client.release(true);
+      client.off?.('error', onError);
     }
   }
 

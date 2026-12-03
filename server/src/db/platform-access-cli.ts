@@ -23,6 +23,9 @@ async function main() {
   }
   if (!runtimeConnection) adminUrl.pathname = action === 'configure' || action === 'inspect' ? `/${database}` : '/postgres';
   const client = new Client({ connectionString: adminUrl.toString(), connectionTimeoutMillis: 5_000 });
+  // SQL promises already reject on disconnect. Keep the accompanying
+  // connection event from escaping the CLI's redacted error handler.
+  client.on('error', () => undefined);
   try {
     await client.connect();
     if (action === 'bootstrap' || action === 'provision') {

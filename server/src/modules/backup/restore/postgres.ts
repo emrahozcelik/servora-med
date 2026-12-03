@@ -300,6 +300,8 @@ export async function sealRestoredPlatformAccess(
   });
   try {
     const client = await pool.connect();
+    // The pool only listens for errors on idle clients.
+    client.on('error', () => undefined);
     try {
       await configurePlatformAccess(client, {
         database: target.targetDatabase,
@@ -308,7 +310,7 @@ export async function sealRestoredPlatformAccess(
         expectedVersions: catalog.entries.map(({ version }) => version),
       });
     } finally {
-      client.release();
+      client.release(true);
     }
   } catch {
     throw new RestorePostgresError('restored platform ACL validation failed', 'RESTORE_INTEGRITY_FAILED');
