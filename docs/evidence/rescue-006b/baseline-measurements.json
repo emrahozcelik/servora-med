@@ -1,0 +1,499 @@
+{
+  "sha": "bf62b835c6154182262f0cedec034133f6ab10df",
+  "tree": "6902d88be837d1345bae4450a0a368b2e625063f",
+  "status": "",
+  "baseline": true,
+  "locale": "tr-TR",
+  "timeZone": "Europe/Istanbul",
+  "clock": "2026-12-02T09:00:00.000Z",
+  "runner": "Playwright Chromium 140.0.7339.186, production Vite preview",
+  "mocks": [
+    "auth",
+    "notifications",
+    "web-push status",
+    "EventSource",
+    "JOB-016/C1/C3",
+    "JOB-018"
+  ],
+  "limits": [
+    "Automated Chromium rendered evidence, existing install prompt dismissed on both trees",
+    "200% root font-size simulation",
+    "400% equivalent 320×225 CSS viewport with DPR 4"
+  ],
+  "checks": [
+    {
+      "name": "center-small-mobile",
+      "setting": {
+        "name": "small-mobile",
+        "width": 320,
+        "height": 800
+      },
+      "layout": {
+        "width": 320,
+        "documentWidth": 320,
+        "rootTextSize": "16px",
+        "bodyTextSize": "16px",
+        "reducedMotion": false,
+        "titleOverflow": false,
+        "controls": [
+          {
+            "width": 44,
+            "height": 44,
+            "label": "İşler'e dön"
+          },
+          {
+            "width": 157.71875,
+            "height": 44,
+            "label": "Müdahale gerekenler"
+          },
+          {
+            "width": 132.703125,
+            "height": 44,
+            "label": "Yanıt beklenenler"
+          },
+          {
+            "width": 61.84375,
+            "height": 44,
+            "label": "Geçmiş"
+          },
+          {
+            "width": 86.671875,
+            "height": 44,
+            "label": "Tümü · 1"
+          },
+          {
+            "width": 141.765625,
+            "height": 44,
+            "label": "Randevu riski · 1"
+          },
+          {
+            "width": 169.859375,
+            "height": 44,
+            "label": "Personel talepleri · 1"
+          },
+          {
+            "width": 104.1875,
+            "height": 44,
+            "label": "Teklifler · 0"
+          },
+          {
+            "width": 196.796875,
+            "height": 44,
+            "label": "Kabul edilmemiş işler · 0"
+          },
+          {
+            "width": 95.296875,
+            "height": 47.75,
+            "label": "İşi incele: Klinik değerlendirme ziyareti"
+          }
+        ]
+      }
+    },
+    {
+      "name": "center-standard-phone",
+      "setting": {
+        "name": "standard-phone",
+        "width": 390,
+        "height": 844
+      },
+      "layout": {
+        "width": 390,
+        "documentWidth": 390,
+        "rootTextSize": "16px",
+        "bodyTextSize": "16px",
+        "reducedMotion": false,
+        "titleOverflow": false,
+        "controls": [
+          {
+            "width": 44,
+            "height": 44,
+            "label": "İşler'e dön"
+          },
+          {
+            "width": 157.71875,
+            "height": 44,
+            "label": "Müdahale gerekenler"
+          },
+          {
+            "width": 132.703125,
+            "height": 44,
+            "label": "Yanıt beklenenler"
+          },
+          {
+            "width": 61.84375,
+            "height": 44,
+            "label": "Geçmiş"
+          },
+          {
+            "width": 86.671875,
+            "height": 44,
+            "label": "Tümü · 1"
+          },
+          {
+            "width": 141.765625,
+            "height": 44,
+            "label": "Randevu riski · 1"
+          },
+          {
+            "width": 169.859375,
+            "height": 44,
+            "label": "Personel talepleri · 1"
+          },
+          {
+            "width": 104.1875,
+            "height": 44,
+            "label": "Teklifler · 0"
+          },
+          {
+            "width": 196.796875,
+            "height": 44,
+            "label": "Kabul edilmemiş işler · 0"
+          },
+          {
+            "width": 95.296875,
+            "height": 47.75,
+            "label": "İşi incele: Klinik değerlendirme ziyareti"
+          }
+        ]
+      }
+    },
+    {
+      "name": "center-tablet",
+      "setting": {
+        "name": "tablet",
+        "width": 768,
+        "height": 1024
+      },
+      "layout": {
+        "width": 768,
+        "documentWidth": 768,
+        "rootTextSize": "16px",
+        "bodyTextSize": "16px",
+        "reducedMotion": false,
+        "titleOverflow": false,
+        "controls": [
+          {
+            "width": 44,
+            "height": 44,
+            "label": "İşler'e dön"
+          },
+          {
+            "width": 157.71875,
+            "height": 44,
+            "label": "Müdahale gerekenler"
+          },
+          {
+            "width": 132.703125,
+            "height": 44,
+            "label": "Yanıt beklenenler"
+          },
+          {
+            "width": 61.84375,
+            "height": 44,
+            "label": "Geçmiş"
+          },
+          {
+            "width": 86.671875,
+            "height": 44,
+            "label": "Tümü · 1"
+          },
+          {
+            "width": 141.765625,
+            "height": 44,
+            "label": "Randevu riski · 1"
+          },
+          {
+            "width": 169.859375,
+            "height": 44,
+            "label": "Personel talepleri · 1"
+          },
+          {
+            "width": 104.1875,
+            "height": 44,
+            "label": "Teklifler · 0"
+          },
+          {
+            "width": 196.796875,
+            "height": 44,
+            "label": "Kabul edilmemiş işler · 0"
+          },
+          {
+            "width": 95.296875,
+            "height": 47.75,
+            "label": "İşi incele: Klinik değerlendirme ziyareti"
+          }
+        ]
+      }
+    },
+    {
+      "name": "center-desktop",
+      "setting": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 900
+      },
+      "layout": {
+        "width": 1440,
+        "documentWidth": 1440,
+        "rootTextSize": "16px",
+        "bodyTextSize": "16px",
+        "reducedMotion": false,
+        "titleOverflow": false,
+        "controls": [
+          {
+            "width": 157.71875,
+            "height": 44,
+            "label": "Müdahale gerekenler"
+          },
+          {
+            "width": 132.703125,
+            "height": 44,
+            "label": "Yanıt beklenenler"
+          },
+          {
+            "width": 61.84375,
+            "height": 44,
+            "label": "Geçmiş"
+          },
+          {
+            "width": 86.671875,
+            "height": 44,
+            "label": "Tümü · 1"
+          },
+          {
+            "width": 141.765625,
+            "height": 44,
+            "label": "Randevu riski · 1"
+          },
+          {
+            "width": 169.859375,
+            "height": 44,
+            "label": "Personel talepleri · 1"
+          },
+          {
+            "width": 104.1875,
+            "height": 44,
+            "label": "Teklifler · 0"
+          },
+          {
+            "width": 196.796875,
+            "height": 44,
+            "label": "Kabul edilmemiş işler · 0"
+          },
+          {
+            "width": 95.296875,
+            "height": 47.75,
+            "label": "İşi incele: Klinik değerlendirme ziyareti"
+          }
+        ]
+      }
+    },
+    {
+      "name": "center-text-200",
+      "setting": {
+        "name": "text-200",
+        "width": 390,
+        "height": 844,
+        "textScale": 200
+      },
+      "layout": {
+        "width": 390,
+        "documentWidth": 390,
+        "rootTextSize": "32px",
+        "bodyTextSize": "32px",
+        "reducedMotion": false,
+        "titleOverflow": false,
+        "controls": [
+          {
+            "width": 88,
+            "height": 88,
+            "label": "İşler'e dön"
+          },
+          {
+            "width": 315.421875,
+            "height": 79.78125,
+            "label": "Müdahale gerekenler"
+          },
+          {
+            "width": 265.390625,
+            "height": 79.78125,
+            "label": "Yanıt beklenenler"
+          },
+          {
+            "width": 123.6875,
+            "height": 79.78125,
+            "label": "Geçmiş"
+          },
+          {
+            "width": 171.328125,
+            "height": 72.375,
+            "label": "Tümü · 1"
+          },
+          {
+            "width": 281.53125,
+            "height": 72.375,
+            "label": "Randevu riski · 1"
+          },
+          {
+            "width": 326,
+            "height": 113.96875,
+            "label": "Personel talepleri · 1"
+          },
+          {
+            "width": 206.34375,
+            "height": 72.375,
+            "label": "Teklifler · 0"
+          },
+          {
+            "width": 326,
+            "height": 113.96875,
+            "label": "Kabul edilmemiş işler · 0"
+          },
+          {
+            "width": 188.578125,
+            "height": 93.5,
+            "label": "İşi incele: Klinik değerlendirme ziyareti"
+          }
+        ]
+      }
+    },
+    {
+      "name": "center-reflow-400-equivalent",
+      "setting": {
+        "name": "reflow-400-equivalent",
+        "width": 320,
+        "height": 225,
+        "dpr": 4
+      },
+      "layout": {
+        "width": 320,
+        "documentWidth": 320,
+        "rootTextSize": "16px",
+        "bodyTextSize": "16px",
+        "reducedMotion": false,
+        "titleOverflow": false,
+        "controls": [
+          {
+            "width": 44,
+            "height": 44,
+            "label": "İşler'e dön"
+          },
+          {
+            "width": 157.71875,
+            "height": 44,
+            "label": "Müdahale gerekenler"
+          },
+          {
+            "width": 132.703125,
+            "height": 44,
+            "label": "Yanıt beklenenler"
+          },
+          {
+            "width": 61.84375,
+            "height": 44,
+            "label": "Geçmiş"
+          },
+          {
+            "width": 86.671875,
+            "height": 44,
+            "label": "Tümü · 1"
+          },
+          {
+            "width": 141.765625,
+            "height": 44,
+            "label": "Randevu riski · 1"
+          },
+          {
+            "width": 169.859375,
+            "height": 44,
+            "label": "Personel talepleri · 1"
+          },
+          {
+            "width": 104.1875,
+            "height": 44,
+            "label": "Teklifler · 0"
+          },
+          {
+            "width": 196.796875,
+            "height": 44,
+            "label": "Kabul edilmemiş işler · 0"
+          },
+          {
+            "width": 95.296875,
+            "height": 47.75,
+            "label": "İşi incele: Klinik değerlendirme ziyareti"
+          }
+        ]
+      }
+    },
+    {
+      "name": "center-reduced-motion",
+      "setting": {
+        "name": "reduced-motion",
+        "width": 390,
+        "height": 844,
+        "motion": "reduce"
+      },
+      "layout": {
+        "width": 390,
+        "documentWidth": 390,
+        "rootTextSize": "16px",
+        "bodyTextSize": "16px",
+        "reducedMotion": true,
+        "titleOverflow": false,
+        "controls": [
+          {
+            "width": 44,
+            "height": 44,
+            "label": "İşler'e dön"
+          },
+          {
+            "width": 157.71875,
+            "height": 44,
+            "label": "Müdahale gerekenler"
+          },
+          {
+            "width": 132.703125,
+            "height": 44,
+            "label": "Yanıt beklenenler"
+          },
+          {
+            "width": 61.84375,
+            "height": 44,
+            "label": "Geçmiş"
+          },
+          {
+            "width": 86.671875,
+            "height": 44,
+            "label": "Tümü · 1"
+          },
+          {
+            "width": 141.765625,
+            "height": 44,
+            "label": "Randevu riski · 1"
+          },
+          {
+            "width": 169.859375,
+            "height": 44,
+            "label": "Personel talepleri · 1"
+          },
+          {
+            "width": 104.1875,
+            "height": 44,
+            "label": "Teklifler · 0"
+          },
+          {
+            "width": 196.796875,
+            "height": 44,
+            "label": "Kabul edilmemiş işler · 0"
+          },
+          {
+            "width": 95.296875,
+            "height": 47.75,
+            "label": "İşi incele: Klinik değerlendirme ziyareti"
+          }
+        ]
+      }
+    }
+  ]
+}

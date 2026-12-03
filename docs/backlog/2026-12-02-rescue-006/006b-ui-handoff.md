@@ -27,3 +27,10 @@ first page with the current date range, data scope and metric. Present the
 new summary and page together. Keep the evaluation time visible. A change
 such as an acceptance followed by a release can require this restart even
 within the 15-minute cursor lifetime.
+
+## Rendered acceptance record
+
+The [006/B evidence](../../evidence/rescue-006b/README.md) records the
+AppShell matrix, shared scope and date navigation, cursor restart, and the
+canonical job return. Hosted checks and independent review belong to the
+implementation PR.
