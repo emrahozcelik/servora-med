@@ -10,6 +10,10 @@ import { describe, expect, it } from 'vitest';
 import { PostgresMigrationStore } from '../src/db/index.js';
 import { loadMigrationCatalog } from '../src/db/migration-catalog.js';
 import { runMigrations } from '../src/db/migrate-runner.js';
+import {
+  BUSINESS_DATA_INVARIANTS_SQL,
+  BUSINESS_INVARIANT_KEYS,
+} from '../../ops/scripts/deployment-db-guard.mjs';
 
 /**
  * DEMO-RETIRE slice B migration 080 acceptance.
@@ -501,6 +505,71 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
       expect(await demoColumnsInSchema(pool)).toEqual([]);
       expect(await demoTableNames(pool)).toEqual([]);
       expect(await currentHead(pool)).toBe(MIGRATION_080);
+    });
+  });
+
+  it('keeps the demo_data deployment invariant readable on both schema sides', async () => {
+    await withSchemaAt079(async (pool) => {
+      const { organizationId, adminId } = await insertOrganizationWithAdmin(pool);
+      const datasetId = await insertDemoDataset(pool, organizationId, adminId, 'invariant');
+      const demoStaffId = (await pool.query<{ id: string }>(
+        `INSERT INTO users
+           (organization_id, name, email, password_hash, role, data_class, demo_dataset_id)
+         VALUES ($1, 'Demo Staff', $2, 'test-hash', 'STAFF', 'DEMO', $3)
+         RETURNING id`,
+        [organizationId, `${randomUUID()}@demo080.test`, datasetId],
+      )).rows[0]!.id;
+      const demoCustomerId = (await pool.query<{ id: string }>(
+        `INSERT INTO customers
+           (organization_id, name, customer_type, status, data_class, demo_dataset_id)
+         VALUES ($1, 'Demo Klinik', 'clinic', 'active', 'DEMO', $2)
+         RETURNING id`,
+        [organizationId, datasetId],
+      )).rows[0]!.id;
+      await pool.query(
+        `INSERT INTO products (organization_id, name, sku, data_class, demo_dataset_id)
+         VALUES ($1, 'Demo Product', $2, 'DEMO', $3)`,
+        [organizationId, `DEMO-${randomUUID()}`, datasetId],
+      );
+      await pool.query(
+        `INSERT INTO job_cards
+           (organization_id, type, status, title, customer_id, assigned_to, created_by,
+            data_class, demo_dataset_id)
+         VALUES ($1, 'GENERAL_TASK', 'NEW', 'Demo job', $2, $3, $3, 'DEMO', $4)`,
+        [organizationId, demoCustomerId, demoStaffId, datasetId],
+      );
+
+      const legacy = await pool.query(BUSINESS_DATA_INVARIANTS_SQL);
+      expect(legacy.rows).toHaveLength(1);
+      expect(Object.keys(legacy.rows[0]!).sort()).toEqual([...BUSINESS_INVARIANT_KEYS].sort());
+      expect(legacy.rows[0]).toMatchObject({
+        organizations: '1', admins: '1', staff: '0', customers: '1', products: '1', jobs: '1',
+        // one ACTIVE dataset plus one DEMO user, customer, product and job
+        demo_data: '5',
+      });
+
+      for (const table of ['job_cards', 'products', 'customers']) {
+        await pool.query(`DELETE FROM ${table} WHERE organization_id = $1`, [organizationId]);
+      }
+      // users -> demo_datasets and demo_datasets -> users are both RESTRICT.
+      await pool.query(
+        "DELETE FROM users WHERE organization_id = $1 AND data_class = 'DEMO'",
+        [organizationId],
+      );
+      await pool.query('DELETE FROM demo_datasets WHERE organization_id = $1', [organizationId]);
+      const emptyLegacy = await pool.query(BUSINESS_DATA_INVARIANTS_SQL);
+      expect(emptyLegacy.rows[0]).toMatchObject({ demo_data: '0' });
+
+      expect(await runMigrations({
+        migrationsDirectory,
+        store: new PostgresMigrationStore(pool),
+      })).toEqual({ appliedVersions: [MIGRATION_080] });
+      expect(await demoTableNames(pool)).toEqual([]);
+      const retired = await pool.query(BUSINESS_DATA_INVARIANTS_SQL);
+      expect(retired.rows[0]).toMatchObject({
+        organizations: '1', admins: '1', staff: '0', customers: '0', products: '0', jobs: '0',
+        demo_data: '0',
+      });
     });
   });
 

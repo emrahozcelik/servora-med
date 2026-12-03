@@ -1,7 +1,6 @@
 import type { Pool } from 'pg';
 
 import { AppError } from '../../errors/index.js';
-import { interventionDataScopeSql } from './intervention-data-scope.js';
 import {
   INTERVENTION_DECISION_RESOLUTIONS_SQL,
   interventionEpisodeCte,
@@ -19,7 +18,6 @@ import { interventionQueueMembershipCtes } from './intervention-queue-repository
 import { verifiedRecoveryEvidenceSql } from './intervention-recovery-evidence.js';
 import { interventionTrackingMembershipCtes } from './intervention-tracking-repository.js';
 
-const scope = '$3';
 const evaluatedAt = '$2::timestamptz';
 
 // All of the callers below pass fixed SQL expressions. Every request value is bound separately.
@@ -33,13 +31,12 @@ const ageSummary = `jsonb_build_object(
 )`;
 
 export const INTERVENTION_OPERATIONS_REPORT_SQL = `
-  WITH RECURSIVE ${interventionRangeCtes},
-  ${interventionEpisodeCte({ scope, includeReportAnchors: true })},
+  WITH RECURSIVE ${interventionRangeCtes('$3', '$4')},
+  ${interventionEpisodeCte({ includeReportAnchors: true })},
   report_jobs AS MATERIALIZED (
     SELECT j.id, j.organization_id, j.type, j.status, j.manager_approved_at
       FROM job_cards j
      WHERE j.organization_id = $1::uuid AND j.status <> 'INVALIDATED'
-       AND ${interventionDataScopeSql('j', scope)}
   ), reason_cases AS MATERIALIZED (
     SELECT e.*, CASE WHEN outcome_code IN ('OFFER_DECLINED', 'OFFER_RELEASED') THEN close_reason
                      ELSE request_reason_code END AS reason_code
@@ -52,12 +49,12 @@ export const INTERVENTION_OPERATIONS_REPORT_SQL = `
     SELECT e.* FROM episodes e CROSS JOIN resolved r
      WHERE NOT e.invalidated AND ${inRange('e.source_case_at')}
   ), live_queue AS MATERIALIZED (
-    WITH ${interventionQueueMembershipCtes(scope)}
+    WITH ${interventionQueueMembershipCtes()}
     SELECT id, type, risk_level, offer_case, offer_id, offer_decision_at, request_id,
            requested_at, past_start_case, scheduled_at
       FROM active
   ), live_tracking AS MATERIALIZED (
-    WITH ${interventionTrackingMembershipCtes(scope)}
+    WITH ${interventionTrackingMembershipCtes()}
     SELECT id, job_card_id, type, opened_at, ${seconds('opened_at', evaluatedAt)} AS age_seconds
       FROM members
   ), live_cases AS MATERIALIZED (
@@ -208,7 +205,7 @@ export const INTERVENTION_OPERATIONS_REPORT_SQL = `
              ELSE FALSE END
   ), cancellations AS MATERIALIZED (
     SELECT j.organization_id, j.id, j.type, j.engagement_kind, j.source_job_card_id,
-           j.customer_id, j.data_class, j.demo_dataset_id, j.cancelled_at, j.cancelled_by, j.follow_up_cycle_end_reason
+           j.customer_id, j.cancelled_at, j.cancelled_by, j.follow_up_cycle_end_reason
       FROM job_cards j JOIN report_jobs included ON included.id = j.id AND included.organization_id = j.organization_id
       CROSS JOIN resolved r
      WHERE j.status = 'CANCELLED' AND ${inRange('j.cancelled_at')}
@@ -239,8 +236,7 @@ export const INTERVENTION_OPERATIONS_REPORT_SQL = `
            AND a.metadata ->> 'sourceJobCardId' = c.source_job_card_id::text
            AND j.id <> c.id AND j.type = 'SALES_MEETING' AND j.engagement_kind = 'FOLLOW_UP'
            AND j.customer_id IS NOT DISTINCT FROM c.customer_id
-           AND j.source_job_card_id = c.source_job_card_id AND j.data_class = c.data_class
-           AND j.demo_dataset_id IS NOT DISTINCT FROM c.demo_dataset_id
+           AND j.source_job_card_id = c.source_job_card_id
       ) replacement ON replacement.matching = 1
       JOIN report_jobs valid_replacement ON valid_replacement.id = replacement.id
      WHERE c.continuity ->> 'decision' = 'RESCHEDULE'
@@ -331,38 +327,38 @@ export const INTERVENTION_OPERATIONS_REPORT_SQL = `
     SELECT 'REASONS', source_kind, source_id, job_card_id, job_type, event_at,
            jsonb_build_object('sourceKind', source_kind, 'outcomeCode', outcome_code,
                               'reasonCode', reason_code, 'invalidated', invalidated)
-      FROM reason_cases WHERE $6::text = 'REASONS'
+      FROM reason_cases WHERE $5::text = 'REASONS'
     UNION ALL
     SELECT 'DECISIONS', source_kind, source_id, job_card_id, job_type, source_case_at,
            jsonb_build_object('sourceKind', source_kind, 'decisionAt', ${utc('decision_at')},
              'decisionAction', action, 'seconds', elapsed_seconds,
              'notMeasurable', CASE WHEN decision_id IS NULL THEN 'NO_VERIFIED_DECISION'
                                    WHEN elapsed_seconds IS NULL THEN 'INCONSISTENT_TIME' END)
-      FROM decision_results WHERE $6::text = 'DECISIONS'
+      FROM decision_results WHERE $5::text = 'DECISIONS'
     UNION ALL
     SELECT 'ACCEPTANCE', 'ASSIGNMENT_OFFER', id, job_card_id, job_type, opened_at,
            jsonb_build_object('outcome', outcome, 'released', outcome <> 'UNVERIFIED' AND released)
-      FROM offer_answers WHERE $6::text = 'ACCEPTANCE'
+      FROM offer_answers WHERE $5::text = 'ACCEPTANCE'
     UNION ALL
     SELECT 'ACCEPTANCE', 'PROPOSAL_ACCEPTED', successor_offer_id, job_card_id, job_type, proposal_accepted_at,
            jsonb_build_object('outcome', 'PROPOSAL_ACCEPTED', 'released', released)
-      FROM proposal_answers WHERE $6::text = 'ACCEPTANCE'
+      FROM proposal_answers WHERE $5::text = 'ACCEPTANCE'
     UNION ALL
     SELECT 'REPEAT', 'ASSIGNMENT_OFFER', source_id, job_card_id, job_type, event_at,
            jsonb_build_object('outcome', outcome_code, 'inLiveQueue', in_live_queue)
-      FROM repeat_cases WHERE $6::text = 'REPEAT'
+      FROM repeat_cases WHERE $5::text = 'REPEAT'
     UNION ALL
     SELECT 'WAITING', source_kind, source_id, job_card_id, job_type, since,
            jsonb_build_object('sourceKind', source_kind, 'seconds', age_seconds, 'riskLevel', risk_level)
-      FROM live_cases WHERE $6::text = 'WAITING'
+      FROM live_cases WHERE $5::text = 'WAITING'
     UNION ALL
     SELECT 'TRACKING', 'ASSIGNMENT_OFFER', id, job_card_id, type, opened_at,
            jsonb_build_object('seconds', age_seconds)
-      FROM live_tracking WHERE $6::text = 'TRACKING'
+      FROM live_tracking WHERE $5::text = 'TRACKING'
     UNION ALL
     SELECT 'CONTINUITY', action, source_id, job_card_id, job_type, action_at,
            jsonb_build_object('action', action, 'visitJobId', visit_job_id, 'visitHeld', visit_held)
-      FROM continuity WHERE $6::text = 'CONTINUITY'
+      FROM continuity WHERE $5::text = 'CONTINUITY'
   ), detail_snapshot AS (
     -- Compare the full selected cohort across pages using fixed-length row hashes.
     SELECT count(*)::int AS total,
@@ -376,10 +372,10 @@ export const INTERVENTION_OPERATIONS_REPORT_SQL = `
   ), detail_page AS (
     SELECT *, COALESCE(at, '-infinity'::timestamptz) AS sort_at
       FROM detail
-     WHERE $8::timestamptz IS NULL OR COALESCE(at, '-infinity'::timestamptz) < $8::timestamptz
-       OR (COALESCE(at, '-infinity'::timestamptz) = $8::timestamptz AND (kind, source_id) > ($9::text, $10::uuid))
+     WHERE $7::timestamptz IS NULL OR COALESCE(at, '-infinity'::timestamptz) < $7::timestamptz
+       OR (COALESCE(at, '-infinity'::timestamptz) = $7::timestamptz AND (kind, source_id) > ($8::text, $9::uuid))
      ORDER BY sort_at DESC, kind, source_id
-     LIMIT $7::int
+     LIMIT $6::int
   )
   SELECT jsonb_build_object(
       'fromDate', to_char(r.from_date, 'YYYY-MM-DD'), 'toDate', to_char(r.to_date, 'YYYY-MM-DD'),
@@ -396,7 +392,7 @@ export const INTERVENTION_OPERATIONS_REPORT_SQL = `
 
 export function interventionOperationsReportParameters(input: InterventionOperationsReportQuery) {
   return [
-    input.organizationId, input.evaluatedAt, input.dataScope, input.fromDate, input.toDate,
+    input.organizationId, input.evaluatedAt, input.fromDate, input.toDate,
     input.metric, input.limit, ...(input.after ?? [null, null, null]),
   ];
 }

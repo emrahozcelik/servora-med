@@ -32,7 +32,7 @@ describe('schema-check compatibility classifications', () => {
     const cmp = compareMigrationState(catalog, applied);
     expect(cmp.status).toBe('BEHIND');
     if (cmp.status === 'BEHIND') {
-      expect(cmp.pendingVersions).toContain('079_sale_delivery_attempts_writer');
+      expect(cmp.pendingVersions).toContain('080_demo_data_retirement');
     }
   });
 
@@ -44,7 +44,7 @@ describe('schema-check compatibility classifications', () => {
 
   it('classifies AHEAD for valid future version', async () => {
     const catalog = await loadMigrationCatalog(migrationsDirectory);
-    const applied = [...catalog.entries.map((e) => e.version), '080_future_feature'];
+    const applied = [...catalog.entries.map((e) => e.version), '081_future_feature'];
     const cmp = compareMigrationState(catalog, applied);
     expect(cmp.status).toBe('AHEAD');
   });
@@ -217,7 +217,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('schema-check disposable postgre
       const migrPool = new Pool({ connectionString: dbUrl });
       try {
         await runMigrations({ migrationsDirectory, store: new PostgresMigrationStore(migrPool) });
-        await migrPool.query("INSERT INTO schema_migrations (version) VALUES ('080_future_feature')");
+        await migrPool.query("INSERT INTO schema_migrations (version) VALUES ('081_future_feature')");
       } finally {
         await migrPool.end();
       }
@@ -300,10 +300,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('schema-check disposable postgre
     });
   });
 
-  it('produces dist catalog 79 head 079', async () => {
+  it('produces dist catalog 80 head 080', async () => {
     const distCatalog = await loadMigrationCatalog(fileURLToPath(new URL('../dist/db/migrations', import.meta.url)));
-    expect(distCatalog.count).toBe(79);
-    expect(distCatalog.head?.version).toBe('079_sale_delivery_attempts_writer');
+    expect(distCatalog.count).toBe(80);
+    expect(distCatalog.head?.version).toBe('080_demo_data_retirement');
   });
 
   it('resource cleanup: pool closed after success and failure', async () => {

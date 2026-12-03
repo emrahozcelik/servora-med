@@ -2,7 +2,6 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 import { AppError } from '../../errors/index.js';
 import { isManagementRole } from '../auth/types.js';
-import { parseInterventionDataScope, type InterventionDataScope } from './intervention-data-scope.js';
 import {
   assertInterventionLocalRange,
   INTERVENTION_HISTORY_CURSOR_AGE_MS,
@@ -15,6 +14,7 @@ import type { RecoveryRiskLevel } from './recovery-risk-policy.js';
 import { isoDate, validation } from './validation.js';
 
 const METRICS = ['REASONS', 'DECISIONS', 'ACCEPTANCE', 'REPEAT', 'WAITING', 'TRACKING', 'CONTINUITY'] as const;
+const CURSOR_VERSION = 2;
 type ReportMetric = (typeof METRICS)[number];
 type LiveCaseKind = InterventionHistorySourceKind | 'UNACCEPTED_PAST_START';
 type AcceptanceOutcome = 'ACCEPTED' | 'DECLINED' | 'EXPIRED' | 'OPEN' | 'WITHDRAWN' | 'UNKNOWN';
@@ -89,7 +89,6 @@ type DetailKey = readonly [string, string, string];
 
 export type InterventionOperationsReportQuery = {
   organizationId: string;
-  dataScope: InterventionDataScope;
   evaluatedAt: Date;
   fromDate: string | null;
   toDate: string | null;
@@ -108,12 +107,12 @@ export type InterventionOperationsReportRead = {
 
 type ReportReader = { read(input: InterventionOperationsReportQuery): Promise<InterventionOperationsReportRead> };
 type ReportSelection = {
-  dataScope: InterventionDataScope;
   fromDate: string | null;
   toDate: string | null;
   metric: ReportMetric | null;
 };
 type ReportCursor = {
+  version: number;
   organizationId: string;
   selection: ReportSelection;
   evaluatedAt: string;
@@ -130,7 +129,7 @@ function parseQuery(raw: unknown) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw validation('query');
   const query = raw as Record<string, unknown>;
   for (const [key, value] of Object.entries(query)) {
-    if (!['dataScope', 'fromDate', 'toDate', 'metric', 'limit', 'cursor'].includes(key)
+    if (!['fromDate', 'toDate', 'metric', 'limit', 'cursor'].includes(key)
       || typeof value !== 'string') throw validation(key);
   }
   const fromDate = query.fromDate === undefined ? undefined : isoDate(query.fromDate, 'fromDate');
@@ -150,7 +149,7 @@ function parseQuery(raw: unknown) {
   if (cursor !== undefined && (typeof cursor !== 'string' || cursor.length > 2048 || cursor.length === 0)) {
     throw validation('cursor');
   }
-  return { dataScope: parseInterventionDataScope(query.dataScope), fromDate, toDate, metric, limit, cursor };
+  return { fromDate, toDate, metric, limit, cursor };
 }
 
 export class InterventionOperationsReportService {
@@ -166,12 +165,11 @@ export class InterventionOperationsReportService {
     const now = this.now();
     const signed = cursor === undefined ? null : this.decodeCursor(cursor, actor.organizationId, now);
     const selection: ReportSelection = signed?.selection ?? {
-      dataScope: requested.dataScope ?? 'ALL',
       fromDate: requested.fromDate ?? null,
       toDate: requested.toDate ?? null,
       metric: requested.metric ?? null,
     };
-    for (const field of ['dataScope', 'fromDate', 'toDate', 'metric'] as const) {
+    for (const field of ['fromDate', 'toDate', 'metric'] as const) {
       if (requested[field] !== undefined && requested[field] !== selection[field]) throw validation(field);
     }
     const evaluatedAt = signed ? new Date(signed.evaluatedAt) : now;
@@ -190,11 +188,11 @@ export class InterventionOperationsReportService {
     return {
       evaluatedAt: evaluatedAt.toISOString(),
       range,
-      dataScope: selection.dataScope,
       summary: read.summary,
       detail: selection.metric === null ? null : {
         metric: selection.metric, total: read.detailTotal, items: page.map(row => row.item),
         nextCursor: rows.length > limit && last ? this.encodeCursor({
+          version: CURSOR_VERSION,
           organizationId: actor.organizationId,
           selection: { ...selection, fromDate: range.fromDate, toDate: range.toDate },
           range, evaluatedAt: evaluatedAt.toISOString(),
@@ -222,6 +220,9 @@ export class InterventionOperationsReportService {
       || !timingSafeEqual(signature, this.signature(payload))) throw validation('cursor');
     // Only this service can sign this versioned payload.
     const signed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as ReportCursor;
+    // A version 1 cursor carries the retired scope selection; restart instead
+    // of reinterpreting it.
+    if (!signed || signed.version !== CURSOR_VERSION) throw cursorRestartRequired();
     if (signed.organizationId !== organizationId) throw validation('cursor');
     const age = now.valueOf() - Date.parse(signed.evaluatedAt);
     if (!Number.isFinite(age) || age < 0 || age >= INTERVENTION_HISTORY_CURSOR_AGE_MS) {

@@ -55,6 +55,7 @@ const MIGRATION_076 = '076_assignment_offer_suggested_solution';
 const MIGRATION_077 = '077_change_request_acknowledged_only';
 const MIGRATION_078 = '078_sale_delivery_attempt_foundation';
 const MIGRATION_079 = '079_sale_delivery_attempts_writer';
+const MIGRATION_080 = '080_demo_data_retirement';
 
 const WINDOW_ON = { enabled: true } as const;
 const WINDOW_OFF = { enabled: false } as const;
@@ -979,7 +980,7 @@ describe.skipIf(!databaseUrl)('RESCUE-002 — assignment suggested solution', ()
       });
 
       const upgrade = await runMigrations({ migrationsDirectory: MIGRATIONS_DIRECTORY, store });
-      expect(upgrade.appliedVersions).toEqual([MIGRATION_076, MIGRATION_077, MIGRATION_078, MIGRATION_079]);
+      expect(upgrade.appliedVersions).toEqual([MIGRATION_076, MIGRATION_077, MIGRATION_078, MIGRATION_079, MIGRATION_080]);
 
       const rows = (await readOffers(pool, job.id)).filter((row) => row.state === 'DECLINED');
       expect(rows).toHaveLength(2);

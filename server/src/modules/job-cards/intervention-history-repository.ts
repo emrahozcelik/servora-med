@@ -1,5 +1,4 @@
 import type { Pool } from 'pg';
-import { interventionDataScopeSql } from './intervention-data-scope.js';
 
 import { AppError } from '../../errors/index.js';
 import { INTERVENTION_HISTORY_DEFAULT_RANGE_DAYS } from './intervention-history.js';
@@ -120,13 +119,13 @@ END`;
  * gap to find the first real instant of the date (or the next existing date).
  * Range, cohort and page use the same database snapshot.
  */
-export const interventionRangeCtes = `organization AS (
+export const interventionRangeCtes = (fromDate = '$4', toDate = '$5') => `organization AS (
     SELECT timezone, ($2::timestamptz AT TIME ZONE timezone)::date AS today
       FROM organizations
      WHERE id = $1::uuid
   ), bounds AS (
-    SELECT timezone, COALESCE($4::date, today - ${INTERVENTION_HISTORY_DEFAULT_RANGE_DAYS - 1}) AS from_date,
-           COALESCE($5::date, today) AS to_date
+    SELECT timezone, COALESCE(${fromDate}::date, today - ${INTERVENTION_HISTORY_DEFAULT_RANGE_DAYS - 1}) AS from_date,
+           COALESCE(${toDate}::date, today) AS to_date
       FROM organization
   ), days AS (
     SELECT b.timezone, d.kind, d.local_midnight,
@@ -180,8 +179,7 @@ export const interventionRangeCtes = `organization AS (
       JOIN first_instants hi ON hi.kind = 1
   )`;
 
-export function interventionEpisodeCte({ scope, filter, includeReportAnchors = false }: {
-  scope: string;
+export function interventionEpisodeCte({ filter, includeReportAnchors = false }: {
   filter?: string;
   includeReportAnchors?: boolean;
 }) {
@@ -197,7 +195,7 @@ export function interventionEpisodeCte({ scope, filter, includeReportAnchors = f
     const key = `j.organization_id = ${source}.organization_id AND j.id = ${source}.job_card_id`;
     return includeReportAnchors
       ? `JOIN LATERAL (
-           SELECT j.type, j.status, j.data_class FROM job_cards j WHERE ${key} OFFSET 0
+           SELECT j.type, j.status FROM job_cards j WHERE ${key} OFFSET 0
          ) j ON TRUE`
       : `JOIN job_cards j ON ${key}`;
   };
@@ -241,7 +239,6 @@ export function interventionEpisodeCte({ scope, filter, includeReportAnchors = f
           ${jobJoin('o')}
           CROSS JOIN resolved r
          WHERE o.organization_id = $1::uuid
-           AND ${interventionDataScopeSql('j', scope)}
            ${filter ? `AND ${filter}::text IN ('ALL', 'ASSIGNMENT_OFFER')` : ''}
            AND isfinite(o.opened_at)
            AND isfinite(o.acceptance_due_at)
@@ -261,7 +258,6 @@ export function interventionEpisodeCte({ scope, filter, includeReportAnchors = f
           ${jobJoin('cr')}
           CROSS JOIN resolved r
          WHERE cr.organization_id = $1::uuid
-           AND ${interventionDataScopeSql('j', scope)}
            ${filter ? `AND ${filter}::text IN ('ALL', 'CHANGE_REQUEST')` : ''}
            AND cr.state = 'CLOSED'
            AND isfinite(cr.requested_at)
@@ -308,8 +304,8 @@ export function interventionProposalAssociationCte(episodeSource: string) {
 }
 
 const historySql = `
-  WITH RECURSIVE ${interventionRangeCtes},
-  ${interventionEpisodeCte({ scope: '$10', filter: '$3' })},
+  WITH RECURSIVE ${interventionRangeCtes()},
+  ${interventionEpisodeCte({ filter: '$3' })},
   page AS MATERIALIZED (
     SELECT e.*
       FROM episodes e
@@ -432,7 +428,6 @@ export class PostgresInterventionHistoryReader implements InterventionHistoryRea
       after === null ? null : after[0],
       after === null ? null : after[1],
       after === null ? null : after[2],
-      input.dataScope,
     ]);
     const row = result.rows[0];
     if (!row) throw new AppError('NOT_FOUND', 404, 'Kurum bulunamadı.');
