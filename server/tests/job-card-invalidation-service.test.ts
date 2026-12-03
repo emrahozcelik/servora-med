@@ -85,8 +85,6 @@ function makeRepository() {
     // JOB-010 release 2a: invalidation supersedes an OPEN change request.
     closeOpenChangeRequest: async () => null,
     synchronizeCalendarReminder: async (input: unknown) => { reminders.push(input); },
-    // In-memory fake: no card is a sale-linked delivery.
-    getDeliverySourceSaleId: async () => null,
     appendRealtimeEvent: async (input: unknown) => {
       realtime.push(input);
       return { ...(input as object), id: 1n };

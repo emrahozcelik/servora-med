@@ -38,6 +38,9 @@ async function at057(run: (pool: Pool, store: PostgresMigrationStore) => Promise
     await pool.query(
       'ALTER TABLE job_card_submission_episode_activations ADD COLUMN correction_due_at TIMESTAMPTZ',
     );
+    // SALE-003.1B: the shared realtime insert reads the 071 delivery link to
+    // decide the hidden sale-delivery hint.
+    await pool.query('ALTER TABLE job_cards ADD COLUMN delivery_source_sale_id UUID');
     await run(pool, store);
   } finally {
     await pool.end(); await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
@@ -56,6 +59,7 @@ async function dropFixtureOnlyColumns(pool: Pool) {
     'ALTER TABLE job_card_submission_episode_activations DROP COLUMN correction_due_at',
   );
   await pool.query('ALTER TABLE job_cards DROP COLUMN follow_up_cycle_end_reason');
+  await pool.query('ALTER TABLE job_cards DROP COLUMN delivery_source_sale_id');
 }
 
 async function tableStorage(pool: Pool) {

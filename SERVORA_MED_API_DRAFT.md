@@ -1117,12 +1117,15 @@ versions, chain and evidence class come from one view. The statement itself read
 - More than 20 linked attempts returns `409 DELIVERY_CHAIN_LIMIT`, a technical read bound,
   not a product rule and not reconciliation.
 - Realtime: an event on a linked delivery card also invalidates `job-detail:<saleId>`. The
-  link is resolved at replay against current access: management and a STAFF viewer already
-  in the event's audience get the extra key; the current STAFF sale owner who is not in that
-  audience gets a sale-only `job.updated` signal (sale id, that one key, no actor, no
-  delivery identity); a delivery assignee who does not own the sale gets no sale key. A
-  stored, never-delivered hint key lets the live stream wake the sale owner through the
-  existing current-access probe. The sale page re-reads this endpoint whenever it commits a
+  link is resolved at replay against current access: management and the delivery assignee
+  get the full event (management also the sale key); the current STAFF sale owner who does
+  not carry the delivery gets a sale-only `job.updated` signal (sale id, that one key, no
+  actor, no delivery identity) even when the stored audience names them (SALE-002 §5.5),
+  unless they are a participant of that very delivery handover; a delivery assignee who does
+  not own the sale gets no sale key. Every job-card event of a linked delivery, from any
+  producer including staff offboarding, stores a never-delivered hint key at insert time, so
+  the live stream wakes the sale owner through the existing current-access probe.
+  Offboarding publishes its job-card events after commit like every other producer. The sale page re-reads this endpoint whenever it commits a
   canonical job detail (realtime, reconnect, reload).
 
 ### Database note: SALE without START (SALE-002 R9, migration `072`)

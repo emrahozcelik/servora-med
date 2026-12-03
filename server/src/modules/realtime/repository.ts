@@ -88,6 +88,36 @@ const VISIBLE_AUDIENCE = `($2 = ANY(audience_roles) OR $3 = ANY(audience_user_id
   OR origin_scope.related_sale_id IS NOT NULL
   OR delivery_scope.delivery_sale_id IS NOT NULL)`;
 
+/**
+ * SALE-003.1B P2-01b: the single insert-time producer of the hidden
+ * 'sale-delivery-context' wake-up hint. Any job-card event whose entity is a
+ * PRODUCT_DELIVERY linked to a SALE in the same organization stores exactly one
+ * bare, identity-free hint, so a connected sale owner is woken live no matter
+ * which producer wrote the event. The hint is never presented: `mapEvent`
+ * drops it for every viewer, and replay resolves the sale under current access.
+ *
+ * `keysExpr` must be a `text[]` SQL expression; the caller supplies the
+ * organization and entity placeholders of its own statement.
+ */
+export function saleDeliveryContextHintSql(
+  keysExpr: string,
+  organizationParam: string,
+  entityIdParam: string,
+): string {
+  return `CASE WHEN EXISTS (
+      SELECT 1 FROM job_cards delivery
+        JOIN job_cards sale
+          ON sale.organization_id=delivery.organization_id
+         AND sale.id=delivery.delivery_source_sale_id
+         AND sale.type='SALE'
+      WHERE delivery.organization_id=${organizationParam}
+        AND delivery.id=${entityIdParam}::uuid
+        AND delivery.type='PRODUCT_DELIVERY')
+    THEN array_remove(${keysExpr}, '${SALE_DELIVERY_CONTEXT_HINT}')
+      || ARRAY['${SALE_DELIVERY_CONTEXT_HINT}']::text[]
+    ELSE array_remove(${keysExpr}, '${SALE_DELIVERY_CONTEXT_HINT}') END`;
+}
+
 function mapEvent(row: EventRow, viewer?: RealtimeViewer): RealtimeEventRecord {
   // Handover participants (persisted assignment audience) always see the
   // source assignment itself, even when they still own historical sales:
@@ -102,17 +132,17 @@ function mapEvent(row: EventRow, viewer?: RealtimeViewer): RealtimeEventRecord {
   const sourceOnly = viewer?.role === 'STAFF' && row.sale_assignee_id != null && row.sale_assignee_id !== viewer.userId;
   const revokedSale = sourceOnly && row.source_assignee_id !== viewer.userId;
   const restrictedSource = viewer?.role === 'STAFF' && row.sale_source_id != null && row.source_assignee_id !== viewer.userId;
-  // P2-01: the delivery's sale, resolved at replay for this viewer. A STAFF
-  // viewer who is neither the current delivery assignee nor in the stored
-  // audience only owns the sale now, so the event is rewritten to a sale-only
-  // signal below and never carries the delivery id, its assignee or any other
-  // delivery key.
+  // P2-01a: the delivery's sale, resolved at replay for this viewer. A STAFF
+  // viewer who now owns the sale but does not carry the delivery itself always
+  // gets the sale-only rewrite, whatever the stored audience says: being in
+  // that audience (SALE-002 §5.5 names the sale owner on the delivery's
+  // JOB_CREATED event) is not a licence to see the delivery's identity. The one
+  // exception is a handover participant — the persisted assignment audience of
+  // that very handover names the before/after assignee — because they owned
+  // that card and their workspace keys must still refresh.
   const deliverySaleId = row.delivery_sale_id ?? null;
-  const inStoredAudience = viewer != null
-    && ((row.audience_roles as readonly string[]).includes(viewer.role)
-      || row.audience_user_ids.includes(viewer.userId));
   const deliverySaleOnly = viewer?.role === 'STAFF' && deliverySaleId !== null
-    && row.delivery_assignee_id !== viewer.userId && !inStoredAudience;
+    && row.delivery_assignee_id !== viewer.userId && !handoverParticipant;
   // The two bare hints are wake-up plumbing, never client content: the
   // per-viewer replay probe decides what a viewer may actually see, so both
   // keys are dropped from every presented record.
@@ -173,11 +203,16 @@ implements RealtimeEventTransaction {
     const keysParam = '$' + (hasMsg ? '10' : '9');
     // Internal wake-up hint, never a second event. Avoid waking unrelated
     // subscribers for visits which have no sale history.
-    const resourceKeys = input.resourceKeys.includes('sale-origin-context')
+    const baseKeys = input.resourceKeys.includes('sale-origin-context')
       ? `CASE WHEN EXISTS (SELECT 1 FROM job_cards sale WHERE sale.organization_id=$1
           AND sale.sale_source_visit_id=$${hasMsg ? '6' : '5'} AND sale.type='SALE')
           THEN ${keysParam}::text[] ELSE array_remove(${keysParam}::text[], 'sale-origin-context') END`
-      : keysParam;
+      : `${keysParam}::text[]`;
+    // P2-01b: the linked-delivery hint is derived from the stored card at insert
+    // time, so every producer gets it without repeating the rule.
+    const resourceKeys = input.entityType === 'job-card'
+      ? saleDeliveryContextHintSql(baseKeys, '$1', hasMsg ? '$6' : '$5')
+      : baseKeys;
     const result = await this.client.query<EventRow>(
       `INSERT INTO realtime_events
         (organization_id, source_activity_id${hasMsg ? ', messaging_activity_id' : ''}, event_type, entity_type,

@@ -113,8 +113,6 @@ class CrudMemoryRepository implements JobCardRepository {
     const tx: JobCardTransaction = {
       getJob: async () => null,
       getJobForUpdate: async () => null,
-      // In-memory fake: no card is a sale-linked delivery.
-      getDeliverySourceSaleId: async () => null,
       getJobDetail: async (org, id) => {
         const job = this.jobs.find((item) => item.organizationId === org && item.id === id);
         return job ? this.detail(job) : null;
@@ -236,8 +234,6 @@ class CrudMemoryRepository implements JobCardRepository {
     const tx: JobCardTransaction = {
       getJob: async (org, id) => this.jobs.find((job) => job.organizationId === org && job.id === id) ?? null,
       getJobForUpdate: async (org, id) => this.jobs.find((job) => job.organizationId === org && job.id === id) ?? null,
-      // In-memory fake: no card is a sale-linked delivery.
-      getDeliverySourceSaleId: async () => null,
       getJobDetail: async (org, id) => {
         const job = this.jobs.find((item) => item.organizationId === org && item.id === id);
         return job ? this.detail(job) : null;

@@ -356,8 +356,6 @@ describe('JOB-012 Staff answer validation', () => {
       transitionWithVersion: async () => job({ version: 4 }),
       closeAssignmentOffer: vi.fn(async () => true),
       appendActivity: vi.fn(async () => ({ id: 'activity-1', createdAt: NOW })),
-      // In-memory fake: no card is a sale-linked delivery.
-      getDeliverySourceSaleId: async () => null,
       appendRealtimeEvent: vi.fn(async () => ({ id: 'event-1' })),
       appendNotifications: vi.fn(async () => []),
       listActiveManagementRecipients: vi.fn(async () => []),
@@ -572,8 +570,6 @@ describe('JOB-012 accept-proposal command', () => {
         closeText: null,
         proposedScheduledAt: null,
       })),
-      // In-memory fake: no card is a sale-linked delivery.
-      getDeliverySourceSaleId: async () => null,
       appendRealtimeEvent: vi.fn(async () => ({ id: 'event-1' })),
       appendNotifications: vi.fn(async () => []),
       ...overrides,

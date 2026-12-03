@@ -41,8 +41,10 @@ export type RealtimeAudience = Readonly<{
 }>;
 
 /**
- * SALE-003.1B P2-01 live path. A `PRODUCT_DELIVERY` card's event carries this
- * bare, identity-free key when the card is linked to a sale, so a connected
+ * SALE-003.1B P2-01 live path. Every job-card event whose entity is a
+ * `PRODUCT_DELIVERY` linked to a sale stores this bare, identity-free key; it
+ * is derived at insert time by `saleDeliveryContextHintSql` (realtime
+ * repository `append` and the offboarding raw inserts), so a connected
  * sale owner's stream runs the same current-access replay probe the sibling
  * 'sale-origin-context' hint uses. It is stored on the event and is never
  * presented to a client: `mapEvent` filters it out for every viewer, exactly

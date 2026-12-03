@@ -14,6 +14,7 @@ import { staticModuleStateReader } from '../src/modules/installation-modules/sta
 import { MessagingService } from '../src/modules/messaging/service.js';
 import { messagingRoutes } from '../src/modules/messaging/routes.js';
 import type { SafeUser } from '../src/modules/auth/types.js';
+import { addRealtimeDeliveryLinkColumn } from './support/realtime-delivery-link-column.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 
@@ -78,6 +79,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>) {
       );
       await pool.query(await readFile(path, 'utf8'));
     }
+    await addRealtimeDeliveryLinkColumn(pool);
 
     const org = (await pool.query<{ id: string }>(
       `INSERT INTO organizations (name) VALUES ('M9 Org') RETURNING id`,

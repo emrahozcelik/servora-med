@@ -18,6 +18,7 @@ import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.j
 import { jobCardRoutes } from '../src/modules/job-cards/routes.js';
 import { JobCardService } from '../src/modules/job-cards/service.js';
 import type { JobCard, JobCardActor, JobCardNoteDto, JobCardStatus } from '../src/modules/job-cards/types.js';
+import { addRealtimeDeliveryLinkColumn } from './support/realtime-delivery-link-column.js';
 
 const staff: JobCardActor = { id: 'staff-1', organizationId: 'org-1', role: 'STAFF' };
 const manager: JobCardActor = { id: 'manager-1', organizationId: 'org-1', role: 'MANAGER' };
@@ -594,6 +595,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Postgres JobCard note atomicity
         const path = fileURLToPath(new URL(`../src/db/migrations/${migration}`, import.meta.url));
         await scopedPool.query(await readFile(path, 'utf8'));
       }
+      await addRealtimeDeliveryLinkColumn(scopedPool);
       const organization = await scopedPool.query<{ id: string }>(
         `INSERT INTO organizations (name) VALUES ('Notes test') RETURNING id`,
       );

@@ -371,6 +371,7 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
             undefined,
             { enabled: config.assignmentWindow?.enabled === true },
             { enabled: config.capabilities?.calendar ?? false },
+            dependencies.realtimePublisher,
           )
           : undefined,
       });

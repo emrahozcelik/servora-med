@@ -1275,12 +1275,6 @@ export interface JobCardTransaction extends SubmissionReader {
   getSaleSourceVisit(organizationId: string, saleId: string): Promise<JobCard | null>;
   /** SALE-002 §5.5: whether any delivery (of any status) already hangs on this sale. */
   hasDeliveryForSale(organizationId: string, saleId: string): Promise<boolean>;
-  /**
-   * SALE-003.1B P2-01 (live path): the sale a delivery card was opened from, or
-   * null for an unlinked delivery and for every non-delivery card. One PK row,
-   * read inside the transaction that appends the event.
-   */
-  getDeliverySourceSaleId(organizationId: string, jobCardId: string): Promise<string | null>;
   /** SALE-002 §4.1: the card plus its one pair partner, for planning guards. */
   getLifecyclePair(
     organizationId: string,
@@ -3543,15 +3537,6 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
 
   getSubmissionSale(organizationId: string, jobCardId: string) {
     return selectSaleSubmission(this.client, organizationId, jobCardId);
-  }
-
-  async getDeliverySourceSaleId(organizationId: string, jobCardId: string): Promise<string | null> {
-    const result = await this.client.query<{ delivery_source_sale_id: string | null }>(
-      `SELECT delivery_source_sale_id FROM job_cards
-        WHERE organization_id = $1 AND id = $2 AND type = 'PRODUCT_DELIVERY'`,
-      [organizationId, jobCardId],
-    );
-    return result.rows[0]?.delivery_source_sale_id ?? null;
   }
 
   async getJob(organizationId: string, jobCardId: string) {

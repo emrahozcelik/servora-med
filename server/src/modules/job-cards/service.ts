@@ -314,7 +314,6 @@ import {
   NOOP_REALTIME_EVENT_PUBLISHER,
   type RealtimeEventPublisher,
 } from '../realtime/event-bus.js';
-import { SALE_DELIVERY_CONTEXT_HINT } from '../realtime/types.js';
 import type {
   RealtimeEventRecord,
 } from '../realtime/types.js';
@@ -1151,16 +1150,6 @@ export class JobCardService {
       }
       : mapped.audience;
     if (input.jobType === 'SALES_MEETING') resourceKeys.add('sale-origin-context');
-    if (input.jobType === 'PRODUCT_DELIVERY') {
-      // SALE-003.1B P2-01 (live path): a linked delivery's event must wake the
-      // sale page even though the persisted audience cannot name the sale's
-      // owner. The hint is a bare, identity-free wake-up; replay resolves the
-      // sale under current access. An unlinked delivery gets no hint, so the
-      // probe never runs for a card with no sale behind it.
-      if (await transaction.getDeliverySourceSaleId(input.organizationId, input.jobCardId) !== null) {
-        resourceKeys.add(SALE_DELIVERY_CONTEXT_HINT);
-      }
-    }
     if (input.jobType === 'SALE') {
       const snapshot = await transaction.getSubmissionSale(input.organizationId, input.jobCardId);
       // A standalone sale has no source visit; never query a null source id.
@@ -3005,7 +2994,7 @@ export class JobCardService {
       actorUserId: actor.id, event: 'JOB_CREATED', beforeAssigneeId: null,
       afterAssigneeId: job.assignedTo,
       calendarAffected: this.calendar.enabled && job.scheduledAt !== null,
-      customerId: job.customerId, jobType: job.type,
+      customerId: job.customerId,
       // §5.5: the sale's owner learns about the delivery even when another
       // staff member carries it. Audience only; the sale id is never a key here.
       extraAudienceUserIds: [sale.assignedTo],
@@ -3144,7 +3133,7 @@ export class JobCardService {
             actorUserId: actor.id, event: 'JOB_CREATED', beforeAssigneeId: null,
             afterAssigneeId: job.assignedTo,
             calendarAffected: this.calendar.enabled && job.scheduledAt !== null,
-            customerId: job.customerId, jobType: job.type,
+            customerId: job.customerId,
           });
 
           const version = await this.insertInitialDeliveryItems(transaction, actor, {

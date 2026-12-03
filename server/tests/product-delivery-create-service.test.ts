@@ -40,8 +40,6 @@ class ProductDeliveryRepository {
         organizationId === 'org-1' && id === 'customer-1' ? { id, status: 'active' as const } : null,
       getContactForUpdate: async () => null,
       getOrganizationTimezone: async () => 'Europe/Istanbul',
-      // In-memory fake: no card is a sale-linked delivery.
-      getDeliverySourceSaleId: async () => null,
       findCustomerVisitDuplicate: async () => null,
       listActiveOnSiteJobs: async () => [],
       listRecentOnSiteVisits: async () => [],
