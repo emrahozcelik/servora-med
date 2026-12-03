@@ -391,6 +391,7 @@ async function exerciseStrips(run, setting) {
 async function exerciseRoundTrip(run) {
   const { page, calls } = run;
   const centerLink = page.getByRole('link', { name: 'Müdahale Merkezi', exact: true });
+  const analysisLink = page.getByRole('link', { name: 'Müdahale Operasyon Analizi', exact: true });
   const reportScope = page.locator('.intervention-report').getByRole('combobox', { name: 'Veri kapsamı' });
   const shellReturn = page.locator('.route-return-link');
   const assertSelection = (value, fromDate) => {
@@ -414,6 +415,15 @@ async function exerciseRoundTrip(run) {
 
   const activeReport = page.locator('.report-nav [aria-current="page"]');
   await activeReport.click();
+  assertSelection('BUSINESS', reportRange.fromDate);
+  assert.equal(query(page).get('metric'), 'REPEAT');
+  assert.equal(new URL(page.url()).hash, '#rapor-ayrintilari');
+
+  await centerLink.click();
+  await readyCenter(page);
+  await analysisLink.click();
+  await page.getByRole('heading', { name: 'Canlı durum', exact: true }).waitFor();
+  assert.ok(await centerLink.isVisible(), 'Returning through the Center header must preserve the report’s Center link');
   assertSelection('BUSINESS', reportRange.fromDate);
   assert.equal(query(page).get('metric'), 'REPEAT');
   assert.equal(new URL(page.url()).hash, '#rapor-ayrintilari');
@@ -453,8 +463,9 @@ async function exerciseRoundTrip(run) {
   await readyCenter(page);
   assertSelection('BUSINESS', '2026-11-02');
   assert.equal(new URL(await shellReturn.getAttribute('href'), origin).pathname, reportUrl);
-  await shellReturn.click();
+  await analysisLink.click();
   await page.getByRole('heading', { name: 'Canlı durum', exact: true }).waitFor();
+  assert.ok(await centerLink.isVisible());
   assertSelection('BUSINESS', '2026-11-02');
   assert.equal(query(page).get('metric'), 'REPEAT');
   assert.equal(new URL(page.url()).hash, '#rapor-ayrintilari');

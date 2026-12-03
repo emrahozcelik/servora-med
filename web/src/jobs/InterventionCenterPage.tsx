@@ -230,6 +230,7 @@ export function InterventionCenterPage({ user }: { user: CurrentUser }) {
   );
   const reportPath = linkedReport ? contextReturnHref(linkedReport)
     : interventionFilterHref(paths.interventionReports, interventionFilterParams(scope, range));
+  const reportState = linkedReport ? null : buildContextState(location);
   const returnKey = `servora.interventions.return:${user.organizationId}:${user.id}${scope === 'ALL' ? '' : `:${scope}`}`;
   const panels = {
     active: <InterventionActiveView key={returnKey} user={user} returnKey={returnKey} scope={scope} />,
@@ -247,7 +248,7 @@ export function InterventionCenterPage({ user }: { user: CurrentUser }) {
       <PageHeader fallbackTitle="Müdahale Merkezi" actions={<>
         {scope !== 'ALL' && <span className="intervention-center-scope">Kapsam: {INTERVENTION_DATA_SCOPE_LABELS[scope]}</span>}
         <Link className="secondary-button intervention-center-report-link" aria-label="Müdahale Operasyon Analizi"
-          to={reportPath} state={buildContextState(location)}>Operasyon Analizi</Link>
+          to={reportPath} state={reportState}>Operasyon Analizi</Link>
       </>} />
       <SettingsTabs items={tabs} activeKey={view} ariaLabel="Müdahale Merkezi görünümleri" panelId={PANEL_ID} scrollable />
       {VIEWS.map(({ key }) => (
