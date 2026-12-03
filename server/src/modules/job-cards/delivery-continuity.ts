@@ -27,7 +27,16 @@ import {
 export const DELIVERY_CHAIN_READ_LIMIT = 20;
 
 /** Statuses that are neither live nor completed: the attempt is finished. */
-const FINISHED_ATTEMPT_STATUSES: readonly JobCardStatus[] = ['COMPLETED', 'CANCELLED', 'INVALIDATED'];
+export const FINISHED_DELIVERY_ATTEMPT_STATUSES: readonly JobCardStatus[] = [
+  'COMPLETED',
+  'CANCELLED',
+  'INVALIDATED',
+];
+
+/** A live attempt still owns its slot and blocks a new one. */
+export function isLiveDeliveryAttempt(status: JobCardStatus): boolean {
+  return !FINISHED_DELIVERY_ATTEMPT_STATUSES.includes(status);
+}
 
 /** The delivery attempt as the continuity reader sees it. */
 export type DeliveryContinuityAttempt = DeliveryChainCard & {
@@ -45,6 +54,14 @@ export type DeliveryContinuitySale = {
   readonly organizationId: string;
   readonly status: JobCardStatus;
   readonly version: number;
+  /**
+   * SALE-003.1C §5.2: the sale's data class and its customer's active state,
+   * read by the same statement. Optional so a slice-B-shaped snapshot (a pure
+   * test fixture) keeps compiling; an absent value is not "DEMO" and not
+   * "inactive".
+   */
+  readonly dataClass?: 'BUSINESS' | 'DEMO';
+  readonly customerActive?: boolean | null;
 };
 
 export type DeliveryContinuityActor = {
@@ -161,7 +178,7 @@ export function selectCurrentAttempt<T extends { readonly status: JobCardStatus 
 ): T | null {
   for (let index = ordered.length - 1; index >= 0; index -= 1) {
     const attempt = ordered[index]!;
-    if (!FINISHED_ATTEMPT_STATUSES.includes(attempt.status)) return attempt;
+    if (!FINISHED_DELIVERY_ATTEMPT_STATUSES.includes(attempt.status)) return attempt;
   }
   for (let index = ordered.length - 1; index >= 0; index -= 1) {
     const attempt = ordered[index]!;
@@ -194,9 +211,75 @@ export type BuildDeliveryContinuityInput = {
   readonly sale: DeliveryContinuitySale;
   readonly attempts: readonly DeliveryContinuityAttempt[];
   readonly actor: DeliveryContinuityActor;
-  /** Slice B always passes `false`; slice C reads the environment flag. */
+  /** Slice C reads `SALE_DELIVERY_ATTEMPTS_ENABLED`; slice B passed `false`. */
   readonly attemptsEnabled: boolean;
 };
+
+/** §5.2 action table input: everything the first matching row needs. */
+export type DeliveryContinuityActionInput = {
+  readonly actorRole: UserRole;
+  readonly attemptsEnabled: boolean;
+  readonly saleStatus: JobCardStatus;
+  readonly saleDataClass?: 'BUSINESS' | 'DEMO';
+  readonly customerActive?: boolean | null;
+  readonly chainInvalid: boolean;
+  readonly evidenceClass: DeliveryEvidenceClass;
+  readonly hasAttempt: boolean;
+  readonly hasLiveAttempt: boolean;
+  readonly hasCompletedAttempt: boolean;
+};
+
+export type DeliveryContinuityActionDecision = {
+  readonly availableAction: DeliveryContinuityAction;
+  readonly blockedReason: DeliveryContinuityBlockedReason | null;
+  readonly confirmationRequired: boolean;
+};
+
+/**
+ * SALE-003.1C §5.2: the server computes the next action; the client never
+ * does. STAFF always receive `NONE` and no management-only blocker. For
+ * management the FIRST matching row of the accepted table wins.
+ */
+export function decideDeliveryContinuityAction(
+  input: DeliveryContinuityActionInput,
+): DeliveryContinuityActionDecision {
+  if (input.actorRole === 'STAFF') {
+    return { availableAction: 'NONE', blockedReason: null, confirmationRequired: false };
+  }
+  if (!input.attemptsEnabled) {
+    return { availableAction: 'NONE', blockedReason: 'FEATURE_DISABLED', confirmationRequired: false };
+  }
+  if (
+    input.saleStatus !== 'COMPLETED'
+    || input.saleDataClass === 'DEMO'
+    || input.customerActive === false
+  ) {
+    return { availableAction: 'NONE', blockedReason: 'SALE_NOT_ELIGIBLE', confirmationRequired: false };
+  }
+  if (input.hasLiveAttempt) {
+    return { availableAction: 'NONE', blockedReason: 'LIVE_ATTEMPT', confirmationRequired: false };
+  }
+  if (input.hasCompletedAttempt) {
+    return { availableAction: 'NONE', blockedReason: 'COMPLETED', confirmationRequired: false };
+  }
+  if (
+    input.chainInvalid
+    || input.evidenceClass === 'DECLARED'
+    || input.evidenceClass === 'UNVERIFIABLE'
+  ) {
+    return { availableAction: 'NONE', blockedReason: 'RECONCILIATION', confirmationRequired: false };
+  }
+  if (!input.hasAttempt) {
+    return { availableAction: 'OPEN_FIRST', blockedReason: null, confirmationRequired: false };
+  }
+  return {
+    availableAction: 'OPEN_REPLACEMENT',
+    blockedReason: null,
+    // §5.2: only a started-but-undeclared attempt needs the "nothing was
+    // delivered" confirmation before a replacement.
+    confirmationRequired: input.evidenceClass === 'STARTED',
+  };
+}
 
 function isoInstant(value: Date | null): string | null {
   return value === null ? null : value.toISOString();
@@ -236,7 +319,7 @@ export function buildDeliveryContinuity(input: BuildDeliveryContinuityInput): De
     : classifySaleDeliveryEvidence(input.attempts);
 
   const hasLiveAttempt = input.attempts.some(
-    (attempt) => !FINISHED_ATTEMPT_STATUSES.includes(attempt.status),
+    (attempt) => !FINISHED_DELIVERY_ATTEMPT_STATUSES.includes(attempt.status),
   );
   const hasCompletedAttempt = input.attempts.some((attempt) => attempt.status === 'COMPLETED');
   const reconciliationRequired = invalid
@@ -263,10 +346,20 @@ export function buildDeliveryContinuity(input: BuildDeliveryContinuityInput): De
     });
   }
 
-  // Slice B has no command, so management always sees the flag as the reason
-  // no action is offered; STAFF never receive a management-only blocker.
-  const blockedReason: DeliveryContinuityBlockedReason | null =
-    actor.role !== 'STAFF' && !input.attemptsEnabled ? 'FEATURE_DISABLED' : null;
+  // Slice C: the action is computed by the server from the same snapshot.
+  // STAFF never receive a management-only blocker (slice B behaviour kept).
+  const decision = decideDeliveryContinuityAction({
+    actorRole: actor.role,
+    attemptsEnabled: input.attemptsEnabled,
+    saleStatus: sale.status,
+    saleDataClass: sale.dataClass,
+    customerActive: sale.customerActive,
+    chainInvalid: invalid,
+    evidenceClass,
+    hasAttempt: input.attempts.length > 0,
+    hasLiveAttempt,
+    hasCompletedAttempt,
+  });
 
   return {
     saleId: sale.id,
@@ -284,8 +377,8 @@ export function buildDeliveryContinuity(input: BuildDeliveryContinuityInput): De
     previous,
     evidenceClass,
     reconciliationRequired,
-    availableAction: 'NONE',
-    blockedReason,
-    confirmationRequired: false,
+    availableAction: decision.availableAction,
+    blockedReason: decision.blockedReason,
+    confirmationRequired: decision.confirmationRequired,
   };
 }

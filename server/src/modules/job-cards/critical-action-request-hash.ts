@@ -10,6 +10,7 @@ import type { FollowUpCancelContinuity } from './follow-up-policy.js';
 import type { JobActionLocationCapture } from './location-types.js';
 import { normalizeExpiryDate } from './delivery-input.js';
 import type { SaleApprovalDeliveryInput } from './sale-approval-delivery-input.js';
+import type { SaleDeliveryAttemptInput } from './sale-delivery-attempt-input.js';
 
 /** Resolved captures carry provider metadata; request identity reads core fields only. */
 export type LifecycleLocationCapture = StartLocationCapture | JobActionLocationCapture;
@@ -48,6 +49,7 @@ export const JOB_CHANGE_REQUEST_RESOLVE_REQUEST_VERSION = 'JOB_CHANGE_REQUEST_RE
 export const JOB_ASSIGNMENT_REOFFER_REQUEST_VERSION = 'JOB_ASSIGNMENT_REOFFER:v1';
 export const JOB_ASSIGNMENT_ACCEPT_PROPOSAL_REQUEST_VERSION =
   'JOB_ASSIGNMENT_ACCEPT_PROPOSAL:v1';
+export const SALE_DELIVERY_ATTEMPT_REQUEST_VERSION = 'SALE_DELIVERY_ATTEMPT:v1';
 
 /** Deterministic one-way digest of an explicitly ordered identity object. */
 export function hashRequestIdentity(identity: Readonly<Record<string, unknown>>): string {
@@ -544,5 +546,27 @@ export function acceptAssignmentProposalRequestHash(
     jobCardId,
     expectedVersion,
     offerId,
+  });
+}
+
+/**
+ * SALE-003.1C §4.1: the normalized delivery-attempt intent. The delivery is
+ * the SAME normalized shape the approval hashes, the previous-attempt
+ * precondition is hashed as explicit nulls when absent, and the reason is
+ * already trimmed by its parser. No server-derived field participates.
+ */
+export function saleDeliveryAttemptRequestHash(
+  saleId: string,
+  input: SaleDeliveryAttemptInput,
+): string {
+  return hashRequestIdentity({
+    operation: SALE_DELIVERY_ATTEMPT_REQUEST_VERSION,
+    saleId,
+    expectedVersion: input.expectedVersion,
+    previousDeliveryId: input.previousDeliveryId ?? null,
+    expectedPreviousVersion: input.expectedPreviousVersion ?? null,
+    reason: input.reason,
+    notDeliveredConfirmed: input.notDeliveredConfirmed,
+    delivery: normalizedSaleApprovalDelivery(input.delivery),
   });
 }

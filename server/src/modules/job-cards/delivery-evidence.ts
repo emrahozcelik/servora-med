@@ -304,6 +304,67 @@ export function classifySaleDeliveryEvidence(
   return highest;
 }
 
+/** The higher of two classes in the §3 order. */
+export function maxDeliveryEvidenceClass(
+  left: DeliveryEvidenceClass,
+  right: DeliveryEvidenceClass,
+): DeliveryEvidenceClass {
+  return DELIVERY_EVIDENCE_CLASSES.indexOf(right) > DELIVERY_EVIDENCE_CLASSES.indexOf(left)
+    ? right
+    : left;
+}
+
+export type DeliveryAttemptEvidenceAssessment = {
+  /** `max(marker class, history class)`. */
+  readonly evidenceClass: DeliveryEvidenceClass;
+  /**
+   * A stored `DECLARED` marker the card's own history does not support. It is
+   * the verification job's conflict rule (SALE-003.1A §2.3): a declared marker
+   * without supporting history is a blocking data-integrity fact, never a
+   * downgrade to "no evidence".
+   */
+  readonly markerConflict: boolean;
+};
+
+export type DeliveryAttemptEvidenceHistory = DeliveryAttemptEvidenceInput & {
+  /** `null` means "evaluated and clean", never "not evaluated". */
+  readonly history: DeliveryEvidenceDerivation | null;
+};
+
+/**
+ * SALE-003.1C §3: the command reads the class from the write-once marker AND
+ * from a fresh re-read of the attempt's own history, and takes the higher.
+ * A rollback window that wrote no marker therefore cannot turn a physical
+ * delivery declaration into permission for a new attempt.
+ */
+export function assessDeliveryAttemptEvidence(
+  attempt: DeliveryAttemptEvidenceHistory,
+): DeliveryAttemptEvidenceAssessment {
+  const markerClass = classifyDeliveryAttemptEvidence(attempt);
+  const historyClass: DeliveryEvidenceClass = attempt.history === null
+    ? 'NONE'
+    : attempt.history.evidence;
+  return {
+    evidenceClass: maxDeliveryEvidenceClass(markerClass, historyClass),
+    markerConflict: attempt.deliveryEvidence === 'DECLARED'
+      && attempt.history?.evidence !== 'DECLARED',
+  };
+}
+
+/** One sale's attempt set: the highest class plus any marker/history conflict. */
+export function assessSaleDeliveryAttempts(
+  attempts: readonly DeliveryAttemptEvidenceHistory[],
+): DeliveryAttemptEvidenceAssessment {
+  let evidenceClass: DeliveryEvidenceClass = 'NONE';
+  let markerConflict = false;
+  for (const attempt of attempts) {
+    const assessment = assessDeliveryAttemptEvidence(attempt);
+    evidenceClass = maxDeliveryEvidenceClass(evidenceClass, assessment.evidenceClass);
+    markerConflict = markerConflict || assessment.markerConflict;
+  }
+  return { evidenceClass, markerConflict };
+}
+
 /**
  * SALE-003.1 chain rules (§4.2, §7). A predecessor may only be replaced while
  * it is cancelled or invalidated: a completed attempt already delivered, and a

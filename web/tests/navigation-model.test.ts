@@ -82,11 +82,10 @@ describe('buildNavigationModel', () => {
     const model = buildNavigationModel(admin);
     expect(model.destinations.map((item) => item.label)).not.toContain('Veri Yönetimi');
     expect(resolveIdentityTitle(getRouteIdentity('settingsDataManagement'), 'ADMIN')).toBe('Veri Yönetimi');
-    expect(resolveIdentityTitle(getRouteIdentity('settingsDemoData'), 'ADMIN')).toBe('Demo verileri');
+    expect(resolveIdentityTitle(getRouteIdentity('settingsBackupRecovery'), 'ADMIN')).toBe('Yedekleme ve Kurtarma');
   });
 
   it('keeps canonical settings hierarchy in the registry', () => {
-    expect(resolveParentPath(getRouteIdentity('settingsDemoData'), {})).toBe(paths.settingsDataManagement);
     expect(resolveParentPath(getRouteIdentity('settingsBackupRecovery'), {})).toBe(paths.settingsDataManagement);
   });
 

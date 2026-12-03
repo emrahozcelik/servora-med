@@ -46,14 +46,8 @@ export function SettingsLandingPage({ user }: { user?: CurrentUser } = {}) {
     ...(isAdmin ? [{
       key: 'data-management',
       title: 'Veri Yönetimi',
-      description: 'İş kayıtlarının ve demo verilerinin yaşam döngüsünü tek bir yerden keşfedin.',
+      description: 'İş kayıtlarının yaşam döngüsünü tek bir yerden keşfedin.',
       to: paths.settingsDataManagement,
-    }] : []),
-    ...(isAdmin ? [{
-      key: 'demo-data',
-      title: 'Demo verileri',
-      description: 'Demo dataset kayıtlarını ve güvenli silme önizlemesini görüntüleyin.',
-      to: paths.settingsDemoData,
     }] : []),
     ...(showBackupRecovery ? [{
       key: 'backup-recovery',

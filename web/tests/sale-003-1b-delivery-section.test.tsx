@@ -20,7 +20,8 @@ const manager: CurrentUser = {
 
 const RECONCILIATION_DECLARED = 'Mutabakat gerekiyor: Önceki teslimat iptal edilmiş ancak fiziksel '
   + 'teslimat beyanı bulunuyor. Yeni teslimat öncesinde ürünlerin fiziksel durumu netleştirilmelidir.';
-const RECONCILIATION_UNVERIFIABLE = 'Mutabakat gerekiyor: Önceki teslimat geçmişi doğrulanamıyor.';
+const RECONCILIATION_UNVERIFIABLE = 'Mutabakat gerekiyor: Önceki teslimat geçmişi doğrulanamıyor. '
+  + 'Yeni teslimat öncesinde önceki teslimat kayıtlarının yönetici tarafından incelenmesi gerekiyor.';
 const INVALID_CHAIN_WARNING = 'Teslimat geçmişi doğrulanamıyor. Bağlı teslimat kayıtları tutarlı bir '
   + 'sıra oluşturmuyor; kayıtların yönetici tarafından incelenmesi gerekiyor.';
 
@@ -621,8 +622,17 @@ describe('JobDetail SALE delivery regression', () => {
     expect(section.getAttribute('data-delivery-chain')).toBe('invalid');
     expect(section.querySelectorAll('.sale-delivery-warning')).toHaveLength(1);
     expect(section.querySelector('details')).toBeNull();
-    expect(section.textContent).not.toContain('teslimat denemesi');
-    expect(section.querySelectorAll('button')).toHaveLength(0);
+    // No attempt numbering and no history; SALE-003.1C adds the disabled
+    // reconciliation action whose label names the replacement, not a number.
+    expect(section.querySelector('.sale-delivery-attempt')).toBeNull();
+    expect(section.textContent).not.toMatch(/\d+\. teslimat denemesi/);
+    const action = section.querySelector('button');
+    expect(action?.textContent).toBe('Yeni teslimat denemesi oluştur');
+    expect(action?.getAttribute('aria-disabled')).toBe('true');
+    expect(action?.hasAttribute('disabled')).toBe(false);
+    expect(action?.getAttribute('aria-describedby')).toBe(
+      section.querySelector('.sale-delivery-warning')?.id,
+    );
     expect(section.querySelector('[data-sale-delivery-link="true"] a')?.getAttribute('href'))
       .toBe('/jobs/delivery-1');
   });

@@ -10,17 +10,11 @@ export type CustomerDataManagementCount = DataManagementCount & {
   prospect: number;
 };
 
-export type DemoDatasetDataManagementCount = {
-  total: number;
-  active: number;
-};
-
 export type DataManagementSummary = {
   customers: CustomerDataManagementCount;
   contacts: DataManagementCount;
   products: DataManagementCount;
   staff: DataManagementCount;
-  demoDataset: DemoDatasetDataManagementCount;
 };
 
 function count(value: unknown, field: string) {
@@ -43,7 +37,6 @@ function parseCount(value: unknown, field: string): DataManagementCount {
 export function parseDataManagementSummary(input: unknown): DataManagementSummary {
   const value = object(input);
   const customers = object(value.customers);
-  const demoDataset = object(value.demoDataset);
   return {
     customers: {
       ...parseCount(customers, 'customers'),
@@ -52,10 +45,6 @@ export function parseDataManagementSummary(input: unknown): DataManagementSummar
     contacts: parseCount(value.contacts, 'contacts'),
     products: parseCount(value.products, 'products'),
     staff: parseCount(value.staff, 'staff'),
-    demoDataset: {
-      total: count(demoDataset.total, 'demoDataset.total'),
-      active: count(demoDataset.active, 'demoDataset.active'),
-    },
   };
 }
 

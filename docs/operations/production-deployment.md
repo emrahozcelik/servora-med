@@ -50,7 +50,6 @@ Required production highlights:
 - `CORS_ORIGIN=https://<FQDN>`
 - `TRUSTED_PROXY=loopback`
 - `HEALTH_SCHEMA_VERSION` must equal the exact latest canonical migration identifier included in the deployed release. Obtain that value from the exact release's `MigrationCatalog` or `server/dist/db/migrations`; this runbook intentionally does not pin a current migration version.
-- `DEMO_DATA_CREATION_ENABLED=false` (default false all environments; creation DISABLED, list/preview/purge remain AVAILABLE; enable explicitly only for staging/dev where disposable `TEST_DATABASE_URL` is used)
 
 ### HEALTH_SCHEMA_VERSION verification
 

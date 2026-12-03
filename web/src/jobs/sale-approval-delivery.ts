@@ -192,6 +192,13 @@ export type SaleDeliveryServerError = {
   errors: SaleDeliveryErrors;
   /** Draft change that goes with the answer (e.g. switch off, ask for the acknowledgement). */
   patch: Partial<SaleDeliveryDraft>;
+  /**
+   * Attempt mode only: the answer is about the sale/delivery state, not a
+   * field, so the drawer owns the message instead of the shared section.
+   */
+  message?: string;
+  /** Attempt mode only: re-read the canonical state before the next attempt. */
+  reread?: boolean;
 };
 
 const DELIVERY_FIELD_KEYS: Record<string, SaleDeliveryField> = {
@@ -217,8 +224,16 @@ function fieldFromKey(key: string): SaleDeliveryField | null {
  * mapped to its exact control. `null` means "not a delivery answer" (so the
  * caller keeps its ordinary handling). Pair state conflicts are handled by the
  * S2 pair guidance before this runs.
+ *
+ * `mode` is the caller's surface. In `attempt` mode the delivery is mandatory
+ * and has no "Teslim işi aç" switch, so the two switch-owning answers become a
+ * drawer-level message plus a state re-read instead of `enabled: false`.
  */
-export function mapSaleDeliveryServerError(caught: unknown, seq: number): SaleDeliveryServerError | null {
+export function mapSaleDeliveryServerError(
+  caught: unknown,
+  seq: number,
+  mode: 'approval' | 'attempt' = 'approval',
+): SaleDeliveryServerError | null {
   if (!(caught instanceof ApiError)) return null;
   const empty = (): SaleDeliveryErrors => ({ summary: null, fields: {}, lines: {}, seq });
   switch (caught.code) {
@@ -232,11 +247,24 @@ export function mapSaleDeliveryServerError(caught: unknown, seq: number): SaleDe
     }
     case 'PAST_START_ACKNOWLEDGEMENT_REQUIRED': {
       const errors = empty();
-      errors.fields.scheduledAt = 'Planlanan teslim zamanı geçti. Aşağıdaki onayı doldurup tekrar onaylayın '
-        + 'ya da daha ileri bir zaman seçin.';
+      // The approval dialog's submit is "Onayla"; the attempt drawer creates
+      // a delivery, so it asks for a resubmit instead of a re-approval.
+      errors.fields.scheduledAt = mode === 'attempt'
+        ? 'Planlanan teslim zamanı geçti. Aşağıdaki onayı doldurup tekrar gönderin '
+          + 'ya da daha ileri bir zaman seçin.'
+        : 'Planlanan teslim zamanı geçti. Aşağıdaki onayı doldurup tekrar onaylayın '
+          + 'ya da daha ileri bir zaman seçin.';
       return { errors, patch: { ackRequired: true } };
     }
     case 'CUSTOMER_INACTIVE': {
+      if (mode === 'attempt') {
+        return {
+          errors: empty(),
+          patch: {},
+          reread: true,
+          message: 'Müşteri artık aktif değil; bu satış için yeni teslim denemesi açılamıyor.',
+        };
+      }
       const errors = empty();
       errors.fields.enabled = 'Müşteri artık aktif değil; teslim işi açılamaz. '
         + 'Teslim işini kapatıp satışı onaylayabilirsiniz.';
@@ -248,6 +276,17 @@ export function mapSaleDeliveryServerError(caught: unknown, seq: number): SaleDe
       return { errors, patch: {} };
     }
     case 'SALE_DELIVERY_EXISTS': {
+      if (mode === 'attempt') {
+        // The attempt command maps its own slot index to
+        // SALE_DELIVERY_OPEN_OR_COMPLETED; this stays as a safe answer for an
+        // older server that still returns the approval code.
+        return {
+          errors: empty(),
+          patch: {},
+          reread: true,
+          message: 'Bu satış için teslim işi zaten açılmış; yeni bir teslim işi açılamaz.',
+        };
+      }
       const errors = empty();
       errors.fields.enabled = 'Bu satış için teslim işi zaten açılmış; yeni bir teslim işi açılamaz.';
       return { errors, patch: { enabled: false } };

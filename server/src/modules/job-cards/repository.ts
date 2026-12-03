@@ -579,6 +579,11 @@ export type CreateJobCardRecord = {
   saleSourceVisitId?: string | null;
   /** SALE-002 §5.3: the approved sale a PRODUCT_DELIVERY was opened from. */
   deliverySourceSaleId?: string | null;
+  /**
+   * SALE-003.1C §2.2: the attempt this delivery replaces. Only a linked
+   * PRODUCT_DELIVERY carries one (migration 078's shape CHECK).
+   */
+  deliveryPredecessorId?: string | null;
   dataClass?: 'BUSINESS' | 'DEMO';
   demoDatasetId?: string | null;
   historySource: JobCardCreationHistorySource;
@@ -1275,6 +1280,23 @@ export interface JobCardTransaction extends SubmissionReader {
   getSaleSourceVisit(organizationId: string, saleId: string): Promise<JobCard | null>;
   /** SALE-002 §5.5: whether any delivery (of any status) already hangs on this sale. */
   hasDeliveryForSale(organizationId: string, saleId: string): Promise<boolean>;
+  /**
+   * SALE-003.1C §4.2: the ids of the sale's linked delivery attempts in
+   * creation order. Read BEFORE the FOR UPDATE lock so the locked set can be
+   * compared with a re-read afterwards (`SALE_DELIVERY_ATTEMPTS_CHANGED`).
+   */
+  listSaleDeliveryAttemptIds(organizationId: string, saleId: string): Promise<string[]>;
+  /**
+   * SALE-003.1C §4.2: the same attempts locked `FOR UPDATE` by id, each with
+   * the history the command re-derives its evidence class from. The caller
+   * holds the sale row lock, so no attempt of this sale can be added while
+   * these rows are locked.
+   */
+  lockSaleDeliveryAttempts(
+    organizationId: string,
+    saleId: string,
+    attemptIds: readonly string[],
+  ): Promise<SaleDeliveryAttemptRecord[]>;
   /** SALE-002 §4.1: the card plus its one pair partner, for planning guards. */
   getLifecyclePair(
     organizationId: string,
@@ -4168,24 +4190,37 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
       );
       return mapJobCard(demoResult.rows[0]!);
     }
-    // SALE-002 §5.3: the delivery link column (migration 071) is named only
-    // when a sale-approval delivery is created, so every other insert keeps its
-    // exact statement and the schema it ran against.
+    // SALE-002 §5.3 / SALE-003.1C: the delivery link columns (migrations 071
+    // and 078) are named only when a sale-linked delivery is created, so every
+    // other insert keeps its exact statement and the schema it ran against.
     const deliverySourceSaleId = input.deliverySourceSaleId ?? null;
+    const deliveryPredecessorId = input.deliveryPredecessorId ?? null;
+    const columns = [
+      'organization_id', 'type', 'status', 'title', 'description', 'customer_id', 'contact_id',
+      'assigned_to', 'created_by', 'priority', 'due_date', 'scheduled_at', 'scheduled_ends_at',
+      'engagement_kind', 'accepted_at', 'accepted_by', 'source_job_card_id', 'follow_up_instructions',
+      'sale_source_visit_id',
+    ];
+    const values: unknown[] = [
+      input.organizationId, input.type, input.status, input.title, input.description,
+      input.customerId, input.contactId, input.assignedTo, input.createdBy, input.priority,
+      input.dueDate, input.scheduledAt, input.scheduledEndsAt, input.engagementKind,
+      input.acceptedAt, input.acceptedBy, input.sourceJobCardId, input.followUpInstructions,
+      input.saleSourceVisitId ?? null,
+    ];
+    if (deliverySourceSaleId !== null) {
+      columns.push('delivery_source_sale_id');
+      values.push(deliverySourceSaleId);
+    }
+    if (deliveryPredecessorId !== null) {
+      columns.push('delivery_predecessor_id');
+      values.push(deliveryPredecessorId);
+    }
     const result = await this.client.query<JobCardRow>(
-      `INSERT INTO job_cards
-         (organization_id, type, status, title, description, customer_id, contact_id,
-          assigned_to, created_by, priority, due_date, scheduled_at, scheduled_ends_at,
-          engagement_kind, accepted_at, accepted_by, source_job_card_id, follow_up_instructions, sale_source_visit_id${
-  deliverySourceSaleId === null ? '' : ', delivery_source_sale_id'})
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19${
-  deliverySourceSaleId === null ? '' : ', $20'})
+      `INSERT INTO job_cards (${columns.join(', ')})
+       VALUES (${values.map((_, index) => `$${index + 1}`).join(', ')})
        RETURNING ${JOB_CARD_BASE_COLUMNS}`,
-      [input.organizationId, input.type, input.status, input.title, input.description,
-        input.customerId, input.contactId, input.assignedTo, input.createdBy, input.priority,
-        input.dueDate, input.scheduledAt, input.scheduledEndsAt, input.engagementKind,
-        input.acceptedAt, input.acceptedBy, input.sourceJobCardId, input.followUpInstructions, input.saleSourceVisitId ?? null,
-        ...(deliverySourceSaleId === null ? [] : [deliverySourceSaleId])],
+      values,
     );
     return mapJobCard(result.rows[0]!);
   }
@@ -5467,6 +5502,95 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
     return row ? { dataClass: row.data_class, demoDatasetId: row.demo_dataset_id } : null;
   }
 
+  async listSaleDeliveryAttemptIds(organizationId: string, saleId: string) {
+    const result = await this.client.query<{ id: string }>(
+      `SELECT id FROM job_cards
+        WHERE organization_id = $1 AND delivery_source_sale_id = $2 AND type = 'PRODUCT_DELIVERY'
+        ORDER BY created_at, id`,
+      [organizationId, saleId]);
+    return result.rows.map((row) => row.id);
+  }
+
+  async lockSaleDeliveryAttempts(
+    organizationId: string,
+    saleId: string,
+    attemptIds: readonly string[],
+  ): Promise<SaleDeliveryAttemptRecord[]> {
+    if (attemptIds.length === 0) return [];
+    // FOR UPDATE by id (never by created_at): the set was resolved before the
+    // lock and is re-read afterwards, so a concurrent insert cannot be missed
+    // silently. A writer of a sale-linked delivery holds the sale row first,
+    // which is why this set is stable once the sale is locked.
+    const cards = await this.client.query<{
+      id: string; organization_id: string; delivery_source_sale_id: string;
+      delivery_predecessor_id: string | null; status: JobCardStatus; version: number;
+      assigned_to: string; scheduled_at: Date | null; cancel_reason: string | null;
+      started_at: Date | null; staff_completed_at: Date | null;
+      delivery_evidence: DeliveryEvidence | null;
+    }>(
+      `SELECT j.id, j.organization_id, j.delivery_source_sale_id, j.delivery_predecessor_id,
+              j.status, j.version, j.assigned_to, j.scheduled_at, j.cancel_reason,
+              j.started_at, j.staff_completed_at, j.delivery_evidence
+         FROM job_cards j
+        WHERE j.organization_id = $1 AND j.delivery_source_sale_id = $2
+          AND j.type = 'PRODUCT_DELIVERY' AND j.id = ANY($3::uuid[])
+        ORDER BY j.id
+          FOR UPDATE`,
+      [organizationId, saleId, attemptIds]);
+    const ids = cards.rows.map((row) => row.id);
+    if (ids.length === 0) return [];
+
+    const items = await this.client.query<{ job_card_id: string; id: string; delivered_at: Date | null }>(
+      `SELECT job_card_id, id, delivered_at FROM job_card_delivery_items
+        WHERE organization_id = $1 AND job_card_id = ANY($2::uuid[])
+        ORDER BY job_card_id, sort_order, created_at, id`,
+      [organizationId, ids]);
+    const activities = await this.client.query<{
+      job_card_id: string; event_type: string; old_value: unknown;
+      new_value: unknown; created_at: Date;
+    }>(
+      `SELECT job_card_id, event_type, old_value, new_value, created_at
+         FROM job_card_activity_logs
+        WHERE organization_id = $1 AND job_card_id = ANY($2::uuid[])
+          AND event_type IN ('DELIVERY_ITEM_ADDED', 'DELIVERY_ITEM_UPDATED',
+                             'DELIVERY_ITEM_REMOVED', 'JOB_SUBMITTED_FOR_APPROVAL')
+        ORDER BY job_card_id, created_at, id`,
+      [organizationId, ids]);
+
+    const itemsByCard = new Map<string, DeliveryEvidenceHistoryItem[]>();
+    for (const row of items.rows) {
+      const list = itemsByCard.get(row.job_card_id) ?? [];
+      list.push({ id: row.id, deliveredAt: row.delivered_at });
+      itemsByCard.set(row.job_card_id, list);
+    }
+    const activitiesByCard = new Map<string, DeliveryEvidenceHistoryActivity[]>();
+    for (const row of activities.rows) {
+      const list = activitiesByCard.get(row.job_card_id) ?? [];
+      list.push({
+        eventType: row.event_type, createdAt: row.created_at,
+        oldValue: row.old_value, newValue: row.new_value,
+      });
+      activitiesByCard.set(row.job_card_id, list);
+    }
+
+    return cards.rows.map((row) => ({
+      id: row.id,
+      organizationId: row.organization_id,
+      deliverySourceSaleId: row.delivery_source_sale_id,
+      deliveryPredecessorId: row.delivery_predecessor_id,
+      status: row.status,
+      version: Number(row.version),
+      assignedTo: row.assigned_to,
+      scheduledAt: row.scheduled_at,
+      cancelReason: row.cancel_reason,
+      startedAt: row.started_at,
+      staffCompletedAt: row.staff_completed_at,
+      deliveryEvidence: row.delivery_evidence,
+      items: itemsByCard.get(row.id) ?? [],
+      activities: activitiesByCard.get(row.id) ?? [],
+    }));
+  }
+
   async getDeliveryItemForUpdate(organizationId: string, jobCardId: string, itemId: string) {
     const result = await this.client.query<DeliveryRow>(
       `SELECT ${DELIVERY_COLUMNS} FROM job_card_delivery_items
@@ -5805,9 +5929,16 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
       items: { deliveredAt: string | null }[];
     };
     const result = await this.pool.query<{
-      id: string; organizationId: string; status: JobCardStatus; version: number; attempts: AttemptRow[];
+      id: string; organizationId: string; status: JobCardStatus; version: number;
+      dataClass: 'BUSINESS' | 'DEMO' | null; customerActive: boolean | null;
+      attempts: AttemptRow[];
     }>(
       `SELECT sale.id, sale.organization_id AS "organizationId", sale.status, sale.version,
+        sale.data_class AS "dataClass",
+        (SELECT c.status = 'active'
+           FROM customers c
+          WHERE c.organization_id = sale.organization_id AND c.id = sale.customer_id)
+          AS "customerActive",
         COALESCE((
           SELECT jsonb_agg(jsonb_build_object(
             'id', d.id,
@@ -5852,6 +5983,10 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
         organizationId: row.organizationId,
         status: row.status,
         version: Number(row.version),
+        // SALE-003.1C §5.2: the action table reads the sale's data class and
+        // its customer's active state from this same statement.
+        ...(row.dataClass === null ? {} : { dataClass: row.dataClass }),
+        customerActive: row.customerActive,
       },
       attempts: row.attempts.map((attempt) => ({
         ...attempt,
@@ -7977,6 +8112,28 @@ export type LinkedDeliveryEvidenceRow = {
   readonly deliveryPredecessorId: string | null;
   readonly deliveryEvidence: DeliveryEvidence | null;
   readonly deliveryEvidenceSource: DeliveryEvidenceSource | null;
+  readonly items: readonly DeliveryEvidenceHistoryItem[];
+  readonly activities: readonly DeliveryEvidenceHistoryActivity[];
+};
+
+/**
+ * SALE-003.1C §4.2: one linked delivery attempt of a sale as the command sees
+ * it under the sale lock, including the history the evidence class is
+ * re-derived from (the stored marker is only the fast path).
+ */
+export type SaleDeliveryAttemptRecord = {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly deliverySourceSaleId: string;
+  readonly deliveryPredecessorId: string | null;
+  readonly status: JobCardStatus;
+  readonly version: number;
+  readonly assignedTo: string;
+  readonly scheduledAt: Date | null;
+  readonly cancelReason: string | null;
+  readonly startedAt: Date | null;
+  readonly staffCompletedAt: Date | null;
+  readonly deliveryEvidence: DeliveryEvidence | null;
   readonly items: readonly DeliveryEvidenceHistoryItem[];
   readonly activities: readonly DeliveryEvidenceHistoryActivity[];
 };

@@ -94,7 +94,6 @@ const baseConfig = {
     calendar: false,
     messaging: false,
     backup: false,
-    demoDatasetCreation: false,
   },
 };
 

@@ -118,6 +118,9 @@ export const JOB_ASSIGNMENT_OFFER_OPENED_REASONS = [
   'REOFFER',
   // SALE-002 §5.4: the delivery the manager opens while approving a sale.
   'SALE_APPROVAL',
+  // SALE-003.1C §4.2: the delivery attempt a manager opens from the continuity
+  // surface (migration 078 already widened the DB vocabulary).
+  'SALE_DELIVERY_ATTEMPT',
   // JOB-012: management confirmed the time the Staff member proposed; the new
   // offer is recorded directly in `ACCEPTED` (the proposer accepted by
   // proposing), so no second Staff acceptance is asked for.

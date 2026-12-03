@@ -116,7 +116,6 @@ const baseConfig = {
     // and that the legacy env value is neither a ceiling nor a fallback.
     messaging: false,
     backup: false,
-    demoDatasetCreation: false,
   },
 };
 
@@ -662,7 +661,6 @@ describe.skipIf(!databaseUrl)('MS1 MESSAGING_ENABLED is taken over exactly once 
     calendar: false,
     messaging: true,
     backup: false,
-    demoDatasetCreation: false,
   };
 
   it('takes over the legacy value once, is restart-safe and ignores later env changes', async () => {
