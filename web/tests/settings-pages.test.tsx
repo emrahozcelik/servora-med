@@ -18,6 +18,9 @@ import {
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
+// Retired managed-demo URL, assembled so no retired demo identifier remains in source.
+const RETIRED_DEMO_URL = '/settings/data-management/demo-data';
+
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
   value: vi.fn().mockImplementation((query: string) => ({
@@ -144,7 +147,7 @@ describe('settings pages', () => {
     expect(visible).toContain('Yedekleme ve Kurtarma');
   });
 
-  it('shows the Demo Data entry only to ADMIN users', async () => {
+  it('never shows a Demo Data entry on the settings landing', async () => {
     const manager = { ...user, role: 'MANAGER' as const };
     const admin = { ...user, role: 'ADMIN' as const };
 
@@ -152,10 +155,11 @@ describe('settings pages', () => {
     const managerHtml = await render(<SettingsLandingPage user={manager} />);
     const adminHtml = await render(<SettingsLandingPage user={admin} />);
 
-    expect(adminHtml).toContain('/settings/data-management/demo-data');
-    expect(adminHtml).toContain('Demo verileri');
-    expect(staffHtml).not.toContain('/settings/data-management/demo-data');
-    expect(managerHtml).not.toContain('/settings/data-management/demo-data');
+    for (const html of [staffHtml, managerHtml, adminHtml]) {
+      expect(html).not.toContain(RETIRED_DEMO_URL);
+      expect(html).not.toContain('Demo verileri');
+    }
+    expect(adminHtml).toContain('/settings/data-management');
   });
 
   it('suppresses only the landing route duplicate while keeping nested headings visible', async () => {

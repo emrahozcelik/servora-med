@@ -303,7 +303,7 @@ export class PeopleService {
         throw new AppError('SELF_DELETE_FORBIDDEN', 409, 'Kendi hesabınızı kalıcı olarak silemezsiniz.', { blockers });
       }
       if (blockers.includes('DEMO_USER')) {
-        throw new AppError('DEMO_USER_DELETE_FORBIDDEN', 409, 'Demo kullanıcıları Demo veri kümesi akışıyla kaldırılmalıdır.', { blockers });
+        throw new AppError('DEMO_USER_DELETE_FORBIDDEN', 409, 'Eski demo verisi olarak işaretli kullanıcılar kalıcı olarak silinemez.', { blockers });
       }
       if (blockers.includes('LAST_ADMIN')) {
         throw new AppError('LAST_ACTIVE_ADMIN_REQUIRED', 409, 'En az bir aktif sistem yöneticisi bulunmalıdır.', { blockers });

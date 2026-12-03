@@ -365,7 +365,6 @@ function applicationEnvironment(databaseUrl, messagingEnabled) {
     ACTION_SCOPED_GEOLOCATION_ENABLED: 'false',
     CRM_DUPLICATE_COMPARISON_ENABLED: 'false',
     BACKUP_ENABLED: 'false',
-    DEMO_DATA_CREATION_ENABLED: 'false',
   };
 }
 

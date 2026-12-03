@@ -58,7 +58,6 @@ describe('loadConfig', () => {
       calendar: false,
       messaging: false,
       backup: false,
-      demoDatasetCreation: false,
       duplicateCustomerComparison: false,
     });
   });
@@ -141,7 +140,6 @@ describe('loadConfig', () => {
         calendar: false,
         messaging: false,
         backup: false,
-        demoDatasetCreation: false,
         duplicateCustomerComparison: false,
       },
       support: {
@@ -159,7 +157,6 @@ describe('loadConfig', () => {
       backupEncryption: { recipient: null },
       backupR2: { accountId: null, accessKeyId: null, secretAccessKey: null, bucket: null, bucketAlias: null, instanceId: null },
       backupProvider: { provider: 'br5-r2', observationPath: null },
-      demoDataCreationEnabled: false,
       assignmentWindow: {
         enabled: false,
         offerExpiryPollIntervalMs: 60000,
@@ -201,7 +198,6 @@ describe('loadConfig', () => {
         calendar: false,
         messaging: false,
         backup: false,
-        demoDatasetCreation: false,
         duplicateCustomerComparison: false,
       },
       support: {
@@ -219,7 +215,6 @@ describe('loadConfig', () => {
       backupEncryption: { recipient: null },
       backupR2: { accountId: null, accessKeyId: null, secretAccessKey: null, bucket: null, bucketAlias: null, instanceId: null },
       backupProvider: { provider: 'br5-r2', observationPath: null },
-      demoDataCreationEnabled: false,
       assignmentWindow: {
         enabled: false,
         offerExpiryPollIntervalMs: 60000,
@@ -838,30 +833,11 @@ describe('loadConfig', () => {
     },
   );
 
-  it('defaults DEMO_DATA_CREATION_ENABLED to false in all environments', () => {
-    expect(loadConfig(validEnvironment).demoDataCreationEnabled).toBe(false);
-    expect(loadConfig({ ...validEnvironment, NODE_ENV: 'development' }).demoDataCreationEnabled).toBe(false);
-    expect(loadConfig({ ...validEnvironment, NODE_ENV: 'test' }).demoDataCreationEnabled).toBe(false);
-    expect(loadConfig({ ...productionBase, DEMO_DATA_CREATION_ENABLED: undefined }).demoDataCreationEnabled).toBe(false);
-  });
-
-  it('parses DEMO_DATA_CREATION_ENABLED true/false explicitly', () => {
-    expect(loadConfig({ ...validEnvironment, DEMO_DATA_CREATION_ENABLED: 'true' }).demoDataCreationEnabled).toBe(true);
-    expect(loadConfig({ ...validEnvironment, DEMO_DATA_CREATION_ENABLED: 'false' }).demoDataCreationEnabled).toBe(false);
-    expect(loadConfig({ ...validEnvironment, DEMO_DATA_CREATION_ENABLED: '' }).demoDataCreationEnabled).toBe(false);
-  });
-
-  it('rejects invalid DEMO_DATA_CREATION_ENABLED values', () => {
-    expect(() => loadConfig({ ...validEnvironment, DEMO_DATA_CREATION_ENABLED: 'yes' })).toThrow(
-      'DEMO_DATA_CREATION_ENABLED must be true or false',
-    );
-    expect(() => loadConfig({ ...validEnvironment, DEMO_DATA_CREATION_ENABLED: '1' })).toThrow(
-      'DEMO_DATA_CREATION_ENABLED must be true or false',
-    );
-  });
-
-  it('keeps DEMO_DATA_CREATION_ENABLED false in development when not explicitly enabled', () => {
-    expect(loadConfig({ ...validEnvironment, NODE_ENV: 'development' }).demoDataCreationEnabled).toBe(false);
-    expect(loadConfig({ ...validEnvironment, NODE_ENV: 'development', DEMO_DATA_CREATION_ENABLED: 'false' }).demoDataCreationEnabled).toBe(false);
+  it('ignores a legacy DEMO_DATA_CREATION_ENABLED value without reading or validating it', () => {
+    for (const value of ['true', 'false', '', 'yes', '1']) {
+      const config = loadConfig({ ...validEnvironment, DEMO_DATA_CREATION_ENABLED: value });
+      expect(config).not.toHaveProperty('demoDataCreationEnabled');
+      expect(config.capabilities).not.toHaveProperty('demoDatasetCreation');
+    }
   });
 });

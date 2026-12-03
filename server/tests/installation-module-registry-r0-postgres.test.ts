@@ -99,7 +99,6 @@ const baseConfig = {
     calendar: false,
     messaging: false,
     backup: false,
-    demoDatasetCreation: false,
   },
 };
 
@@ -786,7 +785,6 @@ describe.skipIf(!databaseUrl)('R0-5 legacyModuleValues', { timeout: 60_000 }, ()
     calendar: false,
     messaging: false,
     backup: false,
-    demoDatasetCreation: false,
   };
 
   it('maps every legacy registry module from its capability value', () => {
@@ -1055,7 +1053,6 @@ describe.skipIf(!databaseUrl)('R0 registry widening interfaces', { timeout: 60_0
       calendar: true,
       messaging: false,
       backup: true,
-      demoDatasetCreation: false,
     };
 
     const applied = withModuleCapabilities(capabilities, { overviewDashboard: true });
@@ -1064,7 +1061,6 @@ describe.skipIf(!databaseUrl)('R0 registry widening interfaces', { timeout: 60_0
       calendar: true,
       messaging: false,
       backup: true,
-      demoDatasetCreation: false,
       duplicateCustomerComparison: true,
     });
     expect(capabilities.overviewDashboard).toBe(false); // input is not mutated
@@ -1075,7 +1071,6 @@ describe.skipIf(!databaseUrl)('R0 registry widening interfaces', { timeout: 60_0
       calendar: false,
       messaging: false,
       backup: false,
-      demoDatasetCreation: false,
     });
 
     const untouched = withModuleCapabilities(capabilities, {});

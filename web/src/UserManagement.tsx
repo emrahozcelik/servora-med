@@ -110,12 +110,12 @@ const deleteBlockerLabels: Record<string, string> = {
   LAST_ADMIN: 'son aktif sistem yöneticisi olması',
   HAS_BUSINESS_HISTORY: 'operasyon geçmişi bulunması',
   HAS_ACTIVE_RESPONSIBILITIES: 'aktif sorumlulukları bulunması',
-  DEMO_USER: 'Demo veri kümesine ait olması',
+  DEMO_USER: 'eski demo verisi olarak işaretli olması',
 };
 
 function permanentDeleteUnavailableMessage(user: UserDetailRecord) {
   const blockers = user.permanentDeleteBlockers ?? [];
-  if (blockers.includes('DEMO_USER')) return 'Demo kullanıcıları Demo veri kümesi akışıyla kaldırılır; bu ekrandan kalıcı silinemez.';
+  if (blockers.includes('DEMO_USER')) return 'Bu kullanıcı eski demo verisi olarak işaretli olduğu için kalıcı olarak silinemez; gerekiyorsa pasifleştirin.';
   if (blockers.includes('HAS_BUSINESS_HISTORY') || blockers.includes('HAS_ACTIVE_RESPONSIBILITIES')) {
     return 'Operasyon geçmişi ve atıfları korunur. Bu kullanıcı kalıcı olarak silinemez; gerekiyorsa mevcut offboarding akışını kullanın.';
   }

@@ -236,7 +236,6 @@ export type AppConfig = {
    * populates it with the flag off by default.
    */
   saleDeliveryAttempts?: SaleDeliveryAttemptsConfig;
-  demoDataCreationEnabled: boolean;
 };
 
 const NODE_ENVIRONMENTS = new Set<NodeEnvironment>(['development', 'test', 'production']);
@@ -933,7 +932,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       // configuration is optional; present values are validated, but the app
       // must keep starting while this flag is off and those values are absent.
       backup: readBoolean(env.BACKUP_ENABLED, 'BACKUP_ENABLED'),
-      demoDatasetCreation: readBoolean(env.DEMO_DATA_CREATION_ENABLED, 'DEMO_DATA_CREATION_ENABLED'),
     },
     calendarReminderLeadMinutes: readIntegerInRange(
       env.CALENDAR_REMINDER_LEAD_MINUTES,
@@ -977,7 +975,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       bucketAlias: readOptionalSafeLabel(env.BACKUP_R2_BUCKET_ALIAS, 'BACKUP_R2_BUCKET_ALIAS', 200),
       instanceId: readOptionalInstanceId(env.BACKUP_INSTANCE_ID, 'BACKUP_INSTANCE_ID'),
     },
-    demoDataCreationEnabled: readBoolean(env.DEMO_DATA_CREATION_ENABLED, 'DEMO_DATA_CREATION_ENABLED'),
     assignmentWindow: readAssignmentWindowConfig(env),
     saleDeliveryAttempts: readSaleDeliveryAttemptsConfig(env),
     backupProvider: readBackupProviderConfig(env),

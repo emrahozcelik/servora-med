@@ -1,0 +1,1381 @@
+{
+  "generatedAt": "2026-12-03T13:27:08.922Z",
+  "command": "cd <repo>/web && DEMO_RETIRE_CAPTURE_DIR=<repo>/docs/evidence/demo-retire-a/screenshots node scripts/demo-retire-settings-capture.mjs",
+  "fixture": "scripts/demo-retire-settings-fixture.tsx",
+  "source": {
+    "head": "aff3be14ea401062ea28053639b513f29aac077c",
+    "worktreeDirty": false
+  },
+  "evidenceDir": "<repo>/docs/evidence/demo-retire-a/screenshots",
+  "browser": "140.0.7339.186",
+  "locale": "tr-TR",
+  "timeZone": "Europe/Istanbul",
+  "fixedClock": "2026-12-03T09:00:00+03:00",
+  "pages": [
+    "settings-landing",
+    "data-management"
+  ],
+  "modes": [
+    "small-mobile",
+    "standard-phone",
+    "tablet",
+    "desktop",
+    "text-200",
+    "reflow-400-equivalent",
+    "reduced-motion"
+  ],
+  "viewports": [
+    "small-mobile 320x800",
+    "standard-phone 390x844",
+    "tablet 768x1024",
+    "desktop 1440x900",
+    "text-200 390x844 text200%",
+    "reflow-400-equivalent 320x225 dpr4",
+    "reduced-motion 390x844 motion=reduce"
+  ],
+  "stubbedPaths": [
+    "/api/admin/data-management/summary",
+    "/api/notifications/unread-count"
+  ],
+  "externalRequests": [],
+  "checks": [
+    {
+      "name": "settings-landing small-mobile 320x800 no horizontal page overflow",
+      "passed": true,
+      "detail": "scrollWidth=320 innerWidth=320"
+    },
+    {
+      "name": "settings-landing small-mobile 320x800 no \"Demo verileri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing small-mobile 320x800 no \"demo veri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing small-mobile 320x800 no demo-data link",
+      "passed": true,
+      "detail": "none"
+    },
+    {
+      "name": "settings-landing small-mobile 320x800 production CSS/font applied",
+      "passed": true,
+      "detail": "radius=12px font=\"Source Sans 3 Variable\", \"Source Sans 3\", ui-sans-serif, -apple-system, \"system-ui\", \"Segoe UI\", sans-serif loaded=true"
+    },
+    {
+      "name": "settings-landing small-mobile 320x800 no clipped card text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing small-mobile 320x800 no element past the viewport",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing small-mobile 320x800 grid columns",
+      "passed": true,
+      "detail": "columns=1 expected=1"
+    },
+    {
+      "name": "settings-landing small-mobile 320x800 rendered inside the real AppShell",
+      "passed": true,
+      "detail": "shell=authenticated-shell authenticated-shell--mobile sidebar=0 mobileTitle=Ayarlar"
+    },
+    {
+      "name": "settings-landing small-mobile 320x800 route identity header",
+      "passed": true,
+      "detail": "data-page-header=settings expected=settings"
+    },
+    {
+      "name": "settings-landing small-mobile 320x800 landing sections",
+      "passed": true,
+      "detail": "Profil | Güvenlik | Bildirimler | Uygulama | Veri Yönetimi | Yedekleme ve Kurtarma"
+    },
+    {
+      "name": "settings-landing small-mobile 320x800 target \"ProfilHesap ve rol bilgilerinizi görüntüleyin.\" height >= 44px",
+      "passed": true,
+      "detail": "288x113"
+    },
+    {
+      "name": "settings-landing small-mobile 320x800 target \"GüvenlikParolanızı güvenli biçimde değiştirin.\" height >= 44px",
+      "passed": true,
+      "detail": "288x89"
+    },
+    {
+      "name": "settings-landing small-mobile 320x800 target \"BildirimlerBu cihazdaki web bildirimlerini yönetin.\" height >= 44px",
+      "passed": true,
+      "detail": "288x113"
+    },
+    {
+      "name": "settings-landing small-mobile 320x800 target \"UygulamaDünya Dental uygulamasını bu cihaza ekleyin ve kurulum durumunu görüntül\" height >= 44px",
+      "passed": true,
+      "detail": "288x137"
+    },
+    {
+      "name": "settings-landing small-mobile 320x800 target \"Veri Yönetimiİş kayıtlarının yaşam döngüsünü tek bir yerden keşfedin.\" height >= 44px",
+      "passed": true,
+      "detail": "288x113"
+    },
+    {
+      "name": "settings-landing small-mobile 320x800 target \"Yedekleme ve KurtarmaYönetici yedekleme durumunu, geçmişini ve zamanlamasını yön\" height >= 44px",
+      "passed": true,
+      "detail": "288x113"
+    },
+    {
+      "name": "settings-landing standard-phone 390x844 no horizontal page overflow",
+      "passed": true,
+      "detail": "scrollWidth=390 innerWidth=390"
+    },
+    {
+      "name": "settings-landing standard-phone 390x844 no \"Demo verileri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing standard-phone 390x844 no \"demo veri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing standard-phone 390x844 no demo-data link",
+      "passed": true,
+      "detail": "none"
+    },
+    {
+      "name": "settings-landing standard-phone 390x844 production CSS/font applied",
+      "passed": true,
+      "detail": "radius=12px font=\"Source Sans 3 Variable\", \"Source Sans 3\", ui-sans-serif, -apple-system, \"system-ui\", \"Segoe UI\", sans-serif loaded=true"
+    },
+    {
+      "name": "settings-landing standard-phone 390x844 no clipped card text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing standard-phone 390x844 no element past the viewport",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing standard-phone 390x844 grid columns",
+      "passed": true,
+      "detail": "columns=1 expected=1"
+    },
+    {
+      "name": "settings-landing standard-phone 390x844 rendered inside the real AppShell",
+      "passed": true,
+      "detail": "shell=authenticated-shell authenticated-shell--mobile sidebar=0 mobileTitle=Ayarlar"
+    },
+    {
+      "name": "settings-landing standard-phone 390x844 route identity header",
+      "passed": true,
+      "detail": "data-page-header=settings expected=settings"
+    },
+    {
+      "name": "settings-landing standard-phone 390x844 landing sections",
+      "passed": true,
+      "detail": "Profil | Güvenlik | Bildirimler | Uygulama | Veri Yönetimi | Yedekleme ve Kurtarma"
+    },
+    {
+      "name": "settings-landing standard-phone 390x844 target \"ProfilHesap ve rol bilgilerinizi görüntüleyin.\" height >= 44px",
+      "passed": true,
+      "detail": "358x89"
+    },
+    {
+      "name": "settings-landing standard-phone 390x844 target \"GüvenlikParolanızı güvenli biçimde değiştirin.\" height >= 44px",
+      "passed": true,
+      "detail": "358x89"
+    },
+    {
+      "name": "settings-landing standard-phone 390x844 target \"BildirimlerBu cihazdaki web bildirimlerini yönetin.\" height >= 44px",
+      "passed": true,
+      "detail": "358x89"
+    },
+    {
+      "name": "settings-landing standard-phone 390x844 target \"UygulamaDünya Dental uygulamasını bu cihaza ekleyin ve kurulum durumunu görüntül\" height >= 44px",
+      "passed": true,
+      "detail": "358x113"
+    },
+    {
+      "name": "settings-landing standard-phone 390x844 target \"Veri Yönetimiİş kayıtlarının yaşam döngüsünü tek bir yerden keşfedin.\" height >= 44px",
+      "passed": true,
+      "detail": "358x113"
+    },
+    {
+      "name": "settings-landing standard-phone 390x844 target \"Yedekleme ve KurtarmaYönetici yedekleme durumunu, geçmişini ve zamanlamasını yön\" height >= 44px",
+      "passed": true,
+      "detail": "358x113"
+    },
+    {
+      "name": "settings-landing tablet 768x1024 no horizontal page overflow",
+      "passed": true,
+      "detail": "scrollWidth=768 innerWidth=768"
+    },
+    {
+      "name": "settings-landing tablet 768x1024 no \"Demo verileri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing tablet 768x1024 no \"demo veri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing tablet 768x1024 no demo-data link",
+      "passed": true,
+      "detail": "none"
+    },
+    {
+      "name": "settings-landing tablet 768x1024 production CSS/font applied",
+      "passed": true,
+      "detail": "radius=12px font=\"Source Sans 3 Variable\", \"Source Sans 3\", ui-sans-serif, -apple-system, \"system-ui\", \"Segoe UI\", sans-serif loaded=true"
+    },
+    {
+      "name": "settings-landing tablet 768x1024 no clipped card text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing tablet 768x1024 no element past the viewport",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing tablet 768x1024 grid columns",
+      "passed": true,
+      "detail": "columns=1 expected=1"
+    },
+    {
+      "name": "settings-landing tablet 768x1024 rendered inside the real AppShell",
+      "passed": true,
+      "detail": "shell=authenticated-shell authenticated-shell--mobile sidebar=0 mobileTitle=Ayarlar"
+    },
+    {
+      "name": "settings-landing tablet 768x1024 route identity header",
+      "passed": true,
+      "detail": "data-page-header=settings expected=settings"
+    },
+    {
+      "name": "settings-landing tablet 768x1024 landing sections",
+      "passed": true,
+      "detail": "Profil | Güvenlik | Bildirimler | Uygulama | Veri Yönetimi | Yedekleme ve Kurtarma"
+    },
+    {
+      "name": "settings-landing desktop 1440x900 no horizontal page overflow",
+      "passed": true,
+      "detail": "scrollWidth=1440 innerWidth=1440"
+    },
+    {
+      "name": "settings-landing desktop 1440x900 no \"Demo verileri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing desktop 1440x900 no \"demo veri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing desktop 1440x900 no demo-data link",
+      "passed": true,
+      "detail": "none"
+    },
+    {
+      "name": "settings-landing desktop 1440x900 production CSS/font applied",
+      "passed": true,
+      "detail": "radius=12px font=\"Source Sans 3 Variable\", \"Source Sans 3\", ui-sans-serif, -apple-system, \"system-ui\", \"Segoe UI\", sans-serif loaded=true"
+    },
+    {
+      "name": "settings-landing desktop 1440x900 no clipped card text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing desktop 1440x900 no element past the viewport",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing desktop 1440x900 grid columns",
+      "passed": true,
+      "detail": "columns=3 expected=3"
+    },
+    {
+      "name": "settings-landing desktop 1440x900 rendered inside the real AppShell",
+      "passed": true,
+      "detail": "shell=authenticated-shell authenticated-shell--desktop sidebar=272 mobileTitle=null"
+    },
+    {
+      "name": "settings-landing desktop 1440x900 route identity header",
+      "passed": true,
+      "detail": "data-page-header=settings expected=settings"
+    },
+    {
+      "name": "settings-landing desktop 1440x900 landing sections",
+      "passed": true,
+      "detail": "Profil | Güvenlik | Bildirimler | Uygulama | Veri Yönetimi | Yedekleme ve Kurtarma"
+    },
+    {
+      "name": "settings-landing text-200 390x844 no horizontal page overflow",
+      "passed": true,
+      "detail": "scrollWidth=390 innerWidth=390"
+    },
+    {
+      "name": "settings-landing text-200 390x844 no \"Demo verileri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing text-200 390x844 no \"demo veri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing text-200 390x844 no demo-data link",
+      "passed": true,
+      "detail": "none"
+    },
+    {
+      "name": "settings-landing text-200 390x844 production CSS/font applied",
+      "passed": true,
+      "detail": "radius=24px font=\"Source Sans 3 Variable\", \"Source Sans 3\", ui-sans-serif, -apple-system, \"system-ui\", \"Segoe UI\", sans-serif loaded=true"
+    },
+    {
+      "name": "settings-landing text-200 390x844 no clipped card text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing text-200 390x844 no element past the viewport",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing text-200 390x844 grid columns",
+      "passed": true,
+      "detail": "columns=1 expected=1"
+    },
+    {
+      "name": "settings-landing text-200 390x844 rendered inside the real AppShell",
+      "passed": true,
+      "detail": "shell=authenticated-shell authenticated-shell--mobile sidebar=0 mobileTitle=Ayarlar"
+    },
+    {
+      "name": "settings-landing text-200 390x844 route identity header",
+      "passed": true,
+      "detail": "data-page-header=settings expected=settings"
+    },
+    {
+      "name": "settings-landing text-200 390x844 landing sections",
+      "passed": true,
+      "detail": "Profil | Güvenlik | Bildirimler | Uygulama | Veri Yönetimi | Yedekleme ve Kurtarma"
+    },
+    {
+      "name": "settings-landing text-200 390x844 target \"ProfilHesap ve rol bilgilerinizi görüntüleyin.\" height >= 44px",
+      "passed": true,
+      "detail": "326x234.6"
+    },
+    {
+      "name": "settings-landing text-200 390x844 target \"GüvenlikParolanızı güvenli biçimde değiştirin.\" height >= 44px",
+      "passed": true,
+      "detail": "326x191.4"
+    },
+    {
+      "name": "settings-landing text-200 390x844 target \"BildirimlerBu cihazdaki web bildirimlerini yönetin.\" height >= 44px",
+      "passed": true,
+      "detail": "326x234.6"
+    },
+    {
+      "name": "settings-landing text-200 390x844 target \"UygulamaDünya Dental uygulamasını bu cihaza ekleyin ve kurulum durumunu görüntül\" height >= 44px",
+      "passed": true,
+      "detail": "326x320.9"
+    },
+    {
+      "name": "settings-landing text-200 390x844 target \"Veri Yönetimiİş kayıtlarının yaşam döngüsünü tek bir yerden keşfedin.\" height >= 44px",
+      "passed": true,
+      "detail": "326x234.6"
+    },
+    {
+      "name": "settings-landing text-200 390x844 target \"Yedekleme ve KurtarmaYönetici yedekleme durumunu, geçmişini ve zamanlamasını yön\" height >= 44px",
+      "passed": true,
+      "detail": "326x320.9"
+    },
+    {
+      "name": "settings-landing reflow-400-equivalent 320x225 no horizontal page overflow",
+      "passed": true,
+      "detail": "scrollWidth=320 innerWidth=320"
+    },
+    {
+      "name": "settings-landing reflow-400-equivalent 320x225 no \"Demo verileri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing reflow-400-equivalent 320x225 no \"demo veri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing reflow-400-equivalent 320x225 no demo-data link",
+      "passed": true,
+      "detail": "none"
+    },
+    {
+      "name": "settings-landing reflow-400-equivalent 320x225 production CSS/font applied",
+      "passed": true,
+      "detail": "radius=12px font=\"Source Sans 3 Variable\", \"Source Sans 3\", ui-sans-serif, -apple-system, \"system-ui\", \"Segoe UI\", sans-serif loaded=true"
+    },
+    {
+      "name": "settings-landing reflow-400-equivalent 320x225 no clipped card text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing reflow-400-equivalent 320x225 no element past the viewport",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing reflow-400-equivalent 320x225 grid columns",
+      "passed": true,
+      "detail": "columns=1 expected=1"
+    },
+    {
+      "name": "settings-landing reflow-400-equivalent 320x225 rendered inside the real AppShell",
+      "passed": true,
+      "detail": "shell=authenticated-shell authenticated-shell--mobile sidebar=0 mobileTitle=Ayarlar"
+    },
+    {
+      "name": "settings-landing reflow-400-equivalent 320x225 route identity header",
+      "passed": true,
+      "detail": "data-page-header=settings expected=settings"
+    },
+    {
+      "name": "settings-landing reflow-400-equivalent 320x225 landing sections",
+      "passed": true,
+      "detail": "Profil | Güvenlik | Bildirimler | Uygulama | Veri Yönetimi | Yedekleme ve Kurtarma"
+    },
+    {
+      "name": "settings-landing reflow-400-equivalent 320x225 target \"ProfilHesap ve rol bilgilerinizi görüntüleyin.\" height >= 44px",
+      "passed": true,
+      "detail": "288x113"
+    },
+    {
+      "name": "settings-landing reflow-400-equivalent 320x225 target \"GüvenlikParolanızı güvenli biçimde değiştirin.\" height >= 44px",
+      "passed": true,
+      "detail": "288x89"
+    },
+    {
+      "name": "settings-landing reflow-400-equivalent 320x225 target \"BildirimlerBu cihazdaki web bildirimlerini yönetin.\" height >= 44px",
+      "passed": true,
+      "detail": "288x113"
+    },
+    {
+      "name": "settings-landing reflow-400-equivalent 320x225 target \"UygulamaDünya Dental uygulamasını bu cihaza ekleyin ve kurulum durumunu görüntül\" height >= 44px",
+      "passed": true,
+      "detail": "288x137"
+    },
+    {
+      "name": "settings-landing reflow-400-equivalent 320x225 target \"Veri Yönetimiİş kayıtlarının yaşam döngüsünü tek bir yerden keşfedin.\" height >= 44px",
+      "passed": true,
+      "detail": "288x113"
+    },
+    {
+      "name": "settings-landing reflow-400-equivalent 320x225 target \"Yedekleme ve KurtarmaYönetici yedekleme durumunu, geçmişini ve zamanlamasını yön\" height >= 44px",
+      "passed": true,
+      "detail": "288x113"
+    },
+    {
+      "name": "settings-landing reduced-motion 390x844 no horizontal page overflow",
+      "passed": true,
+      "detail": "scrollWidth=390 innerWidth=390"
+    },
+    {
+      "name": "settings-landing reduced-motion 390x844 no \"Demo verileri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing reduced-motion 390x844 no \"demo veri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing reduced-motion 390x844 no demo-data link",
+      "passed": true,
+      "detail": "none"
+    },
+    {
+      "name": "settings-landing reduced-motion 390x844 production CSS/font applied",
+      "passed": true,
+      "detail": "radius=12px font=\"Source Sans 3 Variable\", \"Source Sans 3\", ui-sans-serif, -apple-system, \"system-ui\", \"Segoe UI\", sans-serif loaded=true"
+    },
+    {
+      "name": "settings-landing reduced-motion 390x844 no clipped card text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing reduced-motion 390x844 no element past the viewport",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "settings-landing reduced-motion 390x844 grid columns",
+      "passed": true,
+      "detail": "columns=1 expected=1"
+    },
+    {
+      "name": "settings-landing reduced-motion 390x844 rendered inside the real AppShell",
+      "passed": true,
+      "detail": "shell=authenticated-shell authenticated-shell--mobile sidebar=0 mobileTitle=Ayarlar"
+    },
+    {
+      "name": "settings-landing reduced-motion 390x844 route identity header",
+      "passed": true,
+      "detail": "data-page-header=settings expected=settings"
+    },
+    {
+      "name": "settings-landing reduced-motion 390x844 landing sections",
+      "passed": true,
+      "detail": "Profil | Güvenlik | Bildirimler | Uygulama | Veri Yönetimi | Yedekleme ve Kurtarma"
+    },
+    {
+      "name": "settings-landing reduced-motion 390x844 target \"ProfilHesap ve rol bilgilerinizi görüntüleyin.\" height >= 44px",
+      "passed": true,
+      "detail": "358x89"
+    },
+    {
+      "name": "settings-landing reduced-motion 390x844 target \"GüvenlikParolanızı güvenli biçimde değiştirin.\" height >= 44px",
+      "passed": true,
+      "detail": "358x89"
+    },
+    {
+      "name": "settings-landing reduced-motion 390x844 target \"BildirimlerBu cihazdaki web bildirimlerini yönetin.\" height >= 44px",
+      "passed": true,
+      "detail": "358x89"
+    },
+    {
+      "name": "settings-landing reduced-motion 390x844 target \"UygulamaDünya Dental uygulamasını bu cihaza ekleyin ve kurulum durumunu görüntül\" height >= 44px",
+      "passed": true,
+      "detail": "358x113"
+    },
+    {
+      "name": "settings-landing reduced-motion 390x844 target \"Veri Yönetimiİş kayıtlarının yaşam döngüsünü tek bir yerden keşfedin.\" height >= 44px",
+      "passed": true,
+      "detail": "358x113"
+    },
+    {
+      "name": "settings-landing reduced-motion 390x844 target \"Yedekleme ve KurtarmaYönetici yedekleme durumunu, geçmişini ve zamanlamasını yön\" height >= 44px",
+      "passed": true,
+      "detail": "358x113"
+    },
+    {
+      "name": "settings-landing reduced-motion 390x844 prefers-reduced-motion is active in the page",
+      "passed": true,
+      "detail": "matchMedia=true"
+    },
+    {
+      "name": "settings-landing reduced-motion 390x844 card transitions disabled",
+      "passed": true,
+      "detail": "0s | 0s | 0s | 0s | 0s | 0s"
+    },
+    {
+      "name": "settings-landing reduced-motion 390x844 card animations reduced to a single near-zero pass",
+      "passed": true,
+      "detail": "1e-05s | 1e-05s | 1e-05s | 1e-05s | 1e-05s | 1e-05s"
+    },
+    {
+      "name": "settings-landing keyboard 390x844 card links present",
+      "passed": true,
+      "detail": "count=6"
+    },
+    {
+      "name": "settings-landing keyboard 390x844 tab reaches the page content",
+      "passed": true,
+      "detail": "stops=12 inMain=6"
+    },
+    {
+      "name": "settings-landing keyboard 390x844 every card link receives keyboard focus",
+      "passed": true,
+      "detail": "focused=[0,1,2,3,4,5] of 6"
+    },
+    {
+      "name": "settings-landing keyboard 390x844 card link 0 focus indicator",
+      "passed": true,
+      "detail": "a \"ProfilHesap ve rol bilgilerinizi görüntüleyin.\" outline=solid 3px shadow=none"
+    },
+    {
+      "name": "settings-landing keyboard 390x844 card link 0 target height >= 44px",
+      "passed": true,
+      "detail": "358x89"
+    },
+    {
+      "name": "settings-landing keyboard 390x844 card link 1 focus indicator",
+      "passed": true,
+      "detail": "a \"GüvenlikParolanızı güvenli biçimde değiştirin.\" outline=solid 3px shadow=none"
+    },
+    {
+      "name": "settings-landing keyboard 390x844 card link 1 target height >= 44px",
+      "passed": true,
+      "detail": "358x89"
+    },
+    {
+      "name": "settings-landing keyboard 390x844 card link 2 focus indicator",
+      "passed": true,
+      "detail": "a \"BildirimlerBu cihazdaki web bildirimlerini yönetin.\" outline=solid 3px shadow=none"
+    },
+    {
+      "name": "settings-landing keyboard 390x844 card link 2 target height >= 44px",
+      "passed": true,
+      "detail": "358x89"
+    },
+    {
+      "name": "settings-landing keyboard 390x844 card link 3 focus indicator",
+      "passed": true,
+      "detail": "a \"UygulamaDünya Dental uygulamasını bu cihaza ekleyin ve kurulum durumunu görüntül\" outline=solid 3px shadow=none"
+    },
+    {
+      "name": "settings-landing keyboard 390x844 card link 3 target height >= 44px",
+      "passed": true,
+      "detail": "358x113"
+    },
+    {
+      "name": "settings-landing keyboard 390x844 card link 4 focus indicator",
+      "passed": true,
+      "detail": "a \"Veri Yönetimiİş kayıtlarının yaşam döngüsünü tek bir yerden keşfedin.\" outline=solid 3px shadow=none"
+    },
+    {
+      "name": "settings-landing keyboard 390x844 card link 4 target height >= 44px",
+      "passed": true,
+      "detail": "358x113"
+    },
+    {
+      "name": "settings-landing keyboard 390x844 card link 5 focus indicator",
+      "passed": true,
+      "detail": "a \"Yedekleme ve KurtarmaYönetici yedekleme durumunu, geçmişini ve zamanlamasını yön\" outline=solid 3px shadow=none"
+    },
+    {
+      "name": "settings-landing keyboard 390x844 card link 5 target height >= 44px",
+      "passed": true,
+      "detail": "358x113"
+    },
+    {
+      "name": "settings-landing keyboard 390x844 focus ring captured",
+      "passed": true,
+      "detail": "settings-landing-keyboard-focus.png"
+    },
+    {
+      "name": "data-management small-mobile 320x800 no horizontal page overflow",
+      "passed": true,
+      "detail": "scrollWidth=320 innerWidth=320"
+    },
+    {
+      "name": "data-management small-mobile 320x800 no \"Demo verileri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management small-mobile 320x800 no \"demo veri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management small-mobile 320x800 no demo-data link",
+      "passed": true,
+      "detail": "none"
+    },
+    {
+      "name": "data-management small-mobile 320x800 production CSS/font applied",
+      "passed": true,
+      "detail": "radius=12px font=\"Source Sans 3 Variable\", \"Source Sans 3\", ui-sans-serif, -apple-system, \"system-ui\", \"Segoe UI\", sans-serif loaded=true"
+    },
+    {
+      "name": "data-management small-mobile 320x800 no clipped card text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management small-mobile 320x800 no element past the viewport",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management small-mobile 320x800 grid columns",
+      "passed": true,
+      "detail": "columns=1 expected=1"
+    },
+    {
+      "name": "data-management small-mobile 320x800 rendered inside the real AppShell",
+      "passed": true,
+      "detail": "shell=authenticated-shell authenticated-shell--mobile sidebar=0 mobileTitle=Veri Yönetimi"
+    },
+    {
+      "name": "data-management small-mobile 320x800 route identity header",
+      "passed": true,
+      "detail": "data-page-header=settingsDataManagement expected=settingsDataManagement"
+    },
+    {
+      "name": "data-management small-mobile 320x800 four lifecycle cards",
+      "passed": true,
+      "detail": "Müşteriler | İlgili kişiler | Ürünler | Personel"
+    },
+    {
+      "name": "data-management small-mobile 320x800 lifecycle card titles",
+      "passed": true,
+      "detail": "Müşteriler | İlgili kişiler | Ürünler | Personel"
+    },
+    {
+      "name": "data-management small-mobile 320x800 card count values",
+      "passed": true,
+      "detail": "[{\"title\":\"Müşteriler\",\"values\":[\"128\",\"102\",\"14\",\"12\"],\"labels\":[\"Toplam\",\"Aktif\",\"Aday\",\"Pasif\"]},{\"title\":\"İlgili kişiler\",\"values\":[\"241\",\"230\",\"11\"],\"labels\":[\"Toplam\",\"Aktif\",\"Pasif\"]},{\"title\":\"Ürünler\",\"values\":[\"86\",\"79\",\"7\"],\"labels\":[\"Toplam\",\"Aktif\",\"Pasif\"]},{\"title\":\"Personel\",\"values\":[\"9\",\"8\",\"1\"],\"labels\":[\"Toplam\",\"Aktif\",\"Pasif\"]}]"
+    },
+    {
+      "name": "data-management small-mobile 320x800 target \"Müşterileri yönet\" height >= 44px",
+      "passed": true,
+      "detail": "165.4x47.8"
+    },
+    {
+      "name": "data-management small-mobile 320x800 target \"Müşterileri yönet\" height >= 44px",
+      "passed": true,
+      "detail": "165.4x47.8"
+    },
+    {
+      "name": "data-management small-mobile 320x800 target \"Ürünleri yönet\" height >= 44px",
+      "passed": true,
+      "detail": "144.2x47.8"
+    },
+    {
+      "name": "data-management small-mobile 320x800 target \"Personeli yönet\" height >= 44px",
+      "passed": true,
+      "detail": "153.7x47.8"
+    },
+    {
+      "name": "data-management small-mobile 320x800 target \"Kullanıcı yönetimine git\" height >= 44px",
+      "passed": true,
+      "detail": "188.6x44"
+    },
+    {
+      "name": "data-management small-mobile 320x800 target \"Yedekleme durumunu görüntüle\" height >= 44px",
+      "passed": true,
+      "detail": "262x71.8"
+    },
+    {
+      "name": "data-management standard-phone 390x844 no horizontal page overflow",
+      "passed": true,
+      "detail": "scrollWidth=390 innerWidth=390"
+    },
+    {
+      "name": "data-management standard-phone 390x844 no \"Demo verileri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management standard-phone 390x844 no \"demo veri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management standard-phone 390x844 no demo-data link",
+      "passed": true,
+      "detail": "none"
+    },
+    {
+      "name": "data-management standard-phone 390x844 production CSS/font applied",
+      "passed": true,
+      "detail": "radius=12px font=\"Source Sans 3 Variable\", \"Source Sans 3\", ui-sans-serif, -apple-system, \"system-ui\", \"Segoe UI\", sans-serif loaded=true"
+    },
+    {
+      "name": "data-management standard-phone 390x844 no clipped card text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management standard-phone 390x844 no element past the viewport",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management standard-phone 390x844 grid columns",
+      "passed": true,
+      "detail": "columns=1 expected=1"
+    },
+    {
+      "name": "data-management standard-phone 390x844 rendered inside the real AppShell",
+      "passed": true,
+      "detail": "shell=authenticated-shell authenticated-shell--mobile sidebar=0 mobileTitle=Veri Yönetimi"
+    },
+    {
+      "name": "data-management standard-phone 390x844 route identity header",
+      "passed": true,
+      "detail": "data-page-header=settingsDataManagement expected=settingsDataManagement"
+    },
+    {
+      "name": "data-management standard-phone 390x844 four lifecycle cards",
+      "passed": true,
+      "detail": "Müşteriler | İlgili kişiler | Ürünler | Personel"
+    },
+    {
+      "name": "data-management standard-phone 390x844 lifecycle card titles",
+      "passed": true,
+      "detail": "Müşteriler | İlgili kişiler | Ürünler | Personel"
+    },
+    {
+      "name": "data-management standard-phone 390x844 card count values",
+      "passed": true,
+      "detail": "[{\"title\":\"Müşteriler\",\"values\":[\"128\",\"102\",\"14\",\"12\"],\"labels\":[\"Toplam\",\"Aktif\",\"Aday\",\"Pasif\"]},{\"title\":\"İlgili kişiler\",\"values\":[\"241\",\"230\",\"11\"],\"labels\":[\"Toplam\",\"Aktif\",\"Pasif\"]},{\"title\":\"Ürünler\",\"values\":[\"86\",\"79\",\"7\"],\"labels\":[\"Toplam\",\"Aktif\",\"Pasif\"]},{\"title\":\"Personel\",\"values\":[\"9\",\"8\",\"1\"],\"labels\":[\"Toplam\",\"Aktif\",\"Pasif\"]}]"
+    },
+    {
+      "name": "data-management standard-phone 390x844 target \"Müşterileri yönet\" height >= 44px",
+      "passed": true,
+      "detail": "165.4x47.8"
+    },
+    {
+      "name": "data-management standard-phone 390x844 target \"Müşterileri yönet\" height >= 44px",
+      "passed": true,
+      "detail": "165.4x47.8"
+    },
+    {
+      "name": "data-management standard-phone 390x844 target \"Ürünleri yönet\" height >= 44px",
+      "passed": true,
+      "detail": "144.2x47.8"
+    },
+    {
+      "name": "data-management standard-phone 390x844 target \"Personeli yönet\" height >= 44px",
+      "passed": true,
+      "detail": "153.7x47.8"
+    },
+    {
+      "name": "data-management standard-phone 390x844 target \"Kullanıcı yönetimine git\" height >= 44px",
+      "passed": true,
+      "detail": "188.6x44"
+    },
+    {
+      "name": "data-management standard-phone 390x844 target \"Yedekleme durumunu görüntüle\" height >= 44px",
+      "passed": true,
+      "detail": "282.2x47.8"
+    },
+    {
+      "name": "data-management tablet 768x1024 no horizontal page overflow",
+      "passed": true,
+      "detail": "scrollWidth=768 innerWidth=768"
+    },
+    {
+      "name": "data-management tablet 768x1024 no \"Demo verileri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management tablet 768x1024 no \"demo veri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management tablet 768x1024 no demo-data link",
+      "passed": true,
+      "detail": "none"
+    },
+    {
+      "name": "data-management tablet 768x1024 production CSS/font applied",
+      "passed": true,
+      "detail": "radius=12px font=\"Source Sans 3 Variable\", \"Source Sans 3\", ui-sans-serif, -apple-system, \"system-ui\", \"Segoe UI\", sans-serif loaded=true"
+    },
+    {
+      "name": "data-management tablet 768x1024 no clipped card text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management tablet 768x1024 no element past the viewport",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management tablet 768x1024 grid columns",
+      "passed": true,
+      "detail": "columns=1 expected=1"
+    },
+    {
+      "name": "data-management tablet 768x1024 rendered inside the real AppShell",
+      "passed": true,
+      "detail": "shell=authenticated-shell authenticated-shell--mobile sidebar=0 mobileTitle=Veri Yönetimi"
+    },
+    {
+      "name": "data-management tablet 768x1024 route identity header",
+      "passed": true,
+      "detail": "data-page-header=settingsDataManagement expected=settingsDataManagement"
+    },
+    {
+      "name": "data-management tablet 768x1024 four lifecycle cards",
+      "passed": true,
+      "detail": "Müşteriler | İlgili kişiler | Ürünler | Personel"
+    },
+    {
+      "name": "data-management tablet 768x1024 lifecycle card titles",
+      "passed": true,
+      "detail": "Müşteriler | İlgili kişiler | Ürünler | Personel"
+    },
+    {
+      "name": "data-management tablet 768x1024 card count values",
+      "passed": true,
+      "detail": "[{\"title\":\"Müşteriler\",\"values\":[\"128\",\"102\",\"14\",\"12\"],\"labels\":[\"Toplam\",\"Aktif\",\"Aday\",\"Pasif\"]},{\"title\":\"İlgili kişiler\",\"values\":[\"241\",\"230\",\"11\"],\"labels\":[\"Toplam\",\"Aktif\",\"Pasif\"]},{\"title\":\"Ürünler\",\"values\":[\"86\",\"79\",\"7\"],\"labels\":[\"Toplam\",\"Aktif\",\"Pasif\"]},{\"title\":\"Personel\",\"values\":[\"9\",\"8\",\"1\"],\"labels\":[\"Toplam\",\"Aktif\",\"Pasif\"]}]"
+    },
+    {
+      "name": "data-management desktop 1440x900 no horizontal page overflow",
+      "passed": true,
+      "detail": "scrollWidth=1440 innerWidth=1440"
+    },
+    {
+      "name": "data-management desktop 1440x900 no \"Demo verileri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management desktop 1440x900 no \"demo veri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management desktop 1440x900 no demo-data link",
+      "passed": true,
+      "detail": "none"
+    },
+    {
+      "name": "data-management desktop 1440x900 production CSS/font applied",
+      "passed": true,
+      "detail": "radius=12px font=\"Source Sans 3 Variable\", \"Source Sans 3\", ui-sans-serif, -apple-system, \"system-ui\", \"Segoe UI\", sans-serif loaded=true"
+    },
+    {
+      "name": "data-management desktop 1440x900 no clipped card text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management desktop 1440x900 no element past the viewport",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management desktop 1440x900 grid columns",
+      "passed": true,
+      "detail": "columns=2 expected=2"
+    },
+    {
+      "name": "data-management desktop 1440x900 rendered inside the real AppShell",
+      "passed": true,
+      "detail": "shell=authenticated-shell authenticated-shell--desktop sidebar=272 mobileTitle=null"
+    },
+    {
+      "name": "data-management desktop 1440x900 route identity header",
+      "passed": true,
+      "detail": "data-page-header=settingsDataManagement expected=settingsDataManagement"
+    },
+    {
+      "name": "data-management desktop 1440x900 four lifecycle cards",
+      "passed": true,
+      "detail": "Müşteriler | İlgili kişiler | Ürünler | Personel"
+    },
+    {
+      "name": "data-management desktop 1440x900 lifecycle card titles",
+      "passed": true,
+      "detail": "Müşteriler | İlgili kişiler | Ürünler | Personel"
+    },
+    {
+      "name": "data-management desktop 1440x900 card count values",
+      "passed": true,
+      "detail": "[{\"title\":\"Müşteriler\",\"values\":[\"128\",\"102\",\"14\",\"12\"],\"labels\":[\"Toplam\",\"Aktif\",\"Aday\",\"Pasif\"]},{\"title\":\"İlgili kişiler\",\"values\":[\"241\",\"230\",\"11\"],\"labels\":[\"Toplam\",\"Aktif\",\"Pasif\"]},{\"title\":\"Ürünler\",\"values\":[\"86\",\"79\",\"7\"],\"labels\":[\"Toplam\",\"Aktif\",\"Pasif\"]},{\"title\":\"Personel\",\"values\":[\"9\",\"8\",\"1\"],\"labels\":[\"Toplam\",\"Aktif\",\"Pasif\"]}]"
+    },
+    {
+      "name": "data-management text-200 390x844 no horizontal page overflow",
+      "passed": true,
+      "detail": "scrollWidth=390 innerWidth=390"
+    },
+    {
+      "name": "data-management text-200 390x844 no \"Demo verileri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management text-200 390x844 no \"demo veri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management text-200 390x844 no demo-data link",
+      "passed": true,
+      "detail": "none"
+    },
+    {
+      "name": "data-management text-200 390x844 production CSS/font applied",
+      "passed": true,
+      "detail": "radius=24px font=\"Source Sans 3 Variable\", \"Source Sans 3\", ui-sans-serif, -apple-system, \"system-ui\", \"Segoe UI\", sans-serif loaded=true"
+    },
+    {
+      "name": "data-management text-200 390x844 no clipped card text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management text-200 390x844 no element past the viewport",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management text-200 390x844 grid columns",
+      "passed": true,
+      "detail": "columns=1 expected=1"
+    },
+    {
+      "name": "data-management text-200 390x844 rendered inside the real AppShell",
+      "passed": true,
+      "detail": "shell=authenticated-shell authenticated-shell--mobile sidebar=0 mobileTitle=Veri Yönetimi"
+    },
+    {
+      "name": "data-management text-200 390x844 route identity header",
+      "passed": true,
+      "detail": "data-page-header=settingsDataManagement expected=settingsDataManagement"
+    },
+    {
+      "name": "data-management text-200 390x844 four lifecycle cards",
+      "passed": true,
+      "detail": "Müşteriler | İlgili kişiler | Ürünler | Personel"
+    },
+    {
+      "name": "data-management text-200 390x844 lifecycle card titles",
+      "passed": true,
+      "detail": "Müşteriler | İlgili kişiler | Ürünler | Personel"
+    },
+    {
+      "name": "data-management text-200 390x844 card count values",
+      "passed": true,
+      "detail": "[{\"title\":\"Müşteriler\",\"values\":[\"128\",\"102\",\"14\",\"12\"],\"labels\":[\"Toplam\",\"Aktif\",\"Aday\",\"Pasif\"]},{\"title\":\"İlgili kişiler\",\"values\":[\"241\",\"230\",\"11\"],\"labels\":[\"Toplam\",\"Aktif\",\"Pasif\"]},{\"title\":\"Ürünler\",\"values\":[\"86\",\"79\",\"7\"],\"labels\":[\"Toplam\",\"Aktif\",\"Pasif\"]},{\"title\":\"Personel\",\"values\":[\"9\",\"8\",\"1\"],\"labels\":[\"Toplam\",\"Aktif\",\"Pasif\"]}]"
+    },
+    {
+      "name": "data-management text-200 390x844 target \"Müşterileri yönet\" height >= 44px",
+      "passed": true,
+      "detail": "197.4x88"
+    },
+    {
+      "name": "data-management text-200 390x844 target \"Müşterileri yönet\" height >= 44px",
+      "passed": true,
+      "detail": "197.4x88"
+    },
+    {
+      "name": "data-management text-200 390x844 target \"Ürünleri yönet\" height >= 44px",
+      "passed": true,
+      "detail": "176.2x88"
+    },
+    {
+      "name": "data-management text-200 390x844 target \"Personeli yönet\" height >= 44px",
+      "passed": true,
+      "detail": "185.7x88"
+    },
+    {
+      "name": "data-management text-200 390x844 target \"Kullanıcı yönetimine git\" height >= 44px",
+      "passed": true,
+      "detail": "199.8x88"
+    },
+    {
+      "name": "data-management text-200 390x844 target \"Yedekleme durumunu görüntüle\" height >= 44px",
+      "passed": true,
+      "detail": "276x93.5"
+    },
+    {
+      "name": "data-management reflow-400-equivalent 320x225 no horizontal page overflow",
+      "passed": true,
+      "detail": "scrollWidth=320 innerWidth=320"
+    },
+    {
+      "name": "data-management reflow-400-equivalent 320x225 no \"Demo verileri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management reflow-400-equivalent 320x225 no \"demo veri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management reflow-400-equivalent 320x225 no demo-data link",
+      "passed": true,
+      "detail": "none"
+    },
+    {
+      "name": "data-management reflow-400-equivalent 320x225 production CSS/font applied",
+      "passed": true,
+      "detail": "radius=12px font=\"Source Sans 3 Variable\", \"Source Sans 3\", ui-sans-serif, -apple-system, \"system-ui\", \"Segoe UI\", sans-serif loaded=true"
+    },
+    {
+      "name": "data-management reflow-400-equivalent 320x225 no clipped card text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management reflow-400-equivalent 320x225 no element past the viewport",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management reflow-400-equivalent 320x225 grid columns",
+      "passed": true,
+      "detail": "columns=1 expected=1"
+    },
+    {
+      "name": "data-management reflow-400-equivalent 320x225 rendered inside the real AppShell",
+      "passed": true,
+      "detail": "shell=authenticated-shell authenticated-shell--mobile sidebar=0 mobileTitle=Veri Yönetimi"
+    },
+    {
+      "name": "data-management reflow-400-equivalent 320x225 route identity header",
+      "passed": true,
+      "detail": "data-page-header=settingsDataManagement expected=settingsDataManagement"
+    },
+    {
+      "name": "data-management reflow-400-equivalent 320x225 four lifecycle cards",
+      "passed": true,
+      "detail": "Müşteriler | İlgili kişiler | Ürünler | Personel"
+    },
+    {
+      "name": "data-management reflow-400-equivalent 320x225 lifecycle card titles",
+      "passed": true,
+      "detail": "Müşteriler | İlgili kişiler | Ürünler | Personel"
+    },
+    {
+      "name": "data-management reflow-400-equivalent 320x225 card count values",
+      "passed": true,
+      "detail": "[{\"title\":\"Müşteriler\",\"values\":[\"128\",\"102\",\"14\",\"12\"],\"labels\":[\"Toplam\",\"Aktif\",\"Aday\",\"Pasif\"]},{\"title\":\"İlgili kişiler\",\"values\":[\"241\",\"230\",\"11\"],\"labels\":[\"Toplam\",\"Aktif\",\"Pasif\"]},{\"title\":\"Ürünler\",\"values\":[\"86\",\"79\",\"7\"],\"labels\":[\"Toplam\",\"Aktif\",\"Pasif\"]},{\"title\":\"Personel\",\"values\":[\"9\",\"8\",\"1\"],\"labels\":[\"Toplam\",\"Aktif\",\"Pasif\"]}]"
+    },
+    {
+      "name": "data-management reflow-400-equivalent 320x225 target \"Müşterileri yönet\" height >= 44px",
+      "passed": true,
+      "detail": "165.4x47.8"
+    },
+    {
+      "name": "data-management reflow-400-equivalent 320x225 target \"Müşterileri yönet\" height >= 44px",
+      "passed": true,
+      "detail": "165.4x47.8"
+    },
+    {
+      "name": "data-management reflow-400-equivalent 320x225 target \"Ürünleri yönet\" height >= 44px",
+      "passed": true,
+      "detail": "144.2x47.8"
+    },
+    {
+      "name": "data-management reflow-400-equivalent 320x225 target \"Personeli yönet\" height >= 44px",
+      "passed": true,
+      "detail": "153.7x47.8"
+    },
+    {
+      "name": "data-management reflow-400-equivalent 320x225 target \"Kullanıcı yönetimine git\" height >= 44px",
+      "passed": true,
+      "detail": "188.6x44"
+    },
+    {
+      "name": "data-management reflow-400-equivalent 320x225 target \"Yedekleme durumunu görüntüle\" height >= 44px",
+      "passed": true,
+      "detail": "262x71.8"
+    },
+    {
+      "name": "data-management reduced-motion 390x844 no horizontal page overflow",
+      "passed": true,
+      "detail": "scrollWidth=390 innerWidth=390"
+    },
+    {
+      "name": "data-management reduced-motion 390x844 no \"Demo verileri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management reduced-motion 390x844 no \"demo veri\" text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management reduced-motion 390x844 no demo-data link",
+      "passed": true,
+      "detail": "none"
+    },
+    {
+      "name": "data-management reduced-motion 390x844 production CSS/font applied",
+      "passed": true,
+      "detail": "radius=12px font=\"Source Sans 3 Variable\", \"Source Sans 3\", ui-sans-serif, -apple-system, \"system-ui\", \"Segoe UI\", sans-serif loaded=true"
+    },
+    {
+      "name": "data-management reduced-motion 390x844 no clipped card text",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management reduced-motion 390x844 no element past the viewport",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "data-management reduced-motion 390x844 grid columns",
+      "passed": true,
+      "detail": "columns=1 expected=1"
+    },
+    {
+      "name": "data-management reduced-motion 390x844 rendered inside the real AppShell",
+      "passed": true,
+      "detail": "shell=authenticated-shell authenticated-shell--mobile sidebar=0 mobileTitle=Veri Yönetimi"
+    },
+    {
+      "name": "data-management reduced-motion 390x844 route identity header",
+      "passed": true,
+      "detail": "data-page-header=settingsDataManagement expected=settingsDataManagement"
+    },
+    {
+      "name": "data-management reduced-motion 390x844 four lifecycle cards",
+      "passed": true,
+      "detail": "Müşteriler | İlgili kişiler | Ürünler | Personel"
+    },
+    {
+      "name": "data-management reduced-motion 390x844 lifecycle card titles",
+      "passed": true,
+      "detail": "Müşteriler | İlgili kişiler | Ürünler | Personel"
+    },
+    {
+      "name": "data-management reduced-motion 390x844 card count values",
+      "passed": true,
+      "detail": "[{\"title\":\"Müşteriler\",\"values\":[\"128\",\"102\",\"14\",\"12\"],\"labels\":[\"Toplam\",\"Aktif\",\"Aday\",\"Pasif\"]},{\"title\":\"İlgili kişiler\",\"values\":[\"241\",\"230\",\"11\"],\"labels\":[\"Toplam\",\"Aktif\",\"Pasif\"]},{\"title\":\"Ürünler\",\"values\":[\"86\",\"79\",\"7\"],\"labels\":[\"Toplam\",\"Aktif\",\"Pasif\"]},{\"title\":\"Personel\",\"values\":[\"9\",\"8\",\"1\"],\"labels\":[\"Toplam\",\"Aktif\",\"Pasif\"]}]"
+    },
+    {
+      "name": "data-management reduced-motion 390x844 target \"Müşterileri yönet\" height >= 44px",
+      "passed": true,
+      "detail": "165.4x47.8"
+    },
+    {
+      "name": "data-management reduced-motion 390x844 target \"Müşterileri yönet\" height >= 44px",
+      "passed": true,
+      "detail": "165.4x47.8"
+    },
+    {
+      "name": "data-management reduced-motion 390x844 target \"Ürünleri yönet\" height >= 44px",
+      "passed": true,
+      "detail": "144.2x47.8"
+    },
+    {
+      "name": "data-management reduced-motion 390x844 target \"Personeli yönet\" height >= 44px",
+      "passed": true,
+      "detail": "153.7x47.8"
+    },
+    {
+      "name": "data-management reduced-motion 390x844 target \"Kullanıcı yönetimine git\" height >= 44px",
+      "passed": true,
+      "detail": "188.6x44"
+    },
+    {
+      "name": "data-management reduced-motion 390x844 target \"Yedekleme durumunu görüntüle\" height >= 44px",
+      "passed": true,
+      "detail": "282.2x47.8"
+    },
+    {
+      "name": "data-management reduced-motion 390x844 prefers-reduced-motion is active in the page",
+      "passed": true,
+      "detail": "matchMedia=true"
+    },
+    {
+      "name": "data-management reduced-motion 390x844 card transitions disabled",
+      "passed": true,
+      "detail": "0s | 0s | 0s | 0s"
+    },
+    {
+      "name": "data-management reduced-motion 390x844 card animations reduced to a single near-zero pass",
+      "passed": true,
+      "detail": "1e-05s | 1e-05s | 1e-05s | 1e-05s"
+    },
+    {
+      "name": "data-management keyboard 390x844 card links present",
+      "passed": true,
+      "detail": "count=5"
+    },
+    {
+      "name": "data-management keyboard 390x844 tab reaches the page content",
+      "passed": true,
+      "detail": "stops=13 inMain=7"
+    },
+    {
+      "name": "data-management keyboard 390x844 every card link receives keyboard focus",
+      "passed": true,
+      "detail": "focused=[0,1,2,3,4] of 5"
+    },
+    {
+      "name": "data-management keyboard 390x844 card link 0 focus indicator",
+      "passed": true,
+      "detail": "a \"Müşterileri yönet\" outline=solid 3px shadow=none"
+    },
+    {
+      "name": "data-management keyboard 390x844 card link 0 target height >= 44px",
+      "passed": true,
+      "detail": "165.4x47.8"
+    },
+    {
+      "name": "data-management keyboard 390x844 card link 1 focus indicator",
+      "passed": true,
+      "detail": "a \"Müşterileri yönet\" outline=solid 3px shadow=none"
+    },
+    {
+      "name": "data-management keyboard 390x844 card link 1 target height >= 44px",
+      "passed": true,
+      "detail": "165.4x47.8"
+    },
+    {
+      "name": "data-management keyboard 390x844 card link 2 focus indicator",
+      "passed": true,
+      "detail": "a \"Ürünleri yönet\" outline=solid 3px shadow=none"
+    },
+    {
+      "name": "data-management keyboard 390x844 card link 2 target height >= 44px",
+      "passed": true,
+      "detail": "144.2x47.8"
+    },
+    {
+      "name": "data-management keyboard 390x844 card link 3 focus indicator",
+      "passed": true,
+      "detail": "a \"Personeli yönet\" outline=solid 3px shadow=none"
+    },
+    {
+      "name": "data-management keyboard 390x844 card link 3 target height >= 44px",
+      "passed": true,
+      "detail": "153.7x47.8"
+    },
+    {
+      "name": "data-management keyboard 390x844 card link 4 focus indicator",
+      "passed": true,
+      "detail": "a \"Kullanıcı yönetimine git\" outline=solid 3px shadow=none"
+    },
+    {
+      "name": "data-management keyboard 390x844 card link 4 target height >= 44px",
+      "passed": true,
+      "detail": "188.6x44"
+    },
+    {
+      "name": "data-management keyboard 390x844 focus ring captured",
+      "passed": true,
+      "detail": "data-management-keyboard-focus.png"
+    },
+    {
+      "name": "no page errors",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "no console errors",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "no external network requests",
+      "passed": true,
+      "detail": ""
+    }
+  ],
+  "failures": [],
+  "pageErrors": [],
+  "consoleErrors": []
+}

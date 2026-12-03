@@ -109,7 +109,7 @@ Historical MVP implementation record (application through Slice 11; pilot docs S
 - Apple/PWA install guidance (physical-device install remains manual acceptance)
 - Operator alerting tooling (merged, default disabled; host activation and webhook configuration require dated operator evidence)
 - Expanded canonical pilot product catalog (781 products)
-- Disposable Demo lifecycle: create, use, complete purge, and recreate without a product-facing `PURGED` history row
+- Managed demo data retired (`DECISIONS.md` DATA-001): no demo creation, purge or demo screens; synthetic scenarios use the ordinary application in isolated test environments
 - Admin-controlled User/Staff lifecycle: pristine BUSINESS users may be permanently deleted; history-bearing Staff users use offboarding
 
 ### Operator-owned
@@ -257,28 +257,6 @@ This creates development-only users:
 All three are created with the `mustChangePassword` flag. The command refuses `NODE_ENV=production` and refuses a database that already contains users.
 
 The development seed also creates one Staff profile assigned to the demo Manager, `Demo Dental Klinik`, primary Contact `Dr. Ayşe Yılmaz`, one catalog product, and one Contact-linked `NEW` Product Delivery JobCard with its `JOB_CREATED` activity. These are local reference records, not production migration data.
-
-### Development Demo Dataset
-
-The managed demo dataset (realistic customers, products, staff and JobCards in
-the `DEMO` data class) can be created and purged from a terminal on the local
-development database, without the Admin UI:
-
-```bash
-npm run demo:dev -- create --admin-email admin@servora.local
-npm run demo:dev -- list   --admin-email admin@servora.local
-npm run demo:dev -- purge  --admin-email admin@servora.local --dataset <id> --yes
-```
-
-It runs the same Admin-only `DemoDatasetService` as the UI (one active dataset
-per organization, fail-closed transactional purge that never deletes `BUSINESS`
-records) as the named active Admin. It refuses unless `NODE_ENV=development` is
-set explicitly and `DATABASE_URL` is a loopback database that is neither
-`servora_med_staging` nor a `servora_med_test*` test database. `create` also
-requires `DEMO_DATA_CREATION_ENABLED=true` in `server/.env`. Run
-`npm run db:seed:dev` first on an empty database so the Admin exists. Production
-keeps creation disabled; see
-[demo-dataset-creation-d1.md](docs/architecture/demo-dataset-creation-d1.md).
 
 ### Pilot Product Catalog Import
 
