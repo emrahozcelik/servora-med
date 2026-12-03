@@ -144,6 +144,15 @@ export type AssignmentWindowConfig = {
   offerExpiryBatchSize: number;
 };
 
+/**
+ * SALE-003.1C: the delivery-attempt command. Off by default, so a deployment
+ * that never sets `SALE_DELIVERY_ATTEMPTS_ENABLED` keeps slice B exactly: the
+ * command is rejected and the continuity read offers no action.
+ */
+export type SaleDeliveryAttemptsConfig = {
+  enabled: boolean;
+};
+
 export type AppConfig = {
   duplicateComparison?: { enabled: false } | { enabled: true; keyring: DuplicateKeyring };
   nodeEnv: NodeEnvironment;
@@ -221,6 +230,12 @@ export type AppConfig = {
    * populates it with the flag off by default.
    */
   assignmentWindow?: AssignmentWindowConfig;
+  /**
+   * SALE-003.1C: delivery attempts for an approved sale. Optional so existing
+   * API-only config fixtures remain source-compatible; `loadConfig` always
+   * populates it with the flag off by default.
+   */
+  saleDeliveryAttempts?: SaleDeliveryAttemptsConfig;
   demoDataCreationEnabled: boolean;
 };
 
@@ -484,6 +499,12 @@ function readLatenessAlertsConfig(env: NodeJS.ProcessEnv): LatenessAlertsConfig 
       LATENESS_ALERT_START_REMINDER_DELAY_MIN_MS,
       LATENESS_ALERT_START_REMINDER_DELAY_MAX_MS,
     ),
+  };
+}
+
+function readSaleDeliveryAttemptsConfig(env: NodeJS.ProcessEnv): SaleDeliveryAttemptsConfig {
+  return {
+    enabled: readBoolean(env.SALE_DELIVERY_ATTEMPTS_ENABLED, 'SALE_DELIVERY_ATTEMPTS_ENABLED'),
   };
 }
 
@@ -958,6 +979,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     },
     demoDataCreationEnabled: readBoolean(env.DEMO_DATA_CREATION_ENABLED, 'DEMO_DATA_CREATION_ENABLED'),
     assignmentWindow: readAssignmentWindowConfig(env),
+    saleDeliveryAttempts: readSaleDeliveryAttemptsConfig(env),
     backupProvider: readBackupProviderConfig(env),
     ...(hasBackupWorkerConfig ? { backupWorker: readBackupWorkerConfig(env) } : {}),
     ...(hasOverdueScannerConfig ? { overdueScanner: readOverdueScannerConfig(env) } : {}),

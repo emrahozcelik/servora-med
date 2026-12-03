@@ -4454,6 +4454,57 @@ The product formerly called Servora-Med is named **OPNEX**.
 - New documents use OPNEX. Agents do not bulk-rename historical documents or
   technical identifiers.
 
+## SALE-003 — Late delivery and delivery attempts for an approved sale
+
+- **Date:** 2026-12-03
+- **Status:** Implemented in SALE-003.1C behind `SALE_DELIVERY_ATTEMPTS_ENABLED` (default `false`).
+  Product rules accepted in [#582](https://github.com/emrahozcelik/servora-med/pull/582) (C-1…C-8),
+  architecture in [#586](https://github.com/emrahozcelik/servora-med/pull/586), slices A (#590) and B (#593)
+  merged. Turning the flag on needs a separate owner approval and the SALE-003.1 §7 activation gate.
+- **Scope:** the approved sale's delivery attempts. Amends SALE-002 §6 and Q4 only on "at most one
+  delivery per sale".
+
+### Decision
+
+1. **Attempts.** A sale may have a linear chain of delivery attempts: one root, no fork, each attempt
+   linked to the sale through `delivery_source_sale_id` forever and to the attempt it replaces through
+   `delivery_predecessor_id`. At most one live attempt and at most one completed attempt per sale.
+   Migration 079 replaces 071's `job_cards_one_delivery_per_sale_idx` with
+   `job_cards_one_open_or_completed_delivery_per_sale_idx`. Once a second attempt exists, 071's index
+   cannot come back (see consequences).
+2. **Late delivery (C-1).** A manager may open the first delivery of an approved sale that has none.
+   Opening a delivery at approval stays optional.
+3. **Replacement (C-2).** After a cancelled or invalidated attempt a manager may open a new attempt
+   with a mandatory reason. The old attempt is never deleted, reopened or changed. Cancelling never
+   opens a new attempt by itself; invalidating a sale does not cancel its delivery.
+4. **Evidence classes (C-3, C-4).** Over all attempts of the sale, from history, never from the final
+   item state: 1 no delivery evidence (reason); 2 started without any delivery declaration (reason and
+   the confirmation "Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.");
+   3 a physical delivery declaration (blocked); 4 unverifiable history (blocked, fail-closed). An
+   invalidated attempt without evidence counts like a cancelled one. The command re-reads history in
+   its own transaction in addition to the write-once marker.
+5. **Reconciliation (C-5).** "Mutabakat gerekiyor" is a warning computed on every read, never a status
+   or stored flag. An unlinked delivery is not offered as a way around it and cannot be linked later.
+6. **Authority (C-6).** MANAGER/ADMIN only, checked from the current actor before any stored receipt
+   is returned. STAFF have no request form, queue or notification in this slice.
+7. **Marker meaning.** The evidence marker is a one-way physical delivery declaration. It is not a stock
+   movement, stock deduction right or accounting record. On unlinked deliveries created before
+   SALE-003.1A a NULL marker means "not evaluated".
+8. **Activity.** `SALE_DELIVERY_CREATED` carries `origin` (`APPROVAL` | `LATE` | `REPLACEMENT`); rows
+   written before this slice have no `origin` and read as `APPROVAL`. The confirmation is recorded on
+   that row with its actor and time; no separate audit table.
+9. **Module boundary (MOD-001, #517).** No stock, return, remaining quantity, physical stock
+   reconciliation or finance writes. Route, fleet and dispatch belong to a separate logistics contract
+   if ever needed.
+
+### Consequences
+
+- `HEALTH_SCHEMA_VERSION` moves to `079_sale_delivery_attempts_writer`.
+- With the flag off the command is rejected and the read surface stays as in slice B.
+- Rollback: the flag can be turned off. After a second attempt exists, a release older than slice B
+  and migration 071's index cannot be restored.
+- Reports keep counting only completed delivery items; a sale with several attempts counts once.
+
 ## SALE-003A — Delivery evidence marker foundation (SALE-003.1A)
 
 - **Date:** 2026-12-03

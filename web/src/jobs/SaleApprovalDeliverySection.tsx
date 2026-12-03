@@ -35,10 +35,19 @@ export type SaleApprovalDeliverySectionProps = {
   /** The approval outcome is unresolved; only the original request may be retried. */
   uncertain: boolean;
   onChange: (patch: Partial<SaleDeliveryDraft>, touched?: SaleDeliveryField) => void;
+  /**
+   * SALE-003.1C: `approval` is the approve dialog's optional "Teslim işi aç"
+   * section. `attempt` is the delivery-attempt drawer: the delivery is the
+   * whole task, so the switch and the approval-only copy disappear and the
+   * fields always render. The field logic is shared, never forked.
+   */
+  mode?: 'approval' | 'attempt';
 };
 
-const HELPER_TEXT = 'Onayla birlikte planlanmış bir ürün teslimi oluşturulur; teslim personeli '
+const APPROVAL_HELPER_TEXT = 'Onayla birlikte planlanmış bir ürün teslimi oluşturulur; teslim personeli '
   + 'kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.';
+const ATTEMPT_HELPER_TEXT = 'Teslim işi seçilen personel için oluşturulur; personel kabul edip '
+  + 'gerçekleşen zamanı girdikten sonra onaya gönderir.';
 
 /**
  * SALE-002 §8.2: the single "Teslim işi aç" section. It is mounted by the visit
@@ -48,6 +57,7 @@ const HELPER_TEXT = 'Onayla birlikte planlanmış bir ürün teslimi oluşturulu
  */
 export function SaleApprovalDeliverySection(props: SaleApprovalDeliverySectionProps): ReactNode {
   const { source, draft, errors, pending, uncertain, onChange } = props;
+  const attemptMode = props.mode === 'attempt';
   const locked = pending || uncertain;
   const id = useId();
   const ids = {
@@ -93,11 +103,14 @@ export function SaleApprovalDeliverySection(props: SaleApprovalDeliverySectionPr
       : null;
 
   // §8.2: off and explained when impossible. A staff list that arrives later
-  // can still make the default impossible, so the draft follows it once.
+  // can still make the default impossible, so the draft follows it once. The
+  // attempt drawer has no switch: its delivery is mandatory, and an impossible
+  // delivery is reported without touching the draft.
   useEffect(() => {
+    if (attemptMode) return;
     if (impossibleReason !== null && draftRef.current.enabled) onChange({ enabled: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [impossibleReason]);
+  }, [impossibleReason, attemptMode]);
   // The sale's own staff may have been deactivated: do not preselect someone
   // the server would refuse; the manager picks an active member instead.
   useEffect(() => {
@@ -162,12 +175,19 @@ export function SaleApprovalDeliverySection(props: SaleApprovalDeliverySectionPr
     }, 'items');
   }
 
-  const showHelperOnce = <p className="form-help sale-delivery-help" id={ids.help}>{HELPER_TEXT}</p>;
+  const helperText = attemptMode ? ATTEMPT_HELPER_TEXT : APPROVAL_HELPER_TEXT;
+  const showHelperOnce = <p className="form-help sale-delivery-help" id={ids.help}>{helperText}</p>;
+  // The attempt drawer's delivery is mandatory: the fields render unless the
+  // delivery is positively impossible. The approval dialog still keys them off
+  // its optional switch.
+  const bodyVisible = attemptMode
+    ? impossibleReason === null
+    : draft.enabled && impossibleReason === null;
 
   return <section className="sale-delivery" ref={rootRef} data-sale-delivery="true">
     <fieldset className="sale-delivery-fieldset" disabled={locked}>
       <legend className="sale-delivery-legend">Ürün teslimi</legend>
-      <div className="form-checkbox-row sale-delivery-switch">
+      {!attemptMode && <div className="form-checkbox-row sale-delivery-switch">
         <input
           id={ids.enabled}
           type="checkbox"
@@ -179,17 +199,17 @@ export function SaleApprovalDeliverySection(props: SaleApprovalDeliverySectionPr
           onChange={(event) => onChange({ enabled: event.target.checked }, 'enabled')}
         />
         <label htmlFor={ids.enabled}>Teslim işi aç</label>
-      </div>
+      </div>}
       {showHelperOnce}
-      {source.independent && <p className="form-help sale-delivery-help">
+      {!attemptMode && source.independent && <p className="form-help sale-delivery-help">
         Bu onayın oluşturacağı tek sonraki iş bu teslim işidir; bağlı bir ziyaret kaydı bulunmuyor.
       </p>}
-      {fieldError('enabled') && <p className="field-error" id={`${id}-enabled-error`}>{fieldError('enabled')}</p>}
+      {!attemptMode && fieldError('enabled') && <p className="field-error" id={`${id}-enabled-error`}>{fieldError('enabled')}</p>}
       {impossibleReason !== null && <p className="sale-delivery-impossible">
         <span aria-hidden="true">⚠ </span>{impossibleReason}
       </p>}
       {pending && <p className="sale-delivery-status" role="status">
-        Onay işleniyor; teslim işi alanları kilitli.
+        {attemptMode ? 'Teslimat oluşturuluyor; alanlar kilitli.' : 'Onay işleniyor; teslim işi alanları kilitli.'}
       </p>}
       {!pending && messages.length > 0 && <div
         className="sale-delivery-summary"
@@ -203,7 +223,7 @@ export function SaleApprovalDeliverySection(props: SaleApprovalDeliverySectionPr
         </p>
         <ul>{messages.map((message, index) => <li key={index}>{message}</li>)}</ul>
       </div>}
-      {draft.enabled && impossibleReason === null && <div className="sale-delivery-body">
+      {bodyVisible && <div className="sale-delivery-body">
         <div className="sale-delivery-products">
           <ProductSelect
             load={loadSaleProducts}
@@ -244,7 +264,9 @@ export function SaleApprovalDeliverySection(props: SaleApprovalDeliverySectionPr
             }}
           />
           {draft.lines.length === 0 && <p className="form-help">
-            Teslim işi için en az bir ürün ekleyin ya da teslim işini kapatın.
+            {attemptMode
+              ? 'Teslim işi için en az bir ürün ekleyin.'
+              : 'Teslim işi için en az bir ürün ekleyin ya da teslim işini kapatın.'}
           </p>}
           {limitNote && <p className="field-error" role="status">{limitNote}</p>}
           {fieldError('items') && <p className="field-error" id={`${id}-items-error`}>{fieldError('items')}</p>}

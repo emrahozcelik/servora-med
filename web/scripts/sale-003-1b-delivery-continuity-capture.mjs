@@ -623,6 +623,8 @@ async function measureSection(page, selector) {
       return {
         label: (button.textContent ?? '').trim(),
         disabled: button.disabled,
+        ariaDisabled: button.getAttribute('aria-disabled'),
+        ariaDescribedBy: button.getAttribute('aria-describedby'),
         width: Math.round(rect.width * 100) / 100,
         height: Math.round(rect.height * 100) / 100,
       };
@@ -670,7 +672,7 @@ async function measureSection(page, selector) {
       historyRowCount: section.querySelectorAll('.sale-delivery-history-row').length,
       historyRows: [...section.querySelectorAll('.sale-delivery-history-row')]
         .map((row) => (row.textContent ?? '').replace(/\s+/g, ' ').trim()),
-      hasAttemptNumbering: /teslimat denemesi|\. deneme/.test(section.textContent ?? ''),
+      hasAttemptNumbering: /\d+\.\s*(teslimat\s*)?deneme/i.test(section.textContent ?? ''),
       hasHistoryDisclosure: /Önceki denemeler/.test(section.textContent ?? ''),
       sectionText: (section.textContent ?? '').replace(/\s+/g, ' ').trim(),
       interactive,
@@ -786,8 +788,24 @@ async function captureCase(browser, url, entry, variant) {
       check(button?.disabled === false, `${name}: reload button is disabled`);
       check(aria.includes('button "Yeniden yükle"'), `${name}: accessible reload button missing`);
     } else {
-      check(metrics.buttons.length === 0,
-        `${name}: write or disabled buttons rendered in slice B (${JSON.stringify(metrics.buttons)})`);
+      // SALE-003.1C: the only action a read-only continuity case may render is
+      // the disabled reconciliation button. Every other blocked reason and the
+      // STAFF answer render no button at all.
+      if (entry.chainStatus === 'INVALID') {
+        check(metrics.buttons.length === 1,
+          `${name}: expected the disabled reconciliation button (${JSON.stringify(metrics.buttons)})`);
+        const action = metrics.buttons[0];
+        check(action?.label === 'Yeni teslimat denemesi oluştur',
+          `${name}: reconciliation button label ${action?.label}`);
+        check(action?.disabled === false,
+          `${name}: reconciliation button is natively disabled instead of aria-disabled`);
+        check(action?.ariaDisabled === 'true', `${name}: reconciliation button is not aria-disabled`);
+        check(typeof action?.ariaDescribedBy === 'string' && action.ariaDescribedBy.length > 0,
+          `${name}: reconciliation button has no associated description`);
+      } else {
+        check(metrics.buttons.length === 0,
+          `${name}: write or disabled buttons rendered in a read-only continuity case (${JSON.stringify(metrics.buttons)})`);
+      }
     }
     if (entry.warningCount !== undefined) {
       check(metrics.warningCount === entry.warningCount,

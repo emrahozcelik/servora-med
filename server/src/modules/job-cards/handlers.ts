@@ -309,6 +309,14 @@ export function createJobCardHandlers(service: JobCardService) {
     // the legacy guard would 404 every sale).
     saleDeliveryContinuity: async (request: FastifyRequest<{ Params: Params }>) =>
       service.getSaleDeliveryContinuity(actor(request), request.params.id),
+    // SALE-003.1C §4: the named delivery-attempt command. Authentication only,
+    // like the continuity read: the legacy sale guard would hide every sale.
+    createSaleDeliveryAttempt: async (
+      request: FastifyRequest<{ Params: Params }>,
+      reply: FastifyReply,
+    ) => reply.code(201).send(await service.createSaleDeliveryAttempt(
+      actor(request), request.params.id, request.body,
+    )),
     createStandaloneSale: async (request: FastifyRequest, reply: FastifyReply) =>
       // SALE-002 §6.1: a dedicated route is already an explicit new-client
       // surface, so it needs no legacy `includeSaleCapability` opt-in.

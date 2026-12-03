@@ -4577,7 +4577,7 @@ a + .follow-up-badge { margin-left: 0.5rem; }
 .product-select-selected-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; min-width: 0; padding: 0.8rem 0.9rem; border: 1px solid var(--rule); border-radius: var(--radius-control); background: var(--accent-soft); }
 .product-select-selected-list li > div { display: grid; gap: 0.25rem; min-width: 0; }
 .product-select-selected-list li.product-select-with-quantity { grid-template-columns: minmax(0, 5.5rem) minmax(0, 1fr) auto; align-items: start; }
-.product-select-quantity label { color: var(--muted); font-size: 0.8rem; }
+.product-select-quantity label { color: var(--muted); font-size: 0.8125rem; }
 .product-select-quantity input { width: 100%; min-width: 0; padding: 0.5rem; font-variant-numeric: tabular-nums; }
 .product-select-remove { display: inline-flex; align-items: center; justify-content: center; width: var(--control-height); min-width: var(--control-height); height: var(--control-height); padding: 0; margin: 0; border-radius: var(--radius-control); }
 .product-select-selected-list strong, .product-select-selected-list small { overflow-wrap: anywhere; }

@@ -600,7 +600,7 @@ async function runR1() {
   const migration = await migrateDatabase(primaryUrl, 'primary');
   assertGroup(
     'MIGRATED-TO-HEAD',
-    migration.head === '078_sale_delivery_attempt_foundation',
+    migration.head === '079_sale_delivery_attempts_writer',
     `applied=${migration.count}, head=${migration.head}`,
   );
 
@@ -851,7 +851,7 @@ async function runR4() {
   const migration = await migrateDatabase(sourceUrl, 'pre-takeover-source');
   assertGroup(
     'PRE-TAKEOVER-SOURCE-MIGRATED-TO-HEAD',
-    migration.head === '078_sale_delivery_attempt_foundation',
+    migration.head === '079_sale_delivery_attempts_writer',
     `applied=${migration.count}, head=${migration.head}`,
   );
 
