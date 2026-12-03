@@ -7,6 +7,7 @@ import {
   readInterventionDataScope, readInterventionDateRange, setInterventionDataScope,
 } from '../jobs/intervention-filters';
 import { paths } from '../paths';
+import { SignalGlyph } from '../ui/signal-icons';
 import { buildContextState } from '../shell/context-return';
 import { InterventionReportDetails } from './InterventionReportDetails';
 import { InterventionReportMetrics } from './InterventionReportMetrics';
@@ -156,13 +157,16 @@ export function InterventionOperationsReport() {
           </div>
           <button type="button" className="secondary-button" onClick={refresh} disabled={pending !== null}>Raporu yenile</button>
         </div>}
-        <div role="status" aria-atomic="true" className="intervention-report-status">
-          {pending === 'first' && (restart ? 'Rapor değişti. İlk sayfa yeniden yükleniyor…' : 'Rapor yükleniyor…')}
+        <div role="status" aria-atomic="true" className={`intervention-report-status${restart ? ' intervention-report-status--restart' : ''}`}>
+          {pending === 'first' && (restart ? <span>Rapor değişti. İlk sayfa yeniden yükleniyor…</span> : 'Rapor yükleniyor…')}
           {pending === 'more' && 'Sonraki sayfa yükleniyor…'}
-          {pending === null && restart && page && <>
+          {pending === null && restart && page && <span>
             Rapor değişti. <time dateTime={page.evaluatedAt}>{reportClock(page.range.timeZone).format(new Date(page.evaluatedAt))}</time>
             {' değerlendirmesinin ilk sayfası gösteriliyor.'}
-          </>}
+          </span>}
+          {restart && (pending === 'first' || page) && <span className="intervention-report-restart-icon" aria-hidden="true">
+            <SignalGlyph name="timeline-neutral" size={18} />
+          </span>}
         </div>
         {error === 'first' && <ReportErrorState title="Rapor yüklenemedi"
           message={restart ? 'Güncel rapor alınamadı. İlk sayfayı tekrar yükleyin.' : 'Rapor şu anda alınamadı.'}

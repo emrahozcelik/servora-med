@@ -250,10 +250,18 @@ try {
           await page.screenshot({ path: resolve(evidence, `wheel-footer-${setting.name}.png`), animations: 'disabled' });
         }
         for (const name of ['Vazgeç', 'Tamam']) {
-          const bounds = await page.getByRole('button', { name, exact: true }).boundingBox();
+          const action = page.getByRole('button', { name, exact: true });
+          const bounds = await action.boundingBox();
           assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= setting.width + 1
             && bounds.y + bounds.height <= setting.height + 1 && bounds.width >= 44 && bounds.height >= 44,
           `${setting.name} date sheet ${name} is outside the viewport or too small`);
+          assert.ok(await action.evaluate(node => {
+            const text = document.createRange();
+            text.selectNodeContents(node);
+            const rect = text.getBoundingClientRect();
+            const button = node.getBoundingClientRect();
+            return text.getClientRects().length === 1 && rect.left >= button.left && rect.right <= button.right;
+          }), `${setting.name} date sheet ${name} label wraps or clips`);
         }
         await page.keyboard.press('Escape');
         await page.getByRole('button', { name: 'Tamam', exact: true }).waitFor({ state: 'hidden' });

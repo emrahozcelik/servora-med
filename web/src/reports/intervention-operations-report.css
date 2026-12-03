@@ -219,3 +219,31 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+
+.intervention-report-range .wheel-sheet-actions button {
+  min-inline-size: 0;
+  padding-inline: .375rem;
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
+.intervention-report-status--restart:not(:empty) {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: start;
+  align-items: start;
+  gap: .55rem;
+  margin-block-start: .75rem;
+  padding: .75rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+.intervention-report-restart-icon {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 1.5rem;
+  color: var(--accent);
+}
