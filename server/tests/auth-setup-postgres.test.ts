@@ -66,15 +66,15 @@ describe.skipIf(!databaseUrl)('development seed PostgreSQL contract', () => {
           WHERE organization_id=o.id AND is_primary=TRUE AND is_active=TRUE
             AND name='Dr. Ayşe Yılmaz' AND title='Doktor')::text AS primary_contact_count,
         (SELECT COUNT(*) FROM products
-          WHERE organization_id=o.id AND sku='DEMO-001')::text AS product_count,
+          WHERE organization_id=o.id AND sku='SEED-001')::text AS product_count,
         (SELECT sku FROM products
-          WHERE organization_id=o.id AND sku='DEMO-001') AS demo_product_sku,
+          WHERE organization_id=o.id AND sku='SEED-001') AS demo_product_sku,
         (SELECT name FROM products
-          WHERE organization_id=o.id AND sku='DEMO-001') AS demo_product_name,
+          WHERE organization_id=o.id AND sku='SEED-001') AS demo_product_name,
         (SELECT unit FROM products
-          WHERE organization_id=o.id AND sku='DEMO-001') AS demo_product_unit,
+          WHERE organization_id=o.id AND sku='SEED-001') AS demo_product_unit,
         (SELECT version FROM products
-          WHERE organization_id=o.id AND sku='DEMO-001') AS demo_product_version,
+          WHERE organization_id=o.id AND sku='SEED-001') AS demo_product_version,
         (SELECT COUNT(*) FROM job_cards j
           JOIN contacts c ON c.id=j.contact_id AND c.customer_id=j.customer_id
           WHERE j.organization_id=o.id AND j.status='NEW'
@@ -95,8 +95,8 @@ describe.skipIf(!databaseUrl)('development seed PostgreSQL contract', () => {
       assigned_customer_count: '1',
       primary_contact_count: '1',
       product_count: '1',
-      demo_product_sku: 'DEMO-001',
-      demo_product_name: 'Demo İmplant Seti',
+      demo_product_sku: 'SEED-001',
+      demo_product_name: 'Örnek İmplant Seti',
       demo_product_unit: 'adet',
       demo_product_version: 1,
       linked_job_count: '1',

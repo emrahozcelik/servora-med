@@ -256,7 +256,7 @@ This creates development-only users:
 
 All three are created with the `mustChangePassword` flag. The command refuses `NODE_ENV=production` and refuses a database that already contains users.
 
-The development seed also creates one Staff profile assigned to the demo Manager, `Demo Dental Klinik`, primary Contact `Dr. Ayşe Yılmaz`, one catalog product, and one Contact-linked `NEW` Product Delivery JobCard with its `JOB_CREATED` activity. These are local reference records, not production migration data.
+The development seed also creates one Staff profile assigned to the seed Manager, `Örnek Dental Klinik`, primary Contact `Dr. Ayşe Yılmaz`, one catalog product, and one Contact-linked `NEW` Product Delivery JobCard with its `JOB_CREATED` activity. These are local reference records, not production migration data.
 
 ### Pilot Product Catalog Import
 
@@ -283,7 +283,7 @@ and zero inserts.
 Current canonical state: the tracked `pilot-products.example.json` is the canonical
 normalized 781-product version-1 catalog (368 non-null unique SKUs, 413 null-SKU products,
 no duplicate canonical keys). The synthetic development database `servora_med` holds 782
-products: the 781 canonical products plus the `DEMO-001` development seed product
+products: the 781 canonical products plus the `SEED-001` development seed product
 (preserved). The apply was executed against the synthetic development database only; it is
 not a production operation, and production deployment remains operator-owned.
 
