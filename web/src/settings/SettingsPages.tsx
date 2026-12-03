@@ -67,7 +67,7 @@ export function SettingsLandingPage({ user }: { user?: CurrentUser } = {}) {
     <nav className="settings-card-grid" aria-label="Ayar bölümleri">
       {landingItems.map((item) => (
         <Link key={item.key} to={item.to} className="settings-card-link">
-          <OperationalCard title={item.title}>
+          <OperationalCard title={<h2 className="settings-card-title">{item.title}</h2>}>
             <small>{item.description}</small>
           </OperationalCard>
         </Link>
