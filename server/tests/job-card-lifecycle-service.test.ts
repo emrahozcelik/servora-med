@@ -386,8 +386,8 @@ class LifecycleRepository implements JobCardRepository {
     return null;
   }
 
-  async findCompletedPairParticipant(): Promise<null> {
-    return null;
+  async findLifecycleActionIdentities(): Promise<[]> {
+    return [];
   }
 
   async getLifecyclePair(): Promise<LifecyclePairSnapshot | null> {
@@ -638,7 +638,7 @@ function twoJobRepository() {
     },
     async getActiveSaleForVisit() { return null; },
     async getSaleSourceVisit() { return null; },
-    async findCompletedPairParticipant() { return null; },
+    async findLifecycleActionIdentities() { return []; },
     async getLifecyclePair(jobCardId: string) {
       const job = jobs.get(jobCardId);
       return job

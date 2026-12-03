@@ -1,3 +1,4 @@
+import { isSalePairCommand, PAIR_OPERATION_KEYS } from './sale-pair-policy.js';
 import { assigneeAtInstantSql } from './assignment-history-sql.js';
 import {
   parseRecoveryEvidence,
@@ -79,6 +80,7 @@ import {
 import type { Pool, PoolClient } from 'pg';
 import {
   assertCriticalActionRequestHash,
+  clientActionReused,
   runCriticalAction,
   type CriticalActionClaim,
   type CriticalActionResult,
@@ -221,6 +223,16 @@ export type LifecycleIntentReservationInput = {
   ) => Promise<void>;
 };
 
+/** Match the persisted operation key conventions without changing either namespace. */
+function alternateLifecycleOperationKey(claim: LifecycleIntentClaim, jobCardId: string): string | undefined {
+  if (!isSalePairCommand(claim.command)) return undefined;
+  const singleKey = `JOB_${claim.command}:${jobCardId}`;
+  const pairKey = `${PAIR_OPERATION_KEYS[claim.command]}:${jobCardId}`;
+  if (claim.operationKey === singleKey) return pairKey;
+  if (claim.operationKey === pairKey) return singleKey;
+  return undefined;
+}
+
 /**
  * SALE-002 §4.6: the deterministic participant operation key of a pair
  * reservation. Index 0 is the contract's `<anchor>:participant`; further
@@ -240,14 +252,12 @@ export type LifecyclePairSide = {
   assignedTo: string;
 };
 
-/**
- * SALE-002 §4.5 replay support: the participant card of a COMPLETED pair
- * command, read from the 049 intent table by its deterministic participant
- * key. A replay must be recognisable after both cards left the command's
- * state (and even after the source became terminal), so this read deliberately
- * does not use pair discovery.
- */
-export type CompletedPairParticipant = LifecyclePairSide;
+export type LifecycleActionIdentity = {
+  operationKey: string;
+  requestHash: string | null;
+  receipt: unknown;
+  participantId: string | null;
+};
 
 /**
  * SALE-002 §4.1: the UNLOCKED pair-discovery snapshot a command uses to choose
@@ -1872,16 +1882,12 @@ export interface JobCardRepository extends SubmissionReader {
     organizationId: string,
     jobCardId: string,
   ): Promise<LifecyclePairSnapshot | null>;
-  /**
-   * SALE-002 §4.5: the participant card of a COMPLETED pair command whose
-   * participant intent key is `participantKey`. Replay recognition only.
-   */
-  findCompletedPairParticipant(input: {
-    organizationId: string;
-    userId: string;
-    clientActionId: string;
-    participantKey: string;
-  }): Promise<CompletedPairParticipant | null>;
+  /** Read both operation namespaces from one PostgreSQL snapshot. */
+  findLifecycleActionIdentities(
+    identity: Pick<CriticalActionClaim, 'organizationId' | 'userId' | 'clientActionId'>,
+    operationKey: string,
+    pairOperationKey: string,
+  ): Promise<LifecycleActionIdentity[]>;
   listJobCards(
     scope: JobCardReadScope,
     query: JobCardListQuery,
@@ -5744,27 +5750,34 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
     return selectLifecyclePair(this.pool, organizationId, jobCardId);
   }
 
-  async findCompletedPairParticipant(input: {
-    organizationId: string;
-    userId: string;
-    clientActionId: string;
-    participantKey: string;
-  }): Promise<CompletedPairParticipant | null> {
-    const result = await this.pool.query<{
-      id: string; status: JobCardStatus; version: number; assigned_to: string;
-    }>(
-      `SELECT j.id, j.status, j.version, j.assigned_to
-         FROM job_card_lifecycle_intents i
-         JOIN job_cards j
-           ON j.organization_id = i.organization_id AND j.id = i.job_card_id
-        WHERE i.organization_id = $1 AND i.user_id = $2 AND i.client_action_id = $3
-          AND i.operation_key = $4 AND i.state = 'COMPLETED'`,
-      [input.organizationId, input.userId, input.clientActionId, input.participantKey],
+  async findLifecycleActionIdentities(
+    identity: Pick<CriticalActionClaim, 'organizationId' | 'userId' | 'clientActionId'>,
+    operationKey: string,
+    pairOperationKey: string,
+  ): Promise<LifecycleActionIdentity[]> {
+    const result = await this.pool.query<LifecycleActionIdentity>(
+      `SELECT keys.operation_key AS "operationKey",
+              CASE WHEN receipt.id IS NOT NULL THEN receipt.request_hash
+                   ELSE intent.request_hash END AS "requestHash",
+              CASE WHEN receipt.status = 'completed' THEN receipt.response_body END AS receipt,
+              participant.job_card_id AS "participantId"
+         FROM unnest(ARRAY[$4, $5]::varchar[]) AS keys(operation_key)
+         LEFT JOIN processed_actions receipt
+           ON receipt.organization_id = $1 AND receipt.user_id = $2 AND receipt.client_action_id = $3
+          AND receipt.operation_key = keys.operation_key
+         LEFT JOIN job_card_lifecycle_intents intent
+           ON intent.organization_id = $1 AND intent.user_id = $2 AND intent.client_action_id = $3
+          AND intent.operation_key = keys.operation_key
+         LEFT JOIN job_card_lifecycle_intents participant
+           ON participant.organization_id = $1 AND participant.user_id = $2 AND participant.client_action_id = $3
+          AND keys.operation_key = $5 AND participant.operation_key = $6
+          AND participant.state = intent.state AND participant.request_hash = intent.request_hash
+          AND participant.reserved_at = intent.reserved_at
+        WHERE receipt.id IS NOT NULL OR intent.id IS NOT NULL`,
+      [identity.organizationId, identity.userId, identity.clientActionId, operationKey,
+        pairOperationKey, lifecycleParticipantIntentKey(pairOperationKey, 0)],
     );
-    const row = result.rows[0];
-    return row
-      ? { id: row.id, status: row.status, version: Number(row.version), assignedTo: row.assigned_to }
-      : null;
+    return result.rows;
   }
 
   async findCompletedCriticalAction<T>(claim: CriticalActionClaim): Promise<T | null> {
@@ -5850,6 +5863,21 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
         locked.set(id, job);
       }
       const job = locked.get(input.jobCardId)!;
+      // Both routes lock the anchor. An identity that appeared since planning
+      // cannot acquire a second reservation under the other operation key.
+      const alternateOperationKey = alternateLifecycleOperationKey(claim, input.jobCardId);
+      if (alternateOperationKey !== undefined) {
+        const other = await client.query(
+          `SELECT 1 FROM job_card_lifecycle_intents
+            WHERE organization_id=$1 AND user_id=$2 AND client_action_id=$3 AND operation_key=$4
+           UNION ALL
+           SELECT 1 FROM processed_actions
+            WHERE organization_id=$1 AND user_id=$2 AND client_action_id=$3 AND operation_key=$4
+           LIMIT 1`,
+          [claim.organizationId, claim.userId, claim.clientActionId, alternateOperationKey],
+        );
+        if (other.rows.length > 0) throw clientActionReused();
+      }
       // Recheck after the lock wait, before the NEW-attempt version fence.
       const replay = await this.lifecycleReceipt<T>(client, claim);
       if (replay) {
@@ -5877,9 +5905,11 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
           await client.query(`UPDATE job_card_lifecycle_intents SET state='FAILED',
             failed_at=date_trunc('milliseconds',statement_timestamp()), failure_code='LIFECYCLE_INTENT_EXPIRED'
             WHERE organization_id=$1 AND user_id=$2 AND client_action_id=$3
-              AND (operation_key=$4 OR job_card_id = ANY($5::uuid[]))`,
-            [claim.organizationId, claim.userId, claim.clientActionId, claim.operationKey,
-              participantJobCardIds]);
+              AND operation_key = ANY($4::varchar[])`,
+            [claim.organizationId, claim.userId, claim.clientActionId, [
+              claim.operationKey,
+              ...participantJobCardIds.map((_id, index) => lifecycleParticipantIntentKey(claim.operationKey, index)),
+            ]]);
           await client.query('COMMIT'); active = false;
           throw lifecycleIntentError('LIFECYCLE_INTENT_EXPIRED');
         }
@@ -6089,9 +6119,9 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
             failed_at=date_trunc('milliseconds',statement_timestamp()),failure_code=$3
             WHERE organization_id=$1 AND user_id=$2 AND client_action_id=$4 AND reserved_at=$5
               AND state='PENDING'
-              AND (job_card_id = ANY($6::uuid[]) OR operation_key=$7)`,
+              AND operation_key = ANY($6::varchar[])`,
             [claim.organizationId, claim.userId, error.code, claim.clientActionId,
-              reservation.reservedAt, lockJobCardIds, claim.operationKey]);
+              reservation.reservedAt, [claim.operationKey, ...participantKeys]]);
           await client.query('COMMIT'); active=false;
         } catch {
           try { await client.query('ROLLBACK'); active=false; }
