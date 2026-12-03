@@ -2,9 +2,9 @@
 
 Ürün sahibinin [UI-01, P2 ve P3 kararı](https://github.com/emrahozcelik/servora-med/pull/589#issuecomment-7370954716)
 ve sonraki yerleşim düzenlemesi uygulandı. Görsel ve çalışma zamanı kaynağı
-`63b83c4be44f6970ef5b367ee7cd2c04d3f367e7`, kaynak ağacı
-`cee1b94d920d75b0ff389dcc80a55ee90027985f`. Üretim derlemesi bu SHA ile damgalandı.
-Kanıtı ekleyen commit için `git diff 63b83c4be44f6970ef5b367ee7cd2c04d3f367e7 HEAD -- web server .github ops`
+`756b27d525ce9c409aeebb1e7d95bdf1c6124395`, kaynak ağacı
+`02f3103703d114b5ce24fbcb6a7417e40500b9d2`. Üretim derlemesi bu SHA ile damgalandı.
+Kanıtı ekleyen commit için `git diff 756b27d525ce9c409aeebb1e7d95bdf1c6124395 HEAD -- web server .github ops`
 eşdeğerliği doğrular.
 
 ## 390 × 844 dikey alan kazanımı
@@ -12,7 +12,7 @@ eşdeğerliği doğrular.
 Aynı RESCUE-005/B hazır kuyruk fixture'ı, 30 iş ve 31 açık vaka ile üç kez ölçüldü.
 İlk düzenin kaynağı `60bcdbc`. Seçicili tek satır düzeninin ölçüm kaynağı
 `464bac2`, kayıtlı PR head'i `631ea90`. Son düzen ve Merkez regresyonları
-`63b83c4` üzerinden çalıştırıldı.
+`756b27d` üzerinden çalıştırıldı.
 
 | Ölçüm | İlk düzen | Seçicili tek satır | Son düzen |
 | --- | ---: | ---: | ---: |
@@ -43,7 +43,8 @@ kazanımı seçicili tek satıra göre **83,34 CSS px**, ilk düzene göre
   etiketler kendi kontrolü içinde kırılabiliyor. Kontroller en az 44 × 44 CSS px.
 - Gerçek Chromium dokunma jesti ve klavyeyle seçim çalıştı. Sağa devam işareti
   son konumda kayboldu ve geri kaydırmada yeniden göründü. Tarayıcı geri
-  dönüşünde seçili filtre ve şerit içi odak görünür alana geldi.
+  dönüşünde seçili filtre ve şerit içi odak görünür alana geldi. Seçili Aktif
+  veya Geçmiş sekmesine tekrar basıldığında mevcut filtre korundu.
   [Klavye odağı](screenshots/center-filter-keyboard-focus.png) ·
   [Dokunma sonunda](screenshots/center-filter-touch-end.png) ·
   [Geri dönüş](screenshots/center-filter-browser-return.png) ·
