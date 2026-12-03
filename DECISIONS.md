@@ -4502,9 +4502,9 @@ The product formerly called Servora-Med is named **OPNEX**.
 
 ## DATA-001 — Managed demo data retirement (DEMO-RETIRE)
 
-- Date: 2026-12-03. Owner decision. Research:
-  [#591](https://github.com/emrahozcelik/servora-med/pull/591)
-  (`docs/backlog/2026-12-03-demo-retire/README.md`).
+- Date: 2026-12-03. Owner decision. Research and dependency inventory:
+  [`docs/backlog/2026-12-03-demo-retire/`](docs/backlog/2026-12-03-demo-retire/README.md)
+  (drafted in #591, reconciled and shipped with slice A).
 - Supersedes, once each slice lands: the D0–D4 managed demo dataset lifecycle
   (R1 #196, R2A/B #197/#198, D1 #211, D2 #220, D4 #226), the development demo
   CLI (#467) and, in slice B, the `DEMO` data scope of JOB-018.
@@ -4543,6 +4543,13 @@ and its jobs that were later deactivated, cancelled or invalidated) are
      ordinary not-found handling. Schema, `data_class` predicates, the
      `DEMO_USER` deletion blocker and the JOB-018 data scope are unchanged in
      slice A.
+     Slice A guarantees that no **new managed demo dataset** can be created.
+     It does not change derivation from legacy demo rows: while a `DEMO` job
+     exists, a manual or automatic follow-up and a cancelled-visit replacement
+     still inherit its class and dataset (`job-cards/service.ts`), and a
+     legacy `DEMO` user still cannot be permanently deleted. That behaviour is
+     removed in slice B together with the schema; production has no `DEMO`
+     source rows, so it creates nothing there.
    - **Slice B — schema and consumers:** a forward-only migration with the
      zero check in point 2 drops `data_class`, `demo_dataset_id`, their
      constraints and indexes, `demo_datasets` and

@@ -109,7 +109,7 @@ Historical MVP implementation record (application through Slice 11; pilot docs S
 - Apple/PWA install guidance (physical-device install remains manual acceptance)
 - Operator alerting tooling (merged, default disabled; host activation and webhook configuration require dated operator evidence)
 - Expanded canonical pilot product catalog (781 products)
-- Disposable Demo lifecycle: create, use, complete purge, and recreate without a product-facing `PURGED` history row
+- Managed demo data retired (`DECISIONS.md` DATA-001): no demo creation, purge or demo screens; synthetic scenarios use the ordinary application in isolated test environments
 - Admin-controlled User/Staff lifecycle: pristine BUSINESS users may be permanently deleted; history-bearing Staff users use offboarding
 
 ### Operator-owned
