@@ -1,6 +1,6 @@
 {
-  "sha": "60a7e6c4bbb76298bb6ce579a4655920ae4b715b",
-  "tree": "2b6570a17ca1b02b80127eb4e14122e1965297c7",
+  "sha": "63b83c4be44f6970ef5b367ee7cd2c04d3f367e7",
+  "tree": "cee1b94d920d75b0ff389dcc80a55ee90027985f",
   "status": "",
   "baseline": false,
   "locale": "tr-TR",
@@ -34,6 +34,22 @@
         "rootTextSize": "16px",
         "bodyTextSize": "16px",
         "reducedMotion": false,
+        "centerHeader": {
+          "scopeSelectors": 0,
+          "scopeText": null,
+          "returnLink": {
+            "top": 70.875,
+            "right": 60,
+            "bottom": 114.875,
+            "left": 16
+          },
+          "analysisLink": {
+            "top": 69,
+            "right": 304,
+            "bottom": 116.75,
+            "left": 143.171875
+          }
+        },
         "titleOverflow": false,
         "activeReportLinkClips": false,
         "strips": [
@@ -43,15 +59,15 @@
             "scrollWidth": 380,
             "left": 16,
             "right": 304,
-            "top": 134.59375,
+            "top": 128.75,
             "overflowHint": true,
             "hintVisible": true,
             "children": [
               {
                 "width": 157.71875,
                 "height": 44,
-                "top": 134.59375,
-                "bottom": 178.59375,
+                "top": 128.75,
+                "bottom": 172.75,
                 "left": 18,
                 "right": 175.71875,
                 "selected": true
@@ -59,8 +75,8 @@
               {
                 "width": 132.703125,
                 "height": 44,
-                "top": 134.59375,
-                "bottom": 178.59375,
+                "top": 128.75,
+                "bottom": 172.75,
                 "left": 187.71875,
                 "right": 320.421875,
                 "selected": false
@@ -68,8 +84,8 @@
               {
                 "width": 61.84375,
                 "height": 44,
-                "top": 134.59375,
-                "bottom": 178.59375,
+                "top": 128.75,
+                "bottom": 172.75,
                 "left": 332.421875,
                 "right": 394.265625,
                 "selected": false
@@ -82,15 +98,15 @@
             "scrollWidth": 735,
             "left": 16,
             "right": 304,
-            "top": 414.234375,
+            "top": 275.140625,
             "overflowHint": true,
             "hintVisible": true,
             "children": [
               {
                 "width": 86.671875,
                 "height": 44,
-                "top": 417.234375,
-                "bottom": 461.234375,
+                "top": 278.140625,
+                "bottom": 322.140625,
                 "left": 18,
                 "right": 104.671875,
                 "selected": true
@@ -98,8 +114,8 @@
               {
                 "width": 141.765625,
                 "height": 44,
-                "top": 417.234375,
-                "bottom": 461.234375,
+                "top": 278.140625,
+                "bottom": 322.140625,
                 "left": 112.671875,
                 "right": 254.4375,
                 "selected": false
@@ -107,8 +123,8 @@
               {
                 "width": 169.859375,
                 "height": 44,
-                "top": 417.234375,
-                "bottom": 461.234375,
+                "top": 278.140625,
+                "bottom": 322.140625,
                 "left": 262.4375,
                 "right": 432.296875,
                 "selected": false
@@ -116,8 +132,8 @@
               {
                 "width": 104.1875,
                 "height": 44,
-                "top": 417.234375,
-                "bottom": 461.234375,
+                "top": 278.140625,
+                "bottom": 322.140625,
                 "left": 440.296875,
                 "right": 544.484375,
                 "selected": false
@@ -125,8 +141,8 @@
               {
                 "width": 196.796875,
                 "height": 44,
-                "top": 417.234375,
-                "bottom": 461.234375,
+                "top": 278.140625,
+                "bottom": 322.140625,
                 "left": 552.484375,
                 "right": 749.28125,
                 "selected": false
@@ -139,6 +155,11 @@
             "width": 44,
             "height": 44,
             "label": "İşler'e dön"
+          },
+          {
+            "width": 160.828125,
+            "height": 47.75,
+            "label": "Müdahale Operasyon Analizi"
           },
           {
             "width": 157.71875,
@@ -154,16 +175,6 @@
             "width": 61.84375,
             "height": 44,
             "label": "Geçmiş"
-          },
-          {
-            "width": 138.78125,
-            "height": 44,
-            "label": "TümüGerçek verilerDemo"
-          },
-          {
-            "width": 160.828125,
-            "height": 47.75,
-            "label": "Müdahale Operasyon Analizi"
           },
           {
             "width": 86.671875,
@@ -211,6 +222,7 @@
         "rootTextSize": "16px",
         "bodyTextSize": "16px",
         "reducedMotion": false,
+        "centerHeader": null,
         "titleOverflow": false,
         "activeReportLinkClips": false,
         "strips": [],
@@ -311,6 +323,22 @@
         "rootTextSize": "16px",
         "bodyTextSize": "16px",
         "reducedMotion": false,
+        "centerHeader": {
+          "scopeSelectors": 0,
+          "scopeText": null,
+          "returnLink": {
+            "top": 70.875,
+            "right": 60,
+            "bottom": 114.875,
+            "left": 16
+          },
+          "analysisLink": {
+            "top": 69,
+            "right": 374,
+            "bottom": 116.75,
+            "left": 213.171875
+          }
+        },
         "titleOverflow": false,
         "activeReportLinkClips": false,
         "strips": [
@@ -320,15 +348,15 @@
             "scrollWidth": 380,
             "left": 16,
             "right": 374,
-            "top": 134.59375,
+            "top": 128.75,
             "overflowHint": true,
             "hintVisible": true,
             "children": [
               {
                 "width": 157.71875,
                 "height": 44,
-                "top": 134.59375,
-                "bottom": 178.59375,
+                "top": 128.75,
+                "bottom": 172.75,
                 "left": 18,
                 "right": 175.71875,
                 "selected": true
@@ -336,8 +364,8 @@
               {
                 "width": 132.703125,
                 "height": 44,
-                "top": 134.59375,
-                "bottom": 178.59375,
+                "top": 128.75,
+                "bottom": 172.75,
                 "left": 187.71875,
                 "right": 320.421875,
                 "selected": false
@@ -345,8 +373,8 @@
               {
                 "width": 61.84375,
                 "height": 44,
-                "top": 134.59375,
-                "bottom": 178.59375,
+                "top": 128.75,
+                "bottom": 172.75,
                 "left": 332.421875,
                 "right": 394.265625,
                 "selected": false
@@ -359,15 +387,15 @@
             "scrollWidth": 735,
             "left": 16,
             "right": 374,
-            "top": 358.484375,
+            "top": 275.140625,
             "overflowHint": true,
             "hintVisible": true,
             "children": [
               {
                 "width": 86.671875,
                 "height": 44,
-                "top": 361.484375,
-                "bottom": 405.484375,
+                "top": 278.140625,
+                "bottom": 322.140625,
                 "left": 18,
                 "right": 104.671875,
                 "selected": true
@@ -375,8 +403,8 @@
               {
                 "width": 141.765625,
                 "height": 44,
-                "top": 361.484375,
-                "bottom": 405.484375,
+                "top": 278.140625,
+                "bottom": 322.140625,
                 "left": 112.671875,
                 "right": 254.4375,
                 "selected": false
@@ -384,8 +412,8 @@
               {
                 "width": 169.859375,
                 "height": 44,
-                "top": 361.484375,
-                "bottom": 405.484375,
+                "top": 278.140625,
+                "bottom": 322.140625,
                 "left": 262.4375,
                 "right": 432.296875,
                 "selected": false
@@ -393,8 +421,8 @@
               {
                 "width": 104.1875,
                 "height": 44,
-                "top": 361.484375,
-                "bottom": 405.484375,
+                "top": 278.140625,
+                "bottom": 322.140625,
                 "left": 440.296875,
                 "right": 544.484375,
                 "selected": false
@@ -402,8 +430,8 @@
               {
                 "width": 196.796875,
                 "height": 44,
-                "top": 361.484375,
-                "bottom": 405.484375,
+                "top": 278.140625,
+                "bottom": 322.140625,
                 "left": 552.484375,
                 "right": 749.28125,
                 "selected": false
@@ -416,6 +444,11 @@
             "width": 44,
             "height": 44,
             "label": "İşler'e dön"
+          },
+          {
+            "width": 160.828125,
+            "height": 47.75,
+            "label": "Müdahale Operasyon Analizi"
           },
           {
             "width": 157.71875,
@@ -431,16 +464,6 @@
             "width": 61.84375,
             "height": 44,
             "label": "Geçmiş"
-          },
-          {
-            "width": 138.78125,
-            "height": 44,
-            "label": "TümüGerçek verilerDemo"
-          },
-          {
-            "width": 160.828125,
-            "height": 47.75,
-            "label": "Müdahale Operasyon Analizi"
           },
           {
             "width": 86.671875,
@@ -511,6 +534,7 @@
         "rootTextSize": "16px",
         "bodyTextSize": "16px",
         "reducedMotion": false,
+        "centerHeader": null,
         "titleOverflow": false,
         "activeReportLinkClips": false,
         "strips": [],
@@ -611,6 +635,22 @@
         "rootTextSize": "16px",
         "bodyTextSize": "16px",
         "reducedMotion": false,
+        "centerHeader": {
+          "scopeSelectors": 0,
+          "scopeText": null,
+          "returnLink": {
+            "top": 70.875,
+            "right": 60,
+            "bottom": 114.875,
+            "left": 16
+          },
+          "analysisLink": {
+            "top": 69,
+            "right": 752,
+            "bottom": 116.75,
+            "left": 591.171875
+          }
+        },
         "titleOverflow": false,
         "activeReportLinkClips": false,
         "strips": [
@@ -620,15 +660,15 @@
             "scrollWidth": 736,
             "left": 16,
             "right": 752,
-            "top": 144.1875,
+            "top": 128.75,
             "overflowHint": false,
             "hintVisible": false,
             "children": [
               {
                 "width": 157.71875,
                 "height": 44,
-                "top": 144.1875,
-                "bottom": 188.1875,
+                "top": 128.75,
+                "bottom": 172.75,
                 "left": 18,
                 "right": 175.71875,
                 "selected": true
@@ -636,8 +676,8 @@
               {
                 "width": 132.703125,
                 "height": 44,
-                "top": 144.1875,
-                "bottom": 188.1875,
+                "top": 128.75,
+                "bottom": 172.75,
                 "left": 187.71875,
                 "right": 320.421875,
                 "selected": false
@@ -645,8 +685,8 @@
               {
                 "width": 61.84375,
                 "height": 44,
-                "top": 144.1875,
-                "bottom": 188.1875,
+                "top": 128.75,
+                "bottom": 172.75,
                 "left": 332.421875,
                 "right": 394.265625,
                 "selected": false
@@ -659,15 +699,15 @@
             "scrollWidth": 736,
             "left": 16,
             "right": 752,
-            "top": 340.6875,
+            "top": 247.75,
             "overflowHint": false,
             "hintVisible": false,
             "children": [
               {
                 "width": 86.671875,
                 "height": 44,
-                "top": 343.6875,
-                "bottom": 387.6875,
+                "top": 250.75,
+                "bottom": 294.75,
                 "left": 18,
                 "right": 104.671875,
                 "selected": true
@@ -675,8 +715,8 @@
               {
                 "width": 141.765625,
                 "height": 44,
-                "top": 343.6875,
-                "bottom": 387.6875,
+                "top": 250.75,
+                "bottom": 294.75,
                 "left": 112.671875,
                 "right": 254.4375,
                 "selected": false
@@ -684,8 +724,8 @@
               {
                 "width": 169.859375,
                 "height": 44,
-                "top": 343.6875,
-                "bottom": 387.6875,
+                "top": 250.75,
+                "bottom": 294.75,
                 "left": 262.4375,
                 "right": 432.296875,
                 "selected": false
@@ -693,8 +733,8 @@
               {
                 "width": 104.1875,
                 "height": 44,
-                "top": 343.6875,
-                "bottom": 387.6875,
+                "top": 250.75,
+                "bottom": 294.75,
                 "left": 440.296875,
                 "right": 544.484375,
                 "selected": false
@@ -702,8 +742,8 @@
               {
                 "width": 196.796875,
                 "height": 44,
-                "top": 343.6875,
-                "bottom": 387.6875,
+                "top": 250.75,
+                "bottom": 294.75,
                 "left": 552.484375,
                 "right": 749.28125,
                 "selected": false
@@ -716,6 +756,11 @@
             "width": 44,
             "height": 44,
             "label": "İşler'e dön"
+          },
+          {
+            "width": 160.828125,
+            "height": 47.75,
+            "label": "Müdahale Operasyon Analizi"
           },
           {
             "width": 157.71875,
@@ -731,16 +776,6 @@
             "width": 61.84375,
             "height": 44,
             "label": "Geçmiş"
-          },
-          {
-            "width": 138.78125,
-            "height": 44,
-            "label": "TümüGerçek verilerDemo"
-          },
-          {
-            "width": 160.828125,
-            "height": 47.75,
-            "label": "Müdahale Operasyon Analizi"
           },
           {
             "width": 86.671875,
@@ -788,6 +823,7 @@
         "rootTextSize": "16px",
         "bodyTextSize": "16px",
         "reducedMotion": false,
+        "centerHeader": null,
         "titleOverflow": false,
         "activeReportLinkClips": false,
         "strips": [],
@@ -888,6 +924,17 @@
         "rootTextSize": "16px",
         "bodyTextSize": "16px",
         "reducedMotion": false,
+        "centerHeader": {
+          "scopeSelectors": 0,
+          "scopeText": null,
+          "returnLink": null,
+          "analysisLink": {
+            "top": 176.59375,
+            "right": 1400,
+            "bottom": 224.34375,
+            "left": 1239.171875
+          }
+        },
         "titleOverflow": false,
         "activeReportLinkClips": false,
         "strips": [
@@ -897,15 +944,15 @@
             "scrollWidth": 1088,
             "left": 312,
             "right": 1400,
-            "top": 231.78125,
+            "top": 245.9375,
             "overflowHint": false,
             "hintVisible": false,
             "children": [
               {
                 "width": 157.71875,
                 "height": 44,
-                "top": 231.78125,
-                "bottom": 275.78125,
+                "top": 245.9375,
+                "bottom": 289.9375,
                 "left": 314,
                 "right": 471.71875,
                 "selected": true
@@ -913,8 +960,8 @@
               {
                 "width": 132.703125,
                 "height": 44,
-                "top": 231.78125,
-                "bottom": 275.78125,
+                "top": 245.9375,
+                "bottom": 289.9375,
                 "left": 483.71875,
                 "right": 616.421875,
                 "selected": false
@@ -922,8 +969,8 @@
               {
                 "width": 61.84375,
                 "height": 44,
-                "top": 231.78125,
-                "bottom": 275.78125,
+                "top": 245.9375,
+                "bottom": 289.9375,
                 "left": 628.421875,
                 "right": 690.265625,
                 "selected": false
@@ -936,15 +983,15 @@
             "scrollWidth": 1088,
             "left": 312,
             "right": 1400,
-            "top": 428.28125,
+            "top": 364.9375,
             "overflowHint": false,
             "hintVisible": false,
             "children": [
               {
                 "width": 86.671875,
                 "height": 44,
-                "top": 431.28125,
-                "bottom": 475.28125,
+                "top": 367.9375,
+                "bottom": 411.9375,
                 "left": 314,
                 "right": 400.671875,
                 "selected": true
@@ -952,8 +999,8 @@
               {
                 "width": 141.765625,
                 "height": 44,
-                "top": 431.28125,
-                "bottom": 475.28125,
+                "top": 367.9375,
+                "bottom": 411.9375,
                 "left": 408.671875,
                 "right": 550.4375,
                 "selected": false
@@ -961,8 +1008,8 @@
               {
                 "width": 169.859375,
                 "height": 44,
-                "top": 431.28125,
-                "bottom": 475.28125,
+                "top": 367.9375,
+                "bottom": 411.9375,
                 "left": 558.4375,
                 "right": 728.296875,
                 "selected": false
@@ -970,8 +1017,8 @@
               {
                 "width": 104.1875,
                 "height": 44,
-                "top": 431.28125,
-                "bottom": 475.28125,
+                "top": 367.9375,
+                "bottom": 411.9375,
                 "left": 736.296875,
                 "right": 840.484375,
                 "selected": false
@@ -979,8 +1026,8 @@
               {
                 "width": 196.796875,
                 "height": 44,
-                "top": 431.28125,
-                "bottom": 475.28125,
+                "top": 367.9375,
+                "bottom": 411.9375,
                 "left": 848.484375,
                 "right": 1045.28125,
                 "selected": false
@@ -989,6 +1036,11 @@
           }
         ],
         "controls": [
+          {
+            "width": 160.828125,
+            "height": 47.75,
+            "label": "Müdahale Operasyon Analizi"
+          },
           {
             "width": 157.71875,
             "height": 44,
@@ -1003,16 +1055,6 @@
             "width": 61.84375,
             "height": 44,
             "label": "Geçmiş"
-          },
-          {
-            "width": 138.78125,
-            "height": 44,
-            "label": "TümüGerçek verilerDemo"
-          },
-          {
-            "width": 160.828125,
-            "height": 47.75,
-            "label": "Müdahale Operasyon Analizi"
           },
           {
             "width": 86.671875,
@@ -1060,6 +1102,7 @@
         "rootTextSize": "16px",
         "bodyTextSize": "16px",
         "reducedMotion": false,
+        "centerHeader": null,
         "titleOverflow": false,
         "activeReportLinkClips": false,
         "strips": [],
@@ -1151,6 +1194,22 @@
         "rootTextSize": "32px",
         "bodyTextSize": "32px",
         "reducedMotion": false,
+        "centerHeader": {
+          "scopeSelectors": 0,
+          "scopeText": null,
+          "returnLink": {
+            "top": 157,
+            "right": 120,
+            "bottom": 245,
+            "left": 32
+          },
+          "analysisLink": {
+            "top": 253,
+            "right": 358,
+            "bottom": 346.5,
+            "left": 38.359375
+          }
+        },
         "titleOverflow": false,
         "activeReportLinkClips": false,
         "strips": [
@@ -1160,15 +1219,15 @@
             "scrollWidth": 745,
             "left": 32,
             "right": 358,
-            "top": 288.1875,
+            "top": 370.5,
             "overflowHint": true,
             "hintVisible": true,
             "children": [
               {
                 "width": 304,
                 "height": 127.78125,
-                "top": 288.1875,
-                "bottom": 415.96875,
+                "top": 370.5,
+                "bottom": 498.28125,
                 "left": 34,
                 "right": 338,
                 "selected": true
@@ -1176,8 +1235,8 @@
               {
                 "width": 265.390625,
                 "height": 127.78125,
-                "top": 288.1875,
-                "bottom": 415.96875,
+                "top": 370.5,
+                "bottom": 498.28125,
                 "left": 362,
                 "right": 627.390625,
                 "selected": false
@@ -1185,8 +1244,8 @@
               {
                 "width": 123.6875,
                 "height": 127.78125,
-                "top": 288.1875,
-                "bottom": 415.96875,
+                "top": 370.5,
+                "bottom": 498.28125,
                 "left": 651.390625,
                 "right": 775.078125,
                 "selected": false
@@ -1199,15 +1258,15 @@
             "scrollWidth": 1335,
             "left": 32,
             "right": 358,
-            "top": 963.453125,
+            "top": 784.078125,
             "overflowHint": true,
             "hintVisible": true,
             "children": [
               {
                 "width": 171.328125,
                 "height": 113.96875,
-                "top": 966.453125,
-                "bottom": 1080.421875,
+                "top": 787.078125,
+                "bottom": 901.046875,
                 "left": 34,
                 "right": 205.328125,
                 "selected": true
@@ -1215,8 +1274,8 @@
               {
                 "width": 281.53125,
                 "height": 113.96875,
-                "top": 966.453125,
-                "bottom": 1080.421875,
+                "top": 787.078125,
+                "bottom": 901.046875,
                 "left": 221.328125,
                 "right": 502.859375,
                 "selected": false
@@ -1224,8 +1283,8 @@
               {
                 "width": 304,
                 "height": 113.96875,
-                "top": 966.453125,
-                "bottom": 1080.421875,
+                "top": 787.078125,
+                "bottom": 901.046875,
                 "left": 518.859375,
                 "right": 822.859375,
                 "selected": false
@@ -1233,8 +1292,8 @@
               {
                 "width": 206.34375,
                 "height": 113.96875,
-                "top": 966.453125,
-                "bottom": 1080.421875,
+                "top": 787.078125,
+                "bottom": 901.046875,
                 "left": 838.859375,
                 "right": 1045.203125,
                 "selected": false
@@ -1242,8 +1301,8 @@
               {
                 "width": 304,
                 "height": 113.96875,
-                "top": 966.453125,
-                "bottom": 1080.421875,
+                "top": 787.078125,
+                "bottom": 901.046875,
                 "left": 1061.203125,
                 "right": 1365.203125,
                 "selected": false
@@ -1256,6 +1315,11 @@
             "width": 88,
             "height": 88,
             "label": "İşler'e dön"
+          },
+          {
+            "width": 319.640625,
+            "height": 93.5,
+            "label": "Müdahale Operasyon Analizi"
           },
           {
             "width": 304,
@@ -1271,16 +1335,6 @@
             "width": 123.6875,
             "height": 127.78125,
             "label": "Geçmiş"
-          },
-          {
-            "width": 254.59375,
-            "height": 85.1875,
-            "label": "TümüGerçek verilerDemo"
-          },
-          {
-            "width": 319.640625,
-            "height": 93.5,
-            "label": "Müdahale Operasyon Analizi"
           },
           {
             "width": 171.328125,
@@ -1329,6 +1383,7 @@
         "rootTextSize": "32px",
         "bodyTextSize": "32px",
         "reducedMotion": false,
+        "centerHeader": null,
         "titleOverflow": false,
         "activeReportLinkClips": false,
         "strips": [],
@@ -1430,6 +1485,22 @@
         "rootTextSize": "16px",
         "bodyTextSize": "16px",
         "reducedMotion": false,
+        "centerHeader": {
+          "scopeSelectors": 0,
+          "scopeText": null,
+          "returnLink": {
+            "top": 70.875,
+            "right": 60,
+            "bottom": 114.875,
+            "left": 16
+          },
+          "analysisLink": {
+            "top": 69,
+            "right": 304,
+            "bottom": 116.75,
+            "left": 143.171875
+          }
+        },
         "titleOverflow": false,
         "activeReportLinkClips": false,
         "strips": [
@@ -1439,15 +1510,15 @@
             "scrollWidth": 380,
             "left": 16,
             "right": 304,
-            "top": 134.59375,
+            "top": 128.75,
             "overflowHint": true,
             "hintVisible": true,
             "children": [
               {
                 "width": 157.71875,
                 "height": 44,
-                "top": 134.59375,
-                "bottom": 178.59375,
+                "top": 128.75,
+                "bottom": 172.75,
                 "left": 18,
                 "right": 175.71875,
                 "selected": true
@@ -1455,8 +1526,8 @@
               {
                 "width": 132.703125,
                 "height": 44,
-                "top": 134.59375,
-                "bottom": 178.59375,
+                "top": 128.75,
+                "bottom": 172.75,
                 "left": 187.71875,
                 "right": 320.421875,
                 "selected": false
@@ -1464,8 +1535,8 @@
               {
                 "width": 61.84375,
                 "height": 44,
-                "top": 134.59375,
-                "bottom": 178.59375,
+                "top": 128.75,
+                "bottom": 172.75,
                 "left": 332.421875,
                 "right": 394.265625,
                 "selected": false
@@ -1478,15 +1549,15 @@
             "scrollWidth": 735,
             "left": 16,
             "right": 304,
-            "top": 414.234375,
+            "top": 275.140625,
             "overflowHint": true,
             "hintVisible": true,
             "children": [
               {
                 "width": 86.671875,
                 "height": 44,
-                "top": 417.234375,
-                "bottom": 461.234375,
+                "top": 278.140625,
+                "bottom": 322.140625,
                 "left": 18,
                 "right": 104.671875,
                 "selected": true
@@ -1494,8 +1565,8 @@
               {
                 "width": 141.765625,
                 "height": 44,
-                "top": 417.234375,
-                "bottom": 461.234375,
+                "top": 278.140625,
+                "bottom": 322.140625,
                 "left": 112.671875,
                 "right": 254.4375,
                 "selected": false
@@ -1503,8 +1574,8 @@
               {
                 "width": 169.859375,
                 "height": 44,
-                "top": 417.234375,
-                "bottom": 461.234375,
+                "top": 278.140625,
+                "bottom": 322.140625,
                 "left": 262.4375,
                 "right": 432.296875,
                 "selected": false
@@ -1512,8 +1583,8 @@
               {
                 "width": 104.1875,
                 "height": 44,
-                "top": 417.234375,
-                "bottom": 461.234375,
+                "top": 278.140625,
+                "bottom": 322.140625,
                 "left": 440.296875,
                 "right": 544.484375,
                 "selected": false
@@ -1521,8 +1592,8 @@
               {
                 "width": 196.796875,
                 "height": 44,
-                "top": 417.234375,
-                "bottom": 461.234375,
+                "top": 278.140625,
+                "bottom": 322.140625,
                 "left": 552.484375,
                 "right": 749.28125,
                 "selected": false
@@ -1535,6 +1606,11 @@
             "width": 44,
             "height": 44,
             "label": "İşler'e dön"
+          },
+          {
+            "width": 160.828125,
+            "height": 47.75,
+            "label": "Müdahale Operasyon Analizi"
           },
           {
             "width": 157.71875,
@@ -1550,16 +1626,6 @@
             "width": 61.84375,
             "height": 44,
             "label": "Geçmiş"
-          },
-          {
-            "width": 138.78125,
-            "height": 44,
-            "label": "TümüGerçek verilerDemo"
-          },
-          {
-            "width": 160.828125,
-            "height": 47.75,
-            "label": "Müdahale Operasyon Analizi"
           },
           {
             "width": 86.671875,
@@ -1608,6 +1674,7 @@
         "rootTextSize": "16px",
         "bodyTextSize": "16px",
         "reducedMotion": false,
+        "centerHeader": null,
         "titleOverflow": false,
         "activeReportLinkClips": false,
         "strips": [],
@@ -1709,6 +1776,22 @@
         "rootTextSize": "16px",
         "bodyTextSize": "16px",
         "reducedMotion": true,
+        "centerHeader": {
+          "scopeSelectors": 0,
+          "scopeText": null,
+          "returnLink": {
+            "top": 70.875,
+            "right": 60,
+            "bottom": 114.875,
+            "left": 16
+          },
+          "analysisLink": {
+            "top": 69,
+            "right": 374,
+            "bottom": 116.75,
+            "left": 213.171875
+          }
+        },
         "titleOverflow": false,
         "activeReportLinkClips": false,
         "strips": [
@@ -1718,15 +1801,15 @@
             "scrollWidth": 380,
             "left": 16,
             "right": 374,
-            "top": 134.59375,
+            "top": 128.75,
             "overflowHint": true,
             "hintVisible": true,
             "children": [
               {
                 "width": 157.71875,
                 "height": 44,
-                "top": 134.59375,
-                "bottom": 178.59375,
+                "top": 128.75,
+                "bottom": 172.75,
                 "left": 18,
                 "right": 175.71875,
                 "selected": true
@@ -1734,8 +1817,8 @@
               {
                 "width": 132.703125,
                 "height": 44,
-                "top": 134.59375,
-                "bottom": 178.59375,
+                "top": 128.75,
+                "bottom": 172.75,
                 "left": 187.71875,
                 "right": 320.421875,
                 "selected": false
@@ -1743,8 +1826,8 @@
               {
                 "width": 61.84375,
                 "height": 44,
-                "top": 134.59375,
-                "bottom": 178.59375,
+                "top": 128.75,
+                "bottom": 172.75,
                 "left": 332.421875,
                 "right": 394.265625,
                 "selected": false
@@ -1757,15 +1840,15 @@
             "scrollWidth": 735,
             "left": 16,
             "right": 374,
-            "top": 358.484375,
+            "top": 275.140625,
             "overflowHint": true,
             "hintVisible": true,
             "children": [
               {
                 "width": 86.671875,
                 "height": 44,
-                "top": 361.484375,
-                "bottom": 405.484375,
+                "top": 278.140625,
+                "bottom": 322.140625,
                 "left": 18,
                 "right": 104.671875,
                 "selected": true
@@ -1773,8 +1856,8 @@
               {
                 "width": 141.765625,
                 "height": 44,
-                "top": 361.484375,
-                "bottom": 405.484375,
+                "top": 278.140625,
+                "bottom": 322.140625,
                 "left": 112.671875,
                 "right": 254.4375,
                 "selected": false
@@ -1782,8 +1865,8 @@
               {
                 "width": 169.859375,
                 "height": 44,
-                "top": 361.484375,
-                "bottom": 405.484375,
+                "top": 278.140625,
+                "bottom": 322.140625,
                 "left": 262.4375,
                 "right": 432.296875,
                 "selected": false
@@ -1791,8 +1874,8 @@
               {
                 "width": 104.1875,
                 "height": 44,
-                "top": 361.484375,
-                "bottom": 405.484375,
+                "top": 278.140625,
+                "bottom": 322.140625,
                 "left": 440.296875,
                 "right": 544.484375,
                 "selected": false
@@ -1800,8 +1883,8 @@
               {
                 "width": 196.796875,
                 "height": 44,
-                "top": 361.484375,
-                "bottom": 405.484375,
+                "top": 278.140625,
+                "bottom": 322.140625,
                 "left": 552.484375,
                 "right": 749.28125,
                 "selected": false
@@ -1814,6 +1897,11 @@
             "width": 44,
             "height": 44,
             "label": "İşler'e dön"
+          },
+          {
+            "width": 160.828125,
+            "height": 47.75,
+            "label": "Müdahale Operasyon Analizi"
           },
           {
             "width": 157.71875,
@@ -1829,16 +1917,6 @@
             "width": 61.84375,
             "height": 44,
             "label": "Geçmiş"
-          },
-          {
-            "width": 138.78125,
-            "height": 44,
-            "label": "TümüGerçek verilerDemo"
-          },
-          {
-            "width": 160.828125,
-            "height": 47.75,
-            "label": "Müdahale Operasyon Analizi"
           },
           {
             "width": 86.671875,
@@ -1887,6 +1965,7 @@
         "rootTextSize": "16px",
         "bodyTextSize": "16px",
         "reducedMotion": true,
+        "centerHeader": null,
         "titleOverflow": false,
         "activeReportLinkClips": false,
         "strips": [],
@@ -1987,6 +2066,7 @@
         "rootTextSize": "16px",
         "bodyTextSize": "16px",
         "reducedMotion": false,
+        "centerHeader": null,
         "titleOverflow": false,
         "activeReportLinkClips": false,
         "strips": [],
@@ -2092,6 +2172,7 @@
         "rootTextSize": "16px",
         "bodyTextSize": "16px",
         "reducedMotion": false,
+        "centerHeader": null,
         "titleOverflow": false,
         "activeReportLinkClips": false,
         "strips": [],

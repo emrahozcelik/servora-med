@@ -2,8 +2,8 @@
 
 The [V1 report contract](../../features/intervention-operations-report.md)
 and [JOB-018 API](../../../SERVORA_MED_API_DRAFT.md#job-018-intervention-operations-report)
-own these rules. This handoff covers the report and Intervention Center scope
-selector in 006/B.
+own these rules. This handoff covers the report and how it carries the selected
+scope to the Intervention Center in 006/B.
 
 ## Repeat metrics
 
@@ -36,6 +36,8 @@ canonical job return. Hosted checks and independent review belong to the
 implementation PR.
 
 The [pre-merge follow-up evidence](../../evidence/rescue-006b-followup/README.md)
-covers the approved single-row strips, bidirectional scope/date return and
-invalid-date fallback notice. It compares the same standard-phone fixture to
-the previous acceptance and records the exact runtime source.
+covers the single-row strips, bidirectional scope/date return and invalid-date
+fallback notice. Users choose the data scope in the report. The Center displays
+a non-default scope as text and puts its report link in the page header.
+The evidence compares the same standard-phone fixture across the three
+layouts and records the runtime source.

@@ -1,29 +1,30 @@
 # RESCUE-006/B ek UI/UX kabulü
 
 Ürün sahibinin [UI-01, P2 ve P3 kararı](https://github.com/emrahozcelik/servora-med/pull/589#issuecomment-7370954716)
-uygulandı. Görsel ve çalışma zamanı kaynağı `60a7e6c4bbb76298bb6ce579a4655920ae4b715b`, kaynak ağacı
-`2b6570a17ca1b02b80127eb4e14122e1965297c7`. Çekim sırasında çalışma zamanı kaynak farkı yoktu.
-Kanıtı ekleyen commit için `git diff 60a7e6c4bbb76298bb6ce579a4655920ae4b715b HEAD -- web server .github ops`
+ve sonraki yerleşim düzenlemesi uygulandı. Görsel ve çalışma zamanı kaynağı
+`63b83c4be44f6970ef5b367ee7cd2c04d3f367e7`, kaynak ağacı
+`cee1b94d920d75b0ff389dcc80a55ee90027985f`. Üretim derlemesi bu SHA ile damgalandı.
+Kanıtı ekleyen commit için `git diff 63b83c4be44f6970ef5b367ee7cd2c04d3f367e7 HEAD -- web server .github ops`
 eşdeğerliği doğrular.
 
 ## 390 × 844 dikey alan kazanımı
 
-Aynı RESCUE-005/B hazır kuyruk fixture'ı, 30 iş ve 31 açık vaka ile ölçüldü.
-Bu karşılaştırmanın ve üç Merkez regresyon koşusunun kaynağı `464bac225b743df9e5a43a5b3b774d03fee76a53`.
-Matris kaynağına kadar olan iki çalışma zamanı ve runner farkı, P3 uyarısını
-rapordaki filtrelerin üstüne taşır ve ilk görünümde okunurluğunu ölçer.
-İki kaynak arasında Merkez, ortak navigasyon, şerit ve üç Merkez runner'ı
-için Git farkı boştur.
+Aynı RESCUE-005/B hazır kuyruk fixture'ı, 30 iş ve 31 açık vaka ile üç kez ölçüldü.
+İlk düzenin kaynağı `60bcdbc`. Seçicili tek satır düzeninin ölçüm kaynağı
+`464bac2`, kayıtlı PR head'i `631ea90`. Son düzen ve Merkez regresyonları
+`63b83c4` üzerinden çalıştırıldı.
 
-| Ölçüm | Önce | Sonra |
-| --- | ---: | ---: |
-| İlk **İşi incele** düğmesinin alt kenarı | 775,14 px | 633,14 px |
-| AppShell alt menüsünün üst kenarı | 782,30 px | 782,30 px |
-| Düğmenin altında kalan görünür alan | 7,16 px | 149,16 px |
+| Ölçüm | İlk düzen | Seçicili tek satır | Son düzen |
+| --- | ---: | ---: | ---: |
+| İlk **İşi incele** düğmesinin alt kenarı | 775,14 px | 633,14 px | 549,80 px |
+| AppShell alt menüsünün üst kenarı | 782,30 px | 782,30 px | 782,30 px |
+| Düğmenin altında kalan görünür alan | 7,16 px | 149,16 px | 232,50 px |
 
-İlk iş aksiyonu kaydırma gerektirmeden alt menünün üstünde. Dikey kazanım
-**142,00 CSS px**. [Önce](../rescue-006b/screenshots/center-first-action-390.png) ·
-[Sonra](screenshots/center-390-same-fixture.png) · [Ham koordinatlar](center-comparison.json)
+İlk iş aksiyonu kaydırma gerektirmeden alt menünün üstünde. Son düzenin dikey
+kazanımı seçicili tek satıra göre **83,34 CSS px**, ilk düzene göre
+**225,34 CSS px**. [İlk düzen](../rescue-006b/screenshots/center-first-action-390.png) ·
+[Seçicili tek satır](https://github.com/emrahozcelik/servora-med/blob/631ea90d6d814433767649d0415ce459614f383d/docs/evidence/rescue-006b-followup/screenshots/center-390-same-fixture.png) ·
+[Son düzen](screenshots/center-390-same-fixture.png) · [Ham koordinatlar](center-comparison.json)
 
 ## Yedi AppShell modu
 
@@ -47,9 +48,13 @@ için Git farkı boştur.
   [Dokunma sonunda](screenshots/center-filter-touch-end.png) ·
   [Geri dönüş](screenshots/center-filter-browser-return.png) ·
   [Büyütülmüş seçili filtre](screenshots/center-selected-filter-text-200.png)
-- BUSINESS ve DEMO her iki yönde korundu. Geçmiş'te uygulanan dönem, AppShell
+- Operasyon Analizi bağlantısı başlığa taşındı. Standart telefonda varsayılan
+  kapsamda İşler'e dönüşle aynı satırda. Kapsam Rapor'da seçiliyor. Merkez, BUSINESS ve DEMO
+  kapsamlarını başlıkta metin olarak gösteriyor.
+- Rapor'daki BUSINESS ve DEMO seçimi her iki yönde korundu. Geçmiş'te uygulanan dönem, AppShell
   dönüşünde rapor metriği ve bağlantı bağlamıyla taşındı. Varsayılan dönem de
-  Merkez'e geçip dönüldüğünde sunucunun çözdüğü tarihlerle korundu.
+  Merkez'e geçip dönüldüğünde sunucunun çözdüğü tarihlerle korundu. Merkez
+  başlığından yapılan tekrarlı dönüşlerde rapor metriği ve ayrıntı bağlantısı korundu.
   [Geçmiş dönüşü](screenshots/center-history-return-selection.png) · [İş kartı](screenshots/linked-job.png)
 - Bozuk, eksik, tekrarlanan ve 31 günü aşan tarih sorguları varsayılan döneme
   düştüğünde filtrelerin üstünde uyarı verdi. Uyarının standart telefonun ilk görünümüne sığdığı ölçüldü. Geçerli bağlantılarda ve parametresiz girişte uyarı
