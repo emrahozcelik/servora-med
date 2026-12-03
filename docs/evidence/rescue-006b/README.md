@@ -1,9 +1,9 @@
 # RESCUE-006/B görsel ve etkileşim kabulü
 
-Raporun test edilen kaynak commit'i `b3f5a40d82466b1492f1ebd02b727e586ab5f5c5`, ağaç kimliği `782885f9a03758d6fab2654be9452f6e197030ee`.
+Raporun test edilen kaynak commit'i `ebbc004204d01b2a60b760094cbe46167da28419`, ağaç kimliği `230aadee41cfb6e09420d7c45a624add24dd04f7`.
 Müdahale Merkezi karşılaştırma tabanı `bf62b835c6154182262f0cedec034133f6ab10df`, ağaç kimliği `6902d88be837d1345bae4450a0a368b2e625063f`.
 İki çekimde de kaynak değişikliği yoktu. Kanıt ekleyen takip commit'i için
-`git diff b3f5a40d82466b1492f1ebd02b727e586ab5f5c5 HEAD -- web server .github ops` ile çalışma zamanı ve runner eşdeğerliği doğrulanır.
+`git diff ebbc004204d01b2a60b760094cbe46167da28419 HEAD -- web server .github ops` ile çalışma zamanı ve runner eşdeğerliği doğrulanır.
 
 ## AppShell görünümleri
 
@@ -40,7 +40,7 @@ görüntü alanına sığdı. [Son ölçümler](measurements.json) ·
 - Tarih düğmesi klavyeyle çalıştı. Escape odağı açan düğmeye döndürdü.
   Ters aralık URL'yi değiştirmeden görünür hata verdi. Düzeltilen seçim yeni
   istekle uygulandı. Tekerlek başlığı ve iki işlem düğmesi %200 metin ile
-  kısa görünümde erişilebilir kaldı.
+  kısa görünümde erişilebilir kaldı. İki düğmenin etiketleri tek satırda ölçüldü.
   [Tarih hatası](screenshots/date-validation.png) · [Tekerlek %200](screenshots/wheel-text-200.png) ·
   [Tekerlek kısa görünüm](screenshots/wheel-footer-reflow-400-equivalent.png)
 - `409 CURSOR_RESTART_REQUIRED` sonrası eski özet, zaman ve satırlar
@@ -71,3 +71,13 @@ bu kanıta dahil değil. %200 metinde AppShell'in mevcut alt menü etiketleri ik
 satıra kırılıyor. Aynı durum [tabanda](baseline/center-text-200.png) da gözlendi.
 Rapor salt okunur olduğu için yönetici karar formu, mutation bekleme ve işlem
 makbuzu senaryoları bu değişiklikte uygulanabilir değil.
+
+## Bağımsız görsel inceleme
+
+İlk bağımsız inceleme büyütmede başlık ve etkin rapor bağlantısının kesildiğini
+ve takvim açıldığında başlığın daraldığını buldu. Bu bulgular görünüm alanı ve
+düğme ölçümlerine eklendi. Hydrogen High on sentetik görüntüyü inceleyip
+%200 metinde takvim işlem etiketlerinin kelime ortasından bölündüğünü
+doğruladı. Etiketler düzeltildi ve son çekimde tek satır şartı doğrulandı.
+409 bildirimi yeni değerlendirme zamanı ile görünür bir durum alanı aldı.
+Ekran görüntüsü dışındaki etkileşimler Playwright ile doğrulandı.
