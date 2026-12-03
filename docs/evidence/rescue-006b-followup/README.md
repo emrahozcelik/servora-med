@@ -1,14 +1,19 @@
 # RESCUE-006/B ek UI/UX kabulü
 
 Ürün sahibinin [UI-01, P2 ve P3 kararı](https://github.com/emrahozcelik/servora-med/pull/589#issuecomment-7370954716)
-uygulandı. Görsel ve çalışma zamanı kaynağı `464bac225b743df9e5a43a5b3b774d03fee76a53`, kaynak ağacı
-`81fd4a0d038a7678b2168a9efda6b1bf5cef09f4`. Çekim sırasında çalışma zamanı kaynak farkı yoktu.
-Kanıtı ekleyen commit için `git diff 464bac225b743df9e5a43a5b3b774d03fee76a53 HEAD -- web server .github ops`
+uygulandı. Görsel ve çalışma zamanı kaynağı `60a7e6c4bbb76298bb6ce579a4655920ae4b715b`, kaynak ağacı
+`2b6570a17ca1b02b80127eb4e14122e1965297c7`. Çekim sırasında çalışma zamanı kaynak farkı yoktu.
+Kanıtı ekleyen commit için `git diff 60a7e6c4bbb76298bb6ce579a4655920ae4b715b HEAD -- web server .github ops`
 eşdeğerliği doğrular.
 
 ## 390 × 844 dikey alan kazanımı
 
 Aynı RESCUE-005/B hazır kuyruk fixture'ı, 30 iş ve 31 açık vaka ile ölçüldü.
+Bu karşılaştırmanın ve üç Merkez regresyon koşusunun kaynağı `464bac225b743df9e5a43a5b3b774d03fee76a53`.
+Matris kaynağına kadar olan iki çalışma zamanı ve runner farkı, P3 uyarısını
+rapordaki filtrelerin üstüne taşır ve ilk görünümde okunurluğunu ölçer.
+İki kaynak arasında Merkez, ortak navigasyon, şerit ve üç Merkez runner'ı
+için Git farkı boştur.
 
 | Ölçüm | Önce | Sonra |
 | --- | ---: | ---: |
@@ -47,7 +52,7 @@ Aynı RESCUE-005/B hazır kuyruk fixture'ı, 30 iş ve 31 açık vaka ile ölç�
   Merkez'e geçip dönüldüğünde sunucunun çözdüğü tarihlerle korundu.
   [Geçmiş dönüşü](screenshots/center-history-return-selection.png) · [İş kartı](screenshots/linked-job.png)
 - Bozuk, eksik, tekrarlanan ve 31 günü aşan tarih sorguları varsayılan döneme
-  düştüğünde uyarı verdi. Geçerli bağlantılarda ve parametresiz girişte uyarı
+  düştüğünde filtrelerin üstünde uyarı verdi. Uyarının standart telefonun ilk görünümüne sığdığı ölçüldü. Geçerli bağlantılarda ve parametresiz girişte uyarı
   çıkmadı. Tarih kısayolu seçili kaldı. Manuel yenileme 503'te son başarılı
   sonuç görünür kaldı. 409 imleç yenilemesinde eski sonuç temizlendi.
   [Varsayılan dönem uyarısı](screenshots/report-invalid-url-range.png) ·
