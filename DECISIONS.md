@@ -438,7 +438,10 @@ section at the top of its `SKILL.md` owns the details.
   commit, keeps the text-only scope and re-checks the scope section. The skill
   must not be auto-updated.
 - User-level copies in other agent hosts are outside this repository; the
-  vendored copy and its scope section are the project baseline.
+  vendored copy and its scope section are the project baseline. Hosts that do
+  not discover `.claude/skills/` automatically, such as Codex, Gemini or
+  OpenCode, read the pinned `SKILL.md` and its references directly, as AGENTS.md
+  §15 states.
 
 ## DOM-001: Delivery purpose without financial tracking
 

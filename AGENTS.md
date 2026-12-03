@@ -451,7 +451,11 @@ alone does not authorize redesigning an accepted screen or opening new
 development scope. Load the vendored `impeccable` skill
 (`.claude/skills/impeccable/`, `DECISIONS.md` UI-008) for this work; the OPNEX
 scope section at the top of its `SKILL.md` binds and its findings are review
-input, not acceptance.
+input, not acceptance. This applies to every agent host: a host that does not
+discover `.claude/skills/` automatically (for example Codex, Gemini or
+OpenCode) reads `.claude/skills/impeccable/SKILL.md` directly, scope section
+first, and the `reference/` files the task needs. User-level copies in other
+hosts are not the project baseline.
 
 For Connected Workflows / RESCUE / UI-FEEDBACK UI work, also read the required
 [Connected Workflows UI/UX acceptance gate](docs/features/connected-workflows-ui-acceptance.md)
