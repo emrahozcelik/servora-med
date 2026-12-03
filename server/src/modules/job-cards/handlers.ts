@@ -5,6 +5,7 @@ import type { JobCardService } from './service.js';
 import type { InterventionQueueService } from './intervention-queue.js';
 import type { InterventionHistoryService } from './intervention-history.js';
 import type { InterventionTrackingService } from './intervention-tracking.js';
+import type { InterventionOperationsReportService } from './intervention-operations-report.js';
 import type { JobCardActor } from './types.js';
 import {
   parseAvailableSlotsInput,
@@ -59,6 +60,12 @@ export type InterventionTrackingEndpoint = Pick<InterventionTrackingService, 'li
 
 export function createInterventionTrackingHandler(tracking: InterventionTrackingEndpoint) {
   return (request: FastifyRequest) => tracking.list(actor(request), request.query);
+}
+
+export type InterventionOperationsReportEndpoint = Pick<InterventionOperationsReportService, 'list'>;
+
+export function createInterventionOperationsReportHandler(report: InterventionOperationsReportEndpoint) {
+  return (request: FastifyRequest) => report.list(actor(request), request.query);
 }
 
 function body(request: FastifyRequest, allowed: readonly string[]) {

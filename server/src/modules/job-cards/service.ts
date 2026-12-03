@@ -4707,6 +4707,7 @@ export class JobCardService {
   async addDeliveryItem(actor: JobCardActor, jobCardId: string, input: AddDeliveryInput) {
     assertKnownFields(input, ['clientActionId', ...DELIVERY_FIELDS]);
     if (!input.clientActionId.trim()) throw new AppError('VALIDATION_ERROR', 400, 'clientActionId zorunludur.');
+    const requestTime = this.now();
     const result = await this.repository.executeCriticalAction(
       { organizationId: actor.organizationId, userId: actor.id, clientActionId: input.clientActionId, operationKey: 'DELIVERY_ITEM_CREATE',
         requestHash: deliveryItemCreateRequestHash(jobCardId, input) },
@@ -4739,6 +4740,15 @@ export class JobCardService {
             quantity: item.quantity,
             deliveredAt: item.deliveredAt === null ? null : item.deliveredAt.toISOString(),
           } });
+        // SALE-003.1A §3: a written delivery time is physical delivery evidence.
+        // Same transaction as the item and its activity; write-once.
+        if (item.deliveredAt !== null) {
+          await tx.markDeliveryEvidence({
+            organizationId: actor.organizationId, jobCardId,
+            evidence: 'DECLARED', source: 'ITEM_DELIVERED',
+            occurredAt: requestTime, recordedAt: requestTime,
+          });
+        }
         return { response: { item, jobCardVersion: updated.version }, realtimeEvents: [] };
       });
     if (result.kind === 'processing') throw new AppError('ACTION_IN_PROGRESS', 409, 'Aynı işlem halen devam ediyor.');
@@ -4748,6 +4758,7 @@ export class JobCardService {
 
   async patchDeliveryItem(actor: JobCardActor, jobCardId: string, itemId: string, input: PatchDeliveryInput) {
     assertKnownFields(input, DELIVERY_FIELDS);
+    const requestTime = this.now();
     return this.repository.executeTransaction(async (tx) => {
       const job = await tx.getJobForUpdate(actor.organizationId, jobCardId);
       if (!job) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
@@ -4807,6 +4818,15 @@ export class JobCardService {
           itemId, quantity: item.quantity, deliveryPurpose: item.deliveryPurpose,
           deliveredAt: item.deliveredAt === null ? null : item.deliveredAt.toISOString(),
         } });
+      // SALE-003.1A §3: the resulting item carries a delivery time. Clearing it
+      // never reverses an already written marker (the marker is one-way).
+      if (item.deliveredAt !== null) {
+        await tx.markDeliveryEvidence({
+          organizationId: actor.organizationId, jobCardId,
+          evidence: 'DECLARED', source: 'ITEM_DELIVERED',
+          occurredAt: requestTime, recordedAt: requestTime,
+        });
+      }
       return { item, jobCardVersion: updated.version };
     });
   }
@@ -7829,6 +7849,17 @@ export class JobCardService {
           followUpProposal: persistedProposal,
         });
         if (!updated) throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
+        // SALE-003.1A §3: a successful PRODUCT_DELIVERY submission is physical
+        // delivery evidence, written in the same finalize transaction as the
+        // transition (anything failing later rolls both back). Write-once: an
+        // item-level ITEM_DELIVERED marker keeps the value it was written with.
+        if (definition.command === 'SUBMIT_FOR_APPROVAL' && job.type === 'PRODUCT_DELIVERY') {
+          await tx.markDeliveryEvidence({
+            organizationId: actor.organizationId, jobCardId,
+            evidence: 'DECLARED', source: 'SUBMITTED',
+            occurredAt: occurredAt, recordedAt: occurredAt,
+          });
+        }
         // JOB-010 release 2b: the answer commands close their offer in this
         // same transaction. CANCEL takes a live OPEN offer back. The offer id
         // rides the command's own activity so every close has an activity row

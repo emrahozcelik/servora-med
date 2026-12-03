@@ -1,5 +1,8 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
+import {
+  isInterventionDataScope, parseInterventionDataScope, type InterventionDataScope,
+} from './intervention-data-scope.js';
 import { AppError } from '../../errors/index.js';
 import { isManagementRole } from '../auth/types.js';
 import { RECOVERY_RISK_POLICY_VERSION, type JobRecoveryRisk } from './recovery-risk-policy.js';
@@ -43,7 +46,7 @@ export type InterventionSortKey = readonly [
 ];
 
 export type InterventionQuery = {
-  organizationId: string; filter: InterventionFilter; evaluatedAt: Date;
+  organizationId: string; dataScope: InterventionDataScope; filter: InterventionFilter; evaluatedAt: Date;
   after: InterventionSortKey | null; limit: number;
 };
 type QueueSummary = {
@@ -55,7 +58,7 @@ export type InterventionQueueRead = QueueSummary & {
   rows: Array<{ item: InterventionItem; key: InterventionSortKey }>;
 };
 export type InterventionPage = QueueSummary & {
-  evaluatedAt: string; policyVersion: typeof RECOVERY_RISK_POLICY_VERSION;
+  evaluatedAt: string; dataScope: InterventionDataScope; policyVersion: typeof RECOVERY_RISK_POLICY_VERSION;
   items: InterventionItem[]; nextCursor: string | null;
 };
 export type InterventionQueueReadPort = {
@@ -66,7 +69,7 @@ function parseQuery(raw: unknown) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw validation('query');
   const query = raw as Record<string, unknown>;
   for (const [key, value] of Object.entries(query)) {
-    if (!['filter', 'limit', 'cursor'].includes(key) || typeof value !== 'string') throw validation(key);
+    if (!['filter', 'limit', 'cursor', 'dataScope'].includes(key) || typeof value !== 'string') throw validation(key);
   }
   const rawFilter = query.filter ?? 'ALL';
   const filter = INTERVENTION_FILTERS.find(value => value === rawFilter);
@@ -80,7 +83,7 @@ function parseQuery(raw: unknown) {
   if (cursor !== undefined && (typeof cursor !== 'string' || cursor.length === 0 || cursor.length > CURSOR_MAX_LENGTH)) {
     throw validation('cursor');
   }
-  return { filter, limit, cursor };
+  return { filter, limit, cursor, dataScope: parseInterventionDataScope(query.dataScope) };
 }
 
 function validCursorTimestamp(value: unknown): value is string {
@@ -108,21 +111,22 @@ export class InterventionQueueService {
 
   async list(actor: JobCardActor, raw: unknown): Promise<InterventionPage> {
     if (!isManagementRole(actor.role)) throw new AppError('FORBIDDEN', 403, 'Bu işlem için yetkiniz yok.');
-    const { filter, limit, cursor } = parseQuery(raw);
+    const { filter, limit, cursor, dataScope: requestedScope } = parseQuery(raw);
     const now = this.now();
-    const { evaluatedAt, after } = cursor === undefined
-      ? { evaluatedAt: now, after: null }
+    const { evaluatedAt, after, dataScope } = cursor === undefined
+      ? { evaluatedAt: now, after: null, dataScope: requestedScope ?? 'ALL' }
       : this.decodeCursor(cursor, actor.organizationId, filter, now);
+    if (requestedScope !== undefined && requestedScope !== dataScope) throw validation('dataScope');
     const { rows, ...summary } = await this.reader.read({
-      organizationId: actor.organizationId, filter, evaluatedAt, after, limit: limit + 1,
+      organizationId: actor.organizationId, filter, dataScope, evaluatedAt, after, limit: limit + 1,
     });
     const page = rows.slice(0, limit);
     const last = page.at(-1);
     return {
-      evaluatedAt: evaluatedAt.toISOString(), policyVersion: RECOVERY_RISK_POLICY_VERSION,
+      evaluatedAt: evaluatedAt.toISOString(), dataScope, policyVersion: RECOVERY_RISK_POLICY_VERSION,
       ...summary, items: page.map(row => row.item),
       nextCursor: rows.length > limit && last
-        ? this.encodeCursor(actor.organizationId, filter, evaluatedAt, last.key)
+        ? this.encodeCursor(actor.organizationId, filter, evaluatedAt, last.key, dataScope)
         : null,
     };
   }
@@ -131,8 +135,8 @@ export class InterventionQueueService {
     return createHmac('sha256', this.cursorKey).update('job-intervention-queue\0').update(payload).digest();
   }
 
-  private encodeCursor(org: string, filter: InterventionFilter, at: Date, key: InterventionSortKey) {
-    const value = [CURSOR_VERSION, org, filter, at.toISOString(), key];
+  private encodeCursor(org: string, filter: InterventionFilter, at: Date, key: InterventionSortKey, dataScope: InterventionDataScope) {
+    const value = [CURSOR_VERSION, org, filter, at.toISOString(), key, dataScope];
     const payload = Buffer.from(JSON.stringify(value)).toString('base64url');
     return `${payload}.${this.signature(payload).toString('base64url')}`;
   }
@@ -147,13 +151,13 @@ export class InterventionQueueService {
     let decoded: unknown;
     try { decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')); }
     catch { throw validation('cursor'); }
-    if (!Array.isArray(decoded) || decoded.length !== 5 || decoded[1] !== org || decoded[2] !== filter
-      || !validCursorTimestamp(decoded[3]) || !validSortKey(decoded[4])) throw validation('cursor');
+    if (!Array.isArray(decoded) || decoded.length !== 6 || decoded[1] !== org || decoded[2] !== filter
+      || !validCursorTimestamp(decoded[3]) || !validSortKey(decoded[4]) || !isInterventionDataScope(decoded[5])) throw validation('cursor');
     const evaluatedAt = new Date(decoded[3]);
     const age = now.valueOf() - evaluatedAt.valueOf();
     if (decoded[0] !== CURSOR_VERSION || age < 0 || age >= INTERVENTION_CURSOR_AGE_MS) {
       throw new AppError('CURSOR_RESTART_REQUIRED', 409, 'Müdahale listesi güncel değil. İlk sayfadan başlayın.');
     }
-    return { evaluatedAt, after: decoded[4] };
+    return { evaluatedAt, after: decoded[4], dataScope: decoded[5] };
   }
 }

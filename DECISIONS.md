@@ -4348,6 +4348,32 @@ from the lock-time SQL snapshot, never from a millisecond JS comparison. The
 JOB-012 offer-ordering instant is never earlier than the staff answer it
 confirms. No migration or new surface.
 
+## JOB-018 — Intervention operations report (RESCUE-006/A)
+
+- Date: 2026-12-02. V1 design accepted through PR #576. The owner released
+  implementation of 006/A on 2026-12-02.
+- Contract: [Intervention operations report](docs/features/intervention-operations-report.md).
+
+This core, read-only ADMIN/MANAGER report measures the organization's
+intervention process. It uses C1 episodes, the shared JOB-017 validator,
+verified JOB-012 associations, recorded request resolutions and live
+JOB-016/C3 membership. Scope and PostgreSQL snapshot are shared by each
+summary and its detail page. Case, job, decision and offer remain distinct
+units. No staff score, ranking, blame, private text, migration, relationship
+store or worker is added.
+
+The queue, C1 history, C3 tracking and report accept `ALL` (default),
+`BUSINESS` or `DEMO`. Each read remains tenant-scoped and the selection binds
+its cursor. Invalidated jobs stay marked in historical case volume and are
+excluded from the decision, acceptance, repeat and continuity metrics.
+Continuity covers verified actions and completed meeting results. Original
+time kept, hours saved and appointment loss prevented remain deferred.
+Historical priority stays outside V1. REPORT-002, OVR-6/7, JOB-015 risk
+and existing list order keep their owning rules.
+
+006/B owns the Reports UI and shared selector. Production requires its own
+release decision.
+
 ## PROD-001 — OPNEX product name
 
 - **Date:** 2026-12-01
@@ -4380,3 +4406,49 @@ The product formerly called Servora-Med is named **OPNEX**.
 
 - New documents use OPNEX. Agents do not bulk-rename historical documents or
   technical identifiers.
+
+## SALE-003A — Delivery evidence marker foundation (SALE-003.1A)
+
+- **Date:** 2026-12-03
+- **Status:** Implemented in SALE-003.1A (migration 078). Product rules were accepted in
+  [#582](https://github.com/emrahozcelik/servora-med/pull/582) (C-1…C-8) and the architecture in
+  [#586](https://github.com/emrahozcelik/servora-med/pull/586). This record covers only slice A; the full
+  `SALE-003` record that amends SALE-002 §6/Q4 ships with slice C.
+- **Scope:** storage foundation and evidence writers. No reader, endpoint, UI or delivery-attempt command.
+
+### Decision
+
+1. Migration 078 adds the delivery predecessor link (no fork, one root per sale) and a write-once
+   delivery evidence marker on `PRODUCT_DELIVERY` cards. 071 and `job_cards_one_delivery_per_sale_idx`
+   stay unchanged until slice C (M2).
+2. The marker is a recorded **physical delivery declaration**. It is not a stock movement, stock
+   deduction right or accounting record; those belong to the Warehouse/Stock contract (#517) under MOD-001.
+3. Live writers, in the same transaction as the mutation, on linked and unlinked deliveries:
+   an item delivery time written by `addDeliveryItem`/`patchDeliveryItem` (`ITEM_DELIVERED`) and a
+   successful delivery submission (`SUBMITTED`). Cancel, withdraw, revision, resume, invalidate and item
+   removal never change it. One repository statement writes the four columns, only while the marker is
+   NULL; it does not bump the card version or append activity.
+4. Legacy sale-linked deliveries are filled only by the re-runnable `sale-delivery-evidence:verify` job
+   (dry run by default, `--apply` fills NULL markers, fails closed when a sale has more than one linked
+   delivery). It reads item rows and item/submission activity, including `old_value.deliveredAt`;
+   `INVALIDATED` alone is not evidence. An unknown source time stays NULL; the run time is only
+   `recorded_at`. History it cannot verify (invalid delivery time, update or add without the
+   matching item trail, mismatched item ids) is `UNVERIFIABLE`, never "no evidence".
+6. The job checks every sale-linked delivery, marked or not, from one consistent view: a dry run
+   reads in a single read-only snapshot; `--apply` locks all linked delivery cards in id order before
+   reading their history. It never changes an existing marker. A stored `DECLARED` marker without
+   supporting history is a blocking conflict; a stored `UNVERIFIABLE` marker whose history now proves
+   delivery is reported as strengthened and does not block, because both classes block a new attempt.
+   Chain integrity (predecessor in the same sale, terminal and replaceable, one root, no fork, no
+   cycle) is validated by the shared pure function slice C reuses; until slice C any predecessor link
+   is invalid. Preflight, chain or conflict errors write nothing and exit non-zero. The summary's
+   `activationReady` is true only with zero preflight, chain and conflict errors and zero pending
+   NULL markers.
+5. A NULL marker on an unlinked delivery created before this slice means "not evaluated", never
+   "no evidence". Later Warehouse/Stock work must not read it as proof that nothing was delivered.
+
+### Consequences
+
+- `HEALTH_SCHEMA_VERSION` moves to `078_sale_delivery_attempt_foundation`.
+- Slice C activation requires the verification job to run after the last (re)activation of this slice
+  (SALE-003.1 §7).

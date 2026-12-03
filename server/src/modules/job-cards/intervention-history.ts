@@ -1,5 +1,8 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
+import {
+  isInterventionDataScope, parseInterventionDataScope, type InterventionDataScope,
+} from './intervention-data-scope.js';
 import { AppError } from '../../errors/index.js';
 import { isManagementRole } from '../auth/types.js';
 import type {
@@ -135,6 +138,7 @@ export type InterventionHistorySortKey = readonly [
 ];
 
 export type InterventionHistoryQuery = {
+  dataScope: InterventionDataScope;
   organizationId: string;
   filter: InterventionHistoryFilter;
   evaluatedAt: Date;
@@ -169,6 +173,7 @@ export type InterventionHistoryRange = {
 };
 
 export type InterventionHistoryPage = {
+  dataScope: InterventionDataScope;
   evaluatedAt: string;
   range: InterventionHistoryRange;
   filter: InterventionHistoryFilter;
@@ -181,7 +186,7 @@ function parseQuery(raw: unknown) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw validation('query');
   const query = raw as Record<string, unknown>;
   for (const [key, value] of Object.entries(query)) {
-    if (!['filter', 'fromDate', 'toDate', 'limit', 'cursor'].includes(key)
+    if (!['filter', 'fromDate', 'toDate', 'limit', 'cursor', 'dataScope'].includes(key)
       || typeof value !== 'string') {
       throw validation(key);
     }
@@ -196,7 +201,7 @@ function parseQuery(raw: unknown) {
   if ((fromDate === undefined) !== (toDate === undefined)) {
     throw validation(fromDate === undefined ? 'fromDate' : 'toDate');
   }
-  if (fromDate !== undefined && toDate !== undefined) assertLocalRange(fromDate, toDate);
+  if (fromDate !== undefined && toDate !== undefined) assertInterventionLocalRange(fromDate, toDate);
   const rawLimit = query.limit ?? '25';
   const limit = Number(rawLimit);
   if (typeof rawLimit !== 'string' || !/^\d{1,3}$/.test(rawLimit) || limit < 1 || limit > 100) {
@@ -207,11 +212,11 @@ function parseQuery(raw: unknown) {
     || rawCursor.length === 0 || rawCursor.length > CURSOR_MAX_LENGTH)) {
     throw validation('cursor');
   }
-  return { filter, fromDate, toDate, limit, cursor: rawCursor };
+  return { filter, fromDate, toDate, limit, cursor: rawCursor, dataScope: parseInterventionDataScope(query.dataScope) };
 }
 
 /** Inclusive local calendar days; both bounds are required together. */
-function assertLocalRange(fromDate: string, toDate: string) {
+export function assertInterventionLocalRange(fromDate: string, toDate: string) {
   const from = Date.parse(`${fromDate}T00:00:00Z`);
   const to = Date.parse(`${toDate}T00:00:00Z`);
   // Leave room for a zone offset around each bound without leaving the
@@ -261,13 +266,14 @@ function cursorUuid(value: unknown): string {
 
 function cursorRange(fromDate: string, toDate: string) {
   try {
-    assertLocalRange(fromDate, toDate);
+    assertInterventionLocalRange(fromDate, toDate);
   } catch {
     throw validation('cursor');
   }
 }
 
 type DecodedCursor = {
+  dataScope: InterventionDataScope;
   filter: InterventionHistoryFilter;
   fromDate: string;
   toDate: string;
@@ -279,6 +285,7 @@ type DecodedCursor = {
 };
 
 type EncodeCursorInput = {
+  dataScope: InterventionDataScope;
   filter: InterventionHistoryFilter;
   fromDate: string;
   toDate: string;
@@ -301,9 +308,10 @@ export class InterventionHistoryService {
     if (!isManagementRole(actor.role)) {
       throw new AppError('FORBIDDEN', 403, 'Bu işlem için yetkiniz yok.');
     }
-    const { filter, fromDate, toDate, limit, cursor } = parseQuery(raw);
+    const { filter, fromDate, toDate, limit, cursor, dataScope: requestedScope } = parseQuery(raw);
     const now = this.now();
     let evaluatedAt = now;
+    let dataScope: InterventionDataScope = requestedScope ?? 'ALL';
     let selection: {
       filter: InterventionHistoryFilter;
       fromDate: string | null;
@@ -315,6 +323,8 @@ export class InterventionHistoryService {
       const decoded = this.decodeCursor(cursor, actor.organizationId, now);
       // A continuation may omit the selection, but an explicit one must match
       // the signed selection exactly.
+      if (requestedScope !== undefined && requestedScope !== decoded.dataScope) throw validation('dataScope');
+      dataScope = decoded.dataScope;
       if (filter !== undefined && filter !== decoded.filter) throw validation('filter');
       if (fromDate !== undefined && fromDate !== decoded.fromDate) throw validation('fromDate');
       if (toDate !== undefined && toDate !== decoded.toDate) throw validation('toDate');
@@ -327,6 +337,7 @@ export class InterventionHistoryService {
     }
     const read = await this.reader.read({
       organizationId: actor.organizationId,
+      dataScope,
       filter: selection.filter,
       evaluatedAt,
       fromDate: selection.fromDate,
@@ -345,6 +356,7 @@ export class InterventionHistoryService {
     const last = page.at(-1);
     return {
       evaluatedAt: evaluatedAt.toISOString(),
+      dataScope,
       range: {
         fromDate: read.fromDate,
         toDate: read.toDate,
@@ -357,6 +369,7 @@ export class InterventionHistoryService {
       items: page.map(row => row.item),
       nextCursor: read.rows.length > limit && last
         ? this.encodeCursor(actor.organizationId, {
+          dataScope,
           filter: selection.filter,
           fromDate: read.fromDate,
           toDate: read.toDate,
@@ -391,6 +404,7 @@ export class InterventionHistoryService {
       input.after[0],
       input.after[1],
       input.after[2],
+      input.dataScope,
     ];
     const payload = Buffer.from(JSON.stringify(value)).toString('base64url');
     return `${payload}.${this.signature(payload).toString('base64url')}`;
@@ -411,12 +425,12 @@ export class InterventionHistoryService {
     } catch {
       throw validation('cursor');
     }
-    if (!Array.isArray(decoded) || decoded.length !== 12) throw validation('cursor');
+    if (!Array.isArray(decoded) || decoded.length !== 13) throw validation('cursor');
     const [
       version, organization, filter, fromDate, toDate, timeZone,
-      startAt, endExclusiveAt, evaluatedAt, eventAt, kindRank, sourceId,
+      startAt, endExclusiveAt, evaluatedAt, eventAt, kindRank, sourceId, dataScope,
     ] = decoded as unknown[];
-    if (version !== CURSOR_VERSION || organization !== organizationId) {
+    if (version !== CURSOR_VERSION || organization !== organizationId || !isInterventionDataScope(dataScope)) {
       throw validation('cursor');
     }
     if (typeof filter !== 'string'
@@ -444,6 +458,7 @@ export class InterventionHistoryService {
       );
     }
     return {
+      dataScope,
       filter: filter as InterventionHistoryFilter,
       fromDate: localFrom,
       toDate: localTo,

@@ -12,6 +12,7 @@ defines authority, accepted amendments, and how to report policy/code drift.
 | Accepted product and architecture decisions | [DECISIONS.md](../DECISIONS.md) |
 | Product scope and workflows | [PRODUCT_REQUIREMENTS.md](../PRODUCT_REQUIREMENTS.md) |
 | Product name and long-term vision | DECISIONS.md PROD-001 and the [OPNEX vision reference](product/opnex-vision.md) (strategy context, not scope) |
+| OPNEX product, architecture and research reference | [Knowledge base](research/README.md) (non-authoritative; research and navigation only) |
 | UI, UX, and accessibility | [DESIGN.md](../DESIGN.md), [PRODUCT.md](../PRODUCT.md), and DECISIONS.md UI-001 |
 | Default visual inspection method for all agents | [Rendered UI evidence workflow](ui/visual-review-workflow.md), DECISIONS.md UI-003 |
 | Connected Workflows / RESCUE / UI-FEEDBACK UI/UX | [Required feature UI acceptance gate](features/connected-workflows-ui-acceptance.md), DESIGN.md and applicable accepted decisions; [manager recovery MF-01–MF-14](backlog/2026-11-28-rescue-003b/09-manager-recovery-form-ui-spec.md) as reconciled by subsequent accepted amendments |
@@ -28,7 +29,7 @@ defines authority, accepted amendments, and how to report policy/code drift.
 | Revision correction deadline and authorized deadline extension | [Feature contract](features/overdue-correction-deadline-and-extension.md), DECISIONS.md OVR-5 and the OVR-2 invalidation addendum (2026-11-20, §10); accepted; OVR-5a (PR #473) and OVR-5b (PR #474) shipped, in production since 2026-11-21 |
 | Lateness notifications: quiet hours, start reminder, management alerts | [Feature contract](features/lateness-notifications-quiet-hours.md), DECISIONS.md OVR-6; shipped in PR #477, active in production since 2026-11-22 ([activation record](operations/2026-11-22-ovr6-lateness-alerts-activation.md)) |
 | Lateness reports: Staff report section, organization card, incident list | [Feature contract](features/reporting/lateness-reports.md), DECISIONS.md OVR-7; accepted, implemented in PR #480 (read-only, no migration) |
-| Intervention operations report (RESCUE-006) | [V1 contract](features/intervention-operations-report.md) and [JOB-018 draft](backlog/2026-12-02-rescue-006/job-018-draft.md); design only, implementation HOLD |
+| Intervention operations report (RESCUE-006) | [V1 contract](features/intervention-operations-report.md) and [JOB-018](../DECISIONS.md#job-018--intervention-operations-report-rescue-006a); 006/A read API, 006/B owns the UI |
 | Installation modules and Messaging on/off | [Operator module pilot](features/operator-module-pilot.md) (MOD-002, MOD-003 registry widening) and the [Messaging module contract](features/messaging-module-registry.md) (MOD-004); research in [docs/backlog/2026-11-26-messaging-module-registry/](backlog/2026-11-26-messaging-module-registry/README.md) |
 | Local setup | [README](../README.md#configure-the-development-database) and [isolated test environment](operations/local-test-environment.md) |
 | Deploy and CI recovery | [Production deployment](operations/production-deployment.md), [local CI recovery](operations/local-ci-resource-recovery.md), [local CI caches](operations/local-ci-caches.md), and [local CI source](../ops/local-ci/) |
