@@ -9,7 +9,7 @@ import {
   VisitPairSubmitNote,
 } from './jobs/SalePairPanels';
 import { useVisitPairSale } from './jobs/useVisitPairSale';
-import { DeliveryProvenanceLine, LinkedDeliveryPanel } from './jobs/SaleDeliveryLinks';
+import { DeliveryProvenanceLine, SaleDeliverySection } from './jobs/SaleDeliveryLinks';
 import {
   buildSaleDeliveryRequest,
   createSaleDeliveryDraft,
@@ -4424,7 +4424,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         onCommitted={settleChildCommit}
         onActionStart={clearChildReceipt}
         onRefresh={() => reloadCommittedTruth()} />}
-    {detail.kind === 'SALE' && <LinkedDeliveryPanel
+    {detail.kind === 'SALE' && <SaleDeliverySection
+      saleId={detail.job.id}
+      refreshKey={timelineKey}
       linkedDelivery={detail.job.linkedDelivery !== undefined
         ? detail.job.linkedDelivery
         : detail.saleDetails.linkedDelivery}

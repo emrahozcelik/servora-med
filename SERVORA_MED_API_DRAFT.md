@@ -1067,6 +1067,46 @@ activity timeline projects `SALE_DELIVERY_CREATED` as
 `{ kind: 'SALE_DELIVERY', deliveryJobCardId, assignedTo, scheduledAt, itemCount, items }`
 for sale-capable readers and as `{ kind: 'NONE' }` for every other reader.
 
+### Delivery continuity read (SALE-003.1B)
+
+From SALE-003.1B, `linkedDelivery` is the sale's **current** delivery attempt in chain order
+(`delivery_predecessor_id`): a live attempt, else the completed one, else the last attempt.
+Its shape and id-hiding are unchanged. Until slice C replaces 071's index a sale still has
+at most one linked delivery.
+
+`GET /api/job-cards/:saleId/delivery-continuity` is a read-only, dedicated surface (no
+`includeSaleCapability` opt-in). Access matches `sale-details`: management reads any sale of
+its organization, STAFF only a sale assigned to them; anything else is `404
+JOB_CARD_NOT_FOUND`. One SQL statement reads the sale and every linked attempt, so the
+versions, chain and evidence class come from one view.
+
+```json
+{
+  "saleId": "uuid", "saleVersion": 7,
+  "current": null | { "attemptNumber": 1, "id": "uuid|null", "version": 3, "status": "COMPLETED", "scheduledAt": "iso|null" },
+  "previous": [ { "attemptNumber": 1, "id": "uuid|null", "status": "CANCELLED", "scheduledAt": "iso|null", "reason": "text|null" } ],
+  "evidenceClass": "NONE | STARTED | DECLARED | UNVERIFIABLE",
+  "reconciliationRequired": false,
+  "availableAction": "NONE",
+  "blockedReason": "FEATURE_DISABLED | null",
+  "confirmationRequired": false
+}
+```
+
+- `previous` is in chain order (oldest first) and excludes `current`.
+- STAFF see an attempt id and its cancel reason only for attempts assigned to them; only
+  management receives `current.version`.
+- `evidenceClass` is the highest class of the sale's attempts (SALE-003A); an invalid chain
+  reads as `UNVERIFIABLE`. `reconciliationRequired` is computed on every read: the evidence
+  class is `DECLARED` or `UNVERIFIABLE` and there is no live or completed attempt. It is a
+  warning, not a lifecycle status.
+- Slice B never offers an action: `availableAction` is `NONE`, `blockedReason` is
+  `FEATURE_DISABLED` for management and `null` for STAFF. The full vocabularies
+  (`OPEN_FIRST`, `OPEN_REPLACEMENT`; `LIVE_ATTEMPT`, `COMPLETED`, `RECONCILIATION`,
+  `SALE_NOT_ELIGIBLE`) are reserved for slice C.
+- More than 20 linked attempts returns `409 DELIVERY_CHAIN_LIMIT`, a technical read bound,
+  not a product rule and not reconciliation.
+
 ### Database note: SALE without START (SALE-002 R9, migration `072`)
 
 Accepted Q1 allows `SUBMIT_FOR_APPROVAL` from `ACCEPTED` for a `SALE`, so a sale

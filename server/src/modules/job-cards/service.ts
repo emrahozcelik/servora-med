@@ -13,6 +13,10 @@ import {
 } from './sale-approval-delivery-input.js';
 import { parseDeliveryQuantity } from './delivery-input.js';
 import {
+  DELIVERY_CHAIN_READ_LIMIT,
+  buildDeliveryContinuity,
+} from './delivery-continuity.js';
+import {
   assertCanCreateForAssignee,
   assertCanCreateFollowUp,
   assertCanListFollowUps,
@@ -3646,6 +3650,33 @@ export class JobCardService {
     const detail = await this.repository.saleReads.details(actor, uuidString(jobCardId, 'jobCardId'));
     if (!detail) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
     return detail;
+  }
+
+  /**
+   * SALE-003.1B §5.2: the read-only delivery continuity view of one sale. The
+   * slice B flag is hard-wired off, so the response never offers an action.
+   * The attempt chain read bound is technical (§3 P3-01), not a product rule.
+   */
+  async getSaleDeliveryContinuity(actor: JobCardActor, saleId: string) {
+    if (!this.repository.readSaleDeliveryContinuity) {
+      throw new Error('Sale delivery continuity reader unavailable');
+    }
+    const snapshot = await this.repository.readSaleDeliveryContinuity(
+      actor, uuidString(saleId, 'jobCardId'),
+    );
+    if (!snapshot) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+    if (snapshot.attempts.length > DELIVERY_CHAIN_READ_LIMIT) {
+      throw new AppError(
+        'DELIVERY_CHAIN_LIMIT', 409,
+        'Teslim denemesi zinciri okunabilir sınırı aşıyor.',
+      );
+    }
+    return buildDeliveryContinuity({
+      sale: snapshot.sale,
+      attempts: snapshot.attempts,
+      actor,
+      attemptsEnabled: false,
+    });
   }
 
   async assertSaleCapability(actor: JobCardActor, jobCardId: string, enabled: boolean) {
