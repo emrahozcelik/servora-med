@@ -52,6 +52,10 @@ readonly EXPECTED_POSTDEPLOY_BACKUP_UNIT_SHA256="0407a0edd60ff3be82e15bf587021c2
 readonly EXPECTED_MANUAL_BACKUP_UNIT_SHA256="4d84f77b691fc945197d686286e1233014455fa966ccbc5b175045f0c809f5d0"
 readonly NODE_BIN="/usr/bin/node"
 readonly SERVICE_USER="servora-med"
+readonly MIGRATION_USER="servora-med-migrate"
+readonly MIGRATION_ENV_FILE="/etc/servora-med/servora-med-migration.env"
+readonly PLATFORM_ACCESS_MARKER="server/dist/db/platform-db-access.version"
+readonly PLATFORM_ACCESS_VERSION="servora-platform-db-access-v1"
 readonly R4_RESTART_DROPIN_DIR="/etc/systemd/system/servora-med.service.d"
 readonly R4_RESTART_DROPIN="${R4_RESTART_DROPIN_DIR}/90-servora-recovery.conf"
 # Immutable release-tree evidence for Release Identity V1. The marker file is
@@ -200,6 +204,10 @@ on_error() {
   local code=$?
   set +e
   if [[ "$R4_ACTIVE" == false && "$SERVICE_STOPPED" == true && "$MIGRATIONS_APPLIED" -eq 0 && -n "$OLD_RELEASE" ]]; then
+    if ! verify_platform_access "$RELEASE_ROOT/$SHA"; then
+      echo "PRODUCTION_DEPLOYMENT_FAILED phase=${PHASE:-UNKNOWN} sha=${SHA:-UNKNOWN} reason=PLATFORM_DB_ACCESS_UNVERIFIED_SERVICE_STOPPED" >&2
+      exit "$code"
+    fi
     if [[ "$CURRENT_SWITCHED" == true ]]; then
       atomic_switch "$OLD_RELEASE" >/dev/null 2>&1 || true
       CURRENT_SWITCHED=false
@@ -693,6 +701,39 @@ run_release_node() {
   ' -- "$APP_ENV_FILE" "$SAFE_PATH" "$NODE_BIN" "$@" 9>&-
 }
 
+verify_platform_access() {
+  local release="$1" marker="$1/$PLATFORM_ACCESS_MARKER"
+  [[ -e "$marker" || -L "$marker" ]] || return 0
+  [[ -f "$marker" && ! -L "$marker" && "$(cat -- "$marker")" == "$PLATFORM_ACCESS_VERSION" ]] || return 1
+  run_release_node "$release" "$release/server/dist/db/platform-access-cli.js" verify >/dev/null
+}
+
+require_platform_migration_config() {
+  local release="$1"
+  [[ -e "$release/$PLATFORM_ACCESS_MARKER" || -L "$release/$PLATFORM_ACCESS_MARKER" ]] || return 0
+  [[ -f "$MIGRATION_ENV_FILE" && ! -L "$MIGRATION_ENV_FILE" && \
+    "$(stat -c '%U:%G:%a:%h' "$MIGRATION_ENV_FILE")" == "root:$MIGRATION_USER:640:1" ]] || return 1
+  id "$MIGRATION_USER" >/dev/null 2>&1 || return 1
+  [[ "$(id -u "$MIGRATION_USER")" != 0 && "$(id -u "$MIGRATION_USER")" != "$(id -u "$SERVICE_USER")" ]] || return 1
+  if sudo -u "$SERVICE_USER" -- test -r "$MIGRATION_ENV_FILE"; then return 1; fi
+  sudo -u "$MIGRATION_USER" -- test -r "$MIGRATION_ENV_FILE"
+}
+
+run_release_migrations() {
+  local release="$1"
+  if [[ ! -e "$release/$PLATFORM_ACCESS_MARKER" && ! -L "$release/$PLATFORM_ACCESS_MARKER" ]]; then
+    run_release_node "$release" "$release/server/dist/db/migrate.js"
+    return
+  fi
+  require_platform_migration_config "$release" || return 1
+  local identity
+  identity="$(run_release_node "$release" "$release/server/dist/db/platform-access-cli.js" connection-id)" || return 1
+  [[ "$identity" =~ ^[0-9]{1,20}:[0-9]{1,10}$ ]] || return 1
+  sudo -u "$MIGRATION_USER" -- /usr/bin/env -i PATH="$SAFE_PATH" NODE_ENV=production \
+    SERVORA_CONTROLLED_MIGRATION=1 MIGRATION_EXPECTED_IDENTITY="$identity" \
+    "$NODE_BIN" --env-file="$MIGRATION_ENV_FILE" "$release/server/dist/db/migrate.js" 9>&-
+}
+
 STATE_CATALOG_COUNT=""
 STATE_CATALOG_HEAD=""
 STATE_APPLIED_HEAD=""
@@ -1163,6 +1204,7 @@ restart_candidate_or_fail() {
 rollback_internal() {
   [[ -n "$OLD_RELEASE" ]] || fail ROLLBACK_TARGET_MISSING
   assert_release_dir "$OLD_RELEASE" || fail ROLLBACK_TARGET_INVALID
+  verify_platform_access "$RELEASE_ROOT/$SHA" || fail ROLLBACK_PLATFORM_DB_ACCESS_UNVERIFIED
   atomic_switch "$OLD_RELEASE"
   # A rolled-back service must report the restored release, not the failed
   # candidate. Release directories are SHA-named by construction.
@@ -1273,6 +1315,8 @@ deploy_phase() {
   local release="$RELEASE_ROOT/$SHA"
   validate_release_tree "$release"
   assert_candidate_backup_contract "$release"
+  require_platform_migration_config "$release" || fail PLATFORM_MIGRATION_CREDENTIAL_UNAVAILABLE
+  verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED
 
   if [[ -n "$ATTEMPT_ID" ]]; then
     r4_deploy_attempt "$release"
@@ -1304,7 +1348,7 @@ deploy_phase() {
   local migration_log
   migration_log="$(mktemp)"
   TEMP_FILES+=("$migration_log")
-  if ! run_release_node "$release" "$release/server/dist/db/migrate.js" \
+  if ! run_release_migrations "$release" \
     >"$migration_log" 2>&1; then
     if read_migration_state "$release"; then
       MIGRATIONS_APPLIED=$((STATE_APPLIED_COUNT - before_applied))
@@ -1312,6 +1356,7 @@ deploy_phase() {
       MIGRATIONS_APPLIED=1
     fi
     if [[ "$MIGRATIONS_APPLIED" -eq 0 ]]; then
+      verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED_SERVICE_STOPPED
       systemctl start "$SERVICE" >/dev/null 2>&1 || true
       SERVICE_STOPPED=false
     fi
@@ -1330,6 +1375,7 @@ deploy_phase() {
     || fail MIGRATION_RESULT_INCOMPATIBLE
   [[ "$STATE_EXACT_CATALOG" == true && "$STATE_MIGRATION_STATUS" == EXACT ]] \
     || fail MIGRATION_HISTORY_DIVERGED
+  verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED_SERVICE_STOPPED
   # Atomically transition HEALTH_SCHEMA_VERSION to the candidate catalog head
   # (STATE_CATALOG_HEAD, e.g. 041_user_lifecycle_reconciliation) so the
   # subsequent schema-check validates against the post-migration database.
@@ -1343,6 +1389,7 @@ deploy_phase() {
   RELEASE_IDENTITY_TRANSITIONED=true
   if ! run_schema_check "$release"; then
     if [[ "$MIGRATIONS_APPLIED" -eq 0 ]]; then
+      verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED_SERVICE_STOPPED
       # The OLD release is about to be restarted while the pointer still
       # addresses it. Restore OLD release identity FIRST so the running
       # release can never report the failed candidate SHA. If restoration
@@ -1508,7 +1555,7 @@ r4_deploy_attempt() {
   # abort versus forward-recovery; never infer rollback from a zero delta.
   local migration_exit=0
   printf 'START_UTC=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$migration_log"
-  run_release_node "$release" "$release/server/dist/db/migrate.js" >>"$migration_log" 2>&1 || migration_exit=$?
+  run_release_migrations "$release" >>"$migration_log" 2>&1 || migration_exit=$?
   printf 'END_UTC=%s\nEXIT_CODE=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$migration_exit" >>"$migration_log"
   sync -f "$migration_log"
   sync -f "$STATE_DIR/logs/$ATTEMPT_ID"
@@ -1520,6 +1567,7 @@ r4_deploy_attempt() {
   MIGRATIONS_APPLIED=$((STATE_APPLIED_COUNT - before_applied))
   [[ "$MIGRATIONS_APPLIED" -ge 0 ]] || fail MIGRATION_STATE_REGRESSED
   assert_data_invariants_unchanged
+  verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED_FENCED
   PHASE=ACTIVATION
   r4_controller recover "$ATTEMPT_ID"
   # The schema gate must be recorded durably in the journal: recovery re-runs

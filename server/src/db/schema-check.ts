@@ -1,3 +1,4 @@
+import { assertPlatformRuntimeIdentity, readPlatformRoles, verifyPlatformAccess } from './platform-access.js';
 import { readDatabaseUrl, readHealthSchemaVersion, readNodeEnvironment } from '../config.js';
 import { closeDatabase, createDatabase } from './index.js';
 import {
@@ -94,6 +95,17 @@ try {
   const compatibility = compareMigrationState(catalog, appliedVersions);
 
   if (compatibility.status === 'COMPATIBLE') {
+    if (process.env.SERVORA_REQUIRE_PLATFORM_ACCESS === '1' || process.env.PLATFORM_DB_NAME) {
+      const roles = readPlatformRoles(process.env);
+      const client = await database.pool.connect();
+      try {
+        await assertPlatformRuntimeIdentity(client, roles.runtime);
+        await verifyPlatformAccess(client, process.env.PLATFORM_DB_NAME ?? '', roles);
+      } finally {
+        client.release();
+      }
+      console.info('Platform DB access: VERIFIED');
+    }
     console.info(`Schema check: COMPATIBLE (catalog ${catalog.head.version}, count ${catalog.count})`);
     exitCode = 0;
   } else if (compatibility.status === 'BEHIND') {

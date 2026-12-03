@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { Pool } from 'pg';
+import { readPlatformRoles } from '../../../db/platform-access.js';
 import { loadInstalledRecoveryCatalog } from '../../../db/recovery-catalog.js';
 
 import { hashFile } from '../engine.js';
@@ -22,9 +23,11 @@ import { decryptAgeArchive, resolveOperatorIdentity } from './decrypt.js';
 import { withTargetRestoreAdvisoryLock } from './locking.js';
 import { parseRestoreManifest, type RestoreManifestV1 } from './manifest.js';
 import {
+  assertPlatformRestoreAdmin,
   inspectPgDumpArchive,
   maintenanceDatabaseUrl,
   restoreDumpIntoNewDatabase,
+  sealRestoredPlatformAccess,
   type NewTargetRestoreResult,
   validateRestoredDatabase,
   validateDumpMigrationHistory,
@@ -65,6 +68,7 @@ export type RestoreServiceOptions = {
   storage?: RestoreRemoteStore;
   instanceId?: string;
   targetAdminDatabaseUrl?: string;
+  platformAccessAdminDatabaseUrl?: string;
   controlDatabaseUrl?: string;
   productionDatabaseUrl?: string | null;
   identityPath?: string;
@@ -104,6 +108,7 @@ type SafeRestoreEvidence = {
   activeRestoreRuns: number;
   workerStateRows: number;
   fullDataRestored: boolean;
+  platformAccess?: 'VERIFIED';
 };
 
 export class RestoreCancelledError extends Error {
@@ -353,6 +358,7 @@ export class RestoreService {
     let prepared: PreparedPackage | null = null;
     let target: NewTargetRestoreResult | null = null;
     let restoreRunCreated = false;
+    let platformAccessAdmin: string | undefined;
     try {
       if (repository) {
         const createInput: CreateRestoreRunInput = {
@@ -376,6 +382,11 @@ export class RestoreService {
           && prepared.manifest.application.gitCommit !== release.releaseSha)) {
         throw new RestoreOperationError('backup does not match the verified recovery release');
       }
+      const platformRoles = release.platformAccess ? readPlatformRoles(process.env) : null;
+      if (platformRoles) {
+        platformAccessAdmin = this.options.platformAccessAdminDatabaseUrl;
+        assertPlatformRestoreAdmin(this.options.targetAdminDatabaseUrl!, platformAccessAdmin);
+      }
       const pgRestoreVersion = await inspectPgDumpArchive({
         dumpPath: prepared.workspace.databaseDumpPath,
         sourceServerVersion: prepared.manifest.database.serverVersion,
@@ -392,6 +403,7 @@ export class RestoreService {
         sourceServerVersion: prepared.manifest.database.serverVersion,
         productionDatabaseUrl: this.options.productionDatabaseUrl,
         keepFailedTarget: input.keepFailedTarget,
+        restrictTargetAccess: platformRoles !== null,
         signal: this.options.signal,
       });
       checkSignal(this.options.signal);
@@ -410,6 +422,7 @@ export class RestoreService {
           this.options.filesRoot ? [this.options.filesRoot] : [],
         );
       }
+      if (platformRoles) await sealRestoredPlatformAccess(target, platformAccessAdmin!, platformRoles, release.catalog);
       const evidence: SafeRestoreEvidence = {
         releaseSha: release.releaseSha,
         releaseArtifactSha256: release.artifactSha256,
@@ -427,6 +440,7 @@ export class RestoreService {
         activeRestoreRuns: databaseEvidence.activeRestoreRuns,
         workerStateRows: databaseEvidence.workerStateRows,
         fullDataRestored,
+        ...(platformRoles ? { platformAccess: 'VERIFIED' as const } : {}),
       };
       if (repository && restoreRunCreated && repository.updateRestoreRun) {
         await repository.updateRestoreRun(runId, {
@@ -448,7 +462,7 @@ export class RestoreService {
       if (this.options.signal?.aborted) error = new RestoreCancelledError();
       if (target && !input.keepFailedTarget) {
         const { dropRestoreTargetIfCreated } = await import('./postgres.js');
-        await dropRestoreTargetIfCreated(this.options.targetAdminDatabaseUrl!, target.targetDatabase).catch(() => undefined);
+        await dropRestoreTargetIfCreated(platformAccessAdmin ?? this.options.targetAdminDatabaseUrl!, target.targetDatabase).catch(() => undefined);
       }
       if (restoreRunCreated && repository?.updateRestoreRun) {
         if (error instanceof RestoreCancelledError) {

@@ -690,6 +690,10 @@ deletes, cleans, stashes, or resets a worktree.
 
 ### Migration, rollback, and backup policy
 
+For releases carrying the platform database access marker, follow the
+[platform database access runbook](platform-db-access.md) for the independently
+provisioned runtime/migration roles and the protected host migration env.
+
 The workflow passes `--allow-migrations` only when the operator ticks
 `allow_migrations`. On the normal route it permits exactly the pending
 migrations shipped in the candidate release, after the predeploy backup; on the

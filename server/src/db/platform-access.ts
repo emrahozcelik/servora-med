@@ -1,0 +1,332 @@
+import type { PoolClient } from 'pg';
+
+import { MIGRATION_ADVISORY_LOCK_KEY } from './index.js';
+
+export const PLATFORM_ACCESS_VERSION = 'servora-platform-db-access-v1';
+export const PLATFORM_ACCESS_HEAD = '078_sale_delivery_attempt_foundation';
+export const PLATFORM_ACCESS_MARKER = 'platform-db-access.version';
+
+// V1 grants compatibility DML only to the application tables in the 078
+// contract. Later tables need their own explicit ACL and policy revision.
+const applicationTables = `
+  audit_events backup_policy backup_runs backup_storage backup_worker_state
+  calendar_event_activity_logs calendar_events calendar_reminders contacts
+  conversation_participants conversation_user_states conversations
+  customer_duplicate_review_events customer_duplicate_reviews customers
+  demo_dataset_purge_operations demo_datasets in_app_notifications
+  installation_module_state job_action_locations job_card_accountability_facts
+  job_card_activity_logs job_card_assignment_history job_card_assignment_offer_notifications
+  job_card_assignment_offers job_card_change_requests job_card_delivery_items
+  job_card_early_start_authorizations job_card_lateness_alert_deliveries
+  job_card_lifecycle_intents job_card_meeting_details job_card_notes
+  job_card_overdue_incidents job_card_overdue_notification_deliveries job_card_sale_details
+  job_card_sale_items job_card_schedule_revisions job_card_submission_episode_activations
+  job_card_submission_reminders job_cards messages messaging_activity_logs
+  operator_account_capabilities operator_accounts operator_audit_events operator_sessions
+  organizations processed_actions products realtime_events restore_runs
+  reverse_geocoding_quota_buckets sessions staff_confidential_notes staff_profiles
+  users web_push_deliveries web_push_subscriptions weekly_report_recurrences
+  weekly_report_submissions weekly_reports
+`.trim().split(/\s+/);
+
+export type PlatformRoles = { owner: string; migrator: string; runtime: string };
+type QueryClient = Pick<PoolClient, 'query'>;
+
+export function platformIdentifier(value: string): string {
+  if (!/^[a-z][a-z0-9_]{0,62}$/.test(value) || value.startsWith('pg_')) {
+    throw new Error('PLATFORM_ACCESS_IDENTIFIER_INVALID');
+  }
+  return `"${value}"`;
+}
+
+export function readPlatformRoles(env: NodeJS.ProcessEnv): PlatformRoles {
+  const roles = {
+    owner: env.DB_SCHEMA_OWNER_ROLE ?? '',
+    migrator: env.DB_MIGRATION_ROLE ?? '',
+    runtime: env.DB_RUNTIME_ROLE ?? '',
+  };
+  validateRoleNames(roles);
+  return roles;
+}
+
+function validateRoleNames(roles: PlatformRoles) {
+  const names = Object.values(roles);
+  names.forEach(platformIdentifier);
+  if (new Set(names).size !== names.length) throw new Error('PLATFORM_ACCESS_ROLE_COLLISION');
+}
+
+type RoleRow = {
+  rolname: string;
+  rolcanlogin: boolean;
+  unsafe: boolean;
+};
+
+async function verifyRoleAttributes(client: QueryClient, roles: PlatformRoles) {
+  const result = await client.query<RoleRow>(`
+    SELECT rolname, rolcanlogin,
+           (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) AS unsafe
+    FROM pg_roles WHERE rolname = ANY($1::name[])
+  `, [Object.values(roles)]);
+  if (result.rows.length !== 3 || result.rows.some((row) =>
+    row.unsafe || row.rolcanlogin !== (row.rolname !== roles.owner))) {
+    throw new Error('PLATFORM_ACCESS_ROLE_ATTRIBUTES_INVALID');
+  }
+}
+
+async function verifyMembership(client: QueryClient, roles: PlatformRoles) {
+  const { rows } = await client.query<{ valid: boolean }>(`
+    SELECT
+      EXISTS (
+        SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid
+          JOIN pg_roles u ON u.oid = m.member
+        WHERE r.rolname = $1 AND u.rolname = $2 AND m.set_option
+          AND NOT m.inherit_option AND NOT m.admin_option
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid
+          JOIN pg_roles u ON u.oid = m.member
+        WHERE u.rolname = ANY($3::name[])
+          AND NOT (r.rolname = $1 AND u.rolname = $2 AND m.set_option
+                   AND NOT m.inherit_option AND NOT m.admin_option)
+      ) AS valid
+  `, [roles.owner, roles.migrator, Object.values(roles)]);
+  if (!rows[0]?.valid) throw new Error('PLATFORM_ACCESS_ROLE_MEMBERSHIP_INVALID');
+}
+
+export async function provisionPlatformRoles(client: QueryClient, roles: PlatformRoles, passwords: {
+  migrator?: string; runtime?: string;
+}) {
+  validateRoleNames(roles);
+  const existing = await client.query<{ rolname: string }>(
+    'SELECT rolname FROM pg_roles WHERE rolname = ANY($1::name[])', [Object.values(roles)],
+  );
+  const known = new Set(existing.rows.map(({ rolname }) => rolname));
+  for (const [kind, name] of Object.entries(roles) as Array<[keyof PlatformRoles, string]>) {
+    if (known.has(name)) continue;
+    const attrs = 'NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT';
+    if (kind === 'owner') {
+      await client.query(`CREATE ROLE ${platformIdentifier(name)} NOLOGIN ${attrs}`);
+    } else {
+      const password = passwords[kind];
+      if (!password) throw new Error('PLATFORM_ACCESS_NEW_LOGIN_PASSWORD_REQUIRED');
+      const statement = await client.query<{ ddl: string }>(
+        `SELECT format('CREATE ROLE %I LOGIN ${attrs} PASSWORD %L', $1::text, $2::text) AS ddl`,
+        [name, password],
+      );
+      await client.query(statement.rows[0]!.ddl);
+    }
+  }
+  await verifyRoleAttributes(client, roles);
+  const membership = await client.query(`
+    SELECT 1 FROM pg_auth_members m
+      JOIN pg_roles owner_role ON owner_role.oid = m.roleid
+      JOIN pg_roles member_role ON member_role.oid = m.member
+    WHERE owner_role.rolname = $1 AND member_role.rolname = $2
+  `, [roles.owner, roles.migrator]);
+  if (membership.rowCount === 0) {
+    await client.query(`GRANT ${platformIdentifier(roles.owner)} TO ${platformIdentifier(roles.migrator)}
+      WITH SET TRUE, INHERIT FALSE, ADMIN FALSE`);
+  }
+  await verifyMembership(client, roles);
+}
+
+async function verifyInventory(client: QueryClient) {
+  const result = await client.query<{ relname: string; relkind: string }>(`
+    SELECT c.relname, c.relkind FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind IN ('r','p','v','m','f','S')
+    ORDER BY c.relname
+  `);
+  const names = result.rows.map(({ relname }) => relname).sort();
+  const expected = [...applicationTables, 'schema_migrations', 'realtime_events_id_seq'].sort();
+  if (names.length !== expected.length || expected.some((name, index) => names[index] !== name)
+    || result.rows.some(({ relname, relkind }) => relkind !== (relname === 'realtime_events_id_seq' ? 'S' : 'r'))) {
+    throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
+  }
+}
+
+async function verifyOwnershipTransferScope(client: QueryClient, database: string, fromRole: string) {
+  const { rows } = await client.query<{ invalid: boolean }>(`
+    SELECT EXISTS (
+      SELECT 1 FROM pg_shdepend d
+      JOIN pg_roles r ON r.oid = d.refobjid
+      WHERE r.rolname = $1 AND d.refclassid = 'pg_authid'::regclass AND d.deptype = 'o'
+        AND (d.dbid = 0 OR d.dbid = (SELECT oid FROM pg_database WHERE datname = $2))
+        AND NOT (
+          (d.dbid = 0 AND d.classid = 'pg_database'::regclass
+            AND d.objid = (SELECT oid FROM pg_database WHERE datname = $2))
+          OR (d.dbid <> 0 AND d.classid = 'pg_class'::regclass AND EXISTS (
+            SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE c.oid = d.objid AND n.nspname = 'public'
+              AND (c.relname = ANY($3::name[]) OR EXISTS (
+                SELECT 1 FROM pg_index i JOIN pg_class t ON t.oid = i.indrelid
+                WHERE i.indexrelid = c.oid AND t.relnamespace = n.oid AND t.relname = ANY($3::name[])
+              ))
+          ))
+          OR (d.dbid <> 0 AND d.classid = 'pg_namespace'::regclass
+            AND EXISTS (SELECT 1 FROM pg_namespace n WHERE n.oid = d.objid AND n.nspname = 'public'))
+          OR (d.dbid <> 0 AND d.classid = 'pg_extension'::regclass
+            AND EXISTS (SELECT 1 FROM pg_extension e WHERE e.oid = d.objid AND e.extname = 'pgcrypto'))
+        )
+    ) AS invalid
+  `, [fromRole, database, [...applicationTables, 'schema_migrations', 'realtime_events_id_seq']]);
+  if (rows[0]?.invalid !== false) throw new Error('PLATFORM_ACCESS_REASSIGN_SCOPE_UNSAFE');
+}
+
+export async function assertPlatformRuntimeIdentity(client: QueryClient, runtime: string) {
+  const result = await client.query<{ correct: boolean }>(
+    'SELECT session_user = $1 AND current_user = $1 AS correct', [runtime],
+  );
+  if (!result.rows[0]?.correct) throw new Error('PLATFORM_ACCESS_RUNTIME_IDENTITY_MISMATCH');
+}
+
+export async function platformDatabaseIdentity(client: QueryClient) {
+  const result = await client.query<{ identity: string }>(`
+    SELECT (SELECT system_identifier::text FROM pg_control_system()) || ':' || oid::text AS identity
+    FROM pg_database WHERE datname = current_database()
+  `);
+  return result.rows[0]!.identity;
+}
+
+/** Catalog-only evidence for an operator. Never reads connection strings,
+ * pg_authid or any application rows. */
+export async function inspectPlatformAccess(client: QueryClient, database: string, roles: PlatformRoles) {
+  const { rows } = await client.query(`
+    SELECT d.datname AS database, pg_get_userbyid(d.datdba) AS owner,
+           (SELECT system_identifier::text FROM pg_control_system()) || ':' || d.oid::text AS identity,
+           d.datacl AS database_acl,
+           (SELECT jsonb_agg(jsonb_build_object('schema',nspname,'owner',pg_get_userbyid(nspowner),'acl',nspacl))
+             FROM pg_namespace WHERE nspname = 'public') AS schemas,
+           (SELECT jsonb_agg(jsonb_build_object('name',c.relname,'type',c.relkind,'owner',pg_get_userbyid(c.relowner),'acl',c.relacl) ORDER BY c.relname)
+             FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE n.nspname = 'public' AND c.relkind IN ('r','p','v','m','f','S')) AS relations,
+           (SELECT jsonb_agg(jsonb_build_object('relation',c.relname,'column',a.attname,'acl',a.attacl) ORDER BY c.relname,a.attnum)
+             FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace
+             WHERE n.nspname='public' AND a.attnum > 0 AND NOT a.attisdropped AND a.attacl IS NOT NULL) AS column_acl,
+           (SELECT jsonb_agg(jsonb_build_object('function',p.oid::regprocedure::text,'owner',pg_get_userbyid(p.proowner),'acl',p.proacl))
+             FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public') AS functions,
+           (SELECT jsonb_agg(jsonb_build_object('trigger',t.tgname,'enabled',t.tgenabled,'table',c.relname))
+             FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace
+             WHERE n.nspname='public' AND NOT t.tgisinternal) AS triggers,
+           (SELECT jsonb_agg(jsonb_build_object('owner',r.rolname,'ns',a.defaclnamespace,'type',a.defaclobjtype,'acl',a.defaclacl))
+             FROM pg_default_acl a JOIN pg_roles r ON r.oid=a.defaclrole WHERE r.rolname=ANY($2::name[])) AS default_acl,
+           (SELECT jsonb_agg(jsonb_build_object('role',pg_get_userbyid(roleid),'member',pg_get_userbyid(member),
+                'admin',admin_option,'inherit',inherit_option,'set',set_option))
+             FROM pg_auth_members WHERE pg_get_userbyid(member) = ANY($2::name[])) AS memberships
+    FROM pg_database d WHERE d.datname = current_database() AND d.datname = $1
+  `, [database, Object.values(roles)]);
+  if (rows.length !== 1) throw new Error('PLATFORM_ACCESS_TARGET_MISMATCH');
+  return rows[0];
+}
+
+export async function verifyPlatformAccess(client: QueryClient, database: string, roles: PlatformRoles) {
+  validateRoleNames(roles);
+  await verifyRoleAttributes(client, roles);
+  await verifyMembership(client, roles);
+  await verifyInventory(client);
+  const { rows } = await client.query<{ valid: boolean }>(`
+    SELECT current_database() = $1
+      AND EXISTS (SELECT 1 FROM pg_database WHERE datname = $1 AND pg_get_userbyid(datdba) = $2)
+      AND EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'public' AND pg_get_userbyid(nspowner) = $2)
+      AND EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pgcrypto' AND pg_get_userbyid(extowner) = $2)
+      AND NOT pg_has_role($3, $2, 'SET')
+      AND NOT has_parameter_privilege($3, 'session_replication_role', 'SET')
+      AND has_database_privilege($3, $1, 'CONNECT') AND NOT has_database_privilege($3, $1, 'CREATE')
+      AND has_database_privilege($4, $1, 'CONNECT')
+      AND has_schema_privilege($3, 'public', 'USAGE') AND NOT has_schema_privilege($3, 'public', 'CREATE')
+      AND has_table_privilege($3, 'public.schema_migrations', 'SELECT')
+      AND NOT has_table_privilege($3, 'public.schema_migrations', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+      AND NOT has_any_column_privilege($3, 'public.schema_migrations', 'INSERT,UPDATE,REFERENCES')
+      AND has_sequence_privilege($3, 'public.realtime_events_id_seq', 'USAGE')
+      AND NOT has_sequence_privilege($3, 'public.realtime_events_id_seq', 'UPDATE')
+      AND NOT EXISTS (
+        SELECT 1 FROM pg_class c JOIN pg_namespace n ON c.relnamespace = n.oid
+        WHERE n.nspname = 'public' AND c.relkind IN ('r','S') AND pg_get_userbyid(c.relowner) <> $2
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+          CROSS JOIN LATERAL aclexplode(c.relacl) a
+        WHERE n.nspname = 'public' AND c.relkind IN ('r','S') AND a.grantee = 0
+      )
+      AND EXISTS (
+        SELECT 1 FROM pg_roles r JOIN pg_default_acl d ON r.oid = d.defaclrole
+        WHERE r.rolname = $2 AND d.defaclobjtype = 'f' AND d.defaclnamespace = 0
+          AND NOT EXISTS (SELECT 1 FROM aclexplode(d.defaclacl) a WHERE a.grantee = 0)
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM pg_default_acl d JOIN pg_roles r ON r.oid = d.defaclrole
+          CROSS JOIN LATERAL aclexplode(d.defaclacl) a
+        WHERE r.rolname = $2 AND a.grantee <> r.oid
+          AND d.defaclobjtype IN ('r','S','f')
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM unnest($5::text[]) AS t(name)
+        WHERE NOT (has_table_privilege($3, format('public.%I', t.name), 'SELECT')
+          AND has_table_privilege($3, format('public.%I', t.name), 'INSERT')
+          AND has_table_privilege($3, format('public.%I', t.name), 'UPDATE')
+          AND has_table_privilege($3, format('public.%I', t.name), 'DELETE'))
+          OR has_table_privilege($3, format('public.%I', t.name), 'TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+          OR has_table_privilege($3, format('public.%I', t.name), 'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION,DELETE WITH GRANT OPTION')
+      ) AS valid
+  `, [database, roles.owner, roles.runtime, roles.migrator, applicationTables]);
+  if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_ACL_MISMATCH');
+}
+
+export async function configurePlatformAccess(client: QueryClient, input: {
+  database: string; previousOwner: string; roles: PlatformRoles; expectedVersions: readonly string[];
+}) {
+  const { database, previousOwner, roles } = input;
+  validateRoleNames(roles);
+  const db = platformIdentifier(database);
+  const prior = platformIdentifier(previousOwner);
+  const owner = platformIdentifier(roles.owner);
+  const runtime = platformIdentifier(roles.runtime);
+  const migrator = platformIdentifier(roles.migrator);
+  await client.query('BEGIN');
+  try {
+    await client.query('SET LOCAL search_path = pg_catalog, public');
+    await client.query('SELECT pg_advisory_xact_lock($1)', [MIGRATION_ADVISORY_LOCK_KEY]);
+    const target = await client.query<{ database: string; owner: string }>(
+      'SELECT current_database() AS database, pg_get_userbyid(datdba) AS owner FROM pg_database WHERE datname = current_database()',
+    );
+    if (target.rows[0]?.database !== database || target.rows[0].owner !== previousOwner) {
+      throw new Error('PLATFORM_ACCESS_TARGET_MISMATCH');
+    }
+    await verifyRoleAttributes(client, roles);
+    await verifyMembership(client, roles);
+    await verifyInventory(client);
+    const history = await client.query<{ version: string }>(
+      'SELECT version FROM public.schema_migrations ORDER BY version ASC',
+    );
+    if (input.expectedVersions.at(-1) !== PLATFORM_ACCESS_HEAD || history.rows.length !== input.expectedVersions.length
+      || history.rows.some(({ version }, index) => version !== input.expectedVersions[index])) {
+      throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
+    }
+    if (previousOwner !== roles.owner) {
+      // REASSIGN also touches shared objects; reject ownership outside this
+      // target's supported inventory before executing it.
+      await verifyOwnershipTransferScope(client, database, previousOwner);
+      await client.query(`REASSIGN OWNED BY ${prior} TO ${owner}`);
+    }
+    await client.query(`ALTER SCHEMA public OWNER TO ${owner}`);
+    await client.query(`REVOKE ALL ON DATABASE ${db} FROM PUBLIC, ${runtime}, ${migrator}`);
+    if (previousOwner !== roles.owner && previousOwner !== roles.runtime && previousOwner !== roles.migrator) {
+      await client.query(`REVOKE ALL ON DATABASE ${db} FROM ${prior}`);
+    }
+    await client.query(`GRANT CONNECT ON DATABASE ${db} TO ${runtime}, ${migrator}`);
+    await client.query(`REVOKE ALL ON SCHEMA public FROM PUBLIC, ${runtime}`);
+    await client.query(`GRANT USAGE ON SCHEMA public TO ${runtime}`);
+    await client.query(`REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC, ${runtime}`);
+    await client.query(`REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC, ${runtime}`);
+    await client.query(`GRANT SELECT ON TABLE public.schema_migrations TO ${runtime}`);
+    const relations = applicationTables.map((name) => `public.${platformIdentifier(name)}`).join(', ');
+    await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ${relations} TO ${runtime}`);
+    await client.query(`GRANT USAGE, SELECT ON SEQUENCE public.realtime_events_id_seq TO ${runtime}`);
+    await client.query(`ALTER DEFAULT PRIVILEGES FOR ROLE ${owner} REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`);
+    await verifyPlatformAccess(client, database, roles);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  }
+}

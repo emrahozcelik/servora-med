@@ -1,4 +1,5 @@
 import { Pool } from 'pg';
+import { configurePlatformAccess, type PlatformRoles } from '../../../db/platform-access.js';
 import type { MigrationCatalog } from '../../../db/migration-catalog.js';
 import { assertExactRecoveryHistory, assertExactRecoveryVersions } from '../../../db/recovery-catalog.js';
 
@@ -222,6 +223,7 @@ export async function restoreDumpIntoNewDatabase(input: {
   productionDatabaseUrl?: string | null;
   pgRestoreBin?: string;
   keepFailedTarget?: boolean;
+  restrictTargetAccess?: boolean;
   signal?: AbortSignal;
 }): Promise<NewTargetRestoreResult> {
   assertNotProductionTarget(input.targetDatabase, input.adminDatabaseUrl, input.productionDatabaseUrl);
@@ -241,8 +243,13 @@ export async function restoreDumpIntoNewDatabase(input: {
       databaseUrlForEnv: input.adminDatabaseUrl,
       signal: input.signal,
     });
-    await pool.query(`CREATE DATABASE ${quoteIdentifier(input.targetDatabase)}`);
+    const database = quoteIdentifier(input.targetDatabase);
+    await pool.query(`CREATE DATABASE ${database}${input.restrictTargetAccess ? ' ALLOW_CONNECTIONS false' : ''}`);
     created = true;
+    if (input.restrictTargetAccess) {
+      await pool.query(`REVOKE ALL ON DATABASE ${database} FROM PUBLIC`);
+      await pool.query(`ALTER DATABASE ${database} ALLOW_CONNECTIONS true`);
+    }
     try {
       await runBinary(pgRestoreBin, buildPgRestoreArgs(input.targetDatabase, input.dumpPath), {
         timeoutMs: 6 * 60 * 60 * 1_000,
@@ -261,6 +268,50 @@ export async function restoreDumpIntoNewDatabase(input: {
   } catch (error) {
     if (created && !input.keepFailedTarget) await dropCreatedDatabase(pool, input.targetDatabase).catch(() => undefined);
     throw error;
+  } finally {
+    await pool.end();
+  }
+}
+
+/** Only called for a new target owned by this restore invocation, after the
+ * ledger/domain checks and operator reset. Legacy releases keep their ACL path. */
+export function assertPlatformRestoreAdmin(restoreUrl: string, accessAdminUrl?: string) {
+  try {
+    const loader = new URL(restoreUrl);
+    const admin = new URL(accessAdminUrl ?? '');
+    for (const url of [loader, admin]) {
+      // Keep both channels on the same explicit endpoint. Driver-specific
+      // connection-string options must not redirect one side to another host.
+      if (!['postgres:', 'postgresql:'].includes(url.protocol) || !url.hostname || !url.username
+        || [...url.searchParams.keys()].some((key) => !['sslmode', 'sslrootcert', 'sslcert', 'sslkey'].includes(key))) throw new Error();
+    }
+    if (endpointKey(restoreUrl) !== endpointKey(accessAdminUrl!) || decodeURIComponent(loader.username) === decodeURIComponent(admin.username)) throw new Error();
+  } catch {
+    throw new RestorePostgresError('separate platform access admin on the restore endpoint is required', 'RESTORE_INTEGRITY_FAILED');
+  }
+}
+
+export async function sealRestoredPlatformAccess(
+  target: NewTargetRestoreResult, accessAdminUrl: string, roles: PlatformRoles, catalog: MigrationCatalog,
+) {
+  assertPlatformRestoreAdmin(target.targetDatabaseUrl, accessAdminUrl);
+  const pool = new Pool({
+    connectionString: targetDatabaseUrl(accessAdminUrl, target.targetDatabase), max: 1, connectionTimeoutMillis: 5_000,
+  });
+  try {
+    const client = await pool.connect();
+    try {
+      await configurePlatformAccess(client, {
+        database: target.targetDatabase,
+        previousOwner: decodeURIComponent(new URL(target.targetDatabaseUrl).username),
+        roles,
+        expectedVersions: catalog.entries.map(({ version }) => version),
+      });
+    } finally {
+      client.release();
+    }
+  } catch {
+    throw new RestorePostgresError('restored platform ACL validation failed', 'RESTORE_INTEGRITY_FAILED');
   } finally {
     await pool.end();
   }

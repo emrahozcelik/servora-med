@@ -1,18 +1,38 @@
 import { fileURLToPath } from 'node:url';
+import { Pool } from 'pg';
 
 import { readDatabaseUrl } from '../config.js';
-import { closeDatabase, createDatabase } from './index.js';
+import { PostgresMigrationStore } from './index.js';
 import { runMigrations } from './migrate-runner.js';
 
-// Narrow database-maintenance config: the migration CLI needs only
-// DATABASE_URL. It must NOT require unrelated application-runtime config
-// (notably SERVORA_RELEASE_SHA), because the controlled deploy runs it
-// before the release identity is transitioned into the production env.
-const database = createDatabase(readDatabaseUrl(process.env.DATABASE_URL));
-const migrationsDirectory = fileURLToPath(new URL('./migrations/', import.meta.url));
+const {
+  DATABASE_URL, MIGRATION_DATABASE_URL, MIGRATION_EXPECTED_DATABASE,
+  MIGRATION_EXPECTED_LOGIN, MIGRATION_OWNER_ROLE, MIGRATION_EXPECTED_IDENTITY,
+} = process.env;
+const identityFields = [MIGRATION_DATABASE_URL, MIGRATION_EXPECTED_DATABASE, MIGRATION_EXPECTED_LOGIN, MIGRATION_OWNER_ROLE, MIGRATION_EXPECTED_IDENTITY];
+const controlled = process.env.SERVORA_CONTROLLED_MIGRATION === '1'
+  || identityFields.some((value) => value !== undefined);
+if (controlled && identityFields.some((value) => !value)) throw new Error('MIGRATION_IDENTITY_CONFIGURATION_INCOMPLETE');
+
+const identity = controlled ? {
+  database: MIGRATION_EXPECTED_DATABASE!,
+  login: MIGRATION_EXPECTED_LOGIN!,
+  owner: MIGRATION_OWNER_ROLE!,
+  target: MIGRATION_EXPECTED_IDENTITY!,
+} : undefined;
+const pool = new Pool({
+  connectionString: readDatabaseUrl(controlled ? MIGRATION_DATABASE_URL : DATABASE_URL),
+  max: 1,
+  connectionTimeoutMillis: 5_000,
+  application_name: 'servora-med-migration',
+});
 
 try {
-  await runMigrations({ migrationsDirectory, store: database.migrations });
+  await runMigrations({
+    migrationsDirectory: fileURLToPath(new URL('./migrations/', import.meta.url)),
+    store: new PostgresMigrationStore(pool, identity),
+    requireOrderedPrefix: controlled,
+  });
 } finally {
-  await closeDatabase(database);
+  await pool.end();
 }
