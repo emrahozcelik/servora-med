@@ -713,6 +713,15 @@ schema sides: it counts legacy demo rows only while `demo_datasets` exists and
 returns 0 otherwise, so once migration `080_demo_data_retirement` has dropped the
 demo schema the before/after value is 0 and cannot move.
 
+The normal route loads the guard from the candidate release. The R4
+`forward-recovery` and `pre-migration-abort` phases instead run the root-installed
+`/usr/local/libexec/servora-med/deployment-db-guard.mjs`. A guard older than
+DATA-001 slice B reads `demo_datasets` and, after 080, stops fail-closed with
+`RECOVERY_DATABASE_PROBE_FAILED` at its invariant read. Before releasing slice B,
+the root-installed guard must therefore be replaced with the slice B guard through
+the separately authorized root bundle installation and host profile re-seal
+(`dbGuardModuleSha256`). Evidence: `docs/evidence/demo-retire-b/operations/r4-host/`.
+
 This runbook does not assert the current live production schema. The
 deploy-time read-only comparison is authoritative, and derives the pending
 set from the candidate release's `MigrationCatalog`. No fixed current target
