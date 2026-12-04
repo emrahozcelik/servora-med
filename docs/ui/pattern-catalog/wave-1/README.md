@@ -40,6 +40,6 @@ MobilTopBar tek görünür başlığı taşır. PageHeader dönüş/ilgili aksiy
 
 Korunan imza deseni: mobil kompakt, masaüstü yatay, her ikisi başlığın altında. 64rem ve reflow sözleşmesi, aşamalar, erişilebilirlik ve dikkat semantiği değişmez.
 
-[Pattern card](../../../../DESIGN.md#p-14--operational-workflow-stepper-iş-yaşam-döngüsü-göstergesi)
+[Pattern card](../../../../DESIGN.md#pattern-catalog)
 
 S3–S6, implementation, CI changes, migration and production remain HOLD.
