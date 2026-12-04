@@ -4,22 +4,20 @@ export async function seedInterventionOperationsProfile(
   pool: Pool,
   own: { organizationId: string; staffId: string; manager: { id: string } },
   size: number,
-  demoDatasetId: string | null = null,
 ): Promise<void> {
   await pool.query(
     `WITH generated AS MATERIALIZED (
        SELECT gen_random_uuid() AS job_id, gen_random_uuid() AS source_id, gen_random_uuid() AS offer_id,
-              g, CASE WHEN (g - 1) / 31 % 2 = 0 THEN $5::uuid ELSE NULL END AS demo_id,
+              g,
               '2026-11-02T08:00Z'::timestamptz + (g % 31) * interval '1 day' AS anchor
          FROM generate_series(1,$4::int) g
      ), jobs AS (
        INSERT INTO job_cards (id, organization_id, type, status, title, assigned_to, created_by,
-                              scheduled_at, scheduled_ends_at, engagement_kind, accepted_at, accepted_by, data_class, demo_dataset_id)
+                              scheduled_at, scheduled_ends_at, engagement_kind, accepted_at, accepted_by)
        SELECT job_id, $1, 'SALES_MEETING', CASE WHEN g % 10 < 2 THEN 'NEW' ELSE 'ACCEPTED' END,
               'Synthetic operation', $2::uuid, $3, '2026-12-02T14:00Z', '2026-12-02T15:00Z', 'SALES_MEETING',
               CASE WHEN g % 10 >= 2 THEN anchor + interval '45 minutes' END,
-              CASE WHEN g % 10 >= 2 THEN $2::uuid END,
-              CASE WHEN demo_id IS NULL THEN 'BUSINESS' ELSE 'DEMO' END, demo_id
+              CASE WHEN g % 10 >= 2 THEN $2::uuid END
          FROM generated
      ), sources AS (
        INSERT INTO job_card_assignment_offers (id, organization_id, job_card_id, assignee_user_id,
@@ -43,6 +41,6 @@ export async function seedInterventionOperationsProfile(
                 to_char((anchor + interval '30 minutes') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
                 'sources', jsonb_build_array(jsonb_build_object(
                   'kind','OFFER','role','INTERVENED','id',source_id,'state','DECLINED'))))
-       FROM generated`, [own.organizationId, own.staffId, own.manager.id, size, demoDatasetId],
+       FROM generated`, [own.organizationId, own.staffId, own.manager.id, size],
   );
 }
