@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { Pool } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 import { describe, expect, it } from 'vitest';
 
 import { PostgresMigrationStore } from '../src/db/index.js';
@@ -23,16 +23,23 @@ import {
  * Contract under test:
  * - fail-closed abort (message prefix DEMO_RETIREMENT_PRECONDITION_FAILED)
  *   unless zero demo roots, zero demo_datasets rows and zero purge receipts;
+ * - the abort is serialized against concurrent writers by its LOCK TABLE, so a
+ *   DEMO row committed while the migration waits is counted;
  * - success drops the six classification columns, their checks/FKs/indexes,
  *   customers_duplicate_source_idx and both demo tables, recreates
  *   job_cards_sale_fields_check without the class predicate and never touches
  *   a row.
+ *
+ * Every assertion compares complete row content (not just counts): the abort
+ * path must leave all eight locked tables, audit_events and the dependent
+ * business children byte-identical, including data_class/demo_dataset_id.
  */
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const migrationsDirectory = fileURLToPath(new URL('../src/db/migrations', import.meta.url));
 const MIGRATION_079 = '079_sale_delivery_attempts_writer';
 const MIGRATION_080 = '080_demo_data_retirement';
+const MIGRATION_APPLICATION_NAME = 'demo080-migration';
 
 const PROTECTED_TABLES = [
   'users',
@@ -45,6 +52,39 @@ const PROTECTED_TABLES = [
 
 // Sorted to match information_schema.tables ORDER BY table_name.
 const DEMO_TABLES = ['demo_dataset_purge_operations', 'demo_datasets'] as const;
+
+/**
+ * Business children of the six roots. They carry no classification columns, so
+ * 080 must leave them byte-identical in both the abort and the success path.
+ *
+ * `calendar_reminders` is seeded instead of `calendar_event_activity_logs`: one
+ * INSERT satisfies every check (source = calendar_event_id XOR job_card_id,
+ * PENDING with no lease fields) where the activity log needs an action enum,
+ * a non-empty changed_fields array and a client_action_id.
+ */
+const DEPENDENT_TABLES = [
+  'staff_profiles',
+  'contacts',
+  'job_card_activity_logs',
+  'job_card_notes',
+  'job_card_delivery_items',
+  'job_card_meeting_details',
+  'job_card_assignment_history',
+  'conversation_participants',
+  'messages',
+  'conversation_user_states',
+  'calendar_reminders',
+] as const;
+
+const AUDIT_EVENTS_TABLE = 'audit_events';
+
+/** Every table 080 reads or drops, plus the business children of its roots. */
+const ROW_TABLES = [
+  ...PROTECTED_TABLES,
+  ...DEMO_TABLES,
+  AUDIT_EVENTS_TABLE,
+  ...DEPENDENT_TABLES,
+] as const;
 
 const DEMO_CONSTRAINTS = PROTECTED_TABLES.flatMap((table) => [
   `${table}_data_class_check`,
@@ -74,19 +114,51 @@ const SALE_PREDICATES = [
   'follow_up_proposed_by IS NULL',
 ] as const;
 
-type RowSnapshot = { id: string; hash: string };
+/** Primary-key tuple (as JSON text) plus an md5 of the row content. */
+type RowSnapshot = { key: string; hash: string };
 
-async function withSchema(run: (pool: Pool) => Promise<void>): Promise<void> {
+type SchemaHelpers = {
+  schema: string;
+  createPool: (config?: {
+    applicationName?: string;
+    settings?: Record<string, string>;
+  }) => Pool;
+};
+
+type Queryable = Pick<Pool, 'query'>;
+
+async function withSchema(
+  run: (pool: Pool, helpers: SchemaHelpers) => Promise<void>,
+): Promise<void> {
   const admin = new Pool({ connectionString: databaseUrl });
   const schema = `demo080_${randomUUID().replaceAll('-', '')}`;
-  const pool = new Pool({
-    connectionString: databaseUrl,
-    options: `-c search_path=${schema},public`,
-  });
+  const extraPools: Pool[] = [];
+  const poolOptions = (settings: Record<string, string> = {}): string =>
+    [
+      `-c search_path=${schema},public`,
+      ...Object.entries(settings).map(([name, value]) => `-c ${name}=${value}`),
+    ].join(' ');
+  const pool = new Pool({ connectionString: databaseUrl, options: poolOptions() });
+  const helpers: SchemaHelpers = {
+    schema,
+    createPool: (config = {}) => {
+      const created = new Pool({
+        connectionString: databaseUrl,
+        options: poolOptions(config.settings),
+        application_name: config.applicationName,
+        max: 4,
+      });
+      extraPools.push(created);
+      return created;
+    },
+  };
   try {
     await admin.query(`CREATE SCHEMA ${schema}`);
-    await run(pool);
+    await run(pool, helpers);
   } finally {
+    for (const extra of extraPools) {
+      await extra.end();
+    }
     await pool.end();
     await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
     await admin.end();
@@ -104,15 +176,17 @@ async function migrationsUpTo(number: number): Promise<string> {
 }
 
 /** Isolated schema migrated to 079, the last version before 080. */
-async function withSchemaAt079(run: (pool: Pool) => Promise<void>): Promise<void> {
+async function withSchemaAt079(
+  run: (pool: Pool, helpers: SchemaHelpers) => Promise<void>,
+): Promise<void> {
   const previousDirectory = await migrationsUpTo(79);
   try {
-    await withSchema(async (pool) => {
+    await withSchema(async (pool, helpers) => {
       await runMigrations({
         migrationsDirectory: previousDirectory,
         store: new PostgresMigrationStore(pool),
       });
-      await run(pool);
+      await run(pool, helpers);
     });
   } finally {
     await rm(previousDirectory, { recursive: true, force: true });
@@ -177,25 +251,104 @@ async function existingIndexes(pool: Pool, names: readonly string[]): Promise<st
   return result.rows.map((row) => row.indexname);
 }
 
-/** Primary key plus an md5 of every column except data_class/demo_dataset_id. */
-async function snapshotTable(pool: Pool, table: string): Promise<RowSnapshot[]> {
-  const result = await pool.query<RowSnapshot>(
-    `SELECT id, md5((to_jsonb(t) - 'data_class' - 'demo_dataset_id')::text) AS hash
-       FROM ${table} t
-      ORDER BY id`,
+const primaryKeys = new Map<string, readonly string[]>();
+
+/** Primary-key columns in key order; composite-key tables have no `id`. */
+async function primaryKeyColumns(pool: Pool, table: string): Promise<readonly string[]> {
+  const cached = primaryKeys.get(table);
+  if (cached) {
+    return cached;
+  }
+  const result = await pool.query<{ column_name: string }>(
+    `SELECT a.attname AS column_name
+       FROM pg_index i
+      CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, ord)
+       JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
+      WHERE i.indrelid = $1::regclass
+        AND i.indisprimary
+      ORDER BY k.ord`,
+    [table],
   );
-  return result.rows;
+  const columns = result.rows.map((row) => row.column_name);
+  if (columns.length === 0) {
+    throw new Error(`${table} has no primary key to key the snapshot on`);
+  }
+  primaryKeys.set(table, columns);
+  return columns;
 }
 
-async function snapshotTables(
+/**
+ * Deterministic content snapshot: the primary-key tuple plus an md5 of the
+ * whole row. `excludeDemoColumns` drops only data_class and demo_dataset_id
+ * (a no-op for tables that never had them), so the same snapshot stays
+ * comparable across 080.
+ */
+async function snapshotRows(
   pool: Pool,
   tables: readonly string[],
+  options: { excludeDemoColumns?: boolean } = {},
 ): Promise<Record<string, RowSnapshot[]>> {
   const snapshot: Record<string, RowSnapshot[]> = {};
   for (const table of tables) {
-    snapshot[table] = await snapshotTable(pool, table);
+    const keyColumns = await primaryKeyColumns(pool, table);
+    const key =
+      keyColumns.length === 1
+        ? `to_jsonb(t."${keyColumns[0]}")::text`
+        : `jsonb_build_array(${keyColumns.map((column) => `t."${column}"`).join(', ')})::text`;
+    const content = options.excludeDemoColumns
+      ? `(to_jsonb(t) - 'data_class' - 'demo_dataset_id')`
+      : 'to_jsonb(t)';
+    const result = await pool.query<RowSnapshot>(
+      `SELECT ${key} AS key, md5((${content})::text) AS hash
+         FROM ${table} t
+        ORDER BY ${keyColumns.map((column) => `t."${column}"`).join(', ')}`,
+    );
+    snapshot[table] = result.rows;
   }
   return snapshot;
+}
+
+/** Complete row content, including data_class/demo_dataset_id. */
+async function abortSnapshot(pool: Pool): Promise<Record<string, RowSnapshot[]>> {
+  return snapshotRows(pool, ROW_TABLES);
+}
+
+/**
+ * Success-path snapshot: the six roots without their two classification
+ * columns (080 drops them, nothing else may change) and the full content of
+ * every dependent table, including historical audit actor snapshots.
+ */
+async function successSnapshot(pool: Pool): Promise<Record<string, RowSnapshot[]>> {
+  return {
+    ...(await snapshotRows(pool, PROTECTED_TABLES, { excludeDemoColumns: true })),
+    ...(await snapshotRows(pool, [...DEPENDENT_TABLES, AUDIT_EVENTS_TABLE])),
+  };
+}
+
+type SnapshotDiff = { added: string[]; changed: string[]; missing: string[] };
+
+function diffSnapshots(
+  before: readonly RowSnapshot[],
+  after: readonly RowSnapshot[],
+): SnapshotDiff {
+  const beforeHashes = new Map(before.map((row) => [row.key, row.hash]));
+  const afterHashes = new Map(after.map((row) => [row.key, row.hash]));
+  const added: string[] = [];
+  const changed: string[] = [];
+  const missing: string[] = [];
+  for (const [key, hash] of afterHashes) {
+    if (!beforeHashes.has(key)) {
+      added.push(key);
+    } else if (beforeHashes.get(key) !== hash) {
+      changed.push(key);
+    }
+  }
+  for (const key of beforeHashes.keys()) {
+    if (!afterHashes.has(key)) {
+      missing.push(key);
+    }
+  }
+  return { added, changed, missing };
 }
 
 async function insertUser(
@@ -227,7 +380,7 @@ async function insertOrganizationWithAdmin(
 }
 
 async function insertDemoDataset(
-  pool: Pool,
+  pool: Queryable,
   organizationId: string,
   createdBy: string,
   keyPrefix: string,
@@ -237,6 +390,99 @@ async function insertDemoDataset(
      VALUES ($1, $2, 'demo080-seed-v1', $3)
      RETURNING id`,
     [organizationId, `${keyPrefix}-${randomUUID()}`, createdBy],
+  )).rows[0]!.id;
+}
+
+async function insertDemoUser(
+  pool: Queryable,
+  organizationId: string,
+  datasetId: string,
+  name: string,
+): Promise<string> {
+  return (await pool.query<{ id: string }>(
+    `INSERT INTO users
+       (organization_id, name, email, password_hash, role, data_class, demo_dataset_id)
+     VALUES ($1, $2, $3, 'test-hash', 'STAFF', 'DEMO', $4)
+     RETURNING id`,
+    [organizationId, name, `${randomUUID()}@demo080.test`, datasetId],
+  )).rows[0]!.id;
+}
+
+async function insertDemoCustomer(
+  pool: Pool,
+  organizationId: string,
+  datasetId: string,
+  name: string,
+): Promise<string> {
+  return (await pool.query<{ id: string }>(
+    `INSERT INTO customers
+       (organization_id, name, customer_type, status, data_class, demo_dataset_id)
+     VALUES ($1, $2, 'clinic', 'active', 'DEMO', $3)
+     RETURNING id`,
+    [organizationId, name, datasetId],
+  )).rows[0]!.id;
+}
+
+async function insertDemoProduct(
+  pool: Pool,
+  organizationId: string,
+  datasetId: string,
+  name: string,
+): Promise<string> {
+  return (await pool.query<{ id: string }>(
+    `INSERT INTO products (organization_id, name, sku, data_class, demo_dataset_id)
+     VALUES ($1, $2, $3, 'DEMO', $4)
+     RETURNING id`,
+    [organizationId, name, `DEMO-${randomUUID()}`, datasetId],
+  )).rows[0]!.id;
+}
+
+async function insertDemoJobCard(
+  pool: Pool,
+  organizationId: string,
+  datasetId: string,
+  customerId: string,
+  userId: string,
+  title: string,
+): Promise<string> {
+  return (await pool.query<{ id: string }>(
+    `INSERT INTO job_cards
+       (organization_id, type, status, title, customer_id, assigned_to, created_by,
+        data_class, demo_dataset_id)
+     VALUES ($1, 'GENERAL_TASK', 'NEW', $2, $3, $4, $4, 'DEMO', $5)
+     RETURNING id`,
+    [organizationId, title, customerId, userId, datasetId],
+  )).rows[0]!.id;
+}
+
+async function insertDemoConversation(
+  pool: Pool,
+  organizationId: string,
+  datasetId: string,
+): Promise<string> {
+  return (await pool.query<{ id: string }>(
+    `INSERT INTO conversations
+       (organization_id, direct_key, context_type, data_class, demo_dataset_id)
+     VALUES ($1, $2, 'GENERAL', 'DEMO', $3)
+     RETURNING id`,
+    [organizationId, `demo080-${randomUUID()}`, datasetId],
+  )).rows[0]!.id;
+}
+
+async function insertDemoCalendarEvent(
+  pool: Pool,
+  organizationId: string,
+  datasetId: string,
+  userId: string,
+): Promise<string> {
+  return (await pool.query<{ id: string }>(
+    `INSERT INTO calendar_events
+       (organization_id, assigned_user_id, title, starts_at, ends_at, timezone,
+        created_by, updated_by, data_class, demo_dataset_id)
+     VALUES ($1, $2, 'Demo visit reminder', NOW() + INTERVAL '1 day',
+             NOW() + INTERVAL '1 day 1 hour', 'Europe/Istanbul', $2, $2, 'DEMO', $3)
+     RETURNING id`,
+    [organizationId, userId, datasetId],
   )).rows[0]!.id;
 }
 
@@ -250,12 +496,21 @@ type BusinessGraph = {
   productId: string;
   visitJobId: string;
   saleJobId: string;
+  cancelledDeliveryJobId: string;
   deliveryJobId: string;
+  followUpJobId: string;
   conversationId: string;
+  messageId: string;
   calendarEventId: string;
+  reminderId: string;
 };
 
-/** Small but realistic BUSINESS graph: people, CRM, product and three jobs. */
+/**
+ * Small but realistic BUSINESS graph: people, CRM, a product, a visit -> sale
+ * -> delivery-attempt chain, a follow-up child, messaging, calendar and the
+ * append-only history rows. Every dependent table of 080's six roots is seeded
+ * through the real 079 FKs and CHECKs so "unchanged" is never vacuous.
+ */
 async function insertBusinessGraph(pool: Pool): Promise<BusinessGraph> {
   const { organizationId, adminId } = await insertOrganizationWithAdmin(pool);
   const managerId = await insertUser(pool, organizationId, 'MANAGER', 'Fixture Manager');
@@ -308,13 +563,36 @@ async function insertBusinessGraph(pool: Pool): Promise<BusinessGraph> {
     [organizationId, customerId, visitJobId, staffId, managerId],
   )).rows[0]!.id;
 
+  // First delivery attempt: cancelled, so it keeps the sale's root slot and
+  // 079's live-attempt index does not count it.
+  const cancelledDeliveryJobId = (await pool.query<{ id: string }>(
+    `INSERT INTO job_cards
+       (organization_id, type, status, title, customer_id, delivery_source_sale_id,
+        assigned_to, created_by, cancelled_at, cancelled_by, cancel_reason)
+     VALUES ($1, 'PRODUCT_DELIVERY', 'CANCELLED', 'Fixture delivery attempt 1', $2, $3,
+             $4, $5, NOW(), $5, 'Superseded by a second attempt')
+     RETURNING id`,
+    [organizationId, customerId, saleJobId, staffId, managerId],
+  )).rows[0]!.id;
+
+  // Second attempt: the live delivery, linked to the cancelled predecessor.
   const deliveryJobId = (await pool.query<{ id: string }>(
     `INSERT INTO job_cards
        (organization_id, type, status, title, customer_id, delivery_source_sale_id,
-        assigned_to, created_by)
-     VALUES ($1, 'PRODUCT_DELIVERY', 'NEW', 'Fixture delivery', $2, $3, $4, $5)
+        delivery_predecessor_id, assigned_to, created_by)
+     VALUES ($1, 'PRODUCT_DELIVERY', 'NEW', 'Fixture delivery attempt 2', $2, $3, $4, $5, $6)
      RETURNING id`,
-    [organizationId, customerId, saleJobId, staffId, managerId],
+    [organizationId, customerId, saleJobId, cancelledDeliveryJobId, staffId, managerId],
+  )).rows[0]!.id;
+
+  const followUpJobId = (await pool.query<{ id: string }>(
+    `INSERT INTO job_cards
+       (organization_id, type, status, title, customer_id, contact_id, engagement_kind,
+        source_job_card_id, follow_up_instructions, assigned_to, created_by)
+     VALUES ($1, 'SALES_MEETING', 'NEW', 'Fixture follow-up visit', $2, $3, 'FOLLOW_UP',
+             $4, 'Call back after the implant fitting', $5, $6)
+     RETURNING id`,
+    [organizationId, customerId, contactId, visitJobId, staffId, managerId],
   )).rows[0]!.id;
 
   const conversationId = (await pool.query<{ id: string }>(
@@ -323,6 +601,28 @@ async function insertBusinessGraph(pool: Pool): Promise<BusinessGraph> {
      RETURNING id`,
     [organizationId, `demo080-${randomUUID()}`, deliveryJobId],
   )).rows[0]!.id;
+
+  const messageId = (await pool.query<{ id: string }>(
+    `INSERT INTO messages (conversation_id, organization_id, sender_user_id, client_action_id, body)
+     VALUES ($1, $2, $3, $4, 'Delivery confirmed for Tuesday')
+     RETURNING id`,
+    [conversationId, organizationId, staffId, `demo080-${randomUUID()}`],
+  )).rows[0]!.id;
+
+  for (const userId of [staffId, managerId]) {
+    await pool.query(
+      `INSERT INTO conversation_participants
+         (conversation_id, user_id, organization_id, last_read_message_id)
+       VALUES ($1, $2, $3, $4)`,
+      [conversationId, userId, organizationId, messageId],
+    );
+  }
+
+  await pool.query(
+    `INSERT INTO conversation_user_states (organization_id, conversation_id, user_id)
+     VALUES ($1, $2, $3)`,
+    [organizationId, conversationId, staffId],
+  );
 
   const calendarEventId = (await pool.query<{ id: string }>(
     `INSERT INTO calendar_events
@@ -334,6 +634,64 @@ async function insertBusinessGraph(pool: Pool): Promise<BusinessGraph> {
     [organizationId, staffId, managerId],
   )).rows[0]!.id;
 
+  const reminderId = (await pool.query<{ id: string }>(
+    `INSERT INTO calendar_reminders
+       (organization_id, calendar_event_id, recipient_user_id, remind_at, dedupe_key,
+        next_attempt_at)
+     VALUES ($1, $2, $3, NOW() + INTERVAL '1 day', $4, NOW() + INTERVAL '1 day')
+     RETURNING id`,
+    [organizationId, calendarEventId, staffId, `demo080-reminder-${randomUUID()}`],
+  )).rows[0]!.id;
+
+  const visitActivityId = (await pool.query<{ id: string }>(
+    `INSERT INTO job_card_activity_logs
+       (organization_id, job_card_id, actor_id, event_type, new_value, client_action_id)
+     VALUES ($1, $2, $3, 'JOB_CREATED', '{"status":"NEW"}'::jsonb, $4)
+     RETURNING id`,
+    [organizationId, visitJobId, staffId, `demo080-${randomUUID()}`],
+  )).rows[0]!.id;
+
+  const followUpActivityId = (await pool.query<{ id: string }>(
+    `INSERT INTO job_card_activity_logs
+       (organization_id, job_card_id, actor_id, event_type, new_value, client_action_id)
+     VALUES ($1, $2, $3, 'JOB_CREATED', '{"status":"NEW"}'::jsonb, $4)
+     RETURNING id`,
+    [organizationId, followUpJobId, managerId, `demo080-${randomUUID()}`],
+  )).rows[0]!.id;
+
+  await pool.query(
+    `INSERT INTO job_card_notes
+       (organization_id, job_card_id, author_id, note, record_version,
+        author_name_snapshot, author_role_snapshot, workflow_stage, context, related_activity_id)
+     VALUES ($1, $2, $3, 'Visit notes: fitting scheduled', 1,
+             'Fixture Manager', 'MANAGER', 'NEW', 'GENERAL', $4)`,
+    [organizationId, visitJobId, managerId, visitActivityId],
+  );
+
+  await pool.query(
+    `INSERT INTO job_card_meeting_details
+       (job_card_id, organization_id, meeting_at, outcome, meeting_summary, met_contact_id)
+     VALUES ($1, $2, NOW() - INTERVAL '1 hour', 'POSITIVE',
+             'Klinik agreed to a follow-up fitting visit', $3)`,
+    [visitJobId, organizationId, contactId],
+  );
+
+  await pool.query(
+    `INSERT INTO job_card_delivery_items
+       (organization_id, job_card_id, product_id, delivery_purpose, delivered_at, quantity,
+        unit, product_name_snapshot, product_sku_snapshot, sort_order)
+     VALUES ($1, $2, $3, 'SALE', NOW(), 2, 'adet', 'Fixture Implant', 'FIX-001', 0)`,
+    [organizationId, deliveryJobId, productId],
+  );
+
+  await pool.query(
+    `INSERT INTO job_card_assignment_history
+       (organization_id, job_card_id, from_user_id, to_user_id, changed_by, source,
+        changed_at, activity_id)
+     VALUES ($1, $2, NULL, $3, $4, 'FOLLOW_UP_CREATE', NOW(), $5)`,
+    [organizationId, followUpJobId, staffId, managerId, followUpActivityId],
+  );
+
   return {
     organizationId,
     adminId,
@@ -344,9 +702,13 @@ async function insertBusinessGraph(pool: Pool): Promise<BusinessGraph> {
     productId,
     visitJobId,
     saleJobId,
+    cancelledDeliveryJobId,
     deliveryJobId,
+    followUpJobId,
     conversationId,
+    messageId,
     calendarEventId,
+    reminderId,
   };
 }
 
@@ -372,33 +734,147 @@ async function insertHistoricalDemoAuditRows(
 }
 
 /**
+ * A historical audit row whose actor user no longer exists: the live FK column
+ * is NULL and only the snapshot keeps the attribution. 080 must keep both
+ * attribution shapes untouched.
+ */
+async function insertHistoricalActorSnapshotAuditRow(
+  pool: Pool,
+  organizationId: string,
+): Promise<void> {
+  await pool.query(
+    `INSERT INTO audit_events
+       (organization_id, actor_user_id, actor_user_id_snapshot, subject_type, subject_id,
+        event_type, new_value)
+     VALUES ($1, NULL, $2, 'USER', $3, 'USER_DELETED', '{"reason":"offboarded"}'::jsonb)`,
+    [organizationId, randomUUID(), randomUUID()],
+  );
+}
+
+async function actorSnapshotAuditRows(pool: Pool): Promise<number> {
+  return (await pool.query<{ n: number }>(
+    `SELECT count(*)::int AS n
+       FROM audit_events
+      WHERE actor_user_id IS NULL AND actor_user_id_snapshot IS NOT NULL`,
+  )).rows[0]!.n;
+}
+
+/**
+ * Every compared table must actually carry rows before the migration runs,
+ * otherwise "unchanged" would be satisfied by two empty snapshots.
+ */
+async function expectFixturePopulated(pool: Pool): Promise<void> {
+  for (const table of [...PROTECTED_TABLES, ...DEPENDENT_TABLES, AUDIT_EVENTS_TABLE]) {
+    expect(await rowCount(pool, table), table).toBeGreaterThan(0);
+  }
+  expect(await actorSnapshotAuditRows(pool)).toBe(1);
+}
+
+type MigrationRun = { applied: string[] } | { error: Error };
+
+async function runCatalog(pool: Pool): Promise<MigrationRun> {
+  return runMigrations({
+    migrationsDirectory,
+    store: new PostgresMigrationStore(pool),
+  }).then(
+    (result) => ({ applied: result.appliedVersions }),
+    (error: unknown) => ({ error: error as Error }),
+  );
+}
+
+function expectPreconditionFailure(
+  run: MigrationRun,
+  expected: { demoRoots: number; demoDatasets: number; purgeReceipts: number },
+): void {
+  if (!('error' in run)) {
+    throw new Error('expected 080 to abort, but it applied');
+  }
+  expect(run.error).toBeInstanceOf(Error);
+  const message = run.error.message;
+  expect(message.startsWith('DEMO_RETIREMENT_PRECONDITION_FAILED')).toBe(true);
+  expect(message).toContain(
+    `demo_roots=${expected.demoRoots}, demo_datasets=${expected.demoDatasets}, purge_receipts=${expected.purgeReceipts}`,
+  );
+}
+
+/** The failed migration leaves the 079 schema exactly in place. */
+async function expectUntouched079Schema(pool: Pool): Promise<void> {
+  expect(await currentHead(pool)).toBe(MIGRATION_079);
+  expect(await rowCount(pool, 'schema_migrations')).toBe(79);
+  expect(await demoColumnsInSchema(pool)).toHaveLength(12);
+  expect(await demoTableNames(pool)).toEqual([...DEMO_TABLES]);
+  expect(await existingConstraints(pool, DEMO_CONSTRAINTS)).toHaveLength(12);
+  expect(await existingIndexes(pool, DEMO_INDEXES)).toHaveLength(DEMO_INDEXES.length);
+}
+
+/**
  * Runs the full catalog (only 080 is pending), asserts the fail-closed abort,
- * the untouched 079 schema/rows and the precondition counters in the message.
+ * the untouched 079 schema and that every row of every table 080 reads is
+ * byte-identical, classification columns included.
  */
 async function expectPreconditionAbort(
   pool: Pool,
   expected: { demoRoots: number; demoDatasets: number; purgeReceipts: number },
 ): Promise<void> {
-  const before = await snapshotTables(pool, [...PROTECTED_TABLES, ...DEMO_TABLES]);
-  const failure = await runMigrations({
-    migrationsDirectory,
-    store: new PostgresMigrationStore(pool),
-  }).then(
-    () => null,
-    (error: unknown) => error,
-  );
+  const before = await abortSnapshot(pool);
+  const run = await runCatalog(pool);
+  expectPreconditionFailure(run, expected);
+  await expectUntouched079Schema(pool);
+  expect(await abortSnapshot(pool)).toEqual(before);
+}
 
-  expect(failure).toBeInstanceOf(Error);
-  const message = (failure as Error).message;
-  expect(message.startsWith('DEMO_RETIREMENT_PRECONDITION_FAILED')).toBe(true);
-  expect(message).toContain(
-    `demo_roots=${expected.demoRoots}, demo_datasets=${expected.demoDatasets}, purge_receipts=${expected.purgeReceipts}`,
-  );
+/**
+ * Business graph and historical audit rows first, then the DEMO rows of one
+ * abort case. Every compared table is populated before the migration runs.
+ */
+async function abortCase(
+  expected: { demoRoots: number; demoDatasets: number; purgeReceipts: number },
+  seed: (pool: Pool, graph: BusinessGraph) => Promise<void>,
+): Promise<void> {
+  await withSchemaAt079(async (pool) => {
+    const graph = await insertBusinessGraph(pool);
+    await insertHistoricalDemoAuditRows(pool, graph.organizationId, graph.adminId);
+    await insertHistoricalActorSnapshotAuditRow(pool, graph.organizationId);
+    await expectFixturePopulated(pool);
+    await seed(pool, graph);
+    await expectPreconditionAbort(pool, expected);
+  });
+}
 
-  expect(await currentHead(pool)).toBe(MIGRATION_079);
-  expect(await demoColumnsInSchema(pool)).toHaveLength(12);
-  expect(await demoTableNames(pool)).toEqual([...DEMO_TABLES]);
-  expect(await snapshotTables(pool, [...PROTECTED_TABLES, ...DEMO_TABLES])).toEqual(before);
+function delay(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+/**
+ * Waits until the migration's LOCK TABLE is provably blocked on `table`, so the
+ * test can commit the writer only after the lock request is queued.
+ */
+async function waitForBlockedMigration(
+  observer: Pool,
+  schema: string,
+  table: string,
+  applicationName = MIGRATION_APPLICATION_NAME,
+): Promise<void> {
+  const deadline = Date.now() + 10_000;
+  for (;;) {
+    const result = await observer.query<{ n: number }>(
+      `SELECT count(*)::int AS n
+         FROM pg_locks l
+         JOIN pg_stat_activity a ON a.pid = l.pid
+        WHERE NOT l.granted
+          AND a.application_name = $1
+          AND l.locktype = 'relation'
+          AND l.relation = $2::regclass`,
+      [applicationName, `${schema}.${table}`],
+    );
+    if (result.rows[0]!.n > 0) {
+      return;
+    }
+    if (Date.now() > deadline) {
+      throw new Error(`080 never queued an ACCESS EXCLUSIVE lock on ${table}`);
+    }
+    await delay(50);
+  }
 }
 
 describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
@@ -410,21 +886,34 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
     await withSchemaAt079(async (pool) => {
       const graph = await insertBusinessGraph(pool);
       await insertHistoricalDemoAuditRows(pool, graph.organizationId, graph.adminId);
+      await insertHistoricalActorSnapshotAuditRow(pool, graph.organizationId);
 
       expect(await currentHead(pool)).toBe(MIGRATION_079);
       expect(await demoColumnsInSchema(pool)).toHaveLength(12);
       expect(await demoTableNames(pool)).toEqual([...DEMO_TABLES]);
 
-      const protectedBefore = await snapshotTables(pool, PROTECTED_TABLES);
-      const auditBefore = await snapshotTable(pool, 'audit_events');
+      // The fixture must populate every compared table, otherwise "unchanged"
+      // would be vacuous.
+      await expectFixturePopulated(pool);
+      expect(await rowCount(pool, 'users')).toBe(3);
+      expect(await rowCount(pool, 'customers')).toBe(1);
+      expect(await rowCount(pool, 'products')).toBe(1);
+      expect(await rowCount(pool, 'job_cards')).toBe(5);
+      expect(await rowCount(pool, 'conversations')).toBe(1);
+      expect(await rowCount(pool, 'calendar_events')).toBe(1);
+      expect(await rowCount(pool, 'demo_datasets')).toBe(0);
+      expect(await rowCount(pool, 'demo_dataset_purge_operations')).toBe(0);
+
+      const before = await successSnapshot(pool);
 
       expect(await runMigrations({
         migrationsDirectory,
         store: new PostgresMigrationStore(pool),
       })).toEqual({ appliedVersions: [MIGRATION_080] });
 
-      expect(await snapshotTables(pool, PROTECTED_TABLES)).toEqual(protectedBefore);
-      expect(await snapshotTable(pool, 'audit_events')).toEqual(auditBefore);
+      // PK sets and content hashes without data_class/demo_dataset_id for the
+      // six roots, full content for every dependent table and audit history.
+      expect(await successSnapshot(pool)).toEqual(before);
       expect((await pool.query<{ event_type: string }>(
         `SELECT event_type
            FROM audit_events
@@ -434,6 +923,7 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
         'DEMO_DATASET_CREATED',
         'DEMO_DATASET_PURGED',
       ]);
+      expect(await actorSnapshotAuditRows(pool)).toBe(1);
 
       expect(await demoColumnsInSchema(pool)).toEqual([]);
       expect(await demoTableNames(pool)).toEqual([]);
@@ -512,31 +1002,21 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
     await withSchemaAt079(async (pool) => {
       const { organizationId, adminId } = await insertOrganizationWithAdmin(pool);
       const datasetId = await insertDemoDataset(pool, organizationId, adminId, 'invariant');
-      const demoStaffId = (await pool.query<{ id: string }>(
-        `INSERT INTO users
-           (organization_id, name, email, password_hash, role, data_class, demo_dataset_id)
-         VALUES ($1, 'Demo Staff', $2, 'test-hash', 'STAFF', 'DEMO', $3)
-         RETURNING id`,
-        [organizationId, `${randomUUID()}@demo080.test`, datasetId],
-      )).rows[0]!.id;
-      const demoCustomerId = (await pool.query<{ id: string }>(
-        `INSERT INTO customers
-           (organization_id, name, customer_type, status, data_class, demo_dataset_id)
-         VALUES ($1, 'Demo Klinik', 'clinic', 'active', 'DEMO', $2)
-         RETURNING id`,
-        [organizationId, datasetId],
-      )).rows[0]!.id;
-      await pool.query(
-        `INSERT INTO products (organization_id, name, sku, data_class, demo_dataset_id)
-         VALUES ($1, 'Demo Product', $2, 'DEMO', $3)`,
-        [organizationId, `DEMO-${randomUUID()}`, datasetId],
+      const demoStaffId = await insertDemoUser(pool, organizationId, datasetId, 'Demo Staff');
+      const demoCustomerId = await insertDemoCustomer(
+        pool,
+        organizationId,
+        datasetId,
+        'Demo Klinik',
       );
-      await pool.query(
-        `INSERT INTO job_cards
-           (organization_id, type, status, title, customer_id, assigned_to, created_by,
-            data_class, demo_dataset_id)
-         VALUES ($1, 'GENERAL_TASK', 'NEW', 'Demo job', $2, $3, $3, 'DEMO', $4)`,
-        [organizationId, demoCustomerId, demoStaffId, datasetId],
+      await insertDemoProduct(pool, organizationId, datasetId, 'Demo Product');
+      await insertDemoJobCard(
+        pool,
+        organizationId,
+        datasetId,
+        demoCustomerId,
+        demoStaffId,
+        'Demo job',
       );
 
       const legacy = await pool.query(BUSINESS_DATA_INVARIANTS_SQL);
@@ -575,57 +1055,51 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
 
   describe('precondition aborts', () => {
     it('aborts when one DEMO user points at one demo dataset', async () => {
-      await withSchemaAt079(async (pool) => {
-        const { organizationId, adminId } = await insertOrganizationWithAdmin(pool);
-        const datasetId = await insertDemoDataset(pool, organizationId, adminId, 'case-a');
-        await pool.query(
-          `INSERT INTO users
-             (organization_id, name, email, password_hash, role, data_class, demo_dataset_id)
-           VALUES ($1, 'Demo Staff', $2, 'test-hash', 'STAFF', 'DEMO', $3)`,
-          [organizationId, `${randomUUID()}@demo080.test`, datasetId],
+      await abortCase({ demoRoots: 1, demoDatasets: 1, purgeReceipts: 0 }, async (pool, graph) => {
+        const datasetId = await insertDemoDataset(
+          pool,
+          graph.organizationId,
+          graph.adminId,
+          'case-a',
         );
-        await expectPreconditionAbort(pool, { demoRoots: 1, demoDatasets: 1, purgeReceipts: 0 });
+        await insertDemoUser(pool, graph.organizationId, datasetId, 'Demo Staff');
       });
     });
 
     it('aborts when DEMO customer, product and job roots exist', async () => {
-      await withSchemaAt079(async (pool) => {
-        const { organizationId, adminId } = await insertOrganizationWithAdmin(pool);
-        const datasetId = await insertDemoDataset(pool, organizationId, adminId, 'case-b');
-        const customerId = (await pool.query<{ id: string }>(
-          `INSERT INTO customers
-             (organization_id, name, customer_type, status, data_class, demo_dataset_id)
-           VALUES ($1, 'Demo Klinik', 'clinic', 'active', 'DEMO', $2)
-           RETURNING id`,
-          [organizationId, datasetId],
-        )).rows[0]!.id;
-        await pool.query(
-          `INSERT INTO products (organization_id, name, sku, data_class, demo_dataset_id)
-           VALUES ($1, 'Demo Product', $2, 'DEMO', $3)`,
-          [organizationId, `DEMO-${randomUUID()}`, datasetId],
+      await abortCase({ demoRoots: 3, demoDatasets: 1, purgeReceipts: 0 }, async (pool, graph) => {
+        const datasetId = await insertDemoDataset(
+          pool,
+          graph.organizationId,
+          graph.adminId,
+          'case-b',
         );
-        await pool.query(
-          `INSERT INTO job_cards
-             (organization_id, type, status, title, customer_id, assigned_to, created_by,
-              data_class, demo_dataset_id)
-           VALUES ($1, 'GENERAL_TASK', 'NEW', 'Demo job', $2, $3, $3, 'DEMO', $4)`,
-          [organizationId, customerId, adminId, datasetId],
+        const customerId = await insertDemoCustomer(
+          pool,
+          graph.organizationId,
+          datasetId,
+          'Demo Klinik',
         );
-        await expectPreconditionAbort(pool, { demoRoots: 3, demoDatasets: 1, purgeReceipts: 0 });
+        await insertDemoProduct(pool, graph.organizationId, datasetId, 'Demo Product');
+        await insertDemoJobCard(
+          pool,
+          graph.organizationId,
+          datasetId,
+          customerId,
+          graph.staffId,
+          'Demo job',
+        );
       });
     });
 
     it('aborts when only a demo_datasets row exists', async () => {
-      await withSchemaAt079(async (pool) => {
-        const { organizationId, adminId } = await insertOrganizationWithAdmin(pool);
-        await insertDemoDataset(pool, organizationId, adminId, 'case-c');
-        await expectPreconditionAbort(pool, { demoRoots: 0, demoDatasets: 1, purgeReceipts: 0 });
+      await abortCase({ demoRoots: 0, demoDatasets: 1, purgeReceipts: 0 }, async (pool, graph) => {
+        await insertDemoDataset(pool, graph.organizationId, graph.adminId, 'case-c');
       });
     });
 
     it('aborts when only a COMPLETED purge receipt exists', async () => {
-      await withSchemaAt079(async (pool) => {
-        const { organizationId } = await insertOrganizationWithAdmin(pool);
+      await abortCase({ demoRoots: 0, demoDatasets: 0, purgeReceipts: 1 }, async (pool, graph) => {
         await pool.query(
           `INSERT INTO demo_dataset_purge_operations
              (organization_id, dataset_id, client_action_id, plan_hash,
@@ -633,25 +1107,137 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
               response_body, completed_at)
            VALUES ($1, $2, $3, $4, $5, 'legacy-pilot', 'seed-v1', 'COMPLETED',
                    '{"operationId":"legacy"}'::jsonb, NOW())`,
-          [organizationId, randomUUID(), randomUUID(), 'a'.repeat(64), randomUUID()],
+          [graph.organizationId, randomUUID(), randomUUID(), 'a'.repeat(64), randomUUID()],
         );
-        await expectPreconditionAbort(pool, { demoRoots: 0, demoDatasets: 0, purgeReceipts: 1 });
+      });
+    });
+
+    // 035's completion check requires a PROCESSING receipt to carry neither
+    // response_body nor completed_at; 040 dropped the dataset FK, so no
+    // demo_datasets row is needed.
+    it('aborts when only a PROCESSING purge receipt exists', async () => {
+      await abortCase({ demoRoots: 0, demoDatasets: 0, purgeReceipts: 1 }, async (pool, graph) => {
+        await pool.query(
+          `INSERT INTO demo_dataset_purge_operations
+             (organization_id, dataset_id, client_action_id, plan_hash,
+              requested_by_user_id_snapshot, dataset_key, seed_version)
+           VALUES ($1, $2, $3, $4, $5, 'legacy-pilot', 'seed-v1')`,
+          [graph.organizationId, randomUUID(), randomUUID(), 'b'.repeat(64), randomUUID()],
+        );
       });
     });
 
     // Case 4e uses a conversation: it needs no timestamp columns.
     it('aborts when a DEMO conversation exists', async () => {
-      await withSchemaAt079(async (pool) => {
-        const { organizationId, adminId } = await insertOrganizationWithAdmin(pool);
-        const datasetId = await insertDemoDataset(pool, organizationId, adminId, 'case-e');
-        await pool.query(
-          `INSERT INTO conversations
-             (organization_id, direct_key, context_type, data_class, demo_dataset_id)
-           VALUES ($1, $2, 'GENERAL', 'DEMO', $3)`,
-          [organizationId, `demo080-${randomUUID()}`, datasetId],
+      await abortCase({ demoRoots: 1, demoDatasets: 1, purgeReceipts: 0 }, async (pool, graph) => {
+        const datasetId = await insertDemoDataset(
+          pool,
+          graph.organizationId,
+          graph.adminId,
+          'case-e',
         );
-        await expectPreconditionAbort(pool, { demoRoots: 1, demoDatasets: 1, purgeReceipts: 0 });
+        await insertDemoConversation(pool, graph.organizationId, datasetId);
       });
+    });
+
+    it('aborts when a DEMO calendar event exists', async () => {
+      await abortCase({ demoRoots: 1, demoDatasets: 1, purgeReceipts: 0 }, async (pool, graph) => {
+        const datasetId = await insertDemoDataset(
+          pool,
+          graph.organizationId,
+          graph.adminId,
+          'case-f',
+        );
+        await insertDemoCalendarEvent(pool, graph.organizationId, datasetId, graph.staffId);
+      });
+    });
+  });
+
+  /**
+   * LOCK TABLE ... ACCESS EXCLUSIVE is the serialization point: a DEMO row
+   * committed by a concurrent writer while the migration waits is counted by
+   * the zero-check, so the migration aborts instead of retiring a schema that
+   * just became demo-bearing. Lock/statement timeouts keep the test bounded.
+   */
+  it('waits for a concurrent DEMO writer and counts the row it commits', async () => {
+    await withSchemaAt079(async (pool, helpers) => {
+      const graph = await insertBusinessGraph(pool);
+      await insertHistoricalDemoAuditRows(pool, graph.organizationId, graph.adminId);
+      await insertHistoricalActorSnapshotAuditRow(pool, graph.organizationId);
+      await expectFixturePopulated(pool);
+      const before = await abortSnapshot(pool);
+
+      const migrationPool = helpers.createPool({
+        applicationName: MIGRATION_APPLICATION_NAME,
+        settings: { lock_timeout: '20s', statement_timeout: '60s' },
+      });
+
+      const writer: PoolClient = await pool.connect();
+      let writerCommitted = false;
+      try {
+        await writer.query('BEGIN');
+        // Uncommitted DEMO registry row plus its DEMO root: until COMMIT the
+        // database holds no demo data at all.
+        const datasetId = await insertDemoDataset(
+          writer,
+          graph.organizationId,
+          graph.adminId,
+          'case-lock',
+        );
+        const demoUserId = await insertDemoUser(
+          writer,
+          graph.organizationId,
+          datasetId,
+          'Concurrent Demo Staff',
+        );
+
+        const migration = runCatalog(migrationPool);
+        await waitForBlockedMigration(pool, helpers.schema, 'users');
+        // Still waiting on the writer's row lock: nothing is applied yet.
+        expect(await currentHead(pool)).toBe(MIGRATION_079);
+        expect(await demoColumnsInSchema(pool)).toHaveLength(12);
+
+        await writer.query('COMMIT');
+        writerCommitted = true;
+
+        const run = await migration;
+        expectPreconditionFailure(run, {
+          demoRoots: 1,
+          demoDatasets: 1,
+          purgeReceipts: 0,
+        });
+
+        await expectUntouched079Schema(pool);
+
+        const after = await abortSnapshot(pool);
+        for (const table of ROW_TABLES) {
+          const diff = diffSnapshots(before[table]!, after[table]!);
+          expect(diff.missing, `${table} lost rows`).toEqual([]);
+          expect(diff.changed, `${table} changed rows`).toEqual([]);
+          // The only new rows are the writer's committed DEMO dataset and user.
+          const expectedAdded = table === 'users' || table === 'demo_datasets' ? 1 : 0;
+          expect(diff.added, `${table} added rows`).toHaveLength(expectedAdded);
+        }
+
+        const committed = await pool.query<{
+          id: string;
+          data_class: string;
+          demo_dataset_id: string;
+        }>(
+          'SELECT id, data_class, demo_dataset_id FROM users WHERE id = $1',
+          [demoUserId],
+        );
+        expect(committed.rows).toEqual([
+          { id: demoUserId, data_class: 'DEMO', demo_dataset_id: datasetId },
+        ]);
+        expect(await rowCount(pool, 'users')).toBe(4);
+        expect(await rowCount(pool, 'demo_datasets')).toBe(1);
+      } finally {
+        if (!writerCommitted) {
+          await writer.query('ROLLBACK').catch(() => undefined);
+        }
+        writer.release();
+      }
     });
   });
 });
