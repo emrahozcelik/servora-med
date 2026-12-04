@@ -77,9 +77,9 @@ export async function seedDevelopment(repository: SetupRepository, input: SeedIn
   const organizationName = required(input.organizationName);
   if (!organizationName) throw new AppError('INVALID_SETUP_INPUT', 400, 'Organizasyon adı zorunludur.');
   const roles: Array<{ role: UserRole; name: string; email: string }> = [
-    { role: 'ADMIN', name: 'Demo Admin', email: 'admin@servora.local' },
-    { role: 'MANAGER', name: 'Demo Manager', email: 'manager@servora.local' },
-    { role: 'STAFF', name: 'Demo Staff', email: 'staff@servora.local' },
+    { role: 'ADMIN', name: 'Örnek Yönetici', email: 'admin@servora.local' },
+    { role: 'MANAGER', name: 'Örnek Müdür', email: 'manager@servora.local' },
+    { role: 'STAFF', name: 'Örnek Saha Personeli', email: 'staff@servora.local' },
   ];
   try {
     validateNewPassword(input.password);
@@ -97,10 +97,10 @@ export async function seedDevelopment(repository: SetupRepository, input: SeedIn
       title: 'Saha Personeli', phone: null, region: null, managerRole: 'MANAGER',
     },
     referenceData: {
-      customer: { name: 'Demo Dental Klinik', customerType: 'clinic', status: 'active' },
+      customer: { name: 'Örnek Dental Klinik', customerType: 'clinic', status: 'active' },
       contact: { name: 'Dr. Ayşe Yılmaz', title: 'Doktor', isPrimary: true },
-      product: { sku: 'DEMO-001', name: 'Demo İmplant Seti', unit: 'adet' },
-      jobCard: { type: 'PRODUCT_DELIVERY', title: 'Demo ürün teslimi', status: 'NEW', priority: 'normal' },
+      product: { sku: 'SEED-001', name: 'Örnek İmplant Seti', unit: 'adet' },
+      jobCard: { type: 'PRODUCT_DELIVERY', title: 'Örnek ürün teslimi', status: 'NEW', priority: 'normal' },
     },
   });
 }

@@ -56,7 +56,7 @@ export function InterventionReportMetrics({ summary, onDetails }: {
   return <>
     <section className="intervention-report-section">
       <h2>Canlı durum</h2>
-      <p>Sunucunun değerlendirme anındaki kuyruk. Veri kapsamı geçerlidir, tarih aralığı uygulanmaz.</p>
+      <p>Sunucunun değerlendirme anındaki kuyruk. Tarih aralığı uygulanmaz.</p>
       <div className="intervention-report-live">
         <Metric metric="WAITING" onDetails={onDetails} anchor="Vakanın karar beklemeye başladığı andan itibaren">
           <ReportFacts values={[

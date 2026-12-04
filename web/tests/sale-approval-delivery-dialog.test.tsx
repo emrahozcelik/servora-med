@@ -479,7 +479,7 @@ describe('SALE-002 S3 approval delivery section', () => {
 
     await fill(section().querySelector<HTMLInputElement>('input[type="search"]')!, 'poşet');
     await act(async () => { buttonByName(section(), 'Ürün ara')!.click(); await flush(); await flush(); });
-    expect(mock.urls.some((url) => url.startsWith('/api/products') && url.includes('dataClass=BUSINESS')
+    expect(mock.urls.some((url) => url.startsWith('/api/products') && !url.includes('dataClass')
       && url.includes('status=active'))).toBe(true);
     await act(async () => {
       section().querySelector<HTMLButtonElement>('button[data-product-id="product-9"]')!.click();

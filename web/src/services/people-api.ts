@@ -14,8 +14,7 @@ export type PermanentDeleteBlocker =
   | 'SELF'
   | 'LAST_ADMIN'
   | 'HAS_BUSINESS_HISTORY'
-  | 'HAS_ACTIVE_RESPONSIBILITIES'
-  | 'DEMO_USER';
+  | 'HAS_ACTIVE_RESPONSIBILITIES';
 export type ManagedUserDetails = ManagedUser & {
   canPermanentlyDelete: boolean;
   permanentDeleteBlockers: PermanentDeleteBlocker[];
@@ -93,7 +92,7 @@ function parseUserDetails(value: unknown): ManagedUserDetails {
     throw new ApiError(0, 'INVALID_RESPONSE', 'Yanıtta permanentDeleteBlockers alanı geçersiz.');
   }
   const allowed: readonly PermanentDeleteBlocker[] = [
-    'SELF', 'LAST_ADMIN', 'HAS_BUSINESS_HISTORY', 'HAS_ACTIVE_RESPONSIBILITIES', 'DEMO_USER',
+    'SELF', 'LAST_ADMIN', 'HAS_BUSINESS_HISTORY', 'HAS_ACTIVE_RESPONSIBILITIES',
   ];
   const permanentDeleteBlockers = raw.permanentDeleteBlockers.map((value, index) => {
     if (typeof value !== 'string' || !allowed.includes(value as PermanentDeleteBlocker)) {

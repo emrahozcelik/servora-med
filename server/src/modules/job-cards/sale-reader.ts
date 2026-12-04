@@ -47,12 +47,12 @@ export class PostgresSaleReader implements SaleReadPort {
       activeSale: SaleLink | null; referencesEligible: boolean;
     }>(`SELECT j.id,j.organization_id AS "organizationId",j.type,j.status,j.version,j.title,
         j.customer_id AS "customerId",j.contact_id AS "contactId",j.assigned_to AS "assignedTo",
-        j.engagement_kind AS "engagementKind",j.data_class AS "dataClass",m.met_contact_id AS "metContactId",
+        j.engagement_kind AS "engagementKind",m.met_contact_id AS "metContactId",
         CASE WHEN c.id IS NULL THEN NULL ELSE jsonb_build_object('id',c.id,'name',c.name) END AS customer,
         jsonb_build_object('id',u.id,'name',u.name) AS assignee,
         CASE WHEN planned.id IS NULL THEN NULL ELSE jsonb_build_object('id',planned.id,'name',planned.name,'title',planned.title) END AS "plannedContact",
         CASE WHEN met.id IS NULL THEN NULL ELSE jsonb_build_object('id',met.id,'name',met.name,'title',met.title) END AS "metContact",
-        COALESCE(c.status<>'inactive' AND c.data_class='BUSINESS' AND u.is_active AND u.role='STAFF'
+        COALESCE(c.status<>'inactive' AND u.is_active AND u.role='STAFF'
           AND current_actor.is_active AND current_actor.role=$4
           AND (planned.id IS NULL OR planned.customer_id=c.id) AND (met.id IS NULL OR met.customer_id=c.id), FALSE) AS "referencesEligible",
         (SELECT CASE WHEN $3::uuid IS NOT NULL AND sale.assigned_to<>$3

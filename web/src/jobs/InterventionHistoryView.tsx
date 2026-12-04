@@ -13,7 +13,7 @@ import { HISTORY_FILTERS, historyKey, type HistoryFilter, type HistoryItem, type
 import { useInterventionReturn, useRestoreInterventionReturn } from './intervention-return';
 import {
   INTERVENTION_INVALID_RANGE_NOTICE, interventionCalendarInstant, interventionFilterParams, interventionRangeError,
-  interventionReturnTarget, readInterventionDateSelection, syncInterventionReturn, type InterventionDataScope,
+  interventionReturnTarget, readInterventionDateSelection, syncInterventionReturn,
 } from './intervention-filters';
 import { useInterventionHistory } from './useInterventionHistory';
 
@@ -62,11 +62,11 @@ const WITHDRAW_CONTEXT: Record<string, { suffix: string; category: string }> = {
   OFFBOARDING_TRANSFER: { suffix: 'personel devri sırasında', category: 'İşlem sonucu · Personel devri' },
 };
 
-function selectionFromSearch(search: string, dataScope: InterventionDataScope) {
+function selectionFromSearch(search: string) {
   const params = new URLSearchParams(search);
   const filter = HISTORY_FILTERS.find((entry) => entry === params.get('filter')) ?? 'ALL';
   const { range, invalid } = readInterventionDateSelection(params);
-  return { selection: { filter, dataScope, ...range }, invalid };
+  return { selection: { filter, ...range }, invalid };
 }
 
 function presentOutcome(item: HistoryItem): OutcomePresentation {
@@ -160,11 +160,11 @@ function HistoryCard({ item, formatter, returnState, onOpen }: {
   );
 }
 
-export function InterventionHistoryView({ returnKey, scope }: { returnKey: string; scope: InterventionDataScope }) {
+export function InterventionHistoryView({ returnKey }: { returnKey: string }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { search } = location;
-  const { selection, invalid } = useMemo(() => selectionFromSearch(search, scope), [search, scope]);
+  const { selection, invalid } = useMemo(() => selectionFromSearch(search), [search]);
   const history = useInterventionHistory(selection);
   const restoration = useInterventionReturn(returnKey, 'history', search);
   const panel = useRef<HTMLElement>(null);
@@ -212,12 +212,12 @@ export function InterventionHistoryView({ returnKey, scope }: { returnKey: strin
 
   function openSelection(filter: HistoryFilter, nextFrom?: string, nextTo?: string) {
     const range = { fromDate: nextFrom, toDate: nextTo };
-    const params = interventionFilterParams(scope, range);
+    const params = interventionFilterParams(range);
     params.set('view', 'history');
     if (filter !== 'ALL') params.set('filter', filter);
     if (`?${params}` !== search) navigate({ search: params.toString() }, {
       preventScrollReset: true,
-      state: syncInterventionReturn(location.state, paths.interventionReports, scope, range),
+      state: syncInterventionReturn(location.state, paths.interventionReports, range),
     });
   }
 

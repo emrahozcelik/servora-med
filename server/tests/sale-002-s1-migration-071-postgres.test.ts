@@ -40,6 +40,7 @@ const MIGRATION_076 = '076_assignment_offer_suggested_solution';
 const MIGRATION_077 = '077_change_request_acknowledged_only';
 const MIGRATION_078 = '078_sale_delivery_attempt_foundation';
 const MIGRATION_079 = '079_sale_delivery_attempts_writer';
+const MIGRATION_080 = '080_demo_data_retirement';
 const MIGRATION_070 = '070_overdue_incident_invalidation_closure';
 
 async function withSchema(run: (pool: Pool, schema: string) => Promise<void>): Promise<void> {
@@ -139,8 +140,8 @@ async function insertSaleRow(
   return (await pool.query<{ id: string }>(
     `INSERT INTO job_cards
        (organization_id, type, status, title, assigned_to, created_by,
-        customer_id, data_class, sale_source_visit_id)
-     VALUES ($1, 'SALE', $2, 'Standalone agreement', $3, $3, $4, 'BUSINESS', $5)
+        customer_id, sale_source_visit_id)
+     VALUES ($1, 'SALE', $2, 'Standalone agreement', $3, $3, $4, $5)
      RETURNING id`,
     [organizationId, options.status ?? 'NEW', userId, customerId, options.sourceVisitId ?? null],
   )).rows[0]!.id;
@@ -182,6 +183,17 @@ async function snapshotExistingRows(pool: Pool) {
   };
 }
 
+/**
+ * 080 drops the retired demo columns; every other byte of a pre-080 row must
+ * survive the upgrade unchanged.
+ */
+function withoutRetiredDemoColumns(rows: Row[]): Row[] {
+  return rows.map(({ data_class: _class, demo_dataset_id: _dataset, ...rest }) => {
+    void _class; void _dataset;
+    return rest;
+  });
+}
+
 function withoutDeliveryLink(rows: Row[]): Row[] {
   return rows.map(({
     delivery_source_sale_id: _added,
@@ -199,26 +211,26 @@ function withoutDeliveryLink(rows: Row[]): Row[] {
 }
 
 describe.skipIf(!databaseUrl)('SALE-002 S1 migration 071', () => {
-  it('installs 071 under the exact catalog head 079 and moves HEALTH_SCHEMA_VERSION', async () => {
+  it('installs 071 under the exact catalog head 080 and moves HEALTH_SCHEMA_VERSION', async () => {
     const catalog = await loadMigrationCatalog(migrationsDirectory);
-    expect(catalog.count).toBe(79);
-    expect(catalog.head?.version).toBe(MIGRATION_079);
+    expect(catalog.count).toBe(80);
+    expect(catalog.head?.version).toBe(MIGRATION_080);
 
     if (existsSync(distMigrationsDirectory)) {
       const distCatalog = await loadMigrationCatalog(distMigrationsDirectory);
-      expect(distCatalog.head?.version).toBe(MIGRATION_079);
+      expect(distCatalog.head?.version).toBe(MIGRATION_080);
     }
 
     await withSchema(async (pool, schema) => {
       const store = new PostgresMigrationStore(pool);
       const applied = await runMigrations({ migrationsDirectory, store });
-      expect(applied.appliedVersions).toHaveLength(79);
+      expect(applied.appliedVersions).toHaveLength(80);
       expect(applied.appliedVersions[70]).toBe(MIGRATION_071);
 
       const history = (await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version',
       )).rows.map((row) => row.version);
-      expect(history).toHaveLength(79);
+      expect(history).toHaveLength(80);
       expect(history[70]).toBe(MIGRATION_071);
 
       expect(await runMigrations({ migrationsDirectory, store })).toEqual({ appliedVersions: [] });
@@ -229,7 +241,7 @@ describe.skipIf(!databaseUrl)('SALE-002 S1 migration 071', () => {
       if (existsSync(distSchemaCheck)) {
         const url = new URL(databaseUrl as string);
         url.searchParams.set('options', `-c search_path=${schema},public`);
-        const current = runDistSchemaCheck(url.toString(), MIGRATION_079);
+        const current = runDistSchemaCheck(url.toString(), MIGRATION_080);
         expect(current.exitCode).toBe(0);
         expect(current.output).toMatch(/COMPATIBLE/);
 
@@ -316,13 +328,13 @@ describe.skipIf(!databaseUrl)('SALE-002 S1 migration 071', () => {
         expect(before.jobCards).toHaveLength(3);
 
         const upgrade = await runMigrations({ migrationsDirectory, store });
-        expect(upgrade).toEqual({ appliedVersions: [MIGRATION_071, MIGRATION_072, MIGRATION_073, MIGRATION_074, MIGRATION_075, MIGRATION_076, MIGRATION_077, MIGRATION_078, MIGRATION_079] });
+        expect(upgrade).toEqual({ appliedVersions: [MIGRATION_071, MIGRATION_072, MIGRATION_073, MIGRATION_074, MIGRATION_075, MIGRATION_076, MIGRATION_077, MIGRATION_078, MIGRATION_079, MIGRATION_080] });
 
         const after = await snapshotExistingRows(pool);
         for (const row of after.jobCards) {
           expect(row.delivery_source_sale_id).toBeNull();
         }
-        expect(withoutDeliveryLink(after.jobCards)).toEqual(before.jobCards);
+        expect(withoutDeliveryLink(after.jobCards)).toEqual(withoutRetiredDemoColumns(before.jobCards));
         expect(after.saleDetails).toEqual(before.saleDetails);
         expect(after.saleItems).toEqual(before.saleItems);
         expect(after.deliveryItems).toEqual(before.deliveryItems);

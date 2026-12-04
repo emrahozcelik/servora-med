@@ -55,12 +55,10 @@ export type DeliveryContinuitySale = {
   readonly status: JobCardStatus;
   readonly version: number;
   /**
-   * SALE-003.1C §5.2: the sale's data class and its customer's active state,
-   * read by the same statement. Optional so a slice-B-shaped snapshot (a pure
-   * test fixture) keeps compiling; an absent value is not "DEMO" and not
-   * "inactive".
+   * SALE-003.1C §5.2: the customer's active state, read by the same
+   * statement. Optional so a slice-B-shaped snapshot (a pure test fixture)
+   * keeps compiling; an absent value is not "inactive".
    */
-  readonly dataClass?: 'BUSINESS' | 'DEMO';
   readonly customerActive?: boolean | null;
 };
 
@@ -220,7 +218,6 @@ export type DeliveryContinuityActionInput = {
   readonly actorRole: UserRole;
   readonly attemptsEnabled: boolean;
   readonly saleStatus: JobCardStatus;
-  readonly saleDataClass?: 'BUSINESS' | 'DEMO';
   readonly customerActive?: boolean | null;
   readonly chainInvalid: boolean;
   readonly evidenceClass: DeliveryEvidenceClass;
@@ -251,7 +248,6 @@ export function decideDeliveryContinuityAction(
   }
   if (
     input.saleStatus !== 'COMPLETED'
-    || input.saleDataClass === 'DEMO'
     || input.customerActive === false
   ) {
     return { availableAction: 'NONE', blockedReason: 'SALE_NOT_ELIGIBLE', confirmationRequired: false };
@@ -352,7 +348,6 @@ export function buildDeliveryContinuity(input: BuildDeliveryContinuityInput): De
     actorRole: actor.role,
     attemptsEnabled: input.attemptsEnabled,
     saleStatus: sale.status,
-    saleDataClass: sale.dataClass,
     customerActive: sale.customerActive,
     chainInvalid: invalid,
     evidenceClass,

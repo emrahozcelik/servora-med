@@ -73,21 +73,11 @@ describe('auth setup', () => {
       title: 'Saha Personeli', phone: null, region: null, managerRole: 'MANAGER',
     });
     expect(repository.requests[0]!.referenceData).toEqual({
-      customer: { name: 'Demo Dental Klinik', customerType: 'clinic', status: 'active' },
+      customer: { name: 'Örnek Dental Klinik', customerType: 'clinic', status: 'active' },
       contact: { name: 'Dr. Ayşe Yılmaz', title: 'Doktor', isPrimary: true },
-      product: { sku: 'DEMO-001', name: 'Demo İmplant Seti', unit: 'adet' },
-      jobCard: { type: 'PRODUCT_DELIVERY', title: 'Demo ürün teslimi', status: 'NEW', priority: 'normal' },
+      product: { sku: 'SEED-001', name: 'Örnek İmplant Seti', unit: 'adet' },
+      jobCard: { type: 'PRODUCT_DELIVERY', title: 'Örnek ürün teslimi', status: 'NEW', priority: 'normal' },
     });
-  });
-
-  it('creates the development seed without a demo dataset request', async () => {
-    const repository = new MemorySetupRepository();
-
-    await seedDevelopment(repository, {
-      organizationName: 'Demo Org', password: 'Development-1!',
-    }, 'development');
-
-    expect(repository.requests[0]).not.toHaveProperty('demoDataset');
   });
 
   it('does not create a Staff profile for Admin bootstrap', async () => {

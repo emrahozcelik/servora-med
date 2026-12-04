@@ -1,7 +1,7 @@
 import { HISTORY_OUTCOMES } from '../jobs/intervention-history-api';
 import {
-  INTERVENTION_DATA_SCOPES, interventionFilterParams, interventionRangeError,
-  type InterventionDataScope, type InterventionDateRange,
+  interventionFilterParams, interventionRangeError,
+  type InterventionDateRange,
 } from '../jobs/intervention-filters';
 import { JOB_CARD_TYPES, RECOVERY_RISK_LEVELS } from '../jobs/jobs-api';
 import { ApiError, boolean, nullableString, number, object, request, string } from '../services/api';
@@ -10,7 +10,6 @@ export const INTERVENTION_METRICS = ['REASONS', 'DECISIONS', 'ACCEPTANCE', 'REPE
 export type InterventionMetric = (typeof INTERVENTION_METRICS)[number];
 
 export type InterventionReportSelection = InterventionDateRange & {
-  dataScope: InterventionDataScope;
   metric: InterventionMetric | null;
 };
 
@@ -164,7 +163,6 @@ function parseDetail(metric: InterventionMetric, item: Record<string, unknown>) 
 
 export function parseInterventionReport(value: unknown, selection: InterventionReportSelection) {
   const data = object(value);
-  if (data.dataScope !== selection.dataScope) invalid('dataScope');
   const range = object(data.range);
   const fromDate = string(range.fromDate, 'fromDate');
   const toDate = string(range.toDate, 'toDate');
@@ -196,7 +194,7 @@ export type InterventionReportPage = ReturnType<typeof parseInterventionReport>;
 export type InterventionReportRow = ReturnType<typeof parseDetail>;
 
 export function interventionReportSearch(selection: InterventionReportSelection) {
-  const params = interventionFilterParams(selection.dataScope, selection);
+  const params = interventionFilterParams(selection);
   if (selection.metric) params.set('metric', selection.metric);
   return params;
 }

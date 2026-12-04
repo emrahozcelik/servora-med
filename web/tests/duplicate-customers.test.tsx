@@ -9,7 +9,7 @@ import { matchRouteIdentity } from '../src/shell/route-identity';
 it('READ-04, UI-01: distinguishes exhausted empty, continuation, error and read-only loading', () => {
   const render = (props: Partial<Parameters<typeof DuplicateCandidateView>[0]>) => renderToStaticMarkup(<MemoryRouter><DuplicateCandidateView data={null} error={null} busy={false} onReload={() => {}} onFirst={() => {}} onNext={() => {}} {...props} /></MemoryRouter>);
   expect(render({ busy: true })).toContain('Adaylar yükleniyor');
-  const page = { scope: { dataClass: 'BUSINESS', includesInactive: true, anchorCustomerId: null }, asOf: '2026-10-19T10:00:00.000Z', matchingRuleVersion: 'crm-duplicate-v1', coverage: 'COMPLETE_SOURCE', rawPairCount: '0', largestNameGroupSize: 0, largestPhoneGroupSize: 0, items: [], page: { nextCursor: null, exhausted: true, evaluatedPairs: 0, returnedItems: 0 } } as const;
+  const page = { scope: { includesInactive: true, anchorCustomerId: null }, asOf: '2026-10-19T10:00:00.000Z', matchingRuleVersion: 'crm-duplicate-v1', coverage: 'COMPLETE_SOURCE', rawPairCount: '0', largestNameGroupSize: 0, largestPhoneGroupSize: 0, items: [], page: { nextCursor: null, exhausted: true, evaluatedPairs: 0, returnedItems: 0 } } as const;
   expect(render({ data: page })).toContain('Bu kapsamda aday bulunamadı');
   const continuation = render({ data: { ...page, page: { ...page.page, nextCursor: 'cursor', exhausted: false } } });
   expect(continuation).toContain('Taramayı sürdür');

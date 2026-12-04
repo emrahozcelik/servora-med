@@ -25,17 +25,17 @@ type SummaryRow = {
 export const DATA_MANAGEMENT_SUMMARY_SQL = `
 WITH customer_counts AS (
   SELECT
-    COUNT(*) FILTER (WHERE c.data_class = 'BUSINESS') AS customer_total,
-    COUNT(*) FILTER (WHERE c.data_class = 'BUSINESS' AND c.status = 'prospect') AS customer_prospect,
-    COUNT(*) FILTER (WHERE c.data_class = 'BUSINESS' AND c.status = 'active') AS customer_active,
-    COUNT(*) FILTER (WHERE c.data_class = 'BUSINESS' AND c.status = 'inactive') AS customer_inactive
+    COUNT(*) AS customer_total,
+    COUNT(*) FILTER (WHERE c.status = 'prospect') AS customer_prospect,
+    COUNT(*) FILTER (WHERE c.status = 'active') AS customer_active,
+    COUNT(*) FILTER (WHERE c.status = 'inactive') AS customer_inactive
   FROM customers c
   WHERE c.organization_id = $1
 ), contact_counts AS (
   SELECT
-    COUNT(*) FILTER (WHERE customer.data_class = 'BUSINESS') AS contact_total,
-    COUNT(*) FILTER (WHERE customer.data_class = 'BUSINESS' AND contact.is_active = TRUE) AS contact_active,
-    COUNT(*) FILTER (WHERE customer.data_class = 'BUSINESS' AND contact.is_active = FALSE) AS contact_inactive
+    COUNT(*) AS contact_total,
+    COUNT(*) FILTER (WHERE contact.is_active = TRUE) AS contact_active,
+    COUNT(*) FILTER (WHERE contact.is_active = FALSE) AS contact_inactive
   FROM contacts contact
   JOIN customers customer
     ON customer.organization_id = contact.organization_id
@@ -43,16 +43,16 @@ WITH customer_counts AS (
   WHERE contact.organization_id = $1
 ), product_counts AS (
   SELECT
-    COUNT(*) FILTER (WHERE p.data_class = 'BUSINESS') AS product_total,
-    COUNT(*) FILTER (WHERE p.data_class = 'BUSINESS' AND p.is_active = TRUE) AS product_active,
-    COUNT(*) FILTER (WHERE p.data_class = 'BUSINESS' AND p.is_active = FALSE) AS product_inactive
+    COUNT(*) AS product_total,
+    COUNT(*) FILTER (WHERE p.is_active = TRUE) AS product_active,
+    COUNT(*) FILTER (WHERE p.is_active = FALSE) AS product_inactive
   FROM products p
   WHERE p.organization_id = $1
 ), staff_counts AS (
   SELECT
-    COUNT(*) FILTER (WHERE u.data_class = 'BUSINESS' AND u.role = 'STAFF') AS staff_total,
-    COUNT(*) FILTER (WHERE u.data_class = 'BUSINESS' AND u.role = 'STAFF' AND u.is_active = TRUE) AS staff_active,
-    COUNT(*) FILTER (WHERE u.data_class = 'BUSINESS' AND u.role = 'STAFF' AND u.is_active = FALSE) AS staff_inactive
+    COUNT(*) FILTER (WHERE u.role = 'STAFF') AS staff_total,
+    COUNT(*) FILTER (WHERE u.role = 'STAFF' AND u.is_active = TRUE) AS staff_active,
+    COUNT(*) FILTER (WHERE u.role = 'STAFF' AND u.is_active = FALSE) AS staff_inactive
   FROM users u
   WHERE u.organization_id = $1
 )

@@ -10,7 +10,6 @@ import type {
   CreateStaffProfileRecord,
   CreateUserRecord,
   ManagedUserRecord,
-  UserDataClass,
   UserDeletionFacts,
   UserDeletionTarget,
   SafeManagedUser,
@@ -27,10 +26,7 @@ type UserRow = {
   last_login_at: Date | null; created_at: Date; updated_at: Date;
 };
 
-type UserDeletionRow = UserRow & { data_class: UserDataClass };
-
 type UserDeletionFactsRow = {
-  data_class: UserDataClass;
   has_business_history: boolean;
   has_active_responsibilities: boolean;
 };
@@ -145,18 +141,18 @@ class PostgresPeopleTransaction implements PeopleTransaction {
   }
 
   async lockUserForDeletion(organizationId: string, userId: string) {
-    const result = await this.client.query<UserDeletionRow>(
-      `SELECT ${USER_COLUMNS}, data_class
+    const result = await this.client.query<UserRow>(
+      `SELECT ${USER_COLUMNS}
        FROM users WHERE organization_id = $1 AND id = $2 FOR UPDATE`,
       [organizationId, userId],
     );
     const row = result.rows[0];
-    return row ? { ...mapUser(row), dataClass: row.data_class } : null;
+    return row ? mapUser(row) : null;
   }
 
   async inspectUserDeletion(organizationId: string, userId: string) {
     const result = await this.client.query<UserDeletionFactsRow>(
-      `SELECT u.data_class,
+      `SELECT
         (
           EXISTS (
             SELECT 1 FROM job_cards j
@@ -298,10 +294,6 @@ class PostgresPeopleTransaction implements PeopleTransaction {
               AND recurrence.staff_user_id = u.id
               AND recurrence.enabled
           )
-          OR EXISTS (
-            SELECT 1 FROM demo_datasets dataset
-            WHERE dataset.organization_id = u.organization_id AND dataset.created_by = u.id
-          )
         ) AS has_active_responsibilities
        FROM users u
        WHERE u.organization_id = $1 AND u.id = $2`,
@@ -309,7 +301,6 @@ class PostgresPeopleTransaction implements PeopleTransaction {
     );
     const row = result.rows[0];
     return row ? {
-      dataClass: row.data_class,
       hasBusinessHistory: row.has_business_history,
       hasActiveResponsibilities: row.has_active_responsibilities,
     } : null;

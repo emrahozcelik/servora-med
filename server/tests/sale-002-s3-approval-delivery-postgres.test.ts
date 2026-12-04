@@ -123,13 +123,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-002 S3 sale approval deliv
 
       // §5.3 card properties.
       const card = (await f.pool.query<Record<string, unknown>>(
-        `SELECT type, status, data_class, title, description, customer_id, contact_id, assigned_to,
+        `SELECT type, status, title, description, customer_id, contact_id, assigned_to,
                 created_by, priority, due_date, scheduled_at, scheduled_ends_at,
                 source_job_card_id, delivery_source_sale_id, accepted_at
            FROM job_cards WHERE id = $1`, [deliveryId],
       )).rows[0]!;
       expect(card).toMatchObject({
-        type: 'PRODUCT_DELIVERY', status: 'NEW', data_class: 'BUSINESS',
+        type: 'PRODUCT_DELIVERY', status: 'NEW',
         title: 'Telefon siparişi', description: 'Kapıda ödeme yok.',
         customer_id: f.customerId, contact_id: null, assigned_to: f.otherStaff.id,
         created_by: f.manager.id, due_date: null, source_job_card_id: null,
@@ -542,7 +542,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-002 S3 sale approval deliv
       await expect(approve(deliveryBody(f, { deliveryNote: 'x' })))
         .rejects.toMatchObject({ details: { fieldErrors: { delivery: expect.any(String) } } });
 
-      // Unknown product, inactive product and a DEMO product are all concealed as 404.
+      // Unknown and inactive products are concealed as 404.
       await expect(approve(deliveryBody(f, {
         items: [{ productId: '7d2f9b1f-6d2e-4d6f-8c1b-2b3c4d5e6f70', quantity: 1 }],
       }))).rejects.toMatchObject({ code: 'PRODUCT_NOT_FOUND', statusCode: 404 });

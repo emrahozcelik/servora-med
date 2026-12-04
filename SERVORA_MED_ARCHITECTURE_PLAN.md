@@ -360,7 +360,7 @@ If the stored version differs, the operation performs no mutation and returns `4
 
 - PostgreSQL migrations are append-only after application.
 - Migrations are grouped by executable slice dependency, not one monolithic initial schema and not one file per table.
-- Development/demo data is loaded by `npm run db:seed:dev`, which refuses production execution.
+- Development seed data is loaded by `npm run db:seed:dev`, which refuses production execution.
 - Production first-admin setup uses a separate bootstrap CLI or environment-controlled one-shot operation.
 - Critical relational and numeric invariants use database constraints where practical.
 - DTO, row type, and schema draft terminology stay aligned.

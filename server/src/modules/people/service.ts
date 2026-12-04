@@ -64,7 +64,7 @@ function requireAdminOrManager(actor: SafeUser) {
 
 function permanentDeleteBlockers(
   actor: SafeUser,
-  target: Pick<UserDeletionTarget, 'id' | 'role' | 'isActive' | 'dataClass'>,
+  target: Pick<UserDeletionTarget, 'id' | 'role' | 'isActive'>,
   facts: UserDeletionFacts,
 ): PermanentDeleteBlocker[] {
   const blockers: PermanentDeleteBlocker[] = [];
@@ -72,7 +72,6 @@ function permanentDeleteBlockers(
   if (target.role === 'ADMIN' && target.isActive && facts.activeAdminCount <= 1) blockers.push('LAST_ADMIN');
   if (facts.hasBusinessHistory) blockers.push('HAS_BUSINESS_HISTORY');
   if (facts.hasActiveResponsibilities) blockers.push('HAS_ACTIVE_RESPONSIBILITIES');
-  if (facts.dataClass === 'DEMO') blockers.push('DEMO_USER');
   return blockers;
 }
 
@@ -81,8 +80,7 @@ function withPermanentDeleteEligibility(
   actor: SafeUser,
   facts: UserDeletionFacts,
 ): ManagedUserDetails {
-  const target = { ...user, dataClass: facts.dataClass };
-  const blockers = permanentDeleteBlockers(actor, target, facts);
+  const blockers = permanentDeleteBlockers(actor, user, facts);
   return {
     ...user,
     canPermanentlyDelete: blockers.length === 0,
@@ -302,9 +300,6 @@ export class PeopleService {
       if (blockers.includes('SELF')) {
         throw new AppError('SELF_DELETE_FORBIDDEN', 409, 'Kendi hesabınızı kalıcı olarak silemezsiniz.', { blockers });
       }
-      if (blockers.includes('DEMO_USER')) {
-        throw new AppError('DEMO_USER_DELETE_FORBIDDEN', 409, 'Eski demo verisi olarak işaretli kullanıcılar kalıcı olarak silinemez.', { blockers });
-      }
       if (blockers.includes('LAST_ADMIN')) {
         throw new AppError('LAST_ACTIVE_ADMIN_REQUIRED', 409, 'En az bir aktif sistem yöneticisi bulunmalıdır.', { blockers });
       }
@@ -334,7 +329,6 @@ export class PeopleService {
           role: target.role,
           isActive: target.isActive,
           version: target.version,
-          dataClass: target.dataClass,
         },
         newValue: null,
         metadata: { deletionMode: 'PERMANENT' },

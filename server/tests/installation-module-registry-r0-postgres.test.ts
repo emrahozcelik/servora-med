@@ -63,6 +63,7 @@ const MIGRATION_076 = '076_assignment_offer_suggested_solution';
 const MIGRATION_077 = '077_change_request_acknowledged_only';
 const MIGRATION_078 = '078_sale_delivery_attempt_foundation';
 const MIGRATION_079 = '079_sale_delivery_attempts_writer';
+const MIGRATION_080 = '080_demo_data_retirement';
 
 const ORIGIN = 'http://127.0.0.1:5173';
 const OPERATOR_COOKIE = 'servora_operator_session';
@@ -423,7 +424,7 @@ describe.skipIf(!databaseUrl)('R0-1 migration 075 widens the registry constraint
     const head = (await pool.query<{ version: string }>(
       `SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1`,
     )).rows[0]!.version;
-    expect(head).toBe(MIGRATION_079);
+    expect(head).toBe(MIGRATION_080);
 
     const constraints = (await pool.query<{ conname: string }>(
       `SELECT conname FROM pg_constraint
@@ -592,10 +593,10 @@ describe.skipIf(!databaseUrl)('R0-1 migration 075 widens the registry constraint
       const upgrade = await runMigrations({
         migrationsDirectory: MIGRATIONS_DIRECTORY, store, logger: silentLogger,
       });
-      expect(upgrade.appliedVersions).toEqual([MIGRATION_075, MIGRATION_076, MIGRATION_077, MIGRATION_078, MIGRATION_079]);
+      expect(upgrade.appliedVersions).toEqual([MIGRATION_075, MIGRATION_076, MIGRATION_077, MIGRATION_078, MIGRATION_079, MIGRATION_080]);
       expect((await upgradePool.query<{ version: string }>(
         `SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1`,
-      )).rows[0]!.version).toBe(MIGRATION_079);
+      )).rows[0]!.version).toBe(MIGRATION_080);
 
       // No DML: the existing row and audit event are untouched.
       const overview = (await upgradePool.query(

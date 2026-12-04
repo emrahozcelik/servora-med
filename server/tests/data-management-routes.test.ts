@@ -93,7 +93,7 @@ describe('Data Management summary HTTP route', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]?.values).toEqual(['org-a']);
     expect(calls[0]?.text).toMatch(/WITH customer_counts AS/);
-    expect(calls[0]?.text).toMatch(/data_class\s*=\s*'BUSINESS'/);
+    expect(calls[0]?.text).not.toMatch(/data_class/);
     expect(calls[0]?.text).toMatch(/contacts[\s\S]*JOIN customers/);
     expect(calls[0]?.text).not.toMatch(/\b(INSERT|UPDATE|DELETE|TRUNCATE)\b/i);
   });
