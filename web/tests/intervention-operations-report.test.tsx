@@ -92,6 +92,45 @@ describe('JOB-018 report', () => {
     expect(host.querySelector(`a[href="/jobs/${reportJobId(3)}"]`)).not.toBeNull();
     expect(host.textContent).toContain('3 kaydın 1 tanesi gösteriliyor.');
   });
+
+  it('treats a previous-process cursor 400 exactly like the 409 restart', async () => {
+    let resolve!: (next: ReturnType<typeof page>) => void;
+    const fresh = new Promise<ReturnType<typeof page>>(complete => { resolve = complete; });
+    getReport.mockResolvedValueOnce(page('first'))
+      .mockRejectedValueOnce(new ApiError(400, 'VALIDATION_ERROR', 'cursor geçersizdir.', false, {
+        fieldErrors: { cursor: 'cursor geçersizdir.' },
+      }))
+      .mockReturnValueOnce(fresh);
+    await open('metric=REPEAT');
+    expect(getReport).toHaveBeenNthCalledWith(1, { metric: 'REPEAT' }, null, expect.any(AbortSignal));
+    await more();
+    expect(getReport).toHaveBeenNthCalledWith(2, selection, 'repeat-cursor', expect.any(AbortSignal));
+    expect(host.querySelector('.intervention-report-detail-list')).toBeNull();
+    expect(host.querySelector('.intervention-report-period')).toBeNull();
+    expect(host.textContent).not.toContain('Canlı durum');
+    expect(host.textContent).toContain('İlk sayfa yeniden yükleniyor');
+    expect(getReport).toHaveBeenNthCalledWith(3, selection, null, expect.any(AbortSignal));
+    await act(async () => resolve(page('fresh')));
+    expect(host.querySelector(`a[href="/jobs/${reportJobId(1)}"]`)).toBeNull();
+    expect(host.querySelector(`a[href="/jobs/${reportJobId(3)}"]`)).not.toBeNull();
+    expect(host.textContent).toContain('3 kaydın 1 tanesi gösteriliyor.');
+  });
+
+  it('keeps the report and offers a retry for a non-cursor 400 on continuation', async () => {
+    getReport.mockResolvedValueOnce(page('first'))
+      .mockRejectedValueOnce(new ApiError(400, 'VALIDATION_ERROR', 'limit geçersizdir.', false, {
+        fieldErrors: { limit: 'limit geçersizdir.' },
+      }));
+    await open('metric=REPEAT');
+    await more();
+    expect(getReport).toHaveBeenCalledTimes(2);
+    expect(host.querySelector(`a[href="/jobs/${reportJobId(1)}"]`)).not.toBeNull();
+    expect(host.textContent).toContain('Sonraki sayfa yüklenemedi. Yeniden deneyin.');
+    expect(host.textContent).not.toContain('İlk sayfa yeniden yükleniyor');
+    const retry = [...host.querySelectorAll('button')].find(element => element.textContent === 'Tekrar dene');
+    expect(retry).toBeDefined();
+  });
+
   async function refresh() {
     const button = [...host.querySelectorAll('button')].find(element => element.textContent === 'Raporu yenile');
     expect(button).toBeDefined();

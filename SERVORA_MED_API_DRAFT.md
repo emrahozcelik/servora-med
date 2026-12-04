@@ -2045,9 +2045,12 @@ ID. Free-text reasons remain in the authorized detail endpoint. `proposal`
 and unverified schedule or age fields may be null.
 
 Continuation uses the first page's `evaluatedAt`. Intervention cursors are
-version 2 (`DECISIONS.md` DATA-001 B-D3); a version 1 cursor from before the
-demo retirement is rejected with `409 CURSOR_RESTART_REQUIRED` and is never
-reinterpreted. A valid cursor expires 15 minutes after that instant with
+version 2 and never reinterpreted. A cursor minted before the slice B release
+fails the per-process signature check and returns `400 VALIDATION_ERROR` with a
+`cursor` field error; a version 1 payload signed by the current process would
+return `409 CURSOR_RESTART_REQUIRED`. Clients restart from the first page on
+either answer (`DECISIONS.md` DATA-001 B-D3). A valid cursor expires 15 minutes
+after that instant with
 `409 CURSOR_RESTART_REQUIRED`. Invalid or mismatched cursors receive
 `400 VALIDATION_ERROR`, including a cursor
 signed by a previous server process after restart. In either case request
@@ -2071,7 +2074,11 @@ customer summary, historical actor and offer-assignee identity summaries, and
 linked-job availability. Context is resolved after the page limit in the same
 snapshot. JOB-018 `dataScope` is retired (`DECISIONS.md` DATA-001 B-D2): the key
 is rejected with `400 VALIDATION_ERROR` and the read covers one data universe.
-Cursors are version 2; a version 1 cursor returns `409 CURSOR_RESTART_REQUIRED`.
+Cursors are version 2. A cursor minted before the slice B release fails the
+per-process signature check and returns `400 VALIDATION_ERROR` with a `cursor`
+field error; a version 1 payload signed by the current process would return `409
+CURSOR_RESTART_REQUIRED`. Clients restart from the first page on either answer
+(`DECISIONS.md` DATA-001 B-D3).
 
 ### RESCUE-005/C3 intervention tracking
 
@@ -2080,8 +2087,11 @@ ADMIN/MANAGER endpoint scoped to the authenticated organization. STAFF
 receives 403. Every response has `Cache-Control: private, no-store`. The
 endpoint accepts scalar `limit` (1–100, default 25) and `cursor`. The retired
 JOB-018 `dataScope` key is rejected with `400 VALIDATION_ERROR`
-(`DECISIONS.md` DATA-001 B-D2). Cursors are version 2; a version 1 cursor
-returns `409 CURSOR_RESTART_REQUIRED`.
+(`DECISIONS.md` DATA-001 B-D2). Cursors are version 2. A cursor minted before
+the slice B release fails the per-process signature check and returns `400
+VALIDATION_ERROR` with a `cursor` field error; a version 1 payload signed by the
+current process would return `409 CURSOR_RESTART_REQUIRED`. Clients restart from
+the first page on either answer (`DECISIONS.md` DATA-001 B-D3).
 
 The response is `{ evaluatedAt, totalJobs, items, nextCursor, nextRefreshAt }`.
 Each item includes the job ID, type, title, priority, current customer and
@@ -2136,9 +2146,12 @@ offer case.
 contains no employee names, private text or raw audit rows. Summary, detail
 total and page use a single PostgreSQL read snapshot. The version 2 cursor keeps
 the evaluation instant, tenant, metric, local date bounds and a
-fingerprint of the summary and full selected detail cohort. A version 1 cursor
-from before the demo retirement returns `409 CURSOR_RESTART_REQUIRED`
-(`DECISIONS.md` DATA-001 B-D3). A continuation
+fingerprint of the summary and full selected detail cohort. A cursor minted
+before the slice B release fails the per-process signature check and returns
+`400 VALIDATION_ERROR` with a `cursor` field error; a version 1 payload signed
+by the current process would return `409 CURSOR_RESTART_REQUIRED`. Clients
+restart from the first page on either answer (`DECISIONS.md` DATA-001 B-D3). A
+continuation
 returns `409 CURSOR_RESTART_REQUIRED` after 15 minutes, when resolved calendar
 bounds change or when the report fingerprint changes. For example, an
 acceptance followed by a release between pages may invalidate the cursor.

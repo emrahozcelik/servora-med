@@ -4639,8 +4639,16 @@ Owner-approved technical decisions for the schema and consumer slice:
   are rejected with the ordinary `400 VALIDATION_ERROR`. No alias: `ALL` is not
   silently accepted either.
 - **B-D3 Cursors.** Intervention cursors drop the scope element and move to
-  `CURSOR_VERSION = 2`. A version 1 cursor is rejected through the existing
-  `409 CURSOR_RESTART_REQUIRED` path; it is never reinterpreted.
+  `CURSOR_VERSION = 2`. A cursor is never reinterpreted. Each process signs
+  cursors with its own random key, so across the slice B release a cursor
+  minted by the previous process fails the signature check first and answers
+  `400 VALIDATION_ERROR` with a `cursor` field error; the signature is never
+  relaxed. Only a version 1 payload signed by the current process would reach
+  the `409 CURSOR_RESTART_REQUIRED` version gate. The queue, history, tracking
+  and report web reads treat both answers alike: the list snapshot is stale and
+  the user restarts from the first page (the report reloads it automatically).
+  Evidence: `server/tests/intervention-cursor-release-boundary.test.ts` (old and
+  new process keys) and the web hook tests.
 - **B-D4 CRM duplicate scope.** `scope.dataClass` is removed from the duplicate
   candidate response; server, web parser and contract change together.
 - **B-D5 Migration.** `080_demo_data_retirement` locks the affected tables,

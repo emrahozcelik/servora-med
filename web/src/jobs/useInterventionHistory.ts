@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useRealtimeInvalidationWithReason } from '../realtime/RealtimeProvider';
 import { ApiError } from '../services/api';
+import { cursorRejected } from './cursor-rejected';
 import { getInterventionHistory, historyKey, type HistoryPage, type HistorySelection } from './intervention-history-api';
 
 type HistoryState = {
@@ -14,12 +15,6 @@ type HistoryState = {
 };
 
 const initial: HistoryState = { page: null, phase: 'loading', appending: false, refreshing: true, issue: null, paginationIssue: false };
-
-function cursorRejected(error: ApiError) {
-  const fields = error.details?.fieldErrors;
-  return error.code === 'CURSOR_RESTART_REQUIRED'
-    || (error.code === 'VALIDATION_ERROR' && fields != null && typeof fields === 'object' && 'cursor' in fields);
-}
 
 export function useInterventionHistory(selection: HistorySelection) {
   const [state, setState] = useState(initial);

@@ -70,8 +70,11 @@ can read their organization. STAFF receives 403. Requests accept filter ALL,
 ASSIGNMENT_OFFER or CHANGE_REQUEST, limit 1–100 (default 25), cursor, and paired
 fromDate/toDate in YYYY-MM-DD. The retired JOB-018 `dataScope` key is rejected
 with `400 VALIDATION_ERROR`; the read covers one data universe
-(`DECISIONS.md` DATA-001 B-D2). Cursors are version 2; a version 1 cursor
-returns `409 CURSOR_RESTART_REQUIRED` (`DECISIONS.md` DATA-001 B-D3).
+(`DECISIONS.md` DATA-001 B-D2). Cursors are version 2. A cursor minted before
+the slice B release fails the per-process signature check and returns `400
+VALIDATION_ERROR` with a `cursor` field error; a version 1 payload signed by the
+current process would return `409 CURSOR_RESTART_REQUIRED`. Clients restart from
+the first page on either answer (`DECISIONS.md` DATA-001 B-D3).
 The selected local dates are inclusive, with a
 seven-day default through today and a 31-day maximum. Explicit dates are
 bounded to 0001-01-02 through 9999-12-30 so the UTC bounds keep four-digit years. The UTC interval starts

@@ -27,9 +27,12 @@ Queue rank only: CRITICAL, HIGH, WATCH, UNKNOWN, NORMAL and NOT_APPLICABLE tied.
 The active, history and tracking reads cover one operational data universe.
 The JOB-018 `dataScope` selection is retired (`DECISIONS.md` DATA-001 B-D2):
 the key is no longer accepted and returns `400 VALIDATION_ERROR`. Cursors drop
-the scope element and are version 2; a version 1 cursor is rejected through the
-existing `409 CURSOR_RESTART_REQUIRED` path and is never reinterpreted
-(`DECISIONS.md` DATA-001 B-D3).
+the scope element and are version 2; they are never reinterpreted. A cursor
+minted before the slice B release fails the per-process signature check and
+returns `400 VALIDATION_ERROR` with a `cursor` field error; a version 1 payload
+signed by the current process would return `409 CURSOR_RESTART_REQUIRED`.
+Clients restart from the first page on either answer (`DECISIONS.md` DATA-001
+B-D3).
 
 005/A adds the read-only [JOB-016 API](../../SERVORA_MED_API_DRAFT.md#job-016-active-intervention-queue) at `GET /api/job-cards/interventions`. Its static route precedes job detail. Every request checks management access and scopes queries to the authenticated organization. The bounded page includes source cases, the actual planned interval, any current-assignee proposal and canonical recovery risk. Counts cover the full active queue and filter counts can overlap. A single repository read supplies rows, counts and refresh time. Free-text reasons remain in job detail. Existing needs-action, change-requests/open and OVR list endpoints keep their order.
 

@@ -196,7 +196,25 @@ describe('useInterventionQueue', () => {
     expect(mock.getPage).toHaveBeenCalledTimes(2);
     act(() => current.refresh());
     await flush();
+    expect(mock.getPage.mock.calls.map(call => call[1])).toEqual([undefined, 'cursor', undefined]);
     expect(current.page?.items.map(item => item.jobCardId)).toEqual(['fresh']);
+    expect(current.phase).toBe('ready');
+  });
+
+  it('shows a non-cursor 400 as an ordinary pagination error and keeps the page', async () => {
+    mock.getPage.mockResolvedValueOnce(page(['visible'], 'cursor'))
+      .mockRejectedValueOnce(new ApiError(400, 'VALIDATION_ERROR', 'limit geçersizdir.', false, {
+        fieldErrors: { limit: 'limit geçersizdir.' },
+      }));
+    await act(async () => { root.render(<Probe filter="ALL" />); await Promise.resolve(); });
+    act(() => current.loadMore());
+    await flush();
+    expect(mock.getPage).toHaveBeenCalledTimes(2);
+    expect(current.phase).toBe('ready');
+    expect(current.page?.items.map(item => item.jobCardId)).toEqual(['visible']);
+    expect(current.issue).toBe('limit geçersizdir.');
+    expect(current.paginationIssue).toBe(true);
+    expect(current.appending).toBe(false);
   });
 
   it('automatically reads once at the first-page boundary using evaluatedAt-relative time', async () => {
