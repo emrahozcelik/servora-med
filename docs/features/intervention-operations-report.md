@@ -208,7 +208,7 @@ with JOB-015 and is never recomputed backwards.
 | 006/0 | This contract, the JOB-018 draft, metric definitions, cohorts and denominators | Owner acceptance (this PR) |
 | 006/A | Read-only PostgreSQL report query, shared C1/C2 validation, API, JOB-016 queue, C1 and C3 reads | PostgreSQL acceptance (§8), `EXPLAIN (ANALYZE, BUFFERS)` on a dense 31-day dataset, independent review, normal hosted CI; JOB-018 into DECISIONS.md |
 | 006/B | [UI handoff](../backlog/2026-12-02-rescue-006/006b-ui-handoff.md), report in Reports, filters and job links | Seven AppShell modes, UI-007 and the Connected Workflows gate, independent visual review |
-| 006/C | Performance follow-up, the deferred C3 performance rerun reported separately, closeout | Measurements and closure record |
+| 006/C | Performance follow-up, the deferred C3 performance rerun reported separately, closeout | [Measurements](../evidence/rescue-006c-performance/README.md) and [closure record](../backlog/2026-12-02-rescue-006/006c-closeout.md) |
 
 ## 8. Acceptance
 
