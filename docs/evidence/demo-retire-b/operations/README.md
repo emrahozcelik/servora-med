@@ -104,9 +104,11 @@ demo_data=2
 - **Şifreli üretim yedek formatı**: üretimdeki `age` ile şifreleme, manifest,
   sha256 sidecar, R2/offsite kopya ve saklama politikası burada çalıştırılmadı.
   Bu prova yalnızca düz `pg_dump -Fc` + `pg_restore` yolunu kullanır.
-- **Lima R4 host testi**: bu makinede VM bulunmadığı için gerçek ayrı host
-  üzerinde systemd/servis kimliği (service UID) ve `run_release_node`
-  izolasyonu test edilmedi.
+- **Lima R4 host testi**: bu provada değil, geçici bir Lima guest'te ayrıca
+  koşturuldu: [r4-host](r4-host/README.md). Kurulu guard'ın `--hold`
+  protokolü iki şema tarafında da doğrulandı; main guard'ın 080 sonrasında
+  fail-closed durduğu ve host kurulumunun yayın ön koşulu olduğu orada.
+  systemd/servis kimliği ve `run_release_node` izolasyonu yine kapsam dışı.
 - **Gerçek systemd deploy**: `deploy-production-host.sh` çalıştırılmadı; release
   staging, sudo kimlik ayrımı, systemd unit'leri ve Caddy ACL'leri kapsam dışı.
   `migration-state.mjs` yine de deployment host ile aynı argv (release dizini
