@@ -23,8 +23,14 @@ path. The V1 marker binds the exact 078 ledger. The V2 marker binds the exact
 079 ledger and the SALE-003.1C partial index. A mismatched head or unknown
 marker fails closed. Both contracts verify runtime and role membership, object
 ownership, effective grants, the approved pgcrypto routines, and the absence
-of unexpected schemas, routines, triggers and column grants. Later history
-tables or guard functions require a reviewed policy revision.
+of unexpected schemas, routines, triggers and column grants. The only role
+membership edge touching the three platform roles is the migrator's direct
+SET membership in the owner role, with INHERIT and ADMIN disabled. Any other
+incoming or outgoing edge is rejected. This also cuts off transitive paths.
+Trusted administrative or superuser capabilities are outside that contract.
+The 078 and 079 unique delivery index checks include the exact key order and
+predicate. Later history tables or guard functions require a reviewed policy
+revision.
 
 ## Provisioning and verification
 
@@ -112,13 +118,27 @@ cluster identity before creation. It binds the new database OID and an
 invocation marker, and verifies them in the same session as archive loading,
 validation, operator reset and ACL finalization. Loading uses PostgreSQL 17
 `pg_restore` and `psql` with a private temporary SQL file and one checked
-transaction. The target is initially fenced from PUBLIC access. A marked
-target rejected after creation is retained for operator reconciliation.
-PostgreSQL name-based DROP cannot atomically compare the database OID.
-Use a dedicated restore loader role and resolve its failed target before
-using it for another marked restore. After sealing, the protected evidence
-file can record readiness when the loader loses journal access. The control
-database and source database receive no ownership transition.
+transaction. The target is initially fenced from PUBLIC access. Before
+opening the target to the loader, BR7 checks the platform role contract
+and verifies that the loader and access administrator use separate logins
+outside that contract.
+
+Sealing a marked target withholds CONNECT and grants on its application
+objects from the platform logins. `READY_FOR_CUTOVER` records validation with
+`runtimeAccess: FENCED`. It grants no traffic access. A marked disaster
+recovery writes a protected readiness file, and a rehearsal journals in its
+separate control database. Failed, cancelled and uncertain marked targets
+retain the fence and require operator reconciliation. Direct role
+configuration refuses a marked target. Releasing the fence requires a
+separately approved cutover mechanism.
+
+Marked targets are retained without an automatic DROP. For an unmarked legacy
+target, cleanup verifies the cluster, OID and invocation before the
+name-based DROP. PostgreSQL cannot make that identity check and DROP atomic.
+Do not recreate or reassign the same legacy target name while its invocation
+or cleanup remains active. Use a dedicated restore loader and resolve any
+retained target before reusing it. The control database and source database
+receive no ownership transition.
 
 On failure, inspect both the exact migration ledger and effective ACL under a
 fresh connection. A zero migration delta does not demonstrate that a role
@@ -149,7 +169,8 @@ permissions, legacy 078 ownership transfer, blocked cross-database scope,
 transaction rollback on ACL failure, both local backup producers under the
 restricted runtime login and real BR7 sealing using a PostgreSQL custom-format
 backup. It also covers unmarked and V1-marked 078 restore, the 078 to 079
-transition, ACL drift and physical target replacement. GitHub Actions runs
+transition, privilege and index drift, physical target replacement,
+and journal, evidence, cancellation and connection failures after sealing. GitHub Actions runs
 this suite as a required server check using two disposable clusters. The
 host command contract can be checked separately
 with `node --test ops/tests/platform-db-access-deploy.test.mjs` from the repo

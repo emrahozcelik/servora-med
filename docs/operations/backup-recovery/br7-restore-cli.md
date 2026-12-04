@@ -131,10 +131,12 @@ ENCRYPT, UPLOAD, REMOTE_VERIFY or SUCCESS.
 ## Evidence and acceptance
 
 Normal mode persists `RUNNING` then `READY_FOR_CUTOVER`/`FAILED`/`CANCELLED`
-through the existing `restore_runs` schema. In true DR, the source metadata
-database may be gone; a separate READY row is inserted into the restored
-target when possible, otherwise a 0600 evidence JSON is emitted under
-`RESTORE_EVIDENCE_DIR`.
+through the existing `restore_runs` schema. In true DR, an unmarked legacy
+target can record its READY row locally. If the legacy journal is unavailable,
+BR7 writes a 0600 evidence JSON under `RESTORE_EVIDENCE_DIR`. A marked target
+always uses this evidence file for DR and reports `runtimeAccess: FENCED`.
+Runtime and migration access require separate cutover approval even after
+READY. BR7 retains failed marked targets with the fence in place.
 
 The deterministic acceptance harness uses disposable PostgreSQL, official age,
 and an injected R2-semantic transport. The authoritative real Cloudflare R2

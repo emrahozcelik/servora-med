@@ -3,7 +3,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Pool, type PoolClient } from 'pg';
-import { configurePlatformAccess, type PlatformRoles } from '../../../db/platform-access.js';
+import {
+  configurePlatformAccess, FENCED_RESTORE_INVOCATION_PREFIX, verifyPlatformRoleContract, type PlatformRoles,
+} from '../../../db/platform-access.js';
 import type { MigrationCatalog } from '../../../db/migration-catalog.js';
 import { assertExactRecoveryHistory, assertExactRecoveryVersions } from '../../../db/recovery-catalog.js';
 
@@ -183,7 +185,7 @@ async function loadBoundArchive(input: {
     await runBinary(input.pgRestoreBin, ['--no-owner', '--no-acl', '--file', sql, input.dumpPath],
       { timeoutMs: 6 * 60 * 60 * 1_000, signal: input.signal });
     const { identity, database, invocation } = input.binding;
-    if (!/^[0-9]{1,20}:[0-9]{1,10}$/.test(identity) || !/^servora-br7:[a-f0-9-]{36}$/.test(invocation)
+    if (!/^[0-9]{1,20}:[0-9]{1,10}$/.test(identity) || !/^servora-br7(?:-fenced)?:[a-f0-9-]{36}$/.test(invocation)
       || !validateTargetDatabaseName(database)) throw new Error('invalid restore binding');
     // psql executes the assertion and restore SQL on the same backend and in
     // one transaction. An external connection cannot skip the identity check.
@@ -293,7 +295,7 @@ export async function restoreDumpIntoNewDatabase(input: {
   productionDatabaseUrl?: string | null;
   pgRestoreBin?: string;
   keepFailedTarget?: boolean;
-  restrictTargetAccess?: boolean;
+  platformRoles?: PlatformRoles;
   accessAdminDatabaseUrl?: string;
   invocationId?: string;
   signal?: AbortSignal;
@@ -308,6 +310,10 @@ export async function restoreDumpIntoNewDatabase(input: {
     const creator = await pool.connect();
     creator.on('error', () => undefined);
     try {
+      if (input.platformRoles) {
+        assertPlatformRestoreAdmin(input.adminDatabaseUrl, input.accessAdminDatabaseUrl, input.platformRoles);
+        await verifyPlatformRoleContract(creator, input.platformRoles);
+      }
       if (input.accessAdminDatabaseUrl) {
         await assertRestoreClusters(creator, input.accessAdminDatabaseUrl);
       }
@@ -322,15 +328,16 @@ export async function restoreDumpIntoNewDatabase(input: {
         signal: input.signal,
       });
       const database = quoteIdentifier(input.targetDatabase);
-      const invocation = `servora-br7:${input.invocationId ?? randomUUID()}`;
-      if (!/^servora-br7:[a-f0-9-]{36}$/.test(invocation)) throw new RestorePostgresError('invalid restore invocation');
+      const prefix = input.platformRoles ? FENCED_RESTORE_INVOCATION_PREFIX : 'servora-br7:';
+      const invocation = prefix + (input.invocationId ?? randomUUID());
+      if (!/^servora-br7(?:-fenced)?:[a-f0-9-]{36}$/.test(invocation)) throw new RestorePostgresError('invalid restore invocation');
       await creator.query(`CREATE DATABASE ${database} ALLOW_CONNECTIONS false`);
       const created = await readTargetBinding(creator, input.targetDatabase);
       if (!created?.identity) throw new RestorePostgresError('restore target creation identity unavailable');
       await creator.query(`COMMENT ON DATABASE ${database} IS '${invocation}'`);
       binding = { database: input.targetDatabase, identity: created.identity, invocation,
-        retainedOnFailure: input.restrictTargetAccess === true };
-      if (input.restrictTargetAccess) await creator.query(`REVOKE ALL ON DATABASE ${database} FROM PUBLIC`);
+        retainedOnFailure: input.platformRoles !== undefined };
+      if (input.platformRoles) await creator.query(`REVOKE ALL ON DATABASE ${database} FROM PUBLIC`);
       await creator.query(`ALTER DATABASE ${database} ALLOW_CONNECTIONS true`);
       try {
         await loadBoundArchive({ pgRestoreBin, dumpPath: input.dumpPath, databaseUrl: targetUrl, binding, signal: input.signal });
@@ -364,7 +371,7 @@ async function assertRestoreClusters(creator: CatalogClient, accessAdminDatabase
 
 /** Only called for a new target owned by this restore invocation, after the
  * ledger/domain checks and operator reset. Legacy releases keep their ACL path. */
-export function assertPlatformRestoreAdmin(restoreUrl: string, accessAdminUrl?: string) {
+export function assertPlatformRestoreAdmin(restoreUrl: string, accessAdminUrl: string | undefined, roles: PlatformRoles) {
   try {
     const loader = new URL(restoreUrl);
     const admin = new URL(accessAdminUrl ?? '');
@@ -374,7 +381,9 @@ export function assertPlatformRestoreAdmin(restoreUrl: string, accessAdminUrl?: 
       if (!['postgres:', 'postgresql:'].includes(url.protocol) || !url.hostname || !url.username
         || [...url.searchParams.keys()].some((key) => !['sslmode', 'sslrootcert', 'sslcert', 'sslkey'].includes(key))) throw new Error();
     }
-    if (endpointKey(restoreUrl) !== endpointKey(accessAdminUrl!) || decodeURIComponent(loader.username) === decodeURIComponent(admin.username)) throw new Error();
+    const logins = [loader, admin].map((url) => decodeURIComponent(url.username));
+    if (endpointKey(restoreUrl) !== endpointKey(accessAdminUrl!) || logins[0] === logins[1]
+      || logins.some((login) => Object.values(roles).includes(login))) throw new Error();
   } catch {
     throw new RestorePostgresError('separate platform access admin on the restore endpoint is required', 'RESTORE_INTEGRITY_FAILED');
   }
@@ -383,13 +392,13 @@ export function assertPlatformRestoreAdmin(restoreUrl: string, accessAdminUrl?: 
 export async function sealRestoredPlatformAccess(
   target: NewTargetRestoreResult, accessAdminUrl: string, roles: PlatformRoles, catalog: MigrationCatalog,
 ) {
-  assertPlatformRestoreAdmin(target.targetDatabaseUrl, accessAdminUrl);
+  assertPlatformRestoreAdmin(target.targetDatabaseUrl, accessAdminUrl, roles);
   try {
     await withBoundRestoreTarget(targetDatabaseUrl(accessAdminUrl, target.targetDatabase), target.binding, async (client) => {
       await configurePlatformAccess(client, {
         database: target.targetDatabase,
         previousOwner: decodeURIComponent(new URL(target.targetDatabaseUrl).username),
-        roles, expectedIdentity: target.binding.identity,
+        roles, expectedIdentity: target.binding.identity, expectedRestoreInvocation: target.binding.invocation,
         expectedVersions: catalog.entries.map(({ version }) => version),
       });
     });

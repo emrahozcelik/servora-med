@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { execFile, execFileSync } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +17,7 @@ import { assertLegacyPlatformRollback, configurePlatformAccess, PLATFORM_ACCESS_
 import { LocalBackupEngine } from '../src/modules/backup/engine.js';
 import { PostgresBackupRepository } from '../src/modules/backup/repository.js';
 import { BackupService } from '../src/modules/backup/service.js';
+import * as restorePostgres from '../src/modules/backup/restore/postgres.js';
 import { cleanFailedRestoreTarget, restoreDumpIntoNewDatabase, withBoundRestoreTarget } from '../src/modules/backup/restore/postgres.js';
 import { RestoreService } from '../src/modules/backup/restore/service.js';
 import { createRecoveryReleaseFixture } from './helpers/recovery-release-fixture.js';
@@ -31,6 +32,8 @@ const migrations = fileURLToPath(new URL('../src/db/migrations/', import.meta.ur
 const dist = fileURLToPath(new URL('../dist/db/', import.meta.url));
 const suffix = randomUUID().replaceAll('-', '').slice(0, 9);
 const roles = { owner: `plat_owner_${suffix}`, migrator: `plat_migrator_${suffix}`, runtime: `plat_runtime_${suffix}` };
+const outsider = `plat_outsider_${suffix}`;
+const intermediate = `plat_intermediate_${suffix}`;
 const restoreRole = `plat_restore_${suffix}`;
 const password = randomBytes(24).toString('hex');
 const clean = `servora_med_test_platform_${suffix}`;
@@ -40,6 +43,10 @@ const restored = `plat_restored_${suffix}`;
 const rejected = `plat_rejected_${suffix}`;
 const oldRestored = `plat_old_restore_${suffix}`;
 const markedOldRestored = `plat_marked_old_${suffix}`;
+const evidenceFailure = `plat_evidence_${suffix}`;
+const journalFailure = `plat_journal_${suffix}`;
+const cancelledTarget = `plat_cancelled_${suffix}`;
+const connectionLoss = `plat_connection_${suffix}`;
 const physical = `plat_physical_${suffix}`;
 const absent = `plat_absent_${suffix}`;
 const interrupted = `plat_interrupted_${suffix}`;
@@ -66,6 +73,7 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
   let peer: Client;
   let identity: string;
   let prefixDirectory: string;
+  let markedArchive: string;
   let expectedVersions: string[];
   const roleEnv = {
     DB_SCHEMA_OWNER_ROLE: roles.owner, DB_MIGRATION_ROLE: roles.migrator, DB_RUNTIME_ROLE: roles.runtime,
@@ -102,10 +110,10 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
   afterAll(async () => {
     if (cluster) {
       try {
-        for (const database of [clean, legacy, sibling, restored, rejected, interrupted, oldRestored, markedOldRestored, physical, absent]) {
+        for (const database of [clean, legacy, sibling, restored, rejected, interrupted, oldRestored, markedOldRestored, physical, absent, evidenceFailure, journalFailure, cancelledTarget, connectionLoss]) {
           await cluster.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
         }
-        await cluster.query(`DROP ROLE IF EXISTS ${restoreRole}, ${roles.runtime}, ${roles.migrator}, ${roles.owner}`);
+        await cluster.query(`DROP ROLE IF EXISTS ${outsider}, ${intermediate}, ${restoreRole}, ${roles.runtime}, ${roles.migrator}, ${roles.owner}`);
       } finally {
         await cluster.end();
       }
@@ -228,6 +236,62 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
       await expect(client.query('SELECT public.digest($1, $2) AS digest', ['fixture', 'sha256'])).resolves.toBeDefined();
       await expect(client.query('SELECT public.fixture_probe()')).rejects.toMatchObject({ code: '42883' });
     });
+  }, 60_000);
+
+  it('rejects incoming direct and transitive role memberships, including ADMIN-only', async () => {
+    const login = await cluster.query<{ ddl: string }>(
+      "SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', $1::text, $2::text) AS ddl", [outsider, password],
+    );
+    await cluster.query(login.rows[0]!.ddl);
+    await cluster.query(`CREATE ROLE ${intermediate} NOLOGIN`);
+    await cluster.query(`GRANT ${intermediate} TO ${outsider} WITH INHERIT TRUE, SET TRUE, ADMIN FALSE`);
+    const cases = [
+      [roles.owner, outsider, 'SET TRUE, INHERIT FALSE, ADMIN FALSE', 'SET'],
+      [roles.migrator, intermediate, 'SET TRUE, INHERIT TRUE, ADMIN FALSE', 'SET'],
+      [roles.runtime, intermediate, 'SET FALSE, INHERIT TRUE, ADMIN FALSE', 'USAGE'],
+      [roles.owner, outsider, 'SET FALSE, INHERIT FALSE, ADMIN TRUE', 'MEMBER'],
+    ];
+    for (const [role, member, options, privilege] of cases) {
+      await cluster.query(`GRANT ${role} TO ${member} WITH ${options}`);
+      try {
+        await onDatabase('postgres', outsider, async (client) => {
+          await expect(client.query('SELECT pg_has_role(current_user,$1,$2) AS can_access', [role, privilege]))
+            .resolves.toMatchObject({ rows: [{ can_access: true }] });
+        });
+        await expect(onDatabase(clean, roles.runtime, (client) => verifyPlatformAccess(client, clean, roles)))
+          .rejects.toThrow('PLATFORM_ACCESS_ROLE_MEMBERSHIP_INVALID');
+      } finally {
+        await cluster.query(`REVOKE ${role} FROM ${member}`);
+      }
+    }
+    await onDatabase('postgres', outsider, async (client) => {
+      await expect(client.query(`SET ROLE ${roles.owner}`)).rejects.toMatchObject({ code: '42501' });
+      await expect(client.query(`SET ROLE ${roles.migrator}`)).rejects.toMatchObject({ code: '42501' });
+    });
+    await expect(onDatabase(clean, outsider, async () => undefined)).rejects.toMatchObject({ code: '42501' });
+    await onDatabase(clean, roles.runtime, (client) => verifyPlatformAccess(client, clean, roles));
+  }, 60_000);
+
+  it('rejects the 079 index when its keys or predicate drift under the same name', async () => {
+    const name = 'job_cards_one_open_or_completed_delivery_per_sale_idx';
+    const definitions = [
+      "(delivery_source_sale_id, organization_id) WHERE delivery_source_sale_id IS NOT NULL AND status NOT IN ('CANCELLED', 'INVALIDATED')",
+      '(organization_id, delivery_source_sale_id) WHERE delivery_source_sale_id IS NOT NULL',
+    ];
+    await onDatabase(clean, undefined, async (client) => {
+      for (const definition of definitions) {
+        await client.query('BEGIN');
+        try {
+          await client.query(`DROP INDEX public.${name}`);
+          await client.query(`CREATE UNIQUE INDEX ${name} ON public.job_cards ${definition}`);
+          await expect(verifyPlatformAccess(client, clean, roles))
+            .rejects.toThrow('PLATFORM_ACCESS_INDEX_CONTRACT_MISMATCH');
+        } finally {
+          await client.query('ROLLBACK');
+        }
+      }
+    });
+    await onDatabase(clean, roles.runtime, (client) => verifyPlatformAccess(client, clean, roles));
   }, 60_000);
 
   it('binds CLI and restore activity to one cluster and database incarnation', async () => {
@@ -367,7 +431,7 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     } });
     expect((await readdir(legacyBackupDir)).filter((name) => name.endsWith('.dump'))).toHaveLength(1);
 
-    const archiveOrId = await makePackage(source, releaseSha);
+    const archiveOrId = markedArchive = await makePackage(source, releaseSha);
     const common = {
       releaseSha, targetAdminDatabaseUrl: url('postgres', restoreRole), workspaceRoot: path.join(root, 'workspace'),
       evidenceDirectory: path.join(root, 'evidence'), productionDatabaseUrl: source.toString(),
@@ -378,12 +442,24 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
 
     const service = new RestoreService({ ...common, platformAccessAdminDatabaseUrl: adminUrl });
     const result = await service.restore({ ...request, targetDatabase: restored });
-    expect(result).toMatchObject({ outcome: 'READY_FOR_CUTOVER', evidence: { platformAccess: 'VERIFIED' } });
-    await onDatabase(restored, roles.runtime, async (client) => {
-      await verifyPlatformAccess(client, restored, roles);
+    expect(result).toMatchObject({
+      outcome: 'READY_FOR_CUTOVER', evidence: { platformAccess: 'VERIFIED', runtimeAccess: 'FENCED' },
+    });
+    const record = JSON.parse(await readFile(path.join(common.evidenceDirectory, `${result.restoreRunId}.json`), 'utf8'));
+    expect(record).toMatchObject({
+      restoreRunId: result.restoreRunId, status: 'READY_FOR_CUTOVER', targetDatabase: restored, evidence: result.evidence,
+    });
+    await expectSealedFence(restored);
+    await onDatabase(restored, undefined, async (client) => {
+      await verifyPlatformAccess(client, restored, roles, 'restore-fenced');
       await expect(client.query("SELECT name FROM organizations WHERE name='Platform fixture'"))
         .resolves.toMatchObject({ rows: [{ name: 'Platform fixture' }] });
+      await expect(configurePlatformAccess(client, {
+        database: restored, previousOwner: roles.owner, roles, expectedVersions,
+        expectedIdentity: result.evidence.targetIdentity,
+      })).rejects.toThrow('PLATFORM_ACCESS_RESTORE_FENCE_REQUIRED');
     });
+    await expectSealedFence(restored);
 
     // A cluster-wide ACL surprise must not produce a ready target.
     await cluster.query(`GRANT ${roles.owner} TO ${roles.runtime}`);
@@ -392,12 +468,103 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
         code: 'RESTORE_INTEGRITY_FAILED',
       });
       await expect(cluster.query('SELECT pg_get_userbyid(datdba) AS owner FROM pg_database WHERE datname=$1', [rejected]))
-        .resolves.toMatchObject({ rows: [{ owner: restoreRole }] });
+        .resolves.toMatchObject({ rows: [] });
     } finally {
       await cluster.query(`REVOKE ${roles.owner} FROM ${roles.runtime}`);
       await cluster.query(`DROP DATABASE IF EXISTS ${rejected}`);
     }
   }, 120_000);
+
+  async function expectSealedFence(database: string) {
+    await onDatabase(database, undefined, async (client) => {
+      await expect(client.query(
+        'SELECT pg_get_userbyid(datdba) AS owner FROM pg_database WHERE datname=current_database()',
+      )).resolves.toMatchObject({ rows: [{ owner: roles.owner }] });
+    });
+    for (const login of [roles.runtime, roles.migrator, restoreRole]) {
+      await expect(onDatabase(database, login, async () => undefined)).rejects.toMatchObject({ code: '42501' });
+    }
+  }
+
+  it('keeps the bound target intact and inaccessible when protected READY evidence cannot be written', async () => {
+    const file = path.join(root, 'not-an-evidence-directory');
+    await writeFile(file, 'fixture');
+    await expect(new RestoreService({
+      releaseSha: 'f'.repeat(40), targetAdminDatabaseUrl: url('postgres', restoreRole),
+      platformAccessAdminDatabaseUrl: adminUrl, productionDatabaseUrl: url(clean, roles.runtime),
+      workspaceRoot: path.join(root, 'workspace'), evidenceDirectory: file,
+    }).restore({
+      archiveOrId: markedArchive, targetDatabase: evidenceFailure,
+      mode: 'DISASTER_RECOVERY', acknowledgeDestructiveRestore: true,
+    })).rejects.toMatchObject({ code: 'RESTORE_INTEGRITY_FAILED' });
+    await expectSealedFence(evidenceFailure);
+  }, 60_000);
+
+  it('records a journal failure and leaves the retained rehearsal target inaccessible', async () => {
+    const journal = PostgresBackupRepository.prototype.updateRestoreRun;
+    const inject = vi.spyOn(PostgresBackupRepository.prototype, 'updateRestoreRun').mockImplementation(function (
+      this: PostgresBackupRepository, id, input,
+    ) {
+      if (input.status === 'READY_FOR_CUTOVER') return Promise.reject(new Error('fixture journal unavailable'));
+      return journal.call(this, id, input);
+    });
+    try {
+      await expect(new RestoreService({
+        releaseSha: 'f'.repeat(40), targetAdminDatabaseUrl: url('postgres', restoreRole),
+        platformAccessAdminDatabaseUrl: adminUrl, productionDatabaseUrl: url(clean, roles.runtime),
+        controlDatabaseUrl: url(clean, roles.runtime), workspaceRoot: path.join(root, 'workspace'),
+      }).restore({
+        archiveOrId: markedArchive, targetDatabase: journalFailure, mode: 'REHEARSAL',
+        acknowledgeDestructiveRestore: true,
+      })).rejects.toMatchObject({ code: 'RESTORE_INTEGRITY_FAILED' });
+      await expectSealedFence(journalFailure);
+      await onDatabase(clean, roles.runtime, async (client) => {
+        await expect(client.query('SELECT status FROM restore_runs WHERE target_database=$1', [journalFailure]))
+          .resolves.toMatchObject({ rows: [{ status: 'FAILED' }] });
+      });
+    } finally { inject.mockRestore(); }
+  }, 60_000);
+
+  it('keeps sealed targets inaccessible if cancelled or the final bound session is lost', async () => {
+    const seal = restorePostgres.sealRestoredPlatformAccess;
+    const bound = restorePostgres.withBoundRestoreTarget;
+    const controller = new AbortController();
+    const common = {
+      releaseSha: 'f'.repeat(40), targetAdminDatabaseUrl: url('postgres', restoreRole),
+      platformAccessAdminDatabaseUrl: adminUrl, productionDatabaseUrl: url(clean, roles.runtime),
+      workspaceRoot: path.join(root, 'workspace'), evidenceDirectory: path.join(root, 'interrupt-evidence'),
+    };
+    const request = { archiveOrId: markedArchive, mode: 'DISASTER_RECOVERY' as const, acknowledgeDestructiveRestore: true };
+    const cancel = vi.spyOn(restorePostgres, 'sealRestoredPlatformAccess').mockImplementationOnce(async (...args) => {
+      await seal(...args);
+      controller.abort();
+    });
+    try {
+      await expect(new RestoreService({ ...common, signal: controller.signal }).restore({
+        ...request, targetDatabase: cancelledTarget,
+      })).rejects.toThrow('restore cancelled');
+      await expectSealedFence(cancelledTarget);
+    } finally { cancel.mockRestore(); }
+
+    const disconnect = vi.spyOn(restorePostgres, 'withBoundRestoreTarget');
+    const inject = vi.spyOn(restorePostgres, 'sealRestoredPlatformAccess').mockImplementationOnce(async (...args) => {
+      await seal(...args);
+      disconnect.mockImplementationOnce((databaseUrl, binding, work) => bound(databaseUrl, binding, async (client) => {
+        await client.query('SELECT pg_terminate_backend(pg_backend_pid())');
+        return work(client);
+      }));
+    });
+    try {
+      await expect(new RestoreService(common).restore({ ...request, targetDatabase: connectionLoss }))
+        .rejects.toMatchObject({ code: 'RESTORE_INTEGRITY_FAILED' });
+      await expectSealedFence(connectionLoss);
+      expect(disconnect).toHaveBeenCalled();
+      await expect(readdir(common.evidenceDirectory)).rejects.toMatchObject({ code: 'ENOENT' });
+    } finally {
+      inject.mockRestore();
+      disconnect.mockRestore();
+    }
+  }, 60_000);
 
   it('restores exact unmarked and V1-marked 078 releases, then upgrades 078 to 079', async () => {
     const catalog = await loadMigrationCatalog(prefixDirectory);
@@ -420,6 +587,8 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
       }).restore({ archiveOrId, targetDatabase, mode: 'DISASTER_RECOVERY', acknowledgeDestructiveRestore: true });
       expect(result.evidence.schemaVersion).toBe(PLATFORM_ACCESS_V1_HEAD);
       expect(result.evidence.platformAccess).toBe(marked ? 'VERIFIED' : undefined);
+      expect(result.evidence.runtimeAccess).toBe(marked ? 'FENCED' : undefined);
+      if (marked) await expectSealedFence(targetDatabase);
       // The 078 legacy target still belongs to the loader. Keep the next
       // ownership transfer isolated from this finished fixture.
       if (!marked) await cluster.query(`DROP DATABASE ${targetDatabase}`);

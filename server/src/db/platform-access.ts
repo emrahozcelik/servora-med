@@ -120,7 +120,7 @@ async function verifyRoleAttributes(client: QueryClient, roles: PlatformRoles) {
   const result = await client.query<RoleRow>(`
     SELECT rolname, rolcanlogin,
            (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) AS unsafe
-    FROM pg_roles WHERE rolname = ANY($1::name[])
+    FROM pg_catalog.pg_roles WHERE rolname = ANY($1::name[])
   `, [Object.values(roles)]);
   if (result.rows.length !== 3 || result.rows.some((row) =>
     row.unsafe || row.rolcanlogin !== (row.rolname !== roles.owner))) {
@@ -130,23 +130,25 @@ async function verifyRoleAttributes(client: QueryClient, roles: PlatformRoles) {
 
 async function verifyMembership(client: QueryClient, roles: PlatformRoles) {
   const { rows } = await client.query<{ valid: boolean }>(`
-    SELECT
-      EXISTS (
-        SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid
-          JOIN pg_roles u ON u.oid = m.member
-        WHERE r.rolname = $1 AND u.rolname = $2 AND m.set_option
-          AND NOT m.inherit_option AND NOT m.admin_option
-      )
-      AND NOT EXISTS (
-        SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid
-          JOIN pg_roles u ON u.oid = m.member
-        WHERE u.rolname = ANY($3::name[])
-          AND NOT (r.rolname = $1 AND u.rolname = $2 AND m.set_option
-                   AND NOT m.inherit_option AND NOT m.admin_option)
-      ) AS valid
+    SELECT count(*) = 1 AND coalesce(bool_and(
+      r.rolname = $1 AND u.rolname = $2 AND m.set_option
+      AND NOT m.inherit_option AND NOT m.admin_option
+    ), false) AS valid
+    FROM pg_catalog.pg_auth_members m JOIN pg_catalog.pg_roles r ON r.oid = m.roleid
+      JOIN pg_catalog.pg_roles u ON u.oid = m.member
+    WHERE r.rolname = ANY($3::name[]) OR u.rolname = ANY($3::name[])
   `, [roles.owner, roles.migrator, Object.values(roles)]);
   if (!rows[0]?.valid) throw new Error('PLATFORM_ACCESS_ROLE_MEMBERSHIP_INVALID');
 }
+
+export async function verifyPlatformRoleContract(client: QueryClient, roles: PlatformRoles) {
+  validateRoleNames(roles);
+  await verifyRoleAttributes(client, roles);
+  await verifyMembership(client, roles);
+}
+
+export const FENCED_RESTORE_INVOCATION_PREFIX = 'servora-br7-fenced:';
+type PlatformAccessMode = 'active' | 'restore-fenced';
 
 export async function provisionPlatformRoles(client: QueryClient, roles: PlatformRoles, passwords: {
   migrator?: string; runtime?: string;
@@ -263,17 +265,33 @@ async function verifyAuxiliaryInventory(client: QueryClient) {
   if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
 }
 
+const deliveryIndex078 = 'job_cards_one_delivery_per_sale_idx';
+const deliveryIndex079 = 'job_cards_one_open_or_completed_delivery_per_sale_idx';
+// Canonical PostgreSQL 17 deparse of the reviewed migration predicates.
+const deliveryPredicate078 = '(delivery_source_sale_id IS NOT NULL)';
+// pg_restore deparses the same two status constants with element casts.
+const deliveryPredicates079 = [
+  "((delivery_source_sale_id IS NOT NULL) AND ((status)::text <> ALL ((ARRAY['CANCELLED'::character varying, 'INVALIDATED'::character varying])::text[])))",
+  "((delivery_source_sale_id IS NOT NULL) AND ((status)::text <> ALL (ARRAY[('CANCELLED'::character varying)::text, ('INVALIDATED'::character varying)::text])))",
+];
+
 async function verifyIndexContract(client: QueryClient, head: string) {
+  const current = head === PLATFORM_ACCESS_HEAD;
   const { rows } = await client.query<{ valid: boolean }>(`
-    SELECT count(*) FILTER (WHERE ix.indisvalid AND ix.indisunique
-      AND ix.indrelid='public.job_cards'::regclass AND ix.indpred IS NOT NULL
-      AND c.relname=$1)=1 AND count(*)=1 AS valid
+    SELECT count(*) = 1 AND count(*) FILTER (
+      WHERE c.relname=$1 AND a.amname='btree' AND ix.indisvalid AND ix.indisready AND ix.indislive
+        AND ix.indisunique AND ix.indimmediate AND NOT ix.indnullsnotdistinct
+        AND ix.indrelid='public.job_cards'::regclass AND ix.indpred IS NOT NULL
+        AND ix.indnkeyatts=2 AND ix.indnatts=2
+        AND pg_get_indexdef(ix.indexrelid,1,false)='organization_id'
+        AND pg_get_indexdef(ix.indexrelid,2,false)='delivery_source_sale_id'
+        AND pg_get_expr(ix.indpred,ix.indrelid,false)=ANY($3::text[])
+    )=1 AS valid
     FROM pg_index ix JOIN pg_class c ON c.oid=ix.indexrelid
-      JOIN pg_namespace n ON n.oid=c.relnamespace
+      JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_am a ON a.oid=c.relam
     WHERE n.nspname='public' AND c.relname=ANY($2::name[])
-  `, [head === PLATFORM_ACCESS_HEAD ? 'job_cards_one_open_or_completed_delivery_per_sale_idx'
-    : 'job_cards_one_delivery_per_sale_idx',
-    ['job_cards_one_open_or_completed_delivery_per_sale_idx', 'job_cards_one_delivery_per_sale_idx']]);
+  `, [current ? deliveryIndex079 : deliveryIndex078, [deliveryIndex078, deliveryIndex079],
+    current ? deliveryPredicates079 : [deliveryPredicate078]]);
   if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_INDEX_CONTRACT_MISMATCH');
 }
 
@@ -365,17 +383,17 @@ export async function inspectPlatformAccess(client: QueryClient, database: strin
              FROM pg_default_acl a JOIN pg_roles r ON r.oid=a.defaclrole WHERE r.rolname=ANY($2::name[])) AS default_acl,
            (SELECT jsonb_agg(jsonb_build_object('role',pg_get_userbyid(roleid),'member',pg_get_userbyid(member),
                 'admin',admin_option,'inherit',inherit_option,'set',set_option))
-             FROM pg_auth_members WHERE pg_get_userbyid(member) = ANY($2::name[])) AS memberships
+             FROM pg_auth_members WHERE pg_get_userbyid(member) = ANY($2::name[])
+                OR pg_get_userbyid(roleid) = ANY($2::name[])) AS memberships
     FROM pg_database d WHERE d.datname = current_database() AND d.datname = $1
   `, [database, Object.values(roles)]);
   if (rows.length !== 1) throw new Error('PLATFORM_ACCESS_TARGET_MISMATCH');
   return rows[0];
 }
 
-export async function verifyPlatformAccess(client: QueryClient, database: string, roles: PlatformRoles) {
-  validateRoleNames(roles);
-  await verifyRoleAttributes(client, roles);
-  await verifyMembership(client, roles);
+export async function verifyPlatformAccess(client: QueryClient, database: string, roles: PlatformRoles,
+  mode: PlatformAccessMode = 'active') {
+  await verifyPlatformRoleContract(client, roles);
   await verifyInventory(client);
   await verifyAuxiliaryInventory(client);
   const history = await client.query<{ version: string }>('SELECT version FROM public.schema_migrations ORDER BY version DESC LIMIT 1');
@@ -389,13 +407,14 @@ export async function verifyPlatformAccess(client: QueryClient, database: string
       AND EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pgcrypto' AND pg_get_userbyid(extowner) = $2)
       AND NOT pg_has_role($3, $2, 'SET')
       AND NOT has_parameter_privilege($3, 'session_replication_role', 'SET')
-      AND has_database_privilege($3, $1, 'CONNECT') AND NOT has_database_privilege($3, $1, 'CREATE')
-      AND has_database_privilege($4, $1, 'CONNECT')
-      AND has_schema_privilege($3, 'public', 'USAGE') AND NOT has_schema_privilege($3, 'public', 'CREATE')
-      AND has_table_privilege($3, 'public.schema_migrations', 'SELECT')
+      AND has_database_privilege($3, $1, 'CONNECT') = $6 AND NOT has_database_privilege($3, $1, 'CREATE')
+      AND has_database_privilege($4, $1, 'CONNECT') = $6
+      AND has_schema_privilege($3, 'public', 'USAGE') = $6 AND NOT has_schema_privilege($3, 'public', 'CREATE')
+      AND has_table_privilege($3, 'public.schema_migrations', 'SELECT') = $6
       AND NOT has_table_privilege($3, 'public.schema_migrations', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
       AND NOT has_any_column_privilege($3, 'public.schema_migrations', 'INSERT,UPDATE,REFERENCES')
-      AND has_sequence_privilege($3, 'public.realtime_events_id_seq', 'USAGE')
+      AND has_sequence_privilege($3, 'public.realtime_events_id_seq', 'USAGE') = $6
+      AND has_sequence_privilege($3, 'public.realtime_events_id_seq', 'SELECT') = $6
       AND NOT has_sequence_privilege($3, 'public.realtime_events_id_seq', 'UPDATE')
       AND NOT EXISTS (
         SELECT 1 FROM pg_class c JOIN pg_namespace n ON c.relnamespace = n.oid
@@ -406,7 +425,7 @@ export async function verifyPlatformAccess(client: QueryClient, database: string
           CROSS JOIN LATERAL aclexplode(c.relacl) a
         WHERE n.nspname = 'public' AND c.relkind IN ('r','S') AND (a.grantor <> (SELECT oid FROM pg_roles WHERE rolname=$2)
           OR (a.grantee <> (SELECT oid FROM pg_roles WHERE rolname=$2)
-            AND (a.grantee <> (SELECT oid FROM pg_roles WHERE rolname=$3) OR a.is_grantable
+            AND (NOT $6 OR a.grantee <> (SELECT oid FROM pg_roles WHERE rolname=$3) OR a.is_grantable
               OR NOT (a.privilege_type = ANY(CASE
                   WHEN c.relname='schema_migrations' THEN ARRAY['SELECT']
                   WHEN c.relkind='S' THEN ARRAY['USAGE','SELECT']
@@ -416,12 +435,12 @@ export async function verifyPlatformAccess(client: QueryClient, database: string
         SELECT 1 FROM pg_namespace n CROSS JOIN LATERAL aclexplode(n.nspacl) a
         WHERE n.nspname='public' AND (
           a.grantor<>n.nspowner OR (a.grantee<>n.nspowner
-            AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname=$3) OR a.is_grantable OR a.privilege_type<>'USAGE')))
+            AND (NOT $6 OR a.grantee<>(SELECT oid FROM pg_roles WHERE rolname=$3) OR a.is_grantable OR a.privilege_type<>'USAGE')))
       )
       AND NOT EXISTS (
         SELECT 1 FROM pg_database d CROSS JOIN LATERAL aclexplode(d.datacl) a
         WHERE d.datname=$1 AND (a.grantor<>d.datdba OR (a.grantee<>d.datdba
-          AND (a.grantee NOT IN (SELECT oid FROM pg_roles WHERE rolname IN ($3,$4))
+          AND (NOT $6 OR a.grantee NOT IN (SELECT oid FROM pg_roles WHERE rolname IN ($3,$4))
             OR a.is_grantable OR a.privilege_type<>'CONNECT')))
       )
       -- Trusted pgcrypto code can be owned by the bootstrap superuser (OID 10).
@@ -449,22 +468,25 @@ export async function verifyPlatformAccess(client: QueryClient, database: string
       )
       AND NOT EXISTS (
         SELECT 1 FROM unnest($5::text[]) AS t(name)
-        WHERE NOT (has_table_privilege($3, format('public.%I', t.name), 'SELECT')
+        WHERE ($6 AND NOT (has_table_privilege($3, format('public.%I', t.name), 'SELECT')
           AND has_table_privilege($3, format('public.%I', t.name), 'INSERT')
           AND has_table_privilege($3, format('public.%I', t.name), 'UPDATE')
-          AND has_table_privilege($3, format('public.%I', t.name), 'DELETE'))
+          AND has_table_privilege($3, format('public.%I', t.name), 'DELETE')))
+          OR (NOT $6 AND has_table_privilege($3, format('public.%I', t.name), 'SELECT,INSERT,UPDATE,DELETE'))
           OR has_table_privilege($3, format('public.%I', t.name), 'TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
           OR has_table_privilege($3, format('public.%I', t.name), 'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION,DELETE WITH GRANT OPTION')
       ) AS valid
-  `, [database, roles.owner, roles.runtime, roles.migrator, applicationTables]);
+  `, [database, roles.owner, roles.runtime, roles.migrator, applicationTables, mode === 'active']);
   if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_ACL_MISMATCH');
 }
 
 export async function configurePlatformAccess(client: QueryClient, input: {
   database: string; previousOwner: string; roles: PlatformRoles; expectedVersions: readonly string[];
   expectedIdentity?: string;
+  expectedRestoreInvocation?: string;
 }) {
-  const { database, previousOwner, roles } = input;
+  const { database, previousOwner, roles, expectedRestoreInvocation } = input;
+  const fenced = expectedRestoreInvocation !== undefined;
   validateRoleNames(roles);
   const db = platformIdentifier(database);
   const prior = platformIdentifier(previousOwner);
@@ -475,14 +497,20 @@ export async function configurePlatformAccess(client: QueryClient, input: {
   try {
     await client.query('SET LOCAL search_path = pg_catalog, public');
     await client.query('SELECT pg_advisory_xact_lock($1)', [MIGRATION_ADVISORY_LOCK_KEY]);
-    const target = await client.query<{ database: string; owner: string }>(
-      'SELECT current_database() AS database, pg_get_userbyid(datdba) AS owner FROM pg_database WHERE datname = current_database()',
-    );
+    const target = await client.query<{ database: string; owner: string; invocation: string | null }>(`
+      SELECT current_database() AS database, pg_get_userbyid(datdba) AS owner,
+        shobj_description(oid,'pg_database') AS invocation
+      FROM pg_database WHERE datname = current_database()
+    `);
     if (target.rows[0]?.database !== database || target.rows[0].owner !== previousOwner) {
       throw new Error('PLATFORM_ACCESS_TARGET_MISMATCH');
     }
-    await verifyRoleAttributes(client, roles);
-    await verifyMembership(client, roles);
+    const invocation = target.rows[0].invocation;
+    const marked = invocation?.startsWith(FENCED_RESTORE_INVOCATION_PREFIX) === true;
+    if (fenced ? !marked || invocation !== expectedRestoreInvocation || !input.expectedIdentity : marked) {
+      throw new Error('PLATFORM_ACCESS_RESTORE_FENCE_REQUIRED');
+    }
+    await verifyPlatformRoleContract(client, roles);
     if (input.expectedIdentity !== undefined) await assertPlatformDatabaseIdentity(client, input.expectedIdentity);
     await verifyInventory(client);
     await verifyAuxiliaryInventory(client);
@@ -506,17 +534,19 @@ export async function configurePlatformAccess(client: QueryClient, input: {
     if (previousOwner !== roles.owner && previousOwner !== roles.runtime && previousOwner !== roles.migrator) {
       await client.query(`REVOKE ALL ON DATABASE ${db} FROM ${prior}`);
     }
-    await client.query(`GRANT CONNECT ON DATABASE ${db} TO ${runtime}, ${migrator}`);
     await client.query(`REVOKE ALL ON SCHEMA public FROM PUBLIC, ${runtime}`);
-    await client.query(`GRANT USAGE ON SCHEMA public TO ${runtime}`);
     await client.query(`REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC, ${runtime}`);
     await client.query(`REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC, ${runtime}`);
-    await client.query(`GRANT SELECT ON TABLE public.schema_migrations TO ${runtime}`);
-    const relations = applicationTables.map((name) => `public.${platformIdentifier(name)}`).join(', ');
-    await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ${relations} TO ${runtime}`);
-    await client.query(`GRANT USAGE, SELECT ON SEQUENCE public.realtime_events_id_seq TO ${runtime}`);
+    if (!fenced) {
+      await client.query(`GRANT CONNECT ON DATABASE ${db} TO ${runtime}, ${migrator}`);
+      await client.query(`GRANT USAGE ON SCHEMA public TO ${runtime}`);
+      await client.query(`GRANT SELECT ON TABLE public.schema_migrations TO ${runtime}`);
+      const relations = applicationTables.map((name) => `public.${platformIdentifier(name)}`).join(', ');
+      await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ${relations} TO ${runtime}`);
+      await client.query(`GRANT USAGE, SELECT ON SEQUENCE public.realtime_events_id_seq TO ${runtime}`);
+    }
     await client.query(`ALTER DEFAULT PRIVILEGES FOR ROLE ${owner} REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`);
-    await verifyPlatformAccess(client, database, roles);
+    await verifyPlatformAccess(client, database, roles, fenced ? 'restore-fenced' : 'active');
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined);
