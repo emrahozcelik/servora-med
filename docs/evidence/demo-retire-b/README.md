@@ -9,9 +9,16 @@ seçicisi (Tümü / Gerçek veriler / Demo) kaldırıldıktan sonra. Tek veri ev
 
 - Kaynak commit `8619cc647081bd97ee31ed28416349cf4ad21718`, ağaç
   `22ff7e3af52788b65dc262b413a72b6d14d87a09`; çalışma ağacı temizdi (`measurements.json` → `sha`, `tree`, `status`).
-- Eşdeğerlik: `git diff 8619cc647081bd97ee31ed28416349cf4ad21718 HEAD -- web server/src .github ops` boş olmalıdır.
-  Sonraki commit'ler yalnızca iki server testinin migration head sabitini (`/^080_/`) ve dokümanları değiştirdi;
-  render edilen ürün kodu aynıdır.
+- Sonraki ürün kodu değişikliği: `git diff 8619cc647081bd97ee31ed28416349cf4ad21718 HEAD -- web server/src .github ops`
+  yalnızca cursor reddi hata yolunu değiştirir (`web/src/jobs/cursor-rejected.ts` ve üç hook; önceki
+  süreç cursor'ı için 400 de ilk sayfaya dönüşü tetikler). Düzen, metin veya stil değişmedi.
+- Son head yeniden doğrulaması ([recheck-f7b9519](recheck-f7b9519/)): runner temiz
+  `f7b9519b84febed9ea273f3b1c77000778e15634` (ağaç `6b28138041b026254a1e80572f7f5775365bdc27`) üzerinde iki kez
+  koşturuldu; ikisi de 19 ölçümle geçti. `measurements.json`, `sha`/`tree` dışında kayıtlı ölçümlerle
+  birebir aynı (bütün koordinatlar, kontroller, `scopeSelectors: 0`). 46 görüntünün 41–43'ü kayıtlı
+  SHA-256 ile aynı; farklı olanlar en çok 30 piksellik kenar yumuşatma farkıdır ve aynı commit'in iki
+  koşusu da birbirinden 6 dosyada ayrılır. Yani bayt farkı koşu gürültüsüdür, render farkı değildir.
+  Kayıtlı görüntüler değiştirilmedi.
 - Runner: [`web/scripts/rescue-006b-operations-acceptance.mjs`](../../../web/scripts/rescue-006b-operations-acceptance.mjs)
   (RESCUE-006/B kabul runner'ı; bu slice kapsam seçici varsayımlarını kaldırdı ve eski
   `?dataScope=` bağlantısı ile cursor yeniden başlatma senaryosunu ekledi).
