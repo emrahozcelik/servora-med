@@ -794,7 +794,9 @@ describe.skipIf(!databaseUrl)('RESCUE-004/A released Staff reservation', () => {
       const baseline = await readDbBaseline(pool);
       const seed = await seedOrganization(pool, 'legacy');
       const slots = nextWorkingDaySlots(baseline);
-      const secondDay = nextWorkingDaySlots(new Date(baseline.valueOf() + DAY_MS));
+      // Anchor on the first slot's day: baseline + 1 day can land on the same
+      // working day when baseline + 2 days is a Sunday (every Friday).
+      const secondDay = nextWorkingDaySlots(new Date(Date.parse(slots.slotStart) - DAY_MS));
       const clock = { now: baseline };
       const windowOn = buildService(pool, clock, {
         calendar: CALENDAR_OFF, assignmentWindow: WINDOW_ON,
@@ -963,7 +965,9 @@ describe.skipIf(!databaseUrl)('RESCUE-004/A released Staff reservation', () => {
       const baseline = await readDbBaseline(pool);
       const seed = await seedOrganization(pool, 'precedence');
       const slots = nextWorkingDaySlots(baseline);
-      const laterSlots = nextWorkingDaySlots(new Date(baseline.valueOf() + DAY_MS));
+      // Anchor on the first slot's day: baseline + 1 day can land on the same
+      // working day when baseline + 2 days is a Sunday (every Friday).
+      const laterSlots = nextWorkingDaySlots(new Date(Date.parse(slots.slotStart) - DAY_MS));
       const clock = { now: baseline };
       const { service, published } = buildService(pool, clock, {
         calendar: CALENDAR_OFF, assignmentWindow: WINDOW_ON,
@@ -1052,7 +1056,9 @@ describe.skipIf(!databaseUrl)('RESCUE-004/A released Staff reservation', () => {
       const baseline = await readDbBaseline(pool);
       const seed = await seedOrganization(pool, 'ordering');
       const slots = nextWorkingDaySlots(baseline);
-      const laterSlots = nextWorkingDaySlots(new Date(baseline.valueOf() + DAY_MS));
+      // Anchor on the first slot's day: baseline + 1 day can land on the same
+      // working day when baseline + 2 days is a Sunday (every Friday).
+      const laterSlots = nextWorkingDaySlots(new Date(Date.parse(slots.slotStart) - DAY_MS));
       const clock = { now: baseline };
       const { service } = buildService(pool, clock, {
         calendar: CALENDAR_OFF, assignmentWindow: WINDOW_ON,
