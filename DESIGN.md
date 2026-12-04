@@ -267,6 +267,10 @@ sections and feature contracts remain binding. The catalog is the single
 location for cross-screen pattern selection; the sections it references still
 own their detailed tokens, interaction and shell contracts.
 
+[Wave 1 schematic visual references](docs/ui/pattern-catalog/wave-1/README.md)
+illustrate the five cards for review; they are not normative measurements,
+rendered application evidence, or a substitute for the owning contracts.
+
 ### Catalog use, readiness and evidence
 
 - Compose by screen type (UI-007): choose a pattern for each applicable region,
