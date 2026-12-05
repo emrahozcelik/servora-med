@@ -3,7 +3,7 @@
 - Date: 2026-12-05
 - Stage: S3-B of the [OPNEX UI pattern catalog plan](../../backlog/2026-12-03-opnex-ui-pattern-catalog.md), under [DECISIONS.md UI-009](../../../DECISIONS.md#ui-009-opnex-ui-pattern-catalog), the [DESIGN.md Pattern catalog](../../../DESIGN.md#pattern-catalog) and the [rendered UI evidence workflow](../../ui/visual-review-workflow.md) (UI-003).
 - Source: main `e8cb841` (S3-A inventory merge).
-- Status: **matrix plus capture harness; capture in progress.** The matrix fixes *what* S3-B must capture so no route row or off-route form is missed; it does not classify anything. PASS / FAIL / NOT_APPLICABLE / PROPOSAL belong to S3-C. The Evidence/Status columns stay `NOT_RUN` until reviewed evidence is published (see [Capture harness](#capture-harness)).
+- Status: **matrix, capture harness and High/Medium evidence; Low rows pending.** The matrix fixes *what* S3-B must capture so no route row or off-route form is missed; it does not classify anything. PASS / FAIL / NOT_APPLICABLE / PROPOSAL belong to S3-C. The Evidence/Status columns are filled from the [current run record](#current-evidence); `NOT_RUN` marks rows not captured yet.
 
 ## Files
 
@@ -11,6 +11,7 @@
 | --- | --- | --- |
 | [matrix-routes.md](matrix-routes.md) | 144 + 6 | Every screen route × allowed role (and × job type for `/jobs/:jobCardId`), one denied-role row per gated route, then redirects and state-rendered screens (login, forced password change, operator login) |
 | [matrix-surfaces.md](matrix-surfaces.md) | 45 | Every product form and decision surface from S3-A `p02-p14.md` (§B 44 rows plus `JobWorkflowDialog`), linked to its host route row |
+| [runs/](runs/) | per run | Committed record of each published capture run: `run.json` (metadata, counts, bundle hash) and `cases.jsonl` (every case with per-file SHA-256) |
 
 Both matrices cover all 49 route rows of [routes.md](../ui-009-s3a-inventory/routes.md): 46 screens as `R01`–`R46`, the 3 redirects as `X01`–`X03`.
 
@@ -59,28 +60,81 @@ Runner coverage was mapped by two read-only fleet scouts (`20261205-104319-deeps
 
 ## Capture harness
 
-Approved by the owner on 2026-12-05 (step 1 of the order below).
+Approved by the owner on 2026-12-05.
 
-- [`web/scripts/ui-009-s3b-audit.mjs`](../../../web/scripts/ui-009-s3b-audit.mjs) runs the real `App` with production CSS and the owned Ant provider through Vite. It boots one of three distinct users (ADMIN, MANAGER, STAFF) with per-case capabilities, fixes the clock (2026-11-05T06:00Z), locale (tr-TR), timezone (Europe/Istanbul) and reduced motion, and takes viewport and full-page PNGs. It also writes a probe JSON per case: action-group DOM versus visual order, Tab sequence with a focus-indicator hint, targets under 44 px, horizontal overflow, and sub-minimum text. The probes measure; they do not judge.
-- [`web/scripts/ui-009-s3b-fixtures.mjs`](../../../web/scripts/ui-009-s3b-fixtures.mjs) holds the synthetic data and a fail-closed API. An undeclared request, a page error or a readiness timeout marks the case `BLOCKED`. Payload shapes follow the web parsers; lifecycle commands follow `server/src/modules/job-cards/policy.ts` for each role.
-- Cases come from one `ROWS` table. Run: `cd web && node scripts/ui-009-s3b-audit.mjs --rows R13,R14,R22` (output in the ignored `web/.ui-evidence/ui-009-s3b/`, or `S3B_OUT`). It is not an npm script and not in CI.
-- Surface cases (`F` rows) open the real trigger on their host page and capture these states: open, validation-error, pending (mutation held), server-error (503), rejected (409 with the server's real error code) and dismissed. They also record where focus lands after closing, and whether Tab stays inside a modal. A state or role that the product never shows is recorded as `NOT_APPLICABLE_FOR_HARNESS`, with the reason and source line.
-- Local result on 2026-12-05, all High- and Medium-priority rows: routes R03, R06–R14, R20–R22 (five job types), R26–R35, R39, R41 and R42, and surfaces F14, F15, F19–F35 and F37–F43, plus F45. The run used the production font. Result: 1349 cases `CAPTURED`, 120 `NOT_APPLICABLE_FOR_HARNESS`, 0 `BLOCKED`, with no page errors, no unexpected requests and no modal containment failure. These are unreviewed captures, not S3-C verdicts. The page forms F02, F03 and F12 are covered by their route rows R20, R21 and R27. **F13 is PARTIAL**: R42 captures the contact detail populated, not-found and load-error states, but not the edit form's validation, pending, server-error or rejected states (NOT_RUN; a later slice adds them). Result: 1016 cases `CAPTURED`, 71 `NOT_APPLICABLE_FOR_HARNESS`, 0 `BLOCKED`, with no page errors and no unexpected requests. These are unreviewed captures, not S3-C verdicts.
-- The virtual entry loads the production font (`@fontsource-variable/source-sans-3`, as `web/src/main.tsx` does). Captures made before this fix used a fallback font and were replaced. A declared mutation that is not requested within 15 s marks the case `BLOCKED` instead of hanging. In a modal, focus that reaches `body` counts as an escape (`escapedToBody`).
-- Observations to pass to S3-C (not verdicts):
-  - Settings tabs (`SettingsTabs` Ant branch, R07–R10 and R12): pressing Tab on a tab returns focus to the same tab, so forward Tab cannot move past the tablist. The source explains why. Each `div[role="tab"]` contains a focusable `<Link>` (`web/src/ui/antd/SettingsTabs.tsx:72`). When focus moves into the link, the bubbling `onBlur`/`onFocus` reset and then restore rc-tabs' `focusKey`, and the `TabNode` focus effect pulls focus back to the tab (`@rc-component/tabs/es/TabNavList/TabNode.js:51-55`, `TabNavList/index.js:408-425`). This is a keyboard-trap candidate (WCAG 2.1.2).
-  - After dismiss, focus falls to `body` instead of the trigger in F26, F27, F28, F30, F35 and F43. For F30 this is confirmed in source: `JobInvalidationAction` `resetForm` does not refocus the trigger.
-  - F38 (change-request closure drawer) and F39 (assignment transfer) are not reachable for management in the routed app. When a recovery action exists, `JobDetail.tsx:4585` and `:4608` replace those sections with the manager recovery drawer (F40).
-  - For the idempotent commands, 503 shows the "outcome not verified" retry state; 409 shows the definitive refusal.
-  - Both `SaleCreate` footers (R20, R21) put the primary action first in DOM and visual order, and the two orders do not differ. R21's primary is disabled in the initial state.
+- [`web/scripts/ui-009-s3b-audit.mjs`](../../../web/scripts/ui-009-s3b-audit.mjs) runs the real `App` through Vite with production CSS, the production font (`@fontsource-variable/source-sans-3`, as `web/src/main.tsx` loads it) and the owned Ant provider.
+  - Boot: one of three distinct users (ADMIN, MANAGER, STAFF) with per-case capabilities. Clock, locale, timezone and reduced motion are fixed.
+  - Output per case: viewport and full-page PNGs, plus one probe JSON.
+  - Probes measure; they do not judge. They record action-group DOM versus visual order, the Tab sequence with a focus-indicator hint, targets under 44 px, horizontal overflow, sub-minimum text, focus after dismiss, and modal containment. Focus that reaches `body` from a modal counts as an escape.
+  - The settings-tabs probe records Arrow, Tab, Shift+Tab, End+Tab and Escape+Tab sequences.
+- [`web/scripts/ui-009-s3b-fixtures.mjs`](../../../web/scripts/ui-009-s3b-fixtures.mjs) holds the synthetic data and a fail-closed API.
+  - A case is marked `BLOCKED` on an undeclared request, a page error, a readiness timeout, or a declared mutation that is not requested within 15 s.
+  - Payload shapes follow the web parsers. Lifecycle commands and role visibility follow the server policies, with the source lines cited in the harness.
+- Cases come from one `ROWS` table. Run: `cd web && node scripts/ui-009-s3b-audit.mjs --rows <ids>`. Output goes to `S3B_OUT`, or by default to the ignored `web/.ui-evidence/ui-009-s3b/`. It is not an npm script and not in CI.
+- Surface cases (`F` rows) open the real trigger and capture these states:
+  - open, validation-error, pending (the mutation is held);
+  - server-error: 503, the product's uncertain-outcome view (for example "Özgün işlemi tekrar dene");
+  - rejected: 409 with the server's real error code, the definitive refusal;
+  - dismissed.
 
-## Proposed execution order (needs approval)
+  A state or role the product never shows is recorded as `NOT_APPLICABLE_FOR_HARNESS`, with the reason and the source line.
+- [`web/scripts/ui-009-s3b-publish-manifest.mjs`](../../../web/scripts/ui-009-s3b-publish-manifest.mjs) turns one run into the committed record:
+  - `runs/<run-id>/run.json`: harness git head and dirty flag, harness file hashes, tool versions, counts, and the evidence bundle's name, size, SHA-256 and URL.
+  - `runs/<run-id>/cases.jsonl`: one line per case, with a SHA-256 for every evidence file.
+  - It also fills the Evidence and Status columns of both matrices.
 
-1. Build one S3-B capture harness with a three-role, capability-aware boot over the real `App` and a fail-closed mocked API, reusing the `c2-patterns-geometry.mjs` approach. Evidence goes to the ignored `web/.ui-evidence/ui-009-s3b/`. It is not wired into npm scripts or CI.
-2. High rows first: R14 Müdahale Merkezi, R13 İşler, R22.1–R22.5 with their F-surfaces, R20/R21 sale create, R26/R27 staff, R41/R42 customer and contact.
-3. Medium rows: reports (R29–R35, R28), settings (R06–R12), messaging (R03).
-4. Low rows and denied-role rows.
-5. Inspect the PNGs and keyboard logs (lead, with a Hydrogen visual pass), fill Evidence/Status, hand over to S3-C.
+## Current evidence
+
+The current record is run [`2026-12-05-73fbed7`](runs/2026-12-05-73fbed7/run.json). Its [`cases.jsonl`](runs/2026-12-05-73fbed7/cases.jsonl) lists every case.
+
+- Harness: commit `73fbed7`, clean tree; Chromium 140.0.7339.186, Playwright 1.55.1.
+- Rows: all High- and Medium-priority matrix rows. Routes: R03, R06–R14, R20–R22 (five job types), R25–R35, R39, R41 and R42. Surfaces: F13–F15, F19–F35 and F37–F45.
+- Result: 1526 cases; 1405 `CAPTURED`, 121 `NOT_APPLICABLE_FOR_HARNESS`, 0 `BLOCKED`. There were no page errors, no unexpected requests and no modal containment failure.
+- Status: the lead spot-checked these captures; they are not visually reviewed in full (that is S3-B4) and they are not S3-C verdicts.
+- Bundle: `ui-009-s3b-evidence-2026-12-05-73fbed7.tar.gz` (352,107,881 bytes), SHA-256 `3a2e6e29f56213c8783cc780ddcc0e1c4894e61e5442db31f2291034ace1362c`.
+  - It is not committed. It is kept outside the repository until the owner chooses where it is hosted; `run.json` then gets its URL.
+  - Verify a download against that SHA-256 and each file against `cases.jsonl`.
+- Page-form coverage: F02, F03 and F12 are covered by their route rows R20, R21 and R27. F13 has its own surface row; its open state is R42 populated.
+
+### Coverage still NOT_RUN (S3-B3)
+
+- Low-priority routes: R01, R02, R04, R05, R15–R19, R23, R24, R36–R38, R40 and R43–R46, with their denied-role rows.
+- Low-priority surfaces: F01, F04–F11, F16–F18 and F36.
+- Redirect and state-rendered screens: X01–X06.
+
+## Observations to pass to S3-C (not verdicts)
+
+| Area | Observation | Pattern |
+| --- | --- | --- |
+| Settings tabs (`SettingsTabs` Ant branch, R07–R10, R12) | Forward Tab, End+Tab and Escape+Tab keep focus on the tab; forward keyboard navigation cannot reach the settings forms. Shift+Tab leaves the tablist backward, and a reverse Shift+Tab from the R08 form walks through all four tabs and out. Source: each `div[role="tab"]` contains a focusable `<Link>` (`web/src/ui/antd/SettingsTabs.tsx:72`). The bubbling `onBlur`/`onFocus` reset and restore rc-tabs' `focusKey`, and the `TabNode` focus effect pulls focus back (`@rc-component/tabs/es/TabNavList/TabNode.js:51-55`, `TabNavList/index.js:408-425`). Candidate for WCAG 2.1.1 (keyboard reachability); 2.1.2 needs S3-C judgement because a backward exit exists. | P-05 |
+| Six form surfaces | After dismiss, focus falls to `body` instead of the trigger in F26, F27, F28, F30, F35 and F43. For F30 this is confirmed in source: `JobInvalidationAction` `resetForm` does not refocus the trigger. | P-02 |
+| Sale creation (R20, R21) | The primary action comes first in both DOM and visual order, and the two orders do not differ. R21's primary is disabled initially. | P-01 |
+| Superseded recovery surfaces | F38 (change-request closure drawer) and F39 (assignment transfer) are not reachable for management in the routed app. `JobDetail.tsx:4585` and `:4608` replace them with the manager recovery drawer (F40). | P-02 |
+| Idempotent commands | 503 shows the uncertain-outcome retry view with locked fields; 409 shows the definitive refusal with a refresh action. | P-02 |
+
+## Stages
+
+| Stage | Scope | State |
+| --- | --- | --- |
+| S3-A | Inventory | Done (#608) |
+| S3-B1 | Audit matrix and capture harness | Built (this PR) |
+| S3-B2 | High- and Medium-priority routes and surfaces, review fixes | Captured; current record above |
+| S3-B3 | Low-priority rows, denied-role rows, X01–X06 | Pending |
+| S3-B4 | Visual review (lead, with a Hydrogen pass) and evidence publication | Pending; bundle hosting needs an owner decision |
+| S3-C | Classification | HOLD |
+
+## Run history (superseded; not evidence)
+
+Each of these local runs was superseded by the next; only the current record above is evidence.
+
+| Run | Result | Superseded because |
+| --- | --- | --- |
+| R13, R14, R22 | 210 `CAPTURED` | Coverage grew |
+| + job detail inline forms | 476 `CAPTURED`, 29 NA | Coverage grew |
+| + drawers and rejected state | 708 `CAPTURED`, 44 NA | Coverage grew |
+| + sale, staff, customer | 1016 `CAPTURED`, 71 NA | Coverage grew |
+| + reports | 1172 `CAPTURED`, 75 NA | Fallback font (production font missing) |
+| + settings, messaging, font fix | 1349 `CAPTURED`, 120 NA | 503/409 not separated on F29–F31 and F35; F13 and F44 missing; no file hashes |
 
 ## Limits
 
