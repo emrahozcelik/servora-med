@@ -27,9 +27,11 @@
   },
   "bundle": {
     "name": "ui-009-s3b-evidence-2026-12-05-73fbed7.tar.gz",
-    "bytes": 352107881,
-    "sha256": "3a2e6e29f56213c8783cc780ddcc0e1c4894e61e5442db31f2291034ace1362c",
-    "url": null
+    "bytes": 352064412,
+    "sha256": "ef50d883d1f00a072aee5c7bd797adbea3b842bcf412c22c7b5a7bd3b128b7a8",
+    "url": "https://github.com/emrahozcelik/servora-med/releases/download/ui-009-s3b-evidence-2026-12-05-73fbed7/ui-009-s3b-evidence-2026-12-05-73fbed7.tar.gz",
+    "release": "https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-s3b-evidence-2026-12-05-73fbed7",
+    "note": "Repacked with neutral tar owner fields (uid/gid 0, s3b); file contents unchanged, per-file sha256 in cases.jsonl."
   },
   "verify": "Download the bundle, check its sha256, extract it, and compare each file with cases.jsonl (sha256 per file)."
 }

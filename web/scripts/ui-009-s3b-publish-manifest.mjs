@@ -82,7 +82,8 @@ const bundlePath = resolve(bundleDir, bundleName);
 if (relative(repo, bundlePath).split('/')[0] !== '..' && !relative(repo, bundlePath).startsWith('web/.ui-evidence')) {
   throw new Error('The bundle must stay outside tracked repository paths.');
 }
-execFileSync('tar', ['-czf', bundlePath, '-C', dirname(outDir), basename(outDir)]);
+// Neutral owner fields so the published bundle carries no local account name (bsdtar flags).
+execFileSync('tar', ['--uid', '0', '--gid', '0', '--uname', 's3b', '--gname', 's3b', '-czf', bundlePath, '-C', dirname(outDir), basename(outDir)]);
 const bundle = readFileSync(bundlePath);
 
 const run = {

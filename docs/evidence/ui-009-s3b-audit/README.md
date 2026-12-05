@@ -91,9 +91,9 @@ The current record is run [`2026-12-05-73fbed7`](runs/2026-12-05-73fbed7/run.jso
 - Rows: all High- and Medium-priority matrix rows. Routes: R03, R06–R14, R20–R22 (five job types), R25–R35, R39, R41 and R42. Surfaces: F13–F15, F19–F35 and F37–F45.
 - Result: 1526 cases; 1405 `CAPTURED`, 121 `NOT_APPLICABLE_FOR_HARNESS`, 0 `BLOCKED`. There were no page errors, no unexpected requests and no modal containment failure.
 - Status: the lead spot-checked these captures; they are not visually reviewed in full (that is S3-B4) and they are not S3-C verdicts.
-- Bundle: `ui-009-s3b-evidence-2026-12-05-73fbed7.tar.gz` (352,107,881 bytes), SHA-256 `3a2e6e29f56213c8783cc780ddcc0e1c4894e61e5442db31f2291034ace1362c`.
-  - It is not committed. It is kept outside the repository until the owner chooses where it is hosted; `run.json` then gets its URL.
-  - Verify a download against that SHA-256 and each file against `cases.jsonl`.
+- Bundle: [`ui-009-s3b-evidence-2026-12-05-73fbed7.tar.gz`](https://github.com/emrahozcelik/servora-med/releases/download/ui-009-s3b-evidence-2026-12-05-73fbed7/ui-009-s3b-evidence-2026-12-05-73fbed7.tar.gz), 352,064,412 bytes, SHA-256 `ef50d883d1f00a072aee5c7bd797adbea3b842bcf412c22c7b5a7bd3b128b7a8`.
+  - Hosted as a pre-release asset on this repository: [release page](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-s3b-evidence-2026-12-05-73fbed7). The owner approved this on 2026-12-05.
+  - To verify: check the download against that SHA-256, extract it, then compare each file with `cases.jsonl`.
 - Page-form coverage: F02, F03 and F12 are covered by their route rows R20, R21 and R27. F13 has its own surface row; its open state is R42 populated.
 
 ### Coverage still NOT_RUN (S3-B3)
