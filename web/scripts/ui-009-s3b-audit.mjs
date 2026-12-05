@@ -2161,6 +2161,365 @@ const ROWS = [
       dismissReason: 'Inline StaffConfidentialNotes form (web/src/StaffConfidentialNotes.tsx:167-195) is always mounted on StaffProfileEditView for ADMIN/MANAGER; it has no trigger or dismiss control.',
     }),
   },
+  // R03: /messages (MessagingPage) — Medium, includes 768x1024 layout transition
+  {
+    rowBase: 'R03',
+    route: '/messages',
+    roleRows: [['R03-A', 'ADMIN'], ['R03-M', 'MANAGER'], ['R03-S', 'STAFF']],
+    viewports: [
+      { width: 390, height: 844 },
+      { width: 768, height: 1024 },
+      { width: 1440, height: 960 },
+    ],
+    readySelector: 'main.messaging-workspace ul.conversation-list button.conversation-item',
+    high: false,
+    states: [
+      {
+        state: 'populated',
+        apiState: 'populated',
+        runKeyboard: true,
+        act: async (page) => {
+          await page.locator('main.messaging-workspace ul.conversation-list button.conversation-item').first().click();
+          await page.locator('main.messaging-workspace .thread-messages .message-bubble').first().waitFor();
+        },
+      },
+      {
+        state: 'empty',
+        apiState: 'empty',
+        readySelector: 'main.messaging-workspace [data-servora-empty-state="true"]',
+      },
+      {
+        state: 'loading',
+        apiState: 'loading',
+        readySelector: 'main.messaging-workspace .messaging-sidebar [aria-busy="true"]',
+        skipAriaBusy: true,
+      },
+      {
+        state: 'error',
+        apiState: 'error',
+        readySelector: 'main.messaging-workspace [data-servora-result-state="true"][data-result-status="error"]',
+      },
+      {
+        state: 'capability-off',
+        apiState: 'populated',
+        capabilities: { messaging: false },
+        readySelector: '[data-job-results-state="ready"] .structured-job-list',
+      },
+    ],
+  },
+  // F19: Messaging create-conversation panel on /messages (R03, ADMIN & MANAGER only)
+  {
+    kind: 'surface',
+    rowBase: 'F19',
+    hostRoute: '/messages',
+    hostApiState: 'populated',
+    readySelector: 'main.messaging-workspace button.messaging-new-button',
+    roleRows: [
+      ['F19-A', 'ADMIN'],
+      ['F19-M', 'MANAGER'],
+      ['F19-S', 'STAFF', 'MessagingPage (web/src/messaging/MessagingPage.tsx:185, 875) hides "Yeni konuşma" when user.role === STAFF, and MessagingService (server/src/modules/messaging/service.ts:238-241) rejects conversation creation for STAFF with FORBIDDEN.'],
+    ],
+    triggerInfo: { selector: 'button.messaging-new-button', role: 'button', name: 'Yeni konuşma' },
+    open: async (page) => {
+      await page.locator('button.messaging-new-button').click();
+      await page.locator('.create-panel ul.create-options button.create-option').first().waitFor();
+    },
+    surfaceSelector: '.create-panel',
+    isModal: false,
+    states: surfaceStates({
+      validationAct: async (page) => {
+        await page.locator('.create-panel .create-actions button.primary-button').click();
+      },
+      validationReadySelector: '.create-panel p.create-error[role="alert"]',
+      pendingAct: async (page) => {
+        await page.locator('.create-panel ul.create-options button.create-option').first().click();
+        await page.locator('.create-panel .create-selection-summary').waitFor();
+        await page.locator('.create-panel .create-actions button.primary-button').click();
+      },
+      pendingSelector: '.create-panel .create-actions button.primary-button:has-text("Başlatılıyor…")',
+      mutationMethod: 'POST',
+      mutationPath: '/api/messaging/conversations',
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Konuşma geçici olarak başlatılamadı.' },
+      serverErrorReadySelector: '.create-panel .inline-error',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'JOB_NOT_OPERATIONAL', error: 'Geçersiz kılınmış JobCard için yeni konuşma başlatılamaz.' },
+      rejectedReadySelector: '.create-panel .inline-error',
+      dismissAct: async (page) => {
+        await page.locator('.create-panel-header button[aria-label="Mesajlara dön"]').click();
+        await page.locator('.create-panel').waitFor({ state: 'detached' });
+      },
+      dismissReadySelector: 'button.messaging-new-button',
+    }),
+  },
+  // R06: /settings (SettingsLandingPage)
+  {
+    rowBase: 'R06',
+    route: '/settings',
+    roleRows: [['R06-A', 'ADMIN'], ['R06-M', 'MANAGER'], ['R06-S', 'STAFF']],
+    readySelector: 'main.settings-workspace nav.settings-card-grid a.settings-card-link',
+    high: false,
+    states: [
+      { state: 'populated', apiState: 'populated', runKeyboard: true },
+    ],
+  },
+  // R07: /settings/profile (ProfileSettingsPage) + SettingsTabs Ant arrow-key probe
+  {
+    rowBase: 'R07',
+    route: '/settings/profile',
+    roleRows: [['R07-A', 'ADMIN'], ['R07-M', 'MANAGER'], ['R07-S', 'STAFF']],
+    readySelector: 'main.settings-workspace .servora-settings-tabs [role="tab"]',
+    high: false,
+    states: [
+      {
+        state: 'populated',
+        apiState: 'populated',
+        runKeyboard: true,
+        settingsTabsProbeRoles: ['MANAGER'],
+      },
+      {
+        state: 'error',
+        apiState: 'error',
+        notApplicableReason: 'ProfileSettingsPage (web/src/settings/SettingsPages.tsx:73-97) renders the authenticated user prop passed from App without a page-specific API GET request.',
+      },
+      {
+        state: 'saving',
+        apiState: 'populated',
+        notApplicableReason: 'ProfileSettingsPage (web/src/settings/SettingsPages.tsx:73-97) is a read-only profile summary with no form or save action.',
+      },
+    ],
+  },
+  // R08: /settings/security (SecuritySettingsPage)
+  {
+    rowBase: 'R08',
+    route: '/settings/security',
+    roleRows: [['R08-A', 'ADMIN'], ['R08-M', 'MANAGER'], ['R08-S', 'STAFF']],
+    readySelector: 'main.settings-workspace form input#settings-current-password',
+    high: false,
+    states: [
+      { state: 'populated', apiState: 'populated', runKeyboard: true },
+    ],
+  },
+  // F14: Security settings password form on /settings/security (R08)
+  {
+    kind: 'surface',
+    rowBase: 'F14',
+    hostRoute: '/settings/security',
+    hostApiState: 'populated',
+    readySelector: 'main.settings-workspace form input#settings-current-password',
+    roleRows: [['F14-A', 'ADMIN'], ['F14-M', 'MANAGER'], ['F14-S', 'STAFF']],
+    triggerInfo: null,
+    open: async (page) => {
+      await page.locator('main.settings-workspace form input#settings-current-password').waitFor();
+    },
+    surfaceSelector: 'main.settings-workspace form',
+    isModal: false,
+    states: surfaceStates({
+      validationAct: async (page) => {
+        await page.locator('#settings-current-password').fill('OldPass1!');
+        await page.locator('#settings-new-password').fill('NewPass1!');
+        await page.locator('#settings-password-confirmation').fill('NewPass2!');
+        await page.locator('main.settings-workspace form button[type="submit"]').click();
+      },
+      validationReadySelector: 'main.settings-workspace .form-error[role="alert"]',
+      pendingAct: async (page) => {
+        await page.locator('#settings-current-password').fill('OldPass1!');
+        await page.locator('#settings-new-password').fill('NewPass1!');
+        await page.locator('#settings-password-confirmation').fill('NewPass1!');
+        await page.locator('main.settings-workspace form button[type="submit"]').click();
+      },
+      pendingSelector: 'main.settings-workspace form button[type="submit"]:has-text("Değiştiriliyor…")',
+      mutationMethod: 'POST',
+      mutationPath: '/api/auth/change-password',
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Parola geçici olarak değiştirilemedi.' },
+      serverErrorReadySelector: 'main.settings-workspace .form-error[role="alert"]',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'PASSWORD_CHANGE_CONFLICT', error: 'Parola başka bir işlem tarafından değiştirildi. Yeniden giriş yapın.' },
+      rejectedReadySelector: 'main.settings-workspace .form-error[role="alert"]',
+      dismissReason: 'Page-mounted security password form (SecuritySettingsPage, web/src/settings/SettingsPages.tsx:139-155) has no trigger or dismiss control.',
+      extraStates: [
+        {
+          state: 'validation-error-too-short',
+          act: async (page) => {
+            await page.locator('#settings-current-password').fill('OldPass1!');
+            await page.locator('#settings-new-password').fill('Ab1!');
+            await page.locator('#settings-password-confirmation').fill('Ab1!');
+            await page.locator('main.settings-workspace form button[type="submit"]').click();
+          },
+          waitSelector: '#settings-new-password:invalid',
+        },
+      ],
+    }),
+  },
+  // R09: /settings/notifications (NotificationSettingsPage)
+  {
+    rowBase: 'R09',
+    route: '/settings/notifications',
+    roleRows: [['R09-A', 'ADMIN'], ['R09-M', 'MANAGER'], ['R09-S', 'STAFF']],
+    readySelector: 'main.settings-workspace dl.profile-details',
+    high: false,
+    states: [
+      { state: 'populated', apiState: 'populated', runKeyboard: true },
+      {
+        state: 'error',
+        apiState: 'error',
+        readySelector: 'main.settings-workspace .form-error[role="alert"]',
+      },
+      {
+        state: 'saving',
+        apiState: 'populated',
+        notApplicableReason: 'NotificationSettingsPage (web/src/settings/SettingsPages.tsx:170-195) has no settings save form; Web Push subscription creation requires ServiceWorker and PushManager APIs (BrowserWebPushAdapter.ts:200-245).',
+      },
+    ],
+  },
+  // R10: /settings/application (ApplicationSettingsPage)
+  {
+    rowBase: 'R10',
+    route: '/settings/application',
+    roleRows: [['R10-A', 'ADMIN'], ['R10-M', 'MANAGER'], ['R10-S', 'STAFF']],
+    readySelector: 'main.settings-workspace .settings-panel dl.profile-details',
+    high: false,
+    states: [
+      { state: 'populated', apiState: 'populated', runKeyboard: true },
+      {
+        state: 'error',
+        apiState: 'error',
+        notApplicableReason: 'ApplicationSettingsPage (web/src/settings/SettingsPages.tsx:197-256) reads client-side useInstallOpportunity() state only and performs no API GET request.',
+      },
+      {
+        state: 'saving',
+        apiState: 'populated',
+        notApplicableReason: 'ApplicationSettingsPage (web/src/settings/SettingsPages.tsx:197-256) has no form or save action; browser installation depends on beforeinstallprompt.',
+      },
+    ],
+  },
+  // R11: /settings/data-management (DataManagementPage, ADMIN only)
+  {
+    rowBase: 'R11',
+    route: '/settings/data-management',
+    roleRows: [['R11-A', 'ADMIN']],
+    readySelector: 'main.data-management-workspace section.data-management-grid',
+    high: false,
+    states: [
+      { state: 'populated', apiState: 'populated', runKeyboard: true },
+    ],
+  },
+  {
+    rowBase: 'R11-X',
+    route: '/settings/data-management',
+    roleRows: [['R11-X-M', 'MANAGER'], ['R11-X-S', 'STAFF']],
+    readySelector: 'main.workspace h1',
+    high: false,
+    states: [
+      { state: 'denied', apiState: 'populated' },
+    ],
+  },
+  // R12: /settings/data-management/backup-recovery (BackupRecoveryPage, ADMIN + backup capability)
+  {
+    rowBase: 'R12',
+    route: '/settings/data-management/backup-recovery',
+    roleRows: [['R12-A', 'ADMIN']],
+    readySelector: 'main.backup-recovery-workspace .backup-overview-grid',
+    high: false,
+    states: [
+      { state: 'populated', apiState: 'populated', runKeyboard: true },
+      {
+        state: 'empty',
+        apiState: 'empty',
+        path: '/settings/data-management/backup-recovery?section=backups',
+        readySelector: 'main.backup-recovery-workspace [data-servora-empty-state="true"]',
+      },
+      {
+        state: 'loading',
+        apiState: 'loading',
+        readySelector: 'main.backup-recovery-workspace [aria-busy="true"]',
+        skipAriaBusy: true,
+      },
+      {
+        state: 'error',
+        apiState: 'error',
+        readySelector: 'main.backup-recovery-workspace [data-servora-result-state="true"][data-result-status="error"]',
+      },
+      {
+        state: 'capability-off',
+        apiState: 'populated',
+        capabilities: { backup: false },
+        readySelector: 'main.workspace h1',
+      },
+    ],
+  },
+  {
+    rowBase: 'R12-X',
+    route: '/settings/data-management/backup-recovery',
+    roleRows: [['R12-X-M', 'MANAGER'], ['R12-X-S', 'STAFF']],
+    readySelector: 'main.workspace h1',
+    high: false,
+    states: [
+      { state: 'denied', apiState: 'populated' },
+    ],
+  },
+  // F15: Backup policy form on /settings/data-management/backup-recovery?section=schedule (R12, ADMIN only)
+  {
+    kind: 'surface',
+    rowBase: 'F15',
+    hostRoute: '/settings/data-management/backup-recovery?section=schedule',
+    hostApiState: 'populated',
+    readySelector: 'form.backup-policy-form',
+    roleRows: [['F15-A', 'ADMIN']],
+    triggerInfo: null,
+    open: async (page) => {
+      await page.locator('form.backup-policy-form').waitFor();
+    },
+    surfaceSelector: 'form.backup-policy-form',
+    isModal: false,
+    states: surfaceStates({
+      validationAct: async (page) => {
+        await page.locator('#backup-schedule-timezone').fill('   ');
+        await page.locator('form.backup-policy-form button[type="submit"]').click();
+      },
+      validationReadySelector: 'form.backup-policy-form .form-error[role="alert"]',
+      pendingAct: async (page) => {
+        await page.locator('form.backup-policy-form button[type="submit"]').click();
+      },
+      pendingSelector: 'form.backup-policy-form button[type="submit"]:has-text("Kaydediliyor…")',
+      mutationMethod: 'PUT',
+      mutationPath: '/api/admin/backup-policy',
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Zamanlama politikası geçici olarak kaydedilemedi.' },
+      serverErrorReadySelector: 'form.backup-policy-form .form-error[role="alert"]',
+      rejectedReason: 'BackupService.updatePolicy (server/src/modules/backup/service.ts:240-263, normalizePolicyUpdate :436-451; handlers.ts:122-137) only raises 403 FORBIDDEN and 400 VALIDATION_ERROR; it has no 409/422 business-rule rejection code.',
+      dismissReason: 'Page-mounted backup policy form (ScheduleSection, web/src/settings/BackupRecoveryPage.tsx:354-433) has no trigger or dismiss control.',
+    }),
+  },
+  // F23: "Şimdi yedekle" action on /settings/data-management/backup-recovery (R12, ADMIN only)
+  {
+    kind: 'surface',
+    rowBase: 'F23',
+    hostRoute: '/settings/data-management/backup-recovery',
+    hostApiState: 'populated',
+    readySelector: 'main.backup-recovery-workspace .backup-action-card',
+    roleRows: [['F23-A', 'ADMIN']],
+    triggerInfo: null,
+    open: async (page) => {
+      await page.locator('.backup-action-card button.primary-button').waitFor();
+    },
+    surfaceSelector: '.backup-action-card',
+    isModal: false,
+    states: surfaceStates({
+      hasValidation: false,
+      validationReason: '"Şimdi yedekle" action (web/src/settings/BackupRecoveryPage.tsx:244-258) uses a constrained <select id="backup-now-scope"> initialized from policy.defaultScope and has no client-side validation error state.',
+      pendingAct: async (page) => {
+        await page.locator('.backup-action-card button.primary-button').click();
+      },
+      pendingSelector: '.backup-action-card button.primary-button:has-text("Sıraya alınıyor…")',
+      mutationMethod: 'POST',
+      mutationPath: '/api/admin/backups',
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Yedekleme isteği geçici olarak sıraya alınamadı.' },
+      serverErrorReadySelector: '.backup-action-card .form-error[role="alert"]',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'BACKUP_RUN_ACTIVE', error: 'Zaten aktif bir yedek çalışması var.' },
+      rejectedReadySelector: '.backup-action-card .form-error[role="alert"]',
+      dismissReason: 'Inline "Şimdi yedekle" card (OverviewSection, web/src/settings/BackupRecoveryPage.tsx:242-258) is always mounted on the overview section; it has no trigger or dismiss control.',
+    }),
+  },
 ];
 
 function expandSurfaceRow(rowDef) {
@@ -2229,6 +2588,7 @@ function expandSurfaceRow(rowDef) {
 function expandRow(rowDef) {
   if (rowDef.kind === 'surface') return expandSurfaceRow(rowDef);
   const cases = [];
+  const viewports = rowDef.viewports ?? BASE_VIEWPORTS;
   for (const [rowId, role] of rowDef.roleRows) {
     rowDef.states.forEach((stateDef, idx) => {
       const route = stateDef.path ?? rowDef.route;
@@ -2237,9 +2597,10 @@ function expandRow(rowDef) {
       const capabilities = stateDef.capabilities;
       const notApplicableReason = stateDef.notApplicableReason ?? stateDef.notApplicableRoles?.[role] ?? null;
       const isPrimaryHighState = rowDef.high && idx === 0;
+      const runSettingsTabsProbe = Boolean(stateDef.settingsTabsProbeRoles?.includes(role));
 
       if (notApplicableReason) {
-        for (const vp of BASE_VIEWPORTS) {
+        for (const vp of viewports) {
           cases.push({
             caseId: `${rowId}-${stateDef.state}-${vp.width}x${vp.height}`,
             row: rowId,
@@ -2264,7 +2625,7 @@ function expandRow(rowDef) {
           : (stateDef.caseHandler ? { caseHandler: stateDef.caseHandler } : {})),
       };
 
-      for (const vp of BASE_VIEWPORTS) {
+      for (const vp of viewports) {
         cases.push({
           caseId: `${rowId}-${stateDef.state}-${vp.width}x${vp.height}`,
           row: rowId,
@@ -2278,6 +2639,7 @@ function expandRow(rowDef) {
           ...(capabilities ? { capabilities } : {}),
           ...routeEffects,
           runKeyboard: isPrimaryHighState || Boolean(stateDef.runKeyboard),
+          ...(runSettingsTabsProbe ? { runSettingsTabsProbe: true } : {}),
         });
       }
       if (isPrimaryHighState) {
@@ -2336,6 +2698,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { App } from '/src/App';
 import { ServoraAntProvider } from '/src/ui/antd/ServoraAntProvider';
+import '@fontsource-variable/source-sans-3';
 import '/src/styles.css';
 
 const user = window.__S3B_USER__;
@@ -2507,6 +2870,26 @@ async function runDomProbes(page) {
   });
 }
 
+const MUTATION_HOLD_TIMEOUT_MS = 15000;
+
+/** Bounded wait for a declared mutation to reach the API; a miss throws so the case is recorded BLOCKED. */
+async function waitForMutationHold(holdPromise, caseId) {
+  let timer;
+  try {
+    await Promise.race([
+      holdPromise,
+      new Promise((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`${caseId}: declared mutation was not requested within ${MUTATION_HOLD_TIMEOUT_MS} ms`)),
+          MUTATION_HOLD_TIMEOUT_MS,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function runKeyboardProbe(page, options = {}) {
   const {
     maxSteps = 60,
@@ -2583,8 +2966,13 @@ async function runKeyboardProbe(page, options = {}) {
     cycleReason,
     ...(isModal
       ? {
-          allTabsInsideModal: steps.length > 0 && steps.every((s) => s.insideSurface === true),
-          escapedCount: steps.filter((s) => s.insideSurface !== true).length,
+          // Focus reaching body after a step inside the modal left the modal.
+          escapedToBody: cycleReason === 'body' && steps.length > 0,
+          allTabsInsideModal: steps.length > 0
+            && steps.every((s) => s.insideSurface === true)
+            && cycleReason !== 'body',
+          escapedCount: steps.filter((s) => s.insideSurface !== true).length
+            + (cycleReason === 'body' && steps.length > 0 ? 1 : 0),
         }
       : {
           reachedSurface: steps.some((s) => s.insideSurface === true),
@@ -2606,6 +2994,39 @@ async function readActiveElementInfo(page) {
       isMarkedTrigger: el.getAttribute('data-s3b-trigger') === 'true',
     };
   });
+}
+
+async function runSettingsTabsArrowProbe(page) {
+  const activeTab = page.locator('.servora-settings-tabs [role="tab"][aria-selected="true"]').first();
+  await activeTab.waitFor();
+  await activeTab.focus();
+  const readSnap = () => page.evaluate(() => {
+    const el = document.activeElement;
+    const url = `${window.location.pathname}${window.location.search}`;
+    if (!el) return { url, activeElement: null };
+    const name = (el.getAttribute('aria-label') || el.innerText || el.getAttribute('title') || '')
+      .trim().replace(/\s+/g, ' ').slice(0, 80);
+    return {
+      url,
+      activeElement: {
+        tag: el.tagName.toLowerCase(),
+        role: el.getAttribute('role') || null,
+        id: el.id || null,
+        classes: typeof el.className === 'string' ? el.className.trim() : '',
+        accessibleName: name,
+        href: el.getAttribute('href') || el.querySelector('a')?.getAttribute('href') || null,
+        ariaSelected: el.getAttribute('aria-selected') || null,
+      },
+    };
+  });
+  const initial = await readSnap();
+  const presses = [];
+  for (const key of ['ArrowRight', 'ArrowRight', 'ArrowLeft', 'Tab']) {
+    await page.keyboard.press(key);
+    await page.waitForTimeout(50);
+    presses.push({ key, ...(await readSnap()) });
+  }
+  return { initial, presses };
 }
 
 const manifest = [];
@@ -2763,7 +3184,7 @@ for (const caseDef of selectedCases) {
       if (caseDef.act) {
         await caseDef.act(page);
         if (caseDef.pendingSelector) {
-          await mutationHoldPromise;
+          await waitForMutationHold(mutationHoldPromise, caseDef.caseId);
           await page.locator(caseDef.pendingSelector).first().waitFor();
         } else if (caseDef.waitSelector) {
           await page.locator(caseDef.waitSelector).first().waitFor();
@@ -2800,7 +3221,7 @@ for (const caseDef of selectedCases) {
       if (caseDef.act) {
         await caseDef.act(page, caseDef);
         if (caseDef.pendingSelector) {
-          await mutationHoldPromise;
+          await waitForMutationHold(mutationHoldPromise, caseDef.caseId);
           await page.locator(caseDef.pendingSelector).first().waitFor();
         } else if (caseDef.waitSelector) {
           await page.locator(caseDef.waitSelector).first().waitFor();
@@ -2824,6 +3245,9 @@ for (const caseDef of selectedCases) {
           ? { maxSteps: caseDef.isModal ? 30 : 100, isModal: caseDef.isModal, surfaceSelector: caseDef.surfaceSelector }
           : {})
       : null;
+    const settingsTabsProbe = caseDef.runSettingsTabsProbe
+      ? await runSettingsTabsArrowProbe(page)
+      : null;
 
     writeFileSync(
       probePath,
@@ -2841,6 +3265,7 @@ for (const caseDef of selectedCases) {
           keyboard: keyboardProbe ? keyboardProbe.steps : null,
           ...(keyboardProbe?.summary ? { keyboardSummary: keyboardProbe.summary } : {}),
           ...(focusAfterDismiss ? { focusAfterDismiss } : {}),
+          ...(settingsTabsProbe ? { settingsTabsProbe } : {}),
         },
         null,
         2,

@@ -2894,12 +2894,21 @@ export function createApi({ role, state, row = '', caseHandler = null }) {
     if (method === 'POST' && pathname === '/api/notifications/read-by-entity') {
       return { status: 200, json: { ok: true } };
     }
+    if (method === 'PATCH' && /^\/api\/messaging\/conversations\/[^/]+\/read$/.test(pathname)) {
+      return { status: 200, json: { ok: true } };
+    }
     if (method !== 'GET') return null;
 
     if (pathname === '/api/notifications/unread-count') {
       return { status: 200, json: { unreadCount: 0 } };
     }
     if (pathname === '/api/web-push/status') {
+      if (row.startsWith('R09') && state === 'error') {
+        return {
+          status: 503,
+          json: { code: 'SERVICE_UNAVAILABLE', error: 'Cihaz bildirimi durumu yüklenemedi.' },
+        };
+      }
       return {
         status: 200,
         json: { enabled: false, vapidPublicKey: null, renewalRequired: false, subscription: null },
@@ -3759,6 +3768,308 @@ export function createApi({ role, state, row = '', caseHandler = null }) {
       return { status: 404, json: { code: 'NOT_FOUND', error: 'Konuşma bulunamadı.' } };
     }
 
+    // R11 /settings/data-management
+    if (pathname === '/api/admin/data-management/summary') {
+      if (role !== 'ADMIN') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu işlem için yetkiniz yok.' } };
+      }
+      return {
+        status: 200,
+        json: {
+          customers: { total: 128, active: 102, prospect: 14, inactive: 12 },
+          contacts: { total: 241, active: 230, inactive: 11 },
+          products: { total: 86, active: 79, inactive: 7 },
+          staff: { total: 9, active: 8, inactive: 1 },
+        },
+      };
+    }
+
+    // R12 /settings/data-management/backup-recovery (F15, F23)
+    if (pathname === '/api/admin/backup-overview') {
+      if (role !== 'ADMIN') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu işlem için yetkiniz yok.' } };
+      }
+      if (row.startsWith('R12') && state === 'loading') return { hold: true };
+      if (row.startsWith('R12') && state === 'error') {
+        return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'Yedekleme yönetim bilgileri alınamadı.' } };
+      }
+      return { status: 200, json: buildBackupOverview(state) };
+    }
+    if (pathname === '/api/admin/backup-policy') {
+      if (role !== 'ADMIN') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu işlem için yetkiniz yok.' } };
+      }
+      if (row.startsWith('R12') && state === 'loading') return { hold: true };
+      if (row.startsWith('R12') && state === 'error') {
+        return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'Yedekleme politikası alınamadı.' } };
+      }
+      return { status: 200, json: buildBackupPolicy() };
+    }
+    if (pathname === '/api/admin/backup-storage') {
+      if (role !== 'ADMIN') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu işlem için yetkiniz yok.' } };
+      }
+      if (row.startsWith('R12') && state === 'loading') return { hold: true };
+      if (row.startsWith('R12') && state === 'error') {
+        return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'Depolama durumu alınamadı.' } };
+      }
+      return { status: 200, json: buildBackupStorage() };
+    }
+    if (pathname === '/api/health/backup') {
+      if (row.startsWith('R12') && state === 'loading') return { hold: true };
+      if (row.startsWith('R12') && state === 'error') {
+        return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'Yedekleme sağlığı alınamadı.' } };
+      }
+      return { status: 200, json: buildBackupHealth(state) };
+    }
+    if (pathname === '/api/admin/backups') {
+      if (role !== 'ADMIN') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu işlem için yetkiniz yok.' } };
+      }
+      if (row.startsWith('R12') && state === 'loading') return { hold: true };
+      if (row.startsWith('R12') && state === 'error') {
+        return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'Yedek geçmişi alınamadı.' } };
+      }
+      return { status: 200, json: buildBackupsPage(state) };
+    }
+    const backupDetailMatch = /^\/api\/admin\/backups\/([^/]+)$/.exec(pathname);
+    if (backupDetailMatch) {
+      if (role !== 'ADMIN') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu işlem için yetkiniz yok.' } };
+      }
+      const run = BACKUP_RUNS.find((entry) => entry.id === backupDetailMatch[1]) ?? BACKUP_RUNS[0];
+      return { status: 200, json: run };
+    }
+
+    // R03 /messages (and F19)
+    if (pathname === '/api/messaging/conversations') {
+      if (row.startsWith('R03') && state === 'loading') return { hold: true };
+      if (row.startsWith('R03') && state === 'error') {
+        return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'Konuşmalar geçici olarak yüklenemedi.' } };
+      }
+      if (row.startsWith('R03') && state === 'empty') {
+        return { status: 200, json: { items: [], nextCursor: null } };
+      }
+      return { status: 200, json: { items: buildMessagingConversations(role), nextCursor: null } };
+    }
+    if (pathname === '/api/messaging/unread-count') {
+      if (row.startsWith('R03') && state === 'loading') return { hold: true };
+      return { status: 200, json: { unreadCount: state === 'empty' ? 0 : 2 } };
+    }
+    if (pathname === '/api/messaging/recipients') {
+      return { status: 200, json: { items: buildMessagingRecipients() } };
+    }
+    const msgListMatch = /^\/api\/messaging\/conversations\/([^/]+)\/messages$/.exec(pathname);
+    if (msgListMatch) {
+      return { status: 200, json: { items: buildMessagingMessages(msgListMatch[1]), nextCursor: null } };
+    }
+
     return null;
   };
+}
+
+const BACKUP_RUNS = [
+  {
+    id: '91000000-0000-4000-8000-000000000001',
+    status: 'SUCCESS',
+    phase: 'CLEANUP',
+    origin: 'SCHEDULED',
+    scope: 'FULL_DATA',
+    retentionClass: 'DAILY',
+    createdBy: null,
+    createdAt: '2026-11-05T00:00:00.000Z',
+    startedAt: '2026-11-05T00:00:12.000Z',
+    completedAt: '2026-11-05T00:08:00.000Z',
+    formatVersion: 1,
+    remoteKey: 'org-a/backups/2026-11-05T00-00-00Z.tar.enc',
+    sizeBytes: 18_452_000,
+    sha256: 'a'.repeat(64),
+    verifiedAt: '2026-11-05T00:07:30.000Z',
+    warningCode: null,
+    warningSummary: null,
+    failureCode: null,
+    failureSummary: null,
+  },
+  {
+    id: '91000000-0000-4000-8000-000000000002',
+    status: 'SUCCESS',
+    phase: 'CLEANUP',
+    origin: 'MANUAL',
+    scope: 'DATABASE',
+    retentionClass: 'MANUAL',
+    createdBy: USER_IDS.ADMIN,
+    createdAt: '2026-11-04T14:15:00.000Z',
+    startedAt: '2026-11-04T14:15:05.000Z',
+    completedAt: '2026-11-04T14:17:40.000Z',
+    formatVersion: 1,
+    remoteKey: 'org-a/backups/2026-11-04T14-15-00Z.tar.enc',
+    sizeBytes: 6_291_456,
+    sha256: 'b'.repeat(64),
+    verifiedAt: '2026-11-04T14:17:20.000Z',
+    warningCode: null,
+    warningSummary: null,
+    failureCode: null,
+    failureSummary: null,
+  },
+];
+
+function buildBackupOverview(state) {
+  const verified = state === 'empty'
+    ? null
+    : (() => {
+        const { remoteKey: _rk, sha256: _sha, ...summary } = BACKUP_RUNS[0];
+        return summary;
+      })();
+  return {
+    lastVerifiedBackup: verified,
+    activeRun: null,
+    nextScheduledAt: '2026-11-06T00:00:00.000Z',
+    scheduleTimezone: 'Europe/Istanbul',
+    worker: {
+      workerHeartbeatAt: '2026-11-05T05:55:00.000Z',
+      schedulerLastTickAt: '2026-11-05T05:50:00.000Z',
+      lastScheduledFor: '2026-11-05T00:00:00.000Z',
+    },
+  };
+}
+
+function buildBackupPolicy() {
+  return {
+    id: '90000000-0000-4000-8000-000000000001',
+    enabled: true,
+    scheduleTimeLocal: '03:00',
+    timezone: 'Europe/Istanbul',
+    dailyRetention: 7,
+    weeklyRetention: 4,
+    monthlyRetention: 6,
+    defaultScope: 'FULL_DATA',
+    updatedAt: '2026-11-04T09:00:00.000Z',
+    updatedBy: USER_IDS.ADMIN,
+  };
+}
+
+function buildBackupStorage() {
+  return {
+    provider: 'CLOUDFLARE_R2',
+    bucketAlias: 'opnex-prod-backup',
+    prefix: 'org-a/backups',
+    enabled: true,
+    lastConnectionTestAt: '2026-11-05T05:00:00.000Z',
+    lastConnectionTestOk: true,
+  };
+}
+
+function buildBackupHealth(state) {
+  return {
+    status: 'ok',
+    latestVerifiedAt: state === 'empty' ? null : '2026-11-05T00:07:30.000Z',
+    latestScheduledVerifiedAt: state === 'empty' ? null : '2026-11-05T00:07:30.000Z',
+    latestRunStatus: state === 'empty' ? null : 'SUCCESS',
+    latestScheduledRunStatus: state === 'empty' ? null : 'SUCCESS',
+    workerHeartbeatAt: '2026-11-05T05:55:00.000Z',
+    schedulerLastTickAt: '2026-11-05T05:50:00.000Z',
+  };
+}
+
+function buildBackupsPage(state) {
+  if (state === 'empty') {
+    return { items: [], nextCursor: null };
+  }
+  return { items: BACKUP_RUNS, nextCursor: null };
+}
+
+function buildMessagingRecipients() {
+  return [
+    { id: USER_IDS.ADMIN, name: USERS.ADMIN.name, role: 'ADMIN', isActive: true },
+    { id: USER_IDS.MANAGER, name: USERS.MANAGER.name, role: 'MANAGER', isActive: true },
+    { id: USER_IDS.STAFF, name: USERS.STAFF.name, role: 'STAFF', isActive: true },
+    { id: USER_IDS.OTHER_STAFF, name: OTHER_ASSIGNEE.name, role: 'STAFF', isActive: true },
+  ];
+}
+
+function buildMessagingConversations(role) {
+  const selfUser = USERS[role];
+  const managerParticipant = { userId: USER_IDS.MANAGER, name: USERS.MANAGER.name, isActive: true };
+  const adminParticipant = { userId: USER_IDS.ADMIN, name: USERS.ADMIN.name, isActive: true };
+  const staffParticipant = { userId: USER_IDS.STAFF, name: USERS.STAFF.name, isActive: true };
+  const otherParticipant = { userId: USER_IDS.OTHER_STAFF, name: OTHER_ASSIGNEE.name, isActive: true };
+  const counterparty = role === 'STAFF' ? managerParticipant : staffParticipant;
+  return [
+    {
+      id: '92000000-0000-4000-8000-000000000001',
+      directKey: `job:${jobUuid(1)}`,
+      contextType: 'JOB',
+      jobId: jobUuid(1),
+      jobTitle: 'Titanyum implant seti ve cerrahi frez teslimatı',
+      customerId: CUSTOMERS[0].id,
+      customerName: CUSTOMERS[0].name,
+      title: null,
+      participantName: counterparty.name,
+      participantId: counterparty.userId,
+      participantIsActive: true,
+      participants: [managerParticipant, staffParticipant],
+      unreadCount: 0,
+      lastActivityAt: '2026-11-05T05:45:00.000Z',
+      updatedAt: '2026-11-05T05:45:00.000Z',
+    },
+    {
+      id: '92000000-0000-4000-8000-000000000002',
+      directKey: `customer:${CUSTOMERS[1].id}`,
+      contextType: 'CUSTOMER',
+      jobId: null,
+      jobTitle: null,
+      customerId: CUSTOMERS[1].id,
+      customerName: CUSTOMERS[1].name,
+      title: 'İmplant konsinye stok yenileme planı',
+      participantName: counterparty.name,
+      participantId: counterparty.userId,
+      participantIsActive: true,
+      participants: [adminParticipant, managerParticipant, staffParticipant],
+      unreadCount: 2,
+      lastActivityAt: '2026-11-05T04:20:00.000Z',
+      updatedAt: '2026-11-05T04:20:00.000Z',
+    },
+    {
+      id: '92000000-0000-4000-8000-000000000003',
+      directKey: 'context:GENERAL:92000000-0000-4000-8000-000000000003',
+      contextType: 'GENERAL',
+      jobId: null,
+      jobTitle: null,
+      customerId: null,
+      customerName: null,
+      title: 'Anadolu yakası haftalık klinik ziyaret koordinasyonu',
+      participantName: selfUser.id === USER_IDS.ADMIN ? managerParticipant.name : adminParticipant.name,
+      participantId: selfUser.id === USER_IDS.ADMIN ? managerParticipant.userId : adminParticipant.userId,
+      participantIsActive: true,
+      participants: [adminParticipant, managerParticipant, staffParticipant, otherParticipant],
+      unreadCount: 0,
+      lastActivityAt: '2026-11-04T16:30:00.000Z',
+      updatedAt: '2026-11-04T16:30:00.000Z',
+    },
+  ];
+}
+
+function buildMessagingMessages(conversationId) {
+  return [
+    {
+      id: '93000000-0000-4000-8000-000000000001',
+      conversationId,
+      organizationId: ORG_ID,
+      senderUserId: USER_IDS.STAFF,
+      senderName: USERS.STAFF.name,
+      clientActionId: 'seed-msg-action-1',
+      body: 'Anadolu Polikliniği teslimatı için cerrahi frez seti ve lot evrakları araçta hazır.',
+      createdAt: '2026-11-05T05:15:00.000Z',
+    },
+    {
+      id: '93000000-0000-4000-8000-000000000002',
+      conversationId,
+      organizationId: ORG_ID,
+      senderUserId: USER_IDS.MANAGER,
+      senderName: USERS.MANAGER.name,
+      clientActionId: 'seed-msg-action-2',
+      body: 'Teşekkürler, Dr. Ece Aydın saat 13:00 öncesi teslim teyidi istedi. Teslim sonrası irsaliyeyi sisteme işleyelim.',
+      createdAt: '2026-11-05T05:45:00.000Z',
+    },
+  ];
 }
