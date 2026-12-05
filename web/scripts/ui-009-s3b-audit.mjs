@@ -425,7 +425,11 @@ const ROWS = [
     roleRows: [['R22.1-A', 'ADMIN'], ['R22.1-M', 'MANAGER'], ['R22.1-S', 'STAFF']],
     readySelector: '[data-job-detail="true"] [data-job-detail-section="lifecycle"]',
     high: true,
-    states: R22_BASE_STATES,
+    states: [
+      ...R22_BASE_STATES,
+      { state: 'record-not-found', apiState: 'record-not-found', readySelector: '[data-servora-result-state="true"]' },
+      { state: 'error', apiState: 'error', readySelector: '[data-servora-result-state="true"]' },
+    ],
   },
   {
     rowBase: 'R22.2',
@@ -446,27 +450,84 @@ const ROWS = [
     roleRows: [['R22.3-A', 'ADMIN'], ['R22.3-M', 'MANAGER'], ['R22.3-S', 'STAFF']],
     readySelector: '[data-job-detail="true"] [data-job-detail-section="lifecycle"]',
     high: true,
-    states: R22_BASE_STATES,
+    states: [
+      ...R22_BASE_STATES,
+      { state: 'record-not-found', apiState: 'record-not-found', readySelector: '[data-servora-result-state="true"]' },
+      { state: 'error', apiState: 'error', readySelector: '[data-servora-result-state="true"]' },
+    ],
   },
   {
     rowBase: 'R22.4',
     route: `/jobs/${R22_JOB_IDS.SALE}`,
-    roleRows: [['R22.4-A', 'ADMIN'], ['R22.4-M', 'MANAGER'], ['R22.4-S', 'STAFF']],
+    roleRows: [['R22.4-A', 'ADMIN'], ['R22.4-M', 'MANAGER']],
     readySelector: '[data-job-detail="true"] [data-job-detail-section="lifecycle"]',
     high: true,
-    states: R22_BASE_STATES,
+    states: [
+      ...R22_BASE_STATES,
+      { state: 'record-not-found', apiState: 'record-not-found', readySelector: '[data-servora-result-state="true"]' },
+      { state: 'error', apiState: 'error', readySelector: '[data-servora-result-state="true"]' },
+    ],
+  },
+  {
+    rowBase: 'R22.4',
+    route: `/jobs/${R22_JOB_IDS.SALE}`,
+    roleRows: [['R22.4-S', 'STAFF']],
+    readySelector: '[data-job-detail="true"] [data-job-detail-section="lifecycle"]',
+    high: true,
+    states: [
+      ...R22_BASE_STATES,
+      { state: 'record-not-found', apiState: 'record-not-found', readySelector: '[data-servora-result-state="true"]' },
+      { state: 'error', apiState: 'error', readySelector: '[data-servora-result-state="true"]' },
+      {
+        state: 'action-pending',
+        apiState: 'revision-requested',
+        skipAriaBusy: true,
+        act: async (page) => {
+          await page.locator('[data-job-decision-panel]').getByRole('button', { name: 'Düzeltmeye başla' }).click();
+        },
+        pendingSelector: '[data-job-decision-panel] button[disabled]:has-text("İşleniyor…")',
+        caseHandler: makeMutationHandler('POST', `/api/job-cards/${R22_JOB_IDS.SALE}/resume`, { hold: true }),
+      },
+    ],
   },
   {
     rowBase: 'R22.5',
     route: `/jobs/${R22_JOB_IDS.WEEKLY_REPORT}`,
-    roleRows: [['R22.5-A', 'ADMIN'], ['R22.5-M', 'MANAGER'], ['R22.5-S', 'STAFF']],
+    roleRows: [['R22.5-A', 'ADMIN'], ['R22.5-S', 'STAFF']],
     readySelector: '[data-weekly-report-detail="true"] [data-job-detail-section="lifecycle"]',
     high: true,
-    states: R22_BASE_STATES,
+    states: [
+      ...R22_BASE_STATES,
+      { state: 'record-not-found', apiState: 'record-not-found', readySelector: '[data-servora-result-state="true"]' },
+      { state: 'error', apiState: 'error', readySelector: '[data-servora-result-state="true"]' },
+    ],
+  },
+  {
+    rowBase: 'R22.5',
+    route: `/jobs/${R22_JOB_IDS.WEEKLY_REPORT}`,
+    roleRows: [['R22.5-M', 'MANAGER']],
+    readySelector: '[data-weekly-report-detail="true"] [data-job-detail-section="lifecycle"]',
+    high: true,
+    states: [
+      ...R22_BASE_STATES,
+      { state: 'record-not-found', apiState: 'record-not-found', readySelector: '[data-servora-result-state="true"]' },
+      { state: 'error', apiState: 'error', readySelector: '[data-servora-result-state="true"]' },
+      {
+        state: 'action-pending',
+        apiState: 'waiting-approval',
+        skipAriaBusy: true,
+        act: async (page) => {
+          await page.locator('[data-job-decision-panel]').getByRole('button', { name: 'Kontrolden geri çek' }).click();
+        },
+        pendingSelector: '[data-job-decision-panel] button[disabled]:has-text("İşleniyor…")',
+        caseHandler: makeMutationHandler('POST', `/api/job-cards/${R22_JOB_IDS.WEEKLY_REPORT}/withdraw-from-approval`, { hold: true }),
+      },
+    ],
   },
   {
     kind: 'surface',
     rowBase: 'F24',
+    high: true,
     hostRoute: `/jobs/${R22_JOB_IDS.PRODUCT_DELIVERY}`,
     hostApiState: 'accepted-unscheduled',
     readySelector: R22_DETAIL_READY,
@@ -506,6 +567,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F25',
+    high: true,
     hostRoute: `/jobs/${R22_JOB_IDS.PRODUCT_DELIVERY}`,
     hostApiState: 'in-progress-empty-delivery',
     readySelector: R22_DETAIL_READY,
@@ -539,6 +601,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F26',
+    high: true,
     hostRoute: `/jobs/${R22_JOB_IDS.SALES_MEETING}`,
     hostApiState: 'in-progress',
     readySelector: R22_DETAIL_READY,
@@ -576,6 +639,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F27',
+    high: true,
     hostRoute: `/jobs/${R22_JOB_IDS.GENERAL_TASK}`,
     hostApiState: 'in-progress',
     readySelector: R22_DETAIL_READY,
@@ -612,6 +676,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F28',
+    high: true,
     hostRoute: `/jobs/${R22_JOB_IDS.PRODUCT_DELIVERY}`,
     hostApiState: 'accepted',
     readySelector: R22_DETAIL_READY,
@@ -650,6 +715,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F29',
+    high: true,
     hostRoute: `/jobs/${R22_JOB_IDS.PRODUCT_DELIVERY}`,
     hostApiState: 'in-progress',
     readySelector: R22_DETAIL_READY,
@@ -683,6 +749,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F30',
+    high: true,
     hostRoute: `/jobs/${R22_JOB_IDS.GENERAL_TASK}`,
     hostApiState: 'completed',
     readySelector: R22_DETAIL_READY,
@@ -722,6 +789,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F31',
+    high: true,
     hostRoute: `/jobs/${R22_JOB_IDS.WEEKLY_REPORT}`,
     hostApiState: 'weekly-removable',
     readySelector: WEEKLY_DETAIL_READY,
@@ -765,6 +833,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F32',
+    high: true,
     hostRoute: `/jobs/${R22_JOB_IDS.WEEKLY_REPORT}`,
     hostApiState: 'in-progress-empty-weekly',
     readySelector: WEEKLY_DETAIL_READY,
@@ -799,6 +868,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F35',
+    high: true,
     hostRoute: `/jobs/${R22_JOB_IDS.SALES_MEETING}`,
     hostApiState: 'waiting-approval-completeness',
     readySelector: R22_DETAIL_READY,
@@ -841,6 +911,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F37',
+    high: true,
     hostRoute: `/jobs/${R22_JOB_IDS.PRODUCT_DELIVERY}`,
     hostApiState: 'in-progress',
     readySelector: R22_DETAIL_READY,
@@ -911,6 +982,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F40',
+    high: true,
     hostRoute: `/jobs/${R22_JOB_IDS.PRODUCT_DELIVERY}`,
     hostApiState: 'recovery-offer-proposal',
     readySelector: R22_DETAIL_READY,
@@ -982,6 +1054,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F40',
+    high: true,
     hostRoute: '/jobs/interventions',
     hostApiState: 'populated',
     readySelector: '[data-intervention-phase="active"][data-intervention-state="ready"] [data-intervention-card]',
@@ -1057,6 +1130,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F41',
+    high: true,
     hostRoute: `/jobs/${R22_JOB_IDS.SALES_MEETING}`,
     hostApiState: 'in-progress-empty-meeting',
     readySelector: R22_DETAIL_READY,
@@ -1098,6 +1172,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F42',
+    high: true,
     hostRoute: `/jobs/${R22_JOB_IDS.SALE}`,
     hostApiState: 'completed-delivery-attempt',
     readySelector: R22_DETAIL_READY,
@@ -1141,6 +1216,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F43',
+    high: true,
     hostRoute: `/jobs/${R22_JOB_IDS.PRODUCT_DELIVERY}`,
     hostApiState: 'accepted-unscheduled',
     readySelector: R22_DETAIL_READY,
@@ -1189,6 +1265,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F45',
+    high: true,
     hostRoute: `/jobs/${R22_JOB_IDS.GENERAL_TASK}`,
     hostApiState: 'waiting-approval',
     readySelector: R22_DETAIL_READY,
@@ -1226,6 +1303,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F45',
+    high: true,
     hostRoute: `/jobs/${R22_JOB_IDS.GENERAL_TASK}`,
     hostApiState: 'waiting-approval',
     readySelector: R22_DETAIL_READY,
@@ -1266,6 +1344,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F45',
+    high: true,
     hostRoute: `/jobs/${R22_JOB_IDS.GENERAL_TASK}`,
     hostApiState: 'in-progress',
     readySelector: R22_DETAIL_READY,
@@ -1306,6 +1385,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F45',
+    high: true,
     hostRoute: `/jobs/${R22_JOB_IDS.GENERAL_TASK}`,
     hostApiState: 'in-progress',
     readySelector: R22_DETAIL_READY,
@@ -1346,6 +1426,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F45',
+    high: true,
     hostRoute: `/jobs/${R22_JOB_IDS.SALES_MEETING}`,
     hostApiState: 'waiting-approval',
     readySelector: R22_DETAIL_READY,
@@ -1520,6 +1601,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F44',
+    high: true,
     hostRoute: `/users/${USER_IDS.STAFF}`,
     hostApiState: 'populated',
     readySelector: 'main.people-form button:has-text("Personeli devre dışı bırak")',
@@ -1672,6 +1754,16 @@ const ROWS = [
     states: [
       { state: 'populated', apiState: 'populated' },
       { state: 'error', apiState: 'error', readySelector: '[data-servora-result-state="true"][data-result-status="error"]' },
+      {
+        state: 'record-not-found',
+        apiState: 'record-not-found',
+        notApplicableReason: 'StaffProfilesScreen (web/src/StaffProfiles.tsx:281, 289) loads the signed-in STAFF user via GET /api/staff/me (server/src/modules/people/service.ts:373-376) with no route :id parameter and renders a single generic ResultState error view on any failure (already covered by R26-S-error-*), not a record-not-found view.',
+      },
+      {
+        state: 'action-pending',
+        apiState: 'populated',
+        notApplicableReason: 'StaffProfilesScreen (web/src/StaffProfiles.tsx:281, 290) renders the read-only OwnStaffProfileView (web/src/StaffProfiles.tsx:86-95) and embedded StaffOperationalReportScreen (web/src/reports/StaffOperationalReport.tsx:289-380) for STAFF with no form or mutating action.',
+      },
     ],
   },
   // R27: /staff/:staffUserId (ADMIN & MANAGER StaffProfileEditView covering F12; STAFF own id OwnStaffProfileView)
@@ -2153,7 +2245,7 @@ const ROWS = [
   {
     rowBase: 'R42',
     route: `/customers/${AUDIT_ENTITY_IDS.CUSTOMER_1}/contacts/${AUDIT_ENTITY_IDS.CONTACT_2}`,
-    roleRows: [['R42-A', 'ADMIN'], ['R42-M', 'MANAGER'], ['R42-S', 'STAFF']],
+    roleRows: [['R42-A', 'ADMIN'], ['R42-M', 'MANAGER']],
     readySelector: 'main.customer-detail section[aria-labelledby="contact-fields-title"]',
     high: true,
     states: [
@@ -2170,10 +2262,36 @@ const ROWS = [
       },
     ],
   },
+  {
+    rowBase: 'R42',
+    route: `/customers/${AUDIT_ENTITY_IDS.CUSTOMER_1}/contacts/${AUDIT_ENTITY_IDS.CONTACT_2}`,
+    roleRows: [['R42-S', 'STAFF']],
+    readySelector: 'main.customer-detail section[aria-labelledby="contact-fields-title"]',
+    high: true,
+    states: [
+      { state: 'populated', apiState: 'populated' },
+      {
+        state: 'record-not-found',
+        apiState: 'record-not-found',
+        readySelector: 'main.customer-detail [data-servora-result-state="true"][data-result-status="error"]',
+      },
+      {
+        state: 'error',
+        apiState: 'error',
+        readySelector: 'main.customer-detail [data-servora-result-state="true"][data-result-status="error"]',
+      },
+      {
+        state: 'action-pending',
+        apiState: 'populated',
+        notApplicableReason: 'ContactRoute (web/src/AppRouter.tsx:316) passes canManage={false} for STAFF, and ContactDetailView (web/src/ContactManagement.tsx:107, 116-125, 139, 153) renders a read-only <dl className="record-facts"> without edit, primary-contact, or delete mutations.',
+      },
+    ],
+  },
   // F13: ContactDetailView edit form on /customers/:customerId/contacts/:contactId (R42, ADMIN & MANAGER)
   {
     kind: 'surface',
     rowBase: 'F13',
+    high: true,
     hostRoute: `/customers/${AUDIT_ENTITY_IDS.CUSTOMER_1}/contacts/${AUDIT_ENTITY_IDS.CONTACT_2}`,
     hostApiState: 'populated',
     readySelector: 'main.customer-detail section[aria-labelledby="contact-fields-title"]',
@@ -2214,6 +2332,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F20',
+    high: true,
     hostRoute: `/customers/${AUDIT_ENTITY_IDS.CUSTOMER_1}`,
     hostApiState: 'populated',
     readySelector: 'main.customer-detail section.customer-history ul.job-history-list',
@@ -2254,6 +2373,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F21',
+    high: true,
     hostRoute: `/customers/${AUDIT_ENTITY_IDS.CUSTOMER_1}`,
     hostApiState: 'populated',
     readySelector: 'main.customer-detail section.customer-history ul.job-history-list',
@@ -2297,6 +2417,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F22',
+    high: true,
     hostRoute: `/customers/${AUDIT_ENTITY_IDS.CUSTOMER_1}`,
     hostApiState: 'populated',
     readySelector: 'main.customer-detail section.customer-history ul.job-history-list',
@@ -2334,6 +2455,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F22',
+    high: true,
     hostRoute: `/customers/${AUDIT_ENTITY_IDS.CUSTOMER_1}`,
     hostApiState: 'populated',
     readySelector: 'main.customer-detail section.customer-history ul.job-history-list',
@@ -2372,6 +2494,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F33',
+    high: true,
     hostRoute: `/customers/duplicate-review-pairs/${AUDIT_ENTITY_IDS.CUSTOMER_1}/${AUDIT_ENTITY_IDS.CUSTOMER_2}`,
     hostApiState: 'populated',
     readySelector: 'main.duplicate-workspace section.duplicate-history ol.duplicate-history-list',
@@ -2409,6 +2532,7 @@ const ROWS = [
   {
     kind: 'surface',
     rowBase: 'F34',
+    high: true,
     hostRoute: `/staff/${USER_IDS.STAFF}`,
     hostApiState: 'populated',
     readySelector: 'main.people-form section.staff-confidential-notes ul.confidential-note-list',
@@ -2538,6 +2662,16 @@ const ROWS = [
     high: false,
     states: [
       { state: 'populated', apiState: 'populated', runKeyboard: true },
+      {
+        state: 'error',
+        apiState: 'error',
+        notApplicableReason: 'SettingsLandingPage (web/src/settings/SettingsPages.tsx:41-71) renders navigation cards from the authenticated user prop passed by AppRouter (web/src/AppRouter.tsx:416) without a page-specific API GET request.',
+      },
+      {
+        state: 'saving',
+        apiState: 'populated',
+        notApplicableReason: 'SettingsLandingPage (web/src/settings/SettingsPages.tsx:41-71) is a read-only navigation hub of Link cards with no form or save mutation for any role (ADMIN, MANAGER, STAFF).',
+      },
     ],
   },
   // R07: /settings/profile (ProfileSettingsPage) + SettingsTabs Ant arrow-key probe
@@ -2579,6 +2713,11 @@ const ROWS = [
         apiState: 'populated',
         runKeyboard: true,
         settingsReverseProbeRoles: ['ADMIN', 'MANAGER', 'STAFF'],
+      },
+      {
+        state: 'error',
+        apiState: 'error',
+        notApplicableReason: 'SecuritySettingsPage (web/src/settings/SettingsPages.tsx:99-156) renders the password-change form from static UI state without an initial API GET request; submit server errors belong to surface F14 (Low, S3-B3, not captured in S3-B2).',
       },
     ],
   },
@@ -2684,6 +2823,16 @@ const ROWS = [
     high: false,
     states: [
       { state: 'populated', apiState: 'populated', runKeyboard: true },
+      {
+        state: 'error',
+        apiState: 'error',
+        readySelector: 'main.data-management-workspace [data-servora-result-state="true"][data-result-status="error"]',
+      },
+      {
+        state: 'saving',
+        apiState: 'populated',
+        notApplicableReason: 'DataManagementPage (web/src/settings/DataManagementPage.tsx:44-155) is a read-only lifecycle summary and navigation overview for ADMIN with no form or save mutation.',
+      },
     ],
   },
   {
@@ -2823,7 +2972,31 @@ function expandSurfaceRow(rowDef) {
       });
       continue;
     }
-    for (const stateDef of rowDef.states) {
+    rowDef.states.forEach((stateDef, idx) => {
+      const buildSurfaceCase = (caseId, state, viewport, { textScale = 0, runKeyboard = false } = {}) => ({
+        kind: 'surface',
+        caseId,
+        row: rowId,
+        route: stateDef.hostRoute ?? rowDef.hostRoute,
+        role,
+        state,
+        apiState: stateDef.hostApiState ?? rowDef.hostApiState,
+        viewport,
+        ...(textScale ? { textScale } : {}),
+        readySelector: stateDef.readySelector ?? rowDef.readySelector,
+        surfaceSelector: stateDef.surfaceSelector ?? rowDef.surfaceSelector,
+        isModal: stateDef.isModal ?? rowDef.isModal ?? false,
+        skipAriaBusy: Boolean(stateDef.skipAriaBusy),
+        triggerInfo: stateDef.triggerInfo ?? rowDef.triggerInfo ?? null,
+        open: stateDef.open ?? rowDef.open,
+        act: stateDef.act ?? null,
+        waitSelector: stateDef.waitSelector ?? null,
+        pendingSelector: stateDef.pendingSelector ?? null,
+        scrollToSelector: stateDef.scrollToSelector ?? null,
+        caseHandler: stateDef.caseHandlerFactory ? stateDef.caseHandlerFactory() : (stateDef.caseHandler ?? null),
+        isDismissed: Boolean(stateDef.isDismissed),
+        runKeyboard,
+      });
       for (const vp of BASE_VIEWPORTS) {
         if (stateDef.notApplicableReason) {
           cases.push({
@@ -2839,31 +3012,27 @@ function expandSurfaceRow(rowDef) {
           });
           continue;
         }
-        cases.push({
-          kind: 'surface',
-          caseId: `${rowId}-${stateDef.state}-${vp.width}x${vp.height}`,
-          row: rowId,
-          route: stateDef.hostRoute ?? rowDef.hostRoute,
-          role,
-          state: stateDef.state,
-          apiState: stateDef.hostApiState ?? rowDef.hostApiState,
-          viewport: vp,
-          readySelector: stateDef.readySelector ?? rowDef.readySelector,
-          surfaceSelector: stateDef.surfaceSelector ?? rowDef.surfaceSelector,
-          isModal: stateDef.isModal ?? rowDef.isModal ?? false,
-          skipAriaBusy: Boolean(stateDef.skipAriaBusy),
-          triggerInfo: stateDef.triggerInfo ?? rowDef.triggerInfo ?? null,
-          open: stateDef.open ?? rowDef.open,
-          act: stateDef.act ?? null,
-          waitSelector: stateDef.waitSelector ?? null,
-          pendingSelector: stateDef.pendingSelector ?? null,
-          scrollToSelector: stateDef.scrollToSelector ?? null,
-          caseHandler: stateDef.caseHandlerFactory ? stateDef.caseHandlerFactory() : (stateDef.caseHandler ?? null),
-          isDismissed: Boolean(stateDef.isDismissed),
-          runKeyboard: Boolean(stateDef.runKeyboard),
-        });
+        cases.push(buildSurfaceCase(
+          `${rowId}-${stateDef.state}-${vp.width}x${vp.height}`,
+          stateDef.state,
+          vp,
+          { runKeyboard: Boolean(stateDef.runKeyboard) },
+        ));
       }
-    }
+      if (rowDef.high && idx === 0 && !stateDef.notApplicableReason) {
+        cases.push(buildSurfaceCase(
+          `${rowId}-${stateDef.state}-320x800`,
+          stateDef.state,
+          { width: 320, height: 800 },
+        ));
+        cases.push(buildSurfaceCase(
+          `${rowId}-${stateDef.state}-text200-390x844`,
+          `${stateDef.state}-text200`,
+          { width: 390, height: 844 },
+          { textScale: 200 },
+        ));
+      }
+    });
   }
   return cases;
 }

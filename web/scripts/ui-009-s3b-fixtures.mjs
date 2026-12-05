@@ -3828,6 +3828,9 @@ export function createApi({ role, state, row = '', capabilities = {}, caseHandle
       if (role !== 'ADMIN') {
         return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu işlem için yetkiniz yok.' } };
       }
+      if (row.startsWith('R11') && state === 'error') {
+        return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'Veri yönetimi özeti geçici olarak yüklenemedi.' } };
+      }
       return {
         status: 200,
         json: {
