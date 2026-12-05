@@ -83,6 +83,8 @@ jobs:
             "servora-bootstrap-quarantine:$GITHUB_SHA" node --test ops/recovery-tools/bootstrap-delegation-quarantine-linux.test.mjs
       - name: Bootstrap CLOSED installation and release contracts
         run: node --test ../ops/recovery-tools/bootstrap-transition.test.mjs ../ops/recovery-tools/bootstrap-transition-host.test.mjs ../ops/recovery-tools/normal-deploy-transition.test.mjs
+      - name: Platform DB access host candidate contracts
+        run: node --test ../ops/tests/platform-db-access-deploy.test.mjs
       - name: Installed OLD cutover identity and admission separation
         run: node --test ../ops/tests/installed-old-cutover-attestation.test.mjs ../ops/tests/cutover-attestation-host.test.mjs ../ops/tests/cutover-attestation-faults.test.mjs ../ops/tests/cutover-attestation-cli.test.mjs
       - name: Bootstrap transition isolated Linux acceptance
@@ -291,7 +293,7 @@ jobs:
         run: node ../web/scripts/audit-high-policy.mjs --workspace server
       - name: Discover the full server Vitest inventory
         run: |
-          ./node_modules/.bin/vitest list --filesOnly --json="$RUNNER_TEMP/server-files.json"
+          ./node_modules/.bin/vitest list --config vitest.ci.config.ts --filesOnly --json="$RUNNER_TEMP/server-files.json"
           node ../ops/ci/server-vitest-shards.mjs inventory "$RUNNER_TEMP/server-files.json" "$RUNNER_TEMP/coverage.json"
       - uses: actions/upload-artifact@v4
         with:
@@ -339,10 +341,83 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  platform-postgres-acceptance:
+    runs-on: ubuntu-latest
+    defaults: *server-working-directory
+    services:
+      platform:
+        image: postgres:17-alpine
+        env: &platform-fixture-env
+          POSTGRES_USER: platform_pg_admin
+          POSTGRES_PASSWORD: platform_fixture_only
+          POSTGRES_DB: postgres
+        ports:
+          - 55432:5432
+        options: &platform-health >-
+          --health-cmd "pg_isready -U platform_pg_admin -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      platform-peer:
+        image: postgres:17-alpine
+        env: *platform-fixture-env
+        ports:
+          - 55433:5432
+        options: *platform-health
+    env:
+      NODE_ENV: test
+      PLATFORM_TEST_ADMIN_URL: postgresql://platform_pg_admin:platform_fixture_only@127.0.0.1:55432/postgres
+      PLATFORM_TEST_PEER_ADMIN_URL: postgresql://platform_pg_admin:platform_fixture_only@127.0.0.1:55433/postgres
+      PLATFORM_TEST_REQUIRED: '1'
+      PG_DUMP_BIN: /usr/lib/postgresql/17/bin/pg_dump
+      PG_RESTORE_BIN: /usr/lib/postgresql/17/bin/pg_restore
+      PSQL_BIN: /usr/lib/postgresql/17/bin/psql
+    steps:
+      - uses: actions/checkout@v6
+      - *server-node
+      - *install-postgres-client
+      - run: npm ci
+      - run: npm run build
+      - name: Preparation build stays unmarked and refuses a marked runtime
+        run: |
+          marker=dist/db/platform-db-access.version
+          test ! -e "$marker" && test ! -L "$marker"
+          printf 'stale-marker\n' > "$marker"
+          node scripts/copy-migrations.mjs
+          test ! -e "$marker" && test ! -L "$marker"
+          trap 'rm -f "$marker"' EXIT
+          printf 'servora-platform-db-access-v3\n' > "$marker"
+          release="/opt/servora-med/releases/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          docker run --rm --network none --mount "type=bind,source=$PWD,target=$release/server,readonly" \
+            --mount "type=bind,source=$(realpath ../ops),target=$release/ops,readonly" \
+            --env NODE_ENV=production --env "PLATFORM_TEST_INSTALLED_ROOT=$release/server" node:22-bookworm bash -ec '
+              for command in db/migrate db/schema-check index; do
+                if node "$PLATFORM_TEST_INSTALLED_ROOT/dist/$command.js" >/tmp/result 2>&1; then exit 1; fi
+                if ! grep -q PLATFORM_ACCESS_ACTIVATION_RELEASE_UNSUPPORTED /tmp/result; then
+                  tail -25 /tmp/result
+                  exit 1
+                fi
+              done
+            '
+      - name: Run required isolated platform PostgreSQL tests
+        run: |
+          ./node_modules/.bin/vitest run tests/platform-db-access-postgres.test.ts \
+            --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/platform-tests.json"
+          node --input-type=module - "$RUNNER_TEMP/platform-tests.json" <<'JS'
+          import { readFileSync } from 'node:fs';
+          const report = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+          const suites = report.testResults;
+          const cases = suites.flatMap(({ assertionResults }) => assertionResults);
+          if (suites.length !== 1 || cases.length < 18 || cases.some(({ status }) => status !== 'passed')) {
+            throw new Error('Platform PostgreSQL acceptance requires every case to pass');
+          }
+          console.log(`Platform PostgreSQL acceptance passed ${cases.length} cases`);
+          JS
+
   server:
     # Stable aggregate check consumed by release-package and the hosted receipt.
     if: ${{ always() }}
-    needs: [server-checks, server-shard]
+    needs: [server-checks, server-shard, platform-postgres-acceptance]
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -352,7 +427,8 @@ jobs:
         env:
           SERVER_CHECKS: ${{ needs.server-checks.result }}
           SERVER_SHARDS: ${{ needs.server-shard.result }}
-        run: test "$SERVER_CHECKS" = success && test "$SERVER_SHARDS" = success
+          PLATFORM_POSTGRES: ${{ needs.platform-postgres-acceptance.result }}
+        run: test "$SERVER_CHECKS" = success && test "$SERVER_SHARDS" = success && test "$PLATFORM_POSTGRES" = success
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
