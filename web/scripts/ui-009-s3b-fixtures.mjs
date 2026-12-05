@@ -24,6 +24,7 @@ export const USER_IDS = Object.freeze({
   MANAGER: '22222222-2222-4222-8222-222222222202',
   STAFF: '33333333-3333-4333-8333-333333333303',
   OTHER_STAFF: '44444444-4444-4444-8444-444444444404',
+  INACTIVE_STAFF: '55555555-5555-4555-8555-555555555505',
 });
 
 const SUPPORT_INFO = Object.freeze({
@@ -85,6 +86,15 @@ const jobUuid = (n) => `50000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const sourceUuid = (n) => `60000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const customerUuid = (n) => `70000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const contactUuid = (n) => `80000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+export const AUDIT_ENTITY_IDS = Object.freeze({
+  CUSTOMER_1: customerUuid(1),
+  CUSTOMER_2: customerUuid(2),
+  CUSTOMER_3: customerUuid(3),
+  CONTACT_1: contactUuid(1),
+  CONTACT_2: contactUuid(2),
+  DUPLICATE_REVIEW_1: sourceUuid(801),
+});
 
 const CUSTOMERS = [
   { id: customerUuid(1), name: 'Anadolu Ağız ve Diş Sağlığı Polikliniği' },
@@ -1239,48 +1249,484 @@ function listCommandsFor(role, job) {
   return staff && job.type === 'WEEKLY_REPORT' ? commands.filter((c) => c !== 'CANCEL') : commands;
 }
 
-function buildStaffProfiles() {
-  return [
-    {
-      id: sourceUuid(701),
-      user: {
-        ...USERS.STAFF,
-        lastLoginAt: '2026-11-05T05:30:00.000Z',
-        createdAt: STAMP,
-        updatedAt: STAMP,
-      },
-      title: 'Saha Satış Temsilcisi',
-      phone: '+905325550103',
-      region: 'İstanbul Anadolu',
-      managerUserId: USER_IDS.MANAGER,
-      managerName: USERS.MANAGER.name,
+const ACTIVE_STAFF_PROFILES = [
+  {
+    id: sourceUuid(701),
+    user: {
+      ...USERS.STAFF,
+      lastLoginAt: '2026-11-05T05:30:00.000Z',
+      createdAt: STAMP,
+      updatedAt: STAMP,
+    },
+    title: 'Saha Satış Temsilcisi',
+    phone: '+905325550103',
+    region: 'İstanbul Anadolu',
+    managerUserId: USER_IDS.MANAGER,
+    managerName: USERS.MANAGER.name,
+    version: 1,
+    counters: { open: 3, waitingApproval: 1, revisionRequested: 1, completedThisMonth: 4, overdue: 0 },
+  },
+  {
+    id: sourceUuid(702),
+    user: {
+      id: USER_IDS.OTHER_STAFF,
+      organizationId: ORG_ID,
+      name: OTHER_ASSIGNEE.name,
+      email: 'emre.sahin@example.test',
+      role: 'STAFF',
+      mustChangePassword: false,
+      isActive: true,
       version: 1,
-      counters: { open: 3, waitingApproval: 1, revisionRequested: 1, completedThisMonth: 4, overdue: 0 },
+      lastLoginAt: '2026-11-05T05:10:00.000Z',
+      createdAt: STAMP,
+      updatedAt: STAMP,
+    },
+    title: 'Bölge Satış Uzmanı',
+    phone: '+905325550104',
+    region: 'İstanbul Avrupa',
+    managerUserId: USER_IDS.MANAGER,
+    managerName: USERS.MANAGER.name,
+    version: 1,
+    counters: { open: 1, waitingApproval: 0, revisionRequested: 0, completedThisMonth: 2, overdue: 0 },
+  },
+];
+
+const INACTIVE_STAFF_PROFILE = {
+  id: sourceUuid(703),
+  user: {
+    id: USER_IDS.INACTIVE_STAFF,
+    organizationId: ORG_ID,
+    name: 'Burak Yılmaz',
+    email: 'burak.yilmaz@example.test',
+    role: 'STAFF',
+    mustChangePassword: false,
+    isActive: false,
+    version: 2,
+    lastLoginAt: '2026-10-15T09:00:00.000Z',
+    createdAt: STAMP,
+    updatedAt: STAMP,
+  },
+  title: 'Eski Saha Temsilcisi',
+  phone: '+905325550105',
+  region: 'Ankara',
+  managerUserId: null,
+  managerName: null,
+  version: 2,
+  counters: { open: 0, waitingApproval: 0, revisionRequested: 0, completedThisMonth: 0, overdue: 0 },
+};
+
+function buildStaffProfiles(status = 'active') {
+  if (status === 'inactive') return [INACTIVE_STAFF_PROFILE];
+  if (status === 'all') return [...ACTIVE_STAFF_PROFILES, INACTIVE_STAFF_PROFILE];
+  return ACTIVE_STAFF_PROFILES;
+}
+
+function buildManagedUsers() {
+  return [
+    { ...USERS.ADMIN, lastLoginAt: '2026-11-05T05:45:00.000Z', createdAt: STAMP, updatedAt: STAMP },
+    { ...USERS.MANAGER, lastLoginAt: '2026-11-05T05:40:00.000Z', createdAt: STAMP, updatedAt: STAMP },
+    ...ACTIVE_STAFF_PROFILES.map((p) => p.user),
+    INACTIVE_STAFF_PROFILE.user,
+  ];
+}
+
+function buildStaffJobHistory(targetUserId, role, searchParams) {
+  const statusFilter = searchParams.get('status') ?? 'all';
+  const allItems = [
+    {
+      id: jobUuid(501),
+      title: 'Titanyum implant ve abutment seti klinik teslimatı',
+      type: 'PRODUCT_DELIVERY',
+      status: 'IN_PROGRESS',
+      priority: 'high',
+      scheduledAt: '2026-11-05T04:30:00.000Z',
+      dueDate: '2026-11-06',
+      createdAt: STAMP,
+      updatedAt: STAMP,
+      completedAt: null,
+      assignee: targetUserId === USER_IDS.OTHER_STAFF ? OTHER_ASSIGNEE : STAFF_ASSIGNEE,
+      customer: CUSTOMERS[0],
+      contact: CONTACTS[0],
+      followUp: null,
+      childCount: role === 'STAFF' ? null : 0,
     },
     {
-      id: sourceUuid(702),
-      user: {
-        id: USER_IDS.OTHER_STAFF,
-        organizationId: ORG_ID,
-        name: OTHER_ASSIGNEE.name,
-        email: 'emre.sahin@example.test',
-        role: 'STAFF',
-        mustChangePassword: false,
-        isActive: true,
-        version: 1,
-        lastLoginAt: '2026-11-05T05:10:00.000Z',
-        createdAt: STAMP,
-        updatedAt: STAMP,
-      },
-      title: 'Bölge Satış Uzmanı',
-      phone: '+905325550104',
-      region: 'İstanbul Avrupa',
-      managerUserId: USER_IDS.MANAGER,
-      managerName: USERS.MANAGER.name,
-      version: 1,
-      counters: { open: 1, waitingApproval: 0, revisionRequested: 0, completedThisMonth: 2, overdue: 0 },
+      id: jobUuid(503),
+      title: '3D ağız içi tarayıcı klinik demo ve teklif görüşmesi',
+      type: 'SALES_MEETING',
+      status: 'COMPLETED',
+      priority: 'high',
+      scheduledAt: '2026-11-03T10:00:00.000Z',
+      dueDate: '2026-11-04',
+      createdAt: '2026-11-02T08:00:00.000Z',
+      updatedAt: '2026-11-03T12:00:00.000Z',
+      completedAt: '2026-11-03T12:00:00.000Z',
+      assignee: targetUserId === USER_IDS.OTHER_STAFF ? OTHER_ASSIGNEE : STAFF_ASSIGNEE,
+      customer: CUSTOMERS[2],
+      contact: CONTACTS[0],
+      followUp: { sourceJobCardId: jobUuid(502) },
+      childCount: role === 'STAFF' ? null : 1,
     },
   ];
+  const openStatuses = new Set(['NEW', 'ACCEPTED', 'IN_PROGRESS', 'WAITING_APPROVAL', 'REVISION_REQUESTED']);
+  const filtered = statusFilter === 'open'
+    ? allItems.filter((item) => openStatuses.has(item.status))
+    : statusFilter === 'completed'
+      ? allItems.filter((item) => item.status === 'COMPLETED')
+      : allItems;
+  return pageOf(filtered, searchParams, 20);
+}
+
+function buildStaffWeeklyReportHistory(targetUserId, searchParams) {
+  const items = [
+    {
+      reportId: sourceUuid(531),
+      jobCardId: jobUuid(505),
+      staffUserId: targetUserId,
+      periodStart: '2026-11-02',
+      periodEnd: '2026-11-06',
+      status: 'REVISION_REQUESTED',
+      dueDate: '2026-11-06',
+      submissionCount: 1,
+      latestSubmissionSeqNo: 1,
+      latestSubmittedAt: '2026-11-04T16:10:00.000Z',
+      createdAt: '2026-11-02T07:00:00.000Z',
+      completedAt: null,
+      removedAt: null,
+    },
+  ];
+  return pageOf(items, searchParams, 20);
+}
+
+function buildStaffOperationalReport(targetUserId) {
+  const profile = [...ACTIVE_STAFF_PROFILES, INACTIVE_STAFF_PROFILE].find((p) => p.user.id === targetUserId)
+    ?? ACTIVE_STAFF_PROFILES[0];
+  return {
+    staff: { userId: profile.user.id, name: profile.user.name, isActive: profile.user.isActive },
+    range: { from: '2026-10-27', to: '2026-11-05', timezone: 'Europe/Istanbul' },
+    priorRange: { from: '2026-10-17', to: '2026-10-26', timezone: 'Europe/Istanbul' },
+    performance: {
+      completedJobs: 3,
+      completionDays: 2,
+      jobsPerCompletionDay: 1.5,
+      correctionRequestEvents: 1,
+      authoredOperationalNotes: 4,
+    },
+    priorPerformance: {
+      available: true,
+      performance: {
+        completedJobs: 2,
+        completionDays: 2,
+        jobsPerCompletionDay: 1,
+        correctionRequestEvents: 0,
+        authoredOperationalNotes: 2,
+      },
+    },
+    staffExecution: {
+      staffCompletedJobs: 3,
+      staffCompletionDays: 2,
+      jobsPerStaffCompletionDay: 1.5,
+      missingStaffCompletionTimestamp: 0,
+    },
+    staffSubmissionAttribution: {
+      recordedSubmissionCount: 4,
+      recordedSubmissionDays: 3,
+    },
+    onTime: {
+      eligibleScheduledCompletedJobs: 3,
+      onTimeCompletedJobs: 2,
+      lateCompletedJobs: 1,
+      ineligibleOrNoDeadlineCompletedJobs: 0,
+      onTimeRate: 2 / 3,
+    },
+    completionWorkTypes: [
+      { type: 'PRODUCT_DELIVERY', count: 1 },
+      { type: 'GENERAL_TASK', count: 1 },
+      { type: 'SALES_MEETING', count: 1 },
+      { type: 'SALE', count: 0 },
+    ],
+    currentWorkloadByType: [
+      { type: 'PRODUCT_DELIVERY', count: 1 },
+      { type: 'GENERAL_TASK', count: 1 },
+      { type: 'SALES_MEETING', count: 1 },
+      { type: 'SALE', count: 0 },
+    ],
+    completedTrend: [
+      { date: '2026-11-02', count: 1 },
+      { date: '2026-11-03', count: 0 },
+      { date: '2026-11-04', count: 2 },
+      { date: '2026-11-05', count: 0 },
+    ],
+    deliveriesByPurpose: [
+      { purpose: 'SALE', unit: 'adet', quantity: '4.000' },
+    ],
+    meetingsByOutcome: [
+      { outcome: 'POSITIVE', count: 2 },
+      { outcome: 'FOLLOW_UP_REQUIRED', count: 1 },
+      { outcome: 'NO_DECISION', count: 0 },
+      { outcome: 'NOT_INTERESTED', count: 0 },
+    ],
+    currentWorkload: {
+      openJobCards: 3,
+      overdueJobCards: 1,
+      waitingApproval: 1,
+      revisionRequested: 1,
+    },
+    lateness: {
+      trackingStartedOn: '2026-10-01',
+      generatedAt: FIXED_CLOCK,
+      staffResponsibility: {
+        delayedJobCount: 0,
+        incidentCount: 0,
+        byType: [
+          {
+            delayType: 'LATE_START',
+            incidentCount: 0,
+            recovered: { count: 0, medianSeconds: null, maxSeconds: null },
+            extended: { count: 0, medianSeconds: null, maxSeconds: null },
+            open: { count: 0, maxElapsedSeconds: null },
+          },
+          {
+            delayType: 'LATE_SUBMISSION',
+            incidentCount: 0,
+            recovered: { count: 0, medianSeconds: null, maxSeconds: null },
+            extended: { count: 0, medianSeconds: null, maxSeconds: null },
+            open: { count: 0, maxElapsedSeconds: null },
+          },
+        ],
+      },
+      operational: {
+        delayedJobCount: 0,
+        incidentCount: 0,
+        byReason: [],
+      },
+    },
+  };
+}
+
+function buildConfidentialNotesPage(staffUserId, searchParams) {
+  const items = [
+    {
+      id: sourceUuid(751),
+      organizationId: ORG_ID,
+      staffUserId,
+      authorUserId: USER_IDS.MANAGER,
+      authorName: USERS.MANAGER.name,
+      body: 'Anadolu yakası yeni klinik portföy takibi düzenli ilerliyor; yıllık hedef değerlendirmesi olumlu.',
+      createdAt: '2026-11-03T14:20:00.000Z',
+    },
+  ];
+  return pageOf(items, searchParams, 10);
+}
+
+function buildCustomerContact(cid, contactId, idx = 0) {
+  const ct = CONTACTS[idx] ?? CONTACTS[0];
+  return {
+    id: contactId ?? ct.id,
+    organizationId: ORG_ID,
+    customerId: cid,
+    name: ct.name,
+    title: idx === 0 ? 'Başhekim' : 'Klinik Sorumlusu',
+    phone: `+90532555010${idx + 1}`,
+    email: idx === 0 ? 'ece.aydin@example.test' : 'kemal.yildiz@example.test',
+    isPrimary: idx === 0,
+    isActive: true,
+    version: 1,
+    hasOperationHistory: true,
+  };
+}
+
+function buildCustomerJobsPage(cid, role, searchParams) {
+  const cust = CUSTOMERS.find((c) => c.id === cid) ?? CUSTOMERS[0];
+  const statusFilter = searchParams.get('status') ?? 'all';
+  const allItems = [
+    {
+      id: jobUuid(501),
+      title: 'Titanyum implant ve abutment seti klinik teslimatı',
+      type: 'PRODUCT_DELIVERY',
+      status: 'IN_PROGRESS',
+      priority: 'high',
+      scheduledAt: '2026-11-05T04:30:00.000Z',
+      dueDate: '2026-11-06',
+      createdAt: STAMP,
+      updatedAt: STAMP,
+      completedAt: null,
+      assignee: STAFF_ASSIGNEE,
+      customer: cust,
+      contact: CONTACTS[0],
+      followUp: null,
+      childCount: role === 'STAFF' ? null : 0,
+    },
+    {
+      id: jobUuid(504),
+      title: 'ProSeal kollajen membran ve kemik grefti satışı',
+      type: 'SALE',
+      status: 'COMPLETED',
+      priority: 'high',
+      scheduledAt: '2026-11-04T13:00:00.000Z',
+      dueDate: '2026-11-05',
+      createdAt: STAMP,
+      updatedAt: '2026-11-04T16:00:00.000Z',
+      completedAt: '2026-11-04T16:00:00.000Z',
+      assignee: STAFF_ASSIGNEE,
+      customer: cust,
+      contact: CONTACTS[0],
+      followUp: null,
+      childCount: role === 'STAFF' ? null : 0,
+    },
+    ...(role === 'STAFF' ? [] : [{
+      id: jobUuid(8),
+      title: 'Yeni klinik sözleşme evraklarının arşivlenmesi',
+      type: 'GENERAL_TASK',
+      status: 'NEW',
+      priority: 'normal',
+      scheduledAt: '2026-11-07T09:00:00.000Z',
+      dueDate: '2026-11-08',
+      createdAt: STAMP,
+      updatedAt: STAMP,
+      completedAt: null,
+      assignee: OTHER_ASSIGNEE,
+      customer: cust,
+      contact: null,
+      followUp: null,
+      childCount: 0,
+    }]),
+  ];
+  const openStatuses = new Set(['NEW', 'ACCEPTED', 'IN_PROGRESS', 'WAITING_APPROVAL', 'REVISION_REQUESTED']);
+  const filtered = statusFilter === 'open'
+    ? allItems.filter((item) => openStatuses.has(item.status))
+    : statusFilter === 'completed'
+      ? allItems.filter((item) => item.status === 'COMPLETED')
+      : allItems;
+  return pageOf(filtered, searchParams, 20);
+}
+
+function buildCustomerOperationalSummary(role) {
+  return {
+    latestInteraction: {
+      jobCardId: jobUuid(504),
+      title: 'ProSeal kollajen membran ve kemik grefti satışı',
+      type: 'SALE',
+      completedAt: '2026-11-04T16:00:00.000Z',
+      assignee: STAFF_ASSIGNEE,
+    },
+    nextPlannedWork: {
+      jobCardId: jobUuid(501),
+      title: 'Titanyum implant ve abutment seti klinik teslimatı',
+      type: 'PRODUCT_DELIVERY',
+      status: 'IN_PROGRESS',
+      scheduledAt: '2026-11-05T04:30:00.000Z',
+      assignee: STAFF_ASSIGNEE,
+    },
+    pendingReview: { waitingApprovalCount: 1, revisionRequestedCount: 0 },
+    latestMeetingOutcome: {
+      jobCardId: jobUuid(503),
+      meetingAt: '2026-11-03T10:30:00.000Z',
+      outcome: 'POSITIVE',
+      unsuccessfulReason: null,
+      meetingSummary: 'Klinik hekimleri dijital tarayıcı demosuna olumlu yaklaştı.',
+      nextFollowUpAt: '2026-11-12T10:00:00.000Z',
+    },
+    followUp: role === 'STAFF' ? null : { jobCardId: jobUuid(2), kind: 'FOLLOW_UP_JOB' },
+  };
+}
+
+function buildDuplicateComparison(aId, bId) {
+  const custA = CUSTOMERS.find((c) => c.id === aId) ?? CUSTOMERS[0];
+  const custB = CUSTOMERS.find((c) => c.id === bId) ?? CUSTOMERS[1];
+  return {
+    pair: { customerAId: custA.id, customerBId: custB.id },
+    asOf: FIXED_CLOCK,
+    customerA: {
+      id: custA.id,
+      name: custA.name,
+      status: 'active',
+      city: 'İstanbul',
+      district: 'Kadıköy',
+      customerType: 'clinic',
+      taxNumber: '1234567890',
+      phone: '+902165550101',
+      email: 'info1@example.test',
+      address: 'Bağdat Cad. No: 120',
+      version: 1,
+      assignedStaffUserId: USER_IDS.STAFF,
+      contacts: [buildCustomerContact(custA.id, CONTACTS[0].id, 0)],
+    },
+    customerB: {
+      id: custB.id,
+      name: 'Anadolu Ağız ve Diş Polikliniği Şube',
+      status: 'active',
+      city: 'İstanbul',
+      district: 'Ataşehir',
+      customerType: 'clinic',
+      taxNumber: '9876543210',
+      phone: '+902165550101',
+      email: 'info2@example.test',
+      address: 'Atatürk Bulv. No: 45',
+      version: 1,
+      assignedStaffUserId: USER_IDS.OTHER_STAFF,
+      contacts: [buildCustomerContact(custB.id, CONTACTS[1].id, 1)],
+    },
+    evidence: {
+      schemaVersion: 1,
+      revision: 'rev-s3b-1',
+      matchingRuleVersion: 'v1',
+      matchingCodes: ['SAME_NAME_AND_PHONE'],
+      warnings: ['CONFLICTING_TAX_NUMBERS'],
+    },
+    review: {
+      id: sourceUuid(801),
+      version: 2,
+      reviewStatus: 'PENDING_REVIEW',
+      effectiveStatus: 'PENDING_REVIEW',
+      freshness: 'CURRENT',
+      freshnessReason: null,
+      currentDecision: null,
+      lastDecision: {
+        eventId: sourceUuid(802),
+        seq: 1,
+        status: 'DISMISSED',
+        reasonCode: 'INSUFFICIENT_EVIDENCE',
+        actorUserId: USER_IDS.MANAGER,
+        decidedAt: '2026-11-03T11:00:00.000Z',
+      },
+    },
+    allowedActions: ['DECIDE'],
+  };
+}
+
+function buildDuplicateHistoryPage(reviewId) {
+  return {
+    reviewId,
+    upperSeq: 2,
+    items: [
+      {
+        eventId: sourceUuid(803),
+        seq: 2,
+        eventKind: 'REVIEW_REOPENED',
+        resultingStatus: 'PENDING_REVIEW',
+        reasonCode: 'REOPENED_FOR_REVIEW',
+        actorUserId: USER_IDS.ADMIN,
+        occurredAt: '2026-11-04T09:00:00.000Z',
+        matchingRuleVersion: 'v1',
+        matchingCodes: ['SAME_NAME_AND_PHONE'],
+        warnings: ['CONFLICTING_TAX_NUMBERS'],
+      },
+      {
+        eventId: sourceUuid(802),
+        seq: 1,
+        eventKind: 'DECISION_RECORDED',
+        resultingStatus: 'DISMISSED',
+        reasonCode: 'INSUFFICIENT_EVIDENCE',
+        actorUserId: USER_IDS.MANAGER,
+        occurredAt: '2026-11-03T11:00:00.000Z',
+        matchingRuleVersion: 'v1',
+        matchingCodes: ['SAME_NAME_AND_PHONE'],
+        warnings: ['CONFLICTING_TAX_NUMBERS'],
+      },
+    ],
+    nextCursor: null,
+  };
 }
 
 function buildCustomersPage(searchParams) {
@@ -1353,7 +1799,7 @@ function buildProductsPage(searchParams) {
   return pageOf(filtered, searchParams, 25);
 }
 
-export function createApi({ role, state, caseHandler = null }) {
+export function createApi({ role, state, row = '', caseHandler = null }) {
   const roleJobs = (role === 'STAFF'
     ? POPULATED_JOBS.filter((job) => job.assignee.id === USER_IDS.STAFF)
     : POPULATED_JOBS).map((job) => ({ ...job, allowedCommands: listCommandsFor(role, job) }));
@@ -1820,6 +2266,27 @@ export function createApi({ role, state, caseHandler = null }) {
         const contact = spec.contact
           ? { id: spec.contact.id, name: spec.contact.name, title: 'Başhekim' }
           : null;
+        if (row.startsWith('R20') && state === 'not-eligible') {
+          return {
+            status: 200,
+            json: {
+              sourceVisitId: jobId,
+              sourceVersion: spec.version,
+              eligible: false,
+              blockedReason: 'ACTIVE_SALE_EXISTS',
+              customer: spec.customer,
+              assignee: STAFF_ASSIGNEE,
+              plannedContact: contact,
+              metContact: contact,
+              activeSale: {
+                access: 'FULL',
+                id: jobUuid(4),
+                title: 'ProSeal kollajen membran ve kemik grefti satış onayı',
+                status: 'WAITING_APPROVAL',
+              },
+            },
+          };
+        }
         return {
           status: 200,
           json: {
@@ -1837,8 +2304,99 @@ export function createApi({ role, state, caseHandler = null }) {
       }
     }
 
+    if (pathname === '/api/users') {
+      if (role !== 'ADMIN') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu işlem için yetkiniz yok.' } };
+      }
+      if (row.startsWith('R26') && state === 'loading') return { hold: true };
+      if (row.startsWith('R26') && state === 'error') {
+        return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'Kullanıcı listesi yüklenemedi.' } };
+      }
+      return { status: 200, json: buildManagedUsers() };
+    }
+
     if (pathname === '/api/staff') {
-      return { status: 200, json: buildStaffProfiles() };
+      const statusParam = searchParams.get('status') ?? 'active';
+      if (role === 'STAFF' || (role === 'MANAGER' && statusParam !== 'active')) {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu işlem için yetkiniz yok.' } };
+      }
+      if (row.startsWith('R26')) {
+        if (state === 'loading') return { hold: true };
+        if (state === 'error') {
+          return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'Personel listesi geçici olarak yüklenemedi.' } };
+        }
+        if (state === 'empty') {
+          return { status: 200, json: [] };
+        }
+      }
+      return { status: 200, json: buildStaffProfiles(statusParam) };
+    }
+
+    if (pathname === '/api/staff/me') {
+      if (role !== 'STAFF') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu işlem için yetkiniz yok.' } };
+      }
+      if ((row.startsWith('R26') || row.startsWith('R27')) && state === 'error') {
+        return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'Personel profili geçici olarak yüklenemedi.' } };
+      }
+      return { status: 200, json: ACTIVE_STAFF_PROFILES[0] };
+    }
+
+    if (pathname === '/api/staff/me/jobs') {
+      if (role !== 'STAFF') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu işlem için yetkiniz yok.' } };
+      }
+      return { status: 200, json: buildStaffJobHistory(USER_IDS.STAFF, role, searchParams) };
+    }
+
+    if (pathname === '/api/staff/me/weekly-reports') {
+      if (role !== 'STAFF') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu işlem için yetkiniz yok.' } };
+      }
+      return { status: 200, json: buildStaffWeeklyReportHistory(USER_IDS.STAFF, searchParams) };
+    }
+
+    if (pathname === '/api/reports/staff/me') {
+      return { status: 200, json: buildStaffOperationalReport(USER_IDS.STAFF) };
+    }
+
+    const staffSubMatch = /^\/api\/staff\/([^/]+)(?:\/(.+))?$/.exec(pathname);
+    if (staffSubMatch) {
+      const targetUserId = staffSubMatch[1];
+      const sub = staffSubMatch[2] || '';
+      if (role === 'STAFF') {
+        if (sub === 'jobs' || sub === 'weekly-reports') {
+          return { status: 404, json: { code: 'STAFF_PROFILE_NOT_FOUND', error: 'Personel profili bulunamadı.' } };
+        }
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu işlem için yetkiniz yok.' } };
+      }
+      if (sub === '') {
+        if (row.startsWith('R27') && state === 'error') {
+          return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'Personel profili geçici olarak yüklenemedi.' } };
+        }
+        const profile = [...ACTIVE_STAFF_PROFILES, INACTIVE_STAFF_PROFILE].find((p) => p.user.id === targetUserId);
+        if (!profile) {
+          return { status: 404, json: { code: 'STAFF_PROFILE_NOT_FOUND', error: 'Personel profili bulunamadı.' } };
+        }
+        return { status: 200, json: profile };
+      }
+      if (sub === 'confidential-notes') {
+        return { status: 200, json: buildConfidentialNotesPage(targetUserId, searchParams) };
+      }
+      if (sub === 'jobs') {
+        return { status: 200, json: buildStaffJobHistory(targetUserId, role, searchParams) };
+      }
+      if (sub === 'weekly-reports') {
+        return { status: 200, json: buildStaffWeeklyReportHistory(targetUserId, searchParams) };
+      }
+    }
+
+    const staffReportMatch = /^\/api\/reports\/staff\/([^/]+)$/.exec(pathname);
+    if (staffReportMatch) {
+      if (role === 'STAFF') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu işlem için yetkiniz yok.' } };
+      }
+      return { status: 200, json: buildStaffOperationalReport(staffReportMatch[1]) };
     }
 
     if (pathname === '/api/products') {
@@ -1849,22 +2407,46 @@ export function createApi({ role, state, caseHandler = null }) {
       return { status: 200, json: buildCustomersPage(searchParams) };
     }
 
+    const dupPairMatch = /^\/api\/customers\/duplicate-review-pairs\/([^/]+)\/([^/]+)$/.exec(pathname);
+    if (dupPairMatch) {
+      if (role === 'STAFF') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu ekranı yalnız yöneticiler kullanabilir.' } };
+      }
+      if (row.startsWith('R39')) {
+        if (state === 'record-not-found') {
+          return { status: 404, json: { code: 'DUPLICATE_PAIR_NOT_FOUND', error: 'Karşılaştırılabilir müşteri çifti bulunamadı.' } };
+        }
+        if (state === 'error') {
+          return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'Karşılaştırma geçici olarak yüklenemedi.' } };
+        }
+      }
+      return { status: 200, json: buildDuplicateComparison(dupPairMatch[1], dupPairMatch[2]) };
+    }
+
+    const dupHistoryMatch = /^\/api\/customers\/duplicate-reviews\/([^/]+)\/history$/.exec(pathname);
+    if (dupHistoryMatch) {
+      if (role === 'STAFF') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu ekranı yalnız yöneticiler kullanabilir.' } };
+      }
+      return { status: 200, json: buildDuplicateHistoryPage(dupHistoryMatch[1]) };
+    }
+
     const customerDetailMatch = /^\/api\/customers\/([^/]+)$/.exec(pathname);
     if (customerDetailMatch) {
+      if (row.startsWith('R41')) {
+        if (state === 'record-not-found') {
+          return { status: 404, json: { code: 'CUSTOMER_NOT_FOUND', error: 'Müşteri bulunamadı.' } };
+        }
+        if (state === 'error') {
+          return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'Müşteri detayı geçici olarak yüklenemedi.' } };
+        }
+      }
       const cid = customerDetailMatch[1];
       const cust = CUSTOMERS.find((c) => c.id === cid) ?? CUSTOMERS[0];
-      const contactObj = {
-        id: CONTACTS[0].id,
-        organizationId: ORG_ID,
-        customerId: cust.id,
-        name: CONTACTS[0].name,
-        title: 'Başhekim',
-        phone: '+905325550101',
-        email: 'ece.aydin@example.test',
-        isPrimary: true,
-        isActive: true,
-        version: 1,
-      };
+      const contactObj1 = buildCustomerContact(cust.id, CONTACTS[0].id, 0);
+      const contactObj2 = buildCustomerContact(cust.id, CONTACTS[1].id, 1);
+      const includeSecondContact = row.startsWith('R41') || row.startsWith('R42')
+        || row.startsWith('F20') || row.startsWith('F21') || row.startsWith('F22');
       return {
         status: 200,
         json: {
@@ -1882,13 +2464,38 @@ export function createApi({ role, state, caseHandler = null }) {
           status: 'active',
           version: 1,
           assignedStaffName: USERS.STAFF.name,
-          primaryContact: { id: contactObj.id, name: contactObj.name, title: contactObj.title },
-          contacts: [contactObj],
+          primaryContact: { id: contactObj1.id, name: contactObj1.name, title: contactObj1.title },
+          contacts: includeSecondContact ? [contactObj1, contactObj2] : [contactObj1],
           hasOperationHistory: true,
-          openJobCount: 2,
-          completedJobCount: 5,
+          openJobCount: role === 'STAFF' ? 1 : 2,
+          completedJobCount: 1,
         },
       };
+    }
+
+    const customerJobsMatch = /^\/api\/customers\/([^/]+)\/jobs$/.exec(pathname);
+    if (customerJobsMatch) {
+      return { status: 200, json: buildCustomerJobsPage(customerJobsMatch[1], role, searchParams) };
+    }
+
+    const customerSummaryMatch = /^\/api\/customers\/([^/]+)\/operational-summary$/.exec(pathname);
+    if (customerSummaryMatch) {
+      return { status: 200, json: buildCustomerOperationalSummary(role) };
+    }
+
+    const customerContactDetailMatch = /^\/api\/customers\/([^/]+)\/contacts\/([^/]+)$/.exec(pathname);
+    if (customerContactDetailMatch) {
+      if (row.startsWith('R42')) {
+        if (state === 'record-not-found') {
+          return { status: 404, json: { code: 'CONTACT_NOT_FOUND', error: 'İlgili kişi bulunamadı.' } };
+        }
+        if (state === 'error') {
+          return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'İlgili kişi geçici olarak yüklenemedi.' } };
+        }
+      }
+      const [, cid, contactId] = customerContactDetailMatch;
+      const idx = CONTACTS.findIndex((c) => c.id === contactId);
+      return { status: 200, json: buildCustomerContact(cid, contactId, idx >= 0 ? idx : 0) };
     }
 
     const customerContactsMatch = /^\/api\/customers\/([^/]+)\/contacts$/.exec(pathname);
@@ -1912,7 +2519,15 @@ export function createApi({ role, state, caseHandler = null }) {
     const customerEnrichmentMatch = /^\/api\/customers\/([^/]+)\/(enrichment|completeness)$/.exec(pathname);
     if (customerEnrichmentMatch) {
       if (customerEnrichmentMatch[2] === 'enrichment') {
-        return { status: 200, json: { canEnrich: role !== 'STAFF', canCreateContact: true } };
+        const allowStaffEnrich = row.startsWith('R41') || row.startsWith('F20')
+          || row.startsWith('F21') || row.startsWith('F22');
+        return {
+          status: 200,
+          json: {
+            canEnrich: allowStaffEnrich ? role === 'STAFF' : role !== 'STAFF',
+            canCreateContact: true,
+          },
+        };
       }
       return {
         status: 200,

@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { buildUser, createApi, FIXED_CLOCK, USER_IDS } from './ui-009-s3b-fixtures.mjs';
+import { AUDIT_ENTITY_IDS, buildUser, createApi, FIXED_CLOCK, USER_IDS } from './ui-009-s3b-fixtures.mjs';
 import { collectSubMinimumText, MIN_READABLE_TEXT_PX } from './min-text-size.mjs';
 
 const webRoot = existsSync(resolve(process.cwd(), 'src/App.tsx'))
@@ -258,6 +258,30 @@ function makeF43PatchHandler(secondResponse) {
     }
     return secondResponse;
   };
+}
+
+async function selectSaleProduct(page) {
+  await page.locator('.product-select input[type="search"]').fill('ProSeal');
+  await page.locator('.product-select').getByRole('button', { name: 'Ürün ara' }).click();
+  await page.locator('.product-select button[data-product-id]').first().waitFor();
+  await page.locator('.product-select button[data-product-id]').first().click();
+  await page.locator('.product-select-selected input[type="number"]').first().waitFor();
+}
+
+async function prepareStandaloneSaleForm(page, caseDef, { quantity = null } = {}) {
+  await page.locator('.customer-search-select').click();
+  const option = page.locator('.servora-ant-select-item-option').first();
+  await option.waitFor();
+  await option.click();
+  await page.locator('select.sale-contact-select:not([disabled])').waitFor();
+  if (caseDef.role !== 'STAFF') {
+    await page.locator('#sale-assignee').selectOption(USER_IDS.STAFF);
+  }
+  await selectSaleProduct(page);
+  if (quantity !== null) {
+    await page.locator('.product-select-selected input[type="number"]').first().fill(quantity);
+  }
+  await page.locator('main.sale-create form.task-form button[type="submit"]').click();
 }
 
 const ROWS = [
@@ -1270,6 +1294,549 @@ const ROWS = [
       },
     }),
   },
+  // R20: /jobs/:jobCardId/new-sale (VisitSaleCreateScreen, covers F02)
+  {
+    rowBase: 'R20',
+    route: `/jobs/${R22_JOB_IDS.SALES_MEETING}/new-sale`,
+    roleRows: [['R20-A', 'ADMIN'], ['R20-M', 'MANAGER'], ['R20-S', 'STAFF']],
+    readySelector: 'main.sale-create form.task-form:not(:has(p[role="status"]))',
+    high: true,
+    states: [
+      { state: 'initial', apiState: 'populated' },
+      {
+        state: 'validation-error',
+        apiState: 'populated',
+        act: async (page) => {
+          await page.locator('main.sale-create form.task-form button[type="submit"]').click();
+        },
+        waitSelector: 'main.sale-create .form-error[role="alert"]',
+      },
+      {
+        state: 'submit-pending',
+        apiState: 'populated',
+        skipAriaBusy: true,
+        act: async (page) => {
+          await selectSaleProduct(page);
+          await page.locator('main.sale-create form.task-form button[type="submit"]').click();
+        },
+        pendingSelector: 'main.sale-create form.task-form button[type="submit"]:has-text("Kaydediliyor…")',
+        caseHandler: makeMutationHandler('POST', `/api/job-cards/${R22_JOB_IDS.SALES_MEETING}/sales`, { hold: true }),
+      },
+      {
+        state: 'server-error',
+        apiState: 'populated',
+        act: async (page) => {
+          await selectSaleProduct(page);
+          await page.locator('main.sale-create form.task-form button[type="submit"]').click();
+        },
+        waitSelector: 'main.sale-create .detail-feedback',
+        caseHandler: makeMutationHandler('POST', `/api/job-cards/${R22_JOB_IDS.SALES_MEETING}/sales`, {
+          status: 503,
+          json: { code: 'SERVICE_UNAVAILABLE', error: 'Satış kaydı geçici olarak oluşturulamadı.' },
+        }),
+      },
+      {
+        state: 'rejected',
+        apiState: 'populated',
+        act: async (page) => {
+          await selectSaleProduct(page);
+          await page.locator('main.sale-create form.task-form button[type="submit"]').click();
+        },
+        waitSelector: 'main.sale-create .form-error[role="alert"]',
+        caseHandler: makeMutationHandler('POST', `/api/job-cards/${R22_JOB_IDS.SALES_MEETING}/sales`, {
+          status: 409,
+          json: { code: 'SALE_FROM_VISIT_ACTIVE_EXISTS', error: 'Bu ziyaret için aktif satış kaydı zaten var.' },
+        }),
+      },
+      {
+        state: 'not-eligible',
+        apiState: 'not-eligible',
+        readySelector: 'main.sale-create section h2:has-text("Bu ziyaretten satış oluşturulamıyor")',
+      },
+    ],
+  },
+  // R21: /jobs/new-sale (StandaloneSaleCreateScreen, covers F03)
+  {
+    rowBase: 'R21',
+    route: '/jobs/new-sale',
+    roleRows: [['R21-A', 'ADMIN'], ['R21-M', 'MANAGER'], ['R21-S', 'STAFF']],
+    readySelector: 'main.sale-create form.task-form:not(:has(.field-status))',
+    high: true,
+    states: [
+      { state: 'initial', apiState: 'populated' },
+      {
+        state: 'validation-error',
+        apiState: 'populated',
+        act: (page, caseDef) => prepareStandaloneSaleForm(page, caseDef, { quantity: '0' }),
+        waitSelector: 'main.sale-create .form-error[role="alert"]',
+      },
+      {
+        state: 'submit-pending',
+        apiState: 'populated',
+        skipAriaBusy: true,
+        act: (page, caseDef) => prepareStandaloneSaleForm(page, caseDef),
+        pendingSelector: 'main.sale-create form.task-form button[type="submit"]:has-text("Kaydediliyor…")',
+        caseHandler: makeMutationHandler('POST', '/api/job-cards/sales', { hold: true }),
+      },
+      {
+        state: 'server-error',
+        apiState: 'populated',
+        act: (page, caseDef) => prepareStandaloneSaleForm(page, caseDef),
+        waitSelector: 'main.sale-create .detail-feedback',
+        caseHandler: makeMutationHandler('POST', '/api/job-cards/sales', {
+          status: 503,
+          json: { code: 'SERVICE_UNAVAILABLE', error: 'Satış kaydı geçici olarak oluşturulamadı.' },
+        }),
+      },
+      {
+        state: 'rejected',
+        apiState: 'populated',
+        act: (page, caseDef) => prepareStandaloneSaleForm(page, caseDef),
+        waitSelector: 'main.sale-create .form-error[role="alert"]',
+        caseHandler: makeMutationHandler('POST', '/api/job-cards/sales', {
+          status: 409,
+          json: { code: 'CUSTOMER_INACTIVE', error: 'Pasif müşteri için satış kaydı oluşturulamaz.' },
+        }),
+      },
+    ],
+  },
+  // R26: /staff (ADMIN & MANAGER directory; STAFF own-profile detail)
+  {
+    rowBase: 'R26',
+    route: '/staff',
+    roleRows: [['R26-A', 'ADMIN'], ['R26-M', 'MANAGER']],
+    readySelector: 'ul.people-list .people-list-card',
+    high: true,
+    states: [
+      { state: 'populated', apiState: 'populated' },
+      { state: 'empty', apiState: 'empty', readySelector: '[data-servora-empty-state="true"]' },
+      { state: 'loading', apiState: 'loading', readySelector: 'main.workspace[aria-busy="true"] h1', skipAriaBusy: true },
+      { state: 'error', apiState: 'error', readySelector: '[data-servora-result-state="true"][data-result-status="error"]' },
+      {
+        state: 'filter-active',
+        apiState: 'populated',
+        notApplicableRoles: {
+          MANAGER: 'PeopleStatusFilterTabs is only provided for ADMIN (web/src/StaffProfiles.tsx:293); server policy (server/src/modules/people/service.ts:357) rejects non-active status filters for MANAGER with FORBIDDEN.',
+        },
+        act: async (page) => {
+          await page.locator('.history-tabs[role="tablist"]').getByRole('tab', { name: 'Pasif' }).click();
+        },
+        waitSelector: 'ul.people-list .people-list-card:has-text("Pasif")',
+      },
+    ],
+  },
+  {
+    rowBase: 'R26',
+    route: '/staff',
+    roleRows: [['R26-S', 'STAFF']],
+    readySelector: 'main.own-staff-profile section.staff-operational-report',
+    high: true,
+    states: [
+      { state: 'populated', apiState: 'populated' },
+      { state: 'error', apiState: 'error', readySelector: '[data-servora-result-state="true"][data-result-status="error"]' },
+    ],
+  },
+  // R27: /staff/:staffUserId (ADMIN & MANAGER StaffProfileEditView covering F12; STAFF own id OwnStaffProfileView)
+  {
+    rowBase: 'R27',
+    route: `/staff/${USER_IDS.STAFF}`,
+    roleRows: [['R27-A', 'ADMIN'], ['R27-M', 'MANAGER']],
+    readySelector: 'main.people-form section.staff-confidential-notes ul.confidential-note-list',
+    high: true,
+    states: [
+      { state: 'initial', apiState: 'populated' },
+      {
+        state: 'validation-error',
+        apiState: 'populated',
+        notApplicableReason: 'StaffProfileEditView (web/src/StaffProfiles.tsx:225-237) and PeopleService.updateStaffProfile (server/src/modules/people/service.ts:462-483, 509-512) treat all profile fields (title, phone, region, managerUserId) as optional nullable fields with no client-side validation error state.',
+      },
+      {
+        state: 'submit-pending',
+        apiState: 'populated',
+        skipAriaBusy: true,
+        act: async (page) => {
+          await page.locator('main.people-form > form input[name="title"]').fill('Kıdemli Saha Satış Temsilcisi');
+          await page.locator('main.people-form > form button[type="submit"]').click();
+        },
+        pendingSelector: 'main.people-form > form button[type="submit"]:has-text("Kaydediliyor…")',
+        caseHandler: makeMutationHandler('PATCH', `/api/staff/${USER_IDS.STAFF}`, { hold: true }),
+      },
+      {
+        state: 'server-error',
+        apiState: 'populated',
+        act: async (page) => {
+          await page.locator('main.people-form > form input[name="title"]').fill('Kıdemli Saha Satış Temsilcisi');
+          await page.locator('main.people-form > form button[type="submit"]').click();
+        },
+        waitSelector: 'main.people-form .form-error[role="alert"]',
+        caseHandler: makeMutationHandler('PATCH', `/api/staff/${USER_IDS.STAFF}`, {
+          status: 503,
+          json: { code: 'SERVICE_UNAVAILABLE', error: 'Personel profili geçici olarak güncellenemedi.' },
+        }),
+      },
+      {
+        state: 'rejected',
+        apiState: 'populated',
+        act: async (page) => {
+          await page.locator('main.people-form > form input[name="title"]').fill('Kıdemli Saha Satış Temsilcisi');
+          await page.locator('main.people-form > form button[type="submit"]').click();
+        },
+        waitSelector: 'main.people-form .form-error[role="alert"]',
+        caseHandler: makeMutationHandler('PATCH', `/api/staff/${USER_IDS.STAFF}`, {
+          status: 409,
+          json: { code: 'STAFF_PROFILE_VERSION_CONFLICT', error: 'Personel profili başka bir işlem tarafından güncellendi.' },
+        }),
+      },
+    ],
+  },
+  {
+    rowBase: 'R27',
+    route: `/staff/${USER_IDS.STAFF}`,
+    roleRows: [['R27-S', 'STAFF']],
+    readySelector: 'main.own-staff-profile section.staff-operational-report',
+    high: true,
+    states: [
+      { state: 'initial', apiState: 'populated' },
+      {
+        state: 'validation-error',
+        apiState: 'populated',
+        notApplicableReason: 'StaffProfilesScreen (web/src/StaffProfiles.tsx:281, 290) renders the read-only OwnStaffProfileView (web/src/StaffProfiles.tsx:86-95) for STAFF at /staff/:staffUserId (own id); StaffProfileEditView is never mounted for STAFF.',
+      },
+      {
+        state: 'submit-pending',
+        apiState: 'populated',
+        notApplicableReason: 'StaffProfilesScreen (web/src/StaffProfiles.tsx:281, 290) renders the read-only OwnStaffProfileView (web/src/StaffProfiles.tsx:86-95) for STAFF at /staff/:staffUserId (own id); StaffProfileEditView is never mounted for STAFF.',
+      },
+      {
+        state: 'server-error',
+        apiState: 'populated',
+        notApplicableReason: 'StaffProfilesScreen (web/src/StaffProfiles.tsx:281, 290) renders the read-only OwnStaffProfileView (web/src/StaffProfiles.tsx:86-95) for STAFF at /staff/:staffUserId (own id); StaffProfileEditView is never mounted for STAFF.',
+      },
+      {
+        state: 'rejected',
+        apiState: 'populated',
+        notApplicableReason: 'StaffProfilesScreen (web/src/StaffProfiles.tsx:281, 290) renders the read-only OwnStaffProfileView (web/src/StaffProfiles.tsx:86-95) for STAFF at /staff/:staffUserId (own id); StaffProfileEditView is never mounted for STAFF.',
+      },
+    ],
+  },
+  {
+    rowBase: 'R27-X',
+    route: `/staff/${USER_IDS.OTHER_STAFF}`,
+    roleRows: [['R27-X', 'STAFF']],
+    readySelector: 'main.workspace h1',
+    high: false,
+    states: [
+      { state: 'denied', apiState: 'populated' },
+    ],
+  },
+  // R39: /customers/duplicate-review-pairs/:aId/:bId (DuplicateComparisonScreen)
+  {
+    rowBase: 'R39',
+    route: `/customers/duplicate-review-pairs/${AUDIT_ENTITY_IDS.CUSTOMER_1}/${AUDIT_ENTITY_IDS.CUSTOMER_2}`,
+    roleRows: [['R39-A', 'ADMIN'], ['R39-M', 'MANAGER']],
+    readySelector: 'main.duplicate-workspace section.duplicate-history ol.duplicate-history-list',
+    high: false,
+    states: [
+      { state: 'populated', apiState: 'populated' },
+      {
+        state: 'record-not-found',
+        apiState: 'record-not-found',
+        readySelector: 'main.duplicate-workspace [data-servora-result-state="true"][data-result-status="404"]',
+      },
+      {
+        state: 'error',
+        apiState: 'error',
+        readySelector: 'main.duplicate-workspace [data-servora-result-state="true"][data-result-status="error"]',
+      },
+      {
+        state: 'capability-off',
+        apiState: 'populated',
+        capabilities: { duplicateCustomerComparison: false },
+        readySelector: 'main.workspace h1',
+      },
+    ],
+  },
+  {
+    rowBase: 'R39-X',
+    route: `/customers/duplicate-review-pairs/${AUDIT_ENTITY_IDS.CUSTOMER_1}/${AUDIT_ENTITY_IDS.CUSTOMER_2}`,
+    roleRows: [['R39-X', 'STAFF']],
+    readySelector: 'main.workspace h1',
+    high: false,
+    states: [
+      { state: 'denied', apiState: 'populated' },
+    ],
+  },
+  // R41: /customers/:customerId (CustomerDetailScreen)
+  {
+    rowBase: 'R41',
+    route: `/customers/${AUDIT_ENTITY_IDS.CUSTOMER_1}`,
+    roleRows: [['R41-A', 'ADMIN'], ['R41-M', 'MANAGER'], ['R41-S', 'STAFF']],
+    readySelector: 'main.customer-detail section.customer-history ul.job-history-list',
+    high: true,
+    states: [
+      { state: 'populated', apiState: 'populated' },
+      {
+        state: 'record-not-found',
+        apiState: 'record-not-found',
+        readySelector: 'main.customer-detail [data-servora-result-state="true"][data-result-status="error"]',
+      },
+      {
+        state: 'error',
+        apiState: 'error',
+        readySelector: 'main.customer-detail [data-servora-result-state="true"][data-result-status="error"]',
+      },
+    ],
+  },
+  // R42: /customers/:customerId/contacts/:contactId (ContactDetailScreen, covers F13)
+  {
+    rowBase: 'R42',
+    route: `/customers/${AUDIT_ENTITY_IDS.CUSTOMER_1}/contacts/${AUDIT_ENTITY_IDS.CONTACT_2}`,
+    roleRows: [['R42-A', 'ADMIN'], ['R42-M', 'MANAGER'], ['R42-S', 'STAFF']],
+    readySelector: 'main.customer-detail section[aria-labelledby="contact-fields-title"]',
+    high: true,
+    states: [
+      { state: 'populated', apiState: 'populated' },
+      {
+        state: 'record-not-found',
+        apiState: 'record-not-found',
+        readySelector: 'main.customer-detail [data-servora-result-state="true"][data-result-status="error"]',
+      },
+      {
+        state: 'error',
+        apiState: 'error',
+        readySelector: 'main.customer-detail [data-servora-result-state="true"][data-result-status="error"]',
+      },
+    ],
+  },
+  // F20: CustomerEnrichmentForm on /customers/:customerId (R41, STAFF only)
+  {
+    kind: 'surface',
+    rowBase: 'F20',
+    hostRoute: `/customers/${AUDIT_ENTITY_IDS.CUSTOMER_1}`,
+    hostApiState: 'populated',
+    readySelector: 'main.customer-detail section.customer-history ul.job-history-list',
+    roleRows: [
+      ['F20-A', 'ADMIN', 'CustomerEnrichmentForm (web/src/CustomerDetail.tsx:227) and CrmService.enrichCustomer (server/src/modules/crm/service.ts:304, enrichment-policy.ts:10) are restricted to STAFF only; ADMIN uses CustomerEditForm (F21) instead.'],
+      ['F20-M', 'MANAGER', 'CustomerEnrichmentForm (web/src/CustomerDetail.tsx:227) and CrmService.enrichCustomer (server/src/modules/crm/service.ts:304, enrichment-policy.ts:10) are restricted to STAFF only; MANAGER uses CustomerEditForm (F21) instead.'],
+      ['F20-S', 'STAFF'],
+    ],
+    triggerInfo: { role: 'button', name: 'Bilgileri tamamla' },
+    open: async (page) => {
+      await page.getByRole('button', { name: 'Bilgileri tamamla' }).click();
+      await page.locator('form.record-form[aria-labelledby="customer-enrichment-title"]').waitFor();
+    },
+    surfaceSelector: 'form.record-form[aria-labelledby="customer-enrichment-title"]',
+    isModal: false,
+    states: surfaceStates({
+      hasValidation: false,
+      validationReason: 'CustomerEnrichmentForm (web/src/CustomerEnrichmentForm.tsx:11-25) and saveEnrichment (web/src/CustomerDetail.tsx:409-432) have no required attributes or client-side validation error banner; partial contact fields are valid.',
+      pendingAct: async (page) => {
+        await page.locator('#enrichment-city').fill('Ankara');
+        await page.locator('form.record-form[aria-labelledby="customer-enrichment-title"] button[type="submit"]').click();
+      },
+      pendingSelector: 'form.record-form[aria-labelledby="customer-enrichment-title"] button[type="submit"]:has-text("Kaydediliyor…")',
+      mutationMethod: 'POST',
+      mutationPath: `/api/customers/${AUDIT_ENTITY_IDS.CUSTOMER_1}/enrichment`,
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'İletişim bilgileri geçici olarak kaydedilemedi.' },
+      serverErrorReadySelector: 'main.customer-detail > .form-error[role="alert"]',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'VERSION_CONFLICT', error: 'Kayıt başka bir kullanıcı tarafından güncellendi.' },
+      scrollToErrorOnServerError: true,
+      dismissAct: async (page) => {
+        await page.locator('form.record-form[aria-labelledby="customer-enrichment-title"]').getByRole('button', { name: 'Vazgeç' }).click();
+        await page.locator('form.record-form[aria-labelledby="customer-enrichment-title"]').waitFor({ state: 'detached' });
+      },
+    }),
+  },
+  // F21: CustomerEditForm on /customers/:customerId (R41, ADMIN & MANAGER only)
+  {
+    kind: 'surface',
+    rowBase: 'F21',
+    hostRoute: `/customers/${AUDIT_ENTITY_IDS.CUSTOMER_1}`,
+    hostApiState: 'populated',
+    readySelector: 'main.customer-detail section.customer-history ul.job-history-list',
+    roleRows: [
+      ['F21-A', 'ADMIN'],
+      ['F21-M', 'MANAGER'],
+      ['F21-S', 'STAFF', 'CustomerDetailView (web/src/CustomerDetail.tsx:206, 218) sets canManage = user.role !== STAFF; STAFF never sees the Genel bilgileri düzenle disclosure or CustomerEditForm (uses CustomerEnrichmentForm F20 instead).'],
+    ],
+    triggerInfo: { selector: 'details.customer-edit-disclosure summary' },
+    open: async (page) => {
+      await page.locator('details.customer-edit-disclosure summary').click();
+      await page.locator('details.customer-edit-disclosure form.record-form').waitFor();
+    },
+    surfaceSelector: 'details.customer-edit-disclosure form.record-form',
+    isModal: false,
+    states: surfaceStates({
+      validationAct: async (page) => {
+        await page.locator('#detail-customer-name').fill('');
+        await page.locator('details.customer-edit-disclosure form.record-form button[type="submit"]').click();
+      },
+      validationReadySelector: '#detail-customer-name:invalid',
+      pendingAct: async (page) => {
+        await page.locator('#detail-customer-city').fill('İzmir');
+        await page.locator('details.customer-edit-disclosure form.record-form button[type="submit"]').click();
+      },
+      pendingSelector: 'details.customer-edit-disclosure form.record-form button[type="submit"][disabled]',
+      mutationMethod: 'PATCH',
+      mutationPath: `/api/customers/${AUDIT_ENTITY_IDS.CUSTOMER_1}`,
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Müşteri bilgileri geçici olarak kaydedilemedi.' },
+      serverErrorReadySelector: 'main.customer-detail > .form-error[role="alert"]',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'CUSTOMER_TAX_NUMBER_EXISTS', error: 'Bu vergi numarası başka bir müşteride kullanılıyor.' },
+      scrollToErrorOnServerError: true,
+      dismissAct: async (page) => {
+        await page.locator('details.customer-edit-disclosure form.record-form').getByRole('button', { name: 'Vazgeç' }).click();
+        await page.locator('details.customer-edit-disclosure form.record-form').waitFor({ state: 'detached' });
+      },
+    }),
+  },
+  // F22: ContactCreateForm on /customers/:customerId (R41, ADMIN & MANAGER via POST /contacts; STAFF via POST /enrichment/contacts)
+  {
+    kind: 'surface',
+    rowBase: 'F22',
+    hostRoute: `/customers/${AUDIT_ENTITY_IDS.CUSTOMER_1}`,
+    hostApiState: 'populated',
+    readySelector: 'main.customer-detail section.customer-history ul.job-history-list',
+    roleRows: [['F22-A', 'ADMIN'], ['F22-M', 'MANAGER']],
+    triggerInfo: { selector: 'section.contact-section button:has-text("İlgili kişi ekle")' },
+    open: async (page) => {
+      await page.locator('section.contact-section').getByRole('button', { name: 'İlgili kişi ekle' }).click();
+      await page.locator('section.inline-record-form #new-contact-name').waitFor();
+    },
+    surfaceSelector: 'section.inline-record-form',
+    isModal: false,
+    states: surfaceStates({
+      validationAct: async (page) => {
+        await page.locator('#new-contact-name').fill('');
+        await page.locator('section.inline-record-form button[type="submit"]').click();
+      },
+      validationReadySelector: '#new-contact-name:invalid',
+      pendingAct: async (page) => {
+        await page.locator('#new-contact-name').fill('Dt. Deniz Arslan');
+        await page.locator('section.inline-record-form button[type="submit"]').click();
+      },
+      pendingSelector: 'section.inline-record-form button[type="submit"]:has-text("Ekleniyor…")',
+      mutationMethod: 'POST',
+      mutationPath: `/api/customers/${AUDIT_ENTITY_IDS.CUSTOMER_1}/contacts`,
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'İlgili kişi geçici olarak eklenemedi.' },
+      serverErrorReadySelector: 'section.inline-record-form .form-error[role="alert"]',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'CUSTOMER_INACTIVE', error: 'Pasif müşteriye ilgili kişi eklenemez.' },
+      dismissAct: async (page) => {
+        await page.locator('section.inline-record-form').getByRole('button', { name: 'Vazgeç' }).click();
+        await page.locator('section.inline-record-form').waitFor({ state: 'detached' });
+      },
+    }),
+  },
+  {
+    kind: 'surface',
+    rowBase: 'F22',
+    hostRoute: `/customers/${AUDIT_ENTITY_IDS.CUSTOMER_1}`,
+    hostApiState: 'populated',
+    readySelector: 'main.customer-detail section.customer-history ul.job-history-list',
+    roleRows: [['F22-S', 'STAFF']],
+    triggerInfo: { selector: 'section.contact-section button:has-text("İlgili kişi ekle")' },
+    open: async (page) => {
+      await page.locator('section.contact-section').getByRole('button', { name: 'İlgili kişi ekle' }).click();
+      await page.locator('section.inline-record-form #new-contact-name').waitFor();
+    },
+    surfaceSelector: 'section.inline-record-form',
+    isModal: false,
+    states: surfaceStates({
+      validationAct: async (page) => {
+        await page.locator('#new-contact-name').fill('');
+        await page.locator('section.inline-record-form button[type="submit"]').click();
+      },
+      validationReadySelector: '#new-contact-name:invalid',
+      pendingAct: async (page) => {
+        await page.locator('#new-contact-name').fill('Dt. Deniz Arslan');
+        await page.locator('section.inline-record-form button[type="submit"]').click();
+      },
+      pendingSelector: 'section.inline-record-form button[type="submit"]:has-text("Ekleniyor…")',
+      mutationMethod: 'POST',
+      mutationPath: `/api/customers/${AUDIT_ENTITY_IDS.CUSTOMER_1}/enrichment/contacts`,
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'İlgili kişi geçici olarak eklenemedi.' },
+      serverErrorReadySelector: 'section.inline-record-form .form-error[role="alert"]',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'VERSION_CONFLICT', error: 'Kayıt başka bir kullanıcı tarafından güncellendi.' },
+      dismissAct: async (page) => {
+        await page.locator('section.inline-record-form').getByRole('button', { name: 'Vazgeç' }).click();
+        await page.locator('section.inline-record-form').waitFor({ state: 'detached' });
+      },
+    }),
+  },
+  // F33: DuplicateReviewPanel + ConfirmationAction dialog on R39 (ADMIN & MANAGER)
+  {
+    kind: 'surface',
+    rowBase: 'F33',
+    hostRoute: `/customers/duplicate-review-pairs/${AUDIT_ENTITY_IDS.CUSTOMER_1}/${AUDIT_ENTITY_IDS.CUSTOMER_2}`,
+    hostApiState: 'populated',
+    readySelector: 'main.duplicate-workspace section.duplicate-history ol.duplicate-history-list',
+    roleRows: [['F33-A', 'ADMIN'], ['F33-M', 'MANAGER']],
+    triggerInfo: { selector: '.duplicate-decision button.primary-button' },
+    open: async (page) => {
+      await page.locator('input[name="duplicate-decision"][value="CONFIRMED_DUPLICATE"]').check();
+      await page.locator('.duplicate-decision select').selectOption('SAME_OPERATIONAL_CUSTOMER_VERIFIED');
+      await page.locator('.duplicate-decision button.primary-button:not([disabled])').click();
+      await page.locator('[role="dialog"]').waitFor();
+    },
+    surfaceSelector: '[role="dialog"]',
+    isModal: true,
+    states: surfaceStates({
+      hasValidation: false,
+      validationReason: 'DuplicateReviewPanel (web/src/DuplicateReviewPanel.tsx:230) disables the decision button until both decision radio and reason select are chosen, and ConfirmationAction (web/src/DuplicateReviewPanel.tsx:237-251) has no input fields.',
+      pendingAct: async (page) => {
+        await page.locator('[role="dialog"]').getByRole('button', { name: 'Kararı kaydet' }).click();
+      },
+      pendingSelector: '[role="dialog"] button:has-text("İşleniyor…")',
+      mutationMethod: 'POST',
+      mutationPath: `/api/customers/duplicate-review-pairs/${AUDIT_ENTITY_IDS.CUSTOMER_1}/${AUDIT_ENTITY_IDS.CUSTOMER_2}/decisions`,
+      serverErrorJson: { code: 'REVIEW_TEMPORARILY_UNAVAILABLE', error: 'İnceleme sonucu doğrulanamıyor. Aynı istekle yeniden deneyin.' },
+      serverErrorReadySelector: 'section.duplicate-review .duplicate-warning[role="alert"]',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'EVIDENCE_CHANGED', error: 'Karşılaştırma bilgileri değişti. Güncel bilgileri inceleyip yeniden deneyin.' },
+      rejectedReadySelector: 'section.duplicate-review .duplicate-warning[role="alert"]',
+      dismissAct: async (page) => {
+        await page.keyboard.press('Escape');
+        await page.locator('[role="dialog"]').waitFor({ state: 'detached' });
+      },
+    }),
+  },
+  // F34: StaffConfidentialNotes form on /staff/:staffUserId (R27, ADMIN & MANAGER)
+  {
+    kind: 'surface',
+    rowBase: 'F34',
+    hostRoute: `/staff/${USER_IDS.STAFF}`,
+    hostApiState: 'populated',
+    readySelector: 'main.people-form section.staff-confidential-notes ul.confidential-note-list',
+    roleRows: [['F34-A', 'ADMIN'], ['F34-M', 'MANAGER']],
+    triggerInfo: null,
+    open: async (page) => {
+      await page.locator('section.staff-confidential-notes form.confidential-note-form textarea:not([disabled])').waitFor();
+    },
+    surfaceSelector: 'section.staff-confidential-notes',
+    isModal: false,
+    states: surfaceStates({
+      validationAct: async (page) => {
+        await page.locator('section.staff-confidential-notes form.confidential-note-form button[type="submit"]').click();
+      },
+      validationReadySelector: 'section.staff-confidential-notes p.form-error[role="alert"]',
+      pendingAct: async (page) => {
+        await page.locator('#confidential-note-body').fill('Yıllık saha performans değerlendirmesi olumlu, müşteri iletişimi güçlü.');
+        await page.locator('section.staff-confidential-notes form.confidential-note-form button[type="submit"]').click();
+      },
+      pendingSelector: 'section.staff-confidential-notes form.confidential-note-form button[type="submit"]:has-text("Ekleniyor…")',
+      mutationMethod: 'POST',
+      mutationPath: `/api/staff/${USER_IDS.STAFF}/confidential-notes`,
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Gizli not geçici olarak eklenemedi.' },
+      serverErrorReadySelector: 'section.staff-confidential-notes [data-original-retry]',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'ACTION_IN_PROGRESS', error: 'Aynı işlem halen devam ediyor.' },
+      rejectedReadySelector: 'section.staff-confidential-notes p.form-error[role="alert"]',
+      dismissReason: 'Inline StaffConfidentialNotes form (web/src/StaffConfidentialNotes.tsx:167-195) is always mounted on StaffProfileEditView for ADMIN/MANAGER; it has no trigger or dismiss control.',
+    }),
+  },
 ];
 
 function expandSurfaceRow(rowDef) {
@@ -1344,7 +1911,34 @@ function expandRow(rowDef) {
       const readySelector = stateDef.readySelector ?? rowDef.readySelector;
       const skipAriaBusy = Boolean(stateDef.skipAriaBusy);
       const capabilities = stateDef.capabilities;
+      const notApplicableReason = stateDef.notApplicableReason ?? stateDef.notApplicableRoles?.[role] ?? null;
       const isPrimaryHighState = rowDef.high && idx === 0;
+
+      if (notApplicableReason) {
+        for (const vp of BASE_VIEWPORTS) {
+          cases.push({
+            caseId: `${rowId}-${stateDef.state}-${vp.width}x${vp.height}`,
+            row: rowId,
+            route,
+            role,
+            state: stateDef.state,
+            apiState: stateDef.apiState,
+            viewport: vp,
+            notApplicableReason,
+          });
+        }
+        return;
+      }
+
+      const routeEffects = {
+        ...(stateDef.act ? { act: stateDef.act } : {}),
+        ...(stateDef.waitSelector ? { waitSelector: stateDef.waitSelector } : {}),
+        ...(stateDef.pendingSelector ? { pendingSelector: stateDef.pendingSelector } : {}),
+        ...(stateDef.scrollToSelector ? { scrollToSelector: stateDef.scrollToSelector } : {}),
+        ...(stateDef.caseHandlerFactory
+          ? { caseHandler: stateDef.caseHandlerFactory(role) }
+          : (stateDef.caseHandler ? { caseHandler: stateDef.caseHandler } : {})),
+      };
 
       for (const vp of BASE_VIEWPORTS) {
         cases.push({
@@ -1358,6 +1952,7 @@ function expandRow(rowDef) {
           readySelector,
           skipAriaBusy,
           ...(capabilities ? { capabilities } : {}),
+          ...routeEffects,
           runKeyboard: isPrimaryHighState,
         });
       }
@@ -1373,6 +1968,7 @@ function expandRow(rowDef) {
           readySelector,
           skipAriaBusy,
           ...(capabilities ? { capabilities } : {}),
+          ...routeEffects,
           runKeyboard: false,
         });
         cases.push({
@@ -1387,6 +1983,7 @@ function expandRow(rowDef) {
           readySelector,
           skipAriaBusy,
           ...(capabilities ? { capabilities } : {}),
+          ...routeEffects,
           runKeyboard: false,
         });
       }
@@ -1796,7 +2393,7 @@ for (const caseDef of selectedCases) {
     if (readySelector) {
       await page.locator(readySelector).first().waitFor();
     }
-    await settle(page, { skipAriaBusy: kind === 'surface' ? false : skipAriaBusy });
+    await settle(page, { skipAriaBusy: (kind === 'surface' || caseDef.act) ? false : skipAriaBusy });
 
     let triggerSnapshot = null;
     let focusAfterDismiss = null;
@@ -1876,7 +2473,21 @@ for (const caseDef of selectedCases) {
         await page.locator('[data-s3b-trigger="true"]').first().scrollIntoViewIfNeeded().catch(() => {});
       }
     } else {
-      await page.evaluate(() => window.scrollTo(0, 0));
+      if (caseDef.act) {
+        await caseDef.act(page, caseDef);
+        if (caseDef.pendingSelector) {
+          await mutationHoldPromise;
+          await page.locator(caseDef.pendingSelector).first().waitFor();
+        } else if (caseDef.waitSelector) {
+          await page.locator(caseDef.waitSelector).first().waitFor();
+        }
+        await settle(page, { skipAriaBusy });
+      }
+      if (caseDef.scrollToSelector) {
+        await page.locator(caseDef.scrollToSelector).first().scrollIntoViewIfNeeded().catch(() => {});
+      } else {
+        await page.evaluate(() => window.scrollTo(0, 0));
+      }
     }
 
     await page.screenshot({ path: viewportPath, animations: 'disabled' });
