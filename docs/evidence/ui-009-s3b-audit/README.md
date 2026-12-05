@@ -65,7 +65,7 @@ Approved by the owner on 2026-12-05.
 - [`web/scripts/ui-009-s3b-audit.mjs`](../../../web/scripts/ui-009-s3b-audit.mjs) runs the real `App` through Vite with production CSS, the production font (`@fontsource-variable/source-sans-3`, as `web/src/main.tsx` loads it) and the owned Ant provider.
   - Boot: one of three distinct users (ADMIN, MANAGER, STAFF) with per-case capabilities. Clock, locale, timezone and reduced motion are fixed.
   - Output per case: viewport and full-page PNGs, plus one probe JSON.
-  - Probes measure; they do not judge. They record action-group DOM versus visual order, the Tab sequence with a focus-indicator hint, targets under 44 px, horizontal overflow, sub-minimum text, focus after dismiss, and modal containment. Focus that reaches `body` from a modal counts as an escape.
+  - Probes measure; they do not judge. They record action-group DOM versus visual order, the Tab sequence with a focus-indicator hint (non-modal: from the document start via a `tabindex=-1` sentinel; modal: from the focus inside the modal; the start is recorded as `keyboardStart`), targets under 44 px, horizontal overflow, sub-minimum text, focus after dismiss, and modal containment. Focus that reaches `body` from a modal counts as an escape.
   - The settings-tabs probe records Arrow, Tab, Shift+Tab, End+Tab and Escape+Tab sequences.
 - [`web/scripts/ui-009-s3b-fixtures.mjs`](../../../web/scripts/ui-009-s3b-fixtures.mjs) holds the synthetic data and a fail-closed API.
   - A case is marked `BLOCKED` on an undeclared request, a page error, a readiness timeout, or a declared mutation that is not requested within 15 s.
@@ -91,20 +91,22 @@ Approved by the owner on 2026-12-05.
 
 ## Current evidence
 
-Two committed records hold the evidence; the matrix takes each case from the newest record that has it.
+Three committed records hold the evidence; the matrix takes each case from the newest record that has it.
 
 | Run | Harness | Cases | Bundle |
 | --- | --- | --- | --- |
 | [`2026-12-05-73fbed7`](runs/2026-12-05-73fbed7/run.json) | `73fbed7`, clean | 1526: 1405 `CAPTURED`, 121 NA, 0 `BLOCKED` | [`…-2026-12-05-73fbed7.tar.gz`](https://github.com/emrahozcelik/servora-med/releases/download/ui-009-s3b-evidence-2026-12-05-73fbed7/ui-009-s3b-evidence-2026-12-05-73fbed7.tar.gz), 352,064,412 bytes, SHA-256 `ef50d883d1f00a072aee5c7bd797adbea3b842bcf412c22c7b5a7bd3b128b7a8` |
 | [`20261205T211905Z-ce38754-bf583a91`](runs/20261205T211905Z-ce38754-bf583a91/run.json) | `ce38754`, clean | 1064: 984 `CAPTURED`, 80 NA, 0 `BLOCKED` | [`…-20261205T211905Z-ce38754-bf583a91.tar.gz`](https://github.com/emrahozcelik/servora-med/releases/download/ui-009-s3b-evidence-20261205T211905Z-ce38754-bf583a91/ui-009-s3b-evidence-20261205T211905Z-ce38754-bf583a91.tar.gz), 287,943,591 bytes, SHA-256 `374704ecefa93a2fa80ffd41633e03090cd5ad4ce13b19530d0c214eb8770d67` |
+| [`20261205T213224Z-13b9d41-81145fa9`](runs/20261205T213224Z-13b9d41-81145fa9/run.json) | `13b9d41`, clean | 277 keyboard-probe cases: 277 `CAPTURED` | [`…-20261205T213224Z-13b9d41-81145fa9.tar.gz`](https://github.com/emrahozcelik/servora-med/releases/download/ui-009-s3b-evidence-20261205T213224Z-13b9d41-81145fa9/ui-009-s3b-evidence-20261205T213224Z-13b9d41-81145fa9.tar.gz), 71,245,852 bytes, SHA-256 `0e163c6ea52519f15b43323c2b2c41699b9da4b94ff889528038f14970aee955` |
 
-- Both runs: Chromium 140.0.7339.186, Playwright 1.55.1. No page errors, no unexpected requests, no modal containment failure.
+- All runs: Chromium 140.0.7339.186, Playwright 1.55.1. No page errors, no unexpected requests, no modal containment failure.
 - The first run covers every High- and Medium-priority row. Routes: R03, R06–R14, R20–R22 (five job types), R25–R35, R39, R41 and R42. Surfaces: F13–F15, F19–F35 and F37–F45.
 - The second run re-captured 32 rows from the harness that closes the S3-B2 gaps. All 874 earlier case ids of those rows were kept, with the same status. It adds:
   - a 320 px reflow and a 200% text capture of the open state of every role of the 23 High surfaces (F13, F20–F22, F24–F35, F37, F40–F45);
   - `record-not-found` and `error` on R22.1, R22.3, R22.4 and R22.5 for every role; a held `action-pending` decision on R22.4-S (Düzeltmeye başla) and R22.5-M (Kontrolden geri çek); the 503 `error` view of R11-A;
   - `NOT_APPLICABLE_FOR_HARNESS` records, each with its source line, for states the page does not have for that role: R06 `error` and `saving` (`SettingsLandingPage` is a link hub with no GET and no save), R08 `error` (no initial GET), R11-A `saving` (read-only summary), R26-S `record-not-found` (`/api/staff/me` has no id; failures show the captured generic error view) and `action-pending` (read-only own profile), R42-S `action-pending` (`canManage={false}` for STAFF, `AppRouter.tsx:316`).
-- Both bundles are pre-release assets on this repository (owner approval 2026-12-05). To verify: check the download against its SHA-256 (GitHub shows the same digest on the release page), extract it, then compare each file with that run's `cases.jsonl`.
+- The third run re-captured every case that runs a keyboard probe (`--keyboard-only`, same case ids, same status) after the probe fix in `13b9d41`. Before it, non-modal probes called `document.body.focus()`, which does not move focus, so on a surface that autofocuses a field the sequence started after that field: F22-A at 1440 recorded 5 Tab steps instead of 39. 47 of the 277 cases had focus on an element at probe start (F20–F22, F24, F26–F28, F30, F31 and R03); their earlier sequences were incomplete and are superseded. Every probe now records `keyboardStart`: `document-start` (non-modal) or `current-focus` (modal), plus the element that held focus before it.
+- All bundles are pre-release assets on this repository (owner approval 2026-12-05). To verify: check the download against its SHA-256 (GitHub shows the same digest on the release page), extract it, then compare each file with that run's `cases.jsonl`.
 - Status: the lead spot-checked these captures; they are not visually reviewed in full (that is S3-B4) and they are not S3-C verdicts.
 - Result: of 189 matrix rows, 104 High/Medium rows are `CAPTURED` (64 High, 40 Medium) and 2 High rows are `NOT_APPLICABLE_FOR_HARNESS`; 17 Low rows (mostly denied-role rows of High/Medium routes) are `CAPTURED`; 66 Low rows are `NOT_RUN` (S3-B3). No row is `PARTIAL`. The 2 NA rows are F38 and F39 (see observations). Page forms F02, F03 and F12 are `CAPTURED` through R20, R21 and R27.
 
