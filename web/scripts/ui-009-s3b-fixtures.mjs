@@ -1,0 +1,1510 @@
+/**
+ * UI-009 S3-B deterministic synthetic fixtures and fail-closed API router.
+ *
+ * All identities, clinics, contacts and products are fictional Turkish B2B
+ * medical/dental records with example.test addresses.
+ */
+
+export const FIXED_CLOCK = '2026-11-05T06:00:00.000Z';
+export const ORG_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+export const DEFAULT_CAPABILITIES = Object.freeze({
+  overviewDashboard: true,
+  calendar: true,
+  messaging: true,
+  backup: true,
+  duplicateCustomerComparison: true,
+});
+
+const STAMP = '2026-11-04T09:00:00.000Z';
+const EVALUATION_AT = FIXED_CLOCK;
+
+export const USER_IDS = Object.freeze({
+  ADMIN: '11111111-1111-4111-8111-111111111101',
+  MANAGER: '22222222-2222-4222-8222-222222222202',
+  STAFF: '33333333-3333-4333-8333-333333333303',
+  OTHER_STAFF: '44444444-4444-4444-8444-444444444404',
+});
+
+const SUPPORT_INFO = Object.freeze({
+  displayLabel: 'OPNEX Destek',
+  email: 'destek@example.test',
+  helpUrl: null,
+});
+
+export const USERS = Object.freeze({
+  ADMIN: Object.freeze({
+    id: USER_IDS.ADMIN,
+    organizationId: ORG_ID,
+    name: 'Selin Aksoy',
+    email: 'selin.aksoy@example.test',
+    role: 'ADMIN',
+    mustChangePassword: false,
+    isActive: true,
+    version: 1,
+    capabilities: { ...DEFAULT_CAPABILITIES },
+    support: SUPPORT_INFO,
+  }),
+  MANAGER: Object.freeze({
+    id: USER_IDS.MANAGER,
+    organizationId: ORG_ID,
+    name: 'Deniz Demir',
+    email: 'deniz.demir@example.test',
+    role: 'MANAGER',
+    mustChangePassword: false,
+    isActive: true,
+    version: 1,
+    capabilities: { ...DEFAULT_CAPABILITIES },
+    support: SUPPORT_INFO,
+  }),
+  STAFF: Object.freeze({
+    id: USER_IDS.STAFF,
+    organizationId: ORG_ID,
+    name: 'Ayşe Kaya',
+    email: 'ayse.kaya@example.test',
+    role: 'STAFF',
+    mustChangePassword: false,
+    isActive: true,
+    version: 1,
+    capabilities: { ...DEFAULT_CAPABILITIES },
+    support: SUPPORT_INFO,
+  }),
+});
+
+export function buildUser(role, capabilityOverrides = {}) {
+  const base = USERS[role];
+  if (!base) throw new Error(`Unknown role: ${role}`);
+  return {
+    ...base,
+    capabilities: { ...base.capabilities, ...capabilityOverrides },
+    support: { ...base.support },
+  };
+}
+
+const jobUuid = (n) => `50000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const sourceUuid = (n) => `60000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const customerUuid = (n) => `70000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const contactUuid = (n) => `80000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+const CUSTOMERS = [
+  { id: customerUuid(1), name: 'Anadolu Ağız ve Diş Sağlığı Polikliniği' },
+  { id: customerUuid(2), name: 'Ege İmplant ve Protez Merkezi' },
+  { id: customerUuid(3), name: 'Marmara Ortodonti Kliniği' },
+];
+
+const CONTACTS = [
+  { id: contactUuid(1), name: 'Dr. Ece Aydın' },
+  { id: contactUuid(2), name: 'Dt. Kemal Yıldız' },
+];
+
+const STAFF_ASSIGNEE = { id: USER_IDS.STAFF, name: USERS.STAFF.name };
+const OTHER_ASSIGNEE = { id: USER_IDS.OTHER_STAFF, name: 'Emre Şahin' };
+
+/**
+ * 8 synthetic job cards:
+ * - 7 assigned to STAFF (so STAFF sees >= 7 jobs covering all 5 types,
+ *   WAITING_APPROVAL, REVISION_REQUESTED, overdue, and a very long title).
+ * - 1 extra assigned to OTHER_STAFF (visible to ADMIN/MANAGER).
+ */
+export const POPULATED_JOBS = [
+  {
+    id: jobUuid(1),
+    type: 'PRODUCT_DELIVERY',
+    status: 'NEW',
+    version: 1,
+    title: 'Titanyum implant seti ve cerrahi frez teslimatı',
+    priority: 'high',
+    dueDate: '2026-11-06',
+    scheduledAt: '2026-11-05T10:00:00.000Z',
+    scheduledEndsAt: '2026-11-05T11:00:00.000Z',
+    engagementKind: null,
+    createdAt: STAMP,
+    updatedAt: STAMP,
+    staffCompletedAt: null,
+    customer: CUSTOMERS[0],
+    contact: CONTACTS[0],
+    assignee: STAFF_ASSIGNEE,
+    deliveryItemCount: 3,
+    overdueSince: null,
+    latenessSeconds: null,
+    allowedCommands: ['ACCEPT_ASSIGNMENT', 'DECLINE_ASSIGNMENT', 'CANCEL'],
+  },
+  {
+    id: jobUuid(2),
+    type: 'GENERAL_TASK',
+    status: 'ACCEPTED',
+    version: 2,
+    title: 'Klinik sterilizasyon cihazı yıllık bakım kontrolü',
+    priority: 'normal',
+    dueDate: '2026-11-05',
+    scheduledAt: '2026-11-05T04:00:00.000Z',
+    scheduledEndsAt: '2026-11-05T05:00:00.000Z',
+    engagementKind: null,
+    createdAt: STAMP,
+    updatedAt: STAMP,
+    staffCompletedAt: null,
+    customer: CUSTOMERS[1],
+    contact: CONTACTS[1],
+    assignee: STAFF_ASSIGNEE,
+    deliveryItemCount: 0,
+    overdueSince: '2026-11-05T04:00:00.000Z',
+    latenessSeconds: 7200,
+    allowedCommands: ['START', 'RELEASE_ASSIGNMENT', 'CANCEL'],
+  },
+  {
+    id: jobUuid(3),
+    type: 'SALES_MEETING',
+    status: 'IN_PROGRESS',
+    version: 3,
+    title: 'Marmara Ortodonti Kliniği yıllık dijital tarayıcı ve implant sistemi yenileme görüşmesi ile çok aşamalı klinik eğitim planlaması — kapsamlı teknik sunum ve sözleşme değerlendirmesi',
+    priority: 'urgent',
+    dueDate: '2026-11-05',
+    scheduledAt: '2026-11-05T08:30:00.000Z',
+    scheduledEndsAt: '2026-11-05T09:30:00.000Z',
+    engagementKind: 'CUSTOMER_VISIT',
+    createdAt: STAMP,
+    updatedAt: STAMP,
+    staffCompletedAt: null,
+    customer: CUSTOMERS[2],
+    contact: CONTACTS[0],
+    assignee: STAFF_ASSIGNEE,
+    deliveryItemCount: 0,
+    overdueSince: null,
+    latenessSeconds: null,
+    allowedCommands: ['SUBMIT_FOR_APPROVAL', 'CANCEL'],
+  },
+  {
+    id: jobUuid(4),
+    type: 'SALE',
+    status: 'WAITING_APPROVAL',
+    version: 4,
+    title: 'ProSeal kollajen membran ve kemik grefti satış onayı',
+    priority: 'high',
+    dueDate: '2026-11-05',
+    scheduledAt: '2026-11-04T13:00:00.000Z',
+    scheduledEndsAt: '2026-11-04T14:00:00.000Z',
+    engagementKind: null,
+    createdAt: STAMP,
+    updatedAt: STAMP,
+    staffCompletedAt: '2026-11-04T15:00:00.000Z',
+    customer: CUSTOMERS[0],
+    contact: CONTACTS[0],
+    assignee: STAFF_ASSIGNEE,
+    deliveryItemCount: 2,
+    overdueSince: null,
+    latenessSeconds: null,
+    allowedCommands: ['APPROVE', 'REQUEST_REVISION'],
+  },
+  {
+    id: jobUuid(5),
+    type: 'WEEKLY_REPORT',
+    status: 'REVISION_REQUESTED',
+    version: 5,
+    title: 'Kasım 1. hafta İstanbul Anadolu saha ziyaret raporu',
+    priority: 'normal',
+    dueDate: '2026-11-05',
+    scheduledAt: null,
+    scheduledEndsAt: null,
+    engagementKind: null,
+    createdAt: STAMP,
+    updatedAt: STAMP,
+    staffCompletedAt: '2026-11-04T17:00:00.000Z',
+    customer: null,
+    contact: null,
+    assignee: STAFF_ASSIGNEE,
+    deliveryItemCount: 0,
+    overdueSince: null,
+    latenessSeconds: null,
+    allowedCommands: ['RESUME', 'SUBMIT_FOR_APPROVAL'],
+  },
+  {
+    id: jobUuid(6),
+    type: 'PRODUCT_DELIVERY',
+    status: 'IN_PROGRESS',
+    version: 2,
+    title: 'Ölçü kaşığı ve aljinat sarf malzemesi teslimatı',
+    priority: 'low',
+    dueDate: '2026-11-07',
+    scheduledAt: '2026-11-06T11:00:00.000Z',
+    scheduledEndsAt: '2026-11-06T12:00:00.000Z',
+    engagementKind: null,
+    createdAt: STAMP,
+    updatedAt: STAMP,
+    staffCompletedAt: null,
+    customer: CUSTOMERS[1],
+    contact: CONTACTS[1],
+    assignee: STAFF_ASSIGNEE,
+    deliveryItemCount: 1,
+    overdueSince: null,
+    latenessSeconds: null,
+    allowedCommands: ['SUBMIT_FOR_APPROVAL', 'CANCEL'],
+  },
+  {
+    id: jobUuid(7),
+    type: 'SALES_MEETING',
+    status: 'WAITING_APPROVAL',
+    version: 3,
+    title: 'Endodontik mikromotor ürün demosu değerlendirmesi',
+    priority: 'normal',
+    dueDate: '2026-11-05',
+    scheduledAt: '2026-11-04T10:00:00.000Z',
+    scheduledEndsAt: '2026-11-04T11:00:00.000Z',
+    engagementKind: 'PRODUCT_DEMO',
+    createdAt: STAMP,
+    updatedAt: STAMP,
+    staffCompletedAt: '2026-11-04T12:00:00.000Z',
+    customer: CUSTOMERS[2],
+    contact: CONTACTS[1],
+    assignee: STAFF_ASSIGNEE,
+    deliveryItemCount: 0,
+    overdueSince: null,
+    latenessSeconds: null,
+    allowedCommands: ['APPROVE', 'REQUEST_REVISION'],
+  },
+  {
+    id: jobUuid(8),
+    type: 'GENERAL_TASK',
+    status: 'NEW',
+    version: 1,
+    title: 'Yeni klinik sözleşme evraklarının arşivlenmesi',
+    priority: 'normal',
+    dueDate: '2026-11-08',
+    scheduledAt: '2026-11-07T09:00:00.000Z',
+    scheduledEndsAt: '2026-11-07T10:00:00.000Z',
+    engagementKind: null,
+    createdAt: STAMP,
+    updatedAt: STAMP,
+    staffCompletedAt: null,
+    customer: CUSTOMERS[0],
+    contact: null,
+    assignee: OTHER_ASSIGNEE,
+    deliveryItemCount: 0,
+    overdueSince: null,
+    latenessSeconds: null,
+    allowedCommands: ['ACCEPT_ASSIGNMENT', 'CANCEL'],
+  },
+];
+
+function buildBoard(jobs) {
+  const lanes = ['NEW', 'ACCEPTED', 'IN_PROGRESS', 'WAITING_APPROVAL', 'REVISION_REQUESTED'];
+  const columns = Object.fromEntries(
+    lanes.map((status) => {
+      const matched = jobs.filter((job) => job.status === status);
+      return [status, { items: matched.slice(0, 4), count: matched.length }];
+    }),
+  );
+  return {
+    columns,
+    closedCounts: { COMPLETED: 2, CANCELLED: 1 },
+  };
+}
+
+function buildEmptyBoard() {
+  return {
+    columns: {
+      NEW: { items: [], count: 0 },
+      ACCEPTED: { items: [], count: 0 },
+      IN_PROGRESS: { items: [], count: 0 },
+      WAITING_APPROVAL: { items: [], count: 0 },
+      REVISION_REQUESTED: { items: [], count: 0 },
+    },
+    closedCounts: { COMPLETED: 0, CANCELLED: 0 },
+  };
+}
+
+function filterJobs(jobs, searchParams) {
+  let result = jobs;
+  const type = searchParams.get('type');
+  if (type) result = result.filter((job) => job.type === type);
+  const status = searchParams.get('status');
+  if (status && !['active', 'closed', 'all'].includes(status)) {
+    result = result.filter((job) => job.status === status);
+  }
+  const priority = searchParams.get('priority');
+  if (priority) result = result.filter((job) => job.priority === priority);
+  const overdue = searchParams.get('overdue');
+  if (overdue === 'true') result = result.filter((job) => Boolean(job.overdueSince));
+  const q = searchParams.get('q')?.trim().toLowerCase();
+  if (q) {
+    result = result.filter((job) => (
+      job.title.toLowerCase().includes(q)
+      || (job.customer?.name.toLowerCase().includes(q) ?? false)
+    ));
+  }
+  return result;
+}
+
+const INTERVENTION_ITEMS = [
+  {
+    jobCardId: jobUuid(101),
+    jobPath: `/jobs/${jobUuid(101)}`,
+    title: 'İmplant cerrahi seti acil klinik teslimatı',
+    customer: CUSTOMERS[0],
+    assignee: { id: USER_IDS.STAFF, name: USERS.STAFF.name, active: true },
+    type: 'PRODUCT_DELIVERY',
+    status: 'NEW',
+    priority: 'high',
+    scheduledAt: '2026-11-05T04:30:00.000Z',
+    scheduledEndsAt: '2026-11-05T05:30:00.000Z',
+    proposal: {
+      offerId: sourceUuid(1),
+      scheduledAt: '2026-11-06T10:00:00.000Z',
+      scheduledEndsAt: '2026-11-06T11:00:00.000Z',
+    },
+    recoveryRisk: {
+      policyVersion: 1,
+      evaluatedAt: EVALUATION_AT,
+      nextEvaluationAt: null,
+      overallLevel: 'CRITICAL',
+      reasons: [
+        {
+          code: 'APPOINTMENT_END_REACHED_UNACCEPTED',
+          level: 'CRITICAL',
+          source: 'SCHEDULE',
+          sourceId: jobUuid(101),
+          facts: {
+            scheduledAt: '2026-11-05T04:30:00.000Z',
+            scheduledEndsAt: '2026-11-05T05:30:00.000Z',
+            boundaryAt: '2026-11-05T05:30:00.000Z',
+          },
+        },
+      ],
+    },
+    decisionSinceAt: '2026-11-04T14:00:00.000Z',
+    cases: [
+      {
+        kind: 'ASSIGNMENT_OFFER',
+        sourceId: sourceUuid(1),
+        decisionSinceAt: '2026-11-04T14:00:00.000Z',
+        state: 'DECLINED',
+        assigneeId: USER_IDS.STAFF,
+        urgency: null,
+        acceptanceDueAt: '2026-11-05T04:00:00.000Z',
+        closeReason: 'SCHEDULE_CONFLICT',
+      },
+      {
+        kind: 'CHANGE_REQUEST',
+        sourceId: sourceUuid(101),
+        decisionSinceAt: '2026-11-04T15:00:00.000Z',
+        reasonCode: 'CUSTOMER_POSTPONED',
+      },
+    ],
+  },
+  {
+    jobCardId: jobUuid(102),
+    jobPath: `/jobs/${jobUuid(102)}`,
+    title: 'Protez numunesi ve ölçü materyali teslimatı',
+    customer: CUSTOMERS[1],
+    assignee: { id: USER_IDS.OTHER_STAFF, name: OTHER_ASSIGNEE.name, active: true },
+    type: 'PRODUCT_DELIVERY',
+    status: 'ACCEPTED',
+    priority: 'normal',
+    scheduledAt: '2026-11-05T06:30:00.000Z',
+    scheduledEndsAt: '2026-11-05T07:30:00.000Z',
+    proposal: null,
+    recoveryRisk: {
+      policyVersion: 1,
+      evaluatedAt: EVALUATION_AT,
+      nextEvaluationAt: null,
+      overallLevel: 'HIGH',
+      reasons: [
+        {
+          code: 'APPOINTMENT_APPROACHING_UNRESOLVED',
+          level: 'HIGH',
+          source: 'SCHEDULE',
+          sourceId: jobUuid(102),
+          facts: {
+            scheduledAt: '2026-11-05T06:30:00.000Z',
+            scheduledEndsAt: '2026-11-05T07:30:00.000Z',
+            boundaryAt: '2026-11-05T06:30:00.000Z',
+          },
+        },
+      ],
+    },
+    decisionSinceAt: '2026-11-04T16:00:00.000Z',
+    cases: [
+      {
+        kind: 'CHANGE_REQUEST',
+        sourceId: sourceUuid(102),
+        decisionSinceAt: '2026-11-04T16:00:00.000Z',
+        reasonCode: 'CUSTOMER_ABSENT',
+      },
+    ],
+  },
+  {
+    jobCardId: jobUuid(103),
+    jobPath: `/jobs/${jobUuid(103)}`,
+    title: 'Ortodontik braket demo ziyareti',
+    customer: CUSTOMERS[2],
+    assignee: { id: USER_IDS.STAFF, name: USERS.STAFF.name, active: true },
+    type: 'SALES_MEETING',
+    status: 'NEW',
+    priority: 'normal',
+    scheduledAt: '2026-11-05T05:00:00.000Z',
+    scheduledEndsAt: '2026-11-05T06:00:00.000Z',
+    proposal: null,
+    recoveryRisk: {
+      policyVersion: 1,
+      evaluatedAt: EVALUATION_AT,
+      nextEvaluationAt: null,
+      overallLevel: 'NOT_APPLICABLE',
+      reasons: [],
+    },
+    decisionSinceAt: '2026-11-05T05:00:00.000Z',
+    cases: [
+      {
+        kind: 'UNACCEPTED_PAST_START',
+        sourceId: jobUuid(103),
+        decisionSinceAt: '2026-11-05T05:00:00.000Z',
+      },
+    ],
+  },
+];
+
+const INTERVENTION_TRACKING_ITEMS = [
+  {
+    jobCardId: jobUuid(201),
+    jobType: 'PRODUCT_DELIVERY',
+    title: 'İmplant bağlantı parçalarının teslimatı',
+    priority: 'normal',
+    customer: CUSTOMERS[0],
+    assignee: { id: USER_IDS.STAFF, name: USERS.STAFF.name, active: true },
+    scheduledAt: '2026-11-05T10:00:00.000Z',
+    scheduledEndsAt: '2026-11-05T11:00:00.000Z',
+    offer: {
+      id: sourceUuid(201),
+      openedAt: '2026-11-05T05:55:00.000Z',
+      openedReason: 'REASSIGN',
+      openedByUserId: USER_IDS.MANAGER,
+      acceptanceDueAt: '2026-11-05T08:10:00.000Z',
+    },
+    recovery: {
+      sources: [
+        { kind: 'OFFER', role: 'INTERVENED', id: sourceUuid(211), state: 'DECLINED' },
+        { kind: 'CHANGE_REQUEST', role: 'CONTEXT', id: sourceUuid(212), resolution: null },
+      ],
+      continuesOfferId: null,
+    },
+  },
+  {
+    jobCardId: jobUuid(202),
+    jobType: 'SALES_MEETING',
+    title: 'Dijital tarayıcı klinik tanıtım randevusu',
+    priority: 'high',
+    customer: CUSTOMERS[1],
+    assignee: { id: USER_IDS.OTHER_STAFF, name: OTHER_ASSIGNEE.name, active: true },
+    scheduledAt: '2026-11-05T12:00:00.000Z',
+    scheduledEndsAt: '2026-11-05T13:00:00.000Z',
+    offer: {
+      id: sourceUuid(202),
+      openedAt: '2026-11-05T05:50:00.000Z',
+      openedReason: 'RESCHEDULE',
+      openedByUserId: USER_IDS.ADMIN,
+      acceptanceDueAt: '2026-11-05T08:30:00.000Z',
+    },
+    recovery: {
+      sources: [
+        {
+          kind: 'UNACCEPTED_PAST_START',
+          role: 'INTERVENED',
+          jobVersion: 1,
+          previousScheduledAt: '2026-11-05T05:00:00.000Z',
+        },
+      ],
+      continuesOfferId: sourceUuid(213),
+    },
+  },
+];
+
+const INTERVENTION_HISTORY_EPISODES = [
+  {
+    sourceKind: 'ASSIGNMENT_OFFER',
+    sourceId: sourceUuid(301),
+    jobCardId: jobUuid(101),
+    jobType: 'PRODUCT_DELIVERY',
+    eventAt: '2026-11-04T14:00:00.000Z',
+    sourceCaseAt: '2026-11-04T12:00:00.000Z',
+    physicalClosedAt: '2026-11-04T14:00:00.000Z',
+    closedByUserId: USER_IDS.STAFF,
+    outcomeCode: 'OFFER_DECLINED',
+    managerResolution: {
+      kind: 'PROPOSAL_ACCEPTED',
+      at: '2026-11-04T15:00:00.000Z',
+      actorUserId: USER_IDS.MANAGER,
+      successorOfferId: null,
+    },
+    offer: {
+      openedAt: '2026-11-04T12:00:00.000Z',
+      openedByUserId: USER_IDS.MANAGER,
+      closeReason: 'SCHEDULE_CONFLICT',
+    },
+    currentContext: {
+      jobTitle: 'İmplant cerrahi seti acil klinik teslimatı',
+      customer: { ...CUSTOMERS[0], status: 'active' },
+      offerAssignee: { id: USER_IDS.STAFF, name: USERS.STAFF.name, active: true },
+      closedBy: { id: USER_IDS.STAFF, name: USERS.STAFF.name, active: true },
+      resolutionActor: { id: USER_IDS.MANAGER, name: USERS.MANAGER.name, active: true },
+      linkedJobAvailable: false,
+    },
+  },
+  {
+    sourceKind: 'CHANGE_REQUEST',
+    sourceId: sourceUuid(302),
+    jobCardId: jobUuid(102),
+    jobType: 'PRODUCT_DELIVERY',
+    eventAt: '2026-11-04T13:00:00.000Z',
+    sourceCaseAt: '2026-11-04T09:00:00.000Z',
+    physicalClosedAt: '2026-11-04T13:00:00.000Z',
+    closedByUserId: USER_IDS.MANAGER,
+    outcomeCode: 'REQUEST_ACKNOWLEDGED',
+    managerResolution: {
+      kind: 'ACKNOWLEDGED_ONLY',
+      at: '2026-11-04T13:00:00.000Z',
+      actorUserId: USER_IDS.MANAGER,
+      successorOfferId: null,
+    },
+    request: {
+      reasonCode: 'CUSTOMER_POSTPONED',
+      linkedJobCardId: null,
+    },
+    currentContext: {
+      jobTitle: 'Protez numunesi ve ölçü materyali teslimatı',
+      customer: { ...CUSTOMERS[1], status: 'active' },
+      offerAssignee: null,
+      closedBy: { id: USER_IDS.MANAGER, name: USERS.MANAGER.name, active: true },
+      resolutionActor: { id: USER_IDS.MANAGER, name: USERS.MANAGER.name, active: true },
+      linkedJobAvailable: false,
+    },
+  },
+];
+
+function pageOf(items, searchParams, defaultLimit = 25) {
+  const limit = Number(searchParams.get('limit') ?? defaultLimit);
+  const offset = Number(searchParams.get('offset') ?? 0);
+  return {
+    items: items.slice(offset, offset + limit),
+    total: items.length,
+    limit,
+    offset,
+  };
+}
+
+function buildR22AllowedCommands(role, type, status) {
+  if (status === 'COMPLETED' || status === 'CANCELLED' || status === 'INVALIDATED') {
+    return [];
+  }
+  let commands = [];
+  if (status === 'IN_PROGRESS') {
+    commands = ['SUBMIT_FOR_APPROVAL', 'CANCEL'];
+  } else if (status === 'REVISION_REQUESTED') {
+    commands = ['RESUME', 'CANCEL'];
+  } else if (status === 'WAITING_APPROVAL') {
+    commands = role === 'STAFF'
+      ? ['WITHDRAW_FROM_APPROVAL', 'CANCEL']
+      : ['APPROVE', 'REQUEST_REVISION', 'WITHDRAW_FROM_APPROVAL', 'CANCEL'];
+  }
+  if (role === 'STAFF' && type === 'WEEKLY_REPORT') {
+    commands = commands.filter((cmd) => cmd !== 'CANCEL');
+  }
+  return commands;
+}
+
+function buildR22AllowedActions(role, type, status, allowedCommands) {
+  const actions = [];
+  const terminal = status === 'COMPLETED' || status === 'CANCELLED' || status === 'INVALIDATED';
+  if (!terminal && status !== 'WAITING_APPROVAL') {
+    actions.push('EDIT_JOB_FIELDS');
+  }
+  if (type === 'SALES_MEETING') {
+    if (status === 'WAITING_APPROVAL' && allowedCommands.includes('WITHDRAW_FROM_APPROVAL')) {
+      actions.push('WITHDRAW_AND_EDIT_JOB_FIELDS');
+    }
+    if (!['NEW', 'ACCEPTED'].includes(status)) {
+      actions.push('VIEW_MEETING_RESULT');
+    }
+    if (status === 'IN_PROGRESS' || status === 'REVISION_REQUESTED') {
+      actions.push('EDIT_MEETING_RESULT');
+    }
+  }
+  actions.push('VIEW_NOTES');
+  if (status !== 'INVALIDATED' && (role !== 'STAFF' || ['NEW', 'ACCEPTED', 'IN_PROGRESS', 'REVISION_REQUESTED'].includes(status))) {
+    actions.push('ADD_NOTE');
+  }
+  if (type === 'PRODUCT_DELIVERY' && !terminal && (status === 'IN_PROGRESS' || status === 'REVISION_REQUESTED')) {
+    actions.push('EDIT_DELIVERY_ACTUAL_TIME');
+  }
+  if (role === 'STAFF' && !terminal) {
+    actions.push('REQUEST_CHANGE');
+  }
+  return actions;
+}
+
+function buildR22Lifecycle(status) {
+  const submitted = status === 'WAITING_APPROVAL' || status === 'REVISION_REQUESTED' || status === 'COMPLETED';
+  const revised = status === 'REVISION_REQUESTED';
+  const completed = status === 'COMPLETED';
+  return {
+    createdAt: '2026-11-03T08:00:00.000Z',
+    acceptedAt: '2026-11-03T09:15:00.000Z',
+    acceptedBy: STAFF_ASSIGNEE,
+    startedAt: '2026-11-04T09:30:00.000Z',
+    submittedAt: submitted ? '2026-11-04T16:10:00.000Z' : null,
+    submittedBy: submitted ? STAFF_ASSIGNEE : null,
+    submissionNote: submitted ? 'Klinik kontrol ve evrak doğrulaması tamamlandı.' : null,
+    approvedAt: completed ? '2026-11-05T05:30:00.000Z' : null,
+    approvedBy: completed ? { id: USER_IDS.MANAGER, name: USERS.MANAGER.name } : null,
+    approvalNote: completed ? 'Kayıt eksiksiz, onaylandı.' : null,
+    revisionRequestedAt: revised ? '2026-11-04T17:20:00.000Z' : null,
+    revisionRequestedBy: revised ? { id: USER_IDS.MANAGER, name: USERS.MANAGER.name } : null,
+    revisionReason: revised ? 'Ürün seri/lot ve klinik teslim saati bilgisini netleştirin.' : null,
+    cancelledAt: null,
+    cancelledBy: null,
+    cancelReason: null,
+    cancelledFromStatus: null,
+    followUpCycleEndReason: null,
+    invalidatedAt: null,
+    invalidatedBy: null,
+    invalidationReasonCode: null,
+    invalidatedFromStatus: null,
+  };
+}
+
+function buildR22Readiness(type) {
+  const codesByType = {
+    PRODUCT_DELIVERY: ['DELIVERY_ITEM_PRESENT', 'DELIVERY_ITEMS_VALID', 'CUSTOMER_ELIGIBLE', 'ASSIGNEE_ELIGIBLE'],
+    GENERAL_TASK: ['TASK_TITLE_VALID', 'ASSIGNEE_ELIGIBLE'],
+    SALES_MEETING: ['MEETING_TIME_VALID', 'MEETING_OUTCOME_VALID', 'MEETING_SUMMARY_PRESENT', 'FOLLOW_UP_TIME_VALID', 'CUSTOMER_ELIGIBLE', 'ASSIGNEE_ELIGIBLE'],
+    SALE: ['SALE_TIME_VALID', 'SALE_ITEM_PRESENT', 'SALE_ITEMS_VALID', 'CUSTOMER_ELIGIBLE', 'ASSIGNEE_ELIGIBLE'],
+    WEEKLY_REPORT: ['WEEKLY_REPORT_FOUND', 'WEEKLY_DRAFT_VALID', 'WEEKLY_ANSWERS_COMPLETE', 'WEEKLY_SOURCE_WORK_READY', 'ASSIGNEE_ELIGIBLE'],
+  };
+  return {
+    evaluatedAt: EVALUATION_AT,
+    ready: true,
+    items: codesByType[type].map((code) => ({ code, state: 'met' })),
+  };
+}
+
+const R22_JOB_SPECS = Object.freeze({
+  [jobUuid(501)]: {
+    type: 'PRODUCT_DELIVERY',
+    title: 'Titanyum implant ve abutment seti klinik teslimatı',
+    description: 'Anadolu Polikliniği cerrahi seansı öncesi steril implant ve demo frez setinin teslim edilmesi.',
+    priority: 'high',
+    dueDate: '2026-11-06',
+    scheduledAt: '2026-11-05T04:30:00.000Z',
+    scheduledEndsAt: '2026-11-05T05:30:00.000Z',
+    engagementKind: null,
+    customer: CUSTOMERS[0],
+    contact: CONTACTS[0],
+    version: 3,
+  },
+  [jobUuid(502)]: {
+    type: 'GENERAL_TASK',
+    title: 'Otoklav sterilizasyon cihazı periyodik kalibrasyon takibi',
+    description: 'Ege İmplant Merkezi sterilizasyon ünitesi yıllık kalibrasyon sertifikası ve bakım tutanağı kontrolü.',
+    priority: 'normal',
+    dueDate: '2026-11-06',
+    scheduledAt: '2026-11-05T04:00:00.000Z',
+    scheduledEndsAt: '2026-11-05T05:00:00.000Z',
+    engagementKind: null,
+    customer: CUSTOMERS[1],
+    contact: CONTACTS[1],
+    version: 3,
+  },
+  [jobUuid(503)]: {
+    type: 'SALES_MEETING',
+    title: '3D ağız içi tarayıcı klinik demo ve teklif görüşmesi',
+    description: 'Marmara Ortodonti Kliniği hekim ekibine dijital tarayıcı iş akışı sunumu ve yıllık sarf planlaması.',
+    priority: 'high',
+    dueDate: '2026-11-06',
+    scheduledAt: '2026-11-05T04:00:00.000Z',
+    scheduledEndsAt: '2026-11-05T05:00:00.000Z',
+    engagementKind: 'PRODUCT_DEMO',
+    customer: CUSTOMERS[2],
+    contact: CONTACTS[0],
+    version: 3,
+  },
+  [jobUuid(504)]: {
+    type: 'SALE',
+    title: 'ProSeal kollajen membran ve kemik grefti satışı',
+    description: 'Anadolu Polikliniği implant cerrahisi için biyomateryal paket satışı.',
+    priority: 'high',
+    dueDate: '2026-11-06',
+    scheduledAt: '2026-11-04T13:00:00.000Z',
+    scheduledEndsAt: '2026-11-04T14:00:00.000Z',
+    engagementKind: null,
+    customer: CUSTOMERS[0],
+    contact: CONTACTS[0],
+    version: 3,
+  },
+  [jobUuid(505)]: {
+    type: 'WEEKLY_REPORT',
+    title: 'Kasım 1. hafta İstanbul Anadolu saha ziyaret raporu',
+    description: 'Haftalık klinik ziyaretleri, bekleyen demo talepleri ve rakip ürün gözlemlerini özetleyin.',
+    priority: 'normal',
+    dueDate: '2026-11-06',
+    scheduledAt: null,
+    scheduledEndsAt: null,
+    engagementKind: null,
+    customer: null,
+    contact: null,
+    version: 3,
+  },
+});
+
+const R22_STATE_TO_STATUS = Object.freeze({
+  'in-progress': 'IN_PROGRESS',
+  'waiting-approval': 'WAITING_APPROVAL',
+  'revision-requested': 'REVISION_REQUESTED',
+  completed: 'COMPLETED',
+});
+
+function buildR22JobCard(jobId, role, state) {
+  const spec = R22_JOB_SPECS[jobId];
+  if (!spec) return null;
+  const status = R22_STATE_TO_STATUS[state] ?? 'IN_PROGRESS';
+  const allowedCommands = buildR22AllowedCommands(role, spec.type, status);
+  const allowedActions = buildR22AllowedActions(role, spec.type, status, allowedCommands);
+  return {
+    id: jobId,
+    organizationId: ORG_ID,
+    organizationTimezone: 'Europe/Istanbul',
+    type: spec.type,
+    status,
+    version: spec.version,
+    title: spec.title,
+    description: spec.description,
+    customerId: spec.customer?.id ?? null,
+    contactId: spec.contact?.id ?? null,
+    assignedTo: USER_IDS.STAFF,
+    createdBy: USER_IDS.MANAGER,
+    priority: spec.priority,
+    dueDate: spec.dueDate,
+    scheduledAt: spec.scheduledAt,
+    scheduledEndsAt: spec.scheduledEndsAt,
+    engagementKind: spec.engagementKind,
+    invalidatedAt: null,
+    invalidatedBy: null,
+    invalidationReasonCode: null,
+    assignee: STAFF_ASSIGNEE,
+    customer: spec.customer,
+    contact: spec.contact,
+    workflowContext: {
+      allowedCommands,
+      allowedActions,
+      startLocationCaptureEnabled: false,
+      submitLocationCaptureEnabled: false,
+      lifecycle: buildR22Lifecycle(status),
+      submissionReadiness: buildR22Readiness(spec.type),
+    },
+    followUpContext: null,
+    followUpProposal: null,
+    earlyStartAuthorization: null,
+    submitLocationComparison: null,
+    changeRequest: null,
+    assignmentOffer: null,
+    hasOpenOverdueIncident: false,
+    correctionDueAt: null,
+    ...(spec.type === 'SALE' ? { linkedDelivery: null, deliverySourceSaleId: null } : {}),
+  };
+}
+
+function buildR22DeliveryItems(jobId) {
+  return [
+    {
+      id: sourceUuid(511),
+      organizationId: ORG_ID,
+      jobCardId: jobId,
+      productId: sourceUuid(611),
+      deliveryPurpose: 'SALE',
+      deliveredAt: '2026-11-04T11:30:00.000Z',
+      quantity: 4,
+      unit: 'adet',
+      productNameSnapshot: 'Straumann BLT Titanyum İmplant 4.1x10mm',
+      productSkuSnapshot: 'STR-BLT-4110',
+      productModelSnapshot: 'BLT Roxolid SLActive',
+      lotNo: 'LOT-2026-4110',
+      serialNo: null,
+      expiryDate: '2029-06-30',
+      deliveryNote: 'Soğuk zincir dışı steril kutu teslim edildi.',
+    },
+    {
+      id: sourceUuid(512),
+      organizationId: ORG_ID,
+      jobCardId: jobId,
+      productId: sourceUuid(612),
+      deliveryPurpose: 'SAMPLE',
+      deliveredAt: '2026-11-04T11:35:00.000Z',
+      quantity: 1,
+      unit: 'set',
+      productNameSnapshot: 'Cerrahi Frez ve Tork Anahtarı Demo Seti',
+      productSkuSnapshot: 'FRZ-DEMO-02',
+      productModelSnapshot: 'ProSurg Kit v2',
+      lotNo: null,
+      serialNo: 'SN-FRZ-8842',
+      expiryDate: null,
+      deliveryNote: 'Hafta sonu geri alınacak.',
+    },
+  ];
+}
+
+function buildR22MeetingDetails(jobId, spec) {
+  return {
+    jobCardId: jobId,
+    meetingAt: '2026-11-04T10:30:00.000Z',
+    outcome: 'FOLLOW_UP_REQUIRED',
+    unsuccessfulReason: null,
+    meetingSummary: 'Klinik hekimleri tarayıcı hızını beğendi; iki haftalık deneme ve fiyat teklifi talep edildi.',
+    nextFollowUpAt: '2026-11-12T10:00:00.000Z',
+    metContactId: spec.contact.id,
+    metContact: { id: spec.contact.id, name: spec.contact.name, title: 'Başhekim' },
+    jobCardVersion: spec.version,
+  };
+}
+
+function buildR22SaleDetails(jobId, spec) {
+  return {
+    jobCardId: jobId,
+    jobCardVersion: spec.version,
+    soldAt: '2026-11-04T13:45:00.000Z',
+    saleContact: { id: spec.contact.id, name: spec.contact.name, title: 'Başhekim' },
+    sourceVisit: { kind: 'STANDALONE' },
+    items: [
+      {
+        id: sourceUuid(521),
+        productId: sourceUuid(621),
+        name: 'ProSeal Kollajen Membran 20x30mm',
+        sku: 'PRS-MEM-2030',
+        brand: 'ProSeal',
+        model: 'Resorbable',
+        unit: 'kutu',
+        quantity: '3',
+      },
+      {
+        id: sourceUuid(522),
+        productId: sourceUuid(622),
+        name: 'BioOss Spongiosa Kemik Grefti 0.5g',
+        sku: 'BIO-GRF-05',
+        brand: 'Geistlich',
+        model: '0.25-1mm',
+        unit: 'flakon',
+        quantity: '2',
+      },
+    ],
+    linkedDelivery: null,
+  };
+}
+
+function buildR22WeeklyReport(jobId, spec, state) {
+  const status = R22_STATE_TO_STATUS[state] ?? 'IN_PROGRESS';
+  const hasSubmission = status === 'WAITING_APPROVAL' || status === 'REVISION_REQUESTED';
+  return {
+    canRemove: false,
+    removal: null,
+    id: sourceUuid(531),
+    organizationId: ORG_ID,
+    staffUserId: USER_IDS.STAFF,
+    jobCardId: jobId,
+    periodStart: '2026-11-02',
+    periodEnd: '2026-11-06',
+    draft: {
+      summary: 'Anadolu yakasında 14 klinik ziyareti tamamlandı, 3 yeni implant seti teklifi açıldı.',
+      blockers: 'Bazı kliniklerde yıl sonu bütçe onayı bekleniyor.',
+      nextWeekPlan: 'Marmara Ortodonti ile dijital tarayıcı demo anlaşması sonuçlandırılacak.',
+      highlights: null,
+      fieldObservations: null,
+      supportNeeded: null,
+    },
+    questions: [
+      { key: 'q_competitor', prompt: 'Sahada en sık karşılaşılan rakip kampanya hangisi?' },
+      { key: 'q_stock', prompt: 'Önümüzdeki hafta acil stok desteği gereken ürün var mı?' },
+    ],
+    answers: [
+      { questionKey: 'q_competitor', answer: 'Yerli implant markalarının 6 aylık vade kampanyaları öne çıkıyor.' },
+      { questionKey: 'q_stock', answer: 'BLT 4.1x10mm implant ve 20x30mm kollajen membran stoğu artırılmalı.' },
+    ],
+    version: 2,
+    jobStatus: status,
+    jobVersion: spec.version,
+    dueDate: spec.dueDate,
+    assignedTo: USER_IDS.STAFF,
+    instructions: spec.description,
+    liveSourceWork: [
+      {
+        jobCardId: jobUuid(501),
+        type: 'PRODUCT_DELIVERY',
+        title: 'Titanyum implant ve abutment seti klinik teslimatı',
+        customerName: CUSTOMERS[0].name,
+        staffCompletedAt: '2026-11-04T15:00:00.000Z',
+        statusAtSnapshot: 'WAITING_APPROVAL',
+      },
+    ],
+    submissionSummaries: hasSubmission
+      ? [{ seqNo: 1, submittedAt: '2026-11-04T16:10:00.000Z', submittedBy: USERS.STAFF.name }]
+      : [],
+    createdAt: '2026-11-02T07:00:00.000Z',
+    updatedAt: '2026-11-04T16:10:00.000Z',
+  };
+}
+
+function buildR22WeeklySubmissions(jobId, spec, state) {
+  const status = R22_STATE_TO_STATUS[state] ?? 'IN_PROGRESS';
+  if (status !== 'WAITING_APPROVAL' && status !== 'REVISION_REQUESTED') return [];
+  return [
+    {
+      id: sourceUuid(532),
+      organizationId: ORG_ID,
+      weeklyReportId: sourceUuid(531),
+      jobCardId: jobId,
+      seqNo: 1,
+      submittedBy: USER_IDS.STAFF,
+      submittedAt: '2026-11-04T16:10:00.000Z',
+      periodStart: '2026-11-02',
+      periodEnd: '2026-11-06',
+      body: {
+        summary: 'Anadolu yakasında 14 klinik ziyareti tamamlandı, 3 yeni implant seti teklifi açıldı.',
+        blockers: 'Bazı kliniklerde yıl sonu bütçe onayı bekleniyor.',
+        nextWeekPlan: 'Marmara Ortodonti ile dijital tarayıcı demo anlaşması sonuçlandırılacak.',
+        highlights: null,
+        fieldObservations: null,
+        supportNeeded: null,
+      },
+      questions: [
+        { key: 'q_competitor', prompt: 'Sahada en sık karşılaşılan rakip kampanya hangisi?' },
+        { key: 'q_stock', prompt: 'Önümüzdeki hafta acil stok desteği gereken ürün var mı?' },
+      ],
+      answers: [
+        { questionKey: 'q_competitor', answer: 'Yerli implant markalarının 6 aylık vade kampanyaları öne çıkıyor.' },
+        { questionKey: 'q_stock', answer: 'BLT 4.1x10mm implant ve 20x30mm kollajen membran stoğu artırılmalı.' },
+      ],
+      sourceWork: [
+        {
+          jobCardId: jobUuid(501),
+          type: 'PRODUCT_DELIVERY',
+          title: 'Titanyum implant ve abutment seti klinik teslimatı',
+          customerName: CUSTOMERS[0].name,
+          staffCompletedAt: '2026-11-04T15:00:00.000Z',
+          statusAtSnapshot: 'WAITING_APPROVAL',
+        },
+      ],
+      jobVersion: spec.version,
+      sourceActivityId: sourceUuid(533),
+      createdAt: '2026-11-04T16:10:00.000Z',
+    },
+  ];
+}
+
+function buildR22Notes(jobId) {
+  return {
+    items: [
+      {
+        id: sourceUuid(541),
+        jobCardId: jobId,
+        note: 'Klinik satın alma birimi ile teslimat saati teyit edildi.',
+        invoiceNumber: null,
+        createdAt: '2026-11-04T10:15:00.000Z',
+        recordVersion: 1,
+        author: {
+          id: USER_IDS.STAFF,
+          name: USERS.STAFF.name,
+          role: 'STAFF',
+          source: 'SNAPSHOT',
+        },
+        workflowStage: 'IN_PROGRESS',
+        context: 'GENERAL',
+        relatedActivityId: sourceUuid(551),
+      },
+    ],
+    limit: 20,
+    nextCursor: null,
+  };
+}
+
+function buildR22Activity(jobId, state) {
+  const status = R22_STATE_TO_STATUS[state] ?? 'IN_PROGRESS';
+  const items = [
+    {
+      id: sourceUuid(551),
+      jobCardId: jobId,
+      eventType: 'JOB_STARTED',
+      actor: STAFF_ASSIGNEE,
+      details: { kind: 'STATUS_TRANSITION', fromStatus: 'ACCEPTED', toStatus: 'IN_PROGRESS', reason: null },
+      createdAt: '2026-11-04T09:30:00.000Z',
+    },
+  ];
+  if (status === 'WAITING_APPROVAL' || status === 'REVISION_REQUESTED' || status === 'COMPLETED') {
+    items.unshift({
+      id: sourceUuid(552),
+      jobCardId: jobId,
+      eventType: 'JOB_SUBMITTED_FOR_APPROVAL',
+      actor: STAFF_ASSIGNEE,
+      details: { kind: 'STATUS_TRANSITION', fromStatus: 'IN_PROGRESS', toStatus: 'WAITING_APPROVAL', reason: null },
+      createdAt: '2026-11-04T16:10:00.000Z',
+    });
+  }
+  if (status === 'REVISION_REQUESTED') {
+    items.unshift({
+      id: sourceUuid(553),
+      jobCardId: jobId,
+      eventType: 'JOB_REVISION_REQUESTED',
+      actor: { id: USER_IDS.MANAGER, name: USERS.MANAGER.name },
+      details: {
+        kind: 'STATUS_TRANSITION',
+        fromStatus: 'WAITING_APPROVAL',
+        toStatus: 'REVISION_REQUESTED',
+        reason: 'Ürün seri/lot ve klinik teslim saati bilgisini netleştirin.',
+      },
+      createdAt: '2026-11-04T17:20:00.000Z',
+    });
+  }
+  if (status === 'COMPLETED') {
+    items.unshift({
+      id: sourceUuid(554),
+      jobCardId: jobId,
+      eventType: 'JOB_APPROVED',
+      actor: { id: USER_IDS.MANAGER, name: USERS.MANAGER.name },
+      details: { kind: 'STATUS_TRANSITION', fromStatus: 'WAITING_APPROVAL', toStatus: 'COMPLETED', reason: null },
+      createdAt: '2026-11-05T05:30:00.000Z',
+    });
+  }
+  return { items, total: items.length, limit: 20, offset: 0 };
+}
+
+/**
+ * Creates a fail-closed API handler for a given case.
+ * Returns `{ status, json } | { hold: true } | null`.
+ * Returning `null` causes the audit harness to record an UNEXPECTED_FIXTURE_REQUEST (500).
+ */
+/**
+ * List-item lifecycle commands per viewer, mirroring
+ * server/src/modules/job-cards/policy.ts getAllowedLifecycleCommands (:98-169)
+ * with the assignment window off and time eligibility ignored.
+ */
+function listCommandsFor(role, job) {
+  const staff = role === 'STAFF';
+  const assignee = staff && job.assignee?.id === USER_IDS.STAFF;
+  let commands;
+  if (job.status === 'NEW') commands = staff ? ['ACCEPT_ASSIGNMENT', 'CANCEL'] : ['CANCEL'];
+  else if (job.status === 'ACCEPTED') {
+    commands = assignee
+      ? ['START', ...(job.type === 'SALE' ? ['SUBMIT_FOR_APPROVAL'] : []), 'CANCEL']
+      : ['CANCEL'];
+  } else commands = buildR22AllowedCommands(role, job.type, job.status);
+  return staff && job.type === 'WEEKLY_REPORT' ? commands.filter((c) => c !== 'CANCEL') : commands;
+}
+
+export function createApi({ role, state }) {
+  const roleJobs = (role === 'STAFF'
+    ? POPULATED_JOBS.filter((job) => job.assignee.id === USER_IDS.STAFF)
+    : POPULATED_JOBS).map((job) => ({ ...job, allowedCommands: listCommandsFor(role, job) }));
+
+  return (method, pathname, searchParams) => {
+    if (method === 'POST' && pathname === '/api/notifications/read-by-entity') {
+      return { status: 200, json: { ok: true } };
+    }
+    if (method !== 'GET') return null;
+
+    if (pathname === '/api/notifications/unread-count') {
+      return { status: 200, json: { unreadCount: 0 } };
+    }
+    if (pathname === '/api/web-push/status') {
+      return {
+        status: 200,
+        json: { enabled: false, vapidPublicKey: null, renewalRequired: false, subscription: null },
+      };
+    }
+
+    // R13 /jobs endpoints
+    if (pathname === '/api/job-cards') {
+      if (state === 'loading') return { hold: true };
+      if (state === 'error') {
+        return {
+          status: 503,
+          json: { code: 'SERVICE_UNAVAILABLE', error: 'İşler geçici olarak yüklenemedi.' },
+        };
+      }
+      if (state === 'empty') {
+        return { status: 200, json: pageOf([], searchParams, 25) };
+      }
+      const filtered = filterJobs(roleJobs, searchParams);
+      return { status: 200, json: pageOf(filtered, searchParams, 25) };
+    }
+
+    if (pathname === '/api/job-cards/board') {
+      if (state === 'loading') return { hold: true };
+      if (state === 'error') {
+        return {
+          status: 503,
+          json: { code: 'SERVICE_UNAVAILABLE', error: 'İş panosu geçici olarak yüklenemedi.' },
+        };
+      }
+      if (state === 'empty') {
+        return { status: 200, json: buildEmptyBoard() };
+      }
+      const filtered = filterJobs(roleJobs, searchParams);
+      return { status: 200, json: buildBoard(filtered) };
+    }
+
+    // Management intervention panel on /jobs (ADMIN/MANAGER active membership)
+    if (pathname === '/api/job-cards/change-requests/open') {
+      if (state === 'empty' || state === 'error' || state === 'loading') {
+        return { status: 200, json: { items: [], total: 0, limit: 3, offset: 0 } };
+      }
+      const items = [
+        {
+          changeRequestId: sourceUuid(101),
+          jobCardId: jobUuid(101),
+          jobTitle: 'İmplant cerrahi seti acil klinik teslimatı',
+          jobType: 'PRODUCT_DELIVERY',
+          jobStatus: 'NEW',
+          reasonCode: 'CUSTOMER_POSTPONED',
+          reasonText: 'Klinik teslim saatini öğleden sonraya almak istiyor.',
+          requestedAt: '2026-11-04T15:00:00.000Z',
+          requestedBy: STAFF_ASSIGNEE,
+          customer: CUSTOMERS[0],
+          jobPath: `/jobs/${jobUuid(101)}`,
+        },
+      ];
+      return { status: 200, json: { items, total: items.length, limit: 3, offset: 0 } };
+    }
+    if (pathname === '/api/job-cards/assignment-offers/needs-action') {
+      if (state === 'empty' || state === 'error' || state === 'loading') {
+        return { status: 200, json: { items: [], total: 0, limit: 3, offset: 0 } };
+      }
+      const items = [
+        {
+          jobCardId: jobUuid(101),
+          jobTitle: 'İmplant cerrahi seti acil klinik teslimatı',
+          jobType: 'PRODUCT_DELIVERY',
+          offerId: sourceUuid(1),
+          state: 'DECLINED',
+          closeReason: 'SCHEDULE_CONFLICT',
+          closeText: 'Aynı saatte başka klinik ziyareti mevcut.',
+          acceptanceDueAt: '2026-11-05T04:00:00.000Z',
+          urgentReason: null,
+          scheduledAt: '2026-11-05T04:30:00.000Z',
+          proposedScheduledAt: '2026-11-06T10:00:00.000Z',
+          assignee: STAFF_ASSIGNEE,
+          customer: CUSTOMERS[0],
+          jobPath: `/jobs/${jobUuid(101)}`,
+        },
+      ];
+      return { status: 200, json: { items, total: items.length, limit: 3, offset: 0 } };
+    }
+    if (pathname === '/api/job-cards/pending-acceptance/past-start') {
+      if (state === 'empty' || state === 'error' || state === 'loading') {
+        return { status: 200, json: { items: [], total: 0, limit: 3, offset: 0 } };
+      }
+      const items = [
+        {
+          jobCardId: jobUuid(103),
+          title: 'Ortodontik braket demo ziyareti',
+          type: 'SALES_MEETING',
+          jobPath: `/jobs/${jobUuid(103)}`,
+          assignee: { ...STAFF_ASSIGNEE, active: true },
+          scheduledAt: '2026-11-05T05:00:00.000Z',
+          elapsedSeconds: 3600,
+          hasOpenChangeRequest: false,
+        },
+      ];
+      return { status: 200, json: { items, total: items.length, limit: 3, offset: 0 } };
+    }
+
+    // R14 /jobs/interventions endpoints
+    if (pathname === '/api/job-cards/interventions') {
+      if (role === 'STAFF') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu alana erişim yetkiniz yok.' } };
+      }
+      if (state === 'loading') return { hold: true };
+      if (state === 'error') {
+        return {
+          status: 503,
+          json: { code: 'SERVICE_UNAVAILABLE', error: 'Müdahale listesi geçici olarak yüklenemedi.' },
+        };
+      }
+      if (state === 'empty') {
+        return {
+          status: 200,
+          json: {
+            evaluatedAt: EVALUATION_AT,
+            nextRefreshAt: null,
+            policyVersion: 1,
+            items: [],
+            nextCursor: null,
+            totals: { jobs: 0, cases: 0 },
+            filterCounts: {
+              ALL: 0,
+              APPOINTMENT_RISK: 0,
+              CHANGE_REQUEST: 0,
+              ASSIGNMENT_OFFER: 0,
+              UNACCEPTED_PAST_START: 0,
+            },
+          },
+        };
+      }
+      const filter = searchParams.get('filter') ?? 'ALL';
+      const filtered = filter === 'ALL'
+        ? INTERVENTION_ITEMS
+        : filter === 'APPOINTMENT_RISK'
+          ? INTERVENTION_ITEMS.filter((item) => ['WATCH', 'HIGH', 'CRITICAL'].includes(item.recoveryRisk.overallLevel))
+          : INTERVENTION_ITEMS.filter((item) => item.cases.some((c) => c.kind === filter));
+      return {
+        status: 200,
+        json: {
+          evaluatedAt: EVALUATION_AT,
+          nextRefreshAt: '2026-11-05T06:30:00.000Z',
+          policyVersion: 1,
+          items: filtered,
+          nextCursor: null,
+          totals: {
+            jobs: INTERVENTION_ITEMS.length,
+            cases: INTERVENTION_ITEMS.reduce((sum, item) => sum + item.cases.length, 0),
+          },
+          filterCounts: {
+            ALL: INTERVENTION_ITEMS.length,
+            APPOINTMENT_RISK: INTERVENTION_ITEMS.filter((item) => ['WATCH', 'HIGH', 'CRITICAL'].includes(item.recoveryRisk.overallLevel)).length,
+            CHANGE_REQUEST: INTERVENTION_ITEMS.filter((item) => item.cases.some((c) => c.kind === 'CHANGE_REQUEST')).length,
+            ASSIGNMENT_OFFER: INTERVENTION_ITEMS.filter((item) => item.cases.some((c) => c.kind === 'ASSIGNMENT_OFFER')).length,
+            UNACCEPTED_PAST_START: INTERVENTION_ITEMS.filter((item) => item.cases.some((c) => c.kind === 'UNACCEPTED_PAST_START')).length,
+          },
+        },
+      };
+    }
+
+    if (pathname === '/api/job-cards/interventions/tracking') {
+      if (role === 'STAFF') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu alana erişim yetkiniz yok.' } };
+      }
+      if (state === 'loading') return { hold: true };
+      if (state === 'error') {
+        return {
+          status: 503,
+          json: { code: 'SERVICE_UNAVAILABLE', error: 'Yanıt beklenen işler yüklenemedi.' },
+        };
+      }
+      if (state === 'empty') {
+        return {
+          status: 200,
+          json: {
+            evaluatedAt: EVALUATION_AT,
+            totalJobs: 0,
+            items: [],
+            nextCursor: null,
+            nextRefreshAt: null,
+          },
+        };
+      }
+      return {
+        status: 200,
+        json: {
+          evaluatedAt: EVALUATION_AT,
+          totalJobs: INTERVENTION_TRACKING_ITEMS.length,
+          items: INTERVENTION_TRACKING_ITEMS,
+          nextCursor: null,
+          nextRefreshAt: '2026-11-05T08:10:00.000Z',
+        },
+      };
+    }
+
+    if (pathname === '/api/job-cards/interventions/history') {
+      if (role === 'STAFF') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu alana erişim yetkiniz yok.' } };
+      }
+      if (state === 'loading') return { hold: true };
+      if (state === 'error') {
+        return {
+          status: 503,
+          json: { code: 'SERVICE_UNAVAILABLE', error: 'Müdahale geçmişi yüklenemedi.' },
+        };
+      }
+      if (state === 'empty') {
+        return {
+          status: 200,
+          json: {
+            evaluatedAt: EVALUATION_AT,
+            range: { fromDate: '2026-10-30', toDate: '2026-11-05', timeZone: 'Europe/Istanbul' },
+            filter: searchParams.get('filter') ?? 'ALL',
+            totalEpisodes: 0,
+            items: [],
+            nextCursor: null,
+          },
+        };
+      }
+      const filter = searchParams.get('filter') ?? 'ALL';
+      const fromDate = searchParams.get('fromDate') ?? '2026-10-30';
+      const toDate = searchParams.get('toDate') ?? '2026-11-05';
+      const matched = INTERVENTION_HISTORY_EPISODES.filter((ep) => filter === 'ALL' || ep.sourceKind === filter);
+      return {
+        status: 200,
+        json: {
+          evaluatedAt: EVALUATION_AT,
+          range: { fromDate, toDate, timeZone: 'Europe/Istanbul' },
+          filter,
+          totalEpisodes: matched.length,
+          items: matched,
+          nextCursor: null,
+        },
+      };
+    }
+
+    // R22 /jobs/:jobCardId detail endpoints
+    const jobMatch = /^\/api\/job-cards\/([^/]+)(?:\/(.+))?$/.exec(pathname);
+    if (jobMatch && R22_JOB_SPECS[jobMatch[1]]) {
+      const jobId = jobMatch[1];
+      const sub = jobMatch[2] || '';
+      const spec = R22_JOB_SPECS[jobId];
+      if (sub === '') {
+        if (state === 'record-not-found') {
+          return { status: 404, json: { code: 'NOT_FOUND', error: 'İş kartı bulunamadı.' } };
+        }
+        if (state === 'error') {
+          return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'İş detayı geçici olarak yüklenemedi.' } };
+        }
+        return { status: 200, json: buildR22JobCard(jobId, role, state) };
+      }
+      if (sub === 'delivery-items') {
+        return { status: 200, json: { items: buildR22DeliveryItems(jobId) } };
+      }
+      if (sub === 'meeting-details') {
+        return { status: 200, json: buildR22MeetingDetails(jobId, spec) };
+      }
+      if (sub === 'sale-details') {
+        return { status: 200, json: buildR22SaleDetails(jobId, spec) };
+      }
+      if (sub === 'sales') {
+        return { status: 200, json: { items: [], total: 0, limit: 20, offset: 0 } };
+      }
+      if (sub === 'delivery-continuity') {
+        return {
+          status: 200,
+          json: {
+            saleId: jobId,
+            saleVersion: spec.version,
+            chainStatus: 'VALID',
+            current: null,
+            previous: [],
+            evidenceClass: 'NONE',
+            reconciliationRequired: false,
+            availableAction: 'NONE',
+            blockedReason: 'SALE_NOT_ELIGIBLE',
+            confirmationRequired: false,
+          },
+        };
+      }
+      if (sub === 'weekly-report') {
+        return { status: 200, json: buildR22WeeklyReport(jobId, spec, state) };
+      }
+      if (sub === 'weekly-report/submissions') {
+        return { status: 200, json: buildR22WeeklySubmissions(jobId, spec, state) };
+      }
+      if (sub === 'notes') {
+        return { status: 200, json: buildR22Notes(jobId) };
+      }
+      if (sub === 'activity') {
+        return { status: 200, json: buildR22Activity(jobId, state) };
+      }
+      if (sub === 'follow-ups') {
+        return { status: 200, json: { items: [], total: 0, limit: 20, offset: 0 } };
+      }
+      if (sub === 'submission-lateness') {
+        return { status: 200, json: { open: null } };
+      }
+      if (sub === 'overdue-incidents') {
+        return { status: 200, json: { items: [], total: 0, limit: 20, offset: 0 } };
+      }
+      if (sub === 'sale-create-context') {
+        const contact = spec.contact
+          ? { id: spec.contact.id, name: spec.contact.name, title: 'Başhekim' }
+          : null;
+        return {
+          status: 200,
+          json: {
+            sourceVisitId: jobId,
+            sourceVersion: spec.version,
+            eligible: true,
+            blockedReason: null,
+            customer: spec.customer,
+            assignee: STAFF_ASSIGNEE,
+            plannedContact: contact,
+            metContact: contact,
+            activeSale: null,
+          },
+        };
+      }
+    }
+
+    const customerDetailMatch = /^\/api\/customers\/([^/]+)$/.exec(pathname);
+    if (customerDetailMatch) {
+      const cid = customerDetailMatch[1];
+      const cust = CUSTOMERS.find((c) => c.id === cid) ?? CUSTOMERS[0];
+      const contactObj = {
+        id: CONTACTS[0].id,
+        organizationId: ORG_ID,
+        customerId: cust.id,
+        name: CONTACTS[0].name,
+        title: 'Başhekim',
+        phone: '+905325550101',
+        email: 'ece.aydin@example.test',
+        isPrimary: true,
+        isActive: true,
+        version: 1,
+      };
+      return {
+        status: 200,
+        json: {
+          id: cust.id,
+          organizationId: ORG_ID,
+          name: cust.name,
+          customerType: 'clinic',
+          taxNumber: '1234567890',
+          phone: '+902165550101',
+          email: 'info@example.test',
+          city: 'İstanbul',
+          district: 'Kadıköy',
+          address: 'Bağdat Cad. No: 120',
+          assignedStaffUserId: USER_IDS.STAFF,
+          status: 'active',
+          version: 1,
+          assignedStaffName: USERS.STAFF.name,
+          primaryContact: { id: contactObj.id, name: contactObj.name, title: contactObj.title },
+          contacts: [contactObj],
+          hasOperationHistory: true,
+          openJobCount: 2,
+          completedJobCount: 5,
+        },
+      };
+    }
+
+    const customerContactsMatch = /^\/api\/customers\/([^/]+)\/contacts$/.exec(pathname);
+    if (customerContactsMatch) {
+      const cid = customerContactsMatch[1];
+      const items = CONTACTS.map((ct, idx) => ({
+        id: ct.id,
+        organizationId: ORG_ID,
+        customerId: cid,
+        name: ct.name,
+        title: idx === 0 ? 'Başhekim' : 'Klinik Sorumlusu',
+        phone: `+90532555010${idx + 1}`,
+        email: `iletisim${idx + 1}@example.test`,
+        isPrimary: idx === 0,
+        isActive: true,
+        version: 1,
+      }));
+      return { status: 200, json: pageOf(items, searchParams, 25) };
+    }
+
+    const customerEnrichmentMatch = /^\/api\/customers\/([^/]+)\/(enrichment|completeness)$/.exec(pathname);
+    if (customerEnrichmentMatch) {
+      if (customerEnrichmentMatch[2] === 'enrichment') {
+        return { status: 200, json: { canEnrich: role !== 'STAFF', canCreateContact: true } };
+      }
+      return { status: 200, json: { missingInfo: [] } };
+    }
+
+    if (/^\/api\/messaging\/conversations\/job\/[^/]+$/.test(pathname)) {
+      return { status: 404, json: { code: 'NOT_FOUND', error: 'Konuşma bulunamadı.' } };
+    }
+
+    return null;
+  };
+}
