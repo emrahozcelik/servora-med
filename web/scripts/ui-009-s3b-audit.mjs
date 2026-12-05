@@ -3133,9 +3133,12 @@ function expandRow(rowDef) {
 }
 
 const allCases = ROWS.flatMap(expandRow);
+// --keyboard-only keeps the cases that run a keyboard probe (re-capture after a
+// probe change); their case ids are unchanged, so the newest run supersedes them.
+const keyboardOnly = process.argv.includes('--keyboard-only');
 const selectedCases = allCases.filter((c) => requestedRows.some(
   (token) => c.row === token || c.row.startsWith(`${token}-`) || c.row.startsWith(`${token}.`),
-));
+) && (!keyboardOnly || (c.runKeyboard && !c.notApplicableReason)));
 
 if (selectedCases.length === 0) {
   console.error(`No cases matched --rows=${requestedRows.join(',')}`);
@@ -3351,16 +3354,32 @@ async function runKeyboardProbe(page, options = {}) {
     surfaceSelector = null,
     resetFocus = !isModal,
   } = options;
-  if (resetFocus) {
-    await page.evaluate(() => {
-      window.__s3bSeen = new WeakSet();
-      document.body.focus();
-    });
-  } else {
-    await page.evaluate(() => {
-      window.__s3bSeen = new WeakSet();
-    });
-  }
+  // Record what held focus before the probe (autofocus, a restored trigger).
+  // Non-modal probes then start from the top of the document: body is not
+  // focusable, so document.body.focus() would leave an autofocused field in
+  // place and skip every control before it. A tabindex=-1 sentinel as the first
+  // body child is focusable but outside the Tab order, so the first Tab lands
+  // on the first tabbable control. Modal probes start from the current focus
+  // inside the modal; that is recorded as start.mode 'current-focus'.
+  const start = await page.evaluate((reset) => {
+    window.__s3bSeen = new WeakSet();
+    const el = document.activeElement;
+    const initialFocus = !el || el === document.body || el === document.documentElement
+      ? null
+      : {
+          tag: el.tagName.toLowerCase(),
+          role: el.getAttribute('role') || null,
+          accessibleName: (el.getAttribute('aria-label') || el.innerText || el.getAttribute('name') || '')
+            .trim().replace(/\s+/g, ' ').slice(0, 60),
+        };
+    if (!reset) return { mode: 'current-focus', initialFocus };
+    const sentinel = document.createElement('span');
+    sentinel.tabIndex = -1;
+    sentinel.setAttribute('data-s3b-keyboard-start', 'true');
+    document.body.prepend(sentinel);
+    sentinel.focus();
+    return { mode: 'document-start', initialFocus, sentinelFocused: document.activeElement === sentinel };
+  }, resetFocus);
   const steps = [];
   let cycleReason = 'limit';
   for (let i = 0; i < maxSteps; i += 1) {
@@ -3410,8 +3429,9 @@ async function runKeyboardProbe(page, options = {}) {
     const { done: _done, ...step } = info;
     steps.push(step);
   }
+  await page.evaluate(() => document.querySelector('[data-s3b-keyboard-start]')?.remove());
   if (!surfaceSelector && !isModal) {
-    return { steps, summary: null };
+    return { start, steps, summary: null };
   }
   const summary = {
     isModal,
@@ -3432,7 +3452,7 @@ async function runKeyboardProbe(page, options = {}) {
           reachedSurface: steps.some((s) => s.insideSurface === true),
         }),
   };
-  return { steps, summary };
+  return { start, steps, summary };
 }
 
 async function readActiveElementInfo(page) {
@@ -3779,6 +3799,7 @@ for (const caseDef of selectedCases) {
           ...domProbes,
           minText,
           keyboard: keyboardProbe ? keyboardProbe.steps : null,
+          ...(keyboardProbe ? { keyboardStart: keyboardProbe.start } : {}),
           ...(keyboardProbe?.summary ? { keyboardSummary: keyboardProbe.summary } : {}),
           ...(focusAfterDismiss ? { focusAfterDismiss } : {}),
           ...(settingsTabsProbe ? { settingsTabsProbe } : {}),
