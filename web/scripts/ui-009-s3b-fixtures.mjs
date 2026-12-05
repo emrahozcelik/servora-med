@@ -594,7 +594,13 @@ function buildR22AllowedCommands(role, type, status) {
     return [];
   }
   let commands = [];
-  if (status === 'IN_PROGRESS') {
+  if (status === 'NEW') {
+    commands = role === 'STAFF' ? ['ACCEPT_ASSIGNMENT', 'CANCEL'] : ['CANCEL'];
+  } else if (status === 'ACCEPTED') {
+    commands = role === 'STAFF'
+      ? ['START', ...(type === 'SALE' ? ['SUBMIT_FOR_APPROVAL'] : []), 'CANCEL']
+      : ['CANCEL'];
+  } else if (status === 'IN_PROGRESS') {
     commands = ['SUBMIT_FOR_APPROVAL', 'CANCEL'];
   } else if (status === 'REVISION_REQUESTED') {
     commands = ['RESUME', 'CANCEL'];
@@ -640,14 +646,16 @@ function buildR22AllowedActions(role, type, status, allowedCommands) {
 }
 
 function buildR22Lifecycle(status) {
+  const accepted = status !== 'NEW';
+  const started = !['NEW', 'ACCEPTED'].includes(status);
   const submitted = status === 'WAITING_APPROVAL' || status === 'REVISION_REQUESTED' || status === 'COMPLETED';
   const revised = status === 'REVISION_REQUESTED';
   const completed = status === 'COMPLETED';
   return {
     createdAt: '2026-11-03T08:00:00.000Z',
-    acceptedAt: '2026-11-03T09:15:00.000Z',
-    acceptedBy: STAFF_ASSIGNEE,
-    startedAt: '2026-11-04T09:30:00.000Z',
+    acceptedAt: accepted ? '2026-11-03T09:15:00.000Z' : null,
+    acceptedBy: accepted ? STAFF_ASSIGNEE : null,
+    startedAt: started ? '2026-11-04T09:30:00.000Z' : null,
     submittedAt: submitted ? '2026-11-04T16:10:00.000Z' : null,
     submittedBy: submitted ? STAFF_ASSIGNEE : null,
     submissionNote: submitted ? 'Klinik kontrol ve evrak doğrulaması tamamlandı.' : null,
@@ -753,8 +761,14 @@ const R22_JOB_SPECS = Object.freeze({
 });
 
 const R22_STATE_TO_STATUS = Object.freeze({
+  accepted: 'ACCEPTED',
+  'accepted-unscheduled': 'ACCEPTED',
   'in-progress': 'IN_PROGRESS',
+  'in-progress-empty-delivery': 'IN_PROGRESS',
+  'weekly-removable': 'IN_PROGRESS',
+  'in-progress-empty-weekly': 'IN_PROGRESS',
   'waiting-approval': 'WAITING_APPROVAL',
+  'waiting-approval-completeness': 'WAITING_APPROVAL',
   'revision-requested': 'REVISION_REQUESTED',
   completed: 'COMPLETED',
 });
@@ -765,6 +779,7 @@ function buildR22JobCard(jobId, role, state) {
   const status = R22_STATE_TO_STATUS[state] ?? 'IN_PROGRESS';
   const allowedCommands = buildR22AllowedCommands(role, spec.type, status);
   const allowedActions = buildR22AllowedActions(role, spec.type, status, allowedCommands);
+  const unscheduled = state === 'accepted-unscheduled';
   return {
     id: jobId,
     organizationId: ORG_ID,
@@ -780,8 +795,8 @@ function buildR22JobCard(jobId, role, state) {
     createdBy: USER_IDS.MANAGER,
     priority: spec.priority,
     dueDate: spec.dueDate,
-    scheduledAt: spec.scheduledAt,
-    scheduledEndsAt: spec.scheduledEndsAt,
+    scheduledAt: unscheduled ? null : spec.scheduledAt,
+    scheduledEndsAt: unscheduled ? null : spec.scheduledEndsAt,
     engagementKind: spec.engagementKind,
     invalidatedAt: null,
     invalidatedBy: null,
@@ -809,7 +824,7 @@ function buildR22JobCard(jobId, role, state) {
   };
 }
 
-function buildR22DeliveryItems(jobId) {
+function buildR22DeliveryItems(jobId, state) {
   return [
     {
       id: sourceUuid(511),
@@ -817,7 +832,7 @@ function buildR22DeliveryItems(jobId) {
       jobCardId: jobId,
       productId: sourceUuid(611),
       deliveryPurpose: 'SALE',
-      deliveredAt: '2026-11-04T11:30:00.000Z',
+      deliveredAt: state === 'in-progress-empty-delivery' ? null : '2026-11-04T11:30:00.000Z',
       quantity: 4,
       unit: 'adet',
       productNameSnapshot: 'Straumann BLT Titanyum İmplant 4.1x10mm',
@@ -895,11 +910,12 @@ function buildR22SaleDetails(jobId, spec) {
   };
 }
 
-function buildR22WeeklyReport(jobId, spec, state) {
+function buildR22WeeklyReport(jobId, spec, state, role) {
   const status = R22_STATE_TO_STATUS[state] ?? 'IN_PROGRESS';
   const hasSubmission = status === 'WAITING_APPROVAL' || status === 'REVISION_REQUESTED';
+  const emptyDraft = state === 'in-progress-empty-weekly';
   return {
-    canRemove: false,
+    canRemove: state === 'weekly-removable' && role === 'ADMIN',
     removal: null,
     id: sourceUuid(531),
     organizationId: ORG_ID,
@@ -907,22 +923,33 @@ function buildR22WeeklyReport(jobId, spec, state) {
     jobCardId: jobId,
     periodStart: '2026-11-02',
     periodEnd: '2026-11-06',
-    draft: {
-      summary: 'Anadolu yakasında 14 klinik ziyareti tamamlandı, 3 yeni implant seti teklifi açıldı.',
-      blockers: 'Bazı kliniklerde yıl sonu bütçe onayı bekleniyor.',
-      nextWeekPlan: 'Marmara Ortodonti ile dijital tarayıcı demo anlaşması sonuçlandırılacak.',
-      highlights: null,
-      fieldObservations: null,
-      supportNeeded: null,
-    },
+    draft: emptyDraft
+      ? {
+          summary: null,
+          blockers: null,
+          nextWeekPlan: null,
+          highlights: null,
+          fieldObservations: null,
+          supportNeeded: null,
+        }
+      : {
+          summary: 'Anadolu yakasında 14 klinik ziyareti tamamlandı, 3 yeni implant seti teklifi açıldı.',
+          blockers: 'Bazı kliniklerde yıl sonu bütçe onayı bekleniyor.',
+          nextWeekPlan: 'Marmara Ortodonti ile dijital tarayıcı demo anlaşması sonuçlandırılacak.',
+          highlights: null,
+          fieldObservations: null,
+          supportNeeded: null,
+        },
     questions: [
       { key: 'q_competitor', prompt: 'Sahada en sık karşılaşılan rakip kampanya hangisi?' },
       { key: 'q_stock', prompt: 'Önümüzdeki hafta acil stok desteği gereken ürün var mı?' },
     ],
-    answers: [
-      { questionKey: 'q_competitor', answer: 'Yerli implant markalarının 6 aylık vade kampanyaları öne çıkıyor.' },
-      { questionKey: 'q_stock', answer: 'BLT 4.1x10mm implant ve 20x30mm kollajen membran stoğu artırılmalı.' },
-    ],
+    answers: emptyDraft
+      ? []
+      : [
+          { questionKey: 'q_competitor', answer: 'Yerli implant markalarının 6 aylık vade kampanyaları öne çıkıyor.' },
+          { questionKey: 'q_stock', answer: 'BLT 4.1x10mm implant ve 20x30mm kollajen membran stoğu artırılmalı.' },
+        ],
     version: 2,
     jobStatus: status,
     jobVersion: spec.version,
@@ -1093,12 +1120,87 @@ function listCommandsFor(role, job) {
   return staff && job.type === 'WEEKLY_REPORT' ? commands.filter((c) => c !== 'CANCEL') : commands;
 }
 
-export function createApi({ role, state }) {
+function buildStaffProfiles() {
+  return [
+    {
+      id: sourceUuid(701),
+      user: {
+        ...USERS.STAFF,
+        lastLoginAt: '2026-11-05T05:30:00.000Z',
+        createdAt: STAMP,
+        updatedAt: STAMP,
+      },
+      title: 'Saha Satış Temsilcisi',
+      phone: '+905325550103',
+      region: 'İstanbul Anadolu',
+      managerUserId: USER_IDS.MANAGER,
+      managerName: USERS.MANAGER.name,
+      version: 1,
+      counters: { open: 3, waitingApproval: 1, revisionRequested: 1, completedThisMonth: 4, overdue: 0 },
+    },
+    {
+      id: sourceUuid(702),
+      user: {
+        id: USER_IDS.OTHER_STAFF,
+        organizationId: ORG_ID,
+        name: OTHER_ASSIGNEE.name,
+        email: 'emre.sahin@example.test',
+        role: 'STAFF',
+        mustChangePassword: false,
+        isActive: true,
+        version: 1,
+        lastLoginAt: '2026-11-05T05:10:00.000Z',
+        createdAt: STAMP,
+        updatedAt: STAMP,
+      },
+      title: 'Bölge Satış Uzmanı',
+      phone: '+905325550104',
+      region: 'İstanbul Avrupa',
+      managerUserId: USER_IDS.MANAGER,
+      managerName: USERS.MANAGER.name,
+      version: 1,
+      counters: { open: 1, waitingApproval: 0, revisionRequested: 0, completedThisMonth: 2, overdue: 0 },
+    },
+  ];
+}
+
+function buildCustomersPage(searchParams) {
+  const q = searchParams.get('q')?.trim().toLowerCase() ?? '';
+  const all = CUSTOMERS.map((cust, idx) => ({
+    id: cust.id,
+    organizationId: ORG_ID,
+    name: cust.name,
+    customerType: 'clinic',
+    taxNumber: `123456789${idx}`,
+    phone: `+90216555010${idx + 1}`,
+    email: `info${idx + 1}@example.test`,
+    city: 'İstanbul',
+    district: 'Kadıköy',
+    address: `Bağdat Cad. No: ${120 + idx}`,
+    assignedStaffUserId: USER_IDS.STAFF,
+    status: 'active',
+    version: 1,
+    assignedStaffName: USERS.STAFF.name,
+    primaryContact: {
+      id: CONTACTS[idx % CONTACTS.length].id,
+      name: CONTACTS[idx % CONTACTS.length].name,
+      title: 'Başhekim',
+    },
+  }));
+  const filtered = q ? all.filter((item) => item.name.toLowerCase().includes(q)) : all;
+  return pageOf(filtered, searchParams, 20);
+}
+
+export function createApi({ role, state, caseHandler = null }) {
   const roleJobs = (role === 'STAFF'
     ? POPULATED_JOBS.filter((job) => job.assignee.id === USER_IDS.STAFF)
     : POPULATED_JOBS).map((job) => ({ ...job, allowedCommands: listCommandsFor(role, job) }));
 
   return (method, pathname, searchParams) => {
+    if (caseHandler) {
+      const custom = caseHandler(method, pathname, searchParams);
+      if (custom !== undefined) return custom;
+    }
     if (method === 'POST' && pathname === '/api/notifications/read-by-entity') {
       return { status: 200, json: { ok: true } };
     }
@@ -1363,7 +1465,7 @@ export function createApi({ role, state }) {
         return { status: 200, json: buildR22JobCard(jobId, role, state) };
       }
       if (sub === 'delivery-items') {
-        return { status: 200, json: { items: buildR22DeliveryItems(jobId) } };
+        return { status: 200, json: { items: buildR22DeliveryItems(jobId, state) } };
       }
       if (sub === 'meeting-details') {
         return { status: 200, json: buildR22MeetingDetails(jobId, spec) };
@@ -1392,7 +1494,27 @@ export function createApi({ role, state }) {
         };
       }
       if (sub === 'weekly-report') {
-        return { status: 200, json: buildR22WeeklyReport(jobId, spec, state) };
+        return { status: 200, json: buildR22WeeklyReport(jobId, spec, state, role) };
+      }
+      if (sub === 'weekly-report/removal-preview') {
+        return {
+          status: 200,
+          json: {
+            jobCardId: jobId,
+            reportId: sourceUuid(531),
+            staffUserId: USER_IDS.STAFF,
+            staffName: USERS.STAFF.name,
+            periodStart: '2026-11-02',
+            periodEnd: '2026-11-06',
+            status: R22_STATE_TO_STATUS[state] ?? 'IN_PROGRESS',
+            expectedVersion: spec.version,
+            expectedReportVersion: 2,
+            submissionCount: 0,
+            canRemove: state === 'weekly-removable' && role === 'ADMIN',
+            removalBlocker: null,
+            removal: null,
+          },
+        };
       }
       if (sub === 'weekly-report/submissions') {
         return { status: 200, json: buildR22WeeklySubmissions(jobId, spec, state) };
@@ -1431,6 +1553,14 @@ export function createApi({ role, state }) {
           },
         };
       }
+    }
+
+    if (pathname === '/api/staff') {
+      return { status: 200, json: buildStaffProfiles() };
+    }
+
+    if (pathname === '/api/customers') {
+      return { status: 200, json: buildCustomersPage(searchParams) };
     }
 
     const customerDetailMatch = /^\/api\/customers\/([^/]+)$/.exec(pathname);
@@ -1498,7 +1628,12 @@ export function createApi({ role, state }) {
       if (customerEnrichmentMatch[2] === 'enrichment') {
         return { status: 200, json: { canEnrich: role !== 'STAFF', canCreateContact: true } };
       }
-      return { status: 200, json: { missingInfo: [] } };
+      return {
+        status: 200,
+        json: {
+          missingInfo: state === 'waiting-approval-completeness' ? ['ACTIVE_CONTACT_MISSING'] : [],
+        },
+      };
     }
 
     if (/^\/api\/messaging\/conversations\/job\/[^/]+$/.test(pathname)) {

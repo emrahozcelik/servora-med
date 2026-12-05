@@ -65,6 +65,111 @@ const R22_BASE_STATES = [
   { state: 'revision-requested', apiState: 'revision-requested' },
 ];
 
+const R22_DETAIL_READY = '[data-job-detail="true"] [data-job-detail-section="lifecycle"]';
+const WEEKLY_DETAIL_READY = '[data-weekly-report-detail="true"] [data-job-detail-section="lifecycle"]';
+const CUSTOMER_UUID_3 = '70000000-0000-4000-8000-000000000003';
+const DELIVERY_ITEM_1 = '60000000-0000-4000-8000-000000000511';
+
+function makeMutationHandler(method, pathname, response) {
+  return (reqMethod, reqPath) => (reqMethod === method && reqPath === pathname ? response : undefined);
+}
+
+function combineHandlers(...handlers) {
+  const active = handlers.filter(Boolean);
+  if (active.length === 0) return null;
+  return (method, pathname, searchParams) => {
+    for (const fn of active) {
+      const res = fn(method, pathname, searchParams);
+      if (res !== undefined) return res;
+    }
+    return undefined;
+  };
+}
+
+function surfaceStates({
+  openLabel = 'open',
+  hasValidation = true,
+  validationReason = null,
+  validationAct = null,
+  validationReadySelector = null,
+  pendingAct,
+  pendingSelector,
+  mutationMethod,
+  mutationPath,
+  serverErrorAct,
+  serverErrorStatus = 503,
+  serverErrorJson,
+  serverErrorReadySelector,
+  dismissAct = null,
+  dismissReason = null,
+  dismissReadySelector = null,
+  baseHandler = null,
+  scrollToErrorOnServerError = false,
+}) {
+  const prefix = openLabel === 'open' ? '' : `${openLabel.replace(/-open$/, '')}-`;
+  const stateName = (name) => `${prefix}${name}`;
+  const states = [
+    {
+      state: stateName('open'),
+      runKeyboard: true,
+      ...(baseHandler ? { caseHandler: baseHandler } : {}),
+    },
+    hasValidation
+      ? {
+          state: stateName('validation-error'),
+          act: validationAct,
+          waitSelector: validationReadySelector,
+          ...(baseHandler ? { caseHandler: baseHandler } : {}),
+        }
+      : {
+          state: stateName('validation-error'),
+          notApplicableReason: validationReason,
+        },
+    {
+      state: stateName('pending'),
+      act: pendingAct,
+      pendingSelector,
+      skipAriaBusy: true,
+      caseHandler: combineHandlers(
+        baseHandler,
+        makeMutationHandler(mutationMethod, mutationPath, { hold: true }),
+      ),
+    },
+    {
+      state: stateName('server-error'),
+      act: serverErrorAct ?? pendingAct,
+      waitSelector: serverErrorReadySelector,
+      scrollToSelector: scrollToErrorOnServerError ? serverErrorReadySelector : null,
+      caseHandler: combineHandlers(
+        baseHandler,
+        makeMutationHandler(mutationMethod, mutationPath, {
+          status: serverErrorStatus,
+          json: serverErrorJson,
+        }),
+      ),
+    },
+    dismissAct
+      ? {
+          state: stateName('dismissed'),
+          isDismissed: true,
+          act: dismissAct,
+          waitSelector: dismissReadySelector,
+          ...(baseHandler ? { caseHandler: baseHandler } : {}),
+        }
+      : {
+          state: stateName('dismissed'),
+          notApplicableReason: dismissReason,
+        },
+  ];
+  return states;
+}
+
+const F24_AVAILABLE_SLOTS_HANDLER = (method, pathname) => (
+  method === 'POST' && pathname === '/api/job-cards/available-slots'
+    ? { status: 200, json: { slots: [] } }
+    : undefined
+);
+
 const ROWS = [
   {
     rowBase: 'R13',
@@ -161,9 +266,600 @@ const ROWS = [
     high: true,
     states: R22_BASE_STATES,
   },
+  {
+    kind: 'surface',
+    rowBase: 'F24',
+    hostRoute: `/jobs/${R22_JOB_IDS.PRODUCT_DELIVERY}`,
+    hostApiState: 'accepted-unscheduled',
+    readySelector: R22_DETAIL_READY,
+    roleRows: [['F24-A', 'ADMIN'], ['F24-M', 'MANAGER'], ['F24-S', 'STAFF']],
+    triggerInfo: { role: 'button', name: 'Değiştir', exact: true },
+    open: async (page) => {
+      await page.getByRole('button', { name: 'Değiştir', exact: true }).click();
+      await page.locator('section.job-schedule-edit:not(.job-schedule-edit--summary)').waitFor();
+    },
+    surfaceSelector: 'section.job-schedule-edit:not(.job-schedule-edit--summary)',
+    isModal: false,
+    states: surfaceStates({
+      baseHandler: F24_AVAILABLE_SLOTS_HANDLER,
+      validationAct: async (page) => {
+        await page.locator('section.job-schedule-edit').getByRole('button', { name: 'Planlanan zamanı kaydet' }).click();
+      },
+      validationReadySelector: '#job-scheduled-at-error',
+      pendingAct: async (page) => {
+        await page.locator('section.job-schedule-edit .schedule-quick-chip').first().click();
+        await page.waitForTimeout(350);
+        await page.locator('section.job-schedule-edit').getByRole('button', { name: 'Planlanan zamanı kaydet' }).click();
+      },
+      pendingSelector: 'section.job-schedule-edit button[type="submit"]:has-text("Kaydediliyor…")',
+      mutationMethod: 'PATCH',
+      mutationPath: `/api/job-cards/${R22_JOB_IDS.PRODUCT_DELIVERY}`,
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Planlanan zaman geçici olarak kaydedilemedi.' },
+      serverErrorReadySelector: 'section.job-schedule-edit p.field-error[role="alert"]',
+      dismissAct: async (page) => {
+        await page.locator('section.job-schedule-edit').getByRole('button', { name: 'Vazgeç' }).click();
+        await page.locator('[data-job-schedule-summary="true"]').waitFor();
+      },
+      dismissReadySelector: '[data-job-schedule-summary="true"]',
+    }),
+  },
+  {
+    kind: 'surface',
+    rowBase: 'F25',
+    hostRoute: `/jobs/${R22_JOB_IDS.PRODUCT_DELIVERY}`,
+    hostApiState: 'in-progress-empty-delivery',
+    readySelector: R22_DETAIL_READY,
+    roleRows: [['F25-A', 'ADMIN'], ['F25-M', 'MANAGER'], ['F25-S', 'STAFF']],
+    triggerInfo: null,
+    open: async (page) => {
+      await page.locator('form.delivery-actual-time-form').first().waitFor();
+    },
+    surfaceSelector: 'form.delivery-actual-time-form',
+    isModal: false,
+    states: surfaceStates({
+      validationAct: async (page) => {
+        await page.locator('form.delivery-actual-time-form').first().getByRole('button', { name: 'Gerçekleşen teslim zamanını kaydet' }).click();
+      },
+      validationReadySelector: 'form.delivery-actual-time-form .field-error',
+      pendingAct: async (page) => {
+        const form = page.locator('form.delivery-actual-time-form').first();
+        await form.getByRole('button', { name: 'Şimdi' }).click();
+        await form.getByRole('button', { name: 'Gerçekleşen teslim zamanını kaydet' }).click();
+      },
+      pendingSelector: 'form.delivery-actual-time-form button[type="submit"]:has-text("Kaydediliyor…")',
+      mutationMethod: 'PATCH',
+      mutationPath: `/api/job-cards/${R22_JOB_IDS.PRODUCT_DELIVERY}/delivery-items/${DELIVERY_ITEM_1}`,
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Gerçekleşen teslim zamanı kaydedilemedi.' },
+      serverErrorReadySelector: 'form.delivery-actual-time-form p.field-error[role="alert"]',
+      dismissReason: 'Inline delivery actual-time form (DeliveryItemActualTimeForm) is always mounted while EDIT_DELIVERY_ACTUAL_TIME is allowed; it has no trigger or dismiss control.',
+    }),
+  },
+  {
+    kind: 'surface',
+    rowBase: 'F26',
+    hostRoute: `/jobs/${R22_JOB_IDS.SALES_MEETING}`,
+    hostApiState: 'in-progress',
+    readySelector: R22_DETAIL_READY,
+    roleRows: [['F26-A', 'ADMIN'], ['F26-M', 'MANAGER'], ['F26-S', 'STAFF']],
+    triggerInfo: { role: 'button', name: 'Görüşmeyi düzenle' },
+    open: async (page) => {
+      await page.getByRole('button', { name: 'Görüşmeyi düzenle' }).click();
+      await page.locator('section.meeting-details[aria-labelledby="meeting-edit-title-heading"] button[type="submit"]:not([disabled])').waitFor();
+    },
+    surfaceSelector: 'section.meeting-details[aria-labelledby="meeting-edit-title-heading"]',
+    isModal: false,
+    states: surfaceStates({
+      validationAct: async (page) => {
+        await page.locator('#meeting-edit-title').fill('');
+        await page.locator('section.meeting-details[aria-labelledby="meeting-edit-title-heading"]').getByRole('button', { name: 'Değişiklikleri kaydet' }).click();
+      },
+      validationReadySelector: '#meeting-edit-title-error',
+      pendingAct: async (page) => {
+        await page.locator('section.meeting-details[aria-labelledby="meeting-edit-title-heading"]').getByRole('button', { name: 'Değişiklikleri kaydet' }).click();
+      },
+      pendingSelector: 'section.meeting-details[aria-labelledby="meeting-edit-title-heading"] button[type="submit"]:has-text("Kaydediliyor…")',
+      mutationMethod: 'PATCH',
+      mutationPath: `/api/job-cards/${R22_JOB_IDS.SALES_MEETING}`,
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Görüşme bilgileri geçici olarak güncellenemedi.' },
+      serverErrorReadySelector: '.detail-feedback.detail-feedback-error',
+      scrollToErrorOnServerError: true,
+      dismissAct: async (page) => {
+        await page.locator('[data-cancel-meeting-edit]').click();
+        await page.locator('section.meeting-details[aria-labelledby="meeting-edit-title-heading"]').waitFor({ state: 'detached' });
+      },
+    }),
+  },
+  {
+    kind: 'surface',
+    rowBase: 'F27',
+    hostRoute: `/jobs/${R22_JOB_IDS.GENERAL_TASK}`,
+    hostApiState: 'in-progress',
+    readySelector: R22_DETAIL_READY,
+    roleRows: [['F27-A', 'ADMIN'], ['F27-M', 'MANAGER'], ['F27-S', 'STAFF']],
+    triggerInfo: { role: 'button', name: 'Görevi düzenle' },
+    open: async (page) => {
+      await page.getByRole('button', { name: 'Görevi düzenle' }).click();
+      await page.locator('section.general-task-edit-form button[type="submit"]:not([disabled])').waitFor();
+    },
+    surfaceSelector: 'section.general-task-edit-form',
+    isModal: false,
+    states: surfaceStates({
+      validationAct: async (page) => {
+        await page.locator('#general-task-edit-title').fill('');
+        await page.locator('section.general-task-edit-form').getByRole('button', { name: 'Değişiklikleri kaydet' }).click();
+      },
+      validationReadySelector: 'section.general-task-edit-form .field-error',
+      pendingAct: async (page) => {
+        await page.locator('section.general-task-edit-form').getByRole('button', { name: 'Değişiklikleri kaydet' }).click();
+      },
+      pendingSelector: 'section.general-task-edit-form button[type="submit"]:has-text("Kaydediliyor…")',
+      mutationMethod: 'PATCH',
+      mutationPath: `/api/job-cards/${R22_JOB_IDS.GENERAL_TASK}`,
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Görev bilgileri geçici olarak güncellenemedi.' },
+      serverErrorReadySelector: 'section.general-task-edit-form .form-error[role="alert"]',
+      dismissAct: async (page) => {
+        await page.locator('[data-cancel-general-task-edit]').click();
+        await page.locator('section.general-task-edit-form').waitFor({ state: 'detached' });
+      },
+    }),
+  },
+  {
+    kind: 'surface',
+    rowBase: 'F28',
+    hostRoute: `/jobs/${R22_JOB_IDS.PRODUCT_DELIVERY}`,
+    hostApiState: 'accepted',
+    readySelector: R22_DETAIL_READY,
+    roleRows: [['F28-A', 'ADMIN'], ['F28-M', 'MANAGER']],
+    triggerInfo: { role: 'button', name: 'Sorumlu personeli değiştir' },
+    open: async (page) => {
+      await page.getByRole('button', { name: 'Sorumlu personeli değiştir' }).click();
+      await page.locator('section.delivery-assignee-details button[type="submit"]:not([disabled])').waitFor();
+    },
+    surfaceSelector: 'section.delivery-assignee-details',
+    isModal: false,
+    states: surfaceStates({
+      baseHandler: F24_AVAILABLE_SLOTS_HANDLER,
+      validationAct: async (page) => {
+        await page.locator('#delivery-edit-assignee').selectOption('');
+        await page.locator('section.delivery-assignee-details').getByRole('button', { name: 'Değişiklikleri kaydet' }).click();
+      },
+      validationReadySelector: '#delivery-edit-assignee-error',
+      pendingAct: async (page) => {
+        await page.locator('section.delivery-assignee-details').getByRole('button', { name: 'Değişiklikleri kaydet' }).click();
+      },
+      pendingSelector: 'section.delivery-assignee-details button[type="submit"]:has-text("Kaydediliyor…")',
+      mutationMethod: 'PATCH',
+      mutationPath: `/api/job-cards/${R22_JOB_IDS.PRODUCT_DELIVERY}`,
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Sorumlu personel geçici olarak güncellenemedi.' },
+      serverErrorReadySelector: '.detail-feedback.detail-feedback-error',
+      scrollToErrorOnServerError: true,
+      dismissAct: async (page) => {
+        await page.locator('[data-cancel-delivery-assignee-edit]').click();
+        await page.locator('section.delivery-assignee-details').waitFor({ state: 'detached' });
+      },
+    }),
+  },
+  {
+    kind: 'surface',
+    rowBase: 'F29',
+    hostRoute: `/jobs/${R22_JOB_IDS.PRODUCT_DELIVERY}`,
+    hostApiState: 'in-progress',
+    readySelector: R22_DETAIL_READY,
+    roleRows: [['F29-A', 'ADMIN'], ['F29-M', 'MANAGER'], ['F29-S', 'STAFF']],
+    triggerInfo: null,
+    open: async (page) => {
+      await page.locator('section.job-notes form').waitFor();
+    },
+    surfaceSelector: 'section.job-notes',
+    isModal: false,
+    states: surfaceStates({
+      validationAct: async (page) => {
+        await page.locator('section.job-notes').getByRole('button', { name: 'Not ekle' }).click();
+      },
+      validationReadySelector: '#job-note-error',
+      pendingAct: async (page) => {
+        await page.locator('#job-note').fill('Klinik satın alma sorumlusu ile teslim saati teyit edildi.');
+        await page.locator('section.job-notes').getByRole('button', { name: 'Not ekle' }).click();
+      },
+      pendingSelector: 'section.job-notes button[type="submit"]:has-text("Kaydediliyor…")',
+      mutationMethod: 'POST',
+      mutationPath: `/api/job-cards/${R22_JOB_IDS.PRODUCT_DELIVERY}/notes`,
+      serverErrorStatus: 409,
+      serverErrorJson: { code: 'JOB_NOT_EDITABLE', error: 'Bu aşamada iş notu eklenemez.' },
+      serverErrorReadySelector: 'section.job-notes p.field-error[role="alert"]',
+      dismissReason: 'Inline job notes add form (JobNotes) is always mounted while ADD_NOTE is allowed; it has no trigger or dismiss control.',
+    }),
+  },
+  {
+    kind: 'surface',
+    rowBase: 'F30',
+    hostRoute: `/jobs/${R22_JOB_IDS.GENERAL_TASK}`,
+    hostApiState: 'completed',
+    readySelector: R22_DETAIL_READY,
+    roleRows: [['F30-A', 'ADMIN']],
+    triggerInfo: { selector: '[data-job-invalidation-trigger]', role: 'button', name: 'Geçersiz olarak işaretle' },
+    open: async (page) => {
+      await page.locator('[data-job-invalidation-trigger]').click();
+      await page.locator('form.job-invalidation-form').waitFor();
+    },
+    surfaceSelector: 'section[data-job-invalidation="true"]',
+    isModal: false,
+    states: surfaceStates({
+      validationAct: async (page) => {
+        await page.locator('[data-job-invalidation-continue]').click();
+      },
+      validationReadySelector: '#job-invalidation-form-error',
+      pendingAct: async (page) => {
+        await page.locator('#job-invalidation-reason').selectOption('DUPLICATE');
+        await page.locator('[data-job-invalidation-continue]').click();
+        await page.locator('[role="dialog"]').waitFor();
+        await page.locator('[role="dialog"]').getByRole('button', { name: 'Geçersiz olarak işaretle' }).click();
+      },
+      pendingSelector: '[role="dialog"] button:has-text("Kayıt geçersiz kılınıyor…")',
+      mutationMethod: 'POST',
+      mutationPath: `/api/job-cards/${R22_JOB_IDS.GENERAL_TASK}/invalidate`,
+      serverErrorStatus: 409,
+      serverErrorJson: { code: 'JOB_NOT_INVALIDATABLE', error: 'İş kaydı şu anda geçersiz kılınamıyor.' },
+      serverErrorReadySelector: 'section[data-job-invalidation="true"] .detail-feedback-error',
+      dismissAct: async (page) => {
+        await page.locator('form.job-invalidation-form').getByRole('button', { name: 'Vazgeç' }).click();
+        await page.locator('form.job-invalidation-form').waitFor({ state: 'detached' });
+      },
+    }),
+  },
+  {
+    kind: 'surface',
+    rowBase: 'F31',
+    hostRoute: `/jobs/${R22_JOB_IDS.WEEKLY_REPORT}`,
+    hostApiState: 'weekly-removable',
+    readySelector: WEEKLY_DETAIL_READY,
+    roleRows: [
+      ['F31-A', 'ADMIN'],
+      ['F31-M', 'MANAGER', 'Server policy (server/src/modules/job-cards/service.ts:2542, policy.ts:22 assertCanInvalidate) restricts WeeklyReportRemovalAction (canRemove) to ADMIN only; MANAGER never sees this surface.'],
+    ],
+    triggerInfo: { selector: 'section[data-weekly-report-removal] button', role: 'button', name: 'Raporu kaldır' },
+    open: async (page) => {
+      await page.locator('section[data-weekly-report-removal]').getByRole('button', { name: 'Raporu kaldır' }).click();
+      await page.locator('section[data-weekly-report-removal] textarea:not([disabled])').waitFor();
+    },
+    surfaceSelector: 'section[data-weekly-report-removal]',
+    isModal: false,
+    states: surfaceStates({
+      validationAct: async (page) => {
+        await page.locator('section[data-weekly-report-removal] textarea').fill('   ');
+        await page.locator('section[data-weekly-report-removal]').getByRole('button', { name: 'Devam et' }).click();
+      },
+      validationReadySelector: 'section[data-weekly-report-removal] p.form-error[role="alert"]',
+      pendingAct: async (page) => {
+        await page.locator('section[data-weekly-report-removal] textarea').fill('Hatalı dönem için oluşturuldu.');
+        await page.locator('section[data-weekly-report-removal]').getByRole('button', { name: 'Devam et' }).click();
+        await page.locator('[role="dialog"]').waitFor();
+        await page.locator('[role="dialog"]').getByRole('button', { name: 'Raporu kaldır ve haftayı aç' }).click();
+      },
+      pendingSelector: '[role="dialog"] button:has-text("Rapor kaldırılıyor…")',
+      mutationMethod: 'POST',
+      mutationPath: `/api/job-cards/${R22_JOB_IDS.WEEKLY_REPORT}/weekly-report/remove`,
+      serverErrorStatus: 409,
+      serverErrorJson: { code: 'WEEKLY_REPORT_REMOVAL_BLOCKED', error: 'Aktif takip işleri bulunan rapor kaldırılamaz.' },
+      serverErrorReadySelector: 'section[data-weekly-report-removal] p.form-error[role="alert"]',
+      dismissAct: async (page) => {
+        await page.locator('section[data-weekly-report-removal]').getByRole('button', { name: 'Vazgeç' }).click();
+        await page.locator('section[data-weekly-report-removal] form').waitFor({ state: 'detached' });
+      },
+    }),
+  },
+  {
+    kind: 'surface',
+    rowBase: 'F32',
+    hostRoute: `/jobs/${R22_JOB_IDS.WEEKLY_REPORT}`,
+    hostApiState: 'in-progress-empty-weekly',
+    readySelector: WEEKLY_DETAIL_READY,
+    roleRows: [
+      ['F32-A', 'ADMIN', 'WeeklyReportDetail (web/src/jobs/WeeklyReportDetail.tsx:427-428, 966) only mounts the draft/answer form when user.role === STAFF and staffUserId === user.id; ADMIN sees a read-only locked notice.'],
+      ['F32-M', 'MANAGER', 'WeeklyReportDetail (web/src/jobs/WeeklyReportDetail.tsx:427-428, 966) only mounts the draft/answer form when user.role === STAFF and staffUserId === user.id; MANAGER sees a read-only locked notice.'],
+      ['F32-S', 'STAFF'],
+    ],
+    triggerInfo: null,
+    open: async (page) => {
+      await page.locator('section.weekly-report-editor form').waitFor();
+    },
+    surfaceSelector: 'section.weekly-report-editor',
+    isModal: false,
+    states: surfaceStates({
+      hasValidation: false,
+      validationReason: 'WeeklyReportDetail draft save (web/src/jobs/WeeklyReportDetail.tsx:472-505) has no client-side required validation; partial drafts are allowed on save (readiness is checked on SUBMIT_FOR_APPROVAL).',
+      pendingAct: async (page) => {
+        await page.locator('#weekly-summary').fill('Anadolu yakasında 12 klinik ziyareti tamamlandı.');
+        await page.locator('section.weekly-report-editor').getByRole('button', { name: 'Taslağı kaydet' }).click();
+      },
+      pendingSelector: 'section.weekly-report-editor button[type="submit"]:has-text("Kaydediliyor…")',
+      mutationMethod: 'PATCH',
+      mutationPath: `/api/job-cards/${R22_JOB_IDS.WEEKLY_REPORT}/weekly-report`,
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Taslak geçici olarak kaydedilemedi.' },
+      serverErrorReadySelector: 'section.weekly-report-editor .form-error[role="alert"]',
+      dismissReason: 'Inline weekly report draft/answer form (WeeklyReportDetail) is always mounted for the STAFF owner while editable; it has no trigger or dismiss control.',
+    }),
+  },
+  {
+    kind: 'surface',
+    rowBase: 'F35',
+    hostRoute: `/jobs/${R22_JOB_IDS.SALES_MEETING}`,
+    hostApiState: 'waiting-approval-completeness',
+    readySelector: R22_DETAIL_READY,
+    roleRows: [
+      ['F35-A', 'ADMIN', 'CustomerCompletenessAction (web/src/jobs/CustomerCompletenessAction.tsx:37-38) only mounts when user.role === STAFF on a WAITING_APPROVAL SALES_MEETING; ADMIN does not see this surface.'],
+      ['F35-M', 'MANAGER', 'CustomerCompletenessAction (web/src/jobs/CustomerCompletenessAction.tsx:37-38) only mounts when user.role === STAFF on a WAITING_APPROVAL SALES_MEETING; MANAGER does not see this surface.'],
+      ['F35-S', 'STAFF'],
+    ],
+    triggerInfo: { role: 'button', name: 'Müşteri bilgilerini tamamla' },
+    open: async (page) => {
+      await page.getByRole('button', { name: 'Müşteri bilgilerini tamamla' }).click();
+      await page.locator('[role="group"][aria-label="Yeni ilgili kişi ekle"]').waitFor();
+    },
+    surfaceSelector: 'section.job-completeness',
+    isModal: false,
+    states: surfaceStates({
+      validationAct: async (page) => {
+        await page.locator('section.job-completeness').getByRole('button', { name: 'İlgili kişiyi ekle' }).click();
+      },
+      validationReadySelector: 'section.job-completeness .form-error[role="alert"]',
+      pendingAct: async (page) => {
+        await page.locator('#job-completeness-contact-name').fill('Dt. Selim Yılmaz');
+        await page.locator('section.job-completeness').getByRole('button', { name: 'İlgili kişiyi ekle' }).click();
+      },
+      pendingSelector: 'section.job-completeness button:has-text("Ekleniyor…")',
+      mutationMethod: 'POST',
+      mutationPath: `/api/customers/${CUSTOMER_UUID_3}/enrichment/contacts`,
+      serverErrorStatus: 409,
+      serverErrorJson: { code: 'CONFLICT', error: 'Bu müşteri için aynı bilgilerle ilgili kişi zaten kayıtlı.' },
+      serverErrorReadySelector: 'section.job-completeness .form-error[role="alert"]',
+      dismissAct: async (page) => {
+        await page.locator('section.job-completeness').getByRole('button', { name: 'Kapat' }).click();
+        await page.locator('[role="group"][aria-label="Yeni ilgili kişi ekle"]').waitFor({ state: 'detached' });
+      },
+    }),
+  },
+  // F45: JobWorkflowDialog router — APPROVE (ADMIN, MANAGER on WAITING_APPROVAL)
+  {
+    kind: 'surface',
+    rowBase: 'F45',
+    hostRoute: `/jobs/${R22_JOB_IDS.GENERAL_TASK}`,
+    hostApiState: 'waiting-approval',
+    readySelector: R22_DETAIL_READY,
+    roleRows: [['F45-A', 'ADMIN'], ['F45-M', 'MANAGER']],
+    triggerInfo: { role: 'button', name: 'Kontrolü tamamla ve işi kapat' },
+    open: async (page) => {
+      await page.getByRole('button', { name: 'Kontrolü tamamla ve işi kapat' }).click();
+      await page.locator('[role="dialog"]').waitFor();
+    },
+    surfaceSelector: '[role="dialog"]',
+    isModal: true,
+    states: surfaceStates({
+      openLabel: 'approve-open',
+      hasValidation: false,
+      validationReason: 'APPROVE dialog (web/src/jobs/JobWorkflowDialog.tsx:237) marks approval note optional (required={false}); submitting empty is valid.',
+      pendingAct: async (page) => {
+        await page.locator('[role="dialog"]').getByRole('button', { name: 'İşi onayla' }).click();
+      },
+      pendingSelector: '[role="dialog"] button:has-text("İşleniyor…")',
+      mutationMethod: 'POST',
+      mutationPath: `/api/job-cards/${R22_JOB_IDS.GENERAL_TASK}/approve`,
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Onay işlemi geçici olarak tamamlanamadı.' },
+      serverErrorReadySelector: '[role="dialog"] button:has-text("Özgün isteği tekrar dene")',
+      dismissAct: async (page) => {
+        await page.keyboard.press('Escape');
+        await page.locator('[role="dialog"]').waitFor({ state: 'detached' });
+      },
+    }),
+  },
+  // F45: REQUEST_REVISION (MANAGER on WAITING_APPROVAL)
+  {
+    kind: 'surface',
+    rowBase: 'F45',
+    hostRoute: `/jobs/${R22_JOB_IDS.GENERAL_TASK}`,
+    hostApiState: 'waiting-approval',
+    readySelector: R22_DETAIL_READY,
+    roleRows: [['F45-M', 'MANAGER']],
+    triggerInfo: { role: 'button', name: 'Düzeltme için personele geri gönder' },
+    open: async (page) => {
+      await page.getByRole('button', { name: 'Düzeltme için personele geri gönder' }).click();
+      await page.locator('[role="dialog"]').waitFor();
+    },
+    surfaceSelector: '[role="dialog"]',
+    isModal: true,
+    states: surfaceStates({
+      openLabel: 'revision-open',
+      validationAct: async (page) => {
+        await page.locator('[role="dialog"] button[type="submit"]').click();
+      },
+      validationReadySelector: '[role="dialog"] .field-error',
+      pendingAct: async (page) => {
+        await page.locator('[role="dialog"] textarea').fill('Kalibrasyon sertifikası numarasını ekleyin.');
+        await page.locator('[role="dialog"] button[type="submit"]').click();
+      },
+      pendingSelector: '[role="dialog"] button[type="submit"]:has-text("İşleniyor…")',
+      mutationMethod: 'POST',
+      mutationPath: `/api/job-cards/${R22_JOB_IDS.GENERAL_TASK}/request-revision`,
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Düzeltme talebi gönderilemedi.' },
+      serverErrorReadySelector: '[role="dialog"] button:has-text("Özgün isteği tekrar dene")',
+      dismissAct: async (page) => {
+        await page.keyboard.press('Escape');
+        await page.locator('[role="dialog"]').waitFor({ state: 'detached' });
+      },
+    }),
+  },
+  // F45: SUBMIT_FOR_APPROVAL (STAFF on IN_PROGRESS)
+  {
+    kind: 'surface',
+    rowBase: 'F45',
+    hostRoute: `/jobs/${R22_JOB_IDS.GENERAL_TASK}`,
+    hostApiState: 'in-progress',
+    readySelector: R22_DETAIL_READY,
+    roleRows: [['F45-S', 'STAFF']],
+    triggerInfo: { role: 'button', name: 'Kontrole gönder' },
+    open: async (page) => {
+      await page.getByRole('button', { name: 'Kontrole gönder' }).click();
+      await page.locator('[role="dialog"]').waitFor();
+    },
+    surfaceSelector: '[role="dialog"]',
+    isModal: true,
+    states: surfaceStates({
+      openLabel: 'submit-open',
+      validationAct: async (page) => {
+        await page.locator('[role="dialog"] button[type="submit"]').click();
+      },
+      validationReadySelector: '[role="dialog"] .field-error',
+      pendingAct: async (page) => {
+        await page.locator('[role="dialog"] textarea').fill('Sterilizasyon cihazı kalibrasyonu tamamlandı.');
+        await page.locator('[role="dialog"] button[type="submit"]').click();
+      },
+      pendingSelector: '[role="dialog"] button[type="submit"]:has-text("İşleniyor…")',
+      mutationMethod: 'POST',
+      mutationPath: `/api/job-cards/${R22_JOB_IDS.GENERAL_TASK}/submit-for-approval`,
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Kontrole gönderim tamamlanamadı.' },
+      serverErrorReadySelector: '[role="dialog"] button:has-text("Özgün isteği tekrar dene")',
+      dismissAct: async (page) => {
+        await page.keyboard.press('Escape');
+        await page.locator('[role="dialog"]').waitFor({ state: 'detached' });
+      },
+    }),
+  },
+  // F45: CANCEL (ReasonDialog destructive path — MANAGER & STAFF on IN_PROGRESS)
+  {
+    kind: 'surface',
+    rowBase: 'F45',
+    hostRoute: `/jobs/${R22_JOB_IDS.GENERAL_TASK}`,
+    hostApiState: 'in-progress',
+    readySelector: R22_DETAIL_READY,
+    roleRows: [['F45-M', 'MANAGER'], ['F45-S', 'STAFF']],
+    triggerInfo: { role: 'button', name: 'İşi iptal et' },
+    open: async (page) => {
+      await page.getByRole('button', { name: 'İşi iptal et' }).click();
+      await page.locator('[role="dialog"]').waitFor();
+    },
+    surfaceSelector: '[role="dialog"]',
+    isModal: true,
+    states: surfaceStates({
+      openLabel: 'cancel-open',
+      validationAct: async (page) => {
+        await page.locator('[role="dialog"] button[type="submit"]').click();
+      },
+      validationReadySelector: '[role="dialog"] .field-error',
+      pendingAct: async (page) => {
+        await page.locator('[role="dialog"] textarea').fill('Müşteri talebiyle iptal edildi.');
+        await page.locator('[role="dialog"] button[type="submit"]').click();
+      },
+      pendingSelector: '[role="dialog"] button[type="submit"]:has-text("İşleniyor…")',
+      mutationMethod: 'POST',
+      mutationPath: `/api/job-cards/${R22_JOB_IDS.GENERAL_TASK}/cancel`,
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'İptal işlemi tamamlanamadı.' },
+      serverErrorReadySelector: '[role="dialog"] button:has-text("Özgün isteği tekrar dene")',
+      dismissAct: async (page) => {
+        await page.keyboard.press('Escape');
+        await page.locator('[role="dialog"]').waitFor({ state: 'detached' });
+      },
+    }),
+  },
+  // F45: WITHDRAW_AND_EDIT_JOB_FIELDS (ConfirmationAction path — MANAGER & STAFF on SALES_MEETING WAITING_APPROVAL)
+  {
+    kind: 'surface',
+    rowBase: 'F45',
+    hostRoute: `/jobs/${R22_JOB_IDS.SALES_MEETING}`,
+    hostApiState: 'waiting-approval',
+    readySelector: R22_DETAIL_READY,
+    roleRows: [['F45-M', 'MANAGER'], ['F45-S', 'STAFF']],
+    triggerInfo: { selector: '[data-job-decision-panel] .detail-action-record-edit button' },
+    open: async (page) => {
+      await page.locator('[data-job-decision-panel] .detail-action-record-edit button').click();
+      await page.locator('[role="dialog"]').waitFor();
+    },
+    surfaceSelector: '[role="dialog"]',
+    isModal: true,
+    states: surfaceStates({
+      openLabel: 'withdraw-edit-open',
+      hasValidation: false,
+      validationReason: 'WITHDRAW_AND_EDIT_JOB_FIELDS renders ConfirmationAction (web/src/jobs/JobWorkflowDialog.tsx:111) with no input fields to validate.',
+      pendingAct: async (page) => {
+        await page.locator('[role="dialog"] .product-dialog-actions button').nth(1).click();
+      },
+      pendingSelector: '[role="dialog"][aria-busy="true"]',
+      mutationMethod: 'POST',
+      mutationPath: `/api/job-cards/${R22_JOB_IDS.SALES_MEETING}/withdraw-from-approval`,
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Düzenleme başlatılamadı.' },
+      serverErrorReadySelector: '[role="dialog"] button:has-text("Özgün isteği tekrar dene")',
+      dismissAct: async (page) => {
+        await page.keyboard.press('Escape');
+        await page.locator('[role="dialog"]').waitFor({ state: 'detached' });
+      },
+    }),
+  },
 ];
 
+function expandSurfaceRow(rowDef) {
+  const cases = [];
+  for (const roleEntry of rowDef.roleRows) {
+    const [rowId, role, roleNotApplicableReason] = roleEntry;
+    if (roleNotApplicableReason) {
+      cases.push({
+        kind: 'surface',
+        caseId: `${rowId}-surface-not-shown`,
+        row: rowId,
+        route: rowDef.hostRoute,
+        role,
+        state: 'surface-not-shown',
+        apiState: rowDef.hostApiState,
+        viewport: null,
+        notApplicableReason: roleNotApplicableReason,
+      });
+      continue;
+    }
+    for (const stateDef of rowDef.states) {
+      for (const vp of BASE_VIEWPORTS) {
+        if (stateDef.notApplicableReason) {
+          cases.push({
+            kind: 'surface',
+            caseId: `${rowId}-${stateDef.state}-${vp.width}x${vp.height}`,
+            row: rowId,
+            route: stateDef.hostRoute ?? rowDef.hostRoute,
+            role,
+            state: stateDef.state,
+            apiState: stateDef.hostApiState ?? rowDef.hostApiState,
+            viewport: vp,
+            notApplicableReason: stateDef.notApplicableReason,
+          });
+          continue;
+        }
+        cases.push({
+          kind: 'surface',
+          caseId: `${rowId}-${stateDef.state}-${vp.width}x${vp.height}`,
+          row: rowId,
+          route: stateDef.hostRoute ?? rowDef.hostRoute,
+          role,
+          state: stateDef.state,
+          apiState: stateDef.hostApiState ?? rowDef.hostApiState,
+          viewport: vp,
+          readySelector: stateDef.readySelector ?? rowDef.readySelector,
+          surfaceSelector: stateDef.surfaceSelector ?? rowDef.surfaceSelector,
+          isModal: stateDef.isModal ?? rowDef.isModal ?? false,
+          skipAriaBusy: Boolean(stateDef.skipAriaBusy),
+          triggerInfo: stateDef.triggerInfo ?? rowDef.triggerInfo ?? null,
+          open: stateDef.open ?? rowDef.open,
+          act: stateDef.act ?? null,
+          waitSelector: stateDef.waitSelector ?? null,
+          pendingSelector: stateDef.pendingSelector ?? null,
+          scrollToSelector: stateDef.scrollToSelector ?? null,
+          caseHandler: stateDef.caseHandler ?? null,
+          isDismissed: Boolean(stateDef.isDismissed),
+          runKeyboard: Boolean(stateDef.runKeyboard),
+        });
+      }
+    }
+  }
+  return cases;
+}
+
 function expandRow(rowDef) {
+  if (rowDef.kind === 'surface') return expandSurfaceRow(rowDef);
   const cases = [];
   for (const [rowId, role] of rowDef.roleRows) {
     rowDef.states.forEach((stateDef, idx) => {
@@ -413,15 +1109,28 @@ async function runDomProbes(page) {
   });
 }
 
-async function runKeyboardProbe(page) {
-  await page.evaluate(() => {
-    window.__s3bSeen = new WeakSet();
-    document.body.focus();
-  });
+async function runKeyboardProbe(page, options = {}) {
+  const {
+    maxSteps = 60,
+    isModal = false,
+    surfaceSelector = null,
+    resetFocus = !isModal,
+  } = options;
+  if (resetFocus) {
+    await page.evaluate(() => {
+      window.__s3bSeen = new WeakSet();
+      document.body.focus();
+    });
+  } else {
+    await page.evaluate(() => {
+      window.__s3bSeen = new WeakSet();
+    });
+  }
   const steps = [];
-  for (let i = 0; i < 60; i += 1) {
+  let cycleReason = 'limit';
+  for (let i = 0; i < maxSteps; i += 1) {
     await page.keyboard.press('Tab');
-    const info = await page.evaluate(() => {
+    const info = await page.evaluate((sel) => {
       const el = document.activeElement;
       if (!el || el === document.body || el === document.documentElement) {
         return { done: true, reason: 'body' };
@@ -438,11 +1147,13 @@ async function runKeyboardProbe(page) {
         && r.bottom > 0 && r.right > 0 && r.top < vh && r.left < vw;
       const name = (el.getAttribute('aria-label') || el.innerText || '')
         .trim().replace(/\s+/g, ' ').slice(0, 60);
+      const surfaceEl = sel ? document.querySelector(sel) : null;
       return {
         done: false,
         tag: el.tagName.toLowerCase(),
         role: el.getAttribute('role') || null,
         accessibleName: name,
+        ...(surfaceEl ? { insideSurface: surfaceEl.contains(el) } : {}),
         rect: {
           x: Math.round(r.x),
           y: Math.round(r.y),
@@ -456,18 +1167,74 @@ async function runKeyboardProbe(page) {
           boxShadow: style.boxShadow === 'none' ? 'none' : 'present',
         },
       };
-    });
-    if (info.done) break;
+    }, surfaceSelector);
+    if (info.done) {
+      cycleReason = info.reason;
+      break;
+    }
     const { done: _done, ...step } = info;
     steps.push(step);
   }
-  return steps;
+  if (!surfaceSelector && !isModal) {
+    return { steps, summary: null };
+  }
+  const summary = {
+    isModal,
+    surfaceSelector,
+    stepCount: steps.length,
+    cycleReason,
+    ...(isModal
+      ? {
+          allTabsInsideModal: steps.length > 0 && steps.every((s) => s.insideSurface === true),
+          escapedCount: steps.filter((s) => s.insideSurface !== true).length,
+        }
+      : {
+          reachedSurface: steps.some((s) => s.insideSurface === true),
+        }),
+  };
+  return { steps, summary };
+}
+
+async function readActiveElementInfo(page) {
+  return page.evaluate(() => {
+    const el = document.activeElement;
+    if (!el) return { tag: null, role: null, accessibleName: '', isMarkedTrigger: false };
+    const name = (el.getAttribute('aria-label') || el.innerText || el.getAttribute('title') || '')
+      .trim().replace(/\s+/g, ' ').slice(0, 80);
+    return {
+      tag: el.tagName.toLowerCase(),
+      role: el.getAttribute('role') || null,
+      accessibleName: name,
+      isMarkedTrigger: el.getAttribute('data-s3b-trigger') === 'true',
+    };
+  });
 }
 
 const manifest = [];
 
 for (const caseDef of selectedCases) {
-  const { caseId, row, route, role, state, apiState, viewport, textScale, readySelector, skipAriaBusy, runKeyboard } = caseDef;
+  if (caseDef.notApplicableReason) {
+    manifest.push({
+      caseId: caseDef.caseId,
+      row: caseDef.row,
+      route: caseDef.route,
+      role: caseDef.role,
+      state: caseDef.state,
+      viewport: caseDef.viewport ? `${caseDef.viewport.width}x${caseDef.viewport.height}` : null,
+      files: [],
+      pageErrors: [],
+      unexpectedRequests: [],
+      status: 'NOT_APPLICABLE_FOR_HARNESS',
+      blockedReason: null,
+      reason: caseDef.notApplicableReason,
+    });
+    continue;
+  }
+
+  const {
+    kind, caseId, row, route, role, state, apiState, viewport, textScale,
+    readySelector, skipAriaBusy, runKeyboard,
+  } = caseDef;
   const rowDir = resolve(outDir, row);
   mkdirSync(rowDir, { recursive: true });
   const prefix = `${role.toLowerCase()}-${state}-${viewport.width}x${viewport.height}`;
@@ -513,7 +1280,15 @@ for (const caseDef of selectedCases) {
       }
     });
 
-    const apiHandler = createApi({ role, state: apiState, row });
+    const apiHandler = createApi({
+      role,
+      state: apiState,
+      row,
+      caseHandler: caseDef.caseHandler ?? null,
+    });
+    let resolveMutationHold = null;
+    const mutationHoldPromise = new Promise((r) => { resolveMutationHold = r; });
+
     await page.route('**/api/**', async (routeObj) => {
       const req = routeObj.request();
       const urlObj = new URL(req.url());
@@ -527,6 +1302,7 @@ for (const caseDef of selectedCases) {
         return;
       }
       if (result.hold) {
+        if (req.method() !== 'GET') resolveMutationHold?.();
         await new Promise((resolveHold) => {
           heldResolvers.push(resolveHold);
         });
@@ -543,15 +1319,85 @@ for (const caseDef of selectedCases) {
     if (readySelector) {
       await page.locator(readySelector).first().waitFor();
     }
-    await settle(page, { skipAriaBusy });
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await settle(page, { skipAriaBusy: kind === 'surface' ? false : skipAriaBusy });
+
+    let triggerSnapshot = null;
+    let focusAfterDismiss = null;
+
+    if (kind === 'surface') {
+      if (caseDef.triggerInfo) {
+        const triggerLoc = caseDef.triggerInfo.selector
+          ? page.locator(caseDef.triggerInfo.selector).first()
+          : page.getByRole(caseDef.triggerInfo.role, {
+              name: caseDef.triggerInfo.name,
+              ...(caseDef.triggerInfo.exact ? { exact: true } : {}),
+            }).first();
+        await triggerLoc.waitFor();
+        triggerSnapshot = await triggerLoc.evaluate((el) => {
+          el.setAttribute('data-s3b-trigger', 'true');
+          const name = (el.getAttribute('aria-label') || el.innerText || el.getAttribute('title') || '')
+            .trim().replace(/\s+/g, ' ').slice(0, 80);
+          return {
+            tag: el.tagName.toLowerCase(),
+            role: el.getAttribute('role') || null,
+            accessibleName: name,
+          };
+        });
+      }
+
+      await caseDef.open(page);
+      await settle(page, { skipAriaBusy: false });
+
+      if (caseDef.act) {
+        await caseDef.act(page);
+        if (caseDef.pendingSelector) {
+          await mutationHoldPromise;
+          await page.locator(caseDef.pendingSelector).first().waitFor();
+        } else if (caseDef.waitSelector) {
+          await page.locator(caseDef.waitSelector).first().waitFor();
+        }
+        await settle(page, { skipAriaBusy });
+      }
+
+      if (caseDef.isDismissed) {
+        await page.waitForTimeout(50);
+        const active = await readActiveElementInfo(page);
+        const matchesTriggerMeta = Boolean(
+          triggerSnapshot
+          && active.tag === triggerSnapshot.tag
+          && active.accessibleName === triggerSnapshot.accessibleName,
+        );
+        focusAfterDismiss = {
+          tag: active.tag,
+          role: active.role,
+          accessibleName: active.accessibleName,
+          isTrigger: active.isMarkedTrigger || matchesTriggerMeta,
+          trigger: triggerSnapshot,
+        };
+      }
+
+      if (!caseDef.isModal && !caseDef.isDismissed) {
+        const targetSel = caseDef.scrollToSelector || caseDef.surfaceSelector;
+        if (targetSel) {
+          await page.locator(targetSel).first().scrollIntoViewIfNeeded().catch(() => {});
+        }
+      } else if (caseDef.isDismissed) {
+        await page.locator('[data-s3b-trigger="true"]').first().scrollIntoViewIfNeeded().catch(() => {});
+      }
+    } else {
+      await page.evaluate(() => window.scrollTo(0, 0));
+    }
 
     await page.screenshot({ path: viewportPath, animations: 'disabled' });
     await page.screenshot({ path: fullPath, fullPage: true, animations: 'disabled' });
 
     const domProbes = await runDomProbes(page);
     const minText = await page.evaluate(collectSubMinimumText, { min: MIN_READABLE_TEXT_PX });
-    const keyboard = runKeyboard ? await runKeyboardProbe(page) : null;
+    const keyboardProbe = runKeyboard
+      ? await runKeyboardProbe(page, kind === 'surface'
+          ? { maxSteps: caseDef.isModal ? 30 : 100, isModal: caseDef.isModal, surfaceSelector: caseDef.surfaceSelector }
+          : {})
+      : null;
 
     writeFileSync(
       probePath,
@@ -566,7 +1412,9 @@ for (const caseDef of selectedCases) {
           textScale: textScale || 100,
           ...domProbes,
           minText,
-          keyboard,
+          keyboard: keyboardProbe ? keyboardProbe.steps : null,
+          ...(keyboardProbe?.summary ? { keyboardSummary: keyboardProbe.summary } : {}),
+          ...(focusAfterDismiss ? { focusAfterDismiss } : {}),
         },
         null,
         2,
@@ -638,8 +1486,9 @@ await new Promise((done) => server.close(done));
 writeFileSync(resolve(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
 
 const capturedCount = manifest.filter((m) => m.status === 'CAPTURED').length;
+const naCount = manifest.filter((m) => m.status === 'NOT_APPLICABLE_FOR_HARNESS').length;
 const blockedCount = manifest.filter((m) => m.status === 'BLOCKED').length;
-console.log(`S3-B capture complete: ${capturedCount} CAPTURED, ${blockedCount} BLOCKED (out: ${outDir})`);
+console.log(`S3-B capture complete: ${capturedCount} CAPTURED, ${naCount} NOT_APPLICABLE_FOR_HARNESS, ${blockedCount} BLOCKED (out: ${outDir})`);
 if (blockedCount > 0) {
   for (const item of manifest.filter((m) => m.status === 'BLOCKED')) {
     console.error(`BLOCKED ${item.caseId}: ${item.blockedReason}`);
