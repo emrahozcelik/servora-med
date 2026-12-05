@@ -387,12 +387,16 @@ jobs:
           test ! -e "$marker" && test ! -L "$marker"
           trap 'rm -f "$marker"' EXIT
           printf 'servora-platform-db-access-v3\n' > "$marker"
-          root="/opt/servora-med/releases/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/server"
-          docker run --rm --network none --mount "type=bind,source=$PWD,target=$root,readonly" \
-            --env NODE_ENV=production --env "PLATFORM_TEST_INSTALLED_ROOT=$root" node:22-bookworm bash -ec '
+          release="/opt/servora-med/releases/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          docker run --rm --network none --mount "type=bind,source=$PWD,target=$release/server,readonly" \
+            --mount "type=bind,source=$(realpath ../ops),target=$release/ops,readonly" \
+            --env NODE_ENV=production --env "PLATFORM_TEST_INSTALLED_ROOT=$release/server" node:22-bookworm bash -ec '
               for command in db/migrate db/schema-check index; do
                 if node "$PLATFORM_TEST_INSTALLED_ROOT/dist/$command.js" >/tmp/result 2>&1; then exit 1; fi
-                grep -q PLATFORM_ACCESS_ACTIVATION_RELEASE_UNSUPPORTED /tmp/result
+                if ! grep -q PLATFORM_ACCESS_ACTIVATION_RELEASE_UNSUPPORTED /tmp/result; then
+                  tail -25 /tmp/result
+                  exit 1
+                fi
               done
             '
       - name: Run required isolated platform PostgreSQL tests
