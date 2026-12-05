@@ -457,7 +457,7 @@ OpenCode) reads `.claude/skills/impeccable/SKILL.md` directly, scope section
 first, and the `reference/` files the task needs. User-level copies in other
 hosts are not the project baseline.
 
-For the UI pattern catalog, once UI-009 is accepted and merged, use
+For the UI pattern catalog (`DECISIONS.md` UI-009), use
 [DESIGN.md Pattern catalog](DESIGN.md#pattern-catalog) with the above reading
 set. Before implementation, follow this five-step preflight:
 

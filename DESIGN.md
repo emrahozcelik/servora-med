@@ -259,11 +259,11 @@ design from an assumed customer status decision.
 
 ## Pattern catalog
 
-Proposed in [UI-009](DECISIONS.md#ui-009-opnex-ui-pattern-catalog), based on the
-owner-approved structure in [UI-STANDARD-001 / S1](docs/backlog/2026-12-03-opnex-ui-pattern-catalog.md).
-The additional rules in this section take effect only when UI-009 and these
-card texts are explicitly approved and merged. Until then, existing accepted
-sections and feature contracts remain binding. The catalog is the single
+Accepted in [UI-009](DECISIONS.md#ui-009-opnex-ui-pattern-catalog) by the product
+owner on 2026-12-05, based on the owner-approved structure in
+[UI-STANDARD-001 / S1](docs/backlog/2026-12-03-opnex-ui-pattern-catalog.md).
+The rules in this section apply to new and changed UI; existing accepted
+sections and feature contracts remain binding alongside them. The catalog is the single
 location for cross-screen pattern selection; the sections it references still
 own their detailed tokens, interaction and shell contracts.
 
@@ -336,13 +336,13 @@ The first five cards below are Wave 1 (P-05 → P-01 → P-02 → P-03; P-14
 codified alongside them). P-04, P-06–P-13 remain planned families in S1;
 they are not accepted new patterns by implication. Each card has a purpose,
 anatomy, owned implementation/readiness, interaction/content, reference,
-evidence and exception boundary. Status labels in this draft distinguish
-existing accepted rules from proposed generalization; final owner approval
-does not make an unbuilt adapter or guard ready.
+evidence and exception boundary. Status labels distinguish existing
+accepted rules from the generalizations this catalog adds; acceptance does
+not make an unbuilt adapter or guard ready.
 
 ### P-05 — View selection and control strips
 
-**Status/intent.** Proposed general pattern from reviewed UI-STANDARD-001
+**Status/intent.** Accepted general pattern (UI-009) from reviewed UI-STANDARD-001
 D01–D10 and US-03–05, with existing UI-005, UI-007,
 [Segmented controls](#segmented-controls) and
 [Filter Bars, Search & Pagination](#filter-bars-search--pagination) retained.
@@ -416,13 +416,13 @@ closure rule and retain existing UI-005/feature scope.
 ### P-01 — Action groups and command placement
 
 **Status/intent.** Existing UI-007 action-oriented principle and [Button](#button)
-CSS contract; proposed default composition for new/changed command groups.
+CSS contract; accepted default composition (UI-009) for new/changed command groups.
 A responsibility region has at most one primary action; separate independent
 regions may each have their own. Put a command next to the fact or record it
 affects; a link that only navigates is not a primary mutation. A command
 that is not allowed by the backend is not offered.
 
-| Region | Proposed default anatomy / priority |
+| Region | Default anatomy / priority |
 | --- | --- |
 | Page header | Related short page action, not record mutations from other sections. Keep the valid return and short secondary page action on a compact row where readable (P-03); use one primary per region. Respect the single-create owner. |
 | Responsibility / detail section | State and required consequence/context, then the nearby primary command; subordinate related actions follow in the same region. On compact screens prefer the meaningful command near the initial task. Do not pull a JobCard command above its signature strip (P-14). |
@@ -467,7 +467,7 @@ required evidence.
 
 **Status/intent.** Codifies existing [Decision forms](#decision-forms),
 [FormControl](#formcontrol), [Date and time input](#date-and-time-input-mobile-wheel),
-UI-007 and feature safety; proposes a reusable anatomy for new/changed
+UI-007 and feature safety; adds the accepted (UI-009) reusable anatomy for new/changed
 create/edit forms. Pick a surface by decision complexity, not aesthetics.
 Do not move an accepted page or dialog to a drawer merely to use this pattern.
 
@@ -531,8 +531,8 @@ business behavior. Do not create a generic schema/form/decision engine.
 
 **Status/intent.** Existing UI-004, UI-007, [PageHeader](#pageheader),
 [Return model](#return-model), [Context-return safety](#context-return-safety)
-and [New job control](#new-job-control) remain authoritative; proposed
-compact composition and canonical-context defaults incorporate US-02/06/07
+and [New job control](#new-job-control) remain authoritative; the accepted
+(UI-009) compact composition and canonical-context defaults incorporate US-02/06/07
 and D08/D09. A header identifies where the user is and gives the correct
 return/page-owned action, not a second toolbar or business engine.
 

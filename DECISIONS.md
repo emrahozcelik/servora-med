@@ -446,7 +446,7 @@ section at the top of its `SKILL.md` owns the details.
 ## UI-009: OPNEX UI pattern catalog
 
 - **Date:** 2026-12-03
-- **Status:** Proposed — card wording and final product-owner approval pending. Do not merge this decision while proposed; it takes effect only when explicitly accepted and merged.
+- **Status:** Accepted by the product owner (2026-12-05), including the wording of the five Wave 1 cards P-05, P-01, P-02, P-03 and P-14. It takes effect when merged.
 - **Scope:** Wave 1 catalog selection/composition, review and incremental readiness for authenticated product UI. Documentation only; no implementation authorization.
 
 ### Context
@@ -458,7 +458,7 @@ tokens and owned components. The reviewed
 [P-05 and enforcement proposal](docs/backlog/2026-12-03-ui-standard-001.md)
 is input, not a replacement authority.
 
-### Proposed decision
+### Decision
 
 - Keep [Pattern catalog](DESIGN.md#pattern-catalog) in DESIGN.md as the
   single owner of cross-screen pattern selection and composition; existing
@@ -485,15 +485,14 @@ is input, not a replacement authority.
 
 ### Consequences
 
-S2 establishes the policy text only after final owner review. S3 route/role
+S2 establishes the accepted policy text. S3 route/role
 audit, S4 E0-L/fixture/ratchet (including CI changes and measured red/green
 proof), S5 component hardening, S6 consumer adoption and later waves require
 separate approval; the E0-F full existing acceptance stays in force. The
 catalog does not change business state, permission, migration, release or
 production rules. Preserve accepted exceptions and evidence; owner must
 approve any new generalization, exception or supersession. S3–S6, runtime
-code, CI changes, migration and production remain HOLD. This draft does not
-authorize its own merge.
+code, CI changes, migration and production remain HOLD.
 
 ## DOM-001: Delivery purpose without financial tracking
 
