@@ -443,6 +443,57 @@ section at the top of its `SKILL.md` owns the details.
   OpenCode, read the pinned `SKILL.md` and its references directly, as AGENTS.md
   §15 states.
 
+## UI-009: OPNEX UI pattern catalog
+
+- **Date:** 2026-12-03
+- **Status:** Accepted by the product owner (2026-12-05), including the wording of the five Wave 1 cards P-05, P-01, P-02, P-03 and P-14. It takes effect when merged.
+- **Scope:** Wave 1 catalog selection/composition, review and incremental readiness for authenticated product UI. Documentation only; no implementation authorization.
+
+### Context
+
+The owner-approved structure in [UI-STANDARD-001 / S1](docs/backlog/2026-12-03-opnex-ui-pattern-catalog.md)
+(#595) and UI-008 (#597) preserves the existing design language and addresses
+repeated UI corrections by adding a pattern selection layer between design
+tokens and owned components. The reviewed
+[P-05 and enforcement proposal](docs/backlog/2026-12-03-ui-standard-001.md)
+is input, not a replacement authority.
+
+### Decision
+
+- Keep [Pattern catalog](DESIGN.md#pattern-catalog) in DESIGN.md as the
+  single owner of cross-screen pattern selection and composition; existing
+  detailed design, UI-001/003/004/005/007/008 and feature/domain contracts
+  remain binding. Adopt the five Wave 1 cards P-05, P-01, P-02, P-03 and P-14
+  only with explicit owner approval of their wording. Do not adopt Wave 2/3
+  candidates by implication. Existing accepted feature layout/behavior is
+  not retroactively rejected or redesigned.
+- P-14 is a protected OPNEX signature: existing UI-005 below-heading
+  position, mobile compact/expandable and desktop horizontal presentations,
+  attention semantics and domain-owned phases are retained. Extending or
+  changing it requires an explicit scoped owner decision.
+- Use the catalog selection, exception/owner-correction closure and evidence
+  procedure in DESIGN.md and AGENTS.md §15; keep the vendored impeccable
+  UI-008 baseline across agent hosts. Host-provided modern-web-guidance
+  remains optional, not vendored. Skill findings are review input.
+- Acceptance of a card is separate from readiness of a component or guard.
+  No new framework, dependency, generic workflow engine or React Button
+  wrapper. New owned layout primitives need a demonstrated gap, separate
+  owner approval, one per slice, and tests/fixture evidence. Scoped
+  ratchet and risk-tiered evidence never weaken existing acceptance.
+  Preserve all stricter feature gates; no broad migration or retroactive
+  forcing of a not-ready adapter.
+
+### Consequences
+
+S2 establishes the accepted policy text. S3 route/role
+audit, S4 E0-L/fixture/ratchet (including CI changes and measured red/green
+proof), S5 component hardening, S6 consumer adoption and later waves require
+separate approval; the E0-F full existing acceptance stays in force. The
+catalog does not change business state, permission, migration, release or
+production rules. Preserve accepted exceptions and evidence; owner must
+approve any new generalization, exception or supersession. S3–S6, runtime
+code, CI changes, migration and production remain HOLD.
+
 ## DOM-001: Delivery purpose without financial tracking
 
 - **Date:** 2026-07-10
