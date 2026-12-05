@@ -111,7 +111,7 @@ export function missingFor(requirement, all) {
       const captured = rowCases.filter((record) => record.status === 'CAPTURED');
       // Routes: any state; surfaces: the open state, where the overlay is on screen.
       const relevant = requirement.kind === 'surface'
-        ? captured.filter((record) => surfaceStateMatches('open', record.state) || record.state.startsWith('open'))
+        ? captured.filter((record) => surfaceStateMatches('open', record.state.replace(/-text200$/, '')))
         : captured;
       if (!relevant.some((record) => record.viewport === '320x800')) missing.push(label('reflow', caseRow, '320'));
       if (!relevant.some((record) => record.state.includes('text200'))) missing.push(label('text200', caseRow, '390'));

@@ -3,7 +3,7 @@
 - Date: 2026-12-05
 - Stage: S3-B of the [OPNEX UI pattern catalog plan](../../backlog/2026-12-03-opnex-ui-pattern-catalog.md), under [DECISIONS.md UI-009](../../../DECISIONS.md#ui-009-opnex-ui-pattern-catalog), the [DESIGN.md Pattern catalog](../../../DESIGN.md#pattern-catalog) and the [rendered UI evidence workflow](../../ui/visual-review-workflow.md) (UI-003).
 - Source: main `e8cb841` (S3-A inventory merge).
-- Status: **matrix, capture harness and High/Medium evidence; Low rows pending.** The matrix fixes *what* S3-B must capture so no route row or off-route form is missed; it does not classify anything. PASS / FAIL / NOT_APPLICABLE / PROPOSAL belong to S3-C. The Evidence/Status columns are filled from the [current run record](#current-evidence); `NOT_RUN` marks rows not captured yet.
+- Status: **matrix, capture harness and High/Medium evidence; Low rows pending.** The matrix fixes *what* S3-B must capture so no route row or off-route form is missed; it does not classify anything. PASS / FAIL / NOT_APPLICABLE / PROPOSAL belong to S3-C. The Evidence/Status columns are recomputed from the [committed run records](#current-evidence); `NOT_RUN` marks rows not captured yet.
 
 ## Files
 
@@ -82,33 +82,31 @@ Approved by the owner on 2026-12-05.
   - The run id is `<capture time>-<harness head>-<cases.jsonl digest>`. An existing run directory, an already published `cases.jsonl` or an existing bundle file is refused. The first record (`2026-12-05-73fbed7`) predates this id format.
   - `runs/<run-id>/run.json`: harness git head and dirty flag, harness file hashes, tool versions, counts, and the evidence bundle's name, size, SHA-256 and URL.
   - `runs/<run-id>/cases.jsonl`: one line per case, with a SHA-256 for every evidence file.
-  - Matrix status is recomputed from all committed runs, with the newest run winning per case. A row is `CAPTURED` only when every required state is present at 390 and 1440, as `CAPTURED` or as a recorded `NOT_APPLICABLE_FOR_HARNESS`. A High row also needs a 320 px reflow and a 200% text capture.
+  - Matrix status is recomputed from all committed runs, with the newest run winning per case. A row is `CAPTURED` only when every required state is present at 390 and 1440, as `CAPTURED` or as a recorded `NOT_APPLICABLE_FOR_HARNESS`. A High row also needs a 320 px reflow and a 200% text capture; for a High surface both must be of an open state (`open`, or a named one such as `approve-open`).
   - The required states are the row's "States to capture" plus `capability-off` when the row is capability-gated; surfaces need open, validation-error, pending, server-error, rejected and dismissed for each listed role. A row missing any of them is `PARTIAL` and lists what is missing.
-  - `action-pending`, `decision-pending` and `saving` on a route count as covered by a pending surface case on the same route and role.
-  - `--matrix-only` recomputes the matrix without publishing.
+  - `action-pending`, `decision-pending` and `saving` on a route are met by the row's own case or NA record, or by a `CAPTURED` pending surface case on the same route, role and viewport. A `surface-not-shown` record never meets them.
+  - Page forms F02, F03 and F12 take their status from the host route's role rows (R20, R21, R27) for the form's own roles only; the worst status wins. R27-S (read-only own profile) does not count for F12.
+  - The bundle is packed with neutral owner fields by bsdtar or GNU tar (detected from `tar --version`; `S3B_TAR` selects the binary). Any other tar is refused.
+  - `--matrix-only` recomputes the matrix without publishing. Regression tests: `cd web && node --test scripts/ui-009-s3b-publish-lib.test.mjs`.
 
 ## Current evidence
 
-The current record is run [`2026-12-05-73fbed7`](runs/2026-12-05-73fbed7/run.json). Its [`cases.jsonl`](runs/2026-12-05-73fbed7/cases.jsonl) lists every case.
+Two committed records hold the evidence; the matrix takes each case from the newest record that has it.
 
-- Harness: commit `73fbed7`, clean tree; Chromium 140.0.7339.186, Playwright 1.55.1.
-- Rows: every High- and Medium-priority matrix row was run; 20 of them are `PARTIAL`, see below. Routes: R03, R06–R14, R20–R22 (five job types), R25–R35, R39, R41 and R42. Surfaces: F13–F15, F19–F35 and F37–F45.
-- Result: 1526 cases; 1405 `CAPTURED`, 121 `NOT_APPLICABLE_FOR_HARNESS`, 0 `BLOCKED`. There were no page errors, no unexpected requests and no modal containment failure.
+| Run | Harness | Cases | Bundle |
+| --- | --- | --- | --- |
+| [`2026-12-05-73fbed7`](runs/2026-12-05-73fbed7/run.json) | `73fbed7`, clean | 1526: 1405 `CAPTURED`, 121 NA, 0 `BLOCKED` | [`…-2026-12-05-73fbed7.tar.gz`](https://github.com/emrahozcelik/servora-med/releases/download/ui-009-s3b-evidence-2026-12-05-73fbed7/ui-009-s3b-evidence-2026-12-05-73fbed7.tar.gz), 352,064,412 bytes, SHA-256 `ef50d883d1f00a072aee5c7bd797adbea3b842bcf412c22c7b5a7bd3b128b7a8` |
+| [`20261205T211905Z-ce38754-bf583a91`](runs/20261205T211905Z-ce38754-bf583a91/run.json) | `ce38754`, clean | 1064: 984 `CAPTURED`, 80 NA, 0 `BLOCKED` | [`…-20261205T211905Z-ce38754-bf583a91.tar.gz`](https://github.com/emrahozcelik/servora-med/releases/download/ui-009-s3b-evidence-20261205T211905Z-ce38754-bf583a91/ui-009-s3b-evidence-20261205T211905Z-ce38754-bf583a91.tar.gz), 287,943,591 bytes, SHA-256 `374704ecefa93a2fa80ffd41633e03090cd5ad4ce13b19530d0c214eb8770d67` |
+
+- Both runs: Chromium 140.0.7339.186, Playwright 1.55.1. No page errors, no unexpected requests, no modal containment failure.
+- The first run covers every High- and Medium-priority row. Routes: R03, R06–R14, R20–R22 (five job types), R25–R35, R39, R41 and R42. Surfaces: F13–F15, F19–F35 and F37–F45.
+- The second run re-captured 32 rows from the harness that closes the S3-B2 gaps. All 874 earlier case ids of those rows were kept, with the same status. It adds:
+  - a 320 px reflow and a 200% text capture of the open state of every role of the 23 High surfaces (F13, F20–F22, F24–F35, F37, F40–F45);
+  - `record-not-found` and `error` on R22.1, R22.3, R22.4 and R22.5 for every role; a held `action-pending` decision on R22.4-S (Düzeltmeye başla) and R22.5-M (Kontrolden geri çek); the 503 `error` view of R11-A;
+  - `NOT_APPLICABLE_FOR_HARNESS` records, each with its source line, for states the page does not have for that role: R06 `error` and `saving` (`SettingsLandingPage` is a link hub with no GET and no save), R08 `error` (no initial GET), R11-A `saving` (read-only summary), R26-S `record-not-found` (`/api/staff/me` has no id; failures show the captured generic error view) and `action-pending` (read-only own profile), R42-S `action-pending` (`canManage={false}` for STAFF, `AppRouter.tsx:316`).
+- Both bundles are pre-release assets on this repository (owner approval 2026-12-05). To verify: check the download against its SHA-256 (GitHub shows the same digest on the release page), extract it, then compare each file with that run's `cases.jsonl`.
 - Status: the lead spot-checked these captures; they are not visually reviewed in full (that is S3-B4) and they are not S3-C verdicts.
-- Bundle: [`ui-009-s3b-evidence-2026-12-05-73fbed7.tar.gz`](https://github.com/emrahozcelik/servora-med/releases/download/ui-009-s3b-evidence-2026-12-05-73fbed7/ui-009-s3b-evidence-2026-12-05-73fbed7.tar.gz), 352,064,412 bytes, SHA-256 `ef50d883d1f00a072aee5c7bd797adbea3b842bcf412c22c7b5a7bd3b128b7a8`.
-  - Hosted as a pre-release asset on this repository: [release page](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-s3b-evidence-2026-12-05-73fbed7). The owner approved this on 2026-12-05.
-  - To verify: check the download against that SHA-256, extract it, then compare each file with `cases.jsonl`.
-- Page-form coverage: F02, F03 and F12 are covered by their route rows R20, R21 and R27. F13 has its own surface row; its open state is R42 populated.
-
-### PARTIAL rows (required states missing; S3-B2 completion)
-
-- R22.1, R22.3, R22.4 and R22.5, all roles: `record-not-found` and `error`. Only GENERAL_TASK (R22.2) captured them.
-- R06 (all roles): `saving` and `error`.
-- R08 (all roles): `error`.
-- R11-A: `saving` and `error`.
-- R26-S: `record-not-found` and `action-pending`.
-
-Each needs a capture, or a `NOT_APPLICABLE_FOR_HARNESS` record with its reason when the page has no such state.
+- Result: of 189 matrix rows, 104 High/Medium rows are `CAPTURED` (64 High, 40 Medium) and 2 High rows are `NOT_APPLICABLE_FOR_HARNESS`; 17 Low rows (mostly denied-role rows of High/Medium routes) are `CAPTURED`; 66 Low rows are `NOT_RUN` (S3-B3). No row is `PARTIAL`. The 2 NA rows are F38 and F39 (see observations). Page forms F02, F03 and F12 are `CAPTURED` through R20, R21 and R27.
 
 ### Coverage still NOT_RUN (S3-B3)
 
@@ -125,6 +123,7 @@ Each needs a capture, or a `NOT_APPLICABLE_FOR_HARNESS` record with its reason w
 | Sale creation (R20, R21) | The primary action comes first in both DOM and visual order, and the two orders do not differ. R21's primary is disabled initially. | P-01 |
 | Superseded recovery surfaces | F38 (change-request closure drawer) and F39 (assignment transfer) are not reachable for management in the routed app. `JobDetail.tsx:4585` and `:4608` replace them with the manager recovery drawer (F40). | P-02 |
 | Idempotent commands | 503 shows the uncertain-outcome retry view with locked fields; 409 shows the definitive refusal with a refresh action. | P-02 |
+| 200% text (spot-check) | In `F29-A open-text200` the mobile bottom navigation labels break inside words ("Bakı/ş", "Takv/im", "Men/ü"). Recorded only; the other text200 captures are reviewed in S3-B4. | P-03 |
 
 ## Stages
 
@@ -132,14 +131,14 @@ Each needs a capture, or a `NOT_APPLICABLE_FOR_HARNESS` record with its reason w
 | --- | --- | --- |
 | S3-A | Inventory | Done (#608) |
 | S3-B1 | Audit matrix and capture harness | Built (this PR) |
-| S3-B2 | High- and Medium-priority routes and surfaces, review fixes | Captured; current record above |
+| S3-B2 | High- and Medium-priority routes and surfaces, review fixes | Captured; no `PARTIAL` row (records above) |
 | S3-B3 | Low-priority rows, denied-role rows, X01–X06 | Pending |
-| S3-B4 | Visual review (lead, with a Hydrogen pass) and evidence publication | Pending; bundle hosting needs an owner decision |
+| S3-B4 | Visual review (lead, with a Hydrogen pass) and evidence publication | Pending; bundles are hosted as pre-releases (owner approval 2026-12-05) |
 | S3-C | Classification | HOLD |
 
 ## Run history (superseded; not evidence)
 
-Each of these local runs was superseded by the next; only the current record above is evidence.
+Each of these local runs was superseded by the next; only the committed records above are evidence.
 
 | Run | Result | Superseded because |
 | --- | --- | --- |

@@ -72,6 +72,18 @@ test('reflow on a non-open surface state does not satisfy the High open check', 
   assert.deepEqual(result.results.get('F40').missing, ['reflow@320']);
 });
 
+test('named open states (F45 approve-open) satisfy reflow and text200', () => {
+  const cases = [...fullSurface('F45-A'), c('F45-A', 'approve-open', '320x800'), c('F45-A', 'approve-open-text200', '390x844')];
+  const result = computeMatrices('', surfaceLine('F45', 'A', 'High'), runs(cases));
+  assert.equal(status(result, 'F45'), 'CAPTURED');
+});
+
+test('text200 on a non-open surface state does not satisfy the High open check', () => {
+  const cases = [...fullSurface('F45-A'), c('F45-A', 'approve-open', '320x800'), c('F45-A', 'pending-text200', '390x844')];
+  const result = computeMatrices('', surfaceLine('F45', 'A', 'High'), runs(cases));
+  assert.deepEqual(result.results.get('F45').missing, ['text200@390']);
+});
+
 test('Low surface has no reflow/text200 requirement', () => {
   const result = computeMatrices('', surfaceLine('F09', 'A'), runs(fullSurface('F09-A')));
   assert.equal(status(result, 'F09'), 'CAPTURED');
