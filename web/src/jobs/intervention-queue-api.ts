@@ -1,8 +1,6 @@
 import { ApiError, boolean, number, object, request, string } from '../services/api';
 import { parseRecoveryRisk, type JobRecoveryRisk, type JobCardPriority, type JobCardStatus, type JobCardType } from './jobs-api';
 
-import { setInterventionDataScope, type InterventionDataScope } from './intervention-filters';
-
 export const INTERVENTION_FILTERS = ['ALL', 'APPOINTMENT_RISK', 'CHANGE_REQUEST', 'ASSIGNMENT_OFFER', 'UNACCEPTED_PAST_START'] as const;
 export type InterventionFilter = (typeof INTERVENTION_FILTERS)[number];
 
@@ -62,9 +60,8 @@ export function parseInterventionPage(value: unknown): InterventionPage {
     items: v.items.map(parseItem), nextCursor: v.nextCursor === null ? null : string(v.nextCursor, 'nextCursor'),
     totals: { jobs: number(totals.jobs, 'totals.jobs'), cases: number(totals.cases, 'totals.cases') }, filterCounts };
 }
-export async function getInterventionPage(filter: InterventionFilter, cursor?: string, signal?: AbortSignal, scope: InterventionDataScope = 'ALL'): Promise<InterventionPage> {
+export async function getInterventionPage(filter: InterventionFilter, cursor?: string, signal?: AbortSignal): Promise<InterventionPage> {
   const query = new URLSearchParams({ filter, limit: '25' });
-  setInterventionDataScope(query, scope);
   if (cursor) query.set('cursor', cursor);
   return parseInterventionPage(await request(`/api/job-cards/interventions?${query}`, { signal }));
 }

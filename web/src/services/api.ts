@@ -21,7 +21,6 @@ export type AuthenticatedCapabilities = {
   calendar: boolean;
   messaging: boolean;
   backup?: boolean;
-  demoDatasetCreation?: boolean;
   duplicateCustomerComparison?: boolean;
 };
 export type AuthenticatedSupport = {
@@ -186,7 +185,6 @@ function parseCurrentUser(value: unknown): CurrentUser {
       messaging: rawCapabilities.messaging === true,
       ...(typeof rawCapabilities.duplicateCustomerComparison === 'boolean' ? { duplicateCustomerComparison: rawCapabilities.duplicateCustomerComparison } : {}),
       ...(typeof rawCapabilities.backup === 'boolean' ? { backup: rawCapabilities.backup } : {}),
-      ...(typeof rawCapabilities.demoDatasetCreation === 'boolean' ? { demoDatasetCreation: rawCapabilities.demoDatasetCreation } : {}),
     },
     support: {
       displayLabel: typeof rawSupport.displayLabel === 'string' && rawSupport.displayLabel.trim()

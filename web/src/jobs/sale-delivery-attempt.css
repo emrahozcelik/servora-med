@@ -1,0 +1,75 @@
+/* SALE-003.1C §6: the delivery-attempt drawer. Token-only; the form reuses the
+   shared approval delivery fieldset and the standard form actions. */
+.sale-delivery-attempt-form {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  /* The owned Ant App resets its subtree to a fixed px base; keeping a rem
+     root lets 200% text enlarge every field, label and action. */
+  font-size: 1rem;
+}
+.sale-delivery-attempt-confirm {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.sale-delivery-attempt-info {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border-warning);
+  border-radius: var(--radius-control);
+  background: var(--warning-wash);
+  color: var(--warning);
+  overflow-wrap: anywhere;
+}
+.sale-delivery-attempt-icon {
+  flex: 0 0 auto;
+  width: 1em;
+  height: 1em;
+  margin-top: 0.15em;
+}
+.sale-delivery-attempt-form .form-checkbox-row {
+  margin-top: 0;
+  align-items: flex-start;
+}
+.sale-delivery-attempt-form .form-checkbox-row label {
+  overflow-wrap: anywhere;
+}
+/* The shared wheel field ellipsizes its value; at 200% text the drawer lets the
+   date wrap instead of hiding part of it. */
+.sale-delivery-attempt-form .wheel-field-value {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+.sale-delivery-attempt-form .form-actions {
+  margin-top: 0;
+  flex-wrap: wrap;
+}
+.sale-delivery-attempt-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border-error);
+  border-radius: var(--radius-control);
+  background: var(--error-wash);
+  color: var(--error);
+  overflow-wrap: anywhere;
+}
+.sale-delivery-attempt-message:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+@media (max-width: 30rem) {
+  .sale-delivery-attempt-form .form-actions {
+    flex-direction: column-reverse;
+  }
+  .sale-delivery-attempt-form .form-actions button {
+    width: 100%;
+  }
+}

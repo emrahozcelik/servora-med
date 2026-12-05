@@ -59,7 +59,7 @@ try {
         if (url.pathname.endsWith('/duplicate-candidates')) {
           (state.lists ??= []).push(url.searchParams.toString());
           const items = url.searchParams.get('view') === 'ALL' ? [{ pair, customerA: customer, customerB: other, matchingCodes: evidence.matchingCodes, warnings: [], comparisonStatus: 'READY', review: terminalReview }] : [];
-          return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ scope: { dataClass: 'BUSINESS', includesInactive: true, anchorCustomerId: url.searchParams.get('anchorCustomerId') }, asOf: '2026-10-20T10:00:00Z', matchingRuleVersion: 'crm-duplicate-v1', coverage: 'COMPLETE_SOURCE', rawPairCount: '1', largestNameGroupSize: 2, largestPhoneGroupSize: 2, items, page: { nextCursor: null, exhausted: true, evaluatedPairs: 1, returnedItems: items.length } }) });
+          return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ scope: { includesInactive: true, anchorCustomerId: url.searchParams.get('anchorCustomerId') }, asOf: '2026-10-20T10:00:00Z', matchingRuleVersion: 'crm-duplicate-v1', coverage: 'COMPLETE_SOURCE', rawPairCount: '1', largestNameGroupSize: 2, largestPhoneGroupSize: 2, items, page: { nextCursor: null, exhausted: true, evaluatedPairs: 1, returnedItems: items.length } }) });
         }
         if (state.afterDecision && state.getFailure) {
           if (state.getFailure === 'network') return route.abort('failed');

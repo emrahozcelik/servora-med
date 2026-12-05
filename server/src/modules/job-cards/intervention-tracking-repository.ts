@@ -1,5 +1,4 @@
 import type { Pool } from 'pg';
-import { interventionDataScopeSql } from './intervention-data-scope.js';
 
 import { activeInterventionMembershipSql, refreshInstantSql } from './intervention-queue-repository.js';
 import {
@@ -46,7 +45,7 @@ const order = 'acceptance_due_at, opened_at, job_card_id';
 const utc = (column: string) =>
   `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
-export function interventionTrackingMembershipCtes(scope: string) {
+export function interventionTrackingMembershipCtes() {
   return `candidates AS (
     SELECT latest.id, j.organization_id, j.id AS job_card_id, j.type, j.title, j.priority,
            j.customer_id, j.assigned_to, j.scheduled_at, j.scheduled_ends_at,
@@ -60,7 +59,7 @@ export function interventionTrackingMembershipCtes(scope: string) {
       LEFT JOIN job_card_change_requests cr
         ON cr.organization_id = j.organization_id AND cr.job_card_id = j.id
        AND ${openChangeRequestStateSql('cr')}
-     WHERE j.organization_id = $1::uuid AND ${interventionDataScopeSql('j', scope)}
+     WHERE j.organization_id = $1::uuid
        AND j.status = 'NEW'
        AND j.type IN ('PRODUCT_DELIVERY', 'SALES_MEETING')
        AND latest.state = 'OPEN' AND latest.urgent_reason IS NULL
@@ -80,7 +79,7 @@ export function interventionTrackingMembershipCtes(scope: string) {
 }
 
 const trackingSql = `
-  WITH ${interventionTrackingMembershipCtes('$7')}, page AS (
+  WITH ${interventionTrackingMembershipCtes()}, page AS (
     SELECT *
       FROM members
      WHERE $4::timestamptz IS NULL OR (acceptance_due_at, opened_at, job_card_id)
@@ -123,9 +122,9 @@ export class PostgresInterventionTrackingReader implements InterventionTrackingR
   constructor(private readonly pool: Pool) {}
 
   async read(input: InterventionTrackingQuery): Promise<InterventionTrackingRead> {
-    const { organizationId, evaluatedAt, limit, after, dataScope } = input;
+    const { organizationId, evaluatedAt, limit, after } = input;
     const { rows: [result] } = await this.pool.query<TrackingResult>(trackingSql, [
-      organizationId, evaluatedAt, limit, ...(after ?? [null, null, null]), dataScope,
+      organizationId, evaluatedAt, limit, ...(after ?? [null, null, null]),
     ]);
     return {
       totalJobs: result.total_jobs, nextRefreshAt: result.refresh_at?.toISOString() ?? null,

@@ -35,7 +35,6 @@ const SYNTHETIC_ENV = Object.freeze({
   MESSAGING_ENABLED: 'false',
   WEB_PUSH_ENABLED: 'false',
   BACKUP_ENABLED: 'false',
-  DEMO_DATA_CREATION_ENABLED: 'false',
 });
 
 type RecordedInsert = {

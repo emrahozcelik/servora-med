@@ -13,6 +13,7 @@ import {
 } from '../src/modules/notifications/repository.js';
 import { PostgresWebPushTransaction } from '../src/modules/web-push/repository.js';
 import type { JobCardActor } from '../src/modules/job-cards/types.js';
+import { addRealtimeDeliveryLinkColumn } from './support/realtime-delivery-link-column.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 
@@ -164,6 +165,7 @@ async function withDeliveryFixture(run: (fixture: DeliveryFixture) => Promise<vo
       );
       await pool.query(await readFile(path, 'utf8'));
     }
+    await addRealtimeDeliveryLinkColumn(pool);
 
     const organizationId = (await pool.query<{ id: string }>(
       `INSERT INTO organizations (name) VALUES ('Delivery projection') RETURNING id`,

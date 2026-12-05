@@ -12,10 +12,10 @@ class ProductDeliveryRepository {
   notificationRows: unknown[] = [];
   webPushRows: unknown[] = [];
   products: ProductReference[] = [
-    { id: 'product-1', organizationId: 'org-1', name: 'Matrix Sistem', sku: 'M-1', model: 'M1', unit: 'kutu', isActive: true, dataClass: 'BUSINESS', demoDatasetId: null },
-    { id: 'product-2', organizationId: 'org-1', name: 'Cycles Kit', sku: 'C-2', model: 'C2', unit: 'adet', isActive: true, dataClass: 'BUSINESS', demoDatasetId: null },
-    { id: 'product-3', organizationId: 'org-1', name: 'Greft Seti', sku: null, model: 'G3', unit: 'paket', isActive: true, dataClass: 'BUSINESS', demoDatasetId: null },
-    { id: 'product-demo', organizationId: 'org-1', name: 'Demo Matrix', sku: 'DEMO-1', model: 'D1', unit: 'adet', isActive: true, dataClass: 'DEMO', demoDatasetId: 'dataset-1' },
+    { id: 'product-1', organizationId: 'org-1', name: 'Matrix Sistem', sku: 'M-1', model: 'M1', unit: 'kutu', isActive: true },
+    { id: 'product-2', organizationId: 'org-1', name: 'Cycles Kit', sku: 'C-2', model: 'C2', unit: 'adet', isActive: true },
+    { id: 'product-3', organizationId: 'org-1', name: 'Greft Seti', sku: null, model: 'G3', unit: 'paket', isActive: true },
+    { id: 'product-4', organizationId: 'org-1', name: 'Matrix Sistem Yedek', sku: 'M-4', model: 'D1', unit: 'adet', isActive: true },
   ];
   completed = new Map<string, unknown>();
   failOnItemNumber: number | null = null;
@@ -265,14 +265,13 @@ describe('Product Delivery atomic create', () => {
     }
   });
 
-  it('rejects a DEMO product on a BUSINESS product delivery create', async () => {
+  it('accepts every active organization product; no data class narrows the catalog', async () => {
     const repository = new ProductDeliveryRepository();
-    await expect(new JobCardService(repository as never).createProductDelivery(staff, {
-      ...deliveryInput, clientActionId: 'demo-product-create',
-      items: [{ productId: 'product-demo', quantity: 1 }],
-    })).rejects.toMatchObject({ code: 'PRODUCT_NOT_FOUND', statusCode: 404 });
-    expect(repository.jobs).toHaveLength(0);
-    expect(repository.items).toHaveLength(0);
-    expect(repository.activities).toHaveLength(0);
+    const result = await new JobCardService(repository as never).createProductDelivery(staff, {
+      ...deliveryInput, clientActionId: 'extra-product-create',
+      items: [{ productId: 'product-4', quantity: 1 }],
+    });
+    expect(result).toEqual({ jobCardId: 'job-1', version: 2 });
+    expect(repository.items[0]).toMatchObject({ productId: 'product-4', quantity: 1 });
   });
 });

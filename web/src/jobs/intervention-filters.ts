@@ -1,26 +1,6 @@
 import { buildContextState, type ContextReturnLocation } from '../shell/context-return';
 
-export const INTERVENTION_DATA_SCOPES = ['ALL', 'BUSINESS', 'DEMO'] as const;
-export type InterventionDataScope = (typeof INTERVENTION_DATA_SCOPES)[number];
-export const INTERVENTION_DATA_SCOPE_LABELS: Record<InterventionDataScope, string> = {
-  ALL: 'Tümü',
-  BUSINESS: 'Gerçek veriler',
-  DEMO: 'Demo',
-};
-
 export type InterventionDateRange = { fromDate?: string; toDate?: string };
-
-export function readInterventionDataScope(params: URLSearchParams): InterventionDataScope {
-  const values = params.getAll('dataScope');
-  return values.length === 1
-    ? INTERVENTION_DATA_SCOPES.find(scope => scope === values[0]) ?? 'ALL'
-    : 'ALL';
-}
-
-export function setInterventionDataScope(params: URLSearchParams, scope: InterventionDataScope) {
-  if (scope === 'ALL') params.delete('dataScope');
-  else params.set('dataScope', scope);
-}
 
 export function interventionCalendarInstant(value: string) {
   const date = new Date(`${value}T00:00:00Z`);
@@ -53,9 +33,8 @@ export function readInterventionDateSelection(params: URLSearchParams): { range:
   return { range: { fromDate, toDate }, invalid: false };
 }
 
-export function interventionFilterParams(scope: InterventionDataScope, range: InterventionDateRange) {
+export function interventionFilterParams(range: InterventionDateRange) {
   const params = new URLSearchParams();
-  setInterventionDataScope(params, scope);
   if (range.fromDate && range.toDate) {
     params.set('fromDate', range.fromDate);
     params.set('toDate', range.toDate);
@@ -75,14 +54,20 @@ export function interventionReturnTarget(state: unknown, pathname: string): Cont
   return buildContextState(from)?.from ?? null;
 }
 
-export function syncInterventionReturn(state: unknown, pathname: string, scope: InterventionDataScope, range: InterventionDateRange) {
+/** Filter keys that survive a return-target rewrite. */
+const INTERVENTION_RETURN_KEYS = ['view', 'filter', 'metric'] as const;
+
+export function syncInterventionReturn(state: unknown, pathname: string, range: InterventionDateRange) {
   const from = interventionReturnTarget(state, pathname);
   if (!from) return state;
-  const params = new URLSearchParams(from.search);
-  params.delete('dataScope');
-  params.delete('fromDate');
-  params.delete('toDate');
-  for (const [field, value] of interventionFilterParams(scope, range)) params.set(field, value);
+  const current = new URLSearchParams(from.search);
+  // Rebuild from the owned keys only, so a retired parameter stored in an old
+  // return state is not copied into the target link.
+  const params = new URLSearchParams();
+  for (const key of INTERVENTION_RETURN_KEYS) {
+    for (const value of current.getAll(key)) params.append(key, value);
+  }
+  for (const [field, value] of interventionFilterParams(range)) params.set(field, value);
   const search = params.toString();
   return { ...(state as object), from: { ...from, search: search ? `?${search}` : '' } };
 }

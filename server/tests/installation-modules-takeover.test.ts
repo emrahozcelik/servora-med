@@ -81,7 +81,6 @@ describe('installation module pure helpers (R0)', () => {
       calendar: true,
       messaging: false,
       backup: false,
-      demoDatasetCreation: false,
     })).toEqual({ OVERVIEW: true, MESSAGING: false });
   });
 });

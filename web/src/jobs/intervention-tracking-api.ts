@@ -1,4 +1,3 @@
-import { setInterventionDataScope, type InterventionDataScope } from './intervention-filters';
 import { ApiError, boolean, number, object, request, string } from '../services/api';
 import { JOB_CARD_PRIORITIES, type JobCardPriority } from './jobs-api';
 
@@ -104,9 +103,8 @@ function parseItem(raw: unknown): TrackingItem {
   };
 }
 
-export async function getInterventionTrackingPage(cursor: string | undefined, signal: AbortSignal, scope: InterventionDataScope = 'ALL'): Promise<TrackingPage> {
+export async function getInterventionTrackingPage(cursor: string | undefined, signal: AbortSignal): Promise<TrackingPage> {
   const query = new URLSearchParams({ limit: '25' });
-  setInterventionDataScope(query, scope);
   if (cursor) query.set('cursor', cursor);
   const page = object(await request(`/api/job-cards/interventions/tracking?${query}`, { signal }));
   if (!Array.isArray(page.items)) return invalid('items');

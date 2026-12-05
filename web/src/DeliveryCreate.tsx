@@ -57,12 +57,11 @@ const defaultDependencies: FlowDependencies = {
 export type ProductDeliveryCreateRequest = Parameters<typeof createProductDeliveryRequest>[0];
 
 /**
- * Delivery items reference BUSINESS products only: a DEMO product is concealed
- * by the delivery write paths, so the picker must not offer one. Shared by the
- * normal delivery create and the delivery follow-up batch.
+ * Delivery items use the active product catalog, shared by the normal delivery
+ * create and the delivery follow-up batch.
  */
 export const loadDeliveryProducts = (filters: ProductFilters) =>
-  listProducts({ ...filters, dataClass: 'BUSINESS' });
+  listProducts({ ...filters, status: 'active' });
 
 /**
  * Pure request builder; transport-free so the component can freeze the fully

@@ -50,7 +50,6 @@ Required production highlights:
 - `CORS_ORIGIN=https://<FQDN>`
 - `TRUSTED_PROXY=loopback`
 - `HEALTH_SCHEMA_VERSION` must equal the exact latest canonical migration identifier included in the deployed release. Obtain that value from the exact release's `MigrationCatalog` or `server/dist/db/migrations`; this runbook intentionally does not pin a current migration version.
-- `DEMO_DATA_CREATION_ENABLED=false` (default false all environments; creation DISABLED, list/preview/purge remain AVAILABLE; enable explicitly only for staging/dev where disposable `TEST_DATABASE_URL` is used)
 
 ### HEALTH_SCHEMA_VERSION verification
 
@@ -707,6 +706,21 @@ even when migrations are explicitly allowed. It records aggregate organization,
 admin, staff, customer, product, job, and demo-data counts before and after the
 runner and fails if they move unexpectedly. No arbitrary SQL or automatic
 database restore is available.
+
+The `demo_data` invariant key is kept for compatibility with recorded attempts
+and the three key lists (`DECISIONS.md` DATA-001 B-D1). Its query works on both
+schema sides: it counts legacy demo rows only while `demo_datasets` exists and
+returns 0 otherwise, so once migration `080_demo_data_retirement` has dropped the
+demo schema the before/after value is 0 and cannot move.
+
+The normal route loads the guard from the candidate release. The R4
+`forward-recovery` and `pre-migration-abort` phases instead run the root-installed
+`/usr/local/libexec/servora-med/deployment-db-guard.mjs`. A guard older than
+DATA-001 slice B reads `demo_datasets` and, after 080, stops fail-closed with
+`RECOVERY_DATABASE_PROBE_FAILED` at its invariant read. Before releasing slice B,
+the root-installed guard must therefore be replaced with the slice B guard through
+the separately authorized root bundle installation and host profile re-seal
+(`dbGuardModuleSha256`). Evidence: `docs/evidence/demo-retire-b/operations/r4-host/`.
 
 This runbook does not assert the current live production schema. The
 deploy-time read-only comparison is authoritative, and derives the pending

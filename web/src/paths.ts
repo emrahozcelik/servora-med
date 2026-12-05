@@ -14,7 +14,6 @@ export const paths = {
   settingsNotifications: '/settings/notifications',
   settingsApplication: '/settings/application',
   settingsDataManagement: '/settings/data-management',
-  settingsDemoData: '/settings/data-management/demo-data',
   settingsBackupRecovery: '/settings/data-management/backup-recovery',
   newSale: (visitId: string) => `/jobs/${encoded(visitId)}/new-sale`,
   /** SALE-002 standalone create: no source visit. */

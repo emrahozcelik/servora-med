@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { InterventionCenterPage } from '../src/jobs/InterventionCenterPage';
@@ -18,6 +18,11 @@ vi.mock('../src/jobs/useInterventionQueue', () => ({ useInterventionQueue }));
 vi.mock('../src/jobs/useInterventionHistory', () => ({ useInterventionHistory }));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-location>{`${location.pathname}${location.search}${location.hash}`}</output>;
+}
 
 const queuePage = {
   evaluatedAt: '2026-11-30T08:00:00.000Z', nextRefreshAt: null, policyVersion: 1 as const,
@@ -87,8 +92,31 @@ describe('intervention center active queue', () => {
       .find((entry) => entry.dataset.interventionFilter === 'offers')!;
     expect(button.getAttribute('aria-pressed')).toBe('false');
     await act(async () => button.click());
-    expect(useInterventionQueue).toHaveBeenLastCalledWith('ASSIGNMENT_OFFER', 'ALL');
+    expect(useInterventionQueue).toHaveBeenLastCalledWith('ASSIGNMENT_OFFER');
     expect(host.querySelector('[data-intervention-filter="offers"]')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('renders no data-scope control and drops a retired data-scope link without passing it on', async () => {
+    const match = matchRouteIdentity('/jobs/interventions');
+    if (!match) throw new Error('expected intervention route identity');
+    await act(async () => root.render(
+      <MemoryRouter initialEntries={['/jobs/interventions?dataScope=DEMO&ref=bookmark']}>
+        <ResolvedIdentityProvider match={match} role={routeTestManager.role}>
+          <RouteNavigationProvider user={routeTestManager}>
+            <Routes>
+              <Route path="/jobs/interventions" element={<><LocationProbe />
+                <InterventionCenterPage user={routeTestManager} /></>} />
+            </Routes>
+          </RouteNavigationProvider>
+        </ResolvedIdentityProvider>
+      </MemoryRouter>,
+    ));
+    await act(async () => { await new Promise(requestAnimationFrame); });
+    // Only the retired key is dropped; any other query parameter stays.
+    expect(host.querySelector('[data-location]')?.textContent).toBe('/jobs/interventions?ref=bookmark');
+    expect(host.querySelector('.intervention-data-scope')).toBeNull();
+    expect([...host.querySelectorAll('label')].some(label => label.textContent?.includes('Veri kapsamı'))).toBe(false);
+    expect(useInterventionQueue).toHaveBeenLastCalledWith('ALL');
   });
 
   it('reads only the C3 endpoint when the Yanıt beklenenler tab is activated', async () => {

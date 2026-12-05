@@ -40,7 +40,7 @@ All permissions are enforced by the backend. Hiding an action in the UI is not a
 
 ### User and Staff lifecycle
 
-- Permanent deletion is an Admin-only action for a pristine `BUSINESS` user:
+- Permanent deletion is an Admin-only action for a pristine user:
   no meaningful business or operational history and no blocking active
   responsibilities.
 - The server is authoritative for `canPermanentlyDelete` and
@@ -52,8 +52,9 @@ All permissions are enforced by the backend. Hiding an action in the UI is not a
 - An offboarded (inactive) Staff user cannot be reactivated; the server rejects
   it with `OFFBOARDED_STAFF_REACTIVATION_FORBIDDEN`. Admin and Manager users can
   be deactivated and reactivated.
-- Demo users are deleted only as part of complete Demo dataset purge; they are
-  not deleted through the ordinary User endpoint.
+- Managed demo data is retired (`DECISIONS.md` DATA-001). There is one data
+  universe and no demo-only user deletion rule; permanent deletion depends only
+  on the blockers below.
 - Self-delete is forbidden, and the last active Admin cannot be deleted or
   deactivated. A Manager with responsibilities may also block permanent
   deletion. Technical login/session history alone is not a business-history

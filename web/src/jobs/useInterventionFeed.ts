@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../services/api';
 import { useRealtimeInvalidationWithReason } from '../realtime/RealtimeProvider';
+import { cursorRejected } from './cursor-rejected';
 import { RECOVERY_RISK_MAX_TIMER_DELAY_MS } from './recovery-risk-refresh';
 
 type FeedPage = {
@@ -106,11 +107,7 @@ export function useInterventionFeed<Page extends FeedPage>(
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
         pageRef.current = null;
         setState({ page: null, phase: 'forbidden', issue: error.message, paginationIssue: false, refreshing: false, appending: false });
-      } else if (error instanceof ApiError && (
-        (error.status === 409 && error.code === 'CURSOR_RESTART_REQUIRED')
-        || (error.status === 400 && error.code === 'VALIDATION_ERROR' && Boolean(error.details?.fieldErrors
-          && typeof error.details.fieldErrors === 'object' && 'cursor' in error.details.fieldErrors))
-      )) {
+      } else if (cursorRejected(error)) {
         appendAllowed.current = false;
         setState(previous => ({
           ...previous, phase: 'stale', issue: 'Liste güncel değil. İlk sayfayı yenileyin.',

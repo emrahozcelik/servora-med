@@ -16,7 +16,6 @@ const summary: DataManagementSummary = {
   contacts: { total: 1, active: 1, inactive: 0 },
   products: { total: 3, active: 2, inactive: 1 },
   staff: { total: 1, active: 1, inactive: 0 },
-  demoDataset: { total: 1, active: 1 },
 };
 
 function actor(role: SafeUser['role'], organizationId = 'org-1'): SafeUser {
@@ -83,7 +82,6 @@ describe('Data Management summary HTTP route', () => {
             contact_total: '1', contact_active: '1', contact_inactive: '0',
             product_total: '3', product_active: '2', product_inactive: '1',
             staff_total: '1', staff_active: '1', staff_inactive: '0',
-            demo_dataset_total: '1', demo_dataset_active: '1',
           }],
         };
       },
@@ -95,7 +93,7 @@ describe('Data Management summary HTTP route', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]?.values).toEqual(['org-a']);
     expect(calls[0]?.text).toMatch(/WITH customer_counts AS/);
-    expect(calls[0]?.text).toMatch(/data_class\s*=\s*'BUSINESS'/);
+    expect(calls[0]?.text).not.toMatch(/data_class/);
     expect(calls[0]?.text).toMatch(/contacts[\s\S]*JOIN customers/);
     expect(calls[0]?.text).not.toMatch(/\b(INSERT|UPDATE|DELETE|TRUNCATE)\b/i);
   });

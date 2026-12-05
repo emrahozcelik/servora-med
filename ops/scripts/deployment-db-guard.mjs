@@ -13,6 +13,14 @@ const IDENTITY_KEYS = ['clusterId', 'databaseName', 'databaseOid', 'role', 'host
 /** Aggregate, non-sensitive business invariants used to prove that a
  * migration did not move business data. Single source of truth shared with
  * migration-state.mjs; read-only and never selects row contents.
+ *
+ * `demo_data` keeps its key for recorded deployment attempts (DATA-001 B-D1)
+ * and must work on both schema sides: while `demo_datasets` exists it counts
+ * the legacy demo rows, and after migration 080 drops the demo schema it is 0.
+ * A plain CASE cannot name a dropped table, so the legacy sum is evaluated
+ * dynamically only in the non-null branch. `to_regclass` resolves the same
+ * search_path the legacy query uses, and `query_to_xml` is volatile, so the
+ * CASE branch is not constant-folded at plan time.
  */
 export const BUSINESS_INVARIANT_KEYS = Object.freeze(
   ['organizations', 'admins', 'staff', 'customers', 'products', 'jobs', 'demo_data']);
@@ -24,15 +32,20 @@ export const BUSINESS_DATA_INVARIANTS_SQL = `
     (SELECT COUNT(*) FROM customers)::bigint AS customers,
     (SELECT COUNT(*) FROM products)::bigint AS products,
     (SELECT COUNT(*) FROM job_cards)::bigint AS jobs,
-    (
-      (SELECT COUNT(*) FROM demo_datasets WHERE status = 'ACTIVE')
-      + (SELECT COUNT(*) FROM users WHERE data_class = 'DEMO')
-      + (SELECT COUNT(*) FROM customers WHERE data_class = 'DEMO')
-      + (SELECT COUNT(*) FROM products WHERE data_class = 'DEMO')
-      + (SELECT COUNT(*) FROM job_cards WHERE data_class = 'DEMO')
-      + (SELECT COUNT(*) FROM conversations WHERE data_class = 'DEMO')
-      + (SELECT COUNT(*) FROM calendar_events WHERE data_class = 'DEMO')
-    )::bigint AS demo_data`;
+    CASE
+      WHEN to_regclass('demo_datasets') IS NULL THEN 0::bigint
+      ELSE (xpath('/row/c/text()', query_to_xml($demo$
+        SELECT
+          (SELECT COUNT(*) FROM demo_datasets WHERE status = 'ACTIVE')
+          + (SELECT COUNT(*) FROM users WHERE data_class = 'DEMO')
+          + (SELECT COUNT(*) FROM customers WHERE data_class = 'DEMO')
+          + (SELECT COUNT(*) FROM products WHERE data_class = 'DEMO')
+          + (SELECT COUNT(*) FROM job_cards WHERE data_class = 'DEMO')
+          + (SELECT COUNT(*) FROM conversations WHERE data_class = 'DEMO')
+          + (SELECT COUNT(*) FROM calendar_events WHERE data_class = 'DEMO')
+          AS c
+      $demo$, false, true, '')))[1]::text::bigint
+    END AS demo_data`;
 
 export function validateBusinessInvariantCounts(row) {
   const counts = {};

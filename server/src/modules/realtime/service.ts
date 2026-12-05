@@ -5,6 +5,7 @@ import type {
 } from './repository.js';
 import {
   presentRealtimeEvent,
+  SALE_DELIVERY_CONTEXT_HINT,
   type RealtimeEventEnvelope,
   type RealtimeEventRecord,
   type RealtimeEventType,
@@ -12,6 +13,12 @@ import {
 } from './types.js';
 
 const MAX_REPLAY = 500;
+/**
+ * The stored, identity-free hints that mean "this event may concern a sale this
+ * viewer currently owns even though the persisted audience does not say so".
+ * Both run the same current-access replay probe; neither is ever presented.
+ */
+const SALE_CONTEXT_HINTS: readonly string[] = ['sale-origin-context', SALE_DELIVERY_CONTEXT_HINT];
 const MESSAGING_EVENT_TYPES: ReadonlySet<RealtimeEventType> = new Set([
   'conversation.created',
   'message.sent',
@@ -192,9 +199,11 @@ export class RealtimeService {
       originProbe = (async () => {
         while (!closed && originProbeRequested) {
           originProbeRequested = false;
-          // Persisted source audiences cannot enumerate future Sale owners.
-          // Admit this wake-up through the same current-access query as replay;
-          // coalesce bursts and never expand one query per historical Sale.
+          // Persisted source audiences cannot enumerate future Sale owners, and
+          // a delivery event's stored audience cannot name the sale's owner at
+          // all. Admit both wake-ups through the same current-access query as
+          // replay; coalesce bursts and never expand one query per historical
+          // Sale or delivery.
           const visible = await this.repository.replayVisible(viewer, lastSent, 1);
           if (!closed && visible.length > 0) await requestCatchUp();
         }
@@ -206,7 +215,7 @@ export class RealtimeService {
     const handleLiveEvent = (event: RealtimeEventRecord) => {
       if (closed || event.organizationId !== viewer.organizationId) return;
       const directAudience = canViewRealtimeEvent(viewer, event);
-      if (!directAudience && !event.resourceKeys.includes('sale-origin-context')) return;
+      if (!directAudience && !event.resourceKeys.some((key) => SALE_CONTEXT_HINTS.includes(key))) return;
       if (replaying) {
         liveSignalBuffered = true;
         return;

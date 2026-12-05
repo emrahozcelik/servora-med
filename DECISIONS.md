@@ -3353,7 +3353,8 @@ still be visited.
    - `RESCHEDULE` with a new future `scheduledAt`: the cancel and the creation
      of a replacement follow-up visit commit atomically and idempotently. The
      replacement keeps the customer, contact, assignee, title, priority, the
-     data class and demo dataset (a DEMO visit's replacement stays DEMO), the
+     data class and demo dataset (a DEMO visit's replacement stays DEMO;
+     superseded by DATA-001 slice B, which removes data classes), the
      source link to the completed visit it follows up (a follow-up source is
      always an approved JobCard, never the cancelled one) and the follow-up
      instructions, stays `SALES_MEETING` / `FOLLOW_UP`, is accepted when the actor is the
@@ -3714,7 +3715,7 @@ management decision list.
   replacement quantity is validated. A future integer CHECK migration is
   authorized only after the data owner inspects production rows; it must not
   silently convert or delete historical values.
-- Delivery product eligibility follows the demo data-class boundary: a BUSINESS
+- (Superseded by DATA-001 slice B: no data class.) Delivery product eligibility follows the demo data-class boundary: a BUSINESS
   delivery references only BUSINESS products, while a DEMO delivery may keep a
   BUSINESS product or a DEMO product from its own dataset. Ineligible products
   share the existing inactive/cross-organization concealment.
@@ -4461,6 +4462,7 @@ summary and its detail page. Case, job, decision and offer remain distinct
 units. No staff score, ranking, blame, private text, migration, relationship
 store or worker is added.
 
+(Superseded by DATA-001 slice B: one data universe, no `dataScope`.)
 The queue, C1 history, C3 tracking and report accept `ALL` (default),
 `BUSINESS` or `DEMO`. Each read remains tenant-scoped and the selection binds
 its cursor. Invalidated jobs stay marked in historical case volume and are
@@ -4505,6 +4507,57 @@ The product formerly called Servora-Med is named **OPNEX**.
 
 - New documents use OPNEX. Agents do not bulk-rename historical documents or
   technical identifiers.
+
+## SALE-003 — Late delivery and delivery attempts for an approved sale
+
+- **Date:** 2026-12-03
+- **Status:** Implemented in SALE-003.1C behind `SALE_DELIVERY_ATTEMPTS_ENABLED` (default `false`).
+  Product rules accepted in [#582](https://github.com/emrahozcelik/servora-med/pull/582) (C-1…C-8),
+  architecture in [#586](https://github.com/emrahozcelik/servora-med/pull/586), slices A (#590) and B (#593)
+  merged. Turning the flag on needs a separate owner approval and the SALE-003.1 §7 activation gate.
+- **Scope:** the approved sale's delivery attempts. Amends SALE-002 §6 and Q4 only on "at most one
+  delivery per sale".
+
+### Decision
+
+1. **Attempts.** A sale may have a linear chain of delivery attempts: one root, no fork, each attempt
+   linked to the sale through `delivery_source_sale_id` forever and to the attempt it replaces through
+   `delivery_predecessor_id`. At most one live attempt and at most one completed attempt per sale.
+   Migration 079 replaces 071's `job_cards_one_delivery_per_sale_idx` with
+   `job_cards_one_open_or_completed_delivery_per_sale_idx`. Once a second attempt exists, 071's index
+   cannot come back (see consequences).
+2. **Late delivery (C-1).** A manager may open the first delivery of an approved sale that has none.
+   Opening a delivery at approval stays optional.
+3. **Replacement (C-2).** After a cancelled or invalidated attempt a manager may open a new attempt
+   with a mandatory reason. The old attempt is never deleted, reopened or changed. Cancelling never
+   opens a new attempt by itself; invalidating a sale does not cancel its delivery.
+4. **Evidence classes (C-3, C-4).** Over all attempts of the sale, from history, never from the final
+   item state: 1 no delivery evidence (reason); 2 started without any delivery declaration (reason and
+   the confirmation "Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.");
+   3 a physical delivery declaration (blocked); 4 unverifiable history (blocked, fail-closed). An
+   invalidated attempt without evidence counts like a cancelled one. The command re-reads history in
+   its own transaction in addition to the write-once marker.
+5. **Reconciliation (C-5).** "Mutabakat gerekiyor" is a warning computed on every read, never a status
+   or stored flag. An unlinked delivery is not offered as a way around it and cannot be linked later.
+6. **Authority (C-6).** MANAGER/ADMIN only, checked from the current actor before any stored receipt
+   is returned. STAFF have no request form, queue or notification in this slice.
+7. **Marker meaning.** The evidence marker is a one-way physical delivery declaration. It is not a stock
+   movement, stock deduction right or accounting record. On unlinked deliveries created before
+   SALE-003.1A a NULL marker means "not evaluated".
+8. **Activity.** `SALE_DELIVERY_CREATED` carries `origin` (`APPROVAL` | `LATE` | `REPLACEMENT`); rows
+   written before this slice have no `origin` and read as `APPROVAL`. The confirmation is recorded on
+   that row with its actor and time; no separate audit table.
+9. **Module boundary (MOD-001, #517).** No stock, return, remaining quantity, physical stock
+   reconciliation or finance writes. Route, fleet and dispatch belong to a separate logistics contract
+   if ever needed.
+
+### Consequences
+
+- `HEALTH_SCHEMA_VERSION` moves to `079_sale_delivery_attempts_writer`.
+- With the flag off the command is rejected and the read surface stays as in slice B.
+- Rollback: the flag can be turned off. After a second attempt exists, a release older than slice B
+  and migration 071's index cannot be restored.
+- Reports keep counting only completed delivery items; a sale with several attempts counts once.
 
 ## SALE-003A — Delivery evidence marker foundation (SALE-003.1A)
 
@@ -4551,3 +4604,130 @@ The product formerly called Servora-Med is named **OPNEX**.
 - `HEALTH_SCHEMA_VERSION` moves to `078_sale_delivery_attempt_foundation`.
 - Slice C activation requires the verification job to run after the last (re)activation of this slice
   (SALE-003.1 §7).
+
+## DATA-001 — Managed demo data retirement (DEMO-RETIRE)
+
+- Date: 2026-12-03. Owner decision. Research and dependency inventory:
+  [`docs/backlog/2026-12-03-demo-retire/`](docs/backlog/2026-12-03-demo-retire/README.md)
+  (drafted in #591, reconciled and shipped with slice A).
+- Status (2026-12-05): slice A merged in #598 and slice B in #606
+  (resulting main `8d7392c`, CI and exact-SHA release package verified); closed in
+  [`closeout.md`](docs/backlog/2026-12-03-demo-retire/closeout.md). Production HOLD.
+  Open release prerequisite: replace the root-installed `deployment-db-guard.mjs`
+  with the slice B guard and re-seal the host profile (`dbGuardModuleSha256`).
+- Supersedes, once each slice lands: the D0–D4 managed demo dataset lifecycle
+  (R1 #196, R2A/B #197/#198, D1 #211, D2 #220, D4 #226), the development demo
+  CLI (#467) and, in slice B, the `DEMO` data scope of JOB-018.
+
+### Context
+
+Managed demo datasets (`data_class = DEMO`, `demo_datasets`, create/preview/purge,
+the Admin "Demo verileri" screen, the `demo:dev` CLI) were built so pilots could
+see realistic data. The owner retires the feature: synthetic scenarios are
+created through the ordinary application in isolated test environments.
+Production holds no demo data, and no real job was ever opened on demo data.
+Ordinary-workflow test records in production (for example a test staff account
+and its jobs that were later deactivated, cancelled or invalidated) are
+`BUSINESS` history and are out of scope.
+
+### Decision
+
+1. One operational data universe. The product no longer creates, lists,
+   previews or purges demo data, and no screen, filter, DTO field or URL
+   distinguishes demo from business data.
+2. Retirement is fail-closed and never deletes business data. There is no
+   production purge. The schema slice drops demo structures only after a
+   migration-time check proves zero demo roots, zero `demo_datasets` rows and
+   zero purge receipts; any other state aborts the migration without change.
+3. Historical migrations, audit rows and their event vocabulary
+   (`DEMO_DATASET*`), actor snapshots, user deletion and offboarding rules,
+   the `PRODUCT_DEMO` engagement kind, backups and automated test fixtures stay.
+4. Delivery in two slices:
+   - **Slice A — product surface and write closure (this record's first
+     implementation):** remove the demo-data API module and its route
+     registration, `DEMO_DATA_CREATION_ENABLED` and the `demoDatasetCreation`
+     capability, the `demo:dev` CLI, the demo classification of
+     `db:seed:dev` (its rows are ordinary `BUSINESS` rows), the Data
+     Management demo summary, and the Settings demo card, route and screen.
+     The old `/settings/data-management/demo-data` link falls through to the
+     ordinary not-found handling. Schema, `data_class` predicates, the
+     `DEMO_USER` deletion blocker and the JOB-018 data scope are unchanged in
+     slice A.
+     Slice A guarantees that no **new managed demo dataset** can be created.
+     It does not change derivation from legacy demo rows: while a `DEMO` job
+     exists, a manual or automatic follow-up and a cancelled-visit replacement
+     still inherit its class and dataset (`job-cards/service.ts`), and a
+     legacy `DEMO` user still cannot be permanently deleted. That behaviour is
+     removed in slice B together with the schema; production has no `DEMO`
+     source rows, so it creates nothing there.
+   - **Slice B — schema and consumers:** a forward-only migration with the
+     zero check in point 2 drops `data_class`, `demo_dataset_id`, their
+     constraints and indexes, `demo_datasets` and
+     `demo_dataset_purge_operations`; the 057 SALE check keeps every predicate
+     except the classification one. Job, sale, product, CRM duplicate, People
+     and data-management code lose the class logic; the JOB-018 queue,
+     history, tracking and report read one universe and reject a stale
+     `dataScope` request or cursor rather than reinterpret it. Deployment
+     invariant probes stop counting demo rows in a way that works on both
+     schema sides.
+5. A local development database that still holds seed or CLI demo rows fails
+   the slice B migration; it is recreated with `db:seed:dev`, never cleaned by
+   a product tool.
+
+### Consequences
+
+- Slice A has no migration and does not change `HEALTH_SCHEMA_VERSION`.
+- A host env file that still sets `DEMO_DATA_CREATION_ENABLED` keeps starting;
+  the variable is ignored.
+- Historical documents and evidence about demo data (D1 contract, R2B
+  evidence, demo visual reviews) stay as history and are marked superseded.
+- Production rollout of each slice needs its own release decision.
+
+### Addendum — slice B decisions (2026-12-03)
+
+Owner-approved technical decisions for the schema and consumer slice:
+
+- **B-D1 Deployment invariant.** The `demo_data` key of the deployment
+  business invariants stays for compatibility with recorded attempts and the
+  three key lists. Its query works on both schema sides: it counts legacy demo
+  rows only while `demo_datasets` exists and returns 0 otherwise.
+- **B-D2 Retired filters.** `dataScope` (intervention queue, history, tracking,
+  report) and `dataClass` (product list) are no longer accepted query keys and
+  are rejected with the ordinary `400 VALIDATION_ERROR`. No alias: `ALL` is not
+  silently accepted either.
+- **B-D3 Cursors.** Intervention cursors drop the scope element and move to
+  `CURSOR_VERSION = 2`. A cursor is never reinterpreted. Each process signs
+  cursors with its own random key, so across the slice B release a cursor
+  minted by the previous process fails the signature check first and answers
+  `400 VALIDATION_ERROR` with a `cursor` field error; the signature is never
+  relaxed. Only a version 1 payload signed by the current process would reach
+  the `409 CURSOR_RESTART_REQUIRED` version gate. The queue, history, tracking
+  and report web reads treat both answers alike: the list snapshot is stale and
+  the user restarts from the first page (the report reloads it automatically).
+  Evidence: `server/tests/intervention-cursor-release-boundary.test.ts` (old and
+  new process keys) and the web hook tests.
+- **B-D4 CRM duplicate scope.** `scope.dataClass` is removed from the duplicate
+  candidate response; server, web parser and contract change together.
+- **B-D5 Migration.** `080_demo_data_retirement` locks the affected tables,
+  aborts unless demo roots, `demo_datasets` rows and purge receipts are all
+  zero, recreates `job_cards_sale_fields_check` without the class predicate,
+  drops `customers_duplicate_source_idx` (its unpredicated form equals
+  `customers_organization_id_id_key`) and then drops every demo index, FK,
+  check, column and both demo tables by name. No `CASCADE`, no DML.
+- **B-D6 Development seed names.** `db:seed:dev` display names lose the "Demo"
+  wording; emails, roles and the seed flow stay.
+
+Behavioural consequences, accepted with this addendum:
+
+- Follow-ups and cancelled-visit replacements no longer carry a class.
+  Delivery and sale product/customer eligibility keep every rule except the
+  class one; the class-only `SALE_REFERENCE_NOT_ELIGIBLE` branches go away.
+- People deletion loses the `DEMO_USER` blocker and stops writing `dataClass`
+  into new `USER_DELETED` audit values. Existing audit rows are unchanged.
+- Data Management counts and CRM duplicate scans cover all rows; this equals
+  the previous BUSINESS-only result because the migration proves zero demo rows.
+- This addendum supersedes: the class inheritance in JOB-009
+  ("a DEMO visit's replacement stays DEMO"), the delivery product eligibility
+  data-class boundary, and the `ALL`/`BUSINESS`/`DEMO` selection in JOB-018.
+- `HEALTH_SCHEMA_VERSION` moves to `080_demo_data_retirement`. The migration is
+  forward-only: a release older than slice B cannot run after it.

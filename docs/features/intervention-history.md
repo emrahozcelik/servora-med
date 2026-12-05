@@ -68,7 +68,13 @@ RELEASED updates the same offer ID and its physical closure.
 GET /api/job-cards/interventions/history is authenticated. ADMIN and MANAGER
 can read their organization. STAFF receives 403. Requests accept filter ALL,
 ASSIGNMENT_OFFER or CHANGE_REQUEST, limit 1–100 (default 25), cursor, and paired
-fromDate/toDate in YYYY-MM-DD, and JOB-018 `dataScope=ALL|BUSINESS|DEMO` (default `ALL`).
+fromDate/toDate in YYYY-MM-DD. The retired JOB-018 `dataScope` key is rejected
+with `400 VALIDATION_ERROR`; the read covers one data universe
+(`DECISIONS.md` DATA-001 B-D2). Cursors are version 2. A cursor minted before
+the slice B release fails the per-process signature check and returns `400
+VALIDATION_ERROR` with a `cursor` field error; a version 1 payload signed by the
+current process would return `409 CURSOR_RESTART_REQUIRED`. Clients restart from
+the first page on either answer (`DECISIONS.md` DATA-001 B-D3).
 The selected local dates are inclusive, with a
 seven-day default through today and a 31-day maximum. Explicit dates are
 bounded to 0001-01-02 through 9999-12-30 so the UTC bounds keep four-digit years. The UTC interval starts
@@ -78,7 +84,7 @@ use the first representable instant, and entirely skipped dates have no
 instants. A continuation across midnight retains its signed range.
 
 The response exposes evaluatedAt, range (fromDate, toDate, timeZone, startAt,
-endExclusiveAt), filter, dataScope, totalEpisodes, items and nextCursor. Common fields are
+endExclusiveAt), filter, totalEpisodes, items and nextCursor. Common fields are
 sourceKind, sourceId, jobCardId, jobType, eventAt, sourceCaseAt, physicalClosedAt,
 outcomeCode, closedByUserId and managerResolution. Offer fields are openedAt,
 openedReason, acceptanceDueAt, persistedState, expirySource, urgentReason,
@@ -104,7 +110,7 @@ The count and page use the same filtered cohort before the page limit, with
 a single PostgreSQL snapshot per response. The keyset order is event_at DESC,
 source kind (offers first) ASC, source UUID ASC. PostgreSQL event precision is
 preserved in the signed sort tuple. The 15-minute cursor binds the authenticated
-organization, normalized filter, data scope, dates, timezone, UTC bounds and evaluatedAt.
-Timestamp, scope or signature errors follow documented cursor restart rules.
+organization, normalized filter, dates, timezone, UTC bounds and evaluatedAt.
+Timestamp, version or signature errors follow documented cursor restart rules.
 Every page gets a new database snapshot, so writes may legitimately change
 membership. Responses are private and no-store.
