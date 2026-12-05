@@ -4558,6 +4558,11 @@ The product formerly called Servora-Med is named **OPNEX**.
 - Date: 2026-12-03. Owner decision. Research and dependency inventory:
   [`docs/backlog/2026-12-03-demo-retire/`](docs/backlog/2026-12-03-demo-retire/README.md)
   (drafted in #591, reconciled and shipped with slice A).
+- Status (2026-12-05): slice A merged in #598 and slice B in #606
+  (resulting main `8d7392c`, CI and exact-SHA release package verified); closed in
+  [`closeout.md`](docs/backlog/2026-12-03-demo-retire/closeout.md). Production HOLD.
+  Open release prerequisite: replace the root-installed `deployment-db-guard.mjs`
+  with the slice B guard and re-seal the host profile (`dbGuardModuleSha256`).
 - Supersedes, once each slice lands: the D0–D4 managed demo dataset lifecycle
   (R1 #196, R2A/B #197/#198, D1 #211, D2 #220, D4 #226), the development demo
   CLI (#467) and, in slice B, the `DEMO` data scope of JOB-018.
