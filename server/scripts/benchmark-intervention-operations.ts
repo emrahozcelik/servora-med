@@ -29,17 +29,13 @@ try {
 const clock = new Date('2026-12-02T12:00:00Z');
 const plans: Record<string, unknown> = {};
 
-async function fixture(pool: Pool, jobs: number, mixed: boolean) {
+async function fixture(pool: Pool, jobs: number) {
   const organizationId = await insertProofOrg(pool, 'Synthetic JOB-018 benchmark');
   await pool.query("UPDATE organizations SET timezone = 'UTC' WHERE id = $1", [organizationId]);
   const managerId = await insertProofUser(pool, organizationId, 'MANAGER');
   const staffId = await insertProofUser(pool, organizationId, 'STAFF');
   const manager = { organizationId, id: managerId, role: 'MANAGER' as const };
-  const dataset = mixed ? (await pool.query<{ id: string }>(
-    "INSERT INTO demo_datasets (organization_id, dataset_key, seed_version, created_by) VALUES ($1,'profile','v1',$2) RETURNING id",
-    [organizationId, managerId],
-  )).rows[0]!.id : null;
-  await seedInterventionOperationsProfile(pool, { organizationId, manager, staffId }, jobs, dataset);
+  await seedInterventionOperationsProfile(pool, { organizationId, manager, staffId }, jobs);
   await pool.query('ANALYZE job_cards, job_card_assignment_offers, job_card_activity_logs, job_card_change_requests');
   return manager;
 }
@@ -99,10 +95,10 @@ await withIntentSchema(database.raw, async pool => {
   }
 
   async function pages(
-    actor: Awaited<ReturnType<typeof fixture>>, label: string, days: number, dataScope: string, metric = 'REASONS',
+    actor: Awaited<ReturnType<typeof fixture>>, label: string, days: number, metric = 'REASONS',
   ) {
     const first = await measure(actor, label + ' first', {
-      fromDate: days === 31 ? '2026-11-02' : '2026-11-26', toDate: '2026-12-02', metric, dataScope,
+      fromDate: days === 31 ? '2026-11-02' : '2026-11-26', toDate: '2026-12-02', metric,
     });
     assert.ok(first.detail?.nextCursor);
     const next = await measure(actor, label + ' next', { cursor: first.detail.nextCursor });
@@ -112,23 +108,27 @@ await withIntentSchema(database.raw, async pool => {
     return first;
   }
 
+  // One data universe (DATA-001 slice B). The former mixed tenant's ALL jobs (old
+  // ALL = BUSINESS + DEMO) and its detail case totals (006/C table) are unchanged.
+  const formerMixedTotals: Record<number, Record<number, { jobs: number; cases: number }>> = {
+    3100: { 7: { jobs: 700, cases: 770 }, 31: { jobs: 3100, cases: 3410 } },
+    12400: { 7: { jobs: 2800, cases: 3080 }, 31: { jobs: 12400, cases: 13640 } },
+  };
+
   for (const jobs of [310, 3100]) {
-    const actor = await fixture(pool, jobs, false);
-    const first = await pages(actor, '006A fixture ' + jobs + ' 31d ALL', 31, 'ALL');
+    const actor = await fixture(pool, jobs);
+    const first = await pages(actor, '006A fixture ' + jobs + ' 31d', 31);
     assert.equal(first.summary.reasons.totalJobs, jobs);
   }
   for (const jobs of [3100, 12400]) {
-    const actor = await fixture(pool, jobs, true);
+    const actor = await fixture(pool, jobs);
     for (const days of [7, 31]) {
-      const totals = [];
-      for (const scope of ['ALL', 'BUSINESS', 'DEMO']) {
-        const page = await pages(actor, 'mixed ' + jobs + ' ' + days + 'd ' + scope, days, scope);
-        totals.push(page.summary.reasons.totalJobs);
-      }
-      const [all, business, demo] = totals;
-      assert.equal(all, business + demo);
+      const page = await pages(actor, 'mixed ' + jobs + ' ' + days + 'd', days);
+      const expected = formerMixedTotals[jobs]![days];
+      assert.equal(page.summary.reasons.totalJobs, expected.jobs);
+      assert.equal(page.detail?.total, expected.cases);
     }
-    if (jobs === 12400) await pages(actor, 'mixed 12400 31d ALL REPEAT', 31, 'ALL', 'REPEAT');
+    if (jobs === 12400) await pages(actor, 'mixed 12400 31d REPEAT', 31, 'REPEAT');
   }
 });
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { cursorRejected } from '../jobs/cursor-rejected';
 import { ApiError } from '../services/api';
 import {
   getInterventionReport,
@@ -14,10 +15,6 @@ type ReportState = {
 };
 
 const initial: ReportState = { page: null, pending: 'first', error: null, restart: false };
-
-function cursorRestart(error: unknown) {
-  return error instanceof ApiError && error.status === 409 && error.code === 'CURSOR_RESTART_REQUIRED';
-}
 
 export function useInterventionReport(selection: InterventionReportSelection) {
   const [result, setResult] = useState<{ selection: InterventionReportSelection; state: ReportState } | null>(null);
@@ -44,7 +41,7 @@ export function useInterventionReport(selection: InterventionReportSelection) {
       try {
         page = await getInterventionReport(currentSelection, cursor, signal);
       } catch (error) {
-        if (!cursor || signal.aborted || !cursorRestart(error)) throw error;
+        if (!cursor || signal.aborted || !cursorRejected(error)) throw error;
         restart = true;
         previous = null;
         setState({ ...initial, restart });

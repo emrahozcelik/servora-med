@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { interventionReportFixture, reportJobId, updatedClock } from '../scripts/fixtures/intervention-operations-report.mjs';
@@ -17,9 +17,14 @@ vi.mock('../src/reports/intervention-report-api', async importOriginal => ({
 }));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const selection = { dataScope: 'BUSINESS', fromDate: '2026-11-26', toDate: '2026-12-02', metric: 'REPEAT' } as const;
+const selection = { fromDate: '2026-11-26', toDate: '2026-12-02', metric: 'REPEAT' } as const;
 const getReport = vi.mocked(getInterventionReport);
 const page = (step: string) => parseInterventionReport(interventionReportFixture({ ...selection, metric: 'REPEAT', step }), selection);
+
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-location>{`${location.pathname}${location.search}${location.hash}`}</output>;
+}
 
 describe('JOB-018 report', () => {
   let host: HTMLDivElement;
@@ -37,10 +42,10 @@ describe('JOB-018 report', () => {
     host.remove();
   });
 
-  async function open(search = 'dataScope=BUSINESS&fromDate=2026-11-26&toDate=2026-12-02&metric=REPEAT') {
+  async function open(search = 'fromDate=2026-11-26&toDate=2026-12-02&metric=REPEAT') {
     await act(async () => root.render(<MemoryRouter initialEntries={[
       `/reports/interventions?${search}`,
-    ]}><InterventionOperationsReport /></MemoryRouter>));
+    ]}><InterventionOperationsReport /><LocationProbe /></MemoryRouter>));
   }
 
   async function more() {
@@ -71,8 +76,8 @@ describe('JOB-018 report', () => {
     getReport.mockResolvedValueOnce(page('first'))
       .mockRejectedValueOnce(new ApiError(409, 'CURSOR_RESTART_REQUIRED', 'Rapor güncel değil.'))
       .mockReturnValueOnce(fresh);
-    await open('dataScope=BUSINESS&metric=REPEAT');
-    expect(getReport).toHaveBeenNthCalledWith(1, { dataScope: 'BUSINESS', metric: 'REPEAT' }, null, expect.any(AbortSignal));
+    await open('metric=REPEAT');
+    expect(getReport).toHaveBeenNthCalledWith(1, { metric: 'REPEAT' }, null, expect.any(AbortSignal));
     expect(host.querySelector(`a[href="/jobs/${reportJobId(1)}"]`)).not.toBeNull();
     expect(host.textContent).toContain('Canlı durum');
     await more();
@@ -87,6 +92,45 @@ describe('JOB-018 report', () => {
     expect(host.querySelector(`a[href="/jobs/${reportJobId(3)}"]`)).not.toBeNull();
     expect(host.textContent).toContain('3 kaydın 1 tanesi gösteriliyor.');
   });
+
+  it('treats a previous-process cursor 400 exactly like the 409 restart', async () => {
+    let resolve!: (next: ReturnType<typeof page>) => void;
+    const fresh = new Promise<ReturnType<typeof page>>(complete => { resolve = complete; });
+    getReport.mockResolvedValueOnce(page('first'))
+      .mockRejectedValueOnce(new ApiError(400, 'VALIDATION_ERROR', 'cursor geçersizdir.', false, {
+        fieldErrors: { cursor: 'cursor geçersizdir.' },
+      }))
+      .mockReturnValueOnce(fresh);
+    await open('metric=REPEAT');
+    expect(getReport).toHaveBeenNthCalledWith(1, { metric: 'REPEAT' }, null, expect.any(AbortSignal));
+    await more();
+    expect(getReport).toHaveBeenNthCalledWith(2, selection, 'repeat-cursor', expect.any(AbortSignal));
+    expect(host.querySelector('.intervention-report-detail-list')).toBeNull();
+    expect(host.querySelector('.intervention-report-period')).toBeNull();
+    expect(host.textContent).not.toContain('Canlı durum');
+    expect(host.textContent).toContain('İlk sayfa yeniden yükleniyor');
+    expect(getReport).toHaveBeenNthCalledWith(3, selection, null, expect.any(AbortSignal));
+    await act(async () => resolve(page('fresh')));
+    expect(host.querySelector(`a[href="/jobs/${reportJobId(1)}"]`)).toBeNull();
+    expect(host.querySelector(`a[href="/jobs/${reportJobId(3)}"]`)).not.toBeNull();
+    expect(host.textContent).toContain('3 kaydın 1 tanesi gösteriliyor.');
+  });
+
+  it('keeps the report and offers a retry for a non-cursor 400 on continuation', async () => {
+    getReport.mockResolvedValueOnce(page('first'))
+      .mockRejectedValueOnce(new ApiError(400, 'VALIDATION_ERROR', 'limit geçersizdir.', false, {
+        fieldErrors: { limit: 'limit geçersizdir.' },
+      }));
+    await open('metric=REPEAT');
+    await more();
+    expect(getReport).toHaveBeenCalledTimes(2);
+    expect(host.querySelector(`a[href="/jobs/${reportJobId(1)}"]`)).not.toBeNull();
+    expect(host.textContent).toContain('Sonraki sayfa yüklenemedi. Yeniden deneyin.');
+    expect(host.textContent).not.toContain('İlk sayfa yeniden yükleniyor');
+    const retry = [...host.querySelectorAll('button')].find(element => element.textContent === 'Tekrar dene');
+    expect(retry).toBeDefined();
+  });
+
   async function refresh() {
     const button = [...host.querySelectorAll('button')].find(element => element.textContent === 'Raporu yenile');
     expect(button).toBeDefined();
@@ -131,8 +175,8 @@ describe('JOB-018 report', () => {
     'fromDate=2026-12-02&toDate=2026-11-26',
   ])('reports the default-range fallback for %s', async dateQuery => {
     getReport.mockResolvedValueOnce(page('first'));
-    await open(`dataScope=BUSINESS&metric=REPEAT&${dateQuery}`);
-    expect(getReport).toHaveBeenCalledWith({ dataScope: 'BUSINESS', metric: 'REPEAT' }, null, expect.any(AbortSignal));
+    await open(`metric=REPEAT&${dateQuery}`);
+    expect(getReport).toHaveBeenCalledWith({ metric: 'REPEAT' }, null, expect.any(AbortSignal));
     expect(host.querySelector('[role="alert"]')?.textContent).toContain(INTERVENTION_INVALID_RANGE_NOTICE);
     expect(host.querySelector('.report-preset-button[aria-pressed="true"]')?.textContent).toBe('Son 7 gün');
   });
@@ -143,11 +187,20 @@ describe('JOB-018 report', () => {
     '&fromDate=2026-11-02&toDate=2026-12-02',
   ])('keeps an ordinary default or valid date link free of the warning (%s)', async dates => {
     getReport.mockResolvedValueOnce(page('first'));
-    await open(`dataScope=BUSINESS&metric=REPEAT${dates}`);
+    await open(`metric=REPEAT${dates}`);
     expect(host.textContent).not.toContain(INTERVENTION_INVALID_RANGE_NOTICE);
     expect(host.querySelector('.report-nav [aria-current="page"]')?.getAttribute('href')).toBe(
-      `/reports/interventions?dataScope=BUSINESS&metric=REPEAT${dates}`,
+      `/reports/interventions?metric=REPEAT${dates}`,
     );
+  });
+
+  it('renders no data-scope control and drops a retired data-scope link without sending it', async () => {
+    getReport.mockResolvedValue(page('first'));
+    await open('dataScope=DEMO&metric=REPEAT');
+    expect(getReport).toHaveBeenCalledWith({ metric: 'REPEAT' }, null, expect.any(AbortSignal));
+    expect(host.querySelector('[data-location]')?.textContent).toBe('/reports/interventions?metric=REPEAT');
+    expect(host.querySelectorAll('select')).toHaveLength(1);
+    expect([...host.querySelectorAll('label')].some(label => label.textContent?.includes('Veri kapsamı'))).toBe(false);
   });
 
 });

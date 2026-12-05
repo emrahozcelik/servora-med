@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 
-import { InterventionDataScopeField } from '../jobs/InterventionDataScopeField';
+import { useInterventionUrlCleanup } from '../jobs/useInterventionUrlCleanup';
 import {
   INTERVENTION_INVALID_RANGE_NOTICE, interventionCalendarInstant, interventionFilterHref, interventionFilterParams,
-  interventionRangeError, interventionReturnTarget, readInterventionDataScope, readInterventionDateSelection,
+  interventionRangeError, interventionReturnTarget, readInterventionDateSelection,
   syncInterventionReturn,
 } from '../jobs/intervention-filters';
 import { paths } from '../paths';
@@ -34,13 +34,13 @@ function readSelection(search: string) {
   const { range, invalid } = readInterventionDateSelection(query);
   const selection: InterventionReportSelection = {
     ...range,
-    dataScope: readInterventionDataScope(query),
     metric: metrics.length === 1 ? INTERVENTION_METRICS.find(metric => metric === metrics[0]) ?? null : null,
   };
   return { selection, invalidRange: invalid };
 }
 
 export function InterventionOperationsReport() {
+  useInterventionUrlCleanup();
   const location = useLocation();
   const navigate = useNavigate();
   const { selection, invalidRange } = useMemo(() => readSelection(location.search), [location.search]);
@@ -56,7 +56,7 @@ export function InterventionOperationsReport() {
   const reportContext = { ...location, search: reportSearch ? `?${reportSearch}` : '' };
   const returnState = buildContextState({ ...reportContext, hash: `#${DETAILS_ID}` },
     interventionReturnTarget(location.state, paths.interventions));
-  const centerPath = interventionFilterHref(paths.interventions, interventionFilterParams(selection.dataScope, {
+  const centerPath = interventionFilterHref(paths.interventions, interventionFilterParams({
     fromDate: from, toDate: to,
   }));
 
@@ -80,7 +80,7 @@ export function InterventionOperationsReport() {
     if (search === location.search.slice(1)) return;
     navigate({ search, hash: location.hash }, {
       preventScrollReset: true,
-      state: syncInterventionReturn(location.state, paths.interventions, filters.dataScope, filters),
+      state: syncInterventionReturn(location.state, paths.interventions, filters),
     });
   }
 
@@ -125,8 +125,6 @@ export function InterventionOperationsReport() {
           {INTERVENTION_INVALID_RANGE_NOTICE}
         </p>}
         <div className="intervention-report-tools">
-          <InterventionDataScopeField value={selection.dataScope}
-            onChange={dataScope => updateSelection({ ...selection, dataScope })} />
           <label className="intervention-report-cohort">
             <span>Ayrıntı listesi</span>
             <select value={selection.metric ?? ''} onChange={event => updateSelection({

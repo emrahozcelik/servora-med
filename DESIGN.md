@@ -257,6 +257,395 @@ The current customer detail has no activate/deactivate decision; its
 responsible staff member changes through the general information form. Do not
 design from an assumed customer status decision.
 
+## Pattern catalog
+
+Accepted in [UI-009](DECISIONS.md#ui-009-opnex-ui-pattern-catalog) by the product
+owner on 2026-12-05, based on the owner-approved structure in
+[UI-STANDARD-001 / S1](docs/backlog/2026-12-03-opnex-ui-pattern-catalog.md).
+The rules in this section apply to new and changed UI; existing accepted
+sections and feature contracts remain binding alongside them. The catalog is the single
+location for cross-screen pattern selection; the sections it references still
+own their detailed tokens, interaction and shell contracts.
+
+[Wave 1 schematic visual references](docs/ui/pattern-catalog/wave-1/README.md)
+illustrate the five cards for review; they are not normative measurements,
+rendered application evidence, or a substitute for the owning contracts.
+
+### Catalog use, readiness and evidence
+
+- Compose by screen type (UI-007): choose a pattern for each applicable region,
+  not a universal page template. Reuse a compatible owned component or CSS
+  contract; do not create a new component to satisfy a card. If no card exists
+  yet, follow the applicable existing accepted contract. If neither covers a
+  needed new pattern/variation, propose it and get owner approval before
+  implementing the affected design; independently authorized work can continue.
+- **Status and readiness are separate.** An accepted card specifies design
+  intent, not proof that a component/guard is ready. Existing accepted
+  implementations and feature-specific variations stay in place until an
+  individually authorized migration or supersession. Candidate adapters
+  become required only after their tests, deterministic fixture entry,
+  relevant real AppShell consumer evidence and owner readiness approval.
+  Record observed drift as AUDIT, not as an automatically approved exception
+  or an instruction to redesign. No new React Button abstraction, generic
+  form/filter/workflow engine, UI framework or dependency.
+- **Evidence.** UI-001, [UI-003 rendered evidence](docs/ui/visual-review-workflow.md)
+  and stricter [Connected Workflows gates](docs/features/connected-workflows-ui-acceptance.md)
+  always apply. For local screen-only changes use UI-003's applicable
+  baseline/affected cases (including text/reflow and interaction); for
+  structural layout, shared UI and navigation/shell changes use the seven
+  modes (320 × 800, 390 × 844, 768 × 1024, 1440 × 900 CSS px, 200% text,
+  calibrated 400% reflow equivalent and reduced motion) on relevant actual
+  consumers and representative component variants. A stricter feature
+  role/state/evidence gate wins. Test real touch/keyboard, accessible names,
+  focus, target/occlusion, long Turkish text, reflow and relevant
+  loading/empty/error/stale/disabled states. A fixture is supplementary,
+  not actual AppShell or assistive-technology/device acceptance.
+- **Protection, not blanket retrofit.** S3 inventories actual route × role ×
+  module and pattern uses. S4 adds approved deterministic pattern fixtures
+  under `web/scripts/` (real providers/tokens/CSS, synthetic data, no production
+  route or dependency), measurable guards and a scoped ratchet; S5 separately
+  hardens or adds owned components, one approved primitive per slice; S6
+  migrates authorized consumers incrementally. The S4 ratchet may block new
+  parallel implementations but cannot require a not-ready S5 component.
+  Activate readiness-dependent guards with the implementing slice. The
+  [reviewed P-05/enforcement input](docs/backlog/2026-12-03-ui-standard-001.md)
+  §6.1, §6.3 and §8 specifies E0-L/E0-F, red/green proof, selector/use-site
+  ratchet scope and staging; it is implementation planning, not a second
+  design authority. Do not use path-wide allowlists for monolithic styles.css
+  or blanket-ban legitimate table/calendar scrolling; include equivalent
+  logical overflow/shorthand forms only where reliably attributable to
+  the owned control pattern. No automatic CI integration or new fixture
+  is authorized by this document.
+- **Closure and exceptions.** Every accepted owner correction is recorded as
+  existing-rule compliance, a proposed general rule or a feature-local
+  exception. The implementing contributor cites source, owning contract and
+  evidence; an independent reviewer verifies; the owner approves a new
+  general rule or scoped exception (surface, reason, compensating behavior,
+  evidence and decision link). Link a pending generalization/HOLD separately
+  if needed; it cannot be applied elsewhere before approval. Do not record
+  unverified legacy behavior as approved. Report the four PR fields:
+  rule/scope + pattern IDs, component/exception, exact-source evidence,
+  NOT_RUN/unresolved checks. Reading claims, a checklist and a green CI alone
+  are not visual acceptance. No exception may waive accessibility, domain
+  authorization, data safety or existing stricter gates.
+- **Signature patterns.** An owner-designated signature retains its accepted
+  form, semantics and placement. Codification does not redesign it; changes
+  and extension to other workflow types need a named owner decision.
+
+The first five cards below are Wave 1 (P-05 → P-01 → P-02 → P-03; P-14
+codified alongside them). P-04, P-06–P-13 remain planned families in S1;
+they are not accepted new patterns by implication. Each card has a purpose,
+anatomy, owned implementation/readiness, interaction/content, reference,
+evidence and exception boundary. Status labels distinguish existing
+accepted rules from the generalizations this catalog adds; acceptance does
+not make an unbuilt adapter or guard ready.
+
+### P-05 — View selection and control strips
+
+**Status/intent.** Accepted general pattern (UI-009) from reviewed UI-STANDARD-001
+D01–D10 and US-03–05, with existing UI-005, UI-007,
+[Segmented controls](#segmented-controls) and
+[Filter Bars, Search & Pagination](#filter-bars-search--pagination) retained.
+Select one of peer views, routes, filters or presentation choices. Choose
+semantics first, geometry second; not a place for business commands (P-01)
+or arbitrarily long option sets.
+
+| Intent | Semantic contract | Existing or candidate owner |
+| --- | --- | --- |
+| Switch actual peer content panels | Named tablist/tab/tabpanel; stable relationships, selected state, roving focus; horizontal Left/Right/Home/End; Enter/Space for manual activation; Up/Down for page scroll unless vertical orientation | SettingsTabs panel branch is a candidate; correct API/keyboard/naming before general adoption. No nested interactive links. |
+| Navigate canonical destinations / view membership | Named nav with real links and appropriate aria-current; normal link behavior incl. modifier-click, history | JobWorkspace and ReportNavigation references; separate owned navigation adapter is a candidate. No fake tabpanel. |
+| Quick filter of the same result set | Named pressed-button group, or radio group for a genuinely single-choice field; exposed selected state | Existing Center group; candidate owned filter adapter. Not a tab solely because of its appearance. |
+| Small exclusive mode or period | Named, accessible single-choice semantics, visible label; responsive vertical alternative where needed | IconSegmented. Custom-period action may be distinct; audit ReportDateRangeForm's mixed preset/custom state before changing it. |
+| Larger option set / field / advanced filters | Labelled native select or owned combobox, form validation and draft/apply as appropriate | FormControl / ServoraSelect / WheelDateTimeField / FilterSheet. No endless control strip. |
+| Suggested schedule time or slots | Named selection/button group, valid availability/disabled state and day grouping | ScheduleQuickControls / AvailableSlotsNotice; preserve grouping and domain constraints; consolidation is AUDIT. |
+
+**Anatomy and behavior.** Eligible compact peer controls use a single
+localized horizontally scrolling row; keep the primary search accessible and
+dense multi-field filters in the existing FilterSheet. Desktop prefers one
+row if usable width permits; deliberate wrap/stack/alternate owned selection
+is allowed for readable long labels, 200% text, reflow and accepted
+feature-specific contracts. Tabs, nav and filters remain page composition
+below PageHeader (P-03). A strip is non-sticky by default; a sticky
+operational need requires a measured, owner-approved exception. Do not
+create document-level horizontal task scrolling or tiny targets. Selection,
+focus and manual scroll are separate: on initial selection, explicit
+activation, keyboard focus or validated return reveal a hidden target by
+the minimum necessary distance including indicator/focus clearance; do not
+scroll an already visible target. Passive layout/content changes update
+measurement independently; preserve manual scroll, do not snap back or move
+DOM focus on passive resize/background selection. Reveal a genuinely focused
+or explicitly restored target only when needed. Show an unobtrusive cue
+at each edge that hides choices, no cue when all fit; cues cannot intercept
+hit targets, hide names or rely on color alone. Do not infer RTL support.
+
+**Content/state.** Short Turkish task labels; optional authorized count when
+meaningful, e.g. `Tümü · 12` with intelligible accessible name `Tümü, 12 kayıt`
+(verify label-in-name and AT behavior). An authorized real zero-count filter
+is selectable and shows empty state; loading/error/unknown is not zero,
+disabled/ineligible is not empty, and denied options/counts are not exposed.
+View membership is not an applied filter; preserve its own reset semantics.
+Canonical applied state and return context follow P-03. Do not invent counts,
+change domain selection/order or leak another scope.
+
+**Owned/readiness.** [HorizontalControlStrip](web/src/ui/HorizontalControlStrip.tsx)
+is the existing #589 candidate layout foundation, **not yet the mandatory
+general adapter**. Geometry/reveal/edge state belongs to the shared owner;
+semantic adapter owns ARIA/keyboard; consumer owns domain/query/route state.
+The current right-edge-only indicator, observer-triggered reveal, focused
+selection transfer, missing aria-current selector and SettingsTabs dual
+API require scoped S5 hardening and proof. Existing UI-005 quick-view
+centering and current feature-specific strips stay intact until separate
+parity approval. ReportNavigation in PageHeader.actions is observed
+composition drift, not an approved exception; review in S3/S5/S6 before
+any move. No blanket default flip, no migration solely from this card.
+
+**Reference / guards.** [RESCUE-006/B accepted follow-up evidence](docs/evidence/rescue-006b-followup/README.md),
+UI-005 JobWorkspace and [Intervention Center tests](web/tests/intervention-center.test.tsx).
+Existing [jobs geometry](web/scripts/jobs-control-surface-geometry.mjs)
+and [006/B acceptance](web/scripts/rescue-006b-operations-acceptance.mjs)
+retain their coverage. S4/S5 fixture/guard candidates: zero/one/both edges,
+start/middle/end, long labels/count changes, container resize/mount/unmount,
+grouped slots, keyboard/touch, selected/focused reveal and manual scroll
+without snap-back, panel/navigation/filter integration. Replace any
+implementation-coupled pseudo/class assertions only with equivalent or
+stronger observable behavior in the same scoped change. E0-L additionally
+protects #589 compactness (P-03); E0-F keeps full acceptance. Neither new
+guard nor component readiness is claimed here. Exceptions use the catalog
+closure rule and retain existing UI-005/feature scope.
+
+### P-01 — Action groups and command placement
+
+**Status/intent.** Existing UI-007 action-oriented principle and [Button](#button)
+CSS contract; accepted default composition (UI-009) for new/changed command groups.
+A responsibility region has at most one primary action; separate independent
+regions may each have their own. Put a command next to the fact or record it
+affects; a link that only navigates is not a primary mutation. A command
+that is not allowed by the backend is not offered.
+
+| Region | Default anatomy / priority |
+| --- | --- |
+| Page header | Related short page action, not record mutations from other sections. Keep the valid return and short secondary page action on a compact row where readable (P-03); use one primary per region. Respect the single-create owner. |
+| Responsibility / detail section | State and required consequence/context, then the nearby primary command; subordinate related actions follow in the same region. On compact screens prefer the meaningful command near the initial task. Do not pull a JobCard command above its signature strip (P-14). |
+| Record row / card | One obvious canonical entry plus only genuinely useful permitted row-local commands. Keep the frequently used action discoverable; OPNEX has no owned overflow/menu component yet (no menu adapter in `web/src/ui/`), so keep permitted row-local commands visible; an accessible named overflow menu is an S5 candidate only after S3 evidence and owner approval, never a feature-local menu. Do not hide the sole operational action or make the whole card an interactive wrapper around buttons/links. |
+| Search / toolbar | Search/selection belongs to P-05 and the filter contract; related operations are a separate named group. Do not mix unrelated record mutations with list filters. |
+| Form / decision footer | One submit and a distinct cancel/return when applicable. For new short horizontal LTR footers prefer secondary/cancel then primary at inline end (e.g. `Vazgeç`, `Değişiklikleri kaydet`); for narrow/long-label or enlarged-text layouts wrap/stack in logical DOM and focus order. Existing stacked footers remain accepted; no CSS visual reordering that breaks keyboard order. |
+
+**Owned implementation.** Reuse current primary, secondary, destructive and
+ghost CSS variants, content width and explicit btn-full/stacked exceptions;
+shared surface/tokens and appropriate existing link/confirmation/feedback
+components. No generic React Button wrapper. A shared layout primitive is
+a candidate only if existing CSS/contracts cannot express the group, after
+S3 evidence and separate owner approval (one tested component per slice).
+Do not add a parallel feature-local `*-actions`/footer system to avoid a
+compatible owned pattern. No fixed global button count or forced menu:
+one primary per group, keep task-critical actions visible, justify
+additional visible secondary commands by actual task and width.
+
+**Behavior/content.** Name concrete actions in Turkish (`Görüşme sonucunu kaydet`,
+`Kontrole gönder`, `Vazgeç`), not vague `Tamam` for a consequential
+command; short visible labels by default. Icon-only needs an accepted
+meaning and accessible name (existing search/filter and DrawerCloseButton
+exceptions remain). Destructive variants and confirmation follow Decision
+forms; do not use red as generic priority or make an irreversible operation
+the default selection. Pending/disabled/unknown outcome must follow the
+owning workflow and P-02; no duplicate write, phantom success, or invisible
+keyboard focus. Preserve existing targets, visible focus, 200% text and
+safe wrapping; full width is not the meaning of primary.
+
+**Reference / guards / exceptions.** UI-007, [button contract](web/tests/ui-button-contract.test.ts),
+[inline form action spacing](web/tests/inline-form-action-spacing.test.ts),
+[single create tests](web/tests/page-create-action.test.tsx), [RESCUE-005/B](docs/evidence/rescue-005b-intervention-center/README.md)
+and [ENG-A1](docs/evidence/eng-a1-meeting-drawer/README.md). Proposed S4
+fixture: header, section, row, toolbar, footer, short/long Turkish labels,
+enabled/pending/error, keyboard/focus and safe width/stacking; guard existing
+CSS and actual geometry without brittle global button counts. No immediate
+conversion of the existing action-group selectors; record domain-specific
+groups and approved stacked/confirmation variants in S3 and maintain their
+required evidence.
+
+### P-02 — Form anatomy and decision surfaces
+
+**Status/intent.** Codifies existing [Decision forms](#decision-forms),
+[FormControl](#formcontrol), [Date and time input](#date-and-time-input-mobile-wheel),
+UI-007 and feature safety; adds the accepted (UI-009) reusable anatomy for new/changed
+create/edit forms. Pick a surface by decision complexity, not aesthetics.
+Do not move an accepted page or dialog to a drawer merely to use this pattern.
+
+**Anatomy.** A dedicated page or owned form drawer has: identity/title
+and useful compact record context; meaningful field sections in domain
+order; decision selection before its conditional inputs when applicable;
+only relevant selected fields and field-level hints/validation; a consequence
+preview for material multi-option/conditional/irreversible decisions
+(`İşlem sonucu`, changes and non-effects); one P-01 footer with the concrete
+submit and `Vazgeç` where appropriate; settled feedback/receipt with
+valid next action. Simple CRUD need not fabricate a preview, and existing
+workflow-specific order prevails. Mobile is a single-column reachable form
+with required context/action retained and no nested horizontal task scroll;
+desktop uses a readable form width and justified related-field columns
+without changing logical reading/focus order. Prefer safe vertical scroll
+over squeezing fields or hiding required business facts behind disclosure.
+
+**Surface choice / owner.** Direct command for a simple action;
+CompactConfirmationAction for short input-free confirmation; ReasonDialog
+for one reason; ConfirmationAction for one consequence/irreversible
+confirmation; ResponsiveFormDrawer for alternatives, conditional fields
+or broad consequence review; existing dedicated page/JobWorkflowDialog
+remains its owner. ResponsiveFormDrawer owns dialog/header/body/dismiss
+and focus containment/restore; the child form owns submit/cancel (no
+second drawer footer). FilterSheet/ResponsiveDrawer owns draft filter
+apply/clear, not create/edit writes. WheelDateTimeField preserves the
+native committed value contract and its own wheel sheet. Native select for
+short static options, ServoraSelect for async/searchable datasets. Use
+FormControl and shared DrawerCloseButton for the form modal header; do not
+invent a new overlay, duplicate labels or second validation engine.
+
+**Behavior/content.** Real labels (not placeholder-only), required indicators
+and native/appropriate semantics, stable ids, associated hints/errors and
+clear Turkish reasons; validation guides first invalid field/focus and
+uses a meaningful form-level message for non-field errors, without
+duplicated announcements. Only backend-eligible choices; destructive
+choice not preselected. A suggestion is not a command, preview is not a
+receipt, and the user's valid input survives recoverable conflict/refresh.
+Do not silently switch choice, auto-retry/retarget or resend an unknown
+write outcome. Distinguish pending, definitive error, conflict, unknown
+outcome, confirmed success with stale read and access loss after commit;
+lock duplicate submits/dismiss where the owning form contract requires,
+restore focus safely, preserve role and server validation. Never simulate
+success or merge distinct workflow stages (e.g. meeting result is not
+follow-up creation). See the owning [Decision forms](#decision-forms)
+for detailed safety and the existing wheel/overlay/feedback contracts.
+
+**Reference / guards / exceptions.** [Manager recovery form evidence](docs/evidence/rescue-003b-manager-recovery-form/README.md),
+[ENG-A1 meeting drawer](docs/evidence/eng-a1-meeting-drawer/README.md),
+[recovery form tests](web/tests/rescue-003b-manager-recovery-form.test.tsx),
+[confirmation](web/tests/confirmation-action.test.tsx) and
+[wheel field](web/tests/wheel-datetime-field.test.tsx) tests. Future
+S4 fixture variants: create/edit, required/optional, invalid field, long
+copy, conditional options, preview, pending/conflict/receipt, dismiss
+and focus return; actual app consumer evidence and domain mutation tests
+remain separate and required. An audit may identify an incompatible
+existing layout or overlay, but never authorize moving it or changing
+business behavior. Do not create a generic schema/form/decision engine.
+
+### P-03 — Page header, return and context
+
+**Status/intent.** Existing UI-004, UI-007, [PageHeader](#pageheader),
+[Return model](#return-model), [Context-return safety](#context-return-safety)
+and [New job control](#new-job-control) remain authoritative; the accepted
+(UI-009) compact composition and canonical-context defaults incorporate US-02/06/07
+and D08/D09. A header identifies where the user is and gives the correct
+return/page-owned action, not a second toolbar or business engine.
+
+**Anatomy.** Desktop: one resolved semantic visible H1; hierarchical breadcrumb
+only for meaningful nested routes, optional distinct valid contextual return,
+purposeful description and page-owned related action in the header. Compact
+shell (<64rem): MobileTopBar owns the visible title, PageHeader retains the
+hidden semantic H1; nested routes have one contextual ReturnLink or valid
+hierarchy fallback; root/list no decorative return. Prefer return and short
+related page link on one visual row when readable (e.g. `‹ İşler` and
+`Müdahale Operasyon Analizi` where the route contract permits); wrap/stack
+safely for long names, 320px, text enlargement and reflow. No duplicated
+visible title, filler eyebrow, extra brand/menu/create or repeated action.
+Tabs/filter/nav are page composition below the header; P-14 follows the
+header in the owning JobCard hierarchy. Preserve one primary create entry
+per viewport **as defined by** New job control: desktop topbar contextual
+registration/fallback, no duplicate desktop PageHeader create; mobile
+global job create and existing distinct page-owned create controls stay
+under that contract. Do not hide required content to hit a compactness target.
+
+**Owned implementation / behavior.** PageHeader and AppShell consume one
+resolved route identity; route registry owns hierarchy and title,
+navigation model owns permissions/destination/home, page owns domain
+data and commands passed into the header. Use existing canonical paths,
+return validation and safe focus/history restoration. Hierarchy is
+deterministic, breadcrumb never means entry history; contextual return is
+ephemeral, validated, internal and access-checked, with hierarchy fallback.
+Never make history.back() the explicit return contract. Shareable applied
+view/list/report filters/date/scope live in the URL only when a named
+journey requires addressability. Local transient drafts, disclosures,
+validated location.state and existing identity/scope-scoped local return
+keys own ephemeral state (record/focus/scroll); do not expose confidential
+text, secrets or write intent, restore stale/unauthorized context, or
+mass-convert local filters. Preserve reset, direct entry, reload, browser
+Back/Forward, and valid explicit return in both directions. Explain a
+recoverable invalid URL fallback where meaningful under the owning route
+contract; a route required to reject stays rejecting.
+
+**Content / first-screen.** Use canonical Turkish route names, specific
+context-return labels and action names; avoid truncating required static
+names or focus/target occlusion. A first-screen guarantee is scoped to a
+named task/record, role/state/fixture and actual shell bounds (UI-005
+and accepted RESCUE fixtures). Do not require every detail/dashboard/form
+to fit or set a universal y coordinate. Compare same fixture and ready
+state, 390 × 844 where applicable; protect accepted #589 first-action
+clearance with an explicitly measured and owner-approved tolerance,
+in addition to visibility and the compact row mechanisms. At 200%/400%
+safe vertical scrolling is allowed.
+
+**Reference / guards / exceptions.** [PageHeader](web/src/ui/PageHeader.tsx),
+[context return](web/src/shell/context-return.ts), [route identity](web/src/shell/route-identity.ts),
+[contextual create](web/src/shell/page-create-action.tsx);
+[header](web/tests/page-header.test.tsx),
+[route](web/tests/route-navigation.test.ts),
+[context-return](web/tests/context-return.test.ts),
+[page create](web/tests/page-create-action.test.tsx) tests,
+[006/B follow-up](docs/evidence/rescue-006b-followup/README.md).
+S4 E0-L proposal protects #589 compactness, visibility, same-row
+return/analysis, two strips and representative authorized context
+round-trip; E0-F retains existing full evidence. Establish repeatable
+baseline/clearance and timing, owner tolerance, separate intentional
+wrap/stack and visible-but-less-compact negative proof before enabling.
+No tolerance or new test is claimed in S2. Existing ReportShell nav in
+PageHeader.actions is observed drift, not approved exception; preserve it
+until comparative render and scoped owner decision. No new route-state
+framework or change to authorized data/workflow.
+
+### P-14 — Operational Workflow Stepper (İş Yaşam Döngüsü Göstergesi)
+
+**Status/intent.** Protected OPNEX signature (S1 decision 7). Codification
+of accepted UI-005 and [Job lifecycle guidance](#job-lifecycle-guidance-detail-first)
+only; no new behavior or lifecycle transition. Show the current operational
+phase and the ordered journey in the JobCard; not a wizard, editable
+progress percentage, navigation tabs or clickable commands. Other
+workflows require their own accepted lifecycle mapping and placement;
+existing WeeklyReportDetail remains a consumer under its own contract.
+
+**Anatomy.** Directly below heading/status and before responsibility and
+notices per UI-005 (2026-11-25). Below 64rem: one-row compact strip of five
+connected markers plus ordinal/current label, e.g. `3 / 5 · Uygulanıyor`,
+native disclosure opens the full vertical stepper. At/above 64rem: horizontal
+five-column stepper where usable width permits; retain the existing
+DESIGN.md compact vertical/reflow fallback, not a forced mobile disclosure
+on desktop. Required context and primary command remain in their accepted
+positions. JobCard phases: `Atandı` → `Kabul edildi` → `Uygulanıyor` →
+`Yönetici kontrolü` → `Tamamlandı`. No copied JobCard order for other record
+types (UI-007).
+
+**Owned implementation / semantics.** [WorkflowSteps](web/src/ui/antd/WorkflowSteps.tsx)
+(`.servora-workflow-steps`) with current domain-owned presentation adapter;
+ordered screen-reader list always available, current `aria-current="step"`,
+complete/current/upcoming/skipped/attention distinct text/icon state,
+decorative markers aria-hidden, never color alone. Attention/revision
+uses Delay Amber with `Dikkat gerekiyor` and its icon, never Critical Red
+or Ant error. Do not invent completion percentages, treat skipped or
+terminal cancellation as completed, let marker selection change state, or
+replace server authorization/transitions with visual steps. Existing
+disclosure keyboard, focus, 44px target guidance, reduced motion and reflow
+remain. Preserve exact phase and state wording from the owning domain.
+
+**Reference / guards / exceptions.** [JobDetail](web/src/JobDetail.tsx)
+and [WeeklyReportDetail](web/src/jobs/WeeklyReportDetail.tsx);
+[job workflow presentation tests](web/tests/job-workflow-presentation.test.ts)
+and [job detail geometry](web/scripts/job-detail-mobile-priority-geometry.mjs)
+already in smoke:responsive. Protect placement, compact row and desktop
+non-collapsed presentation, actual first-screen action and attention/ordered
+list semantics; S4 may add a deterministic reference fixture and missing
+state/AT cases without altering existing behavior. Inspect expanded,
+skipped/attention/terminal cases and the actual consumers under their
+existing acceptance. New use or change to signature form/semantics/placement
+needs explicit owner decision, comparative evidence and unchanged domain
+authority; no redesign or new component authorized.
+
 ## Elevation and purpose-layered surfaces
 
 Servora-Med uses layers according to purpose rather than enforcing flatness as an end in itself. Background tone and spacing remain the first tools for hierarchy, but cards, borders, tonal fills, and restrained shadows are allowed when they make a subject, deadline, action group, or selected state easier to understand.

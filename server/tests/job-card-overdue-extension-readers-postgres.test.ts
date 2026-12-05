@@ -352,12 +352,12 @@ describe.skipIf(!databaseUrl)('OVR-5a readers (PostgreSQL)', () => {
   it('M1: migration 067 is the schema head and keeps the ending and correction columns', async () => {
     await withSchema(async (pool) => {
       const catalog = await loadMigrationCatalog(MIGRATIONS_DIRECTORY);
-      expect(catalog.head?.version).toBe('079_sale_delivery_attempts_writer');
+      expect(catalog.head?.version).toBe('080_demo_data_retirement');
       const applied = await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version',
       );
       expect(applied.rows.at(-1)?.version)
-        .toBe('079_sale_delivery_attempts_writer');
+        .toBe('080_demo_data_retirement');
 
       const columns = await pool.query<{
         table_name: string; column_name: string; data_type: string; is_nullable: string;

@@ -29,6 +29,7 @@ const MIGRATION_076 = '076_assignment_offer_suggested_solution';
 const MIGRATION_077 = '077_change_request_acknowledged_only';
 const MIGRATION_078 = '078_sale_delivery_attempt_foundation';
 const MIGRATION_079 = '079_sale_delivery_attempts_writer';
+const MIGRATION_080 = '080_demo_data_retirement';
 
 async function withSchema(run: (pool: Pool) => Promise<void>): Promise<void> {
   const admin = new Pool({ connectionString: databaseUrl });
@@ -86,10 +87,9 @@ async function insertCard(
     || input.status === 'COMPLETED';
   const card = (await pool.query<{ id: string }>(
     `INSERT INTO job_cards (organization_id, type, status, title, assigned_to, created_by,
-       customer_id, engagement_kind, started_at, staff_completed_at, staff_completed_by,
-       data_class)
+       customer_id, engagement_kind, started_at, staff_completed_at, staff_completed_by)
      VALUES ($1::uuid,$2::varchar,$3::varchar,'R9 proof',$4::uuid,$4::uuid,
-       $5::uuid,$9::varchar,$6::timestamptz,$7::timestamptz,$8::uuid,'BUSINESS')
+       $5::uuid,$9::varchar,$6::timestamptz,$7::timestamptz,$8::uuid)
      RETURNING id`,
     [input.organizationId, input.type, input.status, input.userId,
       input.type === 'SALE' ? input.customerId : null,
@@ -167,29 +167,34 @@ describe.skipIf(!databaseUrl)('SALE-002 S2 migration 072 (R9)', () => {
       // A pre-072 sale that had started keeps its bytes.
       const startedSale = (await pool.query<{ id: string }>(
         `INSERT INTO job_cards (organization_id, type, status, title, assigned_to, created_by,
-           customer_id, started_at, staff_completed_at, staff_completed_by, data_class)
+           customer_id, started_at, staff_completed_at, staff_completed_by)
          VALUES ($1::uuid,'SALE','WAITING_APPROVAL','Legacy started sale',$2::uuid,$2::uuid,
-           $3::uuid,'2026-11-01T08:00:00.000Z', NOW(), $2::uuid, 'BUSINESS') RETURNING id`,
+           $3::uuid,'2026-11-01T08:00:00.000Z', NOW(), $2::uuid) RETURNING id`,
         [organizationId, userId, customerId],
       )).rows[0]!.id;
       const before = (await pool.query('SELECT *, xmin::text AS xmin FROM job_cards WHERE id=$1',
         [startedSale])).rows[0];
+      // 080 drops the retired demo columns; every other byte survives.
+      const {
+        data_class: _class, demo_dataset_id: _dataset, ...beforeOld
+      } = before as Record<string, unknown>;
+      void _class; void _dataset;
 
       const upgrade = await runMigrations({ migrationsDirectory, store });
-      expect(upgrade).toEqual({ appliedVersions: [MIGRATION_072, MIGRATION_073, MIGRATION_074, MIGRATION_075, MIGRATION_076, MIGRATION_077, MIGRATION_078, MIGRATION_079] });
+      expect(upgrade).toEqual({ appliedVersions: [MIGRATION_072, MIGRATION_073, MIGRATION_074, MIGRATION_075, MIGRATION_076, MIGRATION_077, MIGRATION_078, MIGRATION_079, MIGRATION_080] });
       const {
         delivery_predecessor_id: _predecessor, delivery_evidence: _evidence,
         delivery_evidence_source: _source, delivery_evidence_occurred_at: _occurredAt,
         delivery_evidence_recorded_at: _recordedAt, ...afterOld
       } = (await pool.query('SELECT *, xmin::text AS xmin FROM job_cards WHERE id=$1',
         [startedSale])).rows[0];
-      expect(afterOld).toEqual(before);
+      expect(afterOld).toEqual(beforeOld);
       expect(await runMigrations({ migrationsDirectory, store })).toEqual({ appliedVersions: [] });
 
       const history = (await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version',
       )).rows;
-      expect(history.at(-1)!.version).toBe(MIGRATION_079);
+      expect(history.at(-1)!.version).toBe(MIGRATION_080);
     } finally {
       await pool?.end();
       await rm(previous, { recursive: true, force: true });
@@ -198,10 +203,10 @@ describe.skipIf(!databaseUrl)('SALE-002 S2 migration 072 (R9)', () => {
     }
   });
 
-  it('moves the health schema version to 079', async () => {
+  it('moves the health schema version to 080', async () => {
     const catalog = await loadMigrationCatalog(migrationsDirectory);
-    expect(catalog.head?.version).toBe(MIGRATION_079);
-    expect(getHealthSchemaVersionMismatchError(catalog, MIGRATION_079)).toBeNull();
+    expect(catalog.head?.version).toBe(MIGRATION_080);
+    expect(getHealthSchemaVersionMismatchError(catalog, MIGRATION_080)).toBeNull();
     expect(getHealthSchemaVersionMismatchError(catalog, MIGRATION_073)).not.toBeNull();
     expect(getHealthSchemaVersionMismatchError(catalog, MIGRATION_072)).not.toBeNull();
   });

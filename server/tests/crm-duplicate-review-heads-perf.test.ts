@@ -222,8 +222,8 @@ async function seedSchema(size: number) {
      VALUES($1,$2,'Perf manager','heads-perf@example.invalid','unused','MANAGER')`, [actorUserId, organizationId],
   );
   await pool.query(
-    `INSERT INTO customers(id,organization_id,name,customer_type,status,data_class,phone)
-     SELECT ('10000000-0000-4000-8000-'||lpad(g::text,12,'0'))::uuid,$1,'Perf Klinik '||(g/2),'clinic','active','BUSINESS',
+    `INSERT INTO customers(id,organization_id,name,customer_type,status,phone)
+     SELECT ('10000000-0000-4000-8000-'||lpad(g::text,12,'0'))::uuid,$1,'Perf Klinik '||(g/2),'clinic','active',
             '+90532'||lpad(g::text,7,'0')
      FROM generate_series(1,40100) g`, [organizationId],
   );

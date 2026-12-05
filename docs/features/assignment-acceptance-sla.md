@@ -855,7 +855,8 @@ runs. Turning the flag on is release 2c (owner approval). Migration: `065`.
   `job.acceptance_reminder`, `job.assignment_declined`,
   `job.acceptance_expired`.
 - Fail-closed `DO` block; `HEALTH_SCHEMA_VERSION` → `065_…` in both examples;
-  demo-data purge covers both new tables.
+  demo-data purge covered both new tables while that path existed; it is
+  retired by `DECISIONS.md` DATA-001 (one data universe).
 
 ### Offer producers (flag on only)
 
@@ -1207,7 +1208,8 @@ assigned at 12:00 unless stated.
 - Producers to update: job create paths, patch (reassign/reschedule), JOB-008
   approval, JOB-009 replacement, offboarding transfer (which also starts
   sending `job.reassigned`), ADMIN invalidation (withdraws the offer).
-- Demo-data purge order includes the new tables.
+- Demo-data purge order included the new tables; that path is retired by
+  `DECISIONS.md` DATA-001 and needs no new table coverage.
 - `PRODUCT_REQUIREMENTS.md` lifecycle invariants are amended with this
   acceptance; `SERVORA_MED_API_DRAFT.md` gains the decline/release and re-offer
   endpoints in the release that adds them.

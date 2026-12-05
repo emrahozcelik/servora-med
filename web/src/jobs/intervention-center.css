@@ -480,12 +480,6 @@
   gap: .25rem .75rem;
 }
 
-.intervention-center-scope {
-  color: var(--muted);
-  font-size: .875rem;
-  overflow-wrap: anywhere;
-}
-
 .intervention-center-report-link {
   min-block-size: 44px;
   max-inline-size: 100%;

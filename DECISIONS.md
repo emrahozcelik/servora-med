@@ -443,6 +443,57 @@ section at the top of its `SKILL.md` owns the details.
   OpenCode, read the pinned `SKILL.md` and its references directly, as AGENTS.md
   §15 states.
 
+## UI-009: OPNEX UI pattern catalog
+
+- **Date:** 2026-12-03
+- **Status:** Accepted by the product owner (2026-12-05), including the wording of the five Wave 1 cards P-05, P-01, P-02, P-03 and P-14. It takes effect when merged.
+- **Scope:** Wave 1 catalog selection/composition, review and incremental readiness for authenticated product UI. Documentation only; no implementation authorization.
+
+### Context
+
+The owner-approved structure in [UI-STANDARD-001 / S1](docs/backlog/2026-12-03-opnex-ui-pattern-catalog.md)
+(#595) and UI-008 (#597) preserves the existing design language and addresses
+repeated UI corrections by adding a pattern selection layer between design
+tokens and owned components. The reviewed
+[P-05 and enforcement proposal](docs/backlog/2026-12-03-ui-standard-001.md)
+is input, not a replacement authority.
+
+### Decision
+
+- Keep [Pattern catalog](DESIGN.md#pattern-catalog) in DESIGN.md as the
+  single owner of cross-screen pattern selection and composition; existing
+  detailed design, UI-001/003/004/005/007/008 and feature/domain contracts
+  remain binding. Adopt the five Wave 1 cards P-05, P-01, P-02, P-03 and P-14
+  only with explicit owner approval of their wording. Do not adopt Wave 2/3
+  candidates by implication. Existing accepted feature layout/behavior is
+  not retroactively rejected or redesigned.
+- P-14 is a protected OPNEX signature: existing UI-005 below-heading
+  position, mobile compact/expandable and desktop horizontal presentations,
+  attention semantics and domain-owned phases are retained. Extending or
+  changing it requires an explicit scoped owner decision.
+- Use the catalog selection, exception/owner-correction closure and evidence
+  procedure in DESIGN.md and AGENTS.md §15; keep the vendored impeccable
+  UI-008 baseline across agent hosts. Host-provided modern-web-guidance
+  remains optional, not vendored. Skill findings are review input.
+- Acceptance of a card is separate from readiness of a component or guard.
+  No new framework, dependency, generic workflow engine or React Button
+  wrapper. New owned layout primitives need a demonstrated gap, separate
+  owner approval, one per slice, and tests/fixture evidence. Scoped
+  ratchet and risk-tiered evidence never weaken existing acceptance.
+  Preserve all stricter feature gates; no broad migration or retroactive
+  forcing of a not-ready adapter.
+
+### Consequences
+
+S2 establishes the accepted policy text. S3 route/role
+audit, S4 E0-L/fixture/ratchet (including CI changes and measured red/green
+proof), S5 component hardening, S6 consumer adoption and later waves require
+separate approval; the E0-F full existing acceptance stays in force. The
+catalog does not change business state, permission, migration, release or
+production rules. Preserve accepted exceptions and evidence; owner must
+approve any new generalization, exception or supersession. S3–S6, runtime
+code, CI changes, migration and production remain HOLD.
+
 ## DOM-001: Delivery purpose without financial tracking
 
 - **Date:** 2026-07-10
@@ -3301,7 +3352,8 @@ still be visited.
    - `RESCHEDULE` with a new future `scheduledAt`: the cancel and the creation
      of a replacement follow-up visit commit atomically and idempotently. The
      replacement keeps the customer, contact, assignee, title, priority, the
-     data class and demo dataset (a DEMO visit's replacement stays DEMO), the
+     data class and demo dataset (a DEMO visit's replacement stays DEMO;
+     superseded by DATA-001 slice B, which removes data classes), the
      source link to the completed visit it follows up (a follow-up source is
      always an approved JobCard, never the cancelled one) and the follow-up
      instructions, stays `SALES_MEETING` / `FOLLOW_UP`, is accepted when the actor is the
@@ -3662,7 +3714,7 @@ management decision list.
   replacement quantity is validated. A future integer CHECK migration is
   authorized only after the data owner inspects production rows; it must not
   silently convert or delete historical values.
-- Delivery product eligibility follows the demo data-class boundary: a BUSINESS
+- (Superseded by DATA-001 slice B: no data class.) Delivery product eligibility follows the demo data-class boundary: a BUSINESS
   delivery references only BUSINESS products, while a DEMO delivery may keep a
   BUSINESS product or a DEMO product from its own dataset. Ineligible products
   share the existing inactive/cross-organization concealment.
@@ -4409,6 +4461,7 @@ summary and its detail page. Case, job, decision and offer remain distinct
 units. No staff score, ranking, blame, private text, migration, relationship
 store or worker is added.
 
+(Superseded by DATA-001 slice B: one data universe, no `dataScope`.)
 The queue, C1 history, C3 tracking and report accept `ALL` (default),
 `BUSINESS` or `DEMO`. Each read remains tenant-scoped and the selection binds
 its cursor. Invalidated jobs stay marked in historical case volume and are
@@ -4556,6 +4609,11 @@ The product formerly called Servora-Med is named **OPNEX**.
 - Date: 2026-12-03. Owner decision. Research and dependency inventory:
   [`docs/backlog/2026-12-03-demo-retire/`](docs/backlog/2026-12-03-demo-retire/README.md)
   (drafted in #591, reconciled and shipped with slice A).
+- Status (2026-12-05): slice A merged in #598 and slice B in #606
+  (resulting main `8d7392c`, CI and exact-SHA release package verified); closed in
+  [`closeout.md`](docs/backlog/2026-12-03-demo-retire/closeout.md). Production HOLD.
+  Open release prerequisite: replace the root-installed `deployment-db-guard.mjs`
+  with the slice B guard and re-seal the host profile (`dbGuardModuleSha256`).
 - Supersedes, once each slice lands: the D0–D4 managed demo dataset lifecycle
   (R1 #196, R2A/B #197/#198, D1 #211, D2 #220, D4 #226), the development demo
   CLI (#467) and, in slice B, the `DEMO` data scope of JOB-018.
@@ -4623,3 +4681,52 @@ and its jobs that were later deactivated, cancelled or invalidated) are
 - Historical documents and evidence about demo data (D1 contract, R2B
   evidence, demo visual reviews) stay as history and are marked superseded.
 - Production rollout of each slice needs its own release decision.
+
+### Addendum — slice B decisions (2026-12-03)
+
+Owner-approved technical decisions for the schema and consumer slice:
+
+- **B-D1 Deployment invariant.** The `demo_data` key of the deployment
+  business invariants stays for compatibility with recorded attempts and the
+  three key lists. Its query works on both schema sides: it counts legacy demo
+  rows only while `demo_datasets` exists and returns 0 otherwise.
+- **B-D2 Retired filters.** `dataScope` (intervention queue, history, tracking,
+  report) and `dataClass` (product list) are no longer accepted query keys and
+  are rejected with the ordinary `400 VALIDATION_ERROR`. No alias: `ALL` is not
+  silently accepted either.
+- **B-D3 Cursors.** Intervention cursors drop the scope element and move to
+  `CURSOR_VERSION = 2`. A cursor is never reinterpreted. Each process signs
+  cursors with its own random key, so across the slice B release a cursor
+  minted by the previous process fails the signature check first and answers
+  `400 VALIDATION_ERROR` with a `cursor` field error; the signature is never
+  relaxed. Only a version 1 payload signed by the current process would reach
+  the `409 CURSOR_RESTART_REQUIRED` version gate. The queue, history, tracking
+  and report web reads treat both answers alike: the list snapshot is stale and
+  the user restarts from the first page (the report reloads it automatically).
+  Evidence: `server/tests/intervention-cursor-release-boundary.test.ts` (old and
+  new process keys) and the web hook tests.
+- **B-D4 CRM duplicate scope.** `scope.dataClass` is removed from the duplicate
+  candidate response; server, web parser and contract change together.
+- **B-D5 Migration.** `080_demo_data_retirement` locks the affected tables,
+  aborts unless demo roots, `demo_datasets` rows and purge receipts are all
+  zero, recreates `job_cards_sale_fields_check` without the class predicate,
+  drops `customers_duplicate_source_idx` (its unpredicated form equals
+  `customers_organization_id_id_key`) and then drops every demo index, FK,
+  check, column and both demo tables by name. No `CASCADE`, no DML.
+- **B-D6 Development seed names.** `db:seed:dev` display names lose the "Demo"
+  wording; emails, roles and the seed flow stay.
+
+Behavioural consequences, accepted with this addendum:
+
+- Follow-ups and cancelled-visit replacements no longer carry a class.
+  Delivery and sale product/customer eligibility keep every rule except the
+  class one; the class-only `SALE_REFERENCE_NOT_ELIGIBLE` branches go away.
+- People deletion loses the `DEMO_USER` blocker and stops writing `dataClass`
+  into new `USER_DELETED` audit values. Existing audit rows are unchanged.
+- Data Management counts and CRM duplicate scans cover all rows; this equals
+  the previous BUSINESS-only result because the migration proves zero demo rows.
+- This addendum supersedes: the class inheritance in JOB-009
+  ("a DEMO visit's replacement stays DEMO"), the delivery product eligibility
+  data-class boundary, and the `ALL`/`BUSINESS`/`DEMO` selection in JOB-018.
+- `HEALTH_SCHEMA_VERSION` moves to `080_demo_data_retirement`. The migration is
+  forward-only: a release older than slice B cannot run after it.

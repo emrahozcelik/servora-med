@@ -1,6 +1,6 @@
 # DEMO-RETIRE — Managed demo data retirement research
 
-Date: 2026-12-03. Status: **research accepted as `DECISIONS.md` DATA-001; slice A implemented in #598; slice B HOLD until the inventory below is reviewed**. Sections 0–8 are the original research text, kept for provenance; where they disagree with the reconciliation section, the reconciliation and DATA-001 win.
+Date: 2026-12-03. Status: **research accepted as `DECISIONS.md` DATA-001; slice A merged in #598 and slice B merged in #606; program closed in the [closeout record](closeout.md). Production HOLD; the root-installed guard update and host profile re-seal remain open release prerequisites**. Sections 0–8 are the original research text, kept for provenance; where they disagree with the reconciliation section, the reconciliation and DATA-001 win.
 Product: OPNEX — Integrated Enterprise Operations Management Platform.
 Baseline: [main @ 7e2094defe0c370b9ddfdd54addcfa2212a6580d](https://github.com/emrahozcelik/servora-med/commit/7e2094defe0c370b9ddfdd54addcfa2212a6580d).
 Tree: ea7cb99f27a95109cdfda3c6e9fe7d524a7e265c. **Production HOLD.**

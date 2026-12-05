@@ -58,7 +58,7 @@ export class DuplicateComparisonService {
         }
         exhausted = exhausted && evaluatedPairs === consumed.length;
         snapshot.checkpoint();
-        return { scope: { dataClass: 'BUSINESS' as const, includesInactive: true as const, anchorCustomerId: input.anchorCustomerId },
+        return { scope: { includesInactive: true as const, anchorCustomerId: input.anchorCustomerId },
           asOf: snapshot.asOf, matchingRuleVersion: DUPLICATE_RULE_VERSION, coverage: 'COMPLETE_SOURCE' as const,
           rawPairCount: index.pairCount(input.anchorCustomerId), largestNameGroupSize: index.largestNameGroupSize, largestPhoneGroupSize: index.largestPhoneGroupSize,
           items, page: { nextCursor: !exhausted && evaluatedPairs ? encodeDuplicateCursor(context, consumed[evaluatedPairs - 1]!, this.keys) : null,

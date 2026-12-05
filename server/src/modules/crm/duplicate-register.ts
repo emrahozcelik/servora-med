@@ -45,9 +45,9 @@ const header = ({ id, name, status, city, district }: DuplicateCustomerFacts): D
 
 /**
  * A register row keeps its safe historical review view even when the source
- * customers are deleted, converted to DEMO, or moved out of the organization.
- * Any unavailable side removes both headers, matching codes and warnings so a
- * partial source never leaks into the registry projection.
+ * customers are deleted or moved out of the organization. Any unavailable side
+ * removes both headers, matching codes and warnings so a partial source never
+ * leaks into the registry projection.
  */
 export function duplicateRegisterItem(input: {
   organizationId: string;

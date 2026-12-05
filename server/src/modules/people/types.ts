@@ -40,26 +40,20 @@ export type ManagedUserRecord = {
 
 export type SafeManagedUser = Omit<ManagedUserRecord, 'passwordHash'>;
 
-export type UserDataClass = 'BUSINESS' | 'DEMO';
-
 export type PermanentDeleteBlocker =
   | 'SELF'
   | 'LAST_ADMIN'
   | 'HAS_BUSINESS_HISTORY'
-  | 'HAS_ACTIVE_RESPONSIBILITIES'
-  | 'DEMO_USER';
+  | 'HAS_ACTIVE_RESPONSIBILITIES';
 
 export type ManagedUserDetails = SafeManagedUser & {
   canPermanentlyDelete: boolean;
   permanentDeleteBlockers: PermanentDeleteBlocker[];
 };
 
-export type UserDeletionTarget = ManagedUserRecord & {
-  dataClass: UserDataClass;
-};
+export type UserDeletionTarget = ManagedUserRecord;
 
 export type UserDeletionFacts = {
-  dataClass: UserDataClass;
   hasBusinessHistory: boolean;
   hasActiveResponsibilities: boolean;
   activeAdminCount: number;

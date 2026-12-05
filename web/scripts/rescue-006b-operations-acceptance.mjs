@@ -94,7 +94,6 @@ async function openCase(setting, role = 'MANAGER', staleCursor = false) {
   await context.route('**/api/**', async route => {
     const request = route.request();
     const { pathname, searchParams } = new URL(request.url());
-    const scope = searchParams.get('dataScope') ?? 'ALL';
     calls.push({ path: pathname, params: Object.fromEntries(searchParams), method: request.method() });
     const reply = json => route.fulfill({ json, headers: { 'cache-control': 'private, no-store' } });
     if (request.method() === 'GET') {
@@ -115,17 +114,16 @@ async function openCase(setting, role = 'MANAGER', staleCursor = false) {
         }
         if (restart) await restartGate;
         return reply(interventionReportFixture({
-          scope, metric, step: restart ? 'fresh' : cursor ? 'more' : 'first',
+          metric, step: restart ? 'fresh' : cursor ? 'more' : 'first',
           fromDate: searchParams.get('fromDate') ?? undefined, toDate: searchParams.get('toDate') ?? undefined,
         }));
       }
       if (pathname === apiBase) {
-        const count = scope === 'DEMO' ? 0 : 1;
         const filter = searchParams.get('filter');
-        const rows = count && filter !== 'ASSIGNMENT_OFFER' && filter !== 'UNACCEPTED_PAST_START' ? [item] : [];
+        const rows = filter !== 'ASSIGNMENT_OFFER' && filter !== 'UNACCEPTED_PAST_START' ? [item] : [];
         return reply({ evaluatedAt: reportClock, nextRefreshAt: null, policyVersion: 1,
-          items: rows, nextCursor: null, totals: { jobs: count, cases: count },
-          filterCounts: { ALL: count, APPOINTMENT_RISK: count, CHANGE_REQUEST: count, ASSIGNMENT_OFFER: 0, UNACCEPTED_PAST_START: 0 } });
+          items: rows, nextCursor: null, totals: { jobs: 1, cases: 1 },
+          filterCounts: { ALL: 1, APPOINTMENT_RISK: 1, CHANGE_REQUEST: 1, ASSIGNMENT_OFFER: 0, UNACCEPTED_PAST_START: 0 } });
       }
       if (pathname === `${apiBase}/tracking`) return reply({ evaluatedAt: reportClock, totalJobs: 0, items: [], nextCursor: null, nextRefreshAt: null });
       if (pathname === `${apiBase}/history`) {
@@ -200,6 +198,10 @@ async function screenshot(page, name, surface, setting) {
       returnLink: targetBounds(root.querySelector('.route-return-link')),
       analysisLink: targetBounds(root.querySelector('.intervention-center-report-link')),
     } : null;
+    const reportTools = root.matches('.intervention-report') ? {
+      scopeSelectors: root.querySelectorAll('.intervention-data-scope').length,
+      scopeLabel: [...root.querySelectorAll('label')].some(label => label.textContent?.includes('Veri kapsamı')),
+    } : null;
     return {
       width: innerWidth,
       documentWidth: document.documentElement.scrollWidth,
@@ -207,6 +209,7 @@ async function screenshot(page, name, surface, setting) {
       bodyTextSize: getComputedStyle(root).fontSize,
       reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
       centerHeader,
+      reportTools,
       titleOverflow: [...document.querySelectorAll('.mobile-shell-title')].some(title => title.scrollWidth > title.clientWidth + 1),
       activeReportLinkClips: [...document.querySelectorAll('.report-nav a[aria-current="page"]')].some(link => {
         const strip = link.parentElement.getBoundingClientRect();
@@ -259,6 +262,11 @@ async function screenshot(page, name, surface, setting) {
       assert.equal(strip.hintVisible, strip.overflowHint, `${name}: visual overflow hint`);
       if (setting.name === 'desktop') assert.equal(strip.overflowHint, false);
     }
+  }
+  if (!baselineDirectory && surface === '.intervention-report') {
+    const { scopeSelectors, scopeLabel } = layout.reportTools;
+    assert.equal(scopeSelectors, 0, `${name} shows the removed data scope selector`);
+    assert.equal(scopeLabel, false, `${name} shows the removed data scope label`);
   }
   const smallControls = layout.controls.filter(control => control.height < 43.5 || control.width < 43.5);
   assert.deepEqual(smallControls, [], `${name} has small targets`);
@@ -392,14 +400,13 @@ async function exerciseRoundTrip(run) {
   const { page, calls } = run;
   const centerLink = page.getByRole('link', { name: 'Müdahale Merkezi', exact: true });
   const analysisLink = page.getByRole('link', { name: 'Müdahale Operasyon Analizi', exact: true });
-  const reportScope = page.locator('.intervention-report').getByRole('combobox', { name: 'Veri kapsamı' });
   const shellReturn = page.locator('.route-return-link');
-  const assertSelection = (value, fromDate) => {
-    assert.equal(query(page).get('dataScope'), value);
+  const assertSelection = (fromDate) => {
+    assert.equal(query(page).has('dataScope'), false);
     assert.equal(query(page).get('fromDate'), fromDate);
     assert.equal(query(page).get('toDate'), reportRange.toDate);
   };
-  await page.goto(`${origin}${reportUrl}?dataScope=BUSINESS&metric=REPEAT#rapor-ayrintilari`);
+  await page.goto(`${origin}${reportUrl}?metric=REPEAT#rapor-ayrintilari`);
   await page.getByRole('heading', { name: 'Canlı durum', exact: true }).waitFor();
   await dismissInstallPrompt(page);
   assert.equal(await page.getByRole('button', { name: 'Son 7 gün' }).getAttribute('aria-pressed'), 'true');
@@ -409,13 +416,14 @@ async function exerciseRoundTrip(run) {
   assert.equal(defaultReturn.searchParams.get('fromDate'), reportRange.fromDate);
   assert.equal(defaultReturn.searchParams.get('toDate'), reportRange.toDate);
   assert.equal(defaultReturn.searchParams.get('metric'), 'REPEAT');
+  assert.equal(defaultReturn.searchParams.has('dataScope'), false);
   assert.equal(defaultReturn.hash, '#rapor-ayrintilari');
   await shellReturn.click();
   await page.getByRole('heading', { name: 'Canlı durum', exact: true }).waitFor();
 
   const activeReport = page.locator('.report-nav [aria-current="page"]');
   await activeReport.click();
-  assertSelection('BUSINESS', reportRange.fromDate);
+  assertSelection(reportRange.fromDate);
   assert.equal(query(page).get('metric'), 'REPEAT');
   assert.equal(new URL(page.url()).hash, '#rapor-ayrintilari');
 
@@ -424,15 +432,11 @@ async function exerciseRoundTrip(run) {
   await analysisLink.click();
   await page.getByRole('heading', { name: 'Canlı durum', exact: true }).waitFor();
   assert.ok(await centerLink.isVisible(), 'Returning through the Center header must preserve the report’s Center link');
-  assertSelection('BUSINESS', reportRange.fromDate);
+  assertSelection(reportRange.fromDate);
   assert.equal(query(page).get('metric'), 'REPEAT');
   assert.equal(new URL(page.url()).hash, '#rapor-ayrintilari');
 
-  await reportScope.selectOption('DEMO');
   await centerLink.click();
-  await readyCenter(page);
-  await page.getByText('Kapsam: Demo', { exact: true }).waitFor();
-  assert.equal(await page.getByRole('combobox', { name: 'Veri kapsamı' }).count(), 0);
   await page.getByRole('tab', { name: 'Geçmiş' }).click();
   await page.locator('[data-intervention-phase="history"][data-intervention-state="empty"]').waitFor();
   await page.getByText('31 gün', { exact: true }).click();
@@ -441,7 +445,7 @@ async function exerciseRoundTrip(run) {
   const historyFilter = page.getByRole('button', { name: 'Personel talepleri', exact: true });
   await historyFilter.click();
   await page.getByRole('tab', { name: 'Geçmiş' }).click();
-  assertSelection('DEMO', '2026-11-02');
+  assertSelection('2026-11-02');
   assert.equal(query(page).get('filter'), 'CHANGE_REQUEST');
   assert.equal(await historyFilter.getAttribute('aria-pressed'), 'true');
   await page.waitForFunction(() => {
@@ -452,31 +456,31 @@ async function exerciseRoundTrip(run) {
   assert.equal(updatedTarget.pathname, reportUrl);
   assert.equal(updatedTarget.searchParams.get('fromDate'), '2026-11-02');
   assert.equal(updatedTarget.searchParams.get('metric'), 'REPEAT');
+  assert.equal(updatedTarget.searchParams.has('dataScope'), false);
   await page.screenshot({ path: resolve(evidence, 'center-history-return-selection.png'), animations: 'disabled' });
   await shellReturn.click();
   await page.getByRole('heading', { name: 'Canlı durum', exact: true }).waitFor();
-  assertSelection('DEMO', '2026-11-02');
+  assertSelection('2026-11-02');
   assert.equal(query(page).get('metric'), 'REPEAT');
   assert.equal(new URL(page.url()).hash, '#rapor-ayrintilari');
 
-  await reportScope.selectOption('BUSINESS');
   await centerLink.click();
+  await page.getByRole('tab', { name: 'Müdahale gerekenler' }).click();
   await readyCenter(page);
-  await page.getByText('Kapsam: Gerçek veriler', { exact: true }).waitFor();
   await page.getByRole('link', { name: 'İşi incele', exact: false }).click();
   await page.getByText('Klinik ürün seti teslimatı', { exact: true }).last().waitFor();
   await shellReturn.click();
   await readyCenter(page);
-  assertSelection('BUSINESS', '2026-11-02');
+  assertSelection('2026-11-02');
   assert.equal(new URL(await shellReturn.getAttribute('href'), origin).pathname, reportUrl);
   await analysisLink.click();
   await page.getByRole('heading', { name: 'Canlı durum', exact: true }).waitFor();
   assert.ok(await centerLink.isVisible());
-  assertSelection('BUSINESS', '2026-11-02');
+  assertSelection('2026-11-02');
   assert.equal(query(page).get('metric'), 'REPEAT');
   assert.equal(new URL(page.url()).hash, '#rapor-ayrintilari');
   assert.ok(calls.some(call => call.path === `${apiBase}/operations-report` && call.params.fromDate === '2026-11-02'
-    && call.params.dataScope === 'BUSINESS' && call.params.metric === 'REPEAT'));
+    && call.params.metric === 'REPEAT' && !('dataScope' in call.params)));
 
   run.failNextReport(503);
   await page.getByRole('button', { name: 'Raporu yenile' }).click();
@@ -489,9 +493,9 @@ async function exerciseRoundTrip(run) {
   await page.getByRole('button', { name: 'Son 30 gün' }).click();
   await page.waitForFunction(() => Array.from(document.querySelectorAll('.report-preset-button')).some(node =>
     node.textContent === 'Son 30 gün' && node.getAttribute('aria-pressed') === 'true'));
-  assertSelection('BUSINESS', '2026-11-03');
+  assertSelection('2026-11-03');
 
-  await page.goto(`${origin}${reportUrl}?dataScope=BUSINESS&fromDate=2026-11-26&fromDate=2026-11-26&toDate=2026-12-02&metric=REPEAT`);
+  await page.goto(`${origin}${reportUrl}?fromDate=2026-11-26&fromDate=2026-11-26&toDate=2026-12-02&metric=REPEAT`);
   const rangeWarning = page.getByRole('alert').filter({ hasText: 'Bağlantıdaki tarih aralığı geçersiz' });
   await rangeWarning.waitFor();
   assert.ok(await rangeWarning.evaluate(node => {
@@ -500,8 +504,8 @@ async function exerciseRoundTrip(run) {
     return warning.top >= 0 && warning.bottom <= (navigation?.top ?? innerHeight);
   }), 'Invalid URL fallback warning must be visible in the initial mobile viewport');
   await page.screenshot({ path: resolve(evidence, 'report-invalid-url-range.png'), animations: 'disabled' });
-  assert.ok(calls.some(call => call.path === `${apiBase}/operations-report` && call.params.dataScope === 'BUSINESS'
-    && call.params.metric === 'REPEAT' && !('fromDate' in call.params)));
+  assert.ok(calls.some(call => call.path === `${apiBase}/operations-report` && call.params.metric === 'REPEAT'
+    && !('fromDate' in call.params) && !('dataScope' in call.params)));
   checks.push({ name: 'bidirectional-return-invalid-range-and-refresh', status: 'passed' });
 }
 
@@ -535,7 +539,7 @@ try {
         assert.equal(await last.getAttribute('aria-pressed'), 'true');
         await page.screenshot({ path: resolve(evidence, `center-selected-filter-${setting.name}.png`), animations: 'disabled' });
       }
-      await page.goto(`${origin}${reportUrl}?dataScope=BUSINESS&${dates}`);
+      await page.goto(`${origin}${reportUrl}?${dates}`);
       await page.getByRole('heading', { name: 'Canlı durum', exact: true }).waitFor();
       await dismissInstallPrompt(page);
       if (setting.textScale) await page.addStyleTag({ content: `html { font-size: ${setting.textScale}%; }` });
@@ -616,46 +620,48 @@ try {
     const run = await openCase(phone, 'MANAGER', true);
     try {
       const { page, calls } = run;
+      // A saved link from before the data-scope retirement must load without an
+      // error, send no retired parameter and leave the address bar clean.
       await page.goto(`${origin}${centerUrl}?view=history&dataScope=DEMO&${dates}`);
-      await page.getByText('Kapsam: Demo', { exact: true }).waitFor();
       await dismissInstallPrompt(page);
       await page.locator('[data-intervention-phase="history"][data-intervention-state="empty"]').waitFor();
-      assert.ok(calls.some(call => call.path === `${apiBase}/history` && call.params.dataScope === 'DEMO'));
-      await page.screenshot({ path: resolve(evidence, 'center-history-demo.png'), animations: 'disabled' });
+      assert.equal(new URL(page.url()).searchParams.has('dataScope'), false);
+      assert.equal(await page.getByText('Kapsam:', { exact: false }).count(), 0);
+      assert.ok(calls.filter(call => call.path === `${apiBase}/history`).every(call => !('dataScope' in call.params)));
+      await page.screenshot({ path: resolve(evidence, 'center-retired-scope-url.png'), animations: 'disabled' });
+
       await Promise.all([
-        page.waitForRequest(request => request.url().includes(`${apiBase}/tracking`) && request.url().includes('dataScope=DEMO')),
+        page.waitForRequest(request => new URL(request.url()).pathname === `${apiBase}/tracking`),
         page.getByRole('tab', { name: 'Yanıt beklenenler' }).click(),
       ]);
       await page.locator('[data-intervention-phase="tracking"][data-intervention-state="empty"]').waitFor();
-      await page.screenshot({ path: resolve(evidence, 'center-tracking-demo.png'), animations: 'disabled' });
+      assert.ok(calls.filter(call => call.path === `${apiBase}/tracking`).every(call => !('dataScope' in call.params)));
+
       await Promise.all([
-        page.waitForRequest(request => new URL(request.url()).pathname === apiBase && request.url().includes('dataScope=DEMO')),
+        page.waitForRequest(request => new URL(request.url()).pathname === apiBase),
         page.getByRole('tab', { name: 'Müdahale gerekenler' }).click(),
       ]);
-      await Promise.all([
-        page.waitForRequest(request => {
-          const url = new URL(request.url());
-          return url.pathname === apiBase && url.searchParams.get('filter') === 'ASSIGNMENT_OFFER'
-            && url.searchParams.get('dataScope') === 'DEMO';
-        }),
-        page.getByRole('button', { name: 'Teklifler', exact: false }).click(),
-      ]);
-      await page.getByRole('tab', { name: 'Müdahale gerekenler' }).click();
+      await readyCenter(page);
+      assert.equal(query(page).has('dataScope'), false);
+      await page.getByRole('button', { name: 'Teklifler', exact: false }).click();
+      await page.waitForURL(url => url.searchParams.get('filter') === 'ASSIGNMENT_OFFER');
+      await page.getByRole('button', { name: 'Teklifler', exact: false })
+        .and(page.locator('[aria-pressed="true"]')).waitFor();
+      await readyCenter(page);
       assert.equal(query(page).get('filter'), 'ASSIGNMENT_OFFER');
-      assert.equal(query(page).get('dataScope'), 'DEMO');
-      assert.equal(await page.getByRole('button', { name: 'Teklifler', exact: false }).getAttribute('aria-pressed'), 'true');
-      await page.getByRole('link', { name: 'Müdahale Operasyon Analizi', exact: true }).click();
-      await page.getByRole('heading', { name: 'Müdahale sonrası kabul', exact: true }).waitFor();
-      assert.match(await page.locator('.intervention-report-rate strong').textContent(), /Hesaplanamadı/);
-      assert.ok(calls.some(call => call.path === `${apiBase}/operations-report` && call.params.dataScope === 'DEMO'
-        && call.params.fromDate === reportRange.fromDate && call.params.toDate === reportRange.toDate));
-      await page.screenshot({ path: resolve(evidence, 'demo-null-rate.png'), fullPage: true, animations: 'disabled' });
+      assert.ok(calls.filter(call => call.path === apiBase).every(call => !('dataScope' in call.params)));
 
-      await page.getByRole('combobox', { name: 'Veri kapsamı' }).selectOption('BUSINESS');
+      await page.getByRole('link', { name: 'Müdahale Operasyon Analizi', exact: true }).click();
+      await page.getByRole('heading', { name: 'Canlı durum', exact: true }).waitFor();
+      assert.equal(new URL(page.url()).searchParams.has('dataScope'), false);
+      assert.equal(await page.getByRole('combobox', { name: 'Veri kapsamı' }).count(), 0);
+      assert.ok(calls.filter(call => call.path === `${apiBase}/operations-report`).every(call => !('dataScope' in call.params)));
+      await page.screenshot({ path: resolve(evidence, 'report-retired-scope-url.png'), fullPage: true, animations: 'disabled' });
+
       await page.getByRole('combobox', { name: 'Ayrıntı listesi' }).selectOption('REPEAT');
       const centerReturn = new URL(await page.locator('.route-return-link').getAttribute('href'), origin);
       assert.equal(centerReturn.pathname, centerUrl);
-      assert.equal(centerReturn.searchParams.get('dataScope'), 'BUSINESS');
+      assert.equal(centerReturn.searchParams.has('dataScope'), false);
       assert.equal(centerReturn.searchParams.get('fromDate'), reportRange.fromDate);
       assert.equal(centerReturn.searchParams.get('filter'), 'ASSIGNMENT_OFFER');
       await page.locator(`a[href="/jobs/${oldJob}"]`).waitFor();
@@ -669,7 +675,7 @@ try {
       assert.equal(await page.locator(`a[href="/jobs/${oldJob}"]`).count(), 0);
       assert.equal(await page.locator(`.intervention-report-period time[datetime="${updatedClock}"]`).count(), 1);
       assert.ok(calls.some(call => call.params.cursor === 'repeat-cursor' && call.params.metric === 'REPEAT'));
-      assert.equal(new URL(page.url()).searchParams.get('dataScope'), 'BUSINESS');
+      assert.equal(new URL(page.url()).searchParams.has('dataScope'), false);
       await screenshot(page, 'cursor-restart-settled', '.intervention-report', phone);
       await page.locator(`a[href="/jobs/${newJob}"]`).click();
       await page.getByText('Klinik ürün seti teslimatı', { exact: true }).last().waitFor();
@@ -677,8 +683,9 @@ try {
       await page.screenshot({ path: resolve(evidence, 'linked-job.png'), animations: 'disabled' });
       await page.locator('.route-return-link').click();
       await page.locator(`a[href="/jobs/${newJob}"]`).waitFor();
-      assert.equal(new URL(page.url()).searchParams.get('dataScope'), 'BUSINESS');
+      assert.equal(new URL(page.url()).searchParams.has('dataScope'), false);
       assert.equal(new URL(page.url()).searchParams.get('metric'), 'REPEAT');
+      checks.push({ name: 'retired-data-scope-url-and-cursor-restart', status: 'passed' });
     } finally {
       await run.close();
     }

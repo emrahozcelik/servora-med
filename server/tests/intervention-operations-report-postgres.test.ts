@@ -30,13 +30,13 @@ async function tenant(pool: Pool, name: string) {
 
 type Tenant = Awaited<ReturnType<typeof tenant>>;
 
-async function insertJob(pool: Pool, t: Tenant, demoDatasetId: string | null = null) {
+async function insertJob(pool: Pool, t: Tenant) {
   const { rows: [job] } = await pool.query<{ id: string }>(
     `INSERT INTO job_cards (organization_id, type, status, title, assigned_to, created_by,
-                           scheduled_at, scheduled_ends_at, engagement_kind, data_class, demo_dataset_id)
+                           scheduled_at, scheduled_ends_at, engagement_kind)
      VALUES ($1,'SALES_MEETING','NEW','Operations fixture',$2,$3,'2026-12-02T14:00Z',
-             '2026-12-02T15:00Z','SALES_MEETING', CASE WHEN $4::uuid IS NULL THEN 'BUSINESS' ELSE 'DEMO' END,$4)
-     RETURNING id`, [t.organizationId, t.staffId, t.manager.id, demoDatasetId],
+             '2026-12-02T15:00Z','SALES_MEETING')
+     RETURNING id`, [t.organizationId, t.staffId, t.manager.id],
   );
   return job!.id;
 }
@@ -113,28 +113,25 @@ async function recordRecovery(pool: Pool, t: Tenant, job: string, offerId: strin
 }
 
 describe.skipIf(!databaseUrl)('RESCUE-006/A intervention operations report (PostgreSQL)', () => {
-  it('defaults to all and restricts queue rows, totals and continuation to the selected data class', async () => {
+  it('reads one data universe for queue rows, totals and continuation', async () => {
     await withIntentSchema(databaseUrl, async pool => {
       const own = await tenant(pool, 'Operations scope');
       const foreign = await tenant(pool, 'Other scope');
-      const { rows: [dataset] } = await pool.query<{ id: string }>(
-        "INSERT INTO demo_datasets (organization_id, dataset_key, seed_version, created_by) VALUES ($1,'operations-demo','v1',$2) RETURNING id",
-        [own.organizationId, own.manager.id],
-      );
-      await insertOpenRequest(pool, own, await insertJob(pool, own));
-      const demoIds = [await insertJob(pool, own, dataset!.id), await insertJob(pool, own, dataset!.id)];
-      for (const id of demoIds) await insertOpenRequest(pool, own, id);
+      const ownIds = [
+        await insertJob(pool, own), await insertJob(pool, own), await insertJob(pool, own),
+      ];
+      for (const id of ownIds) await insertOpenRequest(pool, own, id);
       await insertOpenRequest(pool, foreign, await insertJob(pool, foreign));
       const queue = new InterventionQueueService(new PostgresInterventionQueueReader(pool), () => now);
 
-      expect((await queue.list(own.manager, {})).items).toHaveLength(3);
-      expect((await queue.list(own.manager, { dataScope: 'BUSINESS' })).items).toHaveLength(1);
-      const first = await queue.list(own.manager, { dataScope: 'DEMO', limit: '1' });
-      expect(first).toMatchObject({ dataScope: 'DEMO', totals: { jobs: 2, cases: 2 } });
+      const all = await queue.list(own.manager, {});
+      expect(all.items).toHaveLength(3);
+      expect(new Set(all.items.map(item => item.jobCardId))).toEqual(new Set(ownIds));
+      const first = await queue.list(own.manager, { limit: '1' });
+      expect(first).toMatchObject({ totals: { jobs: 3, cases: 3 } });
       const next = await queue.list(own.manager, { cursor: first.nextCursor });
-      expect(new Set([first.items[0]?.jobCardId, next.items[0]?.jobCardId])).toEqual(new Set(demoIds));
-      await expect(queue.list(own.manager, { cursor: first.nextCursor, dataScope: 'BUSINESS' }))
-        .rejects.toMatchObject({ statusCode: 400 });
+      expect(next.totals).toEqual(first.totals);
+      expect(new Set([first.items[0]?.jobCardId, next.items[0]?.jobCardId]).size).toBe(2);
     });
   });
 
@@ -164,7 +161,6 @@ describe.skipIf(!databaseUrl)('RESCUE-006/A intervention operations report (Post
           expect(response.headers['cache-control']).toBe('private, no-store');
           if (statusCode === 200) {
             expect(response.json()).toMatchObject({
-              dataScope: 'ALL',
               range: { fromDate: '2026-11-26', toDate: '2026-12-02', timeZone: 'UTC' },
               summary: {
                 reasons: { totalCases: 0, totalJobs: 0 },
@@ -208,7 +204,7 @@ describe.skipIf(!databaseUrl)('RESCUE-006/A intervention operations report (Post
       }, note: privateText });
       await addActivity(pool, own, job, 'JOB_ACCEPTED', { offerId: newOffer }, { actor: own.staffId });
       const report = createReport(pool);
-      const selection = { fromDate: '2026-12-02', toDate: '2026-12-02', dataScope: 'BUSINESS' };
+      const selection = { fromDate: '2026-12-02', toDate: '2026-12-02' };
       const first = await report.list(own.manager, { ...selection, metric: 'DECISIONS', limit: '1' });
       expect(first.summary).toMatchObject({
         reasons: { totalCases: 3, totalJobs: 1 },
@@ -227,8 +223,6 @@ describe.skipIf(!databaseUrl)('RESCUE-006/A intervention operations report (Post
         { sourceId: request, decisionAction: 'REASSIGN', seconds: 3_600 },
         { sourceId: oldOffer, decisionAction: 'REASSIGN', seconds: 4_500 },
       ]);
-      await expect(report.list(own.manager, { cursor: first.detail?.nextCursor, dataScope: 'DEMO' }))
-        .rejects.toMatchObject({ statusCode: 400 });
       await expect(report.list(own.manager, { cursor: first.detail?.nextCursor, metric: 'REASONS' }))
         .rejects.toMatchObject({ statusCode: 400 });
 
@@ -270,7 +264,7 @@ describe.skipIf(!databaseUrl)('RESCUE-006/A intervention operations report (Post
       const [older, newer] = accepted;
       let clock = now;
       const report = createReport(pool, () => clock);
-      const first = await report.list(own.manager, { metric: 'ACCEPTANCE', dataScope: 'BUSINESS', limit: '1' });
+      const first = await report.list(own.manager, { metric: 'ACCEPTANCE', limit: '1' });
       expect(first.summary.acceptance).toMatchObject({ numerator: 2, denominator: 2, released: 0 });
       expect(first.detail?.items).toMatchObject([{ sourceId: newer.offer, outcome: 'ACCEPTED', released: false }]);
       const cursor = first.detail?.nextCursor;
@@ -294,7 +288,7 @@ describe.skipIf(!databaseUrl)('RESCUE-006/A intervention operations report (Post
       await expect(report.list(own.manager, { cursor }))
         .rejects.toMatchObject({ statusCode: 409, code: 'CURSOR_RESTART_REQUIRED' });
 
-      const refreshed = await report.list(own.manager, { metric: 'ACCEPTANCE', dataScope: 'BUSINESS' });
+      const refreshed = await report.list(own.manager, { metric: 'ACCEPTANCE' });
       expect(refreshed.evaluatedAt).toBe(clock.toISOString());
       expect(refreshed.summary.acceptance).toMatchObject({ numerator: 2, denominator: 2, released: 1 });
       expect(refreshed.detail?.items).toMatchObject([
@@ -302,7 +296,7 @@ describe.skipIf(!databaseUrl)('RESCUE-006/A intervention operations report (Post
         { sourceId: older.offer, outcome: 'ACCEPTED', released: true },
       ]);
       const earlierWindow = await report.list(own.manager, {
-        metric: 'REPEAT', dataScope: 'BUSINESS', fromDate: '2026-12-01', toDate: '2026-12-01',
+        metric: 'REPEAT', fromDate: '2026-12-01', toDate: '2026-12-01',
       });
       expect(earlierWindow.summary.repeat).toMatchObject({ totalOffers: 0, liveReenteredJobs: 1 });
       expect(earlierWindow.detail).toMatchObject({ total: 0, items: [] });
@@ -379,11 +373,7 @@ describe.skipIf(!databaseUrl)('RESCUE-006/A intervention operations report (Post
   it('keeps C1 event and source dates distinct and never counts a continued offer as a second decision', async () => {
     await withIntentSchema(databaseUrl, async pool => {
       const own = await tenant(pool, 'Different cohort anchors');
-      const { rows: [dataset] } = await pool.query<{ id: string }>(
-        "INSERT INTO demo_datasets (organization_id, dataset_key, seed_version, created_by) VALUES ($1,'demo','v1',$2) RETURNING id",
-        [own.organizationId, own.manager.id],
-      );
-      const job = await insertJob(pool, own, dataset!.id);
+      const job = await insertJob(pool, own);
       const oldOffer = await insertOffer(pool, own, job, {
         state: 'WITHDRAWN', opened: '2026-12-01T23:50:00Z', closed: onTime('11:00'),
         urgency: 'SHORT_NOTICE', closeReason: 'RESCHEDULED',
@@ -409,15 +399,13 @@ describe.skipIf(!databaseUrl)('RESCUE-006/A intervention operations report (Post
         recovery: { ...evidence, sources: [{ kind: 'CHANGE_REQUEST', role: 'CONTEXT', resolution: null, id: randomUUID() }] },
       });
       const c1 = new InterventionHistoryService(new PostgresInterventionHistoryReader(pool), () => now);
-      expect(await c1.list(own.manager, { dataScope: 'DEMO' })).toMatchObject({ totalEpisodes: 1 });
-      expect(await c1.list(own.manager, { dataScope: 'BUSINESS' })).toMatchObject({ totalEpisodes: 0 });
+      expect(await c1.list(own.manager, {})).toMatchObject({ totalEpisodes: 1 });
       const c3 = new InterventionTrackingService(new PostgresInterventionTrackingReader(pool), () => now);
-      expect(await c3.list(own.manager, { dataScope: 'DEMO' })).toMatchObject({ totalJobs: 1, items: [{ offer: { id: next } }] });
-      expect(await c3.list(own.manager, { dataScope: 'BUSINESS' })).toMatchObject({ totalJobs: 0 });
+      expect(await c3.list(own.manager, {})).toMatchObject({ totalJobs: 1, items: [{ offer: { id: next } }] });
 
       const report = createReport(pool);
       const firstDay = await report.list(own.manager, {
-        fromDate: '2026-12-01', toDate: '2026-12-01', dataScope: 'DEMO', metric: 'DECISIONS',
+        fromDate: '2026-12-01', toDate: '2026-12-01', metric: 'DECISIONS',
       });
       expect(firstDay.summary).toMatchObject({
         reasons: { totalCases: 0 }, decisions: { totalCases: 1, totalDecisions: 1, medianSeconds: 40_200 },
@@ -607,6 +595,98 @@ describe.skipIf(!databaseUrl)('RESCUE-006/A intervention operations report (Post
       const conflict = await report.list(own.manager, {});
       expect(conflict.summary.acceptance.proposalAccepted).toBe(0);
       expect(conflict.summary.repeat.totalOffers).toBe(0);
+    });
+  });
+
+
+  it('matches a RESCHEDULE replacement only on the exact source relation', async () => {
+    await withIntentSchema(databaseUrl, async pool => {
+      const own = await tenant(pool, 'Replacement source relation');
+      const { rows: [customerA, customerB] } = await pool.query<{ id: string }>(
+        `INSERT INTO customers (organization_id, name, customer_type)
+         VALUES ($1,'Clinic A','clinic'),($1,'Clinic B','clinic') RETURNING id`,
+        [own.organizationId],
+      );
+      const visit = await insertJob(pool, own);
+      const otherVisit = await insertJob(pool, own);
+
+      async function cancelledOriginal(customerId: string) {
+        const job = await insertJob(pool, own);
+        await pool.query(
+          `UPDATE job_cards SET engagement_kind = 'FOLLOW_UP', source_job_card_id = $2,
+             follow_up_instructions = 'Fixture', customer_id = $3 WHERE id = $1`,
+          [job, visit, customerId],
+        );
+        const request = await insertOpenRequest(pool, own, job);
+        const cancelledAt = onTime('11:20');
+        const clientActionId = randomUUID();
+        await pool.query(
+          `UPDATE job_cards SET status='CANCELLED', cancelled_at=$2, cancelled_by=$3,
+             cancel_reason='Fixture' WHERE id=$1`,
+          [job, cancelledAt, own.manager.id],
+        );
+        await pool.query(
+          `UPDATE job_card_change_requests SET state='CLOSED', resolution='CANCELLED',
+             resolved_at=$2, resolved_by=$3 WHERE id=$1`,
+          [request, cancelledAt, own.manager.id],
+        );
+        await addActivity(pool, own, job, 'JOB_CANCELLED', {
+          followUpContinuity: { decision: 'RESCHEDULE', scheduledAt: onTime('14:00') },
+        }, { clientActionId, newValue: { status: 'CANCELLED' } });
+        return { job, clientActionId };
+      }
+
+      async function replacementFor(original: { job: string; clientActionId: string }, overrides: {
+        customerId?: string;
+        engagementKind?: string;
+        jobSourceJobCardId?: string;
+        metadataSourceJobCardId?: string;
+        actor?: string;
+        clientActionId?: string;
+      } = {}) {
+        const job = await insertJob(pool, own);
+        await pool.query(
+          `UPDATE job_cards SET engagement_kind = $2, source_job_card_id = $3,
+             follow_up_instructions = 'Fixture', customer_id = $4
+            WHERE id = $1`,
+          [job, overrides.engagementKind ?? 'FOLLOW_UP', overrides.jobSourceJobCardId ?? visit,
+            overrides.customerId ?? customerA!.id],
+        );
+        await addActivity(pool, own, job, 'JOB_CREATED', {
+          replacesJobCardId: original.job,
+          sourceJobCardId: overrides.metadataSourceJobCardId ?? visit,
+        }, {
+          actor: overrides.actor ?? own.manager.id,
+          clientActionId: overrides.clientActionId ?? original.clientActionId,
+        });
+        return job;
+      }
+
+      const exactOriginal = await cancelledOriginal(customerA!.id);
+      const exact = await replacementFor(exactOriginal);
+      const wrongAction = await cancelledOriginal(customerA!.id);
+      await replacementFor(wrongAction, { clientActionId: randomUUID() });
+      const wrongCustomer = await cancelledOriginal(customerA!.id);
+      await replacementFor(wrongCustomer, { customerId: customerB!.id });
+      const wrongEngagement = await cancelledOriginal(customerA!.id);
+      await replacementFor(wrongEngagement, { engagementKind: 'SALES_MEETING' });
+      const wrongSource = await cancelledOriginal(customerA!.id);
+      await replacementFor(wrongSource, { jobSourceJobCardId: otherVisit });
+      const wrongActor = await cancelledOriginal(customerA!.id);
+      await replacementFor(wrongActor, { actor: own.staffId });
+
+      const report = createReport(pool);
+      const page = await report.list(own.manager, { metric: 'CONTINUITY' });
+      expect(page.summary.continuity).toMatchObject({
+        heldVisits: 0,
+        actions: [
+          { action: 'JOB_CANCELLED', count: 6 },
+          { action: 'REPLACEMENT_VISIT_CREATED', count: 1 },
+        ],
+      });
+      const replacements = page.detail?.items?.filter(item => item.metric === 'CONTINUITY'
+        && item.action === 'REPLACEMENT_VISIT_CREATED') ?? [];
+      expect(replacements).toMatchObject([{ jobCardId: exactOriginal.job, visitJobId: exact, visitHeld: false }]);
     });
   });
 

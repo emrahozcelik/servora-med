@@ -27,8 +27,6 @@ afterEach(async () => {
   await pool.query('DELETE FROM contacts WHERE organization_id=$1', [organizationId]);
   await pool.query('DELETE FROM customers WHERE organization_id=$1', [organizationId]);
   await pool.query('DELETE FROM staff_profiles WHERE organization_id=$1', [organizationId]);
-  await pool.query("UPDATE users SET data_class='BUSINESS', demo_dataset_id=NULL WHERE organization_id=$1", [organizationId]);
-  await pool.query('DELETE FROM demo_datasets WHERE organization_id=$1', [organizationId]);
   await pool.query('DELETE FROM users WHERE organization_id=$1', [organizationId]);
   await pool.query('DELETE FROM organizations WHERE id=$1', [organizationId]);
 });
@@ -56,11 +54,6 @@ describe.skipIf(!databaseUrl)('development seed PostgreSQL contract', () => {
       linked_job_count: string;
       job_created_count: string;
       management_audit_count: string;
-      demo_dataset_count: string;
-      business_user_count: string;
-      business_customer_count: string;
-      business_product_count: string;
-      business_job_count: string;
     }>(`
       SELECT
         (SELECT COUNT(*) FROM users WHERE organization_id=o.id)::text AS user_count,
@@ -73,15 +66,15 @@ describe.skipIf(!databaseUrl)('development seed PostgreSQL contract', () => {
           WHERE organization_id=o.id AND is_primary=TRUE AND is_active=TRUE
             AND name='Dr. Ayşe Yılmaz' AND title='Doktor')::text AS primary_contact_count,
         (SELECT COUNT(*) FROM products
-          WHERE organization_id=o.id AND sku='DEMO-001')::text AS product_count,
+          WHERE organization_id=o.id AND sku='SEED-001')::text AS product_count,
         (SELECT sku FROM products
-          WHERE organization_id=o.id AND sku='DEMO-001') AS demo_product_sku,
+          WHERE organization_id=o.id AND sku='SEED-001') AS demo_product_sku,
         (SELECT name FROM products
-          WHERE organization_id=o.id AND sku='DEMO-001') AS demo_product_name,
+          WHERE organization_id=o.id AND sku='SEED-001') AS demo_product_name,
         (SELECT unit FROM products
-          WHERE organization_id=o.id AND sku='DEMO-001') AS demo_product_unit,
+          WHERE organization_id=o.id AND sku='SEED-001') AS demo_product_unit,
         (SELECT version FROM products
-          WHERE organization_id=o.id AND sku='DEMO-001') AS demo_product_version,
+          WHERE organization_id=o.id AND sku='SEED-001') AS demo_product_version,
         (SELECT COUNT(*) FROM job_cards j
           JOIN contacts c ON c.id=j.contact_id AND c.customer_id=j.customer_id
           WHERE j.organization_id=o.id AND j.status='NEW'
@@ -91,11 +84,6 @@ describe.skipIf(!databaseUrl)('development seed PostgreSQL contract', () => {
           WHERE a.organization_id=o.id AND a.event_type='JOB_CREATED'
             AND a.actor_id=j.assigned_to)::text AS job_created_count,
         (SELECT COUNT(*) FROM audit_events WHERE organization_id=o.id)::text AS management_audit_count
-        ,(SELECT COUNT(*) FROM demo_datasets WHERE organization_id=o.id)::text AS demo_dataset_count
-        ,(SELECT COUNT(*) FROM users WHERE organization_id=o.id AND data_class='BUSINESS')::text AS business_user_count
-        ,(SELECT COUNT(*) FROM customers WHERE organization_id=o.id AND data_class='BUSINESS')::text AS business_customer_count
-        ,(SELECT COUNT(*) FROM products WHERE organization_id=o.id AND data_class='BUSINESS')::text AS business_product_count
-        ,(SELECT COUNT(*) FROM job_cards WHERE organization_id=o.id AND data_class='BUSINESS')::text AS business_job_count
       FROM organizations o
       WHERE o.name=$1
     `, [organizationName]);
@@ -107,18 +95,13 @@ describe.skipIf(!databaseUrl)('development seed PostgreSQL contract', () => {
       assigned_customer_count: '1',
       primary_contact_count: '1',
       product_count: '1',
-      demo_product_sku: 'DEMO-001',
-      demo_product_name: 'Demo İmplant Seti',
+      demo_product_sku: 'SEED-001',
+      demo_product_name: 'Örnek İmplant Seti',
       demo_product_unit: 'adet',
       demo_product_version: 1,
       linked_job_count: '1',
       job_created_count: '1',
       management_audit_count: '0',
-      demo_dataset_count: '0',
-      business_user_count: '3',
-      business_customer_count: '1',
-      business_product_count: '1',
-      business_job_count: '1',
     }]);
 
     const nameOnly = await pool!.query<{

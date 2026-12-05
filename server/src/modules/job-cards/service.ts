@@ -63,7 +63,6 @@ import type {
   FollowUpSourceReference,
   JobCardRepository,
   JobCardTransaction,
-  JobDeliveryScope,
   JobLifecycleInstants,
   LifecycleIntentClaim,
   LifecycleIntentReservation,
@@ -548,20 +547,6 @@ function parseDeliveredAt(value: string | null): Date | null {
 }
 
 type DeliveryProductSnapshot = Pick<ProductReference, 'id' | 'name' | 'sku' | 'model' | 'unit'>;
-
-/**
- * Delivery product eligibility protects demo-purge graph integrity: a BUSINESS
- * JobCard must never reference a DEMO product (the purge would otherwise be
- * blocked by DEMO_PRODUCT_TO_BUSINESS_JOB), while a DEMO JobCard may keep a
- * BUSINESS product or use a DEMO product from its own dataset. Ineligible
- * references share the existing inactive/cross-organization concealment.
- */
-function assertDeliveryProductEligible(job: JobDeliveryScope, product: ProductReference) {
-  const eligible = job.dataClass === 'BUSINESS'
-    ? product.dataClass === 'BUSINESS'
-    : product.dataClass === 'BUSINESS' || product.demoDatasetId === job.demoDatasetId;
-  if (!eligible) throw new AppError('PRODUCT_NOT_FOUND', 404, 'Aktif ürün bulunamadı.');
-}
 
 /**
  * Maps a delivery item to its persistence record. Callers validate a supplied
@@ -3011,14 +2996,12 @@ export class JobCardService {
       endsAt: delivery.scheduledEndsAt,
       includeCalendarEvents: this.calendar.enabled,
     });
-    // A sale is BUSINESS by its schema CHECK, so its delivery is BUSINESS and
-    // eligibility is asserted against the BUSINESS scope (as the plain create).
-    const businessScope: JobDeliveryScope = { dataClass: 'BUSINESS', demoDatasetId: null };
+    // A sale delivery is asserted against the same organization-scoped active
+    // product read as the plain create.
     const references = new Map<string, ProductReference>();
     for (const productId of [...new Set(delivery.items.map((item) => item.productId))].sort()) {
       const product = await tx.getProduct(actor.organizationId, productId);
       if (!product?.isActive) throw new AppError('PRODUCT_NOT_FOUND', 404, 'Aktif ürün bulunamadı.');
-      assertDeliveryProductEligible(businessScope, product);
       references.set(productId, product);
     }
     const products = delivery.items.map((item) => ({ ...item, product: references.get(item.productId)! }));
@@ -3175,10 +3158,6 @@ export class JobCardService {
             includeCalendarEvents: this.calendar.enabled,
           });
 
-          // A human PRODUCT_DELIVERY create always creates a BUSINESS JobCard
-          // today (no DEMO dataset is ever supplied here), so eligibility is
-          // asserted against the BUSINESS scope without reading the new row.
-          const businessScope: JobDeliveryScope = { dataClass: 'BUSINESS', demoDatasetId: null };
           // Products are resolved in deterministic ID order so concurrent
           // multi-line creates cannot acquire product row locks in opposing
           // orders; the persisted item order stays the request order.
@@ -3186,7 +3165,6 @@ export class JobCardService {
           for (const productId of [...new Set(input.items.map((item) => item.productId))].sort()) {
             const product = await transaction.getProduct(actor.organizationId, productId);
             if (!product?.isActive) throw new AppError('PRODUCT_NOT_FOUND', 404, 'Aktif ürün bulunamadı.');
-            assertDeliveryProductEligible(businessScope, product);
             references.set(productId, product);
           }
           const products = input.items.map((item) => ({ ...item, product: references.get(item.productId)! }));
@@ -3328,8 +3306,7 @@ export class JobCardService {
             scheduledAt: new Date(input.scheduledAt),
           });
         }
-        // Server-authoritative DEMO provenance: a follow-up created from a DEMO
-        // source inherits the source dataset directly (never from client input).
+        // Follow-ups are ordinary rows: they inherit no class from the source.
         await this.assertFollowUpDepth(transaction, source);
 
         const lockedAssignee = lockedAssignees.get(input.assignedTo) ?? null;
@@ -3360,26 +3337,16 @@ export class JobCardService {
           );
         }
 
-        const childDataClass: 'BUSINESS' | 'DEMO' =
-          source.dataClass === 'DEMO' && source.demoDatasetId ? 'DEMO' : 'BUSINESS';
-        const childDemoDatasetId: string | null =
-          childDataClass === 'DEMO' ? source.demoDatasetId : null;
         // Same deterministic ID-ordered FOR SHARE resolution as the normal
-        // delivery create: a BUSINESS child must never reference a DEMO product
-        // (and a DEMO child only its own dataset). It runs before the child row
-        // exists so an ineligible line cannot orphan a card; the persisted item
-        // order stays the request order.
-        const deliveryScope: JobDeliveryScope = {
-          dataClass: childDataClass,
-          demoDatasetId: childDemoDatasetId,
-        };
+        // delivery create. It runs before the child row exists so an
+        // ineligible line cannot orphan a card; the persisted item order stays
+        // the request order.
         const deliveryProducts: Array<InitialDeliveryItem & { product: ProductReference }> = [];
         if (delivery !== null) {
           const references = new Map<string, ProductReference>();
           for (const productId of [...new Set(delivery.items.map((item) => item.productId))].sort()) {
             const product = await transaction.getProduct(actor.organizationId, productId);
             if (!product?.isActive) throw new AppError('PRODUCT_NOT_FOUND', 404, 'Aktif ürün bulunamadı.');
-            assertDeliveryProductEligible(deliveryScope, product);
             references.set(productId, product);
           }
           for (const item of delivery.items) {
@@ -3402,8 +3369,6 @@ export class JobCardService {
           engagementKind: input.type === 'SALES_MEETING' ? input.engagementKind : null,
           clientActionId: input.clientActionId,
           requestTime,
-          dataClass: childDataClass,
-          demoDatasetId: childDemoDatasetId,
           activityMetadata: {
             sourceJobCardId,
           },
@@ -3436,9 +3401,7 @@ export class JobCardService {
   /**
    * JOB-008: the approval-created follow-up child, shared by the single-card
    * approve path and the SALE-002 pair approve path. The 10-level chain cap
-   * applies to manual createFollowUp only. A DEMO parent's child stays in the
-   * same demo dataset (same rule as createFollowUp and the JOB-009
-   * replacement), so a complete demo purge also removes it.
+   * applies to manual createFollowUp only.
    */
   private async createApprovalFollowUpChild(
     tx: JobCardTransaction,
@@ -3458,13 +3421,11 @@ export class JobCardService {
     },
   ) {
     const { approval } = input;
-    const source = await tx.getFollowUpSource(actor.organizationId, input.sourceJobCardId);
-    if (!source) followUpInvariantViolation();
-    const childIsDemo = source.dataClass === 'DEMO' && source.demoDatasetId !== null;
+    if (!await tx.getFollowUpSource(actor.organizationId, input.sourceJobCardId)) {
+      followUpInvariantViolation();
+    }
     const childTitle = Array.from(`Takip: ${input.sourceTitle.trim()}`).slice(0, 250).join('');
     return this.createFollowUpChild(tx, actor, {
-      dataClass: childIsDemo ? 'DEMO' : 'BUSINESS',
-      demoDatasetId: childIsDemo ? source.demoDatasetId : null,
       sourceJobCardId: input.sourceJobCardId,
       customerId: input.customerId,
       type: approval.proposal.type,
@@ -3514,8 +3475,6 @@ export class JobCardService {
       engagementKind: JobCardEngagementKind | null;
       clientActionId: string;
       requestTime: Date;
-      dataClass?: 'BUSINESS' | 'DEMO';
-      demoDatasetId?: string | null;
       acceptance?: {
         acceptedAt: Date;
         acceptedBy: string;
@@ -3597,7 +3556,6 @@ export class JobCardService {
       followUpInstructions: input.followUpInstructions,
       historySource: 'FOLLOW_UP_CREATE',
       historyRecordedAt: input.requestTime,
-      ...(input.dataClass ? { dataClass: input.dataClass, demoDatasetId: input.demoDatasetId ?? null } : {}),
     });
     if (this.calendar.enabled) {
       await transaction.synchronizeCalendarReminder({
@@ -3869,8 +3827,6 @@ export class JobCardService {
           throw new AppError('VERSION_CONFLICT', 409, 'Satış başka bir işlem tarafından güncellendi.');
         }
         if (sale.status !== 'COMPLETED') throw saleDeliveryNotEligible();
-        const scope = await tx.getJobDeliveryScope(actor.organizationId, saleId);
-        if (!scope || scope.dataClass !== 'BUSINESS') throw saleDeliveryNotEligible();
 
         // §4.2 step 3: ids first, then FOR UPDATE by id, then a re-read. A set
         // that changed between the read and the lock is never continued with a
@@ -5100,9 +5056,6 @@ export class JobCardService {
         }
         const product = await tx.getProduct(actor.organizationId, input.productId);
         if (!product?.isActive) throw new AppError('PRODUCT_NOT_FOUND', 404, 'Aktif ürün bulunamadı.');
-        const scope = await tx.getJobDeliveryScope(actor.organizationId, jobCardId);
-        if (!scope) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
-        assertDeliveryProductEligible(scope, product);
         const item = await tx.createDeliveryItem(deliveryRecord(actor.organizationId, jobCardId, input, product));
         const updated = await tx.bumpVersion(actor.organizationId, jobCardId, input.expectedVersion);
         if (!updated) throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
@@ -5160,9 +5113,6 @@ export class JobCardService {
       if (input.productId && input.productId !== current.productId) {
         const found = await tx.getProduct(actor.organizationId, input.productId);
         if (!found?.isActive) throw new AppError('PRODUCT_NOT_FOUND', 404, 'Aktif ürün bulunamadı.');
-        const scope = await tx.getJobDeliveryScope(actor.organizationId, jobCardId);
-        if (!scope) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
-        assertDeliveryProductEligible(scope, found);
         product = found;
       } else {
         product = {
@@ -8545,14 +8495,8 @@ export class JobCardService {
           // The replacement follows up the same completed visit as the
           // cancelled one (a follow-up source is always an approved JobCard);
           // which visit it replaces is recorded on its JOB_CREATED activity.
-          // A replacement of a DEMO visit stays in the same demo dataset, so a
-          // complete demo purge also removes it (same rule as createFollowUp).
-          const cancelledVisit = await tx.getFollowUpSource(actor.organizationId, jobCardId);
-          if (!cancelledVisit) followUpInvariantViolation();
-          const replacementIsDemo = cancelledVisit.dataClass === 'DEMO' && cancelledVisit.demoDatasetId !== null;
+          if (!await tx.getFollowUpSource(actor.organizationId, jobCardId)) followUpInvariantViolation();
           const replacement = await this.createFollowUpChild(tx, actor, {
-            dataClass: replacementIsDemo ? 'DEMO' : 'BUSINESS',
-            demoDatasetId: replacementIsDemo ? cancelledVisit.demoDatasetId : null,
             sourceJobCardId: updated.sourceJobCardId,
             customerId: updated.customerId,
             type: 'SALES_MEETING',
