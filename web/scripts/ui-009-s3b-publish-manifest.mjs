@@ -26,6 +26,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, relative, resolve } from 'node:path';
+import { computeMatrices, tarArgs } from './ui-009-s3b-publish-lib.mjs';
 
 const webRoot = existsSync(resolve(process.cwd(), 'src/App.tsx')) ? process.cwd() : resolve(process.cwd(), 'web');
 const repo = resolve(webRoot, '..');
@@ -115,9 +116,11 @@ function publish() {
     throw new Error('The bundle must stay outside tracked repository paths.');
   }
   if (existsSync(bundlePath)) throw new Error(`Bundle ${bundlePath} already exists; refusing to overwrite it.`);
-  // Neutral owner fields so the published bundle carries no local account name (bsdtar flags).
-  execFileSync('tar', ['--uid', '0', '--gid', '0', '--uname', 's3b', '--gname', 's3b',
-    '-czf', bundlePath, '-C', dirname(outDir), basename(outDir)]);
+  // Neutral owner fields so the published bundle carries no local account name.
+  // S3B_TAR selects the tar binary; GNU tar and bsdtar are both supported.
+  const tarBin = process.env.S3B_TAR || 'tar';
+  const version = execFileSync(tarBin, ['--version'], { encoding: 'utf8' });
+  execFileSync(tarBin, tarArgs(version, bundlePath, dirname(outDir), basename(outDir)));
   const bundle = readFileSync(bundlePath);
 
   const run = {
@@ -138,183 +141,20 @@ function publish() {
   return run;
 }
 
-// ---- Matrix status: required states versus published cases -------------
-
-const VIEWPORTS = ['390x844', '1440x960'];
-const ROLE_LETTER = { ADMIN: 'A', MANAGER: 'M', STAFF: 'S', OPERATOR: 'O' };
-const SURFACE_STATES = ['open', 'validation-error', 'pending', 'server-error', 'rejected', 'dismissed'];
-
-// Matrix state name -> harness state names that capture it.
-const ROUTE_STATE_ALIASES = {
-  populated: (s) => s === 'populated' || ['in-progress', 'waiting-approval', 'revision-requested', 'completed'].includes(s),
-  empty: (s) => s === 'empty' || s === 'empty-period',
-  'empty-period': (s) => s === 'empty-period' || s === 'empty',
-  loading: (s) => s === 'loading',
-  error: (s) => s === 'error',
-  'record-not-found': (s) => s === 'record-not-found',
-  'filter-active': (s) => s === 'filter-active' || s.startsWith('view-'),
-  initial: (s) => s === 'initial' || s === 'open',
-  'validation-error': (s) => s.startsWith('validation-error'),
-  'submit-pending': (s) => s === 'submit-pending' || s === 'pending',
-  'server-error': (s) => s === 'server-error',
-  saving: (s) => s === 'saving' || s === 'submit-pending' || s === 'pending',
-  denied: (s) => s === 'denied',
-  'capability-off': (s) => s === 'capability-off',
-  'action-pending': (s) => s === 'action-pending',
-  'decision-pending': (s) => s === 'decision-pending',
-};
-// Page actions on a route are captured by surface cases on the same route and role.
-const SURFACE_BACKED = new Set(['action-pending', 'decision-pending', 'saving']);
-const isPendingState = (s) => s === 'pending' || s.endsWith('-pending');
-
-function surfaceStateMatches(required, state) {
-  return state === required || state.endsWith(`-${required}`) || state.startsWith(`${required}-`);
-}
-
-function latestCases(runs) {
-  // Newest run wins per case id; remember which run holds each case.
-  const byCase = new Map();
-  for (const run of runs) for (const record of run.cases) byCase.set(record.caseId, { ...record, runId: run.id });
-  return [...byCase.values()];
-}
-
-function evaluate(required, matched, { highChecks = false, extraSatisfier = null } = {}) {
-  const missing = [];
-  for (const { state, roleRows } of required) {
-    for (const caseRow of roleRows) {
-      const rowCases = matched.filter((record) => record.row === caseRow || record.row.startsWith(`${caseRow}-`));
-      const roleNotShown = rowCases.some((record) => record.state === 'surface-not-shown'
-        && record.status === 'NOT_APPLICABLE_FOR_HARNESS');
-      if (roleNotShown) continue;
-      for (const viewport of VIEWPORTS) {
-        const hit = rowCases.some((record) => state.match(record.state)
-          && (record.status === 'NOT_APPLICABLE_FOR_HARNESS' || record.viewport === viewport)
-          && record.status !== 'BLOCKED');
-        if (hit) continue;
-        if (extraSatisfier?.(state.name, caseRow, viewport)) continue;
-        missing.push(`${state.name}${roleRows.length > 1 ? `[${caseRow}]` : ''}@${viewport.split('x')[0]}`);
-      }
-    }
-  }
-  if (highChecks) {
-    const captured = matched.filter((record) => record.status === 'CAPTURED');
-    if (!captured.some((record) => record.viewport === '320x800')) missing.push('reflow@320');
-    if (!captured.some((record) => record.state.includes('text200'))) missing.push('text200');
-  }
-  return missing;
-}
-
-function summarize(matched, missing) {
-  if (matched.length === 0) return null;
-  const count = (status) => matched.filter((record) => record.status === status).length;
-  const captured = count('CAPTURED');
-  const notApplicable = count('NOT_APPLICABLE_FOR_HARNESS');
-  const blocked = count('BLOCKED');
-  const status = blocked > 0 || missing.length > 0
-    ? 'PARTIAL'
-    : captured > 0 ? 'CAPTURED' : 'NOT_APPLICABLE_FOR_HARNESS';
-  const runIds = [...new Set(matched.map((record) => record.runId))];
-  const label = [`${captured} captured`, notApplicable && `${notApplicable} n/a`, blocked && `${blocked} blocked`]
-    .filter(Boolean).join(' · ');
-  const links = runIds.map((id, index) => `[${index === 0 ? label : id}](runs/${id}/cases.jsonl)`).join(', ');
-  const shown = missing.slice(0, 4).join(', ') + (missing.length > 4 ? ` +${missing.length - 4}` : '');
-  return { status, evidence: missing.length ? `${links} · missing: ${shown}` : links };
-}
-
-function routeRequirement(cells) {
-  // ID | Route | Screen | Role | Type | States | Patterns | Priority | Viewports | Capability | Runners | Evidence | Status
-  const [id, , , role, type, states, , priority, , capability] = cells;
-  const roles = role.split(',').map((value) => value.trim().split(' ')[0]);
-  const roleRows = roles.length > 1 ? roles.map((value) => `${id}-${ROLE_LETTER[value]}`) : [id];
-  const names = type === 'denied'
-    ? ['denied']
-    : states.split(' · ').map((value) => value.trim());
-  if (capability && capability !== '—') names.push('capability-off');
-  return {
-    id,
-    high: priority === 'High',
-    required: names.map((name) => ({
-      roleRows,
-      state: { name, match: ROUTE_STATE_ALIASES[name] ?? ((s) => s === name) },
-    })),
-  };
-}
-
-function surfaceRequirement(cells) {
-  // ID | Surface | Owner | Host | Kind | Opened by | Roles | Patterns | Priority | Runner | Evidence | Status
-  const [id, , , , , , roles] = cells;
-  const letters = roles.replace(/\(.*?\)/g, '').trim().split(/\s+/).filter((value) => /^[AMSO]$/.test(value));
-  const roleRows = letters.map((letter) => `${id}-${letter}`);
-  return {
-    id,
-    required: SURFACE_STATES.map((name) => ({
-      roleRows,
-      state: { name, match: (s) => surfaceStateMatches(name, s) },
-    })),
-  };
-}
-
-// Page forms captured through their route rows (README "Capture harness").
-const COVERED_BY_ROUTE = { F02: 'R20', F03: 'R21', F12: 'R27' };
+// ---- Matrix status ------------------------------------------------------
 
 function updateMatrices(runs) {
-  const all = latestCases(runs);
-  const rowsOf = (id) => all.filter((record) => record.row === id || record.row.startsWith(`${id}-`));
-  const results = new Map();
-
-  const routeSatisfier = (requirementId) => (stateName, caseRow, viewport) => {
-    if (!SURFACE_BACKED.has(stateName)) return false;
-    const own = all.filter((record) => record.row === caseRow || record.row.startsWith(`${caseRow}-`));
-    const routes = new Set(own.map((record) => record.route));
-    const roles = new Set(own.map((record) => record.role));
-    return all.some((record) => record.row.startsWith('F')
-      && routes.has(record.route) && roles.has(record.role)
-      && ((record.status === 'CAPTURED' && isPendingState(record.state) && record.viewport === viewport)
-        || (record.status === 'NOT_APPLICABLE_FOR_HARNESS' && record.state === 'surface-not-shown')));
-  };
-
-  function rewrite(file, toRequirement, satisfierFor) {
-    const path = resolve(docs, file);
-    const lines = readFileSync(path, 'utf8').split('\n');
-    let updated = 0;
-    const next = lines.map((line) => {
-      const match = /^\| ([RF][0-9][^ |]*) \|/.exec(line);
-      if (!match) return line;
-      const cells = line.slice(2, -2).split(' | ');
-      const requirement = toRequirement(cells);
-      if (!requirement) return line;
-      let result;
-      if (COVERED_BY_ROUTE[requirement.id] && results.has(COVERED_BY_ROUTE[requirement.id])) {
-        const host = results.get(COVERED_BY_ROUTE[requirement.id]);
-        result = { status: host.status, evidence: `via ${COVERED_BY_ROUTE[requirement.id]} (${host.status})` };
-      } else {
-        const matched = rowsOf(requirement.id);
-        const missing = matched.length
-          ? evaluate(requirement.required, matched, {
-            highChecks: requirement.high, extraSatisfier: satisfierFor?.(requirement.id),
-          })
-          : [];
-        result = summarize(matched, missing);
-      }
-      if (!result) {
-        result = { status: 'NOT_RUN', evidence: '—' };
-      }
-      results.set(requirement.id, result);
-      cells[cells.length - 2] = result.evidence;
-      cells[cells.length - 1] = result.status;
-      updated += 1;
-      return `| ${cells.join(' | ')} |`;
-    });
-    writeFileSync(path, next.join('\n'));
-    return updated;
-  }
-
-  // Route rows first so surface rows covered by a route can reuse its result.
-  const routeRows = rewrite('matrix-routes.md', (cells) => (cells.length >= 13 ? routeRequirement(cells) : null), routeSatisfier);
-  const surfaceRows = rewrite('matrix-surfaces.md', (cells) => (cells.length >= 12 ? surfaceRequirement(cells) : null));
+  const routesPath = resolve(docs, 'matrix-routes.md');
+  const surfacesPath = resolve(docs, 'matrix-surfaces.md');
+  const { routes, surfaces, results } = computeMatrices(
+    readFileSync(routesPath, 'utf8'), readFileSync(surfacesPath, 'utf8'), runs,
+  );
+  writeFileSync(routesPath, routes);
+  writeFileSync(surfacesPath, surfaces);
   const tally = {};
   for (const { status } of results.values()) tally[status] = (tally[status] || 0) + 1;
-  return { routeRows, surfaceRows, tally, partial: [...results].filter(([, r]) => r.status === 'PARTIAL').map(([id, r]) => `${id}: ${r.evidence.split('missing: ')[1]}`) };
+  const partial = [...results].filter(([, r]) => r.status === 'PARTIAL').map(([id, r]) => `${id}: ${r.missing.join(', ')}`);
+  return { rows: results.size, tally, partial };
 }
 
 const published = process.argv.includes('--matrix-only') ? null : publish();
