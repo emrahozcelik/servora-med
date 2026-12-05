@@ -8,13 +8,15 @@
  *   node web/scripts/ui-009-s3b-audit.mjs --rows R13,R14
  *   S3B_ROWS=R13,R14 S3B_OUT=.ui-evidence/ui-009-s3b node scripts/ui-009-s3b-audit.mjs
  */
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { AUDIT_ENTITY_IDS, buildUser, createApi, FIXED_CLOCK, USER_IDS } from './ui-009-s3b-fixtures.mjs';
+import { AUDIT_ENTITY_IDS, buildUser, createApi, FIXED_CLOCK, ORG_ID, USER_IDS } from './ui-009-s3b-fixtures.mjs';
 import { collectSubMinimumText, MIN_READABLE_TEXT_PX } from './min-text-size.mjs';
 
 const webRoot = existsSync(resolve(process.cwd(), 'src/App.tsx'))
@@ -282,6 +284,88 @@ async function prepareStandaloneSaleForm(page, caseDef, { quantity = null } = {}
     await page.locator('.product-select-selected input[type="number"]').first().fill(quantity);
   }
   await page.locator('main.sale-create form.task-form button[type="submit"]').click();
+}
+
+const F44_PREVIEW_PATH = `/api/users/${USER_IDS.STAFF}/offboarding/preview`;
+const F44_EXECUTE_PATH = `/api/users/${USER_IDS.STAFF}/offboarding/execute`;
+
+const F44_ACTIVE_PLAN = {
+  target: {
+    id: USER_IDS.STAFF,
+    organizationId: ORG_ID,
+    role: 'STAFF',
+    isActive: true,
+    version: 1,
+  },
+  jobs: [
+    { id: R22_JOB_IDS.PRODUCT_DELIVERY, status: 'IN_PROGRESS', version: 3, assignedTo: USER_IDS.STAFF },
+  ],
+  customers: [
+    { id: AUDIT_ENTITY_IDS.CUSTOMER_1, assignedStaffUserId: USER_IDS.STAFF, version: 1 },
+  ],
+  calendar: [
+    {
+      id: AUDIT_ENTITY_IDS.CALENDAR_EVENT_1,
+      assignedUserId: USER_IDS.STAFF,
+      status: 'ACTIVE',
+      version: 1,
+      startsAt: '2026-11-06T09:00:00.000Z',
+      endsAt: '2026-11-06T10:30:00.000Z',
+    },
+  ],
+  followUps: [
+    {
+      jobCardId: R22_JOB_IDS.SALES_MEETING,
+      proposedAssignee: USER_IDS.STAFF,
+      proposedAt: '2026-11-07T10:00:00.000Z',
+      version: 3,
+    },
+  ],
+  reminders: [
+    {
+      id: AUDIT_ENTITY_IDS.REMINDER_1,
+      recipientUserId: USER_IDS.STAFF,
+      state: 'PENDING',
+      remindAt: '2026-11-06T08:45:00.000Z',
+      nextAttemptAt: '2026-11-06T08:45:00.000Z',
+    },
+  ],
+  jobConversations: [
+    { jobCardId: R22_JOB_IDS.PRODUCT_DELIVERY, conversationId: '92000000-0000-4000-8000-000000000001' },
+  ],
+  sessions: { activeCount: 2 },
+  planHash: 'a'.repeat(64),
+};
+
+async function fillF44Decisions(page) {
+  const drawer = page.locator('.offboarding-drawer-root [role="dialog"]');
+  await drawer.locator('select[name="reasonCode"]').selectOption('ACCESS_ENDED');
+  for (const selector of ['select[name^="job-"]', 'select[name^="calendar-"]', 'select[name^="follow-up-"]']) {
+    const fields = drawer.locator(selector);
+    const count = await fields.count();
+    for (let i = 0; i < count; i += 1) {
+      await fields.nth(i).selectOption(USER_IDS.OTHER_STAFF);
+    }
+  }
+  const customers = drawer.locator('select[name^="customer-action-"]');
+  const custCount = await customers.count();
+  for (let i = 0; i < custCount; i += 1) {
+    await customers.nth(i).selectOption('UNASSIGN');
+  }
+  const reminders = drawer.locator('select[name^="reminder-action-"]');
+  const remCount = await reminders.count();
+  for (let i = 0; i < remCount; i += 1) {
+    await reminders.nth(i).selectOption('CANCEL');
+  }
+}
+
+async function submitF44(page) {
+  await fillF44Decisions(page);
+  const drawer = page.locator('.offboarding-drawer-root [role="dialog"]');
+  await drawer.getByRole('button', { name: 'Kararları onayla', exact: true }).click();
+  const confirm = page.locator('.workflow-dialog');
+  await confirm.waitFor();
+  await confirm.getByRole('button', { name: 'Erişimi sonlandır', exact: true }).click();
 }
 
 const ROWS = [
@@ -588,10 +672,11 @@ const ROWS = [
       pendingSelector: 'section.job-notes button[type="submit"]:has-text("Kaydediliyor…")',
       mutationMethod: 'POST',
       mutationPath: `/api/job-cards/${R22_JOB_IDS.PRODUCT_DELIVERY}/notes`,
-      serverErrorStatus: 409,
-      serverErrorJson: { code: 'JOB_NOT_EDITABLE', error: 'Bu aşamada iş notu eklenemez.' },
-      serverErrorReadySelector: 'section.job-notes p.field-error[role="alert"]',
-      rejectedReason: 'server-error already captures the definitive refusal (409 JOB_NOT_EDITABLE, server/src/modules/job-cards/notes-service.ts:55, policy.ts:27); JobCardNotesService.addNote has no other definitive 409/422 code.',
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'İş notu geçici olarak kaydedilemedi.' },
+      serverErrorReadySelector: 'section.job-notes [data-original-retry]',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'JOB_NOT_EDITABLE', error: 'Bu aşamada iş notu eklenemez.' },
+      rejectedReadySelector: 'section.job-notes p.field-error[role="alert"]',
       dismissReason: 'Inline job notes add form (JobNotes) is always mounted while ADD_NOTE is allowed; it has no trigger or dismiss control.',
     }),
   },
@@ -623,11 +708,11 @@ const ROWS = [
       pendingSelector: '[role="dialog"] button:has-text("Kayıt geçersiz kılınıyor…")',
       mutationMethod: 'POST',
       mutationPath: `/api/job-cards/${R22_JOB_IDS.GENERAL_TASK}/invalidate`,
-      serverErrorStatus: 409,
-      serverErrorJson: { code: 'JOB_NOT_INVALIDATABLE', error: 'İş kaydı şu anda geçersiz kılınamıyor.' },
-      serverErrorReadySelector: 'section[data-job-invalidation="true"] .detail-feedback-error',
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'İş kaydı geçici olarak geçersiz kılınamadı.' },
+      serverErrorReadySelector: 'section[data-job-invalidation="true"] [data-job-invalidation-recovery="true"]',
       rejectedStatus: 409,
       rejectedJson: { code: 'JOB_HAS_ACTIVE_FOLLOW_UPS', error: 'Aktif takip işleri bulunan JobCard geçersiz kılınamaz.' },
+      rejectedReadySelector: 'section[data-job-invalidation="true"] .detail-feedback-error',
       dismissAct: async (page) => {
         await page.locator('form.job-invalidation-form').getByRole('button', { name: 'Vazgeç' }).click();
         await page.locator('form.job-invalidation-form').waitFor({ state: 'detached' });
@@ -666,11 +751,11 @@ const ROWS = [
       pendingSelector: '[role="dialog"] button:has-text("Rapor kaldırılıyor…")',
       mutationMethod: 'POST',
       mutationPath: `/api/job-cards/${R22_JOB_IDS.WEEKLY_REPORT}/weekly-report/remove`,
-      serverErrorStatus: 409,
-      serverErrorJson: { code: 'WEEKLY_REPORT_REMOVAL_BLOCKED', error: 'Aktif takip işleri bulunan rapor kaldırılamaz.' },
-      serverErrorReadySelector: 'section[data-weekly-report-removal] p.form-error[role="alert"]',
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Haftalık rapor geçici olarak kaldırılamadı.' },
+      serverErrorReadySelector: 'section[data-weekly-report-removal] button:has-text("Özgün işlemi tekrar dene")',
       rejectedStatus: 409,
       rejectedJson: { code: 'JOB_HAS_ACTIVE_FOLLOW_UPS', error: 'Aktif takip işleri bulunan rapor kaldırılamaz.' },
+      rejectedReadySelector: 'section[data-weekly-report-removal] button:has-text("Güncel bilgileri yükle")',
       dismissAct: async (page) => {
         await page.locator('section[data-weekly-report-removal]').getByRole('button', { name: 'Vazgeç' }).click();
         await page.locator('section[data-weekly-report-removal] form').waitFor({ state: 'detached' });
@@ -741,11 +826,11 @@ const ROWS = [
       pendingSelector: 'section.job-completeness button:has-text("Ekleniyor…")',
       mutationMethod: 'POST',
       mutationPath: `/api/customers/${CUSTOMER_UUID_3}/enrichment/contacts`,
-      serverErrorStatus: 409,
-      serverErrorJson: { code: 'CONFLICT', error: 'Bu müşteri için aynı bilgilerle ilgili kişi zaten kayıtlı.' },
-      serverErrorReadySelector: 'section.job-completeness .form-error[role="alert"]',
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'İlgili kişi geçici olarak eklenemedi.' },
+      serverErrorReadySelector: 'section.job-completeness .form-error[role="alert"]:has-text("geçici olarak eklenemedi")',
       rejectedStatus: 409,
       rejectedJson: { code: 'VERSION_CONFLICT', error: 'Kayıt başka bir kullanıcı tarafından güncellendi.' },
+      rejectedReadySelector: 'section.job-completeness .form-error[role="alert"]:has-text("Müşteri başka bir kullanıcı tarafından güncellendi")',
       dismissAct: async (page) => {
         await page.locator('section.job-completeness').getByRole('button', { name: 'Kapat' }).click();
         await page.locator('[role="group"][aria-label="Yeni ilgili kişi ekle"]').waitFor({ state: 'detached' });
@@ -1400,6 +1485,159 @@ const ROWS = [
       },
     ],
   },
+  // R25: /users/:userId (UserDetailScreen, ADMIN only; host route for F44)
+  {
+    rowBase: 'R25',
+    route: `/users/${USER_IDS.STAFF}`,
+    roleRows: [['R25-A', 'ADMIN']],
+    readySelector: 'main.people-form button:has-text("Personeli devre dışı bırak")',
+    high: false,
+    states: [
+      { state: 'populated', apiState: 'populated', runKeyboard: true },
+      {
+        state: 'record-not-found',
+        apiState: 'record-not-found',
+        readySelector: 'main.workspace [data-servora-result-state="true"][data-result-status="error"]',
+      },
+      {
+        state: 'error',
+        apiState: 'error',
+        readySelector: 'main.workspace [data-servora-result-state="true"][data-result-status="error"]',
+      },
+    ],
+  },
+  {
+    rowBase: 'R25-X',
+    route: `/users/${USER_IDS.STAFF}`,
+    roleRows: [['R25-X-M', 'MANAGER'], ['R25-X-S', 'STAFF']],
+    readySelector: 'main.workspace h1',
+    high: false,
+    states: [
+      { state: 'denied', apiState: 'populated' },
+    ],
+  },
+  // F44: StaffOffboardingWorkflow on /users/:userId (R25, ADMIN only)
+  {
+    kind: 'surface',
+    rowBase: 'F44',
+    hostRoute: `/users/${USER_IDS.STAFF}`,
+    hostApiState: 'populated',
+    readySelector: 'main.people-form button:has-text("Personeli devre dışı bırak")',
+    roleRows: [['F44-A', 'ADMIN']],
+    triggerInfo: {
+      selector: 'main.people-form button:has-text("Personeli devre dışı bırak")',
+      role: 'button',
+      name: 'Personeli devre dışı bırak',
+    },
+    open: async (page) => {
+      await page.locator('main.people-form button:has-text("Personeli devre dışı bırak")').click();
+      await page.locator('.offboarding-drawer-root [role="dialog"] form.offboarding-form select[name="reasonCode"]').waitFor();
+    },
+    surfaceSelector: '.offboarding-drawer-root [role="dialog"]',
+    isModal: true,
+    states: surfaceStates({
+      baseHandler: makeMutationHandler('POST', F44_PREVIEW_PATH, { status: 200, json: F44_ACTIVE_PLAN }),
+      hasValidation: false,
+      validationReason: 'StaffOffboardingWorkflow (web/src/people/StaffOffboardingWorkflow.tsx:469-472, 621; web/src/people/staff-offboarding-model.ts:28-43) disables "Kararları onayla" until reasonCode and all responsibility decisions are selected, and ConfirmationAction (:624-639) has no input fields.',
+      pendingAct: submitF44,
+      pendingSelector: '.offboarding-drawer-root [role="dialog"]:has-text("Erişim sonlandırılıyor")',
+      mutationMethod: 'POST',
+      mutationPath: F44_EXECUTE_PATH,
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Personel erişimi geçici olarak sonlandırılamadı.' },
+      serverErrorReadySelector: '.offboarding-drawer-root [role="dialog"] button:has-text("Aynı işlemi yeniden doğrula")',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'USER_ALREADY_INACTIVE', error: 'Staff zaten pasiftir.' },
+      rejectedReadySelector: '.offboarding-drawer-root [role="dialog"]:has-text("Personel zaten devre dışı")',
+      dismissAct: async (page) => {
+        await page.locator('.offboarding-drawer-root [role="dialog"] button:has-text("Vazgeç")').click();
+        await page.locator('.offboarding-drawer-root [role="dialog"]').waitFor({ state: 'detached' });
+      },
+      extraStates: [
+        {
+          state: 'open-ready',
+          caseHandler: makeMutationHandler('POST', F44_PREVIEW_PATH, { status: 200, json: F44_ACTIVE_PLAN }),
+          act: fillF44Decisions,
+          waitSelector: '.offboarding-drawer-root [role="dialog"] button[type="submit"]:not([disabled])',
+        },
+        {
+          state: 'open-confirm',
+          caseHandler: makeMutationHandler('POST', F44_PREVIEW_PATH, { status: 200, json: F44_ACTIVE_PLAN }),
+          surfaceSelector: '.workflow-dialog',
+          act: async (page) => {
+            await fillF44Decisions(page);
+            await page.locator('.offboarding-drawer-root [role="dialog"]').getByRole('button', { name: 'Kararları onayla', exact: true }).click();
+          },
+          waitSelector: '.workflow-dialog',
+        },
+        {
+          state: 'open-no-active-work',
+          caseHandler: makeMutationHandler('POST', F44_PREVIEW_PATH, {
+            status: 200,
+            json: {
+              ...F44_ACTIVE_PLAN,
+              jobs: [],
+              customers: [],
+              calendar: [],
+              followUps: [],
+              reminders: [],
+              jobConversations: [],
+              sessions: { activeCount: 1 },
+              planHash: 'b'.repeat(64),
+            },
+          }),
+          open: async (page) => {
+            await page.locator('main.people-form button:has-text("Personeli devre dışı bırak")').click();
+            await page.locator('.offboarding-drawer-root [role="dialog"] [data-servora-empty-state="true"]').waitFor();
+          },
+        },
+        {
+          state: 'open-weekly-report-blocked',
+          caseHandler: makeMutationHandler('POST', F44_PREVIEW_PATH, {
+            status: 409,
+            json: {
+              code: 'OFFBOARDING_WEEKLY_REPORT_REQUIRES_RESOLUTION',
+              error: 'Bu personele bağlı 1 sonuçlandırılmamış haftalık rapor var. Raporların sahipliği devredilemez. Yetkili yönetici incelemesi veya gerekçeli iptal sonrasında sorumlulukları yeniden yükleyin.',
+              details: {
+                weeklyReports: {
+                  total: 1,
+                  limit: 50,
+                  hasMore: false,
+                  items: [
+                    {
+                      jobCardId: R22_JOB_IDS.WEEKLY_REPORT,
+                      reportId: '60000000-0000-4000-8000-000000000531',
+                      staffUserId: USER_IDS.STAFF,
+                      assignedTo: USER_IDS.STAFF,
+                      periodStart: '2026-11-02',
+                      status: 'REVISION_REQUESTED',
+                      jobVersion: 3,
+                      reportVersion: 2,
+                      reason: 'UNFINISHED',
+                    },
+                  ],
+                },
+              },
+            },
+          }),
+          open: async (page) => {
+            await page.locator('main.people-form button:has-text("Personeli devre dışı bırak")').click();
+            await page.locator('.offboarding-drawer-root [role="dialog"] section.offboarding-blockers').waitFor();
+          },
+        },
+        {
+          state: 'open-transfer-blocked',
+          caseHandler: combineHandlers(
+            makeMutationHandler('POST', F44_PREVIEW_PATH, { status: 200, json: F44_ACTIVE_PLAN }),
+            makeMutationHandler('GET', '/api/staff', { status: 200, json: [] }),
+          ),
+          open: async (page) => {
+            await page.locator('main.people-form button:has-text("Personeli devre dışı bırak")').click();
+            await page.locator('.offboarding-drawer-root [role="dialog"] .offboarding-alert[role="alert"]').waitFor();
+          },
+        },
+      ],
+    }),
+  },
   // R26: /staff (ADMIN & MANAGER directory; STAFF own-profile detail)
   {
     rowBase: 'R26',
@@ -1932,6 +2170,46 @@ const ROWS = [
       },
     ],
   },
+  // F13: ContactDetailView edit form on /customers/:customerId/contacts/:contactId (R42, ADMIN & MANAGER)
+  {
+    kind: 'surface',
+    rowBase: 'F13',
+    hostRoute: `/customers/${AUDIT_ENTITY_IDS.CUSTOMER_1}/contacts/${AUDIT_ENTITY_IDS.CONTACT_2}`,
+    hostApiState: 'populated',
+    readySelector: 'main.customer-detail section[aria-labelledby="contact-fields-title"]',
+    roleRows: [
+      ['F13-A', 'ADMIN'],
+      ['F13-M', 'MANAGER'],
+      ['F13-S', 'STAFF', 'ContactRoute (web/src/AppRouter.tsx:316) passes canManage={user.role !== "STAFF"} to ContactDetailScreen, and ContactDetailView (web/src/ContactManagement.tsx:116-123) renders a read-only <dl className="record-facts"> instead of the edit form for STAFF.'],
+    ],
+    triggerInfo: null,
+    open: async (page) => {
+      await page.locator('main.customer-detail form.record-form input#contact-name').waitFor();
+    },
+    surfaceSelector: 'main.customer-detail form.record-form',
+    isModal: false,
+    states: surfaceStates({
+      validationAct: async (page) => {
+        await page.locator('#contact-name').fill('');
+        await page.locator('main.customer-detail form.record-form button[type="submit"]').click();
+      },
+      validationReadySelector: '#contact-name:invalid',
+      pendingAct: async (page) => {
+        await page.locator('#contact-title').fill('Başhekim Yardımcısı');
+        await page.locator('main.customer-detail form.record-form button[type="submit"]').click();
+      },
+      pendingSelector: 'main.customer-detail form.record-form button[type="submit"][disabled]',
+      mutationMethod: 'PATCH',
+      mutationPath: `/api/customers/${AUDIT_ENTITY_IDS.CUSTOMER_1}/contacts/${AUDIT_ENTITY_IDS.CONTACT_2}`,
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'İlgili kişi geçici olarak güncellenemedi.' },
+      serverErrorReadySelector: 'main.customer-detail > .form-error[role="alert"]',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'VERSION_CONFLICT', error: 'Kayıt başka bir kullanıcı tarafından güncellendi.' },
+      rejectedReadySelector: 'main.customer-detail .conflict-actions',
+      scrollToErrorOnServerError: true,
+      dismissReason: 'Page-mounted contact edit form (ContactDetailView, web/src/ContactManagement.tsx:116-121) is always mounted on R42 for ADMIN/MANAGER; "Vazgeç" navigates away to /customers/:customerId (ContactManagement.tsx:120, 246) rather than dismissing an overlay.',
+    }),
+  },
   // F20: CustomerEnrichmentForm on /customers/:customerId (R41, STAFF only)
   {
     kind: 'surface',
@@ -2288,7 +2566,7 @@ const ROWS = [
       },
     ],
   },
-  // R08: /settings/security (SecuritySettingsPage)
+  // R08: /settings/security (SecuritySettingsPage) + reverse Tab probe
   {
     rowBase: 'R08',
     route: '/settings/security',
@@ -2296,7 +2574,12 @@ const ROWS = [
     readySelector: 'main.settings-workspace form input#settings-current-password',
     high: false,
     states: [
-      { state: 'populated', apiState: 'populated', runKeyboard: true },
+      {
+        state: 'populated',
+        apiState: 'populated',
+        runKeyboard: true,
+        settingsReverseProbeRoles: ['ADMIN', 'MANAGER', 'STAFF'],
+      },
     ],
   },
   // F14: Security settings password form on /settings/security (R08)
@@ -2598,6 +2881,7 @@ function expandRow(rowDef) {
       const notApplicableReason = stateDef.notApplicableReason ?? stateDef.notApplicableRoles?.[role] ?? null;
       const isPrimaryHighState = rowDef.high && idx === 0;
       const runSettingsTabsProbe = Boolean(stateDef.settingsTabsProbeRoles?.includes(role));
+      const runSettingsReverseProbeFlag = Boolean(stateDef.settingsReverseProbeRoles?.includes(role));
 
       if (notApplicableReason) {
         for (const vp of viewports) {
@@ -2640,6 +2924,7 @@ function expandRow(rowDef) {
           ...routeEffects,
           runKeyboard: isPrimaryHighState || Boolean(stateDef.runKeyboard),
           ...(runSettingsTabsProbe ? { runSettingsTabsProbe: true } : {}),
+          ...(runSettingsReverseProbeFlag ? { runSettingsReverseProbe: true } : {}),
         });
       }
       if (isPrimaryHighState) {
@@ -2996,11 +3281,8 @@ async function readActiveElementInfo(page) {
   });
 }
 
-async function runSettingsTabsArrowProbe(page) {
-  const activeTab = page.locator('.servora-settings-tabs [role="tab"][aria-selected="true"]').first();
-  await activeTab.waitFor();
-  await activeTab.focus();
-  const readSnap = () => page.evaluate(() => {
+async function readKeyboardSnap(page) {
+  return page.evaluate(() => {
     const el = document.activeElement;
     const url = `${window.location.pathname}${window.location.search}`;
     if (!el) return { url, activeElement: null };
@@ -3016,17 +3298,78 @@ async function runSettingsTabsArrowProbe(page) {
         accessibleName: name,
         href: el.getAttribute('href') || el.querySelector('a')?.getAttribute('href') || null,
         ariaSelected: el.getAttribute('aria-selected') || null,
+        insideTablist: Boolean(el.closest('[role="tablist"]')),
       },
     };
   });
-  const initial = await readSnap();
-  const presses = [];
-  for (const key of ['ArrowRight', 'ArrowRight', 'ArrowLeft', 'Tab']) {
-    await page.keyboard.press(key);
+}
+
+async function runSettingsTabsArrowProbe(page) {
+  const activeTab = page.locator('.servora-settings-tabs [role="tab"][aria-selected="true"]').first();
+  await activeTab.waitFor();
+
+  async function runSequence(keys) {
+    await activeTab.focus();
     await page.waitForTimeout(50);
-    presses.push({ key, ...(await readSnap()) });
+    const seqInitial = await readKeyboardSnap(page);
+    const seqPresses = [];
+    for (const key of keys) {
+      await page.keyboard.press(key);
+      await page.waitForTimeout(50);
+      seqPresses.push({ key, ...(await readKeyboardSnap(page)) });
+    }
+    return { initial: seqInitial, presses: seqPresses };
+  }
+
+  const arrowSequence = await runSequence(['ArrowRight', 'ArrowRight', 'ArrowLeft', 'Tab']);
+  const shiftTab3 = await runSequence(['Shift+Tab', 'Shift+Tab', 'Shift+Tab']);
+  const tab3 = await runSequence(['Tab', 'Tab', 'Tab']);
+  const endThenTab = await runSequence(['End', 'Tab']);
+  const escapeThenTab = await runSequence(['Escape', 'Tab']);
+
+  return {
+    initial: arrowSequence.initial,
+    presses: arrowSequence.presses,
+    sequences: {
+      shiftTab3,
+      tab3,
+      endThenTab,
+      escapeThenTab,
+    },
+  };
+}
+
+async function runSettingsReverseProbe(page) {
+  const firstPassword = page.locator('main.settings-workspace form input[type="password"]').first();
+  await firstPassword.waitFor();
+  await firstPassword.focus();
+  await page.waitForTimeout(50);
+  const initial = await readKeyboardSnap(page);
+  const presses = [];
+  for (let i = 0; i < 10; i += 1) {
+    await page.keyboard.press('Shift+Tab');
+    await page.waitForTimeout(50);
+    const snap = await readKeyboardSnap(page);
+    presses.push({ step: i + 1, key: 'Shift+Tab', ...snap });
+    if (!snap.activeElement || snap.activeElement.tag === 'body' || snap.activeElement.tag === 'html') {
+      break;
+    }
   }
   return { initial, presses };
+}
+
+function sha256File(absPath) {
+  return createHash('sha256').update(readFileSync(absPath)).digest('hex');
+}
+
+function describeCaseFile(relPath) {
+  const absPath = resolve(outDir, relPath);
+  const buf = readFileSync(absPath);
+  return {
+    path: relPath,
+    sha256: createHash('sha256').update(buf).digest('hex'),
+    bytes: buf.length,
+  };
 }
 
 const manifest = [];
@@ -3103,6 +3446,7 @@ for (const caseDef of selectedCases) {
       role,
       state: apiState,
       row,
+      capabilities: caseDef.capabilities || {},
       caseHandler: caseDef.caseHandler ?? null,
     });
     let resolveMutationHold = null;
@@ -3248,6 +3592,9 @@ for (const caseDef of selectedCases) {
     const settingsTabsProbe = caseDef.runSettingsTabsProbe
       ? await runSettingsTabsArrowProbe(page)
       : null;
+    const settingsReverseProbe = caseDef.runSettingsReverseProbe
+      ? await runSettingsReverseProbe(page)
+      : null;
 
     writeFileSync(
       probePath,
@@ -3266,13 +3613,14 @@ for (const caseDef of selectedCases) {
           ...(keyboardProbe?.summary ? { keyboardSummary: keyboardProbe.summary } : {}),
           ...(focusAfterDismiss ? { focusAfterDismiss } : {}),
           ...(settingsTabsProbe ? { settingsTabsProbe } : {}),
+          ...(settingsReverseProbe ? { settingsReverseProbe } : {}),
         },
         null,
         2,
       ),
     );
 
-    const files = [
+    const filePaths = [
       `${row}/${prefix}-viewport.png`,
       `${row}/${prefix}-full.png`,
       `${row}/${prefix}-probe.json`,
@@ -3287,7 +3635,7 @@ for (const caseDef of selectedCases) {
       if (unexpectedRequests.length > 0) reasons.push(`unexpectedRequests: ${unexpectedRequests.join('; ')}`);
       blockedReason = reasons.join(' | ');
       await page.screenshot({ path: failurePath, fullPage: true, animations: 'disabled' }).catch(() => {});
-      files.push(`${row}/${prefix}-failure.png`);
+      filePaths.push(`${row}/${prefix}-failure.png`);
     }
 
     manifest.push({
@@ -3297,7 +3645,7 @@ for (const caseDef of selectedCases) {
       role,
       state,
       viewport: `${viewport.width}x${viewport.height}`,
-      files,
+      files: filePaths.map(describeCaseFile),
       pageErrors,
       unexpectedRequests,
       status,
@@ -3311,6 +3659,7 @@ for (const caseDef of selectedCases) {
       await page.screenshot({ path: failurePath, fullPage: true, animations: 'disabled' }).catch(() => {});
     }
     const reason = `${err.message}${mainText ? ` | main: ${mainText.slice(0, 300)}` : ''}`;
+    const failureRelPath = `${row}/${prefix}-failure.png`;
     manifest.push({
       caseId,
       row,
@@ -3318,7 +3667,7 @@ for (const caseDef of selectedCases) {
       role,
       state,
       viewport: `${viewport.width}x${viewport.height}`,
-      files: page ? [`${row}/${prefix}-failure.png`] : [],
+      files: page && existsSync(failurePath) ? [describeCaseFile(failureRelPath)] : [],
       pageErrors,
       unexpectedRequests,
       status: 'BLOCKED',
@@ -3330,11 +3679,40 @@ for (const caseDef of selectedCases) {
   }
 }
 
+const chromiumVersion = browser.version();
+const playwrightVersion = require('playwright/package.json').version;
+let gitHead = null;
+let gitDirty = null;
+try {
+  gitHead = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: webRoot, encoding: 'utf8' }).trim();
+  gitDirty = execFileSync('git', ['status', '--porcelain'], { cwd: webRoot, encoding: 'utf8' }).trim().length > 0;
+} catch {
+  gitHead = null;
+  gitDirty = null;
+}
+
 await browser.close();
 await vite.close();
 await new Promise((done) => server.close(done));
 
-writeFileSync(resolve(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+const manifestDoc = {
+  run: {
+    createdAt: new Date().toISOString(),
+    gitHead,
+    gitDirty,
+    harnessSha256: {
+      audit: sha256File(resolve(webRoot, 'scripts/ui-009-s3b-audit.mjs')),
+      fixtures: sha256File(resolve(webRoot, 'scripts/ui-009-s3b-fixtures.mjs')),
+    },
+    node: process.version,
+    playwright: playwrightVersion,
+    chromium: chromiumVersion,
+    viewportsUsed: [...new Set(manifest.map((m) => m.viewport).filter(Boolean))],
+  },
+  cases: manifest,
+};
+
+writeFileSync(resolve(outDir, 'manifest.json'), JSON.stringify(manifestDoc, null, 2));
 
 const capturedCount = manifest.filter((m) => m.status === 'CAPTURED').length;
 const naCount = manifest.filter((m) => m.status === 'NOT_APPLICABLE_FOR_HARNESS').length;

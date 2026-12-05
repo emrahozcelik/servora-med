@@ -94,6 +94,8 @@ export const AUDIT_ENTITY_IDS = Object.freeze({
   CONTACT_1: contactUuid(1),
   CONTACT_2: contactUuid(2),
   DUPLICATE_REVIEW_1: sourceUuid(801),
+  CALENDAR_EVENT_1: sourceUuid(701),
+  REMINDER_1: sourceUuid(702),
 });
 
 const CUSTOMERS = [
@@ -2881,7 +2883,7 @@ function buildSalesFollowUpReport(searchParams, emptyPeriod = false) {
   };
 }
 
-export function createApi({ role, state, row = '', caseHandler = null }) {
+export function createApi({ role, state, row = '', capabilities = {}, caseHandler = null }) {
   const roleJobs = (role === 'STAFF'
     ? POPULATED_JOBS.filter((job) => job.assignee.id === USER_IDS.STAFF)
     : POPULATED_JOBS).map((job) => ({ ...job, allowedCommands: listCommandsFor(role, job) }));
@@ -2890,6 +2892,9 @@ export function createApi({ role, state, row = '', caseHandler = null }) {
     if (caseHandler) {
       const custom = caseHandler(method, pathname, searchParams, request);
       if (custom !== undefined) return custom;
+    }
+    if (method === 'GET' && pathname === '/api/auth/me') {
+      return { status: 200, json: { user: buildUser(role, capabilities) } };
     }
     if (method === 'POST' && pathname === '/api/notifications/read-by-entity') {
       return { status: 200, json: { ok: true } };
@@ -3404,6 +3409,56 @@ export function createApi({ role, state, row = '', caseHandler = null }) {
         return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'Kullanıcı listesi yüklenemedi.' } };
       }
       return { status: 200, json: buildManagedUsers() };
+    }
+
+    const userDetailMatch = /^\/api\/users\/([^/]+)$/.exec(pathname);
+    if (userDetailMatch) {
+      if (role !== 'ADMIN') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu işlem için yetkiniz yok.' } };
+      }
+      if (row.startsWith('R25')) {
+        if (state === 'record-not-found') {
+          return { status: 404, json: { code: 'USER_NOT_FOUND', error: 'Kullanıcı bulunamadı.' } };
+        }
+        if (state === 'error') {
+          return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'Kullanıcı bilgileri geçici olarak yüklenemedi.' } };
+        }
+      }
+      const targetUser = buildManagedUsers().find((u) => u.id === userDetailMatch[1]);
+      if (!targetUser) {
+        return { status: 404, json: { code: 'USER_NOT_FOUND', error: 'Kullanıcı bulunamadı.' } };
+      }
+      return {
+        status: 200,
+        json: {
+          ...targetUser,
+          canPermanentlyDelete: false,
+          permanentDeleteBlockers: ['HAS_BUSINESS_HISTORY', 'HAS_ACTIVE_RESPONSIBILITIES'],
+        },
+      };
+    }
+
+    const calendarEventMatch = /^\/api\/calendar\/events\/([^/]+)$/.exec(pathname);
+    if (calendarEventMatch) {
+      return {
+        status: 200,
+        json: {
+          id: calendarEventMatch[1],
+          source: 'MANUAL',
+          title: 'Klinik demo kurulum ve ekipman eğitimi',
+          description: 'Anadolu Polikliniği kurulum randevusu.',
+          startsAt: '2026-11-06T09:00:00.000Z',
+          endsAt: '2026-11-06T10:30:00.000Z',
+          timezone: 'Europe/Istanbul',
+          assignedUser: STAFF_ASSIGNEE,
+          version: 1,
+          canEdit: true,
+          canCancel: true,
+          status: 'ACTIVE',
+          createdBy: { id: USER_IDS.MANAGER, name: USERS.MANAGER.name },
+          updatedBy: { id: USER_IDS.MANAGER, name: USERS.MANAGER.name },
+        },
+      };
     }
 
     if (pathname === '/api/staff') {
