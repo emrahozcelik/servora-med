@@ -7,8 +7,8 @@ The 45 product surfaces from [p02-p14.md](../ui-009-s3a-inventory/p02-p14.md) (�
 | ID | Surface | Owner | Host route (matrix row) | Kind | Opened by | Roles | Patterns | Priority | Runner that opens it | Evidence | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | F01 | SalesMeetingCreateScreen | `web/src/SalesMeetingCreate.tsx:45` | /jobs/new-meeting (R17) | page | route | A M S | P-02 P-01 P-03 | Low | c2-patterns-geometry, job-create-ui-smoke (M); jobcard-idempotency (L) | — | NOT_RUN |
-| F02 | VisitSaleCreateScreen | `web/src/SaleCreate.tsx:40` | /jobs/:id/new-sale (R20) | page | "Satış oluştur" on a completed visit | A M S | P-02 P-01 P-03 | High | — | via R20 ([cases](runs/2026-12-05-73fbed7/cases.jsonl)) | CAPTURED |
-| F03 | StandaloneSaleCreateScreen | `web/src/SaleCreate.tsx:157` | /jobs/new-sale (R21) | page | new-job menu | A M S | P-02 P-01 P-03 | High | — | via R21 ([cases](runs/2026-12-05-73fbed7/cases.jsonl)) | CAPTURED |
+| F02 | VisitSaleCreateScreen | `web/src/SaleCreate.tsx:40` | /jobs/:id/new-sale (R20) | page | "Satış oluştur" on a completed visit | A M S | P-02 P-01 P-03 | High | — | — | NOT_RUN |
+| F03 | StandaloneSaleCreateScreen | `web/src/SaleCreate.tsx:157` | /jobs/new-sale (R21) | page | new-job menu | A M S | P-02 P-01 P-03 | High | — | — | NOT_RUN |
 | F04 | DeliveryCreateView | `web/src/DeliveryCreate.tsx:100` | /jobs/new-delivery (R15) | page | route | A M S | P-02 P-01 P-03 | Low | c2-patterns-geometry, job-create-ui-smoke (M); jobcard-idempotency (L) | — | NOT_RUN |
 | F05 | GeneralTaskCreateScreen | `web/src/GeneralTaskCreate.tsx:37` | /jobs/new-task (R16) | page | route | A M S | P-02 P-01 P-03 | Low | c2-patterns-geometry, job-create-ui-smoke (M); jobcard-idempotency (L) | — | NOT_RUN |
 | F06 | WeeklyReportCreateScreen | `web/src/WeeklyReportCreate.tsx:64` | /jobs/new-weekly-report (R18) | page | route | A M S | P-02 P-01 P-03 | Low | weekly-report-create-layout (C); weekly-report-retirement, sof2c (L) | — | NOT_RUN |
@@ -17,7 +17,7 @@ The 45 product surfaces from [p02-p14.md](../ui-009-s3a-inventory/p02-p14.md) (�
 | F09 | CustomerCreateForm | `web/src/CustomerList.tsx:321;` CustomerCreateSideFlow.tsx:28 | /customers/new (R40); drawer from job create forms | page + drawer | route; "Yeni müşteri ekle" in a create form | A M S | P-02 P-01 | Low | visual-improvements-smoke (M, page); job-create-ui-smoke (M, drawer + Escape focus return) | — | NOT_RUN |
 | F10 | UserCreateForm | `web/src/UserManagement.tsx:66` | /users/new (R24) | page | route | A | P-02 P-01 P-03 | Low | — | — | NOT_RUN |
 | F11 | UserDetailView (3 forms) | `web/src/UserManagement.tsx:127` | /users/:id (R25) | page | route | A | P-02 P-01 | Low | c2-patterns-geometry (M, delete dialog); of01, r4b, sof2c, msg003 (L) | — | NOT_RUN |
-| F12 | StaffProfileEditView | `web/src/StaffProfiles.tsx:223` | /staff/:id (R27) | page | route | A M | P-02 P-01 | High | c2-patterns-geometry, visual-improvements-smoke (M) | via R27 ([cases](runs/2026-12-05-73fbed7/cases.jsonl)) | CAPTURED |
+| F12 | StaffProfileEditView | `web/src/StaffProfiles.tsx:223` | /staff/:id (R27) | page | route | A M | P-02 P-01 | High | c2-patterns-geometry, visual-improvements-smoke (M) | — | NOT_RUN |
 | F13 | ContactDetailView | `web/src/ContactManagement.tsx:91` | /customers/:id/contacts/:id (R42) | page | route | A M S | P-02 P-01 | High | — | [20 captured · 5 n/a](runs/2026-12-05-73fbed7/cases.jsonl) | CAPTURED |
 | F14 | Security settings password form | `web/src/settings/SettingsPages.tsx:144` | /settings/security (R08) | page | route | A M S | P-02 P-01 P-05 | Medium | — | [36 captured · 6 n/a](runs/2026-12-05-73fbed7/cases.jsonl) | CAPTURED |
 | F15 | Backup policy form | `web/src/settings/BackupRecoveryPage.tsx:402` | /settings/data-management/backup-recovery (R12) | page | route | A | P-02 P-01 P-05 | Medium | — | [8 captured · 4 n/a](runs/2026-12-05-73fbed7/cases.jsonl) | CAPTURED |
