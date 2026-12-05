@@ -1799,6 +1799,1088 @@ function buildProductsPage(searchParams) {
   return pageOf(filtered, searchParams, 25);
 }
 
+function buildReportRange(searchParams, defaultFrom = '2026-10-30', defaultTo = '2026-11-05') {
+  const from = searchParams?.get('from') || defaultFrom;
+  const to = searchParams?.get('to') || defaultTo;
+  return { from, to, timezone: 'Europe/Istanbul' };
+}
+
+function listReportDays(from, to) {
+  const startMs = Date.parse(`${from}T00:00:00Z`);
+  const endMs = Date.parse(`${to}T00:00:00Z`);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) {
+    return [from];
+  }
+  const days = [];
+  for (let ms = startMs; ms <= endMs && days.length < 366; ms += 86_400_000) {
+    days.push(new Date(ms).toISOString().slice(0, 10));
+  }
+  return days;
+}
+
+function emptyWorkTypes() {
+  return [
+    { type: 'PRODUCT_DELIVERY', count: 0 },
+    { type: 'GENERAL_TASK', count: 0 },
+    { type: 'SALES_MEETING', count: 0 },
+    { type: 'SALE', count: 0 },
+  ];
+}
+
+function emptyLatenessSummary(generatedAt = FIXED_CLOCK) {
+  return {
+    trackingStartedOn: '2026-10-01',
+    generatedAt,
+    staffResponsibility: {
+      delayedJobCount: 0,
+      incidentCount: 0,
+      byType: [
+        {
+          delayType: 'LATE_START',
+          incidentCount: 0,
+          recovered: { count: 0, medianSeconds: null, maxSeconds: null },
+          extended: { count: 0, medianSeconds: null, maxSeconds: null },
+          open: { count: 0, maxElapsedSeconds: null },
+        },
+        {
+          delayType: 'LATE_SUBMISSION',
+          incidentCount: 0,
+          recovered: { count: 0, medianSeconds: null, maxSeconds: null },
+          extended: { count: 0, medianSeconds: null, maxSeconds: null },
+          open: { count: 0, maxElapsedSeconds: null },
+        },
+      ],
+    },
+    operational: {
+      delayedJobCount: 0,
+      incidentCount: 0,
+      byReason: [],
+    },
+  };
+}
+
+function buildR28StaffOperationalReport(targetUserId, searchParams, emptyPeriod = false) {
+  const profile = [...ACTIVE_STAFF_PROFILES, INACTIVE_STAFF_PROFILE].find((p) => p.user.id === targetUserId)
+    ?? ACTIVE_STAFF_PROFILES[0];
+  const range = buildReportRange(searchParams);
+  const priorRange = { from: '2026-10-23', to: '2026-10-29', timezone: 'Europe/Istanbul' };
+  const days = listReportDays(range.from, range.to);
+  if (emptyPeriod) {
+    return {
+      staff: { userId: profile.user.id, name: profile.user.name, isActive: profile.user.isActive },
+      range,
+      priorRange,
+      performance: {
+        completedJobs: 0,
+        completionDays: 0,
+        jobsPerCompletionDay: 0,
+        correctionRequestEvents: 0,
+        authoredOperationalNotes: 0,
+      },
+      priorPerformance: { available: false, performance: null },
+      staffExecution: {
+        staffCompletedJobs: 0,
+        staffCompletionDays: 0,
+        jobsPerStaffCompletionDay: 0,
+        missingStaffCompletionTimestamp: 0,
+      },
+      staffSubmissionAttribution: { recordedSubmissionCount: 0, recordedSubmissionDays: 0 },
+      onTime: {
+        eligibleScheduledCompletedJobs: 0,
+        onTimeCompletedJobs: 0,
+        lateCompletedJobs: 0,
+        ineligibleOrNoDeadlineCompletedJobs: 0,
+        onTimeRate: null,
+      },
+      completionWorkTypes: emptyWorkTypes(),
+      currentWorkloadByType: [
+        { type: 'PRODUCT_DELIVERY', count: 2 },
+        { type: 'GENERAL_TASK', count: 1 },
+        { type: 'SALES_MEETING', count: 2 },
+        { type: 'SALE', count: 1 },
+      ],
+      completedTrend: days.map((date) => ({ date, count: 0 })),
+      deliveriesByPurpose: [],
+      meetingsByOutcome: [
+        { outcome: 'POSITIVE', count: 0 },
+        { outcome: 'FOLLOW_UP_REQUIRED', count: 0 },
+        { outcome: 'NO_DECISION', count: 0 },
+        { outcome: 'NOT_INTERESTED', count: 0 },
+      ],
+      currentWorkload: {
+        openJobCards: 6,
+        overdueJobCards: 1,
+        waitingApproval: 2,
+        revisionRequested: 1,
+      },
+      lateness: emptyLatenessSummary(),
+    };
+  }
+  const counts = [0, 0, 1, 0, 1, 2, 0];
+  return {
+    staff: { userId: profile.user.id, name: profile.user.name, isActive: profile.user.isActive },
+    range,
+    priorRange,
+    performance: {
+      completedJobs: 4,
+      completionDays: 3,
+      jobsPerCompletionDay: 4 / 3,
+      correctionRequestEvents: 1,
+      authoredOperationalNotes: 5,
+    },
+    priorPerformance: {
+      available: true,
+      performance: {
+        completedJobs: 3,
+        completionDays: 2,
+        jobsPerCompletionDay: 1.5,
+        correctionRequestEvents: 0,
+        authoredOperationalNotes: 3,
+      },
+    },
+    staffExecution: {
+      staffCompletedJobs: 4,
+      staffCompletionDays: 3,
+      jobsPerStaffCompletionDay: 4 / 3,
+      missingStaffCompletionTimestamp: 0,
+    },
+    staffSubmissionAttribution: { recordedSubmissionCount: 5, recordedSubmissionDays: 3 },
+    onTime: {
+      eligibleScheduledCompletedJobs: 4,
+      onTimeCompletedJobs: 3,
+      lateCompletedJobs: 1,
+      ineligibleOrNoDeadlineCompletedJobs: 0,
+      onTimeRate: 0.75,
+    },
+    completionWorkTypes: [
+      { type: 'PRODUCT_DELIVERY', count: 1 },
+      { type: 'GENERAL_TASK', count: 1 },
+      { type: 'SALES_MEETING', count: 1 },
+      { type: 'SALE', count: 1 },
+    ],
+    currentWorkloadByType: [
+      { type: 'PRODUCT_DELIVERY', count: 2 },
+      { type: 'GENERAL_TASK', count: 1 },
+      { type: 'SALES_MEETING', count: 2 },
+      { type: 'SALE', count: 1 },
+    ],
+    completedTrend: days.map((date, idx) => ({ date, count: counts[idx] ?? 0 })),
+    deliveriesByPurpose: [
+      { purpose: 'SALE', unit: 'kutu', quantity: '4.000' },
+      { purpose: 'SAMPLE', unit: 'flakon', quantity: '2.000' },
+    ],
+    meetingsByOutcome: [
+      { outcome: 'POSITIVE', count: 1 },
+      { outcome: 'FOLLOW_UP_REQUIRED', count: 0 },
+      { outcome: 'NO_DECISION', count: 0 },
+      { outcome: 'NOT_INTERESTED', count: 0 },
+    ],
+    currentWorkload: {
+      openJobCards: 6,
+      overdueJobCards: 1,
+      waitingApproval: 2,
+      revisionRequested: 1,
+    },
+    lateness: {
+      trackingStartedOn: '2026-10-01',
+      generatedAt: FIXED_CLOCK,
+      staffResponsibility: {
+        delayedJobCount: 1,
+        incidentCount: 1,
+        byType: [
+          {
+            delayType: 'LATE_START',
+            incidentCount: 1,
+            recovered: { count: 1, medianSeconds: 1800, maxSeconds: 1800 },
+            extended: { count: 0, medianSeconds: null, maxSeconds: null },
+            open: { count: 0, maxElapsedSeconds: null },
+          },
+          {
+            delayType: 'LATE_SUBMISSION',
+            incidentCount: 0,
+            recovered: { count: 0, medianSeconds: null, maxSeconds: null },
+            extended: { count: 0, medianSeconds: null, maxSeconds: null },
+            open: { count: 0, maxElapsedSeconds: null },
+          },
+        ],
+      },
+      operational: {
+        delayedJobCount: 1,
+        incidentCount: 1,
+        byReason: [{ reasonCode: 'CUSTOMER_POSTPONED', incidentCount: 1 }],
+      },
+    },
+  };
+}
+
+function buildStaffLatenessIncidents(searchParams) {
+  const range = buildReportRange(searchParams);
+  const items = [
+    {
+      incidentId: sourceUuid(911),
+      delayType: 'LATE_START',
+      episodeNo: 1,
+      scheduleRevisionNo: 1,
+      deadlineAt: '2026-11-03T07:00:00.000Z',
+      breachedAt: '2026-11-03T07:15:00.000Z',
+      outcome: 'RECOVERED',
+      closedAt: '2026-11-03T07:45:00.000Z',
+      durationSeconds: 1800,
+      operationalReason: null,
+      job: {
+        id: jobUuid(501),
+        title: 'Titanyum implant ve abutment seti klinik teslimatı',
+        type: 'PRODUCT_DELIVERY',
+        jobPath: `/jobs/${jobUuid(501)}`,
+      },
+    },
+    {
+      incidentId: sourceUuid(912),
+      delayType: 'LATE_START',
+      episodeNo: 1,
+      scheduleRevisionNo: 2,
+      deadlineAt: '2026-11-04T08:00:00.000Z',
+      breachedAt: '2026-11-04T08:10:00.000Z',
+      outcome: 'EXTENDED',
+      closedAt: '2026-11-04T09:00:00.000Z',
+      durationSeconds: 3000,
+      operationalReason: {
+        reasonCode: 'CUSTOMER_POSTPONED',
+        resolution: 'RESCHEDULED',
+        resolvedAt: '2026-11-04T09:00:00.000Z',
+      },
+      job: {
+        id: jobUuid(101),
+        title: INTERVENTION_ITEMS[0].title,
+        type: 'PRODUCT_DELIVERY',
+        jobPath: `/jobs/${jobUuid(101)}`,
+      },
+    },
+  ];
+  return { range, ...pageOf(items, searchParams, 20) };
+}
+
+function buildInterventionOperationsReport(searchParams, emptyPeriod = false) {
+  const fromDate = searchParams.get('fromDate') || '2026-10-30';
+  const toDate = searchParams.get('toDate') || '2026-11-05';
+  const metric = searchParams.get('metric') || null;
+  const range = {
+    fromDate,
+    toDate,
+    timeZone: 'Europe/Istanbul',
+    startAt: new Date(Date.parse(`${fromDate}T00:00:00+03:00`)).toISOString(),
+    endExclusiveAt: new Date(Date.parse(`${toDate}T00:00:00+03:00`) + 86_400_000).toISOString(),
+  };
+
+  if (emptyPeriod) {
+    return {
+      evaluatedAt: EVALUATION_AT,
+      range,
+      summary: {
+        reasons: { totalCases: 0, totalJobs: 0, invalidatedCases: 0, groups: [] },
+        decisions: {
+          totalCases: 0,
+          measurableCases: 0,
+          totalDecisions: 0,
+          actions: [],
+          medianSeconds: null,
+          meanSeconds: null,
+          notMeasurable: { noVerifiedDecision: 0, inconsistentTime: 0 },
+        },
+        acceptance: {
+          totalOffers: 0,
+          numerator: 0,
+          denominator: 0,
+          rate: null,
+          declined: 0,
+          expired: 0,
+          open: 0,
+          withdrawn: 0,
+          unknownOutcome: 0,
+          unverifiedCandidates: 0,
+          released: 0,
+          proposalAccepted: 0,
+        },
+        repeat: {
+          totalOffers: 0,
+          declined: 0,
+          released: 0,
+          expired: 0,
+          liveReenteredJobs: 0,
+        },
+        waiting: {
+          totalCases: 0,
+          totalJobs: 0,
+          appointmentRiskJobs: 0,
+          cases: { medianSeconds: null, longestSeconds: null, unknownStart: 0 },
+          jobs: { medianSeconds: null, longestSeconds: null, unknownStart: 0 },
+        },
+        tracking: {
+          medianSeconds: null,
+          longestSeconds: null,
+          unknownStart: 0,
+          totalOffers: 0,
+        },
+        continuity: { actions: [], heldVisits: 0 },
+      },
+      detail: metric ? { metric, total: 0, items: [], nextCursor: null } : null,
+    };
+  }
+
+  const summary = {
+    reasons: {
+      totalCases: 5,
+      totalJobs: 4,
+      invalidatedCases: 0,
+      groups: [
+        { sourceKind: 'ASSIGNMENT_OFFER', outcomeCode: 'OFFER_DECLINED', reasonCode: 'SCHEDULE_CONFLICT', count: 2, denominator: 3 },
+        { sourceKind: 'ASSIGNMENT_OFFER', outcomeCode: 'OFFER_EXPIRED', reasonCode: null, count: 1, denominator: 3 },
+        { sourceKind: 'CHANGE_REQUEST', outcomeCode: 'REQUEST_RESCHEDULE_RECORDED', reasonCode: 'CUSTOMER_POSTPONED', count: 1, denominator: 2 },
+        { sourceKind: 'CHANGE_REQUEST', outcomeCode: 'REQUEST_ACKNOWLEDGED', reasonCode: 'CUSTOMER_ABSENT', count: 1, denominator: 2 },
+      ],
+    },
+    decisions: {
+      totalCases: 5,
+      measurableCases: 4,
+      totalDecisions: 4,
+      actions: [
+        { action: 'REASSIGN', count: 2 },
+        { action: 'RESCHEDULED', count: 1 },
+        { action: 'ACKNOWLEDGED_ONLY', count: 1 },
+      ],
+      medianSeconds: 2400,
+      meanSeconds: 3150,
+      notMeasurable: { noVerifiedDecision: 1, inconsistentTime: 0 },
+    },
+    acceptance: {
+      totalOffers: 4,
+      numerator: 2,
+      denominator: 3,
+      rate: 2 / 3,
+      declined: 1,
+      expired: 0,
+      open: 1,
+      withdrawn: 0,
+      unknownOutcome: 0,
+      unverifiedCandidates: 0,
+      released: 0,
+      proposalAccepted: 1,
+    },
+    repeat: {
+      totalOffers: 2,
+      declined: 1,
+      released: 0,
+      expired: 1,
+      liveReenteredJobs: 1,
+    },
+    waiting: {
+      totalCases: 4,
+      totalJobs: 3,
+      appointmentRiskJobs: 2,
+      cases: { medianSeconds: 3600, longestSeconds: 7200, unknownStart: 0 },
+      jobs: { medianSeconds: 3600, longestSeconds: 7200, unknownStart: 0 },
+    },
+    tracking: {
+      medianSeconds: 1800,
+      longestSeconds: 3600,
+      unknownStart: 0,
+      totalOffers: 2,
+    },
+    continuity: {
+      actions: [
+        { action: 'STAFF_CHANGED', count: 2 },
+        { action: 'PROPOSAL_ACCEPTED', count: 1 },
+      ],
+      heldVisits: 1,
+    },
+  };
+
+  let detail = null;
+  if (metric === 'REASONS') {
+    const items = [
+      {
+        metric: 'REASONS',
+        sourceId: sourceUuid(1),
+        jobCardId: jobUuid(101),
+        jobType: 'PRODUCT_DELIVERY',
+        at: '2026-11-04T14:00:00.000Z',
+        sourceKind: 'ASSIGNMENT_OFFER',
+        outcomeCode: 'OFFER_DECLINED',
+        reasonCode: 'SCHEDULE_CONFLICT',
+        invalidated: false,
+      },
+      {
+        metric: 'REASONS',
+        sourceId: sourceUuid(101),
+        jobCardId: jobUuid(101),
+        jobType: 'PRODUCT_DELIVERY',
+        at: '2026-11-04T15:00:00.000Z',
+        sourceKind: 'CHANGE_REQUEST',
+        outcomeCode: 'REQUEST_RESCHEDULE_RECORDED',
+        reasonCode: 'CUSTOMER_POSTPONED',
+        invalidated: false,
+      },
+      {
+        metric: 'REASONS',
+        sourceId: sourceUuid(102),
+        jobCardId: jobUuid(102),
+        jobType: 'PRODUCT_DELIVERY',
+        at: '2026-11-04T16:00:00.000Z',
+        sourceKind: 'CHANGE_REQUEST',
+        outcomeCode: 'REQUEST_ACKNOWLEDGED',
+        reasonCode: 'CUSTOMER_ABSENT',
+        invalidated: false,
+      },
+      {
+        metric: 'REASONS',
+        sourceId: sourceUuid(201),
+        jobCardId: jobUuid(201),
+        jobType: 'PRODUCT_DELIVERY',
+        at: '2026-11-02T11:00:00.000Z',
+        sourceKind: 'ASSIGNMENT_OFFER',
+        outcomeCode: 'OFFER_DECLINED',
+        reasonCode: 'SCHEDULE_CONFLICT',
+        invalidated: false,
+      },
+      {
+        metric: 'REASONS',
+        sourceId: sourceUuid(202),
+        jobCardId: jobUuid(202),
+        jobType: 'SALES_MEETING',
+        at: '2026-11-01T09:30:00.000Z',
+        sourceKind: 'ASSIGNMENT_OFFER',
+        outcomeCode: 'OFFER_EXPIRED',
+        reasonCode: null,
+        invalidated: false,
+      },
+    ];
+    detail = { metric: 'REASONS', total: items.length, items, nextCursor: null };
+  } else if (metric) {
+    detail = { metric, total: 0, items: [], nextCursor: null };
+  }
+
+  return { evaluatedAt: EVALUATION_AT, range, summary, detail };
+}
+
+function buildDashboardReport(searchParams, emptyPeriod = false) {
+  const range = buildReportRange(searchParams);
+  const days = listReportDays(range.from, range.to);
+  if (emptyPeriod) {
+    return {
+      range,
+      counters: {
+        activeJobCards: 8,
+        overdueJobCards: 1,
+        waitingApproval: 2,
+        revisionRequested: 1,
+        completedInPeriod: 0,
+        cancelledInPeriod: 0,
+      },
+      completedTrend: days.map((date) => ({ date, count: 0 })),
+      dailyCreatedTrend: days.map((date) => ({ date, count: 0 })),
+      activeStatusDistribution: [
+        { status: 'NEW', count: 2 },
+        { status: 'ACCEPTED', count: 1 },
+        { status: 'IN_PROGRESS', count: 2 },
+        { status: 'WAITING_APPROVAL', count: 2 },
+        { status: 'REVISION_REQUESTED', count: 1 },
+      ],
+      createdWorkTypeDistribution: emptyWorkTypes(),
+    };
+  }
+  const completedCounts = [1, 0, 1, 1, 2, 1, 1];
+  const createdCounts = [2, 1, 1, 2, 1, 2, 1];
+  const completedTrend = days.map((date, idx) => ({ date, count: completedCounts[idx] ?? 0 }));
+  const dailyCreatedTrend = days.map((date, idx) => ({ date, count: createdCounts[idx] ?? 0 }));
+  const completedInPeriod = completedTrend.reduce((sum, p) => sum + p.count, 0);
+  return {
+    range,
+    counters: {
+      activeJobCards: 8,
+      overdueJobCards: 1,
+      waitingApproval: 2,
+      revisionRequested: 1,
+      completedInPeriod,
+      cancelledInPeriod: 1,
+    },
+    completedTrend,
+    dailyCreatedTrend,
+    activeStatusDistribution: [
+      { status: 'NEW', count: 2 },
+      { status: 'ACCEPTED', count: 1 },
+      { status: 'IN_PROGRESS', count: 2 },
+      { status: 'WAITING_APPROVAL', count: 2 },
+      { status: 'REVISION_REQUESTED', count: 1 },
+    ],
+    createdWorkTypeDistribution: [
+      { type: 'PRODUCT_DELIVERY', count: 3 },
+      { type: 'GENERAL_TASK', count: 2 },
+      { type: 'SALES_MEETING', count: 3 },
+      { type: 'SALE', count: 2 },
+    ],
+  };
+}
+
+function buildBusinessTrendReport(searchParams, emptyPeriod = false) {
+  const range = buildReportRange(searchParams);
+  const days = listReportDays(range.from, range.to);
+  if (emptyPeriod) {
+    return {
+      range,
+      asOf: FIXED_CLOCK,
+      observedThrough: range.to,
+      partialDay: false,
+      totals: { visits: 0, followUps: 0, sales: 0 },
+      points: days.map((date) => ({ date, visits: 0, followUps: 0, sales: 0 })),
+      comparison: null,
+      relationships: { visitsWithFollowUp: 0, visitsWithSale: 0, followUpsWithSale: 0 },
+    };
+  }
+  const visitSeries = [1, 0, 1, 1, 2, 1, 0];
+  const followUpSeries = [0, 0, 1, 0, 1, 0, 0];
+  const saleSeries = [0, 0, 0, 1, 0, 1, 0];
+  const points = days.map((date, idx) => ({
+    date,
+    visits: visitSeries[idx] ?? 0,
+    followUps: followUpSeries[idx] ?? 0,
+    sales: saleSeries[idx] ?? 0,
+  }));
+  const totals = points.reduce(
+    (acc, p) => ({
+      visits: acc.visits + p.visits,
+      followUps: acc.followUps + p.followUps,
+      sales: acc.sales + p.sales,
+    }),
+    { visits: 0, followUps: 0, sales: 0 },
+  );
+  return {
+    range,
+    asOf: FIXED_CLOCK,
+    observedThrough: range.to,
+    partialDay: true,
+    totals,
+    points,
+    comparison: {
+      range: { from: '2026-10-23', to: '2026-10-29', timezone: 'Europe/Istanbul' },
+      totals: { visits: 5, followUps: 1, sales: 1 },
+    },
+    relationships: { visitsWithFollowUp: 2, visitsWithSale: 2, followUpsWithSale: 1 },
+  };
+}
+
+function buildOrganizationLatenessSummary(searchParams, emptyPeriod = false) {
+  const range = buildReportRange(searchParams);
+  if (emptyPeriod) {
+    return {
+      range,
+      trackingStartedOn: '2026-10-01',
+      generatedAt: FIXED_CLOCK,
+      totalIncidentCount: 0,
+      staffResponsibility: { delayedJobCount: 0, incidentCount: 0 },
+      operational: { delayedJobCount: 0, incidentCount: 0 },
+      unknownAccountability: { delayedJobCount: 0, incidentCount: 0 },
+      managementApprovalWait: {
+        delayedJobCount: 0,
+        incidentCount: 0,
+        recovered: { count: 0, medianSeconds: null, maxSeconds: null },
+        open: { count: 0, maxElapsedSeconds: null },
+      },
+    };
+  }
+  return {
+    range,
+    trackingStartedOn: '2026-10-01',
+    generatedAt: FIXED_CLOCK,
+    totalIncidentCount: 4,
+    staffResponsibility: { delayedJobCount: 2, incidentCount: 2 },
+    operational: { delayedJobCount: 1, incidentCount: 1 },
+    unknownAccountability: { delayedJobCount: 0, incidentCount: 0 },
+    managementApprovalWait: {
+      delayedJobCount: 1,
+      incidentCount: 1,
+      recovered: { count: 1, medianSeconds: 5400, maxSeconds: 5400 },
+      open: { count: 0, maxElapsedSeconds: null },
+    },
+  };
+}
+
+function buildStaffPerformanceReport(searchParams, emptyPeriod = false) {
+  const range = buildReportRange(searchParams);
+  const priorRange = { from: '2026-10-23', to: '2026-10-29', timezone: 'Europe/Istanbul' };
+  if (emptyPeriod) {
+    return { range, priorRange, items: [] };
+  }
+  return {
+    range,
+    priorRange,
+    items: [
+      {
+        staff: { userId: USER_IDS.STAFF, name: USERS.STAFF.name, isActive: true },
+        performance: {
+          completedJobs: 4,
+          completionDays: 3,
+          jobsPerCompletionDay: 4 / 3,
+          correctionRequestEvents: 1,
+          authoredOperationalNotes: 5,
+        },
+        priorPerformance: {
+          available: true,
+          performance: {
+            completedJobs: 3,
+            completionDays: 2,
+            jobsPerCompletionDay: 1.5,
+            correctionRequestEvents: 0,
+            authoredOperationalNotes: 3,
+          },
+        },
+        staffExecution: {
+          staffCompletedJobs: 4,
+          staffCompletionDays: 3,
+          jobsPerStaffCompletionDay: 4 / 3,
+          missingStaffCompletionTimestamp: 0,
+        },
+        staffSubmissionAttribution: { recordedSubmissionCount: 5, recordedSubmissionDays: 3 },
+        onTime: {
+          eligibleScheduledCompletedJobs: 4,
+          onTimeCompletedJobs: 3,
+          lateCompletedJobs: 1,
+          ineligibleOrNoDeadlineCompletedJobs: 0,
+          onTimeRate: 0.75,
+        },
+        completionWorkTypes: [
+          { type: 'PRODUCT_DELIVERY', count: 1 },
+          { type: 'GENERAL_TASK', count: 1 },
+          { type: 'SALES_MEETING', count: 1 },
+          { type: 'SALE', count: 1 },
+        ],
+        currentWorkloadByType: [
+          { type: 'PRODUCT_DELIVERY', count: 2 },
+          { type: 'GENERAL_TASK', count: 1 },
+          { type: 'SALES_MEETING', count: 2 },
+          { type: 'SALE', count: 1 },
+        ],
+        currentWorkload: {
+          openJobCards: 6,
+          overdueJobCards: 1,
+          waitingApproval: 2,
+          revisionRequested: 1,
+        },
+      },
+      {
+        staff: { userId: USER_IDS.OTHER_STAFF, name: OTHER_ASSIGNEE.name, isActive: true },
+        performance: {
+          completedJobs: 3,
+          completionDays: 2,
+          jobsPerCompletionDay: 1.5,
+          correctionRequestEvents: 0,
+          authoredOperationalNotes: 2,
+        },
+        priorPerformance: {
+          available: true,
+          performance: {
+            completedJobs: 2,
+            completionDays: 2,
+            jobsPerCompletionDay: 1,
+            correctionRequestEvents: 1,
+            authoredOperationalNotes: 2,
+          },
+        },
+        staffExecution: {
+          staffCompletedJobs: 3,
+          staffCompletionDays: 2,
+          jobsPerStaffCompletionDay: 1.5,
+          missingStaffCompletionTimestamp: 0,
+        },
+        staffSubmissionAttribution: { recordedSubmissionCount: 3, recordedSubmissionDays: 2 },
+        onTime: {
+          eligibleScheduledCompletedJobs: 3,
+          onTimeCompletedJobs: 3,
+          lateCompletedJobs: 0,
+          ineligibleOrNoDeadlineCompletedJobs: 0,
+          onTimeRate: 1,
+        },
+        completionWorkTypes: [
+          { type: 'PRODUCT_DELIVERY', count: 1 },
+          { type: 'GENERAL_TASK', count: 1 },
+          { type: 'SALES_MEETING', count: 1 },
+          { type: 'SALE', count: 0 },
+        ],
+        currentWorkloadByType: [
+          { type: 'PRODUCT_DELIVERY', count: 1 },
+          { type: 'GENERAL_TASK', count: 1 },
+          { type: 'SALES_MEETING', count: 0 },
+          { type: 'SALE', count: 0 },
+        ],
+        currentWorkload: {
+          openJobCards: 2,
+          overdueJobCards: 0,
+          waitingApproval: 0,
+          revisionRequested: 0,
+        },
+      },
+      {
+        staff: { userId: USER_IDS.INACTIVE_STAFF, name: INACTIVE_STAFF_PROFILE.user.name, isActive: false },
+        performance: {
+          completedJobs: 0,
+          completionDays: 0,
+          jobsPerCompletionDay: 0,
+          correctionRequestEvents: 0,
+          authoredOperationalNotes: 0,
+        },
+        priorPerformance: { available: false, performance: null },
+        staffExecution: {
+          staffCompletedJobs: 0,
+          staffCompletionDays: 0,
+          jobsPerStaffCompletionDay: 0,
+          missingStaffCompletionTimestamp: 0,
+        },
+        staffSubmissionAttribution: { recordedSubmissionCount: 0, recordedSubmissionDays: 0 },
+        onTime: {
+          eligibleScheduledCompletedJobs: 0,
+          onTimeCompletedJobs: 0,
+          lateCompletedJobs: 0,
+          ineligibleOrNoDeadlineCompletedJobs: 0,
+          onTimeRate: null,
+        },
+        completionWorkTypes: emptyWorkTypes(),
+        currentWorkloadByType: emptyWorkTypes(),
+        currentWorkload: {
+          openJobCards: 0,
+          overdueJobCards: 0,
+          waitingApproval: 0,
+          revisionRequested: 0,
+        },
+      },
+    ],
+  };
+}
+
+function buildDeliveryReport(searchParams, emptyPeriod = false) {
+  const range = buildReportRange(searchParams);
+  const groupBy = searchParams.get('groupBy') || 'day';
+  if (emptyPeriod) {
+    return { groupBy, range, ...pageOf([], searchParams, 50) };
+  }
+  const itemsByGroup = {
+    day: [
+      { date: '2026-11-03', unit: 'kutu', quantity: '4.000' },
+      { date: '2026-11-04', unit: 'kutu', quantity: '2.000' },
+      { date: '2026-11-05', unit: 'flakon', quantity: '2.000' },
+    ],
+    purpose: [
+      { purpose: 'SALE', unit: 'kutu', quantity: '6.000' },
+      { purpose: 'SAMPLE', unit: 'flakon', quantity: '2.000' },
+    ],
+    product: [
+      {
+        productId: PRODUCTS[0].id,
+        productNameSnapshot: PRODUCTS[0].name,
+        productSkuSnapshot: PRODUCTS[0].sku,
+        productModelSnapshot: PRODUCTS[0].model,
+        unit: PRODUCTS[0].unit,
+        quantity: '6.000',
+      },
+      {
+        productId: PRODUCTS[1].id,
+        productNameSnapshot: PRODUCTS[1].name,
+        productSkuSnapshot: PRODUCTS[1].sku,
+        productModelSnapshot: PRODUCTS[1].model,
+        unit: PRODUCTS[1].unit,
+        quantity: '2.000',
+      },
+    ],
+    staff: [
+      { staff: { userId: USER_IDS.STAFF, name: USERS.STAFF.name, isActive: true }, unit: 'kutu', quantity: '4.000' },
+      { staff: { userId: USER_IDS.STAFF, name: USERS.STAFF.name, isActive: true }, unit: 'flakon', quantity: '2.000' },
+      { staff: { userId: USER_IDS.OTHER_STAFF, name: OTHER_ASSIGNEE.name, isActive: true }, unit: 'kutu', quantity: '2.000' },
+    ],
+  };
+  const items = itemsByGroup[groupBy] ?? itemsByGroup.day;
+  return { groupBy, range, ...pageOf(items, searchParams, 50) };
+}
+
+function buildCustomerReport(searchParams, emptyPeriod = false) {
+  const range = buildReportRange(searchParams);
+  const zeroPeriod = {
+    created: 0,
+    createdWorkTypes: { PRODUCT_DELIVERY: 0, GENERAL_TASK: 0, SALES_MEETING: 0, SALE: 0 },
+    managerApproved: 0,
+    followUpChildren: 0,
+  };
+  const zeroSnapshot = { active: 0, actionable: 0, waitingApproval: 0, revisionRequested: 0, overdue: 0 };
+
+  if (emptyPeriod) {
+    const items = CUSTOMERS.map((cust) => ({
+      customer: { id: cust.id, name: cust.name, customerType: 'clinic', status: 'active' },
+      activity: { snapshot: zeroSnapshot, period: zeroPeriod },
+    }));
+    return {
+      range,
+      ...pageOf(items, searchParams, 20),
+      unassigned: { snapshot: zeroSnapshot, period: zeroPeriod },
+    };
+  }
+
+  const items = [
+    {
+      customer: { id: CUSTOMERS[0].id, name: CUSTOMERS[0].name, customerType: 'clinic', status: 'active' },
+      activity: {
+        snapshot: { active: 3, actionable: 2, waitingApproval: 1, revisionRequested: 0, overdue: 0 },
+        period: {
+          created: 4,
+          createdWorkTypes: { PRODUCT_DELIVERY: 2, GENERAL_TASK: 0, SALES_MEETING: 1, SALE: 1 },
+          managerApproved: 3,
+          followUpChildren: 1,
+        },
+      },
+    },
+    {
+      customer: { id: CUSTOMERS[1].id, name: CUSTOMERS[1].name, customerType: 'clinic', status: 'active' },
+      activity: {
+        snapshot: { active: 2, actionable: 2, waitingApproval: 0, revisionRequested: 0, overdue: 1 },
+        period: {
+          created: 3,
+          createdWorkTypes: { PRODUCT_DELIVERY: 1, GENERAL_TASK: 1, SALES_MEETING: 1, SALE: 0 },
+          managerApproved: 2,
+          followUpChildren: 0,
+        },
+      },
+    },
+    {
+      customer: { id: CUSTOMERS[2].id, name: CUSTOMERS[2].name, customerType: 'clinic', status: 'active' },
+      activity: {
+        snapshot: { active: 2, actionable: 1, waitingApproval: 1, revisionRequested: 0, overdue: 0 },
+        period: {
+          created: 2,
+          createdWorkTypes: { PRODUCT_DELIVERY: 0, GENERAL_TASK: 0, SALES_MEETING: 1, SALE: 1 },
+          managerApproved: 1,
+          followUpChildren: 1,
+        },
+      },
+    },
+  ];
+  return {
+    range,
+    ...pageOf(items, searchParams, 20),
+    unassigned: {
+      snapshot: { active: 1, actionable: 0, waitingApproval: 0, revisionRequested: 1, overdue: 0 },
+      period: {
+        created: 1,
+        createdWorkTypes: { PRODUCT_DELIVERY: 0, GENERAL_TASK: 1, SALES_MEETING: 0, SALE: 0 },
+        managerApproved: 1,
+        followUpChildren: 0,
+      },
+    },
+  };
+}
+
+function buildApprovalReport(searchParams, empty = false) {
+  if (empty) {
+    return {
+      summary: {
+        pendingCount: 0,
+        oldestWaitingMinutes: null,
+        averageWaitingMinutes: null,
+        under2Hours: 0,
+        between2And8Hours: 0,
+        between8And24Hours: 0,
+        over24Hours: 0,
+      },
+      ...pageOf([], searchParams, 50),
+    };
+  }
+  const waitingJobs = POPULATED_JOBS.filter((job) => job.status === 'WAITING_APPROVAL');
+  const waitingById = { [jobUuid(4)]: 900, [jobUuid(7)]: 1080 };
+  const items = waitingJobs.map((job) => ({
+    id: job.id,
+    type: job.type,
+    status: job.status,
+    version: job.version,
+    title: job.title,
+    priority: job.priority,
+    dueDate: job.dueDate,
+    scheduledAt: job.scheduledAt,
+    scheduledEndsAt: job.scheduledEndsAt,
+    engagementKind: job.engagementKind,
+    createdAt: job.createdAt,
+    updatedAt: job.updatedAt,
+    staffCompletedAt: job.staffCompletedAt,
+    customer: job.customer,
+    contact: job.contact,
+    assignee: job.assignee,
+    deliveryItemCount: job.deliveryItemCount,
+    waitingMinutes: waitingById[job.id] ?? 120,
+  }));
+  return {
+    summary: {
+      pendingCount: items.length,
+      oldestWaitingMinutes: 1080,
+      averageWaitingMinutes: 990,
+      under2Hours: 0,
+      between2And8Hours: 0,
+      between8And24Hours: items.length,
+      over24Hours: 0,
+    },
+    ...pageOf(items, searchParams, 50),
+  };
+}
+
+function buildSalesFollowUpReport(searchParams, emptyPeriod = false) {
+  const range = buildReportRange(searchParams);
+  const limit = Number(searchParams.get('limit') ?? 10);
+  const offset = Number(searchParams.get('offset') ?? 0);
+  const proposalLimit = Number(searchParams.get('proposalLimit') ?? 10);
+  const proposalOffset = Number(searchParams.get('proposalOffset') ?? 0);
+
+  if (emptyPeriod) {
+    return {
+      range,
+      current: {
+        salesMeetings: {
+          total: 0,
+          statusDistribution: [
+            { status: 'NEW', count: 0 },
+            { status: 'ACCEPTED', count: 0 },
+            { status: 'IN_PROGRESS', count: 0 },
+            { status: 'WAITING_APPROVAL', count: 0 },
+            { status: 'REVISION_REQUESTED', count: 0 },
+          ],
+          items: [],
+          limit,
+          offset,
+        },
+        proposalQueue: {
+          total: 0,
+          limit: proposalLimit,
+          offset: proposalOffset,
+          items: [],
+        },
+        followUpChildren: {
+          total: 0,
+          statusDistribution: [
+            { status: 'NEW', count: 0 },
+            { status: 'ACCEPTED', count: 0 },
+            { status: 'IN_PROGRESS', count: 0 },
+            { status: 'WAITING_APPROVAL', count: 0 },
+            { status: 'REVISION_REQUESTED', count: 0 },
+          ],
+          typeDistribution: [
+            { type: 'PRODUCT_DELIVERY', count: 0 },
+            { type: 'GENERAL_TASK', count: 0 },
+            { type: 'SALES_MEETING', count: 0 },
+          ],
+          overdueDueDatedFollowUpChildren: 0,
+        },
+      },
+      period: {
+        salesMeetingsCreated: 0,
+        salesMeetingsManagerApproved: 0,
+        meetingOutcomeDistribution: [
+          { outcome: 'POSITIVE', count: 0 },
+          { outcome: 'FOLLOW_UP_REQUIRED', count: 0 },
+          { outcome: 'NO_DECISION', count: 0 },
+          { outcome: 'NOT_INTERESTED', count: 0 },
+        ],
+        followUpChildrenCreated: 0,
+        followUpChildrenCreatedByType: [
+          { type: 'PRODUCT_DELIVERY', count: 0 },
+          { type: 'GENERAL_TASK', count: 0 },
+          { type: 'SALES_MEETING', count: 0 },
+        ],
+      },
+      relationships: { directFollowUpLinks: 0, currentCustomerDivergence: 0 },
+    };
+  }
+
+  const salesMeetingItems = [
+    {
+      id: jobUuid(3),
+      status: 'IN_PROGRESS',
+      scheduledAt: '2026-11-05T08:30:00.000Z',
+      customer: CUSTOMERS[2],
+      assignee: { userId: USER_IDS.STAFF, name: USERS.STAFF.name },
+    },
+    {
+      id: jobUuid(7),
+      status: 'WAITING_APPROVAL',
+      scheduledAt: '2026-11-04T10:00:00.000Z',
+      customer: CUSTOMERS[2],
+      assignee: { userId: USER_IDS.STAFF, name: USERS.STAFF.name },
+    },
+  ];
+  const proposalItems = [
+    {
+      id: jobUuid(7),
+      status: 'WAITING_APPROVAL',
+      customer: CUSTOMERS[2],
+      assignee: { userId: USER_IDS.STAFF, name: USERS.STAFF.name },
+      followUpProposedType: 'PRODUCT_DELIVERY',
+      followUpProposedAssignee: { userId: USER_IDS.STAFF, name: USERS.STAFF.name },
+      followUpProposalInstructions: 'Demo sonrası klinik satın alma ekibine numune teslimi planlanacak.',
+      proposedFollowUpAt: '2026-11-12T10:00:00.000Z',
+      followUpProposalOrigin: 'STAFF_ADJUSTED',
+    },
+  ];
+
+  return {
+    range,
+    current: {
+      salesMeetings: {
+        total: salesMeetingItems.length,
+        statusDistribution: [
+          { status: 'NEW', count: 0 },
+          { status: 'ACCEPTED', count: 0 },
+          { status: 'IN_PROGRESS', count: 1 },
+          { status: 'WAITING_APPROVAL', count: 1 },
+          { status: 'REVISION_REQUESTED', count: 0 },
+        ],
+        items: salesMeetingItems.slice(offset, offset + limit),
+        limit,
+        offset,
+      },
+      proposalQueue: {
+        total: proposalItems.length,
+        limit: proposalLimit,
+        offset: proposalOffset,
+        items: proposalItems.slice(proposalOffset, proposalOffset + proposalLimit),
+      },
+      followUpChildren: {
+        total: 2,
+        statusDistribution: [
+          { status: 'NEW', count: 1 },
+          { status: 'ACCEPTED', count: 1 },
+          { status: 'IN_PROGRESS', count: 0 },
+          { status: 'WAITING_APPROVAL', count: 0 },
+          { status: 'REVISION_REQUESTED', count: 0 },
+        ],
+        typeDistribution: [
+          { type: 'PRODUCT_DELIVERY', count: 1 },
+          { type: 'GENERAL_TASK', count: 0 },
+          { type: 'SALES_MEETING', count: 1 },
+        ],
+        overdueDueDatedFollowUpChildren: 1,
+      },
+    },
+    period: {
+      salesMeetingsCreated: 3,
+      salesMeetingsManagerApproved: 2,
+      meetingOutcomeDistribution: [
+        { outcome: 'POSITIVE', count: 1 },
+        { outcome: 'FOLLOW_UP_REQUIRED', count: 1 },
+        { outcome: 'NO_DECISION', count: 0 },
+        { outcome: 'NOT_INTERESTED', count: 0 },
+      ],
+      followUpChildrenCreated: 2,
+      followUpChildrenCreatedByType: [
+        { type: 'PRODUCT_DELIVERY', count: 1 },
+        { type: 'GENERAL_TASK', count: 0 },
+        { type: 'SALES_MEETING', count: 1 },
+      ],
+    },
+    relationships: { directFollowUpLinks: 2, currentCustomerDivergence: 0 },
+  };
+}
+
 export function createApi({ role, state, row = '', caseHandler = null }) {
   const roleJobs = (role === 'STAFF'
     ? POPULATED_JOBS.filter((job) => job.assignee.id === USER_IDS.STAFF)
@@ -2391,12 +3473,148 @@ export function createApi({ role, state, row = '', caseHandler = null }) {
       }
     }
 
+    const staffReportLatenessMatch = /^\/api\/reports\/staff\/([^/]+)\/lateness-incidents$/.exec(pathname);
+    if (staffReportLatenessMatch) {
+      if (role === 'STAFF' && staffReportLatenessMatch[1] !== 'me') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu işlem için yetkiniz yok.' } };
+      }
+      return { status: 200, json: buildStaffLatenessIncidents(searchParams) };
+    }
+
     const staffReportMatch = /^\/api\/reports\/staff\/([^/]+)$/.exec(pathname);
     if (staffReportMatch) {
       if (role === 'STAFF') {
         return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu işlem için yetkiniz yok.' } };
       }
+      if (row.startsWith('R28')) {
+        if (state === 'loading') return { hold: true };
+        if (state === 'error') {
+          return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'Personel operasyon raporu geçici olarak yüklenemedi.' } };
+        }
+        return {
+          status: 200,
+          json: buildR28StaffOperationalReport(staffReportMatch[1], searchParams, state === 'empty-period'),
+        };
+      }
       return { status: 200, json: buildStaffOperationalReport(staffReportMatch[1]) };
+    }
+
+    if (pathname === '/api/job-cards/interventions/operations-report') {
+      if (role === 'STAFF') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu rapora erişim yetkiniz yok.' } };
+      }
+      if (state === 'loading') return { hold: true };
+      if (state === 'error') {
+        return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'Müdahale operasyon analizi geçici olarak yüklenemedi.' } };
+      }
+      return {
+        status: 200,
+        json: buildInterventionOperationsReport(searchParams, state === 'empty-period'),
+      };
+    }
+
+    if (pathname === '/api/reports/dashboard') {
+      if (role === 'STAFF') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu alana erişim yetkiniz yok.' } };
+      }
+      if (state === 'loading') return { hold: true };
+      if (state === 'error') {
+        return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'Rapor özeti geçici olarak yüklenemedi.' } };
+      }
+      return {
+        status: 200,
+        json: buildDashboardReport(searchParams, state === 'empty-period'),
+      };
+    }
+
+    if (pathname === '/api/reports/business-trend') {
+      if (role === 'STAFF') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu alana erişim yetkiniz yok.' } };
+      }
+      return {
+        status: 200,
+        json: buildBusinessTrendReport(searchParams, state === 'empty-period'),
+      };
+    }
+
+    if (pathname === '/api/reports/lateness') {
+      if (role === 'STAFF') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu alana erişim yetkiniz yok.' } };
+      }
+      return {
+        status: 200,
+        json: buildOrganizationLatenessSummary(searchParams, state === 'empty-period'),
+      };
+    }
+
+    if (pathname === '/api/reports/staff') {
+      if (role === 'STAFF') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu alana erişim yetkiniz yok.' } };
+      }
+      if (state === 'loading') return { hold: true };
+      if (state === 'error') {
+        return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'Personel operasyon analizi geçici olarak yüklenemedi.' } };
+      }
+      return {
+        status: 200,
+        json: buildStaffPerformanceReport(searchParams, state === 'empty-period'),
+      };
+    }
+
+    if (pathname === '/api/reports/deliveries') {
+      if (role === 'STAFF') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu alana erişim yetkiniz yok.' } };
+      }
+      if (state === 'loading') return { hold: true };
+      if (state === 'error') {
+        return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'Teslim raporu geçici olarak yüklenemedi.' } };
+      }
+      return {
+        status: 200,
+        json: buildDeliveryReport(searchParams, state === 'empty-period'),
+      };
+    }
+
+    if (pathname === '/api/reports/customers') {
+      if (role === 'STAFF') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu alana erişim yetkiniz yok.' } };
+      }
+      if (state === 'loading') return { hold: true };
+      if (state === 'error') {
+        return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'Müşteri operasyon aktivitesi raporu geçici olarak yüklenemedi.' } };
+      }
+      return {
+        status: 200,
+        json: buildCustomerReport(searchParams, state === 'empty-period'),
+      };
+    }
+
+    if (pathname === '/api/reports/approvals') {
+      if (role === 'STAFF') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu alana erişim yetkiniz yok.' } };
+      }
+      if (state === 'loading') return { hold: true };
+      if (state === 'error') {
+        return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'Onay raporu geçici olarak yüklenemedi.' } };
+      }
+      return {
+        status: 200,
+        json: buildApprovalReport(searchParams, state === 'empty'),
+      };
+    }
+
+    if (pathname === '/api/reports/sales-follow-up') {
+      if (role === 'STAFF') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu alana erişim yetkiniz yok.' } };
+      }
+      if (state === 'loading') return { hold: true };
+      if (state === 'error') {
+        return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'Satış ve takip raporu geçici olarak yüklenemedi.' } };
+      }
+      return {
+        status: 200,
+        json: buildSalesFollowUpReport(searchParams, state === 'empty-period'),
+      };
     }
 
     if (pathname === '/api/products') {

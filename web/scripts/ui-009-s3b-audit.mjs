@@ -1529,6 +1529,330 @@ const ROWS = [
       { state: 'denied', apiState: 'populated' },
     ],
   },
+  // R28: /staff/:staffUserId/reports (StaffOperationalReportScreen)
+  {
+    rowBase: 'R28',
+    route: `/staff/${USER_IDS.STAFF}/reports`,
+    roleRows: [['R28-A', 'ADMIN'], ['R28-M', 'MANAGER']],
+    readySelector: 'main.staff-report-screen section.staff-operational-report',
+    high: false,
+    states: [
+      { state: 'populated', apiState: 'populated', runKeyboard: true },
+      { state: 'empty-period', apiState: 'empty-period' },
+      { state: 'loading', apiState: 'loading', readySelector: 'main.staff-report-screen [aria-busy="true"]', skipAriaBusy: true },
+      { state: 'error', apiState: 'error', readySelector: 'main.staff-report-screen [data-servora-result-state="true"][data-result-status="error"]' },
+    ],
+  },
+  {
+    rowBase: 'R28-X',
+    route: `/staff/${USER_IDS.STAFF}/reports`,
+    roleRows: [['R28-X', 'STAFF']],
+    readySelector: 'main.workspace h1',
+    high: false,
+    states: [
+      { state: 'denied', apiState: 'populated' },
+    ],
+  },
+  // R29: /reports/interventions (InterventionOperationsReport)
+  {
+    rowBase: 'R29',
+    route: '/reports/interventions',
+    roleRows: [['R29-A', 'ADMIN'], ['R29-M', 'MANAGER']],
+    readySelector: 'main.report-workspace .intervention-report-live',
+    high: false,
+    states: [
+      { state: 'populated', apiState: 'populated', runKeyboard: true },
+      {
+        state: 'empty-period',
+        apiState: 'empty-period',
+        path: '/reports/interventions?fromDate=2026-10-01&toDate=2026-10-07',
+        readySelector: 'main.report-workspace .intervention-report-note:has-text("Bu tarih aralığında vaka kaydı yok.")',
+      },
+      {
+        state: 'loading',
+        apiState: 'loading',
+        readySelector: 'main.report-workspace .intervention-report-status:has-text("Rapor yükleniyor…")',
+      },
+      {
+        state: 'error',
+        apiState: 'error',
+        readySelector: 'main.report-workspace [data-servora-result-state="true"][data-result-status="error"]',
+      },
+      {
+        state: 'view-metric',
+        apiState: 'populated',
+        path: '/reports/interventions?metric=REASONS',
+        readySelector: '#rapor-ayrintilari .intervention-report-detail-list',
+      },
+    ],
+  },
+  {
+    rowBase: 'R29-X',
+    route: '/reports/interventions',
+    roleRows: [['R29-X', 'STAFF']],
+    readySelector: 'main.workspace h1',
+    high: false,
+    states: [
+      { state: 'denied', apiState: 'populated' },
+    ],
+  },
+  // R30: /reports (ReportsDashboard)
+  {
+    rowBase: 'R30',
+    route: '/reports',
+    roleRows: [['R30-A', 'ADMIN'], ['R30-M', 'MANAGER']],
+    readySelector: 'main.report-workspace section.report-lateness:not(.report-lateness-loading)',
+    high: false,
+    states: [
+      { state: 'populated', apiState: 'populated', runKeyboard: true },
+      {
+        state: 'empty-period',
+        apiState: 'empty-period',
+        path: '/reports?from=2026-10-01&to=2026-10-07',
+        readySelector: 'main.report-workspace section.report-lateness:not(.report-lateness-loading) .report-empty-copy',
+      },
+      {
+        state: 'loading',
+        apiState: 'loading',
+        readySelector: 'main.report-workspace [aria-busy="true"]',
+        skipAriaBusy: true,
+      },
+      {
+        state: 'error',
+        apiState: 'error',
+        readySelector: 'main.report-workspace [data-servora-result-state="true"][data-result-status="error"]',
+      },
+      {
+        state: 'range-invalid',
+        apiState: 'populated',
+        path: '/reports?from=2026-11-05&to=2026-11-05',
+        act: async (page) => {
+          const fromInput = page.locator('input#report-range-from');
+          if ((await fromInput.count()) > 0) {
+            await fromInput.fill('2026-11-10');
+          } else {
+            await page.locator('button#report-range-from').click();
+            await page.locator('[data-servora-wheel-sheet="true"]').waitFor();
+            await page.keyboard.press('ArrowUp');
+            await page.locator('[data-servora-wheel-sheet="true"]').getByRole('button', { name: 'Tamam' }).click();
+            await page.locator('[data-servora-wheel-sheet="true"]').waitFor({ state: 'detached' });
+          }
+          await page.locator('form.report-filters button[type="submit"]').click();
+        },
+        waitSelector: '#report-filter-error',
+      },
+    ],
+  },
+  {
+    rowBase: 'R30-X',
+    route: '/reports',
+    roleRows: [['R30-X', 'STAFF']],
+    readySelector: 'main.workspace h1',
+    high: false,
+    states: [
+      { state: 'denied', apiState: 'populated' },
+    ],
+  },
+  // R31: /reports/staff (StaffPerformanceReport)
+  {
+    rowBase: 'R31',
+    route: '/reports/staff',
+    roleRows: [['R31-A', 'ADMIN'], ['R31-M', 'MANAGER']],
+    readySelector: 'main.report-workspace .staff-performance-comparison',
+    high: false,
+    states: [
+      { state: 'populated', apiState: 'populated', runKeyboard: true },
+      {
+        state: 'empty-period',
+        apiState: 'empty-period',
+        path: '/reports/staff?from=2026-10-01&to=2026-10-07',
+        readySelector: 'main.report-workspace [data-servora-empty-state="true"]',
+      },
+      {
+        state: 'loading',
+        apiState: 'loading',
+        readySelector: 'main.report-workspace [aria-busy="true"]',
+        skipAriaBusy: true,
+      },
+      {
+        state: 'error',
+        apiState: 'error',
+        readySelector: 'main.report-workspace [data-servora-result-state="true"][data-result-status="error"]',
+      },
+    ],
+  },
+  {
+    rowBase: 'R31-X',
+    route: '/reports/staff',
+    roleRows: [['R31-X', 'STAFF']],
+    readySelector: 'main.workspace h1',
+    high: false,
+    states: [
+      { state: 'denied', apiState: 'populated' },
+    ],
+  },
+  // R32: /reports/deliveries (DeliveryReport)
+  {
+    rowBase: 'R32',
+    route: '/reports/deliveries',
+    roleRows: [['R32-A', 'ADMIN'], ['R32-M', 'MANAGER']],
+    readySelector: 'main.report-workspace [data-servora-operational-table="true"]',
+    high: false,
+    states: [
+      { state: 'populated', apiState: 'populated', runKeyboard: true },
+      {
+        state: 'empty-period',
+        apiState: 'empty-period',
+        path: '/reports/deliveries?from=2026-10-01&to=2026-10-07',
+        readySelector: 'main.report-workspace [data-servora-empty-state="true"]',
+      },
+      {
+        state: 'loading',
+        apiState: 'loading',
+        readySelector: 'main.report-workspace [aria-busy="true"]',
+        skipAriaBusy: true,
+      },
+      {
+        state: 'error',
+        apiState: 'error',
+        readySelector: 'main.report-workspace [data-servora-result-state="true"][data-result-status="error"]',
+      },
+      {
+        state: 'view-product',
+        apiState: 'populated',
+        path: '/reports/deliveries?groupBy=product',
+        readySelector: 'main.report-workspace [data-servora-operational-table="true"]:has-text("SKU")',
+      },
+    ],
+  },
+  {
+    rowBase: 'R32-X',
+    route: '/reports/deliveries',
+    roleRows: [['R32-X', 'STAFF']],
+    readySelector: 'main.workspace h1',
+    high: false,
+    states: [
+      { state: 'denied', apiState: 'populated' },
+    ],
+  },
+  // R33: /reports/customers (CustomerReport)
+  {
+    rowBase: 'R33',
+    route: '/reports/customers',
+    roleRows: [['R33-A', 'ADMIN'], ['R33-M', 'MANAGER']],
+    readySelector: 'main.report-workspace ul.report-customer-list .report-customer-card',
+    high: false,
+    states: [
+      { state: 'populated', apiState: 'populated', runKeyboard: true },
+      {
+        state: 'empty-period',
+        apiState: 'empty-period',
+        path: '/reports/customers?from=2026-10-01&to=2026-10-07',
+        readySelector: 'main.report-workspace .report-customer-period .report-customer-zero',
+      },
+      {
+        state: 'loading',
+        apiState: 'loading',
+        readySelector: 'main.report-workspace [aria-busy="true"]',
+        skipAriaBusy: true,
+      },
+      {
+        state: 'error',
+        apiState: 'error',
+        readySelector: 'main.report-workspace [data-servora-result-state="true"][data-result-status="error"]',
+      },
+    ],
+  },
+  {
+    rowBase: 'R33-X',
+    route: '/reports/customers',
+    roleRows: [['R33-X', 'STAFF']],
+    readySelector: 'main.workspace h1',
+    high: false,
+    states: [
+      { state: 'denied', apiState: 'populated' },
+    ],
+  },
+  // R34: /reports/approvals (ApprovalReport)
+  {
+    rowBase: 'R34',
+    route: '/reports/approvals',
+    roleRows: [['R34-A', 'ADMIN'], ['R34-M', 'MANAGER']],
+    readySelector: 'main.report-workspace [data-servora-operational-table="true"]',
+    high: false,
+    states: [
+      { state: 'populated', apiState: 'populated', runKeyboard: true },
+      {
+        state: 'empty',
+        apiState: 'empty',
+        readySelector: 'main.report-workspace [data-servora-empty-state="true"]',
+      },
+      {
+        state: 'loading',
+        apiState: 'loading',
+        readySelector: 'main.report-workspace [aria-busy="true"]',
+        skipAriaBusy: true,
+      },
+      {
+        state: 'error',
+        apiState: 'error',
+        readySelector: 'main.report-workspace [data-servora-result-state="true"][data-result-status="error"]',
+      },
+      {
+        state: 'decision-pending',
+        apiState: 'populated',
+        notApplicableReason: 'ApprovalReport (web/src/reports/ApprovalReport.tsx:44-51,89-95) is a read-only queue whose rows only link to /jobs/:jobCardId; approval and revision decisions are executed on JobDetail (R22 / F45).',
+      },
+    ],
+  },
+  {
+    rowBase: 'R34-X',
+    route: '/reports/approvals',
+    roleRows: [['R34-X', 'STAFF']],
+    readySelector: 'main.workspace h1',
+    high: false,
+    states: [
+      { state: 'denied', apiState: 'populated' },
+    ],
+  },
+  // R35: /reports/sales-follow-up (SalesFollowUpReport)
+  {
+    rowBase: 'R35',
+    route: '/reports/sales-follow-up',
+    roleRows: [['R35-A', 'ADMIN'], ['R35-M', 'MANAGER']],
+    readySelector: 'main.report-workspace [data-pager="sales-meeting"]',
+    high: false,
+    states: [
+      { state: 'populated', apiState: 'populated', runKeyboard: true },
+      {
+        state: 'empty-period',
+        apiState: 'empty-period',
+        path: '/reports/sales-follow-up?from=2026-10-01&to=2026-10-07',
+        readySelector: 'main.report-workspace p:has-text("Seçilen dönemde satış görüşmesi işi oluşturulmamış.")',
+      },
+      {
+        state: 'loading',
+        apiState: 'loading',
+        readySelector: 'main.report-workspace [aria-busy="true"]',
+        skipAriaBusy: true,
+      },
+      {
+        state: 'error',
+        apiState: 'error',
+        readySelector: 'main.report-workspace [data-servora-result-state="true"][data-result-status="error"]',
+      },
+    ],
+  },
+  {
+    rowBase: 'R35-X',
+    route: '/reports/sales-follow-up',
+    roleRows: [['R35-X', 'STAFF']],
+    readySelector: 'main.workspace h1',
+    high: false,
+    states: [
+      { state: 'denied', apiState: 'populated' },
+    ],
+  },
   // R39: /customers/duplicate-review-pairs/:aId/:bId (DuplicateComparisonScreen)
   {
     rowBase: 'R39',
@@ -1953,7 +2277,7 @@ function expandRow(rowDef) {
           skipAriaBusy,
           ...(capabilities ? { capabilities } : {}),
           ...routeEffects,
-          runKeyboard: isPrimaryHighState,
+          runKeyboard: isPrimaryHighState || Boolean(stateDef.runKeyboard),
         });
       }
       if (isPrimaryHighState) {
