@@ -108,7 +108,7 @@ No customer-app route has an UNKNOWN `route-access` rule: every path above resol
 Command used (screen type is column 5 of the table; first token counted):
 
 ```bash
-awk -F'|' '/^\| `/{gsub(/^ +| +$/,"",$5); if ($5 ~ /^other \(redirect\)/) print "other (redirect)"; else {split($5,a," "); print a[1]}}' s3a-routes.md | sort | uniq -c | sort -rn
+awk -F'|' '/^\| `/{gsub(/^ +| +$/,"",$5); if ($5 ~ /^other \(redirect\)/) print "other (redirect)"; else {split($5,a," "); print a[1]}}' docs/evidence/ui-009-s3a-inventory/routes.md | sort | uniq -c | sort -rn
 ```
 
 | screen type | count |
@@ -160,8 +160,8 @@ rg -n "featureFlag|feature_flag|FEATURE_|isModuleEnabled|moduleEnabled|enabled\b
 rg -n "import\.meta\.env|VITE_" web/src
 
 # table row and screen-type counts
-rg -c '^\| `/' s3a-routes.md
-awk -F'|' '/^\| `/{gsub(/^ +| +$/,"",$5); if ($5 ~ /^other \(redirect\)/) print "other (redirect)"; else {split($5,a," "); print a[1]}}' s3a-routes.md | sort | uniq -c | sort -rn
+rg -c '^\| `/' docs/evidence/ui-009-s3a-inventory/routes.md
+awk -F'|' '/^\| `/{gsub(/^ +| +$/,"",$5); if ($5 ~ /^other \(redirect\)/) print "other (redirect)"; else {split($5,a," "); print a[1]}}' docs/evidence/ui-009-s3a-inventory/routes.md | sort | uniq -c | sort -rn
 ```
 
 ## Evidence limits
