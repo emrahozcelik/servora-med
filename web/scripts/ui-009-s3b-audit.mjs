@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { buildUser, createApi, FIXED_CLOCK } from './ui-009-s3b-fixtures.mjs';
+import { buildUser, createApi, FIXED_CLOCK, USER_IDS } from './ui-009-s3b-fixtures.mjs';
 import { collectSubMinimumText, MIN_READABLE_TEXT_PX } from './min-text-size.mjs';
 
 const webRoot = existsSync(resolve(process.cwd(), 'src/App.tsx'))
@@ -70,6 +70,10 @@ const WEEKLY_DETAIL_READY = '[data-weekly-report-detail="true"] [data-job-detail
 const CUSTOMER_UUID_3 = '70000000-0000-4000-8000-000000000003';
 const DELIVERY_ITEM_1 = '60000000-0000-4000-8000-000000000511';
 
+const INTERVENTION_RECOVERY_JOB_ID = '50000000-0000-4000-8000-000000000101';
+const INTERVENTION_CHANGE_REQUEST_ID = '60000000-0000-4000-8000-000000000101';
+const R22_RECOVERY_CHANGE_REQUEST_ID = '60000000-0000-4000-8000-000000000602';
+
 function makeMutationHandler(method, pathname, response) {
   return (reqMethod, reqPath) => (reqMethod === method && reqPath === pathname ? response : undefined);
 }
@@ -77,9 +81,9 @@ function makeMutationHandler(method, pathname, response) {
 function combineHandlers(...handlers) {
   const active = handlers.filter(Boolean);
   if (active.length === 0) return null;
-  return (method, pathname, searchParams) => {
+  return (method, pathname, searchParams, request) => {
     for (const fn of active) {
-      const res = fn(method, pathname, searchParams);
+      const res = fn(method, pathname, searchParams, request);
       if (res !== undefined) return res;
     }
     return undefined;
@@ -100,75 +104,161 @@ function surfaceStates({
   serverErrorStatus = 503,
   serverErrorJson,
   serverErrorReadySelector,
+  rejectedAct = null,
+  rejectedStatus = null,
+  rejectedJson = null,
+  rejectedReadySelector = null,
+  rejectedReason = null,
   dismissAct = null,
   dismissReason = null,
   dismissReadySelector = null,
   baseHandler = null,
+  openHandlerFactory = null,
+  mutationHandlerFactory = null,
   scrollToErrorOnServerError = false,
+  extraStates = [],
 }) {
   const prefix = openLabel === 'open' ? '' : `${openLabel.replace(/-open$/, '')}-`;
   const stateName = (name) => `${prefix}${name}`;
+  const makeCaseHandler = (extraHandler) => {
+    if (openHandlerFactory) {
+      return () => combineHandlers(baseHandler, openHandlerFactory(), extraHandler);
+    }
+    return combineHandlers(baseHandler, extraHandler);
+  };
+  const attachHandler = (def, extraHandler) => {
+    const built = makeCaseHandler(extraHandler);
+    if (!built) return def;
+    return typeof built === 'function' && openHandlerFactory
+      ? { ...def, caseHandlerFactory: built }
+      : { ...def, caseHandler: built };
+  };
   const states = [
-    {
+    attachHandler({
       state: stateName('open'),
       runKeyboard: true,
-      ...(baseHandler ? { caseHandler: baseHandler } : {}),
-    },
+    }),
     hasValidation
-      ? {
+      ? attachHandler({
           state: stateName('validation-error'),
           act: validationAct,
           waitSelector: validationReadySelector,
-          ...(baseHandler ? { caseHandler: baseHandler } : {}),
-        }
+        })
       : {
           state: stateName('validation-error'),
           notApplicableReason: validationReason,
         },
-    {
-      state: stateName('pending'),
-      act: pendingAct,
-      pendingSelector,
-      skipAriaBusy: true,
-      caseHandler: combineHandlers(
-        baseHandler,
-        makeMutationHandler(mutationMethod, mutationPath, { hold: true }),
-      ),
-    },
-    {
-      state: stateName('server-error'),
-      act: serverErrorAct ?? pendingAct,
-      waitSelector: serverErrorReadySelector,
-      scrollToSelector: scrollToErrorOnServerError ? serverErrorReadySelector : null,
-      caseHandler: combineHandlers(
-        baseHandler,
-        makeMutationHandler(mutationMethod, mutationPath, {
-          status: serverErrorStatus,
-          json: serverErrorJson,
-        }),
-      ),
-    },
+    ...(mutationHandlerFactory
+      ? [
+          {
+            state: stateName('pending'),
+            act: pendingAct,
+            pendingSelector,
+            skipAriaBusy: true,
+            caseHandlerFactory: () => combineHandlers(baseHandler, mutationHandlerFactory({ hold: true })),
+          },
+          {
+            state: stateName('server-error'),
+            act: serverErrorAct ?? pendingAct,
+            waitSelector: serverErrorReadySelector,
+            scrollToSelector: scrollToErrorOnServerError ? serverErrorReadySelector : null,
+            caseHandlerFactory: () => combineHandlers(
+              baseHandler,
+              mutationHandlerFactory({ status: serverErrorStatus, json: serverErrorJson }),
+            ),
+          },
+          rejectedStatus && rejectedJson
+            ? {
+                state: stateName('rejected'),
+                act: rejectedAct ?? serverErrorAct ?? pendingAct,
+                waitSelector: rejectedReadySelector ?? serverErrorReadySelector,
+                scrollToSelector: scrollToErrorOnServerError ? (rejectedReadySelector ?? serverErrorReadySelector) : null,
+                caseHandlerFactory: () => combineHandlers(
+                  baseHandler,
+                  mutationHandlerFactory({ status: rejectedStatus, json: rejectedJson }),
+                ),
+              }
+            : {
+                state: stateName('rejected'),
+                notApplicableReason: rejectedReason,
+              },
+        ]
+      : [
+          attachHandler({
+            state: stateName('pending'),
+            act: pendingAct,
+            pendingSelector,
+            skipAriaBusy: true,
+          }, makeMutationHandler(mutationMethod, mutationPath, { hold: true })),
+          attachHandler({
+            state: stateName('server-error'),
+            act: serverErrorAct ?? pendingAct,
+            waitSelector: serverErrorReadySelector,
+            scrollToSelector: scrollToErrorOnServerError ? serverErrorReadySelector : null,
+          }, makeMutationHandler(mutationMethod, mutationPath, {
+            status: serverErrorStatus,
+            json: serverErrorJson,
+          })),
+          rejectedStatus && rejectedJson
+            ? attachHandler({
+                state: stateName('rejected'),
+                act: rejectedAct ?? serverErrorAct ?? pendingAct,
+                waitSelector: rejectedReadySelector ?? serverErrorReadySelector,
+                scrollToSelector: scrollToErrorOnServerError ? (rejectedReadySelector ?? serverErrorReadySelector) : null,
+              }, makeMutationHandler(mutationMethod, mutationPath, {
+                status: rejectedStatus,
+                json: rejectedJson,
+              }))
+            : {
+                state: stateName('rejected'),
+                notApplicableReason: rejectedReason,
+              },
+        ]),
     dismissAct
-      ? {
+      ? attachHandler({
           state: stateName('dismissed'),
           isDismissed: true,
           act: dismissAct,
           waitSelector: dismissReadySelector,
-          ...(baseHandler ? { caseHandler: baseHandler } : {}),
-        }
+        })
       : {
           state: stateName('dismissed'),
           notApplicableReason: dismissReason,
         },
+    ...extraStates,
   ];
   return states;
 }
 
-const F24_AVAILABLE_SLOTS_HANDLER = (method, pathname) => (
-  method === 'POST' && pathname === '/api/job-cards/available-slots'
-    ? { status: 200, json: { slots: [] } }
-    : undefined
-);
+const F24_AVAILABLE_SLOTS_HANDLER = (method, pathname, _searchParams, request) => {
+  if (method !== 'POST' || pathname !== '/api/job-cards/available-slots') return undefined;
+  let body = null;
+  try { body = request?.postDataJSON?.() ?? null; } catch { body = null; }
+  if (body && typeof body.expectedJobVersion === 'number') {
+    return { status: 200, json: { slots: [], jobVersion: body.expectedJobVersion } };
+  }
+  return { status: 200, json: { slots: [] } };
+};
+
+function makeF43PatchHandler(secondResponse) {
+  let patchCount = 0;
+  return (method, pathname) => {
+    if (method !== 'PATCH' || pathname !== `/api/job-cards/${R22_JOB_IDS.PRODUCT_DELIVERY}`) {
+      return undefined;
+    }
+    patchCount += 1;
+    if (patchCount === 1) {
+      return {
+        status: 409,
+        json: {
+          code: 'PAST_START_ACKNOWLEDGEMENT_REQUIRED',
+          error: 'Planlanan başlangıç geçti; müşteri onayı veya bekleme açıklaması zorunludur.',
+        },
+      };
+    }
+    return secondResponse;
+  };
+}
 
 const ROWS = [
   {
@@ -296,6 +386,8 @@ const ROWS = [
       mutationPath: `/api/job-cards/${R22_JOB_IDS.PRODUCT_DELIVERY}`,
       serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Planlanan zaman geçici olarak kaydedilemedi.' },
       serverErrorReadySelector: 'section.job-schedule-edit p.field-error[role="alert"]',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'CALENDAR_CONFLICT', error: 'Seçilen personelin bu zaman aralığında başka bir planı bulunuyor.' },
       dismissAct: async (page) => {
         await page.locator('section.job-schedule-edit').getByRole('button', { name: 'Vazgeç' }).click();
         await page.locator('[data-job-schedule-summary="true"]').waitFor();
@@ -331,6 +423,8 @@ const ROWS = [
       mutationPath: `/api/job-cards/${R22_JOB_IDS.PRODUCT_DELIVERY}/delivery-items/${DELIVERY_ITEM_1}`,
       serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Gerçekleşen teslim zamanı kaydedilemedi.' },
       serverErrorReadySelector: 'form.delivery-actual-time-form p.field-error[role="alert"]',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'JOB_NOT_EDITABLE', error: 'JobCard bu durumda düzenlenemez.' },
       dismissReason: 'Inline delivery actual-time form (DeliveryItemActualTimeForm) is always mounted while EDIT_DELIVERY_ACTUAL_TIME is allowed; it has no trigger or dismiss control.',
     }),
   },
@@ -362,6 +456,8 @@ const ROWS = [
       mutationPath: `/api/job-cards/${R22_JOB_IDS.SALES_MEETING}`,
       serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Görüşme bilgileri geçici olarak güncellenemedi.' },
       serverErrorReadySelector: '.detail-feedback.detail-feedback-error',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'CONTACT_NOT_IN_CUSTOMER', error: 'İlgili kişi seçilen müşteriye bağlı değil.' },
       scrollToErrorOnServerError: true,
       dismissAct: async (page) => {
         await page.locator('[data-cancel-meeting-edit]').click();
@@ -397,6 +493,8 @@ const ROWS = [
       mutationPath: `/api/job-cards/${R22_JOB_IDS.GENERAL_TASK}`,
       serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Görev bilgileri geçici olarak güncellenemedi.' },
       serverErrorReadySelector: 'section.general-task-edit-form .form-error[role="alert"]',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'JOB_NOT_EDITABLE', error: 'JobCard bu durumda düzenlenemez.' },
       dismissAct: async (page) => {
         await page.locator('[data-cancel-general-task-edit]').click();
         await page.locator('section.general-task-edit-form').waitFor({ state: 'detached' });
@@ -432,6 +530,8 @@ const ROWS = [
       mutationPath: `/api/job-cards/${R22_JOB_IDS.PRODUCT_DELIVERY}`,
       serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Sorumlu personel geçici olarak güncellenemedi.' },
       serverErrorReadySelector: '.detail-feedback.detail-feedback-error',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'CALENDAR_CONFLICT', error: 'Seçilen personelin bu zaman aralığında başka bir planı bulunuyor.' },
       scrollToErrorOnServerError: true,
       dismissAct: async (page) => {
         await page.locator('[data-cancel-delivery-assignee-edit]').click();
@@ -467,6 +567,7 @@ const ROWS = [
       serverErrorStatus: 409,
       serverErrorJson: { code: 'JOB_NOT_EDITABLE', error: 'Bu aşamada iş notu eklenemez.' },
       serverErrorReadySelector: 'section.job-notes p.field-error[role="alert"]',
+      rejectedReason: 'server-error already captures the definitive refusal (409 JOB_NOT_EDITABLE, server/src/modules/job-cards/notes-service.ts:55, policy.ts:27); JobCardNotesService.addNote has no other definitive 409/422 code.',
       dismissReason: 'Inline job notes add form (JobNotes) is always mounted while ADD_NOTE is allowed; it has no trigger or dismiss control.',
     }),
   },
@@ -501,6 +602,8 @@ const ROWS = [
       serverErrorStatus: 409,
       serverErrorJson: { code: 'JOB_NOT_INVALIDATABLE', error: 'İş kaydı şu anda geçersiz kılınamıyor.' },
       serverErrorReadySelector: 'section[data-job-invalidation="true"] .detail-feedback-error',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'JOB_HAS_ACTIVE_FOLLOW_UPS', error: 'Aktif takip işleri bulunan JobCard geçersiz kılınamaz.' },
       dismissAct: async (page) => {
         await page.locator('form.job-invalidation-form').getByRole('button', { name: 'Vazgeç' }).click();
         await page.locator('form.job-invalidation-form').waitFor({ state: 'detached' });
@@ -542,6 +645,8 @@ const ROWS = [
       serverErrorStatus: 409,
       serverErrorJson: { code: 'WEEKLY_REPORT_REMOVAL_BLOCKED', error: 'Aktif takip işleri bulunan rapor kaldırılamaz.' },
       serverErrorReadySelector: 'section[data-weekly-report-removal] p.form-error[role="alert"]',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'JOB_HAS_ACTIVE_FOLLOW_UPS', error: 'Aktif takip işleri bulunan rapor kaldırılamaz.' },
       dismissAct: async (page) => {
         await page.locator('section[data-weekly-report-removal]').getByRole('button', { name: 'Vazgeç' }).click();
         await page.locator('section[data-weekly-report-removal] form').waitFor({ state: 'detached' });
@@ -577,6 +682,8 @@ const ROWS = [
       mutationPath: `/api/job-cards/${R22_JOB_IDS.WEEKLY_REPORT}/weekly-report`,
       serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Taslak geçici olarak kaydedilemedi.' },
       serverErrorReadySelector: 'section.weekly-report-editor .form-error[role="alert"]',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'WEEKLY_REPORT_DRAFT_LOCKED', error: 'Rapor taslağı bu aşamada düzenlenemez.' },
       dismissReason: 'Inline weekly report draft/answer form (WeeklyReportDetail) is always mounted for the STAFF owner while editable; it has no trigger or dismiss control.',
     }),
   },
@@ -613,9 +720,359 @@ const ROWS = [
       serverErrorStatus: 409,
       serverErrorJson: { code: 'CONFLICT', error: 'Bu müşteri için aynı bilgilerle ilgili kişi zaten kayıtlı.' },
       serverErrorReadySelector: 'section.job-completeness .form-error[role="alert"]',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'VERSION_CONFLICT', error: 'Kayıt başka bir kullanıcı tarafından güncellendi.' },
       dismissAct: async (page) => {
         await page.locator('section.job-completeness').getByRole('button', { name: 'Kapat' }).click();
         await page.locator('[role="group"][aria-label="Yeni ilgili kişi ekle"]').waitFor({ state: 'detached' });
+      },
+    }),
+  },
+  // F37: Change-request create drawer (STAFF only; ADMIN/MANAGER do not see StaffChangeRequestAction)
+  {
+    kind: 'surface',
+    rowBase: 'F37',
+    hostRoute: `/jobs/${R22_JOB_IDS.PRODUCT_DELIVERY}`,
+    hostApiState: 'in-progress',
+    readySelector: R22_DETAIL_READY,
+    roleRows: [
+      ['F37-A', 'ADMIN', 'Server policy (server/src/modules/job-cards/policy.ts:200-206) and ChangeRequestSection (web/src/jobs/ChangeRequests.tsx:791-814) restrict REQUEST_CHANGE / StaffChangeRequestAction to the assigned STAFF; ADMIN sees ManagementChangeRequestPanel instead.'],
+      ['F37-M', 'MANAGER', 'Server policy (server/src/modules/job-cards/policy.ts:200-206) and ChangeRequestSection (web/src/jobs/ChangeRequests.tsx:791-814) restrict REQUEST_CHANGE / StaffChangeRequestAction to the assigned STAFF; MANAGER sees ManagementChangeRequestPanel instead.'],
+      ['F37-S', 'STAFF'],
+    ],
+    triggerInfo: { selector: '[data-change-request-action="true"]', role: 'button', name: 'Düzenleme / sonlandırma önerisi gönder' },
+    open: async (page) => {
+      await page.locator('[data-change-request-action="true"]').click();
+      await page.locator('[data-servora-form-drawer="true"] [role="dialog"] form.change-request-form').waitFor();
+    },
+    surfaceSelector: '[data-servora-form-drawer="true"] [role="dialog"]',
+    isModal: true,
+    states: surfaceStates({
+      validationAct: async (page) => {
+        await page.locator('[role="dialog"] button[type="submit"]').click();
+      },
+      validationReadySelector: '#change-request-form-error',
+      pendingAct: async (page) => {
+        await page.locator('#change-request-reason').selectOption('CUSTOMER_POSTPONED');
+        await page.locator('#change-request-text').fill('Klinik hekimi teslimatı yarın sabaha ertelemeyi talep etti.');
+        await page.locator('[role="dialog"] button[type="submit"]').click();
+      },
+      pendingSelector: '[role="dialog"] button[type="submit"]:has-text("Gönderiliyor…")',
+      mutationMethod: 'POST',
+      mutationPath: `/api/job-cards/${R22_JOB_IDS.PRODUCT_DELIVERY}/change-requests`,
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Öneri geçici olarak gönderilemedi.' },
+      serverErrorReadySelector: '[role="dialog"] p.field-error[role="alert"]',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'CHANGE_REQUEST_ALREADY_OPEN', error: 'Bu iş için zaten açık bir öneri bulunuyor.' },
+      dismissAct: async (page) => {
+        await page.keyboard.press('Escape');
+        await page.locator('[role="dialog"]').waitFor({ state: 'detached' });
+      },
+    }),
+  },
+  // F38: Change-request closure drawer (superseded on /jobs/:id by ManagerRecoveryDrawer F40)
+  {
+    kind: 'surface',
+    rowBase: 'F38',
+    hostRoute: `/jobs/${R22_JOB_IDS.PRODUCT_DELIVERY}`,
+    hostApiState: 'recovery-offer-proposal',
+    readySelector: R22_DETAIL_READY,
+    roleRows: [
+      ['F38-A', 'ADMIN', 'ManagementChangeRequestPanel closure drawer (web/src/jobs/ChangeRequests.tsx:651) is unreachable in the routed App: JobDetail.tsx:4375-4382,4585 hides ChangeRequestSection whenever hasOpenChangeRequest is true (superseded by ManagerRecoverySection/ManagerRecoveryDrawer F40), and when false closureActions is empty (ChangeRequests.tsx:461-463).'],
+      ['F38-M', 'MANAGER', 'ManagementChangeRequestPanel closure drawer (web/src/jobs/ChangeRequests.tsx:651) is unreachable in the routed App: JobDetail.tsx:4375-4382,4585 hides ChangeRequestSection whenever hasOpenChangeRequest is true (superseded by ManagerRecoverySection/ManagerRecoveryDrawer F40), and when false closureActions is empty (ChangeRequests.tsx:461-463).'],
+    ],
+    states: [],
+  },
+  // F39: AssignmentTransferAction (superseded on /jobs/:id by ManagerRecoveryDrawer F40; /jobs/interventions links to /jobs/:id)
+  {
+    kind: 'surface',
+    rowBase: 'F39',
+    hostRoute: `/jobs/${R22_JOB_IDS.PRODUCT_DELIVERY}`,
+    hostApiState: 'recovery-offer-proposal',
+    readySelector: R22_DETAIL_READY,
+    roleRows: [
+      ['F39-A-r22', 'ADMIN', 'AssignmentTransferAction (web/src/jobs/AssignmentTransferForm.tsx:50) is unreachable on /jobs/:id: JobDetail.tsx:4393-4409,4585,4608 withholds ChangeRequestSection when RESOLVE_CHANGE_REQUEST is present and withholds AssignmentOfferSection when hasManagementRecoveryOffer is true, while AssignmentOffer.tsx:328,566 only renders renderTransferAction in that recovery branch (superseded by ManagerRecoveryDrawer REASSIGN_AND_RESCHEDULE F40).'],
+      ['F39-M-r22', 'MANAGER', 'AssignmentTransferAction (web/src/jobs/AssignmentTransferForm.tsx:50) is unreachable on /jobs/:id: JobDetail.tsx:4393-4409,4585,4608 withholds ChangeRequestSection when RESOLVE_CHANGE_REQUEST is present and withholds AssignmentOfferSection when hasManagementRecoveryOffer is true, while AssignmentOffer.tsx:328,566 only renders renderTransferAction in that recovery branch (superseded by ManagerRecoveryDrawer REASSIGN_AND_RESCHEDULE F40).'],
+      ['F39-A-r14', 'ADMIN', 'InterventionCenterPage (web/src/jobs/InterventionCenterPage.tsx:102-112) only renders navigation links to /jobs/:id and never mounts AssignmentTransferAction; on /jobs/:id AssignmentTransferAction is superseded by ManagerRecoveryDrawer (JobDetail.tsx:4585,4608).'],
+      ['F39-M-r14', 'MANAGER', 'InterventionCenterPage (web/src/jobs/InterventionCenterPage.tsx:102-112) only renders navigation links to /jobs/:id and never mounts AssignmentTransferAction; on /jobs/:id AssignmentTransferAction is superseded by ManagerRecoveryDrawer (JobDetail.tsx:4585,4608).'],
+    ],
+    states: [],
+  },
+  // F40: ManagerRecoveryDrawer from /jobs/:id (R22)
+  {
+    kind: 'surface',
+    rowBase: 'F40',
+    hostRoute: `/jobs/${R22_JOB_IDS.PRODUCT_DELIVERY}`,
+    hostApiState: 'recovery-offer-proposal',
+    readySelector: R22_DETAIL_READY,
+    roleRows: [['F40-A-r22', 'ADMIN'], ['F40-M-r22', 'MANAGER']],
+    triggerInfo: { selector: '[data-manager-recovery-trigger="true"]', role: 'button', name: 'Görevi çözüme ulaştır' },
+    open: async (page) => {
+      await page.locator('[data-manager-recovery-trigger="true"]').click();
+      await page.locator('[data-servora-form-drawer="true"] [role="dialog"] [data-manager-recovery-form="true"]').waitFor();
+      await page.locator('[data-servora-form-drawer="true"] [role="dialog"] input[name="manager-recovery-decision"]:not([disabled])').first().waitFor();
+    },
+    surfaceSelector: '[data-servora-form-drawer="true"] [role="dialog"]',
+    isModal: true,
+    states: surfaceStates({
+      baseHandler: F24_AVAILABLE_SLOTS_HANDLER,
+      validationAct: async (page) => {
+        await page.locator('[role="dialog"] input[name="manager-recovery-decision"][value="REJECT_CHANGE_REQUEST"]').check();
+        await page.locator('[role="dialog"] button[data-recovery-submit="true"]').click();
+      },
+      validationReadySelector: '[role="dialog"] [data-recovery-submit-error="true"]',
+      pendingAct: async (page) => {
+        await page.locator('[role="dialog"] button[data-recovery-submit="true"]').click();
+      },
+      pendingSelector: '[role="dialog"] button[data-recovery-submit="true"]:has-text("Kaydediliyor…")',
+      mutationMethod: 'POST',
+      mutationPath: `/api/job-cards/${R22_JOB_IDS.PRODUCT_DELIVERY}/assignment-offers/accept-proposal`,
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Önerilen zaman geçici olarak onaylanamadı.' },
+      serverErrorReadySelector: '[data-job-detail-committed-refresh="true"]',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'ASSIGNMENT_PROPOSAL_EXPIRED', error: 'Önerilen zaman geçti; işi yeniden planlayın.' },
+      rejectedReadySelector: '[role="dialog"] [data-recovery-submit-error="true"]',
+      dismissAct: async (page) => {
+        await page.keyboard.press('Escape');
+        await page.locator('[role="dialog"]').waitFor({ state: 'detached' });
+      },
+      extraStates: [
+        {
+          state: 'open-decision-reschedule',
+          act: async (page) => {
+            await page.locator('[role="dialog"] input[name="manager-recovery-decision"][value="RESCHEDULE"]').check();
+            await page.locator('[role="dialog"] [data-recovery-fields="RESCHEDULE"]').waitFor();
+            await page.locator('[role="dialog"] [data-recovery-preview="RESCHEDULE"]').waitFor();
+          },
+          caseHandler: F24_AVAILABLE_SLOTS_HANDLER,
+        },
+        {
+          state: 'open-decision-reassign-keep',
+          act: async (page) => {
+            await page.locator('[role="dialog"] input[name="manager-recovery-decision"][value="REASSIGN_KEEP_TIME"]').check();
+            const select = page.locator('[role="dialog"] [data-recovery-fields="REASSIGN_KEEP_TIME"] select[name="assignedTo"]');
+            await select.waitFor();
+            await select.selectOption(USER_IDS.OTHER_STAFF);
+            await page.locator('[role="dialog"] [data-recovery-preview="REASSIGN_KEEP_TIME"]').waitFor();
+          },
+          caseHandler: F24_AVAILABLE_SLOTS_HANDLER,
+        },
+        {
+          state: 'open-decision-reject',
+          act: async (page) => {
+            await page.locator('[role="dialog"] input[name="manager-recovery-decision"][value="REJECT_CHANGE_REQUEST"]').check();
+            await page.locator('[role="dialog"] [data-recovery-fields="REJECT_CHANGE_REQUEST"]').waitFor();
+            await page.locator('[role="dialog"] [data-recovery-preview="REJECT_CHANGE_REQUEST"]').waitFor();
+          },
+          caseHandler: F24_AVAILABLE_SLOTS_HANDLER,
+        },
+      ],
+    }),
+  },
+  // F40: ManagerRecoveryDrawer reached from /jobs/interventions (R14)
+  {
+    kind: 'surface',
+    rowBase: 'F40',
+    hostRoute: '/jobs/interventions',
+    hostApiState: 'populated',
+    readySelector: '[data-intervention-phase="active"][data-intervention-state="ready"] [data-intervention-card]',
+    roleRows: [['F40-A-r14', 'ADMIN'], ['F40-M-r14', 'MANAGER']],
+    triggerInfo: null,
+    open: async (page) => {
+      await page.locator('[data-intervention-card]').first().getByRole('link', { name: 'İşi incele' }).click();
+      const trigger = page.locator('[data-manager-recovery-trigger="true"]');
+      await trigger.waitFor();
+      await trigger.evaluate((el) => el.setAttribute('data-s3b-trigger', 'true'));
+      await trigger.click();
+      await page.locator('[data-servora-form-drawer="true"] [role="dialog"] [data-manager-recovery-form="true"]').waitFor();
+      await page.locator('[data-servora-form-drawer="true"] [role="dialog"] input[name="manager-recovery-decision"]:not([disabled])').first().waitFor();
+    },
+    surfaceSelector: '[data-servora-form-drawer="true"] [role="dialog"]',
+    isModal: true,
+    states: surfaceStates({
+      baseHandler: F24_AVAILABLE_SLOTS_HANDLER,
+      validationAct: async (page) => {
+        await page.locator('[role="dialog"] input[name="manager-recovery-decision"][value="REJECT_CHANGE_REQUEST"]').check();
+        await page.locator('[role="dialog"] button[data-recovery-submit="true"]').click();
+      },
+      validationReadySelector: '[role="dialog"] [data-recovery-submit-error="true"]',
+      pendingAct: async (page) => {
+        await page.locator('[role="dialog"] button[data-recovery-submit="true"]').click();
+      },
+      pendingSelector: '[role="dialog"] button[data-recovery-submit="true"]:has-text("Kaydediliyor…")',
+      mutationMethod: 'POST',
+      mutationPath: `/api/job-cards/${INTERVENTION_RECOVERY_JOB_ID}/assignment-offers/accept-proposal`,
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Önerilen zaman geçici olarak onaylanamadı.' },
+      serverErrorReadySelector: '[data-job-detail-committed-refresh="true"]',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'ASSIGNMENT_PROPOSAL_EXPIRED', error: 'Önerilen zaman geçti; işi yeniden planlayın.' },
+      rejectedReadySelector: '[role="dialog"] [data-recovery-submit-error="true"]',
+      dismissAct: async (page) => {
+        await page.keyboard.press('Escape');
+        await page.locator('[role="dialog"]').waitFor({ state: 'detached' });
+      },
+      extraStates: [
+        {
+          state: 'open-decision-reschedule',
+          act: async (page) => {
+            await page.locator('[role="dialog"] input[name="manager-recovery-decision"][value="RESCHEDULE"]').check();
+            await page.locator('[role="dialog"] [data-recovery-fields="RESCHEDULE"]').waitFor();
+            await page.locator('[role="dialog"] [data-recovery-preview="RESCHEDULE"]').waitFor();
+          },
+          caseHandler: F24_AVAILABLE_SLOTS_HANDLER,
+        },
+        {
+          state: 'open-decision-reassign-keep',
+          act: async (page) => {
+            await page.locator('[role="dialog"] input[name="manager-recovery-decision"][value="REASSIGN_KEEP_TIME"]').check();
+            const select = page.locator('[role="dialog"] [data-recovery-fields="REASSIGN_KEEP_TIME"] select[name="assignedTo"]');
+            await select.waitFor();
+            await select.selectOption(USER_IDS.OTHER_STAFF);
+            await page.locator('[role="dialog"] [data-recovery-preview="REASSIGN_KEEP_TIME"]').waitFor();
+          },
+          caseHandler: F24_AVAILABLE_SLOTS_HANDLER,
+        },
+        {
+          state: 'open-decision-reject',
+          act: async (page) => {
+            await page.locator('[role="dialog"] input[name="manager-recovery-decision"][value="REJECT_CHANGE_REQUEST"]').check();
+            await page.locator('[role="dialog"] [data-recovery-fields="REJECT_CHANGE_REQUEST"]').waitFor();
+            await page.locator('[role="dialog"] [data-recovery-preview="REJECT_CHANGE_REQUEST"]').waitFor();
+          },
+          caseHandler: F24_AVAILABLE_SLOTS_HANDLER,
+        },
+      ],
+    }),
+  },
+  // F41: MeetingDetailsSection drawer
+  {
+    kind: 'surface',
+    rowBase: 'F41',
+    hostRoute: `/jobs/${R22_JOB_IDS.SALES_MEETING}`,
+    hostApiState: 'in-progress-empty-meeting',
+    readySelector: R22_DETAIL_READY,
+    roleRows: [['F41-A', 'ADMIN'], ['F41-M', 'MANAGER'], ['F41-S', 'STAFF']],
+    triggerInfo: { selector: 'section.meeting-details button', role: 'button', name: 'Görüşmeyi kaydet' },
+    open: async (page) => {
+      await page.locator('section.meeting-details').getByRole('button', { name: 'Görüşmeyi kaydet' }).click();
+      await page.locator('[data-servora-form-drawer="true"] [role="dialog"] form#meeting-result-form').waitFor();
+      await page.locator('#meeting-met-contact').waitFor();
+    },
+    surfaceSelector: '[data-servora-form-drawer="true"] [role="dialog"]',
+    isModal: true,
+    states: surfaceStates({
+      validationAct: async (page) => {
+        await page.locator('#meeting-summary').fill('a'.repeat(4001));
+        await page.locator('[role="dialog"] button[type="submit"]').click();
+      },
+      validationReadySelector: '#meeting-summary-error',
+      pendingAct: async (page) => {
+        await page.locator('#meeting-outcome').selectOption('POSITIVE');
+        await page.locator('#meeting-summary').fill('Klinik hekimi dijital tarayıcı demosu için olumlu geri bildirim verdi.');
+        await page.locator('[role="dialog"] button[type="submit"]').click();
+      },
+      pendingSelector: '[role="dialog"] button[type="submit"]:has-text("Kaydediliyor…")',
+      mutationMethod: 'PATCH',
+      mutationPath: `/api/job-cards/${R22_JOB_IDS.SALES_MEETING}/meeting-details`,
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Görüşme sonucu geçici olarak kaydedilemedi.' },
+      serverErrorReadySelector: '[role="dialog"] [data-original-retry]',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'CONTACT_INACTIVE', error: 'Pasif ilgili kişi iş kartında kullanılamaz.' },
+      rejectedReadySelector: '[role="dialog"] .detail-feedback.detail-feedback-error[role="alert"]',
+      dismissAct: async (page) => {
+        await page.keyboard.press('Escape');
+        await page.locator('[role="dialog"]').waitFor({ state: 'detached' });
+      },
+    }),
+  },
+  // F42: SaleDeliveryAttemptDrawer (ADMIN/MANAGER on COMPLETED SALE; STAFF never receives availableAction)
+  {
+    kind: 'surface',
+    rowBase: 'F42',
+    hostRoute: `/jobs/${R22_JOB_IDS.SALE}`,
+    hostApiState: 'completed-delivery-attempt',
+    readySelector: R22_DETAIL_READY,
+    roleRows: [
+      ['F42-A', 'ADMIN'],
+      ['F42-M', 'MANAGER'],
+      ['F42-S', 'STAFF', 'Server policy (server/src/modules/job-cards/delivery-continuity.ts:243-245, service.ts:3758) always returns availableAction: NONE and 403 FORBIDDEN for STAFF; SaleDeliverySection never renders the delivery-attempt trigger or SaleDeliveryAttemptDrawer for STAFF.'],
+    ],
+    triggerInfo: { selector: 'button.sale-delivery-action', role: 'button', name: 'Teslimat oluştur' },
+    open: async (page) => {
+      await page.locator('button.sale-delivery-action').click();
+      await page.locator('[data-servora-form-drawer="true"] [role="dialog"] form[data-sale-delivery-attempt-form="true"]').waitFor();
+      await page.locator('[data-sale-delivery="true"] select:not([disabled])').first().waitFor();
+    },
+    surfaceSelector: '[data-servora-form-drawer="true"] [role="dialog"]',
+    isModal: true,
+    states: surfaceStates({
+      validationAct: async (page) => {
+        await page.locator('[data-sale-delivery="true"] input[data-delivery-quantity="true"]').first().fill('');
+        await page.locator('[role="dialog"] button[type="submit"]').click();
+      },
+      validationReadySelector: '[data-sale-delivery="true"] .sale-delivery-summary[role="alert"]',
+      pendingAct: async (page) => {
+        await page.locator('[role="dialog"] button[type="submit"]').click();
+      },
+      pendingSelector: '[role="dialog"] button[type="submit"]:has-text("Oluşturuluyor…")',
+      mutationMethod: 'POST',
+      mutationPath: `/api/job-cards/${R22_JOB_IDS.SALE}/delivery-attempts`,
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Teslimat geçici olarak oluşturulamadı.' },
+      serverErrorReadySelector: '[role="dialog"] button[type="submit"]:has-text("Tekrar dene")',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'SALE_DELIVERY_OPEN_OR_COMPLETED', error: 'Bu satışta açık veya tamamlanmış bir teslim denemesi var.' },
+      rejectedReadySelector: '[role="dialog"] p.sale-delivery-attempt-message[role="alert"]',
+      dismissAct: async (page) => {
+        await page.keyboard.press('Escape');
+        await page.locator('[role="dialog"]').waitFor({ state: 'detached' });
+      },
+    }),
+  },
+  // F43: PastStartAcknowledgementDrawer (opened on PAST_START_ACKNOWLEDGEMENT_REQUIRED 409 from schedule save)
+  {
+    kind: 'surface',
+    rowBase: 'F43',
+    hostRoute: `/jobs/${R22_JOB_IDS.PRODUCT_DELIVERY}`,
+    hostApiState: 'accepted-unscheduled',
+    readySelector: R22_DETAIL_READY,
+    roleRows: [['F43-A', 'ADMIN'], ['F43-M', 'MANAGER'], ['F43-S', 'STAFF']],
+    triggerInfo: null,
+    open: async (page) => {
+      await page.getByRole('button', { name: 'Değiştir', exact: true }).click();
+      await page.locator('section.job-schedule-edit:not(.job-schedule-edit--summary)').waitFor();
+      await page.locator('section.job-schedule-edit .schedule-quick-chip').first().click();
+      await page.waitForTimeout(350);
+      const submitBtn = page.locator('section.job-schedule-edit button[type="submit"]');
+      await submitBtn.evaluate((el) => el.setAttribute('data-s3b-trigger', 'true'));
+      await submitBtn.click();
+      await page.locator('[data-servora-form-drawer="true"] [role="dialog"] form[data-past-start-acknowledgement="true"]').waitFor();
+    },
+    surfaceSelector: '[data-servora-form-drawer="true"] [role="dialog"]',
+    isModal: true,
+    states: surfaceStates({
+      baseHandler: F24_AVAILABLE_SLOTS_HANDLER,
+      openHandlerFactory: () => makeF43PatchHandler({ status: 409, json: { code: 'PAST_START_ACKNOWLEDGEMENT_REQUIRED', error: 'Planlanan başlangıç geçti.' } }),
+      mutationHandlerFactory: (secondResponse) => makeF43PatchHandler(secondResponse),
+      validationAct: async (page) => {
+        await page.locator('[role="dialog"] button[type="submit"]').click();
+      },
+      validationReadySelector: '#past-start-ack-error',
+      pendingAct: async (page) => {
+        await page.locator('#past-start-ack-code').selectOption('CUSTOMER_WAITING');
+        await page.locator('#past-start-ack-text').fill('Klinik hekimi ile telefonla teyit edildi, ekibimizi bekliyorlar.');
+        await page.locator('[role="dialog"] button[type="submit"]').click();
+      },
+      pendingSelector: '[role="dialog"] button[type="submit"]:has-text("Kaydediliyor…")',
+      mutationMethod: 'PATCH',
+      mutationPath: `/api/job-cards/${R22_JOB_IDS.PRODUCT_DELIVERY}`,
+      serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Planlanan zaman geçici olarak kaydedilemedi.' },
+      serverErrorReadySelector: '[role="dialog"] p.field-error[role="alert"]',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'ASSIGNMENT_WINDOW_TOO_SHORT', error: 'Planlanan zaman kabul için çok kısa; lütfen daha ileri bir zaman seçin.' },
+      rejectedReadySelector: '[role="dialog"] p.field-error[role="alert"]',
+      dismissAct: async (page) => {
+        await page.keyboard.press('Escape');
+        await page.locator('[role="dialog"]').waitFor({ state: 'detached' });
       },
     }),
   },
@@ -646,6 +1103,10 @@ const ROWS = [
       mutationPath: `/api/job-cards/${R22_JOB_IDS.GENERAL_TASK}/approve`,
       serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Onay işlemi geçici olarak tamamlanamadı.' },
       serverErrorReadySelector: '[role="dialog"] button:has-text("Özgün isteği tekrar dene")',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'INVALID_TRANSITION', error: 'JobCard bu geçiş için uygun durumda değil.' },
+      rejectedReadySelector: '[data-job-detail-section="feedback"].detail-feedback',
+      scrollToErrorOnServerError: true,
       dismissAct: async (page) => {
         await page.keyboard.press('Escape');
         await page.locator('[role="dialog"]').waitFor({ state: 'detached' });
@@ -682,6 +1143,10 @@ const ROWS = [
       mutationPath: `/api/job-cards/${R22_JOB_IDS.GENERAL_TASK}/request-revision`,
       serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Düzeltme talebi gönderilemedi.' },
       serverErrorReadySelector: '[role="dialog"] button:has-text("Özgün isteği tekrar dene")',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'INVALID_TRANSITION', error: 'JobCard bu geçiş için uygun durumda değil.' },
+      rejectedReadySelector: '[data-job-detail-section="feedback"].detail-feedback',
+      scrollToErrorOnServerError: true,
       dismissAct: async (page) => {
         await page.keyboard.press('Escape');
         await page.locator('[role="dialog"]').waitFor({ state: 'detached' });
@@ -718,6 +1183,10 @@ const ROWS = [
       mutationPath: `/api/job-cards/${R22_JOB_IDS.GENERAL_TASK}/submit-for-approval`,
       serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Kontrole gönderim tamamlanamadı.' },
       serverErrorReadySelector: '[role="dialog"] button:has-text("Özgün isteği tekrar dene")',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'INVALID_TRANSITION', error: 'JobCard bu geçiş için uygun durumda değil.' },
+      rejectedReadySelector: '[data-job-detail-section="feedback"].detail-feedback',
+      scrollToErrorOnServerError: true,
       dismissAct: async (page) => {
         await page.keyboard.press('Escape');
         await page.locator('[role="dialog"]').waitFor({ state: 'detached' });
@@ -754,6 +1223,10 @@ const ROWS = [
       mutationPath: `/api/job-cards/${R22_JOB_IDS.GENERAL_TASK}/cancel`,
       serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'İptal işlemi tamamlanamadı.' },
       serverErrorReadySelector: '[role="dialog"] button:has-text("Özgün isteği tekrar dene")',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'INVALID_TRANSITION', error: 'JobCard bu geçiş için uygun durumda değil.' },
+      rejectedReadySelector: '[data-job-detail-section="feedback"].detail-feedback',
+      scrollToErrorOnServerError: true,
       dismissAct: async (page) => {
         await page.keyboard.press('Escape');
         await page.locator('[role="dialog"]').waitFor({ state: 'detached' });
@@ -787,6 +1260,10 @@ const ROWS = [
       mutationPath: `/api/job-cards/${R22_JOB_IDS.SALES_MEETING}/withdraw-from-approval`,
       serverErrorJson: { code: 'SERVICE_UNAVAILABLE', error: 'Düzenleme başlatılamadı.' },
       serverErrorReadySelector: '[role="dialog"] button:has-text("Özgün isteği tekrar dene")',
+      rejectedStatus: 409,
+      rejectedJson: { code: 'INVALID_TRANSITION', error: 'JobCard bu geçiş için uygun durumda değil.' },
+      rejectedReadySelector: '.detail-feedback.detail-feedback-error',
+      scrollToErrorOnServerError: true,
       dismissAct: async (page) => {
         await page.keyboard.press('Escape');
         await page.locator('[role="dialog"]').waitFor({ state: 'detached' });
@@ -848,7 +1325,7 @@ function expandSurfaceRow(rowDef) {
           waitSelector: stateDef.waitSelector ?? null,
           pendingSelector: stateDef.pendingSelector ?? null,
           scrollToSelector: stateDef.scrollToSelector ?? null,
-          caseHandler: stateDef.caseHandler ?? null,
+          caseHandler: stateDef.caseHandlerFactory ? stateDef.caseHandlerFactory() : (stateDef.caseHandler ?? null),
           isDismissed: Boolean(stateDef.isDismissed),
           runKeyboard: Boolean(stateDef.runKeyboard),
         });
@@ -1292,7 +1769,7 @@ for (const caseDef of selectedCases) {
     await page.route('**/api/**', async (routeObj) => {
       const req = routeObj.request();
       const urlObj = new URL(req.url());
-      const result = apiHandler(req.method(), urlObj.pathname, urlObj.searchParams);
+      const result = apiHandler(req.method(), urlObj.pathname, urlObj.searchParams, req);
       if (result === null) {
         unexpectedRequests.push(`${req.method()} ${urlObj.pathname}`);
         await routeObj.fulfill({
@@ -1347,6 +1824,20 @@ for (const caseDef of selectedCases) {
 
       await caseDef.open(page);
       await settle(page, { skipAriaBusy: false });
+      if (!triggerSnapshot) {
+        const marked = page.locator('[data-s3b-trigger="true"]').first();
+        if ((await marked.count()) > 0) {
+          triggerSnapshot = await marked.evaluate((el) => {
+            const name = (el.getAttribute('aria-label') || el.innerText || el.getAttribute('title') || '')
+              .trim().replace(/\s+/g, ' ').slice(0, 80);
+            return {
+              tag: el.tagName.toLowerCase(),
+              role: el.getAttribute('role') || null,
+              accessibleName: name,
+            };
+          });
+        }
+      }
 
       if (caseDef.act) {
         await caseDef.act(page);

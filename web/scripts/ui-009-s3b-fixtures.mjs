@@ -765,17 +765,123 @@ const R22_STATE_TO_STATUS = Object.freeze({
   'accepted-unscheduled': 'ACCEPTED',
   'in-progress': 'IN_PROGRESS',
   'in-progress-empty-delivery': 'IN_PROGRESS',
+  'in-progress-empty-meeting': 'IN_PROGRESS',
   'weekly-removable': 'IN_PROGRESS',
   'in-progress-empty-weekly': 'IN_PROGRESS',
   'waiting-approval': 'WAITING_APPROVAL',
   'waiting-approval-completeness': 'WAITING_APPROVAL',
   'revision-requested': 'REVISION_REQUESTED',
+  'recovery-offer-proposal': 'NEW',
   completed: 'COMPLETED',
+  'completed-delivery-attempt': 'COMPLETED',
 });
+
+function buildRecoveryTimingFor(job, evaluatedAt = EVALUATION_AT) {
+  const evalMs = Date.parse(evaluatedAt);
+  const offer = job.assignmentOffer ?? null;
+  const recoveryOffer =
+    job.status === 'NEW'
+    && offer !== null
+    && (['DECLINED', 'RELEASED', 'EXPIRED'].includes(offer.state)
+      || (offer.state === 'WITHDRAWN' && offer.closeReason === 'PLANNED_WINDOW_PASSED'));
+  let proposalStatus = 'NONE';
+  if (recoveryOffer && offer.proposedScheduledAt !== null && offer.proposalAcceptedAt === null) {
+    proposalStatus = Date.parse(offer.proposedScheduledAt) <= evalMs ? 'EXPIRED' : 'VALID';
+  }
+  const offerCountdown =
+    offer !== null && (offer.state === 'OPEN' || offer.state === 'EXPIRED')
+      ? Date.parse(offer.acceptanceDueAt) - evalMs
+      : null;
+  return {
+    evaluatedAt,
+    proposalStatus,
+    scheduledStartPassed: job.scheduledAt === null ? null : Date.parse(job.scheduledAt) <= evalMs,
+    scheduledEndPassed: job.scheduledEndsAt === null ? null : Date.parse(job.scheduledEndsAt) <= evalMs,
+    durations: {
+      assignmentResponseDeadlineDeltaMs: offerCountdown,
+      scheduledStartDeltaMs: job.scheduledAt === null ? null : Date.parse(job.scheduledAt) - evalMs,
+      scheduledEndDeltaMs: job.scheduledEndsAt === null ? null : Date.parse(job.scheduledEndsAt) - evalMs,
+    },
+  };
+}
 
 function buildR22JobCard(jobId, role, state) {
   const spec = R22_JOB_SPECS[jobId];
   if (!spec) return null;
+  if (state === 'recovery-offer-proposal') {
+    const recoveryOffer = {
+      id: sourceUuid(601),
+      state: 'DECLINED',
+      openedAt: '2026-11-04T14:00:00.000Z',
+      acceptanceDueAt: '2026-11-06T09:00:00.000Z',
+      urgentReason: null,
+      assignee: STAFF_ASSIGNEE,
+      closedAt: '2026-11-04T15:00:00.000Z',
+      closeReason: 'SCHEDULE_CONFLICT',
+      closeText: 'Aynı saatte başka klinik teslimatım var.',
+      suggestedSolution: 'RESCHEDULE_SELF',
+      proposedScheduledAt: '2026-11-06T14:00:00.000Z',
+      proposedScheduledEndsAt: '2026-11-06T15:00:00.000Z',
+      proposalAcceptedAt: null,
+    };
+    const changeRequest = {
+      id: sourceUuid(602),
+      reasonCode: 'CUSTOMER_POSTPONED',
+      reasonText: 'Klinik teslim saatini öğleden sonraya almak istiyor.',
+      requestedAt: '2026-11-04T16:00:00.000Z',
+      requestedBy: STAFF_ASSIGNEE,
+    };
+    const allowedCommands = buildR22AllowedCommands(role, spec.type, 'NEW');
+    const allowedActions = [
+      ...buildR22AllowedActions(role, spec.type, 'NEW', allowedCommands),
+      ...(role === 'STAFF' ? [] : ['RESOLVE_CHANGE_REQUEST']),
+    ];
+    const recoveryJob = {
+      id: jobId,
+      organizationId: ORG_ID,
+      organizationTimezone: 'Europe/Istanbul',
+      type: spec.type,
+      status: 'NEW',
+      version: spec.version,
+      title: spec.title,
+      description: spec.description,
+      customerId: spec.customer?.id ?? null,
+      contactId: spec.contact?.id ?? null,
+      assignedTo: USER_IDS.STAFF,
+      createdBy: USER_IDS.MANAGER,
+      priority: spec.priority,
+      dueDate: spec.dueDate,
+      scheduledAt: '2026-11-06T10:00:00.000Z',
+      scheduledEndsAt: '2026-11-06T11:00:00.000Z',
+      engagementKind: spec.engagementKind,
+      invalidatedAt: null,
+      invalidatedBy: null,
+      invalidationReasonCode: null,
+      assignee: STAFF_ASSIGNEE,
+      customer: spec.customer,
+      contact: spec.contact,
+      workflowContext: {
+        allowedCommands,
+        allowedActions,
+        startLocationCaptureEnabled: false,
+        submitLocationCaptureEnabled: false,
+        lifecycle: buildR22Lifecycle('NEW'),
+        submissionReadiness: buildR22Readiness(spec.type),
+      },
+      followUpContext: null,
+      followUpProposal: null,
+      earlyStartAuthorization: null,
+      submitLocationComparison: null,
+      changeRequest,
+      assignmentOffer: recoveryOffer,
+      recoveryRisk: INTERVENTION_ITEMS[0].recoveryRisk,
+      hasOpenOverdueIncident: false,
+      correctionDueAt: null,
+      ...(spec.type === 'SALE' ? { linkedDelivery: null, deliverySourceSaleId: null } : {}),
+    };
+    recoveryJob.recoveryTiming = buildRecoveryTimingFor(recoveryJob);
+    return recoveryJob;
+  }
   const status = R22_STATE_TO_STATUS[state] ?? 'IN_PROGRESS';
   const allowedCommands = buildR22AllowedCommands(role, spec.type, status);
   const allowedActions = buildR22AllowedActions(role, spec.type, status, allowedCommands);
@@ -863,7 +969,20 @@ function buildR22DeliveryItems(jobId, state) {
   ];
 }
 
-function buildR22MeetingDetails(jobId, spec) {
+function buildR22MeetingDetails(jobId, spec, state) {
+  if (state === 'in-progress-empty-meeting') {
+    return {
+      jobCardId: jobId,
+      meetingAt: null,
+      outcome: null,
+      unsuccessfulReason: null,
+      meetingSummary: null,
+      nextFollowUpAt: null,
+      metContactId: null,
+      metContact: null,
+      jobCardVersion: spec.version,
+    };
+  }
   return {
     jobCardId: jobId,
     meetingAt: '2026-11-04T10:30:00.000Z',
@@ -1191,14 +1310,57 @@ function buildCustomersPage(searchParams) {
   return pageOf(filtered, searchParams, 20);
 }
 
+const PRODUCTS = [
+  {
+    id: sourceUuid(621),
+    organizationId: ORG_ID,
+    name: 'ProSeal Kollajen Membran 20x30mm',
+    sku: 'PRS-MEM-2030',
+    brand: 'ProSeal',
+    category: 'Biyomateryal',
+    model: 'Resorbable',
+    unit: 'kutu',
+    referencePrice: 2450,
+    isActive: true,
+    version: 1,
+    createdAt: STAMP,
+    updatedAt: STAMP,
+    hasOperationHistory: true,
+  },
+  {
+    id: sourceUuid(622),
+    organizationId: ORG_ID,
+    name: 'BioOss Spongiosa Kemik Grefti 0.5g',
+    sku: 'BIO-GRF-05',
+    brand: 'Geistlich',
+    category: 'Biyomateryal',
+    model: '0.25-1mm',
+    unit: 'flakon',
+    referencePrice: 3800,
+    isActive: true,
+    version: 1,
+    createdAt: STAMP,
+    updatedAt: STAMP,
+    hasOperationHistory: true,
+  },
+];
+
+function buildProductsPage(searchParams) {
+  const q = searchParams.get('q')?.trim().toLowerCase() ?? '';
+  const filtered = q
+    ? PRODUCTS.filter((p) => p.name.toLowerCase().includes(q) || (p.sku?.toLowerCase().includes(q) ?? false))
+    : PRODUCTS;
+  return pageOf(filtered, searchParams, 25);
+}
+
 export function createApi({ role, state, caseHandler = null }) {
   const roleJobs = (role === 'STAFF'
     ? POPULATED_JOBS.filter((job) => job.assignee.id === USER_IDS.STAFF)
     : POPULATED_JOBS).map((job) => ({ ...job, allowedCommands: listCommandsFor(role, job) }));
 
-  return (method, pathname, searchParams) => {
+  return (method, pathname, searchParams, request = null) => {
     if (caseHandler) {
-      const custom = caseHandler(method, pathname, searchParams);
+      const custom = caseHandler(method, pathname, searchParams, request);
       if (custom !== undefined) return custom;
     }
     if (method === 'POST' && pathname === '/api/notifications/read-by-entity') {
@@ -1449,18 +1611,104 @@ export function createApi({ role, state, caseHandler = null }) {
       };
     }
 
-    // R22 /jobs/:jobCardId detail endpoints
+    // R22 /jobs/:jobCardId detail endpoints (and R14 intervention card jobUuid(101) detail)
     const jobMatch = /^\/api\/job-cards\/([^/]+)(?:\/(.+))?$/.exec(pathname);
-    if (jobMatch && R22_JOB_SPECS[jobMatch[1]]) {
+    if (jobMatch && (R22_JOB_SPECS[jobMatch[1]] || jobMatch[1] === jobUuid(101))) {
       const jobId = jobMatch[1];
       const sub = jobMatch[2] || '';
-      const spec = R22_JOB_SPECS[jobId];
+      const spec = R22_JOB_SPECS[jobId] ?? {
+        type: 'PRODUCT_DELIVERY',
+        title: INTERVENTION_ITEMS[0].title,
+        description: 'Acil implant cerrahi seti teslimat planlaması ve müşteri koordinasyonu.',
+        priority: 'high',
+        dueDate: '2026-11-06',
+        scheduledAt: '2026-11-06T10:00:00.000Z',
+        scheduledEndsAt: '2026-11-06T11:00:00.000Z',
+        engagementKind: null,
+        customer: INTERVENTION_ITEMS[0].customer,
+        contact: CONTACTS[0],
+        version: 3,
+      };
+      const effectiveState = jobId === jobUuid(101) ? 'recovery-offer-proposal' : state;
       if (sub === '') {
-        if (state === 'record-not-found') {
+        if (effectiveState === 'record-not-found') {
           return { status: 404, json: { code: 'NOT_FOUND', error: 'İş kartı bulunamadı.' } };
         }
-        if (state === 'error') {
+        if (effectiveState === 'error') {
           return { status: 503, json: { code: 'SERVICE_UNAVAILABLE', error: 'İş detayı geçici olarak yüklenemedi.' } };
+        }
+        if (jobId === jobUuid(101)) {
+          const recoveryOffer = {
+            id: sourceUuid(1),
+            state: 'DECLINED',
+            openedAt: '2026-11-04T14:00:00.000Z',
+            acceptanceDueAt: '2026-11-06T09:00:00.000Z',
+            urgentReason: null,
+            assignee: STAFF_ASSIGNEE,
+            closedAt: '2026-11-04T15:00:00.000Z',
+            closeReason: 'SCHEDULE_CONFLICT',
+            closeText: 'Aynı saatte başka klinik ziyareti mevcut.',
+            suggestedSolution: 'RESCHEDULE_SELF',
+            proposedScheduledAt: '2026-11-06T10:00:00.000Z',
+            proposedScheduledEndsAt: '2026-11-06T11:00:00.000Z',
+            proposalAcceptedAt: null,
+          };
+          const changeRequest = {
+            id: sourceUuid(101),
+            reasonCode: 'CUSTOMER_POSTPONED',
+            reasonText: 'Klinik teslim saatini öğleden sonraya almak istiyor.',
+            requestedAt: '2026-11-04T15:00:00.000Z',
+            requestedBy: STAFF_ASSIGNEE,
+          };
+          const allowedCommands = buildR22AllowedCommands(role, spec.type, 'NEW');
+          const allowedActions = [
+            ...buildR22AllowedActions(role, spec.type, 'NEW', allowedCommands),
+            ...(role === 'STAFF' ? [] : ['RESOLVE_CHANGE_REQUEST']),
+          ];
+          const recoveryJob = {
+            id: jobId,
+            organizationId: ORG_ID,
+            organizationTimezone: 'Europe/Istanbul',
+            type: spec.type,
+            status: 'NEW',
+            version: spec.version,
+            title: spec.title,
+            description: spec.description,
+            customerId: spec.customer.id,
+            contactId: spec.contact.id,
+            assignedTo: USER_IDS.STAFF,
+            createdBy: USER_IDS.MANAGER,
+            priority: spec.priority,
+            dueDate: spec.dueDate,
+            scheduledAt: spec.scheduledAt,
+            scheduledEndsAt: spec.scheduledEndsAt,
+            engagementKind: null,
+            invalidatedAt: null,
+            invalidatedBy: null,
+            invalidationReasonCode: null,
+            assignee: STAFF_ASSIGNEE,
+            customer: spec.customer,
+            contact: spec.contact,
+            workflowContext: {
+              allowedCommands,
+              allowedActions,
+              startLocationCaptureEnabled: false,
+              submitLocationCaptureEnabled: false,
+              lifecycle: buildR22Lifecycle('NEW'),
+              submissionReadiness: buildR22Readiness(spec.type),
+            },
+            followUpContext: null,
+            followUpProposal: null,
+            earlyStartAuthorization: null,
+            submitLocationComparison: null,
+            changeRequest,
+            assignmentOffer: recoveryOffer,
+            recoveryRisk: INTERVENTION_ITEMS[0].recoveryRisk,
+            hasOpenOverdueIncident: false,
+            correctionDueAt: null,
+          };
+          recoveryJob.recoveryTiming = buildRecoveryTimingFor(recoveryJob);
+          return { status: 200, json: recoveryJob };
         }
         return { status: 200, json: buildR22JobCard(jobId, role, state) };
       }
@@ -1468,7 +1716,7 @@ export function createApi({ role, state, caseHandler = null }) {
         return { status: 200, json: { items: buildR22DeliveryItems(jobId, state) } };
       }
       if (sub === 'meeting-details') {
-        return { status: 200, json: buildR22MeetingDetails(jobId, spec) };
+        return { status: 200, json: buildR22MeetingDetails(jobId, spec, state) };
       }
       if (sub === 'sale-details') {
         return { status: 200, json: buildR22SaleDetails(jobId, spec) };
@@ -1477,6 +1725,23 @@ export function createApi({ role, state, caseHandler = null }) {
         return { status: 200, json: { items: [], total: 0, limit: 20, offset: 0 } };
       }
       if (sub === 'delivery-continuity') {
+        if (state === 'completed-delivery-attempt' && role !== 'STAFF') {
+          return {
+            status: 200,
+            json: {
+              saleId: jobId,
+              saleVersion: spec.version,
+              chainStatus: 'VALID',
+              current: null,
+              previous: [],
+              evidenceClass: 'NONE',
+              reconciliationRequired: false,
+              availableAction: 'OPEN_FIRST',
+              blockedReason: null,
+              confirmationRequired: false,
+            },
+          };
+        }
         return {
           status: 200,
           json: {
@@ -1488,8 +1753,25 @@ export function createApi({ role, state, caseHandler = null }) {
             evidenceClass: 'NONE',
             reconciliationRequired: false,
             availableAction: 'NONE',
-            blockedReason: 'SALE_NOT_ELIGIBLE',
+            blockedReason: role === 'STAFF' ? null : 'SALE_NOT_ELIGIBLE',
             confirmationRequired: false,
+          },
+        };
+      }
+      if (sub === 'recovery-staff-candidates') {
+        return {
+          status: 200,
+          json: {
+            jobCardId: jobId,
+            jobVersion: spec.version,
+            scheduledAt: '2026-11-06T10:00:00.000Z',
+            scheduledEndsAt: '2026-11-06T11:00:00.000Z',
+            items: [
+              { id: USER_IDS.OTHER_STAFF, name: OTHER_ASSIGNEE.name, availability: 'AVAILABLE' },
+            ],
+            limit: Number(searchParams.get('limit') ?? 25),
+            offset: Number(searchParams.get('offset') ?? 0),
+            hasMore: false,
           },
         };
       }
@@ -1557,6 +1839,10 @@ export function createApi({ role, state, caseHandler = null }) {
 
     if (pathname === '/api/staff') {
       return { status: 200, json: buildStaffProfiles() };
+    }
+
+    if (pathname === '/api/products') {
+      return { status: 200, json: buildProductsPage(searchParams) };
     }
 
     if (pathname === '/api/customers') {
