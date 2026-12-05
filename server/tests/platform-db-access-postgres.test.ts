@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { execFile, execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,7 +19,7 @@ import { LocalBackupEngine } from '../src/modules/backup/engine.js';
 import { PostgresBackupRepository } from '../src/modules/backup/repository.js';
 import { BackupService } from '../src/modules/backup/service.js';
 import * as restorePostgres from '../src/modules/backup/restore/postgres.js';
-import { cleanFailedRestoreTarget, restoreDumpIntoNewDatabase, withBoundRestoreTarget } from '../src/modules/backup/restore/postgres.js';
+import { cleanFailedRestoreTarget, postgresConnectionEnv, restoreDumpIntoNewDatabase, withBoundRestoreTarget } from '../src/modules/backup/restore/postgres.js';
 import { RestoreService } from '../src/modules/backup/restore/service.js';
 import { createRecoveryReleaseFixture } from './helpers/recovery-release-fixture.js';
 
@@ -35,6 +36,7 @@ const roles = { owner: `plat_owner_${suffix}`, migrator: `plat_migrator_${suffix
 const outsider = `plat_outsider_${suffix}`;
 const intermediate = `plat_intermediate_${suffix}`;
 const restoreRole = `plat_restore_${suffix}`;
+const streamRestoreRole = `plat_stream_restore_${suffix}`;
 const password = randomBytes(24).toString('hex');
 const clean = `servora_med_test_platform_${suffix}`;
 const legacy = `plat_legacy_${suffix}`;
@@ -54,6 +56,10 @@ const connectionLoss = `plat_connection_${suffix}`;
 const physical = `plat_physical_${suffix}`;
 const absent = `plat_absent_${suffix}`;
 const interrupted = `plat_interrupted_${suffix}`;
+const incompleteProducerTarget = `plat_producer_failure_${suffix}`;
+const failedConsumerTarget = `plat_consumer_failure_${suffix}`;
+const abortedStreamTarget = `plat_stream_abort_${suffix}`;
+const killedStreamTarget = `plat_stream_kill_${suffix}`;
 
 function url(database: string, login?: string, host = adminUrl!) {
   const value = new URL(host);
@@ -142,10 +148,11 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     if (cluster) {
       try {
         for (const database of [clean, legacy, sibling, restored, rejected, interrupted, oldRestored, markedOldRestored,
-          v2Restored, unmarked079, unmarked080, legacy080, physical, absent, evidenceFailure, journalFailure, cancelledTarget, connectionLoss]) {
+          v2Restored, unmarked079, unmarked080, legacy080, physical, absent, evidenceFailure, journalFailure, cancelledTarget, connectionLoss,
+          incompleteProducerTarget, failedConsumerTarget, abortedStreamTarget, killedStreamTarget]) {
           await cluster.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
         }
-        await cluster.query(`DROP ROLE IF EXISTS ${outsider}, ${intermediate}, ${restoreRole}, ${roles.runtime}, ${roles.migrator}, ${roles.owner}`);
+        await cluster.query(`DROP ROLE IF EXISTS ${outsider}, ${intermediate}, ${restoreRole}, ${streamRestoreRole}, ${roles.runtime}, ${roles.migrator}, ${roles.owner}`);
       } finally {
         await cluster.end();
       }
@@ -541,6 +548,121 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
       await expect(onDatabase(database, login, async () => undefined)).rejects.toMatchObject({ code: '42501' });
     }
   }
+
+  async function streamFixture(name: string, scriptedSql: string, finish: string) {
+    const directory = await mkdtemp(path.join(root, `${name}-`));
+    const dumpPath = path.join(directory, 'fixture.dump');
+    const script = path.join(directory, 'pg_restore');
+    const realPgRestore = (process.env.PG_RESTORE_BIN ?? 'pg_restore').replaceAll("'", `'"'"`);
+    await exec(process.env.PG_DUMP_BIN ?? 'pg_dump', ['-Fc', '--table=schema_migrations', '--file', dumpPath], {
+      env: postgresConnectionEnv(url(clean, roles.runtime)),
+    });
+    await writeFile(script, `#!/bin/sh
+set -eu
+case " $* " in
+  *" --file=- "*)
+    cat <<'SQL'
+CREATE TABLE public.restore_stream_probe (fixture integer);
+${scriptedSql}
+SQL
+    ${finish}
+    ;;
+  *) exec '${realPgRestore}' "$@" ;;
+esac
+`, { mode: 0o700 });
+    return { directory, script, restore: {
+      adminDatabaseUrl: url('postgres', streamRestoreRole), accessAdminDatabaseUrl: adminUrl,
+      pgRestoreBin: script, dumpPath, sourceServerVersion: '17.12', platformRoles: roles,
+    } };
+  }
+
+  async function assertStreamRolledBack(database: string) {
+    await onDatabase(database, undefined, async (client) => {
+      await expect(client.query("SELECT to_regclass('public.restore_stream_probe')::text AS probe"))
+        .resolves.toMatchObject({ rows: [{ probe: null }] });
+      await expect(client.query(
+        "SELECT shobj_description(oid, 'pg_database') AS invocation FROM pg_database WHERE datname=current_database()",
+      )).resolves.toMatchObject({ rows: [{ invocation: expect.stringMatching(/^servora-br7-fenced:/) }] });
+    });
+    for (const login of [roles.runtime, roles.migrator]) {
+      await expect(onDatabase(database, login, async () => undefined)).rejects.toMatchObject({ code: '42501' });
+    }
+  }
+
+  async function awaitStreamedDdl(database: string) {
+    await expect.poll(async () => {
+      const check = await cluster.query(
+        "SELECT 1 FROM pg_stat_activity WHERE datname=$1 AND state='idle in transaction' AND query LIKE 'CREATE TABLE public.restore_stream_probe%'", [database],
+      );
+      return check.rowCount;
+    }, { timeout: 10_000 }).toBe(1);
+  }
+
+  it('rolls back a valid SQL prefix if pg_restore fails or psql rejects a later statement', async () => {
+    // Fault fixtures retain their targets. A separate loader keeps that
+    // ownership outside the successful seal fixtures' REASSIGN OWNED scope.
+    expect(await createScramFixtureLogin(streamRestoreRole, 'CREATEDB')).toBe(0);
+    const producer = await streamFixture(incompleteProducerTarget, '',
+      'while [ ! -f "$0.release" ]; do sleep 0.05; done; exit 42');
+    const failed = expect(restoreDumpIntoNewDatabase({
+      ...producer.restore, targetDatabase: incompleteProducerTarget,
+    })).rejects.toMatchObject({ code: 'RESTORE_PG_RESTORE_FAILED' });
+    try {
+      await awaitStreamedDdl(incompleteProducerTarget);
+    } finally {
+      await writeFile(`${producer.script}.release`, '');
+      await failed;
+    }
+    await assertStreamRolledBack(incompleteProducerTarget);
+
+    const consumer = await streamFixture(failedConsumerTarget, 'SELECT missing_column;', 'exec sleep 30');
+    await expect(restoreDumpIntoNewDatabase({ ...consumer.restore, targetDatabase: failedConsumerTarget }))
+      .rejects.toMatchObject({ code: 'RESTORE_PG_RESTORE_FAILED' });
+    await assertStreamRolledBack(failedConsumerTarget);
+  }, 20_000);
+
+  it('cancels both stream processes and preserves the fenced target', async () => {
+    const { directory, restore } = await streamFixture(abortedStreamTarget, '', 'exec sleep 30');
+    const previousTmp = process.env.TMPDIR;
+    vi.stubEnv('TMPDIR', directory);
+    const controller = new AbortController();
+    const stopped = expect(restoreDumpIntoNewDatabase({
+      ...restore, targetDatabase: abortedStreamTarget, signal: controller.signal,
+    })).rejects.toMatchObject({ code: 'RESTORE_PG_RESTORE_FAILED' });
+    try {
+      await awaitStreamedDdl(abortedStreamTarget);
+    } finally {
+      controller.abort();
+      try { await stopped; } finally { vi.stubEnv('TMPDIR', previousTmp); }
+    }
+    await assertStreamRolledBack(abortedStreamTarget);
+    expect((await readdir(directory)).sort()).toEqual(['fixture.dump', 'pg_restore']);
+  }, 20_000);
+
+  it('rolls back on loader SIGKILL without leaving a plaintext spool', async () => {
+    const { directory, restore } = await streamFixture(killedStreamTarget, '',
+      "while printf '%s\\n' '-- fixture progress'; do sleep 0.05; done");
+    const child = spawn(process.execPath, ['--input-type=module', '-e', `
+      const { restoreDumpIntoNewDatabase } = await import(process.env.RESTORE_FIXTURE_MODULE);
+      await restoreDumpIntoNewDatabase(JSON.parse(process.env.RESTORE_FIXTURE_INPUT));
+    `], { stdio: 'ignore', env: { ...process.env, TMPDIR: directory,
+      RESTORE_FIXTURE_MODULE: new URL('../dist/modules/backup/restore/postgres.js', import.meta.url).href,
+      RESTORE_FIXTURE_INPUT: JSON.stringify({ ...restore, targetDatabase: killedStreamTarget }),
+    } });
+    const stopped = once(child, 'exit');
+    try {
+      await awaitStreamedDdl(killedStreamTarget);
+    } finally {
+      child.kill('SIGKILL');
+      await expect(stopped).resolves.toEqual([null, 'SIGKILL']);
+    }
+    await expect.poll(async () => {
+      const check = await cluster.query('SELECT 1 FROM pg_stat_activity WHERE datname=$1', [killedStreamTarget]);
+      return check.rowCount;
+    }, { timeout: 5_000 }).toBe(0);
+    await assertStreamRolledBack(killedStreamTarget);
+    expect((await readdir(directory)).sort()).toEqual(['fixture.dump', 'pg_restore']);
+  }, 20_000);
 
   it('keeps the bound target intact and inaccessible when protected READY evidence cannot be written', async () => {
     const file = path.join(root, 'not-an-evidence-directory');

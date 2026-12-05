@@ -1,7 +1,6 @@
+import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
+import { finished } from 'node:stream/promises';
 import { Pool, type PoolClient } from 'pg';
 import {
   configurePlatformAccess, FENCED_RESTORE_INVOCATION_PREFIX, verifyPlatformRoleContract, type PlatformRoles,
@@ -179,27 +178,70 @@ export async function withBoundRestoreTarget<T>(databaseUrl: string, binding: Re
 async function loadBoundArchive(input: {
   pgRestoreBin: string; dumpPath: string; databaseUrl: string; binding: RestoreTargetBinding; signal?: AbortSignal;
 }) {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'servora-bound-restore-'));
+  const { identity, database, invocation } = input.binding;
+  if (!/^[0-9]{1,20}:[0-9]{1,10}$/.test(identity) || !/^servora-br7(?:-fenced)?:[a-f0-9-]{36}$/.test(invocation)
+    || !validateTargetDatabaseName(database)) throw new Error('invalid restore binding');
+  const psqlBin = resolveBinary(process.env.PSQL_BIN, 'psql');
+  const psqlVersion = await runBinary(psqlBin, ['--version'], { timeoutMs: 10_000, signal: input.signal });
+  if (parseToolVersion(psqlVersion.stdout, 'psql').major !== 17) throw new Error('PostgreSQL 17 psql is required');
+  const gate = `DO $gate$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_database
+      WHERE datname = current_database() AND datname = '${database}'
+        AND ${clusterIdentifierSql} || ':' || oid::text = '${identity}'
+        AND pg_catalog.shobj_description(oid, 'pg_database') = '${invocation}')
+    THEN RAISE EXCEPTION 'restore target identity mismatch'; END IF;
+  END $gate$;`;
+
+  const timeout = AbortSignal.timeout(6 * 60 * 60 * 1_000);
+  const signal = input.signal ? AbortSignal.any([input.signal, timeout]) : timeout;
+  signal.throwIfAborted();
+  const producer = spawn(input.pgRestoreBin, ['--no-owner', '--no-acl', '--file=-', input.dumpPath], {
+    stdio: ['ignore', 'pipe', 'ignore'], signal, killSignal: 'SIGKILL',
+  });
+  const producerExited = restoreProcessExited(producer);
   try {
-    const sql = path.join(root, 'restore.sql');
-    await runBinary(input.pgRestoreBin, ['--no-owner', '--no-acl', '--file', sql, input.dumpPath],
-      { timeoutMs: 6 * 60 * 60 * 1_000, signal: input.signal });
-    const { identity, database, invocation } = input.binding;
-    if (!/^[0-9]{1,20}:[0-9]{1,10}$/.test(identity) || !/^servora-br7(?:-fenced)?:[a-f0-9-]{36}$/.test(invocation)
-      || !validateTargetDatabaseName(database)) throw new Error('invalid restore binding');
-    // psql executes the assertion and restore SQL on the same backend and in
-    // one transaction. An external connection cannot skip the identity check.
-    const gate = `DO $gate$ BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_database
-        WHERE datname = current_database() AND datname = '${database}'
-          AND ${clusterIdentifierSql} || ':' || oid::text = '${identity}'
-          AND pg_catalog.shobj_description(oid, 'pg_database') = '${invocation}')
-      THEN RAISE EXCEPTION 'restore target identity mismatch'; END IF;
-    END $gate$;`;
-    await runBinary(resolveBinary(process.env.PSQL_BIN, 'psql'), [
-      '--no-psqlrc', '--quiet', '--single-transaction', '--set=ON_ERROR_STOP=1', '-c', gate, '-f', sql,
-    ], { timeoutMs: 6 * 60 * 60 * 1_000, signal: input.signal, env: postgresConnectionEnv(input.databaseUrl, database) });
-  } finally { await rm(root, { recursive: true, force: true }); }
+    const consumer = spawn(psqlBin, [
+      '--no-psqlrc', '--no-password', '--quiet', '--set=ON_ERROR_STOP=1', '-c', `BEGIN; ${gate}`, '-f', '-',
+    ], {
+      stdio: ['pipe', 'pipe', 'ignore'], signal, killSignal: 'SIGKILL',
+      env: postgresConnectionEnv(input.databaseUrl, database),
+    });
+    const consumerExited = restoreProcessExited(consumer);
+    const commitReceipt = `BR7_RESTORE_COMMITTED_${randomUUID()}`;
+    let receiptTail = '';
+    consumer.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+      receiptTail = (receiptTail + chunk).slice(-(commitReceipt.length + 2));
+    });
+    try {
+      // A process death or a truncated pipe must leave an open transaction
+      // for PostgreSQL to roll back. Only successful generation can send COMMIT.
+      const inputFinished = finished(consumer.stdin, { cleanup: true });
+      const sqlRead = finished(producer.stdout, { cleanup: true });
+      producer.stdout.pipe(consumer.stdin, { end: false });
+      const submit = Promise.all([producerExited, sqlRead]).then(([success]) => {
+        signal.throwIfAborted();
+        if (!success) throw new Error('pg_restore stream failed');
+        consumer.stdin.end(`\n${gate}\nCOMMIT;\n\\echo ${commitReceipt}\n`);
+      });
+      await Promise.all([submit, inputFinished, consumerExited.then((success) => {
+        if (!success || !receiptTail.trimEnd().endsWith(commitReceipt)) throw new Error('psql did not confirm restore commit');
+      })]);
+    } finally {
+      producer.stdout.unpipe(consumer.stdin);
+      consumer.kill('SIGKILL');
+      await consumerExited;
+    }
+  } finally {
+    producer.kill('SIGKILL');
+    producer.stdout.resume();
+    await producerExited;
+  }
+}
+
+function restoreProcessExited(child: ChildProcess): Promise<boolean> {
+  // A failed spawn or cancellation still emits close once its pipes close.
+  child.on('error', () => undefined);
+  return new Promise((resolve) => child.once('close', (code) => resolve(code === 0)));
 }
 
 export function buildPgRestoreArgs(targetDatabase: string, dumpPath: string): string[] {

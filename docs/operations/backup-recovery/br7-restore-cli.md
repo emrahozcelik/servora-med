@@ -90,7 +90,7 @@ guard when available. Passwords are read only by libpq child environments;
 they never appear in argv or evidence.
 
 Optional controls are `RESTORE_WORKSPACE_ROOT`, `RESTORE_EVIDENCE_DIR`,
-`BACKUP_FILES_ROOT`, `AGE_BIN`, `PG_RESTORE_BIN`, `TAR_BIN`, and `ZSTD_BIN`.
+`BACKUP_FILES_ROOT`, `AGE_BIN`, `PG_RESTORE_BIN`, `PSQL_BIN`, `TAR_BIN`, and `ZSTD_BIN`.
 The private age identity is operator-held, must be supplied by `--identity`
 or `SERVORA_BACKUP_AGE_IDENTITY`/`AGE_IDENTITY_FILE`, and is never copied into
 the repository, database, R2, or generated evidence. Official age >= 1.3.0
@@ -102,7 +102,14 @@ the repository, database, R2, or generated evidence. Official age >= 1.3.0
 - HEAD metadata (`servora-backup-id`, `servora-format=1`, `servora-sha256`), streamed bytes, and SHA-256 must agree before age runs. ETag is not a checksum.
 - Outer package entries are allowlisted before extraction. Manifest/component sizes and both checksum layers are checked before target creation.
 - The target name must be a strict PostgreSQL identifier, must not already exist, and must not be the known production name/host pair. There is no force/overwrite/production escape hatch.
-- `pg_restore` is argv-only with `--exit-on-error --single-transaction --no-owner --no-acl`; no `--clean`, `--create`, or auto-migration is used.
+- New-target restore streams custom-format `pg_restore --file=- --no-owner --no-acl`
+  to PostgreSQL 17 `psql` with `ON_ERROR_STOP`. The same target session opens a
+  transaction and checks the physical cluster, database OID and invocation before
+  reading archive SQL. Only successful completion of the producer can send the
+  final binding check and `COMMIT`. The loader waits for psql to confirm the
+  commit. A broken stream or process exit before commit leaves PostgreSQL to
+  roll back. There is no expanded SQL spool, `--clean`,
+  `--create`, or auto-migration.
 - `DISASTER_RECOVERY` is explicit. It does not query `backup_runs`, `backup_storage`, `backup_policy`, or source `restore_runs`. A target-side advisory lock prevents concurrent restore invocations; source-lock acquisition is truthfully reported as unavailable.
 - A restored runtime snapshot is observed, not rewritten: stale backup/worker rows are included in safe evidence and remain subject to BR5 orphan recovery if a future cutover enables the worker. BR7 never fabricates SUCCESS or erases history.
 
@@ -110,6 +117,38 @@ the repository, database, R2, or generated evidence. Official age >= 1.3.0
 not authorize changing `DATABASE_URL`, restarting production, changing DNS,
 enabling `BACKUP_WORKER_ENABLED`, disabling the legacy timer or
 `OFFSITE_COPY_HOOK`, or switching monitoring.
+
+### Restore capacity and interruption
+
+Keep the restore workspace on storage accessible only to the restore operator.
+Before a rehearsal, check free blocks and inodes on the workspace, target
+PostgreSQL data and WAL volumes, and the target files volume for FULL_DATA.
+Budget for the downloaded package and verified extracted components as well
+as restored tables, indexes, WAL and file extraction. A compressed dump's size
+alone cannot size target storage. The stream removes an additional copy of the
+expanded SQL. The existing backup freshness and recovery time objectives
+still require separate whole-workflow and production-volume evidence.
+
+On disk exhaustion, client failure, interruption or an unknown result, keep the
+target out of service. Wait for its backend to exit, verify the physical target
+and invocation in the operator record, inspect the state and available space,
+and retry into a new authorized target. A marked target stays fenced and is
+retained for review. The ACL seal refuses ownership transfer while the loader
+owns other databases, including a retained failed target. Use a separately
+authorized dedicated loader or resolve the failed target's ownership under a
+separate operator decision before retrying. A loss after commit can leave data present without READY.
+Verify the exact ledger and receipt before any subsequent cutover decision.
+
+Normal failure and cancellation unwind the current workspace in-process.
+After SIGKILL or host loss, an operator may still find verified archives and
+extracted plaintext components, or an expanded SQL file from an older build.
+First confirm that no restore process or session owns the directory. Bind the
+absolute path and filesystem owner to the recorded failed invocation, and verify
+the path is under the approved private workspace or recorded older temporary
+root. Stop on symlinks, unexpected owners or ambiguous provenance. Preserve the
+required evidence and remove only the approved directory for that invocation.
+Avoid broad temporary-directory cleanup. A separate target disposition applies
+to any retained database.
 
 ## FULL_DATA
 

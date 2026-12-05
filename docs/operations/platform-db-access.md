@@ -147,9 +147,10 @@ from `RESTORE_TARGET_DATABASE_URL`. Both must refer to the same explicit
 PostgreSQL endpoint, with different logins. BR7 also compares the physical
 cluster identity before creation. It binds the new database OID and an
 invocation marker, and verifies them in the same session as archive loading,
-validation, operator reset and ACL finalization. Loading uses PostgreSQL 17
-`pg_restore` and `psql` with a private temporary SQL file and one checked
-transaction. The target is initially fenced from PUBLIC access. Before
+validation, operator reset and ACL finalization. Loading streams the dump
+through PostgreSQL 17 `psql` with one checked transaction and no expanded SQL
+file. See [BR7 capacity and interruption](backup-recovery/br7-restore-cli.md#restore-capacity-and-interruption).
+The target is initially fenced from PUBLIC access. Before
 opening the target to the loader, BR7 checks the platform role contract
 and verifies that the loader and access administrator use separate logins
 outside that contract.

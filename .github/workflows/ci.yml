@@ -408,7 +408,7 @@ jobs:
           const report = JSON.parse(readFileSync(process.argv[2], 'utf8'));
           const suites = report.testResults;
           const cases = suites.flatMap(({ assertionResults }) => assertionResults);
-          if (suites.length !== 1 || cases.length < 15 || cases.some(({ status }) => status !== 'passed')) {
+          if (suites.length !== 1 || cases.length < 18 || cases.some(({ status }) => status !== 'passed')) {
             throw new Error('Platform PostgreSQL acceptance requires every case to pass');
           }
           console.log(`Platform PostgreSQL acceptance passed ${cases.length} cases`);
