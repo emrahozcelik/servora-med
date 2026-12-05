@@ -44,6 +44,7 @@ const rejected = `plat_rejected_${suffix}`;
 const oldRestored = `plat_old_restore_${suffix}`;
 const markedOldRestored = `plat_marked_old_${suffix}`;
 const v2Restored = `plat_v2_restore_${suffix}`;
+const unmarked079 = `plat_unmarked_079_${suffix}`;
 const unmarked080 = `plat_unmarked_080_${suffix}`;
 const legacy080 = `plat_legacy_080_${suffix}`;
 const evidenceFailure = `plat_evidence_${suffix}`;
@@ -141,7 +142,7 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     if (cluster) {
       try {
         for (const database of [clean, legacy, sibling, restored, rejected, interrupted, oldRestored, markedOldRestored,
-          v2Restored, unmarked080, legacy080, physical, absent, evidenceFailure, journalFailure, cancelledTarget, connectionLoss]) {
+          v2Restored, unmarked079, unmarked080, legacy080, physical, absent, evidenceFailure, journalFailure, cancelledTarget, connectionLoss]) {
           await cluster.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
         }
         await cluster.query(`DROP ROLE IF EXISTS ${outsider}, ${intermediate}, ${restoreRole}, ${roles.runtime}, ${roles.migrator}, ${roles.owner}`);
@@ -659,18 +660,22 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     await onDatabase(legacy, roles.runtime, (client) => verifyPlatformAccess(client, legacy, roles));
   }, 120_000);
 
-  it('restores the exact V2/079 contract and keeps the prepared V3/080 path distinct', async () => {
+  it('restores exact unmarked and V2/079 releases and keeps the V3/080 contract distinct', async () => {
     const catalog = await loadMigrationCatalog(catalog079Directory);
-    const releaseSha = 'c'.repeat(40);
     const source = new URL(url(legacy, roles.runtime));
-    createRecoveryReleaseFixture(path.join(root, 'releases'), releaseSha, catalog.entries, true);
-    const archiveOrId = await makePackage(source, releaseSha);
-    const result = await new RestoreService({
-      releaseSha, targetAdminDatabaseUrl: url('postgres', restoreRole),
-      platformAccessAdminDatabaseUrl: adminUrl, productionDatabaseUrl: source.toString(),
-      workspaceRoot: path.join(root, 'workspace'), evidenceDirectory: path.join(root, 'evidence'),
-    }).restore({ archiveOrId, targetDatabase: v2Restored, mode: 'DISASTER_RECOVERY', acknowledgeDestructiveRestore: true });
-    expect(result.evidence).toMatchObject({ schemaVersion: PLATFORM_ACCESS_V2_HEAD, platformAccess: 'VERIFIED', runtimeAccess: 'FENCED' });
+    const archiveOrId = await makePackage(source, null);
+    for (const [releaseSha, targetDatabase, marked] of [['c'.repeat(40), v2Restored, true],
+      ['e'.repeat(40), unmarked079, false]] as const) {
+      createRecoveryReleaseFixture(path.join(root, 'releases'), releaseSha, catalog.entries, marked);
+      const result = await new RestoreService({
+        releaseSha, targetAdminDatabaseUrl: url('postgres', restoreRole),
+        platformAccessAdminDatabaseUrl: marked ? adminUrl : undefined, productionDatabaseUrl: source.toString(),
+        workspaceRoot: path.join(root, 'workspace'), evidenceDirectory: path.join(root, 'evidence'),
+      }).restore({ archiveOrId, targetDatabase, mode: 'DISASTER_RECOVERY', acknowledgeDestructiveRestore: true });
+      expect(result.evidence.schemaVersion).toBe(PLATFORM_ACCESS_V2_HEAD);
+      expect(result.evidence.platformAccess).toBe(marked ? 'VERIFIED' : undefined);
+      expect(result.evidence.runtimeAccess).toBe(marked ? 'FENCED' : undefined);
+    }
     await expectSealedFence(v2Restored);
     await onDatabase(clean, undefined, async (client) => {
       await client.query('BEGIN');
