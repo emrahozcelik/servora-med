@@ -1,21 +1,31 @@
-import { fileURLToPath } from 'node:url';
+import { lstatSync } from 'node:fs';
 import type { PoolClient } from 'pg';
 
 import { MIGRATION_ADVISORY_LOCK_KEY } from './index.js';
 
 export const PLATFORM_ACCESS_V1 = 'servora-platform-db-access-v1';
-export const PLATFORM_ACCESS_VERSION = 'servora-platform-db-access-v2';
+export const PLATFORM_ACCESS_V2 = 'servora-platform-db-access-v2';
+export const PLATFORM_ACCESS_V3 = 'servora-platform-db-access-v3';
 export const PLATFORM_ACCESS_V1_HEAD = '078_sale_delivery_attempt_foundation';
-export const PLATFORM_ACCESS_HEAD = '079_sale_delivery_attempts_writer';
+export const PLATFORM_ACCESS_V2_HEAD = '079_sale_delivery_attempts_writer';
+export const PLATFORM_ACCESS_V3_HEAD = '080_demo_data_retirement';
+const platformContracts = [
+  [PLATFORM_ACCESS_V1, PLATFORM_ACCESS_V1_HEAD],
+  [PLATFORM_ACCESS_V2, PLATFORM_ACCESS_V2_HEAD],
+  [PLATFORM_ACCESS_V3, PLATFORM_ACCESS_V3_HEAD],
+] as const;
+
 export function platformContractHead(marker: string): string | undefined {
-  if (marker === PLATFORM_ACCESS_V1) return PLATFORM_ACCESS_V1_HEAD;
-  if (marker === PLATFORM_ACCESS_VERSION) return PLATFORM_ACCESS_HEAD;
-  return undefined;
+  return platformContracts.find(([version]) => version === marker)?.[1];
 }
+
+export function platformContractMarker(head: string | undefined): string | undefined {
+  return platformContracts.find(([, version]) => version === head)?.[0];
+}
+
 export const PLATFORM_ACCESS_MARKER = 'platform-db-access.version';
 
-// 079 changes a partial index. Both contracts have the same table and sequence grants.
-const applicationTables = `
+const applicationTablesBefore080 = `
   audit_events backup_policy backup_runs backup_storage backup_worker_state
   calendar_event_activity_logs calendar_events calendar_reminders contacts
   conversation_participants conversation_user_states conversations
@@ -36,22 +46,33 @@ const applicationTables = `
   weekly_report_submissions weekly_reports
 `.trim().split(/\s+/);
 
-export function isInstalledPlatformRelease(moduleUrl: string): boolean {
-  return /^\/opt\/servora-med\/releases\/[0-9a-f]{40}\/server\/dist\//.test(fileURLToPath(moduleUrl));
+const retiredTables = ['demo_dataset_purge_operations', 'demo_datasets'];
+const retiredColumnsOn = ['users', 'customers', 'products', 'job_cards', 'conversations', 'calendar_events'];
+const retiredIndexes = ['customers_duplicate_source_idx', ...retiredColumnsOn.map((table) => `${table}_demo_dataset_idx`)];
+const applicationTables080 = applicationTablesBefore080.filter((table) => !retiredTables.includes(table));
+
+function reviewedApplicationTables(head: string | undefined): readonly string[] {
+  if (!platformContractMarker(head)) throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
+  return head === PLATFORM_ACCESS_V3_HEAD ? applicationTables080 : applicationTablesBefore080;
 }
 
-export function requirePlatformHostGate(moduleUrl: string, env: NodeJS.ProcessEnv): boolean {
-  const required = isInstalledPlatformRelease(moduleUrl);
-  if (required && env.SERVORA_REQUIRE_PLATFORM_ACCESS !== '1') {
-    throw new Error('PLATFORM_ACCESS_HOST_PROFILE_REQUIRED');
+export function assertPreparationRelease(marker = new URL(`./${PLATFORM_ACCESS_MARKER}`, import.meta.url)): void {
+  // Any entry, including a dangling symlink, blocks these preparation entry points.
+  if (lstatSync(marker, { throwIfNoEntry: false })) {
+    throw new Error('PLATFORM_ACCESS_ACTIVATION_RELEASE_UNSUPPORTED');
   }
-  return required || env.SERVORA_REQUIRE_PLATFORM_ACCESS === '1' || Boolean(env.PLATFORM_DB_NAME);
+}
+
+async function readPlatformLedgerHead(client: QueryClient): Promise<string | undefined> {
+  const history = await client.query<{ version: string }>('SELECT version FROM public.schema_migrations ORDER BY version DESC LIMIT 1');
+  return history.rows[0]?.version;
 }
 
 export async function assertLegacyPlatformRollback(client: QueryClient, database: string, runtime: string) {
   platformIdentifier(database);
   platformIdentifier(runtime);
   await assertPlatformRuntimeIdentity(client, runtime);
+  const applicationTables = reviewedApplicationTables(await readPlatformLedgerHead(client));
   const { rows } = await client.query<{ valid: boolean }>(`
     SELECT current_database()=$1 AND EXISTS
       (SELECT 1 FROM pg_database WHERE datname=$1 AND pg_get_userbyid(datdba)=$2)
@@ -119,7 +140,7 @@ type RoleRow = {
 async function verifyRoleAttributes(client: QueryClient, roles: PlatformRoles) {
   const result = await client.query<RoleRow>(`
     SELECT rolname, rolcanlogin,
-           (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) AS unsafe
+           (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls OR rolinherit) AS unsafe
     FROM pg_catalog.pg_roles WHERE rolname = ANY($1::name[])
   `, [Object.values(roles)]);
   if (result.rows.length !== 3 || result.rows.some((row) =>
@@ -149,43 +170,6 @@ export async function verifyPlatformRoleContract(client: QueryClient, roles: Pla
 
 export const FENCED_RESTORE_INVOCATION_PREFIX = 'servora-br7-fenced:';
 type PlatformAccessMode = 'active' | 'restore-fenced';
-
-export async function provisionPlatformRoles(client: QueryClient, roles: PlatformRoles, passwords: {
-  migrator?: string; runtime?: string;
-}) {
-  validateRoleNames(roles);
-  const existing = await client.query<{ rolname: string }>(
-    'SELECT rolname FROM pg_roles WHERE rolname = ANY($1::name[])', [Object.values(roles)],
-  );
-  const known = new Set(existing.rows.map(({ rolname }) => rolname));
-  for (const [kind, name] of Object.entries(roles) as Array<[keyof PlatformRoles, string]>) {
-    if (known.has(name)) continue;
-    const attrs = 'NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT';
-    if (kind === 'owner') {
-      await client.query(`CREATE ROLE ${platformIdentifier(name)} NOLOGIN ${attrs}`);
-    } else {
-      const password = passwords[kind];
-      if (!password) throw new Error('PLATFORM_ACCESS_NEW_LOGIN_PASSWORD_REQUIRED');
-      const statement = await client.query<{ ddl: string }>(
-        `SELECT format('CREATE ROLE %I LOGIN ${attrs} PASSWORD %L', $1::text, $2::text) AS ddl`,
-        [name, password],
-      );
-      await client.query(statement.rows[0]!.ddl);
-    }
-  }
-  await verifyRoleAttributes(client, roles);
-  const membership = await client.query(`
-    SELECT 1 FROM pg_auth_members m
-      JOIN pg_roles owner_role ON owner_role.oid = m.roleid
-      JOIN pg_roles member_role ON member_role.oid = m.member
-    WHERE owner_role.rolname = $1 AND member_role.rolname = $2
-  `, [roles.owner, roles.migrator]);
-  if (membership.rowCount === 0) {
-    await client.query(`GRANT ${platformIdentifier(roles.owner)} TO ${platformIdentifier(roles.migrator)}
-      WITH SET TRUE, INHERIT FALSE, ADMIN FALSE`);
-  }
-  await verifyMembership(client, roles);
-}
 
 // PostgreSQL 17's pgcrypto routines are extension members implemented in
 // the reviewed extension library. Ordinary user functions are never allowed.
@@ -275,8 +259,8 @@ const deliveryPredicates079 = [
   "((delivery_source_sale_id IS NOT NULL) AND ((status)::text <> ALL (ARRAY[('CANCELLED'::character varying)::text, ('INVALIDATED'::character varying)::text])))",
 ];
 
-async function verifyIndexContract(client: QueryClient, head: string) {
-  const current = head === PLATFORM_ACCESS_HEAD;
+async function verifyIndexContract(client: QueryClient, head: string | undefined) {
+  const current = head !== PLATFORM_ACCESS_V1_HEAD;
   const { rows } = await client.query<{ valid: boolean }>(`
     SELECT count(*) = 1 AND count(*) FILTER (
       WHERE c.relname=$1 AND a.amname='btree' AND ix.indisvalid AND ix.indisready AND ix.indislive
@@ -295,7 +279,7 @@ async function verifyIndexContract(client: QueryClient, head: string) {
   if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_INDEX_CONTRACT_MISMATCH');
 }
 
-async function verifyInventory(client: QueryClient) {
+async function verifyInventory(client: QueryClient, applicationTables: readonly string[], head: string | undefined) {
   const result = await client.query<{ relname: string; relkind: string }>(`
     SELECT c.relname, c.relkind FROM pg_class c
       JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -308,9 +292,24 @@ async function verifyInventory(client: QueryClient) {
     || result.rows.some(({ relname, relkind }) => relkind !== (relname === 'realtime_events_id_seq' ? 'S' : 'r'))) {
     throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
   }
+  const { rows } = await client.query<{ columns: number; indexes: number }>(`
+    SELECT
+      (SELECT count(*)::int FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid
+        JOIN pg_namespace n ON n.oid=c.relnamespace
+        WHERE n.nspname='public' AND a.attnum>0 AND NOT a.attisdropped
+          AND c.relname=ANY($1::name[]) AND a.attname IN ('demo_dataset_id','data_class')) AS columns,
+      (SELECT count(*)::int FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+        WHERE n.nspname='public' AND c.relkind='i' AND c.relname=ANY($2::name[])) AS indexes
+  `, [retiredColumnsOn, retiredIndexes]);
+  const retired = head === PLATFORM_ACCESS_V3_HEAD;
+  if (rows[0]?.columns !== (retired ? 0 : retiredColumnsOn.length * 2)
+    || rows[0]?.indexes !== (retired ? 0 : retiredIndexes.length)) {
+    throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
+  }
 }
 
-async function verifyOwnershipTransferScope(client: QueryClient, database: string, fromRole: string) {
+async function verifyOwnershipTransferScope(client: QueryClient, database: string, fromRole: string,
+  applicationTables: readonly string[]) {
   const { rows } = await client.query<{ invalid: boolean }>(`
     SELECT EXISTS (
       SELECT 1 FROM pg_shdepend d
@@ -394,11 +393,10 @@ export async function inspectPlatformAccess(client: QueryClient, database: strin
 export async function verifyPlatformAccess(client: QueryClient, database: string, roles: PlatformRoles,
   mode: PlatformAccessMode = 'active') {
   await verifyPlatformRoleContract(client, roles);
-  await verifyInventory(client);
+  const head = await readPlatformLedgerHead(client);
+  const applicationTables = reviewedApplicationTables(head);
+  await verifyInventory(client, applicationTables, head);
   await verifyAuxiliaryInventory(client);
-  const history = await client.query<{ version: string }>('SELECT version FROM public.schema_migrations ORDER BY version DESC LIMIT 1');
-  const head = history.rows[0]?.version;
-  if (head !== PLATFORM_ACCESS_V1_HEAD && head !== PLATFORM_ACCESS_HEAD) throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
   await verifyIndexContract(client, head);
   const { rows } = await client.query<{ valid: boolean }>(`
     SELECT current_database() = $1
@@ -512,21 +510,22 @@ export async function configurePlatformAccess(client: QueryClient, input: {
     }
     await verifyPlatformRoleContract(client, roles);
     if (input.expectedIdentity !== undefined) await assertPlatformDatabaseIdentity(client, input.expectedIdentity);
-    await verifyInventory(client);
-    await verifyAuxiliaryInventory(client);
+    const head = input.expectedVersions.at(-1);
+    const applicationTables = reviewedApplicationTables(head);
     const history = await client.query<{ version: string }>(
       'SELECT version FROM public.schema_migrations ORDER BY version ASC',
     );
-    const head = input.expectedVersions.at(-1);
-    if ((head !== PLATFORM_ACCESS_HEAD && head !== PLATFORM_ACCESS_V1_HEAD) || history.rows.length !== input.expectedVersions.length
+    if (history.rows.length !== input.expectedVersions.length
       || history.rows.some(({ version }, index) => version !== input.expectedVersions[index])) {
       throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
     }
+    await verifyInventory(client, applicationTables, head);
+    await verifyAuxiliaryInventory(client);
     await verifyIndexContract(client, head);
     if (previousOwner !== roles.owner) {
       // REASSIGN also touches shared objects; reject ownership outside this
       // target's supported inventory before executing it.
-      await verifyOwnershipTransferScope(client, database, previousOwner);
+      await verifyOwnershipTransferScope(client, database, previousOwner, applicationTables);
       await client.query(`REASSIGN OWNED BY ${prior} TO ${owner}`);
     }
     await client.query(`ALTER SCHEMA public OWNER TO ${owner}`);

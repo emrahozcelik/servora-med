@@ -6,7 +6,7 @@ Use the [historical evidence inventory](br5-recovery-history.md) to bind claims 
 
 | Slice | Scope | Dependencies | Decision |
 | --- | --- | --- | --- |
-| BR5-R0 | Historical evidence, migration reconciliation and this roadmap | Verified main/078 catalog and archived PR/evidence identities | **COMPLETED — documentation merged.** [#601](https://github.com/emrahozcelik/servora-med/pull/601) |
+| BR5-R0 | Historical evidence, migration reconciliation and this roadmap | Historical main/078 catalog and archived PR/evidence identities | **COMPLETED — documentation merged.** [#601](https://github.com/emrahozcelik/servora-med/pull/601) |
 | BR5-R1 | Scheduler high-water mark and PostgreSQL DATE normalization | Current main RED, PostgreSQL 17 GREEN, server/web builds and exact-head hosted CI | **COMPLETED — merged `a154373b`; resulting-main CI 9/9 on attempt 2.** [#539](https://github.com/emrahozcelik/servora-med/pull/539) · [CI](https://github.com/emrahozcelik/servora-med/actions/runs/47133693198) · [M1 follow-up #602](https://github.com/emrahozcelik/servora-med/issues/602) |
 | BR5-R2 | BR5 maintenance role fence and module-specific ACL contract | Platform rollout gates below, #416 effective role/ACL and operator CAS evidence, custody for the trusted owner | **HOLD — implementation awaits platform acceptance.** |
 | BR5-R3-A | Evidence/ledger schema design, #540 reconciliation, Format-2/3 compatibility and verification-tool/test design | Current main and exact-release evidence; identify BR5-R2-dependent assumptions explicitly | **GO — documentation and design only.** No SQL, numbered migration, runtime or tool implementation. |
@@ -52,16 +52,34 @@ R3-A may inventory historical #540 evidence shapes, propose logical schema/ledge
 
 ### Proposed platform release order
 
-**Rollout and merges are HOLD pending separate approval.** The reviewed build always emits a V2 marker. The pinned legacy deploy helper stops the service before invoking migration without the controlled environment required by that installed release. The migration gate then refuses to run. The existing negative tests prove that refusal. Positive deploy and hotfix compatibility on the legacy host is still an open acceptance gate. [Release build](https://github.com/emrahozcelik/servora-med/blob/b61510f2c3da2a14571282a69c0fb0a112225d87/server/scripts/copy-migrations.mjs#L11) · [Pinned deploy helper](https://github.com/emrahozcelik/servora-med/blob/97ddf88273cdf0b9df4ab3c7b35f989499a65ec3/ops/scripts/deploy-production-host.sh#L1302)
+**Rollout and merges are HOLD pending separate approval.** The historical
+[`b61510f2` build](https://github.com/emrahozcelik/servora-med/blob/b61510f2c3da2a14571282a69c0fb0a112225d87/server/scripts/copy-migrations.mjs)
+always emitted a V2 marker and attempted to enforce the platform gate on the legacy host.
+Preparation artifacts now omit the marker, including in a reused build directory.
 
-1. **Finish #606 independently.** Resolve its conflicts, verify the zero-demo precondition and complete its own acceptance. If explicitly approved, merge #606 and verify the exact resulting main, CI and release package before using 080 as the platform base. The proposed migration removes `demo_dataset_purge_operations` and `demo_datasets`, both required by the current platform inventory. [#606](https://github.com/emrahozcelik/servora-med/pull/606) · [080 migration candidate](https://github.com/emrahozcelik/servora-med/blob/9e9c818023f1230ad92b9fccd3a6393c401df49b/server/src/db/migrations/080_demo_data_retirement.sql)
-2. **Accept and merge preparation separately.** Align #596 to the verified 080 main after #606. Preserve the historical V1/078 and V2/079 contracts. Define an explicit V3/080 inventory, ACL and ledger policy with a reviewed delta for the removed objects and demo columns. Every later schema change requires its own policy delta and exact-release CI. Grants come from the reviewed inventory. The default preparation artifact retains the legacy deploy contract and contains no activation marker, including after a reused build directory. Keep the historical helper and controller pins. Require positive normal deploy, R4 and hotfix acceptance with the pinned legacy host and the supported legacy database policy. Verify legacy bootstrap, 079 → 080 with the zero-demo gate, refusal by the old platform binary on 080 and exact legacy and marked BR7 restore. Require the provisioning gate below and mandatory hosted PostgreSQL acceptance on the exact new head. Draft removal and merge require separate approval. Verify resulting-main CI and its release package after any approved merge.
+1. **#606 is complete.** Its merge `8d7392cc` establishes the 080 baseline with
+   the zero-demo precondition and unchanged historical audit records.
+   [#606](https://github.com/emrahozcelik/servora-med/pull/606) · [Resulting-main CI and release packaging](https://github.com/emrahozcelik/servora-med/actions/runs/47425721278).
+   The 079/080-compatible installed R4 guard and resealed host profile remain a
+   separate prerequisite for an eventual 080 production rollout.
+2. **Accept and merge preparation separately.** #596 carries the reviewed
+   V1/078, V2/079 and V3/080 [role and object contracts](../platform-db-access.md#accounts-and-release-contract).
+   The exact preparation head must pass mandatory PostgreSQL acceptance, including
+   unmarked legacy and marked restore fixtures, the 079 → 080 zero-demo gate,
+   old-release rejection on 080 and positive normal, R4 and hotfix rehearsals.
+   The historical helper and controller pins remain in place. Draft removal
+   and merge require separate approval. Verify resulting-main CI and its release
+   package after any approved merge.
 3. **Accept activation as its own release and change.** Bind the immutable activation marker and release manifest to the artifact digest, protected host profile, physical cluster and database identity, exact ledger, reviewed ACL and durable activation state. Keep that state outside application control. Treat a partial or unknown transition as fenced and require an authorized, identity-bound resume. Enforce the fence at both host admission and database access. Remove obsolete login access and select only accepted release identities so an old binary cannot bypass the fence. An absent marker or environment flag cannot clear the active or pending state. Prove refusal by the pinned legacy helper for a marked release, refusal by an unmarked release or missing activation evidence on an active database, and safe denial during interrupted and incompatible rollback. Reopen traffic only after exact independent host and restore acceptance and explicit operator approval. Marked BR7 READY retains its fence and requires a separate cutover decision.
 
 ### Provisioning acceptance before preparation merge
 
-The reviewed provisioning code supplies plaintext as a bind value and embeds it in role DDL. PostgreSQL can log both channels. This is a code-path risk. The review found no actual disclosure. [Reviewed provisioning source](https://github.com/emrahozcelik/servora-med/blob/b61510f2c3da2a14571282a69c0fb0a112225d87/server/src/db/platform-access.ts#L167) · [PostgreSQL CREATE ROLE](https://www.postgresql.org/docs/17/sql-createrole.html) · [PostgreSQL logging](https://www.postgresql.org/docs/17/runtime-config-logging.html)
-
-Prefer pre-provisioned logins from an approved operator channel. The platform CLI should validate the exact identities, attributes and memberships and apply the reviewed grants without accepting password material. If that channel creates SCRAM-SHA-256 verifiers, use a reviewed PostgreSQL-compatible client such as libpq with explicit SCRAM selection. Treat verifier material as sensitive and keep it out of routine diagnostics and exported evidence. Acceptance uses synthetic credentials on isolated PostgreSQL 17 and verifies compatible salt and iteration settings, successful SCRAM login, rejection on failed and concurrent provisioning, and no plaintext in SQL, bind values, arguments, process output, error logs or artifacts with `log_statement=ddl/all` and error statement logging enabled. Acceptance keeps global logging enabled. [PostgreSQL libpq password API](https://www.postgresql.org/docs/17/libpq-misc.html)
+The historical [provisioning path](https://github.com/emrahozcelik/servora-med/blob/b61510f2c3da2a14571282a69c0fb0a112225d87/server/src/db/platform-access.ts#L167)
+passed plaintext through binds and DDL. The preparation CLI verifies
+pre-provisioned role attributes and memberships and refuses password input.
+The [separate SCRAM channel](../platform-db-access.md#provisioning-and-verification)
+requires synthetic PostgreSQL 17 authentication, failed and concurrent
+provisioning, and negative plaintext log evidence with statement and error
+logging enabled. Treat verifiers as sensitive and omit them from evidence.
 
 **Approval boundary.** This section proposes the order and acceptance criteria. Platform activation, real host installation, R4 cutover, BR5-R2 implementation, ENG-A2.1 SQL and history writer, ENG-A2.2, ENG-B.1 and Production remain HOLD. ENG-A2.1 requires its own authorization after exact-main evidence. Choose any future ENG migration number from that accepted catalog.

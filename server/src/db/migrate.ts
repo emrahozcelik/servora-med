@@ -4,7 +4,9 @@ import { Pool } from 'pg';
 import { readDatabaseUrl } from '../config.js';
 import { PostgresMigrationStore } from './index.js';
 import { runMigrations } from './migrate-runner.js';
-import { isInstalledPlatformRelease } from './platform-access.js';
+import { assertPreparationRelease } from './platform-access.js';
+
+assertPreparationRelease();
 
 const {
   DATABASE_URL, MIGRATION_DATABASE_URL, MIGRATION_EXPECTED_DATABASE,
@@ -14,10 +16,6 @@ const identityFields = [MIGRATION_DATABASE_URL, MIGRATION_EXPECTED_DATABASE, MIG
 const controlled = process.env.SERVORA_CONTROLLED_MIGRATION === '1'
   || identityFields.some((value) => value !== undefined);
 if (controlled && identityFields.some((value) => !value)) throw new Error('MIGRATION_IDENTITY_CONFIGURATION_INCOMPLETE');
-
-if (isInstalledPlatformRelease(import.meta.url) && process.env.SERVORA_CONTROLLED_MIGRATION !== '1') {
-  throw new Error('PLATFORM_ACCESS_HOST_PROFILE_REQUIRED');
-}
 
 const identity = controlled ? {
   database: MIGRATION_EXPECTED_DATABASE!,

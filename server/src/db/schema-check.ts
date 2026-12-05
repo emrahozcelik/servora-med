@@ -1,4 +1,4 @@
-import { requirePlatformHostGate, verifyPlatformRuntime } from './platform-access.js';
+import { assertPreparationRelease, verifyPlatformRuntime } from './platform-access.js';
 import { readDatabaseUrl, readHealthSchemaVersion, readNodeEnvironment } from '../config.js';
 import { closeDatabase, createDatabase } from './index.js';
 import {
@@ -39,7 +39,8 @@ try {
   // Narrow database-maintenance config: schema-check needs only DATABASE_URL
   // and HEALTH_SCHEMA_VERSION. It must NOT require unrelated
   // application-runtime config (notably SERVORA_RELEASE_SHA).
-  const requirePlatform = requirePlatformHostGate(import.meta.url, process.env);
+  assertPreparationRelease();
+  const requirePlatform = process.env.SERVORA_REQUIRE_PLATFORM_ACCESS === '1' || Boolean(process.env.PLATFORM_DB_NAME);
   const nodeEnv = readNodeEnvironment(process.env.NODE_ENV);
   const databaseUrl = readDatabaseUrl(process.env.DATABASE_URL);
   const healthSchemaVersion = readHealthSchemaVersion(process.env.HEALTH_SCHEMA_VERSION, nodeEnv);

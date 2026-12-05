@@ -4,14 +4,17 @@ import { Client } from 'pg';
 import { readDatabaseUrl } from '../config.js';
 import { loadMigrationCatalog } from './migration-catalog.js';
 import {
-  assertLegacyPlatformRollback, assertPlatformDatabaseIdentity, assertPlatformRuntimeIdentity, configurePlatformAccess, inspectPlatformAccess, platformDatabaseIdentity, platformIdentifier, provisionPlatformRoles,
-  platformContractHead, readPlatformRoles, verifyPlatformAccess,
+  assertLegacyPlatformRollback, assertPlatformDatabaseIdentity, assertPlatformRuntimeIdentity, configurePlatformAccess, inspectPlatformAccess, platformDatabaseIdentity, platformIdentifier,
+  platformContractHead, readPlatformRoles, verifyPlatformAccess, verifyPlatformRoleContract,
 } from './platform-access.js';
 
 async function main() {
   const action = process.argv[2];
   if (process.argv.length !== 3 || !['provision', 'bootstrap', 'inspect-cluster', 'inspect', 'configure', 'verify', 'verify-legacy-rollback', 'connection-id'].includes(action ?? '')) {
     throw new Error('PLATFORM_ACCESS_ACTION_INVALID');
+  }
+  if (process.env.PLATFORM_MIGRATOR_PASSWORD !== undefined || process.env.PLATFORM_RUNTIME_PASSWORD !== undefined) {
+    throw new Error('PLATFORM_ACCESS_LOGIN_PASSWORD_NOT_ACCEPTED');
   }
   if (action === 'verify-legacy-rollback') {
     const client = new Client({ connectionString: readDatabaseUrl(process.env.DATABASE_URL), connectionTimeoutMillis: 5_000 });
@@ -27,9 +30,9 @@ async function main() {
   const roles = readPlatformRoles(process.env);
   const database = process.env.PLATFORM_DB_NAME ?? '';
   platformIdentifier(database);
-  const mutatesRoles = action === 'provision' || action === 'bootstrap';
+  const checksMaintenanceRoles = action === 'provision' || action === 'bootstrap';
   const expectedIdentity = process.env.PLATFORM_EXPECTED_DB_IDENTITY ?? '';
-  if ((mutatesRoles || action === 'configure') && process.env.PLATFORM_APPROVED_ROLE_SCOPE !==
+  if ((checksMaintenanceRoles || action === 'configure') && process.env.PLATFORM_APPROVED_ROLE_SCOPE !==
       [database, roles.owner, roles.migrator, roles.runtime].join(':')) {
     throw new Error('PLATFORM_ACCESS_ROLE_SCOPE_MISMATCH');
   }
@@ -49,20 +52,11 @@ async function main() {
   client.on('error', () => undefined);
   try {
     await client.connect();
-    if (mutatesRoles) {
+    if (checksMaintenanceRoles) {
       await assertPlatformDatabaseIdentity(client, expectedIdentity);
+      await verifyPlatformRoleContract(client, roles);
       if (action === 'bootstrap' && (await client.query('SELECT 1 FROM pg_database WHERE datname=$1', [database])).rowCount) {
         throw new Error('PLATFORM_ACCESS_TARGET_MISMATCH');
-      }
-      await client.query('BEGIN');
-      try {
-        await provisionPlatformRoles(client, roles, {
-          migrator: process.env.PLATFORM_MIGRATOR_PASSWORD, runtime: process.env.PLATFORM_RUNTIME_PASSWORD,
-        });
-        await client.query('COMMIT');
-      } catch (error) {
-        await client.query('ROLLBACK').catch(() => undefined);
-        throw error;
       }
       if (action === 'bootstrap') {
         const name = platformIdentifier(database);

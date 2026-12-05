@@ -1,9 +1,9 @@
-# Platform database access through the 079 catalog
+# Platform database access through the 080 catalog
 
 The platform access policy separates the runtime login, the migration login and the
 non-login schema owner. It is preparation for ENG-A2.1. The implementation is
-limited to the reviewed 078 and 079 catalogs and adds no numbered migration.
-Sale delivery uses the existing 079 index and migration bytes.
+limited to the reviewed 078, 079 and 080 catalogs and adds no numbered migration.
+Sale delivery uses the existing 079 index and DEMO-RETIRE uses the existing 080 migration.
 Deploy, role activation and ENG-A2.1 still require separate authorization.
 
 ## Accounts and release contract
@@ -14,14 +14,22 @@ Deploy, role activation and ENG-A2.1 still require separate authorization.
 | Migration login | Separate database credential. Direct owner role membership with SET true, INHERIT false and ADMIN false. The runner checks the expected database, login and effective owner on the same backend that holds the advisory lock and executes the ledger and migrations. |
 | Schema owner | NOLOGIN. Owns the database, public schema, application relations and pgcrypto extension. V1 has no automatic runtime grants on future tables. |
 | Restore loader | Creates a new, fenced target and loads the archive using BR7. Owns the temporary target until its ACL is installed. |
-| Platform access administrator | Separately authorized account that provisions roles, installs the explicit ACL, or seals a new BR7 target. It is not a runtime or migration account. |
+| Platform access administrator | Separately authorized account that verifies pre-provisioned roles, installs the explicit ACL, or seals a new BR7 target. |
 
-The build emits `server/dist/db/platform-db-access.version`. BR7 checks this
-file against the selected installed release content manifest, independently of
-the migration head. An old release without a marker retains its legacy restore
-path. The V1 marker binds the exact 078 ledger. The V2 marker binds the exact
-079 ledger and the SALE-003.1C partial index. A mismatched head or unknown
-marker fails closed. Both contracts verify runtime and role membership, object
+The default preparation build removes a stale `server/dist/db/platform-db-access.version`
+from a reused build. Its API, migration and schema-check entry points refuse
+a release containing that marker. Normal deploy and zero-delta hotfix keep
+the legacy database login and existing helper. R4 uses the same legacy role
+contract with the appropriate installed database guard.
+
+BR7 checks a marked release against the selected installed release content
+manifest. An unmarked release retains its legacy restore path at its own exact
+ledger. V1 binds 078. V2 binds 079 and the SALE-003.1C partial index.
+V3 binds 080, preserves that index, and omits both retired demo tables, the
+two demo columns on each of the six affected tables and the retired indexes.
+The existing 080 zero-demo precondition, historical audit rows and forward-only
+compatibility rules apply. A mismatched head or unknown marker fails closed.
+Each marked contract verifies runtime and role membership, object
 ownership, effective grants, the approved pgcrypto routines, and the absence
 of unexpected schemas, routines, triggers and column grants. The only role
 membership edge touching the three platform roles is the migrator's direct
@@ -30,7 +38,8 @@ incoming or outgoing edge is rejected. This also cuts off transitive paths.
 Trusted administrative or superuser capabilities are outside that contract.
 The 078 and 079 unique delivery index checks include the exact key order and
 predicate. Later history tables or guard functions require a reviewed policy
-revision.
+revision. Each later schema change requires a reviewed policy delta and
+acceptance against the exact release.
 
 ## Provisioning and verification
 
@@ -42,9 +51,13 @@ The operator CLI is `node server/dist/db/platform-access-cli.js <action>`.
 Set `DB_SCHEMA_OWNER_ROLE`, `DB_MIGRATION_ROLE`, and `DB_RUNTIME_ROLE` to the
 three intended distinct roles. Set `PLATFORM_DB_NAME` to the exact target
 database for actions that use a database. Use `PLATFORM_DB_ADMIN_URL` as the
-operator-only connection for provisioning, inspection and configuration. Supply
-`PLATFORM_MIGRATOR_PASSWORD` and `PLATFORM_RUNTIME_PASSWORD` only for logins that
-must be created. Existing passwords are left in place. Independently confirm
+operator-only connection for role verification, inspection and configuration.
+Use a separately authorized database administration channel to create the two
+logins, NOLOGIN owner and exact SET-only migrator membership. Set each login's
+password through PostgreSQL 17 `psql`'s interactive `\password` with SCRAM
+selected in the same session. It encrypts on the client before sending the
+change. Keep credentials and verifiers out of command arguments and exported
+logs. The platform CLI rejects the old login-password variables. Independently confirm
 the maintenance identity via `inspect-cluster` and a target identity via
 `inspect`. Supply the approved `system_identifier:database_oid` as
 `PLATFORM_EXPECTED_DB_IDENTITY` for each mutating action. Provision and
@@ -53,15 +66,16 @@ actual target database identity. In the protected operator input, specify
 `PLATFORM_APPROVED_ROLE_SCOPE` as `database:owner:migrator:runtime` for each
 of those actions. A refused identity or scope is an operator stop.
 
-- **Clean bootstrap.** Run `bootstrap` to create the roles and a DB owned by the
-  schema owner. Only the migrator is granted application database access at
+- **Clean bootstrap.** Run `bootstrap` after independent role provisioning.
+  It verifies the roles and creates a DB owned by the schema owner.
+  Only the migrator is granted application database access at
   this stage. Run `migrate.js` with the separate migration env and
   `SERVORA_CONTROLLED_MIGRATION=1` and `MIGRATION_EXPECTED_IDENTITY` from the
   target's operator `inspect` output. Then run `configure` with
   `PLATFORM_PREVIOUS_OWNER` equal to the new owner. The runtime gains access
   only when the final ACL transaction commits.
-- **Existing 078 transition.** Run `provision` to establish the role contract
-  without creating a database. Capture the target's `inspect` output, exact
+- **Existing 078 transition.** Run `provision` to verify the pre-existing role
+  contract without changing roles or creating a database. Capture the target's `inspect` output, exact
   ledger and verified backup. Stop writes under the established deployment
   fencing before `configure`, with `PLATFORM_PREVIOUS_OWNER` set to the
   observed legacy owner. At 078 set
@@ -79,7 +93,25 @@ of those actions. A refused identity or scope is an operator stop.
   Keep both initial and resulting ACL inventories with the exact release and
   ledger evidence.
 
-The marked release uses a root-owned `0640` migration env file readable by
+## Separate activation design
+
+A future activation release requires independent approval. The immutable marker
+and manifest must bind the artifact digest, the protected host profile, physical
+cluster identity plus database OID, exact ledger and reviewed effective ACL.
+A durable state outside API control must record activation as pending or active,
+including the invocation and release identity. Missing or incompatible evidence
+keeps ingress and database access fenced. Automated rollback stays disabled
+for an ambiguous or incompatible transition. Only an authorized resume bound to
+the same physical target and invocation can advance pending activation.
+
+Host admission must reject old binaries and remove obsolete login access at the
+database. Test both controls against old and unmarked release identities and
+interrupted activation. Removing a marker or changing a launch flag must not
+clear pending or active state. Preparation entry points refuse marked artifacts
+even when platform options are present. Marked BR7 READY retains its runtime
+and migrator fence pending separately authorized cutover.
+
+The proposed marked release uses a root-owned `0640` migration env file readable by
 the separate, non-root `servora-med-migrate` OS user and inaccessible to the
 `servora-med` API OS user. See the [migration env example](../../ops/examples/servora-med-migration.env.example).
 The host helper runs migration with a cleared environment and obtains the
@@ -87,16 +119,15 @@ cluster/database identity independently from the verified runtime connection. Th
 holds `PLATFORM_DB_NAME` and the three nonsecret role names for verification.
 It does not hold the migration credential. The existing pre-deploy backup,
 exact/prefix ledger and explicit migration authorization gates remain in the
-normal and R4 paths. A managed installed release requires the host candidate's gate before schema
-check and controlled migration. The application also verifies the platform ACL
-before serving. Before a previous release can restart, the helper checks the
+normal and R4 paths. The activation design requires an approved host gate before
+schema check and controlled migration and a platform ACL check before serving.
+Before a previous release can restart, the helper checks the
 old pointer, release catalog, and actual runtime login. An unmarked previous
 release also needs a preapproved `PLATFORM_LEGACY_RUNTIME_ROLE` and its
 observed legacy database ownership and DML rights. If it uses a changed ACL
 or if identity is uncertain, keep the service fenced. The existing B1-02
 and OPS-DEPLOY-002 host tool bytes and attestations stay pinned to their historical versions. Generate the new reviewed host candidates
-in a separate output directory before their independent host installation
-review:
+in a separate output directory to reproduce the historical V1/V2 tests:
 
 ```sh
 node ops/recovery-tools/stage-platform-db-access-host.mjs /path/to/new-staging-directory
@@ -104,9 +135,9 @@ node ops/recovery-tools/stage-platform-db-access-host.mjs /path/to/new-staging-d
 ```
 
 The staging tool checks the exact old inputs and resulting helper and R4
-controller hashes. It writes candidate files only. Installing the candidates
-and sealing the matching host profile requires its own authorization and
-host runbook review before activating the marked release.
+controller hashes. V3 activation requires its own reviewed helper, host
+rehearsal and authorization. The existing 079/080 R4 guard requirement is a
+separate release precondition. See the [production deployment policy](production-deployment.md#migration-rollback-and-backup-policy).
 
 ## BR7 and failure handling
 

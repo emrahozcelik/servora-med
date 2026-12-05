@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PostgresMigrationStore } from '../src/db/index.js';
 import { loadMigrationCatalog } from '../src/db/migration-catalog.js';
 import { runMigrations } from '../src/db/migrate-runner.js';
-import { assertLegacyPlatformRollback, configurePlatformAccess, PLATFORM_ACCESS_V1_HEAD, requirePlatformHostGate, platformDatabaseIdentity, provisionPlatformRoles, verifyPlatformAccess } from '../src/db/platform-access.js';
+import { assertLegacyPlatformRollback, configurePlatformAccess, PLATFORM_ACCESS_V1_HEAD, PLATFORM_ACCESS_V2_HEAD, PLATFORM_ACCESS_V3_HEAD, platformDatabaseIdentity, verifyPlatformAccess } from '../src/db/platform-access.js';
 import { LocalBackupEngine } from '../src/modules/backup/engine.js';
 import { PostgresBackupRepository } from '../src/modules/backup/repository.js';
 import { BackupService } from '../src/modules/backup/service.js';
@@ -43,6 +43,9 @@ const restored = `plat_restored_${suffix}`;
 const rejected = `plat_rejected_${suffix}`;
 const oldRestored = `plat_old_restore_${suffix}`;
 const markedOldRestored = `plat_marked_old_${suffix}`;
+const v2Restored = `plat_v2_restore_${suffix}`;
+const unmarked080 = `plat_unmarked_080_${suffix}`;
+const legacy080 = `plat_legacy_080_${suffix}`;
 const evidenceFailure = `plat_evidence_${suffix}`;
 const journalFailure = `plat_journal_${suffix}`;
 const cancelledTarget = `plat_cancelled_${suffix}`;
@@ -67,12 +70,36 @@ async function onDatabase<T>(database: string, login: string | undefined, work: 
   try { return await work(client); } finally { await client.end(); }
 }
 
+async function createScramFixtureLogin(role: string, attributes: 'NOINHERIT' | 'CREATEDB') {
+  const admin = new URL(adminUrl!);
+  const child = spawn(process.env.PSQL_BIN ?? 'psql', [
+    '-X', '-q', '-v', 'ON_ERROR_STOP=1', '--single-transaction',
+    '-c', "SET password_encryption='scram-sha-256'",
+    '-c', `CREATE ROLE ${role} LOGIN ${attributes}`, '-c', `\\password ${role}`,
+  ], { env: {
+    PATH: process.env.PATH, PGHOST: admin.hostname, PGPORT: admin.port, PGDATABASE: 'postgres',
+    PGUSER: admin.username, PGPASSWORD: decodeURIComponent(admin.password),
+  } });
+  const status = new Promise<number | null>((resolve, reject) => {
+    child.once('error', reject);
+    child.once('close', resolve);
+  });
+  child.stdin.on('error', () => undefined);
+  child.stdin.end(`${password}\n${password}\n`);
+  let output = '';
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk) => { output += chunk; });
+  const result = await status;
+  expect(output.includes(password)).toBe(false);
+  return result;
+}
+
 describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 instance', () => {
   let root: string;
   let cluster: Client;
   let peer: Client;
   let identity: string;
   let prefixDirectory: string;
+  let catalog079Directory: string;
   let markedArchive: string;
   let expectedVersions: string[];
   const roleEnv = {
@@ -103,14 +130,18 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     const catalog = await loadMigrationCatalog(migrations);
     expectedVersions = catalog.entries.map(({ version }) => version);
     prefixDirectory = path.join(root, 'migrations-078');
+    catalog079Directory = path.join(root, 'migrations-079');
     await mkdir(prefixDirectory);
+    await mkdir(catalog079Directory);
     for (const entry of catalog.entries.slice(0, 78)) await copyFile(entry.path, path.join(prefixDirectory, entry.filename));
+    for (const entry of catalog.entries.slice(0, 79)) await copyFile(entry.path, path.join(catalog079Directory, entry.filename));
   });
 
   afterAll(async () => {
     if (cluster) {
       try {
-        for (const database of [clean, legacy, sibling, restored, rejected, interrupted, oldRestored, markedOldRestored, physical, absent, evidenceFailure, journalFailure, cancelledTarget, connectionLoss]) {
+        for (const database of [clean, legacy, sibling, restored, rejected, interrupted, oldRestored, markedOldRestored,
+          v2Restored, unmarked080, legacy080, physical, absent, evidenceFailure, journalFailure, cancelledTarget, connectionLoss]) {
           await cluster.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
         }
         await cluster.query(`DROP ROLE IF EXISTS ${outsider}, ${intermediate}, ${restoreRole}, ${roles.runtime}, ${roles.migrator}, ${roles.owner}`);
@@ -126,10 +157,42 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     vi.unstubAllEnvs();
   }, 60_000);
 
+  it('requires pre-provisioned SCRAM logins and rejects plaintext, drift and a concurrent duplicate', async () => {
+    const cli = path.join(dist, 'platform-access-cli.js');
+    const env = {
+      ...process.env, ...roleEnv, PLATFORM_DB_ADMIN_URL: adminUrl, PLATFORM_DB_NAME: clean,
+      PLATFORM_EXPECTED_DB_IDENTITY: identity,
+      PLATFORM_APPROVED_ROLE_SCOPE: [clean, roles.owner, roles.migrator, roles.runtime].join(':'),
+    };
+    await expect(exec(process.execPath, [cli, 'bootstrap'], { env })).rejects.toThrow('PLATFORM_ACCESS_ROLE_ATTRIBUTES_INVALID');
+    await expect(exec(process.execPath, [cli, 'provision'], { env: { ...env, PLATFORM_RUNTIME_PASSWORD: password } }))
+      .rejects.toThrow('PLATFORM_ACCESS_LOGIN_PASSWORD_NOT_ACCEPTED');
+    await expect(cluster.query('SELECT 1 FROM pg_database WHERE datname=$1', [clean])).resolves.toMatchObject({ rows: [] });
+
+    await cluster.query(`CREATE ROLE ${roles.owner} NOLOGIN NOINHERIT`);
+    expect(await createScramFixtureLogin(roles.migrator, 'NOINHERIT')).toBe(0);
+    const results = await Promise.all([createScramFixtureLogin(roles.runtime, 'NOINHERIT'),
+      createScramFixtureLogin(roles.runtime, 'NOINHERIT')]);
+    expect(results.filter((code) => code === 0)).toHaveLength(1);
+    expect(results.some((code) => code !== null && code > 0)).toBe(true);
+    await expect(cluster.query(
+      "SELECT count(*)::int AS n FROM pg_authid WHERE rolname=ANY($1::name[]) AND rolpassword LIKE 'SCRAM-SHA-256$%'",
+      [[roles.runtime, roles.migrator]],
+    )).resolves.toMatchObject({ rows: [{ n: 2 }] });
+    await onDatabase('postgres', roles.runtime, async (client) => {
+      await expect(client.query('SELECT current_user AS login')).resolves.toMatchObject({ rows: [{ login: roles.runtime }] });
+    });
+    await expect(exec(process.execPath, [cli, 'provision'], { env })).rejects.toThrow('PLATFORM_ACCESS_ROLE_MEMBERSHIP_INVALID');
+    await cluster.query(`GRANT ${roles.owner} TO ${roles.migrator} WITH SET TRUE, INHERIT FALSE, ADMIN FALSE`);
+    await cluster.query(`ALTER ROLE ${roles.runtime} INHERIT`);
+    await expect(exec(process.execPath, [cli, 'provision'], { env })).rejects.toThrow('PLATFORM_ACCESS_ROLE_ATTRIBUTES_INVALID');
+    await cluster.query(`ALTER ROLE ${roles.runtime} NOINHERIT`);
+    await expect(exec(process.execPath, [cli, 'provision'], { env })).resolves.toMatchObject({ stdout: 'PLATFORM_DB_ACCESS=PROVISION_PASS\n' });
+  });
+
   it('bootstraps and serializes controlled migration sessions, preserving runtime DML without ownership', async () => {
     await exec(process.execPath, [path.join(dist, 'platform-access-cli.js'), 'bootstrap'], { env: {
       ...process.env, ...roleEnv, PLATFORM_DB_ADMIN_URL: adminUrl, PLATFORM_DB_NAME: clean,
-      PLATFORM_MIGRATOR_PASSWORD: password, PLATFORM_RUNTIME_PASSWORD: password,
       PLATFORM_EXPECTED_DB_IDENTITY: identity,
       PLATFORM_APPROVED_ROLE_SCOPE: [clean, roles.owner, roles.migrator, roles.runtime].join(':'),
     } });
@@ -152,7 +215,7 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     const results = await Promise.all([1, 2].map(() =>
       exec(process.execPath, [path.join(dist, 'migrate.js')], { env: controlled }),
     ));
-    expect(results.flatMap(({ stdout }) => stdout.match(/Migration applied:/g) ?? [])).toHaveLength(79);
+    expect(results.flatMap(({ stdout }) => stdout.match(/Migration applied:/g) ?? [])).toHaveLength(expectedVersions.length);
     await onDatabase(clean, undefined, async (client) => {
       await configurePlatformAccess(client, { database: clean, previousOwner: roles.owner, roles, expectedVersions });
       await client.query('GRANT SELECT ON public.organizations TO PUBLIC');
@@ -168,7 +231,7 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
       await verifyPlatformAccess(client, clean, roles);
       await client.query("INSERT INTO organizations (name, timezone) VALUES ('Platform fixture', 'UTC')");
       await expect(client.query('SELECT count(*)::int AS n FROM schema_migrations'))
-        .resolves.toMatchObject({ rows: [{ n: 79 }] });
+        .resolves.toMatchObject({ rows: [{ n: expectedVersions.length }] });
       for (const sql of [
         `SET ROLE ${roles.owner}`, 'CREATE TABLE forbidden(id int)',
         'ALTER TABLE organizations DISABLE TRIGGER ALL', 'TRUNCATE organizations',
@@ -178,7 +241,6 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
   }, 60_000);
 
   it('transfers a legacy 078 database atomically and rejects a shared ownership scope', async () => {
-    await provisionPlatformRoles(cluster, roles, {});
     await cluster.query(`CREATE DATABASE ${legacy} OWNER ${roles.runtime}`);
     await cluster.query(`CREATE DATABASE ${sibling} OWNER ${roles.runtime}`);
     const source = new Pool({ connectionString: url(legacy, roles.runtime) });
@@ -295,10 +357,6 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
   }, 60_000);
 
   it('binds CLI and restore activity to one cluster and database incarnation', async () => {
-    const install = `file:///opt/servora-med/releases/${'a'.repeat(40)}/server/dist/db/schema-check.js`;
-    expect(() => requirePlatformHostGate(install, {})).toThrow('PLATFORM_ACCESS_HOST_PROFILE_REQUIRED');
-    expect(requirePlatformHostGate(install, { SERVORA_REQUIRE_PLATFORM_ACCESS: '1' })).toBe(true);
-    expect(requirePlatformHostGate(import.meta.url, {})).toBe(false);
     const cli = path.join(dist, 'platform-access-cli.js');
     const approved = [absent, roles.owner, roles.migrator, roles.runtime].join(':');
     await expect(exec(process.execPath, [cli, 'bootstrap'], { env: {
@@ -400,6 +458,7 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
         application: { applicationVersion: 'platform-test', gitCommit: releaseSha },
       }).buildLocalBackup(request.id);
       if (packaged.outcome !== 'packaged') throw new Error(`Fixture backup failed: ${packaged.failureCode}`);
+      await backup.markFailed(request.id, 'R2_UPLOAD_FAILED', 'Synthetic local restore fixture ends before remote upload');
       return packaged.packagePath;
     } finally {
       await runtime.end();
@@ -414,11 +473,7 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     vi.stubEnv('TEST_DATABASE_URL', url(clean, roles.runtime));
     vi.stubEnv('RECOVERY_RELEASES_ROOT', releases);
     for (const [key, value] of Object.entries(roleEnv)) vi.stubEnv(key, value);
-    const statement = await cluster.query<{ ddl: string }>(
-      "SELECT format('CREATE ROLE %I LOGIN CREATEDB PASSWORD %L', $1::text, $2::text) AS ddl",
-      [restoreRole, password],
-    );
-    await cluster.query(statement.rows[0]!.ddl);
+    expect(await createScramFixtureLogin(restoreRole, 'CREATEDB')).toBe(0);
 
     const source = new URL(url(clean, roles.runtime));
     const pgpass = path.join(root, 'pgpass');
@@ -596,11 +651,82 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     const migrator = new Pool({ connectionString: url(legacy, roles.migrator) });
     try {
       await expect(runMigrations({
-        migrationsDirectory: migrations, requireOrderedPrefix: true,
+        migrationsDirectory: catalog079Directory, requireOrderedPrefix: true,
         store: new PostgresMigrationStore(migrator, { database: legacy, login: roles.migrator, owner: roles.owner,
           target: await onDatabase(legacy, undefined, platformDatabaseIdentity) }),
       })).resolves.toEqual({ appliedVersions: ['079_sale_delivery_attempts_writer'] });
     } finally { await migrator.end(); }
     await onDatabase(legacy, roles.runtime, (client) => verifyPlatformAccess(client, legacy, roles));
+  }, 120_000);
+
+  it('restores the exact V2/079 contract and keeps the prepared V3/080 path distinct', async () => {
+    const catalog = await loadMigrationCatalog(catalog079Directory);
+    const releaseSha = 'c'.repeat(40);
+    const source = new URL(url(legacy, roles.runtime));
+    createRecoveryReleaseFixture(path.join(root, 'releases'), releaseSha, catalog.entries, true);
+    const archiveOrId = await makePackage(source, releaseSha);
+    const result = await new RestoreService({
+      releaseSha, targetAdminDatabaseUrl: url('postgres', restoreRole),
+      platformAccessAdminDatabaseUrl: adminUrl, productionDatabaseUrl: source.toString(),
+      workspaceRoot: path.join(root, 'workspace'), evidenceDirectory: path.join(root, 'evidence'),
+    }).restore({ archiveOrId, targetDatabase: v2Restored, mode: 'DISASTER_RECOVERY', acknowledgeDestructiveRestore: true });
+    expect(result.evidence).toMatchObject({ schemaVersion: PLATFORM_ACCESS_V2_HEAD, platformAccess: 'VERIFIED', runtimeAccess: 'FENCED' });
+    await expectSealedFence(v2Restored);
+    await onDatabase(clean, undefined, async (client) => {
+      await client.query('BEGIN');
+      try {
+        await client.query('ALTER TABLE public.users ADD COLUMN demo_dataset_id uuid');
+        await expect(verifyPlatformAccess(client, clean, roles)).rejects.toThrow('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
+      } finally {
+        await client.query('ROLLBACK');
+      }
+      await verifyPlatformAccess(client, clean, roles);
+    });
+  }, 120_000);
+
+  it('upgrades an unmarked legacy 079 database only after zero-demo, then restores unmarked 080', async () => {
+    await cluster.query(`CREATE DATABASE ${legacy080}`);
+    const source = new URL(url(legacy080));
+    const pool = new Pool({ connectionString: source.toString() });
+    try {
+      await runMigrations({
+        migrationsDirectory: catalog079Directory, store: new PostgresMigrationStore(pool),
+        logger: { info() {}, error() {} },
+      });
+      const org = await pool.query<{ id: string }>("INSERT INTO organizations (name, timezone) VALUES ('Legacy 080', 'UTC') RETURNING id");
+      const operator = await pool.query<{ id: string }>(`
+        INSERT INTO users (organization_id, name, email, password_hash, role)
+        VALUES ($1, 'Platform Admin', 'legacy080@fixture.invalid', 'synthetic-hash', 'ADMIN') RETURNING id
+      `, [org.rows[0]!.id]);
+      await pool.query(`
+        INSERT INTO demo_datasets (organization_id, dataset_key, seed_version, created_by)
+        VALUES ($1, 'platform-fixture', 'v1', $2)
+      `, [org.rows[0]!.id, operator.rows[0]!.id]);
+      const env = { ...process.env, DATABASE_URL: source.toString(), HEALTH_SCHEMA_VERSION: PLATFORM_ACCESS_V3_HEAD };
+      const migrate = () => exec(process.execPath, [path.join(dist, 'migrate.js')], { env });
+      await expect(migrate()).rejects.toThrow('DEMO_RETIREMENT_PRECONDITION_FAILED');
+      const before = await pool.query('SELECT count(*)::int AS n FROM schema_migrations');
+      expect(before.rows).toEqual([{ n: 79 }]);
+      await pool.query("DELETE FROM demo_datasets WHERE dataset_key='platform-fixture'");
+      await expect(migrate()).resolves.toMatchObject({ stdout: expect.stringContaining(PLATFORM_ACCESS_V3_HEAD) });
+      expect((await migrate()).stdout).not.toContain('Migration applied:');
+      await expect(exec(process.execPath, [path.join(dist, 'schema-check.js')], { env }))
+        .resolves.toMatchObject({ stdout: expect.stringContaining('Schema check: COMPATIBLE') });
+
+      const catalog = await loadMigrationCatalog(migrations);
+      const releaseSha = 'd'.repeat(40);
+      createRecoveryReleaseFixture(path.join(root, 'releases'), releaseSha, catalog.entries);
+      const archiveOrId = await makePackage(source, releaseSha);
+      const result = await new RestoreService({
+        releaseSha, targetAdminDatabaseUrl: url('postgres', restoreRole),
+        productionDatabaseUrl: source.toString(), workspaceRoot: path.join(root, 'workspace'),
+        evidenceDirectory: path.join(root, 'evidence'),
+      }).restore({ archiveOrId, targetDatabase: unmarked080, mode: 'DISASTER_RECOVERY', acknowledgeDestructiveRestore: true });
+      expect(result.evidence.schemaVersion).toBe(PLATFORM_ACCESS_V3_HEAD);
+      expect(result.evidence.platformAccess).toBeUndefined();
+      expect(result.evidence.runtimeAccess).toBeUndefined();
+    } finally {
+      await pool.end();
+    }
   }, 120_000);
 });

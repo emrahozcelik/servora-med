@@ -378,14 +378,21 @@ jobs:
       - *install-postgres-client
       - run: npm ci
       - run: npm run build
-      - name: Historical helpers cannot use a marked installed release without gates
+      - name: Preparation build stays unmarked and refuses a marked runtime
         run: |
+          marker=dist/db/platform-db-access.version
+          test ! -e "$marker" && test ! -L "$marker"
+          printf 'stale-marker\n' > "$marker"
+          node scripts/copy-migrations.mjs
+          test ! -e "$marker" && test ! -L "$marker"
+          trap 'rm -f "$marker"' EXIT
+          printf 'servora-platform-db-access-v3\n' > "$marker"
           root="/opt/servora-med/releases/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/server"
           docker run --rm --network none --mount "type=bind,source=$PWD,target=$root,readonly" \
             --env NODE_ENV=production --env "PLATFORM_TEST_INSTALLED_ROOT=$root" node:22-bookworm bash -ec '
-              for command in migrate schema-check; do
-                if node "$PLATFORM_TEST_INSTALLED_ROOT/dist/db/$command.js" >/tmp/result 2>&1; then exit 1; fi
-                grep -q PLATFORM_ACCESS_HOST_PROFILE_REQUIRED /tmp/result
+              for command in db/migrate db/schema-check index; do
+                if node "$PLATFORM_TEST_INSTALLED_ROOT/dist/$command.js" >/tmp/result 2>&1; then exit 1; fi
+                grep -q PLATFORM_ACCESS_ACTIVATION_RELEASE_UNSUPPORTED /tmp/result
               done
             '
       - name: Run required isolated platform PostgreSQL tests
@@ -397,7 +404,7 @@ jobs:
           const report = JSON.parse(readFileSync(process.argv[2], 'utf8'));
           const suites = report.testResults;
           const cases = suites.flatMap(({ assertionResults }) => assertionResults);
-          if (suites.length !== 1 || cases.length < 12 || cases.some(({ status }) => status !== 'passed')) {
+          if (suites.length !== 1 || cases.length < 15 || cases.some(({ status }) => status !== 'passed')) {
             throw new Error('Platform PostgreSQL acceptance requires every case to pass');
           }
           console.log(`Platform PostgreSQL acceptance passed ${cases.length} cases`);
