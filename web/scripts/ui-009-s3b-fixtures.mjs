@@ -1633,6 +1633,300 @@ function buildCustomerOperationalSummary(role) {
   };
 }
 
+function buildCalendarEvents(role, searchParams) {
+  const allEvents = [
+    {
+      id: `job:${jobUuid(1)}`,
+      source: 'JOB',
+      title: 'Titanyum implant seti ve cerrahi frez teslimatı',
+      startsAt: '2026-11-05T07:00:00.000Z',
+      endsAt: '2026-11-05T08:30:00.000Z',
+      timezone: 'Europe/Istanbul',
+      assignedUser: STAFF_ASSIGNEE,
+      version: 1,
+      canEdit: role !== 'STAFF',
+      canCancel: false,
+      jobCardId: jobUuid(1),
+      jobType: 'PRODUCT_DELIVERY',
+      jobStatus: 'NEW',
+      priority: 'high',
+      customer: CUSTOMERS[0],
+      relatedJobPath: `/jobs/${jobUuid(1)}`,
+      followUpContext: null,
+      staffReservationReleased: false,
+    },
+    {
+      id: AUDIT_ENTITY_IDS.CALENDAR_EVENT_1,
+      source: 'MANUAL',
+      title: 'Klinik demo kurulum ve ekipman eğitimi',
+      description: 'Anadolu Polikliniği kurulum randevusu.',
+      startsAt: '2026-11-05T11:00:00.000Z',
+      endsAt: '2026-11-05T12:00:00.000Z',
+      timezone: 'Europe/Istanbul',
+      assignedUser: STAFF_ASSIGNEE,
+      version: 1,
+      canEdit: true,
+      canCancel: true,
+      status: 'ACTIVE',
+      createdBy: { id: USER_IDS.MANAGER, name: USERS.MANAGER.name },
+      updatedBy: { id: USER_IDS.MANAGER, name: USERS.MANAGER.name },
+    },
+    {
+      id: `job:${jobUuid(8)}`,
+      source: 'JOB',
+      title: 'Yeni klinik sözleşme evraklarının arşivlenmesi',
+      startsAt: '2026-11-06T08:00:00.000Z',
+      endsAt: '2026-11-06T09:00:00.000Z',
+      timezone: 'Europe/Istanbul',
+      assignedUser: OTHER_ASSIGNEE,
+      version: 1,
+      canEdit: role !== 'STAFF',
+      canCancel: false,
+      jobCardId: jobUuid(8),
+      jobType: 'GENERAL_TASK',
+      jobStatus: 'NEW',
+      priority: 'normal',
+      customer: CUSTOMERS[0],
+      relatedJobPath: `/jobs/${jobUuid(8)}`,
+      followUpContext: null,
+      staffReservationReleased: false,
+    },
+    {
+      id: sourceUuid(703),
+      source: 'MANUAL',
+      title: 'Sterilizasyon cihazı periyodik kontrol hazırlığı',
+      description: 'Ege İmplant ve Protez Merkezi teknik hazırlık notu.',
+      startsAt: '2026-11-09T09:00:00.000Z',
+      endsAt: '2026-11-09T10:30:00.000Z',
+      timezone: 'Europe/Istanbul',
+      assignedUser: STAFF_ASSIGNEE,
+      version: 1,
+      canEdit: true,
+      canCancel: true,
+      status: 'ACTIVE',
+      createdBy: STAFF_ASSIGNEE,
+      updatedBy: STAFF_ASSIGNEE,
+    },
+  ];
+  const assignedTo = role === 'STAFF'
+    ? USER_IDS.STAFF
+    : (searchParams.get('assignedTo') || '');
+  const filtered = assignedTo
+    ? allEvents.filter((event) => event.assignedUser.id === assignedTo)
+    : allEvents;
+  return { items: filtered };
+}
+
+function buildCalendarAssignees(role) {
+  if (role === 'STAFF') {
+    return { items: [STAFF_ASSIGNEE] };
+  }
+  return { items: [STAFF_ASSIGNEE, OTHER_ASSIGNEE] };
+}
+
+function buildDuplicateCandidatesPage(searchParams) {
+  const anchorCustomerId = searchParams.get('anchorCustomerId') || null;
+  const view = searchParams.get('view') === 'ALL' ? 'ALL' : 'ATTENTION';
+  const allItems = [
+    {
+      pair: { customerAId: CUSTOMERS[0].id, customerBId: CUSTOMERS[1].id },
+      customerA: {
+        id: CUSTOMERS[0].id,
+        name: CUSTOMERS[0].name,
+        status: 'active',
+        city: 'İstanbul',
+        district: 'Kadıköy',
+      },
+      customerB: {
+        id: CUSTOMERS[1].id,
+        name: 'Anadolu Ağız ve Diş Polikliniği Şube',
+        status: 'active',
+        city: 'İstanbul',
+        district: 'Ataşehir',
+      },
+      matchingCodes: ['SAME_NAME_AND_PHONE'],
+      warnings: ['CONFLICTING_TAX_NUMBERS'],
+      comparisonStatus: 'READY',
+      review: {
+        id: sourceUuid(801),
+        version: 2,
+        reviewStatus: 'PENDING_REVIEW',
+        effectiveStatus: 'PENDING_REVIEW',
+        freshness: 'CURRENT',
+        freshnessReason: null,
+        currentDecision: null,
+        lastDecision: {
+          eventId: sourceUuid(802),
+          seq: 1,
+          status: 'DISMISSED',
+          reasonCode: 'INSUFFICIENT_EVIDENCE',
+          actorUserId: USER_IDS.MANAGER,
+          decidedAt: '2026-11-03T11:00:00.000Z',
+        },
+      },
+    },
+    {
+      pair: { customerAId: CUSTOMERS[1].id, customerBId: CUSTOMERS[2].id },
+      customerA: {
+        id: CUSTOMERS[1].id,
+        name: CUSTOMERS[1].name,
+        status: 'active',
+        city: 'İzmir',
+        district: 'Konak',
+      },
+      customerB: {
+        id: CUSTOMERS[2].id,
+        name: 'Ege İmplant Kliniği',
+        status: 'prospect',
+        city: 'İzmir',
+        district: 'Bornova',
+      },
+      matchingCodes: ['SAME_PHONE'],
+      warnings: [],
+      comparisonStatus: 'READY',
+      review: {
+        id: null,
+        version: 0,
+        reviewStatus: 'PENDING_REVIEW',
+        effectiveStatus: 'PENDING_REVIEW',
+        freshness: 'NOT_APPLICABLE',
+        freshnessReason: null,
+        currentDecision: null,
+        lastDecision: null,
+      },
+    },
+  ];
+  const anchored = anchorCustomerId
+    ? allItems.filter((item) => item.pair.customerAId === anchorCustomerId || item.pair.customerBId === anchorCustomerId)
+    : allItems;
+  const items = view === 'ALL'
+    ? anchored
+    : anchored.filter((item) => !(item.review.freshness === 'CURRENT'
+      && (item.review.effectiveStatus === 'CONFIRMED_DUPLICATE' || item.review.effectiveStatus === 'DISMISSED')));
+  return {
+    scope: { includesInactive: true, anchorCustomerId },
+    asOf: FIXED_CLOCK,
+    matchingRuleVersion: 'crm-duplicate-v1',
+    coverage: 'COMPLETE_SOURCE',
+    rawPairCount: String(items.length),
+    largestNameGroupSize: 2,
+    largestPhoneGroupSize: 2,
+    items,
+    page: {
+      nextCursor: null,
+      exhausted: true,
+      evaluatedPairs: items.length,
+      returnedItems: items.length,
+    },
+  };
+}
+
+function buildDuplicateReviewsPage(searchParams) {
+  const view = searchParams.get('view') === 'ALL' ? 'ALL' : 'ATTENTION';
+  const allItems = [
+    {
+      reviewId: sourceUuid(801),
+      pair: { customerAId: CUSTOMERS[0].id, customerBId: CUSTOMERS[1].id },
+      sourceAvailability: 'AVAILABLE',
+      customerA: {
+        id: CUSTOMERS[0].id,
+        name: CUSTOMERS[0].name,
+        status: 'active',
+        city: 'İstanbul',
+        district: 'Kadıköy',
+      },
+      customerB: {
+        id: CUSTOMERS[1].id,
+        name: 'Anadolu Ağız ve Diş Polikliniği Şube',
+        status: 'active',
+        city: 'İstanbul',
+        district: 'Ataşehir',
+      },
+      matchingCodes: ['SAME_NAME_AND_PHONE'],
+      warnings: ['CONFLICTING_TAX_NUMBERS'],
+      comparisonStatus: 'READY',
+      review: {
+        id: sourceUuid(801),
+        version: 2,
+        reviewStatus: 'PENDING_REVIEW',
+        effectiveStatus: 'PENDING_REVIEW',
+        freshness: 'CURRENT',
+        freshnessReason: null,
+        currentDecision: null,
+        lastDecision: {
+          eventId: sourceUuid(802),
+          seq: 1,
+          status: 'DISMISSED',
+          reasonCode: 'INSUFFICIENT_EVIDENCE',
+          actorUserId: USER_IDS.MANAGER,
+          decidedAt: '2026-11-03T11:00:00.000Z',
+        },
+      },
+    },
+    {
+      reviewId: sourceUuid(804),
+      pair: { customerAId: CUSTOMERS[1].id, customerBId: CUSTOMERS[2].id },
+      sourceAvailability: 'AVAILABLE',
+      customerA: {
+        id: CUSTOMERS[1].id,
+        name: CUSTOMERS[1].name,
+        status: 'active',
+        city: 'İzmir',
+        district: 'Konak',
+      },
+      customerB: {
+        id: CUSTOMERS[2].id,
+        name: CUSTOMERS[2].name,
+        status: 'prospect',
+        city: 'İstanbul',
+        district: 'Beşiktaş',
+      },
+      matchingCodes: ['SAME_PHONE'],
+      warnings: [],
+      comparisonStatus: 'READY',
+      review: {
+        id: sourceUuid(804),
+        version: 1,
+        reviewStatus: 'CONFIRMED_DUPLICATE',
+        effectiveStatus: 'REVIEW_REQUIRED',
+        freshness: 'STALE',
+        freshnessReason: 'SOURCE_CHANGED',
+        currentDecision: {
+          eventId: sourceUuid(805),
+          seq: 1,
+          status: 'CONFIRMED_DUPLICATE',
+          reasonCode: 'SAME_OPERATIONAL_CUSTOMER_VERIFIED',
+          actorUserId: USER_IDS.ADMIN,
+          decidedAt: '2026-11-02T10:00:00.000Z',
+        },
+        lastDecision: {
+          eventId: sourceUuid(805),
+          seq: 1,
+          status: 'CONFIRMED_DUPLICATE',
+          reasonCode: 'SAME_OPERATIONAL_CUSTOMER_VERIFIED',
+          actorUserId: USER_IDS.ADMIN,
+          decidedAt: '2026-11-02T10:00:00.000Z',
+        },
+      },
+    },
+  ];
+  const items = view === 'ALL'
+    ? allItems
+    : allItems.filter((item) => !(item.review.freshness === 'CURRENT'
+      && (item.review.effectiveStatus === 'CONFIRMED_DUPLICATE' || item.review.effectiveStatus === 'DISMISSED')));
+  return {
+    asOf: FIXED_CLOCK,
+    matchingRuleVersion: 'crm-duplicate-v1',
+    items,
+    page: {
+      nextCursor: null,
+      exhausted: true,
+      evaluatedReviews: items.length,
+      returnedItems: items.length,
+    },
+  };
+}
+
 function buildDuplicateComparison(aId, bId) {
   const custA = CUSTOMERS.find((c) => c.id === aId) ?? CUSTOMERS[0];
   const custB = CUSTOMERS.find((c) => c.id === bId) ?? CUSTOMERS[1];
@@ -3438,6 +3732,14 @@ export function createApi({ role, state, row = '', capabilities = {}, caseHandle
       };
     }
 
+    if (pathname === '/api/calendar') {
+      return { status: 200, json: buildCalendarEvents(role, searchParams) };
+    }
+
+    if (pathname === '/api/calendar/assignees') {
+      return { status: 200, json: buildCalendarAssignees(role) };
+    }
+
     const calendarEventMatch = /^\/api\/calendar\/events\/([^/]+)$/.exec(pathname);
     if (calendarEventMatch) {
       return {
@@ -3687,6 +3989,20 @@ export function createApi({ role, state, row = '', capabilities = {}, caseHandle
 
     if (pathname === '/api/customers') {
       return { status: 200, json: buildCustomersPage(searchParams) };
+    }
+
+    if (pathname === '/api/customers/duplicate-candidates') {
+      if (role === 'STAFF') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu ekranı yalnız yöneticiler kullanabilir.' } };
+      }
+      return { status: 200, json: buildDuplicateCandidatesPage(searchParams) };
+    }
+
+    if (pathname === '/api/customers/duplicate-reviews') {
+      if (role === 'STAFF') {
+        return { status: 403, json: { code: 'FORBIDDEN', error: 'Bu ekranı yalnız yöneticiler kullanabilir.' } };
+      }
+      return { status: 200, json: buildDuplicateReviewsPage(searchParams) };
     }
 
     const dupPairMatch = /^\/api\/customers\/duplicate-review-pairs\/([^/]+)\/([^/]+)$/.exec(pathname);
