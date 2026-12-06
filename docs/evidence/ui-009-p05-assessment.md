@@ -1,6 +1,6 @@
-# UI-009 P-05 Assessment (Proposal)
+# UI-009 P-05 Assessment
 
-**Status:** PROPOSAL for owner sign-off (Packet Step A, Part 2; documentation-only audit).
+**Status:** Accepted by the owner on 2026-12-06 with the corrections and decisions in §5 (Packet Step A, Part 2; documentation only). Verdicts are evidence classifications, not implementation authorization.
 **Pattern:** `P-05 — View selection and control strips` (`DESIGN.md`, UI-009).
 **Applies:** `DESIGN.md` (P-05 card), `docs/backlog/2026-12-03-ui-standard-001.md` (`D01–D10`), `docs/backlog/2026-12-06-ui-009-p05-packet.md`.
 
@@ -23,7 +23,7 @@
 
 ### Packet Low-row & matrix reconciliation (`20261206T090033Z-8f7ca59-f510ec6f`)
 In `20261206T090033Z-8f7ca59-f510ec6f`, the packet's previously uncaptured or thin rows (`R02`, `R04`, `R05`, `R23`, `R36`, `R37`, `R38`, `R43`) were captured at `390x844` and `1440x960` (`populated` with keyboard probe). Notably:
-- `R04` (`DocumentationPage`) and `R05` (`HelpCenterPage`) remain marked `NOT_RUN` in `docs/evidence/ui-009-s3b-audit/matrix-routes.md`, but now have populated captures in `20261206T090033Z-8f7ca59-f510ec6f`.
+- `R04` (`DocumentationPage`) and `R05` (`HelpCenterPage`) now list P-05 and are `PARTIAL` in `docs/evidence/ui-009-s3b-audit/matrix-routes.md`: their populated state is captured in `20261206T090033Z-8f7ca59-f510ec6f`; their other states stay S3-B3 backlog.
 - `R37` (`DuplicateCustomers`), `R38` (`DuplicateReviewRegister`), and `R43` (`ProductList`) do not have rows in S3-A Table P-05: `R43` renders a search-only filter form (`#product-search`; `NOT_APPLICABLE`, `P-06`), while `R37` (`select` `"İnceleme görünümü"`, `358x44` at `390x844`) and `R38` (`select` `"Kayıt görünümü"`, `358x44` at `390x844`) use native `<select>` view selectors (accessible via Tab, `44px` height, `docOverflow=False`).
 - `R02` (`CalendarPage`) toolbar uses native `<select>` staff filter (`255x44` at `390x844`) and month nav buttons (`44x44` / `60x44`); its plan editor `AvailableSlotsNotice` (`CalendarPage.tsx:499`, `F36`) remains `NOT_RUN`.
 - `R36` (`CustomerList`) search + `Filtreler` trigger (`44x44`) were captured, while its narrow `FilterSheet` (`CustomerList.tsx:204–213`) remained closed (`NOT_RUN`).
@@ -85,7 +85,7 @@ Grouped rows below cover every row from `docs/evidence/ui-009-s3a-inventory/p05-
 | `P05-20` | `F24` JobDetail, `F40` ManagerRecoveryDrawer (reschedule) | `ScheduleQuickControls` + 2 captured sites — 3 S3-A rows: `web/src/jobs/ScheduleQuickControls.tsx:49`, `JobDetail.tsx:849` (`F24`), `ManagerRecoveryDrawer.tsx:2266` (`F40` reschedule) | Form-field quick preset chips (`role="group"`, `aria-pressed`) | **PROPOSAL** | `role="group"`, `aria-pressed`, `44px` height, kb `[7]–[10]` (`F24-A-390`), `docOverflow=False`, narrow scroll `sw=405, cw=324` (`F24-A-390`), `sw=405, cw=356` (`F40-M-r14-open-decision-reschedule-390`), `job-detail-schedule-390.png`. Gap: right-edge-only fade (`styles.css:3739–3749`) without left cue and `useHorizontalOverflow` omits `onLayout`; consolidation stays **audit-only** per card/packet. | `ScheduleQuickControls` (audit only; Step C out of scope) |
 | `P05-21` | `R15`, `R17`, `R19`, `F39`, `F40` transfer, Offer, FollowUp | `ScheduleQuickControls` (7 uncaptured sites) — `DeliveryCreate.tsx:402` (`R17`), `GeneralTaskCreate.tsx:238` (`R19`), `SalesMeetingCreate.tsx:313` (`R15`), `ManagerRecoveryDrawer.tsx:2668` (transfer), `AssignmentTransferForm.tsx:310` (`F39`), `AssignmentOffer.tsx:232`, `FollowUpCreatePage.tsx:650` | Form-field quick preset chips | **NOT_RUN** | None captured in S3-B (`R15`, `R17`, `R19` `NOT_RUN`; `F40` transfer branch, `AssignmentOffer`, `FollowUpCreatePage` not scripted; `F39` superseded/`NA`). Inherits `P05-20` source behavior. | `ScheduleQuickControls` |
 | `P05-22` | Form editors (`R15`, `R17`, `F24`, `F36`, `F39`, `F40`, FollowUp) | `AvailableSlotsNotice` + 8 call sites — 9 S3-A rows: `AvailableSlotsNotice.tsx:107`, `DeliveryCreate.tsx:414`, `SalesMeetingCreate.tsx:326`, `CalendarPage.tsx:499`, `JobDetail.tsx:920`, `ManagerRecoveryDrawer.tsx:2306`, `ManagerRecoveryDrawer.tsx:2692`, `FollowUpCreatePage.tsx:674`, `AssignmentTransferForm.tsx:318` | Day-grouped availability slot chips | **NOT_RUN** | Chip strip never rendered in S3-B (`F24`/`F40` mock `slots: []`; `R15`, `R17`, `F36`, `FollowUpCreatePage`, `F39`, `F40` transfer are `NOT_RUN`/`NA`). Source audit: `role="group"`, `aria-pressed`, `aria-label`, `"Daha fazla/az göster"`, but shares right-edge fade only and omits `onLayout`; consolidation is **audit-only**. | `AvailableSlotsNotice` (audit only) |
-| `P05-23` | `F45` Revision dialog | `RevisionCorrectionDueField` preset chips — `web/src/jobs/RevisionCorrectionDueField.tsx:57–73` | Form-field preset chips (`role="group"`) | **FAIL** | Breaks P-05 on two rules: (1) `+24 saat`, `+3 gün`, `+7 gün` buttons omit `aria-pressed`, leaving active state unexposed (`F45-M-revision-open-390x844` kb `[3]–[5]`, `revision-dialog-390.png`); (2) shares `.schedule-quick-chips` CSS without `useHorizontalOverflow`, overflowing at `text200` (`F45-M-revision-open-text200-390x844`: `sw=443, cw=228, sl=0`) with zero edge cue. | `RevisionCorrectionDueField` / pressed-filter or preset-chip adapter |
+| `P05-23` | `F45` Revision dialog | `RevisionCorrectionDueField` preset chips — `web/src/jobs/RevisionCorrectionDueField.tsx:57–73` | One-shot field-value commands | **NOT_APPLICABLE** | Each button writes now + offset into the due-date field once (`onChange`, `RevisionCorrectionDueField.tsx:64–72`); there is no persistent selected state, so it is not a P-05 selection and must not get `aria-pressed`. Field shortcuts belong to the form (P-02/P-12). Shared `.schedule-quick-chips` styling stays unchanged (D5). | Source only |
 | `P05-24` | `R36` `/customers`, `R13` `/jobs` (narrow) | `FilterSheet` (`ResponsiveDrawer`) — 2 sites: `web/src/CustomerList.tsx:204–213`, `web/src/jobs/JobFilters.tsx:299–324` | Narrow filter drawer hosting filter groups / `modeRegion` | **NOT_RUN** | `FilterSheet` never opened in any S3-B case (only `Filtreler` trigger `44x44` verified in `R13-A-390` `[10]` and `R36-A-390` `[5]`). Sheet framing is P-03; P-05 applies to strips inside. | `FilterSheet` / `ResponsiveDrawer` (`P-03` boundary) |
 
 ---
@@ -96,34 +96,31 @@ Grouped rows below cover every row from `docs/evidence/ui-009-s3a-inventory/p05-
 
 | Verdict | Grouped rows (24) | S3-A P-05 use sites (51) |
 | --- | ---: | ---: |
-| `FAIL` | 9 | 14 |
+| `FAIL` | 8 | 13 |
 | `PASS` | 6 | 10 |
 | `PROPOSAL` | 3 | 6 |
-| `NOT_APPLICABLE` | 1 | 1 |
+| `NOT_APPLICABLE` | 2 | 2 |
 | `NOT_RUN` | 5 | 20 |
 | **Total** | **24** | **51** |
 
-### Ordered fix candidates mapped to Packet Step C slices
+### Step C slices (owner order, 2026-12-06)
 
-1. **Slice C1 — `SettingsTabs` route branch & panel branch + `HorizontalControlStrip` hardening (`P05-01`, `P05-02`, `P05-03`, `P05-04`, `P05-05`, `P05-06`)**
-   - *Route-backed branch (`R07–R10`, `R12` — 6 sites):* Fix forward keyboard trap (`settingsTabsProbe` / `settingsReverseProbe`), eliminate nested `<Link>` inside `div[role="tab"]` (move route tabs onto a real `<nav>` route-nav adapter or non-trapping link list), add missing `ariaLabel` in `SettingsPages.tsx`, and replace Ant `...` collapse on narrow (`R12` at `390x844`) with localized scroll + start/end cues.
-   - *Panel branch + `HorizontalControlStrip` (`R14` — 3 sites):* Remove `ArrowUp`/`ArrowDown` interception in `SettingsTabs.tsx:25–31`; add start + end overflow cues (`data-overflow-start`/`data-overflow-end`) without obscuring item text; avoid `ResizeObserver` `revealCurrent` / `activeKey` `.focus()` hijack (`HorizontalControlStrip.tsx:48`, `SettingsTabs.tsx:36–40`).
-2. **Slice C2 — Owned pressed-filter adapter replacing `role="tab"` filters & local drift (`P05-15`, `P05-16`, `P05-12`, `P05-13`, `P05-14`, `P05-23`)**
-   - Replace `role="tablist"` / `role="tab"` on `PeopleStatusFilterTabs` (`R23`, `R26-A`), `StaffProfiles.tsx:67–72` (`R26-S`/`R27`), and `CustomerDetail.tsx:91–96` (`R41`) with `role="group"` + `<button aria-pressed>` (or upgrade `StaffProfiles`/`CustomerDetail` to true `tabpanel` + roving focus if owner elects true panel tabs — see Q2).
-   - Align local filter strips: raise `.content-categories button` from `40px` to `>=44px` (`DocumentationPage.tsx:78`, dormant `HelpCenterPage.tsx:82`), add `role="group"` to `MessagingPage.tsx:879`, and add `aria-pressed` + `useHorizontalOverflow` edge cues to `RevisionCorrectionDueField.tsx:57–73`.
-3. **Slice C3 (Conditional, pending owner confirmation) — Shared route-nav adapter & report strip review (`P05-18`, `P05-08`)**
-   - Evidence does **not** force a route-nav rewrite on `JobWorkspace.tsx:323` (`P05-17`, explicitly retained under UI-005 parity exception) or global `AppShell`/`MobileBottomNav` (`P05-19`, `PASS`).
-   - Only adopt a route-nav adapter on `ReportNavigation` (`R29–R35`, `P05-18`) if owner authorizes addressing `I-20` (`PageHeader.actions` placement) and missing `<64rem` edge cues alongside `SettingsTabs` route navigation; separately decide `ReportDateRangeForm`'s mixed `"Özel aralık"` button (`R30`/`R35`, `P05-08`).
-4. **Deferred / Out of Step C implementation scope (`P05-20`, `P05-21`, `P05-22`, `P05-10`, `P05-24`)**
-   - Keep `ScheduleQuickControls` / `AvailableSlotsNotice` consolidation **audit-only** per `DESIGN.md` P-05 and packet plan (`onLayout` + left-edge fade noted as hardening follow-up).
-   - The `NOT_RUN` sites (open `FilterSheet` on R13/R36, non-empty `AvailableSlotsNotice`, `SettingsPages.tsx:127`, keyboard on `R14-*-populated-history`) stay `NOT_RUN`. The harness is frozen; capturing them needs a separate owner-approved limited capture (ROWS/fixtures only), not a harness extension.
+Each slice is its own small PR with tests, fixture evidence and before/after captures; each needs its own go.
 
----
+1. **C1 — `HorizontalControlStrip` hardening (`P05-05`, `P05-06`; R14).** Start and end overflow cues that never cover item text; no `ResizeObserver` reveal or focus that moves a visible target (`HorizontalControlStrip.tsx:48`). The ArrowUp/ArrowDown interception in `SettingsTabs.tsx:25` belongs to `SettingsTabs` and is handled in C2a.
+2. **C2a — Settings route navigation (`P05-02`–`P05-04`; R07–R10, R12; D1).** Replace the Ant Tabs route branch of `SettingsTabs` with real page links in a named `nav` (`aria-current`), a single horizontally scrolling row on mobile, keyboard reachable forms. Reports (`ReportNavigation`, `P05-18`) adopt it later in the report packet.
+3. **C2b — Owned pressed-filter component (`P05-15`, `P05-16`, `P05-12`, `P05-14`; D2, D3).** One filter anatomy and selection behavior for `PeopleStatusFilterTabs` (R23, R26), the job-history scope filters in `StaffProfiles.tsx:67–72` (R27) and `CustomerDetail.tsx:91–96` (R41), the documentation categories (R04, 44 px targets) and the messaging conversation view (`MessagingPage.tsx:879`): `role="group"` with `aria-pressed` buttons, no `role="tab"`.
 
-## 5. Open questions for the owner
+Not in Step C: `ReportDateRangeForm` custom period (`P05-08`, D4: keep current behavior, review in the report packet); `ScheduleQuickControls` / `AvailableSlotsNotice` / revision chips (`P05-20`–`P05-23`, D5: unchanged; consolidation stays audit-only).
 
-1. **Route-nav adapter scope (`P05-02`..`P05-04`, `P05-18`):** Should `SettingsTabs` without `panelId` (`R07–R10`, `R12`) be replaced with a new owned `<nav>` route-nav adapter (`<Link aria-current="page">` + localized horizontal overflow), and should `ReportNavigation` (`R29–R35`) share that adapter in Step C or wait for `S5/S6`?
-2. **History scope tabs semantics (`P05-16`):** Should `StaffProfiles.tsx:67–72` and `CustomerDetail.tsx:91–96` (both filtering one job list below) switch to `<button aria-pressed>` under the owned pressed-filter adapter alongside `PeopleStatusFilterTabs`, or stay `role="tablist"` with added `role="tabpanel"`, `aria-controls`, and roving focus?
-3. **Local quick-filter fixes (`P05-12`, `P05-14`, `P05-23`):** Should `DocumentationPage.tsx:78` (40px height), `MessagingPage.tsx:879` (missing `role="group"`), and `RevisionCorrectionDueField.tsx:57–73` (missing `aria-pressed` + edge cue) adopt the owned pressed-filter / chip strip in Step C, or be fixed in place?
-4. **Mixed custom-period chip (`P05-08`):** On `ReportsDashboard.tsx:294` (`R30`) and `SalesFollowUpReport.tsx:629` (`R35`), should `"Özel aralık"` remain inside the preset `role="group"` (`ReportDateRangeForm`) or separate into its own distinct control per P-05's *"Custom-period action may be distinct"* note?
-5. **`ScheduleQuickControls` / `AvailableSlotsNotice` left-edge cue & `onLayout` (`P05-20`, `P05-22`):** Consolidation remains deferred (audit-only), but should Step C add left-edge cues and `onLayout` to `useHorizontalOverflow` in `.schedule-quick-chips` / `.available-slots-strip`, or limit edge-cue work to `HorizontalControlStrip`?
+## 5. Owner decisions (2026-12-06)
+
+| # | Question | Decision |
+| --- | --- | --- |
+| D1 | Shared route-nav component | Yes. Settings first (C2a); Reports later in the report packet. |
+| D2 | Staff and customer job-history scope tabs | Use the shared filter component (C2b); they filter one list, they are not content tabs. |
+| D3 | Local filter implementations | Move those that serve the same intent to the shared component (C2b). |
+| D4 | Custom date range in `ReportDateRangeForm` | Keep current behavior; review in the report packet. |
+| D5 | Scheduling and availability strips | No change now; P-05 scope is not widened. |
+
+Corrections applied at sign-off: R04/R05 are `PARTIAL` (not `NOT_RUN`); `P05-23` revision chips are one-shot commands (`NOT_APPLICABLE`, no `aria-pressed`); the former combined C1 is split into C1 (`HorizontalControlStrip`) and C2a/C2b. No new general audit is requested.
