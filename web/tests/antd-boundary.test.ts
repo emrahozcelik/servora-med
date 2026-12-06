@@ -104,6 +104,24 @@ describe('Ant Design ownership boundary', () => {
     }
   });
 
+  it('does not reintroduce raw Ant Tabs after P-05 route navigation adoption', async () => {
+    // P-05 uses owned route navigation and panel tabs. No Ant Tabs owner
+    // remains; removing its former owner entry must not permit raw imports.
+    const boundaryFiles = await listSourceFiles(ownedBoundaryRoot);
+    const violations: string[] = [];
+    const rawTabsImport = /\bimport\s*(?:type\s+)?(?:[\w$]+\s*,\s*)?\{[^}]*\bTabs\b[^}]*\}\s*from\s*["']antd(?:\/(?:es|lib)(?:\/index(?:\.js)?)?)?["']/s;
+    const rawTabsSubpath = /\b(?:from\s+|import\s*(?:\(\s*)?|require\s*\(\s*)["']antd\/(?:(?:es|lib)\/)?tabs(?:\/[^"']*)?["']/;
+
+    for (const path of boundaryFiles) {
+      const source = await readFile(path, 'utf8');
+      if (rawTabsImport.test(source) || rawTabsSubpath.test(source)) {
+        violations.push(relative(ownedBoundaryRoot, path));
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
   it('exports the owned compact confirmation adapter', async () => {
     const indexSource = await readFile(join(ownedBoundaryRoot, 'index.ts'), 'utf8');
     expect(indexSource).toContain(

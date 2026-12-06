@@ -114,15 +114,16 @@ Six committed records hold the evidence; the matrix takes each case from the new
 - The sixth run is the after-capture for P-05 slice C2a (settings route navigation as a named nav of links; panel tabs without ArrowUp/ArrowDown). The R07 ready selector follows the new nav, and the settings tab-key probe records not-applicable when no tablist exists; earlier records stay the before evidence.
 - All bundles are pre-release assets on this repository (owner approval 2026-12-05). To verify: check the download against its SHA-256 (GitHub shows the same digest on the release page), extract it, then compare each file with that run's `cases.jsonl`.
 - Status: the lead spot-checked these captures; they are not visually reviewed in full (that is S3-B4) and they are not S3-C verdicts.
-- Result: the matrices have 195 rows: 144 route rows, the 6 redirect and state-rendered rows X01–X06 (S3-B3, not counted by the publisher) and 45 surface rows. Of the 189 route and surface rows, 104 High/Medium rows are `CAPTURED` (64 High, 40 Medium) and 2 High rows are `NOT_APPLICABLE_FOR_HARNESS`; 17 Low rows (mostly denied-role rows of High/Medium routes) are `CAPTURED`; 66 Low rows are `NOT_RUN` (S3-B3). No row is `PARTIAL`. The 2 NA rows are F38 and F39 (see observations). Page forms F02, F03 and F12 are `CAPTURED` through R20, R21 and R27.
+- Result: the matrices have 195 rows: 144 route rows, the 6 redirect and state-rendered rows X01–X06 (S3-B3, not counted by the publisher) and 45 surface rows. Across all 195 rows, 121 are `CAPTURED`, 20 `PARTIAL`, 2 `NOT_APPLICABLE_FOR_HARNESS` and 52 `NOT_RUN`. Of the 189 rows counted by the publisher, 104 High/Medium rows are `CAPTURED` (64 High, 40 Medium), 2 High rows are `NOT_APPLICABLE_FOR_HARNESS`, 17 Low rows are `CAPTURED`, 20 Low role rows are `PARTIAL` by design (the P-05 Step A limited captures), and 46 Low rows are `NOT_RUN`. The remaining 6 `NOT_RUN` rows are X01–X06. The 2 NA rows are F38 and F39 (see observations). Page forms F02, F03 and F12 are `CAPTURED` through R20, R21 and R27. `CAPTURED` records evidence coverage, not design conformance.
 
-### Coverage still NOT_RUN (S3-B3, backlog)
+### Remaining coverage (S3-B3, backlog)
 
 Rows a pattern packet needs are captured by that packet first (catalog plan §12).
 
-- Low-priority routes: R01, R02, R04, R05, R15–R19, R23, R24, R36–R38, R40 and R43–R46, with their denied-role rows.
-- Low-priority surfaces: F01, F04–F11, F16–F18 and F36.
-- Redirect and state-rendered screens: X01–X06.
+- `PARTIAL` (20 Low route/role rows): R02, R04, R05, R23, R36–R38 and R43 have populated-state evidence for the allowed roles; their other required states remain backlog.
+- `NOT_RUN` Low routes: R01, R15–R19, R24, R40 and R44–R46, plus the denied-role rows still not run (R19-X, R23-X, R24-X, R37-X, R38-X, R44-X).
+- `NOT_RUN` Low surfaces: F01, F04–F11, F16–F18 and F36.
+- `NOT_RUN` redirects and state-rendered screens: X01–X06.
 
 ## Observations to pass to S3-C (not verdicts)
 
