@@ -18,7 +18,28 @@ type PendingReveal = {
   passes: number;
 };
 
-function measureOverflow(strip: HTMLElement): OverflowState {
+function getActiveControl(strip: HTMLElement): HTMLElement | null {
+  const activeElement = strip.ownerDocument.activeElement;
+  if (activeElement instanceof HTMLElement && strip.contains(activeElement)) {
+    return activeElement;
+  }
+  return strip.querySelector<HTMLElement>(SELECTED_CONTROL);
+}
+
+function getInnerWidth(element: HTMLElement): number {
+  if (typeof getComputedStyle !== 'function') return element.clientWidth;
+  const style = getComputedStyle(element);
+  const paddingLeft = Number.parseFloat(style.paddingLeft) || 0;
+  const paddingRight = Number.parseFloat(style.paddingRight) || 0;
+  return Math.max(0, element.clientWidth - paddingLeft - paddingRight);
+}
+
+function measureOverflow(strip: HTMLElement, outer: HTMLElement | null = strip.parentElement): OverflowState {
+  const outerWidth = outer ? getInnerWidth(outer) : 0;
+  const availableWidth = outerWidth > 0 ? outerWidth : strip.clientWidth;
+  if (strip.scrollWidth <= availableWidth + EDGE_TOLERANCE) {
+    return { start: false, end: false };
+  }
   return {
     start: strip.scrollLeft > EDGE_TOLERANCE,
     end: strip.scrollLeft + strip.clientWidth < strip.scrollWidth - EDGE_TOLERANCE,
@@ -57,6 +78,7 @@ export function HorizontalControlStrip({ activeKey, label, role, className, chil
   className: string;
   children: ReactNode;
 }) {
+  const outerRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [overflow, setOverflow] = useState<OverflowState>({ start: false, end: false });
   const overflowRef = useRef<OverflowState>(overflow);
@@ -65,9 +87,11 @@ export function HorizontalControlStrip({ activeKey, label, role, className, chil
   const programmaticScrollRef = useRef<number | null>(null);
   const userScrolledRef = useRef(false);
   const ignoringFocusRevealRef = useRef(false);
+  const lastScrollWidthRef = useRef<number | null>(null);
 
   const syncOverflow = (strip: HTMLElement) => {
-    const next = measureOverflow(strip);
+    lastScrollWidthRef.current = strip.scrollWidth;
+    const next = measureOverflow(strip, outerRef.current ?? strip.parentElement);
     if (next.start === overflowRef.current.start && next.end === overflowRef.current.end) return;
     overflowRef.current = next;
     setOverflow(next);
@@ -82,8 +106,12 @@ export function HorizontalControlStrip({ activeKey, label, role, className, chil
 
   const startReveal = (strip: HTMLElement, target: HTMLElement) => {
     const prevClientWidth = strip.clientWidth;
-    applyProgrammaticReveal(strip, target);
-    const next = measureOverflow(strip);
+    lastScrollWidthRef.current = strip.scrollWidth;
+    userScrolledRef.current = false;
+    if (!applyProgrammaticReveal(strip, target)) {
+      programmaticScrollRef.current = strip.scrollLeft;
+    }
+    const next = measureOverflow(strip, outerRef.current ?? strip.parentElement);
     const overflowChanged = next.start !== overflowRef.current.start || next.end !== overflowRef.current.end;
 
     if (overflowChanged) {
@@ -104,8 +132,23 @@ export function HorizontalControlStrip({ activeKey, label, role, className, chil
   useEffect(() => {
     const strip = scrollRef.current;
     if (!strip) return;
+    const outer = outerRef.current ?? strip.parentElement;
 
     const handleMeasure = () => {
+      const prevScrollWidth = lastScrollWidthRef.current;
+      const currentScrollWidth = strip.scrollWidth;
+      if (
+        prevScrollWidth !== null
+        && currentScrollWidth > prevScrollWidth
+        && !pendingRevealRef.current
+        && !userScrolledRef.current
+      ) {
+        const target = getActiveControl(strip);
+        if (target) {
+          startReveal(strip, target);
+          return;
+        }
+      }
       syncOverflow(strip);
     };
 
@@ -128,6 +171,7 @@ export function HorizontalControlStrip({ activeKey, label, role, className, chil
     const observeChildren = () => {
       if (!resizeObserver) return;
       resizeObserver.disconnect();
+      if (outer) resizeObserver.observe(outer);
       resizeObserver.observe(strip);
       for (const child of strip.children) resizeObserver.observe(child);
     };
@@ -194,16 +238,31 @@ export function HorizontalControlStrip({ activeKey, label, role, className, chil
   useLayoutEffect(() => {
     const strip = scrollRef.current;
     if (!strip) return;
+    if (!pendingRevealRef.current && !userScrolledRef.current) {
+      const target = getActiveControl(strip);
+      if (target) {
+        startReveal(strip, target);
+        return;
+      }
+    }
     syncOverflow(strip);
   }, [children]);
 
   // Re-check reveal visibility while overflow cues settle, bounded to prevent oscillation.
   useLayoutEffect(() => {
+    const strip = scrollRef.current;
+    if (!overflow.start && !overflow.end && strip && strip.scrollLeft > 0) {
+      const prevScrollLeft = strip.scrollLeft;
+      strip.scrollLeft = 0;
+      if (strip.scrollLeft !== prevScrollLeft) {
+        programmaticScrollRef.current = 0;
+      }
+    }
+
     const pending = pendingRevealRef.current;
     if (!pending) return;
     if (overflow.start !== overflowRef.current.start || overflow.end !== overflowRef.current.end) return;
 
-    const strip = scrollRef.current;
     if (!strip || !strip.contains(pending.target)) {
       pendingRevealRef.current = null;
       return;
@@ -219,7 +278,7 @@ export function HorizontalControlStrip({ activeKey, label, role, className, chil
     applyProgrammaticReveal(strip, pending.target);
     if (pendingRevealRef.current !== pending) return;
 
-    const next = measureOverflow(strip);
+    const next = measureOverflow(strip, outerRef.current ?? strip.parentElement);
     const overflowChanged = next.start !== overflowRef.current.start || next.end !== overflowRef.current.end;
     const nextPasses = pending.passes + 1;
 
@@ -241,6 +300,7 @@ export function HorizontalControlStrip({ activeKey, label, role, className, chil
 
   return (
     <div
+      ref={outerRef}
       className="horizontal-control-strip"
       data-overflow-start={overflow.start ? 'true' : 'false'}
       data-overflow-end={overflow.end ? 'true' : 'false'}
