@@ -3685,6 +3685,9 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .review-buttons .destructive-button {
   order: 2;
 }
+.review-buttons.review-buttons--dom-order > button {
+  order: 0;
+}
 .review-buttons-separator {
   /* A full-row rule: destructive commands always start their own row, so the
      divider never becomes a stray vertical stub when the buttons wrap. */
