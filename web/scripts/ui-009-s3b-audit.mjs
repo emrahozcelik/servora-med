@@ -2679,7 +2679,8 @@ const ROWS = [
     rowBase: 'R07',
     route: '/settings/profile',
     roleRows: [['R07-A', 'ADMIN'], ['R07-M', 'MANAGER'], ['R07-S', 'STAFF']],
-    readySelector: 'main.settings-workspace .servora-settings-tabs [role="tab"]',
+    // C2a: settings navigation is a named nav of real links (no role=tab).
+    readySelector: 'main.settings-workspace nav.servora-route-nav a[aria-current="page"]',
     high: false,
     states: [
       {
@@ -3584,6 +3585,8 @@ async function readKeyboardSnap(page) {
 
 async function runSettingsTabsArrowProbe(page) {
   const activeTab = page.locator('.servora-settings-tabs [role="tab"][aria-selected="true"]').first();
+  // C2a replaced the settings tablist with a nav of links; the tab-key probe then has nothing to measure.
+  if (await activeTab.count() === 0) return { notApplicable: 'no role="tab" in settings navigation (route nav links since UI-009 P-05 C2a)' };
   await activeTab.waitFor();
 
   async function runSequence(keys) {
