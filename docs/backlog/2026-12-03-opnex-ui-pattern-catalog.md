@@ -147,6 +147,6 @@ Whole-app stages are replaced by per-pattern end-to-end packets in wave-1 order.
 | --- | --- | --- | --- |
 | P-05 | View selection and control strips | 1 | [Closed, owner accepted](2026-12-06-ui-009-p05-packet.md#closeout--2026-12-06) |
 | P-01 | Action groups and command placement | 2 | [A in progress](2026-12-06-ui-009-p01-packet.md) |
-| P-02 | Form anatomy | 3 | Planned |
+| P-02 | Form anatomy | 3 | Planned. [P3 drawer focus visibility](2026-12-06-ui-009-p01-packet.md#p-02-follow-up--p3-f40-focus-outline-at-the-scroll-edge) |
 | P-03 | Page header, return and context | 4 | Planned |
 | P-14 | Operational Workflow Stepper | — | Protected; no packet (codified, no new behavior) |
