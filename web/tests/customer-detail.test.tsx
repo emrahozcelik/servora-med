@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
@@ -29,17 +30,19 @@ const customer: CustomerDetail = {
   openJobCount: jobs.length, completedJobCount: completedJobs.length,
 };
 
-function render(user: CurrentUser, record: CustomerDetail = customer) {
+type HistoryProps = Pick<ComponentProps<typeof CustomerDetailView>, 'historyStatus' | 'historyPage' | 'historyLoading'>;
+
+function render(user: CurrentUser, record: CustomerDetail = customer, history?: HistoryProps) {
   return renderToStaticMarkup(<MemoryRouter><CustomerDetailView customer={record} user={user} staff={[]}
     pending={false} error="" notice="" editOpen onSave={() => {}}
     onCreateContact={() => {}} historyStatus="all" historyPage={{ items: [...jobs.slice(0, 5), ...completedJobs.slice(0, 5)], total: 12, limit: 20, offset: 0 }}
-    historyLoading={false} historyError="" onHistoryStatusChange={() => {}} onHistoryPageChange={() => {}} /></MemoryRouter>);
+    historyLoading={false} historyError="" onHistoryStatusChange={() => {}} onHistoryPageChange={() => {}} {...history} /></MemoryRouter>);
 }
 
 describe('Customer detail', () => {
   it('shows general information, responsible Staff, status, Contacts, and bounded Job summaries', () => {
     const html = render(manager);
-    for (const text of ['Demo Dental Klinik', 'Genel bilgiler', 'Ayşe Personel', 'Aktif', 'İlgili kişiler', 'Birincil kişi', 'İş geçmişi', 'Açık (6)', 'Tamamlanan (6)']) expect(html).toContain(text);
+    for (const text of ['Demo Dental Klinik', 'Genel bilgiler', 'Ayşe Personel', 'Aktif', 'İlgili kişiler', 'Birincil kişi', 'İş geçmişi', 'Açık · 6', 'Tamamlanan · 6']) expect(html).toContain(text);
     expect(html).toContain('İş 5'); expect(html).not.toContain('İş 6');
     expect(html).toContain('Tamamlanan İş 5'); expect(html).not.toContain('Tamamlanan İş 6');
     expect(html).not.toContain('Tümünü gör');
@@ -47,6 +50,27 @@ describe('Customer detail', () => {
     expect(html).not.toContain('Audit');
     expect(html).not.toContain('Müşteri durumu');
     expect(html).not.toContain('Müşteriyi pasifleştir');
+  });
+
+  it('shows the exact All total only when an unfiltered history response is available', () => {
+    const allButton = (html: string) => /<button[^>]*>Tümü(?: · [0-9]+)?<\/button>/.exec(html)?.[0];
+
+    const loading = allButton(render(manager, customer, { historyStatus: 'all', historyPage: null, historyLoading: true }));
+    expect(loading).toContain('>Tümü</button>');
+    expect(loading).not.toContain('aria-label');
+
+    const page = { items: jobs, total: jobs.length, limit: 20, offset: 0 };
+    const filtered = allButton(render(manager, customer, { historyStatus: 'open', historyPage: page }));
+    expect(filtered).toContain('>Tümü</button>');
+    expect(filtered).not.toContain('aria-label');
+
+    const includingCancelled = allButton(render(manager, customer, { historyStatus: 'all', historyPage: { ...page, total: 13 } }));
+    expect(includingCancelled).toContain('aria-label="Tümü, 13 kayıt">Tümü · 13</button>');
+
+    const emptyPage = { ...page, items: [], total: 0 };
+    const emptyCustomer = { ...customer, openJobCount: 0, completedJobCount: 0 };
+    const zero = allButton(render(manager, emptyCustomer, { historyStatus: 'all', historyPage: emptyPage }));
+    expect(zero).toContain('aria-label="Tümü, 0 kayıt">Tümü · 0</button>');
   });
 
   it('keeps Staff read-only while management can edit without lifecycle controls', () => {

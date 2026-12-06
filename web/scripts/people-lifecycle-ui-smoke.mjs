@@ -13,10 +13,8 @@ import { createServer as createViteServer } from 'vite';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = resolve(root, process.env.PEOPLE_CAPTURE_DIR ?? '../.impeccable/people-ui-review');
 mkdirSync(out, { recursive: true });
-const vite = await createViteServer({
-  root, configFile: false, appType: 'custom', logLevel: 'error',
-  server: { middlewareMode: true, hmr: false },
-});
+// Use the fixture's own HTTP server for Vite's WebSocket in concurrent browser runs.
+let vite;
 const server = createServer((req, res) => {
   if ((req.url ?? '').split('?')[0] === '/') {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -24,6 +22,10 @@ const server = createServer((req, res) => {
     return;
   }
   vite.middlewares(req, res);
+});
+vite = await createViteServer({
+  root, configFile: false, appType: 'custom', logLevel: 'error',
+  server: { host: '127.0.0.1', middlewareMode: true, hmr: false, ws: { server, host: '127.0.0.1' } },
 });
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const url = 'http://127.0.0.1:' + server.address().port + '/';
@@ -50,7 +52,7 @@ async function runCase(browser, engine, scenario, width, height) {
       assert.equal(await page.locator('.servora-list-pagination').count(), 0);
     }
     if (scenario === 'staff-manager') {
-      assert.equal(await page.getByRole('tablist', { name: 'Personel durumu' }).count(), 0);
+      assert.equal(await page.getByRole('group', { name: 'Personel durumu' }).count(), 0);
     }
     if (scenario === 'staff-loading') {
       assert.equal(rows, 0, 'pending filter never exposes old rows');
@@ -71,17 +73,24 @@ async function runCase(browser, engine, scenario, width, height) {
     if (scenario === 'users') {
       await page.locator('[class*="pagination-next"]').click();
       assert.equal(await page.locator('.people-list > li').count(), 2);
-      const inactive = page.getByRole('tab', { name: 'Pasif' });
-      await inactive.focus();
+      const filters = page.getByRole('group', { name: 'Kullanıcı durumu' });
+      const active = filters.getByRole('button', { name: 'Aktif', pressed: true });
+      const inactive = filters.getByRole('button', { name: 'Pasif' });
+      await active.focus();
+      // macOS WebKit uses Option+Tab for full webpage control traversal.
+      const nextControl = engine === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
+      await page.keyboard.press(nextControl);
+      assert.equal(await inactive.evaluate((element) => document.activeElement === element), true,
+        `${engine} ${width}: keyboard focus advances from Aktif to Pasif`);
       await page.keyboard.press('Enter');
-      assert.equal(await inactive.getAttribute('aria-selected'), 'true');
+      assert.equal(await inactive.getAttribute('aria-pressed'), 'true');
       assert.equal(await page.locator('.people-list > li').count(), 2);
       assert.equal(await page.locator('.servora-list-pagination').count(), 0);
-      await page.getByRole('tab', { name: 'Aktif' }).click();
+      await filters.getByRole('button', { name: 'Aktif' }).press('Space');
       assert.equal(await page.locator('.people-list > li').count(), 6, 'filter reset returns to first page');
     }
     if (scenario === 'staff') {
-      await page.getByRole('tab', { name: 'Pasif' }).click();
+      await page.getByRole('group', { name: 'Personel durumu' }).getByRole('button', { name: 'Pasif' }).click();
       await page.getByText('Seçilen personel listesi yükleniyor…').waitFor();
       assert.equal(await page.locator('.people-list > li').count(), 0, 'stale staff rows hidden while loading');
       await page.locator('.people-list > li').first().waitFor();

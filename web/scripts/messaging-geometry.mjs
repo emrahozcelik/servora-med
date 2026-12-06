@@ -300,7 +300,7 @@ async function measure(page) {
     };
     const emptyStates = [...document.querySelectorAll('[data-servora-empty-state="true"]')].filter(isVisible);
     const emptyTitle = emptyStates[0]?.querySelector('h1, h2, h3') ?? null;
-    const tab = document.querySelector('.conversation-view-tab');
+    const viewFilters = [...document.querySelectorAll('[role="group"][aria-label="Konuşma görünümleri"] button')];
     const box = (element) => (element ? {
       left: element.getBoundingClientRect().left,
       right: element.getBoundingClientRect().right,
@@ -377,13 +377,12 @@ async function measure(page) {
       selectedItemBoxShadow: selectedItem ? getComputedStyle(selectedItem).boxShadow : null,
       visibleRouteTitles: visibleRouteTitles.map((element) => element.className || element.tagName),
       sidebarAccessibleName: document.querySelector('.messaging-sidebar')?.getAttribute('aria-label') ?? null,
-      tabs: [...document.querySelectorAll('.conversation-view-tab')].map((element) => ({
+      viewFilters: viewFilters.map((element) => ({
         text: element.textContent?.trim() ?? '',
         width: element.getBoundingClientRect().width,
         height: element.getBoundingClientRect().height,
         pixels: Number.parseFloat(getComputedStyle(element).fontSize),
       })),
-      tabFontPixels: tab ? Number.parseFloat(getComputedStyle(tab).fontSize) : null,
       chatChips: [...document.querySelectorAll('.context-chip')].map(
         (element) => Number.parseFloat(getComputedStyle(element).fontSize),
       ),
@@ -479,7 +478,8 @@ try {
         `${label}: expected one empty-state region, found ${measurement.emptyStateDomCount}`,
       );
 
-      for (const tab of measurement.tabs) {
+      assert.deepEqual(measurement.viewFilters.map(({ text }) => text), ['Aktif', 'Arşiv'], `${label}: conversation filters`);
+      for (const tab of measurement.viewFilters) {
         assert.ok(tab.height >= 44, `${label}: ${tab.text} selector is ${tab.height}px tall`);
         assert.ok(tab.width >= 44, `${label}: ${tab.text} selector is ${tab.width}px wide`);
         assert.ok(tab.pixels >= MIN_READABLE_TEXT_PX, `${label}: ${tab.text} selector type ${tab.pixels}px`);

@@ -451,7 +451,7 @@ describe('User status filter and activation commands', () => {
     await act(async () => root.unmount());
     container.remove();
   });
-  const tab = (label: string) => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find((el) => el.textContent === label)!;
+  const filter = (label: string) => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Kullanıcı durumu"] button')).find((el) => el.textContent === label)!;
   const button = (label: string) => Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((el) => el.textContent === label);
   const names = () => Array.from(container.querySelectorAll('.people-title-link')).map((el) => el.textContent);
   const renderDetail = (target: ManagedUser, viewer: { id: string; organizationId: string; role: 'ADMIN' | 'MANAGER' | 'STAFF' } = admin) =>
@@ -459,23 +459,23 @@ describe('User status filter and activation commands', () => {
 
   it('defaults to active users and reveals inactive users through Pasif and Tümü', async () => {
     await act(async () => root.render(<MemoryRouter><UserListView users={[user, manager, inactiveStaff, inactiveManager]} onCreate={() => {}} onOpen={() => {}} /></MemoryRouter>));
-    expect(tab('Aktif').getAttribute('aria-selected')).toBe('true');
+    expect(filter('Aktif').getAttribute('aria-pressed')).toBe('true');
     expect(names()).toEqual(['Ayşe', 'Murat']);
-    await act(async () => tab('Pasif').click());
-    expect(tab('Pasif').getAttribute('aria-selected')).toBe('true');
+    await act(async () => filter('Pasif').click());
+    expect(filter('Pasif').getAttribute('aria-pressed')).toBe('true');
     expect(names()).toEqual(['Bora Ayrılan', 'Pasif Yönetici']);
     expect(container.textContent).toContain('· Pasif');
     expect(container.textContent).not.toContain('Devre dışı');
-    await act(async () => tab('Tümü').click());
+    await act(async () => filter('Tümü').click());
     expect(names()).toHaveLength(4);
   });
 
   it('uses empty-state copy that matches the selected filter', async () => {
     await act(async () => root.render(<MemoryRouter><UserListView users={[user]} onCreate={() => {}} onOpen={() => {}} /></MemoryRouter>));
-    await act(async () => tab('Pasif').click());
+    await act(async () => filter('Pasif').click());
     expect(container.textContent).toContain('Pasif kullanıcı yok');
     await act(async () => root.render(<MemoryRouter><UserListView users={[inactiveStaff]} onCreate={() => {}} onOpen={() => {}} /></MemoryRouter>));
-    await act(async () => tab('Aktif').click());
+    await act(async () => filter('Aktif').click());
     expect(container.textContent).toContain('Aktif kullanıcı yok');
   });
 
@@ -559,10 +559,10 @@ describe('User status filter and activation commands', () => {
     await act(async () => container.querySelector<HTMLElement>('[class*="pagination-next"] button')!.click());
     expect(names()).toHaveLength(2);
     expect(container.textContent).toContain('Sayfa 2 / 2');
-    await act(async () => tab('Pasif').click());
+    await act(async () => filter('Pasif').click());
     expect(names()).toEqual(['Pasif Yönetici']);
     expect(container.querySelector('.servora-list-pagination')).toBeNull();
-    await act(async () => tab('Aktif').click());
+    await act(async () => filter('Aktif').click());
     expect(names()).toHaveLength(6);
     expect(names()[0]).toBe('Aktif 0');
   });
