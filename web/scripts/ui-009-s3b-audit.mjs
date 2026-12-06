@@ -2952,6 +2952,95 @@ const ROWS = [
       dismissReason: 'Inline "Şimdi yedekle" card (OverviewSection, web/src/settings/BackupRecoveryPage.tsx:242-258) is always mounted on the overview section; it has no trigger or dismiss control.',
     }),
   },
+  // ── UI-009 P-05 packet, step A limited capture (8 Low routes, populated + keyboard only) ──
+  // R02: /calendar (CalendarPage)
+  {
+    rowBase: 'R02',
+    route: '/calendar',
+    roleRows: [['R02-A', 'ADMIN'], ['R02-M', 'MANAGER'], ['R02-S', 'STAFF']],
+    readySelector: 'main.calendar-workspace .calendar-layout .calendar-list',
+    high: false,
+    states: [
+      { state: 'populated', apiState: 'populated', runKeyboard: true },
+    ],
+  },
+  // R04: /docs (DocumentationPage)
+  {
+    rowBase: 'R04',
+    route: '/docs',
+    roleRows: [['R04-A', 'ADMIN'], ['R04-M', 'MANAGER'], ['R04-S', 'STAFF']],
+    readySelector: 'main.content-workspace .content-list article',
+    high: false,
+    states: [
+      { state: 'populated', apiState: 'populated', runKeyboard: true },
+    ],
+  },
+  // R05: /help (HelpCenterPage)
+  {
+    rowBase: 'R05',
+    route: '/help',
+    roleRows: [['R05-A', 'ADMIN'], ['R05-M', 'MANAGER'], ['R05-S', 'STAFF']],
+    readySelector: 'main.content-workspace .content-list article',
+    high: false,
+    states: [
+      { state: 'populated', apiState: 'populated', runKeyboard: true },
+    ],
+  },
+  // R23: /users (UserListScreen, ADMIN only)
+  {
+    rowBase: 'R23',
+    route: '/users',
+    roleRows: [['R23-A', 'ADMIN']],
+    readySelector: 'main.workspace .people-list .people-list-card',
+    high: false,
+    states: [
+      { state: 'populated', apiState: 'populated', runKeyboard: true },
+    ],
+  },
+  // R36: /customers (CustomerListScreen)
+  {
+    rowBase: 'R36',
+    route: '/customers',
+    roleRows: [['R36-A', 'ADMIN'], ['R36-M', 'MANAGER'], ['R36-S', 'STAFF']],
+    readySelector: 'main.customer-workspace .customer-list .customer-list-card',
+    high: false,
+    states: [
+      { state: 'populated', apiState: 'populated', runKeyboard: true },
+    ],
+  },
+  // R37: /customers/duplicate-candidates (DuplicateCustomersScreen, ADMIN & MANAGER)
+  {
+    rowBase: 'R37',
+    route: '/customers/duplicate-candidates',
+    roleRows: [['R37-A', 'ADMIN'], ['R37-M', 'MANAGER']],
+    readySelector: 'main.duplicate-workspace .duplicate-candidates .duplicate-candidate',
+    high: false,
+    states: [
+      { state: 'populated', apiState: 'populated', runKeyboard: true },
+    ],
+  },
+  // R38: /customers/duplicate-reviews (DuplicateReviewRegisterScreen, ADMIN & MANAGER)
+  {
+    rowBase: 'R38',
+    route: '/customers/duplicate-reviews',
+    roleRows: [['R38-A', 'ADMIN'], ['R38-M', 'MANAGER']],
+    readySelector: 'main.duplicate-workspace .duplicate-candidates .duplicate-candidate',
+    high: false,
+    states: [
+      { state: 'populated', apiState: 'populated', runKeyboard: true },
+    ],
+  },
+  // R43: /products (ProductListScreen)
+  {
+    rowBase: 'R43',
+    route: '/products',
+    roleRows: [['R43-A', 'ADMIN'], ['R43-M', 'MANAGER'], ['R43-S', 'STAFF']],
+    readySelector: 'main.product-workspace .product-list .product-list-card',
+    high: false,
+    states: [
+      { state: 'populated', apiState: 'populated', runKeyboard: true },
+    ],
+  },
 ];
 
 function expandSurfaceRow(rowDef) {
