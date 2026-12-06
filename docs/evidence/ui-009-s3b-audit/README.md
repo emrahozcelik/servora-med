@@ -110,7 +110,9 @@ Three committed records hold the evidence; the matrix takes each case from the n
 - Status: the lead spot-checked these captures; they are not visually reviewed in full (that is S3-B4) and they are not S3-C verdicts.
 - Result: of 189 matrix rows, 104 High/Medium rows are `CAPTURED` (64 High, 40 Medium) and 2 High rows are `NOT_APPLICABLE_FOR_HARNESS`; 17 Low rows (mostly denied-role rows of High/Medium routes) are `CAPTURED`; 66 Low rows are `NOT_RUN` (S3-B3). No row is `PARTIAL`. The 2 NA rows are F38 and F39 (see observations). Page forms F02, F03 and F12 are `CAPTURED` through R20, R21 and R27.
 
-### Coverage still NOT_RUN (S3-B3)
+### Coverage still NOT_RUN (S3-B3, backlog)
+
+Rows a pattern packet needs are captured by that packet first (catalog plan §12).
 
 - Low-priority routes: R01, R02, R04, R05, R15–R19, R23, R24, R36–R38, R40 and R43–R46, with their denied-role rows.
 - Low-priority surfaces: F01, F04–F11, F16–F18 and F36.
@@ -133,10 +135,10 @@ Three committed records hold the evidence; the matrix takes each case from the n
 | --- | --- | --- |
 | S3-A | Inventory | Done (#608) |
 | S3-B1 | Audit matrix and capture harness | Built (this PR) |
-| S3-B2 | High- and Medium-priority routes and surfaces, review fixes | Captured; no `PARTIAL` row (records above) |
-| S3-B3 | Low-priority rows, denied-role rows, X01–X06 | Pending |
-| S3-B4 | Visual review (lead, with a Hydrogen pass) and evidence publication | Pending; bundles are hosted as pre-releases (owner approval 2026-12-05) |
-| S3-C | Classification | HOLD |
+| S3-B2 | High- and Medium-priority routes and surfaces, review fixes | Done (#612) |
+| S3-B3 | Low-priority rows, denied-role rows, X01–X06 | Backlog; rows a pattern packet needs are captured by that packet (catalog plan §12) |
+| S3-B4 | Visual review (lead, with a Hydrogen pass) and evidence publication | Per packet, own rows only |
+| S3-C | Classification | Per pattern packet (catalog plan §12) |
 
 ## Run history (superseded; not evidence)
 

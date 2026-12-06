@@ -1,7 +1,7 @@
 # OPNEX UI pattern catalog — design language plus design engineering
 
 - Date: 2026-12-03
-- Status: **PLAN WITH OWNER DECISIONS (2026-12-03)** — the structural decisions in §8 are recorded; stage S1 is complete. The binding DESIGN.md catalog, DECISIONS.md record and AGENTS.md change land in S2 (work ID UI-STANDARD-001, revision 4).
+- Status: **PLAN WITH OWNER DECISIONS (2026-12-03; delivery restructured 2026-12-06)** — S0–S2 are done (UI-008 #597; the UI-009 catalog decision, its DESIGN.md cards and the AGENTS.md procedure in UI-STANDARD-001 revision 4), S3-A is done (#608) and S3-B is closed at its S3-B2 scope (#612). Delivery moved from whole-app stages to per-pattern packets on 2026-12-06; see §12.
 - Scope: plan and proposed structure only; documentation only.
 - Inspected main: `733f80e46698df26b76b770aa01cb4a15e7c9044`. Source measurements below were taken on that tree and are counts, not defect claims.
 - Implementation, binding document changes, CI changes, merge and production: **HOLD**. This plan is not an accepted UI decision, a new authority source or implementation permission.
@@ -120,6 +120,8 @@ The accepted catalog decision is recorded in DECISIONS.md under the next free UI
 | S5 | Owned components for confirmed gaps, one per slice, with tests and fixture entries. A guard that requires the new component switches on in the same slice, after its readiness gate. | Scoped authorization; readiness gate; existing UI and domain gates. |
 | S6 | Incremental screen adoption; waves 2 and 3 repeat S2–S5. | Separate authorization per slice; UI-003 evidence; preserve accepted screens. |
 
+Stages S3-C, S4, S5 and S6 are superseded by the per-pattern packets in §12 (owner decision 2026-12-06). The rows above stay as the original record.
+
 All stages after S1 stay HOLD until separately authorized. Coordinate shared files (`styles.css`, `web/src/ui/`, DESIGN.md) with parallel ENG/SALE/RESCUE work.
 
 ## 10. Relationship to UI-STANDARD-001 revisions 1–3
@@ -129,3 +131,22 @@ All stages after S1 stay HOLD until separately authorized. Coordinate shared fil
 ## 11. Verification and limits
 
 Source counts were taken with `grep` on `733f80e`; they are inventory signals, not rendered findings. No build, test, Playwright, assistive-technology or production check was run. No binding document, code, CI or migration is changed by this plan.
+
+## 12. Delivery restructure (owner decision 2026-12-06)
+
+Whole-app stages are replaced by per-pattern end-to-end packets in wave-1 order. This changes sequencing only; it creates no implementation authorization.
+
+- **S3-B closes at S3-B2.** The High/Medium scope (#612) is the audit baseline. S3-B3 (remaining Low rows, denied-role rows, X01–X06) moves to the backlog, except the rows a pattern packet needs: each packet captures the Low rows carrying its pattern ID before its assessment. Low rows that are not run are not complete.
+- **The S3-B harness is frozen.** `web/scripts/ui-009-s3b-audit.mjs` and its fixtures, publisher and committed run records stay as a regression tool and are reused with `--rows` for before/after evidence. New harness capabilities need owner approval.
+- **S3-B4 visual review is per packet.** There is no wholesale full-visual review; each packet reviews only its own rows.
+- **Packet order.** P-05 → P-01 → P-02 → P-03. P-14 stays protected: codified, no new behavior.
+- **Packet steps.** (A) capture the packet's missing Low rows, then assess its rows from existing evidence with findings PASS / FAIL / NOT_APPLICABLE / PROPOSAL and owner sign-off; (B) guards for that pattern (fixture, contract test, ratchet entry; CI changes need separate approval); (C) owned component work, one component per slice; (D) pilot screens; (E) rendered before/after evidence and owner visual approval.
+- **Every packet step needs its own authorization.** Runtime code, CI, migration and production stay HOLD until authorized. Cheap execution goes to model-fleet workers; the lead owns contracts and review.
+
+| Packet | Pattern | Order | Plan |
+| --- | --- | --- | --- |
+| P-05 | View selection and control strips | 1 | [2026-12-06-ui-009-p05-packet.md](2026-12-06-ui-009-p05-packet.md) |
+| P-01 | Action groups and command placement | 2 | Planned |
+| P-02 | Form anatomy | 3 | Planned |
+| P-03 | Page header, return and context | 4 | Planned |
+| P-14 | Operational Workflow Stepper | — | Protected; no packet (codified, no new behavior) |
