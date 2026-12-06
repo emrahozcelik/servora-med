@@ -1736,10 +1736,10 @@ const ROWS = [
         state: 'filter-active',
         apiState: 'populated',
         notApplicableRoles: {
-          MANAGER: 'PeopleStatusFilterTabs is only provided for ADMIN (web/src/StaffProfiles.tsx:293); server policy (server/src/modules/people/service.ts:357) rejects non-active status filters for MANAGER with FORBIDDEN.',
+          MANAGER: 'The staff status filter is only provided for ADMIN (web/src/StaffProfiles.tsx:293); server policy (server/src/modules/people/service.ts:357) rejects non-active status filters for MANAGER with FORBIDDEN.',
         },
         act: async (page) => {
-          await page.locator('.history-tabs[role="tablist"]').getByRole('tab', { name: 'Pasif' }).click();
+          await page.getByRole('group', { name: 'Personel durumu' }).getByRole('button', { name: 'Pasif' }).click();
         },
         waitSelector: 'ul.people-list .people-list-card:has-text("Pasif")',
       },

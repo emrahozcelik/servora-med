@@ -71,11 +71,15 @@ function revealControl(strip: HTMLElement, target: HTMLElement): boolean {
   return strip.scrollLeft !== currentScrollLeft;
 }
 
-export function HorizontalControlStrip({ activeKey, label, role, className, children }: {
+export function HorizontalControlStrip({
+  activeKey, label, role, className, containerClassName, moveFocusOnSelectionChange = true, children,
+}: {
   activeKey: string;
   label?: string;
   role?: 'tablist' | 'group';
   className: string;
+  containerClassName?: string;
+  moveFocusOnSelectionChange?: boolean;
   children: ReactNode;
 }) {
   const outerRef = useRef<HTMLDivElement | null>(null);
@@ -208,7 +212,7 @@ export function HorizontalControlStrip({ activeKey, label, role, className, chil
     const selected = strip.querySelector<HTMLElement>(SELECTED_CONTROL);
     const focusInside = strip.contains(strip.ownerDocument.activeElement);
 
-    if (selected && !isMount && focusInside && strip.ownerDocument.activeElement !== selected) {
+    if (moveFocusOnSelectionChange && selected && !isMount && focusInside && strip.ownerDocument.activeElement !== selected) {
       // Browser Back can change selection while focus is still on the old item.
       // Keep ordinary arrow navigation free to move focus without selecting.
       ignoringFocusRevealRef.current = true;
@@ -227,13 +231,14 @@ export function HorizontalControlStrip({ activeKey, label, role, className, chil
       return;
     }
 
-    if (selected) {
-      startReveal(strip, selected);
+    const target = moveFocusOnSelectionChange ? selected : getActiveControl(strip);
+    if (target) {
+      startReveal(strip, target);
     } else {
       pendingRevealRef.current = null;
       syncOverflow(strip);
     }
-  }, [activeKey]);
+  }, [activeKey, moveFocusOnSelectionChange]);
 
   useLayoutEffect(() => {
     const strip = scrollRef.current;
@@ -301,7 +306,7 @@ export function HorizontalControlStrip({ activeKey, label, role, className, chil
   return (
     <div
       ref={outerRef}
-      className="horizontal-control-strip"
+      className={containerClassName ? `horizontal-control-strip ${containerClassName}` : 'horizontal-control-strip'}
       data-overflow-start={overflow.start ? 'true' : 'false'}
       data-overflow-end={overflow.end ? 'true' : 'false'}
     >

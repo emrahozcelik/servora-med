@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { CurrentUser } from '../services/api';
 import { PageHeader } from '../ui/PageHeader';
+import { PressedFilterStrip } from '../ui/PressedFilterStrip';
 import { ContentCollapse, ContentAnchor, EmptyState, OperationalCard } from '../ui/antd';
 import type { ContentAnchorItem } from '../ui/antd';
 import { productDocumentation, type WorkspaceContent } from './workspace-content';
@@ -20,7 +21,7 @@ export function DocumentationPage({ user }: { user: CurrentUser }) {
 
   const categories = useMemo(() => {
     const cats = new Set(articles.map((a) => a.category));
-    return [ALL_CATEGORIES, ...Array.from(cats)];
+    return [ALL_CATEGORIES, ...cats].map((category) => ({ value: category, label: category }));
   }, [articles]);
 
   const filteredArticles = useMemo(() => {
@@ -75,17 +76,13 @@ export function DocumentationPage({ user }: { user: CurrentUser }) {
         />
       </div>
 
-      <div className="content-categories" role="group" aria-label="Kategori filtresi">
-        {categories.map((cat) => (
-          <button
-            key={cat}
-            aria-pressed={activeCategory === cat}
-            onClick={() => setActiveCategory(cat)}
-          >
-            {cat}
-          </button>
-        ))}
-      </div>
+      <PressedFilterStrip
+        className="documentation-category-filters"
+        label="Kategori filtresi"
+        options={categories}
+        value={activeCategory}
+        onChange={setActiveCategory}
+      />
 
       <div className="content-reading-toggle">
         <label>

@@ -39,7 +39,7 @@ function render(user: CurrentUser, record: CustomerDetail = customer) {
 describe('Customer detail', () => {
   it('shows general information, responsible Staff, status, Contacts, and bounded Job summaries', () => {
     const html = render(manager);
-    for (const text of ['Demo Dental Klinik', 'Genel bilgiler', 'Ayşe Personel', 'Aktif', 'İlgili kişiler', 'Birincil kişi', 'İş geçmişi', 'Açık (6)', 'Tamamlanan (6)']) expect(html).toContain(text);
+    for (const text of ['Demo Dental Klinik', 'Genel bilgiler', 'Ayşe Personel', 'Aktif', 'İlgili kişiler', 'Birincil kişi', 'İş geçmişi', 'Açık · 6', 'Tamamlanan · 6']) expect(html).toContain(text);
     expect(html).toContain('İş 5'); expect(html).not.toContain('İş 6');
     expect(html).toContain('Tamamlanan İş 5'); expect(html).not.toContain('Tamamlanan İş 6');
     expect(html).not.toContain('Tümünü gör');

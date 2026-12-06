@@ -50,7 +50,7 @@ async function runCase(browser, engine, scenario, width, height) {
       assert.equal(await page.locator('.servora-list-pagination').count(), 0);
     }
     if (scenario === 'staff-manager') {
-      assert.equal(await page.getByRole('tablist', { name: 'Personel durumu' }).count(), 0);
+      assert.equal(await page.getByRole('group', { name: 'Personel durumu' }).count(), 0);
     }
     if (scenario === 'staff-loading') {
       assert.equal(rows, 0, 'pending filter never exposes old rows');
@@ -71,17 +71,21 @@ async function runCase(browser, engine, scenario, width, height) {
     if (scenario === 'users') {
       await page.locator('[class*="pagination-next"]').click();
       assert.equal(await page.locator('.people-list > li').count(), 2);
-      const inactive = page.getByRole('tab', { name: 'Pasif' });
-      await inactive.focus();
+      const filters = page.getByRole('group', { name: 'Kullanıcı durumu' });
+      const active = filters.getByRole('button', { name: 'Aktif', pressed: true });
+      const inactive = filters.getByRole('button', { name: 'Pasif' });
+      await active.focus();
+      await page.keyboard.press('Tab');
+      assert.equal(await inactive.evaluate((element) => document.activeElement === element), true);
       await page.keyboard.press('Enter');
-      assert.equal(await inactive.getAttribute('aria-selected'), 'true');
+      assert.equal(await inactive.getAttribute('aria-pressed'), 'true');
       assert.equal(await page.locator('.people-list > li').count(), 2);
       assert.equal(await page.locator('.servora-list-pagination').count(), 0);
-      await page.getByRole('tab', { name: 'Aktif' }).click();
+      await filters.getByRole('button', { name: 'Aktif' }).press('Space');
       assert.equal(await page.locator('.people-list > li').count(), 6, 'filter reset returns to first page');
     }
     if (scenario === 'staff') {
-      await page.getByRole('tab', { name: 'Pasif' }).click();
+      await page.getByRole('group', { name: 'Personel durumu' }).getByRole('button', { name: 'Pasif' }).click();
       await page.getByText('Seçilen personel listesi yükleniyor…').waitFor();
       assert.equal(await page.locator('.people-list > li').count(), 0, 'stale staff rows hidden while loading');
       await page.locator('.people-list > li').first().waitFor();
