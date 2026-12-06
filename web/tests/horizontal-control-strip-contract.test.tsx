@@ -308,6 +308,338 @@ describe('HorizontalControlStrip contract', () => {
     expect(metrics.scrollLeft).toBe(0);
   });
 
+  it('settles multi-step cue layout width changes (358 -> 334 -> 310) until selected control is fully visible and stays put on passive resize', async () => {
+    const items = [
+      { key: 'all', label: 'Tümü · 3' },
+      { key: 'risk', label: 'Randevu riski · 2' },
+      { key: 'requests', label: 'Personel talepleri · 2' },
+      { key: 'offers', label: 'Teklifler · 1' },
+    ];
+    const itemMetrics: Record<string, ItemMetric> = {
+      all: { offsetLeft: 2, width: 90 },
+      risk: { offsetLeft: 100, width: 92 },
+      requests: { offsetLeft: 200, width: 150 },
+      offers: { offsetLeft: 360, width: 240 },
+    };
+
+    let baseWidth = 358;
+    let scrollWidth = 358;
+    let scrollLeft = 0;
+    const widthHistory: number[] = [];
+
+    await act(async () => {
+      root.render(
+        <HorizontalControlStrip
+          activeKey="all"
+          className="intervention-filters"
+          role="group"
+          label="Müdahale türüne göre filtrele"
+        >
+          {items.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              data-key={item.key}
+              aria-pressed={item.key === 'all'}
+            >
+              {item.label}
+            </button>
+          ))}
+        </HorizontalControlStrip>,
+      );
+    });
+
+    const scrollEl = host.querySelector<HTMLElement>('.horizontal-control-scroll')!;
+    const startCue = host.querySelector<HTMLElement>('[data-overflow-cue="start"]')!;
+    const endCue = host.querySelector<HTMLElement>('[data-overflow-cue="end"]')!;
+
+    const metrics: ScrollMetricState = {
+      get clientWidth() {
+        const width = baseWidth - (startCue.hidden ? 0 : 24) - (endCue.hidden ? 0 : 24);
+        if (widthHistory.at(-1) !== width) widthHistory.push(width);
+        return width;
+      },
+      get scrollWidth() {
+        return scrollWidth;
+      },
+      get scrollLeft() {
+        return scrollLeft;
+      },
+      set scrollLeft(value: number) {
+        const max = Math.max(0, scrollWidth - metrics.clientWidth);
+        scrollLeft = Math.max(0, Math.min(max, value));
+      },
+    };
+
+    installMockMetrics(scrollEl, metrics, itemMetrics);
+    await act(async () => {
+      for (const cb of resizeCallbacks) cb();
+    });
+    expect(metrics.clientWidth).toBe(358);
+    expect(startCue.hidden).toBe(true);
+    expect(endCue.hidden).toBe(true);
+
+    // Selection change to 'requests' ([200..350]) while content overflows (scrollWidth=600):
+    // 358 (visible) -> end cue opens -> 334 (scrolls 19) -> start cue opens -> 310 (scrolls 24 more to 43).
+    scrollWidth = 600;
+    widthHistory.length = 0;
+    await act(async () => {
+      root.render(
+        <HorizontalControlStrip
+          activeKey="requests"
+          className="intervention-filters"
+          role="group"
+          label="Müdahale türüne göre filtrele"
+        >
+          {items.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              data-key={item.key}
+              aria-pressed={item.key === 'requests'}
+            >
+              {item.label}
+            </button>
+          ))}
+        </HorizontalControlStrip>,
+      );
+    });
+
+    expect(widthHistory).toEqual([358, 334, 310]);
+    expect(metrics.clientWidth).toBe(310);
+    expect(metrics.scrollLeft).toBe(43);
+    expect(startCue.hidden).toBe(false);
+    expect(endCue.hidden).toBe(false);
+
+    const selectedButton = scrollEl.querySelector<HTMLButtonElement>('[data-key="requests"]')!;
+    const selectedRect = selectedButton.getBoundingClientRect();
+    expect(selectedRect.left).toBeGreaterThanOrEqual(0);
+    expect(selectedRect.right).toBeLessThanOrEqual(metrics.clientWidth);
+
+    // Passive resize after settling must not change scrollLeft even if the active item clips again.
+    baseWidth = 300;
+    await act(async () => {
+      for (const cb of resizeCallbacks) cb();
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(metrics.clientWidth).toBe(252);
+    expect(metrics.scrollLeft).toBe(43);
+  });
+
+  it('cancels a pending reveal on manual scroll and prevents background selection changes from overriding manual scroll or moving focus', async () => {
+    const items = [
+      { key: 'all', label: 'Tümü · 3' },
+      { key: 'risk', label: 'Randevu riski · 2' },
+      { key: 'requests', label: 'Personel talepleri · 2' },
+      { key: 'offers', label: 'Teklifler · 1' },
+    ];
+    const itemMetrics: Record<string, ItemMetric> = {
+      all: { offsetLeft: 2, width: 90 },
+      risk: { offsetLeft: 100, width: 92 },
+      requests: { offsetLeft: 200, width: 150 },
+      offers: { offsetLeft: 360, width: 240 },
+    };
+
+    let baseWidth = 358;
+    let scrollWidth = 358;
+    let scrollLeft = 0;
+
+    await act(async () => {
+      root.render(
+        <HorizontalControlStrip
+          activeKey="all"
+          className="intervention-filters"
+          role="group"
+          label="Müdahale türüne göre filtrele"
+        >
+          {items.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              data-key={item.key}
+              aria-pressed={item.key === 'all'}
+            >
+              {item.label}
+            </button>
+          ))}
+        </HorizontalControlStrip>,
+      );
+    });
+
+    const scrollEl = host.querySelector<HTMLElement>('.horizontal-control-scroll')!;
+    const startCue = host.querySelector<HTMLElement>('[data-overflow-cue="start"]')!;
+    const endCue = host.querySelector<HTMLElement>('[data-overflow-cue="end"]')!;
+
+    let cancelTriggered = false;
+    const metrics: ScrollMetricState = {
+      get clientWidth() {
+        const width = baseWidth - (startCue.hidden ? 0 : 24) - (endCue.hidden ? 0 : 24);
+        // Simulate a user manual scroll arriving while the 310px cue-settling pass is pending.
+        if (!cancelTriggered && width === 310) {
+          cancelTriggered = true;
+          scrollLeft = 12;
+          scrollEl.dispatchEvent(new Event('scroll'));
+        }
+        return width;
+      },
+      get scrollWidth() {
+        return scrollWidth;
+      },
+      get scrollLeft() {
+        return scrollLeft;
+      },
+      set scrollLeft(value: number) {
+        const max = Math.max(0, scrollWidth - metrics.clientWidth);
+        scrollLeft = Math.max(0, Math.min(max, value));
+      },
+    };
+
+    installMockMetrics(scrollEl, metrics, itemMetrics);
+    await act(async () => {
+      for (const cb of resizeCallbacks) cb();
+    });
+
+    // Focus 'requests' ([200..350]) with overflowing content; pass 1 scrolls to 19,
+    // start cue opens (310px), manual scroll to 12 fires and cancels pass 2.
+    scrollWidth = 600;
+    const requestsButton = scrollEl.querySelector<HTMLButtonElement>('[data-key="requests"]')!;
+    await act(async () => {
+      requestsButton.focus();
+    });
+    expect(cancelTriggered).toBe(true);
+    expect(metrics.scrollLeft).toBe(12);
+
+    // Move focus outside the strip; a background activeKey change must not override manual scroll or move focus.
+    const outsideButton = document.createElement('button');
+    document.body.append(outsideButton);
+    outsideButton.focus();
+    expect(document.activeElement).toBe(outsideButton);
+
+    await act(async () => {
+      root.render(
+        <HorizontalControlStrip
+          activeKey="offers"
+          className="intervention-filters"
+          role="group"
+          label="Müdahale türüne göre filtrele"
+        >
+          {items.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              data-key={item.key}
+              aria-pressed={item.key === 'offers'}
+            >
+              {item.label}
+            </button>
+          ))}
+        </HorizontalControlStrip>,
+      );
+    });
+    expect(metrics.scrollLeft).toBe(12);
+    expect(document.activeElement).toBe(outsideButton);
+    outsideButton.remove();
+
+    // Passive resize after settling must not change scrollLeft either.
+    baseWidth = 320;
+    await act(async () => {
+      for (const cb of resizeCallbacks) cb();
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(metrics.scrollLeft).toBe(12);
+  });
+
+  it('bounds cue-settling reveal passes to prevent oscillation', async () => {
+    const items = [
+      { key: 'all', label: 'Tümü · 3' },
+      { key: 'target', label: 'Hedef · 1' },
+    ];
+    const itemMetrics: Record<string, ItemMetric> = {
+      all: { offsetLeft: 2, width: 90 },
+      target: { offsetLeft: 250, width: 105 },
+    };
+
+    let scrollWidth = 355;
+    let scrollLeft = 0;
+    let currentWidth = 330;
+
+    await act(async () => {
+      root.render(
+        <HorizontalControlStrip
+          activeKey="all"
+          className="intervention-filters"
+          role="group"
+          label="Müdahale türüne göre filtrele"
+        >
+          {items.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              data-key={item.key}
+              aria-pressed={item.key === 'all'}
+            >
+              {item.label}
+            </button>
+          ))}
+        </HorizontalControlStrip>,
+      );
+    });
+
+    const scrollEl = host.querySelector<HTMLElement>('.horizontal-control-scroll')!;
+    const endCue = host.querySelector<HTMLElement>('[data-overflow-cue="end"]')!;
+    const settledWidths: number[] = [];
+
+    const metrics: ScrollMetricState = {
+      get clientWidth() {
+        // Flip clientWidth between 330 (when endCue is hidden) and 360 (when endCue is shown)
+        // so measureOverflow alternates end=true / end=false on every cue render.
+        currentWidth = endCue.hidden ? 330 : 360;
+        if (settledWidths.at(-1) !== currentWidth) settledWidths.push(currentWidth);
+        return currentWidth;
+      },
+      get scrollWidth() {
+        return scrollWidth;
+      },
+      get scrollLeft() {
+        return scrollLeft;
+      },
+      set scrollLeft(value: number) {
+        const max = Math.max(0, scrollWidth - metrics.clientWidth);
+        scrollLeft = Math.max(0, Math.min(max, value));
+      },
+    };
+
+    installMockMetrics(scrollEl, metrics, itemMetrics);
+    scrollWidth = 390;
+    settledWidths.length = 0;
+
+    await act(async () => {
+      root.render(
+        <HorizontalControlStrip
+          activeKey="target"
+          className="intervention-filters"
+          role="group"
+          label="Müdahale türüne göre filtrele"
+        >
+          {items.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              data-key={item.key}
+              aria-pressed={item.key === 'target'}
+            >
+              {item.label}
+            </button>
+          ))}
+        </HorizontalControlStrip>,
+      );
+    });
+
+    // Trigger (330) + max 3 settling passes (360 -> 330 -> 360), then stops without infinite loop.
+    expect(settledWidths).toEqual([330, 360, 330, 360]);
+    expect(metrics.scrollLeft).toBe(28);
+  });
+
   it('preserves group semantics, aria-label, aria-pressed, and CSS reduced-motion/token rules', () => {
     expect(stripCss).toContain('var(--muted)');
     expect(stripCss).toContain('var(--rule)');
