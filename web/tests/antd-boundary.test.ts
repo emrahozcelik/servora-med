@@ -75,7 +75,6 @@ describe('Ant Design ownership boundary', () => {
       Segmented: 'IconSegmented.tsx',
       Collapse: 'ContentCollapse.tsx',
       Anchor: 'ContentAnchor.tsx',
-      Tabs: 'SettingsTabs.tsx',
       Table: ['StaffPerformanceTable.tsx', 'ServoraTable.tsx'],
       Tag: 'StaffPerformanceTable.tsx',
       Tooltip: 'StaffPerformanceTable.tsx',

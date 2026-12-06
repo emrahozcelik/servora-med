@@ -5,7 +5,7 @@ import './horizontal-control-strip.css';
 const EDGE_TOLERANCE = 2;
 const REVEAL_INSET = 3;
 const MAX_REVEAL_PASSES = 3;
-const SELECTED_CONTROL = '[aria-selected="true"], [aria-pressed="true"]';
+const SELECTED_CONTROL = '[aria-selected="true"], [aria-pressed="true"], [aria-current="page"]';
 
 type OverflowState = {
   start: boolean;
@@ -74,7 +74,7 @@ function revealControl(strip: HTMLElement, target: HTMLElement): boolean {
 export function HorizontalControlStrip({ activeKey, label, role, className, children }: {
   activeKey: string;
   label?: string;
-  role: 'tablist' | 'group';
+  role?: 'tablist' | 'group';
   className: string;
   children: ReactNode;
 }) {
@@ -326,7 +326,7 @@ export function HorizontalControlStrip({ activeKey, label, role, className, chil
         ref={scrollRef}
         className={`horizontal-control-scroll ${className}`}
         role={role}
-        aria-label={label}
+        aria-label={role ? label : undefined}
         onFocus={(event) => {
           if (ignoringFocusRevealRef.current) return;
           const strip = event.currentTarget;
