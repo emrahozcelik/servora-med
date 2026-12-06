@@ -80,9 +80,8 @@ function CustomerHistory({
   const options: PressedFilterOption<CustomerHistoryStatus>[] = [
     { value: 'open', label: 'Açık', count: customer.openJobCount },
     { value: 'completed', label: 'Tamamlanan', count: customer.completedJobCount },
-    // The all filter can also contain cancelled cards, so derive its count from
-    // the same filtered page rather than adding the two status counters.
-    { value: 'all', label: 'Tümü', count: status === 'all' && page ? page.total : customer.openJobCount + customer.completedJobCount },
+    // The unfiltered response can include cancelled cards in the total.
+    { value: 'all', label: 'Tümü', count: status === 'all' ? page?.total : undefined },
   ];
   const items = page?.items ?? [];
   const hasPrevious = (page?.offset ?? 0) > 0;
