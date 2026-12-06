@@ -13,10 +13,8 @@ import { createServer as createViteServer } from 'vite';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = resolve(root, process.env.PEOPLE_CAPTURE_DIR ?? '../.impeccable/people-ui-review');
 mkdirSync(out, { recursive: true });
-const vite = await createViteServer({
-  root, configFile: false, appType: 'custom', logLevel: 'error',
-  server: { middlewareMode: true, hmr: false },
-});
+// Use the fixture's own HTTP server for Vite's WebSocket in concurrent browser runs.
+let vite;
 const server = createServer((req, res) => {
   if ((req.url ?? '').split('?')[0] === '/') {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -24,6 +22,10 @@ const server = createServer((req, res) => {
     return;
   }
   vite.middlewares(req, res);
+});
+vite = await createViteServer({
+  root, configFile: false, appType: 'custom', logLevel: 'error',
+  server: { host: '127.0.0.1', middlewareMode: true, hmr: false, ws: { server, host: '127.0.0.1' } },
 });
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const url = 'http://127.0.0.1:' + server.address().port + '/';
@@ -75,8 +77,11 @@ async function runCase(browser, engine, scenario, width, height) {
       const active = filters.getByRole('button', { name: 'Aktif', pressed: true });
       const inactive = filters.getByRole('button', { name: 'Pasif' });
       await active.focus();
-      await page.keyboard.press('Tab');
-      assert.equal(await inactive.evaluate((element) => document.activeElement === element), true);
+      // macOS WebKit uses Option+Tab for full webpage control traversal.
+      const nextControl = engine === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
+      await page.keyboard.press(nextControl);
+      assert.equal(await inactive.evaluate((element) => document.activeElement === element), true,
+        `${engine} ${width}: keyboard focus advances from Aktif to Pasif`);
       await page.keyboard.press('Enter');
       assert.equal(await inactive.getAttribute('aria-pressed'), 'true');
       assert.equal(await page.locator('.people-list > li').count(), 2);
