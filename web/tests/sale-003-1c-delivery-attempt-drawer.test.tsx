@@ -825,4 +825,19 @@ describe('SaleDeliverySection delivery-attempt action', () => {
     const form = await openDrawer('Yeni teslimat denemesi oluştur');
     expect(form.textContent).not.toMatch(/bağsız|bağlantısız|unlinked/i);
   });
+
+  it('renders drawer footer actions in DOM order (Cancel before Submit)', async () => {
+    const state: State = {
+      continuity: continuity({ availableAction: 'OPEN_FIRST' }),
+      continuityReads: 0,
+      posts: [],
+      respond: () => Response.json(receipt, { status: 201 }),
+    };
+    await renderSection(state);
+    const form = await openDrawer('Teslimat oluştur');
+    const buttons = Array.from(form.querySelectorAll<HTMLButtonElement>('.form-actions button'));
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Vazgeç', 'Teslimat oluştur']);
+    expect(buttons[0]?.className).toContain('secondary-button');
+    expect(buttons[1]?.className).toContain('primary-button');
+  });
 });

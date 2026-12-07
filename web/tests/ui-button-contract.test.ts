@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const css = readFileSync(resolve(__dirname, '../src/styles.css'), 'utf8');
+const meetingDetailsCss = readFileSync(resolve(__dirname, '../src/jobs/meeting-details.css'), 'utf8');
+const saleDeliveryAttemptCss = readFileSync(resolve(__dirname, '../src/jobs/sale-delivery-attempt.css'), 'utf8');
 
 describe('button CSS contract', () => {
   it('makes full width opt-in via btn-full or form footer scopes', () => {
@@ -40,5 +42,12 @@ describe('button CSS contract', () => {
 
   it('keeps past-start acknowledgement drawer footer buttons at least control-height', () => {
     expect(css).toMatch(/\.past-start-acknowledgement-form\s+\.review-buttons\s+button[^,{]*[,{][^}]*min-height:\s*var\(--control-height\)/s);
+  });
+
+  it('stacks F41 meeting-result and F42 sale-delivery-attempt form actions in DOM order on mobile', () => {
+    expect(meetingDetailsCss).toMatch(/@media\s*\(\s*max-width:\s*720px\s*\)[\s\S]*\.meeting-result-form\s+\.form-actions\s*\{[^}]*flex-direction:\s*column;/s);
+    expect(meetingDetailsCss).not.toMatch(/flex-direction:\s*column-reverse/);
+    expect(saleDeliveryAttemptCss).toMatch(/@media\s*\(\s*max-width:\s*720px\s*\),\s*\(\s*max-width:\s*30rem\s*\)[\s\S]*\.sale-delivery-attempt-form\s+\.form-actions\s*\{[^}]*flex-direction:\s*column;/s);
+    expect(saleDeliveryAttemptCss).not.toMatch(/flex-direction:\s*column-reverse/);
   });
 });

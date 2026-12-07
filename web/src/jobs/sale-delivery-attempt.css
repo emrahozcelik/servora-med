@@ -65,9 +65,9 @@
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
-@media (max-width: 30rem) {
+@media (max-width: 720px), (max-width: 30rem) {
   .sale-delivery-attempt-form .form-actions {
-    flex-direction: column-reverse;
+    flex-direction: column;
   }
   .sale-delivery-attempt-form .form-actions button {
     width: 100%;
