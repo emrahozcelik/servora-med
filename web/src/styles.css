@@ -4851,7 +4851,7 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .product-row { grid-template-columns: 1fr; gap: 0.9rem; padding-block: 1.1rem; }
   .product-form-pair { grid-template-columns: 1fr; }
   .product-detail .product-detail-facts { grid-template-columns: 1fr; }
-  .product-dialog-actions { align-items: stretch; flex-direction: column-reverse; }
+  .product-dialog-actions { align-items: stretch; flex-direction: column; }
   .product-dialog-actions button { width: 100%; }
   .product-select-search-controls { grid-template-columns: 1fr; }
   .product-select-selected-list li.product-select-with-quantity { grid-template-columns: minmax(0, 5rem) minmax(0, 1fr) auto; gap: 0.5rem; }
