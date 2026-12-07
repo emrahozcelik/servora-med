@@ -36,19 +36,27 @@ async function submit(){await act(async()=>{host.querySelector('form')!.dispatch
 
 describe('SaleCreate',()=>{
  it('uses the compact wheel trigger and commits without adding a form name',async()=>{
-  resizeTo(390);
-  await render();
-  const trigger=host.querySelector<HTMLButtonElement>('#sale-sold-at')!;
-  expect(trigger.tagName).toBe('BUTTON');
-  expect(trigger.hasAttribute('name')).toBe(false);
-  const before=trigger.textContent;
-  await act(async()=>trigger.click());
-  const hour=document.querySelector<HTMLElement>('[role="spinbutton"][aria-label="Saat"]')!;
-  await act(async()=>{hour.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}));});
-  const ok=[...document.querySelectorAll<HTMLButtonElement>('.wheel-sheet-actions button')].find((b)=>b.textContent==='Tamam')!;
-  await act(async()=>ok.click());
-  expect(trigger.textContent).not.toBe(before);
-  expect(document.body.style.overflow).toBe('');
+  // Pin the device clock: from 23:00 the default sold time sits on hour 23,
+  // where ArrowUp is a boundary no-op and the label could not change.
+  vi.useFakeTimers({toFake:['Date']});
+  vi.setSystemTime(new Date(2026,6,15,10,2,30));
+  try {
+   resizeTo(390);
+   await render();
+   const trigger=host.querySelector<HTMLButtonElement>('#sale-sold-at')!;
+   expect(trigger.tagName).toBe('BUTTON');
+   expect(trigger.hasAttribute('name')).toBe(false);
+   expect(trigger.textContent).toBe('Çar 15 Tem · 10:02');
+   await act(async()=>trigger.click());
+   const hour=document.querySelector<HTMLElement>('[role="spinbutton"][aria-label="Saat"]')!;
+   await act(async()=>{hour.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}));});
+   const ok=[...document.querySelectorAll<HTMLButtonElement>('.wheel-sheet-actions button')].find((b)=>b.textContent==='Tamam')!;
+   await act(async()=>ok.click());
+   expect(trigger.textContent).toBe('Çar 15 Tem · 11:02');
+   expect(document.body.style.overflow).toBe('');
+  } finally {
+   vi.useRealTimers();
+  }
  });
  it('loads a deep link through server context and shows immutable identity and distinct contacts',async()=>{
   await render();expect(api.getSaleCreateContext).toHaveBeenCalledWith('visit');

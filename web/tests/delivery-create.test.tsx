@@ -18,6 +18,10 @@ const user: CurrentUser = {
 
 describe('Product Delivery creation', () => {
   it('uses the compact wheel trigger and commits the planned delivery time', async () => {
+    // Pin the device clock: late in the day the +1h default lands on hour 23,
+    // where ArrowUp is a boundary no-op and the label could not change.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 6, 15, 10, 2, 30));
     stubMatchMedia({ narrow: true });
     Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 390 });
     window.dispatchEvent(new Event('resize'));
@@ -25,8 +29,6 @@ describe('Product Delivery creation', () => {
     document.body.append(container);
     const root = createRoot(container);
     try {
-      vi.useFakeTimers({ toFake: ['Date'] });
-      vi.setSystemTime(new Date(2026, 11, 4, 10));
       await act(async () => root.render(
         <MemoryRouter><DeliveryCreateView user={user} onCancel={() => {}} onCreated={() => {}} /></MemoryRouter>,
       ));
@@ -34,6 +36,7 @@ describe('Product Delivery creation', () => {
       expect(trigger.tagName).toBe('BUTTON');
       expect(trigger.hasAttribute('name')).toBe(false);
       const before = trigger.textContent;
+      expect(before).toBe('Çar 15 Tem · 11:30');
       await act(async () => trigger.click());
       const hour = document.querySelector<HTMLElement>('[role="spinbutton"][aria-label="Saat"]')!;
       await act(async () => {
@@ -42,7 +45,7 @@ describe('Product Delivery creation', () => {
       const ok = [...document.querySelectorAll<HTMLButtonElement>('.wheel-sheet-actions button')]
         .find((button) => button.textContent === 'Tamam')!;
       await act(async () => ok.click());
-      expect(trigger.textContent).not.toBe(before);
+      expect(trigger.textContent).toBe('Çar 15 Tem · 12:30');
       expect(document.body.style.overflow).toBe('');
     } finally {
       vi.useRealTimers();

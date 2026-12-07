@@ -48,22 +48,32 @@ describe('Staff directory status filter', () => {
     await act(async () => root.unmount());
     container.remove();
   });
-  const tab = (label: string) => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find((el) => el.textContent === label)!;
+  const filter = (label: string) => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Personel durumu"] button')).find((el) => el.textContent === label)!;
   const names = () => Array.from(container.querySelectorAll('.people-title-link')).map((el) => el.textContent);
   const mount = (role: CurrentUser['role'], initialStaffUserId?: string) =>
     act(async () => root.render(<MemoryRouter><StaffProfilesScreen user={viewer(role)} initialStaffUserId={initialStaffUserId} /></MemoryRouter>));
 
+  it('exposes the directory status as a named group of pressed buttons', async () => {
+    await mount('ADMIN');
+    const group = container.querySelector('[role="group"][aria-label="Personel durumu"]');
+    expect(group).not.toBeNull();
+    expect(group?.querySelector('[role="tab"], [role="tablist"]')).toBeNull();
+    const buttons = Array.from(group!.querySelectorAll('button[type="button"]'));
+    expect(buttons.map((button) => button.textContent)).toEqual(['Aktif', 'Pasif', 'Tümü']);
+    expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+  });
+
   it('lets Admin choose Aktif, Pasif or Tümü and passes the status to listStaff', async () => {
     await mount('ADMIN');
     expect(api.listStaff).toHaveBeenLastCalledWith('active');
-    expect(tab('Aktif').getAttribute('aria-selected')).toBe('true');
+    expect(filter('Aktif').getAttribute('aria-pressed')).toBe('true');
     expect(names()).toEqual(['Ayşe Aktif']);
-    await act(async () => tab('Pasif').click());
+    await act(async () => filter('Pasif').click());
     expect(api.listStaff).toHaveBeenLastCalledWith('inactive');
     expect(names()).toEqual(['Bora Ayrılan']);
     expect(container.textContent).toContain('· Pasif');
-    expect(tab('Pasif').getAttribute('aria-selected')).toBe('true');
-    await act(async () => tab('Tümü').click());
+    expect(filter('Pasif').getAttribute('aria-pressed')).toBe('true');
+    await act(async () => filter('Tümü').click());
     expect(api.listStaff).toHaveBeenLastCalledWith('all');
     expect(names()).toEqual(['Ayşe Aktif', 'Bora Ayrılan']);
   });
@@ -72,13 +82,13 @@ describe('Staff directory status filter', () => {
     api.listStaff.mockResolvedValue([]);
     await mount('ADMIN');
     expect(container.textContent).toContain('Aktif personel profili yok.');
-    await act(async () => tab('Pasif').click());
+    await act(async () => filter('Pasif').click());
     expect(container.textContent).toContain('Pasif personel profili yok.');
   });
 
   it('shows no filter to Manager and keeps requesting active staff', async () => {
     await mount('MANAGER');
-    expect(container.querySelector('[role="tablist"]')).toBeNull();
+    expect(container.querySelector('[role="group"][aria-label="Personel durumu"]')).toBeNull();
     expect(api.listStaff).toHaveBeenCalledTimes(1);
     expect(api.listStaff).toHaveBeenCalledWith('active');
   });
@@ -88,7 +98,7 @@ describe('Staff directory status filter', () => {
     await mount('ADMIN', 'staff-2');
     expect(api.getStaffProfile).toHaveBeenCalledWith('staff-2');
     expect(container.textContent).toContain('Bora Ayrılan');
-    expect(container.querySelector('[role="tablist"][aria-label="Personel durumu"]')).toBeNull();
+    expect(container.querySelector('[role="group"][aria-label="Personel durumu"]')).toBeNull();
   });
 
   it('shows six staff per page and resets the page after a status switch', async () => {
@@ -100,23 +110,23 @@ describe('Staff directory status filter', () => {
     // Ant 6.7 moved activation to the nested full-size button.
     await act(async () => container.querySelector<HTMLElement>('[class*="pagination-next"] button')!.click());
     expect(names()).toHaveLength(2);
-    await act(async () => tab('Pasif').click());
+    await act(async () => filter('Pasif').click());
     expect(names()).toEqual(['Bora Ayrılan']);
     expect(container.querySelector('.servora-list-pagination')).toBeNull();
-    await act(async () => tab('Aktif').click());
+    await act(async () => filter('Aktif').click());
     expect(names()[0]).toBe('Personel 0');
     expect(names()).toHaveLength(6);
   });
 
-  it('keeps the tabs visible while hiding previous-filter rows until the new response arrives', async () => {
+  it('keeps the filters visible while hiding previous-filter rows until the new response arrives', async () => {
     let deliver!: (items: StaffProfile[]) => void;
     api.listStaff.mockImplementation((status: string) =>
       status === 'inactive' ? new Promise<StaffProfile[]>((resolve) => { deliver = resolve; }) : Promise.resolve([activeStaff]));
     await mount('ADMIN');
-    const activeTab = tab('Aktif');
-    activeTab.focus();
-    await act(async () => tab('Pasif').click());
-    expect(tab('Pasif').getAttribute('aria-selected')).toBe('true');
+    const activeFilter = filter('Aktif');
+    activeFilter.focus();
+    await act(async () => filter('Pasif').click());
+    expect(filter('Pasif').getAttribute('aria-pressed')).toBe('true');
     expect(names()).toEqual([]);
     expect(container.textContent).toContain('Seçilen personel listesi yükleniyor');
     expect(container.querySelector('.servora-list-pagination')).toBeNull();

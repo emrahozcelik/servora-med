@@ -276,16 +276,19 @@ describe('SALE-002 S3 approval delivery section', () => {
   }
 
   it('renders and commits the compact wheel trigger for the delivery time', async () => {
+    // Pin the device clock: late in the day the tomorrow +1h default lands on
+    // hour 23, where ArrowUp is a boundary no-op and the label could not change.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 6, 15, 10, 2, 30));
     stubMatchMedia({ narrow: true });
     resizeTo(390);
-    vi.useFakeTimers({ toFake: ['Date'] });
     try {
-      vi.setSystemTime(new Date(2026, 11, 4, 10));
       await openVisitApproval(pairScenario());
       const trigger = section().querySelector<HTMLButtonElement>('.wheel-field-trigger')!;
       expect(trigger.tagName).toBe('BUTTON');
       expect(trigger.hasAttribute('name')).toBe(false);
       const before = trigger.textContent;
+      expect(before).toBe('Per 16 Tem · 11:30');
       await act(async () => trigger.click());
       const hour = document.querySelector<HTMLElement>('[role="spinbutton"][aria-label="Saat"]')!;
       await act(async () => {
@@ -294,7 +297,7 @@ describe('SALE-002 S3 approval delivery section', () => {
       const ok = [...document.querySelectorAll<HTMLButtonElement>('.wheel-sheet-actions button')]
         .find((button) => button.textContent === 'Tamam')!;
       await act(async () => ok.click());
-      expect(trigger.textContent).not.toBe(before);
+      expect(trigger.textContent).toBe('Per 16 Tem · 12:30');
     } finally {
       vi.useRealTimers();
       stubMatchMedia();

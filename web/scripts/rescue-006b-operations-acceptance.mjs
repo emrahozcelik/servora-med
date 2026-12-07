@@ -218,6 +218,20 @@ async function screenshot(page, name, surface, setting) {
       }),
       strips: [...root.querySelectorAll('.horizontal-control-scroll')].filter(strip => strip.getClientRects().length).map(strip => {
         const bounds = strip.getBoundingClientRect();
+        const inspectCue = side => {
+          const cue = strip.parentElement?.querySelector(`[data-overflow-cue="${side}"]`);
+          if (!cue) return { present: false, hidden: true, visible: false, width: 0, height: 0, inViewport: false };
+          const box = cue.getBoundingClientRect();
+          const style = getComputedStyle(cue);
+          return {
+            present: true,
+            hidden: cue.hidden,
+            visible: !cue.hidden && style.display !== 'none' && style.visibility !== 'hidden' && cue.getClientRects().length > 0,
+            width: box.width,
+            height: box.height,
+            inViewport: box.left >= 0 && box.right <= innerWidth + 1,
+          };
+        };
         const children = [...strip.children].map(node => {
           const box = node.getBoundingClientRect();
           return { ...dimensions(node), top: box.top, bottom: box.bottom, left: box.left, right: box.right,
@@ -225,8 +239,10 @@ async function screenshot(page, name, surface, setting) {
         });
         return { role: strip.getAttribute('role'), clientWidth: strip.clientWidth, scrollWidth: strip.scrollWidth,
           left: bounds.left, right: bounds.right, top: bounds.top,
+          startOverflowHint: strip.parentElement.dataset.overflowStart === 'true',
           overflowHint: strip.parentElement.dataset.overflowEnd === 'true',
-          hintVisible: getComputedStyle(strip.parentElement, '::before').content !== 'none',
+          startCue: inspectCue('start'),
+          endCue: inspectCue('end'),
           children };
       }),
       controls: [...root.querySelectorAll('button:not([disabled]), select, a[href]')]
@@ -259,7 +275,19 @@ async function screenshot(page, name, surface, setting) {
       assert.ok(selected && selected.left >= strip.left - 1 && selected.right <= strip.right + 1,
         `${name}: selected control clipped`);
       assert.equal(strip.overflowHint, strip.scrollWidth > strip.clientWidth + 2, `${name}: initial overflow hint`);
-      assert.equal(strip.hintVisible, strip.overflowHint, `${name}: visual overflow hint`);
+      assert.equal(strip.endCue.present, true, `${name}: missing end overflow cue`);
+      assert.equal(strip.startCue.present, true, `${name}: missing start overflow cue`);
+      if (strip.overflowHint) {
+        assert.equal(strip.endCue.hidden, false, `${name}: end overflow cue should not be hidden`);
+        assert.equal(strip.endCue.visible, true, `${name}: end overflow cue should be visible`);
+        assert.ok(strip.endCue.width > 0 && strip.endCue.height > 0, `${name}: end overflow cue has zero size`);
+        assert.equal(strip.endCue.inViewport, true, `${name}: end overflow cue is outside the viewport`);
+      } else {
+        assert.equal(strip.endCue.hidden, true, `${name}: end overflow cue should be hidden`);
+        assert.equal(strip.endCue.visible, false, `${name}: end overflow cue should not be visible`);
+      }
+      assert.equal(strip.startOverflowHint, false, `${name}: initial start overflow hint`);
+      assert.equal(strip.startCue.hidden, true, `${name}: initial start overflow cue should be hidden`);
       if (setting.name === 'desktop') assert.equal(strip.overflowHint, false);
     }
   }
@@ -354,12 +382,46 @@ async function exerciseStrips(run, setting) {
   await filters.scrollIntoViewIfNeeded();
   const client = await context.newCDPSession(page);
   const shell = filters.locator('..');
-  const overflowGeometry = () => filters.evaluate(node => ({
-    scrollLeft: node.scrollLeft, remaining: node.scrollWidth - node.clientWidth - node.scrollLeft,
-    indicator: node.parentElement.dataset.overflowEnd,
-  }));
+  const overflowGeometry = (strip = filters) => strip.evaluate(node => {
+    const inspectCue = side => {
+      const cue = node.parentElement?.querySelector(`[data-overflow-cue="${side}"]`);
+      if (!cue) return { present: false, hidden: true, visible: false, width: 0, height: 0, inViewport: false };
+      const box = cue.getBoundingClientRect();
+      const style = getComputedStyle(cue);
+      return {
+        present: true,
+        hidden: cue.hidden,
+        visible: !cue.hidden && style.display !== 'none' && style.visibility !== 'hidden' && cue.getClientRects().length > 0,
+        width: box.width,
+        height: box.height,
+        inViewport: box.left >= 0 && box.right <= innerWidth + 1 && box.top >= 0 && box.bottom <= innerHeight + 1,
+      };
+    };
+    return {
+      scrollLeft: node.scrollLeft, remaining: node.scrollWidth - node.clientWidth - node.scrollLeft,
+      startIndicator: node.parentElement.dataset.overflowStart,
+      indicator: node.parentElement.dataset.overflowEnd,
+      startCue: inspectCue('start'),
+      endCue: inspectCue('end'),
+    };
+  });
+  const assertCueState = (cue, expectedVisible, label) => {
+    assert.equal(cue.present, true, `${label}: missing cue element`);
+    if (expectedVisible) {
+      assert.equal(cue.hidden, false, `${label}: cue should not be hidden`);
+      assert.equal(cue.visible, true, `${label}: cue should be visible`);
+      assert.ok(cue.width > 0 && cue.height > 0, `${label}: cue should have non-zero size`);
+      assert.equal(cue.inViewport, true, `${label}: cue should be inside the viewport`);
+    } else {
+      assert.equal(cue.hidden, true, `${label}: cue should be hidden`);
+      assert.equal(cue.visible, false, `${label}: cue should not be visible`);
+    }
+  };
   const start = await overflowGeometry();
   assert.equal(start.indicator, 'true');
+  assert.equal(start.startIndicator, 'false');
+  assertCueState(start.endCue, true, 'filters start endCue');
+  assertCueState(start.startCue, false, 'filters start startCue');
   async function swipe(strip, distance) {
     const bounds = await strip.boundingBox();
     assert.ok(bounds);
@@ -373,6 +435,9 @@ async function exerciseStrips(run, setting) {
   const end = await overflowGeometry();
   assert.ok(end.scrollLeft > start.scrollLeft && end.remaining <= 2);
   assert.equal(await shell.getAttribute('data-overflow-end'), 'false');
+  assert.equal(end.startIndicator, 'true');
+  assertCueState(end.endCue, false, 'filters end endCue');
+  assertCueState(end.startCue, true, 'filters end startCue');
   await page.screenshot({ path: resolve(evidence, 'center-filter-touch-end.png'), animations: 'disabled' });
   await chip.last().tap();
   await readyCenter(page);
@@ -386,9 +451,15 @@ async function exerciseStrips(run, setting) {
   await page.waitForFunction(() => document.querySelector('.intervention-filters').parentElement.dataset.overflowEnd === 'true');
   const returned = await overflowGeometry();
   assert.ok(returned.scrollLeft < end.scrollLeft);
+  assertCueState(returned.endCue, true, 'filters returned endCue');
+  assertCueState(returned.startCue, returned.startIndicator === 'true', 'filters returned startCue');
   await tabs.scrollIntoViewIfNeeded();
   await swipe(tabs, -450);
   await page.waitForFunction(() => document.querySelector('.servora-settings-tabs--wrap').parentElement.dataset.overflowEnd === 'false');
+  const tabsEnd = await overflowGeometry(tabs);
+  assert.equal(tabsEnd.startIndicator, 'true');
+  assertCueState(tabsEnd.endCue, false, 'tabs end endCue');
+  assertCueState(tabsEnd.startCue, true, 'tabs end startCue');
   await tab.last().tap();
   await page.locator('[data-intervention-phase="history"][data-intervention-state="empty"]').waitFor();
   await ensureVisible(tabs, history);
