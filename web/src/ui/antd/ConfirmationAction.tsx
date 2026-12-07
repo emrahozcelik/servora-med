@@ -125,7 +125,7 @@ export function ConfirmationAction({
         <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
           {pending ? pendingLabel : ''}
         </p>
-        <div className="product-dialog-actions review-buttons">
+        <div className="product-dialog-actions review-buttons review-buttons--dom-order">
           <button
             ref={cancelRef}
             className="secondary-button"

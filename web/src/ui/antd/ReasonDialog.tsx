@@ -259,7 +259,7 @@ export function ReasonDialog({
           {shownError && (
             <p id={errorId} className="field-error" role="alert">{shownError}</p>
           )}
-          <div className="review-buttons product-dialog-actions">
+          <div className="review-buttons product-dialog-actions review-buttons--dom-order">
             <button
               ref={cancelRef}
               className="secondary-button"
