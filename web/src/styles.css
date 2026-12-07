@@ -4110,7 +4110,8 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .change-request-guidance .review-buttons button,
 .change-request-form .review-buttons button,
 .assignment-transfer-form .review-buttons button,
-.change-request-closures .review-buttons button {
+.change-request-closures .review-buttons button,
+.past-start-acknowledgement-form .review-buttons button {
   min-height: var(--control-height);
 }
 .change-request-form,
