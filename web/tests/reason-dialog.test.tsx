@@ -82,6 +82,11 @@ describe('ReasonDialog', () => {
     await renderReason();
     expect(host.querySelector('[role="dialog"]')).not.toBeNull();
     expect(host.textContent).toContain('Düzeltme nedeni');
+    const actions = host.querySelector('.product-dialog-actions');
+    expect(actions?.classList.contains('review-buttons--dom-order')).toBe(true);
+    const buttons = Array.from(host.querySelectorAll('.product-dialog-actions > button'));
+    expect(buttons.map((button) => button.textContent?.trim())).toEqual(['Vazgeç', 'Gönder']);
+    expect(buttons[1]?.classList.contains('primary-button')).toBe(true);
     const cancel = Array.from(host.querySelectorAll('button'))
       .find((b) => b.textContent === 'Vazgeç');
     expect(document.activeElement).toBe(cancel);
@@ -380,6 +385,36 @@ describe('ReasonDialog', () => {
     const textarea = host.querySelector('textarea')!;
     await act(async () => { typeInTextarea(textarea, 'Yeni not'); });
     expect(onReasonChange).toHaveBeenCalledWith('Yeni not');
+  });
+
+  it('keeps destructive ReasonDialog in DOM order with destructive variant and cancel focus', async () => {
+    await act(async () => {
+      root.render(
+        <ServoraAntProvider>
+          <ReasonDialog
+            open
+            title="İşi iptal et"
+            description="Bu işlem geri alınamaz."
+            reasonLabel="İptal nedeni"
+            confirmLabel="İşi iptal et"
+            maxLength={2000}
+            required
+            pending={false}
+            destructive
+            onConfirm={() => {}}
+            onCancel={() => {}}
+            returnFocusRef={{ current: trigger }}
+          />
+        </ServoraAntProvider>,
+      );
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+    const actions = host.querySelector('.product-dialog-actions');
+    expect(actions?.classList.contains('review-buttons--dom-order')).toBe(true);
+    const buttons = Array.from(host.querySelectorAll('.product-dialog-actions > button'));
+    expect(buttons.map((button) => button.textContent?.trim())).toEqual(['Vazgeç', 'İşi iptal et']);
+    expect(buttons[1]?.classList.contains('destructive-button')).toBe(true);
+    expect(document.activeElement).toBe(buttons[0]);
   });
 });
 
