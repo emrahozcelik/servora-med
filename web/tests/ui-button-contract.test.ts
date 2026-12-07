@@ -15,6 +15,11 @@ describe('button CSS contract', () => {
     expect(css).not.toMatch(/\.delivery-form .form-actions .primary-button/);
   });
 
+  it('stacks shared confirmation actions in DOM order on mobile', () => {
+    expect(css).toMatch(/\.product-dialog-actions\s*\{[^}]*flex-direction:\s*column;/);
+    expect(css).not.toMatch(/\.product-dialog-actions\s*\{[^}]*flex-direction:\s*column-reverse/);
+  });
+
   it('maps compact-button to small size without forcing full width', () => {
     expect(css).toMatch(/\.btn-sm,\s*\.compact-button\s*\{[^}]*width:\s*auto/s);
   });
