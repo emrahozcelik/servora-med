@@ -3685,6 +3685,9 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .review-buttons .destructive-button {
   order: 2;
 }
+.review-buttons.review-buttons--dom-order > button {
+  order: 0;
+}
 .review-buttons-separator {
   /* A full-row rule: destructive commands always start their own row, so the
      divider never becomes a stray vertical stub when the buttons wrap. */
@@ -4492,8 +4495,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .job-summaries li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.4rem 1rem; align-items: baseline; padding: 0.8rem 0.2rem; border-bottom: 1px solid var(--rule); }
 .job-summaries li span, .job-summaries li time { color: var(--muted); font-size: 0.78rem; }
 .job-summaries li time { grid-column: 1 / -1; }
-.history-tabs { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
-.history-tabs .is-active { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+.people-filters { margin-top: 1rem; }
 .job-history-list { margin: 1rem 0 0; padding: 0; border-top: 1px solid var(--rule); list-style: none; }
 .job-history-row { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 0.85rem 0.2rem; border-bottom: 1px solid var(--rule); }
 .job-history-row > div { min-width: 0; }
@@ -5187,6 +5189,8 @@ a + .follow-up-badge { margin-left: 0.5rem; }
 .content-search { margin-bottom: 1rem; }
 .content-search input:hover { border-color: var(--border-control-hover); }
 .content-search input:focus-visible { border-color: var(--accent); }
+
+.documentation-category-filters { margin-bottom: 1.25rem; }
 
 .content-categories {
   display: flex;

@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const messagingCss = readFileSync(resolve(__dirname, '../src/messaging/messaging.css'), 'utf8');
+const filterCss = readFileSync(resolve(__dirname, '../src/ui/pressed-filter-strip.css'), 'utf8');
 const stylesCss = readFileSync(resolve(__dirname, '../src/styles.css'), 'utf8');
 
 describe('messaging desktop workspace layout contract (M1)', () => {
@@ -105,9 +106,8 @@ describe('messaging desktop workspace layout contract (M1)', () => {
   });
 
   it('keeps the Aktif/Arşiv selector at the 44px control target (F-08)', () => {
-    expect(messagingCss).toMatch(
-      /\.conversation-view-tab\s*\{[^}]*min-height:\s*var\(--control-height\)/s,
-    );
+    expect(filterCss).toMatch(/\.pressed-filter-strip > button\s*\{[^}]*min-block-size:\s*var\(--control-height\)/s);
+    expect(filterCss).toMatch(/\.pressed-filter-strip > button\s*\{[^}]*min-inline-size:\s*var\(--control-height\)/s);
     expect(messagingCss).not.toMatch(/min-height:\s*36px/);
   });
 });
