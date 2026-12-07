@@ -72,8 +72,73 @@ R5 research can proceed alongside #596 and R3-A. Consuming qualified BR5 decisio
 | Healthy cached reply, replay, unexpected provider or old schema, redirect, 503, 401/403, TLS failure, timeout | Fail closed, independent transport and backup incident tracking. |
 | Backup fails while monitor executes | Liveness continues; backup incident remains open. |
 | Host power/network failure; app only down; monitor process stops; disk full; receiver/notification unavailable | Distinct visibility/delivery categories; external signal loss detected even without production host; no assumed cause. |
-| Lost/duplicate/out-of-order delivery, receiver restart, credential expiry/revocation, no egress | Authenticated bounded freshness, deduplication and no stale positive recovery. |
+| Lost/duplicate/out-of-order delivery, receiver restart with retained state, credential expiry/revocation, no egress | Preserve incident state and last accepted order. Validate message freshness and deduplicate delivery. A stale or replayed decision cannot close an incident. |
+| Receiver state loss, authenticated new epoch, old healthy replay, then a fresh qualified result | Preserve a known open incident or report unknown when state cannot be recovered. The new epoch, replay, heartbeat and credential renewal leave this outcome intact. Only a fresh qualified result matching the same backup incident and expected provider can close it. |
 | Approved maintenance and expiry, unexpected disablement, legacy/host/br5-r2 transition, mixed versions, rollback | No silent fallback or second authority; explicit scope and audit, fail closed on incompatible provider. |
 | Independent disposable external receiver and real notification delivery | Separately approved future acceptance only; fake webhooks insufficient. |
 
 Deliver a source-linked research report, decision matrix, protocol and threat model, test matrix and proposed rollout/rollback gates for independent review. Actual scripts, config, workflow, live probes, vendor resources, credentials and production changes are out of scope.
+
+## Receiver and changeover design
+
+The local monitor owns evaluation completion and host-local observations. An
+independent receiver owns deadlines based on its observed arrivals. A public
+off-host availability probe may corroborate reachability in a separate incident.
+It cannot observe a completed local backup evaluation when the application
+remains reachable. Compare receiver power, network and notification dependencies
+before selecting any provider. Independent delivery remains a later gate.
+
+### Signal and incident contract
+
+Use a versioned envelope with a scoped sender and stream identity, event ID
+and bounded order/freshness evidence. Carry only allowlisted types and
+reason codes. The completion stream reports whether a monitor evaluation
+finished. The backup stream carries the validated backend provider and its
+healthy, stale, failed, unavailable or disabled decision. Each stream
+has its own expiry, incident history and recovery. A duplicate may
+acknowledge delivery without extending freshness. A receiver restart restores
+the last accepted order and open incident state from durable records. If state
+is lost, preserve any independently known open backup incident and otherwise
+report the backup incident outcome as unknown. An authenticated new stream
+epoch can reestablish transport ordering. Incident recovery still requires a
+fresh, qualified backup result from the expected provider that matches the same
+incident scope and satisfies the backend's recovery contract. Old healthy
+replays, reordered results, heartbeats, liveness and credential renewal cannot
+close that incident. Delivery gaps open a visibility incident with the root
+cause unspecified.
+
+Protect outbound transport with TLS and a dedicated authenticated sender,
+per-sender scope and revocation. Keep allocation of event IDs, duplicate
+handling and recovery deterministic across retries. Compare self-operated
+and managed dead-man receivers on loss detection, credential rotation, receipt
+auditability, notification isolation and recovery without the production host.
+Select cadence, grace and retry limits after measuring expected evaluation
+and network latency. Record the selected incident owner and tested route.
+
+### Rollout and rollback gates
+
+1. Keep the verified-runs backup-age check and existing alert destinations.
+   A separately approved shadow receiver can observe the two streams without
+   clearing or replacing current operator incidents.
+2. Before switching backup verdict authority, require R3-C acceptance and
+   separate R5 switch approval, applicable R4 qualification and real delivery
+   acceptance on an independent disposable receiver. Compare expiry, duplicate
+   recovery and scheduled failure semantics with shadow receipts. A receiver or
+   notification outage keeps the switch on HOLD.
+3. Pin the prior monitor, configuration and expected provider together. Rollback
+   to verified-runs must restore its backup-age threshold before it resumes
+   evaluation. Keep pending incidents until the restored provider supplies a
+   fresh valid result for the same incident.
+
+Add an acceptance fixture with fresh worker and scheduler heartbeats, a
+verified backup beyond the legacy age threshold, and a legacy adapter result
+of `ok`. Before switch and after rollback, the old backup must remain
+unhealthy. Test rollback with an incompatible schema, late healthy receipts
+and unexpected disablement. For restart, establish a backup incident and
+exercise retained state and complete state loss independently. After loss,
+accept a new authenticated epoch, replay the previous healthy event, restore
+liveness and rotate the credential. Check that the backup incident stays open
+or unknown at every step. Reject an otherwise valid result for a different
+provider or incident. Then deliver a fresh qualified result for the original
+incident and verify one recovery transition, including duplicate delivery.
+No live service or resource is set up by this design.
