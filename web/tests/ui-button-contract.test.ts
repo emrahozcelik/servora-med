@@ -50,4 +50,13 @@ describe('button CSS contract', () => {
     expect(saleDeliveryAttemptCss).toMatch(/@media\s*\(\s*max-width:\s*720px\s*\),\s*\(\s*max-width:\s*30rem\s*\)[\s\S]*\.sale-delivery-attempt-form\s+\.form-actions\s*\{[^}]*flex-direction:\s*column;/s);
     expect(saleDeliveryAttemptCss).not.toMatch(/flex-direction:\s*column-reverse/);
   });
+
+  it('stacks F31 weekly-report-removal preview actions in DOM order on mobile', () => {
+    expect(css).toMatch(/@media\s*\(\s*max-width:\s*720px\s*\)[\s\S]*\.weekly-report-removal\s+\.form-actions\s*\{\s*flex-direction:\s*column;\s*\}/s);
+  });
+
+  it('keeps F31 mobile weekly-report-removal controls clear of the fixed bottom nav', () => {
+    expect(css).toMatch(/html:has\(\.authenticated-shell--mobile\s+\.weekly-report-removal\)\s*\{[^}]*scroll-padding-bottom:\s*calc\([^)]*env\(safe-area-inset-bottom/s);
+    expect(css).toMatch(/\.authenticated-shell--mobile\s+\.weekly-report-removal\s+:is\(textarea,\s*button,\s*a\)[^}]*scroll-margin-bottom:\s*calc\([^)]*env\(safe-area-inset-bottom/s);
+  });
 });

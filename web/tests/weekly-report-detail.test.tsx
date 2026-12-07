@@ -324,6 +324,25 @@ describe('WeeklyReportDetail', () => {
     expect(summaryField()).toBeNull();
   });
 
+  it('orders F31 preview actions Cancel before primary Continue while keeping final confirmation destructive', async () => {
+    await openRemoval();
+    const previewButtons = Array.from(
+      host.querySelectorAll<HTMLButtonElement>('[data-weekly-report-removal] .form-actions button'),
+    );
+    expect(previewButtons.map((b) => b.textContent?.trim())).toEqual(['Vazgeç', 'Devam et']);
+    expect(previewButtons[0]?.className).toContain('secondary-button');
+    expect(previewButtons[1]?.className).toContain('primary-button');
+    expect(previewButtons[1]?.className).not.toContain('destructive-button');
+
+    type(removalReason(), 'Yanlış hafta.');
+    act(() => {
+      host.querySelector('[data-weekly-report-removal] form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await flush();
+    const confirmBtn = buttonByText('Raporu kaldır ve haftayı aç');
+    expect(confirmBtn.className).toContain('destructive-button');
+  });
+
   /**
    * Text of one labelled section only. Asserting on the whole `host.textContent`
    * is not enough for source work: a submission's rows are also echoed in the

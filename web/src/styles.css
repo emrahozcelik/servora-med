@@ -4840,6 +4840,8 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .record-form .form-actions { flex-direction: column; }
   /* T4B: inline contact-create form actions also use column for correct visual order. */
   .inline-record-form .form-actions { flex-direction: column; }
+  /* P-01 F31: weekly report removal preview actions stack in DOM order (Cancel before Continue). */
+  .weekly-report-removal .form-actions { flex-direction: column; }
   .form-actions button { width: 100%; }
   .customer-detail { margin-top: 1rem; }
   .record-facts, .job-summary-grid { grid-template-columns: 1fr; }
@@ -7121,6 +7123,19 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
   /* A compact button in a stacked mobile form footer keeps the 44px target
      (UI-003 OVR-5b review); desktop compact sizing is unchanged. */
   .review-buttons .compact-button { min-height: var(--control-height); }
+}
+
+/* P-01 F31: keep mobile weekly-report removal controls clear of the fixed
+   .mobile-bottom-nav and sticky .mobile-top-bar during Tab/Shift+Tab focus
+   scrolling (including 200% text resize where .mobile-bottom-nav wraps). */
+html:has(.authenticated-shell--mobile .weekly-report-removal) {
+  scroll-padding-top: calc(4.5rem + env(safe-area-inset-top, 0px));
+  scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+}
+.authenticated-shell--mobile .weekly-report-removal :is(textarea, button, a),
+.authenticated-shell--mobile .weekly-report-removal .form-actions {
+  scroll-margin-top: calc(4.5rem + env(safe-area-inset-top, 0px));
+  scroll-margin-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
 }
 
 @media (max-width: 63.9375rem) {
