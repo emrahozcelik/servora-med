@@ -417,7 +417,7 @@ describe.skipIf(!databaseUrl)('Admin Weekly Report removal (PostgreSQL)', () => 
       });
     }, 20_000);
 
-    it('waits for a conflicting users lock on the report owner before touching the report', async () => {
+    it('waits for a conflicting users lock on the report owner before touching the report', { timeout: 5_000 }, async () => {
       const { pool, applicationName, service, admin, staff } = fixture;
       const original = await service.createWeeklyReport(staff,
         parseWeeklyReportCreateInput({ clientActionId: randomUUID(),periodStart }));
@@ -460,9 +460,7 @@ describe.skipIf(!databaseUrl)('Admin Weekly Report removal (PostgreSQL)', () => 
         await Promise.allSettled([removal]);
       }
     });
-    // The fixed 3 s "still blocked" window plus per-test schema migrations
-    // leaves too little of the default 5 s budget on a loaded runner.
-  }, 20000);
+  });
 
   /**
    * Real SUBMIT vs REMOVE race. Both sides follow the staff-user lock contract:
