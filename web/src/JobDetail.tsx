@@ -475,29 +475,37 @@ function DeliveryItemActualTimeForm({
           : 'Teslim zamanı kaydedilmedi'}
       </p>
       <div className="field-group">
-        <WheelDateTimeField
-          mode="datetime"
-          id={fieldId}
-          name="deliveredAt"
-          value={localValue}
-          onChange={(value) => {
-            setLocalValue(value);
-            setFieldError('');
-            setSubmitError('');
-          }}
-          required
-          disabled={pending}
-          invalid={Boolean(fieldError)}
-          aria-describedby={fieldError ? `${fieldId}-error` : undefined}
-          label="Gerçekleşen teslim zamanı"
-        />
+        <label htmlFor={fieldId}>Gerçekleşen teslim zamanı</label>
+        <div className="meeting-actual-at-row">
+          <WheelDateTimeField
+            mode="datetime"
+            id={fieldId}
+            name="deliveredAt"
+            value={localValue}
+            onChange={(value) => {
+              setLocalValue(value);
+              setFieldError('');
+              setSubmitError('');
+            }}
+            required
+            disabled={pending}
+            invalid={Boolean(fieldError)}
+            aria-describedby={fieldError ? `${fieldId}-error` : undefined}
+            ariaLabel="Gerçekleşen teslim zamanı"
+          />
+          <button
+            className="secondary-button compact-button"
+            type="button"
+            disabled={pending}
+            onClick={fillNow}
+          >
+            Şimdi
+          </button>
+        </div>
         {fieldError && <span id={`${fieldId}-error`} className="field-error">{fieldError}</span>}
       </div>
       {submitError && <p className="field-error" role="alert">{submitError}</p>}
       <div className="review-buttons inline-form-actions">
-        <button className="secondary-button" type="button" disabled={pending} onClick={fillNow}>
-          Şimdi
-        </button>
         <button className="secondary-button" type="submit" disabled={pending}>
           {pending ? 'Kaydediliyor…' : 'Gerçekleşen teslim zamanını kaydet'}
         </button>
