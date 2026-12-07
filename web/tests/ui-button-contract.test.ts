@@ -37,4 +37,8 @@ describe('button CSS contract', () => {
     expect(css).toMatch(/\.job-row-mobile-primary\s*\{[^}]*display:\s*none/s);
     expect(css).toMatch(/@media\s*\(\s*max-width:\s*56rem\s*\)[\s\S]*\.job-row-mobile-primary\s*\{[^}]*display:\s*block/s);
   });
+
+  it('keeps past-start acknowledgement drawer footer buttons at least control-height', () => {
+    expect(css).toMatch(/\.past-start-acknowledgement-form\s+\.review-buttons\s+button[^,{]*[,{][^}]*min-height:\s*var\(--control-height\)/s);
+  });
 });

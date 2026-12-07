@@ -151,7 +151,7 @@ export function PastStartAcknowledgementDrawer({
         </div>
         {formError && <p className="field-error" id="past-start-ack-error" role="alert">{formError}</p>}
         {error && <p className="field-error" role="alert">{error}</p>}
-        <div className="review-buttons">
+        <div className="review-buttons review-buttons--dom-order">
           {onShiftToFuture && (
             <button
               className="secondary-button"
