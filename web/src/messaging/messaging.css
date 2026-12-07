@@ -88,40 +88,6 @@
   flex: 0 0 auto;
 }
 
-.conversation-view-tabs {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.15rem;
-  padding: 0.15rem;
-  border: 1px solid var(--rule);
-  border-radius: 8px;
-  background: var(--paper);
-}
-
-.conversation-view-tab {
-  min-height: var(--control-height);
-  min-width: 2.75rem;
-  padding: 0.35rem 0.65rem;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 0.8rem;
-  cursor: pointer;
-}
-
-.conversation-view-tab:hover,
-.conversation-view-tab:focus-visible {
-  color: var(--ink);
-}
-
-.conversation-view-tab.selected {
-  background: var(--accent-soft);
-  color: var(--ink);
-  font-weight: 600;
-}
-
 .archive-error {
   margin: 0.65rem 1rem 0;
   padding: 0.55rem 0.7rem;

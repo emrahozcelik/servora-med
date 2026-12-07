@@ -603,6 +603,13 @@ describe('RESCUE-003/B ManagerRecoverySection & JobDetail UI integration', () =>
     expect(forms).toHaveLength(1);
     const form = forms[0]!;
     expect(form.querySelector('form')).toBeNull();
+
+    const footer = form.querySelector('.manager-recovery-footer');
+    expect(footer?.classList.contains('review-buttons--dom-order')).toBe(true);
+    const footerButtons = Array.from(form.querySelectorAll<HTMLButtonElement>('.manager-recovery-footer > button'));
+    expect(footerButtons.map((button) => button.type)).toEqual(['button', 'submit']);
+    expect(footerButtons[0]?.textContent?.trim()).toBe('Vazgeç');
+
     expect(form.querySelector('[data-recovery-decision="LINKED_JOB_CREATED"]')).toBeNull();
     const advisoryText = form.querySelector('[data-recovery-advisory-note="true"]')?.textContent ?? '';
     expect(advisoryText).not.toContain('tarayıcı saatine dayalı');

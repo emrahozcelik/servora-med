@@ -207,12 +207,23 @@ describe('settings pages', () => {
     expect(await render(<ProfileSettingsPage user={admin} />)).not.toContain('>Yönetici<');
   });
 
-  it('renders SettingsTabs in profile page', async () => {
+  it('renders named route navigation with aria-current in profile page', async () => {
     const html = await render(<ProfileSettingsPage user={user} />);
-    expect(html).toContain('servora-settings-tabs');
-    expect(html).toContain('/settings/profile');
-    expect(html).toContain('/settings/security');
-    expect(html).toContain('/settings/notifications');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const nav = doc.querySelector('nav[aria-label="Ayar bölümleri"]');
+    expect(nav).not.toBeNull();
+    expect(nav!.querySelector('[role="tab"]')).toBeNull();
+    expect(nav!.querySelector('[role="tablist"]')).toBeNull();
+    const links = Array.from(nav!.querySelectorAll('a'));
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/settings/profile',
+      '/settings/security',
+      '/settings/notifications',
+      '/settings/application',
+    ]);
+    expect(links.find((link) => link.getAttribute('aria-current') === 'page')?.getAttribute('href'))
+      .toBe('/settings/profile');
+    expect(html).not.toContain('servora-ant-tabs');
   });
 
   it('renders OperationalCard wrapper in profile page', async () => {
