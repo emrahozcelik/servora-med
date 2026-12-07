@@ -3112,7 +3112,7 @@ export function ManagerRecoveryDrawer({
             </div>
           </div>
 
-          <div className="manager-recovery-footer review-buttons">
+          <div className="manager-recovery-footer review-buttons review-buttons--dom-order">
             <button
               className="secondary-button"
               type="button"

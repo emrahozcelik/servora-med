@@ -23,6 +23,7 @@ import { jobCardStatusLabel } from '../jobs/job-labels';
 import { useRealtimeInvalidation } from '../realtime/RealtimeProvider';
 import { LoadConversations, LoadMessages, LoadRecipients } from './MessagingSkeleton';
 import { PageHeader } from '../ui/PageHeader';
+import { PressedFilterStrip } from '../ui/PressedFilterStrip';
 import { EmptyState } from '../ui/antd/EmptyState';
 import { ResultState } from '../ui/antd/ResultState';
 import { UserAvatar } from '../ui/antd/UserAvatar';
@@ -876,26 +877,15 @@ export function MessagingPage({
                 <button type="button" ref={createTriggerRef} className="secondary-button messaging-new-button" onClick={openCreateFlow} aria-label="Yeni konuşma">Yeni konuşma</button>
               )}
             </div>
-            <div className="conversation-view-tabs" aria-label="Konuşma görünümleri">
-              <button
-                ref={activeViewButtonRef}
-                type="button"
-                aria-pressed={conversationView === 'active'}
-                className={`conversation-view-tab ${conversationView === 'active' ? 'selected' : ''}`}
-                onClick={() => switchConversationView('active')}
-              >
-                Aktif
-              </button>
-              <button
-                ref={archivedViewButtonRef}
-                type="button"
-                aria-pressed={conversationView === 'archived'}
-                className={`conversation-view-tab ${conversationView === 'archived' ? 'selected' : ''}`}
-                onClick={() => switchConversationView('archived')}
-              >
-                Arşiv
-              </button>
-            </div>
+            <PressedFilterStrip
+              label="Konuşma görünümleri"
+              options={[
+                { value: 'active', label: 'Aktif', buttonRef: activeViewButtonRef },
+                { value: 'archived', label: 'Arşiv', buttonRef: archivedViewButtonRef },
+              ]}
+              value={conversationView}
+              onChange={switchConversationView}
+            />
           </header>
           {createOpen && (
             <div className="create-panel" ref={createFlowRef}>

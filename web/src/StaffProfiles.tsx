@@ -22,7 +22,8 @@ import { useSetRouteRuntimeLabel } from './shell/resolved-identity';
 import { EmptyState } from './ui/antd/EmptyState';
 import { ResultState } from './ui/antd/ResultState';
 import { isInteractiveTarget } from './ui/clickable-card';
-import { PeopleStatusFilterTabs, type PeopleStatusFilter } from './ui/PeopleStatusFilterTabs';
+import { PeopleStatusFilter } from './ui/PeopleStatusFilter';
+import { PressedFilterStrip, type PressedFilterOption } from './ui/PressedFilterStrip';
 import { ServoraListPagination } from './ui/antd/ServoraPagination';
 import { DEFAULT_LIST_PAGE_SIZE, lastListPageOffset } from './ui/pagination';
 
@@ -31,6 +32,12 @@ const counterLabels = { open: 'Açık işler', waitingApproval: 'Onay bekliyor',
 function ProfileFacts({ profile }: { profile: StaffProfile }) { return <dl className="profile-facts"><div><dt>Unvan</dt><dd>{profile.title || 'Belirtilmedi'}</dd></div><div><dt>Telefon</dt><dd>{profile.phone || 'Belirtilmedi'}</dd></div><div><dt>Bölge</dt><dd>{profile.region || 'Belirtilmedi'}</dd></div><div><dt>Yönetici</dt><dd>{profile.managerName || 'Atanmadı'}</dd></div></dl>; }
 
 type StaffHistoryStatus = 'open' | 'completed' | 'all';
+
+const staffHistoryOptions: readonly PressedFilterOption<StaffHistoryStatus>[] = [
+  { value: 'all', label: 'Tümü' },
+  { value: 'open', label: 'Açık' },
+  { value: 'completed', label: 'Tamamlanan' },
+];
 
 export function StaffJobHistory({ actor, staffUserId }: { actor: CurrentUser; staffUserId: string }) {
   const [status, setStatus] = useState<StaffHistoryStatus>('all');
@@ -64,12 +71,13 @@ export function StaffJobHistory({ actor, staffUserId }: { actor: CurrentUser; st
   const hasPrevious = (page?.offset ?? 0) > 0;
   return <section className="record-section staff-job-history" aria-labelledby="staff-job-history-title">
     <div className="section-heading"><h2 id="staff-job-history-title">İş geçmişi</h2><span>{page?.total ?? '…'} kayıt</span></div>
-    <div className="history-tabs" role="tablist" aria-label="Personel iş geçmişi kapsamı">
-      {(['all', 'open', 'completed'] as const).map((value) => <button key={value} type="button" role="tab" aria-selected={status === value}
-        className={status === value ? 'secondary-button is-active' : 'secondary-button'} onClick={() => { setStatus(value); setPage(null); }}>
-        {value === 'all' ? 'Tümü' : value === 'open' ? 'Açık' : 'Tamamlanan'}
-      </button>)}
-    </div>
+    <PressedFilterStrip
+      className="people-filters"
+      label="Personel iş geçmişi kapsamı"
+      options={staffHistoryOptions}
+      value={status}
+      onChange={(value) => { setStatus(value); setPage(null); }}
+    />
     {loading && <p className="muted-copy" aria-busy="true">İş geçmişi yükleniyor…</p>}
     {!loading && error && <p className="form-error" role="alert">{error}</p>}
     {!loading && !error && items.length === 0 && <p className="muted-copy">Görüntüleyebileceğiniz iş kaydı bulunmuyor.</p>}
@@ -198,7 +206,7 @@ export function StaffDirectoryView({ profiles, onOpen, statusFilter = 'active', 
     : statusFilter === 'all' ? 'Personel profili yok.' : 'Aktif personel profili yok.';
   return <main className="workspace">
     <PageHeader fallbackTitle="Personel" />
-    {onStatusFilterChange && <PeopleStatusFilterTabs value={statusFilter} onChange={(next) => { setPageOffset(0); onStatusFilterChange(next); }} label="Personel durumu" />}
+    {onStatusFilterChange && <PeopleStatusFilter value={statusFilter} onChange={(next) => { setPageOffset(0); onStatusFilterChange(next); }} label="Personel durumu" />}
     {isFiltering ? <p role="status" aria-live="polite" aria-busy="true" className="muted-copy">Seçilen personel listesi yükleniyor…</p>
       : profiles.length === 0 ? <EmptyState title="Personel bulunamadı" description={emptyCopy} />
       : <ul className="people-list">{profiles.slice(boundedOffset, boundedOffset + DEFAULT_LIST_PAGE_SIZE).map((profile) => <li key={profile.id}>

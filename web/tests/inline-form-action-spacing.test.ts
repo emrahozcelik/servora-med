@@ -35,25 +35,31 @@ describe('inline JobDetail form action spacing', () => {
 
   it('gives Product Delivery assignee edit a scoped action-spacing contract', () => {
     expect(deliveryAssigneeSource).toMatch(
-      /<div className="review-buttons inline-form-actions">[\s\S]*Vazgeç[\s\S]*Değişiklikleri kaydet/,
+      /<div className="review-buttons inline-form-actions review-buttons--dom-order">[\s\S]*Vazgeç[\s\S]*Değişiklikleri kaydet/,
     );
   });
 
   it('gives General Task edit a scoped action-spacing contract', () => {
     expect(generalTaskSource).toMatch(
-      /<div className="review-buttons inline-form-actions">[\s\S]*Vazgeç[\s\S]*Değişiklikleri kaydet/,
+      /<div className="review-buttons inline-form-actions review-buttons--dom-order">[\s\S]*Vazgeç[\s\S]*Değişiklikleri kaydet/,
     );
   });
 
   it('gives Sales Meeting edit a scoped action-spacing contract', () => {
     expect(salesMeetingSource).toMatch(
-      /<div className="review-buttons inline-form-actions">[\s\S]*Vazgeç[\s\S]*Değişiklikleri kaydet/,
+      /<div className="review-buttons inline-form-actions review-buttons--dom-order">[\s\S]*Vazgeç[\s\S]*Değişiklikleri kaydet/,
     );
   });
 
   it('gives Meeting result save a scoped action-spacing contract', () => {
     expect(meetingDetailsSource).toMatch(
       /<div className="form-actions meeting-result-actions">[\s\S]*Vazgeç[\s\S]*Görüşme sonucunu kaydet/,
+    );
+  });
+
+  it('keeps opted-in edit footers in DOM and Tab order', () => {
+    expect(stylesSource).toMatch(
+      /\.review-buttons\.review-buttons--dom-order\s*>\s*button\s*\{[^}]*\border:\s*0;/s,
     );
   });
 

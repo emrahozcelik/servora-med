@@ -73,7 +73,7 @@ export function SettingsLandingPage({ user }: { user?: CurrentUser } = {}) {
 export function ProfileSettingsPage({ user }: { user: CurrentUser }) {
   return <main className="workspace settings-workspace">
     <PageHeader fallbackTitle="Profil" />
-    <SettingsTabs items={SETTINGS_TABS} activeKey="profile" />
+    <SettingsTabs items={SETTINGS_TABS} activeKey="profile" ariaLabel="Ayar bölümleri" />
     <OperationalCard title="Profil bilgileri">
       <div className="profile-header">
         <UserAvatar name={user.name} size="large" />
@@ -124,7 +124,7 @@ export function SecuritySettingsPage({ onSessionEnded }: { onSessionEnded: () =>
   }
 
   if (changed) return <main className="workspace settings-workspace">
-    <SettingsTabs items={SETTINGS_TABS} activeKey="security" />
+    <SettingsTabs items={SETTINGS_TABS} activeKey="security" ariaLabel="Ayar bölümleri" />
     {/* Changed-confirmation keeps its single legacy h1: it is a flow-terminal
         confirmation, not the route identity surface (PageHeader stays on the form state). */}
     <header className="workspace-heading"><div>
@@ -138,7 +138,7 @@ export function SecuritySettingsPage({ onSessionEnded }: { onSessionEnded: () =>
 
   return <main className="workspace settings-workspace">
     <PageHeader fallbackTitle="Güvenlik" />
-    <SettingsTabs items={SETTINGS_TABS} activeKey="security" />
+    <SettingsTabs items={SETTINGS_TABS} activeKey="security" ariaLabel="Ayar bölümleri" />
     <OperationalCard title="Parola değiştir">
       {error && <div className="form-error" role="alert" tabIndex={-1} ref={errorRef}>{error}</div>}
       <form onSubmit={submit}>
@@ -174,7 +174,7 @@ export function NotificationSettingsPage() {
     && webPush.permission !== 'denied';
   return <main className="workspace settings-workspace">
     <PageHeader fallbackTitle="Bildirimler" />
-    <SettingsTabs items={SETTINGS_TABS} activeKey="notifications" />
+    <SettingsTabs items={SETTINGS_TABS} activeKey="notifications" ariaLabel="Ayar bölümleri" />
     <OperationalCard title="Cihaz bildirimleri">
       <h2 id="device-notifications-title" className="sr-only">Bu cihaz</h2>
       <dl className="profile-details">
@@ -219,7 +219,7 @@ export function ApplicationSettingsPage() {
 
   return <main className="workspace settings-workspace">
     <PageHeader fallbackTitle="Uygulama" />
-    <SettingsTabs items={SETTINGS_TABS} activeKey="application" />
+    <SettingsTabs items={SETTINGS_TABS} activeKey="application" ariaLabel="Ayar bölümleri" />
     <div className="settings-panel">
     <OperationalCard title="Uygulama kurulumu">
       {install.installed && <p className="field-hint" role="status">

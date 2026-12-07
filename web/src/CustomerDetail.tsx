@@ -18,6 +18,7 @@ import { listStaff, type StaffProfile } from './services/people-api';
 import { createRequestGate } from './services/request-gate';
 import { useRealtimeInvalidation } from './realtime/RealtimeProvider';
 import { PageHeader } from './ui/PageHeader';
+import { PressedFilterStrip, type PressedFilterOption } from './ui/PressedFilterStrip';
 import { formatTrPhone } from './ui/phone';
 import { useSetRouteRuntimeLabel } from './shell/resolved-identity';
 import { ConfirmationAction } from './ui/antd/ConfirmationAction';
@@ -76,24 +77,24 @@ function CustomerHistory({
   onStatusChange: (status: CustomerHistoryStatus) => void;
   onPageChange: (offset: number) => void;
 }) {
-  const tabs: Array<{ value: CustomerHistoryStatus; label: string; count: number }> = [
+  const options: PressedFilterOption<CustomerHistoryStatus>[] = [
     { value: 'open', label: 'Açık', count: customer.openJobCount },
     { value: 'completed', label: 'Tamamlanan', count: customer.completedJobCount },
-    // The all tab can also contain cancelled cards, so derive its count from
-    // the same filtered page rather than adding the two status counters.
-    { value: 'all', label: 'Tümü', count: status === 'all' && page ? page.total : customer.openJobCount + customer.completedJobCount },
+    // The unfiltered response can include cancelled cards in the total.
+    { value: 'all', label: 'Tümü', count: status === 'all' ? page?.total : undefined },
   ];
   const items = page?.items ?? [];
   const hasPrevious = (page?.offset ?? 0) > 0;
   const hasNext = page ? page.offset + page.items.length < page.total : false;
   return <section className="record-section customer-history" aria-labelledby="customer-history-title">
     <div className="section-heading"><h2 id="customer-history-title">İş geçmişi</h2><span>{page?.total ?? '…'} kayıt</span></div>
-    <div className="history-tabs" role="tablist" aria-label="İş geçmişi kapsamı">
-      {tabs.map((tab) => <button key={tab.value} type="button" role="tab" aria-selected={status === tab.value}
-        className={status === tab.value ? 'secondary-button is-active' : 'secondary-button'} onClick={() => onStatusChange(tab.value)}>
-        {tab.label} ({tab.count})
-      </button>)}
-    </div>
+    <PressedFilterStrip
+      className="people-filters"
+      label="İş geçmişi kapsamı"
+      options={options}
+      value={status}
+      onChange={onStatusChange}
+    />
     {loading && <p className="muted-copy" aria-busy="true">İş geçmişi yükleniyor…</p>}
     {!loading && error && <p className="form-error" role="alert">{error}</p>}
     {!loading && !error && items.length === 0 && <p className="muted-copy">Bu müşteri için görüntüleyebileceğiniz iş kaydı bulunmuyor.</p>}
