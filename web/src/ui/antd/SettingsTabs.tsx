@@ -1,8 +1,8 @@
-import { Tabs } from 'antd';
 import { Link } from 'react-router-dom';
 import type { KeyboardEvent, ReactNode } from 'react';
 
 import { HorizontalControlStrip } from '../HorizontalControlStrip';
+import { RouteNavStrip } from '../RouteNavStrip';
 
 export type SettingsTab = {
   key: string;
@@ -22,7 +22,7 @@ export type SettingsTabsProps = {
 function focusTab(event: KeyboardEvent<HTMLAnchorElement>, preventScroll: boolean) {
   const links = Array.from(event.currentTarget.parentElement?.querySelectorAll<HTMLAnchorElement>('[role="tab"]') ?? []);
   const current = links.indexOf(event.currentTarget);
-  const offsets = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 };
+  const offsets = { ArrowLeft: -1, ArrowRight: 1 };
   let target: HTMLAnchorElement | undefined;
   if (event.key === 'Home') target = links[0];
   if (event.key === 'End') target = links.at(-1);
@@ -67,17 +67,12 @@ export function SettingsTabs({
       : <div className={className} role="tablist" aria-label={ariaLabel}>{links}</div>;
   }
 
-  const tabItems = items.map((item) => ({
-    key: item.key,
-    label: <Link to={item.to}>{item.label}</Link>,
-  }));
-
   return (
-    <Tabs
-      className="servora-settings-tabs"
-      items={tabItems}
+    <RouteNavStrip
+      items={items}
       activeKey={activeKey}
-      aria-label={ariaLabel}
+      ariaLabel={ariaLabel ?? 'Ayar bölümleri'}
+      className="servora-settings-tabs"
     />
   );
 }

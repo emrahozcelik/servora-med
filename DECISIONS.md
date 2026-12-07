@@ -494,6 +494,12 @@ production rules. Preserve accepted exceptions and evidence; owner must
 approve any new generalization, exception or supersession. S3–S6, runtime
 code, CI changes, migration and production remain HOLD.
 
+Amendment (2026-12-06, owner): delivery is restructured into per-pattern packets
+(P-05 -> P-01 -> P-02 -> P-03; P-14 protected) as recorded in the catalog plan
+§12. S3-B closes at its High/Medium scope; remaining Low rows are captured by
+the packet that needs them. This changes sequencing only; every packet step
+still needs separate approval and the HOLD list above is unchanged.
+
 ## DOM-001: Delivery purpose without financial tracking
 
 - **Date:** 2026-07-10

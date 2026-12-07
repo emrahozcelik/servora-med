@@ -75,7 +75,6 @@ describe('Ant Design ownership boundary', () => {
       Segmented: 'IconSegmented.tsx',
       Collapse: 'ContentCollapse.tsx',
       Anchor: 'ContentAnchor.tsx',
-      Tabs: 'SettingsTabs.tsx',
       Table: ['StaffPerformanceTable.tsx', 'ServoraTable.tsx'],
       Tag: 'StaffPerformanceTable.tsx',
       Tooltip: 'StaffPerformanceTable.tsx',
@@ -103,6 +102,24 @@ describe('Ant Design ownership boundary', () => {
       const expected = Array.isArray(owner) ? owner : [owner];
       expect(imports.get(primitive)?.sort(), `${primitive} owner`).toEqual(expected.sort());
     }
+  });
+
+  it('does not reintroduce raw Ant Tabs after P-05 route navigation adoption', async () => {
+    // P-05 uses owned route navigation and panel tabs. No Ant Tabs owner
+    // remains; removing its former owner entry must not permit raw imports.
+    const boundaryFiles = await listSourceFiles(ownedBoundaryRoot);
+    const violations: string[] = [];
+    const rawTabsImport = /\bimport\s*(?:type\s+)?(?:[\w$]+\s*,\s*)?\{[^}]*\bTabs\b[^}]*\}\s*from\s*["']antd(?:\/(?:es|lib)(?:\/index(?:\.js)?)?)?["']/s;
+    const rawTabsSubpath = /\b(?:from\s+|import\s*(?:\(\s*)?|require\s*\(\s*)["']antd\/(?:(?:es|lib)\/)?tabs(?:\/[^"']*)?["']/;
+
+    for (const path of boundaryFiles) {
+      const source = await readFile(path, 'utf8');
+      if (rawTabsImport.test(source) || rawTabsSubpath.test(source)) {
+        violations.push(relative(ownedBoundaryRoot, path));
+      }
+    }
+
+    expect(violations).toEqual([]);
   });
 
   it('exports the owned compact confirmation adapter', async () => {

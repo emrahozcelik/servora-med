@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { StaffDirectoryView } from '../src/StaffProfiles';
 import { UserDetailView, UserListView } from '../src/UserManagement';
 import type { ManagedUser, StaffProfile } from '../src/services/people-api';
-import type { PeopleStatusFilter } from '../src/ui/PeopleStatusFilterTabs';
+import type { PeopleStatusFilter } from '../src/ui/PeopleStatusFilter';
 import { ServoraAntProvider } from '../src/ui/antd/ServoraAntProvider';
 import '../src/styles.css';
 

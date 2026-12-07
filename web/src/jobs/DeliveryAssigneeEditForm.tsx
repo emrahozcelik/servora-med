@@ -58,7 +58,7 @@ export function DeliveryAssigneeEditForm({ job, pending, onCancel, onSave }: {
         {fieldError && <span id="delivery-edit-assignee-error" className="field-error">{fieldError}</span>}
         <p className="form-help">Sorumlu personel değişikliği işi atandığı aşamaya geri alır ve mesajlaşma üyeliği ayrıca sorulur.</p>
       </div>
-    </fieldset><div className="review-buttons inline-form-actions">
+    </fieldset><div className="review-buttons inline-form-actions review-buttons--dom-order">
       <button data-cancel-delivery-assignee-edit className="secondary-button" type="button" disabled={pending} onClick={onCancel}>Vazgeç</button>
       <button className="primary-button compact-button" type="submit" disabled={pending || staffState !== 'ready'}>
         {pending ? 'Kaydediliyor…' : 'Değişiklikleri kaydet'}</button>
