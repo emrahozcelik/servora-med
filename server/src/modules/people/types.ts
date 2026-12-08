@@ -1,4 +1,5 @@
 import type { UserRole } from '../auth/types.js';
+import type { AvatarImageContentType } from './avatar-image.js';
 
 export type StaffStatusFilter = 'active' | 'inactive' | 'all';
 
@@ -19,7 +20,9 @@ export type AuditEventType =
   | 'USER_OFFBOARDED'
   | 'USER_PASSWORD_RESET'
   | 'STAFF_PROFILE_UPDATED'
-  | 'STAFF_MANAGER_CHANGED';
+  | 'STAFF_MANAGER_CHANGED'
+  | 'USER_AVATAR_SET'
+  | 'USER_AVATAR_REMOVED';
 
 export type AuditSubjectType = 'USER' | 'STAFF_PROFILE';
 
@@ -137,3 +140,21 @@ export type AppendAuditInput = {
   newValue: Record<string, unknown> | null;
   metadata: Record<string, unknown>;
 };
+
+/**
+ * PEOPLE-001 slice B: one photo per user, owned by the user row. `image` is
+ * intentionally absent from this record: PUT compares sha256 and writes an
+ * audit payload without ever loading the stored bytes.
+ */
+export type UserAvatarRecord = {
+  organizationId: string;
+  userId: string;
+  contentType: AvatarImageContentType;
+  byteSize: number;
+  sha256: string;
+};
+
+export type UserAvatarImage = UserAvatarRecord & { image: Buffer };
+
+export type UpsertUserAvatarRecord = UserAvatarRecord & { image: Buffer };
+

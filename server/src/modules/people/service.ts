@@ -1,8 +1,11 @@
+import { createHash } from 'node:crypto';
+
 import { AppError } from '../../errors/index.js';
 import type { CredentialAdministrationPort } from '../auth/admin-ports.js';
 import type { SafeUser } from '../auth/types.js';
 import type { StaffOperationalSummaryPort } from '../reports/ports.js';
 import type { StaffOperationalSummary } from '../reports/types.js';
+import { validateAvatarImage } from './avatar-image.js';
 import type {
   JobHistoryReadPort,
   PaginatedJobHistory,
@@ -29,6 +32,7 @@ import type {
   UserDeletionFacts,
   UserDeletionTarget,
   UpdateStaffProfileInput,
+  UserAvatarImage,
 } from './types.js';
 
 export type StaffJobHistoryInput = Pick<
@@ -46,6 +50,7 @@ const userNotFound = () => new AppError('USER_NOT_FOUND', 404, 'Kullanıcı bulu
 const profileNotFound = () => new AppError('STAFF_PROFILE_NOT_FOUND', 404, 'Personel profili bulunamadı.');
 const userVersionConflict = () => new AppError('USER_VERSION_CONFLICT', 409, 'Kullanıcı başka bir işlem tarafından güncellendi.');
 const profileVersionConflict = () => new AppError('STAFF_PROFILE_VERSION_CONFLICT', 409, 'Personel profili başka bir işlem tarafından güncellendi.');
+const avatarNotFound = () => new AppError('AVATAR_NOT_FOUND', 404, 'Profil fotoğrafı bulunamadı.');
 
 type CredentialPreparation = Pick<CredentialAdministrationPort, 'validateNewPassword' | 'hashPassword'>;
 
@@ -350,6 +355,72 @@ export class PeopleService {
         { mustChangePassword: true }));
       return safe(updated);
     });
+  }
+
+  /**
+   * PEOPLE-001 slice B: the user replaces their own photo. Content-addressed
+   * idempotency (same bytes → same sha256 → same state) replaces
+   * `clientActionId`, and the user row lock serializes concurrent uploads so
+   * the last committed photo wins with its own audit row. Only sha256,
+   * contentType and byteSize are audited — never the image bytes.
+   */
+  async putUserAvatar(
+    actor: SafeUser,
+    userId: string,
+    input: { contentType: string; bytes: Buffer },
+  ): Promise<{ avatarVersion: string }> {
+    if (actor.id !== userId) throw forbidden();
+    const validated = validateAvatarImage(input.contentType, input.bytes);
+    const sha256 = createHash('sha256').update(input.bytes).digest('hex');
+    const byteSize = input.bytes.length;
+
+    return this.repository.execute(async (tx) => {
+      await this.requireUser(tx, actor, userId);
+      const current = await tx.lockUserAvatar(actor.organizationId, userId);
+      if (current?.sha256 === sha256) return { avatarVersion: sha256 };
+
+      await tx.upsertUserAvatar({
+        organizationId: actor.organizationId,
+        userId,
+        contentType: validated.contentType,
+        image: input.bytes,
+        byteSize,
+        sha256,
+      });
+      await tx.appendAudit(audit(actor, 'USER', userId, 'USER_AVATAR_SET',
+        current ? { sha256: current.sha256, contentType: current.contentType, byteSize: current.byteSize } : null,
+        { sha256, contentType: validated.contentType, byteSize }));
+      return { avatarVersion: sha256 };
+    });
+  }
+
+  /**
+   * The user themself, or an ADMIN of the same organization. Deleting a
+   * missing photo is a no-op with no audit row, so a replay cannot create a
+   * duplicate side effect.
+   */
+  async deleteUserAvatar(actor: SafeUser, userId: string): Promise<void> {
+    if (actor.id !== userId && actor.role !== 'ADMIN') throw forbidden();
+    await this.repository.execute(async (tx) => {
+      await this.requireUser(tx, actor, userId);
+      const current = await tx.lockUserAvatar(actor.organizationId, userId);
+      if (!current) return;
+
+      await tx.deleteUserAvatar(actor.organizationId, userId);
+      await tx.appendAudit(audit(actor, 'USER', userId, 'USER_AVATAR_REMOVED',
+        { sha256: current.sha256, contentType: current.contentType, byteSize: current.byteSize }, null));
+    });
+  }
+
+  /**
+   * Any authenticated user of the same organization may read a photo (D3).
+   * Another organization's user and a user without a photo are the same
+   * not-found answer, so the endpoint reveals no cross-tenant existence.
+   */
+  async getUserAvatar(actor: SafeUser, userId: string): Promise<UserAvatarImage> {
+    const avatar = await this.repository.getUserAvatar(actor.organizationId, userId);
+    if (!avatar) throw avatarNotFound();
+    return avatar;
   }
 
   async listStaff(actor: SafeUser, status: StaffStatusFilter) {

@@ -10,6 +10,7 @@ import type {
   StaffOffboardingReasonCode,
 } from './offboarding.js';
 import type { PeopleService } from './service.js';
+import type { AvatarImageContentType } from './avatar-image.js';
 import type { CreateUserInput, StaffProfileInput, StaffStatusFilter } from './types.js';
 import type { PaginatedWeeklyReportHistory } from '../weekly-reports/history-port.js';
 
@@ -126,6 +127,50 @@ function offboardingDecisions(body: Record<string, unknown>): OffboardingDecisio
 
 function userId(request: FastifyRequest) {
   return requiredString((request.params as { userId?: unknown }).userId, 'userId');
+}
+
+const AVATAR_MEDIA_TYPE_MESSAGE = 'Yalnızca WebP veya JPEG görseller yüklenebilir.';
+
+function avatarContentType(request: FastifyRequest): AvatarImageContentType {
+  const header = request.headers['content-type'];
+  const value = typeof header === 'string' ? header.split(';')[0]!.trim().toLowerCase() : '';
+  if (value !== 'image/webp' && value !== 'image/jpeg') {
+    throw new AppError('UNSUPPORTED_MEDIA_TYPE', 415, AVATAR_MEDIA_TYPE_MESSAGE);
+  }
+  return value;
+}
+
+function avatarBytes(request: FastifyRequest): Buffer {
+  if (!Buffer.isBuffer(request.body)) {
+    throw new AppError('UNSUPPORTED_MEDIA_TYPE', 415, AVATAR_MEDIA_TYPE_MESSAGE);
+  }
+  return request.body;
+}
+
+/**
+ * `GET /api/users/:userId/avatar` accepts only the optional cache-busting `v`.
+ * Unknown keys fail closed like the other people read endpoints.
+ */
+function avatarQuery(request: FastifyRequest): { v?: string } {
+  const value = request.query;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new AppError('VALIDATION_ERROR', 400, 'Geçerli sorgu parametreleri gönderin.');
+  }
+  const record = value as Record<string, unknown>;
+  const unknown = Object.keys(record).find((key) => key !== 'v');
+  if (unknown) throw new AppError('VALIDATION_ERROR', 400, `Bilinmeyen alan: ${unknown}.`);
+  if (record.v !== undefined && typeof record.v !== 'string') {
+    throw new AppError('VALIDATION_ERROR', 400, 'v geçersizdir.');
+  }
+  return { v: record.v };
+}
+
+function ifNoneMatch(header: string | undefined, etag: string) {
+  if (typeof header !== 'string') return false;
+  return header.split(',').some((candidate) => {
+    const value = candidate.trim();
+    return value === '*' || value === etag || value === `W/${etag}`;
+  });
 }
 
 function historyQuery(request: FastifyRequest) {
@@ -308,6 +353,31 @@ export function createPeopleHandlers(service: PeopleService, offboardingService?
         expectedVersion: expectedVersion(body.expectedVersion),
         temporaryPassword: requiredString(body.temporaryPassword, 'temporaryPassword'),
       });
+    },
+    putUserAvatar: (request: FastifyRequest) => {
+      const contentType = avatarContentType(request);
+      return service.putUserAvatar(request.currentUser!, userId(request), {
+        contentType, bytes: avatarBytes(request),
+      });
+    },
+    deleteUserAvatar: async (request: FastifyRequest, reply: FastifyReply) => {
+      await service.deleteUserAvatar(request.currentUser!, userId(request));
+      return reply.code(204).send();
+    },
+    getUserAvatar: async (request: FastifyRequest, reply: FastifyReply) => {
+      const query = avatarQuery(request);
+      const avatar = await service.getUserAvatar(request.currentUser!, userId(request));
+      const etag = `"${avatar.sha256}"`;
+      reply
+        .header('Content-Type', avatar.contentType)
+        .header('ETag', etag)
+        .header('X-Content-Type-Options', 'nosniff')
+        .header('Content-Disposition', 'inline')
+        .header('Cache-Control', query.v === avatar.sha256
+          ? 'private, max-age=31536000, immutable'
+          : 'private, no-cache');
+      if (ifNoneMatch(request.headers['if-none-match'], etag)) return reply.code(304).send();
+      return reply.send(avatar.image);
     },
     offboardingPreview: (request: FastifyRequest) => {
       if (!offboardingService) throw new AppError('OFFBOARDING_UNAVAILABLE', 404, 'Offboarding akışı kullanılamıyor.');

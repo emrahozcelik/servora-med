@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { describe, expect, it } from 'vitest';
 
 import { PeopleService } from '../src/modules/people/service.js';
@@ -8,7 +10,9 @@ import type {
   StaffProfileRecord,
   StaffProfileDetails,
   StaffProfileSummary,
+  UserAvatarImage,
 } from '../src/modules/people/types.js';
+import { jpegAvatarBytes, webpAvatarBytes } from './avatar-fixtures.js';
 
 const now = new Date('2026-07-12T08:00:00.000Z');
 const user = (overrides: Partial<ManagedUserRecord> = {}): ManagedUserRecord => ({
@@ -41,6 +45,7 @@ class MemoryPeopleRepository implements PeopleRepository {
   ];
   profiles = [profile()];
   audits: AppendAuditInput[] = [];
+  avatars = new Map<string, UserAvatarImage>();
   activeJobCards = false;
   assignedStaff = false;
   activeAdminCount = 1;
@@ -54,11 +59,12 @@ class MemoryPeopleRepository implements PeopleRepository {
   async execute<T>(work: (tx: PeopleTransaction) => Promise<T>) {
     const usersBefore = structuredClone(this.users); const profilesBefore = structuredClone(this.profiles);
     const assignmentsBefore = structuredClone(this.customerAssignments);
+    const avatarsBefore = structuredClone(this.avatars);
     const auditCount = this.audits.length; const revokedCount = this.revoked.length;
     const tx = this.transaction();
     try { return await work(tx); } catch (error) {
       this.users = usersBefore; this.profiles = profilesBefore;
-      this.customerAssignments = assignmentsBefore;
+      this.customerAssignments = assignmentsBefore; this.avatars = avatarsBefore;
       this.audits.splice(auditCount); this.revoked.splice(revokedCount); throw error;
     }
   }
@@ -83,6 +89,10 @@ class MemoryPeopleRepository implements PeopleRepository {
       const found = this.users.find((entry) => entry.id === item.userId && entry.organizationId === org);
       return found && (status === 'all' || found.isActive === (status === 'active')) ? [details(found, item)] : [];
     });
+  }
+  async getUserAvatar(org: string, id: string) {
+    const found = this.avatars.get(id);
+    return found && found.organizationId === org ? structuredClone(found) : null;
   }
 
   private transaction(): PeopleTransaction {
@@ -133,7 +143,22 @@ class MemoryPeopleRepository implements PeopleRepository {
       deleteUser: async (org, id) => {
         const before = this.users.length;
         this.users = this.users.filter((item) => !(item.organizationId === org && item.id === id));
+        this.avatars.delete(id);
         return this.users.length !== before;
+      },
+      lockUserAvatar: async (org, id) => {
+        const found = this.avatars.get(id);
+        return found && found.organizationId === org
+          ? {
+            organizationId: found.organizationId, userId: found.userId, contentType: found.contentType,
+            byteSize: found.byteSize, sha256: found.sha256,
+          }
+          : null;
+      },
+      upsertUserAvatar: async (input) => { this.avatars.set(input.userId, structuredClone(input)); },
+      deleteUserAvatar: async (org, id) => {
+        const found = this.avatars.get(id);
+        return found && found.organizationId === org ? this.avatars.delete(id) : false;
       },
       appendAudit: async (input) => { if (this.failAudit) throw new Error('audit failed'); this.audits.push(input); },
     };
@@ -366,5 +391,122 @@ describe('PeopleService policy', () => {
     repository.users.push(user({ id: 'manager-2', email: 'manager2@example.com', role: 'MANAGER' }));
     await people.updateStaffProfile(manager, 'staff-1', { expectedVersion: 1, title: 'Kıdemli Uzman', phone: null, region: null, managerUserId: 'manager-2' });
     expect(repository.audits.map((item) => item.eventType)).toEqual(['STAFF_PROFILE_UPDATED', 'STAFF_MANAGER_CHANGED']);
+  });
+});
+
+describe('PeopleService profile photo policy (PEOPLE-001)', () => {
+  const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+
+  it('lets only the user upload their own photo', async () => {
+    const { repository, service: people } = service();
+    const bytes = webpAvatarBytes();
+    await expect(people.putUserAvatar(admin, 'staff-1', { contentType: 'image/webp', bytes }))
+      .rejects.toMatchObject({ code: 'FORBIDDEN', statusCode: 403 });
+    expect(repository.avatars.size).toBe(0);
+    expect(repository.audits).toEqual([]);
+
+    await expect(people.putUserAvatar(staff, 'staff-1', { contentType: 'image/webp', bytes }))
+      .resolves.toEqual({ avatarVersion: sha(bytes) });
+    expect(repository.avatars.get('staff-1')).toMatchObject({
+      contentType: 'image/webp', byteSize: bytes.length, sha256: sha(bytes),
+    });
+  });
+
+  it('forbids a Manager or Staff from removing another user photo', async () => {
+    const { repository, service: people } = service();
+    const bytes = webpAvatarBytes();
+    await people.putUserAvatar(staff, 'staff-1', { contentType: 'image/webp', bytes });
+    const auditsAfterUpload = repository.audits.length;
+
+    await expect(people.deleteUserAvatar(manager, 'staff-1')).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(people.deleteUserAvatar({ ...staff, id: 'manager-1' }, 'staff-1'))
+      .rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(repository.avatars.size).toBe(1);
+    expect(repository.audits).toHaveLength(auditsAfterUpload);
+  });
+
+  it('lets an Admin remove another user photo in the same organization', async () => {
+    const { repository, service: people } = service();
+    const bytes = webpAvatarBytes();
+    await people.putUserAvatar(staff, 'staff-1', { contentType: 'image/webp', bytes });
+    await expect(people.deleteUserAvatar(admin, 'staff-1')).resolves.toBeUndefined();
+    expect(repository.avatars.size).toBe(0);
+    expect(repository.audits.at(-1)).toMatchObject({
+      eventType: 'USER_AVATAR_REMOVED', subjectType: 'USER', subjectId: 'staff-1', actorUserId: 'admin-1',
+      oldValue: { sha256: sha(bytes), contentType: 'image/webp', byteSize: bytes.length }, newValue: null,
+    });
+  });
+
+  it('conceals another organization user as not found', async () => {
+    const { repository, service: people } = service();
+    repository.users.push(user({ id: 'foreign-user', organizationId: 'org-2', email: 'foreign@example.com' }));
+    repository.avatars.set('foreign-user', {
+      organizationId: 'org-2', userId: 'foreign-user', contentType: 'image/webp',
+      byteSize: 4, sha256: 'b'.repeat(64), image: Buffer.from([1, 2, 3, 4]),
+    });
+    await expect(people.deleteUserAvatar(admin, 'foreign-user')).rejects.toMatchObject({ code: 'USER_NOT_FOUND' });
+    await expect(people.getUserAvatar(admin, 'foreign-user')).rejects.toMatchObject({ code: 'AVATAR_NOT_FOUND' });
+    await expect(people.putUserAvatar(staff, 'foreign-user', { contentType: 'image/webp', bytes: webpAvatarBytes() }))
+      .rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(repository.avatars.has('foreign-user')).toBe(true);
+  });
+
+  it('treats an identical replay as a no-op with no audit row', async () => {
+    const { repository, service: people } = service();
+    const bytes = jpegAvatarBytes();
+    const first = await people.putUserAvatar(staff, 'staff-1', { contentType: 'image/jpeg', bytes });
+    const second = await people.putUserAvatar(staff, 'staff-1', { contentType: 'image/jpeg', bytes });
+    expect(second).toEqual(first);
+    expect(repository.audits).toHaveLength(1);
+    expect(repository.audits[0]).toMatchObject({
+      eventType: 'USER_AVATAR_SET', oldValue: null,
+      newValue: { sha256: sha(bytes), contentType: 'image/jpeg', byteSize: bytes.length },
+    });
+  });
+
+  it('replaces a different photo and audits only metadata, never the bytes', async () => {
+    const { repository, service: people } = service();
+    const firstBytes = webpAvatarBytes();
+    const secondBytes = jpegAvatarBytes(7);
+    await people.putUserAvatar(staff, 'staff-1', { contentType: 'image/webp', bytes: firstBytes });
+    await people.putUserAvatar(staff, 'staff-1', { contentType: 'image/jpeg', bytes: secondBytes });
+
+    expect(repository.audits.map((item) => item.eventType)).toEqual(['USER_AVATAR_SET', 'USER_AVATAR_SET']);
+    expect(repository.audits[1]).toMatchObject({
+      oldValue: { sha256: sha(firstBytes), contentType: 'image/webp', byteSize: firstBytes.length },
+      newValue: { sha256: sha(secondBytes), contentType: 'image/jpeg', byteSize: secondBytes.length },
+    });
+    for (const item of repository.audits) {
+      expect(Object.keys(item.newValue ?? item.oldValue!).sort()).toEqual(['byteSize', 'contentType', 'sha256']);
+    }
+    const serialized = JSON.stringify(repository.audits);
+    expect(serialized).not.toContain(firstBytes.toString('base64'));
+    expect(serialized).not.toContain(firstBytes.toString('hex'));
+    expect(serialized).not.toContain(secondBytes.toString('hex'));
+  });
+
+  it('rejects an invalid image before any write', async () => {
+    const { repository, service: people } = service();
+    await expect(people.putUserAvatar(staff, 'staff-1', { contentType: 'image/webp', bytes: jpegAvatarBytes() }))
+      .rejects.toMatchObject({ code: 'AVATAR_INVALID_IMAGE', statusCode: 400 });
+    expect(repository.avatars.size).toBe(0);
+    expect(repository.audits).toEqual([]);
+  });
+
+  it('deletes a missing photo without an audit row', async () => {
+    const { repository, service: people } = service();
+    await expect(people.deleteUserAvatar(staff, 'staff-1')).resolves.toBeUndefined();
+    expect(repository.audits).toEqual([]);
+  });
+
+  it('returns the stored photo to any authenticated user of the organization', async () => {
+    const { service: people } = service();
+    const bytes = webpAvatarBytes();
+    await people.putUserAvatar(staff, 'staff-1', { contentType: 'image/webp', bytes });
+    await expect(people.getUserAvatar(manager, 'staff-1')).resolves.toMatchObject({
+      contentType: 'image/webp', sha256: sha(bytes), byteSize: bytes.length,
+    });
+    await expect(people.getUserAvatar(admin, 'staff-1')).resolves.toMatchObject({ sha256: sha(bytes) });
+    await expect(people.getUserAvatar(admin, 'manager-1')).rejects.toMatchObject({ code: 'AVATAR_NOT_FOUND' });
   });
 });

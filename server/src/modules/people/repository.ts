@@ -10,6 +10,8 @@ import type {
   CreateStaffProfileRecord,
   CreateUserRecord,
   ManagedUserRecord,
+  UserAvatarImage,
+  UserAvatarRecord,
   UserDeletionFacts,
   UserDeletionTarget,
   SafeManagedUser,
@@ -17,7 +19,9 @@ import type {
   StaffProfileRecord,
   StaffStatusFilter,
   UpdateStaffProfileRecord,
+  UpsertUserAvatarRecord,
 } from './types.js';
+import type { AvatarImageContentType } from './avatar-image.js';
 import type { ClearCustomerAssignmentsInput, CustomerAssignmentCleanupPort } from './customer-assignment-port.js';
 
 type UserRow = {
@@ -30,6 +34,13 @@ type UserDeletionFactsRow = {
   has_business_history: boolean;
   has_active_responsibilities: boolean;
 };
+
+type UserAvatarRow = {
+  organization_id: string; user_id: string; content_type: AvatarImageContentType;
+  image: Buffer; byte_size: number; sha256: string;
+};
+
+const USER_AVATAR_COLUMNS = 'organization_id, user_id, content_type, byte_size, sha256';
 
 type StaffProfileRow = {
   id: string; organization_id: string; user_id: string; title: string | null;
@@ -80,6 +91,13 @@ function mapProfileDetails(row: StaffProfileDetailsRow): StaffProfileDetails {
   };
 }
 
+function mapAvatar(row: UserAvatarRow): UserAvatarRecord {
+  return {
+    organizationId: row.organization_id, userId: row.user_id, contentType: row.content_type,
+    byteSize: row.byte_size, sha256: row.sha256,
+  };
+}
+
 export interface PeopleTransaction {
   lockUser(organizationId: string, userId: string): Promise<ManagedUserRecord | null>;
   lockActiveAdmins(organizationId: string): Promise<void>;
@@ -103,6 +121,9 @@ export interface PeopleTransaction {
   deleteTechnicalUserDependencies(organizationId: string, userId: string): Promise<void>;
   deleteStaffProfile(organizationId: string, userId: string): Promise<void>;
   deleteUser(organizationId: string, userId: string): Promise<boolean>;
+  lockUserAvatar(organizationId: string, userId: string): Promise<UserAvatarRecord | null>;
+  upsertUserAvatar(input: UpsertUserAvatarRecord): Promise<void>;
+  deleteUserAvatar(organizationId: string, userId: string): Promise<boolean>;
   appendAudit(input: AppendAuditInput): Promise<void>;
 }
 
@@ -113,6 +134,7 @@ export interface PeopleRepository {
   getUserDeletionFacts(organizationId: string, userId: string): Promise<UserDeletionFacts | null>;
   getStaffProfile(organizationId: string, userId: string): Promise<StaffProfileDetails | null>;
   listStaffProfiles(organizationId: string, status: StaffStatusFilter): Promise<StaffProfileDetails[]>;
+  getUserAvatar(organizationId: string, userId: string): Promise<UserAvatarImage | null>;
 }
 
 class PostgresPeopleTransaction implements PeopleTransaction {
@@ -252,7 +274,9 @@ class PostgresPeopleTransaction implements PeopleTransaction {
               AND audit_event.event_type NOT IN (
                 'USER_CREATED', 'USER_ROLE_CHANGED', 'USER_ACTIVATED',
                 'USER_DEACTIVATED', 'USER_PASSWORD_RESET',
-                'STAFF_PROFILE_UPDATED', 'STAFF_MANAGER_CHANGED'
+                'STAFF_PROFILE_UPDATED', 'STAFF_MANAGER_CHANGED',
+                -- PEOPLE-001 D5: a profile photo is not business history.
+                'USER_AVATAR_SET', 'USER_AVATAR_REMOVED'
               )
           )
         ) AS has_business_history,
@@ -421,7 +445,8 @@ class PostgresPeopleTransaction implements PeopleTransaction {
          AND event_type IN (
            'USER_CREATED', 'USER_ROLE_CHANGED', 'USER_ACTIVATED',
            'USER_DEACTIVATED', 'USER_PASSWORD_RESET',
-           'STAFF_PROFILE_UPDATED', 'STAFF_MANAGER_CHANGED'
+           'STAFF_PROFILE_UPDATED', 'STAFF_MANAGER_CHANGED',
+           'USER_AVATAR_SET', 'USER_AVATAR_REMOVED'
          )`,
       [organizationId, userId],
     );
@@ -537,6 +562,37 @@ class PostgresPeopleTransaction implements PeopleTransaction {
   async deleteUser(organizationId: string, userId: string) {
     const result = await this.client.query(
       `DELETE FROM users WHERE organization_id = $1 AND id = $2 RETURNING id`,
+      [organizationId, userId],
+    );
+    return result.rows.length === 1;
+  }
+
+  async lockUserAvatar(organizationId: string, userId: string) {
+    const result = await this.client.query<UserAvatarRow>(
+      `SELECT ${USER_AVATAR_COLUMNS} FROM user_avatars
+       WHERE organization_id = $1 AND user_id = $2 FOR UPDATE`,
+      [organizationId, userId],
+    );
+    return result.rows[0] ? mapAvatar(result.rows[0]) : null;
+  }
+
+  async upsertUserAvatar(input: UpsertUserAvatarRecord) {
+    await this.client.query(
+      `INSERT INTO user_avatars (organization_id, user_id, content_type, image, byte_size, sha256)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (user_id) DO UPDATE
+       SET content_type = EXCLUDED.content_type,
+           image = EXCLUDED.image,
+           byte_size = EXCLUDED.byte_size,
+           sha256 = EXCLUDED.sha256,
+           updated_at = NOW()`,
+      [input.organizationId, input.userId, input.contentType, input.image, input.byteSize, input.sha256],
+    );
+  }
+
+  async deleteUserAvatar(organizationId: string, userId: string) {
+    const result = await this.client.query(
+      `DELETE FROM user_avatars WHERE organization_id = $1 AND user_id = $2 RETURNING user_id`,
       [organizationId, userId],
     );
     return result.rows.length === 1;
@@ -658,5 +714,15 @@ export class PostgresPeopleRepository implements PeopleRepository {
       [organizationId],
     );
     return result.rows.map(mapProfileDetails);
+  }
+
+  async getUserAvatar(organizationId: string, userId: string) {
+    const result = await this.pool.query<UserAvatarRow>(
+      `SELECT ${USER_AVATAR_COLUMNS}, image FROM user_avatars
+       WHERE organization_id = $1 AND user_id = $2`,
+      [organizationId, userId],
+    );
+    const row = result.rows[0];
+    return row ? { ...mapAvatar(row), image: row.image } : null;
   }
 }

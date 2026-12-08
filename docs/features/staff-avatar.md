@@ -42,7 +42,10 @@ the storage and image-security requirements below. General attachment upload
    their own photo, or an ADMIN for any user in the organization. Backend
    enforced. (D4)
 5. **Offboarding** deletes the photo in the offboarding transaction (slice D).
-   Permanent user deletion removes it with the user row. (D5)
+   Permanent user deletion removes it with the user row. Avatar audit events
+   are technical, like `USER_PASSWORD_RESET`: they do not count as business
+   history for permanent-deletion eligibility and are detached from a deleted
+   actor. (D5)
 6. **Notice:** before the first upload the UI shows a short notice
    (draft text in §5). The owner may revise the wording with legal advice
    without reopening this contract. (D6)
@@ -99,7 +102,7 @@ does not trust that and enforces the rules above itself.
 
 | Method and path | Who | Behaviour |
 | --- | --- | --- |
-| `PUT /api/users/:userId/avatar` | the user themself, active | Raw body, `Content-Type: image/webp` or `image/jpeg`, body limit 204 800 bytes. Validates, then replaces the photo under a `users` row lock. If the stored `sha256` already equals the new one, nothing changes and no audit is written (idempotent replay). Returns `200 { avatarVersion: <sha256> }`. Rate limited (20/min per user). |
+| `PUT /api/users/:userId/avatar` | the user themself, active | Raw body, `Content-Type: image/webp` or `image/jpeg`, body limit 204 800 bytes. Validates, then replaces the photo under a `users` row lock. If the stored `sha256` already equals the new one, nothing changes and no audit is written (idempotent replay). Returns `200 { avatarVersion: <sha256> }`. Rate limited: 20/min per session (key = hashed session cookie, like change-password), PUT and DELETE counted separately. |
 | `DELETE /api/users/:userId/avatar` | the user themself, or ADMIN of the same organization | Deletes under the same lock and writes `USER_AVATAR_REMOVED`. Deleting a missing photo returns `204` with no audit (idempotent). |
 | `GET /api/users/:userId/avatar` | any authenticated user of the same organization | `200` with the stored bytes, `Content-Type` from the row, `ETag: "<sha256>"`, `Cache-Control: private, max-age=31536000, immutable` when `?v=<sha256>` matches, otherwise `private, no-cache`; `If-None-Match` → `304`; `X-Content-Type-Options: nosniff`; `Content-Disposition: inline`. `404 AVATAR_NOT_FOUND` when there is no photo or the user is in another organization. |
 
@@ -110,7 +113,9 @@ on the user row lock; the last committed photo wins, and each change has its
 own audit row.
 
 Errors: `AVATAR_INVALID_IMAGE` 400, `UNSUPPORTED_MEDIA_TYPE` 415,
-`PAYLOAD_TOO_LARGE` 413, `FORBIDDEN` 403, `USER_NOT_FOUND` / `AVATAR_NOT_FOUND`
+`PAYLOAD_TOO_LARGE` 413 (Fastify body-parser 413/415 are mapped by a
+`peopleRoutes`-scoped error handler; everything else keeps the shared
+mapping), `FORBIDDEN` 403, `USER_NOT_FOUND` / `AVATAR_NOT_FOUND`
 404. Messages are Turkish and contain no internals.
 
 ### Out of slice B
@@ -147,7 +152,7 @@ where each consumer is wired and evidenced. Offboarding deletion is slice D.
 ## 7. Slices (each needs its own PR, tests and Hosted CI)
 
 1. **A — Contract and decision** (this document, PEOPLE-001). Done.
-2. **B — Backend:** migration 081, validator with unit tests
+2. **B — Backend** (implemented 2026-12-08, PR #643): migration 081, validator with unit tests
    (valid WebP/JPEG, oversize, wrong magic, EXIF/XMP, ICCP, animation,
    wrong dimensions, truncated), PUT/DELETE/GET with role, organization,
    idempotent-replay, audit and caching tests.
