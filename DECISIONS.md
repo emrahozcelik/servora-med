@@ -4736,3 +4736,44 @@ Behavioural consequences, accepted with this addendum:
   data-class boundary, and the `ALL`/`BUSINESS`/`DEMO` selection in JOB-018.
 - `HEALTH_SCHEMA_VERSION` moves to `080_demo_data_retirement`. The migration is
   forward-only: a release older than slice B cannot run after it.
+
+## PEOPLE-001 — User profile photos (narrow upload exception)
+
+- **Date:** 2026-12-08
+- **Status:** Accepted by the product owner
+- **Scope:** One profile photo per user; storage, image security,
+  visibility, audit and offboarding. Contract:
+  [docs/features/staff-avatar.md](docs/features/staff-avatar.md).
+
+### Context
+
+`PRODUCT_REQUIREMENTS.md` and `SERVORA_MED_ARCHITECTURE_PLAN.md` §16 keep
+attachment and file upload out of the pilot core, and `DESIGN.md` gates avatar
+images on storage and image-security requirements. The owner asked for staff
+photos on 2026-12-08 and accepted the recommended answers to D1–D6.
+
+### Decision
+
+- **D1** A narrow exception allows one profile photo per user (any role).
+  General attachment upload stays out of scope.
+- **D2** Photos are stored in PostgreSQL (`user_avatars`, `BYTEA`, ≤ 200 KB,
+  256 × 256 WebP or JPEG), inside the existing backup/restore chain. No native
+  image library; the server validates headers in TypeScript and rejects
+  EXIF/XMP and other metadata chunks.
+- **D3** Any authenticated user of the same organization may read a photo.
+- **D4** Only the user uploads their own photo; the user or an ADMIN may
+  remove it. Backend enforced.
+- **D5** Offboarding deletes the photo; permanent user deletion removes it.
+- **D6** The UI shows a short notice before the first upload; the owner may
+  refine the wording with legal advice.
+- Set and remove write `USER_AVATAR_SET` / `USER_AVATAR_REMOVED` audit events
+  in the same transaction, without image bytes. Commands are idempotent by
+  content hash.
+
+### Consequences
+
+- Migration `081_user_avatars` adds the table and widens the audit event
+  vocabulary; `HEALTH_SCHEMA_VERSION` moves to it when slice B ships.
+- Delivery follows the contract's slices B (backend), C (web and DTOs) and
+  D (offboarding and restore), each with its own PR and Hosted CI.
+  Production stays HOLD until the normal deployment gates.
