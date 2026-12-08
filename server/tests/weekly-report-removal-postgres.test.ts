@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 import Fastify from 'fastify';
-import { describe, expect, it, vi } from 'vitest';
+import { aroundEach, describe, expect, it, vi } from 'vitest';
 
 import { PostgresMigrationStore } from '../src/db/index.js';
 import { runMigrations } from '../src/db/migrate-runner.js';
@@ -64,15 +64,18 @@ async function selectActivityMetadata(
   )).rows.map((row) => row.metadata);
 }
 
-async function withFixture(run: (fixture: {
-  pool: Pool; service: JobCardService; admin: JobCardActor; staff: JobCardActor; manager: JobCardActor;
-}) => Promise<void>) {
+type Fixture = {
+  pool: Pool; applicationName: string; service: JobCardService;
+  admin: JobCardActor; staff: JobCardActor; manager: JobCardActor;
+};
+
+async function withFixture(run: (fixture: Fixture) => Promise<void>) {
   const owner = new Pool({ connectionString: databaseUrl });
   const schema = `wr_remove_${randomUUID().replaceAll('-', '')}`;
   let pool: Pool | undefined;
   try {
     await owner.query(`CREATE SCHEMA ${schema}`);
-    pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema},public` });
+    pool = new Pool({ connectionString: databaseUrl, application_name: schema, options: `-c search_path=${schema},public` });
     await runMigrations({ migrationsDirectory, store: new PostgresMigrationStore(pool) });
     const organizationId = (await pool.query("INSERT INTO organizations (name) VALUES ('Dental Test') RETURNING id")).rows[0].id;
     const user = async (role: JobCardActor['role']): Promise<JobCardActor> => ({
@@ -80,7 +83,7 @@ async function withFixture(run: (fixture: {
         VALUES ($1,$2,$3,'fixture-hash',$2) RETURNING id`, [organizationId,role,`${randomUUID()}@example.test`])).rows[0].id,
       organizationId, role,
     });
-    await run({ pool, service: new JobCardService(new PostgresJobCardRepository(pool),
+    await run({ pool, applicationName: schema, service: new JobCardService(new PostgresJobCardRepository(pool),
       () => new Date('2026-08-03T09:00:00.000Z')), admin: await user('ADMIN'), staff: await user('STAFF'),
       manager: await user('MANAGER') });
   } finally {
@@ -405,15 +408,24 @@ describe.skipIf(!databaseUrl)('Admin Weekly Report removal (PostgreSQL)', () => 
    * removal instead of letting it slip past on a compatible SHARE lock: the
    * command must wait, write nothing, and finish once the holder releases.
    */
-  it('waits for a conflicting users lock on the report owner before touching the report', async () => {
-    await withFixture(async ({ pool, service, admin, staff }) => {
+  describe('report owner lock ordering', () => {
+    let fixture: Fixture;
+    aroundEach(async (runTest) => {
+      await withFixture(async (prepared) => {
+        fixture = prepared;
+        await runTest();
+      });
+    }, 20_000);
+
+    it('waits for a conflicting users lock on the report owner before touching the report', { timeout: 5_000 }, async () => {
+      const { pool, applicationName, service, admin, staff } = fixture;
       const original = await service.createWeeklyReport(staff,
         parseWeeklyReportCreateInput({ clientActionId: randomUUID(),periodStart }));
       const holder = await pool.connect();
       let removal: ReturnType<JobCardService['removeWeeklyReport']> | undefined;
-      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         await holder.query('BEGIN');
+        const holderPid = (await holder.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]!.pid;
         await holder.query(
           'SELECT id FROM users WHERE organization_id=$1 AND id=$2 FOR SHARE',
           [staff.organizationId, staff.id],
@@ -422,26 +434,33 @@ describe.skipIf(!databaseUrl)('Admin Weekly Report removal (PostgreSQL)', () => 
           clientActionId: randomUUID(), expectedVersion: 1, expectedReportVersion: 1,
           reason: 'Yanlış hafta seçildi.',
         });
-        const outcome = await Promise.race([
-          removal.then(() => 'completed' as const),
-          new Promise<'blocked'>(resolve => { timer = setTimeout(() => resolve('blocked'), 3000); }),
-        ]);
-        expect(outcome).toBe('blocked');
-        expect((await pool.query('SELECT removed_at FROM weekly_reports WHERE id=$1',
-          [original.reportId])).rows[0].removed_at).toBeNull();
+        // Attach a rejection handler while observing PostgreSQL. Await the original command below.
+        void removal.catch(() => {});
+        await vi.waitFor(async () => {
+          const waiters = await pool.query<{ pid: number }>(
+            `SELECT pid FROM pg_stat_activity WHERE datname = current_database()
+              AND application_name = $1 AND wait_event_type = 'Lock'
+              AND $2 = ANY(pg_blocking_pids(pid))`, [applicationName, holderPid],
+          );
+          expect(waiters.rows, 'expected the removal backend to wait on the owner lock').toHaveLength(1);
+        }, { interval: 20, timeout: 2_500 });
+        // An MVCC read alone would miss uncommitted writes or an earlier row lock.
+        const report = await pool.query<{ removed_at: Date | null }>(
+          `SELECT r.removed_at FROM weekly_reports r JOIN job_cards j ON j.id = r.job_card_id
+            WHERE r.id = $1 AND j.id = $2 FOR UPDATE OF r, j NOWAIT`,
+          [original.reportId, original.jobCardId],
+        );
+        expect(report.rows).toEqual([{ removed_at: null }]);
         await holder.query('ROLLBACK');
         const removed = await removal;
         expect(removed.removal).not.toBeNull();
       } finally {
-        if (timer) clearTimeout(timer);
         await holder.query('ROLLBACK').catch(() => {});
         holder.release();
         await Promise.allSettled([removal]);
       }
     });
-    // The fixed 3 s "still blocked" window plus per-test schema migrations
-    // leaves too little of the default 5 s budget on a loaded runner.
-  }, 20000);
+  });
 
   /**
    * Real SUBMIT vs REMOVE race. Both sides follow the staff-user lock contract:
