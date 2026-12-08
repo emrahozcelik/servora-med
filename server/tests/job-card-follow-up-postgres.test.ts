@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 import { Pool } from 'pg';
-import { describe, expect, it } from 'vitest';
+import { aroundEach, describe, expect, it } from 'vitest';
 
 import { PostgresMigrationStore } from '../src/db/index.js';
 import { runMigrations } from '../src/db/migrate-runner.js';
@@ -796,8 +796,17 @@ describe.skipIf(!databaseUrl)('linked follow-up F1 PostgreSQL contract', () => {
     });
   });
 
-  it('re-presents lifecycle replays with current follow-up authorization', async () => {
-    await withFixture(async (fixture) => {
+  describe('follow-up authorization on lifecycle replay', () => {
+    let fixture: Fixture;
+
+    aroundEach(async (runTest) => {
+      await withFixture(async (prepared) => {
+        fixture = prepared;
+        await runTest();
+      });
+    }, 20_000);
+
+    it('re-presents the lifecycle replay after promotion', { timeout: 5_000 }, async () => {
       const source = await fixture.createSource({ assignedTo: fixture.staffA.id });
       const followUp = await fixture.service.createFollowUp(
         fixture.admin,
@@ -856,7 +865,7 @@ describe.skipIf(!databaseUrl)('linked follow-up F1 PostgreSQL contract', () => {
       )).rows).toEqual(sideEffectsBeforeReplay.rows);
     });
 
-    await withFixture(async (fixture) => {
+    it('denies the lifecycle replay after reassignment', { timeout: 5_000 }, async () => {
       const source = await fixture.createSource({ assignedTo: fixture.staffA.id });
       const followUp = await fixture.service.createFollowUp(
         fixture.admin,
