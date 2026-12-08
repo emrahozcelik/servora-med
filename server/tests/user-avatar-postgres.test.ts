@@ -4,9 +4,12 @@ import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 
+import { buildApp } from '../src/app.js';
 import { PostgresMigrationStore } from '../src/db/index.js';
 import { runMigrations } from '../src/db/migrate-runner.js';
 import { PostgresSessionRevocationPort } from '../src/modules/auth/admin-ports.js';
+import { hashPassword } from '../src/modules/auth/crypto.js';
+import { PostgresAuthRepository } from '../src/modules/auth/repository.js';
 import type { SafeUser } from '../src/modules/auth/types.js';
 import { PeopleService } from '../src/modules/people/service.js';
 import { PostgresPeopleRepository } from '../src/modules/people/repository.js';
@@ -21,6 +24,29 @@ import { jpegAvatarBytes, webpAvatarBytes } from './avatar-fixtures.js';
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const migrationsDirectory = fileURLToPath(new URL('../src/db/migrations', import.meta.url));
 const adminPool = databaseUrl ? new Pool({ connectionString: databaseUrl }) : null;
+
+const appConfig = {
+  nodeEnv: 'test' as const,
+  host: '127.0.0.1',
+  port: 0,
+  databaseUrl: databaseUrl ?? 'postgresql://unused-avatar',
+  logLevel: 'silent',
+  corsOrigin: 'http://127.0.0.1:5173',
+  sessionTtlSeconds: 28_800,
+  loginRateLimitMax: 100,
+  rateLimitWindowMs: 60_000,
+  trustedProxy: 'loopback' as const,
+  healthSchemaVersion: null,
+  releaseSha: 'dev',
+  actionScopedGeolocationEnabled: false,
+  reverseGeocoderProvider: null,
+  googleGeocodingApiKey: null,
+  reverseGeocoderTimeoutMs: 2_000,
+  geocodingUserDailyLimit: 15,
+  geocodingOrganizationDailyLimit: 250,
+  geocodingGlobalMonthlyLimit: 8_000,
+  webPush: { enabled: false, vapidSubject: null, vapidPublicKey: null, vapidPrivateKey: null },
+};
 
 afterAll(async () => {
   await adminPool?.end();
@@ -231,6 +257,117 @@ describe.skipIf(!databaseUrl)('User avatar PostgreSQL acceptance', () => {
           WHERE organization_id = $1 AND event_type = 'USER_AVATAR_SET'`,
         [organizationId],
       )).rows).toEqual([{ actor_user_id: null, actor_user_id_snapshot: disposable.id }]);
+    });
+  });
+
+  it('exposes avatarVersion on /me and people payloads and keeps lockUser usable with a photo', async () => {
+    await withIsolatedDatabase(async (pool, store) => {
+      await runMigrations({ migrationsDirectory, store, logger: { info() {}, error() {} } });
+      const organizationId = await createOrganization(pool, 'Avatar payload organization');
+      const admin = await createUser(pool, organizationId, 'ADMIN');
+      const staff = await createUser(pool, organizationId, 'STAFF');
+      const password = 'correct-password';
+      await pool.query(
+        'UPDATE users SET password_hash = $2 WHERE id = ANY($1::uuid[])',
+        [[staff.id, admin.id], await hashPassword(password)],
+      );
+
+      const credentials = { validateNewPassword() {}, hashPassword: async () => 'unused' };
+      const repository = new PostgresPeopleRepository(
+        pool, credentials, new PostgresSessionRevocationPort(),
+      );
+      const service = new PeopleService(
+        repository, credentials, {} as never, () => new Date('2026-12-08T10:00:00.000Z'),
+      );
+
+      const app = await buildApp(appConfig as never, {
+        pool,
+        authRepository: new PostgresAuthRepository(pool),
+        peopleRepository: repository,
+        reportsRepository: {} as never,
+      });
+      try {
+        const login = async (email: string) => {
+          const response = await app.inject({
+            method: 'POST', url: '/api/auth/login',
+            payload: { email, password },
+          });
+          expect(response.statusCode).toBe(200);
+          return response;
+        };
+        const staffLogin = await login(staff.email);
+        const adminLogin = await login(admin.email);
+        // Login carries the photo version too (none yet for this user).
+        expect(staffLogin.json().user).toHaveProperty('avatarVersion', null);
+        const cookie = staffLogin.headers['set-cookie'] as string;
+        const adminCookie = adminLogin.headers['set-cookie'] as string;
+
+        const before = await app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie } });
+        expect(before.statusCode).toBe(200);
+        expect(before.json().user.avatarVersion).toBeNull();
+
+        // People DTOs start without a photo too.
+        await expect(service.getUser(admin, staff.id)).resolves.toMatchObject({ avatarVersion: null });
+        await expect(service.listUsers(admin)).resolves.toEqual(expect.arrayContaining([
+          expect.objectContaining({ id: staff.id, avatarVersion: null }),
+        ]));
+        const listBefore = await app.inject({ method: 'GET', url: '/api/users', headers: { cookie: adminCookie } });
+        expect(listBefore.statusCode).toBe(200);
+        expect(listBefore.json()).toEqual(expect.arrayContaining([
+          expect.objectContaining({ id: staff.id, avatarVersion: null }),
+        ]));
+        const detailBefore = await app.inject({
+          method: 'GET', url: `/api/users/${staff.id}`, headers: { cookie: adminCookie },
+        });
+        expect(detailBefore.statusCode).toBe(200);
+        expect(detailBefore.json()).toMatchObject({ avatarVersion: null });
+
+        const bytes = webpAvatarBytes();
+        const sha256 = sha(bytes);
+        await service.putUserAvatar(staff, staff.id, { contentType: 'image/webp', bytes });
+
+        const after = await app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie } });
+        expect(after.statusCode).toBe(200);
+        expect(after.json().user.avatarVersion).toBe(sha256);
+
+        await expect(service.getUser(admin, staff.id)).resolves.toMatchObject({ avatarVersion: sha256 });
+        await expect(service.listUsers(admin)).resolves.toEqual(expect.arrayContaining([
+          expect.objectContaining({ id: staff.id, avatarVersion: sha256 }),
+        ]));
+        const listAfter = await app.inject({ method: 'GET', url: '/api/users', headers: { cookie: adminCookie } });
+        expect(listAfter.statusCode).toBe(200);
+        expect(listAfter.json()).toEqual(expect.arrayContaining([
+          expect.objectContaining({ id: staff.id, avatarVersion: sha256 }),
+        ]));
+        const detailAfter = await app.inject({
+          method: 'GET', url: `/api/users/${staff.id}`, headers: { cookie: adminCookie },
+        });
+        expect(detailAfter.statusCode).toBe(200);
+        expect(detailAfter.json()).toMatchObject({ avatarVersion: sha256 });
+
+        // `lockUser` runs `SELECT ... FOR UPDATE` with the avatar scalar
+        // subquery; a people command on a user with a photo must still work.
+        await expect(service.updateUser(admin, staff.id, {
+          expectedVersion: staff.version, name: 'Fotoğraflı Personel',
+        })).resolves.toMatchObject({
+          name: 'Fotoğraflı Personel', version: staff.version + 1, avatarVersion: sha256,
+        });
+
+        // STAFF_PROFILE_SELECT carries the same field for the profile `user`.
+        await expect(repository.getStaffProfile(organizationId, staff.id)).resolves.toMatchObject({
+          user: { id: staff.id, avatarVersion: sha256 },
+        });
+
+        // The INSERT ... RETURNING CTE also maps the new user's (absent) photo.
+        await expect(service.createUser(admin, {
+          name: 'Yeni Yönetici',
+          email: `manager-${randomUUID()}@avatar.test`,
+          role: 'MANAGER',
+          temporaryPassword: 'temporary-password',
+        })).resolves.toMatchObject({ role: 'MANAGER', avatarVersion: null });
+      } finally {
+        await app.close();
+      }
     });
   });
 });

@@ -18,7 +18,7 @@ const now = new Date('2026-07-12T08:00:00.000Z');
 const user = (overrides: Partial<ManagedUserRecord> = {}): ManagedUserRecord => ({
   id: 'staff-1', organizationId: 'org-1', name: 'Ayşe Personel', email: 'staff@example.com',
   passwordHash: 'hash', role: 'STAFF', mustChangePassword: true, isActive: true,
-  version: 1, lastLoginAt: null, createdAt: now, updatedAt: now, ...overrides,
+  version: 1, avatarVersion: null, lastLoginAt: null, createdAt: now, updatedAt: now, ...overrides,
 });
 const profile = (overrides: Partial<StaffProfileRecord> = {}): StaffProfileRecord => ({
   id: 'profile-1', organizationId: 'org-1', userId: 'staff-1', title: null,
@@ -205,6 +205,17 @@ describe('PeopleService policy', () => {
     await expect(people.listUsers(manager)).rejects.toMatchObject({ code: 'FORBIDDEN' });
     await expect(people.createUser(staff, { name: 'Yeni', email: 'new@example.com', role: 'MANAGER', temporaryPassword: 'temporary-password' }))
       .rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+
+  it('exposes the profile photo version on list and detail user payloads', async () => {
+    const { repository, service: people } = service();
+    const avatarVersion = 'b'.repeat(64);
+    repository.users.find((item) => item.id === 'staff-1')!.avatarVersion = avatarVersion;
+    await expect(people.listUsers(admin)).resolves.toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'staff-1', avatarVersion }),
+      expect.objectContaining({ id: 'manager-1', avatarVersion: null }),
+    ]));
+    await expect(people.getUser(admin, 'staff-1')).resolves.toMatchObject({ avatarVersion });
   });
 
   it('requires a Staff profile and forbids one for other roles', async () => {

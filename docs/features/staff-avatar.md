@@ -125,18 +125,55 @@ where each consumer is wired and evidenced. Offboarding deletion is slice D.
 
 ## 5. UI (slice C)
 
-- Own photo: `Ayarlar → Profil` (existing `SettingsPages` avatar slot) gets
-  "Fotoğraf yükle / Değiştir / Kaldır" with a square crop preview, loading,
-  success and error states and a keyboard-operable crop (UI-001). The browser
-  re-encodes to 256 × 256 WebP, or JPEG where WebP encoding is unavailable.
-- Notice before the first upload (draft): "Profil fotoğrafınız organizasyondaki
-  kullanıcılara adınızın yanında gösterilir. Fotoğrafı istediğiniz zaman
-  kaldırabilirsiniz; işten ayrılışınızda silinir."
-- ADMIN: `Kullanıcı detayı` (F11) gets "Fotoğrafı kaldır" only.
-- Display: user DTOs gain `avatarVersion: string | null`; `UserAvatar`
-  consumers pass `/api/users/:id/avatar?v=<avatarVersion>` as `src`; `alt`
-  stays the user's name; initials while loading or on error. No presence or
-  "online" indication (DESIGN.md). Screen spec and UI-003 evidence per UI-009.
+### Screen spec (UI-009 preflight)
+
+**`/settings/profile` — `ProfileSettingsPage`** (settings detail; patterns
+P-01, P-02; decision surfaces from DESIGN.md "Decision forms").
+
+Regions in logical order: `PageHeader` "Profil" → `SettingsTabs` →
+`OperationalCard` "Profil bilgileri": profile header (`UserAvatar` large with
+`src`, name, role) → **profile photo region** → `RecordDescriptions` → hint.
+
+- Photo region, no photo: notice (D6) and one primary `Fotoğraf yükle`.
+- Photo region, photo set: secondary `Fotoğrafı değiştir` and
+  `Fotoğrafı kaldır` through `CompactConfirmationAction` (short input-free
+  confirmation; destructive-styled trigger, never preselected).
+- Choosing a file opens an inline preview step in the same region (no modal):
+  the browser center-crops to a square, re-encodes to 256 × 256 WebP (JPEG
+  where WebP encoding is unavailable, lowering quality until ≤ 200 KB) and
+  shows the result at the large avatar size with a P-01 footer
+  `Vazgeç` → `Fotoğrafı kaydet`. Center crop has no drag interaction, so the
+  step is fully keyboard-operable.
+- States: processing the file, preview, saving (buttons disabled,
+  `Kaydediliyor…`), success (`role="status"`: `Profil fotoğrafı güncellendi.` /
+  `Profil fotoğrafı kaldırıldı.`), definitive error (`role="alert"`, focused,
+  Turkish reason), unreadable or unsupported file and source over 15 MB
+  (client-side error, nothing sent). A network failure leaves the preview in
+  place with a manual retry; nothing is resent automatically (PUT is
+  idempotent by content, so a manual retry is safe).
+- After success the shell re-reads `/api/auth/me` so the shell and menu
+  avatars update.
+- Hint copy: `Ad, e-posta ve rol bilgileriniz kuruluş yöneticiniz tarafından
+  yönetilir. Profil fotoğrafınızı kendiniz değiştirebilirsiniz.`
+- Notice (D6): `Profil fotoğrafınız organizasyondaki kullanıcılara adınızın
+  yanında gösterilir. Fotoğrafı istediğiniz zaman kaldırabilirsiniz; işten
+  ayrılışınızda silinir.`
+
+**`/users/:id` — `UserDetailView` (F11), ADMIN only.** A `Profil fotoğrafı`
+section after `Temel bilgiler`: the avatar and, when a photo exists,
+`Fotoğrafı kaldır` via `CompactConfirmationAction`; otherwise the text
+`Profil fotoğrafı yok.` ADMIN cannot upload for another user (D4).
+
+**Display.** `avatarVersion: string | null` is added to `/api/auth/me` and to
+the people user DTOs (`/api/users`, `/api/users/:id`). `AppShell`,
+`ShellUserMenu`, `ProfileSettingsPage` and F11 pass
+`/api/users/:id/avatar?v=<avatarVersion>` as `src`; `alt` stays the user's
+name; initials show while loading, on error and when there is no photo.
+Messaging participant avatars and the staff directory need their own DTO
+change and stay on initials in this slice. No presence or "online" indication.
+
+Evidence: UI-003 Playwright captures of both screens at 390 and 1440, 200 %
+text, keyboard path through upload preview and removal confirmation.
 
 ## 6. Owner decisions (resolved 2026-12-08)
 

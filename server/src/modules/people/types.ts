@@ -36,6 +36,8 @@ export type ManagedUserRecord = {
   mustChangePassword: boolean;
   isActive: boolean;
   version: number;
+  /** PEOPLE-001 slice C: sha256 of the user's profile photo, or null. */
+  avatarVersion: string | null;
   lastLoginAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
