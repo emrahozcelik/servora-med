@@ -28,6 +28,7 @@ export type ConversationParticipantSummary = Readonly<{
   userId: string;
   name: string;
   isActive: boolean;
+  avatarVersion: string | null;
 }>;
 
 export type MessageRecord = Readonly<{

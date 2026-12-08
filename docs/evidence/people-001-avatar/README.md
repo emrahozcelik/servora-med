@@ -14,7 +14,7 @@
 ## Run
 
 ```bash
-cd web && S3B_OUT=.ui-evidence/people-001-avatar node ../docs/evidence/people-001-avatar/capture-avatar.mjs --rows PA1,PA2,PA3
+cd web && S3B_OUT=.ui-evidence/people-001-avatar node ../docs/evidence/people-001-avatar/capture-avatar.mjs --rows PA1,PA2,PA3,PA4
 ```
 
 ## Cases
@@ -24,6 +24,7 @@ cd web && S3B_OUT=.ui-evidence/people-001-avatar node ../docs/evidence/people-00
 | PA1 | `/settings/profile` | ADMIN, MANAGER, STAFF | no photo (+320 px, 200 % text), photo set, preview after choosing a file, remove confirmation |
 | PA3 | `/settings/profile` | STAFF | photo set (+320 px, 200 % text) |
 | PA2 | `/users/:id` (F11) | ADMIN | no photo (+320 px, 200 % text), photo set |
+| PA4 | `/messages` (slice C3) | MANAGER, STAFF | participant photos on every other conversation (+320 px, 200 % text) |
 
 Result: **40 / 40 CAPTURED, 0 BLOCKED**, no page errors and no unexpected API
 requests. [Manifest with SHA-256 digests](manifest.json); raw PNG and probe
@@ -46,6 +47,14 @@ The existing harness rows still pass on this branch: `--rows R07,R25` →
   region reflows without overflow; the shell menu shows the signed-in ADMIN's
   photo; F11 shows the target's photo with `Fotoğrafı kaldır`. The wrapped
   bottom navigation labels at 200 % text are the known P-14 / shell item.
+
+## Messaging (slice C3)
+
+`--rows PA4`: **8 / 8 CAPTURED, 0 BLOCKED**, no page errors, no unexpected
+requests, no overflow; only the known desktop `Yeni iş` target at 43.59 px.
+[Manifest](manifest-messaging.json) ·
+[conversation list at 390 and 1440](messaging-participants.png): conversations
+whose first other participant has a photo show it; the others keep initials.
 
 ## Not run
 

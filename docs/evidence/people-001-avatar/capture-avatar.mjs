@@ -4,7 +4,7 @@
  * Reuses the frozen S3-B harness (web/scripts/ui-009-s3b-audit.mjs) without
  * editing it: a module load hook appends avatar rows and lets a case handler
  * answer with binary image bytes. Run from web/:
- *   S3B_OUT=.ui-evidence/people-001-avatar node ../docs/evidence/people-001-avatar/capture-avatar.mjs --rows PA1,PA2,PA3
+ *   S3B_OUT=.ui-evidence/people-001-avatar node ../docs/evidence/people-001-avatar/capture-avatar.mjs --rows PA1,PA2,PA3,PA4
  */
 import { registerHooks } from 'node:module';
 import { deflateSync } from 'node:zlib';
@@ -146,6 +146,40 @@ ROWS.push(
     ],
   },
 );
+function paMessaging(role) {
+  const fallback = createApi({ role, state: 'populated' });
+  return (method, pathname, searchParams, request) => {
+    if (method === 'GET' && /^\\/api\\/users\\/[^/]+\\/avatar$/.test(pathname)) {
+      return { status: 200, contentType: 'image/png', bodyBase64: PA_PNG_B64 };
+    }
+    if (method === 'GET' && pathname === '/api/messaging/conversations') {
+      const base = fallback(method, pathname, searchParams, request);
+      if (!base || !base.json) return base;
+      // Every other conversation's participants get a photo so the list shows both states.
+      const patch = (items) => items.map((conv, index) => ({
+        ...conv,
+        participants: (conv.participants || []).map((p) => ({ ...p, avatarVersion: index % 2 === 0 ? PA_VERSION : null })),
+      }));
+      const json = Array.isArray(base.json) ? patch(base.json)
+        : Array.isArray(base.json.items) ? { ...base.json, items: patch(base.json.items) }
+        : Array.isArray(base.json.conversations) ? { ...base.json, conversations: patch(base.json.conversations) }
+        : base.json;
+      return { ...base, json };
+    }
+    return undefined;
+  };
+}
+ROWS.push({
+  rowBase: 'PA4',
+  route: '/messages',
+  roleRows: [['PA4-M', 'MANAGER'], ['PA4-S', 'STAFF']],
+  readySelector: 'main.messaging-workspace ul.conversation-list button.conversation-item',
+  high: true,
+  states: [
+    { state: 'participant-photos', apiState: 'populated', runKeyboard: true,
+      caseHandlerFactory: (role) => paMessaging(role) },
+  ],
+});
 const allCases = ROWS.flatMap(expandRow);`,
     );
     return { ...module, source };

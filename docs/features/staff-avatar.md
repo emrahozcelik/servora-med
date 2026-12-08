@@ -169,8 +169,12 @@ the people user DTOs (`/api/users`, `/api/users/:id`). `AppShell`,
 `ShellUserMenu`, `ProfileSettingsPage` and F11 pass
 `/api/users/:id/avatar?v=<avatarVersion>` as `src`; `alt` stays the user's
 name; initials show while loading, on error and when there is no photo.
-Messaging participant avatars and the staff directory need their own DTO
-change and stay on initials in this slice. No presence or "online" indication.
+Messaging (slice C3): `ConversationParticipantSummary` gains `avatarVersion`
+(the conversation list and the participant read), and the conversation list
+avatar shows the first other participant's photo. Messaging still reads only
+the photo version of users who share the conversation; the image itself is
+served by the people endpoint under D3. The staff directory does not render
+avatars today and stays unchanged. No presence or "online" indication.
 
 Evidence: UI-003 Playwright captures of both screens at 390 and 1440, 200 %
 text, keyboard path through upload preview and removal confirmation.
