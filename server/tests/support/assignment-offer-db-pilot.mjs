@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -69,11 +71,12 @@ function terminateWorker(child, signal) {
   }
 }
 
-async function runWorker(database, workerUrl, children) {
+async function runWorker(database, workerUrl, children, reportPath) {
   const url = new URL(workerUrl);
   url.pathname = `/${database}`;
   const child = spawn(process.execPath, [resolve(server, 'node_modules/vitest/vitest.mjs'), 'run',
-    '--config', 'vitest.ci.config.ts', testFile, '-t', testName, '--reporter=dot'], {
+    '--config', 'vitest.ci.config.ts', testFile, '-t', testName,
+    '--reporter=dot', '--reporter=json', `--outputFile.json=${reportPath}`], {
     cwd: server,
     detached: true,
     stdio: 'inherit',
@@ -90,6 +93,15 @@ async function runWorker(database, workerUrl, children) {
     });
     log('worker_finished', { database, ...result });
     if (result.code !== 0) throw new Error(`A5 fixture worker failed: ${result.signal ?? result.code}`);
+
+    const report = JSON.parse(await readFile(reportPath, 'utf8'));
+    const [file] = report.testResults;
+    const passed = file?.assertionResults.filter(test => test.status === 'passed');
+    if (report.testResults.length !== 1 || file.name !== resolve(server, testFile)
+      || passed?.length !== 1 || passed[0].title !== testName) {
+      throw new Error(`Expected exactly one passing A5 test for ${database}`);
+    }
+    log('worker_test_verified', { database, title: passed[0].title });
   } finally {
     clearTimeout(deadline);
     terminateWorker(child, 'SIGKILL');
@@ -102,6 +114,7 @@ async function pilot() {
   const client = new Client({ connectionString: config.admin.href, connectionTimeoutMillis, query_timeout });
   const children = new Set();
   const owned = new Map();
+  const reportDirectory = await mkdtemp(resolve(tmpdir(), 'br5-a5-'));
   let interrupted;
   const interrupt = (signal) => {
     interrupted = signal;
@@ -127,7 +140,8 @@ async function pilot() {
     }
 
     if (interrupted) throw new Error(`Fixture pilot interrupted: ${interrupted}`);
-    const results = await Promise.allSettled([...owned.keys()].map(name => runWorker(name, config.worker, children)));
+    const results = await Promise.allSettled([...owned.keys()].map(name =>
+      runWorker(name, config.worker, children, resolve(reportDirectory, `${name}.json`))));
     const failures = results.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
     if (interrupted || failures.length) throw new AggregateError(failures, `A5 fixture pilot failed${interrupted ? `: ${interrupted}` : ''}`);
   } finally {
@@ -146,14 +160,20 @@ async function pilot() {
       const failures = cleanup.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
       if (failures.length) throw new AggregateError(failures, 'A5 fixture cleanup failed');
     } finally {
-      await client.end();
-      process.off('SIGINT', interrupt);
-      process.off('SIGTERM', interrupt);
+      try {
+        await Promise.all([client.end(), rm(reportDirectory, { recursive: true, force: true })]);
+      } finally {
+        process.off('SIGINT', interrupt);
+        process.off('SIGTERM', interrupt);
+      }
     }
   }
 }
 
 pilot().catch(error => {
   console.error(error.message);
+  if (error instanceof AggregateError) {
+    for (const cause of error.errors) console.error(cause.message);
+  }
   process.exitCode = 1;
 });
