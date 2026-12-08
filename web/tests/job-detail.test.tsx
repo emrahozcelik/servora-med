@@ -7744,4 +7744,163 @@ describe('Staff JobCard detail', () => {
     });
     expect(host.querySelector('[role="dialog"]')).toBeNull();
   });
+
+  it('R22.1 keeps Şimdi beside the datetime field, preserves item isolation, and keeps Kontrole gönder as the sole primary CTA', async () => {
+    const inProgress: JobCard = {
+      ...job,
+      status: 'IN_PROGRESS',
+      version: 3,
+      assignedTo: staffUser.id,
+      workflowContext: staffContext('IN_PROGRESS', {
+        startedAt: '2026-08-17T14:00:00.000Z',
+      }, {
+        allowedActions: ['EDIT_JOB_FIELDS', 'EDIT_DELIVERY_ACTUAL_TIME', 'SUBMIT_FOR_APPROVAL', 'VIEW_NOTES', 'ADD_NOTE'],
+        submissionReadiness: {
+          ready: true,
+          missingRequirements: [],
+        },
+      }),
+    };
+    const item1 = { ...item, id: 'i1', deliveredAt: null };
+    const item2 = { ...item, id: 'i2', deliveredAt: '2026-08-17T11:04:00.000Z' };
+    const onSave = vi.fn(async () => {});
+    const onCommand = vi.fn();
+
+    await act(async () => {
+      root.render(<JobDetailPanel
+        job={inProgress}
+        items={[item1, item2]}
+        user={staffUser}
+        pending={false}
+        message=""
+        onBack={() => {}}
+        onCommand={onCommand}
+        onSaveDeliveredAt={onSave}
+      />);
+      await Promise.resolve();
+    });
+
+    const forms = Array.from(host.querySelectorAll<HTMLFormElement>('form.delivery-actual-time-form'));
+    expect(forms).toHaveLength(2);
+
+    // Record-level Kontrole gönder is the sole primary CTA; item forms have only secondary buttons.
+    const primaryButtons = Array.from(host.querySelectorAll<HTMLButtonElement>('.primary-button'));
+    expect(primaryButtons.map((b) => b.textContent?.trim())).toEqual(['Kontrole gönder']);
+    expect(host.querySelectorAll('form.delivery-actual-time-form .primary-button')).toHaveLength(0);
+
+    for (const form of forms) {
+      const row = form.querySelector('.meeting-actual-at-row');
+      expect(row).not.toBeNull();
+      const rowNowBtn = row?.querySelector<HTMLButtonElement>('button[type="button"]');
+      expect(rowNowBtn?.textContent?.trim()).toBe('Şimdi');
+      expect(rowNowBtn?.className).toBe('secondary-button compact-button');
+      const footerBtns = Array.from(form.querySelectorAll<HTMLButtonElement>('.review-buttons.inline-form-actions button'));
+      expect(footerBtns).toHaveLength(1);
+      expect(footerBtns[0].type).toBe('submit');
+      expect(footerBtns[0].className).toBe('secondary-button');
+      expect(footerBtns[0].textContent?.trim()).toBe('Gerçekleşen teslim zamanını kaydet');
+    }
+
+    const input1 = forms[0].querySelector<HTMLInputElement>('#delivery-actual-at-i1')!;
+    const input2 = forms[1].querySelector<HTMLInputElement>('#delivery-actual-at-i2')!;
+    const initialInput2Val = input2.value;
+    expect(input1.value).toBe('');
+    expect(initialInput2Val).not.toBe('');
+
+    // Empty submit on item 1 shows validation error without touching item 2 or calling onSave.
+    await act(async () => {
+      forms[0].requestSubmit();
+      await Promise.resolve();
+    });
+    expect(forms[0].textContent).toContain('Gerçekleşen teslim zamanını seçin.');
+    expect(input1.getAttribute('aria-invalid')).toBe('true');
+    expect(input1.getAttribute('aria-describedby')).toBe('delivery-actual-at-i1-error');
+    expect(forms[1].textContent).not.toContain('Gerçekleşen teslim zamanını seçin.');
+    expect(onSave).not.toHaveBeenCalled();
+
+    // Clicking Şimdi on item 1 fills only item 1, clears validation error, and does not mutate.
+    const now1 = forms[0].querySelector<HTMLButtonElement>('.meeting-actual-at-row button[type="button"]')!;
+    await act(async () => {
+      now1.click();
+      await Promise.resolve();
+    });
+    expect(input1.value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+    expect(input2.value).toBe(initialInput2Val);
+    expect(forms[0].textContent).not.toContain('Gerçekleşen teslim zamanını seçin.');
+    expect(onSave).not.toHaveBeenCalled();
+    expect(onCommand).not.toHaveBeenCalled();
+
+    // Submitting item 1 calls onSave only for item 1; server error stays scoped to item 1.
+    const failingSave = vi.fn(async () => {
+      throw new Error('Sunucu geçici olarak yanıt vermedi.');
+    });
+    await act(async () => {
+      root.render(<JobDetailPanel
+        job={inProgress}
+        items={[item1, item2]}
+        user={staffUser}
+        pending={false}
+        message=""
+        onBack={() => {}}
+        onCommand={onCommand}
+        onSaveDeliveredAt={failingSave}
+      />);
+      await Promise.resolve();
+    });
+    await act(async () => {
+      forms[0].requestSubmit();
+      await Promise.resolve();
+    });
+    expect(failingSave).toHaveBeenCalledTimes(1);
+    expect(failingSave.mock.calls[0][0]).toBe('i1');
+    const alert1 = forms[0].querySelector('p.field-error[role="alert"]');
+    expect(alert1?.textContent).toBe('Sunucu geçici olarak yanıt vermedi.');
+    expect(forms[1].querySelector('p.field-error[role="alert"]')).toBeNull();
+    expect(input1.value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+
+    // Pending disables all controls on the item forms and blocks fillNow.
+    await act(async () => {
+      root.render(<JobDetailPanel
+        job={inProgress}
+        items={[item1, item2]}
+        user={staffUser}
+        pending={true}
+        message=""
+        onBack={() => {}}
+        onCommand={onCommand}
+        onSaveDeliveredAt={onSave}
+      />);
+      await Promise.resolve();
+    });
+    expect(input1.disabled).toBe(true);
+    expect(now1.disabled).toBe(true);
+    const submit1 = forms[0].querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(submit1.disabled).toBe(true);
+    expect(submit1.textContent?.trim()).toBe('Kaydediliyor…');
+
+    // Permission boundary: without EDIT_DELIVERY_ACTUAL_TIME, no actual-time form is rendered.
+    const readOnlyCard: JobCard = {
+      ...inProgress,
+      workflowContext: staffContext('IN_PROGRESS', {
+        startedAt: '2026-08-17T14:00:00.000Z',
+      }, {
+        allowedActions: ['VIEW_NOTES'],
+        submissionReadiness: null,
+      }),
+    };
+    await act(async () => {
+      root.render(<JobDetailPanel
+        job={readOnlyCard}
+        items={[item1, item2]}
+        user={staffUser}
+        pending={false}
+        message=""
+        onBack={() => {}}
+        onCommand={onCommand}
+        onSaveDeliveredAt={onSave}
+      />);
+      await Promise.resolve();
+    });
+    expect(host.querySelectorAll('form.delivery-actual-time-form')).toHaveLength(0);
+  });
 });

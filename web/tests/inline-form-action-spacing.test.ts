@@ -71,4 +71,16 @@ describe('inline JobDetail form action spacing', () => {
       /(?:^|\n)\.review-buttons\s*\{[^}]*margin-top:\s*1rem;/s,
     );
   });
+
+  it('aligns R22.1 delivery actual-time helper with MeetingDetails row pattern and scoped mobile clearance', () => {
+    expect(jobDetailSource).toMatch(
+      /<div className="meeting-actual-at-row">[\s\S]*?<WheelDateTimeField[\s\S]*?ariaLabel="Gerçekleşen teslim zamanı"[\s\S]*?<button[\s\S]*?className="secondary-button compact-button"[\s\S]*?type="button"[\s\S]*?Şimdi[\s\S]*?<\/div>[\s\S]*?<div className="review-buttons inline-form-actions">\s*<button className="secondary-button" type="submit"/s,
+    );
+    expect(stylesSource).toMatch(
+      /\.delivery-actual-time-form \.meeting-actual-at-row \.secondary-button\s*\{[^}]*min-height:\s*var\(--control-height\);/s,
+    );
+    expect(stylesSource).toMatch(
+      /html:has\(\.authenticated-shell--mobile \.delivery-actual-time-form\)\s*\{[^}]*scroll-padding-bottom:/s,
+    );
+  });
 });
