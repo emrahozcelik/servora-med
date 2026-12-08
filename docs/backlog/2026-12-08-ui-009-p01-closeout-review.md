@@ -134,6 +134,19 @@ Owner review of PR #637 established the following four-step pre-closure sequence
 4. **Final D — Coverage reconciliation:** Identify missing P-01 action groups across the `12` `PARTIAL` and `38` `NOT_RUN` rows (`27` routes + `11` surfaces), reuse existing evidence, perform targeted capture only for uncaptured applicable action groups (keeping `CAPTURED` distinct from `PASS`), and record source-verified evidence that `F38` / `F39` are superseded by `F40` in the current implementation.
 5. **Post-closure archival rule:** Raw local evidence in `scratch/` and merged P-01 worktrees/branches remain **HOLD** until local evidence archiving is completed.
 
+### 6.1 PROPOSAL — mobile `.form-actions` default (owner decision, not authorized)
+
+Source inventory on `main` `8f8ccf4` plus PR [#642](https://github.com/emrahozcelik/servora-med/pull/642): `web/src/styles.css` sets the global mobile rule `.form-actions { flex-direction: column-reverse; }` inside `@media (max-width: 720px)` and then restores `column` with scoped overrides for almost every consumer: `.task-form`, `.delivery-form`, `.customer-form`, `.record-form`, `.inline-record-form`, `.weekly-report-removal`, `.calendar-form`, `.product-form`, `.people-form`, `.offboarding-form` (styles.css), `.job-create-form` (`job-create.css`), `.meeting-result-form` (`meeting-details.css`) and `.sale-delivery-attempt-form` (`sale-delivery-attempt.css`). The `.weekly-editor-actions` group sets its own `row` layout.
+
+All 26 `.form-actions` consumers in `web/src/**/*.tsx` were traced to their nearest form/section owner. **No multi-button group still depends on `column-reverse`.** The only groups that inherit it are the two single-button groups in `jobs/CustomerCompletenessAction.tsx` (`İlgili kişiyi ekle`, `Kapat`), where order has no effect. Static source trace only; rendered confirmation is **NOT_RUN**.
+
+Each new screen has had to add another override to get DOM = visual = Tab order, which is how F31, F36, F41/F42 and Final B arose. Proposal for owner decision, after Final C:
+
+- **Option 1 (recommended):** make `column` the global mobile default, remove the now-redundant scoped overrides, including the older `@media (max-width: 40rem)` T4C `.product-form`/`.people-form` rule and the `.offboarding-form .form-actions` stacking now covered at 720px, and add one CSS contract test asserting that no `.form-actions` rule uses `column-reverse`. Expected rendered change: none for current screens. Acceptance: frozen-harness before/after on the rows of every former override, plus the two `CustomerCompletenessAction` groups.
+- **Option 2:** keep the global rule and the per-screen overrides (current state). Every future form must remember its override.
+
+This is a P-01 standard decision, not part of Final B or Final C. Runtime change stays HOLD until the owner selects an option.
+
 ## 7. Complete reconciliation — 99 P-01 route/role rows
 
 | ID | Route | Screen | Role | Priority | S3-B Status | P-01 Verdict | Notes |
