@@ -6,6 +6,7 @@ import { setDocumentTitle } from './document-title';
 import { NewJobMenu } from './jobs/NewJobMenu';
 import { paths } from './paths';
 import type { CurrentUser } from './services/api';
+import { userAvatarSrc } from './services/avatar-api';
 import { MobileBottomNav } from './shell/MobileBottomNav';
 import { PageCreateActionProvider, usePageCreateAction } from './shell/page-create-action';
 import { MobileTopBar } from './shell/MobileTopBar';
@@ -89,7 +90,7 @@ function Account({ user, pendingSignOut, onSignOut }: Omit<AppShellProps, 'child
   return (
     <div className="shell-account">
       <div className="shell-identity">
-        <UserAvatar name={user.name} size="default" />
+        <UserAvatar name={user.name} size="default" src={userAvatarSrc(user.id, user.avatarVersion)} />
         <div>
           <strong>{user.name}</strong>
           <span>{roleLabels[user.role]}</span>

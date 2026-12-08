@@ -8,6 +8,7 @@ import { parseJobHistoryItem, type JobHistoryItem, type Paginated } from './crm-
 export type ManagedUser = {
   id: string; organizationId: string; name: string; email: string; role: UserRole;
   mustChangePassword: boolean; isActive: boolean; version: number;
+  avatarVersion: string | null;
   lastLoginAt: string | null; createdAt: string; updatedAt: string;
 };
 export type PermanentDeleteBlocker =
@@ -80,7 +81,9 @@ function parseUser(value: unknown): ManagedUser {
   return { id: string(v.id, 'id'), organizationId: string(v.organizationId, 'organizationId'), name: string(v.name, 'name'),
     email: string(v.email, 'email'), role: string(v.role, 'role') as UserRole,
     mustChangePassword: boolean(v.mustChangePassword, 'mustChangePassword'), isActive: boolean(v.isActive, 'isActive'),
-    version: number(v.version, 'version'), lastLoginAt: nullableString(v.lastLoginAt, 'lastLoginAt'),
+    version: number(v.version, 'version'),
+    avatarVersion: v.avatarVersion === undefined ? null : nullableString(v.avatarVersion, 'avatarVersion'),
+    lastLoginAt: nullableString(v.lastLoginAt, 'lastLoginAt'),
     createdAt: string(v.createdAt, 'createdAt'), updatedAt: string(v.updatedAt, 'updatedAt') };
 }
 

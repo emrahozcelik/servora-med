@@ -193,7 +193,7 @@ text, keyboard path through upload preview and removal confirmation.
    (valid WebP/JPEG, oversize, wrong magic, EXIF/XMP, ICCP, animation,
    wrong dimensions, truncated), PUT/DELETE/GET with role, organization,
    idempotent-replay, audit and caching tests.
-3. **C — Web and DTOs:** `avatarVersion` on user payloads, settings
+3. **C — Web and DTOs** (implemented 2026-12-08, PR #643; [evidence](../evidence/people-001-avatar/README.md); messaging and staff directory avatars remain on initials): `avatarVersion` on user payloads, settings
    upload/crop/remove, `UserAvatar` wiring, ADMIN remove on F11, UI-003
    rendered evidence (390/1440, 200% text, keyboard).
 4. **D — Offboarding and restore:** delete in the offboarding transaction;
