@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 import { Pool, type PoolClient } from 'pg';
-import { describe, expect, it } from 'vitest';
+import { aroundEach, describe, expect, it } from 'vitest';
 
 import { PostgresMigrationStore } from '../src/db/index.js';
 import { runMigrations } from '../src/db/migrate-runner.js';
@@ -946,8 +946,18 @@ describe.skipIf(!databaseUrl)('JOB-010 release 2b — assignment offer', () => {
     }),
   );
 
-  it('A5: a reservation taken before the deadline wins over a finalize after it', async () => {
-    await withSchema(async (pool) => {
+  describe('A5 deadline arbitration', () => {
+    let pool: Pool;
+    // Schema migration and teardown have their own budget. A5 still has to cross
+    // the real PostgreSQL deadline within the five-second behavior test.
+    aroundEach(async (runTest) => {
+      await withSchema(async (fixturePool) => {
+        pool = fixturePool;
+        await runTest();
+      });
+    }, 20_000);
+
+    it('A5: a reservation taken before the deadline wins over a finalize after it', { timeout: 5_000 }, async () => {
       const baseline = await readDbBaseline(pool);
       const organizationId = await insertOrg(pool);
       const managerId = await insertUser(pool, organizationId, 'MANAGER', 'Müdür');
@@ -973,10 +983,11 @@ describe.skipIf(!databaseUrl)('JOB-010 release 2b — assignment offer', () => {
       const acceptPromise = service.acceptAssignment(staff, job.id, {
         clientActionId: randomUUID(), expectedVersion: job.version,
       });
+      void acceptPromise.catch(() => {});
       try {
         await within(gate.arrived, 5_000, 'the ACCEPT finalize');
-        // The deadline passes while the finalize transaction is in flight.
-        while (Date.now() < offerDueAt.getTime() + 200) {
+        // Observe the same database clock that arbitrates the reservation.
+        while ((await readDbBaseline(pool)).getTime() < offerDueAt.getTime() + 200) {
           await sleep(25);
         }
       } finally {
@@ -987,7 +998,7 @@ describe.skipIf(!databaseUrl)('JOB-010 release 2b — assignment offer', () => {
       expect(accepted.status).toBe('ACCEPTED');
       const reservedAt = await readReservedAt(pool, job.id, 'ACCEPT_ASSIGNMENT');
       expect(reservedAt.getTime()).toBeLessThan(offerDueAt.getTime());
-      expect(Date.now()).toBeGreaterThan(offerDueAt.getTime());
+      expect((await readDbBaseline(pool)).getTime()).toBeGreaterThan(offerDueAt.getTime());
       expect((await readOffers(pool, job.id))[0]).toMatchObject({ state: 'ACCEPTED' });
       expect((await readJob(pool, job.id)).accepted_at?.toISOString())
         .toBe(reservedAt.toISOString());

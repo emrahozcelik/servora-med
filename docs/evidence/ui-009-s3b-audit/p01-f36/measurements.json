@@ -1,0 +1,4811 @@
+{
+  "before": {
+    "run": {
+      "dirName": "before",
+      "gitHead": "e57426a04328318111b424b63a69f29b0417980f",
+      "gitDirty": false,
+      "harnessSha256": {
+        "audit": "64fe28dfc842da5eb60548fdb59c44073704988da21a0243938368d0a0b08754",
+        "fixtures": "0ce91ecd969c0516f24c27054d97fb3c377248e4d9133a2ff8cf7cc730776b59"
+      },
+      "cases": 12,
+      "filesVerified": 64
+    },
+    "cases": {
+      "F36-M-open-390x844": {
+        "caseId": "F36-M-open-390x844",
+        "dismissed": false,
+        "docOverflow": 0,
+        "formOverflow": 0,
+        "domOrder": [
+          "Vazgeç",
+          "Kaydet"
+        ],
+        "visualOrder": [
+          "Kaydet",
+          "Vazgeç"
+        ],
+        "visualMatchesDom": false,
+        "allTargets44Pass": true,
+        "buttons": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 17,
+            "y": 826.5,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 874.25,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 850.375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 832.5,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 868.25,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 850.375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "right",
+                  "x": 367,
+                  "y": 850.375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydet",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": false,
+            "x": 17,
+            "y": 766.75,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 814.5,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 790.625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 772.75,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 808.5,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 790.625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 367,
+                  "y": 790.625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "forwardTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 17,
+            "y": 795.5,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 843.25,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 819.375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 801.5,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 837.25,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 819.375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 367,
+                  "y": 819.375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydet",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": false,
+            "x": 17,
+            "y": 735.75,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 783.5,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 759.625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 741.75,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 777.5,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 759.625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 367,
+                  "y": 759.625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 17,
+            "y": 795.5,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 843.25,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 819.375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 801.5,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 837.25,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 819.375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 367,
+                  "y": 819.375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "ambiguousRetry": {
+          "tested": true,
+          "domOrder": [
+            "Vazgeç",
+            "Özgün isteği tekrar dene",
+            "Kaydet"
+          ],
+          "visualOrder": [
+            "Kaydet",
+            "Özgün isteği tekrar dene",
+            "Vazgeç"
+          ],
+          "visualMatchesDom": false,
+          "retryEnabled": true,
+          "saveDisabled": true,
+          "closedOnRetry": true,
+          "passed": true
+        },
+        "normalSave": {
+          "tested": true,
+          "postCount": 1,
+          "closedOnSave": true,
+          "passed": true
+        }
+      },
+      "F36-M-open-1440x960": {
+        "caseId": "F36-M-open-1440x960",
+        "dismissed": false,
+        "docOverflow": 0,
+        "formOverflow": 0,
+        "domOrder": [
+          "Vazgeç",
+          "Kaydet"
+        ],
+        "visualOrder": [
+          "Vazgeç",
+          "Kaydet"
+        ],
+        "visualMatchesDom": true,
+        "allTargets44Pass": true,
+        "buttons": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 1187,
+            "y": 702.34375,
+            "width": 112,
+            "height": 47.75,
+            "right": 1299,
+            "bottom": 750.09375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1243,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 1243,
+                  "y": 708.34375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1243,
+                  "y": 744.09375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 1193,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 1293,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydet",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": false,
+            "x": 1311,
+            "y": 702.34375,
+            "width": 112,
+            "height": 47.75,
+            "right": 1423,
+            "bottom": 750.09375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1367,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 1367,
+                  "y": 708.34375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1367,
+                  "y": 744.09375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 1317,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 1417,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "forwardTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 1187,
+            "y": 702.34375,
+            "width": 112,
+            "height": 47.75,
+            "right": 1299,
+            "bottom": 750.09375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1243,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 1243,
+                  "y": 708.34375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1243,
+                  "y": 744.09375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 1193,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 1293,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydet",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": false,
+            "x": 1311,
+            "y": 702.34375,
+            "width": 112,
+            "height": 47.75,
+            "right": 1423,
+            "bottom": 750.09375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1367,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 1367,
+                  "y": 708.34375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1367,
+                  "y": 744.09375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 1317,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 1417,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 1187,
+            "y": 702.34375,
+            "width": 112,
+            "height": 47.75,
+            "right": 1299,
+            "bottom": 750.09375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1243,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 1243,
+                  "y": 708.34375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1243,
+                  "y": 744.09375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 1193,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 1293,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "ambiguousRetry": {
+          "tested": true,
+          "domOrder": [
+            "Vazgeç",
+            "Özgün isteği tekrar dene",
+            "Kaydet"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "Özgün isteği tekrar dene",
+            "Kaydet"
+          ],
+          "visualMatchesDom": true,
+          "retryEnabled": true,
+          "saveDisabled": true,
+          "closedOnRetry": true,
+          "passed": true
+        },
+        "normalSave": {
+          "tested": true,
+          "postCount": 1,
+          "closedOnSave": true,
+          "passed": true
+        }
+      },
+      "F36-M-open-320x800": {
+        "caseId": "F36-M-open-320x800",
+        "dismissed": false,
+        "docOverflow": 0,
+        "formOverflow": 0,
+        "domOrder": [
+          "Vazgeç",
+          "Kaydet"
+        ],
+        "visualOrder": [
+          "Kaydet",
+          "Vazgeç"
+        ],
+        "visualMatchesDom": false,
+        "allTargets44Pass": true,
+        "buttons": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 17,
+            "y": 838.09375,
+            "width": 286,
+            "height": 47.75,
+            "right": 303,
+            "bottom": 885.84375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 160,
+                  "y": 861.96875,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "top",
+                  "x": 160,
+                  "y": 844.09375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "bottom",
+                  "x": 160,
+                  "y": 879.84375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 861.96875,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "right",
+                  "x": 297,
+                  "y": 861.96875,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydet",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": false,
+            "x": 17,
+            "y": 778.34375,
+            "width": 286,
+            "height": 47.75,
+            "right": 303,
+            "bottom": 826.09375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 160,
+                  "y": 802.21875,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "top",
+                  "x": 160,
+                  "y": 784.34375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 160,
+                  "y": 820.09375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 802.21875,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "right",
+                  "x": 297,
+                  "y": 802.21875,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                }
+              ]
+            }
+          }
+        ],
+        "forwardTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 17,
+            "y": 751.09375,
+            "width": 286,
+            "height": 47.75,
+            "right": 303,
+            "bottom": 798.84375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 160,
+                  "y": 774.96875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 160,
+                  "y": 757.09375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 160,
+                  "y": 792.84375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 774.96875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 297,
+                  "y": 774.96875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydet",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": false,
+            "x": 17,
+            "y": 691.34375,
+            "width": 286,
+            "height": 47.75,
+            "right": 303,
+            "bottom": 739.09375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 160,
+                  "y": 715.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 160,
+                  "y": 697.34375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 160,
+                  "y": 733.09375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 715.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 297,
+                  "y": 715.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 17,
+            "y": 751.09375,
+            "width": 286,
+            "height": 47.75,
+            "right": 303,
+            "bottom": 798.84375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 160,
+                  "y": 774.96875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 160,
+                  "y": 757.09375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 160,
+                  "y": 792.84375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 774.96875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 297,
+                  "y": 774.96875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "ambiguousRetry": {
+          "tested": false,
+          "domOrder": [],
+          "visualOrder": [],
+          "visualMatchesDom": true,
+          "retryEnabled": false,
+          "saveDisabled": false,
+          "closedOnRetry": false,
+          "passed": true
+        },
+        "normalSave": {
+          "tested": false,
+          "postCount": 0,
+          "closedOnSave": false,
+          "passed": true
+        }
+      },
+      "F36-M-open-text200-390x844": {
+        "caseId": "F36-M-open-text200-390x844",
+        "dismissed": false,
+        "docOverflow": 0,
+        "formOverflow": 0,
+        "domOrder": [
+          "Vazgeç",
+          "Kaydet"
+        ],
+        "visualOrder": [
+          "Kaydet",
+          "Vazgeç"
+        ],
+        "visualMatchesDom": false,
+        "allTargets44Pass": true,
+        "buttons": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 33,
+            "y": 1609.859375,
+            "width": 324,
+            "height": 93.5,
+            "right": 357,
+            "bottom": 1703.359375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 1656.609375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 1615.859375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 1697.359375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "left",
+                  "x": 39,
+                  "y": 1656.609375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "right",
+                  "x": 351,
+                  "y": 1656.609375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydet",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": false,
+            "x": 33,
+            "y": 1492.359375,
+            "width": 324,
+            "height": 93.5,
+            "right": 357,
+            "bottom": 1585.859375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 1539.109375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 1498.359375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 1579.859375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "left",
+                  "x": 39,
+                  "y": 1539.109375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "right",
+                  "x": 351,
+                  "y": 1539.109375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                }
+              ]
+            }
+          }
+        ],
+        "forwardTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 33,
+            "y": 749.859375,
+            "width": 324,
+            "height": 93.5,
+            "right": 357,
+            "bottom": 843.359375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 796.609375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 755.859375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 837.359375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 39,
+                  "y": 796.609375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 351,
+                  "y": 796.609375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydet",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": false,
+            "x": 33,
+            "y": 632.359375,
+            "width": 324,
+            "height": 93.5,
+            "right": 357,
+            "bottom": 725.859375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 679.109375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 638.359375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 719.859375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 39,
+                  "y": 679.109375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 351,
+                  "y": 679.109375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 33,
+            "y": 749.859375,
+            "width": 324,
+            "height": 93.5,
+            "right": 357,
+            "bottom": 843.359375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 796.609375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 755.859375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 837.359375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 39,
+                  "y": 796.609375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 351,
+                  "y": 796.609375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "ambiguousRetry": {
+          "tested": false,
+          "domOrder": [],
+          "visualOrder": [],
+          "visualMatchesDom": true,
+          "retryEnabled": false,
+          "saveDisabled": false,
+          "closedOnRetry": false,
+          "passed": true
+        },
+        "normalSave": {
+          "tested": false,
+          "postCount": 0,
+          "closedOnSave": false,
+          "passed": true
+        }
+      },
+      "F36-M-pending-390x844": {
+        "caseId": "F36-M-pending-390x844",
+        "dismissed": false,
+        "docOverflow": 0,
+        "formOverflow": 0,
+        "domOrder": [
+          "Vazgeç",
+          "Kaydediliyor…"
+        ],
+        "visualOrder": [
+          "Kaydediliyor…",
+          "Vazgeç"
+        ],
+        "visualMatchesDom": false,
+        "allTargets44Pass": true,
+        "buttons": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 17,
+            "y": 842.5,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 890.25,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 866.375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 848.5,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 884.25,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 866.375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "right",
+                  "x": 367,
+                  "y": 866.375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydediliyor…",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": true,
+            "x": 17,
+            "y": 782.75,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 830.5,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 806.625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 788.75,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 824.5,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 806.625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 367,
+                  "y": 806.625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "forwardTab": [],
+        "reverseTab": [],
+        "ambiguousRetry": {
+          "tested": false,
+          "domOrder": [],
+          "visualOrder": [],
+          "visualMatchesDom": true,
+          "retryEnabled": false,
+          "saveDisabled": false,
+          "closedOnRetry": false,
+          "passed": true
+        },
+        "normalSave": {
+          "tested": false,
+          "postCount": 0,
+          "closedOnSave": false,
+          "passed": true
+        }
+      },
+      "F36-M-pending-1440x960": {
+        "caseId": "F36-M-pending-1440x960",
+        "dismissed": false,
+        "docOverflow": 0,
+        "formOverflow": 0,
+        "domOrder": [
+          "Vazgeç",
+          "Kaydediliyor…"
+        ],
+        "visualOrder": [
+          "Vazgeç",
+          "Kaydediliyor…"
+        ],
+        "visualMatchesDom": true,
+        "allTargets44Pass": true,
+        "buttons": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 1160.78125,
+            "y": 702.34375,
+            "width": 112,
+            "height": 47.75,
+            "right": 1272.78125,
+            "bottom": 750.09375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1216.78125,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 1216.78125,
+                  "y": 708.34375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1216.78125,
+                  "y": 744.09375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 1166.78125,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 1266.78125,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydediliyor…",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": true,
+            "x": 1284.78125,
+            "y": 702.34375,
+            "width": 138.21875,
+            "height": 47.75,
+            "right": 1423,
+            "bottom": 750.09375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1353.890625,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 1353.890625,
+                  "y": 708.34375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1353.890625,
+                  "y": 744.09375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 1290.78125,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 1417,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "forwardTab": [],
+        "reverseTab": [],
+        "ambiguousRetry": {
+          "tested": false,
+          "domOrder": [],
+          "visualOrder": [],
+          "visualMatchesDom": true,
+          "retryEnabled": false,
+          "saveDisabled": false,
+          "closedOnRetry": false,
+          "passed": true
+        },
+        "normalSave": {
+          "tested": false,
+          "postCount": 0,
+          "closedOnSave": false,
+          "passed": true
+        }
+      },
+      "F36-M-server-error-390x844": {
+        "caseId": "F36-M-server-error-390x844",
+        "dismissed": false,
+        "docOverflow": 0,
+        "formOverflow": 0,
+        "domOrder": [
+          "Vazgeç",
+          "Özgün isteği tekrar dene",
+          "Kaydet"
+        ],
+        "visualOrder": [
+          "Kaydet",
+          "Özgün isteği tekrar dene",
+          "Vazgeç"
+        ],
+        "visualMatchesDom": false,
+        "allTargets44Pass": true,
+        "buttons": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 17,
+            "y": 1054.0625,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 1101.8125,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 1077.9375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 1060.0625,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 1095.8125,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 1077.9375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "right",
+                  "x": 367,
+                  "y": 1077.9375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                }
+              ]
+            }
+          },
+          {
+            "label": "Özgün isteği tekrar dene",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 17,
+            "y": 994.3125,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 1042.0625,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 1018.1875,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 1000.3125,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 1036.0625,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 1018.1875,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "right",
+                  "x": 367,
+                  "y": 1018.1875,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydet",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": true,
+            "x": 17,
+            "y": 934.5625,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 982.3125,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 958.4375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 940.5625,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 976.3125,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 958.4375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "right",
+                  "x": 367,
+                  "y": 958.4375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                }
+              ]
+            }
+          }
+        ],
+        "forwardTab": [],
+        "reverseTab": [],
+        "ambiguousRetry": {
+          "tested": false,
+          "domOrder": [],
+          "visualOrder": [],
+          "visualMatchesDom": true,
+          "retryEnabled": false,
+          "saveDisabled": false,
+          "closedOnRetry": false,
+          "passed": true
+        },
+        "normalSave": {
+          "tested": false,
+          "postCount": 0,
+          "closedOnSave": false,
+          "passed": true
+        }
+      },
+      "F36-M-server-error-1440x960": {
+        "caseId": "F36-M-server-error-1440x960",
+        "dismissed": false,
+        "docOverflow": 0,
+        "formOverflow": 0,
+        "domOrder": [
+          "Vazgeç",
+          "Özgün isteği tekrar dene",
+          "Kaydet"
+        ],
+        "visualOrder": [
+          "Vazgeç",
+          "Özgün isteği tekrar dene",
+          "Kaydet"
+        ],
+        "visualMatchesDom": true,
+        "allTargets44Pass": true,
+        "buttons": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 977,
+            "y": 833.28125,
+            "width": 112,
+            "height": 71.75,
+            "right": 1089,
+            "bottom": 905.03125,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1033,
+                  "y": 869.15625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 1033,
+                  "y": 839.28125,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1033,
+                  "y": 899.03125,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 983,
+                  "y": 869.15625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 1083,
+                  "y": 869.15625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Özgün isteği tekrar dene",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 1101,
+            "y": 833.28125,
+            "width": 198,
+            "height": 71.75,
+            "right": 1299,
+            "bottom": 905.03125,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1200,
+                  "y": 869.15625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 1200,
+                  "y": 839.28125,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1200,
+                  "y": 899.03125,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 1107,
+                  "y": 869.15625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 1293,
+                  "y": 869.15625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydet",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": true,
+            "x": 1311,
+            "y": 833.28125,
+            "width": 112,
+            "height": 71.75,
+            "right": 1423,
+            "bottom": 905.03125,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1367,
+                  "y": 869.15625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 1367,
+                  "y": 839.28125,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1367,
+                  "y": 899.03125,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 1317,
+                  "y": 869.15625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 1417,
+                  "y": 869.15625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "forwardTab": [],
+        "reverseTab": [],
+        "ambiguousRetry": {
+          "tested": false,
+          "domOrder": [],
+          "visualOrder": [],
+          "visualMatchesDom": true,
+          "retryEnabled": false,
+          "saveDisabled": false,
+          "closedOnRetry": false,
+          "passed": true
+        },
+        "normalSave": {
+          "tested": false,
+          "postCount": 0,
+          "closedOnSave": false,
+          "passed": true
+        }
+      },
+      "F36-M-rejected-390x844": {
+        "caseId": "F36-M-rejected-390x844",
+        "dismissed": false,
+        "docOverflow": 0,
+        "formOverflow": 0,
+        "domOrder": [
+          "Vazgeç",
+          "Kaydet"
+        ],
+        "visualOrder": [
+          "Kaydet",
+          "Vazgeç"
+        ],
+        "visualMatchesDom": false,
+        "allTargets44Pass": true,
+        "buttons": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 17,
+            "y": 973.4375,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 1021.1875,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 997.3125,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 979.4375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 1015.1875,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 997.3125,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "right",
+                  "x": 367,
+                  "y": 997.3125,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydet",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": false,
+            "x": 17,
+            "y": 913.6875,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 961.4375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 937.5625,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 919.6875,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 955.4375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 937.5625,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "right",
+                  "x": 367,
+                  "y": 937.5625,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                }
+              ]
+            }
+          }
+        ],
+        "forwardTab": [],
+        "reverseTab": [],
+        "ambiguousRetry": {
+          "tested": false,
+          "domOrder": [],
+          "visualOrder": [],
+          "visualMatchesDom": true,
+          "retryEnabled": false,
+          "saveDisabled": false,
+          "closedOnRetry": false,
+          "passed": true
+        },
+        "normalSave": {
+          "tested": false,
+          "postCount": 0,
+          "closedOnSave": false,
+          "passed": true
+        }
+      },
+      "F36-M-rejected-1440x960": {
+        "caseId": "F36-M-rejected-1440x960",
+        "dismissed": false,
+        "docOverflow": 0,
+        "formOverflow": 0,
+        "domOrder": [
+          "Vazgeç",
+          "Kaydet"
+        ],
+        "visualOrder": [
+          "Vazgeç",
+          "Kaydet"
+        ],
+        "visualMatchesDom": true,
+        "allTargets44Pass": true,
+        "buttons": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 1187,
+            "y": 812.40625,
+            "width": 112,
+            "height": 47.75,
+            "right": 1299,
+            "bottom": 860.15625,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1243,
+                  "y": 836.28125,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 1243,
+                  "y": 818.40625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1243,
+                  "y": 854.15625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 1193,
+                  "y": 836.28125,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 1293,
+                  "y": 836.28125,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydet",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": false,
+            "x": 1311,
+            "y": 812.40625,
+            "width": 112,
+            "height": 47.75,
+            "right": 1423,
+            "bottom": 860.15625,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1367,
+                  "y": 836.28125,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 1367,
+                  "y": 818.40625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1367,
+                  "y": 854.15625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 1317,
+                  "y": 836.28125,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 1417,
+                  "y": 836.28125,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "forwardTab": [],
+        "reverseTab": [],
+        "ambiguousRetry": {
+          "tested": false,
+          "domOrder": [],
+          "visualOrder": [],
+          "visualMatchesDom": true,
+          "retryEnabled": false,
+          "saveDisabled": false,
+          "closedOnRetry": false,
+          "passed": true
+        },
+        "normalSave": {
+          "tested": false,
+          "postCount": 0,
+          "closedOnSave": false,
+          "passed": true
+        }
+      },
+      "F36-M-dismissed-390x844": {
+        "caseId": "F36-M-dismissed-390x844",
+        "dismissed": true,
+        "docOverflow": 0,
+        "formOverflow": 0,
+        "domOrder": [],
+        "visualOrder": [],
+        "visualMatchesDom": true,
+        "allTargets44Pass": true,
+        "buttons": [],
+        "forwardTab": [],
+        "reverseTab": [],
+        "ambiguousRetry": {
+          "tested": false,
+          "domOrder": [],
+          "visualOrder": [],
+          "visualMatchesDom": true,
+          "retryEnabled": false,
+          "saveDisabled": false,
+          "closedOnRetry": false,
+          "passed": true
+        },
+        "normalSave": {
+          "tested": false,
+          "postCount": 0,
+          "closedOnSave": false,
+          "passed": true
+        }
+      },
+      "F36-M-dismissed-1440x960": {
+        "caseId": "F36-M-dismissed-1440x960",
+        "dismissed": true,
+        "docOverflow": 0,
+        "formOverflow": 0,
+        "domOrder": [],
+        "visualOrder": [],
+        "visualMatchesDom": true,
+        "allTargets44Pass": true,
+        "buttons": [],
+        "forwardTab": [],
+        "reverseTab": [],
+        "ambiguousRetry": {
+          "tested": false,
+          "domOrder": [],
+          "visualOrder": [],
+          "visualMatchesDom": true,
+          "retryEnabled": false,
+          "saveDisabled": false,
+          "closedOnRetry": false,
+          "passed": true
+        },
+        "normalSave": {
+          "tested": false,
+          "postCount": 0,
+          "closedOnSave": false,
+          "passed": true
+        }
+      }
+    }
+  },
+  "after": {
+    "run": {
+      "dirName": "after",
+      "gitHead": "30819815f4ed18f4f7da0061110896f45dfc35b7",
+      "gitDirty": false,
+      "harnessSha256": {
+        "audit": "64fe28dfc842da5eb60548fdb59c44073704988da21a0243938368d0a0b08754",
+        "fixtures": "0ce91ecd969c0516f24c27054d97fb3c377248e4d9133a2ff8cf7cc730776b59"
+      },
+      "cases": 12,
+      "filesVerified": 64
+    },
+    "cases": {
+      "F36-M-open-390x844": {
+        "caseId": "F36-M-open-390x844",
+        "dismissed": false,
+        "docOverflow": 0,
+        "formOverflow": 0,
+        "domOrder": [
+          "Vazgeç",
+          "Kaydet"
+        ],
+        "visualOrder": [
+          "Vazgeç",
+          "Kaydet"
+        ],
+        "visualMatchesDom": true,
+        "allTargets44Pass": true,
+        "buttons": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 17,
+            "y": 766.75,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 814.5,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 790.625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 772.75,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 808.5,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 790.625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 367,
+                  "y": 790.625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydet",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": false,
+            "x": 17,
+            "y": 826.5,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 874.25,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 850.375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 832.5,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 868.25,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 850.375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "right",
+                  "x": 367,
+                  "y": 850.375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                }
+              ]
+            }
+          }
+        ],
+        "forwardTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 17,
+            "y": 735.75,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 783.5,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 759.625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 741.75,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 777.5,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 759.625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 367,
+                  "y": 759.625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydet",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": false,
+            "x": 17,
+            "y": 795.5,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 843.25,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 819.375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 801.5,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 837.25,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 819.375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 367,
+                  "y": 819.375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 17,
+            "y": 735.75,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 783.5,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 759.625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 741.75,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 777.5,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 759.625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 367,
+                  "y": 759.625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "ambiguousRetry": {
+          "tested": true,
+          "domOrder": [
+            "Vazgeç",
+            "Özgün isteği tekrar dene",
+            "Kaydet"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "Özgün isteği tekrar dene",
+            "Kaydet"
+          ],
+          "visualMatchesDom": true,
+          "retryEnabled": true,
+          "saveDisabled": true,
+          "closedOnRetry": true,
+          "passed": true
+        },
+        "normalSave": {
+          "tested": true,
+          "postCount": 1,
+          "closedOnSave": true,
+          "passed": true
+        }
+      },
+      "F36-M-open-1440x960": {
+        "caseId": "F36-M-open-1440x960",
+        "dismissed": false,
+        "docOverflow": 0,
+        "formOverflow": 0,
+        "domOrder": [
+          "Vazgeç",
+          "Kaydet"
+        ],
+        "visualOrder": [
+          "Vazgeç",
+          "Kaydet"
+        ],
+        "visualMatchesDom": true,
+        "allTargets44Pass": true,
+        "buttons": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 1187,
+            "y": 702.34375,
+            "width": 112,
+            "height": 47.75,
+            "right": 1299,
+            "bottom": 750.09375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1243,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 1243,
+                  "y": 708.34375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1243,
+                  "y": 744.09375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 1193,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 1293,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydet",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": false,
+            "x": 1311,
+            "y": 702.34375,
+            "width": 112,
+            "height": 47.75,
+            "right": 1423,
+            "bottom": 750.09375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1367,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 1367,
+                  "y": 708.34375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1367,
+                  "y": 744.09375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 1317,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 1417,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "forwardTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 1187,
+            "y": 702.34375,
+            "width": 112,
+            "height": 47.75,
+            "right": 1299,
+            "bottom": 750.09375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1243,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 1243,
+                  "y": 708.34375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1243,
+                  "y": 744.09375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 1193,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 1293,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydet",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": false,
+            "x": 1311,
+            "y": 702.34375,
+            "width": 112,
+            "height": 47.75,
+            "right": 1423,
+            "bottom": 750.09375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1367,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 1367,
+                  "y": 708.34375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1367,
+                  "y": 744.09375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 1317,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 1417,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 1187,
+            "y": 702.34375,
+            "width": 112,
+            "height": 47.75,
+            "right": 1299,
+            "bottom": 750.09375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1243,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 1243,
+                  "y": 708.34375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1243,
+                  "y": 744.09375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 1193,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 1293,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "ambiguousRetry": {
+          "tested": true,
+          "domOrder": [
+            "Vazgeç",
+            "Özgün isteği tekrar dene",
+            "Kaydet"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "Özgün isteği tekrar dene",
+            "Kaydet"
+          ],
+          "visualMatchesDom": true,
+          "retryEnabled": true,
+          "saveDisabled": true,
+          "closedOnRetry": true,
+          "passed": true
+        },
+        "normalSave": {
+          "tested": true,
+          "postCount": 1,
+          "closedOnSave": true,
+          "passed": true
+        }
+      },
+      "F36-M-open-320x800": {
+        "caseId": "F36-M-open-320x800",
+        "dismissed": false,
+        "docOverflow": 0,
+        "formOverflow": 0,
+        "domOrder": [
+          "Vazgeç",
+          "Kaydet"
+        ],
+        "visualOrder": [
+          "Vazgeç",
+          "Kaydet"
+        ],
+        "visualMatchesDom": true,
+        "allTargets44Pass": true,
+        "buttons": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 17,
+            "y": 778.34375,
+            "width": 286,
+            "height": 47.75,
+            "right": 303,
+            "bottom": 826.09375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 160,
+                  "y": 802.21875,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "top",
+                  "x": 160,
+                  "y": 784.34375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 160,
+                  "y": 820.09375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 802.21875,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "right",
+                  "x": 297,
+                  "y": 802.21875,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydet",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": false,
+            "x": 17,
+            "y": 838.09375,
+            "width": 286,
+            "height": 47.75,
+            "right": 303,
+            "bottom": 885.84375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 160,
+                  "y": 861.96875,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "top",
+                  "x": 160,
+                  "y": 844.09375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "bottom",
+                  "x": 160,
+                  "y": 879.84375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 861.96875,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "right",
+                  "x": 297,
+                  "y": 861.96875,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                }
+              ]
+            }
+          }
+        ],
+        "forwardTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 17,
+            "y": 691.34375,
+            "width": 286,
+            "height": 47.75,
+            "right": 303,
+            "bottom": 739.09375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 160,
+                  "y": 715.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 160,
+                  "y": 697.34375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 160,
+                  "y": 733.09375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 715.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 297,
+                  "y": 715.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydet",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": false,
+            "x": 17,
+            "y": 751.09375,
+            "width": 286,
+            "height": 47.75,
+            "right": 303,
+            "bottom": 798.84375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 160,
+                  "y": 774.96875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 160,
+                  "y": 757.09375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 160,
+                  "y": 792.84375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 774.96875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 297,
+                  "y": 774.96875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 17,
+            "y": 691.34375,
+            "width": 286,
+            "height": 47.75,
+            "right": 303,
+            "bottom": 739.09375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 160,
+                  "y": 715.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 160,
+                  "y": 697.34375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 160,
+                  "y": 733.09375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 715.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 297,
+                  "y": 715.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "ambiguousRetry": {
+          "tested": false,
+          "domOrder": [],
+          "visualOrder": [],
+          "visualMatchesDom": true,
+          "retryEnabled": false,
+          "saveDisabled": false,
+          "closedOnRetry": false,
+          "passed": true
+        },
+        "normalSave": {
+          "tested": false,
+          "postCount": 0,
+          "closedOnSave": false,
+          "passed": true
+        }
+      },
+      "F36-M-open-text200-390x844": {
+        "caseId": "F36-M-open-text200-390x844",
+        "dismissed": false,
+        "docOverflow": 0,
+        "formOverflow": 0,
+        "domOrder": [
+          "Vazgeç",
+          "Kaydet"
+        ],
+        "visualOrder": [
+          "Vazgeç",
+          "Kaydet"
+        ],
+        "visualMatchesDom": true,
+        "allTargets44Pass": true,
+        "buttons": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 33,
+            "y": 1492.359375,
+            "width": 324,
+            "height": 93.5,
+            "right": 357,
+            "bottom": 1585.859375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 1539.109375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 1498.359375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 1579.859375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "left",
+                  "x": 39,
+                  "y": 1539.109375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "right",
+                  "x": 351,
+                  "y": 1539.109375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydet",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": false,
+            "x": 33,
+            "y": 1609.859375,
+            "width": 324,
+            "height": 93.5,
+            "right": 357,
+            "bottom": 1703.359375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 1656.609375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 1615.859375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 1697.359375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "left",
+                  "x": 39,
+                  "y": 1656.609375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "right",
+                  "x": 351,
+                  "y": 1656.609375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                }
+              ]
+            }
+          }
+        ],
+        "forwardTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 33,
+            "y": 632.359375,
+            "width": 324,
+            "height": 93.5,
+            "right": 357,
+            "bottom": 725.859375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 679.109375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 638.359375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 719.859375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 39,
+                  "y": 679.109375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 351,
+                  "y": 679.109375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydet",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": false,
+            "x": 33,
+            "y": 749.859375,
+            "width": 324,
+            "height": 93.5,
+            "right": 357,
+            "bottom": 843.359375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 796.609375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 755.859375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 837.359375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 39,
+                  "y": 796.609375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 351,
+                  "y": 796.609375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 33,
+            "y": 632.359375,
+            "width": 324,
+            "height": 93.5,
+            "right": 357,
+            "bottom": 725.859375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 679.109375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 638.359375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 719.859375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 39,
+                  "y": 679.109375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 351,
+                  "y": 679.109375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "ambiguousRetry": {
+          "tested": false,
+          "domOrder": [],
+          "visualOrder": [],
+          "visualMatchesDom": true,
+          "retryEnabled": false,
+          "saveDisabled": false,
+          "closedOnRetry": false,
+          "passed": true
+        },
+        "normalSave": {
+          "tested": false,
+          "postCount": 0,
+          "closedOnSave": false,
+          "passed": true
+        }
+      },
+      "F36-M-pending-390x844": {
+        "caseId": "F36-M-pending-390x844",
+        "dismissed": false,
+        "docOverflow": 0,
+        "formOverflow": 0,
+        "domOrder": [
+          "Vazgeç",
+          "Kaydediliyor…"
+        ],
+        "visualOrder": [
+          "Vazgeç",
+          "Kaydediliyor…"
+        ],
+        "visualMatchesDom": true,
+        "allTargets44Pass": true,
+        "buttons": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 17,
+            "y": 735.75,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 783.5,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 759.625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 741.75,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 777.5,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 759.625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 367,
+                  "y": 759.625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydediliyor…",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": true,
+            "x": 17,
+            "y": 795.5,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 843.25,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 819.375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 801.5,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 837.25,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 819.375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 367,
+                  "y": 819.375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "forwardTab": [],
+        "reverseTab": [],
+        "ambiguousRetry": {
+          "tested": false,
+          "domOrder": [],
+          "visualOrder": [],
+          "visualMatchesDom": true,
+          "retryEnabled": false,
+          "saveDisabled": false,
+          "closedOnRetry": false,
+          "passed": true
+        },
+        "normalSave": {
+          "tested": false,
+          "postCount": 0,
+          "closedOnSave": false,
+          "passed": true
+        }
+      },
+      "F36-M-pending-1440x960": {
+        "caseId": "F36-M-pending-1440x960",
+        "dismissed": false,
+        "docOverflow": 0,
+        "formOverflow": 0,
+        "domOrder": [
+          "Vazgeç",
+          "Kaydediliyor…"
+        ],
+        "visualOrder": [
+          "Vazgeç",
+          "Kaydediliyor…"
+        ],
+        "visualMatchesDom": true,
+        "allTargets44Pass": true,
+        "buttons": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 1160.78125,
+            "y": 702.34375,
+            "width": 112,
+            "height": 47.75,
+            "right": 1272.78125,
+            "bottom": 750.09375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1216.78125,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 1216.78125,
+                  "y": 708.34375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1216.78125,
+                  "y": 744.09375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 1166.78125,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 1266.78125,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydediliyor…",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": true,
+            "x": 1284.78125,
+            "y": 702.34375,
+            "width": 138.21875,
+            "height": 47.75,
+            "right": 1423,
+            "bottom": 750.09375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1353.890625,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 1353.890625,
+                  "y": 708.34375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1353.890625,
+                  "y": 744.09375,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 1290.78125,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 1417,
+                  "y": 726.21875,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "forwardTab": [],
+        "reverseTab": [],
+        "ambiguousRetry": {
+          "tested": false,
+          "domOrder": [],
+          "visualOrder": [],
+          "visualMatchesDom": true,
+          "retryEnabled": false,
+          "saveDisabled": false,
+          "closedOnRetry": false,
+          "passed": true
+        },
+        "normalSave": {
+          "tested": false,
+          "postCount": 0,
+          "closedOnSave": false,
+          "passed": true
+        }
+      },
+      "F36-M-server-error-390x844": {
+        "caseId": "F36-M-server-error-390x844",
+        "dismissed": false,
+        "docOverflow": 0,
+        "formOverflow": 0,
+        "domOrder": [
+          "Vazgeç",
+          "Özgün isteği tekrar dene",
+          "Kaydet"
+        ],
+        "visualOrder": [
+          "Vazgeç",
+          "Özgün isteği tekrar dene",
+          "Kaydet"
+        ],
+        "visualMatchesDom": true,
+        "allTargets44Pass": true,
+        "buttons": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 17,
+            "y": 887.5625,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 935.3125,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 911.4375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 893.5625,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 929.3125,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 911.4375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "right",
+                  "x": 367,
+                  "y": 911.4375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                }
+              ]
+            }
+          },
+          {
+            "label": "Özgün isteği tekrar dene",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 17,
+            "y": 947.3125,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 995.0625,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 971.1875,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 953.3125,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 989.0625,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 971.1875,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "right",
+                  "x": 367,
+                  "y": 971.1875,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydet",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": true,
+            "x": 17,
+            "y": 1007.0625,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 1054.8125,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 1030.9375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 1013.0625,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 1048.8125,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 1030.9375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "right",
+                  "x": 367,
+                  "y": 1030.9375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                }
+              ]
+            }
+          }
+        ],
+        "forwardTab": [],
+        "reverseTab": [],
+        "ambiguousRetry": {
+          "tested": false,
+          "domOrder": [],
+          "visualOrder": [],
+          "visualMatchesDom": true,
+          "retryEnabled": false,
+          "saveDisabled": false,
+          "closedOnRetry": false,
+          "passed": true
+        },
+        "normalSave": {
+          "tested": false,
+          "postCount": 0,
+          "closedOnSave": false,
+          "passed": true
+        }
+      },
+      "F36-M-server-error-1440x960": {
+        "caseId": "F36-M-server-error-1440x960",
+        "dismissed": false,
+        "docOverflow": 0,
+        "formOverflow": 0,
+        "domOrder": [
+          "Vazgeç",
+          "Özgün isteği tekrar dene",
+          "Kaydet"
+        ],
+        "visualOrder": [
+          "Vazgeç",
+          "Özgün isteği tekrar dene",
+          "Kaydet"
+        ],
+        "visualMatchesDom": true,
+        "allTargets44Pass": true,
+        "buttons": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 977,
+            "y": 833.28125,
+            "width": 112,
+            "height": 71.75,
+            "right": 1089,
+            "bottom": 905.03125,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1033,
+                  "y": 869.15625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 1033,
+                  "y": 839.28125,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1033,
+                  "y": 899.03125,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 983,
+                  "y": 869.15625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 1083,
+                  "y": 869.15625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Özgün isteği tekrar dene",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 1101,
+            "y": 833.28125,
+            "width": 198,
+            "height": 71.75,
+            "right": 1299,
+            "bottom": 905.03125,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1200,
+                  "y": 869.15625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 1200,
+                  "y": 839.28125,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1200,
+                  "y": 899.03125,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 1107,
+                  "y": 869.15625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 1293,
+                  "y": 869.15625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydet",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": true,
+            "x": 1311,
+            "y": 833.28125,
+            "width": 112,
+            "height": 71.75,
+            "right": 1423,
+            "bottom": 905.03125,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1367,
+                  "y": 869.15625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 1367,
+                  "y": 839.28125,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1367,
+                  "y": 899.03125,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 1317,
+                  "y": 869.15625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 1417,
+                  "y": 869.15625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "forwardTab": [],
+        "reverseTab": [],
+        "ambiguousRetry": {
+          "tested": false,
+          "domOrder": [],
+          "visualOrder": [],
+          "visualMatchesDom": true,
+          "retryEnabled": false,
+          "saveDisabled": false,
+          "closedOnRetry": false,
+          "passed": true
+        },
+        "normalSave": {
+          "tested": false,
+          "postCount": 0,
+          "closedOnSave": false,
+          "passed": true
+        }
+      },
+      "F36-M-rejected-390x844": {
+        "caseId": "F36-M-rejected-390x844",
+        "dismissed": false,
+        "docOverflow": 0,
+        "formOverflow": 0,
+        "domOrder": [
+          "Vazgeç",
+          "Kaydet"
+        ],
+        "visualOrder": [
+          "Vazgeç",
+          "Kaydet"
+        ],
+        "visualMatchesDom": true,
+        "allTargets44Pass": true,
+        "buttons": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 17,
+            "y": 866.6875,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 914.4375,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 890.5625,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 872.6875,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 908.4375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 890.5625,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "right",
+                  "x": 367,
+                  "y": 890.5625,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydet",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": false,
+            "x": 17,
+            "y": 926.4375,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 974.1875,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 950.3125,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 932.4375,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 968.1875,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "left",
+                  "x": 23,
+                  "y": 950.3125,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                },
+                {
+                  "point": "right",
+                  "x": 367,
+                  "y": 950.3125,
+                  "hitsTarget": false,
+                  "hitTag": ""
+                }
+              ]
+            }
+          }
+        ],
+        "forwardTab": [],
+        "reverseTab": [],
+        "ambiguousRetry": {
+          "tested": false,
+          "domOrder": [],
+          "visualOrder": [],
+          "visualMatchesDom": true,
+          "retryEnabled": false,
+          "saveDisabled": false,
+          "closedOnRetry": false,
+          "passed": true
+        },
+        "normalSave": {
+          "tested": false,
+          "postCount": 0,
+          "closedOnSave": false,
+          "passed": true
+        }
+      },
+      "F36-M-rejected-1440x960": {
+        "caseId": "F36-M-rejected-1440x960",
+        "dismissed": false,
+        "docOverflow": 0,
+        "formOverflow": 0,
+        "domOrder": [
+          "Vazgeç",
+          "Kaydet"
+        ],
+        "visualOrder": [
+          "Vazgeç",
+          "Kaydet"
+        ],
+        "visualMatchesDom": true,
+        "allTargets44Pass": true,
+        "buttons": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "type": "button",
+            "disabled": false,
+            "x": 1187,
+            "y": 812.40625,
+            "width": 112,
+            "height": 47.75,
+            "right": 1299,
+            "bottom": 860.15625,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1243,
+                  "y": 836.28125,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 1243,
+                  "y": 818.40625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1243,
+                  "y": 854.15625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 1193,
+                  "y": 836.28125,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 1293,
+                  "y": 836.28125,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Kaydet",
+            "className": "primary-button",
+            "type": "submit",
+            "disabled": false,
+            "x": 1311,
+            "y": 812.40625,
+            "width": 112,
+            "height": 47.75,
+            "right": 1423,
+            "bottom": 860.15625,
+            "minTarget44Pass": true,
+            "withinViewportX": true,
+            "focused": false,
+            "focusVisible": false,
+            "outline": "none",
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1367,
+                  "y": 836.28125,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "top",
+                  "x": 1367,
+                  "y": 818.40625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1367,
+                  "y": 854.15625,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "left",
+                  "x": 1317,
+                  "y": 836.28125,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                },
+                {
+                  "point": "right",
+                  "x": 1417,
+                  "y": 836.28125,
+                  "hitsTarget": true,
+                  "hitTag": "button"
+                }
+              ]
+            }
+          }
+        ],
+        "forwardTab": [],
+        "reverseTab": [],
+        "ambiguousRetry": {
+          "tested": false,
+          "domOrder": [],
+          "visualOrder": [],
+          "visualMatchesDom": true,
+          "retryEnabled": false,
+          "saveDisabled": false,
+          "closedOnRetry": false,
+          "passed": true
+        },
+        "normalSave": {
+          "tested": false,
+          "postCount": 0,
+          "closedOnSave": false,
+          "passed": true
+        }
+      },
+      "F36-M-dismissed-390x844": {
+        "caseId": "F36-M-dismissed-390x844",
+        "dismissed": true,
+        "docOverflow": 0,
+        "formOverflow": 0,
+        "domOrder": [],
+        "visualOrder": [],
+        "visualMatchesDom": true,
+        "allTargets44Pass": true,
+        "buttons": [],
+        "forwardTab": [],
+        "reverseTab": [],
+        "ambiguousRetry": {
+          "tested": false,
+          "domOrder": [],
+          "visualOrder": [],
+          "visualMatchesDom": true,
+          "retryEnabled": false,
+          "saveDisabled": false,
+          "closedOnRetry": false,
+          "passed": true
+        },
+        "normalSave": {
+          "tested": false,
+          "postCount": 0,
+          "closedOnSave": false,
+          "passed": true
+        }
+      },
+      "F36-M-dismissed-1440x960": {
+        "caseId": "F36-M-dismissed-1440x960",
+        "dismissed": true,
+        "docOverflow": 0,
+        "formOverflow": 0,
+        "domOrder": [],
+        "visualOrder": [],
+        "visualMatchesDom": true,
+        "allTargets44Pass": true,
+        "buttons": [],
+        "forwardTab": [],
+        "reverseTab": [],
+        "ambiguousRetry": {
+          "tested": false,
+          "domOrder": [],
+          "visualOrder": [],
+          "visualMatchesDom": true,
+          "retryEnabled": false,
+          "saveDisabled": false,
+          "closedOnRetry": false,
+          "passed": true
+        },
+        "normalSave": {
+          "tested": false,
+          "postCount": 0,
+          "closedOnSave": false,
+          "passed": true
+        }
+      }
+    }
+  },
+  "fullAfter": {
+    "dirName": "full-after",
+    "gitHead": "30819815f4ed18f4f7da0061110896f45dfc35b7",
+    "gitDirty": false,
+    "harnessSha256": {
+      "audit": "64fe28dfc842da5eb60548fdb59c44073704988da21a0243938368d0a0b08754",
+      "fixtures": "0ce91ecd969c0516f24c27054d97fb3c377248e4d9133a2ff8cf7cc730776b59"
+    },
+    "cases": 92,
+    "filesVerified": 270
+  }
+}

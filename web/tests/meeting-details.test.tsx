@@ -597,4 +597,15 @@ describe('MeetingDetailsSection post-retry canonical reconciliation', () => {
     await renderSection(onSave, 4, { ...details, meetingSummary: 'Doğrudan özet', jobCardVersion: 4 });
     expect(summaryValue()).toBe('Doğrudan özet');
   });
+
+  it('renders drawer footer actions in DOM order (Cancel before Save)', async () => {
+    const onSave = vi.fn();
+    await renderSection(onSave, 3, details);
+    const buttons = Array.from(
+      container.querySelectorAll<HTMLButtonElement>('.meeting-result-form .form-actions.meeting-result-actions button'),
+    );
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Vazgeç', 'Görüşme sonucunu kaydet']);
+    expect(buttons[0]?.className).toContain('secondary-button');
+    expect(buttons[1]?.className).toContain('primary-button');
+  });
 });

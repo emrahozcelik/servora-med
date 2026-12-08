@@ -129,4 +129,10 @@ describe('mobile spacing styles (owner audit 2026-11-25)', () => {
     expect(tiny).toBeDefined();
     expect(tiny).toMatch(/\.report-filters-wide--customer\s*\{[^}]*grid-template-columns:\s*1fr/s);
   });
+
+  it('stacks F36 calendar EventForm actions in DOM order on mobile without altering global form-actions', () => {
+    const mobile = blockContaining('@media (max-width: 720px)', '.calendar-form .form-actions');
+    expect(mobile).toMatch(/\.form-actions\s*\{[^}]*flex-direction:\s*column-reverse;/s);
+    expect(mobile).toMatch(/\.calendar-form \.form-actions\s*\{\s*flex-direction:\s*column;\s*\}/s);
+  });
 });
