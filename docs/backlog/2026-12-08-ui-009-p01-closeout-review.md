@@ -13,13 +13,13 @@
 
 | Slice | Scope | PR / Commit | Main CI / Release evidence | Disposition |
 | --- | --- | --- | --- | --- |
-| `F26–F28` | Inline job-detail edit footers (`SalesMeetingEditForm`, `GeneralTaskEditForm`, `DeliveryAssigneeEditForm`) | [#621](https://github.com/emrahozcelik/servora-med/pull/621) (`0d0769f177d3821d2b3bc96399179d5066c0660e`) | Recorded in PR #621 & `S3-B` | Merged & accepted |
-| `F40` | Manager recovery decision drawer footer (`review-buttons--dom-order`) | [#622](https://github.com/emrahozcelik/servora-med/pull/622) (`fd3cc828e573c048ea7a21cea9241c8831583420`) | [ui-009-p01-f40-evidence-cb0cdd8](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-f40-evidence-cb0cdd8) · ZIP SHA-256 `833a3fa29e329e04f0f45001809176b175ff58240025fcd55de92c8be4abe878` | Merged & accepted (open non-blocking P3-1) |
-| Hierarchy review | Action hierarchy assessment & P-02 focus follow-up | [#623](https://github.com/emrahozcelik/servora-med/pull/623) (`5b791c3149387c305af3959ae8a2435da717f9b9`) | [P-01 packet](2026-12-06-ui-009-p01-packet.md) | Merged & accepted |
+| `F26–F28` | Inline job-detail edit footers (`SalesMeetingEditForm`, `GeneralTaskEditForm`, `DeliveryAssigneeEditForm`) | [#621](https://github.com/emrahozcelik/servora-med/pull/621) (`0d0769f177d3821d2b3bc96399179d5066c0660e`) | [Main CI 47680442839](https://github.com/emrahozcelik/servora-med/actions/runs/47680442839) (`push: main`, `success`) · Recorded in PR #621 & `S3-B` | Merged & accepted |
+| `F40` | Manager recovery decision drawer footer (`review-buttons--dom-order`) | [#622](https://github.com/emrahozcelik/servora-med/pull/622) (`fd3cc828e573c048ea7a21cea9241c8831583420`) | [Main CI 47686785463](https://github.com/emrahozcelik/servora-med/actions/runs/47686785463) (`push: main`, `success`) · [ui-009-p01-f40-evidence-cb0cdd8](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-f40-evidence-cb0cdd8) · ZIP SHA-256 `833a3fa29e329e04f0f45001809176b175ff58240025fcd55de92c8be4abe878` | Merged & accepted (open non-blocking P3-1) |
+| Hierarchy review | Action hierarchy assessment & P-02 focus follow-up | [#623](https://github.com/emrahozcelik/servora-med/pull/623) (`5b791c3149387c305af3959ae8a2435da717f9b9`) | [Main CI 47692643523](https://github.com/emrahozcelik/servora-med/actions/runs/47692643523) (`push: main`, `success`) · [P-01 packet](2026-12-06-ui-009-p01-packet.md) | Merged & accepted |
 | `F33 / F45` | Shared confirmation dialogs (`ConfirmationAction`, `ReasonDialog`) | [#624](https://github.com/emrahozcelik/servora-med/pull/624) (`e5548145c75a42e56e0da4c07317e871ce2669ec`) | [Main CI 47808589226](https://github.com/emrahozcelik/servora-med/actions/runs/47808589226) (9/9) · [ui-009-p01-f33-f45-evidence-83fc936](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-f33-f45-evidence-83fc936) · ZIP SHA-256 `7961783ff680f5cc195a3a9ca40979d70f40598de439d1a08e1fd7c30841f021` | Merged & accepted |
 | `F37 / F43` | Staff decision drawers (`StaffChangeRequestAction`, `PastStartAcknowledgementDrawer`) | [#630](https://github.com/emrahozcelik/servora-med/pull/630) (`1fb293a68e3bee6df33e98592fb9479ac2884f02`) | [Main CI 47829559650](https://github.com/emrahozcelik/servora-med/actions/runs/47829559650) (9/9) · [ui-009-p01-f37-f43-evidence-3d902af](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-f37-f43-evidence-3d902af) · ZIP SHA-256 `58227b39edc78b2f03a72cf65a7332d34a0b192d8d068ee5db44fa5ffc174a29` | Merged & accepted |
 | `F41 / F42` | Mobile form drawer actions (`MeetingDetailsSection`, `SaleDeliveryAttemptDrawer`) | [#634](https://github.com/emrahozcelik/servora-med/pull/634) (`01a626f3e132f72eac029694875c273b5795dfd2`) | [Main CI 47877736540](https://github.com/emrahozcelik/servora-med/actions/runs/47877736540) (9/9) · [ui-009-p01-f41-f42-evidence-ebff24d](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-f41-f42-evidence-ebff24d) · ZIP SHA-256 `e83b12e5f79ac7beb893bb2d5766a2ab30d6b69e01474ac1c31c67a6e402c7bb` | Merged & accepted |
-| `F31` | Weekly report removal preview (`WeeklyReportRemovalAction`) & mobile focus scroll clearance | [#635](https://github.com/emrahozcelik/servora-med/pull/635) (`064f03c201bfb3e37ffaf01630333f9ab3e1b1db`) | [Main CI 47902729290](https://github.com/emrahozcelik/servora-med/actions/runs/47902729290) (8/8 `workflow_dispatch`) · [ui-009-p01-f31-evidence-b5c41ab](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-f31-evidence-b5c41ab) · ZIP SHA-256 `2fd8648c3348e02d3a4db3634ce78616931d3b564ee7e14b05fae2bf689e1f3f` | Merged & accepted |
+| `F31` | Weekly report removal preview (`WeeklyReportRemovalAction`) & mobile focus scroll clearance | [#635](https://github.com/emrahozcelik/servora-med/pull/635) (`064f03c201bfb3e37ffaf01630333f9ab3e1b1db`) | [Main CI 47903818130](https://github.com/emrahozcelik/servora-med/actions/runs/47903818130) (`push: main`, **9/9** `success`; earlier `workflow_dispatch` [47902729290](https://github.com/emrahozcelik/servora-med/actions/runs/47902729290) 8/8) · [ui-009-p01-f31-evidence-b5c41ab](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-f31-evidence-b5c41ab) · ZIP SHA-256 `2fd8648c3348e02d3a4db3634ce78616931d3b564ee7e14b05fae2bf689e1f3f` | Merged & accepted |
 | `R22.1 / F25` | Delivery item actual-time helper (`DeliveryItemActualTimeForm` Option A) & mobile focus scroll clearance | [#636](https://github.com/emrahozcelik/servora-med/pull/636) (`352078507d58d320435a766c3c5d0ecb4361ec7b` → `e57426a04328318111b424b63a69f29b0417980f`) | [Main CI 48020906170](https://github.com/emrahozcelik/servora-med/actions/runs/48020906170) (9/9) · [ui-009-p01-r22-1-evidence-3520785](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-r22-1-evidence-3520785) · ZIP SHA-256 `472b0f68543e0b686167fd55f5a9415ea84b77c1c2348d590402b7d1737f0735` | Merged & verified (open baseline P3-2) |
 
 ## 2. Matrix reconciliation summary (99 route/role rows + 43 surface rows)
@@ -35,17 +35,19 @@ Reconciled directly from [matrix-routes.md](../evidence/ui-009-s3b-audit/matrix-
 
 No role-based action hierarchy or backend authorization rule was altered in any P-01 slice:
 
-- **`PRODUCT_DELIVERY` (`R22.1` / `F25`):** Record-level `Kontrole gönder` remains the sole `primary-button` when `STAFF` has `SUBMIT_FOR_APPROVAL`; per-item `Şimdi` (`secondary-button compact-button`) and `Gerçekleşen teslim zamanını kaydet` (`secondary-button`) remain secondary item actions. `ADMIN` / `MANAGER` do not render `Kontrole gönder` in `IN_PROGRESS`.
+- **`PRODUCT_DELIVERY` (`R22.1` / `F25`) & lifecycle role-ownership (`policy.ts:156`, `job-workflow-presentation.ts:675-688,815-828`):** In `IN_PROGRESS` (and `NEW`, `ACCEPTED`, `REVISION_REQUESTED`), `expectedRoleForStatus(status)` is `STAFF`. `viewerOwnsPrimary()` returns `true` only when `user.role === 'STAFF' && job.assignedTo === user.id`, so the assigned `STAFF` viewer receives `Kontrole gönder` as `primary-button`. Because backend `policy.ts:156` also permits `['SUBMIT_FOR_APPROVAL', 'CANCEL']` for management roles, `ADMIN` / `MANAGER` viewers receive `Kontrole gönder` inside `secondaryTransitions` (`secondary-button`), rather than hiding it. Conversely, in `WAITING_APPROVAL`, `expectedRoleForStatus` is `MANAGEMENT`, so `ADMIN` / `MANAGER` own `primary-button` (`Onayla`) while `STAFF` sees `Kontrolden geri çek` as `secondary-button`. Per-item `Şimdi` (`secondary-button compact-button`) and `Gerçekleşen teslim zamanını kaydet` (`secondary-button`) remain secondary across all roles.
 - **Workflow & review panels (`R22.*`, `R14`, `R34`):** `STAFF` sees one primary submission/start action where applicable, secondary transitions, and a separate destructive cancel beneath the divider; `ADMIN` / `MANAGER` see review approval (`primary-button`), secondary revision/reopen transitions, and destructive cancel separated beneath `.review-buttons-separator`.
 - **Shared dialogs & drawers (`F33`, `F37`, `F40`, `F43`, `F45`):** Destructive confirmations (`ConfirmationAction`, `ReasonDialog`) preserve `destructive-button` styling and initial focus on Cancel; staff request/past-start drawers preserve non-primary alternatives and validation gates.
 - **CRM, Products, People & Settings:** Populated list/detail headers retain a single primary create action, with secondary navigation/duplicate-review links distinct.
 
-## 4. Tracked non-blocking follow-ups (P3 & verification notes)
+## 4. Tracked non-blocking follow-ups (owners & tracking status)
 
-1. **P3-1 (`F40`, #622) — Mobile decision drawer scroll-edge focus outline:** In `F40-A-r14-open-390x844`, the lower drawer button ends at ~`843.8` CSS px before and after, which can clip the bottom edge of the focus outline. Accepted non-blocking for #622; tracked for **P-02**.
-2. **P3-2 (`R22.1` independent review, baseline-present) — Staff desktop `Kontrole gönder` height (`43.59375 CSS px`):** Pre-existing on the `064f03c` baseline (`< 44` CSS px); not introduced by R22.1 and non-blocking for #636. Role-based primary/secondary policy remains unchanged; evaluate height alignment separately.
-3. **Follow-up 3 (`F42` intermediate width `481–720px`):** `sale-delivery-attempt.css` defines `@media (max-width: 720px), (max-width: 30rem)`, while rendered capture sampled `390×844` and `1440×960`. Track intermediate-width verification in follow-up acceptance.
-4. **Follow-up 4 (Mobile bottom navigation at `%200` text scale):** `.mobile-bottom-nav` wraps Turkish labels (`Bakı/ş`, `Takv/im`, `Men/ü`) at `text200-390×844`. Recorded for tracking; out of P-01 action-group scope (**P-14 / shell nav protected**).
+| ID | Finding | Owner | Target / Tracking | Status |
+| --- | --- | --- | --- | --- |
+| `P3-1` | **`F40` (#622) mobile decision drawer scroll-edge focus outline:** Lower button ends at ~`843.8` CSS px in `F40-A-r14-open-390x844`, clipping the bottom edge of the focus outline. | UI / P-02 | `UI-009 / P-02` (`ResponsiveFormDrawer` padding & focus-visibility check) | Open, non-blocking (HOLD for P-02) |
+| `P3-2` | **`R22.1` (#636, baseline-present) staff desktop `Kontrole gönder` height (`43.59375 CSS px`):** `< 44` CSS px; identical on `064f03c` baseline. Role-based primary/secondary policy unchanged. | UI / P-01 follow-up | Tracked in P-01 closeout review (evaluate target height without altering role hierarchy) | Open, non-blocking |
+| `F42-IW` | **`F42` intermediate width `481–720px`:** `sale-delivery-attempt.css` covers `@media (max-width: 720px), (max-width: 30rem)`; rendered captures sampled `390×844` and `1440×960`. | UI / P-01 Final B | **Final B** (verify `481–720px` range & breakpoint transitions) | Scheduled in Final B |
+| `NAV-200` | **Mobile bottom navigation at `%200` text scale:** `.mobile-bottom-nav` wraps Turkish labels (`Bakı/ş`, `Takv/im`, `Men/ü`) at `text200-390×844`. | Shell / P-14 | Out of P-01 action-group scope (**P-14 / shell nav protected**) | Open, tracked outside P-01 |
 
 ## 5. Missing Low, PARTIAL, and NOT_RUN inventory
 
@@ -53,18 +55,18 @@ No role-based action hierarchy or backend authorization rule was altered in any 
 
 | ID | Route | Role | Priority | Missing states |
 | --- | --- | --- | --- | --- |
-| R02-A | `/calendar` | ADMIN | Low | [2 captured](runs/20261206T090033Z-8f7ca59-f510ec6f/cases.jsonl) · missing: empty@390, empty@1440, error@390, error@1440 +2 |
-| R02-M | `/calendar` | MANAGER | Low | [2 captured](runs/20261206T090033Z-8f7ca59-f510ec6f/cases.jsonl) · missing: empty@390, empty@1440, error@390, error@1440 +2 |
-| R02-S | `/calendar` | STAFF | Low | [2 captured](runs/20261206T090033Z-8f7ca59-f510ec6f/cases.jsonl) · missing: empty@390, empty@1440, error@390, error@1440 +2 |
-| R23-A | `/users` | ADMIN | Low | [2 captured](runs/20261206T151454Z-9a403db-b7791950/cases.jsonl) · missing: empty@390, empty@1440, loading@390, loading@1440 +4 |
-| R36-A | `/customers` | ADMIN | Low | [2 captured](runs/20261206T090033Z-8f7ca59-f510ec6f/cases.jsonl) · missing: empty@390, empty@1440, loading@390, loading@1440 +4 |
-| R36-M | `/customers` | MANAGER | Low | [2 captured](runs/20261206T090033Z-8f7ca59-f510ec6f/cases.jsonl) · missing: empty@390, empty@1440, loading@390, loading@1440 +4 |
-| R36-S | `/customers` | STAFF | Low | [2 captured](runs/20261206T090033Z-8f7ca59-f510ec6f/cases.jsonl) · missing: empty@390, empty@1440, loading@390, loading@1440 +4 |
-| R37-A | `/customers/duplicate-candidates` | ADMIN | Low | [2 captured](runs/20261206T090033Z-8f7ca59-f510ec6f/cases.jsonl) · missing: empty@390, empty@1440, error@390, error@1440 +4 |
-| R37-M | `/customers/duplicate-candidates` | MANAGER | Low | [2 captured](runs/20261206T090033Z-8f7ca59-f510ec6f/cases.jsonl) · missing: empty@390, empty@1440, error@390, error@1440 +4 |
-| R43-A | `/products` | ADMIN | Low | [2 captured](runs/20261206T090033Z-8f7ca59-f510ec6f/cases.jsonl) · missing: empty@390, empty@1440, loading@390, loading@1440 +4 |
-| R43-M | `/products` | MANAGER | Low | [2 captured](runs/20261206T090033Z-8f7ca59-f510ec6f/cases.jsonl) · missing: empty@390, empty@1440, loading@390, loading@1440 +4 |
-| R43-S | `/products` | STAFF | Low | [2 captured](runs/20261206T090033Z-8f7ca59-f510ec6f/cases.jsonl) · missing: empty@390, empty@1440, loading@390, loading@1440 +4 |
+| R02-A | `/calendar` | ADMIN | Low | [2 captured](../evidence/ui-009-s3b-audit/runs/20261206T090033Z-8f7ca59-f510ec6f/cases.jsonl) · missing: empty@390, empty@1440, error@390, error@1440 +2 |
+| R02-M | `/calendar` | MANAGER | Low | [2 captured](../evidence/ui-009-s3b-audit/runs/20261206T090033Z-8f7ca59-f510ec6f/cases.jsonl) · missing: empty@390, empty@1440, error@390, error@1440 +2 |
+| R02-S | `/calendar` | STAFF | Low | [2 captured](../evidence/ui-009-s3b-audit/runs/20261206T090033Z-8f7ca59-f510ec6f/cases.jsonl) · missing: empty@390, empty@1440, error@390, error@1440 +2 |
+| R23-A | `/users` | ADMIN | Low | [2 captured](../evidence/ui-009-s3b-audit/runs/20261206T151454Z-9a403db-b7791950/cases.jsonl) · missing: empty@390, empty@1440, loading@390, loading@1440 +4 |
+| R36-A | `/customers` | ADMIN | Low | [2 captured](../evidence/ui-009-s3b-audit/runs/20261206T090033Z-8f7ca59-f510ec6f/cases.jsonl) · missing: empty@390, empty@1440, loading@390, loading@1440 +4 |
+| R36-M | `/customers` | MANAGER | Low | [2 captured](../evidence/ui-009-s3b-audit/runs/20261206T090033Z-8f7ca59-f510ec6f/cases.jsonl) · missing: empty@390, empty@1440, loading@390, loading@1440 +4 |
+| R36-S | `/customers` | STAFF | Low | [2 captured](../evidence/ui-009-s3b-audit/runs/20261206T090033Z-8f7ca59-f510ec6f/cases.jsonl) · missing: empty@390, empty@1440, loading@390, loading@1440 +4 |
+| R37-A | `/customers/duplicate-candidates` | ADMIN | Low | [2 captured](../evidence/ui-009-s3b-audit/runs/20261206T090033Z-8f7ca59-f510ec6f/cases.jsonl) · missing: empty@390, empty@1440, error@390, error@1440 +4 |
+| R37-M | `/customers/duplicate-candidates` | MANAGER | Low | [2 captured](../evidence/ui-009-s3b-audit/runs/20261206T090033Z-8f7ca59-f510ec6f/cases.jsonl) · missing: empty@390, empty@1440, error@390, error@1440 +4 |
+| R43-A | `/products` | ADMIN | Low | [2 captured](../evidence/ui-009-s3b-audit/runs/20261206T090033Z-8f7ca59-f510ec6f/cases.jsonl) · missing: empty@390, empty@1440, loading@390, loading@1440 +4 |
+| R43-M | `/products` | MANAGER | Low | [2 captured](../evidence/ui-009-s3b-audit/runs/20261206T090033Z-8f7ca59-f510ec6f/cases.jsonl) · missing: empty@390, empty@1440, loading@390, loading@1440 +4 |
+| R43-S | `/products` | STAFF | Low | [2 captured](../evidence/ui-009-s3b-audit/runs/20261206T090033Z-8f7ca59-f510ec6f/cases.jsonl) · missing: empty@390, empty@1440, loading@390, loading@1440 +4 |
 
 ### 5.2 `NOT_RUN` Low route rows (27)
 
@@ -121,15 +123,15 @@ No role-based action hierarchy or backend authorization rule was altered in any 
 | F38 | Change-request closure drawer | /jobs/:id (R22.*) | High |
 | F39 | AssignmentTransferAction | /jobs/:id (R22.*); /jobs/interventions (R14) | High |
 
-## 6. Owner decision points before formal P-01 closure
+## 6. Approved pre-closure work sequence (pending execution & review)
 
-Before marking P-01 closed or opening any extra code change, the owner should decide disposition on:
+Owner review of PR #637 established the following four-step pre-closure sequence (each implementation slice requires its own PR, clean commit-bound permanent before/after evidence, Hosted CI, and independent review; **P-01 remains HOLD**):
 
-1. **`F36` (`CalendarPage.tsx:512`, `Low / NOT_RUN`) — source-verified `FAIL` candidate:** `.calendar-form .form-actions` has no `flex-direction: column` override and inherits global `@media (max-width: 720px) { .form-actions { flex-direction: column-reverse } }`. Decide whether to fix in a narrow follow-up slice or defer with Low S3-B3.
-2. **`641–720px` band on `F08`, `F10`, `F11`, `F44`:** `styles.css` applies `flex-direction: column` at `@media (max-width: 40rem)` (`<= 640px`) for `.product-form`, `.people-form`, and `.offboarding-form`, leaving `641–720px` inheriting `.form-actions { flex-direction: column-reverse }`.
-3. **`SaleCreate` DOM order (`F02` / `R20`, `F03` / `R21`):** Visual = DOM = Tab parity passes, but DOM order is `Satış kaydını oluştur [primary] → Vazgeç [secondary]` (`PROPOSAL` note vs `Vazgeç → Oluştur` in other create forms).
-4. **Uncaptured `Low / PARTIAL / NOT_RUN` coverage:** Decide whether existing Low/PARTIAL gaps stay deferred to S3-B3 or require targeted capture before P-01 closeout.
-5. **Post-merge cleanup:** Raw local evidence files in `scratch/` and merged P-01 worktrees/branches remain **HOLD** until local archiving is complete.
+1. **Final A — `F36` (`CalendarPage.tsx:512`):** Reproduce mobile `.calendar-form .form-actions` `column-reverse` order mismatch in Playwright, fix only `.calendar-form .form-actions` CSS ordering, preserve normal save, pending, `409` conflict, and ambiguous retry (`Özgün isteği tekrar dene`) behavior.
+2. **Final B — Responsive thresholds:** Verify `641–720px` band for `F08`, `F10`, and `F44` and apply necessary fixes (without unnecessary edits to `F11`'s three independent forms); verify `481–720px` range and breakpoint transitions for `F42`; keep global `.form-actions` unchanged.
+3. **Final C — `SaleCreate` (`F02` / `R20`, `F03` / `R21`):** Align DOM order to `Vazgeç → Satış kaydını oluştur` while preserving existing business logic, pending state, and original-request retry protections.
+4. **Final D — Coverage reconciliation:** Identify missing P-01 action groups across the `12` `PARTIAL` and `38` `NOT_RUN` rows (`27` routes + `11` surfaces), reuse existing evidence, perform targeted capture only for uncaptured applicable action groups (keeping `CAPTURED` distinct from `PASS`), and record source-verified evidence that `F38` / `F39` are superseded by `F40` in the current implementation.
+5. **Post-closure archival rule:** Raw local evidence in `scratch/` and merged P-01 worktrees/branches remain **HOLD** until local evidence archiving is completed.
 
 ## 7. Complete reconciliation — 99 P-01 route/role rows
 
