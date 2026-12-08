@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 import { Pool } from 'pg';
@@ -1212,4 +1212,131 @@ describe.skipIf(!databaseUrl)('SOF-1 terminal offboarding history integrity', ()
     });
   });
 
+});
+
+describe.skipIf(!databaseUrl)('PEOPLE-001 slice D offboarding avatar cleanup', () => {
+  async function insertAvatarRow(pool: Pool, organizationId: string, userId: string) {
+    const bytes = Buffer.from('offboarding-avatar-fixture-bytes');
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    await pool.query(
+      `INSERT INTO user_avatars (organization_id, user_id, content_type, image, byte_size, sha256)
+       VALUES ($1, $2, 'image/webp', $3, $4, $5)`,
+      [organizationId, userId, bytes, bytes.length, sha256],
+    );
+    return { bytes, byteSize: bytes.length, sha256, contentType: 'image/webp' };
+  }
+
+  it('removes user_avatars and writes one USER_AVATAR_REMOVED audit in the same commit as USER_OFFBOARDED, and replay does not re-audit', async () => {
+    await withFixture(async (fixture) => {
+      const avatar = await insertAvatarRow(fixture.pool, fixture.organizationId, fixture.target.id);
+      const plan = await fixture.service.preview(fixture.admin, fixture.target.id);
+      const clientActionId = randomUUID();
+      const input = actualDecisions(fixture, plan, clientActionId);
+
+      const response = await fixture.service.execute(fixture.admin, fixture.target.id, input);
+      expect(response.status).toBe('OFFBOARDED');
+
+      const remaining = await fixture.pool.query(
+        'SELECT 1 FROM user_avatars WHERE organization_id = $1 AND user_id = $2',
+        [fixture.organizationId, fixture.target.id],
+      );
+      expect(remaining.rows).toHaveLength(0);
+
+      const audits = await fixture.pool.query<{
+        event_type: string;
+        actor_user_id: string | null;
+        subject_type: string;
+        subject_id: string | null;
+        old_value: unknown;
+        new_value: unknown;
+        metadata: unknown;
+      }>(
+        `SELECT event_type, actor_user_id, subject_type, subject_id, old_value, new_value, metadata
+           FROM audit_events
+          WHERE organization_id = $1 AND subject_id = $2 AND event_type IN ('USER_AVATAR_REMOVED', 'USER_OFFBOARDED')
+          ORDER BY event_type ASC`,
+        [fixture.organizationId, fixture.target.id],
+      );
+      expect(audits.rows).toEqual([
+        {
+          event_type: 'USER_AVATAR_REMOVED',
+          actor_user_id: fixture.admin.id,
+          subject_type: 'USER',
+          subject_id: fixture.target.id,
+          old_value: { sha256: avatar.sha256, contentType: avatar.contentType, byteSize: avatar.byteSize },
+          new_value: null,
+          metadata: { reason: 'OFFBOARDING' },
+        },
+        expect.objectContaining({
+          event_type: 'USER_OFFBOARDED',
+          actor_user_id: fixture.admin.id,
+          subject_type: 'USER',
+          subject_id: fixture.target.id,
+        }),
+      ]);
+
+      // Idempotent replay with the same clientActionId must return the stored
+      // response without writing a second USER_AVATAR_REMOVED audit.
+      const replayed = await fixture.service.execute(fixture.admin, fixture.target.id, input);
+      expect(replayed).toEqual(response);
+
+      const avatarAuditCount = await fixture.pool.query<{ count: string }>(
+        `SELECT COUNT(*)::text AS count
+           FROM audit_events
+          WHERE organization_id = $1 AND subject_id = $2 AND event_type = 'USER_AVATAR_REMOVED'`,
+        [fixture.organizationId, fixture.target.id],
+      );
+      expect(Number(avatarAuditCount.rows[0]?.count)).toBe(1);
+    });
+  });
+
+  it('writes no USER_AVATAR_REMOVED audit when the offboarded STAFF has no photo', async () => {
+    await withFixture(async (fixture) => {
+      const plan = await fixture.service.preview(fixture.admin, fixture.target.id);
+      const response = await fixture.service.execute(
+        fixture.admin,
+        fixture.target.id,
+        actualDecisions(fixture, plan, randomUUID()),
+      );
+      expect(response.status).toBe('OFFBOARDED');
+
+      const avatarAudits = await fixture.pool.query(
+        `SELECT 1 FROM audit_events
+          WHERE organization_id = $1 AND subject_id = $2 AND event_type = 'USER_AVATAR_REMOVED'`,
+        [fixture.organizationId, fixture.target.id],
+      );
+      expect(avatarAudits.rows).toHaveLength(0);
+    });
+  });
+
+  it('leaves user_avatars intact and writes no audit when offboarding fails with STALE_PLAN', async () => {
+    await withFixture(async (fixture) => {
+      const avatar = await insertAvatarRow(fixture.pool, fixture.organizationId, fixture.target.id);
+      const plan = await fixture.service.preview(fixture.admin, fixture.target.id);
+      const staleInput: OffboardingDecisionInput = {
+        ...actualDecisions(fixture, plan, randomUUID()),
+        planHash: '0'.repeat(64),
+      };
+
+      await expect(fixture.service.execute(fixture.admin, fixture.target.id, staleInput))
+        .rejects.toMatchObject({ code: 'STALE_PLAN' });
+
+      const stored = await fixture.pool.query<{ sha256: string; byte_size: number; content_type: string }>(
+        `SELECT sha256, byte_size, content_type
+           FROM user_avatars
+          WHERE organization_id = $1 AND user_id = $2`,
+        [fixture.organizationId, fixture.target.id],
+      );
+      expect(stored.rows).toEqual([
+        { sha256: avatar.sha256, byte_size: avatar.byteSize, content_type: avatar.contentType },
+      ]);
+
+      const avatarAudits = await fixture.pool.query(
+        `SELECT 1 FROM audit_events
+          WHERE organization_id = $1 AND subject_id = $2 AND event_type = 'USER_AVATAR_REMOVED'`,
+        [fixture.organizationId, fixture.target.id],
+      );
+      expect(avatarAudits.rows).toHaveLength(0);
+    });
+  });
 });

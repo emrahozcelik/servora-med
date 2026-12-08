@@ -196,7 +196,11 @@ text, keyboard path through upload preview and removal confirmation.
 3. **C — Web and DTOs** (implemented 2026-12-08, PR #643; [evidence](../evidence/people-001-avatar/README.md); messaging and staff directory avatars remain on initials): `avatarVersion` on user payloads, settings
    upload/crop/remove, `UserAvatar` wiring, ADMIN remove on F11, UI-003
    rendered evidence (390/1440, 200% text, keyboard).
-4. **D — Offboarding and restore:** delete in the offboarding transaction;
-   confirm avatars survive the restore acceptance path.
+4. **D — Offboarding and restore** (implemented 2026-12-08, PR #643): the
+   offboarding transaction deletes the photo and writes `USER_AVATAR_REMOVED`
+   (metadata `reason: OFFBOARDING`) next to `USER_OFFBOARDED`; the response,
+   plan hash and idempotent replay are unchanged. The backup/restore acceptance
+   test restores `user_avatars` byte for byte. Deactivating an ADMIN or MANAGER
+   account (not offboarding) keeps the photo.
 
 Production stays HOLD until the normal deployment gates.
