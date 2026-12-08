@@ -465,4 +465,25 @@ describe('CAL-CLIENT-RETRY calendar action identity', () => {
       cancelReason: 'R1',
     });
   });
+
+  it('keeps F36 EventForm actions in DOM order (Cancel, optional retry, Save) across open and ambiguous retry', async () => {
+    await renderCreateForm();
+    const footerLabels = () => Array.from(
+      container!.querySelectorAll<HTMLButtonElement>('.calendar-form .form-actions button'),
+    ).map((b) => b.textContent?.trim());
+
+    expect(footerLabels()).toEqual(['Vazgeç', 'Kaydet']);
+
+    calendarApi.createManualEvent.mockRejectedValueOnce(ambiguousFailure());
+    await fillTitleAndSubmit();
+    await settle();
+
+    expect(footerLabels()).toEqual(['Vazgeç', 'Özgün isteği tekrar dene', 'Kaydet']);
+    const buttons = Array.from(
+      container!.querySelectorAll<HTMLButtonElement>('.calendar-form .form-actions button'),
+    );
+    expect(buttons[0].disabled).toBe(false);
+    expect(buttons[1].disabled).toBe(false);
+    expect(buttons[2].disabled).toBe(true);
+  });
 });
