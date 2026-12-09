@@ -80,18 +80,22 @@ Source check of every affected list shows the action group is **state-invariant*
 
 Disposition: **`PASS` for the P-01 action group in the captured populated state, with a recorded non-action-group state gap.** The missing states stay `PARTIAL` for UI-003 coverage purposes; they are not P-01 failures and are not promoted to `PASS`.
 
-### 1.6 F38 / F39 — the "superseded by F40" premise does not hold
+### 1.6 F38 / F39 — unreachable in the routed App (correction, 2026-12-09)
 
-The owner instruction assumed `F38`/`F39` are replaced by `F40`. Current source contradicts that, and the correction is material because both surfaces still carry the pre-fix footer pattern:
+The first Final D draft said both surfaces are live with an open footer-order mismatch, and the first independent review confirmed it after checking only that `JobDetail.tsx` builds the render prop. **That was wrong.** Tracing the gates on `origin/main` `56f2896` shows that neither footer can mount in the routed App, which is what the frozen harness's `NOT_APPLICABLE_FOR_HARNESS` reasons (`ui-009-s3b-audit.mjs:953-977`) already record:
 
-| Row | Current implementation | Footer | P-01 state |
-| --- | --- | --- | --- |
-| `F38` change-request closure | No separate closure drawer exists. Closure is an inline `.change-request-closures` trigger set inside `ManagementChangeRequestPanel` (`ChangeRequests.tsx:612-641`) that opens a `ResponsiveFormDrawer` form (`:652`) | `<div className="review-buttons">` (`:741`) with DOM `Vazgeç → Öneriyi kapat`, **no** `review-buttons--dom-order` | **Open order mismatch** — `.review-buttons .primary-button { order: 0 }` (`styles.css:3701`) draws the primary first while DOM/Tab start at `Vazgeç` |
-| `F39` assignment transfer | Live. `AssignmentTransferAction` is rendered from `JobDetail.tsx:4409` when `canTransfer` holds (`:4402-4407`: management user + `SALES_MEETING`/`PRODUCT_DELIVERY` + `EDIT_JOB_FIELDS` + `scheduleEdit`) | `<div className="review-buttons">` (`AssignmentTransferForm.tsx:349`) with DOM `Vazgeç → Devret ve planla`, **no** `review-buttons--dom-order` | **Open order mismatch**, same mechanism |
+| Row | Only render path | Gate that closes it |
+| --- | --- | --- |
+| `F38` closure form (`ChangeRequests.tsx:652`, footer `:741`) | `JobDetail.tsx:4594` → `ChangeRequestSection` → `ManagementChangeRequestPanel` (`ChangeRequests.tsx:793`); the closure triggers need `canResolve` (`:329`, `:461`) | For management `ChangeRequestSection` mounts only when `hasManagementRecoveryAction` is false (`JobDetail.tsx:4593`), i.e. `changeRequest == null` or no `RESOLVE_CHANGE_REQUEST` (`:4383-4390`). Without `RESOLVE_CHANGE_REQUEST` there are no closure triggers; without a `changeRequest` the panel returns `null` (`ChangeRequests.tsx:409-410`). |
+| `F39` transfer form (`AssignmentTransferForm.tsx:50`, footer `:349`) | `renderTransferAction` (`JobDetail.tsx:4407`) is passed either to `ChangeRequestSection` (`:4600`, only when `transferFromChangeRequest`) or to `AssignmentOfferSection` (`:4625`) | Through `ChangeRequestSection`: `transferFromChangeRequest` (`:4405-4406`) equals `hasOpenChangeRequest`, which unmounts that section for management. Through `AssignmentOfferSection`: the prop is only invoked in the `recovery` branch (`AssignmentOffer.tsx:483`, `:566`), which needs `hasManagementRecoveryOffer`, while `JobDetail.tsx:4616` mounts the section for management only when that is false. `canTransfer` requires a management user, so STAFF never gets the prop. |
 
-`F40` (`ManagerRecoveryDrawer`) is a distinct surface and does not replace either. Both primaries are `primary-button compact-button`, but target size is **not** part of this finding: `.change-request-form .review-buttons button` and `.assignment-transfer-form .review-buttons button` already set `min-height: var(--control-height)` (`2.75rem` = `44` px; `styles.css:4131-4137`), and `.review-buttons .compact-button` gets the same height on mobile (`styles.css:7161`). The open issue is order only.
+Both decisions are owned on `/jobs/:id` by `ManagerRecoverySection` / `ManagerRecoveryDrawer` (`F40`): change-request closure (`resolveChangeRequest`, `ManagerRecoveryDrawer.tsx:56`) and reassign-with-new-time (`REASSIGN_AND_RESCHEDULE`, `:255`). No other file renders `ChangeRequestSection`, `ManagementChangeRequestPanel`, `AssignmentOfferSection` or `AssignmentTransferAction`.
 
-Neither is browser-captured: both are `NOT_APPLICABLE_FOR_HARNESS` because their trigger conditions are not active in the static `R14`/`R22` fixtures. The finding above is **source-verified only** and is recorded as such.
+Consequences:
+
+- `F38`/`F39` stay `NOT_APPLICABLE` for P-01 in the routed App: no fixture can open them, because each needs two mutually exclusive conditions.
+- The two footers still lack `review-buttons--dom-order` in source (`ChangeRequests.tsx:741`, `AssignmentTransferForm.tsx:349`), so the mismatch would reappear if a later change re-mounts either component. That is a latent code-hygiene item, not a user-facing P-01 failure.
+- Target size was never part of the finding: both forms already set `min-height: var(--control-height)` (`styles.css:4131-4137`).
 
 ## 2. D2 — Baseline finding reclassification
 
@@ -117,8 +121,8 @@ Newly observed in Final D and not part of the 49:
 | --- | --- | --- | --- |
 | `FD-1` | `F05` `GeneralTaskCreate` at `720×844`: after `scrollTo(0,0)` + `scrollIntoViewIfNeeded()`, `Vazgeç` (`docY 837.8`, height `47.75`) stops at the viewport's bottom edge under the fixed nav; all five hit points miss, `navOverlap = true`. The **forward and reverse Tab probes of the same case pass**: `Vazgeç` is focused, focus-visible, clear of the nav and hit-testable, and the primary below it scrolls clear. The other five `D-F05` cases pass. `.task-form.job-create-form` has no scroll clearance, unlike `.weekly-report-removal`, `.delivery-actual-time-form`, `.product-form` and `.people-form` (`styles.css:7164-7229`) | `FD/targeted/D-F05-open-720x844` | **P3 — needs secondary verification**; not a keyboard-focus defect, so not the `G1`/`F31`/`R22.1` P2 class |
 | `FD-2` | `F21` `CustomerEditForm` primary `Bilgileri kaydet` measures `43.59` px at `320/390/720`; `Vazgeç` is `47.75`. At `200%` both are `>= 44` | `FD/targeted/D-F21-open-{320x800,390x844,720x844}` | **P3**, same family as `G2` |
-| `FD-3` | `F38` closure form footer draws primary before `Vazgeç` while DOM/Tab start at `Vazgeç` (§1.6) | source `ChangeRequests.tsx:741` | **P2** (order contract, uncaptured) |
-| `FD-4` | `F39` assignment-transfer footer, identical mismatch (§1.6) | source `AssignmentTransferForm.tsx:349` | **P2** (order contract, uncaptured) |
+| `FD-3` | ~~`F38` closure form footer order mismatch~~ — **withdrawn**: the footer cannot mount in the routed App (§1.6); latent source-only hygiene item | source `ChangeRequests.tsx:741` | **None for P-01** (latent) |
+| `FD-4` | ~~`F39` assignment-transfer footer order mismatch~~ — **withdrawn**, same reason (§1.6) | source `AssignmentTransferForm.tsx:349` | **None for P-01** (latent) |
 
 `FD-1` was first reported as a reproduction of the `F31`/`R22.1` P2 class. The independent review downgrades it: `F31` and `R22.1` failed on keyboard focus scrolling, while `FD-1` fails only on the programmatic edge-scroll probe and passes both Tab directions. A user who scrolls by touch can bring `Vazgeç` clear of the nav because the page scrolls far enough for the primary below it. It is also **not** a Final C2 regression: before `c588849`, `.task-form .form-actions` already restored `column` inside the `max-width: 720px` block (`styles.css`, "T4A repair"), so the `720×844` order is unchanged by the C2 flip; only the missing scroll clearance is involved.
 
@@ -142,19 +146,18 @@ Keep `43.59` px, or fix it once in the shared compact-button token (`--control-h
 - `29` + `3` scenarios close without layout risk.
 - Contradicts the internal `44` px rule unless `DESIGN.md` records the exception explicitly.
 
-**Option D — order fix for `FD-3` / `FD-4`**
-Add `review-buttons--dom-order` to the two footers. One class each, identical to the `F37`/`F40`/`F43` fix, with before/after capture.
-- Smallest correct change; needs a browser capture because the harness cannot reach either surface.
+**Option D — `FD-3` / `FD-4` (withdrawn as P-01 findings, §1.6)**
+Either add `review-buttons--dom-order` to the two unreachable footers as a latent-consistency change backed by component tests only (no browser evidence is possible), or remove the unreachable render paths in a separate cleanup slice. Neither changes what a user sees today.
 
-Recommended sequence, subject to owner decision: **D → B → C**, with **A** scheduled as a separate shell review if the owner wants the class closed.
+Recommended sequence, subject to owner decision: **B → C** (Option D is no longer a P-01 fix), with **A** scheduled as a separate shell review if the owner wants the class closed.
 
 ## 4. D4 — Remaining closeout items
 
 1. `F04` (`DeliveryCreate`) and `F09` (`CustomerCreateForm`) still need targeted capture; `F09` also needs the `FD-2` height check on its `compact-button` primary.
 2. `F07` needs a fixture decision (`customer-schedule/evaluate`, `available-slots`) before it can be captured; the harness/fixture files stay untouched until the owner rules.
-3. `FD-3` / `FD-4` need browser evidence before any verdict moves off "source-verified".
-4. The `#637` closeout document still lists `F38`/`F39` as `NOT_APPLICABLE` without the §1.6 correction, and still carries the pre-Final-D coverage table.
-5. The P-01 packet (`2026-12-06-ui-009-p01-packet.md`) still describes `F38`/`F39` only as harness-inapplicable.
+3. `FD-3` / `FD-4`: no browser evidence is possible (§1.6); the owner decides between a latent class fix, a dead-path cleanup slice, or no change.
+4. The `#637` closeout document's `F38`/`F39` `NOT_APPLICABLE` cells stand; its pre-Final-D coverage table is superseded only for the rows listed in its Final D delta note.
+5. The P-01 packet (`2026-12-06-ui-009-p01-packet.md`) may add the §1.6 gate trace next to the harness-inapplicable note.
 6. Raw evidence in `scratch/p01-final-d-evidence` and the merged P-01 worktrees stay unarchived; no cleanup.
 
 ## 5. Owner decisions required
@@ -163,7 +166,7 @@ Recommended sequence, subject to owner decision: **D → B → C**, with **A** s
 | --- | --- | --- |
 | `D-1` | Fix path for `G1` (+ `G3`; `FD-1` only if the secondary check confirms it): Option A or Option B | Stays open, `P-01` HOLD |
 | `D-2` | `G2` / `FD-2`: Option C acceptance or shared-token fix | Stays P3, tracked |
-| `D-3` | `FD-3` / `FD-4`: authorise the one-class order fix as its own slice | Stays source-verified finding |
+| `D-3` | `FD-3` / `FD-4` (unreachable): latent class fix with component tests, dead-path cleanup slice, or no change | Recorded as latent, no P-01 impact |
 | `D-4` | `F07` fixture scope | `F07` stays `BLOCKED` |
 | `D-5` | Accept the §1.5 disposition for the `12` `PARTIAL` rows | They stay `PARTIAL`, not `PASS` |
 
@@ -171,7 +174,7 @@ Recommended sequence, subject to owner decision: **D → B → C**, with **A** s
 
 - It does not close `P-01`; `P-01` remains `HOLD` pending owner acceptance.
 - It does not assert that `70` captured cases equal `70` passes: `4` cases carry a recorded failure (`1` `FD-1` on the programmatic-scroll probe only, `3` `FD-2`).
-- It does not claim browser verification for `FD-3` / `FD-4`; those are source-only.
+- It does not claim browser verification for `FD-3` / `FD-4`; they are unreachable in the routed App (§1.6).
 - It does not re-run the full regression suites; it re-uses the `#637` accepted evidence and adds only the Final D delta.
 - It does not publish a Release, push a branch, or open a PR.
 
@@ -186,7 +189,7 @@ Reviewed by a separate agent session against `origin/main` `56f2896` and the raw
 | `ui-009-s3b-audit.mjs` / `ui-009-s3b-fixtures.mjs` | `64fe28df…` / `0ce91ecd…` at both `3579055` and `56f2896` |
 | `git diff 3579055 56f2896 -- web DESIGN.md` | empty |
 | Targeted failures recomputed from `*-d.json` | exactly `D-F05-open-720x844` (`Vazgeç` hit/nav, programmatic probe) and `D-F21-open-{320x800,390x844,720x844}` (`Bilgileri kaydet` `43.59375` px); all `30` pass both Tab directions |
-| `F38` / `F39` source (`ChangeRequests.tsx:741`, `AssignmentTransferForm.tsx:349`, `JobDetail.tsx:4401-4415`) | confirmed: live, `.review-buttons` without `review-buttons--dom-order`; `.review-buttons` orders the primary first (`styles.css:3695-3712`) |
+| `F38` / `F39` source (`ChangeRequests.tsx:741`, `AssignmentTransferForm.tsx:349`, `JobDetail.tsx:4401-4415`) | first marked "confirmed: live"; **corrected**: the footers lack `review-buttons--dom-order`, but neither can mount in the routed App (§1.6) |
 | Pre-C2 `.task-form .form-actions` | confirmed `column` in the `720px` block at `c588849^` ("T4A repair") |
 
 Corrections applied in this review:
@@ -195,3 +198,4 @@ Corrections applied in this review:
 2. `FD-1`: downgraded from P2 to P3 / needs secondary verification, because only the programmatic edge-scroll probe fails and both keyboard directions pass.
 3. §2: moved the two `F32` `200%` scenarios from `G1` to `G3` to match `C2-P3-3`; recorded the `F13` double membership and the `F22` v1-only caveat.
 4. §0: updated the main reference to `56f2896` and recorded the real evidence location.
+5. §1.6, `FD-3`/`FD-4`, Option D and `D-3` (second correction, same day): withdrew the claim that `F38`/`F39` are live. The first review checked only that the render prop is built; the full gate trace shows both footers are unreachable, matching the frozen harness. `F40` owns both decisions on `/jobs/:id`.
