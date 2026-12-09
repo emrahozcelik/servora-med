@@ -4,6 +4,7 @@
 - Status: **DRAFT FOR OWNER REVIEW — P-01 HOLD (NOT CLOSED)**. `P-02 HOLD` · `P-14 protected` · `Production HOLD`.
 - Evidence baseline: `357905511ddf6701326dba731d2e01947555ec3a` (merge of PR [#646](https://github.com/emrahozcelik/servora-med/pull/646)).
 - Evidence roots (local, unarchived, outside the repository): the capturing Antigravity session's scratch directory, `~/.gemini/antigravity/brain/1b94855e-6942-4921-be44-5c0b32421aec/scratch/p01-final-d-evidence/{s3b-f20-f21,targeted,targeted-f07}` (with `capture-final-d.mjs`). `FD/…` IDs below are relative to that root.
+- Local archive (no longer dependent on the Antigravity scratch directory): main checkout `web/.ui-evidence/ui-009-p01-final-d-3579055.zip`, SHA-256 `c08ae317b705a7999e3f1bd6cad53c312cc8cd92633c9cb1783a7b41ce4b9b5a` (`17` MB). It holds the raw tree (`276` manifest-listed files, `3` manifests, `capture-final-d.mjs`), `SHA256SUMS-raw.txt` (`280` lines) and `ARCHIVE-MANIFEST.json` (capture commit `3579055`, reviewed main `56f2896`, frozen harness/fixture hashes, capture-script hash, documentation commits `d135b2c`/`d5a5729`). Extract-and-verify: `280/280` OK. Not published as a Release.
 - Governing contracts: [P-01 packet](2026-12-06-ui-009-p01-packet.md), [DESIGN.md P-01](../../DESIGN.md#p-01--action-groups-and-command-placement), [UI-007](../../DECISIONS.md#ui-007-screen-principles-screen-types-and-decision-form-surface), [UI-003](../ui/visual-review-workflow.md), [P-01 closeout review (#637)](2026-12-08-ui-009-p01-closeout-review.md).
 
 > **Scope guard:** This document is D1–D3 reporting plus D4 inventory. It changes no product code, publishes no Release, opens no PR and marks nothing `CLOSED`.
@@ -194,4 +195,3 @@ Corrections applied in this review:
 2. `FD-1`: downgraded from P2 to P3 / needs secondary verification, because only the programmatic edge-scroll probe fails and both keyboard directions pass.
 3. §2: moved the two `F32` `200%` scenarios from `G1` to `G3` to match `C2-P3-3`; recorded the `F13` double membership and the `F22` v1-only caveat.
 4. §0: updated the main reference to `56f2896` and recorded the real evidence location.
-
