@@ -4625,7 +4625,7 @@ a + .follow-up-badge { margin-left: 0.5rem; }
 .product-identity p { margin: 0.2rem 0 0; color: var(--muted); overflow-wrap: anywhere; }
 .product-detail h1 { overflow-wrap: anywhere; }
 
-/* T4C: compact form-actions column for product and people forms */
+/* T4C: compact form-actions column for product and people forms (kept for browser font-size >= 20px where 40rem > 720px) */
 @media (max-width: 40rem) {
   .product-form .form-actions,
   .people-form .form-actions {
@@ -4856,23 +4856,8 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .customer-row { grid-template-columns: 1fr; gap: 1rem; }
   .customer-facts { grid-template-columns: 1fr 1fr; }
   .customer-form-pair { grid-template-columns: 1fr; gap: 0; }
-  .form-actions { align-items: stretch; flex-direction: column-reverse; }
-  /* T4A repair: operational forms use column so DOM/tab order matches visual order (Cancel first). */
-  .task-form .form-actions,
-  .delivery-form .form-actions { flex-direction: column; }
-  /* T4B: CRM form actions use column so DOM/tab order matches visual order (Cancel first). */
-  .customer-form .form-actions,
-  .record-form .form-actions { flex-direction: column; }
-  /* T4B: inline contact-create form actions also use column for correct visual order. */
-  .inline-record-form .form-actions { flex-direction: column; }
-  /* P-01 F31: weekly report removal preview actions stack in DOM order (Cancel before Continue). */
-  .weekly-report-removal .form-actions { flex-direction: column; }
-  /* P-01 F36: calendar EventForm actions stack in DOM order (Cancel, optional retry, Save). */
-  .calendar-form .form-actions { flex-direction: column; }
-  /* P-01 Final B: F08, F10 and F44 stack actions in DOM order across the full <=720px mobile band. */
-  .product-form .form-actions,
-  .people-form .form-actions,
-  .offboarding-form .form-actions { flex-direction: column; }
+  /* P-01 Final C2: stack .form-actions in logical DOM/focus order on mobile. */
+  .form-actions { align-items: stretch; flex-direction: column; }
   .form-actions button { width: 100%; }
   .customer-detail { margin-top: 1rem; }
   .record-facts, .job-summary-grid { grid-template-columns: 1fr; }

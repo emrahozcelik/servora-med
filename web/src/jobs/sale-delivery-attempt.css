@@ -65,7 +65,8 @@
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
-@media (max-width: 720px), (max-width: 30rem) {
+/* Kept at 30rem for enlarged browser default font sizes (e.g. 32px -> 960px); <=720px is covered globally. */
+@media (max-width: 30rem) {
   .sale-delivery-attempt-form .form-actions {
     flex-direction: column;
   }
