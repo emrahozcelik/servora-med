@@ -111,6 +111,24 @@ output are in [`post-final-b/`](post-final-b/comparison.txt).
 F11's photo section sits outside `.form-actions`, so Final B's `.people-form`
 action rules do not reach it; only the shared scroll-margin rule applies.
 
+### After the Final C merge (#644 → `e0d9d5e`)
+
+Main `4feb461` merged normally; Final C changed only `SaleCreate.tsx`, its
+tests and evidence, with no file shared with this branch. Captured on
+`e0d9d5e` / `2a8a505` (`web/` identical, clean tree). Manifests and output:
+[`post-final-c/`](post-final-c/comparison.txt).
+
+| Run | Result | Compared with | Differences |
+| --- | --- | --- | --- |
+| Final C capture, `S3B_ASSERT_VISIBLE=1`, `F02C-*`, `F03C-*` | 120 / 120 `CAPTURED` | Final C `after` measurements | 0 of 120 |
+| Final B capture, `F10,F11B,F44B` | 107 / 107 `CAPTURED` | Final B `after` measurements | 0 of 107 |
+| Frozen harness `R07,R20,R21,R25,R27,F34,F44` | 166 `CAPTURED`, 30 NA, 0 `BLOCKED` | The `96084e7` run above | 0 of 118 shared cases |
+| `capture-avatar.mjs` `PA1–PA4` | 48 / 48 `CAPTURED` | The `96084e7` run above | 0 of 48; 96 / 96 PNGs byte-identical |
+
+The first Final B attempt in this round lost its browser mid-run (25 cases
+`BLOCKED`, "Target page, context or browser has been closed"); it was rerun
+alone and the rerun is the one recorded.
+
 ## Not run
 
 - Real Safari on macOS or iOS: WebKit 26 in Playwright covers the engine, not
