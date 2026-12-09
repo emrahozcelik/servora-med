@@ -48,6 +48,13 @@ predicate. Later history tables or guard functions require a reviewed policy
 revision. Each later schema change requires a reviewed policy delta and
 acceptance against the exact release.
 
+**Adding a numbered migration.** The same PR adds the next explicit contract
+to `server/src/db/platform-access.ts`: a new marker, its head and the reviewed
+relation, column and index delta. It also extends the platform acceptance
+suite for the new head. `server/tests/platform-access-catalog.test.ts` fails
+fast in the ordinary server test run when the catalog head has no reviewed
+contract, before the separate PostgreSQL platform job runs.
+
 ## Provisioning and verification
 
 Use these commands in an independent PostgreSQL 17 instance for rehearsal.
@@ -60,7 +67,22 @@ three intended distinct roles. Set `PLATFORM_DB_NAME` to the exact target
 database for actions that use a database. Use `PLATFORM_DB_ADMIN_URL` as the
 operator-only connection for role verification, inspection and configuration.
 Use a separately authorized database administration channel to create the two
-logins, NOLOGIN owner and exact SET-only migrator membership. Set each login's
+logins, NOLOGIN owner and exact SET-only migrator membership. All three roles
+must be created with `NOINHERIT`. PostgreSQL's `CREATE ROLE` default is
+`INHERIT`, and the verifier rejects it with
+`PLATFORM_ACCESS_ROLE_ATTRIBUTES_INVALID`. An existing role keeps its
+attribute until `ALTER ROLE ... NOINHERIT` runs. None of the three may have
+`SUPERUSER`, `CREATEDB`, `CREATEROLE`, `REPLICATION` or `BYPASSRLS`. Only the
+owner is `NOLOGIN`:
+
+```sql
+CREATE ROLE servora_owner NOLOGIN NOINHERIT;
+CREATE ROLE servora_migrator LOGIN NOINHERIT;
+CREATE ROLE servora_runtime LOGIN NOINHERIT;
+GRANT servora_owner TO servora_migrator WITH SET TRUE, INHERIT FALSE, ADMIN FALSE;
+```
+
+Replace the names with the approved role names. Set each login's
 password through PostgreSQL 17 `psql`'s interactive `\password` with SCRAM
 selected in the same session. It encrypts on the client before sending the
 change. Keep credentials and verifiers out of command arguments and exported
@@ -81,14 +103,18 @@ of those actions. A refused identity or scope is an operator stop.
   target's operator `inspect` output. Then run `configure` with
   `PLATFORM_PREVIOUS_OWNER` equal to the new owner. The runtime gains access
   only when the final ACL transaction commits.
-- **Existing 078 transition.** Run `provision` to verify the pre-existing role
+- **Existing database transition.** Run `provision` to verify the pre-existing role
   contract without changing roles or creating a database. Capture the target's `inspect` output, exact
   ledger and verified backup. Stop writes under the established deployment
   fencing before `configure`, with `PLATFORM_PREVIOUS_OWNER` set to the
-  observed legacy owner. At 078 set
-  `PLATFORM_EXPECTED_CONTRACT=servora-platform-db-access-v1` for the
-  transition. The separate controlled migration can then apply 079 with the
-  normal explicit migration gate. The tool rejects unrelated objects in the ownership
+  observed legacy owner. `configure` binds the contract to the target's exact
+  ledger head. When that head equals the release catalog head, leave
+  `PLATFORM_EXPECTED_CONTRACT` unset. When the target is behind the release
+  catalog, set it to the marker of the target head: `servora-platform-db-access-v1`
+  for 078, `-v2` for 079, `-v3` for 080 or `-v4` for 081. The separate
+  controlled migration then applies the remaining versions with the normal
+  explicit migration gate. A head without a reviewed contract is refused with
+  `PLATFORM_ACCESS_CATALOG_UNSUPPORTED`. The tool rejects unrelated objects in the ownership
   transfer scope, including another database or tablespace owned by that
   role, and verifies the new ACL before committing. It does not change the
   privileges of roles in other databases or automatically rewrite membership
