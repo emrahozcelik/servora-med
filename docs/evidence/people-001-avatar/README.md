@@ -56,11 +56,66 @@ requests, no overflow; only the known desktop `Yeni iş` target at 43.59 px.
 [conversation list at 390 and 1440](messaging-participants.png): conversations
 whose first other participant has a photo show it; the others keep initials.
 
+## PR #643 review hardening (2026-12-09)
+
+### Real browser → API (P2-2, real upload/read/remove)
+
+[`web/scripts/people-avatar-browser-api-acceptance.mjs`](../../../web/scripts/people-avatar-browser-api-acceptance.mjs)
+runs the real Fastify server (`server/dist`), PostgreSQL (its own migrated
+schema in `TEST_DATABASE_URL`, dropped afterwards), the built web app and real
+Chromium 140 / WebKit 26 through Playwright. No API mocks. A second origin on
+the same server rewrites only versioned avatar GETs to the previous
+`immutable` header, as a control in the same browser.
+
+```bash
+cd server && npm run build
+cd web && npm run build && node scripts/people-avatar-browser-api-acceptance.mjs
+```
+
+[Results](browser-api/results.json) — `9a1e60f`, clean tree, **7 / 7 PASS**:
+
+| Row | Observed |
+| --- | --- |
+| BA1 | Chromium UI upload of a camera JPEG with ICC → `PUT 200`, body `image/webp` with only `VP8X` + `VP8 ` chunks, shell image decodes 256 × 256 ([1440](browser-api/ba1-chromium-profile-1440.png)) |
+| BA2 | WebKit UI upload of a JPEG with EXIF + IRB → JPEG fallback, body markers only `APP0 SOF0 DHT DQT DRI SOS`, `PUT 200`, image decodes ([390](browser-api/ba2-webkit-profile-390.png)) |
+| BA3 | Colleague in the same organization: `200`, `private, no-cache`; the repeat read reaches the server again |
+| BA4 | Control (old header): after logout, for another organization's user and after ADMIN removal the cached photo still comes back `200` |
+| BA5 | Current header: logout → `401`, other organization → `404`, after ADMIN removal → `404` |
+| BA6 | Offboarding via the API while a colleague has the URL cached → `404`; offboarded user's session `401`; a stale PUT `401` |
+| BA7 | WebKit UI removal → `DELETE 204`, `Fotoğraf yükle` returns, old URL `404` ([390](browser-api/ba7-webkit-removed-390.png)) |
+
+### Real encoder fixtures (P2-3)
+
+`server/tests/fixtures/avatar/browser/` holds unmodified Chromium 140 and
+WebKit 26 `canvas.toBlob` output ([manifest](../../../server/tests/fixtures/avatar/browser/manifest.json));
+`stripped/` holds the same files after `web/src/settings/avatar-metadata.ts`.
+Before this change the server rejected three of the five raw encodes (all
+Chromium WebP: `ICCP`; WebKit JPEG: `APP1` + `APP13`) and accepted Chromium
+JPEG with an ICC `APP2`. Now every raw file is rejected, every stripped file
+is accepted, and the web test checks stripping is byte-exact against the
+committed copies. WebKit returns PNG for a WebP request (recorded in the
+manifest, not stored).
+
+### After the Final B merge (#642 → `96084e7`)
+
+Captured on `96084e7` (main merged; `web/` and `server/` identical to that
+commit, only this evidence folder untracked). Manifests and the comparison
+output are in [`post-final-b/`](post-final-b/comparison.txt).
+
+| Run | Result | Compared with | Differences |
+| --- | --- | --- | --- |
+| Final B capture, `S3B_ASSERT_VISIBLE=1`, `F10,F11B,F44B` | 107 / 107 `CAPTURED` | Final B `after` measurements (`measurements.json`) | 0 of 107 (flex direction, DOM/visual order, ≥ 44 px targets, hit tests, Tab, overflow, navigation overlap, button heights) |
+| Frozen harness `R07,R25,R27,F34,F44` | 88 `CAPTURED`, 30 NA, 0 `BLOCKED` | Final B R27/F34 after (`77a730b`); this branch's R07/R25 before the merge | 0 of 66; 0 of 28 |
+| `capture-avatar.mjs` `PA1–PA4` | 48 / 48 `CAPTURED` | This branch before the merge | 0 of 48 probes; all 96 PNGs byte-identical, so the inspected views above still apply |
+
+F11's photo section sits outside `.form-actions`, so Final B's `.people-form`
+action rules do not reach it; only the shared scroll-margin rule applies.
+
 ## Not run
 
-- Real browser upload end to end against the server (the server side is
-  covered by `server/tests/user-avatar-postgres.test.ts`).
-- Safari's JPEG fallback path in a real Safari (covered by unit tests of
-  `web/src/settings/avatar-image.ts`).
+- Real Safari on macOS or iOS: WebKit 26 in Playwright covers the engine, not
+  the shipping browser or iOS photo picker.
+- Firefox: not installed in this Playwright cache, so its encoder output is
+  not covered.
 - Screen-reader audit beyond the harness keyboard probe and the unit tests for
   focus movement.

@@ -1,0 +1,49 @@
+{
+  "generatedAt": "2026-12-09T08:37:14.910Z",
+  "gitHead": "9a1e60f5ab406b33d8320e0d20b49ac0a3849845",
+  "gitDirty": false,
+  "browsers": {
+    "chromium": "140.0.7339.186",
+    "webkit": "26.0"
+  },
+  "schemaDropped": true,
+  "status": "PASS",
+  "failure": null,
+  "results": [
+    {
+      "id": "BA1 Chromium UI upload → PUT 200, WebP without ICCP/EXIF/XMP, shell image decodes 256×256",
+      "status": "PASS",
+      "observed": "{\"status\":200,\"contentType\":\"image/webp\",\"bytes\":16802,\"segments\":[\"VP8X\",\"VP8 \"],\"version\":\"23eabdb8e426836c8f036dfea2f7b6d643a52517497e99e5582a681cbbf65ae7\",\"natural\":{\"width\":256,\"height\":256,\"src\":\"/api/users/936650dc-6ef8-4208-b113-2309bc279bf6/avatar?v=23eabdb8e426836c8f036dfea2f7b6d643a52517497e99e5582a681cbbf65ae7\"}}"
+    },
+    {
+      "id": "BA2 WebKit UI upload → PUT 200, JPEG fallback with only APP0/DQT/SOF/DHT/DRI/SOS, image decodes 256×256",
+      "status": "PASS",
+      "observed": "{\"status\":200,\"contentType\":\"image/jpeg\",\"bytes\":31877,\"segments\":[\"e0\",\"c0\",\"c4\",\"c4\",\"c4\",\"c4\",\"db\",\"db\",\"dd\",\"da\"],\"version\":\"618bf5a129fdd1a502522cc5400fedf273aff6c4966b78fcfc47fd0530180574\",\"natural\":{\"width\":256,\"height\":256,\"src\":\"/api/users/e50654d0-92b0-43cd-8c88-fda980424427/avatar?v=618bf5a129fdd1a502522cc5400fedf273aff6c4966b78fcfc47fd0530180574\"}}"
+    },
+    {
+      "id": "BA3 same-organization read → 200 private, no-cache; a repeat read still goes to the server (revalidated)",
+      "status": "PASS",
+      "observed": "{\"firstRead\":{\"status\":200,\"bytes\":16802,\"cacheControl\":\"private, no-cache\"},\"secondRead\":{\"status\":200,\"bytes\":16802,\"cacheControl\":\"private, no-cache\"},\"reachedServer\":2}"
+    },
+    {
+      "id": "BA4 control: the previous immutable policy serves the cached photo after logout, to another organization and after ADMIN removal",
+      "status": "PASS",
+      "observed": "{\"loggedIn\":{\"status\":200,\"bytes\":16802,\"cacheControl\":\"private, max-age=31536000, immutable\"},\"afterLogout\":{\"status\":200,\"bytes\":16802,\"cacheControl\":\"private, max-age=31536000, immutable\"},\"otherOrganization\":{\"status\":200,\"bytes\":16802,\"cacheControl\":\"private, max-age=31536000, immutable\"},\"viewerWarm\":{\"status\":200,\"bytes\":16802,\"cacheControl\":\"private, max-age=31536000, immutable\"},\"afterAdminRemoval\":{\"status\":200,\"bytes\":16802,\"cacheControl\":\"private, max-age=31536000, immutable\"}}"
+    },
+    {
+      "id": "BA5 current policy: logout → 401, other organization → 404, after ADMIN removal → 404",
+      "status": "PASS",
+      "observed": "{\"loggedIn\":{\"status\":200,\"bytes\":16802,\"cacheControl\":\"private, no-cache\"},\"afterLogout\":{\"status\":401,\"bytes\":0,\"cacheControl\":null},\"otherOrganization\":{\"status\":404,\"bytes\":0,\"cacheControl\":null},\"viewerWarm\":{\"status\":200,\"bytes\":16802,\"cacheControl\":\"private, no-cache\"},\"afterAdminRemoval\":{\"status\":404,\"bytes\":0,\"cacheControl\":null}}"
+    },
+    {
+      "id": "BA6 offboarding → colleague gets 404 for the warm URL; uploader session 401; a stale PUT cannot recreate the photo",
+      "status": "PASS",
+      "observed": "{\"warm\":{\"status\":200,\"bytes\":16802,\"cacheControl\":\"private, no-cache\"},\"preview\":200,\"execute\":{\"status\":200,\"body\":\"OFFBOARDED\"},\"afterOffboarding\":{\"status\":404,\"bytes\":0,\"cacheControl\":null},\"uploaderSession\":401,\"uploaderPut\":401}"
+    },
+    {
+      "id": "BA7 WebKit UI removal → DELETE 204, upload button returns, old URL 404",
+      "status": "PASS",
+      "observed": "{\"delete\":204,\"after\":{\"status\":404,\"bytes\":0,\"cacheControl\":null}}"
+    }
+  ]
+}
