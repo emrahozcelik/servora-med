@@ -10,6 +10,7 @@ import { Client } from 'pg';
 // Opt-in two-worker A5 pilot. Both URLs must identify the same disposable local cluster.
 const server = fileURLToPath(new URL('../../', import.meta.url));
 const testFile = 'tests/job-card-assignment-offer-postgres.test.ts';
+const testSuites = ['JOB-010 release 2b — assignment offer', 'A5 deadline arbitration'];
 const testName = 'A5: a reservation taken before the deadline wins over a finalize after it';
 const connectionTimeoutMillis = 3_000;
 const query_timeout = 10_000;
@@ -71,6 +72,20 @@ function terminateWorker(child, signal) {
   }
 }
 
+function hasPassedSelectedTest(report) {
+  if (report?.success !== true || report.numPassedTests !== 1 || report.numFailedTests !== 0
+    || !Array.isArray(report.testResults) || report.testResults.length !== 1) return false;
+  const [file] = report.testResults;
+  if (file?.name !== resolve(server, testFile) || !Array.isArray(file.assertionResults)) return false;
+
+  const selected = file.assertionResults.filter(test => test?.title === testName
+    && Array.isArray(test.ancestorTitles)
+    && test.ancestorTitles.length === testSuites.length
+    && testSuites.every((suite, index) => suite === test.ancestorTitles[index]));
+  return selected.length === 1 && selected[0].status === 'passed'
+    && file.assertionResults.filter(test => test?.status === 'passed').length === 1;
+}
+
 async function runWorker(database, workerUrl, children, reportPath) {
   const url = new URL(workerUrl);
   url.pathname = `/${database}`;
@@ -95,13 +110,10 @@ async function runWorker(database, workerUrl, children, reportPath) {
     if (result.code !== 0) throw new Error(`A5 fixture worker failed: ${result.signal ?? result.code}`);
 
     const report = JSON.parse(await readFile(reportPath, 'utf8'));
-    const [file] = report.testResults;
-    const passed = file?.assertionResults.filter(test => test.status === 'passed');
-    if (report.testResults.length !== 1 || file.name !== resolve(server, testFile)
-      || passed?.length !== 1 || passed[0].title !== testName) {
+    if (!hasPassedSelectedTest(report)) {
       throw new Error(`Expected exactly one passing A5 test for ${database}`);
     }
-    log('worker_test_verified', { database, title: passed[0].title });
+    log('worker_test_verified', { database, title: testName });
   } finally {
     clearTimeout(deadline);
     terminateWorker(child, 'SIGKILL');
