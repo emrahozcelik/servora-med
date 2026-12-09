@@ -3,7 +3,7 @@
 - Date: 2026-12-09
 - Status: **DRAFT FOR OWNER REVIEW — P-01 HOLD (NOT CLOSED)**. `P-02 HOLD` · `P-14 protected` · `Production HOLD`.
 - Evidence baseline: `357905511ddf6701326dba731d2e01947555ec3a` (merge of PR [#646](https://github.com/emrahozcelik/servora-med/pull/646)).
-- Evidence roots (local, unarchived): `scratch/p01-final-d-evidence/{s3b-f20-f21,targeted,targeted-f07}`.
+- Evidence roots (local, unarchived, outside the repository): the capturing Antigravity session's scratch directory, `~/.gemini/antigravity/brain/1b94855e-6942-4921-be44-5c0b32421aec/scratch/p01-final-d-evidence/{s3b-f20-f21,targeted,targeted-f07}` (with `capture-final-d.mjs`). `FD/…` IDs below are relative to that root.
 - Governing contracts: [P-01 packet](2026-12-06-ui-009-p01-packet.md), [DESIGN.md P-01](../../DESIGN.md#p-01--action-groups-and-command-placement), [UI-007](../../DECISIONS.md#ui-007-screen-principles-screen-types-and-decision-form-surface), [UI-003](../ui/visual-review-workflow.md), [P-01 closeout review (#637)](2026-12-08-ui-009-p01-closeout-review.md).
 
 > **Scope guard:** This document is D1–D3 reporting plus D4 inventory. It changes no product code, publishes no Release, opens no PR and marks nothing `CLOSED`.
@@ -22,7 +22,7 @@
 - `web/scripts/ui-009-s3b-audit.mjs` and `web/scripts/ui-009-s3b-fixtures.mjs` are byte-identical to `3579055` (S3-B harness/fixture immutability preserved).
 - Toolchain: Node `22.23.3`, Playwright `1.55.1`, Chromium `140.0.7339.186`.
 
-**Main has advanced since capture.** `origin/main` is now `a4fa737` (merge of PR #596, platform DB role ACL). `git diff --stat 3579055 a4fa737 -- web DESIGN.md` is **empty**: no `web/` and no `DESIGN.md` change. The Final D captures therefore remain bound to the current product UI source tree, but the manifests stay attributed to `3579055` and must not be re-labelled.
+**Main has advanced since capture.** `origin/main` is now `56f2896` (after PR #596 platform DB role ACL, #647 and #648 docs). `git diff --stat 3579055 56f2896 -- web DESIGN.md` is **empty**: no `web/` and no `DESIGN.md` change. The Final D captures therefore remain bound to the current product UI source tree, but the manifests stay attributed to `3579055` and must not be re-labelled.
 
 ## 1. D1 — Coverage reconciliation
 
@@ -31,7 +31,7 @@
 | Row | Surface | Role | Evidence ID | States × viewports | Verdict |
 | --- | --- | --- | --- | --- | --- |
 | `R17-S` | `F01` `SalesMeetingCreate` | STAFF | `FD/targeted/D-F01-*` (`6`) | `open` + `open-text200` × `320/390/720/1440` | **PASS** |
-| `R16-S` | `F05` `GeneralTaskCreate` | STAFF | `FD/targeted/D-F05-*` (`6`) | `open` + `open-text200` × `320/390/720/1440` | **PASS at 320/390/1440 and at 200% — see `FD-1` at `720×844`** |
+| `R16-S` | `F05` `GeneralTaskCreate` | STAFF | `FD/targeted/D-F05-*` (`6`) | `open` + `open-text200` × `320/390/720/1440` | **PASS** (order, target size, keyboard path); `720×844` programmatic-scroll hit-test note in `FD-1` |
 | `R18-M` | `F06` `WeeklyReportCreate` | MANAGER | `FD/targeted/D-F06-*` (`6`) | `open` + `open-text200` × `320/390/720/1440` | **PASS** |
 | `R41-S` (re-verify) | `F20` `CustomerEnrichmentForm` | STAFF | `FD/s3b-f20-f21/F20-S-*` (`12` captured) + `FD/targeted/D-F20-*` (`6`) | `open/pending/rejected/server-error/validation-error/dismissed` + `open-text200` | **PASS** |
 | `R41-A`/`R41-M` (re-verify) | `F21` `CustomerEditForm` | ADMIN/MANAGER | `FD/s3b-f20-f21/F21-A-*`, `F21-M-*` (`14` each) + `FD/targeted/D-F21-*` (`6`) | as above | **PASS on order/hit/overflow — see `FD-2` on target height** |
@@ -46,7 +46,8 @@ Every targeted `CAPTURED` case carries `visualMatchesDom`, `tabMatchesDom`, `all
 - `30/30` targeted cases: `visualMatchesDom = true`, `tabMatchesDom = true`, `docOverflow = 0`, `surfaceOverflow = 0`.
 - `40/40` S3-B cases: action-group `differs = false`, no document overflow, no sub-`44`px text-growth target.
 - `27/30` targeted cases: all targets `>= 44` CSS px. `3` fail on the primary only (`43.59` px, §`FD-2`).
-- `29/30` targeted cases: all hit-tests pass. `1` fails: `FD/targeted/D-F05-open-720x844` (`hitTest`, `navOverlap`).
+- `29/30` targeted cases: all hit-tests pass. `1` fails: `FD/targeted/D-F05-open-720x844` (`hitTest`, `navOverlap`) — on the programmatic-scroll probe only; its forward and reverse Tab probes pass (§`FD-1`).
+- `30/30` targeted cases: forward and reverse Tab probes pass (focus visible, no nav/top-bar overlap, hit-test pass).
 - `0` cases fail top-bar overlap.
 
 `F20`/`F21` S3-B probes carry order, overflow and text-growth data but **no** button-height or hit-test measurement. Their `CAPTURED` status therefore does not assert target-size conformance; the targeted `D-F20`/`D-F21` runs supply that dimension.
@@ -87,7 +88,7 @@ The owner instruction assumed `F38`/`F39` are replaced by `F40`. Current source 
 | `F38` change-request closure | No separate closure drawer exists. Closure is an inline `.change-request-closures` trigger set inside `ManagementChangeRequestPanel` (`ChangeRequests.tsx:612-641`) that opens a `ResponsiveFormDrawer` form (`:652`) | `<div className="review-buttons">` (`:741`) with DOM `Vazgeç → Öneriyi kapat`, **no** `review-buttons--dom-order` | **Open order mismatch** — `.review-buttons .primary-button { order: 0 }` (`styles.css:3701`) draws the primary first while DOM/Tab start at `Vazgeç` |
 | `F39` assignment transfer | Live. `AssignmentTransferAction` is rendered from `JobDetail.tsx:4409` when `canTransfer` holds (`:4402-4407`: management user + `SALES_MEETING`/`PRODUCT_DELIVERY` + `EDIT_JOB_FIELDS` + `scheduleEdit`) | `<div className="review-buttons">` (`AssignmentTransferForm.tsx:349`) with DOM `Vazgeç → Devret ve planla`, **no** `review-buttons--dom-order` | **Open order mismatch**, same mechanism |
 
-`F40` (`ManagerRecoveryDrawer`) is a distinct surface and does not replace either. Both footers also use `primary-button compact-button`, which is the `43.59` px class measured in `FD-2`.
+`F40` (`ManagerRecoveryDrawer`) is a distinct surface and does not replace either. Both primaries are `primary-button compact-button`, but target size is **not** part of this finding: `.change-request-form .review-buttons button` and `.assignment-transfer-form .review-buttons button` already set `min-height: var(--control-height)` (`2.75rem` = `44` px; `styles.css:4131-4137`), and `.review-buttons .compact-button` gets the same height on mobile (`styles.css:7161`). The open issue is order only.
 
 Neither is browser-captured: both are `NOT_APPLICABLE_FOR_HARNESS` because their trigger conditions are not active in the static `R14`/`R22` fixtures. The finding above is **source-verified only** and is recorded as such.
 
@@ -97,28 +98,34 @@ The `49` recorded baseline scenarios (`36` v1 ∪ `41` v2) de-duplicate to three
 
 | Group | Root cause | Scenarios | Real user impact | Proposed severity |
 | --- | --- | --- | --- | --- |
-| `G1` | Focused/action element scrolled under the fixed `.mobile-bottom-nav` or sticky top bar; no `scroll-padding`/`scroll-margin` on that surface | `19` — `F13` `8`, `F22` `8`, `F32` `2`, `R07` `1` | Keyboard and small-screen users lose sight of the control they just focused; hit-test fails at the covered edge. Reproduced identically before/after | **P2** |
+| `G1` | Focused/action element scrolled under the fixed `.mobile-bottom-nav`; no `scroll-padding`/`scroll-margin` on that surface | `17` — `F13` `8`, `F22` `8`, `R07` `1` | Keyboard and small-screen users lose sight of the control they just focused; hit-test fails at the covered edge. Reproduced identically before/after | **P2** |
 | `G2` | `compact-button` renders `43.59` px, `0.41` px under the internal `44` px target | `29` — `F09` `8` + `C2-FS-F09` `1`, `F35` `10`, `F35-KAPAT` `10` | No measurable interaction loss; AA `24` px is met. Internal AAA-style standard is missed by a sub-pixel margin | **P3** |
-| `G3` | `F32` `.weekly-editor-actions` sticky bar collides with the top bar at `32` px browser font | `1` — `C2-FS-F32-fs32-800x844` | Rare configuration; the bar stays operable but overlaps the header | **P3** |
+| `G3` | `F32` `.weekly-editor-actions` sticky bar collides with the sticky top bar under large text (`C2-P3-3`) | `3` — `C2-F32-open-text200-{390x844,720x844}`, `C2-FS-F32-fs32-800x844` | Large-text configurations only; the bar stays operable but overlaps the header | **P3** |
 
 `G1` and `G3` share one mechanism (fixed/sticky shell chrome versus scrolled content) and one fix family. `G2` is a token/height issue, not a layout-order issue.
+
+Counting notes (independent review):
+
+- The `#637` record files the two `F32` `200%` scenarios with the `32` px one under `C2-P3-3` (sticky bar versus top bar), so they belong to `G3`, not `G1`. Totals stay `49` (`17` + `29` + `3`).
+- The `8` `F13` scenarios also carry the `43.59` px compact target (`C2-P3-2`). They are counted once, in `G1`; fixing `G1` alone does not close their `G2` dimension.
+- The `8` `F22` scenarios are v1-only: they appeared under a non-zero initial scroll and did not reproduce with the deterministic `scrollTo(0,0)` in v2 (`C2-P3-1`). Their `G1` membership needs a keyboard-path re-check before a fix is sized against them.
 
 Newly observed in Final D and not part of the 49:
 
 | ID | Finding | Evidence | Severity |
 | --- | --- | --- | --- |
-| `FD-1` | `F05` `GeneralTaskCreate` at `720×844`: `Vazgeç` sits at `docY 837.8`, height `47.75`, so its lower edge is under the fixed nav; `navOverlap = true`, `hitTestPass = false`. The other five `D-F05` cases pass. `.task-form.job-create-form` has no scroll clearance, unlike `.weekly-report-removal`, `.delivery-actual-time-form`, `.product-form` and `.people-form` (`styles.css:7166-7229`) | `FD/targeted/D-F05-open-720x844` | **P2**, same family as `G1` |
+| `FD-1` | `F05` `GeneralTaskCreate` at `720×844`: after `scrollTo(0,0)` + `scrollIntoViewIfNeeded()`, `Vazgeç` (`docY 837.8`, height `47.75`) stops at the viewport's bottom edge under the fixed nav; all five hit points miss, `navOverlap = true`. The **forward and reverse Tab probes of the same case pass**: `Vazgeç` is focused, focus-visible, clear of the nav and hit-testable, and the primary below it scrolls clear. The other five `D-F05` cases pass. `.task-form.job-create-form` has no scroll clearance, unlike `.weekly-report-removal`, `.delivery-actual-time-form`, `.product-form` and `.people-form` (`styles.css:7164-7229`) | `FD/targeted/D-F05-open-720x844` | **P3 — needs secondary verification**; not a keyboard-focus defect, so not the `G1`/`F31`/`R22.1` P2 class |
 | `FD-2` | `F21` `CustomerEditForm` primary `Bilgileri kaydet` measures `43.59` px at `320/390/720`; `Vazgeç` is `47.75`. At `200%` both are `>= 44` | `FD/targeted/D-F21-open-{320x800,390x844,720x844}` | **P3**, same family as `G2` |
 | `FD-3` | `F38` closure form footer draws primary before `Vazgeç` while DOM/Tab start at `Vazgeç` (§1.6) | source `ChangeRequests.tsx:741` | **P2** (order contract, uncaptured) |
 | `FD-4` | `F39` assignment-transfer footer, identical mismatch (§1.6) | source `AssignmentTransferForm.tsx:349` | **P2** (order contract, uncaptured) |
 
-`FD-1` is a reproduction of the `F31`/`R22.1` P2 class on a surface that never received the clearance. It is **not** a Final C2 regression: before `c588849`, `.task-form .form-actions` already restored `column` inside the `max-width: 720px` block (`styles.css`, "T4A repair"), so the `720×844` order is unchanged by the C2 flip; only the missing scroll clearance is involved.
+`FD-1` was first reported as a reproduction of the `F31`/`R22.1` P2 class. The independent review downgrades it: `F31` and `R22.1` failed on keyboard focus scrolling, while `FD-1` fails only on the programmatic edge-scroll probe and passes both Tab directions. A user who scrolls by touch can bring `Vazgeç` clear of the nav because the page scrolls far enough for the primary below it. It is also **not** a Final C2 regression: before `c588849`, `.task-form .form-actions` already restored `column` inside the `max-width: 720px` block (`styles.css`, "T4A repair"), so the `720×844` order is unchanged by the C2 flip; only the missing scroll clearance is involved.
 
 ## 3. D3 — Fix proposal (no implementation in this slice)
 
 Findings are grouped so that one shared mechanism serves each group. No per-screen CSS is proposed.
 
-**Option A — shared shell clearance (recommended for `G1` + `FD-1` + `G3`)**
+**Option A — shared shell clearance (recommended for `G1` + `G3`; would also cover `FD-1`)**
 Move the mobile scroll clearance from per-surface opt-ins to the authenticated mobile scroll container, keeping the existing `scroll-padding` values and the `200%` text case. Replaces five surface-specific blocks with one contract.
 - Removes the class of defect instead of the six known instances.
 - Touches `AppShell` scroll behaviour, which is `P-14` protected: needs explicit owner approval before any code.
@@ -153,7 +160,7 @@ Recommended sequence, subject to owner decision: **D → B → C**, with **A** s
 
 | # | Decision | Default if silent |
 | --- | --- | --- |
-| `D-1` | Fix path for `G1` + `FD-1`: Option A or Option B | Stays open, `P-01` HOLD |
+| `D-1` | Fix path for `G1` (+ `G3`; `FD-1` only if the secondary check confirms it): Option A or Option B | Stays open, `P-01` HOLD |
 | `D-2` | `G2` / `FD-2`: Option C acceptance or shared-token fix | Stays P3, tracked |
 | `D-3` | `FD-3` / `FD-4`: authorise the one-class order fix as its own slice | Stays source-verified finding |
 | `D-4` | `F07` fixture scope | `F07` stays `BLOCKED` |
@@ -162,7 +169,29 @@ Recommended sequence, subject to owner decision: **D → B → C**, with **A** s
 ## 6. What this document does not claim
 
 - It does not close `P-01`; `P-01` remains `HOLD` pending owner acceptance.
-- It does not assert that `70` captured cases equal `70` passes: `4` cases carry a recorded failure (`1` `FD-1`, `3` `FD-2`).
+- It does not assert that `70` captured cases equal `70` passes: `4` cases carry a recorded failure (`1` `FD-1` on the programmatic-scroll probe only, `3` `FD-2`).
 - It does not claim browser verification for `FD-3` / `FD-4`; those are source-only.
 - It does not re-run the full regression suites; it re-uses the `#637` accepted evidence and adds only the Final D delta.
 - It does not publish a Release, push a branch, or open a PR.
+
+## 7. Independent review — 2026-12-09
+
+Reviewed by a separate agent session against `origin/main` `56f2896` and the raw evidence root; no product code, harness or fixture was changed.
+
+| Check | Result |
+| --- | --- |
+| SHA-256 of all manifest-listed files (`120` + `126` + `30`) | `276/276` match, `0` missing |
+| Manifest run metadata | all three: `gitHead 3579055`, `gitDirty false`, Node `22.23.3`, Playwright `1.55.1`, Chromium `140.0.7339.186` |
+| `ui-009-s3b-audit.mjs` / `ui-009-s3b-fixtures.mjs` | `64fe28df…` / `0ce91ecd…` at both `3579055` and `56f2896` |
+| `git diff 3579055 56f2896 -- web DESIGN.md` | empty |
+| Targeted failures recomputed from `*-d.json` | exactly `D-F05-open-720x844` (`Vazgeç` hit/nav, programmatic probe) and `D-F21-open-{320x800,390x844,720x844}` (`Bilgileri kaydet` `43.59375` px); all `30` pass both Tab directions |
+| `F38` / `F39` source (`ChangeRequests.tsx:741`, `AssignmentTransferForm.tsx:349`, `JobDetail.tsx:4401-4415`) | confirmed: live, `.review-buttons` without `review-buttons--dom-order`; `.review-buttons` orders the primary first (`styles.css:3695-3712`) |
+| Pre-C2 `.task-form .form-actions` | confirmed `column` in the `720px` block at `c588849^` ("T4A repair") |
+
+Corrections applied in this review:
+
+1. §1.6: removed the claim that the `F38`/`F39` primaries are `43.59` px; both forms already force `44` px.
+2. `FD-1`: downgraded from P2 to P3 / needs secondary verification, because only the programmatic edge-scroll probe fails and both keyboard directions pass.
+3. §2: moved the two `F32` `200%` scenarios from `G1` to `G3` to match `C2-P3-3`; recorded the `F13` double membership and the `F22` v1-only caveat.
+4. §0: updated the main reference to `56f2896` and recorded the real evidence location.
+
