@@ -253,19 +253,37 @@ exactly one installed management file:
 `/usr/local/libexec/servora-med/deployment-db-guard.mjs`. It replaces the old
 reviewed bytes (`3ea59315...`, the pre-DEMO-RETIRE-B guard) with the current
 guard (`abf4f3bf...`), re-seals the B1-01 fence chain (`manifest` -> `closed` ->
-`verification` -> `release-authorization` -> `released`) and updates only the
-profile `dbGuardModuleSha256` contract. It never touches attempts, approvals,
-backups, releases, the database or the service. It is never part of the
-release artifact and must never be added to deploy sudoers.
+`verification` -> `release-authorization` -> `released`) and updates only two
+profile contracts: `dbGuardModuleSha256` and the contract-only `nodeSha256`. It
+never touches attempts, approvals, backups, releases, the database or the
+service. It is never part of the release artifact and must never be added to
+deploy sudoers.
+
+`nodeSha256` is contract-only: `/usr/bin/node` is installed and security-patched
+by the OS package manager, so the transition installs no file for it and the
+bootstrap manifest stays unchanged (Node has no manifest entry). The sealed
+profile still binds the pre-patch Node 22.23.2 hash (`3517c2df...`), so
+host-profile verification fails closed with `RECOVERY_HOST_CONTRACT_MISMATCH`;
+the transition re-seals that one value to the measured, legitimately patched
+Node 22.23.5-1nodesource1 binary (`2f822d54...`, verified against the signed apt
+index). The old binary no longer exists, so the live measurement must equal the
+pinned new value exactly — any other node binary still stops with
+`HOST_CONTRACT_MISMATCH` — while the profile may hold either value
+(pre-transition or already re-sealed).
 
 Before any change, and again on every rerun, it:
 
 - re-measures all nine profile contracts from their live sources (as
   `deployment-controller.mjs` `verifyHostProfile()` does) and stops with
-  `HOST_CONTRACT_MISMATCH` if anything other than the guard has drifted, because
-  the re-seal carries `verification.checks.profileContracts` forward;
-- requires the live profile to bind the OLD guard before the transition;
-- checks the installed fence module hash before `--check` imports it.
+  `HOST_CONTRACT_MISMATCH` if any contract other than the guard and the node
+  re-seal has drifted, because the re-seal carries
+  `verification.checks.profileContracts` forward;
+- requires the live profile to bind the OLD guard and the OLD node hash before
+  the transition;
+- checks the installed fence module hash before `--check` imports it;
+- runs only under an interpreter whose `/usr/bin/node` the wrapper has
+  pinned to the same `2f822d54...` hash with coreutils, because that
+  interpreter takes the node measurement it re-seals.
 
 Install and run (as root; the wrapper requires the module to be
 `root:root 0644`, `nlink 1`, in a root-owned, non-group/world-writable path):
@@ -290,7 +308,8 @@ read-only rehearsal and the apply each need their own owner authorization.
 pending recovery attempt (the wrapper asserts it under the host lock),
 archives the superseded records, profile and guard bytes under
 `/var/lib/servora-med/deploy/transitions/r1-db-guard/` (`archive.json`
-inventory) and writes `transition.json` on completion. A rerun after an
+inventory) and writes `transition.json` on completion. Both receipts list the
+`tools` and `contractUpdates` (`old`/`new`) they re-seal. A rerun after an
 interruption resumes the same re-seal: from a complete archive that still
 matches the live bytes, or after the guard write. It refuses a completed
 transition (`TRANSITION_ALREADY_COMPLETE`), live records or profile that are
@@ -311,4 +330,7 @@ servora_acquire_host_lock; servora_assert_no_pending_attempt`), restore the
 archived `profile.json` and the five bootstrap records (root:root 0600) and
 `tool-deployment-db-guard.mjs` as
 `/usr/local/libexec/servora-med/deployment-db-guard.mjs` (root:root 0644), then
-verify the fence returns `RELEASED`. There is no automatic rollback.
+verify the fence returns `RELEASED`. There is no automatic rollback. The
+archived profile still binds the stale `nodeSha256`, so restoring it also
+re-opens the recovery contract mismatch until a separately authorized re-seal
+updates that value.
