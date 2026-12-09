@@ -10,8 +10,9 @@ Base: `main` `56f2896`. Node `v22.23.3`, Playwright `1.55.1`, Chromium
 `140.0.7339.186`. Frozen harness unchanged (SHA-256 audit `64fe28df…`, fixtures
 `0ce91ecd…`). All data synthetic.
 
-Related: [Final D reconciliation](2026-12-09-ui-009-p01-final-d-reconciliation.md)
-(on the `#637` branch), [P-01 closeout review](2026-12-08-ui-009-p01-closeout-review.md),
+Related: [Final D reconciliation](https://github.com/emrahozcelik/servora-med/blob/docs/ui-009-p01-closeout-review/docs/backlog/2026-12-09-ui-009-p01-final-d-reconciliation.md),
+[P-01 closeout review](https://github.com/emrahozcelik/servora-med/blob/docs/ui-009-p01-closeout-review/docs/backlog/2026-12-08-ui-009-p01-closeout-review.md) (both on the
+[#637](https://github.com/emrahozcelik/servora-med/pull/637) branch, not merged; they become relative links once on `main`),
 evidence directory [`p01-d2-scroll`](../evidence/ui-009-s3b-audit/p01-d2-scroll/).
 
 ## 1. Method
@@ -273,6 +274,25 @@ dimension. Out of scope: `.content-categories button { min-height: 2.5rem }`
 | `D2-b` | `F32` `G3a` cap with or after Option A; `G3b` nav-height approach | `G3` stays P3 |
 | `D3` | `D3-G` global floor or `D3-S` scoped | `G2` stays P3 |
 
+Owner answers, 2026-12-09:
+
+- **`D2-a` accepted.** Implemented as its own slice from the local `b2e0d37`
+  in [#653](https://github.com/emrahozcelik/servora-med/pull/653): the global
+  mobile `scroll-padding` rule stays; the existing scoped rules are not removed
+  in that slice; `DESIGN.md` AppShell contract updated; the `34` D2 cases
+  re-verified with real product code, plus short viewport, WebKit, drawer
+  scroll, anchor scroll and the earlier accepted surfaces.
+- **`D2-b`:** `F32` `G3a`/`G3b` stay outside Option A. A separate design
+  compares a shared solution that uses the real navigation geometry with a
+  short-viewport static layout.
+- **`D3`: `D3-G` accepted** (global control-height standard) as a separate
+  slice after Option A closes: bind both global `compact-button` `min-height`
+  declarations to the existing `--control-height` token; cover the `67`
+  consumers and render the `12` dense layouts; verify normal and `200%` text,
+  responsive thresholds, hit-test, keyboard and overflow; re-measure `R22.1`,
+  `F44` `Tamam`, the `R23`/`R36` headers and `SHELL-44`. Scoped-rule cleanup is
+  out of that slice.
+
 ## 7. What this document does not claim
 
 - No product file changed. The probe results show the candidate rules' measured
@@ -294,6 +314,22 @@ dimension. Out of scope: `.content-categories button { min-height: 2.5rem }`
   Not a release asset; gitignored like the Final D archive.
 - Reproduce: the command in `cases.md`; add `D2_PROBE_CSS=<abs path to a probe>`
   and a separate `S3B_OUT` for the probe runs.
+
+### 8.1 Run provenance (`gitDirty=true`) and clean rerun
+
+The five manifests in the archive record `gitHead` `56f2896` and
+`gitDirty: true`. The harness sets `gitDirty` from `git status --porcelain`
+over the whole repository (`web/scripts/ui-009-s3b-audit.mjs:3966-3970`), not
+over `web/`; at run time the only uncommitted paths were the new, untracked
+files under `docs/` (loader, probes, `cases.md`). Product source equivalence:
+this branch changes only `docs/` relative to `56f2896`, and `web/` is
+identical between `56f2896` and `main` `6657b93`.
+
+A clean rerun from this branch at `cf421ec` (`gitDirty: false`, Chromium
+`140.0.7339.186`, run as the "before" side of
+[#653](https://github.com/emrahozcelik/servora-med/pull/653)) reproduced all `34`
+D2 baseline cases identically (button labels, viewport positions, nav/top-bar
+overlap and hit-test on the keyboard, programmatic and wheel paths).
 
 ## 9. Independent review — 2026-12-09
 
