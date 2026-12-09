@@ -244,9 +244,10 @@ describe('People avatar HTTP routes (PEOPLE-001 slice B)', () => {
     expect(response.rawPayload.equals(avatarImage)).toBe(true);
     expect(service.getUserAvatar).toHaveBeenCalledWith(expect.objectContaining({ id: 'admin-1' }), 'staff-1');
 
-    const immutable = await app.inject({ method: 'GET', url: `/api/users/staff-1/avatar?v=${avatarSha}` });
-    expect(immutable.statusCode).toBe(200);
-    expect(immutable.headers['cache-control']).toBe('private, max-age=31536000, immutable');
+    // P2-2: a matching version is still revalidated on every use, never immutable.
+    const versioned = await app.inject({ method: 'GET', url: `/api/users/staff-1/avatar?v=${avatarSha}` });
+    expect(versioned.statusCode).toBe(200);
+    expect(versioned.headers['cache-control']).toBe('private, no-cache');
 
     const staleVersion = await app.inject({ method: 'GET', url: `/api/users/staff-1/avatar?v=${'b'.repeat(64)}` });
     expect(staleVersion.headers['cache-control']).toBe('private, no-cache');

@@ -365,7 +365,12 @@ export function createPeopleHandlers(service: PeopleService, offboardingService?
       return reply.code(204).send();
     },
     getUserAvatar: async (request: FastifyRequest, reply: FastifyReply) => {
-      const query = avatarQuery(request);
+      // `v` only keys the browser cache entry to a photo version. Every use
+      // revalidates with the server (PR #643 review P2-2): a cached photo is
+      // never shown without a live session, the same organization and an
+      // existing row, so logout, an account switch, ADMIN removal and
+      // offboarding take effect at once. A 304 keeps that cheap.
+      avatarQuery(request);
       const avatar = await service.getUserAvatar(request.currentUser!, userId(request));
       const etag = `"${avatar.sha256}"`;
       reply
@@ -373,9 +378,7 @@ export function createPeopleHandlers(service: PeopleService, offboardingService?
         .header('ETag', etag)
         .header('X-Content-Type-Options', 'nosniff')
         .header('Content-Disposition', 'inline')
-        .header('Cache-Control', query.v === avatar.sha256
-          ? 'private, max-age=31536000, immutable'
-          : 'private, no-cache');
+        .header('Cache-Control', 'private, no-cache');
       if (ifNoneMatch(request.headers['if-none-match'], etag)) return reply.code(304).send();
       return reply.send(avatar.image);
     },
