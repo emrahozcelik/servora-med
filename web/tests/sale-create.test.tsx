@@ -110,6 +110,12 @@ describe('SaleCreate',()=>{
   await render();expect(host.querySelector('form')).toBeNull();expect(host.textContent).not.toContain('Satış kaydını oluştur');
   expect(host.querySelector('a[href="/jobs/sale"]')!==null).toBe(access==='FULL');
  });
+ it('orders form actions Vazgeç before primary submit in DOM order',async()=>{
+  await render();
+  const actions=[...host.querySelectorAll<HTMLButtonElement>('.form-actions button')];
+  expect(actions.map((b)=>b.textContent)).toEqual(['Vazgeç','Satış kaydını oluştur']);
+  expect(actions.map((b)=>b.type)).toEqual(['button','submit']);
+ });
  it('does not expose a form when deep-link authorization is revoked',async()=>{
   vi.mocked(api.getSaleCreateContext).mockRejectedValue(new ApiError(404,'JOB_CARD_NOT_FOUND','Bulunamadı'));
   await render();expect(host.querySelector('form')).toBeNull();expect(host.textContent).toContain('Bulunamadı');
