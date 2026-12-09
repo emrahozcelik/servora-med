@@ -108,11 +108,12 @@ chunks, each `<= 500000` bytes); `npm run smoke:responsive` passed (includes
 `mobile-shell-nav-geometry`, `weekly-report-*`). Server build/tests were not
 run: no server file changed.
 
-Raw archive (`10321` files: full-harness before/after, D2 after, short-viewport
-before/after, run logs): `web/.ui-evidence/ui-009-p01-option-a-b2e0d37.zip` in
-the main checkout, SHA-256
-`3c24be8824ad62bb550bb0421a06a01c01fb8ee6a77dc1d8d2d0f0c2ed973233` (780 MB;
-gitignored, not a release asset).
+Raw archive (`16114` files: full-harness before/after, D2 after, `540` px,
+the Chromium and WebKit scope runs, the F31/R22.1/Final B before/after runs
+and the run logs): pre-release asset `p01-option-a-close-out.zip` of
+[`ui-009-p01-option-a-evidence-b2e0d37`](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-option-a-evidence-b2e0d37),
+SHA-256 `4d8ef9f3c2353bf4fd2ea5750ce68ed59c4976b71e335a42be85b45317ed8895`
+(`1.05` GB). It supersedes the earlier local-only `ui-009-p01-option-a-b2e0d37.zip`.
 
 Independent read-only review (Hydrogen Medium, run
 `20261209-225429-hydrogen-medium-9a88`): no P1/P2/P3. It confirmed specificity
@@ -120,3 +121,7 @@ and source order against every per-surface block (including the WR-WEEK
 `max-height: 540px` fallback), desktop and drawer scrolling unaffected, the
 guard test's failure without the rule, and every README number against
 `measurements.json`.
+
+Re-verified after merging `main` `8e95307` (#649) into this branch: `npm run
+build`, full web Vitest `303/303` files and `4108/4108` tests,
+`npm run bundle:check` and `npm run smoke:responsive` passed.
