@@ -298,6 +298,15 @@ describe('RESCUE-003 assignment transfer and reschedule', () => {
     ));
   }
 
+  function footerLabels(form: ParentNode) {
+    const footer = form.querySelector('.review-buttons');
+    expect(footer?.classList.contains('review-buttons--dom-order')).toBe(true);
+    const buttons = Array.from(footer?.querySelectorAll('button') ?? []);
+    expect(buttons[0]?.classList.contains('secondary-button')).toBe(true);
+    expect(buttons[1]?.classList.contains('primary-button')).toBe(true);
+    return buttons.map((entry) => entry.textContent?.trim());
+  }
+
   async function submit(form: ParentNode) {
     const button = buttonByText(form, 'Devret ve planla');
     expect(button).not.toBeNull();
@@ -353,6 +362,7 @@ describe('RESCUE-003 assignment transfer and reschedule', () => {
     expect(form.querySelector('[id$=-staff-error]')?.textContent)
       .toContain('Yeni sorumlu personel seçin.');
     expect(document.activeElement).toBe(form.querySelector('select[name=assignedTo]'));
+    expect(footerLabels(form)).toEqual(['Vazgeç', 'Devret ve planla']);
 
     await chooseStaff(form, nextStaff.user.id);
     await submit(form);
@@ -430,6 +440,7 @@ describe('RESCUE-003 assignment transfer and reschedule', () => {
     expect((form.querySelector<HTMLInputElement>('input[name=scheduledAt]')!).value)
       .toBe(NEW_START_LOCAL);
     expect(buttonByText(form, 'Devret ve planla')).toBeNull();
+    expect(footerLabels(form)).toEqual(['Vazgeç', 'En güncel bilgileri yükle']);
     expect(onRefresh).not.toHaveBeenCalled();
     await act(async () => buttonByText(form, 'En güncel bilgileri yükle')!.click());
     expect(onRefresh).toHaveBeenCalledTimes(1);
