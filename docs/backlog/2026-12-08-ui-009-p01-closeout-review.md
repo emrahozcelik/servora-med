@@ -1,10 +1,10 @@
 # UI-009 packet 2 — P-01 general closeout review (PENDING OWNER APPROVAL)
 
-- Date: 2026-12-08
+- Date: 2026-12-09
 - Status: **PENDING OWNER CLOSEOUT REVIEW — P-01 HOLD (NOT CLOSED)**
-- Latest reconciled `main` commit: `98e8a49b6ead1b2c8cb2a6f4419077eaa4f0cc43` (Merge PR [#638](https://github.com/emrahozcelik/servora-med/pull/638))
-- Resulting-main CI: [Main CI 48044231076](https://github.com/emrahozcelik/servora-med/actions/runs/48044231076) (**9/9** jobs `success`)
-- Release package artifact: `servora-med-98e8a49b6ead1b2c8cb2a6f4419077eaa4f0cc43.tar.gz` (SHA-256: `79ba59d85964fa3b4be8ea925119574b8bc79a7111bd1bff9374c4072f3b3762`, verified `OK` against `.sha256` sidecar)
+- Latest reconciled `main` commit: `085b993dc9fe3f332bead24b2ad274bd36974f72` (Merge PR [#642](https://github.com/emrahozcelik/servora-med/pull/642))
+- Resulting-main CI: [Main CI 48243017583](https://github.com/emrahozcelik/servora-med/actions/runs/48243017583) (**9/9** jobs `success`)
+- Release package artifact: `servora-med-085b993dc9fe3f332bead24b2ad274bd36974f72.tar.gz` (SHA-256: `af4ac1957ead6bb02fd35c391afb6912128c23f4c2d4efeb29916de869be5123`, verified `OK` against `.sha256` sidecar)
 - Governing contracts: [UI-009 P-01 packet](2026-12-06-ui-009-p01-packet.md), [DESIGN.md P-01](../../DESIGN.md#p-01--action-groups-and-command-placement), [UI-007](../../DECISIONS.md#ui-007-screen-principles-screen-types-and-decision-form-surface), [UI-003](../ui/visual-review-workflow.md), [Connected Workflows UI gate](../features/connected-workflows-ui-acceptance.md)
 
 > **Closure guard:** This document is submitted for independent owner review. Do **not** mark P-01 closed without explicit owner acceptance. **P-02 HOLD · P-14 protected · Production HOLD.**
@@ -22,6 +22,7 @@
 | `F31` | Weekly report removal preview (`WeeklyReportRemovalAction`) & mobile focus scroll clearance | [#635](https://github.com/emrahozcelik/servora-med/pull/635) (`064f03c201bfb3e37ffaf01630333f9ab3e1b1db`) | [Main CI 47903818130](https://github.com/emrahozcelik/servora-med/actions/runs/47903818130) (`push: main`, **9/9** `success`; earlier `workflow_dispatch` [47902729290](https://github.com/emrahozcelik/servora-med/actions/runs/47902729290) 8/8) · [ui-009-p01-f31-evidence-b5c41ab](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-f31-evidence-b5c41ab) · ZIP SHA-256 `2fd8648c3348e02d3a4db3634ce78616931d3b564ee7e14b05fae2bf689e1f3f` | Merged & accepted |
 | `R22.1 / F25` | Delivery item actual-time helper (`DeliveryItemActualTimeForm` Option A) & mobile focus scroll clearance | [#636](https://github.com/emrahozcelik/servora-med/pull/636) (`352078507d58d320435a766c3c5d0ecb4361ec7b` → `e57426a04328318111b424b63a69f29b0417980f`) | [Main CI 48020906170](https://github.com/emrahozcelik/servora-med/actions/runs/48020906170) (9/9) · [ui-009-p01-r22-1-evidence-3520785](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-r22-1-evidence-3520785) · ZIP SHA-256 `472b0f68543e0b686167fd55f5a9415ea84b77c1c2348d590402b7d1737f0735` | Merged & verified (open baseline P3-2) |
 | `F36` (Final A) | Calendar `EventForm` mobile action order (`.calendar-form .form-actions`) | [#638](https://github.com/emrahozcelik/servora-med/pull/638) (`30819815f4ed18f4f7da0061110896f45dfc35b7` → `98e8a49b6ead1b2c8cb2a6f4419077eaa4f0cc43`) | [Main CI 48044231076](https://github.com/emrahozcelik/servora-med/actions/runs/48044231076) (9/9) · [ui-009-p01-f36-evidence-3081981](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-f36-evidence-3081981) · ZIP SHA-256 `2711556600e1e20916c133c4870576646b65c6912133071d33514d6d39f2a482` | Merged & verified (open baseline P3-1) |
+| `F08 / F10 / F44` + `F11 / F42 / R27 / F12 / F34` (Final B) | Responsive ≤720px action order (`ProductForm` create/edit, `UserCreateForm`, `StaffOffboardingWorkflow`), compact target `>=44px`, scroll clearance, `F11` & `F42` (`481–720px`) verification, plus shared-selector `R27/F12/F34` (`66/66` pairs: `50` `CAPTURED`, `16` `NOT_APPLICABLE_FOR_HARNESS`, `0` `BLOCKED`) | [#642](https://github.com/emrahozcelik/servora-med/pull/642) (`4b82358c7cc01131d4983a9381cf4740c1e18c2c` → `085b993dc9fe3f332bead24b2ad274bd36974f72`) | [Main CI 48243017583](https://github.com/emrahozcelik/servora-med/actions/runs/48243017583) (9/9) · [ui-009-p01-final-b-evidence-4b82358](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-final-b-evidence-4b82358) · ZIP SHA-256 `3cd4f93b6a89f1dbd42e5253d1ea966a8a545dcb4913f8d3f16bd46f88731746` (`4408/4408` local files) | Merged & accepted (open baseline P3-2) |
 
 ## 2. Matrix reconciliation summary (99 route/role rows + 43 surface rows)
 
@@ -29,8 +30,8 @@ Reconciled directly from [matrix-routes.md](../evidence/ui-009-s3b-audit/matrix-
 
 | Scope | Breakdown | Total |
 | --- | --- | --- |
-| **99 P-01 route/role rows** | `38` High `CAPTURED` + `19` Medium `CAPTURED` + `3` Low `CAPTURED` + `12` Low `PARTIAL` + `27` Low `NOT_RUN` | **99** |
-| **43 P-01 surface rows** | `26` High `CAPTURED` + `4` Medium `CAPTURED` + `2` High `NOT_APPLICABLE_FOR_HARNESS` (`F38`, `F39`) + `11` Low `NOT_RUN` | **43** |
+| **99 P-01 route/role rows** | `38` High `CAPTURED` + `19` Medium `CAPTURED` + `8` Low `CAPTURED` + `12` Low `PARTIAL` + `22` Low `NOT_RUN` (initial #637 baseline: `3` Low `CAPTURED` + `12` `PARTIAL` + `27` `NOT_RUN`; `5` moved `NOT_RUN → CAPTURED` in Final B: `R24-A`, `R44-A`, `R44-M`, `R45-A`, `R45-M`) | **99** |
+| **43 P-01 surface rows** | `26` High `CAPTURED` + `4` Medium `CAPTURED` + `4` Low `CAPTURED` (`F08`, `F10`, `F11`, `F36`) + `2` High `NOT_APPLICABLE_FOR_HARNESS` (`F38`, `F39`) + `7` Low `NOT_RUN` (initial #637 baseline: `11` Low `NOT_RUN`; remaining after Final A & Final B: `12` `PARTIAL` + `29` `NOT_RUN` (`22` routes + `7` surfaces) = `41`) | **43** |
 
 ## 3. Role-based primary/secondary action policy (preserved unchanged)
 
@@ -47,8 +48,9 @@ No role-based action hierarchy or backend authorization rule was altered in any 
 | --- | --- | --- | --- | --- |
 | `P3-1` | **`F40` (#622) & `F36` (`3081981`) mobile drawer focus outline:** In `F40-A-r14-open-390x844`, the lower button ends at ~`843.8` CSS px, clipping the bottom edge of the focus outline; in `F36`, the mobile drawer bottom edge also partially clips the focus outline (baseline-present, action remains accessible). | UI / P-02 | `UI-009 / P-02` (`ResponsiveFormDrawer` padding & focus-visibility check) | Open, non-blocking (HOLD for P-02) |
 | `P3-2` | **`R22.1` (#636) & `F44` (`4b82358`) baseline `< 44` CSS px compact-button height:** `R22.1` staff desktop `Kontrole gönder` (`43.59375 CSS px`, identical on `064f03c` baseline) and `F44` (`StaffOffboardingWorkflow.tsx:559`) success-screen `Tamam` (`.primary-button.compact-button`, `< 44` CSS px across 5 normal-text scenarios, identical on `98e8a49` baseline). Role-based primary/secondary policy unchanged. | UI / P-01 follow-up | Tracked in P-01 closeout review (evaluate target height without altering role hierarchy) | Open, non-blocking |
-| `F42-IW` | **`F42` intermediate width `481–720px`:** `sale-delivery-attempt.css` covers `@media (max-width: 720px), (max-width: 30rem)`; rendered captures sampled `390×844` and `1440×960`. | UI / P-01 Final B | **Final B** (verify `481–720px` range & breakpoint transitions) | Scheduled in Final B |
+| `F42-IW` | **`F42` intermediate width `481–720px`:** `sale-delivery-attempt.css` covers `@media (max-width: 720px), (max-width: 30rem)`; verified in Final B (`480/481` `column`, `720/721` `column → row`, `ADMIN` & `MANAGER`, `+ 200%`). | UI / P-01 Final B | Verified via PR [#642](https://github.com/emrahozcelik/servora-med/pull/642) (`085b993`) | **Resolved (Final B)** |
 | `NAV-200` | **Mobile bottom navigation at `%200` text scale:** `.mobile-bottom-nav` wraps Turkish labels (`Bakı/ş`, `Takv/im`, `Men/ü`) at `text200-390×844`. | Shell / P-14 | Out of P-01 action-group scope (**P-14 / shell nav protected**) | Open, tracked outside P-01 |
+| `SHELL-44` | **Desktop shell `Yeni iş` button height (`43.59 CSS px`):** Observed in `R27/F34` regression captures (`1440×960`) identically on `98e8a49` baseline and `77a730b` after-state. | Shell / P-14 | Out of P-01 action-group scope (**P-14 / shell nav protected**; no P-01 action) | Open, tracked outside P-01 |
 
 ## 5. Missing Low, PARTIAL, and NOT_RUN inventory
 
@@ -69,7 +71,7 @@ No role-based action hierarchy or backend authorization rule was altered in any 
 | R43-M | `/products` | MANAGER | Low | [2 captured](../evidence/ui-009-s3b-audit/runs/20261206T090033Z-8f7ca59-f510ec6f/cases.jsonl) · missing: empty@390, empty@1440, loading@390, loading@1440 +4 |
 | R43-S | `/products` | STAFF | Low | [2 captured](../evidence/ui-009-s3b-audit/runs/20261206T090033Z-8f7ca59-f510ec6f/cases.jsonl) · missing: empty@390, empty@1440, loading@390, loading@1440 +4 |
 
-### 5.2 `NOT_RUN` Low route rows (27)
+### 5.2 `NOT_RUN` Low route rows (22 remaining after Final B; initial #637 baseline: 27)
 
 | ID | Route | Role | Priority |
 | --- | --- | --- | --- |
@@ -90,18 +92,13 @@ No role-based action hierarchy or backend authorization rule was altered in any 
 | R18-S | `/jobs/new-weekly-report` | STAFF | Low |
 | R19-A | `/jobs/new-follow-up` | ADMIN | Low |
 | R19-M | `/jobs/new-follow-up` | MANAGER | Low |
-| R24-A | `/users/new` | ADMIN | Low |
 | R40-A | `/customers/new` | ADMIN | Low |
 | R40-M | `/customers/new` | MANAGER | Low |
 | R40-S | `/customers/new` | STAFF | Low |
-| R44-A | `/products/new` | ADMIN | Low |
-| R44-M | `/products/new` | MANAGER | Low |
-| R45-A | `/products/:productId` | ADMIN | Low |
-| R45-M | `/products/:productId` | MANAGER | Low |
 | R45-S | `/products/:productId` | STAFF | Low |
 | R46-O | `/operator/modules` | OPERATOR | Low |
 
-### 5.3 `NOT_RUN` Low surface rows (11)
+### 5.3 `NOT_RUN` Low surface rows (7 remaining after Final A & Final B; initial #637 baseline: 11)
 
 | ID | Surface | Host route | Priority |
 | --- | --- | --- | --- |
@@ -110,12 +107,8 @@ No role-based action hierarchy or backend authorization rule was altered in any 
 | F05 | GeneralTaskCreateScreen | /jobs/new-task (R16) | Low |
 | F06 | WeeklyReportCreateScreen | /jobs/new-weekly-report (R18) | Low |
 | F07 | FollowUpCreatePage | /jobs/new-follow-up (R19) | Low |
-| F08 | ProductForm (create + edit) | /products/new (R44), /products/:id (R45) | Low |
 | F09 | CustomerCreateForm | /customers/new (R40); drawer from job create forms | Low |
-| F10 | UserCreateForm | /users/new (R24) | Low |
-| F11 | UserDetailView (3 forms) | /users/:id (R25) | Low |
 | F16 | PasswordChangeScreen | state, no route (X05) | Low |
-| F36 | EventForm | /calendar (R02) | Low |
 
 ### 5.4 `NOT_APPLICABLE_FOR_HARNESS` High surface rows (2)
 
@@ -129,23 +122,24 @@ No role-based action hierarchy or backend authorization rule was altered in any 
 Owner review of PR #637 established the following four-step pre-closure sequence (each implementation slice requires its own PR, clean commit-bound permanent before/after evidence, Hosted CI, and independent review; **P-01 remains HOLD**):
 
 1. **Final A — `F36` (`CalendarPage.tsx:512`) — Merged & verified (`#638` → `98e8a49`, Main CI `48044231076` 9/9):** Fixed `.calendar-form .form-actions` mobile `column` ordering, preserved normal save, pending, `409` conflict, and ambiguous retry (`Özgün isteği tekrar dene`) behavior, and recorded baseline `P3-1` under P-02 `ResponsiveFormDrawer`.
-2. **Final B — Responsive thresholds:** Verify `641–720px` band for `F08`, `F10`, and `F44` and apply necessary fixes (without unnecessary edits to `F11`'s three independent forms); verify `481–720px` range and breakpoint transitions for `F42`; keep global `.form-actions` unchanged.
+2. **Final B — Responsive thresholds — Merged & accepted (`#642` → `085b993`, Main CI `48243017583` 9/9):** Fixed `641–720px` `column-reverse` inheritance for `F08` (`ProductForm` create+edit, `ADMIN`/`MANAGER`), `F10` (`UserCreateForm`), and `F44` (`StaffOffboardingWorkflow`, preserving destructive confirmation and 3-request `clientActionId` retry identity across `SUCCESS`/`UNCERTAIN`), verified `F11` and `F42` (`480/481` `column`, `720/721` `column → row`), and verified shared `.people-form` selector impact on `R27/F12/F34` (`66/66` pairs, `43.59 → ≥44 CSS px` in `40` `ADMIN`/`MANAGER` cases).
 3. **Final C — `SaleCreate` (`F02` / `R20`, `F03` / `R21`):** Align DOM order to `Vazgeç → Satış kaydını oluştur` while preserving existing business logic, pending state, and original-request retry protections.
-4. **Final D — Coverage reconciliation:** Identify missing P-01 action groups across the `12` `PARTIAL` and `38` `NOT_RUN` rows (`27` routes + `11` surfaces), reuse existing evidence, perform targeted capture only for uncaptured applicable action groups (keeping `CAPTURED` distinct from `PASS`), and record source-verified evidence that `F38` / `F39` are superseded by `F40` in the current implementation.
+4. **Final D — Coverage reconciliation:** Identify missing P-01 action groups across the remaining `12` `PARTIAL` and `29` `NOT_RUN` rows (`22` routes + `7` surfaces; initial #637 baseline: `12` `PARTIAL` and `38` `NOT_RUN`), reuse existing evidence, perform targeted capture only for uncaptured applicable action groups (keeping `CAPTURED` distinct from `PASS`), and record source-verified evidence that `F38` / `F39` are superseded by `F40` in the current implementation.
 5. **Post-closure archival rule:** Raw local evidence in `scratch/` and merged P-01 worktrees/branches remain **HOLD** until local evidence archiving is completed.
 
-### 6.1 PROPOSAL — mobile `.form-actions` default (owner decision, not authorized)
+### 6.1 OWNER DECISION — mobile `.form-actions` default (`Option 1` selected; separate slice after Final C)
 
 Source inventory on `main` `8f8ccf4` plus PR [#642](https://github.com/emrahozcelik/servora-med/pull/642): `web/src/styles.css` sets the global mobile rule `.form-actions { flex-direction: column-reverse; }` inside `@media (max-width: 720px)` and then restores `column` with scoped overrides for almost every consumer: `.task-form`, `.delivery-form`, `.customer-form`, `.record-form`, `.inline-record-form`, `.weekly-report-removal`, `.calendar-form`, `.product-form`, `.people-form`, `.offboarding-form` (styles.css), `.job-create-form` (`job-create.css`), `.meeting-result-form` (`meeting-details.css`) and `.sale-delivery-attempt-form` (`sale-delivery-attempt.css`). The `.weekly-editor-actions` group sets its own `row` layout.
 
 All 26 `.form-actions` consumers in `web/src/**/*.tsx` were traced to their nearest form/section owner. **No multi-button group still depends on `column-reverse`.** The only groups that inherit it are the two single-button groups in `jobs/CustomerCompletenessAction.tsx` (`İlgili kişiyi ekle`, `Kapat`), where order has no effect. Static source trace only; rendered confirmation is **NOT_RUN**.
 
-Each new screen has had to add another override to get DOM = visual = Tab order, which is how F31, F36, F41/F42 and Final B arose. Proposal for owner decision, after Final C:
-
-- **Option 1 (recommended):** make `column` the global mobile default, remove the now-redundant scoped overrides, including the older `@media (max-width: 40rem)` T4C `.product-form`/`.people-form` rule and the `.offboarding-form .form-actions` stacking now covered at 720px, and add one CSS contract test asserting that no `.form-actions` rule uses `column-reverse`. Expected rendered change: none for current screens. Acceptance: frozen-harness before/after on the rows of every former override, plus the two `CustomerCompletenessAction` groups.
-- **Option 2:** keep the global rule and the per-screen overrides (current state). Every future form must remember its override.
-
-This is a P-01 standard decision, not part of Final B or Final C. Runtime change stays HOLD until the owner selects an option.
+**Owner decision:** **Option 1 selected** (`runtime implementation scheduled as a separate slice after Final C closure — not started`):
+- Make `column` the global mobile `.form-actions` default.
+- Remove only scoped overrides proven redundant (including the older `@media (max-width: 40rem)` T4C `.product-form`/`.people-form` rule and `.offboarding-form .form-actions` stacking now covered at `720px`).
+- Re-inventory all `26` consumers plus any newly added consumers.
+- Preserve special horizontal action groups (e.g. `.weekly-editor-actions`).
+- Verify before/after render equivalence, keyboard traversal, hit-test, `>=44px` targets, overflow, and breakpoint transitions.
+- Update `DESIGN.md` and shared CSS contract tests.
 
 ## 7. Complete reconciliation — 99 P-01 route/role rows
 
@@ -215,13 +209,13 @@ This is a P-01 standard decision, not part of Final B or Final C. Runtime change
 | R22.5-M | `/jobs/:jobCardId` | JobDetailScreen [WEEKLY_REPORT] | MANAGER | High | CAPTURED | PASS | Captured in S3-B/P-01 runs; action grouping, primary/secondary hierarchy, and Tab/visual parity verified in sampled states. |
 | R22.5-S | `/jobs/:jobCardId` | JobDetailScreen [WEEKLY_REPORT] | STAFF | High | CAPTURED | PASS | Captured in S3-B/P-01 runs; action grouping, primary/secondary hierarchy, and Tab/visual parity verified in sampled states. |
 | R23-A | `/users` | UserListScreen | ADMIN | Low | PARTIAL | PASS (sampled states) / PROPOSAL (missing states) | Populated state captured (single primary CTA in header / list actions); empty/loading/error/filter-active states remain uncaptured. |
-| R24-A | `/users/new` | UserCreateScreen | ADMIN | Low | NOT_RUN | PROPOSAL (NOT_RUN) | Low-priority route not captured in S3-B; host form surface audited by source inspection in Surface Table. |
-| R25-A | `/users/:userId` | UserDetailScreen | ADMIN | Low | CAPTURED | PASS | Captured in S3-B/P-01 runs; action grouping, primary/secondary hierarchy, and Tab/visual parity verified in sampled states. |
+| R24-A | `/users/new` | UserCreateScreen | ADMIN | Low | CAPTURED | PASS | Verified via PR [#642](https://github.com/emrahozcelik/servora-med/pull/642) (`085b993`, `F10-A` `38/38` cases across `320–1440px` + `200%`): ≤720px `column`, compact target `>=44px`, Tab/hit-test/overflow pass. |
+| R25-A | `/users/:userId` | UserDetailScreen | ADMIN | Low | CAPTURED | PASS | Captured in S3-B/P-01 runs; `F11` & `F44` verified via PR [#642](https://github.com/emrahozcelik/servora-med/pull/642) (`085b993`). |
 | R26-A | `/staff` | StaffProfilesScreen (directory) | ADMIN | High | CAPTURED | PASS | Captured in S3-B/P-01 runs; action grouping, primary/secondary hierarchy, and Tab/visual parity verified in sampled states. |
 | R26-M | `/staff` | StaffProfilesScreen (directory) | MANAGER | High | CAPTURED | PASS | Captured in S3-B/P-01 runs; action grouping, primary/secondary hierarchy, and Tab/visual parity verified in sampled states. |
 | R26-S | `/staff` | StaffProfilesScreen (own profile, detail variant) | STAFF | High | CAPTURED | PASS | Captured in S3-B/P-01 runs; action grouping, primary/secondary hierarchy, and Tab/visual parity verified in sampled states. |
-| R27-A | `/staff/:staffUserId` | StaffProfilesScreen → StaffProfileEditRoute for MANAGER/ADMIN (StaffProfiles.tsx:291, 243); OwnStaffProfileView for STAFF (StaffProfiles.tsx:290, 86) | ADMIN | High | CAPTURED | PASS | Captured in S3-B/P-01 runs; action grouping, primary/secondary hierarchy, and Tab/visual parity verified in sampled states. |
-| R27-M | `/staff/:staffUserId` | StaffProfilesScreen → StaffProfileEditRoute for MANAGER/ADMIN (StaffProfiles.tsx:291, 243); OwnStaffProfileView for STAFF (StaffProfiles.tsx:290, 86) | MANAGER | High | CAPTURED | PASS | Captured in S3-B/P-01 runs; action grouping, primary/secondary hierarchy, and Tab/visual parity verified in sampled states. |
+| R27-A | `/staff/:staffUserId` | StaffProfilesScreen → StaffProfileEditRoute for MANAGER/ADMIN (StaffProfiles.tsx:291, 243); OwnStaffProfileView for STAFF (StaffProfiles.tsx:290, 86) | ADMIN | High | CAPTURED | PASS | Captured in S3-B/P-01 runs; shared `.people-form` regression verified via PR [#642](https://github.com/emrahozcelik/servora-med/pull/642) (`085b993`): `Profili kaydet` & `Not ekle` `43.59 → ≥44 CSS px`, Tab/overflow unchanged. |
+| R27-M | `/staff/:staffUserId` | StaffProfilesScreen → StaffProfileEditRoute for MANAGER/ADMIN (StaffProfiles.tsx:291, 243); OwnStaffProfileView for STAFF (StaffProfiles.tsx:290, 86) | MANAGER | High | CAPTURED | PASS | Captured in S3-B/P-01 runs; shared `.people-form` regression verified via PR [#642](https://github.com/emrahozcelik/servora-med/pull/642) (`085b993`): `Profili kaydet` & `Not ekle` `43.59 → ≥44 CSS px`, Tab/overflow unchanged. |
 | R27-S | `/staff/:staffUserId` | StaffProfilesScreen → StaffProfileEditRoute for MANAGER/ADMIN (StaffProfiles.tsx:291, 243); OwnStaffProfileView for STAFF (StaffProfiles.tsx:290, 86) | STAFF (own id) | High | CAPTURED | PASS | Captured in S3-B/P-01 runs; action grouping, primary/secondary hierarchy, and Tab/visual parity verified in sampled states. |
 | R34-A | `/reports/approvals` | ApprovalReport | ADMIN | Medium | CAPTURED | PASS | Captured in S3-B/P-01 runs; action grouping, primary/secondary hierarchy, and Tab/visual parity verified in sampled states. |
 | R34-M | `/reports/approvals` | ApprovalReport | MANAGER | Medium | CAPTURED | PASS | Captured in S3-B/P-01 runs; action grouping, primary/secondary hierarchy, and Tab/visual parity verified in sampled states. |
@@ -244,10 +238,10 @@ This is a P-01 standard decision, not part of Final B or Final C. Runtime change
 | R43-A | `/products` | ProductListScreen | ADMIN | Low | PARTIAL | PASS (sampled states) / PROPOSAL (missing states) | Populated state captured (single primary CTA in header / list actions); empty/loading/error/filter-active states remain uncaptured. |
 | R43-M | `/products` | ProductListScreen | MANAGER | Low | PARTIAL | PASS (sampled states) / PROPOSAL (missing states) | Populated state captured (single primary CTA in header / list actions); empty/loading/error/filter-active states remain uncaptured. |
 | R43-S | `/products` | ProductListScreen | STAFF | Low | PARTIAL | PASS (sampled states) / PROPOSAL (missing states) | Populated state captured (single primary CTA in header / list actions); empty/loading/error/filter-active states remain uncaptured. |
-| R44-A | `/products/new` | ProductCreateScreen | ADMIN | Low | NOT_RUN | PROPOSAL (NOT_RUN) | Low-priority route not captured in S3-B; host form surface audited by source inspection in Surface Table. |
-| R44-M | `/products/new` | ProductCreateScreen | MANAGER | Low | NOT_RUN | PROPOSAL (NOT_RUN) | Low-priority route not captured in S3-B; host form surface audited by source inspection in Surface Table. |
-| R45-A | `/products/:productId` | ProductDetailScreen | ADMIN | Low | NOT_RUN | PROPOSAL (NOT_RUN) | Low-priority route not captured in S3-B; host form surface audited by source inspection in Surface Table. |
-| R45-M | `/products/:productId` | ProductDetailScreen | MANAGER | Low | NOT_RUN | PROPOSAL (NOT_RUN) | Low-priority route not captured in S3-B; host form surface audited by source inspection in Surface Table. |
+| R44-A | `/products/new` | ProductCreateScreen | ADMIN | Low | CAPTURED | PASS | Verified via PR [#642](https://github.com/emrahozcelik/servora-med/pull/642) (`085b993`, `F08C-A` `38/38` cases across `320–1440px` + `200%`): ≤720px `column`, compact target `>=44px`, Tab/hit-test/overflow pass. |
+| R44-M | `/products/new` | ProductCreateScreen | MANAGER | Low | CAPTURED | PASS | Verified via PR [#642](https://github.com/emrahozcelik/servora-med/pull/642) (`085b993`, `F08C-M` `28/28` cases across `320–1440px` + `200%`): ≤720px `column`, compact target `>=44px`, Tab/hit-test/overflow pass. |
+| R45-A | `/products/:productId` | ProductDetailScreen | ADMIN | Low | CAPTURED | PASS | Verified via PR [#642](https://github.com/emrahozcelik/servora-med/pull/642) (`085b993`, `F08E-A` `38/38` cases across `320–1440px` + `200%`): ≤720px `column`, compact target `>=44px`, Tab/hit-test/overflow pass. |
+| R45-M | `/products/:productId` | ProductDetailScreen | MANAGER | Low | CAPTURED | PASS | Verified via PR [#642](https://github.com/emrahozcelik/servora-med/pull/642) (`085b993`, `F08E-M` `28/28` cases across `320–1440px` + `200%`): ≤720px `column`, compact target `>=44px`, Tab/hit-test/overflow pass. |
 | R45-S | `/products/:productId` | ProductDetailScreen | STAFF | Low | NOT_RUN | PROPOSAL (NOT_RUN) | Low-priority route not captured in S3-B; host form surface audited by source inspection in Surface Table. |
 | R46-O | `/operator/modules` | OperatorModulesPage | OPERATOR | Low | NOT_RUN | NOT_APPLICABLE / PROPOSAL (NOT_RUN) | Low-priority route not captured in S3-B; dashboard/operator shell actions outside form-footer remediations. |
 
@@ -262,11 +256,11 @@ This is a P-01 standard decision, not part of Final B or Final C. Runtime change
 | F05 | GeneralTaskCreateScreen | /jobs/new-task (R16) | Low | NOT_RUN | PROPOSAL (NOT_RUN) | Low / NOT_RUN: uncaptured in S3-B; source uses `.task-form`/`.delivery-form`/`.customer-form`/`.record-form` `column` override at `max-width: 720px`. |
 | F06 | WeeklyReportCreateScreen | /jobs/new-weekly-report (R18) | Low | NOT_RUN | PROPOSAL (NOT_RUN) | Low / NOT_RUN: uncaptured in S3-B; source uses `.task-form`/`.delivery-form`/`.customer-form`/`.record-form` `column` override at `max-width: 720px`. |
 | F07 | FollowUpCreatePage | /jobs/new-follow-up (R19) | Low | NOT_RUN | PROPOSAL (NOT_RUN) | Low / NOT_RUN: uncaptured in S3-B; source uses `.task-form`/`.delivery-form`/`.customer-form`/`.record-form` `column` override at `max-width: 720px`. |
-| F08 | ProductForm (create + edit) | /products/new (R44), /products/:id (R45) | Low | NOT_RUN | PROPOSAL (NOT_RUN) | Low / NOT_RUN: `@media (max-width: 40rem)` sets `flex-direction: column` for `.product-form`/`.people-form`, leaving `641–720px` band inheriting `column-reverse`. |
+| F08 | ProductForm (create + edit) | /products/new (R44), /products/:id (R45) | Low | CAPTURED | PASS | Remediated & verified via PR [#642](https://github.com/emrahozcelik/servora-med/pull/642) (`085b993`): `.product-form .form-actions { flex-direction: column }` at `max-width: 720px`, compact target `>=44px`, scroll clearance (`132/132` `F08C`/`F08E` `ADMIN` & `MANAGER` cases). |
 | F09 | CustomerCreateForm | /customers/new (R40); drawer from job create forms | Low | NOT_RUN | PROPOSAL (NOT_RUN) | Low / NOT_RUN: uncaptured in S3-B; source uses `.task-form`/`.delivery-form`/`.customer-form`/`.record-form` `column` override at `max-width: 720px`. |
-| F10 | UserCreateForm | /users/new (R24) | Low | NOT_RUN | PROPOSAL (NOT_RUN) | Low / NOT_RUN: `@media (max-width: 40rem)` sets `flex-direction: column` for `.product-form`/`.people-form`, leaving `641–720px` band inheriting `column-reverse`. |
-| F11 | UserDetailView (3 forms) | /users/:id (R25) | Low | NOT_RUN | PROPOSAL (NOT_RUN) | Low / NOT_RUN: `@media (max-width: 40rem)` sets `flex-direction: column` for `.product-form`/`.people-form`, leaving `641–720px` band inheriting `column-reverse`. |
-| F12 | StaffProfileEditView | /staff/:id (R27) | High | CAPTURED | PASS | Captured in S3-B runs; single primary / secondary hierarchy and visual=DOM=Tab order verified in sampled states. |
+| F10 | UserCreateForm | /users/new (R24) | Low | CAPTURED | PASS | Remediated & verified via PR [#642](https://github.com/emrahozcelik/servora-med/pull/642) (`085b993`): `.people-form .form-actions { flex-direction: column }` at `max-width: 720px`, compact target `>=44px`, scroll clearance (`38/38` `F10-A` cases). |
+| F11 | UserDetailView (3 forms) | /users/:id (R25) | Low | CAPTURED | PASS | Verified via PR [#642](https://github.com/emrahozcelik/servora-med/pull/642) (`085b993`, `F11B-A` `20/20` cases across `320–1440px` + `200%`): untouched markup, `.people-form` CSS verified. |
+| F12 | StaffProfileEditView | /staff/:id (R27) | High | CAPTURED | PASS | Captured in S3-B runs; shared `.people-form` regression verified via PR [#642](https://github.com/emrahozcelik/servora-med/pull/642) (`085b993`): `Profili kaydet` `43.59 → ≥44 CSS px` in `ADMIN`/`MANAGER` cases; Tab/overflow unchanged. |
 | F13 | ContactDetailView | /customers/:id/contacts/:id (R42) | High | CAPTURED | PASS | Captured in S3-B runs; single primary / secondary hierarchy and visual=DOM=Tab order verified in sampled states. |
 | F14 | Security settings password form | /settings/security (R08) | Medium | CAPTURED | PASS | Captured in S3-B runs; single primary / secondary hierarchy and visual=DOM=Tab order verified in sampled states. |
 | F15 | Backup policy form | /settings/data-management/backup-recovery (R12) | Medium | CAPTURED | PASS | Captured in S3-B runs; single primary / secondary hierarchy and visual=DOM=Tab order verified in sampled states. |
@@ -286,7 +280,7 @@ This is a P-01 standard decision, not part of Final B or Final C. Runtime change
 | F31 | WeeklyReportRemovalAction | /jobs/:id WEEKLY_REPORT (R22.5) | High | CAPTURED | PASS | Remediated & verified via PR #635 (`064f03c`): `Vazgeç → Devam et` (`primary-button`), mobile `column` + nav focus clearance; separate red delete confirmation preserved. |
 | F32 | WeeklyReportDetail draft / answer form | /jobs/:id WEEKLY_REPORT (R22.5) | High | CAPTURED | PASS | Captured in S3-B runs; single primary / secondary hierarchy and visual=DOM=Tab order verified in sampled states. |
 | F33 | DuplicateReviewPanel | /customers/duplicate-review-pairs/:a/:b (R39) | High | CAPTURED | PASS | Remediated & verified via PR #624 (`e554814`): shared `ConfirmationAction` & `ReasonDialog` align visual/DOM/Tab order and preserve destructive styling. |
-| F34 | StaffConfidentialNotes form | /staff/:id (R27) | High | CAPTURED | PASS | Captured in S3-B runs; single primary / secondary hierarchy and visual=DOM=Tab order verified in sampled states. |
+| F34 | StaffConfidentialNotes form | /staff/:id (R27) | High | CAPTURED | PASS | Captured in S3-B runs; shared `.people-form` regression verified via PR [#642](https://github.com/emrahozcelik/servora-med/pull/642) (`085b993`): `Not ekle` `43.59 → ≥44 CSS px` in `ADMIN`/`MANAGER` cases; Tab/overflow unchanged. |
 | F35 | CustomerCompletenessAction "Yeni ilgili kişi ekle" | /jobs/:id (R22.*) | High | CAPTURED | PASS | Captured in S3-B runs; single primary / secondary hierarchy and visual=DOM=Tab order verified in sampled states. |
 | F36 | EventForm | /calendar (R02) | Low | CAPTURED (Final A) | PASS (open baseline P3-1) | Remediated & verified via PR [#638](https://github.com/emrahozcelik/servora-med/pull/638) (`3081981` → `98e8a49`): scoped `@media (max-width: 720px)` `.calendar-form .form-actions { flex-direction: column }`; 24/24 browser scenarios & 6/6 retry identity checks passed. |
 | F37 | Change-request create drawer | /jobs/:id (R22.*) | High | CAPTURED | PASS | Remediated & verified via PR #630 (`1fb293a`): `review-buttons--dom-order` + F43 desktop `min-height: var(--control-height)`. |
@@ -294,7 +288,7 @@ This is a P-01 standard decision, not part of Final B or Final C. Runtime change
 | F39 | AssignmentTransferAction | /jobs/:id (R22.*); /jobs/interventions (R14) | High | NOT_APPLICABLE_FOR_HARNESS | NOT_APPLICABLE | `NOT_APPLICABLE_FOR_HARNESS` (0 captured) in current S3-B fixture set; trigger conditions not active in static R14/R22 fixtures. |
 | F40 | Manager recovery drawer | /jobs/:id (R22.*); /jobs/interventions (R14) | High | CAPTURED | PASS (non-blocking P3-1) | Remediated & verified via PR #622 (`fd3cc82`): `review-buttons--dom-order`. Open P3-1: mobile bottom scroll-edge outline (`~843.8px`). |
 | F41 | MeetingDetailsSection | /jobs/:id SALES_MEETING (R22.3) | High | CAPTURED | PASS | Remediated & verified via PR #634 (`01a626f`): scoped `@media (max-width: 720px)` `flex-direction: column`. F42 intermediate `481–720px` width tracked as verification follow-up. |
-| F42 | SaleDeliveryAttemptDrawer | /jobs/:id SALE (R22.4) | High | CAPTURED | PASS | Remediated & verified via PR #634 (`01a626f`): scoped `@media (max-width: 720px)` `flex-direction: column`. F42 intermediate `481–720px` width tracked as verification follow-up. |
+| F42 | SaleDeliveryAttemptDrawer | /jobs/:id SALE (R22.4) | High | CAPTURED | PASS | Remediated & verified via PR #634 (`01a626f`); intermediate widths & transitions (`480/481` `column`, `720/721` `column → row`, `ADMIN` & `MANAGER`, `+ 200%`) verified via PR [#642](https://github.com/emrahozcelik/servora-med/pull/642) (`085b993`, `46/46` cases). |
 | F43 | PastStartAcknowledgementDrawer | /jobs/:id (R22.*) | High | CAPTURED | PASS | Remediated & verified via PR #630 (`1fb293a`): `review-buttons--dom-order` + F43 desktop `min-height: var(--control-height)`. |
-| F44 | StaffOffboardingWorkflow | /users/:id (R25) | High | CAPTURED | PASS (sampled states) | Captured (22 cases); `@media (max-width: 40rem)` sets `.offboarding-form .form-actions { flex-direction: column }`, leaving `641–720px` band inheriting global `column-reverse` (source-noted). |
+| F44 | StaffOffboardingWorkflow | /users/:id (R25) | High | CAPTURED | PASS (open baseline P3-2) | Remediated & verified via PR [#642](https://github.com/emrahozcelik/servora-med/pull/642) (`085b993`, `49/49` `F44B-A` cases): `@media (max-width: 720px)` `.offboarding-form .form-actions { flex-direction: column }`, 10/10 3-request `clientActionId` retry identity (`6` `SUCCESS` + `4` `UNCERTAIN`), `13/13` Tab/Shift+Tab. Baseline P3-2: success-screen `Tamam` `< 44px` in 5 normal-text scenarios. |
 | F45 | JobWorkflowDialog (dialog router) | /jobs/:id (R22.*) | High | CAPTURED | PASS | Remediated & verified via PR #624 (`e554814`): shared `ConfirmationAction` & `ReasonDialog` align visual/DOM/Tab order and preserve destructive styling. |
