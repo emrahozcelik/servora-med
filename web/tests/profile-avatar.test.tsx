@@ -424,6 +424,7 @@ describe('profile avatar UI, helpers, and parsers', () => {
     const webpCalls: Array<number | undefined> = [];
     const blob = await actualPrepare(new File(['img'], 'photo.png', { type: 'image/png' }), {
       createBitmap: async () => ({ width: 400, height: 200, close }),
+      stripMetadata: (bytes) => bytes,
       createCanvas: () => ({
         width: 256,
         height: 256,
@@ -444,6 +445,7 @@ describe('profile avatar UI, helpers, and parsers', () => {
     // JPEG fallback when browser returns image/png for image/webp
     const jpegBlob = await actualPrepare(new File(['img'], 'photo.png', { type: 'image/png' }), {
       createBitmap: async () => ({ width: 256, height: 256, close: vi.fn() }),
+      stripMetadata: (bytes) => bytes,
       createCanvas: () =>
         makeFakeCanvas((type) =>
           type === 'image/webp'
@@ -457,6 +459,7 @@ describe('profile avatar UI, helpers, and parsers', () => {
     await expect(
       actualPrepare(new File(['img'], 'photo.png', { type: 'image/png' }), {
         createBitmap: async () => ({ width: 256, height: 256, close: vi.fn() }),
+        stripMetadata: (bytes) => bytes,
         createCanvas: () =>
           makeFakeCanvas(
             () => new Blob([new Uint8Array(AVATAR_MAX_OUTPUT_BYTES + 1)], { type: 'image/webp' }),

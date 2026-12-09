@@ -3,10 +3,12 @@
  * synthesized in memory (no binary files, no dependency). They satisfy
  * `server/src/modules/people/avatar-image.ts` exactly:
  *
- * - WebP: RIFF/WEBP with one `VP8 ` chunk whose start code and dimensions are
- *   256 × 256.
- * - JPEG: SOI, APP0 JFIF, optional COM (used to vary the bytes without
- *   touching the header rules), SOF0 256 × 256, SOS and EOI.
+ * - WebP: RIFF/WEBP with one `VP8 ` key frame chunk (shown, non-empty first
+ *   partition) whose start code and dimensions are 256 × 256.
+ * - JPEG: SOI, APP0 JFIF, DQT (one table byte carries `seed` so the bytes
+ *   vary without touching the structure rules), SOF0 256 × 256, SOS and EOI.
+ *
+ * Real browser-encoder images live in `fixtures/avatar/` (P2-3).
  */
 
 function u16be(value: number): Buffer {
@@ -45,10 +47,12 @@ function sof0Payload(width: number, height: number): Buffer {
   ]);
 }
 
-/** `seed` varies the payload bytes (a COM segment) while staying valid. */
+/** `seed` varies one quantization table byte while staying valid. */
 export function jpegAvatarBytes(seed = 0): Buffer {
-  const parts: Buffer[] = [Buffer.from([0xff, 0xd8]), jpegSegment(0xe0, JFIF_PAYLOAD)];
-  if (seed !== 0) parts.push(jpegSegment(0xfe, Buffer.from(`avatar-fixture-${seed}`, 'ascii')));
+  const table = Buffer.alloc(65, 1);
+  table[0] = 0x00; // 8-bit table 0
+  table[1] = 1 + (seed % 250);
+  const parts: Buffer[] = [Buffer.from([0xff, 0xd8]), jpegSegment(0xe0, JFIF_PAYLOAD), jpegSegment(0xdb, table)];
   parts.push(jpegSegment(0xc0, sof0Payload(256, 256)));
   // Minimal start-of-scan header followed by one entropy-coded byte.
   parts.push(jpegSegment(0xda, Buffer.from([0x03, 0x01, 0x00, 0x02, 0x11, 0x03, 0x11, 0x00, 0x3f, 0x00])));
@@ -58,7 +62,8 @@ export function jpegAvatarBytes(seed = 0): Buffer {
 }
 
 export function webpAvatarBytes(): Buffer {
-  const payload = Buffer.alloc(10);
+  const payload = Buffer.alloc(12); // even, so the chunk needs no pad byte
+  payload[0] = 0x30; // key frame, version 0, shown, first partition size 1
   payload[3] = 0x9d;
   payload[4] = 0x01;
   payload[5] = 0x2a;

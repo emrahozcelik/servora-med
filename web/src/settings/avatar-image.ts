@@ -1,3 +1,5 @@
+import { stripAvatarMetadata } from './avatar-metadata';
+
 export const AVATAR_SIZE = 256;
 export const AVATAR_MAX_SOURCE_BYTES = 15 * 1024 * 1024;
 export const AVATAR_MAX_OUTPUT_BYTES = 204_800;
@@ -35,6 +37,7 @@ export type AvatarCanvasLike = {
 export type AvatarImageDeps = {
   createBitmap?: (file: Blob) => Promise<AvatarBitmapLike>;
   createCanvas?: (width: number, height: number) => AvatarCanvasLike;
+  stripMetadata?: (bytes: Uint8Array, type: 'image/webp' | 'image/jpeg') => Uint8Array;
 };
 
 function defaultCreateBitmap(file: Blob): Promise<AvatarBitmapLike> {
@@ -61,6 +64,15 @@ function encodeCanvas(
   });
 }
 
+async function withoutMetadata(
+  blob: Blob,
+  type: 'image/webp' | 'image/jpeg',
+  strip: NonNullable<AvatarImageDeps['stripMetadata']>,
+): Promise<Blob> {
+  const bytes = strip(new Uint8Array(await blob.arrayBuffer()), type);
+  return new Blob([bytes as Uint8Array<ArrayBuffer>], { type });
+}
+
 /**
  * Validates, center-crops to a square, resizes to 256x256, and encodes as
  * WebP (falling back to JPEG when WebP encoding is unavailable) within 200 KB.
@@ -81,6 +93,7 @@ export async function prepareAvatarBlob(
 
   const createBitmap = deps.createBitmap ?? defaultCreateBitmap;
   const createCanvas = deps.createCanvas ?? defaultCreateCanvas;
+  const strip = deps.stripMetadata ?? stripAvatarMetadata;
 
   let bitmap: AvatarBitmapLike;
   try {
@@ -122,23 +135,24 @@ export async function prepareAvatarBlob(
       AVATAR_SIZE,
     );
 
+    // Encoders add colour profiles or EXIF that PEOPLE-001 D2 rejects, so the
+    // size limit applies to the stripped bytes that are actually uploaded.
     const firstWebp = await encodeCanvas(canvas, 'image/webp', AVATAR_QUALITY_STEPS[0]);
     if (firstWebp && firstWebp.type === 'image/webp') {
-      if (firstWebp.size <= AVATAR_MAX_OUTPUT_BYTES) return firstWebp;
-      for (const quality of AVATAR_QUALITY_STEPS.slice(1)) {
-        const candidate = await encodeCanvas(canvas, 'image/webp', quality);
-        if (candidate && candidate.type === 'image/webp' && candidate.size <= AVATAR_MAX_OUTPUT_BYTES) {
-          return candidate;
-        }
+      for (const [index, quality] of AVATAR_QUALITY_STEPS.entries()) {
+        const encoded = index === 0 ? firstWebp : await encodeCanvas(canvas, 'image/webp', quality);
+        if (!encoded || encoded.type !== 'image/webp') continue;
+        const candidate = await withoutMetadata(encoded, 'image/webp', strip);
+        if (candidate.size <= AVATAR_MAX_OUTPUT_BYTES) return candidate;
       }
       throw new Error('Görsel 200 KB sınırının altına sıkıştırılamadı. Lütfen daha küçük veya sade bir görsel seçin.');
     }
 
     for (const quality of AVATAR_QUALITY_STEPS) {
-      const candidate = await encodeCanvas(canvas, 'image/jpeg', quality);
-      if (candidate && candidate.type === 'image/jpeg' && candidate.size <= AVATAR_MAX_OUTPUT_BYTES) {
-        return candidate;
-      }
+      const encoded = await encodeCanvas(canvas, 'image/jpeg', quality);
+      if (!encoded || encoded.type !== 'image/jpeg') continue;
+      const candidate = await withoutMetadata(encoded, 'image/jpeg', strip);
+      if (candidate.size <= AVATAR_MAX_OUTPUT_BYTES) return candidate;
     }
     throw new Error('Görsel 200 KB sınırının altına sıkıştırılamadı. Lütfen daha küçük veya sade bir görsel seçin.');
   } finally {
