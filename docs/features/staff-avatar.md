@@ -85,26 +85,49 @@ existing backup/restore chain with no change.
 - Declared `Content-Type` is `image/webp` or `image/jpeg`; magic bytes match.
 - 1 to 204 800 bytes (requests above the limit get 413 from the body limit).
 - Exactly 256 × 256 pixels, read from the image header.
-- **JPEG:** starts `FF D8 FF`, ends `FF D9`; segment walk to the first SOF
-  (`C0`, `C1`, `C2`) for dimensions; any `APP1` (EXIF/XMP) or `APP13`
-  segment is rejected; truncated segments are rejected.
-- **WebP:** `RIFF` size equals the buffer length minus 8; `WEBP` form type;
-  only `VP8 `, `VP8L`, `VP8X` and `ALPH` chunks are allowed (so `EXIF`,
-  `XMP `, `ICCP`, `ANIM`, `ANMF` are rejected); a `VP8X` with the
-  EXIF, XMP or animation flag set is rejected; dimensions from `VP8X`,
-  `VP8 ` (start code `9D 01 2A`) or `VP8L` (signature `2F`); chunk sizes
-  must stay inside the buffer.
+- **JPEG:** the whole file is walked, not only the headers before the first
+  scan: entropy-coded data is skipped (byte stuffing, `RST0`–`RST7`, fill
+  bytes) and every marker before, between and after scans must be on an
+  allowlist — a thumbnail-free JFIF `APP0` as the first segment, `DQT`,
+  `DHT`, `DRI` (length 4), one `SOF0`/`SOF1`/`SOF2` (8-bit, 1 or 3
+  components, exact length) and `SOS` (1 to the frame's component count,
+  exact length, after a `DQT`). Every other marker fails: `APP1`–`APP15`
+  (EXIF/XMP, ICC and MPF in `APP2`, Photoshop IRB, Adobe), `COM`,
+  `DNL`, `DAC` and the arithmetic, lossless and hierarchical SOFs. The first
+  `EOI` must be the last two bytes, so nothing can follow the image.
+- **WebP:** `RIFF` size equals the buffer length minus 8 and the length is
+  even; `WEBP` form type. Exactly two layouts are accepted: the simple
+  format (one `VP8 ` or `VP8L` chunk) and `VP8X [ALPH] VP8 |VP8L`. `VP8X` is
+  10 bytes, its ICC, EXIF, XMP, animation and reserved bits are zero, its
+  reserved bytes are zero, and its canvas equals the bitstream size. `ALPH`
+  needs the alpha flag, precedes a lossy `VP8 ` bitstream and has zero
+  reserved bits. `VP8 ` must be a shown key frame with start code
+  `9D 01 2A`, a non-empty first partition inside the chunk and no scaling
+  bits; `VP8L` has signature `2F` and version 0. `ICCP`, `EXIF`, `XMP `,
+  `ANIM`, `ANMF` and unknown chunks fail.
 
-The browser re-encodes the image (slice C), which drops metadata; the server
-does not trust that and enforces the rules above itself.
+ICC profiles are metadata under D2 and are rejected in both formats
+(PR #643 review P2-3; JPEG `APP2` was accepted before, WebP `ICCP` was not).
+
+**Client metadata stripping.** Real canvas encoders add metadata of their
+own: Chromium 140 writes an sRGB ICC profile (WebP `ICCP`, JPEG `APP2`) and
+WebKit 26 writes EXIF (`APP1`) and a Photoshop IRB (`APP13`); WebKit has no
+WebP encoder, so it takes the JPEG fallback. `web/src/settings/avatar-metadata.ts`
+removes those segments/chunks (and clears the matching `VP8X` flags) from the
+re-encoded bytes without decoding pixels, before the 200 KB check and the
+upload. The canvas is sRGB, so dropping the sRGB profile does not change the
+rendering. The server stays the authority and rejects anything left.
+Real encoder output, raw and stripped, is committed in
+`server/tests/fixtures/avatar/` (generator:
+`web/scripts/people-avatar-browser-fixtures.mjs`).
 
 ### HTTP
 
 | Method and path | Who | Behaviour |
 | --- | --- | --- |
-| `PUT /api/users/:userId/avatar` | the user themself, active | Raw body, `Content-Type: image/webp` or `image/jpeg`, body limit 204 800 bytes. Validates, then replaces the photo under a `users` row lock. If the stored `sha256` already equals the new one, nothing changes and no audit is written (idempotent replay). Returns `200 { avatarVersion: <sha256> }`. Rate limited: 20/min per session (key = hashed session cookie, like change-password), PUT and DELETE counted separately. |
+| `PUT /api/users/:userId/avatar` | the user themself, active | Raw body, `Content-Type: image/webp` or `image/jpeg`, body limit 204 800 bytes. Validates, then replaces the photo under the `users` row lock that offboarding also takes; `isActive` is re-read after the lock, so a PUT that waited behind an offboarding fails with `409 USER_INACTIVE` and cannot recreate the photo (PR #643 review P2-1). If the stored `sha256` already equals the new one, nothing changes and no audit is written (idempotent replay). Returns `200 { avatarVersion: <sha256> }`. Rate limited: 20/min per session (key = hashed session cookie, like change-password), PUT and DELETE counted separately. |
 | `DELETE /api/users/:userId/avatar` | the user themself, or ADMIN of the same organization | Deletes under the same lock and writes `USER_AVATAR_REMOVED`. Deleting a missing photo returns `204` with no audit (idempotent). |
-| `GET /api/users/:userId/avatar` | any authenticated user of the same organization | `200` with the stored bytes, `Content-Type` from the row, `ETag: "<sha256>"`, `Cache-Control: private, max-age=31536000, immutable` when `?v=<sha256>` matches, otherwise `private, no-cache`; `If-None-Match` → `304`; `X-Content-Type-Options: nosniff`; `Content-Disposition: inline`. `404 AVATAR_NOT_FOUND` when there is no photo or the user is in another organization. |
+| `GET /api/users/:userId/avatar` | any authenticated user of the same organization | `200` with the stored bytes, `Content-Type` from the row, `ETag: "<sha256>"`, `Cache-Control: private, no-cache` for every response (see *Cache contract*); `If-None-Match` → `304`; `X-Content-Type-Options: nosniff`; `Content-Disposition: inline`. `404 AVATAR_NOT_FOUND` when there is no photo or the user is in another organization. |
 
 PUT and DELETE use content-addressed idempotency (same bytes → same
 `sha256` → same state) instead of `clientActionId`: replaying either command
@@ -112,11 +135,38 @@ cannot create a duplicate side effect. Concurrent different uploads serialize
 on the user row lock; the last committed photo wins, and each change has its
 own audit row.
 
+### Cache contract (PR #643 review P2-2)
+
+`?v=<avatarVersion>` only keys the browser cache entry to one photo version;
+it does not make the response immutable. Every read is `private, no-cache`
+with the `sha256` ETag, so the browser may keep the bytes but must ask the
+server before each use, and the server re-checks the session, the
+organization and the row. A matching ETag costs a `304` without a body.
+
+Verified in real Chromium and WebKit against the real server
+([browser → API evidence](../evidence/people-001-avatar/browser-api/results.json)):
+
+| After | Old URL in the same browser |
+| --- | --- |
+| Logout | `401` |
+| Sign-in as a user of another organization | `404` |
+| ADMIN removal (colleague had it cached) | `404` |
+| Offboarding (colleague had it cached) | `404`; the offboarded user's session is `401` |
+
+The previous `private, max-age=31536000, immutable` header served the cached
+photo with `200` in the first three rows (control origin in the same run).
+
+Residual risk, accepted for this slice: the bytes of a photo that was shown
+may stay in the browser's disk cache until it is evicted; they are no longer
+served without the server's approval. Clearing the HTTP cache at logout
+(`Clear-Site-Data: "cache"`) would also drop the app's own cached assets and
+belongs to the auth logout contract; it is not part of PEOPLE-001.
+
 Errors: `AVATAR_INVALID_IMAGE` 400, `UNSUPPORTED_MEDIA_TYPE` 415,
 `PAYLOAD_TOO_LARGE` 413 (Fastify body-parser 413/415 are mapped by a
 `peopleRoutes`-scoped error handler; everything else keeps the shared
 mapping), `FORBIDDEN` 403, `USER_NOT_FOUND` / `AVATAR_NOT_FOUND`
-404. Messages are Turkish and contain no internals.
+404, `USER_INACTIVE` 409. Messages are Turkish and contain no internals.
 
 ### Out of slice B
 
@@ -197,9 +247,14 @@ text, keyboard path through upload preview and removal confirmation.
    (valid WebP/JPEG, oversize, wrong magic, EXIF/XMP, ICCP, animation,
    wrong dimensions, truncated), PUT/DELETE/GET with role, organization,
    idempotent-replay, audit and caching tests.
-3. **C — Web and DTOs** (implemented 2026-12-08, PR #643; [evidence](../evidence/people-001-avatar/README.md); messaging and staff directory avatars remain on initials): `avatarVersion` on user payloads, settings
-   upload/crop/remove, `UserAvatar` wiring, ADMIN remove on F11, UI-003
-   rendered evidence (390/1440, 200% text, keyboard).
+3. **C — Web and DTOs** (implemented 2026-12-08, PR #643; [evidence](../evidence/people-001-avatar/README.md)): `avatarVersion` on user, session and
+   messaging participant payloads, settings upload/crop/remove with client
+   metadata stripping, `UserAvatar` wiring in `AppShell`, `ShellUserMenu`,
+   settings and F11, ADMIN remove on F11, and (C3) the messaging conversation
+   list showing the first other participant's photo. The staff directory and
+   the message thread do not render avatars and keep their current UI. UI-003
+   rendered evidence (390/1440, 200% text, keyboard) and a real browser → API
+   acceptance in Chromium and WebKit.
 4. **D — Offboarding and restore** (implemented 2026-12-08, PR #643): the
    offboarding transaction deletes the photo and writes `USER_AVATAR_REMOVED`
    (metadata `reason: OFFBOARDING`) next to `USER_OFFBOARDED`; the response,

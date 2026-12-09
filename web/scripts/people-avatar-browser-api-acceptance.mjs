@@ -17,7 +17,7 @@
  *
  * Results: docs/evidence/people-001-avatar/browser-api/results.json.
  */
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -401,7 +401,10 @@ try {
   await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
   await client.end();
   writeFileSync(`${evidenceDirectory}results.json`, `${JSON.stringify({
-    generatedAt: new Date().toISOString(), browsers: versions, schemaDropped: true,
+    generatedAt: new Date().toISOString(),
+    gitHead: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: webDirectory }).toString().trim(),
+    gitDirty: execFileSync('git', ['status', '--porcelain', '--', ':!docs/evidence/people-001-avatar/browser-api'], { cwd: webDirectory }).toString().trim() !== '',
+    browsers: versions, schemaDropped: true,
     status: failure ? 'FAIL' : 'PASS', failure: failure ? sanitize(failure.message) : null, results,
   }, null, 2)}\n`);
 }
