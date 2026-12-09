@@ -5341,5 +5341,415 @@
    "focus steps near chrome: better 59 worse 0"
   ],
   "f26PendingNote": "after adds a 14px Ant picker \"Clear\" icon target in F26-A/M pending 390x844; the same icon already appears in the before run (F26-M pending 1440x960, F26-S validation-error 1440x960). Hover affordance under the resting cursor, not a layout change."
+ },
+ "scope": {
+  "loader": "capture-scope.mjs",
+  "base": "before = docs/ui-009-p01-d2-scroll-review cf421ec (web/ = main 6657b93, gitDirty false); after = this branch (09af373 + DESIGN.md/loader uncommitted, web/ = b2e0d37)",
+  "definition": "failing case = a footer button under .mobile-bottom-nav or .mobile-top-bar AND 5-point hit-test miss; a keyboard Tab, b scrollIntoView nearest, c wheel to max (user scroll, not covered by scroll-padding)",
+  "webkitNotes": [
+   "Playwright WebKit 26.0; keyboard path uses Alt+Tab/Alt+Shift+Tab (plain Tab skips buttons in WebKit by default; with plain Tab 0/40 cases reached the footer buttons)",
+   "fs32 (CDP font size) is Chromium-only: NOT_APPLICABLE in WebKit",
+   "WebKit resolves rem in the root element own scroll-padding against the initial 16px font size even when html font-size is 200% (isolated page: Chromium 144px, WebKit 72px). The harness textScale 200 sets html font-size, so WebKit 200% cases keep 72px/104px clearance; the product sets no root font-size. All WebKit after-residuals are textScale 200 cases."
+  ],
+  "engines": {
+   "chromium": {
+    "cases": 46,
+    "notApplicable": [
+     "D2-F13/staff-open-staff-no-form-390x844"
+    ],
+    "d2": {
+     "n": 34,
+     "before": {
+      "a": 11,
+      "b": 22,
+      "c": 2
+     },
+     "after": {
+      "a": 0,
+      "b": 1,
+      "c": 2
+     }
+    },
+    "short": {
+     "n": 8,
+     "before": {
+      "a": 6,
+      "b": 8,
+      "c": 3
+     },
+     "after": {
+      "a": 0,
+      "b": 0,
+      "c": 3
+     }
+    },
+    "drawer": {
+     "n": 4,
+     "before": {
+      "a": 0,
+      "b": 0,
+      "c": 0
+     },
+     "after": {
+      "a": 0,
+      "b": 0,
+      "c": 0
+     },
+     "rectsIdenticalBeforeAfter": true,
+     "rectDiffs": []
+    },
+    "residualAfter": {
+     "D2-F32/staff-open-text200-390x844": {
+      "b": [
+       "Kontrole gönder"
+      ]
+     },
+     "D2-R07/admin-open-text200-390x844": {
+      "c": [
+       "Fotoğraf yükle"
+      ]
+     },
+     "D2-R07/admin-open-text200-720x844": {
+      "c": [
+       "Fotoğraf yükle"
+      ]
+     },
+     "D2-SHORT-F05/staff-open-text200-390x540": {
+      "c": [
+       "Görevi oluştur",
+       "Vazgeç"
+      ]
+     },
+     "D2-SHORT-F05/staff-open-text200-720x540": {
+      "c": [
+       "Görevi oluştur",
+       "Vazgeç"
+      ]
+     },
+     "D2-SHORT-F13/admin-open-720x540": {
+      "c": [
+       "Bilgileri kaydet"
+      ]
+     }
+    },
+    "anchor": {
+     "before": {
+      "admin-view-metric-1440x960-anchor.json": {
+       "target": "h2#intervention-report-detail-heading",
+       "rect": {
+        "y": 637.890625,
+        "height": 30,
+        "bottom": 667.890625
+       },
+       "scrollY": 0,
+       "topBarBottom": null,
+       "navTop": null,
+       "underTopBar": false,
+       "underBottomNav": false,
+       "inViewport": true
+      },
+      "admin-view-metric-390x844-anchor.json": {
+       "target": "h2#intervention-report-detail-heading",
+       "rect": {
+        "y": 814.28125,
+        "height": 30,
+        "bottom": 844.28125
+       },
+       "scrollY": 24,
+       "topBarBottom": 61,
+       "navTop": 782.296875,
+       "underTopBar": false,
+       "underBottomNav": true,
+       "inViewport": true
+      }
+     },
+     "after": {
+      "admin-view-metric-1440x960-anchor.json": {
+       "target": "h2#intervention-report-detail-heading",
+       "rect": {
+        "y": 637.890625,
+        "height": 30,
+        "bottom": 667.890625
+       },
+       "scrollY": 0,
+       "topBarBottom": null,
+       "navTop": null,
+       "underTopBar": false,
+       "underBottomNav": false,
+       "inViewport": true
+      },
+      "admin-view-metric-390x844-anchor.json": {
+       "target": "h2#intervention-report-detail-heading",
+       "rect": {
+        "y": 391.28125,
+        "height": 30,
+        "bottom": 421.28125
+       },
+       "scrollY": 447,
+       "topBarBottom": 61,
+       "navTop": 782.296875,
+       "underTopBar": false,
+       "underBottomNav": false,
+       "inViewport": true
+      }
+     }
+    }
+   },
+   "webkit": {
+    "cases": 45,
+    "notApplicable": [
+     "D2-F13/staff-open-staff-no-form-390x844"
+    ],
+    "d2": {
+     "n": 33,
+     "before": {
+      "a": 7,
+      "b": 22,
+      "c": 2
+     },
+     "after": {
+      "a": 2,
+      "b": 11,
+      "c": 2
+     }
+    },
+    "short": {
+     "n": 8,
+     "before": {
+      "a": 5,
+      "b": 8,
+      "c": 3
+     },
+     "after": {
+      "a": 3,
+      "b": 4,
+      "c": 3
+     }
+    },
+    "drawer": {
+     "n": 4,
+     "before": {
+      "a": 0,
+      "b": 0,
+      "c": 0
+     },
+     "after": {
+      "a": 0,
+      "b": 0,
+      "c": 0
+     },
+     "rectsIdenticalBeforeAfter": true,
+     "rectDiffs": []
+    },
+    "residualAfter": {
+     "D2-F13/admin-open-text200-390x844": {
+      "b": [
+       "Bilgileri kaydet"
+      ]
+     },
+     "D2-F13/admin-open-text200-720x844": {
+      "b": [
+       "Bilgileri kaydet",
+       "Vazgeç"
+      ]
+     },
+     "D2-F22/admin-open-text200-bottom-390x844": {
+      "b": [
+       "Vazgeç",
+       "İlgili kişiyi ekle"
+      ]
+     },
+     "D2-F22/admin-open-text200-bottom-720x844": {
+      "b": [
+       "Vazgeç",
+       "İlgili kişiyi ekle"
+      ]
+     },
+     "D2-F22/admin-open-text200-middle-390x844": {
+      "b": [
+       "Vazgeç",
+       "İlgili kişiyi ekle"
+      ]
+     },
+     "D2-F22/admin-open-text200-middle-720x844": {
+      "b": [
+       "Vazgeç",
+       "İlgili kişiyi ekle"
+      ]
+     },
+     "D2-F22/admin-open-text200-top-390x844": {
+      "b": [
+       "Vazgeç",
+       "İlgili kişiyi ekle"
+      ]
+     },
+     "D2-F22/admin-open-text200-top-720x844": {
+      "b": [
+       "Vazgeç",
+       "İlgili kişiyi ekle"
+      ]
+     },
+     "D2-F32/staff-open-text200-390x844": {
+      "a": [
+       "Kontrole gönder"
+      ],
+      "b": [
+       "Kontrole gönder"
+      ]
+     },
+     "D2-R07/admin-open-text200-390x844": {
+      "b": [
+       "Fotoğraf yükle"
+      ],
+      "c": [
+       "Fotoğraf yükle"
+      ]
+     },
+     "D2-R07/admin-open-text200-720x844": {
+      "a": [
+       "Fotoğraf yükle"
+      ],
+      "b": [
+       "Fotoğraf yükle"
+      ],
+      "c": [
+       "Fotoğraf yükle"
+      ]
+     },
+     "D2-SHORT-F05/staff-open-text200-390x540": {
+      "a": [
+       "Görevi oluştur",
+       "Vazgeç"
+      ],
+      "b": [
+       "Görevi oluştur",
+       "Vazgeç"
+      ],
+      "c": [
+       "Görevi oluştur",
+       "Vazgeç"
+      ]
+     },
+     "D2-SHORT-F05/staff-open-text200-720x540": {
+      "a": [
+       "Görevi oluştur",
+       "Vazgeç"
+      ],
+      "b": [
+       "Görevi oluştur",
+       "Vazgeç"
+      ],
+      "c": [
+       "Görevi oluştur",
+       "Vazgeç"
+      ]
+     },
+     "D2-SHORT-F13/admin-open-720x540": {
+      "c": [
+       "Bilgileri kaydet"
+      ]
+     },
+     "D2-SHORT-F13/admin-open-text200-390x540": {
+      "a": [
+       "Bilgileri kaydet"
+      ],
+      "b": [
+       "Bilgileri kaydet",
+       "Vazgeç"
+      ]
+     },
+     "D2-SHORT-F13/admin-open-text200-720x540": {
+      "b": [
+       "Bilgileri kaydet",
+       "Vazgeç"
+      ]
+     }
+    },
+    "anchor": {
+     "before": {
+      "admin-view-metric-1440x960-anchor.json": {
+       "target": "h2#intervention-report-detail-heading",
+       "rect": {
+        "y": 621.796875,
+        "height": 30,
+        "bottom": 651.796875
+       },
+       "scrollY": 0,
+       "topBarBottom": null,
+       "navTop": null,
+       "underTopBar": false,
+       "underBottomNav": false,
+       "inViewport": true
+      },
+      "admin-view-metric-390x844-anchor.json": {
+       "target": "h2#intervention-report-detail-heading",
+       "rect": {
+        "y": 814.28125,
+        "height": 30,
+        "bottom": 844.28125
+       },
+       "scrollY": 6,
+       "topBarBottom": 61,
+       "navTop": 782.640625,
+       "underTopBar": false,
+       "underBottomNav": true,
+       "inViewport": true
+      }
+     },
+     "after": {
+      "admin-view-metric-1440x960-anchor.json": {
+       "target": "h2#intervention-report-detail-heading",
+       "rect": {
+        "y": 621.796875,
+        "height": 30,
+        "bottom": 651.796875
+       },
+       "scrollY": 0,
+       "topBarBottom": null,
+       "navTop": null,
+       "underTopBar": false,
+       "underBottomNav": false,
+       "inViewport": true
+      },
+      "admin-view-metric-390x844-anchor.json": {
+       "target": "h2#intervention-report-detail-heading",
+       "rect": {
+        "y": 710.28125,
+        "height": 30,
+        "bottom": 740.28125
+       },
+       "scrollY": 110,
+       "topBarBottom": 61,
+       "navTop": 782.640625,
+       "underTopBar": false,
+       "underBottomNav": false,
+       "inViewport": true
+      }
+     }
+    }
+   }
+  }
+ },
+ "priorAcceptedSurfaces": {
+  "command": "S3B_ASSERT_VISIBLE=1 with each accepted loader, before (cf421ec) vs after",
+  "f31": {
+   "loader": "p01-f31/capture-footer.mjs --rows F31",
+   "cases": "4/4 CAPTURED both sides",
+   "jsonFiles": 8,
+   "differ": 0
+  },
+  "r22_1": {
+   "loader": "p01-r22-1/capture-r22-1.mjs --rows R22.1,F25",
+   "cases": "12/12 CAPTURED both sides",
+   "jsonFiles": 24,
+   "differ": 0
+  },
+  "finalB": {
+   "loader": "p01-final-b/capture-final-b.mjs --rows F08C-A,F08C-M,F08E-A,F08E-M,F10-A,F44B-A,F11B-A,F42B-A,F42B-M",
+   "cases": "285/285 CAPTURED both sides",
+   "jsonFiles": 570,
+   "differ": 54,
+   "differences": "no pass/fail field changed (visual order, Tab order, 44 px, hit-test, nav/top overlap, overflow identical). 10 F44B files differ only in random clientActionId/bodyHash. F42B (A/M, mobile widths): docY +16 px with identical viewport y -> scrollY differs by 16 px, the sticky footer stays in place (reproduced on a second before/after run). F08E text200 680/720: viewport y +16 px (the .product-form block declares only scroll-padding-top, so the global rule now adds the bottom clearance)."
+  }
  }
 }

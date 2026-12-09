@@ -46,8 +46,55 @@ run. The same icon already appears in the before run (`F26-M` pending `1440`,
 `F26-S` validation-error `1440`): it is the input's hover affordance under the
 resting cursor, not a layout change.
 
-Not covered: `F32` `G3a`/`G3b` (owner decision D2-b, separate), WebKit/Safari,
-real devices, assistive technology.
+### Owner close-out scope (2026-12-09)
+
+Loader [`capture-scope.mjs`](capture-scope.mjs): the D2 loader plus the `540` px
+cases, a WebKit switch (`OPTA_ENGINE=webkit`), the `F40` recovery drawer with
+the D2 measurement on the drawer footer, and the `R29` report opened with the
+`#rapor-ayrintilari` hash. Before = `docs/ui-009-p01-d2-scroll-review` at
+`cf421ec` (`gitDirty: false`); after = this branch.
+
+| Set | Chromium 140 before → after | WebKit 26 before → after |
+| --- | --- | --- |
+| `34` D2 cases, keyboard (`a`) | `11` → **`0`** | `7` → `2` (both `200%` text) |
+| D2, programmatic (`b`) | `22` → **`1`** (`F32` `G3b`) | `22` → `11` (all `200%` text) |
+| `540` px, `8` cases, `a` / `b` | `6`/`8` → **`0`/`0`** | `5`/`8` → `3`/`4` (all `200%` text) |
+| User wheel to the end (`c`) | `2`+`3` → unchanged | unchanged |
+| `F40` drawer footer, `4` cases | `0` → `0`, positions identical | `0` → `0`, positions identical |
+| `R29` `#rapor-ayrintilari` at `390x844`: focused heading | under the bottom nav (bottom `844` > nav top `782`) → **clear** (`391`–`421`) | under the nav → **clear** (`710`–`740`) |
+| `R29` at `1440x960` | unchanged | unchanged |
+
+- **Real product code:** every "after" run uses the committed rule, no probe.
+  The `34` D2 cases reproduce the probe result in Chromium.
+- **WebKit limits:** plain Tab skips buttons in WebKit, so the keyboard path
+  uses `Alt+Tab` (Safari's "every item" traversal). `fs32` uses Chromium-only
+  CDP and is `NOT_APPLICABLE`. WebKit resolves `rem` in the root element's own
+  `scroll-padding` against the initial `16` px font size even when the harness
+  sets `html { font-size: 200% }` (isolated check: Chromium `144` px, WebKit
+  `72` px). So WebKit `200%` cases keep the `100%` clearance; every WebKit
+  residual is such a case. The product sets no root font size; Safari's own text
+  size setting was not reproducible in Playwright. The accepted F31/R22.1/Final B
+  rules use the same `rem` values and share this limit.
+- **Path `c`** (wheel to the end) is the user's own scrolling, which
+  `scroll-padding` does not change; it stays with the D2 review findings.
+- **Earlier accepted surfaces** (their own loaders, `S3B_ASSERT_VISIBLE=1`):
+  F31 `4/4` and R22.1 `12/12` identical; Final B `285/285` captured on both
+  sides with no pass/fail field changed. The differences are random
+  `clientActionId`s (`F44B`), a `16` px larger `scrollY` with an unchanged
+  viewport position (`F42B`, sticky footer, reproduced twice), and `16` px on
+  `F08E` at `200%` `680`/`720` px, where `.product-form` declares only the top
+  clearance and now also gets the bottom one.
+
+Not covered: `F32` `G3a`/`G3b` (owner decision D2-b, separate design), real
+devices, Safari's own text-size setting, assistive technology.
+
+### `gitDirty`
+
+The harness sets `gitDirty` from `git status --porcelain` over the whole
+repository. The "after" manifests show `true` because this evidence directory
+(and, for the scope runs, `DESIGN.md`) was uncommitted while they ran; `web/`
+had no uncommitted change (`git status --porcelain -- web` empty), so they
+measure `b2e0d37`'s product code. The "before" runs are clean (`gitDirty: false`).
 
 Files: [`measurements.json`](measurements.json) (D2 and short-viewport booleans
 before/after, full-harness comparison) and
