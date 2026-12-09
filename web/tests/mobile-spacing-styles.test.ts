@@ -156,4 +156,9 @@ describe('mobile spacing styles (owner audit 2026-11-25)', () => {
       .replace(/\/\*[\s\S]*?\*\//g, '');
     expect(deliveryCss).toMatch(/@media\s*\(max-width:\s*720px\),\s*\(max-width:\s*30rem\)\s*\{[^}]*\.sale-delivery-attempt-form \.form-actions\s*\{\s*flex-direction:\s*column;\s*\}/s);
   });
+
+  it('stacks SaleCreate .task-form actions in DOM order on mobile <=720px', () => {
+    const mobile = blockContaining('@media (max-width: 720px)', '.task-form .form-actions');
+    expect(mobile).toMatch(/\.task-form \.form-actions,\s*\.delivery-form \.form-actions\s*\{\s*flex-direction:\s*column;\s*\}/s);
+  });
 });

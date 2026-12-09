@@ -141,8 +141,8 @@ function VisitSaleCreateScreen({ visitId, user, onCancel, onCreated }: {
             value={products.find((row) => row.product.id === product.id)?.quantity ?? ''} onChange={(e) => setProducts((rows) => rows.map((row) => row.product.id === product.id ? { ...row, quantity: e.target.value } : row))} /></label>} />
         <div className="field-group"><label htmlFor="sale-description">Açıklama (isteğe bağlı)</label><textarea id="sale-description" rows={3} maxLength={4000} value={description} onChange={(e) => setDescription(e.target.value)} /></div>
       </fieldset>
-      <div className="form-actions"><button className="primary-button" type="submit" disabled={locked}>{pending ? 'Kaydediliyor…' : 'Satış kaydını oluştur'}</button>
-        <button type="button" className="secondary-button" disabled={locked} onClick={onCancel}>Vazgeç</button></div>
+      <div className="form-actions"><button type="button" className="secondary-button" disabled={locked} onClick={onCancel}>Vazgeç</button>
+        <button className="primary-button" type="submit" disabled={locked}>{pending ? 'Kaydediliyor…' : 'Satış kaydını oluştur'}</button></div>
     </form>}
     {ambiguous && <div role="status" className="detail-feedback"><p>İşlem sonucu doğrulanamadı. Özgün istek korunuyor; değişiklik yapmadan aynı isteği tekrar deneyin.</p>
       <button type="button" className="secondary-button" disabled={pending} onClick={() => { if (attempt.current) void send(attempt.current); }}>Özgün isteği tekrar dene</button></div>}
@@ -266,9 +266,9 @@ function StandaloneSaleCreateScreen({ user, onCancel, onCreated }: {
           <textarea id="sale-description" rows={3} maxLength={4000} value={description} onChange={(event) => setDescription(event.target.value)} /></div>
       </fieldset>
       <div className="form-actions">
+        <button type="button" className="secondary-button" disabled={locked} onClick={onCancel}>Vazgeç</button>
         <button className="primary-button" type="submit" disabled={locked || !customer || !customerReady || products.length === 0 || (user.role !== 'STAFF' && !assignedTo)}>
           {pending ? 'Kaydediliyor…' : 'Satış kaydını oluştur'}</button>
-        <button type="button" className="secondary-button" disabled={locked} onClick={onCancel}>Vazgeç</button>
       </div>
     </form>
     {ambiguous && <div role="status" className="detail-feedback"><p>İşlem sonucu doğrulanamadı. Özgün istek korunuyor; değişiklik yapmadan aynı isteği tekrar deneyin.</p>
