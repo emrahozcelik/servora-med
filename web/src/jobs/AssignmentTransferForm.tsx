@@ -346,7 +346,7 @@ export function AssignmentTransferAction({
               {stale ? STALE : submitError}
             </p>
           )}
-          <div className="review-buttons">
+          <div className="review-buttons review-buttons--dom-order">
             <button className="secondary-button" type="button" disabled={pending || refreshing} onClick={close}>
               Vazgeç
             </button>
