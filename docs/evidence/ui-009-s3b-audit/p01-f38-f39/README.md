@@ -54,7 +54,7 @@ The same order holds at all four viewports. Results for the remaining checks in 
   - `F39` `refresh`: `onRefresh` runs once.
   - `cancel`: the drawer closes and focus returns to the trigger.
 
-[`measurements.json`](measurements.json) holds the per-case comparison, produced by [`compare.py`](compare.py) with `problems: []`. Besides order, size, hit-test and overflow, `compare.py` fails on a missing footer or a footer without exactly two buttons (except `cancel`), a changed `stateEvidence`, unexpected requests and page errors. The capture script itself exits non-zero only for `BLOCKED` cases, so run `compare.py` as the gate. The `12` browser console errors in the raw data are the scripted `500`/`422`/`409` responses, not page errors.
+[`measurements.json`](measurements.json) holds the per-case comparison, produced by [`compare.py`](compare.py) with `problems: []`. Besides order, size, hit-test and overflow, `compare.py` fails on a missing footer or a footer without exactly two buttons (except `cancel`), a changed `stateEvidence`, unexpected requests and page errors. `compare.py` exits `1` and lists the problems on stderr when any check fails (including a case present on only one side), and exits `0` with `PASS: problems: []` otherwise; the capture script itself exits non-zero only for `BLOCKED` cases, so `compare.py` is the gate. Checked on the archived raw data: exit `0` and a byte-identical `measurements.json`; with one synthetic `pageErrors` entry: exit `1`. The `12` browser console errors in the raw data are the scripted `500`/`422`/`409` responses, not page errors.
 
 ## Tests
 

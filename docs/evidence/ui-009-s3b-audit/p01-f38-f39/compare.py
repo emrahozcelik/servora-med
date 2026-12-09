@@ -9,7 +9,12 @@ def load(side):
     return m, out
 mb, b = load('before'); ma, a = load('after')
 rows = []; problems = []
+for cid in sorted(set(a) - set(b)):
+    problems.append(f'{cid}: after case without a before case')
 for cid in b:
+    if cid not in a:
+        problems.append(f'{cid}: before case without an after case')
+        continue
     x, y = b[cid], a[cid]
     fx, fy = x.get('footer') or {}, y.get('footer') or {}
     def g(d, k): return (d.get('visualOrder') or {}).get(k)
@@ -56,3 +61,10 @@ json.dump(res, open(f'{E}/measurements.json', 'w'), indent=2, ensure_ascii=False
 print(json.dumps({k: res[k] for k in ('before', 'after', 'problems')}, indent=1))
 for r in rows:
     if r['domLabels']: print(r['caseId'].ljust(28), ' > '.join(r['visualBefore']), '  =>  ', ' > '.join(r['visualAfter']), r['heightsAfter'])
+# Gate: any problem fails the run (non-zero exit), so a caller cannot read a failed comparison as passed.
+if problems:
+    print(f'FAIL: {len(problems)} problem(s)', file=sys.stderr)
+    for p in problems:
+        print(f'  {p}', file=sys.stderr)
+    sys.exit(1)
+print('PASS: problems: []')
