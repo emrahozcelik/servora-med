@@ -75,6 +75,10 @@ Preserve [acceptance evidence](evidence/), [UI screenshots](ui/screenshots/),
 [Backlog](backlog/) entries require their own accepted scope before implementation.
 An old successful CI result belongs to its recorded SHA/tree.
 
+**Roadmap:** the owner-accepted [OPNEX roadmap and decision log (2026-12-09)](backlog/2026-12-09-opnex-roadmap/README.md)
+sets the delivery order and exit criteria and is the canonical decision log.
+It starts no slice by itself; each implementation slice needs its own GO.
+
 **Connected Workflows:** the [29 Nov handoff](backlog/2026-11-29-connected-workflows-handoff.md)
 and [historical session record](backlog/2026-11-29-connected-workflows-claude-sessions.md)
 are navigation/provenance only. The [original #522 planning draft](https://github.com/emrahozcelik/servora-med/tree/e882e0ba6fca0d3f900fd7ca9707786ddaa89e1a/docs/backlog/2026-11-26-connected-workflows)
