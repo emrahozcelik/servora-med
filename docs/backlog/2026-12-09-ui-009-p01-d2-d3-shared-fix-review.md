@@ -311,7 +311,9 @@ Owner answers, 2026-12-09:
 - Raw (screenshots, per-case JSON, manifests, run logs; `1021` files):
   `web/.ui-evidence/ui-009-p01-d2-scroll-56f2896.zip` in the main checkout,
   SHA-256 `580651dbda7980570bb8ff5c7a3a62f7e34492b0cd724cb8f325b26fb2bfc9fe`.
-  Not a release asset; gitignored like the Final D archive.
+  Published as the pre-release asset `p01-d2-scroll-raw.zip` of
+  [`ui-009-p01-d2-scroll-evidence-56f2896`](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-d2-scroll-evidence-56f2896)
+  (GitHub digest equals the SHA-256 above).
 - Reproduce: the command in `cases.md`; add `D2_PROBE_CSS=<abs path to a probe>`
   and a separate `S3B_OUT` for the probe runs.
 
