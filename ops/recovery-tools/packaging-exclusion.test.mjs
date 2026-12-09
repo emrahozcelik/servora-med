@@ -47,6 +47,8 @@ test('the real package_artifact tar contains no recovery-tool member',t=>{
   write('ops/recovery-tools/bootstrap-transition.mjs','root-only transition core\n');
   write('ops/recovery-tools/bootstrap-transition-host.mjs','root-only transition adapter\n');
   write('ops/recovery-tools/attest-installed-old-cutover-67d3318','root-only identity/plan attestation\n');
+  write('ops/recovery-tools/db-guard-transition','root-only R1 DB guard transition\n');
+  write('ops/recovery-tools/db-guard-transition.mjs','root-only R1 DB guard transition core\n');
   write('ops/scripts/deploy-production-host.sh','release helper\n');
   write('server/dist/index.js','release\n');
   write('server/package.json','{}\n');

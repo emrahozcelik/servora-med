@@ -727,6 +727,11 @@ DATA-001 slice B reads `demo_datasets` and, after 080, stops fail-closed with
 the root-installed guard must therefore be replaced with the slice B guard through
 the separately authorized root bundle installation and host profile re-seal
 (`dbGuardModuleSha256`). Evidence: `docs/evidence/demo-retire-b/operations/r4-host/`.
+The bounded tool for that step is the one-time
+[`db-guard-transition`](../../ops/recovery-tools/README.md#r1-db-guard-transition):
+copy the wrapper, its module and the staged guard to a root-only directory, run
+`--check` (read-only), then apply once. The read-only rehearsal and the apply each
+need their own owner authorization.
 
 This runbook does not assert the current live production schema. The
 deploy-time read-only comparison is authoritative, and derives the pending
