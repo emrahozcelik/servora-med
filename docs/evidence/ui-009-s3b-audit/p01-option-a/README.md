@@ -56,7 +56,7 @@ the D2 measurement on the drawer footer, and the `R29` report opened with the
 
 | Set | Chromium 140 before → after | WebKit 26 before → after |
 | --- | --- | --- |
-| `34` D2 cases, keyboard (`a`) | `11` → **`0`** | `7` → `2` (both `200%` text) |
+| `34` D2 cases, keyboard (`a`) | `11` → **`0`** | `7` → `2` (`33` applicable; both `200%` text) |
 | D2, programmatic (`b`) | `22` → **`1`** (`F32` `G3b`) | `22` → `11` (all `200%` text) |
 | `540` px, `8` cases, `a` / `b` | `6`/`8` → **`0`/`0`** | `5`/`8` → `3`/`4` (all `200%` text) |
 | User wheel to the end (`c`) | `2`+`3` → unchanged | unchanged |
