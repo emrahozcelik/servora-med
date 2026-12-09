@@ -136,7 +136,7 @@ the grown top bar (`144` px ≥ `121` px).
 | Finding | Keyboard failures before → after | Programmatic before → after |
 | --- | --- | --- |
 | `F13` | 3 → **0** | 3 → **0** |
-| `F22` | 6 → **0** | 12 → **0** |
+| `F22` | 6 → **0** | 15 → **0** |
 | `R07` | 1 → **0** | 2 → **0** |
 | `FD-1` | 1 → **0** | 1 → **0** |
 | `F32` | `G3a` 3 → 3 (unchanged) | 1 → 1 (unchanged) |
@@ -225,8 +225,9 @@ source in this session.
 (`80` → `88` px at `200%`). Measured with the probe on `F13`: `43.59` → `44`
 (`100%`), `80` → `88` (`200%`); non-compact `Vazgeç` unchanged at `47.75`.
 
-`btn-sm` has no TSX consumer (CSS alias only). `67` `compact-button` elements in
-`36` files:
+`btn-sm` has no TSX consumer (CSS alias only). `compact-button` appears `72`
+times in `33` TSX files (`67` rendered elements; conditional-class expressions
+counted once):
 
 | Group | Count | Meaning |
 | --- | --- | --- |
@@ -293,3 +294,18 @@ dimension. Out of scope: `.content-categories button { min-height: 2.5rem }`
   Not a release asset; gitignored like the Final D archive.
 - Reproduce: the command in `cases.md`; add `D2_PROBE_CSS=<abs path to a probe>`
   and a separate `S3B_OUT` for the probe runs.
+
+## 9. Independent review — 2026-12-09
+
+Read-only review by a separate worker (Hydrogen Medium, run
+`20261209-203406-hydrogen-medium-e03f`) recomputed every count from
+`measurements.json`, read all 24 cited D3 `file:line` references and the source
+and contract claims, and checked the probe hook is a no-op when unset. No P1.
+Two corrections applied in this commit:
+
+| Severity | Finding | Correction |
+| --- | --- | --- |
+| P2 | §3 `F22` programmatic baseline said `12`; all `15` `F22` cases fail path (b) | `15 → 0` |
+| P3 | §5 said `36` files; `compact-button` occurs in `33` TSX files (`72` matches) | count restated |
+
+All other numbers, booleans, conclusions and source claims were confirmed.
