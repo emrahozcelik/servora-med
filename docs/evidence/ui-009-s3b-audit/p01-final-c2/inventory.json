@@ -1,0 +1,267 @@
+{
+  "baselineCommit": "125831b",
+  "implementationCommit": "c588849178e0b30e45e5183900814a414401f833",
+  "totalFormActionsJsxConsumers": 26,
+  "directMappedConsumers": 18,
+  "equivalentMappedConsumers": 8,
+  "people001Verification": {
+    "mergedCommit": "125831b",
+    "surfacesChecked": [
+      "C2-R07 (.profile-photo-actions)",
+      "C2-F11 (StaffProfiles/UserDetail)",
+      "C2-F12 (StaffProfileEditView)",
+      "S3-B R07-A/M/S (6 captured, 12 NA)"
+    ],
+    "regressions": 0
+  },
+  "consumers": [
+    {
+      "id": 1,
+      "file": "web/src/SaleCreate.tsx",
+      "line": 144,
+      "surface": "F02 VisitSaleCreateScreen (/jobs/:id/new-sale, R20)",
+      "evidenceRow": "C2-F02",
+      "mappingType": "direct",
+      "notes": "Directly measured in C2-F02 + C2-FS-F02 + S3-B R20-A/M/S across 13 standard viewports + 11 rem thresholds"
+    },
+    {
+      "id": 2,
+      "file": "web/src/SaleCreate.tsx",
+      "line": 268,
+      "surface": "F03 StandaloneSaleCreateScreen (/jobs/new-sale, R21)",
+      "evidenceRow": "C2-F02",
+      "mappingType": "equivalent",
+      "notes": "Not opened as standalone route in C2-F02; uses identical main.sale-create form.task-form .form-actions CSS & Vazgeç -> Satış kaydını oluştur DOM order as F02, plus S3-B R21-A/M/S regression check"
+    },
+    {
+      "id": 3,
+      "file": "web/src/DeliveryCreate.tsx",
+      "line": 423,
+      "surface": "F04 DeliveryCreateView (/jobs/new-delivery, R15)",
+      "evidenceRow": "C2-F04",
+      "mappingType": "direct",
+      "notes": "Directly measured in C2-F04 + C2-FS-F04 across 13 standard viewports + 11 rem thresholds"
+    },
+    {
+      "id": 4,
+      "file": "web/src/SalesMeetingCreate.tsx",
+      "line": 341,
+      "surface": "F01 SalesMeetingCreateScreen (/jobs/new-meeting, R17)",
+      "evidenceRow": "C2-F04",
+      "mappingType": "equivalent",
+      "notes": "Identical form.task-form.job-create-form .form-actions sharing job-create.css 40rem + global <=720px column rule with C2-F04"
+    },
+    {
+      "id": 5,
+      "file": "web/src/GeneralTaskCreate.tsx",
+      "line": 276,
+      "surface": "F05 GeneralTaskCreateScreen (/jobs/new-task, R16)",
+      "evidenceRow": "C2-F04",
+      "mappingType": "equivalent",
+      "notes": "Identical form.task-form.job-create-form .form-actions sharing job-create.css 40rem + global <=720px column rule with C2-F04"
+    },
+    {
+      "id": 6,
+      "file": "web/src/jobs/FollowUpCreatePage.tsx",
+      "line": 681,
+      "surface": "F07 FollowUpCreatePage (/jobs/new-follow-up, R19)",
+      "evidenceRow": "C2-F02",
+      "mappingType": "equivalent",
+      "notes": "Uses form.task-form.follow-up-form .form-actions (no job-create.css 40rem rule); inherits global <=720px column identically to C2-F02 SaleCreate"
+    },
+    {
+      "id": 7,
+      "file": "web/src/ProductForm.tsx",
+      "line": 73,
+      "surface": "F08 ProductForm (/products/new R44 & /products/:id R45)",
+      "evidenceRow": "C2-F08C",
+      "mappingType": "direct",
+      "notes": "40rem rule preserved in styles.css; directly measured at 16/20/24/32px in C2-FS-F08C + C2-F08C"
+    },
+    {
+      "id": 8,
+      "file": "web/src/CustomerList.tsx",
+      "line": 387,
+      "surface": "F09 CustomerCreateForm (/customers/new, R40)",
+      "evidenceRow": "C2-F09",
+      "mappingType": "direct",
+      "notes": "Directly measured across 13 viewports + 11 rem thresholds; pre-existing baseline 44px P3s tracked separately"
+    },
+    {
+      "id": 9,
+      "file": "web/src/UserManagement.tsx",
+      "line": 97,
+      "surface": "F10 UserCreateForm (/users/new, R24)",
+      "evidenceRow": "C2-F10",
+      "mappingType": "direct",
+      "notes": "40rem rule preserved in styles.css; directly measured at 16/20/24/32px in C2-FS-F10 + C2-F10"
+    },
+    {
+      "id": 10,
+      "file": "web/src/StaffProfiles.tsx",
+      "line": 244,
+      "surface": "F12 StaffProfileEditView (/staff/:staffUserId, R27)",
+      "evidenceRow": "C2-F12",
+      "mappingType": "direct",
+      "notes": "Directly measured in C2-F12 delta (13 viewports) + 40rem rem equivalence with C2-F10/C2-FS-F10 + PEOPLE-001 (#643) non-regression"
+    },
+    {
+      "id": 11,
+      "file": "web/src/StaffConfidentialNotes.tsx",
+      "line": 190,
+      "surface": "F34 StaffConfidentialNotesSection (/staff/:staffUserId, R27)",
+      "evidenceRow": "C2-F34",
+      "mappingType": "direct",
+      "notes": "Directly measured in C2-F34 delta (13 viewports) + 40rem rem equivalence with C2-F10/C2-FS-F10"
+    },
+    {
+      "id": 12,
+      "file": "web/src/CustomerDetail.tsx",
+      "line": 183,
+      "surface": "F21 CustomerEditForm (/customers/:id, R41)",
+      "evidenceRow": "C2-F13",
+      "mappingType": "equivalent",
+      "notes": "Not opened directly by C2-F13; uses identical main.customer-detail form.record-form .form-actions & 2-button DOM (Vazgeç + Bilgileri kaydet) as C2-F13"
+    },
+    {
+      "id": 13,
+      "file": "web/src/ContactManagement.tsx",
+      "line": 86,
+      "surface": "F22 ContactCreateForm (/customers/:id, R41)",
+      "evidenceRow": "C2-F22",
+      "mappingType": "direct",
+      "notes": "Directly measured in C2-F22; pre-existing baseline navOverlap P3s tracked in PR #637 for Final D"
+    },
+    {
+      "id": 14,
+      "file": "web/src/ContactManagement.tsx",
+      "line": 120,
+      "surface": "F13 ContactDetailView (/customers/:id/contacts/:id, R42)",
+      "evidenceRow": "C2-F13",
+      "mappingType": "direct",
+      "notes": "Directly measured in C2-F13; pre-existing baseline 44px/navOverlap P3s tracked in PR #637 for Final D"
+    },
+    {
+      "id": 15,
+      "file": "web/src/WeeklyReportCreate.tsx",
+      "line": 400,
+      "surface": "F06 WeeklyReportCreateScreen (inline step, /jobs/new-weekly-report, R18)",
+      "evidenceRow": "C2-F02",
+      "mappingType": "equivalent",
+      "notes": "Shares form.task-form .form-actions global <=720px column rule with C2-F02 SaleCreate"
+    },
+    {
+      "id": 16,
+      "file": "web/src/WeeklyReportCreate.tsx",
+      "line": 578,
+      "surface": "F06 WeeklyReportCreateScreen (submit footer, /jobs/new-weekly-report, R18)",
+      "evidenceRow": "C2-F02",
+      "mappingType": "equivalent",
+      "notes": "Shares form.task-form .form-actions global <=720px column rule with C2-F02 SaleCreate"
+    },
+    {
+      "id": 17,
+      "file": "web/src/jobs/WeeklyReportRemovalAction.tsx",
+      "line": 123,
+      "surface": "F31 WeeklyReportRemovalAction",
+      "evidenceRow": "C2-F31",
+      "mappingType": "direct",
+      "notes": "Directly measured in C2-F31 + S3-B F31-A; 0 regressions"
+    },
+    {
+      "id": 18,
+      "file": "web/src/jobs/WeeklyReportDetail.tsx",
+      "line": 1087,
+      "surface": "F32 WeeklyReportDetail .weekly-editor-actions.form-actions (horizontal special)",
+      "evidenceRow": "C2-F32",
+      "mappingType": "direct",
+      "notes": "Special horizontal editor bar preserved; directly measured in C2-F32 + C2-FS-F32 + S3-B F32-S + CSS contracts"
+    },
+    {
+      "id": 19,
+      "file": "web/src/jobs/CustomerCompletenessAction.tsx",
+      "line": 252,
+      "surface": "F35 CustomerCompletenessAction (contact add)",
+      "evidenceRow": "C2-F35",
+      "mappingType": "direct",
+      "notes": "Directly measured in C2-F35 + S3-B F35-S; flipped column-reverse -> column on <=720px"
+    },
+    {
+      "id": 20,
+      "file": "web/src/jobs/CustomerCompletenessAction.tsx",
+      "line": 264,
+      "surface": "F35 CustomerCompletenessAction (Kapat)",
+      "evidenceRow": "C2-F35-KAPAT",
+      "mappingType": "direct",
+      "notes": "Second single-button group directly measured in C2-F35-KAPAT + S3-B F35-S; flipped column-reverse -> column on <=720px"
+    },
+    {
+      "id": 21,
+      "file": "web/src/CustomerEnrichmentForm.tsx",
+      "line": 21,
+      "surface": "F20 CustomerEnrichmentForm (/customers/:id R41 & F35 completeness)",
+      "evidenceRow": "C2-F13",
+      "mappingType": "equivalent",
+      "notes": "Renders form.record-form > .form-actions sharing .record-form .form-actions CSS with C2-F13 and completeness host with C2-F35 + S3-B F35-S"
+    },
+    {
+      "id": 22,
+      "file": "web/src/calendar/CalendarPage.tsx",
+      "line": 512,
+      "surface": "F36 CalendarPage EventForm",
+      "evidenceRow": "C2-F36",
+      "mappingType": "direct",
+      "notes": "Directly measured in C2-F36 across 13 viewports after removing redundant 720px override"
+    },
+    {
+      "id": 23,
+      "file": "web/src/jobs/MeetingDetails.tsx",
+      "line": 583,
+      "surface": "F41 MeetingDetails (nested inline Yeni ilgili kişi ekle)",
+      "evidenceRow": "C2-F41-CONTACT",
+      "mappingType": "direct",
+      "notes": "Directly measured in C2-F41-CONTACT delta (13 viewports) inside section.meeting-details drawer"
+    },
+    {
+      "id": 24,
+      "file": "web/src/jobs/MeetingDetails.tsx",
+      "line": 605,
+      "surface": "F41 MeetingDetails (.form-actions.meeting-result-actions)",
+      "evidenceRow": "C2-F41",
+      "mappingType": "direct",
+      "notes": "Redundant 720px rule in meeting-details.css removed; directly measured in C2-F41 + C2-FS-F41 + S3-B F41-A/M/S"
+    },
+    {
+      "id": 25,
+      "file": "web/src/jobs/SaleDeliveryAttemptDrawer.tsx",
+      "line": 491,
+      "surface": "F42 SaleDeliveryAttemptDrawer",
+      "evidenceRow": "C2-F42",
+      "mappingType": "direct",
+      "notes": "30rem rule preserved in sale-delivery-attempt.css; directly measured at 16/20/24/32px in C2-FS-F42 + C2-F42 + S3-B F42-A/M"
+    },
+    {
+      "id": 26,
+      "file": "web/src/people/StaffOffboardingWorkflow.tsx",
+      "line": 620,
+      "surface": "F44 StaffOffboardingWorkflow",
+      "evidenceRow": "C2-F44",
+      "mappingType": "direct",
+      "notes": "40rem rule preserved in styles.css; directly measured at 16/20/24/32px in C2-FS-F44 + C2-F44 + S3-B F44-A"
+    }
+  ],
+  "nonFormActionsRegressionRows": [
+    {
+      "row": "C2-F11",
+      "route": "/users/:userId",
+      "surface": "F11 UserDetailView (3 forms, no .form-actions container)",
+      "notes": "Verified for .people-form non-regression after #643 PEOPLE-001 merge (13 viewports)"
+    },
+    {
+      "row": "C2-R07",
+      "route": "/settings/profile",
+      "surface": "R07 SettingsPages .profile-photo-actions (PEOPLE-001 #643)",
+      "notes": "Verified for #643 profile photo actions non-regression (13 viewports + S3-B R07-A/M/S)"
+    }
+  ]
+}

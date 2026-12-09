@@ -44,15 +44,18 @@ describe('button CSS contract', () => {
     expect(css).toMatch(/\.past-start-acknowledgement-form\s+\.review-buttons\s+button[^,{]*[,{][^}]*min-height:\s*var\(--control-height\)/s);
   });
 
-  it('stacks F41 meeting-result and F42 sale-delivery-attempt form actions in DOM order on mobile', () => {
-    expect(meetingDetailsCss).toMatch(/@media\s*\(\s*max-width:\s*720px\s*\)[\s\S]*\.meeting-result-form\s+\.form-actions\s*\{[^}]*flex-direction:\s*column;/s);
-    expect(meetingDetailsCss).not.toMatch(/flex-direction:\s*column-reverse/);
-    expect(saleDeliveryAttemptCss).toMatch(/@media\s*\(\s*max-width:\s*720px\s*\),\s*\(\s*max-width:\s*30rem\s*\)[\s\S]*\.sale-delivery-attempt-form\s+\.form-actions\s*\{[^}]*flex-direction:\s*column;/s);
-    expect(saleDeliveryAttemptCss).not.toMatch(/flex-direction:\s*column-reverse/);
-  });
-
-  it('stacks F31 weekly-report-removal preview actions in DOM order on mobile', () => {
-    expect(css).toMatch(/@media\s*\(\s*max-width:\s*720px\s*\)[\s\S]*\.weekly-report-removal\s+\.form-actions\s*\{\s*flex-direction:\s*column;\s*\}/s);
+  it('uses global 720px column default without column-reverse and preserves rem thresholds', () => {
+    const jobCreateCss = readFileSync(resolve(__dirname, '../src/jobs/job-create.css'), 'utf8');
+    expect(css).toMatch(/@media\s*\(\s*max-width:\s*720px\s*\)[\s\S]*\.form-actions\s*\{\s*align-items:\s*stretch;\s*flex-direction:\s*column;\s*\}/s);
+    expect(css).not.toMatch(/column-reverse/);
+    expect(meetingDetailsCss).not.toMatch(/column-reverse/);
+    expect(meetingDetailsCss).not.toMatch(/@media\s*\(\s*max-width:\s*720px\s*\)/);
+    expect(saleDeliveryAttemptCss).not.toMatch(/column-reverse/);
+    expect(saleDeliveryAttemptCss).not.toMatch(/max-width:\s*720px/);
+    expect(saleDeliveryAttemptCss).toMatch(/@media\s*\(\s*max-width:\s*30rem\s*\)[\s\S]*\.sale-delivery-attempt-form\s+\.form-actions\s*\{[^}]*flex-direction:\s*column;/s);
+    expect(saleDeliveryAttemptCss).toMatch(/\.sale-delivery-attempt-form\s+\.form-actions\s*\{[^}]*margin-top:\s*0;\s*flex-wrap:\s*wrap;/s);
+    expect(jobCreateCss).not.toMatch(/column-reverse/);
+    expect(jobCreateCss).toMatch(/@media\s*\(\s*max-width:\s*40rem\s*\)[\s\S]*\.job-create-form\s+\.form-actions\s*\{\s*flex-direction:\s*column;\s*\}/s);
   });
 
   it('keeps F31 mobile weekly-report-removal controls clear of the fixed bottom nav', () => {

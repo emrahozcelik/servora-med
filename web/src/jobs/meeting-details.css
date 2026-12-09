@@ -91,9 +91,3 @@
   margin: 0 0 0.75rem;
   overflow-wrap: anywhere;
 }
-
-@media (max-width: 720px) {
-  .meeting-result-form .form-actions {
-    flex-direction: column;
-  }
-}
