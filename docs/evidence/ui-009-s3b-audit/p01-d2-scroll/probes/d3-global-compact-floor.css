@@ -1,0 +1,2 @@
+/* D3 probe (evidence only): global compact-button floor at --control-height. */
+.btn-sm, .compact-button, .destructive-button.compact-button { min-height: var(--control-height); }
