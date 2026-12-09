@@ -71,7 +71,7 @@ recorded as role-gated, not as a missing capture.
 | Forward Tab matches enabled DOM order | `75/75` |
 | Reverse Shift+Tab matches | `75/75` |
 | Every reached button `:focus-visible`, clear of nav/top bar, hit-test on all 5 points | `75/75` |
-| Any button under the nav at rest | `0/75` |
+| Any button under the nav at the centered measurement position (`scrollIntoView({block:'center'})`, `capture-final-e.mjs:172-179`) | `0/75` |
 | Buttons under `44` px | `9` cases, all one button: `R40` (`F09`) `Müşteriyi oluştur` `43.59` px at `320/390/720` for ADMIN, MANAGER and STAFF |
 
 | Row | Surface | Roles | Footer (DOM order) | Notes |
@@ -87,8 +87,9 @@ recorded as role-gated, not as a missing capture.
 Disposition:
 
 - `F04`, `F07`, `F09`, `R16-A/M`, `R17-A/M`, `R18-A/S`: move from `NOT_RUN` to
-  **`CAPTURED`**, with no order, keyboard, hit-test or overlap observation in
-  these captures. `F09`'s `43.59` px primary is the known `G2` family; its fix
+  **`CAPTURED`**. Order, forward/reverse Tab, focus-visible, hit-test and nav
+  clearance were measured (`75/75` with §3's whole set) and raised no new
+  finding. `F09`'s `43.59` px primary is the known `G2` family; its fix
   is the D3 decision (`#650`), not a new finding.
 - `F16`: **`CAPTURED`, footer pattern not applicable** (no action group). The
   closeout's `NOT_APPLICABLE` reading for the P-01 footer pattern is confirmed by
@@ -101,9 +102,12 @@ Disposition:
 
 States: populated, empty, loading, error, filter-active (where the screen has a
 filter), at `390x844` and `1440x960`. "Header" means the page header actions
-inside `main`; below `64rem` page create actions live there, at and above
-`64rem` they move to the top bar (`DESIGN.md` §shell create control), so
-the `1440` header is empty by design for those routes.
+inside `main`. Below `64rem` the registered page create actions (`Yeni müşteri`,
+`Yeni ürün`, `Kişisel plan ekle`) live there; at and above `64rem` they move to
+the top bar (`DESIGN.md` §shell create control), so they are absent from the
+`1440` header by design. Other header actions stay at `1440`: `/users` keeps
+`Kullanıcı oluştur` (not a registered page create action) and `/customers`
+keeps `Olası mükerrerler`.
 
 | Row | States captured | Action group per state | Observations |
 | --- | --- | --- | --- |
@@ -113,10 +117,13 @@ the `1440` header is empty by design for those routes.
 | `R37-A/M` `/customers/duplicate-candidates` | all five + next-page | header `İnceleme kayıtları`, `Yenile` (both secondary; `Yenile` disabled while loading); error `Tekrar dene` | see §5 |
 | `R43-A/M/S` `/products` | all five | header `Yeni ürün` (primary, `44` px, A/M at `390` only); error `Tekrar dene`; filter-active `Aramayı temizle` | STAFF has no create action (catalog management role rule) |
 
-In every state of every row: at most one primary per region, secondary actions
-at `47.75` px, no visual/DOM order mismatch, no nav/top-bar overlap at rest, no
-hit-test miss. The only sub-`44` px targets are the page-header compact create
-actions already listed in D3 group C (`R23`, `R36`).
+Across the measured action groups (header, state panels, pagination) in every
+state of every row: at most one primary per region, secondary actions at
+`47.75` px, no visual/DOM order mismatch, no nav/top-bar overlap at the centered
+measurement position, no hit-test miss. Among them the only sub-`44` px targets
+are the page-header compact actions already listed in D3 group C (`R23`, `R36`).
+`R37` row links were recorded by label, tag and class only; their size,
+hit-test and overlap were not measured (§5).
 
 Disposition: the `12` rows move from `PARTIAL` to **`CAPTURED` for all listed
 states**. Whether that is a P-01 `PASS` is a review judgement for the closeout
@@ -144,10 +151,10 @@ from clicking through to page 2.
 
 | Item | Before | After Final E |
 | --- | --- | --- |
-| `F04` / `R15-A/M/S` | `NOT_RUN` | `CAPTURED`, no observation |
-| `F07` / `R19-A/M` | `BLOCKED` (fixture) | `CAPTURED`, no observation; `R19-S` role-gated |
+| `F04` / `R15-A/M/S` | `NOT_RUN` | `CAPTURED`; checks measured, no new finding |
+| `F07` / `R19-A/M` | `BLOCKED` (fixture) | `CAPTURED`; checks measured, no new finding; `R19-S` role-gated |
 | `F09` / `R40-A/M/S` | `NOT_RUN` | `CAPTURED`; `G2` `43.59` px primary (D3) |
-| `R16-A/M`, `R17-A/M`, `R18-A/S` | `NOT_RUN` | `CAPTURED`, no observation |
+| `R16-A/M`, `R17-A/M`, `R18-A/S` | `NOT_RUN` | `CAPTURED`; checks measured, no new finding |
 | `F16` | `NOT_RUN` / `NOT_APPLICABLE` | `CAPTURED`; footer pattern not applicable (measured) |
 | `R02`, `R23`, `R36`, `R37`, `R43` (12 rows) | `PARTIAL` | `CAPTURED` for all states listed in §4 |
 
@@ -156,7 +163,9 @@ owner decides whether and when these cells are applied there.
 
 ## 7. What this document does not claim
 
-- No `PASS`. `CAPTURED` with no observation is not acceptance.
+- No `PASS`. `CAPTURED` with no new finding is not acceptance.
+- Overlap was measured at the centered position, not at the form's initial
+  scroll; the initial-scroll keyboard matrix is in `#650`.
 - No product, harness, fixture or test file changed.
 - No WebKit/Safari, real device or assistive-technology run.
 - `F07` was captured with an empty slot list and a fixed follow-up suggestion
@@ -174,3 +183,18 @@ owner decides whether and when these cells are applied there.
 - Production: the worker fleet ran out of free quota mid-task. The loader was
   started by DeepSeek (WorkBuddy), and the run was finished on the paid
   DeepSeek SG route. The lead reran it independently with identical statuses.
+
+## 9. Independent review — 2026-12-09
+
+Read-only review (DeepSeek SG, run `20261209-215226-deepseek-wb-sg-5c9f`)
+recounted §3 from `measurements.json` and the raw lead probes, checked every
+§3–§5 cell, the seven source references, the `F07` stubs against the client
+parsers, the four manifests and the archive hash. No P1; all counts and cells
+confirmed. Four wording corrections applied in this commit:
+
+| Severity | Finding | Correction |
+| --- | --- | --- |
+| P2 | §4 said the `1440` header is empty for those routes; `/users` and `/customers` keep header actions at `1440` | scoped to registered page create actions |
+| P2 | "`CAPTURED`, no observation" could read as "not measured" though §3 measured `75/75` | "checks measured, no new finding" |
+| P3 | §4 completeness claim covered `R37` row links, which were not size/hit-tested | scoped to measured groups; limit stated |
+| P3 | "at rest" was the centered measurement position | wording corrected; limit added to §7 |
