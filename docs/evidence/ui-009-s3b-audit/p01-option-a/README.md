@@ -66,3 +66,10 @@ before/after, run logs): `web/.ui-evidence/ui-009-p01-option-a-b2e0d37.zip` in
 the main checkout, SHA-256
 `3c24be8824ad62bb550bb0421a06a01c01fb8ee6a77dc1d8d2d0f0c2ed973233` (780 MB;
 gitignored, not a release asset).
+
+Independent read-only review (Hydrogen Medium, run
+`20261209-225429-hydrogen-medium-9a88`): no P1/P2/P3. It confirmed specificity
+and source order against every per-surface block (including the WR-WEEK
+`max-height: 540px` fallback), desktop and drawer scrolling unaffected, the
+guard test's failure without the rule, and every README number against
+`measurements.json`.
