@@ -106,6 +106,16 @@ existing backup/restore chain with no change.
   bits; `VP8L` has signature `2F` and version 0. `ICCP`, `EXIF`, `XMP `,
   `ANIM`, `ANMF` and unknown chunks fail.
 
+**Scope of the check.** This is container and header validation, not image
+decoding: the server proves the declared type, the size limit, the
+256 × 256 dimensions from the headers, the absence of metadata segments and
+chunks, and a well-formed segment/chunk structure. It does not decode the
+entropy-coded JPEG scans or the VP8/VP8L bitstream, so it cannot prove that
+every pixel decodes, and it neither re-encodes nor normalizes the bytes.
+Stored bytes are served only as `image/webp` or `image/jpeg` with `nosniff`
+and `Content-Disposition: inline`, and only to the same organization (D3).
+Full decoding would need a native image library, which D2 excludes.
+
 ICC profiles are metadata under D2 and are rejected in both formats
 (PR #643 review P2-3; JPEG `APP2` was accepted before, WebP `ICCP` was not).
 
@@ -156,11 +166,13 @@ Verified in real Chromium and WebKit against the real server
 The previous `private, max-age=31536000, immutable` header served the cached
 photo with `200` in the first three rows (control origin in the same run).
 
-Residual risk, accepted for this slice: the bytes of a photo that was shown
-may stay in the browser's disk cache until it is evicted; they are no longer
-served without the server's approval. Clearing the HTTP cache at logout
+**Residual risk — accepted by the product owner on 2026-12-09** (PR #643
+re-review): the bytes of a photo that was shown may stay in the browser's
+disk cache until the browser evicts them. They are not shown again without
+the server's approval (the table above). Clearing the HTTP cache at logout
 (`Clear-Site-Data: "cache"`) would also drop the app's own cached assets and
-belongs to the auth logout contract; it is not part of PEOPLE-001.
+belongs to the auth logout contract; it is not part of PEOPLE-001 and stays
+a separate follow-up.
 
 Errors: `AVATAR_INVALID_IMAGE` 400, `UNSUPPORTED_MEDIA_TYPE` 415,
 `PAYLOAD_TOO_LARGE` 413 (Fastify body-parser 413/415 are mapped by a

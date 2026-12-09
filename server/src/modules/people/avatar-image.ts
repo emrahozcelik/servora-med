@@ -5,9 +5,12 @@ import { AppError } from '../../errors/index.js';
  *
  * Contract: docs/features/staff-avatar.md §4 "Image validation" and
  * DECISIONS.md PEOPLE-001. No native image library is allowed (the release
- * must stay linux-compat), so this module only walks the container headers.
- * The browser re-encodes to 256 × 256 WebP/JPEG in slice C, but the server
- * never trusts that: every rule below is enforced here before any write.
+ * must stay linux-compat), so this module validates the container and its
+ * headers only. It never decodes the JPEG scans or the VP8/VP8L bitstream, so
+ * it does not prove that every pixel decodes (see the contract's "Scope of
+ * the check"). The browser re-encodes to 256 × 256 WebP/JPEG in slice C, but
+ * the server never trusts that: every rule below is enforced here before any
+ * write.
  */
 
 export const AVATAR_MAX_BYTES = 204800;
