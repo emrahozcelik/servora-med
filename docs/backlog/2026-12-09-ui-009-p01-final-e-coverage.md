@@ -14,9 +14,9 @@ Base: `main` `56f2896`. Node `v22.23.3`, Playwright `1.55.1`, Chromium
 `140.0.7339.186`. Frozen harness SHA-256 unchanged (audit `64fe28df…`,
 fixtures `0ce91ecd…`). All data synthetic.
 
-Related: [Final D reconciliation](2026-12-09-ui-009-p01-final-d-reconciliation.md)
-(on the `#637` branch, §1.4, §1.5, §4), [D2/D3 review](2026-12-09-ui-009-p01-d2-d3-shared-fix-review.md)
-(`#650`), evidence [`p01-final-e`](../evidence/ui-009-s3b-audit/p01-final-e/).
+Related: [Final D reconciliation](https://github.com/emrahozcelik/servora-med/blob/docs/ui-009-p01-closeout-review/docs/backlog/2026-12-09-ui-009-p01-final-d-reconciliation.md)
+(§1.4, §1.5, §4; on the [#637](https://github.com/emrahozcelik/servora-med/pull/637) branch, not merged), [D2/D3 review](https://github.com/emrahozcelik/servora-med/blob/docs/ui-009-p01-d2-scroll-review/docs/backlog/2026-12-09-ui-009-p01-d2-d3-shared-fix-review.md)
+([#650](https://github.com/emrahozcelik/servora-med/pull/650) branch, not merged). These two links point at PR branches and become relative links once the documents are on `main`; evidence [`p01-final-e`](../evidence/ui-009-s3b-audit/p01-final-e/).
 
 ## 1. Run and reproducibility
 
@@ -38,6 +38,19 @@ Every case: `pageErrors = 0`, `unexpectedRequests = 0`, `docOverflow = 0`.
 The two `NOT_APPLICABLE_FOR_HARNESS` cases are `R02-S filter-active`
 (`390`, `1440`): the personnel filter renders only for non-STAFF users
 (`web/src/calendar/CalendarPage.tsx:860-869`).
+
+### Run provenance (`gitDirty=true`)
+
+Every manifest in this archive records `gitHead` `56f2896` and `gitDirty: true`.
+The harness sets `gitDirty` from `git status --porcelain` over the whole
+repository (`web/scripts/ui-009-s3b-audit.mjs:3966-3970`), not over `web/`. At
+run time the only uncommitted paths were the new, untracked files under
+`docs/` (this loader, `cases.md`, `measurements.json`). Product source
+equivalence:
+
+- this branch changes only `docs/` relative to `56f2896` (`git diff --name-only 56f2896 HEAD` lists no file outside `docs/`);
+- `web/` is identical between `56f2896` and the current `main` `6657b93` (`git diff --name-only 56f2896 6657b93 -- web` is empty);
+- a clean rerun is recorded in §8.1.
 
 ## 2. `F07` fixture contract (supplemental loader only)
 
@@ -147,12 +160,31 @@ B). The only state that adds a primary is next-page, where `Sonraki sayfa` is th
 sole primary on the page. The next-page state comes from a fixture cursor, not
 from clicking through to page 2.
 
+## 5.1 Targeted delta — `F04` enabled submit, `F07` populated slots, `R37` keyboard (owner request 2026-12-09)
+
+Loader [`capture-final-e-delta.mjs`](../evidence/ui-009-s3b-audit/p01-final-e/capture-final-e-delta.mjs)
+(same frozen-harness marker pattern; `capture-final-e.mjs` unchanged), cases in
+[`delta-cases.md`](../evidence/ui-009-s3b-audit/p01-final-e/delta-cases.md), values in
+[`delta-measurements.json`](../evidence/ui-009-s3b-audit/p01-final-e/delta-measurements.json).
+Rows `E-F04,E-F07,E-R37`: **`29 CAPTURED`, `0` NA, `0 BLOCKED`**. The worker ran it
+twice and the lead once more; all three produced the same
+`delta-measurements.json` (SHA-256 `e45968f9…72c93fb9`).
+
+| Gap | Cases | What was measured | Observation |
+| --- | --- | --- | --- |
+| `F04` `/jobs/new-delivery`, primary **enabled** (customer and product chosen through the real UI, no submit) | `E-F04-A/M/S`, 5 viewports each (`15`) | footer order, forward/reverse Tab, `44` px, 5-point hit-test, nav/top overlap, flex direction | enabled primary in all `15`; checks measured, no new finding (min `47.75` px) |
+| `F07` `/jobs/new-follow-up`, `available-slots` returning **3 slots** over 2 days | `E-F07-A/M`, 5 viewports each (`10`) | footer as above plus the `AvailableSlotsNotice` slot controls | `3` slot controls, each `>= 44` px; checks measured, no new finding |
+| `R37` `/customers/duplicate-candidates`, page with one `READY` and one `OVER_BUDGET` candidate plus `nextCursor` | `E-R37-A/M` × `390x844`, `1440x960` (`4`) | every row link, the compare link, `Sonraki sayfa`: size, hit-test, nav/top overlap; Tab traversal from the page heading | `5` row controls (compare only on the `READY` row) and `1` pagination control; all `>= 44` px; Tab order matches DOM, focus visible; checks measured, no new finding |
+
+This closes the §5 limit ("row links were recorded by label only") for the
+measured states. It is still `CAPTURED`, not `PASS`.
+
 ## 6. Updated closeout cells (for the `#637` owner to apply)
 
 | Item | Before | After Final E |
 | --- | --- | --- |
-| `F04` / `R15-A/M/S` | `NOT_RUN` | `CAPTURED`; checks measured, no new finding |
-| `F07` / `R19-A/M` | `BLOCKED` (fixture) | `CAPTURED`; checks measured, no new finding; `R19-S` role-gated |
+| `F04` / `R15-A/M/S` | `NOT_RUN` | `CAPTURED` (disabled and enabled primary, §3, §5.1); checks measured, no new finding |
+| `F07` / `R19-A/M` | `BLOCKED` (fixture) | `CAPTURED` (empty and populated slots, §3, §5.1); checks measured, no new finding; `R19-S` role-gated |
 | `F09` / `R40-A/M/S` | `NOT_RUN` | `CAPTURED`; `G2` `43.59` px primary (D3) |
 | `R16-A/M`, `R17-A/M`, `R18-A/S` | `NOT_RUN` | `CAPTURED`; checks measured, no new finding |
 | `F16` | `NOT_RUN` / `NOT_APPLICABLE` | `CAPTURED`; footer pattern not applicable (measured) |
