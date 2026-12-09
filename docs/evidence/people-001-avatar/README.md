@@ -72,7 +72,7 @@ cd server && npm run build
 cd web && npm run build && node scripts/people-avatar-browser-api-acceptance.mjs
 ```
 
-[Results](browser-api/results.json) — `9a1e60f`, clean tree, **7 / 7 PASS**:
+[Results](browser-api/results.json) — `7cc5f41` (after the Final C merge; first run `9a1e60f`), clean tree, **7 / 7 PASS**:
 
 | Row | Observed |
 | --- | --- |
