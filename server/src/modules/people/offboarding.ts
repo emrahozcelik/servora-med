@@ -491,6 +491,34 @@ export class PostgresStaffOffboardingService {
       );
       if ((inactive.rowCount ?? 0) !== 1) throw new AppError('VERSION_CONFLICT', 409, 'Staff başka bir işlem tarafından güncellendi.');
 
+      const deletedAvatar = await client.query<{
+        sha256: string; content_type: string; byte_size: number;
+      }>(
+        `DELETE FROM user_avatars
+          WHERE organization_id = $1 AND user_id = $2
+          RETURNING sha256, content_type, byte_size`,
+        [actor.organizationId, targetUserId],
+      );
+      const removedAvatar = deletedAvatar.rows[0];
+      if (removedAvatar) {
+        await client.query(
+          `INSERT INTO audit_events
+            (organization_id, actor_user_id, subject_type, subject_id, event_type, old_value, new_value, metadata)
+           VALUES ($1, $2, 'USER', $3, 'USER_AVATAR_REMOVED', $4::jsonb, NULL, $5::jsonb)`,
+          [
+            actor.organizationId,
+            actor.id,
+            targetUserId,
+            JSON.stringify({
+              sha256: removedAvatar.sha256,
+              contentType: removedAvatar.content_type,
+              byteSize: removedAvatar.byte_size,
+            }),
+            JSON.stringify({ reason: 'OFFBOARDING' }),
+          ],
+        );
+      }
+
       await client.query(
         `INSERT INTO audit_events
           (organization_id, actor_user_id, subject_type, subject_id, event_type, old_value, new_value, metadata)

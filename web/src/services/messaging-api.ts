@@ -22,6 +22,7 @@ export type ConversationParticipantSummary = {
   userId: string;
   name: string;
   isActive: boolean;
+  avatarVersion: string | null;
 };
 
 export type Recipient = {
@@ -76,6 +77,7 @@ function parseConversation(value: unknown): Conversation {
             userId: string(p.userId, 'userId'),
             name: string(p.name, 'name'),
             isActive: p.isActive === true,
+            avatarVersion: p.avatarVersion === undefined ? null : nullableString(p.avatarVersion, 'avatarVersion'),
           };
         })
       : [],

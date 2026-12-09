@@ -38,7 +38,7 @@ Object.defineProperty(window, 'matchMedia', {
 const user: CurrentUser = {
   id: 'staff-1', organizationId: 'org-1', name: 'Ayşe Yılmaz',
   email: 'ayse@example.com', role: 'STAFF', mustChangePassword: false,
-  isActive: true, version: 1,
+  isActive: true, version: 1, avatarVersion: null,
   capabilities: { overviewDashboard: false, calendar: false, messaging: false },
   support: { displayLabel: 'Destek', email: null, helpUrl: null },
 };
@@ -180,7 +180,9 @@ describe('settings pages', () => {
     const html = await render(<ProfileSettingsPage user={user} />);
     expect(html).toContain('Ayşe Yılmaz');
     expect(html).toContain('ayse@example.com');
-    expect(html).not.toContain('<input');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const inputs = Array.from(doc.querySelectorAll('input'));
+    expect(inputs.every((input) => input.getAttribute('type') === 'file')).toBe(true);
   });
 
   it('renders UserAvatar in profile page', async () => {
@@ -234,7 +236,7 @@ describe('settings pages', () => {
 
   it('renders admin-managed profile hint', async () => {
     const html = await render(<ProfileSettingsPage user={user} />);
-    expect(html).toContain('Profil bilgileriniz kuruluş yöneticiniz tarafından yönetilmektedir');
+    expect(html).toContain('Ad, e-posta ve rol bilgileriniz kuruluş yöneticiniz tarafından yönetilir. Profil fotoğrafınızı kendiniz değiştirebilirsiniz.');
   });
 
   it('shows the unsupported application state without install actions', async () => {

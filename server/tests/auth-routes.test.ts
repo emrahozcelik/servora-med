@@ -91,6 +91,9 @@ describe('auth HTTP routes', () => {
       support: baseConfig.support,
     }) });
     expect(response.body).not.toContain('passwordHash');
+    // PEOPLE-001 slice C: login carries the same photo version as `/me`
+    // (null when the repository has no photo), so the shell shows it at once.
+    expect(response.json().user).toHaveProperty('avatarVersion', null);
     expect(response.headers['set-cookie']).toMatch(/servora_session=.*HttpOnly.*SameSite=Lax/i);
   });
 
@@ -125,6 +128,8 @@ describe('auth HTTP routes', () => {
     const me = await app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie } });
     expect(me.statusCode).toBe(200);
     expect(me.json().user.capabilities).toEqual(login.json().user.capabilities);
+    // A repository without avatar storage reports "no photo", not a missing key.
+    expect(me.json().user.avatarVersion).toBeNull();
     const logout = await app.inject({ method: 'POST', url: '/api/auth/logout',
       headers: { cookie, origin: baseConfig.corsOrigin } });
     expect(logout.statusCode).toBe(204);

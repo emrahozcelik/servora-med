@@ -3600,6 +3600,28 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   gap: 0.25rem;
   min-width: 0;
 }
+/* P-01 R22.1: delivery item actual-time form spans full item width so
+   the datetime control and "Şimdi" helper share one row when space allows
+   and wrap cleanly without horizontal overflow on narrow/200% screens. */
+.delivery-actual-time-form {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.delivery-actual-time-form .field-group {
+  margin-top: 0.65rem;
+}
+.delivery-actual-time-form .meeting-actual-at-row .wheel-field-trigger {
+  flex: 1 1 12rem;
+  width: auto;
+  max-width: 100%;
+}
+.delivery-actual-time-form .meeting-actual-at-row .secondary-button {
+  min-height: var(--control-height);
+  max-width: 100%;
+}
+.delivery-actual-time-form .review-buttons {
+  justify-content: flex-start;
+}
 .detail-action {
   display: flex;
   flex-direction: column;
@@ -4110,7 +4132,8 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .change-request-guidance .review-buttons button,
 .change-request-form .review-buttons button,
 .assignment-transfer-form .review-buttons button,
-.change-request-closures .review-buttons button {
+.change-request-closures .review-buttons button,
+.past-start-acknowledgement-form .review-buttons button {
   min-height: var(--control-height);
 }
 .change-request-form,
@@ -4734,6 +4757,9 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .delivery-lines > ul > li { grid-template-columns: 1fr; gap: 0.9rem; }
   .delivery-bulk-action { width: 100%; min-height: var(--control-height); }
   .delivery-line-item { grid-template-columns: 1fr; gap: 0.9rem; }
+  .delivery-actual-time-form .meeting-actual-at-row .secondary-button {
+    min-width: var(--control-height);
+  }
   .delivery-lines dl { grid-template-columns: 1fr 1fr; }
   .delivery-line-facts { grid-template-columns: 1fr 1fr; }
   .delivery-lines dl div:last-child { grid-column: 1 / -1; }
@@ -4839,6 +4865,14 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .record-form .form-actions { flex-direction: column; }
   /* T4B: inline contact-create form actions also use column for correct visual order. */
   .inline-record-form .form-actions { flex-direction: column; }
+  /* P-01 F31: weekly report removal preview actions stack in DOM order (Cancel before Continue). */
+  .weekly-report-removal .form-actions { flex-direction: column; }
+  /* P-01 F36: calendar EventForm actions stack in DOM order (Cancel, optional retry, Save). */
+  .calendar-form .form-actions { flex-direction: column; }
+  /* P-01 Final B: F08, F10 and F44 stack actions in DOM order across the full <=720px mobile band. */
+  .product-form .form-actions,
+  .people-form .form-actions,
+  .offboarding-form .form-actions { flex-direction: column; }
   .form-actions button { width: 100%; }
   .customer-detail { margin-top: 1rem; }
   .record-facts, .job-summary-grid { grid-template-columns: 1fr; }
@@ -5352,6 +5386,26 @@ a + .follow-up-badge { margin-left: 0.5rem; }
 }
 .profile-header strong { font-size: 1.125rem; }
 .profile-header .text-muted { display: block; color: var(--muted); font-size: 0.875rem; }
+.profile-photo-region {
+  display: grid;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--rule);
+}
+.profile-photo-notice {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  max-width: 65ch;
+}
+.profile-photo-preview-block { display: grid; gap: 0.75rem; }
+.profile-photo-preview { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.profile-photo-actions { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.profile-photo-status { color: var(--muted); font-size: 0.875rem; }
+.user-avatar-row { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.user-avatar-row .text-muted { margin: 0; color: var(--muted); font-size: 0.875rem; }
 .profile-details { display: grid; gap: 0; margin: 0; }
 .profile-details > div {
   display: grid;
@@ -7120,6 +7174,61 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
   /* A compact button in a stacked mobile form footer keeps the 44px target
      (UI-003 OVR-5b review); desktop compact sizing is unchanged. */
   .review-buttons .compact-button { min-height: var(--control-height); }
+}
+
+/* P-01 F31: keep mobile weekly-report removal controls clear of the fixed
+   .mobile-bottom-nav and sticky .mobile-top-bar during Tab/Shift+Tab focus
+   scrolling (including 200% text resize where .mobile-bottom-nav wraps). */
+html:has(.authenticated-shell--mobile .weekly-report-removal) {
+  scroll-padding-top: calc(4.5rem + env(safe-area-inset-top, 0px));
+  scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+}
+.authenticated-shell--mobile .weekly-report-removal :is(textarea, button, a),
+.authenticated-shell--mobile .weekly-report-removal .form-actions {
+  scroll-margin-top: calc(4.5rem + env(safe-area-inset-top, 0px));
+  scroll-margin-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* P-01 R22.1: keep mobile delivery actual-time controls clear of the fixed
+   .mobile-bottom-nav and sticky .mobile-top-bar during Tab/Shift+Tab focus
+   scrolling (including 200% text resize where .mobile-bottom-nav wraps). */
+html:has(.authenticated-shell--mobile .delivery-actual-time-form) {
+  scroll-padding-top: calc(4.5rem + env(safe-area-inset-top, 0px));
+  scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+}
+.authenticated-shell--mobile .delivery-actual-time-form :is(input, button, a),
+.authenticated-shell--mobile .delivery-actual-time-form .meeting-actual-at-row,
+.authenticated-shell--mobile .delivery-actual-time-form .review-buttons {
+  scroll-margin-top: calc(4.5rem + env(safe-area-inset-top, 0px));
+  scroll-margin-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* P-01 Final B: keep F08/F10 compact submit actions at >= 44px target height and
+   keep product/people form controls clear of sticky/fixed navigation during
+   Tab/Shift+Tab focus scrolling (including 200% text resize). */
+.product-form .form-actions .compact-button,
+.people-form .form-actions .compact-button {
+  min-height: var(--control-height);
+}
+html:has(.authenticated-shell .product-form),
+html:has(.authenticated-shell .people-form) {
+  scroll-padding-top: calc(4.5rem + env(safe-area-inset-top, 0px));
+}
+.authenticated-shell .product-form :is(input, select, textarea, button, a),
+.authenticated-shell .product-form .form-actions,
+.authenticated-shell .people-form :is(input, select, textarea, button, a),
+.authenticated-shell .people-form .form-actions {
+  scroll-margin-top: calc(4.5rem + env(safe-area-inset-top, 0px));
+}
+html:has(.authenticated-shell--mobile .product-form),
+html:has(.authenticated-shell--mobile .people-form) {
+  scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+}
+.authenticated-shell--mobile .product-form :is(input, select, textarea, button, a),
+.authenticated-shell--mobile .product-form .form-actions,
+.authenticated-shell--mobile .people-form :is(input, select, textarea, button, a),
+.authenticated-shell--mobile .people-form .form-actions {
+  scroll-margin-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
 }
 
 @media (max-width: 63.9375rem) {

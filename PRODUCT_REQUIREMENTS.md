@@ -422,7 +422,7 @@ rewriting historical delivery snapshots.
 - Accounting, invoices, payments, and e-invoice integration
 - Revenue, margin, discount, and commission tracking
 - Full quote, order, invoice, and collection chain
-- Attachments and file upload in the pilot core
+- Attachments and file upload in the pilot core (narrow exception: one profile photo per user, `DECISIONS.md` PEOPLE-001)
 - SMS, WhatsApp, and notification system
 - Native multi-tenant SaaS administration
 - User-defined tables, custom fields, form builder, and workflow designer

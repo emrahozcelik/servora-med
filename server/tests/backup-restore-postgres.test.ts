@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFil
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
@@ -130,6 +130,14 @@ describe.skipIf(!databaseUrl)('PostgreSQL backup and restore acceptance', () => 
           [org.id, `${randomUUID()}@test.local`],
         )).rows[0]!;
 
+        const avatarBytes = Buffer.from('backup-restore-avatar-fixture-bytes');
+        const avatarSha256 = createHash('sha256').update(avatarBytes).digest('hex');
+        await sourcePool.query(
+          `INSERT INTO user_avatars (organization_id, user_id, content_type, image, byte_size, sha256)
+           VALUES ($1, $2, 'image/webp', $3, $4, $5)`,
+          [org.id, fixtureUser.id, avatarBytes, avatarBytes.length, avatarSha256],
+        );
+
         // SALE-003.1A (078): the dump/restore must carry the four
         // delivery_evidence columns. Direct SQL is deliberate: the verification
         // job, not a live command, writes these values. The fixture stays valid
@@ -225,7 +233,7 @@ describe.skipIf(!databaseUrl)('PostgreSQL backup and restore acceptance', () => 
           const versions = await targetPool.query<{ version: string }>(
             'SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1',
           );
-          expect(versions.rows[0]?.version).toBe('080_demo_data_retirement');
+          expect(versions.rows[0]?.version).toBe('081_user_avatars');
           const users = await targetPool.query<{ count: string }>(
             'SELECT COUNT(*)::text AS count FROM users',
           );
@@ -255,6 +263,22 @@ describe.skipIf(!databaseUrl)('PostgreSQL backup and restore acceptance', () => 
             delivery_evidence_occurred_at: new Date('2026-01-05T08:00:00.000Z'),
             delivery_evidence_recorded_at: new Date('2026-01-06T08:00:00.000Z'),
           });
+
+          const restoredAvatar = (await targetPool.query<{
+            sha256: string;
+            byte_size: number;
+            content_type: string;
+            image: Buffer;
+          }>(
+            `SELECT sha256, byte_size, content_type, image
+               FROM user_avatars
+              WHERE organization_id = $1 AND user_id = $2`,
+            [org.id, fixtureUser.id],
+          )).rows[0]!;
+          expect(restoredAvatar.sha256).toBe(avatarSha256);
+          expect(restoredAvatar.byte_size).toBe(avatarBytes.length);
+          expect(restoredAvatar.content_type).toBe('image/webp');
+          expect(Buffer.compare(restoredAvatar.image, avatarBytes)).toBe(0);
         } finally {
           await targetPool.end();
         }

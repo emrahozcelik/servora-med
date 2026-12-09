@@ -215,6 +215,8 @@ type AppRouterProps = {
   onSessionEnded: () => void;
   /** Module endpoint answered 404 (module switched off): ask the shell to revalidate the identity once. */
   onModuleUnavailable?: () => void;
+  /** Profile photo or other identity attribute changed: ask the shell to re-read /api/auth/me. */
+  onIdentityChanged?: () => void;
 };
 
 function ForbiddenView() {
@@ -394,7 +396,7 @@ export function FollowUpCreateRoute({ user, navigate }: {
     onCreated={(jobCardId) => navigate(paths.job(jobCardId))} />;
 }
 
-export function AppRouter({ user, notice, onDeliveryCreated, onSessionEnded, onModuleUnavailable }: AppRouterProps) {
+export function AppRouter({ user, notice, onDeliveryCreated, onSessionEnded, onModuleUnavailable, onIdentityChanged }: AppRouterProps) {
   const navigate = useNavigate();
   const overviewAllowed = canAccessRoute('overview', user);
   const calendarAllowed = canAccessRoute('calendar', user);
@@ -414,7 +416,7 @@ export function AppRouter({ user, notice, onDeliveryCreated, onSessionEnded, onM
         <Route path={paths.docs} element={<DocumentationPage user={user} />} />
         <Route path={paths.help} element={<HelpCenterPage user={user} />} />
         <Route path={paths.settings} element={<SettingsLandingPage user={user} />} />
-        <Route path={paths.settingsProfile} element={<ProfileSettingsPage user={user} />} />
+        <Route path={paths.settingsProfile} element={<ProfileSettingsPage user={user} onIdentityChanged={onIdentityChanged} />} />
         <Route path={paths.settingsSecurity} element={<SecuritySettingsPage onSessionEnded={onSessionEnded} />} />
         <Route path={paths.settingsNotifications} element={<NotificationSettingsPage />} />
         <Route path={paths.settingsApplication} element={<ApplicationSettingsPage />} />

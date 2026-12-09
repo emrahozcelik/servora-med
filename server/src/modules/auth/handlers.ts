@@ -40,11 +40,24 @@ export function createAuthHandlers(
         requireString(body?.password, 'password'),
       );
       reply.setCookie(SESSION_COOKIE_NAME, result.rawToken, cookieOptions);
-      return { user: authenticatedUser(result.user, await runtimeCapabilities(request), support) };
+      return {
+        user: {
+          ...authenticatedUser(result.user, await runtimeCapabilities(request), support),
+          // PEOPLE-001 slice C: same photo version as `/me`, so the shell shows it right after login.
+          avatarVersion: await authService.getAvatarVersion(result.user),
+        },
+      };
     },
-    me: async (request: FastifyRequest) => ({
-      user: authenticatedUser(request.currentUser!, await runtimeCapabilities(request), support),
-    }),
+    me: async (request: FastifyRequest) => {
+      const user = request.currentUser!;
+      return {
+        user: {
+          ...authenticatedUser(user, await runtimeCapabilities(request), support),
+          // PEOPLE-001 slice C: one avatar lookup, only on the `me` path.
+          avatarVersion: await authService.getAvatarVersion(user),
+        },
+      };
+    },
     logout: async (request: FastifyRequest, reply: FastifyReply) => {
       const token = request.cookies[SESSION_COOKIE_NAME];
       if (token) await authService.logout(token);

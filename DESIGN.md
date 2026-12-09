@@ -799,7 +799,7 @@ All message/notification APIs are obtained through `useAppFeedback`. Auto-closin
 
 ### Avatar and Badge
 
-Use an owned Avatar with initials fallback. Image upload remains gated by storage and image-security requirements. Badge may communicate unread count, verified/active state, or another real status. Presence dots and "online" claims are prohibited unless the product has an authoritative presence model.
+Use an owned Avatar with initials fallback. Image upload is limited to one profile photo per user under the storage and image-security requirements of `DECISIONS.md` PEOPLE-001 and [its contract](docs/features/staff-avatar.md). Badge may communicate unread count, verified/active state, or another real status. Presence dots and "online" claims are prohibited unless the product has an authoritative presence model.
 
 ### Segmented controls
 

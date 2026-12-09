@@ -1,0 +1,17 @@
+# F10/F11B/F44B on the merged head vs Final B after (measurements.json)
+cases 107 {'CAPTURED': 107}
+compared 107 cases with differences 0 not in Final B reference 0 []
+
+# R27/F34 vs Final B after (77a730b, local)
+before 66 after 118 common 66
+cases with differences: 0
+
+# R07/R25 vs this branch before the merge (local)
+before 28 after 118 common 28
+cases with differences: 0
+
+# PA1-PA4 vs this branch before the merge (local)
+before 40 after 48 common 40
+cases with differences: 0
+before 8 after 48 common 8
+cases with differences: 0

@@ -50,7 +50,7 @@ R3-A may inventory historical #540 evidence shapes, propose logical schema/ledge
 - **Separate operator CAS and F5.** Use a distinct operator group for the audited transition and verify each operator login's memberships. Deny direct maintenance DML to operator and runtime and deny runtime CAS execution. Bind post-CAS catalog attestation to the audit receipt. Trusted owners and migrators retain DDL authority. Custody, auditing and separate migration identity must cover that residual; table triggers cannot constrain the trusted owner.
 - **R4 and mixed-version drain.** Preserve exact old/new release identity. Account for every ingress route, old process and in-flight HTTP/DB operation before advancing. Pin the physical target and deployment invocation. Before rollback, verify the old runtime can operate with the actual ledger and ACL after failure. Keep ambiguous outcomes fenced.
 
-### Proposed platform release order
+### Platform preparation and release order
 
 **Rollout and merges are HOLD pending separate approval.** The historical
 [`b61510f2` build](https://github.com/emrahozcelik/servora-med/blob/b61510f2c3da2a14571282a69c0fb0a112225d87/server/scripts/copy-migrations.mjs)
@@ -64,12 +64,17 @@ Preparation artifacts now omit the marker, including in a reused build directory
    separate prerequisite for an eventual 080 production rollout.
 2. **Accept and merge preparation separately.** #596 carries the reviewed
    V1/078, V2/079 and V3/080 [role and object contracts](../platform-db-access.md#accounts-and-release-contract).
-   The exact preparation head must pass mandatory PostgreSQL acceptance, including
-   unmarked legacy and marked restore fixtures, the 079 → 080 zero-demo gate,
-   old-release rejection on 080 and positive normal, R4 and hotfix rehearsals.
-   The historical helper and controller pins remain in place. Draft removal
-   and merge require separate approval. Verify resulting-main CI and its release
-   package after any approved merge.
+   Require independent PR review, exact-head CI and PostgreSQL acceptance,
+   compatibility with the current main catalog, and evidence that merge and
+   release packaging cannot trigger or authorize deployment or activation.
+   Draft removal and merge require separate approval. Verify the official
+   resulting-main CI and release package after merge. The
+   [PR-only lab design](br5-isolated-acceptance-design.md) is historical.
+   Keep the historical helper and controller pins in place. Complete the
+   protected deploy, hotfix, backup/restore, pre-migration abort,
+   forward-recovery, authorized rollback, reboot and reseal rehearsal on the
+   integrated official release in isolation after ENG acceptance. Production
+   deployment and activation require a separate decision.
 3. **Accept activation as its own release and change.** Bind the immutable activation marker and release manifest to the artifact digest, protected host profile, physical cluster and database identity, exact ledger, reviewed ACL and durable activation state. Keep that state outside application control. Treat a partial or unknown transition as fenced and require an authorized, identity-bound resume. Enforce the fence at both host admission and database access. Remove obsolete login access and select only accepted release identities so an old binary cannot bypass the fence. An absent marker or environment flag cannot clear the active or pending state. Prove refusal by the pinned legacy helper for a marked release, refusal by an unmarked release or missing activation evidence on an active database, and safe denial during interrupted and incompatible rollback. Reopen traffic only after exact independent host and restore acceptance and explicit operator approval. Marked BR7 READY retains its fence and requires a separate cutover decision.
 
 ### Provisioning acceptance before preparation merge
@@ -83,3 +88,11 @@ provisioning, and negative plaintext log evidence with statement and error
 logging enabled. Treat verifiers as sensitive and omit them from evidence.
 
 **Approval boundary.** This section proposes the order and acceptance criteria. Platform activation, real host installation, R4 cutover, BR5-R2 implementation, ENG-A2.1 SQL and history writer, ENG-A2.2, ENG-B.1 and Production remain HOLD. ENG-A2.1 requires its own authorization after exact-main evidence. Choose any future ENG migration number from that accepted catalog.
+
+### Relations added after Platform V1 (078)
+
+Platform V1's verifier lists its relations explicitly, so a table added by a later migration is outside its runtime/migrator ACL inventory until it is listed. Each row below is a follow-up requirement for the #596 platform owner and the BR5-R2/BR7 role contracts. It does not authorize grants, a migration or a host change.
+
+| Migration | Relation | Runtime needs | Follow-up requirement | Current evidence |
+| --- | --- | --- | --- | --- |
+| `081_user_avatars` (PEOPLE-001, [#643](https://github.com/emrahozcelik/servora-med/pull/643)) | `user_avatars` (`BYTEA` ≤ 204 800 bytes, `FOREIGN KEY (organization_id, user_id) → users ON DELETE CASCADE`); widened `audit_events_event_type_check` (`USER_AVATAR_SET`, `USER_AVATAR_REMOVED`) | `SELECT`, `INSERT`, `UPDATE` (upsert `ON CONFLICT DO UPDATE`), `DELETE` (removal and offboarding); `INSERT` on `audit_events` | Add `user_avatars` to the runtime and migrator inventories with owner = migrator/schema owner and no runtime DDL or `TRUNCATE`. Verify under the split roles: the photo upsert and delete, the offboarding delete in its transaction, the cascade when a user row is permanently deleted, and the avatar audit inserts. After an exact-release BR7 restore (`--no-owner --no-acl`), re-attest the effective ACL on `user_avatars` before `READY_FOR_CUTOVER`. | Today migrate and runtime share one unprivileged identity (`ops/scripts/deploy-production-host.sh`), so the table owner is the runtime role. The #643 independent review applied all 81 migrations, the avatar DML and the audit writes with a non-superuser role. Backup/restore round-trips `user_avatars` byte for byte (`server/tests/backup-restore-postgres.test.ts`). No split-role test exists yet. |

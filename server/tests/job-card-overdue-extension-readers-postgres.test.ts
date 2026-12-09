@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 import { Pool } from 'pg';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { PostgresMigrationStore } from '../src/db/index.js';
 import { loadMigrationCatalog } from '../src/db/migration-catalog.js';
@@ -42,25 +42,41 @@ const EVIDENCE_AT = new Date('2026-08-03T06:00:00.000Z');
 const BREACHED_AT = new Date('2026-08-03T07:30:00.000Z');
 const ENDED_AT = new Date('2026-08-03T08:30:00.000Z');
 
-async function withSchema(run: (pool: Pool, schema: string) => Promise<void>): Promise<void> {
+function createSchemaFixture() {
   const adminPool = new Pool({ connectionString: databaseUrl });
   const schema = `ovr5a_${randomUUID().replaceAll('-', '')}`;
-  let pool: Pool | null = null;
+  const pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema},public` });
+  return {
+    pool,
+    schema,
+    async prepare() {
+      await adminPool.query(`CREATE SCHEMA ${schema}`);
+      await runMigrations({
+        migrationsDirectory: MIGRATIONS_DIRECTORY,
+        store: new PostgresMigrationStore(pool),
+      });
+    },
+    async close() {
+      try {
+        await pool.end();
+      } finally {
+        try {
+          await adminPool.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+        } finally {
+          await adminPool.end();
+        }
+      }
+    },
+  };
+}
+
+async function withSchema(run: (pool: Pool, schema: string) => Promise<void>): Promise<void> {
+  const fixture = createSchemaFixture();
   try {
-    await adminPool.query(`CREATE SCHEMA ${schema}`);
-    pool = new Pool({
-      connectionString: databaseUrl,
-      options: `-c search_path=${schema},public`,
-    });
-    await runMigrations({
-      migrationsDirectory: MIGRATIONS_DIRECTORY,
-      store: new PostgresMigrationStore(pool),
-    });
-    await run(pool, schema);
+    await fixture.prepare();
+    await run(fixture.pool, fixture.schema);
   } finally {
-    await pool?.end();
-    await adminPool.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
-    await adminPool.end();
+    await fixture.close();
   }
 }
 
@@ -352,12 +368,12 @@ describe.skipIf(!databaseUrl)('OVR-5a readers (PostgreSQL)', () => {
   it('M1: migration 067 is the schema head and keeps the ending and correction columns', async () => {
     await withSchema(async (pool) => {
       const catalog = await loadMigrationCatalog(MIGRATIONS_DIRECTORY);
-      expect(catalog.head?.version).toBe('080_demo_data_retirement');
+      expect(catalog.head?.version).toBe('081_user_avatars');
       const applied = await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version',
       );
       expect(applied.rows.at(-1)?.version)
-        .toBe('080_demo_data_retirement');
+        .toBe('081_user_avatars');
 
       const columns = await pool.query<{
         table_name: string; column_name: string; data_type: string; is_nullable: string;
@@ -601,8 +617,21 @@ describe.skipIf(!databaseUrl)('OVR-5a readers (PostgreSQL)', () => {
     });
   });
 
-  it('M1: delivery identity is per incident and kind after migration 067', async () => {
-    await withSchema(async (pool) => {
+  describe('M1 delivery identity fixture', () => {
+    let fixture: ReturnType<typeof createSchemaFixture>;
+
+    // Shard workers serialize full setup on the shared migration advisory lock.
+    // Keep setup in its bounded hook and leave the behavior assertion timeout intact.
+    beforeAll(async () => {
+      fixture = createSchemaFixture();
+      await fixture.prepare();
+    });
+    afterAll(async () => {
+      await fixture?.close();
+    });
+
+    it('M1: delivery identity is per incident and kind after migration 067', async () => {
+      const { pool } = fixture;
       const organizationId = await insertOrg(pool, 'OVR5a M1 delivery');
       const staffId = await insertUser(pool, organizationId, 'STAFF', 'Ayşe');
       const jobId = await seedIncidentFixture(pool, organizationId, staffId);

@@ -32,6 +32,14 @@ export interface AuthRepository {
     expectedPasswordHash: string,
     replacementPasswordHash: string,
   ): Promise<'updated' | 'conflict'>;
+  /**
+   * PEOPLE-001 slice C: the sha256 of the user's profile photo, or null when
+   * the user has none. Optional so auth-only doubles need not carry avatar
+   * storage; an absent implementation means "no photo". The Postgres
+   * implementation is one primary-key lookup and is used only by
+   * `GET /api/auth/me` — never by the per-request session authentication path.
+   */
+  findUserAvatarVersion?(organizationId: string, userId: string): Promise<string | null>;
 }
 
 type UserRow = {
@@ -101,6 +109,16 @@ export class PostgresAuthRepository implements AuthRepository {
       [id],
     );
     return result.rows[0] ? mapUser(result.rows[0]) : null;
+  }
+
+  async findUserAvatarVersion(organizationId: string, userId: string) {
+    // One primary-key lookup on `user_avatars`, scoped to the organization.
+    // Used only by the `/api/auth/me` payload; the session path stays as-is.
+    const result = await this.pool.query<{ sha256: string }>(
+      `SELECT sha256 FROM user_avatars WHERE organization_id = $1 AND user_id = $2`,
+      [organizationId, userId],
+    );
+    return result.rows[0]?.sha256 ?? null;
   }
 
   async createSessionIfCredentialCurrent(

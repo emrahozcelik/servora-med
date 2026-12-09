@@ -22,6 +22,7 @@ const migrationsDirectory = fileURLToPath(new URL('../src/db/migrations', import
 const MIGRATION_078 = '078_sale_delivery_attempt_foundation';
 const MIGRATION_079 = '079_sale_delivery_attempts_writer';
 const MIGRATION_080 = '080_demo_data_retirement';
+const MIGRATION_081 = '081_user_avatars';
 const EVIDENCE_COLUMNS = [
   'delivery_predecessor_id',
   'delivery_evidence',
@@ -160,15 +161,15 @@ async function readCheckValues(pool: Pool, constraintName: string): Promise<stri
 describe.skipIf(!databaseUrl)('SALE-003.1A migration 078', () => {
   it('installs under the exact catalog head with nullable marker columns and the delivery indexes', async () => {
     const catalog = await loadMigrationCatalog(migrationsDirectory);
-    expect(catalog.count).toBe(80);
-    expect(catalog.head?.version).toBe(MIGRATION_080);
+    expect(catalog.count).toBe(81);
+    expect(catalog.head?.version).toBe(MIGRATION_081);
 
     await withSchema(async (pool) => {
       const history = (await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version',
       )).rows.map((row) => row.version);
-      expect(history).toHaveLength(80);
-      expect(history.at(-1)).toBe(MIGRATION_080);
+      expect(history).toHaveLength(81);
+      expect(history.at(-1)).toBe(MIGRATION_081);
       expect(await runMigrations({
         migrationsDirectory, store: new PostgresMigrationStore(pool),
       })).toEqual({ appliedVersions: [] });
@@ -481,7 +482,7 @@ describe.skipIf(!databaseUrl)('SALE-003.1A migration 078', () => {
         const upgrade = await runMigrations({
           migrationsDirectory, store: new PostgresMigrationStore(pool),
         });
-        expect(upgrade).toEqual({ appliedVersions: [MIGRATION_078, MIGRATION_079, MIGRATION_080] });
+        expect(upgrade).toEqual({ appliedVersions: [MIGRATION_078, MIGRATION_079, MIGRATION_080, MIGRATION_081] });
 
         const rowsAfter = (await pool.query<{ row: Record<string, unknown> }>(
           `SELECT (to_jsonb(j) - 'delivery_predecessor_id' - 'delivery_evidence'

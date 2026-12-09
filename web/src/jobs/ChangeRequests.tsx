@@ -218,7 +218,7 @@ export function StaffChangeRequestAction({ job, disabled = false, openRequestSig
           </p>
           {formError && <p className="field-error" id="change-request-form-error" role="alert">{formError}</p>}
           {mutationError && <p className="field-error" role="alert">{mutationError}</p>}
-          <div className="review-buttons">
+          <div className="review-buttons review-buttons--dom-order">
             <button className="secondary-button" type="button" disabled={pending} onClick={closeDialog}>
               Vazgeç
             </button>

@@ -129,4 +129,36 @@ describe('mobile spacing styles (owner audit 2026-11-25)', () => {
     expect(tiny).toBeDefined();
     expect(tiny).toMatch(/\.report-filters-wide--customer\s*\{[^}]*grid-template-columns:\s*1fr/s);
   });
+
+  it('stacks F36 calendar EventForm actions in DOM order on mobile without altering global form-actions', () => {
+    const mobile = blockContaining('@media (max-width: 720px)', '.calendar-form .form-actions');
+    expect(mobile).toMatch(/\.form-actions\s*\{[^}]*flex-direction:\s*column-reverse;/s);
+    expect(mobile).toMatch(/\.calendar-form \.form-actions\s*\{\s*flex-direction:\s*column;\s*\}/s);
+  });
+
+  it('stacks F08, F10 and F44 actions in DOM order across <=720px and keeps compact targets >=44px', () => {
+    const mobile = blockContaining('@media (max-width: 720px)', '.product-form .form-actions');
+    expect(mobile).toMatch(/\.form-actions\s*\{[^}]*flex-direction:\s*column-reverse;/s);
+    expect(mobile).toMatch(/\.product-form \.form-actions,\s*\.people-form \.form-actions,\s*\.offboarding-form \.form-actions\s*\{\s*flex-direction:\s*column;\s*\}/s);
+
+    const compactTargets = ruleBody('.product-form .form-actions .compact-button,\n.people-form .form-actions .compact-button');
+    expect(compactTargets).toMatch(/min-height:\s*var\(--control-height\)/);
+
+    const topClearance = ruleBody('.authenticated-shell .product-form :is(input, select, textarea, button, a),\n.authenticated-shell .product-form .form-actions,\n.authenticated-shell .people-form :is(input, select, textarea, button, a),\n.authenticated-shell .people-form .form-actions');
+    expect(topClearance).toMatch(/scroll-margin-top:/);
+
+    const scrollClearance = ruleBody('.authenticated-shell--mobile .product-form :is(input, select, textarea, button, a),\n.authenticated-shell--mobile .product-form .form-actions,\n.authenticated-shell--mobile .people-form :is(input, select, textarea, button, a),\n.authenticated-shell--mobile .people-form .form-actions');
+    expect(scrollClearance).toMatch(/scroll-margin-bottom:/);
+  });
+
+  it('preserves F42 delivery-attempt drawer column stacking up to 720px', () => {
+    const deliveryCss = readFileSync(`${process.cwd()}/src/jobs/sale-delivery-attempt.css`, 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(deliveryCss).toMatch(/@media\s*\(max-width:\s*720px\),\s*\(max-width:\s*30rem\)\s*\{[^}]*\.sale-delivery-attempt-form \.form-actions\s*\{\s*flex-direction:\s*column;\s*\}/s);
+  });
+
+  it('stacks SaleCreate .task-form actions in DOM order on mobile <=720px', () => {
+    const mobile = blockContaining('@media (max-width: 720px)', '.task-form .form-actions');
+    expect(mobile).toMatch(/\.task-form \.form-actions,\s*\.delivery-form \.form-actions\s*\{\s*flex-direction:\s*column;\s*\}/s);
+  });
 });

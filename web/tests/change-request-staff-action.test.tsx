@@ -99,6 +99,12 @@ describe('StaffChangeRequestAction', () => {
     expect(drawer?.querySelector('#change-request-text')?.getAttribute('required')).not.toBeNull();
     expect(drawer?.textContent).toContain('Neden seçin');
     expect(drawer?.textContent).toContain('Müşteri erteledi');
+    const actions = drawer?.querySelector('form.change-request-form .review-buttons');
+    expect(actions?.classList.contains('review-buttons--dom-order')).toBe(true);
+    const buttons = Array.from(actions?.querySelectorAll('button') ?? []);
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Vazgeç', 'Öneriyi gönder']);
+    expect(buttons[0]?.classList.contains('secondary-button')).toBe(true);
+    expect(buttons[1]?.classList.contains('primary-button')).toBe(true);
   });
 
   it('refuses to submit without a reason, then without an explanation', async () => {
