@@ -310,6 +310,55 @@ Before the deployment gates proceed, the root host helper idempotently runs
 does not start the process; runtime start/restart remains after backup,
 migration, schema, and release-activation gates pass.
 
+### Host package updates and the sealed host profile
+
+`/var/lib/servora-med/deploy/profile.json` seals nine host contracts. R4
+recovery verifies them before it acts: `deployment-controller.mjs`
+`verifyHostProfile()` for `forward-recovery` and `pre-migration-abort`, and
+`forward-host.mjs`. The sealed sources are:
+
+- the management files `deploy-production-host`, `deployment-attempt.mjs`,
+  `deployment-db-guard.mjs`, `migration-reconciliation.mjs`,
+  `deployment-controller.mjs` and `trusted-time.mjs`;
+- `realpath /usr/bin/node`;
+- `/etc/systemd/system/servora-med.service`;
+- `/etc/chrony/chrony.conf`.
+
+Normal deploy does not re-measure node, the unit or chrony. A host package
+update that replaces one of them therefore leaves the profile stale without
+any visible failure, and the next R4 recovery stops with
+`RECOVERY_HOST_CONTRACT_MISMATCH`. This happened after the 2026-11-23 Node.js
+security update (22.23.2 → 22.23.5). The stale `nodeSha256` was found only by
+the R1 `db-guard-transition --check` and is re-sealed by that transition.
+
+Rules for host maintenance:
+
+- Treat an update of `nodejs`, the `servora-med.service` unit, `chrony.conf` or
+  any management file as a profile change. The maintenance is not complete
+  until the profile is re-sealed through a reviewed, hash-pinned transition.
+  Never edit `profile.json` by hand: the bootstrap fence binds its hash.
+- After the update, re-measure read-only as root and record the result in the
+  maintenance record:
+
+  ```bash
+  node -e 'const fs=require("fs"),c=require("crypto"),L="/usr/local/libexec/servora-med";
+  const p=JSON.parse(fs.readFileSync("/var/lib/servora-med/deploy/profile.json","utf8")).contracts;
+  const s={helperSha256:L+"/deploy-production-host",nodeSha256:fs.realpathSync("/usr/bin/node"),
+  unitSha256:"/etc/systemd/system/servora-med.service",attemptModuleSha256:L+"/deployment-attempt.mjs",
+  dbGuardModuleSha256:L+"/deployment-db-guard.mjs",reconciliationModuleSha256:L+"/migration-reconciliation.mjs",
+  controllerModuleSha256:L+"/deployment-controller.mjs",timeModuleSha256:L+"/trusted-time.mjs",
+  timeConfigSha256:"/etc/chrony/chrony.conf"};
+  for(const[k,f]of Object.entries(s)){const h=c.createHash("sha256").update(fs.readFileSync(f)).digest("hex");
+  console.log((h===p[k]?"OK ":"DRIFT ")+k)}'
+  ```
+
+- For a package-managed binary, verify the new bytes against the signed
+  package before pinning them in a transition. Compare the apt index `SHA256`
+  with the cached `.deb`, extract the binary from the `.deb` and compare it with
+  the live file, and run `dpkg -V <package>`.
+- Do not start a migration-bearing release while any contract shows `DRIFT`.
+  Recovery would be unavailable for exactly the release that may need it.
+
 ### GitHub Environment configuration
 
 Repository settings must create an environment named `production` and configure

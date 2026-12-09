@@ -3,8 +3,12 @@
  * Replaces exactly one reviewed management file, deployment-db-guard.mjs, with
  * the pinned R1 bytes, archives every record it supersedes, and re-seals
  * manifest -> closed -> verification -> authorization -> released plus the
- * profile dbGuardModuleSha256 contract. It never touches attempts, approvals,
- * backups, releases, the database or the service.
+ * profile dbGuardModuleSha256 contract. It also re-seals one contract-only
+ * profile value, nodeSha256, from the stale pre-patch measurement to the
+ * measured, legitimately patched /usr/bin/node (see CONTRACT_UPDATES): Node is
+ * installed and upgraded by the OS package manager, so this transition installs
+ * no file for it and the bootstrap manifest must stay unchanged. It never
+ * touches attempts, approvals, backups, releases, the database or the service.
  *
  * Root deliberately changing host policy is outside the B1-01 fence threat
  * model; this tool makes that change bounded, pinned and auditable. Run only
@@ -50,6 +54,22 @@ export const TOOLS = Object.freeze({
     new: 'abf4f3bfe76223c405bee85938eefc4d8103225f44413f8b810948c9121d8d76'}),
 });
 
+/** contract key -> pre-transition and current measured value, for values the
+ * OS package manager owns rather than the bootstrap manifest.
+ *
+ * nodeSha256 is contract-only: /usr/bin/node (Node 22.23.5-1nodesource1, from
+ * the signed apt index) is installed and patched by apt, never by this
+ * project's tooling, so there is no manifest entry and no staged/installed file
+ * to replace. The sealed profile still carries the pre-patch Node 22.23.2 hash;
+ * the transition only re-seals that one contract to the binary actually
+ * installed now. Both values are full SHA-256 hex and must differ. */
+export const CONTRACT_UPDATES = Object.freeze({
+  nodeSha256: Object.freeze({
+    old: '3517c2df0b2f8cd7f422b4b8450ef81c6889f08eb03e281d6de9079b15e6a327',
+    new: '2f822d544601dfff107f57d945b649d15c5bf6302595735a6bd9cdc7ee9669bd',
+  }),
+});
+
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const canonical = value => JSON.stringify(value) + '\n';
 const fail = code => { throw new Error('OPS_R1_DB_GUARD_' + code); };
@@ -57,9 +77,11 @@ export const envelope = record => canonical({record, sha256: sha(canonical(recor
 
 /** Pure re-seal of the B1-01 chain. Inputs are the archived (pre-transition)
  * record bodies and profile; output is every file's exact new bytes.
- * Only each tool's manifest sha256 and its profile contract change; every other
- * manifest entry, profile field and contract is copied unchanged. */
-export function resealRecords({manifest, closed, verification, authorization, profile}, tools = TOOLS) {
+ * Only each tool's manifest sha256 and its profile contract change, plus each
+ * contract-only update's profile value; every other manifest entry, profile
+ * field and contract is copied unchanged. Updates never touch the manifest. */
+export function resealRecords({manifest, closed, verification, authorization, profile},
+  tools = TOOLS, updates = CONTRACT_UPDATES) {
   const paths = Object.fromEntries(Object.entries(tools).map(([name, tool]) => [`${LIB}/${name}`, tool]));
   const covered = new Set();
   const files = manifest.files.map(entry => {
@@ -77,6 +99,10 @@ export function resealRecords({manifest, closed, verification, authorization, pr
     if (![tool.old, tool.new].includes(contracts[tool.contract])) fail('PROFILE_UNEXPECTED');
     nextContracts[tool.contract] = tool.new;
   }
+  for (const [key, update] of Object.entries(updates)) {
+    if (![update.old, update.new].includes(contracts[key])) fail('PROFILE_UNEXPECTED');
+    nextContracts[key] = update.new;
+  }
   const profileBytes = canonical({...profile, contracts: nextContracts});
   const manifestBytes = envelope({...manifest, files});
   const closedBytes = envelope({...closed, manifestSha256: sha(manifestBytes)});
@@ -90,17 +116,21 @@ export function resealRecords({manifest, closed, verification, authorization, pr
 }
 
 /** Pure: every measured contract must equal the live profile contract, except
- * the transitioned tools, whose contract may be old or new. The re-seal carries
- * verification.checks (profileContracts: true) forward, so a contract that has
- * drifted since the last seal must stop the transition instead of being
- * re-signed. */
-export function assertContractsMeasured(measured, contracts, tools = TOOLS) {
+ * the transitioned tools, whose contract may be old or new, and the
+ * contract-only updates, whose measured value must already be `new` (the old
+ * binary or file no longer exists) while the profile may still be old or new.
+ * The re-seal carries verification.checks (profileContracts: true) forward, so
+ * a contract that has drifted since the last seal must stop the transition
+ * instead of being re-signed. */
+export function assertContractsMeasured(measured, contracts, tools = TOOLS, updates = CONTRACT_UPDATES) {
   const transitioned = new Map(Object.values(tools).map(tool => [tool.contract, tool]));
   for (const key of Object.keys(CONTRACT_SOURCES)) {
     const tool = transitioned.get(key);
-    const expected = tool ? [tool.old, tool.new] : [contracts?.[key]];
+    const update = tool ? undefined : updates[key];
+    const expected = tool ? [tool.old, tool.new] : update ? [update.new] : [contracts?.[key]];
     if (typeof measured[key] !== 'string' || !expected.includes(measured[key])) fail('HOST_CONTRACT_MISMATCH');
     if (tool && ![tool.old, tool.new].includes(contracts?.[key])) fail('PROFILE_UNEXPECTED');
+    if (update && ![update.old, update.new].includes(contracts?.[key])) fail('PROFILE_UNEXPECTED');
   }
 }
 
@@ -158,6 +188,14 @@ const fence = (operation, attempt) => {
   } catch (error) { return String(error.stderr ?? '').trim() || 'DENIED'; }
 };
 
+/** Receipt fragment shared by --check and apply: every tool and contract-only
+ * change this transition performs, as key -> {old, new}. */
+const receiptChanges = () => ({
+  tools: Object.fromEntries(Object.entries(TOOLS).map(([name, tool]) => [name, {old: tool.old, new: tool.new}])),
+  contractUpdates: Object.fromEntries(Object.entries(CONTRACT_UPDATES).map(([key, update]) =>
+    [key, {old: update.old, new: update.new}])),
+});
+
 /** Read-only rehearsal on the real host: re-seal the live records in memory and
  * evaluate them with the installed (unchanged) fence module. Writes nothing. */
 async function checkTransition(staged) {
@@ -183,7 +221,7 @@ async function checkTransition(staged) {
   if (probes.deploy !== 'ALLOWED' || probes.postdeploy !== 'ALLOWED' || probes.rollback !== 'ALLOWED'
     || !/ATTEMPT_REQUIRED/.test(probes.forwardRecoveryWithoutAttempt)
     || !/LEGACY_MUTATION_DISABLED/.test(probes.legacyDeploy)) fail('CHECK_FENCE_UNEXPECTED');
-  return {formatVersion: 1, kind: 'OPS_R1_DB_GUARD_CHECK', writes: 0, probes,
+  return {formatVersion: 1, kind: 'OPS_R1_DB_GUARD_CHECK', writes: 0, probes, ...receiptChanges(),
     nextProfileSha256: sha(next.profile), nextReleasedSha256: sha(next['released.json'])};
 }
 
@@ -199,13 +237,16 @@ export async function runTransition(staging, {check = false} = {}) {
     : Object.entries(TOOLS).every(([name, tool]) => installed[name] === tool.new) ? 'NEW' : fail('TOOL_STATE_UNKNOWN');
   if (check && state !== 'OLD') fail('CHECK_REQUIRES_PRE_TRANSITION_HOST');
   // Before the transition (and therefore in --check) the live profile must bind
-  // the OLD guard. A resume may find the NEW guard already installed while the
-  // profile write did not happen yet (interruption between the two atomic
-  // writes), so NEW state accepts either value and re-seals from the archive.
-  // Every other contract is re-measured from its live source.
+  // the OLD guard and the OLD value of every contract-only update. A resume may
+  // find the NEW guard already installed while the profile write did not happen
+  // yet (interruption between the two atomic writes), so NEW state accepts
+  // either value and re-seals from the archive. Every other contract is
+  // re-measured from its live source.
   const liveContracts = JSON.parse(fs.readFileSync(PROFILE, 'utf8'))?.contracts;
   assertContractsMeasured(measureContracts(), liveContracts);
-  if (state === 'OLD' && Object.values(TOOLS).some(tool => liveContracts[tool.contract] !== tool.old)) fail('PROFILE_UNEXPECTED');
+  const staleContracts = [...Object.values(TOOLS).map(tool => [tool.contract, tool.old]),
+    ...Object.entries(CONTRACT_UPDATES).map(([key, update]) => [key, update.old])];
+  if (state === 'OLD' && staleContracts.some(([key, old]) => liveContracts[key] !== old)) fail('PROFILE_UNEXPECTED');
   if (fs.existsSync(`${ARCHIVE}/transition.json`)) fail('TRANSITION_ALREADY_COMPLETE');
   const staged = Object.fromEntries(Object.entries(TOOLS).map(([name, tool]) => {
     const bytes = fs.readFileSync(`${staging}/${name}`);
@@ -275,7 +316,7 @@ export async function runTransition(staging, {check = false} = {}) {
     || !/ATTEMPT_REQUIRED/.test(probes.forwardRecoveryWithoutAttempt)
     || !/LEGACY_MUTATION_DISABLED/.test(probes.legacyDeploy)) fail('POST_TRANSITION_FENCE_UNEXPECTED');
   const receipt = {formatVersion: 1, kind: 'OPS_R1_DB_GUARD_TRANSITION', completedAtUTC: new Date().toISOString(),
-    resumed, tools: Object.fromEntries(Object.entries(TOOLS).map(([n, t]) => [n, {old: t.old, new: t.new}])),
+    resumed, ...receiptChanges(),
     profileSha256: sha(next.profile), releasedSha256: sha(next['released.json']), probes};
   writeAtomic(ARCHIVE, 'transition.json', canonical(receipt), 0o600);
   return receipt;
