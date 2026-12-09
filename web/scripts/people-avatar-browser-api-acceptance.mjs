@@ -403,7 +403,7 @@ try {
   writeFileSync(`${evidenceDirectory}results.json`, `${JSON.stringify({
     generatedAt: new Date().toISOString(),
     gitHead: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: webDirectory }).toString().trim(),
-    gitDirty: execFileSync('git', ['status', '--porcelain', '--', ':!docs/evidence/people-001-avatar/browser-api'], { cwd: webDirectory }).toString().trim() !== '',
+    gitDirty: execFileSync('git', ['status', '--porcelain', '--', ':(top,exclude)docs/evidence/people-001-avatar'], { cwd: webDirectory }).toString().trim() !== '',
     browsers: versions, schemaDropped: true,
     status: failure ? 'FAIL' : 'PASS', failure: failure ? sanitize(failure.message) : null, results,
   }, null, 2)}\n`);
