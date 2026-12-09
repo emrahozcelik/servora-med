@@ -51,6 +51,7 @@ const profileNotFound = () => new AppError('STAFF_PROFILE_NOT_FOUND', 404, 'Pers
 const userVersionConflict = () => new AppError('USER_VERSION_CONFLICT', 409, 'Kullanıcı başka bir işlem tarafından güncellendi.');
 const profileVersionConflict = () => new AppError('STAFF_PROFILE_VERSION_CONFLICT', 409, 'Personel profili başka bir işlem tarafından güncellendi.');
 const avatarNotFound = () => new AppError('AVATAR_NOT_FOUND', 404, 'Profil fotoğrafı bulunamadı.');
+const userInactive = () => new AppError('USER_INACTIVE', 409, 'Pasif kullanıcının profil fotoğrafı değiştirilemez.');
 
 type CredentialPreparation = Pick<CredentialAdministrationPort, 'validateNewPassword' | 'hashPassword'>;
 
@@ -360,8 +361,9 @@ export class PeopleService {
   /**
    * PEOPLE-001 slice B: the user replaces their own photo. Content-addressed
    * idempotency (same bytes → same sha256 → same state) replaces
-   * `clientActionId`, and the user row lock serializes concurrent uploads so
-   * the last committed photo wins with its own audit row. Only sha256,
+   * `clientActionId`, and the user row lock serializes concurrent uploads
+   * (and offboarding) so the last committed photo wins with its own audit
+   * row; an inactive user is rejected after the lock. Only sha256,
    * contentType and byteSize are audited — never the image bytes.
    */
   async putUserAvatar(
@@ -375,7 +377,12 @@ export class PeopleService {
     const byteSize = input.bytes.length;
 
     return this.repository.execute(async (tx) => {
-      await this.requireUser(tx, actor, userId);
+      // The user row lock (FOR UPDATE) is the one offboarding takes before it
+      // deactivates the user and deletes the photo. Re-checking `isActive`
+      // after that lock means a PUT that waited behind a committed
+      // offboarding cannot recreate the photo (PR #643 review P2-1).
+      const target = await this.requireUser(tx, actor, userId);
+      if (!target.isActive) throw userInactive();
       const current = await tx.lockUserAvatar(actor.organizationId, userId);
       if (current?.sha256 === sha256) return { avatarVersion: sha256 };
 

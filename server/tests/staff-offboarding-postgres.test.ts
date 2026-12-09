@@ -18,6 +18,10 @@ import { parseJobCardCreateInput } from '../src/modules/job-cards/create-input.j
 import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
 import { JobCardService } from '../src/modules/job-cards/service.js';
 import { gatePoolStatements, waitFor } from './support/lifecycle-intent-harness.js';
+import { PostgresSessionRevocationPort } from '../src/modules/auth/admin-ports.js';
+import { PostgresPeopleRepository } from '../src/modules/people/repository.js';
+import { PeopleService } from '../src/modules/people/service.js';
+import { jpegAvatarBytes } from './avatar-fixtures.js';
 import {
   PostgresStaffOffboardingService,
   type OffboardingDecisionInput,
@@ -1306,6 +1310,83 @@ describe.skipIf(!databaseUrl)('PEOPLE-001 slice D offboarding avatar cleanup', (
         [fixture.organizationId, fixture.target.id],
       );
       expect(avatarAudits.rows).toHaveLength(0);
+    });
+  });
+
+  function peopleService(pool: Pool) {
+    const passwords = { validateNewPassword() {}, hashPassword: async () => 'unused' };
+    return new PeopleService(
+      new PostgresPeopleRepository(pool, passwords, new PostgresSessionRevocationPort()),
+      passwords,
+      {} as never,
+      () => new Date(at),
+    );
+  }
+
+  async function avatarState(pool: Pool, organizationId: string, userId: string) {
+    const rows = await pool.query<{ n: number }>(
+      'SELECT count(*)::int AS n FROM user_avatars WHERE organization_id = $1 AND user_id = $2',
+      [organizationId, userId],
+    );
+    const audits = await pool.query<{ event_type: string; metadata: unknown }>(
+      `SELECT event_type, metadata FROM audit_events
+        WHERE organization_id = $1 AND subject_id = $2
+          AND event_type IN ('USER_AVATAR_SET', 'USER_AVATAR_REMOVED')
+        ORDER BY created_at, event_type`,
+      [organizationId, userId],
+    );
+    return { photos: rows.rows[0]!.n, audits: audits.rows };
+  }
+
+  it('P2-1: rejects an avatar PUT that waited behind a committing offboarding and never recreates the photo', async () => {
+    await withFixture(async (f) => {
+      const gate = gatePoolStatements(f.pool, 'UPDATE users SET is_active = FALSE');
+      const offboarding = new PostgresStaffOffboardingService(gate.pool, undefined, () => new Date(at));
+      const plan = await offboarding.preview(f.admin, f.target.id);
+      const execution = offboarding.execute(f.admin, f.target.id, actualDecisions(f, plan, randomUUID()));
+      let upload: Promise<unknown> | undefined;
+      try {
+        await timeout(gate.arrived, 'offboarding holds the target user row');
+        upload = peopleService(f.pool)
+          .putUserAvatar(f.target, f.target.id, { contentType: 'image/jpeg', bytes: jpegAvatarBytes(7) })
+          .catch((error: unknown) => error);
+        await waitFor(async () => (await f.pool.query(`SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+          WHERE cardinality(pg_blocking_pids(pid)) > 0 AND query LIKE '%FROM users%FOR UPDATE%') AS blocked`)).rows[0]!.blocked,
+        2_000, 'avatar PUT waiting on the offboarding user lock');
+        gate.release();
+        expect((await execution).status).toBe('OFFBOARDED');
+        expect(await upload).toMatchObject({ code: 'USER_INACTIVE', statusCode: 409 });
+        expect(await avatarState(f.pool, f.organizationId, f.target.id)).toEqual({ photos: 0, audits: [] });
+      } finally { gate.release(); await execution.catch(() => undefined); await upload; }
+    });
+  });
+
+  it('P2-1: deletes a photo whose PUT committed first, inside the offboarding that waited for it', async () => {
+    await withFixture(async (f) => {
+      const plan = await f.service.preview(f.admin, f.target.id);
+      const gate = gatePoolStatements(f.pool, 'INSERT INTO user_avatars');
+      const upload = peopleService(gate.pool)
+        .putUserAvatar(f.target, f.target.id, { contentType: 'image/jpeg', bytes: jpegAvatarBytes(8) });
+      let execution: Promise<unknown> | undefined;
+      try {
+        await timeout(gate.arrived, 'avatar PUT holds the target user row');
+        execution = f.service.execute(f.admin, f.target.id, actualDecisions(f, plan, randomUUID()));
+        await waitFor(async () => (await f.pool.query(`SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+          WHERE cardinality(pg_blocking_pids(pid)) > 0 AND query LIKE '%FROM users%FOR UPDATE%') AS blocked`)).rows[0]!.blocked,
+        2_000, 'offboarding waiting on the avatar PUT user lock');
+        gate.release();
+        await upload;
+        expect(await execution).toMatchObject({ status: 'OFFBOARDED' });
+        const state = await avatarState(f.pool, f.organizationId, f.target.id);
+        expect(state.photos).toBe(0);
+        expect(state.audits).toEqual([
+          { event_type: 'USER_AVATAR_SET', metadata: {} },
+          { event_type: 'USER_AVATAR_REMOVED', metadata: { reason: 'OFFBOARDING' } },
+        ]);
+        await expect(peopleService(f.pool)
+          .putUserAvatar(f.target, f.target.id, { contentType: 'image/jpeg', bytes: jpegAvatarBytes(9) }))
+          .rejects.toMatchObject({ code: 'USER_INACTIVE', statusCode: 409 });
+      } finally { gate.release(); await upload.catch(() => undefined); await execution?.catch(() => undefined); }
     });
   });
 
