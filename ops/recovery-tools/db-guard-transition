@@ -50,4 +50,10 @@ source "$LIBRARY"
 servora_acquire_host_lock
 servora_assert_no_pending_attempt
 
+# The module re-seals nodeSha256 from a measurement taken by this very
+# interpreter, so pin it independently with coreutils first.
+trusted_file /usr/bin/node 755
+[[ "$(sha256sum /usr/bin/node | awk '{print $1}')" == \
+  2f822d544601dfff107f57d945b649d15c5bf6302595735a6bd9cdc7ee9669bd ]] || fail OPS_R1_DB_GUARD_TOOL_UNTRUSTED
+
 /usr/bin/env -i PATH="$PATH" LANG=C LC_ALL=C /usr/bin/node --no-addons "$MODULE" "$@"

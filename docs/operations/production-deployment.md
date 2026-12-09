@@ -312,10 +312,12 @@ migration, schema, and release-activation gates pass.
 
 ### Host package updates and the sealed host profile
 
-`/var/lib/servora-med/deploy/profile.json` seals nine host contracts. R4
-recovery verifies them before it acts: `deployment-controller.mjs`
-`verifyHostProfile()` for `forward-recovery` and `pre-migration-abort`, and
-`forward-host.mjs`. The sealed sources are:
+`/var/lib/servora-med/deploy/profile.json` seals nine host contracts.
+`deployment-controller.mjs` `verifyHostProfile()` checks all nine on every
+attempt-bound host route: attempt preflight, attempt-bound deploy and
+postdeploy, `forward-recovery`, `pre-migration-abort` and emergency handoff.
+`forward-host.mjs` checks eight of them; it skips `timeConfigSha256`. The
+sealed sources are:
 
 - the management files `deploy-production-host`, `deployment-attempt.mjs`,
   `deployment-db-guard.mjs`, `migration-reconciliation.mjs`,
@@ -324,10 +326,10 @@ recovery verifies them before it acts: `deployment-controller.mjs`
 - `/etc/systemd/system/servora-med.service`;
 - `/etc/chrony/chrony.conf`.
 
-Normal deploy does not re-measure node, the unit or chrony. A host package
-update that replaces one of them therefore leaves the profile stale without
-any visible failure, and the next R4 recovery stops with
-`RECOVERY_HOST_CONTRACT_MISMATCH`. This happened after the 2026-11-23 Node.js
+The attempt-less normal deploy does not re-measure node, the unit or chrony.
+A host package update that replaces one of them therefore leaves the profile
+stale without any visible failure. The next attempt-bound route, including R4
+recovery, then stops with `RECOVERY_HOST_CONTRACT_MISMATCH`. This happened after the 2026-11-23 Node.js
 security update (22.23.2 → 22.23.5). The stale `nodeSha256` was found only by
 the R1 `db-guard-transition --check` and is re-sealed by that transition.
 
@@ -337,11 +339,20 @@ Rules for host maintenance:
   any management file as a profile change. The maintenance is not complete
   until the profile is re-sealed through a reviewed, hash-pinned transition.
   Never edit `profile.json` by hand: the bootstrap fence binds its hash.
+- Know whether the package can change by itself. If unattended upgrades
+  cover the nodesource origin, Node can drift with no maintenance at all.
+  Check the unattended-upgrades origins and the apt history. Then either hold
+  the package around a migration-bearing release (`apt-mark hold nodejs`, an
+  owner-approved package-state change) or run the re-measure below after every
+  automatic update.
 - After the update, re-measure read-only as root and record the result in the
-  maintenance record:
+  maintenance record. The snippet compares hashes only. `verifyHostProfile`
+  also requires root ownership, `nlink` 1, the exact mode and parent
+  directories that are not group- or world-writable, so check those too when a
+  package may have changed them:
 
   ```bash
-  node -e 'const fs=require("fs"),c=require("crypto"),L="/usr/local/libexec/servora-med";
+  /usr/bin/node -e 'const fs=require("fs"),c=require("crypto"),L="/usr/local/libexec/servora-med";
   const p=JSON.parse(fs.readFileSync("/var/lib/servora-med/deploy/profile.json","utf8")).contracts;
   const s={helperSha256:L+"/deploy-production-host",nodeSha256:fs.realpathSync("/usr/bin/node"),
   unitSha256:"/etc/systemd/system/servora-med.service",attemptModuleSha256:L+"/deployment-attempt.mjs",

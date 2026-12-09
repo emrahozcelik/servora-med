@@ -165,7 +165,7 @@ test('all nine profile contracts are re-measured; only the guard and node may mo
   assert.doesNotThrow(() => assertContractsMeasured({...measured, [CONTRACT]: TOOLS[GUARD].new}, contracts),
     'resume after the guard write, before the profile write');
   assert.doesNotThrow(() => assertContractsMeasured({...measured, [CONTRACT]: TOOLS[GUARD].new},
-    {...contracts, [CONTRACT]: TOOLS[GUARD].new}), 'resume after the guard write');
+    {...contracts, [CONTRACT]: TOOLS[GUARD].new}), 'defensive: profile guard new with node old (one atomic profile write moves both)');
   assert.doesNotThrow(() => assertContractsMeasured({...measured, [CONTRACT]: TOOLS[GUARD].new},
     {...contracts, [CONTRACT]: TOOLS[GUARD].new, nodeSha256: CONTRACT_UPDATES.nodeSha256.new}), 'fully re-sealed');
   assert.throws(() => assertContractsMeasured({...measured, nodeSha256: CONTRACT_UPDATES.nodeSha256.old}, contracts),
@@ -208,4 +208,23 @@ test('a resume only finishes this transition and never overwrites newer state', 
 test('the in-process fence import is pinned to the installed, unchanged fence module', async () => {
   const {FENCE_MODULE_SHA256} = await import('./db-guard-transition.mjs');
   assert.equal(FENCE_MODULE_SHA256, sha(repo('ops/scripts/bootstrap-fence.mjs')));
+});
+
+test('the wrapper pins the interpreter that measures the node contract', () => {
+  const wrapper = repo('ops/recovery-tools/db-guard-transition').toString();
+  assert.match(wrapper, /trusted_file \/usr\/bin\/node 755\n/);
+  assert.ok(wrapper.includes(CONTRACT_UPDATES.nodeSha256.new), 'wrapper node pin equals the re-sealed node contract');
+  assert.ok(wrapper.indexOf('sha256sum /usr/bin/node') < wrapper.indexOf('--no-addons "$MODULE"'), 'pin is checked before node runs');
+});
+
+test('the re-sealed profile matches the live measurement verifyHostProfile will take', () => {
+  const {tools, archived} = releasedHost();
+  const inputs = archived();
+  const sealed = JSON.parse(resealRecords(inputs, tools).profile.toString()).contracts;
+  // After apply the host measures the untouched contracts as before, the newly
+  // installed guard and the already patched node binary.
+  const measured = {...inputs.profile.contracts, [CONTRACT]: tools[GUARD].new,
+    nodeSha256: CONTRACT_UPDATES.nodeSha256.new};
+  assert.notDeepEqual(inputs.profile.contracts, measured, 'the archived profile is stale');
+  assert.deepEqual(sealed, measured, 'every re-sealed contract equals what the host will measure');
 });

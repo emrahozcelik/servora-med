@@ -280,7 +280,10 @@ Before any change, and again on every rerun, it:
   `verification.checks.profileContracts` forward;
 - requires the live profile to bind the OLD guard and the OLD node hash before
   the transition;
-- checks the installed fence module hash before `--check` imports it.
+- checks the installed fence module hash before `--check` imports it;
+- runs only under an interpreter whose `/usr/bin/node` the wrapper has
+  pinned to the same `2f822d54...` hash with coreutils, because that
+  interpreter takes the node measurement it re-seals.
 
 Install and run (as root; the wrapper requires the module to be
 `root:root 0644`, `nlink 1`, in a root-owned, non-group/world-writable path):
