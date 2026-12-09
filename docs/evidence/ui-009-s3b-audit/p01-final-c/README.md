@@ -2,8 +2,8 @@
 
 - Baseline commit: `085b993dc9fe3f332bead24b2ad274bd36974f72` (Merge PR [#642](https://github.com/emrahozcelik/servora-med/pull/642))
 - Implementation commit: `265c602b79bbcab8e5b9437779a9db3867b35b8d`
-- Archive file: `p01-final-c-before-after.zip` (pending permanent GitHub Release after independent review)
-- Archive SHA-256: `90e1b024abf592144ce5482188546f93836ccf01e8408e40f` (correction: `90e1b024abf5923a456f28ee9e6d2144ce5482188546f93836ccf01e8408e40f`)
+- Release: [ui-009-p01-final-c-evidence-265c602](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-final-c-evidence-265c602) ([Download ZIP](https://github.com/emrahozcelik/servora-med/releases/download/ui-009-p01-final-c-evidence-265c602/p01-final-c-before-after.zip))
+- Archive SHA-256: `90e1b024abf5923a456f28ee9e6d2144ce5482188546f93836ccf01e8408e40f`
 
 ## Scope
 - `F02` / `R20` (`VisitSaleCreateScreen`, `/jobs/:jobCardId/new-sale`, `ADMIN` / `MANAGER` / `STAFF`): reordered `.form-actions` buttons in `web/src/SaleCreate.tsx:144-145` to `Vazgeç` (`type="button"`) → `Satış kaydını oluştur` (`type="submit"`).
