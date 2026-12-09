@@ -52,7 +52,7 @@ R3-A may inventory historical #540 evidence shapes, propose logical schema/ledge
 
 ### Platform preparation and release order
 
-**Rollout and merges are HOLD pending separate approval.** The historical
+**Preparation is merged. Rollout and activation remain HOLD pending separate approval.** The historical
 [`b61510f2` build](https://github.com/emrahozcelik/servora-med/blob/b61510f2c3da2a14571282a69c0fb0a112225d87/server/scripts/copy-migrations.mjs)
 always emitted a V2 marker and attempted to enforce the platform gate on the legacy host.
 Preparation artifacts now omit the marker, including in a reused build directory.
@@ -62,13 +62,18 @@ Preparation artifacts now omit the marker, including in a reused build directory
    [#606](https://github.com/emrahozcelik/servora-med/pull/606) · [Resulting-main CI and release packaging](https://github.com/emrahozcelik/servora-med/actions/runs/47425721278).
    The 079/080-compatible installed R4 guard and resealed host profile remain a
    separate prerequisite for an eventual 080 production rollout.
-2. **Accept and merge preparation separately.** #596 carries the reviewed
+2. **Preparation is merged.** #596 carries the reviewed
    V1/078, V2/079, V3/080 and V4/081 [role and object contracts](../platform-db-access.md#accounts-and-release-contract).
-   Require independent PR review, exact-head CI and PostgreSQL acceptance,
-   compatibility with the current main catalog, and evidence that merge and
-   release packaging cannot trigger or authorize deployment or activation.
-   Draft removal and merge require separate approval. Verify the official
-   resulting-main CI and release package after merge. The
+   After independent review and owner approval it was merged at
+   `a4fa737594bfe88095fc351ac62f0f6b033f4fbc` from exact head `20ff993`.
+   [Exact-head CI](https://github.com/emrahozcelik/servora-med/actions/runs/48304002468)
+   passed 9/9 applicable jobs with the mandatory PostgreSQL 17 platform suite at
+   19/19 and zero skips. [Resulting-main CI](https://github.com/emrahozcelik/servora-med/actions/runs/48312154356)
+   passed 10/10, including release packaging and the platform suite at 19/19.
+   The release build carries no activation marker, and the API, migration and
+   schema-check entry points refuse a marked release. A later numbered migration
+   needs the next reviewed platform contract in the same change; the catalog
+   guard in `server/tests/platform-access-catalog.test.ts` enforces this. The
    [PR-only lab design](br5-isolated-acceptance-design.md) is historical.
    Keep the historical helper and controller pins in place. Complete the
    protected deploy, hotfix, backup/restore, pre-migration abort,
@@ -87,7 +92,7 @@ requires synthetic PostgreSQL 17 authentication, failed and concurrent
 provisioning, and negative plaintext log evidence with statement and error
 logging enabled. Treat verifiers as sensitive and omit them from evidence.
 
-**Approval boundary.** This section proposes the order and acceptance criteria. Platform activation, real host installation, R4 cutover, BR5-R2 implementation, ENG-A2.1 SQL and history writer, ENG-A2.2, ENG-B.1 and Production remain HOLD. ENG-A2.1 requires its own authorization after exact-main evidence. Choose any future ENG migration number from that accepted catalog.
+**Approval boundary.** This section proposes the order and acceptance criteria. Platform activation, real host installation, R4 cutover, BR5-R2 implementation, ENG-A2.1 SQL and history writer, ENG-A2.2, ENG-B.1 and Production remain HOLD. ENG-A2.1 requires its own authorization after exact-main evidence. Choose any future ENG migration number from that accepted catalog. The merged platform verifier rejects user triggers and routines other than the reviewed pgcrypto set, so ENG-A2.1's guard functions and constraint triggers need a reviewed platform contract revision in the same change.
 
 ### Relations added after Platform V1 (078)
 
