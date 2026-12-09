@@ -15,6 +15,9 @@ import {
 } from './ui/password-policy';
 import { PageHeader } from './ui/PageHeader';
 import { ConfirmationAction } from './ui/antd/ConfirmationAction';
+import { CompactConfirmationAction } from './ui/antd/CompactConfirmationAction';
+import { UserAvatar } from './ui/antd/UserAvatar';
+import { removeUserAvatar, userAvatarSrc } from './services/avatar-api';
 import { useSetRouteRuntimeLabel } from './shell/resolved-identity';
 import { EmptyState } from './ui/antd/EmptyState';
 import { ResultState } from './ui/antd/ResultState';
@@ -136,7 +139,10 @@ export function UserDetailView({ user: initial, viewer, onChanged, onDeleted, st
   const [resetPending, setResetPending] = useState(false);
   const [lifecyclePending, setLifecyclePending] = useState(false);
   const [deactivateOpen, setDeactivateOpen] = useState(false);
+  const [avatarRemoving, setAvatarRemoving] = useState(false);
   const lifecycleBusy = useRef(false);
+  const avatarRemoveBusy = useRef(false);
+  const noAvatarRef = useRef<HTMLParagraphElement>(null);
   // Synchronous in-flight guards: two clicks in the same tick both read the
   // still-false pending state, so the command must claim its work first.
   const deleteBusy = useRef(false);
@@ -192,6 +198,27 @@ export function UserDetailView({ user: initial, viewer, onChanged, onDeleted, st
       setResetOpen(false); setResetDraft('');
     } finally { resetBusy.current = false; setResetPending(false); }
   }
+  async function handleRemoveAvatar() {
+    if (viewer.role !== 'ADMIN' || !user.avatarVersion || avatarRemoveBusy.current) return;
+    avatarRemoveBusy.current = true;
+    setError('');
+    setNotice('');
+    setAvatarRemoving(true);
+    try {
+      await removeUserAvatar(user.id);
+      const next = { ...user, avatarVersion: null };
+      setUser(next);
+      onChanged(next);
+      setNotice('Profil fotoğrafı kaldırıldı.');
+      // The remove trigger unmounts; keep keyboard focus in the photo section.
+      requestAnimationFrame(() => noAvatarRef.current?.focus());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Profil fotoğrafı kaldırılamadı.');
+    } finally {
+      avatarRemoveBusy.current = false;
+      setAvatarRemoving(false);
+    }
+  }
   const deleteUnavailable = permanentDeleteUnavailableMessage(user);
   const canDeactivate = viewer.role === 'ADMIN' && user.role !== 'STAFF' && user.isActive && viewer.id !== user.id;
   const canReactivate = viewer.role === 'ADMIN' && user.role !== 'STAFF' && !user.isActive;
@@ -199,6 +226,27 @@ export function UserDetailView({ user: initial, viewer, onChanged, onDeleted, st
     {error && <div className="form-error" role="alert">{error}</div>}{notice && <div className="success-message" role="status">{notice}</div>}
     <section><h2>Temel bilgiler</h2><form onSubmit={(e) => { e.preventDefault(); const name = String(new FormData(e.currentTarget).get('name') ?? ''); void run(() => updateUser(user.id, { expectedVersion: user.version, name }), 'Ad güncellendi.'); }}>
       <Field id="detail-name" label="Ad soyad"><input ref={nameInputRef} id="detail-name" name="name" defaultValue={user.name} required /></Field><button className="primary-button">Bilgileri kaydet</button></form></section>
+    {viewer.role === 'ADMIN' && (
+      <section className="user-avatar-section">
+        <h2>Profil fotoğrafı</h2>
+        <div className="user-avatar-row">
+          <UserAvatar name={user.name} size="large" src={userAvatarSrc(user.id, user.avatarVersion)} />
+          {user.avatarVersion ? (
+            <CompactConfirmationAction
+              title="Profil fotoğrafı kaldırılsın mı?"
+              triggerLabel="Fotoğrafı kaldır"
+              confirmLabel="Fotoğrafı kaldır"
+              cancelLabel="Vazgeç"
+              destructive
+              pending={avatarRemoving}
+              onConfirm={() => void handleRemoveAvatar()}
+            />
+          ) : (
+            <p ref={noAvatarRef} tabIndex={-1} className="text-muted">Profil fotoğrafı yok.</p>
+          )}
+        </div>
+      </section>
+    )}
     <section className="security-section"><h2>Rol ve erişim</h2>{user.role !== 'STAFF' && <form onSubmit={(e) => { e.preventDefault(); const role = String(new FormData(e.currentTarget).get('role')) as 'ADMIN' | 'MANAGER'; void run(() => changeUserRole(user.id, { expectedVersion: user.version, role }), 'Rol güncellendi.'); }}>
       <Field id="detail-role" label="Rol"><select id="detail-role" name="role" defaultValue={user.role}><option value="ADMIN">Sistem yöneticisi</option><option value="MANAGER">Yönetici</option></select></Field><button className="primary-button">Rolü değiştir</button></form>}
       <form onSubmit={requestPasswordReset}>

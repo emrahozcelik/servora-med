@@ -8,7 +8,7 @@ import {
 afterEach(() => vi.unstubAllGlobals());
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const user = { id: 'staff-1', organizationId: 'org-1', name: 'Ayşe', email: 'staff@example.com',
-  role: 'STAFF', mustChangePassword: true, isActive: true, version: 1, lastLoginAt: null,
+  role: 'STAFF', mustChangePassword: true, isActive: true, version: 1, avatarVersion: null, lastLoginAt: null,
   createdAt: '2026-07-12T08:00:00Z', updatedAt: '2026-07-12T08:00:00Z' };
 const profile = { id: 'profile-1', user, title: null, phone: null, region: null, managerUserId: null,
   managerName: null, version: 1, counters: { open: 1, waitingApproval: 2, revisionRequested: 3, completedThisMonth: 4, overdue: 5 } };

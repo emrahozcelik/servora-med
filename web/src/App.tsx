@@ -154,10 +154,11 @@ function LoginScreen({ onAuthenticated, initialError = '' }: {
   );
 }
 
-function ProtectedShell({ user, onSignedOut, onModuleUnavailable }: {
+function ProtectedShell({ user, onSignedOut, onModuleUnavailable, onIdentityChanged }: {
   user: CurrentUser;
   onSignedOut: () => void;
   onModuleUnavailable: () => void;
+  onIdentityChanged: () => void;
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -185,6 +186,7 @@ function ProtectedShell({ user, onSignedOut, onModuleUnavailable }: {
             notice={notice}
             onDeliveryCreated={() => setNotice('Teslim kaydı oluşturuldu.')}
             onModuleUnavailable={onModuleUnavailable}
+            onIdentityChanged={onIdentityChanged}
             onSessionEnded={onSignedOut} />
           {error && <div className="shell-error form-error" role="alert">{error}</div>}
         </AppShell>
@@ -232,5 +234,5 @@ function CustomerApp({ initialUser }: AppProps) {
   if (user === undefined) return <LoadingScreen />;
   if (user === null) return <LoginScreen onAuthenticated={setUser} initialError={identityError} />;
   if (user.mustChangePassword) return <PasswordChangeScreen user={user} onChanged={() => setUser(null)} onSignedOut={() => setUser(null)} />;
-  return <ProtectedShell user={user} onSignedOut={() => setUser(null)} onModuleUnavailable={revalidateIdentity} />;
+  return <ProtectedShell user={user} onSignedOut={() => setUser(null)} onModuleUnavailable={revalidateIdentity} onIdentityChanged={revalidateIdentity} />;
 }

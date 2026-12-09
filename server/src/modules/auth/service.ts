@@ -160,6 +160,17 @@ export class AuthService {
     return { user: toSafeUser(result.user), tokenHash, sessionId: result.session.id };
   }
 
+  /**
+   * PEOPLE-001 slice C: the current photo version for the `/api/auth/me`
+   * payload. Deliberately a separate lookup from session authentication so the
+   * per-request session path carries no avatar read.
+   */
+  async getAvatarVersion(user: SafeUser): Promise<string | null> {
+    return this.repository.findUserAvatarVersion
+      ? this.repository.findUserAvatarVersion(user.organizationId, user.id)
+      : null;
+  }
+
   async logout(rawToken: string): Promise<void> {
     await this.repository.revokeSession(hashSessionToken(rawToken), this.now());
   }

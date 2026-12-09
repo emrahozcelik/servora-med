@@ -27,6 +27,7 @@ import { PressedFilterStrip } from '../ui/PressedFilterStrip';
 import { EmptyState } from '../ui/antd/EmptyState';
 import { ResultState } from '../ui/antd/ResultState';
 import { UserAvatar } from '../ui/antd/UserAvatar';
+import { userAvatarSrc } from '../services/avatar-api';
 import './messaging.css';
 
 type ListState =
@@ -134,9 +135,20 @@ function ConversationParticipants({
   );
 }
 
-function firstOtherParticipant(conversation: Conversation, selfId: string): string {
+function firstOtherParticipant(
+  conversation: Conversation,
+  selfId: string,
+): { name: string; userId?: string; avatarVersion?: string | null } {
   const others = (conversation.participants ?? []).filter((p) => p.userId !== selfId);
-  return others[0]?.name ?? conversation.participantName;
+  const first = others[0];
+  if (first) {
+    return {
+      name: first.name,
+      userId: first.userId,
+      avatarVersion: first.avatarVersion,
+    };
+  }
+  return { name: conversation.participantName };
 }
 
 function createErrorText(errors: CreateErrors): string | null {
@@ -1096,11 +1108,17 @@ export function MessagingPage({
           )}
           {archiveError && <div className="archive-error" role="alert">{archiveError}</div>}
           {!createOpen && <ul className="conversation-list" aria-label="Konuşmalar">
-            {conversations.map((conv) => (
+            {conversations.map((conv) => {
+              const avatarParticipant = firstOtherParticipant(conv, user.id);
+              return (
               <li key={conv.id}>
                 <div className="conversation-row">
                   <button type="button" className={`conversation-item ${conv.id === selectedId ? 'selected' : ''} ${conv.unreadCount > 0 ? 'unread' : ''}`} aria-current={conv.id === selectedId ? 'page' : undefined} onClick={() => selectConversation(conv)}>
-                    <UserAvatar name={firstOtherParticipant(conv, user.id)} size="default" />
+                    <UserAvatar
+                      name={avatarParticipant.name}
+                      size="default"
+                      src={avatarParticipant.userId ? userAvatarSrc(avatarParticipant.userId, avatarParticipant.avatarVersion) : undefined}
+                    />
                     {conv.contextType === 'JOB' && conv.jobTitle ? (
                       <span className="conversation-meta">
                         <span className="conversation-name"><span className="conversation-name-text">{conv.jobTitle}</span></span>
@@ -1180,7 +1198,8 @@ export function MessagingPage({
                   </div>
                 </div>
               </li>
-            ))}
+              );
+            })}
             {conversations.length === 0 && <li className="empty-conversations"><EmptyState title="Konuşma bulunmuyor" description={emptyDescription} /></li>}
           </ul>}
         </aside>

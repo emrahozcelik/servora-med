@@ -1038,3 +1038,35 @@ describe.skipIf(!databaseUrl)('MSG-002 L8 — idempotent replay by a non-partici
     expect(await participantIdsOf(conversationId)).not.toContain(manager.id);
   });
 });
+
+describe.skipIf(!databaseUrl)('PEOPLE-001 slice C3 — avatarVersion on participant summaries', () => {
+  it('returns user_avatars sha256 for a participant with a photo and null for one without in listConversations', async () => {
+    const organizationId = await createOrganization('Avatar org');
+    const admin = await createUser(organizationId, 'Avatar Admin', 'ADMIN');
+    const staffWithAvatar = await createUser(organizationId, 'Staff With Avatar', 'STAFF');
+    const staffWithoutAvatar = await createUser(organizationId, 'Staff Without Avatar', 'STAFF');
+    const sha256 = 'a'.repeat(64);
+    await pool.query(
+      `INSERT INTO user_avatars (organization_id, user_id, content_type, image, byte_size, sha256)
+       VALUES ($1, $2, 'image/webp', $3, 4, $4)`,
+      [organizationId, staffWithAvatar.id, Buffer.from('RIFF'), sha256],
+    );
+
+    const conversation = await messaging().createOrGetConversation(admin, {
+      contextType: 'GENERAL',
+      title: 'Avatar test thread',
+      participantUserIds: [staffWithAvatar.id, staffWithoutAvatar.id],
+    });
+
+    const list = await messaging().getConversations(admin, null, 20);
+    const listed = list.items.find((item) => item.id === conversation.id);
+    expect(listed).toBeDefined();
+    expect(listed!.participants).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ userId: admin.id, avatarVersion: null }),
+        expect.objectContaining({ userId: staffWithAvatar.id, avatarVersion: sha256 }),
+        expect.objectContaining({ userId: staffWithoutAvatar.id, avatarVersion: null }),
+      ]),
+    );
+  });
+});

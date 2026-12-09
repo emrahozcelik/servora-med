@@ -37,6 +37,7 @@ export type CurrentUser = {
   mustChangePassword: boolean;
   isActive: boolean;
   version: number;
+  avatarVersion: string | null;
   capabilities: AuthenticatedCapabilities;
   support: AuthenticatedSupport;
 };
@@ -179,6 +180,7 @@ function parseCurrentUser(value: unknown): CurrentUser {
     mustChangePassword: boolean(user.mustChangePassword, 'mustChangePassword'),
     isActive: typeof user.isActive === 'boolean' ? user.isActive : true,
     version: typeof user.version === 'number' ? number(user.version, 'version') : 1,
+    avatarVersion: user.avatarVersion === undefined ? null : nullableString(user.avatarVersion, 'avatarVersion'),
     capabilities: {
       overviewDashboard: rawCapabilities.overviewDashboard === true,
       calendar: rawCapabilities.calendar === true,

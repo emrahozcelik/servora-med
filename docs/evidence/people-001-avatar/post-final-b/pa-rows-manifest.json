@@ -1,0 +1,1413 @@
+{
+  "run": {
+    "createdAt": "2026-12-09T08:35:13.785Z",
+    "gitHead": "96084e7954ed9778981e2d77e4042b608e4a2339",
+    "gitDirty": true,
+    "harnessSha256": {
+      "audit": "64fe28dfc842da5eb60548fdb59c44073704988da21a0243938368d0a0b08754",
+      "fixtures": "0ce91ecd969c0516f24c27054d97fb3c377248e4d9133a2ff8cf7cc730776b59"
+    },
+    "node": "v26.11.0",
+    "playwright": "1.55.1",
+    "chromium": "140.0.7339.186",
+    "viewportsUsed": [
+      "390x844",
+      "1440x960",
+      "320x800"
+    ]
+  },
+  "cases": [
+    {
+      "caseId": "PA1-A-no-photo-390x844",
+      "row": "PA1-A",
+      "route": "/settings/profile",
+      "role": "ADMIN",
+      "state": "no-photo",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA1-A/admin-no-photo-390x844-viewport.png",
+          "sha256": "337bb8e98e59d9ebee3a44c16f547ad15c3b543d09dba2083b666e13acc94240",
+          "bytes": 49056
+        },
+        {
+          "path": "PA1-A/admin-no-photo-390x844-full.png",
+          "sha256": "337bb8e98e59d9ebee3a44c16f547ad15c3b543d09dba2083b666e13acc94240",
+          "bytes": 49056
+        },
+        {
+          "path": "PA1-A/admin-no-photo-390x844-probe.json",
+          "sha256": "55a92907331fbd7dff1bc4ee1dd34d725622fcd1fcbcd96a0e6ad39a1ca1b380",
+          "bytes": 4645
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-A-no-photo-1440x960",
+      "row": "PA1-A",
+      "route": "/settings/profile",
+      "role": "ADMIN",
+      "state": "no-photo",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "PA1-A/admin-no-photo-1440x960-viewport.png",
+          "sha256": "f11e077524321edb2a23f224a612102567b59c4440f87f58d435384d0123e837",
+          "bytes": 96188
+        },
+        {
+          "path": "PA1-A/admin-no-photo-1440x960-full.png",
+          "sha256": "f11e077524321edb2a23f224a612102567b59c4440f87f58d435384d0123e837",
+          "bytes": 96188
+        },
+        {
+          "path": "PA1-A/admin-no-photo-1440x960-probe.json",
+          "sha256": "6b70d31766fcf1cf4a26097d15bbda103d6759767545028b42945c05b5374a05",
+          "bytes": 9049
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-A-no-photo-320x800",
+      "row": "PA1-A",
+      "route": "/settings/profile",
+      "role": "ADMIN",
+      "state": "no-photo",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "PA1-A/admin-no-photo-320x800-viewport.png",
+          "sha256": "7077609838e46c5fa9092450247684c7c0305f966c573eab18ae88990892fbd1",
+          "bytes": 47800
+        },
+        {
+          "path": "PA1-A/admin-no-photo-320x800-full.png",
+          "sha256": "bff79948cc525e47446d847560278f05ed4cac9c3fce154530f09d363fc01f23",
+          "bytes": 48304
+        },
+        {
+          "path": "PA1-A/admin-no-photo-320x800-probe.json",
+          "sha256": "5ddf0b17755d687e56f506d2819bf731673e79bf55361f9ef2c23076f38ca010",
+          "bytes": 606
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-A-no-photo-text200-390x844",
+      "row": "PA1-A",
+      "route": "/settings/profile",
+      "role": "ADMIN",
+      "state": "no-photo-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA1-A/admin-no-photo-text200-390x844-viewport.png",
+          "sha256": "0de1c7f1a00681c7941c4fbc92a998e02bb2c05e7c37e06b842116633385836c",
+          "bytes": 35154
+        },
+        {
+          "path": "PA1-A/admin-no-photo-text200-390x844-full.png",
+          "sha256": "c2b8f105cec62e5b5176b2a50091f32e070d8b097f1b4e713c299c0af174c07e",
+          "bytes": 83559
+        },
+        {
+          "path": "PA1-A/admin-no-photo-text200-390x844-probe.json",
+          "sha256": "b03ae014d342330c73f35ca270daa58015a96857899ad8de573264f5debbd3f7",
+          "bytes": 622
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-A-photo-set-390x844",
+      "row": "PA1-A",
+      "route": "/settings/profile",
+      "role": "ADMIN",
+      "state": "photo-set",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA1-A/admin-photo-set-390x844-viewport.png",
+          "sha256": "5266ceee62f20d90256cbdf75dc026dec275da2586d48a662399f13193bc25cc",
+          "bytes": 43578
+        },
+        {
+          "path": "PA1-A/admin-photo-set-390x844-full.png",
+          "sha256": "5266ceee62f20d90256cbdf75dc026dec275da2586d48a662399f13193bc25cc",
+          "bytes": 43578
+        },
+        {
+          "path": "PA1-A/admin-photo-set-390x844-probe.json",
+          "sha256": "7ebda6cff2fd7739fec8d1de7ea37e865af38e18ebb6d10f49dd1915bd0e0a30",
+          "bytes": 5546
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-A-photo-set-1440x960",
+      "row": "PA1-A",
+      "route": "/settings/profile",
+      "role": "ADMIN",
+      "state": "photo-set",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "PA1-A/admin-photo-set-1440x960-viewport.png",
+          "sha256": "7b8adf1c324abbacf7b6607eeedd69fc6318ea39955eff2582e984e2fa9eab08",
+          "bytes": 89179
+        },
+        {
+          "path": "PA1-A/admin-photo-set-1440x960-full.png",
+          "sha256": "7b8adf1c324abbacf7b6607eeedd69fc6318ea39955eff2582e984e2fa9eab08",
+          "bytes": 89179
+        },
+        {
+          "path": "PA1-A/admin-photo-set-1440x960-probe.json",
+          "sha256": "76a906af5ee578b5e907dfce952163b1eb00a4adbd2efcb09ceb1708270820d8",
+          "bytes": 9947
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-A-preview-390x844",
+      "row": "PA1-A",
+      "route": "/settings/profile",
+      "role": "ADMIN",
+      "state": "preview",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA1-A/admin-preview-390x844-viewport.png",
+          "sha256": "166e1e27eb505d02e8ab9ab77df3666a1155bc7c97b4fbdc790ec64840bb6274",
+          "bytes": 48618
+        },
+        {
+          "path": "PA1-A/admin-preview-390x844-full.png",
+          "sha256": "166e1e27eb505d02e8ab9ab77df3666a1155bc7c97b4fbdc790ec64840bb6274",
+          "bytes": 48618
+        },
+        {
+          "path": "PA1-A/admin-preview-390x844-probe.json",
+          "sha256": "d00826ebaad5fc9d88e7de1ebdbbbd8e99a7460b116d6b164bd679449e0ced84",
+          "bytes": 914
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-A-preview-1440x960",
+      "row": "PA1-A",
+      "route": "/settings/profile",
+      "role": "ADMIN",
+      "state": "preview",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "PA1-A/admin-preview-1440x960-viewport.png",
+          "sha256": "46f6e233e73aa303ae9cc08344016d5ae1320b598171b7422623c1721bd6767b",
+          "bytes": 94753
+        },
+        {
+          "path": "PA1-A/admin-preview-1440x960-full.png",
+          "sha256": "46f6e233e73aa303ae9cc08344016d5ae1320b598171b7422623c1721bd6767b",
+          "bytes": 94753
+        },
+        {
+          "path": "PA1-A/admin-preview-1440x960-probe.json",
+          "sha256": "10322c81eaa32cfa8ad44d17c600f38d2ae8be754e390e2c62bd998a96210850",
+          "bytes": 1121
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-A-remove-confirm-390x844",
+      "row": "PA1-A",
+      "route": "/settings/profile",
+      "role": "ADMIN",
+      "state": "remove-confirm",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA1-A/admin-remove-confirm-390x844-viewport.png",
+          "sha256": "07e67f49134a9f84c1c260157c840c0490e35c1a0881eb28ba92fbe34df070bb",
+          "bytes": 52726
+        },
+        {
+          "path": "PA1-A/admin-remove-confirm-390x844-full.png",
+          "sha256": "07e67f49134a9f84c1c260157c840c0490e35c1a0881eb28ba92fbe34df070bb",
+          "bytes": 52726
+        },
+        {
+          "path": "PA1-A/admin-remove-confirm-390x844-probe.json",
+          "sha256": "e4d9a56e52605f91e397134aefcb5c21d98aa33caf652ac8d6092819e0be3b2a",
+          "bytes": 1832
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-A-remove-confirm-1440x960",
+      "row": "PA1-A",
+      "route": "/settings/profile",
+      "role": "ADMIN",
+      "state": "remove-confirm",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "PA1-A/admin-remove-confirm-1440x960-viewport.png",
+          "sha256": "24302e94a62160fa4d713e2c6478751f782a801a4f4ba5f83c713a577d7609d3",
+          "bytes": 99898
+        },
+        {
+          "path": "PA1-A/admin-remove-confirm-1440x960-full.png",
+          "sha256": "24302e94a62160fa4d713e2c6478751f782a801a4f4ba5f83c713a577d7609d3",
+          "bytes": 99898
+        },
+        {
+          "path": "PA1-A/admin-remove-confirm-1440x960-probe.json",
+          "sha256": "9b329b111c273962c0c362d4410c7e3ce576c6510775bf582bcda9d4970f4294",
+          "bytes": 2039
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-M-no-photo-390x844",
+      "row": "PA1-M",
+      "route": "/settings/profile",
+      "role": "MANAGER",
+      "state": "no-photo",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA1-M/manager-no-photo-390x844-viewport.png",
+          "sha256": "b8e444c52a91232c64e99041d0b4cf88f8c072629b68b6115406616432a0ecdb",
+          "bytes": 45947
+        },
+        {
+          "path": "PA1-M/manager-no-photo-390x844-full.png",
+          "sha256": "b8e444c52a91232c64e99041d0b4cf88f8c072629b68b6115406616432a0ecdb",
+          "bytes": 45947
+        },
+        {
+          "path": "PA1-M/manager-no-photo-390x844-probe.json",
+          "sha256": "183416332bca5fdc60ea163fd5e7f9429240ee5666c522b64eb9eae73e5fbeca",
+          "bytes": 4647
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-M-no-photo-1440x960",
+      "row": "PA1-M",
+      "route": "/settings/profile",
+      "role": "MANAGER",
+      "state": "no-photo",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "PA1-M/manager-no-photo-1440x960-viewport.png",
+          "sha256": "dc6a72e1a99dda0d6cc83cd6b171baf99599c624806805326b24d403f2c76f40",
+          "bytes": 94710
+        },
+        {
+          "path": "PA1-M/manager-no-photo-1440x960-full.png",
+          "sha256": "dc6a72e1a99dda0d6cc83cd6b171baf99599c624806805326b24d403f2c76f40",
+          "bytes": 94710
+        },
+        {
+          "path": "PA1-M/manager-no-photo-1440x960-probe.json",
+          "sha256": "abad3ed848e40eb889139d400a00790d9ec207e1fc50ce8e07362c5f08c7833d",
+          "bytes": 8348
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-M-no-photo-320x800",
+      "row": "PA1-M",
+      "route": "/settings/profile",
+      "role": "MANAGER",
+      "state": "no-photo",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "PA1-M/manager-no-photo-320x800-viewport.png",
+          "sha256": "8917d9facef6f3acae6e1122fb2a56d8d88f3a9bb7b76c343c44aac58171d198",
+          "bytes": 44979
+        },
+        {
+          "path": "PA1-M/manager-no-photo-320x800-full.png",
+          "sha256": "96c1b951881b183fa156803b9022ab8e380809eadad6d425821671931cfd1594",
+          "bytes": 45494
+        },
+        {
+          "path": "PA1-M/manager-no-photo-320x800-probe.json",
+          "sha256": "39b5cf2e68500c71a0eb499c2c7c2b0c78e8b63bd31d473961217fe358eaa455",
+          "bytes": 608
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-M-no-photo-text200-390x844",
+      "row": "PA1-M",
+      "route": "/settings/profile",
+      "role": "MANAGER",
+      "state": "no-photo-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA1-M/manager-no-photo-text200-390x844-viewport.png",
+          "sha256": "844cb391922b4fc37db0b1006f91895d0ebbc7374fb823374c9d05f6bb02b342",
+          "bytes": 31540
+        },
+        {
+          "path": "PA1-M/manager-no-photo-text200-390x844-full.png",
+          "sha256": "04237ffc37ac53ef710708bf8778829e25f64dda216cbcb28f6389acd290c023",
+          "bytes": 80358
+        },
+        {
+          "path": "PA1-M/manager-no-photo-text200-390x844-probe.json",
+          "sha256": "7d34afa219b0a30818e1d77a98b93a3004a74aee22d8db2b4c1430021008e542",
+          "bytes": 624
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-M-photo-set-390x844",
+      "row": "PA1-M",
+      "route": "/settings/profile",
+      "role": "MANAGER",
+      "state": "photo-set",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA1-M/manager-photo-set-390x844-viewport.png",
+          "sha256": "fad89e7d9a32cf1e0145d26e97cd358b174f43b88192cc38fe5457f2adfc905a",
+          "bytes": 40820
+        },
+        {
+          "path": "PA1-M/manager-photo-set-390x844-full.png",
+          "sha256": "fad89e7d9a32cf1e0145d26e97cd358b174f43b88192cc38fe5457f2adfc905a",
+          "bytes": 40820
+        },
+        {
+          "path": "PA1-M/manager-photo-set-390x844-probe.json",
+          "sha256": "463bbb2993840e666e4b001afd2809cce30a299e68f9eb0c165f202f73ae9ef8",
+          "bytes": 5548
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-M-photo-set-1440x960",
+      "row": "PA1-M",
+      "route": "/settings/profile",
+      "role": "MANAGER",
+      "state": "photo-set",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "PA1-M/manager-photo-set-1440x960-viewport.png",
+          "sha256": "31dd71d7a72dfa15e94e05ed478cf321de82228e7ee8aab6ca6afec41509315b",
+          "bytes": 88369
+        },
+        {
+          "path": "PA1-M/manager-photo-set-1440x960-full.png",
+          "sha256": "31dd71d7a72dfa15e94e05ed478cf321de82228e7ee8aab6ca6afec41509315b",
+          "bytes": 88369
+        },
+        {
+          "path": "PA1-M/manager-photo-set-1440x960-probe.json",
+          "sha256": "83eeba7b2d1381910c3888d23a58c12a067e0f7e268b97ab0b0df1c96f331dd4",
+          "bytes": 9246
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-M-preview-390x844",
+      "row": "PA1-M",
+      "route": "/settings/profile",
+      "role": "MANAGER",
+      "state": "preview",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA1-M/manager-preview-390x844-viewport.png",
+          "sha256": "9b48824ed8cbc3cb96140cf238f995ebaf6091c0b982ce7f4c55057790ffd53b",
+          "bytes": 45510
+        },
+        {
+          "path": "PA1-M/manager-preview-390x844-full.png",
+          "sha256": "9b48824ed8cbc3cb96140cf238f995ebaf6091c0b982ce7f4c55057790ffd53b",
+          "bytes": 45510
+        },
+        {
+          "path": "PA1-M/manager-preview-390x844-probe.json",
+          "sha256": "e60f9a3b9e9597eca6dd45dfcf4df6faeff78980bf94f3ea8930a78e8430830a",
+          "bytes": 916
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-M-preview-1440x960",
+      "row": "PA1-M",
+      "route": "/settings/profile",
+      "role": "MANAGER",
+      "state": "preview",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "PA1-M/manager-preview-1440x960-viewport.png",
+          "sha256": "9cffd8aeae7a17e3d95355135cec58318e1d6461987e77cf1c7045ca234c9fc0",
+          "bytes": 93459
+        },
+        {
+          "path": "PA1-M/manager-preview-1440x960-full.png",
+          "sha256": "9cffd8aeae7a17e3d95355135cec58318e1d6461987e77cf1c7045ca234c9fc0",
+          "bytes": 93459
+        },
+        {
+          "path": "PA1-M/manager-preview-1440x960-probe.json",
+          "sha256": "cef9dcdc3926b1333e5545abac3ba13e18c17c964fbbfbc2330f8f75ac3801b5",
+          "bytes": 1123
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-M-remove-confirm-390x844",
+      "row": "PA1-M",
+      "route": "/settings/profile",
+      "role": "MANAGER",
+      "state": "remove-confirm",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA1-M/manager-remove-confirm-390x844-viewport.png",
+          "sha256": "33decd715db3bbc7deb52f9d080ebeaa323e5057031ed31e123f1daae5076558",
+          "bytes": 51069
+        },
+        {
+          "path": "PA1-M/manager-remove-confirm-390x844-full.png",
+          "sha256": "33decd715db3bbc7deb52f9d080ebeaa323e5057031ed31e123f1daae5076558",
+          "bytes": 51069
+        },
+        {
+          "path": "PA1-M/manager-remove-confirm-390x844-probe.json",
+          "sha256": "3133c2932c7b87ac0cfe4faa2ca32044317191b0f2b55b46444b40ac67aff27a",
+          "bytes": 1834
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-M-remove-confirm-1440x960",
+      "row": "PA1-M",
+      "route": "/settings/profile",
+      "role": "MANAGER",
+      "state": "remove-confirm",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "PA1-M/manager-remove-confirm-1440x960-viewport.png",
+          "sha256": "72f750ef488efe2eb41ff0f7067de131bce6c9c81ebdf547a26d44d8ff4ef249",
+          "bytes": 100349
+        },
+        {
+          "path": "PA1-M/manager-remove-confirm-1440x960-full.png",
+          "sha256": "72f750ef488efe2eb41ff0f7067de131bce6c9c81ebdf547a26d44d8ff4ef249",
+          "bytes": 100349
+        },
+        {
+          "path": "PA1-M/manager-remove-confirm-1440x960-probe.json",
+          "sha256": "f9863efd1f4732c613e4aff544872612d308b5dd6bec7613e98294e4495f9925",
+          "bytes": 2041
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-S-no-photo-390x844",
+      "row": "PA1-S",
+      "route": "/settings/profile",
+      "role": "STAFF",
+      "state": "no-photo",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA1-S/staff-no-photo-390x844-viewport.png",
+          "sha256": "66dc57ed9bc6b53d44273ed572fd2408006fbde543414b0654e99d8061fbf9de",
+          "bytes": 46714
+        },
+        {
+          "path": "PA1-S/staff-no-photo-390x844-full.png",
+          "sha256": "66dc57ed9bc6b53d44273ed572fd2408006fbde543414b0654e99d8061fbf9de",
+          "bytes": 46714
+        },
+        {
+          "path": "PA1-S/staff-no-photo-390x844-probe.json",
+          "sha256": "48e1af8571b289998b315d7845f9e27acfc4257bc140b4398e523d9cebf376ef",
+          "bytes": 4645
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-S-no-photo-1440x960",
+      "row": "PA1-S",
+      "route": "/settings/profile",
+      "role": "STAFF",
+      "state": "no-photo",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "PA1-S/staff-no-photo-1440x960-viewport.png",
+          "sha256": "f19b9d3f2ee2d78d6e38d6ab66ce641228742e4fbea43c1f0bf7d9d44a4141f2",
+          "bytes": 93634
+        },
+        {
+          "path": "PA1-S/staff-no-photo-1440x960-full.png",
+          "sha256": "f19b9d3f2ee2d78d6e38d6ab66ce641228742e4fbea43c1f0bf7d9d44a4141f2",
+          "bytes": 93634
+        },
+        {
+          "path": "PA1-S/staff-no-photo-1440x960-probe.json",
+          "sha256": "53704bf685d439457248472fe50c99cd1d628b8068d02d71253d8ab9d9b7ec3e",
+          "bytes": 8003
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-S-no-photo-320x800",
+      "row": "PA1-S",
+      "route": "/settings/profile",
+      "role": "STAFF",
+      "state": "no-photo",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "PA1-S/staff-no-photo-320x800-viewport.png",
+          "sha256": "f61c57dbb15a7fc068c72ec744ee45df481bbd69962b5428453875ad5f6580f8",
+          "bytes": 45656
+        },
+        {
+          "path": "PA1-S/staff-no-photo-320x800-full.png",
+          "sha256": "7d0ee271dab425e7f3c665a15433609658b1b65dfe9a718f0b06f0fb4d9770cf",
+          "bytes": 46159
+        },
+        {
+          "path": "PA1-S/staff-no-photo-320x800-probe.json",
+          "sha256": "046820f5c1f53722d0d4f1c27cfa8ab195a111aee3d63db078405a8c9337b8ac",
+          "bytes": 606
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-S-no-photo-text200-390x844",
+      "row": "PA1-S",
+      "route": "/settings/profile",
+      "role": "STAFF",
+      "state": "no-photo-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA1-S/staff-no-photo-text200-390x844-viewport.png",
+          "sha256": "6e700a9f3d20ad7e9f8a1ff413fae7c3b4c016aa220f478f68bdf2f63f5b4e56",
+          "bytes": 36539
+        },
+        {
+          "path": "PA1-S/staff-no-photo-text200-390x844-full.png",
+          "sha256": "fa061e9cd567dabfc9a7953f04dec786b8c83d9d465ea80fc3ba1d3859720b95",
+          "bytes": 79179
+        },
+        {
+          "path": "PA1-S/staff-no-photo-text200-390x844-probe.json",
+          "sha256": "d6b63fd6a83898e1ca2085eb225f06d579c9764b10dbc45ab6c83a484e709ae5",
+          "bytes": 622
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-S-photo-set-390x844",
+      "row": "PA1-S",
+      "route": "/settings/profile",
+      "role": "STAFF",
+      "state": "photo-set",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA1-S/staff-photo-set-390x844-viewport.png",
+          "sha256": "767d8b1a12457024df896d5c37c618289e8f4970c9239de3f60f3012f0d5cf83",
+          "bytes": 41306
+        },
+        {
+          "path": "PA1-S/staff-photo-set-390x844-full.png",
+          "sha256": "767d8b1a12457024df896d5c37c618289e8f4970c9239de3f60f3012f0d5cf83",
+          "bytes": 41306
+        },
+        {
+          "path": "PA1-S/staff-photo-set-390x844-probe.json",
+          "sha256": "6f588f10c5494324904557cde8c39bce51991061fad0f43b34a7fc54b0fd5bbe",
+          "bytes": 5546
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-S-photo-set-1440x960",
+      "row": "PA1-S",
+      "route": "/settings/profile",
+      "role": "STAFF",
+      "state": "photo-set",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "PA1-S/staff-photo-set-1440x960-viewport.png",
+          "sha256": "0685a5876a7dd74e8b848effcfb5de8fe3358d94664324011b666aadf859c93d",
+          "bytes": 87006
+        },
+        {
+          "path": "PA1-S/staff-photo-set-1440x960-full.png",
+          "sha256": "0685a5876a7dd74e8b848effcfb5de8fe3358d94664324011b666aadf859c93d",
+          "bytes": 87006
+        },
+        {
+          "path": "PA1-S/staff-photo-set-1440x960-probe.json",
+          "sha256": "ea970ad82799d5a394d611dbb0dfca19963be9cc6af20e881cb762a96e5de813",
+          "bytes": 8901
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-S-preview-390x844",
+      "row": "PA1-S",
+      "route": "/settings/profile",
+      "role": "STAFF",
+      "state": "preview",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA1-S/staff-preview-390x844-viewport.png",
+          "sha256": "1d1dbf20ac50a7ed190826273af23071037f502384f6518bd25cf0ebf6f24863",
+          "bytes": 46278
+        },
+        {
+          "path": "PA1-S/staff-preview-390x844-full.png",
+          "sha256": "1d1dbf20ac50a7ed190826273af23071037f502384f6518bd25cf0ebf6f24863",
+          "bytes": 46278
+        },
+        {
+          "path": "PA1-S/staff-preview-390x844-probe.json",
+          "sha256": "92ccc6f893f766d42ddc4a5593633cffd551edda2c4710636c5ee8e70dd96d5f",
+          "bytes": 914
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-S-preview-1440x960",
+      "row": "PA1-S",
+      "route": "/settings/profile",
+      "role": "STAFF",
+      "state": "preview",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "PA1-S/staff-preview-1440x960-viewport.png",
+          "sha256": "46b0816e71f4e9840069b936040de87b3922529c0e04bbd26c060823c53885d1",
+          "bytes": 92308
+        },
+        {
+          "path": "PA1-S/staff-preview-1440x960-full.png",
+          "sha256": "46b0816e71f4e9840069b936040de87b3922529c0e04bbd26c060823c53885d1",
+          "bytes": 92308
+        },
+        {
+          "path": "PA1-S/staff-preview-1440x960-probe.json",
+          "sha256": "302ec179bffd3e717b4f3802dc29d5bbb34526446a39f04ef5935848274725a6",
+          "bytes": 1121
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-S-remove-confirm-390x844",
+      "row": "PA1-S",
+      "route": "/settings/profile",
+      "role": "STAFF",
+      "state": "remove-confirm",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA1-S/staff-remove-confirm-390x844-viewport.png",
+          "sha256": "2079a697ce5d82a427df94f6725635f90732e83691d87473f3873618e64995d3",
+          "bytes": 51473
+        },
+        {
+          "path": "PA1-S/staff-remove-confirm-390x844-full.png",
+          "sha256": "2079a697ce5d82a427df94f6725635f90732e83691d87473f3873618e64995d3",
+          "bytes": 51473
+        },
+        {
+          "path": "PA1-S/staff-remove-confirm-390x844-probe.json",
+          "sha256": "7e1d083c98f17c40971381bb5670350671c4ec361a40364dd15d1c1135334a89",
+          "bytes": 1832
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA1-S-remove-confirm-1440x960",
+      "row": "PA1-S",
+      "route": "/settings/profile",
+      "role": "STAFF",
+      "state": "remove-confirm",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "PA1-S/staff-remove-confirm-1440x960-viewport.png",
+          "sha256": "f6fc461e41b3feaa71f0bdf3cdf1f7d71dff57285ca214f4db3b4f3a6040ff37",
+          "bytes": 98601
+        },
+        {
+          "path": "PA1-S/staff-remove-confirm-1440x960-full.png",
+          "sha256": "f6fc461e41b3feaa71f0bdf3cdf1f7d71dff57285ca214f4db3b4f3a6040ff37",
+          "bytes": 98601
+        },
+        {
+          "path": "PA1-S/staff-remove-confirm-1440x960-probe.json",
+          "sha256": "ece05756b4f2e0f007f3c6aec37838d390ee35aa3b26c11eb653942b856d9938",
+          "bytes": 2039
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA3-S-photo-set-390x844",
+      "row": "PA3-S",
+      "route": "/settings/profile",
+      "role": "STAFF",
+      "state": "photo-set",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA3-S/staff-photo-set-390x844-viewport.png",
+          "sha256": "767d8b1a12457024df896d5c37c618289e8f4970c9239de3f60f3012f0d5cf83",
+          "bytes": 41306
+        },
+        {
+          "path": "PA3-S/staff-photo-set-390x844-full.png",
+          "sha256": "767d8b1a12457024df896d5c37c618289e8f4970c9239de3f60f3012f0d5cf83",
+          "bytes": 41306
+        },
+        {
+          "path": "PA3-S/staff-photo-set-390x844-probe.json",
+          "sha256": "0de5cf4d2047e7d15933475049426da7692a5f7c02036021b565f75c78e870aa",
+          "bytes": 5546
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA3-S-photo-set-1440x960",
+      "row": "PA3-S",
+      "route": "/settings/profile",
+      "role": "STAFF",
+      "state": "photo-set",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "PA3-S/staff-photo-set-1440x960-viewport.png",
+          "sha256": "0685a5876a7dd74e8b848effcfb5de8fe3358d94664324011b666aadf859c93d",
+          "bytes": 87006
+        },
+        {
+          "path": "PA3-S/staff-photo-set-1440x960-full.png",
+          "sha256": "0685a5876a7dd74e8b848effcfb5de8fe3358d94664324011b666aadf859c93d",
+          "bytes": 87006
+        },
+        {
+          "path": "PA3-S/staff-photo-set-1440x960-probe.json",
+          "sha256": "e84b291d37b9ed4e9b2b54739fe70f69f6a73a9879d2a3bc153739605caff87c",
+          "bytes": 8901
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA3-S-photo-set-320x800",
+      "row": "PA3-S",
+      "route": "/settings/profile",
+      "role": "STAFF",
+      "state": "photo-set",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "PA3-S/staff-photo-set-320x800-viewport.png",
+          "sha256": "352bf3bf9b66f8d1c0d0a515aae0cca7929e6c4c13704422978361c53f79ac37",
+          "bytes": 40019
+        },
+        {
+          "path": "PA3-S/staff-photo-set-320x800-full.png",
+          "sha256": "04006ef1de61af116e99a32ea30208b9988ba87aadacd5309a7c57ac2916467c",
+          "bytes": 40402
+        },
+        {
+          "path": "PA3-S/staff-photo-set-320x800-probe.json",
+          "sha256": "8dc32395cb53beb4d546c3d3b5bc4791201579100927b93b3f285853502de08d",
+          "bytes": 1142
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA3-S-photo-set-text200-390x844",
+      "row": "PA3-S",
+      "route": "/settings/profile",
+      "role": "STAFF",
+      "state": "photo-set-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA3-S/staff-photo-set-text200-390x844-viewport.png",
+          "sha256": "2ee09c759a49ed8604cb42b6c54b4ef240673347559850f42785fed954deaf6c",
+          "bytes": 33173
+        },
+        {
+          "path": "PA3-S/staff-photo-set-text200-390x844-full.png",
+          "sha256": "967cdd15ef6cd4c56db4be5e45acb5cd1e3326cb4551de1daf512c512bf55d24",
+          "bytes": 66678
+        },
+        {
+          "path": "PA3-S/staff-photo-set-text200-390x844-probe.json",
+          "sha256": "e615315cca2e5dd66815575cc6d90de7bd193e4ac0afbb6451d267f0541e4363",
+          "bytes": 1158
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA2-A-no-photo-390x844",
+      "row": "PA2-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "no-photo",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA2-A/admin-no-photo-390x844-viewport.png",
+          "sha256": "ac8775a55d98f504b8bacd038221f91b0284a88325d32569229c41023078686b",
+          "bytes": 30272
+        },
+        {
+          "path": "PA2-A/admin-no-photo-390x844-full.png",
+          "sha256": "3d822880ddef4180fbed17bc92b17ad0667895399c9ddb81d30987c031e6b36a",
+          "bytes": 47175
+        },
+        {
+          "path": "PA2-A/admin-no-photo-390x844-probe.json",
+          "sha256": "f3fa75d260492cd89b9dfe0f409588866b55d2a254fa184db79baa5541ca1b63",
+          "bytes": 4713
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA2-A-no-photo-1440x960",
+      "row": "PA2-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "no-photo",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "PA2-A/admin-no-photo-1440x960-viewport.png",
+          "sha256": "183707e6b0c2f1ee1c9b8801062f73322fd70c4a2af83646c5fe0865ceffae4d",
+          "bytes": 85600
+        },
+        {
+          "path": "PA2-A/admin-no-photo-1440x960-full.png",
+          "sha256": "0ca3223049c19428faaea49651a8cde23236de1c98f803e3e823789cfc530dc8",
+          "bytes": 99243
+        },
+        {
+          "path": "PA2-A/admin-no-photo-1440x960-probe.json",
+          "sha256": "745a608d0cfc49543ad664bec498d7bd9b3e66c4aa8ab302537cfcc67ba4421c",
+          "bytes": 9125
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA2-A-no-photo-320x800",
+      "row": "PA2-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "no-photo",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "PA2-A/admin-no-photo-320x800-viewport.png",
+          "sha256": "95d8aa7467d6f3f1e1b85ee2ceb7739d3ef925a7b218539d553314529dc77754",
+          "bytes": 28812
+        },
+        {
+          "path": "PA2-A/admin-no-photo-320x800-full.png",
+          "sha256": "ec431632b6e7c3c52ae5e56e122c26a647fb95c7be69e12cddc2ec10d68875b7",
+          "bytes": 49933
+        },
+        {
+          "path": "PA2-A/admin-no-photo-320x800-probe.json",
+          "sha256": "f23fd5b2dc2f8a146f77155f2d5b6eec8d4da93ea1d9e301b0180d1517118c4b",
+          "bytes": 428
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA2-A-no-photo-text200-390x844",
+      "row": "PA2-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "no-photo-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA2-A/admin-no-photo-text200-390x844-viewport.png",
+          "sha256": "8e709ded2104d25e82221812ab5af9d05042636782a519b1aef07bdeb2d7fe60",
+          "bytes": 28932
+        },
+        {
+          "path": "PA2-A/admin-no-photo-text200-390x844-full.png",
+          "sha256": "a327cecdafbb7060c654dccea44586814d615468778d3ac893b4444151a55268",
+          "bytes": 80991
+        },
+        {
+          "path": "PA2-A/admin-no-photo-text200-390x844-probe.json",
+          "sha256": "607aac7f17b8fab0a20aa461f137fe02de838ea58e87e010e9603e6468244df4",
+          "bytes": 444
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA2-A-photo-set-390x844",
+      "row": "PA2-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "photo-set",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA2-A/admin-photo-set-390x844-viewport.png",
+          "sha256": "c46f8dc237b8e412fc415c73828d42dc3fe080cb75c93988c7af85c61951133c",
+          "bytes": 31619
+        },
+        {
+          "path": "PA2-A/admin-photo-set-390x844-full.png",
+          "sha256": "3124a2a3455b5030a1f3ab3e5863d7ee33dd5538262fcaaa1b9afe0e7ac34579",
+          "bytes": 48364
+        },
+        {
+          "path": "PA2-A/admin-photo-set-390x844-probe.json",
+          "sha256": "a18c56c223ab4f72603858b235b3104957ab7d1badba59f5f9a80c95229f91c9",
+          "bytes": 5073
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA2-A-photo-set-1440x960",
+      "row": "PA2-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "photo-set",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "PA2-A/admin-photo-set-1440x960-viewport.png",
+          "sha256": "a9b23fb1ef8f7f37e7ea43fb82af39423ecf7870d62670649e3dee5db1345904",
+          "bytes": 87176
+        },
+        {
+          "path": "PA2-A/admin-photo-set-1440x960-full.png",
+          "sha256": "0f4525331e664e35537e0d5783f53c0f662dcd5204b607048653a44f1524b33c",
+          "bytes": 100837
+        },
+        {
+          "path": "PA2-A/admin-photo-set-1440x960-probe.json",
+          "sha256": "6f17e0e32405c0d4f35311cd9f05f2ec452d26631f86046a1cf70c9d3516f7d1",
+          "bytes": 9483
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA4-M-participant-photos-390x844",
+      "row": "PA4-M",
+      "route": "/messages",
+      "role": "MANAGER",
+      "state": "participant-photos",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA4-M/manager-participant-photos-390x844-viewport.png",
+          "sha256": "78f671a4aa2986d4027d329fcd491a42119eafab5594748e11d9568aed8f1f9d",
+          "bytes": 38061
+        },
+        {
+          "path": "PA4-M/manager-participant-photos-390x844-full.png",
+          "sha256": "78f671a4aa2986d4027d329fcd491a42119eafab5594748e11d9568aed8f1f9d",
+          "bytes": 38061
+        },
+        {
+          "path": "PA4-M/manager-participant-photos-390x844-probe.json",
+          "sha256": "6b695741e97ba49f3a0a5da988f663b2370d13ab7f29923c84041125f2974847",
+          "bytes": 5915
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA4-M-participant-photos-1440x960",
+      "row": "PA4-M",
+      "route": "/messages",
+      "role": "MANAGER",
+      "state": "participant-photos",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "PA4-M/manager-participant-photos-1440x960-viewport.png",
+          "sha256": "ea11f8664643d9f0dbd1e917f55a70d42794c70b8313cd1632981995c56a0490",
+          "bytes": 94499
+        },
+        {
+          "path": "PA4-M/manager-participant-photos-1440x960-full.png",
+          "sha256": "ea11f8664643d9f0dbd1e917f55a70d42794c70b8313cd1632981995c56a0490",
+          "bytes": 94499
+        },
+        {
+          "path": "PA4-M/manager-participant-photos-1440x960-probe.json",
+          "sha256": "b0768e993bb7b1f9c9448286a258f9bc88d8beb678943104cd81ce3ded9ffafb",
+          "bytes": 9526
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA4-M-participant-photos-320x800",
+      "row": "PA4-M",
+      "route": "/messages",
+      "role": "MANAGER",
+      "state": "participant-photos",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "PA4-M/manager-participant-photos-320x800-viewport.png",
+          "sha256": "1ef8eec95460bc036488ecadf2913b8b7663482e602209fb8ca1cbd4767379b1",
+          "bytes": 31804
+        },
+        {
+          "path": "PA4-M/manager-participant-photos-320x800-full.png",
+          "sha256": "1ef8eec95460bc036488ecadf2913b8b7663482e602209fb8ca1cbd4767379b1",
+          "bytes": 31804
+        },
+        {
+          "path": "PA4-M/manager-participant-photos-320x800-probe.json",
+          "sha256": "9a6dee371bc34c68791bd10a40cff3fd5c59c0982271b99d8b8e006c9418446e",
+          "bytes": 416
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA4-M-participant-photos-text200-390x844",
+      "row": "PA4-M",
+      "route": "/messages",
+      "role": "MANAGER",
+      "state": "participant-photos-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA4-M/manager-participant-photos-text200-390x844-viewport.png",
+          "sha256": "1c584281479700700bbb81b1151da981e11bf9a177ac86c100ae85aeac95e23c",
+          "bytes": 34271
+        },
+        {
+          "path": "PA4-M/manager-participant-photos-text200-390x844-full.png",
+          "sha256": "1c584281479700700bbb81b1151da981e11bf9a177ac86c100ae85aeac95e23c",
+          "bytes": 34271
+        },
+        {
+          "path": "PA4-M/manager-participant-photos-text200-390x844-probe.json",
+          "sha256": "374955d6ea3c853c7d6c153c6cf0d4df872368de160e066f53cac578c59acfd5",
+          "bytes": 432
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA4-S-participant-photos-390x844",
+      "row": "PA4-S",
+      "route": "/messages",
+      "role": "STAFF",
+      "state": "participant-photos",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA4-S/staff-participant-photos-390x844-viewport.png",
+          "sha256": "0cd6135d91d74321e1c361b7b798797384e5800e786c4d96ee51cf7c05947032",
+          "bytes": 35846
+        },
+        {
+          "path": "PA4-S/staff-participant-photos-390x844-full.png",
+          "sha256": "0cd6135d91d74321e1c361b7b798797384e5800e786c4d96ee51cf7c05947032",
+          "bytes": 35846
+        },
+        {
+          "path": "PA4-S/staff-participant-photos-390x844-probe.json",
+          "sha256": "aa9ad712e43ecbbacae2d5e3e2972a0852bc7a33ce292e518edecaaa0dc5dda0",
+          "bytes": 5559
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA4-S-participant-photos-1440x960",
+      "row": "PA4-S",
+      "route": "/messages",
+      "role": "STAFF",
+      "state": "participant-photos",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "PA4-S/staff-participant-photos-1440x960-viewport.png",
+          "sha256": "c37b4ad073fe209a36b2b8bc0f2efd0e26897154592fc8081fbe9cd301af1dfd",
+          "bytes": 90079
+        },
+        {
+          "path": "PA4-S/staff-participant-photos-1440x960-full.png",
+          "sha256": "c37b4ad073fe209a36b2b8bc0f2efd0e26897154592fc8081fbe9cd301af1dfd",
+          "bytes": 90079
+        },
+        {
+          "path": "PA4-S/staff-participant-photos-1440x960-probe.json",
+          "sha256": "f33fcc3b39e0269b52a9edd6c3f4f173b9f6c22c7a1de7bc5044a8dc8d1ccd9e",
+          "bytes": 8827
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA4-S-participant-photos-320x800",
+      "row": "PA4-S",
+      "route": "/messages",
+      "role": "STAFF",
+      "state": "participant-photos",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "PA4-S/staff-participant-photos-320x800-viewport.png",
+          "sha256": "9ad0cd7564b7ce5a0172ec8474277ae9cd334d1a77ea9116660323177415d93f",
+          "bytes": 29621
+        },
+        {
+          "path": "PA4-S/staff-participant-photos-320x800-full.png",
+          "sha256": "9ad0cd7564b7ce5a0172ec8474277ae9cd334d1a77ea9116660323177415d93f",
+          "bytes": 29621
+        },
+        {
+          "path": "PA4-S/staff-participant-photos-320x800-probe.json",
+          "sha256": "03592a51d2569628bf817ebc6fd363470434a0ddbae1cf0f0c7dc80c25c152a3",
+          "bytes": 414
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA4-S-participant-photos-text200-390x844",
+      "row": "PA4-S",
+      "route": "/messages",
+      "role": "STAFF",
+      "state": "participant-photos-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA4-S/staff-participant-photos-text200-390x844-viewport.png",
+          "sha256": "2e883461f240787065d9bbf1caceca4a5d08466647de3bbf4b31cdfbd459315a",
+          "bytes": 34547
+        },
+        {
+          "path": "PA4-S/staff-participant-photos-text200-390x844-full.png",
+          "sha256": "2e883461f240787065d9bbf1caceca4a5d08466647de3bbf4b31cdfbd459315a",
+          "bytes": 34547
+        },
+        {
+          "path": "PA4-S/staff-participant-photos-text200-390x844-probe.json",
+          "sha256": "39360d6aba1dd6fd49ca35b904e8e80f7b1e2f58b8532ae1e9ce6fe32713c2eb",
+          "bytes": 430
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    }
+  ]
+}

@@ -1,14 +1,17 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 
 import { validatePasswordChange } from '../PasswordChange';
 import { paths } from '../paths';
 import { changePassword, type CurrentUser } from '../services/api';
+import { removeUserAvatar, uploadOwnAvatar, userAvatarSrc } from '../services/avatar-api';
+import { CompactConfirmationAction } from '../ui/antd/CompactConfirmationAction';
 import { OperationalCard } from '../ui/antd/OperationalCard';
 import { PageHeader } from '../ui/PageHeader';
 import { RecordDescriptions } from '../ui/antd/RecordDescriptions';
 import { SettingsTabs } from '../ui/antd/SettingsTabs';
 import { UserAvatar } from '../ui/antd/UserAvatar';
+import { prepareAvatarBlob } from './avatar-image';
 import {
   NEW_PASSWORD_MAX_LENGTH,
   NEW_PASSWORD_MIN_LENGTH,
@@ -70,18 +73,205 @@ export function SettingsLandingPage({ user }: { user?: CurrentUser } = {}) {
   </main>;
 }
 
-export function ProfileSettingsPage({ user }: { user: CurrentUser }) {
+type AvatarPreview = {
+  blob: Blob;
+  url: string;
+};
+
+export function ProfileSettingsPage({
+  user,
+  onIdentityChanged,
+}: {
+  user: CurrentUser;
+  onIdentityChanged?: () => void;
+}) {
+  const [avatarOverride, setAvatarOverride] = useState<{ base: string | null; value: string | null } | null>(null);
+  const [preview, setPreview] = useState<AvatarPreview | null>(null);
+  const [processing, setProcessing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
+  // Keyboard focus follows the photo region's state: the button that started a
+  // step unmounts when the step changes, so move focus to its successor.
+  const [focusTarget, setFocusTarget] = useState<'save' | 'upload' | 'change' | null>(null);
+  const saveButtonRef = useRef<HTMLButtonElement>(null);
+  const uploadButtonRef = useRef<HTMLButtonElement>(null);
+  const changeButtonRef = useRef<HTMLButtonElement>(null);
+
+  const effectiveAvatarVersion =
+    avatarOverride && avatarOverride.base === user.avatarVersion
+      ? avatarOverride.value
+      : user.avatarVersion;
+  const avatarSrc = userAvatarSrc(user.id, effectiveAvatarVersion);
+  const busy = processing || saving || removing;
+
+  useEffect(() => {
+    if (error) errorRef.current?.focus();
+  }, [error]);
+
+  useEffect(() => {
+    if (!focusTarget || error) return;
+    const target = { save: saveButtonRef, upload: uploadButtonRef, change: changeButtonRef }[focusTarget].current;
+    if (target) { target.focus(); setFocusTarget(null); }
+  }, [focusTarget, error, preview, avatarOverride]);
+
+  useEffect(() => {
+    const url = preview?.url;
+    return () => {
+      if (url && typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, [preview?.url]);
+
+  async function handleFileSelected(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setError('');
+    setStatus('');
+    setProcessing(true);
+    try {
+      const blob = await prepareAvatarBlob(file);
+      const url = typeof URL.createObjectURL === 'function' ? URL.createObjectURL(blob) : '';
+      setPreview({ blob, url });
+      setFocusTarget('save');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Görsel hazırlanamadı.');
+    } finally {
+      setProcessing(false);
+    }
+  }
+
+  function handleCancelPreview() {
+    if (saving) return;
+    setPreview(null);
+    setError('');
+    setFocusTarget(effectiveAvatarVersion ? 'change' : 'upload');
+  }
+
+  async function handleSavePreview() {
+    if (!preview || saving) return;
+    setError('');
+    setStatus('');
+    setSaving(true);
+    try {
+      const result = await uploadOwnAvatar(user.id, preview.blob);
+      setAvatarOverride({ base: user.avatarVersion, value: result.avatarVersion });
+      setPreview(null);
+      setStatus('Profil fotoğrafı güncellendi.');
+      setFocusTarget('change');
+      onIdentityChanged?.();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Profil fotoğrafı kaydedilemedi.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleRemoveAvatar() {
+    if (removing || !effectiveAvatarVersion) return;
+    setError('');
+    setStatus('');
+    setRemoving(true);
+    try {
+      await removeUserAvatar(user.id);
+      setAvatarOverride({ base: user.avatarVersion, value: null });
+      setPreview(null);
+      setStatus('Profil fotoğrafı kaldırıldı.');
+      setFocusTarget('upload');
+      onIdentityChanged?.();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Profil fotoğrafı kaldırılamadı.');
+    } finally {
+      setRemoving(false);
+    }
+  }
+
   return <main className="workspace settings-workspace">
     <PageHeader fallbackTitle="Profil" />
     <SettingsTabs items={SETTINGS_TABS} activeKey="profile" ariaLabel="Ayar bölümleri" />
     <OperationalCard title="Profil bilgileri">
       <div className="profile-header">
-        <UserAvatar name={user.name} size="large" />
+        <UserAvatar name={user.name} size="large" src={avatarSrc} />
         <div>
           <strong>{user.name}</strong>
           <small className="text-muted">{roleLabels[user.role]}</small>
         </div>
       </div>
+      <section className="profile-photo-region" aria-label="Profil fotoğrafı">
+        {error && <div className="form-error" role="alert" tabIndex={-1} ref={errorRef}>{error}</div>}
+        {processing && <div className="profile-photo-status" role="status">Fotoğraf hazırlanıyor…</div>}
+        {!processing && status && <div className="success-message" role="status">{status}</div>}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          aria-label="Profil fotoğrafı dosyası seç"
+          className="sr-only"
+          tabIndex={-1}
+          disabled={busy}
+          onChange={(event) => void handleFileSelected(event)}
+        />
+        {preview ? (
+          <div className="profile-photo-preview-block">
+            <div className="profile-photo-preview">
+              <UserAvatar name={user.name} size="large" src={preview.url || undefined} />
+              <span className="text-muted">Yeni profil fotoğrafı önizlemesi</span>
+            </div>
+            <div className="profile-photo-actions">
+              <button type="button" className="secondary-button" disabled={saving} onClick={handleCancelPreview}>
+                Vazgeç
+              </button>
+              <button ref={saveButtonRef} type="button" className="primary-button" disabled={saving} onClick={() => void handleSavePreview()}>
+                {saving ? 'Kaydediliyor…' : 'Fotoğrafı kaydet'}
+              </button>
+            </div>
+          </div>
+        ) : effectiveAvatarVersion ? (
+          <div className="profile-photo-actions">
+            <button
+              ref={changeButtonRef}
+              type="button"
+              className="secondary-button"
+              disabled={busy}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              Fotoğrafı değiştir
+            </button>
+            <CompactConfirmationAction
+              title="Profil fotoğrafı kaldırılsın mı?"
+              triggerLabel="Fotoğrafı kaldır"
+              confirmLabel="Fotoğrafı kaldır"
+              cancelLabel="Vazgeç"
+              destructive
+              pending={removing}
+              disabled={busy}
+              onConfirm={() => void handleRemoveAvatar()}
+            />
+          </div>
+        ) : (
+          <div className="profile-photo-empty">
+            <p className="profile-photo-notice">
+              Profil fotoğrafınız organizasyondaki kullanıcılara adınızın yanında gösterilir. Fotoğrafı istediğiniz zaman kaldırabilirsiniz; işten ayrılışınızda silinir.
+            </p>
+            <div className="profile-photo-actions">
+              <button
+                ref={uploadButtonRef}
+                type="button"
+                className="primary-button"
+                disabled={busy}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                Fotoğraf yükle
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
       <RecordDescriptions
         ariaLabel="Profil bilgileri"
         items={[
@@ -90,7 +280,7 @@ export function ProfileSettingsPage({ user }: { user: CurrentUser }) {
         ]}
       />
       <small className="settings-hint">
-        Profil bilgileriniz kuruluş yöneticiniz tarafından yönetilmektedir.
+        Ad, e-posta ve rol bilgileriniz kuruluş yöneticiniz tarafından yönetilir. Profil fotoğrafınızı kendiniz değiştirebilirsiniz.
       </small>
     </OperationalCard>
   </main>;

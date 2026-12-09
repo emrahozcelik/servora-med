@@ -39,6 +39,7 @@ const databaseUrl = process.env.TEST_DATABASE_URL;
 const migrationsDirectory = fileURLToPath(new URL('../src/db/migrations', import.meta.url));
 const MIGRATION_079 = '079_sale_delivery_attempts_writer';
 const MIGRATION_080 = '080_demo_data_retirement';
+const MIGRATION_081 = '081_user_avatars';
 const MIGRATION_APPLICATION_NAME = 'demo080-migration';
 
 const PROTECTED_TABLES = [
@@ -880,8 +881,8 @@ async function waitForBlockedMigration(
 describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
   it('retires the demo schema on a populated BUSINESS database without changing any row', async () => {
     const catalog = await loadMigrationCatalog(migrationsDirectory);
-    expect(catalog.count).toBe(80);
-    expect(catalog.head?.version).toBe(MIGRATION_080);
+    expect(catalog.count).toBe(81);
+    expect(catalog.head?.version).toBe(MIGRATION_081);
 
     await withSchemaAt079(async (pool) => {
       const graph = await insertBusinessGraph(pool);
@@ -909,7 +910,7 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
       expect(await runMigrations({
         migrationsDirectory,
         store: new PostgresMigrationStore(pool),
-      })).toEqual({ appliedVersions: [MIGRATION_080] });
+      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081] });
 
       // PK sets and content hashes without data_class/demo_dataset_id for the
       // six roots, full content for every dependent table and audit history.
@@ -944,8 +945,8 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
         expect(definition, predicate).toContain(predicate);
       }
 
-      expect(await currentHead(pool)).toBe(MIGRATION_080);
-      expect(await rowCount(pool, 'schema_migrations')).toBe(80);
+      expect(await currentHead(pool)).toBe(MIGRATION_081);
+      expect(await rowCount(pool, 'schema_migrations')).toBe(81);
     });
   });
 
@@ -955,7 +956,7 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
       expect(await runMigrations({
         migrationsDirectory,
         store: new PostgresMigrationStore(pool),
-      })).toEqual({ appliedVersions: [MIGRATION_080] });
+      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081] });
 
       await expect(pool.query(
         `INSERT INTO job_cards
@@ -990,11 +991,11 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
       expect(await runMigrations({
         migrationsDirectory,
         store: new PostgresMigrationStore(pool),
-      })).toEqual({ appliedVersions: [MIGRATION_080] });
+      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081] });
 
       expect(await demoColumnsInSchema(pool)).toEqual([]);
       expect(await demoTableNames(pool)).toEqual([]);
-      expect(await currentHead(pool)).toBe(MIGRATION_080);
+      expect(await currentHead(pool)).toBe(MIGRATION_081);
     });
   });
 
@@ -1043,7 +1044,7 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
       expect(await runMigrations({
         migrationsDirectory,
         store: new PostgresMigrationStore(pool),
-      })).toEqual({ appliedVersions: [MIGRATION_080] });
+      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081] });
       expect(await demoTableNames(pool)).toEqual([]);
       const retired = await pool.query(BUSINESS_DATA_INVARIANTS_SQL);
       expect(retired.rows[0]).toMatchObject({

@@ -1,0 +1,5255 @@
+{
+  "run": {
+    "createdAt": "2026-12-09T09:33:10.678Z",
+    "gitHead": "2a8a5059e7f0a178ea3dde3ba02f0ee66f78eb5c",
+    "gitDirty": false,
+    "harnessSha256": {
+      "audit": "64fe28dfc842da5eb60548fdb59c44073704988da21a0243938368d0a0b08754",
+      "fixtures": "0ce91ecd969c0516f24c27054d97fb3c377248e4d9133a2ff8cf7cc730776b59"
+    },
+    "node": "v26.11.0",
+    "playwright": "1.55.1",
+    "chromium": "140.0.7339.186",
+    "viewportsUsed": [
+      "390x844",
+      "1440x960",
+      "320x800"
+    ]
+  },
+  "cases": [
+    {
+      "caseId": "R20-A-initial-390x844",
+      "row": "R20-A",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "ADMIN",
+      "state": "initial",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R20-A/admin-initial-390x844-viewport.png",
+          "sha256": "dc615eae8061ab49d329a8d7ef8ab71bbaa825f554251ebfed38db1cf9c5cd70",
+          "bytes": 54488
+        },
+        {
+          "path": "R20-A/admin-initial-390x844-full.png",
+          "sha256": "894b825ac3a4a9b5b1c0826244408cc107f2f255801f27f611d239fd7d1f9b2c",
+          "bytes": 83896
+        },
+        {
+          "path": "R20-A/admin-initial-390x844-probe.json",
+          "sha256": "692323b825866806a6b63eb3ea47f3fa32886184699db7bebf425e9f86ea8bcf",
+          "bytes": 7183
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-A-initial-1440x960",
+      "row": "R20-A",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "ADMIN",
+      "state": "initial",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R20-A/admin-initial-1440x960-viewport.png",
+          "sha256": "068d49bbc40dc0cee83990b9651da0627846d2f0df4a0a8ecb5a284cdb8640ec",
+          "bytes": 120986
+        },
+        {
+          "path": "R20-A/admin-initial-1440x960-full.png",
+          "sha256": "8bb63d25e3b843f6347e0dd2acedde796f8c71892683896e4203a9e9a02debf9",
+          "bytes": 135794
+        },
+        {
+          "path": "R20-A/admin-initial-1440x960-probe.json",
+          "sha256": "500c09a44ed77e19db6fb2c8b42fd950bb24a25be89f24cd363f6d123cbae71e",
+          "bytes": 10235
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-A-initial-320x800",
+      "row": "R20-A",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "ADMIN",
+      "state": "initial",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "R20-A/admin-initial-320x800-viewport.png",
+          "sha256": "0426a4bc9c7213b5779d5723fb2f0afbb19a8a56f7cacaee46d2b331dcf114ba",
+          "bytes": 47409
+        },
+        {
+          "path": "R20-A/admin-initial-320x800-full.png",
+          "sha256": "9abcff7d380664b73db118d259f2bc050e148f675cbbac7b92e91ccf13a92876",
+          "bytes": 79367
+        },
+        {
+          "path": "R20-A/admin-initial-320x800-probe.json",
+          "sha256": "8221efaa49ce5da86e39c4223ad6c0689ca567c095baa2e21ed1fa86c457b98c",
+          "bytes": 1061
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-A-initial-text200-390x844",
+      "row": "R20-A",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "ADMIN",
+      "state": "initial-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R20-A/admin-initial-text200-390x844-viewport.png",
+          "sha256": "e99d4f97bf0dc0f65174c3a6d6282f64a79d7e1e92d8c2d29c39d03df0484e83",
+          "bytes": 48456
+        },
+        {
+          "path": "R20-A/admin-initial-text200-390x844-full.png",
+          "sha256": "fa4c1f490b47b0cbb20e605629003888a83230cc3293e102de45ce48b6f7fa66",
+          "bytes": 121924
+        },
+        {
+          "path": "R20-A/admin-initial-text200-390x844-probe.json",
+          "sha256": "fe88cdef6588bb138e6a7fc993e5c38e0872c3d5afa8466f34b72e9c8970c3ff",
+          "bytes": 1077
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-A-validation-error-390x844",
+      "row": "R20-A",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "ADMIN",
+      "state": "validation-error",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R20-A/admin-validation-error-390x844-viewport.png",
+          "sha256": "9674d1854592d70f6db48b5220b79823f00ed4969d416e1b8f54c0e58117b345",
+          "bytes": 54144
+        },
+        {
+          "path": "R20-A/admin-validation-error-390x844-full.png",
+          "sha256": "6df573c08051934be940e4a33fc11affe18c0e5b12bd487dab14bd3da1c8a855",
+          "bytes": 87785
+        },
+        {
+          "path": "R20-A/admin-validation-error-390x844-probe.json",
+          "sha256": "7791a630b2c0068ce418ee7b609651dfaaa4273cf1e144df510f64f1d369083d",
+          "bytes": 1079
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-A-validation-error-1440x960",
+      "row": "R20-A",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "ADMIN",
+      "state": "validation-error",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R20-A/admin-validation-error-1440x960-viewport.png",
+          "sha256": "f5d5fd426b0aff145bec546ca158390d7194f70e573908cb18a16794c08467b9",
+          "bytes": 121917
+        },
+        {
+          "path": "R20-A/admin-validation-error-1440x960-full.png",
+          "sha256": "0104caae205be12df541a3eb40303bfae5ed3115b7e6fc40aa90169e130cba1a",
+          "bytes": 142362
+        },
+        {
+          "path": "R20-A/admin-validation-error-1440x960-probe.json",
+          "sha256": "25ea49d9b932099a47596cab1955ea226908bd6e1edd2159b749ed33e128fcdc",
+          "bytes": 1386
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-A-submit-pending-390x844",
+      "row": "R20-A",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "ADMIN",
+      "state": "submit-pending",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R20-A/admin-submit-pending-390x844-viewport.png",
+          "sha256": "afb57a0fde7b9001aac86d2f0a23af53cebfe256b11d82a28fccd14220c49ad9",
+          "bytes": 54297
+        },
+        {
+          "path": "R20-A/admin-submit-pending-390x844-full.png",
+          "sha256": "9a083fadf7bec3a611eeba1247b91cfa0b5695ebee9db3d84952c39ee86dbd7b",
+          "bytes": 94365
+        },
+        {
+          "path": "R20-A/admin-submit-pending-390x844-probe.json",
+          "sha256": "1b3236e2d99913aea51a4c222f783eefb52e9475c0cd735edd8ce83bbbc3757e",
+          "bytes": 948
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-A-submit-pending-1440x960",
+      "row": "R20-A",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "ADMIN",
+      "state": "submit-pending",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R20-A/admin-submit-pending-1440x960-viewport.png",
+          "sha256": "537dc7e2b3dd2b46e413502c850b2bdd3440a5adf5a18447d33919f211907fcb",
+          "bytes": 121109
+        },
+        {
+          "path": "R20-A/admin-submit-pending-1440x960-full.png",
+          "sha256": "c4d7ced789ea506e4becb8cd585745bd8e51462ad80243eb5fd640e66574b5e6",
+          "bytes": 146463
+        },
+        {
+          "path": "R20-A/admin-submit-pending-1440x960-probe.json",
+          "sha256": "e58ed37a0ccade77809864592799b8efd16b6971445d3f273e9bc37267c4f73b",
+          "bytes": 1257
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-A-server-error-390x844",
+      "row": "R20-A",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "ADMIN",
+      "state": "server-error",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R20-A/admin-server-error-390x844-viewport.png",
+          "sha256": "df4d5728ce798a3156e63135b91ae9a3f34f35455efa878a69aa2554570e3ad7",
+          "bytes": 52481
+        },
+        {
+          "path": "R20-A/admin-server-error-390x844-full.png",
+          "sha256": "650409f8362cd80eb52ec51608c16cc0bb5b8e2cd330eb11776ec2bbc6ba7a97",
+          "bytes": 110044
+        },
+        {
+          "path": "R20-A/admin-server-error-390x844-probe.json",
+          "sha256": "54b16a2e6bc3eeba176900651554a6a3f7c4f31d863d5e80874f513d6e0fe7bd",
+          "bytes": 955
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-A-server-error-1440x960",
+      "row": "R20-A",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "ADMIN",
+      "state": "server-error",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R20-A/admin-server-error-1440x960-viewport.png",
+          "sha256": "534979952957eb5dd3e2eb3717278b628418a2b4ab254fe4808032448de88020",
+          "bytes": 119725
+        },
+        {
+          "path": "R20-A/admin-server-error-1440x960-full.png",
+          "sha256": "23c71857209f00ccda32c4ba150afeb517a26bc48686ef35b59f1339cdd083a5",
+          "bytes": 165994
+        },
+        {
+          "path": "R20-A/admin-server-error-1440x960-probe.json",
+          "sha256": "013c02f42cd2588cba7700bf35c01cb81dbde0ef464f585c16ea01c074af7c31",
+          "bytes": 1264
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-A-rejected-390x844",
+      "row": "R20-A",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "ADMIN",
+      "state": "rejected",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R20-A/admin-rejected-390x844-viewport.png",
+          "sha256": "8b257905d8c3f8e763afcad8c8fce0df58911132aa3bb0779a6e95f29e09ed56",
+          "bytes": 52356
+        },
+        {
+          "path": "R20-A/admin-rejected-390x844-full.png",
+          "sha256": "1eaf3a718d25fad99f7e4701bdfb12ec2cbd3b98b784f03323a2c76cba27b1b3",
+          "bytes": 95609
+        },
+        {
+          "path": "R20-A/admin-rejected-390x844-probe.json",
+          "sha256": "44f1a854d9ff7a937f5ac00edde42752570dc96048662717d1eed32cf9500db4",
+          "bytes": 1063
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-A-rejected-1440x960",
+      "row": "R20-A",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "ADMIN",
+      "state": "rejected",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R20-A/admin-rejected-1440x960-viewport.png",
+          "sha256": "61d7957f97ba3b528b23bff793f7590fe0dab2a6891816dae1798628e3dba8ff",
+          "bytes": 120146
+        },
+        {
+          "path": "R20-A/admin-rejected-1440x960-full.png",
+          "sha256": "2f5bf1311141a0af035e69066d12b498b10ae057ee7c51ae212085fd3bab2493",
+          "bytes": 152322
+        },
+        {
+          "path": "R20-A/admin-rejected-1440x960-probe.json",
+          "sha256": "dec877733723a2818f5b82a37930527c89122b4792d17120c41f40ca45a0cae4",
+          "bytes": 1370
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-A-not-eligible-390x844",
+      "row": "R20-A",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "ADMIN",
+      "state": "not-eligible",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R20-A/admin-not-eligible-390x844-viewport.png",
+          "sha256": "ba7af71c8b56e57e742ae96ed1af0eed795b8d12be12ec8b628ee5cf5e5cc87c",
+          "bytes": 36847
+        },
+        {
+          "path": "R20-A/admin-not-eligible-390x844-full.png",
+          "sha256": "ba7af71c8b56e57e742ae96ed1af0eed795b8d12be12ec8b628ee5cf5e5cc87c",
+          "bytes": 36847
+        },
+        {
+          "path": "R20-A/admin-not-eligible-390x844-probe.json",
+          "sha256": "6cf3261f20850f3fa6e944b501fc368d4cc5849465ef857215e1f6cd02bf00b1",
+          "bytes": 444
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-A-not-eligible-1440x960",
+      "row": "R20-A",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "ADMIN",
+      "state": "not-eligible",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R20-A/admin-not-eligible-1440x960-viewport.png",
+          "sha256": "112dd1120e1a503c47b0044adcaf9f2260f55ff69e1ff1613db7635ed8f77889",
+          "bytes": 84014
+        },
+        {
+          "path": "R20-A/admin-not-eligible-1440x960-full.png",
+          "sha256": "112dd1120e1a503c47b0044adcaf9f2260f55ff69e1ff1613db7635ed8f77889",
+          "bytes": 84014
+        },
+        {
+          "path": "R20-A/admin-not-eligible-1440x960-probe.json",
+          "sha256": "6d5832805c8809b2619b8019016b23635da54db6728be5cf324975f33fe20ca6",
+          "bytes": 921
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-M-initial-390x844",
+      "row": "R20-M",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "MANAGER",
+      "state": "initial",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R20-M/manager-initial-390x844-viewport.png",
+          "sha256": "dc615eae8061ab49d329a8d7ef8ab71bbaa825f554251ebfed38db1cf9c5cd70",
+          "bytes": 54488
+        },
+        {
+          "path": "R20-M/manager-initial-390x844-full.png",
+          "sha256": "894b825ac3a4a9b5b1c0826244408cc107f2f255801f27f611d239fd7d1f9b2c",
+          "bytes": 83896
+        },
+        {
+          "path": "R20-M/manager-initial-390x844-probe.json",
+          "sha256": "0b89909afb17777c62a20bf2e14412a40d062339b41fa0b11afa327aae1a69bc",
+          "bytes": 7185
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-M-initial-1440x960",
+      "row": "R20-M",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "MANAGER",
+      "state": "initial",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R20-M/manager-initial-1440x960-viewport.png",
+          "sha256": "6824081439bda121c3cf75810ed32686ceb5057ade512f910e56e87e0aaf046f",
+          "bytes": 122114
+        },
+        {
+          "path": "R20-M/manager-initial-1440x960-full.png",
+          "sha256": "bee57d2c04dcad88af2ae499c3b433b7103f4e824250f39bf44f9dbee7dc4ba5",
+          "bytes": 136972
+        },
+        {
+          "path": "R20-M/manager-initial-1440x960-probe.json",
+          "sha256": "bd81c4a52ffa241c6b7a29a611cfbc3507da43ad74358961114a83c022bd58dc",
+          "bytes": 9534
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-M-initial-320x800",
+      "row": "R20-M",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "MANAGER",
+      "state": "initial",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "R20-M/manager-initial-320x800-viewport.png",
+          "sha256": "0426a4bc9c7213b5779d5723fb2f0afbb19a8a56f7cacaee46d2b331dcf114ba",
+          "bytes": 47409
+        },
+        {
+          "path": "R20-M/manager-initial-320x800-full.png",
+          "sha256": "9abcff7d380664b73db118d259f2bc050e148f675cbbac7b92e91ccf13a92876",
+          "bytes": 79367
+        },
+        {
+          "path": "R20-M/manager-initial-320x800-probe.json",
+          "sha256": "07619b4262d8ad1db64abaef5117eab45d7d1ab30235ae5e6b2cf8cbc13af50f",
+          "bytes": 1063
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-M-initial-text200-390x844",
+      "row": "R20-M",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "MANAGER",
+      "state": "initial-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R20-M/manager-initial-text200-390x844-viewport.png",
+          "sha256": "e99d4f97bf0dc0f65174c3a6d6282f64a79d7e1e92d8c2d29c39d03df0484e83",
+          "bytes": 48456
+        },
+        {
+          "path": "R20-M/manager-initial-text200-390x844-full.png",
+          "sha256": "fa4c1f490b47b0cbb20e605629003888a83230cc3293e102de45ce48b6f7fa66",
+          "bytes": 121924
+        },
+        {
+          "path": "R20-M/manager-initial-text200-390x844-probe.json",
+          "sha256": "bf90d7126c4cd341c2cffe50118b81a10be00e1cae7d70d7293c92aba3ec47a8",
+          "bytes": 1079
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-M-validation-error-390x844",
+      "row": "R20-M",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "MANAGER",
+      "state": "validation-error",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R20-M/manager-validation-error-390x844-viewport.png",
+          "sha256": "9674d1854592d70f6db48b5220b79823f00ed4969d416e1b8f54c0e58117b345",
+          "bytes": 54144
+        },
+        {
+          "path": "R20-M/manager-validation-error-390x844-full.png",
+          "sha256": "6df573c08051934be940e4a33fc11affe18c0e5b12bd487dab14bd3da1c8a855",
+          "bytes": 87785
+        },
+        {
+          "path": "R20-M/manager-validation-error-390x844-probe.json",
+          "sha256": "bda3712e3594b0fcaab8f4c5a080f0f16b9d238fbc86a5a6d50dc4a7406ec331",
+          "bytes": 1081
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-M-validation-error-1440x960",
+      "row": "R20-M",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "MANAGER",
+      "state": "validation-error",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R20-M/manager-validation-error-1440x960-viewport.png",
+          "sha256": "a075b8d7ed89f87fcbf0f71d862e692bc7b6636c51a6fc597b25ce8361d1afe8",
+          "bytes": 122975
+        },
+        {
+          "path": "R20-M/manager-validation-error-1440x960-full.png",
+          "sha256": "b7d6ff8c21ea1ceac7f3cc9ca20c3e0790beec65d9c151f8882f212974e919d6",
+          "bytes": 143501
+        },
+        {
+          "path": "R20-M/manager-validation-error-1440x960-probe.json",
+          "sha256": "eb848b4d42682331ae023b1e53b3f9da8f0d81f64265366fa9066b17e8fb234e",
+          "bytes": 1388
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-M-submit-pending-390x844",
+      "row": "R20-M",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "MANAGER",
+      "state": "submit-pending",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R20-M/manager-submit-pending-390x844-viewport.png",
+          "sha256": "afb57a0fde7b9001aac86d2f0a23af53cebfe256b11d82a28fccd14220c49ad9",
+          "bytes": 54297
+        },
+        {
+          "path": "R20-M/manager-submit-pending-390x844-full.png",
+          "sha256": "9a083fadf7bec3a611eeba1247b91cfa0b5695ebee9db3d84952c39ee86dbd7b",
+          "bytes": 94365
+        },
+        {
+          "path": "R20-M/manager-submit-pending-390x844-probe.json",
+          "sha256": "11f9bc3e58fbd529692c7efc585371d46174aca96e42381d4ba7890df71f0793",
+          "bytes": 950
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-M-submit-pending-1440x960",
+      "row": "R20-M",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "MANAGER",
+      "state": "submit-pending",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R20-M/manager-submit-pending-1440x960-viewport.png",
+          "sha256": "8fe590798168dd9e4d1b4f79515adc599400a445279c8203ae53828583c3d3c2",
+          "bytes": 122104
+        },
+        {
+          "path": "R20-M/manager-submit-pending-1440x960-full.png",
+          "sha256": "f10d76c147126a6300f6c4dce00cd07dfe0edf5b78e779d731a68873c1c92fca",
+          "bytes": 147402
+        },
+        {
+          "path": "R20-M/manager-submit-pending-1440x960-probe.json",
+          "sha256": "571970d764c9f4b85ae60a5a59f55a96d235ebe1818206a7e3b33af307c70a80",
+          "bytes": 1259
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-M-server-error-390x844",
+      "row": "R20-M",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "MANAGER",
+      "state": "server-error",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R20-M/manager-server-error-390x844-viewport.png",
+          "sha256": "df4d5728ce798a3156e63135b91ae9a3f34f35455efa878a69aa2554570e3ad7",
+          "bytes": 52481
+        },
+        {
+          "path": "R20-M/manager-server-error-390x844-full.png",
+          "sha256": "650409f8362cd80eb52ec51608c16cc0bb5b8e2cd330eb11776ec2bbc6ba7a97",
+          "bytes": 110044
+        },
+        {
+          "path": "R20-M/manager-server-error-390x844-probe.json",
+          "sha256": "387ccac3db2d3a1b5817228381bcaae91fb69906c9668e4fba6b6f5bb776da4e",
+          "bytes": 957
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-M-server-error-1440x960",
+      "row": "R20-M",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "MANAGER",
+      "state": "server-error",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R20-M/manager-server-error-1440x960-viewport.png",
+          "sha256": "34aabf6a3161d0f979a2c16b5929e9740749d26876f00439b33db7dd317a1708",
+          "bytes": 120990
+        },
+        {
+          "path": "R20-M/manager-server-error-1440x960-full.png",
+          "sha256": "b375d73680a161de79dffd8310bea40f5e2acab075927d6c15f9c455842ce2c8",
+          "bytes": 154428
+        },
+        {
+          "path": "R20-M/manager-server-error-1440x960-probe.json",
+          "sha256": "95e5178e429161d1418946844160eb348a258482b3dc2b4ac6ff3c9f92e91093",
+          "bytes": 1266
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-M-rejected-390x844",
+      "row": "R20-M",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "MANAGER",
+      "state": "rejected",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R20-M/manager-rejected-390x844-viewport.png",
+          "sha256": "8b257905d8c3f8e763afcad8c8fce0df58911132aa3bb0779a6e95f29e09ed56",
+          "bytes": 52356
+        },
+        {
+          "path": "R20-M/manager-rejected-390x844-full.png",
+          "sha256": "1eaf3a718d25fad99f7e4701bdfb12ec2cbd3b98b784f03323a2c76cba27b1b3",
+          "bytes": 95609
+        },
+        {
+          "path": "R20-M/manager-rejected-390x844-probe.json",
+          "sha256": "6ed53b17417405af0d06cfc0033ea73bf7ae0afbf7c147892378dc1bc0a9c3d8",
+          "bytes": 1065
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-M-rejected-1440x960",
+      "row": "R20-M",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "MANAGER",
+      "state": "rejected",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R20-M/manager-rejected-1440x960-viewport.png",
+          "sha256": "e829a088ecaae23f9fad156929dc46be657526d430b41b6959328ef60c9c057b",
+          "bytes": 121233
+        },
+        {
+          "path": "R20-M/manager-rejected-1440x960-full.png",
+          "sha256": "69daaa572a1daf5ddeca3740db39705ca0fc60b6e607a07fef60ef08c58928df",
+          "bytes": 153385
+        },
+        {
+          "path": "R20-M/manager-rejected-1440x960-probe.json",
+          "sha256": "91cf0fc7e650b1b7f260db1deb417f3a0d5372accae2d9367bd018cea9e51b06",
+          "bytes": 1372
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-M-not-eligible-390x844",
+      "row": "R20-M",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "MANAGER",
+      "state": "not-eligible",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R20-M/manager-not-eligible-390x844-viewport.png",
+          "sha256": "ba7af71c8b56e57e742ae96ed1af0eed795b8d12be12ec8b628ee5cf5e5cc87c",
+          "bytes": 36847
+        },
+        {
+          "path": "R20-M/manager-not-eligible-390x844-full.png",
+          "sha256": "ba7af71c8b56e57e742ae96ed1af0eed795b8d12be12ec8b628ee5cf5e5cc87c",
+          "bytes": 36847
+        },
+        {
+          "path": "R20-M/manager-not-eligible-390x844-probe.json",
+          "sha256": "a95b0160176cdfea75d1bbeef620baddb11b20fbfd0074f488da117fb8928d6d",
+          "bytes": 446
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-M-not-eligible-1440x960",
+      "row": "R20-M",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "MANAGER",
+      "state": "not-eligible",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R20-M/manager-not-eligible-1440x960-viewport.png",
+          "sha256": "feb1c58438ee41edcaf0a5fb6107148f80ad8123f28c9beaea18f493442db7c3",
+          "bytes": 85216
+        },
+        {
+          "path": "R20-M/manager-not-eligible-1440x960-full.png",
+          "sha256": "feb1c58438ee41edcaf0a5fb6107148f80ad8123f28c9beaea18f493442db7c3",
+          "bytes": 85216
+        },
+        {
+          "path": "R20-M/manager-not-eligible-1440x960-probe.json",
+          "sha256": "a0095de4b561934ceaa774e7b62e1fb865baebc0d721447a9203964c6250b9b5",
+          "bytes": 923
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-S-initial-390x844",
+      "row": "R20-S",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "STAFF",
+      "state": "initial",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R20-S/staff-initial-390x844-viewport.png",
+          "sha256": "dc615eae8061ab49d329a8d7ef8ab71bbaa825f554251ebfed38db1cf9c5cd70",
+          "bytes": 54488
+        },
+        {
+          "path": "R20-S/staff-initial-390x844-full.png",
+          "sha256": "894b825ac3a4a9b5b1c0826244408cc107f2f255801f27f611d239fd7d1f9b2c",
+          "bytes": 83896
+        },
+        {
+          "path": "R20-S/staff-initial-390x844-probe.json",
+          "sha256": "18c1e9dc24059df1e0ed6646b99b686a73a0f29c2388e741a66cbf36c23b0c8e",
+          "bytes": 7183
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-S-initial-1440x960",
+      "row": "R20-S",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "STAFF",
+      "state": "initial",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R20-S/staff-initial-1440x960-viewport.png",
+          "sha256": "12a404920cd1a1f8f5eafd8e4979e8c07157866e7c407029a2e93754df5e9aa4",
+          "bytes": 119898
+        },
+        {
+          "path": "R20-S/staff-initial-1440x960-full.png",
+          "sha256": "dc2b7a16e5da62e8f717484139018e5c1cb918e081e07f3f7ccbebc7f1923972",
+          "bytes": 134667
+        },
+        {
+          "path": "R20-S/staff-initial-1440x960-probe.json",
+          "sha256": "6a84b3ca89d606466ca89f51e4cf20b685ae50ed8034d81a05d5e10f32a1bc0c",
+          "bytes": 9193
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-S-initial-320x800",
+      "row": "R20-S",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "STAFF",
+      "state": "initial",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "R20-S/staff-initial-320x800-viewport.png",
+          "sha256": "0426a4bc9c7213b5779d5723fb2f0afbb19a8a56f7cacaee46d2b331dcf114ba",
+          "bytes": 47409
+        },
+        {
+          "path": "R20-S/staff-initial-320x800-full.png",
+          "sha256": "9abcff7d380664b73db118d259f2bc050e148f675cbbac7b92e91ccf13a92876",
+          "bytes": 79367
+        },
+        {
+          "path": "R20-S/staff-initial-320x800-probe.json",
+          "sha256": "0653a22b896a8f2e2eb58b9133da7adc990d4f3cdbc897f2308907a96b5714b4",
+          "bytes": 1061
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-S-initial-text200-390x844",
+      "row": "R20-S",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "STAFF",
+      "state": "initial-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R20-S/staff-initial-text200-390x844-viewport.png",
+          "sha256": "e99d4f97bf0dc0f65174c3a6d6282f64a79d7e1e92d8c2d29c39d03df0484e83",
+          "bytes": 48456
+        },
+        {
+          "path": "R20-S/staff-initial-text200-390x844-full.png",
+          "sha256": "fa4c1f490b47b0cbb20e605629003888a83230cc3293e102de45ce48b6f7fa66",
+          "bytes": 121924
+        },
+        {
+          "path": "R20-S/staff-initial-text200-390x844-probe.json",
+          "sha256": "f2a0d7f5a59678a87d7e33f3d772125d7e2dcc5107ba0b55167a69116c71f693",
+          "bytes": 1077
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-S-validation-error-390x844",
+      "row": "R20-S",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "STAFF",
+      "state": "validation-error",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R20-S/staff-validation-error-390x844-viewport.png",
+          "sha256": "9674d1854592d70f6db48b5220b79823f00ed4969d416e1b8f54c0e58117b345",
+          "bytes": 54144
+        },
+        {
+          "path": "R20-S/staff-validation-error-390x844-full.png",
+          "sha256": "6df573c08051934be940e4a33fc11affe18c0e5b12bd487dab14bd3da1c8a855",
+          "bytes": 87785
+        },
+        {
+          "path": "R20-S/staff-validation-error-390x844-probe.json",
+          "sha256": "710d2e4a6a5c0a3b7c53887c6a328c101ee5863839805a73525d4bcdb8164429",
+          "bytes": 1079
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-S-validation-error-1440x960",
+      "row": "R20-S",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "STAFF",
+      "state": "validation-error",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R20-S/staff-validation-error-1440x960-viewport.png",
+          "sha256": "ad0d1a9d43d7d98a68ea192e22c25746b180521c4a0e3b84871c3c1b13aa3eb7",
+          "bytes": 121182
+        },
+        {
+          "path": "R20-S/staff-validation-error-1440x960-full.png",
+          "sha256": "d3b308ce2bfd9a5098bae2b3163e1abfa7c4fb98c3e2612b85acfef0f8041bd0",
+          "bytes": 141662
+        },
+        {
+          "path": "R20-S/staff-validation-error-1440x960-probe.json",
+          "sha256": "8fbf10de9ee7d2106a6f3ba6a6f9984fb066a549c41146c7660a038562649193",
+          "bytes": 1388
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-S-submit-pending-390x844",
+      "row": "R20-S",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "STAFF",
+      "state": "submit-pending",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R20-S/staff-submit-pending-390x844-viewport.png",
+          "sha256": "afb57a0fde7b9001aac86d2f0a23af53cebfe256b11d82a28fccd14220c49ad9",
+          "bytes": 54297
+        },
+        {
+          "path": "R20-S/staff-submit-pending-390x844-full.png",
+          "sha256": "9a083fadf7bec3a611eeba1247b91cfa0b5695ebee9db3d84952c39ee86dbd7b",
+          "bytes": 94365
+        },
+        {
+          "path": "R20-S/staff-submit-pending-390x844-probe.json",
+          "sha256": "7f1492821717ae53e062f7e71786109fd200c334b1d39d68163f976602186930",
+          "bytes": 948
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-S-submit-pending-1440x960",
+      "row": "R20-S",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "STAFF",
+      "state": "submit-pending",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R20-S/staff-submit-pending-1440x960-viewport.png",
+          "sha256": "ac3c122cb4b11e12b2a00b58cb901add57722faa1f1852916b2495e8a977746e",
+          "bytes": 120331
+        },
+        {
+          "path": "R20-S/staff-submit-pending-1440x960-full.png",
+          "sha256": "1828ce29f6c2693c83c2c0087fc6c13fa4c4b62125b134f5a123ae243c09af2b",
+          "bytes": 145732
+        },
+        {
+          "path": "R20-S/staff-submit-pending-1440x960-probe.json",
+          "sha256": "2f1f24057aaea724cd25b487e44adddd72ecf58e9f8661f3866622388fc61817",
+          "bytes": 1259
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-S-server-error-390x844",
+      "row": "R20-S",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "STAFF",
+      "state": "server-error",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R20-S/staff-server-error-390x844-viewport.png",
+          "sha256": "df4d5728ce798a3156e63135b91ae9a3f34f35455efa878a69aa2554570e3ad7",
+          "bytes": 52481
+        },
+        {
+          "path": "R20-S/staff-server-error-390x844-full.png",
+          "sha256": "650409f8362cd80eb52ec51608c16cc0bb5b8e2cd330eb11776ec2bbc6ba7a97",
+          "bytes": 110044
+        },
+        {
+          "path": "R20-S/staff-server-error-390x844-probe.json",
+          "sha256": "9b61546f564397500b89435b6d06600de43d741a705a2a399d8ab405d3cba1c3",
+          "bytes": 955
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-S-server-error-1440x960",
+      "row": "R20-S",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "STAFF",
+      "state": "server-error",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R20-S/staff-server-error-1440x960-viewport.png",
+          "sha256": "eef0b0ef37e36384efce34dc4f1a4f805c67a0282e12f612e13a8d8bce3049b1",
+          "bytes": 118687
+        },
+        {
+          "path": "R20-S/staff-server-error-1440x960-full.png",
+          "sha256": "ffbfe5b354e139d4a6943d72ca1b133e124943bea999e36097f0d0033a6949b7",
+          "bytes": 152435
+        },
+        {
+          "path": "R20-S/staff-server-error-1440x960-probe.json",
+          "sha256": "85745f19d4e67ff7e9872ab54dca41425952215919ac91bc7c0343975825229a",
+          "bytes": 1266
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-S-rejected-390x844",
+      "row": "R20-S",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "STAFF",
+      "state": "rejected",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R20-S/staff-rejected-390x844-viewport.png",
+          "sha256": "8b257905d8c3f8e763afcad8c8fce0df58911132aa3bb0779a6e95f29e09ed56",
+          "bytes": 52356
+        },
+        {
+          "path": "R20-S/staff-rejected-390x844-full.png",
+          "sha256": "1eaf3a718d25fad99f7e4701bdfb12ec2cbd3b98b784f03323a2c76cba27b1b3",
+          "bytes": 95609
+        },
+        {
+          "path": "R20-S/staff-rejected-390x844-probe.json",
+          "sha256": "0f6c379b3de4fe4a74b02211504bea14caba5a3a88c20a9a010ccf32be41eaac",
+          "bytes": 1063
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-S-rejected-1440x960",
+      "row": "R20-S",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "STAFF",
+      "state": "rejected",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R20-S/staff-rejected-1440x960-viewport.png",
+          "sha256": "cfacff7b5352020cf6a5dbd1ba0b6d0e4c6cb4944f14f2495f222e350d3f8f06",
+          "bytes": 119417
+        },
+        {
+          "path": "R20-S/staff-rejected-1440x960-full.png",
+          "sha256": "718f0af4a5f196b43887a40bd999166539a6df6d37736cbfb856911950f4c48e",
+          "bytes": 151551
+        },
+        {
+          "path": "R20-S/staff-rejected-1440x960-probe.json",
+          "sha256": "9ddd5df492e008d018c503865cbdfe8fb4fd2e69233c38c57bcdcbe1a61d297c",
+          "bytes": 1372
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-S-not-eligible-390x844",
+      "row": "R20-S",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "STAFF",
+      "state": "not-eligible",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R20-S/staff-not-eligible-390x844-viewport.png",
+          "sha256": "ba7af71c8b56e57e742ae96ed1af0eed795b8d12be12ec8b628ee5cf5e5cc87c",
+          "bytes": 36847
+        },
+        {
+          "path": "R20-S/staff-not-eligible-390x844-full.png",
+          "sha256": "ba7af71c8b56e57e742ae96ed1af0eed795b8d12be12ec8b628ee5cf5e5cc87c",
+          "bytes": 36847
+        },
+        {
+          "path": "R20-S/staff-not-eligible-390x844-probe.json",
+          "sha256": "9a45afdfc19cf5d5f2ab99e54200e51e8b739fc8d4afec0498d3abef75c16d36",
+          "bytes": 444
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R20-S-not-eligible-1440x960",
+      "row": "R20-S",
+      "route": "/jobs/50000000-0000-4000-8000-000000000503/new-sale",
+      "role": "STAFF",
+      "state": "not-eligible",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R20-S/staff-not-eligible-1440x960-viewport.png",
+          "sha256": "4799152de00093e50d751d9218ad9be6f34ba1faafd786bd4083c907184ca96c",
+          "bytes": 83064
+        },
+        {
+          "path": "R20-S/staff-not-eligible-1440x960-full.png",
+          "sha256": "4799152de00093e50d751d9218ad9be6f34ba1faafd786bd4083c907184ca96c",
+          "bytes": 83064
+        },
+        {
+          "path": "R20-S/staff-not-eligible-1440x960-probe.json",
+          "sha256": "12b68249fcfa499d6457ee045d5e3d5e224309c5aa63cb0ff960cfebd36cc84e",
+          "bytes": 923
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-A-initial-390x844",
+      "row": "R21-A",
+      "route": "/jobs/new-sale",
+      "role": "ADMIN",
+      "state": "initial",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R21-A/admin-initial-390x844-viewport.png",
+          "sha256": "93701eb8c30dcd88353fc9bf3befaada24cc26e36077821df961ade2b6fd467b",
+          "bytes": 48313
+        },
+        {
+          "path": "R21-A/admin-initial-390x844-full.png",
+          "sha256": "3fe38e61b967d428fc1580221d953c6d374f7eddc5a616086e84a955d69f347b",
+          "bytes": 55599
+        },
+        {
+          "path": "R21-A/admin-initial-390x844-probe.json",
+          "sha256": "dd87fed2242e22c9a25cbd10a65a359e03f9249d8e6d98f0803e3bed7147dd85",
+          "bytes": 5331
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-A-initial-1440x960",
+      "row": "R21-A",
+      "route": "/jobs/new-sale",
+      "role": "ADMIN",
+      "state": "initial",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R21-A/admin-initial-1440x960-viewport.png",
+          "sha256": "50ea26b8b7f6e8427d7d4cc66b0dcc08f2ba4b82b55de3446168e099843474fc",
+          "bytes": 101452
+        },
+        {
+          "path": "R21-A/admin-initial-1440x960-full.png",
+          "sha256": "45d0b969901100cbc7e367c7ee49d0339058a51b5e58a5d08fd182a27e43d41d",
+          "bytes": 107657
+        },
+        {
+          "path": "R21-A/admin-initial-1440x960-probe.json",
+          "sha256": "97463bc714f855a4bd5c5ccadf00126ecf4f9320c07aa000cadf2b594f48bded",
+          "bytes": 8885
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-A-initial-320x800",
+      "row": "R21-A",
+      "route": "/jobs/new-sale",
+      "role": "ADMIN",
+      "state": "initial",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "R21-A/admin-initial-320x800-viewport.png",
+          "sha256": "dd2bff25bed1436b468b8c6f75dd566db910009cf95d53af05d83e941304afea",
+          "bytes": 42687
+        },
+        {
+          "path": "R21-A/admin-initial-320x800-full.png",
+          "sha256": "248126f5c3b1147145c9128bb7ea8f9847f07eab313a14051acba404fdfa05ff",
+          "bytes": 55532
+        },
+        {
+          "path": "R21-A/admin-initial-320x800-probe.json",
+          "sha256": "e1ef84d65b245dcfa41c75f637b263317b3ecf6fb4bf491706a58c55acdba88b",
+          "bytes": 1015
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-A-initial-text200-390x844",
+      "row": "R21-A",
+      "route": "/jobs/new-sale",
+      "role": "ADMIN",
+      "state": "initial-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R21-A/admin-initial-text200-390x844-viewport.png",
+          "sha256": "c015d56fc987b0a94e44223adb99f00701a14623acf2a2c7256cc4cc0709d0fb",
+          "bytes": 38154
+        },
+        {
+          "path": "R21-A/admin-initial-text200-390x844-full.png",
+          "sha256": "eef0c5e51c8235a29baf94810a67694a4f76c7ff4574a06ce7b1eb1548ba179b",
+          "bytes": 87496
+        },
+        {
+          "path": "R21-A/admin-initial-text200-390x844-probe.json",
+          "sha256": "6099874b20ff2d8b49907f9e9a141f558b3cfc717753c4fd834e53859a034d82",
+          "bytes": 1031
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-A-validation-error-390x844",
+      "row": "R21-A",
+      "route": "/jobs/new-sale",
+      "role": "ADMIN",
+      "state": "validation-error",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R21-A/admin-validation-error-390x844-viewport.png",
+          "sha256": "d99655b7be1e52ed61cd9a6d47038aa1731840c0d3fd7706fcec240a7219a935",
+          "bytes": 52103
+        },
+        {
+          "path": "R21-A/admin-validation-error-390x844-full.png",
+          "sha256": "34f039b2cd6c11a19313fd7a20cd62138c242249e9a936b500cfd5252180cbd1",
+          "bytes": 81834
+        },
+        {
+          "path": "R21-A/admin-validation-error-390x844-probe.json",
+          "sha256": "e9a687720890e8b57e5554113adab6996d8b49a094383fe256226904eae38e08",
+          "bytes": 1034
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-A-validation-error-1440x960",
+      "row": "R21-A",
+      "route": "/jobs/new-sale",
+      "role": "ADMIN",
+      "state": "validation-error",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R21-A/admin-validation-error-1440x960-viewport.png",
+          "sha256": "3a227bc3e9bccf7ef17bcb03c93cb8068f75333de0d5c03d648c45d51d9221fd",
+          "bytes": 111116
+        },
+        {
+          "path": "R21-A/admin-validation-error-1440x960-full.png",
+          "sha256": "ce6ba1be33a56ad2eda4016fd4c788420622888943787989ace66351426cbd0a",
+          "bytes": 135043
+        },
+        {
+          "path": "R21-A/admin-validation-error-1440x960-probe.json",
+          "sha256": "8774238483ebbbeff8008220cc18e2ff0b26a235ca048663f449f3598b13c888",
+          "bytes": 1135
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-A-submit-pending-390x844",
+      "row": "R21-A",
+      "route": "/jobs/new-sale",
+      "role": "ADMIN",
+      "state": "submit-pending",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R21-A/admin-submit-pending-390x844-viewport.png",
+          "sha256": "34fe3a4f5b442f2b764a827beb15f155cc822a622815bdfdcab555d399653e1c",
+          "bytes": 50670
+        },
+        {
+          "path": "R21-A/admin-submit-pending-390x844-full.png",
+          "sha256": "2a59bb35c0555694c6a707cc5ca4c4286e2e6b7b7d201ead919ec26c6fb54a16",
+          "bytes": 74547
+        },
+        {
+          "path": "R21-A/admin-submit-pending-390x844-probe.json",
+          "sha256": "c803d66518c7f87b45a5c6d798d20c4ca7b1a8594472ebf7b4e57dfd48c5b72b",
+          "bytes": 1017
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-A-submit-pending-1440x960",
+      "row": "R21-A",
+      "route": "/jobs/new-sale",
+      "role": "ADMIN",
+      "state": "submit-pending",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R21-A/admin-submit-pending-1440x960-viewport.png",
+          "sha256": "05d76876158c4e041ceac4ef4d737e4e2cde469edad1d3d0e4d6f172f8fdfe96",
+          "bytes": 115682
+        },
+        {
+          "path": "R21-A/admin-submit-pending-1440x960-full.png",
+          "sha256": "b8c4f7a95028fdcbdf77f84eaace355ab7b82aa674bdc2ecb29d74c2e3f24a29",
+          "bytes": 127170
+        },
+        {
+          "path": "R21-A/admin-submit-pending-1440x960-probe.json",
+          "sha256": "7b832d4f16d40a152860315f9ec67f093bc7ee5b344d28acc35f78b92f696f88",
+          "bytes": 1118
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-A-server-error-390x844",
+      "row": "R21-A",
+      "route": "/jobs/new-sale",
+      "role": "ADMIN",
+      "state": "server-error",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R21-A/admin-server-error-390x844-viewport.png",
+          "sha256": "606d76be54f7e35a1d923b9f1faf38ec45c8abe2de9197781f09acf15f363ab7",
+          "bytes": 50867
+        },
+        {
+          "path": "R21-A/admin-server-error-390x844-full.png",
+          "sha256": "e099484683173c9cd737c0c7acff7e7779f6d89867f7a1be7f18f431682882fc",
+          "bytes": 90814
+        },
+        {
+          "path": "R21-A/admin-server-error-390x844-probe.json",
+          "sha256": "113e7102935bf793d84d6d938467852307110646ab1a01179b2dfc70273500db",
+          "bytes": 1024
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-A-server-error-1440x960",
+      "row": "R21-A",
+      "route": "/jobs/new-sale",
+      "role": "ADMIN",
+      "state": "server-error",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R21-A/admin-server-error-1440x960-viewport.png",
+          "sha256": "ddee21b13d2cf17e319267f959c5dd52bfd2118be88ed6b4649986d9fec35020",
+          "bytes": 109596
+        },
+        {
+          "path": "R21-A/admin-server-error-1440x960-full.png",
+          "sha256": "b443a894b89c24266db71bdf04bd5f183b4fb5fe15d6c2360554d5efede508a8",
+          "bytes": 147011
+        },
+        {
+          "path": "R21-A/admin-server-error-1440x960-probe.json",
+          "sha256": "abc7b48daf087e614fcefd164c6d6b05256836cbdc57b3e0edeb12d960674807",
+          "bytes": 1125
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-A-rejected-390x844",
+      "row": "R21-A",
+      "route": "/jobs/new-sale",
+      "role": "ADMIN",
+      "state": "rejected",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R21-A/admin-rejected-390x844-viewport.png",
+          "sha256": "6527ab095c56b9bd729e00c7c839c2b2871b30048ea9e094353874a35cdd7a91",
+          "bytes": 51468
+        },
+        {
+          "path": "R21-A/admin-rejected-390x844-full.png",
+          "sha256": "af147e0db09001433b624123f29ee15acf221b901b56893571f6e9317b273b0b",
+          "bytes": 78053
+        },
+        {
+          "path": "R21-A/admin-rejected-390x844-probe.json",
+          "sha256": "b91c029604888143386e090bba61ea6f5d3654ced9cfc6bd5b2c5b9b9f8af927",
+          "bytes": 1018
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-A-rejected-1440x960",
+      "row": "R21-A",
+      "route": "/jobs/new-sale",
+      "role": "ADMIN",
+      "state": "rejected",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R21-A/admin-rejected-1440x960-viewport.png",
+          "sha256": "ac56e5c46f0d8d08b8bb4bbeac459088763d8484891352809552d12a1026c14e",
+          "bytes": 110159
+        },
+        {
+          "path": "R21-A/admin-rejected-1440x960-full.png",
+          "sha256": "f78bb0b170e600e6bc9f8d1324f5bdd41a267689b5a8e5f894d6b343fdefd6e4",
+          "bytes": 133943
+        },
+        {
+          "path": "R21-A/admin-rejected-1440x960-probe.json",
+          "sha256": "12f63ea713eed3b00bd6b18231ea4244026ccc7d2c7bb2e643f10d58c25f37de",
+          "bytes": 1119
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-M-initial-390x844",
+      "row": "R21-M",
+      "route": "/jobs/new-sale",
+      "role": "MANAGER",
+      "state": "initial",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R21-M/manager-initial-390x844-viewport.png",
+          "sha256": "93701eb8c30dcd88353fc9bf3befaada24cc26e36077821df961ade2b6fd467b",
+          "bytes": 48313
+        },
+        {
+          "path": "R21-M/manager-initial-390x844-full.png",
+          "sha256": "3fe38e61b967d428fc1580221d953c6d374f7eddc5a616086e84a955d69f347b",
+          "bytes": 55599
+        },
+        {
+          "path": "R21-M/manager-initial-390x844-probe.json",
+          "sha256": "58ec5c54555bfcece8661439c54417b15e8fd62ae3b97def530a2bffd5c35f69",
+          "bytes": 5333
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-M-initial-1440x960",
+      "row": "R21-M",
+      "route": "/jobs/new-sale",
+      "role": "MANAGER",
+      "state": "initial",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R21-M/manager-initial-1440x960-viewport.png",
+          "sha256": "519f86d99175001d33c2fbea1ccc9e0aaf631fb4b6fd877dba38a541bd074887",
+          "bytes": 102502
+        },
+        {
+          "path": "R21-M/manager-initial-1440x960-full.png",
+          "sha256": "78468b261eeaf3f2aae7db020faf04ce68c3822911dca2f8f0de11b9501c337c",
+          "bytes": 108706
+        },
+        {
+          "path": "R21-M/manager-initial-1440x960-probe.json",
+          "sha256": "21c896c05b06be73d38f11f13f5691fb863528de6d7cb0976f099dae1134bab5",
+          "bytes": 8184
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-M-initial-320x800",
+      "row": "R21-M",
+      "route": "/jobs/new-sale",
+      "role": "MANAGER",
+      "state": "initial",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "R21-M/manager-initial-320x800-viewport.png",
+          "sha256": "dd2bff25bed1436b468b8c6f75dd566db910009cf95d53af05d83e941304afea",
+          "bytes": 42687
+        },
+        {
+          "path": "R21-M/manager-initial-320x800-full.png",
+          "sha256": "248126f5c3b1147145c9128bb7ea8f9847f07eab313a14051acba404fdfa05ff",
+          "bytes": 55532
+        },
+        {
+          "path": "R21-M/manager-initial-320x800-probe.json",
+          "sha256": "72e4bc772f5d12584061092a5e94413b2127c071267757950ee2ff8bb377e2fb",
+          "bytes": 1017
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-M-initial-text200-390x844",
+      "row": "R21-M",
+      "route": "/jobs/new-sale",
+      "role": "MANAGER",
+      "state": "initial-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R21-M/manager-initial-text200-390x844-viewport.png",
+          "sha256": "c015d56fc987b0a94e44223adb99f00701a14623acf2a2c7256cc4cc0709d0fb",
+          "bytes": 38154
+        },
+        {
+          "path": "R21-M/manager-initial-text200-390x844-full.png",
+          "sha256": "eef0c5e51c8235a29baf94810a67694a4f76c7ff4574a06ce7b1eb1548ba179b",
+          "bytes": 87496
+        },
+        {
+          "path": "R21-M/manager-initial-text200-390x844-probe.json",
+          "sha256": "074363331116c3ccda18553416df5da17a65025a1bb4afbfbded657ffa622e97",
+          "bytes": 1033
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-M-validation-error-390x844",
+      "row": "R21-M",
+      "route": "/jobs/new-sale",
+      "role": "MANAGER",
+      "state": "validation-error",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R21-M/manager-validation-error-390x844-viewport.png",
+          "sha256": "d99655b7be1e52ed61cd9a6d47038aa1731840c0d3fd7706fcec240a7219a935",
+          "bytes": 52103
+        },
+        {
+          "path": "R21-M/manager-validation-error-390x844-full.png",
+          "sha256": "34f039b2cd6c11a19313fd7a20cd62138c242249e9a936b500cfd5252180cbd1",
+          "bytes": 81834
+        },
+        {
+          "path": "R21-M/manager-validation-error-390x844-probe.json",
+          "sha256": "6c9d5bf17cb574ccf92b75e1cb13593655e16014e7fba80d0c21842e988b0f58",
+          "bytes": 1036
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-M-validation-error-1440x960",
+      "row": "R21-M",
+      "route": "/jobs/new-sale",
+      "role": "MANAGER",
+      "state": "validation-error",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R21-M/manager-validation-error-1440x960-viewport.png",
+          "sha256": "5c641af224fbf3744a5584b6bc952e9e60240d7b7f217cf827bafa203548bb75",
+          "bytes": 112163
+        },
+        {
+          "path": "R21-M/manager-validation-error-1440x960-full.png",
+          "sha256": "ccfdb7b86820d8d3ce3eaa991981c0245212eefc0fc2704c7fd62e12f3c3d375",
+          "bytes": 136127
+        },
+        {
+          "path": "R21-M/manager-validation-error-1440x960-probe.json",
+          "sha256": "1f657d1b2dc5a2f14deda04e125fa919e306d3a92f2843e3ee67c1bfdf26c053",
+          "bytes": 1137
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-M-submit-pending-390x844",
+      "row": "R21-M",
+      "route": "/jobs/new-sale",
+      "role": "MANAGER",
+      "state": "submit-pending",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R21-M/manager-submit-pending-390x844-viewport.png",
+          "sha256": "34fe3a4f5b442f2b764a827beb15f155cc822a622815bdfdcab555d399653e1c",
+          "bytes": 50670
+        },
+        {
+          "path": "R21-M/manager-submit-pending-390x844-full.png",
+          "sha256": "2a59bb35c0555694c6a707cc5ca4c4286e2e6b7b7d201ead919ec26c6fb54a16",
+          "bytes": 74547
+        },
+        {
+          "path": "R21-M/manager-submit-pending-390x844-probe.json",
+          "sha256": "b7fb17485e3c1dad32c34f098560137dca28085a595a52eb75f570ba5e648f14",
+          "bytes": 1019
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-M-submit-pending-1440x960",
+      "row": "R21-M",
+      "route": "/jobs/new-sale",
+      "role": "MANAGER",
+      "state": "submit-pending",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R21-M/manager-submit-pending-1440x960-viewport.png",
+          "sha256": "15cd002094b6a455fb02eae732312f87718c05dffe1798c65962a84aaaf1a6af",
+          "bytes": 116998
+        },
+        {
+          "path": "R21-M/manager-submit-pending-1440x960-full.png",
+          "sha256": "d424b2a9397e094cf9d67459b3e59f603f018dc94fed76e93799ee810040940e",
+          "bytes": 128508
+        },
+        {
+          "path": "R21-M/manager-submit-pending-1440x960-probe.json",
+          "sha256": "b52bcf6cf8c0e4a220f6905b2a2953500dd2b53275b525ddf1add684cc6c3708",
+          "bytes": 1120
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-M-server-error-390x844",
+      "row": "R21-M",
+      "route": "/jobs/new-sale",
+      "role": "MANAGER",
+      "state": "server-error",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R21-M/manager-server-error-390x844-viewport.png",
+          "sha256": "606d76be54f7e35a1d923b9f1faf38ec45c8abe2de9197781f09acf15f363ab7",
+          "bytes": 50867
+        },
+        {
+          "path": "R21-M/manager-server-error-390x844-full.png",
+          "sha256": "e099484683173c9cd737c0c7acff7e7779f6d89867f7a1be7f18f431682882fc",
+          "bytes": 90814
+        },
+        {
+          "path": "R21-M/manager-server-error-390x844-probe.json",
+          "sha256": "96655c69b974e065dd861d520f22ed34a2c8ae5cd246a5cac70a3cf3382e554c",
+          "bytes": 1026
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-M-server-error-1440x960",
+      "row": "R21-M",
+      "route": "/jobs/new-sale",
+      "role": "MANAGER",
+      "state": "server-error",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R21-M/manager-server-error-1440x960-viewport.png",
+          "sha256": "b69ed25dadfeb0e63f4fdf330145afaf8cb75d63b1f5722cec4d6102b1684c6c",
+          "bytes": 110632
+        },
+        {
+          "path": "R21-M/manager-server-error-1440x960-full.png",
+          "sha256": "5389d027f7eea2b1f5c4db83ffa9989de0fe30d4834dd6f8b3a7fbabf5015178",
+          "bytes": 148112
+        },
+        {
+          "path": "R21-M/manager-server-error-1440x960-probe.json",
+          "sha256": "4fe6995ca05e07bafa72ae8cdced3827362d12bcf93ad50e6d8a3f1997e4952a",
+          "bytes": 1127
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-M-rejected-390x844",
+      "row": "R21-M",
+      "route": "/jobs/new-sale",
+      "role": "MANAGER",
+      "state": "rejected",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R21-M/manager-rejected-390x844-viewport.png",
+          "sha256": "6527ab095c56b9bd729e00c7c839c2b2871b30048ea9e094353874a35cdd7a91",
+          "bytes": 51468
+        },
+        {
+          "path": "R21-M/manager-rejected-390x844-full.png",
+          "sha256": "af147e0db09001433b624123f29ee15acf221b901b56893571f6e9317b273b0b",
+          "bytes": 78053
+        },
+        {
+          "path": "R21-M/manager-rejected-390x844-probe.json",
+          "sha256": "6a78d2db92c9f5f22e3584dcd5cb2e6d4c8394fc1d3706a21dba4e566334d476",
+          "bytes": 1020
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-M-rejected-1440x960",
+      "row": "R21-M",
+      "route": "/jobs/new-sale",
+      "role": "MANAGER",
+      "state": "rejected",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R21-M/manager-rejected-1440x960-viewport.png",
+          "sha256": "bb5b7353fba661be90fbb4780370f258e16bbcc202934c582da77865cbc7b3de",
+          "bytes": 111223
+        },
+        {
+          "path": "R21-M/manager-rejected-1440x960-full.png",
+          "sha256": "ee5d112c514d0442f0fc8b8513941481bb6a27bd3407a02cbdfa487c7f87a73f",
+          "bytes": 135051
+        },
+        {
+          "path": "R21-M/manager-rejected-1440x960-probe.json",
+          "sha256": "de035d6578e58a77e6b4de18b7bb8267b8e03972fd80e5cec634567e0f346155",
+          "bytes": 1121
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-S-initial-390x844",
+      "row": "R21-S",
+      "route": "/jobs/new-sale",
+      "role": "STAFF",
+      "state": "initial",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R21-S/staff-initial-390x844-viewport.png",
+          "sha256": "45c43f8b6bf1ec24599ee60c3292baf6f5e171a30d64306632f29b3b62820197",
+          "bytes": 46547
+        },
+        {
+          "path": "R21-S/staff-initial-390x844-full.png",
+          "sha256": "7cab5ff7d3d50e749c17466a0dbe067ff567b399d28387c155a005d20f7f7923",
+          "bytes": 54793
+        },
+        {
+          "path": "R21-S/staff-initial-390x844-probe.json",
+          "sha256": "a0ca7259f3b3696cc1d0cbe0eb5b551d57bd87d7c89eabaef164a063626bfbc7",
+          "bytes": 4859
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-S-initial-1440x960",
+      "row": "R21-S",
+      "route": "/jobs/new-sale",
+      "role": "STAFF",
+      "state": "initial",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R21-S/staff-initial-1440x960-viewport.png",
+          "sha256": "b8e7c315f8e67f35dedb700c718236133ffdb0ca502d0195ade7242bc66c325c",
+          "bytes": 100748
+        },
+        {
+          "path": "R21-S/staff-initial-1440x960-full.png",
+          "sha256": "7a6f25ec13006d1322c1177ee3cd60fb74aecd6210ae5238fb56ddca0188eab9",
+          "bytes": 107038
+        },
+        {
+          "path": "R21-S/staff-initial-1440x960-probe.json",
+          "sha256": "44f55b7bd563b14c1b9d4c0165db197daadfe2a391e666103fc2230452c8a104",
+          "bytes": 7473
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-S-initial-320x800",
+      "row": "R21-S",
+      "route": "/jobs/new-sale",
+      "role": "STAFF",
+      "state": "initial",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "R21-S/staff-initial-320x800-viewport.png",
+          "sha256": "d22b3c2f6dc9f63268f871e3d5e83ec6dc52020f0deb9314d8a5ddc85962952e",
+          "bytes": 42658
+        },
+        {
+          "path": "R21-S/staff-initial-320x800-full.png",
+          "sha256": "ff16c7fd80f0ed734864a22e63933ee350d12016e9d53e6a35cd84c62f73268d",
+          "bytes": 55533
+        },
+        {
+          "path": "R21-S/staff-initial-320x800-probe.json",
+          "sha256": "d000a26872399f9d5b344c0c552ee1a3521b6737c7fdeb74334eaa46d6fb4f8c",
+          "bytes": 909
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-S-initial-text200-390x844",
+      "row": "R21-S",
+      "route": "/jobs/new-sale",
+      "role": "STAFF",
+      "state": "initial-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R21-S/staff-initial-text200-390x844-viewport.png",
+          "sha256": "8e265510c644375ecd619a4bf656e9eb3888af8099fee1deca1e86f44adf2234",
+          "bytes": 35936
+        },
+        {
+          "path": "R21-S/staff-initial-text200-390x844-full.png",
+          "sha256": "71ded8944295864a219cdaa1cb88ce0b235ea460f51942a562a958bbb5657740",
+          "bytes": 85335
+        },
+        {
+          "path": "R21-S/staff-initial-text200-390x844-probe.json",
+          "sha256": "3406e401e880d3f8a7b4c3206488fd7acfa94741fd2b3d9ab328a0ea0186da21",
+          "bytes": 925
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-S-validation-error-390x844",
+      "row": "R21-S",
+      "route": "/jobs/new-sale",
+      "role": "STAFF",
+      "state": "validation-error",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R21-S/staff-validation-error-390x844-viewport.png",
+          "sha256": "9b532772eb6d2339f09fb4addad6e35b52f8e65120c05e7c32911be576503e12",
+          "bytes": 51494
+        },
+        {
+          "path": "R21-S/staff-validation-error-390x844-full.png",
+          "sha256": "bc609e5881c6cc7d7610a1e040baf2b3b448e19fcefee552c11141eb2efc10bc",
+          "bytes": 81298
+        },
+        {
+          "path": "R21-S/staff-validation-error-390x844-probe.json",
+          "sha256": "0af31fcd2366285931b34013127d6461ed504fdc5a82b752c2a45cbb7b0bd831",
+          "bytes": 928
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-S-validation-error-1440x960",
+      "row": "R21-S",
+      "route": "/jobs/new-sale",
+      "role": "STAFF",
+      "state": "validation-error",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R21-S/staff-validation-error-1440x960-viewport.png",
+          "sha256": "0aa0b1de6a80f94070c41e644cf709bef7386fe5a8c1098eaa4af40cf6a291e9",
+          "bytes": 109467
+        },
+        {
+          "path": "R21-S/staff-validation-error-1440x960-full.png",
+          "sha256": "a1f64e49c2201c50a86f3a815cc787d2ff6f0ad852e571fba4d406229dbd5930",
+          "bytes": 133641
+        },
+        {
+          "path": "R21-S/staff-validation-error-1440x960-probe.json",
+          "sha256": "25667e8b0b03636def7301214ed21fef80a59bbf0ef768a22de6fb5fa2caee6c",
+          "bytes": 1137
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-S-submit-pending-390x844",
+      "row": "R21-S",
+      "route": "/jobs/new-sale",
+      "role": "STAFF",
+      "state": "submit-pending",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R21-S/staff-submit-pending-390x844-viewport.png",
+          "sha256": "0f2c21a893481daff7f34b3f80adabb3a6bcbd8e58cb72d7f5b28cd24bc14f82",
+          "bytes": 49902
+        },
+        {
+          "path": "R21-S/staff-submit-pending-390x844-full.png",
+          "sha256": "b61cc6af9b5a66fa0f627a3726e46f9d10ffba21edb8630fc004bbcdce06c4c2",
+          "bytes": 74029
+        },
+        {
+          "path": "R21-S/staff-submit-pending-390x844-probe.json",
+          "sha256": "e537040ae84427815e01beb78485e85c642f8a9ab05e629bee386ad4f736ee16",
+          "bytes": 911
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-S-submit-pending-1440x960",
+      "row": "R21-S",
+      "route": "/jobs/new-sale",
+      "role": "STAFF",
+      "state": "submit-pending",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R21-S/staff-submit-pending-1440x960-viewport.png",
+          "sha256": "a2c9fe9f810b5006ad848ee2fa52df43b317269b858e151d89eddc35aa86ac14",
+          "bytes": 114357
+        },
+        {
+          "path": "R21-S/staff-submit-pending-1440x960-full.png",
+          "sha256": "7cd68be34bf0ceaf58b2685eb48cb22b9add0440af218f65578504b2253eac6a",
+          "bytes": 125980
+        },
+        {
+          "path": "R21-S/staff-submit-pending-1440x960-probe.json",
+          "sha256": "03fe508f178d311c8e5f3f3a8841e006add1b353e519a35b5c738c9d4a0896f8",
+          "bytes": 1120
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-S-server-error-390x844",
+      "row": "R21-S",
+      "route": "/jobs/new-sale",
+      "role": "STAFF",
+      "state": "server-error",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R21-S/staff-server-error-390x844-viewport.png",
+          "sha256": "a434c1f15e550a1d13fac13a9f5ecda2f476686dda64d3df5416e8387803377e",
+          "bytes": 50089
+        },
+        {
+          "path": "R21-S/staff-server-error-390x844-full.png",
+          "sha256": "63dcab6100c0bef87a20eea4440c17464984a562d99f37b90a31a9f8d83f42ce",
+          "bytes": 90405
+        },
+        {
+          "path": "R21-S/staff-server-error-390x844-probe.json",
+          "sha256": "99b215d8d3634e28d2563179da398790cc71b28dfab7018caef90e82eb31a6f5",
+          "bytes": 918
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-S-server-error-1440x960",
+      "row": "R21-S",
+      "route": "/jobs/new-sale",
+      "role": "STAFF",
+      "state": "server-error",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R21-S/staff-server-error-1440x960-viewport.png",
+          "sha256": "8fae4152197f28e19e28bcc9f11d8779f9844521fd20d8bf3db07b999a2e87e5",
+          "bytes": 107954
+        },
+        {
+          "path": "R21-S/staff-server-error-1440x960-full.png",
+          "sha256": "288f5dfda40c6b7e8de195a8262cf68b6c019eca4e1dc55b470bdbffca5ff224",
+          "bytes": 145579
+        },
+        {
+          "path": "R21-S/staff-server-error-1440x960-probe.json",
+          "sha256": "3baea4efb5d485c4fed09f197014e69e64a2492088a3ad18e57f81d901ef70bc",
+          "bytes": 1127
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-S-rejected-390x844",
+      "row": "R21-S",
+      "route": "/jobs/new-sale",
+      "role": "STAFF",
+      "state": "rejected",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R21-S/staff-rejected-390x844-viewport.png",
+          "sha256": "e4bf5e656904a3490c2bfd15b7a3ad19adf38d5d741ebf04ec681c19c0e91b91",
+          "bytes": 50706
+        },
+        {
+          "path": "R21-S/staff-rejected-390x844-full.png",
+          "sha256": "93614b1f6d182bc534c16eb909b743e357bc8960f1babecda6651198c3d44ed3",
+          "bytes": 77656
+        },
+        {
+          "path": "R21-S/staff-rejected-390x844-probe.json",
+          "sha256": "2de3dc3e12a5da45171af6be8fe95ea23187d11af489cbc89451c7a767cf9ecb",
+          "bytes": 912
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R21-S-rejected-1440x960",
+      "row": "R21-S",
+      "route": "/jobs/new-sale",
+      "role": "STAFF",
+      "state": "rejected",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R21-S/staff-rejected-1440x960-viewport.png",
+          "sha256": "b6e14490ac4a57d2c38760c7d73dfe181e417280d436c78b15d5f1246bb6fafc",
+          "bytes": 108525
+        },
+        {
+          "path": "R21-S/staff-rejected-1440x960-full.png",
+          "sha256": "7fefc1fd4031b6ea453245faa78729dc31d31a47d560f8173e4b476028a55b1d",
+          "bytes": 132532
+        },
+        {
+          "path": "R21-S/staff-rejected-1440x960-probe.json",
+          "sha256": "101d445773b1f76fdb0914b8ce1b83d9d15b124f947b184849ffdb7a9642c3f9",
+          "bytes": 1121
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R25-A-populated-390x844",
+      "row": "R25-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "populated",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R25-A/admin-populated-390x844-viewport.png",
+          "sha256": "ac8775a55d98f504b8bacd038221f91b0284a88325d32569229c41023078686b",
+          "bytes": 30272
+        },
+        {
+          "path": "R25-A/admin-populated-390x844-full.png",
+          "sha256": "3d822880ddef4180fbed17bc92b17ad0667895399c9ddb81d30987c031e6b36a",
+          "bytes": 47175
+        },
+        {
+          "path": "R25-A/admin-populated-390x844-probe.json",
+          "sha256": "30676d15337fdcfbbc6116f3acce73e0973fa591fdbc006d2eda84a8293dfa8b",
+          "bytes": 4715
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R25-A-populated-1440x960",
+      "row": "R25-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "populated",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R25-A/admin-populated-1440x960-viewport.png",
+          "sha256": "183707e6b0c2f1ee1c9b8801062f73322fd70c4a2af83646c5fe0865ceffae4d",
+          "bytes": 85600
+        },
+        {
+          "path": "R25-A/admin-populated-1440x960-full.png",
+          "sha256": "0ca3223049c19428faaea49651a8cde23236de1c98f803e3e823789cfc530dc8",
+          "bytes": 99243
+        },
+        {
+          "path": "R25-A/admin-populated-1440x960-probe.json",
+          "sha256": "09b8af59d4ca062ee752d346cab0b8404121a94f0aef634047671aa50de48d48",
+          "bytes": 9127
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R25-A-record-not-found-390x844",
+      "row": "R25-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "record-not-found",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R25-A/admin-record-not-found-390x844-viewport.png",
+          "sha256": "99fc0cb819ca6fc486f63a39560705935b79a5c7477d6933745127430d858f14",
+          "bytes": 20591
+        },
+        {
+          "path": "R25-A/admin-record-not-found-390x844-full.png",
+          "sha256": "99fc0cb819ca6fc486f63a39560705935b79a5c7477d6933745127430d858f14",
+          "bytes": 20591
+        },
+        {
+          "path": "R25-A/admin-record-not-found-390x844-probe.json",
+          "sha256": "275a0a4a2380a24cc662ed66d19d4e54fa9a2608bff8e424118dbe282c2824d2",
+          "bytes": 444
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R25-A-record-not-found-1440x960",
+      "row": "R25-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "record-not-found",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R25-A/admin-record-not-found-1440x960-viewport.png",
+          "sha256": "5705bc089b0db99d6df21902d70361ad13d89081243707d4c749f591fb5248c8",
+          "bytes": 65506
+        },
+        {
+          "path": "R25-A/admin-record-not-found-1440x960-full.png",
+          "sha256": "5705bc089b0db99d6df21902d70361ad13d89081243707d4c749f591fb5248c8",
+          "bytes": 65506
+        },
+        {
+          "path": "R25-A/admin-record-not-found-1440x960-probe.json",
+          "sha256": "248324c18185625153dd4d37d5c85c681174592ee84c6fca3ed908bc31e46ddb",
+          "bytes": 658
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R25-A-error-390x844",
+      "row": "R25-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "error",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R25-A/admin-error-390x844-viewport.png",
+          "sha256": "96d70ea9a8f6f1df88638e0024fa2bf1de3a863c0d9a790e66da27c06537cd4e",
+          "bytes": 22586
+        },
+        {
+          "path": "R25-A/admin-error-390x844-full.png",
+          "sha256": "96d70ea9a8f6f1df88638e0024fa2bf1de3a863c0d9a790e66da27c06537cd4e",
+          "bytes": 22586
+        },
+        {
+          "path": "R25-A/admin-error-390x844-probe.json",
+          "sha256": "bf7cc085145621f9247054e64c3b4202b265dc4c7404bd7da7917d8e833871c1",
+          "bytes": 422
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R25-A-error-1440x960",
+      "row": "R25-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "error",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R25-A/admin-error-1440x960-viewport.png",
+          "sha256": "caff364576990f6181b79f0ebac093b80774cea2cf29549b40dac596af275a87",
+          "bytes": 67732
+        },
+        {
+          "path": "R25-A/admin-error-1440x960-full.png",
+          "sha256": "caff364576990f6181b79f0ebac093b80774cea2cf29549b40dac596af275a87",
+          "bytes": 67732
+        },
+        {
+          "path": "R25-A/admin-error-1440x960-probe.json",
+          "sha256": "9e52cd608a5588b28edada1904725523617cfde13cb74d694af222bfe4cd0bbf",
+          "bytes": 636
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R25-X-M-denied-390x844",
+      "row": "R25-X-M",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "denied",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R25-X-M/manager-denied-390x844-viewport.png",
+          "sha256": "9cfdbd99b79ca3287a44d9abe48be5186e7305ae244a60b082a1f661296e87d0",
+          "bytes": 20938
+        },
+        {
+          "path": "R25-X-M/manager-denied-390x844-full.png",
+          "sha256": "9cfdbd99b79ca3287a44d9abe48be5186e7305ae244a60b082a1f661296e87d0",
+          "bytes": 20938
+        },
+        {
+          "path": "R25-X-M/manager-denied-390x844-probe.json",
+          "sha256": "c7e609b10f2c909a1ac226b962ae7295b0b16b2379d1cf2310bd83b960bacefc",
+          "bytes": 430
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R25-X-M-denied-1440x960",
+      "row": "R25-X-M",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "denied",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R25-X-M/manager-denied-1440x960-viewport.png",
+          "sha256": "911a29807643103c7eeb6128474ada388a4f062e8fb8c7338d948d27309103d1",
+          "bytes": 64356
+        },
+        {
+          "path": "R25-X-M/manager-denied-1440x960-full.png",
+          "sha256": "911a29807643103c7eeb6128474ada388a4f062e8fb8c7338d948d27309103d1",
+          "bytes": 64356
+        },
+        {
+          "path": "R25-X-M/manager-denied-1440x960-probe.json",
+          "sha256": "75e11dc136da45c16208c900ac5d1f040bc88b81270077089d104a34ba696a00",
+          "bytes": 540
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R25-X-S-denied-390x844",
+      "row": "R25-X-S",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "STAFF",
+      "state": "denied",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R25-X-S/staff-denied-390x844-viewport.png",
+          "sha256": "9cfdbd99b79ca3287a44d9abe48be5186e7305ae244a60b082a1f661296e87d0",
+          "bytes": 20938
+        },
+        {
+          "path": "R25-X-S/staff-denied-390x844-full.png",
+          "sha256": "9cfdbd99b79ca3287a44d9abe48be5186e7305ae244a60b082a1f661296e87d0",
+          "bytes": 20938
+        },
+        {
+          "path": "R25-X-S/staff-denied-390x844-probe.json",
+          "sha256": "408b3fb34896f142d4e2d5765f0e1f58d29605584fcc8a79f332814d99572532",
+          "bytes": 428
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R25-X-S-denied-1440x960",
+      "row": "R25-X-S",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "STAFF",
+      "state": "denied",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R25-X-S/staff-denied-1440x960-viewport.png",
+          "sha256": "d6b571f5e4a8a068d6e47f1a6e854b3f60ee6536596df53824c2d760db877ef5",
+          "bytes": 62355
+        },
+        {
+          "path": "R25-X-S/staff-denied-1440x960-full.png",
+          "sha256": "d6b571f5e4a8a068d6e47f1a6e854b3f60ee6536596df53824c2d760db877ef5",
+          "bytes": 62355
+        },
+        {
+          "path": "R25-X-S/staff-denied-1440x960-probe.json",
+          "sha256": "653c7bd2d7e4070a961cd4fbcd9e9e42c59558666a21e163fd2156bc408d2e60",
+          "bytes": 538
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44-A-open-390x844",
+      "row": "F44-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F44-A/admin-open-390x844-viewport.png",
+          "sha256": "452e64d7e91a41c461d8618e8ea0bf26f2dc4cec34b867fa9dcad66be8cb2fce",
+          "bytes": 46207
+        },
+        {
+          "path": "F44-A/admin-open-390x844-full.png",
+          "sha256": "c24dd77609d733302aa4e0be7d726de813e8f12d3d25882960c472844112b218",
+          "bytes": 55230
+        },
+        {
+          "path": "F44-A/admin-open-390x844-probe.json",
+          "sha256": "d29a31ca0c0523001f5f94593158ebb4102dfca1af4af7697bfc08268548ef51",
+          "bytes": 5051
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44-A-open-1440x960",
+      "row": "F44-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F44-A/admin-open-1440x960-viewport.png",
+          "sha256": "f8ac04e81d7bda61ec92ecb406e5d73bab1e7302bff746b1a0b47a96426fb4c7",
+          "bytes": 127747
+        },
+        {
+          "path": "F44-A/admin-open-1440x960-full.png",
+          "sha256": "507e20be3929b7385f2d41fbb9a26259cc8bfbc14e08a3e32c525506d57ad70e",
+          "bytes": 142867
+        },
+        {
+          "path": "F44-A/admin-open-1440x960-probe.json",
+          "sha256": "7f98cdd1be6f50f7c18d4851b50546a9a045537b5ccbe62077c8432d7ee1df03",
+          "bytes": 5279
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44-A-open-320x800",
+      "row": "F44-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "F44-A/admin-open-320x800-viewport.png",
+          "sha256": "adb3fe8592c682c61dc96f68217c2f8758cdcebacae7f7d471b7be5764c0c0c4",
+          "bytes": 41425
+        },
+        {
+          "path": "F44-A/admin-open-320x800-full.png",
+          "sha256": "d3a2200c3d33bb755ec386def71428b25a6c24d0d441dc48a5da89bad05843ba",
+          "bytes": 53081
+        },
+        {
+          "path": "F44-A/admin-open-320x800-probe.json",
+          "sha256": "889f1715a04dc913dd68a984f653b0f04a88098ec8d1bbc5b5cc9ce5fef6077e",
+          "bytes": 927
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44-A-open-text200-390x844",
+      "row": "F44-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F44-A/admin-open-text200-390x844-viewport.png",
+          "sha256": "1ac719aec240241bb2ccbe0c0766fbfcc56b53f21ca228e7e9719a21c8fca8a2",
+          "bytes": 35405
+        },
+        {
+          "path": "F44-A/admin-open-text200-390x844-full.png",
+          "sha256": "e4a253a15d8318b761f60807ce521d0954971fa1d6d482bf5d13e2c9fa71ed05",
+          "bytes": 74858
+        },
+        {
+          "path": "F44-A/admin-open-text200-390x844-probe.json",
+          "sha256": "7e533eb0460ab67ab62ea386ca8fb0cda75a20632d60d6f552d90a6ff2783341",
+          "bytes": 943
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44-A-validation-error-390x844",
+      "row": "F44-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "validation-error",
+      "viewport": "390x844",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "StaffOffboardingWorkflow (web/src/people/StaffOffboardingWorkflow.tsx:469-472, 621; web/src/people/staff-offboarding-model.ts:28-43) disables \"Kararları onayla\" until reasonCode and all responsibility decisions are selected, and ConfirmationAction (:624-639) has no input fields."
+    },
+    {
+      "caseId": "F44-A-validation-error-1440x960",
+      "row": "F44-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "validation-error",
+      "viewport": "1440x960",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "StaffOffboardingWorkflow (web/src/people/StaffOffboardingWorkflow.tsx:469-472, 621; web/src/people/staff-offboarding-model.ts:28-43) disables \"Kararları onayla\" until reasonCode and all responsibility decisions are selected, and ConfirmationAction (:624-639) has no input fields."
+    },
+    {
+      "caseId": "F44-A-pending-390x844",
+      "row": "F44-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "pending",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F44-A/admin-pending-390x844-viewport.png",
+          "sha256": "9698a83eddcd4807adf43bb314bad86726a4887ea6fec09b3f15ce235e3cc9eb",
+          "bytes": 33036
+        },
+        {
+          "path": "F44-A/admin-pending-390x844-full.png",
+          "sha256": "c7707c4a091fcd0feea4fa8dc106bc74a82d6778f41e3e73894aa8ee5b39dafd",
+          "bytes": 41888
+        },
+        {
+          "path": "F44-A/admin-pending-390x844-probe.json",
+          "sha256": "3f1a8ece5e359fefed2f337f49002a00a90d462e92d02a84f553d89e5e38a7a6",
+          "bytes": 426
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44-A-pending-1440x960",
+      "row": "F44-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "pending",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F44-A/admin-pending-1440x960-viewport.png",
+          "sha256": "fb4945d93d88c075a1546fa2b9983ba6a734a09fc4932de72810327b45dcc71f",
+          "bytes": 97122
+        },
+        {
+          "path": "F44-A/admin-pending-1440x960-full.png",
+          "sha256": "26103a1158cf260231923a4925777c07b0044b7ba9c8fbf0def52ef46795b4b6",
+          "bytes": 112065
+        },
+        {
+          "path": "F44-A/admin-pending-1440x960-probe.json",
+          "sha256": "17f1c977dcd7bafaf0512fcc37bed4c3cb1f52da80acc11121a923ddb077be81",
+          "bytes": 640
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44-A-server-error-390x844",
+      "row": "F44-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "server-error",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F44-A/admin-server-error-390x844-viewport.png",
+          "sha256": "d2f1500f3244a774c391ac667f7c2d4d854f736c387843917a76629070ec0bb0",
+          "bytes": 34543
+        },
+        {
+          "path": "F44-A/admin-server-error-390x844-full.png",
+          "sha256": "e035242f1e9c13820ae1b1b20683bd9170e2a6c75b9e095eed91e7222db31fc7",
+          "bytes": 43371
+        },
+        {
+          "path": "F44-A/admin-server-error-390x844-probe.json",
+          "sha256": "47d4e536af580336557d5e12df53b2cd2dcd19202dc0e11250535c16b2b18dc1",
+          "bytes": 436
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44-A-server-error-1440x960",
+      "row": "F44-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "server-error",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F44-A/admin-server-error-1440x960-viewport.png",
+          "sha256": "035e010c958487b81ecb8bfb6c499b02d2d5ed9f65774067daebb2d852594f86",
+          "bytes": 100148
+        },
+        {
+          "path": "F44-A/admin-server-error-1440x960-full.png",
+          "sha256": "faa2bbe06cb642b931754d2d252832440ab8701c6c3ce144ae5b1474c4113c29",
+          "bytes": 115177
+        },
+        {
+          "path": "F44-A/admin-server-error-1440x960-probe.json",
+          "sha256": "beb753d7ef68a058e31747a2ff40b52427301d1d1eadd13e043ea372157b0ef3",
+          "bytes": 650
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44-A-rejected-390x844",
+      "row": "F44-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "rejected",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F44-A/admin-rejected-390x844-viewport.png",
+          "sha256": "148f19ebc027f93f5552c32970666f3efce85148915919a3214cbdde8ddcedc7",
+          "bytes": 34088
+        },
+        {
+          "path": "F44-A/admin-rejected-390x844-full.png",
+          "sha256": "ff93dbb32778cd15c51f7cab71b7a9234e58aae453c324ec1b4d950824dcce64",
+          "bytes": 42939
+        },
+        {
+          "path": "F44-A/admin-rejected-390x844-probe.json",
+          "sha256": "f451aa647049fa6c559917a16b63c2d9e53905c62447f08bb82baa804e5935a3",
+          "bytes": 954
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44-A-rejected-1440x960",
+      "row": "F44-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "rejected",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F44-A/admin-rejected-1440x960-viewport.png",
+          "sha256": "1fb2c896e69a72b9e7264a4a6b6728cee6778694bff8f39f8e048c1ab1462728",
+          "bytes": 103256
+        },
+        {
+          "path": "F44-A/admin-rejected-1440x960-full.png",
+          "sha256": "6984425a7f716fb37a1f1cd1f8ad9d4df8df64b2a8493c3973ca6d384e3b682b",
+          "bytes": 118279
+        },
+        {
+          "path": "F44-A/admin-rejected-1440x960-probe.json",
+          "sha256": "836468d4a6b009ac8651c0e8eb8cd2f2c27fdf4334396d65f2b8f2d23e6eec50",
+          "bytes": 1168
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44-A-dismissed-390x844",
+      "row": "F44-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "dismissed",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F44-A/admin-dismissed-390x844-viewport.png",
+          "sha256": "328a2234521673696537af194a19df2e79ccfd7cfc00f0fd63bb111e368231d4",
+          "bytes": 40353
+        },
+        {
+          "path": "F44-A/admin-dismissed-390x844-full.png",
+          "sha256": "0eca70bb40b6a19d8b8f038ed078f64d4a5f91d69f7786c673e708540e01b323",
+          "bytes": 49252
+        },
+        {
+          "path": "F44-A/admin-dismissed-390x844-probe.json",
+          "sha256": "1b40e0de8f1381f62811fec2ce23c8fe60b469c8cf44469ba42d81b557da993e",
+          "bytes": 701
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44-A-dismissed-1440x960",
+      "row": "F44-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "dismissed",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F44-A/admin-dismissed-1440x960-viewport.png",
+          "sha256": "b7bab62230d3ca48c84f5bbc1973d20f6c636818d9ea1c420163943bbe133be9",
+          "bytes": 87642
+        },
+        {
+          "path": "F44-A/admin-dismissed-1440x960-full.png",
+          "sha256": "b6dcabc1b3a9eb7e92e345d24b2ffcb3be494b09027fb4881004d938d41d3624",
+          "bytes": 99505
+        },
+        {
+          "path": "F44-A/admin-dismissed-1440x960-probe.json",
+          "sha256": "b4e223489bb33f5ca7c46dd52a344bec8ab7dfed2b71707e18208707e6db9fd7",
+          "bytes": 915
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44-A-open-ready-390x844",
+      "row": "F44-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-ready",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F44-A/admin-open-ready-390x844-viewport.png",
+          "sha256": "ce93702eb6fa16410a1e217d574d4480927c21d3dce197cf2ba2f108843c6a30",
+          "bytes": 47152
+        },
+        {
+          "path": "F44-A/admin-open-ready-390x844-full.png",
+          "sha256": "3dc809ce39bca06ce04d8031fd0eb022ad884b755f2cd0553f701dc22afe546a",
+          "bytes": 56197
+        },
+        {
+          "path": "F44-A/admin-open-ready-390x844-probe.json",
+          "sha256": "874d721cc2db1f57ca978584e4faaf567920fe6e8c300f503e15b4c463395b6f",
+          "bytes": 940
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44-A-open-ready-1440x960",
+      "row": "F44-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-ready",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F44-A/admin-open-ready-1440x960-viewport.png",
+          "sha256": "5d825a0f228e5d50c45d851b330c91c112158e0d767172211c03b97cd8fcf692",
+          "bytes": 130579
+        },
+        {
+          "path": "F44-A/admin-open-ready-1440x960-full.png",
+          "sha256": "09e163b6eff50b418bbfb13a98c443a25805728d2ccb759d9c66a74dd8a93e48",
+          "bytes": 145698
+        },
+        {
+          "path": "F44-A/admin-open-ready-1440x960-probe.json",
+          "sha256": "d5ad81abf2c4155f10560343d57efda1609880677a719bcb46bfac74e90cef66",
+          "bytes": 1154
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44-A-open-confirm-390x844",
+      "row": "F44-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-confirm",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F44-A/admin-open-confirm-390x844-viewport.png",
+          "sha256": "67cfdc213d569d22e0aa113475ad940fb8a19fbe046d2469c7536179ca9ad287",
+          "bytes": 51164
+        },
+        {
+          "path": "F44-A/admin-open-confirm-390x844-full.png",
+          "sha256": "165317144c4d67cb08ea1673482ea9ef753f01ec7e462c9027e3643cd84f4ac4",
+          "bytes": 60023
+        },
+        {
+          "path": "F44-A/admin-open-confirm-390x844-probe.json",
+          "sha256": "8aedd3e403d54986b4b7dae8797182a83aaf7676d1d789cb8b3dc3063b04b49a",
+          "bytes": 1503
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44-A-open-confirm-1440x960",
+      "row": "F44-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-confirm",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F44-A/admin-open-confirm-1440x960-viewport.png",
+          "sha256": "bda3160694b11e2dcb3f597da5f82fd86e2d53a7193b539962b6abb4e9c5313f",
+          "bytes": 138773
+        },
+        {
+          "path": "F44-A/admin-open-confirm-1440x960-full.png",
+          "sha256": "493ac7cd959cef628108bdc13db3dfd0f4b8bec69b5c5f9ab54645350007fae9",
+          "bytes": 153945
+        },
+        {
+          "path": "F44-A/admin-open-confirm-1440x960-probe.json",
+          "sha256": "6df08d5594dfff7d630353e7eb08acdf8865e308cc82eea40027ea4f79b6d6de",
+          "bytes": 1717
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44-A-open-no-active-work-390x844",
+      "row": "F44-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-no-active-work",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F44-A/admin-open-no-active-work-390x844-viewport.png",
+          "sha256": "adeb1a915f1a0adf0399316d2c5a0ad95527ad00ad4c83e208ed6a9ca86c44a9",
+          "bytes": 41347
+        },
+        {
+          "path": "F44-A/admin-open-no-active-work-390x844-full.png",
+          "sha256": "bea46425339a052ded5a44fc4e08e414d26d996600e089cd9c6bdeed4238b8b7",
+          "bytes": 50015
+        },
+        {
+          "path": "F44-A/admin-open-no-active-work-390x844-probe.json",
+          "sha256": "36845e8dba3d6c04a8108f7a619e3c75c1d0fead57b24555cecbc5f6739189d9",
+          "bytes": 957
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44-A-open-no-active-work-1440x960",
+      "row": "F44-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-no-active-work",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F44-A/admin-open-no-active-work-1440x960-viewport.png",
+          "sha256": "05bd2f5c1d7e84f6b5d248bd9ea9a88147bea61d825a1da63b31a562a4214dd1",
+          "bytes": 120375
+        },
+        {
+          "path": "F44-A/admin-open-no-active-work-1440x960-full.png",
+          "sha256": "cee9653e38fc3ad78cb8ac9510d01efdbdaa031c1c43a51a9c8a75d773513623",
+          "bytes": 135408
+        },
+        {
+          "path": "F44-A/admin-open-no-active-work-1440x960-probe.json",
+          "sha256": "9f8726ab86eb40a2ffa06c8c93a3d36a4ad9d6875a071d614444e3740e2b44e9",
+          "bytes": 1171
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44-A-open-weekly-report-blocked-390x844",
+      "row": "F44-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-weekly-report-blocked",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F44-A/admin-open-weekly-report-blocked-390x844-viewport.png",
+          "sha256": "8bd5fca364c51da4b6458a98a2c7b2be096b576fb3d30adf3d250b5187ddda00",
+          "bytes": 60390
+        },
+        {
+          "path": "F44-A/admin-open-weekly-report-blocked-390x844-full.png",
+          "sha256": "b4299abae7953852cdf140d3c11649e875eee0eafe85878a23251496c4910f86",
+          "bytes": 69447
+        },
+        {
+          "path": "F44-A/admin-open-weekly-report-blocked-390x844-probe.json",
+          "sha256": "093907f367a26be0dff8a71a54954c7e1357dd0eed491208b9e5ff34a80f1a9c",
+          "bytes": 1437
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44-A-open-weekly-report-blocked-1440x960",
+      "row": "F44-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-weekly-report-blocked",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F44-A/admin-open-weekly-report-blocked-1440x960-viewport.png",
+          "sha256": "f0a661f6d0b4aee820bb5d7cceff96602922a0f90754d2d48c1445179aac293c",
+          "bytes": 137674
+        },
+        {
+          "path": "F44-A/admin-open-weekly-report-blocked-1440x960-full.png",
+          "sha256": "3cccba46067c5fb35914d215132037080e54c1595749b10e1c074dfe88978102",
+          "bytes": 152708
+        },
+        {
+          "path": "F44-A/admin-open-weekly-report-blocked-1440x960-probe.json",
+          "sha256": "35c0f3ad16975be0fde436c4873502df377ae65e4ec00ed22d4dd061d28035bb",
+          "bytes": 1651
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44-A-open-transfer-blocked-390x844",
+      "row": "F44-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-transfer-blocked",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F44-A/admin-open-transfer-blocked-390x844-viewport.png",
+          "sha256": "452e64d7e91a41c461d8618e8ea0bf26f2dc4cec34b867fa9dcad66be8cb2fce",
+          "bytes": 46207
+        },
+        {
+          "path": "F44-A/admin-open-transfer-blocked-390x844-full.png",
+          "sha256": "c24dd77609d733302aa4e0be7d726de813e8f12d3d25882960c472844112b218",
+          "bytes": 55230
+        },
+        {
+          "path": "F44-A/admin-open-transfer-blocked-390x844-probe.json",
+          "sha256": "702615580cd8ca6e98ffc36d8eb439c01258f032d147c839d58fa2b4533e2b0a",
+          "bytes": 961
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44-A-open-transfer-blocked-1440x960",
+      "row": "F44-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-transfer-blocked",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F44-A/admin-open-transfer-blocked-1440x960-viewport.png",
+          "sha256": "f8ac04e81d7bda61ec92ecb406e5d73bab1e7302bff746b1a0b47a96426fb4c7",
+          "bytes": 127747
+        },
+        {
+          "path": "F44-A/admin-open-transfer-blocked-1440x960-full.png",
+          "sha256": "507e20be3929b7385f2d41fbb9a26259cc8bfbc14e08a3e32c525506d57ad70e",
+          "bytes": 142867
+        },
+        {
+          "path": "F44-A/admin-open-transfer-blocked-1440x960-probe.json",
+          "sha256": "fd0be96d498a5af209825e3544e1f245fc5fe4dae1dfbb830a29b9eb4c1060c5",
+          "bytes": 1175
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-A-initial-390x844",
+      "row": "R27-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "initial",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R27-A/admin-initial-390x844-viewport.png",
+          "sha256": "f4299cd69a35e74128c7c55c64742ea892194ea720a627fb1227eb163591d896",
+          "bytes": 37696
+        },
+        {
+          "path": "R27-A/admin-initial-390x844-full.png",
+          "sha256": "a2488dc8f534875ac3b4f53a76e9bd68570163e8a05eaf344e1641f56d199360",
+          "bytes": 100923
+        },
+        {
+          "path": "R27-A/admin-initial-390x844-probe.json",
+          "sha256": "a9af3c8abce3c3836ad1e340c077568573867d91ff0e9a1272a3cd80e95f1dd0",
+          "bytes": 8645
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-A-initial-1440x960",
+      "row": "R27-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "initial",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R27-A/admin-initial-1440x960-viewport.png",
+          "sha256": "f2200536bc4e36de5cedff1c5a38770858294caf623af672c629f4c395f37907",
+          "bytes": 95859
+        },
+        {
+          "path": "R27-A/admin-initial-1440x960-full.png",
+          "sha256": "f4d743e580168e47121d9bc5af3e3b0b0b71c2d1ee0b12b38a76b26bf99fbb98",
+          "bytes": 159280
+        },
+        {
+          "path": "R27-A/admin-initial-1440x960-probe.json",
+          "sha256": "d10693179f3e59ff08b3c8c916122830620b982ffbaf11f2350e00040314bfb2",
+          "bytes": 13062
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-A-initial-320x800",
+      "row": "R27-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "initial",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "R27-A/admin-initial-320x800-viewport.png",
+          "sha256": "9507fecc8bbb74117e7a5ebe438be2f122c7a09ad12c0d262dcf625a011e9f8f",
+          "bytes": 30743
+        },
+        {
+          "path": "R27-A/admin-initial-320x800-full.png",
+          "sha256": "23e3743f4125935a9aa383e75544e82303a546c6760b36e7a4e3cadb2ad27b8e",
+          "bytes": 99395
+        },
+        {
+          "path": "R27-A/admin-initial-320x800-probe.json",
+          "sha256": "9f9621098381f4ecceea95c5d2cf63c79057022f742a68cc3d7ca871958ec60c",
+          "bytes": 536
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-A-initial-text200-390x844",
+      "row": "R27-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "initial-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R27-A/admin-initial-text200-390x844-viewport.png",
+          "sha256": "ec4f9c05db441c93420dc8058ec03578dca9a37a2b3d96dadf27a3675b38ec1e",
+          "bytes": 34453
+        },
+        {
+          "path": "R27-A/admin-initial-text200-390x844-full.png",
+          "sha256": "b8f419d08e4dc7df952b3477f6f58b0584fb2d9d6cb93b3b932c7e0d42d4b23e",
+          "bytes": 197413
+        },
+        {
+          "path": "R27-A/admin-initial-text200-390x844-probe.json",
+          "sha256": "ed496918516df9f101cd03885bb2c31c9381d211b38a8772a2b880c178a22fdf",
+          "bytes": 731
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-A-validation-error-390x844",
+      "row": "R27-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "validation-error",
+      "viewport": "390x844",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "StaffProfileEditView (web/src/StaffProfiles.tsx:225-237) and PeopleService.updateStaffProfile (server/src/modules/people/service.ts:462-483, 509-512) treat all profile fields (title, phone, region, managerUserId) as optional nullable fields with no client-side validation error state."
+    },
+    {
+      "caseId": "R27-A-validation-error-1440x960",
+      "row": "R27-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "validation-error",
+      "viewport": "1440x960",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "StaffProfileEditView (web/src/StaffProfiles.tsx:225-237) and PeopleService.updateStaffProfile (server/src/modules/people/service.ts:462-483, 509-512) treat all profile fields (title, phone, region, managerUserId) as optional nullable fields with no client-side validation error state."
+    },
+    {
+      "caseId": "R27-A-submit-pending-390x844",
+      "row": "R27-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "submit-pending",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R27-A/admin-submit-pending-390x844-viewport.png",
+          "sha256": "d093250d1dfe8a48606c996b9cfdeec61084e64a8e8cdc351e962a6d3d650e63",
+          "bytes": 38403
+        },
+        {
+          "path": "R27-A/admin-submit-pending-390x844-full.png",
+          "sha256": "234e46e75b873f05b98424c2c8fe8fb8d17e70819e8880566a8a5ecf4f1e2d00",
+          "bytes": 101687
+        },
+        {
+          "path": "R27-A/admin-submit-pending-390x844-probe.json",
+          "sha256": "66badec30286ff0024d54833ddb1db72aa2fddb02cf64917d2638f9fada64087",
+          "bytes": 843
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-A-submit-pending-1440x960",
+      "row": "R27-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "submit-pending",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R27-A/admin-submit-pending-1440x960-viewport.png",
+          "sha256": "848cbf715c2265200645328a4ee03404e4d08b3d9e8bc459b838cc8a0a6ae1d0",
+          "bytes": 96567
+        },
+        {
+          "path": "R27-A/admin-submit-pending-1440x960-full.png",
+          "sha256": "47c04c538528aaae008ff0f8aff31b55ca69e4f8041a73bd8210bc620356a0b7",
+          "bytes": 159995
+        },
+        {
+          "path": "R27-A/admin-submit-pending-1440x960-probe.json",
+          "sha256": "b7d21e6e7e5b9de3a528e1474bd0463d3a01dcf93beacde446880f1bf0b7bbf0",
+          "bytes": 1049
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-A-server-error-390x844",
+      "row": "R27-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "server-error",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R27-A/admin-server-error-390x844-viewport.png",
+          "sha256": "71e948c016a109ae37218a8963c49069ea0efb45839017c3cd75646e6d7494f9",
+          "bytes": 36625
+        },
+        {
+          "path": "R27-A/admin-server-error-390x844-full.png",
+          "sha256": "d8d7a5e7b1ebd8dd6e1c309fd011b5a70ca617565e2fe0afa6b6cf337c28ef97",
+          "bytes": 108508
+        },
+        {
+          "path": "R27-A/admin-server-error-390x844-probe.json",
+          "sha256": "b257a3371487427aafb94dc3ed98277ea7840b28ba413e65fa4559f558dc2d5c",
+          "bytes": 839
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-A-server-error-1440x960",
+      "row": "R27-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "server-error",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R27-A/admin-server-error-1440x960-viewport.png",
+          "sha256": "0b7c4c2896b3f3617fa505e00f11437ff2e2f95ff40ac7200085d930598bf8f6",
+          "bytes": 100923
+        },
+        {
+          "path": "R27-A/admin-server-error-1440x960-full.png",
+          "sha256": "a9cce277f65030b38f1da91e2b5a435cc2152a260db6f7dfa5a1c15ae953dda2",
+          "bytes": 165193
+        },
+        {
+          "path": "R27-A/admin-server-error-1440x960-probe.json",
+          "sha256": "4ea13f9ea6194faa606118a76a7bc5c1a64f51945f2a6eafbb8a069e7c6a1ff4",
+          "bytes": 1045
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-A-rejected-390x844",
+      "row": "R27-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "rejected",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R27-A/admin-rejected-390x844-viewport.png",
+          "sha256": "f2f238657ef6ade07a4f952e03741073656859dda14defe5a6c71a8e3dcb8d9b",
+          "bytes": 37271
+        },
+        {
+          "path": "R27-A/admin-rejected-390x844-full.png",
+          "sha256": "e271605af93b1c0e5858bdb6ef5e2d0775d247f3cc3e0a5822ea9decedefa9e0",
+          "bytes": 109114
+        },
+        {
+          "path": "R27-A/admin-rejected-390x844-probe.json",
+          "sha256": "e6865310abeaabc6a670c2e069442783b341ec1c38507af3ee35504237bca826",
+          "bytes": 831
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-A-rejected-1440x960",
+      "row": "R27-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "rejected",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R27-A/admin-rejected-1440x960-viewport.png",
+          "sha256": "2445c65a42c0979815b89aaee0f29ff2395d3f6a3582fed7a32de38ef23eb1f1",
+          "bytes": 101558
+        },
+        {
+          "path": "R27-A/admin-rejected-1440x960-full.png",
+          "sha256": "a3765cbfa575dac1fbbb417c731a41388b92956cc744bda82db1c3125667d234",
+          "bytes": 165835
+        },
+        {
+          "path": "R27-A/admin-rejected-1440x960-probe.json",
+          "sha256": "80608dbf8a58c0a4e4a4b4491adaf90508e5306b28519db0dc556c47aa9f32ab",
+          "bytes": 1037
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-M-initial-390x844",
+      "row": "R27-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "initial",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R27-M/manager-initial-390x844-viewport.png",
+          "sha256": "f4299cd69a35e74128c7c55c64742ea892194ea720a627fb1227eb163591d896",
+          "bytes": 37696
+        },
+        {
+          "path": "R27-M/manager-initial-390x844-full.png",
+          "sha256": "a2488dc8f534875ac3b4f53a76e9bd68570163e8a05eaf344e1641f56d199360",
+          "bytes": 100923
+        },
+        {
+          "path": "R27-M/manager-initial-390x844-probe.json",
+          "sha256": "824398018b46431e63cd399f425a5955644aad75b31c0b1c5c3baabeacda6fdf",
+          "bytes": 8647
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-M-initial-1440x960",
+      "row": "R27-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "initial",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R27-M/manager-initial-1440x960-viewport.png",
+          "sha256": "1285db9372be20ad8b43721236eda0085fefed0467d022b3c0d1c28070853635",
+          "bytes": 97129
+        },
+        {
+          "path": "R27-M/manager-initial-1440x960-full.png",
+          "sha256": "be70f5f0d3d0dea143aa8604aa2d4f478ec989da86a37d06e28dbc33125af5d2",
+          "bytes": 160549
+        },
+        {
+          "path": "R27-M/manager-initial-1440x960-probe.json",
+          "sha256": "ccc8c82c6a1adcd3235b8168a20dae0fa6a2cb6590307ff638429377a3b88b0c",
+          "bytes": 12361
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-M-initial-320x800",
+      "row": "R27-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "initial",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "R27-M/manager-initial-320x800-viewport.png",
+          "sha256": "9507fecc8bbb74117e7a5ebe438be2f122c7a09ad12c0d262dcf625a011e9f8f",
+          "bytes": 30743
+        },
+        {
+          "path": "R27-M/manager-initial-320x800-full.png",
+          "sha256": "23e3743f4125935a9aa383e75544e82303a546c6760b36e7a4e3cadb2ad27b8e",
+          "bytes": 99395
+        },
+        {
+          "path": "R27-M/manager-initial-320x800-probe.json",
+          "sha256": "2207839efbe1768f9dbee545522e018365afd5bd45ebb8f35afd5e9c209263d7",
+          "bytes": 538
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-M-initial-text200-390x844",
+      "row": "R27-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "initial-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R27-M/manager-initial-text200-390x844-viewport.png",
+          "sha256": "ec4f9c05db441c93420dc8058ec03578dca9a37a2b3d96dadf27a3675b38ec1e",
+          "bytes": 34453
+        },
+        {
+          "path": "R27-M/manager-initial-text200-390x844-full.png",
+          "sha256": "b8f419d08e4dc7df952b3477f6f58b0584fb2d9d6cb93b3b932c7e0d42d4b23e",
+          "bytes": 197413
+        },
+        {
+          "path": "R27-M/manager-initial-text200-390x844-probe.json",
+          "sha256": "5137f39a09525be0a5f04422fee0a8a4f6f73fc4639fdae21f49455f49873e5d",
+          "bytes": 733
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-M-validation-error-390x844",
+      "row": "R27-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "validation-error",
+      "viewport": "390x844",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "StaffProfileEditView (web/src/StaffProfiles.tsx:225-237) and PeopleService.updateStaffProfile (server/src/modules/people/service.ts:462-483, 509-512) treat all profile fields (title, phone, region, managerUserId) as optional nullable fields with no client-side validation error state."
+    },
+    {
+      "caseId": "R27-M-validation-error-1440x960",
+      "row": "R27-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "validation-error",
+      "viewport": "1440x960",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "StaffProfileEditView (web/src/StaffProfiles.tsx:225-237) and PeopleService.updateStaffProfile (server/src/modules/people/service.ts:462-483, 509-512) treat all profile fields (title, phone, region, managerUserId) as optional nullable fields with no client-side validation error state."
+    },
+    {
+      "caseId": "R27-M-submit-pending-390x844",
+      "row": "R27-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "submit-pending",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R27-M/manager-submit-pending-390x844-viewport.png",
+          "sha256": "d093250d1dfe8a48606c996b9cfdeec61084e64a8e8cdc351e962a6d3d650e63",
+          "bytes": 38403
+        },
+        {
+          "path": "R27-M/manager-submit-pending-390x844-full.png",
+          "sha256": "234e46e75b873f05b98424c2c8fe8fb8d17e70819e8880566a8a5ecf4f1e2d00",
+          "bytes": 101687
+        },
+        {
+          "path": "R27-M/manager-submit-pending-390x844-probe.json",
+          "sha256": "940aa16c149d59d9bdf7b345cc6f999f5180c064363bb8494078df3d53f6f1cb",
+          "bytes": 845
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-M-submit-pending-1440x960",
+      "row": "R27-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "submit-pending",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R27-M/manager-submit-pending-1440x960-viewport.png",
+          "sha256": "293a88516f10812eb986cfe30c0a15002de41c908d6f9b7956f1e37f214eeb50",
+          "bytes": 97838
+        },
+        {
+          "path": "R27-M/manager-submit-pending-1440x960-full.png",
+          "sha256": "9157c9233b9c97dd3668f532161db70dac8087b83eec68db990f9ac9107559cf",
+          "bytes": 161263
+        },
+        {
+          "path": "R27-M/manager-submit-pending-1440x960-probe.json",
+          "sha256": "4abaa120bbbab5e532f31fc6349b1c1d575fb5a95bed8ebc32ff435371de620c",
+          "bytes": 1051
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-M-server-error-390x844",
+      "row": "R27-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "server-error",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R27-M/manager-server-error-390x844-viewport.png",
+          "sha256": "71e948c016a109ae37218a8963c49069ea0efb45839017c3cd75646e6d7494f9",
+          "bytes": 36625
+        },
+        {
+          "path": "R27-M/manager-server-error-390x844-full.png",
+          "sha256": "d8d7a5e7b1ebd8dd6e1c309fd011b5a70ca617565e2fe0afa6b6cf337c28ef97",
+          "bytes": 108508
+        },
+        {
+          "path": "R27-M/manager-server-error-390x844-probe.json",
+          "sha256": "18f5129b069ac3da472f80d81be4a30b9106df0588c1b81f10c687955708a487",
+          "bytes": 841
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-M-server-error-1440x960",
+      "row": "R27-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "server-error",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R27-M/manager-server-error-1440x960-viewport.png",
+          "sha256": "5d55e821305db69b37ee7bb002f02a64e0d61f806c29c1cea4c57c4b9cfaa46e",
+          "bytes": 102170
+        },
+        {
+          "path": "R27-M/manager-server-error-1440x960-full.png",
+          "sha256": "99c1dbbcd3fabb72729244612d27d894d63665d6ffb4a252eef0f44953874dbd",
+          "bytes": 166479
+        },
+        {
+          "path": "R27-M/manager-server-error-1440x960-probe.json",
+          "sha256": "aba080f377ca9b4371f8a5e7b48968bbe4874ea6718cb2cfc767ec99c3553e56",
+          "bytes": 1047
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-M-rejected-390x844",
+      "row": "R27-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "rejected",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R27-M/manager-rejected-390x844-viewport.png",
+          "sha256": "f2f238657ef6ade07a4f952e03741073656859dda14defe5a6c71a8e3dcb8d9b",
+          "bytes": 37271
+        },
+        {
+          "path": "R27-M/manager-rejected-390x844-full.png",
+          "sha256": "e271605af93b1c0e5858bdb6ef5e2d0775d247f3cc3e0a5822ea9decedefa9e0",
+          "bytes": 109114
+        },
+        {
+          "path": "R27-M/manager-rejected-390x844-probe.json",
+          "sha256": "da2ad21a8803d8f80d4fa3067745cef4696b24a4149974f8794459fabdee87fa",
+          "bytes": 833
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-M-rejected-1440x960",
+      "row": "R27-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "rejected",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R27-M/manager-rejected-1440x960-viewport.png",
+          "sha256": "bd58e08438e516a97616431a99ded25ca5614da0d661271c5832a8b9c9a81851",
+          "bytes": 102801
+        },
+        {
+          "path": "R27-M/manager-rejected-1440x960-full.png",
+          "sha256": "1dbc59fe7e245fa39baca32bdf5f518c047a5237b7c9a898e20b0e9e109dad92",
+          "bytes": 167114
+        },
+        {
+          "path": "R27-M/manager-rejected-1440x960-probe.json",
+          "sha256": "830288c3f9190330b2165d55c48f0fd3cfde2358a5f5c35883126581ccb7e560",
+          "bytes": 1039
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-S-initial-390x844",
+      "row": "R27-S",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "STAFF",
+      "state": "initial",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R27-S/staff-initial-390x844-viewport.png",
+          "sha256": "5241c5a4ee5d4ec7e36d17977d1e6c8c1006720ae34e436b04d8274afb4f0cd4",
+          "bytes": 39284
+        },
+        {
+          "path": "R27-S/staff-initial-390x844-full.png",
+          "sha256": "b418442ba2658b8fdb490f71cf5db49a41c20bcbf60549cd5bc86b3941098999",
+          "bytes": 247700
+        },
+        {
+          "path": "R27-S/staff-initial-390x844-probe.json",
+          "sha256": "afd1d080ed0f103405210d7ea882b42490c8a162569ec2cde39ce9de1644e360",
+          "bytes": 6948
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-S-initial-1440x960",
+      "row": "R27-S",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "STAFF",
+      "state": "initial",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R27-S/staff-initial-1440x960-viewport.png",
+          "sha256": "fc614b54ff1080e2dd2429bdc93e6260af8e898ff0f42d190a7d3fda950d3d35",
+          "bytes": 120671
+        },
+        {
+          "path": "R27-S/staff-initial-1440x960-full.png",
+          "sha256": "3fa1aa9ce4a7f83756959f22ec968c82c3bc2fa650a3a51f4a67580bb4b2944f",
+          "bytes": 300225
+        },
+        {
+          "path": "R27-S/staff-initial-1440x960-probe.json",
+          "sha256": "ec04742a02b260df0a3082f51131c40a475c3255868c95b45f6a1ad1227e06d6",
+          "bytes": 10311
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-S-initial-320x800",
+      "row": "R27-S",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "STAFF",
+      "state": "initial",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "R27-S/staff-initial-320x800-viewport.png",
+          "sha256": "b5b01abbf3ac892aa514f061036c429d5b8a078ec5fb91ef18e00da80c4b1ebf",
+          "bytes": 33110
+        },
+        {
+          "path": "R27-S/staff-initial-320x800-full.png",
+          "sha256": "8bbd00f63ac9b1f898f73bec5d2a2512a0f7c83227d823971f08069b46ad97b5",
+          "bytes": 247436
+        },
+        {
+          "path": "R27-S/staff-initial-320x800-probe.json",
+          "sha256": "71a7cdaba77a682a5612f0073fedbd7ddc3f24c477770e140aed1d0a1ab5efd4",
+          "bytes": 536
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-S-initial-text200-390x844",
+      "row": "R27-S",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "STAFF",
+      "state": "initial-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R27-S/staff-initial-text200-390x844-viewport.png",
+          "sha256": "e3ce7fba5fee64c72a7ac8ea60f2641cb52f6d4ef0b3c93c8f4b715a2b92f3d2",
+          "bytes": 38368
+        },
+        {
+          "path": "R27-S/staff-initial-text200-390x844-full.png",
+          "sha256": "52eb03336761d9e54d87b3969ef693fb052a4320b89a4d7d246f9f8be02a5b27",
+          "bytes": 543972
+        },
+        {
+          "path": "R27-S/staff-initial-text200-390x844-probe.json",
+          "sha256": "c745b0a51e5eb05d1a4ac930cfe7f3fcd371c6c5e344cd97a16d5ea3f5bace04",
+          "bytes": 731
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-S-validation-error-390x844",
+      "row": "R27-S",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "STAFF",
+      "state": "validation-error",
+      "viewport": "390x844",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "StaffProfilesScreen (web/src/StaffProfiles.tsx:281, 290) renders the read-only OwnStaffProfileView (web/src/StaffProfiles.tsx:86-95) for STAFF at /staff/:staffUserId (own id); StaffProfileEditView is never mounted for STAFF."
+    },
+    {
+      "caseId": "R27-S-validation-error-1440x960",
+      "row": "R27-S",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "STAFF",
+      "state": "validation-error",
+      "viewport": "1440x960",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "StaffProfilesScreen (web/src/StaffProfiles.tsx:281, 290) renders the read-only OwnStaffProfileView (web/src/StaffProfiles.tsx:86-95) for STAFF at /staff/:staffUserId (own id); StaffProfileEditView is never mounted for STAFF."
+    },
+    {
+      "caseId": "R27-S-submit-pending-390x844",
+      "row": "R27-S",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "STAFF",
+      "state": "submit-pending",
+      "viewport": "390x844",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "StaffProfilesScreen (web/src/StaffProfiles.tsx:281, 290) renders the read-only OwnStaffProfileView (web/src/StaffProfiles.tsx:86-95) for STAFF at /staff/:staffUserId (own id); StaffProfileEditView is never mounted for STAFF."
+    },
+    {
+      "caseId": "R27-S-submit-pending-1440x960",
+      "row": "R27-S",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "STAFF",
+      "state": "submit-pending",
+      "viewport": "1440x960",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "StaffProfilesScreen (web/src/StaffProfiles.tsx:281, 290) renders the read-only OwnStaffProfileView (web/src/StaffProfiles.tsx:86-95) for STAFF at /staff/:staffUserId (own id); StaffProfileEditView is never mounted for STAFF."
+    },
+    {
+      "caseId": "R27-S-server-error-390x844",
+      "row": "R27-S",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "STAFF",
+      "state": "server-error",
+      "viewport": "390x844",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "StaffProfilesScreen (web/src/StaffProfiles.tsx:281, 290) renders the read-only OwnStaffProfileView (web/src/StaffProfiles.tsx:86-95) for STAFF at /staff/:staffUserId (own id); StaffProfileEditView is never mounted for STAFF."
+    },
+    {
+      "caseId": "R27-S-server-error-1440x960",
+      "row": "R27-S",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "STAFF",
+      "state": "server-error",
+      "viewport": "1440x960",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "StaffProfilesScreen (web/src/StaffProfiles.tsx:281, 290) renders the read-only OwnStaffProfileView (web/src/StaffProfiles.tsx:86-95) for STAFF at /staff/:staffUserId (own id); StaffProfileEditView is never mounted for STAFF."
+    },
+    {
+      "caseId": "R27-S-rejected-390x844",
+      "row": "R27-S",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "STAFF",
+      "state": "rejected",
+      "viewport": "390x844",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "StaffProfilesScreen (web/src/StaffProfiles.tsx:281, 290) renders the read-only OwnStaffProfileView (web/src/StaffProfiles.tsx:86-95) for STAFF at /staff/:staffUserId (own id); StaffProfileEditView is never mounted for STAFF."
+    },
+    {
+      "caseId": "R27-S-rejected-1440x960",
+      "row": "R27-S",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "STAFF",
+      "state": "rejected",
+      "viewport": "1440x960",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "StaffProfilesScreen (web/src/StaffProfiles.tsx:281, 290) renders the read-only OwnStaffProfileView (web/src/StaffProfiles.tsx:86-95) for STAFF at /staff/:staffUserId (own id); StaffProfileEditView is never mounted for STAFF."
+    },
+    {
+      "caseId": "R27-X-denied-390x844",
+      "row": "R27-X",
+      "route": "/staff/44444444-4444-4444-8444-444444444404",
+      "role": "STAFF",
+      "state": "denied",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R27-X/staff-denied-390x844-viewport.png",
+          "sha256": "33bd5c0a680316ba0a65f8213e2e3b921e6bb49cd09ec6f4f41a3b374c0918f4",
+          "bytes": 20854
+        },
+        {
+          "path": "R27-X/staff-denied-390x844-full.png",
+          "sha256": "33bd5c0a680316ba0a65f8213e2e3b921e6bb49cd09ec6f4f41a3b374c0918f4",
+          "bytes": 20854
+        },
+        {
+          "path": "R27-X/staff-denied-390x844-probe.json",
+          "sha256": "f7e07c7436fdc06fb765ff8189b6f23dda43470d7b21349864f9dec0700ff65a",
+          "bytes": 424
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R27-X-denied-1440x960",
+      "row": "R27-X",
+      "route": "/staff/44444444-4444-4444-8444-444444444404",
+      "role": "STAFF",
+      "state": "denied",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R27-X/staff-denied-1440x960-viewport.png",
+          "sha256": "9796b76525e009df692acb6d7040c4bf8219937da932a92015e3ea6aa5f61776",
+          "bytes": 62712
+        },
+        {
+          "path": "R27-X/staff-denied-1440x960-full.png",
+          "sha256": "9796b76525e009df692acb6d7040c4bf8219937da932a92015e3ea6aa5f61776",
+          "bytes": 62712
+        },
+        {
+          "path": "R27-X/staff-denied-1440x960-probe.json",
+          "sha256": "a4242315f3834fca5eafca9fc79cca1f09e7c90bcbf99f2ac8ee1468f2dbea1a",
+          "bytes": 534
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F34-A-open-390x844",
+      "row": "F34-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F34-A/admin-open-390x844-viewport.png",
+          "sha256": "547fd2768fc5cfbf9ab9092514dc805ebdd75b7e5b7243ade84d0cf3b43efea5",
+          "bytes": 43865
+        },
+        {
+          "path": "F34-A/admin-open-390x844-full.png",
+          "sha256": "653cc5c29dd98992127110162dcdd38673b48db50149654ddcc499c32d26f223",
+          "bytes": 101571
+        },
+        {
+          "path": "F34-A/admin-open-390x844-probe.json",
+          "sha256": "9f887e15519f4d831253700ce7d0cc17e79dce2ef26297d091285d66b56583fe",
+          "bytes": 9481
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F34-A-open-1440x960",
+      "row": "F34-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F34-A/admin-open-1440x960-viewport.png",
+          "sha256": "297865938ab3fcc433217b34c7254e350f04fde6a4f4d56862d7fc20de4800c7",
+          "bytes": 97817
+        },
+        {
+          "path": "F34-A/admin-open-1440x960-full.png",
+          "sha256": "b7de11f989fcde6922b05d2849499aad9748eba1a393530f9758190d3323f5d9",
+          "bytes": 159113
+        },
+        {
+          "path": "F34-A/admin-open-1440x960-probe.json",
+          "sha256": "e1ff7817d0d0e5d337a600731390f7e5da7a7e7a5137ac0d711fee96b17b9292",
+          "bytes": 14258
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F34-A-open-320x800",
+      "row": "F34-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "F34-A/admin-open-320x800-viewport.png",
+          "sha256": "a26ffb24f942db15f764ac07ebfdd251d23c2b3f4a353c16d41050691acb8be1",
+          "bytes": 41991
+        },
+        {
+          "path": "F34-A/admin-open-320x800-full.png",
+          "sha256": "5b5a4c3cf2b4f2483052c2b5dcd14ae12ca3bb1a9e41658415af688dcc727179",
+          "bytes": 97269
+        },
+        {
+          "path": "F34-A/admin-open-320x800-probe.json",
+          "sha256": "70369abc671b1603fde51b8c3d7cc7fd435a95e5d3e476e4d0d9941dec513a1a",
+          "bytes": 530
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F34-A-open-text200-390x844",
+      "row": "F34-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F34-A/admin-open-text200-390x844-viewport.png",
+          "sha256": "ed5f4959f753edebba1cb7b01a9ea878b51f87951afbf0e8dbd11928213bb9aa",
+          "bytes": 34644
+        },
+        {
+          "path": "F34-A/admin-open-text200-390x844-full.png",
+          "sha256": "bcfe746073084d804a0d64f00506a9ba084b8d134667f1c7ee54d236acea1d78",
+          "bytes": 182275
+        },
+        {
+          "path": "F34-A/admin-open-text200-390x844-probe.json",
+          "sha256": "8a3adfb8c94878fa93c12a8017a8be9c442bbe23fd4b91cc2e455fdf57542609",
+          "bytes": 725
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F34-A-validation-error-390x844",
+      "row": "F34-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "validation-error",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F34-A/admin-validation-error-390x844-viewport.png",
+          "sha256": "13075675fdd7529d1d6d8128fb1231acc6862907a177ddd3129e6d2cb2693952",
+          "bytes": 48124
+        },
+        {
+          "path": "F34-A/admin-validation-error-390x844-full.png",
+          "sha256": "24b47bf0b6da75da2e247e14563339807aff83bf748aaa2d7a5e7a20764b9bcc",
+          "bytes": 98232
+        },
+        {
+          "path": "F34-A/admin-validation-error-390x844-probe.json",
+          "sha256": "2774f7c2d5c7fc379ac977b2035389e6b28dd137f637a7c3cff6759cd70d5a62",
+          "bytes": 847
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F34-A-validation-error-1440x960",
+      "row": "F34-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "validation-error",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F34-A/admin-validation-error-1440x960-viewport.png",
+          "sha256": "c9c9be63c831ef5aa5c577bc657822cf10e5518250ec5015608fe6952246750a",
+          "bytes": 104059
+        },
+        {
+          "path": "F34-A/admin-validation-error-1440x960-full.png",
+          "sha256": "3d73689a8ec972b2ac232d59887fed35040ac4fb645e132c7ed55dcae0154363",
+          "bytes": 161191
+        },
+        {
+          "path": "F34-A/admin-validation-error-1440x960-probe.json",
+          "sha256": "7bd9f8de2654302adb1e9c39bc235d4a81856cd74f7641af86d18efbf72e32fb",
+          "bytes": 1053
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F34-A-pending-390x844",
+      "row": "F34-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "pending",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F34-A/admin-pending-390x844-viewport.png",
+          "sha256": "dc7c7c5bc0a52001ea5b0f8e96aaf5aeeaa62f87b7ed42cd188d9a04fa395e43",
+          "bytes": 45860
+        },
+        {
+          "path": "F34-A/admin-pending-390x844-full.png",
+          "sha256": "cf6f1d41661673ac03d5a84dc49f4351e67f84e655f37e105f3a38b2e0a312af",
+          "bytes": 104296
+        },
+        {
+          "path": "F34-A/admin-pending-390x844-probe.json",
+          "sha256": "1bc5219d966c03979db438e166a6c9eca6ba8b25f51a731e07093f795cc961c3",
+          "bytes": 829
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F34-A-pending-1440x960",
+      "row": "F34-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "pending",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F34-A/admin-pending-1440x960-viewport.png",
+          "sha256": "8951f0a5ecdba2c6ab2820646cfa537f37717da12841c4ca602e4275abdcf791",
+          "bytes": 115266
+        },
+        {
+          "path": "F34-A/admin-pending-1440x960-full.png",
+          "sha256": "341af8ea68195a742b3c0c6b815b5731118efa5fcbc0501f32c78438e4e197fa",
+          "bytes": 161068
+        },
+        {
+          "path": "F34-A/admin-pending-1440x960-probe.json",
+          "sha256": "08795d3d252baea0fc59b1df5647666ab3156fa0bf870213ca91b4b6d4708515",
+          "bytes": 1035
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F34-A-server-error-390x844",
+      "row": "F34-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "server-error",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F34-A/admin-server-error-390x844-viewport.png",
+          "sha256": "27d33cd3fafe127cbefb2ed2514f675c7330450158c9584c04e6cd768dcc4c18",
+          "bytes": 53418
+        },
+        {
+          "path": "F34-A/admin-server-error-390x844-full.png",
+          "sha256": "009c201c2566d419b11505aad725a092399bfd4704dd41747e6f97c81c1efa6c",
+          "bytes": 120803
+        },
+        {
+          "path": "F34-A/admin-server-error-390x844-probe.json",
+          "sha256": "8c7d1580a5e491ec5e324990811c2014f9c6cb41e279225c9fd8e8a22a7caeb5",
+          "bytes": 839
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F34-A-server-error-1440x960",
+      "row": "F34-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "server-error",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F34-A/admin-server-error-1440x960-viewport.png",
+          "sha256": "20d5339c4b8a4ab0ce97cfb4dda9ee027f705ed2ac1bc80b2bc55f6ab8517ff2",
+          "bytes": 106041
+        },
+        {
+          "path": "F34-A/admin-server-error-1440x960-full.png",
+          "sha256": "419e9f63e0ef4955bbfef5e0783c4c5bb73d2e12ebdaa4bb0a574eb2c0778270",
+          "bytes": 180208
+        },
+        {
+          "path": "F34-A/admin-server-error-1440x960-probe.json",
+          "sha256": "e71e5c97b9f069b09df056099d6cb18e203d627707ff29446d7ac2aafcc84bda",
+          "bytes": 1045
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F34-A-rejected-390x844",
+      "row": "F34-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "rejected",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F34-A/admin-rejected-390x844-viewport.png",
+          "sha256": "ede2860358072ac5fe2321bdb7ab27a19716700cac11dfc8756ef70f391372d1",
+          "bytes": 53483
+        },
+        {
+          "path": "F34-A/admin-rejected-390x844-full.png",
+          "sha256": "b860db0d3f9127deaa1e1d251ab2730e8015d84f57650b450a242027df00ef58",
+          "bytes": 120859
+        },
+        {
+          "path": "F34-A/admin-rejected-390x844-probe.json",
+          "sha256": "c73610c490afdb11489c10b24707738dcdcee01fa436c4908621ba4dcaab0fae",
+          "bytes": 831
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F34-A-rejected-1440x960",
+      "row": "F34-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "rejected",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F34-A/admin-rejected-1440x960-viewport.png",
+          "sha256": "471e8c2c9e4e2c7850502cddf0b9971afc0c693857d3ff1cd6fb2393a213258f",
+          "bytes": 106133
+        },
+        {
+          "path": "F34-A/admin-rejected-1440x960-full.png",
+          "sha256": "862928ee2ede930b95063265e2870e0e1361b836c13b57dae022e70559dc99fd",
+          "bytes": 180297
+        },
+        {
+          "path": "F34-A/admin-rejected-1440x960-probe.json",
+          "sha256": "93eb43b6529691aa4722019eca88c01169ae674d48bf80eb6a3e6e648ad10324",
+          "bytes": 1037
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F34-A-dismissed-390x844",
+      "row": "F34-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "dismissed",
+      "viewport": "390x844",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "Inline StaffConfidentialNotes form (web/src/StaffConfidentialNotes.tsx:167-195) is always mounted on StaffProfileEditView for ADMIN/MANAGER; it has no trigger or dismiss control."
+    },
+    {
+      "caseId": "F34-A-dismissed-1440x960",
+      "row": "F34-A",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "dismissed",
+      "viewport": "1440x960",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "Inline StaffConfidentialNotes form (web/src/StaffConfidentialNotes.tsx:167-195) is always mounted on StaffProfileEditView for ADMIN/MANAGER; it has no trigger or dismiss control."
+    },
+    {
+      "caseId": "F34-M-open-390x844",
+      "row": "F34-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "open",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F34-M/manager-open-390x844-viewport.png",
+          "sha256": "547fd2768fc5cfbf9ab9092514dc805ebdd75b7e5b7243ade84d0cf3b43efea5",
+          "bytes": 43865
+        },
+        {
+          "path": "F34-M/manager-open-390x844-full.png",
+          "sha256": "653cc5c29dd98992127110162dcdd38673b48db50149654ddcc499c32d26f223",
+          "bytes": 101571
+        },
+        {
+          "path": "F34-M/manager-open-390x844-probe.json",
+          "sha256": "e64abfba9bd4d6598c2466b3846c1ea394624439f839d40cf8d5b9f70a74ff9f",
+          "bytes": 9483
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F34-M-open-1440x960",
+      "row": "F34-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "open",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F34-M/manager-open-1440x960-viewport.png",
+          "sha256": "ef8b44a43201e568bb48b8afe672dcd477f291396570774c5e52e0d757a6b21f",
+          "bytes": 98831
+        },
+        {
+          "path": "F34-M/manager-open-1440x960-full.png",
+          "sha256": "c4ef4d2a4ef7c9c4fe96a9b5ac5a7b4deca3072a0f73d2ce252d4e123d111dac",
+          "bytes": 160213
+        },
+        {
+          "path": "F34-M/manager-open-1440x960-probe.json",
+          "sha256": "852fb2cdf4df85772045c3a3d6b2c5bafcbccca0b79c01fef62cc1580a20be01",
+          "bytes": 13497
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F34-M-open-320x800",
+      "row": "F34-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "open",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "F34-M/manager-open-320x800-viewport.png",
+          "sha256": "a26ffb24f942db15f764ac07ebfdd251d23c2b3f4a353c16d41050691acb8be1",
+          "bytes": 41991
+        },
+        {
+          "path": "F34-M/manager-open-320x800-full.png",
+          "sha256": "21f673135e56695b5a340280448faacdff80a81a161d3ab60c6afdaaa9356830",
+          "bytes": 100678
+        },
+        {
+          "path": "F34-M/manager-open-320x800-probe.json",
+          "sha256": "5b2a1a624401e3e52f72eef7da5f49240f7df7e0be68fbb6ea9fb57b1f7706d1",
+          "bytes": 532
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F34-M-open-text200-390x844",
+      "row": "F34-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "open-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F34-M/manager-open-text200-390x844-viewport.png",
+          "sha256": "ed5f4959f753edebba1cb7b01a9ea878b51f87951afbf0e8dbd11928213bb9aa",
+          "bytes": 34644
+        },
+        {
+          "path": "F34-M/manager-open-text200-390x844-full.png",
+          "sha256": "bcfe746073084d804a0d64f00506a9ba084b8d134667f1c7ee54d236acea1d78",
+          "bytes": 182275
+        },
+        {
+          "path": "F34-M/manager-open-text200-390x844-probe.json",
+          "sha256": "d1b3987267abee583626f62da2ee8522515122fd6776ecf088722a7201ca2238",
+          "bytes": 727
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F34-M-validation-error-390x844",
+      "row": "F34-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "validation-error",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F34-M/manager-validation-error-390x844-viewport.png",
+          "sha256": "13075675fdd7529d1d6d8128fb1231acc6862907a177ddd3129e6d2cb2693952",
+          "bytes": 48124
+        },
+        {
+          "path": "F34-M/manager-validation-error-390x844-full.png",
+          "sha256": "24b47bf0b6da75da2e247e14563339807aff83bf748aaa2d7a5e7a20764b9bcc",
+          "bytes": 98232
+        },
+        {
+          "path": "F34-M/manager-validation-error-390x844-probe.json",
+          "sha256": "b60fd3a7c148871a82bcb27760bddb179d0583058f058bf0115ced4db1dfa7a9",
+          "bytes": 849
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F34-M-validation-error-1440x960",
+      "row": "F34-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "validation-error",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F34-M/manager-validation-error-1440x960-viewport.png",
+          "sha256": "d366e0d13534deaf78b03c641efea5a0d9bcbcd43c45cff90e79ca95effc56cd",
+          "bytes": 105215
+        },
+        {
+          "path": "F34-M/manager-validation-error-1440x960-full.png",
+          "sha256": "db6dc3242cfd257d50ffdb668c15be21af9dbc6ef08ed9b38514840922024501",
+          "bytes": 162434
+        },
+        {
+          "path": "F34-M/manager-validation-error-1440x960-probe.json",
+          "sha256": "79665c4d739b3de3539de955b95b36cdc136e5e6d35dc865c8d371f277ee51e9",
+          "bytes": 1055
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F34-M-pending-390x844",
+      "row": "F34-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "pending",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F34-M/manager-pending-390x844-viewport.png",
+          "sha256": "dc7c7c5bc0a52001ea5b0f8e96aaf5aeeaa62f87b7ed42cd188d9a04fa395e43",
+          "bytes": 45860
+        },
+        {
+          "path": "F34-M/manager-pending-390x844-full.png",
+          "sha256": "cf6f1d41661673ac03d5a84dc49f4351e67f84e655f37e105f3a38b2e0a312af",
+          "bytes": 104296
+        },
+        {
+          "path": "F34-M/manager-pending-390x844-probe.json",
+          "sha256": "991f8e47fe5670fe248075bb9181219f0b84eb224ff897221938b1ba61f29afb",
+          "bytes": 831
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F34-M-pending-1440x960",
+      "row": "F34-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "pending",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F34-M/manager-pending-1440x960-viewport.png",
+          "sha256": "b9f4b42b0c6cd5ccbd5af840d9138a9b5bc69cd5e16e7a2836544189cb4ba9e0",
+          "bytes": 116503
+        },
+        {
+          "path": "F34-M/manager-pending-1440x960-full.png",
+          "sha256": "6c81e142d429a18b8763876cfab8ba7b55a590466d706086e13439b9dabe84e4",
+          "bytes": 162333
+        },
+        {
+          "path": "F34-M/manager-pending-1440x960-probe.json",
+          "sha256": "33636a586b7c889cf97210de58a8f7a6a1ce12001129641448ca8ec32e9754d1",
+          "bytes": 1037
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F34-M-server-error-390x844",
+      "row": "F34-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "server-error",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F34-M/manager-server-error-390x844-viewport.png",
+          "sha256": "27d33cd3fafe127cbefb2ed2514f675c7330450158c9584c04e6cd768dcc4c18",
+          "bytes": 53418
+        },
+        {
+          "path": "F34-M/manager-server-error-390x844-full.png",
+          "sha256": "009c201c2566d419b11505aad725a092399bfd4704dd41747e6f97c81c1efa6c",
+          "bytes": 120803
+        },
+        {
+          "path": "F34-M/manager-server-error-390x844-probe.json",
+          "sha256": "4b953aa76ce46c58dae3a76c80013dbca8425383d773b66b6bfa6d9421840762",
+          "bytes": 841
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F34-M-server-error-1440x960",
+      "row": "F34-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "server-error",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F34-M/manager-server-error-1440x960-viewport.png",
+          "sha256": "510bc3c8c93e1a5b4abaae7c2f6c71d757bbe647b8d4d31341fd33e489fc0389",
+          "bytes": 107263
+        },
+        {
+          "path": "F34-M/manager-server-error-1440x960-full.png",
+          "sha256": "3fee134fdc7038e20389e62d06f215c7fe012cc860b722e52b1721884d84b5e3",
+          "bytes": 181451
+        },
+        {
+          "path": "F34-M/manager-server-error-1440x960-probe.json",
+          "sha256": "a00f88cfd25e85498cc85d3620a079af6891e2409f03c69cff9cc262572f0043",
+          "bytes": 1047
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F34-M-rejected-390x844",
+      "row": "F34-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "rejected",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F34-M/manager-rejected-390x844-viewport.png",
+          "sha256": "ede2860358072ac5fe2321bdb7ab27a19716700cac11dfc8756ef70f391372d1",
+          "bytes": 53483
+        },
+        {
+          "path": "F34-M/manager-rejected-390x844-full.png",
+          "sha256": "b860db0d3f9127deaa1e1d251ab2730e8015d84f57650b450a242027df00ef58",
+          "bytes": 120859
+        },
+        {
+          "path": "F34-M/manager-rejected-390x844-probe.json",
+          "sha256": "64e2a07adf611c32e589189eff4dc385a41338029e17d6ba180e6080d4cb3f2e",
+          "bytes": 833
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F34-M-rejected-1440x960",
+      "row": "F34-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "rejected",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F34-M/manager-rejected-1440x960-viewport.png",
+          "sha256": "3f265f10df46548a02dee030a050d45325debb7778864787ef92c176eb971c66",
+          "bytes": 107363
+        },
+        {
+          "path": "F34-M/manager-rejected-1440x960-full.png",
+          "sha256": "a3037cbc2795f90dbab6c54113e66ef33e60bbbf817dc1c00adcc3e6e1771a15",
+          "bytes": 181548
+        },
+        {
+          "path": "F34-M/manager-rejected-1440x960-probe.json",
+          "sha256": "56d15232ed89dfe6bc6abd64ac1d11e8c28983d7c51da358a234e487626a0b4c",
+          "bytes": 1039
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F34-M-dismissed-390x844",
+      "row": "F34-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "dismissed",
+      "viewport": "390x844",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "Inline StaffConfidentialNotes form (web/src/StaffConfidentialNotes.tsx:167-195) is always mounted on StaffProfileEditView for ADMIN/MANAGER; it has no trigger or dismiss control."
+    },
+    {
+      "caseId": "F34-M-dismissed-1440x960",
+      "row": "F34-M",
+      "route": "/staff/33333333-3333-4333-8333-333333333303",
+      "role": "MANAGER",
+      "state": "dismissed",
+      "viewport": "1440x960",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "Inline StaffConfidentialNotes form (web/src/StaffConfidentialNotes.tsx:167-195) is always mounted on StaffProfileEditView for ADMIN/MANAGER; it has no trigger or dismiss control."
+    },
+    {
+      "caseId": "R07-A-populated-390x844",
+      "row": "R07-A",
+      "route": "/settings/profile",
+      "role": "ADMIN",
+      "state": "populated",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R07-A/admin-populated-390x844-viewport.png",
+          "sha256": "337bb8e98e59d9ebee3a44c16f547ad15c3b543d09dba2083b666e13acc94240",
+          "bytes": 49056
+        },
+        {
+          "path": "R07-A/admin-populated-390x844-full.png",
+          "sha256": "337bb8e98e59d9ebee3a44c16f547ad15c3b543d09dba2083b666e13acc94240",
+          "bytes": 49056
+        },
+        {
+          "path": "R07-A/admin-populated-390x844-probe.json",
+          "sha256": "091e6bfdde4fc43a597115d282ea4113b06cf532fb98de23f49a9187dec03a2d",
+          "bytes": 4647
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R07-A-populated-1440x960",
+      "row": "R07-A",
+      "route": "/settings/profile",
+      "role": "ADMIN",
+      "state": "populated",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R07-A/admin-populated-1440x960-viewport.png",
+          "sha256": "f11e077524321edb2a23f224a612102567b59c4440f87f58d435384d0123e837",
+          "bytes": 96188
+        },
+        {
+          "path": "R07-A/admin-populated-1440x960-full.png",
+          "sha256": "f11e077524321edb2a23f224a612102567b59c4440f87f58d435384d0123e837",
+          "bytes": 96188
+        },
+        {
+          "path": "R07-A/admin-populated-1440x960-probe.json",
+          "sha256": "64f81d3fd9bf0746e5bb57b3331bf9c804d22108defec23fa54935b6772f5d0f",
+          "bytes": 9051
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R07-A-error-390x844",
+      "row": "R07-A",
+      "route": "/settings/profile",
+      "role": "ADMIN",
+      "state": "error",
+      "viewport": "390x844",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "ProfileSettingsPage (web/src/settings/SettingsPages.tsx:73-97) renders the authenticated user prop passed from App without a page-specific API GET request."
+    },
+    {
+      "caseId": "R07-A-error-1440x960",
+      "row": "R07-A",
+      "route": "/settings/profile",
+      "role": "ADMIN",
+      "state": "error",
+      "viewport": "1440x960",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "ProfileSettingsPage (web/src/settings/SettingsPages.tsx:73-97) renders the authenticated user prop passed from App without a page-specific API GET request."
+    },
+    {
+      "caseId": "R07-A-saving-390x844",
+      "row": "R07-A",
+      "route": "/settings/profile",
+      "role": "ADMIN",
+      "state": "saving",
+      "viewport": "390x844",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "ProfileSettingsPage (web/src/settings/SettingsPages.tsx:73-97) is a read-only profile summary with no form or save action."
+    },
+    {
+      "caseId": "R07-A-saving-1440x960",
+      "row": "R07-A",
+      "route": "/settings/profile",
+      "role": "ADMIN",
+      "state": "saving",
+      "viewport": "1440x960",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "ProfileSettingsPage (web/src/settings/SettingsPages.tsx:73-97) is a read-only profile summary with no form or save action."
+    },
+    {
+      "caseId": "R07-M-populated-390x844",
+      "row": "R07-M",
+      "route": "/settings/profile",
+      "role": "MANAGER",
+      "state": "populated",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R07-M/manager-populated-390x844-viewport.png",
+          "sha256": "b8e444c52a91232c64e99041d0b4cf88f8c072629b68b6115406616432a0ecdb",
+          "bytes": 45947
+        },
+        {
+          "path": "R07-M/manager-populated-390x844-full.png",
+          "sha256": "b8e444c52a91232c64e99041d0b4cf88f8c072629b68b6115406616432a0ecdb",
+          "bytes": 45947
+        },
+        {
+          "path": "R07-M/manager-populated-390x844-probe.json",
+          "sha256": "b4ba08481ef006a3697f3ba99a000d28ffe5dbb1634f7595cd8089869048b028",
+          "bytes": 4781
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R07-M-populated-1440x960",
+      "row": "R07-M",
+      "route": "/settings/profile",
+      "role": "MANAGER",
+      "state": "populated",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R07-M/manager-populated-1440x960-viewport.png",
+          "sha256": "dc6a72e1a99dda0d6cc83cd6b171baf99599c624806805326b24d403f2c76f40",
+          "bytes": 94710
+        },
+        {
+          "path": "R07-M/manager-populated-1440x960-full.png",
+          "sha256": "dc6a72e1a99dda0d6cc83cd6b171baf99599c624806805326b24d403f2c76f40",
+          "bytes": 94710
+        },
+        {
+          "path": "R07-M/manager-populated-1440x960-probe.json",
+          "sha256": "596c1a17368b726c16e1208fc6253b669a7496edab4bb571e5dbf61fae9d3267",
+          "bytes": 8482
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R07-M-error-390x844",
+      "row": "R07-M",
+      "route": "/settings/profile",
+      "role": "MANAGER",
+      "state": "error",
+      "viewport": "390x844",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "ProfileSettingsPage (web/src/settings/SettingsPages.tsx:73-97) renders the authenticated user prop passed from App without a page-specific API GET request."
+    },
+    {
+      "caseId": "R07-M-error-1440x960",
+      "row": "R07-M",
+      "route": "/settings/profile",
+      "role": "MANAGER",
+      "state": "error",
+      "viewport": "1440x960",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "ProfileSettingsPage (web/src/settings/SettingsPages.tsx:73-97) renders the authenticated user prop passed from App without a page-specific API GET request."
+    },
+    {
+      "caseId": "R07-M-saving-390x844",
+      "row": "R07-M",
+      "route": "/settings/profile",
+      "role": "MANAGER",
+      "state": "saving",
+      "viewport": "390x844",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "ProfileSettingsPage (web/src/settings/SettingsPages.tsx:73-97) is a read-only profile summary with no form or save action."
+    },
+    {
+      "caseId": "R07-M-saving-1440x960",
+      "row": "R07-M",
+      "route": "/settings/profile",
+      "role": "MANAGER",
+      "state": "saving",
+      "viewport": "1440x960",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "ProfileSettingsPage (web/src/settings/SettingsPages.tsx:73-97) is a read-only profile summary with no form or save action."
+    },
+    {
+      "caseId": "R07-S-populated-390x844",
+      "row": "R07-S",
+      "route": "/settings/profile",
+      "role": "STAFF",
+      "state": "populated",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "R07-S/staff-populated-390x844-viewport.png",
+          "sha256": "66dc57ed9bc6b53d44273ed572fd2408006fbde543414b0654e99d8061fbf9de",
+          "bytes": 46714
+        },
+        {
+          "path": "R07-S/staff-populated-390x844-full.png",
+          "sha256": "66dc57ed9bc6b53d44273ed572fd2408006fbde543414b0654e99d8061fbf9de",
+          "bytes": 46714
+        },
+        {
+          "path": "R07-S/staff-populated-390x844-probe.json",
+          "sha256": "7ac61becfe617d6ea8debc28cb380dd5432b82d521f0e29157119cc4b421fd60",
+          "bytes": 4647
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R07-S-populated-1440x960",
+      "row": "R07-S",
+      "route": "/settings/profile",
+      "role": "STAFF",
+      "state": "populated",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "R07-S/staff-populated-1440x960-viewport.png",
+          "sha256": "f19b9d3f2ee2d78d6e38d6ab66ce641228742e4fbea43c1f0bf7d9d44a4141f2",
+          "bytes": 93634
+        },
+        {
+          "path": "R07-S/staff-populated-1440x960-full.png",
+          "sha256": "f19b9d3f2ee2d78d6e38d6ab66ce641228742e4fbea43c1f0bf7d9d44a4141f2",
+          "bytes": 93634
+        },
+        {
+          "path": "R07-S/staff-populated-1440x960-probe.json",
+          "sha256": "2ad5f1b4854fd816541b7dd33d78c7490ebbadce6d5450bdb67a0f2a150d2412",
+          "bytes": 8005
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "R07-S-error-390x844",
+      "row": "R07-S",
+      "route": "/settings/profile",
+      "role": "STAFF",
+      "state": "error",
+      "viewport": "390x844",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "ProfileSettingsPage (web/src/settings/SettingsPages.tsx:73-97) renders the authenticated user prop passed from App without a page-specific API GET request."
+    },
+    {
+      "caseId": "R07-S-error-1440x960",
+      "row": "R07-S",
+      "route": "/settings/profile",
+      "role": "STAFF",
+      "state": "error",
+      "viewport": "1440x960",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "ProfileSettingsPage (web/src/settings/SettingsPages.tsx:73-97) renders the authenticated user prop passed from App without a page-specific API GET request."
+    },
+    {
+      "caseId": "R07-S-saving-390x844",
+      "row": "R07-S",
+      "route": "/settings/profile",
+      "role": "STAFF",
+      "state": "saving",
+      "viewport": "390x844",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "ProfileSettingsPage (web/src/settings/SettingsPages.tsx:73-97) is a read-only profile summary with no form or save action."
+    },
+    {
+      "caseId": "R07-S-saving-1440x960",
+      "row": "R07-S",
+      "route": "/settings/profile",
+      "role": "STAFF",
+      "state": "saving",
+      "viewport": "1440x960",
+      "files": [],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "NOT_APPLICABLE_FOR_HARNESS",
+      "blockedReason": null,
+      "reason": "ProfileSettingsPage (web/src/settings/SettingsPages.tsx:73-97) is a read-only profile summary with no form or save action."
+    }
+  ]
+}
