@@ -31,7 +31,7 @@ Coverage is `36` cases:
 | Before | `ae1713c` (tool only, no fix) | `36 CAPTURED`, `0 BLOCKED` | `0/28` |
 | After | `2d7c7d6` (tool + fix) | `36 CAPTURED`, `0 BLOCKED` | `28/28` |
 
-Both runs used Node `v22.23.3`, Playwright `1.55.1` and Chromium `140.0.7339.186`. All `100` + `100` written files match their manifest SHA-256. No case made an unexpected request or raised a page error.
+Both runs used Node `v22.23.3`, Playwright `1.55.1` and Chromium `140.0.7339.186`. All `100` + `100` written files match their manifest SHA-256 (toolchain and per-file hashes are in the raw manifests of the local archive below). No case made an unexpected request or raised a page error.
 
 ## Results
 
@@ -46,15 +46,15 @@ Both runs used Node `v22.23.3`, Playwright `1.55.1` and Chromium `140.0.7339.186
 The same order holds at all four viewports. Results for the remaining checks in the after run:
 
 - **Target size:** every enabled footer button is at least `44 × 44` CSS px. Heights are `44`–`47.8` px at `100%` text and `88`–`103.2` px at `200%`. Both forms already set `min-height: var(--control-height)` (`styles.css:4131-4137`).
-- **Keyboard:** forward and reverse Tab follow DOM order with a visible focus outline in every enabled case. In `pending`, both buttons are disabled, so there is no Tab step to check.
+- **Keyboard:** forward and reverse Tab follow DOM order with a visible focus outline in every case with enabled buttons. In `pending`, both buttons are disabled, so there is no Tab step; `measurements.json` records `tabAfter: null` there rather than a pass.
 - **Hit-test:** all `5` points hit every enabled button.
-- **Overflow:** form and document overflow are `0` in every case.
+- **Overflow:** document overflow is `0` in every case; form overflow is `0` in every open-drawer case (`cancel` is measured after the drawer closed, so it has no form).
 - **Behaviour:** the recorded state evidence (`stateEvidence`) is identical in before and after for every case:
   - `F38` and `F39` `error`: the drawer stays open with the error inside it.
   - `F39` `refresh`: `onRefresh` runs once.
   - `cancel`: the drawer closes and focus returns to the trigger.
 
-[`measurements.json`](measurements.json) holds the per-case comparison, produced by [`compare.py`](compare.py) with `problems: []`.
+[`measurements.json`](measurements.json) holds the per-case comparison, produced by [`compare.py`](compare.py) with `problems: []`. Besides order, size, hit-test and overflow, `compare.py` fails on a missing footer or a footer without exactly two buttons (except `cancel`), a changed `stateEvidence`, unexpected requests and page errors. The capture script itself exits non-zero only for `BLOCKED` cases, so run `compare.py` as the gate. The `12` browser console errors in the raw data are the scripted `500`/`422`/`409` responses, not page errors.
 
 ## Tests
 
