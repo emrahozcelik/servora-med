@@ -4869,6 +4869,10 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .weekly-report-removal .form-actions { flex-direction: column; }
   /* P-01 F36: calendar EventForm actions stack in DOM order (Cancel, optional retry, Save). */
   .calendar-form .form-actions { flex-direction: column; }
+  /* P-01 Final B: F08, F10 and F44 stack actions in DOM order across the full <=720px mobile band. */
+  .product-form .form-actions,
+  .people-form .form-actions,
+  .offboarding-form .form-actions { flex-direction: column; }
   .form-actions button { width: 100%; }
   .customer-detail { margin-top: 1rem; }
   .record-facts, .job-summary-grid { grid-template-columns: 1fr; }
@@ -7176,6 +7180,34 @@ html:has(.authenticated-shell--mobile .delivery-actual-time-form) {
 .authenticated-shell--mobile .delivery-actual-time-form .meeting-actual-at-row,
 .authenticated-shell--mobile .delivery-actual-time-form .review-buttons {
   scroll-margin-top: calc(4.5rem + env(safe-area-inset-top, 0px));
+  scroll-margin-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* P-01 Final B: keep F08/F10 compact submit actions at >= 44px target height and
+   keep product/people form controls clear of sticky/fixed navigation during
+   Tab/Shift+Tab focus scrolling (including 200% text resize). */
+.product-form .form-actions .compact-button,
+.people-form .form-actions .compact-button {
+  min-height: var(--control-height);
+}
+html:has(.authenticated-shell .product-form),
+html:has(.authenticated-shell .people-form) {
+  scroll-padding-top: calc(4.5rem + env(safe-area-inset-top, 0px));
+}
+.authenticated-shell .product-form :is(input, select, textarea, button, a),
+.authenticated-shell .product-form .form-actions,
+.authenticated-shell .people-form :is(input, select, textarea, button, a),
+.authenticated-shell .people-form .form-actions {
+  scroll-margin-top: calc(4.5rem + env(safe-area-inset-top, 0px));
+}
+html:has(.authenticated-shell--mobile .product-form),
+html:has(.authenticated-shell--mobile .people-form) {
+  scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+}
+.authenticated-shell--mobile .product-form :is(input, select, textarea, button, a),
+.authenticated-shell--mobile .product-form .form-actions,
+.authenticated-shell--mobile .people-form :is(input, select, textarea, button, a),
+.authenticated-shell--mobile .people-form .form-actions {
   scroll-margin-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
 }
 
