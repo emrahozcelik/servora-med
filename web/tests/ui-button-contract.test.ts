@@ -58,6 +58,15 @@ describe('button CSS contract', () => {
     expect(jobCreateCss).toMatch(/@media\s*\(\s*max-width:\s*40rem\s*\)[\s\S]*\.job-create-form\s+\.form-actions\s*\{\s*flex-direction:\s*column;\s*\}/s);
   });
 
+  it('keeps every mobile authenticated route clear of the sticky top bar and fixed bottom nav (P-01 Option A)', () => {
+    const shellRule = css.match(/html:has\(\.authenticated-shell--mobile\)\s*\{([^}]*)\}/s);
+    expect(shellRule).not.toBeNull();
+    expect(shellRule?.[1]).toMatch(/scroll-padding-top:\s*calc\(4\.5rem\s*\+\s*env\(safe-area-inset-top,\s*0px\)\)/);
+    expect(shellRule?.[1]).toMatch(/scroll-padding-bottom:\s*calc\(6\.5rem\s*\+\s*env\(safe-area-inset-bottom,\s*0px\)\)/);
+    // The shell rule precedes the per-surface blocks so their more specific selectors keep applying.
+    expect(css.indexOf(shellRule?.[0] ?? '')).toBeLessThan(css.indexOf('html:has(.authenticated-shell--mobile .weekly-report-removal)'));
+  });
+
   it('keeps F31 mobile weekly-report-removal controls clear of the fixed bottom nav', () => {
     expect(css).toMatch(/html:has\(\.authenticated-shell--mobile\s+\.weekly-report-removal\)\s*\{[^}]*scroll-padding-bottom:\s*calc\([^)]*env\(safe-area-inset-bottom/s);
     expect(css).toMatch(/\.authenticated-shell--mobile\s+\.weekly-report-removal\s+:is\(textarea,\s*button,\s*a\)[^}]*scroll-margin-bottom:\s*calc\([^)]*env\(safe-area-inset-bottom/s);
