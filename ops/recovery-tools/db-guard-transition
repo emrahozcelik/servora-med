@@ -22,7 +22,7 @@ fail(){ printf '%s\n' "$1" >&2; exit 1; }
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly MODULE="$SCRIPT_DIR/db-guard-transition.mjs"
 # Filled from the reviewed module bytes. A mismatch is a STOP.
-readonly MODULE_SHA256=6fe1aa117b1e0e795ab918ced3c527ba8d67d7df22959fd936828c80d7de53ec
+readonly MODULE_SHA256=98363c69a622004afe473d02725bde3477ea1e17fcfe87eda3875a98625e46ad
 readonly LIBRARY=/usr/local/libexec/servora-med/host-operation-lock.sh
 
 trusted_file(){
