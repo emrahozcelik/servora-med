@@ -4620,6 +4620,9 @@ The product formerly called Servora-Med is named **OPNEX**.
   [`closeout.md`](docs/backlog/2026-12-03-demo-retire/closeout.md). Production HOLD.
   Open release prerequisite: replace the root-installed `deployment-db-guard.mjs`
   with the slice B guard and re-seal the host profile (`dbGuardModuleSha256`).
+- Status (2026-12-10): the guard was replaced and the profile re-sealed on
+  2026-12-09 (#651, #654). Migration 080 shipped to production in R1 (`a273411`,
+  [R1 release record](docs/backlog/2026-12-09-opnex-roadmap/r1-release-record.md)).
 - Supersedes, once each slice lands: the D0–D4 managed demo dataset lifecycle
   (R1 #196, R2A/B #197/#198, D1 #211, D2 #220, D4 #226), the development demo
   CLI (#467) and, in slice B, the `DEMO` data scope of JOB-018.
@@ -4740,7 +4743,9 @@ Behavioural consequences, accepted with this addendum:
 ## PEOPLE-001 — User profile photos (narrow upload exception)
 
 - **Date:** 2026-12-08
-- **Status:** Accepted by the product owner
+- **Status:** Accepted by the product owner. Released to production in R1 on
+  2026-12-10 (`a273411`, migration 081) after the owner lifted the production HOLD
+  ([R1 release record](docs/backlog/2026-12-09-opnex-roadmap/r1-release-record.md)).
 - **Scope:** One profile photo per user; storage, image security,
   visibility, audit and offboarding. Contract:
   [docs/features/staff-avatar.md](docs/features/staff-avatar.md).

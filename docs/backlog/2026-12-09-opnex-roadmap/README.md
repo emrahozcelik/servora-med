@@ -60,6 +60,8 @@ Başarı tek bir ret oranıyla ölçülmez. Gerekli takiplerin sürmesi ve kulla
 
 **Çıkış:** Ayrı onaylı exact-main R1 yayını, gerekli host/migration/backup/recovery ve postdeploy sağlık kanıtları başarılı; release SHA/flag durumu kayıtlı ve AK/ENG öncesi başlangıç örneklemi mevcut. Bu koşullar sağlanmadan R1 tamamlanmış sayılmaz.
 
+**Durum (2026-12-10):** Adım 1–3 tamamlandı. R1, `a273411` ile yayında ([R1 yayın kaydı](r1-release-record.md)). Adım 4'teki başlangıç örneklemi ve adım 5 (CI güvenilirliği) açık. Faz 1 çıkış koşulu henüz sağlanmadı.
+
 ### Faz 2 · ENG çekirdeği
 
 Her dilim aynı akışı izler: ayrı GO → küçük draft PR → yerel RED/GREEN → exact-head CI → bağımsız inceleme → açık merge yetkisi → main'de exact SHA CI ve release paketi.
@@ -156,3 +158,6 @@ Yeni kayıtlar sona eklenir. Eski kayıtlar silinmez. Bir karar değişirse, han
 | 2026-12-09 | #596 platform hazırlığı merge edildi (`a4fa737`). V1–V4 sözleşmeleri var. Release build marker üretmez. | [#596](https://github.com/emrahozcelik/servora-med/pull/596) · [main CI](https://github.com/emrahozcelik/servora-med/actions/runs/48312154356) · #647 | Tamam |
 | 2026-12-09 | K1–K5 kabul edildi. R1, birikmiş riski azaltan bir kapanış adımıdır. | Ürün sahibi kararı, bu belge §2 | Geçerli |
 | 2026-12-09 | #648 bağımsız inceleme ve kapsam netleştirmesi: R1 exact-main push/paket ve mevcut host güvenlik kapıları; V5a/V5b ayrı şema/profil kimliği; R2 hazırlık ve korumalı writer aktivasyonu ayrı; pilot/ENG ölçümü ayrı. | [#648 ilk head 6eecdf98](https://github.com/emrahozcelik/servora-med/pull/648) · [Rev.3 §7](../2026-12-01-flow-001a-eng-a/ENG-A2.1-fiziksel-sema-ve-restore.md#71-kurulum-ve-restore-yetki-sözleşmesi) · §3/§6 | Docs-only; kod, merge, production ve aktivasyon ayrı GO |
+| 2026-12-09 | Faz 1.1 canlı durum ölçümü (salt okunur): production `94e244b`, şema 001–075, bekleyen 076–081, 080 demo önkoşulu 0/0/0. | [R1 yayın kaydı](r1-release-record.md) | Tamam |
+| 2026-12-09 | Faz 1.2: kurulu guard `abf4f3bf…` ile değiştirildi, profil yeniden mühürlendi. Kontrol sırasında 2026-11-23 Node yamasından kalan eski `nodeSha256` bulundu ve aynı geçişte mühürlendi. Host paket yamaları için runbook kuralı eklendi. | [#651](https://github.com/emrahozcelik/servora-med/pull/651) · [#654](https://github.com/emrahozcelik/servora-med/pull/654) · [R1 yayın kaydı](r1-release-record.md) | Tamam |
+| 2026-12-10 | R1 yayınlandı: `a273411`, 076–081 (6 migration), smoke, postdeploy backup ve observation PASS. Ürün sahibi yedi sözleşme kararını onayladı; PEOPLE-001 / 081 production HOLD'u kaldırıldı. RESCUE-004/A için migration'lı aktivasyon gerekçesiyle normal deploy yolu kabul edildi. | [Deploy run 48407966683](https://github.com/emrahozcelik/servora-med/actions/runs/48407966683) · [R1 yayın kaydı](r1-release-record.md) | Yayında; Faz 1.4 başlangıç örneklemi açık |

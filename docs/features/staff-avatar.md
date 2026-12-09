@@ -3,7 +3,8 @@
 Status: **accepted by the product owner on 2026-12-08** (`DECISIONS.md`
 PEOPLE-001, decisions D1–D6 as recommended).
 Rollout: source/PR implementation in slices (§7), each with its own PR, tests
-and Hosted CI. Production migration and deployment are separate and stay HOLD.
+and Hosted CI. Production migration and deployment were separate; the owner lifted
+the HOLD and migration 081 shipped in R1 on 2026-12-10 (`a273411`).
 
 ## 1. Scope exception
 
@@ -274,4 +275,4 @@ text, keyboard path through upload preview and removal confirmation.
    test restores `user_avatars` byte for byte. Deactivating an ADMIN or MANAGER
    account (not offboarding) keeps the photo.
 
-Production stays HOLD until the normal deployment gates.
+Production shipped in R1 on 2026-12-10 through the normal deployment gates.
