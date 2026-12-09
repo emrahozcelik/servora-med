@@ -51,8 +51,10 @@ head must match the verified catalog; a non-null manifest gitCommit must match
 the selected release. A null gitCommit is not a release authentication claim.
 Safe restore evidence records the selected release and installed artifact hash.
 Releases with the platform access marker require the target ownership and ACL
-gate for their exact contract, V1/078, V2/079 or V3/080. An unmarked preparation
-release at 080 keeps the legacy restore path. See [platform access and BR7](../platform-db-access.md#br7-and-failure-handling).
+gate for their exact contract, V1/078, V2/079, V3/080 or V4/081. The V4 gate
+includes `user_avatars` in the fenced ownership and ACL inventory. An unmarked
+preparation release keeps the legacy restore path at its exact catalog.
+See [platform access and BR7](../platform-db-access.md#br7-and-failure-handling).
 
 `inspect`/`verify` remain package/checksum inspections and accept historical
 backups; neither proves schema compatibility or authorizes cutover. Fresh-host

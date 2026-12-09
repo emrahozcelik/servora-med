@@ -1,9 +1,10 @@
-# Platform database access through the 080 catalog
+# Platform database access through the 081 catalog
 
 The platform access policy separates the runtime login, the migration login and the
 non-login schema owner. It is preparation for ENG-A2.1. The implementation is
-limited to the reviewed 078, 079 and 080 catalogs and adds no numbered migration.
+limited to the reviewed 078, 079, 080 and 081 catalogs and adds no numbered migration.
 Sale delivery uses the existing 079 index and DEMO-RETIRE uses the existing 080 migration.
+PEOPLE-001 uses the existing 081 avatar migration.
 Deploy, role activation and ENG-A2.1 still require separate authorization.
 
 ## Accounts and release contract
@@ -27,6 +28,12 @@ manifest. An unmarked release retains its legacy restore path at its own exact
 ledger. V1 binds 078. V2 binds 079 and the SALE-003.1C partial index.
 V3 binds 080, preserves that index, and omits both retired demo tables, the
 two demo columns on each of the six affected tables and the retired indexes.
+V4 binds 081. It preserves the 080 inventory and adds `user_avatars`. The
+NOLOGIN schema owner owns the table. The active runtime receives only SELECT,
+INSERT, UPDATE and DELETE. The migrator uses its existing SET-only membership
+for ownership operations. Avatar audit writes use the existing access to
+`audit_events`. Sealing a V4 restore withholds CONNECT and avatar table access
+from both logins until separate cutover.
 The existing 080 zero-demo precondition, historical audit rows and forward-only
 compatibility rules apply. A mismatched head or unknown marker fails closed.
 Each marked contract verifies runtime and role membership, object
@@ -135,7 +142,7 @@ node ops/recovery-tools/stage-platform-db-access-host.mjs /path/to/new-staging-d
 ```
 
 The staging tool checks the exact old inputs and resulting helper and R4
-controller hashes. V3 activation requires its own reviewed helper, host
+controller hashes. V3 and V4 activation each require a reviewed helper, host
 rehearsal and authorization. The existing 079/080 R4 guard requirement is a
 separate release precondition. See the [production deployment policy](production-deployment.md#migration-rollback-and-backup-policy).
 
@@ -201,7 +208,10 @@ permissions, legacy 078 ownership transfer, blocked cross-database scope,
 transaction rollback on ACL failure, both local backup producers under the
 restricted runtime login and real BR7 sealing using a PostgreSQL custom-format
 backup. It also covers unmarked and V1-marked 078 restore, the 078 to 079
-transition, privilege and index drift, physical target replacement,
+transition, V2/079 and V3/080 restores, and V4/081 restore with exact avatar bytes.
+The split-role fixture exercises avatar upsert, removal, offboarding, cascade and
+audit writes and denies runtime DDL and TRUNCATE. The suite covers privilege
+and index drift, physical target replacement,
 and journal, evidence, cancellation and connection failures after sealing. GitHub Actions runs
 this suite as a required server check using two disposable clusters. The
 host command contract can be checked separately

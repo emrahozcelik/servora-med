@@ -14,13 +14,20 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PostgresMigrationStore } from '../src/db/index.js';
 import { loadMigrationCatalog } from '../src/db/migration-catalog.js';
 import { runMigrations } from '../src/db/migrate-runner.js';
-import { assertLegacyPlatformRollback, configurePlatformAccess, PLATFORM_ACCESS_V1_HEAD, PLATFORM_ACCESS_V2_HEAD, PLATFORM_ACCESS_V3_HEAD, platformDatabaseIdentity, verifyPlatformAccess } from '../src/db/platform-access.js';
+import { assertLegacyPlatformRollback, configurePlatformAccess, PLATFORM_ACCESS_V1_HEAD, PLATFORM_ACCESS_V2_HEAD, PLATFORM_ACCESS_V3_HEAD, PLATFORM_ACCESS_V4_HEAD, platformDatabaseIdentity, verifyPlatformAccess } from '../src/db/platform-access.js';
+import { checkDatabaseSchemaCompatibility } from '../src/db/schema-compatibility.js';
 import { LocalBackupEngine } from '../src/modules/backup/engine.js';
 import { PostgresBackupRepository } from '../src/modules/backup/repository.js';
 import { BackupService } from '../src/modules/backup/service.js';
 import * as restorePostgres from '../src/modules/backup/restore/postgres.js';
 import { cleanFailedRestoreTarget, postgresConnectionEnv, restoreDumpIntoNewDatabase, withBoundRestoreTarget } from '../src/modules/backup/restore/postgres.js';
 import { RestoreService } from '../src/modules/backup/restore/service.js';
+import type { SafeUser } from '../src/modules/auth/types.js';
+import { PostgresStaffOffboardingService } from '../src/modules/people/offboarding.js';
+import { PostgresPeopleRepository } from '../src/modules/people/repository.js';
+import { PeopleService } from '../src/modules/people/service.js';
+import { PostgresReportsRepository } from '../src/modules/reports/repository.js';
+import { jpegAvatarBytes } from './avatar-fixtures.js';
 import { createRecoveryReleaseFixture } from './helpers/recovery-release-fixture.js';
 
 const adminUrl = process.env.PLATFORM_TEST_ADMIN_URL;
@@ -48,7 +55,9 @@ const markedOldRestored = `plat_marked_old_${suffix}`;
 const v2Restored = `plat_v2_restore_${suffix}`;
 const unmarked079 = `plat_unmarked_079_${suffix}`;
 const unmarked080 = `plat_unmarked_080_${suffix}`;
+const v3Restored = `plat_v3_restore_${suffix}`;
 const legacy080 = `plat_legacy_080_${suffix}`;
+const retainedAvatar = { email: 'admin@platform-avatar.invalid', image: jpegAvatarBytes(3) };
 const evidenceFailure = `plat_evidence_${suffix}`;
 const journalFailure = `plat_journal_${suffix}`;
 const cancelledTarget = `plat_cancelled_${suffix}`;
@@ -148,7 +157,7 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     if (cluster) {
       try {
         for (const database of [clean, legacy, sibling, restored, rejected, interrupted, oldRestored, markedOldRestored,
-          v2Restored, unmarked079, unmarked080, legacy080, physical, absent, evidenceFailure, journalFailure, cancelledTarget, connectionLoss,
+          v2Restored, unmarked079, unmarked080, v3Restored, legacy080, physical, absent, evidenceFailure, journalFailure, cancelledTarget, connectionLoss,
           incompleteProducerTarget, failedConsumerTarget, abortedStreamTarget, killedStreamTarget]) {
           await cluster.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
         }
@@ -275,6 +284,80 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
       await verifyPlatformAccess(client, legacy, roles);
       await expect(assertLegacyPlatformRollback(client, legacy, roles.runtime))
         .rejects.toThrow('PLATFORM_ACCESS_LEGACY_ROLLBACK_UNVERIFIED');
+    });
+  }, 60_000);
+
+  it('supports 081 avatar writes, offboarding and permanent deletion under the split runtime ACL', async () => {
+    const runtime = new Pool({ connectionString: url(clean, roles.runtime) });
+    try {
+      const organization = await runtime.query<{ id: string }>(
+        "INSERT INTO organizations (name, timezone) VALUES ('Split-role avatar fixture', 'UTC') RETURNING id",
+      );
+      const organizationId = organization.rows[0]!.id;
+      async function createUser(name: string, email: string, role: SafeUser['role']): Promise<SafeUser> {
+        const { rows } = await runtime.query<{ id: string; version: number }>(
+          `INSERT INTO users (organization_id, name, email, password_hash, role)
+           VALUES ($1, $2, $3, 'synthetic-hash', $4) RETURNING id, version`,
+          [organizationId, name, email, role],
+        );
+        return { ...rows[0]!, organizationId, name, email, role, mustChangePassword: false, isActive: true };
+      }
+      const admin = await createUser('Avatar admin', retainedAvatar.email, 'ADMIN');
+      const staff = await createUser('Avatar staff', 'staff@platform-avatar.invalid', 'STAFF');
+      const disposable = await createUser('Avatar deletion target', 'delete@platform-avatar.invalid', 'STAFF');
+      const credentials = { validateNewPassword: () => undefined, hashPassword: async () => 'synthetic-hash' };
+      const repository = new PostgresPeopleRepository(runtime, credentials, { revokeAllSessions: async () => undefined });
+      const people = new PeopleService(repository, credentials, new PostgresReportsRepository(runtime));
+      const initial = { contentType: 'image/jpeg', bytes: jpegAvatarBytes(1) };
+      const replacement = { contentType: 'image/jpeg', bytes: jpegAvatarBytes(2) };
+
+      await people.putUserAvatar(staff, staff.id, initial);
+      await people.putUserAvatar(staff, staff.id, replacement);
+      await expect(people.getUserAvatar(admin, staff.id)).resolves.toMatchObject({ image: replacement.bytes });
+      await people.deleteUserAvatar(admin, staff.id);
+      await expect(runtime.query('SELECT 1 FROM user_avatars WHERE user_id=$1', [staff.id]))
+        .resolves.toMatchObject({ rowCount: 0 });
+
+      await people.putUserAvatar(staff, staff.id, initial);
+      const offboarding = new PostgresStaffOffboardingService(runtime);
+      const plan = await offboarding.preview(admin, staff.id);
+      await expect(offboarding.execute(admin, staff.id, {
+        clientActionId: randomUUID(), planHash: plan.planHash, reasonCode: 'ACCESS_ENDED',
+        jobDecisions: [], calendarDecisions: [], followUpDecisions: [], customerDecisions: [], reminderDecisions: [],
+      })).resolves.toMatchObject({ status: 'OFFBOARDED' });
+      await expect(runtime.query('SELECT is_active FROM users WHERE id=$1', [staff.id]))
+        .resolves.toMatchObject({ rows: [{ is_active: false }] });
+      await expect(runtime.query('SELECT 1 FROM user_avatars WHERE user_id=$1', [staff.id]))
+        .resolves.toMatchObject({ rowCount: 0 });
+      await expect(runtime.query(`
+        SELECT event_type, metadata->>'reason' AS reason FROM audit_events
+        WHERE subject_id=$1 AND event_type IN ('USER_AVATAR_SET', 'USER_AVATAR_REMOVED')
+        ORDER BY event_type, reason NULLS FIRST
+      `, [staff.id])).resolves.toMatchObject({ rows: [
+        { event_type: 'USER_AVATAR_REMOVED', reason: null },
+        { event_type: 'USER_AVATAR_REMOVED', reason: 'OFFBOARDING' },
+        { event_type: 'USER_AVATAR_SET', reason: null },
+        { event_type: 'USER_AVATAR_SET', reason: null },
+        { event_type: 'USER_AVATAR_SET', reason: null },
+      ] });
+
+      await people.putUserAvatar(disposable, disposable.id, initial);
+      await people.deleteUser(admin, disposable.id, disposable.version);
+      await expect(runtime.query('SELECT 1 FROM user_avatars WHERE user_id=$1', [disposable.id]))
+        .resolves.toMatchObject({ rowCount: 0 });
+      await people.putUserAvatar(admin, admin.id, { contentType: 'image/jpeg', bytes: retainedAvatar.image });
+
+      await expect(runtime.query('TRUNCATE user_avatars')).rejects.toMatchObject({ code: '42501' });
+      await expect(runtime.query('ALTER TABLE user_avatars ADD COLUMN forbidden integer'))
+        .rejects.toMatchObject({ code: '42501' });
+    } finally { await runtime.end(); }
+    await onDatabase(clean, undefined, async (client) => {
+      await client.query(`GRANT TRUNCATE ON public.user_avatars TO ${roles.runtime}`);
+      try {
+        await expect(verifyPlatformAccess(client, clean, roles)).rejects.toThrow('PLATFORM_ACCESS_ACL_MISMATCH');
+      } finally {
+        await client.query(`REVOKE TRUNCATE ON public.user_avatars FROM ${roles.runtime}`);
+      }
     });
   }, 60_000);
 
@@ -473,11 +556,13 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     }
   }
 
-  it('seals a real BR7 restore before READY and rejects a missing or broken ACL contract', async () => {
+  it('seals a real V4/081 BR7 restore before READY and rejects a missing or broken ACL contract', async () => {
     const catalog = await loadMigrationCatalog(migrations);
     const releaseSha = 'f'.repeat(40);
     const releases = path.join(root, 'releases');
-    createRecoveryReleaseFixture(releases, releaseSha, catalog.entries, true);
+    const installedCatalog = createRecoveryReleaseFixture(releases, releaseSha, catalog.entries, true);
+    expect(await readFile(path.join(installedCatalog, '..', 'platform-db-access.version'), 'utf8'))
+      .toBe('servora-platform-db-access-v4\n');
     vi.stubEnv('TEST_DATABASE_URL', url(clean, roles.runtime));
     vi.stubEnv('RECOVERY_RELEASES_ROOT', releases);
     for (const [key, value] of Object.entries(roleEnv)) vi.stubEnv(key, value);
@@ -506,7 +591,9 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     const service = new RestoreService({ ...common, platformAccessAdminDatabaseUrl: adminUrl });
     const result = await service.restore({ ...request, targetDatabase: restored });
     expect(result).toMatchObject({
-      outcome: 'READY_FOR_CUTOVER', evidence: { platformAccess: 'VERIFIED', runtimeAccess: 'FENCED' },
+      outcome: 'READY_FOR_CUTOVER', evidence: {
+        schemaVersion: PLATFORM_ACCESS_V4_HEAD, platformAccess: 'VERIFIED', runtimeAccess: 'FENCED',
+      },
     });
     const record = JSON.parse(await readFile(path.join(common.evidenceDirectory, `${result.restoreRunId}.json`), 'utf8'));
     expect(record).toMatchObject({
@@ -517,6 +604,11 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
       await verifyPlatformAccess(client, restored, roles, 'restore-fenced');
       await expect(client.query("SELECT name FROM organizations WHERE name='Platform fixture'"))
         .resolves.toMatchObject({ rows: [{ name: 'Platform fixture' }] });
+      await expect(client.query(`
+        SELECT a.image FROM user_avatars a
+        JOIN users u ON (u.organization_id, u.id) = (a.organization_id, a.user_id)
+        WHERE u.email=$1
+      `, [retainedAvatar.email])).resolves.toMatchObject({ rows: [{ image: retainedAvatar.image }] });
       await expect(configurePlatformAccess(client, {
         database: restored, previousOwner: roles.owner, roles, expectedVersions,
         expectedIdentity: result.evidence.targetIdentity,
@@ -782,7 +874,7 @@ esac
     await onDatabase(legacy, roles.runtime, (client) => verifyPlatformAccess(client, legacy, roles));
   }, 120_000);
 
-  it('restores exact unmarked and V2/079 releases and keeps the V3/080 contract distinct', async () => {
+  it('restores exact unmarked and V2/079 releases and rejects retired demo columns at 081', async () => {
     const catalog = await loadMigrationCatalog(catalog079Directory);
     const source = new URL(url(legacy, roles.runtime));
     const archiveOrId = await makePackage(source, null);
@@ -799,6 +891,9 @@ esac
       expect(result.evidence.runtimeAccess).toBe(marked ? 'FENCED' : undefined);
     }
     await expectSealedFence(v2Restored);
+    // The legacy target belongs to the loader, so retire this fixture before
+    // the next marked restore checks the loader's shared ownership scope.
+    await cluster.query(`DROP DATABASE ${unmarked079}`);
     await onDatabase(clean, undefined, async (client) => {
       await client.query('BEGIN');
       try {
@@ -811,9 +906,9 @@ esac
     });
   }, 120_000);
 
-  it('upgrades an unmarked legacy 079 database only after zero-demo, then restores unmarked 080', async () => {
-    await cluster.query(`CREATE DATABASE ${legacy080}`);
-    const source = new URL(url(legacy080));
+  it('keeps the zero-demo gate and exact 080 restores before upgrading unmarked legacy to 081', async () => {
+    await cluster.query(`CREATE DATABASE ${legacy080} OWNER ${roles.runtime}`);
+    const source = new URL(url(legacy080, roles.runtime));
     const pool = new Pool({ connectionString: source.toString() });
     try {
       await runMigrations({
@@ -829,29 +924,49 @@ esac
         INSERT INTO demo_datasets (organization_id, dataset_key, seed_version, created_by)
         VALUES ($1, 'platform-fixture', 'v1', $2)
       `, [org.rows[0]!.id, operator.rows[0]!.id]);
-      const env = { ...process.env, DATABASE_URL: source.toString(), HEALTH_SCHEMA_VERSION: PLATFORM_ACCESS_V3_HEAD };
+      const env = { ...process.env, DATABASE_URL: source.toString(), HEALTH_SCHEMA_VERSION: PLATFORM_ACCESS_V4_HEAD };
       const migrate = () => exec(process.execPath, [path.join(dist, 'migrate.js')], { env });
       await expect(migrate()).rejects.toThrow('DEMO_RETIREMENT_PRECONDITION_FAILED');
       const before = await pool.query('SELECT count(*)::int AS n FROM schema_migrations');
       expect(before.rows).toEqual([{ n: 79 }]);
       await pool.query("DELETE FROM demo_datasets WHERE dataset_key='platform-fixture'");
-      await expect(migrate()).resolves.toMatchObject({ stdout: expect.stringContaining(PLATFORM_ACCESS_V3_HEAD) });
+
+      const catalog = await loadMigrationCatalog(migrations);
+      const releases = path.join(root, 'releases');
+      const entries080 = catalog.entries.slice(0, 80);
+      const unmarkedSha = 'd'.repeat(40);
+      const catalog080Directory = createRecoveryReleaseFixture(releases, unmarkedSha, entries080);
+      const catalog080 = await loadMigrationCatalog(catalog080Directory);
+      const migrate080 = () => runMigrations({
+        migrationsDirectory: catalog080Directory, store: new PostgresMigrationStore(pool),
+        logger: { info() {}, error() {} },
+      });
+      await expect(migrate080()).resolves.toEqual({ appliedVersions: [PLATFORM_ACCESS_V3_HEAD] });
+      await expect(migrate080()).resolves.toEqual({ appliedVersions: [] });
+      await expect(checkDatabaseSchemaCompatibility({ pool, catalog: catalog080 }))
+        .resolves.toMatchObject({ status: 'COMPATIBLE' });
+      const archiveOrId = await makePackage(source, null);
+      const markedSha = '1'.repeat(40);
+      createRecoveryReleaseFixture(releases, markedSha, entries080, true);
+      for (const [releaseSha, targetDatabase, marked] of [[markedSha, v3Restored, true],
+        [unmarkedSha, unmarked080, false]] as const) {
+        const result = await new RestoreService({
+          releaseSha, targetAdminDatabaseUrl: url('postgres', restoreRole),
+          platformAccessAdminDatabaseUrl: marked ? adminUrl : undefined,
+          productionDatabaseUrl: source.toString(), workspaceRoot: path.join(root, 'workspace'),
+          evidenceDirectory: path.join(root, 'evidence'),
+        }).restore({ archiveOrId, targetDatabase, mode: 'DISASTER_RECOVERY', acknowledgeDestructiveRestore: true });
+        expect(result.evidence.schemaVersion).toBe(PLATFORM_ACCESS_V3_HEAD);
+        expect(result.evidence.platformAccess).toBe(marked ? 'VERIFIED' : undefined);
+        expect(result.evidence.runtimeAccess).toBe(marked ? 'FENCED' : undefined);
+      }
+      await expectSealedFence(v3Restored);
+
+      await expect(migrate()).resolves.toMatchObject({ stdout: expect.stringContaining(PLATFORM_ACCESS_V4_HEAD) });
       expect((await migrate()).stdout).not.toContain('Migration applied:');
       await expect(exec(process.execPath, [path.join(dist, 'schema-check.js')], { env }))
         .resolves.toMatchObject({ stdout: expect.stringContaining('Schema check: COMPATIBLE') });
-
-      const catalog = await loadMigrationCatalog(migrations);
-      const releaseSha = 'd'.repeat(40);
-      createRecoveryReleaseFixture(path.join(root, 'releases'), releaseSha, catalog.entries);
-      const archiveOrId = await makePackage(source, releaseSha);
-      const result = await new RestoreService({
-        releaseSha, targetAdminDatabaseUrl: url('postgres', restoreRole),
-        productionDatabaseUrl: source.toString(), workspaceRoot: path.join(root, 'workspace'),
-        evidenceDirectory: path.join(root, 'evidence'),
-      }).restore({ archiveOrId, targetDatabase: unmarked080, mode: 'DISASTER_RECOVERY', acknowledgeDestructiveRestore: true });
-      expect(result.evidence.schemaVersion).toBe(PLATFORM_ACCESS_V3_HEAD);
-      expect(result.evidence.platformAccess).toBeUndefined();
-      expect(result.evidence.runtimeAccess).toBeUndefined();
+      await onDatabase(legacy080, roles.runtime, (client) => assertLegacyPlatformRollback(client, legacy080, roles.runtime));
     } finally {
       await pool.end();
     }

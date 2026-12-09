@@ -6,22 +6,11 @@ import { MIGRATION_ADVISORY_LOCK_KEY } from './index.js';
 export const PLATFORM_ACCESS_V1 = 'servora-platform-db-access-v1';
 export const PLATFORM_ACCESS_V2 = 'servora-platform-db-access-v2';
 export const PLATFORM_ACCESS_V3 = 'servora-platform-db-access-v3';
+export const PLATFORM_ACCESS_V4 = 'servora-platform-db-access-v4';
 export const PLATFORM_ACCESS_V1_HEAD = '078_sale_delivery_attempt_foundation';
 export const PLATFORM_ACCESS_V2_HEAD = '079_sale_delivery_attempts_writer';
 export const PLATFORM_ACCESS_V3_HEAD = '080_demo_data_retirement';
-const platformContracts = [
-  [PLATFORM_ACCESS_V1, PLATFORM_ACCESS_V1_HEAD],
-  [PLATFORM_ACCESS_V2, PLATFORM_ACCESS_V2_HEAD],
-  [PLATFORM_ACCESS_V3, PLATFORM_ACCESS_V3_HEAD],
-] as const;
-
-export function platformContractHead(marker: string): string | undefined {
-  return platformContracts.find(([version]) => version === marker)?.[1];
-}
-
-export function platformContractMarker(head: string | undefined): string | undefined {
-  return platformContracts.find(([, version]) => version === head)?.[0];
-}
+export const PLATFORM_ACCESS_V4_HEAD = '081_user_avatars';
 
 export const PLATFORM_ACCESS_MARKER = 'platform-db-access.version';
 
@@ -51,9 +40,25 @@ const retiredColumnsOn = ['users', 'customers', 'products', 'job_cards', 'conver
 const retiredIndexes = ['customers_duplicate_source_idx', ...retiredColumnsOn.map((table) => `${table}_demo_dataset_idx`)];
 const applicationTables080 = applicationTablesBefore080.filter((table) => !retiredTables.includes(table));
 
+const platformContracts = [
+  [PLATFORM_ACCESS_V1, PLATFORM_ACCESS_V1_HEAD, applicationTablesBefore080],
+  [PLATFORM_ACCESS_V2, PLATFORM_ACCESS_V2_HEAD, applicationTablesBefore080],
+  [PLATFORM_ACCESS_V3, PLATFORM_ACCESS_V3_HEAD, applicationTables080],
+  [PLATFORM_ACCESS_V4, PLATFORM_ACCESS_V4_HEAD, [...applicationTables080, 'user_avatars']],
+] as const;
+
+export function platformContractHead(marker: string): string | undefined {
+  return platformContracts.find(([version]) => version === marker)?.[1];
+}
+
+export function platformContractMarker(head: string | undefined): string | undefined {
+  return platformContracts.find(([, version]) => version === head)?.[0];
+}
+
 function reviewedApplicationTables(head: string | undefined): readonly string[] {
-  if (!platformContractMarker(head)) throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
-  return head === PLATFORM_ACCESS_V3_HEAD ? applicationTables080 : applicationTablesBefore080;
+  const contract = platformContracts.find(([, version]) => version === head);
+  if (!contract) throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
+  return contract[2];
 }
 
 export function assertPreparationRelease(marker = new URL(`./${PLATFORM_ACCESS_MARKER}`, import.meta.url)): void {
@@ -301,7 +306,7 @@ async function verifyInventory(client: QueryClient, applicationTables: readonly 
       (SELECT count(*)::int FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
         WHERE n.nspname='public' AND c.relkind='i' AND c.relname=ANY($2::name[])) AS indexes
   `, [retiredColumnsOn, retiredIndexes]);
-  const retired = head === PLATFORM_ACCESS_V3_HEAD;
+  const retired = head === PLATFORM_ACCESS_V3_HEAD || head === PLATFORM_ACCESS_V4_HEAD;
   if (rows[0]?.columns !== (retired ? 0 : retiredColumnsOn.length * 2)
     || rows[0]?.indexes !== (retired ? 0 : retiredIndexes.length)) {
     throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
