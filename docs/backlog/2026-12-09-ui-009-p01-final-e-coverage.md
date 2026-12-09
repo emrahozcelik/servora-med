@@ -208,13 +208,23 @@ owner decides whether and when these cells are applied there.
 - Committed: loader, `cases.md` (`204` case rows), and
   [`measurements.json`](../evidence/ui-009-s3b-audit/p01-final-e/measurements.json)
   (lead aggregation behind §3 to §5).
-- Raw (lead run plus the three worker runs; `2408` files):
-  `web/.ui-evidence/ui-009-p01-final-e-56f2896.zip` in the main checkout,
-  SHA-256 `87e59689ef5691320306ddd515eabf0fac7dbe1dcb42d7bfdcb3974a3dcb7626`.
-  Not a release asset; gitignored like the Final D archive.
+- Raw: pre-release asset `p01-final-e-close-out.zip` of
+  [`ui-009-p01-final-e-evidence-56f2896`](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-final-e-evidence-56f2896),
+  SHA-256 `b4ce6aa88d6622501a5a08374619cad8aedc4d25f6e19d58c35c8f3a54462737`
+  (`3453` files). It holds the original lead run and three worker runs
+  (`2408` files, earlier local archive SHA-256 `87e59689…a3dcb7626`), the two
+  worker delta runs, the lead delta run and the clean rerun of §8.1.
 - Production: the worker fleet ran out of free quota mid-task. The loader was
   started by DeepSeek (WorkBuddy), and the run was finished on the paid
   DeepSeek SG route. The lead reran it independently with identical statuses.
+
+### 8.1 Clean rerun
+
+From this branch at `93a057b` (`gitDirty: false`), rows
+`R02,R15,R16,R17,R18,R19,R23,R36,R37,R40,R43,F16`: `202 CAPTURED`, `2`
+`NOT_APPLICABLE_FOR_HARNESS`, `0 BLOCKED`. All `204` case statuses and all `202`
+per-case measurement files (`<prefix>-e.json`) are identical to the archived
+lead run made with `gitDirty: true`.
 
 ## 9. Independent review — 2026-12-09
 
