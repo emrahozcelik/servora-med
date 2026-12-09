@@ -191,6 +191,7 @@ function serviceFor(invocation: RestoreCliInvocation, signal: AbortSignal): Rest
     storage,
     instanceId,
     targetAdminDatabaseUrl: process.env.RESTORE_TARGET_DATABASE_URL,
+    platformAccessAdminDatabaseUrl: process.env.RESTORE_PLATFORM_ACCESS_ADMIN_DATABASE_URL,
     controlDatabaseUrl: process.env.RESTORE_CONTROL_DATABASE_URL,
     productionDatabaseUrl: process.env.PRODUCTION_DATABASE_URL ?? process.env.RESTORE_PRODUCTION_DATABASE_URL,
     identityPath: invocation.identityPath,

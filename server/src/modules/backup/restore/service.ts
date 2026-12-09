@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { copyFile, mkdir, readFile, stat } from 'node:fs/promises';
+import { copyFile, link, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
 import { Pool } from 'pg';
+import { readPlatformRoles, verifyPlatformAccess } from '../../../db/platform-access.js';
 import { loadInstalledRecoveryCatalog } from '../../../db/recovery-catalog.js';
 
 import { hashFile } from '../engine.js';
@@ -22,11 +23,13 @@ import { decryptAgeArchive, resolveOperatorIdentity } from './decrypt.js';
 import { withTargetRestoreAdvisoryLock } from './locking.js';
 import { parseRestoreManifest, type RestoreManifestV1 } from './manifest.js';
 import {
+  assertPlatformRestoreAdmin,
   inspectPgDumpArchive,
   maintenanceDatabaseUrl,
-  restoreDumpIntoNewDatabase,
+  cleanFailedRestoreTarget, restoreDumpIntoNewDatabase,
+  sealRestoredPlatformAccess,
   type NewTargetRestoreResult,
-  validateRestoredDatabase,
+  validateRestoredDatabase, withBoundRestoreTarget, targetDatabaseUrl, RestorePostgresError,
   validateDumpMigrationHistory,
 } from './postgres.js';
 import {
@@ -65,6 +68,7 @@ export type RestoreServiceOptions = {
   storage?: RestoreRemoteStore;
   instanceId?: string;
   targetAdminDatabaseUrl?: string;
+  platformAccessAdminDatabaseUrl?: string;
   controlDatabaseUrl?: string;
   productionDatabaseUrl?: string | null;
   identityPath?: string;
@@ -104,6 +108,9 @@ type SafeRestoreEvidence = {
   activeRestoreRuns: number;
   workerStateRows: number;
   fullDataRestored: boolean;
+  platformAccess?: 'VERIFIED';
+  runtimeAccess?: 'FENCED';
+  targetIdentity: string;
 };
 
 export class RestoreCancelledError extends Error {
@@ -219,7 +226,8 @@ export class RestoreService {
       throw new RestoreOperationError('REHEARSAL requires RESTORE_CONTROL_DATABASE_URL');
     }
     if (input.mode === 'REHEARSAL') {
-      const controlPool = new Pool({ connectionString: this.options.controlDatabaseUrl!, max: 1, connectionTimeoutMillis: 5_000 });
+      // The advisory lock pins one client while the journal uses another.
+      const controlPool = new Pool({ connectionString: this.options.controlDatabaseUrl!, max: 2, connectionTimeoutMillis: 5_000 });
       try {
         const repository = new PostgresBackupRepository(controlPool);
         const locked = await repository.tryWithBackupExclusionLock(
@@ -353,6 +361,7 @@ export class RestoreService {
     let prepared: PreparedPackage | null = null;
     let target: NewTargetRestoreResult | null = null;
     let restoreRunCreated = false;
+    let platformAccessAdmin: string | undefined;
     try {
       if (repository) {
         const createInput: CreateRestoreRunInput = {
@@ -376,6 +385,11 @@ export class RestoreService {
           && prepared.manifest.application.gitCommit !== release.releaseSha)) {
         throw new RestoreOperationError('backup does not match the verified recovery release');
       }
+      const platformRoles = release.platformAccess ? readPlatformRoles(process.env) : null;
+      if (platformRoles) {
+        platformAccessAdmin = this.options.platformAccessAdminDatabaseUrl;
+        assertPlatformRestoreAdmin(this.options.targetAdminDatabaseUrl!, platformAccessAdmin, platformRoles);
+      }
       const pgRestoreVersion = await inspectPgDumpArchive({
         dumpPath: prepared.workspace.databaseDumpPath,
         sourceServerVersion: prepared.manifest.database.serverVersion,
@@ -392,13 +406,16 @@ export class RestoreService {
         sourceServerVersion: prepared.manifest.database.serverVersion,
         productionDatabaseUrl: this.options.productionDatabaseUrl,
         keepFailedTarget: input.keepFailedTarget,
+        platformRoles: platformRoles ?? undefined,
+        accessAdminDatabaseUrl: platformAccessAdmin,
+        invocationId: runId,
         signal: this.options.signal,
       });
       checkSignal(this.options.signal);
-      const databaseEvidence = await validateRestoredDatabase(target.targetDatabaseUrl, prepared.manifest, release.catalog);
+      const databaseEvidence = await validateRestoredDatabase(target.targetDatabaseUrl, prepared.manifest, release.catalog, target.binding);
       // MOD-002 §9: restored operator accounts/sessions must never carry over
       // to the cutover; reset them before this target can receive traffic.
-      await resetOperatorAccessInRestoredDatabase(target.targetDatabaseUrl);
+      await resetOperatorAccessInRestoredDatabase(target.targetDatabaseUrl, target.binding);
       const fullDataRestored = prepared.manifest.contents.files !== null;
       if (fullDataRestored) {
         if (!input.targetFilesRoot) throw new RestoreOperationError('FULL_DATA restore requires a new --target-files-root', 'RESTORE_INTEGRITY_FAILED');
@@ -410,6 +427,14 @@ export class RestoreService {
           this.options.filesRoot ? [this.options.filesRoot] : [],
         );
       }
+      checkSignal(this.options.signal);
+      if (platformRoles) {
+        const { binding, targetDatabase } = target;
+        await sealRestoredPlatformAccess(target, platformAccessAdmin!, platformRoles, release.catalog);
+        checkSignal(this.options.signal);
+        await withBoundRestoreTarget(targetDatabaseUrl(platformAccessAdmin!, targetDatabase), binding,
+          (client) => verifyPlatformAccess(client, targetDatabase, platformRoles, 'restore-fenced'));
+      }
       const evidence: SafeRestoreEvidence = {
         releaseSha: release.releaseSha,
         releaseArtifactSha256: release.artifactSha256,
@@ -417,6 +442,7 @@ export class RestoreService {
         remoteKey: prepared.descriptor?.key ?? null,
         scope: prepared.manifest.backupScope,
         schemaVersion: prepared.manifest.database.schemaVersion,
+        targetIdentity: target.binding.identity,
         pgRestoreVersion: pgRestoreVersion.raw,
         databaseBytes: prepared.componentEvidence.database.bytes,
         filesBytes: prepared.componentEvidence.files?.bytes ?? null,
@@ -427,16 +453,23 @@ export class RestoreService {
         activeRestoreRuns: databaseEvidence.activeRestoreRuns,
         workerStateRows: databaseEvidence.workerStateRows,
         fullDataRestored,
+        ...(platformRoles ? { platformAccess: 'VERIFIED' as const, runtimeAccess: 'FENCED' as const } : {}),
       };
+      checkSignal(this.options.signal);
       if (repository && restoreRunCreated && repository.updateRestoreRun) {
-        await repository.updateRestoreRun(runId, {
+        const ready = await repository.updateRestoreRun(runId, {
           status: 'READY_FOR_CUTOVER',
           completedAt: null,
           verificationResult: evidence,
           failureCode: null,
         });
+        if (ready?.status !== 'READY_FOR_CUTOVER') {
+          throw new RestoreOperationError('restore readiness could not be recorded');
+        }
+      } else if (platformRoles) {
+        await persistEvidenceFile(target.targetDatabase, runId, evidence, this.options.evidenceDirectory, this.options.signal);
       } else {
-        await persistDisasterRecoveryEvidence(target.targetDatabaseUrl, runId, input.targetDatabase, evidence, this.options.evidenceDirectory);
+        await persistDisasterRecoveryEvidence(target, runId, evidence, this.options.evidenceDirectory, this.options.signal);
       }
       return {
         outcome: 'READY_FOR_CUTOVER' as const,
@@ -447,8 +480,7 @@ export class RestoreService {
     } catch (error) {
       if (this.options.signal?.aborted) error = new RestoreCancelledError();
       if (target && !input.keepFailedTarget) {
-        const { dropRestoreTargetIfCreated } = await import('./postgres.js');
-        await dropRestoreTargetIfCreated(this.options.targetAdminDatabaseUrl!, target.targetDatabase).catch(() => undefined);
+        await cleanFailedRestoreTarget(this.options.targetAdminDatabaseUrl!, target.binding).catch(() => undefined);
       }
       if (restoreRunCreated && repository?.updateRestoreRun) {
         if (error instanceof RestoreCancelledError) {
@@ -488,31 +520,43 @@ async function verifyComponent(
 }
 
 async function persistDisasterRecoveryEvidence(
-  targetDatabaseUrl: string,
+  target: NewTargetRestoreResult,
   runId: string,
-  targetDatabase: string,
   evidence: SafeRestoreEvidence,
   evidenceDirectory?: string,
+  signal?: AbortSignal,
 ): Promise<void> {
-  const pool = new Pool({ connectionString: targetDatabaseUrl, max: 1, connectionTimeoutMillis: 5_000 });
+  const { targetDatabase, targetDatabaseUrl, binding } = target;
   try {
-    await pool.query(
+    await withBoundRestoreTarget(targetDatabaseUrl, binding, (client) => client.query(
       `INSERT INTO restore_runs
         (id, backup_id, mode, status, initiated_by, target_database, verification_result)
        VALUES ($1, NULL, 'DISASTER_RECOVERY', 'READY_FOR_CUTOVER', 'operator-cli', $2, $3)`,
       [runId, targetDatabase, JSON.stringify(evidence)],
-    );
-  } catch {
-    const root = path.resolve(evidenceDirectory ?? process.env.RESTORE_EVIDENCE_DIR ?? path.join(os.tmpdir(), 'servora-med-restore-evidence'));
-    await mkdir(root, { recursive: true, mode: 0o700 });
-    const destination = path.join(root, `${runId}.json`);
-    await import('node:fs/promises').then(({ writeFile }) => writeFile(destination, JSON.stringify({
+    ));
+  } catch (error) {
+    if (error instanceof RestorePostgresError) throw error;
+    await persistEvidenceFile(targetDatabase, runId, evidence, evidenceDirectory, signal);
+  }
+}
+
+async function persistEvidenceFile(targetDatabase: string, runId: string, evidence: SafeRestoreEvidence,
+  evidenceDirectory?: string, signal?: AbortSignal): Promise<void> {
+  const root = path.resolve(evidenceDirectory ?? process.env.RESTORE_EVIDENCE_DIR ?? path.join(os.tmpdir(), 'servora-med-restore-evidence'));
+  await mkdir(root, { recursive: true, mode: 0o700 });
+  const staging = await mkdtemp(path.join(root, '.br7-evidence-'));
+  try {
+    const pending = path.join(staging, 'ready.json');
+    await writeFile(pending, JSON.stringify({
       restoreRunId: runId,
       status: 'READY_FOR_CUTOVER',
       targetDatabase,
       evidence,
-    }), { mode: 0o600, flag: 'wx' }));
+    }), { mode: 0o600, flag: 'wx', signal });
+    checkSignal(signal);
+    // Publish only a complete record, without overwriting another invocation.
+    await link(pending, path.join(root, `${runId}.json`));
   } finally {
-    await pool.end();
+    await rm(staging, { recursive: true, force: true }).catch(() => undefined);
   }
 }

@@ -4,6 +4,8 @@ import path from 'node:path';
 import type { Pool } from 'pg';
 import { compareMigrationState, loadMigrationCatalog, type MigrationCatalog } from './migration-catalog.js';
 
+import { PLATFORM_ACCESS_MARKER, platformContractHead } from './platform-access.js';
+
 export function assertRecoveryTestContext(databaseUrl: string): void {
   const url = new URL(databaseUrl);
   const ci = process.env.CI === 'true';
@@ -22,7 +24,7 @@ export function assertRecoveryTestContext(databaseUrl: string): void {
  * This is an operator/host trust boundary, not proof of migration execution order.
  */
 export async function loadInstalledRecoveryCatalog(releaseSha: string): Promise<{
-  releaseSha: string; artifactSha256: string; catalog: MigrationCatalog;
+  releaseSha: string; artifactSha256: string; catalog: MigrationCatalog; platformAccess: boolean;
 }> {
   if (!/^[0-9a-f]{40}$/.test(releaseSha)) throw new Error('RECOVERY_RELEASE_INVALID');
   let releasesRoot = '/opt/servora-med/releases';
@@ -56,7 +58,28 @@ export async function loadInstalledRecoveryCatalog(releaseSha: string): Promise<
   if (!/^[0-9a-f]{64}\n$/.test(artifactSha256)) throw new Error('RECOVERY_ARTIFACT_BINDING_INVALID');
   const directory = path.join(release, 'server/dist/db/migrations');
   const hashes = new Map<string, string>();
-  for (const line of (await readFile(contentMarker, 'utf8')).split('\n')) {
+  const content = (await readFile(contentMarker, 'utf8')).split('\n');
+  const platformFile = `./server/dist/db/${PLATFORM_ACCESS_MARKER}`;
+  const platformPath = path.join(release, platformFile);
+  const platformLines = content.filter((line) => line.split(' ')[1] === platformFile);
+  const markerPresent = await lstat(platformPath).then(() => true, (error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return false;
+    throw error;
+  });
+  if (platformLines.length > 1 || markerPresent !== (platformLines.length === 1)) {
+    throw new Error('RECOVERY_PLATFORM_ACCESS_BINDING_INVALID');
+  }
+  let platformHead: string | undefined;
+  if (markerPresent) {
+    await protectedEntry(platformPath, false);
+    const data = await readFile(platformPath, 'utf8');
+    const digest = createHash('sha256').update(data).digest('hex');
+    platformHead = data.endsWith('\n') ? platformContractHead(data.slice(0, -1)) : undefined;
+    if (!platformHead || platformLines[0] !== `f ${platformFile} ${digest}`) {
+      throw new Error('RECOVERY_PLATFORM_ACCESS_BINDING_INVALID');
+    }
+  }
+  for (const line of content) {
     if (!line.includes('./server/dist/db/migrations/')) continue;
     const match = /^f \.\/server\/dist\/db\/migrations\/([^/\s]+\.sql) ([0-9a-f]{64})$/.exec(line);
     if (!match || hashes.has(match[1]!)) throw new Error('RECOVERY_CATALOG_BINDING_INVALID');
@@ -72,7 +95,10 @@ export async function loadInstalledRecoveryCatalog(releaseSha: string): Promise<
   }
   const catalog = await loadMigrationCatalog(directory);
   if (!catalog.head) throw new Error('RECOVERY_CATALOG_EMPTY');
-  return { releaseSha, artifactSha256: artifactSha256.trim(), catalog };
+  if (platformHead !== undefined && catalog.head.version !== platformHead) {
+    throw new Error('RECOVERY_PLATFORM_ACCESS_BINDING_INVALID');
+  }
+  return { releaseSha, artifactSha256: artifactSha256.trim(), catalog, platformAccess: markerPresent };
 }
 
 export function assertExactRecoveryVersions(versions: readonly string[], catalog: MigrationCatalog, expectedHead: string): string {
@@ -82,7 +108,7 @@ export function assertExactRecoveryVersions(versions: readonly string[], catalog
   return catalog.head.version;
 }
 
-export async function assertExactRecoveryHistory(pool: Pool, catalog: MigrationCatalog, expectedHead: string): Promise<string> {
+export async function assertExactRecoveryHistory(pool: Pick<Pool, 'query'>, catalog: MigrationCatalog, expectedHead: string): Promise<string> {
   const history = await pool.query<{ version: string }>('SELECT version FROM schema_migrations ORDER BY version ASC');
   return assertExactRecoveryVersions(history.rows.map((row) => row.version), catalog, expectedHead);
 }

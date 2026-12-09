@@ -7,6 +7,7 @@ import {
   getMigrationsDirectory,
 } from './db/schema-compatibility.js';
 import { loadMigrationCatalog } from './db/migration-catalog.js';
+import { assertPreparationRelease } from './db/platform-access.js';
 import { createPostgresBackupHealth } from './modules/health/postgres-backup-health.js';
 import {
   createDisabledBackupHealth,
@@ -96,6 +97,7 @@ function createBackupHealthReadiness(
 }
 
 async function main() {
+  assertPreparationRelease();
   const config = loadConfig();
   const database = createDatabase(config.databaseUrl);
   let app: Awaited<ReturnType<typeof buildApp>> | undefined;

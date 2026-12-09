@@ -1,5 +1,5 @@
 import { relative } from 'node:path';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import { BaseSequencer, type TestSpecification } from 'vitest/node';
 import { planServerShards, SERVER_SHARDS } from '../ops/ci/server-vitest-shards.mjs';
 import base from './vitest.config.js';
@@ -16,5 +16,9 @@ class ServerCiSequencer extends BaseSequencer {
 
 export default defineConfig({
   ...base,
-  test: { ...base.test, sequence: { sequencer: ServerCiSequencer } },
+  test: {
+    ...base.test,
+    exclude: [...configDefaults.exclude, 'tests/platform-db-access-postgres.test.ts'],
+    sequence: { sequencer: ServerCiSequencer },
+  },
 });

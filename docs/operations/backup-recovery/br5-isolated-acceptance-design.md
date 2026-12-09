@@ -1,10 +1,16 @@
 # BR5 isolated operational acceptance design
 
-**Proposed for independent architecture review.** P2-02 on #596 remains NOT RUN and merge stays on HOLD. This design covers a disposable systemd/PG17 lab and an exact PR-candidate artifact. Implementation, fixture authorization, resource provisioning and production operations each require their existing or separate approval.
+**Historical proposal.** This design records an isolated PR-candidate
+exercise for which protected P2-02 remains NOT RUN. The current
+[BR5 release order](br5-recovery-roadmap.md#platform-preparation-and-release-order)
+uses normal PR acceptance and the official resulting-main release pipeline.
+The PR-only lab artifact, signer and receipt described here are outside the
+current merge criteria. The protected operations remain subject to the existing
+deployment, recovery and activation controls.
 
 ## Current dependency
 
-[Production packaging](../production-deployment.md) verifies a clean exact source tree and requires the requested SHA to equal remote `main`. Only a main push can publish the official `release-package` artifact. The pre-merge host exercise for #596 needs exact candidate bytes, and previous component runs used a locally assembled fixture. Those runs establish component behavior under their recorded conditions. The old VM identities and synthetic record builders cannot establish a current positive bootstrap or trusted-time chain. See [B1-02](../b1-02-bootstrap-transition.md#7-acceptance-boundaries-and-remaining-gono-go-gates) and [R4 fixture limits](../r4-forward-recovery.md#evidence-and-platform-limits).
+[Production packaging](../production-deployment.md) verifies a clean exact source tree and requires the requested SHA to equal remote `main`. Only a main push can publish the official `release-package` artifact. The historical pre-merge proposal used exact candidate bytes, and previous component runs used a locally assembled fixture. Those runs establish component behavior under their recorded conditions. The old VM identities and synthetic record builders cannot establish a current positive bootstrap or trusted-time chain. See [B1-02](../b1-02-bootstrap-transition.md#7-acceptance-boundaries-and-remaining-gono-go-gates) and [R4 fixture limits](../r4-forward-recovery.md#evidence-and-platform-limits).
 
 ## Artifact and authority boundary
 

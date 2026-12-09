@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PostgresMigrationStore } from '../src/db/index.js';
 import { compareMigrationState, loadMigrationCatalog, type MigrationCatalog } from '../src/db/migration-catalog.js';
 import { loadInstalledRecoveryCatalog } from '../src/db/recovery-catalog.js';
-import { restoreDumpIntoNewDatabase, dropRestoreTargetIfCreated } from '../src/modules/backup/restore/postgres.js';
+import { restoreDumpIntoNewDatabase, cleanFailedRestoreTarget } from '../src/modules/backup/restore/postgres.js';
 import { runMigrations } from '../src/db/migrate-runner.js';
 import { validateRestoredDatabase } from '../src/modules/backup/restore/postgres.js';
 import type { RestoreManifestV1 } from '../src/modules/backup/restore/manifest.js';
@@ -310,7 +310,7 @@ describe.skipIf(!url)('recovery safety — actual PostgreSQL and public recovery
           .toMatchObject({ schemaVersion: oldCatalog.head!.version });
         await expect(validateRestoredDatabase(target.targetDatabaseUrl, manifest(catalog.head!.version), catalog)).rejects.toThrow();
         expect(await snapshot(live)).toEqual(before);
-      } finally { await dropRestoreTargetIfCreated(url!, name); }
+      } finally { await cleanFailedRestoreTarget(url!, target.binding); }
     });
   });
   it('R3 accepts exact 055 and 056 catalogs instead of trusting a matching manifest head alone', async () => {

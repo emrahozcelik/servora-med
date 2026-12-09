@@ -689,6 +689,12 @@ deletes, cleans, stashes, or resets a worktree.
 
 ### Migration, rollback, and backup policy
 
+The platform preparation build is unmarked and uses the existing database
+account and helper for normal deployment, hotfix and R4. The 079/080 R4
+database guard prerequisite below still applies. The separate
+[platform activation design](platform-db-access.md#separate-activation-design)
+has its own approval and host qualification.
+
 The workflow passes `--allow-migrations` only when the operator ticks
 `allow_migrations`. On the normal route it permits exactly the pending
 migrations shipped in the candidate release, after the predeploy backup; on the
