@@ -31,10 +31,14 @@ export function JobApprovalReviewPanel(props: {
   job: JobCard;
   lifecycle: JobLifecycleFacts;
   requirements: JobWorkflowPresentation['requirements'];
+  meetingAt?: string | null;
 }): ReactNode {
-  const { job, lifecycle, requirements } = props;
+  const { job, lifecycle, requirements, meetingAt = null } = props;
   const submittedBy = lifecycle.submittedBy?.name?.trim() || null;
   const submittedAt = lifecycle.submittedAt;
+  const declaration = job.meetingHeldDeclaration ?? null;
+  const declarerName = declaration?.declaredBy?.name?.trim() || null;
+  const declarationNote = declaration?.note?.trim() || null;
 
   return (
     <section className="approval-review surface-raised" aria-labelledby="approval-review-title">
@@ -62,6 +66,35 @@ export function JobApprovalReviewPanel(props: {
           {' · '}
           {typeAwareSummary(job)}
         </p>
+        {declaration && (
+          <dl className="approval-review-meeting-times" data-approval-review-meeting-times="true">
+            <div>
+              <dt>Personelin kaydettiği görüşme zamanı</dt>
+              <dd>
+                {meetingAt
+                  ? <time dateTime={meetingAt}>{formatInstant(meetingAt)}</time>
+                  : 'Belirtilmedi'}
+              </dd>
+            </div>
+            <div>
+              <dt>Yöneticinin beyan ettiği görüşme zamanı</dt>
+              <dd>
+                <time dateTime={declaration.reportedMeetingAt}>
+                  {formatInstant(declaration.reportedMeetingAt)}
+                </time>
+                {(declarerName || declaration.declaredAt) && (
+                  <p className="field-hint">
+                    {declarerName ? `${declarerName} · ` : ''}
+                    <time dateTime={declaration.declaredAt}>
+                      {formatInstant(declaration.declaredAt)}
+                    </time>
+                  </p>
+                )}
+                {declarationNote && <p className="field-hint">{declarationNote}</p>}
+              </dd>
+            </div>
+          </dl>
+        )}
         {requirements.length > 0 && (
           <RequirementsList
             requirements={requirements}

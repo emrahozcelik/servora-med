@@ -4454,6 +4454,31 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 }
 .approval-review-summary > p { margin: 0; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
 .approval-review-type { color: var(--ink); font-weight: 700; }
+.approval-review-meeting-times {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: 0.65rem 1rem;
+  margin: 0;
+  padding-block: 0.6rem;
+  border-block: 1px solid var(--rule);
+  min-width: 0;
+}
+.approval-review-meeting-times > div {
+  display: grid;
+  gap: 0.2rem;
+  align-content: start;
+  min-width: 0;
+}
+.approval-review-meeting-times dt {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+.approval-review-meeting-times dd {
+  margin: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
 .approval-review-requirements {
   margin-top: 0.35rem;
 }

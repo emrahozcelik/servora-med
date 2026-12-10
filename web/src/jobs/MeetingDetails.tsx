@@ -11,8 +11,8 @@ import { SignalGlyph } from '../ui/signal-icons';
 
 import './meeting-details.css';
 import type {
-  JobCard, MeetingDetailField, MeetingDetails, MeetingOutcome, PatchMeetingDetailsInput,
-  UnsuccessfulVisitReasonCode,
+  JobCard, MeetingDetailField, MeetingDetails, MeetingHeldDeclaration, MeetingOutcome,
+  PatchMeetingDetailsInput, UnsuccessfulVisitReasonCode,
 } from './jobs-api';
 
 const outcomeLabels: Record<MeetingOutcome, string> = {
@@ -113,9 +113,44 @@ function reconcileForm(form: ReturnType<typeof initialForm>, saved: MeetingFormV
   return { saved, draft, refreshed: hasDraftChanges(draft, saved) };
 }
 
-function MeetingResultFacts({ details }: { details: MeetingDetails }) {
+export function MeetingResultFacts({
+  details,
+  retrospectiveRecordedAt = null,
+  meetingHeldDeclaration = null,
+}: {
+  details: MeetingDetails;
+  retrospectiveRecordedAt?: string | null;
+  meetingHeldDeclaration?: MeetingHeldDeclaration | null;
+}) {
+  const declarerName = meetingHeldDeclaration?.declaredBy?.name?.trim() || null;
+  const declarationNote = meetingHeldDeclaration?.note?.trim() || null;
   return <dl className="detail-summary">
       <div><dt>Gerçekleşme zamanı</dt><dd>{formatInstant(details.meetingAt)}</dd></div>
+      {retrospectiveRecordedAt && (
+        <div data-meeting-retrospective-recorded-at="true">
+          <dt>Geçmiş kayıt zamanı</dt>
+          <dd>
+            <time dateTime={retrospectiveRecordedAt}>{formatInstant(retrospectiveRecordedAt)}</time>
+          </dd>
+        </div>
+      )}
+      {meetingHeldDeclaration && (
+        <div data-meeting-held-declaration="true">
+          <dt>Yönetici beyanı</dt>
+          <dd>
+            <time dateTime={meetingHeldDeclaration.reportedMeetingAt}>
+              {formatInstant(meetingHeldDeclaration.reportedMeetingAt)}
+            </time>
+            <p className="field-hint">
+              {declarerName ? `${declarerName} · ` : ''}
+              <time dateTime={meetingHeldDeclaration.declaredAt}>
+                {formatInstant(meetingHeldDeclaration.declaredAt)}
+              </time>
+            </p>
+            {declarationNote && <p className="field-hint">{declarationNote}</p>}
+          </dd>
+        </div>
+      )}
       <div><dt>Sonuç</dt><dd>{details.outcome ? outcomeLabels[details.outcome] : 'Belirtilmedi'}</dd></div>
       {details.outcome === 'FOLLOW_UP_REQUIRED' && <div><dt>Görüşme nedeni</dt><dd>
         {details.unsuccessfulReason ? unsuccessfulReasonLabels[details.unsuccessfulReason] : 'Belirtilmedi'}
@@ -435,6 +470,8 @@ function MeetingDetailsForm({
 
   const hasResult = [details.meetingAt, details.outcome, details.meetingSummary, details.metContactId,
     details.unsuccessfulReason, details.nextFollowUpAt].some((value) => value != null);
+  const hasMeetingOrDeclarationFacts =
+    hasResult || Boolean(job.retrospectiveRecordedAt) || Boolean(job.meetingHeldDeclaration);
   const showError = conflictNotice ? '' : error;
   /**
    * JOB-010 release 2a: a not-held visit (FOLLOW_UP_REQUIRED + an unsuccessful
@@ -458,7 +495,13 @@ function MeetingDetailsForm({
     {!open && !ambiguous && dirty && <p className="meeting-draft-status" role="status">
       Kaydedilmemiş değişiklikler var.
     </p>}
-    {hasResult ? <MeetingResultFacts details={details} /> : <p className="form-help">Henüz kaydedilmedi.</p>}
+    {hasMeetingOrDeclarationFacts
+      ? <MeetingResultFacts
+          details={details}
+          retrospectiveRecordedAt={job.retrospectiveRecordedAt ?? null}
+          meetingHeldDeclaration={job.meetingHeldDeclaration ?? null}
+        />
+      : <p className="form-help">Henüz kaydedilmedi.</p>}
     {savedHere && <p role="status" className="detail-feedback detail-feedback-confirmed">Görüşme sonucu kaydedildi.</p>}
     {!open && conflictNotice}
     {canEdit && <ResponsiveFormDrawer open={open && !hidden} title="Görüşme sonucu" onDismiss={dismissDrawer}
@@ -479,7 +522,11 @@ function MeetingDetailsForm({
     </div>}
     {form.refreshed && !conflictNotice && <div className="detail-feedback">
       <p role="status">Kayıt değişti. Düzenlemeleriniz korundu. Kaydetmeden önce güncel bilgileri inceleyin.</p>
-      <details><summary>Güncel görüşme bilgileri</summary><MeetingResultFacts details={details} /></details>
+      <details><summary>Güncel görüşme bilgileri</summary><MeetingResultFacts
+        details={details}
+        retrospectiveRecordedAt={job.retrospectiveRecordedAt ?? null}
+        meetingHeldDeclaration={job.meetingHeldDeclaration ?? null}
+      /></details>
     </div>}
     <form id="meeting-result-form" className="meeting-result-form" onSubmit={submit} noValidate>
       <fieldset disabled={controlsLocked || ambiguous}>

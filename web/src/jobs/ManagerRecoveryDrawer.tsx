@@ -199,6 +199,8 @@ type FieldErrors = Partial<{
   title: string;
   engagementKind: string;
   customerId: string;
+  meetingHeldAt: string;
+  meetingHeldNote: string;
   rejectNote: string;
   acknowledgeNote: string;
   general: string;
@@ -268,6 +270,8 @@ function submitButtonLabel(
       return correctWithClosure ? 'Not ekleyip kaydet' : 'Değişiklikleri kaydet';
     case 'CANCEL':
       return 'İptal adımına geç';
+    case 'MEETING_HELD':
+      return 'Görüşme gerçekleşti olarak kapat';
     case 'REJECT_CHANGE_REQUEST':
       return 'Talebi reddet';
     case 'ACKNOWLEDGED_ONLY':
@@ -358,6 +362,11 @@ export function ManagerRecoveryDrawer({
   const [correctPriority, setCorrectPriority] = useState<JobCardPriority>('normal');
   const [correctResolveCr, setCorrectResolveCr] = useState(false);
 
+  const [meetingHeldLocal, setMeetingHeldLocal] = useState('');
+  const [meetingHeldNote, setMeetingHeldNote] = useState('');
+  const [meetingHeldMaxLocal, setMeetingHeldMaxLocal] = useState(
+    () => isoInstantToLocalDateTime(new Date().toISOString()),
+  );
   const [rejectNote, setRejectNote] = useState('');
   const [acknowledgeNote, setAcknowledgeNote] = useState('');
 
@@ -426,6 +435,8 @@ export function ManagerRecoveryDrawer({
   const correctCustomerIdDom = `${idPrefix}-correct-customer`;
   const correctPriorityId = `${idPrefix}-correct-priority`;
   const correctCloseCrId = `${idPrefix}-correct-close-cr`;
+  const meetingHeldTimeId = `${idPrefix}-meeting-held-at`;
+  const meetingHeldNoteId = `${idPrefix}-meeting-held-note`;
   const rejectNoteId = `${idPrefix}-reject-note`;
   const ackNoteId = `${idPrefix}-ack-note`;
 
@@ -440,6 +451,8 @@ export function ManagerRecoveryDrawer({
   const transferTimeRef = useRef<HTMLElement | null>(null);
   const correctTitleRef = useRef<HTMLInputElement>(null);
   const correctEngagementRef = useRef<HTMLSelectElement>(null);
+  const meetingHeldTimeRef = useRef<HTMLElement | null>(null);
+  const meetingHeldNoteRef = useRef<HTMLTextAreaElement>(null);
   const rejectNoteRef = useRef<HTMLTextAreaElement>(null);
   const ackNoteRef = useRef<HTMLTextAreaElement>(null);
 
@@ -569,6 +582,9 @@ export function ManagerRecoveryDrawer({
     setCorrectPriority(job.priority);
     setCorrectResolveCr(false);
 
+    setMeetingHeldLocal('');
+    setMeetingHeldNote('');
+    setMeetingHeldMaxLocal(isoInstantToLocalDateTime(new Date().toISOString()));
     setRejectNote('');
     setAcknowledgeNote('');
     setCancelContinuity(
@@ -640,6 +656,7 @@ export function ManagerRecoveryDrawer({
           ...reviewedJob,
           assignmentOffer: job.assignmentOffer,
           changeRequest: job.changeRequest,
+          meetingHeldDecisionAvailable: job.meetingHeldDecisionAvailable,
           recoveryTiming: job.recoveryTiming,
           recoveryRisk: job.recoveryRisk,
         }
@@ -1221,7 +1238,9 @@ export function ManagerRecoveryDrawer({
         ? rescheduleLocal
         : selectedDecision === 'REASSIGN_AND_RESCHEDULE'
           ? transferLocal
-          : '';
+          : selectedDecision === 'MEETING_HELD'
+            ? meetingHeldLocal
+            : '';
     if (!localVal) return null;
     try {
       return formatWheelDisplay('datetime', localVal);
@@ -1428,6 +1447,14 @@ export function ManagerRecoveryDrawer({
     }
     if (nextErrors.customerId) {
       document.getElementById(correctCustomerIdDom)?.focus();
+      return;
+    }
+    if (nextErrors.meetingHeldAt) {
+      meetingHeldTimeRef.current?.focus();
+      return;
+    }
+    if (nextErrors.meetingHeldNote) {
+      meetingHeldNoteRef.current?.focus();
       return;
     }
     if (nextErrors.rejectNote) {
@@ -1826,8 +1853,8 @@ export function ManagerRecoveryDrawer({
   }
 
   async function runResolveRequest(
-    resolution: 'REJECTED' | 'ACKNOWLEDGED_ONLY',
-    extra: { note: string },
+    resolution: 'REJECTED' | 'ACKNOWLEDGED_ONLY' | 'MEETING_HELD',
+    extra: { note: string | null; reportedMeetingAt?: string },
   ) {
     if (!changeRequest) return;
     onActionStart();
@@ -1844,11 +1871,29 @@ export function ManagerRecoveryDrawer({
       const receipt =
         resolution === 'REJECTED'
           ? 'Öneri reddedildi. İş bilgileri değişmedi.'
-          : 'Öneri kayda alındı ve kapatıldı. İş bilgileri, planlanan zaman ve gecikme kaydı değişmedi.';
+          : resolution === 'MEETING_HELD'
+            ? 'Talep kapatıldı: görüşme gerçekleşti. Sonuç kaydı personelden bekleniyor.'
+            : 'Öneri kayda alındı ve kapatıldı. İş bilgileri, planlanan zaman ve gecikme kaydı değişmedi.';
       await onCommitted(receipt, 'info');
       onChanged();
     } catch (caught) {
-      handleMutationError(caught, 'Öneri karara bağlanamadı.');
+      if (resolution === 'MEETING_HELD' && caught instanceof ApiError && caught.code === 'VALIDATION_ERROR') {
+        const fieldMsg = apiFieldError(caught, 'reportedMeetingAt', '');
+        if (fieldMsg) {
+          setErrors((prev) => ({
+            ...prev,
+            meetingHeldAt: 'Görüşme zamanı kabul zamanı ile şimdi arasında olmalı.',
+          }));
+        }
+      }
+      handleMutationError(caught, 'Öneri karara bağlanamadı.', {
+        mapMessage: (err) => {
+          if (err instanceof ApiError && err.code === 'PAST_MEETING_RECOVERY_DISABLED') {
+            return 'Görüşme gerçekleşti beyanı şu an kullanılamıyor.';
+          }
+          return assignmentWindowErrorMessage(err, 'Öneri karara bağlanamadı.');
+        },
+      });
     } finally {
       setPending(false);
     }
@@ -1968,6 +2013,40 @@ export function ManagerRecoveryDrawer({
         setSubmitError('');
         setPanel('cancel-confirm');
         return;
+      case 'MEETING_HELD': {
+        const trimmedTime = meetingHeldLocal.trim();
+        if (!trimmedTime) {
+          next.meetingHeldAt = 'Görüşmenin yapıldığı zaman zorunludur.';
+        } else {
+          let reportedIso: string | null = null;
+          try {
+            reportedIso = localDateTimeToIso(trimmedTime);
+          } catch {
+            reportedIso = null;
+          }
+          if (reportedIso === null) {
+            next.meetingHeldAt = 'Geçerli bir görüşme zamanı seçin.';
+          } else {
+            const acceptedAt = reviewedJob.workflowContext.lifecycle.acceptedAt;
+            const acceptedAtMs = acceptedAt ? Date.parse(acceptedAt) : null;
+            const reportedMs = Date.parse(reportedIso);
+            const nowMs = Date.now();
+            const beforeAccepted =
+              acceptedAtMs !== null && Number.isFinite(acceptedAtMs) && reportedMs < acceptedAtMs;
+            if (beforeAccepted || reportedMs > nowMs) {
+              next.meetingHeldAt =
+                acceptedAtMs !== null && Number.isFinite(acceptedAtMs)
+                  ? 'Görüşme zamanı kabul zamanı ile şimdi arasında olmalı.'
+                  : 'Görüşme zamanı gelecekte olamaz.';
+            }
+          }
+        }
+        const normalizedNote = meetingHeldNote.trim();
+        if (normalizedNote.length > 0 && Array.from(normalizedNote).length > NOTE_MAX_LENGTH) {
+          next.meetingHeldNote = `Not ${NOTE_MAX_LENGTH.toLocaleString('tr-TR')} karakteri geçemez.`;
+        }
+        break;
+      }
       case 'REJECT_CHANGE_REQUEST': {
         const normalized = rejectNote.trim();
         if (normalized.length === 0) {
@@ -2025,6 +2104,12 @@ export function ManagerRecoveryDrawer({
           return;
         }
         void runCorrect();
+        break;
+      case 'MEETING_HELD':
+        void runResolveRequest('MEETING_HELD', {
+          reportedMeetingAt: localDateTimeToIso(meetingHeldLocal.trim()),
+          note: meetingHeldNote.trim() || null,
+        });
         break;
       case 'REJECT_CHANGE_REQUEST':
         void runResolveRequest('REJECTED', { note: rejectNote.trim() });
@@ -3148,6 +3233,88 @@ export function ManagerRecoveryDrawer({
                         : ' ve iptal nedeni istenir.'}
                     </p>
                   )}
+
+                  {selectedDecision === 'MEETING_HELD' && (() => {
+                    const acceptedAt = reviewedJob.workflowContext.lifecycle.acceptedAt;
+                    let meetingHeldMinLocal: string | undefined;
+                    if (acceptedAt) {
+                      try {
+                        meetingHeldMinLocal = isoInstantToLocalDateTime(acceptedAt);
+                      } catch {
+                        meetingHeldMinLocal = undefined;
+                      }
+                    }
+                    const remaining = NOTE_MAX_LENGTH - Array.from(meetingHeldNote.trim()).length;
+                    return (
+                      <fieldset className="manager-recovery-fieldset" disabled={formLocked}>
+                        <div className="field-group">
+                          <WheelDateTimeField
+                            mode="datetime"
+                            id={meetingHeldTimeId}
+                            name="reportedMeetingAt"
+                            value={meetingHeldLocal}
+                            min={meetingHeldMinLocal}
+                            max={meetingHeldMaxLocal}
+                            onChange={(val) => {
+                              setMeetingHeldLocal(val);
+                              setErrors((prev) => ({ ...prev, meetingHeldAt: undefined }));
+                              setSubmitError('');
+                              clearIntentKey();
+                            }}
+                            required
+                            disabled={formLocked}
+                            invalid={Boolean(errors.meetingHeldAt)}
+                            controlRef={meetingHeldTimeRef}
+                            aria-describedby={errors.meetingHeldAt ? `${meetingHeldTimeId}-error` : undefined}
+                            label="Görüşmenin yapıldığı zaman"
+                          />
+                          {errors.meetingHeldAt && (
+                            <p id={`${meetingHeldTimeId}-error`} className="field-error" role="alert">
+                              {errors.meetingHeldAt}
+                            </p>
+                          )}
+                        </div>
+                        <div className="field-group">
+                          <label htmlFor={meetingHeldNoteId}>Not (isteğe bağlı)</label>
+                          <textarea
+                            ref={meetingHeldNoteRef}
+                            id={meetingHeldNoteId}
+                            name="meetingHeldNote"
+                            rows={4}
+                            value={meetingHeldNote}
+                            aria-invalid={errors.meetingHeldNote ? true : undefined}
+                            aria-describedby={[
+                              `${meetingHeldNoteId}-help`,
+                              errors.meetingHeldNote ? `${meetingHeldNoteId}-error` : null,
+                            ].filter(Boolean).join(' ')}
+                            onChange={(event) => {
+                              setMeetingHeldNote(event.target.value);
+                              setErrors((prev) => ({ ...prev, meetingHeldNote: undefined }));
+                              setSubmitError('');
+                              clearIntentKey();
+                            }}
+                          />
+                          <span className="form-help" id={`${meetingHeldNoteId}-help`}>
+                            İsteğe bağlı olarak yönetici beyanına not ekleyebilirsiniz. En fazla
+                            {' '}{NOTE_MAX_LENGTH.toLocaleString('tr-TR')} karakter.
+                          </span>
+                          {counterState(remaining) !== 'hidden' && (
+                            <ProgressiveCounter
+                              remaining={remaining}
+                              dataCounter="meeting-held-note"
+                            >
+                              {Math.max(0, remaining).toLocaleString('tr-TR')} karakter kaldı
+                            </ProgressiveCounter>
+                          )}
+                          {errors.meetingHeldNote && (
+                            <p id={`${meetingHeldNoteId}-error`} className="field-error" role="alert">
+                              {errors.meetingHeldNote}
+                            </p>
+                          )}
+                        </div>
+                      </fieldset>
+                    );
+                  })()}
 
                   {selectedDecision === 'REJECT_CHANGE_REQUEST' && (
                     <fieldset className="manager-recovery-fieldset" disabled={formLocked}>

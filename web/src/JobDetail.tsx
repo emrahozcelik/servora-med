@@ -1516,6 +1516,7 @@ export function JobDetailPanel({
                   job={job}
                   lifecycle={job.workflowContext.lifecycle}
                   requirements={presentation.requirements}
+                  meetingAt={job.type === 'SALES_MEETING' ? meetingDetails?.meetingAt ?? null : null}
                 />
               </div>
             )}
