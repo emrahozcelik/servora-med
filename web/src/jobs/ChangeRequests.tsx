@@ -738,7 +738,7 @@ export function ManagementChangeRequestPanel({
                 {mutationError}
               </p>
             )}
-            <div className="review-buttons">
+            <div className="review-buttons review-buttons--dom-order">
               <button className="secondary-button" type="button" disabled={pending !== null} onClick={closeDialog}>
                 Vazgeç
               </button>

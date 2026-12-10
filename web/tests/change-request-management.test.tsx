@@ -273,6 +273,12 @@ describe('ManagementChangeRequestPanel', () => {
     expect(drawer?.textContent).toContain(
       'Öneri kapatılır ve geri açılamaz. Personel gerekirse yeni bir öneri gönderebilir.',
     );
+    const footer = drawer?.querySelector('form.change-request-form .review-buttons');
+    expect(footer?.classList.contains('review-buttons--dom-order')).toBe(true);
+    const footerButtons = Array.from(footer?.querySelectorAll('button') ?? []);
+    expect(footerButtons.map((entry) => entry.textContent?.trim())).toEqual(['Vazgeç', 'Öneriyi kapat']);
+    expect(footerButtons[0]?.classList.contains('secondary-button')).toBe(true);
+    expect(footerButtons[1]?.classList.contains('primary-button')).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
 
     await submitDrawer();
