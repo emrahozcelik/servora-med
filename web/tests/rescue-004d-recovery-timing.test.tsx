@@ -757,17 +757,30 @@ describe('RESCUE-004/D1 server-derived recovery timing', () => {
       .find((b) => b.textContent?.includes('En güncel bilgileri yükle'));
     expect(reloadButton).toBeDefined();
 
-    // Click shared reload -> triggers actual GET /api/job-cards/job-1 -> closes drawer and updates section to EXPIRED
+    // UI-010 D-3: the shared reload fetches canonical truth in place; the drawer
+    // stays open, adopts the latest record and drops the no-longer-valid
+    // ACCEPT_PROPOSED_TIME selection without choosing another (R-7).
     await act(async () => { reloadButton!.click(); });
     await settle();
 
     expect(detailGetCount).toBe(3);
-    expect(host.querySelector('[data-manager-recovery-form="true"]')).toBeNull();
+    expect(host.querySelector('[data-manager-recovery-form="true"]')).not.toBeNull();
+    expect(host.querySelector('[data-recovery-adopted="true"]')?.textContent)
+      .toContain('Güncel bilgiler yüklendi.');
+    expect(host.querySelector('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]')).toBeNull();
+    expect(host.querySelector('[data-recovery-adopted-decision-removed="true"]')?.textContent)
+      .toContain('Seçili karar artık geçerli değil.');
     expect(host.querySelector('[data-assignment-offer-proposal="EXPIRED"]')).not.toBeNull();
     expect(host.querySelector('[data-assignment-offer-proposal-expired="true"]')?.textContent)
       .toContain('Önerilen zaman geçti');
 
-    // Reopening drawer no longer offers ACCEPT_PROPOSED_TIME
+    // Closing and reopening still shows the EXPIRED proposal and never offers
+    // ACCEPT_PROPOSED_TIME again.
+    await act(async () => {
+      Array.from(host.querySelectorAll<HTMLButtonElement>('button'))
+        .find((b) => b.textContent?.trim() === 'Vazgeç')!.click();
+    });
+    await settle();
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
     });

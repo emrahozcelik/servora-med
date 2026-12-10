@@ -960,7 +960,7 @@ describe('RESCUE-004/D1 fresh recovery entry and selection integrity', () => {
     expect(detailGetCount).toBe(2);
     expect(host.querySelector('[data-assignment-offer-proposal="PENDING"]')).not.toBeNull();
     expect(recoveryForm(host)!.querySelector('[data-recovery-submit-error="true"]')?.textContent)
-      .toContain('İş başka bir işlemle güncellendi.');
+      .toContain('Bu iş başka bir işlemle güncellendi.');
   });
 
   it('ignores a stale opening-read completion after close and reopen', async () => {
