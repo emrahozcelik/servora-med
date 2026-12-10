@@ -41,6 +41,9 @@ async function at057(run: (pool: Pool, store: PostgresMigrationStore) => Promise
     // SALE-003.1B: the shared realtime insert reads the 071 delivery link to
     // decide the hidden sale-delivery hint.
     await pool.query('ALTER TABLE job_cards ADD COLUMN delivery_source_sale_id UUID');
+    // PM PR-1: the shared JobCard row mapper reads the 082 retrospective
+    // marker while creating the 057-era fixture row before upgrade.
+    await pool.query('ALTER TABLE job_cards ADD COLUMN retrospective_recorded_at TIMESTAMPTZ');
     await run(pool, store);
   } finally {
     await pool.end(); await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
@@ -60,6 +63,7 @@ async function dropFixtureOnlyColumns(pool: Pool) {
   );
   await pool.query('ALTER TABLE job_cards DROP COLUMN follow_up_cycle_end_reason');
   await pool.query('ALTER TABLE job_cards DROP COLUMN delivery_source_sale_id');
+  await pool.query('ALTER TABLE job_cards DROP COLUMN retrospective_recorded_at');
 }
 
 async function tableStorage(pool: Pool) {

@@ -140,8 +140,11 @@ async function evaluateMeeting(
    * submitted with the existing `FOLLOW_UP_REQUIRED` outcome, a structured
    * unsuccessful reason and an EMPTY `meetingAt`. No meeting time is ever
    * fabricated; every other outcome still requires a valid one.
+   * PM contract §6: a retrospective card records a meeting that took place,
+   * so this exception never applies when `retrospectiveRecordedAt` is set.
    */
-  const notHeldVisit = details?.outcome === 'FOLLOW_UP_REQUIRED'
+  const notHeldVisit = !isRetrospective
+    && details?.outcome === 'FOLLOW_UP_REQUIRED'
     && unsuccessfulReasonPresent
     && details.meetingAt === null;
   const followUpValid = details?.nextFollowUpAt === null

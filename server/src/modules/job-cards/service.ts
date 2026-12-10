@@ -4158,12 +4158,11 @@ export class JobCardService {
           }
           metContact = { id: contact.id, name: contact.name, title: contact.title };
         }
-        // Validate the merged post-patch state so a partial update cannot
-        // persist FOLLOW_UP_REQUIRED without its structured unsuccessful reason.
-        validateMeetingDetailsCandidate(candidate, { requireUnsuccessfulReason: true });
         if ((job.retrospectiveRecordedAt ?? null) !== null
-          && input.meetingAt !== undefined
-          && input.meetingAt !== null) {
+          && input.meetingAt !== undefined) {
+          if (input.meetingAt === null) {
+            throw validation('meetingAt');
+          }
           const instants = await transaction.getJobLifecycleInstants(actor.organizationId, jobCardId);
           if (!isRetrospectiveMeetingTimeValid(input.meetingAt, {
             acceptedAt: instants.acceptedAt,
@@ -4172,6 +4171,9 @@ export class JobCardService {
             throw validation('meetingAt');
           }
         }
+        // Validate the merged post-patch state so a partial update cannot
+        // persist FOLLOW_UP_REQUIRED without its structured unsuccessful reason.
+        validateMeetingDetailsCandidate(candidate, { requireUnsuccessfulReason: true });
         const changedFields = MEETING_DETAIL_FIELDS.filter((field) => (
           Object.hasOwn(input, field)
           || (field === 'unsuccessfulReason' && Object.hasOwn(input, 'outcome'))

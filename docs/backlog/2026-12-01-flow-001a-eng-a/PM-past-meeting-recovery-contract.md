@@ -100,8 +100,9 @@ Failure → `409 PAST_MEETING_RECORD_NOT_ELIGIBLE` (no detail leak beyond the co
 **Effects, one transaction, under the JobCard lock:**
 
 - `meetingAt` validated `accepted_at <= meetingAt <= requestTime` → else `400 VALIDATION_ERROR` (`meetingAt`).
-- Meeting detail `meeting_at` set to `meetingAt` (create the detail row if absent,
-  same as the existing detail writer).
+- Meeting detail `meeting_at` set to `meetingAt` on the existing detail row. SALES_MEETING
+  creation always inserts that row, so a missing row is an invariant violation, exactly as
+  in the existing meeting-details writer.
 - If the LATE_START episode-1 incident does not exist yet, materialize it exactly
   as START does, then recover it at `requestTime` with the actor (reuse
   `resolveOverdueRecoveryTarget` with a `RECORD_PAST_MEETING` case equal to START's).
@@ -123,7 +124,10 @@ For a card with `retrospective_recorded_at IS NOT NULL`:
 `accepted_at <= meeting_at <= requestTime` is enforced in
 `PATCH /:id/meeting-details`, in any other path that can write `meeting_at`
 (check the general `PATCH /:id`), and in submission readiness
-(`submission-policy.ts`, `meetingAtValid`). Normal cards keep today's rule
+(`submission-policy.ts`, `meetingAtValid`). A retrospective card records a meeting that
+took place, so `meeting_at` can never be cleared on it (`meetingAt: null` → `400
+VALIDATION_ERROR`) and the "not held visit" readiness exception does not apply to it.
+Normal cards keep today's rule
 (`meeting_at <= now + 15 min`) unchanged.
 
 ## 7. `MEETING_HELD`

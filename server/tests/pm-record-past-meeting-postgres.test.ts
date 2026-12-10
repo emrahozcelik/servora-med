@@ -1334,4 +1334,141 @@ describe.skipIf(!databaseUrl)('PM PR-1 — RECORD_PAST_MEETING (PostgreSQL 17)',
       expect(normalDetail.json().workflowContext.submissionReadiness.ready).toBe(true);
     });
   });
+
+  it('section 6 not-held-visit rule: rejects PATCH meetingAt null and denies the not-held-visit readiness exception on retrospective cards', async () => {
+    await withPmSchema('pm_rpm_sec6_null', async (pool) => {
+      const baseline = await readDbBaseline(pool);
+      const clock = { now: baseline };
+      const org = await seedPmOrg(pool);
+      const acceptedAt = new Date(baseline.getTime() - 120 * MINUTE_MS);
+      const scheduledAt = new Date(baseline.getTime() - 90 * MINUTE_MS);
+      const scheduledEndsAt = new Date(baseline.getTime() - 30 * MINUTE_MS);
+      const requestedAt = new Date(baseline.getTime() - 20 * MINUTE_MS);
+      const initialMeetingAt = new Date(baseline.getTime() - 15 * MINUTE_MS).toISOString();
+      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+
+      const retro = await seedVisitJob(pool, {
+        organizationId: org.organizationId,
+        assignedTo: org.staff.id,
+        createdBy: org.manager.id,
+        customerId: org.customerId,
+        contactId: org.plannedContactId,
+        acceptedAt,
+        scheduledAt,
+        scheduledEndsAt,
+        revisionCreatedAt: acceptedAt,
+      });
+      await seedChangeRequest(pool, {
+        organizationId: org.organizationId,
+        jobCardId: retro.id,
+        requestedBy: org.staff.id,
+        requestedAt,
+        jobStatusAtRequest: 'ACCEPTED',
+        state: 'OPEN',
+      });
+      const rec = await callJobRoute(
+        org.staff,
+        {
+          method: 'POST',
+          url: `/api/job-cards/${retro.id}/record-past-meeting`,
+          payload: {
+            clientActionId: randomUUID(),
+            expectedVersion: retro.version,
+            meetingAt: initialMeetingAt,
+          },
+        },
+        service,
+      );
+      expect(rec.statusCode).toBe(200);
+      let retroVersion = rec.json().version as number;
+
+      // PATCH meetingAt: null -> 400 VALIDATION_ERROR on meetingAt.
+      const clearPatch = await callJobRoute(
+        org.staff,
+        {
+          method: 'PATCH',
+          url: `/api/job-cards/${retro.id}/meeting-details`,
+          payload: {
+            clientActionId: randomUUID(),
+            expectedVersion: retroVersion,
+            meetingAt: null,
+          },
+        },
+        service,
+      );
+      expect(clearPatch.statusCode).toBe(400);
+      expect(clearPatch.json()).toMatchObject({
+        code: 'VALIDATION_ERROR',
+        details: { fieldErrors: { meetingAt: expect.any(String) } },
+      });
+
+      // Retrospective card with FOLLOW_UP_REQUIRED + unsuccessfulReason + valid meeting_at is ready.
+      const validFollowUpPatch = await callJobRoute(
+        org.staff,
+        {
+          method: 'PATCH',
+          url: `/api/job-cards/${retro.id}/meeting-details`,
+          payload: {
+            clientActionId: randomUUID(),
+            expectedVersion: retroVersion,
+            outcome: 'FOLLOW_UP_REQUIRED',
+            unsuccessfulReason: 'CONTACT_BUSY',
+            meetingSummary: 'Yetkili meşguldü, takip gerekli.',
+          },
+        },
+        service,
+      );
+      expect(validFollowUpPatch.statusCode).toBe(200);
+      retroVersion = validFollowUpPatch.json().jobCardVersion as number;
+
+      const readyDetail = await callJobRoute(
+        org.staff,
+        { method: 'GET', url: `/api/job-cards/${retro.id}` },
+        service,
+      );
+      expect(readyDetail.statusCode).toBe(200);
+      expect(readyDetail.json().workflowContext.submissionReadiness.ready).toBe(true);
+      expect(readyDetail.json().workflowContext.submissionReadiness.items).toContainEqual({
+        code: 'MEETING_TIME_VALID',
+        state: 'met',
+        field: 'meetingAt',
+      });
+
+      // With meeting_at forced NULL by SQL, not-held-visit exception must NOT apply.
+      await pool.query(
+        `UPDATE job_card_meeting_details SET meeting_at = NULL WHERE job_card_id = $1`,
+        [retro.id],
+      );
+      const nullDetail = await callJobRoute(
+        org.staff,
+        { method: 'GET', url: `/api/job-cards/${retro.id}` },
+        service,
+      );
+      expect(nullDetail.statusCode).toBe(200);
+      expect(nullDetail.json().workflowContext.submissionReadiness.ready).toBe(false);
+      expect(nullDetail.json().workflowContext.submissionReadiness.items).toContainEqual({
+        code: 'MEETING_TIME_VALID',
+        state: 'missing',
+        field: 'meetingAt',
+      });
+      const nullSubmit = await callJobRoute(
+        org.staff,
+        {
+          method: 'POST',
+          url: `/api/job-cards/${retro.id}/submit-for-approval`,
+          payload: {
+            clientActionId: randomUUID(),
+            expectedVersion: retroVersion,
+            note: 'Onaya gönderim.',
+          },
+        },
+        service,
+      );
+      expect(nullSubmit.statusCode).toBe(400);
+      expect(nullSubmit.json()).toMatchObject({
+        code: 'MEETING_NOT_READY',
+        details: { fieldErrors: { meetingAt: expect.any(String) } },
+      });
+    });
+  });
 });
