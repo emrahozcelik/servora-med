@@ -22,6 +22,7 @@ import {
   listStaffOccupiedIntervals,
   staffOccupancyConflictExistsSql,
 } from './occupancy.js';
+import { PAST_MEETING_RESULT_PENDING_STATUSES } from './policy.js';
 import {
   ACTIVE_JOB_CARD_STATUSES,
   FOLLOW_UP_CYCLE_END_REASONS,
@@ -54,6 +55,7 @@ import {
   type JobChangeRequestResolution,
   type JobLifecycleFacts,
   type LifecycleCommand,
+  type MeetingHeldDeclarationView,
   type Paginated,
   type PastMeetingEligibilityChangeRequest,
   type PersistedJobCardDetail,
@@ -544,6 +546,74 @@ async function withPastMeetingEligibilityFacts(
       changeRequests,
     },
   };
+}
+
+async function selectLatestMeetingHeldDeclaration(
+  executor: SqlExecutor,
+  organizationId: string,
+  jobCardId: string,
+): Promise<MeetingHeldDeclarationView | null> {
+  const result = await executor.query<{
+    id: string;
+    reported_meeting_at: Date;
+    resolved_at: Date;
+    resolution_note: string | null;
+    declared_by_id: string;
+    declared_by_name: string;
+  }>(
+    `SELECT cr.id,
+            cr.reported_meeting_at,
+            cr.resolved_at,
+            cr.resolution_note,
+            declarer.id AS declared_by_id,
+            declarer.name AS declared_by_name
+       FROM job_card_change_requests cr
+       JOIN users declarer
+         ON declarer.organization_id = cr.organization_id
+        AND declarer.id = cr.resolved_by
+      WHERE cr.organization_id = $1
+        AND cr.job_card_id = $2
+        AND cr.state = 'CLOSED'
+        AND cr.resolution = 'MEETING_HELD'
+      ORDER BY cr.resolved_at DESC, cr.id DESC
+      LIMIT 1`,
+    [organizationId, jobCardId],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return {
+    changeRequestId: row.id,
+    reportedMeetingAt: row.reported_meeting_at.toISOString(),
+    declaredBy: { id: row.declared_by_id, name: row.declared_by_name },
+    declaredAt: row.resolved_at.toISOString(),
+    note: row.resolution_note,
+  };
+}
+
+/**
+ * Loads the latest closed `MEETING_HELD` declaration for `SALES_MEETING` cards
+ * across all statuses, so completed/submitted/revision cards keep it visible.
+ */
+async function withMeetingHeldDeclaration(
+  executor: SqlExecutor,
+  detail: PersistedJobCardDetail,
+): Promise<PersistedJobCardDetail> {
+  if (detail.type !== 'SALES_MEETING') return detail;
+  return {
+    ...detail,
+    meetingHeldDeclaration: await selectLatestMeetingHeldDeclaration(
+      executor, detail.organizationId, detail.id,
+    ),
+  };
+}
+
+async function hydrateJobCardDetail(
+  executor: SqlExecutor,
+  row: JobCardDetailRow,
+): Promise<PersistedJobCardDetail> {
+  const withLinks = await withSaleDeliveryLinks(executor, mapJobCardDetail(row));
+  const withDeclaration = await withMeetingHeldDeclaration(executor, withLinks);
+  return withPastMeetingEligibilityFacts(executor, withDeclaration);
 }
 
 function lifecycleIntentError(code: string): AppError {
@@ -2383,7 +2453,6 @@ type JobCardDetailRow = JobCardRow & {
   change_request_requested_at: Date | null;
   change_request_requested_by_id: string | null;
   change_request_requested_by_name: string | null;
-  change_request_reported_meeting_at?: Date | null;
   /** OVR-5b §5.3: an open LATE_START / LATE_SUBMISSION incident exists. */
   has_open_overdue_incident: boolean;
   /** OVR-5b §3.7: effective deadline of the current revision episode. */
@@ -2427,6 +2496,7 @@ type JobCardListRow = {
   assignee_id: string;
   assignee_name: string;
   delivery_item_count: number;
+  past_meeting_result_pending?: boolean;
   source_job_card_id: string | null;
   /** Selected only by the overdue list projection (see `listJobCards`). */
   overdue_since?: Date | null;
@@ -3058,7 +3128,6 @@ const JOB_CARD_DETAIL_QUERY = `SELECT j.id, j.organization_id, j.type, j.status,
        change_request.requested_at AS change_request_requested_at,
        change_request.requested_by_id AS change_request_requested_by_id,
        change_request.requested_by_name AS change_request_requested_by_name,
-       change_request.reported_meeting_at AS change_request_reported_meeting_at,
        (SELECT EXISTS (
           SELECT 1
             FROM job_card_overdue_incidents open_incident
@@ -3141,7 +3210,6 @@ LEFT JOIN LATERAL (
          cr.reason_code,
          cr.reason_text,
          cr.requested_at,
-         cr.reported_meeting_at,
          requester.id AS requested_by_id,
          requester.name AS requested_by_name
   FROM job_card_change_requests cr
@@ -3322,7 +3390,6 @@ function mapJobCardDetail(row: JobCardDetailRow): PersistedJobCardDetail {
             id: row.change_request_requested_by_id!,
             name: row.change_request_requested_by_name,
           },
-          reportedMeetingAt: mapInstant(row.change_request_reported_meeting_at ?? null),
         },
     // OVR-5b: the server-computed open-lateness flag and the effective
     // correction deadline of the current revision episode.
@@ -3375,6 +3442,7 @@ function mapJobCardListItem(row: JobCardListRow): PersistedJobCardListItem {
       : { id: row.contact_id, name: row.contact_name! },
     assignee: { id: row.assignee_id, name: row.assignee_name },
     deliveryItemCount: Number(row.delivery_item_count),
+    pastMeetingResultPending: row.past_meeting_result_pending === true,
   };
 }
 
@@ -3441,6 +3509,11 @@ const WORKSPACE_JOINS = `FROM job_cards j
   LEFT JOIN contacts ct
     ON ct.organization_id = j.organization_id AND ct.id = j.contact_id`;
 
+function pastMeetingResultPendingSql(jobAlias: string): string {
+  const statuses = PAST_MEETING_RESULT_PENDING_STATUSES.map((status) => `'${status}'`).join(', ');
+  return `(${jobAlias}.retrospective_recorded_at IS NOT NULL AND ${jobAlias}.status IN (${statuses}))`;
+}
+
 const JOB_CARD_LIST_COLUMNS = `j.id, j.type, j.status, j.version, j.title, j.priority, j.due_date,
   j.scheduled_at, j.scheduled_ends_at, j.engagement_kind, j.created_at, j.updated_at, j.staff_completed_at,
   j.source_job_card_id,
@@ -3448,6 +3521,7 @@ const JOB_CARD_LIST_COLUMNS = `j.id, j.type, j.status, j.version, j.title, j.pri
   ct.id AS contact_id, ct.name AS contact_name,
   u.id AS assignee_id, u.name AS assignee_name,
   COALESCE(delivery.delivery_item_count, 0)::int AS delivery_item_count,
+  ${pastMeetingResultPendingSql('j')} AS past_meeting_result_pending,
   ${earlyStartAuthorizationExistsSql('j')} AS has_early_start_authorization,
   latest_offer.state AS assignment_offer_state,
   latest_offer.acceptance_due_at AS assignment_offer_due_at,
@@ -3778,8 +3852,7 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
       [organizationId, jobCardId],
     );
     if (!result.rows[0]) return null;
-    const withLinks = await withSaleDeliveryLinks(this.client, mapJobCardDetail(result.rows[0]));
-    return withPastMeetingEligibilityFacts(this.client, withLinks);
+    return hydrateJobCardDetail(this.client, result.rows[0]);
   }
 
   async getFollowUpSource(
@@ -6704,8 +6777,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
       [organizationId, jobCardId],
     );
     if (!result.rows[0]) return null;
-    const withLinks = await withSaleDeliveryLinks(this.pool, mapJobCardDetail(result.rows[0]));
-    return withPastMeetingEligibilityFacts(this.pool, withLinks);
+    return hydrateJobCardDetail(this.pool, result.rows[0]);
   }
 
   async hasActiveFollowUpChildren(organizationId: string, sourceJobCardId: string) {

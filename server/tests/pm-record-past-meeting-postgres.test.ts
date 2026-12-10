@@ -78,9 +78,9 @@ describe.skipIf(!databaseUrl)('PM PR-1 — RECORD_PAST_MEETING (PostgreSQL 17)',
         pastMeetingResultPending: false,
         changeRequest: {
           id: requestId,
-          reportedMeetingAt: null,
         },
       });
+      expect(staffBefore.json().changeRequest).not.toHaveProperty('reportedMeetingAt');
       expect(staffBefore.json().workflowContext.allowedCommands).not.toContain('RECORD_PAST_MEETING');
 
       // Viewer-specific: manager sees pastMeetingRecordAvailable: false.

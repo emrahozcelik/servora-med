@@ -151,7 +151,24 @@ Normal cards keep today's rule
   `pastMeetingRecordAvailable: boolean` (viewer-specific, false for non-eligible
   viewers); `pastMeetingResultPending: boolean` = `retrospectiveRecordedAt !== null`
   and status in (`IN_PROGRESS`, `REVISION_REQUESTED`).
-- Change request DTO: `reportedMeetingAt: string | null`.
+- Resolve receipt: `reportedMeetingAt: string | null`. The open `changeRequest`
+  projection keeps its meaning (the single OPEN request only) and gains no PM field.
+- Owner review 2026-12-10 (three P2s):
+  1. **Persistent declaration.** Job detail `meetingHeldDeclaration:
+     { changeRequestId, reportedMeetingAt, declaredBy: { id, name }, declaredAt, note } | null`
+     is the latest closed `MEETING_HELD` request on the card. It stays readable after the
+     card moves on (IN_PROGRESS, WAITING_APPROVAL, COMPLETED …) to every viewer who may
+     read the job detail today (no new visibility rule). The manager-declared time
+     (`meetingHeldDeclaration.reportedMeetingAt`) and the staff-recorded time
+     (`meetingDetails.meetingAt`) are read separately; neither overwrites the other.
+  2. **List and board.** `pastMeetingResultPending` (same definition as on the detail)
+     is projected on the existing job list, board and follow-up list items, computed
+     in the projection SQL. No new status, report, filter or lateness engine.
+  3. **Manager decision availability.** Job detail `meetingHeldDecisionAvailable:
+     boolean`, viewer-specific, computed on the server by the same pure function the
+     resolve path uses to accept or reject `MEETING_HELD` (flag, existing resolve
+     authorization, SALES_MEETING in ACCEPTED, open current-cycle request). The web
+     shows the option only from this fact and never re-derives the rule.
 - New fields are additive; no existing field changes meaning.
 
 ## 9. Tests (PostgreSQL 17, real DB)

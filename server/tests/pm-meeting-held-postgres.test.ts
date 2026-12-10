@@ -785,4 +785,552 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
       });
     });
   });
+
+  it('meetingHeldDeclaration: null without MEETING_HELD, persists across RECORD_PAST_MEETING/SUBMIT/APPROVE for manager and staff separately from meetingDetails.meetingAt, and prefers the latest MEETING_HELD', async () => {
+    await withPmSchema('pm_mh_decl', async (pool) => {
+      const baseline = await readDbBaseline(pool);
+      const clock = { now: baseline };
+      const org = await seedPmOrg(pool);
+      const acceptedAt = new Date(baseline.getTime() - 120 * MINUTE_MS);
+      const scheduledAt = new Date(baseline.getTime() - 90 * MINUTE_MS);
+      const scheduledEndsAt = new Date(baseline.getTime() - 30 * MINUTE_MS);
+      const requestedAt = new Date(baseline.getTime() - 25 * MINUTE_MS);
+      const reportedMeetingAt = new Date(baseline.getTime() - 20 * MINUTE_MS).toISOString();
+      const staffMeetingAt = new Date(baseline.getTime() - 12 * MINUTE_MS).toISOString();
+
+      const job = await seedVisitJob(pool, {
+        organizationId: org.organizationId,
+        assignedTo: org.staff.id,
+        createdBy: org.manager.id,
+        customerId: org.customerId,
+        contactId: org.plannedContactId,
+        acceptedAt,
+        scheduledAt,
+        scheduledEndsAt,
+        revisionCreatedAt: acceptedAt,
+      });
+      const generalTask = await seedVisitJob(pool, {
+        organizationId: org.organizationId,
+        assignedTo: org.staff.id,
+        createdBy: org.manager.id,
+        customerId: org.customerId,
+        type: 'GENERAL_TASK',
+        status: 'ACCEPTED',
+        acceptedAt,
+      });
+      const requestId = await seedChangeRequest(pool, {
+        organizationId: org.organizationId,
+        jobCardId: job.id,
+        requestedBy: org.staff.id,
+        requestedAt,
+        jobStatusAtRequest: 'ACCEPTED',
+        state: 'OPEN',
+      });
+      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+
+      // Null for cards without MEETING_HELD.
+      const beforeRes = await callJobRoute(
+        org.manager,
+        { method: 'GET', url: `/api/job-cards/${job.id}` },
+        service,
+      );
+      expect(beforeRes.statusCode).toBe(200);
+      expect(beforeRes.json().meetingHeldDeclaration).toBeNull();
+      const taskRes = await callJobRoute(
+        org.manager,
+        { method: 'GET', url: `/api/job-cards/${generalTask.id}` },
+        service,
+      );
+      expect(taskRes.statusCode).toBe(200);
+      expect(taskRes.json().meetingHeldDeclaration).toBeNull();
+
+      // Manager resolves with MEETING_HELD -> open changeRequest becomes null, declaration persists.
+      const resolveClock = new Date(baseline.getTime());
+      clock.now = resolveClock;
+      const resolved = await callJobRoute(
+        org.manager,
+        {
+          method: 'POST',
+          url: `/api/job-cards/${job.id}/change-requests/${requestId}/resolve`,
+          payload: {
+            clientActionId: randomUUID(),
+            resolution: 'MEETING_HELD',
+            reportedMeetingAt,
+            note: 'Klinik müdürü görüşmeyi teyit etti.',
+          },
+        },
+        service,
+      );
+      expect(resolved.statusCode).toBe(200);
+      const expectedDeclaration = {
+        changeRequestId: requestId,
+        reportedMeetingAt,
+        declaredBy: { id: org.manager.id, name: 'PM Müdür' },
+        declaredAt: resolveClock.toISOString(),
+        note: 'Klinik müdürü görüşmeyi teyit etti.',
+      };
+
+      const afterResolve = await callJobRoute(
+        org.manager,
+        { method: 'GET', url: `/api/job-cards/${job.id}` },
+        service,
+      );
+      expect(afterResolve.statusCode).toBe(200);
+      expect(afterResolve.json().changeRequest).toBeNull();
+      expect(afterResolve.json().meetingHeldDeclaration).toEqual(expectedDeclaration);
+
+      // Staff records past meeting with a different staffMeetingAt, edits result, submits, and manager approves.
+      clock.now = new Date(baseline.getTime() + 5 * MINUTE_MS);
+      const recorded = await callJobRoute(
+        org.staff,
+        {
+          method: 'POST',
+          url: `/api/job-cards/${job.id}/record-past-meeting`,
+          payload: {
+            clientActionId: randomUUID(),
+            expectedVersion: job.version,
+            meetingAt: staffMeetingAt,
+          },
+        },
+        service,
+      );
+      expect(recorded.statusCode).toBe(200);
+      expect(recorded.json().meetingHeldDeclaration).toEqual(expectedDeclaration);
+
+      let version = recorded.json().version as number;
+      clock.now = new Date(baseline.getTime() + 6 * MINUTE_MS);
+      const edited = await callJobRoute(
+        org.staff,
+        {
+          method: 'PATCH',
+          url: `/api/job-cards/${job.id}/meeting-details?includeMetContactCapability=true`,
+          payload: {
+            clientActionId: randomUUID(),
+            expectedVersion: version,
+            meetingAt: staffMeetingAt,
+            outcome: 'POSITIVE',
+            meetingSummary: 'Teklif talebi alındı.',
+            metContactId: org.metContactId,
+          },
+        },
+        service,
+      );
+      expect(edited.statusCode).toBe(200);
+      version = edited.json().jobCardVersion as number;
+
+      clock.now = new Date(baseline.getTime() + 7 * MINUTE_MS);
+      const submitted = await callJobRoute(
+        org.staff,
+        {
+          method: 'POST',
+          url: `/api/job-cards/${job.id}/submit-for-approval`,
+          payload: {
+            clientActionId: randomUUID(),
+            expectedVersion: version,
+            note: 'Görüşme sonucu girildi.',
+          },
+        },
+        service,
+      );
+      expect(submitted.statusCode).toBe(200);
+      expect(submitted.json().status).toBe('WAITING_APPROVAL');
+      expect(submitted.json().meetingHeldDeclaration).toEqual(expectedDeclaration);
+      version = submitted.json().version as number;
+
+      clock.now = new Date(baseline.getTime() + 8 * MINUTE_MS);
+      const approved = await callJobRoute(
+        org.manager,
+        {
+          method: 'POST',
+          url: `/api/job-cards/${job.id}/approve`,
+          payload: {
+            clientActionId: randomUUID(),
+            expectedVersion: version,
+            note: 'Onaylandı.',
+          },
+        },
+        service,
+      );
+      expect(approved.statusCode).toBe(200);
+      expect(approved.json().status).toBe('COMPLETED');
+
+      // Both manager and assigned staff read detail & meeting-details separately with different times.
+      for (const viewer of [org.manager, org.staff]) {
+        const detailRes = await callJobRoute(
+          viewer,
+          { method: 'GET', url: `/api/job-cards/${job.id}` },
+          service,
+        );
+        expect(detailRes.statusCode).toBe(200);
+        expect(detailRes.json().changeRequest).toBeNull();
+        expect(detailRes.json().meetingHeldDeclaration).toEqual(expectedDeclaration);
+
+        const meetingDetailsRes = await callJobRoute(
+          viewer,
+          { method: 'GET', url: `/api/job-cards/${job.id}/meeting-details` },
+          service,
+        );
+        expect(meetingDetailsRes.statusCode).toBe(200);
+        expect(meetingDetailsRes.json().meetingAt).toBe(staffMeetingAt);
+        expect(detailRes.json().meetingHeldDeclaration.reportedMeetingAt).not.toBe(
+          meetingDetailsRes.json().meetingAt,
+        );
+      }
+
+      // A later MEETING_HELD is the one shown.
+      const multiJob = await seedVisitJob(pool, {
+        organizationId: org.organizationId,
+        assignedTo: org.staff.id,
+        createdBy: org.manager.id,
+        customerId: org.customerId,
+        acceptedAt,
+        scheduledAt,
+        scheduledEndsAt,
+        revisionCreatedAt: acceptedAt,
+      });
+      const earlierReportedAt = new Date(baseline.getTime() - 40 * MINUTE_MS);
+      const earlierResolvedAt = new Date(baseline.getTime() - 35 * MINUTE_MS);
+      await seedChangeRequest(pool, {
+        organizationId: org.organizationId,
+        jobCardId: multiJob.id,
+        requestedBy: org.staff.id,
+        requestedAt: new Date(baseline.getTime() - 45 * MINUTE_MS),
+        jobStatusAtRequest: 'ACCEPTED',
+        state: 'CLOSED',
+        resolution: 'MEETING_HELD',
+        resolvedBy: org.manager.id,
+        resolvedAt: earlierResolvedAt,
+        resolutionNote: 'İlk beyan',
+        reportedMeetingAt: earlierReportedAt,
+      });
+      const laterRequestId = await seedChangeRequest(pool, {
+        organizationId: org.organizationId,
+        jobCardId: multiJob.id,
+        requestedBy: org.staff.id,
+        requestedAt: new Date(baseline.getTime() - 18 * MINUTE_MS),
+        jobStatusAtRequest: 'ACCEPTED',
+        state: 'OPEN',
+      });
+      const laterReportedAt = new Date(baseline.getTime() - 10 * MINUTE_MS).toISOString();
+      const laterResolvedAt = new Date(baseline.getTime() + 10 * MINUTE_MS);
+      clock.now = laterResolvedAt;
+      const laterResolved = await callJobRoute(
+        org.admin,
+        {
+          method: 'POST',
+          url: `/api/job-cards/${multiJob.id}/change-requests/${laterRequestId}/resolve`,
+          payload: {
+            clientActionId: randomUUID(),
+            resolution: 'MEETING_HELD',
+            reportedMeetingAt: laterReportedAt,
+            note: 'Güncel ikinci beyan',
+          },
+        },
+        service,
+      );
+      expect(laterResolved.statusCode).toBe(200);
+
+      const multiDetail = await callJobRoute(
+        org.staff,
+        { method: 'GET', url: `/api/job-cards/${multiJob.id}` },
+        service,
+      );
+      expect(multiDetail.statusCode).toBe(200);
+      expect(multiDetail.json().meetingHeldDeclaration).toEqual({
+        changeRequestId: laterRequestId,
+        reportedMeetingAt: laterReportedAt,
+        declaredBy: { id: org.admin.id, name: 'PM Admin' },
+        declaredAt: laterResolvedAt.toISOString(),
+        note: 'Güncel ikinci beyan',
+      });
+    });
+  });
+
+  it('meetingHeldDecisionAvailable: agrees with resolve endpoint across eligible, flag-off, staff, non-ACCEPTED, wrong-assignee, prior-cycle, and no-open-request cases', async () => {
+    await withPmSchema('pm_mh_decision_avail', async (pool) => {
+      const baseline = await readDbBaseline(pool);
+      const clock = { now: baseline };
+      const org = await seedPmOrg(pool);
+      const acceptedAt = new Date(baseline.getTime() - 120 * MINUTE_MS);
+      const scheduledAt = new Date(baseline.getTime() - 90 * MINUTE_MS);
+      const scheduledEndsAt = new Date(baseline.getTime() - 30 * MINUTE_MS);
+      const requestedAt = new Date(baseline.getTime() - 20 * MINUTE_MS);
+      const reportedMeetingAt = new Date(baseline.getTime() - 15 * MINUTE_MS).toISOString();
+
+      // 1. Eligible card: true for manager/admin; false + 403 for assigned staff; false + 400 when flag off.
+      const eligibleJob = await seedVisitJob(pool, {
+        organizationId: org.organizationId,
+        assignedTo: org.staff.id,
+        createdBy: org.manager.id,
+        customerId: org.customerId,
+        acceptedAt,
+        scheduledAt,
+        scheduledEndsAt,
+        revisionCreatedAt: acceptedAt,
+      });
+      const eligibleReqId = await seedChangeRequest(pool, {
+        organizationId: org.organizationId,
+        jobCardId: eligibleJob.id,
+        requestedBy: org.staff.id,
+        requestedAt,
+        jobStatusAtRequest: 'ACCEPTED',
+        state: 'OPEN',
+      });
+
+      const { service: flagOnService } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service: flagOffService } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: false });
+
+      const managerEligible = await callJobRoute(
+        org.manager,
+        { method: 'GET', url: `/api/job-cards/${eligibleJob.id}` },
+        flagOnService,
+      );
+      expect(managerEligible.statusCode).toBe(200);
+      expect(managerEligible.json().meetingHeldDecisionAvailable).toBe(true);
+
+      const staffDetail = await callJobRoute(
+        org.staff,
+        { method: 'GET', url: `/api/job-cards/${eligibleJob.id}` },
+        flagOnService,
+      );
+      expect(staffDetail.statusCode).toBe(200);
+      expect(staffDetail.json().meetingHeldDecisionAvailable).toBe(false);
+      const staffResolve = await callJobRoute(
+        org.staff,
+        {
+          method: 'POST',
+          url: `/api/job-cards/${eligibleJob.id}/change-requests/${eligibleReqId}/resolve`,
+          payload: {
+            clientActionId: randomUUID(),
+            resolution: 'MEETING_HELD',
+            reportedMeetingAt,
+          },
+        },
+        flagOnService,
+      );
+      expect(staffResolve.statusCode).toBe(403);
+
+      const flagOffDetail = await callJobRoute(
+        org.manager,
+        { method: 'GET', url: `/api/job-cards/${eligibleJob.id}` },
+        flagOffService,
+      );
+      expect(flagOffDetail.statusCode).toBe(200);
+      expect(flagOffDetail.json().meetingHeldDecisionAvailable).toBe(false);
+      const flagOffResolve = await callJobRoute(
+        org.manager,
+        {
+          method: 'POST',
+          url: `/api/job-cards/${eligibleJob.id}/change-requests/${eligibleReqId}/resolve`,
+          payload: {
+            clientActionId: randomUUID(),
+            resolution: 'MEETING_HELD',
+            reportedMeetingAt,
+          },
+        },
+        flagOffService,
+      );
+      expect(flagOffResolve.statusCode).toBe(400);
+      expect(flagOffResolve.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
+
+      // 2. Non-ACCEPTED card (IN_PROGRESS).
+      const inProgressJob = await seedVisitJob(pool, {
+        organizationId: org.organizationId,
+        assignedTo: org.staff.id,
+        createdBy: org.manager.id,
+        customerId: org.customerId,
+        status: 'IN_PROGRESS',
+        acceptedAt,
+        startedAt: new Date(acceptedAt.getTime() + 10 * MINUTE_MS),
+        scheduledAt,
+        scheduledEndsAt,
+        revisionCreatedAt: acceptedAt,
+      });
+      const inProgressReqId = await seedChangeRequest(pool, {
+        organizationId: org.organizationId,
+        jobCardId: inProgressJob.id,
+        requestedBy: org.staff.id,
+        requestedAt,
+        jobStatusAtRequest: 'IN_PROGRESS',
+        state: 'OPEN',
+      });
+      const inProgressDetail = await callJobRoute(
+        org.manager,
+        { method: 'GET', url: `/api/job-cards/${inProgressJob.id}` },
+        flagOnService,
+      );
+      expect(inProgressDetail.statusCode).toBe(200);
+      expect(inProgressDetail.json().meetingHeldDecisionAvailable).toBe(false);
+      const inProgressResolve = await callJobRoute(
+        org.manager,
+        {
+          method: 'POST',
+          url: `/api/job-cards/${inProgressJob.id}/change-requests/${inProgressReqId}/resolve`,
+          payload: {
+            clientActionId: randomUUID(),
+            resolution: 'MEETING_HELD',
+            reportedMeetingAt,
+          },
+        },
+        flagOnService,
+      );
+      expect(inProgressResolve.statusCode).toBe(400);
+      expect(inProgressResolve.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
+
+      // 3. Open request from an earlier assignee.
+      const earlierAssigneeJob = await seedVisitJob(pool, {
+        organizationId: org.organizationId,
+        assignedTo: org.staff.id,
+        createdBy: org.manager.id,
+        customerId: org.customerId,
+        acceptedAt,
+        scheduledAt,
+        scheduledEndsAt,
+        revisionCreatedAt: acceptedAt,
+      });
+      const earlierAssigneeReqId = await seedChangeRequest(pool, {
+        organizationId: org.organizationId,
+        jobCardId: earlierAssigneeJob.id,
+        requestedBy: org.otherStaff.id,
+        requestedAt,
+        jobStatusAtRequest: 'ACCEPTED',
+        state: 'OPEN',
+      });
+      const earlierAssigneeDetail = await callJobRoute(
+        org.manager,
+        { method: 'GET', url: `/api/job-cards/${earlierAssigneeJob.id}` },
+        flagOnService,
+      );
+      expect(earlierAssigneeDetail.statusCode).toBe(200);
+      expect(earlierAssigneeDetail.json().meetingHeldDecisionAvailable).toBe(false);
+      const earlierAssigneeResolve = await callJobRoute(
+        org.manager,
+        {
+          method: 'POST',
+          url: `/api/job-cards/${earlierAssigneeJob.id}/change-requests/${earlierAssigneeReqId}/resolve`,
+          payload: {
+            clientActionId: randomUUID(),
+            resolution: 'MEETING_HELD',
+            reportedMeetingAt,
+          },
+        },
+        flagOnService,
+      );
+      expect(earlierAssigneeResolve.statusCode).toBe(400);
+      expect(earlierAssigneeResolve.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
+
+      // 4. Open request from an earlier acceptance cycle (requestedAt < acceptedAt).
+      const earlierCycleJob = await seedVisitJob(pool, {
+        organizationId: org.organizationId,
+        assignedTo: org.staff.id,
+        createdBy: org.manager.id,
+        customerId: org.customerId,
+        acceptedAt,
+        scheduledAt,
+        scheduledEndsAt,
+        revisionCreatedAt: acceptedAt,
+      });
+      const earlierCycleReqId = await seedChangeRequest(pool, {
+        organizationId: org.organizationId,
+        jobCardId: earlierCycleJob.id,
+        requestedBy: org.staff.id,
+        requestedAt: new Date(acceptedAt.getTime() - 5 * MINUTE_MS),
+        jobStatusAtRequest: 'ACCEPTED',
+        state: 'OPEN',
+      });
+      const earlierCycleDetail = await callJobRoute(
+        org.manager,
+        { method: 'GET', url: `/api/job-cards/${earlierCycleJob.id}` },
+        flagOnService,
+      );
+      expect(earlierCycleDetail.statusCode).toBe(200);
+      expect(earlierCycleDetail.json().meetingHeldDecisionAvailable).toBe(false);
+      const earlierCycleResolve = await callJobRoute(
+        org.manager,
+        {
+          method: 'POST',
+          url: `/api/job-cards/${earlierCycleJob.id}/change-requests/${earlierCycleReqId}/resolve`,
+          payload: {
+            clientActionId: randomUUID(),
+            resolution: 'MEETING_HELD',
+            reportedMeetingAt,
+          },
+        },
+        flagOnService,
+      );
+      expect(earlierCycleResolve.statusCode).toBe(400);
+      expect(earlierCycleResolve.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
+
+      // 5. No open request (no request at all, and after closing the eligible request).
+      const noRequestJob = await seedVisitJob(pool, {
+        organizationId: org.organizationId,
+        assignedTo: org.staff.id,
+        createdBy: org.manager.id,
+        customerId: org.customerId,
+        acceptedAt,
+        scheduledAt,
+        scheduledEndsAt,
+        revisionCreatedAt: acceptedAt,
+      });
+      const noRequestDetail = await callJobRoute(
+        org.manager,
+        { method: 'GET', url: `/api/job-cards/${noRequestJob.id}` },
+        flagOnService,
+      );
+      expect(noRequestDetail.statusCode).toBe(200);
+      expect(noRequestDetail.json().meetingHeldDecisionAvailable).toBe(false);
+      const noRequestResolve = await callJobRoute(
+        org.manager,
+        {
+          method: 'POST',
+          url: `/api/job-cards/${noRequestJob.id}/change-requests/${randomUUID()}/resolve`,
+          payload: {
+            clientActionId: randomUUID(),
+            resolution: 'MEETING_HELD',
+            reportedMeetingAt,
+          },
+        },
+        flagOnService,
+      );
+      expect(noRequestResolve.statusCode).toBe(404);
+
+      // Resolving the eligible card closes the open request; afterwards decision becomes false and re-resolve rejects 409.
+      const resolvedEligible = await callJobRoute(
+        org.manager,
+        {
+          method: 'POST',
+          url: `/api/job-cards/${eligibleJob.id}/change-requests/${eligibleReqId}/resolve`,
+          payload: {
+            clientActionId: randomUUID(),
+            resolution: 'MEETING_HELD',
+            reportedMeetingAt,
+          },
+        },
+        flagOnService,
+      );
+      expect(resolvedEligible.statusCode).toBe(200);
+      const afterClosedDetail = await callJobRoute(
+        org.manager,
+        { method: 'GET', url: `/api/job-cards/${eligibleJob.id}` },
+        flagOnService,
+      );
+      expect(afterClosedDetail.statusCode).toBe(200);
+      expect(afterClosedDetail.json().meetingHeldDecisionAvailable).toBe(false);
+      const afterClosedResolve = await callJobRoute(
+        org.manager,
+        {
+          method: 'POST',
+          url: `/api/job-cards/${eligibleJob.id}/change-requests/${eligibleReqId}/resolve`,
+          payload: {
+            clientActionId: randomUUID(),
+            resolution: 'MEETING_HELD',
+            reportedMeetingAt,
+          },
+        },
+        flagOnService,
+      );
+      expect(afterClosedResolve.statusCode).toBe(409);
+      expect(afterClosedResolve.json()).toMatchObject({ code: 'CHANGE_REQUEST_NOT_OPEN' });
+    });
+  });
 });

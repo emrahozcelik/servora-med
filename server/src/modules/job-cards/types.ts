@@ -782,6 +782,19 @@ export type PersistedJobCardDetail = JobCard & {
     revisionEffectiveAt: Date | null;
     changeRequests: readonly PastMeetingEligibilityChangeRequest[];
   };
+  /**
+   * PM past-meeting recovery (contract §8.1): latest closed `MEETING_HELD`
+   * decision on the card across all statuses.
+   */
+  meetingHeldDeclaration?: MeetingHeldDeclarationView | null;
+};
+
+export type MeetingHeldDeclarationView = {
+  changeRequestId: string;
+  reportedMeetingAt: string;
+  declaredBy: { id: string; name: string | null };
+  declaredAt: string;
+  note: string | null;
 };
 
 export type PastMeetingEligibilityChangeRequest = {
@@ -822,7 +835,6 @@ export type ChangeRequestView = {
   reasonText: string;
   requestedAt: string;
   requestedBy: { id: string; name: string | null };
-  reportedMeetingAt?: string | null;
 };
 
 export type CreateChangeRequestInput = {
@@ -975,12 +987,14 @@ export type JobCardFollowUpContext = {
 export type JobCardDetail = Omit<
   PersistedJobCardDetail,
   'lifecycle' | 'sourceJobCardId' | 'followUpInstructions' | 'proposer' | 'assignmentOffer'
-  | 'deliverySourceSale' | 'linkedDelivery' | 'pastMeetingEligibility'
+  | 'deliverySourceSale' | 'linkedDelivery' | 'pastMeetingEligibility' | 'meetingHeldDeclaration'
 > & {
   /** PM past-meeting recovery DTO facts (contract §8). */
   retrospectiveRecordedAt: string | null;
   pastMeetingRecordAvailable: boolean;
   pastMeetingResultPending: boolean;
+  meetingHeldDecisionAvailable: boolean;
+  meetingHeldDeclaration: MeetingHeldDeclarationView | null;
   /**
    * SALE-002 §5.5 (sale detail): the delivery opened from this sale; null when
    * there is none. `id` is present only when the viewer can read the delivery
@@ -1147,6 +1161,12 @@ export type PersistedJobCardListItem = {
   contact: RelatedIdentity | null;
   assignee: RelatedIdentity;
   deliveryItemCount: number;
+  /**
+   * PM past-meeting recovery (contract §8.2): true while a retrospectively
+   * recorded SALES_MEETING still awaits its meeting result
+   * (`retrospectiveRecordedAt !== null` and status in `IN_PROGRESS` | `REVISION_REQUESTED`).
+   */
+  pastMeetingResultPending: boolean;
   /**
    * Derived current-overdue snapshot. Both fields are present ONLY on the
    * server-owned overdue list view (`overdue=true`), which is the single

@@ -51,8 +51,9 @@ import {
   assertProductDeliveryJob,
   assertFollowUpSourceEligible,
   assertSalesMeetingJob,
+  evaluateMeetingHeldDecisionEligibility,
   evaluatePastMeetingRecordEligibility,
-  isCurrentCyclePastMeetingRequest,
+  isPastMeetingResultPending,
   isRetrospectiveMeetingTimeValid,
   isTerminalJobStatus,
   getAllowedJobActions,
@@ -1346,12 +1347,15 @@ export class JobCardService {
     const reportedMeetingAt = input.reportedMeetingAt ?? null;
     if (input.resolution === 'MEETING_HELD') {
       const instants = await tx.getJobLifecycleInstants(actor.organizationId, job.id);
-      if (job.type !== 'SALES_MEETING'
-        || job.status !== 'ACCEPTED'
-        || !isCurrentCyclePastMeetingRequest(request, {
-          assignedTo: job.assignedTo,
+      if (!evaluateMeetingHeldDecisionEligibility({
+        flagEnabled: this.pastMeetingRecovery.enabled,
+        actor,
+        job: {
+          ...job,
           acceptedAt: instants.acceptedAt,
-        })) {
+        },
+        openChangeRequest: request,
+      })) {
         throw validation('resolution');
       }
       if (!isRetrospectiveMeetingTimeValid(reportedMeetingAt, {
@@ -10288,6 +10292,7 @@ export class JobCardService {
       deliverySourceSale = null,
       linkedDelivery = null,
       pastMeetingEligibility = null,
+      meetingHeldDeclaration = null,
       ...job
     } = persistedJob;
     const readinessStatuses: JobCardStatus[] = [
@@ -10377,13 +10382,29 @@ export class JobCardService {
       },
       evaluatedAt,
     );
-    const pastMeetingResultPending = retrospectiveRecordedAt !== null
-      && (job.status === 'IN_PROGRESS' || job.status === 'REVISION_REQUESTED');
+    const pastMeetingResultPending = isPastMeetingResultPending({
+      retrospectiveRecordedAt,
+      status: job.status,
+    });
+    const openChangeRequest = pastMeetingEligibility?.changeRequests.find(
+      (cr) => cr.state === 'OPEN',
+    ) ?? null;
+    const meetingHeldDecisionAvailable = evaluateMeetingHeldDecisionEligibility({
+      flagEnabled: this.pastMeetingRecovery.enabled,
+      actor,
+      job: {
+        ...persistedJob,
+        acceptedAt: lifecycle?.acceptedAt ?? null,
+      },
+      openChangeRequest,
+    });
     return {
       ...job,
       retrospectiveRecordedAt,
       pastMeetingRecordAvailable,
       pastMeetingResultPending,
+      meetingHeldDecisionAvailable,
+      meetingHeldDeclaration,
       workflowContext: {
         allowedCommands,
         // JOB-010 release 2a: REQUEST_CHANGE / RESOLVE_CHANGE_REQUEST are

@@ -1553,11 +1553,18 @@ after syntax and `STAFF` role checks, and `pastMeetingRecordAvailable` is always
   `PATCH /api/job-cards/:id/meeting-details` and submission readiness (`MEETING_TIME_VALID`
   / `MEETING_NOT_READY`) enforce `accepted_at <= meeting_at <= requestTime` (no +15 min future
   tolerance); normal cards keep `meeting_at <= now + 15 min`.
-- **Detail DTO facts.** `GET /api/job-cards/:id` and lifecycle receipts include
+- **Detail and projection DTO facts.** `GET /api/job-cards/:id` and lifecycle receipts include
   `retrospectiveRecordedAt: string | null`, `pastMeetingRecordAvailable: boolean`
   (viewer-specific), `pastMeetingResultPending: boolean` (`retrospectiveRecordedAt !== null`
-  and status in `IN_PROGRESS` | `REVISION_REQUESTED`), and `changeRequest.reportedMeetingAt:
-  string | null`.
+  and status in `IN_PROGRESS` | `REVISION_REQUESTED`), `meetingHeldDecisionAvailable: boolean`
+  (viewer-specific: `PAST_MEETING_RECOVERY_ENABLED`, viewer satisfies the resolve
+  authorization check in the organization, card is `SALES_MEETING` in `ACCEPTED`, and an
+  `OPEN` current-cycle request exists), and `meetingHeldDeclaration: { changeRequestId,
+  reportedMeetingAt, declaredBy: { id, name }, declaredAt, note } | null` (the latest closed
+  `MEETING_HELD` decision on the card, preserved across all statuses). Job list
+  (`GET /api/job-cards`), board (`GET /api/job-cards/board`), and follow-up
+  (`GET /api/job-cards/:id/follow-ups`) items carry `pastMeetingResultPending: boolean`
+  with the same definition.
 
 ### Change/termination request (JOB-010 release 2a, decision D1)
 
@@ -1646,7 +1653,8 @@ requestedAt, requestedBy: { id, name }, customer: { id, name } | null, jobPath }
 `total`, `limit`, `offset`.
 
 The job detail exposes the currently open request as
-`changeRequest: { id, reasonCode, reasonText, requestedAt, requestedBy: { id, name }, reportedMeetingAt } | null`,
+`changeRequest: { id, reasonCode, reasonText, requestedAt, requestedBy: { id, name } } | null`
+(with no PM-specific fields; `ResolveChangeRequestReceipt` keeps `reportedMeetingAt: string | null`),
 and `workflowContext.allowedActions` gains `REQUEST_CHANGE` (assigned STAFF, active job, no
 open request) and `RESOLVE_CHANGE_REQUEST` (MANAGER/ADMIN, open request).
 
@@ -2392,6 +2400,18 @@ type JobCardDetail = {
   // REQUEST_REVISION with a stored value and the job is REVISION_REQUESTED or
   // IN_PROGRESS; otherwise null.
   correctionDueAt: string | null
+  // PM past-meeting recovery facts (contract §8).
+  retrospectiveRecordedAt: string | null
+  pastMeetingRecordAvailable: boolean
+  pastMeetingResultPending: boolean
+  meetingHeldDecisionAvailable: boolean
+  meetingHeldDeclaration: {
+    changeRequestId: string
+    reportedMeetingAt: string
+    declaredBy: { id: string; name: string | null }
+    declaredAt: string
+    note: string | null
+  } | null
 }
 ```
 

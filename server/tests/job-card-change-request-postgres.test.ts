@@ -400,8 +400,8 @@ describe.skipIf(!databaseUrl)('JOB-010 release 2a — Staff change/termination r
         reasonText: 'Depoda uygun implant seti yok.',
         requestedAt: clock.now.toISOString(),
         requestedBy: { id: staffId, name: 'Saha Personeli' },
-        reportedMeetingAt: null,
       });
+      expect(detail.changeRequest).not.toHaveProperty('reportedMeetingAt');
       expect(detail.workflowContext.allowedActions).not.toContain('REQUEST_CHANGE');
       expect(detail.workflowContext.allowedActions).not.toContain('RESOLVE_CHANGE_REQUEST');
       const managerDetail = await service.detail(actor(managerId, organizationId, 'MANAGER'), job.id);

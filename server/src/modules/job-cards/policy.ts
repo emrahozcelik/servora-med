@@ -307,8 +307,12 @@ export function assertCanCreateChangeRequest(actor: JobCardActor) {
  * JOB-010 release 2a: the management decision is MANAGER/ADMIN only. STAFF is
  * rejected with 403 before any lookup; cross-org jobs stay concealed as 404.
  */
+export function canResolveChangeRequest(actor: JobCardActor): boolean {
+  return isManagementRole(actor.role);
+}
+
 export function assertCanResolveChangeRequest(actor: JobCardActor) {
-  if (!isManagementRole(actor.role)) forbidden();
+  if (!canResolveChangeRequest(actor)) forbidden();
 }
 
 /**
@@ -583,4 +587,50 @@ export function evaluatePastMeetingRecordEligibility(
       assignedTo: facts.job.assignedTo,
       acceptedAt,
     }));
+}
+
+/**
+ * PM contract §8.2: statuses in which a retrospectively recorded SALES_MEETING
+ * still awaits its meeting result. Shared by detail policy and SQL projections.
+ */
+export const PAST_MEETING_RESULT_PENDING_STATUSES = [
+  'IN_PROGRESS',
+  'REVISION_REQUESTED',
+] as const satisfies readonly JobCardStatus[];
+
+export function isPastMeetingResultPending(job: {
+  retrospectiveRecordedAt?: string | Date | null;
+  status: JobCardStatus;
+}): boolean {
+  return (job.retrospectiveRecordedAt ?? null) !== null
+    && (PAST_MEETING_RESULT_PENDING_STATUSES as readonly string[]).includes(job.status);
+}
+
+export type MeetingHeldDecisionEligibilityFacts = {
+  flagEnabled: boolean;
+  actor: JobCardActor;
+  job: Pick<JobPermissionSubject, 'organizationId' | 'type' | 'status' | 'assignedTo'> & {
+    acceptedAt: string | Date | null;
+  };
+  openChangeRequest: PastMeetingEligibilityChangeRequest | null;
+};
+
+/**
+ * PM contract §7 / §8.3 single source of truth for `MEETING_HELD` decision
+ * eligibility. Used identically by the DTO fact `meetingHeldDecisionAvailable`
+ * and the `resolveChangeRequest` command path.
+ */
+export function evaluateMeetingHeldDecisionEligibility(
+  facts: MeetingHeldDecisionEligibilityFacts,
+): boolean {
+  if (!facts.flagEnabled) return false;
+  if (!canResolveChangeRequest(facts.actor) || !actorCanReachJob(facts.actor, facts.job)) {
+    return false;
+  }
+  if (facts.job.type !== 'SALES_MEETING' || facts.job.status !== 'ACCEPTED') return false;
+  if (facts.openChangeRequest === null || facts.openChangeRequest.state !== 'OPEN') return false;
+  return isCurrentCyclePastMeetingRequest(facts.openChangeRequest, {
+    assignedTo: facts.job.assignedTo,
+    acceptedAt: facts.job.acceptedAt,
+  });
 }
