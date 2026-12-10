@@ -1126,8 +1126,10 @@ describe('Staff JobCard detail', () => {
     });
 
     expect(host.textContent).toContain('İş kabul edildi.');
-    expect(host.textContent).toContain('Bu iş başka bir oturumda güncellendi');
-    expect(host.textContent).toContain('En güncel bilgileri yükle');
+    // UI-010 P-2: a failed canonical read is reported as a failed update with
+    // its retry action, never as a kept draft.
+    expect(host.textContent).toContain('Güncel bilgiler yüklenemedi.');
+    expect(buttonByName(host, 'Tekrar dene')).not.toBeNull();
   });
 
   it('UI-FEEDBACK/A: an older realtime 403 during an in-flight command does not suppress its receipt', async () => {
@@ -1928,7 +1930,7 @@ describe('Staff JobCard detail', () => {
     expect(jobRequests()).toHaveLength(2);
   });
 
-  it('preserves an unresolved invalidation after a generic delivered-at save failure', async () => {
+  it('automatically reconciles a pending update and announces the newer record after a delivery save fails', async () => {
     const source = new FakeRealtimeEventSource();
     const deliveredAt = '2026-07-18T10:30';
     const accepted: JobCard = {
@@ -1945,6 +1947,7 @@ describe('Staff JobCard detail', () => {
     let rejectPatch: (reason?: unknown) => void = () => {};
     const patchGate = new Promise<Response>((_, reject) => { rejectPatch = reject; });
     const patchBodies: Array<Record<string, unknown>> = [];
+    let detailReads = 0;
     const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = withoutSaleCapability(String(input));
       if (url.endsWith('/delivery-items/i1') && init?.method === 'PATCH') {
@@ -1954,7 +1957,12 @@ describe('Staff JobCard detail', () => {
       if (url.endsWith('/delivery-items')) return Response.json({ items: [{ ...item, deliveredAt: null }] });
       if (url.includes('/notes?')) return Response.json(emptyPage);
       if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
-      if (detailUrlMatches(url, 'job-1')) return Response.json(accepted);
+      if (detailUrlMatches(url, 'job-1')) {
+        detailReads += 1;
+        return Response.json(detailReads === 1 ? accepted : {
+          ...accepted, version: accepted.version + 1, title: 'Güncel teslim başlığı',
+        });
+      }
       throw new Error(`Unexpected request: ${url}`);
     });
     await renderRealtimeScreen(accepted, source, fetch);
@@ -1981,11 +1989,18 @@ describe('Staff JobCard detail', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    expect(host.textContent).toContain('Sunucuya ulaşılamadı');
-    expect(host.textContent).toContain('Bu iş başka bir oturumda güncellendi');
+    expect(host.querySelector('.delivery-actual-time-form [role="alert"]')?.textContent)
+      .toContain('Sunucuya ulaşılamadı');
+    expect(detailReads).toBe(2);
+    expect(patchBodies).toHaveLength(1);
+    expect(host.querySelector('[data-job-detail-realtime-stale]')).toBeNull();
+
+    expect(host.textContent).toContain('Güncel teslim başlığı');
+    expect(host.querySelector('[data-job-detail-realtime-refreshed="true"]')?.textContent ?? '')
+      .toContain('Güncel bilgiler yüklendi.');
   });
 
-  it('preserves an unresolved invalidation after a generic meeting-save failure', async () => {
+  it('defers a pending update while the meeting write requires an exact retry', async () => {
     const source = new FakeRealtimeEventSource();
     const meeting = inProgressMeeting();
     let rejectPatch: (reason?: unknown) => void = () => {};
@@ -2022,8 +2037,12 @@ describe('Staff JobCard detail', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    expect(host.textContent).toContain('Sunucuya ulaşılamadı');
-    expect(host.textContent).toContain('Bu iş başka bir oturumda güncellendi');
+
+    const drawer = host.querySelector('[role="dialog"]')!;
+    expect(drawer.querySelector('[role="status"]')?.textContent).toContain('özgün isteği tekrar deneyin.');
+    expect(buttonByName(drawer, 'Özgün isteği tekrar dene')).not.toBeNull();
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(1);
+    expect(fetch.mock.calls.filter(([input]) => detailUrlMatches(String(input), 'job-1'))).toHaveLength(1);
   });
 
   it('applies newer canonical truth after withdraw-and-edit with a concurrent event', async () => {
@@ -2384,8 +2403,10 @@ describe('Staff JobCard detail', () => {
     }
 
     expect(gates.length).toBeLessThanOrEqual(4);
-    expect(host.textContent).toContain('Bu iş başka bir oturumda güncellendi');
-    expect(host.textContent).toContain('En güncel bilgileri yükle');
+    // UI-010 P-1/P-2: a drain that cannot settle within its bounded rounds is
+    // a failed update with its retry action, not a kept-draft notice.
+    expect(host.textContent).toContain('Güncel bilgiler yüklenemedi.');
+    expect(buttonByName(host, 'Tekrar dene')).not.toBeNull();
     const settledCount = jobRequests().length;
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -2393,7 +2414,7 @@ describe('Staff JobCard detail', () => {
     expect(jobRequests()).toHaveLength(settledCount);
   });
 
-  it('preserves an unresolved invalidation after a generic schedule-save failure', async () => {
+  it('defers a pending update until the open schedule draft is cancelled after a rejected save', async () => {
     const source = new FakeRealtimeEventSource();
     const accepted: JobCard = {
       ...job,
@@ -2406,9 +2427,10 @@ describe('Staff JobCard detail', () => {
         allowedActions: ['EDIT_JOB_FIELDS', 'VIEW_NOTES', 'ADD_NOTE'],
       }),
     };
-    let rejectPatch: (reason?: unknown) => void = () => {};
-    const patchGate = new Promise<Response>((_, reject) => { rejectPatch = reject; });
+    let resolvePatch: (response: Response) => void = () => {};
+    const patchGate = new Promise<Response>((resolve) => { resolvePatch = resolve; });
     const patchBodies: Array<Record<string, unknown>> = [];
+    let detailReads = 0;
     const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = withoutSaleCapability(String(input));
       if (url.endsWith('/delivery-items')) return Response.json({ items: [item] });
@@ -2418,7 +2440,12 @@ describe('Staff JobCard detail', () => {
         patchBodies.push(JSON.parse(String(init.body)));
         return patchGate;
       }
-      if (detailUrlMatches(url, 'job-1')) return Response.json(accepted);
+      if (detailUrlMatches(url, 'job-1')) {
+        detailReads += 1;
+        return Response.json(detailReads === 1 ? accepted : {
+          ...accepted, version: accepted.version + 1, title: 'Başka oturumun planı',
+        });
+      }
       throw new Error(`Unexpected request: ${url}`);
     });
     await renderRealtimeScreen(accepted, source, fetch);
@@ -2426,6 +2453,12 @@ describe('Staff JobCard detail', () => {
     await act(async () => {
       buttonByName(host, 'Değiştir')?.click();
       await Promise.resolve();
+    });
+    const draft = '2026-07-21T13:00';
+    await act(async () => {
+      const input = document.getElementById('job-scheduled-at') as HTMLInputElement;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, draft);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
     });
     await act(async () => {
       buttonByName(host, 'Planlanan zamanı kaydet')?.click();
@@ -2436,13 +2469,22 @@ describe('Staff JobCard detail', () => {
       await Promise.resolve();
     });
     await act(async () => {
-      rejectPatch(new TypeError('offline'));
+      resolvePatch(Response.json({ error: 'Plan kaydı reddedildi.', code: 'VALIDATION_ERROR' }, { status: 422 }));
       await Promise.resolve();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    expect(host.textContent).toContain('Sunucuya ulaşılamadı');
-    expect(host.textContent).toContain('Bu iş başka bir oturumda güncellendi');
+    expect(host.querySelector('.job-schedule-edit [role="alert"]')?.textContent)
+      .toContain('Plan kaydı reddedildi.');
+    expect(patchBodies).toHaveLength(1);
+    expect(detailReads).toBe(1);
+    expect((document.getElementById('job-scheduled-at') as HTMLInputElement).value).toBe(draft);
+    expect(host.querySelector('[data-job-detail-realtime-stale="deferred"]')).not.toBeNull();
+
+    await act(async () => { buttonByName(host, 'Vazgeç')!.click(); });
+    expect(detailReads).toBe(2);
+    expect(host.textContent).toContain('Başka oturumun planı');
+    expect(host.querySelector('[data-job-detail-realtime-stale]')).toBeNull();
   });
 
   it('ignores invalidation events for unrelated JobCards', async () => {
@@ -5329,17 +5371,22 @@ describe('Staff JobCard detail', () => {
       await Promise.resolve();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(host.textContent).toContain('Bu iş başka bir oturumda güncellendi');
+    // UI-010 P-2/P-3: the failed read while the record editor is open leaves
+    // the failed-update notice (the open draft is named), and no automatic
+    // drain runs because the page is not clean.
+    expect(host.textContent).toContain('Güncel bilgiler yüklenemedi.');
+    expect(host.textContent).toContain('Açık düzenlemeniz korunuyor.');
     expect(jobCardRequests).toBe(2);
 
     await act(async () => {
-      buttonByName(host, 'En güncel bilgileri yükle')?.click();
+      buttonByName(host, 'Tekrar dene')?.click();
       await Promise.resolve();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(jobCardRequests).toBe(3);
     expect(host.textContent).toContain('Yeniden deneme sonrası güncel görüşme');
     expect(host.textContent).not.toContain('Bu iş başka bir oturumda güncellendi');
+    expect(host.textContent).not.toContain('Güncel bilgiler yüklenemedi.');
   });
 
   it('discards a Job A response that resolves between Job B commit and passive reset', async () => {
@@ -6912,7 +6959,6 @@ describe('Staff JobCard detail', () => {
     expect(panel!.textContent).toContain('İşi kabul et');
     expect(panel!.textContent).toContain('İşi iptal et');
   });
-
 
   it('freezes the lifecycle attempt when a committed success response body cannot be parsed', async () => {
     const meeting = inProgressMeeting();

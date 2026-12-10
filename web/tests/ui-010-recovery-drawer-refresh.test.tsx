@@ -304,6 +304,61 @@ describe('UI-010 ManagerRecoveryDrawer in-place refresh', () => {
     );
   });
 
+  it('terminal canonical status disables an already-open cancellation confirmation', async () => {
+    const job = makeJob({
+      status: 'ACCEPTED',
+      version: 3,
+      changeRequest: makeChangeRequest(),
+      workflowContext: {
+        ...makeJob().workflowContext,
+        allowedCommands: ['CANCEL'],
+      },
+    });
+    const terminal = {
+      ...job,
+      status: 'COMPLETED' as const,
+      version: 4,
+      changeRequest: null,
+      assignmentOffer: null,
+      workflowContext: { ...job.workflowContext, allowedActions: [], allowedCommands: [] },
+    };
+    const onRefresh = vi.fn().mockResolvedValue(true);
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      Response.json({ code: 'VERSION_CONFLICT', error: 'stale' }, { status: 409 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    await renderSection(job, { onRefresh });
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await settle();
+    await act(async () => {
+      host.querySelector<HTMLInputElement>('input[value="CANCEL"]')!.click();
+    });
+    await act(async () => {
+      host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]')!.requestSubmit();
+    });
+    await settle();
+    expect(host.querySelector('.reason-dialog textarea')).not.toBeNull();
+    await renderSection(terminal, { onRefresh });
+    const confirm = host.querySelector<HTMLButtonElement>('.reason-dialog button[type="submit"]');
+    expect(confirm?.disabled).toBe(true);
+    const reason = host.querySelector<HTMLTextAreaElement>('.reason-dialog textarea');
+    if (reason) {
+      await act(async () => {
+        setNativeValue(reason, 'İkinci oturum tamamladı.');
+      });
+      await act(async () => {
+        host.querySelector<HTMLFormElement>('.reason-dialog form')!.requestSubmit();
+      });
+      await settle();
+    }
+    const cancelCalls = fetchMock.mock.calls.filter(([input, init]) =>
+      String(input).endsWith('/cancel') && init?.method === 'POST',
+    );
+    expect(cancelCalls).toHaveLength(0);
+  });
+
   it('reloads in place after 409 VERSION_CONFLICT without auto-resending and sends new clientActionId + expectedVersion on next submit', async () => {
     const job = makeJob({
       status: 'NEW',
@@ -473,8 +528,9 @@ describe('UI-010 ManagerRecoveryDrawer in-place refresh', () => {
     await settle();
 
     expect(host.querySelector<HTMLInputElement>('input[name="title"]')?.value).toBe('Kullanıcı başlığı');
-    expect(host.textContent).toContain('Başka bir oturumda da değişen alanlar (sizin değeriniz korundu):');
-    expect(host.textContent).toContain('Başlık');
+    const conflicts = host.querySelector('[data-recovery-adopt-conflicts="true"]');
+    expect(conflicts?.textContent).toContain('Başka bir oturumda da değişen alanlar (sizin değeriniz korundu):');
+    expect([...conflicts!.querySelectorAll('li')].map((field) => field.textContent)).toEqual(['Başlık']);
   });
 
   it('clears selected decision without auto-selecting another and shows removed-decision text when newer record disallows it', async () => {
