@@ -162,6 +162,12 @@ and keeps the draft, so locking no longer costs the user anything.
   drain once, automatically. Success clears the notice; failure becomes
   `failed`. Existing `sessionLifetime`, `mutationEpoch` and `mutationOwner`
   guards are reused, not bypassed. Closes `G-a`.
+  The inline schedule form keeps its own draft and does not defer the
+  authorized canonical read. It compares the reviewed start, latest start and
+  draft, retains the entered reason and resolution preference, and requires an
+  explicit save after reconciliation. A confirmed schedule write resets the
+  form from the settled read or the command's response. See the
+  [P2 verification](../evidence/ui-010-slice1/p2-review/README.md).
 - **P-4** After a drain (automatic or the explicit button) commits a newer
   version than the one displayed, the slot shows *"Güncel bilgiler
   yüklendi."* (`A-2`) as a polite `role="status"`, info tone, no focus move. It

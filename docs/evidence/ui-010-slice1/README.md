@@ -1,5 +1,9 @@
 # UI-010 Slice 1 verification
 
+The [P2 review verification](p2-review/README.md) records the corrective
+implementation and the current archive. The evidence below records the
+initial Slice 1 review, before those corrections.
+
 The rendered application and regression tests are at `dc39076`. Captured 2026-12-10 in Chromium 140.0.7339.186,
 with Turkish locale, Europe/Istanbul timezone, and reduced motion. The
 isolated PostgreSQL 17 database was `servora_med_test_ui010`, migration 081.
