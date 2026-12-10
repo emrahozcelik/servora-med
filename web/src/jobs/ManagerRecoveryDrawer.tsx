@@ -3212,41 +3212,43 @@ export function ManagerRecoveryDrawer({
                 </div>
               )}
 
-              <section
-                className={`manager-recovery-preview manager-recovery-preview--${preview.tone}`}
-                aria-label="İşlem sonucu önizlemesi"
-                data-recovery-preview={displayDecision ?? 'NONE'}
-              >
-                <h3>İşlem sonucu</h3>
-                <p className="manager-recovery-preview-summary">{preview.summary}</p>
-                {preview.effects.length > 0 && (
-                  <ul className="manager-recovery-preview-list">
-                    {preview.effects.map((item) => (
-                      <li key={item}>{item}</li>
-                    ))}
-                  </ul>
-                )}
-                {preview.nonEffects.length > 0 && (
-                  <div className="manager-recovery-preview-unchanged">
-                    <strong>Değişmeyenler</strong>
+              {!blocked && (
+                <section
+                  className={`manager-recovery-preview manager-recovery-preview--${preview.tone}`}
+                  aria-label="İşlem sonucu önizlemesi"
+                  data-recovery-preview={displayDecision ?? 'NONE'}
+                >
+                  <h3>İşlem sonucu</h3>
+                  <p className="manager-recovery-preview-summary">{preview.summary}</p>
+                  {preview.effects.length > 0 && (
                     <ul className="manager-recovery-preview-list">
-                      {preview.nonEffects.map((item) => (
+                      {preview.effects.map((item) => (
                         <li key={item}>{item}</li>
                       ))}
                     </ul>
-                  </div>
-                )}
-                {preview.offerOutcome && (
-                  <p className="form-help">
-                    <strong>Atama teklifi:</strong> {preview.offerOutcome}
-                  </p>
-                )}
-                {preview.requestDisposition && (
-                  <p className="form-help">
-                    <strong>Personel talebi:</strong> {preview.requestDisposition}
-                  </p>
-                )}
-              </section>
+                  )}
+                  {preview.nonEffects.length > 0 && (
+                    <div className="manager-recovery-preview-unchanged">
+                      <strong>Değişmeyenler</strong>
+                      <ul className="manager-recovery-preview-list">
+                        {preview.nonEffects.map((item) => (
+                          <li key={item}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {preview.offerOutcome && (
+                    <p className="form-help">
+                      <strong>Atama teklifi:</strong> {preview.offerOutcome}
+                    </p>
+                  )}
+                  {preview.requestDisposition && (
+                    <p className="form-help">
+                      <strong>Personel talebi:</strong> {preview.requestDisposition}
+                    </p>
+                  )}
+                </section>
+              )}
 
               {(submitError || stale) && (
                 <div
@@ -3316,6 +3318,7 @@ export function ManagerRecoveryDrawer({
                   || disabled
                   || submitBlockedByLookup
                   || canonicalBlocked
+                  || decisionRemovedNotice
                   || (selectedDecision !== null && !selectedDecisionEligible)
                 }
                 data-recovery-submit="true"

@@ -280,6 +280,7 @@ describe('UI-010 ManagerRecoveryDrawer in-place refresh', () => {
     expect(host.querySelector('[data-manager-recovery-form="true"]')).not.toBeNull();
     expect(host.querySelector<HTMLInputElement>('input[value="REJECT_CHANGE_REQUEST"]')?.checked).toBe(true);
     expect(host.querySelector<HTMLTextAreaElement>('textarea[name="rejectNote"]')?.value).toBe('Mevcut plan korunuyor.');
+    expect(host.querySelector('[data-recovery-preview]')).toBeNull();
     expect(host.textContent).toContain(
       'Bu iş başka bir işlemle güncellendi. Seçimleriniz korunuyor; devam etmek için en güncel bilgileri yükleyin.',
     );
@@ -299,6 +300,7 @@ describe('UI-010 ManagerRecoveryDrawer in-place refresh', () => {
     expect(noteAfter.value).toBe('Mevcut plan korunuyor.');
     expect(radioAfter.matches(':disabled')).toBe(false);
     expect(noteAfter.matches(':disabled')).toBe(false);
+    expect(host.querySelector('[data-recovery-preview="REJECT_CHANGE_REQUEST"]')).not.toBeNull();
     expect(host.textContent).toContain(
       'Güncel bilgiler yüklendi. Seçimlerinizi kontrol edip yeniden onaylayın.',
     );
@@ -577,6 +579,10 @@ describe('UI-010 ManagerRecoveryDrawer in-place refresh', () => {
 
     expect(host.querySelector('[data-manager-recovery-form="true"]')).not.toBeNull();
     expect(host.querySelector('input[name="manager-recovery-decision"]:checked')).toBeNull();
+    expect(host.querySelector<HTMLButtonElement>('[data-recovery-submit="true"]')?.disabled).toBe(true);
+    expect(document.activeElement).toBe(
+      host.querySelector('input[name="manager-recovery-decision"]:not(:disabled)'),
+    );
     expect(host.textContent).toContain(
       'Seçili karar artık geçerli değil. Güncel bilgileri inceleyip kararı yeniden seçin.',
     );
