@@ -87,6 +87,7 @@ import { ScheduleQuickControls } from './ScheduleQuickControls';
 import {
   defaultScheduledLocalValue,
   isoInstantToLocalDateTime,
+  isoInstantToLocalDateTimeCeilMinute,
   localDateTimeToIso,
 } from './scheduling';
 import {
@@ -1891,6 +1892,14 @@ export function ManagerRecoveryDrawer({
           if (err instanceof ApiError && err.code === 'PAST_MEETING_RECOVERY_DISABLED') {
             return 'Görüşme gerçekleşti beyanı şu an kullanılamıyor.';
           }
+          if (
+            resolution === 'MEETING_HELD'
+            && err instanceof ApiError
+            && err.code === 'VALIDATION_ERROR'
+            && apiFieldError(err, 'reportedMeetingAt', '')
+          ) {
+            return 'Devam etmeden önce işaretli alanları düzeltin.';
+          }
           return assignmentWindowErrorMessage(err, 'Öneri karara bağlanamadı.');
         },
       });
@@ -2029,13 +2038,15 @@ export function ManagerRecoveryDrawer({
           } else {
             const acceptedAt = reviewedJob.workflowContext.lifecycle.acceptedAt;
             const acceptedAtMs = acceptedAt ? Date.parse(acceptedAt) : null;
+            const minAcceptedMs = acceptedAtMs !== null && Number.isFinite(acceptedAtMs)
+              ? Math.ceil(acceptedAtMs / 60_000) * 60_000
+              : null;
             const reportedMs = Date.parse(reportedIso);
             const nowMs = Date.now();
-            const beforeAccepted =
-              acceptedAtMs !== null && Number.isFinite(acceptedAtMs) && reportedMs < acceptedAtMs;
+            const beforeAccepted = minAcceptedMs !== null && reportedMs < minAcceptedMs;
             if (beforeAccepted || reportedMs > nowMs) {
               next.meetingHeldAt =
-                acceptedAtMs !== null && Number.isFinite(acceptedAtMs)
+                minAcceptedMs !== null
                   ? 'Görüşme zamanı kabul zamanı ile şimdi arasında olmalı.'
                   : 'Görüşme zamanı gelecekte olamaz.';
             }
@@ -3239,7 +3250,7 @@ export function ManagerRecoveryDrawer({
                     let meetingHeldMinLocal: string | undefined;
                     if (acceptedAt) {
                       try {
-                        meetingHeldMinLocal = isoInstantToLocalDateTime(acceptedAt);
+                        meetingHeldMinLocal = isoInstantToLocalDateTimeCeilMinute(acceptedAt);
                       } catch {
                         meetingHeldMinLocal = undefined;
                       }

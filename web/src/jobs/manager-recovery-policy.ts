@@ -1290,7 +1290,6 @@ export function buildManagerRecoveryPreview(input: {
           ? `Görüşme zamanı (${scheduledTimeLabel}) beyan edilerek personel talebi “Görüşme gerçekleşti” olarak kapatılacak.`
           : 'Görüşmenin yapıldığı zaman beyan edilerek personel talebi “Görüşme gerçekleşti” olarak kapatılacak.',
         effects: [
-          'Açık personel talebi “Görüşme gerçekleşti” olarak kapatılır.',
           'Personelin görüşme sonucunu ayrıca kaydetmesi beklenir.',
         ],
         nonEffects: [

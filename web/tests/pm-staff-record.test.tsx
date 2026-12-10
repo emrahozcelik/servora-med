@@ -293,7 +293,11 @@ describe('PM staff action: Geçmiş görüşmeyi kaydet', () => {
     expect(buttons[1]?.textContent?.trim()).toBe('Geçmiş görüşmeyi kaydet');
     expect(buttons[1]?.classList.contains('secondary-button')).toBe(true);
     expect(buttons[1]?.classList.contains('compact-button')).toBe(true);
-    expect(panel.textContent).toContain('Görüşme zaten yapıldıysa geçmiş görüşmeyi kaydedin; gerçekleşmediyse işi başlatın.');
+    const hint = panel.querySelector('#past-meeting-record-hint');
+    expect(hint?.textContent).toContain('Görüşme zaten yapıldıysa geçmiş görüşmeyi kaydedin; gerçekleşmediyse işi başlatın.');
+    expect(buttons[1]?.getAttribute('aria-describedby')).toBe('past-meeting-record-hint');
+    const reviewButtons = panel.querySelector('.review-buttons')!;
+    expect(Boolean(hint!.compareDocumentPosition(reviewButtons) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
   });
 
   it('opens the drawer with context, min/max bounds, preview, required validation, Şimdi shortcut, and cancels restoring focus', async () => {
@@ -686,5 +690,207 @@ describe('PM staff action: Geçmiş görüşmeyi kaydet', () => {
     await flush();
     expect(document.querySelector('.past-meeting-record-drawer')).toBeNull();
     expect(host.querySelector('[data-past-meeting-record-trigger="true"]')).toBeNull();
+  });
+
+  it('rounds acceptedAt min up to the next whole minute when seconds or milliseconds are non-zero', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T12:15:00.000Z'));
+
+    const jobWithSubminuteAcceptedAt = makeAcceptedJob({
+      workflowContext: acceptedMeetingContext({
+        lifecycle: {
+          ...baseLifecycle,
+          acceptedAt: '2026-12-01T08:00:35.123Z',
+        },
+      }),
+    });
+
+    await renderScreen(createBaseFetcher(() => jobWithSubminuteAcceptedAt));
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-past-meeting-record-trigger="true"]')!.click();
+    });
+
+    const input = document.querySelector<HTMLInputElement>('#past-meeting-at')!;
+    expect(input.min).toBe(isoInstantToLocalDateTime('2026-12-01T08:01:00.000Z'));
+  });
+
+  it('explains disabled submission after in-place realtime reload removes eligibility', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T12:30:00.000Z'));
+
+    const source = new FakeRealtimeEventSource();
+    let currentJob = makeAcceptedJob({ version: 4 });
+    const baseFetch = createBaseFetcher(() => currentJob);
+
+    await renderScreen(baseFetch, source);
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-past-meeting-record-trigger="true"]')!.click();
+    });
+
+    currentJob = makeAcceptedJob({ version: 5, pastMeetingRecordAvailable: false });
+    await act(async () => {
+      source.emitUpdate('1');
+    });
+    await flush();
+
+    const drawer = document.querySelector('.past-meeting-record-drawer')!;
+    const reloadBtn = Array.from(drawer.querySelectorAll<HTMLButtonElement>('[data-past-meeting-realtime-stale="deferred"] button'))
+      .find((b) => b.textContent?.trim() === 'En güncel bilgileri yükle')!;
+    await act(async () => {
+      reloadBtn.click();
+    });
+    await flush();
+
+    const submitBtn = drawer.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(submitBtn.disabled).toBe(true);
+    const status = drawer.querySelector<HTMLElement>('p.field-status[role="status"]');
+    expect(status?.textContent).toBe('Bu iş için geçmiş görüşme kaydı artık uygun değil.');
+  });
+
+  it('closes drawer and enters terminal access-lost state on 403/404 during VERSION_CONFLICT or NOT_ELIGIBLE refresh', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T12:30:00.000Z'));
+
+    for (const scenario of [
+      { code: 'VERSION_CONFLICT', refreshStatus: 403, refreshMsg: 'Bu işe erişim yetkiniz kaldırıldı.' },
+      { code: 'PAST_MEETING_RECORD_NOT_ELIGIBLE', refreshStatus: 404, refreshMsg: 'İş kaydı bulunamadı.' },
+    ]) {
+      let currentJob = makeAcceptedJob({ version: 4 });
+      let failDetailWithAccessLoss = false;
+      const baseFetch = createBaseFetcher(() => currentJob);
+
+      await renderScreen(async (input, init) => {
+        const url = withoutSaleCapability(String(input));
+        if (recordUrlMatches(url) && init?.method === 'POST') {
+          failDetailWithAccessLoss = true;
+          return Response.json(
+            { code: scenario.code, message: 'Conflict or not eligible' },
+            { status: 409 },
+          );
+        }
+        if (detailUrlMatches(url) && (init?.method ?? 'GET') === 'GET' && failDetailWithAccessLoss) {
+          return Response.json(
+            { code: scenario.refreshStatus === 403 ? 'FORBIDDEN' : 'NOT_FOUND', error: scenario.refreshMsg },
+            { status: scenario.refreshStatus },
+          );
+        }
+        return baseFetch(input, init);
+      });
+
+      await act(async () => {
+        host.querySelector<HTMLButtonElement>('[data-past-meeting-record-trigger="true"]')!.click();
+      });
+
+      const input = document.querySelector<HTMLInputElement>('#past-meeting-at')!;
+      await act(async () => {
+        setInputValue(input, isoInstantToLocalDateTime('2026-12-01T10:15:00.000Z'));
+      });
+
+      await act(async () => {
+        document.querySelector<HTMLButtonElement>('.past-meeting-record-drawer button[type="submit"]')!.click();
+      });
+      await flush();
+
+      expect(document.querySelector('.past-meeting-record-drawer')).toBeNull();
+      expect(host.textContent).toContain('İş yüklenemedi');
+      expect(host.textContent).toContain(scenario.refreshMsg);
+      expect(host.textContent).not.toContain('Tekrar dene');
+
+      await act(async () => root.unmount());
+      root = createRoot(host);
+    }
+  });
+
+  it('keeps drawer, marks realtime stale failed, and shows error when conflict/NOT_ELIGIBLE refresh is non-fresh or fails', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T12:30:00.000Z'));
+
+    // 1. VERSION_CONFLICT where refreshTruth() returns 'rejected' (older recoveryTiming snapshot)
+    const initialJob = makeAcceptedJob({
+      version: 4,
+      recoveryTiming: {
+        evaluatedAt: '2026-12-01T12:15:00.000Z',
+        proposalStatus: 'NONE',
+        scheduledStartPassed: true,
+        scheduledEndPassed: true,
+      },
+    });
+    const olderSnapshotJob = makeAcceptedJob({
+      version: 4,
+      recoveryTiming: {
+        evaluatedAt: '2026-12-01T12:10:00.000Z',
+        proposalStatus: 'NONE',
+        scheduledStartPassed: true,
+        scheduledEndPassed: true,
+      },
+    });
+    let returnOlderSnapshot = false;
+    const baseFetch = createBaseFetcher(() => (returnOlderSnapshot ? olderSnapshotJob : initialJob));
+
+    await renderScreen(async (input, init) => {
+      const url = withoutSaleCapability(String(input));
+      if (recordUrlMatches(url) && init?.method === 'POST') {
+        returnOlderSnapshot = true;
+        return Response.json({ code: 'VERSION_CONFLICT', message: 'Stale' }, { status: 409 });
+      }
+      return baseFetch(input, init);
+    });
+
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-past-meeting-record-trigger="true"]')!.click();
+    });
+    await act(async () => {
+      setInputValue(
+        document.querySelector<HTMLInputElement>('#past-meeting-at')!,
+        isoInstantToLocalDateTime('2026-12-01T10:15:00.000Z'),
+      );
+    });
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('.past-meeting-record-drawer button[type="submit"]')!.click();
+    });
+    await flush();
+
+    let drawer = document.querySelector('.past-meeting-record-drawer');
+    expect(drawer).not.toBeNull();
+    expect(drawer?.querySelector('[data-past-meeting-realtime-stale="failed"]')).not.toBeNull();
+    expect(drawer?.textContent).toContain('Güncel iş bilgileri alınamadı. Lütfen tekrar deneyin.');
+
+    await act(async () => root.unmount());
+    root = createRoot(host);
+
+    // 2. PAST_MEETING_RECORD_NOT_ELIGIBLE where refreshTruth() fails with 500 -> does NOT claim "Sayfa güncellendi"
+    let failRefresh500 = false;
+    const baseFetch2 = createBaseFetcher(() => makeAcceptedJob({ version: 4 }));
+    await renderScreen(async (input, init) => {
+      const url = withoutSaleCapability(String(input));
+      if (recordUrlMatches(url) && init?.method === 'POST') {
+        failRefresh500 = true;
+        return Response.json({ code: 'PAST_MEETING_RECORD_NOT_ELIGIBLE', message: 'Not eligible' }, { status: 409 });
+      }
+      if (detailUrlMatches(url) && (init?.method ?? 'GET') === 'GET' && failRefresh500) {
+        return Response.json({ code: 'INTERNAL_ERROR', message: 'Sunucu hatası' }, { status: 500 });
+      }
+      return baseFetch2(input, init);
+    });
+
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-past-meeting-record-trigger="true"]')!.click();
+    });
+    await act(async () => {
+      setInputValue(
+        document.querySelector<HTMLInputElement>('#past-meeting-at')!,
+        isoInstantToLocalDateTime('2026-12-01T10:15:00.000Z'),
+      );
+    });
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('.past-meeting-record-drawer button[type="submit"]')!.click();
+    });
+    await flush();
+
+    drawer = document.querySelector('.past-meeting-record-drawer');
+    expect(drawer).not.toBeNull();
+    expect(drawer?.querySelector('[data-past-meeting-realtime-stale="failed"]')).not.toBeNull();
+    expect(drawer?.textContent).toContain('Güncel iş bilgileri alınamadı. Lütfen tekrar deneyin.');
+    expect(drawer?.textContent).not.toContain('Sayfa güncellendi.');
   });
 });

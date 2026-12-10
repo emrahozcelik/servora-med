@@ -2362,6 +2362,24 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     return refreshAfterMutation({ kind: 'committed', message: successMessage });
   }
 
+  function enterTerminalAccessLostState(errorMessage: string) {
+    accessLostRef.current = true;
+    retainMeetingAttempt(null);
+    // Terminal: an older read still in flight must not reopen the record.
+    mutationEpoch.current += 1;
+    accessRecheckPending.current = false;
+    latestCanonicalDetail.current = null;
+    setState({
+      kind: 'error',
+      message: errorMessage,
+      retryable: false,
+    });
+    setRealtimeStaleReason(null);
+    updateCommittedStale(null);
+    setMessage('');
+    setMessageIsError(false);
+  }
+
   async function refreshAfterMutation(
     notice: CommittedStaleNoticeState,
   ): Promise<'fresh' | 'stale' | 'inactive' | 'access-lost'> {
@@ -2379,22 +2397,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     } catch (caught) {
       if (!isOperationCurrent(operationSession, operationJobId)) return 'inactive';
       if (caught instanceof ApiError && (caught.status === 403 || caught.status === 404)) {
-        accessLostRef.current = true;
-        retainMeetingAttempt(null);
-        // Terminal: an older read still in flight must not reopen the record.
-        mutationEpoch.current += 1;
-        accessRecheckPending.current = false;
-        latestCanonicalDetail.current = null;
-        setState({
-          kind: 'error',
-          message: notice.kind === 'committed'
+        enterTerminalAccessLostState(
+          notice.kind === 'committed'
             ? 'İşlem kaydedildi. İşin güncel kaydına artık erişilemiyor.'
             : caught.message,
-          retryable: false,
-        });
-        updateCommittedStale(null);
-        setMessage('');
-        setMessageIsError(false);
+        );
         return 'access-lost';
       }
       updateCommittedStale(notice);
@@ -3181,18 +3188,38 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     } catch (caught) {
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
       if (command === 'RECORD_PAST_MEETING') {
-        if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
-          lifecycleAttempt.current = null;
-          setUncertain(false);
+        const refreshAfterPastMeetingRejection = async (freshMessage: string) => {
           try {
-            if ((await refreshTruth()) !== 'fresh') return;
+            const refreshed = await refreshTruth();
+            if (refreshed === 'inactive') return;
+            if (refreshed !== 'fresh') {
+              markRealtimeStale('failed');
+              setPastMeetingError('Güncel iş bilgileri alınamadı. Lütfen tekrar deneyin.');
+              return;
+            }
             if (!(await requestRealtimeDrain())) return;
-            setPastMeetingError('İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.');
-          } catch {
+            if (accessLostRef.current) {
+              settleAccessLostLifecycleAttempt(command);
+              return;
+            }
+            setPastMeetingError(freshMessage);
+          } catch (refreshErr) {
             if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
+            if (refreshErr instanceof ApiError && (refreshErr.status === 403 || refreshErr.status === 404)) {
+              settleAccessLostLifecycleAttempt(command);
+              enterTerminalAccessLostState(refreshErr.message);
+              return;
+            }
             markRealtimeStale('failed');
             setPastMeetingError('Güncel iş bilgileri alınamadı. Lütfen tekrar deneyin.');
           }
+        };
+        if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
+          lifecycleAttempt.current = null;
+          setUncertain(false);
+          await refreshAfterPastMeetingRejection(
+            'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.',
+          );
           return;
         }
         if (isDefinitiveMutationError(caught)) {
@@ -3202,15 +3229,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
             markRealtimeStale('deferred');
           }
           if (caught instanceof ApiError && caught.code === 'PAST_MEETING_RECORD_NOT_ELIGIBLE') {
-            try {
-              if ((await refreshTruth()) !== 'fresh') return;
-              if (!(await requestRealtimeDrain())) return;
-            } catch {
-              if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
-              markRealtimeStale('failed');
-            }
-            if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
-            setPastMeetingError('Bu iş için geçmiş görüşme kaydı artık uygun değil. Sayfa güncellendi.');
+            await refreshAfterPastMeetingRejection(
+              'Bu iş için geçmiş görüşme kaydı artık uygun değil. Sayfa güncellendi.',
+            );
             return;
           }
           if (caught instanceof ApiError && caught.code === 'PAST_MEETING_RECOVERY_DISABLED') {

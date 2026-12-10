@@ -14,6 +14,7 @@ import type { JobCard } from './jobs-api';
 import {
   cardScheduleFact,
   isoInstantToLocalDateTime,
+  isoInstantToLocalDateTimeCeilMinute,
   localDateTimeToIso,
 } from './scheduling';
 
@@ -85,7 +86,14 @@ export function PastMeetingRecordDrawer({
   }, [open, fieldError]);
 
   const acceptedAt = job.workflowContext.lifecycle.acceptedAt;
-  const acceptedAtLocal = acceptedAt ? isoInstantToLocalDateTime(acceptedAt) : undefined;
+  let acceptedAtLocal: string | undefined;
+  if (acceptedAt) {
+    try {
+      acceptedAtLocal = isoInstantToLocalDateTimeCeilMinute(acceptedAt);
+    } catch {
+      acceptedAtLocal = undefined;
+    }
+  }
   const schedule = cardScheduleFact({
     type: job.type,
     scheduledAt: job.scheduledAt,
@@ -241,6 +249,11 @@ export function PastMeetingRecordDrawer({
         {activeFormError && !unknownOutcome && (
           <p className="field-error" role="alert">
             {activeFormError}
+          </p>
+        )}
+        {submitDisabled && !unknownOutcome && !activeFormError && (
+          <p className="field-status" role="status">
+            Bu iş için geçmiş görüşme kaydı artık uygun değil.
           </p>
         )}
 

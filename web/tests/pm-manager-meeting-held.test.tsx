@@ -262,9 +262,8 @@ describe('PM PR-2 W3: Manager MEETING_HELD decision policy', () => {
     });
 
     expect(preview.tone).toBe('info');
-    expect(preview.requestDisposition).toContain('Görüşme gerçekleşti');
-    expect(preview.effects.join(' ')).toContain('Görüşme gerçekleşti');
-    expect(preview.effects.join(' ')).toContain('görüşme sonucunu');
+    expect(preview.requestDisposition).toBe('Talep “Görüşme gerçekleşti” olarak kapatılacak.');
+    expect(preview.effects).toEqual(['Personelin görüşme sonucunu ayrıca kaydetmesi beklenir.']);
     expect(preview.nonEffects.join(' ')).toContain('İş durumu, planlanan zaman, atama teklifi ve gecikme kaydı değişmez.');
   });
 });
@@ -736,5 +735,172 @@ describe('PM PR-2 W3: ManagerRecoveryDrawer & JobDetailScreen MEETING_HELD flow'
     expect(host.querySelector('[data-job-detail-committed-stale="true"]')).not.toBeNull();
     expect(host.textContent).toContain('İşlemin sonucu doğrulanamadı.');
     expect(host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')?.disabled).toBe(true);
+  });
+
+  it('rounds acceptedAt min up to the next whole minute and validates consistently against that min', async () => {
+    const job = makeJob({
+      meetingHeldDecisionAvailable: true,
+      workflowContext: {
+        ...workflowContext,
+        allowedCommands: ['START', 'CANCEL'],
+        allowedActions: ['EDIT_JOB_FIELDS', 'ADD_NOTE', 'RESOLVE_CHANGE_REQUEST'],
+        lifecycle: {
+          ...workflowContext.lifecycle,
+          acceptedAt: '2026-12-01T08:00:35.123Z',
+          acceptedBy: { id: 'staff-1', name: 'Ayşe Personel' },
+        },
+      },
+    });
+    const postBodies: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = withoutSaleCapability(String(input));
+        const method = (init?.method ?? 'GET').toUpperCase();
+        if (method === 'POST' && url === '/api/job-cards/job-1/change-requests/cr-1/resolve') {
+          const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+          postBodies.push(body);
+          return json({
+            jobCardId: 'job-1',
+            changeRequestId: 'cr-1',
+            resolution: 'MEETING_HELD',
+            resolvedAt: NOW_ISO,
+            reportedMeetingAt: String(body.reportedMeetingAt),
+          });
+        }
+        throw new Error(`Unexpected ${method} ${url}`);
+      }),
+    );
+
+    await act(async () => {
+      root.render(
+        <ManagerRecoverySection
+          job={job}
+          user={managerUser}
+          onCommitted={vi.fn().mockResolvedValue(undefined)}
+          onActionStart={vi.fn()}
+          onRefresh={vi.fn().mockResolvedValue(true)}
+          onUnknownOutcome={vi.fn()}
+          onReassigned={vi.fn()}
+          onChanged={vi.fn()}
+          loadStaffFn={vi.fn().mockResolvedValue(staffList)}
+        />,
+      );
+    });
+    await settle();
+
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await settle();
+
+    const form = host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]')!;
+    await act(async () => {
+      form.querySelector<HTMLInputElement>('input[value="MEETING_HELD"]')!.click();
+    });
+    await settle();
+
+    const timeInput = form.querySelector<HTMLInputElement>('input[name="reportedMeetingAt"]')!;
+    const expectedMinLocal = isoInstantToLocalDateTime('2026-12-01T08:01:00.000Z');
+    expect(timeInput.min).toBe(expectedMinLocal);
+
+    // 08:00 UTC is rejected client-side
+    await act(async () => {
+      setNativeValue(timeInput, isoInstantToLocalDateTime('2026-12-01T08:00:00.000Z'));
+    });
+    await act(async () => {
+      form.requestSubmit();
+    });
+    await settle();
+    expect(form.textContent).toContain('Görüşme zamanı kabul zamanı ile şimdi arasında olmalı.');
+    expect(postBodies).toHaveLength(0);
+
+    // Selecting exact min (08:01 UTC) passes client validation and submits
+    await act(async () => {
+      setNativeValue(timeInput, expectedMinLocal);
+    });
+    await act(async () => {
+      form.requestSubmit();
+    });
+    await settle();
+    expect(postBodies).toHaveLength(1);
+    expect(postBodies[0]?.reportedMeetingAt).toBe(localDateTimeToIso(expectedMinLocal));
+  });
+
+  it('maps server 400 VALIDATION_ERROR on reportedMeetingAt and 409 PAST_MEETING_RECOVERY_DISABLED to Turkish messages', async () => {
+    const job = makeJob({ meetingHeldDecisionAvailable: true });
+    let nextResponse: { status: number; body: Record<string, unknown> } = {
+      status: 400,
+      body: {
+        code: 'VALIDATION_ERROR',
+        message: 'reportedMeetingAt is invalid.',
+        details: { fieldErrors: { reportedMeetingAt: 'reportedMeetingAt geçersizdir.' } },
+      },
+    };
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = withoutSaleCapability(String(input));
+        const method = (init?.method ?? 'GET').toUpperCase();
+        if (method === 'POST' && url === '/api/job-cards/job-1/change-requests/cr-1/resolve') {
+          return json(nextResponse.body, nextResponse.status);
+        }
+        throw new Error(`Unexpected ${method} ${url}`);
+      }),
+    );
+
+    await act(async () => {
+      root.render(
+        <ManagerRecoverySection
+          job={job}
+          user={managerUser}
+          onCommitted={vi.fn().mockResolvedValue(undefined)}
+          onActionStart={vi.fn()}
+          onRefresh={vi.fn().mockResolvedValue(true)}
+          onUnknownOutcome={vi.fn()}
+          onReassigned={vi.fn()}
+          onChanged={vi.fn()}
+          loadStaffFn={vi.fn().mockResolvedValue(staffList)}
+        />,
+      );
+    });
+    await settle();
+
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await settle();
+
+    const form = host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]')!;
+    await act(async () => {
+      form.querySelector<HTMLInputElement>('input[value="MEETING_HELD"]')!.click();
+    });
+    await settle();
+
+    const chosenLocal = isoInstantToLocalDateTime('2026-12-01T10:15:00.000Z');
+    await act(async () => {
+      setNativeValue(form.querySelector<HTMLInputElement>('input[name="reportedMeetingAt"]')!, chosenLocal);
+    });
+    await act(async () => {
+      form.requestSubmit();
+    });
+    await settle();
+
+    const submitError = form.querySelector('[data-recovery-submit-error="true"]');
+    expect(submitError?.textContent).toBe('Devam etmeden önce işaretli alanları düzeltin.');
+    expect(form.textContent).toContain('Görüşme zamanı kabul zamanı ile şimdi arasında olmalı.');
+    expect(form.textContent).not.toContain('reportedMeetingAt is invalid.');
+
+    nextResponse = {
+      status: 409,
+      body: { code: 'PAST_MEETING_RECOVERY_DISABLED', message: 'Disabled' },
+    };
+    await act(async () => {
+      form.requestSubmit();
+    });
+    await settle();
+    expect(form.querySelector('[data-recovery-submit-error="true"]')?.textContent)
+      .toBe('Görüşme gerçekleşti beyanı şu an kullanılamıyor.');
   });
 });

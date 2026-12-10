@@ -121,6 +121,11 @@ export function JobDecisionPanel({
         Konum alınıyor…
       </p>
     )}
+    {pastMeetingRecord && (
+      <p className="past-meeting-record-hint" id={PAST_MEETING_RECORD_HINT_ID}>
+        Görüşme zaten yapıldıysa geçmiş görüşmeyi kaydedin; gerçekleşmediyse işi başlatın.
+      </p>
+    )}
     <div className="review-buttons">
       {primary && <button
         className="primary-button compact-button"
@@ -183,11 +188,6 @@ export function JobDecisionPanel({
         )}
       </button>)}
     </div>
-    {pastMeetingRecord && (
-      <p className="past-meeting-record-hint" id={PAST_MEETING_RECORD_HINT_ID}>
-        Görüşme zaten yapıldıysa geçmiş görüşmeyi kaydedin; gerçekleşmediyse işi başlatın.
-      </p>
-    )}
     {recordEditAction && <div className="detail-action-record-edit">
       <hr className="detail-action-lifecycle-end" role="none" />
       <button

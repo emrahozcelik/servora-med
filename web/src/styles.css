@@ -2866,7 +2866,14 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   font-size: 0.75rem;
   font-weight: 700;
   line-height: 1.25;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+.job-board-card .past-meeting-pending-badge {
+  align-items: flex-start;
+  border-radius: var(--radius-control);
+}
+.job-board-card .past-meeting-pending-badge-icon {
+  margin-top: 0.15rem;
 }
 .follow-up-source-context,
 .follow-up-recommendation,
@@ -3703,8 +3710,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   line-height: 1.5;
   overflow-wrap: normal;
 }
-.detail-action .review-buttons + .past-meeting-record-hint {
-  margin-top: -0.85rem;
+.detail-action .past-meeting-record-hint {
   font-size: 0.875rem;
 }
 .detail-action-record-edit {
@@ -4163,6 +4169,12 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .past-meeting-record-form {
   display: grid;
   gap: 1rem;
+}
+.past-meeting-record-form .meeting-actual-at-row .wheel-field-trigger {
+  flex: 1 1 12rem;
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
 }
 .past-meeting-record-drawer .form-drawer {
   min-width: 0;
