@@ -356,7 +356,7 @@ describe('PostgresJobCardRepository workspace list', () => {
         customer: { id: 'customer-1', name: 'ABC Klinik' },
         contact: { id: 'contact-1', name: 'Dr. Deniz' },
         assignee: { id: 'staff-1', name: 'Ayşe Personel' },
-        deliveryItemCount: 2, pastMeetingResultPending: false, waitingMinutes: 119,
+        deliveryItemCount: 2, waitingMinutes: 119,
       },
       {
         id: 'job-general', type: 'GENERAL_TASK', status: 'WAITING_APPROVAL',
@@ -365,7 +365,7 @@ describe('PostgresJobCardRepository workspace list', () => {
         createdAt: createdAt.toISOString(), updatedAt: updatedAt.toISOString(),
         staffCompletedAt: '2026-07-14T12:01:00.000Z', customer: null, contact: null,
         assignee: { id: 'staff-2', name: 'Gelecek Personel' },
-        deliveryItemCount: 0, pastMeetingResultPending: false, waitingMinutes: 0,
+        deliveryItemCount: 0, waitingMinutes: 0,
       },
     ]);
     expect(calls).toHaveLength(2);
