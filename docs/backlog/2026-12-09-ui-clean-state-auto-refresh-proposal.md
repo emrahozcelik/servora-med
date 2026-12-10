@@ -40,7 +40,7 @@ So the proposal is mostly **codifying an existing pattern as one cross-screen ru
 | `G-c` | Other detail and list screens have not been audited against this rule. | Unknown; to be inventoried in the slice plan. |
 | `G-d` | **Main gap.** The page reloads in the background whenever its own record editor is closed (`reconcileRealtimeTruth`, `JobDetail.tsx:2469-2477` checks only `editing`). An open drawer is not counted as an open edit, so the new record is applied underneath it. `ManagerRecoveryDrawer` then sees a different version from the one it reviewed (`reviewedJob`, `:314`; `sameRecordSnapshot`, `:589-596`) and blocks itself. `En güncel bilgileri yükle` (`refreshFromConflict`, `:1221-1232`) reloads and then **closes** the drawer, so the manager's selections are lost. | When someone else changes the job while a manager is deciding in the drawer, the form looks broken; the only way on is to reopen it and choose everything again. |
 
-`G-d` is the most likely cause of the case the owner reported; `G-a` is the same gap for the record editor. `G-a`, `G-b` and `G-d` are now reproduced with two independent browser sessions (§7); `G-c` stays an inventory item. One correction from the browser: the drawer does not disable its controls; it turns its primary button into the reload action, which closes the drawer.
+`G-d` is the most likely cause of the case the owner reported; `G-a` is the same gap for the record editor. `G-a`, `G-b` and `G-d` are now reproduced with two independent browser sessions (§7); `G-c` stays an inventory item. The browser confirms that the drawer locks: its decision and note controls become disabled.
 
 ### Today and with the proposed rule (`F40`)
 
@@ -48,7 +48,7 @@ Today:
 
 1. A manager is choosing in the recovery drawer; someone else changes the job.
 2. The page loads the new record in the background and applies it under the open drawer.
-3. The drawer blocks submission: *"İş başka bir işlemle güncellendi… formu yeniden açın."*, and its primary button becomes `En güncel bilgileri yükle`.
+3. The drawer locks (decision and note controls disabled): *"İş başka bir işlemle güncellendi… formu yeniden açın."*, and its primary button becomes `En güncel bilgileri yükle`.
 4. `En güncel bilgileri yükle` closes the drawer and the selections are lost; the manager reopens it and chooses everything again.
 
 With the proposed rule:
@@ -121,7 +121,7 @@ server, PostgreSQL 17 and realtime SSE, on product code identical to `main`
 
 | Gap | Result |
 | --- | --- |
-| `G-d` | **Reproduced.** With *Talebi reddet* selected and a note typed in `F40`, B's change shows the drawer stale message and turns the primary button into `En güncel bilgileri yükle`; pressing it closes the drawer; reopening shows the default decision and an empty note. |
+| `G-d` | **Reproduced.** With *Talebi reddet* selected and a note typed in `F40`, B's change locks the drawer (controls disabled), shows its stale message and turns the primary button into `En güncel bilgileri yükle`; pressing it closes the drawer; reopening shows the default decision and an empty note. |
 | `G-a` | **Reproduced.** After `Vazgeç` the notice *"Açık düzenlemeniz korunuyor"* stays and the new record is not loaded until the button is pressed. |
 | `G-b` | **Reproduced.** A failed background read shows the same kept-draft notice with nothing open, and no failure text. |
 

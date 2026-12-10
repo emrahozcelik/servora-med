@@ -4,7 +4,7 @@
   "width": 390,
   "height": 844
  },
- "startedAt": "2026-12-10T06:40:44.815Z",
+ "startedAt": "2026-12-10T07:26:50.755Z",
  "scenarios": {
   "gd": {
    "gap": "G-d",
@@ -14,6 +14,7 @@
     "selectedValue": "REJECT_CHANGE_REQUEST",
     "noteValue": "Planlanan saat uygundur; ziyaret yapılacak.",
     "radiosDisabled": false,
+    "noteDisabled": false,
     "submitLabel": "Talebi reddet",
     "submitDisabled": false,
     "staleMessage": false
@@ -29,7 +30,8 @@
     "selectedDecision": "Talebi reddet",
     "selectedValue": "REJECT_CHANGE_REQUEST",
     "noteValue": "Planlanan saat uygundur; ziyaret yapılacak.",
-    "radiosDisabled": false,
+    "radiosDisabled": true,
+    "noteDisabled": true,
     "submitLabel": "En güncel bilgileri yükle",
     "submitDisabled": false,
     "staleMessage": true
@@ -45,6 +47,7 @@
     "selectedValue": "RESCHEDULE",
     "noteValue": null,
     "radiosDisabled": false,
+    "noteDisabled": null,
     "submitLabel": "Planlanan zamanı kaydet",
     "submitDisabled": false,
     "staleMessage": false
@@ -83,5 +86,5 @@
    "pageErrors": []
   }
  },
- "finishedAt": "2026-12-10T06:41:21.271Z"
+ "finishedAt": "2026-12-10T07:27:27.617Z"
 }

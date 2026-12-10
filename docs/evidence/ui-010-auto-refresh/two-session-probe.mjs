@@ -76,7 +76,9 @@ async function drawerState(page) {
       selectedDecision: label,
       selectedValue: checked?.value ?? null,
       noteValue: area ? area.value : null,
-      radiosDisabled: [...d.querySelectorAll('input[type=radio]')].every((r) => r.disabled),
+      // :disabled also covers controls inside a disabled <fieldset>.
+      radiosDisabled: [...d.querySelectorAll('input[type=radio]')].every((r) => r.matches(':disabled')),
+      noteDisabled: area ? area.matches(':disabled') : null,
       submitLabel: submit?.textContent?.trim() ?? null,
       submitDisabled: submit ? submit.disabled : null,
       staleMessage: d.innerText.includes(stale),

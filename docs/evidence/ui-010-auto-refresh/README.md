@@ -24,14 +24,14 @@ implementation. Observation only; no product code was changed.
   assignment offer, so the offer path was not exercised.
 - Script: [`two-session-probe.mjs`](two-session-probe.mjs). Results:
   [`observations.json`](observations.json); screenshots in [`screenshots/`](screenshots/).
-- Repeatability: a second full run produced identical scenario observations
-  (only timestamps differ).
+- Repeatability: two runs with the corrected probe produced identical scenario
+  observations (only timestamps differ).
 
 ## Results
 
 | Gap | Steps | Observed | Verdict |
 | --- | --- | --- | --- |
-| `G-d` | A opens `F40`, selects *Talebi reddet* and types a note; B changes the description (version `1 → 2`) | The drawer stays open with the selection and note, but shows *"İş başka bir işlemle güncellendi. Devam etmek için güncel bilgileri inceleyip formu yeniden açın."* and the primary button turns into *En güncel bilgileri yükle*. No page-level notice. Pressing it **closes the drawer**. Reopening shows the default *Farklı bir zaman belirle* and an empty note: **the selection and note are lost**. | **Reproduced** |
+| `G-d` | A opens `F40`, selects *Talebi reddet* and types a note; B changes the description (version `1 → 2`) | The drawer stays open with the selection and note, but **locks**: the decision radios and the note become disabled (inside a disabled `fieldset`). It shows *"İş başka bir işlemle güncellendi. Devam etmek için güncel bilgileri inceleyip formu yeniden açın."* and the primary button turns into *En güncel bilgileri yükle*. No page-level notice. Pressing it **closes the drawer**. Reopening shows the default *Farklı bir zaman belirle* and an empty note: **the selection and note are lost**. | **Reproduced** |
 | `G-a` | A opens *Görevi düzenle*; B changes the description; A presses *Vazgeç* | While editing: page notice *"Bu iş başka bir oturumda güncellendi. Açık düzenlemeniz korunuyor."* After *Vazgeç* (5 s): editor closed, **notice still shown**, new description **not** loaded. Only the button loads it. | **Reproduced** |
 | `G-b` | Nothing open on A; A's job detail `GET` is failed with `503` (Playwright route, A only); B changes the description | One failed background read. A shows *"…Açık düzenlemeniz korunuyor."* + *En güncel bilgileri yükle* although **no editor or drawer is open**, and no text says the update could not be loaded. | **Reproduced** |
 
@@ -39,12 +39,13 @@ Screens: `g-d-1-drawer-before`, `g-d-2-drawer-after-change`, `g-d-3-after-reload
 `g-d-4-after-reopen`; `g-a-1-editor-open-notice`, `g-a-2-after-cancel`,
 `g-a-3-after-button`; `g-b-1-read-failed-notice`.
 
-## Correction to the source-only description
+## Measurement note
 
-The source reading said the drawer "locks". In the browser the decision radios
-and the note stay editable; the drawer blocks submission by turning its primary
-button into the reload action. The effect on the user is the same: they cannot
-continue, and reloading closes the drawer and drops their choices.
+The first published run checked `input.disabled`, which stays `false` for a
+control inside a disabled `<fieldset>`; it wrongly suggested the drawer did not
+lock. The probe now uses `:disabled`. Two later runs (`observations.json`)
+confirm the source reading: after B's change the radios and the note are
+disabled (`radiosDisabled: true`, `noteDisabled: true`).
 
 ## Not covered
 
