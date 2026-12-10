@@ -32,12 +32,13 @@ describe.skipIf(!databaseUrl)('Sale PostgreSQL schema', () => {
       const user = (await pool.query("INSERT INTO users(organization_id,name,email,password_hash,role) VALUES ($1,'Existing staff','existing@test.local','test-hash','STAFF') RETURNING id", [org])).rows[0].id;
       const job = (await pool.query("INSERT INTO job_cards(organization_id,type,status,title,assigned_to,created_by) VALUES ($1,'GENERAL_TASK','NEW','Existing task',$2,$2) RETURNING *", [org, user])).rows[0];
       const upgraded = await runMigrations({ migrationsDirectory: directory, store });
-      expect(upgraded.appliedVersions).toEqual(['057_sale_from_visit', '058_sale_integer_quantity', '059_crm_duplicate_read_indexes', '060_crm_duplicate_review_decisions', '061_weekly_report_removal', '062_follow_up_cycle_end_reason', '063_job_card_early_start_authorizations', '064_job_card_change_requests', '065_job_card_assignment_offers', '066_overdue_correction_deadline_and_extension', '067_overdue_delivery_identity_per_incident', '068_weekly_report_workweek', '069_lateness_alerts_and_quiet_hours', '070_overdue_incident_invalidation_closure', '071_sale_standalone_and_delivery_link', '072_sale_submit_without_start', '073_assignment_offer_time_proposal', '074_installation_operator_and_module_state', '075_installation_module_registry_widening', '076_assignment_offer_suggested_solution', '077_change_request_acknowledged_only', '078_sale_delivery_attempt_foundation', '079_sale_delivery_attempts_writer', '080_demo_data_retirement', '081_user_avatars']);
+      expect(upgraded.appliedVersions).toEqual(['057_sale_from_visit', '058_sale_integer_quantity', '059_crm_duplicate_read_indexes', '060_crm_duplicate_review_decisions', '061_weekly_report_removal', '062_follow_up_cycle_end_reason', '063_job_card_early_start_authorizations', '064_job_card_change_requests', '065_job_card_assignment_offers', '066_overdue_correction_deadline_and_extension', '067_overdue_delivery_identity_per_incident', '068_weekly_report_workweek', '069_lateness_alerts_and_quiet_hours', '070_overdue_incident_invalidation_closure', '071_sale_standalone_and_delivery_link', '072_sale_submit_without_start', '073_assignment_offer_time_proposal', '074_installation_operator_and_module_state', '075_installation_module_registry_widening', '076_assignment_offer_suggested_solution', '077_change_request_acknowledged_only', '078_sale_delivery_attempt_foundation', '079_sale_delivery_attempts_writer', '080_demo_data_retirement', '081_user_avatars', '082_past_meeting_recovery']);
       const after = (await pool.query('SELECT * FROM job_cards WHERE id=$1', [job.id])).rows[0];
       const {
         sale_source_visit_id, follow_up_cycle_end_reason, delivery_source_sale_id,
         delivery_predecessor_id, delivery_evidence, delivery_evidence_source,
         delivery_evidence_occurred_at, delivery_evidence_recorded_at,
+        retrospective_recorded_at,
         data_class: _jobClass, demo_dataset_id: _jobDataset, ...oldColumns
       } = after;
       // 080 retired the demo classification columns; the pre-080 row still has them.
@@ -45,6 +46,7 @@ describe.skipIf(!databaseUrl)('Sale PostgreSQL schema', () => {
       expect(sale_source_visit_id).toBeNull();
       expect(follow_up_cycle_end_reason).toBeNull();
       expect(delivery_source_sale_id).toBeNull();
+      expect(retrospective_recorded_at).toBeNull();
       // SALE-003.1A (078): additive, nullable, no backfill.
       expect([delivery_predecessor_id, delivery_evidence, delivery_evidence_source,
         delivery_evidence_occurred_at, delivery_evidence_recorded_at]).toEqual([null, null, null, null, null]);
@@ -52,7 +54,7 @@ describe.skipIf(!databaseUrl)('Sale PostgreSQL schema', () => {
       const history = (await pool.query('SELECT version,applied_at,xmin::text FROM schema_migrations ORDER BY version')).rows;
       expect(await runMigrations({ migrationsDirectory: directory, store })).toEqual({ appliedVersions: [] });
       expect((await pool.query('SELECT version,applied_at,xmin::text FROM schema_migrations ORDER BY version')).rows).toEqual(history);
-      expect(history).toHaveLength(81);
+      expect(history).toHaveLength(82);
     } finally { await pool.end(); await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); await admin.end(); await rm(previous, { recursive: true, force: true }); }
   });
   it('enforces same-org foreign keys, duplicate products and numeric bounds in PostgreSQL', async () => {
