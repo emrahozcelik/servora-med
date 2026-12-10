@@ -16,6 +16,43 @@
 --   'month' starts on the 1st. Week and month buckets at window edges can be
 --   partial (for example, bucket_start may precede start_date).
 --
+--   ZERO VS NO DATA:
+--   Every metric in the fixed metric list emits a 'total' row even when it has
+--   zero events in the window (n = 0, d1/d2/d3 NULL). 'week' and 'month' rows
+--   are only emitted when events exist.
+--   - An n = 0 'total' row means MEASURED AND ZERO EVENTS.
+--   - A metric missing from the output means NOT MEASURED (script error).
+--   - Rates are computed later in the analysis step and must be reported as
+--     "not computable" when the denominator is 0.
+--
+--   RUN-TIME VS EVENT-TIME STATE:
+--   Some dimensions and metrics reflect the state AT RUN TIME, not at event
+--   time: notification read/dismissed state (N1_in_app_notifications),
+--   job_invalidated (j.status = 'INVALIDATED'), current follow-up proposal
+--   (PROXY_revision_on_job_with_current_proposal, D1_jobs_with_current_proposal),
+--   replacement flag (D2_follow_up_jobs_opened), and C0_jobs_created status
+--   class. Therefore, the run timestamp must be recorded alongside the CSV,
+--   and a later re-run can differ for the same window.
+--
+--   PAIRED DECISION DE-DUPLICATION PROOF (M4 / M4B / Q_):
+--   Paired visit+sale manager decisions (REQUEST_REVISION, WITHDRAW_APPROVAL,
+--   RESUME) go through applyPairCardTransition (server/src/modules/job-cards/
+--   service.ts). The VISIT card's activity row is written UNCONDITIONALLY and
+--   the SALE card's activity row is written CONDITIONALLY (only when the sale
+--   also moves), both in the same transaction via appendActivity with
+--   created_at DEFAULT NOW() (so they share created_at), and both carry metadata
+--   pair = true and linkedJobCardId = the other card.
+--   - M4_revision_requested_activity_rows / M4B_approval_withdrawn_activity_rows
+--     count raw activity rows (including both halves of a pair).
+--   - M4_revision_decisions / M4B_approval_withdrawal_decisions count one row
+--     per manager decision by excluding SALE rows when pair = 'true' (the
+--     visit row stands for the pair).
+--   - Q_pair_sale_rows_without_visit_row verifies the proof: it counts pair
+--     SALE rows that lack a matching pair row of the same event_type and
+--     created_at on linkedJobCardId in the same organization. Expected value is
+--     0; if Q_ is non-zero, the de-duplication proof does not hold and the
+--     analysis must report the *_activity_rows counts instead of *_decisions.
+--
 -- WHAT THIS DELIBERATELY DOES NOT DO
 --   - It emits COUNTS ONLY. No ratio, rate, percentage, median, duration or
 --     ranking appears anywhere. A rate whose denominator is zero must stay
@@ -112,6 +149,15 @@
 -- result set. Without this, a CSV consumer sees five non-CSV status lines.
 \set QUIET on
 
+-- Open the protected read-only snapshot transaction and set all safety
+-- timeouts BEFORE any database-accessing validation or query.
+BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
+
+SET LOCAL statement_timeout = '60s';
+SET LOCAL lock_timeout = '1s';
+SET LOCAL idle_in_transaction_session_timeout = '120s';
+SET LOCAL datestyle = 'ISO, YMD';
+
 -- Fail fast and legibly on a missing required variable instead of letting an
 -- unexpanded :'name' surface as a confusing syntax error later.
 \if :{?org_id}
@@ -130,7 +176,7 @@
   DO $$ BEGIN RAISE EXCEPTION 'FAZ14_BASELINE_MISSING_VARIABLE: -v end_date=YYYY-MM-DD is required'; END $$;
 \endif
 
--- Read-only input/precondition guard before opening the snapshot transaction.
+-- Read-only input/precondition guard inside the protected transaction.
 SELECT
   (:'org_id'::text ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') AS org_id_valid,
   (:'start_date'::text ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') AS start_fmt_valid,
@@ -179,13 +225,6 @@ SELECT
   \warn 'ERROR: organization not found or timezone is not Europe/Istanbul'
   DO $$ BEGIN RAISE EXCEPTION 'FAZ14_BASELINE_INVALID_INPUT: organization not found or timezone is not Europe/Istanbul'; END $$;
 \endif
-
-BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
-
-SET LOCAL statement_timeout = '60s';
-SET LOCAL lock_timeout = '1s';
-SET LOCAL idle_in_transaction_session_timeout = '120s';
-SET LOCAL datestyle = 'ISO, YMD';
 
 WITH bounds AS (
   -- Inclusive organization-local dates turned into one half-open timestamptz
@@ -387,15 +426,14 @@ events AS (
 
   UNION ALL
 
-  -- M4_revision_requested
-  --   Manager revision requests. The activity log is the count source: the
-  --   job_cards.revision_requested_* columns are overwritten by every revision
-  --   and the status is transient (event-catalog §4.1, §4.5). d1 =
-  --   job_invalidated, d2 = pair ('true' when part of a paired visit+sale
-  --   decision: one manager decision represented by two rows, to be
-  --   de-duplicated at analysis time), d3 = job type. There is no revision
-  --   reason code in the schema.
-  SELECT 'M4_revision_requested',
+  -- M4_revision_requested_activity_rows
+  --   Raw manager revision request activity rows (NOT de-duplicated manager
+  --   decisions; a paired visit+sale revision writes two rows). The activity
+  --   log is the count source: job_cards.revision_requested_* columns are
+  --   overwritten by every revision and the status is transient (event-catalog
+  --   §4.1, §4.5). d1 = job_invalidated, d2 = pair ('true'/'false'), d3 = job
+  --   type. There is no revision reason code in the schema.
+  SELECT 'M4_revision_requested_activity_rows',
          90,
          a.created_at,
          CASE WHEN j.status = 'INVALIDATED' THEN 'true' ELSE 'false' END,
@@ -413,13 +451,37 @@ events AS (
 
   UNION ALL
 
-  -- M4B_approval_withdrawn
-  --   Manager withdrew an approval. Separate management action from a revision
-  --   request and never added to M4 (event-catalog §4.5). d1 = job_invalidated,
-  --   d2 = pair ('true' when part of a paired visit+sale decision: one manager
-  --   decision represented by two rows, to be de-duplicated at analysis time),
+  -- M4_revision_decisions
+  --   Manager revision decisions: same population as M4_revision_requested_
+  --   activity_rows restricted to rows where NOT pair OR job type <> 'SALE'
+  --   (the visit row stands for a paired visit+sale decision; non-pair SALE
+  --   revisions still count). Valid when Q_pair_sale_rows_without_visit_row = 0.
+  --   d1 = job_invalidated, d2 = pair ('true'/'false'), d3 = NULL.
+  SELECT 'M4_revision_decisions',
+         95,
+         a.created_at,
+         CASE WHEN j.status = 'INVALIDATED' THEN 'true' ELSE 'false' END,
+         CASE WHEN a.metadata->>'pair' = 'true' THEN 'true' ELSE 'false' END,
+         NULL::text
+    FROM job_card_activity_logs a
+    JOIN job_cards j
+      ON j.id = a.job_card_id
+     AND j.organization_id = :'org_id'::uuid
+    CROSS JOIN bounds b
+   WHERE a.organization_id = :'org_id'::uuid
+     AND a.event_type = 'JOB_REVISION_REQUESTED'
+     AND (a.metadata->>'pair' IS DISTINCT FROM 'true' OR j.type <> 'SALE')
+     AND a.created_at >= b.window_start
+     AND a.created_at <  b.window_end
+
+  UNION ALL
+
+  -- M4B_approval_withdrawn_activity_rows
+  --   Raw approval-withdrawn activity rows (NOT de-duplicated decisions).
+  --   Separate management action from a revision request and never added to M4
+  --   (event-catalog §4.5). d1 = job_invalidated, d2 = pair ('true'/'false'),
   --   d3 = job type.
-  SELECT 'M4B_approval_withdrawn',
+  SELECT 'M4B_approval_withdrawn_activity_rows',
          100,
          a.created_at,
          CASE WHEN j.status = 'INVALIDATED' THEN 'true' ELSE 'false' END,
@@ -432,6 +494,30 @@ events AS (
     CROSS JOIN bounds b
    WHERE a.organization_id = :'org_id'::uuid
      AND a.event_type = 'JOB_APPROVAL_WITHDRAWN'
+     AND a.created_at >= b.window_start
+     AND a.created_at <  b.window_end
+
+  UNION ALL
+
+  -- M4B_approval_withdrawal_decisions
+  --   Manager approval-withdrawal decisions: same population as M4B_approval_
+  --   withdrawn_activity_rows restricted to rows where NOT pair OR job type <>
+  --   'SALE'. Valid when Q_pair_sale_rows_without_visit_row = 0.
+  --   d1 = job_invalidated, d2 = pair ('true'/'false'), d3 = NULL.
+  SELECT 'M4B_approval_withdrawal_decisions',
+         105,
+         a.created_at,
+         CASE WHEN j.status = 'INVALIDATED' THEN 'true' ELSE 'false' END,
+         CASE WHEN a.metadata->>'pair' = 'true' THEN 'true' ELSE 'false' END,
+         NULL::text
+    FROM job_card_activity_logs a
+    JOIN job_cards j
+      ON j.id = a.job_card_id
+     AND j.organization_id = :'org_id'::uuid
+    CROSS JOIN bounds b
+   WHERE a.organization_id = :'org_id'::uuid
+     AND a.event_type = 'JOB_APPROVAL_WITHDRAWN'
+     AND (a.metadata->>'pair' IS DISTINCT FROM 'true' OR j.type <> 'SALE')
      AND a.created_at >= b.window_start
      AND a.created_at <  b.window_end
 
@@ -460,17 +546,18 @@ events AS (
 
   -- PROXY_revision_on_job_with_current_proposal
   --   *** THIS IS A PROXY AND NOT A FOLLOW-UP PROPOSAL REJECTION RATE. ***
-  --   It counts M4 revision events whose job CURRENTLY carries a follow-up
-  --   proposal (follow_up_proposed_at IS NOT NULL). The proposal columns are
+  --   It counts M4 decision events whose job CURRENTLY carries a follow-up
+  --   proposal (follow_up_proposed_at IS NOT NULL). Uses the M4 decision
+  --   population (NOT pair OR type <> 'SALE'); SALE cards can never match
+  --   anyway because migration 080 job_cards_sale_fields_check forbids
+  --   follow_up_* columns on SALE cards. The proposal columns are
   --   last-write-wins: a later SUBMIT_FOR_APPROVAL overwrites or clears them,
   --   and APPROVE does not clear them, so this counter can include a revision
   --   raised before the proposal existed and can miss one raised when a
   --   proposal was present but was later overwritten (event-catalog §5.5,
   --   §8.2-§8.3). The schema persists no proposal-rejection fact, so no
   --   rejection rate exists and none may be computed from this row. d1 =
-  --   job_invalidated, d2 = pair ('true' when part of a paired visit+sale
-  --   decision: one manager decision represented by two rows, to be
-  --   de-duplicated at analysis time).
+  --   job_invalidated, d2 = pair ('true'/'false').
   SELECT 'PROXY_revision_on_job_with_current_proposal',
          120,
          a.created_at,
@@ -484,6 +571,7 @@ events AS (
     CROSS JOIN bounds b
    WHERE a.organization_id = :'org_id'::uuid
      AND a.event_type = 'JOB_REVISION_REQUESTED'
+     AND (a.metadata->>'pair' IS DISTINCT FROM 'true' OR j.type <> 'SALE')
      AND j.follow_up_proposed_at IS NOT NULL
      AND a.created_at >= b.window_start
      AND a.created_at <  b.window_end
@@ -603,7 +691,8 @@ events AS (
   --   state (PENDING/CLAIMED/DELIVERED/ABANDONED). A DELIVERED row means the
   --   push provider accepted the message for the device; it is NOT a read
   --   receipt and must never be reported as one. Rows exist only while the
-  --   push feature is enabled, so zero rows is "not measured", not "not read".
+  --   push feature is enabled, so n = 0 means zero push deliveries were queued
+  --   (not "not read").
   SELECT 'N2_web_push_deliveries',
          170,
          d.created_at,
@@ -639,6 +728,68 @@ events AS (
      AND j.created_at >= b.window_start
      AND j.created_at <  b.window_end
 
+  UNION ALL
+
+  -- Q_pair_sale_rows_without_visit_row
+  --   Integrity check for the M4/M4B decision de-duplication proof: counts
+  --   pair = 'true' SALE rows (JOB_REVISION_REQUESTED or JOB_APPROVAL_WITHDRAWN)
+  --   for which NO pair = 'true' row of the same event_type exists on the card
+  --   named by metadata->>'linkedJobCardId' with the same created_at in the
+  --   same organization. Expected 0; d1 = event_type. A non-zero value means
+  --   decisions must be read from *_activity_rows instead of *_decisions.
+  SELECT 'Q_pair_sale_rows_without_visit_row',
+         190,
+         a.created_at,
+         a.event_type,
+         NULL::text,
+         NULL::text
+    FROM job_card_activity_logs a
+    JOIN job_cards j
+      ON j.id = a.job_card_id
+     AND j.organization_id = :'org_id'::uuid
+    CROSS JOIN bounds b
+   WHERE a.organization_id = :'org_id'::uuid
+     AND a.event_type IN ('JOB_REVISION_REQUESTED', 'JOB_APPROVAL_WITHDRAWN')
+     AND a.created_at >= b.window_start
+     AND a.created_at <  b.window_end
+     AND a.metadata->>'pair' = 'true'
+     AND j.type = 'SALE'
+     AND NOT EXISTS (
+       SELECT 1
+         FROM job_card_activity_logs v
+        WHERE v.organization_id = :'org_id'::uuid
+          AND v.job_card_id::text = a.metadata->>'linkedJobCardId'
+          AND v.event_type = a.event_type
+          AND v.created_at = a.created_at
+          AND v.metadata->>'pair' = 'true'
+     )
+
+),
+metrics (metric, metric_rank) AS (
+  -- Fixed metric catalog so every metric emits a 'total' row even when it has
+  -- zero events in the window (n = 0, d1/d2/d3 NULL).
+  VALUES
+    ('M0_assignment_accepted_events'::text, 10::int),
+    ('M1_assignment_declined'::text, 20::int),
+    ('M1_assignment_declined_close_text_present'::text, 30::int),
+    ('M2_assignment_released'::text, 40::int),
+    ('M1A_activity_declined'::text, 50::int),
+    ('M2A_activity_released'::text, 60::int),
+    ('M3_change_requests_opened'::text, 70::int),
+    ('M3_change_requests_resolved'::text, 80::int),
+    ('M4_revision_requested_activity_rows'::text, 90::int),
+    ('M4_revision_decisions'::text, 95::int),
+    ('M4B_approval_withdrawn_activity_rows'::text, 100::int),
+    ('M4B_approval_withdrawal_decisions'::text, 105::int),
+    ('M4C_job_cancelled'::text, 110::int),
+    ('PROXY_revision_on_job_with_current_proposal'::text, 120::int),
+    ('D1_jobs_with_current_proposal'::text, 130::int),
+    ('D2_follow_up_jobs_opened'::text, 140::int),
+    ('D3_job009_cycle_end_decisions'::text, 150::int),
+    ('N1_in_app_notifications'::text, 160::int),
+    ('N2_web_push_deliveries'::text, 170::int),
+    ('C0_jobs_created'::text, 180::int),
+    ('Q_pair_sale_rows_without_visit_row'::text, 190::int)
 ),
 bucketed AS (
   -- Europe/Istanbul calendar buckets. week = Monday start (ISO).
@@ -669,26 +820,65 @@ aggregated AS (
      (metric, metric_rank, d1, d2, d3, week_start),
      (metric, metric_rank, d1, d2, d3, month_start)
    )
+),
+zero_totals AS (
+  -- Emit one n = 0 'total' row for any metric with zero events; do not emit
+  -- zero rows for week/month.
+  SELECT m.metric,
+         m.metric_rank,
+         'total'::text AS granularity,
+         NULL::date AS bucket_start,
+         NULL::text AS d1,
+         NULL::text AS d2,
+         NULL::text AS d3,
+         0::bigint AS n
+    FROM metrics m
+    LEFT JOIN aggregated a
+      ON a.metric = m.metric
+     AND a.week_ungrouped = 1
+     AND a.month_ungrouped = 1
+   WHERE a.metric IS NULL
+),
+combined AS (
+  SELECT metric,
+         metric_rank,
+         CASE
+           WHEN week_ungrouped = 1 AND month_ungrouped = 1 THEN 'total'
+           WHEN week_ungrouped = 0 THEN 'week'
+           ELSE 'month'
+         END AS granularity,
+         COALESCE(week_start, month_start) AS bucket_start,
+         d1,
+         d2,
+         d3,
+         n::bigint AS n
+    FROM aggregated
+  UNION ALL
+  SELECT metric,
+         metric_rank,
+         granularity,
+         bucket_start,
+         d1,
+         d2,
+         d3,
+         n
+    FROM zero_totals
 )
 SELECT metric,
-       CASE
-         WHEN week_ungrouped = 1 AND month_ungrouped = 1 THEN 'total'
-         WHEN week_ungrouped = 0 THEN 'week'
-         ELSE 'month'
-       END AS granularity,
-       COALESCE(week_start, month_start) AS bucket_start,
+       granularity,
+       bucket_start,
        d1,
        d2,
        d3,
-       n::bigint AS n
-  FROM aggregated
+       n
+  FROM combined
  ORDER BY metric_rank,
-          CASE
-            WHEN week_ungrouped = 1 AND month_ungrouped = 1 THEN 0
-            WHEN week_ungrouped = 0 THEN 1
+          CASE granularity
+            WHEN 'total' THEN 0
+            WHEN 'week' THEN 1
             ELSE 2
           END,
-          COALESCE(week_start, month_start) NULLS FIRST,
+          bucket_start NULLS FIRST,
           d1 NULLS FIRST,
           d2 NULLS FIRST,
           d3 NULLS FIRST;

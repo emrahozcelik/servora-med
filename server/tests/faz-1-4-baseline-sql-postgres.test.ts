@@ -328,7 +328,7 @@ function jobCardColumns(
   input: {
     createdAt: string;
     status?: string;
-    type?: 'SALES_MEETING' | 'GENERAL_TASK';
+    type?: 'SALES_MEETING' | 'GENERAL_TASK' | 'SALE';
     engagementKind?: string | null;
     titleSuffix: string;
   },
@@ -710,7 +710,9 @@ async function insertTargetFixture(pool: Pool): Promise<{
     '2026-03-03 11:00:00+03',
   );
 
-  // 8. Approval withdrawn (M4B), plus a paired revision (pair=true across two cards).
+  // 8. Approval withdrawn (M4B), paired revision (visit + SALE both moved = 2
+  // activity rows / 1 decision), visit-only pair (1 activity row / 1 decision),
+  // and a non-pair SALE revision (1 activity row / 1 decision).
   const withdrawnJobId = await insertRow(pool, 'job_cards', {
     ...jobCardColumns(fixture, {
       createdAt: '2026-03-03 09:00:00+03',
@@ -725,21 +727,46 @@ async function insertTargetFixture(pool: Pool): Promise<{
     'JOB_APPROVAL_WITHDRAWN',
     '2026-03-04 09:00:00+03',
   );
+  const saleJobId = await insertRow(pool, 'job_cards', {
+    ...jobCardColumns(fixture, {
+      createdAt: '2026-03-03 09:30:00+03',
+      type: 'SALE',
+      titleSuffix: '8S',
+    }),
+    sale_source_visit_id: proposalJobId,
+  });
   await insertActivity(
     pool,
     fixture,
     proposalJobId,
     'JOB_REVISION_REQUESTED',
     '2026-03-03 12:00:00+03',
-    { pair: true, linkedJobCardId: withdrawnJobId },
+    { pair: true, linkedJobCardId: saleJobId },
   );
   await insertActivity(
     pool,
     fixture,
-    withdrawnJobId,
+    saleJobId,
     'JOB_REVISION_REQUESTED',
     '2026-03-03 12:00:00+03',
     { pair: true, linkedJobCardId: proposalJobId },
+  );
+  // Pair where only the visit moved (no activity row written on saleJobId).
+  await insertActivity(
+    pool,
+    fixture,
+    revisionWithoutProposalJobId,
+    'JOB_REVISION_REQUESTED',
+    '2026-03-03 13:00:00+03',
+    { pair: true, linkedJobCardId: saleJobId },
+  );
+  // Non-pair SALE revision: counts as a decision.
+  await insertActivity(
+    pool,
+    fixture,
+    saleJobId,
+    'JOB_REVISION_REQUESTED',
+    '2026-03-04 12:00:00+03',
   );
 
   // 9. Cancelled job (M4C and the C0 CANCELLED class).
@@ -1082,8 +1109,10 @@ const EXPECTED_METRIC_ORDER = [
   'M2A_activity_released',
   'M3_change_requests_opened',
   'M3_change_requests_resolved',
-  'M4_revision_requested',
-  'M4B_approval_withdrawn',
+  'M4_revision_requested_activity_rows',
+  'M4_revision_decisions',
+  'M4B_approval_withdrawn_activity_rows',
+  'M4B_approval_withdrawal_decisions',
   'M4C_job_cancelled',
   'PROXY_revision_on_job_with_current_proposal',
   'D1_jobs_with_current_proposal',
@@ -1092,6 +1121,7 @@ const EXPECTED_METRIC_ORDER = [
   'N1_in_app_notifications',
   'N2_web_push_deliveries',
   'C0_jobs_created',
+  'Q_pair_sale_rows_without_visit_row',
 ];
 
 /** Exact expected 'total' rows for the target organization. */
@@ -1159,10 +1189,44 @@ const EXPECTED_TOTALS: DimRow[] = [
     d3: 'false',
     n: 1,
   },
-  { metric: 'M4_revision_requested', d1: 'false', d2: 'false', d3: 'SALES_MEETING', n: 2 },
-  { metric: 'M4_revision_requested', d1: 'false', d2: 'true', d3: 'GENERAL_TASK', n: 1 },
-  { metric: 'M4_revision_requested', d1: 'false', d2: 'true', d3: 'SALES_MEETING', n: 1 },
-  { metric: 'M4B_approval_withdrawn', d1: 'false', d2: 'false', d3: 'GENERAL_TASK', n: 1 },
+  {
+    metric: 'M4_revision_requested_activity_rows',
+    d1: 'false',
+    d2: 'false',
+    d3: 'SALE',
+    n: 1,
+  },
+  {
+    metric: 'M4_revision_requested_activity_rows',
+    d1: 'false',
+    d2: 'false',
+    d3: 'SALES_MEETING',
+    n: 2,
+  },
+  {
+    metric: 'M4_revision_requested_activity_rows',
+    d1: 'false',
+    d2: 'true',
+    d3: 'SALE',
+    n: 1,
+  },
+  {
+    metric: 'M4_revision_requested_activity_rows',
+    d1: 'false',
+    d2: 'true',
+    d3: 'SALES_MEETING',
+    n: 2,
+  },
+  { metric: 'M4_revision_decisions', d1: 'false', d2: 'false', d3: null, n: 3 },
+  { metric: 'M4_revision_decisions', d1: 'false', d2: 'true', d3: null, n: 2 },
+  {
+    metric: 'M4B_approval_withdrawn_activity_rows',
+    d1: 'false',
+    d2: 'false',
+    d3: 'GENERAL_TASK',
+    n: 1,
+  },
+  { metric: 'M4B_approval_withdrawal_decisions', d1: 'false', d2: 'false', d3: null, n: 1 },
   { metric: 'M4C_job_cancelled', d1: 'GENERAL_TASK', d2: 'false', d3: null, n: 1 },
   { metric: 'M4C_job_cancelled', d1: 'SALES_MEETING', d2: 'true', d3: null, n: 1 },
   {
@@ -1214,9 +1278,11 @@ const EXPECTED_TOTALS: DimRow[] = [
   { metric: 'N2_web_push_deliveries', d1: 'DELIVERED', d2: null, d3: null, n: 1 },
   { metric: 'C0_jobs_created', d1: 'GENERAL_TASK', d2: 'CANCELLED', d3: null, n: 1 },
   { metric: 'C0_jobs_created', d1: 'GENERAL_TASK', d2: 'OTHER', d3: null, n: 3 },
+  { metric: 'C0_jobs_created', d1: 'SALE', d2: 'OTHER', d3: null, n: 1 },
   { metric: 'C0_jobs_created', d1: 'SALES_MEETING', d2: 'CANCELLED', d3: null, n: 1 },
   { metric: 'C0_jobs_created', d1: 'SALES_MEETING', d2: 'INVALIDATED', d3: null, n: 2 },
   { metric: 'C0_jobs_created', d1: 'SALES_MEETING', d2: 'OTHER', d3: null, n: 6 },
+  { metric: 'Q_pair_sale_rows_without_visit_row', d1: null, d2: null, d3: null, n: 0 },
 ];
 
 describe.skipIf(!databaseUrl)('Faz 1.4 aggregate-only baseline SQL', () => {
@@ -1342,24 +1408,46 @@ describe.skipIf(!databaseUrl)('Faz 1.4 aggregate-only baseline SQL', () => {
       );
       expect(
         canonical(
-          toBucketRows(weeks.filter((row) => row.metric === 'M4_revision_requested')),
+          toBucketRows(
+            weeks.filter((row) => row.metric === 'M4_revision_requested_activity_rows'),
+          ),
         ),
       ).toEqual(
         canonical([
+          { bucketStart: SECOND_WEEK, d1: 'false', d2: 'false', d3: 'SALE', n: 1 },
           { bucketStart: SECOND_WEEK, d1: 'false', d2: 'false', d3: 'SALES_MEETING', n: 2 },
-          { bucketStart: SECOND_WEEK, d1: 'false', d2: 'true', d3: 'GENERAL_TASK', n: 1 },
-          { bucketStart: SECOND_WEEK, d1: 'false', d2: 'true', d3: 'SALES_MEETING', n: 1 },
+          { bucketStart: SECOND_WEEK, d1: 'false', d2: 'true', d3: 'SALE', n: 1 },
+          { bucketStart: SECOND_WEEK, d1: 'false', d2: 'true', d3: 'SALES_MEETING', n: 2 },
         ]),
       );
       expect(
         canonical(
-          toBucketRows(months.filter((row) => row.metric === 'M4_revision_requested')),
+          toBucketRows(
+            months.filter((row) => row.metric === 'M4_revision_requested_activity_rows'),
+          ),
         ),
       ).toEqual(
         canonical([
+          { bucketStart: SECOND_MONTH, d1: 'false', d2: 'false', d3: 'SALE', n: 1 },
           { bucketStart: SECOND_MONTH, d1: 'false', d2: 'false', d3: 'SALES_MEETING', n: 2 },
-          { bucketStart: SECOND_MONTH, d1: 'false', d2: 'true', d3: 'GENERAL_TASK', n: 1 },
-          { bucketStart: SECOND_MONTH, d1: 'false', d2: 'true', d3: 'SALES_MEETING', n: 1 },
+          { bucketStart: SECOND_MONTH, d1: 'false', d2: 'true', d3: 'SALE', n: 1 },
+          { bucketStart: SECOND_MONTH, d1: 'false', d2: 'true', d3: 'SALES_MEETING', n: 2 },
+        ]),
+      );
+      expect(
+        canonical(toBucketRows(weeks.filter((row) => row.metric === 'M4_revision_decisions'))),
+      ).toEqual(
+        canonical([
+          { bucketStart: SECOND_WEEK, d1: 'false', d2: 'false', d3: null, n: 3 },
+          { bucketStart: SECOND_WEEK, d1: 'false', d2: 'true', d3: null, n: 2 },
+        ]),
+      );
+      expect(
+        canonical(toBucketRows(months.filter((row) => row.metric === 'M4_revision_decisions'))),
+      ).toEqual(
+        canonical([
+          { bucketStart: SECOND_MONTH, d1: 'false', d2: 'false', d3: null, n: 3 },
+          { bucketStart: SECOND_MONTH, d1: 'false', d2: 'true', d3: null, n: 2 },
         ]),
       );
       expect(
@@ -1374,6 +1462,7 @@ describe.skipIf(!databaseUrl)('Faz 1.4 aggregate-only baseline SQL', () => {
           { bucketStart: FIRST_WEEK, d1: 'SALES_MEETING', d2: 'OTHER', d3: null, n: 2 },
           { bucketStart: SECOND_WEEK, d1: 'GENERAL_TASK', d2: 'CANCELLED', d3: null, n: 1 },
           { bucketStart: SECOND_WEEK, d1: 'GENERAL_TASK', d2: 'OTHER', d3: null, n: 1 },
+          { bucketStart: SECOND_WEEK, d1: 'SALE', d2: 'OTHER', d3: null, n: 1 },
           { bucketStart: SECOND_WEEK, d1: 'SALES_MEETING', d2: 'OTHER', d3: null, n: 4 },
         ]),
       );
@@ -1389,6 +1478,7 @@ describe.skipIf(!databaseUrl)('Faz 1.4 aggregate-only baseline SQL', () => {
           { bucketStart: FIRST_MONTH, d1: 'SALES_MEETING', d2: 'OTHER', d3: null, n: 2 },
           { bucketStart: SECOND_MONTH, d1: 'GENERAL_TASK', d2: 'CANCELLED', d3: null, n: 1 },
           { bucketStart: SECOND_MONTH, d1: 'GENERAL_TASK', d2: 'OTHER', d3: null, n: 1 },
+          { bucketStart: SECOND_MONTH, d1: 'SALE', d2: 'OTHER', d3: null, n: 1 },
           { bucketStart: SECOND_MONTH, d1: 'SALES_MEETING', d2: 'OTHER', d3: null, n: 4 },
         ]),
       );
@@ -1403,8 +1493,11 @@ describe.skipIf(!databaseUrl)('Faz 1.4 aggregate-only baseline SQL', () => {
       };
       const totalByMetric = sumByMetric(totals);
       expect(totalByMetric.size).toBe(EXPECTED_METRIC_ORDER.length);
-      expect(sumByMetric(weeks)).toEqual(totalByMetric);
-      expect(sumByMetric(months)).toEqual(totalByMetric);
+      const nonZeroTotalByMetric = new Map(
+        [...totalByMetric.entries()].filter(([, value]) => value > 0),
+      );
+      expect(sumByMetric(weeks)).toEqual(nonZeroTotalByMetric);
+      expect(sumByMetric(months)).toEqual(nonZeroTotalByMetric);
 
       // --- F. output privacy: counts and enum codes only ---
       expect(run.stdout).not.toMatch(UUID_PATTERN);
@@ -1414,6 +1507,91 @@ describe.skipIf(!databaseUrl)('Faz 1.4 aggregate-only baseline SQL', () => {
 
       // --- G. the read-only run left every row content identical ---
       expect(await tableFingerprints(pool)).toEqual(before);
+    });
+  });
+
+  it('reports Q_pair_sale_rows_without_visit_row = 1 when a SALE pair row lacks a matching visit row', async () => {
+    await withSchema(async (pool, schema) => {
+      await runMigrations({
+        migrationsDirectory,
+        store: new PostgresMigrationStore(pool),
+      });
+      const fixture = await insertOrganization(pool, 'Faz 1.4 orphan pair sale test organization');
+      const visitId = await insertRow(pool, 'job_cards', {
+        ...jobCardColumns(fixture, { createdAt: '2026-03-01 09:00:00+03', titleSuffix: 'Q1' }),
+      });
+      const saleId = await insertRow(pool, 'job_cards', {
+        ...jobCardColumns(fixture, {
+          createdAt: '2026-03-01 09:10:00+03',
+          type: 'SALE',
+          titleSuffix: 'Q2',
+        }),
+        sale_source_visit_id: visitId,
+      });
+      await insertActivity(
+        pool,
+        fixture,
+        saleId,
+        'JOB_REVISION_REQUESTED',
+        '2026-03-02 10:00:00+03',
+        { pair: true, linkedJobCardId: visitId },
+      );
+
+      const run = await runBaselineScript(schema, {
+        org_id: fixture.organizationId,
+        start_date: WINDOW_START_DATE,
+        end_date: WINDOW_END_DATE,
+      });
+      expect(run.stderr).toBe('');
+      expect(run.code).toBe(0);
+
+      const rows = parseBaselineCsv(run.stdout);
+      const qTotals = rows.filter(
+        (row) => row.metric === 'Q_pair_sale_rows_without_visit_row' && row.granularity === 'total',
+      );
+      expect(toDimRows(qTotals)).toEqual([
+        {
+          metric: 'Q_pair_sale_rows_without_visit_row',
+          d1: 'JOB_REVISION_REQUESTED',
+          d2: null,
+          d3: null,
+          n: 1,
+        },
+      ]);
+    });
+  });
+
+  it('emits n=0 total rows for every metric on an empty window and no zero week/month rows', async () => {
+    await withSchema(async (pool, schema) => {
+      await runMigrations({
+        migrationsDirectory,
+        store: new PostgresMigrationStore(pool),
+      });
+      const fixture = await insertOrganization(pool, 'Faz 1.4 empty window organization');
+
+      const run = await runBaselineScript(schema, {
+        org_id: fixture.organizationId,
+        start_date: '2026-01-05',
+        end_date: '2026-01-11',
+      });
+      expect(run.stderr).toBe('');
+      expect(run.code).toBe(0);
+
+      const rows = parseBaselineCsv(run.stdout);
+      const totals = rows.filter((row) => row.granularity === 'total');
+      const weeks = rows.filter((row) => row.granularity === 'week');
+      const months = rows.filter((row) => row.granularity === 'month');
+
+      expect(totals.map((row) => row.metric)).toEqual(EXPECTED_METRIC_ORDER);
+      for (const row of totals) {
+        expect(row.bucketStart).toBeNull();
+        expect(row.d1).toBeNull();
+        expect(row.d2).toBeNull();
+        expect(row.d3).toBeNull();
+        expect(row.n).toBe(0);
+      }
+      expect(weeks).toEqual([]);
+      expect(months).toEqual([]);
     });
   });
 
@@ -1523,5 +1701,15 @@ describe('Faz 1.4 baseline SQL static safety', () => {
     expect(statements).not.toMatch(/\\w\b/);
     expect(statements).not.toMatch(/\\g\s+\S/);
     expect(statements).not.toMatch(/\\!/);
+
+    // Every database-accessing validation must execute inside the protected transaction.
+    const beginIdx = statements.indexOf('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;');
+    const gsetIdx = statements.indexOf('\\gset');
+    const doIdx = statements.indexOf('DO $$');
+    const orgIdx = statements.indexOf('FROM organizations');
+    expect(beginIdx).toBeGreaterThanOrEqual(0);
+    expect(gsetIdx).toBeGreaterThan(beginIdx);
+    expect(doIdx).toBeGreaterThan(beginIdx);
+    expect(orgIdx).toBeGreaterThan(beginIdx);
   });
 });
