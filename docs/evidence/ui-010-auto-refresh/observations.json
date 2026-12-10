@@ -1,0 +1,87 @@
+{
+ "base": "http://127.0.0.1:5173",
+ "viewport": {
+  "width": 390,
+  "height": 844
+ },
+ "startedAt": "2026-12-10T06:40:44.815Z",
+ "scenarios": {
+  "gd": {
+   "gap": "G-d",
+   "beforeChange": {
+    "open": true,
+    "selectedDecision": "Talebi reddet",
+    "selectedValue": "REJECT_CHANGE_REQUEST",
+    "noteValue": "Planlanan saat uygundur; ziyaret yapılacak.",
+    "radiosDisabled": false,
+    "submitLabel": "Talebi reddet",
+    "submitDisabled": false,
+    "staleMessage": false
+   },
+   "change": {
+    "status": 200,
+    "fromVersion": 1,
+    "toVersion": 2
+   },
+   "staleShown": true,
+   "afterChange": {
+    "open": true,
+    "selectedDecision": "Talebi reddet",
+    "selectedValue": "REJECT_CHANGE_REQUEST",
+    "noteValue": "Planlanan saat uygundur; ziyaret yapılacak.",
+    "radiosDisabled": false,
+    "submitLabel": "En güncel bilgileri yükle",
+    "submitDisabled": false,
+    "staleMessage": true
+   },
+   "pageNoticeShown": false,
+   "reloadButtonInDrawer": true,
+   "afterReload": {
+    "open": false
+   },
+   "afterReopen": {
+    "open": true,
+    "selectedDecision": "Farklı bir zaman belirle",
+    "selectedValue": "RESCHEDULE",
+    "noteValue": null,
+    "radiosDisabled": false,
+    "submitLabel": "Planlanan zamanı kaydet",
+    "submitDisabled": false,
+    "staleMessage": false
+   },
+   "pageErrors": []
+  },
+  "ga": {
+   "gap": "G-a",
+   "change": {
+    "status": 200,
+    "fromVersion": 1,
+    "toVersion": 2
+   },
+   "noticeWhileEditing": true,
+   "editorOpenAfterCancel": false,
+   "noticeAfterCancel": true,
+   "newDescriptionVisibleAfterCancel": false,
+   "newDescriptionVisibleAfterButton": true,
+   "noticeAfterButton": false,
+   "pageErrors": []
+  },
+  "gb": {
+   "gap": "G-b",
+   "editorOpen": false,
+   "drawerOpen": false,
+   "change": {
+    "status": 200,
+    "fromVersion": 1,
+    "toVersion": 2
+   },
+   "noticeShown": true,
+   "failedDetailReads": 1,
+   "feedbackTexts": [
+    "Bu iş başka bir oturumda güncellendi. Açık düzenlemeniz korunuyor.\n\nEn güncel bilgileri yükle"
+   ],
+   "pageErrors": []
+  }
+ },
+ "finishedAt": "2026-12-10T06:41:21.271Z"
+}
