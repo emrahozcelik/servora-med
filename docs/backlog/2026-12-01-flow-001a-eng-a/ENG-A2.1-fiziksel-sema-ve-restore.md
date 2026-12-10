@@ -306,15 +306,63 @@ Rev.3'ün §7.1 rol tablosu iki ayrı sözleşmeye bölünür. Ayrım [yol harit
 
 Legacy modda writer hiç açılmaz. Flag tek başına yeterli değildir. R2 hazırlık yayını gerekiyorsa yalnız V5a şemasını ve uyumlu okuru taşır.
 
-**Bağımsız incelemede kapanacak V5 kararları.**
+**V5 kararları (rev.4, ürün sahibi yönü 2026-12-10).** Aşağıdaki kararlar kodlamadan önce kesinleşir; nihai kabul bağımsız mimari incelemeyle verilir.
 
-| Konu | Rev.4 önerisi | Açık nokta |
-| --- | --- | --- |
-| `SECURITY DEFINER` nereye yazılır | Migration baytlarında `SECURITY DEFINER` ve sabit `search_path` (`pg_catalog`, iç şema, en sonda `pg_temp`) tanımlanır; V5a bu özniteliği allowlist'e kaydeder. V5b yalnız sahip ve EXECUTE'u değiştirir. | Legacy modda definer = legacy sahip; writer kapalı olduğu için zararsız olduğu inceleme kanıtı ister. |
-| Korumalı iç şema | Migration şemayı oluşturur (V5a allowlist); sahiplik ve ACL V5b'de. | Ad ve legacy'deki sahiplik. |
-| Profil artefaktı | Marker/manifest'e ek, sürümlü profil kaydı. | Biçim ve BR7 evidence alanları. |
-| Üyelik | Guard için yeni üyelik kenarı yok. | Zorunlu çıkarsa ayrı inceleme. |
-| Katalog testi | `server/tests/platform-access-catalog.test.ts` yeni head'de V5a sözleşmesini zorunlu tutar. Profil eşleşmesi, ters eşleme, yanlış head/profil, eksik guard ve mixed-mode negatifleriyle genişletilir. | — |
+1. **`SECURITY DEFINER` yalnız trigger fonksiyonlarında.**
+   - ENG'nin bütün `SECURITY DEFINER` rutinleri `RETURNS trigger` olur. PostgreSQL trigger fonksiyonunun doğrudan SQL ile çağrılmasını reddeder.
+   - Yan etkili, doğrudan çağrılabilir bir definer rutini (yardımcı, RPC) yoktur.
+   - Öznitelik ve sabit `search_path` migration baytlarındadır.
+   - Migration ayrıca bütün yeni rutinlerden `EXECUTE`'u `PUBLIC`'ten geri alır. Bu rol adından bağımsızdır ve iki ortamda baytlar aynı kalır.
+   - Legacy modda koruma uygulama flag'ine bırakılmaz. PG14a şunları kanıtlar:
+     - runtime oturumundan trigger fonksiyonunu doğrudan çağırma reddedilir;
+     - slot sütunları yalnız trigger yoluyla değişir;
+     - writer kapalıyken hiçbir uygulama yolu tarihçe satırı yazmaz.
+   - Legacy'de runtime aynı zamanda sahiptir. Tablo düzeyinde doğrudan UPDATE'i engellemek mümkün değildir. Bu, mod tablosundaki "değişmezlik garantisi yok" sınırıdır ve writer'ın legacy'de hiç açılmamasının nedenidir.
+2. **İç şema: `servora_guard`.**
+   - Migration `CREATE SCHEMA servora_guard` ile oluşturur ve `REVOKE ALL ON SCHEMA servora_guard FROM PUBLIC` uygular. Bu adım rol adından bağımsızdır.
+   - Şemada yalnız ENG trigger fonksiyonları bulunur. Tablo, sequence veya view bulunmaz.
+   - Fonksiyonlar `SET search_path = pg_catalog, servora_guard, pg_temp` taşır ve uygulama nesnelerine `public.` niteliğiyle başvurur. Runtime'a şemada `CREATE` veya `USAGE` verilmez.
+   - Trigger'ın runtime oturumunda ek yetki gerektirmeden ateşlendiği PG14'te kanıtlanır. Gerekirse yalnız `USAGE` eklenir ve bu bir V5b profil satırı olur.
+   - Şema sahibi legacy'de migration'ı çalıştıran legacy login, split-role'de şema sahibidir. V5b'de değişmez; fonksiyon sahipliği guard rolüne geçer.
+3. **Mod başına katalog beklentisi.** Aynı fonksiyonun beklentisi moda göre ayrı tanımlanır:
+
+| Nesne | Legacy V5a | Split-role V5a (hazırlık) | V5a + V5b aktif |
+| --- | --- | --- | --- |
+| `servora_guard` şeması | Sahip: legacy login; PUBLIC erişimi yok | Sahip: şema sahibi; PUBLIC erişimi yok | Sahip: şema sahibi; PUBLIC erişimi yok; gerekirse runtime `USAGE` (profil satırı) |
+| Guard trigger fonksiyonları | Sahip: legacy login; `SECURITY DEFINER`, sabit `search_path`; PUBLIC EXECUTE yok | Sahip: şema sahibi; aynı tanım; PUBLIC EXECUTE yok | Sahip: guard rolü (`NOLOGIN`); aynı tanım ve özet; EXECUTE yalnız sahip |
+| Trigger'lar | Exact event/timing/enabled/deferrable | Aynı | Aynı |
+| Tarihçe tabloları | Legacy login tablo sahibi | Runtime'da V4 tipi S/I/U/D (hazırlık) | Runtime'da yalnız SELECT/INSERT; UPDATE/DELETE/TRUNCATE yok |
+| Detay slot sütunları | Ayrı ACL yok | Ayrı ACL yok | Runtime'da sütun düzeyinde UPDATE yok; yalnız guard yazar |
+
+   Tanım özeti, öznitelikler ve trigger özellikleri üç modda aynıdır. Yalnız sahip ve ACL modla değişir. Doğrulayıcı modu §7.3'teki kimlik bağından alır, katalogdan tahmin etmez.
+4. **Aktivasyon profili kimliği.** Profil kaydı şunları içerir:
+   - profil adı ve sürümü;
+   - release artefakt özeti;
+   - fiziksel DB kimliği (küme sistem kimliği ve DB OID);
+   - exact migration ledger (head dahil);
+   - korumalı host profilinin özeti;
+   - reviewed etkin ACL özeti.
+
+   Kayıt API dışında, kalıcı ve invocation'a bağlıdır. Durumu `pending` ya da `active` olur. Alanlardan biri uyuşmazsa fail-closed. Profil flag'den, tablo listesinden ya da katalogdan türetilmez.
+5. **BR7 iki yol.**
+   - Marker'sız legacy restore ve marked split-role restore ayrı provalarda sınanır.
+   - Split-role'de seal adımı `REASSIGN OWNED` sonrasında guard fonksiyonlarının sahipliğini guard rolüne yeniden verir. Ownership-transfer kapsam kontrolü allowlist'teki `pg_proc` nesnelerini tanır.
+   - Seal sonrası katalog, 3. maddedeki "aktif" sütunu ile karşılaştırılır.
+   - Legacy restore guard rolü kurmaz ve writer kapalı kalır.
+   - Marked hedef fenced kalır.
+6. **Kabul raporlaması.** V5b olmadan sınanamayan güvenlik senaryoları **NOT RUN** olarak raporlanır, PASS sayılmaz. Bunlar:
+   - guard sahipliği;
+   - runtime'ın slot ve tarihçe UPDATE/DELETE retleri;
+   - sütun bypass;
+   - seal sonrası sahiplik;
+   - privilege escalation.
+
+   V5a PASS yalnız şema kimliği, allowlist ve legacy/hazırlık davranışını kapsar.
+
+**Hâlâ açık (bağımsız inceleme):**
+- Guard rolünün adı ve oluşturma yetkisi. Kural: ayrı yetkili platform yöneticisi, yeni üyelik kenarı yok.
+- Profil kaydının fiziksel biçimi ve BR7 evidence alanları.
+- Runtime'ın trigger ateşlemesi için `USAGE` gerekip gerekmediği. PG14 bunu ölçer.
 
 ## 8. Migration sırası ve geri dönüş
 
@@ -370,6 +418,6 @@ Aşağıdaki testler uygulama dilimi için kabul kriterleridir. Docs-only incele
 | PG11 · Rol ve veri yaşam döngüsü | ENG-A2.1 + platform kurulum/ACL + People ve DEMO | **11a:** Gerçek runtime rolünün olumlu SELECT/INSERT ve gerekli detay yazımı; slot sütununa doğrudan INSERT/UPDATE, SET ROLE, inherited owner, DDL, trigger kapatma ya da fonksiyonu doğrudan çağırma ve yetkisiz UPDATE/DELETE/TRUNCATE ret. Migration bütün pool oturumlarında sahibi, runtime schema-check salt okunuru görür. **11b:** İzinli sentetik temizleme, korunan activity/intent/makbuz değiştirme-silme retleri, ortak makbuz, People hard-delete ön incelemesi ve rollback. 11a yalnız V5b aktif profilde PASS sayılır; V5a hazırlıkta NOT RUN olarak raporlanır. |
 | PG12 · BR7 iki nesil | BR7 + platform kurulum/ACL + ENG-A2.1/2.2 | **12a:** Exact restore ve ayrı 081 upgrade (marker'sız legacy ve marked V4 kaynaklarından), açık ID ve çevrim anti-join, kanıt ucu, ortak makbuz, bitiş, eş satış etkisi ve güvenilir release sahiplik/ACL sözleşmesi doğrulanır. **12b:** Teyitli snapshot’tan sonra kurum zaman dilimi, aktif politika ve hesaplanan slot/süre değişir. Uyumlu release’e exact restore’da dondurulmuş metinden özgün hash doğrulanır. Canlı ayarlar bu denetimde kullanılmaz. **12c:** Her snapshot için bağlı 027 değişiklik ID’leri ile tarihsel uçtan erişilen küme eşit. PG07d ve PG08c’deki bozuk kanıtlarda `RESTORE_INTEGRITY_FAILED`, hazır sonucu yok. |
 | PG13 · Sınır regresyonu | ENG-B.1, SALE-002/003.1 ve rapor sahipleri | K3 T/X kapıları, D03 ve ENG-B döngü bağımsızlığı, SALE-002 çiftli izinler, 078 ve satış teslimat kuralları, erişim ve rapor atfı korunur. |
-| PG14 · Platform sözleşmesi (V5a / V5b) | ENG-A2.1 migration PR (V5a) + ayrı V5b kabulü | **14a (V5a):** Katalog testi yeni head'de V5a sözleşmesini ister. Exact V1/078–V4/081 restore, 079→080→081 ve 081→082 upgrade, allowlist dışı rutin/trigger/şema/sütun ACL'si ret, iki izole PG17 kümesinde legacy ve split-role. **14b (V5b):** Gerçek guard rolü, fonksiyon/trigger tanımı, privilege escalation, sütun bypass, BR7 seal'de guard sahipliği, kesilmiş aktivasyon/eski binary ve deny-by-default regresyonu. A2.2/B/UI ve aktivasyona ait NOT RUN vakaları V5a PASS kapsamına alınmaz. |
+| PG14 · Platform sözleşmesi (V5a / V5b) | ENG-A2.1 migration PR (V5a) + ayrı V5b kabulü | **14a (V5a):** Katalog testi yeni head'de V5a sözleşmesini ister. Exact V1/078–V4/081 restore, 079→080→081 ve 081→082 upgrade, allowlist dışı rutin/trigger/şema/sütun ACL'si ret, iki izole PG17 kümesinde legacy ve split-role. **14b (V5b):** Gerçek guard rolü, fonksiyon/trigger tanımı, privilege escalation, sütun bypass, BR7 seal'de guard sahipliği, kesilmiş aktivasyon/eski binary ve deny-by-default regresyonu. 14a ayrıca §7.3/1'in legacy kanıtlarını (doğrudan çağırma reddi, slotların yalnız trigger yoluyla değişmesi, writer kapalıyken tarihçe yazımı olmaması) ve §7.3/3'ün mod başına katalog beklentisini sınar. A2.2/B/UI ve aktivasyona ait NOT RUN vakaları V5a PASS kapsamına alınmaz (§7.3/6). |
 
 Başlangıç fixture’ları [056 kişi/replay](../../../server/tests/meeting-met-contact-postgres.test.ts), [NOT_HELD](../../../server/tests/meeting-not-held-postgres.test.ts), [SALE-002 çiftli idempotency](../../../server/tests/sale-002-s2-pair-idempotency-postgres.test.ts), [078 migration](../../../server/tests/sale-003-1a-migration-078-postgres.test.ts), [080 demo emekliliği](../../../server/tests/demo-data-retirement-migration-080-postgres.test.ts), [081 avatar](../../../server/tests/user-avatar-migration-postgres.test.ts), [platform erişimi](../../../server/tests/platform-db-access-postgres.test.ts) ve [BR7 DR](../../../server/tests/backup-restore-dr-postgres.test.ts). Uygulama sonuçları bağımsız inceleme ve ayrı uygulama yetkisiyle kayda alınır.
