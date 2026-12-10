@@ -206,8 +206,16 @@ type FieldErrors = Partial<{
 
 const NOTE_MAX_LENGTH = 2000;
 const REASON_REQUIRED_MESSAGE = 'Gecikmeyi sonlandıran tarih değişikliği için gerekçe yazın.';
+// UI-010 D-2: the reload keeps the open draft, so the out-of-date notice no
+// longer asks the manager to reopen the form.
 const STALE_MESSAGE =
-  'İş başka bir işlemle güncellendi. Devam etmek için güncel bilgileri inceleyip formu yeniden açın.';
+  'Bu iş başka bir işlemle güncellendi. Seçimleriniz korunuyor; devam etmek için en güncel bilgileri yükleyin.';
+// UI-010 D-3/D-5: in-place reload and removed-decision notices.
+const ADOPTED_MESSAGE = 'Güncel bilgiler yüklendi. Seçimlerinizi kontrol edip yeniden onaylayın.';
+const DECISION_REMOVED_MESSAGE =
+  'Seçili karar artık geçerli değil. Güncel bilgileri inceleyip kararı yeniden seçin.';
+const ADOPT_CONFLICTS_TITLE =
+  'Başka bir oturumda da değişen alanlar (sizin değeriniz korundu):';
 
 function formatContextSchedule(job: JobCard): string {
   if (!job.scheduledAt) return 'Planlanmadı';
@@ -367,6 +375,14 @@ export function ManagerRecoveryDrawer({
   const [comparisonConflict, setComparisonConflict] = useState<ComparisonConflictSnapshot | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [pending, setPending] = useState(false);
+  // UI-010 D-3/D-4: an in-place reload requests an adoption that runs after the
+  // parent re-render, so it sees the reloaded record.
+  const [adoptTick, setAdoptTick] = useState(0);
+  const [adoptConflicts, setAdoptConflicts] = useState<string[]>([]);
+  const [adopted, setAdopted] = useState(false);
+  const [decisionRemovedNotice, setDecisionRemovedNotice] = useState(false);
+  const adoptionDecisionCheckRef = useRef(false);
+  const adoptFocusPendingRef = useRef(false);
   const [canonicalRead, setCanonicalRead] = useState<CanonicalReadState>({
     kind: 'pending',
     reason: 'opening',
@@ -563,6 +579,11 @@ export function ManagerRecoveryDrawer({
     setSubmitError('');
     setRefreshRequired(false);
     setComparisonConflict(null);
+    setAdoptConflicts([]);
+    setAdopted(false);
+    setDecisionRemovedNotice(false);
+    adoptionDecisionCheckRef.current = false;
+    adoptFocusPendingRef.current = false;
     intentActionIdRef.current = null;
     setPanel('recovery');
     void runCanonicalRefresh('opening');
@@ -653,13 +674,45 @@ export function ManagerRecoveryDrawer({
     && (plan.proposalStatus === 'UNKNOWN' || plan.timing.appointmentStatus === 'UNKNOWN');
 
   useEffect(() => {
-    if (!open || !timingTrusted || selectedDecisionEligible) return;
+    if (!open || !timingTrusted) return;
+    if (selectedDecisionEligible) {
+      adoptionDecisionCheckRef.current = false;
+      return;
+    }
     // Fresh facts removed the selected action (for example
     // ACCEPT_PROPOSED_TIME after same-version EXPIRED). Clear only that
     // selection; never auto-select a fallback and keep every draft value.
     setSelectedDecision(null);
     setErrors((prev) => (prev.decision ? { ...prev, decision: undefined } : prev));
+    if (adoptionDecisionCheckRef.current) {
+      // UI-010 D-5: the in-place reload removed the selected decision (R-7
+      // still applies: no replacement is chosen automatically).
+      adoptionDecisionCheckRef.current = false;
+      setDecisionRemovedNotice(true);
+    }
   }, [open, timingTrusted, selectedDecisionEligible]);
+
+  // UI-010 D-3: after a successful in-place reload, focus follows the existing
+  // canonical retry pattern: the enabled submit, else the checked or first
+  // enabled decision. It never steals focus on its own; only an adoption
+  // requested it.
+  useEffect(() => {
+    if (!adoptFocusPendingRef.current || !formOpen || formLocked) return;
+    adoptFocusPendingRef.current = false;
+    const submit = submitBtnRef.current;
+    if (submit && !submit.disabled) {
+      submit.focus();
+      return;
+    }
+    const form = submit?.closest('form')
+      ?? document.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]');
+    const decision = form?.querySelector<HTMLInputElement>(
+      'input[name="manager-recovery-decision"]:checked',
+    ) ?? form?.querySelector<HTMLInputElement>(
+      'input[name="manager-recovery-decision"]:not(:disabled)',
+    );
+    decision?.focus();
+  }, [formOpen, formLocked, selectedDecision, selectedDecisionEligible]);
 
   // Gate the candidate endpoint strictly to pre-start on-site jobs with a positive stored interval.
   // GENERAL_TASK, historical START_ONLY, and unscheduled jobs stay on listStaff -> PATCH without availability claims.
@@ -1207,6 +1260,7 @@ export function ManagerRecoveryDrawer({
   function selectDecision(nextId: ManagerRecoveryDecisionId) {
     if (formLocked) return;
     setSelectedDecision(nextId);
+    setDecisionRemovedNotice(false);
     setErrors({});
     setSubmitError('');
     clearIntentKey();
@@ -1218,19 +1272,113 @@ export function ManagerRecoveryDrawer({
     onClose();
   }
 
+  /**
+   * UI-010 D-3/D-7: `En güncel bilgileri yükle` reloads in place. On success
+   * the drawer stays open and requests an adoption that runs in an effect after
+   * the parent re-render, so it adopts the reloaded record rather than the one
+   * this click started from. A reload that settles after close, reopen or
+   * navigation is ignored (`canonicalSeqRef` / `openRef`).
+   */
   async function refreshFromConflict() {
+    const seq = canonicalSeqRef.current;
     setRefreshing(true);
     try {
       if (await onRefresh()) {
-        setRefreshRequired(false);
-        setComparisonConflict(null);
-        setPanel('closed');
-        onClose();
+        if (!openRef.current || canonicalSeqRef.current !== seq) return;
+        setAdoptTick((value) => value + 1);
       }
     } finally {
       setRefreshing(false);
     }
   }
+
+  /**
+   * UI-010 D-4: three-way adoption. A draft still equal to the value derived
+   * from the opening snapshot follows the reloaded record; a changed draft is
+   * kept, and a field the canonical record also changed is listed as a
+   * same-field conflict. Server-derived requirements follow the record and are
+   * never relaxed; user-only drafts are untouched.
+   */
+  function adoptCanonicalRecord(nextJob: JobCard) {
+    const previous = reviewedJob;
+    const conflicts: string[] = [];
+    function adoptValue<T extends string>(label: string, draft: T, before: T, after: T): T {
+      if (draft === before) return after;
+      if (before !== after) conflicts.push(label);
+      return draft;
+    }
+    const beforeStart = previous.scheduledAt ? isoInstantToLocalDateTime(previous.scheduledAt) : '';
+    const afterStart = nextJob.scheduledAt ? isoInstantToLocalDateTime(nextJob.scheduledAt) : '';
+
+    setRescheduleLocal(adoptValue('Yeni planlanan zaman', rescheduleLocal, beforeStart, afterStart));
+    setTransferLocal(adoptValue('Yeni planlanan zaman', transferLocal, beforeStart, afterStart));
+    setRescheduleDueDate(adoptValue(
+      'Son tarih (isteğe bağlı)',
+      rescheduleDueDate,
+      previous.dueDate ?? '',
+      nextJob.dueDate ?? '',
+    ));
+    setCorrectTitle(adoptValue('Başlık', correctTitle, previous.title, nextJob.title));
+    setCorrectDescription(adoptValue(
+      'Açıklama',
+      correctDescription,
+      previous.description ?? '',
+      nextJob.description ?? '',
+    ));
+    setCorrectEngagementKind(adoptValue(
+      'Görüşme / ziyaret türü',
+      correctEngagementKind,
+      previous.engagementKind ?? 'SALES_MEETING',
+      nextJob.engagementKind ?? 'SALES_MEETING',
+    ));
+    setCorrectCustomerId(adoptValue(
+      'Müşteri',
+      correctCustomerId,
+      previous.customerId ?? '',
+      nextJob.customerId ?? '',
+    ));
+    setCorrectPriority(adoptValue('Öncelik', correctPriority, previous.priority, nextJob.priority));
+
+    // Server-derived requirements follow the canonical record and never relax.
+    setRescheduleReasonRequired(
+      nextJob.hasOpenOverdueIncident === true || rescheduleReasonRequired,
+    );
+    setCorrectCustomerReady(
+      nextJob.type !== 'SALES_MEETING' || nextJob.followUpContext !== null,
+    );
+    // A past-start acknowledgement is a renewed review, never carried over.
+    setAcknowledgement(undefined);
+    setAckOriginDecision(null);
+    setErrors({});
+    setSubmitError('');
+    setRefreshRequired(false);
+    setComparisonConflict(null);
+    clearIntentKey();
+    // Availability belongs to the reviewed version and interval. A reload
+    // revalidates the selection through the initial candidate fetch.
+    candidateSeqRef.current += 1;
+    pendingCandidateFocusRef.current = null;
+    setCandidateStatusAnnouncement('');
+    const idleState: CandidateLoadState = { kind: 'idle' };
+    candidateLoadRef.current = idleState;
+    setCandidateLoad(idleState);
+    setCanonicalRead({ kind: 'ready' });
+    setAdoptConflicts(conflicts);
+    setAdopted(true);
+    setDecisionRemovedNotice(false);
+    adoptionDecisionCheckRef.current = selectedDecision !== null;
+    adoptFocusPendingRef.current = true;
+    // The adopted record becomes the new opening snapshot.
+    setReviewedJob(nextJob);
+  }
+
+  // Runs after the parent re-render that follows a settled in-place reload.
+  useEffect(() => {
+    if (adoptTick === 0 || !openRef.current) return;
+    adoptCanonicalRecord(job);
+    // Adoption uses the record of the render that carries the reloaded prop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adoptTick]);
 
   function focusFirstInvalid(nextErrors: FieldErrors) {
     if (nextErrors.staff) {
@@ -1691,7 +1839,10 @@ export function ManagerRecoveryDrawer({
     }
   }
 
+  const cancelConfirmationBlocked = formLocked || disabled || !selectedDecisionEligible;
+
   async function runCancel(cancelReason: string) {
+    if (cancelConfirmationBlocked) return;
     let continuity: FollowUpCancelContinuity | undefined;
     if (cancelContinuity) {
       const resolved = resolveFollowUpCancelContinuity(cancelContinuity.draft);
@@ -3109,6 +3260,27 @@ export function ManagerRecoveryDrawer({
                   <span>{stale ? STALE_MESSAGE : submitError}</span>
                 </div>
               )}
+
+              {!blocked && adopted && (
+                <p className="field-status" role="status" data-recovery-adopted="true">
+                  {ADOPTED_MESSAGE}
+                </p>
+              )}
+              {!blocked && decisionRemovedNotice && (
+                <p className="field-error" role="alert" data-recovery-adopted-decision-removed="true">
+                  {DECISION_REMOVED_MESSAGE}
+                </p>
+              )}
+              {!blocked && adoptConflicts.length > 0 && (
+                <div className="manager-recovery-unavailable" data-recovery-adopt-conflicts="true">
+                  <p className="form-help">{ADOPT_CONFLICTS_TITLE}</p>
+                  <ul className="manager-recovery-preview-list">
+                    {adoptConflicts.map((label) => (
+                      <li key={label}>{label}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
           </div>
 
@@ -3297,7 +3469,8 @@ export function ManagerRecoveryDrawer({
               }
             : undefined
         }
-        externalError={panel === 'cancel-confirm' ? submitError : null}
+        confirmDisabled={cancelConfirmationBlocked}
+        externalError={panel === 'cancel-confirm' ? (stale ? STALE_MESSAGE : submitError) : null}
         returnFocusRef={triggerRef}
         onCancel={() => {
           setSubmitError('');
