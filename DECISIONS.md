@@ -500,6 +500,54 @@ Amendment (2026-12-06, owner): delivery is restructured into per-pattern packets
 the packet that needs them. This changes sequencing only; every packet step
 still needs separate approval and the HOLD list above is unchanged.
 
+## UI-010: Clean-state auto-refresh and protected edit sessions
+
+- **Date:** 2026-12-10
+- **Status:** Accepted by the product owner (2026-12-10): architecture, the `F40` pilot, rules R-1..R-7, status text `A-2` and `A-3` (changed-field highlighting later, separate). Slice 1 implementation authorized on 2026-12-10. It takes effect when merged.
+- **Scope:** How a screen reacts when another session changes the record it shows. Slice 1 covers job detail and the `F40` manager recovery drawer only; other screens follow in later authorized slices.
+- **Builds on:** [ARC-001](#arc-001-jobcard-concurrency-and-command-idempotency), the Weekly Report V1 Slice 2 remediation rule F-2, [UI-007](#ui-007-screen-principles-screen-types-and-decision-form-surface) and [DESIGN.md Decision forms](DESIGN.md#decision-forms).
+
+### Context
+
+Two-session reproduction (2026-12-10) showed that a change in another session
+locks an open `F40` drawer and that its reload closes the drawer and drops the
+manager's selections (`G-d`); that a deferred update stays pending after the
+record editor is cancelled (`G-a`); and that a failed background read claims a
+kept draft that does not exist (`G-b`). Proposal, evidence and the Slice 1
+contract: [clean-state auto-refresh proposal](docs/backlog/2026-12-09-ui-clean-state-auto-refresh-proposal.md),
+[evidence](docs/evidence/ui-010-auto-refresh/README.md).
+
+### Decision
+
+- With no open edit session and nothing in flight, a realtime or conflict
+  signal reloads the canonical record automatically and the screen says
+  *"Güncel bilgiler yüklendi."* as a non-focus-stealing status. The browser
+  window is never reloaded.
+- An open edit session (record editor, form drawer or dialog with input) is
+  protected from the moment it opens, whether or not anything changed yet (R-6).
+  The draft is kept, the change is explained and the user reloads explicitly;
+  the reload keeps the form open and the draft, and re-validates it.
+- R-1: after `VERSION_CONFLICT` the record and the draft are reconciled; the
+  mutation is never resent automatically; the user confirms again.
+- R-2: the opening snapshot, the canonical record and the draft stay distinct.
+  Unchanged fields follow the record, changed fields are kept, and a same-field
+  change on both sides is shown, never resolved silently.
+- R-3: an open edit never holds back authorization loss, terminal status, offer
+  validity or the JOB-015 risk evaluation.
+- R-4: an ambiguous outcome is not a conflict; its original `clientActionId`,
+  `expectedVersion` and payload are kept and never rebound by a refresh.
+- R-5: opening during a read, fast close/reopen, repeated invalidations, late
+  older responses and navigation to another record are covered by the existing
+  session-lifetime, mutation-epoch and mutation-owner guards.
+- R-7: if the selected decision is no longer possible, no other decision is
+  selected automatically.
+- A failed background read is reported as a failed update with a retry, never
+  as a kept draft.
+- RESCUE canonical refresh, mutation epoch, session lifetime, risk boundary and
+  committed-receipt contracts are unchanged. No server, API or schema change;
+  ENG scope is not widened. P-02 product work does not start before P-01 is
+  complete. Production HOLD applies until separately released.
+
 ## DOM-001: Delivery purpose without financial tracking
 
 - **Date:** 2026-07-10

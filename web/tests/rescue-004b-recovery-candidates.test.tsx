@@ -644,6 +644,140 @@ describe('RESCUE-004/B ManagerRecoveryDrawer REASSIGN_KEEP_TIME candidate flow',
     expect(host.querySelector<HTMLButtonElement>('[data-recovery-submit="true"]')?.disabled).toBe(true);
   });
 
+
+  it('reloads ready candidates when adopting a new schedule and version', async () => {
+    const job = makeJob({ version: 3 });
+    const newerJob = makeJob({
+      version: 4,
+      scheduledAt: '2026-11-30T12:00:00.000Z',
+      scheduledEndsAt: '2026-11-30T13:00:00.000Z',
+    });
+    const onRefresh = vi.fn().mockResolvedValue(true);
+    const loadStaffFn = vi.fn().mockResolvedValue(staffList);
+    const loadCandidatesFn = vi.fn()
+      .mockResolvedValueOnce(makeCandidatePage([
+        { id: 'staff-2', name: 'Mehmet Personel', availability: 'AVAILABLE' },
+      ]))
+      .mockResolvedValue(makeCandidatePage([
+        { id: 'staff-2', name: 'Mehmet Personel', availability: 'CALENDAR_CONFLICT' },
+      ], {
+        jobVersion: newerJob.version,
+        scheduledAt: newerJob.scheduledAt,
+        scheduledEndsAt: newerJob.scheduledEndsAt,
+      }));
+    async function render(card: JobCard) {
+      await act(async () => {
+        root.render(
+          <ManagerRecoverySection
+            job={card}
+            user={managerUser}
+            onCommitted={vi.fn().mockResolvedValue(undefined)}
+            onActionStart={vi.fn()}
+            onRefresh={onRefresh}
+            onUnknownOutcome={vi.fn()}
+            onReassigned={vi.fn()}
+            onChanged={vi.fn()}
+            loadStaffFn={loadStaffFn}
+            loadCandidatesFn={loadCandidatesFn}
+          />,
+        );
+      });
+      await settle();
+    }
+    await render(job);
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await settle();
+    expect(loadCandidatesFn).toHaveBeenCalledTimes(1);
+    await render(newerJob);
+    await act(async () => {
+      Array.from(host.querySelectorAll<HTMLButtonElement>('button'))
+        .find((button) => button.textContent?.trim() === 'En güncel bilgileri yükle')!.click();
+    });
+    await settle();
+    expect(host.querySelector('[data-recovery-adopted="true"]')).not.toBeNull();
+    expect(loadCandidatesFn).toHaveBeenCalledTimes(2);
+    expect(host.querySelector<HTMLOptionElement>('select[name="assignedTo"] option[value="staff-2"]')?.disabled).toBe(true);
+  });
+
+  it.each(['available', 'conflict', 'missing', 'retry'] as const)(
+    'revalidates a page-two selection after adoption when the new lookup is %s',
+    async (outcome) => {
+      const job = makeJob();
+      const newerJob = makeJob({ version: 4 });
+      const onRefresh = vi.fn().mockResolvedValue(true);
+      const first = { id: 'staff-2', name: 'Mehmet Personel', availability: 'AVAILABLE' } as const;
+      const chosen = { id: 'staff-4', name: 'Zeynep Personel', availability: 'AVAILABLE' } as const;
+      let latest = job;
+      let failed = false;
+      const loadCandidatesFn = vi.fn(async (_id: string, { offset }: { offset: number }) => {
+        const options = { jobVersion: latest.version, offset };
+        if (offset === 0) return makeCandidatePage([first], { ...options, hasMore: true });
+        if (latest.version === 4 && outcome === 'retry' && !failed) {
+          failed = true;
+          throw new Error('candidate page unavailable');
+        }
+        if (latest.version === 4 && outcome === 'missing') return makeCandidatePage([], options);
+        return makeCandidatePage([
+          latest.version === 4 && outcome === 'conflict'
+            ? { ...chosen, availability: 'CALENDAR_CONFLICT' }
+            : chosen,
+        ], options);
+      });
+      const loadStaffFn = vi.fn().mockResolvedValue(staffList);
+      async function render(card: JobCard) {
+        latest = card;
+        await act(async () => {
+          root.render(
+            <ManagerRecoverySection
+              job={card}
+              user={managerUser}
+              onCommitted={vi.fn().mockResolvedValue(undefined)}
+              onActionStart={vi.fn()}
+              onRefresh={onRefresh}
+              onUnknownOutcome={vi.fn()}
+              onReassigned={vi.fn()}
+              onChanged={vi.fn()}
+              loadStaffFn={loadStaffFn}
+              loadCandidatesFn={loadCandidatesFn}
+            />,
+          );
+        });
+        await settle();
+      }
+      const findButton = (label: string) => Array.from(host.querySelectorAll<HTMLButtonElement>('button'))
+        .find((button) => button.textContent?.trim() === label)!;
+      const selection = () => host.querySelector<HTMLSelectElement>('select[name="assignedTo"]');
+
+      await render(job);
+      await act(async () => host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger]')!.click());
+      await settle();
+      await act(async () => findButton('Daha fazla personel göster').click());
+      await settle();
+      await act(async () => selectValue(selection()!, chosen.id));
+      expect(selection()?.value).toBe(chosen.id);
+
+      await render(newerJob);
+      await act(async () => findButton('En güncel bilgileri yükle').click());
+      await settle();
+      expect(loadCandidatesFn.mock.calls.map(([, request]) => request.offset)).toEqual([0, 1, 0, 1]);
+      if (outcome === 'retry') {
+        expect(host.textContent).toContain('Seçili personelin uygunluğu doğrulanamadı.');
+        expect(host.querySelector<HTMLButtonElement>('[data-recovery-submit]')?.disabled).toBe(true);
+        await act(async () => findButton('Tekrar dene').click());
+        await settle();
+      }
+      if (outcome === 'conflict' || outcome === 'missing') {
+        expect(host.textContent).toContain('Seçili personel artık uygun değil.');
+        expect(selection()?.value).toBe('');
+      } else {
+        expect(selection()?.value).toBe(chosen.id);
+        expect(host.querySelector<HTMLButtonElement>('[data-recovery-submit]')?.disabled).toBe(false);
+      }
+    },
+  );
+
   it('rejects stale jobVersion or changed scheduledAt/scheduledEndsAt from candidate response and exposes refresh action', async () => {
     const job = makeJob({ version: 3 });
     const onRefresh = vi.fn().mockResolvedValue(true);
@@ -654,7 +788,9 @@ describe('RESCUE-004/B ManagerRecoveryDrawer REASSIGN_KEEP_TIME candidate flow',
           jobVersion: 4,
         }),
       )
-      .mockResolvedValueOnce(
+      // Every later page reports the same version with a different interval:
+      // the adoption reload re-requests candidates, and a close/reopen does too.
+      .mockResolvedValue(
         makeCandidatePage([{ id: 'staff-2', name: 'Mehmet Personel', availability: 'AVAILABLE' }], {
           jobVersion: 3,
           scheduledAt: '2026-11-30T12:00:00.000Z',
@@ -687,7 +823,7 @@ describe('RESCUE-004/B ManagerRecoveryDrawer REASSIGN_KEEP_TIME candidate flow',
     await settle();
 
     expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain(
-      'İş başka bir işlemle güncellendi.',
+      'Bu iş başka bir işlemle güncellendi.',
     );
     const reloadBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
       b.textContent?.includes('En güncel bilgileri yükle'),
@@ -700,13 +836,22 @@ describe('RESCUE-004/B ManagerRecoveryDrawer REASSIGN_KEEP_TIME candidate flow',
     // Opening read + the explicit conflict reload.
     expect(onRefresh).toHaveBeenCalledTimes(2);
 
+    // UI-010 D-3: the reload keeps the drawer open; the adopted record triggers
+    // a candidate reload, and the drift page locks it again for the next check.
+    expect(host.querySelector('[data-manager-recovery-form="true"]')).not.toBeNull();
+    await act(async () => {
+      Array.from(host.querySelectorAll<HTMLButtonElement>('button'))
+        .find((b) => b.textContent?.trim() === 'Vazgeç')!.click();
+    });
+    await settle();
+
     // Interval drift with same version
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
     });
     await settle();
     expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain(
-      'İş başka bir işlemle güncellendi.',
+      'Bu iş başka bir işlemle güncellendi.',
     );
   });
 
@@ -817,7 +962,7 @@ describe('RESCUE-004/B ManagerRecoveryDrawer REASSIGN_KEEP_TIME candidate flow',
     });
     await settle();
     expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain(
-      'İş başka bir işlemle güncellendi.',
+      'Bu iş başka bir işlemle güncellendi.',
     );
     expect(host.textContent).toContain('En güncel bilgileri yükle');
   });

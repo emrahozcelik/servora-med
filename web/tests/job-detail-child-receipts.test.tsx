@@ -1127,7 +1127,7 @@ describe('JobDetail child decision receipts', () => {
     await settle();
 
     expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent)
-      .toContain('İş başka bir işlemle güncellendi.');
+      .toContain('Bu iş başka bir işlemle güncellendi.');
     expect(receiptRegions('Yeni atama teklifi açıldı; personelin yanıtı bekleniyor.')).toHaveLength(0);
     expect(harness.mutationCalls()).toBe(1);
   });

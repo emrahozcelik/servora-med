@@ -528,7 +528,8 @@ function JobScheduleEditForm({
   user,
   deadlineExtensionError = null,
   scheduleShiftSignal,
-  scheduleCommittedSignal = 0,
+  scheduleCommit,
+  onEditingChange,
   onRequestChange,
   onSave,
 }: {
@@ -539,8 +540,9 @@ function JobScheduleEditForm({
   /** OVR-5 §5.4: server field error after 400 DEADLINE_EXTENSION_REASON_REQUIRED. */
   deadlineExtensionError?: string | null;
   scheduleShiftSignal?: number;
-  /** UI-FEEDBACK/A: increments when a schedule save committed but its re-read failed. */
-  scheduleCommittedSignal?: number;
+  /** Server value from a confirmed schedule write, even if the re-read failed. */
+  scheduleCommit?: { scheduledAt: string | null } | null;
+  onEditingChange?: (open: boolean) => void;
   onRequestChange?: () => void;
   onSave?: (
     scheduledAt: string | null,
@@ -565,10 +567,18 @@ function JobScheduleEditForm({
   const assignmentOfferHint = managementUser
     && job.assignmentOffer != null
     && job.status === 'NEW';
-  const [localValue, setLocalValue] = useState(() => (
-    job.scheduledAt ? isoInstantToLocalDateTime(job.scheduledAt) : ''
-  ));
+  const canonicalStart = job.scheduledAt ? isoInstantToLocalDateTime(job.scheduledAt) : '';
+  const [localValue, setLocalValue] = useState(canonicalStart);
+  const [draftRefresh, setDraftRefresh] = useState<{
+    previousStart: string;
+    canonicalStart: string;
+  } | 'updated' | null>(null);
   const [editing, setEditing] = useState(false);
+  useLayoutEffect(() => {
+    onEditingChange?.(editing);
+    return () => onEditingChange?.(false);
+  }, [editing, onEditingChange]);
+
   /** Focus is restored only after the target branch has rendered. */
   const [focusTarget, setFocusTarget] = useState<'editor' | 'summary' | null>(null);
   const changeButtonRef = useRef<HTMLButtonElement>(null);
@@ -585,7 +595,8 @@ function JobScheduleEditForm({
   const reasonRef = useRef<HTMLTextAreaElement>(null);
   const submitErrorRef = useRef<HTMLParagraphElement>(null);
   const canonicalKey = `${job.id}:${job.version}:${job.scheduledAt ?? ''}:${job.scheduledEndsAt ?? ''}:${job.changeRequest?.id ?? ''}`;
-  const lastKey = useRef(canonicalKey);
+  const draftBasis = useRef({ key: canonicalKey, start: canonicalStart });
+  const lastScheduleCommit = useRef(scheduleCommit);
   const lastShiftSignalRef = useRef(0);
 
   useEffect(() => {
@@ -597,19 +608,6 @@ function JobScheduleEditForm({
     setReasonVisible(true);
     setReasonError(deadlineExtensionError);
   }, [deadlineExtensionError]);
-
-  // UI-FEEDBACK/A: a schedule save that committed but could not re-read
-  // supersedes this form's previous inline failure (for example the past-start
-  // acknowledgement request). Only a schedule commit clears this form's errors;
-  // other forms' commits leave them untouched.
-  const lastScheduleCommittedSignalRef = useRef(scheduleCommittedSignal);
-  useEffect(() => {
-    if (scheduleCommittedSignal === lastScheduleCommittedSignalRef.current) return;
-    lastScheduleCommittedSignalRef.current = scheduleCommittedSignal;
-    setFieldError('');
-    setSubmitError('');
-    setReasonError('');
-  }, [scheduleCommittedSignal]);
 
   useEffect(() => {
     if (scheduleShiftSignal === undefined || scheduleShiftSignal <= 0) {
@@ -700,19 +698,41 @@ function JobScheduleEditForm({
     setSubmitError('');
   }
 
-  useEffect(() => {
-    if (lastKey.current === canonicalKey) return;
-    lastKey.current = canonicalKey;
-    setLocalValue(job.scheduledAt ? isoInstantToLocalDateTime(job.scheduledAt) : '');
-    setFieldError('');
-    setSubmitError('');
-    setReason('');
-    setReasonError('');
-    setResolveChangeRequest(true);
-  }, [canonicalKey, job.scheduledAt, intervalJob]);
+  // Rebase before the refreshed form can accept input or a new confirmation.
+  useLayoutEffect(() => {
+    const committed = scheduleCommit != null && lastScheduleCommit.current !== scheduleCommit;
+    lastScheduleCommit.current = scheduleCommit;
+    const previous = draftBasis.current;
+    if (!committed && previous.key === canonicalKey) return;
 
-  const deadlineChanged = localValue.trim()
-    !== (job.scheduledAt ? isoInstantToLocalDateTime(job.scheduledAt) : '');
+    const nextStart = committed
+      ? (scheduleCommit.scheduledAt ? isoInstantToLocalDateTime(scheduleCommit.scheduledAt) : '')
+      : canonicalStart;
+    draftBasis.current = { key: canonicalKey, start: nextStart };
+    if (committed || !editing) {
+      setLocalValue(nextStart);
+      setDraftRefresh(null);
+      setFieldError('');
+      setSubmitError('');
+      setReason('');
+      setReasonError('');
+      setResolveChangeRequest(true);
+    } else {
+      // A read updates the job's permissions and facts immediately. Only
+      // untouched schedule fields follow the read. Reasons and choices are
+      // user-owned until a confirmed save or an explicit discard.
+      if (localValue === previous.start) {
+        setLocalValue(nextStart);
+        setDraftRefresh('updated');
+      } else if (nextStart !== previous.start && localValue !== nextStart) {
+        setDraftRefresh({ previousStart: previous.start, canonicalStart: nextStart });
+      } else {
+        setDraftRefresh((current) => current ?? 'updated');
+      }
+    }
+  }, [canonicalKey, canonicalStart, editing, localValue, scheduleCommit]);
+
+  const deadlineChanged = localValue.trim() !== canonicalStart;
   // OVR-5 §5.4: the reason only matters when the planned time actually moves
   // and the job carries open lateness (or the server demanded it on submit).
   const reasonFieldVisible = managementUser && reasonVisible && deadlineChanged;
@@ -767,7 +787,9 @@ function JobScheduleEditForm({
   }
 
   function cancelEdit() {
-    setLocalValue(job.scheduledAt ? isoInstantToLocalDateTime(job.scheduledAt) : '');
+    draftBasis.current = { key: canonicalKey, start: canonicalStart };
+    setLocalValue(canonicalStart);
+    setDraftRefresh(null);
     setFieldError('');
     setSubmitError('');
     setReason('');
@@ -931,6 +953,21 @@ function JobScheduleEditForm({
           onSelect={useAvailableSlot}
           disabled={scheduleLocked}
         />
+        {draftRefresh !== null && (
+          <div className="field-status" role="status"
+            data-schedule-draft-refresh={draftRefresh === 'updated' ? 'updated' : 'conflict'}>
+            {draftRefresh === 'updated' ? (
+              <p>Güncel bilgiler yüklendi. Kaydetmeden önce planı inceleyin.</p>
+            ) : (
+              <>
+                <p>Planlanan zaman başka bir oturumda değişti. Girdiğiniz zaman korundu.</p>
+                <p>Önceki zaman: {draftRefresh.previousStart.replace('T', ' ') || 'Belirtilmedi'}</p>
+                <p>Güncel zaman: {draftRefresh.canonicalStart.replace('T', ' ') || 'Belirtilmedi'}</p>
+                <p>Kaydetmeden önce planı inceleyin.</p>
+              </>
+            )}
+          </div>
+        )}
         {submitError && <p ref={submitErrorRef} className="field-error" role="alert" tabIndex={-1}>{submitError}</p>}
         <div className="review-buttons">
           {scheduleLocked
@@ -1005,7 +1042,7 @@ export function JobDetailPanel({
   job, items, user, pending, message, messageIsError = false, messageIsConfirmed = false,
   messageIsInfo = false,
   feedbackRef, onCommand, onRecordEdit, onSaveSchedule, onSaveDeliveredAt,
-  onSaveAllDeliveredAtNow, scheduleShiftSignal, scheduleCommittedSignal, onRequestChange,
+  onSaveAllDeliveredAtNow, scheduleShiftSignal, scheduleCommit, onScheduleEditingChange, onRequestChange,
   meetingDetails = null, records, realtimeStaleNotice, committedStaleNotice, meetingAttemptNotice, notes, timeline, children,
   pendingLabel, pendingCommand, continuity, submissionLateness, earlyStart, managerRecovery,
   changeRequest, assignmentOffer,
@@ -1037,7 +1074,8 @@ export function JobDetailPanel({
   onSaveDeliveredAt?: (itemId: string, deliveredAt: string) => Promise<void>;
   onSaveAllDeliveredAtNow?: () => Promise<void> | void;
   scheduleShiftSignal?: number;
-  scheduleCommittedSignal?: number;
+  scheduleCommit?: { scheduledAt: string | null } | null;
+  onScheduleEditingChange?: (open: boolean) => void;
   onRequestChange?: () => void;
   meetingDetails?: MeetingDetails | null;
   records?: ReactNode;
@@ -1381,7 +1419,8 @@ export function JobDetailPanel({
               user={user}
               deadlineExtensionError={deadlineExtensionError}
               scheduleShiftSignal={scheduleShiftSignal}
-              scheduleCommittedSignal={scheduleCommittedSignal}
+              scheduleCommit={scheduleCommit}
+              onEditingChange={onScheduleEditingChange}
               onRequestChange={onRequestChange}
               onSave={onSaveSchedule}
             />
@@ -1722,7 +1761,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const [submitPendingPhase, setSubmitPendingPhase] = useState<'capturing' | 'submitting' | null>(null);
   const [changeRequestSignal, setChangeRequestSignal] = useState(0);
   const [scheduleShiftSignal, setScheduleShiftSignal] = useState(0);
-  const [scheduleCommittedSignal, setScheduleCommittedSignal] = useState(0);
+  const [scheduleCommit, setScheduleCommit] = useState<{ scheduledAt: string | null } | null>(null);
   const meetingConflictNoticeRef = useRef<HTMLDivElement>(null);
   const [message, setMessage] = useState('');
   const [messageIsError, setMessageIsError] = useState(false);
@@ -1884,7 +1923,21 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const feedbackRef = useRef<HTMLDivElement>(null);
   const [feedbackFocusRequest, setFeedbackFocusRequest] = useState(0);
   const [editing, setEditing] = useState(false);
-  const [realtimeStale, setRealtimeStale] = useState(false);
+  const recordEditing = useRef(false);
+  useLayoutEffect(() => { recordEditing.current = editing; }, [editing]);
+  const [scheduleEditorOpen, setScheduleEditorOpen] = useState(false);
+  const recordEditorOpen = editing || scheduleEditorOpen;
+  /**
+   * UI-010 P-1: a realtime stale state carries its reason. `deferred` means the
+   * change could not be applied because an edit or command was in progress;
+   * `failed` means the canonical read failed or did not settle (G-b).
+   */
+  const [realtimeStaleReason, setRealtimeStaleReason] = useState<'deferred' | 'failed' | null>(null);
+  /**
+   * UI-010 P-4: a drain that committed a newer record than the one displayed
+   * announces it once in the same feedback slot.
+   */
+  const [realtimeRefreshNotice, setRealtimeRefreshNotice] = useState(false);
   const [saleOriginPending, setSaleOriginPending] = useState(false);
   const [realtimeReloadPending, setRealtimeReloadPending] = useState(false);
   const sessionLifetime = useRef({
@@ -1981,6 +2034,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const reloadTokenCounter = useRef(0);
   const realtimeInvalidationGeneration = useRef(0);
   const reconciledRealtimeGeneration = useRef(0);
+  const checkedAccessGeneration = useRef(0);
   /** Counts fully reconciled canonical reads, so a caller can tell success. */
   const reconciledReadCount = useRef(0);
   /**
@@ -2039,6 +2093,15 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     return realtimeInvalidationGeneration.current > reconciledRealtimeGeneration.current;
   }
 
+  /**
+   * UI-010 P-1/P-2: record why the realtime change is not applied. A later
+   * notice (or command) replaces any earlier refreshed status (P-4).
+   */
+  function markRealtimeStale(reason: 'deferred' | 'failed') {
+    setRealtimeRefreshNotice(false);
+    setRealtimeStaleReason(reason);
+  }
+
   function markReconciledThrough(generationSnapshot: number) {
     if (generationSnapshot > reconciledRealtimeGeneration.current) {
       reconciledRealtimeGeneration.current = generationSnapshot;
@@ -2046,7 +2109,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     if (realtimeInvalidationGeneration.current <= reconciledRealtimeGeneration.current) {
       reconciledReadCount.current += 1;
       accessRecheckPending.current = false;
-      setRealtimeStale(false);
+      setRealtimeStaleReason(null);
       // A notice raised while a drain was incomplete is temporary: the next
       // real reconcile turns the stored receipt back into its normal success
       // message. Other notices are simply cleared.
@@ -2069,6 +2132,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     const owner = { sessionToken, operationToken: ++mutationOperationToken.current };
     mutationOwner.current = owner;
     mutationInFlight.current = true;
+    // UI-010 P-4: a command retires the refreshed status before its own state.
+    setRealtimeRefreshNotice(false);
     // A previous access loss belongs to its own operation; a later realtime
     // read may have restored access, so every new mutation starts clean.
     accessLostRef.current = false;
@@ -2102,6 +2167,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   useEffect(() => {
     realtimeInvalidationGeneration.current = 0;
     reconciledRealtimeGeneration.current = 0;
+    checkedAccessGeneration.current = 0;
     realtimeDrainRequested.current = false;
     realtimeReloadRequested.current = false;
     realtimeReloadOwner.current = null;
@@ -2123,10 +2189,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     submitCapture.current = null;
     dialogTriggerRef.current = null;
     dialogFocusRestoreEnabledRef.current = true;
-    setRealtimeStale(false);
+    setRealtimeStaleReason(null);
     updateCommittedStale(null);
     setSaleOriginPending(false);
     setRealtimeReloadPending(false);
+    setRealtimeRefreshNotice(false);
     setEditing(false);
     setPending(false);
     setPendingCommand(null);
@@ -2466,45 +2533,75 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     }
   }
 
-  async function reconcileRealtimeTruth() {
-    if (editing) {
-      setRealtimeStale(true);
-      return;
-    }
-    if (pending || mutationOwner.current?.sessionToken === sessionLifetime.current.token) {
-      return;
-    }
-    await requestRealtimeDrain();
+  function shouldDeferRecordHydration(mode: 'background' | 'explicit') {
+    return mode === 'background' && recordEditing.current;
   }
-  async function runRealtimeDrainChain(sessionToken: number): Promise<boolean> {
+
+  async function reconcileRealtimeTruth() {
+    if (editing) markRealtimeStale('deferred');
+    if (pending || mutationOwner.current?.sessionToken === sessionLifetime.current.token) return;
+    await requestRealtimeDrain('background');
+  }
+
+  // Resume a queued check when the write finishes, or apply deferred record
+  // changes when the editor closes. An open legacy editor only checks access.
+  useEffect(() => {
+    if (realtimeStaleReason !== 'deferred') return;
+    if (pending || uncertain || meetingAttempt || committedStale !== null) return;
+    if (mutationOwner.current?.sessionToken === sessionLifetime.current.token) return;
+    void requestRealtimeDrain('background');
+  }, [realtimeStaleReason, editing, pending, uncertain, meetingAttempt, committedStale]);
+
+  async function runRealtimeDrainChain(sessionToken: number, mode: 'background' | 'explicit'): Promise<boolean> {
     const operationJobId = jobId;
+    // UI-010 P-4: the record the screen showed when this drain started decides
+    // whether a committed read is a newer version worth announcing.
+    const displayedVersion = latestCanonicalDetail.current?.job.version ?? null;
     let roundEpochAtStart = mutationEpoch.current;
     try {
       for (let round = 0; round < MAX_REALTIME_DRAIN_ROUNDS; round += 1) {
         const generationAtStart = realtimeInvalidationGeneration.current;
         const epochAtStart = mutationEpoch.current;
         roundEpochAtStart = epochAtStart;
-        const detail = await loadJobDetail(operationJobId);
+        let detail: LoadedJobDetail | null = null;
+        if (shouldDeferRecordHydration(mode)) {
+          await getJobCard(operationJobId);
+        } else {
+          detail = await loadJobDetail(operationJobId);
+        }
         if (!isOperationCurrent(sessionToken, operationJobId)) return true;
         if (mutationEpoch.current !== epochAtStart) {
           realtimeDrainRequested.current = true;
           return true;
         }
-        // RESCUE-004/D1: an older same-record evaluation is not committed and
-        // cannot settle a realtime or explicit canonical refresh.
-        if (!commitCanonicalDetail(detail)) {
-          if (isOperationCurrent(sessionToken, operationJobId)) {
-            setRealtimeStale(true);
-          }
-          return false;
-        }
-        if (realtimeInvalidationGeneration.current === generationAtStart) {
-          markReconciledThrough(generationAtStart);
+        // An invalidation arriving during this read needs a newer response.
+        // Do not hydrate an open draft from an intermediate generation.
+        if (realtimeInvalidationGeneration.current !== generationAtStart) continue;
+
+        // Access is current, but the editor owns its existing snapshot.
+        // Recheck the live flag because it can open or close during the GET.
+        if (shouldDeferRecordHydration(mode)) {
+          checkedAccessGeneration.current = generationAtStart;
+          markRealtimeStale('deferred');
           return true;
         }
+        if (detail === null) continue;
+
+        // An earlier version or evaluation cannot settle a canonical refresh.
+        const currentVersion = latestCanonicalDetail.current?.job.version;
+        if ((currentVersion !== undefined && detail.job.version < currentVersion)
+          || !commitCanonicalDetail(detail)) {
+          markRealtimeStale('failed');
+          return false;
+        }
+        markReconciledThrough(generationAtStart);
+        if (displayedVersion !== null && detail.job.version > displayedVersion) {
+          setRealtimeRefreshNotice(true);
+        }
+        return true;
       }
       if (isOperationCurrent(sessionToken, operationJobId)) {
-        setRealtimeStale(true);
+        markRealtimeStale('failed');
       }
       return false;
     } catch (error) {
@@ -2527,6 +2624,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         if (state.kind === 'ready' && error instanceof ApiError
           && (error.status === 403 || error.status === 404)) {
           accessLostRef.current = true;
+          setEditing(false);
           retainMeetingAttempt(null);
           // Terminal: an older read still in flight must not reopen the record.
           mutationEpoch.current += 1;
@@ -2540,16 +2638,21 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
               : error.message,
             retryable: false,
           });
-          setRealtimeStale(false);
+          setRealtimeStaleReason(null);
           updateCommittedStale(null);
-        } else setRealtimeStale(true);
+        } else markRealtimeStale('failed');
       }
       // A failed read cannot settle queued invalidations. Stop this drain;
       // a new signal or explicit retry may reconcile it without a hot loop.
       return false;
     }
   }
-  async function requestRealtimeDrain(): Promise<boolean> {
+  async function requestRealtimeDrain(mode: 'background' | 'explicit' = 'explicit'): Promise<boolean> {
+    function needsRead() {
+      return hasPendingRealtimeInvalidation()
+        && (!shouldDeferRecordHydration(mode)
+          || checkedAccessGeneration.current < realtimeInvalidationGeneration.current);
+    }
     const operationJobId = jobId;
     const sessionToken = sessionLifetime.current.token;
     for (;;) {
@@ -2561,15 +2664,17 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         realtimeDrainRequested.current = false;
         if (!isOperationCurrent(sessionToken, operationJobId)) return false;
         if (!settled) return true;
-        realtimeReloadRequested.current = false;
-        if (!hasPendingRealtimeInvalidation()) return true;
+        if (!shouldDeferRecordHydration(mode)) realtimeReloadRequested.current = false;
+        if (!needsRead()) return true;
         continue;
       }
-      if (!realtimeReloadRequested.current && !hasPendingRealtimeInvalidation()) return true;
+      if (!needsRead() && (!realtimeReloadRequested.current || shouldDeferRecordHydration(mode))) {
+        return true;
+      }
       realtimeReloadRequested.current = false;
       realtimeDrainRequested.current = false;
       const drainToken = ++drainTokenCounter.current;
-      const chain = runRealtimeDrainChain(sessionToken);
+      const chain = runRealtimeDrainChain(sessionToken, mode);
       realtimeDrain.current = { sessionToken, drainToken, promise: chain };
       let settled = true;
       try {
@@ -2593,6 +2698,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
    */
   function clearChildReceipt() {
     mutationEpoch.current += 1;
+    setRealtimeRefreshNotice(false);
     setCommittedChildReceipt(null);
     setCommittedChildTone('confirmed');
     setMessage('');
@@ -2990,7 +3096,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           setMessage('İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.');
         } catch {
           if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
-          setRealtimeStale(true);
+          markRealtimeStale('failed');
           setMessage('Güncel iş bilgileri alınamadı. Lütfen tekrar deneyin.');
           setMessageIsError(true);
         }
@@ -3009,7 +3115,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           setUncertain(lifecycleAttempt.current !== null);
         }
         if (hasPendingRealtimeInvalidation()) {
-          setRealtimeStale(true);
+          markRealtimeStale('deferred');
         }
         const pairRedirect = salePairRedirectFrom(caught);
         const pairConflict = pairRedirect === null ? salePairStateConflictFrom(caught) : null;
@@ -3034,7 +3140,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
             if (!(await requestRealtimeDrain())) return;
           } catch {
             if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
-            setRealtimeStale(true);
+            markRealtimeStale('failed');
           }
           if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
           reloadPair();
@@ -3067,7 +3173,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
             if (!(await requestRealtimeDrain())) return;
           } catch {
             if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
-            setRealtimeStale(true);
+            markRealtimeStale('failed');
           }
           if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
         }
@@ -3244,7 +3350,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         throw caught;
       }
       if (hasPendingRealtimeInvalidation()) {
-        setRealtimeStale(true);
+        markRealtimeStale('deferred');
       }
       throw caught;
     } finally { endMutationOperation(owner); }
@@ -3339,7 +3445,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           setMessage('İş güncellendi. En güncel durum gösteriliyor.');
         } catch {
           if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
-          setRealtimeStale(true); setMessage('Güncel iş bilgileri alınamadı. Lütfen tekrar deneyin.');
+          markRealtimeStale('failed'); setMessage('Güncel iş bilgileri alınamadı. Lütfen tekrar deneyin.');
         }
         if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
         setDialog(null);
@@ -3351,7 +3457,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           setUncertain(true);
         }
         if (hasPendingRealtimeInvalidation()) {
-          setRealtimeStale(true);
+          markRealtimeStale('deferred');
         }
         setMessage(caught instanceof ApiError ? caught.message : 'Düzenleme başlatılamadı.');
       }
@@ -3509,7 +3615,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         setMessage(resolvedError);
       } else {
         if (hasPendingRealtimeInvalidation()) {
-          setRealtimeStale(true);
+          markRealtimeStale('deferred');
         }
         if (caught instanceof ApiError && caught.code === 'DEADLINE_EXTENSION_REASON_REQUIRED') {
           // OVR-5 §5.4: the deadline change would end open lateness and needs
@@ -3571,7 +3677,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     updateCommittedStale(null);
     setDeadlineExtensionError(null);
     try {
-      await patchJobCard(operationJobId, {
+      const patched = await patchJobCard(operationJobId, {
         expectedVersion: state.detail.job.version,
         scheduledAt,
         ...(state.detail.job.type === 'SALES_MEETING' || state.detail.job.type === 'PRODUCT_DELIVERY')
@@ -3607,7 +3713,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       }
       setTimelineKey((value) => value + 1);
       if (read === 'fresh') setMessage('Planlanan zaman güncellendi.');
-      else setScheduleCommittedSignal((value) => value + 1);
+      const settledJob = read === 'fresh' ? latestCanonicalDetail.current?.job : null;
+      setScheduleCommit({ scheduledAt: (settledJob ?? patched).scheduledAt });
       setFeedbackFocusRequest((value) => value + 1);
       onChanged();
     } catch (caught) {
@@ -3645,15 +3752,16 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         );
       }
       if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
-        if ((await refreshTruth()) !== 'fresh') throw caught;
-        if (!(await requestRealtimeDrain())) throw caught;
-        setMessage('İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.');
+        const conflictMessage = 'İş başka bir işlemle güncellendi. Planı inceleyip yeniden kaydedin.';
+        const read = await refreshAfterMutation({ kind: 'conflict', message: conflictMessage });
+        if (read !== 'fresh' || !(await requestRealtimeDrain()) || accessLostRef.current) throw caught;
+        setMessage(conflictMessage);
         setMessageIsError(true);
         setFeedbackFocusRequest((value) => value + 1);
-        throw new ApiError(409, 'VERSION_CONFLICT', 'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.');
+        throw new ApiError(409, 'VERSION_CONFLICT', conflictMessage);
       }
       if (hasPendingRealtimeInvalidation()) {
-        setRealtimeStale(true);
+        markRealtimeStale('deferred');
       }
       if (caught instanceof ApiError && caught.code === 'DEADLINE_EXTENSION_REASON_REQUIRED') {
         setDeadlineExtensionError(deadlineFieldError(caught));
@@ -3715,7 +3823,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         );
       }
       if (hasPendingRealtimeInvalidation()) {
-        setRealtimeStale(true);
+        markRealtimeStale('deferred');
       }
       setMessage(caught instanceof ApiError ? caught.message : 'Gerçekleşen teslim zamanı kaydedilemedi.');
       setMessageIsError(true);
@@ -3774,7 +3882,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         if (!(await requestRealtimeDrain())) return;
       } catch {
         if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
-        setRealtimeStale(true);
+        markRealtimeStale('failed');
       }
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
       if (savedCount > 0) {
@@ -4391,7 +4499,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   // JOB-015: a stale page truth is a stale risk snapshot even when the risk
   // boundary timer itself has not failed. The last verified risk stays
   // visible only with its explicit stale notice.
-  const managerRiskRefresh = (recoveryRiskRefresh.stale || realtimeStale || committedStale !== null)
+  const managerRiskRefresh = (recoveryRiskRefresh.stale || realtimeStaleReason !== null || committedStale !== null)
     ? {
         ...recoveryRiskRefresh,
         stale: true,
@@ -4525,11 +4633,36 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     messageIsConfirmed={message === committedChildReceipt && committedChildTone === 'confirmed'}
     messageIsInfo={message === committedChildReceipt && committedChildTone === 'info'}
     feedbackRef={feedbackRef}
-    realtimeStaleNotice={realtimeStale && !committedStale ? <div className="detail-feedback detail-feedback-error" role="status">
-      <p>Bu iş başka bir oturumda güncellendi. Açık düzenlemeniz korunuyor.</p>
-      <button className="secondary-button" type="button" disabled={pending || realtimeReloadPending}
-        onClick={() => void reloadStaleTruth()}>{realtimeReloadPending ? 'Yükleniyor…' : 'En güncel bilgileri yükle'}</button>
-    </div> : undefined}
+    realtimeStaleNotice={!committedStale ? (
+      realtimeStaleReason !== null ? (
+        <div
+          className="detail-feedback detail-feedback-error"
+          role="status"
+          data-job-detail-realtime-stale={realtimeStaleReason}
+        >
+          <p>
+            {realtimeStaleReason === 'failed'
+              ? 'Güncel bilgiler yüklenemedi.'
+              : 'Bu iş başka bir oturumda güncellendi. Açık düzenlemeniz korunuyor.'}
+          </p>
+          {realtimeStaleReason === 'failed' && recordEditorOpen && <p>Açık düzenlemeniz korunuyor.</p>}
+          <button className="secondary-button" type="button" disabled={pending || realtimeReloadPending}
+            onClick={() => void reloadStaleTruth()}>
+            {realtimeReloadPending
+              ? 'Yükleniyor…'
+              : realtimeStaleReason === 'failed' ? 'Tekrar dene' : 'En güncel bilgileri yükle'}
+          </button>
+        </div>
+      ) : realtimeRefreshNotice ? (
+        <div
+          className="detail-feedback detail-feedback-info"
+          role="status"
+          data-job-detail-realtime-refreshed="true"
+        >
+          <p>Güncel bilgiler yüklendi.</p>
+        </div>
+      ) : undefined
+    ) : undefined}
     committedStaleNotice={meetingOwnsConflict ? undefined : staleNotice}
     meetingAttemptNotice={meetingWriteUncertain && (!showMeetingResult || !editMeeting) ? (
       <div className="detail-feedback detail-feedback-stale meeting-result-unknown">
@@ -4639,7 +4772,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     }}
     onSaveSchedule={saveSchedule}
     scheduleShiftSignal={scheduleShiftSignal}
-    scheduleCommittedSignal={scheduleCommittedSignal}
+    scheduleCommit={scheduleCommit}
+    onScheduleEditingChange={setScheduleEditorOpen}
     onRequestChange={() => setChangeRequestSignal((value) => value + 1)}
     onSaveDeliveredAt={detail.kind === 'PRODUCT_DELIVERY' ? saveDeliveredAt : undefined}
     onSaveAllDeliveredAtNow={detail.kind === 'PRODUCT_DELIVERY' ? saveAllDeliveredAtNow : undefined}
