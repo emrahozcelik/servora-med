@@ -535,6 +535,72 @@ describe('UI-010 ManagerRecoveryDrawer in-place refresh', () => {
     expect([...conflicts!.querySelectorAll('li')].map((field) => field.textContent)).toEqual(['Başlık']);
   });
 
+  it.each(['same', 'changed'] as const)('keeps CORRECT usable when the adopted customer is %s', async (identity) => {
+    const job = makeJob({ status: 'ACCEPTED', changeRequest: makeChangeRequest({ reasonCode: 'OTHER' }) });
+    const customer = {
+      id: 'cust-1',
+      organizationId: 'org-1',
+      name: 'Özel Dent Klinik',
+      customerType: 'clinic',
+      taxNumber: null,
+      phone: null,
+      email: null,
+      city: 'İstanbul',
+      district: null,
+      address: null,
+      assignedStaffUserId: 'staff-1',
+      status: 'active',
+      version: 1,
+      assignedStaffName: 'Ayşe Personel',
+      primaryContact: null,
+      contacts: [],
+      hasOperationHistory: false,
+      openJobCount: 1,
+      completedJobCount: 0,
+    };
+    const newCustomer = { ...customer, id: 'cust-2', name: 'Yeni Klinik' };
+    const expectedCustomer = identity === 'changed' ? newCustomer : customer;
+    const patchedBodies: unknown[] = [];
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = withoutSaleCapability(String(input));
+      if (url === '/api/customers/cust-1') return json(customer);
+      if (url === '/api/customers/cust-2') return json(newCustomer);
+      if (url.startsWith('/api/customers?')) return json({ items: [customer], total: 1, limit: 20, offset: 0 });
+      if (url === '/api/job-cards/job-1' && init?.method === 'PATCH') {
+        patchedBodies.push(JSON.parse(String(init.body)));
+        return json({ ...job, version: 5, title: 'Düzeltilen başlık' });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetch);
+    const onRefresh = vi.fn().mockResolvedValue(true);
+    const submit = () => host.querySelector<HTMLButtonElement>('[data-recovery-submit="true"]');
+    await renderSection(job, { onRefresh });
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger]')!.click());
+    await settle();
+    await act(async () => host.querySelector<HTMLInputElement>('input[value="CORRECT"]')!.click());
+    await settle();
+    expect(submit()?.disabled).toBe(false);
+    await act(async () => setNativeValue(host.querySelector<HTMLInputElement>('input[name="title"]')!, 'Düzeltilen başlık'));
+
+    await renderSection({
+      ...job, version: 4, description: 'Başka oturumun açıklaması',
+      customerId: expectedCustomer.id, customer: { id: expectedCustomer.id, name: expectedCustomer.name },
+    }, { onRefresh });
+    await act(async () => buttonByText(host, 'En güncel bilgileri yükle')!.click());
+    await settle();
+
+    expect(submit()?.disabled).toBe(false);
+    expect(host.querySelector('.customer-search-select')?.textContent).toContain(expectedCustomer.name);
+    expect(fetch.mock.calls.filter(([input]) => String(input) === '/api/customers/cust-2')).toHaveLength(
+      identity === 'changed' ? 1 : 0,
+    );
+    expect(patchedBodies).toHaveLength(0);
+    await act(async () => submit()!.click());
+    await settle();
+    expect(patchedBodies).toEqual([expect.objectContaining({ expectedVersion: 4, title: 'Düzeltilen başlık' })]);
+  });
+
   it('clears selected decision without auto-selecting another and shows removed-decision text when newer record disallows it', async () => {
     const job = makeJob({
       status: 'ACCEPTED',

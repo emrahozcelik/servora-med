@@ -325,6 +325,7 @@ export function ManagerRecoveryDrawer({
   // Shared staff list (REASSIGN_AND_RESCHEDULE) and recovery candidates (REASSIGN_KEEP_TIME)
   const [staffLoad, setStaffLoad] = useState<StaffLoadState>({ kind: 'loading' });
   const [staffReloadKey, setStaffReloadKey] = useState(0);
+  const [candidateSelectionUnavailable, setCandidateSelectionUnavailable] = useState(false);
   const [candidateLoad, setCandidateLoad] = useState<CandidateLoadState>({ kind: 'idle' });
   const candidateLoadRef = useRef<CandidateLoadState>({ kind: 'idle' });
   candidateLoadRef.current = candidateLoad;
@@ -353,6 +354,7 @@ export function ManagerRecoveryDrawer({
   const [correctEngagementKind, setCorrectEngagementKind] = useState<JobCardEngagementKind>('SALES_MEETING');
   const [correctCustomerId, setCorrectCustomerId] = useState('');
   const [correctCustomerReady, setCorrectCustomerReady] = useState(true);
+  const [correctCustomerLookupRevision, setCorrectCustomerLookupRevision] = useState(0);
   const [correctPriority, setCorrectPriority] = useState<JobCardPriority>('normal');
   const [correctResolveCr, setCorrectResolveCr] = useState(false);
 
@@ -551,6 +553,7 @@ export function ManagerRecoveryDrawer({
     setRescheduleResolveCr(false);
 
     setReassignKeepStaffId('');
+    setCandidateSelectionUnavailable(false);
 
     setTransferStaffId('');
     setTransferLocal(startLocal);
@@ -759,8 +762,19 @@ export function ManagerRecoveryDrawer({
     const loadingState: CandidateLoadState = { kind: 'loading', source };
     candidateLoadRef.current = loadingState;
     setCandidateLoad(loadingState);
-    void loadCandidatesFn(reviewedJob.id, { limit: CANDIDATE_PAGE_SIZE, offset: 0 })
-      .then((response) => {
+    // An initial load with a saved selection follows canonical adoption.
+    // Search the newly verified pages through that selection before deciding
+    // that it is unavailable. A failed page leaves the draft intact for retry.
+    const retainedStaffId = source === 'initial' ? reassignKeepStaffId : '';
+    void (async () => {
+      const items: RecoveryStaffCandidate[] = [];
+      let nextOffset = 0;
+      let hasMore: boolean;
+      do {
+        const response = await loadCandidatesFn(reviewedJob.id, {
+          limit: CANDIDATE_PAGE_SIZE,
+          offset: nextOffset,
+        });
         if (candidateSeqRef.current !== seq) return;
         if (!isCandidateResponseFresh(response, reviewedJob)) {
           const staleState: CandidateLoadState = { kind: 'stale' };
@@ -770,39 +784,35 @@ export function ManagerRecoveryDrawer({
           setSubmitError(STALE_MESSAGE);
           return;
         }
-        const effectiveHasMore = response.hasMore && response.items.length > 0;
-        const readyState: CandidateLoadState = {
-          kind: 'ready',
-          items: response.items,
-          nextOffset: response.offset + response.items.length,
-          hasMore: effectiveHasMore,
-          loadingMore: false,
-          loadMoreError: null,
-        };
-        candidateLoadRef.current = readyState;
-        setCandidateLoad(readyState);
-        if (source === 'conflict') {
-          setReassignKeepStaffId('');
+        if (response.offset !== nextOffset) throw new Error('Unexpected candidate page offset');
+        items.push(...response.items);
+        nextOffset += response.items.length;
+        hasMore = response.hasMore && response.items.length > 0;
+      } while (hasMore && retainedStaffId !== '' && !items.some((item) => item.id === retainedStaffId));
+
+      const readyState: CandidateLoadState = {
+        kind: 'ready', items, nextOffset, hasMore, loadingMore: false, loadMoreError: null,
+      };
+      candidateLoadRef.current = readyState;
+      setCandidateLoad(readyState);
+      if (source === 'conflict') {
+        setReassignKeepStaffId('');
+        keepStaffInteractedRef.current = false;
+      } else {
+        const isAvailable = (staffId: string) => items.some(
+          (item) => item.id === staffId && item.availability === 'AVAILABLE',
+        );
+        setCandidateSelectionUnavailable(retainedStaffId !== '' && !isAvailable(retainedStaffId));
+        setReassignKeepStaffId((current) => {
+          if (current === '' || isAvailable(current)) return current;
           keepStaffInteractedRef.current = false;
-        } else {
-          setReassignKeepStaffId((current) => {
-            if (current === '') return '';
-            const confirmedAvailable = response.items.some(
-              (item) => item.id === current && item.availability === 'AVAILABLE',
-            );
-            if (!confirmedAvailable) {
-              keepStaffInteractedRef.current = false;
-              return '';
-            }
-            return current;
-          });
-        }
-        if (source !== 'initial') {
-          setCandidateStatusAnnouncement(
-            formatCandidateStatusAnnouncement(response.items, effectiveHasMore),
-          );
-        }
-      })
+          return '';
+        });
+      }
+      if (source !== 'initial') {
+        setCandidateStatusAnnouncement(formatCandidateStatusAnnouncement(items, hasMore));
+      }
+    })()
       .catch((caught: unknown) => {
         if (candidateSeqRef.current !== seq) return;
         if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
@@ -1331,20 +1341,24 @@ export function ManagerRecoveryDrawer({
       previous.engagementKind ?? 'SALES_MEETING',
       nextJob.engagementKind ?? 'SALES_MEETING',
     ));
-    setCorrectCustomerId(adoptValue(
+    const nextCustomerId = adoptValue(
       'Müşteri',
       correctCustomerId,
       previous.customerId ?? '',
       nextJob.customerId ?? '',
-    ));
+    );
+    if (nextCustomerId !== correctCustomerId) {
+      setCorrectCustomerId(nextCustomerId);
+      if (nextJob.type === 'SALES_MEETING' && nextJob.followUpContext === null) {
+        setCorrectCustomerReady(false);
+        setCorrectCustomerLookupRevision((value) => value + 1);
+      }
+    }
     setCorrectPriority(adoptValue('Öncelik', correctPriority, previous.priority, nextJob.priority));
 
     // Server-derived requirements follow the canonical record and never relax.
     setRescheduleReasonRequired(
       nextJob.hasOpenOverdueIncident === true || rescheduleReasonRequired,
-    );
-    setCorrectCustomerReady(
-      nextJob.type !== 'SALES_MEETING' || nextJob.followUpContext !== null,
     );
     // A past-start acknowledgement is a renewed review, never carried over.
     setAcknowledgement(undefined);
@@ -1354,6 +1368,7 @@ export function ManagerRecoveryDrawer({
     setRefreshRequired(false);
     setComparisonConflict(null);
     clearIntentKey();
+    setCandidateSelectionUnavailable(false);
     // Availability belongs to the reviewed version and interval. A reload
     // revalidates the selection through the initial candidate fetch.
     candidateSeqRef.current += 1;
@@ -2031,7 +2046,7 @@ export function ManagerRecoveryDrawer({
   const submitBlockedByLookup =
     (needsStaffList && (staffLoad.kind !== 'ready' || eligibleStaff.length === 0))
     || (needsRecoveryCandidates
-      && (candidateLoad.kind !== 'ready' || availableCandidates.length === 0))
+      && (candidateLoad.kind !== 'ready' || availableCandidates.length === 0 || candidateSelectionUnavailable))
     || (selectedDecision === 'CORRECT' && reviewedJob.type === 'SALES_MEETING' && !isFollowUp && !correctCustomerReady);
 
   if (!open) return null;
@@ -2547,7 +2562,9 @@ export function ManagerRecoveryDrawer({
                               {(candidateLoad.kind === 'idle'
                                 || (candidateLoad.kind === 'loading' && candidateLoad.source === 'initial'))
                                 && !blocked && (
-                                <p className="field-status" role="status">Uygun personel adayları yükleniyor…</p>
+                                <p className="field-status" role="status">
+                                  {reassignKeepStaffId ? 'Seçili personelin uygunluğu doğrulanıyor…' : 'Uygun personel adayları yükleniyor…'}
+                                </p>
                               )}
                               {(isCandidateRefreshing || isCandidateConflictReloading) && !blocked && (
                                 <p className="field-status">Aday listesi yenileniyor…</p>
@@ -2557,9 +2574,15 @@ export function ManagerRecoveryDrawer({
                                   İş bilgisi güncellendiği için aday listesi yenilenmelidir.
                                 </p>
                               )}
+                              {candidateSelectionUnavailable && !blocked && (
+                                <p className="field-error" role="alert">Seçili personel artık uygun değil. Yeni personel seçin.</p>
+                              )}
                               {candidateLoad.kind === 'error' && !blocked && (
                                 <div className="manager-recovery-candidate-retry">
-                                  <p className="field-error" role="alert">Personel adayları yüklenemedi.</p>
+                                  <p className="field-error" role="alert">
+                                    {candidateLoad.source === 'initial' && reassignKeepStaffId
+                                      ? 'Seçili personelin uygunluğu doğrulanamadı.' : 'Personel adayları yüklenemedi.'}
+                                  </p>
                                   <button
                                     ref={candidateRetryBtnRef}
                                     className="secondary-button compact-button"
@@ -2606,6 +2629,7 @@ export function ManagerRecoveryDrawer({
                                 onChange={(event) => {
                                   keepStaffInteractedRef.current = true;
                                   setReassignKeepStaffId(event.target.value);
+                                  setCandidateSelectionUnavailable(false);
                                   setErrors((prev) => ({ ...prev, staff: undefined }));
                                   setSubmitError('');
                                   clearIntentKey();
@@ -3020,6 +3044,7 @@ export function ManagerRecoveryDrawer({
                           <div className="field-group">
                             <label htmlFor={correctCustomerIdDom}>Müşteri</label>
                             <CustomerSearchSelect
+                              key={correctCustomerLookupRevision}
                               id={correctCustomerIdDom}
                               value={correctCustomerId}
                               onChange={(val) => {

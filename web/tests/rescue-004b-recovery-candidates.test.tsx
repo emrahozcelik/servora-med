@@ -701,6 +701,83 @@ describe('RESCUE-004/B ManagerRecoveryDrawer REASSIGN_KEEP_TIME candidate flow',
     expect(host.querySelector<HTMLOptionElement>('select[name="assignedTo"] option[value="staff-2"]')?.disabled).toBe(true);
   });
 
+  it.each(['available', 'conflict', 'missing', 'retry'] as const)(
+    'revalidates a page-two selection after adoption when the new lookup is %s',
+    async (outcome) => {
+      const job = makeJob();
+      const newerJob = makeJob({ version: 4 });
+      const onRefresh = vi.fn().mockResolvedValue(true);
+      const first = { id: 'staff-2', name: 'Mehmet Personel', availability: 'AVAILABLE' } as const;
+      const chosen = { id: 'staff-4', name: 'Zeynep Personel', availability: 'AVAILABLE' } as const;
+      let latest = job;
+      let failed = false;
+      const loadCandidatesFn = vi.fn(async (_id: string, { offset }: { offset: number }) => {
+        const options = { jobVersion: latest.version, offset };
+        if (offset === 0) return makeCandidatePage([first], { ...options, hasMore: true });
+        if (latest.version === 4 && outcome === 'retry' && !failed) {
+          failed = true;
+          throw new Error('candidate page unavailable');
+        }
+        if (latest.version === 4 && outcome === 'missing') return makeCandidatePage([], options);
+        return makeCandidatePage([
+          latest.version === 4 && outcome === 'conflict'
+            ? { ...chosen, availability: 'CALENDAR_CONFLICT' }
+            : chosen,
+        ], options);
+      });
+      const loadStaffFn = vi.fn().mockResolvedValue(staffList);
+      async function render(card: JobCard) {
+        latest = card;
+        await act(async () => {
+          root.render(
+            <ManagerRecoverySection
+              job={card}
+              user={managerUser}
+              onCommitted={vi.fn().mockResolvedValue(undefined)}
+              onActionStart={vi.fn()}
+              onRefresh={onRefresh}
+              onUnknownOutcome={vi.fn()}
+              onReassigned={vi.fn()}
+              onChanged={vi.fn()}
+              loadStaffFn={loadStaffFn}
+              loadCandidatesFn={loadCandidatesFn}
+            />,
+          );
+        });
+        await settle();
+      }
+      const findButton = (label: string) => Array.from(host.querySelectorAll<HTMLButtonElement>('button'))
+        .find((button) => button.textContent?.trim() === label)!;
+      const selection = () => host.querySelector<HTMLSelectElement>('select[name="assignedTo"]');
+
+      await render(job);
+      await act(async () => host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger]')!.click());
+      await settle();
+      await act(async () => findButton('Daha fazla personel göster').click());
+      await settle();
+      await act(async () => selectValue(selection()!, chosen.id));
+      expect(selection()?.value).toBe(chosen.id);
+
+      await render(newerJob);
+      await act(async () => findButton('En güncel bilgileri yükle').click());
+      await settle();
+      expect(loadCandidatesFn.mock.calls.map(([, request]) => request.offset)).toEqual([0, 1, 0, 1]);
+      if (outcome === 'retry') {
+        expect(host.textContent).toContain('Seçili personelin uygunluğu doğrulanamadı.');
+        expect(host.querySelector<HTMLButtonElement>('[data-recovery-submit]')?.disabled).toBe(true);
+        await act(async () => findButton('Tekrar dene').click());
+        await settle();
+      }
+      if (outcome === 'conflict' || outcome === 'missing') {
+        expect(host.textContent).toContain('Seçili personel artık uygun değil.');
+        expect(selection()?.value).toBe('');
+      } else {
+        expect(selection()?.value).toBe(chosen.id);
+        expect(host.querySelector<HTMLButtonElement>('[data-recovery-submit]')?.disabled).toBe(false);
+      }
+    },
+  );
+
   it('rejects stale jobVersion or changed scheduledAt/scheduledEndsAt from candidate response and exposes refresh action', async () => {
     const job = makeJob({ version: 3 });
     const onRefresh = vi.fn().mockResolvedValue(true);
