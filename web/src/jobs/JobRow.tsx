@@ -7,6 +7,7 @@ import { StatusChip } from '../ui/StatusChip';
 import { formatOverdueLateness } from '../ui/duration';
 import { JobTypeIcon, SignalGlyph, WorkflowCommandIcon } from '../ui/signal-icons';
 import { CompactWorkflowSummary } from './CompactWorkflowSummary';
+import { PastMeetingPendingBadge } from './PastMeetingPendingBadge';
 import type { JobCardListItem, LifecycleCommand } from './jobs-api';
 import { jobEngagementLabel, jobTypeLabels } from './job-labels';
 import {
@@ -142,6 +143,7 @@ export function JobRow({ job, user, onCommand }: {
         <div className="job-row-signals" data-job-row-signals="true">
           <StatusChip status={job.status} />
           <PriorityChip priority={job.priority} longLabel />
+          <PastMeetingPendingBadge visible={Boolean(job.pastMeetingResultPending)} />
           {overdueSignal && (
             <span className="job-overdue-signal" data-job-overdue-signal="true">
               <SignalGlyph name="clock" className="job-overdue-signal-icon" />

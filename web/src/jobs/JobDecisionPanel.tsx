@@ -8,11 +8,13 @@ import type {
 import type { LifecycleCommand } from './jobs-api';
 
 const START_SCHEDULE_REASON_ID = 'start-schedule-reason';
+const PAST_MEETING_RECORD_HINT_ID = 'past-meeting-record-hint';
 
 export function JobDecisionPanel({
   primary,
   secondary,
   recordEditAction,
+  pastMeetingRecord,
   pending,
   blocked = false,
   pendingLabel,
@@ -27,6 +29,11 @@ export function JobDecisionPanel({
   primary: JobWorkflowPresentation['primaryTransition'];
   secondary: JobWorkflowPresentation['secondaryTransitions'];
   recordEditAction: JobWorkflowPresentation['recordEditAction'];
+  pastMeetingRecord?: {
+    pending?: boolean;
+    disabled?: boolean;
+    onOpen: (trigger: HTMLButtonElement) => void;
+  };
   pending: boolean;
   blocked?: boolean;
   pendingLabel?: string;
@@ -57,17 +64,19 @@ export function JobDecisionPanel({
     action: RecordEditPresentation['action'], trigger: HTMLButtonElement,
   ) => void;
 }): ReactNode {
-  if (!primary && secondary.length === 0 && !recordEditAction) return null;
+  if (!primary && secondary.length === 0 && !recordEditAction && !pastMeetingRecord) return null;
   const hasStart = primary?.command === 'START'
     || secondary.some((transition) => transition.command === 'START');
   const hasSubmit = primary?.command === 'SUBMIT_FOR_APPROVAL'
     || secondary.some((transition) => transition.command === 'SUBMIT_FOR_APPROVAL');
-  const commandBlocked = (command: LifecycleCommand) => pending || blocked
+  const pastMeetingPending = Boolean(pastMeetingRecord?.pending);
+  const commandBlocked = (command: LifecycleCommand) => pending || pastMeetingPending || blocked
     || disabledCommands.includes(command)
     || Boolean(startScheduleBlockedReason && command === 'START');
   const commandPending = (command: LifecycleCommand) => pending
+    && !pastMeetingPending
     && (pendingCommand == null || pendingCommand === command);
-  const recordEditPending = pending && pendingCommand == null;
+  const recordEditPending = pending && !pastMeetingPending && pendingCommand == null;
 
   const destructiveTransitions = secondary.filter((t) => t.command === 'CANCEL');
   const secondaryTransitions = secondary.filter((t) => t.command !== 'CANCEL');
@@ -129,6 +138,19 @@ export function JobDecisionPanel({
           </>
         )}
       </button>}
+      {pastMeetingRecord && (
+        <button
+          className="secondary-button compact-button"
+          type="button"
+          data-past-meeting-record-trigger="true"
+          disabled={pending || pastMeetingPending || blocked || Boolean(pastMeetingRecord.disabled)}
+          aria-describedby={PAST_MEETING_RECORD_HINT_ID}
+          onClick={(event) => pastMeetingRecord.onOpen(event.currentTarget)}
+        >
+          <SignalGlyph name="clock" className="button-leading-icon" size={15} />
+          Geçmiş görüşmeyi kaydet
+        </button>
+      )}
       {secondaryTransitions.map((transition) => <button
         key={transition.command}
         className="secondary-button compact-button"
@@ -161,12 +183,17 @@ export function JobDecisionPanel({
         )}
       </button>)}
     </div>
+    {pastMeetingRecord && (
+      <p className="past-meeting-record-hint" id={PAST_MEETING_RECORD_HINT_ID}>
+        Görüşme zaten yapıldıysa geçmiş görüşmeyi kaydedin; gerçekleşmediyse işi başlatın.
+      </p>
+    )}
     {recordEditAction && <div className="detail-action-record-edit">
       <hr className="detail-action-lifecycle-end" role="none" />
       <button
         className="secondary-button compact-button"
         type="button"
-        disabled={pending || blocked}
+        disabled={pending || pastMeetingPending || blocked}
         onClick={(event) => onRecordEdit?.(recordEditAction.action, event.currentTarget)}
       >
         {recordEditPending ? (pendingLabel ?? 'İşleniyor…') : (

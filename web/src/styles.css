@@ -2038,6 +2038,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .status-chip-shape,
 .priority-chip-icon,
 .follow-up-badge-icon,
+.past-meeting-pending-badge-icon,
 .job-overdue-signal-icon,
 .button-leading-icon,
 .job-type-icon {
@@ -2848,6 +2849,24 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   background: var(--accent-soft);
   font-size: 0.75rem;
   font-weight: 720;
+}
+.past-meeting-pending-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  justify-self: start;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 1.65rem;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-chip);
+  color: var(--info);
+  background: var(--info-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 .follow-up-source-context,
 .follow-up-recommendation,
@@ -3684,6 +3703,10 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   line-height: 1.5;
   overflow-wrap: normal;
 }
+.detail-action .review-buttons + .past-meeting-record-hint {
+  margin-top: -0.85rem;
+  font-size: 0.875rem;
+}
 .detail-action-record-edit {
   margin-top: 0.75rem;
 }
@@ -4133,8 +4156,30 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .change-request-form .review-buttons button,
 .assignment-transfer-form .review-buttons button,
 .change-request-closures .review-buttons button,
-.past-start-acknowledgement-form .review-buttons button {
+.past-start-acknowledgement-form .review-buttons button,
+.past-meeting-record-form .review-buttons button {
   min-height: var(--control-height);
+}
+.past-meeting-record-form {
+  display: grid;
+  gap: 1rem;
+}
+.past-meeting-record-drawer .form-drawer {
+  min-width: 0;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+.past-meeting-record-drawer .form-drawer-body {
+  min-width: 0;
+}
+.past-meeting-record-drawer :is(button, input:not([tabindex="-1"])) {
+  min-height: var(--control-height);
+  max-width: 100%;
+}
+.past-meeting-record-drawer .form-drawer-backdrop,
+.past-meeting-record-drawer .wheel-sheet-backdrop {
+  min-height: 0;
 }
 .change-request-form,
 .assignment-transfer-form,
