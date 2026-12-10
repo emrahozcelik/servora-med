@@ -13,7 +13,8 @@
 --   d1/d2/d3 are the metric's own dimensions; NULL means "not used by this
 --   metric". Their meaning is documented per metric below. Time buckets are
 --   Europe/Istanbul calendar buckets: 'week' starts on Monday (ISO week),
---   'month' starts on the 1st.
+--   'month' starts on the 1st. Week and month buckets at window edges can be
+--   partial (for example, bucket_start may precede start_date).
 --
 -- WHAT THIS DELIBERATELY DOES NOT DO
 --   - It emits COUNTS ONLY. No ratio, rate, percentage, median, duration or
@@ -39,6 +40,8 @@
 --   job_card_notes.note) are never read; where their presence matters, only a
 --   'true'/'false' derived flag is emitted. Do not add such a column to this
 --   script.
+--   Even as aggregate counts, the emitted CSV is sensitive (small cells can
+--   re-identify people) and must stay in the private operational record.
 --
 -- READ-ONLY GUARANTEES
 --   - One REPEATABLE READ READ ONLY transaction pins a single MVCC snapshot
@@ -113,18 +116,68 @@
 -- unexpanded :'name' surface as a confusing syntax error later.
 \if :{?org_id}
 \else
-  \echo 'ERROR: -v org_id=<organization_uuid> is required'
+  \warn 'ERROR: -v org_id=<organization_uuid> is required'
   DO $$ BEGIN RAISE EXCEPTION 'FAZ14_BASELINE_MISSING_VARIABLE: -v org_id=<organization_uuid> is required'; END $$;
 \endif
 \if :{?start_date}
 \else
-  \echo 'ERROR: -v start_date=YYYY-MM-DD is required'
+  \warn 'ERROR: -v start_date=YYYY-MM-DD is required'
   DO $$ BEGIN RAISE EXCEPTION 'FAZ14_BASELINE_MISSING_VARIABLE: -v start_date=YYYY-MM-DD is required'; END $$;
 \endif
 \if :{?end_date}
 \else
-  \echo 'ERROR: -v end_date=YYYY-MM-DD is required'
+  \warn 'ERROR: -v end_date=YYYY-MM-DD is required'
   DO $$ BEGIN RAISE EXCEPTION 'FAZ14_BASELINE_MISSING_VARIABLE: -v end_date=YYYY-MM-DD is required'; END $$;
+\endif
+
+-- Read-only input/precondition guard before opening the snapshot transaction.
+SELECT
+  (:'org_id'::text ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') AS org_id_valid,
+  (:'start_date'::text ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') AS start_fmt_valid,
+  (:'end_date'::text ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') AS end_fmt_valid
+\gset _g_
+
+\if :_g_org_id_valid
+\else
+  \warn 'ERROR: org_id must be a valid UUID'
+  DO $$ BEGIN RAISE EXCEPTION 'FAZ14_BASELINE_INVALID_INPUT: org_id must be a valid UUID'; END $$;
+\endif
+\if :_g_start_fmt_valid
+\else
+  \warn 'ERROR: start_date must match YYYY-MM-DD'
+  DO $$ BEGIN RAISE EXCEPTION 'FAZ14_BASELINE_INVALID_INPUT: start_date must match YYYY-MM-DD'; END $$;
+\endif
+\if :_g_end_fmt_valid
+\else
+  \warn 'ERROR: end_date must match YYYY-MM-DD'
+  DO $$ BEGIN RAISE EXCEPTION 'FAZ14_BASELINE_INVALID_INPUT: end_date must match YYYY-MM-DD'; END $$;
+\endif
+
+SELECT
+  (:'start_date'::date <= :'end_date'::date) AS range_valid,
+  (:'end_date'::date < (NOW() AT TIME ZONE 'Europe/Istanbul')::date) AS window_complete,
+  EXISTS (
+    SELECT 1
+      FROM organizations o
+     WHERE o.id = :'org_id'::uuid
+       AND o.timezone = 'Europe/Istanbul'
+  ) AS org_valid
+\gset _g_
+
+\if :_g_range_valid
+\else
+  \warn 'ERROR: start_date must be <= end_date'
+  DO $$ BEGIN RAISE EXCEPTION 'FAZ14_BASELINE_INVALID_INPUT: start_date must be <= end_date'; END $$;
+\endif
+\if :_g_window_complete
+\else
+  \warn 'ERROR: end_date must be before the current date in Europe/Istanbul'
+  DO $$ BEGIN RAISE EXCEPTION 'FAZ14_BASELINE_INVALID_INPUT: end_date must be before current date in Europe/Istanbul'; END $$;
+\endif
+\if :_g_org_valid
+\else
+  \warn 'ERROR: organization not found or timezone is not Europe/Istanbul'
+  DO $$ BEGIN RAISE EXCEPTION 'FAZ14_BASELINE_INVALID_INPUT: organization not found or timezone is not Europe/Istanbul'; END $$;
 \endif
 
 BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
@@ -132,6 +185,7 @@ BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SET LOCAL statement_timeout = '60s';
 SET LOCAL lock_timeout = '1s';
 SET LOCAL idle_in_transaction_session_timeout = '120s';
+SET LOCAL datestyle = 'ISO, YMD';
 
 WITH bounds AS (
   -- Inclusive organization-local dates turned into one half-open timestamptz
@@ -148,12 +202,20 @@ events AS (
   --   rewrites the offer row and clears job_cards.accepted_at/accepted_by
   --   (event-catalog §2.5, repository.ts release path). d1 = job_invalidated,
   --   'true'/'false' from the job's CURRENT status so invalidated history stays
-  --   visible without being dropped from the count.
+  --   visible without being dropped from the count. d2 = acceptance kind:
+  --   'TIME_PROPOSAL' (manager confirmation of a JOB-012 time proposal, NOT a
+  --   staff acceptance; RESCUE-006 §5.3 and intervention-operations-report-
+  --   repository.ts:166-169 exclude it), 'OFFER' (offer-backed staff
+  --   acceptance), or 'NO_OFFER' (offer-less/legacy acceptance).
   SELECT 'M0_assignment_accepted_events'::text AS metric,
          10::int AS metric_rank,
          a.created_at AS at,
          CASE WHEN j.status = 'INVALIDATED' THEN 'true' ELSE 'false' END AS d1,
-         NULL::text AS d2,
+         CASE
+           WHEN a.metadata->>'via' = 'TIME_PROPOSAL' THEN 'TIME_PROPOSAL'
+           WHEN a.metadata ? 'offerId' THEN 'OFFER'
+           ELSE 'NO_OFFER'
+         END AS d2,
          NULL::text AS d3
     FROM job_card_activity_logs a
     JOIN job_cards j
@@ -171,13 +233,13 @@ events AS (
   --   Staff answers that declined an assignment offer. Window: closed_at.
   --   state='DECLINED' is required in addition to the reason vocabulary,
   --   because decline and release share close_reason codes (065/076 closure
-  --   CHECK). d1 = close_reason, d2 = suggested_solution ('NONE' when the
-  --   staff member did not propose one), d3 = job_invalidated.
+  --   CHECK). d1 = close_reason, d2 = suggested_solution ('NOT_RECORDED' when
+  --   NULL: legacy pre-076 or untyped answer), d3 = job_invalidated.
   SELECT 'M1_assignment_declined',
          20,
          o.closed_at,
          o.close_reason,
-         COALESCE(o.suggested_solution, 'NONE'),
+         COALESCE(o.suggested_solution, 'NOT_RECORDED'),
          CASE WHEN j.status = 'INVALIDATED' THEN 'true' ELSE 'false' END
     FROM job_card_assignment_offers o
     JOIN job_cards j
@@ -220,7 +282,7 @@ events AS (
          40,
          o.closed_at,
          o.close_reason,
-         COALESCE(o.suggested_solution, 'NONE'),
+         COALESCE(o.suggested_solution, 'NOT_RECORDED'),
          CASE WHEN j.status = 'INVALIDATED' THEN 'true' ELSE 'false' END
     FROM job_card_assignment_offers o
     JOIN job_cards j
@@ -329,13 +391,16 @@ events AS (
   --   Manager revision requests. The activity log is the count source: the
   --   job_cards.revision_requested_* columns are overwritten by every revision
   --   and the status is transient (event-catalog §4.1, §4.5). d1 =
-  --   job_invalidated. There is no revision reason code in the schema.
+  --   job_invalidated, d2 = pair ('true' when part of a paired visit+sale
+  --   decision: one manager decision represented by two rows, to be
+  --   de-duplicated at analysis time), d3 = job type. There is no revision
+  --   reason code in the schema.
   SELECT 'M4_revision_requested',
          90,
          a.created_at,
          CASE WHEN j.status = 'INVALIDATED' THEN 'true' ELSE 'false' END,
-         NULL::text,
-         NULL::text
+         CASE WHEN a.metadata->>'pair' = 'true' THEN 'true' ELSE 'false' END,
+         j.type
     FROM job_card_activity_logs a
     JOIN job_cards j
       ON j.id = a.job_card_id
@@ -350,13 +415,16 @@ events AS (
 
   -- M4B_approval_withdrawn
   --   Manager withdrew an approval. Separate management action from a revision
-  --   request and never added to M4 (event-catalog §4.5). d1 = job_invalidated.
+  --   request and never added to M4 (event-catalog §4.5). d1 = job_invalidated,
+  --   d2 = pair ('true' when part of a paired visit+sale decision: one manager
+  --   decision represented by two rows, to be de-duplicated at analysis time),
+  --   d3 = job type.
   SELECT 'M4B_approval_withdrawn',
          100,
          a.created_at,
          CASE WHEN j.status = 'INVALIDATED' THEN 'true' ELSE 'false' END,
-         NULL::text,
-         NULL::text
+         CASE WHEN a.metadata->>'pair' = 'true' THEN 'true' ELSE 'false' END,
+         j.type
     FROM job_card_activity_logs a
     JOIN job_cards j
       ON j.id = a.job_card_id
@@ -370,12 +438,13 @@ events AS (
   UNION ALL
 
   -- M4C_job_cancelled
-  --   Job cancellation activities in the window. d1 = job type.
+  --   Job cancellation activities in the window. d1 = job type, d2 =
+  --   job_invalidated.
   SELECT 'M4C_job_cancelled',
          110,
          a.created_at,
          j.type,
-         NULL::text,
+         CASE WHEN j.status = 'INVALIDATED' THEN 'true' ELSE 'false' END,
          NULL::text
     FROM job_card_activity_logs a
     JOIN job_cards j
@@ -398,12 +467,15 @@ events AS (
   --   raised before the proposal existed and can miss one raised when a
   --   proposal was present but was later overwritten (event-catalog §5.5,
   --   §8.2-§8.3). The schema persists no proposal-rejection fact, so no
-  --   rejection rate exists and none may be computed from this row.
+  --   rejection rate exists and none may be computed from this row. d1 =
+  --   job_invalidated, d2 = pair ('true' when part of a paired visit+sale
+  --   decision: one manager decision represented by two rows, to be
+  --   de-duplicated at analysis time).
   SELECT 'PROXY_revision_on_job_with_current_proposal',
          120,
          a.created_at,
-         NULL::text,
-         NULL::text,
+         CASE WHEN j.status = 'INVALIDATED' THEN 'true' ELSE 'false' END,
+         CASE WHEN a.metadata->>'pair' = 'true' THEN 'true' ELSE 'false' END,
          NULL::text
     FROM job_card_activity_logs a
     JOIN job_cards j
@@ -441,16 +513,28 @@ events AS (
 
   -- D2_follow_up_jobs_opened
   --   Jobs created in the window that carry a source_job_card_id. d1 = job
-  --   type, d2 = job_invalidated. The link is not necessarily the immediate
-  --   parent (a cancellation replacement copies the same source) and it also
-  --   appears on PRODUCT_DELIVERY / GENERAL_TASK children, so this is "linked
-  --   child jobs", not "routine follow-up visits".
+  --   type, d2 = job_invalidated, d3 = is_replacement_visit ('true' when a
+  --   JOB_CREATED activity for this job carries metadata.replacesJobCardId).
+  --   The link is not necessarily the immediate parent (a cancellation
+  --   replacement copies the same source) and it also appears on
+  --   PRODUCT_DELIVERY / GENERAL_TASK children, so this is "linked child
+  --   jobs", not "routine follow-up visits".
   SELECT 'D2_follow_up_jobs_opened',
          140,
          j.created_at,
          j.type,
          CASE WHEN j.status = 'INVALIDATED' THEN 'true' ELSE 'false' END,
-         NULL::text
+         CASE
+           WHEN EXISTS (
+             SELECT 1
+               FROM job_card_activity_logs a
+              WHERE a.organization_id = :'org_id'::uuid
+                AND a.job_card_id = j.id
+                AND a.event_type = 'JOB_CREATED'
+                AND a.metadata ? 'replacesJobCardId'
+           ) THEN 'true'
+           ELSE 'false'
+         END
     FROM job_cards j
     CROSS JOIN bounds b
    WHERE j.organization_id = :'org_id'::uuid
@@ -467,7 +551,7 @@ events AS (
   --   (server/src/modules/job-cards/repository.ts:3699 and :3702:
   --   cancelled_at = $5 and follow_up_cycle_end_reason = $17), and as required
   --   by the 062 CHECK (reason NOT NULL implies cancelled_at NOT NULL). d1 =
-  --   reason code.
+  --   reason code, d2 = job_invalidated.
   --   This counts recorded TERMINATION DECISIONS on visits, not the number of
   --   routine cycles: a cycle that ends silently (customer simply goes away,
   --   no new visit opened) leaves no row, and one cycle can span several
@@ -476,7 +560,7 @@ events AS (
          150,
          j.cancelled_at,
          j.follow_up_cycle_end_reason,
-         NULL::text,
+         CASE WHEN j.status = 'INVALIDATED' THEN 'true' ELSE 'false' END,
          NULL::text
     FROM job_cards j
     CROSS JOIN bounds b

@@ -101,7 +101,7 @@ type BaselineRow = {
 
 type DimRow = { metric: string; d1: Cell; d2: Cell; d3: Cell; n: number };
 
-type BucketRow = { bucketStart: Cell; d1: Cell; d2: Cell; n: number };
+type BucketRow = { bucketStart: Cell; d1: Cell; d2: Cell; d3: Cell; n: number };
 
 async function withSchema(run: (pool: Pool, schema: string) => Promise<void>): Promise<void> {
   const admin = new Pool({ connectionString: databaseUrl });
@@ -138,14 +138,15 @@ async function insertRow(
   return result.rows[0]!.id;
 }
 
-async function rowCounts(pool: Pool): Promise<Record<string, number>> {
-  const counts: Record<string, number> = {};
+async function tableFingerprints(pool: Pool): Promise<Record<string, string>> {
+  const fingerprints: Record<string, string> = {};
   for (const table of SNAPSHOT_TABLES) {
-    counts[table] = (
-      await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${table}`)
-    ).rows[0]!.n;
+    const result = await pool.query<{ fp: string }>(
+      `SELECT COALESCE(md5(string_agg(t::text, E'\\n' ORDER BY t::text)), 'empty') AS fp FROM ${table} AS t`,
+    );
+    fingerprints[table] = result.rows[0]!.fp;
   }
-  return counts;
+  return fingerprints;
 }
 
 type PsqlRun = { code: number | null; stdout: string; stderr: string };
@@ -169,6 +170,7 @@ async function runBaselineScript(
     PGPASSWORD: decodeURIComponent(connection.password),
     PGOPTIONS: `-c search_path=${schema},public`,
     PGCONNECT_TIMEOUT: '10',
+    PGTZ: 'UTC',
   };
   const args = ['-X', '--csv', '-v', 'ON_ERROR_STOP=1'];
   for (const [name, value] of Object.entries(variables)) {
@@ -272,6 +274,7 @@ function toBucketRows(rows: readonly BaselineRow[]): BucketRow[] {
     bucketStart: row.bucketStart,
     d1: row.d1,
     d2: row.d2,
+    d3: row.d3,
     n: row.n,
   }));
 }
@@ -354,6 +357,7 @@ async function insertActivity(
   jobCardId: string,
   eventType: string,
   createdAt: string,
+  metadata?: Record<string, unknown>,
 ): Promise<string> {
   return insertRow(pool, 'job_card_activity_logs', {
     organization_id: fixture.organizationId,
@@ -361,6 +365,7 @@ async function insertActivity(
     actor_id: fixture.managerId,
     event_type: eventType,
     created_at: createdAt,
+    ...(metadata === undefined ? {} : { metadata: JSON.stringify(metadata) }),
   });
 }
 
@@ -495,12 +500,59 @@ async function insertTargetFixture(pool: Pool): Promise<{
   const acceptedReleasedJobId = await insertRow(pool, 'job_cards', {
     ...jobCardColumns(fixture, { createdAt: '2026-02-23 08:00:00+03', titleSuffix: '1' }),
   });
+  // Offer-less acceptance (NO_OFFER).
   const acceptedActivityId = await insertActivity(
     pool,
     fixture,
     acceptedReleasedJobId,
     'JOB_ACCEPTED',
     '2026-02-24 10:00:00+03',
+  );
+  // Window start edge: exact start_date 00:00:00+03 (inclusive) with OFFER metadata.
+  await insertActivity(
+    pool,
+    fixture,
+    acceptedReleasedJobId,
+    'JOB_ACCEPTED',
+    '2026-02-23 00:00:00+03',
+    { offerId: randomUUID() },
+  );
+  // 1st of a month 00:30+03 (previous month in UTC) with JOB-012 TIME_PROPOSAL metadata.
+  await insertActivity(
+    pool,
+    fixture,
+    acceptedReleasedJobId,
+    'JOB_ACCEPTED',
+    '2026-03-01 00:30:00+03',
+    {
+      via: 'TIME_PROPOSAL',
+      offerId: randomUUID(),
+      proposalOfferId: randomUUID(),
+      proposerId: staffId,
+    },
+  );
+  // Monday 00:30+03 (Sunday in UTC) with OFFER metadata.
+  await insertActivity(
+    pool,
+    fixture,
+    acceptedReleasedJobId,
+    'JOB_ACCEPTED',
+    '2026-03-02 00:30:00+03',
+    { offerId: randomUUID() },
+  );
+  // Window end edge: end_date 23:59:59+03 (inclusive) with TIME_PROPOSAL metadata.
+  await insertActivity(
+    pool,
+    fixture,
+    acceptedReleasedJobId,
+    'JOB_ACCEPTED',
+    '2026-03-08 23:59:59+03',
+    {
+      via: 'TIME_PROPOSAL',
+      offerId: randomUUID(),
+      proposalOfferId: randomUUID(),
+      proposerId: staffId,
+    },
   );
   await insertClosedOffer(pool, fixture, {
     jobCardId: acceptedReleasedJobId,
@@ -658,7 +710,7 @@ async function insertTargetFixture(pool: Pool): Promise<{
     '2026-03-03 11:00:00+03',
   );
 
-  // 8. Approval withdrawn (M4B).
+  // 8. Approval withdrawn (M4B), plus a paired revision (pair=true across two cards).
   const withdrawnJobId = await insertRow(pool, 'job_cards', {
     ...jobCardColumns(fixture, {
       createdAt: '2026-03-03 09:00:00+03',
@@ -672,6 +724,22 @@ async function insertTargetFixture(pool: Pool): Promise<{
     withdrawnJobId,
     'JOB_APPROVAL_WITHDRAWN',
     '2026-03-04 09:00:00+03',
+  );
+  await insertActivity(
+    pool,
+    fixture,
+    proposalJobId,
+    'JOB_REVISION_REQUESTED',
+    '2026-03-03 12:00:00+03',
+    { pair: true, linkedJobCardId: withdrawnJobId },
+  );
+  await insertActivity(
+    pool,
+    fixture,
+    withdrawnJobId,
+    'JOB_REVISION_REQUESTED',
+    '2026-03-03 12:00:00+03',
+    { pair: true, linkedJobCardId: proposalJobId },
   );
 
   // 9. Cancelled job (M4C and the C0 CANCELLED class).
@@ -694,7 +762,7 @@ async function insertTargetFixture(pool: Pool): Promise<{
     '2026-03-05 10:00:00+03',
   );
 
-  // 10. Linked follow-up child (D2).
+  // 10. Linked follow-up child (D2, non-replacement) + replacement follow-up visit (D2, replacement).
   await insertRow(pool, 'job_cards', {
     ...jobCardColumns(fixture, {
       createdAt: '2026-03-02 12:00:00+03',
@@ -704,9 +772,25 @@ async function insertTargetFixture(pool: Pool): Promise<{
     source_job_card_id: acceptedReleasedJobId,
     follow_up_instructions: 'Fixture follow-up instructions FIXTURE-TEXT-FOLLOW-UP',
   });
+  const replacementVisitJobId = await insertRow(pool, 'job_cards', {
+    ...jobCardColumns(fixture, {
+      createdAt: '2026-03-04 11:00:00+03',
+      engagementKind: 'FOLLOW_UP',
+      titleSuffix: '10R',
+    }),
+    source_job_card_id: acceptedReleasedJobId,
+    follow_up_instructions: 'Fixture replacement follow-up FIXTURE-TEXT-FOLLOW-UP',
+  });
+  await insertActivity(
+    pool,
+    fixture,
+    replacementVisitJobId,
+    'JOB_CREATED',
+    '2026-03-04 11:00:00+03',
+    { replacesJobCardId: cancelledJobId },
+  );
 
-  // 11. Recorded JOB-009 cycle end (D3). Deliberately link-free so D2 and D3
-  // measure independent populations.
+  // 11. Recorded JOB-009 cycle end (D3), plus an INVALIDATED cancelled card with a cycle-end reason (M4C + D3).
   await insertRow(pool, 'job_cards', {
     ...jobCardColumns(fixture, {
       createdAt: '2026-02-26 09:00:00+03',
@@ -719,6 +803,28 @@ async function insertTargetFixture(pool: Pool): Promise<{
     cancel_reason: 'Fixture cycle cancel reason FIXTURE-TEXT-CANCEL-CYCLE',
     follow_up_cycle_end_reason: 'NOT_INTERESTED',
   });
+  const invalidatedCycleEndJobId = await insertRow(pool, 'job_cards', {
+    ...jobCardColumns(fixture, {
+      createdAt: '2026-02-26 09:30:00+03',
+      engagementKind: 'FOLLOW_UP',
+      titleSuffix: '11I',
+    }),
+    status: 'INVALIDATED',
+    invalidated_at: '2026-03-04 10:00:00+03',
+    invalidated_by: adminId,
+    invalidation_reason_code: 'OTHER',
+    cancelled_at: '2026-03-03 15:00:00+03',
+    cancelled_by: managerId,
+    cancel_reason: 'Fixture invalidated cycle cancel reason FIXTURE-TEXT-CANCEL-CYCLE',
+    follow_up_cycle_end_reason: 'WORKS_WITH_COMPETITOR',
+  });
+  await insertActivity(
+    pool,
+    fixture,
+    invalidatedCycleEndJobId,
+    'JOB_CANCELLED',
+    '2026-03-03 15:00:00+03',
+  );
 
   // 12. Before-window boundary: 23:59 local the day before start_date.
   const beforeWindowJobId = await insertRow(pool, 'job_cards', {
@@ -990,8 +1096,10 @@ const EXPECTED_METRIC_ORDER = [
 
 /** Exact expected 'total' rows for the target organization. */
 const EXPECTED_TOTALS: DimRow[] = [
-  { metric: 'M0_assignment_accepted_events', d1: 'false', d2: null, d3: null, n: 1 },
-  { metric: 'M0_assignment_accepted_events', d1: 'true', d2: null, d3: null, n: 1 },
+  { metric: 'M0_assignment_accepted_events', d1: 'false', d2: 'NO_OFFER', d3: null, n: 1 },
+  { metric: 'M0_assignment_accepted_events', d1: 'false', d2: 'OFFER', d3: null, n: 2 },
+  { metric: 'M0_assignment_accepted_events', d1: 'false', d2: 'TIME_PROPOSAL', d3: null, n: 2 },
+  { metric: 'M0_assignment_accepted_events', d1: 'true', d2: 'NO_OFFER', d3: null, n: 1 },
   {
     metric: 'M1_assignment_declined',
     d1: 'ON_LEAVE',
@@ -1002,7 +1110,7 @@ const EXPECTED_TOTALS: DimRow[] = [
   {
     metric: 'M1_assignment_declined',
     d1: 'OUT_OF_TOWN',
-    d2: 'NONE',
+    d2: 'NOT_RECORDED',
     d3: 'true',
     n: 1,
   },
@@ -1051,13 +1159,23 @@ const EXPECTED_TOTALS: DimRow[] = [
     d3: 'false',
     n: 1,
   },
-  { metric: 'M4_revision_requested', d1: 'false', d2: null, d3: null, n: 2 },
-  { metric: 'M4B_approval_withdrawn', d1: 'false', d2: null, d3: null, n: 1 },
-  { metric: 'M4C_job_cancelled', d1: 'GENERAL_TASK', d2: null, d3: null, n: 1 },
+  { metric: 'M4_revision_requested', d1: 'false', d2: 'false', d3: 'SALES_MEETING', n: 2 },
+  { metric: 'M4_revision_requested', d1: 'false', d2: 'true', d3: 'GENERAL_TASK', n: 1 },
+  { metric: 'M4_revision_requested', d1: 'false', d2: 'true', d3: 'SALES_MEETING', n: 1 },
+  { metric: 'M4B_approval_withdrawn', d1: 'false', d2: 'false', d3: 'GENERAL_TASK', n: 1 },
+  { metric: 'M4C_job_cancelled', d1: 'GENERAL_TASK', d2: 'false', d3: null, n: 1 },
+  { metric: 'M4C_job_cancelled', d1: 'SALES_MEETING', d2: 'true', d3: null, n: 1 },
   {
     metric: 'PROXY_revision_on_job_with_current_proposal',
-    d1: null,
-    d2: null,
+    d1: 'false',
+    d2: 'false',
+    d3: null,
+    n: 1,
+  },
+  {
+    metric: 'PROXY_revision_on_job_with_current_proposal',
+    d1: 'false',
+    d2: 'true',
     d3: null,
     n: 1,
   },
@@ -1068,11 +1186,19 @@ const EXPECTED_TOTALS: DimRow[] = [
     d3: 'false',
     n: 1,
   },
-  { metric: 'D2_follow_up_jobs_opened', d1: 'SALES_MEETING', d2: 'false', d3: null, n: 1 },
+  { metric: 'D2_follow_up_jobs_opened', d1: 'SALES_MEETING', d2: 'false', d3: 'false', n: 1 },
+  { metric: 'D2_follow_up_jobs_opened', d1: 'SALES_MEETING', d2: 'false', d3: 'true', n: 1 },
   {
     metric: 'D3_job009_cycle_end_decisions',
     d1: 'NOT_INTERESTED',
-    d2: null,
+    d2: 'false',
+    d3: null,
+    n: 1,
+  },
+  {
+    metric: 'D3_job009_cycle_end_decisions',
+    d1: 'WORKS_WITH_COMPETITOR',
+    d2: 'true',
     d3: null,
     n: 1,
   },
@@ -1089,8 +1215,8 @@ const EXPECTED_TOTALS: DimRow[] = [
   { metric: 'C0_jobs_created', d1: 'GENERAL_TASK', d2: 'CANCELLED', d3: null, n: 1 },
   { metric: 'C0_jobs_created', d1: 'GENERAL_TASK', d2: 'OTHER', d3: null, n: 3 },
   { metric: 'C0_jobs_created', d1: 'SALES_MEETING', d2: 'CANCELLED', d3: null, n: 1 },
-  { metric: 'C0_jobs_created', d1: 'SALES_MEETING', d2: 'INVALIDATED', d3: null, n: 1 },
-  { metric: 'C0_jobs_created', d1: 'SALES_MEETING', d2: 'OTHER', d3: null, n: 5 },
+  { metric: 'C0_jobs_created', d1: 'SALES_MEETING', d2: 'INVALIDATED', d3: null, n: 2 },
+  { metric: 'C0_jobs_created', d1: 'SALES_MEETING', d2: 'OTHER', d3: null, n: 6 },
 ];
 
 describe.skipIf(!databaseUrl)('Faz 1.4 aggregate-only baseline SQL', () => {
@@ -1109,10 +1235,10 @@ describe.skipIf(!databaseUrl)('Faz 1.4 aggregate-only baseline SQL', () => {
       const { fixture } = await insertTargetFixture(pool);
       await insertOtherOrganizationFixture(pool);
 
-      const before = await rowCounts(pool);
-      expect(before.job_cards).toBeGreaterThan(0);
-      expect(before.in_app_notifications).toBeGreaterThan(0);
-      expect(before.web_push_deliveries).toBeGreaterThan(0);
+      const before = await tableFingerprints(pool);
+      expect(before.job_cards).not.toBe('empty');
+      expect(before.in_app_notifications).not.toBe('empty');
+      expect(before.web_push_deliveries).not.toBe('empty');
 
       const run = await runBaselineScript(schema, {
         org_id: fixture.organizationId,
@@ -1176,15 +1302,32 @@ describe.skipIf(!databaseUrl)('Faz 1.4 aggregate-only baseline SQL', () => {
         }
       }
 
-      // --- D. Europe/Istanbul week and month buckets ---
+      // --- D. Europe/Istanbul week and month buckets (tested under PGTZ=UTC) ---
       expect(
         canonical(
           toBucketRows(weeks.filter((row) => row.metric === 'M0_assignment_accepted_events')),
         ),
       ).toEqual(
         canonical([
-          { bucketStart: FIRST_WEEK, d1: 'false', d2: null, n: 1 },
-          { bucketStart: FIRST_WEEK, d1: 'true', d2: null, n: 1 },
+          { bucketStart: FIRST_WEEK, d1: 'false', d2: 'NO_OFFER', d3: null, n: 1 },
+          { bucketStart: FIRST_WEEK, d1: 'false', d2: 'OFFER', d3: null, n: 1 },
+          { bucketStart: FIRST_WEEK, d1: 'false', d2: 'TIME_PROPOSAL', d3: null, n: 1 },
+          { bucketStart: FIRST_WEEK, d1: 'true', d2: 'NO_OFFER', d3: null, n: 1 },
+          { bucketStart: SECOND_WEEK, d1: 'false', d2: 'OFFER', d3: null, n: 1 },
+          { bucketStart: SECOND_WEEK, d1: 'false', d2: 'TIME_PROPOSAL', d3: null, n: 1 },
+        ]),
+      );
+      expect(
+        canonical(
+          toBucketRows(months.filter((row) => row.metric === 'M0_assignment_accepted_events')),
+        ),
+      ).toEqual(
+        canonical([
+          { bucketStart: FIRST_MONTH, d1: 'false', d2: 'NO_OFFER', d3: null, n: 1 },
+          { bucketStart: FIRST_MONTH, d1: 'false', d2: 'OFFER', d3: null, n: 1 },
+          { bucketStart: SECOND_MONTH, d1: 'false', d2: 'OFFER', d3: null, n: 1 },
+          { bucketStart: SECOND_MONTH, d1: 'false', d2: 'TIME_PROPOSAL', d3: null, n: 2 },
+          { bucketStart: SECOND_MONTH, d1: 'true', d2: 'NO_OFFER', d3: null, n: 1 },
         ]),
       );
       expect(
@@ -1193,33 +1336,45 @@ describe.skipIf(!databaseUrl)('Faz 1.4 aggregate-only baseline SQL', () => {
         ),
       ).toEqual(
         canonical([
-          { bucketStart: FIRST_WEEK, d1: 'ON_LEAVE', d2: 'REASSIGN', n: 1 },
-          { bucketStart: FIRST_WEEK, d1: 'OUT_OF_TOWN', d2: 'NONE', n: 1 },
+          { bucketStart: FIRST_WEEK, d1: 'ON_LEAVE', d2: 'REASSIGN', d3: 'false', n: 1 },
+          { bucketStart: FIRST_WEEK, d1: 'OUT_OF_TOWN', d2: 'NOT_RECORDED', d3: 'true', n: 1 },
         ]),
       );
       expect(
         canonical(
           toBucketRows(weeks.filter((row) => row.metric === 'M4_revision_requested')),
         ),
-      ).toEqual(canonical([{ bucketStart: SECOND_WEEK, d1: 'false', d2: null, n: 2 }]));
+      ).toEqual(
+        canonical([
+          { bucketStart: SECOND_WEEK, d1: 'false', d2: 'false', d3: 'SALES_MEETING', n: 2 },
+          { bucketStart: SECOND_WEEK, d1: 'false', d2: 'true', d3: 'GENERAL_TASK', n: 1 },
+          { bucketStart: SECOND_WEEK, d1: 'false', d2: 'true', d3: 'SALES_MEETING', n: 1 },
+        ]),
+      );
       expect(
         canonical(
           toBucketRows(months.filter((row) => row.metric === 'M4_revision_requested')),
         ),
-      ).toEqual(canonical([{ bucketStart: SECOND_MONTH, d1: 'false', d2: null, n: 2 }]));
+      ).toEqual(
+        canonical([
+          { bucketStart: SECOND_MONTH, d1: 'false', d2: 'false', d3: 'SALES_MEETING', n: 2 },
+          { bucketStart: SECOND_MONTH, d1: 'false', d2: 'true', d3: 'GENERAL_TASK', n: 1 },
+          { bucketStart: SECOND_MONTH, d1: 'false', d2: 'true', d3: 'SALES_MEETING', n: 1 },
+        ]),
+      );
       expect(
         canonical(
           toBucketRows(weeks.filter((row) => row.metric === 'C0_jobs_created')),
         ),
       ).toEqual(
         canonical([
-          { bucketStart: FIRST_WEEK, d1: 'GENERAL_TASK', d2: 'OTHER', n: 2 },
-          { bucketStart: FIRST_WEEK, d1: 'SALES_MEETING', d2: 'CANCELLED', n: 1 },
-          { bucketStart: FIRST_WEEK, d1: 'SALES_MEETING', d2: 'INVALIDATED', n: 1 },
-          { bucketStart: FIRST_WEEK, d1: 'SALES_MEETING', d2: 'OTHER', n: 2 },
-          { bucketStart: SECOND_WEEK, d1: 'GENERAL_TASK', d2: 'CANCELLED', n: 1 },
-          { bucketStart: SECOND_WEEK, d1: 'GENERAL_TASK', d2: 'OTHER', n: 1 },
-          { bucketStart: SECOND_WEEK, d1: 'SALES_MEETING', d2: 'OTHER', n: 3 },
+          { bucketStart: FIRST_WEEK, d1: 'GENERAL_TASK', d2: 'OTHER', d3: null, n: 2 },
+          { bucketStart: FIRST_WEEK, d1: 'SALES_MEETING', d2: 'CANCELLED', d3: null, n: 1 },
+          { bucketStart: FIRST_WEEK, d1: 'SALES_MEETING', d2: 'INVALIDATED', d3: null, n: 2 },
+          { bucketStart: FIRST_WEEK, d1: 'SALES_MEETING', d2: 'OTHER', d3: null, n: 2 },
+          { bucketStart: SECOND_WEEK, d1: 'GENERAL_TASK', d2: 'CANCELLED', d3: null, n: 1 },
+          { bucketStart: SECOND_WEEK, d1: 'GENERAL_TASK', d2: 'OTHER', d3: null, n: 1 },
+          { bucketStart: SECOND_WEEK, d1: 'SALES_MEETING', d2: 'OTHER', d3: null, n: 4 },
         ]),
       );
       expect(
@@ -1228,13 +1383,13 @@ describe.skipIf(!databaseUrl)('Faz 1.4 aggregate-only baseline SQL', () => {
         ),
       ).toEqual(
         canonical([
-          { bucketStart: FIRST_MONTH, d1: 'GENERAL_TASK', d2: 'OTHER', n: 2 },
-          { bucketStart: FIRST_MONTH, d1: 'SALES_MEETING', d2: 'CANCELLED', n: 1 },
-          { bucketStart: FIRST_MONTH, d1: 'SALES_MEETING', d2: 'INVALIDATED', n: 1 },
-          { bucketStart: FIRST_MONTH, d1: 'SALES_MEETING', d2: 'OTHER', n: 2 },
-          { bucketStart: SECOND_MONTH, d1: 'GENERAL_TASK', d2: 'CANCELLED', n: 1 },
-          { bucketStart: SECOND_MONTH, d1: 'GENERAL_TASK', d2: 'OTHER', n: 1 },
-          { bucketStart: SECOND_MONTH, d1: 'SALES_MEETING', d2: 'OTHER', n: 3 },
+          { bucketStart: FIRST_MONTH, d1: 'GENERAL_TASK', d2: 'OTHER', d3: null, n: 2 },
+          { bucketStart: FIRST_MONTH, d1: 'SALES_MEETING', d2: 'CANCELLED', d3: null, n: 1 },
+          { bucketStart: FIRST_MONTH, d1: 'SALES_MEETING', d2: 'INVALIDATED', d3: null, n: 2 },
+          { bucketStart: FIRST_MONTH, d1: 'SALES_MEETING', d2: 'OTHER', d3: null, n: 2 },
+          { bucketStart: SECOND_MONTH, d1: 'GENERAL_TASK', d2: 'CANCELLED', d3: null, n: 1 },
+          { bucketStart: SECOND_MONTH, d1: 'GENERAL_TASK', d2: 'OTHER', d3: null, n: 1 },
+          { bucketStart: SECOND_MONTH, d1: 'SALES_MEETING', d2: 'OTHER', d3: null, n: 4 },
         ]),
       );
 
@@ -1257,29 +1412,98 @@ describe.skipIf(!databaseUrl)('Faz 1.4 aggregate-only baseline SQL', () => {
         expect(run.stdout, marker).not.toContain(marker);
       }
 
-      // --- G. the read-only run left every row in place ---
-      expect(await rowCounts(pool)).toEqual(before);
+      // --- G. the read-only run left every row content identical ---
+      expect(await tableFingerprints(pool)).toEqual(before);
     });
   });
 
-  it('fails when a required psql variable is missing', async () => {
+  it('fails with empty stdout on missing variables and invalid inputs', async () => {
     await withSchema(async (pool, schema) => {
       await runMigrations({
         migrationsDirectory,
         store: new PostgresMigrationStore(pool),
       });
+      const fixture = await insertOrganization(pool, 'Faz 1.4 guard test organization');
+      const istanbulToday = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Europe/Istanbul',
+      }).format(new Date());
 
-      const run = await runBaselineScript(schema, {
-        start_date: WINDOW_START_DATE,
-        end_date: WINDOW_END_DATE,
-      });
-      expect(run.code).not.toBe(0);
-      expect(run.stderr).toContain('FAZ14_BASELINE_MISSING_VARIABLE');
-      expect(run.stdout).not.toContain('granularity');
+      const cases: Array<{
+        label: string;
+        vars: Record<string, string | undefined>;
+        expectedError: string;
+      }> = [
+        {
+          label: 'missing org_id',
+          vars: { start_date: WINDOW_START_DATE, end_date: WINDOW_END_DATE },
+          expectedError: 'FAZ14_BASELINE_MISSING_VARIABLE',
+        },
+        {
+          label: 'missing start_date',
+          vars: { org_id: fixture.organizationId, end_date: WINDOW_END_DATE },
+          expectedError: 'FAZ14_BASELINE_MISSING_VARIABLE',
+        },
+        {
+          label: 'missing end_date',
+          vars: { org_id: fixture.organizationId, start_date: WINDOW_START_DATE },
+          expectedError: 'FAZ14_BASELINE_MISSING_VARIABLE',
+        },
+        {
+          label: 'malformed uuid',
+          vars: { org_id: 'not-a-uuid', start_date: WINDOW_START_DATE, end_date: WINDOW_END_DATE },
+          expectedError: 'FAZ14_BASELINE_INVALID_INPUT',
+        },
+        {
+          label: 'epoch start_date',
+          vars: { org_id: fixture.organizationId, start_date: 'epoch', end_date: WINDOW_END_DATE },
+          expectedError: 'FAZ14_BASELINE_INVALID_INPUT',
+        },
+        {
+          label: 'infinity end_date',
+          vars: { org_id: fixture.organizationId, start_date: WINDOW_START_DATE, end_date: 'infinity' },
+          expectedError: 'FAZ14_BASELINE_INVALID_INPUT',
+        },
+        {
+          label: 'start_date > end_date',
+          vars: {
+            org_id: fixture.organizationId,
+            start_date: WINDOW_END_DATE,
+            end_date: WINDOW_START_DATE,
+          },
+          expectedError: 'FAZ14_BASELINE_INVALID_INPUT',
+        },
+        {
+          label: 'end_date not before today (Istanbul)',
+          vars: {
+            org_id: fixture.organizationId,
+            start_date: WINDOW_START_DATE,
+            end_date: istanbulToday,
+          },
+          expectedError: 'FAZ14_BASELINE_INVALID_INPUT',
+        },
+        {
+          label: 'unknown org',
+          vars: {
+            org_id: randomUUID(),
+            start_date: WINDOW_START_DATE,
+            end_date: WINDOW_END_DATE,
+          },
+          expectedError: 'FAZ14_BASELINE_INVALID_INPUT',
+        },
+      ];
+
+      for (const testCase of cases) {
+        const run = await runBaselineScript(schema, testCase.vars);
+        expect(run.code, testCase.label).not.toBe(0);
+        expect(run.stderr, testCase.label).toContain(testCase.expectedError);
+        expect(run.stdout, testCase.label).toBe('');
+      }
     });
   });
+});
 
-  it('is a read-only script with no DML or DDL statement', async () => {
+describe('Faz 1.4 baseline SQL static safety', () => {
+  it('is a read-only script with no DML, DDL, or file/shell escape', async () => {
     const script = await readFile(scriptPath, 'utf8');
     expect(script).toContain('READ ONLY');
     expect(script).toContain('ROLLBACK;');
@@ -1287,12 +1511,17 @@ describe.skipIf(!databaseUrl)('Faz 1.4 aggregate-only baseline SQL', () => {
     expect(script).toContain('lock_timeout');
     expect(script).toContain("AT TIME ZONE 'Europe/Istanbul'");
 
-    // Strip line comments, then prove no data-changing statement is present.
+    // Strip line comments, then prove no data-changing statement or psql file/shell escape is present.
     const statements = script
       .split(/\r?\n/)
       .map((line) => line.replace(/--.*$/, ''))
       .join('\n');
-    expect(statements).not.toMatch(/\b(INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|TRUNCATE|GRANT)\b/i);
+    expect(statements).not.toMatch(/\b(INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|TRUNCATE|GRANT|COPY)\b/i);
     expect(statements).not.toMatch(/\bCOMMIT\b/i);
+    expect(statements).not.toMatch(/\\copy\b/i);
+    expect(statements).not.toMatch(/\\o\b/);
+    expect(statements).not.toMatch(/\\w\b/);
+    expect(statements).not.toMatch(/\\g\s+\S/);
+    expect(statements).not.toMatch(/\\!/);
   });
 });
