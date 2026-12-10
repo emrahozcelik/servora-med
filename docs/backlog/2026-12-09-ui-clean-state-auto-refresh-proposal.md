@@ -226,3 +226,19 @@ deleted. Evidence: the two-session probe in
 [`docs/evidence/ui-010-auto-refresh/`](../evidence/ui-010-auto-refresh/README.md)
 re-run on the implementation, UI-003 viewports for the changed drawer and page
 states, and an independent visual review.
+
+## 9. Legacy record editor access and follow-up
+
+Slice 1 checks read access on realtime invalidation while the separate record
+editor in JobDetail is open. A canonical 403 or 404 clears the editor and
+applies the terminal access state without a manual reload. When access remains
+valid, the draft and its record snapshot stay in place. The queued record
+update applies when the editor closes or the user requests a reload.
+
+Full three-way reconciliation for these legacy forms is a separate UI-010
+follow-up slice. Include the current `saveJobPatch` behavior that closes the
+editor after refreshing on `VERSION_CONFLICT`. Reconcile the reviewed snapshot,
+the latest canonical record and the local draft. Untouched fields should
+follow the latest record, edited values should survive, and fields changed by
+both sides should require review before the user confirms a new save. Keep
+automatic resend disabled. The follow-up needs its own implementation approval.

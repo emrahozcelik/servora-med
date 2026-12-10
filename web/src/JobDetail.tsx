@@ -1923,6 +1923,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const feedbackRef = useRef<HTMLDivElement>(null);
   const [feedbackFocusRequest, setFeedbackFocusRequest] = useState(0);
   const [editing, setEditing] = useState(false);
+  const recordEditing = useRef(false);
+  useLayoutEffect(() => { recordEditing.current = editing; }, [editing]);
   const [scheduleEditorOpen, setScheduleEditorOpen] = useState(false);
   const recordEditorOpen = editing || scheduleEditorOpen;
   /**
@@ -2032,6 +2034,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const reloadTokenCounter = useRef(0);
   const realtimeInvalidationGeneration = useRef(0);
   const reconciledRealtimeGeneration = useRef(0);
+  const checkedAccessGeneration = useRef(0);
   /** Counts fully reconciled canonical reads, so a caller can tell success. */
   const reconciledReadCount = useRef(0);
   /**
@@ -2164,6 +2167,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   useEffect(() => {
     realtimeInvalidationGeneration.current = 0;
     reconciledRealtimeGeneration.current = 0;
+    checkedAccessGeneration.current = 0;
     realtimeDrainRequested.current = false;
     realtimeReloadRequested.current = false;
     realtimeReloadOwner.current = null;
@@ -2529,32 +2533,26 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     }
   }
 
-  async function reconcileRealtimeTruth() {
-    if (editing) {
-      // The separate record editor still defers adoption. The inline schedule
-      // form has its own draft and must receive canonical access changes.
-      markRealtimeStale('deferred');
-      return;
-    }
-    if (pending || mutationOwner.current?.sessionToken === sessionLifetime.current.token) {
-      return;
-    }
-    await requestRealtimeDrain();
+  function shouldDeferRecordHydration(mode: 'background' | 'explicit') {
+    return mode === 'background' && recordEditing.current;
   }
-  /**
-   * UI-010 P-3: once the page is clean again (record editor closed, no pending
-   * or uncertain command, no committed-stale state, no mutation owned by this
-   * session) while the change is only deferred, run the existing serialized
-   * drain once. Success clears the notice; a failure becomes `failed`. The
-   * existing sessionLifetime/mutationEpoch/mutationOwner guards are reused.
-   */
+
+  async function reconcileRealtimeTruth() {
+    if (editing) markRealtimeStale('deferred');
+    if (pending || mutationOwner.current?.sessionToken === sessionLifetime.current.token) return;
+    await requestRealtimeDrain('background');
+  }
+
+  // Resume a queued check when the write finishes, or apply deferred record
+  // changes when the editor closes. An open legacy editor only checks access.
   useEffect(() => {
     if (realtimeStaleReason !== 'deferred') return;
-    if (editing || pending || uncertain || meetingAttempt || committedStale !== null) return;
+    if (pending || uncertain || meetingAttempt || committedStale !== null) return;
     if (mutationOwner.current?.sessionToken === sessionLifetime.current.token) return;
-    void requestRealtimeDrain();
+    void requestRealtimeDrain('background');
   }, [realtimeStaleReason, editing, pending, uncertain, meetingAttempt, committedStale]);
-  async function runRealtimeDrainChain(sessionToken: number): Promise<boolean> {
+
+  async function runRealtimeDrainChain(sessionToken: number, mode: 'background' | 'explicit'): Promise<boolean> {
     const operationJobId = jobId;
     // UI-010 P-4: the record the screen showed when this drain started decides
     // whether a committed read is a newer version worth announcing.
@@ -2565,7 +2563,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         const generationAtStart = realtimeInvalidationGeneration.current;
         const epochAtStart = mutationEpoch.current;
         roundEpochAtStart = epochAtStart;
-        const detail = await loadJobDetail(operationJobId);
+        let detail: LoadedJobDetail | null = null;
+        if (shouldDeferRecordHydration(mode)) {
+          await getJobCard(operationJobId);
+        } else {
+          detail = await loadJobDetail(operationJobId);
+        }
         if (!isOperationCurrent(sessionToken, operationJobId)) return true;
         if (mutationEpoch.current !== epochAtStart) {
           realtimeDrainRequested.current = true;
@@ -2574,6 +2577,15 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         // An invalidation arriving during this read needs a newer response.
         // Do not hydrate an open draft from an intermediate generation.
         if (realtimeInvalidationGeneration.current !== generationAtStart) continue;
+
+        // Access is current, but the editor owns its existing snapshot.
+        // Recheck the live flag because it can open or close during the GET.
+        if (shouldDeferRecordHydration(mode)) {
+          checkedAccessGeneration.current = generationAtStart;
+          markRealtimeStale('deferred');
+          return true;
+        }
+        if (detail === null) continue;
 
         // An earlier version or evaluation cannot settle a canonical refresh.
         const currentVersion = latestCanonicalDetail.current?.job.version;
@@ -2612,6 +2624,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         if (state.kind === 'ready' && error instanceof ApiError
           && (error.status === 403 || error.status === 404)) {
           accessLostRef.current = true;
+          setEditing(false);
           retainMeetingAttempt(null);
           // Terminal: an older read still in flight must not reopen the record.
           mutationEpoch.current += 1;
@@ -2634,7 +2647,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       return false;
     }
   }
-  async function requestRealtimeDrain(): Promise<boolean> {
+  async function requestRealtimeDrain(mode: 'background' | 'explicit' = 'explicit'): Promise<boolean> {
+    function needsRead() {
+      return hasPendingRealtimeInvalidation()
+        && (!shouldDeferRecordHydration(mode)
+          || checkedAccessGeneration.current < realtimeInvalidationGeneration.current);
+    }
     const operationJobId = jobId;
     const sessionToken = sessionLifetime.current.token;
     for (;;) {
@@ -2646,15 +2664,17 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         realtimeDrainRequested.current = false;
         if (!isOperationCurrent(sessionToken, operationJobId)) return false;
         if (!settled) return true;
-        realtimeReloadRequested.current = false;
-        if (!hasPendingRealtimeInvalidation()) return true;
+        if (!shouldDeferRecordHydration(mode)) realtimeReloadRequested.current = false;
+        if (!needsRead()) return true;
         continue;
       }
-      if (!realtimeReloadRequested.current && !hasPendingRealtimeInvalidation()) return true;
+      if (!needsRead() && (!realtimeReloadRequested.current || shouldDeferRecordHydration(mode))) {
+        return true;
+      }
       realtimeReloadRequested.current = false;
       realtimeDrainRequested.current = false;
       const drainToken = ++drainTokenCounter.current;
-      const chain = runRealtimeDrainChain(sessionToken);
+      const chain = runRealtimeDrainChain(sessionToken, mode);
       realtimeDrain.current = { sessionToken, drainToken, promise: chain };
       let settled = true;
       try {

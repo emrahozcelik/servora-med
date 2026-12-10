@@ -306,6 +306,40 @@ describe('UI-010 JobDetail clean-state auto-refresh', () => {
     return fetch;
   }
 
+  it.each([403, 404])('terminates an open Staff record editor on realtime GET %s without manual reload', async (status) => {
+    const source = new FakeRealtimeEventSource();
+    const meeting = inProgressMeeting();
+    const read = mockDetailFetch(meeting, { meeting: meetingDetails });
+    let revoked = false;
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (revoked && (init?.method ?? 'GET') === 'GET' && detailUrlMatches(String(input), meeting.id)) {
+        return Response.json({ error: 'İş kaydına erişilemiyor.', code: 'JOB_CARD_NOT_FOUND' }, { status });
+      }
+      return read(input);
+    });
+    await renderRealtimeScreen(meeting, source, fetch);
+    await act(async () => { buttonByName(host, 'Görüşmeyi düzenle')!.click(); });
+    await act(async () => {
+      const title = host.querySelector<HTMLInputElement>('#meeting-edit-title')!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(title, 'Yerel görüşme taslağı');
+      title.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(host.querySelector<HTMLInputElement>('#meeting-edit-title')?.value).toBe('Yerel görüşme taslağı');
+
+    revoked = true;
+    await act(async () => {
+      source.emitJobUpdate('1');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(fetch.mock.calls.filter(([input]) => detailUrlMatches(String(input), meeting.id))).toHaveLength(2);
+    expect(host.textContent).toContain('İş kaydına erişilemiyor.');
+    expect(host.querySelector('#meeting-edit-title')).toBeNull();
+    expect(host.querySelector('[data-job-detail="true"]')).toBeNull();
+    expect(buttonByName(host, 'Tekrar dene')).toBeNull();
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(0);
+  });
+
   it('G-a: drains deferred realtime update automatically when editor is cancelled and shows refreshed status', async () => {
     const source = new FakeRealtimeEventSource();
     const meeting = inProgressMeeting();
@@ -335,13 +369,23 @@ describe('UI-010 JobDetail clean-state auto-refresh', () => {
       await Promise.resolve();
     });
     const requestsBeforeEvent = jobRequests().length;
+    const resultReads = () => fetch.mock.calls.filter(([input]) => String(input).includes('/meeting-details'));
+    const resultReadsBeforeEvent = resultReads().length;
+    await act(async () => {
+      const title = host.querySelector<HTMLInputElement>('#meeting-edit-title')!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(title, 'Açık görüşme taslağı');
+      title.dispatchEvent(new Event('input', { bubbles: true }));
+    });
 
     await act(async () => {
       source.emitJobUpdate('1');
       await Promise.resolve();
     });
     expect(host.textContent).toContain('Bu iş başka bir oturumda güncellendi. Açık düzenlemeniz korunuyor.');
-    expect(jobRequests()).toHaveLength(requestsBeforeEvent);
+    expect(jobRequests()).toHaveLength(requestsBeforeEvent + 1);
+    expect(resultReads()).toHaveLength(resultReadsBeforeEvent);
+    expect(host.textContent).not.toContain(updatedMeeting.title);
+    expect(host.querySelector<HTMLInputElement>('#meeting-edit-title')?.value).toBe('Açık görüşme taslağı');
 
     await act(async () => {
       buttonByName(host, 'Vazgeç')?.click();
@@ -349,13 +393,61 @@ describe('UI-010 JobDetail clean-state auto-refresh', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    expect(jobRequests()).toHaveLength(requestsBeforeEvent + 1);
+    expect(jobRequests()).toHaveLength(requestsBeforeEvent + 2);
+    expect(resultReads()).toHaveLength(resultReadsBeforeEvent + 1);
+    expect(host.textContent).toContain(updatedMeeting.title);
     expect(host.textContent).not.toContain('Bu iş başka bir oturumda güncellendi.');
     expect(
       Array.from(host.querySelectorAll('[role="status"]')).some((el) =>
         el.textContent?.includes('Güncel bilgiler yüklendi.'),
       ),
     ).toBe(true);
+  });
+
+
+  it('does not hydrate a record editor that opens during a background read', async () => {
+    const source = new FakeRealtimeEventSource();
+    const meeting = inProgressMeeting();
+    const updated = { ...meeting, version: meeting.version + 1, title: 'İkinci oturumun görüşmesi' };
+    const read = mockDetailFetch(meeting, { meeting: meetingDetails });
+    let hasNewRecord = false;
+    let detailReads = 0;
+    let release: (response: Response) => void = () => {};
+    const waiting = new Promise<Response>((resolve) => { release = resolve; });
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (detailUrlMatches(url, meeting.id)) {
+        detailReads += 1;
+        if (detailReads === 2) return waiting;
+        return Response.json(hasNewRecord ? updated : meeting);
+      }
+      if (url.includes('/meeting-details') && hasNewRecord) {
+        return Response.json({ ...meetingDetails, jobCardVersion: updated.version });
+      }
+      return read(input);
+    });
+    await renderRealtimeScreen(meeting, source, fetch);
+    await act(async () => source.emitJobUpdate('1'));
+    expect(detailReads).toBe(2);
+
+    await act(async () => { buttonByName(host, 'Görüşmeyi düzenle')!.click(); });
+    await act(async () => {
+      const title = host.querySelector<HTMLInputElement>('#meeting-edit-title')!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(title, 'Korunan taslak');
+      title.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      hasNewRecord = true;
+      release(Response.json(updated));
+    });
+    expect(detailReads).toBe(2);
+    expect(host.textContent).not.toContain(updated.title);
+    expect(host.querySelector<HTMLInputElement>('#meeting-edit-title')?.value).toBe('Korunan taslak');
+    expect(host.querySelector('[data-job-detail-realtime-stale="deferred"]')).not.toBeNull();
+
+    await act(async () => { buttonByName(host, 'Vazgeç')!.click(); });
+    expect(detailReads).toBe(3);
+    expect(host.textContent).toContain(updated.title);
   });
 
   it('G-b: shows failed-update notice with Tekrar dene (without kept-draft claim) when detail GET fails, and clears on retry', async () => {

@@ -856,7 +856,7 @@ describe('Staff JobCard detail', () => {
 
     expect(host.textContent).toContain('Bu iş başka bir oturumda güncellendi. Açık düzenlemeniz korunuyor.');
     expect(host.textContent).toContain('En güncel bilgileri yükle');
-    expect(fetch.mock.calls.filter(([input]) => detailUrlMatches(String(input), 'job-1'))).toHaveLength(jobRequestsBeforeEvent);
+    expect(fetch.mock.calls.filter(([input]) => detailUrlMatches(String(input), 'job-1'))).toHaveLength(jobRequestsBeforeEvent + 1);
 
     await act(async () => {
       buttonByName(host, 'En güncel bilgileri yükle')?.click();
@@ -865,7 +865,7 @@ describe('Staff JobCard detail', () => {
     });
 
     expect(fetch.mock.calls.filter(([input]) => detailUrlMatches(String(input), 'job-1')))
-      .toHaveLength(jobRequestsBeforeEvent + 1);
+      .toHaveLength(jobRequestsBeforeEvent + 2);
     expect(host.textContent).not.toContain('Bu iş başka bir oturumda güncellendi.');
   });
 
@@ -2230,14 +2230,14 @@ describe('Staff JobCard detail', () => {
     const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = withoutSaleCapability(String(input));
       if (url.includes('/meeting-details')) {
-        return Response.json({ ...meetingDetails, jobCardVersion: jobCardRequests >= 3 ? newer.version : meeting.version });
+        return Response.json({ ...meetingDetails, jobCardVersion: jobCardRequests >= 4 ? newer.version : meeting.version });
       }
       if (url.includes('/notes?')) return Response.json(emptyPage);
       if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
       if (detailUrlMatches(url, 'job-1')) {
         jobCardRequests += 1;
-        if (jobCardRequests === 1) return Response.json(meeting);
-        if (jobCardRequests === 2) return reloadGetGate;
+        if (jobCardRequests <= 2) return Response.json(meeting);
+        if (jobCardRequests === 3) return reloadGetGate;
         return Response.json(newer);
       }
       throw new Error(`Unexpected request: ${url}`);
@@ -2255,13 +2255,13 @@ describe('Staff JobCard detail', () => {
     });
     expect(host.textContent).toContain('Bu iş başka bir oturumda güncellendi');
     expect(host.textContent).toContain('En güncel bilgileri yükle');
-    expect(jobRequests()).toHaveLength(1);
+    expect(jobRequests()).toHaveLength(2);
 
     await act(async () => {
       buttonByName(host, 'En güncel bilgileri yükle')?.click();
       await Promise.resolve();
     });
-    expect(jobRequests()).toHaveLength(2);
+    expect(jobRequests()).toHaveLength(3);
 
     await act(async () => {
       source.emitJobUpdate('2');
@@ -2275,7 +2275,7 @@ describe('Staff JobCard detail', () => {
 
     expect(host.textContent).toContain('Yeniden yükleme sonrası güncel görüşme');
     expect(host.textContent).not.toContain('Bu iş başka bir oturumda güncellendi');
-    expect(jobRequests()).toHaveLength(3);
+    expect(jobRequests()).toHaveLength(4);
   });
 
   it('waits for the active drain follow-up before completing the mutation success path', async () => {
@@ -5283,7 +5283,7 @@ describe('Staff JobCard detail', () => {
     });
   });
 
-  it('coalesces a double-click on explicit reload into one canonical GET', async () => {
+  it('coalesces a double-click during the access check into one canonical reload', async () => {
     const source = new FakeRealtimeEventSource();
     const meeting = inProgressMeeting();
     const newer: JobCard = {
@@ -5340,6 +5340,7 @@ describe('Staff JobCard detail', () => {
       await Promise.resolve();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
+    expect(jobCardRequests).toBe(3);
     expect(host.textContent).toContain('Yeniden yükleme sonrası güncel görüşme');
     expect(host.textContent).not.toContain('Bu iş başka bir oturumda güncellendi');
   });
@@ -5364,8 +5365,8 @@ describe('Staff JobCard detail', () => {
       if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
       if (detailUrlMatches(url, 'job-1')) {
         jobCardRequests += 1;
-        if (jobCardRequests === 1) return Response.json(meeting);
-        if (jobCardRequests === 2) return reloadGetGate;
+        if (jobCardRequests <= 2) return Response.json(meeting);
+        if (jobCardRequests === 3) return reloadGetGate;
         return Response.json(newer);
       }
       throw new Error(`Unexpected request: ${url}`);
@@ -5394,13 +5395,14 @@ describe('Staff JobCard detail', () => {
       reload.click();
       await Promise.resolve();
     });
-    expect(jobCardRequests).toBe(2);
+    expect(jobCardRequests).toBe(3);
 
     await act(async () => {
       resolveReloadGet(Response.json(newer));
       await Promise.resolve();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
+    expect(jobCardRequests).toBe(3);
     expect(host.textContent).toContain('Paylaşılan yeniden yükleme sonrası güncel görüşme');
     expect(host.textContent).not.toContain('Bu iş başka bir oturumda güncellendi');
   });
@@ -5419,14 +5421,14 @@ describe('Staff JobCard detail', () => {
     const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = withoutSaleCapability(String(input));
       if (url.includes('/meeting-details')) {
-        return Response.json({ ...meetingDetails, jobCardVersion: jobCardRequests >= 3 ? newer.version : meeting.version });
+        return Response.json({ ...meetingDetails, jobCardVersion: jobCardRequests >= 4 ? newer.version : meeting.version });
       }
       if (url.includes('/notes?')) return Response.json(emptyPage);
       if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
       if (detailUrlMatches(url, 'job-1')) {
         jobCardRequests += 1;
-        if (jobCardRequests === 1) return Response.json(meeting);
-        if (jobCardRequests === 2) return reloadGetGate;
+        if (jobCardRequests <= 2) return Response.json(meeting);
+        if (jobCardRequests === 3) return reloadGetGate;
         return Response.json(newer);
       }
       throw new Error(`Unexpected request: ${url}`);
@@ -5454,7 +5456,7 @@ describe('Staff JobCard detail', () => {
       reload?.click();
       await Promise.resolve();
     });
-    expect(jobCardRequests).toBe(2);
+    expect(jobCardRequests).toBe(3);
 
     await act(async () => {
       source.emitJobUpdate('2');
@@ -5468,7 +5470,7 @@ describe('Staff JobCard detail', () => {
 
     expect(host.textContent).toContain('Etkinlik sonrası güncel görüşme');
     expect(host.textContent).not.toContain('Bu iş başka bir oturumda güncellendi');
-    expect(jobCardRequests).toBe(3);
+    expect(jobCardRequests).toBe(4);
   });
 
   it('keeps the unresolved banner after a reload failure and allows a later retry', async () => {
@@ -5483,14 +5485,14 @@ describe('Staff JobCard detail', () => {
     const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = withoutSaleCapability(String(input));
       if (url.includes('/meeting-details')) {
-        return Response.json({ ...meetingDetails, jobCardVersion: jobCardRequests >= 3 ? newer.version : meeting.version });
+        return Response.json({ ...meetingDetails, jobCardVersion: jobCardRequests >= 4 ? newer.version : meeting.version });
       }
       if (url.includes('/notes?')) return Response.json(emptyPage);
       if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
       if (detailUrlMatches(url, 'job-1')) {
         jobCardRequests += 1;
-        if (jobCardRequests === 1) return Response.json(meeting);
-        if (jobCardRequests === 2) throw new TypeError('network');
+        if (jobCardRequests <= 2) return Response.json(meeting);
+        if (jobCardRequests === 3) throw new TypeError('network');
         return Response.json(newer);
       }
       throw new Error(`Unexpected request: ${url}`);
@@ -5524,14 +5526,14 @@ describe('Staff JobCard detail', () => {
     // drain runs because the page is not clean.
     expect(host.textContent).toContain('Güncel bilgiler yüklenemedi.');
     expect(host.textContent).toContain('Açık düzenlemeniz korunuyor.');
-    expect(jobCardRequests).toBe(2);
+    expect(jobCardRequests).toBe(3);
 
     await act(async () => {
       buttonByName(host, 'Tekrar dene')?.click();
       await Promise.resolve();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(jobCardRequests).toBe(3);
+    expect(jobCardRequests).toBe(4);
     expect(host.textContent).toContain('Yeniden deneme sonrası güncel görüşme');
     expect(host.textContent).not.toContain('Bu iş başka bir oturumda güncellendi');
     expect(host.textContent).not.toContain('Güncel bilgiler yüklenemedi.');
