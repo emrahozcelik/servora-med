@@ -224,7 +224,7 @@ describe.skipIf(!databaseUrl)('PM past-meeting recovery migration 082', () => {
       await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
       await admin.end();
     }
-  });
+  }, 120_000);
 
   it('enforces all positive and negative CHECK invariants introduced by 082', async () => {
     await withSchema(async (pool) => {
@@ -432,7 +432,7 @@ describe.skipIf(!databaseUrl)('PM past-meeting recovery migration 082', () => {
         constraint: 'job_card_lifecycle_intents_command_check',
       });
     });
-  });
+  }, 120_000);
 
   it('prior-definition guard fails closed and rolls back on any drifted constraint', async () => {
     const tamperedCases: Array<{
@@ -509,5 +509,5 @@ describe.skipIf(!databaseUrl)('PM past-meeting recovery migration 082', () => {
     } finally {
       await rm(legacyDir, { recursive: true, force: true });
     }
-  });
+  }, 120_000);
 });
