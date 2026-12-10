@@ -1598,29 +1598,40 @@ Response `201`:
 
 - MANAGER/ADMIN only: STAFF gets `403 FORBIDDEN` before any lookup; cross-org and unknown
   jobs or requests return `404`.
-- `resolution` is `CORRECTED`, `RESCHEDULED`, `LINKED_JOB_CREATED`, `REJECTED` or
-  `ACKNOWLEDGED_ONLY` (RESCUE-003/B). Both `REJECTED` and `ACKNOWLEDGED_ONLY` require
-  `note` (trimmed, 1–2000 code points) and forbid `linkedJobCardId`; `LINKED_JOB_CREATED`
-  requires a `linkedJobCardId` that belongs to the same organization and is not this job
-  (and forbids `linkedJobCardId` on every other resolution). Violations return
-  `400 VALIDATION_ERROR`.
+- `resolution` is `CORRECTED`, `RESCHEDULED`, `LINKED_JOB_CREATED`, `REJECTED`,
+  `ACKNOWLEDGED_ONLY` (RESCUE-003/B), or `MEETING_HELD` (when `PAST_MEETING_RECOVERY_ENABLED`
+  is on; when off, `MEETING_HELD` returns `400 VALIDATION_ERROR` on `resolution`). Both
+  `REJECTED` and `ACKNOWLEDGED_ONLY` require `note` (trimmed, 1–2000 code points) and forbid
+  `linkedJobCardId`; `LINKED_JOB_CREATED` requires a `linkedJobCardId` that belongs to the
+  same organization and is not this job (and forbids `linkedJobCardId` on every other
+  resolution). `reportedMeetingAt` (ISO instant) is required for `MEETING_HELD` and forbidden
+  for every other resolution; `note` is optional on `MEETING_HELD`. `MEETING_HELD` is valid
+  only for an `OPEN` current-cycle related request (`job_status_at_request = 'ACCEPTED'`,
+  `requested_by = current assigned_to`, `requested_at >= current accepted_at`) on a
+  `SALES_MEETING` in `ACCEPTED`, with `accepted_at <= reportedMeetingAt <= requestTime` (bounds
+  violations return `400 VALIDATION_ERROR` on `reportedMeetingAt`, inapplicable card/cycle
+  returns `400 VALIDATION_ERROR` on `resolution` and leaves the request `OPEN`). Violations
+  return `400 VALIDATION_ERROR`.
 - An already closed request returns `409 CHANGE_REQUEST_NOT_OPEN`.
 - It records the decision only; correcting, rescheduling, creating the linked job and
-  cancelling stay the existing commands. `ACKNOWLEDGED_ONLY` leaves the JobCard,
-  assignee, planned interval, deadline, assignment offer, and overdue incidents and
-  their attribution unchanged, clears `open.changeRequestOpenSince`, and allows eligible
-  undelivered OVR-4/OVR-6 alerts to resume under their original due times and quiet
-  hours while preserving already-delivered suppression. The `JOB_CHANGE_REQUEST_RESOLVED`
-  activity (projected as `details: { kind: 'CHANGE_REQUEST_RESOLVED', resolution }`, or
-  `{ kind: 'NONE' }` when metadata is missing/invalid), its realtime `job.updated` event
-  and a `job.change_request_resolved` notification to the requester (while still active)
-  commit in the same transaction.
+  cancelling stay the existing commands. `ACKNOWLEDGED_ONLY` and `MEETING_HELD` leave the
+  JobCard, assignee, planned interval, deadline, assignment offer, and overdue incidents and
+  their attribution unchanged; `ACKNOWLEDGED_ONLY` clears `open.changeRequestOpenSince`, and
+  allows eligible undelivered OVR-4/OVR-6 alerts to resume under their original due times and
+  quiet hours while preserving already-delivered suppression. `MEETING_HELD` persists
+  `reported_meeting_at` on the closed request and keeps `RECORD_PAST_MEETING` eligible for the
+  assigned `STAFF` member (intervention history maps `MEETING_HELD` → `REQUEST_MEETING_HELD`
+  as a management decision unit). The `JOB_CHANGE_REQUEST_RESOLVED` activity (projected as
+  `details: { kind: 'CHANGE_REQUEST_RESOLVED', resolution }`, or `{ kind: 'NONE' }` when
+  metadata is missing/invalid), its realtime `job.updated` event and a
+  `job.change_request_resolved` notification to the requester (while still active) commit in
+  the same transaction.
 
 Response `200`:
 
 ```json
 { "jobCardId": "uuid", "changeRequestId": "uuid", "resolution": "LINKED_JOB_CREATED",
-  "resolvedAt": "2026-11-20T11:00:00.000Z" }
+  "resolvedAt": "2026-11-20T11:00:00.000Z", "reportedMeetingAt": null }
 ```
 
 An open request is closed by the command that ends the job's open question, inside that
@@ -1635,7 +1646,7 @@ requestedAt, requestedBy: { id, name }, customer: { id, name } | null, jobPath }
 `total`, `limit`, `offset`.
 
 The job detail exposes the currently open request as
-`changeRequest: { id, reasonCode, reasonText, requestedAt, requestedBy: { id, name } } | null`,
+`changeRequest: { id, reasonCode, reasonText, requestedAt, requestedBy: { id, name }, reportedMeetingAt } | null`,
 and `workflowContext.allowedActions` gains `REQUEST_CHANGE` (assigned STAFF, active job, no
 open request) and `RESOLVE_CHANGE_REQUEST` (MANAGER/ADMIN, open request).
 

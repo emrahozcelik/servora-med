@@ -494,6 +494,27 @@ export function isRetrospectiveMeetingTimeValid(
   return meetingMs >= accepted.getTime() && meetingMs <= bounds.requestTime.getTime();
 }
 
+/**
+ * PM contract §5 rule 5 / §7: true when a change request belongs to the
+ * current acceptance cycle of the current assignee (`job_status_at_request = 'ACCEPTED'`,
+ * `requested_by = current assigned_to`, `requested_at >= current accepted_at`)
+ * and is either `OPEN` or closed with `MEETING_HELD`.
+ */
+export function isCurrentCyclePastMeetingRequest(
+  request: PastMeetingEligibilityChangeRequest,
+  context: {
+    assignedTo: string;
+    acceptedAt: string | Date | null | undefined;
+  },
+): boolean {
+  const acceptedAt = toValidDate(context.acceptedAt);
+  if (acceptedAt === null) return false;
+  return request.jobStatusAtRequest === 'ACCEPTED'
+    && request.requestedBy === context.assignedTo
+    && request.requestedAt.getTime() >= acceptedAt.getTime()
+    && (request.state === 'OPEN' || request.resolution === 'MEETING_HELD');
+}
+
 export type PastMeetingRecordEligibilityFacts = {
   flagEnabled: boolean;
   assignmentWindowEnabled?: boolean;
@@ -557,10 +578,9 @@ export function evaluatePastMeetingRecordEligibility(
   const breachAt = lateStartBreachAt({ deadlineAt, acceptedAt, revisionEffectiveAt });
   if (!isInstantBreached(breachAt, requestTime)) return false;
   // 5. Current-cycle related request (OPEN or MEETING_HELD) for current assignee.
-  const acceptedAtMs = acceptedAt.getTime();
   return facts.changeRequests.some((cr) =>
-    cr.jobStatusAtRequest === 'ACCEPTED'
-    && cr.requestedBy === facts.job.assignedTo
-    && cr.requestedAt.getTime() >= acceptedAtMs
-    && (cr.state === 'OPEN' || cr.resolution === 'MEETING_HELD'));
+    isCurrentCyclePastMeetingRequest(cr, {
+      assignedTo: facts.job.assignedTo,
+      acceptedAt,
+    }));
 }

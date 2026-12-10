@@ -1,4 +1,5 @@
 import { isSalePairCommand, PAIR_OPERATION_KEYS } from './sale-pair-policy.js';
+import { resolveGoverningRevision } from './overdue-breach-producer.js';
 import { assigneeAtInstantSql } from './assignment-history-sql.js';
 import {
   parseRecoveryEvidence,
@@ -483,6 +484,36 @@ async function selectPastMeetingEligibilityChangeRequests(
   }));
 }
 
+async function selectCurrentScheduleRevisionNo(
+  executor: SqlExecutor,
+  organizationId: string,
+  jobCardId: string,
+): Promise<number | null> {
+  const result = await executor.query<{ revision_no: number | null }>(
+    `SELECT MAX(revision_no) AS revision_no FROM job_card_schedule_revisions
+      WHERE organization_id = $1 AND job_card_id = $2`,
+    [organizationId, jobCardId],
+  );
+  const revisionNo = result.rows[0]?.revision_no;
+  return revisionNo === null || revisionNo === undefined ? null : Number(revisionNo);
+}
+
+async function selectScheduleRevision(
+  executor: SqlExecutor,
+  organizationId: string,
+  jobCardId: string,
+  revisionNo: number,
+) {
+  const result = await executor.query<ScheduleRevisionRow>(
+    `SELECT ${SCHEDULE_REVISION_COLUMNS}
+       FROM job_card_schedule_revisions
+      WHERE organization_id = $1 AND job_card_id = $2 AND revision_no = $3`,
+    [organizationId, jobCardId, revisionNo],
+  );
+  const row = result.rows[0];
+  return row ? mapScheduleRevision(row) : null;
+}
+
 /**
  * Attaches past-meeting eligibility facts only for `SALES_MEETING` cards in
  * `ACCEPTED`, so unrelated detail projections stay untouched and one shared
@@ -493,13 +524,15 @@ async function withPastMeetingEligibilityFacts(
   detail: PersistedJobCardDetail,
 ): Promise<PersistedJobCardDetail> {
   if (detail.type !== 'SALES_MEETING' || detail.status !== 'ACCEPTED') return detail;
-  const revisionResult = await executor.query<{ created_at: Date }>(
-    `SELECT created_at
-       FROM job_card_schedule_revisions
-      WHERE organization_id = $1 AND job_card_id = $2
-      ORDER BY revision_no DESC
-      LIMIT 1`,
-    [detail.organizationId, detail.id],
+  const revision = await resolveGoverningRevision(
+    {
+      getCurrentScheduleRevisionNo: (organizationId, jobCardId) =>
+        selectCurrentScheduleRevisionNo(executor, organizationId, jobCardId),
+      getScheduleRevision: (organizationId, jobCardId, revisionNo) =>
+        selectScheduleRevision(executor, organizationId, jobCardId, revisionNo),
+    },
+    detail.organizationId,
+    detail.id,
   );
   const changeRequests = await selectPastMeetingEligibilityChangeRequests(
     executor, detail.organizationId, detail.id,
@@ -507,7 +540,7 @@ async function withPastMeetingEligibilityFacts(
   return {
     ...detail,
     pastMeetingEligibility: {
-      revisionEffectiveAt: revisionResult.rows[0]?.created_at ?? null,
+      revisionEffectiveAt: revision?.createdAt ?? null,
       changeRequests,
     },
   };
@@ -1116,6 +1149,7 @@ export type ChangeRequestRecord = {
   resolvedAt: Date | null;
   resolutionNote: string | null;
   linkedJobCardId: string | null;
+  reportedMeetingAt: Date | null;
 };
 
 /** JOB-010 release 2a management list row with navigation context. */
@@ -1552,6 +1586,7 @@ export interface JobCardTransaction extends SubmissionReader {
     resolvedAt: Date;
     resolutionNote: string | null;
     linkedJobCardId: string | null;
+    reportedMeetingAt?: Date | null;
   }): Promise<boolean>;
   /**
    * JOB-010 release 2b: the latest assignment offer of one job, or null when
@@ -2854,11 +2889,13 @@ type ChangeRequestRow = {
   resolved_at: Date | null;
   resolution_note: string | null;
   linked_job_card_id: string | null;
+  reported_meeting_at: Date | null;
 };
 
 const CHANGE_REQUEST_SELECT = `SELECT id, job_card_id, requested_by, requested_at,
        job_status_at_request, reason_code, reason_text, state, resolution,
-       resolved_by, resolved_at, resolution_note, linked_job_card_id
+       resolved_by, resolved_at, resolution_note, linked_job_card_id,
+       reported_meeting_at
   FROM job_card_change_requests`;
 
 function mapChangeRequest(row: ChangeRequestRow): ChangeRequestRecord {
@@ -2876,6 +2913,7 @@ function mapChangeRequest(row: ChangeRequestRow): ChangeRequestRecord {
     resolvedAt: row.resolved_at,
     resolutionNote: row.resolution_note,
     linkedJobCardId: row.linked_job_card_id,
+    reportedMeetingAt: row.reported_meeting_at,
   };
 }
 
@@ -4336,14 +4374,7 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
   }
 
   async getScheduleRevision(organizationId: string, jobCardId: string, revisionNo: number) {
-    const result = await this.client.query<ScheduleRevisionRow>(
-      `SELECT ${SCHEDULE_REVISION_COLUMNS}
-         FROM job_card_schedule_revisions
-        WHERE organization_id = $1 AND job_card_id = $2 AND revision_no = $3`,
-      [organizationId, jobCardId, revisionNo],
-    );
-    const row = result.rows[0];
-    return row ? mapScheduleRevision(row) : null;
+    return selectScheduleRevision(this.client, organizationId, jobCardId, revisionNo);
   }
 
   async getJobLifecycleInstants(organizationId: string, jobCardId: string) {
@@ -4371,13 +4402,7 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
   async getCurrentScheduleRevisionNo(organizationId: string, jobCardId: string) {
     // Callers hold the JobCard row lock (FOR UPDATE), so the returned MAX is
     // the stable governing revision for the enclosing mutation.
-    const result = await this.client.query<{ revision_no: number | null }>(
-      `SELECT MAX(revision_no) AS revision_no FROM job_card_schedule_revisions
-        WHERE organization_id = $1 AND job_card_id = $2`,
-      [organizationId, jobCardId],
-    );
-    const revisionNo = result.rows[0]?.revision_no;
-    return revisionNo === null || revisionNo === undefined ? null : Number(revisionNo);
+    return selectCurrentScheduleRevisionNo(this.client, organizationId, jobCardId);
   }
 
   async getNextSubmittedSeqNo(organizationId: string, jobCardId: string) {
@@ -4548,16 +4573,18 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
     resolvedAt: Date;
     resolutionNote: string | null;
     linkedJobCardId: string | null;
+    reportedMeetingAt?: Date | null;
   }) {
     // Callers already hold this row FOR UPDATE; the state predicate is the
     // one-way guard for every non-locked path.
     const result = await this.client.query(
       `UPDATE job_card_change_requests
           SET state = 'CLOSED', resolution = $4, resolved_by = $5, resolved_at = $6,
-              resolution_note = $7, linked_job_card_id = $8
+              resolution_note = $7, linked_job_card_id = $8, reported_meeting_at = $9
         WHERE organization_id = $1 AND job_card_id = $2 AND id = $3 AND state = 'OPEN'`,
       [input.organizationId, input.jobCardId, input.changeRequestId, input.resolution,
-        input.resolvedBy, input.resolvedAt, input.resolutionNote, input.linkedJobCardId],
+        input.resolvedBy, input.resolvedAt, input.resolutionNote, input.linkedJobCardId,
+        input.reportedMeetingAt ?? null],
     );
     return (result.rowCount ?? 0) === 1;
   }

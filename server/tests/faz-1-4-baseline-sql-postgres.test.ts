@@ -417,6 +417,7 @@ async function insertChangeRequest(
     resolvedAt: string | null;
     resolution: string | null;
     resolutionNote: string | null;
+    reportedMeetingAt?: string | null;
   },
 ): Promise<string> {
   return insertRow(pool, 'job_card_change_requests', {
@@ -433,6 +434,7 @@ async function insertChangeRequest(
     resolved_by: input.resolvedAt === null ? null : fixture.managerId,
     resolved_at: input.resolvedAt,
     resolution_note: input.resolutionNote,
+    reported_meeting_at: input.reportedMeetingAt ?? null,
   });
 }
 
@@ -1592,6 +1594,70 @@ describe.skipIf(!databaseUrl)('Faz 1.4 aggregate-only baseline SQL', () => {
       }
       expect(weeks).toEqual([]);
       expect(months).toEqual([]);
+    });
+  });
+
+  it('counts a change request closed as MEETING_HELD under resolution MEETING_HELD in M3_change_requests_resolved', async () => {
+    await withSchema(async (pool, schema) => {
+      await runMigrations({
+        migrationsDirectory,
+        store: new PostgresMigrationStore(pool),
+      });
+      const fixture = await insertOrganization(pool, 'Faz 1.4 MEETING_HELD baseline organization');
+      const jobId = await insertRow(pool, 'job_cards', {
+        ...jobCardColumns(fixture, {
+          createdAt: '2026-02-23 09:00:00+03',
+          type: 'SALES_MEETING',
+          status: 'ACCEPTED',
+          titleSuffix: 'MH1',
+        }),
+        accepted_at: '2026-02-23 09:30:00+03',
+        accepted_by: fixture.staffId,
+      });
+      await insertChangeRequest(pool, fixture, {
+        jobCardId: jobId,
+        requestedAt: '2026-02-24 10:00:00+03',
+        reasonCode: 'CUSTOMER_POSTPONED',
+        jobStatusAtRequest: 'ACCEPTED',
+        resolvedAt: '2026-02-27 15:00:00+03',
+        resolution: 'MEETING_HELD',
+        resolutionNote: null,
+        reportedMeetingAt: '2026-02-27 14:30:00+03',
+      });
+
+      const run = await runBaselineScript(schema, {
+        org_id: fixture.organizationId,
+        start_date: WINDOW_START_DATE,
+        end_date: WINDOW_END_DATE,
+      });
+      expect(run.stderr).toBe('');
+      expect(run.code).toBe(0);
+
+      const rows = parseBaselineCsv(run.stdout);
+      const m3ResolvedTotals = rows.filter(
+        (row) => row.metric === 'M3_change_requests_resolved' && row.granularity === 'total',
+      );
+      expect(toDimRows(m3ResolvedTotals)).toEqual([
+        {
+          metric: 'M3_change_requests_resolved',
+          d1: 'MEETING_HELD',
+          d2: 'false',
+          d3: 'false',
+          n: 1,
+        },
+      ]);
+      const m3ResolvedWeeks = rows.filter(
+        (row) => row.metric === 'M3_change_requests_resolved' && row.granularity === 'week',
+      );
+      expect(toBucketRows(m3ResolvedWeeks)).toEqual([
+        {
+          bucketStart: FIRST_WEEK,
+          d1: 'MEETING_HELD',
+          d2: 'false',
+          d3: 'false',
+          n: 1,
+        },
+      ]);
     });
   });
 

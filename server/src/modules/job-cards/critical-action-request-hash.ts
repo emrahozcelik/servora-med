@@ -509,6 +509,7 @@ export function changeRequestResolveRequestHash(
     resolution: string;
     note: string | null;
     linkedJobCardId: string | null;
+    reportedMeetingAt?: string | null;
   },
 ): string {
   return hashRequestIdentity({
@@ -518,6 +519,9 @@ export function changeRequestResolveRequestHash(
     resolution: normalized.resolution,
     note: normalized.note,
     linkedJobCardId: normalized.linkedJobCardId,
+    ...(normalized.reportedMeetingAt === null || normalized.reportedMeetingAt === undefined
+      ? {}
+      : { reportedMeetingAt: normalized.reportedMeetingAt }),
   });
 }
 

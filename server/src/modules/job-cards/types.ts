@@ -100,6 +100,7 @@ export const JOB_CHANGE_REQUEST_DECISIONS = [
   'LINKED_JOB_CREATED',
   'REJECTED',
   'ACKNOWLEDGED_ONLY',
+  'MEETING_HELD',
 ] as const;
 export type JobChangeRequestDecision = (typeof JOB_CHANGE_REQUEST_DECISIONS)[number];
 
@@ -881,6 +882,7 @@ export type ResolveChangeRequestInput = {
   resolution: JobChangeRequestDecision;
   note?: string | null;
   linkedJobCardId?: string | null;
+  reportedMeetingAt?: string | null;
 };
 
 export type ResolveChangeRequestReceipt = {
@@ -888,6 +890,7 @@ export type ResolveChangeRequestReceipt = {
   changeRequestId: string;
   resolution: JobChangeRequestDecision;
   resolvedAt: string;
+  reportedMeetingAt: string | null;
 };
 
 /** One row of the management open-request list, oldest first. */

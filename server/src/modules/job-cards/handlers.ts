@@ -187,7 +187,7 @@ const EARLY_START_AUTHORIZATION_FIELDS = ['clientActionId', 'expectedVersion'] a
 // JOB-010 release 2a: strict body allowlists for the request and its decision.
 const CHANGE_REQUEST_FIELDS = ['clientActionId', 'reasonCode', 'reasonText'] as const;
 const CHANGE_REQUEST_RESOLVE_FIELDS = [
-  'clientActionId', 'resolution', 'note', 'linkedJobCardId',
+  'clientActionId', 'resolution', 'note', 'linkedJobCardId', 'reportedMeetingAt',
 ] as const;
 const PATCH_FIELDS = [
   'expectedVersion', 'title', 'description', 'customerId', 'contactId',

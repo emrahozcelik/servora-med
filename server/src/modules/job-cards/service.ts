@@ -52,6 +52,7 @@ import {
   assertFollowUpSourceEligible,
   assertSalesMeetingJob,
   evaluatePastMeetingRecordEligibility,
+  isCurrentCyclePastMeetingRequest,
   isRetrospectiveMeetingTimeValid,
   isTerminalJobStatus,
   getAllowedJobActions,
@@ -1320,6 +1321,7 @@ export class JobCardService {
       resolution: JobChangeRequestDecision;
       note: string | null;
       linkedJobCardId: string | null;
+      reportedMeetingAt?: string | null;
       requestTime: Date;
       clientActionId?: string;
     },
@@ -1341,6 +1343,24 @@ export class JobCardService {
       const linked = await tx.getJob(actor.organizationId, input.linkedJobCardId);
       if (!linked || linked.id === job.id) throw validation('linkedJobCardId');
     }
+    const reportedMeetingAt = input.reportedMeetingAt ?? null;
+    if (input.resolution === 'MEETING_HELD') {
+      const instants = await tx.getJobLifecycleInstants(actor.organizationId, job.id);
+      if (job.type !== 'SALES_MEETING'
+        || job.status !== 'ACCEPTED'
+        || !isCurrentCyclePastMeetingRequest(request, {
+          assignedTo: job.assignedTo,
+          acceptedAt: instants.acceptedAt,
+        })) {
+        throw validation('resolution');
+      }
+      if (!isRetrospectiveMeetingTimeValid(reportedMeetingAt, {
+        acceptedAt: instants.acceptedAt,
+        requestTime: input.requestTime,
+      })) {
+        throw validation('reportedMeetingAt');
+      }
+    }
     const resolved = await tx.resolveOpenChangeRequest({
       organizationId: actor.organizationId,
       jobCardId: job.id,
@@ -1350,6 +1370,7 @@ export class JobCardService {
       resolvedAt: input.requestTime,
       resolutionNote: input.note,
       linkedJobCardId: input.linkedJobCardId,
+      reportedMeetingAt: reportedMeetingAt === null ? null : new Date(reportedMeetingAt),
     });
     if (!resolved) {
       throw new AppError(
@@ -5931,7 +5952,8 @@ export class JobCardService {
   ): Promise<ResolveChangeRequestReceipt> {
     assertCanResolveChangeRequest(actor);
     const clientActionId = requireActionId(input.clientActionId);
-    if (!(JOB_CHANGE_REQUEST_DECISIONS as readonly string[]).includes(input.resolution)) {
+    if (!(JOB_CHANGE_REQUEST_DECISIONS as readonly string[]).includes(input.resolution)
+      || (input.resolution === 'MEETING_HELD' && !this.pastMeetingRecovery.enabled)) {
       throw validation('resolution');
     }
     const resolution = input.resolution as JobChangeRequestDecision;
@@ -5951,6 +5973,18 @@ export class JobCardService {
     if (resolution !== 'LINKED_JOB_CREATED' && linkedJobCardId !== null) {
       throw validation('linkedJobCardId');
     }
+    const rawReportedMeetingAt = input.reportedMeetingAt;
+    if (resolution === 'MEETING_HELD'
+      && (rawReportedMeetingAt === undefined || rawReportedMeetingAt === null)) {
+      throw validation('reportedMeetingAt');
+    }
+    if (resolution !== 'MEETING_HELD'
+      && rawReportedMeetingAt !== undefined && rawReportedMeetingAt !== null) {
+      throw validation('reportedMeetingAt');
+    }
+    const reportedMeetingAt = rawReportedMeetingAt === undefined || rawReportedMeetingAt === null
+      ? null
+      : isoInstant(rawReportedMeetingAt, 'reportedMeetingAt');
     const requestTime = this.now();
     const operationKey = `JOB_CHANGE_REQUEST_RESOLVE:${changeRequestId}`;
     const result = await this.repository.executeCriticalAction<ResolveChangeRequestReceipt>(
@@ -5963,6 +5997,7 @@ export class JobCardService {
           resolution,
           note,
           linkedJobCardId,
+          reportedMeetingAt,
         }),
       },
       async (tx) => {
@@ -5976,6 +6011,7 @@ export class JobCardService {
           resolution,
           note,
           linkedJobCardId,
+          reportedMeetingAt,
           requestTime,
           clientActionId,
         });
@@ -5985,6 +6021,7 @@ export class JobCardService {
             changeRequestId,
             resolution,
             resolvedAt: requestTime.toISOString(),
+            reportedMeetingAt,
           } satisfies ResolveChangeRequestReceipt,
           realtimeEvents: resolved.realtimeEvents,
         };

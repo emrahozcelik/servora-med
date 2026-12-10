@@ -523,6 +523,101 @@ describe.skipIf(!databaseUrl)('PM PR-1 — RECORD_PAST_MEETING (PostgreSQL 17)',
     });
   });
 
+  it('governing revision source: pastMeetingRecordAvailable and RECORD_PAST_MEETING agree after a later governing revision moves breach instant past requestTime', async () => {
+    await withPmSchema('pm_rpm_rev_sync', async (pool) => {
+      const baseline = await readDbBaseline(pool);
+      const clock = { now: baseline };
+      const org = await seedPmOrg(pool);
+      const acceptedAt = new Date(baseline.getTime() - 120 * MINUTE_MS);
+      const scheduledAt = new Date(baseline.getTime() - 90 * MINUTE_MS);
+      const scheduledEndsAt = new Date(baseline.getTime() - 30 * MINUTE_MS);
+      const requestedAt = new Date(baseline.getTime() - 20 * MINUTE_MS);
+      const meetingAt = new Date(baseline.getTime() - 15 * MINUTE_MS).toISOString();
+
+      const job = await seedVisitJob(pool, {
+        organizationId: org.organizationId,
+        assignedTo: org.staff.id,
+        createdBy: org.manager.id,
+        customerId: org.customerId,
+        acceptedAt,
+        scheduledAt,
+        scheduledEndsAt,
+        revisionCreatedAt: acceptedAt,
+      });
+      await seedChangeRequest(pool, {
+        organizationId: org.organizationId,
+        jobCardId: job.id,
+        requestedBy: org.staff.id,
+        requestedAt,
+        jobStatusAtRequest: 'ACCEPTED',
+        state: 'OPEN',
+      });
+
+      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+
+      // Under revision 1 (createdAt = acceptedAt), card is already late -> available.
+      const beforeReschedule = await callJobRoute(
+        org.staff,
+        { method: 'GET', url: `/api/job-cards/${job.id}` },
+        service,
+      );
+      expect(beforeReschedule.statusCode).toBe(200);
+      expect(beforeReschedule.json().pastMeetingRecordAvailable).toBe(true);
+
+      // A later governing revision (revision 2) whose created_at is after clock.now
+      // moves lateStartBreachAt past requestTime, so DTO and command must both reject.
+      const laterRevisionEffectiveAt = new Date(baseline.getTime() + 10 * MINUTE_MS);
+      await pool.query(
+        `INSERT INTO job_card_schedule_revisions
+           (organization_id, job_card_id, revision_no, scheduled_at, scheduled_ends_at,
+            organization_timezone, source, created_by, created_at)
+         VALUES ($1, $2, 2, $3, $4, 'Europe/Istanbul', 'RESCHEDULE', $5, $6)`,
+        [
+          org.organizationId,
+          job.id,
+          scheduledAt,
+          scheduledEndsAt,
+          org.manager.id,
+          laterRevisionEffectiveAt,
+        ],
+      );
+
+      const afterReschedule = await callJobRoute(
+        org.staff,
+        { method: 'GET', url: `/api/job-cards/${job.id}` },
+        service,
+      );
+      expect(afterReschedule.statusCode).toBe(200);
+      expect(afterReschedule.json().pastMeetingRecordAvailable).toBe(false);
+
+      const cmdRes = await callJobRoute(
+        org.staff,
+        {
+          method: 'POST',
+          url: `/api/job-cards/${job.id}/record-past-meeting`,
+          payload: {
+            clientActionId: randomUUID(),
+            expectedVersion: job.version,
+            meetingAt,
+          },
+        },
+        service,
+      );
+      expect(cmdRes.statusCode).toBe(409);
+      expect(cmdRes.json()).toMatchObject({ code: 'PAST_MEETING_RECORD_NOT_ELIGIBLE' });
+
+      // Once clock.now reaches the governing revision's effective time, both agree again.
+      clock.now = laterRevisionEffectiveAt;
+      const onceBreached = await callJobRoute(
+        org.staff,
+        { method: 'GET', url: `/api/job-cards/${job.id}` },
+        service,
+      );
+      expect(onceBreached.statusCode).toBe(200);
+      expect(onceBreached.json().pastMeetingRecordAvailable).toBe(true);
+    });
+  });
+
   it('rule 5 failing alone: rejects absent request, NEW-status request, old-cycle request, earlier-assignee request, and non-MEETING_HELD closed request', async () => {
     await withPmSchema('pm_rpm_rule5', async (pool) => {
       const baseline = await readDbBaseline(pool);
