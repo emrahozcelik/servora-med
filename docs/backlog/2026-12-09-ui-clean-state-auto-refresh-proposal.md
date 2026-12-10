@@ -1,7 +1,7 @@
 # Proposal — refresh automatically when no draft is open (clean-state auto-refresh)
 
 - Date: 2026-12-09
-- Status: **PROPOSAL — owner design review 2026-12-10: architecture and the `F40` pilot accepted; mandatory rules R-1..R-7 added (§4.1).** No code change, no `DECISIONS.md` change. **Product implementation HOLD.** Recording `UI-010` in `DECISIONS.md` and authorizing its implementation are separate owner steps (§5).
+- Status: **ACCEPTED as [`UI-010`](../../DECISIONS.md#ui-010-clean-state-auto-refresh-and-protected-edit-sessions) (owner, 2026-12-10); Slice 1 implementation authorized 2026-12-10 (contract §8).** Owner design review 2026-12-10: architecture and the `F40` pilot accepted; mandatory rules R-1..R-7 (§4.1).
 - Pilot surface (owner, 2026-12-09): the active `F40` `ManagerRecoveryDrawer` on `/jobs/:id`. Not `F39` `AssignmentTransferForm`: the routed App cannot mount it ([#649](https://github.com/emrahozcelik/servora-med/pull/649), latent consistency fix).
 - Proposed record: `UI-010` (UI decision; not an ENG record, because it changes user-visible behaviour and needs no new infrastructure).
 - Builds on: [ARC-001](../../DECISIONS.md#arc-001-jobcard-concurrency-and-command-idempotency) ("UI must reconcile and explain stale-version conflicts"), the Weekly Report V1 Slice 2 remediation **F-2** rule in `DECISIONS.md` (clean form hydrates, dirty form keeps its draft, explicit reload), and [UI-007](../../DECISIONS.md#ui-007-screen-principles-screen-types-and-decision-form-surface) (stale stays distinct from loaded/failed).
@@ -127,3 +127,96 @@ server, PostgreSQL 17 and realtime SSE, on product code identical to `main`
 
 Two identical runs. Not covered: the assignment-offer admission path, a drawer
 submit that receives `409 VERSION_CONFLICT`, other viewports and engines.
+
+## 8. Slice 1 implementation contract (authorized 2026-12-10)
+
+Owner authorization 2026-12-10: implementation of Slice 1 may start. Scope: job
+detail (`web/src/JobDetail.tsx`) and the `F40` drawer
+(`web/src/jobs/ManagerRecoveryDrawer.tsx`, `ManagerRecoverySection.tsx`). No
+server, API, schema or other-screen change (`G-c` stays later); `F39` is not
+mounted and unchanged. Screen spec: UI-007 record detail; regions = page
+feedback slot and the `F40` decision drawer; patterns `P-02` (decision surface)
+and `P-01` (drawer footer); owned components unchanged; no new component.
+
+**Clarification of §3 step 1–4.** While the drawer's record is out of date, the
+drawer stays locked and its primary action stays `En güncel bilgileri yükle`, as
+today: a submit against the old version could only conflict, and DESIGN.md
+asks for a renewed review. What changes is that the reload happens **in place**
+and keeps the draft, so locking no longer costs the user anything.
+
+### Page (`JobDetail`)
+
+- **P-1** The realtime stale state carries a reason: `deferred` (a change could
+  not be applied because an edit or command is in progress: the `editing`
+  branch of `reconcileRealtimeTruth` and the `hasPendingRealtimeInvalidation()`
+  paths) or `failed` (every path where the canonical read failed or did not
+  settle).
+- **P-2** `deferred` keeps today's notice: *"Bu iş başka bir oturumda
+  güncellendi. Açık düzenlemeniz korunuyor."* + `En güncel bilgileri yükle`.
+  `failed` shows *"Güncel bilgiler yüklenemedi."* + `Tekrar dene` (same reload
+  action); only when the record editor is open is *"Açık düzenlemeniz
+  korunuyor."* added. Closes `G-b`.
+- **P-3** When the page becomes clean (record editor closed, no pending or
+  uncertain command, no committed-stale state, no mutation owned by this
+  session) while the reason is `deferred`, the page runs the existing realtime
+  drain once, automatically. Success clears the notice; failure becomes
+  `failed`. Existing `sessionLifetime`, `mutationEpoch` and `mutationOwner`
+  guards are reused, not bypassed. Closes `G-a`.
+- **P-4** After a drain (automatic or the explicit button) commits a newer
+  version than the one displayed, the slot shows *"Güncel bilgiler
+  yüklendi."* (`A-2`) as a polite `role="status"`, info tone, no focus move. It
+  is replaced by any later notice and cleared when the user starts a command or
+  leaves the record.
+- **P-5** The page keeps loading canonical truth while the `F40` drawer is open
+  (R-3). It never closes, re-initializes or overwrites the drawer's draft.
+
+### Drawer (`F40`)
+
+- **D-1** Protected edit session (R-6): from open to close, a canonical change
+  never re-initializes, closes or replaces the draft.
+- **D-2** Out-of-date text: *"Bu iş başka bir işlemle güncellendi. Seçimleriniz
+  korunuyor; devam etmek için en güncel bilgileri yükleyin."* (replaces *"…formu
+  yeniden açın."*).
+- **D-3** `En güncel bilgileri yükle` reloads in place: on success the drawer
+  stays open, adopts the canonical record (D-4), clears the conflict state and
+  the intent key (R-1: the next submit is a new confirmation with a new
+  `clientActionId` and the new `expectedVersion`; nothing is resent
+  automatically), and shows *"Güncel bilgiler yüklendi. Seçimlerinizi kontrol
+  edip yeniden onaylayın."* (`role="status"`). Focus moves to the enabled
+  submit, else the checked or first enabled decision. On failure the drawer
+  stays locked with today's error.
+- **D-4** Adoption (R-2) for record-derived drafts — reschedule time, transfer
+  time, due date, correction title, description, engagement kind, customer and
+  priority: a draft equal to the opening value follows the canonical value; a
+  changed draft is kept; when both the user and the canonical record changed the
+  same field, the draft is kept and the drawer lists the field names under
+  *"Başka bir oturumda da değişen alanlar (sizin değeriniz korundu):"*.
+  Server-derived requirements follow the canonical record and are never relaxed
+  (reschedule reason stays required if it was). User-only drafts are kept
+  (decision, notes, reasons, staff choices, close-request toggles, cancel
+  continuity). A past-start acknowledgement is cleared (renewed review). The
+  adopted record becomes the new opening snapshot.
+- **D-5** If the adopted record no longer allows the selected decision, the
+  existing rule clears it without choosing another (R-7) and the drawer shows
+  *"Seçili karar artık geçerli değil. Güncel bilgileri inceleyip kararı yeniden
+  seçin."*
+- **D-6** An ambiguous outcome keeps today's path (close, unknown outcome, no
+  retry); adoption never runs on it (R-4).
+- **D-7** Races (R-5): adoption uses the record of the latest render after the
+  reload settles; a reload that settles after close, reopen or navigation is
+  ignored (existing `canonicalSeqRef` / `openRef` guards).
+
+### Tests and evidence
+
+Tests first (red before implementation): drawer — stale by a newer prop keeps
+draft and reloads in place; `VERSION_CONFLICT` → reload → new `clientActionId`
+and `expectedVersion`, no automatic resend; three-way adoption including a
+same-field conflict; decision removed by the new record → no replacement;
+ambiguous outcome unchanged; late reload after close ignored. Page — `G-a`
+automatic drain after cancel; `G-b` failure text without the kept-draft claim
+and retry; refreshed status after a clean drain; existing deferred notice while
+editing. Existing tests that pin "reload closes the drawer" are updated, not
+deleted. Evidence: the two-session probe in
+[`docs/evidence/ui-010-auto-refresh/`](../evidence/ui-010-auto-refresh/README.md)
+re-run on the implementation, UI-003 viewports for the changed drawer and page
+states, and an independent visual review.
