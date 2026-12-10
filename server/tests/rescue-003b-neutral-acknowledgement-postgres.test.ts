@@ -78,6 +78,7 @@ const MIGRATION_078 = '078_sale_delivery_attempt_foundation';
 const MIGRATION_079 = '079_sale_delivery_attempts_writer';
 const MIGRATION_080 = '080_demo_data_retirement';
 const MIGRATION_081 = '081_user_avatars';
+const MIGRATION_082 = '082_past_meeting_recovery';
 const TZ = 'Europe/Istanbul';
 
 async function rejectionOf(action: () => Promise<unknown>): Promise<AppError> {
@@ -213,7 +214,7 @@ describe.skipIf(!databaseUrl)('RESCUE-003/B neutral acknowledgement and atomic C
       )).rows[0]!.id;
 
       const upgrade = await runMigrations({ migrationsDirectory: MIGRATIONS_DIRECTORY, store });
-      expect(upgrade.appliedVersions).toEqual([MIGRATION_077, MIGRATION_078, MIGRATION_079, MIGRATION_080, MIGRATION_081]);
+      expect(upgrade.appliedVersions).toEqual([MIGRATION_077, MIGRATION_078, MIGRATION_079, MIGRATION_080, MIGRATION_081, MIGRATION_082]);
       expect(await runMigrations({ migrationsDirectory: MIGRATIONS_DIRECTORY, store })).toEqual({
         appliedVersions: [],
       });

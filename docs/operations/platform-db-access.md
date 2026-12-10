@@ -1,10 +1,12 @@
-# Platform database access through the 081 catalog
+# Platform database access through the 082 catalog
 
 The platform access policy separates the runtime login, the migration login and the
-non-login schema owner. It is preparation for ENG-A2.1. The implementation is
-limited to the reviewed 078, 079, 080 and 081 catalogs and adds no numbered migration.
+non-login schema owner. It is preparation for ENG-A2.1. The platform access
+implementation binds the reviewed 078, 079, 080, 081 and 082 catalogs (platform
+access itself adds no separate numbered migration).
 Sale delivery uses the existing 079 index and DEMO-RETIRE uses the existing 080 migration.
 PEOPLE-001 uses the existing 081 avatar migration.
+PM past-meeting recovery uses the existing 082 migration.
 Deploy, role activation and ENG-A2.1 still require separate authorization.
 
 ## Accounts and release contract
@@ -34,6 +36,12 @@ INSERT, UPDATE and DELETE. The migrator uses its existing SET-only membership
 for ownership operations. Avatar audit writes use the existing access to
 `audit_events`. Sealing a V4 restore withholds CONNECT and avatar table access
 from both logins until separate cutover.
+V5 binds 082 (`082_past_meeting_recovery`). It preserves the V4/081 application
+table inventory (no new tables) and keeps the 079 index and 080 retired-demo
+invariants while adding only nullable columns and widened CHECK constraints on
+`job_cards`, `job_card_change_requests`, `job_card_activity_logs` and
+`job_card_lifecycle_intents`. Note: the design names V5a/V5b (ENG-A2.1) will
+use marker `v6` (`servora-platform-db-access-v6`) when introduced.
 The existing 080 zero-demo precondition, historical audit rows and forward-only
 compatibility rules apply. A mismatched head or unknown marker fails closed.
 Each marked contract verifies runtime and role membership, object
@@ -111,7 +119,7 @@ of those actions. A refused identity or scope is an operator stop.
   ledger head. When that head equals the release catalog head, leave
   `PLATFORM_EXPECTED_CONTRACT` unset. When the target is behind the release
   catalog, set it to the marker of the target head: `servora-platform-db-access-v1`
-  for 078, `-v2` for 079, `-v3` for 080 or `-v4` for 081. The separate
+  for 078, `-v2` for 079, `-v3` for 080, `-v4` for 081 or `-v5` for 082. The separate
   controlled migration then applies the remaining versions with the normal
   explicit migration gate. A head without a reviewed contract is refused with
   `PLATFORM_ACCESS_CATALOG_UNSUPPORTED`. The tool rejects unrelated objects in the ownership
@@ -168,7 +176,7 @@ node ops/recovery-tools/stage-platform-db-access-host.mjs /path/to/new-staging-d
 ```
 
 The staging tool checks the exact old inputs and resulting helper and R4
-controller hashes. V3 and V4 activation each require a reviewed helper, host
+controller hashes. V3, V4 and V5 activation each require a reviewed helper, host
 rehearsal and authorization. The existing 079/080 R4 guard requirement is a
 separate release precondition. See the [production deployment policy](production-deployment.md#migration-rollback-and-backup-policy).
 
@@ -234,7 +242,7 @@ permissions, legacy 078 ownership transfer, blocked cross-database scope,
 transaction rollback on ACL failure, both local backup producers under the
 restricted runtime login and real BR7 sealing using a PostgreSQL custom-format
 backup. It also covers unmarked and V1-marked 078 restore, the 078 to 079
-transition, V2/079 and V3/080 restores, and V4/081 restore with exact avatar bytes.
+transition, V2/079 and V3/080 restores, and V4/081 and V5/082 marked BR7 restores with exact avatar bytes.
 The split-role fixture exercises avatar upsert, removal, offboarding, cascade and
 audit writes and denies runtime DDL and TRUNCATE. The suite covers privilege
 and index drift, physical target replacement,

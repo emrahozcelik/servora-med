@@ -64,6 +64,7 @@ const EXPECTED_ACTIVITY_EVENTS = [
   'JOB_APPROVAL_WAIT_ALERT_SENT',
   'JOB_PENDING_ACCEPTANCE_ALERT_SENT',
   'SALE_DELIVERY_CREATED',
+  'JOB_PAST_MEETING_RECORDED',
 ] as const;
 const EXPECTED_UNSUCCESSFUL_REASON_CODES = [
   'CONTACT_NOT_AVAILABLE', 'CONTACT_BUSY', 'CUSTOMER_UNREACHABLE', 'REQUESTED_LATER', 'OTHER',
@@ -172,8 +173,8 @@ describe.skipIf(!databaseUrl)('Sales Meeting PostgreSQL migrations', () => {
         migrationsDirectory: MIGRATIONS_DIRECTORY,
         store,
       });
-      expect(firstRun.appliedVersions).toHaveLength(81);
-      expect(firstRun.appliedVersions.at(-1)).toBe('081_user_avatars');
+      expect(firstRun.appliedVersions).toHaveLength(82);
+      expect(firstRun.appliedVersions.at(-1)).toBe('082_past_meeting_recovery');
 
       const jobCardTypes = await readCheckValues(pool, 'job_cards_type_check');
       const activityEvents = await readCheckValues(
@@ -182,7 +183,7 @@ describe.skipIf(!databaseUrl)('Sales Meeting PostgreSQL migrations', () => {
       );
       expect(jobCardTypes).toHaveLength(5);
       expect(new Set(jobCardTypes)).toEqual(new Set(EXPECTED_JOB_CARD_TYPES));
-      expect(activityEvents).toHaveLength(41);
+      expect(activityEvents).toHaveLength(42);
       expect(new Set(activityEvents)).toEqual(new Set(EXPECTED_ACTIVITY_EVENTS));
       const reasonColumn = await pool.query<{ is_nullable: string }>(
         `SELECT is_nullable
@@ -276,6 +277,7 @@ describe.skipIf(!databaseUrl)('Sales Meeting PostgreSQL migrations', () => {
           '079_sale_delivery_attempts_writer',
           '080_demo_data_retirement',
           '081_user_avatars',
+          '082_past_meeting_recovery',
         ],
       });
       await expect(pool.query('SELECT 1 FROM job_card_meeting_details')).resolves.toBeDefined();
@@ -300,7 +302,7 @@ describe.skipIf(!databaseUrl)('Sales Meeting PostgreSQL migrations', () => {
           && file !== '053_overdue_submission_reminders.sql'
           && file !== '054_job_action_locations_submit_approval.sql'
           && file !== '055_job_submit_location_comparison.sql'
-          && file !== '056_meeting_met_contact.sql' && file !== '057_sale_from_visit.sql' && file !== '058_sale_integer_quantity.sql' && file !== '059_crm_duplicate_read_indexes.sql' && file !== '060_crm_duplicate_review_decisions.sql' && file !== '061_weekly_report_removal.sql' && file !== '062_follow_up_cycle_end_reason.sql' && file !== '063_job_card_early_start_authorizations.sql' && file !== '064_job_card_change_requests.sql' && file !== '065_job_card_assignment_offers.sql' && file !== '066_overdue_correction_deadline_and_extension.sql' && file !== '067_overdue_delivery_identity_per_incident.sql' && file !== '068_weekly_report_workweek.sql' && file !== '069_lateness_alerts_and_quiet_hours.sql' && file !== '070_overdue_incident_invalidation_closure.sql' && file !== '071_sale_standalone_and_delivery_link.sql' && file !== '072_sale_submit_without_start.sql' && file !== '073_assignment_offer_time_proposal.sql' && file !== '074_installation_operator_and_module_state.sql' && file !== '075_installation_module_registry_widening.sql' && file !== '076_assignment_offer_suggested_solution.sql' && file !== '077_change_request_acknowledged_only.sql' && file !== '078_sale_delivery_attempt_foundation.sql' && file !== '079_sale_delivery_attempts_writer.sql' && file !== '080_demo_data_retirement.sql' && file !== '081_user_avatars.sql')
+          && file !== '056_meeting_met_contact.sql' && file !== '057_sale_from_visit.sql' && file !== '058_sale_integer_quantity.sql' && file !== '059_crm_duplicate_read_indexes.sql' && file !== '060_crm_duplicate_review_decisions.sql' && file !== '061_weekly_report_removal.sql' && file !== '062_follow_up_cycle_end_reason.sql' && file !== '063_job_card_early_start_authorizations.sql' && file !== '064_job_card_change_requests.sql' && file !== '065_job_card_assignment_offers.sql' && file !== '066_overdue_correction_deadline_and_extension.sql' && file !== '067_overdue_delivery_identity_per_incident.sql' && file !== '068_weekly_report_workweek.sql' && file !== '069_lateness_alerts_and_quiet_hours.sql' && file !== '070_overdue_incident_invalidation_closure.sql' && file !== '071_sale_standalone_and_delivery_link.sql' && file !== '072_sale_submit_without_start.sql' && file !== '073_assignment_offer_time_proposal.sql' && file !== '074_installation_operator_and_module_state.sql' && file !== '075_installation_module_registry_widening.sql' && file !== '076_assignment_offer_suggested_solution.sql' && file !== '077_change_request_acknowledged_only.sql' && file !== '078_sale_delivery_attempt_foundation.sql' && file !== '079_sale_delivery_attempts_writer.sql' && file !== '080_demo_data_retirement.sql' && file !== '081_user_avatars.sql' && file !== '082_past_meeting_recovery.sql')
         .sort();
       const legacyDirectory = await createMigrationSubset(migrationsBeforeReason);
       await runMigrations({ migrationsDirectory: legacyDirectory, store });
@@ -348,6 +350,7 @@ describe.skipIf(!databaseUrl)('Sales Meeting PostgreSQL migrations', () => {
           '079_sale_delivery_attempts_writer',
           '080_demo_data_retirement',
           '081_user_avatars',
+          '082_past_meeting_recovery',
         ],
       });
       await expect(pool.query<{ unsuccessful_reason_code: string | null }>(
