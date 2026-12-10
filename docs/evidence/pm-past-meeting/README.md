@@ -1,6 +1,6 @@
 # PM — Geçmiş görüşme kurtarma (PR-2 web) kabul kanıtı
 
-11 Aralık 2026. Başlangıç (baseline) noktası PR-2 tabanı `7ea637acb1ba802dbd557e08a811004a2b96338c` (`pm-web-baseline`). Adayın (candidate) derlenen kaynak SHA’sı `3a8ce665a30fa1fbfebad7043ee0fe4c70c95e99` (temiz çalışma ağacı; `web/src` ve `server` değiştirilmeden yalnızca kabul koşucusu `web/scripts/pm-past-meeting-acceptance.mjs` ve `docs/evidence/pm-past-meeting/` kanıt paketi eklendi).
+11 Aralık 2026. Başlangıç (baseline) noktası PR-2 tabanı `7ea637acb1ba802dbd557e08a811004a2b96338c`. Adayın derlenen kaynak SHA’sı `743d866b90e033fae921037aa2cfc52ea8938ffa` (inceleme düzeltmeleri dahil). Aday çekimleri bu commit’in temiz `web/src` ağacından alındı; çalışma ağacında yalnızca yeniden üretilen kanıt dosyaları (PNG, `measurements.json`, `comparison.json`) değişmişti. Sonraki PR başı yalnızca bu kanıt paketini ve README’yi ekler; `web/src` ve `server` aynı kalır.
 
 ## Ortam ve sınırlar
 
@@ -31,11 +31,11 @@ Her satırda aynı sentetik kayıtlar, `tr-TR` yerel ayarı ve sabit saat kullan
 | **B — Yönetici (`MEETING_HELD`)** | Bayrak kapalıyken `Görevi çözüme ulaştır` drawer’ında `MEETING_HELD` seçeneği yoktur. `meetingHeldDecisionAvailable: true` iken **Görüşme gerçekleşti, sonuç kaydı bekleniyor** radyo seçeneği (önerilmemiş, ön-seçimsiz) görünür; seçildiğinde yalnızca zaman alanı, isteğe bağlı not ve nötr bilgi `İşlem sonucu` önizlemesi açılır. Tek `POST /resolve` isteği `{ clientActionId, resolution: "MEETING_HELD", reportedMeetingAt, note }` gövdesiyle gönderilir; başarıda yeşil onay yerine nötr mavi bilgi makbuzu (`detail-feedback-info`) gösterilir. | [Bayrak kapalı (390)](candidate/b-flag-off-phone-390-options.png) · [Seçenekler (390)](candidate/b-flag-on-phone-390-options.png) · [Seçili (390)](candidate/b-flag-on-phone-390-selected.png) · [Bekleyen (390)](candidate/b-flag-on-phone-390-pending.png) · [Nötr makbuz (390)](candidate/b-flag-on-phone-390-receipt.png) · [Seçili (Masaüstü)](candidate/b-flag-on-desktop-selected.png) |
 | **C — Sonuç kaydı bekleniyor çipi** | `pastMeetingResultPending: true` olduğunda İş Listesi (`JobRow`), Pano (`JobBoard`) ve İş Detayı başlığında (`JobDetailPanel`) ikonlu **Geçmiş görüşme · Sonuç kaydı bekleniyor** mavi bilgi çipi görünür; bayrak kapalı / `false` durumda hiçbiri çip göstermez. | [Liste kapalı (390)](candidate/c-flag-off-list-phone-390.png) · [Liste açık (390)](candidate/c-flag-on-list-phone-390.png) · [Pano açık (Masaüstü)](candidate/c-flag-on-board-desktop.png) · [Detay açık (390)](candidate/c-flag-on-detail-phone-390.png) |
 | **D — Kayıt sonrası gönderim ve onay** | (1) Satışsız `IN_PROGRESS` geçmiş görüşmede `MeetingResultFacts` içinde **Geçmiş kayıt zamanı** yer alır ve tekil **Kontrole gönder** diyaloğu açılır. (2) Bağlı satış taslağı varken gönderim diyaloğu **Bağlı satış kaydı** çift notunu gösterir. (3) `WAITING_APPROVAL` yönetici özetinde beyan yoksa iki zaman bloğu çıkmaz (bağlı satışlı ve satışsız). (4) `meetingHeldDeclaration` varken **Personelin kaydettiği görüşme zamanı** ve **Yöneticinin beyan ettiği görüşme zamanı** yan yana gösterilir (bağlı satışlı ve satışsız). | [Satışsız sayfa (390)](candidate/d-nosale-phone-390-page.png) · [Satışsız gönderim (390)](candidate/d-nosale-phone-390-submit-dialog.png) · [Bağlı satış gönderimi (390)](candidate/d-linked-sale-phone-390-submit-dialog.png) · [Beyansız onay (390)](candidate/d-approval-no-decl-phone-390.png) · [Beyansız bağlı satış (390)](candidate/d-approval-no-decl-pair-dialog-phone-390.png) · [İki zaman (Masaüstü)](candidate/d-approval-two-times-desktop.png) · [İki zaman + bağlı satış (Masaüstü)](candidate/d-approval-two-times-pair-dialog-desktop.png) |
-| **E — Normal akış karşılaştırması** | Baseline (`7ea637a`) ve aday (`3a8ce66`) üzerinde aynı sentetik bayrak-kapalı A, B, C senaryoları 7 modda (35 çift) çalıştırıldı. 34/35 çift bayt-düzeyinde özdeş; kalan 1 çiftte (`c-flag-off-detail-tablet.png`) DOM metni ve tüm konum/boyut ölçümleri özdeş olup yalnızca PNG sıkıştırma/alt-piksel farkı (84.155 vs 84.158 bayt) vardır. | [comparison.json](comparison.json) |
+| **E — Normal akış karşılaştırması** | Baseline (`7ea637a`) ve aday (`743d866`) üzerinde aynı sentetik bayrak-kapalı A, B, C senaryoları 7 modda (35 çift) çalıştırıldı. 35/35 çift bayt-düzeyinde özdeş. Ayrıca bayrak açık ama `pastMeetingRecordAvailable: false` kartında karar paneli metni bayrak-kapalı durumla aynıdır; bu kartın fikstüründe açık talep olmadığı için sayfa yüksekliği ve kaydırma konumu farklıdır (`a-flag-on-false-*`). | [comparison.json](comparison.json) |
 
 ## Ölçüm özeti
 
-- **Kapsam:** Adayda **123 PNG** (10.304.502 bayt), baseline’da **35 PNG** (2.643.894 bayt); toplam **158 PNG** (~12,35 MiB, ~12 MB hedefi civarında). Kayıtlar: [aday ölçümleri](candidate/measurements.json) ve [baseline ölçümleri](baseline/measurements.json).
+- **Kapsam:** Adayda **123 PNG** (10.339.056 bayt), baseline’da **35 PNG** (2.643.894 bayt); toplam **158 PNG** (~12,35 MiB, ~12 MB hedefi civarında). Kayıtlar: [aday ölçümleri](candidate/measurements.json) ve [baseline ölçümleri](baseline/measurements.json).
 - **Yatay taşma (`documentOverflow`, `formOverflow`, `drawerOverflow`, `wheelOverflow`):** Tüm 123 aday ve 35 baseline çekiminde **0 taşma**.
 - **Odak döngüsü (`focusChecks`):** Standart telefon (`390×844`) ve masaüstünde (`1440×900`) hem `PastMeetingRecordDrawer` hem `ManagerRecoveryDrawer` için açılış odağı drawer içinde, `Tab` ve `Shift+Tab` drawer içinde kalıyor, `Vazgeç` tıklaması ve `Escape` tuşu odağı tetikleyici düğmeye döndürüyor (4/4 geçti). Tekerlek (`WheelSheet`) `Escape` sonrası odağı tarih tetikleyicisine döndürdü.
 - **Sayfa / konsol / ağ hataları:** `0 pageerror`, `0 console.error`, `0` beklenmedik istek.
@@ -48,9 +48,15 @@ Her satırda aynı sentetik kayıtlar, `tr-TR` yerel ayarı ve sabit saat kullan
 ## Karşılaştırma sonucu (`comparison.json`)
 
 - **Toplam çift:** 35 (A bayrak-kapalı 7 mod + B bayrak-kapalı 7 mod + C bayrak-kapalı liste/pano/detay × 7 mod)
-- **Bayt-düzeyinde özdeş:** 34 / 35
-- **Yalnızca piksel/alt-piksel farkı (DOM metni ve geometri özdeş):** 1 / 35 ([`c-flag-off-detail-tablet.png`](candidate/c-flag-off-detail-tablet.png) — 84.155 vs 84.158 bayt, `textIdentical: true`, `geometryIdentical: true`)
+- **Bayt-düzeyinde özdeş:** 35 / 35
+- **Yalnızca piksel/alt-piksel farkı:** 0 / 35 (ilk koşuda `c-flag-off-detail-tablet.png` 3 baytlık sıkıştırma farkı göstermişti; yeniden üretimde özdeş)
 - **DOM veya geometri farkı:** 0 / 35
+
+## Bağımsız inceleme ve düzeltmeler
+
+Bağımsız kod ve görsel incelemede P1 bulgu çıkmadı. Kapatılan bulgular (`743d866`): kayıt reddinden sonraki yenilemede 403/404 erişim kaybının mevcut erişim kaybı durumuna bağlanması ve başarısız yenilemede sessiz kalmama; uygunluğu kaybolan formda açıklama satırı; `acceptedAt` alt sınırının tam dakikaya yukarı yuvarlanması; yönetici `reportedMeetingAt` doğrulama hatasının Türkçe gösterilmesi; bilgi çipinin %200 metinde kelime ortasından bölünmemesi ([pano %200](candidate/c-flag-on-board-text-200.png)); kompakt modlarda zaman alanı ile `Şimdi` düğmesinin aynı satırda kalması ([320 alanlar](candidate/a-flag-on-phone-320-fields.png)); ipucunun paneldeki diğer notlar gibi düğmelerin üstüne alınması ([tablet giriş](candidate/a-flag-on-tablet-entry.png)); `MEETING_HELD` önizlemesindeki tekrar eden satırın kaldırılması.
+
+**PR-2 öncesinden kalan, bu PR’ın değiştirmediği durumlar:** masaüstünde `.review-buttons .compact-button` yüksekliği 43,59 px; 1280 × 900 %200 metinde sağ sütunun sol özet tablosuyla çakışması ve 14 px gövde metni; %200 metinde pano kartı kolonunun çok dar kalması (ör. `Uygulanıyor` sözcüğünün bölünmesi); telefonda onay diyaloğu başlığının üst çubuğun arkasında kalması. Hepsi baseline PNG’lerinde de görülür.
 
 ## Bilinen sınırlar
 
