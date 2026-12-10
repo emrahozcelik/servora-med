@@ -390,8 +390,8 @@ describe.skipIf(!databaseUrl)('PM PR-1 — RECORD_PAST_MEETING (PostgreSQL 17)',
         },
         service,
       );
-      expect(managerRes.statusCode).toBe(409);
-      expect(managerRes.json()).toMatchObject({ code: 'PAST_MEETING_RECORD_NOT_ELIGIBLE' });
+      expect(managerRes.statusCode).toBe(403);
+      expect(managerRes.json()).toMatchObject({ code: 'FORBIDDEN' });
 
       // Other STAFF is not assigned_to.
       const otherStaffRes = await callJobRoute(
@@ -403,8 +403,8 @@ describe.skipIf(!databaseUrl)('PM PR-1 — RECORD_PAST_MEETING (PostgreSQL 17)',
         },
         service,
       );
-      expect(otherStaffRes.statusCode).toBe(409);
-      expect(otherStaffRes.json()).toMatchObject({ code: 'PAST_MEETING_RECORD_NOT_ELIGIBLE' });
+      expect(otherStaffRes.statusCode).toBe(403);
+      expect(otherStaffRes.json()).toMatchObject({ code: 'FORBIDDEN' });
 
       // Card with an OPEN offer fails the START offer rule.
       const openOfferJob = await seedVisitJob(pool, {

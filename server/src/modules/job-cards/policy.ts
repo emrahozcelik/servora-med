@@ -2,6 +2,11 @@ import { AppError } from '../../errors/index.js';
 import { isManagementRole } from '../auth/types.js';
 import { isAssignmentOfferJobType } from './assignment-offer-policy.js';
 import {
+  isInstantBreached,
+  lateStartBreachAt,
+  lateStartDeadlineAt,
+} from './overdue-incidents.js';
+import {
   DELIVERY_PURPOSES,
   type TERMINAL_JOB_CARD_STATUSES,
   type DeliveryItem,
@@ -13,6 +18,7 @@ import {
   type JobPermissionSubject,
   type JobWorkflowAction,
   type LifecycleCommand,
+  type PastMeetingEligibilityChangeRequest,
 } from './types.js';
 
 function forbidden(): never {
@@ -465,4 +471,96 @@ export function assertDeliveryReadyForSubmission(job: JobCard, items: DeliveryIt
       'Ürün teslimi onaya gönderilmek için gerekli bilgileri içermiyor.',
     );
   }
+}
+
+function toValidDate(value: string | Date | null | undefined): Date | null {
+  if (value === null || value === undefined) return null;
+  const parsed = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(parsed.valueOf()) ? null : parsed;
+}
+
+/**
+ * PM contract §6: for retrospective cards (`retrospective_recorded_at IS NOT NULL`),
+ * actual `meeting_at` must satisfy `accepted_at <= meeting_at <= requestTime`.
+ */
+export function isRetrospectiveMeetingTimeValid(
+  meetingAt: string | Date | null | undefined,
+  bounds: { acceptedAt: string | Date | null | undefined; requestTime: Date },
+): boolean {
+  const meeting = toValidDate(meetingAt);
+  const accepted = toValidDate(bounds.acceptedAt);
+  if (meeting === null || accepted === null) return false;
+  const meetingMs = meeting.getTime();
+  return meetingMs >= accepted.getTime() && meetingMs <= bounds.requestTime.getTime();
+}
+
+export type PastMeetingRecordEligibilityFacts = {
+  flagEnabled: boolean;
+  assignmentWindowEnabled?: boolean;
+  actor: JobCardActor;
+  job: JobPermissionSubject & {
+    startedAt: string | Date | null;
+    retrospectiveRecordedAt: string | Date | null;
+    scheduledEndsAt?: string | null;
+    acceptedAt: string | Date | null;
+    revisionEffectiveAt: string | Date | null;
+  };
+  changeRequests: readonly PastMeetingEligibilityChangeRequest[];
+};
+
+/**
+ * PM contract §5 single source of truth for `RECORD_PAST_MEETING` eligibility.
+ * Used identically by the DTO fact `pastMeetingRecordAvailable`, the 049
+ * reservation preflight under the JobCard lock, and the command finalize.
+ */
+export function evaluatePastMeetingRecordEligibility(
+  facts: PastMeetingRecordEligibilityFacts,
+  requestTime: Date,
+): boolean {
+  // 1. Flag on.
+  if (!facts.flagEnabled) return false;
+  // 2. Unstarted, non-retrospective SALES_MEETING in ACCEPTED.
+  if (
+    facts.job.type !== 'SALES_MEETING'
+    || facts.job.status !== 'ACCEPTED'
+    || facts.job.startedAt !== null
+    || facts.job.retrospectiveRecordedAt !== null
+  ) {
+    return false;
+  }
+  // 3. Actor is assigned STAFF and START offer rule holds (reuse START branch
+  // of getAllowedLifecycleCommands, plus no OPEN/foreign offer in window).
+  const assignmentWindowEnabled = facts.assignmentWindowEnabled === true;
+  if (!getAllowedLifecycleCommands(
+    facts.actor,
+    facts.job,
+    requestTime,
+    { assignmentWindowEnabled },
+  ).includes('START')) {
+    return false;
+  }
+  const offer = assignmentWindowEnabled
+    && facts.job.assignmentOffer != null
+    && isAssignmentOfferJobType(facts.job.type)
+    && facts.job.scheduledAt != null
+    ? facts.job.assignmentOffer
+    : null;
+  if (offer !== null && (offer.state !== 'ACCEPTED' || offer.assigneeUserId !== facts.actor.id)) {
+    return false;
+  }
+  // 4. Late by the existing LATE_START rule (computed, never read from incidents).
+  const deadlineAt = lateStartDeadlineAt(facts.job.scheduledEndsAt ?? null);
+  if (deadlineAt === null) return false;
+  const acceptedAt = toValidDate(facts.job.acceptedAt);
+  const revisionEffectiveAt = toValidDate(facts.job.revisionEffectiveAt);
+  if (acceptedAt === null || revisionEffectiveAt === null) return false;
+  const breachAt = lateStartBreachAt({ deadlineAt, acceptedAt, revisionEffectiveAt });
+  if (!isInstantBreached(breachAt, requestTime)) return false;
+  // 5. Current-cycle related request (OPEN or MEETING_HELD) for current assignee.
+  const acceptedAtMs = acceptedAt.getTime();
+  return facts.changeRequests.some((cr) =>
+    cr.jobStatusAtRequest === 'ACCEPTED'
+    && cr.requestedBy === facts.job.assignedTo
+    && cr.requestedAt.getTime() >= acceptedAtMs
+    && (cr.state === 'OPEN' || cr.resolution === 'MEETING_HELD'));
 }

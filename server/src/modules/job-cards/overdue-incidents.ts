@@ -317,7 +317,7 @@ export function approvalWaitBoundarySql(refs: {
 export const DISCHARGING_COMMANDS_BY_DELAY_TYPE: Readonly<
   Record<OverdueIncidentDelayType, readonly string[]>
 > = {
-  LATE_START: ['START', 'CANCEL'],
+  LATE_START: ['START', 'RECORD_PAST_MEETING', 'CANCEL'],
   LATE_SUBMISSION: ['SUBMIT_FOR_APPROVAL', 'CANCEL'],
   APPROVAL_WAIT: ['APPROVE', 'REQUEST_REVISION', 'WITHDRAW_FROM_APPROVAL', 'CANCEL'],
 };

@@ -51,6 +51,8 @@ import {
   assertProductDeliveryJob,
   assertFollowUpSourceEligible,
   assertSalesMeetingJob,
+  evaluatePastMeetingRecordEligibility,
+  isRetrospectiveMeetingTimeValid,
   isTerminalJobStatus,
   getAllowedJobActions,
   getAllowedLifecycleCommands,
@@ -368,6 +370,7 @@ import {
   materializeLateStartIfBreached as produceLateStartBreach,
   materializeLateSubmissionIfBreached as produceLateSubmissionBreach,
   overdueRevisionMissingError,
+  resolveGoverningRevision,
   type OverdueBreachEvaluation,
 } from './overdue-breach-producer.js';
 
@@ -517,6 +520,11 @@ type LifecycleDefinition = {
    * when the client did not send it, so the request hash stays identical.
    */
   correctionDueAt?: string;
+  /**
+   * PM past-meeting recovery: normalized `meetingAt` supplied to
+   * `RECORD_PAST_MEETING`. Undefined for every other lifecycle command.
+   */
+  meetingAt?: string;
 };
 
 type OverdueRecoveryTarget = Pick<
@@ -1026,6 +1034,13 @@ export class JobCardService {
      * rejects and the continuity read offers no action.
      */
     private readonly saleDeliveryAttempts: Readonly<{
+      enabled: boolean;
+    }> = { enabled: false },
+    /**
+     * PM past-meeting recovery: `PAST_MEETING_RECOVERY_ENABLED`. Off by
+     * default so PR-1 stays inert until explicitly enabled.
+     */
+    private readonly pastMeetingRecovery: Readonly<{
       enabled: boolean;
     }> = { enabled: false },
   ) {
@@ -4044,6 +4059,7 @@ export class JobCardService {
     if (!MEETING_DETAIL_FIELDS.some((field) => Object.hasOwn(input, field))) {
       throw validation('body');
     }
+    const requestTime = this.now();
     const result = await this.repository.executeCriticalAction(
       {
         organizationId: actor.organizationId,
@@ -4124,6 +4140,17 @@ export class JobCardService {
         // Validate the merged post-patch state so a partial update cannot
         // persist FOLLOW_UP_REQUIRED without its structured unsuccessful reason.
         validateMeetingDetailsCandidate(candidate, { requireUnsuccessfulReason: true });
+        if ((job.retrospectiveRecordedAt ?? null) !== null
+          && input.meetingAt !== undefined
+          && input.meetingAt !== null) {
+          const instants = await transaction.getJobLifecycleInstants(actor.organizationId, jobCardId);
+          if (!isRetrospectiveMeetingTimeValid(input.meetingAt, {
+            acceptedAt: instants.acceptedAt,
+            requestTime,
+          })) {
+            throw validation('meetingAt');
+          }
+        }
         const changedFields = MEETING_DETAIL_FIELDS.filter((field) => (
           Object.hasOwn(input, field)
           || (field === 'unsuccessfulReason' && Object.hasOwn(input, 'outcome'))
@@ -6828,6 +6855,94 @@ export class JobCardService {
     }, presentation);
   }
 
+  /**
+   * PM contract §5: retrospective recording for an overdue, unstarted
+   * `SALES_MEETING` backed by a current-cycle change request. Transitions the
+   * card to `IN_PROGRESS`, sets `retrospective_recorded_at = reserved_at`,
+   * keeps `started_at = NULL`, writes no `STARTED` fact or location, and
+   * materializes + recovers `LATE_START` episode 1 at `reserved_at`.
+   */
+  async recordPastMeeting(
+    actor: JobCardActor,
+    jobCardId: string,
+    input: { clientActionId: string; expectedVersion: number; meetingAt?: unknown },
+  ) {
+    const lifecycleInput = this.lifecycleInput(input);
+    const meetingAt = isoInstant(input.meetingAt, 'meetingAt');
+    assertStaffStartActor(actor);
+    if (!this.pastMeetingRecovery.enabled) {
+      throw new AppError(
+        'PAST_MEETING_RECOVERY_DISABLED',
+        409,
+        'Geçmiş görüşme kaydı özelliği bu kurulumda kapalı.',
+      );
+    }
+    const definition: LifecycleDefinition = {
+      command: 'RECORD_PAST_MEETING',
+      operationKey: 'JOB_RECORD_PAST_MEETING',
+      target: 'IN_PROGRESS',
+      event: 'JOB_PAST_MEETING_RECORDED',
+      note: null,
+      revisionReason: null,
+      cancelReason: null,
+      noteContext: null,
+      meetingAt,
+    };
+    return this.runLifecycle(actor, jobCardId, lifecycleInput, definition);
+  }
+
+  private async assertPastMeetingRecordCommand(
+    tx: JobCardTransaction,
+    actor: JobCardActor,
+    job: JobCard,
+    meetingAt: string,
+    requestTime: Date,
+  ): Promise<void> {
+    if (actor.organizationId !== job.organizationId
+      || actor.role !== 'STAFF'
+      || actor.id !== job.assignedTo) {
+      throw new AppError('FORBIDDEN', 403, 'Bu işlem için yetkiniz bulunmuyor.');
+    }
+    const instants = await tx.getJobLifecycleInstants(actor.organizationId, job.id);
+    const revision = await resolveGoverningRevision(tx, actor.organizationId, job.id);
+    const offer = this.assignmentWindowEnabled()
+      ? await tx.getLatestAssignmentOffer(actor.organizationId, job.id)
+      : null;
+    const changeRequests = await tx.listPastMeetingEligibilityChangeRequests(
+      actor.organizationId, job.id,
+    );
+    const eligible = evaluatePastMeetingRecordEligibility(
+      {
+        flagEnabled: this.pastMeetingRecovery.enabled,
+        assignmentWindowEnabled: this.assignmentWindowEnabled(),
+        actor,
+        job: {
+          ...job,
+          startedAt: instants.startedAt,
+          retrospectiveRecordedAt: job.retrospectiveRecordedAt ?? null,
+          acceptedAt: instants.acceptedAt,
+          revisionEffectiveAt: revision?.createdAt ?? null,
+          assignmentOffer: this.assignmentOfferSummary(offer),
+        },
+        changeRequests,
+      },
+      requestTime,
+    );
+    if (!eligible) {
+      throw new AppError(
+        'PAST_MEETING_RECORD_NOT_ELIGIBLE',
+        409,
+        'Geçmiş görüşme kaydı bu iş kartı için uygun değil.',
+      );
+    }
+    if (!isRetrospectiveMeetingTimeValid(meetingAt, {
+      acceptedAt: instants.acceptedAt,
+      requestTime,
+    })) {
+      throw validation('meetingAt');
+    }
+  }
+
   async submitForApproval(
     actor: JobCardActor,
     jobCardId: string,
@@ -6928,6 +7043,10 @@ export class JobCardService {
     reservedAt: Date,
   ): Promise<void> {
     if (definition.command === 'START') assertStaffStartActor(actor);
+    if (definition.command === 'RECORD_PAST_MEETING') {
+      await this.assertPastMeetingRecordCommand(tx, actor, job, definition.meetingAt!, reservedAt);
+      return;
+    }
     // JOB-010 release 2b: the offer state is read under the same JobCard lock
     // and passed to the policy so the answer commands exist only in the
     // window, then checked against the deadline (preflight).
@@ -8000,19 +8119,26 @@ export class JobCardService {
           throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
         }
         if (definition.command === 'START' && actionLocation) assertStaffStartActor(actor);
-        // JOB-010 release 2b: re-check the offer state and the deadline in the
-        // finalize transaction. A stale view is a 409 and writes nothing.
-        const lifecycleAssignmentOffer = await this.assertAssignmentOfferCommand(
-          tx, actor, job, definition.command, requestTime,
-        );
-        assertCanTransition(
-          actor,
-          { ...job, assignmentOffer: this.assignmentOfferSummary(lifecycleAssignmentOffer) },
-          definition.command,
-          definition.revisionReason ?? definition.cancelReason ?? undefined,
-          requestTime,
-          { assignmentWindowEnabled: this.assignmentWindowEnabled() },
-        );
+        let lifecycleAssignmentOffer: AssignmentOfferResponseSnapshot | null = null;
+        if (definition.command === 'RECORD_PAST_MEETING') {
+          await this.assertPastMeetingRecordCommand(
+            tx, actor, job, definition.meetingAt!, requestTime,
+          );
+        } else {
+          // JOB-010 release 2b: re-check the offer state and the deadline in the
+          // finalize transaction. A stale view is a 409 and writes nothing.
+          lifecycleAssignmentOffer = await this.assertAssignmentOfferCommand(
+            tx, actor, job, definition.command, requestTime,
+          );
+          assertCanTransition(
+            actor,
+            { ...job, assignmentOffer: this.assignmentOfferSummary(lifecycleAssignmentOffer) },
+            definition.command,
+            definition.revisionReason ?? definition.cancelReason ?? undefined,
+            requestTime,
+            { assignmentWindowEnabled: this.assignmentWindowEnabled() },
+          );
+        }
         if (definition.command === 'START') {
           assertPlannedIntervalForStart(job);
         }
@@ -8172,6 +8298,22 @@ export class JobCardService {
           followUpProposal: persistedProposal,
         });
         if (!updated) throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
+        if (definition.command === 'RECORD_PAST_MEETING') {
+          const existingDetails = await tx.getSubmissionMeetingDetails(
+            actor.organizationId, jobCardId,
+          );
+          if (!existingDetails) invariantViolation();
+          await tx.updateMeetingDetails({
+            organizationId: actor.organizationId,
+            jobCardId,
+            meetingAt: definition.meetingAt!,
+            outcome: existingDetails.outcome,
+            unsuccessfulReason: existingDetails.unsuccessfulReason ?? null,
+            meetingSummary: existingDetails.meetingSummary,
+            nextFollowUpAt: existingDetails.nextFollowUpAt,
+            metContactId: existingDetails.metContactId ?? null,
+          });
+        }
         // SALE-003.1A §3: a successful PRODUCT_DELIVERY submission is physical
         // delivery evidence, written in the same finalize transaction as the
         // transition (anything failing later rolls both back). Write-once: an
@@ -8345,6 +8487,12 @@ export class JobCardService {
             correctionDueAt: storedCorrectionDueAt === null
               ? null
               : storedCorrectionDueAt.toISOString(),
+          };
+        }
+        if (definition.command === 'RECORD_PAST_MEETING') {
+          metadata = {
+            ...(metadata ?? {}),
+            meetingAt: definition.meetingAt!,
           };
         }
 
@@ -8941,6 +9089,7 @@ export class JobCardService {
 
     switch (command) {
       case 'START':
+      case 'RECORD_PAST_MEETING':
         return job.status === 'ACCEPTED'
           ? { ...scope, delayType: 'LATE_START', episodeNo: 1 }
           : null;
@@ -9158,7 +9307,8 @@ export class JobCardService {
           requestTime,
         });
       }
-      case 'START': {
+      case 'START':
+      case 'RECORD_PAST_MEETING': {
         if (job.status !== 'ACCEPTED') return null;
         return this.materializeLateStartIfBreached(tx, {
           ...scope,
@@ -9286,6 +9436,8 @@ export class JobCardService {
           : { correctionDueAt: definition.correctionDueAt }),
         // SALE-002 §5.4: present only when sent, so pre-S3 hashes are stable.
         ...(definition.saleDelivery ? { delivery: definition.saleDelivery } : {}),
+        // PM past-meeting recovery: present only for RECORD_PAST_MEETING.
+        ...(definition.meetingAt !== undefined ? { meetingAt: definition.meetingAt } : {}),
       }),
     };
   }
@@ -10096,6 +10248,7 @@ export class JobCardService {
       // SALE-002 §5.5: internal, viewer-scoped below; never spread into the DTO.
       deliverySourceSale = null,
       linkedDelivery = null,
+      pastMeetingEligibility = null,
       ...job
     } = persistedJob;
     const readinessStatuses: JobCardStatus[] = [
@@ -10166,8 +10319,32 @@ export class JobCardService {
     const assignmentOffer = this.presentAssignmentOffer(
       persisted.assignmentOffer, evaluatedAt, persisted, actor,
     );
+    const retrospectiveRecordedAt = job.retrospectiveRecordedAt ?? null;
+    const pastMeetingRecordAvailable = evaluatePastMeetingRecordEligibility(
+      {
+        flagEnabled: this.pastMeetingRecovery.enabled,
+        assignmentWindowEnabled: this.assignmentWindowEnabled(),
+        actor,
+        job: {
+          ...persistedJob,
+          startedAt: lifecycle?.startedAt ?? null,
+          retrospectiveRecordedAt,
+          acceptedAt: lifecycle?.acceptedAt ?? null,
+          revisionEffectiveAt: pastMeetingEligibility?.revisionEffectiveAt ?? null,
+          earlyStartAuthorized: (persistedJob.earlyStartAuthorization ?? null) !== null,
+          assignmentOffer: this.assignmentOfferSummary(persisted.assignmentOffer),
+        },
+        changeRequests: pastMeetingEligibility?.changeRequests ?? [],
+      },
+      evaluatedAt,
+    );
+    const pastMeetingResultPending = retrospectiveRecordedAt !== null
+      && (job.status === 'IN_PROGRESS' || job.status === 'REVISION_REQUESTED');
     return {
       ...job,
+      retrospectiveRecordedAt,
+      pastMeetingRecordAvailable,
+      pastMeetingResultPending,
       workflowContext: {
         allowedCommands,
         // JOB-010 release 2a: REQUEST_CHANGE / RESOLVE_CHANGE_REQUEST are

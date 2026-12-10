@@ -136,6 +136,7 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
     h.listRecoveryStaffCandidates,
   );
   app.post<{ Params: { id: string } }>('/:id/start', secured, h.start);
+  app.post<{ Params: { id: string } }>('/:id/record-past-meeting', secured, h.recordPastMeeting);
   app.post<{ Params: { id: string } }>('/:id/submit-for-approval', secured, h.submit);
   app.post<{ Params: { id: string } }>('/:id/approve', secured, h.approve);
   app.post<{ Params: { id: string } }>('/:id/request-revision', secured, h.requestRevision);

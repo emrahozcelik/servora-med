@@ -89,6 +89,7 @@ export const JOB_CHANGE_REQUEST_RESOLUTIONS = [
   'REJECTED',
   'SUPERSEDED',
   'ACKNOWLEDGED_ONLY',
+  'MEETING_HELD',
 ] as const;
 export type JobChangeRequestResolution = (typeof JOB_CHANGE_REQUEST_RESOLUTIONS)[number];
 
@@ -458,6 +459,8 @@ export const JOB_CARD_ACTIVITY_EVENTS = [
   'JOB_PENDING_ACCEPTANCE_ALERT_SENT',
   // SALE-002 §5.5: the one delivery an approval opened, recorded on the sale.
   'SALE_DELIVERY_CREATED',
+  // PM past-meeting recovery: retrospective recording of an overdue unstarted visit.
+  'JOB_PAST_MEETING_RECORDED',
 ] as const;
 export type JobCardActivityEvent = (typeof JOB_CARD_ACTIVITY_EVENTS)[number];
 
@@ -492,6 +495,12 @@ export type JobCard = {
   invalidatedAt: string | null;
   invalidatedBy: string | null;
   invalidationReasonCode: JobCardInvalidationReasonCode | null;
+  /**
+   * PM past-meeting recovery: first-wins instant set by `RECORD_PAST_MEETING`
+   * while `startedAt` remains NULL. Optional on the internal type so unit
+   * fixtures remain source-compatible; DB readers always populate it.
+   */
+  retrospectiveRecordedAt?: string | null;
   /**
    * JOB-010 §1a permission fact. Server-computed, never stored on the row and
    * never serialized on the wire: a job whose current assignee and planned
@@ -763,6 +772,23 @@ export type PersistedJobCardDetail = JobCard & {
    * or IN_PROGRESS; otherwise null.
    */
   correctionDueAt: string | null;
+  /**
+   * PM past-meeting recovery: server-internal facts read with a `SALES_MEETING`
+   * `ACCEPTED` detail so `evaluatePastMeetingRecordEligibility` runs on the
+   * exact same rule set as 049 preflight and finalize. Stripped before wire.
+   */
+  pastMeetingEligibility?: {
+    revisionEffectiveAt: Date | null;
+    changeRequests: readonly PastMeetingEligibilityChangeRequest[];
+  };
+};
+
+export type PastMeetingEligibilityChangeRequest = {
+  jobStatusAtRequest: JobCardStatus;
+  requestedBy: string;
+  requestedAt: Date;
+  state: 'OPEN' | 'CLOSED';
+  resolution: JobChangeRequestResolution | null;
 };
 
 /** JOB-010 release 2b: persisted latest offer, server-internal shape. */
@@ -795,6 +821,7 @@ export type ChangeRequestView = {
   reasonText: string;
   requestedAt: string;
   requestedBy: { id: string; name: string | null };
+  reportedMeetingAt?: string | null;
 };
 
 export type CreateChangeRequestInput = {
@@ -945,8 +972,12 @@ export type JobCardFollowUpContext = {
 export type JobCardDetail = Omit<
   PersistedJobCardDetail,
   'lifecycle' | 'sourceJobCardId' | 'followUpInstructions' | 'proposer' | 'assignmentOffer'
-  | 'deliverySourceSale' | 'linkedDelivery'
+  | 'deliverySourceSale' | 'linkedDelivery' | 'pastMeetingEligibility'
 > & {
+  /** PM past-meeting recovery DTO facts (contract §8). */
+  retrospectiveRecordedAt: string | null;
+  pastMeetingRecordAvailable: boolean;
+  pastMeetingResultPending: boolean;
   /**
    * SALE-002 §5.5 (sale detail): the delivery opened from this sale; null when
    * there is none. `id` is present only when the viewer can read the delivery
@@ -1007,6 +1038,7 @@ export type LifecycleCommand =
   | 'DECLINE_ASSIGNMENT'
   | 'RELEASE_ASSIGNMENT'
   | 'START'
+  | 'RECORD_PAST_MEETING'
   | 'SUBMIT_FOR_APPROVAL'
   | 'APPROVE'
   | 'REQUEST_REVISION'

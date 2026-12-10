@@ -221,11 +221,12 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
       expect(card.scheduled_at?.getTime()).toBe(scheduledAt.getTime());
       expect(card.scheduled_ends_at?.getTime()).toBe(scheduledEndsAt.getTime());
 
-      const meetingRows = (await pool.query<{ n: number }>(
-        `SELECT count(*)::int AS n FROM job_card_meeting_details WHERE job_card_id = $1`,
+      const meetingRows = (await pool.query<{ meeting_at: Date | null }>(
+        `SELECT meeting_at FROM job_card_meeting_details WHERE job_card_id = $1`,
         [job.id],
-      )).rows[0]!.n;
-      expect(meetingRows).toBe(0);
+      )).rows;
+      expect(meetingRows).toHaveLength(1);
+      expect(meetingRows[0]!.meeting_at).toBeNull();
 
       const offer = (await pool.query<{ state: string }>(
         `SELECT state FROM job_card_assignment_offers WHERE id = $1`,

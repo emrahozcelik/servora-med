@@ -301,7 +301,7 @@ describe.skipIf(!databaseUrl)('JOB-010 release 2a — Staff change/termination r
       const head = await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1',
       );
-      expect(head.rows[0]?.version).toMatch(/^081_/);
+      expect(head.rows[0]?.version).toMatch(/^082_/);
       const table = await pool.query<{ table: string | null }>(
         "SELECT to_regclass('job_card_change_requests')::text AS table",
       );
@@ -400,6 +400,7 @@ describe.skipIf(!databaseUrl)('JOB-010 release 2a — Staff change/termination r
         reasonText: 'Depoda uygun implant seti yok.',
         requestedAt: clock.now.toISOString(),
         requestedBy: { id: staffId, name: 'Saha Personeli' },
+        reportedMeetingAt: null,
       });
       expect(detail.workflowContext.allowedActions).not.toContain('REQUEST_CHANGE');
       expect(detail.workflowContext.allowedActions).not.toContain('RESOLVE_CHANGE_REQUEST');

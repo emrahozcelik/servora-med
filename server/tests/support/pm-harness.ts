@@ -283,6 +283,13 @@ export async function seedVisitJob(
      VALUES ($1, $2, NULL, $3, $4, 'CREATE', $5)`,
     [input.organizationId, row.id, input.assignedTo, input.createdBy, revisionCreatedAt],
   );
+  if (type === 'SALES_MEETING') {
+    await pool.query(
+      `INSERT INTO job_card_meeting_details (organization_id, job_card_id)
+       VALUES ($1, $2)`,
+      [input.organizationId, row.id],
+    );
+  }
 
   return { id: row.id, version: Number(row.version) };
 }

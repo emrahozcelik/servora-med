@@ -1508,6 +1508,57 @@ requires `followUpContinuity` ([JOB-009](DECISIONS.md)); every other JobCard mus
 - The decision is part of the idempotent request identity; a cancel without it keeps its
   previous request hash.
 
+### Past-meeting recovery (PM PR-1)
+
+Behind `PAST_MEETING_RECOVERY_ENABLED` (default `false`). When disabled, `POST
+/api/job-cards/:id/record-past-meeting` returns `409 PAST_MEETING_RECOVERY_DISABLED`
+after syntax and `STAFF` role checks, and `pastMeetingRecordAvailable` is always `false`.
+
+`POST /api/job-cards/:id/record-past-meeting`
+
+```json
+{
+  "clientActionId": "uuid",
+  "expectedVersion": 3,
+  "meetingAt": "2026-12-01T10:15:00.000Z"
+}
+```
+
+- **Authorization & eligibility.** Non-`STAFF` callers and `STAFF` callers who are not the
+  current `assignedTo` receive `403 FORBIDDEN` (same actor guard semantics as `START`). Unknown
+  or cross-org cards return `404 JOB_CARD_NOT_FOUND`. `RECORD_PAST_MEETING` never appears in
+  `workflowContext.allowedCommands`. Eligibility is evaluated by one shared policy function
+  (`evaluatePastMeetingRecordEligibility`): flag on; `SALES_MEETING` in `ACCEPTED` with
+  `startedAt === null` and `retrospectiveRecordedAt === null`; assigned `STAFF` with the
+  START offer rule holding (no open offer, or latest offer is this acceptance); late by the
+  `LATE_START` rule (`scheduledEndsAt` present and `requestTime >= lateStartBreachAt`); and a
+  current-cycle related change request (`job_status_at_request = 'ACCEPTED'`,
+  `requested_by = assignedTo`, `requested_at >= accepted_at`, and `state = 'OPEN'` or
+  `resolution = 'MEETING_HELD'`). Ineligible cards return
+  `409 PAST_MEETING_RECORD_NOT_ELIGIBLE`.
+- **Bounds & idempotency.** `meetingAt` is required (non-null ISO instant) and must satisfy
+  `accepted_at <= meetingAt <= requestTime` (where `requestTime` is the 049 `reserved_at`
+  instant); outside this window returns `400 VALIDATION_ERROR` on `meetingAt`. Runs through
+  the 049 lifecycle runner (`operationKey: JOB_RECORD_PAST_MEETING`): stale `expectedVersion`
+  returns `409 VERSION_CONFLICT`, exact replay returns the stored receipt, and reusing
+  `clientActionId` with a different `meetingAt` returns `409 CLIENT_ACTION_REUSED`.
+- **Effects (one transaction under the JobCard lock).** Transitions status to `IN_PROGRESS`,
+  sets `retrospective_recorded_at = reserved_at` (first-wins), keeps `started_at = NULL`,
+  writes no `STARTED` accountability fact and no location row, upserts
+  `job_card_meeting_details.meeting_at = meetingAt`, materializes (if absent) and recovers
+  `LATE_START` episode 1 at `reserved_at`, leaves any `OPEN` change request open, and appends
+  `JOB_PAST_MEETING_RECORDED` (`metadata: { meetingAt }`) plus its `job.updated` realtime
+  event.
+- **Retrospective actual-time rule.** While `retrospectiveRecordedAt !== null`, both
+  `PATCH /api/job-cards/:id/meeting-details` and submission readiness (`MEETING_TIME_VALID`
+  / `MEETING_NOT_READY`) enforce `accepted_at <= meeting_at <= requestTime` (no +15 min future
+  tolerance); normal cards keep `meeting_at <= now + 15 min`.
+- **Detail DTO facts.** `GET /api/job-cards/:id` and lifecycle receipts include
+  `retrospectiveRecordedAt: string | null`, `pastMeetingRecordAvailable: boolean`
+  (viewer-specific), `pastMeetingResultPending: boolean` (`retrospectiveRecordedAt !== null`
+  and status in `IN_PROGRESS` | `REVISION_REQUESTED`), and `changeRequest.reportedMeetingAt:
+  string | null`.
+
 ### Change/termination request (JOB-010 release 2a, decision D1)
 
 Staff never cancel a customer's JobCard (release 2c). From release 2a the assigned Staff

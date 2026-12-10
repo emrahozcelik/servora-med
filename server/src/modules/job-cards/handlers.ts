@@ -217,6 +217,7 @@ const ASSIGNMENT_ACCEPT_PROPOSAL_FIELDS = [
   'clientActionId', 'expectedVersion', 'offerId',
 ] as const;
 const START_FIELDS = [...LIFECYCLE_FIELDS, 'locationCapture'] as const;
+const RECORD_PAST_MEETING_FIELDS = [...LIFECYCLE_FIELDS, 'meetingAt'] as const;
 const LIFECYCLE_NOTE_FIELDS = [...LIFECYCLE_FIELDS, 'note'] as const;
 // SALE-002 §4.5 (R18): the five pair-capable commands accept the linked sale's
 // concurrency precondition. LIFECYCLE_FIELDS, START_FIELDS, the cancel list and
@@ -426,6 +427,12 @@ export function createJobCardHandlers(service: JobCardService) {
         request.params.id,
         body(request, START_FIELDS) as never,
         { includeSubmitLocationCapability: includeSubmitLocationCapability(request.query) },
+      ),
+    recordPastMeeting: async (request: FastifyRequest<{ Params: Params }>) =>
+      service.recordPastMeeting(
+        actor(request),
+        request.params.id,
+        body(request, RECORD_PAST_MEETING_FIELDS) as never,
       ),
     submit: async (request: FastifyRequest<{ Params: Params }>) =>
       service.submitForApproval(

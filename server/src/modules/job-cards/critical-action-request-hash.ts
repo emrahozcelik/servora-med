@@ -166,6 +166,11 @@ export type LifecycleRequestIdentity = {
    * client sent one, so every hash recorded before S3 stays byte-identical.
    */
   delivery?: SaleApprovalDeliveryInput | null;
+  /**
+   * PM past-meeting recovery: actual meetingAt supplied to RECORD_PAST_MEETING.
+   * Present-only so all existing lifecycle hashes stay byte-identical.
+   */
+  meetingAt?: string | null;
 };
 
 /**
@@ -246,6 +251,9 @@ export function lifecycleRequestHash(identity: LifecycleRequestIdentity): string
       ? { correctionDueAt: canonicalInstantValue(identity.correctionDueAt) }
       : {}),
     ...saleApprovalDeliveryIntent(identity.delivery),
+    ...(identity.meetingAt !== undefined && identity.meetingAt !== null
+      ? { meetingAt: canonicalInstantValue(identity.meetingAt) }
+      : {}),
   });
 }
 

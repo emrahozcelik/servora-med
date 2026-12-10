@@ -1,4 +1,5 @@
 import { AppError } from '../../errors/index.js';
+import { isRetrospectiveMeetingTimeValid } from './policy.js';
 import { MAX_SALE_ITEMS, saleQuantity } from './sale-input.js';
 import { isSaleTimeValid } from './sale-policy.js';
 import type { SubmissionReader } from './repository.js';
@@ -117,9 +118,17 @@ async function evaluateMeeting(
     actor.organizationId,
     jobCard.id,
   );
+  const isRetrospective = (jobCard.retrospectiveRecordedAt ?? null) !== null;
+  const acceptedAt = isRetrospective
+    ? ((jobCard as { lifecycle?: { acceptedAt?: string | null } }).lifecycle?.acceptedAt
+      ?? (await reader.getSubmissionLifecycleInstants?.(actor.organizationId, jobCard.id))?.acceptedAt
+      ?? null)
+    : null;
   const meetingAt = details?.meetingAt ? new Date(details.meetingAt) : null;
   const meetingAtValid = meetingAt !== null && !Number.isNaN(meetingAt.valueOf())
-    && meetingAt.valueOf() <= evaluatedAt.valueOf() + 15 * 60_000;
+    && (isRetrospective
+      ? isRetrospectiveMeetingTimeValid(meetingAt, { acceptedAt, requestTime: evaluatedAt })
+      : meetingAt.valueOf() <= evaluatedAt.valueOf() + 15 * 60_000);
   const outcomeValid = details?.outcome !== null
     && details?.outcome !== undefined
     && MEETING_OUTCOMES.includes(details.outcome);
@@ -181,6 +190,14 @@ async function evaluateMeeting(
     if (!notHeldVisit) {
       if (meetingAt === null || Number.isNaN(meetingAt.valueOf())) {
         fieldErrors.meetingAt = 'Gerçekleşen görüşme zamanı zorunludur.';
+      } else if (isRetrospective) {
+        const acceptedDate = acceptedAt === null ? null : new Date(acceptedAt);
+        if (acceptedDate === null || Number.isNaN(acceptedDate.valueOf())
+          || meetingAt.valueOf() < acceptedDate.valueOf()) {
+          fieldErrors.meetingAt = 'Görüşme zamanı kabul zamanından önce olamaz.';
+        } else if (meetingAt.valueOf() > evaluatedAt.valueOf()) {
+          fieldErrors.meetingAt = 'Görüşme zamanı şimdiki zamandan ileri olamaz.';
+        }
       } else if (meetingAt.valueOf() > evaluatedAt.valueOf() + 15 * 60_000) {
         fieldErrors.meetingAt = 'Görüşme zamanı izin verilen gelecek toleransını aşıyor.';
       }
