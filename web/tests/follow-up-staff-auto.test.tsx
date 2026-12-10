@@ -213,6 +213,11 @@ describe('JobDetail suggestion failure semantics', () => {
     },
     followUpContext: null,
     followUpProposal: null,
+    retrospectiveRecordedAt: null,
+    pastMeetingRecordAvailable: false,
+    pastMeetingResultPending: false,
+    meetingHeldDecisionAvailable: false,
+    meetingHeldDeclaration: null,
   };
 
   const staff = {
@@ -362,6 +367,11 @@ describe('JobDetail Staff AUTO submit integration', () => {
     },
     followUpContext: null,
     followUpProposal: null,
+    retrospectiveRecordedAt: null,
+    pastMeetingRecordAvailable: false,
+    pastMeetingResultPending: false,
+    meetingHeldDecisionAvailable: false,
+    meetingHeldDeclaration: null,
   };
 
   const staff = {

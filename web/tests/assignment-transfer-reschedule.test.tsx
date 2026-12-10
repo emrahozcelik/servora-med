@@ -124,6 +124,11 @@ function jobCard(overrides: Partial<JobCard> = {}): JobCard {
     changeRequest: null,
     assignmentOffer: declinedOffer,
     hasOpenOverdueIncident: false, correctionDueAt: null,
+    retrospectiveRecordedAt: null,
+    pastMeetingRecordAvailable: false,
+    pastMeetingResultPending: false,
+    meetingHeldDecisionAvailable: false,
+    meetingHeldDeclaration: null,
     ...overrides,
   };
 }

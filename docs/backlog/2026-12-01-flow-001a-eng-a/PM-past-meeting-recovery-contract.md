@@ -203,7 +203,9 @@ Normal cards keep today's rule
 ## 10. PR-2 (web): contract and screen spec
 
 PR-1 merged as `7ea637a` (main CI 10/10). PR-2 adds the web side on top of it and
-changes no server behaviour, DTO, migration or flag default. Product authority:
+changes no DTO, migration or flag default. One server parity fix: like START
+(#347/P2), `record-past-meeting` honours `includeSubmitLocationCapability`, because
+its receipt replaces the screen state before a same-screen SUBMIT. Product authority:
 ENG-A2.1 §10 "Öncelikli saha vakası" (flow, Görünürlük and Yönetici beyanı rows,
 acceptance scenarios 1–12). UI authority: UI-001, UI-007, UI-009 (P-01, P-02;
 P-14 untouched), UI-010, DESIGN.md Decision forms, Date and time input, Status

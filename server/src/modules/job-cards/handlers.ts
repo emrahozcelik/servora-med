@@ -433,6 +433,7 @@ export function createJobCardHandlers(service: JobCardService) {
         actor(request),
         request.params.id,
         body(request, RECORD_PAST_MEETING_FIELDS) as never,
+        { includeSubmitLocationCapability: includeSubmitLocationCapability(request.query) },
       ),
     submit: async (request: FastifyRequest<{ Params: Params }>) =>
       service.submitForApproval(
