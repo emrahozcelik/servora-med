@@ -6027,7 +6027,9 @@ export class JobCardService {
             changeRequestId,
             resolution,
             resolvedAt: requestTime.toISOString(),
-            reportedMeetingAt,
+            ...(resolution === 'MEETING_HELD' && reportedMeetingAt !== null
+              ? { reportedMeetingAt }
+              : {}),
           } satisfies ResolveChangeRequestReceipt,
           realtimeEvents: resolved.realtimeEvents,
         };
@@ -10501,6 +10503,7 @@ export class JobCardService {
     };
     return {
       ...item,
+      pastMeetingResultPending: item.pastMeetingResultPending === true,
       allowedCommands: getAllowedLifecycleCommands(
         actor, subject, evaluatedAt,
         { assignmentWindowEnabled: this.assignmentWindowEnabled() },

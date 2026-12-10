@@ -558,8 +558,8 @@ async function selectLatestMeetingHeldDeclaration(
     reported_meeting_at: Date;
     resolved_at: Date;
     resolution_note: string | null;
-    declared_by_id: string;
-    declared_by_name: string;
+    declared_by_id: string | null;
+    declared_by_name: string | null;
   }>(
     `SELECT cr.id,
             cr.reported_meeting_at,
@@ -568,7 +568,7 @@ async function selectLatestMeetingHeldDeclaration(
             declarer.id AS declared_by_id,
             declarer.name AS declared_by_name
        FROM job_card_change_requests cr
-       JOIN users declarer
+       LEFT JOIN users declarer
          ON declarer.organization_id = cr.organization_id
         AND declarer.id = cr.resolved_by
       WHERE cr.organization_id = $1
@@ -584,7 +584,9 @@ async function selectLatestMeetingHeldDeclaration(
   return {
     changeRequestId: row.id,
     reportedMeetingAt: row.reported_meeting_at.toISOString(),
-    declaredBy: { id: row.declared_by_id, name: row.declared_by_name },
+    declaredBy: row.declared_by_id === null
+      ? null
+      : { id: row.declared_by_id, name: row.declared_by_name },
     declaredAt: row.resolved_at.toISOString(),
     note: row.resolution_note,
   };
@@ -3442,7 +3444,6 @@ function mapJobCardListItem(row: JobCardListRow): PersistedJobCardListItem {
       : { id: row.contact_id, name: row.contact_name! },
     assignee: { id: row.assignee_id, name: row.assignee_name },
     deliveryItemCount: Number(row.delivery_item_count),
-    pastMeetingResultPending: row.past_meeting_result_pending === true,
   };
 }
 
@@ -3470,6 +3471,7 @@ function mapOverdueJobCardListItem(row: JobCardListRow): PersistedJobCardListIte
 function mapJobCardListItemWithAuthorization(row: JobCardListRow): PersistedJobCardListItem {
   return {
     ...mapJobCardListItem(row),
+    pastMeetingResultPending: row.past_meeting_result_pending === true,
     earlyStartAuthorized: row.has_early_start_authorization === true,
     assignmentOffer: row.assignment_offer_state == null
       || row.assignment_offer_due_at == null
@@ -3488,6 +3490,7 @@ function mapOverdueJobCardListItemWithAuthorization(
 ): PersistedJobCardListItem {
   return {
     ...mapOverdueJobCardListItem(row),
+    pastMeetingResultPending: row.past_meeting_result_pending === true,
     earlyStartAuthorized: row.has_early_start_authorization === true,
     assignmentOffer: row.assignment_offer_state == null
       || row.assignment_offer_due_at == null

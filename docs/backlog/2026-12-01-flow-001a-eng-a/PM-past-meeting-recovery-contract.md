@@ -34,6 +34,14 @@ inert on its own:
 - `MEETING_HELD` is accepted only from the resolve endpoint and only when the
   flag is on; the old web never sends it.
 
+Old web compatibility rule (owner review 2026-12-10): the current web parses many
+response objects with strict key sets (`exactObject`). With the flag off, every response
+object that the current web parses strictly keeps its exact pre-PM key set. New PM
+fields may appear only on objects the current web parses leniently (job detail and
+list/board/follow-up item roots) or on responses that exist only when the flag is on
+(`MEETING_HELD` receipts, `JOB_PAST_MEETING_RECORDED` activity, `REQUEST_MEETING_HELD`
+history). A server regression test pins these key sets.
+
 ## 3. Migration `082_past_meeting_recovery.sql`
 
 Additive, no DML/backfill, fails clearly if the prior definitions differ (same
@@ -151,7 +159,8 @@ Normal cards keep today's rule
   `pastMeetingRecordAvailable: boolean` (viewer-specific, false for non-eligible
   viewers); `pastMeetingResultPending: boolean` = `retrospectiveRecordedAt !== null`
   and status in (`IN_PROGRESS`, `REVISION_REQUESTED`).
-- Resolve receipt: `reportedMeetingAt: string | null`. The open `changeRequest`
+- Resolve receipt: carries `reportedMeetingAt` **only** when the resolution is
+  `MEETING_HELD`; every other resolve receipt keeps its exact pre-PM key set. The open `changeRequest`
   projection keeps its meaning (the single OPEN request only) and gains no PM field.
 - Owner review 2026-12-10 (three P2s):
   1. **Persistent declaration.** Job detail `meetingHeldDeclaration:
@@ -163,7 +172,8 @@ Normal cards keep today's rule
      (`meetingDetails.meetingAt`) are read separately; neither overwrites the other.
   2. **List and board.** `pastMeetingResultPending` (same definition as on the detail)
      is projected on the existing job list, board and follow-up list items, computed
-     in the projection SQL. No new status, report, filter or lateness engine.
+     in the projection SQL. No new status, report, filter or lateness engine. It is not
+     added to any report item (for example the approvals report).
   3. **Manager decision availability.** Job detail `meetingHeldDecisionAvailable:
      boolean`, viewer-specific, computed on the server by the same pure function the
      resolve path uses to accept or reject `MEETING_HELD` (flag, existing resolve

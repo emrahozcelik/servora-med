@@ -474,7 +474,6 @@ describe.skipIf(!databaseUrl)('RESCUE-003/B neutral acknowledgement and atomic C
         changeRequestId: req1.changeRequestId,
         resolution: 'ACKNOWLEDGED_ONLY',
         resolvedAt: clock.now.toISOString(),
-        reportedMeetingAt: null,
       });
 
       expect(await readChangeRequestRow(pool, req1.changeRequestId)).toMatchObject({

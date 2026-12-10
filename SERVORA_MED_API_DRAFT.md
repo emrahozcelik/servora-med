@@ -1560,7 +1560,7 @@ after syntax and `STAFF` role checks, and `pastMeetingRecordAvailable` is always
   (viewer-specific: `PAST_MEETING_RECOVERY_ENABLED`, viewer satisfies the resolve
   authorization check in the organization, card is `SALES_MEETING` in `ACCEPTED`, and an
   `OPEN` current-cycle request exists), and `meetingHeldDeclaration: { changeRequestId,
-  reportedMeetingAt, declaredBy: { id, name }, declaredAt, note } | null` (the latest closed
+  reportedMeetingAt, declaredBy: { id, name } | null, declaredAt, note } | null` (the latest closed
   `MEETING_HELD` decision on the card, preserved across all statuses). Job list
   (`GET /api/job-cards`), board (`GET /api/job-cards/board`), and follow-up
   (`GET /api/job-cards/:id/follow-ups`) items carry `pastMeetingResultPending: boolean`
@@ -1638,8 +1638,11 @@ Response `200`:
 
 ```json
 { "jobCardId": "uuid", "changeRequestId": "uuid", "resolution": "LINKED_JOB_CREATED",
-  "resolvedAt": "2026-11-20T11:00:00.000Z", "reportedMeetingAt": null }
+  "resolvedAt": "2026-11-20T11:00:00.000Z" }
 ```
+
+(`reportedMeetingAt` is included on the resolve receipt only when `resolution` is
+`MEETING_HELD`; every other resolution keeps the exact four-key receipt.)
 
 An open request is closed by the command that ends the job's open question, inside that
 command's transaction: `cancel` writes `CANCELLED` with the cancelling actor, `approve` and
@@ -1654,7 +1657,8 @@ requestedAt, requestedBy: { id, name }, customer: { id, name } | null, jobPath }
 
 The job detail exposes the currently open request as
 `changeRequest: { id, reasonCode, reasonText, requestedAt, requestedBy: { id, name } } | null`
-(with no PM-specific fields; `ResolveChangeRequestReceipt` keeps `reportedMeetingAt: string | null`),
+(with no PM-specific fields; `ResolveChangeRequestReceipt` includes `reportedMeetingAt?: string`
+only when `resolution === 'MEETING_HELD'`),
 and `workflowContext.allowedActions` gains `REQUEST_CHANGE` (assigned STAFF, active job, no
 open request) and `RESOLVE_CHANGE_REQUEST` (MANAGER/ADMIN, open request).
 
@@ -2408,7 +2412,7 @@ type JobCardDetail = {
   meetingHeldDeclaration: {
     changeRequestId: string
     reportedMeetingAt: string
-    declaredBy: { id: string; name: string | null }
+    declaredBy: { id: string; name: string | null } | null
     declaredAt: string
     note: string | null
   } | null

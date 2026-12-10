@@ -324,7 +324,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
         expect(res.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
       }
 
-      // Resolving with ACKNOWLEDGED_ONLY without reportedMeetingAt succeeds and returns reportedMeetingAt: null.
+      // Resolving with ACKNOWLEDGED_ONLY without reportedMeetingAt succeeds and omits reportedMeetingAt.
       const ackRes = await callJobRoute(
         org.manager,
         {
@@ -339,10 +339,13 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
         service,
       );
       expect(ackRes.statusCode).toBe(200);
-      expect(ackRes.json()).toMatchObject({
+      expect(ackRes.json()).toEqual({
+        jobCardId: job.id,
+        changeRequestId: requestId,
         resolution: 'ACKNOWLEDGED_ONLY',
-        reportedMeetingAt: null,
+        resolvedAt: expect.any(String),
       });
+      expect(ackRes.json()).not.toHaveProperty('reportedMeetingAt');
     });
   });
 
@@ -1040,6 +1043,25 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
         changeRequestId: laterRequestId,
         reportedMeetingAt: laterReportedAt,
         declaredBy: { id: org.admin.id, name: 'PM Admin' },
+        declaredAt: laterResolvedAt.toISOString(),
+        note: 'Güncel ikinci beyan',
+      });
+
+      // Nullable resolved_by must not drop the declaration (LEFT JOIN users).
+      await pool.query(
+        `UPDATE job_card_change_requests SET resolved_by = NULL WHERE id = $1`,
+        [laterRequestId],
+      );
+      const nullDeclarerDetail = await callJobRoute(
+        org.staff,
+        { method: 'GET', url: `/api/job-cards/${multiJob.id}` },
+        service,
+      );
+      expect(nullDeclarerDetail.statusCode).toBe(200);
+      expect(nullDeclarerDetail.json().meetingHeldDeclaration).toEqual({
+        changeRequestId: laterRequestId,
+        reportedMeetingAt: laterReportedAt,
+        declaredBy: null,
         declaredAt: laterResolvedAt.toISOString(),
         note: 'Güncel ikinci beyan',
       });

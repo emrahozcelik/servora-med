@@ -792,7 +792,7 @@ export type PersistedJobCardDetail = JobCard & {
 export type MeetingHeldDeclarationView = {
   changeRequestId: string;
   reportedMeetingAt: string;
-  declaredBy: { id: string; name: string | null };
+  declaredBy: { id: string; name: string | null } | null;
   declaredAt: string;
   note: string | null;
 };
@@ -902,7 +902,8 @@ export type ResolveChangeRequestReceipt = {
   changeRequestId: string;
   resolution: JobChangeRequestDecision;
   resolvedAt: string;
-  reportedMeetingAt: string | null;
+  /** Present only when `resolution === 'MEETING_HELD'` so old web strict parsers stay intact. */
+  reportedMeetingAt?: string;
 };
 
 /** One row of the management open-request list, oldest first. */
@@ -1165,8 +1166,10 @@ export type PersistedJobCardListItem = {
    * PM past-meeting recovery (contract §8.2): true while a retrospectively
    * recorded SALES_MEETING still awaits its meeting result
    * (`retrospectiveRecordedAt !== null` and status in `IN_PROGRESS` | `REVISION_REQUESTED`).
+   * Emitted only on the job list, board, and follow-up projections — never on
+   * report items (`ApprovalItem`).
    */
-  pastMeetingResultPending: boolean;
+  pastMeetingResultPending?: boolean;
   /**
    * Derived current-overdue snapshot. Both fields are present ONLY on the
    * server-owned overdue list view (`overdue=true`), which is the single
@@ -1194,6 +1197,7 @@ export type PersistedJobCardListItem = {
 };
 
 export type JobCardListItem = PersistedJobCardListItem & {
+  pastMeetingResultPending: boolean;
   allowedCommands: LifecycleCommand[];
 };
 
