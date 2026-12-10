@@ -62,6 +62,17 @@ Başarı tek bir ret oranıyla ölçülmez. Gerekli takiplerin sürmesi ve kulla
 
 **Durum (2026-12-10):** Adım 1–3 tamamlandı. R1, `a273411` ile yayında ([R1 yayın kaydı](r1-release-record.md)). Adım 4'teki başlangıç örneklemi ve adım 5 (CI güvenilirliği) açık. Faz 1 çıkış koşulu henüz sağlanmadı.
 
+**B1 penceresi ve paralel ENG (2026-12-10 revizyonu).**
+
+- **B1 başlangıç örneklemi**
+  - R1 kohortu, 11–24 Aralık 2026 arasındaki 14 tam takvim günü boyunca (Europe/Istanbul) gözlenir. 10 Aralık'ın yayın öncesi kısmı B1'e karışmaz.
+  - Değerlendirme 25 Aralık'ta, ayrı onayla yapılır. 14 gün istatistiksel yeterlilik garantisi değil, asgari gözlem süresidir; yeterli olay hacmi ayrıca aranır.
+  - Ölçüm aracı [`docs/operations/sql/faz-1-4-baseline-v1.sql`](../../operations/sql/faz-1-4-baseline-v1.sql). Yöntem repoda tutulur, sayılar özel operasyon kaydında.
+  - Sorgu için uygulama hesabı yerine yalnız gerekli tablolara erişen sınırlı bir salt okunur rol tercih edilir. Rolün oluşturulması ayrı bir operasyon onayıdır.
+- **Production davranışı.** R1 kohortunu korumak için B1 penceresinde production'a yeni bir deploy, flag değişikliği veya aktivasyon yapılmaz. Kesinti ve güvenlik düzeltmeleri ayrı karar olarak bu kuralın dışındadır; yapılırsa kohort kesintisi B1 kaydına yazılır.
+- **ENG paralel yürür.** B1 gözlemi ENG'yi durdurmaz. ENG tasarımı, kodlaması, testleri, PR'ları ve merge'leri Faz 2'deki kendi kabul kapılarıyla ilerler: rev.4 kabulünden sonra ayrı GO, sırasıyla A2.1, A2.2 ve B.1. Geliştirme ile production aktivasyonu kesin olarak ayrıdır. Main'e giren ENG kodu B1 boyunca deploy edilmez.
+- **AK-01/08 pilotu** B1 kabul edilene kadar HOLD'da kalır. Böylece pilotun ve ENG'nin etkisi ayrı kohortlarda değerlendirilebilir.
+
 ### Faz 2 · ENG çekirdeği
 
 Her dilim aynı akışı izler: ayrı GO → küçük draft PR → yerel RED/GREEN → exact-head CI → bağımsız inceleme → açık merge yetkisi → main'de exact SHA CI ve release paketi.
@@ -161,3 +172,4 @@ Yeni kayıtlar sona eklenir. Eski kayıtlar silinmez. Bir karar değişirse, han
 | 2026-12-09 | Faz 1.1 canlı durum ölçümü (salt okunur): production `94e244b`, şema 001–075, bekleyen 076–081, 080 demo önkoşulu 0/0/0. | [R1 yayın kaydı](r1-release-record.md) | Tamam |
 | 2026-12-09 | Faz 1.2: kurulu guard `abf4f3bf…` ile değiştirildi, profil yeniden mühürlendi. Kontrol sırasında 2026-11-23 Node yamasından kalan eski `nodeSha256` bulundu ve aynı geçişte mühürlendi. Host paket yamaları için runbook kuralı eklendi. | [#651](https://github.com/emrahozcelik/servora-med/pull/651) · [#654](https://github.com/emrahozcelik/servora-med/pull/654) · [R1 yayın kaydı](r1-release-record.md) | Tamam |
 | 2026-12-10 | R1 yayınlandı: `a273411`, 076–081 (6 migration), smoke, postdeploy backup ve observation PASS. Ürün sahibi yedi sözleşme kararını onayladı; PEOPLE-001 / 081 production HOLD'u kaldırıldı. RESCUE-004/A için migration'lı aktivasyon gerekçesiyle normal deploy yolu kabul edildi. | [Deploy run 48407966683](https://github.com/emrahozcelik/servora-med/actions/runs/48407966683) · [R1 yayın kaydı](r1-release-record.md) | Yayında; Faz 1.4 başlangıç örneklemi açık |
+| 2026-12-10 | B1 penceresi 11–24 Aralık, değerlendirme 25 Aralık. ENG tasarım ve geliştirmesi B1 gözlemiyle paralel, kendi kapılarıyla; B1 boyunca production deploy, flag ve aktivasyon yok; AK-01/08 pilotu B1 kabulüne kadar HOLD. Faz 1.4 ölçümünde sınırlı salt okunur rol tercih edilir (oluşturulması ayrı onay). | Ürün sahibi değerlendirmesi (2026-12-10) · Faz 1 "B1 penceresi ve paralel ENG" | Onay bekliyor (bu PR) |
