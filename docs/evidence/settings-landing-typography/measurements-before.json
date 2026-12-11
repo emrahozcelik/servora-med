@@ -1,0 +1,1185 @@
+{
+  "phase": "before",
+  "now": "2026-12-03T07:00:00.000Z",
+  "browser": "chromium 140.0.7339.186",
+  "locale": "tr-TR",
+  "timezone": "Europe/Istanbul",
+  "role": "ADMIN (backup capability)",
+  "textMethod": "html { font-size: 200%; }",
+  "captures": [
+    {
+      "file": "settings-landing-320-text-100",
+      "width": 320,
+      "text": 100,
+      "rootFontPx": 16,
+      "overflow": false,
+      "gridColumns": 1,
+      "h1": [
+        "Ayarlar"
+      ],
+      "alerts": [],
+      "cards": [
+        {
+          "title": "Profil",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 16,
+            "y": 91,
+            "width": 288,
+            "height": 113
+          }
+        },
+        {
+          "title": "Güvenlik",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 16,
+            "y": 220,
+            "width": 288,
+            "height": 89
+          }
+        },
+        {
+          "title": "Bildirimler",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 16,
+            "y": 325,
+            "width": 288,
+            "height": 113
+          }
+        },
+        {
+          "title": "Uygulama",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 16,
+            "y": 454,
+            "width": 288,
+            "height": 137
+          }
+        },
+        {
+          "title": "Veri Yönetimi",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 16,
+            "y": 607,
+            "width": 288,
+            "height": 137
+          }
+        },
+        {
+          "title": "Demo verileri",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 16,
+            "y": 760,
+            "width": 288,
+            "height": 113
+          }
+        },
+        {
+          "title": "Yedekleme ve Kurtarma",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 16,
+            "y": 889,
+            "width": 288,
+            "height": 113
+          }
+        }
+      ],
+      "navLabels": [
+        {
+          "text": "İşler",
+          "lines": 1
+        },
+        {
+          "text": "Müşt.",
+          "lines": 1
+        },
+        {
+          "text": "Rapor",
+          "lines": 1
+        },
+        {
+          "text": "Menü",
+          "lines": 1
+        }
+      ]
+    },
+    {
+      "file": "settings-landing-320-text-200",
+      "width": 320,
+      "text": 200,
+      "rootFontPx": 32,
+      "overflow": false,
+      "gridColumns": 1,
+      "h1": [
+        "Ayarlar"
+      ],
+      "alerts": [],
+      "cards": [
+        {
+          "title": "Profil",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 32,
+            "y": 180,
+            "width": 256,
+            "height": 235
+          }
+        },
+        {
+          "title": "Güvenlik",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 32,
+            "y": 447,
+            "width": 256,
+            "height": 278
+          }
+        },
+        {
+          "title": "Bildirimler",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 32,
+            "y": 757,
+            "width": 256,
+            "height": 278
+          }
+        },
+        {
+          "title": "Uygulama",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 32,
+            "y": 1066,
+            "width": 256,
+            "height": 407
+          }
+        },
+        {
+          "title": "Veri Yönetimi",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 32,
+            "y": 1506,
+            "width": 256,
+            "height": 407
+          }
+        },
+        {
+          "title": "Demo verileri",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 32,
+            "y": 1945,
+            "width": 256,
+            "height": 321
+          }
+        },
+        {
+          "title": "Yedekleme ve Kurtarma",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 32,
+            "y": 2298,
+            "width": 256,
+            "height": 364
+          }
+        }
+      ],
+      "navLabels": [
+        {
+          "text": "İşler",
+          "lines": 1
+        },
+        {
+          "text": "Müşt.",
+          "lines": 2
+        },
+        {
+          "text": "Rapor",
+          "lines": 2
+        },
+        {
+          "text": "Menü",
+          "lines": 2
+        }
+      ]
+    },
+    {
+      "file": "settings-landing-390-text-100",
+      "width": 390,
+      "text": 100,
+      "rootFontPx": 16,
+      "overflow": false,
+      "gridColumns": 1,
+      "h1": [
+        "Ayarlar"
+      ],
+      "alerts": [],
+      "cards": [
+        {
+          "title": "Profil",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 16,
+            "y": 91,
+            "width": 358,
+            "height": 89
+          }
+        },
+        {
+          "title": "Güvenlik",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 16,
+            "y": 196,
+            "width": 358,
+            "height": 89
+          }
+        },
+        {
+          "title": "Bildirimler",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 16,
+            "y": 301,
+            "width": 358,
+            "height": 89
+          }
+        },
+        {
+          "title": "Uygulama",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 16,
+            "y": 406,
+            "width": 358,
+            "height": 113
+          }
+        },
+        {
+          "title": "Veri Yönetimi",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 16,
+            "y": 535,
+            "width": 358,
+            "height": 113
+          }
+        },
+        {
+          "title": "Demo verileri",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 16,
+            "y": 664,
+            "width": 358,
+            "height": 113
+          }
+        },
+        {
+          "title": "Yedekleme ve Kurtarma",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 16,
+            "y": 793,
+            "width": 358,
+            "height": 113
+          }
+        }
+      ],
+      "navLabels": [
+        {
+          "text": "İşler",
+          "lines": 1
+        },
+        {
+          "text": "Müşt.",
+          "lines": 1
+        },
+        {
+          "text": "Rapor",
+          "lines": 1
+        },
+        {
+          "text": "Menü",
+          "lines": 1
+        }
+      ]
+    },
+    {
+      "file": "settings-landing-390-text-200",
+      "width": 390,
+      "text": 200,
+      "rootFontPx": 32,
+      "overflow": false,
+      "gridColumns": 1,
+      "h1": [
+        "Ayarlar"
+      ],
+      "alerts": [],
+      "cards": [
+        {
+          "title": "Profil",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 32,
+            "y": 180,
+            "width": 326,
+            "height": 235
+          }
+        },
+        {
+          "title": "Güvenlik",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 32,
+            "y": 447,
+            "width": 326,
+            "height": 191
+          }
+        },
+        {
+          "title": "Bildirimler",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 32,
+            "y": 670,
+            "width": 326,
+            "height": 235
+          }
+        },
+        {
+          "title": "Uygulama",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 32,
+            "y": 937,
+            "width": 326,
+            "height": 321
+          }
+        },
+        {
+          "title": "Veri Yönetimi",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 32,
+            "y": 1290,
+            "width": 326,
+            "height": 321
+          }
+        },
+        {
+          "title": "Demo verileri",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 32,
+            "y": 1643,
+            "width": 326,
+            "height": 278
+          }
+        },
+        {
+          "title": "Yedekleme ve Kurtarma",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 32,
+            "y": 1952,
+            "width": 326,
+            "height": 321
+          }
+        }
+      ],
+      "navLabels": [
+        {
+          "text": "İşler",
+          "lines": 1
+        },
+        {
+          "text": "Müşt.",
+          "lines": 2
+        },
+        {
+          "text": "Rapor",
+          "lines": 2
+        },
+        {
+          "text": "Menü",
+          "lines": 2
+        }
+      ]
+    },
+    {
+      "file": "settings-landing-768-text-100",
+      "width": 768,
+      "text": 100,
+      "rootFontPx": 16,
+      "overflow": false,
+      "gridColumns": 1,
+      "h1": [
+        "Ayarlar"
+      ],
+      "alerts": [],
+      "cards": [
+        {
+          "title": "Profil",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 16,
+            "y": 91,
+            "width": 736,
+            "height": 89
+          }
+        },
+        {
+          "title": "Güvenlik",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 16,
+            "y": 196,
+            "width": 736,
+            "height": 89
+          }
+        },
+        {
+          "title": "Bildirimler",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 16,
+            "y": 301,
+            "width": 736,
+            "height": 89
+          }
+        },
+        {
+          "title": "Uygulama",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 16,
+            "y": 406,
+            "width": 736,
+            "height": 89
+          }
+        },
+        {
+          "title": "Veri Yönetimi",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 16,
+            "y": 511,
+            "width": 736,
+            "height": 89
+          }
+        },
+        {
+          "title": "Demo verileri",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 16,
+            "y": 616,
+            "width": 736,
+            "height": 89
+          }
+        },
+        {
+          "title": "Yedekleme ve Kurtarma",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 16,
+            "y": 721,
+            "width": 736,
+            "height": 89
+          }
+        }
+      ],
+      "navLabels": [
+        {
+          "text": "İşler",
+          "lines": 1
+        },
+        {
+          "text": "Müşt.",
+          "lines": 1
+        },
+        {
+          "text": "Rapor",
+          "lines": 1
+        },
+        {
+          "text": "Menü",
+          "lines": 1
+        }
+      ]
+    },
+    {
+      "file": "settings-landing-768-text-200",
+      "width": 768,
+      "text": 200,
+      "rootFontPx": 32,
+      "overflow": false,
+      "gridColumns": 1,
+      "h1": [
+        "Ayarlar"
+      ],
+      "alerts": [],
+      "cards": [
+        {
+          "title": "Profil",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 32,
+            "y": 180,
+            "width": 704,
+            "height": 148
+          }
+        },
+        {
+          "title": "Güvenlik",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 32,
+            "y": 360,
+            "width": 704,
+            "height": 148
+          }
+        },
+        {
+          "title": "Bildirimler",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 32,
+            "y": 541,
+            "width": 704,
+            "height": 148
+          }
+        },
+        {
+          "title": "Uygulama",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 32,
+            "y": 721,
+            "width": 704,
+            "height": 191
+          }
+        },
+        {
+          "title": "Veri Yönetimi",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 32,
+            "y": 944,
+            "width": 704,
+            "height": 191
+          }
+        },
+        {
+          "title": "Demo verileri",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 32,
+            "y": 1168,
+            "width": 704,
+            "height": 191
+          }
+        },
+        {
+          "title": "Yedekleme ve Kurtarma",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 32,
+            "y": 1391,
+            "width": 704,
+            "height": 191
+          }
+        }
+      ],
+      "navLabels": [
+        {
+          "text": "İşler",
+          "lines": 1
+        },
+        {
+          "text": "Müşt.",
+          "lines": 1
+        },
+        {
+          "text": "Rapor",
+          "lines": 1
+        },
+        {
+          "text": "Menü",
+          "lines": 1
+        }
+      ]
+    },
+    {
+      "file": "settings-landing-1440-text-100",
+      "width": 1440,
+      "text": 100,
+      "rootFontPx": 16,
+      "overflow": false,
+      "gridColumns": 3,
+      "h1": [
+        "Ayarlar"
+      ],
+      "alerts": [],
+      "cards": [
+        {
+          "title": "Profil",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 312,
+            "y": 182,
+            "width": 352,
+            "height": 89
+          }
+        },
+        {
+          "title": "Güvenlik",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 680,
+            "y": 182,
+            "width": 352,
+            "height": 89
+          }
+        },
+        {
+          "title": "Bildirimler",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 1048,
+            "y": 182,
+            "width": 352,
+            "height": 89
+          }
+        },
+        {
+          "title": "Uygulama",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 312,
+            "y": 287,
+            "width": 352,
+            "height": 113
+          }
+        },
+        {
+          "title": "Veri Yönetimi",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 680,
+            "y": 287,
+            "width": 352,
+            "height": 113
+          }
+        },
+        {
+          "title": "Demo verileri",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 1048,
+            "y": 287,
+            "width": 352,
+            "height": 113
+          }
+        },
+        {
+          "title": "Yedekleme ve Kurtarma",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 14.4,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 312,
+            "y": 416,
+            "width": 352,
+            "height": 113
+          }
+        }
+      ],
+      "navLabels": []
+    },
+    {
+      "file": "settings-landing-1440-text-200",
+      "width": 1440,
+      "text": 200,
+      "rootFontPx": 32,
+      "overflow": false,
+      "gridColumns": 3,
+      "h1": [
+        "Ayarlar"
+      ],
+      "alerts": [],
+      "cards": [
+        {
+          "title": "Profil",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 576,
+            "y": 298,
+            "width": 256,
+            "height": 278
+          }
+        },
+        {
+          "title": "Güvenlik",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 864,
+            "y": 298,
+            "width": 256,
+            "height": 278
+          }
+        },
+        {
+          "title": "Bildirimler",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 1152,
+            "y": 298,
+            "width": 256,
+            "height": 278
+          }
+        },
+        {
+          "title": "Uygulama",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 576,
+            "y": 607,
+            "width": 256,
+            "height": 407
+          }
+        },
+        {
+          "title": "Veri Yönetimi",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 864,
+            "y": 607,
+            "width": 256,
+            "height": 407
+          }
+        },
+        {
+          "title": "Demo verileri",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 1152,
+            "y": 607,
+            "width": 256,
+            "height": 407
+          }
+        },
+        {
+          "title": "Yedekleme ve Kurtarma",
+          "headingLevel": null,
+          "titleFontPx": 16,
+          "titleWeight": 600,
+          "titleColor": "rgb(22, 32, 40)",
+          "descriptionFontPx": 28.8,
+          "descriptionWeight": 700,
+          "titleAboveDescription": true,
+          "titleClipped": false,
+          "link": {
+            "x": 576,
+            "y": 1047,
+            "width": 256,
+            "height": 364
+          }
+        }
+      ],
+      "navLabels": []
+    }
+  ]
+}

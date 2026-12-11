@@ -1,4 +1,6 @@
 /** @vitest-environment jsdom */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
@@ -137,6 +139,31 @@ describe('settings pages', () => {
     expect(html).toContain('Güvenlik');
     expect(html).toContain('Bildirimler');
     expect(html).toContain('Uygulama');
+  });
+
+  it('gives every landing card a level-2 heading title above its plain description', async () => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    await act(async () => root.render(<MemoryRouter><SettingsLandingPage user={backupAdmin} /></MemoryRouter>));
+    const links = [...container.querySelectorAll('.settings-card-grid .settings-card-link')];
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) {
+      const heading = link.querySelector('.servora-operational-card__title > h2.settings-card-title');
+      expect(heading?.textContent).toBeTruthy();
+      const description = link.querySelector('small');
+      expect(description).not.toBeNull();
+      expect(heading!.compareDocumentPosition(description!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    await act(async () => root.unmount());
+  });
+
+  it('sizes landing card titles in rem and keeps descriptions at regular weight', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8');
+    const titleRule = css.match(/\.data-management-card-title,\s*\.settings-card-title\s*\{([^}]*)\}/);
+    expect(titleRule?.[1]).toContain('font-size: 1rem');
+    const descriptionRule = css.match(/\.settings-card-grid small\s*\{([^}]*)\}/);
+    expect(descriptionRule?.[1]).toContain('font-size: 0.9rem');
+    expect(descriptionRule?.[1]).toContain('font-weight: 400');
   });
 
   it('shows the admin-only Backup & Recovery entry only when the capability is enabled', async () => {
