@@ -62,6 +62,69 @@ describe('recovery catalog installed-artifact binding', () => {
     await rm(release, { recursive: true }); await symlink(root, release);
     await expect(loadInstalledRecoveryCatalog(sha)).rejects.toThrow('RECOVERY_RELEASE_UNTRUSTED');
   });
+  describe('legacy migrations placeholder in releases packaged before the inventory fix', () => {
+    const placeholder = () => path.join(directory, '.gitkeep');
+    const legacyHash = createHash('sha256').update('\n').digest('hex');
+    const manifest = () => path.join(release, '.servora-release-content.sha256');
+    async function addManifestLine(line: string) {
+      await chmod(manifest(), 0o600);
+      await writeFile(manifest(), `${await readFile(manifest(), 'utf8')}${line}\n`, { mode: 0o600 });
+    }
+    const legacyLine = `f ./server/dist/db/migrations/.gitkeep ${legacyHash}`;
+
+    it('accepts the exact one-newline placeholder bound by its own manifest line', async () => {
+      await writeFile(placeholder(), '\n', { mode: 0o644 });
+      await addManifestLine(legacyLine);
+      const result = await loadInstalledRecoveryCatalog(sha);
+      expect(result.catalog.entries.map((entry) => entry.filename)).toEqual(['001_initial.sql']);
+      expect(result.catalog.head?.version).toBe('001_initial');
+    });
+    it('rejects a placeholder without its manifest line', async () => {
+      await writeFile(placeholder(), '\n', { mode: 0o644 });
+      await expect(loadInstalledRecoveryCatalog(sha)).rejects.toThrow('RECOVERY_CATALOG_BINDING_INVALID');
+    });
+    it('rejects a manifest line whose placeholder file is missing', async () => {
+      await addManifestLine(legacyLine);
+      await expect(loadInstalledRecoveryCatalog(sha)).rejects.toThrow('RECOVERY_CATALOG_BINDING_INVALID');
+    });
+    it('rejects a duplicated placeholder binding', async () => {
+      await writeFile(placeholder(), '\n', { mode: 0o644 });
+      await addManifestLine(legacyLine);
+      await addManifestLine(legacyLine);
+      await expect(loadInstalledRecoveryCatalog(sha)).rejects.toThrow('RECOVERY_CATALOG_BINDING_INVALID');
+    });
+    it('rejects changed placeholder bytes even when the manifest matches them', async () => {
+      for (const bytes of ['', 'SELECT 1;\n', '\n\n']) {
+        await writeFile(placeholder(), bytes, { mode: 0o644 });
+        await writeFile(manifest(), `f ./server/dist/db/migrations/001_initial.sql ${createHash('sha256').update('SELECT 1;\n').digest('hex')}\n`
+          + `f ./server/dist/db/migrations/.gitkeep ${createHash('sha256').update(bytes).digest('hex')}\n`, { mode: 0o600 });
+        await expect(loadInstalledRecoveryCatalog(sha)).rejects.toThrow('RECOVERY_CATALOG_BINDING_INVALID');
+      }
+    });
+    it('rejects the legacy line with modified on-disk bytes', async () => {
+      await writeFile(placeholder(), 'x\n', { mode: 0o644 });
+      await addManifestLine(legacyLine);
+      await expect(loadInstalledRecoveryCatalog(sha)).rejects.toThrow('RECOVERY_CATALOG_BINDING_INVALID');
+    });
+    it('rejects a symlinked or writable placeholder', async () => {
+      await addManifestLine(legacyLine);
+      const outside = path.join(root, 'outside-gitkeep'); await writeFile(outside, '\n');
+      await symlink(outside, placeholder());
+      await expect(loadInstalledRecoveryCatalog(sha)).rejects.toThrow('RECOVERY_RELEASE_UNTRUSTED');
+      await rm(placeholder()); await writeFile(placeholder(), '\n'); await chmod(placeholder(), 0o666);
+      await expect(loadInstalledRecoveryCatalog(sha)).rejects.toThrow('RECOVERY_RELEASE_UNTRUSTED');
+    });
+    it('still rejects any other non-SQL entry, bound or not', async () => {
+      for (const name of ['README.md', '.gitignore', '.gitkeep.sql.bak']) {
+        await writeFile(path.join(directory, name), '\n', { mode: 0o644 });
+        await expect(loadInstalledRecoveryCatalog(sha)).rejects.toThrow('RECOVERY_CATALOG_BINDING_INVALID');
+        await addManifestLine(`f ./server/dist/db/migrations/${name} ${legacyHash}`);
+        await expect(loadInstalledRecoveryCatalog(sha)).rejects.toThrow('RECOVERY_CATALOG_BINDING_INVALID');
+        await rm(path.join(directory, name));
+        await writeFile(manifest(), `f ./server/dist/db/migrations/001_initial.sql ${createHash('sha256').update('SELECT 1;\n').digest('hex')}\n`, { mode: 0o600 });
+      }
+    });
+  });
   it('rejects test catalog overrides in a remote or protected DB context', async () => {
     vi.stubEnv('TEST_DATABASE_URL', 'postgresql://synthetic:synthetic@remote.invalid/servora_med_test_catalog_trust');
     await expect(loadInstalledRecoveryCatalog(sha)).rejects.toThrow('RECOVERY_TEST_CONTEXT_INVALID');

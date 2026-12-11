@@ -5,22 +5,27 @@ not an HTTP endpoint or a Backup & Recovery UI action.
 
 ## Commands
 
-Build the server package, then invoke the installed bin or the repository
-wrapper:
+On a host, run the CLI of an installed release from that release's `server`
+directory. The release package contains `server/dist/cli/servora-backup.js`;
+it does not contain the repository wrapper `server/bin/servora-backup.js`.
+Restore refuses a workspace under the current directory, so do not run it
+from `/` or from the workspace root.
 
 ```bash
-cd server
-npm run build
-node bin/servora-backup.js list --remote
-node bin/servora-backup.js inspect <backup-uuid>
-node bin/servora-backup.js verify <backup-uuid>
-node bin/servora-backup.js restore <backup-uuid> \
+cd /opt/servora-med/releases/<full-verified-installed-release-sha>/server
+node dist/cli/servora-backup.js list --remote
+node dist/cli/servora-backup.js inspect <backup-uuid>
+node dist/cli/servora-backup.js verify <backup-uuid>
+node dist/cli/servora-backup.js restore <backup-uuid> \
   --target-db servora_dr_20260823 \
   --release <full-verified-installed-release-sha> \
   --mode disaster-recovery \
   --identity /secure/operator/servora-age-identity.txt \
   --i-accept-destructive-restore
 ```
+
+In a repository checkout, `cd server && npm run build`, then use the same
+commands with `node bin/servora-backup.js`.
 
 `inspect` and `verify` also accept a local plaintext `.sbk.tar`. A local
 encrypted `.sbk.age` requires `--expected-sha256`; a self-computed local hash
@@ -37,7 +42,11 @@ cutover or `COMPLETED`.
 Restore requires `--release <40-hex>` selecting an existing immutable release
 under `/opt/servora-med/releases`. Its root-owned mode-0600 artifact/content
 markers and every catalog SQL hash must validate; directories and SQL files
-must be root-owned, non-symlink and group/other non-writable. This uses the
+must be root-owned, non-symlink and group/other non-writable. The migrations
+directory may hold only manifest-bound canonical SQL files. Releases packaged
+before the migration inventory fix also carry `migrations/.gitkeep`; the
+catalog accepts that one file only with its exact one-newline bytes and its
+own manifest line, and rejects any other non-SQL entry. This uses the
 reviewed host installation contract; it does not invent authenticity from a
 SHA-shaped value. Operator access to the protected markers is required.
 
