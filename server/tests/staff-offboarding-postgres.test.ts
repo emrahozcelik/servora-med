@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 import { Pool } from 'pg';
@@ -18,6 +18,10 @@ import { parseJobCardCreateInput } from '../src/modules/job-cards/create-input.j
 import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
 import { JobCardService } from '../src/modules/job-cards/service.js';
 import { gatePoolStatements, waitFor } from './support/lifecycle-intent-harness.js';
+import { PostgresSessionRevocationPort } from '../src/modules/auth/admin-ports.js';
+import { PostgresPeopleRepository } from '../src/modules/people/repository.js';
+import { PeopleService } from '../src/modules/people/service.js';
+import { jpegAvatarBytes } from './avatar-fixtures.js';
 import {
   PostgresStaffOffboardingService,
   type OffboardingDecisionInput,
@@ -1212,4 +1216,208 @@ describe.skipIf(!databaseUrl)('SOF-1 terminal offboarding history integrity', ()
     });
   });
 
+});
+
+describe.skipIf(!databaseUrl)('PEOPLE-001 slice D offboarding avatar cleanup', () => {
+  async function insertAvatarRow(pool: Pool, organizationId: string, userId: string) {
+    const bytes = Buffer.from('offboarding-avatar-fixture-bytes');
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    await pool.query(
+      `INSERT INTO user_avatars (organization_id, user_id, content_type, image, byte_size, sha256)
+       VALUES ($1, $2, 'image/webp', $3, $4, $5)`,
+      [organizationId, userId, bytes, bytes.length, sha256],
+    );
+    return { bytes, byteSize: bytes.length, sha256, contentType: 'image/webp' };
+  }
+
+  it('removes user_avatars and writes one USER_AVATAR_REMOVED audit in the same commit as USER_OFFBOARDED, and replay does not re-audit', async () => {
+    await withFixture(async (fixture) => {
+      const avatar = await insertAvatarRow(fixture.pool, fixture.organizationId, fixture.target.id);
+      const plan = await fixture.service.preview(fixture.admin, fixture.target.id);
+      const clientActionId = randomUUID();
+      const input = actualDecisions(fixture, plan, clientActionId);
+
+      const response = await fixture.service.execute(fixture.admin, fixture.target.id, input);
+      expect(response.status).toBe('OFFBOARDED');
+
+      const remaining = await fixture.pool.query(
+        'SELECT 1 FROM user_avatars WHERE organization_id = $1 AND user_id = $2',
+        [fixture.organizationId, fixture.target.id],
+      );
+      expect(remaining.rows).toHaveLength(0);
+
+      const audits = await fixture.pool.query<{
+        event_type: string;
+        actor_user_id: string | null;
+        subject_type: string;
+        subject_id: string | null;
+        old_value: unknown;
+        new_value: unknown;
+        metadata: unknown;
+      }>(
+        `SELECT event_type, actor_user_id, subject_type, subject_id, old_value, new_value, metadata
+           FROM audit_events
+          WHERE organization_id = $1 AND subject_id = $2 AND event_type IN ('USER_AVATAR_REMOVED', 'USER_OFFBOARDED')
+          ORDER BY event_type ASC`,
+        [fixture.organizationId, fixture.target.id],
+      );
+      expect(audits.rows).toEqual([
+        {
+          event_type: 'USER_AVATAR_REMOVED',
+          actor_user_id: fixture.admin.id,
+          subject_type: 'USER',
+          subject_id: fixture.target.id,
+          old_value: { sha256: avatar.sha256, contentType: avatar.contentType, byteSize: avatar.byteSize },
+          new_value: null,
+          metadata: { reason: 'OFFBOARDING' },
+        },
+        expect.objectContaining({
+          event_type: 'USER_OFFBOARDED',
+          actor_user_id: fixture.admin.id,
+          subject_type: 'USER',
+          subject_id: fixture.target.id,
+        }),
+      ]);
+
+      // Idempotent replay with the same clientActionId must return the stored
+      // response without writing a second USER_AVATAR_REMOVED audit.
+      const replayed = await fixture.service.execute(fixture.admin, fixture.target.id, input);
+      expect(replayed).toEqual(response);
+
+      const avatarAuditCount = await fixture.pool.query<{ count: string }>(
+        `SELECT COUNT(*)::text AS count
+           FROM audit_events
+          WHERE organization_id = $1 AND subject_id = $2 AND event_type = 'USER_AVATAR_REMOVED'`,
+        [fixture.organizationId, fixture.target.id],
+      );
+      expect(Number(avatarAuditCount.rows[0]?.count)).toBe(1);
+    });
+  });
+
+  it('writes no USER_AVATAR_REMOVED audit when the offboarded STAFF has no photo', async () => {
+    await withFixture(async (fixture) => {
+      const plan = await fixture.service.preview(fixture.admin, fixture.target.id);
+      const response = await fixture.service.execute(
+        fixture.admin,
+        fixture.target.id,
+        actualDecisions(fixture, plan, randomUUID()),
+      );
+      expect(response.status).toBe('OFFBOARDED');
+
+      const avatarAudits = await fixture.pool.query(
+        `SELECT 1 FROM audit_events
+          WHERE organization_id = $1 AND subject_id = $2 AND event_type = 'USER_AVATAR_REMOVED'`,
+        [fixture.organizationId, fixture.target.id],
+      );
+      expect(avatarAudits.rows).toHaveLength(0);
+    });
+  });
+
+  function peopleService(pool: Pool) {
+    const passwords = { validateNewPassword() {}, hashPassword: async () => 'unused' };
+    return new PeopleService(
+      new PostgresPeopleRepository(pool, passwords, new PostgresSessionRevocationPort()),
+      passwords,
+      {} as never,
+      () => new Date(at),
+    );
+  }
+
+  async function avatarState(pool: Pool, organizationId: string, userId: string) {
+    const rows = await pool.query<{ n: number }>(
+      'SELECT count(*)::int AS n FROM user_avatars WHERE organization_id = $1 AND user_id = $2',
+      [organizationId, userId],
+    );
+    const audits = await pool.query<{ event_type: string; metadata: unknown }>(
+      `SELECT event_type, metadata FROM audit_events
+        WHERE organization_id = $1 AND subject_id = $2
+          AND event_type IN ('USER_AVATAR_SET', 'USER_AVATAR_REMOVED')
+        ORDER BY created_at, event_type`,
+      [organizationId, userId],
+    );
+    return { photos: rows.rows[0]!.n, audits: audits.rows };
+  }
+
+  it('P2-1: rejects an avatar PUT that waited behind a committing offboarding and never recreates the photo', async () => {
+    await withFixture(async (f) => {
+      const gate = gatePoolStatements(f.pool, 'UPDATE users SET is_active = FALSE');
+      const offboarding = new PostgresStaffOffboardingService(gate.pool, undefined, () => new Date(at));
+      const plan = await offboarding.preview(f.admin, f.target.id);
+      const execution = offboarding.execute(f.admin, f.target.id, actualDecisions(f, plan, randomUUID()));
+      let upload: Promise<unknown> | undefined;
+      try {
+        await timeout(gate.arrived, 'offboarding holds the target user row');
+        upload = peopleService(f.pool)
+          .putUserAvatar(f.target, f.target.id, { contentType: 'image/jpeg', bytes: jpegAvatarBytes(7) })
+          .catch((error: unknown) => error);
+        await waitFor(async () => (await f.pool.query(`SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+          WHERE cardinality(pg_blocking_pids(pid)) > 0 AND query LIKE '%FROM users%FOR UPDATE%') AS blocked`)).rows[0]!.blocked,
+        2_000, 'avatar PUT waiting on the offboarding user lock');
+        gate.release();
+        expect((await execution).status).toBe('OFFBOARDED');
+        expect(await upload).toMatchObject({ code: 'USER_INACTIVE', statusCode: 409 });
+        expect(await avatarState(f.pool, f.organizationId, f.target.id)).toEqual({ photos: 0, audits: [] });
+      } finally { gate.release(); await execution.catch(() => undefined); await upload; }
+    });
+  });
+
+  it('P2-1: deletes a photo whose PUT committed first, inside the offboarding that waited for it', async () => {
+    await withFixture(async (f) => {
+      const plan = await f.service.preview(f.admin, f.target.id);
+      const gate = gatePoolStatements(f.pool, 'INSERT INTO user_avatars');
+      const upload = peopleService(gate.pool)
+        .putUserAvatar(f.target, f.target.id, { contentType: 'image/jpeg', bytes: jpegAvatarBytes(8) });
+      let execution: Promise<unknown> | undefined;
+      try {
+        await timeout(gate.arrived, 'avatar PUT holds the target user row');
+        execution = f.service.execute(f.admin, f.target.id, actualDecisions(f, plan, randomUUID()));
+        await waitFor(async () => (await f.pool.query(`SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+          WHERE cardinality(pg_blocking_pids(pid)) > 0 AND query LIKE '%FROM users%FOR UPDATE%') AS blocked`)).rows[0]!.blocked,
+        2_000, 'offboarding waiting on the avatar PUT user lock');
+        gate.release();
+        await upload;
+        expect(await execution).toMatchObject({ status: 'OFFBOARDED' });
+        const state = await avatarState(f.pool, f.organizationId, f.target.id);
+        expect(state.photos).toBe(0);
+        expect(state.audits).toEqual([
+          { event_type: 'USER_AVATAR_SET', metadata: {} },
+          { event_type: 'USER_AVATAR_REMOVED', metadata: { reason: 'OFFBOARDING' } },
+        ]);
+        await expect(peopleService(f.pool)
+          .putUserAvatar(f.target, f.target.id, { contentType: 'image/jpeg', bytes: jpegAvatarBytes(9) }))
+          .rejects.toMatchObject({ code: 'USER_INACTIVE', statusCode: 409 });
+      } finally { gate.release(); await upload.catch(() => undefined); await execution?.catch(() => undefined); }
+    });
+  });
+
+  it('leaves user_avatars intact and writes no audit when offboarding fails with STALE_PLAN', async () => {
+    await withFixture(async (fixture) => {
+      const avatar = await insertAvatarRow(fixture.pool, fixture.organizationId, fixture.target.id);
+      const plan = await fixture.service.preview(fixture.admin, fixture.target.id);
+      const staleInput: OffboardingDecisionInput = {
+        ...actualDecisions(fixture, plan, randomUUID()),
+        planHash: '0'.repeat(64),
+      };
+
+      await expect(fixture.service.execute(fixture.admin, fixture.target.id, staleInput))
+        .rejects.toMatchObject({ code: 'STALE_PLAN' });
+
+      const stored = await fixture.pool.query<{ sha256: string; byte_size: number; content_type: string }>(
+        `SELECT sha256, byte_size, content_type
+           FROM user_avatars
+          WHERE organization_id = $1 AND user_id = $2`,
+        [fixture.organizationId, fixture.target.id],
+      );
+      expect(stored.rows).toEqual([
+        { sha256: avatar.sha256, byte_size: avatar.byteSize, content_type: avatar.contentType },
+      ]);
+
+      const avatarAudits = await fixture.pool.query(
+        `SELECT 1 FROM audit_events
+          WHERE organization_id = $1 AND subject_id = $2 AND event_type = 'USER_AVATAR_REMOVED'`,
+        [fixture.organizationId, fixture.target.id],
+      );
+      expect(avatarAudits.rows).toHaveLength(0);
+    });
+  });
 });

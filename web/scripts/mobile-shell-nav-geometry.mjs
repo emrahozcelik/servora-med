@@ -16,7 +16,7 @@
 import { createServer } from 'node:http';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 import { createServer as createViteServer } from 'vite';
 
 const root = process.cwd();
@@ -65,6 +65,7 @@ const role = params.get('role') || 'MANAGER';
 const path = params.get('path') || '/jobs';
 const banner = params.get('banner') === '1';
 const report = params.get('report');
+const clearance = params.has('clearance');
 Object.defineProperty(window, 'EventSource', { configurable: true, value: undefined });
 createRoot(document.getElementById('root')).render(
   <ServoraAntProvider>
@@ -83,6 +84,14 @@ createRoot(document.getElementById('root')).render(
           <section className="surface" style={{ minHeight: '140vh', padding: '1rem' }}>
             <h2>Operasyon içeriği</h2>
             <p>Yerel sentetik veri.</p>
+            {clearance ? (
+              <>
+                <button type="button" data-clearance-start>Önceki işlem</button>
+                <div style={{ height: '100vh' }} />
+                <button type="button" className="primary-button" data-clearance-action>Kaydet</button>
+                <div style={{ height: '100vh' }} />
+              </>
+            ) : null}
           </section>
         </main>
       </AppShell>
@@ -234,8 +243,8 @@ async function measure(page) {
 const browser = await chromium.launch({ headless: true });
 const rows = [];
 
-async function open({ role, path, width, height, banner = false, report = null }) {
-  const page = await browser.newPage({
+async function open({ role, path, width, height, banner = false, report = null, clearance = false }, engine = browser) {
+  const page = await engine.newPage({
     viewport: { width, height },
     locale: 'tr-TR',
     timezoneId: 'Europe/Istanbul',
@@ -248,7 +257,12 @@ async function open({ role, path, width, height, banner = false, report = null }
     contentType: 'application/json',
     body: JSON.stringify({ items: [], total: 0, limit: 20, offset: 0, unreadCount: 0 }),
   }));
-  await page.goto(`${url}?role=${role}&path=${encodeURIComponent(path)}${banner ? '&banner=1' : ''}${report ? `&report=${report}` : ''}`, { waitUntil: 'load' });
+  if (clearance) {
+    await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+      document.documentElement.style.fontSize = '200%';
+    }));
+  }
+  await page.goto(`${url}?role=${role}&path=${encodeURIComponent(path)}${banner ? '&banner=1' : ''}${report ? `&report=${report}` : ''}${clearance ? '&clearance' : ''}`, { waitUntil: 'load' });
   await page.locator('.authenticated-shell').waitFor();
   await page.evaluate(() => document.fonts.ready);
   return page;
@@ -259,7 +273,47 @@ async function capture(page, name) {
   await page.screenshot({ path: resolve(captureDir, `${phase}-${name}.png`) });
 }
 
+async function checkTextScaledClearance(engine, name) {
+  const page = await open({ role: 'STAFF', path: '/jobs', width: 390, height: 540, clearance: true }, engine);
+  try {
+    const action = page.locator('[data-clearance-action]');
+    const padding = await page.evaluate(() => {
+      const root = getComputedStyle(document.documentElement);
+      return { font: root.fontSize, top: root.scrollPaddingTop, bottom: root.scrollPaddingBottom };
+    });
+    check(padding.font === '32px' && padding.top === '144px' && padding.bottom === '208px',
+      `${name}: short 200% root clearance ${JSON.stringify(padding)}`);
+
+    await page.locator('[data-clearance-start]').focus();
+    // WebKit's all-controls keyboard traversal is Option+Tab.
+    await page.keyboard.press(name === 'WebKit' ? 'Alt+Tab' : 'Tab');
+    const keyboard = await action.evaluate((target) => {
+      const rect = target.getBoundingClientRect();
+      const top = document.querySelector('.mobile-top-bar').getBoundingClientRect().bottom;
+      const bottom = document.querySelector('.mobile-bottom-nav').getBoundingClientRect().top;
+      const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.bottom - 4);
+      return {
+        focused: target === document.activeElement && target.matches(':focus-visible'),
+        clear: rect.top >= top && rect.bottom <= bottom && target.contains(hit),
+      };
+    });
+    check(keyboard.focused && keyboard.clear,
+      `${name}: Tab did not fully reveal the action ${JSON.stringify(keyboard)}`);
+    checks.push({ tag: `${name} short 200% clearance`, padding, keyboard });
+  } finally {
+    await page.close();
+  }
+}
+
 try {
+  await checkTextScaledClearance(browser, 'Chromium');
+  const webkitBrowser = await webkit.launch();
+  try {
+    await checkTextScaledClearance(webkitBrowser, 'WebKit');
+  } finally {
+    await webkitBrowser.close();
+  }
+
   // 1. Single Menü entry per role, bottom-nav geometry, and no horizontal overflow.
   for (const role of ['STAFF', 'MANAGER', 'ADMIN']) {
     for (const [width, height] of [[320, 568], [390, 844], [768, 1024]]) {

@@ -85,6 +85,11 @@ function deliveryJob(overrides: Partial<JobCard> = {}): JobCard {
     assignee: { id: 's1', name: 'Ayşe Personel' }, customer: { id: 'c1', name: 'ABC Klinik' },
     contact: null, followUpContext: null,
     hasOpenOverdueIncident: false, correctionDueAt: null,
+    retrospectiveRecordedAt: null,
+    pastMeetingRecordAvailable: false,
+    pastMeetingResultPending: false,
+    meetingHeldDecisionAvailable: false,
+    meetingHeldDeclaration: null,
     workflowContext: deliveryContext('NEW'),
     ...overrides,
   };

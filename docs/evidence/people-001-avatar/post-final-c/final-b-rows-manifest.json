@@ -1,0 +1,4616 @@
+{
+  "run": {
+    "createdAt": "2026-12-09T09:36:46.116Z",
+    "gitHead": "2a8a5059e7f0a178ea3dde3ba02f0ee66f78eb5c",
+    "gitDirty": false,
+    "harnessSha256": {
+      "audit": "64fe28dfc842da5eb60548fdb59c44073704988da21a0243938368d0a0b08754",
+      "fixtures": "0ce91ecd969c0516f24c27054d97fb3c377248e4d9133a2ff8cf7cc730776b59"
+    },
+    "node": "v26.11.0",
+    "playwright": "1.55.1",
+    "chromium": "140.0.7339.186",
+    "viewportsUsed": [
+      "320x800",
+      "390x844",
+      "480x844",
+      "481x844",
+      "640x844",
+      "641x844",
+      "680x844",
+      "720x844",
+      "721x900",
+      "1440x960"
+    ]
+  },
+  "cases": [
+    {
+      "caseId": "F10-A-open-320x800",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "F10-A/admin-open-320x800-actions.png",
+          "sha256": "0d91239bdb4defd56cd90baeba7107413eb4bbfe0e70e74b833b97854b00fafc",
+          "bytes": 4658
+        },
+        {
+          "path": "F10-A/admin-open-320x800-focus.png",
+          "sha256": "9132d29aec235b216edee8084939b4e4c7bbbea1c3082a9c5d5a6ecbcd256498",
+          "bytes": 21450
+        },
+        {
+          "path": "F10-A/admin-open-320x800-finalb.json",
+          "sha256": "5899715037e82e0862d63119a538277061d59204e8e0db2fd7c1cdf60687576c",
+          "bytes": 8544
+        },
+        {
+          "path": "F10-A/admin-open-320x800-viewport.png",
+          "sha256": "8ed6bca6c4ef103fe799d3e0561a98d2d5fd3d6de3c9f0e05da1b39f8b155289",
+          "bytes": 24961
+        },
+        {
+          "path": "F10-A/admin-open-320x800-full.png",
+          "sha256": "3a39a5546790cdcf324cb00515c88f40ad9a9c36d454c8578cf709c4e2442bf5",
+          "bytes": 33876
+        },
+        {
+          "path": "F10-A/admin-open-320x800-probe.json",
+          "sha256": "2d6f05f9a6cb433b3346e3056ac25377ea6d3b4e91cbfdc462de65168cbdf15f",
+          "bytes": 912
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-open-390x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F10-A/admin-open-390x844-actions.png",
+          "sha256": "beabc5d572af828dcc6de5ff4bae5c737305672777066e108efa03abe6d0257b",
+          "bytes": 4729
+        },
+        {
+          "path": "F10-A/admin-open-390x844-focus.png",
+          "sha256": "4ec0750a8718347e78201bed3d86876d2daa0a799e79d60c649d096508a038a0",
+          "bytes": 27097
+        },
+        {
+          "path": "F10-A/admin-open-390x844-finalb.json",
+          "sha256": "a58ae32c318d1b76d255037e2b7357273e475cb8658e4399bcac6dda0516a5bc",
+          "bytes": 8584
+        },
+        {
+          "path": "F10-A/admin-open-390x844-viewport.png",
+          "sha256": "1954079b6cb8f367a7d232526e7c7bac68908d1e97ed7022faa49a44d3b91f42",
+          "bytes": 26290
+        },
+        {
+          "path": "F10-A/admin-open-390x844-full.png",
+          "sha256": "d4b7cb69f3145f6e21b232ac63e896ff3cac38e19d046fb415d2783ea2d547b2",
+          "bytes": 32737
+        },
+        {
+          "path": "F10-A/admin-open-390x844-probe.json",
+          "sha256": "11e80fe5629f64654758366ecafbb299a28555009900a8f18e30b48c1931d987",
+          "bytes": 912
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-open-480x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "480x844",
+      "files": [
+        {
+          "path": "F10-A/admin-open-480x844-actions.png",
+          "sha256": "e3e42e7b57871c863af256a421509e7566c00396f22fab9cd3224191aa319ed0",
+          "bytes": 4799
+        },
+        {
+          "path": "F10-A/admin-open-480x844-focus.png",
+          "sha256": "17d7d8f8819e5c835aff243853c5c7b67fcafaeca135ddbb490fa5618a507113",
+          "bytes": 27613
+        },
+        {
+          "path": "F10-A/admin-open-480x844-finalb.json",
+          "sha256": "ea2309a303d04dc08d60c214d51ac1899ea3a1bad090cff26b53fad9c9b9362e",
+          "bytes": 8584
+        },
+        {
+          "path": "F10-A/admin-open-480x844-viewport.png",
+          "sha256": "9180ca2ccfafc499922d59a3c48ea126badaba693661a6d632341e40e11d059f",
+          "bytes": 26799
+        },
+        {
+          "path": "F10-A/admin-open-480x844-full.png",
+          "sha256": "d003b71ec6777bb57c6b9385d9ce6531575dc2a685eabb80e53219acc9da1681",
+          "bytes": 33364
+        },
+        {
+          "path": "F10-A/admin-open-480x844-probe.json",
+          "sha256": "863939fd5d287928d68eeab38be59d7c9e224150d404c96f8074a3504f31649e",
+          "bytes": 912
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-open-481x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "481x844",
+      "files": [
+        {
+          "path": "F10-A/admin-open-481x844-actions.png",
+          "sha256": "2910977f84880e196752c099e3242c8032770297257c9626ac20d5cda785a290",
+          "bytes": 4774
+        },
+        {
+          "path": "F10-A/admin-open-481x844-focus.png",
+          "sha256": "36084fb809746eea1b3e2493dd2bcec017d244a43f7a316ea3215af6e6fd02a7",
+          "bytes": 27474
+        },
+        {
+          "path": "F10-A/admin-open-481x844-finalb.json",
+          "sha256": "341dd3db629714c791f0fbef7cf65f1bcea0d9e4c01715d2f7b941a702363a81",
+          "bytes": 8614
+        },
+        {
+          "path": "F10-A/admin-open-481x844-viewport.png",
+          "sha256": "115ab0dee7cda28e764fce0b33bdcdfc3d9dab5f3036743495d5f8aa7edbaefa",
+          "bytes": 26669
+        },
+        {
+          "path": "F10-A/admin-open-481x844-full.png",
+          "sha256": "7fdbb1b5bd35bee62bb887646ecad8f3321ffa340d5777f39c12b8a63a3f5cf3",
+          "bytes": 33217
+        },
+        {
+          "path": "F10-A/admin-open-481x844-probe.json",
+          "sha256": "089477b9b0c94d56bb23cee1e6395de50a6cdc5c6cad265c383d544b9d655fa3",
+          "bytes": 912
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-open-640x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "640x844",
+      "files": [
+        {
+          "path": "F10-A/admin-open-640x844-actions.png",
+          "sha256": "61d1c133dad7cccf8c8801b6a9e2d13f9141c55c25d25d7259704edc94dfb39c",
+          "bytes": 4915
+        },
+        {
+          "path": "F10-A/admin-open-640x844-focus.png",
+          "sha256": "308bbbc22e72d47b423bbc175bccf3e8cd42dbb335838625b68932d66a3ff0d6",
+          "bytes": 28276
+        },
+        {
+          "path": "F10-A/admin-open-640x844-finalb.json",
+          "sha256": "2132163401c5a0a40e4b385b0ef99d1657a72331ee66e75e14f1364cd486d225",
+          "bytes": 8584
+        },
+        {
+          "path": "F10-A/admin-open-640x844-viewport.png",
+          "sha256": "be8099dd975a749b98e93982aebdf3acca65e123b224ebaef910bdb0c072214c",
+          "bytes": 27461
+        },
+        {
+          "path": "F10-A/admin-open-640x844-full.png",
+          "sha256": "a3ad2d278ed25986ae9d8b00bc5098985d8cd896db1598c46149704e0dbc7dd0",
+          "bytes": 34286
+        },
+        {
+          "path": "F10-A/admin-open-640x844-probe.json",
+          "sha256": "b4fa91e67532cb865e71f7cf78f782be417926772673230bcb1b862e45c8175c",
+          "bytes": 912
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-open-641x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "641x844",
+      "files": [
+        {
+          "path": "F10-A/admin-open-641x844-actions.png",
+          "sha256": "360ade3619544f9b98d10ff43416429033efd47bc258b45e4f465c935f15360d",
+          "bytes": 4902
+        },
+        {
+          "path": "F10-A/admin-open-641x844-focus.png",
+          "sha256": "4ed12148a54dafedd2fd2a2193f4992cef836bb7993aba25e77090143145cf31",
+          "bytes": 28157
+        },
+        {
+          "path": "F10-A/admin-open-641x844-finalb.json",
+          "sha256": "27a1d6a596367d8f6ef26f5bf74aaa22dbb2fc1769bce22dd24314641ccbaeb7",
+          "bytes": 8614
+        },
+        {
+          "path": "F10-A/admin-open-641x844-viewport.png",
+          "sha256": "a0bfc66accff914e7867b766dcbe4e21f17adcb9769b5a809a64a1d957401301",
+          "bytes": 27348
+        },
+        {
+          "path": "F10-A/admin-open-641x844-full.png",
+          "sha256": "7d32dfa3f9a4eed095f4cc438a05ce09f30f9730c66d2c8960aef5d4fb434b65",
+          "bytes": 34167
+        },
+        {
+          "path": "F10-A/admin-open-641x844-probe.json",
+          "sha256": "26323bbe13e5b44d10f2fe0fd9407fef000455989ae330cd71144140e102d410",
+          "bytes": 912
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-open-680x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "680x844",
+      "files": [
+        {
+          "path": "F10-A/admin-open-680x844-actions.png",
+          "sha256": "bef41c684310e6f347f92caab2f798c8cd6c1a301432afebbc5c445547b285f4",
+          "bytes": 4944
+        },
+        {
+          "path": "F10-A/admin-open-680x844-focus.png",
+          "sha256": "5357feccee799acb78447510807e2530c89892825eadfdef4c9a3c94840758dc",
+          "bytes": 28485
+        },
+        {
+          "path": "F10-A/admin-open-680x844-finalb.json",
+          "sha256": "5a34bc2d1c933df0db88173187aafcafe33cf53e40f6586d503b6fd285009e89",
+          "bytes": 8584
+        },
+        {
+          "path": "F10-A/admin-open-680x844-viewport.png",
+          "sha256": "b959eda4126a2cb133c0189abf145160f325cbf85a91edd5ac764eed7f5f67aa",
+          "bytes": 27669
+        },
+        {
+          "path": "F10-A/admin-open-680x844-full.png",
+          "sha256": "ef7e1e759985621e558a6e4056c963a370f1923f6595e4281dd484a19ba006d3",
+          "bytes": 34579
+        },
+        {
+          "path": "F10-A/admin-open-680x844-probe.json",
+          "sha256": "965507745d33c3e51dc6dff3ab38118cdc2665dbd296e2a2382170eaf71a80f0",
+          "bytes": 912
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-open-720x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "720x844",
+      "files": [
+        {
+          "path": "F10-A/admin-open-720x844-actions.png",
+          "sha256": "99a70b02c105ab5593df9f946dd839b6cf63302373ed3c9e4c1bb3f8b11f6785",
+          "bytes": 4968
+        },
+        {
+          "path": "F10-A/admin-open-720x844-focus.png",
+          "sha256": "88724e1a7c4368433ee3dcf3f777d7fe4b06bf107a48c911f045dec91851beb3",
+          "bytes": 28842
+        },
+        {
+          "path": "F10-A/admin-open-720x844-finalb.json",
+          "sha256": "3e83bcad18e3967ce7e71f87f6af824690ebdf3038018e0e4e6253559739e81e",
+          "bytes": 8584
+        },
+        {
+          "path": "F10-A/admin-open-720x844-viewport.png",
+          "sha256": "e508aa99a34354330d6694ceb0d0d7ac9e87bada6e5dbebd8f76990c3297b0e1",
+          "bytes": 27998
+        },
+        {
+          "path": "F10-A/admin-open-720x844-full.png",
+          "sha256": "85a5967c31eeae0c50bde2e7b2636f61403fe0046eea35653068ac072a58a9ed",
+          "bytes": 35047
+        },
+        {
+          "path": "F10-A/admin-open-720x844-probe.json",
+          "sha256": "494ee9f842c973cb5ffbf716d0717b67857a4a5ebf8e790e26d19733e9824646",
+          "bytes": 912
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-open-721x900",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "721x900",
+      "files": [
+        {
+          "path": "F10-A/admin-open-721x900-actions.png",
+          "sha256": "a2dce788adbb01f07d85d2a9141eb5c46c871292d89503fb9ac8be1d37f824fc",
+          "bytes": 4696
+        },
+        {
+          "path": "F10-A/admin-open-721x900-focus.png",
+          "sha256": "950fe96f03847de5cd8ab389ab51f653676a143ba7dd6ee8a38a3ba10934cfdc",
+          "bytes": 32682
+        },
+        {
+          "path": "F10-A/admin-open-721x900-finalb.json",
+          "sha256": "1eeaab6dc68adf34e08128a3bd154bb285e1fbd3e6d1564c87667732c147f193",
+          "bytes": 8880
+        },
+        {
+          "path": "F10-A/admin-open-721x900-viewport.png",
+          "sha256": "4fa3e866efc9e5b64c5411350434f3612f6992ed85ac98774518fb8b8c224e56",
+          "bytes": 30529
+        },
+        {
+          "path": "F10-A/admin-open-721x900-full.png",
+          "sha256": "cf881072e3d2d6ff626fd530679b80b16cecb71e413e9dfd90ad77dfced31b55",
+          "bytes": 36639
+        },
+        {
+          "path": "F10-A/admin-open-721x900-probe.json",
+          "sha256": "b9d5fa433c8d42f941ba33d852dfddc656bcc75b9ce4e50d066b2540d739da9d",
+          "bytes": 912
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-open-1440x960",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F10-A/admin-open-1440x960-actions.png",
+          "sha256": "08dac260c10408f542a5dfaf3f8882583846e7bf5acaef22545c6a995b773f70",
+          "bytes": 4722
+        },
+        {
+          "path": "F10-A/admin-open-1440x960-focus.png",
+          "sha256": "1ba3681edd1bc10187ffe0246ced95658e6aaa25be2f0aa8cade0326c31fdd3f",
+          "bytes": 77484
+        },
+        {
+          "path": "F10-A/admin-open-1440x960-finalb.json",
+          "sha256": "f70076e226aa3f70a9e29782bf932b4c5ddb581895116512388b81be018897c0",
+          "bytes": 8866
+        },
+        {
+          "path": "F10-A/admin-open-1440x960-viewport.png",
+          "sha256": "be2f7ba34eb3aa33aa7de52c388b66a710e99c01524a8b1646bd054f74184d3d",
+          "bytes": 76635
+        },
+        {
+          "path": "F10-A/admin-open-1440x960-full.png",
+          "sha256": "a824232a412b22f00ea2a680f89f96304848cf66dbabe405900c0d3aaa27c61b",
+          "bytes": 79110
+        },
+        {
+          "path": "F10-A/admin-open-1440x960-probe.json",
+          "sha256": "08811cbb4ad3598a05bad1291e681c9803320432b09fba3bf8926aad71a88a2b",
+          "bytes": 1126
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-open-text200-320x800",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "F10-A/admin-open-text200-320x800-actions.png",
+          "sha256": "fa63c34724bdbaa4e61672b961d0c932a7b55e9a168cd7277fdad982ecd8a1fc",
+          "bytes": 5894
+        },
+        {
+          "path": "F10-A/admin-open-text200-320x800-focus.png",
+          "sha256": "e2d019817948a32a228c0adac9af74e6e957a268938e1fb97756de18cc31584a",
+          "bytes": 25830
+        },
+        {
+          "path": "F10-A/admin-open-text200-320x800-finalb.json",
+          "sha256": "99cc58fc31a845c250d96839c604a90b295566ac4b72ce0af3903d708d853185",
+          "bytes": 8554
+        },
+        {
+          "path": "F10-A/admin-open-text200-320x800-viewport.png",
+          "sha256": "c1e9ee00352eb7f5646d381e0381357ac961c5df69e881c2b12864b6cd911103",
+          "bytes": 25790
+        },
+        {
+          "path": "F10-A/admin-open-text200-320x800-full.png",
+          "sha256": "696c8d483ddf07c837a94bc273865db6f79eb08f6d44aaef36ee837f68c6acd5",
+          "bytes": 62531
+        },
+        {
+          "path": "F10-A/admin-open-text200-320x800-probe.json",
+          "sha256": "7fda5db3eae3777a06aab0369d49d9f9d07e6b97b9a0bcde7658789a5ff1b87a",
+          "bytes": 928
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-open-text200-390x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F10-A/admin-open-text200-390x844-actions.png",
+          "sha256": "36f61e0d98f746ead919905bcd9ff48799d54cd882bca7b5724e563470343398",
+          "bytes": 5998
+        },
+        {
+          "path": "F10-A/admin-open-text200-390x844-focus.png",
+          "sha256": "ed2dba6da0c26de521d6c07daf473290d65ac93bd8fe139b4309be739ce58db3",
+          "bytes": 27642
+        },
+        {
+          "path": "F10-A/admin-open-text200-390x844-finalb.json",
+          "sha256": "c5627b6ba65037c5b46df0afe7ccc886dc586430b3dacfdc02d4e1bb926dc0c7",
+          "bytes": 8554
+        },
+        {
+          "path": "F10-A/admin-open-text200-390x844-viewport.png",
+          "sha256": "4afbb9aaabb1aec3a8c23a6e584911d333e7a75d3cf5a39e11d8a7cfcaabec53",
+          "bytes": 27697
+        },
+        {
+          "path": "F10-A/admin-open-text200-390x844-full.png",
+          "sha256": "de2b421a7a1b23e666b712647bfa81657214d19682774452d051b634c2979ba5",
+          "bytes": 65000
+        },
+        {
+          "path": "F10-A/admin-open-text200-390x844-probe.json",
+          "sha256": "719f80f9c3d4f31a3371896a9d4db7994ea902b613a519f36bd705e55a8aa93b",
+          "bytes": 928
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-open-text200-480x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "480x844",
+      "files": [
+        {
+          "path": "F10-A/admin-open-text200-480x844-actions.png",
+          "sha256": "5714afaea0482ecb38b473125039cb4d4184ed2ebeb81198ca23e218ad247ccf",
+          "bytes": 6154
+        },
+        {
+          "path": "F10-A/admin-open-text200-480x844-focus.png",
+          "sha256": "b9883aca5c583708a955f5665efd963993efc95444362040640db58042276dcf",
+          "bytes": 28016
+        },
+        {
+          "path": "F10-A/admin-open-text200-480x844-finalb.json",
+          "sha256": "9d3fa46373e9194c5f274e774f71987eed385bfb7cfcfcc9f50165b57cf024f0",
+          "bytes": 8474
+        },
+        {
+          "path": "F10-A/admin-open-text200-480x844-viewport.png",
+          "sha256": "68e031e1503791ecd89c85af183d1bf5081c12f49b7a71e1d1855a4e029e8403",
+          "bytes": 28092
+        },
+        {
+          "path": "F10-A/admin-open-text200-480x844-full.png",
+          "sha256": "1330a346bd0553ea72155d76f5b944bd8afbcdb6c44f2b1f5aa8a3f1c9670f1e",
+          "bytes": 65559
+        },
+        {
+          "path": "F10-A/admin-open-text200-480x844-probe.json",
+          "sha256": "bf4efb502f1376f9a6bc6077a78252890a89fda26172cc1eb31941a5bfb80035",
+          "bytes": 928
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-open-text200-481x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "481x844",
+      "files": [
+        {
+          "path": "F10-A/admin-open-text200-481x844-actions.png",
+          "sha256": "7e7b64eba4f423d380221f2d15f0145d03bba6379e8653aba3ddf822ca74ef28",
+          "bytes": 6150
+        },
+        {
+          "path": "F10-A/admin-open-text200-481x844-focus.png",
+          "sha256": "0067fb2b9a3da46c854378b876a834b03ee5b2e69a97cfc534e06b1167daba77",
+          "bytes": 27834
+        },
+        {
+          "path": "F10-A/admin-open-text200-481x844-finalb.json",
+          "sha256": "a76325ddd3c6fdf18370a5149bc485180eee6aafcd410800525929588ca46b36",
+          "bytes": 8504
+        },
+        {
+          "path": "F10-A/admin-open-text200-481x844-viewport.png",
+          "sha256": "e05f8dca89b64fc3938263eae8038d07fd542a1269b8be4e1dde8165f00a10e0",
+          "bytes": 27923
+        },
+        {
+          "path": "F10-A/admin-open-text200-481x844-full.png",
+          "sha256": "4686274b51951f9417b3f8b4c6c00878c070c02a5c69186cc2690a4f038f924f",
+          "bytes": 65359
+        },
+        {
+          "path": "F10-A/admin-open-text200-481x844-probe.json",
+          "sha256": "c00eafd4b08c1184d47035bf32ba2fb625a57bcb3deff60b00bd5fe4c904dcee",
+          "bytes": 928
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-open-text200-640x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "640x844",
+      "files": [
+        {
+          "path": "F10-A/admin-open-text200-640x844-actions.png",
+          "sha256": "80af100a9ad169274189fba450505ee82da8381d7e531cafa4a9e03485b17915",
+          "bytes": 6352
+        },
+        {
+          "path": "F10-A/admin-open-text200-640x844-focus.png",
+          "sha256": "145ff4e09eca0aae03cb221d9e480a0757017864ad820a544fb2a12dc960a23b",
+          "bytes": 28841
+        },
+        {
+          "path": "F10-A/admin-open-text200-640x844-finalb.json",
+          "sha256": "5e6cecd4de889c2bf248a0f1b92ef0e8e0cb2f560fb99d94d432baf1b3f077d6",
+          "bytes": 8474
+        },
+        {
+          "path": "F10-A/admin-open-text200-640x844-viewport.png",
+          "sha256": "58d30bf2933f2ceabb31ca12b7fd807cee4c197ce076b1d74bff74541e85cd99",
+          "bytes": 29655
+        },
+        {
+          "path": "F10-A/admin-open-text200-640x844-full.png",
+          "sha256": "98b7bd630a854e8093fe2a1f913422fa1ffe21eb8573f601f95ff44792cb6dc2",
+          "bytes": 67348
+        },
+        {
+          "path": "F10-A/admin-open-text200-640x844-probe.json",
+          "sha256": "cc03a8ddf5c24147445d8db0c7de3ed07a052165d453c0e32709c3ca0190a2c5",
+          "bytes": 928
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-open-text200-641x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "641x844",
+      "files": [
+        {
+          "path": "F10-A/admin-open-text200-641x844-actions.png",
+          "sha256": "d0eecaad39bdcddcbe9f39ee3c7d48d3cd706ff2d7c31e93b53ea4f1b146e661",
+          "bytes": 6341
+        },
+        {
+          "path": "F10-A/admin-open-text200-641x844-focus.png",
+          "sha256": "1392d4ad7e33ea1edbbb3aa3e019a2c45647e60c8a89e57c4f268ade8932ef97",
+          "bytes": 28041
+        },
+        {
+          "path": "F10-A/admin-open-text200-641x844-finalb.json",
+          "sha256": "cd32157a9f04c141919e4b86b386669864ad0d02f0d0938a81c53bbbfd6de6fc",
+          "bytes": 8504
+        },
+        {
+          "path": "F10-A/admin-open-text200-641x844-viewport.png",
+          "sha256": "030c9b001fda9f22c66fecf06d47639401602256c7b80601979aa33000387132",
+          "bytes": 28885
+        },
+        {
+          "path": "F10-A/admin-open-text200-641x844-full.png",
+          "sha256": "e7c41bf6e283cc775429249c6f596bdc5178cd53577c2ec13d44489f7b39f857",
+          "bytes": 66584
+        },
+        {
+          "path": "F10-A/admin-open-text200-641x844-probe.json",
+          "sha256": "9291ea1a9a49d2cc7f987573e3d9875eae946839cd5831fc3bfcd11254d08d40",
+          "bytes": 928
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-open-text200-680x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "680x844",
+      "files": [
+        {
+          "path": "F10-A/admin-open-text200-680x844-actions.png",
+          "sha256": "19bfb1f4b8dd34d589961e549220afb5db4e5616bbc6985a681bfed8c33d6da1",
+          "bytes": 6392
+        },
+        {
+          "path": "F10-A/admin-open-text200-680x844-focus.png",
+          "sha256": "b982bba83b8d043c3eb66ed9e65f36e212325c373443e9b0bad54c66dfd6a17a",
+          "bytes": 29038
+        },
+        {
+          "path": "F10-A/admin-open-text200-680x844-finalb.json",
+          "sha256": "a4d2e092f8850d1b1fd3581a1b27e080bf84cfdbc68291aecdcf04ed38269140",
+          "bytes": 8474
+        },
+        {
+          "path": "F10-A/admin-open-text200-680x844-viewport.png",
+          "sha256": "f2a02f071ec4a6e08b393e51ba59f3959bac454cf6b6d6614a26a2087d618e67",
+          "bytes": 29840
+        },
+        {
+          "path": "F10-A/admin-open-text200-680x844-full.png",
+          "sha256": "b97dfa342218820d1e901310f21d61d937aacf12c302c6aab7e9e4cfa90b34e1",
+          "bytes": 67868
+        },
+        {
+          "path": "F10-A/admin-open-text200-680x844-probe.json",
+          "sha256": "90d0c79a00777ff081fbfc2038245832b9bdb26ce908989566e0a6518e652b42",
+          "bytes": 928
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-open-text200-720x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "720x844",
+      "files": [
+        {
+          "path": "F10-A/admin-open-text200-720x844-actions.png",
+          "sha256": "f6496f12bacc47f8c7fffe43a8ccc108346e4762def0705d2b42ce33cce3b657",
+          "bytes": 6458
+        },
+        {
+          "path": "F10-A/admin-open-text200-720x844-focus.png",
+          "sha256": "09cbba881c2f7095ad44748d387e49f2f61fe0f1cf556cc7fbdcd2435bf45d49",
+          "bytes": 29353
+        },
+        {
+          "path": "F10-A/admin-open-text200-720x844-finalb.json",
+          "sha256": "78dced1255ebda96992c10e045f55d631f6e67eb9f07d285853093dcad44ab84",
+          "bytes": 8474
+        },
+        {
+          "path": "F10-A/admin-open-text200-720x844-viewport.png",
+          "sha256": "4ed0c8fb20f8d0b6c46065785b9fa2ed5f1805fe28a69d163f53b6cc26a11c89",
+          "bytes": 30168
+        },
+        {
+          "path": "F10-A/admin-open-text200-720x844-full.png",
+          "sha256": "f7cf982b00ad49414ed351ad4f8afedfabab4cde2114c5314c0687af3db72d01",
+          "bytes": 68684
+        },
+        {
+          "path": "F10-A/admin-open-text200-720x844-probe.json",
+          "sha256": "37bdddffb47e800f5a69a3f4d4bb7b9c4952fa4b9f782d59cc7a0b5c509e42d8",
+          "bytes": 928
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-open-text200-721x900",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "721x900",
+      "files": [
+        {
+          "path": "F10-A/admin-open-text200-721x900-actions.png",
+          "sha256": "54a75d42570eadc7e38c54c522bbf62fd4c72462bdc0066909373948634d1ead",
+          "bytes": 6013
+        },
+        {
+          "path": "F10-A/admin-open-text200-721x900-focus.png",
+          "sha256": "739d60a756ec10ecda91c6f968902406da4cef3a5a65393c85e5c35ef23fb656",
+          "bytes": 31659
+        },
+        {
+          "path": "F10-A/admin-open-text200-721x900-finalb.json",
+          "sha256": "a86bd6b5cb1da092cb95db00e530ebdc0651174d7afdcbef8678479675c87f6a",
+          "bytes": 8566
+        },
+        {
+          "path": "F10-A/admin-open-text200-721x900-viewport.png",
+          "sha256": "8200729e251e738efb6ca3e8ae46df5f8a653146a88df50dabdbc418df39420c",
+          "bytes": 32960
+        },
+        {
+          "path": "F10-A/admin-open-text200-721x900-full.png",
+          "sha256": "5d91653a21e785f44066786ca7e0abd3d05a58030bf420fa17ee3df2f9cb4d60",
+          "bytes": 60495
+        },
+        {
+          "path": "F10-A/admin-open-text200-721x900-probe.json",
+          "sha256": "b12784d6d75c50b11dd54c519aae9b3558bd5792ef2a01c52320cc7bdf70fd5d",
+          "bytes": 928
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-open-text200-1440x960",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F10-A/admin-open-text200-1440x960-actions.png",
+          "sha256": "e6eda9d259f4d657af26d7021afd8e3d14c19425357274fbe83b549f64d32896",
+          "bytes": 6154
+        },
+        {
+          "path": "F10-A/admin-open-text200-1440x960-focus.png",
+          "sha256": "4cc5a38f61110be25f0bcde664e0c347f7f252bfe29fee82142f8487bbb2df4d",
+          "bytes": 82768
+        },
+        {
+          "path": "F10-A/admin-open-text200-1440x960-finalb.json",
+          "sha256": "7acfdd23483671a9027cb9f8fac7b23c19eba9fc61f7f9f0b82fb168e97ccf25",
+          "bytes": 8519
+        },
+        {
+          "path": "F10-A/admin-open-text200-1440x960-viewport.png",
+          "sha256": "a41bc7b2ced0a3643407bf364bdc0f612b5e5518659cbf66dd901bddd3dfcad8",
+          "bytes": 89073
+        },
+        {
+          "path": "F10-A/admin-open-text200-1440x960-full.png",
+          "sha256": "df44289fcb32c27d13f69d0647fb27cd693c64b82330fefbc28c4549266cbed8",
+          "bytes": 120226
+        },
+        {
+          "path": "F10-A/admin-open-text200-1440x960-probe.json",
+          "sha256": "78b23c84a167040a6b6c2db3a0605de18be67d98f7821956a8260e63f51c6ea3",
+          "bytes": 1038
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-validation-error-390x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "validation-error",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F10-A/admin-validation-error-390x844-actions.png",
+          "sha256": "ecf63cc4e6e42a8f057a7a75bef890c8afff54eb4ccb86ec6c26600d7af789d1",
+          "bytes": 4822
+        },
+        {
+          "path": "F10-A/admin-validation-error-390x844-finalb.json",
+          "sha256": "31557805ce51b9f39b97f09e6179bc0af30ba27ef0ec9760733131decc261d11",
+          "bytes": 4200
+        },
+        {
+          "path": "F10-A/admin-validation-error-390x844-viewport.png",
+          "sha256": "e0d5e5c37ccf29fe21cfcb80a9944c5550a7512c54c482a683865e83f92e8d8e",
+          "bytes": 30492
+        },
+        {
+          "path": "F10-A/admin-validation-error-390x844-full.png",
+          "sha256": "7bca82106e8f82878633526df98664dd1c235df0a164d27f4d116d645c9cb88f",
+          "bytes": 39075
+        },
+        {
+          "path": "F10-A/admin-validation-error-390x844-probe.json",
+          "sha256": "aa0ab285b3f93000988c9fe185a3cb21671b3081cf009769906930b79115c068",
+          "bytes": 936
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-validation-error-680x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "validation-error",
+      "viewport": "680x844",
+      "files": [
+        {
+          "path": "F10-A/admin-validation-error-680x844-actions.png",
+          "sha256": "7ac11433887e4e80e3312402cc2165513e9884c02994a347d2777591ff3b8a95",
+          "bytes": 5038
+        },
+        {
+          "path": "F10-A/admin-validation-error-680x844-finalb.json",
+          "sha256": "f28b4e714d4f37070f1c236312bfb5a4071a46fddc1efb69f114937330b957aa",
+          "bytes": 4200
+        },
+        {
+          "path": "F10-A/admin-validation-error-680x844-viewport.png",
+          "sha256": "46ce5c35cffefb9c1041012cc7e0908f55671292768455c3a6dc3fbc5b808bd4",
+          "bytes": 32058
+        },
+        {
+          "path": "F10-A/admin-validation-error-680x844-full.png",
+          "sha256": "b1cfd32d9258aed5ceaf83a610cb8ac546ebded24fec37f729d3192f369ab747",
+          "bytes": 40584
+        },
+        {
+          "path": "F10-A/admin-validation-error-680x844-probe.json",
+          "sha256": "ed67fbc58031c5e998d8f7c5348006d52d2d99d6c3ae4e31d3e9be958585666f",
+          "bytes": 936
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-validation-error-720x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "validation-error",
+      "viewport": "720x844",
+      "files": [
+        {
+          "path": "F10-A/admin-validation-error-720x844-actions.png",
+          "sha256": "32a978dbdeeb6f98c012ff437d06fa1a478b2e862b420394089c28f94045bf3a",
+          "bytes": 5060
+        },
+        {
+          "path": "F10-A/admin-validation-error-720x844-finalb.json",
+          "sha256": "ff87555146b954083298052cd462fcac238c970dd140ea419f6e420e2543b8af",
+          "bytes": 4200
+        },
+        {
+          "path": "F10-A/admin-validation-error-720x844-viewport.png",
+          "sha256": "50fde1530d2b9c0b7d67d16d3a6c62c076977e0b9340798e1d96afa38557eeca",
+          "bytes": 32404
+        },
+        {
+          "path": "F10-A/admin-validation-error-720x844-full.png",
+          "sha256": "499bf7ec82d4f93a5589df66c7fd0a3c52495d0ef2f53ae9939c8fcb486bc071",
+          "bytes": 41255
+        },
+        {
+          "path": "F10-A/admin-validation-error-720x844-probe.json",
+          "sha256": "f62e56bf1e714c89843eeea49cbdaeaab20e0a5c46591fc73238934bab3219d0",
+          "bytes": 936
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-validation-error-721x900",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "validation-error",
+      "viewport": "721x900",
+      "files": [
+        {
+          "path": "F10-A/admin-validation-error-721x900-actions.png",
+          "sha256": "aa0a7bac92c81a2af75e42f8daa8acdcf8ac7aaa59e55acf388fd554bfe6d0bc",
+          "bytes": 4769
+        },
+        {
+          "path": "F10-A/admin-validation-error-721x900-finalb.json",
+          "sha256": "c5e1540503f8b41153cd07f007bb85d68db8b08ca18fcaaa2b1903251a2487e5",
+          "bytes": 4318
+        },
+        {
+          "path": "F10-A/admin-validation-error-721x900-viewport.png",
+          "sha256": "6ceeb0c50a9bc939bf4ac06f41519142e17f7a934c9d84592125096f1012abae",
+          "bytes": 34942
+        },
+        {
+          "path": "F10-A/admin-validation-error-721x900-full.png",
+          "sha256": "70238d2656921c6a44e2b89407bf0ffda6b227ff3aca8851a70a2aa50fa60aa3",
+          "bytes": 42851
+        },
+        {
+          "path": "F10-A/admin-validation-error-721x900-probe.json",
+          "sha256": "d5feb750cf45ec52c5a485a2c8d33ef37755b0f11fbfc6605e0666b3a18bb1b1",
+          "bytes": 936
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-validation-error-1440x960",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "validation-error",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F10-A/admin-validation-error-1440x960-actions.png",
+          "sha256": "489d2c5d5f8ddb55ace6d92a579e9d44fb7af251caf6c95071e4ee6c9cce2b0c",
+          "bytes": 4714
+        },
+        {
+          "path": "F10-A/admin-validation-error-1440x960-finalb.json",
+          "sha256": "d297e5afc27ed43f8e1f5cb9954bd53e3865cd597c0761dc6cf6e2e057b6484e",
+          "bytes": 4342
+        },
+        {
+          "path": "F10-A/admin-validation-error-1440x960-viewport.png",
+          "sha256": "f1dfed215d6f6c4e7c556ff49529e3a66683ba60ce568cf1836f345a3dfae982",
+          "bytes": 81013
+        },
+        {
+          "path": "F10-A/admin-validation-error-1440x960-full.png",
+          "sha256": "a7735b7dcca28c4f80227c6f6a65caaa920f137ae11ee8bb811139748badab6e",
+          "bytes": 88484
+        },
+        {
+          "path": "F10-A/admin-validation-error-1440x960-probe.json",
+          "sha256": "2ed16a78e8c288284ab5125345c85e4ab2838cf4eebd921822199be45c4dcf00",
+          "bytes": 1150
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-validation-error-text200-390x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "validation-error-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F10-A/admin-validation-error-text200-390x844-actions.png",
+          "sha256": "aea4d9bedcca2e4459717e66148a1d0e19442db7651f93b9bbda22a161004e0a",
+          "bytes": 6009
+        },
+        {
+          "path": "F10-A/admin-validation-error-text200-390x844-finalb.json",
+          "sha256": "dbc89567eedee62b1b94237741d0e446bc0697107176b655571ace37c2227efd",
+          "bytes": 4197
+        },
+        {
+          "path": "F10-A/admin-validation-error-text200-390x844-viewport.png",
+          "sha256": "1684f9d6c92bba0d34ea4cc803db1fc991e79f0caa89f84f885ce8c864d44d6d",
+          "bytes": 31685
+        },
+        {
+          "path": "F10-A/admin-validation-error-text200-390x844-full.png",
+          "sha256": "81ccbd9b8f3525467088d214432f2abb7c8a9241c85f3ba2644308e194185736",
+          "bytes": 79569
+        },
+        {
+          "path": "F10-A/admin-validation-error-text200-390x844-probe.json",
+          "sha256": "378526ab7f282ff947ab8c728242fe01b9f0cc508322c70bcb18cf3672276f48",
+          "bytes": 952
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-pending-390x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "pending",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F10-A/admin-pending-390x844-actions.png",
+          "sha256": "7092d4368ecbff4864e0ef124e816d64924aac960d3118e86a3aa2b96131e9d4",
+          "bytes": 4461
+        },
+        {
+          "path": "F10-A/admin-pending-390x844-finalb.json",
+          "sha256": "ce47b31eda9403d7474e42a086244119696651ba0b6da184b155ff95c9203c64",
+          "bytes": 4177
+        },
+        {
+          "path": "F10-A/admin-pending-390x844-viewport.png",
+          "sha256": "3f669b09bc950efbe56bce56008df39b1b1fa365a7373b7b98ab6e7de168a3cd",
+          "bytes": 28297
+        },
+        {
+          "path": "F10-A/admin-pending-390x844-full.png",
+          "sha256": "d27ce1f78a86627cb4812840df2f1ea538540cd1ad21e20ecb30e78bb4340532",
+          "bytes": 38616
+        },
+        {
+          "path": "F10-A/admin-pending-390x844-probe.json",
+          "sha256": "c2dec5d822c06f0cd06281d496cda74c388ad337029c9f38d8147583276c7aab",
+          "bytes": 910
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-pending-680x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "pending",
+      "viewport": "680x844",
+      "files": [
+        {
+          "path": "F10-A/admin-pending-680x844-actions.png",
+          "sha256": "d95e500727590ce78e9bce768800214f35d83d741f8bfbdf18cee8fdf0949989",
+          "bytes": 4669
+        },
+        {
+          "path": "F10-A/admin-pending-680x844-finalb.json",
+          "sha256": "9668dafe9e2ba46e37bd71604442878dfa9dc57a014aefcf99b9b0f3af3462e6",
+          "bytes": 4177
+        },
+        {
+          "path": "F10-A/admin-pending-680x844-viewport.png",
+          "sha256": "20d1ba387cb76241e1d1199c17a5515e6a4d48472bdfda04eb894259457dd456",
+          "bytes": 29750
+        },
+        {
+          "path": "F10-A/admin-pending-680x844-full.png",
+          "sha256": "6baca1503221090b88f24ab7fa2b8ae7dd2b201e8d2aaf1786f44b9bd901d4d5",
+          "bytes": 40739
+        },
+        {
+          "path": "F10-A/admin-pending-680x844-probe.json",
+          "sha256": "df3d06b7bf970c519fa6149a78844b234dbb063b17a444f3ffc99893558c5317",
+          "bytes": 910
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-pending-720x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "pending",
+      "viewport": "720x844",
+      "files": [
+        {
+          "path": "F10-A/admin-pending-720x844-actions.png",
+          "sha256": "808fb6ca886ee26a2092d5d67cdf4b33d32f447648ffdc3c81f80d045253bb0f",
+          "bytes": 4690
+        },
+        {
+          "path": "F10-A/admin-pending-720x844-finalb.json",
+          "sha256": "4da8498adb73a3c6ba29a994e802df41cb0f7eafe541f45d8ea7b9a0adcb36ed",
+          "bytes": 4177
+        },
+        {
+          "path": "F10-A/admin-pending-720x844-viewport.png",
+          "sha256": "7e10447c93bea04500b8c6ca9d3e3a197476305a94caafb2e9f77ac25a03ab75",
+          "bytes": 30083
+        },
+        {
+          "path": "F10-A/admin-pending-720x844-full.png",
+          "sha256": "03391a9db541d35ea79e5ddd62e8b9aa6d48f3f53b1961f3b8b2071fcb3c4766",
+          "bytes": 41239
+        },
+        {
+          "path": "F10-A/admin-pending-720x844-probe.json",
+          "sha256": "70cddc4d0eea365c92c0e9646841f73f9392551abaf541088ef6dbcc9ea85d0e",
+          "bytes": 910
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-pending-721x900",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "pending",
+      "viewport": "721x900",
+      "files": [
+        {
+          "path": "F10-A/admin-pending-721x900-actions.png",
+          "sha256": "512767122cb441a7672c9c6ad43026ca7d7227c591517cbea94b20513e1a5a9c",
+          "bytes": 4524
+        },
+        {
+          "path": "F10-A/admin-pending-721x900-finalb.json",
+          "sha256": "5810f9ff01882fa6a9ba17eda711683f69f5218b99fb998a6c3b46c9128cb38e",
+          "bytes": 4294
+        },
+        {
+          "path": "F10-A/admin-pending-721x900-viewport.png",
+          "sha256": "f91cfd8c3b3e49fa1f5154420df407b80d183e9015c7ff618ad27a224f4f2521",
+          "bytes": 35394
+        },
+        {
+          "path": "F10-A/admin-pending-721x900-full.png",
+          "sha256": "c6d878f8bf34fd9f139f789b2b3fedfba7b28159dcb00537aa2bbe728da2879d",
+          "bytes": 41715
+        },
+        {
+          "path": "F10-A/admin-pending-721x900-probe.json",
+          "sha256": "f35e87aa077d1dbedb2bba5cf8795d5af93c980969a67b9d57ba692cf67994aa",
+          "bytes": 910
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-pending-1440x960",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "pending",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F10-A/admin-pending-1440x960-actions.png",
+          "sha256": "449a5ec3afbdac36da8791392917c6017ace24c689cc7b3efc94450bc98cbc2b",
+          "bytes": 4555
+        },
+        {
+          "path": "F10-A/admin-pending-1440x960-finalb.json",
+          "sha256": "fd848ff0f1249b92a45db39b67c70d356a519024c0f7fb974372fbbf6ea77395",
+          "bytes": 4288
+        },
+        {
+          "path": "F10-A/admin-pending-1440x960-viewport.png",
+          "sha256": "8ca9fe4aad7c2c98667a1a40140d9f3450736ce3d2e345d36f9b56529f7bfd81",
+          "bytes": 80889
+        },
+        {
+          "path": "F10-A/admin-pending-1440x960-full.png",
+          "sha256": "7b206c2858fd636d4965dfa4ceedf01c1e5948d2481fe52479f08e6f1ddadc8d",
+          "bytes": 84940
+        },
+        {
+          "path": "F10-A/admin-pending-1440x960-probe.json",
+          "sha256": "8effc3f91bf31e4ea7be874bfbaefbea3ca340135ed7bc39e085918fbd25ae41",
+          "bytes": 1124
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-pending-text200-390x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "pending-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F10-A/admin-pending-text200-390x844-actions.png",
+          "sha256": "1661031630cbc014aefad86493fe4b5b2e07958874c88d99a33529820e3ce53e",
+          "bytes": 5675
+        },
+        {
+          "path": "F10-A/admin-pending-text200-390x844-finalb.json",
+          "sha256": "42bfedeb1eebebfe709906c89a9f5e1c5534c182c3461ae05202eb5b3a589ed3",
+          "bytes": 4175
+        },
+        {
+          "path": "F10-A/admin-pending-text200-390x844-viewport.png",
+          "sha256": "62391ec5012702cdb45a0355c76463387bd91d6244bc6e38b9bacb5149854275",
+          "bytes": 28208
+        },
+        {
+          "path": "F10-A/admin-pending-text200-390x844-full.png",
+          "sha256": "f782f7268ac86b5fc1c6bd592c50217a27a9d27f6547875c0645f2e01143b581",
+          "bytes": 72110
+        },
+        {
+          "path": "F10-A/admin-pending-text200-390x844-probe.json",
+          "sha256": "df375cf989000e848c0ad3ab2135157bdb6d82b51c016a5846826358dac43e60",
+          "bytes": 926
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-server-error-390x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "server-error",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F10-A/admin-server-error-390x844-actions.png",
+          "sha256": "d939f4791780eeb658fb3e0ab4765706419882fe9f5f0d94f1add792e693b0a7",
+          "bytes": 4822
+        },
+        {
+          "path": "F10-A/admin-server-error-390x844-finalb.json",
+          "sha256": "9c1f958ced98cf3ec157b8888280982698147c41505324fdc8b8824249dc16b3",
+          "bytes": 4192
+        },
+        {
+          "path": "F10-A/admin-server-error-390x844-viewport.png",
+          "sha256": "c163f0e04794a59e159ff9935f8d13b8cb271db379e77f00fb57634248c0b79e",
+          "bytes": 30528
+        },
+        {
+          "path": "F10-A/admin-server-error-390x844-full.png",
+          "sha256": "f0c1b0f51ef1ca7c779d5c614225a5dcfd8713c7dd83e2047d499ec1659e6d35",
+          "bytes": 38652
+        },
+        {
+          "path": "F10-A/admin-server-error-390x844-probe.json",
+          "sha256": "816c93a2a0ac9175a6749d305da62ef5ad19c8b0c57899aa18fb19928890c821",
+          "bytes": 928
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-server-error-680x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "server-error",
+      "viewport": "680x844",
+      "files": [
+        {
+          "path": "F10-A/admin-server-error-680x844-actions.png",
+          "sha256": "7ac11433887e4e80e3312402cc2165513e9884c02994a347d2777591ff3b8a95",
+          "bytes": 5038
+        },
+        {
+          "path": "F10-A/admin-server-error-680x844-finalb.json",
+          "sha256": "df73e561dc56152d5ba86b4c24244ed1dae8b10929a70ed1747495f0e23327c3",
+          "bytes": 4192
+        },
+        {
+          "path": "F10-A/admin-server-error-680x844-viewport.png",
+          "sha256": "ef473422e6adf92aa849eaa43ed6778ca47f4e255328a5f7827ea48ac1fbb9c6",
+          "bytes": 32090
+        },
+        {
+          "path": "F10-A/admin-server-error-680x844-full.png",
+          "sha256": "45a43166439dc5d4699be90b8cce9869d300ca838503f2f5dd468f93ee279bbd",
+          "bytes": 40621
+        },
+        {
+          "path": "F10-A/admin-server-error-680x844-probe.json",
+          "sha256": "e2aecb4de03eb0937e1b279e31b5f9ea17ec6eacce7ff499a3a1c17bb2154921",
+          "bytes": 928
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-server-error-720x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "server-error",
+      "viewport": "720x844",
+      "files": [
+        {
+          "path": "F10-A/admin-server-error-720x844-actions.png",
+          "sha256": "32a978dbdeeb6f98c012ff437d06fa1a478b2e862b420394089c28f94045bf3a",
+          "bytes": 5060
+        },
+        {
+          "path": "F10-A/admin-server-error-720x844-finalb.json",
+          "sha256": "bb3095f3efcf4e7a04bc973a844831c8f6c645394308718b2ee8b294fc12655a",
+          "bytes": 4192
+        },
+        {
+          "path": "F10-A/admin-server-error-720x844-viewport.png",
+          "sha256": "a507e505873f0834b6d65039fc09939bf07c7ab1d71d3bc040fe8fa6063c63d6",
+          "bytes": 32433
+        },
+        {
+          "path": "F10-A/admin-server-error-720x844-full.png",
+          "sha256": "e4d05307ea8d0373c1ccfe72e35b1a071c1a0ce5c29bf4dcaf0915c350d8cc8d",
+          "bytes": 41284
+        },
+        {
+          "path": "F10-A/admin-server-error-720x844-probe.json",
+          "sha256": "da979d32dc2174ec73d256f2e6b2f2d3bc1884ec5762c23b2dfeb2a8155c01a0",
+          "bytes": 928
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-server-error-721x900",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "server-error",
+      "viewport": "721x900",
+      "files": [
+        {
+          "path": "F10-A/admin-server-error-721x900-actions.png",
+          "sha256": "aa0a7bac92c81a2af75e42f8daa8acdcf8ac7aaa59e55acf388fd554bfe6d0bc",
+          "bytes": 4769
+        },
+        {
+          "path": "F10-A/admin-server-error-721x900-finalb.json",
+          "sha256": "23e3e0ee39f28961d08ea9fe06f1f8b8b6de415ec0edf6672e5a54b89dcfb4cc",
+          "bytes": 4310
+        },
+        {
+          "path": "F10-A/admin-server-error-721x900-viewport.png",
+          "sha256": "7bc288327c038ee0279b6e0ffc81fae9d9b74112412fd720b58ce63848f0b128",
+          "bytes": 34969
+        },
+        {
+          "path": "F10-A/admin-server-error-721x900-full.png",
+          "sha256": "00db4f3dee92ee336f203aeb890afdad5f91974a6156d9eb681530847a7ed4f2",
+          "bytes": 42879
+        },
+        {
+          "path": "F10-A/admin-server-error-721x900-probe.json",
+          "sha256": "d6740161dd5c98a0be163da95d59d5d1c6d9f2556abb3aede1165252788c07ef",
+          "bytes": 928
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-server-error-1440x960",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "server-error",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F10-A/admin-server-error-1440x960-actions.png",
+          "sha256": "489d2c5d5f8ddb55ace6d92a579e9d44fb7af251caf6c95071e4ee6c9cce2b0c",
+          "bytes": 4714
+        },
+        {
+          "path": "F10-A/admin-server-error-1440x960-finalb.json",
+          "sha256": "8fe307bbbb2b14ce192147582d551e1e32568366bb782c63330a330a66ddeeb6",
+          "bytes": 4334
+        },
+        {
+          "path": "F10-A/admin-server-error-1440x960-viewport.png",
+          "sha256": "97b1eb9661e0892243df1497bf4a6493f3a3670146d583750f77325e28e53364",
+          "bytes": 81043
+        },
+        {
+          "path": "F10-A/admin-server-error-1440x960-full.png",
+          "sha256": "aa2b4cc9a3cb89ccd0c5f2b50234025ed807a718c8bd28c51bed43d109f61046",
+          "bytes": 88514
+        },
+        {
+          "path": "F10-A/admin-server-error-1440x960-probe.json",
+          "sha256": "b51b45aad012643068e8f3a730de92fefb0daee0f52e449db582c40d7969176e",
+          "bytes": 1142
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F10-A-server-error-text200-390x844",
+      "row": "F10-A",
+      "route": "/users/new",
+      "role": "ADMIN",
+      "state": "server-error-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F10-A/admin-server-error-text200-390x844-actions.png",
+          "sha256": "c97faa0aca51c926f6fc25d8703d419e5a8b693c15c259f9ef8e310f3d361a86",
+          "bytes": 5992
+        },
+        {
+          "path": "F10-A/admin-server-error-text200-390x844-finalb.json",
+          "sha256": "8f9cc395cc7980b01146844d5ff11ca2672fdb2a4ad33b65f45c67550ec507cd",
+          "bytes": 4189
+        },
+        {
+          "path": "F10-A/admin-server-error-text200-390x844-viewport.png",
+          "sha256": "019365358e1c63849afef0216dab43bf35fa0a085689c1f8f536fd679ff34226",
+          "bytes": 31678
+        },
+        {
+          "path": "F10-A/admin-server-error-text200-390x844-full.png",
+          "sha256": "b4751756815e54936ca9502df94a2d92150c1f122711a5f85e66b9499a1d4436",
+          "bytes": 71581
+        },
+        {
+          "path": "F10-A/admin-server-error-text200-390x844-probe.json",
+          "sha256": "a7097c1dcad3f37b921572e91114c03cee1def1e03ff802354b35d91129eca8e",
+          "bytes": 944
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-320x800",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-320x800-actions.png",
+          "sha256": "624204f5d5efd53301df0f0c156db14ad1da2ce121c51db3f6a0007eb20434c0",
+          "bytes": 4475
+        },
+        {
+          "path": "F44B-A/admin-open-320x800-focus.png",
+          "sha256": "e3b57a08f39b26a5084d392084443b28e3ceceed39ce3dc6fd204386b0bd149d",
+          "bytes": 37914
+        },
+        {
+          "path": "F44B-A/admin-open-320x800-finalb.json",
+          "sha256": "94afad249b301c4620392817c51391f67ab03ce0774c852a95201a9092c8291f",
+          "bytes": 5715
+        },
+        {
+          "path": "F44B-A/admin-open-320x800-viewport.png",
+          "sha256": "adb3fe8592c682c61dc96f68217c2f8758cdcebacae7f7d471b7be5764c0c0c4",
+          "bytes": 41425
+        },
+        {
+          "path": "F44B-A/admin-open-320x800-full.png",
+          "sha256": "d3a2200c3d33bb755ec386def71428b25a6c24d0d441dc48a5da89bad05843ba",
+          "bytes": 53081
+        },
+        {
+          "path": "F44B-A/admin-open-320x800-probe.json",
+          "sha256": "6e809419c68ffd87bd4f7ef0623f40d64d7f9ed60b72c39ee5b643455232ae75",
+          "bytes": 929
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-390x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-390x844-actions.png",
+          "sha256": "0df1cca4b3c92d1c9bdf94a0250ab98566dee82932fbd0d4ff67d5466db010c5",
+          "bytes": 4511
+        },
+        {
+          "path": "F44B-A/admin-open-390x844-focus.png",
+          "sha256": "e90fd5e5acaaf23084a2876eef252b0c9f7940f911cfb34261635db8c5f890bd",
+          "bytes": 39723
+        },
+        {
+          "path": "F44B-A/admin-open-390x844-finalb.json",
+          "sha256": "1a9cfc6288a54d3de3777cc949d9b63079edc825788079c5a39696390a1553ee",
+          "bytes": 5757
+        },
+        {
+          "path": "F44B-A/admin-open-390x844-viewport.png",
+          "sha256": "452e64d7e91a41c461d8618e8ea0bf26f2dc4cec34b867fa9dcad66be8cb2fce",
+          "bytes": 46207
+        },
+        {
+          "path": "F44B-A/admin-open-390x844-full.png",
+          "sha256": "c24dd77609d733302aa4e0be7d726de813e8f12d3d25882960c472844112b218",
+          "bytes": 55230
+        },
+        {
+          "path": "F44B-A/admin-open-390x844-probe.json",
+          "sha256": "9c1093c48cdf6d31d038764cd26676f93badf65853e66720b025c9854a36961e",
+          "bytes": 929
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-480x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "480x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-480x844-actions.png",
+          "sha256": "2d4ac419c113c98f584508794c803009b3ae121b1a62bc58498390fcaa582cbb",
+          "bytes": 4556
+        },
+        {
+          "path": "F44B-A/admin-open-480x844-focus.png",
+          "sha256": "10c597d2d150ea4d3727a2adb55437fc81df90a171111544983046cd918ecbab",
+          "bytes": 42287
+        },
+        {
+          "path": "F44B-A/admin-open-480x844-finalb.json",
+          "sha256": "eb85a00a3f5e7884b7df9661ee8efdcfc178a5f236a754ca2383df1cf5a16255",
+          "bytes": 5694
+        },
+        {
+          "path": "F44B-A/admin-open-480x844-viewport.png",
+          "sha256": "a5e6adc2e65ab21afe9803ec1292ea81c667f8c2e23744a27f2e1c3038eb685a",
+          "bytes": 51768
+        },
+        {
+          "path": "F44B-A/admin-open-480x844-full.png",
+          "sha256": "755c10965776315a50e71331de7df8106876ee8d75b7715f3151eb877b34abb0",
+          "bytes": 60744
+        },
+        {
+          "path": "F44B-A/admin-open-480x844-probe.json",
+          "sha256": "5ffbdadd1be25786e3893f1cb69239ed4614a94625127582c794cd68a21c554a",
+          "bytes": 929
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-481x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "481x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-481x844-actions.png",
+          "sha256": "c6cd44f6280f04c89f59a4540a219cd12f9aff774abff59964d07902ce101139",
+          "bytes": 4548
+        },
+        {
+          "path": "F44B-A/admin-open-481x844-focus.png",
+          "sha256": "cde23ea1e882002fa282137ca1205744fe05bd1025a6361a35d1cd7390869851",
+          "bytes": 42574
+        },
+        {
+          "path": "F44B-A/admin-open-481x844-finalb.json",
+          "sha256": "c74c7790c2a628d2a03cfa4d2ef2d7c9f13aa5299b91275ca21c5082906c1474",
+          "bytes": 5715
+        },
+        {
+          "path": "F44B-A/admin-open-481x844-viewport.png",
+          "sha256": "94d9165d60edfece80d5a97ed3ffce643a5cc616932bbbd71608e7afa56378a9",
+          "bytes": 51200
+        },
+        {
+          "path": "F44B-A/admin-open-481x844-full.png",
+          "sha256": "5057691a47d8c732c6e31a0923024869663b65acc61dcea23e396e606604a239",
+          "bytes": 60056
+        },
+        {
+          "path": "F44B-A/admin-open-481x844-probe.json",
+          "sha256": "b1a69ccee32e72681018c9e3f05a186c692583397aaada44229f954eff8777c0",
+          "bytes": 929
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-640x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "640x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-640x844-actions.png",
+          "sha256": "db85dc63dfb0ce9f2073aef43fa5be241f31583fdb4a3ffddf0a756f1eef189a",
+          "bytes": 4724
+        },
+        {
+          "path": "F44B-A/admin-open-640x844-focus.png",
+          "sha256": "e4efbbc492d60174775cca236f2b06fc8c2eeb4f79d3aaf9c787ea8230198458",
+          "bytes": 45708
+        },
+        {
+          "path": "F44B-A/admin-open-640x844-finalb.json",
+          "sha256": "0810ee900872ce84ba8ac30f84f0f31ba79f54b81f93dba2f2640cbdfb5390c4",
+          "bytes": 5715
+        },
+        {
+          "path": "F44B-A/admin-open-640x844-viewport.png",
+          "sha256": "45a605cc971e14c6daf63eba2b4ad5ee73dbca85289fb9fa1502854845124e75",
+          "bytes": 54323
+        },
+        {
+          "path": "F44B-A/admin-open-640x844-full.png",
+          "sha256": "85dfda39e09fa28bc025b38c99c44256eb2063f9dc6ac49b67d44d3868a43e8e",
+          "bytes": 63475
+        },
+        {
+          "path": "F44B-A/admin-open-640x844-probe.json",
+          "sha256": "a7d318fb5b05539b332b99f92858e19a6944ce19670bec2385f8def3143dd134",
+          "bytes": 929
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-641x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "641x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-641x844-actions.png",
+          "sha256": "f3825658b7a5566e96c28d049de110003c8fc056f10153046272387fd5c1c93e",
+          "bytes": 4769
+        },
+        {
+          "path": "F44B-A/admin-open-641x844-focus.png",
+          "sha256": "79c1315025b652aa3332885d99113cd9ea98a4afce4baad673699349e320e43a",
+          "bytes": 55965
+        },
+        {
+          "path": "F44B-A/admin-open-641x844-finalb.json",
+          "sha256": "fba40c4331e86df871aa054b1276a66f144681702a0b4b465a9778d739bb043b",
+          "bytes": 5784
+        },
+        {
+          "path": "F44B-A/admin-open-641x844-viewport.png",
+          "sha256": "a769a6496b02c1e73ce936e9a603caeef3302fdc62401e61bd6677ac8c1cf238",
+          "bytes": 59419
+        },
+        {
+          "path": "F44B-A/admin-open-641x844-full.png",
+          "sha256": "ec8651097f3aae1365116f7ba720648ba6d618c37dadf6d961eb95cdd1325d1a",
+          "bytes": 68689
+        },
+        {
+          "path": "F44B-A/admin-open-641x844-probe.json",
+          "sha256": "909d9eca518a9898cbfabb60c009bb8ad96323cbd501cb2b05d6b52264992f56",
+          "bytes": 929
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-680x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "680x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-680x844-actions.png",
+          "sha256": "f988a550a5ee7bbeb227362b03a968fb1284ac61f4370388bd707b55dab6b765",
+          "bytes": 4746
+        },
+        {
+          "path": "F44B-A/admin-open-680x844-focus.png",
+          "sha256": "a51de880c74709ee7a7f89fb0e722d763f60e12914485acea0759f034c309307",
+          "bytes": 57445
+        },
+        {
+          "path": "F44B-A/admin-open-680x844-finalb.json",
+          "sha256": "a2eca5d089f0936ee18e4961ac454e107b510816dd4a9d4e280bacc5a69ae857",
+          "bytes": 5784
+        },
+        {
+          "path": "F44B-A/admin-open-680x844-viewport.png",
+          "sha256": "887f29a7d4a6dee607dbd1b5172e0a8b06981eb11111b7b4719b6993c708ec6f",
+          "bytes": 60012
+        },
+        {
+          "path": "F44B-A/admin-open-680x844-full.png",
+          "sha256": "8ea4171cdee4e6db5723cc67ef129de1e5110d06a5bda64826affbefb405a961",
+          "bytes": 69466
+        },
+        {
+          "path": "F44B-A/admin-open-680x844-probe.json",
+          "sha256": "2fa3ab5b6e8a084d086f0e1ba5529b21b9087da24486c66f30e57fe4cc2ce938",
+          "bytes": 929
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-720x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "720x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-720x844-actions.png",
+          "sha256": "4139b0f5577b5b97c712422dbafeae101fec66994346425f2916cd3b79a33bd0",
+          "bytes": 4834
+        },
+        {
+          "path": "F44B-A/admin-open-720x844-focus.png",
+          "sha256": "1c9472fcf9c3e6279e5ceea2e66461e7b6549fb272e5abd7f656e2c4e00289a7",
+          "bytes": 57334
+        },
+        {
+          "path": "F44B-A/admin-open-720x844-finalb.json",
+          "sha256": "523fc34b5304bcbc729e2924f594c941192b157f94d1c756080dcd372ede7b40",
+          "bytes": 5805
+        },
+        {
+          "path": "F44B-A/admin-open-720x844-viewport.png",
+          "sha256": "49ebe07e17c9061dc1ebdc5b9f4786177a7211893032698210feadbbf6af17ce",
+          "bytes": 60391
+        },
+        {
+          "path": "F44B-A/admin-open-720x844-full.png",
+          "sha256": "0195c558bd4bf53cb14e597451c0d0be35f36915f0fcc7baf5610cfe94d627e4",
+          "bytes": 69885
+        },
+        {
+          "path": "F44B-A/admin-open-720x844-probe.json",
+          "sha256": "2db256f50471c33ef3c0f875c3b0f87ec7da2555ded0a2a7f6cc364a8fee7e81",
+          "bytes": 929
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-721x900",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "721x900",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-721x900-actions.png",
+          "sha256": "d6ca349426756fdef4b6103f3235feb10c77d8e8e57ffbefd458c289a1090cac",
+          "bytes": 4500
+        },
+        {
+          "path": "F44B-A/admin-open-721x900-focus.png",
+          "sha256": "15c74b7bc5386df4b515ee484c6d758e201313e978f575ed32765d8c1ce0ef61",
+          "bytes": 66549
+        },
+        {
+          "path": "F44B-A/admin-open-721x900-finalb.json",
+          "sha256": "37f5c5320c1ad1a4cb0cdb5be7ee9c6e0b4c63227411dcd78f7420bc55d78508",
+          "bytes": 5819
+        },
+        {
+          "path": "F44B-A/admin-open-721x900-viewport.png",
+          "sha256": "96da6d0f588088bb73bad28573c719f7e6a48cf3490befe1757ea892614e4e2f",
+          "bytes": 68268
+        },
+        {
+          "path": "F44B-A/admin-open-721x900-full.png",
+          "sha256": "19e9c74f68ec144b4f2a14a47ac02f8f9e3fbd19fed89551108b391d2f7a85e0",
+          "bytes": 74947
+        },
+        {
+          "path": "F44B-A/admin-open-721x900-probe.json",
+          "sha256": "1c8f79c92924d6b9c3e21c2fbca3c0cde7eb0fa801c33164b3a1f7752cc49668",
+          "bytes": 929
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-1440x960",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-1440x960-actions.png",
+          "sha256": "7be572e36e31259b8c6834b0c1e95029e273f0034a7faf1798dc860ed0df41a6",
+          "bytes": 4505
+        },
+        {
+          "path": "F44B-A/admin-open-1440x960-focus.png",
+          "sha256": "7eca359d5af6fb1b69c9a1f68cd116339c98a8deee380a349e9c080b77ba484c",
+          "bytes": 127046
+        },
+        {
+          "path": "F44B-A/admin-open-1440x960-finalb.json",
+          "sha256": "c4431a1e2bf2133292bca25672c4fc3dcf685d8955a3864b602521a3b22fd47d",
+          "bytes": 5842
+        },
+        {
+          "path": "F44B-A/admin-open-1440x960-viewport.png",
+          "sha256": "f8ac04e81d7bda61ec92ecb406e5d73bab1e7302bff746b1a0b47a96426fb4c7",
+          "bytes": 127747
+        },
+        {
+          "path": "F44B-A/admin-open-1440x960-full.png",
+          "sha256": "507e20be3929b7385f2d41fbb9a26259cc8bfbc14e08a3e32c525506d57ad70e",
+          "bytes": 142867
+        },
+        {
+          "path": "F44B-A/admin-open-1440x960-probe.json",
+          "sha256": "c10e9ea685bfa89fefe8f3e5fc08a96c31f82de9a561f8dbf797fc80fb491131",
+          "bytes": 1143
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-text200-320x800",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-text200-320x800-actions.png",
+          "sha256": "7e71767db49b495492c5332d95d18543ac4ca5fca8bca18288ad292bbf321841",
+          "bytes": 5791
+        },
+        {
+          "path": "F44B-A/admin-open-text200-320x800-focus.png",
+          "sha256": "e1ac55076eb3441887116ef5104acb7fc88322bc945afde6fe4f03bf85e6fa0d",
+          "bytes": 29228
+        },
+        {
+          "path": "F44B-A/admin-open-text200-320x800-finalb.json",
+          "sha256": "bd3eabc4ad45503b5669ccd8c123ffaced6ca12b9d38fd4108f77a5fb6a724e8",
+          "bytes": 5788
+        },
+        {
+          "path": "F44B-A/admin-open-text200-320x800-viewport.png",
+          "sha256": "af8df8d4c6d7d24b17cab83e1a2eb3f627d2543d974a1e362ca5447acf793d25",
+          "bytes": 32809
+        },
+        {
+          "path": "F44B-A/admin-open-text200-320x800-full.png",
+          "sha256": "b88cb2bd0cbad3a2ae743106f2378050d07a57f21321497b3263297951bc42b9",
+          "bytes": 72267
+        },
+        {
+          "path": "F44B-A/admin-open-text200-320x800-probe.json",
+          "sha256": "32aed52ac6fa4e8541ca61a01a6eddc06f7550bb46512a33271b8b5264b574df",
+          "bytes": 945
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-text200-390x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-text200-390x844-actions.png",
+          "sha256": "329fef8480161b6b29a90c002e916a7906db3c515fc31713c7a2e3cc4ce83b3b",
+          "bytes": 5780
+        },
+        {
+          "path": "F44B-A/admin-open-text200-390x844-focus.png",
+          "sha256": "7493dd86e1a773bccaa1aed5cf124693a08697a4e9ee0ae809bcbcf67fd8ca7c",
+          "bytes": 30860
+        },
+        {
+          "path": "F44B-A/admin-open-text200-390x844-finalb.json",
+          "sha256": "6aed2d31ad30a4b986ef352f2051fda7072057d3bfad59b544283759b0dd23b3",
+          "bytes": 5788
+        },
+        {
+          "path": "F44B-A/admin-open-text200-390x844-viewport.png",
+          "sha256": "1ac719aec240241bb2ccbe0c0766fbfcc56b53f21ca228e7e9719a21c8fca8a2",
+          "bytes": 35405
+        },
+        {
+          "path": "F44B-A/admin-open-text200-390x844-full.png",
+          "sha256": "e4a253a15d8318b761f60807ce521d0954971fa1d6d482bf5d13e2c9fa71ed05",
+          "bytes": 74858
+        },
+        {
+          "path": "F44B-A/admin-open-text200-390x844-probe.json",
+          "sha256": "f3643768a42a7a2e6927be608d44fe22ecf91fad9d5121a0077728add61e7620",
+          "bytes": 945
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-text200-480x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "480x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-text200-480x844-actions.png",
+          "sha256": "160a67017e423ddfc3d8d3913beff12de6a3ca65c1ee3ea58617189045f8cb47",
+          "bytes": 5937
+        },
+        {
+          "path": "F44B-A/admin-open-text200-480x844-focus.png",
+          "sha256": "4b01ef8ee879b54dd60188b25acfa756bb4075427daace359f294e998db8dc09",
+          "bytes": 32783
+        },
+        {
+          "path": "F44B-A/admin-open-text200-480x844-finalb.json",
+          "sha256": "7d52a3cab5e3d0c96d20224baa2e72e4cc8acb6fd7401600208543e988444f9b",
+          "bytes": 5767
+        },
+        {
+          "path": "F44B-A/admin-open-text200-480x844-viewport.png",
+          "sha256": "c01709f5c1a8e75064a51af5e5a93165eff16eb58416c29b63a4da51bd7beb28",
+          "bytes": 41209
+        },
+        {
+          "path": "F44B-A/admin-open-text200-480x844-full.png",
+          "sha256": "dea19ef8f804ac2199d487a66214a002b47e3593ec8f78b401853e19135b7685",
+          "bytes": 80543
+        },
+        {
+          "path": "F44B-A/admin-open-text200-480x844-probe.json",
+          "sha256": "27f957dba900a528ea16ed6d3960a870dceb17b6166723de0f5a941853d55afa",
+          "bytes": 945
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-text200-481x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "481x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-text200-481x844-actions.png",
+          "sha256": "9e08e8f69040382f3366e74f6d6ea95bc8d11ab915bb949ff4d6647a6954e11c",
+          "bytes": 5939
+        },
+        {
+          "path": "F44B-A/admin-open-text200-481x844-focus.png",
+          "sha256": "e9248c49760dbdb2b3895eaf1552c17e4643bbc806434b13c38b2909287174ba",
+          "bytes": 32590
+        },
+        {
+          "path": "F44B-A/admin-open-text200-481x844-finalb.json",
+          "sha256": "2494912f46d5e50f87da881bd310d161572cc0c6ff0c9a05e2f60aafffa84673",
+          "bytes": 5788
+        },
+        {
+          "path": "F44B-A/admin-open-text200-481x844-viewport.png",
+          "sha256": "1aff85c4a11c8a942ba3a4565766f7a626cb0df2099b99afb8ecf3ec223edd81",
+          "bytes": 41557
+        },
+        {
+          "path": "F44B-A/admin-open-text200-481x844-full.png",
+          "sha256": "ce4f449946bce1195e6d4c9fd257e9e04d5f082add93ad8e24fd6caa6918adc5",
+          "bytes": 80884
+        },
+        {
+          "path": "F44B-A/admin-open-text200-481x844-probe.json",
+          "sha256": "b60e047bbc8fcc61ca8e34a70b6e4e707c8f83e7cdc7a13ea9512bda1d9b2583",
+          "bytes": 945
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-text200-640x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "640x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-text200-640x844-actions.png",
+          "sha256": "3f5b9f68567284508cbd4bd9453c2d9603bee5f25fdd12caa0262e8ab8248ebc",
+          "bytes": 6124
+        },
+        {
+          "path": "F44B-A/admin-open-text200-640x844-focus.png",
+          "sha256": "a3b147dc154b021707e9c27edb9effd807f6663b399e6de62bcdeaa0f6c1d37c",
+          "bytes": 34806
+        },
+        {
+          "path": "F44B-A/admin-open-text200-640x844-finalb.json",
+          "sha256": "379702d7f3953010ffe500210d0041e12dd694ecc37f8048cd0e108570b3332a",
+          "bytes": 5788
+        },
+        {
+          "path": "F44B-A/admin-open-text200-640x844-viewport.png",
+          "sha256": "c42285a711936ca80d26292eaacedb0234cb1c772fea6e35ebd3284832ea6323",
+          "bytes": 48889
+        },
+        {
+          "path": "F44B-A/admin-open-text200-640x844-full.png",
+          "sha256": "dfe6de68558fc3ac88d76c7d5f632291a7df9178f3bea586017e56f9aee0965d",
+          "bytes": 89345
+        },
+        {
+          "path": "F44B-A/admin-open-text200-640x844-probe.json",
+          "sha256": "0f4f3777f82c98ae5dadb3dd56ef564b76ef50279e53e652f23e54b286030c00",
+          "bytes": 945
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-text200-641x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "641x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-text200-641x844-actions.png",
+          "sha256": "bf79fad3a3e9c1b5d9efc0bee71d921368c48cc2e43791cd647c84659d95f468",
+          "bytes": 6146
+        },
+        {
+          "path": "F44B-A/admin-open-text200-641x844-focus.png",
+          "sha256": "65bdd5a0c975ed97280d0cce8ed025bae5802af16011bc3ed5482c43f5cea33e",
+          "bytes": 32312
+        },
+        {
+          "path": "F44B-A/admin-open-text200-641x844-finalb.json",
+          "sha256": "81f1cb91fe9f0826f339ed53919651911ba828787a9ca657f715837e888fde4a",
+          "bytes": 5791
+        },
+        {
+          "path": "F44B-A/admin-open-text200-641x844-viewport.png",
+          "sha256": "d59a8999932a29efcdda1faee9bcd0c211aa5c0f6957792913ca56abbe35c887",
+          "bytes": 48638
+        },
+        {
+          "path": "F44B-A/admin-open-text200-641x844-full.png",
+          "sha256": "c3e51eadb2e74e2c3c5491abadbaf29d55f27d9509ae52f02209f721252af81b",
+          "bytes": 89224
+        },
+        {
+          "path": "F44B-A/admin-open-text200-641x844-probe.json",
+          "sha256": "f810b0480d6123862983ce7fb711c880babd9a73e39bf366e12afb22ba98a14e",
+          "bytes": 945
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-text200-680x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "680x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-text200-680x844-actions.png",
+          "sha256": "eaa0d0343e81ea02472e66138019b5de8096a48e83eb8662927a95246af441c3",
+          "bytes": 6195
+        },
+        {
+          "path": "F44B-A/admin-open-text200-680x844-focus.png",
+          "sha256": "a1c73e2674311163d12f7001555b1f895ad8be37a910c2bdbb6f998347fa4973",
+          "bytes": 32758
+        },
+        {
+          "path": "F44B-A/admin-open-text200-680x844-finalb.json",
+          "sha256": "9225df645b0607c32ee532c86a5d36cb69cdb8e774c64b14280827f15156c81a",
+          "bytes": 5791
+        },
+        {
+          "path": "F44B-A/admin-open-text200-680x844-viewport.png",
+          "sha256": "82a62286944db4a23e4b7601ecf1a56f26f67b748420e4a97c873aa1be596a6f",
+          "bytes": 48393
+        },
+        {
+          "path": "F44B-A/admin-open-text200-680x844-full.png",
+          "sha256": "ba28e2fd0125b175ceb9a239915054ec834f84a328a91cf35ea5460303e3ab43",
+          "bytes": 89230
+        },
+        {
+          "path": "F44B-A/admin-open-text200-680x844-probe.json",
+          "sha256": "fcdd3dc26aa46cd58ac595ddd23d2f677228926e2dca48b2fd3b48e3da97c86b",
+          "bytes": 945
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-text200-720x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "720x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-text200-720x844-actions.png",
+          "sha256": "8b1c454ab61655ba3922773c2abb5591f4697a56620b87060ee354f1a21cd585",
+          "bytes": 6258
+        },
+        {
+          "path": "F44B-A/admin-open-text200-720x844-focus.png",
+          "sha256": "6f85d130fc1987ef8ebca7e99df118b5971f49279e80b7e59459a2b249f56494",
+          "bytes": 37294
+        },
+        {
+          "path": "F44B-A/admin-open-text200-720x844-finalb.json",
+          "sha256": "e03a618c547bda785c916f6fe3d4e2a60f1ab1701cfcb45e1793595933d168e5",
+          "bytes": 5740
+        },
+        {
+          "path": "F44B-A/admin-open-text200-720x844-viewport.png",
+          "sha256": "5b84d44a126317dca6520c7f6dea55fac1e96ea7ac84a80ad3c11d5347ef6a73",
+          "bytes": 49601
+        },
+        {
+          "path": "F44B-A/admin-open-text200-720x844-full.png",
+          "sha256": "934f5a49db1fc0b676a3a04771aa2f5baed34ea7d6f950a65433c084efb71343",
+          "bytes": 91062
+        },
+        {
+          "path": "F44B-A/admin-open-text200-720x844-probe.json",
+          "sha256": "767aa959095f429fb6e319c937aade1cc410f28557eb2916a533b31e9352608e",
+          "bytes": 945
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-text200-721x900",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "721x900",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-text200-721x900-actions.png",
+          "sha256": "9da95de286e56ece3e3969b5280ce4a35cdd800631fdd748fe9ee5b30284d34a",
+          "bytes": 5713
+        },
+        {
+          "path": "F44B-A/admin-open-text200-721x900-focus.png",
+          "sha256": "3ad4a1cb869e907df147d7a09c8a56e552967fedda45f41f1b4fb0481bd60d7f",
+          "bytes": 49955
+        },
+        {
+          "path": "F44B-A/admin-open-text200-721x900-finalb.json",
+          "sha256": "b30a40d4b7f5fc4625d664122ae211e67d54e5ebda8653ee9fbdd3afad6cb599",
+          "bytes": 5590
+        },
+        {
+          "path": "F44B-A/admin-open-text200-721x900-viewport.png",
+          "sha256": "26052393ed2fd25ada8a28c8e942dd1ddf02d9a213b42bfeb171c33c449a1682",
+          "bytes": 50809
+        },
+        {
+          "path": "F44B-A/admin-open-text200-721x900-full.png",
+          "sha256": "6c3a0d117ae4675cb2ece7ac36d37bf7727cd0a23a62a6a071ffef0687dc86d4",
+          "bytes": 86804
+        },
+        {
+          "path": "F44B-A/admin-open-text200-721x900-probe.json",
+          "sha256": "1c2ac596a7dc779346ddb1a52070bf9a176768ea988b481b533e5de52c393a88",
+          "bytes": 945
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-text200-1440x960",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-text200-1440x960-actions.png",
+          "sha256": "128caba6d23c527d54f01466979705793d0790e69545dc400f920fd5389dbb5a",
+          "bytes": 6165
+        },
+        {
+          "path": "F44B-A/admin-open-text200-1440x960-focus.png",
+          "sha256": "37ec33f256b5b27af18a721f7d94682d29cd27d43185d2db42ba752d939c902e",
+          "bytes": 63405
+        },
+        {
+          "path": "F44B-A/admin-open-text200-1440x960-finalb.json",
+          "sha256": "03a381200210612a71602779fcc8e69ea4587324b36983b201e9da5576b6dbb2",
+          "bytes": 5634
+        },
+        {
+          "path": "F44B-A/admin-open-text200-1440x960-viewport.png",
+          "sha256": "dd88b91653846c4e3fbea6f340246a35a821ef62deb8cef612638a079a052020",
+          "bytes": 61375
+        },
+        {
+          "path": "F44B-A/admin-open-text200-1440x960-full.png",
+          "sha256": "bd10019849edfb31f405d925f8a67118fd9656ce2b773133048325ef5be13aa6",
+          "bytes": 94000
+        },
+        {
+          "path": "F44B-A/admin-open-text200-1440x960-probe.json",
+          "sha256": "5575d291f4e1e9961a919c3de05de7adbbf40fa22118cd98a1b7925c02120bf0",
+          "bytes": 1055
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-ready-390x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-ready",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-ready-390x844-actions.png",
+          "sha256": "4973a6bbb62125ee2b439b5fa95b1e4f3188c8797f5012e805d3ba3d7428c683",
+          "bytes": 4471
+        },
+        {
+          "path": "F44B-A/admin-open-ready-390x844-focus.png",
+          "sha256": "769691e4b7f0816b3b689453867e9af884d651573da5a89b1bbb96c3527f1612",
+          "bytes": 40357
+        },
+        {
+          "path": "F44B-A/admin-open-ready-390x844-finalb.json",
+          "sha256": "599a09e184da27a48bd2b0b6b3d32ce30bf24f67e6d0cd8cd9350d1af8fcd141",
+          "bytes": 8782
+        },
+        {
+          "path": "F44B-A/admin-open-ready-390x844-viewport.png",
+          "sha256": "ce93702eb6fa16410a1e217d574d4480927c21d3dce197cf2ba2f108843c6a30",
+          "bytes": 47152
+        },
+        {
+          "path": "F44B-A/admin-open-ready-390x844-full.png",
+          "sha256": "3dc809ce39bca06ce04d8031fd0eb022ad884b755f2cd0553f701dc22afe546a",
+          "bytes": 56197
+        },
+        {
+          "path": "F44B-A/admin-open-ready-390x844-probe.json",
+          "sha256": "d916d1b70b9e816fae0c174e4b9fd4cf6225480821a2e486680e57734bcbfeed",
+          "bytes": 942
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-ready-641x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-ready",
+      "viewport": "641x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-ready-641x844-actions.png",
+          "sha256": "9745b070109ef14f4c6d9b6cae3b2421193d09d23dc06b4473192c951b0ac78a",
+          "bytes": 4732
+        },
+        {
+          "path": "F44B-A/admin-open-ready-641x844-focus.png",
+          "sha256": "1de2ebb516336f4ceacbeb35b0cb9060cefd264e3e49467ef09abef7a5370dac",
+          "bytes": 58156
+        },
+        {
+          "path": "F44B-A/admin-open-ready-641x844-finalb.json",
+          "sha256": "b1712a5c6314b2eb609a0c51ad66caf340a8d1067d4568133acd6d51d37e4b6e",
+          "bytes": 8827
+        },
+        {
+          "path": "F44B-A/admin-open-ready-641x844-viewport.png",
+          "sha256": "6f72d111ffb726ef6865a24de6fe21985927fb59aaeb29a24d18fe1500ab0bf9",
+          "bytes": 61967
+        },
+        {
+          "path": "F44B-A/admin-open-ready-641x844-full.png",
+          "sha256": "f1ed46b30ae7203c6c526f8199f6c60457b6696385fc928de5ca73731e549f3c",
+          "bytes": 71246
+        },
+        {
+          "path": "F44B-A/admin-open-ready-641x844-probe.json",
+          "sha256": "1f92b8d0231ef8b871239138defdb8783d2ca5ab5b13fd9956c5ed84d4285274",
+          "bytes": 942
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-ready-680x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-ready",
+      "viewport": "680x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-ready-680x844-actions.png",
+          "sha256": "c6312aa5cc37b9c61eea8efb894f88f9287f0db794092ee0ca9dac4617d50487",
+          "bytes": 4728
+        },
+        {
+          "path": "F44B-A/admin-open-ready-680x844-focus.png",
+          "sha256": "0bc3041fd0a50076bd8090dd0c8d26937cd4e04b6c266e6eb8267162a548caea",
+          "bytes": 59648
+        },
+        {
+          "path": "F44B-A/admin-open-ready-680x844-finalb.json",
+          "sha256": "e3bf6a5e01a141500cb5409ed6efc3ca655a3966c7feb2e72183717e84541bbd",
+          "bytes": 8827
+        },
+        {
+          "path": "F44B-A/admin-open-ready-680x844-viewport.png",
+          "sha256": "d01a3b1f8848a7b8fe58f82effe6ca0ac583ec832fb469c4243c8a2b9edfefbc",
+          "bytes": 62524
+        },
+        {
+          "path": "F44B-A/admin-open-ready-680x844-full.png",
+          "sha256": "545e5a5bd469eeb9e1573b463340cbe1e90d4f2ae00e8ba85009d3d4f02a81d0",
+          "bytes": 71954
+        },
+        {
+          "path": "F44B-A/admin-open-ready-680x844-probe.json",
+          "sha256": "e3f418d973f5da75077c7a3887c2b976bffd54d06471d98e8cd9c357d0970858",
+          "bytes": 942
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-ready-720x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-ready",
+      "viewport": "720x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-ready-720x844-actions.png",
+          "sha256": "e01f4c4d308d3afba0bf6db84c8baf78e693f83217315fbfe130981895b92454",
+          "bytes": 4815
+        },
+        {
+          "path": "F44B-A/admin-open-ready-720x844-focus.png",
+          "sha256": "d979820211484829bddbcbadef79de358516989bfc1cebcb81afc8a53d804905",
+          "bytes": 59234
+        },
+        {
+          "path": "F44B-A/admin-open-ready-720x844-finalb.json",
+          "sha256": "8b680d9222c5ce57fb71ba0ca07ad6944fa019e12a1a1a60544f50ccab45db78",
+          "bytes": 8862
+        },
+        {
+          "path": "F44B-A/admin-open-ready-720x844-viewport.png",
+          "sha256": "c99163ffd7b866a44a35234ea464fb55964ba8d8f90b249b5287c70aafd765fa",
+          "bytes": 62843
+        },
+        {
+          "path": "F44B-A/admin-open-ready-720x844-full.png",
+          "sha256": "565ba645e86dbb640d7a01c3ffeaedaad1abf6e196324d02c4f8d078724c8e4d",
+          "bytes": 72349
+        },
+        {
+          "path": "F44B-A/admin-open-ready-720x844-probe.json",
+          "sha256": "f2a1016ce37458782d975559acb02cb8adba51b995b32bbbd676c8752d16c3dc",
+          "bytes": 942
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-ready-721x900",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-ready",
+      "viewport": "721x900",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-ready-721x900-actions.png",
+          "sha256": "40adcbac7a32e4929fb0560185db34d6099c6d2b064b3401c58fd7fe65032976",
+          "bytes": 4455
+        },
+        {
+          "path": "F44B-A/admin-open-ready-721x900-focus.png",
+          "sha256": "d21dc15560ed4f6b21a60b70ce6e9f8edbcb8bc1179ab8506c0822072e460167",
+          "bytes": 69395
+        },
+        {
+          "path": "F44B-A/admin-open-ready-721x900-finalb.json",
+          "sha256": "fc55186b5c69216b9fd642f79bc8a81dc664f8e530d1a0055ab3777d539de6b3",
+          "bytes": 8886
+        },
+        {
+          "path": "F44B-A/admin-open-ready-721x900-viewport.png",
+          "sha256": "d8b15a99d0d6d4f03147950c6f14301d79e0719eb6150a57eaef679db2282f93",
+          "bytes": 71005
+        },
+        {
+          "path": "F44B-A/admin-open-ready-721x900-full.png",
+          "sha256": "b49dc8d8aaf939a1170e7da25ecd7317d57485526c88668411755ffafe44ea1a",
+          "bytes": 77679
+        },
+        {
+          "path": "F44B-A/admin-open-ready-721x900-probe.json",
+          "sha256": "4ce89b86ef1a4162fb3a5006fc0ba4387644557cb947949c6baa98208be7d349",
+          "bytes": 942
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-ready-1440x960",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-ready",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-ready-1440x960-actions.png",
+          "sha256": "a8bd6c6587760f5dc99a196049637529236329fe8e122f85069c4ac74db25022",
+          "bytes": 4464
+        },
+        {
+          "path": "F44B-A/admin-open-ready-1440x960-focus.png",
+          "sha256": "f237583a3be789ef5cd6b59be0b4adf1e4fb477088a5ca0496087a8b1d988a41",
+          "bytes": 129685
+        },
+        {
+          "path": "F44B-A/admin-open-ready-1440x960-finalb.json",
+          "sha256": "1de93aec444ef1ba4599703e11ced9f82a9ba8c61f0bad85574d203b9b39f60f",
+          "bytes": 8923
+        },
+        {
+          "path": "F44B-A/admin-open-ready-1440x960-viewport.png",
+          "sha256": "5d825a0f228e5d50c45d851b330c91c112158e0d767172211c03b97cd8fcf692",
+          "bytes": 130579
+        },
+        {
+          "path": "F44B-A/admin-open-ready-1440x960-full.png",
+          "sha256": "09e163b6eff50b418bbfb13a98c443a25805728d2ccb759d9c66a74dd8a93e48",
+          "bytes": 145698
+        },
+        {
+          "path": "F44B-A/admin-open-ready-1440x960-probe.json",
+          "sha256": "2a78dc19010ef9f097f4b2b681315add60f04c58fd54de59a12c22865dd90664",
+          "bytes": 1156
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-ready-text200-390x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-ready-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-ready-text200-390x844-actions.png",
+          "sha256": "f2830bc616a43485dbfc058bc0479769ba83e85d613de15152cf8c33c021e20d",
+          "bytes": 5794
+        },
+        {
+          "path": "F44B-A/admin-open-ready-text200-390x844-focus.png",
+          "sha256": "bb70942f1413d2c6b9a176a7d8909db41b085c1328810b667ab3ee30fe29898b",
+          "bytes": 30260
+        },
+        {
+          "path": "F44B-A/admin-open-ready-text200-390x844-finalb.json",
+          "sha256": "b76f16d9b29dfbe4fbc55f1023364e65aa84eb576b6b57f60d86f532e7d2a63c",
+          "bytes": 8823
+        },
+        {
+          "path": "F44B-A/admin-open-ready-text200-390x844-viewport.png",
+          "sha256": "1ac719aec240241bb2ccbe0c0766fbfcc56b53f21ca228e7e9719a21c8fca8a2",
+          "bytes": 35405
+        },
+        {
+          "path": "F44B-A/admin-open-ready-text200-390x844-full.png",
+          "sha256": "e4a253a15d8318b761f60807ce521d0954971fa1d6d482bf5d13e2c9fa71ed05",
+          "bytes": 74858
+        },
+        {
+          "path": "F44B-A/admin-open-ready-text200-390x844-probe.json",
+          "sha256": "d6fcd4d99cf9841e3cf40fc49a7570359a9fd6ad98d7287d9cd69027a16bde84",
+          "bytes": 958
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-confirm-390x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-confirm",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-confirm-390x844-actions.png",
+          "sha256": "5c5c1c56d214ef6a81383e98c8cbc9080922b6a487af09305afa29a03bdc81e9",
+          "bytes": 27857
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-390x844-focus.png",
+          "sha256": "4c36909d5713a018888d8d022a8ae83b4e7a1be46de9de601015932599283364",
+          "bytes": 52241
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-390x844-finalb.json",
+          "sha256": "a3b28726620405a7d78afe4ec48d96846adae8594c0240f052f8253bd1b5e03f",
+          "bytes": 8525
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-390x844-viewport.png",
+          "sha256": "67cfdc213d569d22e0aa113475ad940fb8a19fbe046d2469c7536179ca9ad287",
+          "bytes": 51164
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-390x844-full.png",
+          "sha256": "2bea392368c0e0d6146d68b3c9ab1e3c4ed506495132851290090063f8370b34",
+          "bytes": 59954
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-390x844-probe.json",
+          "sha256": "76ca6da5e8f7c2c3952625560407eb50214f6fe95b20c7d81c44f39a18322a17",
+          "bytes": 1505
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-confirm-680x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-confirm",
+      "viewport": "680x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-confirm-680x844-actions.png",
+          "sha256": "3f1a3b2ae24e85acc2812474a121b85d5707b8830dfe8b52b974806ec9f0d9b4",
+          "bytes": 30830
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-680x844-focus.png",
+          "sha256": "1ca8a21a52e60ebe9ca43564aa912fda13a12f96d4e0c728720659e0dfa93a76",
+          "bytes": 78311
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-680x844-finalb.json",
+          "sha256": "451c27abdc6a276b7c0a4606dfd208ab3af4aaad69eea824b88662c6a7c612d1",
+          "bytes": 8620
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-680x844-viewport.png",
+          "sha256": "c3ea7b12945f8354c98ee62c48e4a14324eebb6b063ffcb412f0c1c7d75da546",
+          "bytes": 77205
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-680x844-full.png",
+          "sha256": "bbf4a0fc80cd6b34dde156b2efd779e52a1a068502204ca64abd2e95abe5bb6d",
+          "bytes": 86896
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-680x844-probe.json",
+          "sha256": "5f446bd789938f6e057d9309bf9e419d01ffc7f8c29cfd7be3834eea890235cf",
+          "bytes": 1505
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-confirm-720x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-confirm",
+      "viewport": "720x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-confirm-720x844-actions.png",
+          "sha256": "82f470d498e3d286c5efc1a013ee97b5f4c3c0629d64c235e7c0cbfd724ca25f",
+          "bytes": 30831
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-720x844-focus.png",
+          "sha256": "bb6c38a6776f4de596504328c64fa7cc0e0429e15d9a6d6b98156ae1ccee6d3c",
+          "bytes": 81431
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-720x844-finalb.json",
+          "sha256": "d16794fa92b55e68193d42814066168077b0b13fb44ba8be0867f670d985ad0d",
+          "bytes": 8620
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-720x844-viewport.png",
+          "sha256": "6b8c4ed1e57c95c2790edce810f37a71ef10781a0d3afbfdf894d05ec1df7cba",
+          "bytes": 80331
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-720x844-full.png",
+          "sha256": "f7591caad2943508aca2594dad866b6e9ebc585f4b0edc4ae939d2c23334bbd6",
+          "bytes": 90245
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-720x844-probe.json",
+          "sha256": "8431b0e58fa9d423f41cf0af6ce06d7440b6bfd1bc91c0c52722a271535fdb70",
+          "bytes": 1505
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-confirm-721x900",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-confirm",
+      "viewport": "721x900",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-confirm-721x900-actions.png",
+          "sha256": "b5d68a7440728acc8b01c4ffc2061e93d473d49d6c20d450ecd2c18e063a519e",
+          "bytes": 30807
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-721x900-focus.png",
+          "sha256": "70b4d1a0a3faef8bccc8553a9068c7b520615ad86535af398aa952c9b9ac9581",
+          "bytes": 92403
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-721x900-finalb.json",
+          "sha256": "ef54334980186c7f03928930e68fecb3cab099f9447339747f03b306dc5a3bca",
+          "bytes": 8900
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-721x900-viewport.png",
+          "sha256": "6fded6a1238eeb2bc248219c7c5474eb3db5e703ad8b21d471d4a7cc3fde8c94",
+          "bytes": 91328
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-721x900-full.png",
+          "sha256": "3106a38b3f7e65eed7116a5ae1db3523a01fc65aca9088479fb4731d4f46d3b9",
+          "bytes": 98388
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-721x900-probe.json",
+          "sha256": "9517590748db726a3b75bff2fa8faea7ba6155db5c994ef3aa42b340a24cbdd5",
+          "bytes": 1505
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-confirm-1440x960",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-confirm",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-confirm-1440x960-actions.png",
+          "sha256": "2f52241c9d8e39b36928e0aff361388d54beecf3e13c8556a96696c19b74471c",
+          "bytes": 30319
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-1440x960-focus.png",
+          "sha256": "ddc56a622923fada99332cf9f420cefa933a99df59ccdb363037e76396eb6592",
+          "bytes": 139994
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-1440x960-finalb.json",
+          "sha256": "555251194cf9256901b746bfecfefdc3baa0e48dccd1e7e952c8fa0f999830a1",
+          "bytes": 8894
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-1440x960-viewport.png",
+          "sha256": "bda3160694b11e2dcb3f597da5f82fd86e2d53a7193b539962b6abb4e9c5313f",
+          "bytes": 138773
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-1440x960-full.png",
+          "sha256": "e7a50e1950ba32dc9c1c0a3af112a240fd4a2016f4ba12b3fe7ae9aece350d23",
+          "bytes": 150735
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-1440x960-probe.json",
+          "sha256": "38c5a26c9abf80d117d63615665719444e4a55edf27096aee8d2c01fd6ffa3c3",
+          "bytes": 1719
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-open-confirm-text200-390x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "open-confirm-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-open-confirm-text200-390x844-actions.png",
+          "sha256": "d6752446c707d12c13335084c75ba73925e98625fcd01f557d270c9ccee84eca",
+          "bytes": 27724
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-text200-390x844-focus.png",
+          "sha256": "0cde733d6c23317eedbe3e3bee1b157607ce8724fd929526f694959ba04c69eb",
+          "bytes": 52380
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-text200-390x844-finalb.json",
+          "sha256": "e32ec185746e8f995acc7cb0d5ef21f1f1ad1dc98f0af84e0beff28981dbaf05",
+          "bytes": 8491
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-text200-390x844-viewport.png",
+          "sha256": "cb41c4b106e5a4d3985d6b39506a7eb76245fc77a41e945c4391dacab12a8103",
+          "bytes": 50542
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-text200-390x844-full.png",
+          "sha256": "23692032d7ef91ce9243a89eebe9e5057a2900000ee744261d82bd332138ac3d",
+          "bytes": 42874
+        },
+        {
+          "path": "F44B-A/admin-open-confirm-text200-390x844-probe.json",
+          "sha256": "ffd84a5abd27ecbb5a93f16e6ba85edc8f8fbbcb15cd2e3ca35202240eaa154b",
+          "bytes": 1521
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-pending-390x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "pending",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-pending-390x844-actions.png",
+          "sha256": "0e2ce526752ead03eb9ca889f67396825350b76907799ee36ec1a1cd1b31fb48",
+          "bytes": 12619
+        },
+        {
+          "path": "F44B-A/admin-pending-390x844-finalb.json",
+          "sha256": "9e87d3b66494403e302bf8deca353d47138f31a65a3ba46fb6b1c17048ff778c",
+          "bytes": 1357
+        },
+        {
+          "path": "F44B-A/admin-pending-390x844-viewport.png",
+          "sha256": "9698a83eddcd4807adf43bb314bad86726a4887ea6fec09b3f15ce235e3cc9eb",
+          "bytes": 33036
+        },
+        {
+          "path": "F44B-A/admin-pending-390x844-full.png",
+          "sha256": "c7707c4a091fcd0feea4fa8dc106bc74a82d6778f41e3e73894aa8ee5b39dafd",
+          "bytes": 41888
+        },
+        {
+          "path": "F44B-A/admin-pending-390x844-probe.json",
+          "sha256": "cf3a08443815e66879f7fc942a011bdb3e7c035a2ad31013465c44b1a42aad6a",
+          "bytes": 428
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-pending-680x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "pending",
+      "viewport": "680x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-pending-680x844-actions.png",
+          "sha256": "9a6b49e68e45cb98c262c3252d8444c0c9f05e9cebc8c704319ae8925d321081",
+          "bytes": 13096
+        },
+        {
+          "path": "F44B-A/admin-pending-680x844-finalb.json",
+          "sha256": "bd8259ec4fc6d02a380b78032f31908669811368026c299ab82c7dbf72761a22",
+          "bytes": 1357
+        },
+        {
+          "path": "F44B-A/admin-pending-680x844-viewport.png",
+          "sha256": "5dec14e271fcfd33388d6190b1d907f7a39bea47798581988c3e1cc66fb6ac43",
+          "bytes": 46953
+        },
+        {
+          "path": "F44B-A/admin-pending-680x844-full.png",
+          "sha256": "d06afb55eeb7a29caad3f41d01dc785f81d604caffe30cf3e6b5b0acfaca8d9a",
+          "bytes": 54806
+        },
+        {
+          "path": "F44B-A/admin-pending-680x844-probe.json",
+          "sha256": "f042ed2958662407c66933bcd5632b58556555f0fdf35bda0e36411e7a451427",
+          "bytes": 428
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-pending-720x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "pending",
+      "viewport": "720x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-pending-720x844-actions.png",
+          "sha256": "9a6b49e68e45cb98c262c3252d8444c0c9f05e9cebc8c704319ae8925d321081",
+          "bytes": 13096
+        },
+        {
+          "path": "F44B-A/admin-pending-720x844-finalb.json",
+          "sha256": "2f5eea5979a2a5316aa12d4ae5b7a271d2350ca8a62def59f00650a7d05607e3",
+          "bytes": 1357
+        },
+        {
+          "path": "F44B-A/admin-pending-720x844-viewport.png",
+          "sha256": "9988d0b1d7b943e8bb2df3bdb20491e90a20f138432c81cfbe82eafada9d43ac",
+          "bytes": 48334
+        },
+        {
+          "path": "F44B-A/admin-pending-720x844-full.png",
+          "sha256": "4f378ee5513d32612cf4fc8b4e5a86b1407f0503c4bd4c00de89a468da1b7cf1",
+          "bytes": 57888
+        },
+        {
+          "path": "F44B-A/admin-pending-720x844-probe.json",
+          "sha256": "6d2dd01d0581b26554f6e2a5f42606380e52401f3beaad529b89f73da762e657",
+          "bytes": 428
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-pending-721x900",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "pending",
+      "viewport": "721x900",
+      "files": [
+        {
+          "path": "F44B-A/admin-pending-721x900-actions.png",
+          "sha256": "9a6b49e68e45cb98c262c3252d8444c0c9f05e9cebc8c704319ae8925d321081",
+          "bytes": 13096
+        },
+        {
+          "path": "F44B-A/admin-pending-721x900-finalb.json",
+          "sha256": "71dd61c30f444a03cb6024d5753bfcfa4508c26b4f8c06ea08dee6ad0cc0bdbb",
+          "bytes": 1357
+        },
+        {
+          "path": "F44B-A/admin-pending-721x900-viewport.png",
+          "sha256": "97151888059abac301ec508de435f55ee0569b945a52719e53a1a2700b6f6ef7",
+          "bytes": 48836
+        },
+        {
+          "path": "F44B-A/admin-pending-721x900-full.png",
+          "sha256": "63b7afddb1f36e4bfd722833aaffec4af21b860dcc7eff56a58a9e3de35b6635",
+          "bytes": 55585
+        },
+        {
+          "path": "F44B-A/admin-pending-721x900-probe.json",
+          "sha256": "2d410146e2f7f8165f4c0b8cb095931cede2953a9ef1d782a7446bb34964b2e4",
+          "bytes": 428
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-pending-1440x960",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "pending",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F44B-A/admin-pending-1440x960-actions.png",
+          "sha256": "9a6b49e68e45cb98c262c3252d8444c0c9f05e9cebc8c704319ae8925d321081",
+          "bytes": 13096
+        },
+        {
+          "path": "F44B-A/admin-pending-1440x960-finalb.json",
+          "sha256": "3726cf7ee41e6db41bc5094ce3b8d538a6215d8b8c9937f88969b8252ae1e937",
+          "bytes": 1359
+        },
+        {
+          "path": "F44B-A/admin-pending-1440x960-viewport.png",
+          "sha256": "fb4945d93d88c075a1546fa2b9983ba6a734a09fc4932de72810327b45dcc71f",
+          "bytes": 97122
+        },
+        {
+          "path": "F44B-A/admin-pending-1440x960-full.png",
+          "sha256": "26103a1158cf260231923a4925777c07b0044b7ba9c8fbf0def52ef46795b4b6",
+          "bytes": 112065
+        },
+        {
+          "path": "F44B-A/admin-pending-1440x960-probe.json",
+          "sha256": "115c9e31cf636d68a50db867f7515aaf52ba67f7b0487b9a59387956266083a6",
+          "bytes": 642
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-pending-text200-390x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "pending-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-pending-text200-390x844-actions.png",
+          "sha256": "d4252cb63aab9e2bb08b601fd0036db9c549c26089e2b79e1c1b1271019e893c",
+          "bytes": 16601
+        },
+        {
+          "path": "F44B-A/admin-pending-text200-390x844-finalb.json",
+          "sha256": "d1c815206724b6e3437e690f96991a5939712cb628c64b4f6381d1f4144edbb8",
+          "bytes": 1373
+        },
+        {
+          "path": "F44B-A/admin-pending-text200-390x844-viewport.png",
+          "sha256": "819f859757eacb9404c756d46813a83ad05c88f8ddfc53c4cb22f6f6e17254b7",
+          "bytes": 31914
+        },
+        {
+          "path": "F44B-A/admin-pending-text200-390x844-full.png",
+          "sha256": "04a2892508d5b1444807aa150b597e000de4c5555318a7f7b0879c2d89be6502",
+          "bytes": 71318
+        },
+        {
+          "path": "F44B-A/admin-pending-text200-390x844-probe.json",
+          "sha256": "a64d1c9fc7623b35250d670f7cf8a832a4baec3d50ea521edee5be3b96e8977e",
+          "bytes": 444
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-server-error-390x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "server-error",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-server-error-390x844-actions.png",
+          "sha256": "a7f1d218e13c10e0a53d45d925e82a5a48ea3dd375f5b47a11f678ad360b7cf0",
+          "bytes": 16473
+        },
+        {
+          "path": "F44B-A/admin-server-error-390x844-focus.png",
+          "sha256": "949db5e78458e0f77168c54287739e833e436a38188e9027f04788a80597039d",
+          "bytes": 35602
+        },
+        {
+          "path": "F44B-A/admin-server-error-390x844-finalb.json",
+          "sha256": "74ab7431757d819f735f52816693a35adf1d415b412d6aad0b0ca539c5e320cf",
+          "bytes": 8273
+        },
+        {
+          "path": "F44B-A/admin-server-error-390x844-viewport.png",
+          "sha256": "d2f1500f3244a774c391ac667f7c2d4d854f736c387843917a76629070ec0bb0",
+          "bytes": 34543
+        },
+        {
+          "path": "F44B-A/admin-server-error-390x844-full.png",
+          "sha256": "e035242f1e9c13820ae1b1b20683bd9170e2a6c75b9e095eed91e7222db31fc7",
+          "bytes": 43371
+        },
+        {
+          "path": "F44B-A/admin-server-error-390x844-probe.json",
+          "sha256": "88f99201ec1fbde98d553645827392dfe2c303ac8ab88a4a689648958b388bf2",
+          "bytes": 438
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-server-error-680x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "server-error",
+      "viewport": "680x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-server-error-680x844-actions.png",
+          "sha256": "7712d1cb6ada1bfbb422ac1f4526a45b5c6824c11ce3903ad8633892089053c3",
+          "bytes": 16693
+        },
+        {
+          "path": "F44B-A/admin-server-error-680x844-focus.png",
+          "sha256": "3c3f40e305dcbb148e22dc0d169472968418e006838a598667cbb2876726ba46",
+          "bytes": 50950
+        },
+        {
+          "path": "F44B-A/admin-server-error-680x844-finalb.json",
+          "sha256": "d1b4464b3c957c7479a44e2101c2b710a2d58dcc23a382f9e25811c6722d1fff",
+          "bytes": 8347
+        },
+        {
+          "path": "F44B-A/admin-server-error-680x844-viewport.png",
+          "sha256": "f81bdb842f6beb78330f2699e2344a0719967c89b67b11159b065cd3782ccc7b",
+          "bytes": 49741
+        },
+        {
+          "path": "F44B-A/admin-server-error-680x844-full.png",
+          "sha256": "2dc5e8d85be5908bb35c5bd3fb863485edca4e8dbc84e56ae93278217b2c6f3b",
+          "bytes": 59152
+        },
+        {
+          "path": "F44B-A/admin-server-error-680x844-probe.json",
+          "sha256": "add7b388fbe1fa814352d64830be77c1b781b6075602f999210c603294c65e0f",
+          "bytes": 438
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-server-error-720x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "server-error",
+      "viewport": "720x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-server-error-720x844-actions.png",
+          "sha256": "7712d1cb6ada1bfbb422ac1f4526a45b5c6824c11ce3903ad8633892089053c3",
+          "bytes": 16693
+        },
+        {
+          "path": "F44B-A/admin-server-error-720x844-focus.png",
+          "sha256": "5e112fd539cb99efe8e9f62080dffc92efb5e6e979863b56ce2b38132494ec5c",
+          "bytes": 52445
+        },
+        {
+          "path": "F44B-A/admin-server-error-720x844-finalb.json",
+          "sha256": "1f39f5c9e24c869e46c84d7f2d1b45bb831f5c89043f43687397715a7bc2e68a",
+          "bytes": 8347
+        },
+        {
+          "path": "F44B-A/admin-server-error-720x844-viewport.png",
+          "sha256": "ab2cd2a746cf13c4a845aada0586b3ac4fd5619c82f12831fe83b2ff4756637c",
+          "bytes": 51330
+        },
+        {
+          "path": "F44B-A/admin-server-error-720x844-full.png",
+          "sha256": "e677fc220ba3080252ed070b7baa3f643d8d39d3ed2f3f564feacea90da7c4fb",
+          "bytes": 60830
+        },
+        {
+          "path": "F44B-A/admin-server-error-720x844-probe.json",
+          "sha256": "be94d7b627cde6c67cec2351652dbcc94524801d1f34f79f5972cd932b92f7b7",
+          "bytes": 438
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-server-error-721x900",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "server-error",
+      "viewport": "721x900",
+      "files": [
+        {
+          "path": "F44B-A/admin-server-error-721x900-actions.png",
+          "sha256": "7712d1cb6ada1bfbb422ac1f4526a45b5c6824c11ce3903ad8633892089053c3",
+          "bytes": 16693
+        },
+        {
+          "path": "F44B-A/admin-server-error-721x900-focus.png",
+          "sha256": "e956dc31466d40b4fffb9ffd42ec90354d0fd6e21095e8ef9919675d284eed60",
+          "bytes": 53015
+        },
+        {
+          "path": "F44B-A/admin-server-error-721x900-finalb.json",
+          "sha256": "5b333dc57fba449cd91ed3df577d5ea7f78c4217614b870c3248c2db4ebc7292",
+          "bytes": 8347
+        },
+        {
+          "path": "F44B-A/admin-server-error-721x900-viewport.png",
+          "sha256": "7e2bafb21f86ea2aae3dc4eb74a79a76f6c9c9e105d37f8209e8cb0454b240ff",
+          "bytes": 51871
+        },
+        {
+          "path": "F44B-A/admin-server-error-721x900-full.png",
+          "sha256": "51855cb5329ec3192129aa26683bf8312323936af05e4f827fa9ed0e7012f97b",
+          "bytes": 58501
+        },
+        {
+          "path": "F44B-A/admin-server-error-721x900-probe.json",
+          "sha256": "4dd84f8af632283e60036a642cf661787806c16ba0e4508364c5a482811eeb8e",
+          "bytes": 438
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-server-error-1440x960",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "server-error",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F44B-A/admin-server-error-1440x960-actions.png",
+          "sha256": "7712d1cb6ada1bfbb422ac1f4526a45b5c6824c11ce3903ad8633892089053c3",
+          "bytes": 16693
+        },
+        {
+          "path": "F44B-A/admin-server-error-1440x960-focus.png",
+          "sha256": "1aa89210e187d1c2eabc3223e589cf434959ff73d676b65bd51719b06aebc22a",
+          "bytes": 101289
+        },
+        {
+          "path": "F44B-A/admin-server-error-1440x960-finalb.json",
+          "sha256": "210c14bd56c1b1eac57a12a038b51a48b2362bedf8b884d312cfd6e0b3029cd8",
+          "bytes": 8359
+        },
+        {
+          "path": "F44B-A/admin-server-error-1440x960-viewport.png",
+          "sha256": "035e010c958487b81ecb8bfb6c499b02d2d5ed9f65774067daebb2d852594f86",
+          "bytes": 100148
+        },
+        {
+          "path": "F44B-A/admin-server-error-1440x960-full.png",
+          "sha256": "faa2bbe06cb642b931754d2d252832440ab8701c6c3ce144ae5b1474c4113c29",
+          "bytes": 115177
+        },
+        {
+          "path": "F44B-A/admin-server-error-1440x960-probe.json",
+          "sha256": "184de4d29d88332f747a452b3b99634fe2f6d810e01fca3ee3159bfbad76b0bc",
+          "bytes": 652
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-server-error-text200-390x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "server-error-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-server-error-text200-390x844-actions.png",
+          "sha256": "7de16a07a4429c2d7af68af67077b85a4a0ccd92f025619cedae1b95a2b61a65",
+          "bytes": 22253
+        },
+        {
+          "path": "F44B-A/admin-server-error-text200-390x844-focus.png",
+          "sha256": "4ffba9be52e486524c11de4f683b270947df3f5b732fafc69e7b5f6b60935793",
+          "bytes": 34471
+        },
+        {
+          "path": "F44B-A/admin-server-error-text200-390x844-finalb.json",
+          "sha256": "c5c61fd50f6c0c558ca5e09b38e21c1f0dc6fb6c104f01f305e1da7c7d4b52ac",
+          "bytes": 8240
+        },
+        {
+          "path": "F44B-A/admin-server-error-text200-390x844-viewport.png",
+          "sha256": "ea6e56f58076945855e3f1aec88567f9817dbef1d235ba58c75975970531677f",
+          "bytes": 36955
+        },
+        {
+          "path": "F44B-A/admin-server-error-text200-390x844-full.png",
+          "sha256": "fdcae507c6fa69b1df82637ca42813d4c98dfcab5e06a60f913ad415464fd89e",
+          "bytes": 76339
+        },
+        {
+          "path": "F44B-A/admin-server-error-text200-390x844-probe.json",
+          "sha256": "78f923cbea94e86df1d2e2e22ab3f850db8507955623236018ff4587e67d5c2e",
+          "bytes": 454
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-server-error-uncertain-390x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "server-error-uncertain",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-server-error-uncertain-390x844-actions.png",
+          "sha256": "a7f1d218e13c10e0a53d45d925e82a5a48ea3dd375f5b47a11f678ad360b7cf0",
+          "bytes": 16473
+        },
+        {
+          "path": "F44B-A/admin-server-error-uncertain-390x844-focus.png",
+          "sha256": "949db5e78458e0f77168c54287739e833e436a38188e9027f04788a80597039d",
+          "bytes": 35602
+        },
+        {
+          "path": "F44B-A/admin-server-error-uncertain-390x844-finalb.json",
+          "sha256": "8fe8a0138796769ce6b02b0686f7aa529fc502aab4a0c9e73c9925b85c3bcf0c",
+          "bytes": 8333
+        },
+        {
+          "path": "F44B-A/admin-server-error-uncertain-390x844-viewport.png",
+          "sha256": "d2f1500f3244a774c391ac667f7c2d4d854f736c387843917a76629070ec0bb0",
+          "bytes": 34543
+        },
+        {
+          "path": "F44B-A/admin-server-error-uncertain-390x844-full.png",
+          "sha256": "e035242f1e9c13820ae1b1b20683bd9170e2a6c75b9e095eed91e7222db31fc7",
+          "bytes": 43371
+        },
+        {
+          "path": "F44B-A/admin-server-error-uncertain-390x844-probe.json",
+          "sha256": "efd8a2f88f0ea741bc9d7313a755a241bcb9c411ec49c6e0ae799f62bf1bd790",
+          "bytes": 458
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-server-error-uncertain-680x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "server-error-uncertain",
+      "viewport": "680x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-server-error-uncertain-680x844-actions.png",
+          "sha256": "7712d1cb6ada1bfbb422ac1f4526a45b5c6824c11ce3903ad8633892089053c3",
+          "bytes": 16693
+        },
+        {
+          "path": "F44B-A/admin-server-error-uncertain-680x844-focus.png",
+          "sha256": "3c3f40e305dcbb148e22dc0d169472968418e006838a598667cbb2876726ba46",
+          "bytes": 50950
+        },
+        {
+          "path": "F44B-A/admin-server-error-uncertain-680x844-finalb.json",
+          "sha256": "564db5f87782e628a9ff11ff98a76419857389d43e5424199fc0004befade0e5",
+          "bytes": 8407
+        },
+        {
+          "path": "F44B-A/admin-server-error-uncertain-680x844-viewport.png",
+          "sha256": "f81bdb842f6beb78330f2699e2344a0719967c89b67b11159b065cd3782ccc7b",
+          "bytes": 49741
+        },
+        {
+          "path": "F44B-A/admin-server-error-uncertain-680x844-full.png",
+          "sha256": "2dc5e8d85be5908bb35c5bd3fb863485edca4e8dbc84e56ae93278217b2c6f3b",
+          "bytes": 59152
+        },
+        {
+          "path": "F44B-A/admin-server-error-uncertain-680x844-probe.json",
+          "sha256": "19326c8d046d1053c18ffc68d6e3b0aa8c7fd5690cf3ccad64b2d56163734966",
+          "bytes": 458
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-server-error-uncertain-1440x960",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "server-error-uncertain",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F44B-A/admin-server-error-uncertain-1440x960-actions.png",
+          "sha256": "7712d1cb6ada1bfbb422ac1f4526a45b5c6824c11ce3903ad8633892089053c3",
+          "bytes": 16693
+        },
+        {
+          "path": "F44B-A/admin-server-error-uncertain-1440x960-focus.png",
+          "sha256": "1aa89210e187d1c2eabc3223e589cf434959ff73d676b65bd51719b06aebc22a",
+          "bytes": 101289
+        },
+        {
+          "path": "F44B-A/admin-server-error-uncertain-1440x960-finalb.json",
+          "sha256": "edea605c1b376f40c5d5064b3cd3cd13bdf559ad9400ade68572178e8713203c",
+          "bytes": 8419
+        },
+        {
+          "path": "F44B-A/admin-server-error-uncertain-1440x960-viewport.png",
+          "sha256": "035e010c958487b81ecb8bfb6c499b02d2d5ed9f65774067daebb2d852594f86",
+          "bytes": 100148
+        },
+        {
+          "path": "F44B-A/admin-server-error-uncertain-1440x960-full.png",
+          "sha256": "faa2bbe06cb642b931754d2d252832440ab8701c6c3ce144ae5b1474c4113c29",
+          "bytes": 115177
+        },
+        {
+          "path": "F44B-A/admin-server-error-uncertain-1440x960-probe.json",
+          "sha256": "f716027b6daa4a11d9504998f4f600c6c66c517cc945a7fe98ba0dee47e4ef37",
+          "bytes": 672
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F44B-A-server-error-uncertain-text200-390x844",
+      "row": "F44B-A",
+      "route": "/users/33333333-3333-4333-8333-333333333303",
+      "role": "ADMIN",
+      "state": "server-error-uncertain-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F44B-A/admin-server-error-uncertain-text200-390x844-actions.png",
+          "sha256": "7de16a07a4429c2d7af68af67077b85a4a0ccd92f025619cedae1b95a2b61a65",
+          "bytes": 22253
+        },
+        {
+          "path": "F44B-A/admin-server-error-uncertain-text200-390x844-focus.png",
+          "sha256": "4ffba9be52e486524c11de4f683b270947df3f5b732fafc69e7b5f6b60935793",
+          "bytes": 34471
+        },
+        {
+          "path": "F44B-A/admin-server-error-uncertain-text200-390x844-finalb.json",
+          "sha256": "0d04c2775da64670a12302fda5190b420e3925a2dd413a03ac88b3d638d4d1fc",
+          "bytes": 8301
+        },
+        {
+          "path": "F44B-A/admin-server-error-uncertain-text200-390x844-viewport.png",
+          "sha256": "ea6e56f58076945855e3f1aec88567f9817dbef1d235ba58c75975970531677f",
+          "bytes": 36955
+        },
+        {
+          "path": "F44B-A/admin-server-error-uncertain-text200-390x844-full.png",
+          "sha256": "fdcae507c6fa69b1df82637ca42813d4c98dfcab5e06a60f913ad415464fd89e",
+          "bytes": 76339
+        },
+        {
+          "path": "F44B-A/admin-server-error-uncertain-text200-390x844-probe.json",
+          "sha256": "95af194f78d5cab9b206007aba6d00a3d6997d9e06559bbf9f7b20b064f6f476",
+          "bytes": 474
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F11B-A-open-320x800",
+      "row": "F11B-A",
+      "route": "/users/22222222-2222-4222-8222-222222222202",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "F11B-A/admin-open-320x800-actions.png",
+          "sha256": "65f36be45663e81c372327ad98a16ee578c448788a3c0bf8c9a1424680a9bf42",
+          "bytes": 46133
+        },
+        {
+          "path": "F11B-A/admin-open-320x800-focus.png",
+          "sha256": "3b8ff398698dc6b721c3d7ef77ac94285b76b7f8ee77695d6d331de39fd7cf8c",
+          "bytes": 40198
+        },
+        {
+          "path": "F11B-A/admin-open-320x800-finalb.json",
+          "sha256": "b706ab9226a1bc8ea3bf6ce7f9218c40ddddab5ad10240f96889975a6ca15e27",
+          "bytes": 14501
+        },
+        {
+          "path": "F11B-A/admin-open-320x800-viewport.png",
+          "sha256": "3208ed8e765400a2998435c6d3e7ff707d6b01a7f762e1ff8256b13221dc347a",
+          "bytes": 25891
+        },
+        {
+          "path": "F11B-A/admin-open-320x800-full.png",
+          "sha256": "20fcdc822b8dc2fe1566b3bf4fd2f018d78ba7db250fe8cef4f39c120f85d467",
+          "bytes": 52140
+        },
+        {
+          "path": "F11B-A/admin-open-320x800-probe.json",
+          "sha256": "55000301377635d302085bff20eb7d17a90c3df0e7e4a348466f9b9bcf90b768",
+          "bytes": 422
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F11B-A-open-390x844",
+      "row": "F11B-A",
+      "route": "/users/22222222-2222-4222-8222-222222222202",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F11B-A/admin-open-390x844-actions.png",
+          "sha256": "158698a8f94d1bafc5ee0075c0fb088a3cc166cf3eb02b3eb39e47205e934880",
+          "bytes": 48518
+        },
+        {
+          "path": "F11B-A/admin-open-390x844-focus.png",
+          "sha256": "cf1469a7137a023c1a14d90ed3022303aecc5bd7c88d5a389a589edde9576827",
+          "bytes": 39323
+        },
+        {
+          "path": "F11B-A/admin-open-390x844-finalb.json",
+          "sha256": "2e949dd019f3c24143a3cf19e502ecf4dd0dd8b9d54d0a4fc10433903f1c1cc0",
+          "bytes": 14501
+        },
+        {
+          "path": "F11B-A/admin-open-390x844-viewport.png",
+          "sha256": "0732db1928b6ca95acd5bafa3713692bc2e5612cdaaa5160a69957a5b064b5a2",
+          "bytes": 28690
+        },
+        {
+          "path": "F11B-A/admin-open-390x844-full.png",
+          "sha256": "7d3620573a17c3a1a0c5196c86be936a684525012bddcead0396110d9495eb2b",
+          "bytes": 52849
+        },
+        {
+          "path": "F11B-A/admin-open-390x844-probe.json",
+          "sha256": "1eb6ae86894dc28ef7f26e613e9e0f067b7826dadd20f918c298fd8ddb5552bf",
+          "bytes": 422
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F11B-A-open-480x844",
+      "row": "F11B-A",
+      "route": "/users/22222222-2222-4222-8222-222222222202",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "480x844",
+      "files": [
+        {
+          "path": "F11B-A/admin-open-480x844-actions.png",
+          "sha256": "e8f8e2958e3d25e9bece51fa21bf9c046183a8c9fc553ef6eb02de762338124c",
+          "bytes": 48032
+        },
+        {
+          "path": "F11B-A/admin-open-480x844-focus.png",
+          "sha256": "9103601ee9da7e525cd9beb9783e7877e8ec2d7c597e284abf696510d5c403c6",
+          "bytes": 41023
+        },
+        {
+          "path": "F11B-A/admin-open-480x844-finalb.json",
+          "sha256": "afc6c7c83ad651dd696a6986ee7d7c88cf3b200597646fc0e8885ab171bc82c9",
+          "bytes": 14501
+        },
+        {
+          "path": "F11B-A/admin-open-480x844-viewport.png",
+          "sha256": "91863121b97c77b58c005a5367b5da12fd026a810734fdd00ebd3d08821aec7e",
+          "bytes": 29246
+        },
+        {
+          "path": "F11B-A/admin-open-480x844-full.png",
+          "sha256": "a947917274f6f63791d7c8d08a241674e55cbb460b3fbdc69f21082b89fa3d48",
+          "bytes": 53805
+        },
+        {
+          "path": "F11B-A/admin-open-480x844-probe.json",
+          "sha256": "c9099b9e2be6bdf5d6d7e73a62297b1ec713eb59e3c0949c393f006fa30db294",
+          "bytes": 422
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F11B-A-open-481x844",
+      "row": "F11B-A",
+      "route": "/users/22222222-2222-4222-8222-222222222202",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "481x844",
+      "files": [
+        {
+          "path": "F11B-A/admin-open-481x844-actions.png",
+          "sha256": "6993317f0a10e323fbcf4efcc272bc32136fb084802b25b02f20df2464a6e9d0",
+          "bytes": 48172
+        },
+        {
+          "path": "F11B-A/admin-open-481x844-focus.png",
+          "sha256": "3122587d03eb5d582655152dd85ad7200ab1dfe085d265a6c925a40c2cd4955c",
+          "bytes": 40898
+        },
+        {
+          "path": "F11B-A/admin-open-481x844-finalb.json",
+          "sha256": "cd4a0a40b228903853a19cee82cebe8e9244c565dac7c227ce0f5c9228e0623f",
+          "bytes": 14555
+        },
+        {
+          "path": "F11B-A/admin-open-481x844-viewport.png",
+          "sha256": "f5585f3dd3c1bf39c1f5df379266e8280fa6cf6174a29ebff6b080e029d5e5d6",
+          "bytes": 29135
+        },
+        {
+          "path": "F11B-A/admin-open-481x844-full.png",
+          "sha256": "139959aa4adb9e73d56f49fd8e138085706beb82c26f71a7e6ffb96efc648314",
+          "bytes": 53639
+        },
+        {
+          "path": "F11B-A/admin-open-481x844-probe.json",
+          "sha256": "4be54cc657a6420ef5be9aee83a9115ccd48610ac42412780bf7e84dcf1edb33",
+          "bytes": 422
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F11B-A-open-640x844",
+      "row": "F11B-A",
+      "route": "/users/22222222-2222-4222-8222-222222222202",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "640x844",
+      "files": [
+        {
+          "path": "F11B-A/admin-open-640x844-actions.png",
+          "sha256": "2cc8a16e1fec2d5f7479aa935781102851b0dce42e3c3b0dd8f3ed50ec62b6b8",
+          "bytes": 50110
+        },
+        {
+          "path": "F11B-A/admin-open-640x844-focus.png",
+          "sha256": "547a394b014382e22279d5126ba395f719303cbf8180b5c733178b101d37678e",
+          "bytes": 41902
+        },
+        {
+          "path": "F11B-A/admin-open-640x844-finalb.json",
+          "sha256": "baecd2dee07187cf02072431bc883fa7227ae88f0bc486332f3e197ef06abe3a",
+          "bytes": 14501
+        },
+        {
+          "path": "F11B-A/admin-open-640x844-viewport.png",
+          "sha256": "ecd88f918c78f08aa1caf94331fa5032463ed5d0689f20b4388fea932a3fad40",
+          "bytes": 30002
+        },
+        {
+          "path": "F11B-A/admin-open-640x844-full.png",
+          "sha256": "764c67b2604e37a49534c40bf52391808767156fe22c7755aca5f9e02b7a4540",
+          "bytes": 55122
+        },
+        {
+          "path": "F11B-A/admin-open-640x844-probe.json",
+          "sha256": "379a94d4f51545984a6919ffce5ba6c0a474a41d8951914b342a8a45ae00a4d3",
+          "bytes": 422
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F11B-A-open-641x844",
+      "row": "F11B-A",
+      "route": "/users/22222222-2222-4222-8222-222222222202",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "641x844",
+      "files": [
+        {
+          "path": "F11B-A/admin-open-641x844-actions.png",
+          "sha256": "67bb5f43dd4e116ff702b0f1f8f1a437d442480a37b21c74d6d71c5a9513045e",
+          "bytes": 50120
+        },
+        {
+          "path": "F11B-A/admin-open-641x844-focus.png",
+          "sha256": "46b9e9be7726fd24ae69da6f38ea7a7dce6e6a1e0df4467bb608ea910076e722",
+          "bytes": 41797
+        },
+        {
+          "path": "F11B-A/admin-open-641x844-finalb.json",
+          "sha256": "a9994ef45edbe3c9b0c59fe142209a1c51b6efc38c3d1d1e1e1418b38c5d5881",
+          "bytes": 14555
+        },
+        {
+          "path": "F11B-A/admin-open-641x844-viewport.png",
+          "sha256": "df5e3ae90d21fc63e11f9749b21b5f6385fcea65ac63b85248b0b15d6d4a06e6",
+          "bytes": 29904
+        },
+        {
+          "path": "F11B-A/admin-open-641x844-full.png",
+          "sha256": "a03f97b61e7dee6310b6a517d4b3597a5858f03c4e30cfe581e73eb6c42aa170",
+          "bytes": 54976
+        },
+        {
+          "path": "F11B-A/admin-open-641x844-probe.json",
+          "sha256": "3c483a0040aa7b049603b184c241388669e0e9f36c11b6ea8bae6b575894e908",
+          "bytes": 422
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F11B-A-open-680x844",
+      "row": "F11B-A",
+      "route": "/users/22222222-2222-4222-8222-222222222202",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "680x844",
+      "files": [
+        {
+          "path": "F11B-A/admin-open-680x844-actions.png",
+          "sha256": "6f0a6daee1eb2538b8f67dc1161435db12e7f70eb9e8351b877d1316ba35ab28",
+          "bytes": 50323
+        },
+        {
+          "path": "F11B-A/admin-open-680x844-focus.png",
+          "sha256": "426e77460b11d515cdf036179d5418e98f0031eafd4f3c248cf4867825df8680",
+          "bytes": 42013
+        },
+        {
+          "path": "F11B-A/admin-open-680x844-finalb.json",
+          "sha256": "fe1b772d093f904111a99fcf44a9cc42711d06bafc76662c350147b8695f522e",
+          "bytes": 14501
+        },
+        {
+          "path": "F11B-A/admin-open-680x844-viewport.png",
+          "sha256": "0e8ea0e33961f7f2802105f079785501981f1799779d9a6c2f5c6972b927047f",
+          "bytes": 30225
+        },
+        {
+          "path": "F11B-A/admin-open-680x844-full.png",
+          "sha256": "2a7cc08630799a006f27a22d636660e8b39d2f15f74b609e82167720c02ecdab",
+          "bytes": 55349
+        },
+        {
+          "path": "F11B-A/admin-open-680x844-probe.json",
+          "sha256": "e1c2407361b557a812a3d30a225f785c9daaf006a21b3359acc6a2f6023848a6",
+          "bytes": 422
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F11B-A-open-720x844",
+      "row": "F11B-A",
+      "route": "/users/22222222-2222-4222-8222-222222222202",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "720x844",
+      "files": [
+        {
+          "path": "F11B-A/admin-open-720x844-actions.png",
+          "sha256": "cebe200603814d1067666fcb1fa4b2b554ed11f56b8900e35eb301f1904ad60a",
+          "bytes": 50309
+        },
+        {
+          "path": "F11B-A/admin-open-720x844-focus.png",
+          "sha256": "9c8aa637cc1d92bb64166df7aef7bc19d5733ec639fc8723eef35114cf6bd1e7",
+          "bytes": 42474
+        },
+        {
+          "path": "F11B-A/admin-open-720x844-finalb.json",
+          "sha256": "a865709009db22eac220c4d6707c4d2c73fb836b8167b4a15ca87cddc7f234ce",
+          "bytes": 14501
+        },
+        {
+          "path": "F11B-A/admin-open-720x844-viewport.png",
+          "sha256": "b5144457e8a8ed508ea5545a5f0787fe26913e319470eff7704a914d55d800f3",
+          "bytes": 30559
+        },
+        {
+          "path": "F11B-A/admin-open-720x844-full.png",
+          "sha256": "5535fb4c65ae43596c2db0c3ac9abcbc2ff0443e3a400e9d55ecdfd9d8ecdc1a",
+          "bytes": 55982
+        },
+        {
+          "path": "F11B-A/admin-open-720x844-probe.json",
+          "sha256": "ec24c0f8b45627907ed475914d9c7fae4464d071c5c25af943f1ddbc16186728",
+          "bytes": 422
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F11B-A-open-721x900",
+      "row": "F11B-A",
+      "route": "/users/22222222-2222-4222-8222-222222222202",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "721x900",
+      "files": [
+        {
+          "path": "F11B-A/admin-open-721x900-actions.png",
+          "sha256": "d7e897aa576d15c54c3becf74323060dd8af1595d6ec73f993c6bfd95d07947b",
+          "bytes": 47975
+        },
+        {
+          "path": "F11B-A/admin-open-721x900-focus.png",
+          "sha256": "00e1bcbae5b90b1cd380fb3cdb53dd52e0695fc1e3e2eb8b2be79f96f9e079e2",
+          "bytes": 46740
+        },
+        {
+          "path": "F11B-A/admin-open-721x900-finalb.json",
+          "sha256": "63c6575c460b32d7eee57dfb0258d48428700f4b99159f36e8dbaaaab0708d26",
+          "bytes": 14645
+        },
+        {
+          "path": "F11B-A/admin-open-721x900-viewport.png",
+          "sha256": "9f5e22b41e7bff60fafda52c9efa931c9bb57f1f1f3623771906e8c43f495123",
+          "bytes": 32452
+        },
+        {
+          "path": "F11B-A/admin-open-721x900-full.png",
+          "sha256": "bc824fda8a855c85505215fcdfb44e0d77a9af5f6ee93f171c32cd1b3384b679",
+          "bytes": 54800
+        },
+        {
+          "path": "F11B-A/admin-open-721x900-probe.json",
+          "sha256": "3beaf5def014c6041e7d876c464f0bca5a68a25d7b90e2025bc600a68bb499e3",
+          "bytes": 422
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F11B-A-open-1440x960",
+      "row": "F11B-A",
+      "route": "/users/22222222-2222-4222-8222-222222222202",
+      "role": "ADMIN",
+      "state": "open",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F11B-A/admin-open-1440x960-actions.png",
+          "sha256": "c14f2f5c2da628db98e1dfaa361dc2d9c3468c342ed019da452c37a095ecdca3",
+          "bytes": 53008
+        },
+        {
+          "path": "F11B-A/admin-open-1440x960-focus.png",
+          "sha256": "8380e892928afbc6bc6c897b7d3477f7250c292fe6b8c3a15f4bf0de7e1f1d78",
+          "bytes": 94131
+        },
+        {
+          "path": "F11B-A/admin-open-1440x960-finalb.json",
+          "sha256": "55c97718624918811d91425f4c04047d9f057b3f65d8df92ed117219b659c0f9",
+          "bytes": 14572
+        },
+        {
+          "path": "F11B-A/admin-open-1440x960-viewport.png",
+          "sha256": "0a75bcc5b3f0e130d1aa5a0cd13a37d813fe34124b88179f1eca824702b5b104",
+          "bytes": 80720
+        },
+        {
+          "path": "F11B-A/admin-open-1440x960-full.png",
+          "sha256": "5229f2af0ec971805958bece4c646343cac84558a21177914ae6e2bfbcd37f91",
+          "bytes": 103542
+        },
+        {
+          "path": "F11B-A/admin-open-1440x960-probe.json",
+          "sha256": "95b9dacefaaf810e74e5b01083d9800354ad6363fa915b556bf8dc490cad969a",
+          "bytes": 636
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F11B-A-open-text200-320x800",
+      "row": "F11B-A",
+      "route": "/users/22222222-2222-4222-8222-222222222202",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "F11B-A/admin-open-text200-320x800-actions.png",
+          "sha256": "e7ad349601b630a2d71dd003dcc26c3f8911d4518a3513fdf42e38f749be528a",
+          "bytes": 71744
+        },
+        {
+          "path": "F11B-A/admin-open-text200-320x800-focus.png",
+          "sha256": "abae015c4b87c8733c4964d194560eef94b7ed590ba0267044d41fbce218c2e7",
+          "bytes": 43771
+        },
+        {
+          "path": "F11B-A/admin-open-text200-320x800-finalb.json",
+          "sha256": "aa0cbeb5167420b92b2bdfd975bfe2a273f7ef865155c6f7368102df3071626a",
+          "bytes": 14277
+        },
+        {
+          "path": "F11B-A/admin-open-text200-320x800-viewport.png",
+          "sha256": "8059abef7431b9075815b8bb66422d3fbff7ce4bb7ca184ff5381afd1031921c",
+          "bytes": 26461
+        },
+        {
+          "path": "F11B-A/admin-open-text200-320x800-full.png",
+          "sha256": "419d087feee13f22ba8d10ac37f793808884c173921cb215d6c49aca4435aeee",
+          "bytes": 86108
+        },
+        {
+          "path": "F11B-A/admin-open-text200-320x800-probe.json",
+          "sha256": "d4880df0d1483927333136969512a91cf4afddaccf5be653b11155e2050c2b24",
+          "bytes": 438
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F11B-A-open-text200-390x844",
+      "row": "F11B-A",
+      "route": "/users/22222222-2222-4222-8222-222222222202",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "F11B-A/admin-open-text200-390x844-actions.png",
+          "sha256": "7272ca39c1850c0e66e981aca29db2aa4e48ffc60d185ae93cbde266924dc6c5",
+          "bytes": 71421
+        },
+        {
+          "path": "F11B-A/admin-open-text200-390x844-focus.png",
+          "sha256": "11a2b948760875a8ad9eb06ea97611ff5cbb2133ee4167fe13bc6189774dab73",
+          "bytes": 44784
+        },
+        {
+          "path": "F11B-A/admin-open-text200-390x844-finalb.json",
+          "sha256": "6c3ba28891be489b5ad62fa26b5328eea9c2afa17125910ce689be9818088c39",
+          "bytes": 14277
+        },
+        {
+          "path": "F11B-A/admin-open-text200-390x844-viewport.png",
+          "sha256": "837075f61d45603940879c388201b1de8761706ad17142baee00c131cafc8b4a",
+          "bytes": 27677
+        },
+        {
+          "path": "F11B-A/admin-open-text200-390x844-full.png",
+          "sha256": "775f6cff5c8b77536fdbc068c3aebac603b3d31422fb126ab6e9c38c3dd0d2b8",
+          "bytes": 87522
+        },
+        {
+          "path": "F11B-A/admin-open-text200-390x844-probe.json",
+          "sha256": "30989f77cfa2f23513e1010137290d0f9900e26093b240a2dead2937fd07f511",
+          "bytes": 438
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F11B-A-open-text200-480x844",
+      "row": "F11B-A",
+      "route": "/users/22222222-2222-4222-8222-222222222202",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "480x844",
+      "files": [
+        {
+          "path": "F11B-A/admin-open-text200-480x844-actions.png",
+          "sha256": "526595de3672d388b3e0af955715a9eb49d752c215048e47ca5e5ceb6a4b0306",
+          "bytes": 73821
+        },
+        {
+          "path": "F11B-A/admin-open-text200-480x844-focus.png",
+          "sha256": "3b68b370452c5779842deb76d32e1582074ff4e1419cb4b60e75ac66c2fe57fc",
+          "bytes": 45375
+        },
+        {
+          "path": "F11B-A/admin-open-text200-480x844-finalb.json",
+          "sha256": "eb8a2f206f9ebb367bb22df4b803a4dfbcb7fd516afc0dfc6331aae55c8c20cf",
+          "bytes": 14349
+        },
+        {
+          "path": "F11B-A/admin-open-text200-480x844-viewport.png",
+          "sha256": "f138c56c77166791c414ee56095bcfd0009e9f0024d2b184cf20d8a738040bcf",
+          "bytes": 28092
+        },
+        {
+          "path": "F11B-A/admin-open-text200-480x844-full.png",
+          "sha256": "51be0089728f6b0cf4d933ef8371c77cb588edcc0eb020945ee97c2c8ce6c23b",
+          "bytes": 88651
+        },
+        {
+          "path": "F11B-A/admin-open-text200-480x844-probe.json",
+          "sha256": "f6a52d4fa7b378b76c6f4b6454030a5c01dcb3fb2e1734d10dc0562105b7487e",
+          "bytes": 438
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F11B-A-open-text200-481x844",
+      "row": "F11B-A",
+      "route": "/users/22222222-2222-4222-8222-222222222202",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "481x844",
+      "files": [
+        {
+          "path": "F11B-A/admin-open-text200-481x844-actions.png",
+          "sha256": "a634ecbcebff488922f6ce89d1ae191fea297fe21f16191b71cfafc137789613",
+          "bytes": 73758
+        },
+        {
+          "path": "F11B-A/admin-open-text200-481x844-focus.png",
+          "sha256": "207e79386a316eda7760c44c48bb9bde6b81534f1745ced1b329c47dadeba5fe",
+          "bytes": 45139
+        },
+        {
+          "path": "F11B-A/admin-open-text200-481x844-finalb.json",
+          "sha256": "99b97546eea3541045c9e9f8fa90d7e98f39334c4d3fa4c60ad8fb4c4985a4e4",
+          "bytes": 14403
+        },
+        {
+          "path": "F11B-A/admin-open-text200-481x844-viewport.png",
+          "sha256": "e17ca9cf99e0b2af13873f6596c5ff202666476a9e39be168c120ea4249da72e",
+          "bytes": 27920
+        },
+        {
+          "path": "F11B-A/admin-open-text200-481x844-full.png",
+          "sha256": "9b4c2ff1a1fe23b1a76dea76833afabde58311cb9c98502af187899c9ddfa1b8",
+          "bytes": 88512
+        },
+        {
+          "path": "F11B-A/admin-open-text200-481x844-probe.json",
+          "sha256": "1f6cc45bc399fe434fd1b289b10c2f990b036996727cc605e68b1d15755edc74",
+          "bytes": 438
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F11B-A-open-text200-640x844",
+      "row": "F11B-A",
+      "route": "/users/22222222-2222-4222-8222-222222222202",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "640x844",
+      "files": [
+        {
+          "path": "F11B-A/admin-open-text200-640x844-actions.png",
+          "sha256": "887685815281779f2a0a9860986a117343a4e3476c058e48009d6deaa2d697bd",
+          "bytes": 76783
+        },
+        {
+          "path": "F11B-A/admin-open-text200-640x844-focus.png",
+          "sha256": "40234a4ca4fb87bde47c305430049c83cceb24f3cfe5824f8db08f98591bc359",
+          "bytes": 45402
+        },
+        {
+          "path": "F11B-A/admin-open-text200-640x844-finalb.json",
+          "sha256": "7d8529ed2d859f37fd36fb5a14ec5cf6b5a3f6d832f326d4c64ab28ea5717a74",
+          "bytes": 14349
+        },
+        {
+          "path": "F11B-A/admin-open-text200-640x844-viewport.png",
+          "sha256": "ec38e96f3bf958e2dbe0339cf831a3903faf4d43aa4c21165573f71eec6b3016",
+          "bytes": 29363
+        },
+        {
+          "path": "F11B-A/admin-open-text200-640x844-full.png",
+          "sha256": "71685d306764d74a9505acbc559a8ac7c1439c2ad3641bcfcbaff89741495f21",
+          "bytes": 90569
+        },
+        {
+          "path": "F11B-A/admin-open-text200-640x844-probe.json",
+          "sha256": "c696684b37bf8fcab1acde4792851e4db5110c3d34e004e9b70ed1ab9f5b07fb",
+          "bytes": 438
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F11B-A-open-text200-641x844",
+      "row": "F11B-A",
+      "route": "/users/22222222-2222-4222-8222-222222222202",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "641x844",
+      "files": [
+        {
+          "path": "F11B-A/admin-open-text200-641x844-actions.png",
+          "sha256": "82c7fb6612bcf6e584fb925cadeccbf54b315aaf1b240178003703b42f353b04",
+          "bytes": 76723
+        },
+        {
+          "path": "F11B-A/admin-open-text200-641x844-focus.png",
+          "sha256": "ea4d9f8153c6a21b4cf78d740fd8d927b8997aff96d8dd9435a7b6030e945e86",
+          "bytes": 44586
+        },
+        {
+          "path": "F11B-A/admin-open-text200-641x844-finalb.json",
+          "sha256": "8c7050a44d8e2ab7b81aaa54df72b501d06ad6bbc831279e728de9d4853506b9",
+          "bytes": 14403
+        },
+        {
+          "path": "F11B-A/admin-open-text200-641x844-viewport.png",
+          "sha256": "a674899d2c50efa779b9ab670b32fbfbdf61baeb2ec5dd0bab9f43d4260d210e",
+          "bytes": 28571
+        },
+        {
+          "path": "F11B-A/admin-open-text200-641x844-full.png",
+          "sha256": "ca7401a5fd088364f2745404d3bfafe428562f108c5b86d957162f7f273e20cc",
+          "bytes": 89714
+        },
+        {
+          "path": "F11B-A/admin-open-text200-641x844-probe.json",
+          "sha256": "380d4a273ab6e7b95f5ce4ff9999172502bb662a75070b588181ea582484bdde",
+          "bytes": 438
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F11B-A-open-text200-680x844",
+      "row": "F11B-A",
+      "route": "/users/22222222-2222-4222-8222-222222222202",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "680x844",
+      "files": [
+        {
+          "path": "F11B-A/admin-open-text200-680x844-actions.png",
+          "sha256": "58d6c8217d736c95253b9b611f267f4ede27526aa5b05382a7e6b29ac8989b2e",
+          "bytes": 77263
+        },
+        {
+          "path": "F11B-A/admin-open-text200-680x844-focus.png",
+          "sha256": "f444a0dadb01d1f3b4855ee32df54c98bb77ef8ea560b6b0d8005f29a38fe6e2",
+          "bytes": 45675
+        },
+        {
+          "path": "F11B-A/admin-open-text200-680x844-finalb.json",
+          "sha256": "18552ee8697e1321333a19f6941f402fb7747b6a28f86dcbe5f75972d50a0fba",
+          "bytes": 14349
+        },
+        {
+          "path": "F11B-A/admin-open-text200-680x844-viewport.png",
+          "sha256": "e0f62210fe95d3d6833dcd177b71e9e6a073ec13fccf3d07e59011a4af7404e2",
+          "bytes": 29552
+        },
+        {
+          "path": "F11B-A/admin-open-text200-680x844-full.png",
+          "sha256": "b0cfc2f752540131d6fc8de2ff1d65a2ed0b36a91af8ece83c7111438233e72a",
+          "bytes": 91210
+        },
+        {
+          "path": "F11B-A/admin-open-text200-680x844-probe.json",
+          "sha256": "17f8ebe2cf861cdb7063d3dbaa8238b95fbc3fa67745a5d000be38e7517ffa04",
+          "bytes": 438
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F11B-A-open-text200-720x844",
+      "row": "F11B-A",
+      "route": "/users/22222222-2222-4222-8222-222222222202",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "720x844",
+      "files": [
+        {
+          "path": "F11B-A/admin-open-text200-720x844-actions.png",
+          "sha256": "1292072ba54a553d21871579ceed316e12a530ae3f579e928114585523b9f1ff",
+          "bytes": 77734
+        },
+        {
+          "path": "F11B-A/admin-open-text200-720x844-focus.png",
+          "sha256": "731e594818ee479d7432c186b834097930cd85ce9fcbd6e3632fd3d284dd0209",
+          "bytes": 46019
+        },
+        {
+          "path": "F11B-A/admin-open-text200-720x844-finalb.json",
+          "sha256": "7eb8c728b55baad04a0fad906412727a8f18ef686d69ac2a742bab1a39f655d2",
+          "bytes": 14349
+        },
+        {
+          "path": "F11B-A/admin-open-text200-720x844-viewport.png",
+          "sha256": "5115439e57ae69aa2445df11852bbb2ec3ab2386286767bac105351e03c5630c",
+          "bytes": 29872
+        },
+        {
+          "path": "F11B-A/admin-open-text200-720x844-full.png",
+          "sha256": "856eed3a7d2abfcf16670b83d3d56130f8e0845579dacb898e2382c2c9ddd6af",
+          "bytes": 92078
+        },
+        {
+          "path": "F11B-A/admin-open-text200-720x844-probe.json",
+          "sha256": "d7c76f404f5573157b5c0e858e3bf14d0b3608ca9454e52c0f2825b259be6050",
+          "bytes": 438
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F11B-A-open-text200-721x900",
+      "row": "F11B-A",
+      "route": "/users/22222222-2222-4222-8222-222222222202",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "721x900",
+      "files": [
+        {
+          "path": "F11B-A/admin-open-text200-721x900-actions.png",
+          "sha256": "5b8d5538264199533532e9e0dd4142f5d68adf68b594ff3366a00e2d47d9ae38",
+          "bytes": 77551
+        },
+        {
+          "path": "F11B-A/admin-open-text200-721x900-focus.png",
+          "sha256": "65acedc2da9fb5dd4b0a7278eeffd10d1cbec3c03c50b96aacb248cb687374ad",
+          "bytes": 49731
+        },
+        {
+          "path": "F11B-A/admin-open-text200-721x900-finalb.json",
+          "sha256": "27fa2ee52ddf7e94d141afb4815c9da227da2a5c27eec786894fff4145745f6c",
+          "bytes": 14379
+        },
+        {
+          "path": "F11B-A/admin-open-text200-721x900-viewport.png",
+          "sha256": "41b3e9307ddc0e509df5bd047204a19cba401c16180d0c3dd950f5ccde6a5c9a",
+          "bytes": 31875
+        },
+        {
+          "path": "F11B-A/admin-open-text200-721x900-full.png",
+          "sha256": "6ac8fe0f34dea60dfe7f32e4ee55efc7a83436864f639c1c40be3ae25621f1af",
+          "bytes": 92904
+        },
+        {
+          "path": "F11B-A/admin-open-text200-721x900-probe.json",
+          "sha256": "3c85a069f05cb66689d05748887554f1cf53271cc28323f0cd6deeb5416d53fd",
+          "bytes": 438
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "F11B-A-open-text200-1440x960",
+      "row": "F11B-A",
+      "route": "/users/22222222-2222-4222-8222-222222222202",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "F11B-A/admin-open-text200-1440x960-actions.png",
+          "sha256": "cc07908c1127fd96a83f85483e0e75f805b092d699486833d409e74cbb46a79a",
+          "bytes": 87316
+        },
+        {
+          "path": "F11B-A/admin-open-text200-1440x960-focus.png",
+          "sha256": "6981ea34d4e4bf5f8feb6a2fe6e548d69c0c1d99d6a8b55d3eda9c8c161bac58",
+          "bytes": 101629
+        },
+        {
+          "path": "F11B-A/admin-open-text200-1440x960-finalb.json",
+          "sha256": "47baa6961920c2f9ab6e56935384fbfbe9887282837195eb9382fcfb7b63b35c",
+          "bytes": 14421
+        },
+        {
+          "path": "F11B-A/admin-open-text200-1440x960-viewport.png",
+          "sha256": "8ce58acf1ae18a7ed90e0b2f58943a2fbd32cabfd5be5b95f92b937b8ad4ff3a",
+          "bytes": 83588
+        },
+        {
+          "path": "F11B-A/admin-open-text200-1440x960-full.png",
+          "sha256": "32bf4ecc9b1fc40da99c5c6db6d6bd8e08a323a9111071e5c8be86187a47bc99",
+          "bytes": 147488
+        },
+        {
+          "path": "F11B-A/admin-open-text200-1440x960-probe.json",
+          "sha256": "b96a57f0909d81ffd4c1138e75da3a87dbf6357c817c3bbe6c730e882ccb417e",
+          "bytes": 548
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    }
+  ]
+}

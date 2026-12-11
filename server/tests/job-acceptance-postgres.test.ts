@@ -207,6 +207,8 @@ describe.skipIf(!databaseUrl)('Job acceptance PostgreSQL migration 009', () => {
           '075_installation_module_registry_widening', '076_assignment_offer_suggested_solution', '077_change_request_acknowledged_only', '078_sale_delivery_attempt_foundation',
           '079_sale_delivery_attempts_writer',
           '080_demo_data_retirement',
+          '081_user_avatars',
+          '082_past_meeting_recovery',
         ],
       });
 

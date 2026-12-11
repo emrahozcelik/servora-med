@@ -36,6 +36,7 @@ function profile(userId: string, isActive = true): StaffProfileDetails {
       mustChangePassword: false,
       isActive,
       version: 1,
+      avatarVersion: null,
       lastLoginAt: null,
       createdAt: now,
       updatedAt: now,

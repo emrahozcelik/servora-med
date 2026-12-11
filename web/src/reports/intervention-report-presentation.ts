@@ -33,6 +33,7 @@ export const HISTORY_OUTCOME_LABELS: Record<HistoryOutcome, string> = {
   REQUEST_REJECTED: 'Talep reddedildi',
   REQUEST_SUPERSEDED: 'Talep geçersiz kaldı',
   REQUEST_ACKNOWLEDGED: 'Talep alındı (düzeltme yok)',
+  REQUEST_MEETING_HELD: 'Görüşme gerçekleşti beyanı',
 };
 
 export const DECISION_LABELS = {
@@ -45,6 +46,7 @@ export const DECISION_LABELS = {
   LINKED_JOB_CREATED: 'Bağlantılı iş oluşturuldu',
   REJECTED: 'Talep reddedildi',
   ACKNOWLEDGED_ONLY: 'Talep alındı (düzeltme yok)',
+  MEETING_HELD: 'Görüşme gerçekleşti',
 };
 
 export const CONTINUITY_LABELS = {

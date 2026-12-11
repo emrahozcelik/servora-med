@@ -1,5 +1,5 @@
 import Fastify from 'fastify';
-import { describe, expect, it } from 'vitest';
+import { aroundEach, describe, expect, it } from 'vitest';
 
 import { toErrorResponse } from '../src/errors/index.js';
 import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
@@ -736,8 +736,19 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-002 S2 pair idempotency', 
     });
   });
 
-  it('rejects the same request-revision key with a changed correctionDueAt and replays an identical one', async () => {
-    await withSaleFixture(async (f) => {
+  describe('request revision replay and pair-only fields', () => {
+    let fixture: Fixture;
+
+    // Full catalog setup can wait for the migration lock before either behavior case starts.
+    aroundEach(async (runTest) => {
+      await withSaleFixture(async (prepared) => {
+        fixture = prepared;
+        await runTest();
+      });
+    }, 20_000);
+
+    it('rejects the same request-revision key with a changed correctionDueAt and replays an identical one', { timeout: 5_000 }, async () => {
+      const f = fixture;
       let submitted: Awaited<ReturnType<typeof submitPair>> | null = null;
       await withApp(f, () => f.staff, async (app) => {
         submitted = await submitPair(f, app, 's2-correction-submit');
@@ -778,10 +789,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-002 S2 pair idempotency', 
         expect(await sideEffectCounts(f)).toEqual(before);
       });
     });
-  });
-
-  it('rejects expectedSaleVersion on commands that are not pair-capable', async () => {
-    await withSaleFixture(async (f) => {
+    it('rejects expectedSaleVersion on commands that are not pair-capable', { timeout: 5_000 }, async () => {
+      const f = fixture;
       const pair = await readyPair(f);
       await withApp(f, () => f.staff, async (app) => {
         for (const [command, extra] of [

@@ -42,10 +42,10 @@ async function withSchema(run: (pool: Pool) => Promise<void>): Promise<void> {
 }
 
 describe.skipIf(!databaseUrl)('049 job_card_lifecycle_intents migration', () => {
-  it('catalog head is 080 with 80 migrations', async () => {
+  it('catalog head is 082 with 82 migrations', async () => {
     const catalog = await loadMigrationCatalog(MIGRATIONS_DIRECTORY);
-    expect(catalog.head?.version).toBe('080_demo_data_retirement');
-    expect(catalog.count).toBe(80);
+    expect(catalog.head?.version).toBe('082_past_meeting_recovery');
+    expect(catalog.count).toBe(82);
   });
 
   it('applies 001 -> 069 on an empty schema with an empty intent table', async () => {
@@ -53,8 +53,8 @@ describe.skipIf(!databaseUrl)('049 job_card_lifecycle_intents migration', () => 
       const applied = await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version',
       );
-      expect(applied.rows.map((row) => row.version).at(-1)).toBe('080_demo_data_retirement');
-      expect(applied.rows).toHaveLength(80);
+      expect(applied.rows.map((row) => row.version).at(-1)).toBe('082_past_meeting_recovery');
+      expect(applied.rows).toHaveLength(82);
       const count = await pool.query<{ count: string }>(
         'SELECT COUNT(*) AS count FROM job_card_lifecycle_intents',
       );
@@ -83,7 +83,7 @@ describe.skipIf(!databaseUrl)('049 job_card_lifecycle_intents migration', () => 
           && file !== '053_overdue_submission_reminders.sql'
           && file !== '054_job_action_locations_submit_approval.sql'
           && file !== '055_job_submit_location_comparison.sql'
-          && file !== '056_meeting_met_contact.sql' && file !== '057_sale_from_visit.sql' && file !== '058_sale_integer_quantity.sql' && file !== '059_crm_duplicate_read_indexes.sql' && file !== '060_crm_duplicate_review_decisions.sql' && file !== '061_weekly_report_removal.sql' && file !== '062_follow_up_cycle_end_reason.sql' && file !== '063_job_card_early_start_authorizations.sql' && file !== '064_job_card_change_requests.sql' && file !== '065_job_card_assignment_offers.sql' && file !== '066_overdue_correction_deadline_and_extension.sql' && file !== '067_overdue_delivery_identity_per_incident.sql' && file !== '068_weekly_report_workweek.sql' && file !== '069_lateness_alerts_and_quiet_hours.sql' && file !== '070_overdue_incident_invalidation_closure.sql' && file !== '071_sale_standalone_and_delivery_link.sql' && file !== '072_sale_submit_without_start.sql' && file !== '073_assignment_offer_time_proposal.sql' && file !== '074_installation_operator_and_module_state.sql' && file !== '075_installation_module_registry_widening.sql' && file !== '076_assignment_offer_suggested_solution.sql' && file !== '077_change_request_acknowledged_only.sql' && file !== '078_sale_delivery_attempt_foundation.sql' && file !== '079_sale_delivery_attempts_writer.sql' && file !== '080_demo_data_retirement.sql',
+          && file !== '056_meeting_met_contact.sql' && file !== '057_sale_from_visit.sql' && file !== '058_sale_integer_quantity.sql' && file !== '059_crm_duplicate_read_indexes.sql' && file !== '060_crm_duplicate_review_decisions.sql' && file !== '061_weekly_report_removal.sql' && file !== '062_follow_up_cycle_end_reason.sql' && file !== '063_job_card_early_start_authorizations.sql' && file !== '064_job_card_change_requests.sql' && file !== '065_job_card_assignment_offers.sql' && file !== '066_overdue_correction_deadline_and_extension.sql' && file !== '067_overdue_delivery_identity_per_incident.sql' && file !== '068_weekly_report_workweek.sql' && file !== '069_lateness_alerts_and_quiet_hours.sql' && file !== '070_overdue_incident_invalidation_closure.sql' && file !== '071_sale_standalone_and_delivery_link.sql' && file !== '072_sale_submit_without_start.sql' && file !== '073_assignment_offer_time_proposal.sql' && file !== '074_installation_operator_and_module_state.sql' && file !== '075_installation_module_registry_widening.sql' && file !== '076_assignment_offer_suggested_solution.sql' && file !== '077_change_request_acknowledged_only.sql' && file !== '078_sale_delivery_attempt_foundation.sql' && file !== '079_sale_delivery_attempts_writer.sql' && file !== '080_demo_data_retirement.sql' && file !== '081_user_avatars.sql' && file !== '082_past_meeting_recovery.sql',
         )
         .sort();
       expect(files).toHaveLength(48);
@@ -112,12 +112,14 @@ describe.skipIf(!databaseUrl)('049 job_card_lifecycle_intents migration', () => 
           '075_installation_module_registry_widening', '076_assignment_offer_suggested_solution', '077_change_request_acknowledged_only', '078_sale_delivery_attempt_foundation',
           '079_sale_delivery_attempts_writer',
           '080_demo_data_retirement',
+          '081_user_avatars',
+          '082_past_meeting_recovery',
         ],
       });
       const head = await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1',
       );
-      expect(head.rows[0]!.version).toBe('080_demo_data_retirement');
+      expect(head.rows[0]!.version).toBe('082_past_meeting_recovery');
     } finally {
       await pool?.end();
       if (subsetDir) await rm(subsetDir, { recursive: true, force: true });

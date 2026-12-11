@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 
 import { BuildIdentity } from './BuildIdentity';
@@ -6,6 +6,7 @@ import { setDocumentTitle } from './document-title';
 import { NewJobMenu } from './jobs/NewJobMenu';
 import { paths } from './paths';
 import type { CurrentUser } from './services/api';
+import { userAvatarSrc } from './services/avatar-api';
 import { MobileBottomNav } from './shell/MobileBottomNav';
 import { PageCreateActionProvider, usePageCreateAction } from './shell/page-create-action';
 import { MobileTopBar } from './shell/MobileTopBar';
@@ -89,7 +90,7 @@ function Account({ user, pendingSignOut, onSignOut }: Omit<AppShellProps, 'child
   return (
     <div className="shell-account">
       <div className="shell-identity">
-        <UserAvatar name={user.name} size="default" />
+        <UserAvatar name={user.name} size="default" src={userAvatarSrc(user.id, user.avatarVersion)} />
         <div>
           <strong>{user.name}</strong>
           <span>{roleLabels[user.role]}</span>
@@ -149,6 +150,7 @@ function ShellBody({ user, pendingSignOut, onSignOut, children }: AppShellProps)
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const shellRef = useRef<HTMLDivElement>(null);
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
   const paletteOpenerRef = useRef<HTMLElement | null>(null);
   const restorePaletteFocusRef = useRef(false);
@@ -277,8 +279,59 @@ function ShellBody({ user, pendingSignOut, onSignOut, children }: AppShellProps)
     }
   }
 
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const clearGeometry = () => {
+      root.style.removeProperty('--shell-mobile-top-height');
+      root.style.removeProperty('--shell-mobile-bottom-height');
+    };
+    if (desktop) {
+      clearGeometry();
+      return;
+    }
+    const shell = shellRef.current;
+    if (!shell) {
+      clearGeometry();
+      return;
+    }
+    const topBar = shell.querySelector<HTMLElement>('.mobile-top-bar');
+    const bottomNav = shell.querySelector<HTMLElement>('.mobile-bottom-nav');
+    let lastTop = '';
+    let lastBottom = '';
+    const sync = () => {
+      const topHeight = topBar ? Math.ceil(topBar.getBoundingClientRect().height) : 0;
+      const bottomHeight = bottomNav ? Math.ceil(bottomNav.getBoundingClientRect().height) : 0;
+      const nextTop = topHeight > 0 ? `${topHeight}px` : '';
+      const nextBottom = bottomHeight > 0 ? `${bottomHeight}px` : '';
+      if (nextTop !== lastTop) {
+        lastTop = nextTop;
+        if (nextTop) root.style.setProperty('--shell-mobile-top-height', nextTop);
+        else root.style.removeProperty('--shell-mobile-top-height');
+      }
+      if (nextBottom !== lastBottom) {
+        lastBottom = nextBottom;
+        if (nextBottom) root.style.setProperty('--shell-mobile-bottom-height', nextBottom);
+        else root.style.removeProperty('--shell-mobile-bottom-height');
+      }
+    };
+    sync();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(sync) : null;
+    if (observer) {
+      if (topBar) observer.observe(topBar, { box: 'border-box' });
+      if (bottomNav) observer.observe(bottomNav, { box: 'border-box' });
+    }
+    window.addEventListener('resize', sync);
+    window.addEventListener('orientationchange', sync);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', sync);
+      window.removeEventListener('orientationchange', sync);
+      clearGeometry();
+    };
+  }, [desktop, user.id, user.organizationId, user.role]);
+
   return (
-    <div className={`authenticated-shell${desktop ? ' authenticated-shell--desktop' : ' authenticated-shell--mobile'}`}>
+    <div ref={shellRef} className={`authenticated-shell${desktop ? ' authenticated-shell--desktop' : ' authenticated-shell--mobile'}`}>
       {desktop ? (
         <>
           <aside className="shell-sidebar">

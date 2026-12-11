@@ -310,6 +310,66 @@ Before the deployment gates proceed, the root host helper idempotently runs
 does not start the process; runtime start/restart remains after backup,
 migration, schema, and release-activation gates pass.
 
+### Host package updates and the sealed host profile
+
+`/var/lib/servora-med/deploy/profile.json` seals nine host contracts.
+`deployment-controller.mjs` `verifyHostProfile()` checks all nine on every
+attempt-bound host route: attempt preflight, attempt-bound deploy and
+postdeploy, `forward-recovery`, `pre-migration-abort` and emergency handoff.
+`forward-host.mjs` checks eight of them; it skips `timeConfigSha256`. The
+sealed sources are:
+
+- the management files `deploy-production-host`, `deployment-attempt.mjs`,
+  `deployment-db-guard.mjs`, `migration-reconciliation.mjs`,
+  `deployment-controller.mjs` and `trusted-time.mjs`;
+- `realpath /usr/bin/node`;
+- `/etc/systemd/system/servora-med.service`;
+- `/etc/chrony/chrony.conf`.
+
+The attempt-less normal deploy does not re-measure node, the unit or chrony.
+A host package update that replaces one of them therefore leaves the profile
+stale without any visible failure. The next attempt-bound route, including R4
+recovery, then stops with `RECOVERY_HOST_CONTRACT_MISMATCH`. This happened after the 2026-11-23 Node.js
+security update (22.23.2 → 22.23.5). The stale `nodeSha256` was found only by
+the R1 `db-guard-transition --check` and is re-sealed by that transition.
+
+Rules for host maintenance:
+
+- Treat an update of `nodejs`, the `servora-med.service` unit, `chrony.conf` or
+  any management file as a profile change. The maintenance is not complete
+  until the profile is re-sealed through a reviewed, hash-pinned transition.
+  Never edit `profile.json` by hand: the bootstrap fence binds its hash.
+- Know whether the package can change by itself. If unattended upgrades
+  cover the nodesource origin, Node can drift with no maintenance at all.
+  Check the unattended-upgrades origins and the apt history. Then either hold
+  the package around a migration-bearing release (`apt-mark hold nodejs`, an
+  owner-approved package-state change) or run the re-measure below after every
+  automatic update.
+- After the update, re-measure read-only as root and record the result in the
+  maintenance record. The snippet compares hashes only. `verifyHostProfile`
+  also requires root ownership, `nlink` 1, the exact mode and parent
+  directories that are not group- or world-writable, so check those too when a
+  package may have changed them:
+
+  ```bash
+  /usr/bin/node -e 'const fs=require("fs"),c=require("crypto"),L="/usr/local/libexec/servora-med";
+  const p=JSON.parse(fs.readFileSync("/var/lib/servora-med/deploy/profile.json","utf8")).contracts;
+  const s={helperSha256:L+"/deploy-production-host",nodeSha256:fs.realpathSync("/usr/bin/node"),
+  unitSha256:"/etc/systemd/system/servora-med.service",attemptModuleSha256:L+"/deployment-attempt.mjs",
+  dbGuardModuleSha256:L+"/deployment-db-guard.mjs",reconciliationModuleSha256:L+"/migration-reconciliation.mjs",
+  controllerModuleSha256:L+"/deployment-controller.mjs",timeModuleSha256:L+"/trusted-time.mjs",
+  timeConfigSha256:"/etc/chrony/chrony.conf"};
+  for(const[k,f]of Object.entries(s)){const h=c.createHash("sha256").update(fs.readFileSync(f)).digest("hex");
+  console.log((h===p[k]?"OK ":"DRIFT ")+k)}'
+  ```
+
+- For a package-managed binary, verify the new bytes against the signed
+  package before pinning them in a transition. Compare the apt index `SHA256`
+  with the cached `.deb`, extract the binary from the `.deb` and compare it with
+  the live file, and run `dpkg -V <package>`.
+- Do not start a migration-bearing release while any contract shows `DRIFT`.
+  Recovery would be unavailable for exactly the release that may need it.
+
 ### GitHub Environment configuration
 
 Repository settings must create an environment named `production` and configure
@@ -689,6 +749,12 @@ deletes, cleans, stashes, or resets a worktree.
 
 ### Migration, rollback, and backup policy
 
+The platform preparation build is unmarked and uses the existing database
+account and helper for normal deployment, hotfix and R4. The 079/080 R4
+database guard prerequisite below still applies. The separate
+[platform activation design](platform-db-access.md#separate-activation-design)
+has its own approval and host qualification.
+
 The workflow passes `--allow-migrations` only when the operator ticks
 `allow_migrations`. On the normal route it permits exactly the pending
 migrations shipped in the candidate release, after the predeploy backup; on the
@@ -721,6 +787,11 @@ DATA-001 slice B reads `demo_datasets` and, after 080, stops fail-closed with
 the root-installed guard must therefore be replaced with the slice B guard through
 the separately authorized root bundle installation and host profile re-seal
 (`dbGuardModuleSha256`). Evidence: `docs/evidence/demo-retire-b/operations/r4-host/`.
+The bounded tool for that step is the one-time
+[`db-guard-transition`](../../ops/recovery-tools/README.md#r1-db-guard-transition):
+copy the wrapper, its module and the staged guard to a root-only directory, run
+`--check` (read-only), then apply once. The read-only rehearsal and the apply each
+need their own owner authorization.
 
 This runbook does not assert the current live production schema. The
 deploy-time read-only comparison is authoritative, and derives the pending

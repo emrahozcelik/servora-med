@@ -235,4 +235,11 @@ describe('standalone Sale create', () => {
     expect(sale.createStandaloneSale.mock.calls[1]![0].clientActionId)
       .not.toBe(sale.createStandaloneSale.mock.calls[0]![0].clientActionId);
   });
+
+  it('orders form actions Vazgeç before primary submit in DOM order', async () => {
+    await render(staffUser);
+    const actions = [...container.querySelectorAll<HTMLButtonElement>('.form-actions button')];
+    expect(actions.map((b) => b.textContent)).toEqual(['Vazgeç', 'Satış kaydını oluştur']);
+    expect(actions.map((b) => b.type)).toEqual(['button', 'submit']);
+  });
 });

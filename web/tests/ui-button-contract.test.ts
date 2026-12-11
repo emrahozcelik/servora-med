@@ -44,15 +44,35 @@ describe('button CSS contract', () => {
     expect(css).toMatch(/\.past-start-acknowledgement-form\s+\.review-buttons\s+button[^,{]*[,{][^}]*min-height:\s*var\(--control-height\)/s);
   });
 
-  it('stacks F41 meeting-result and F42 sale-delivery-attempt form actions in DOM order on mobile', () => {
-    expect(meetingDetailsCss).toMatch(/@media\s*\(\s*max-width:\s*720px\s*\)[\s\S]*\.meeting-result-form\s+\.form-actions\s*\{[^}]*flex-direction:\s*column;/s);
-    expect(meetingDetailsCss).not.toMatch(/flex-direction:\s*column-reverse/);
-    expect(saleDeliveryAttemptCss).toMatch(/@media\s*\(\s*max-width:\s*720px\s*\),\s*\(\s*max-width:\s*30rem\s*\)[\s\S]*\.sale-delivery-attempt-form\s+\.form-actions\s*\{[^}]*flex-direction:\s*column;/s);
-    expect(saleDeliveryAttemptCss).not.toMatch(/flex-direction:\s*column-reverse/);
+  it('uses global 720px column default without column-reverse and preserves rem thresholds', () => {
+    const jobCreateCss = readFileSync(resolve(__dirname, '../src/jobs/job-create.css'), 'utf8');
+    expect(css).toMatch(/@media\s*\(\s*max-width:\s*720px\s*\)[\s\S]*\.form-actions\s*\{\s*align-items:\s*stretch;\s*flex-direction:\s*column;\s*\}/s);
+    expect(css).not.toMatch(/column-reverse/);
+    expect(meetingDetailsCss).not.toMatch(/column-reverse/);
+    expect(meetingDetailsCss).not.toMatch(/@media\s*\(\s*max-width:\s*720px\s*\)/);
+    expect(saleDeliveryAttemptCss).not.toMatch(/column-reverse/);
+    expect(saleDeliveryAttemptCss).not.toMatch(/max-width:\s*720px/);
+    expect(saleDeliveryAttemptCss).toMatch(/@media\s*\(\s*max-width:\s*30rem\s*\)[\s\S]*\.sale-delivery-attempt-form\s+\.form-actions\s*\{[^}]*flex-direction:\s*column;/s);
+    expect(saleDeliveryAttemptCss).toMatch(/\.sale-delivery-attempt-form\s+\.form-actions\s*\{[^}]*margin-top:\s*0;\s*flex-wrap:\s*wrap;/s);
+    expect(jobCreateCss).not.toMatch(/column-reverse/);
+    expect(jobCreateCss).toMatch(/@media\s*\(\s*max-width:\s*40rem\s*\)[\s\S]*\.job-create-form\s+\.form-actions\s*\{\s*flex-direction:\s*column;\s*\}/s);
   });
 
-  it('stacks F31 weekly-report-removal preview actions in DOM order on mobile', () => {
-    expect(css).toMatch(/@media\s*\(\s*max-width:\s*720px\s*\)[\s\S]*\.weekly-report-removal\s+\.form-actions\s*\{\s*flex-direction:\s*column;\s*\}/s);
+  it('uses the global control-height token for compact and destructive compact actions (P-01 D3-G)', () => {
+    const compact = css.match(/\.btn-sm, \.compact-button\s*\{([^}]*)\}/s);
+    const destructive = css.match(/\.destructive-button\.compact-button\s*\{([^}]*)\}/s);
+    for (const rule of [compact, destructive]) {
+      expect(rule?.[1]).toMatch(/min-height:\s*var\(--control-height\);/);
+    }
+  });
+
+  it('keeps every mobile authenticated route clear of the sticky top bar and fixed bottom nav (P-01 Option A)', () => {
+    const shellRule = css.match(/html:has\(\.authenticated-shell--mobile\)\s*\{([^}]*)\}/s);
+    expect(shellRule).not.toBeNull();
+    expect(shellRule?.[1]).toMatch(/scroll-padding-top:\s*calc\(4\.5em\s*\+\s*env\(safe-area-inset-top,\s*0px\)\)/);
+    expect(shellRule?.[1]).toMatch(/scroll-padding-bottom:\s*calc\(6\.5em\s*\+\s*env\(safe-area-inset-bottom,\s*0px\)\)/);
+    // The shell rule precedes the per-surface blocks so their more specific selectors keep applying.
+    expect(css.indexOf(shellRule?.[0] ?? '')).toBeLessThan(css.indexOf('html:has(.authenticated-shell--mobile .weekly-report-removal)'));
   });
 
   it('keeps F31 mobile weekly-report-removal controls clear of the fixed bottom nav', () => {

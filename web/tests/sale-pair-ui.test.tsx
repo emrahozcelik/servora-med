@@ -82,6 +82,11 @@ function visitCard(input: {
     earlyStartAuthorization: null, submitLocationComparison: null,
     changeRequest: null, assignmentOffer: null,
     hasOpenOverdueIncident: false, correctionDueAt: null,
+    retrospectiveRecordedAt: null,
+    pastMeetingRecordAvailable: false,
+    pastMeetingResultPending: false,
+    meetingHeldDecisionAvailable: false,
+    meetingHeldDeclaration: null,
     workflowContext: workflowContext({
       commands: input.commands,
       lifecycle: input.lifecycle ?? {},
@@ -110,6 +115,11 @@ function saleCard(input: {
     earlyStartAuthorization: null, submitLocationComparison: null,
     changeRequest: null, assignmentOffer: null,
     hasOpenOverdueIncident: false, correctionDueAt: null,
+    retrospectiveRecordedAt: null,
+    pastMeetingRecordAvailable: false,
+    pastMeetingResultPending: false,
+    meetingHeldDecisionAvailable: false,
+    meetingHeldDeclaration: null,
     workflowContext: workflowContext({
       commands: input.commands,
       readiness: input.readiness === undefined ? READY_SALE : input.readiness,

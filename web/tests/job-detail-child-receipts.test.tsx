@@ -86,6 +86,11 @@ function offerJob(overrides: Partial<JobCard> = {}): JobCard {
     changeRequest: null,
     assignmentOffer: openOffer(),
     hasOpenOverdueIncident: false, correctionDueAt: null,
+    retrospectiveRecordedAt: null,
+    pastMeetingRecordAvailable: false,
+    pastMeetingResultPending: false,
+    meetingHeldDecisionAvailable: false,
+    meetingHeldDeclaration: null,
     recoveryTiming: {
       evaluatedAt: '2026-11-24T11:05:00.000Z',
       proposalStatus: 'VALID',
@@ -118,6 +123,11 @@ function changeRequestJob(overrides: Partial<JobCard> = {}): JobCard {
     changeRequest,
     assignmentOffer: null,
     hasOpenOverdueIncident: false, correctionDueAt: null,
+    retrospectiveRecordedAt: null,
+    pastMeetingRecordAvailable: false,
+    pastMeetingResultPending: false,
+    meetingHeldDecisionAvailable: false,
+    meetingHeldDeclaration: null,
     ...overrides,
   };
 }
@@ -137,6 +147,11 @@ function earlyStartJob(overrides: Partial<JobCard> = {}): JobCard {
     changeRequest: null,
     assignmentOffer: null,
     hasOpenOverdueIncident: false, correctionDueAt: null,
+    retrospectiveRecordedAt: null,
+    pastMeetingRecordAvailable: false,
+    pastMeetingResultPending: false,
+    meetingHeldDecisionAvailable: false,
+    meetingHeldDeclaration: null,
     ...overrides,
   };
 }
@@ -170,6 +185,11 @@ function saleJob(overrides: Partial<JobCard> = {}): JobCard {
     earlyStartAuthorization: null, submitLocationComparison: null,
     changeRequest: null, assignmentOffer: null,
     hasOpenOverdueIncident: false, correctionDueAt: null,
+    retrospectiveRecordedAt: null,
+    pastMeetingRecordAvailable: false,
+    pastMeetingResultPending: false,
+    meetingHeldDecisionAvailable: false,
+    meetingHeldDeclaration: null,
     ...overrides,
   };
 }
@@ -1127,7 +1147,7 @@ describe('JobDetail child decision receipts', () => {
     await settle();
 
     expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent)
-      .toContain('İş başka bir işlemle güncellendi.');
+      .toContain('Bu iş başka bir işlemle güncellendi.');
     expect(receiptRegions('Yeni atama teklifi açıldı; personelin yanıtı bekleniyor.')).toHaveLength(0);
     expect(harness.mutationCalls()).toBe(1);
   });

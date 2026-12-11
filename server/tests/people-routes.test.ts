@@ -1,12 +1,18 @@
+import cookie from '@fastify/cookie';
+import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AppError, toErrorResponse } from '../src/errors/index.js';
+import { AVATAR_MAX_BYTES } from '../src/modules/people/avatar-image.js';
 import { peopleRoutes } from '../src/modules/people/routes.js';
+import { jpegAvatarBytes, webpAvatarBytes } from './avatar-fixtures.js';
 
 const apps: FastifyInstance[] = [];
 const actor = { id: 'admin-1', organizationId: 'org-1', name: 'Admin', email: 'admin@example.com',
   role: 'ADMIN' as const, mustChangePassword: false, isActive: true, version: 1 };
+const avatarSha = 'a'.repeat(64);
+const avatarImage = Buffer.from([0x52, 0x49, 0x46, 0x46, 0x57, 0x45, 0x42, 0x50]);
 
 function serviceDouble() {
   const user = { id: 'staff-1', organizationId: 'org-1', name: 'Ayşe', email: 'staff@example.com',
@@ -27,11 +33,19 @@ function serviceDouble() {
     getStaffProfile: vi.fn().mockResolvedValue(staff), updateStaffProfile: vi.fn().mockResolvedValue({ ...staff, version: 2 }),
     listOwnStaffJobHistory: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 }),
     listStaffJobHistory: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 }),
+    putUserAvatar: vi.fn().mockResolvedValue({ avatarVersion: avatarSha }),
+    deleteUserAvatar: vi.fn().mockResolvedValue(undefined),
+    getUserAvatar: vi.fn().mockResolvedValue({
+      organizationId: 'org-1', userId: 'staff-1', contentType: 'image/webp',
+      byteSize: avatarImage.length, sha256: avatarSha, image: avatarImage,
+    }),
   };
 }
 
 async function createApp(current = actor, withHistory = false, withOffboarding = false) {
   const app = Fastify({ logger: false }); const service = serviceDouble();
+  await app.register(cookie);
+  await app.register(rateLimit, { global: false });
   const offboardingService = withOffboarding ? {
     preview: vi.fn().mockResolvedValue({ target: { id: 'staff-1' }, planHash: 'a'.repeat(64) }),
     execute: vi.fn().mockResolvedValue({ status: 'OFFBOARDED', targetUserId: 'staff-1', planHash: 'a'.repeat(64), summary: {
@@ -162,5 +176,134 @@ describe('People HTTP routes', () => {
     const authenticate = async () => { throw new AppError('UNAUTHENTICATED', 401, 'Oturum açmanız gerekiyor.'); };
     await app.register(peopleRoutes, { prefix: '/api', service: service as never, authenticate }); apps.push(app);
     expect((await app.inject({ method: 'GET', url: '/api/users' })).statusCode).toBe(401);
+  });
+});
+
+describe('People avatar HTTP routes (PEOPLE-001 slice B)', () => {
+  it('passes raw WebP and JPEG bytes to the avatar command', async () => {
+    const { app, service } = await createApp();
+    const webp = webpAvatarBytes();
+    const webpResponse = await app.inject({
+      method: 'PUT', url: '/api/users/staff-1/avatar',
+      headers: { 'content-type': 'image/webp' }, payload: webp,
+    });
+    expect(webpResponse.statusCode).toBe(200);
+    expect(webpResponse.json()).toEqual({ avatarVersion: avatarSha });
+    expect(service.putUserAvatar).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'admin-1' }), 'staff-1', { contentType: 'image/webp', bytes: webp },
+    );
+
+    const jpeg = jpegAvatarBytes(3);
+    expect((await app.inject({
+      method: 'PUT', url: '/api/users/staff-1/avatar',
+      headers: { 'content-type': 'image/jpeg' }, payload: jpeg,
+    })).statusCode).toBe(200);
+    expect(service.putUserAvatar).toHaveBeenLastCalledWith(
+      expect.anything(), 'staff-1', { contentType: 'image/jpeg', bytes: jpeg },
+    );
+  });
+
+  it('rejects a body that is not a supported image media type with 415', async () => {
+    const { app, service } = await createApp();
+    const json = await app.inject({
+      method: 'PUT', url: '/api/users/staff-1/avatar',
+      headers: { 'content-type': 'application/json' }, payload: { image: true },
+    });
+    expect(json.statusCode).toBe(415);
+    expect(json.json()).toMatchObject({ code: 'UNSUPPORTED_MEDIA_TYPE' });
+
+    const png = await app.inject({
+      method: 'PUT', url: '/api/users/staff-1/avatar',
+      headers: { 'content-type': 'image/png' }, payload: Buffer.from([0x89, 0x50, 0x4e, 0x47]),
+    });
+    expect(png.statusCode).toBe(415);
+    expect(png.json()).toMatchObject({ code: 'UNSUPPORTED_MEDIA_TYPE' });
+    expect(service.putUserAvatar).not.toHaveBeenCalled();
+  });
+
+  it('rejects an avatar body above the 204 800 byte cap with 413', async () => {
+    const { app, service } = await createApp();
+    const response = await app.inject({
+      method: 'PUT', url: '/api/users/staff-1/avatar',
+      headers: { 'content-type': 'image/webp' }, payload: Buffer.alloc(AVATAR_MAX_BYTES + 1),
+    });
+    expect(response.statusCode).toBe(413);
+    expect(response.json()).toMatchObject({ code: 'PAYLOAD_TOO_LARGE' });
+    expect(service.putUserAvatar).not.toHaveBeenCalled();
+  });
+
+  it('serves the stored photo with the contract headers and conditional caching', async () => {
+    const { app, service } = await createApp();
+    const response = await app.inject({ method: 'GET', url: '/api/users/staff-1/avatar' });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toContain('image/webp');
+    expect(response.headers.etag).toBe(`"${avatarSha}"`);
+    expect(response.headers['cache-control']).toBe('private, no-cache');
+    expect(response.headers['x-content-type-options']).toBe('nosniff');
+    expect(response.headers['content-disposition']).toBe('inline');
+    expect(response.rawPayload.equals(avatarImage)).toBe(true);
+    expect(service.getUserAvatar).toHaveBeenCalledWith(expect.objectContaining({ id: 'admin-1' }), 'staff-1');
+
+    // P2-2: a matching version is still revalidated on every use, never immutable.
+    const versioned = await app.inject({ method: 'GET', url: `/api/users/staff-1/avatar?v=${avatarSha}` });
+    expect(versioned.statusCode).toBe(200);
+    expect(versioned.headers['cache-control']).toBe('private, no-cache');
+
+    const staleVersion = await app.inject({ method: 'GET', url: `/api/users/staff-1/avatar?v=${'b'.repeat(64)}` });
+    expect(staleVersion.headers['cache-control']).toBe('private, no-cache');
+
+    const notModified = await app.inject({
+      method: 'GET', url: '/api/users/staff-1/avatar',
+      headers: { 'if-none-match': `"${avatarSha}"` },
+    });
+    expect(notModified.statusCode).toBe(304);
+    expect(notModified.rawPayload).toHaveLength(0);
+    expect(notModified.headers.etag).toBe(`"${avatarSha}"`);
+
+    expect((await app.inject({ method: 'GET', url: '/api/users/staff-1/avatar?unknown=1' })).statusCode).toBe(400);
+  });
+
+  it('answers 404 AVATAR_NOT_FOUND when the service has no photo', async () => {
+    const { app, service } = await createApp();
+    service.getUserAvatar.mockRejectedValueOnce(
+      new AppError('AVATAR_NOT_FOUND', 404, 'Profil fotoğrafı bulunamadı.'),
+    );
+    const response = await app.inject({ method: 'GET', url: '/api/users/staff-1/avatar' });
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toMatchObject({ code: 'AVATAR_NOT_FOUND' });
+  });
+
+  it('dispatches the avatar delete command as 204', async () => {
+    const { app, service } = await createApp();
+    const response = await app.inject({ method: 'DELETE', url: '/api/users/staff-1/avatar' });
+    expect(response.statusCode).toBe(204);
+    expect(response.body).toBe('');
+    expect(service.deleteUserAvatar).toHaveBeenCalledWith(expect.objectContaining({ id: 'admin-1' }), 'staff-1');
+  });
+
+  it('rate limits avatar writes per session under the user-avatar group', async () => {
+    const { app, service } = await createApp();
+    const webp = webpAvatarBytes();
+    for (let index = 0; index < 20; index += 1) {
+      expect((await app.inject({
+        method: 'PUT', url: '/api/users/staff-1/avatar',
+        headers: { 'content-type': 'image/webp' }, payload: webp,
+      })).statusCode, `request ${index + 1}`).toBe(200);
+    }
+    const limited = await app.inject({
+      method: 'PUT', url: '/api/users/staff-1/avatar',
+      headers: { 'content-type': 'image/webp' }, payload: webp,
+    });
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json()).toMatchObject({ code: 'RATE_LIMIT_EXCEEDED' });
+    expect(service.putUserAvatar).toHaveBeenCalledTimes(20);
+
+    // DELETE carries its own 20/min budget with the same `user-avatar` group.
+    for (let index = 0; index < 20; index += 1) {
+      expect((await app.inject({ method: 'DELETE', url: '/api/users/staff-1/avatar' })).statusCode,
+        `delete ${index + 1}`).toBe(204);
+    }
+    expect((await app.inject({ method: 'DELETE', url: '/api/users/staff-1/avatar' })).statusCode).toBe(429);
+    expect(service.deleteUserAvatar).toHaveBeenCalledTimes(20);
   });
 });

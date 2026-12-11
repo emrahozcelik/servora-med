@@ -37,6 +37,7 @@ const ACTIVITY_META: Record<KnownJobCardActivityEvent, ActivityVisualMeta> = {
   JOB_ASSIGNED: { tone: 'info', icon: 'timeline-info' },
   JOB_PLANNED: { tone: 'info', icon: 'timeline-info' },
   JOB_STARTED: { tone: 'info', icon: 'timeline-info' },
+  JOB_PAST_MEETING_RECORDED: { tone: 'info', icon: 'timeline-info' },
   JOB_RESUMED: { tone: 'info', icon: 'timeline-info' },
   JOB_ASSIGNMENT_OFFER_OPENED: { tone: 'info', icon: 'timeline-info' },
   JOB_ASSIGNMENT_RELEASED: { tone: 'info', icon: 'timeline-info' },

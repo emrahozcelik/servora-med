@@ -9,6 +9,7 @@ export type CompactConfirmationActionProps = Readonly<{
   cancelLabel?: string;
   pending: boolean;
   disabled?: boolean;
+  destructive?: boolean;
   onConfirm: (trigger: HTMLButtonElement) => void;
 }>;
 
@@ -21,6 +22,7 @@ export function CompactConfirmationAction({
   cancelLabel = 'Vazgeç',
   pending,
   disabled = false,
+  destructive = false,
   onConfirm,
 }: CompactConfirmationActionProps): ReactNode {
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -44,7 +46,7 @@ export function CompactConfirmationAction({
       okText={confirmLabel}
       cancelText={cancelLabel}
       disabled={disabled || pending}
-      okButtonProps={{ disabled: pending, loading: pending }}
+      okButtonProps={{ disabled: pending, loading: pending, danger: destructive }}
       cancelButtonProps={{ disabled: pending }}
       onConfirm={handleConfirm}
       onCancel={() => { confirmRequestedRef.current = false; }}
@@ -54,7 +56,7 @@ export function CompactConfirmationAction({
     >
       <button
         ref={triggerRef}
-        className="secondary-button"
+        className={destructive ? 'destructive-button' : 'secondary-button'}
         type="button"
         disabled={disabled || pending}
       >

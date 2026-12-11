@@ -5,7 +5,7 @@ import { getCurrentUser, login, logout } from '../src/services/api';
 const user = {
   id: 'user-1', organizationId: 'org-1', name: 'Emrah Admin',
   email: 'admin@example.com', role: 'ADMIN' as const, mustChangePassword: false,
-  isActive: true, version: 1,
+  isActive: true, version: 1, avatarVersion: null,
   capabilities: { overviewDashboard: true, calendar: false, messaging: false },
   support: { displayLabel: 'Operasyon desteği', email: null, helpUrl: null },
 };

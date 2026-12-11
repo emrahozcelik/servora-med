@@ -89,6 +89,7 @@ export const JOB_CHANGE_REQUEST_RESOLUTIONS = [
   'REJECTED',
   'SUPERSEDED',
   'ACKNOWLEDGED_ONLY',
+  'MEETING_HELD',
 ] as const;
 export type JobChangeRequestResolution = (typeof JOB_CHANGE_REQUEST_RESOLUTIONS)[number];
 
@@ -99,6 +100,7 @@ export const JOB_CHANGE_REQUEST_DECISIONS = [
   'LINKED_JOB_CREATED',
   'REJECTED',
   'ACKNOWLEDGED_ONLY',
+  'MEETING_HELD',
 ] as const;
 export type JobChangeRequestDecision = (typeof JOB_CHANGE_REQUEST_DECISIONS)[number];
 
@@ -458,6 +460,8 @@ export const JOB_CARD_ACTIVITY_EVENTS = [
   'JOB_PENDING_ACCEPTANCE_ALERT_SENT',
   // SALE-002 §5.5: the one delivery an approval opened, recorded on the sale.
   'SALE_DELIVERY_CREATED',
+  // PM past-meeting recovery: retrospective recording of an overdue unstarted visit.
+  'JOB_PAST_MEETING_RECORDED',
 ] as const;
 export type JobCardActivityEvent = (typeof JOB_CARD_ACTIVITY_EVENTS)[number];
 
@@ -492,6 +496,12 @@ export type JobCard = {
   invalidatedAt: string | null;
   invalidatedBy: string | null;
   invalidationReasonCode: JobCardInvalidationReasonCode | null;
+  /**
+   * PM past-meeting recovery: first-wins instant set by `RECORD_PAST_MEETING`
+   * while `startedAt` remains NULL. Optional on the internal type so unit
+   * fixtures remain source-compatible; DB readers always populate it.
+   */
+  retrospectiveRecordedAt?: string | null;
   /**
    * JOB-010 §1a permission fact. Server-computed, never stored on the row and
    * never serialized on the wire: a job whose current assignee and planned
@@ -763,6 +773,36 @@ export type PersistedJobCardDetail = JobCard & {
    * or IN_PROGRESS; otherwise null.
    */
   correctionDueAt: string | null;
+  /**
+   * PM past-meeting recovery: server-internal facts read with a `SALES_MEETING`
+   * `ACCEPTED` detail so `evaluatePastMeetingRecordEligibility` runs on the
+   * exact same rule set as 049 preflight and finalize. Stripped before wire.
+   */
+  pastMeetingEligibility?: {
+    revisionEffectiveAt: Date | null;
+    changeRequests: readonly PastMeetingEligibilityChangeRequest[];
+  };
+  /**
+   * PM past-meeting recovery (contract §8.1): latest closed `MEETING_HELD`
+   * decision on the card across all statuses.
+   */
+  meetingHeldDeclaration?: MeetingHeldDeclarationView | null;
+};
+
+export type MeetingHeldDeclarationView = {
+  changeRequestId: string;
+  reportedMeetingAt: string;
+  declaredBy: { id: string; name: string | null } | null;
+  declaredAt: string;
+  note: string | null;
+};
+
+export type PastMeetingEligibilityChangeRequest = {
+  jobStatusAtRequest: JobCardStatus;
+  requestedBy: string;
+  requestedAt: Date;
+  state: 'OPEN' | 'CLOSED';
+  resolution: JobChangeRequestResolution | null;
 };
 
 /** JOB-010 release 2b: persisted latest offer, server-internal shape. */
@@ -854,6 +894,7 @@ export type ResolveChangeRequestInput = {
   resolution: JobChangeRequestDecision;
   note?: string | null;
   linkedJobCardId?: string | null;
+  reportedMeetingAt?: string | null;
 };
 
 export type ResolveChangeRequestReceipt = {
@@ -861,6 +902,8 @@ export type ResolveChangeRequestReceipt = {
   changeRequestId: string;
   resolution: JobChangeRequestDecision;
   resolvedAt: string;
+  /** Present only when `resolution === 'MEETING_HELD'` so old web strict parsers stay intact. */
+  reportedMeetingAt?: string;
 };
 
 /** One row of the management open-request list, oldest first. */
@@ -945,8 +988,14 @@ export type JobCardFollowUpContext = {
 export type JobCardDetail = Omit<
   PersistedJobCardDetail,
   'lifecycle' | 'sourceJobCardId' | 'followUpInstructions' | 'proposer' | 'assignmentOffer'
-  | 'deliverySourceSale' | 'linkedDelivery'
+  | 'deliverySourceSale' | 'linkedDelivery' | 'pastMeetingEligibility' | 'meetingHeldDeclaration'
 > & {
+  /** PM past-meeting recovery DTO facts (contract §8). */
+  retrospectiveRecordedAt: string | null;
+  pastMeetingRecordAvailable: boolean;
+  pastMeetingResultPending: boolean;
+  meetingHeldDecisionAvailable: boolean;
+  meetingHeldDeclaration: MeetingHeldDeclarationView | null;
   /**
    * SALE-002 §5.5 (sale detail): the delivery opened from this sale; null when
    * there is none. `id` is present only when the viewer can read the delivery
@@ -1007,6 +1056,7 @@ export type LifecycleCommand =
   | 'DECLINE_ASSIGNMENT'
   | 'RELEASE_ASSIGNMENT'
   | 'START'
+  | 'RECORD_PAST_MEETING'
   | 'SUBMIT_FOR_APPROVAL'
   | 'APPROVE'
   | 'REQUEST_REVISION'
@@ -1113,6 +1163,14 @@ export type PersistedJobCardListItem = {
   assignee: RelatedIdentity;
   deliveryItemCount: number;
   /**
+   * PM past-meeting recovery (contract §8.2): true while a retrospectively
+   * recorded SALES_MEETING still awaits its meeting result
+   * (`retrospectiveRecordedAt !== null` and status in `IN_PROGRESS` | `REVISION_REQUESTED`).
+   * Emitted only on the job list, board, and follow-up projections — never on
+   * report items (`ApprovalItem`).
+   */
+  pastMeetingResultPending?: boolean;
+  /**
    * Derived current-overdue snapshot. Both fields are present ONLY on the
    * server-owned overdue list view (`overdue=true`), which is the single
    * surface that evaluates lateness; they are absent everywhere else.
@@ -1139,6 +1197,7 @@ export type PersistedJobCardListItem = {
 };
 
 export type JobCardListItem = PersistedJobCardListItem & {
+  pastMeetingResultPending: boolean;
   allowedCommands: LifecycleCommand[];
 };
 

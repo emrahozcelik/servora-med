@@ -28,6 +28,11 @@ const job = {
   assignmentOffer: null,
   hasOpenOverdueIncident: true,
   correctionDueAt: '2026-11-24T10:00:00.000Z',
+  retrospectiveRecordedAt: null,
+  pastMeetingRecordAvailable: false,
+  pastMeetingResultPending: false,
+  meetingHeldDecisionAvailable: false,
+  meetingHeldDeclaration: null,
 };
 
 function json(body: unknown, status = 200) {

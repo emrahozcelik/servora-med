@@ -457,7 +457,7 @@ Critical UI coverage includes mobile width, keyboard completion, visible focus, 
 
 - warehouse and stock movements
 - accounting, invoices, payments, and financial performance
-- attachment upload in pilot core
+- attachment upload in pilot core (narrow exception: user profile photos, `DECISIONS.md` PEOPLE-001)
 - native mobile and offline-first database
 - multi-tenant SaaS administration
 - user-defined tables, custom fields, and workflow design

@@ -1,4 +1,4 @@
-import { Pool } from 'pg';
+import { withBoundRestoreTarget, type RestoreTargetBinding } from './postgres.js';
 
 import {
   operatorTablesExist,
@@ -11,10 +11,8 @@ import {
  * transaction. A package older than migration 074 has no operator tables, so
  * there is nothing to reset.
  */
-export async function resetOperatorAccessInRestoredDatabase(databaseUrl: string): Promise<void> {
-  const pool = new Pool({ connectionString: databaseUrl, max: 1, connectionTimeoutMillis: 5_000 });
-  try {
-    const client = await pool.connect();
+export async function resetOperatorAccessInRestoredDatabase(databaseUrl: string, binding?: RestoreTargetBinding): Promise<void> {
+  await withBoundRestoreTarget(databaseUrl, binding, async (client) => {
     try {
       await client.query('BEGIN');
       if (await operatorTablesExist(client)) {
@@ -24,10 +22,6 @@ export async function resetOperatorAccessInRestoredDatabase(databaseUrl: string)
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
       throw error;
-    } finally {
-      client.release();
     }
-  } finally {
-    await pool.end();
-  }
+  });
 }

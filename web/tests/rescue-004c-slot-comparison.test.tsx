@@ -110,6 +110,11 @@ function makeJob(overrides: Partial<JobCard> = {}): JobCard {
     followUpProposal: null,
     hasOpenOverdueIncident: false,
     correctionDueAt: null,
+    retrospectiveRecordedAt: null,
+    pastMeetingRecordAvailable: false,
+    pastMeetingResultPending: false,
+    meetingHeldDecisionAvailable: false,
+    meetingHeldDeclaration: null,
     earlyStartAuthorization: null,
     submitLocationComparison: null,
     changeRequest: null,
@@ -973,7 +978,7 @@ describe('RESCUE-004/C ManagerRecoveryDrawer comparison integration', () => {
     // 4) Stale job update (version 4 -> 5): comparison hides and never shows stale availability
     await renderWithJob({ ...job, version: 5 });
     expect(host.querySelector('[data-recovery-slot-comparison="true"]')).toBeNull();
-    expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain('İş başka bir işlemle güncellendi.');
+    expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain('Bu iş başka bir işlemle güncellendi.');
   });
 
   it('invalidates both comparison sides and selectable suggestions on mixed-version race (both arrival orders) and recovers via shared reload', async () => {
@@ -1032,22 +1037,23 @@ describe('RESCUE-004/C ManagerRecoveryDrawer comparison integration', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
+    const drawSection = (jobProp: JobCard, onRefresh: () => Promise<boolean>) => {
+      root.render(
+        <ManagerRecoverySection
+          job={jobProp}
+          user={managerUser}
+          onCommitted={vi.fn().mockResolvedValue(undefined)}
+          onActionStart={vi.fn()}
+          onRefresh={onRefresh}
+          onUnknownOutcome={vi.fn()}
+          onReassigned={vi.fn()}
+          onChanged={vi.fn()}
+          loadStaffFn={vi.fn().mockResolvedValue(staffList)}
+        />,
+      );
+    };
     const renderSection = async (jobProp: JobCard, onRefresh: () => Promise<boolean>) => {
-      await act(async () => {
-        root.render(
-          <ManagerRecoverySection
-            job={jobProp}
-            user={managerUser}
-            onCommitted={vi.fn().mockResolvedValue(undefined)}
-            onActionStart={vi.fn()}
-            onRefresh={onRefresh}
-            onUnknownOutcome={vi.fn()}
-            onReassigned={vi.fn()}
-            onChanged={vi.fn()}
-            loadStaffFn={vi.fn().mockResolvedValue(staffList)}
-          />,
-        );
-      });
+      await act(async () => { drawSection(jobProp, onRefresh); });
       await flushMicrotasks();
     };
 
@@ -1059,6 +1065,7 @@ describe('RESCUE-004/C ManagerRecoveryDrawer comparison integration', () => {
       if (order1RefreshCount > 1) {
         currentJob = makeJob({ version: 5 });
         phase = 'recovered-v5';
+        drawSection(currentJob, onRefreshOrder1);
       }
       return true;
     });
@@ -1098,27 +1105,19 @@ describe('RESCUE-004/C ManagerRecoveryDrawer comparison integration', () => {
     expect(host.querySelectorAll('[data-available-slot]')).toHaveLength(0);
     expect(host.querySelector<HTMLFieldSetElement>('.manager-recovery-fieldset')?.disabled).toBe(true);
     expect(host.querySelector('[data-recovery-submit="true"]')).toBeNull();
-    expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain('İş başka bir işlemle güncellendi.');
+    expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain('Bu iş başka bir işlemle güncellendi.');
     expect(patchRequests).toHaveLength(0);
 
-    // Reload recovery via shared drawer button -> fetches/reopens at v5 and submits with expectedVersion: 5
+    const recoveryForm = host.querySelector('[data-manager-recovery-form="true"]');
     const reloadBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('.manager-recovery-footer button'))
       .find((btn) => btn.textContent?.includes('En güncel bilgileri yükle'))!;
     expect(reloadBtn).toBeDefined();
     await act(async () => { reloadBtn.click(); });
     await flushMicrotasks();
     expect(onRefreshOrder1).toHaveBeenCalledTimes(2);
-    await renderSection(currentJob, onRefreshOrder1);
-
-    await act(async () => {
-      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
-    });
-    await flushMicrotasks();
-    await act(async () => {
-      host.querySelector<HTMLInputElement>('input[value="REASSIGN_AND_RESCHEDULE"]')!.click();
-    });
-    await flushMicrotasks();
-    await act(async () => { setSelectValue(staffSelect(), 'staff-2'); });
+    expect(host.querySelector('[data-manager-recovery-form="true"]')).toBe(recoveryForm);
+    expect(staffSelect().value).toBe('staff-2');
+    expect(host.querySelector('[data-recovery-adopted="true"]')).not.toBeNull();
     await act(async () => { vi.advanceTimersByTime(250); });
     await flushMicrotasks();
 
@@ -1175,7 +1174,7 @@ describe('RESCUE-004/C ManagerRecoveryDrawer comparison integration', () => {
     expect(host.querySelector('[data-slot-comparison-role="current"]')?.getAttribute('data-slot-comparison-state')).toBe('stale');
     expect(host.querySelector('[data-slot-comparison-role="selected"]')?.getAttribute('data-slot-comparison-state')).toBe('stale');
     expect(host.querySelectorAll('[data-available-slot]')).toHaveLength(0);
-    expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain('İş başka bir işlemle güncellendi.');
+    expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain('Bu iş başka bir işlemle güncellendi.');
     expect(patchRequests).toHaveLength(1);
   });
 
@@ -1269,7 +1268,7 @@ describe('RESCUE-004/C ManagerRecoveryDrawer comparison integration', () => {
       expect(host.querySelectorAll('[data-available-slot]')).toHaveLength(0);
       expect(host.querySelector<HTMLFieldSetElement>('.manager-recovery-fieldset')?.disabled).toBe(true);
       expect(host.querySelector('[data-recovery-submit="true"]')).toBeNull();
-      expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain('İş başka bir işlemle güncellendi.');
+      expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain('Bu iş başka bir işlemle güncellendi.');
     };
 
     // Phase 1: selected returns an absent receipt first; a late valid current
@@ -1305,6 +1304,13 @@ describe('RESCUE-004/C ManagerRecoveryDrawer comparison integration', () => {
     await flushMicrotasks();
     expect(onRefresh1).toHaveBeenCalledTimes(2);
     expect(patchRequests).toHaveLength(0);
+    // UI-010 D-3: the reload stays in place; the close/reopen below is what
+    // re-reads the next canonical version for phase 2.
+    await act(async () => {
+      Array.from(host.querySelectorAll<HTMLButtonElement>('.manager-recovery-footer button'))
+        .find((btn) => btn.textContent?.trim() === 'Vazgeç')!.click();
+    });
+    await flushMicrotasks();
 
     // Phase 2: current returns a wrong receipt while the selected request is
     // still in flight; its late valid reply must also stay stale.
@@ -1432,7 +1438,7 @@ describe('RESCUE-004/C ManagerRecoveryDrawer comparison integration', () => {
     expect(host.querySelectorAll('[data-available-slot]')).toHaveLength(0);
     expect(host.querySelector<HTMLFieldSetElement>('.manager-recovery-fieldset')?.disabled).toBe(true);
     expect(host.querySelector('[data-recovery-submit="true"]')).toBeNull();
-    expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain('İş başka bir işlemle güncellendi.');
+    expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain('Bu iş başka bir işlemle güncellendi.');
     expect(
       Array.from(host.querySelectorAll<HTMLButtonElement>('.manager-recovery-footer button'))
         .some((btn) => btn.textContent?.includes('En güncel bilgileri yükle')),

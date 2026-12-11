@@ -137,6 +137,7 @@ export const changeRequestResolutionLabels: Record<string, string> = {
   LINKED_JOB_CREATED: 'Bağlı yeni iş oluşturuldu',
   REJECTED: 'Reddedildi',
   ACKNOWLEDGED_ONLY: 'Kayda alındı ve kapatıldı',
+  MEETING_HELD: 'Görüşme gerçekleşti',
   CANCELLED: 'İptal ile kapatıldı',
   SUPERSEDED: 'Sonraki işlemle kapatıldı',
 };
@@ -249,6 +250,7 @@ export const JOB_CARD_ACTIVITY_EVENTS = [
   'WEEKLY_REPORT_REMOVED',
   'SALE_FROM_VISIT_CREATED', 'SALE_DETAILS_UPDATED', 'SALE_ITEM_ADDED', 'SALE_ITEM_UPDATED', 'SALE_ITEM_REMOVED', 'SALE_DELIVERY_CREATED',
   'JOB_CREATED', 'JOB_ASSIGNED', 'JOB_PLANNED', 'JOB_ACCEPTED', 'JOB_STARTED',
+  'JOB_PAST_MEETING_RECORDED',
   'JOB_SUBMITTED_FOR_APPROVAL', 'JOB_APPROVED', 'JOB_REVISION_REQUESTED',
   'JOB_RESUMED', 'JOB_CANCELLED', 'JOB_INVALIDATED', 'JOB_FIELDS_UPDATED', 'DELIVERY_ITEM_ADDED',
   'DELIVERY_ITEM_UPDATED', 'DELIVERY_ITEM_REMOVED', 'NOTE_ADDED',
@@ -280,6 +282,7 @@ const LABELS: Record<KnownJobCardActivityEvent, string> = {
   JOB_PLANNED: 'İş planlandı',
   JOB_ACCEPTED: 'İş kabul edildi',
   JOB_STARTED: 'İş başlatıldı',
+  JOB_PAST_MEETING_RECORDED: 'Geçmiş görüşme kaydedildi',
   JOB_SUBMITTED_FOR_APPROVAL: 'Kontrole gönderildi',
   JOB_APPROVED: 'Kontrol tamamlandı',
   JOB_REVISION_REQUESTED: 'Düzeltme için geri gönderildi',

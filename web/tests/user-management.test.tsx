@@ -27,7 +27,7 @@ vi.mock('../src/services/people-api', async (importOriginal) => ({
 }));
 
 const user: ManagedUser = { id: 'staff-1', organizationId: 'org-1', name: 'Ayşe', email: 'staff@example.com',
-  role: 'STAFF', mustChangePassword: true, isActive: true, version: 1, lastLoginAt: null,
+  role: 'STAFF', mustChangePassword: true, isActive: true, version: 1, avatarVersion: null, lastLoginAt: null,
   createdAt: '2026-07-12T08:00:00Z', updatedAt: '2026-07-12T08:00:00Z' };
 
 describe('Admin user management views', () => {

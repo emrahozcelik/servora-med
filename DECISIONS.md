@@ -500,6 +500,54 @@ Amendment (2026-12-06, owner): delivery is restructured into per-pattern packets
 the packet that needs them. This changes sequencing only; every packet step
 still needs separate approval and the HOLD list above is unchanged.
 
+## UI-010: Clean-state auto-refresh and protected edit sessions
+
+- **Date:** 2026-12-10
+- **Status:** Accepted by the product owner (2026-12-10): architecture, the `F40` pilot, rules R-1..R-7, status text `A-2` and `A-3` (changed-field highlighting later, separate). Slice 1 implementation authorized on 2026-12-10. It takes effect when merged.
+- **Scope:** How a screen reacts when another session changes the record it shows. Slice 1 covers job detail and the `F40` manager recovery drawer only; other screens follow in later authorized slices.
+- **Builds on:** [ARC-001](#arc-001-jobcard-concurrency-and-command-idempotency), the Weekly Report V1 Slice 2 remediation rule F-2, [UI-007](#ui-007-screen-principles-screen-types-and-decision-form-surface) and [DESIGN.md Decision forms](DESIGN.md#decision-forms).
+
+### Context
+
+Two-session reproduction (2026-12-10) showed that a change in another session
+locks an open `F40` drawer and that its reload closes the drawer and drops the
+manager's selections (`G-d`); that a deferred update stays pending after the
+record editor is cancelled (`G-a`); and that a failed background read claims a
+kept draft that does not exist (`G-b`). Proposal, evidence and the Slice 1
+contract: [clean-state auto-refresh proposal](docs/backlog/2026-12-09-ui-clean-state-auto-refresh-proposal.md),
+[evidence](docs/evidence/ui-010-auto-refresh/README.md).
+
+### Decision
+
+- With no open edit session and nothing in flight, a realtime or conflict
+  signal reloads the canonical record automatically and the screen says
+  *"Güncel bilgiler yüklendi."* as a non-focus-stealing status. The browser
+  window is never reloaded.
+- An open edit session (record editor, form drawer or dialog with input) is
+  protected from the moment it opens, whether or not anything changed yet (R-6).
+  The draft is kept, the change is explained and the user reloads explicitly;
+  the reload keeps the form open and the draft, and re-validates it.
+- R-1: after `VERSION_CONFLICT` the record and the draft are reconciled; the
+  mutation is never resent automatically; the user confirms again.
+- R-2: the opening snapshot, the canonical record and the draft stay distinct.
+  Unchanged fields follow the record, changed fields are kept, and a same-field
+  change on both sides is shown, never resolved silently.
+- R-3: an open edit never holds back authorization loss, terminal status, offer
+  validity or the JOB-015 risk evaluation.
+- R-4: an ambiguous outcome is not a conflict; its original `clientActionId`,
+  `expectedVersion` and payload are kept and never rebound by a refresh.
+- R-5: opening during a read, fast close/reopen, repeated invalidations, late
+  older responses and navigation to another record are covered by the existing
+  session-lifetime, mutation-epoch and mutation-owner guards.
+- R-7: if the selected decision is no longer possible, no other decision is
+  selected automatically.
+- A failed background read is reported as a failed update with a retry, never
+  as a kept draft.
+- RESCUE canonical refresh, mutation epoch, session lifetime, risk boundary and
+  committed-receipt contracts are unchanged. No server, API or schema change;
+  ENG scope is not widened. P-02 product work does not start before P-01 is
+  complete. Production HOLD applies until separately released.
+
 ## DOM-001: Delivery purpose without financial tracking
 
 - **Date:** 2026-07-10
@@ -4620,6 +4668,9 @@ The product formerly called Servora-Med is named **OPNEX**.
   [`closeout.md`](docs/backlog/2026-12-03-demo-retire/closeout.md). Production HOLD.
   Open release prerequisite: replace the root-installed `deployment-db-guard.mjs`
   with the slice B guard and re-seal the host profile (`dbGuardModuleSha256`).
+- Status (2026-12-10): the guard was replaced and the profile re-sealed on
+  2026-12-09 (#651, #654). Migration 080 shipped to production in R1 (`a273411`,
+  [R1 release record](docs/backlog/2026-12-09-opnex-roadmap/r1-release-record.md)).
 - Supersedes, once each slice lands: the D0–D4 managed demo dataset lifecycle
   (R1 #196, R2A/B #197/#198, D1 #211, D2 #220, D4 #226), the development demo
   CLI (#467) and, in slice B, the `DEMO` data scope of JOB-018.
@@ -4736,3 +4787,46 @@ Behavioural consequences, accepted with this addendum:
   data-class boundary, and the `ALL`/`BUSINESS`/`DEMO` selection in JOB-018.
 - `HEALTH_SCHEMA_VERSION` moves to `080_demo_data_retirement`. The migration is
   forward-only: a release older than slice B cannot run after it.
+
+## PEOPLE-001 — User profile photos (narrow upload exception)
+
+- **Date:** 2026-12-08
+- **Status:** Accepted by the product owner. Released to production in R1 on
+  2026-12-10 (`a273411`, migration 081) after the owner lifted the production HOLD
+  ([R1 release record](docs/backlog/2026-12-09-opnex-roadmap/r1-release-record.md)).
+- **Scope:** One profile photo per user; storage, image security,
+  visibility, audit and offboarding. Contract:
+  [docs/features/staff-avatar.md](docs/features/staff-avatar.md).
+
+### Context
+
+`PRODUCT_REQUIREMENTS.md` and `SERVORA_MED_ARCHITECTURE_PLAN.md` §16 keep
+attachment and file upload out of the pilot core, and `DESIGN.md` gates avatar
+images on storage and image-security requirements. The owner asked for staff
+photos on 2026-12-08 and accepted the recommended answers to D1–D6.
+
+### Decision
+
+- **D1** A narrow exception allows one profile photo per user (any role).
+  General attachment upload stays out of scope.
+- **D2** Photos are stored in PostgreSQL (`user_avatars`, `BYTEA`, ≤ 200 KB,
+  256 × 256 WebP or JPEG), inside the existing backup/restore chain. No native
+  image library; the server validates headers in TypeScript and rejects
+  EXIF/XMP and other metadata chunks.
+- **D3** Any authenticated user of the same organization may read a photo.
+- **D4** Only the user uploads their own photo; the user or an ADMIN may
+  remove it. Backend enforced.
+- **D5** Offboarding deletes the photo; permanent user deletion removes it.
+- **D6** The UI shows a short notice before the first upload; the owner may
+  refine the wording with legal advice.
+- Set and remove write `USER_AVATAR_SET` / `USER_AVATAR_REMOVED` audit events
+  in the same transaction, without image bytes. Commands are idempotent by
+  content hash.
+
+### Consequences
+
+- Migration `081_user_avatars` adds the table and widens the audit event
+  vocabulary; `HEALTH_SCHEMA_VERSION` moves to it when slice B ships.
+- Delivery follows the contract's slices B (backend), C (web and DTOs) and
+  D (offboarding and restore), each with its own PR and Hosted CI.
+  Production stays HOLD until the normal deployment gates.

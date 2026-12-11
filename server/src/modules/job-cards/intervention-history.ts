@@ -42,6 +42,7 @@ export const INTERVENTION_HISTORY_OUTCOME_CODES = [
   'REQUEST_REJECTED',
   'REQUEST_SUPERSEDED',
   'REQUEST_ACKNOWLEDGED',
+  'REQUEST_MEETING_HELD',
 ] as const;
 export type InterventionHistoryOutcomeCode = (typeof INTERVENTION_HISTORY_OUTCOME_CODES)[number];
 
@@ -57,6 +58,7 @@ export const INTERVENTION_HISTORY_MANAGER_RESOLUTION_KINDS = [
   'LINKED_JOB_CREATED',
   'REJECTED',
   'ACKNOWLEDGED_ONLY',
+  'MEETING_HELD',
 ] as const;
 export type InterventionHistoryManagerResolutionKind =
   (typeof INTERVENTION_HISTORY_MANAGER_RESOLUTION_KINDS)[number];

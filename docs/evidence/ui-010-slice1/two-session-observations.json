@@ -1,0 +1,86 @@
+{
+  "browser": "140.0.7339.186",
+  "locale": "tr-TR",
+  "timezone": "Europe/Istanbul",
+  "runs": [
+    {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "scenarios": {
+        "gd": {
+          "geometry": {
+            "g-d-stale-locked": {
+              "left": 17,
+              "right": 373,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            },
+            "g-d-adopted": {
+              "left": 17,
+              "right": 373,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            }
+          },
+          "change": {
+            "status": 200,
+            "before": 1,
+            "after": 2
+          },
+          "reloadAction": {
+            "completelyInViewport": true,
+            "pointerHitsAction": true,
+            "focused": true,
+            "height": 44
+          },
+          "explicitWrites": 1
+        },
+        "ga": {
+          "geometry": {
+            "g-a-deferred": {
+              "left": 16,
+              "right": 374,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            },
+            "g-a-refreshed": {
+              "left": 16,
+              "right": 374,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            }
+          },
+          "change": {
+            "status": 200,
+            "before": 1,
+            "after": 2
+          }
+        },
+        "gb": {
+          "geometry": {
+            "g-b-failed": {
+              "left": 16,
+              "right": 374,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            }
+          },
+          "change": {
+            "status": 200,
+            "before": 1,
+            "after": 2
+          },
+          "failedReads": 1,
+          "retryAction": {
+            "completelyInViewport": true,
+            "pointerHitsAction": true,
+            "focused": true,
+            "height": 48
+          }
+        }
+      }
+    }
+  ]
+}

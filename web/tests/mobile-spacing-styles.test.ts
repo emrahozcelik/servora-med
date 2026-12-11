@@ -129,4 +129,36 @@ describe('mobile spacing styles (owner audit 2026-11-25)', () => {
     expect(tiny).toBeDefined();
     expect(tiny).toMatch(/\.report-filters-wide--customer\s*\{[^}]*grid-template-columns:\s*1fr/s);
   });
+
+  it('stacks global mobile .form-actions in DOM order with zero column-reverse and preserves compact targets and scroll clearance', () => {
+    const mobile = blockContaining('@media (max-width: 720px)', '.form-actions { align-items: stretch; flex-direction: column; }');
+    expect(mobile).toMatch(/\.form-actions\s*\{\s*align-items:\s*stretch;\s*flex-direction:\s*column;\s*\}/s);
+    expect(mobile).toMatch(/\.form-actions button\s*\{\s*width:\s*100%;\s*\}/s);
+    expect(css).not.toMatch(/column-reverse/);
+    expect(mobile).not.toMatch(/\.calendar-form\s+\.form-actions/);
+    expect(mobile).not.toMatch(/\.product-form\s+\.form-actions/);
+
+    const compactTargets = ruleBody('.product-form .form-actions .compact-button,\n.people-form .form-actions .compact-button');
+    expect(compactTargets).toMatch(/min-height:\s*var\(--control-height\)/);
+
+    const topClearance = ruleBody('.authenticated-shell .product-form :is(input, select, textarea, button, a),\n.authenticated-shell .product-form .form-actions,\n.authenticated-shell .people-form :is(input, select, textarea, button, a),\n.authenticated-shell .people-form .form-actions');
+    expect(topClearance).toMatch(/scroll-margin-top:/);
+
+    const scrollClearance = ruleBody('.authenticated-shell--mobile .product-form :is(input, select, textarea, button, a),\n.authenticated-shell--mobile .product-form .form-actions,\n.authenticated-shell--mobile .people-form :is(input, select, textarea, button, a),\n.authenticated-shell--mobile .people-form .form-actions');
+    expect(scrollClearance).toMatch(/scroll-margin-bottom:/);
+  });
+
+  it('preserves functional rem thresholds (40rem / 30rem) and F32 special horizontal mobile weekly-editor-actions', () => {
+    const deliveryCss = readFileSync(`${process.cwd()}/src/jobs/sale-delivery-attempt.css`, 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    const jobCreateCss = readFileSync(`${process.cwd()}/src/jobs/job-create.css`, 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(deliveryCss).toMatch(/@media\s*\(max-width:\s*30rem\)\s*\{[^}]*\.sale-delivery-attempt-form \.form-actions\s*\{\s*flex-direction:\s*column;\s*\}/s);
+    expect(deliveryCss).toMatch(/\.sale-delivery-attempt-form \.form-actions\s*\{[^}]*margin-top:\s*0;\s*flex-wrap:\s*wrap;/s);
+    expect(deliveryCss).not.toMatch(/column-reverse/);
+    expect(jobCreateCss).toMatch(/@media\s*\(max-width:\s*40rem\)[\s\S]*\.job-create-form \.form-actions\s*\{\s*flex-direction:\s*column;\s*\}/s);
+    expect(css).toMatch(/@media\s*\(max-width:\s*40rem\)[\s\S]*\.product-form \.form-actions,\s*\.people-form \.form-actions\s*\{\s*flex-direction:\s*column;\s*\}/s);
+    expect(css).toMatch(/@media\s*\(max-width:\s*40rem\)[\s\S]*\.offboarding-form \.form-actions,\s*\.offboarding-result-actions\s*\{\s*flex-direction:\s*column;\s*\}/s);
+    expect(css).toMatch(/\.weekly-editor-actions\.form-actions\s*\{[^}]*flex-direction:\s*row;\s*flex-wrap:\s*wrap;/s);
+  });
 });
