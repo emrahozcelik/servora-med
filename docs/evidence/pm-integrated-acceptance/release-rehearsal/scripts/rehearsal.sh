@@ -50,7 +50,7 @@ install -d -o root -g root -m 0755 /opt /opt/servora-med "$RELEASES"
 
 # --- 1. package checksums -----------------------------------------------------
 ( cd /artifacts && sha256sum -c "servora-med-$R1_SHA.tar.gz.sha256" "servora-med-$CANDIDATE_SHA.tar.gz.sha256" ) | tee -a "$OUT/rehearsal.log"
-result PKG_CHECKSUM PASS "R1 and candidate sidecars verify (sha256sum -c)"
+result PKG_CHECKSUM PASS "R1 and candidate sidecars verify (sha256sum -c); artifact names carry the exact source SHAs"
 
 # --- 2. PostgreSQL 17 cluster (legacy single-role, like production) -----------
 DBPW="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
@@ -100,11 +100,16 @@ install_release() {
   release_content_manifest "$staging" > "$staging/.servora-release-content.sha256"
   chown root:root "$staging"/.servora-release-*.sha256; chmod 600 "$staging"/.servora-release-*.sha256
   chmod 0755 "$staging"
+  # The web build embeds its source SHA (production-dist smoke); bind it.
+  grep -rqF "$sha" "$staging/web/dist" || { echo "web/dist does not carry $sha"; return 1; }
   mv "$staging" "$RELEASES/$sha"
   test ! -e "$RELEASES/$sha/server/dist/db/platform-db-access.version" || { echo "unexpected platform marker"; return 1; }
 }
 
 ENV_FILE=/etc/servora-med/servora-med.env
+# Production runs WEB_PUSH_ENABLED=true; the rehearsal uses a throwaway VAPID
+# pair generated here (no subscriptions exist in the synthetic data).
+read -r VAPID_PUBLIC VAPID_PRIVATE < <(node -e 'const c=require("crypto").createECDH("prime256v1");c.generateKeys();console.log(c.getPublicKey("base64url"),c.getPrivateKey("base64url"))')
 write_env() { # sha schema pmFlag
   install -d -o root -g servora-med -m 0750 /etc/servora-med
   cat > "$ENV_FILE" <<EOF
@@ -130,7 +135,10 @@ GOOGLE_GEOCODING_API_KEY=rehearsal-unused-key
 DEMO_DATA_CREATION_ENABLED=false
 BACKUP_ENABLED=false
 BACKUP_WORKER_ENABLED=false
-WEB_PUSH_ENABLED=false
+WEB_PUSH_ENABLED=true
+WEB_PUSH_VAPID_SUBJECT=mailto:rehearsal@opnex-rehearsal.invalid
+WEB_PUSH_VAPID_PUBLIC_KEY=$VAPID_PUBLIC
+WEB_PUSH_VAPID_PRIVATE_KEY=$VAPID_PRIVATE
 PAST_MEETING_RECOVERY_ENABLED=$3
 EOF
   chown root:servora-med "$ENV_FILE"; chmod 0640 "$ENV_FILE"
