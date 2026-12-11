@@ -118,6 +118,17 @@ bekleme) teklif.
 Klasör: `release-rehearsal/`. Betikler `scripts/` altında; sentetik veri;
 production verisi, parolası veya bağlantısı yok.
 
+Betik notları:
+
+- `scripts/rehearsal.sh` artık herhangi bir zorunlu kapı FAIL olduğunda,
+  temizliği yaptıktan sonra sıfırdan farklı kodla çıkar.
+- Tanılama anahtarlarını reddeder (çıkış 2).
+- `logs/` bu düzeltmeden önceki revizyonla üretildi.
+- `scripts/br7-diag.sh` ve `diagnostic/` yalnız tanılamadır, kabul kanıtı
+  değildir.
+
+Önceki koşu bilgileri:
+
 - **Ortam:** Debian bookworm konteyneri, Node 22.24.0, PostgreSQL 17.12,
   linux/arm64.
 - **Neden arm64:** amd64 emülasyonunda Node migration sırasında segfault verdi.

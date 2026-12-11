@@ -20,11 +20,26 @@ PGBIN=/usr/lib/postgresql/17/bin
 RELEASES=/opt/servora-med/releases
 
 log() { printf '%s %s\n' "$(date -u +%H:%M:%SZ)" "$*" | tee -a "$OUT/rehearsal.log"; }
+FAILED=0
 result() { # id status detail
+  [[ "$2" == PASS ]] || FAILED=1
   printf '{"id":"%s","status":"%s","detail":%s}\n' "$1" "$2" "$(node -e 'console.log(JSON.stringify(process.argv[1]))' "$3")" >> "$RESULTS"
   log "RESULT $1 $2 — $3"
 }
-trap 'result ABORT FAIL "line $LINENO: $BASH_COMMAND"; cp /var/lib/postgresql/server.log "$OUT/postgres.log" 2>/dev/null || true' ERR
+trap 'result ABORT FAIL "line $LINENO: $BASH_COMMAND"' ERR
+# Cleanup always runs; any FAIL/ABORT makes the exit code non-zero.
+cleanup() {
+  local code=$?
+  trap - ERR
+  cp /var/lib/postgresql/server.log "$OUT/postgres.log" 2>/dev/null || true
+  [[ -n "${SERVER_PID:-}" ]] && kill "$SERVER_PID" 2>/dev/null || true
+  [[ -f /var/lib/postgresql/data/postmaster.pid ]] && runuser -u postgres -- "$PGBIN/pg_ctl" -D /var/lib/postgresql/data -m fast stop >/dev/null 2>&1 || true
+  if [[ "$code" -eq 0 && "$FAILED" -ne 0 ]]; then code=1; fi
+  log "exit=$code failed=$FAILED"
+  exit "$code"
+}
+trap cleanup EXIT
+if env | grep -q '^BR7_DIAG'; then echo "diagnostic switches are not accepted here" >&2; exit 2; fi
 
 # --- host bootstrap -----------------------------------------------------------
 log "host: $(uname -m) node $(node --version) $($PGBIN/postgres --version)"
@@ -79,12 +94,6 @@ install_release() {
   local sha="$1" tarball="/artifacts/servora-med-$1.tar.gz" staging
   staging="$(mktemp -d "$RELEASES/.staging-$sha.XXXXXX")"
   tar --extract --gzip --file "$tarball" --directory "$staging" --no-same-owner --no-same-permissions --no-overwrite-dir
-  if [[ "${BR7_DIAG_STRIP_GITKEEP:-0}" == 1 ]]; then
-    # DIAGNOSTIC ONLY (not exact-package acceptance): drop the placeholder that
-    # the BR7 catalog binding rejects, to see whether the rest of BR7 passes.
-    rm -f "$staging/server/dist/db/migrations/.gitkeep"
-    sed -i 's/function mapRestoreError(error) {/function mapRestoreError(error) { console.error("DIAG_CAUSE", error \&\& error.code, error \&\& error.message);/' "$staging/server/dist/modules/backup/restore/service.js"
-  fi
   cut -d' ' -f1 "$tarball.sha256" > "$staging/.servora-release-artifact.sha256"
   chown -R root:servora-med "$staging"; chmod -R o-rwx "$staging"; chmod -R g-w "$staging"; chmod -R g+rX "$staging"
   find "$staging/ops/scripts" -type f -exec chmod g+rx {} +
@@ -253,6 +262,4 @@ else
   result BR7_081_ON_CANDIDATE_REJECTED FAIL "refused for an unexpected reason; see br7-081-on-candidate.log"
 fi
 
-trap - ERR
-runuser -u postgres -- "$PGBIN/pg_ctl" -D /var/lib/postgresql/data -m fast stop >/dev/null
 log "done"
