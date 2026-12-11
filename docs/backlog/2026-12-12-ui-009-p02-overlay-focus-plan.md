@@ -9,6 +9,8 @@ Governing contracts: [AGENTS.md](../../AGENTS.md), [PRODUCT.md](../../PRODUCT.md
 
 ## 1. Delivery sequence
 
+Program context, completed packets and the remaining catalog families are summarized in the [UI/UX standardization roadmap](2026-12-12-ui-009-standardization-roadmap.md). This document owns the proposed detailed P-02 handoff, not the whole-program acceptance.
+
 | Order | Slice | Scope and exit gate |
 | --- | --- | --- |
 | 1 | P-02.1 — Shared overlay-focus | Reproduce and independently adjudicate the six open cases. Correct the shared focus behavior at its owning source; verify affected dialog consumers and command safety. |
