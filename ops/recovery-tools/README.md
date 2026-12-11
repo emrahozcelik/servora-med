@@ -382,13 +382,19 @@ before anything is written.
 
 - The plan, with the old and new bytes, is archived under
   `transitions/pm-recovery-flag/pending/` before the first write.
-- Writes run in order: env, profile, then the three fence records.
+- Writes run in order: profile, env, then the three fence records. From the
+  first write until the last record, a normal deploy stops closed at the fence
+  (`PROFILE_DRIFT`) and an R4 attempt at the env baseline, so nothing else can
+  move these files in between.
 - If a run stops part way, rerun the same `--apply` command with the same
-  hashes. It finishes only that plan.
-- Every live file must still be either its archived bytes or its planned
+  hashes. It finishes only that plan. Before writing, it re-verifies the
+  machine id and all nine live contracts against the archived profile, and
+  every live file must still be either its archived bytes or its planned
   bytes (`LIVE_STATE_UNEXPECTED` otherwise).
-- Between the profile write and the last record write, a normal deploy stops
-  closed at the fence.
+- If it stopped before the first write, the host is unchanged and a deploy
+  may since have moved `SERVORA_RELEASE_SHA`. The same command then moves
+  the stale plan to `abandoned/` and plans again from the live host under the
+  same hashes.
 - On completion the archive and its receipt move to
   `transitions/pm-recovery-flag/completed/<UTC>-<direction>/`.
 

@@ -174,7 +174,11 @@ export function planActivation({direction, env, profile, records, environmentBas
   };
 }
 
-const TARGETS = ['env', 'profile', ...RESEALED_RECORDS];
+// Write order. The profile goes first: from the first durable change a normal
+// deploy stops closed at the fence (PROFILE_DRIFT) and an R4 attempt stops at
+// the env baseline, so nothing else can move these files until the plan is
+// finished.
+const TARGETS = ['profile', 'env', ...RESEALED_RECORDS];
 const statEqual = (a, b) => a.dev === b.dev && a.ino === b.ino && a.size === b.size
   && a.mtimeNs === b.mtimeNs && a.mode === b.mode && a.nlink === b.nlink && a.uid === b.uid && a.gid === b.gid;
 
@@ -400,11 +404,28 @@ export function runActivation({mode, direction, expectedProfile, expectedNextPro
   }
 
   cleanTemps(paths, fs);
-  let archive, resumed = pendingExists;
+  let archive, resumed = pendingExists, replanned = false;
   if (pendingExists) {
     archive = readPlanArchive(paths, {uid, fs});
     if (archive.plan.direction !== direction) fail('PENDING_DIRECTION_MISMATCH');
-  } else {
+    if (archive.plan.profileSha256 !== expectedProfile) fail('OLD_PROFILE_MISMATCH');
+    if (archive.plan.nextProfileSha256 !== expectedNextProfile) fail('NEXT_PROFILE_MISMATCH');
+    const current = readLive(paths, {uid, fs}).live;
+    if (current.profile.equals(archive.old.profile)) {
+      // Stopped before the first write: the host is unchanged, so the plan may
+      // be stale (a deploy may have moved SERVORA_RELEASE_SHA since). Retire it
+      // and plan again from the live host under the same CAS.
+      const abandoned = path.join(paths.transitionsDir, 'abandoned');
+      try { fs.mkdirSync(abandoned, {mode: 0o700}); } catch (error) { if (error?.code !== 'EEXIST') throw error; }
+      fs.renameSync(pendingDir(paths), path.join(abandoned, new Date().toISOString().replace(/[:.]/g, '') + '-' + direction));
+      pendingExists = false; resumed = false; replanned = true; archive = undefined;
+    } else {
+      // Resume only on the same host: machine id and the nine live contracts
+      // must still equal the archived profile before anything else is written.
+      assertHostConsistent(paths, archive.old.profile, {uid, fs});
+    }
+  }
+  if (!archive) {
     const {live, envGid} = readLive(paths, {uid, fs});
     assertHostConsistent(paths, live.profile, {uid, fs});
     if (!fenceProbes(deps.createFence, new Map()).ok) fail('CURRENT_FENCE_NOT_RELEASED');
@@ -431,9 +452,9 @@ export function runActivation({mode, direction, expectedProfile, expectedNextPro
     // manifest/closed are never written; they must still be what the plan sealed against.
     if (sha(live[name]) !== archive.plan.fixed?.[name]) fail('LIVE_STATE_UNEXPECTED');
   }
-  // Order: env, profile, then the fence records. Until the last record is
-  // written a normal deploy stops at the fence (PROFILE_DRIFT); rerunning
-  // --apply with the same hashes finishes the plan.
+  // Order: profile, env, then the fence records (TARGETS). Until the last
+  // record is written a normal deploy stops at the fence (PROFILE_DRIFT);
+  // rerunning --apply with the same hashes finishes the plan.
   for (const name of TARGETS) {
     if (live[name].equals(archive.next[name])) continue;
     deps.hooks?.beforeWrite?.(name);
@@ -450,7 +471,7 @@ export function runActivation({mode, direction, expectedProfile, expectedNextPro
   const fence = fenceProbes(deps.createFence, new Map());
   if (!fence.ok) fail('POST_ACTIVATION_FENCE_UNEXPECTED');
 
-  const receipt = {formatVersion: 1, kind: 'PM_RECOVERY_ACTIVATION', direction, resumed,
+  const receipt = {formatVersion: 1, kind: 'PM_RECOVERY_ACTIVATION', direction, resumed, replanned,
     completedAtUTC: new Date().toISOString(), flag: flagState(after.live.env.toString('utf8')),
     profileSha256: archive.plan.profileSha256, newProfileSha256: archive.plan.nextProfileSha256,
     envBaselineSha256: archive.plan.envBaselineSha256, newEnvBaselineSha256: archive.plan.nextEnvBaselineSha256,

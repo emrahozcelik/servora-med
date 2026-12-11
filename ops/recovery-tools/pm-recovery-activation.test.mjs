@@ -188,7 +188,7 @@ test('apply binds both full profile hashes before any write', t => {
   assert.equal(fs.existsSync(path.join(h.paths.transitionsDir, 'pending')), false);
 });
 
-for (const stop of ['env', 'profile', 'verification.json', 'release-authorization.json', 'released.json']) {
+for (const stop of ['env', 'verification.json', 'release-authorization.json', 'released.json']) {
   test(`an interruption before the ${stop} write resumes only the same plan`, t => {
     const h = host(t);
     const original = h.files();
@@ -196,10 +196,9 @@ for (const stop of ['env', 'profile', 'verification.json', 'release-authorizatio
     const hooks = {beforeWrite: name => { if (name === stop) throw new Error('synthetic crash'); }};
     assert.throws(() => runActivation({paths: h.paths, deps: {...h.deps, hooks}, ...applyArgs(check)}), /synthetic crash/);
     assert.equal(fs.existsSync(path.join(h.paths.transitionsDir, 'pending', 'plan.json')), true);
-    if (stop === 'release-authorization.json' || stop === 'released.json' || stop === 'verification.json') {
-      // Profile already re-sealed, fence not yet: a normal deploy stops closed.
-      assert.throws(() => h.createFence(new Map())('deploy'), /BOOTSTRAP_FENCE_(PROFILE_DRIFT|RELEASE_INVALID)/);
-    }
+    // The profile is written first, so from the first durable change a normal
+    // deploy stops closed at the fence until the plan is finished.
+    assert.throws(() => h.createFence(new Map())('deploy'), /BOOTSTRAP_FENCE_(PROFILE_DRIFT|RELEASE_INVALID)/);
     rejectsCode(() => h.run({mode: 'check', direction: 'enable'}), 'PENDING_ACTIVATION_EXISTS');
     rejectsCode(() => h.run({...applyArgs(check), direction: 'disable'}), 'PENDING_DIRECTION_MISMATCH');
     rejectsCode(() => h.run({...applyArgs(check), expectedProfile: 'f'.repeat(64)}), 'OLD_PROFILE_MISMATCH');
@@ -213,10 +212,39 @@ for (const stop of ['env', 'profile', 'verification.json', 'release-authorizatio
   });
 }
 
-test('a resume refuses live bytes that are neither archived nor planned', t => {
+test('a plan stopped before its first write is retired and planned again from the live host', t => {
   const h = host(t);
   const check = h.run({mode: 'check', direction: 'enable'});
   const hooks = {beforeWrite: name => { if (name === 'profile') throw new Error('synthetic crash'); }};
+  assert.throws(() => runActivation({paths: h.paths, deps: {...h.deps, hooks}, ...applyArgs(check)}), /synthetic crash/);
+  // Nothing was written: the fence still allows a deploy, which moves the release line.
+  assert.equal(h.createFence(new Map())('deploy').state, 'RELEASED');
+  fs.writeFileSync(h.paths.envFile, ENV.replace('c'.repeat(40), 'd'.repeat(40)));
+  rejectsCode(() => h.run({...applyArgs(check), expectedProfile: 'f'.repeat(64)}), 'OLD_PROFILE_MISMATCH');
+  const applied = h.run(applyArgs(check));
+  assert.equal(applied.replanned, true);
+  assert.equal(applied.resumed, false);
+  assert.equal(h.files().env.toString(), ENV.replace('c'.repeat(40), 'd'.repeat(40)) + FLAG_LINE + '\n');
+  assert.equal(h.createFence(new Map())('deploy').state, 'RELEASED');
+  assert.equal(fs.readdirSync(path.join(h.paths.transitionsDir, 'abandoned')).length, 1);
+});
+
+test('a resume re-verifies the host contracts before writing anything', t => {
+  const h = host(t);
+  const check = h.run({mode: 'check', direction: 'enable'});
+  const hooks = {beforeWrite: name => { if (name === 'env') throw new Error('synthetic crash'); }};
+  assert.throws(() => runActivation({paths: h.paths, deps: {...h.deps, hooks}, ...applyArgs(check)}), /synthetic crash/);
+  const stopped = h.files();
+  fs.appendFileSync(h.paths.contractSpecs[8].path, 'drift\n');
+  rejectsCode(() => h.run(applyArgs(check)), 'HOST_CONTRACT_MISMATCH');
+  assert.deepEqual(h.files(), stopped);
+  assert.throws(() => h.createFence(new Map())('deploy'), /BOOTSTRAP_FENCE_PROFILE_DRIFT/);
+});
+
+test('a resume refuses live bytes that are neither archived nor planned', t => {
+  const h = host(t);
+  const check = h.run({mode: 'check', direction: 'enable'});
+  const hooks = {beforeWrite: name => { if (name === 'env') throw new Error('synthetic crash'); }};
   assert.throws(() => runActivation({paths: h.paths, deps: {...h.deps, hooks}, ...applyArgs(check)}), /synthetic crash/);
   fs.appendFileSync(h.paths.envFile, 'OTHER=1\n');
   rejectsCode(() => h.run(applyArgs(check)), 'LIVE_STATE_UNEXPECTED');

@@ -23,7 +23,7 @@ fail(){ printf '%s\n' "$1" >&2; exit 1; }
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly MODULE="$SCRIPT_DIR/pm-recovery-activation.mjs"
 # Filled from the reviewed module bytes. A mismatch is a STOP.
-readonly MODULE_SHA256=6d90574ec3efc79e7c4ab08fc693264e448860a0f5b94844a34869aa22b096c7
+readonly MODULE_SHA256=7a0ac26bb7c01127c0f0338cf9737a500f266cf9d448e8453072668ba2faf250
 readonly LIBRARY=/usr/local/libexec/servora-med/host-operation-lock.sh
 
 trusted_file(){
