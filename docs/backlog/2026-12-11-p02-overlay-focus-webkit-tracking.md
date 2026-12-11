@@ -6,6 +6,8 @@
 
 ### First prioritized P-02 implementation slice
 
+[Proposed P-02 delivery sequence and overlay-focus acceptance plan](2026-12-12-ui-009-p02-overlay-focus-plan.md) is submitted for owner review; this link does not authorize implementation.
+
 Correct shared `overlay-focus.ts` focus indication on locked single-control drawers in the first prioritized P-02 implementation slice. The acceptance scope covers visible focus across Chromium and WebKit, forward and reverse Tab containment, focus return, pending locks and retry identity. Keep the four active PM cases and two latent F39 fixture cases independently traceable.
 
 P-02 remains HOLD. On 2026-12-11 the owner accepted the four active PM cases as a limited exception for P-01 closure. All four active PM cases and both latent F39 cases remain **NOT PASS**. [P-01 closure](2026-12-08-ui-009-p01-closeout-review.md#5-open-accessibility-and-owner-decisions).
