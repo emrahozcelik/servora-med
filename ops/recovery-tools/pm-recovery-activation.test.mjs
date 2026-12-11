@@ -229,6 +229,33 @@ test('a plan stopped before its first write is retired and planned again from th
   assert.equal(fs.readdirSync(path.join(h.paths.transitionsDir, 'abandoned')).length, 1);
 });
 
+test('a stop after the last record write finalizes without rewriting a deploy-moved env', t => {
+  const h = host(t);
+  const check = h.run({mode: 'check', direction: 'enable'});
+  const hooks = {beforeFinalize: () => { throw new Error('synthetic crash'); }};
+  assert.throws(() => runActivation({paths: h.paths, deps: {...h.deps, hooks}, ...applyArgs(check)}), /synthetic crash/);
+  // Every target is written, so the fence is released and a deploy may move the release line.
+  assert.equal(h.createFence(new Map())('deploy').state, 'RELEASED');
+  const moved = ENV.replace('c'.repeat(40), 'd'.repeat(40)) + FLAG_LINE + '\n';
+  fs.writeFileSync(h.paths.envFile, moved);
+  rejectsCode(() => h.run({mode: 'check', direction: 'disable'}), 'PENDING_ACTIVATION_EXISTS');
+  const finalized = h.run(applyArgs(check));
+  assert.equal(finalized.resumed, true);
+  assert.equal(finalized.finalizeOnly, true);
+  assert.equal(h.files().env.toString(), moved);
+  assert.equal(fs.existsSync(path.join(h.paths.transitionsDir, 'pending')), false);
+  const rollback = h.run({mode: 'check', direction: 'disable'});
+  h.run(applyArgs(rollback));
+  assert.equal(h.files().env.toString(), ENV.replace('c'.repeat(40), 'd'.repeat(40)));
+  assert.equal(h.createFence(new Map())('deploy').state, 'RELEASED');
+  // A finalize never accepts an env whose baseline or flag differs from the plan.
+  const h2 = host(t);
+  const check2 = h2.run({mode: 'check', direction: 'enable'});
+  assert.throws(() => runActivation({paths: h2.paths, deps: {...h2.deps, hooks}, ...applyArgs(check2)}), /synthetic crash/);
+  fs.appendFileSync(h2.paths.envFile, 'OTHER=1\n');
+  rejectsCode(() => h2.run(applyArgs(check2)), 'LIVE_STATE_UNEXPECTED');
+});
+
 test('a resume re-verifies the host contracts before writing anything', t => {
   const h = host(t);
   const check = h.run({mode: 'check', direction: 'enable'});

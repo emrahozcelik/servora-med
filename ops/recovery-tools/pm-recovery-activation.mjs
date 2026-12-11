@@ -445,7 +445,18 @@ export function runActivation({mode, direction, expectedProfile, expectedNextPro
   const files = targetFiles(paths);
   const {live, envGid} = readLive(paths, {uid, fs});
   if (envGid !== archive.plan.envGid) fail('LIVE_STATE_UNEXPECTED');
+  // Finalize-only: every target was written and the fence is released again,
+  // so a deploy may have moved the release lines of the env since. Its
+  // baseline (which excludes those lines) and flag state must still be the
+  // planned ones; the env is then never rewritten from the archive.
+  const envText = live.env.toString('utf8');
+  let liveEnvBaseline = null;
+  try { liveEnvBaseline = deps.environmentBaseline(envText); } catch {}
+  const written = ['profile', ...RESEALED_RECORDS].every(name => live[name].equals(archive.next[name]));
+  const finalizeOnly = resumed && written && liveEnvBaseline === archive.plan.nextEnvBaselineSha256
+    && flagState(envText) === (direction === 'enable' ? 'ENABLED' : 'ABSENT');
   for (const name of TARGETS) {
+    if (name === 'env' && finalizeOnly) continue;
     if (!live[name].equals(archive.old[name]) && !live[name].equals(archive.next[name])) fail('LIVE_STATE_UNEXPECTED');
   }
   for (const name of FIXED_RECORDS) {
@@ -456,7 +467,7 @@ export function runActivation({mode, direction, expectedProfile, expectedNextPro
   // record is written a normal deploy stops at the fence (PROFILE_DRIFT);
   // rerunning --apply with the same hashes finishes the plan.
   for (const name of TARGETS) {
-    if (live[name].equals(archive.next[name])) continue;
+    if (live[name].equals(archive.next[name]) || (name === 'env' && finalizeOnly)) continue;
     deps.hooks?.beforeWrite?.(name);
     const spec = files[name];
     writeAtomic(spec.file, archive.next[name], {mode: spec.mode, uid,
@@ -464,14 +475,18 @@ export function runActivation({mode, direction, expectedProfile, expectedNextPro
   }
 
   const after = readLive(paths, {uid, fs});
-  for (const name of TARGETS) if (!after.live[name].equals(archive.next[name])) fail('READBACK_INVALID');
+  for (const name of TARGETS) {
+    if (name === 'env' && finalizeOnly) continue;
+    if (!after.live[name].equals(archive.next[name])) fail('READBACK_INVALID');
+  }
   const profile = parseProfile(after.live.profile);
   if (deps.environmentBaseline(after.live.env.toString('utf8')) !== profile.envBaselineSha256) fail('READBACK_INVALID');
   assertHostConsistent(paths, after.live.profile, {uid, fs});
   const fence = fenceProbes(deps.createFence, new Map());
   if (!fence.ok) fail('POST_ACTIVATION_FENCE_UNEXPECTED');
+  deps.hooks?.beforeFinalize?.();
 
-  const receipt = {formatVersion: 1, kind: 'PM_RECOVERY_ACTIVATION', direction, resumed, replanned,
+  const receipt = {formatVersion: 1, kind: 'PM_RECOVERY_ACTIVATION', direction, resumed, replanned, finalizeOnly,
     completedAtUTC: new Date().toISOString(), flag: flagState(after.live.env.toString('utf8')),
     profileSha256: archive.plan.profileSha256, newProfileSha256: archive.plan.nextProfileSha256,
     envBaselineSha256: archive.plan.envBaselineSha256, newEnvBaselineSha256: archive.plan.nextEnvBaselineSha256,

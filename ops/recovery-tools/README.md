@@ -395,6 +395,10 @@ before anything is written.
   may since have moved `SERVORA_RELEASE_SHA`. The same command then moves
   the stale plan to `abandoned/` and plans again from the live host under the
   same hashes.
+- If it stopped after the last record write (the fence is released again)
+  and a deploy has since moved the release lines of the env, the same command
+  only finalizes. The env must still have the planned baseline and flag
+  state, and it is never rewritten from the archive.
 - On completion the archive and its receipt move to
   `transitions/pm-recovery-flag/completed/<UTC>-<direction>/`.
 
