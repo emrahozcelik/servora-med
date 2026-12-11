@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
 
+import { AppShell } from '../src/AppShell';
 import { WeeklyReportDetail } from '../src/jobs/WeeklyReportDetail';
 import type { CurrentUser } from '../src/services/api';
 import { ServoraAntProvider } from '../src/ui/antd';
@@ -8,7 +10,7 @@ import { ServoraAntProvider } from '../src/ui/antd';
 /**
  * Visual/layout fixture for the Weekly Report detail screen.
  *
- * It renders the REAL `WeeklyReportDetail` against a stubbed transport so the
+ * It renders `WeeklyReportDetail` inside the real AppShell against stubbed transport so the
  * browser measures the production information architecture — heading →
  * lifecycle steps → responsibility → main column + work rail → submission
  * history — instead of a hand-written copy of it. A copy could drift from the
@@ -256,6 +258,7 @@ function installTransport(state: StateName) {
   // the layout smoke measures the real timeline slot, not its error state.
   const activity = JSON.stringify({ items: [], total: 0, limit: 50, offset: 0 });
   const routes: [string, string][] = [
+    ['/api/notifications/unread-count', JSON.stringify({ unreadCount: 0 })],
     [`/api/job-cards/${JOB_ID}/weekly-report/submissions`, submissions],
     [`/api/job-cards/${JOB_ID}/weekly-report`, report],
     [`/api/job-cards/${JOB_ID}/activity`, activity],
@@ -299,10 +302,15 @@ installTransport(state);
 
 const rootNode = document.getElementById('weekly-detail-root');
 if (rootNode) {
+  const user = userFor(role);
   createRoot(rootNode).render(
     <ServoraAntProvider>
-      <WeeklyReportDetail jobCardId={JOB_ID} user={userFor(role)} />
-      <ReadySignal />
+      <MemoryRouter initialEntries={[`/jobs/${JOB_ID}`]}>
+        <AppShell user={user} pendingSignOut={false} onSignOut={() => {}}>
+          <WeeklyReportDetail jobCardId={JOB_ID} user={user} />
+          <ReadySignal />
+        </AppShell>
+      </MemoryRouter>
     </ServoraAntProvider>,
   );
 }
