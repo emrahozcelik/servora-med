@@ -83,7 +83,7 @@ d639867a64836d49f85974af483ebd4b57f648c8c8cb32f45f2a9b53256c1897  candidate/b-fl
 433ac46b8195ee8d6110837e2858e5525cb5c05e61e60b678f78c1aa2bb72508  candidate/b-flag-on-phone-320-selected.png
 d26f86da456bf945952b07512d896a982f64ae9ff59698164a730fe899f0ff7f  candidate/b-flag-on-phone-390-options.png
 99645ddfb8b1460ea8ba2daeafd3531ae4f8d5e6bc240f0607d68f4618c79115  candidate/b-flag-on-phone-390-pending.png
-51355955f3ea622be876681d780a3425f59ee101f6a19b78179f276bd26b8141  candidate/b-flag-on-phone-390-receipt.png
+a9fbb70277a16bb9d2a7f3e7fd7f8b356b680602cac4edc52eff0579e631f1a6  candidate/b-flag-on-phone-390-receipt.png
 536198d87b2b92610a58c2a886c8b0e24fe3402d2b6eaa0bb6633158184dff45  candidate/b-flag-on-phone-390-selected.png
 ed1e8af3a4f89865ab8268c0e3b84a1e7831877d71372bd23cef322fdb0209a7  candidate/b-flag-on-phone-390-wheel.png
 d26f86da456bf945952b07512d896a982f64ae9ff59698164a730fe899f0ff7f  candidate/b-flag-on-reduced-motion-options.png
@@ -140,7 +140,7 @@ a8969bae22168d5658d3791716b34f0ee504b1154fe735078bcde72e89c77e57  candidate/c-fl
 f2fcbebd5e2d41a9d754e7396e1c23f271250bf80457a4c4607cc7e656a40e4f  candidate/c-flag-on-list-text-200.png
 bffee01e8aae66efc0accbec6349349d9c1a1a9edf913778f04833707b865fd2  candidate/d-approval-no-decl-desktop.png
 11325f09f0a7cbf0fdf781260b17c7f3d5f21fb91ca26d3a2eb3f528d1a7a6d1  candidate/d-approval-no-decl-pair-dialog-desktop.png
-0c6bcc0640a0410f1da4717e394674c088c829d0ab1dabec69331aaff4f76e44  candidate/d-approval-no-decl-pair-dialog-phone-390.png
+af52c871fd890e69a8c365c172411ad5100cd0944fa8109e67da94031f7c0cb0  candidate/d-approval-no-decl-pair-dialog-phone-390.png
 1de262c35dc7680942810875c3bad70beba0a034cd3757a7c66bb55bef070c8f  candidate/d-approval-no-decl-phone-390.png
 f509aacf4cf8817e0ee3e0bbecba45adf63971126ab4b27128259f7a5cce2afc  candidate/d-approval-two-times-desktop.png
 afdb75fb4dcc12286f82143fd9a3b0ce734c20dd281239b8721063c9e0cbb6c8  candidate/d-approval-two-times-pair-dialog-desktop.png
@@ -157,5 +157,5 @@ d8c383599c8c4821c1b638d2a4c1f8f0c9f2ffb577c64b59a1211d2e68608b8b  candidate/d-ap
 940c83d35b6c8b7e1d85c5c169dec4dfb800ee13be8332aaab705f510098bb2c  candidate/d-nosale-desktop-submit-dialog.png
 484a19c0ff806ed1ab3d8f6e0b7b94a0170e78af1acf897d0f7a3957ccb63d0f  candidate/d-nosale-phone-390-page.png
 b542123d27f7f9e38e005922972c47563ab7fbd41c7270cf6e40244f2363a108  candidate/d-nosale-phone-390-submit-dialog.png
-8f96feee1d404f66a91ed6c3edf2da57e6514d64aa38e4e438ab10b563d88723  candidate/measurements.json
-92837d430142a2d0b413da00a4c224da2ceb7b703f7025bf70e380cd4043e3e5  comparison.json
+9f8b4d66955a011a3d92c71a5059b7803891b358c2ffe4e30fa762e45a534f6b  candidate/measurements.json
+26eeb7a977d0e05144c2b485675dd2c625cbf91e6288edf3d4f125c20aedfc91  comparison.json

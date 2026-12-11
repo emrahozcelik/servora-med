@@ -1,7 +1,7 @@
 {
   "baselineSource": "7ea637acb1ba802dbd557e08a811004a2b96338c",
-  "candidateSource": "d24612d1007df7eca0ed5e9e6de231435b483ba8",
-  "comparedAt": "2026-12-11T08:10:14.943Z",
+  "candidateSource": "76a9285edffb3109afe78875be6ed68ad450675c",
+  "comparedAt": "2026-12-11T08:20:49.430Z",
   "summary": {
     "totalPairs": 35,
     "byteIdenticalCount": 35,
