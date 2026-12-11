@@ -85,3 +85,11 @@ contains the before/after ZIP and its
 [SHA-256 sidecar](p01-d3-g-before-after-993cf40.zip.sha256). The ZIP has 729
 payload files in its internal SHA-256 manifest. CRC and per-file verification
 passed locally before upload.
+
+## Post-#662 alignment delta
+
+After PM web PR #662 merged onto `main` (`2589403`), the targeted 4-site PM
+delta, authorized S3-B fixture baseline record, cross-engine Chromium/WebKit
+measurements, and separate delta archive are recorded in
+[pm-delta/README.md](pm-delta/README.md) while keeping the `993cf40` archive
+and the two latent WebKit transfer Shift+Tab records unchanged.

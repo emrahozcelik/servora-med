@@ -1,0 +1,67 @@
+{
+  "recordedAt": "2026-12-11",
+  "preservedPriorBaseline": {
+    "baseCommit": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
+    "productCommit": "993cf40f52f685bd1b07db98120452b176cfd9e7",
+    "evidenceCommit": "cdc3d0a99896b6a38eafebecdd7f1d1551be85bd",
+    "releaseTag": "ui-009-p01-d3-g-evidence-993cf40",
+    "assetName": "p01-d3-g-before-after-993cf40.zip",
+    "assetSha256": "bf26fd2c8aab4488a5d1392520f7ef44eed25f70e33c00c617991c0a4d744cd5",
+    "payloadFilesVerified": 729,
+    "auditSha256": "64fe28dfc842da5eb60548fdb59c44073704988da21a0243938368d0a0b08754",
+    "fixturesSha256": "0ce91ecd969c0516f24c27054d97fb3c377248e4d9133a2ff8cf7cc730776b59",
+    "inventory": {
+      "files": 33,
+      "mentions": 72,
+      "uniqueJsxSites": 67
+    },
+    "status": "PRESERVED_UNCHANGED"
+  },
+  "authorizedNewSourceBaseline": {
+    "mainCommit": "2589403b4247380b20ae67544896c34bea9ad461",
+    "alignedMergeCommit": "655e5f41934ece0e97f6e07a1cadbf79a47fbda4",
+    "authorizedByPr": "#662",
+    "auditPath": "web/scripts/ui-009-s3b-audit.mjs",
+    "auditSha256": "64fe28dfc842da5eb60548fdb59c44073704988da21a0243938368d0a0b08754",
+    "fixturesPath": "web/scripts/ui-009-s3b-fixtures.mjs",
+    "fixturesSha256": "84ee42a7651be4263ec808c9a826681e86d5770a8bc69a86ac7f1320454e84c8",
+    "fixturesDeltaSummary": "+11 insertions adding PAST_MEETING_FLAG_OFF default fields to R22 job builders",
+    "inventory": {
+      "files": 34,
+      "mentions": 76,
+      "uniqueJsxSites": 71,
+      "newJsxSites": [
+        {
+          "file": "web/src/jobs/JobDecisionPanel.tsx",
+          "count": 1,
+          "control": "Geçmiş görüşmeyi kaydet (data-past-meeting-record-trigger)"
+        },
+        {
+          "file": "web/src/jobs/PastMeetingRecordDrawer.tsx",
+          "count": 3,
+          "controls": [
+            "Şimdi",
+            "Özgün isteği tekrar dene (unknownOutcome)",
+            "Geçmiş görüşmeyi kaydet (normal submit)"
+          ]
+        }
+      ]
+    }
+  },
+  "latentComponentRecords": [
+    {
+      "caseId": "D3-DENSE-TRANSFER-1440x960-100",
+      "engine": "webkit",
+      "status": "LATENT_F39_COMPONENT_GAP",
+      "pass": false,
+      "note": "Pre-existing WebKit Option+Shift+Tab reverse traversal skips retry in desktop transfer fixture (identical before and after D3-G). Not an active F40 or D3-G regression; preserved without PASS."
+    },
+    {
+      "caseId": "D3-DENSE-TRANSFER-1440x960-200",
+      "engine": "webkit",
+      "status": "LATENT_F39_COMPONENT_GAP",
+      "pass": false,
+      "note": "Pre-existing WebKit Option+Shift+Tab reverse traversal skips retry in enlarged desktop transfer fixture (identical before and after D3-G). Not an active F40 or D3-G regression; preserved without PASS."
+    }
+  ]
+}
