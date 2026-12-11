@@ -146,7 +146,7 @@ Whole-app stages are replaced by per-pattern end-to-end packets in wave-1 order.
 | Packet | Pattern | Order | Plan |
 | --- | --- | --- | --- |
 | P-05 | View selection and control strips | 1 | [Closed, owner accepted](2026-12-06-ui-009-p05-packet.md#closeout--2026-12-06) |
-| P-01 | Action groups and command placement | 2 | [A in progress](2026-12-06-ui-009-p01-packet.md) |
-| P-02 | Form anatomy | 3 | Planned. [P3 drawer focus visibility](2026-12-06-ui-009-p01-packet.md#p-02-follow-up--p3-f40-focus-outline-at-the-scroll-edge) |
+| P-01 | Action groups and command placement | 2 | [CLOSED — measured scope, tracked exceptions](2026-12-08-ui-009-p01-closeout-review.md), owner accepted 2026-12-11 |
+| P-02 | Form anatomy | 3 | HOLD. [Shared overlay-focus correction](2026-12-11-p02-overlay-focus-webkit-tracking.md) is the first prioritized implementation slice. P3 drawer focus-frame tracking stays open. |
 | P-03 | Page header, return and context | 4 | Planned |
 | P-14 | Operational Workflow Stepper | — | Protected; no packet (codified, no new behavior) |

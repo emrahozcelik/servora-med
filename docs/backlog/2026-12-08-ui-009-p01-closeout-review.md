@@ -1,12 +1,12 @@
-# UI-009 / P-01 — Final acceptance review
+# UI-009 / P-01 — Final acceptance and closure
 
 - Date: 2026-12-11
-- Status: **PENDING OWNER REVIEW. #637 MERGE HOLD. P-01 CLOSED DECISION HOLD.**
+- Status: **CLOSED — measured scope, tracked exceptions.** Owner accepted the technical report and the limited four-case exception in §5 on 2026-12-11.
 - Latest aligned main is `cc61f84b7af9950e34e4ce2e5af135055d64164d`. Since the #650/#652 documentation merges, #666 added PM rollback test coverage and #667 changed BR7 server/release tooling. `web/` and `DESIGN.md` remain byte-identical to the #664 F32 merge `fcd40c540533c9b2da811cb8d56675f8631ae957`.
 - Exact F32 product main verification: [CI 48805818188](https://github.com/emrahozcelik/servora-med/actions/runs/48805818188) **10/10**, attempt 1. The downloaded [release-package](https://github.com/emrahozcelik/servora-med/actions/runs/48805818188/artifacts/16536870605) passed independent SHA-256 and gzip verification. Package SHA-256 `0f3d67fcfda74b300cbe5601d9ec95a3210517825b10720a78995b077eb8778a`.
 - Governing contracts: [P-01 packet](2026-12-06-ui-009-p01-packet.md), [DESIGN.md P-01](../../DESIGN.md#p-01--action-groups-and-command-placement), [UI-007](../../DECISIONS.md#ui-007-screen-principles-screen-types-and-decision-form-surface), [UI-003](../ui/visual-review-workflow.md), [Connected Workflows UI gate](../features/connected-workflows-ui-acceptance.md).
 
-**P-02 HOLD. P-14 protected. Production HOLD.**
+**P-02 HOLD. UI-010 next slice HOLD. P-14 protected. Production HOLD.**
 
 ## 1. Shipped P-01 slices and evidence ledger
 
@@ -78,13 +78,13 @@ No role-based action hierarchy or backend authorization rule was altered in any 
 | Finding | Current verdict | Effect on P-01 and follow-up |
 | --- | --- | --- |
 | Two latent F39 WebKit reverse-focus checks | **NOT PASS** for component fixture Shift+Tab at desktop 100% and 200% | F39 has no routed entry in the audited app. F40 owns the equivalent live recovery actions. Keep the component evidence open in P-02. |
-| Four active PM-DRAWER-RETRY WebKit visible-focus checks | **NOT PASS** at 390×844 100%, 390×540 200% and 1440×960 100%/200%. Focus arrival, containment, height and hit-test were measured separately. | The locked retry button is the sole enabled control and its focus indicator fails. The same outcome was captured before and after D3-G. **Explicit, limited P-01 exception proposed for owner review, pending.** |
+| Four active PM-DRAWER-RETRY WebKit visible-focus checks | **NOT PASS** at 390×844 100%, 390×540 200% and 1440×960 100%/200%. Focus arrival, containment, height and hit-test were measured separately. | The locked retry button is the sole enabled control and its focus indicator fails. The same outcome was captured before and after D3-G. **Limited P-01 closure exception accepted by the owner on 2026-12-11. All four remain NOT PASS.** |
 | F40/F36 P3-1 mobile focus frames | **OPEN**. F40 bottom scroll edge clips the outline and F36 drawer edge partly clips the outline. | Retain existing non-blocking P-02 drawer follow-up and prior measured order outcomes. |
 | NAV-200 | **OPEN**. Turkish labels wrap at 390×844 and 200% text. | Shell navigation follow-up outside P-01 action groups. P-14 protection applies. |
 
-The shared `overlay-focus.ts` visible-focus behavior is an early P-02 priority candidate. The [P-02 tracking record](2026-12-11-p02-overlay-focus-webkit-tracking.md) keeps all six case IDs open. P-02 HOLD applies.
+The first prioritized P-02 implementation slice is the shared `overlay-focus.ts` visible-focus correction. The [P-02 tracking record](2026-12-11-p02-overlay-focus-webkit-tracking.md) keeps all six case IDs open. P-02 HOLD applies.
 
-**Owner decision requested:** accept a limited P-01 closeout exception for the four active WebKit locked retry visible-focus cases, with their **NOT PASS** status and P-02 priority retained, or keep P-01 on HOLD for the finding. This decision does not extend to other drawer or form behaviors.
+**Owner decision, 2026-12-11.** The owner accepted the technical report and the four active WebKit locked-retry visible-focus cases as a limited exception for P-01 closure. The four active cases and two latent F39 cases remain **NOT PASS**. The exception covers only the four recorded active cases.
 
 ## 6. Evidence and integration chain
 
@@ -262,10 +262,12 @@ The later PM rollback-test merge #666 and BR7 tooling merge #667 retain the same
 | F44 | StaffOffboardingWorkflow | /users/:id (R25) | High | CAPTURED | CAPTURED | Applies | PASS (measured). P3-2 CLOSED | Final B #642: 49/49 F44B-A, 10/10 retry-identity cases (6 SUCCESS and 4 UNCERTAIN), 13/13 Tab/Shift+Tab and mobile column order. [D3-G](../evidence/ui-009-s3b-audit/p01-d3-g/README.md) closes the measured success-screen `Tamam` minimum-height finding. |
 | F45 | JobWorkflowDialog (dialog router) | /jobs/:id (R22.*) | High | CAPTURED | CAPTURED | Applies | PASS (sampled) | Remediated & verified via PR #624 (`e554814`): shared `ConfirmationAction` & `ReasonDialog` align visual/DOM/Tab order and preserve destructive styling. |
 
-## 9. Final disposition proposed for owner review
+## 9. Final owner disposition
 
-The measured product closeouts support closing P-01 after owner approval of this report and the limited exception for the four active PM retry WebKit visible-focus cases in §5. Those cases remain **NOT PASS** and the shared overlay-focus work remains a P-02 candidate. The two latent F39 cases, F40/F36 focus-frame findings and NAV-200 remain tracked.
+P-01 is **CLOSED — measured scope, tracked exceptions**. The owner accepted the report and the four-case exception in §5. The shared overlay-focus correction is first in the P-02 implementation sequence, under P-02 HOLD. The active PM and latent F39 cases remain **NOT PASS**. F40/F36 focus-frame findings, NAV-200 and the existing measurement limits remain tracked.
 
-The independent read-only comparison verified that all five #645 rows and both CI/package records were transferred. The matrix assigns the 96/96 PNG equality to the PA1–PA4 comparison and records R07 clearance under Option A. **Recommend closing #645 as superseded by this record** after owner review. #645 retains its historical PR and evidence links.
+The independent read-only comparison verified that all five #645 rows and both CI/package records were transferred. The matrix assigns the 96/96 PNG equality to the PA1–PA4 comparison and records R07 clearance under Option A. The owner authorized closing #645 as superseded after verification on resulting main. #645 retains its historical PR and evidence links.
 
-**#637 MERGE HOLD. P-01 final CLOSED decision HOLD. P-02 HOLD. P-14 protected. Production HOLD.**
+This docs-only closure uses `[skip ci]`. Closure CI is **NOT_RUN**.
+
+**P-02 HOLD. UI-010 next slice HOLD. P-14 protected. Production HOLD.**
