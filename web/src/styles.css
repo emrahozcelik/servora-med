@@ -3710,6 +3710,11 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   line-height: 1.5;
   overflow-wrap: normal;
 }
+/* The PM trigger meets the 44 × 44 target at every width; the shared
+   compact-button height in the same row is left unchanged (UI-009 D3-G). */
+.detail-action [data-past-meeting-record-trigger="true"] {
+  min-height: var(--control-height);
+}
 .detail-action .past-meeting-record-hint {
   font-size: 0.875rem;
 }

@@ -3222,6 +3222,18 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           );
           return;
         }
+        if (caught instanceof ApiError && (caught.status === 403 || caught.status === 404)) {
+          // A refused POST does not prove that read access is gone: recheck it
+          // with the canonical GET. A 403/404 there is terminal access loss; a
+          // fresh read applies the current permissions and eligibility; any
+          // other read failure uses the stale path. The POST is never resent.
+          lifecycleAttempt.current = null;
+          setUncertain(false);
+          await refreshAfterPastMeetingRejection(
+            'Bu işlem için yetkiniz artık bulunmuyor. Sayfa güncellendi.',
+          );
+          return;
+        }
         if (isDefinitiveMutationError(caught)) {
           lifecycleAttempt.current = null;
           setUncertain(false);

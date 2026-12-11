@@ -893,4 +893,385 @@ describe('PM staff action: Geçmiş görüşmeyi kaydet', () => {
     expect(drawer?.textContent).toContain('Güncel iş bilgileri alınamadı. Lütfen tekrar deneyin.');
     expect(drawer?.textContent).not.toContain('Sayfa güncellendi.');
   });
+
+  describe('403/404 rejection on record-past-meeting', () => {
+    it('1. closes drawer, enters terminal access-lost state, and clears lifecycle attempt on POST 403 -> GET 403 without realtime', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-01T12:30:00.000Z'));
+
+      const baseFetch = createBaseFetcher(() => makeAcceptedJob({ version: 4 }));
+      const postBodies: Array<Record<string, unknown>> = [];
+      let accessLost = false;
+      let detailGets = 0;
+
+      await renderScreen(async (input, init) => {
+        const url = withoutSaleCapability(String(input));
+        if (recordUrlMatches(url) && init?.method === 'POST') {
+          postBodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+          accessLost = true;
+          return Response.json(
+            { code: 'FORBIDDEN', error: 'Bu işlem için yetkiniz yok.' },
+            { status: 403 },
+          );
+        }
+        if (detailUrlMatches(url) && (init?.method ?? 'GET') === 'GET') {
+          detailGets += 1;
+          if (accessLost) {
+            return Response.json(
+              { code: 'FORBIDDEN', error: 'Bu işe erişim yetkiniz kaldırıldı.' },
+              { status: 403 },
+            );
+          }
+        }
+        return baseFetch(input, init);
+      }, null);
+
+      await act(async () => {
+        host.querySelector<HTMLButtonElement>('[data-past-meeting-record-trigger="true"]')!.click();
+      });
+      await act(async () => {
+        setInputValue(
+          document.querySelector<HTMLInputElement>('#past-meeting-at')!,
+          isoInstantToLocalDateTime('2026-12-01T10:15:00.000Z'),
+        );
+      });
+      await act(async () => {
+        document.querySelector<HTMLButtonElement>('.past-meeting-record-drawer button[type="submit"]')!.click();
+      });
+      await flush();
+
+      expect(postBodies).toHaveLength(1);
+      expect(detailGets).toBe(2);
+      expect(document.querySelector('.past-meeting-record-drawer')).toBeNull();
+      expect(host.querySelector('[data-job-detail="true"]')).toBeNull();
+      expect(host.textContent).toContain('İş yüklenemedi');
+      expect(host.textContent).toContain('Bu işe erişim yetkiniz kaldırıldı.');
+      expect(host.textContent).not.toContain('Tekrar dene');
+      expect(host.textContent).not.toContain('Özgün isteği tekrar dene');
+      expect(host.querySelectorAll('button')).toHaveLength(0);
+    });
+
+    it('2. closes drawer and enters terminal access-lost state on POST 404 -> GET 404', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-01T12:30:00.000Z'));
+
+      const baseFetch = createBaseFetcher(() => makeAcceptedJob({ version: 4 }));
+      const postBodies: Array<Record<string, unknown>> = [];
+      let notFound = false;
+      let detailGets = 0;
+
+      await renderScreen(async (input, init) => {
+        const url = withoutSaleCapability(String(input));
+        if (recordUrlMatches(url) && init?.method === 'POST') {
+          postBodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+          notFound = true;
+          return Response.json(
+            { code: 'JOB_CARD_NOT_FOUND', error: 'İş kaydı bulunamadı.' },
+            { status: 404 },
+          );
+        }
+        if (detailUrlMatches(url) && (init?.method ?? 'GET') === 'GET') {
+          detailGets += 1;
+          if (notFound) {
+            return Response.json(
+              { code: 'JOB_CARD_NOT_FOUND', error: 'İş kaydı bulunamadı.' },
+              { status: 404 },
+            );
+          }
+        }
+        return baseFetch(input, init);
+      }, null);
+
+      await act(async () => {
+        host.querySelector<HTMLButtonElement>('[data-past-meeting-record-trigger="true"]')!.click();
+      });
+      await act(async () => {
+        setInputValue(
+          document.querySelector<HTMLInputElement>('#past-meeting-at')!,
+          isoInstantToLocalDateTime('2026-12-01T10:15:00.000Z'),
+        );
+      });
+      await act(async () => {
+        document.querySelector<HTMLButtonElement>('.past-meeting-record-drawer button[type="submit"]')!.click();
+      });
+      await flush();
+
+      expect(postBodies).toHaveLength(1);
+      expect(detailGets).toBe(2);
+      expect(document.querySelector('.past-meeting-record-drawer')).toBeNull();
+      expect(host.querySelector('[data-job-detail="true"]')).toBeNull();
+      expect(host.textContent).toContain('İş yüklenemedi');
+      expect(host.textContent).toContain('İş kaydı bulunamadı.');
+      expect(host.textContent).not.toContain('Tekrar dene');
+      expect(host.textContent).not.toContain('Özgün isteği tekrar dene');
+      expect(host.querySelectorAll('button')).toHaveLength(0);
+    });
+
+    it('3. keeps readable job detail, removes trigger, disables drawer submit, and shows permission error on POST 403 -> GET 200 with pastMeetingRecordAvailable false', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-01T12:30:00.000Z'));
+
+      let currentJob = makeAcceptedJob({ version: 4 });
+      const baseFetch = createBaseFetcher(() => currentJob);
+      const postBodies: Array<Record<string, unknown>> = [];
+
+      await renderScreen(async (input, init) => {
+        const url = withoutSaleCapability(String(input));
+        if (recordUrlMatches(url) && init?.method === 'POST') {
+          postBodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+          currentJob = makeAcceptedJob({
+            version: 5,
+            assignedTo: 's2',
+            assignee: { id: 's2', name: 'Mehmet Diğer' },
+            pastMeetingRecordAvailable: false,
+            workflowContext: acceptedMeetingContext({
+              allowedCommands: [],
+            }),
+          });
+          return Response.json(
+            { code: 'FORBIDDEN', error: 'Bu işlem için yetkiniz yok.' },
+            { status: 403 },
+          );
+        }
+        return baseFetch(input, init);
+      }, null);
+
+      await act(async () => {
+        host.querySelector<HTMLButtonElement>('[data-past-meeting-record-trigger="true"]')!.click();
+      });
+      const chosenLocal = isoInstantToLocalDateTime('2026-12-01T10:15:00.000Z');
+      await act(async () => {
+        setInputValue(document.querySelector<HTMLInputElement>('#past-meeting-at')!, chosenLocal);
+      });
+      await act(async () => {
+        document.querySelector<HTMLButtonElement>('.past-meeting-record-drawer button[type="submit"]')!.click();
+      });
+      await flush();
+
+      expect(postBodies).toHaveLength(1);
+      expect(host.querySelector('[data-job-detail="true"]')).not.toBeNull();
+      expect(host.textContent).toContain('ABC Klinik ziyareti');
+      expect(host.textContent).toContain('Mehmet Diğer');
+      expect(host.textContent).not.toContain('İş yüklenemedi');
+      expect(host.querySelector('[data-past-meeting-record-trigger="true"]')).toBeNull();
+
+      const drawer = document.querySelector('.past-meeting-record-drawer');
+      expect(drawer).not.toBeNull();
+      expect(drawer?.querySelector('[role="alert"]')?.textContent)
+        .toBe('Bu işlem için yetkiniz artık bulunmuyor. Sayfa güncellendi.');
+      expect(drawer?.querySelector<HTMLInputElement>('#past-meeting-at')?.disabled).toBe(true);
+      expect(
+        Array.from(drawer!.querySelectorAll<HTMLButtonElement>('button'))
+          .find((b) => b.textContent?.trim() === 'Şimdi')?.disabled,
+      ).toBe(true);
+      expect(drawer?.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+      // PastMeetingRecordDrawer suppresses the separate field-status disabled explanation while activeFormError is shown.
+      expect(drawer?.querySelector('p.field-status[role="status"]')).toBeNull();
+
+      const cancelBtn = Array.from(drawer!.querySelectorAll<HTMLButtonElement>('.review-buttons button'))
+        .find((b) => b.textContent?.trim() === 'Vazgeç')!;
+      await act(async () => {
+        cancelBtn.click();
+      });
+      await flush();
+
+      expect(document.querySelector('.past-meeting-record-drawer')).toBeNull();
+      expect(host.querySelector('[data-job-detail="true"]')).not.toBeNull();
+      expect(host.querySelector('[data-past-meeting-record-trigger="true"]')).toBeNull();
+    });
+
+    it('4. keeps drawer, marks realtime stale failed, and shows retry guidance when canonical GET fails with a network error after POST 403', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-01T12:30:00.000Z'));
+
+      const baseFetch = createBaseFetcher(() => makeAcceptedJob({ version: 4 }));
+      const postBodies: Array<Record<string, unknown>> = [];
+      let failDetailWithNetwork = false;
+
+      await renderScreen(async (input, init) => {
+        const url = withoutSaleCapability(String(input));
+        if (recordUrlMatches(url) && init?.method === 'POST') {
+          postBodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+          failDetailWithNetwork = true;
+          return Response.json(
+            { code: 'FORBIDDEN', error: 'Bu işlem için yetkiniz yok.' },
+            { status: 403 },
+          );
+        }
+        if (detailUrlMatches(url) && (init?.method ?? 'GET') === 'GET' && failDetailWithNetwork) {
+          throw new TypeError('Failed to fetch');
+        }
+        return baseFetch(input, init);
+      }, null);
+
+      await act(async () => {
+        host.querySelector<HTMLButtonElement>('[data-past-meeting-record-trigger="true"]')!.click();
+      });
+      const chosenLocal = isoInstantToLocalDateTime('2026-12-01T10:15:00.000Z');
+      await act(async () => {
+        setInputValue(document.querySelector<HTMLInputElement>('#past-meeting-at')!, chosenLocal);
+      });
+      await act(async () => {
+        document.querySelector<HTMLButtonElement>('.past-meeting-record-drawer button[type="submit"]')!.click();
+      });
+      await flush();
+
+      expect(postBodies).toHaveLength(1);
+      expect(host.querySelector('[data-job-detail="true"]')).not.toBeNull();
+      expect(host.textContent).not.toContain('İş yüklenemedi');
+
+      const drawer = document.querySelector('.past-meeting-record-drawer');
+      expect(drawer).not.toBeNull();
+      expect(drawer?.querySelector('[data-past-meeting-realtime-stale="failed"]')).not.toBeNull();
+      expect(drawer?.textContent).toContain('Güncel iş bilgileri alınamadı. Lütfen tekrar deneyin.');
+      expect(drawer?.textContent).not.toContain('Sayfa güncellendi.');
+      expect(drawer?.querySelector<HTMLInputElement>('#past-meeting-at')?.value).toBe(chosenLocal);
+      expect(drawer?.textContent).not.toContain('Özgün isteği tekrar dene');
+    });
+
+    it('5. late 200 response from an earlier delayed canonical GET cannot reopen the terminal access-lost state', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-01T12:30:00.000Z'));
+
+      const source = new FakeRealtimeEventSource();
+      const baseFetch = createBaseFetcher(() => makeAcceptedJob({ version: 4 }));
+      const delayedEarlierGet = deferred<Response>();
+      const postBodies: Array<Record<string, unknown>> = [];
+      let detailGets = 0;
+      let accessRevoked = false;
+
+      await renderScreen(async (input, init) => {
+        const url = withoutSaleCapability(String(input));
+        if (recordUrlMatches(url) && init?.method === 'POST') {
+          postBodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+          accessRevoked = true;
+          return Response.json(
+            { code: 'FORBIDDEN', error: 'Bu işlem için yetkiniz yok.' },
+            { status: 403 },
+          );
+        }
+        if (detailUrlMatches(url) && (init?.method ?? 'GET') === 'GET') {
+          detailGets += 1;
+          if (detailGets === 2) {
+            return delayedEarlierGet.promise;
+          }
+          if (accessRevoked) {
+            return Response.json(
+              { code: 'FORBIDDEN', error: 'Bu işe erişim yetkiniz kaldırıldı.' },
+              { status: 403 },
+            );
+          }
+        }
+        return baseFetch(input, init);
+      }, source);
+
+      // Trigger a realtime canonical GET that stays in flight before access loss
+      await act(async () => {
+        source.emitUpdate('1');
+        await Promise.resolve();
+      });
+      expect(detailGets).toBe(2);
+
+      // Open drawer and submit -> POST 403 -> GET 403 enters terminal state
+      await act(async () => {
+        host.querySelector<HTMLButtonElement>('[data-past-meeting-record-trigger="true"]')!.click();
+      });
+      await act(async () => {
+        setInputValue(
+          document.querySelector<HTMLInputElement>('#past-meeting-at')!,
+          isoInstantToLocalDateTime('2026-12-01T10:15:00.000Z'),
+        );
+      });
+      await act(async () => {
+        document.querySelector<HTMLButtonElement>('.past-meeting-record-drawer button[type="submit"]')!.click();
+      });
+      await flush();
+
+      expect(postBodies).toHaveLength(1);
+      expect(document.querySelector('.past-meeting-record-drawer')).toBeNull();
+      expect(host.textContent).toContain('İş yüklenemedi');
+      expect(host.textContent).toContain('Bu işe erişim yetkiniz kaldırıldı.');
+
+      // Resolve the delayed earlier GET with a 200 job -> terminal state must stay
+      await act(async () => {
+        delayedEarlierGet.resolve(Response.json(makeAcceptedJob({ version: 5 })));
+        await Promise.resolve();
+      });
+      await flush();
+
+      expect(postBodies).toHaveLength(1);
+      expect(document.querySelector('.past-meeting-record-drawer')).toBeNull();
+      expect(host.querySelector('[data-job-detail="true"]')).toBeNull();
+      expect(host.textContent).toContain('İş yüklenemedi');
+      expect(host.textContent).toContain('Bu işe erişim yetkiniz kaldırıldı.');
+      expect(host.textContent).not.toContain('Tekrar dene');
+    });
+
+    it('6. clears attempt and enters terminal state when manual replay after ambiguous failure gets POST 403 -> GET 403', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-01T12:30:00.000Z'));
+
+      const baseFetch = createBaseFetcher(() => makeAcceptedJob({ version: 4 }));
+      const postBodies: Array<Record<string, unknown>> = [];
+      let attempt = 0;
+      let accessLost = false;
+
+      await renderScreen(async (input, init) => {
+        const url = withoutSaleCapability(String(input));
+        if (recordUrlMatches(url) && init?.method === 'POST') {
+          attempt += 1;
+          postBodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+          if (attempt === 1) {
+            throw new TypeError('Failed to fetch');
+          }
+          accessLost = true;
+          return Response.json(
+            { code: 'FORBIDDEN', error: 'Bu işlem için yetkiniz yok.' },
+            { status: 403 },
+          );
+        }
+        if (detailUrlMatches(url) && (init?.method ?? 'GET') === 'GET' && accessLost) {
+          return Response.json(
+            { code: 'FORBIDDEN', error: 'Bu işe erişim yetkiniz kaldırıldı.' },
+            { status: 403 },
+          );
+        }
+        return baseFetch(input, init);
+      }, null);
+
+      await act(async () => {
+        host.querySelector<HTMLButtonElement>('[data-past-meeting-record-trigger="true"]')!.click();
+      });
+      await act(async () => {
+        setInputValue(
+          document.querySelector<HTMLInputElement>('#past-meeting-at')!,
+          isoInstantToLocalDateTime('2026-12-01T10:15:00.000Z'),
+        );
+      });
+      await act(async () => {
+        document.querySelector<HTMLButtonElement>('.past-meeting-record-drawer button[type="submit"]')!.click();
+      });
+      await flush();
+
+      expect(postBodies).toHaveLength(1);
+      const drawer = document.querySelector('.past-meeting-record-drawer')!;
+      expect(drawer.textContent).toContain('Kaydın tamamlanıp tamamlanmadığı doğrulanamadı.');
+      const retryBtn = drawer.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      expect(retryBtn.textContent?.trim()).toBe('Özgün isteği tekrar dene');
+
+      await act(async () => {
+        retryBtn.click();
+      });
+      await flush();
+
+      expect(postBodies).toHaveLength(2);
+      expect(postBodies[1]).toEqual(postBodies[0]);
+      expect(document.querySelector('.past-meeting-record-drawer')).toBeNull();
+      expect(host.querySelector('[data-job-detail="true"]')).toBeNull();
+      expect(host.textContent).toContain('İş yüklenemedi');
+      expect(host.textContent).toContain('Bu işe erişim yetkiniz kaldırıldı.');
+      expect(host.textContent).not.toContain('Tekrar dene');
+      expect(host.textContent).not.toContain('Özgün isteği tekrar dene');
+    });
+  });
 });
