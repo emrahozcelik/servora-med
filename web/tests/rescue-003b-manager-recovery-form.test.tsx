@@ -1189,7 +1189,7 @@ describe('RESCUE-003/B ManagerRecoverySection & JobDetail UI integration', () =>
     await settle();
 
     // Draft preserved and explicit refresh button exposed
-    expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain('İş başka bir işlemle güncellendi.');
+    expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain('Bu iş başka bir işlemle güncellendi.');
     expect(rejectTextarea.value).toBe('Mevcut plan korunuyor.');
     const reloadButton = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
       b.textContent?.includes('En güncel bilgileri yükle'),
@@ -1366,6 +1366,6 @@ describe('RESCUE-003/B ManagerRecoverySection & JobDetail UI integration', () =>
     });
     await settle();
     expect(host.querySelector('.reason-dialog[role="dialog"]')).toBeNull();
-    expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain('İş başka bir işlemle güncellendi.');
+    expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain('Bu iş başka bir işlemle güncellendi.');
   });
 });

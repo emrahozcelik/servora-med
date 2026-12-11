@@ -96,7 +96,7 @@ export function overdueRevisionMissingError(): AppError {
  * revision and never falls back to another clock.
  */
 export async function resolveGoverningRevision(
-  tx: JobCardTransaction,
+  tx: Pick<JobCardTransaction, 'getCurrentScheduleRevisionNo' | 'getScheduleRevision'>,
   organizationId: string,
   jobCardId: string,
 ): Promise<GoverningRevision | null> {

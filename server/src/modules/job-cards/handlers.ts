@@ -187,7 +187,7 @@ const EARLY_START_AUTHORIZATION_FIELDS = ['clientActionId', 'expectedVersion'] a
 // JOB-010 release 2a: strict body allowlists for the request and its decision.
 const CHANGE_REQUEST_FIELDS = ['clientActionId', 'reasonCode', 'reasonText'] as const;
 const CHANGE_REQUEST_RESOLVE_FIELDS = [
-  'clientActionId', 'resolution', 'note', 'linkedJobCardId',
+  'clientActionId', 'resolution', 'note', 'linkedJobCardId', 'reportedMeetingAt',
 ] as const;
 const PATCH_FIELDS = [
   'expectedVersion', 'title', 'description', 'customerId', 'contactId',
@@ -217,6 +217,7 @@ const ASSIGNMENT_ACCEPT_PROPOSAL_FIELDS = [
   'clientActionId', 'expectedVersion', 'offerId',
 ] as const;
 const START_FIELDS = [...LIFECYCLE_FIELDS, 'locationCapture'] as const;
+const RECORD_PAST_MEETING_FIELDS = [...LIFECYCLE_FIELDS, 'meetingAt'] as const;
 const LIFECYCLE_NOTE_FIELDS = [...LIFECYCLE_FIELDS, 'note'] as const;
 // SALE-002 §4.5 (R18): the five pair-capable commands accept the linked sale's
 // concurrency precondition. LIFECYCLE_FIELDS, START_FIELDS, the cancel list and
@@ -426,6 +427,12 @@ export function createJobCardHandlers(service: JobCardService) {
         request.params.id,
         body(request, START_FIELDS) as never,
         { includeSubmitLocationCapability: includeSubmitLocationCapability(request.query) },
+      ),
+    recordPastMeeting: async (request: FastifyRequest<{ Params: Params }>) =>
+      service.recordPastMeeting(
+        actor(request),
+        request.params.id,
+        body(request, RECORD_PAST_MEETING_FIELDS) as never,
       ),
     submit: async (request: FastifyRequest<{ Params: Params }>) =>
       service.submitForApproval(

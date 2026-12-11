@@ -22,7 +22,7 @@ fail(){ printf '%s\n' "$1" >&2; exit 1; }
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly MODULE="$SCRIPT_DIR/db-guard-transition.mjs"
 # Filled from the reviewed module bytes. A mismatch is a STOP.
-readonly MODULE_SHA256=98363c69a622004afe473d02725bde3477ea1e17fcfe87eda3875a98625e46ad
+readonly MODULE_SHA256=32db18bd2ff7abdb95fe3ae45ca335b97009c24848d9b0ca4e4c4608ab237673
 readonly LIBRARY=/usr/local/libexec/servora-med/host-operation-lock.sh
 
 trusted_file(){
@@ -49,5 +49,11 @@ trusted_file "$LIBRARY" 644
 source "$LIBRARY"
 servora_acquire_host_lock
 servora_assert_no_pending_attempt
+
+# The module re-seals nodeSha256 from a measurement taken by this very
+# interpreter, so pin it independently with coreutils first.
+trusted_file /usr/bin/node 755
+[[ "$(sha256sum /usr/bin/node | awk '{print $1}')" == \
+  2f822d544601dfff107f57d945b649d15c5bf6302595735a6bd9cdc7ee9669bd ]] || fail OPS_R1_DB_GUARD_TOOL_UNTRUSTED
 
 /usr/bin/env -i PATH="$PATH" LANG=C LC_ALL=C /usr/bin/node --no-addons "$MODULE" "$@"

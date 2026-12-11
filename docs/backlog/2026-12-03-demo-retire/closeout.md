@@ -2,7 +2,7 @@
 
 Karar: [`DECISIONS.md` DATA-001](../../../DECISIONS.md#data-001--managed-demo-data-retirement-demo-retire)
 ve slice B eki (B-D1…B-D6). Araştırma ve envanter: [README](README.md) ·
-[inventory](inventory.md). **Production HOLD.**
+[inventory](inventory.md). **Production: R1 ile yayında (2026-12-10, `a273411`; [R1 yayın kaydı](../2026-12-09-opnex-roadmap/r1-release-record.md)).** Aşağıdaki açık maddeler o tarihte kapandı.
 
 ## Teslim edilen dilimler
 
@@ -36,7 +36,7 @@ saklama süresinden sonra yayın gerekirse paket exact SHA'dan yeniden üretilme
 
 ## Açık kalan önkoşullar ve riskler
 
-- **AÇIK — production önkoşulu: kurulu guard ve host profili.** R4 `forward-recovery` ve
+- **KAPANDI (2026-12-09) — production önkoşulu: kurulu guard ve host profili.** Guard `ops/recovery-tools/db-guard-transition` ([#651](https://github.com/emrahozcelik/servora-med/pull/651), [#654](https://github.com/emrahozcelik/servora-med/pull/654)) ile değiştirildi ve profil yeniden mühürlendi. Özgün kayıt: R4 `forward-recovery` ve
   `pre-migration-abort` aşamaları root olarak kurulu
   `/usr/local/libexec/servora-med/deployment-db-guard.mjs` dosyasını kullanır. Slice B öncesi
   guard, 080'den sonra invariant okumasında `RECOVERY_DATABASE_PROBE_FAILED` ile fail-closed durur
@@ -46,7 +46,7 @@ saklama süresinden sonra yayın gerekirse paket exact SHA'dan yeniden üretilme
   profili `dbGuardModuleSha256` için yeniden mühürlenmelidir. Bu ayrı yetkili root paket kurulumu
   ve re-seal işlemidir; bu kayıt onu yapmaz ve kapatmaz.
   ([Deploy runbook](../../operations/production-deployment.md)).
-- **Production release ayrı karar ister.** Production migration, deployment ve root paket
+- **KAPANDI (2026-12-10) — production release ayrı karar ister.** R1 ile 080 production'da uygulandı (demo önkoşulu 0/0/0). Özgün kayıt: Production migration, deployment ve root paket
   kurulumu yapılmadı. Yayında 080 migration'ı sıfır demo önkoşulunu kendisi uygular; demo satırı
   varsa hiçbir şeyi değiştirmeden durur.
 - **NOT_RUN_HOST.** Root gerektiren diğer `ops/tests/*-host.test.mjs` dosyaları tarihsel mühürlü

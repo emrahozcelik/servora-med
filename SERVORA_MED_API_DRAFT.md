@@ -1508,6 +1508,64 @@ requires `followUpContinuity` ([JOB-009](DECISIONS.md)); every other JobCard mus
 - The decision is part of the idempotent request identity; a cancel without it keeps its
   previous request hash.
 
+### Past-meeting recovery (PM PR-1)
+
+Behind `PAST_MEETING_RECOVERY_ENABLED` (default `false`). When disabled, `POST
+/api/job-cards/:id/record-past-meeting` returns `409 PAST_MEETING_RECOVERY_DISABLED`
+after syntax and `STAFF` role checks, and `pastMeetingRecordAvailable` is always `false`.
+
+`POST /api/job-cards/:id/record-past-meeting`
+
+```json
+{
+  "clientActionId": "uuid",
+  "expectedVersion": 3,
+  "meetingAt": "2026-12-01T10:15:00.000Z"
+}
+```
+
+- **Authorization & eligibility.** Non-`STAFF` callers and `STAFF` callers who are not the
+  current `assignedTo` receive `403 FORBIDDEN` (same actor guard semantics as `START`). Unknown
+  or cross-org cards return `404 JOB_CARD_NOT_FOUND`. `RECORD_PAST_MEETING` never appears in
+  `workflowContext.allowedCommands`. Eligibility is evaluated by one shared policy function
+  (`evaluatePastMeetingRecordEligibility`): flag on; `SALES_MEETING` in `ACCEPTED` with
+  `startedAt === null` and `retrospectiveRecordedAt === null`; assigned `STAFF` with the
+  START offer rule holding (no open offer, or latest offer is this acceptance); late by the
+  `LATE_START` rule (`scheduledEndsAt` present and `requestTime >= lateStartBreachAt`); and a
+  current-cycle related change request (`job_status_at_request = 'ACCEPTED'`,
+  `requested_by = assignedTo`, `requested_at >= accepted_at`, and `state = 'OPEN'` or
+  `resolution = 'MEETING_HELD'`). Ineligible cards return
+  `409 PAST_MEETING_RECORD_NOT_ELIGIBLE`.
+- **Bounds & idempotency.** `meetingAt` is required (non-null ISO instant) and must satisfy
+  `accepted_at <= meetingAt <= requestTime` (where `requestTime` is the 049 `reserved_at`
+  instant); outside this window returns `400 VALIDATION_ERROR` on `meetingAt`. Runs through
+  the 049 lifecycle runner (`operationKey: JOB_RECORD_PAST_MEETING`): stale `expectedVersion`
+  returns `409 VERSION_CONFLICT`, exact replay returns the stored receipt, and reusing
+  `clientActionId` with a different `meetingAt` returns `409 CLIENT_ACTION_REUSED`.
+- **Effects (one transaction under the JobCard lock).** Transitions status to `IN_PROGRESS`,
+  sets `retrospective_recorded_at = reserved_at` (first-wins), keeps `started_at = NULL`,
+  writes no `STARTED` accountability fact and no location row, upserts
+  `job_card_meeting_details.meeting_at = meetingAt`, materializes (if absent) and recovers
+  `LATE_START` episode 1 at `reserved_at`, leaves any `OPEN` change request open, and appends
+  `JOB_PAST_MEETING_RECORDED` (`metadata: { meetingAt }`) plus its `job.updated` realtime
+  event.
+- **Retrospective actual-time rule.** While `retrospectiveRecordedAt !== null`, both
+  `PATCH /api/job-cards/:id/meeting-details` and submission readiness (`MEETING_TIME_VALID`
+  / `MEETING_NOT_READY`) enforce `accepted_at <= meeting_at <= requestTime` (no +15 min future
+  tolerance); normal cards keep `meeting_at <= now + 15 min`.
+- **Detail and projection DTO facts.** `GET /api/job-cards/:id` and lifecycle receipts include
+  `retrospectiveRecordedAt: string | null`, `pastMeetingRecordAvailable: boolean`
+  (viewer-specific), `pastMeetingResultPending: boolean` (`retrospectiveRecordedAt !== null`
+  and status in `IN_PROGRESS` | `REVISION_REQUESTED`), `meetingHeldDecisionAvailable: boolean`
+  (viewer-specific: `PAST_MEETING_RECOVERY_ENABLED`, viewer satisfies the resolve
+  authorization check in the organization, card is `SALES_MEETING` in `ACCEPTED`, and an
+  `OPEN` current-cycle request exists), and `meetingHeldDeclaration: { changeRequestId,
+  reportedMeetingAt, declaredBy: { id, name } | null, declaredAt, note } | null` (the latest closed
+  `MEETING_HELD` decision on the card, preserved across all statuses). Job list
+  (`GET /api/job-cards`), board (`GET /api/job-cards/board`), and follow-up
+  (`GET /api/job-cards/:id/follow-ups`) items carry `pastMeetingResultPending: boolean`
+  with the same definition.
+
 ### Change/termination request (JOB-010 release 2a, decision D1)
 
 Staff never cancel a customer's JobCard (release 2c). From release 2a the assigned Staff
@@ -1547,23 +1605,34 @@ Response `201`:
 
 - MANAGER/ADMIN only: STAFF gets `403 FORBIDDEN` before any lookup; cross-org and unknown
   jobs or requests return `404`.
-- `resolution` is `CORRECTED`, `RESCHEDULED`, `LINKED_JOB_CREATED`, `REJECTED` or
-  `ACKNOWLEDGED_ONLY` (RESCUE-003/B). Both `REJECTED` and `ACKNOWLEDGED_ONLY` require
-  `note` (trimmed, 1–2000 code points) and forbid `linkedJobCardId`; `LINKED_JOB_CREATED`
-  requires a `linkedJobCardId` that belongs to the same organization and is not this job
-  (and forbids `linkedJobCardId` on every other resolution). Violations return
-  `400 VALIDATION_ERROR`.
+- `resolution` is `CORRECTED`, `RESCHEDULED`, `LINKED_JOB_CREATED`, `REJECTED`,
+  `ACKNOWLEDGED_ONLY` (RESCUE-003/B), or `MEETING_HELD` (when `PAST_MEETING_RECOVERY_ENABLED`
+  is on; when off, `MEETING_HELD` returns `400 VALIDATION_ERROR` on `resolution`). Both
+  `REJECTED` and `ACKNOWLEDGED_ONLY` require `note` (trimmed, 1–2000 code points) and forbid
+  `linkedJobCardId`; `LINKED_JOB_CREATED` requires a `linkedJobCardId` that belongs to the
+  same organization and is not this job (and forbids `linkedJobCardId` on every other
+  resolution). `reportedMeetingAt` (ISO instant) is required for `MEETING_HELD` and forbidden
+  for every other resolution; `note` is optional on `MEETING_HELD`. `MEETING_HELD` is valid
+  only for an `OPEN` current-cycle related request (`job_status_at_request = 'ACCEPTED'`,
+  `requested_by = current assigned_to`, `requested_at >= current accepted_at`) on a
+  `SALES_MEETING` in `ACCEPTED`, with `accepted_at <= reportedMeetingAt <= requestTime` (bounds
+  violations return `400 VALIDATION_ERROR` on `reportedMeetingAt`, inapplicable card/cycle
+  returns `400 VALIDATION_ERROR` on `resolution` and leaves the request `OPEN`). Violations
+  return `400 VALIDATION_ERROR`.
 - An already closed request returns `409 CHANGE_REQUEST_NOT_OPEN`.
 - It records the decision only; correcting, rescheduling, creating the linked job and
-  cancelling stay the existing commands. `ACKNOWLEDGED_ONLY` leaves the JobCard,
-  assignee, planned interval, deadline, assignment offer, and overdue incidents and
-  their attribution unchanged, clears `open.changeRequestOpenSince`, and allows eligible
-  undelivered OVR-4/OVR-6 alerts to resume under their original due times and quiet
-  hours while preserving already-delivered suppression. The `JOB_CHANGE_REQUEST_RESOLVED`
-  activity (projected as `details: { kind: 'CHANGE_REQUEST_RESOLVED', resolution }`, or
-  `{ kind: 'NONE' }` when metadata is missing/invalid), its realtime `job.updated` event
-  and a `job.change_request_resolved` notification to the requester (while still active)
-  commit in the same transaction.
+  cancelling stay the existing commands. `ACKNOWLEDGED_ONLY` and `MEETING_HELD` leave the
+  JobCard, assignee, planned interval, deadline, assignment offer, and overdue incidents and
+  their attribution unchanged; `ACKNOWLEDGED_ONLY` clears `open.changeRequestOpenSince`, and
+  allows eligible undelivered OVR-4/OVR-6 alerts to resume under their original due times and
+  quiet hours while preserving already-delivered suppression. `MEETING_HELD` persists
+  `reported_meeting_at` on the closed request and keeps `RECORD_PAST_MEETING` eligible for the
+  assigned `STAFF` member (intervention history maps `MEETING_HELD` → `REQUEST_MEETING_HELD`
+  as a management decision unit). The `JOB_CHANGE_REQUEST_RESOLVED` activity (projected as
+  `details: { kind: 'CHANGE_REQUEST_RESOLVED', resolution }`, or `{ kind: 'NONE' }` when
+  metadata is missing/invalid), its realtime `job.updated` event and a
+  `job.change_request_resolved` notification to the requester (while still active) commit in
+  the same transaction.
 
 Response `200`:
 
@@ -1571,6 +1640,9 @@ Response `200`:
 { "jobCardId": "uuid", "changeRequestId": "uuid", "resolution": "LINKED_JOB_CREATED",
   "resolvedAt": "2026-11-20T11:00:00.000Z" }
 ```
+
+(`reportedMeetingAt` is included on the resolve receipt only when `resolution` is
+`MEETING_HELD`; every other resolution keeps the exact four-key receipt.)
 
 An open request is closed by the command that ends the job's open question, inside that
 command's transaction: `cancel` writes `CANCELLED` with the cancelling actor, `approve` and
@@ -1584,7 +1656,9 @@ requestedAt, requestedBy: { id, name }, customer: { id, name } | null, jobPath }
 `total`, `limit`, `offset`.
 
 The job detail exposes the currently open request as
-`changeRequest: { id, reasonCode, reasonText, requestedAt, requestedBy: { id, name } } | null`,
+`changeRequest: { id, reasonCode, reasonText, requestedAt, requestedBy: { id, name } } | null`
+(with no PM-specific fields; `ResolveChangeRequestReceipt` includes `reportedMeetingAt?: string`
+only when `resolution === 'MEETING_HELD'`),
 and `workflowContext.allowedActions` gains `REQUEST_CHANGE` (assigned STAFF, active job, no
 open request) and `RESOLVE_CHANGE_REQUEST` (MANAGER/ADMIN, open request).
 
@@ -2330,6 +2404,18 @@ type JobCardDetail = {
   // REQUEST_REVISION with a stored value and the job is REVISION_REQUESTED or
   // IN_PROGRESS; otherwise null.
   correctionDueAt: string | null
+  // PM past-meeting recovery facts (contract §8).
+  retrospectiveRecordedAt: string | null
+  pastMeetingRecordAvailable: boolean
+  pastMeetingResultPending: boolean
+  meetingHeldDecisionAvailable: boolean
+  meetingHeldDeclaration: {
+    changeRequestId: string
+    reportedMeetingAt: string
+    declaredBy: { id: string; name: string | null } | null
+    declaredAt: string
+    note: string | null
+  } | null
 }
 ```
 
