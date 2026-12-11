@@ -153,6 +153,14 @@ export type SaleDeliveryAttemptsConfig = {
   enabled: boolean;
 };
 
+/**
+ * PM past-meeting recovery: `RECORD_PAST_MEETING` and `MEETING_HELD`. Off by
+ * default so PR-1 stays inert until explicitly enabled.
+ */
+export type PastMeetingRecoveryConfig = {
+  enabled: boolean;
+};
+
 export type AppConfig = {
   duplicateComparison?: { enabled: false } | { enabled: true; keyring: DuplicateKeyring };
   nodeEnv: NodeEnvironment;
@@ -236,6 +244,12 @@ export type AppConfig = {
    * populates it with the flag off by default.
    */
   saleDeliveryAttempts?: SaleDeliveryAttemptsConfig;
+  /**
+   * PM past-meeting recovery (`PAST_MEETING_RECOVERY_ENABLED`). Optional so
+   * existing API-only config fixtures remain source-compatible; `loadConfig`
+   * always populates it with the flag off by default.
+   */
+  pastMeetingRecovery?: PastMeetingRecoveryConfig;
 };
 
 const NODE_ENVIRONMENTS = new Set<NodeEnvironment>(['development', 'test', 'production']);
@@ -504,6 +518,12 @@ function readLatenessAlertsConfig(env: NodeJS.ProcessEnv): LatenessAlertsConfig 
 function readSaleDeliveryAttemptsConfig(env: NodeJS.ProcessEnv): SaleDeliveryAttemptsConfig {
   return {
     enabled: readBoolean(env.SALE_DELIVERY_ATTEMPTS_ENABLED, 'SALE_DELIVERY_ATTEMPTS_ENABLED'),
+  };
+}
+
+function readPastMeetingRecoveryConfig(env: NodeJS.ProcessEnv): PastMeetingRecoveryConfig {
+  return {
+    enabled: readBoolean(env.PAST_MEETING_RECOVERY_ENABLED, 'PAST_MEETING_RECOVERY_ENABLED'),
   };
 }
 
@@ -977,6 +997,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     },
     assignmentWindow: readAssignmentWindowConfig(env),
     saleDeliveryAttempts: readSaleDeliveryAttemptsConfig(env),
+    pastMeetingRecovery: readPastMeetingRecoveryConfig(env),
     backupProvider: readBackupProviderConfig(env),
     ...(hasBackupWorkerConfig ? { backupWorker: readBackupWorkerConfig(env) } : {}),
     ...(hasOverdueScannerConfig ? { overdueScanner: readOverdueScannerConfig(env) } : {}),

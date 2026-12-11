@@ -130,6 +130,7 @@ describe('loadConfig', () => {
       googleGeocodingApiKey: null,
       reverseGeocoderTimeoutMs: 2000,
       saleDeliveryAttempts: { enabled: false },
+      pastMeetingRecovery: { enabled: false },
       geocodingUserDailyLimit: 15,
       geocodingOrganizationDailyLimit: 250,
       geocodingGlobalMonthlyLimit: 8000,
@@ -188,6 +189,7 @@ describe('loadConfig', () => {
       googleGeocodingApiKey: null,
       reverseGeocoderTimeoutMs: 2000,
       saleDeliveryAttempts: { enabled: false },
+      pastMeetingRecovery: { enabled: false },
       geocodingUserDailyLimit: 15,
       geocodingOrganizationDailyLimit: 250,
       geocodingGlobalMonthlyLimit: 8000,
@@ -249,6 +251,18 @@ describe('loadConfig', () => {
     })).toThrow(
       'JOB_ASSIGNMENT_OFFER_EXPIRY_POLL_INTERVAL_MS must be an integer between 1000 and 3600000',
     );
+  });
+
+  it('reads PAST_MEETING_RECOVERY_ENABLED with a false default and strict boolean check', () => {
+    expect(loadConfig(validEnvironment).pastMeetingRecovery).toEqual({ enabled: false });
+    expect(loadConfig({
+      ...validEnvironment,
+      PAST_MEETING_RECOVERY_ENABLED: 'true',
+    }).pastMeetingRecovery).toEqual({ enabled: true });
+    expect(() => loadConfig({
+      ...validEnvironment,
+      PAST_MEETING_RECOVERY_ENABLED: 'yes',
+    })).toThrow('PAST_MEETING_RECOVERY_ENABLED must be true or false');
   });
 
   it('keeps BR2 local engine paths optional (not configured is not invalid)', () => {

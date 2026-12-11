@@ -54,6 +54,7 @@ const OUTCOMES: Record<HistoryOutcome, OutcomePresentation> = {
   REQUEST_REJECTED: { label: 'Talep reddedildi', category: 'Yönetici kararı', signal: 'timeline-neutral', actor: 'Kararı veren' },
   REQUEST_SUPERSEDED: { label: 'Talep geçersiz kaldı', category: 'İşlem sonucu · Onay veya geçersiz kılma', signal: 'timeline-neutral', actor: 'İşlemi yapan', muted: true },
   REQUEST_ACKNOWLEDGED: { label: 'Talep alındı (düzeltme yok)', category: 'Yönetici kararı', signal: 'timeline-neutral', actor: 'Kararı veren' },
+  REQUEST_MEETING_HELD: { label: 'Görüşme gerçekleşti beyanı', category: 'Yönetici kararı', signal: 'timeline-neutral', actor: 'Kararı veren' },
 };
 
 const WITHDRAW_CONTEXT: Record<string, { suffix: string; category: string }> = {

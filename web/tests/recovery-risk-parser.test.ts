@@ -56,6 +56,11 @@ const baseJob = {
   assignmentOffer: null,
   hasOpenOverdueIncident: false,
   correctionDueAt: null,
+  retrospectiveRecordedAt: null,
+  pastMeetingRecordAvailable: false,
+  pastMeetingResultPending: false,
+  meetingHeldDecisionAvailable: false,
+  meetingHeldDeclaration: null,
 };
 
 const timing = {

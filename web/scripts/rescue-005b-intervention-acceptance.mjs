@@ -295,6 +295,8 @@ async function installApi(page, { actor = manager, emptyPanel = false, extraDeta
         createdBy: manager.id, priority: item.priority, dueDate: null,
         scheduledAt: item.scheduledAt, scheduledEndsAt: item.scheduledEndsAt,
         followUpContext: null, hasOpenOverdueIncident: false, correctionDueAt: null,
+        retrospectiveRecordedAt: null, pastMeetingRecordAvailable: false, pastMeetingResultPending: false,
+        meetingHeldDecisionAvailable: false, meetingHeldDeclaration: null,
         assignmentOffer: item.assignmentOffer ?? (offerCase ? {
           id: offerCase.sourceId, state: 'DECLINED', openedAt: '2026-11-29T13:00:00.000Z',
           acceptanceDueAt: offerCase.acceptanceDueAt, urgentReason: null,

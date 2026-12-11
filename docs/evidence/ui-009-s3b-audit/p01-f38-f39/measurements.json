@@ -1,0 +1,3575 @@
+{
+  "before": {
+    "gitHead": "ae1713c18c9da0a0e89fee7d7a96bab7a359fa4f",
+    "gitDirty": false,
+    "summary": {
+      "cases": 36,
+      "captured": 36,
+      "blocked": 0,
+      "visualMatchesDomTrue": 0,
+      "visualMatchesDomFalse": 28
+    }
+  },
+  "after": {
+    "gitHead": "2d7c7d61309ec7134727b27817797af2ef90b48b",
+    "gitDirty": false,
+    "summary": {
+      "cases": 36,
+      "captured": 36,
+      "blocked": 0,
+      "visualMatchesDomTrue": 28,
+      "visualMatchesDomFalse": 0
+    }
+  },
+  "problems": [],
+  "cases": [
+    {
+      "caseId": "f38-open-390x844",
+      "domLabels": [
+        "Vazgeç",
+        "Öneriyi kapat"
+      ],
+      "visualBefore": [
+        "Öneriyi kapat",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "Öneriyi kapat"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        47.8,
+        44
+      ],
+      "min44After": true,
+      "tabAfter": [
+        true,
+        true
+      ],
+      "focusVisibleAfter": true,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "open": {
+          "closureTrigger": "Gerekli düzeltmeyi yaptım",
+          "drawerTitle": "Gerekli düzeltmeyi yaptım"
+        }
+      },
+      "stateAfter": {
+        "open": {
+          "closureTrigger": "Gerekli düzeltmeyi yaptım",
+          "drawerTitle": "Gerekli düzeltmeyi yaptım"
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f38-open-720x844",
+      "domLabels": [
+        "Vazgeç",
+        "Öneriyi kapat"
+      ],
+      "visualBefore": [
+        "Öneriyi kapat",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "Öneriyi kapat"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        47.8,
+        44
+      ],
+      "min44After": true,
+      "tabAfter": [
+        true,
+        true
+      ],
+      "focusVisibleAfter": true,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "open": {
+          "closureTrigger": "Gerekli düzeltmeyi yaptım",
+          "drawerTitle": "Gerekli düzeltmeyi yaptım"
+        }
+      },
+      "stateAfter": {
+        "open": {
+          "closureTrigger": "Gerekli düzeltmeyi yaptım",
+          "drawerTitle": "Gerekli düzeltmeyi yaptım"
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f38-open-1440x960",
+      "domLabels": [
+        "Vazgeç",
+        "Öneriyi kapat"
+      ],
+      "visualBefore": [
+        "Öneriyi kapat",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "Öneriyi kapat"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        47.8,
+        47.8
+      ],
+      "min44After": true,
+      "tabAfter": [
+        true,
+        true
+      ],
+      "focusVisibleAfter": true,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "open": {
+          "closureTrigger": "Gerekli düzeltmeyi yaptım",
+          "drawerTitle": "Gerekli düzeltmeyi yaptım"
+        }
+      },
+      "stateAfter": {
+        "open": {
+          "closureTrigger": "Gerekli düzeltmeyi yaptım",
+          "drawerTitle": "Gerekli düzeltmeyi yaptım"
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f38-open-text200-390x844",
+      "domLabels": [
+        "Vazgeç",
+        "Öneriyi kapat"
+      ],
+      "visualBefore": [
+        "Öneriyi kapat",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "Öneriyi kapat"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        88,
+        88
+      ],
+      "min44After": true,
+      "tabAfter": [
+        true,
+        true
+      ],
+      "focusVisibleAfter": true,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "open": {
+          "closureTrigger": "Gerekli düzeltmeyi yaptım",
+          "drawerTitle": "Gerekli düzeltmeyi yaptım"
+        }
+      },
+      "stateAfter": {
+        "open": {
+          "closureTrigger": "Gerekli düzeltmeyi yaptım",
+          "drawerTitle": "Gerekli düzeltmeyi yaptım"
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f38-pending-390x844",
+      "domLabels": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "visualBefore": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        47.8,
+        44
+      ],
+      "min44After": true,
+      "tabAfter": null,
+      "focusVisibleAfter": null,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "pending": {
+          "submitted": true,
+          "primaryLabel": "Kaydediliyor…",
+          "heldRequests": [
+            "POST /api/job-cards/f38-job-1/change-requests/f38-request-1/resolve"
+          ],
+          "drawerStillOpen": true
+        }
+      },
+      "stateAfter": {
+        "pending": {
+          "submitted": true,
+          "primaryLabel": "Kaydediliyor…",
+          "heldRequests": [
+            "POST /api/job-cards/f38-job-1/change-requests/f38-request-1/resolve"
+          ],
+          "drawerStillOpen": true
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f38-pending-720x844",
+      "domLabels": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "visualBefore": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        47.8,
+        44
+      ],
+      "min44After": true,
+      "tabAfter": null,
+      "focusVisibleAfter": null,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "pending": {
+          "submitted": true,
+          "primaryLabel": "Kaydediliyor…",
+          "heldRequests": [
+            "POST /api/job-cards/f38-job-1/change-requests/f38-request-1/resolve"
+          ],
+          "drawerStillOpen": true
+        }
+      },
+      "stateAfter": {
+        "pending": {
+          "submitted": true,
+          "primaryLabel": "Kaydediliyor…",
+          "heldRequests": [
+            "POST /api/job-cards/f38-job-1/change-requests/f38-request-1/resolve"
+          ],
+          "drawerStillOpen": true
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f38-pending-1440x960",
+      "domLabels": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "visualBefore": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        47.8,
+        47.8
+      ],
+      "min44After": true,
+      "tabAfter": null,
+      "focusVisibleAfter": null,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "pending": {
+          "submitted": true,
+          "primaryLabel": "Kaydediliyor…",
+          "heldRequests": [
+            "POST /api/job-cards/f38-job-1/change-requests/f38-request-1/resolve"
+          ],
+          "drawerStillOpen": true
+        }
+      },
+      "stateAfter": {
+        "pending": {
+          "submitted": true,
+          "primaryLabel": "Kaydediliyor…",
+          "heldRequests": [
+            "POST /api/job-cards/f38-job-1/change-requests/f38-request-1/resolve"
+          ],
+          "drawerStillOpen": true
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f38-pending-text200-390x844",
+      "domLabels": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "visualBefore": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        88,
+        88
+      ],
+      "min44After": true,
+      "tabAfter": null,
+      "focusVisibleAfter": null,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "pending": {
+          "submitted": true,
+          "primaryLabel": "Kaydediliyor…",
+          "heldRequests": [
+            "POST /api/job-cards/f38-job-1/change-requests/f38-request-1/resolve"
+          ],
+          "drawerStillOpen": true
+        }
+      },
+      "stateAfter": {
+        "pending": {
+          "submitted": true,
+          "primaryLabel": "Kaydediliyor…",
+          "heldRequests": [
+            "POST /api/job-cards/f38-job-1/change-requests/f38-request-1/resolve"
+          ],
+          "drawerStillOpen": true
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f38-error-390x844",
+      "domLabels": [
+        "Vazgeç",
+        "Öneriyi kapat"
+      ],
+      "visualBefore": [
+        "Öneriyi kapat",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "Öneriyi kapat"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        47.8,
+        44
+      ],
+      "min44After": true,
+      "tabAfter": [
+        true,
+        true
+      ],
+      "focusVisibleAfter": true,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "error": {
+          "errorText": "Sunucu hatası",
+          "errorInsideDrawer": true,
+          "drawerStillOpen": true
+        }
+      },
+      "stateAfter": {
+        "error": {
+          "errorText": "Sunucu hatası",
+          "errorInsideDrawer": true,
+          "drawerStillOpen": true
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f38-error-720x844",
+      "domLabels": [
+        "Vazgeç",
+        "Öneriyi kapat"
+      ],
+      "visualBefore": [
+        "Öneriyi kapat",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "Öneriyi kapat"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        47.8,
+        44
+      ],
+      "min44After": true,
+      "tabAfter": [
+        true,
+        true
+      ],
+      "focusVisibleAfter": true,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "error": {
+          "errorText": "Sunucu hatası",
+          "errorInsideDrawer": true,
+          "drawerStillOpen": true
+        }
+      },
+      "stateAfter": {
+        "error": {
+          "errorText": "Sunucu hatası",
+          "errorInsideDrawer": true,
+          "drawerStillOpen": true
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f38-error-1440x960",
+      "domLabels": [
+        "Vazgeç",
+        "Öneriyi kapat"
+      ],
+      "visualBefore": [
+        "Öneriyi kapat",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "Öneriyi kapat"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        47.8,
+        47.8
+      ],
+      "min44After": true,
+      "tabAfter": [
+        true,
+        true
+      ],
+      "focusVisibleAfter": true,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "error": {
+          "errorText": "Sunucu hatası",
+          "errorInsideDrawer": true,
+          "drawerStillOpen": true
+        }
+      },
+      "stateAfter": {
+        "error": {
+          "errorText": "Sunucu hatası",
+          "errorInsideDrawer": true,
+          "drawerStillOpen": true
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f38-error-text200-390x844",
+      "domLabels": [
+        "Vazgeç",
+        "Öneriyi kapat"
+      ],
+      "visualBefore": [
+        "Öneriyi kapat",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "Öneriyi kapat"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        88,
+        88
+      ],
+      "min44After": true,
+      "tabAfter": [
+        true,
+        true
+      ],
+      "focusVisibleAfter": true,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "error": {
+          "errorText": "Sunucu hatası",
+          "errorInsideDrawer": true,
+          "drawerStillOpen": true
+        }
+      },
+      "stateAfter": {
+        "error": {
+          "errorText": "Sunucu hatası",
+          "errorInsideDrawer": true,
+          "drawerStillOpen": true
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f38-cancel-390x844",
+      "domLabels": null,
+      "visualBefore": null,
+      "visualAfter": null,
+      "matchBefore": null,
+      "matchAfter": null,
+      "heightsAfter": [],
+      "min44After": true,
+      "tabAfter": null,
+      "focusVisibleAfter": null,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        null
+      ],
+      "stateBefore": {
+        "cancel": {
+          "clicked": "Vazgeç",
+          "drawerClosed": true,
+          "activeElementAfterClose": {
+            "tag": "BUTTON",
+            "label": "Gerekli düzeltmeyi yaptım",
+            "text": "Gerekli düzeltmeyi yaptım",
+            "className": "secondary-button compact-button",
+            "id": null,
+            "name": null,
+            "type": "button",
+            "disabled": false,
+            "isBody": false,
+            "focusVisible": false,
+            "outlineStyle": "none",
+            "outlineWidth": "0px",
+            "outlineColor": "oklch(0.23 0.018 250)"
+          },
+          "bridge": {
+            "surface": "f38",
+            "caseState": "cancel",
+            "onChangedCalls": 0,
+            "transferCalls": 0,
+            "refreshCalls": 0,
+            "committedReceipts": [],
+            "lastPatchInput": null,
+            "mountedAt": "2026-11-26T08:00:00.000Z"
+          }
+        }
+      },
+      "stateAfter": {
+        "cancel": {
+          "clicked": "Vazgeç",
+          "drawerClosed": true,
+          "activeElementAfterClose": {
+            "tag": "BUTTON",
+            "label": "Gerekli düzeltmeyi yaptım",
+            "text": "Gerekli düzeltmeyi yaptım",
+            "className": "secondary-button compact-button",
+            "id": null,
+            "name": null,
+            "type": "button",
+            "disabled": false,
+            "isBody": false,
+            "focusVisible": false,
+            "outlineStyle": "none",
+            "outlineWidth": "0px",
+            "outlineColor": "oklch(0.23 0.018 250)"
+          },
+          "bridge": {
+            "surface": "f38",
+            "caseState": "cancel",
+            "onChangedCalls": 0,
+            "transferCalls": 0,
+            "refreshCalls": 0,
+            "committedReceipts": [],
+            "lastPatchInput": null,
+            "mountedAt": "2026-11-26T08:00:00.000Z"
+          }
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": null
+    },
+    {
+      "caseId": "f38-cancel-720x844",
+      "domLabels": null,
+      "visualBefore": null,
+      "visualAfter": null,
+      "matchBefore": null,
+      "matchAfter": null,
+      "heightsAfter": [],
+      "min44After": true,
+      "tabAfter": null,
+      "focusVisibleAfter": null,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        null
+      ],
+      "stateBefore": {
+        "cancel": {
+          "clicked": "Vazgeç",
+          "drawerClosed": true,
+          "activeElementAfterClose": {
+            "tag": "BUTTON",
+            "label": "Gerekli düzeltmeyi yaptım",
+            "text": "Gerekli düzeltmeyi yaptım",
+            "className": "secondary-button compact-button",
+            "id": null,
+            "name": null,
+            "type": "button",
+            "disabled": false,
+            "isBody": false,
+            "focusVisible": false,
+            "outlineStyle": "none",
+            "outlineWidth": "0px",
+            "outlineColor": "oklch(0.23 0.018 250)"
+          },
+          "bridge": {
+            "surface": "f38",
+            "caseState": "cancel",
+            "onChangedCalls": 0,
+            "transferCalls": 0,
+            "refreshCalls": 0,
+            "committedReceipts": [],
+            "lastPatchInput": null,
+            "mountedAt": "2026-11-26T08:00:00.000Z"
+          }
+        }
+      },
+      "stateAfter": {
+        "cancel": {
+          "clicked": "Vazgeç",
+          "drawerClosed": true,
+          "activeElementAfterClose": {
+            "tag": "BUTTON",
+            "label": "Gerekli düzeltmeyi yaptım",
+            "text": "Gerekli düzeltmeyi yaptım",
+            "className": "secondary-button compact-button",
+            "id": null,
+            "name": null,
+            "type": "button",
+            "disabled": false,
+            "isBody": false,
+            "focusVisible": false,
+            "outlineStyle": "none",
+            "outlineWidth": "0px",
+            "outlineColor": "oklch(0.23 0.018 250)"
+          },
+          "bridge": {
+            "surface": "f38",
+            "caseState": "cancel",
+            "onChangedCalls": 0,
+            "transferCalls": 0,
+            "refreshCalls": 0,
+            "committedReceipts": [],
+            "lastPatchInput": null,
+            "mountedAt": "2026-11-26T08:00:00.000Z"
+          }
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": null
+    },
+    {
+      "caseId": "f38-cancel-1440x960",
+      "domLabels": null,
+      "visualBefore": null,
+      "visualAfter": null,
+      "matchBefore": null,
+      "matchAfter": null,
+      "heightsAfter": [],
+      "min44After": true,
+      "tabAfter": null,
+      "focusVisibleAfter": null,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        null
+      ],
+      "stateBefore": {
+        "cancel": {
+          "clicked": "Vazgeç",
+          "drawerClosed": true,
+          "activeElementAfterClose": {
+            "tag": "BUTTON",
+            "label": "Gerekli düzeltmeyi yaptım",
+            "text": "Gerekli düzeltmeyi yaptım",
+            "className": "secondary-button compact-button",
+            "id": null,
+            "name": null,
+            "type": "button",
+            "disabled": false,
+            "isBody": false,
+            "focusVisible": false,
+            "outlineStyle": "none",
+            "outlineWidth": "0px",
+            "outlineColor": "oklch(0.23 0.018 250)"
+          },
+          "bridge": {
+            "surface": "f38",
+            "caseState": "cancel",
+            "onChangedCalls": 0,
+            "transferCalls": 0,
+            "refreshCalls": 0,
+            "committedReceipts": [],
+            "lastPatchInput": null,
+            "mountedAt": "2026-11-26T08:00:00.000Z"
+          }
+        }
+      },
+      "stateAfter": {
+        "cancel": {
+          "clicked": "Vazgeç",
+          "drawerClosed": true,
+          "activeElementAfterClose": {
+            "tag": "BUTTON",
+            "label": "Gerekli düzeltmeyi yaptım",
+            "text": "Gerekli düzeltmeyi yaptım",
+            "className": "secondary-button compact-button",
+            "id": null,
+            "name": null,
+            "type": "button",
+            "disabled": false,
+            "isBody": false,
+            "focusVisible": false,
+            "outlineStyle": "none",
+            "outlineWidth": "0px",
+            "outlineColor": "oklch(0.23 0.018 250)"
+          },
+          "bridge": {
+            "surface": "f38",
+            "caseState": "cancel",
+            "onChangedCalls": 0,
+            "transferCalls": 0,
+            "refreshCalls": 0,
+            "committedReceipts": [],
+            "lastPatchInput": null,
+            "mountedAt": "2026-11-26T08:00:00.000Z"
+          }
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": null
+    },
+    {
+      "caseId": "f38-cancel-text200-390x844",
+      "domLabels": null,
+      "visualBefore": null,
+      "visualAfter": null,
+      "matchBefore": null,
+      "matchAfter": null,
+      "heightsAfter": [],
+      "min44After": true,
+      "tabAfter": null,
+      "focusVisibleAfter": null,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        null
+      ],
+      "stateBefore": {
+        "cancel": {
+          "clicked": "Vazgeç",
+          "drawerClosed": true,
+          "activeElementAfterClose": {
+            "tag": "BUTTON",
+            "label": "Gerekli düzeltmeyi yaptım",
+            "text": "Gerekli düzeltmeyi yaptım",
+            "className": "secondary-button compact-button",
+            "id": null,
+            "name": null,
+            "type": "button",
+            "disabled": false,
+            "isBody": false,
+            "focusVisible": false,
+            "outlineStyle": "none",
+            "outlineWidth": "0px",
+            "outlineColor": "oklch(0.23 0.018 250)"
+          },
+          "bridge": {
+            "surface": "f38",
+            "caseState": "cancel",
+            "onChangedCalls": 0,
+            "transferCalls": 0,
+            "refreshCalls": 0,
+            "committedReceipts": [],
+            "lastPatchInput": null,
+            "mountedAt": "2026-11-26T08:00:00.000Z"
+          }
+        }
+      },
+      "stateAfter": {
+        "cancel": {
+          "clicked": "Vazgeç",
+          "drawerClosed": true,
+          "activeElementAfterClose": {
+            "tag": "BUTTON",
+            "label": "Gerekli düzeltmeyi yaptım",
+            "text": "Gerekli düzeltmeyi yaptım",
+            "className": "secondary-button compact-button",
+            "id": null,
+            "name": null,
+            "type": "button",
+            "disabled": false,
+            "isBody": false,
+            "focusVisible": false,
+            "outlineStyle": "none",
+            "outlineWidth": "0px",
+            "outlineColor": "oklch(0.23 0.018 250)"
+          },
+          "bridge": {
+            "surface": "f38",
+            "caseState": "cancel",
+            "onChangedCalls": 0,
+            "transferCalls": 0,
+            "refreshCalls": 0,
+            "committedReceipts": [],
+            "lastPatchInput": null,
+            "mountedAt": "2026-11-26T08:00:00.000Z"
+          }
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": null
+    },
+    {
+      "caseId": "f39-open-390x844",
+      "domLabels": [
+        "Vazgeç",
+        "Devret ve planla"
+      ],
+      "visualBefore": [
+        "Devret ve planla",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "Devret ve planla"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        44,
+        44
+      ],
+      "min44After": true,
+      "tabAfter": [
+        true,
+        true
+      ],
+      "focusVisibleAfter": true,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "open": {
+          "trigger": "Personeli ve zamanı birlikte değiştir",
+          "drawerTitle": "Personeli ve zamanı birlikte değiştir",
+          "preparedTime": "2026-11-21T13:00"
+        }
+      },
+      "stateAfter": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "open": {
+          "trigger": "Personeli ve zamanı birlikte değiştir",
+          "drawerTitle": "Personeli ve zamanı birlikte değiştir",
+          "preparedTime": "2026-11-21T13:00"
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f39-open-720x844",
+      "domLabels": [
+        "Vazgeç",
+        "Devret ve planla"
+      ],
+      "visualBefore": [
+        "Devret ve planla",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "Devret ve planla"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        44,
+        44
+      ],
+      "min44After": true,
+      "tabAfter": [
+        true,
+        true
+      ],
+      "focusVisibleAfter": true,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "open": {
+          "trigger": "Personeli ve zamanı birlikte değiştir",
+          "drawerTitle": "Personeli ve zamanı birlikte değiştir",
+          "preparedTime": "2026-11-21T13:00"
+        }
+      },
+      "stateAfter": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "open": {
+          "trigger": "Personeli ve zamanı birlikte değiştir",
+          "drawerTitle": "Personeli ve zamanı birlikte değiştir",
+          "preparedTime": "2026-11-21T13:00"
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f39-open-1440x960",
+      "domLabels": [
+        "Vazgeç",
+        "Devret ve planla"
+      ],
+      "visualBefore": [
+        "Devret ve planla",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "Devret ve planla"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        44,
+        44
+      ],
+      "min44After": true,
+      "tabAfter": [
+        true,
+        true
+      ],
+      "focusVisibleAfter": true,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "open": {
+          "trigger": "Personeli ve zamanı birlikte değiştir",
+          "drawerTitle": "Personeli ve zamanı birlikte değiştir",
+          "preparedTime": "2026-11-21T13:00"
+        }
+      },
+      "stateAfter": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "open": {
+          "trigger": "Personeli ve zamanı birlikte değiştir",
+          "drawerTitle": "Personeli ve zamanı birlikte değiştir",
+          "preparedTime": "2026-11-21T13:00"
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f39-open-text200-390x844",
+      "domLabels": [
+        "Vazgeç",
+        "Devret ve planla"
+      ],
+      "visualBefore": [
+        "Devret ve planla",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "Devret ve planla"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        88,
+        88
+      ],
+      "min44After": true,
+      "tabAfter": [
+        true,
+        true
+      ],
+      "focusVisibleAfter": true,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "open": {
+          "trigger": "Personeli ve zamanı birlikte değiştir",
+          "drawerTitle": "Personeli ve zamanı birlikte değiştir",
+          "preparedTime": "2026-11-21T13:00"
+        }
+      },
+      "stateAfter": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "open": {
+          "trigger": "Personeli ve zamanı birlikte değiştir",
+          "drawerTitle": "Personeli ve zamanı birlikte değiştir",
+          "preparedTime": "2026-11-21T13:00"
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f39-pending-390x844",
+      "domLabels": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "visualBefore": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        44,
+        44
+      ],
+      "min44After": true,
+      "tabAfter": null,
+      "focusVisibleAfter": null,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "timeChange": {
+          "method": "schedule-quick-preset",
+          "label": "Yarın 14:00",
+          "index": 2,
+          "total": 4,
+          "ariaPressed": "false",
+          "value": "2026-11-27T14:00"
+        },
+        "submit": {
+          "submitted": true,
+          "transferCalls": 1,
+          "lastPatchInput": {
+            "expectedVersion": 4,
+            "assignedTo": "staff-2",
+            "scheduledAt": "2026-11-27T11:00:00.000Z"
+          },
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        },
+        "pending": {
+          "submitted": true,
+          "primaryLabel": "Kaydediliyor…",
+          "drawerStillOpen": true,
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        }
+      },
+      "stateAfter": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "timeChange": {
+          "method": "schedule-quick-preset",
+          "label": "Yarın 14:00",
+          "index": 2,
+          "total": 4,
+          "ariaPressed": "false",
+          "value": "2026-11-27T14:00"
+        },
+        "submit": {
+          "submitted": true,
+          "transferCalls": 1,
+          "lastPatchInput": {
+            "expectedVersion": 4,
+            "assignedTo": "staff-2",
+            "scheduledAt": "2026-11-27T11:00:00.000Z"
+          },
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        },
+        "pending": {
+          "submitted": true,
+          "primaryLabel": "Kaydediliyor…",
+          "drawerStillOpen": true,
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f39-pending-720x844",
+      "domLabels": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "visualBefore": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        44,
+        44
+      ],
+      "min44After": true,
+      "tabAfter": null,
+      "focusVisibleAfter": null,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "timeChange": {
+          "method": "schedule-quick-preset",
+          "label": "Yarın 14:00",
+          "index": 2,
+          "total": 4,
+          "ariaPressed": "false",
+          "value": "2026-11-27T14:00"
+        },
+        "submit": {
+          "submitted": true,
+          "transferCalls": 1,
+          "lastPatchInput": {
+            "expectedVersion": 4,
+            "assignedTo": "staff-2",
+            "scheduledAt": "2026-11-27T11:00:00.000Z"
+          },
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        },
+        "pending": {
+          "submitted": true,
+          "primaryLabel": "Kaydediliyor…",
+          "drawerStillOpen": true,
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        }
+      },
+      "stateAfter": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "timeChange": {
+          "method": "schedule-quick-preset",
+          "label": "Yarın 14:00",
+          "index": 2,
+          "total": 4,
+          "ariaPressed": "false",
+          "value": "2026-11-27T14:00"
+        },
+        "submit": {
+          "submitted": true,
+          "transferCalls": 1,
+          "lastPatchInput": {
+            "expectedVersion": 4,
+            "assignedTo": "staff-2",
+            "scheduledAt": "2026-11-27T11:00:00.000Z"
+          },
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        },
+        "pending": {
+          "submitted": true,
+          "primaryLabel": "Kaydediliyor…",
+          "drawerStillOpen": true,
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f39-pending-1440x960",
+      "domLabels": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "visualBefore": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        44,
+        44
+      ],
+      "min44After": true,
+      "tabAfter": null,
+      "focusVisibleAfter": null,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "timeChange": {
+          "method": "schedule-quick-preset",
+          "label": "Yarın 14:00",
+          "index": 2,
+          "total": 4,
+          "ariaPressed": "false",
+          "value": "2026-11-27T14:00"
+        },
+        "submit": {
+          "submitted": true,
+          "transferCalls": 1,
+          "lastPatchInput": {
+            "expectedVersion": 4,
+            "assignedTo": "staff-2",
+            "scheduledAt": "2026-11-27T11:00:00.000Z"
+          },
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        },
+        "pending": {
+          "submitted": true,
+          "primaryLabel": "Kaydediliyor…",
+          "drawerStillOpen": true,
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        }
+      },
+      "stateAfter": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "timeChange": {
+          "method": "schedule-quick-preset",
+          "label": "Yarın 14:00",
+          "index": 2,
+          "total": 4,
+          "ariaPressed": "false",
+          "value": "2026-11-27T14:00"
+        },
+        "submit": {
+          "submitted": true,
+          "transferCalls": 1,
+          "lastPatchInput": {
+            "expectedVersion": 4,
+            "assignedTo": "staff-2",
+            "scheduledAt": "2026-11-27T11:00:00.000Z"
+          },
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        },
+        "pending": {
+          "submitted": true,
+          "primaryLabel": "Kaydediliyor…",
+          "drawerStillOpen": true,
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f39-pending-text200-390x844",
+      "domLabels": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "visualBefore": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        88,
+        88
+      ],
+      "min44After": true,
+      "tabAfter": null,
+      "focusVisibleAfter": null,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "timeChange": {
+          "method": "schedule-quick-preset",
+          "label": "Yarın 14:00",
+          "index": 2,
+          "total": 4,
+          "ariaPressed": "false",
+          "value": "2026-11-27T14:00"
+        },
+        "submit": {
+          "submitted": true,
+          "transferCalls": 1,
+          "lastPatchInput": {
+            "expectedVersion": 4,
+            "assignedTo": "staff-2",
+            "scheduledAt": "2026-11-27T11:00:00.000Z"
+          },
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        },
+        "pending": {
+          "submitted": true,
+          "primaryLabel": "Kaydediliyor…",
+          "drawerStillOpen": true,
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        }
+      },
+      "stateAfter": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "timeChange": {
+          "method": "schedule-quick-preset",
+          "label": "Yarın 14:00",
+          "index": 2,
+          "total": 4,
+          "ariaPressed": "false",
+          "value": "2026-11-27T14:00"
+        },
+        "submit": {
+          "submitted": true,
+          "transferCalls": 1,
+          "lastPatchInput": {
+            "expectedVersion": 4,
+            "assignedTo": "staff-2",
+            "scheduledAt": "2026-11-27T11:00:00.000Z"
+          },
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        },
+        "pending": {
+          "submitted": true,
+          "primaryLabel": "Kaydediliyor…",
+          "drawerStillOpen": true,
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f39-error-390x844",
+      "domLabels": [
+        "Vazgeç",
+        "Devret ve planla"
+      ],
+      "visualBefore": [
+        "Devret ve planla",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "Devret ve planla"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        44,
+        44
+      ],
+      "min44After": true,
+      "tabAfter": [
+        true,
+        true
+      ],
+      "focusVisibleAfter": true,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "timeChange": {
+          "method": "schedule-quick-preset",
+          "label": "Yarın 14:00",
+          "index": 2,
+          "total": 4,
+          "ariaPressed": "false",
+          "value": "2026-11-27T14:00"
+        },
+        "submit": {
+          "submitted": true,
+          "transferCalls": 1,
+          "lastPatchInput": {
+            "expectedVersion": 4,
+            "assignedTo": "staff-2",
+            "scheduledAt": "2026-11-27T11:00:00.000Z"
+          },
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        },
+        "error": {
+          "errorText": "Yeni personel bu iş için uygun değil.",
+          "drawerStillOpen": true,
+          "footerPrimaryLabel": "Devret ve planla"
+        }
+      },
+      "stateAfter": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "timeChange": {
+          "method": "schedule-quick-preset",
+          "label": "Yarın 14:00",
+          "index": 2,
+          "total": 4,
+          "ariaPressed": "false",
+          "value": "2026-11-27T14:00"
+        },
+        "submit": {
+          "submitted": true,
+          "transferCalls": 1,
+          "lastPatchInput": {
+            "expectedVersion": 4,
+            "assignedTo": "staff-2",
+            "scheduledAt": "2026-11-27T11:00:00.000Z"
+          },
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        },
+        "error": {
+          "errorText": "Yeni personel bu iş için uygun değil.",
+          "drawerStillOpen": true,
+          "footerPrimaryLabel": "Devret ve planla"
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f39-error-720x844",
+      "domLabels": [
+        "Vazgeç",
+        "Devret ve planla"
+      ],
+      "visualBefore": [
+        "Devret ve planla",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "Devret ve planla"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        44,
+        44
+      ],
+      "min44After": true,
+      "tabAfter": [
+        true,
+        true
+      ],
+      "focusVisibleAfter": true,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "timeChange": {
+          "method": "schedule-quick-preset",
+          "label": "Yarın 14:00",
+          "index": 2,
+          "total": 4,
+          "ariaPressed": "false",
+          "value": "2026-11-27T14:00"
+        },
+        "submit": {
+          "submitted": true,
+          "transferCalls": 1,
+          "lastPatchInput": {
+            "expectedVersion": 4,
+            "assignedTo": "staff-2",
+            "scheduledAt": "2026-11-27T11:00:00.000Z"
+          },
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        },
+        "error": {
+          "errorText": "Yeni personel bu iş için uygun değil.",
+          "drawerStillOpen": true,
+          "footerPrimaryLabel": "Devret ve planla"
+        }
+      },
+      "stateAfter": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "timeChange": {
+          "method": "schedule-quick-preset",
+          "label": "Yarın 14:00",
+          "index": 2,
+          "total": 4,
+          "ariaPressed": "false",
+          "value": "2026-11-27T14:00"
+        },
+        "submit": {
+          "submitted": true,
+          "transferCalls": 1,
+          "lastPatchInput": {
+            "expectedVersion": 4,
+            "assignedTo": "staff-2",
+            "scheduledAt": "2026-11-27T11:00:00.000Z"
+          },
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        },
+        "error": {
+          "errorText": "Yeni personel bu iş için uygun değil.",
+          "drawerStillOpen": true,
+          "footerPrimaryLabel": "Devret ve planla"
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f39-error-1440x960",
+      "domLabels": [
+        "Vazgeç",
+        "Devret ve planla"
+      ],
+      "visualBefore": [
+        "Devret ve planla",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "Devret ve planla"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        44,
+        44
+      ],
+      "min44After": true,
+      "tabAfter": [
+        true,
+        true
+      ],
+      "focusVisibleAfter": true,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "timeChange": {
+          "method": "schedule-quick-preset",
+          "label": "Yarın 14:00",
+          "index": 2,
+          "total": 4,
+          "ariaPressed": "false",
+          "value": "2026-11-27T14:00"
+        },
+        "submit": {
+          "submitted": true,
+          "transferCalls": 1,
+          "lastPatchInput": {
+            "expectedVersion": 4,
+            "assignedTo": "staff-2",
+            "scheduledAt": "2026-11-27T11:00:00.000Z"
+          },
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        },
+        "error": {
+          "errorText": "Yeni personel bu iş için uygun değil.",
+          "drawerStillOpen": true,
+          "footerPrimaryLabel": "Devret ve planla"
+        }
+      },
+      "stateAfter": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "timeChange": {
+          "method": "schedule-quick-preset",
+          "label": "Yarın 14:00",
+          "index": 2,
+          "total": 4,
+          "ariaPressed": "false",
+          "value": "2026-11-27T14:00"
+        },
+        "submit": {
+          "submitted": true,
+          "transferCalls": 1,
+          "lastPatchInput": {
+            "expectedVersion": 4,
+            "assignedTo": "staff-2",
+            "scheduledAt": "2026-11-27T11:00:00.000Z"
+          },
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        },
+        "error": {
+          "errorText": "Yeni personel bu iş için uygun değil.",
+          "drawerStillOpen": true,
+          "footerPrimaryLabel": "Devret ve planla"
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f39-error-text200-390x844",
+      "domLabels": [
+        "Vazgeç",
+        "Devret ve planla"
+      ],
+      "visualBefore": [
+        "Devret ve planla",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "Devret ve planla"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        88,
+        88
+      ],
+      "min44After": true,
+      "tabAfter": [
+        true,
+        true
+      ],
+      "focusVisibleAfter": true,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "timeChange": {
+          "method": "schedule-quick-preset",
+          "label": "Yarın 14:00",
+          "index": 2,
+          "total": 4,
+          "ariaPressed": "false",
+          "value": "2026-11-27T14:00"
+        },
+        "submit": {
+          "submitted": true,
+          "transferCalls": 1,
+          "lastPatchInput": {
+            "expectedVersion": 4,
+            "assignedTo": "staff-2",
+            "scheduledAt": "2026-11-27T11:00:00.000Z"
+          },
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        },
+        "error": {
+          "errorText": "Yeni personel bu iş için uygun değil.",
+          "drawerStillOpen": true,
+          "footerPrimaryLabel": "Devret ve planla"
+        }
+      },
+      "stateAfter": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "timeChange": {
+          "method": "schedule-quick-preset",
+          "label": "Yarın 14:00",
+          "index": 2,
+          "total": 4,
+          "ariaPressed": "false",
+          "value": "2026-11-27T14:00"
+        },
+        "submit": {
+          "submitted": true,
+          "transferCalls": 1,
+          "lastPatchInput": {
+            "expectedVersion": 4,
+            "assignedTo": "staff-2",
+            "scheduledAt": "2026-11-27T11:00:00.000Z"
+          },
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        },
+        "error": {
+          "errorText": "Yeni personel bu iş için uygun değil.",
+          "drawerStillOpen": true,
+          "footerPrimaryLabel": "Devret ve planla"
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f39-refresh-390x844",
+      "domLabels": [
+        "Vazgeç",
+        "En güncel bilgileri yükle"
+      ],
+      "visualBefore": [
+        "En güncel bilgileri yükle",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "En güncel bilgileri yükle"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        44,
+        44
+      ],
+      "min44After": true,
+      "tabAfter": [
+        true,
+        true
+      ],
+      "focusVisibleAfter": true,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "timeChange": {
+          "method": "schedule-quick-preset",
+          "label": "Yarın 14:00",
+          "index": 2,
+          "total": 4,
+          "ariaPressed": "false",
+          "value": "2026-11-27T14:00"
+        },
+        "submit": {
+          "submitted": true,
+          "transferCalls": 1,
+          "lastPatchInput": {
+            "expectedVersion": 4,
+            "assignedTo": "staff-2",
+            "scheduledAt": "2026-11-27T11:00:00.000Z"
+          },
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        },
+        "refresh": {
+          "staleText": "İş başka bir işlemle güncellendi. Devam etmek için güncel bilgileri inceleyip formu yeniden açın.",
+          "footerPrimaryLabelBeforeClick": "En güncel bilgileri yükle",
+          "clicked": "En güncel bilgileri yükle",
+          "refreshCalls": 1,
+          "drawerClosedAfterRefresh": true,
+          "activeElementAfterRefresh": {
+            "tag": "BUTTON",
+            "label": "Personeli ve zamanı birlikte değiştir",
+            "text": "Personeli ve zamanı birlikte değiştir",
+            "className": "primary-button compact-button",
+            "id": null,
+            "name": null,
+            "type": "button",
+            "disabled": false,
+            "isBody": false,
+            "focusVisible": false,
+            "outlineStyle": "none",
+            "outlineWidth": "0px",
+            "outlineColor": "oklch(0.99 0.002 245)"
+          },
+          "bridge": {
+            "surface": "f39",
+            "caseState": "refresh",
+            "onChangedCalls": 0,
+            "transferCalls": 1,
+            "refreshCalls": 1,
+            "committedReceipts": [],
+            "lastPatchInput": {
+              "expectedVersion": 4,
+              "assignedTo": "staff-2",
+              "scheduledAt": "2026-11-27T11:00:00.000Z"
+            },
+            "mountedAt": "2026-11-26T08:00:00.000Z"
+          }
+        }
+      },
+      "stateAfter": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "timeChange": {
+          "method": "schedule-quick-preset",
+          "label": "Yarın 14:00",
+          "index": 2,
+          "total": 4,
+          "ariaPressed": "false",
+          "value": "2026-11-27T14:00"
+        },
+        "submit": {
+          "submitted": true,
+          "transferCalls": 1,
+          "lastPatchInput": {
+            "expectedVersion": 4,
+            "assignedTo": "staff-2",
+            "scheduledAt": "2026-11-27T11:00:00.000Z"
+          },
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        },
+        "refresh": {
+          "staleText": "İş başka bir işlemle güncellendi. Devam etmek için güncel bilgileri inceleyip formu yeniden açın.",
+          "footerPrimaryLabelBeforeClick": "En güncel bilgileri yükle",
+          "clicked": "En güncel bilgileri yükle",
+          "refreshCalls": 1,
+          "drawerClosedAfterRefresh": true,
+          "activeElementAfterRefresh": {
+            "tag": "BUTTON",
+            "label": "Personeli ve zamanı birlikte değiştir",
+            "text": "Personeli ve zamanı birlikte değiştir",
+            "className": "primary-button compact-button",
+            "id": null,
+            "name": null,
+            "type": "button",
+            "disabled": false,
+            "isBody": false,
+            "focusVisible": false,
+            "outlineStyle": "none",
+            "outlineWidth": "0px",
+            "outlineColor": "oklch(0.99 0.002 245)"
+          },
+          "bridge": {
+            "surface": "f39",
+            "caseState": "refresh",
+            "onChangedCalls": 0,
+            "transferCalls": 1,
+            "refreshCalls": 1,
+            "committedReceipts": [],
+            "lastPatchInput": {
+              "expectedVersion": 4,
+              "assignedTo": "staff-2",
+              "scheduledAt": "2026-11-27T11:00:00.000Z"
+            },
+            "mountedAt": "2026-11-26T08:00:00.000Z"
+          }
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f39-refresh-720x844",
+      "domLabels": [
+        "Vazgeç",
+        "En güncel bilgileri yükle"
+      ],
+      "visualBefore": [
+        "En güncel bilgileri yükle",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "En güncel bilgileri yükle"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        44,
+        44
+      ],
+      "min44After": true,
+      "tabAfter": [
+        true,
+        true
+      ],
+      "focusVisibleAfter": true,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "timeChange": {
+          "method": "schedule-quick-preset",
+          "label": "Yarın 14:00",
+          "index": 2,
+          "total": 4,
+          "ariaPressed": "false",
+          "value": "2026-11-27T14:00"
+        },
+        "submit": {
+          "submitted": true,
+          "transferCalls": 1,
+          "lastPatchInput": {
+            "expectedVersion": 4,
+            "assignedTo": "staff-2",
+            "scheduledAt": "2026-11-27T11:00:00.000Z"
+          },
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        },
+        "refresh": {
+          "staleText": "İş başka bir işlemle güncellendi. Devam etmek için güncel bilgileri inceleyip formu yeniden açın.",
+          "footerPrimaryLabelBeforeClick": "En güncel bilgileri yükle",
+          "clicked": "En güncel bilgileri yükle",
+          "refreshCalls": 1,
+          "drawerClosedAfterRefresh": true,
+          "activeElementAfterRefresh": {
+            "tag": "BUTTON",
+            "label": "Personeli ve zamanı birlikte değiştir",
+            "text": "Personeli ve zamanı birlikte değiştir",
+            "className": "primary-button compact-button",
+            "id": null,
+            "name": null,
+            "type": "button",
+            "disabled": false,
+            "isBody": false,
+            "focusVisible": false,
+            "outlineStyle": "none",
+            "outlineWidth": "0px",
+            "outlineColor": "oklch(0.99 0.002 245)"
+          },
+          "bridge": {
+            "surface": "f39",
+            "caseState": "refresh",
+            "onChangedCalls": 0,
+            "transferCalls": 1,
+            "refreshCalls": 1,
+            "committedReceipts": [],
+            "lastPatchInput": {
+              "expectedVersion": 4,
+              "assignedTo": "staff-2",
+              "scheduledAt": "2026-11-27T11:00:00.000Z"
+            },
+            "mountedAt": "2026-11-26T08:00:00.000Z"
+          }
+        }
+      },
+      "stateAfter": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "timeChange": {
+          "method": "schedule-quick-preset",
+          "label": "Yarın 14:00",
+          "index": 2,
+          "total": 4,
+          "ariaPressed": "false",
+          "value": "2026-11-27T14:00"
+        },
+        "submit": {
+          "submitted": true,
+          "transferCalls": 1,
+          "lastPatchInput": {
+            "expectedVersion": 4,
+            "assignedTo": "staff-2",
+            "scheduledAt": "2026-11-27T11:00:00.000Z"
+          },
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        },
+        "refresh": {
+          "staleText": "İş başka bir işlemle güncellendi. Devam etmek için güncel bilgileri inceleyip formu yeniden açın.",
+          "footerPrimaryLabelBeforeClick": "En güncel bilgileri yükle",
+          "clicked": "En güncel bilgileri yükle",
+          "refreshCalls": 1,
+          "drawerClosedAfterRefresh": true,
+          "activeElementAfterRefresh": {
+            "tag": "BUTTON",
+            "label": "Personeli ve zamanı birlikte değiştir",
+            "text": "Personeli ve zamanı birlikte değiştir",
+            "className": "primary-button compact-button",
+            "id": null,
+            "name": null,
+            "type": "button",
+            "disabled": false,
+            "isBody": false,
+            "focusVisible": false,
+            "outlineStyle": "none",
+            "outlineWidth": "0px",
+            "outlineColor": "oklch(0.99 0.002 245)"
+          },
+          "bridge": {
+            "surface": "f39",
+            "caseState": "refresh",
+            "onChangedCalls": 0,
+            "transferCalls": 1,
+            "refreshCalls": 1,
+            "committedReceipts": [],
+            "lastPatchInput": {
+              "expectedVersion": 4,
+              "assignedTo": "staff-2",
+              "scheduledAt": "2026-11-27T11:00:00.000Z"
+            },
+            "mountedAt": "2026-11-26T08:00:00.000Z"
+          }
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f39-refresh-1440x960",
+      "domLabels": [
+        "Vazgeç",
+        "En güncel bilgileri yükle"
+      ],
+      "visualBefore": [
+        "En güncel bilgileri yükle",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "En güncel bilgileri yükle"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        44,
+        44
+      ],
+      "min44After": true,
+      "tabAfter": [
+        true,
+        true
+      ],
+      "focusVisibleAfter": true,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "timeChange": {
+          "method": "schedule-quick-preset",
+          "label": "Yarın 14:00",
+          "index": 2,
+          "total": 4,
+          "ariaPressed": "false",
+          "value": "2026-11-27T14:00"
+        },
+        "submit": {
+          "submitted": true,
+          "transferCalls": 1,
+          "lastPatchInput": {
+            "expectedVersion": 4,
+            "assignedTo": "staff-2",
+            "scheduledAt": "2026-11-27T11:00:00.000Z"
+          },
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        },
+        "refresh": {
+          "staleText": "İş başka bir işlemle güncellendi. Devam etmek için güncel bilgileri inceleyip formu yeniden açın.",
+          "footerPrimaryLabelBeforeClick": "En güncel bilgileri yükle",
+          "clicked": "En güncel bilgileri yükle",
+          "refreshCalls": 1,
+          "drawerClosedAfterRefresh": true,
+          "activeElementAfterRefresh": {
+            "tag": "BUTTON",
+            "label": "Personeli ve zamanı birlikte değiştir",
+            "text": "Personeli ve zamanı birlikte değiştir",
+            "className": "primary-button compact-button",
+            "id": null,
+            "name": null,
+            "type": "button",
+            "disabled": false,
+            "isBody": false,
+            "focusVisible": false,
+            "outlineStyle": "none",
+            "outlineWidth": "0px",
+            "outlineColor": "oklch(0.99 0.002 245)"
+          },
+          "bridge": {
+            "surface": "f39",
+            "caseState": "refresh",
+            "onChangedCalls": 0,
+            "transferCalls": 1,
+            "refreshCalls": 1,
+            "committedReceipts": [],
+            "lastPatchInput": {
+              "expectedVersion": 4,
+              "assignedTo": "staff-2",
+              "scheduledAt": "2026-11-27T11:00:00.000Z"
+            },
+            "mountedAt": "2026-11-26T08:00:00.000Z"
+          }
+        }
+      },
+      "stateAfter": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "timeChange": {
+          "method": "schedule-quick-preset",
+          "label": "Yarın 14:00",
+          "index": 2,
+          "total": 4,
+          "ariaPressed": "false",
+          "value": "2026-11-27T14:00"
+        },
+        "submit": {
+          "submitted": true,
+          "transferCalls": 1,
+          "lastPatchInput": {
+            "expectedVersion": 4,
+            "assignedTo": "staff-2",
+            "scheduledAt": "2026-11-27T11:00:00.000Z"
+          },
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        },
+        "refresh": {
+          "staleText": "İş başka bir işlemle güncellendi. Devam etmek için güncel bilgileri inceleyip formu yeniden açın.",
+          "footerPrimaryLabelBeforeClick": "En güncel bilgileri yükle",
+          "clicked": "En güncel bilgileri yükle",
+          "refreshCalls": 1,
+          "drawerClosedAfterRefresh": true,
+          "activeElementAfterRefresh": {
+            "tag": "BUTTON",
+            "label": "Personeli ve zamanı birlikte değiştir",
+            "text": "Personeli ve zamanı birlikte değiştir",
+            "className": "primary-button compact-button",
+            "id": null,
+            "name": null,
+            "type": "button",
+            "disabled": false,
+            "isBody": false,
+            "focusVisible": false,
+            "outlineStyle": "none",
+            "outlineWidth": "0px",
+            "outlineColor": "oklch(0.99 0.002 245)"
+          },
+          "bridge": {
+            "surface": "f39",
+            "caseState": "refresh",
+            "onChangedCalls": 0,
+            "transferCalls": 1,
+            "refreshCalls": 1,
+            "committedReceipts": [],
+            "lastPatchInput": {
+              "expectedVersion": 4,
+              "assignedTo": "staff-2",
+              "scheduledAt": "2026-11-27T11:00:00.000Z"
+            },
+            "mountedAt": "2026-11-26T08:00:00.000Z"
+          }
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f39-refresh-text200-390x844",
+      "domLabels": [
+        "Vazgeç",
+        "En güncel bilgileri yükle"
+      ],
+      "visualBefore": [
+        "En güncel bilgileri yükle",
+        "Vazgeç"
+      ],
+      "visualAfter": [
+        "Vazgeç",
+        "En güncel bilgileri yükle"
+      ],
+      "matchBefore": false,
+      "matchAfter": true,
+      "heightsAfter": [
+        88,
+        103.2
+      ],
+      "min44After": true,
+      "tabAfter": [
+        true,
+        true
+      ],
+      "focusVisibleAfter": true,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        0
+      ],
+      "stateBefore": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "timeChange": {
+          "method": "schedule-quick-preset",
+          "label": "Yarın 14:00",
+          "index": 2,
+          "total": 4,
+          "ariaPressed": "false",
+          "value": "2026-11-27T14:00"
+        },
+        "submit": {
+          "submitted": true,
+          "transferCalls": 1,
+          "lastPatchInput": {
+            "expectedVersion": 4,
+            "assignedTo": "staff-2",
+            "scheduledAt": "2026-11-27T11:00:00.000Z"
+          },
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        },
+        "refresh": {
+          "staleText": "İş başka bir işlemle güncellendi. Devam etmek için güncel bilgileri inceleyip formu yeniden açın.",
+          "footerPrimaryLabelBeforeClick": "En güncel bilgileri yükle",
+          "clicked": "En güncel bilgileri yükle",
+          "refreshCalls": 1,
+          "drawerClosedAfterRefresh": true,
+          "activeElementAfterRefresh": {
+            "tag": "BUTTON",
+            "label": "Personeli ve zamanı birlikte değiştir",
+            "text": "Personeli ve zamanı birlikte değiştir",
+            "className": "primary-button compact-button",
+            "id": null,
+            "name": null,
+            "type": "button",
+            "disabled": false,
+            "isBody": false,
+            "focusVisible": false,
+            "outlineStyle": "none",
+            "outlineWidth": "0px",
+            "outlineColor": "oklch(0.99 0.002 245)"
+          },
+          "bridge": {
+            "surface": "f39",
+            "caseState": "refresh",
+            "onChangedCalls": 0,
+            "transferCalls": 1,
+            "refreshCalls": 1,
+            "committedReceipts": [],
+            "lastPatchInput": {
+              "expectedVersion": 4,
+              "assignedTo": "staff-2",
+              "scheduledAt": "2026-11-27T11:00:00.000Z"
+            },
+            "mountedAt": "2026-11-26T08:00:00.000Z"
+          }
+        }
+      },
+      "stateAfter": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "timeChange": {
+          "method": "schedule-quick-preset",
+          "label": "Yarın 14:00",
+          "index": 2,
+          "total": 4,
+          "ariaPressed": "false",
+          "value": "2026-11-27T14:00"
+        },
+        "submit": {
+          "submitted": true,
+          "transferCalls": 1,
+          "lastPatchInput": {
+            "expectedVersion": 4,
+            "assignedTo": "staff-2",
+            "scheduledAt": "2026-11-27T11:00:00.000Z"
+          },
+          "transferRequests": [
+            "PATCH /api/job-cards/f39-job-1?includeSaleCapability=true"
+          ]
+        },
+        "refresh": {
+          "staleText": "İş başka bir işlemle güncellendi. Devam etmek için güncel bilgileri inceleyip formu yeniden açın.",
+          "footerPrimaryLabelBeforeClick": "En güncel bilgileri yükle",
+          "clicked": "En güncel bilgileri yükle",
+          "refreshCalls": 1,
+          "drawerClosedAfterRefresh": true,
+          "activeElementAfterRefresh": {
+            "tag": "BUTTON",
+            "label": "Personeli ve zamanı birlikte değiştir",
+            "text": "Personeli ve zamanı birlikte değiştir",
+            "className": "primary-button compact-button",
+            "id": null,
+            "name": null,
+            "type": "button",
+            "disabled": false,
+            "isBody": false,
+            "focusVisible": false,
+            "outlineStyle": "none",
+            "outlineWidth": "0px",
+            "outlineColor": "oklch(0.99 0.002 245)"
+          },
+          "bridge": {
+            "surface": "f39",
+            "caseState": "refresh",
+            "onChangedCalls": 0,
+            "transferCalls": 1,
+            "refreshCalls": 1,
+            "committedReceipts": [],
+            "lastPatchInput": {
+              "expectedVersion": 4,
+              "assignedTo": "staff-2",
+              "scheduledAt": "2026-11-27T11:00:00.000Z"
+            },
+            "mountedAt": "2026-11-26T08:00:00.000Z"
+          }
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": true
+    },
+    {
+      "caseId": "f39-cancel-390x844",
+      "domLabels": null,
+      "visualBefore": null,
+      "visualAfter": null,
+      "matchBefore": null,
+      "matchAfter": null,
+      "heightsAfter": [],
+      "min44After": true,
+      "tabAfter": null,
+      "focusVisibleAfter": null,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        null
+      ],
+      "stateBefore": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "cancel": {
+          "clicked": "Vazgeç",
+          "drawerClosed": true,
+          "activeElementAfterClose": {
+            "tag": "BUTTON",
+            "label": "Personeli ve zamanı birlikte değiştir",
+            "text": "Personeli ve zamanı birlikte değiştir",
+            "className": "primary-button compact-button",
+            "id": null,
+            "name": null,
+            "type": "button",
+            "disabled": false,
+            "isBody": false,
+            "focusVisible": false,
+            "outlineStyle": "none",
+            "outlineWidth": "0px",
+            "outlineColor": "oklch(0.99 0.002 245)"
+          },
+          "bridge": {
+            "surface": "f39",
+            "caseState": "cancel",
+            "onChangedCalls": 0,
+            "transferCalls": 0,
+            "refreshCalls": 0,
+            "committedReceipts": [],
+            "lastPatchInput": null,
+            "mountedAt": "2026-11-26T08:00:00.000Z"
+          }
+        }
+      },
+      "stateAfter": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "cancel": {
+          "clicked": "Vazgeç",
+          "drawerClosed": true,
+          "activeElementAfterClose": {
+            "tag": "BUTTON",
+            "label": "Personeli ve zamanı birlikte değiştir",
+            "text": "Personeli ve zamanı birlikte değiştir",
+            "className": "primary-button compact-button",
+            "id": null,
+            "name": null,
+            "type": "button",
+            "disabled": false,
+            "isBody": false,
+            "focusVisible": false,
+            "outlineStyle": "none",
+            "outlineWidth": "0px",
+            "outlineColor": "oklch(0.99 0.002 245)"
+          },
+          "bridge": {
+            "surface": "f39",
+            "caseState": "cancel",
+            "onChangedCalls": 0,
+            "transferCalls": 0,
+            "refreshCalls": 0,
+            "committedReceipts": [],
+            "lastPatchInput": null,
+            "mountedAt": "2026-11-26T08:00:00.000Z"
+          }
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": null
+    },
+    {
+      "caseId": "f39-cancel-720x844",
+      "domLabels": null,
+      "visualBefore": null,
+      "visualAfter": null,
+      "matchBefore": null,
+      "matchAfter": null,
+      "heightsAfter": [],
+      "min44After": true,
+      "tabAfter": null,
+      "focusVisibleAfter": null,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        null
+      ],
+      "stateBefore": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "cancel": {
+          "clicked": "Vazgeç",
+          "drawerClosed": true,
+          "activeElementAfterClose": {
+            "tag": "BUTTON",
+            "label": "Personeli ve zamanı birlikte değiştir",
+            "text": "Personeli ve zamanı birlikte değiştir",
+            "className": "primary-button compact-button",
+            "id": null,
+            "name": null,
+            "type": "button",
+            "disabled": false,
+            "isBody": false,
+            "focusVisible": false,
+            "outlineStyle": "none",
+            "outlineWidth": "0px",
+            "outlineColor": "oklch(0.99 0.002 245)"
+          },
+          "bridge": {
+            "surface": "f39",
+            "caseState": "cancel",
+            "onChangedCalls": 0,
+            "transferCalls": 0,
+            "refreshCalls": 0,
+            "committedReceipts": [],
+            "lastPatchInput": null,
+            "mountedAt": "2026-11-26T08:00:00.000Z"
+          }
+        }
+      },
+      "stateAfter": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "cancel": {
+          "clicked": "Vazgeç",
+          "drawerClosed": true,
+          "activeElementAfterClose": {
+            "tag": "BUTTON",
+            "label": "Personeli ve zamanı birlikte değiştir",
+            "text": "Personeli ve zamanı birlikte değiştir",
+            "className": "primary-button compact-button",
+            "id": null,
+            "name": null,
+            "type": "button",
+            "disabled": false,
+            "isBody": false,
+            "focusVisible": false,
+            "outlineStyle": "none",
+            "outlineWidth": "0px",
+            "outlineColor": "oklch(0.99 0.002 245)"
+          },
+          "bridge": {
+            "surface": "f39",
+            "caseState": "cancel",
+            "onChangedCalls": 0,
+            "transferCalls": 0,
+            "refreshCalls": 0,
+            "committedReceipts": [],
+            "lastPatchInput": null,
+            "mountedAt": "2026-11-26T08:00:00.000Z"
+          }
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": null
+    },
+    {
+      "caseId": "f39-cancel-1440x960",
+      "domLabels": null,
+      "visualBefore": null,
+      "visualAfter": null,
+      "matchBefore": null,
+      "matchAfter": null,
+      "heightsAfter": [],
+      "min44After": true,
+      "tabAfter": null,
+      "focusVisibleAfter": null,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        null
+      ],
+      "stateBefore": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "cancel": {
+          "clicked": "Vazgeç",
+          "drawerClosed": true,
+          "activeElementAfterClose": {
+            "tag": "BUTTON",
+            "label": "Personeli ve zamanı birlikte değiştir",
+            "text": "Personeli ve zamanı birlikte değiştir",
+            "className": "primary-button compact-button",
+            "id": null,
+            "name": null,
+            "type": "button",
+            "disabled": false,
+            "isBody": false,
+            "focusVisible": false,
+            "outlineStyle": "none",
+            "outlineWidth": "0px",
+            "outlineColor": "oklch(0.99 0.002 245)"
+          },
+          "bridge": {
+            "surface": "f39",
+            "caseState": "cancel",
+            "onChangedCalls": 0,
+            "transferCalls": 0,
+            "refreshCalls": 0,
+            "committedReceipts": [],
+            "lastPatchInput": null,
+            "mountedAt": "2026-11-26T08:00:00.000Z"
+          }
+        }
+      },
+      "stateAfter": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "cancel": {
+          "clicked": "Vazgeç",
+          "drawerClosed": true,
+          "activeElementAfterClose": {
+            "tag": "BUTTON",
+            "label": "Personeli ve zamanı birlikte değiştir",
+            "text": "Personeli ve zamanı birlikte değiştir",
+            "className": "primary-button compact-button",
+            "id": null,
+            "name": null,
+            "type": "button",
+            "disabled": false,
+            "isBody": false,
+            "focusVisible": false,
+            "outlineStyle": "none",
+            "outlineWidth": "0px",
+            "outlineColor": "oklch(0.99 0.002 245)"
+          },
+          "bridge": {
+            "surface": "f39",
+            "caseState": "cancel",
+            "onChangedCalls": 0,
+            "transferCalls": 0,
+            "refreshCalls": 0,
+            "committedReceipts": [],
+            "lastPatchInput": null,
+            "mountedAt": "2026-11-26T08:00:00.000Z"
+          }
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": null
+    },
+    {
+      "caseId": "f39-cancel-text200-390x844",
+      "domLabels": null,
+      "visualBefore": null,
+      "visualAfter": null,
+      "matchBefore": null,
+      "matchAfter": null,
+      "heightsAfter": [],
+      "min44After": true,
+      "tabAfter": null,
+      "focusVisibleAfter": null,
+      "hitAfter": true,
+      "overflowAfter": [
+        0,
+        null
+      ],
+      "stateBefore": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "cancel": {
+          "clicked": "Vazgeç",
+          "drawerClosed": true,
+          "activeElementAfterClose": {
+            "tag": "BUTTON",
+            "label": "Personeli ve zamanı birlikte değiştir",
+            "text": "Personeli ve zamanı birlikte değiştir",
+            "className": "primary-button compact-button",
+            "id": null,
+            "name": null,
+            "type": "button",
+            "disabled": false,
+            "isBody": false,
+            "focusVisible": false,
+            "outlineStyle": "none",
+            "outlineWidth": "0px",
+            "outlineColor": "oklch(0.99 0.002 245)"
+          },
+          "bridge": {
+            "surface": "f39",
+            "caseState": "cancel",
+            "onChangedCalls": 0,
+            "transferCalls": 0,
+            "refreshCalls": 0,
+            "committedReceipts": [],
+            "lastPatchInput": null,
+            "mountedAt": "2026-11-26T08:00:00.000Z"
+          }
+        }
+      },
+      "stateAfter": {
+        "staffOptions": [
+          {
+            "value": "",
+            "label": "Personel seçin"
+          },
+          {
+            "value": "staff-2",
+            "label": "Mehmet Personel"
+          },
+          {
+            "value": "staff-3",
+            "label": "Zeynep Personel"
+          }
+        ],
+        "cancel": {
+          "clicked": "Vazgeç",
+          "drawerClosed": true,
+          "activeElementAfterClose": {
+            "tag": "BUTTON",
+            "label": "Personeli ve zamanı birlikte değiştir",
+            "text": "Personeli ve zamanı birlikte değiştir",
+            "className": "primary-button compact-button",
+            "id": null,
+            "name": null,
+            "type": "button",
+            "disabled": false,
+            "isBody": false,
+            "focusVisible": false,
+            "outlineStyle": "none",
+            "outlineWidth": "0px",
+            "outlineColor": "oklch(0.99 0.002 245)"
+          },
+          "bridge": {
+            "surface": "f39",
+            "caseState": "cancel",
+            "onChangedCalls": 0,
+            "transferCalls": 0,
+            "refreshCalls": 0,
+            "committedReceipts": [],
+            "lastPatchInput": null,
+            "mountedAt": "2026-11-26T08:00:00.000Z"
+          }
+        }
+      },
+      "unexpected": [
+        [],
+        []
+      ],
+      "pageErrors": [
+        [],
+        []
+      ],
+      "footerPresentAfter": null
+    }
+  ]
+}

@@ -796,4 +796,107 @@ describe('responsive authenticated AppShell', () => {
     expect(css).toMatch(/\.shell-drawer-backdrop\s*\{[^}]*z-index:\s*30/);
     expect(css).toMatch(/\.notification-center-desktop-layer, \.notification-center-backdrop\s*\{[^}]*z-index:\s*40/);
   });
+
+  it('publishes measured mobile chrome heights on :root and cleans them up on desktop, session change and unmount', async () => {
+    const observed: Array<{ target: Element; options?: ResizeObserverOptions }> = [];
+    let disconnected = 0;
+    let triggerResize: (() => void) | null = null;
+    const originalRO = globalThis.ResizeObserver;
+    class FakeResizeObserver {
+      callback: ResizeObserverCallback;
+      constructor(callback: ResizeObserverCallback) {
+        this.callback = callback;
+        triggerResize = () => callback([], this as unknown as ResizeObserver);
+      }
+      observe(target: Element, options?: ResizeObserverOptions) { observed.push({ target, options }); }
+      unobserve() {}
+      disconnect() { disconnected += 1; }
+    }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+
+    let topHeight = 61;
+    let bottomHeight = 62;
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('mobile-top-bar')) {
+        return { top: 0, bottom: topHeight, left: 0, right: 390, width: 390, height: topHeight, x: 0, y: 0, toJSON() {} } as DOMRect;
+      }
+      if (this.classList.contains('mobile-bottom-nav')) {
+        return { top: 844 - bottomHeight, bottom: 844, left: 0, right: 390, width: 390, height: bottomHeight, x: 0, y: 844 - bottomHeight, toJSON() {} } as DOMRect;
+      }
+      return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {} } as DOMRect;
+    });
+
+    let desktopMatches = false;
+    const mediaListeners = new Set<(event: MediaQueryListEvent) => void>();
+    const mediaList = {
+      get matches() { return desktopMatches; },
+      media: '(min-width: 64rem)',
+      onchange: null,
+      addEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => { mediaListeners.add(listener); },
+      removeEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => { mediaListeners.delete(listener); },
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => true,
+    };
+    const emitMediaChange = () => {
+      const event = { matches: desktopMatches, media: '(min-width: 64rem)' } as MediaQueryListEvent;
+      mediaListeners.forEach((fn) => fn(event));
+    };
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue(mediaList));
+
+    try {
+      await act(async () => root.render(
+        <MemoryRouter initialEntries={['/jobs']}>
+          <AppShell user={staff} pendingSignOut={false} onSignOut={() => {}}>
+            <main><h1>İçerik</h1></main>
+          </AppShell>
+        </MemoryRouter>,
+      ));
+      expect(document.documentElement.style.getPropertyValue('--shell-mobile-top-height')).toBe('61px');
+      expect(document.documentElement.style.getPropertyValue('--shell-mobile-bottom-height')).toBe('62px');
+      expect(observed.some((entry) => entry.target.classList.contains('mobile-top-bar') && entry.options?.box === 'border-box')).toBe(true);
+      expect(observed.some((entry) => entry.target.classList.contains('mobile-bottom-nav') && entry.options?.box === 'border-box')).toBe(true);
+
+      // ResizeObserver update (e.g. wrapped bottom nav at 200% text) updates :root custom properties.
+      topHeight = 121;
+      bottomHeight = 151.11;
+      await act(async () => { triggerResize?.(); });
+      expect(document.documentElement.style.getPropertyValue('--shell-mobile-top-height')).toBe('121px');
+      expect(document.documentElement.style.getPropertyValue('--shell-mobile-bottom-height')).toBe('152px');
+
+      // Session / user switch disconnects previous observer and re-measures cleanly.
+      const beforeSessionSwitchDisconnects = disconnected;
+      await act(async () => root.render(
+        <MemoryRouter initialEntries={['/jobs']}>
+          <AppShell user={manager} pendingSignOut={false} onSignOut={() => {}}>
+            <main><h1>İçerik</h1></main>
+          </AppShell>
+        </MemoryRouter>,
+      ));
+      expect(disconnected).toBeGreaterThan(beforeSessionSwitchDisconnects);
+      expect(document.documentElement.style.getPropertyValue('--shell-mobile-top-height')).toBe('121px');
+      expect(document.documentElement.style.getPropertyValue('--shell-mobile-bottom-height')).toBe('152px');
+
+      // Live mobile -> desktop transition disconnects observer and removes both custom properties.
+      const beforeDesktopDisconnects = disconnected;
+      desktopMatches = true;
+      await act(async () => { emitMediaChange(); });
+      expect(disconnected).toBeGreaterThan(beforeDesktopDisconnects);
+      expect(document.documentElement.style.getPropertyValue('--shell-mobile-top-height')).toBe('');
+      expect(document.documentElement.style.getPropertyValue('--shell-mobile-bottom-height')).toBe('');
+
+      // Live desktop -> mobile transition re-publishes, then unmount cleans up observer and variables.
+      desktopMatches = false;
+      await act(async () => { emitMediaChange(); });
+      expect(document.documentElement.style.getPropertyValue('--shell-mobile-bottom-height')).toBe('152px');
+      const beforeUnmountDisconnects = disconnected;
+      await act(async () => { root.unmount(); });
+      expect(disconnected).toBeGreaterThan(beforeUnmountDisconnects);
+      expect(document.documentElement.style.getPropertyValue('--shell-mobile-top-height')).toBe('');
+      expect(document.documentElement.style.getPropertyValue('--shell-mobile-bottom-height')).toBe('');
+    } finally {
+      rectSpy.mockRestore();
+      vi.stubGlobal('ResizeObserver', originalRO);
+    }
+  });
 });

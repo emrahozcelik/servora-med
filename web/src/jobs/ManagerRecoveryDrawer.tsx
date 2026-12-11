@@ -87,6 +87,7 @@ import { ScheduleQuickControls } from './ScheduleQuickControls';
 import {
   defaultScheduledLocalValue,
   isoInstantToLocalDateTime,
+  isoInstantToLocalDateTimeCeilMinute,
   localDateTimeToIso,
 } from './scheduling';
 import {
@@ -199,6 +200,8 @@ type FieldErrors = Partial<{
   title: string;
   engagementKind: string;
   customerId: string;
+  meetingHeldAt: string;
+  meetingHeldNote: string;
   rejectNote: string;
   acknowledgeNote: string;
   general: string;
@@ -206,8 +209,16 @@ type FieldErrors = Partial<{
 
 const NOTE_MAX_LENGTH = 2000;
 const REASON_REQUIRED_MESSAGE = 'Gecikmeyi sonlandıran tarih değişikliği için gerekçe yazın.';
+// UI-010 D-2: the reload keeps the open draft, so the out-of-date notice no
+// longer asks the manager to reopen the form.
 const STALE_MESSAGE =
-  'İş başka bir işlemle güncellendi. Devam etmek için güncel bilgileri inceleyip formu yeniden açın.';
+  'Bu iş başka bir işlemle güncellendi. Seçimleriniz korunuyor; devam etmek için en güncel bilgileri yükleyin.';
+// UI-010 D-3/D-5: in-place reload and removed-decision notices.
+const ADOPTED_MESSAGE = 'Güncel bilgiler yüklendi. Seçimlerinizi kontrol edip yeniden onaylayın.';
+const DECISION_REMOVED_MESSAGE =
+  'Seçili karar artık geçerli değil. Güncel bilgileri inceleyip kararı yeniden seçin.';
+const ADOPT_CONFLICTS_TITLE =
+  'Başka bir oturumda da değişen alanlar (sizin değeriniz korundu):';
 
 function formatContextSchedule(job: JobCard): string {
   if (!job.scheduledAt) return 'Planlanmadı';
@@ -260,6 +271,8 @@ function submitButtonLabel(
       return correctWithClosure ? 'Not ekleyip kaydet' : 'Değişiklikleri kaydet';
     case 'CANCEL':
       return 'İptal adımına geç';
+    case 'MEETING_HELD':
+      return 'Görüşme gerçekleşti olarak kapat';
     case 'REJECT_CHANGE_REQUEST':
       return 'Talebi reddet';
     case 'ACKNOWLEDGED_ONLY':
@@ -317,6 +330,7 @@ export function ManagerRecoveryDrawer({
   // Shared staff list (REASSIGN_AND_RESCHEDULE) and recovery candidates (REASSIGN_KEEP_TIME)
   const [staffLoad, setStaffLoad] = useState<StaffLoadState>({ kind: 'loading' });
   const [staffReloadKey, setStaffReloadKey] = useState(0);
+  const [candidateSelectionUnavailable, setCandidateSelectionUnavailable] = useState(false);
   const [candidateLoad, setCandidateLoad] = useState<CandidateLoadState>({ kind: 'idle' });
   const candidateLoadRef = useRef<CandidateLoadState>({ kind: 'idle' });
   candidateLoadRef.current = candidateLoad;
@@ -345,9 +359,15 @@ export function ManagerRecoveryDrawer({
   const [correctEngagementKind, setCorrectEngagementKind] = useState<JobCardEngagementKind>('SALES_MEETING');
   const [correctCustomerId, setCorrectCustomerId] = useState('');
   const [correctCustomerReady, setCorrectCustomerReady] = useState(true);
+  const [correctCustomerLookupRevision, setCorrectCustomerLookupRevision] = useState(0);
   const [correctPriority, setCorrectPriority] = useState<JobCardPriority>('normal');
   const [correctResolveCr, setCorrectResolveCr] = useState(false);
 
+  const [meetingHeldLocal, setMeetingHeldLocal] = useState('');
+  const [meetingHeldNote, setMeetingHeldNote] = useState('');
+  const [meetingHeldMaxLocal, setMeetingHeldMaxLocal] = useState(
+    () => isoInstantToLocalDateTime(new Date().toISOString()),
+  );
   const [rejectNote, setRejectNote] = useState('');
   const [acknowledgeNote, setAcknowledgeNote] = useState('');
 
@@ -367,6 +387,14 @@ export function ManagerRecoveryDrawer({
   const [comparisonConflict, setComparisonConflict] = useState<ComparisonConflictSnapshot | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [pending, setPending] = useState(false);
+  // UI-010 D-3/D-4: an in-place reload requests an adoption that runs after the
+  // parent re-render, so it sees the reloaded record.
+  const [adoptTick, setAdoptTick] = useState(0);
+  const [adoptConflicts, setAdoptConflicts] = useState<string[]>([]);
+  const [adopted, setAdopted] = useState(false);
+  const [decisionRemovedNotice, setDecisionRemovedNotice] = useState(false);
+  const adoptionDecisionCheckRef = useRef(false);
+  const adoptFocusPendingRef = useRef(false);
   const [canonicalRead, setCanonicalRead] = useState<CanonicalReadState>({
     kind: 'pending',
     reason: 'opening',
@@ -408,6 +436,8 @@ export function ManagerRecoveryDrawer({
   const correctCustomerIdDom = `${idPrefix}-correct-customer`;
   const correctPriorityId = `${idPrefix}-correct-priority`;
   const correctCloseCrId = `${idPrefix}-correct-close-cr`;
+  const meetingHeldTimeId = `${idPrefix}-meeting-held-at`;
+  const meetingHeldNoteId = `${idPrefix}-meeting-held-note`;
   const rejectNoteId = `${idPrefix}-reject-note`;
   const ackNoteId = `${idPrefix}-ack-note`;
 
@@ -422,6 +452,8 @@ export function ManagerRecoveryDrawer({
   const transferTimeRef = useRef<HTMLElement | null>(null);
   const correctTitleRef = useRef<HTMLInputElement>(null);
   const correctEngagementRef = useRef<HTMLSelectElement>(null);
+  const meetingHeldTimeRef = useRef<HTMLElement | null>(null);
+  const meetingHeldNoteRef = useRef<HTMLTextAreaElement>(null);
   const rejectNoteRef = useRef<HTMLTextAreaElement>(null);
   const ackNoteRef = useRef<HTMLTextAreaElement>(null);
 
@@ -535,6 +567,7 @@ export function ManagerRecoveryDrawer({
     setRescheduleResolveCr(false);
 
     setReassignKeepStaffId('');
+    setCandidateSelectionUnavailable(false);
 
     setTransferStaffId('');
     setTransferLocal(startLocal);
@@ -550,6 +583,9 @@ export function ManagerRecoveryDrawer({
     setCorrectPriority(job.priority);
     setCorrectResolveCr(false);
 
+    setMeetingHeldLocal('');
+    setMeetingHeldNote('');
+    setMeetingHeldMaxLocal(isoInstantToLocalDateTime(new Date().toISOString()));
     setRejectNote('');
     setAcknowledgeNote('');
     setCancelContinuity(
@@ -563,6 +599,11 @@ export function ManagerRecoveryDrawer({
     setSubmitError('');
     setRefreshRequired(false);
     setComparisonConflict(null);
+    setAdoptConflicts([]);
+    setAdopted(false);
+    setDecisionRemovedNotice(false);
+    adoptionDecisionCheckRef.current = false;
+    adoptFocusPendingRef.current = false;
     intentActionIdRef.current = null;
     setPanel('recovery');
     void runCanonicalRefresh('opening');
@@ -616,6 +657,7 @@ export function ManagerRecoveryDrawer({
           ...reviewedJob,
           assignmentOffer: job.assignmentOffer,
           changeRequest: job.changeRequest,
+          meetingHeldDecisionAvailable: job.meetingHeldDecisionAvailable,
           recoveryTiming: job.recoveryTiming,
           recoveryRisk: job.recoveryRisk,
         }
@@ -653,13 +695,45 @@ export function ManagerRecoveryDrawer({
     && (plan.proposalStatus === 'UNKNOWN' || plan.timing.appointmentStatus === 'UNKNOWN');
 
   useEffect(() => {
-    if (!open || !timingTrusted || selectedDecisionEligible) return;
+    if (!open || !timingTrusted) return;
+    if (selectedDecisionEligible) {
+      adoptionDecisionCheckRef.current = false;
+      return;
+    }
     // Fresh facts removed the selected action (for example
     // ACCEPT_PROPOSED_TIME after same-version EXPIRED). Clear only that
     // selection; never auto-select a fallback and keep every draft value.
     setSelectedDecision(null);
     setErrors((prev) => (prev.decision ? { ...prev, decision: undefined } : prev));
+    if (adoptionDecisionCheckRef.current) {
+      // UI-010 D-5: the in-place reload removed the selected decision (R-7
+      // still applies: no replacement is chosen automatically).
+      adoptionDecisionCheckRef.current = false;
+      setDecisionRemovedNotice(true);
+    }
   }, [open, timingTrusted, selectedDecisionEligible]);
+
+  // UI-010 D-3: after a successful in-place reload, focus follows the existing
+  // canonical retry pattern: the enabled submit, else the checked or first
+  // enabled decision. It never steals focus on its own; only an adoption
+  // requested it.
+  useEffect(() => {
+    if (!adoptFocusPendingRef.current || !formOpen || formLocked) return;
+    adoptFocusPendingRef.current = false;
+    const submit = submitBtnRef.current;
+    if (submit && !submit.disabled) {
+      submit.focus();
+      return;
+    }
+    const form = submit?.closest('form')
+      ?? document.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]');
+    const decision = form?.querySelector<HTMLInputElement>(
+      'input[name="manager-recovery-decision"]:checked',
+    ) ?? form?.querySelector<HTMLInputElement>(
+      'input[name="manager-recovery-decision"]:not(:disabled)',
+    );
+    decision?.focus();
+  }, [formOpen, formLocked, selectedDecision, selectedDecisionEligible]);
 
   // Gate the candidate endpoint strictly to pre-start on-site jobs with a positive stored interval.
   // GENERAL_TASK, historical START_ONLY, and unscheduled jobs stay on listStaff -> PATCH without availability claims.
@@ -706,8 +780,19 @@ export function ManagerRecoveryDrawer({
     const loadingState: CandidateLoadState = { kind: 'loading', source };
     candidateLoadRef.current = loadingState;
     setCandidateLoad(loadingState);
-    void loadCandidatesFn(reviewedJob.id, { limit: CANDIDATE_PAGE_SIZE, offset: 0 })
-      .then((response) => {
+    // An initial load with a saved selection follows canonical adoption.
+    // Search the newly verified pages through that selection before deciding
+    // that it is unavailable. A failed page leaves the draft intact for retry.
+    const retainedStaffId = source === 'initial' ? reassignKeepStaffId : '';
+    void (async () => {
+      const items: RecoveryStaffCandidate[] = [];
+      let nextOffset = 0;
+      let hasMore: boolean;
+      do {
+        const response = await loadCandidatesFn(reviewedJob.id, {
+          limit: CANDIDATE_PAGE_SIZE,
+          offset: nextOffset,
+        });
         if (candidateSeqRef.current !== seq) return;
         if (!isCandidateResponseFresh(response, reviewedJob)) {
           const staleState: CandidateLoadState = { kind: 'stale' };
@@ -717,39 +802,35 @@ export function ManagerRecoveryDrawer({
           setSubmitError(STALE_MESSAGE);
           return;
         }
-        const effectiveHasMore = response.hasMore && response.items.length > 0;
-        const readyState: CandidateLoadState = {
-          kind: 'ready',
-          items: response.items,
-          nextOffset: response.offset + response.items.length,
-          hasMore: effectiveHasMore,
-          loadingMore: false,
-          loadMoreError: null,
-        };
-        candidateLoadRef.current = readyState;
-        setCandidateLoad(readyState);
-        if (source === 'conflict') {
-          setReassignKeepStaffId('');
+        if (response.offset !== nextOffset) throw new Error('Unexpected candidate page offset');
+        items.push(...response.items);
+        nextOffset += response.items.length;
+        hasMore = response.hasMore && response.items.length > 0;
+      } while (hasMore && retainedStaffId !== '' && !items.some((item) => item.id === retainedStaffId));
+
+      const readyState: CandidateLoadState = {
+        kind: 'ready', items, nextOffset, hasMore, loadingMore: false, loadMoreError: null,
+      };
+      candidateLoadRef.current = readyState;
+      setCandidateLoad(readyState);
+      if (source === 'conflict') {
+        setReassignKeepStaffId('');
+        keepStaffInteractedRef.current = false;
+      } else {
+        const isAvailable = (staffId: string) => items.some(
+          (item) => item.id === staffId && item.availability === 'AVAILABLE',
+        );
+        setCandidateSelectionUnavailable(retainedStaffId !== '' && !isAvailable(retainedStaffId));
+        setReassignKeepStaffId((current) => {
+          if (current === '' || isAvailable(current)) return current;
           keepStaffInteractedRef.current = false;
-        } else {
-          setReassignKeepStaffId((current) => {
-            if (current === '') return '';
-            const confirmedAvailable = response.items.some(
-              (item) => item.id === current && item.availability === 'AVAILABLE',
-            );
-            if (!confirmedAvailable) {
-              keepStaffInteractedRef.current = false;
-              return '';
-            }
-            return current;
-          });
-        }
-        if (source !== 'initial') {
-          setCandidateStatusAnnouncement(
-            formatCandidateStatusAnnouncement(response.items, effectiveHasMore),
-          );
-        }
-      })
+          return '';
+        });
+      }
+      if (source !== 'initial') {
+        setCandidateStatusAnnouncement(formatCandidateStatusAnnouncement(items, hasMore));
+      }
+    })()
       .catch((caught: unknown) => {
         if (candidateSeqRef.current !== seq) return;
         if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
@@ -1158,7 +1239,9 @@ export function ManagerRecoveryDrawer({
         ? rescheduleLocal
         : selectedDecision === 'REASSIGN_AND_RESCHEDULE'
           ? transferLocal
-          : '';
+          : selectedDecision === 'MEETING_HELD'
+            ? meetingHeldLocal
+            : '';
     if (!localVal) return null;
     try {
       return formatWheelDisplay('datetime', localVal);
@@ -1207,6 +1290,7 @@ export function ManagerRecoveryDrawer({
   function selectDecision(nextId: ManagerRecoveryDecisionId) {
     if (formLocked) return;
     setSelectedDecision(nextId);
+    setDecisionRemovedNotice(false);
     setErrors({});
     setSubmitError('');
     clearIntentKey();
@@ -1218,19 +1302,118 @@ export function ManagerRecoveryDrawer({
     onClose();
   }
 
+  /**
+   * UI-010 D-3/D-7: `En güncel bilgileri yükle` reloads in place. On success
+   * the drawer stays open and requests an adoption that runs in an effect after
+   * the parent re-render, so it adopts the reloaded record rather than the one
+   * this click started from. A reload that settles after close, reopen or
+   * navigation is ignored (`canonicalSeqRef` / `openRef`).
+   */
   async function refreshFromConflict() {
+    const seq = canonicalSeqRef.current;
     setRefreshing(true);
     try {
       if (await onRefresh()) {
-        setRefreshRequired(false);
-        setComparisonConflict(null);
-        setPanel('closed');
-        onClose();
+        if (!openRef.current || canonicalSeqRef.current !== seq) return;
+        setAdoptTick((value) => value + 1);
       }
     } finally {
       setRefreshing(false);
     }
   }
+
+  /**
+   * UI-010 D-4: three-way adoption. A draft still equal to the value derived
+   * from the opening snapshot follows the reloaded record; a changed draft is
+   * kept, and a field the canonical record also changed is listed as a
+   * same-field conflict. Server-derived requirements follow the record and are
+   * never relaxed; user-only drafts are untouched.
+   */
+  function adoptCanonicalRecord(nextJob: JobCard) {
+    const previous = reviewedJob;
+    const conflicts: string[] = [];
+    function adoptValue<T extends string>(label: string, draft: T, before: T, after: T): T {
+      if (draft === before) return after;
+      if (before !== after) conflicts.push(label);
+      return draft;
+    }
+    const beforeStart = previous.scheduledAt ? isoInstantToLocalDateTime(previous.scheduledAt) : '';
+    const afterStart = nextJob.scheduledAt ? isoInstantToLocalDateTime(nextJob.scheduledAt) : '';
+
+    setRescheduleLocal(adoptValue('Yeni planlanan zaman', rescheduleLocal, beforeStart, afterStart));
+    setTransferLocal(adoptValue('Yeni planlanan zaman', transferLocal, beforeStart, afterStart));
+    setRescheduleDueDate(adoptValue(
+      'Son tarih (isteğe bağlı)',
+      rescheduleDueDate,
+      previous.dueDate ?? '',
+      nextJob.dueDate ?? '',
+    ));
+    setCorrectTitle(adoptValue('Başlık', correctTitle, previous.title, nextJob.title));
+    setCorrectDescription(adoptValue(
+      'Açıklama',
+      correctDescription,
+      previous.description ?? '',
+      nextJob.description ?? '',
+    ));
+    setCorrectEngagementKind(adoptValue(
+      'Görüşme / ziyaret türü',
+      correctEngagementKind,
+      previous.engagementKind ?? 'SALES_MEETING',
+      nextJob.engagementKind ?? 'SALES_MEETING',
+    ));
+    const nextCustomerId = adoptValue(
+      'Müşteri',
+      correctCustomerId,
+      previous.customerId ?? '',
+      nextJob.customerId ?? '',
+    );
+    if (nextCustomerId !== correctCustomerId) {
+      setCorrectCustomerId(nextCustomerId);
+      if (nextJob.type === 'SALES_MEETING' && nextJob.followUpContext === null) {
+        setCorrectCustomerReady(false);
+        setCorrectCustomerLookupRevision((value) => value + 1);
+      }
+    }
+    setCorrectPriority(adoptValue('Öncelik', correctPriority, previous.priority, nextJob.priority));
+
+    // Server-derived requirements follow the canonical record and never relax.
+    setRescheduleReasonRequired(
+      nextJob.hasOpenOverdueIncident === true || rescheduleReasonRequired,
+    );
+    // A past-start acknowledgement is a renewed review, never carried over.
+    setAcknowledgement(undefined);
+    setAckOriginDecision(null);
+    setErrors({});
+    setSubmitError('');
+    setRefreshRequired(false);
+    setComparisonConflict(null);
+    clearIntentKey();
+    setCandidateSelectionUnavailable(false);
+    // Availability belongs to the reviewed version and interval. A reload
+    // revalidates the selection through the initial candidate fetch.
+    candidateSeqRef.current += 1;
+    pendingCandidateFocusRef.current = null;
+    setCandidateStatusAnnouncement('');
+    const idleState: CandidateLoadState = { kind: 'idle' };
+    candidateLoadRef.current = idleState;
+    setCandidateLoad(idleState);
+    setCanonicalRead({ kind: 'ready' });
+    setAdoptConflicts(conflicts);
+    setAdopted(true);
+    setDecisionRemovedNotice(false);
+    adoptionDecisionCheckRef.current = selectedDecision !== null;
+    adoptFocusPendingRef.current = true;
+    // The adopted record becomes the new opening snapshot.
+    setReviewedJob(nextJob);
+  }
+
+  // Runs after the parent re-render that follows a settled in-place reload.
+  useEffect(() => {
+    if (adoptTick === 0 || !openRef.current) return;
+    adoptCanonicalRecord(job);
+    // Adoption uses the record of the render that carries the reloaded prop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adoptTick]);
 
   function focusFirstInvalid(nextErrors: FieldErrors) {
     if (nextErrors.staff) {
@@ -1265,6 +1448,14 @@ export function ManagerRecoveryDrawer({
     }
     if (nextErrors.customerId) {
       document.getElementById(correctCustomerIdDom)?.focus();
+      return;
+    }
+    if (nextErrors.meetingHeldAt) {
+      meetingHeldTimeRef.current?.focus();
+      return;
+    }
+    if (nextErrors.meetingHeldNote) {
+      meetingHeldNoteRef.current?.focus();
       return;
     }
     if (nextErrors.rejectNote) {
@@ -1663,8 +1854,8 @@ export function ManagerRecoveryDrawer({
   }
 
   async function runResolveRequest(
-    resolution: 'REJECTED' | 'ACKNOWLEDGED_ONLY',
-    extra: { note: string },
+    resolution: 'REJECTED' | 'ACKNOWLEDGED_ONLY' | 'MEETING_HELD',
+    extra: { note: string | null; reportedMeetingAt?: string },
   ) {
     if (!changeRequest) return;
     onActionStart();
@@ -1681,17 +1872,46 @@ export function ManagerRecoveryDrawer({
       const receipt =
         resolution === 'REJECTED'
           ? 'Öneri reddedildi. İş bilgileri değişmedi.'
-          : 'Öneri kayda alındı ve kapatıldı. İş bilgileri, planlanan zaman ve gecikme kaydı değişmedi.';
+          : resolution === 'MEETING_HELD'
+            ? 'Talep kapatıldı: görüşme gerçekleşti. Sonuç kaydı personelden bekleniyor.'
+            : 'Öneri kayda alındı ve kapatıldı. İş bilgileri, planlanan zaman ve gecikme kaydı değişmedi.';
       await onCommitted(receipt, 'info');
       onChanged();
     } catch (caught) {
-      handleMutationError(caught, 'Öneri karara bağlanamadı.');
+      if (resolution === 'MEETING_HELD' && caught instanceof ApiError && caught.code === 'VALIDATION_ERROR') {
+        const fieldMsg = apiFieldError(caught, 'reportedMeetingAt', '');
+        if (fieldMsg) {
+          setErrors((prev) => ({
+            ...prev,
+            meetingHeldAt: 'Görüşme zamanı kabul zamanı ile şimdi arasında olmalı.',
+          }));
+        }
+      }
+      handleMutationError(caught, 'Öneri karara bağlanamadı.', {
+        mapMessage: (err) => {
+          if (err instanceof ApiError && err.code === 'PAST_MEETING_RECOVERY_DISABLED') {
+            return 'Görüşme gerçekleşti beyanı şu an kullanılamıyor.';
+          }
+          if (
+            resolution === 'MEETING_HELD'
+            && err instanceof ApiError
+            && err.code === 'VALIDATION_ERROR'
+            && apiFieldError(err, 'reportedMeetingAt', '')
+          ) {
+            return 'Devam etmeden önce işaretli alanları düzeltin.';
+          }
+          return assignmentWindowErrorMessage(err, 'Öneri karara bağlanamadı.');
+        },
+      });
     } finally {
       setPending(false);
     }
   }
 
+  const cancelConfirmationBlocked = formLocked || disabled || !selectedDecisionEligible;
+
   async function runCancel(cancelReason: string) {
+    if (cancelConfirmationBlocked) return;
     let continuity: FollowUpCancelContinuity | undefined;
     if (cancelContinuity) {
       const resolved = resolveFollowUpCancelContinuity(cancelContinuity.draft);
@@ -1802,6 +2022,42 @@ export function ManagerRecoveryDrawer({
         setSubmitError('');
         setPanel('cancel-confirm');
         return;
+      case 'MEETING_HELD': {
+        const trimmedTime = meetingHeldLocal.trim();
+        if (!trimmedTime) {
+          next.meetingHeldAt = 'Görüşmenin yapıldığı zaman zorunludur.';
+        } else {
+          let reportedIso: string | null = null;
+          try {
+            reportedIso = localDateTimeToIso(trimmedTime);
+          } catch {
+            reportedIso = null;
+          }
+          if (reportedIso === null) {
+            next.meetingHeldAt = 'Geçerli bir görüşme zamanı seçin.';
+          } else {
+            const acceptedAt = reviewedJob.workflowContext.lifecycle.acceptedAt;
+            const acceptedAtMs = acceptedAt ? Date.parse(acceptedAt) : null;
+            const minAcceptedMs = acceptedAtMs !== null && Number.isFinite(acceptedAtMs)
+              ? Math.ceil(acceptedAtMs / 60_000) * 60_000
+              : null;
+            const reportedMs = Date.parse(reportedIso);
+            const nowMs = Date.now();
+            const beforeAccepted = minAcceptedMs !== null && reportedMs < minAcceptedMs;
+            if (beforeAccepted || reportedMs > nowMs) {
+              next.meetingHeldAt =
+                minAcceptedMs !== null
+                  ? 'Görüşme zamanı kabul zamanı ile şimdi arasında olmalı.'
+                  : 'Görüşme zamanı gelecekte olamaz.';
+            }
+          }
+        }
+        const normalizedNote = meetingHeldNote.trim();
+        if (normalizedNote.length > 0 && Array.from(normalizedNote).length > NOTE_MAX_LENGTH) {
+          next.meetingHeldNote = `Not ${NOTE_MAX_LENGTH.toLocaleString('tr-TR')} karakteri geçemez.`;
+        }
+        break;
+      }
       case 'REJECT_CHANGE_REQUEST': {
         const normalized = rejectNote.trim();
         if (normalized.length === 0) {
@@ -1860,6 +2116,12 @@ export function ManagerRecoveryDrawer({
         }
         void runCorrect();
         break;
+      case 'MEETING_HELD':
+        void runResolveRequest('MEETING_HELD', {
+          reportedMeetingAt: localDateTimeToIso(meetingHeldLocal.trim()),
+          note: meetingHeldNote.trim() || null,
+        });
+        break;
       case 'REJECT_CHANGE_REQUEST':
         void runResolveRequest('REJECTED', { note: rejectNote.trim() });
         break;
@@ -1880,7 +2142,7 @@ export function ManagerRecoveryDrawer({
   const submitBlockedByLookup =
     (needsStaffList && (staffLoad.kind !== 'ready' || eligibleStaff.length === 0))
     || (needsRecoveryCandidates
-      && (candidateLoad.kind !== 'ready' || availableCandidates.length === 0))
+      && (candidateLoad.kind !== 'ready' || availableCandidates.length === 0 || candidateSelectionUnavailable))
     || (selectedDecision === 'CORRECT' && reviewedJob.type === 'SALES_MEETING' && !isFollowUp && !correctCustomerReady);
 
   if (!open) return null;
@@ -2396,7 +2658,9 @@ export function ManagerRecoveryDrawer({
                               {(candidateLoad.kind === 'idle'
                                 || (candidateLoad.kind === 'loading' && candidateLoad.source === 'initial'))
                                 && !blocked && (
-                                <p className="field-status" role="status">Uygun personel adayları yükleniyor…</p>
+                                <p className="field-status" role="status">
+                                  {reassignKeepStaffId ? 'Seçili personelin uygunluğu doğrulanıyor…' : 'Uygun personel adayları yükleniyor…'}
+                                </p>
                               )}
                               {(isCandidateRefreshing || isCandidateConflictReloading) && !blocked && (
                                 <p className="field-status">Aday listesi yenileniyor…</p>
@@ -2406,9 +2670,15 @@ export function ManagerRecoveryDrawer({
                                   İş bilgisi güncellendiği için aday listesi yenilenmelidir.
                                 </p>
                               )}
+                              {candidateSelectionUnavailable && !blocked && (
+                                <p className="field-error" role="alert">Seçili personel artık uygun değil. Yeni personel seçin.</p>
+                              )}
                               {candidateLoad.kind === 'error' && !blocked && (
                                 <div className="manager-recovery-candidate-retry">
-                                  <p className="field-error" role="alert">Personel adayları yüklenemedi.</p>
+                                  <p className="field-error" role="alert">
+                                    {candidateLoad.source === 'initial' && reassignKeepStaffId
+                                      ? 'Seçili personelin uygunluğu doğrulanamadı.' : 'Personel adayları yüklenemedi.'}
+                                  </p>
                                   <button
                                     ref={candidateRetryBtnRef}
                                     className="secondary-button compact-button"
@@ -2455,6 +2725,7 @@ export function ManagerRecoveryDrawer({
                                 onChange={(event) => {
                                   keepStaffInteractedRef.current = true;
                                   setReassignKeepStaffId(event.target.value);
+                                  setCandidateSelectionUnavailable(false);
                                   setErrors((prev) => ({ ...prev, staff: undefined }));
                                   setSubmitError('');
                                   clearIntentKey();
@@ -2869,6 +3140,7 @@ export function ManagerRecoveryDrawer({
                           <div className="field-group">
                             <label htmlFor={correctCustomerIdDom}>Müşteri</label>
                             <CustomerSearchSelect
+                              key={correctCustomerLookupRevision}
                               id={correctCustomerIdDom}
                               value={correctCustomerId}
                               onChange={(val) => {
@@ -2973,6 +3245,88 @@ export function ManagerRecoveryDrawer({
                     </p>
                   )}
 
+                  {selectedDecision === 'MEETING_HELD' && (() => {
+                    const acceptedAt = reviewedJob.workflowContext.lifecycle.acceptedAt;
+                    let meetingHeldMinLocal: string | undefined;
+                    if (acceptedAt) {
+                      try {
+                        meetingHeldMinLocal = isoInstantToLocalDateTimeCeilMinute(acceptedAt);
+                      } catch {
+                        meetingHeldMinLocal = undefined;
+                      }
+                    }
+                    const remaining = NOTE_MAX_LENGTH - Array.from(meetingHeldNote.trim()).length;
+                    return (
+                      <fieldset className="manager-recovery-fieldset" disabled={formLocked}>
+                        <div className="field-group">
+                          <WheelDateTimeField
+                            mode="datetime"
+                            id={meetingHeldTimeId}
+                            name="reportedMeetingAt"
+                            value={meetingHeldLocal}
+                            min={meetingHeldMinLocal}
+                            max={meetingHeldMaxLocal}
+                            onChange={(val) => {
+                              setMeetingHeldLocal(val);
+                              setErrors((prev) => ({ ...prev, meetingHeldAt: undefined }));
+                              setSubmitError('');
+                              clearIntentKey();
+                            }}
+                            required
+                            disabled={formLocked}
+                            invalid={Boolean(errors.meetingHeldAt)}
+                            controlRef={meetingHeldTimeRef}
+                            aria-describedby={errors.meetingHeldAt ? `${meetingHeldTimeId}-error` : undefined}
+                            label="Görüşmenin yapıldığı zaman"
+                          />
+                          {errors.meetingHeldAt && (
+                            <p id={`${meetingHeldTimeId}-error`} className="field-error" role="alert">
+                              {errors.meetingHeldAt}
+                            </p>
+                          )}
+                        </div>
+                        <div className="field-group">
+                          <label htmlFor={meetingHeldNoteId}>Not (isteğe bağlı)</label>
+                          <textarea
+                            ref={meetingHeldNoteRef}
+                            id={meetingHeldNoteId}
+                            name="meetingHeldNote"
+                            rows={4}
+                            value={meetingHeldNote}
+                            aria-invalid={errors.meetingHeldNote ? true : undefined}
+                            aria-describedby={[
+                              `${meetingHeldNoteId}-help`,
+                              errors.meetingHeldNote ? `${meetingHeldNoteId}-error` : null,
+                            ].filter(Boolean).join(' ')}
+                            onChange={(event) => {
+                              setMeetingHeldNote(event.target.value);
+                              setErrors((prev) => ({ ...prev, meetingHeldNote: undefined }));
+                              setSubmitError('');
+                              clearIntentKey();
+                            }}
+                          />
+                          <span className="form-help" id={`${meetingHeldNoteId}-help`}>
+                            İsteğe bağlı olarak yönetici beyanına not ekleyebilirsiniz. En fazla
+                            {' '}{NOTE_MAX_LENGTH.toLocaleString('tr-TR')} karakter.
+                          </span>
+                          {counterState(remaining) !== 'hidden' && (
+                            <ProgressiveCounter
+                              remaining={remaining}
+                              dataCounter="meeting-held-note"
+                            >
+                              {Math.max(0, remaining).toLocaleString('tr-TR')} karakter kaldı
+                            </ProgressiveCounter>
+                          )}
+                          {errors.meetingHeldNote && (
+                            <p id={`${meetingHeldNoteId}-error`} className="field-error" role="alert">
+                              {errors.meetingHeldNote}
+                            </p>
+                          )}
+                        </div>
+                      </fieldset>
+                    );
+                  })()}
+
                   {selectedDecision === 'REJECT_CHANGE_REQUEST' && (
                     <fieldset className="manager-recovery-fieldset" disabled={formLocked}>
                       <div className="field-group">
@@ -3061,41 +3415,43 @@ export function ManagerRecoveryDrawer({
                 </div>
               )}
 
-              <section
-                className={`manager-recovery-preview manager-recovery-preview--${preview.tone}`}
-                aria-label="İşlem sonucu önizlemesi"
-                data-recovery-preview={displayDecision ?? 'NONE'}
-              >
-                <h3>İşlem sonucu</h3>
-                <p className="manager-recovery-preview-summary">{preview.summary}</p>
-                {preview.effects.length > 0 && (
-                  <ul className="manager-recovery-preview-list">
-                    {preview.effects.map((item) => (
-                      <li key={item}>{item}</li>
-                    ))}
-                  </ul>
-                )}
-                {preview.nonEffects.length > 0 && (
-                  <div className="manager-recovery-preview-unchanged">
-                    <strong>Değişmeyenler</strong>
+              {!blocked && (
+                <section
+                  className={`manager-recovery-preview manager-recovery-preview--${preview.tone}`}
+                  aria-label="İşlem sonucu önizlemesi"
+                  data-recovery-preview={displayDecision ?? 'NONE'}
+                >
+                  <h3>İşlem sonucu</h3>
+                  <p className="manager-recovery-preview-summary">{preview.summary}</p>
+                  {preview.effects.length > 0 && (
                     <ul className="manager-recovery-preview-list">
-                      {preview.nonEffects.map((item) => (
+                      {preview.effects.map((item) => (
                         <li key={item}>{item}</li>
                       ))}
                     </ul>
-                  </div>
-                )}
-                {preview.offerOutcome && (
-                  <p className="form-help">
-                    <strong>Atama teklifi:</strong> {preview.offerOutcome}
-                  </p>
-                )}
-                {preview.requestDisposition && (
-                  <p className="form-help">
-                    <strong>Personel talebi:</strong> {preview.requestDisposition}
-                  </p>
-                )}
-              </section>
+                  )}
+                  {preview.nonEffects.length > 0 && (
+                    <div className="manager-recovery-preview-unchanged">
+                      <strong>Değişmeyenler</strong>
+                      <ul className="manager-recovery-preview-list">
+                        {preview.nonEffects.map((item) => (
+                          <li key={item}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {preview.offerOutcome && (
+                    <p className="form-help">
+                      <strong>Atama teklifi:</strong> {preview.offerOutcome}
+                    </p>
+                  )}
+                  {preview.requestDisposition && (
+                    <p className="form-help">
+                      <strong>Personel talebi:</strong> {preview.requestDisposition}
+                    </p>
+                  )}
+                </section>
+              )}
 
               {(submitError || stale) && (
                 <div
@@ -3107,6 +3463,27 @@ export function ManagerRecoveryDrawer({
                 >
                   <SignalGlyph name="exclamation" className="detail-feedback-icon" size={16} />
                   <span>{stale ? STALE_MESSAGE : submitError}</span>
+                </div>
+              )}
+
+              {!blocked && adopted && (
+                <p className="field-status" role="status" data-recovery-adopted="true">
+                  {ADOPTED_MESSAGE}
+                </p>
+              )}
+              {!blocked && decisionRemovedNotice && (
+                <p className="field-error" role="alert" data-recovery-adopted-decision-removed="true">
+                  {DECISION_REMOVED_MESSAGE}
+                </p>
+              )}
+              {!blocked && adoptConflicts.length > 0 && (
+                <div className="manager-recovery-unavailable" data-recovery-adopt-conflicts="true">
+                  <p className="form-help">{ADOPT_CONFLICTS_TITLE}</p>
+                  <ul className="manager-recovery-preview-list">
+                    {adoptConflicts.map((label) => (
+                      <li key={label}>{label}</li>
+                    ))}
+                  </ul>
                 </div>
               )}
             </div>
@@ -3144,6 +3521,7 @@ export function ManagerRecoveryDrawer({
                   || disabled
                   || submitBlockedByLookup
                   || canonicalBlocked
+                  || decisionRemovedNotice
                   || (selectedDecision !== null && !selectedDecisionEligible)
                 }
                 data-recovery-submit="true"
@@ -3297,7 +3675,8 @@ export function ManagerRecoveryDrawer({
               }
             : undefined
         }
-        externalError={panel === 'cancel-confirm' ? submitError : null}
+        confirmDisabled={cancelConfirmationBlocked}
+        externalError={panel === 'cancel-confirm' ? (stale ? STALE_MESSAGE : submitError) : null}
         returnFocusRef={triggerRef}
         onCancel={() => {
           setSubmitError('');

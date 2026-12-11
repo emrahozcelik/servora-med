@@ -820,7 +820,7 @@ Expanded Ant use is allowed under measured budgets:
 
 ### Button
 
-Variants: **primary**, **secondary**, **destructive**, **ghost**. Sizes: **btn-sm** (alias: `compact-button`), **btn-md**.
+Variants: **primary**, **secondary**, **destructive**, **ghost**. Sizes: **btn-sm** (alias: `compact-button`), **btn-md**. Both global compact declarations, including the destructive variant, use `var(--control-height)` as the minimum block height (44 CSS px at the default root size). The floor scales with the root text size. Preserve surface-specific clearance and existing scoped rules.
 **Width is content by default.** Full width is explicit (`.btn-full`) or reserved for stacked form footers (login, people/task/delivery forms). Primary does not mean "span the row."
 This slice keeps a **CSS class contract**; it does not introduce a separate React `Button` abstraction.
 
@@ -941,6 +941,16 @@ No layer SHOULD recompute another layer's identity or policy facts.
 ### Preserved shell systems
 
 This contract integrates with, and MUST NOT replace: role-aware navigation filtering, the navigation destination source of truth, drawer focus trap and restore, `aria-current`, bottom-navigation and single-menu-panel behavior, forms and destructive confirmations, the Slice 2 focus contract, Slice 1 responsive chart systems, and the 64rem shell breakpoint.
+
+### Mobile scroll clearance
+
+Below the 64rem shell breakpoint, AppShell keeps keyboard focus scrolling, `scrollIntoView` and focus moved to an in-page target clear of the sticky mobile top bar and the fixed bottom navigation, including at 200% text where the bottom navigation wraps. It does this once, at the document level: `html:has(.authenticated-shell--mobile)` sets `scroll-padding-top: calc(4.5em + env(safe-area-inset-top, 0px))` and `scroll-padding-bottom: calc(6.5em + env(safe-area-inset-bottom, 0px))` (UI-009 P-01 Option A). At the root, `em` follows the computed font size in WebKit when CSS enlarges text. Pages MUST NOT repeat this clearance. A surface with its own sticky or fixed region (for example the weekly report editor action bar) MAY declare a more specific clearance for that region. The earlier per-surface rules with the same values (F31, R22.1, Final B) stay until a separately approved cleanup. Scrolling inside drawers and dialogs is their own container's and is not covered by this rule. Desktop renders no mobile shell and is unaffected.
+
+### Mobile shell geometry contract
+
+While `.authenticated-shell--mobile` is mounted below the 64rem shell breakpoint, AppShell measures the rendered border-box heights of `.mobile-top-bar` and `.mobile-bottom-nav` via a single `ResizeObserver` and publishes `--shell-mobile-top-height` and `--shell-mobile-bottom-height` (pixel values) on `document.documentElement` (`:root`), where document-level `scroll-padding` and mobile surfaces can read them. Both measured heights already include `env(safe-area-inset-top)` and `env(safe-area-inset-bottom)` from the bars' own padding/min-height; consumers MUST NOT add safe-area a second time when reading these variables (safe-area belongs only inside the fallback expression used before measurement). AppShell disconnects the observer and removes both custom properties when switching to desktop, unmounting, or changing user session. Other screens keep Option A's existing scroll-padding values; sticky surfaces (starting with F32's weekly report editor action bar) consume these shared properties instead of hardcoding bar height guesses.
+
+The weekly editor selects mobile placement from AppShell's rendered layout. Its geometry policy uses the computed font size for padding and snapshot invalidation. The CSS root font can change without changing the browser's media query breakpoint. The editor publishes `--weekly-editor-actions-height` only while the action bar is rendered sticky, and clears it on static layout, desktop, or removal of the editor. On this mobile route, document scroll padding reserves the measured shell chrome. Editor controls outside the action bar reserve the measured sticky height as a scroll margin. If native focus scrolling still leaves a textarea under the shell or bar, only the focused textarea receives a geometry-based scroll correction. Native focus order is preserved.
 
 ### Bottom navigation and Menü
 

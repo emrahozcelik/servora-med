@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { loadMigrationCatalog } from '../src/db/migration-catalog.js';
 import {
-  PLATFORM_ACCESS_V1, PLATFORM_ACCESS_V2, PLATFORM_ACCESS_V3, PLATFORM_ACCESS_V4,
+  PLATFORM_ACCESS_V1, PLATFORM_ACCESS_V2, PLATFORM_ACCESS_V3, PLATFORM_ACCESS_V4, PLATFORM_ACCESS_V5,
   platformContractHead, platformContractMarker,
 } from '../src/db/platform-access.js';
 
@@ -25,7 +25,9 @@ describe('platform access catalog coverage', () => {
 
   it('binds every reviewed contract to a version in the catalog', async () => {
     const versions = new Set((await loadMigrationCatalog(migrations)).entries.map(({ version }) => version));
-    for (const marker of [PLATFORM_ACCESS_V1, PLATFORM_ACCESS_V2, PLATFORM_ACCESS_V3, PLATFORM_ACCESS_V4]) {
+    for (const marker of [
+      PLATFORM_ACCESS_V1, PLATFORM_ACCESS_V2, PLATFORM_ACCESS_V3, PLATFORM_ACCESS_V4, PLATFORM_ACCESS_V5,
+    ]) {
       const head = platformContractHead(marker);
       expect(head && versions.has(head), `${marker} -> ${head}`).toBe(true);
       expect(platformContractMarker(head)).toBe(marker);

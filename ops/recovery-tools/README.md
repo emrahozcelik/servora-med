@@ -246,3 +246,91 @@ Reviewed install bytes (2026-11-11):
 The wrapper pins the module's exact SHA-256; a reviewed module update requires
 updating the wrapper constant, the manifest and the review evidence together.
 
+## R1 DB guard transition
+
+`db-guard-transition` is the one-time, root-only, hash-pinned replacement of
+exactly one installed management file:
+`/usr/local/libexec/servora-med/deployment-db-guard.mjs`. It replaces the old
+reviewed bytes (`3ea59315...`, the pre-DEMO-RETIRE-B guard) with the current
+guard (`abf4f3bf...`), re-seals the B1-01 fence chain (`manifest` -> `closed` ->
+`verification` -> `release-authorization` -> `released`) and updates only two
+profile contracts: `dbGuardModuleSha256` and the contract-only `nodeSha256`. It
+never touches attempts, approvals, backups, releases, the database or the
+service. It is never part of the release artifact and must never be added to
+deploy sudoers.
+
+`nodeSha256` is contract-only: `/usr/bin/node` is installed and security-patched
+by the OS package manager, so the transition installs no file for it and the
+bootstrap manifest stays unchanged (Node has no manifest entry). The sealed
+profile still binds the pre-patch Node 22.23.2 hash (`3517c2df...`), so
+host-profile verification fails closed with `RECOVERY_HOST_CONTRACT_MISMATCH`;
+the transition re-seals that one value to the measured, legitimately patched
+Node 22.23.5-1nodesource1 binary (`2f822d54...`, verified against the signed apt
+index). The old binary no longer exists, so the live measurement must equal the
+pinned new value exactly — any other node binary still stops with
+`HOST_CONTRACT_MISMATCH` — while the profile may hold either value
+(pre-transition or already re-sealed).
+
+Before any change, and again on every rerun, it:
+
+- re-measures all nine profile contracts from their live sources (as
+  `deployment-controller.mjs` `verifyHostProfile()` does) and stops with
+  `HOST_CONTRACT_MISMATCH` if any contract other than the guard and the node
+  re-seal has drifted, because the re-seal carries
+  `verification.checks.profileContracts` forward;
+- requires the live profile to bind the OLD guard and the OLD node hash before
+  the transition;
+- checks the installed fence module hash before `--check` imports it;
+- runs only under an interpreter whose `/usr/bin/node` the wrapper has
+  pinned to the same `2f822d54...` hash with coreutils, because that
+  interpreter takes the node measurement it re-seals.
+
+Install and run (as root; the wrapper requires the module to be
+`root:root 0644`, `nlink 1`, in a root-owned, non-group/world-writable path):
+
+```bash
+# on the operator Mac, from the exact merged main checkout
+ssh root@<host> 'install -d -m 0700 /root/r1-db-guard/staging'
+scp ops/recovery-tools/db-guard-transition ops/recovery-tools/db-guard-transition.mjs root@<host>:/root/r1-db-guard/
+scp ops/scripts/deployment-db-guard.mjs root@<host>:/root/r1-db-guard/staging/deployment-db-guard.mjs
+# on the host, as root
+chown root:root /root/r1-db-guard/* /root/r1-db-guard/staging/*
+chmod 0750 /root/r1-db-guard/db-guard-transition; chmod 0644 /root/r1-db-guard/db-guard-transition.mjs
+sha256sum /root/r1-db-guard/db-guard-transition /root/r1-db-guard/db-guard-transition.mjs /root/r1-db-guard/staging/deployment-db-guard.mjs
+/root/r1-db-guard/db-guard-transition --check /root/r1-db-guard/staging   # read-only rehearsal
+/root/r1-db-guard/db-guard-transition /root/r1-db-guard/staging           # apply once
+```
+
+Compare the `sha256sum` output with the merged main bytes before running. The
+read-only rehearsal and the apply each need their own owner authorization.
+
+`--check` writes nothing and requires the pre-transition host. Apply refuses a
+pending recovery attempt (the wrapper asserts it under the host lock),
+archives the superseded records, profile and guard bytes under
+`/var/lib/servora-med/deploy/transitions/r1-db-guard/` (`archive.json`
+inventory) and writes `transition.json` on completion. Both receipts list the
+`tools` and `contractUpdates` (`old`/`new`) they re-seal. A rerun after an
+interruption resumes the same re-seal: from a complete archive that still
+matches the live bytes, or after the guard write. It refuses a completed
+transition (`TRANSITION_ALREADY_COMPLETE`), live records or profile that are
+neither the archived nor the re-sealed bytes (`LIVE_STATE_UNEXPECTED`), and an
+archive without `archive.json` (`ARCHIVE_INCOMPLETE`). Such a partial archive
+holds copies only; the host is still unchanged, so the operator removes the
+partial `transitions/r1-db-guard` directory and reruns.
+
+Approvals issued before the transition and not yet consumed are bound to the
+old `profileSha256` and fail closed with `RECOVERY_HOST_PROFILE_MISMATCH`;
+re-issue them after the transition.
+
+Rollback is manual, needs its own authorization and is valid **only while the
+database is still before migration 080**: the old guard's invariant SQL names
+`demo_datasets`, which 080 drops. As root, take the host lock
+(`source /usr/local/libexec/servora-med/host-operation-lock.sh;
+servora_acquire_host_lock; servora_assert_no_pending_attempt`), restore the
+archived `profile.json` and the five bootstrap records (root:root 0600) and
+`tool-deployment-db-guard.mjs` as
+`/usr/local/libexec/servora-med/deployment-db-guard.mjs` (root:root 0644), then
+verify the fence returns `RELEASED`. There is no automatic rollback. The
+archived profile still binds the stale `nodeSha256`, so restoring it also
+re-opens the recovery contract mismatch until a separately authorized re-seal
+updates that value.

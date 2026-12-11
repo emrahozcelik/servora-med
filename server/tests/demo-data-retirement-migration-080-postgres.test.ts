@@ -37,9 +37,11 @@ import {
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const migrationsDirectory = fileURLToPath(new URL('../src/db/migrations', import.meta.url));
+const MIGRATION_075 = '075_installation_module_registry_widening';
 const MIGRATION_079 = '079_sale_delivery_attempts_writer';
 const MIGRATION_080 = '080_demo_data_retirement';
 const MIGRATION_081 = '081_user_avatars';
+const MIGRATION_082 = '082_past_meeting_recovery';
 const MIGRATION_APPLICATION_NAME = 'demo080-migration';
 
 const PROTECTED_TABLES = [
@@ -176,11 +178,13 @@ async function migrationsUpTo(number: number): Promise<string> {
   return directory;
 }
 
-/** Isolated schema migrated to 079, the last version before 080. */
-async function withSchemaAt079(
+/** Isolated schema migrated to `number`; the guard tests use 075, the
+ * production head when the installed guard bytes were reviewed. */
+async function withSchemaAt(
+  number: number,
   run: (pool: Pool, helpers: SchemaHelpers) => Promise<void>,
 ): Promise<void> {
-  const previousDirectory = await migrationsUpTo(79);
+  const previousDirectory = await migrationsUpTo(number);
   try {
     await withSchema(async (pool, helpers) => {
       await runMigrations({
@@ -192,6 +196,13 @@ async function withSchemaAt079(
   } finally {
     await rm(previousDirectory, { recursive: true, force: true });
   }
+}
+
+/** Isolated schema migrated to 079, the last version before 080. */
+async function withSchemaAt079(
+  run: (pool: Pool, helpers: SchemaHelpers) => Promise<void>,
+): Promise<void> {
+  await withSchemaAt(79, run);
 }
 
 async function currentHead(pool: Pool): Promise<string | null> {
@@ -297,7 +308,7 @@ async function snapshotRows(
         ? `to_jsonb(t."${keyColumns[0]}")::text`
         : `jsonb_build_array(${keyColumns.map((column) => `t."${column}"`).join(', ')})::text`;
     const content = options.excludeDemoColumns
-      ? `(to_jsonb(t) - 'data_class' - 'demo_dataset_id')`
+      ? `(to_jsonb(t) - 'data_class' - 'demo_dataset_id' - 'retrospective_recorded_at')`
       : 'to_jsonb(t)';
     const result = await pool.query<RowSnapshot>(
       `SELECT ${key} AS key, md5((${content})::text) AS hash
@@ -881,8 +892,8 @@ async function waitForBlockedMigration(
 describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
   it('retires the demo schema on a populated BUSINESS database without changing any row', async () => {
     const catalog = await loadMigrationCatalog(migrationsDirectory);
-    expect(catalog.count).toBe(81);
-    expect(catalog.head?.version).toBe(MIGRATION_081);
+    expect(catalog.count).toBe(82);
+    expect(catalog.head?.version).toBe(MIGRATION_082);
 
     await withSchemaAt079(async (pool) => {
       const graph = await insertBusinessGraph(pool);
@@ -910,7 +921,7 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
       expect(await runMigrations({
         migrationsDirectory,
         store: new PostgresMigrationStore(pool),
-      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081] });
+      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081, MIGRATION_082] });
 
       // PK sets and content hashes without data_class/demo_dataset_id for the
       // six roots, full content for every dependent table and audit history.
@@ -945,8 +956,8 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
         expect(definition, predicate).toContain(predicate);
       }
 
-      expect(await currentHead(pool)).toBe(MIGRATION_081);
-      expect(await rowCount(pool, 'schema_migrations')).toBe(81);
+      expect(await currentHead(pool)).toBe(MIGRATION_082);
+      expect(await rowCount(pool, 'schema_migrations')).toBe(82);
     });
   });
 
@@ -956,7 +967,7 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
       expect(await runMigrations({
         migrationsDirectory,
         store: new PostgresMigrationStore(pool),
-      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081] });
+      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081, MIGRATION_082] });
 
       await expect(pool.query(
         `INSERT INTO job_cards
@@ -991,11 +1002,11 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
       expect(await runMigrations({
         migrationsDirectory,
         store: new PostgresMigrationStore(pool),
-      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081] });
+      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081, MIGRATION_082] });
 
       expect(await demoColumnsInSchema(pool)).toEqual([]);
       expect(await demoTableNames(pool)).toEqual([]);
-      expect(await currentHead(pool)).toBe(MIGRATION_081);
+      expect(await currentHead(pool)).toBe(MIGRATION_082);
     });
   });
 
@@ -1044,12 +1055,61 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
       expect(await runMigrations({
         migrationsDirectory,
         store: new PostgresMigrationStore(pool),
-      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081] });
+      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081, MIGRATION_082] });
       expect(await demoTableNames(pool)).toEqual([]);
       const retired = await pool.query(BUSINESS_DATA_INVARIANTS_SQL);
       expect(retired.rows[0]).toMatchObject({
         organizations: '1', admins: '1', staff: '0', customers: '0', products: '0', jobs: '0',
         demo_data: '0',
+      });
+    });
+  });
+
+  /**
+   * The R1 host transition pins the current deployment-db-guard.mjs bytes and
+   * is only acceptable if its invariant SQL runs on the 075 production head.
+   * This proves the legacy demo_data branch counts real 075 DEMO rows through
+   * the columns 080 later drops, and returns 0 without them.
+   */
+  it('runs the deployment guard invariant SQL on the 075 production head schema', async () => {
+    await withSchemaAt(75, async (pool) => {
+      expect(await currentHead(pool)).toBe(MIGRATION_075);
+      expect(await demoColumnsInSchema(pool)).toHaveLength(12);
+
+      const empty = await pool.query(BUSINESS_DATA_INVARIANTS_SQL);
+      expect(empty.rows).toHaveLength(1);
+      expect(Object.keys(empty.rows[0]!).sort()).toEqual([...BUSINESS_INVARIANT_KEYS].sort());
+      expect(empty.rows[0]).toMatchObject({
+        organizations: '0', admins: '0', staff: '0', customers: '0', products: '0', jobs: '0',
+        demo_data: '0',
+      });
+
+      const { organizationId, adminId } = await insertOrganizationWithAdmin(pool);
+      const datasetId = await insertDemoDataset(pool, organizationId, adminId, 'guard-075');
+      const demoStaffId = await insertDemoUser(pool, organizationId, datasetId, 'Demo Staff');
+      const demoCustomerId = await insertDemoCustomer(
+        pool,
+        organizationId,
+        datasetId,
+        'Demo Klinik',
+      );
+      await insertDemoProduct(pool, organizationId, datasetId, 'Demo Product');
+      await insertDemoJobCard(
+        pool,
+        organizationId,
+        datasetId,
+        demoCustomerId,
+        demoStaffId,
+        'Demo job',
+      );
+
+      const legacy = await pool.query(BUSINESS_DATA_INVARIANTS_SQL);
+      expect(legacy.rows).toHaveLength(1);
+      expect(Object.keys(legacy.rows[0]!).sort()).toEqual([...BUSINESS_INVARIANT_KEYS].sort());
+      // one ACTIVE dataset plus one DEMO user, customer, product and job
+      expect(legacy.rows[0]).toMatchObject({
+        organizations: '1', admins: '1', staff: '0', customers: '1', products: '1', jobs: '1',
+        demo_data: '5',
       });
     });
   });
