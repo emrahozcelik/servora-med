@@ -199,3 +199,115 @@ Normal cards keep today's rule
 - Actual-time rule on PATCH and submit readiness for retrospective cards only.
 - Update existing tests that enumerate resolutions/commands/heads; keep the
   Faz 1.4 baseline SQL test green (M3 groups by `resolution`).
+
+## 10. PR-2 (web): contract and screen spec
+
+PR-1 merged as `7ea637a` (main CI 10/10). PR-2 adds the web side on top of it and
+changes no DTO, migration or flag default. One server parity fix: like START
+(#347/P2), `record-past-meeting` honours `includeSubmitLocationCapability`, because
+its receipt replaces the screen state before a same-screen SUBMIT. Product authority:
+ENG-A2.1 §10 "Öncelikli saha vakası" (flow, Görünürlük and Yönetici beyanı rows,
+acceptance scenarios 1–12). UI authority: UI-001, UI-007, UI-009 (P-01, P-02;
+P-14 untouched), UI-010, DESIGN.md Decision forms, Date and time input, Status
+chips and Job lifecycle guidance, and the Connected Workflows UI/UX gate.
+
+**Rule.** The web shows a PM control only from its server fact and never
+re-derives eligibility: `pastMeetingRecordAvailable` (staff action),
+`meetingHeldDecisionAvailable` (manager decision), `pastMeetingResultPending`
+(info chip), `meetingHeldDeclaration` and `retrospectiveRecordedAt` (read-only
+facts). With the flag off all facts are false/null, so every screen renders
+exactly as before PR-2.
+
+### 10.1 Client contract
+
+- `jobs-api.ts`: parse the five detail fields and `pastMeetingResultPending` on
+  list, board and follow-up items only (the approvals report item keeps its
+  exact key set); add `MEETING_HELD` to `CHANGE_REQUEST_RESOLUTIONS`, accept
+  `reportedMeetingAt` in the resolve receipt only for `MEETING_HELD`; resolve
+  input gains `reportedMeetingAt`; new service `recordPastMeeting(id,
+  { clientActionId, expectedVersion, meetingAt })` for
+  `POST /api/job-cards/:id/record-past-meeting`, returning the lifecycle
+  receipt like `startJobCard`. `RECORD_PAST_MEETING` is not added to
+  `LIFECYCLE_COMMANDS` (the server never lists it in `allowedCommands`).
+- Vocabularies the flag-on server can emit and the current web rejects:
+  `REQUEST_MEETING_HELD` (`intervention-history-api.ts` `HISTORY_OUTCOMES`) and
+  `MEETING_HELD` (`intervention-report-api.ts` `DECISION_ACTIONS`), plus their
+  exhaustive label maps. `JOB_PAST_MEETING_RECORDED` joins the known activity
+  events with its timeline label and tone.
+- No change to `LATENESS_OPERATIONAL_RESOLUTIONS` or the tracking
+  `REQUEST_RESOLUTIONS`: the server never emits `MEETING_HELD` there.
+
+### 10.2 Screen spec (UI-009 preflight step 2)
+
+| Surface | Screen type / regions | Pattern | Owned components |
+| --- | --- | --- | --- |
+| Staff: record past meeting | Job detail → responsibility region → decision panel | P-01 (secondary command next to START; START stays primary), P-02 (form drawer) | `JobDecisionPanel`, `ResponsiveFormDrawer`, `WheelDateTimeField`, existing lifecycle execute/receipt path |
+| Manager: meeting held | Job detail → `Müdahale gereken durum` → `Görevi çözüme ulaştır` drawer | P-02, Decision forms (one more native radio option, its own fields, `İşlem sonucu`) | `ManagerRecoveryDrawer`, `manager-recovery-policy.ts`, `WheelDateTimeField` |
+| Result pending info | Job list row, board card, follow-up child row, job detail heading chips | Status chips (visible label + glyph, colour never alone) | existing chip classes and `signal-icons.tsx` |
+| Two actual times | Job detail meeting facts; approval review summary | Detail facts (`dl`), approval review panel | `MeetingResultFacts`, `JobApprovalReviewPanel` |
+| History | Activity timeline, intervention history, intervention report | Existing timeline/label maps | `job-labels.ts`, `JobTimeline.tsx`, `InterventionHistoryView.tsx`, `intervention-report-presentation.ts` |
+
+**Staff action.** Shown in the decision panel only when
+`pastMeetingRecordAvailable`, as a secondary button **Geçmiş görüşmeyi kaydet**
+after the primary START; a one-line hint says it is for a meeting that already
+took place and that START is used otherwise. It opens a `ResponsiveFormDrawer`
+titled **Geçmiş görüşmeyi kaydet**: compact context (customer, planned time),
+required `WheelDateTimeField` **Görüşmenin yapıldığı zaman** with
+`min = acceptedAt` and `max = now` and the shared `Şimdi` shortcut,
+an `İşlem sonucu` preview (the job moves to `Uygulanıyor`; the meeting result
+and any linked sale are recorded next, then sent for review; no start record or
+location is created; an open postponement request stays open), and the footer
+`Vazgeç` + **Geçmiş görüşmeyi kaydet**. Submit reuses the START execute path
+semantics: frozen `clientActionId`/`expectedVersion`, no automatic retry,
+distinct pending/definitive error/conflict/unknown outcome/stale read states,
+canonical refresh, focus return, UI-010 protected-edit behaviour. Server errors
+`409 PAST_MEETING_RECORD_NOT_ELIGIBLE`, `409 PAST_MEETING_RECOVERY_DISABLED` and
+`400 VALIDATION_ERROR (meetingAt)` get Turkish messages; the drawer keeps the
+chosen time.
+
+**Manager decision.** New decision id `MEETING_HELD` in
+`MANAGER_RECOVERY_DECISION_IDS`, label **Görüşme gerçekleşti, sonuç kaydı
+bekleniyor**, listed only when `meetingHeldDecisionAvailable` (never
+recommended, never preselected). Selected fields: required
+`WheelDateTimeField` **Görüşmenin yapıldığı zaman** (`min = acceptedAt`,
+`max = now`) and optional note. `İşlem sonucu`: the request closes as
+"Görüşme gerçekleşti"; the job, its plan, assignment offer and lateness record
+do not change; the staff member still records the result. Submit calls the
+existing `runResolveRequest` with `resolution: 'MEETING_HELD'` and
+`reportedMeetingAt`. The receipt is neutral information (not Confirmed Green),
+like `ACKNOWLEDGED_ONLY`.
+
+**Info chip.** `pastMeetingResultPending` renders one chip
+**Geçmiş görüşme · Sonuç kaydı bekleniyor** in the existing signal row of the
+list row, board card, follow-up child row and the detail heading. Tone:
+Information Blue (pending staff work, not lateness and not an error); text and
+glyph carry the meaning.
+
+**Two times.** `MeetingResultFacts` keeps **Gerçekleşme zamanı** (staff,
+`meetingDetails.meetingAt`) and adds, only when present, **Geçmiş kayıt
+zamanı** (`retrospectiveRecordedAt`) and **Yönetici beyanı** (manager time,
+name, declaration time, note). `JobApprovalReviewPanel` shows both actual times
+side by side when a declaration exists; the web never derives one from the other
+and does not judge the difference.
+
+### 10.3 Acceptance and evidence
+
+- Web unit tests: parsers (flag-off payload unchanged, flag-on fields, strict
+  approvals item and receipt), decision panel visibility from the fact only,
+  staff drawer bounds/validation/pending/conflict/unknown outcome, manager
+  option visibility and payload, chip rendering, timeline/history labels.
+- UI-003 rendered evidence with a new capture script under `web/scripts/`
+  (real AppShell, built styles, API mocked at the boundary, fixed clock): the
+  seven modes of the Connected Workflows gate (320×800, 390×844, 768×1024,
+  1440×900, 200% text, 400% reflow, reduced motion) for the staff drawer
+  (open wheel, validation error, pending, settled receipt), the manager
+  `MEETING_HELD` option and receipt, the info chip on list/board/detail, and the
+  approval summary with two times.
+- Normal-flow comparison: the same ACCEPTED SALES_MEETING with the flag off
+  (and with the flag on but the fact false) captured against the PR-2 base
+  `7ea637a` at identical settings; START flow screens must not change.
+- Scenarios: record past meeting → result → no-sale submit; record past meeting
+  → linked sale draft → pair submit; manager declaration first, then staff
+  record; flag off/on for every surface.
+- Out of scope: weekly report and every other report, new statuses, filters,
+  lateness logic, notifications, production flag activation.

@@ -52,6 +52,8 @@ const job = {
   assignedTo: staff.id, assignee: staff, createdBy: staff.id, priority: 'normal', dueDate: null,
   scheduledAt: `${day}T10:00:00.000Z`, scheduledEndsAt: `${day}T10:30:00.000Z`,
   followUpContext: null, hasOpenOverdueIncident: false, correctionDueAt: null,
+  retrospectiveRecordedAt: null, pastMeetingRecordAvailable: false, pastMeetingResultPending: false,
+  meetingHeldDecisionAvailable: false, meetingHeldDeclaration: null,
   assignmentOffer: null, changeRequest: null,
   workflowContext: {
     allowedCommands: [], allowedActions: ['VIEW_MEETING_RESULT', 'EDIT_MEETING_RESULT'],

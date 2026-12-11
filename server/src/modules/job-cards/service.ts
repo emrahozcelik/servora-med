@@ -6911,6 +6911,7 @@ export class JobCardService {
     actor: JobCardActor,
     jobCardId: string,
     input: { clientActionId: string; expectedVersion: number; meetingAt?: unknown },
+    presentation?: { includeSubmitLocationCapability?: boolean },
   ) {
     const lifecycleInput = this.lifecycleInput(input);
     const meetingAt = isoInstant(input.meetingAt, 'meetingAt');
@@ -6933,7 +6934,11 @@ export class JobCardService {
       noteContext: null,
       meetingAt,
     };
-    return this.runLifecycle(actor, jobCardId, lifecycleInput, definition);
+    // Like START (#347/P2): the receipt replaces the screen state before a
+    // same-screen SUBMIT, so it carries the reader-gated SUBMIT capability.
+    return this.runLifecycle(
+      actor, jobCardId, lifecycleInput, definition, undefined, undefined, presentation,
+    );
   }
 
   private async assertPastMeetingRecordCommand(

@@ -97,6 +97,14 @@ const f38ChangeRequest: JobChangeRequest = {
   requestedBy: f38Requester,
 };
 
+const pastMeetingFlagOff = {
+  retrospectiveRecordedAt: null,
+  pastMeetingRecordAvailable: false,
+  pastMeetingResultPending: false,
+  meetingHeldDecisionAvailable: false,
+  meetingHeldDeclaration: null,
+} as const;
+
 const f38Job: JobCard = {
   id: 'f38-job-1',
   organizationId: 'org-p01',
@@ -130,6 +138,7 @@ const f38Job: JobCard = {
   assignmentOffer: null,
   hasOpenOverdueIncident: false,
   correctionDueAt: null,
+  ...pastMeetingFlagOff,
 };
 
 /** F39: the combined transfer + reschedule action on a pre-start interval job. */
@@ -168,6 +177,7 @@ const f39Job: JobCard = {
   assignmentOffer: null,
   hasOpenOverdueIncident: false,
   correctionDueAt: null,
+  ...pastMeetingFlagOff,
 };
 
 const bridge: FooterEvidenceBridge = {

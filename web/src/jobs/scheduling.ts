@@ -32,6 +32,19 @@ export function isoInstantToLocalDateTime(value: string): string {
   return formatLocalDateTime(date);
 }
 
+/**
+ * Convert a UTC ISO instant to device-local `YYYY-MM-DDTHH:mm` rounded UP
+ * to the next whole minute when seconds or milliseconds are non-zero.
+ */
+export function isoInstantToLocalDateTimeCeilMinute(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    throw new Error(`Invalid ISO instant: ${value}`);
+  }
+  const ceiledMs = Math.ceil(date.getTime() / 60_000) * 60_000;
+  return formatLocalDateTime(new Date(ceiledMs));
+}
+
 /** Format the current device-local time for a convenience-only execution input default. */
 export function defaultDeliveredAtLocalValue(now = new Date()): string {
   return formatLocalDateTime(now);
