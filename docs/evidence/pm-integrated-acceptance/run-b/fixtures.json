@@ -1,0 +1,35 @@
+{
+  "createdAt": "2026-12-11T11:40:53.205Z",
+  "org1": {
+    "organizationId": "dc87e1a4-3d95-4f5f-93c2-48d52f31a282",
+    "managerId": "7733cf7c-3eb9-43e9-8647-04b5254812da",
+    "staffId": "afaa4ad6-0e1a-4ac7-b399-ec9895a39aea",
+    "staff2Id": "c1647796-3b6b-4396-8958-4e91b3db963a",
+    "customerId": "a2a4c6cd-862c-497d-862c-23836d7138fe",
+    "contactId": "251ce1fe-7184-43c8-8536-9eae2fa4fecb",
+    "productIds": [
+      "bafda6eb-558e-4f2f-83f8-6639cbf6ab40",
+      "06830556-3063-43ec-8dce-42e8eb7581e0"
+    ],
+    "jobIds": {
+      "jobS2": "2e12cdd6-8533-4d64-9d38-1892faa196c3",
+      "jobS4b": "283e0388-36c8-43bd-adb0-f925b395b3e7",
+      "jobS7a": "1016045f-053c-46e6-a255-741327e8a7c2",
+      "jobS7b": "0ab82b70-ba4b-4efc-88d9-971684647cf7",
+      "jobS7c1": "e56361e1-1f51-489b-872d-ca4608bc02dd",
+      "jobS7c2": "e4db3cdc-08d4-4511-bf99-5837aa119411",
+      "jobS7c3": "95c533a6-8188-4cbe-8913-d065eb13dd72",
+      "jobS7d": "4af71aa0-29e3-4532-8b01-8a24e6572159",
+      "jobS8": "d6d521b5-e557-4cba-9266-eb93a0155398",
+      "jobS11": "92c74642-7888-43a1-9776-a99d5eba60f5",
+      "jobAccess": "216703ed-f23c-4e09-95df-6beee36a9f7b",
+      "jobLocation": "b01685c6-d324-4ef5-929c-089068e0709a",
+      "jobP14": "8e048ee8-83bb-4a1b-862a-14243eaa85d2"
+    }
+  },
+  "org2": {
+    "organizationId": "d0bec185-e372-4617-82ec-3b0c2bb88302",
+    "managerId": "87087e59-7b8c-45b3-ae11-afd42c6fb509",
+    "staffId": "ce11ebd4-692f-41d4-b38d-121583851e7d"
+  }
+}

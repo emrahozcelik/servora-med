@@ -1,0 +1,56 @@
+{
+  "createdAt": "2026-12-11T10:10:20.262Z",
+  "org1": {
+    "organizationId": "dc87e1a4-3d95-4f5f-93c2-48d52f31a282",
+    "managerId": "7733cf7c-3eb9-43e9-8647-04b5254812da",
+    "staffId": "afaa4ad6-0e1a-4ac7-b399-ec9895a39aea",
+    "staff2Id": "c1647796-3b6b-4396-8958-4e91b3db963a",
+    "customerId": "ce097ada-c13e-4b82-b88b-3759c30a1ef5",
+    "contactId": "77980025-bca2-41d4-b2a8-38e983e3b179",
+    "productIds": [
+      "bafda6eb-558e-4f2f-83f8-6639cbf6ab40",
+      "06830556-3063-43ec-8dce-42e8eb7581e0"
+    ],
+    "sourceGeneralTaskId": "a5743800-f73c-46fd-a57e-6d365f1b1d4d",
+    "jobA": {
+      "id": "40bb2388-e086-4a71-bbbc-8243da41e585",
+      "version": 2,
+      "acceptedAt": "2026-12-11T10:10:20.171Z",
+      "scheduledAt": "2026-12-11T10:26:20.121Z",
+      "scheduledEndsAt": "2026-12-11T11:26:20.121Z",
+      "changeRequestId": "f013b63d-671f-46ae-8193-e4a563d91870"
+    },
+    "jobB": {
+      "id": "2e09de94-37fb-49ad-80e0-399bda4e29d2",
+      "version": 2,
+      "acceptedAt": "2026-12-11T10:10:20.192Z",
+      "scheduledAt": "2026-12-11T08:10:20.121Z",
+      "scheduledEndsAt": "2026-12-11T09:10:20.121Z",
+      "changeRequestId": "3fc0325b-aca9-4126-96c7-7a6c5822c14a"
+    },
+    "jobC": {
+      "id": "7d82454b-4319-46e6-8a6a-87c23902a04b",
+      "version": 2,
+      "acceptedAt": "2026-12-11T10:10:20.212Z",
+      "scheduledAt": "2026-12-11T07:10:20.121Z",
+      "scheduledEndsAt": "2026-12-11T08:10:20.121Z",
+      "changeRequestId": null
+    },
+    "jobD": {
+      "id": "4710cde9-094b-4513-8878-91a6817fcccb",
+      "version": 2,
+      "acceptedAt": "2026-12-11T10:10:20.227Z",
+      "scheduledAt": "2026-12-11T06:10:20.121Z",
+      "scheduledEndsAt": "2026-12-11T07:10:20.121Z",
+      "changeRequestId": "51d65711-f798-468c-a901-1818a8232c90"
+    }
+  },
+  "org2": {
+    "organizationId": "d0bec185-e372-4617-82ec-3b0c2bb88302",
+    "managerId": "87087e59-7b8c-45b3-ae11-afd42c6fb509",
+    "staffId": "ce11ebd4-692f-41d4-b38d-121583851e7d",
+    "customerId": "8bf13daa-bed5-4d6b-ba07-00b2a77ff4e4",
+    "contactId": "0d2912f3-eb0e-418c-8867-c050c9fdacb3",
+    "jobId": "e80e0512-a853-4267-80f6-08b0f56ca570"
+  }
+}

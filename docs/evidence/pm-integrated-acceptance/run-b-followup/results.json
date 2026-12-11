@@ -1,0 +1,46 @@
+[
+  {
+    "id": "ACCESS_403",
+    "status": "PASS",
+    "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+    "method": "Real Fastify API + DB (no mocks)",
+    "expected": "Version-matched POST by the former assignee (STAFF) and by a MANAGER -> 403 FORBIDDEN; no record, no activity, version unchanged.",
+    "actual": "staff POST=403 FORBIDDEN; manager POST=403 FORBIDDEN; version 3->3",
+    "dbChecks": [
+      {
+        "purpose": "jobAccess unchanged",
+        "result": {
+          "assigned_to": "c1647796-3b6b-4396-8958-4e91b3db963a",
+          "status": "NEW",
+          "version": 3,
+          "retrospective_recorded_at": null,
+          "started_at": null,
+          "pastMeetingRecordedActivities": 0
+        }
+      }
+    ],
+    "evidence": []
+  },
+  {
+    "id": "S8_STAFF_STAFF",
+    "status": "PASS",
+    "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+    "method": "Playwright on real web + Fastify",
+    "expected": "/staff renders fully (no busy/loading state) with zero page/console errors.",
+    "actual": "rendered; pageErrors=0, consoleErrors=0",
+    "evidence": [
+      "s8-staff-staff-1440.png"
+    ]
+  },
+  {
+    "id": "S8_STAFF_MANAGER",
+    "status": "PASS",
+    "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+    "method": "Playwright on real web + Fastify",
+    "expected": "/staff renders fully (no busy/loading state) with zero page/console errors.",
+    "actual": "rendered; pageErrors=0, consoleErrors=0",
+    "evidence": [
+      "s8-staff-manager-1440.png"
+    ]
+  }
+]
