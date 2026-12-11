@@ -1,6 +1,13 @@
 # PM production yayını — son onay raporu
 
-**Tarih:** 11 Aralık 2026 · **Durum:** onay bekliyor. Bu belge production
+**Tarih:** 11 Aralık 2026 · **Durum:** yenileniyor; production HOLD.
+
+> **Güncelleme (11 Aralık, BR7 düzeltmesi):** `777147c` artık aday değildir.
+> Aday, [#667](https://github.com/emrahozcelik/servora-med/pull/667) (BR7
+> paket düzeltmesi) merge edildikten sonra main CI'ın ürettiği değiştirilmemiş
+> paket olacak. Bu rapor o paketle izole Ubuntu x86_64 exact-release kabulü
+> tamamlanınca yeniden oluşturulur. Aşağıdaki §1–§3 `777147c` dönemine
+> aittir; §5 güncel planı içerir. Bu belge production
 işlemi yetkilendirmez; deploy ve bayrak aktivasyonu ürün sahibinin iki ayrı
 onayını ister.
 
@@ -109,31 +116,71 @@ Ayrıntı: [PM kabul kanıtı](../../evidence/pm-integrated-acceptance/README.md
    genişletmeleri yapar. Uygulama sorunu çıkarsa birinci adım bayrağı kapalı
    tutmaktır. Daha ileri geri dönüş ayrı bir olay kararıdır.
 
-## 5. PM bayrak aktivasyonu (onay 2)
+## 5. PM bayrak aktivasyonu (onay 2) — tek kontrollü bakım planı
 
-1. Deploy başarılı ve deploy sonrası yedek doğrulanmış olmalıdır.
-2. Ürün sahibinin bu aktivasyon için ayrı onayı gerekir.
-3. Mevcut atomik env deseni uygulanır:
-   - env dosyasının bayt bayt yedeği alınır;
-   - tek satır `PAST_MEETING_RECOVERY_ENABLED=true` eklenir;
-   - satırın tam bir kez geçtiği doğrulanır;
-   - sahiplik ve mod korunur, dosya atomik olarak taşınır;
-   - yedekle diff alınır;
-   - servis bir kez yeniden başlatılır;
-   - süreç ortamında anahtar ve public health 200 doğrulanır.
-4. **R4 host profili etkisi:**
-   - Deneme bağlı R4 kurtarma ve forward-host yolları env dosyasının taban
-     hash'ini (`envBaselineSha256`) doğrular (`deployment-controller.mjs`
-     `alignAttemptEnvironment`/`verifyHostProfile`, `forward-host.mjs`).
-   - Bayrak satırı eklenince bu yollar `RECOVERY_ENV_BASELINE_MISMATCH` /
-     `FORWARD_HOST_ENV_DRIFT` ile durur.
-   - Normal OPS-DEPLOY-002 deploy yolu bu kontrolü yapmaz.
-   - R4 yolunun hazır kalması için aktivasyondan sonra ayrıca onaylı bir
-     profil yeniden mühürleme gerekir (`ops/recovery-tools/profile-reseal`).
-     Bu ayrı bir operasyon onayıdır.
-5. **Geri alma:** satır kaldırılır ve servis bir kez yeniden başlatılır.
-   Kaydedilmiş PM verisi kalır. Okuma yüzeyleri bayrak kapalıyken PM
-   eylemlerini göstermez.
+**Durum: aktivasyon için gereken mühürleme aracı yok; plan bu araca bağlı.**
+
+Bayrak satırı env dosyasını değiştirir. Bu, deneme bağlı R4 kurtarma ve
+forward-host yollarının doğruladığı taban hash'ini (`envBaselineSha256`)
+değiştirir:
+
+- denetleyen kod: `deployment-controller.mjs` `alignAttemptEnvironment` /
+  `verifyHostProfile` ve `forward-host.mjs`;
+- hash yalnız `HEALTH_SCHEMA_VERSION` ve `SERVORA_RELEASE_SHA` satırlarını
+  dışarıda bırakır;
+- bayrak eklenince bu yollar `RECOVERY_ENV_BASELINE_MISMATCH` /
+  `FORWARD_HOST_ENV_DRIFT` ile durur;
+- normal OPS-DEPLOY-002 deploy yolu bu kontrolü yapmaz.
+
+Mevcut `ops/recovery-tools/profile-reseal` bunu çözemez:
+
+- env tabanının eski profille **aynı** olmasını şart koşar
+  (`PROFILE_RESEAL_ENV_MISMATCH`);
+- tek seferlik bir geçmiş kayda (6ce4cff0) bağlıdır.
+
+Repoda `envBaselineSha256` değerini değiştiren başka bir yazıcı yok. R4'ü
+çalışamaz bırakmadan aktivasyon için önce dar bir araç gerekir.
+
+**Önerilen araç** (ayrı ops PR, normal CI; root kurulumu ayrı onay):
+
+- Yalnız `envBaselineSha256` alanını değiştirir.
+- Eski profil SHA-256'sını ve aday SHA-256'sını tam değer olarak karşılaştırır
+  (compare-and-swap).
+- Env farkının yalnız onaylı tek anahtar satırı
+  (`PAST_MEETING_RECOVERY_ENABLED=true`) olduğunu doğrular.
+- host.lock ve bekleyen-deneme kapılarını korur.
+- `--dry-run` ve `--apply` ayrı onaylıdır.
+- Geri alma yönünü de destekler: satır kalkınca eski tabana döner.
+
+**Bakım planı** (araç kabul edildikten sonra; her adım tek pencerede):
+
+1. Ön koşullar:
+   - deploy ve deploy sonrası yedek PASS;
+   - host.lock serbest, bekleyen R4 denemesi yok;
+   - mevcut profil hash'i ve env taban hash'i kaydedilir.
+2. Env dosyasının bayt bayt yedeği ve profilin yedeği alınır.
+3. Tek satır `PAST_MEETING_RECOVERY_ENABLED=true` eklenir ve tam bir kez
+   geçtiği doğrulanır; sahiplik ve mod korunur, dosya atomik taşınır.
+   Yedekle diff alınır.
+4. Mühürleme aracı `--dry-run` çalışır. Aday profil hash'i ve yalnız
+   `envBaselineSha256` değişikliği gözden geçirilir.
+5. Ayrı onayla `--apply` çalışır. Ardından şunlar doğrulanır:
+   - yeni profil hash'i;
+   - 9 sözleşme değeri değişmemiş;
+   - env, makine ve DB kimliği.
+6. Servis bir kez yeniden başlatılır. Süreç ortamında anahtar ve public
+   health 200 doğrulanır.
+7. R4 hazırlık kontrolü (salt okunur): profil ve env tabanı eşleşir.
+8. Aktivasyon anı B1 kaydına ayrı satır olarak yazılır.
+
+**Geri alma** (aynı pencerede tanımlı):
+
+- satır kaldırılır ve env yedekle bayt bayt karşılaştırılır;
+- araç ters yönde `--dry-run` ve ayrı onaylı `--apply` ile çalışır (ya da
+  saklanan profil yedeğine CAS ile dönülür);
+- servis bir kez yeniden başlatılır;
+- profil ve env tabanının eşleştiği yeniden doğrulanır;
+- kaydedilmiş PM verisi kalır; bayrak kapalıyken PM eylemleri görünmez.
 
 ## 6. B1 kaydı
 
