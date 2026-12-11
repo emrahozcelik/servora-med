@@ -139,6 +139,8 @@ async function openCase(setting, role = 'MANAGER', staleCursor = false) {
         customer: item.customer, contact: null, assignedTo: item.assignee.id, assignee: item.assignee,
         createdBy: manager.id, priority: 'normal', dueDate: null, scheduledAt: null, scheduledEndsAt: null,
         followUpContext: null, hasOpenOverdueIncident: false, correctionDueAt: null, assignmentOffer: null, changeRequest: null,
+        retrospectiveRecordedAt: null, pastMeetingRecordAvailable: false, pastMeetingResultPending: false,
+        meetingHeldDecisionAvailable: false, meetingHeldDeclaration: null,
         workflowContext: { allowedCommands: [], allowedActions: [],
           lifecycle: { createdAt: reportRange.startAt, acceptedAt: null, acceptedBy: null, startedAt: null, submittedAt: null,
             submittedBy: null, submissionNote: null, approvedAt: null, approvedBy: null, approvalNote: null,
