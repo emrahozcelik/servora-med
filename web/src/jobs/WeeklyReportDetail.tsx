@@ -271,6 +271,37 @@ function lockedReportNotice(status: JobCardStatus, owner: boolean): string {
   }
 }
 
+function keepWeeklyFieldVisible(field: HTMLTextAreaElement, bar: HTMLDivElement | null) {
+  requestAnimationFrame(() => {
+    if (document.activeElement !== field) return;
+    const shell = field.closest('.authenticated-shell--mobile');
+    if (!shell) return;
+
+    // Native focus scrolling can leave a textarea partially under sticky chrome.
+    const rect = field.getBoundingClientRect();
+    const top = Math.max(0, shell.querySelector('.mobile-top-bar')?.getBoundingClientRect().bottom ?? 0);
+    const navTop = shell.querySelector('.mobile-bottom-nav')?.getBoundingClientRect().top ?? window.innerHeight;
+    const actionsTop = bar && getComputedStyle(bar).position === 'sticky'
+      ? bar.getBoundingClientRect().top
+      : window.innerHeight;
+    const bottom = Math.min(window.innerHeight, navTop, actionsTop);
+    if (bottom <= top) return;
+
+    const inset = 4;
+    let delta = 0;
+    if (rect.height <= bottom - top - 2 * inset) {
+      if (rect.top < top) delta = rect.top - top - inset;
+      else if (rect.bottom > bottom) delta = rect.bottom - bottom + inset;
+    } else {
+      // A manually enlarged textarea may only fit in part. Keep its center reachable.
+      const center = rect.top + rect.height / 2;
+      if (center < top) delta = center - top - inset;
+      else if (center > bottom) delta = center - bottom + inset;
+    }
+    if (delta) window.scrollBy({ top: delta, behavior: 'instant' });
+  });
+}
+
 export function WeeklyReportDetail({ jobCardId, user }: { jobCardId: string; user: CurrentUser }) {
   const [load, setLoad] = useState<LoadState>({ kind: 'loading' });
   const [job, setJob] = useState<JobCard | null>(null);
@@ -291,7 +322,6 @@ export function WeeklyReportDetail({ jobCardId, user }: { jobCardId: string; use
   const [pdfPending, setPdfPending] = useState(false);
   const [pdfError, setPdfError] = useState('');
   const editorActionsRef = useRef<HTMLDivElement>(null);
-  const stickyLayoutRef = useRef<WeeklyActionsStickyLayout>('sticky');
   const stickySnapshotRef = useRef<StickyHeightSnapshot | null>(null);
   const [stickyLayout, setStickyLayout] = useState<WeeklyActionsStickyLayout>('sticky');
   const [ambiguous, setAmbiguous] = useState(false);
@@ -453,42 +483,41 @@ export function WeeklyReportDetail({ jobCardId, user }: { jobCardId: string; use
       return;
     }
 
-    let lastPublishedHeight = '';
+    const shell = bar.closest('.authenticated-shell');
     const sync = () => {
       const rootFontPx = Number.parseFloat(getComputedStyle(root).fontSize) || 16;
-      const inMobileShell = Boolean(bar.closest('.authenticated-shell--mobile'));
+      const inMobileShell = shell?.classList.contains('authenticated-shell--mobile') ?? false;
+      const renderedMode = getComputedStyle(bar).position === 'sticky' ? 'sticky' : 'static';
       const topChromeHeight = inMobileShell
         ? (parseCssPx(root.style.getPropertyValue('--shell-mobile-top-height'))
-          || Math.ceil(document.querySelector<HTMLElement>('.mobile-top-bar')?.getBoundingClientRect().height ?? 0))
+          || Math.ceil(shell?.querySelector('.mobile-top-bar')?.getBoundingClientRect().height ?? 0))
         : 0;
       const bottomChromeHeight = inMobileShell
         ? (parseCssPx(root.style.getPropertyValue('--shell-mobile-bottom-height'))
-          || Math.ceil(document.querySelector<HTMLElement>('.mobile-bottom-nav')?.getBoundingClientRect().height ?? 0))
+          || Math.ceil(shell?.querySelector('.mobile-bottom-nav')?.getBoundingClientRect().height ?? 0))
         : 0;
       const measuredBarHeight = Math.ceil(bar.getBoundingClientRect().height);
       const decision = evaluateWeeklyActionsStickyLayout({
+        inMobileShell,
         viewportWidth: window.innerWidth,
         viewportHeight: window.innerHeight,
         topChromeHeight,
         bottomChromeHeight,
         measuredBarHeight,
         rootFontPx,
-        previousMode: stickyLayoutRef.current,
+        previousMode: renderedMode,
         contentKey: `${stickyContentKey}|${bar.textContent?.length ?? 0}`,
         lastStickySnapshot: stickySnapshotRef.current,
       });
       stickySnapshotRef.current = decision.nextStickySnapshot;
-      if (decision.mode !== stickyLayoutRef.current) {
-        stickyLayoutRef.current = decision.mode;
-        setStickyLayout(decision.mode);
-      }
-      const nextHeight = decision.mode === 'sticky' && decision.effectiveStickyHeight > 0
-        ? `${decision.effectiveStickyHeight}px`
+      setStickyLayout(decision.mode);
+      // Publish only the rendered sticky height, never an estimate from static layout.
+      const height = renderedMode === 'sticky' && decision.mode === 'sticky' && measuredBarHeight > 0
+        ? `${measuredBarHeight}px`
         : '';
-      if (nextHeight !== lastPublishedHeight) {
-        lastPublishedHeight = nextHeight;
-        if (nextHeight) root.style.setProperty('--weekly-editor-actions-height', nextHeight);
-        else root.style.removeProperty('--weekly-editor-actions-height');
+      if (height !== root.style.getPropertyValue('--weekly-editor-actions-height')) {
+        if (height) root.style.setProperty('--weekly-editor-actions-height', height);
+        else clearActionsHeight();
       }
     };
 
@@ -498,7 +527,9 @@ export function WeeklyReportDetail({ jobCardId, user }: { jobCardId: string; use
     const attrObserver = typeof MutationObserver === 'function'
       ? new MutationObserver(sync)
       : null;
-    attrObserver?.observe(root, { attributes: true, attributeFilter: ['style'] });
+    attrObserver?.observe(root, { attributeFilter: ['style'] });
+    attrObserver?.observe(bar, { attributeFilter: ['data-sticky-layout'] });
+    if (shell) attrObserver?.observe(shell, { attributeFilter: ['class'] });
     window.addEventListener('resize', sync);
     window.addEventListener('orientationchange', sync);
     window.visualViewport?.addEventListener('resize', sync);
@@ -1121,7 +1152,11 @@ export function WeeklyReportDetail({ jobCardId, user }: { jobCardId: string; use
                 </ul>
               </div>
             )}
-            <form onSubmit={saveDraft}>
+            <form onSubmit={saveDraft} onFocus={(event) => {
+              if (event.target instanceof HTMLTextAreaElement) {
+                keepWeeklyFieldVisible(event.target, editorActionsRef.current);
+              }
+            }}>
               <fieldset disabled={saving}>
                 <section className="weekly-report-section" aria-labelledby="weekly-content-heading">
                   <h3 id="weekly-content-heading" className="weekly-section-heading">Rapor içeriği</h3>

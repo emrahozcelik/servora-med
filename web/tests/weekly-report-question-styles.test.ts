@@ -59,29 +59,25 @@ describe('weekly report manager-question editor and WR-WEEK styles contract', ()
     expect(radio).not.toContain('!important');
   });
 
-  it('keeps mobile/tablet sticky editor actions and readiness summary scoped below 64rem with DESIGN tokens, AppShell geometry and tight-height fallback', () => {
+  it('uses AppShell geometry for the mobile editor and reserves sticky clearance outside its action bar', () => {
     expect(css).toMatch(/@media\s*\(min-width:\s*64rem\)\s*\{[\s\S]*?\.weekly-mobile-readiness[\s\S]*?display:\s*none/s);
-    const mobileBlock = css.slice(css.indexOf('@media (max-width: 63.9375rem)'));
-    expect(mobileBlock).toContain('.weekly-editor-actions.form-actions');
-    expect(mobileBlock).toContain('position: sticky');
-    expect(mobileBlock).toContain('scroll-margin-bottom');
-    expect(mobileBlock).toContain('scroll-padding-bottom');
-    expect(mobileBlock).toContain('--shell-mobile-top-height');
-    expect(mobileBlock).toContain('--shell-mobile-bottom-height');
-    expect(mobileBlock).toContain('--weekly-editor-actions-height');
-    expect(mobileBlock).toContain('[data-sticky-layout="static"]');
-    // No bare hardcoded 13.5rem or 3.75rem+safe-area sticky offset outside var() fallback.
-    expect(mobileBlock).not.toContain('13.5rem');
-    expect(mobileBlock).toContain('bottom: var(--shell-mobile-bottom-height, calc(3.75rem + env(safe-area-inset-bottom, 0px)))');
-    expect(mobileBlock).toContain('z-index: 9;');
-    expect(mobileBlock).toContain('var(--paper)');
-    expect(mobileBlock).toContain('var(--rule)');
-    expect(mobileBlock).toContain('var(--shadow-raised)');
-    expect(mobileBlock).toContain('var(--control-height)');
-    expect(mobileBlock).toContain('max-height: 540px');
-    expect(mobileBlock).toContain('max-width: 359px');
-    expect(mobileBlock).toContain('position: static');
-    expect(mobileBlock).not.toContain('backdrop-filter');
+    const documentPadding = ruleFor('html:has(.authenticated-shell--mobile .weekly-editor-actions)');
+    expect(documentPadding).toContain('scroll-padding-top: calc(var(--shell-mobile-top-height,');
+    expect(documentPadding).toContain('scroll-padding-bottom: calc(var(--shell-mobile-bottom-height,');
+    expect(documentPadding).not.toContain('--weekly-editor-actions-height');
+    const editorMargin = ruleFor('.authenticated-shell--mobile .weekly-report-editor :is(textarea, input, button):not(.weekly-editor-actions *)');
+    expect(editorMargin).toContain('scroll-margin-bottom: var(--weekly-editor-actions-height, 0px)');
+    const actions = '.authenticated-shell--mobile .weekly-editor-actions.form-actions';
+    const sticky = ruleFor(`${actions}[data-sticky-layout="sticky"]`);
+    expect(ruleFor(actions)).not.toContain('position: sticky');
+    expect(sticky).toContain('position: sticky');
+    expect(sticky).toContain('bottom: var(--shell-mobile-bottom-height,');
+    expect(sticky).toContain('z-index: 9;');
+    expect(sticky).toContain('var(--paper)');
+    expect(sticky).toContain('var(--shadow-raised)');
+    expect(ruleFor(actions)).toContain('var(--rule)');
+    expect(ruleFor(`${actions} button`)).toContain('var(--control-height)');
+    expect(css).not.toContain('13.5rem');
     expect(ruleFor('.weekly-report-editor fieldset')).toContain('border: 0');
     expect(ruleFor('.weekly-mobile-readiness-item')).toContain('display: grid');
     expect(ruleFor('.weekly-bulk-result-list')).toContain('list-style: none');

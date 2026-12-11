@@ -19,6 +19,7 @@ export type StickyHeightSnapshot = {
 };
 
 export type WeeklyActionsGeometryInput = {
+  inMobileShell: boolean;
   viewportWidth: number;
   viewportHeight: number;
   topChromeHeight: number;
@@ -36,10 +37,9 @@ export type WeeklyActionsGeometryDecision = {
   nextStickySnapshot: StickyHeightSnapshot | null;
 };
 
-/** Hard viewport limits matching CSS `@media` fallbacks. */
+/** Hard mobile viewport limits for sticky placement. */
 export const WEEKLY_STICKY_MIN_HEIGHT_PX = 540;
 export const WEEKLY_STICKY_MIN_WIDTH_PX = 359;
-export const WEEKLY_DESKTOP_BREAKPOINT_REM = 64;
 
 /**
  * Hysteresis bands:
@@ -72,10 +72,12 @@ export function evaluateWeeklyActionsStickyLayout(
   input: WeeklyActionsGeometryInput,
 ): WeeklyActionsGeometryDecision {
   const rootFontPx = Number.isFinite(input.rootFontPx) && input.rootFontPx > 0 ? input.rootFontPx : 16;
-  const desktopMinWidthPx = WEEKLY_DESKTOP_BREAKPOINT_REM * rootFontPx;
-  const isDesktop = input.viewportWidth >= desktopMinWidthPx;
   const belowHardBounds = input.viewportHeight <= WEEKLY_STICKY_MIN_HEIGHT_PX
     || input.viewportWidth <= WEEKLY_STICKY_MIN_WIDTH_PX;
+
+  if (!input.inMobileShell || belowHardBounds) {
+    return { mode: 'static', effectiveStickyHeight: 0, nextStickySnapshot: null };
+  }
 
   const snapshotMatches = Boolean(
     input.lastStickySnapshot
@@ -84,11 +86,10 @@ export function evaluateWeeklyActionsStickyLayout(
     && input.lastStickySnapshot.contentKey === input.contentKey,
   );
 
-  // When layout measurements are unavailable (e.g. non-layout jsdom), keep CSS
-  // fallback semantics without publishing bogus 0px measurements.
+  // Keep the current mode when there is no layout measurement to evaluate.
   if (input.measuredBarHeight <= 0) {
     return {
-      mode: isDesktop || belowHardBounds ? 'static' : 'sticky',
+      mode: input.previousMode,
       effectiveStickyHeight: 0,
       nextStickySnapshot: snapshotMatches ? input.lastStickySnapshot : null,
     };
@@ -113,10 +114,6 @@ export function evaluateWeeklyActionsStickyLayout(
       ? Math.max(input.lastStickySnapshot!.height, derivedFromStatic)
       : derivedFromStatic;
     nextStickySnapshot = snapshotMatches ? input.lastStickySnapshot : null;
-  }
-
-  if (isDesktop || belowHardBounds) {
-    return { mode: 'static', effectiveStickyHeight, nextStickySnapshot };
   }
 
   const totalChrome = input.topChromeHeight + input.bottomChromeHeight + effectiveStickyHeight;

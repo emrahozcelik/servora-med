@@ -7316,126 +7316,56 @@ html:has(.authenticated-shell--mobile .people-form) {
   scroll-margin-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
 }
 
-@media (max-width: 63.9375rem) {
-  /* WR-WEEK mobile/tablet Staff save/submit bar: stays reachable while filling
-     the form without scrolling past the single-column rail (< 64rem); clears
-     .mobile-bottom-nav via AppShell's measured --shell-mobile-bottom-height
-     (which already includes safe-area) and hands off to static when the usable
-     editing band is tight (F32 / Design C). */
-  html:has(.weekly-editor-actions:not([data-sticky-layout="static"])) {
-    scroll-padding-bottom: min(
-      calc(var(--weekly-editor-actions-height, 5em) + 0.5rem + env(safe-area-inset-bottom, 0px)),
-      calc(100dvh - 9em)
-    );
-  }
-  html:has(.authenticated-shell--mobile .weekly-editor-actions:not([data-sticky-layout="static"])) {
-    scroll-padding-top: calc(var(--shell-mobile-top-height, calc(4.5em + env(safe-area-inset-top, 0px))) + 8px);
-    scroll-padding-bottom: min(
-      calc(var(--shell-mobile-bottom-height, calc(3.75em + env(safe-area-inset-bottom, 0px))) + var(--weekly-editor-actions-height, 5em) + 8px),
-      max(
-        calc(var(--shell-mobile-bottom-height, calc(3.75em + env(safe-area-inset-bottom, 0px))) + 8px),
-        calc(100dvh - var(--shell-mobile-top-height, calc(4.5em + env(safe-area-inset-top, 0px))) - 9em)
-      )
-    );
-  }
-  html:has(.authenticated-shell--mobile .weekly-editor-actions[data-sticky-layout="static"]) {
-    scroll-padding-top: calc(var(--shell-mobile-top-height, calc(4.5em + env(safe-area-inset-top, 0px))) + 8px);
-    scroll-padding-bottom: calc(var(--shell-mobile-bottom-height, calc(3.75em + env(safe-area-inset-bottom, 0px))) + 8px);
-  }
-  /* Document scroll-padding owns real chrome + sticky clearance; zero
-     scroll-margin-bottom prevents additive double offsets and guarantees the
-     bar never adds its own sticky height to its own action buttons. */
-  .weekly-report-editor textarea,
-  .weekly-report-editor input,
-  .weekly-report-editor button {
-    scroll-margin-bottom: 0;
-  }
-  .authenticated-shell--mobile .weekly-report-editor textarea,
-  .authenticated-shell--mobile .weekly-report-editor input,
-  .authenticated-shell--mobile .weekly-report-editor button {
-    scroll-margin-bottom: 0;
-  }
-  .weekly-editor-actions.form-actions {
-    position: sticky;
-    bottom: 0;
-    z-index: 9;
-    flex-direction: row;
-    flex-wrap: wrap;
-    justify-content: stretch;
-    gap: 0.5rem;
-    margin: 1.25rem -1.15rem -1rem;
-    padding: 0.75rem 1.15rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid var(--rule);
-    border-radius: 0 0 var(--radius-control) var(--radius-control);
-    background: var(--paper);
-    box-shadow: var(--shadow-raised);
-  }
-  .authenticated-shell--mobile .weekly-editor-actions.form-actions {
-    bottom: var(--shell-mobile-bottom-height, calc(3.75rem + env(safe-area-inset-bottom, 0px)));
-    padding-bottom: 0.75rem;
-  }
-  .weekly-editor-actions.form-actions[data-sticky-layout="static"],
-  .authenticated-shell--mobile .weekly-editor-actions.form-actions[data-sticky-layout="static"] {
-    position: static;
-    bottom: auto;
-    z-index: auto;
-    margin: 1.25rem 0 0;
-    padding: 0.75rem 0 0;
-    border-radius: 0;
-    box-shadow: none;
-    background: transparent;
-  }
-  .weekly-editor-actions.form-actions button {
-    width: auto;
-    min-width: 0;
-    flex: 1 1 auto;
-    min-height: var(--control-height);
-    padding-inline: 0.6rem;
-  }
-  .weekly-editor-actions[data-dirty="false"]:has(.weekly-mobile-sticky-submit) > button[type="submit"] {
-    border-color: var(--rule);
-    color: var(--ink);
-    background: var(--paper);
-  }
-  .weekly-editor-actions[data-dirty="false"]:has(.weekly-mobile-sticky-submit) > button[type="submit"]:hover:not(:disabled) {
-    background: var(--canvas);
-    border-color: var(--border-control);
-  }
-  .weekly-mobile-sticky-submit {
-    display: inline-flex;
-  }
-  /* Avoid duplicate primary button in focus order while sticky primary is active. */
-  [data-weekly-report-detail="true"]:has(.weekly-mobile-sticky-submit) [data-job-decision-panel="true"] .review-buttons > .primary-button {
-    display: none;
-  }
+/* WR-WEEK uses AppShell's rendered mobile layout and measured chrome.
+   The editor's sticky bar reserves space only for controls outside the bar. */
+html:has(.authenticated-shell--mobile .weekly-editor-actions) {
+  scroll-padding-top: calc(var(--shell-mobile-top-height, calc(4.5em + env(safe-area-inset-top, 0px))) + 8px);
+  scroll-padding-bottom: calc(var(--shell-mobile-bottom-height, calc(3.75em + env(safe-area-inset-bottom, 0px))) + 8px);
 }
-@media (max-width: 63.9375rem) and (max-height: 540px), (max-width: 359px) {
-  html:has(.weekly-editor-actions) {
-    scroll-padding-bottom: 0.5rem;
-  }
-  html:has(.authenticated-shell--mobile .weekly-editor-actions) {
-    scroll-padding-top: calc(var(--shell-mobile-top-height, calc(4.5em + env(safe-area-inset-top, 0px))) + 8px);
-    scroll-padding-bottom: calc(var(--shell-mobile-bottom-height, calc(3.75em + env(safe-area-inset-bottom, 0px))) + 8px);
-  }
-  .weekly-report-editor textarea,
-  .weekly-report-editor input,
-  .weekly-report-editor button,
-  .authenticated-shell--mobile .weekly-report-editor textarea,
-  .authenticated-shell--mobile .weekly-report-editor input,
-  .authenticated-shell--mobile .weekly-report-editor button {
-    scroll-margin-bottom: 0;
-  }
-  .weekly-editor-actions.form-actions,
-  .authenticated-shell--mobile .weekly-editor-actions.form-actions {
-    position: static;
-    bottom: auto;
-    z-index: auto;
-    margin: 1.25rem 0 0;
-    padding: 0.75rem 0 0;
-    border-radius: 0;
-    box-shadow: none;
-    background: transparent;
-  }
+.authenticated-shell--mobile .weekly-report-editor :is(textarea, input, button):not(.weekly-editor-actions *) {
+  scroll-margin-bottom: var(--weekly-editor-actions-height, 0px);
+}
+.authenticated-shell--mobile .weekly-editor-actions.form-actions {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: stretch;
+  gap: 0.5rem;
+  margin: 1.25rem 0 0;
+  padding: 0.75rem 0 0;
+  border-top: 1px solid var(--rule);
+}
+.authenticated-shell--mobile .weekly-editor-actions.form-actions[data-sticky-layout="sticky"] {
+  position: sticky;
+  bottom: var(--shell-mobile-bottom-height, calc(3.75rem + env(safe-area-inset-bottom, 0px)));
+  z-index: 9;
+  margin: 1.25rem -1.15rem -1rem;
+  padding: 0.75rem 1.15rem;
+  border-radius: 0 0 var(--radius-control) var(--radius-control);
+  background: var(--paper);
+  box-shadow: var(--shadow-raised);
+}
+.authenticated-shell--mobile .weekly-editor-actions.form-actions button {
+  width: auto;
+  min-width: 0;
+  flex: 1 1 auto;
+  min-height: var(--control-height);
+  padding-inline: 0.6rem;
+}
+.authenticated-shell--mobile .weekly-editor-actions[data-dirty="false"]:has(.weekly-mobile-sticky-submit) > button[type="submit"] {
+  border-color: var(--rule);
+  color: var(--ink);
+  background: var(--paper);
+}
+.authenticated-shell--mobile .weekly-editor-actions[data-dirty="false"]:has(.weekly-mobile-sticky-submit) > button[type="submit"]:hover:not(:disabled) {
+  background: var(--canvas);
+  border-color: var(--border-control);
+}
+.authenticated-shell--mobile .weekly-mobile-sticky-submit {
+  display: inline-flex;
+}
+/* Keep one primary action in the mobile focus order. */
+.authenticated-shell--mobile [data-weekly-report-detail="true"]:has(.weekly-mobile-sticky-submit) [data-job-decision-panel="true"] .review-buttons > .primary-button {
+  display: none;
 }
 @media (max-width: 479px) {
   [data-weekly-report-detail="true"] .servora-ant-descriptions.servora-ant-descriptions-bordered .servora-ant-descriptions-view > table,
