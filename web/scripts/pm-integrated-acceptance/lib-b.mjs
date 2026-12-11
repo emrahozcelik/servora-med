@@ -16,15 +16,18 @@ import {
   ACCEPT_HOME,
   ApiClient,
   BASE_URL,
+  RUN_SUFFIX,
   SERVER_ENV_PATH,
   SERVER_ROOT,
   WORKTREE_ROOT,
+  guardAcceptanceTarget,
   parseEnvFile,
 } from './lib.mjs';
+import { findOwnedListener, loadIdentity } from './env-guard.mjs';
 
 export const EVIDENCE_DIR_B = resolve(
   WORKTREE_ROOT,
-  'docs/evidence/pm-integrated-acceptance/run-b',
+  `docs/evidence/pm-integrated-acceptance/run-b${RUN_SUFFIX}`,
 );
 export const GEO_SERVER_PORT = 3001;
 export const GEO_BASE_URL = `http://127.0.0.1:${GEO_SERVER_PORT}`;
@@ -78,41 +81,44 @@ export class GeoApiClient extends ApiClient {
   }
 }
 
-async function terminatePidFromFile(pidPath) {
-  if (!existsSync(pidPath)) return;
-  const pidText = readFileSync(pidPath, 'utf8').trim();
-  const pid = Number(pidText);
-  if (Number.isInteger(pid) && pid > 1) {
-    try {
-      process.kill(pid, 'SIGTERM');
-      const deadline = Date.now() + 10_000;
-      while (Date.now() < deadline) {
-        try {
-          process.kill(pid, 0);
-          await new Promise((r) => setTimeout(r, 150));
-        } catch {
-          break;
-        }
-      }
+// Stops the secondary Fastify only after verifying that the process
+// listening on GEO_SERVER_PORT is the acceptance Fastify. The PID file is
+// informational; a stale or foreign PID is never signalled.
+async function terminateOwnedGeoServer() {
+  const identity = loadIdentity(ACCEPT_HOME);
+  const pid = findOwnedListener(GEO_SERVER_PORT, {
+    serverRoot: identity.serverRoot,
+    serverEnvPath: identity.serverEnvPath,
+  });
+  if (pid !== null) {
+    process.kill(pid, 'SIGTERM');
+    const deadline = Date.now() + 10_000;
+    while (Date.now() < deadline) {
       try {
         process.kill(pid, 0);
-        process.kill(pid, 'SIGKILL');
+        await new Promise((r) => setTimeout(r, 150));
       } catch {
-        // Exited cleanly
+        break;
       }
+    }
+    try {
+      // Still the same verified process: escalate.
+      process.kill(pid, 0);
+      process.kill(pid, 'SIGKILL');
     } catch {
-      // Already exited
+      // Exited cleanly
     }
   }
   try {
-    unlinkSync(pidPath);
+    unlinkSync(GEO_SERVER_PID_PATH);
   } catch {
     // Already removed
   }
 }
 
 export async function startGeoFastify() {
-  await terminatePidFromFile(GEO_SERVER_PID_PATH);
+  await guardAcceptanceTarget();
+  await terminateOwnedGeoServer();
   mkdirSync(dirname(GEO_SERVER_LOG_PATH), { recursive: true });
   const serverEnv = readServerEnvSafe();
   const hasProvider = Boolean((process.env.REVERSE_GEOCODER_PROVIDER || serverEnv.REVERSE_GEOCODER_PROVIDER || '').trim());
@@ -159,7 +165,7 @@ export async function startGeoFastify() {
 }
 
 export async function stopGeoFastify() {
-  await terminatePidFromFile(GEO_SERVER_PID_PATH);
+  await terminateOwnedGeoServer();
 }
 
 /**

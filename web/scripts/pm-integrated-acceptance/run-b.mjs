@@ -1132,6 +1132,7 @@ try {
     );
     let postCount = 0;
     let postStatus = null;
+    let postCode = null;
     let canonicalGetCount = 0;
     let canonicalGetStatus = null;
     let uiOutcome = '';
@@ -1153,9 +1154,12 @@ try {
         if (req.method() === 'POST' && urlPath === postPath) postCount += 1;
         if (req.method() === 'GET' && urlPath === getPath) canonicalGetCount += 1;
       });
-      uiAccess.page.on('response', (res) => {
+      uiAccess.page.on('response', async (res) => {
         const urlPath = new URL(res.url()).pathname;
-        if (res.request().method() === 'POST' && urlPath === postPath) postStatus = res.status();
+        if (res.request().method() === 'POST' && urlPath === postPath) {
+          postStatus = res.status();
+          postCode = await res.json().then((b) => b?.code ?? null).catch(() => null);
+        }
         if (res.request().method() === 'GET' && urlPath === getPath) canonicalGetStatus = res.status();
       });
 
@@ -1175,7 +1179,13 @@ try {
       // with 409 VERSION_CONFLICT before the actor guard runs; a version-matched
       // non-assignee POST gets 403 FORBIDDEN (checked in run-b-followup.mjs).
       // Either way the UI runs the canonical GET, which decides access.
-      assert(postStatus !== null && [403, 404, 409].includes(postStatus), `Expected refused POST 403/404/409, got ${postStatus}`);
+      // Only the contract's refusals count: 409 VERSION_CONFLICT (the
+      // reassignment moved the version), 403 FORBIDDEN (non-assignee) or 404.
+      const refusal = `${postStatus}/${postCode}`;
+      assert(
+        ['409/VERSION_CONFLICT', '403/FORBIDDEN', '404/NOT_FOUND'].includes(refusal),
+        `Expected a contract refusal, got ${refusal}`,
+      );
       assert.equal(postCount, 1, `POST must not be resent (count=${postCount})`);
       assert(canonicalGetCount >= 1, `Expected canonical GET after refused POST, got ${canonicalGetCount}`);
 
@@ -1205,8 +1215,8 @@ try {
       status: 'PASS',
       method: 'Browser UI request/response interception (no REST mocks) + Org2 API + DB',
       sourceSha,
-      expected: 'Reassigned staff POST is refused (contract: 409 NOT_ELIGIBLE for a non-assignee; 403/404 when the record is not readable), followed by canonical GET, POST not resent (count=1), terminal access-lost or refreshed read-only UI shown; Org2 POST rejected 403/404.',
-      actual: `POST=${postStatus} (count=${postCount}), canonical GET=${canonicalGetStatus} (count=${canonicalGetCount}), ${uiOutcome}; Org2 POST=${org2Post.status}.`,
+      expected: 'Reassigned staff POST is refused (stale UI version: 409 VERSION_CONFLICT; version-matched non-assignee: 403 FORBIDDEN, checked in run-b-followup; unreadable record: 404), followed by canonical GET, POST not resent (count=1), terminal access-lost or refreshed read-only UI shown; Org2 POST rejected 403/404.',
+      actual: `POST=${postStatus}/${postCode} (count=${postCount}), canonical GET=${canonicalGetStatus} (count=${canonicalGetCount}), ${uiOutcome}; Org2 POST=${org2Post.status}.`,
       dbChecks: accessDbChecks,
       evidence: accessEvidence,
     });

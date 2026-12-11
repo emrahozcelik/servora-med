@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import {
+  RUN_SUFFIX,
   BASE_URL,
   DbVerifier,
   FLEET_EVIDENCE_DIR,
@@ -216,7 +217,7 @@ async function approveJobInUi(page, note, { expectPair = false, beforeConfirm } 
 //  with no record written. S8-STAFF: recapture /staff after it has rendered.
 let db = null;
 let browser = null;
-const OUT = resolve(EVIDENCE_DIR_B, '..', 'run-b-followup');
+const OUT = resolve(EVIDENCE_DIR_B, '..', `run-b-followup${RUN_SUFFIX}`);
 mkdirSync(OUT, { recursive: true });
 const out = [];
 const { accounts, sessions } = await ensureAccounts();
@@ -277,3 +278,4 @@ await browser.close();
 await db.close();
 writeFileSync(resolve(OUT, 'results.json'), JSON.stringify(out, null, 2) + '\n');
 for (const r of out) console.log(r.id, r.status, '|', r.actual);
+if (!out.every((r) => r.status === 'PASS')) process.exitCode = 1;

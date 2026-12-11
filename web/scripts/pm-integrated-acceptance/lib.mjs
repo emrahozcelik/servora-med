@@ -6,6 +6,14 @@ import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import {
+  assertAcceptanceTarget,
+  checkTargets,
+  findOwnedListener,
+  loadIdentity,
+  resolveSourceSha,
+} from './env-guard.mjs';
+
 const __dirname = dirname(fileURLToPath(import.meta.url));
 export const WORKTREE_ROOT = resolve(__dirname, '../../..');
 export const SERVER_ROOT = resolve(WORKTREE_ROOT, 'server');
@@ -16,7 +24,14 @@ export const ACCOUNTS_ENV_PATH = resolve(ACCEPT_HOME, 'accounts.env');
 export const SERVER_ENV_PATH = resolve(ACCEPT_HOME, 'server.env');
 export const SERVER_PID_PATH = resolve(ACCEPT_HOME, 'server.pid');
 export const SERVER_LOG_PATH = resolve(ACCEPT_HOME, 'log/server.log');
-export const EVIDENCE_DIR = resolve(WORKTREE_ROOT, 'docs/evidence/pm-integrated-acceptance/run-a');
+// PM_RUN_LABEL keeps a recheck from overwriting recorded evidence:
+// run-a-<label>, run-b-<label>.
+const RUN_LABEL = process.env.PM_RUN_LABEL ?? '';
+if (RUN_LABEL && !/^[a-z0-9-]{1,32}$/.test(RUN_LABEL)) {
+  throw new Error('PM_RUN_LABEL must match ^[a-z0-9-]{1,32}$');
+}
+export const RUN_SUFFIX = RUN_LABEL ? `-${RUN_LABEL}` : '';
+export const EVIDENCE_DIR = resolve(WORKTREE_ROOT, `docs/evidence/pm-integrated-acceptance/run-a${RUN_SUFFIX}`);
 export const FLEET_EVIDENCE_DIR = process.env.FLEET_EVIDENCE_DIR
   ? resolve(process.env.FLEET_EVIDENCE_DIR)
   : null;
@@ -24,15 +39,36 @@ export const FLEET_EVIDENCE_DIR = process.env.FLEET_EVIDENCE_DIR
 const require = createRequire(import.meta.url);
 const { Pool } = require(resolve(SERVER_ROOT, 'node_modules/pg'));
 
+// Source SHA of the release under test (acceptance worktree HEAD). Throws
+// instead of falling back to a fixed SHA.
 export function resolveGitSha() {
+  return resolveSourceSha(SERVER_ROOT);
+}
+
+let acceptanceGuardPassed = false;
+
+// Fail-closed gate before passwords, direct inserts or process signals.
+export async function guardAcceptanceTarget() {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
   try {
-    return execFileSync('git', ['rev-parse', 'HEAD'], {
-      cwd: WORKTREE_ROOT,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
-  } catch {
-    return '2589403b4247380b20ae67544896c34bea9ad461';
+    // Shape checks first so a wrong URL is refused before any connection.
+    checkTargets(loadIdentity(ACCEPT_HOME), {
+      token: process.env.PM_ACCEPTANCE_TOKEN,
+      baseUrl: BASE_URL,
+      databaseUrl: process.env.DATABASE_URL,
+      serverRoot: SERVER_ROOT,
+    });
+    const result = await assertAcceptanceTarget({
+      acceptHome: ACCEPT_HOME,
+      baseUrl: BASE_URL,
+      databaseUrl: process.env.DATABASE_URL,
+      serverRoot: SERVER_ROOT,
+      query: async (sql) => (await pool.query(sql)).rows,
+    });
+    acceptanceGuardPassed = true;
+    return result;
+  } finally {
+    await pool.end();
   }
 }
 
@@ -171,6 +207,7 @@ export class ApiClient {
 }
 
 export async function ensureAccounts() {
+  await guardAcceptanceTarget();
   if (existsSync(ACCOUNTS_ENV_PATH)) {
     const accounts = parseEnvFile(readFileSync(ACCOUNTS_ENV_PATH, 'utf8'));
     const requiredKeys = [
@@ -280,6 +317,7 @@ export async function ensureAccounts() {
   const org2ManagerPw = generatePolicyPassword('O2M');
   const org2StaffPw = generatePolicyPassword('O2S');
 
+  await guardAcceptanceTarget();
   const tsxBin = resolve(SERVER_ROOT, 'node_modules/.bin/tsx');
   const createOrg2Script = resolve(__dirname, 'create-second-org.ts');
   execFileSync(tsxBin, [createOrg2Script], {
@@ -432,29 +470,43 @@ export async function setupFixtures(accounts, sessions) {
   const minMs = 60_000;
   const iso = (ms) => new Date(ms).toISOString();
 
-  // Follow-up lead rule: at least 15 min after the source action time.
-  const jobAScheduledAt = iso(t0 + 16 * minMs);
-  const jobBScheduledAt = iso(t0 - 120 * minMs);
-  const jobCScheduledAt = iso(t0 - 180 * minMs);
-  const jobDScheduledAt = iso(t0 - 240 * minMs);
+  // Earlier acceptance runs leave meetings on the staff calendar. Each job
+  // tries candidate slots and skips only CALENDAR_CONFLICT (correct server
+  // behaviour, not under test); any other refusal still fails the run.
+  const createInFreeSlot = async (title, candidates, post) => {
+    for (const scheduledAt of candidates) {
+      const res = await post(scheduledAt);
+      if (res.status === 409 && res.data?.code === 'CALENDAR_CONFLICT') continue;
+      assert.equal(res.status, 201, `create ${title} failed: ${res.status} ${res.text}`);
+      return res.data.id;
+    }
+    throw new Error(`No conflict-free slot for ${title}`);
+  };
 
-  // Job A (follow-up SALES_MEETING -> S1, S5, S6, S12)
-  const jobARes = await manager.post(`/api/job-cards/${sourceJobId}/follow-ups`, {
-    clientActionId: randomUUID(),
-    type: 'SALES_MEETING',
-    title: `PM S1/S5/S6/S12 Geçmiş Görüşme ${tag}`,
-    followUpInstructions: 'Müşteri ziyaretini tamamlayın ve sonucu kaydedin.',
-    scheduledAt: jobAScheduledAt,
-    assignedTo: staffUser.id,
-    priority: 'high',
-    contactId,
-    engagementKind: 'SALES_MEETING',
-  });
-  assert.equal(jobARes.status, 201, `create Job A failed: ${jobARes.status} ${jobARes.text}`);
-  const jobAId = jobARes.data.id;
+  // Job A (follow-up SALES_MEETING -> S1, S5, S6, S12). Follow-up lead rule:
+  // at least 15 min after the source action time; keep the wait short.
+  const jobATitle = `PM S1/S5/S6/S12 Geçmiş Görüşme ${tag}`;
+  const jobAId = await createInFreeSlot(
+    jobATitle,
+    Array.from({ length: 30 }, (_, i) => iso(t0 + (16 + i * 5) * minMs)),
+    (scheduledAt) => manager.post(`/api/job-cards/${sourceJobId}/follow-ups`, {
+      clientActionId: randomUUID(),
+      type: 'SALES_MEETING',
+      title: jobATitle,
+      followUpInstructions: 'Müşteri ziyaretini tamamlayın ve sonucu kaydedin.',
+      scheduledAt,
+      assignedTo: staffUser.id,
+      priority: 'high',
+      contactId,
+      engagementKind: 'SALES_MEETING',
+    }),
+  );
 
-  const createMeeting = async (title, scheduledAt) => {
-    const res = await manager.post('/api/job-cards', {
+  // B, C and D must lie in the past: search backwards from t0 - 120 min.
+  let nextPastOffsetMin = 120;
+  const createMeeting = async (title) => {
+    const candidates = Array.from({ length: 160 }, (_, i) => iso(t0 - (nextPastOffsetMin + i * 90) * minMs));
+    const id = await createInFreeSlot(title, candidates, (scheduledAt) => manager.post('/api/job-cards', {
       clientActionId: randomUUID(),
       type: 'SALES_MEETING',
       title,
@@ -465,14 +517,15 @@ export async function setupFixtures(accounts, sessions) {
       priority: 'normal',
       scheduledAt,
       engagementKind: 'SALES_MEETING',
-    });
-    assert.equal(res.status, 201, `create ${title} failed: ${res.status} ${res.text}`);
-    return res.data.id;
+    }));
+    const created = (await manager.get(`/api/job-cards/${id}`)).data;
+    nextPastOffsetMin = Math.round((t0 - Date.parse(created.scheduledAt)) / minMs) + 90;
+    return id;
   };
 
-  const jobBId = await createMeeting(`PM S3 Yönetici Beyanı ${tag}`, jobBScheduledAt);
-  const jobCId = await createMeeting(`PM S1 Talepsiz Negatif ${tag}`, jobCScheduledAt);
-  const jobDId = await createMeeting(`PM Flag Toggle ${tag}`, jobDScheduledAt);
+  const jobBId = await createMeeting(`PM S3 Yönetici Beyanı ${tag}`);
+  const jobCId = await createMeeting(`PM S1 Talepsiz Negatif ${tag}`);
+  const jobDId = await createMeeting(`PM Flag Toggle ${tag}`);
 
   // Staff accepts all 4 jobs and opens change requests on A, B, D (NOT C)
   const acceptAndRequest = async (jobId, openCr) => {
@@ -575,6 +628,7 @@ export async function setupFixtures(accounts, sessions) {
 export class DbVerifier {
   constructor() {
     assert(process.env.DATABASE_URL, 'DATABASE_URL must be set for read-only DB checks');
+    assert(acceptanceGuardPassed, 'DbVerifier requires guardAcceptanceTarget() to pass first');
     this.pool = new Pool({ connectionString: process.env.DATABASE_URL });
   }
 
@@ -590,10 +644,16 @@ export class DbVerifier {
 
 export async function restartFastifyWithFlag(enabledValue) {
   assert(enabledValue === 'true' || enabledValue === 'false', 'enabledValue must be true or false');
-  if (existsSync(SERVER_PID_PATH)) {
-    const pidText = readFileSync(SERVER_PID_PATH, 'utf8').trim();
-    const oldPid = Number(pidText);
-    if (Number.isInteger(oldPid) && oldPid > 1) {
+  await guardAcceptanceTarget();
+  const identity = loadIdentity(ACCEPT_HOME);
+  // The process to stop comes from the port and is verified as the
+  // acceptance Fastify; server.pid is never trusted on its own.
+  const oldPid = findOwnedListener(Number(identity.apiPort), {
+    serverRoot: identity.serverRoot,
+    serverEnvPath: identity.serverEnvPath,
+  });
+  {
+    if (oldPid !== null) {
       try {
         process.kill(oldPid, 'SIGTERM');
         const deadline = Date.now() + 10_000;

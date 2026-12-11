@@ -558,7 +558,7 @@ try {
         const dialog = uiMgrApprove.page.locator('[role="dialog"]');
         await dialog.waitFor({ state: 'visible' });
         await dialog.locator('textarea').fill('Yönetici kontrolü tamamlandı, onaylandı.');
-        await dialog.getByRole('button', { name: 'İşi tamamla', exact: true }).click();
+        await dialog.getByRole('button', { name: /^İşi onayla/ }).click();
         await dialog.waitFor({ state: 'hidden', timeout: 15_000 });
         await uiMgrApprove.page.locator('[data-job-detail-section="feedback"]').waitFor({ state: 'visible', timeout: 15_000 });
         await capturePng(uiMgrApprove.page, 's5-approved-1440.png', s5Evidence);

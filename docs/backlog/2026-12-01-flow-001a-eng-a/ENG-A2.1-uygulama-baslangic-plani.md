@@ -31,8 +31,8 @@ sözleşmesini (v5) aldı. ENG şu şekilde kayar:
 "V5a/V5b" adları yol haritası etiketleridir; sayısal marker artık v6'dır.
 Restore, seal, ön koşul ve yayın kapıları numaraya değil sözleşmeye bağlıdır.
 Bu nedenle rev.4.5'teki "082" geçen her kapı "v6 taşıyan release" olarak
-okunur. Kodlama başlamadan önce ENG-A2.1 belgesine bu eşlemeyi yazan küçük bir
-docs revizyonu (rev.4.6) gerekir.
+okunur. Bu eşleme [ENG-A2.1 rev.4.6 §1.2](ENG-A2.1-fiziksel-sema-ve-restore.md#12-rev46--pm-sonrası-numara-sözleşme-ve-yayın-sırası-11-aralık-2026)
+belgesine yazıldı.
 
 ## 3. Önerilen dilim sırası
 
@@ -75,20 +75,21 @@ yalnız 4. dilimde ve V5b aktivasyon kapısı arkasında açılır.
 - 082 CHECK'leri, `RECORD_PAST_MEETING` 049 niyeti, `MEETING_HELD` ve
   `JOB_PAST_MEETING_RECORDED` sözlükleri değiştirilmez. ENG migration'ı 082
   kısıtlarını yeniden tanımlamaz.
-- PG01 upgrade provası iki kaynaktan yapılır:
-  - 081 production yedeği → 083 (R1'den doğrudan);
-  - 082 → 083 (PM yayınlanırsa).
-- PM production yayını ENG'den önce yapılırsa, BR7 "eski yedek" kapısı
-  production head'ini (082) esas alır (rev.4.5 §9). Yayın sırası ürün sahibinin
-  kararıdır.
+- PG01 upgrade provası sentetik iki yoldan yapılır:
+  - 081 → 082 → 083 (R1 tabanından);
+  - 082 → 083 (PM sonrası production tabanı).
+- **Yayın sırası (ürün sahibi kararı, 11 Aralık 2026):** PM, mevcut production
+  operasyon sorunları nedeniyle ENG-A2.1 kodlamasından önce yayınlanır. Bu
+  nedenle BR7 "eski yedek" kapısı ENG için hem 081 hem 082 tabanını esas alır
+  (rev.4.6 §1.2).
 
 ## 5. Kodlama başlangıcı için gereken onaylar
 
-1. Bu numara ve sözleşme eşlemesinin (083, v6, V5b ayrı) kabulü ve rev.4.6
-   docs revizyonu.
-2. ENG-1 diliminin kapsamı ve kabul listesi (PG01–PG03, V6/083 BR7, legacy
-   seal).
-3. PM production yayınının ENG'den önce mi sonra mı olacağı.
+1. Bu numara ve sözleşme eşlemesinin (083, v6, V5b ayrı) kabulü. Eşleme
+   rev.4.6 belgesinde ürün sahibinin önerdiği başlangıç kararlarıyla kayıtlı.
+2. ENG-1 diliminin kapsamı ve kabul listesi (PG01–PG03, PG14a, V6/083 BR7,
+   legacy seal).
+3. Yayın sırası kararlaştırıldı: PM önce yayınlanır.
 
-Production deploy, production feature flag aktivasyonu, production ölçüm
-sorgusu ve ENG-A2.1 kodlaması bu onaylara kadar HOLD.
+ENG-A2.1 kodlaması, V5b aktivasyonu ve PM dışındaki production aktivasyonları
+ayrı onaya kadar HOLD. Migration 083 ve platform v6 hazırlığı devam edebilir.

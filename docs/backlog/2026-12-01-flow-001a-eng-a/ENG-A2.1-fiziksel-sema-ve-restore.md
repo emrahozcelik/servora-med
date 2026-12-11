@@ -1,6 +1,6 @@
 # ENG-A2.1 fiziksel şema ve restore tasarımı
 
-**Bağımsız mimari inceleme taslağı · 10 Aralık 2026 · Revizyon 4 (docs-only).** Rev.4, rev.3'ün §7–11'ini production head 081'e, #596 platform hazırlığına (V1–V4) ve yol haritası K2'ye (V5a/V5b) göre günceller; kabul sınırı §1.1'dedir. Rev.4.1 (aynı gün) bağımsız mimari incelemenin bulgularını §7, §8, §9 ve §11'e işler: yedek/restore ACL kaybı, V5a platform aracı kapsamı, guard rol sözleşmesi, sonraki migration'lar ve profil seçimi. Rev.4.2 ürün sahibinin iki P2'sini kapatır: §7.3/4'te pending/active/eşleşmeyen/bozuk profil satırları ve §7.3/10'da release/ledger değişiminde kimliğin yeniden bağlanması; §7.3/5, §9, PG12/PG14a'da V5a taşıyan legacy restore'un gerçek kabul koşulu olması. Ayrıca §10'a öncelikli saha vakasının fiziksel yeterlilik kontrolünü ekler. Rev.4.3 bu kontrolü düzeltir: 006/072 `started_at` kısıtı nedeniyle `job_cards` üzerinde tek kolonlu dar bir değişiklik gerekir; erken legacy uyumlu teslim seçeneği değerlendirildi. Rev.4.5 ürün sahibinin son kararlarını işler: dar uygunluk (planlanan bitiş, ilgili talep/beyan), fiilî an doğrulaması bütün yollarda, görünürlük, 049/tarayıcı sözlükleri. Rev.4.4 ürün sahibi incelemesini işler: geçmiş görüşme kaydı kartı IN_PROGRESS'e taşıyan ayrı bir komutla açılır, böylece mevcut sonuç düzenleme ve SALE-002 bağlı satış yolu kullanılır; yönetici beyanı `ACKNOWLEDGED_ONLY`'den ayrılır; gecikme kaydı ve kolon anlamı kesinleşir; restore kapıları migration numarasına değil platform sözleşmesine bağlanır. Rev.3 (3 Aralık) metni: Güncel görüşme beyanı mevcut detay satırında tutulur. Başarılı gönderim ve onu kapatan karar iki eklemeli tabloda saklanır. Tekli ve çiftli yaşam döngüsü mevcut 049 rezervasyonunu, 044 kurum/kart güvenli activity anahtarını ve özgün makbuzunu kullanır. Bu belge fiziksel tasarım onayı içindir. **Kodlama, migration uygulaması, ENG-A2.2, ENG-B.1, genel aktivasyon ve production HOLD.**
+**Bağımsız mimari inceleme taslağı · 10 Aralık 2026 · Revizyon 4 (docs-only).** Rev.4, rev.3'ün §7–11'ini production head 081'e, #596 platform hazırlığına (V1–V4) ve yol haritası K2'ye (V5a/V5b) göre günceller; kabul sınırı §1.1'dedir. Rev.4.1 (aynı gün) bağımsız mimari incelemenin bulgularını §7, §8, §9 ve §11'e işler: yedek/restore ACL kaybı, V5a platform aracı kapsamı, guard rol sözleşmesi, sonraki migration'lar ve profil seçimi. Rev.4.2 ürün sahibinin iki P2'sini kapatır: §7.3/4'te pending/active/eşleşmeyen/bozuk profil satırları ve §7.3/10'da release/ledger değişiminde kimliğin yeniden bağlanması; §7.3/5, §9, PG12/PG14a'da V5a taşıyan legacy restore'un gerçek kabul koşulu olması. Ayrıca §10'a öncelikli saha vakasının fiziksel yeterlilik kontrolünü ekler. Rev.4.3 bu kontrolü düzeltir: 006/072 `started_at` kısıtı nedeniyle `job_cards` üzerinde tek kolonlu dar bir değişiklik gerekir; erken legacy uyumlu teslim seçeneği değerlendirildi. Rev.4.5 ürün sahibinin son kararlarını işler: dar uygunluk (planlanan bitiş, ilgili talep/beyan), fiilî an doğrulaması bütün yollarda, görünürlük, 049/tarayıcı sözlükleri. Rev.4.4 ürün sahibi incelemesini işler: geçmiş görüşme kaydı kartı IN_PROGRESS'e taşıyan ayrı bir komutla açılır, böylece mevcut sonuç düzenleme ve SALE-002 bağlı satış yolu kullanılır; yönetici beyanı `ACKNOWLEDGED_ONLY`'den ayrılır; gecikme kaydı ve kolon anlamı kesinleşir; restore kapıları migration numarasına değil platform sözleşmesine bağlanır. Rev.4.6 (11 Aralık, §1.2) PM diliminin yayınlanmasından sonraki numara ve sözleşme eşlemesini, ürün sahibinin PM erken yayın istisnasını ve ayrı kabul kapılarını kaydeder; diğer tasarım kararları değişmez. Rev.3 (3 Aralık) metni: Güncel görüşme beyanı mevcut detay satırında tutulur. Başarılı gönderim ve onu kapatan karar iki eklemeli tabloda saklanır. Tekli ve çiftli yaşam döngüsü mevcut 049 rezervasyonunu, 044 kurum/kart güvenli activity anahtarını ve özgün makbuzunu kullanır. Bu belge fiziksel tasarım onayı içindir. **Kodlama, migration uygulaması, ENG-A2.2, ENG-B.1, genel aktivasyon ve production HOLD.**
 
 ## 1. Kaynak tabanı ve bağlayıcı sözleşmeler
 
@@ -21,6 +21,63 @@
 | §11 PG17 kabulü | **Güncelleme.** 081 tabanı, V5a ve V5b kabulleri ayrı satırlar. |
 
 Rev.3'ün önceki kabulü (§2–§6 fiziksel tasarım) rev.4 incelemesinde yeniden tartışılmaz; rev.4 incelemesi yalnız yukarıda "yeniden inceleme" ve "güncelleme" denen bölümleri kapsar. Bu belge kod, migration veya aktivasyon yetkisi değildir.
+
+### 1.2 Rev.4.6 — PM sonrası numara, sözleşme ve yayın sırası (11 Aralık 2026)
+
+PM dilimi main'e girdi:
+
+- [#661](https://github.com/emrahozcelik/servora-med/pull/661): migration `082_past_meeting_recovery` ve platform sözleşmesi `servora-platform-db-access-v5`;
+- [#662](https://github.com/emrahozcelik/servora-med/pull/662): web.
+
+§7.3 ve §8/1'in öngördüğü kayma böylece gerçekleşti. Bu bölüm yalnız eşlemeyi, yayın sırasını ve kabul kapılarını kaydeder. §2–§11'in diğer kararları değişmez.
+
+**Numara ve sözleşme eşlemesi**
+
+| Belgedeki ad | Rev.4.6 karşılığı | Not |
+| --- | --- | --- |
+| ENG şema migration'ı ("aday 082") | **Aday 083** | Uygulama PR'ında main yeniden okunarak kesinleşir; rezervasyon yoktur. 082 ve öncesine geriye dönük düzenleme yapılmaz. |
+| "V5a" şema kimliği sözleşmesi | **`servora-platform-db-access-v6`** ↔ 083 | `platformContractMarker(head)` ↔ `platformContractHead(marker)` 1:1. İçerik §7.3/2 ile aynıdır: tarihçe tabloları, detay ve activity sütunları, FK/CHECK/UNIQUE/indeks, `servora_guard` allowlist'i ve platform aracı genişletmesi. |
+| "V5b" aktivasyon profili | Ayrı sürümlü yetki profili | Marker değildir; v6'dan bağımsızdır ve ayrı onaylıdır (§7.3/3–4). |
+| PM sözleşmesi | `servora-platform-db-access-v5` ↔ 082 | Guard rutini içermez. V1–V5 restore sözleşmeleri değişmeden korunur. |
+
+"V5a" ve "V5b" yol haritası etiketleri olarak kalır; gerçek marker sürümleriyle karıştırılmaz. Bu belgede "082" geçen ENG kapıları "v6 taşıyan release" (head 083) olarak okunur. Restore, seal, ön koşul ve yayın kapıları numaraya değil sözleşmeye bağlıdır (§7.3).
+
+**ENG-1 kapsamı (ilk uygulama dilimi)**
+
+- Şema, fiziksel constraint ve indeksler (§8/2).
+- Platform v6 kataloğu ve §7.3/2 platform aracı genişletmesi.
+- BR7 legacy guard seal adımı (§7.3/5).
+- Writer kapalı kalır. Okuma davranışı ve 082 kısıtları değişmez. V5b aktivasyonu bu dilimde yoktur.
+
+**Kabul matrisi (eksiksiz korunur)**
+
+- **PG01:** temiz kurulum, ayrıca sentetik **081→082→083** ve **082→083** upgrade yolları. Exact ledger, 078–082 davranışı korunur, iki tarihçe tablosu boş.
+- **PG02–PG03:** §11'deki gibi.
+- **PG14a:**
+  - katalog testi v6;
+  - exact V1/078–V5/082 restore;
+  - 081 ve 082'den v6 head'ine upgrade;
+  - allowlist dışı nesne retleri;
+  - legacy ve split-role iki izole PG17 kümesi;
+  - legacy guard seal ve §9 "V5a legacy yedeği" negatifleri.
+- **PG04–PG13 ve PG14b:** kendi dilimlerinde, §11'deki gibi.
+
+**Yayın sırası (ürün sahibi kararı, 11 Aralık 2026).** PM, mevcut production operasyon sorunları nedeniyle ENG-A2.1 kodlamasından önce yayınlanır. Bu karar, PM yayınının ENG tamamlandıktan sonra yapılması önerisinin yerine geçer.
+
+- Production eski yedek tabanı PM yayınıyla 082 olur. §9'daki "eski 081 yedeği" provası ENG için iki tabanla yapılır: 081 (tarihsel R1) ve 082 (PM sonrası production).
+- Migration 083 ve platform v6 hazırlığı devam edebilir.
+- PM dışındaki production aktivasyonları, ENG kodlaması ve V5b aktivasyonu HOLD'dadır.
+
+**Ayrı kabul kapıları.** Her kapı kendi kanıtını ve kendi onayını ister; biri diğerinin yerine geçmez.
+
+| Kapı | Kapsam | Production işlemi mi? |
+| --- | --- | --- |
+| İzole kurulu release provası | Exact-main CI ve release paketi checksum'ı; sentetik veriyle izole Linux/PG17 üzerinde paket kurulumu, yedek, migration upgrade, platform sözleşmesi ve BR7 exact restore. | Hayır. Production deploy değildir. |
+| Production deploy | Mevcut OPS-DEPLOY-002 güvenlik zinciri: exact-release, migration yetkisi, ön kontrol, deploy öncesi ve sonrası yedek, ürün sahibinin environment onayı. | Evet; ayrı onay. |
+| Özellik bayrağı aktivasyonu | Örneğin `PAST_MEETING_RECOVERY_ENABLED`. Deploy'dan ayrı ve atomik env değişikliğiyle yapılır. Aktivasyon anı B1 kohort kaydına ayrı yazılır; öncesi ve sonrası ölçümleri karıştırılmaz. | Evet; ayrı onay. |
+| ENG kodlama ve V5b aktivasyonu | ENG-1 ve sonraki dilimler, V5b profili. | Ayrı onay; HOLD. |
+
+PM ve ENG için exact-release yayın güvenliği aynen korunur.
 
 ## 2. Fiziksel sütun sözlüğü
 
@@ -495,7 +552,7 @@ BR7 normalde yeni hedefe `--exit-on-error --single-transaction --no-owner --no-a
   11. Fiilî an kuralı kayıt, sonraki düzenleme (genel PATCH dahil) ve gönderimde aynı; sınır dışı değer her yolda ret alır.
   12. Kayıt açılıp gönderilmeyen kart "Geçmiş görüşme · Sonuç kaydı bekleniyor" bilgisiyle görünür kalır.
 
-  **Yayın sınırı.** PM dilimi legacy detay, 049 ve mevcut onay komutlarını kullanır; ENG tarihçe tablolarını, snapshot'ı ve V5b writer kapısını gerektirmez. Kendi migration numarasını ve kendi platform sözleşmesini (V4 + bu sütunlar/CHECK'ler; guard rutini yok) alır. ENG migration'ı ve V5a sözleşmesi sonraki head'e kayar. Exact-SHA CI, BR7 restore (legacy ve marked), normal deploy güvenlik zinciri, yönetici son onayı ve idempotency aynen geçerli. Production yayını ayrı onaydır. ENG-A2.2 aynı yolu sonra tarihçe writer'ıyla birleştirir; geçmiş kayıt anı tarihçede de ayrı gerçek olarak kalır.
+  **Yayın sınırı.** PM dilimi legacy detay, 049 ve mevcut onay komutlarını kullanır; ENG tarihçe tablolarını, snapshot'ı ve V5b writer kapısını gerektirmez. Kendi migration numarasını ve kendi platform sözleşmesini (V4 + bu sütunlar/CHECK'ler; guard rutini yok) alır. ENG migration'ı ve V5a sözleşmesi sonraki head'e kayar. Rev.4.6: PM 082/v5 olarak main'e girdi ve ENG'den önce yayınlanır; ENG aday 083/v6 (§1.2). Exact-SHA CI, BR7 restore (legacy ve marked), normal deploy güvenlik zinciri, yönetici son onayı ve idempotency aynen geçerli. Production yayını ayrı onaydır. ENG-A2.2 aynı yolu sonra tarihçe writer'ıyla birleştirir; geçmiş kayıt anı tarihçede de ayrı gerçek olarak kalır.
 
 | Bağımsız incelemede kapanacak konu | Beklenen karar veya kanıt |
 | --- | --- |

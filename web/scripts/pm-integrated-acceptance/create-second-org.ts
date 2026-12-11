@@ -55,6 +55,16 @@ async function main() {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    // Defence in depth: the caller already ran guardAcceptanceTarget(); refuse
+    // direct inserts unless this connection is the marked acceptance database.
+    const token = requireEnv('PM_ACCEPTANCE_TOKEN');
+    const marker = await client.query<{ comment: string | null; port: number }>(
+      `SELECT shobj_description(d.oid, 'pg_database') AS comment, inet_server_port() AS port
+         FROM pg_database d WHERE d.datname = current_database()`,
+    );
+    if (marker.rows[0]?.comment !== `servora-pm-acceptance:${token}` || marker.rows[0]?.port === 5432) {
+      throw new Error('ACCEPTANCE_DB_IDENTITY: refusing to create an organization outside the acceptance database');
+    }
     const existing = await client.query<{ id: string; organization_id: string; role: string; email: string }>(
       `SELECT id, organization_id, role, email
          FROM users

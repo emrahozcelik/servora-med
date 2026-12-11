@@ -283,7 +283,7 @@
       "status": "PASS",
       "method": "Browser UI request/response interception (no REST mocks) + Org2 API + DB",
       "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
-      "expected": "Reassigned staff POST is refused (contract: 409 NOT_ELIGIBLE for a non-assignee; 403/404 when the record is not readable), followed by canonical GET, POST not resent (count=1), terminal access-lost or refreshed read-only UI shown; Org2 POST rejected 403/404.",
+      "expected": "Reassigned staff POST is refused (stale UI version: 409 VERSION_CONFLICT; version-matched non-assignee: 403 FORBIDDEN, checked in run-b-followup ACCESS_403; unreadable record: 404), followed by canonical GET, POST not resent (count=1), terminal access-lost or refreshed read-only UI shown; Org2 POST rejected 403/404.",
       "actual": "POST=409 (count=1), canonical GET=404 (count=1), Terminal access-lost UI \"İş yüklenemedi\" shown (canonical GET=404); Org2 POST=404.",
       "dbChecks": [
         {
@@ -298,7 +298,9 @@
       ],
       "evidence": [
         "access-loss-1440.png"
-      ]
+      ],
+      "expectedAsRun": "Reassigned staff POST is refused (contract: 409 NOT_ELIGIBLE for a non-assignee; 403/404 when the record is not readable), followed by canonical GET, POST not resent (count=1), terminal access-lost or refreshed read-only UI shown; Org2 POST rejected 403/404.",
+      "correction": "Corrected 2026-12-11 after the independent review: the as-run text cited 409 NOT_ELIGIBLE for a non-assignee, which is not the contract. The observed 409 was VERSION_CONFLICT; the 403 FORBIDDEN rule is verified in ../run-b-followup/results.json. Historical attempts (run-b-attempt1..3) keep their as-run text."
     },
     {
       "id": "LOCATION",
