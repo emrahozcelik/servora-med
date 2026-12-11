@@ -2,6 +2,13 @@
 
 **Tarih:** 11 Aralık 2026 · **Durum:** onay bekliyor; production HOLD.
 
+> **Son aday (11 Aralık):** son aday, R4 PM aktivasyon aracı PR'ının main'e
+> normal merge'üdür. Bu dosya o merge'ün içindedir ve SHA'yı önceden bilemez.
+> Son aday için exact-main CI, paket checksum'ı, 12/12 exact-release ve R4
+> aktivasyon/geri alma kabulü o PR'a yorum ve kalıcı kanıt olarak kaydedilir.
+> Rapor main'i yeniden ilerletmemek için repoya yazılmaz. Aşağıdaki §1–§3
+> `cc61f84` kanıtıdır; §4–§5 son planı içerir.
+
 Bu rapor `cc61f84` adayı için yeniden üretildi. `777147c` artık aday değildir:
 o paket BR7 exact restore'u bozan `.gitkeep` kusurunu taşıyordu. Bu belge
 production işlemi yetkilendirmez. Deploy ve bayrak aktivasyonu ürün sahibinin
@@ -104,19 +111,25 @@ Kanıt: `release-rehearsal/x86-exact-cc61f84/`.
 
 ## 4. Production deploy planı (onay 1)
 
-1. **Deploy edilecek SHA.** Workflow `main` head'ini paketler. Kabul edilen
-   paket `cc61f84`'tür. Main sonradan yalnız docs içeren `[skip ci]`
-   merge'lerle ilerledi (#637 `df9d07d`; #665'in merge'ü de ilerletecek).
-   Bu SHA'lar için CI ve paket yoktur.
-   - Deploy'dan önce son main head'inde `CI` workflow'u elle (`workflow_dispatch`)
-     çalıştırılır ve tüm işler (release-package dahil) başarılı olmalıdır.
-   - `cc61f84` ile o head arasında `server/`, `web/`, `ops/` ve migration farkı
-     olmadığı doğrulanır.
-   - Yeni paket değiştirilmeden aynı x86_64 exact-release provasından
-     (12/12) yeniden geçirilir. Paket baytları SHA'ya bağlı olduğu için
-     `cc61f84` kanıtı yeni pakete devredilmez.
-   - Yalnız bunlar PASS ise deploy onayı istenir.
-   Ürün sahibinin deploy onayı ayrıdır.
+1. **Deploy edilecek SHA.** Production Deploy ve `release-package`, yalnız
+   `main` üzerinde exact SHA için **push** olayıyla tamamlanmış başarılı CI
+   kabul eder (`ops/deploy-production.sh`: `event == "push"`). Bu güvenlik
+   sözleşmesi değişmez; elle `workflow_dispatch` ile üretilen bir CI deploy
+   için geçerli değildir.
+   - Main `cc61f84`'ten sonra yalnız docs içeren `[skip ci]` merge'lerle
+     ilerledi (#637, #665). Bu SHA'ların push CI'ı ve paketi yoktur.
+   - Son aday, R4 aktivasyon aracı PR'ının **normal merge'üdür**. Bu merge
+     push CI'ını ve release paketini üretir.
+   - O SHA'dan yayın tamamlanana kadar main'e başka merge yapılmaz; docs-only
+     merge'ler dahil.
+   - `cc61f84` ile son aday arasındaki fark sınıflandırılır. Beklenen farklar:
+     #665 kabul koşucuları ve belgeleri, R4 ops aracı. Ürün davranışı ve
+     migration 082 değişmemelidir.
+   - Son aday paketi değiştirilmeden aynı x86_64 exact-release provasından
+     (12/12) ve R4 aktivasyon/geri alma kabulünden geçer. Paket baytları SHA'ya
+     bağlı olduğu için `cc61f84` kanıtı yeni pakete devredilmez.
+   - Yalnız bunlar PASS ise deploy onayı istenir. Ürün sahibinin deploy onayı
+     ayrıdır.
 2. Actions → Production Deploy → `main` üzerinde çalıştır. `allow_migrations`
    işaretli olmalıdır; bekleyen tek migration 082'dir. Environment onayı ürün
    sahibindedir.
@@ -138,69 +151,71 @@ Kanıt: `release-rehearsal/x86-exact-cc61f84/`.
 
 ## 5. PM bayrak aktivasyonu (onay 2) — tek kontrollü bakım planı
 
-**Durum: aktivasyon için gereken mühürleme aracı yok; plan bu araca bağlı.**
+**Neden araç gerekiyor.** Bayrak satırı env dosyasını değiştirir. Bunun iki
+sonucu var:
 
-Bayrak satırı env dosyasını değiştirir. Bu, deneme bağlı R4 kurtarma ve
-forward-host yollarının doğruladığı taban hash'ini (`envBaselineSha256`)
-değiştirir:
+- Deneme bağlı R4 yolları `environmentBaseline(env)` değerini profilin
+  `envBaselineSha256` alanıyla karşılaştırır (`deployment-controller.mjs`,
+  `forward-host.mjs`).
+- Normal deploy B1-01 fence'i çalıştırır. Fence canlı profil hash'ini
+  `release-authorization.profileSha256` ile karşılaştırır.
 
-- denetleyen kod: `deployment-controller.mjs` `alignAttemptEnvironment` /
-  `verifyHostProfile` ve `forward-host.mjs`;
-- hash yalnız `HEALTH_SCHEMA_VERSION` ve `SERVORA_RELEASE_SHA` satırlarını
-  dışarıda bırakır;
-- bayrak eklenince bu yollar `RECOVERY_ENV_BASELINE_MISMATCH` /
-  `FORWARD_HOST_ENV_DRIFT` ile durur;
-- normal OPS-DEPLOY-002 deploy yolu bu kontrolü yapmaz.
+Yalnız env değişirse R4 yolu durur. Yalnız profil yeniden mühürlenirse normal
+deploy `PROFILE_DRIFT` ile durur. Mevcut `profile-reseal` env tabanının
+değişmemesini şart koşar ve 6ce4cff0 geçmişine bağlıdır; bu iş için
+kullanılamaz.
 
-Mevcut `ops/recovery-tools/profile-reseal` bunu çözemez:
+**Araç: `ops/recovery-tools/pm-recovery-activation`.** Root-only ve
+hash-pinned; release artefaktında yoktur ve deploy sudoers'a eklenmez.
+Sözleşmesi [recovery-tools README](../../../ops/recovery-tools/README.md#pm-recovery-flag-activation)
+belgesindedir.
 
-- env tabanının eski profille **aynı** olmasını şart koşar
-  (`PROFILE_RESEAL_ENV_MISMATCH`);
-- tek seferlik bir geçmiş kayda (6ce4cff0) bağlıdır.
+- **Ne değiştirir:**
+  - env'de tek satır `PAST_MEETING_RECOVERY_ENABLED=true` (sahip, grup ve
+    `0640` korunur);
+  - profilde yalnız `envBaselineSha256`;
+  - fence'in üç sürüm kaydında `profileSha256` ve bağlı hash'ler.
+- **Ne değiştirmez:** `manifest.json`, `closed.json`, diğer env satırları,
+  servis, veritabanı, release ve araçlar.
+- **Yazmadan önce:** host lock ve bekleyen deneme kapısı; env tabanı = profil;
+  dokuz sözleşme canlı ölçümle = profil; makine kimliği; fence şu an deploy'a
+  izin veriyor. Eski ve sonraki profil hash'leri tam değerle CAS edilir.
+- **Yarıda kalırsa:** plan ve eski/yeni baytlar yazmadan önce arşivlenir.
+  Aynı komut yeniden çalıştırılır; araç yalnız aynı planı tamamlar.
+- **Geri alma:** `disable` yönü. Profil ve fence baytlarını aktivasyon
+  öncesine birebir döndürür.
 
-Repoda `envBaselineSha256` değerini değiştiren başka bir yazıcı yok. R4'ü
-çalışamaz bırakmadan aktivasyon için önce dar bir araç gerekir.
-
-**Önerilen araç** (ayrı ops PR, normal CI; root kurulumu ayrı onay):
-
-- Yalnız `envBaselineSha256` alanını değiştirir.
-- Eski profil SHA-256'sını ve aday SHA-256'sını tam değer olarak karşılaştırır
-  (compare-and-swap).
-- Env farkının yalnız onaylı tek anahtar satırı
-  (`PAST_MEETING_RECOVERY_ENABLED=true`) olduğunu doğrular.
-- host.lock ve bekleyen-deneme kapılarını korur.
-- `--dry-run` ve `--apply` ayrı onaylıdır.
-- Geri alma yönünü de destekler: satır kalkınca eski tabana döner.
-
-**Bakım planı** (araç kabul edildikten sonra; her adım tek pencerede):
+**Bakım planı** (tek pencere; her adım ayrı onay):
 
 1. Ön koşullar:
    - deploy ve deploy sonrası yedek PASS;
-   - host.lock serbest, bekleyen R4 denemesi yok;
-   - mevcut profil hash'i ve env taban hash'i kaydedilir.
-2. Env dosyasının bayt bayt yedeği ve profilin yedeği alınır.
-3. Tek satır `PAST_MEETING_RECOVERY_ENABLED=true` eklenir ve tam bir kez
-   geçtiği doğrulanır; sahiplik ve mod korunur, dosya atomik taşınır.
-   Yedekle diff alınır.
-4. Mühürleme aracı `--dry-run` çalışır. Aday profil hash'i ve yalnız
-   `envBaselineSha256` değişikliği gözden geçirilir.
-5. Ayrı onayla `--apply` çalışır. Ardından şunlar doğrulanır:
-   - yeni profil hash'i;
-   - 9 sözleşme değeri değişmemiş;
-   - env, makine ve DB kimliği.
-6. Servis bir kez yeniden başlatılır. Süreç ortamında anahtar ve public
-   health 200 doğrulanır.
-7. R4 hazırlık kontrolü (salt okunur): profil ve env tabanı eşleşir.
-8. Aktivasyon anı B1 kaydına ayrı satır olarak yazılır.
+   - host lock serbest, bekleyen R4 denemesi yok.
+2. **Root araç kurulumu (onay A):** merge edilmiş main'deki iki dosya
+   `/usr/local/libexec/servora-med-pm-activation/` altına kurulur (`root:root`,
+   wrapper `0750`, modül `0644`). `sha256sum` main baytlarıyla karşılaştırılır.
+3. `--status`: bayrak `ABSENT`, taban eşleşiyor, fence deploy'a izin veriyor.
+4. `--check enable`: yazma yok. Eski ve sonraki profil hash'leri ile env hash'i
+   kaydedilir.
+5. **PM aktivasyonu (onay B):**
+   - `--apply enable --expected-profile <tam> --expected-next-profile <tam>`
+     çalıştırılır.
+   - Servis bir kez yeniden başlatılır.
+   - Süreç ortamında `PAST_MEETING_RECOVERY_ENABLED=true` ve public health 200
+     doğrulanır.
+   - `--status` çalıştırılır: `ENABLED`, taban eşleşiyor, fence deploy'a izin
+     veriyor.
+6. Aktivasyon anı B1 kaydına ayrı satır olarak yazılır.
 
-**Geri alma** (aynı pencerede tanımlı):
+**Geri alma** (aynı pencerede tanımlı, ayrı onay):
 
-- satır kaldırılır ve env yedekle bayt bayt karşılaştırılır;
-- araç ters yönde `--dry-run` ve ayrı onaylı `--apply` ile çalışır (ya da
-  saklanan profil yedeğine CAS ile dönülür);
-- servis bir kez yeniden başlatılır;
-- profil ve env tabanının eşleştiği yeniden doğrulanır;
-- kaydedilmiş PM verisi kalır; bayrak kapalıyken PM eylemleri görünmez.
+- `--check disable`, ardından `--apply disable` iki hash'le çalıştırılır.
+- Servis bir kez yeniden başlatılır.
+- `--status` çalıştırılır: `ABSENT`, taban eşleşiyor, fence deploy'a izin
+  veriyor.
+- Kaydedilmiş PM verisi kalır; bayrak kapalıyken PM eylemleri görünmez.
+
+**Kabul kanıtı:** §3'e bakın (sentetik birim testleri ve izole Linux root
+kabulü).
 
 ## 6. B1 kaydı
 

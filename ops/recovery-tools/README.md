@@ -334,3 +334,95 @@ verify the fence returns `RELEASED`. There is no automatic rollback. The
 archived profile still binds the stale `nodeSha256`, so restoring it also
 re-opens the recovery contract mismatch until a separately authorized re-seal
 updates that value.
+
+## PM recovery flag activation
+
+`pm-recovery-activation` is the root-only, hash-pinned tool that turns
+`PAST_MEETING_RECOVERY_ENABLED` on or off without leaving the normal deploy
+path or the R4 recovery path unusable.
+
+**Why a tool.** The flag line changes the env file. Two checks see this:
+
+- The attempt-bound R4 routes compare `environmentBaseline(env)` with the
+  profile's `envBaselineSha256` (`deployment-controller.mjs`, `forward-host.mjs`).
+- Every normal deploy runs the B1-01 fence, which compares the live profile
+  hash with `release-authorization.profileSha256` (`PROFILE_DRIFT`).
+
+The existing `profile-reseal` cannot help: it requires an unchanged env
+baseline and is bound to the 6ce4cff0 history.
+
+**What it changes.** Exactly these six things, under the host lock:
+
+| File | Change |
+| --- | --- |
+| `/etc/servora-med/servora-med.env` | Append (enable) or remove (disable) the single line `PAST_MEETING_RECOVERY_ENABLED=true`. Enable refuses any existing line for the key in any spelling; disable accepts only that exact line, once. Owner, group (`servora-med`) and `0640` are preserved. |
+| `profile.json` | `envBaselineSha256` only. Every other field and all nine contracts are copied unchanged. |
+| `bootstrap/verification.json`, `release-authorization.json`, `released.json` | `profileSha256` and the dependent `verificationSha256` / `authorizationSha256`. `manifest.json` and `closed.json` are never written. |
+
+It never restarts the service. It never touches the database, a release, a
+tool or any other env line. It is excluded from the release artifact; never
+add it to deploy sudoers.
+
+**Before any write it requires:**
+
+- the stable host lock (the wrapper uses `host-operation-lock.sh`) and no
+  pending recovery attempt;
+- the env baseline equals the profile;
+- all nine contracts, measured live, equal the profile (the re-seal carries
+  `verification.checks.profileContracts` forward);
+- the machine id matches;
+- the installed fence currently allows `deploy`, `postdeploy` and `rollback`;
+- the old and next profile hashes from `--check` (`--expected-profile`,
+  `--expected-next-profile`).
+
+`--check` also evaluates the planned bytes with the installed fence module
+before anything is written.
+
+**Interruption and resume.**
+
+- The plan, with the old and new bytes, is archived under
+  `transitions/pm-recovery-flag/pending/` before the first write.
+- Writes run in order: env, profile, then the three fence records.
+- If a run stops part way, rerun the same `--apply` command with the same
+  hashes. It finishes only that plan.
+- Every live file must still be either its archived bytes or its planned
+  bytes (`LIVE_STATE_UNEXPECTED` otherwise).
+- Between the profile write and the last record write, a normal deploy stops
+  closed at the fence.
+- On completion the archive and its receipt move to
+  `transitions/pm-recovery-flag/completed/<UTC>-<direction>/`.
+
+**Run** (as root; the module is `root:root 0644`, the wrapper `0750`):
+
+```bash
+# on the operator Mac, from the exact merged main checkout
+ssh root@<host> 'install -d -m 0755 /usr/local/libexec/servora-med-pm-activation'
+scp ops/recovery-tools/pm-recovery-activation ops/recovery-tools/pm-recovery-activation.mjs \
+  root@<host>:/usr/local/libexec/servora-med-pm-activation/
+# on the host, as root
+cd /usr/local/libexec/servora-med-pm-activation
+chown root:root pm-recovery-activation pm-recovery-activation.mjs
+chmod 0750 pm-recovery-activation; chmod 0644 pm-recovery-activation.mjs
+sha256sum pm-recovery-activation pm-recovery-activation.mjs
+./pm-recovery-activation --status
+./pm-recovery-activation --check enable
+./pm-recovery-activation --apply enable --expected-profile <full-old> --expected-next-profile <full-next>
+systemctl restart servora-med.service   # once; then verify /proc/<MainPID>/environ and /api/health
+./pm-recovery-activation --status       # flag ENABLED, baseline matches, fence allows deploy
+```
+
+Compare the `sha256sum` output with the merged main bytes. Installing the tool,
+`--check`, `--apply` and the restart each need their own owner authorization.
+
+**Rollback:** `--check disable`, then `--apply disable` with its two hashes,
+then restart once. The rollback restores the pre-activation profile and fence
+bytes exactly, provided nothing else changed them in between. Recorded PM data
+stays.
+
+**Tests:**
+
+- `node --test ops/recovery-tools/pm-recovery-activation.test.mjs`: synthetic,
+  using the real fence module and `environmentBaseline`.
+- `pm-recovery-activation-linux.test.mjs`: root, in a container, using the real
+  wrapper, `flock`, the lock library and the installed `bootstrap-fence`. CI
+  runs both.
