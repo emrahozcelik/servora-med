@@ -4,6 +4,12 @@
 **Status:** Open / tracked separately — **NOT PASS**, **NOT mixed into D3-G (#663) or F32**.
 **Authorization boundary:** Any shared `overlay-focus.ts` / focus-trap change requires separate owner acceptance under `P-02`.
 
+### P-02 planning candidate
+
+Evaluate shared `overlay-focus.ts` focus indication on locked single-control drawers as one of the first P-02 priority candidates. The acceptance scope covers visible focus across Chromium and WebKit, forward and reverse Tab containment, focus return, pending locks and retry identity. Keep the four active PM cases and two latent F39 fixture cases independently traceable.
+
+P-02 remains HOLD. P-01 owner review of the four-case exception is pending. All six cases remain **NOT PASS**.
+
 ---
 
 ## 1. Active `PM-DRAWER-RETRY` WebKit `:focus-visible` findings (4 cases)
