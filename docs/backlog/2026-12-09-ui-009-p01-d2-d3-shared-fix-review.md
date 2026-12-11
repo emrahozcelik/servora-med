@@ -347,3 +347,11 @@ Two corrections applied in this commit:
 | P3 | §5 said `36` files; `compact-button` occurs in `33` TSX files (`72` matches) | count restated |
 
 All other numbers, booleans, conclusions and source claims were confirmed.
+
+## 9. Reconciliation after Option A merge (2026-12-11)
+
+[Option A #653](https://github.com/emrahozcelik/servora-med/pull/653) merged as `a71493f`. G1 and FD-1 are closed in the measured Chromium/WebKit scope. Resulting-main CI passed 10/10 and the downloaded release tarball matched SHA-256 `23defbf2b2dbfe2564c3fcde1d463ad7d5e5fc47fd04b6c5ff99f9d23d331ba5`. [Main CI](https://github.com/emrahozcelik/servora-med/actions/runs/48745338580) · [Option A delta](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-option-a-webkit-delta-2818533)
+
+[D3-G #663](https://github.com/emrahozcelik/servora-med/pull/663) is a separate product candidate from `a71493f`. Both global compact-action minimum heights use `--control-height`. Exact PR HEAD `cdc3d0a99896b6a38eafebecdd7f1d1551be85bd` passed Hosted CI 9/9 and is ready for separate merge review. [D3-G CI](https://github.com/emrahozcelik/servora-med/actions/runs/48751122007) The refreshed inventory contains 67 distinct JSX sites across 33 files. The before/after delta covers 148 pairs, including the 12 dense layouts. All candidate heights meet 44/88 CSS px. Two WebKit desktop transfer retry cases retain a reverse-focus FAIL on both sides. [D3-G evidence](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-d3-g-evidence-993cf40)
+
+The earlier probe tables record their own baseline and CAPTURED statuses. A measured PASS applies to its stated predicate and revision. F32 G3a/G3b remain a separate design slice. #637, P-01 general closeout, P-02 and Production remain HOLD. P-14 remains protected.
