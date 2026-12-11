@@ -3,8 +3,9 @@
 - Date: 2026-12-09
 - Status: **DRAFT FOR OWNER REVIEW — P-01 HOLD (NOT CLOSED)**. `P-02 HOLD` · `P-14 protected` · `Production HOLD`.
 - Evidence baseline: `357905511ddf6701326dba731d2e01947555ec3a` (merge of PR [#646](https://github.com/emrahozcelik/servora-med/pull/646)).
-- Evidence roots (local, unarchived, outside the repository): the capturing Antigravity session's scratch directory, `~/.gemini/antigravity/brain/1b94855e-6942-4921-be44-5c0b32421aec/scratch/p01-final-d-evidence/{s3b-f20-f21,targeted,targeted-f07}` (with `capture-final-d.mjs`). `FD/…` IDs below are relative to that root.
-- Local archive (no longer dependent on the Antigravity scratch directory): main checkout `web/.ui-evidence/ui-009-p01-final-d-3579055.zip`, SHA-256 `c08ae317b705a7999e3f1bd6cad53c312cc8cd92633c9cb1783a7b41ce4b9b5a` (`17` MB). It holds the raw tree (`276` manifest-listed files, `3` manifests, `capture-final-d.mjs`), `SHA256SUMS-raw.txt` (`280` lines) and `ARCHIVE-MANIFEST.json` (capture commit `3579055`, reviewed main `56f2896`, frozen harness/fixture hashes, capture-script hash, documentation commits `d135b2c`/`d5a5729`). Extract-and-verify: `280/280` OK. Not published as a Release.
+- Original capture roots (local scratch, outside the repository): the capturing Antigravity session's scratch directory, `~/.gemini/antigravity/brain/1b94855e-6942-4921-be44-5c0b32421aec/scratch/p01-final-d-evidence/{s3b-f20-f21,targeted,targeted-f07}` (with `capture-final-d.mjs`). `FD/…` IDs below are relative to that original root.
+- Historical local archive in the main checkout: `web/.ui-evidence/ui-009-p01-final-d-3579055.zip`, SHA-256 `c08ae317b705a7999e3f1bd6cad53c312cc8cd92633c9cb1783a7b41ce4b9b5a` (`17` MB). It holds the raw tree (`276` manifest-listed files, `3` manifests, `capture-final-d.mjs`), `SHA256SUMS-raw.txt` (`280` lines) and `ARCHIVE-MANIFEST.json` (capture commit `3579055`, reviewed main `56f2896`, frozen harness/fixture hashes, capture-script hash, documentation commits `d135b2c`/`d5a5729`). Local ZIP CRC and `280/280` manifest hashes verified.
+- Published evidence: [Final D Release](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-final-d-evidence-3579055), asset `p01-final-d-raw.zip`. GitHub asset digest matches SHA-256 `c08ae317b705a7999e3f1bd6cad53c312cc8cd92633c9cb1783a7b41ce4b9b5a`.
 - Governing contracts: [P-01 packet](2026-12-06-ui-009-p01-packet.md), [DESIGN.md P-01](../../DESIGN.md#p-01--action-groups-and-command-placement), [UI-007](../../DECISIONS.md#ui-007-screen-principles-screen-types-and-decision-form-surface), [UI-003](../ui/visual-review-workflow.md), [P-01 closeout review (#637)](2026-12-08-ui-009-p01-closeout-review.md).
 
 > **Scope guard:** This document is D1–D3 reporting plus D4 inventory. It changes no product code, publishes no Release, opens no PR and marks nothing `CLOSED`.
@@ -158,7 +159,7 @@ Recommended sequence, subject to owner decision: **B → C** (Option D is no lon
 3. `FD-3` / `FD-4`: no browser evidence is possible (§1.6); the owner decides between a latent class fix, a dead-path cleanup slice, or no change.
 4. The `#637` closeout document's `F38`/`F39` `NOT_APPLICABLE` cells stand; its pre-Final-D coverage table is superseded only for the rows listed in its Final D delta note.
 5. The P-01 packet (`2026-12-06-ui-009-p01-packet.md`) may add the §1.6 gate trace next to the harness-inapplicable note.
-6. Raw evidence in `scratch/p01-final-d-evidence` and the merged P-01 worktrees stay unarchived; no cleanup.
+6. The original scratch evidence and merged P-01 worktrees were retained at review. The raw capture is preserved in the published Final D archive listed above.
 
 ## 5. Owner decisions required
 
