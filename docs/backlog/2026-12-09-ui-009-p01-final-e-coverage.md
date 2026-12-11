@@ -1,6 +1,7 @@
 # UI-009 / P-01 — Final E supplemental coverage (D4)
 
-Date: 2026-12-09. Status: **evidence only. `CAPTURED` is not `PASS`.**
+Original capture: 2026-12-09. **Current measured acceptance: §10 (2026-12-11).**
+Capture status and acceptance verdict are recorded separately.
 Answers owner decision D4 of 2026-12-09:
 
 - complete the `F07` API fixture contract with a temporary supplemental loader,
@@ -49,7 +50,7 @@ run time the only uncommitted paths were the new, untracked files under
 equivalence:
 
 - this branch changes only `docs/` relative to `56f2896` (`git diff --name-only 56f2896 HEAD` lists no file outside `docs/`);
-- `web/` is identical between `56f2896` and the current `main` `6657b93` (`git diff --name-only 56f2896 6657b93 -- web` is empty);
+- `web/` is identical between `56f2896` and then-main `6657b93` (`git diff --name-only 56f2896 6657b93 -- web` is empty);
 - a clean rerun is recorded in §8.1.
 
 ## 2. `F07` fixture contract (supplemental loader only)
@@ -64,9 +65,9 @@ shaped by the client parsers in `web/src/jobs/jobs-api.ts`:
 | `POST /api/job-cards/available-slots` | `{ slots: [] }` (`AvailableSlotsResponse`, `jobs-api.ts:288`) |
 | `GET /api/job-cards/<sales meeting>/follow-up-suggestion` | fixed `2026-11-12T10:00Z` `SALES_MEETING` suggestion for the fixture STAFF user |
 
-The frozen fixtures are untouched. Limit: the slot strip renders its
-empty state; a populated slot list was not captured. That does not affect the
-footer action group, which is what P-01 measures.
+The original loader kept the frozen fixtures intact and captured the empty slot
+strip. The supplemental loader in §5.1 separately captures the populated strip
+with three slots across two days and checks its controls.
 
 `R19-S` (STAFF) is role-gated before the form mounts: the route renders
 "Erişim yetkiniz yok" with a secondary "İşlere dön"
@@ -179,7 +180,7 @@ twice and the lead once more; all three produced the same
 This closes the §5 limit ("row links were recorded by label only") for the
 measured states. It is still `CAPTURED`, not `PASS`.
 
-## 6. Updated closeout cells (for the `#637` owner to apply)
+## 6. Final E capture changes contributed to `#637`
 
 | Item | Before | After Final E |
 | --- | --- | --- |
@@ -193,15 +194,13 @@ measured states. It is still `CAPTURED`, not `PASS`.
 This document does not edit the `#637` closeout table. `#637` stays HOLD, and the
 owner decides whether and when these cells are applied there.
 
-## 7. What this document does not claim
+## 7. Capture limits
 
-- No `PASS`. `CAPTURED` with no new finding is not acceptance.
-- Overlap was measured at the centered position, not at the form's initial
-  scroll; the initial-scroll keyboard matrix is in `#650`.
-- No product, harness, fixture or test file changed.
-- No WebKit/Safari, real device or assistive-technology run.
-- `F07` was captured with an empty slot list and a fixed follow-up suggestion
-  only.
+- Capture dispositions remain tied to the historical runs. Section 10 records the verdict for each measured predicate.
+- The footer and slot probes use native Tab and Shift+Tab to move focus, then center the expected control before reading geometry. R37 records forward focus arrival from the heading and measures its target geometry separately. See #650 for initial-scroll keyboard on the Option A surfaces.
+- The evidence PR adds documentation and supplemental loaders. The frozen harness and fixture files retain their published source revisions.
+- Final E was captured in Chromium using synthetic data. WebKit, real devices and assistive technology remain outside its measured scope.
+- The original F07 baseline in §§2–3 used an empty slot list and a fixed follow-up suggestion. The 10 targeted F07 cases in §5.1 used three slots across two days and measured the slot controls as well as the footer.
 
 ## 8. Evidence archive
 
@@ -241,10 +240,21 @@ confirmed. Four wording corrections applied in this commit:
 | P3 | §4 completeness claim covered `R37` row links, which were not size/hit-tested | scoped to measured groups; limit stated |
 | P3 | "at rest" was the centered measurement position | wording corrected; limit added to §7 |
 
-## Current G2 and header cross-reference (2026-12-11)
+## 10. Measured acceptance proposed for owner review — 2026-12-11
 
-[Option A #653](https://github.com/emrahozcelik/servora-med/pull/653) merged as `a71493f`. G1 and FD-1 are closed in the measured Chromium/WebKit scope. Resulting-main CI passed 10/10 and the downloaded release tarball matched SHA-256 `23defbf2b2dbfe2564c3fcde1d463ad7d5e5fc47fd04b6c5ff99f9d23d331ba5`. [Main CI](https://github.com/emrahozcelik/servora-med/actions/runs/48745338580) · [Option A delta](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-option-a-webkit-delta-2818533)
+The original **204** records remain **202 CAPTURED, 2 NOT_APPLICABLE_FOR_HARNESS, 0 BLOCKED**. The original **29** targeted delta records remain **29 CAPTURED**, with the following judgments based on the recorded assertions. Historical Final E data remain in [the original archive](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-final-e-evidence-56f2896).
 
-[D3-G #663](https://github.com/emrahozcelik/servora-med/pull/663) is a separate product candidate from `a71493f`. Both global compact-action minimum heights use `--control-height`. Exact PR HEAD `cdc3d0a99896b6a38eafebecdd7f1d1551be85bd` passed Hosted CI 9/9 and is ready for separate merge review. [D3-G CI](https://github.com/emrahozcelik/servora-med/actions/runs/48751122007) The refreshed inventory contains 67 distinct JSX sites across 33 files. The before/after delta covers 148 pairs, including the 12 dense layouts. All candidate heights meet 44/88 CSS px. Two WebKit desktop transfer retry cases retain a reverse-focus FAIL on both sides. [D3-G evidence](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-d3-g-evidence-993cf40)
+| Item and route/role | Historical capture → supplemental capture | Judgment for measured predicates | Coverage boundary |
+| --- | --- | --- | --- |
+| F04 / R15 A, M, S | Original footer opens with disabled primary. Delta enables it via customer and product selection in 15 cases. | **PASS in measured scope** for footer order, forward/reverse Tab, visible focus, target height, centered hit-test and clearance. Enabled primary min 47.75 CSS px. | Creating the delivery and after-submit states were outside the run. |
+| F07 / R19 A, M | Final D fixture BLOCKED. Original Final E empty slots CAPTURED. Delta captures 3 slots across 2 days in 10 cases. | **PASS in measured scope** for footer and slot controls including forward/reverse Tab, order, height, centered hit-test and clearance. | STAFF remains role-gated. The delta covers the specified suggestion and slot response. |
+| R37 A, M | Original list captures include populated, filter, next-page, empty, loading and error. Delta adds 4 mixed READY / OVER_BUDGET cases with a cursor. | **PASS in measured scope** for five row links/actions and one pagination action: centered sizing/hit-test/clearance, forward Tab from the heading, DOM order and visible focus. Compare link appears on the READY row only. | Reverse traversal of row links and activating pagination to fetch page 2 were outside the delta. The four-case keyboard result applies to the mixed fixture. |
+| F09 / R40 A, M, S | Original CAPTURED with 43.59 CSS px primary at 320/390/720. | **Minimum-height finding CLOSED** in the separate D3-G delta. The measured compact action meets 44 CSS px at normal text and 88 CSS px at 200%. | Final E remains the historical order, focus and hit-test record for its captured roles. The D3-G measurement does not extend to unsampled layouts or states. |
+| R23-A / R36-A,M,S headers | Original CAPTURED by state, with compact header actions around 43.6 CSS px. | **Minimum-height finding CLOSED** by D3-G. Tested header actions also passed native bidirectional focus in Chromium and WebKit. | The D3-G verdict applies to rendered targets in the recorded viewport, role and state. Loading/role exclusions and registered desktop shell placement retain their original meaning. |
+| F05 / R16 A,M, F06 / R17 A,M, WeeklyReportCreate / R18 A,S | Original Final E CAPTURED for added role variants. | **PASS in measured scope** for enabled footer path and button geometry recorded in §3. | Existing owner role and state coverage limits stay in force. |
+| F16 | Original Final E CAPTURED for forced password change. | **NOT APPLICABLE** to the grouped-footer pattern. Separate controls met the measured order and size checks. | Scope is the captured forced-password state. |
+| Remaining R02/R43 and R37 state actions | Original PARTIAL → Final E CAPTURED for §4 states. | Recorded at the measured centered positions for grouping, order, size and hit-test. | Keyboard coverage is limited to the stated probes. The state inventory alone carries no blanket PASS. |
 
-The D3-G delta passes the height and both keyboard directions for F09 and the measured R23/R36 header actions in both engines. Final E capture dispositions and counts retain the original CAPTURED results. The D3-G PASS values apply to the separate predicates tested in its delta. General P-01 and P-02 remain HOLD.
+**Source impact and focused recheck.** Since Final E, Option A changed the authenticated mobile document's scroll padding and D3-G changed the global compact-button floor. F09 and the header height findings are covered by the existing [D3-G evidence](../evidence/ui-009-s3b-audit/p01-d3-g/README.md) and [post-PM evidence](../evidence/ui-009-s3b-audit/p01-d3-g/pm-delta/README.md). [#663](https://github.com/emrahozcelik/servora-med/pull/663) merged as `777147cd14e2176a6c6cda589d448e37825f53b3`. F32's sticky code is specific to the weekly editor. For the targeted Final E keyboard and geometry scope, the original delta loader alone was replayed on clean `82fe657335204b9598f18cfb25251d9e8544831b`. Its entire Git tree equals resulting main `fcd40c540533c9b2da811cb8d56675f8631ae957`. The frozen audit hash is unchanged. The fixture hash is the post-#662 hash documented in the PM evidence. The 29-case measurement file is byte-identical to the original delta, SHA-256 `e45968f90ec29af49d07df86bd840768680368dfa21de7fdbad0d57872c93fb9`. The [separate replay archive](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-final-e-post-f32-delta-82fe657) contains 121 manifest-verified payloads, ZIP SHA-256 `8963edc439eba58f516dc4a80e49bc9a2e97fc63000546aeb81c8e4d67b0ca73`. The original 204-case and 29-case evidence package remains intact.
+
+The [P-02 WebKit overlay follow-up](2026-12-11-p02-overlay-focus-webkit-tracking.md) keeps two latent F39 reverse-focus and four active PM retry focus-visible findings open, all **NOT PASS**. The Final E judgments cover this PR's measured controls and are submitted for independent review before #637. #637 merge, P-01 final closeout, P-02 and Production remain HOLD. P-14 remains protected.
