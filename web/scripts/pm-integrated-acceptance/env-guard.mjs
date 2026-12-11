@@ -162,12 +162,16 @@ export async function checkApiRelease(baseUrl, sourceSha, fetchImpl = fetch) {
   }
 }
 
-function defaultProbe() {
-  const run = (cmd, args) => {
+export function defaultProbe(exec = execFileSync) {
+  // A missing or failing probe tool is never read as "no process": that would
+  // let ownership checks pass unverified. Only lsof's documented "nothing
+  // matched" result (exit 1, empty output) counts as an empty answer.
+  const run = (cmd, args, { emptyOnNoMatch = false } = {}) => {
     try {
-      return execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-    } catch {
-      return '';
+      return exec(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    } catch (error) {
+      if (emptyOnNoMatch && error?.status === 1 && !error?.signal && String(error?.stdout ?? '') === '') return '';
+      fail('ACCEPTANCE_PROBE_UNAVAILABLE', `${cmd} failed (${error?.code ?? `exit ${error?.status}`})`);
     }
   };
   return {
@@ -185,7 +189,7 @@ function defaultProbe() {
         .split('\n').find((l) => l.startsWith('n'));
       return line ? line.slice(1) : '';
     },
-    listeners: (port) => run('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t'])
+    listeners: (port) => run('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t'], { emptyOnNoMatch: true })
       .split('\n').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 1),
   };
 }
@@ -233,9 +237,11 @@ export async function assertAcceptanceTarget({
   await checkDatabaseIdentity(identity, query);
   const sourceSha = resolveSourceSha(serverRoot);
   await checkApiRelease(baseUrl, sourceSha, fetchImpl);
-  findOwnedListener(Number(identity.apiPort), {
+  // The API answered above, so its listener must be found and owned.
+  const owner = findOwnedListener(Number(identity.apiPort), {
     serverRoot: identity.serverRoot,
     serverEnvPath: identity.serverEnvPath,
   });
+  if (owner === null) fail('ACCEPTANCE_PROCESS_NOT_OWNED', `no verified listener on port ${identity.apiPort}`);
   return { identity, sourceSha };
 }

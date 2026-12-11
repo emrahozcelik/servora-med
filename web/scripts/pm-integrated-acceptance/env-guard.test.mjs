@@ -12,6 +12,7 @@ import {
   checkApiRelease,
   checkDatabaseIdentity,
   checkTargets,
+  defaultProbe,
   findOwnedListener,
   loadIdentity,
   resolveSourceSha,
@@ -149,4 +150,22 @@ test('real processes: a stale PID and a foreign live process are refused and lef
   } finally {
     foreign.kill('SIGTERM');
   }
+});
+
+test('process probe fails closed when lsof or ps cannot run', () => {
+  const throwing = (props) => () => { throw Object.assign(new Error('probe'), props); };
+  const missing = defaultProbe(throwing({ code: 'ENOENT' }));
+  rejects(() => missing.listeners(3000), 'ACCEPTANCE_PROBE_UNAVAILABLE');
+  rejects(() => missing.cwd(4242), 'ACCEPTANCE_PROBE_UNAVAILABLE');
+  rejects(() => missing.command(4242), 'ACCEPTANCE_PROBE_UNAVAILABLE');
+  rejects(() => findOwnedListener(3000, owned, missing), 'ACCEPTANCE_PROBE_UNAVAILABLE');
+  // lsof's documented "nothing matched": exit 1 with empty output.
+  assert.deepEqual(defaultProbe(throwing({ status: 1, stdout: '' })).listeners(3000), []);
+  // Exit 1 with output, other exit codes and signals are failures.
+  rejects(() => defaultProbe(throwing({ status: 1, stdout: '123\n' })).listeners(3000), 'ACCEPTANCE_PROBE_UNAVAILABLE');
+  rejects(() => defaultProbe(throwing({ status: 2, stdout: '' })).listeners(3000), 'ACCEPTANCE_PROBE_UNAVAILABLE');
+  rejects(() => defaultProbe(throwing({ status: null, signal: 'SIGKILL', stdout: '' })).listeners(3000), 'ACCEPTANCE_PROBE_UNAVAILABLE');
+  // A cwd lookup never treats "no match" as success.
+  rejects(() => defaultProbe(throwing({ status: 1, stdout: '' })).cwd(4242), 'ACCEPTANCE_PROBE_UNAVAILABLE');
+  assert.deepEqual(defaultProbe(() => '4242\n').listeners(3000), [4242]);
 });
