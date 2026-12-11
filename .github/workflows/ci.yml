@@ -83,6 +83,14 @@ jobs:
             "servora-bootstrap-quarantine:$GITHUB_SHA" node --test ops/recovery-tools/bootstrap-delegation-quarantine-linux.test.mjs
       - name: Bootstrap CLOSED installation and release contracts
         run: node --test ../ops/recovery-tools/bootstrap-transition.test.mjs ../ops/recovery-tools/bootstrap-transition-host.test.mjs ../ops/recovery-tools/normal-deploy-transition.test.mjs ../ops/recovery-tools/db-guard-transition.test.mjs
+      - name: PM recovery flag activation contracts
+        run: node --test ../ops/recovery-tools/pm-recovery-activation.test.mjs
+      - name: PM recovery flag activation isolated Linux acceptance
+        run: |
+          docker run --rm --network none \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/source,readonly" \
+            --workdir /source --env PM_RECOVERY_ACTIVATION_CONTAINER_TEST=1 \
+            "servora-bootstrap-quarantine:$GITHUB_SHA" node --test ops/recovery-tools/pm-recovery-activation-linux.test.mjs
       - name: Platform DB access host candidate contracts
         run: node --test ../ops/tests/platform-db-access-deploy.test.mjs
       - name: Installed OLD cutover identity and admission separation
@@ -151,13 +159,15 @@ jobs:
             ../ops/recovery-tools/attest-installed-old-cutover-67d3318 \
             ../ops/recovery-tools/bootstrap-transition \
             ../ops/recovery-tools/normal-deploy-transition \
-            ../ops/recovery-tools/db-guard-transition
+            ../ops/recovery-tools/db-guard-transition \
+            ../ops/recovery-tools/pm-recovery-activation
           node --check ../ops/scripts/backup-observation.mjs
           node --check ../ops/scripts/bootstrap-fence.mjs
           node --check ../ops/scripts/backup-observation-writer.mjs
           node --check ../ops/scripts/migration-state.mjs
           node --check ../ops/scripts/migration-reconciliation.mjs
           node --check ../ops/recovery-tools/profile-reseal.mjs
+          node --check ../ops/recovery-tools/pm-recovery-activation.mjs
           node --check ../ops/recovery-tools/bootstrap-delegation-quarantine-host.mjs
           node --check ../ops/recovery-tools/bootstrap-delegation-quarantine.mjs
           node --check ../ops/recovery-tools/bootstrap-transition.mjs
