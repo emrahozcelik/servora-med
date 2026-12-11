@@ -1,5 +1,7 @@
 # OPNEX yol haritası ve karar günlüğü · 9 Aralık 2026
 
+> **12 Aralık 2026 · Koşullu sıra önerisi, yalnız tasarım.** [Sonuçlandırma İncelemesi v3](../2026-12-12-outcome-review-v3/rollout.md) önce uygulanırsa 082/v5 tabanından sonra inceleme için **083/v6**, ENG-A2.1 için **084/v7** adaydır. Aşağıdaki önceki yayın durumu ve 083/v6 ENG eşlemesi tarihsel tasarım tabanını gösterir. Sayılar ayrılmadı. Kod öncesi güncel main, şema, marker, birleşik guard envanteri ve PG01–PG14 restore koşulları birlikte doğrulanır. V5a/V5b ayrımı, ENG-A2.2 ve ENG-B.1 bağımlılıkları korunur. Main dondurması, uygulama ve production HOLD sürer.
+
 **Durum:** Ürün sahibi 9 Aralık 2026'da K1–K5 kararlarını ve bu sırayı kabul etti.
 **Kaynak anı:** main [`a4fa737`](https://github.com/emrahozcelik/servora-med/commit/a4fa737594bfe88095fc351ac62f0f6b033f4fbc).
 Bu SHA'nın [push CI](https://github.com/emrahozcelik/servora-med/actions/runs/48312154356) koşusu 10/10 başarılı.
