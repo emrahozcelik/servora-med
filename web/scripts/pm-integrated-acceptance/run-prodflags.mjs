@@ -30,7 +30,7 @@ const MIN = 60_000;
 const PROD_FLAGS = [
   'ACTION_SCOPED_GEOLOCATION_ENABLED', 'CALENDAR_ENABLED', 'JOB_ASSIGNMENT_WINDOW_ENABLED',
   'LATENESS_ALERTS_ENABLED', 'MESSAGING_ENABLED', 'OVERDUE_REMINDER_ENABLED',
-  'OVERDUE_SCANNER_ENABLED', 'OVERVIEW_DASHBOARD_ENABLED',
+  'OVERDUE_SCANNER_ENABLED', 'OVERVIEW_DASHBOARD_ENABLED', 'WEB_PUSH_ENABLED',
 ];
 for (const name of PROD_FLAGS) assert.equal(process.env[name], 'true', `${name} must be true (production profile)`);
 assert.equal(process.env.PAST_MEETING_RECOVERY_ENABLED, 'true', 'PM flag must be on in the acceptance environment');

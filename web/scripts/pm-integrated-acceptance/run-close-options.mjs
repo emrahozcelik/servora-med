@@ -40,6 +40,7 @@ const flags = {
   overdueScanner: process.env.OVERDUE_SCANNER_ENABLED ?? '(unset)',
   geolocation: process.env.ACTION_SCOPED_GEOLOCATION_ENABLED ?? '(unset)',
   calendar: process.env.CALENDAR_ENABLED ?? '(unset)',
+  webPush: process.env.WEB_PUSH_ENABLED ?? '(unset)',
 };
 assert.equal(flags.assignmentWindow, 'true', 'close options need JOB_ASSIGNMENT_WINDOW_ENABLED=true (production profile)');
 

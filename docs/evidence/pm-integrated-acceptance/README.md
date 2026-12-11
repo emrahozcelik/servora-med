@@ -68,6 +68,24 @@ id'lere ve PG test adlarına karşılık gelir.
 
 ## Yayın öncesi ek kabul (11 Aralık 2026, PM erken yayın kararı)
 
+### Tam production bayrak profili (web push dahil)
+
+Production `WEB_PUSH_ENABLED=true` çalışıyor. İlk prodflags ve close-options
+koşuları web push kapalıydı. Kabul ortamı bu yüzden web push açık olarak
+yeniden başlatıldı:
+
+- VAPID anahtar çifti yalnız bu kabul ortamı için üretildi ve repoya
+  girmedi;
+- sentetik veride push aboneliği yok.
+
+Aynı iki koşu bu profille tekrarlandı:
+
+- `prodflags-webpush/`: 6/6 PASS;
+- `close-options-webpush/`: 9/9 PASS.
+
+Önceki `prodflags/` ve `close-options/` dizinleri web push kapalı koşulardır.
+Geçmiş kayıt olarak korunur.
+
 ### Yeniden doğrulama (env guard ile)
 
 | Klasör | Sonuç |
