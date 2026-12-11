@@ -41,7 +41,7 @@ bd462612269f88b3aae4331a3eb56f4855704c8312023718a5805eaf28369edf  candidate/a-fl
 dace1b111d060b628772c93b7db53ccb8830ff6b5cbe6b29122201581fbd3f83  candidate/a-flag-off-reflow-400-decision.png
 4f92df3b3b416020059e96812f61849437870c73258fd6338a429aac358b1ccb  candidate/a-flag-off-tablet-decision.png
 9424b8371386f021ac202f83e4eaee390132e8bfa965342965f79479f5dc3bbb  candidate/a-flag-off-text-200-decision.png
-7bb771d2029a2f585bc00fc83a4420fe13d861bf2e881c0639a55f33418856cd  candidate/a-flag-on-desktop-entry.png
+d0d0ffd36cbce71c66ea682c3d244c68ee4dfbe8744cd31aa63618d469db3568  candidate/a-flag-on-desktop-entry.png
 070150a7a584ee968fd3e8cc1c0a6bde180569c7fc343b9a8e1cf6fda79a6c05  candidate/a-flag-on-desktop-fields.png
 74efd53b091289c23f056ba48d4bff1d963c977a7e426013b4755b45ce04601e  candidate/a-flag-on-desktop-pending.png
 f5471d2ed3db0784712260045bad7848336597668eff5025033659b330883fad  candidate/a-flag-on-desktop-settled.png
@@ -65,8 +65,8 @@ d46baf2f1d059bc595577a4605538dc52e76270a78eeaf400aba975f2e27e894  candidate/a-fl
 0df853f74734b9436131a1195f7ddc16abef93795302f5af837fdb93843ccb99  candidate/a-flag-on-reflow-400-wheel.png
 0b3816079b9ec3e0c37a89359e31d53ddc729fcb0ee2dce146b4cc22b07d0bbe  candidate/a-flag-on-tablet-entry.png
 dbc65fc86549cfa41046198d855c5bcc0e8cc816b11fecde3eca11eef02a05e3  candidate/a-flag-on-tablet-fields.png
-c07529fc98d741649c33f094c460085bc75cf4ba159cf3d3838b3e948b4d6bd4  candidate/a-flag-on-text-200-actions.png
-9bbc5acdd70f093c911db454d34e48deb344f2f99967cb7d798f9c8ffbe68b2b  candidate/a-flag-on-text-200-entry.png
+5534fb4c8f683d6e47743350aa556670d12a48f133a6bf6289b6d12a20814d49  candidate/a-flag-on-text-200-actions.png
+301e070d499a36b7891c12da09885d836a78aae1b66ca48f2e55c6f1dc9e371b  candidate/a-flag-on-text-200-entry.png
 c86ea26b2932d88fddbfb8bf082fa239b1185256bb318858e52b58e9d4a2d50f  candidate/a-flag-on-text-200-fields.png
 e6c9cbf74b7c5c0aceee9c4111224d462c139373562c92cb1d29629e4953b3a8  candidate/b-flag-off-desktop-options.png
 1d2164eec0005d54cf7ed2c7ccba2b2642dcfc462944eb24ac486a8ee04efa99  candidate/b-flag-off-phone-320-options.png
@@ -140,7 +140,7 @@ a8969bae22168d5658d3791716b34f0ee504b1154fe735078bcde72e89c77e57  candidate/c-fl
 f2fcbebd5e2d41a9d754e7396e1c23f271250bf80457a4c4607cc7e656a40e4f  candidate/c-flag-on-list-text-200.png
 bffee01e8aae66efc0accbec6349349d9c1a1a9edf913778f04833707b865fd2  candidate/d-approval-no-decl-desktop.png
 11325f09f0a7cbf0fdf781260b17c7f3d5f21fb91ca26d3a2eb3f528d1a7a6d1  candidate/d-approval-no-decl-pair-dialog-desktop.png
-af52c871fd890e69a8c365c172411ad5100cd0944fa8109e67da94031f7c0cb0  candidate/d-approval-no-decl-pair-dialog-phone-390.png
+0c6bcc0640a0410f1da4717e394674c088c829d0ab1dabec69331aaff4f76e44  candidate/d-approval-no-decl-pair-dialog-phone-390.png
 1de262c35dc7680942810875c3bad70beba0a034cd3757a7c66bb55bef070c8f  candidate/d-approval-no-decl-phone-390.png
 f509aacf4cf8817e0ee3e0bbecba45adf63971126ab4b27128259f7a5cce2afc  candidate/d-approval-two-times-desktop.png
 afdb75fb4dcc12286f82143fd9a3b0ce734c20dd281239b8721063c9e0cbb6c8  candidate/d-approval-two-times-pair-dialog-desktop.png
@@ -157,5 +157,5 @@ d8c383599c8c4821c1b638d2a4c1f8f0c9f2ffb577c64b59a1211d2e68608b8b  candidate/d-ap
 940c83d35b6c8b7e1d85c5c169dec4dfb800ee13be8332aaab705f510098bb2c  candidate/d-nosale-desktop-submit-dialog.png
 484a19c0ff806ed1ab3d8f6e0b7b94a0170e78af1acf897d0f7a3957ccb63d0f  candidate/d-nosale-phone-390-page.png
 b542123d27f7f9e38e005922972c47563ab7fbd41c7270cf6e40244f2363a108  candidate/d-nosale-phone-390-submit-dialog.png
-2514dd4002d7fa6cc4a7cf3dc0b752f645b151237988fe08adc22ec103bf6979  candidate/measurements.json
-82dea05c62a32adf01f0908dc39b5c6b2d5ce36c516b147d1ff9786101bef3f9  comparison.json
+8f96feee1d404f66a91ed6c3edf2da57e6514d64aa38e4e438ab10b563d88723  candidate/measurements.json
+92837d430142a2d0b413da00a4c224da2ceb7b703f7025bf70e380cd4043e3e5  comparison.json
