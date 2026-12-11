@@ -500,6 +500,12 @@ Amendment (2026-12-06, owner): delivery is restructured into per-pattern packets
 the packet that needs them. This changes sequencing only; every packet step
 still needs separate approval and the HOLD list above is unchanged.
 
+### P-01 closeout amendment — 2026-12-11
+
+The owner accepted the [final P-01 report](docs/backlog/2026-12-08-ui-009-p01-closeout-review.md) and recorded **P-01 CLOSED — measured scope, tracked exceptions**. The closure exception covers the four recorded active PM-DRAWER-RETRY WebKit visible-focus cases. Those four cases and the two latent F39 reverse-focus cases retain **NOT PASS**. The F40/F36 focus-frame and NAV-200 follow-ups remain open. Existing measurement limits and NOT_RUN states are retained.
+
+The [shared overlay-focus correction](docs/backlog/2026-12-11-p02-overlay-focus-webkit-tracking.md) is the first prioritized P-02 implementation slice. P-02 and the next UI-010 slice remain HOLD, P-14 remains protected, and Production remains HOLD.
+
 ## UI-010: Clean-state auto-refresh and protected edit sessions
 
 - **Date:** 2026-12-10
