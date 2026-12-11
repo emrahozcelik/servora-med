@@ -7248,6 +7248,19 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
   .review-buttons .compact-button { min-height: var(--control-height); }
 }
 
+/* P-01 Option A (D2-a): shell-level focus/scroll clearance for every mobile
+   authenticated route. Keyboard focus scrolling and scrollIntoView keep the
+   target clear of the sticky .mobile-top-bar and the fixed .mobile-bottom-nav,
+   including 200% text resize where the bottom nav wraps. Values match the
+   accepted F31 / R22.1 / Final B blocks below; their more specific selectors
+   still apply on those surfaces. Desktop (>= 64rem) renders no
+   .authenticated-shell--mobile, so it is unaffected. */
+html:has(.authenticated-shell--mobile) {
+  /* Root em follows the computed font size in WebKit scroll-padding. */
+  scroll-padding-top: calc(4.5em + env(safe-area-inset-top, 0px));
+  scroll-padding-bottom: calc(6.5em + env(safe-area-inset-bottom, 0px));
+}
+
 /* P-01 F31: keep mobile weekly-report removal controls clear of the fixed
    .mobile-bottom-nav and sticky .mobile-top-bar during Tab/Shift+Tab focus
    scrolling (including 200% text resize where .mobile-bottom-nav wraps). */
