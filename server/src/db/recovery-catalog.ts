@@ -19,6 +19,20 @@ export function assertRecoveryTestContext(databaseUrl: string): void {
   }
 }
 
+/**
+ * Releases packaged before the migration inventory fix shipped the source
+ * tree's placeholder `.gitkeep` (one newline byte) in the migrations
+ * directory. Those installed releases and their content manifests are not
+ * rewritten, so recovery accepts exactly that file: bound by its own manifest
+ * line, with that exact digest, as a protected regular file. Any other
+ * non-SQL entry, changed bytes, a missing or duplicate binding, a symlink or
+ * a writable file still fails closed.
+ */
+const LEGACY_PLACEHOLDER = '.gitkeep';
+const LEGACY_PLACEHOLDER_SHA256 = createHash('sha256').update('\n').digest('hex');
+const LEGACY_PLACEHOLDER_MANIFEST_LINE =
+  `f ./server/dist/db/migrations/${LEGACY_PLACEHOLDER} ${LEGACY_PLACEHOLDER_SHA256}`;
+
 /** Recovery uses the existing root-installed release/content markers, never a
  * manifest head, a SHA-shaped string, or a guessed prefix of today's catalog.
  * This is an operator/host trust boundary, not proof of migration execution order.
@@ -79,18 +93,32 @@ export async function loadInstalledRecoveryCatalog(releaseSha: string): Promise<
       throw new Error('RECOVERY_PLATFORM_ACCESS_BINDING_INVALID');
     }
   }
+  let legacyPlaceholderBound = false;
   for (const line of content) {
     if (!line.includes('./server/dist/db/migrations/')) continue;
+    if (line === LEGACY_PLACEHOLDER_MANIFEST_LINE) {
+      if (legacyPlaceholderBound) throw new Error('RECOVERY_CATALOG_BINDING_INVALID');
+      legacyPlaceholderBound = true;
+      continue;
+    }
     const match = /^f \.\/server\/dist\/db\/migrations\/([^/\s]+\.sql) ([0-9a-f]{64})$/.exec(line);
     if (!match || hashes.has(match[1]!)) throw new Error('RECOVERY_CATALOG_BINDING_INVALID');
     hashes.set(match[1]!, match[2]!);
   }
   const filenames = await readdir(directory);
-  if (filenames.length !== hashes.size) throw new Error('RECOVERY_CATALOG_BINDING_INVALID');
+  if (filenames.length !== hashes.size + (legacyPlaceholderBound ? 1 : 0)) {
+    throw new Error('RECOVERY_CATALOG_BINDING_INVALID');
+  }
   for (const filename of filenames) {
     const file = path.join(directory, filename);
     await protectedEntry(file, false);
     const digest = createHash('sha256').update(await readFile(file)).digest('hex');
+    if (filename === LEGACY_PLACEHOLDER) {
+      if (!legacyPlaceholderBound || digest !== LEGACY_PLACEHOLDER_SHA256) {
+        throw new Error('RECOVERY_CATALOG_BINDING_INVALID');
+      }
+      continue;
+    }
     if (hashes.get(filename) !== digest) throw new Error('RECOVERY_CATALOG_BINDING_INVALID');
   }
   const catalog = await loadMigrationCatalog(directory);
