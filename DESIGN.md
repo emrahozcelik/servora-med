@@ -942,6 +942,10 @@ No layer SHOULD recompute another layer's identity or policy facts.
 
 This contract integrates with, and MUST NOT replace: role-aware navigation filtering, the navigation destination source of truth, drawer focus trap and restore, `aria-current`, bottom-navigation and single-menu-panel behavior, forms and destructive confirmations, the Slice 2 focus contract, Slice 1 responsive chart systems, and the 64rem shell breakpoint.
 
+### Mobile scroll clearance
+
+Below the 64rem shell breakpoint, AppShell keeps keyboard focus scrolling, `scrollIntoView` and focus moved to an in-page target clear of the sticky mobile top bar and the fixed bottom navigation, including at 200% text where the bottom navigation wraps. It does this once, at the document level: `html:has(.authenticated-shell--mobile)` sets `scroll-padding-top: calc(4.5em + env(safe-area-inset-top, 0px))` and `scroll-padding-bottom: calc(6.5em + env(safe-area-inset-bottom, 0px))` (UI-009 P-01 Option A). At the root, `em` follows the computed font size in WebKit when CSS enlarges text. Pages MUST NOT repeat this clearance. A surface with its own sticky or fixed region (for example the weekly report editor action bar) MAY declare a more specific clearance for that region. The earlier per-surface rules with the same values (F31, R22.1, Final B) stay until a separately approved cleanup. Scrolling inside drawers and dialogs is their own container's and is not covered by this rule. Desktop renders no mobile shell and is unaffected.
+
 ### Bottom navigation and Menü
 
 Destinations come from one navigation model shared with sidebar and menu panel. Exactly one mobile **Menü** control exists, in the bottom navigation; the mobile top bar has none. The panel opens from the right edge and shows the account row (name, role, `Oturumu kapat`) first, then destinations in two groups: `Çalışma` (operational destinations) and `Hesap ve destek` (settings, documentation, help, backup). It carries no brand block. Closing restores focus to the Menü trigger.
