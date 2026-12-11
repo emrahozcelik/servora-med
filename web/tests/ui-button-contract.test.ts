@@ -58,6 +58,14 @@ describe('button CSS contract', () => {
     expect(jobCreateCss).toMatch(/@media\s*\(\s*max-width:\s*40rem\s*\)[\s\S]*\.job-create-form\s+\.form-actions\s*\{\s*flex-direction:\s*column;\s*\}/s);
   });
 
+  it('uses the global control-height token for compact and destructive compact actions (P-01 D3-G)', () => {
+    const compact = css.match(/\.btn-sm, \.compact-button\s*\{([^}]*)\}/s);
+    const destructive = css.match(/\.destructive-button\.compact-button\s*\{([^}]*)\}/s);
+    for (const rule of [compact, destructive]) {
+      expect(rule?.[1]).toMatch(/min-height:\s*var\(--control-height\);/);
+    }
+  });
+
   it('keeps every mobile authenticated route clear of the sticky top bar and fixed bottom nav (P-01 Option A)', () => {
     const shellRule = css.match(/html:has\(\.authenticated-shell--mobile\)\s*\{([^}]*)\}/s);
     expect(shellRule).not.toBeNull();
