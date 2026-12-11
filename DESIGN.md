@@ -820,7 +820,7 @@ Expanded Ant use is allowed under measured budgets:
 
 ### Button
 
-Variants: **primary**, **secondary**, **destructive**, **ghost**. Sizes: **btn-sm** (alias: `compact-button`), **btn-md**.
+Variants: **primary**, **secondary**, **destructive**, **ghost**. Sizes: **btn-sm** (alias: `compact-button`), **btn-md**. Both global compact declarations, including the destructive variant, use `var(--control-height)` as the minimum block height (44 CSS px at the default root size). The floor scales with the root text size. Preserve surface-specific clearance and existing scoped rules.
 **Width is content by default.** Full width is explicit (`.btn-full`) or reserved for stacked form footers (login, people/task/delivery forms). Primary does not mean "span the row."
 This slice keeps a **CSS class contract**; it does not introduce a separate React `Button` abstraction.
 

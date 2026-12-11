@@ -418,12 +418,12 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 }
 .destructive-button.compact-button {
   min-width: 7.5rem;
-  min-height: 2.5rem;
+  min-height: var(--control-height);
   padding: 0.55rem 0.85rem;
   margin-top: 0;
   width: auto;
 }
-.btn-sm, .compact-button { min-width: 7.5rem; min-height: 2.5rem; padding: 0.55rem 0.85rem; margin-top: 0; width: auto; }
+.btn-sm, .compact-button { min-width: 7.5rem; min-height: var(--control-height); padding: 0.55rem 0.85rem; margin-top: 0; width: auto; }
 .btn-md { min-height: var(--control-height); }
 .form-help {
   margin: 1rem 0 0;
