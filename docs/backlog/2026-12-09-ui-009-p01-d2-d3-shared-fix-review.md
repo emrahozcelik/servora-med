@@ -1,6 +1,7 @@
 # UI-009 / P-01 — D2 shared scroll review and D3 target-height inventory
 
-Date: 2026-12-09. Status: **review and evidence only — product code HOLD.**
+Original design review: 2026-12-09. **Current implementation and acceptance record: §10 (2026-12-11).**
+Sections 1–9 preserve the design review, capture limits and decisions at their original revisions.
 Owner decisions this answers: D2 ("mimari inceleme ve yeniden üretim GO; ürün
 kodu HOLD") and D3 ("43.59px istisnası oluşturma"; inventory `--control-height`
 consumers and dense layouts before any global compact-button change) from the
@@ -266,7 +267,7 @@ lifecycle guidance; `DECISIONS.md` UI-001). No text records a `40` px or
 dimension. Out of scope: `.content-categories button { min-height: 2.5rem }`
 (`styles.css:5220`), a separate control family, noted only.
 
-## 6. Owner decisions
+## 6. Historical owner decisions
 
 | # | Decision | Default if silent |
 | --- | --- | --- |
@@ -293,7 +294,7 @@ Owner answers, 2026-12-09:
   `F44` `Tamam`, the `R23`/`R36` headers and `SHELL-44`. Scoped-rule cleanup is
   out of that slice.
 
-## 7. What this document does not claim
+## 7. Original probe limits
 
 - No product file changed. The probe results show the candidate rules' measured
   effect in Chromium only; they are not an implementation and not a PASS.
@@ -348,10 +349,18 @@ Two corrections applied in this commit:
 
 All other numbers, booleans, conclusions and source claims were confirmed.
 
-## 9. Reconciliation after Option A merge (2026-12-11)
+## 10. Current acceptance record — 2026-12-11
 
-[Option A #653](https://github.com/emrahozcelik/servora-med/pull/653) merged as `a71493f`. G1 and FD-1 are closed in the measured Chromium/WebKit scope. Resulting-main CI passed 10/10 and the downloaded release tarball matched SHA-256 `23defbf2b2dbfe2564c3fcde1d463ad7d5e5fc47fd04b6c5ff99f9d23d331ba5`. [Main CI](https://github.com/emrahozcelik/servora-med/actions/runs/48745338580) · [Option A delta](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-option-a-webkit-delta-2818533)
+The decisions below apply to the measured scope of each merged slice. The original design probes, proposed alternatives, case classifications and permanent archives in §§1–9 retain their historical meanings.
 
-[D3-G #663](https://github.com/emrahozcelik/servora-med/pull/663) is a separate product candidate from `a71493f`. Both global compact-action minimum heights use `--control-height`. Exact PR HEAD `cdc3d0a99896b6a38eafebecdd7f1d1551be85bd` passed Hosted CI 9/9 and is ready for separate merge review. [D3-G CI](https://github.com/emrahozcelik/servora-med/actions/runs/48751122007) The refreshed inventory contains 67 distinct JSX sites across 33 files. The before/after delta covers 148 pairs, including the 12 dense layouts. All candidate heights meet 44/88 CSS px. Two WebKit desktop transfer retry cases retain a reverse-focus FAIL on both sides. [D3-G evidence](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-d3-g-evidence-993cf40)
+| Owner decision | Current result | Capture and verdict scope |
+| --- | --- | --- |
+| `D2-a` | Option A [#653](https://github.com/emrahozcelik/servora-med/pull/653) merged as `a71493fcda88ecdd8a7c1b08e8542c022d784a3a` | **G1 / FD-1 CLOSED** for measured Chromium/WebKit clearance. Both keyboard directions, short viewports, drawer and anchor paths, and UI-010 refresh/retry were checked in their recorded scenarios. Existing scoped rules remain. |
+| `D3` | D3-G [#663](https://github.com/emrahozcelik/servora-med/pull/663) merged as `777147cd14e2176a6c6cda589d448e37825f53b3` | **G2 / FD-2 CLOSED** for the measured compact-button minimum height, including F09, F13, F21, R22.1, F44, R23/R36 and SHELL-44. The two global declarations use `--control-height`. Verified at 44 CSS px and 88 CSS px with 200% text. |
+| `D2-b` | The separate F32 hybrid design [#664](https://github.com/emrahozcelik/servora-med/pull/664) merged as `fcd40c540533c9b2da811cb8d56675f8631ae957` from approved HEAD `82fe657335204b9598f18cfb25251d9e8544831b` | **G3a / G3b CLOSED** in the measured F32 scope. Original cases 18/18, real Chromium 32px font cases 2/2, textarea Tab/Shift+Tab 120/120 and dynamic acceptance passed. P2 editable field clearance and P3 AppShell breakpoint/cleanup are closed. See [F32 review delta](../evidence/ui-009-s3b-audit/p01-f32/review-delta/README.md). |
 
-The earlier probe tables record their own baseline and CAPTURED statuses. A measured PASS applies to its stated predicate and revision. F32 G3a/G3b remain a separate design slice. #637, P-01 general closeout, P-02 and Production remain HOLD. P-14 remains protected.
+- **Option A** resulting-main CI **10/10**, package SHA-256 `23defbf2b2dbfe2564c3fcde1d463ad7d5e5fc47fd04b6c5ff99f9d23d331ba5`. The prior evidence and WebKit delta remain intact. [Main CI](https://github.com/emrahozcelik/servora-med/actions/runs/48745338580) · [Option A delta](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-option-a-webkit-delta-2818533)
+- **D3-G inventory** was **33 files / 67 JSX sites** before PM. The post-#662 inventory adds four sites and records **34 files / 71 JSX sites** at the D3-G merge. The count was rerun on the #664 merge and remained 34/71. The **148 original before/after pairs** (12 dense layouts) and **56 targeted PM before/after pairs** remain separate. All measured candidate heights met 44/88 CSS px. The register records two latent F39 reverse-focus failures and four active PM drawer visible-focus failures separately from the measured height verdict. [D3-G evidence](../evidence/ui-009-s3b-audit/p01-d3-g/README.md) · [PM delta](../evidence/ui-009-s3b-audit/p01-d3-g/pm-delta/README.md)
+- **F32** resulting-main CI **10/10**. The downloaded release-package artifact passed independent SHA-256 and gzip integrity checks. Package SHA-256 `0f3d67fcfda74b300cbe5601d9ec95a3210517825b10720a78995b077eb8778a`. The original 50-payload archive and separate 63-payload review delta are preserved. [Main CI](https://github.com/emrahozcelik/servora-med/actions/runs/48805818188) · [Release package](https://github.com/emrahozcelik/servora-med/actions/runs/48805818188/artifacts/16536870605) · [Review delta ZIP](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-f32-review-delta-5c6c67c)
+
+All six [P-02 WebKit overlay focus observations](2026-12-11-p02-overlay-focus-webkit-tracking.md) stay **NOT PASS**. The two latent F39 observations were captured in the component fixture, while active route ownership stays in F40. The four active PM retry observations retain focus arrival, trap and hit-test evidence with visible focus still failing. The owner reviews the effect of the active exception on the general P-01 decision in #637. #637 merge, P-01 final closeout, P-02 and Production remain HOLD. P-14 remains protected.
