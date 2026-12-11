@@ -104,9 +104,19 @@ Kanıt: `release-rehearsal/x86-exact-cc61f84/`.
 
 ## 4. Production deploy planı (onay 1)
 
-1. Ürün sahibinin deploy onayı. Deploy anında `main` head'i `cc61f84` olmalıdır.
-   Main ilerlerse workflow yeni SHA'yı paketler; bu rapor ve exact-release
-   kabulü o SHA için geçersiz olur ve yeniden değerlendirilir.
+1. **Deploy edilecek SHA.** Workflow `main` head'ini paketler. Kabul edilen
+   paket `cc61f84`'tür. Main sonradan yalnız docs içeren `[skip ci]`
+   merge'lerle ilerledi (#637 `df9d07d`; #665'in merge'ü de ilerletecek).
+   Bu SHA'lar için CI ve paket yoktur.
+   - Deploy'dan önce son main head'inde `CI` workflow'u elle (`workflow_dispatch`)
+     çalıştırılır ve tüm işler (release-package dahil) başarılı olmalıdır.
+   - `cc61f84` ile o head arasında `server/`, `web/`, `ops/` ve migration farkı
+     olmadığı doğrulanır.
+   - Yeni paket değiştirilmeden aynı x86_64 exact-release provasından
+     (12/12) yeniden geçirilir. Paket baytları SHA'ya bağlı olduğu için
+     `cc61f84` kanıtı yeni pakete devredilmez.
+   - Yalnız bunlar PASS ise deploy onayı istenir.
+   Ürün sahibinin deploy onayı ayrıdır.
 2. Actions → Production Deploy → `main` üzerinde çalıştır. `allow_migrations`
    işaretli olmalıdır; bekleyen tek migration 082'dir. Environment onayı ürün
    sahibindedir.
