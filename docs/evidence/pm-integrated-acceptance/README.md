@@ -136,6 +136,57 @@ bekleme) teklif.
 Klasör: `release-rehearsal/`. Betikler `scripts/` altında; sentetik veri;
 production verisi, parolası veya bağlantısı yok.
 
+#### Exact-release kabulü: `cc61f84`, Ubuntu x86_64 — 12/12 PASS
+
+Klasör: `release-rehearsal/x86-exact-cc61f84/`.
+
+- **Paketler:** main CI'ın ürettiği değiştirilmemiş paketler.
+  - R1 `a273411` (run 48401842492).
+  - Aday `cc61f84` (run 48817497369), SHA-256 `0ff2f7e0…97f6`.
+  - Pakette 82 kanonik SQL migration var, `.gitkeep` yok; envanter kaynakla
+    eşit.
+- **Ortam:** QEMU x86_64 Colima VM'inde Ubuntu 24.04.5 konteyneri, Node
+  v22.23.5 (production ile aynı; resmi SHASUMS ile doğrulandı), PostgreSQL
+  17.12.
+- **Env:** production bayrak profili, web push dahil. VAPID çifti konteynerde
+  üretildi ve kaydedilmedi.
+- **Çıkış:** 0.
+
+| Kapı | Sonuç |
+| --- | --- |
+| `PKG_CHECKSUM` | PASS |
+| `PG_CLUSTER`, `R1_BASELINE` | PASS |
+| `BACKUP_PREDEPLOY` | PASS |
+| `MIGRATION_081_082` | PASS |
+| `PLATFORM_V5_LEGACY` | PASS |
+| `PM_FLAG_OFF`, `PM_FLAG_ON_RECORD` | PASS |
+| `BACKUP_POSTDEPLOY` | PASS |
+| `BR7_EXACT_082`: aday paketi + 082 yedeği | PASS, `READY_FOR_CUTOVER` |
+| `BR7_EXACT_081`: R1'in değiştirilmemiş paketi + 081 yedeği | PASS, `READY_FOR_CUTOVER` |
+| `BR7_081_ON_CANDIDATE_REJECTED` | PASS, doğru nedenle reddedildi |
+
+**Neyin kanıtı olduğu.** BR7 aracını kurulu aday (`cc61f84`) çalıştırır.
+`BR7_EXACT_081`'de R1 kurulumu değiştirilmemiştir ve `.gitkeep` taşır. Aday
+katalog bu dosyayı hash ve manifest bağıyla kabul eder.
+
+R1'in kendi CLI'sı bu düzeltmeyi içermez. Deploy'dan önce production'da BR7 DR
+restore kapalı-hata ile durur; deploy bunu onarır.
+
+Legacy ve işaretli platform restore regresyonları `cc61f84` main CI'ının
+`platform-postgres-acceptance` işinde (ubuntu x86_64) geçti.
+
+**Harness doğrulaması (kabul değildir).**
+`release-rehearsal/x86-harness-777147c/` (yalnız `results.jsonl`) eski
+`777147c` paketiyle x86_64'te koşuldu:
+
+- 9/12 PASS;
+- 3 BR7 FAIL, `.gitkeep` kusuru nedeniyle;
+- çıkış 1.
+
+Bu koşu Node'un x86_64'te çalıştığını ve betiğin kusuru yakaladığını gösterir.
+
+#### Önceki koşular (`777147c`, arm64)
+
 Betik notları:
 
 - `scripts/rehearsal.sh` artık herhangi bir zorunlu kapı FAIL olduğunda,
@@ -177,7 +228,7 @@ yalnız `.sql` dosyası kabul ettiği için gerçek kurulu bir release'i
 - Testler `.gitkeep` içermeyen fikstür kullandığı için hata görünmedi.
 - Deploy zincirinin yedek ve geri yükleme yolu (`pg_dump` / `pg_restore`)
   etkilenmiyor ve yukarıda geçti.
-- Düzeltme ayrı bir kod değişikliğidir ve onay bekler.
+- Düzeltme #667 ile merge edildi (`cc61f84`); exact kabul yukarıda.
 - **Tanılama (exact-paket kabulü değildir):**
   - Kurulumda yalnız `.gitkeep` kaldırıldı ve hata eşleyicisi nedeni yazacak
     şekilde yamalandı. Katalog yalnız migration SQL hash'lerini bağlar.

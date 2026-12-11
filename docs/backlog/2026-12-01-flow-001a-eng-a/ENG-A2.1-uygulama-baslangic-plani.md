@@ -10,7 +10,7 @@ platform sözleşmesini ve dilim sırasını sabitler.
 
 | Konu | Değer |
 | --- | --- |
-| main | `777147c` (#663). PM kabulünün kaynağı `2589403b4247380b20ae67544896c34bea9ad461` (#662). #663 migration veya platform dosyası değiştirmedi. |
+| main | `cc61f84` (#667). PM kabulünün kaynağı `2589403b4247380b20ae67544896c34bea9ad461` (#662). #663, #664, #666 ve #667 migration veya platform sözleşmesi dosyası değiştirmedi. #667 yalnız paketleme ve BR7 katalog doğrulamasını düzeltti; migration head 082 ve platform v5 aynı. |
 | Migration head | `082_past_meeting_recovery` (PM PR-1, #661) |
 | Platform sözleşmesi | `servora-platform-db-access-v5` ↔ 082 (`server/src/db/platform-access.ts`) |
 | Production | R1, `a273411`, head 081. PM 082 production'da değil (HOLD). |
