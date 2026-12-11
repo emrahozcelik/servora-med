@@ -502,6 +502,11 @@ describe('JobDetail SALE delivery regression', () => {
       earlyStartAuthorization: null, submitLocationComparison: null,
       changeRequest: null, assignmentOffer: null,
       hasOpenOverdueIncident: false, correctionDueAt: null,
+      retrospectiveRecordedAt: null,
+      pastMeetingRecordAvailable: false,
+      pastMeetingResultPending: false,
+      meetingHeldDecisionAvailable: false,
+      meetingHeldDeclaration: null,
       workflowContext: context(),
       ...overrides,
     };
@@ -716,6 +721,11 @@ describe('SALE delivery realtime refresh', () => {
       earlyStartAuthorization: null, submitLocationComparison: null,
       changeRequest: null, assignmentOffer: null,
       hasOpenOverdueIncident: false, correctionDueAt: null,
+      retrospectiveRecordedAt: null,
+      pastMeetingRecordAvailable: false,
+      pastMeetingResultPending: false,
+      meetingHeldDecisionAvailable: false,
+      meetingHeldDeclaration: null,
       linkedDelivery: { id: 'delivery-1', status: 'COMPLETED' },
       workflowContext: {
         allowedCommands: [], allowedActions: ['VIEW_NOTES'],

@@ -626,10 +626,10 @@ async function runCase(browser, baseUrl, viewport, spec, failures) {
       }
       // Tight height check (simulated soft keyboard): sticky bar disengages.
       await page.setViewportSize({ width: 390, height: 500 });
-      const tightPosition = await page.evaluate(() => {
-        const bar = document.querySelector('[data-weekly-editor-actions="true"]');
-        return bar ? getComputedStyle(bar).position : null;
-      });
+      // Placement follows the resize observer and React commit.
+      const tightBar = page.locator('[data-weekly-editor-actions="true"][data-sticky-layout="static"]');
+      await tightBar.waitFor({ timeout: 3000 });
+      const tightPosition = await tightBar.evaluate((bar) => getComputedStyle(bar).position);
       if (tightPosition === 'sticky') {
         failures.push(`${label}: sticky bar should disengage at tight viewport height 500px`);
       }

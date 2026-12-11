@@ -228,6 +228,11 @@ function declinedJob(
     assignmentOffer: offer,
     hasOpenOverdueIncident: false,
     correctionDueAt: null,
+    retrospectiveRecordedAt: null,
+    pastMeetingRecordAvailable: false,
+    pastMeetingResultPending: false,
+    meetingHeldDecisionAvailable: false,
+    meetingHeldDeclaration: null,
     recoveryTiming: {
       evaluatedAt,
       proposalStatus: offer.proposedScheduledAt

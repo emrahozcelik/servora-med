@@ -50,6 +50,11 @@ const baseCard = {
   earlyStartAuthorization: null, submitLocationComparison: null,
   changeRequest: null, assignmentOffer: null,
   hasOpenOverdueIncident: false, correctionDueAt: null,
+  retrospectiveRecordedAt: null,
+  pastMeetingRecordAvailable: false,
+  pastMeetingResultPending: false,
+  meetingHeldDecisionAvailable: false,
+  meetingHeldDeclaration: null,
 };
 
 function visitCard(status: JobCardStatus = 'WAITING_APPROVAL', extra: Partial<JobCard> = {}): JobCard {

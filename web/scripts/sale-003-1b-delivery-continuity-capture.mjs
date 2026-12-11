@@ -138,6 +138,11 @@ const saleJob = {
   assignmentOffer: null,
   hasOpenOverdueIncident: false,
   correctionDueAt: null,
+  retrospectiveRecordedAt: null,
+  pastMeetingRecordAvailable: false,
+  pastMeetingResultPending: false,
+  meetingHeldDecisionAvailable: false,
+  meetingHeldDeclaration: null,
   linkedDelivery: { id: 'delivery-1', status: 'COMPLETED' },
   workflowContext: {
     allowedCommands: [],

@@ -31,6 +31,7 @@ const TYPES: Partial<Record<JobCardActivityEvent, RealtimeEventType>> = {
   JOB_PLANNED: 'job.updated',
   JOB_ACCEPTED: 'job.accepted',
   JOB_STARTED: 'job.started',
+  JOB_PAST_MEETING_RECORDED: 'job.updated',
   JOB_SUBMITTED_FOR_APPROVAL: 'job.submitted_for_approval',
   JOB_APPROVED: 'job.approved',
   JOB_REVISION_REQUESTED: 'job.revision_requested',

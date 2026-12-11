@@ -531,15 +531,17 @@ describe.skipIf(!databaseUrl)('RESCUE-004/A released Staff reservation', () => {
         customerId: seed.secondCustomerId, assignedTo: seed.otherStaff.id,
         scheduledAt: slots.laterFreeStart,
       }));
+      // The selected schedule day can move past Sunday independently of the DB clock.
+      const slotStart = new Date(slots.slotStart);
       const manualId = await insertManualEvent(pool, {
         organizationId: seed.organizationId, assignedUserId: seed.otherStaff.id,
         createdBy: seed.manager.id,
-        startsAt: iso(baseline, 2 * DAY_MS + 15 * HOUR_MS),
-        endsAt: iso(baseline, 2 * DAY_MS + 16 * HOUR_MS),
+        startsAt: iso(slotStart, 4 * HOUR_MS),
+        endsAt: iso(slotStart, 5 * HOUR_MS),
       });
       const repository = new PostgresCalendarRepository(pool, 30, false);
       const calendar = new CalendarService(true, repository, () => clock.now);
-      const query = { from: slots.searchFrom, to: iso(baseline, 2 * DAY_MS + 20 * HOUR_MS), assignedTo: null };
+      const query = { from: slots.searchFrom, to: iso(slotStart, 6 * HOUR_MS), assignedTo: null };
       const managerItems = (await calendar.list(seed.manager, query)).items;
 
       const releasedEvent = managerItems.find((item) => item.id === declined.id)!;

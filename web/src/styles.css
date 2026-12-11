@@ -418,12 +418,12 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 }
 .destructive-button.compact-button {
   min-width: 7.5rem;
-  min-height: 2.5rem;
+  min-height: var(--control-height);
   padding: 0.55rem 0.85rem;
   margin-top: 0;
   width: auto;
 }
-.btn-sm, .compact-button { min-width: 7.5rem; min-height: 2.5rem; padding: 0.55rem 0.85rem; margin-top: 0; width: auto; }
+.btn-sm, .compact-button { min-width: 7.5rem; min-height: var(--control-height); padding: 0.55rem 0.85rem; margin-top: 0; width: auto; }
 .btn-md { min-height: var(--control-height); }
 .form-help {
   margin: 1rem 0 0;
@@ -2038,6 +2038,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .status-chip-shape,
 .priority-chip-icon,
 .follow-up-badge-icon,
+.past-meeting-pending-badge-icon,
 .job-overdue-signal-icon,
 .button-leading-icon,
 .job-type-icon {
@@ -2848,6 +2849,31 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   background: var(--accent-soft);
   font-size: 0.75rem;
   font-weight: 720;
+}
+.past-meeting-pending-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  justify-self: start;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 1.65rem;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-chip);
+  color: var(--info);
+  background: var(--info-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+}
+.job-board-card .past-meeting-pending-badge {
+  align-items: flex-start;
+  border-radius: var(--radius-control);
+}
+.job-board-card .past-meeting-pending-badge-icon {
+  margin-top: 0.15rem;
 }
 .follow-up-source-context,
 .follow-up-recommendation,
@@ -3684,6 +3710,14 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   line-height: 1.5;
   overflow-wrap: normal;
 }
+/* The PM trigger meets the 44 × 44 target at every width; the shared
+   compact-button height in the same row is left unchanged (UI-009 D3-G). */
+.detail-action [data-past-meeting-record-trigger="true"] {
+  min-height: var(--control-height);
+}
+.detail-action .past-meeting-record-hint {
+  font-size: 0.875rem;
+}
 .detail-action-record-edit {
   margin-top: 0.75rem;
 }
@@ -4133,8 +4167,36 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .change-request-form .review-buttons button,
 .assignment-transfer-form .review-buttons button,
 .change-request-closures .review-buttons button,
-.past-start-acknowledgement-form .review-buttons button {
+.past-start-acknowledgement-form .review-buttons button,
+.past-meeting-record-form .review-buttons button {
   min-height: var(--control-height);
+}
+.past-meeting-record-form {
+  display: grid;
+  gap: 1rem;
+}
+.past-meeting-record-form .meeting-actual-at-row .wheel-field-trigger {
+  flex: 1 1 12rem;
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+.past-meeting-record-drawer .form-drawer {
+  min-width: 0;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+.past-meeting-record-drawer .form-drawer-body {
+  min-width: 0;
+}
+.past-meeting-record-drawer :is(button, input:not([tabindex="-1"])) {
+  min-height: var(--control-height);
+  max-width: 100%;
+}
+.past-meeting-record-drawer .form-drawer-backdrop,
+.past-meeting-record-drawer .wheel-sheet-backdrop {
+  min-height: 0;
 }
 .change-request-form,
 .assignment-transfer-form,
@@ -4409,6 +4471,31 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 }
 .approval-review-summary > p { margin: 0; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
 .approval-review-type { color: var(--ink); font-weight: 700; }
+.approval-review-meeting-times {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: 0.65rem 1rem;
+  margin: 0;
+  padding-block: 0.6rem;
+  border-block: 1px solid var(--rule);
+  min-width: 0;
+}
+.approval-review-meeting-times > div {
+  display: grid;
+  gap: 0.2rem;
+  align-content: start;
+  min-width: 0;
+}
+.approval-review-meeting-times dt {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+.approval-review-meeting-times dd {
+  margin: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
 .approval-review-requirements {
   margin-top: 0.35rem;
 }
@@ -7161,6 +7248,19 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
   .review-buttons .compact-button { min-height: var(--control-height); }
 }
 
+/* P-01 Option A (D2-a): shell-level focus/scroll clearance for every mobile
+   authenticated route. Keyboard focus scrolling and scrollIntoView keep the
+   target clear of the sticky .mobile-top-bar and the fixed .mobile-bottom-nav,
+   including 200% text resize where the bottom nav wraps. Values match the
+   accepted F31 / R22.1 / Final B blocks below; their more specific selectors
+   still apply on those surfaces. Desktop (>= 64rem) renders no
+   .authenticated-shell--mobile, so it is unaffected. */
+html:has(.authenticated-shell--mobile) {
+  /* Root em follows the computed font size in WebKit scroll-padding. */
+  scroll-padding-top: calc(4.5em + env(safe-area-inset-top, 0px));
+  scroll-padding-bottom: calc(6.5em + env(safe-area-inset-bottom, 0px));
+}
+
 /* P-01 F31: keep mobile weekly-report removal controls clear of the fixed
    .mobile-bottom-nav and sticky .mobile-top-bar during Tab/Shift+Tab focus
    scrolling (including 200% text resize where .mobile-bottom-nav wraps). */
@@ -7216,92 +7316,56 @@ html:has(.authenticated-shell--mobile .people-form) {
   scroll-margin-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
 }
 
-@media (max-width: 63.9375rem) {
-  /* WR-WEEK mobile/tablet Staff save/submit bar: stays reachable while filling
-     the form without scrolling past the single-column rail (< 64rem); clears
-     .mobile-bottom-nav inside AppShell without duplicate safe-area padding. */
-  html:has(.weekly-editor-actions) {
-    scroll-padding-bottom: 9.5rem;
-  }
-  html:has(.authenticated-shell--mobile .weekly-editor-actions) {
-    scroll-padding-bottom: calc(13.5rem + env(safe-area-inset-bottom, 0px));
-  }
-  .weekly-report-editor textarea,
-  .weekly-report-editor input,
-  .weekly-report-editor button {
-    scroll-margin-bottom: 9.5rem;
-  }
-  .authenticated-shell--mobile .weekly-report-editor textarea,
-  .authenticated-shell--mobile .weekly-report-editor input,
-  .authenticated-shell--mobile .weekly-report-editor button {
-    scroll-margin-bottom: calc(13.5rem + env(safe-area-inset-bottom, 0px));
-  }
-  .weekly-editor-actions.form-actions {
-    position: sticky;
-    bottom: 0;
-    z-index: 15;
-    flex-direction: row;
-    flex-wrap: wrap;
-    justify-content: stretch;
-    gap: 0.5rem;
-    margin: 1.25rem -1.15rem -1rem;
-    padding: 0.75rem 1.15rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid var(--rule);
-    border-radius: 0 0 var(--radius-control) var(--radius-control);
-    background: var(--paper);
-    box-shadow: var(--shadow-raised);
-  }
-  .authenticated-shell--mobile .weekly-editor-actions.form-actions {
-    bottom: calc(3.75rem + env(safe-area-inset-bottom, 0px));
-    padding-bottom: 0.75rem;
-  }
-  .weekly-editor-actions.form-actions button {
-    width: auto;
-    min-width: 0;
-    flex: 1 1 auto;
-    min-height: var(--control-height);
-    padding-inline: 0.6rem;
-  }
-  .weekly-editor-actions[data-dirty="false"]:has(.weekly-mobile-sticky-submit) > button[type="submit"] {
-    border-color: var(--rule);
-    color: var(--ink);
-    background: var(--paper);
-  }
-  .weekly-editor-actions[data-dirty="false"]:has(.weekly-mobile-sticky-submit) > button[type="submit"]:hover:not(:disabled) {
-    background: var(--canvas);
-    border-color: var(--border-control);
-  }
-  .weekly-mobile-sticky-submit {
-    display: inline-flex;
-  }
-  /* Avoid duplicate primary button in focus order while sticky primary is active. */
-  [data-weekly-report-detail="true"]:has(.weekly-mobile-sticky-submit) [data-job-decision-panel="true"] .review-buttons > .primary-button {
-    display: none;
-  }
+/* WR-WEEK uses AppShell's rendered mobile layout and measured chrome.
+   The editor's sticky bar reserves space only for controls outside the bar. */
+html:has(.authenticated-shell--mobile .weekly-editor-actions) {
+  scroll-padding-top: calc(var(--shell-mobile-top-height, calc(4.5em + env(safe-area-inset-top, 0px))) + 8px);
+  scroll-padding-bottom: calc(var(--shell-mobile-bottom-height, calc(3.75em + env(safe-area-inset-bottom, 0px))) + 8px);
 }
-@media (max-width: 63.9375rem) and (max-height: 540px), (max-width: 359px) {
-  html:has(.weekly-editor-actions),
-  html:has(.authenticated-shell--mobile .weekly-editor-actions) {
-    scroll-padding-bottom: 5.5rem;
-  }
-  .weekly-report-editor textarea,
-  .weekly-report-editor input,
-  .weekly-report-editor button,
-  .authenticated-shell--mobile .weekly-report-editor textarea,
-  .authenticated-shell--mobile .weekly-report-editor input,
-  .authenticated-shell--mobile .weekly-report-editor button {
-    scroll-margin-bottom: 5.5rem;
-  }
-  .weekly-editor-actions.form-actions,
-  .authenticated-shell--mobile .weekly-editor-actions.form-actions {
-    position: static;
-    bottom: auto;
-    margin: 1.25rem 0 0;
-    padding: 0.75rem 0 0;
-    border-radius: 0;
-    box-shadow: none;
-    background: transparent;
-  }
+.authenticated-shell--mobile .weekly-report-editor :is(textarea, input, button):not(.weekly-editor-actions *) {
+  scroll-margin-bottom: var(--weekly-editor-actions-height, 0px);
+}
+.authenticated-shell--mobile .weekly-editor-actions.form-actions {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: stretch;
+  gap: 0.5rem;
+  margin: 1.25rem 0 0;
+  padding: 0.75rem 0 0;
+  border-top: 1px solid var(--rule);
+}
+.authenticated-shell--mobile .weekly-editor-actions.form-actions[data-sticky-layout="sticky"] {
+  position: sticky;
+  bottom: var(--shell-mobile-bottom-height, calc(3.75rem + env(safe-area-inset-bottom, 0px)));
+  z-index: 9;
+  margin: 1.25rem -1.15rem -1rem;
+  padding: 0.75rem 1.15rem;
+  border-radius: 0 0 var(--radius-control) var(--radius-control);
+  background: var(--paper);
+  box-shadow: var(--shadow-raised);
+}
+.authenticated-shell--mobile .weekly-editor-actions.form-actions button {
+  width: auto;
+  min-width: 0;
+  flex: 1 1 auto;
+  min-height: var(--control-height);
+  padding-inline: 0.6rem;
+}
+.authenticated-shell--mobile .weekly-editor-actions[data-dirty="false"]:has(.weekly-mobile-sticky-submit) > button[type="submit"] {
+  border-color: var(--rule);
+  color: var(--ink);
+  background: var(--paper);
+}
+.authenticated-shell--mobile .weekly-editor-actions[data-dirty="false"]:has(.weekly-mobile-sticky-submit) > button[type="submit"]:hover:not(:disabled) {
+  background: var(--canvas);
+  border-color: var(--border-control);
+}
+.authenticated-shell--mobile .weekly-mobile-sticky-submit {
+  display: inline-flex;
+}
+/* Keep one primary action in the mobile focus order. */
+.authenticated-shell--mobile [data-weekly-report-detail="true"]:has(.weekly-mobile-sticky-submit) [data-job-decision-panel="true"] .review-buttons > .primary-button {
+  display: none;
 }
 @media (max-width: 479px) {
   [data-weekly-report-detail="true"] .servora-ant-descriptions.servora-ant-descriptions-bordered .servora-ant-descriptions-view > table,

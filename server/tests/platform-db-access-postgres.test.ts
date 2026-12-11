@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PostgresMigrationStore } from '../src/db/index.js';
 import { loadMigrationCatalog } from '../src/db/migration-catalog.js';
 import { runMigrations } from '../src/db/migrate-runner.js';
-import { assertLegacyPlatformRollback, configurePlatformAccess, PLATFORM_ACCESS_V1_HEAD, PLATFORM_ACCESS_V2_HEAD, PLATFORM_ACCESS_V3_HEAD, PLATFORM_ACCESS_V4_HEAD, platformDatabaseIdentity, verifyPlatformAccess } from '../src/db/platform-access.js';
+import { assertLegacyPlatformRollback, configurePlatformAccess, PLATFORM_ACCESS_V1_HEAD, PLATFORM_ACCESS_V2_HEAD, PLATFORM_ACCESS_V3_HEAD, PLATFORM_ACCESS_V4_HEAD, PLATFORM_ACCESS_V5_HEAD, platformDatabaseIdentity, verifyPlatformAccess } from '../src/db/platform-access.js';
 import { checkDatabaseSchemaCompatibility } from '../src/db/schema-compatibility.js';
 import { LocalBackupEngine } from '../src/modules/backup/engine.js';
 import { PostgresBackupRepository } from '../src/modules/backup/repository.js';
@@ -56,6 +56,7 @@ const v2Restored = `plat_v2_restore_${suffix}`;
 const unmarked079 = `plat_unmarked_079_${suffix}`;
 const unmarked080 = `plat_unmarked_080_${suffix}`;
 const v3Restored = `plat_v3_restore_${suffix}`;
+const v4Restored = `plat_v4_restore_${suffix}`;
 const legacy080 = `plat_legacy_080_${suffix}`;
 const retainedAvatar = { email: 'admin@platform-avatar.invalid', image: jpegAvatarBytes(3) };
 const evidenceFailure = `plat_evidence_${suffix}`;
@@ -157,7 +158,7 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     if (cluster) {
       try {
         for (const database of [clean, legacy, sibling, restored, rejected, interrupted, oldRestored, markedOldRestored,
-          v2Restored, unmarked079, unmarked080, v3Restored, legacy080, physical, absent, evidenceFailure, journalFailure, cancelledTarget, connectionLoss,
+          v2Restored, unmarked079, unmarked080, v3Restored, v4Restored, legacy080, physical, absent, evidenceFailure, journalFailure, cancelledTarget, connectionLoss,
           incompleteProducerTarget, failedConsumerTarget, abortedStreamTarget, killedStreamTarget]) {
           await cluster.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
         }
@@ -556,13 +557,13 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     }
   }
 
-  it('seals a real V4/081 BR7 restore before READY and rejects a missing or broken ACL contract', async () => {
+  it('seals a real V5/082 BR7 restore before READY and rejects a missing or broken ACL contract', async () => {
     const catalog = await loadMigrationCatalog(migrations);
     const releaseSha = 'f'.repeat(40);
     const releases = path.join(root, 'releases');
     const installedCatalog = createRecoveryReleaseFixture(releases, releaseSha, catalog.entries, true);
     expect(await readFile(path.join(installedCatalog, '..', 'platform-db-access.version'), 'utf8'))
-      .toBe('servora-platform-db-access-v4\n');
+      .toBe('servora-platform-db-access-v5\n');
     vi.stubEnv('TEST_DATABASE_URL', url(clean, roles.runtime));
     vi.stubEnv('RECOVERY_RELEASES_ROOT', releases);
     for (const [key, value] of Object.entries(roleEnv)) vi.stubEnv(key, value);
@@ -592,7 +593,7 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     const result = await service.restore({ ...request, targetDatabase: restored });
     expect(result).toMatchObject({
       outcome: 'READY_FOR_CUTOVER', evidence: {
-        schemaVersion: PLATFORM_ACCESS_V4_HEAD, platformAccess: 'VERIFIED', runtimeAccess: 'FENCED',
+        schemaVersion: PLATFORM_ACCESS_V5_HEAD, platformAccess: 'VERIFIED', runtimeAccess: 'FENCED',
       },
     });
     const record = JSON.parse(await readFile(path.join(common.evidenceDirectory, `${result.restoreRunId}.json`), 'utf8'));
@@ -906,7 +907,7 @@ esac
     });
   }, 120_000);
 
-  it('keeps the zero-demo gate and exact 080 restores before upgrading unmarked legacy to 081', async () => {
+  it('keeps the zero-demo gate and exact 080/081 restores before upgrading unmarked legacy to 082', async () => {
     await cluster.query(`CREATE DATABASE ${legacy080} OWNER ${roles.runtime}`);
     const source = new URL(url(legacy080, roles.runtime));
     const pool = new Pool({ connectionString: source.toString() });
@@ -924,7 +925,7 @@ esac
         INSERT INTO demo_datasets (organization_id, dataset_key, seed_version, created_by)
         VALUES ($1, 'platform-fixture', 'v1', $2)
       `, [org.rows[0]!.id, operator.rows[0]!.id]);
-      const env = { ...process.env, DATABASE_URL: source.toString(), HEALTH_SCHEMA_VERSION: PLATFORM_ACCESS_V4_HEAD };
+      const env = { ...process.env, DATABASE_URL: source.toString(), HEALTH_SCHEMA_VERSION: PLATFORM_ACCESS_V5_HEAD };
       const migrate = () => exec(process.execPath, [path.join(dist, 'migrate.js')], { env });
       await expect(migrate()).rejects.toThrow('DEMO_RETIREMENT_PRECONDITION_FAILED');
       const before = await pool.query('SELECT count(*)::int AS n FROM schema_migrations');
@@ -961,8 +962,50 @@ esac
         expect(result.evidence.runtimeAccess).toBe(marked ? 'FENCED' : undefined);
       }
       await expectSealedFence(v3Restored);
+      // Retire the unmarked 080 target owned by the restore loader before the
+      // marked V4/081 restore checks the loader's ownership transfer scope.
+      await cluster.query(`DROP DATABASE ${unmarked080}`);
 
-      await expect(migrate()).resolves.toMatchObject({ stdout: expect.stringContaining(PLATFORM_ACCESS_V4_HEAD) });
+      const entries081 = catalog.entries.slice(0, 81);
+      const unmarked081Sha = '2'.repeat(40);
+      const catalog081Directory = createRecoveryReleaseFixture(releases, unmarked081Sha, entries081);
+      await expect(runMigrations({
+        migrationsDirectory: catalog081Directory, store: new PostgresMigrationStore(pool),
+        logger: { info() {}, error() {} },
+      })).resolves.toEqual({ appliedVersions: [PLATFORM_ACCESS_V4_HEAD] });
+      const v4AvatarBytes = jpegAvatarBytes(4);
+      const v4AvatarHash = createHash('sha256').update(v4AvatarBytes).digest('hex');
+      await pool.query(`
+        INSERT INTO user_avatars (organization_id, user_id, content_type, image, byte_size, sha256)
+        VALUES ($1, $2, 'image/jpeg', $3, $4, $5)
+      `, [org.rows[0]!.id, operator.rows[0]!.id, v4AvatarBytes, v4AvatarBytes.length, v4AvatarHash]);
+      const archive081 = await makePackage(source, null);
+      const marked081Sha = '3'.repeat(40);
+      createRecoveryReleaseFixture(releases, marked081Sha, entries081, true);
+      const v4Result = await new RestoreService({
+        releaseSha: marked081Sha, targetAdminDatabaseUrl: url('postgres', restoreRole),
+        platformAccessAdminDatabaseUrl: adminUrl, productionDatabaseUrl: source.toString(),
+        workspaceRoot: path.join(root, 'workspace'), evidenceDirectory: path.join(root, 'evidence'),
+      }).restore({
+        archiveOrId: archive081, targetDatabase: v4Restored,
+        mode: 'DISASTER_RECOVERY', acknowledgeDestructiveRestore: true,
+      });
+      expect(v4Result).toMatchObject({
+        outcome: 'READY_FOR_CUTOVER', evidence: {
+          schemaVersion: PLATFORM_ACCESS_V4_HEAD, platformAccess: 'VERIFIED', runtimeAccess: 'FENCED',
+        },
+      });
+      await expectSealedFence(v4Restored);
+      await onDatabase(v4Restored, undefined, async (client) => {
+        await verifyPlatformAccess(client, v4Restored, roles, 'restore-fenced');
+        await expect(client.query(`
+          SELECT a.image FROM user_avatars a
+          JOIN users u ON (u.organization_id, u.id) = (a.organization_id, a.user_id)
+          WHERE u.email='legacy080@fixture.invalid'
+        `)).resolves.toMatchObject({ rows: [{ image: v4AvatarBytes }] });
+      });
+
+      await expect(migrate()).resolves.toMatchObject({ stdout: expect.stringContaining(PLATFORM_ACCESS_V5_HEAD) });
       expect((await migrate()).stdout).not.toContain('Migration applied:');
       await expect(exec(process.execPath, [path.join(dist, 'schema-check.js')], { env }))
         .resolves.toMatchObject({ stdout: expect.stringContaining('Schema check: COMPATIBLE') });

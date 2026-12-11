@@ -42,6 +42,7 @@ const MIGRATION_078 = '078_sale_delivery_attempt_foundation';
 const MIGRATION_079 = '079_sale_delivery_attempts_writer';
 const MIGRATION_080 = '080_demo_data_retirement';
 const MIGRATION_081 = '081_user_avatars';
+const MIGRATION_082 = '082_past_meeting_recovery';
 const MIGRATION_070 = '070_overdue_incident_invalidation_closure';
 
 async function withSchema(run: (pool: Pool, schema: string) => Promise<void>): Promise<void> {
@@ -203,35 +204,36 @@ function withoutDeliveryLink(rows: Row[]): Row[] {
     delivery_evidence_source: _source,
     delivery_evidence_occurred_at: _occurredAt,
     delivery_evidence_recorded_at: _recordedAt,
+    retrospective_recorded_at: _retrospectiveRecordedAt,
     ...rest
   }) => {
     void _added; void _predecessor; void _evidence; void _source;
-    void _occurredAt; void _recordedAt;
+    void _occurredAt; void _recordedAt; void _retrospectiveRecordedAt;
     return rest;
   });
 }
 
 describe.skipIf(!databaseUrl)('SALE-002 S1 migration 071', () => {
-  it('installs 071 under the exact catalog head 081 and moves HEALTH_SCHEMA_VERSION', async () => {
+  it('installs 071 under the exact catalog head 082 and moves HEALTH_SCHEMA_VERSION', async () => {
     const catalog = await loadMigrationCatalog(migrationsDirectory);
-    expect(catalog.count).toBe(81);
-    expect(catalog.head?.version).toBe(MIGRATION_081);
+    expect(catalog.count).toBe(82);
+    expect(catalog.head?.version).toBe(MIGRATION_082);
 
     if (existsSync(distMigrationsDirectory)) {
       const distCatalog = await loadMigrationCatalog(distMigrationsDirectory);
-      expect(distCatalog.head?.version).toBe(MIGRATION_081);
+      expect(distCatalog.head?.version).toBe(MIGRATION_082);
     }
 
     await withSchema(async (pool, schema) => {
       const store = new PostgresMigrationStore(pool);
       const applied = await runMigrations({ migrationsDirectory, store });
-      expect(applied.appliedVersions).toHaveLength(81);
+      expect(applied.appliedVersions).toHaveLength(82);
       expect(applied.appliedVersions[70]).toBe(MIGRATION_071);
 
       const history = (await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version',
       )).rows.map((row) => row.version);
-      expect(history).toHaveLength(81);
+      expect(history).toHaveLength(82);
       expect(history[70]).toBe(MIGRATION_071);
 
       expect(await runMigrations({ migrationsDirectory, store })).toEqual({ appliedVersions: [] });
@@ -242,7 +244,7 @@ describe.skipIf(!databaseUrl)('SALE-002 S1 migration 071', () => {
       if (existsSync(distSchemaCheck)) {
         const url = new URL(databaseUrl as string);
         url.searchParams.set('options', `-c search_path=${schema},public`);
-        const current = runDistSchemaCheck(url.toString(), MIGRATION_081);
+        const current = runDistSchemaCheck(url.toString(), MIGRATION_082);
         expect(current.exitCode).toBe(0);
         expect(current.output).toMatch(/COMPATIBLE/);
 
@@ -329,11 +331,12 @@ describe.skipIf(!databaseUrl)('SALE-002 S1 migration 071', () => {
         expect(before.jobCards).toHaveLength(3);
 
         const upgrade = await runMigrations({ migrationsDirectory, store });
-        expect(upgrade).toEqual({ appliedVersions: [MIGRATION_071, MIGRATION_072, MIGRATION_073, MIGRATION_074, MIGRATION_075, MIGRATION_076, MIGRATION_077, MIGRATION_078, MIGRATION_079, MIGRATION_080, MIGRATION_081] });
+        expect(upgrade).toEqual({ appliedVersions: [MIGRATION_071, MIGRATION_072, MIGRATION_073, MIGRATION_074, MIGRATION_075, MIGRATION_076, MIGRATION_077, MIGRATION_078, MIGRATION_079, MIGRATION_080, MIGRATION_081, MIGRATION_082] });
 
         const after = await snapshotExistingRows(pool);
         for (const row of after.jobCards) {
           expect(row.delivery_source_sale_id).toBeNull();
+          expect(row.retrospective_recorded_at).toBeNull();
         }
         expect(withoutDeliveryLink(after.jobCards)).toEqual(withoutRetiredDemoColumns(before.jobCards));
         expect(after.saleDetails).toEqual(before.saleDetails);
