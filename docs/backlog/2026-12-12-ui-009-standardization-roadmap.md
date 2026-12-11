@@ -120,6 +120,7 @@ The immediate priority is P-02.1 under its separate [delivery and acceptance pla
 | --- | --- |
 | Four active PM-DRAWER-RETRY WebKit cases | NOT PASS. Keyboard focus arrives and stays inside the locked drawer but the visible indicator is missing. P-01's limited owner exception closes only that packet; it does not remove the defect. P-02.1 first priority. |
 | Two latent F39 WebKit reverse-focus cases | NOT PASS. Isolated transfer fixture; F39 is not the live routed recovery owner. Diagnose independently from PM; live F40 evidence remains separate. |
+| Focus return after dismissal — F26, F27, F28, F30, F35 and F43 | OPEN for P-02 assessment. [S3-B observations](../evidence/ui-009-s3b-audit/README.md#observations-to-pass-to-s3-c-not-verdicts) recorded focus falling to `body`. Recheck each [form and dismissal path](2026-12-12-ui-009-p02-overlay-focus-plan.md#21-focus-return-inventory-for-p-02) separately from the six WebKit cases. |
 | F40/F36 outline clipping | OPEN, P-02.2. Preserve previously accepted action-order verdicts. |
 | NAV-200 | OPEN, separate AppShell label/reflow follow-up. No automatic inclusion in P-02.1 or P-03. |
 | R37 reverse traversal and actual page-2 load | NOT_RUN; forward/geometry scope alone was accepted. Preserve this evidence limit; assess under the relevant later packet/feature gate. |

@@ -31,6 +31,21 @@ The current shared source is [overlay-focus.ts](../../web/src/ui/antd/overlay-fo
 - Preserve P-01 action order, target sizes, AppShell geometry, P-14, domain ownership, server validation/authorization, and all existing command and receipt semantics.
 - If F39's root cause is unrelated to the shared correction, report its separate cause, evidence and proposed follow-up for owner review. Do not broaden the first slice, mount F39 in the live App, or modify F40 simply to pass an isolated fixture. No automatic approval or PASS for an unresolved F39 case.
 
+### 2.1 Focus return inventory for P-02
+
+The [S3-B audit](../evidence/ui-009-s3b-audit/README.md#observations-to-pass-to-s3-c-not-verdicts) observed focus on `body` after dismissal on six [form surfaces](../evidence/ui-009-s3b-audit/matrix-surfaces.md). Each observation is open for reassessment on current main. P-01 action-order acceptance did not establish focus return.
+
+| Surface | Path to recheck | Current reassessment |
+| --- | --- | --- |
+| F26 | Cancel the inline sales meeting edit (R22.3). | NOT_RUN |
+| F27 | Cancel the inline general task edit (R22.2). | NOT_RUN |
+| F28 | Cancel the inline delivery assignee edit (R22.1). | NOT_RUN |
+| F30 | Activate **Vazgeç** on the terminal job invalidation form. Check [resetForm](../../web/src/jobs/JobInvalidationAction.tsx) separately from closing the confirmation dialog. | NOT_RUN |
+| F35 | Dismiss **Yeni ilgili kişi ekle** in CustomerCompletenessAction. | NOT_RUN |
+| F43 | Dismiss PastStartAcknowledgementDrawer and check focus in the invoking surface. | NOT_RUN |
+
+For each path, record the source SHA, role, opener, keyboard dismissal and settled focus target. Verify visible focus on the live opener or a valid fallback when the opener is unavailable. Record a verdict and evidence per surface. These observations do not expand the P-02.1 browser matrix in §3 or authorize changes to individual forms.
+
 ## 3. Six independently tracked cases
 
 | Existing evidence identity | Viewport and text | Current WebKit disposition | Required candidate checks |
