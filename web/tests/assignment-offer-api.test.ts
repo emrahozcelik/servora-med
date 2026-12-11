@@ -55,6 +55,11 @@ function jobCard(overrides: Record<string, unknown> = {}) {
     submitLocationComparison: null,
     changeRequest: null,
     assignmentOffer,
+    retrospectiveRecordedAt: null,
+    pastMeetingRecordAvailable: false,
+    pastMeetingResultPending: false,
+    meetingHeldDecisionAvailable: false,
+    meetingHeldDeclaration: null,
     ...overrides,
   };
 }

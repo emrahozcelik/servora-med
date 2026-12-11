@@ -40,6 +40,8 @@ const job = () => ({ id,organizationId: user.organizationId,type: 'WEEKLY_REPORT
   scheduledEndsAt: null,engagementKind: null,assignee: staff,customer: null,contact: null,
   followUpContext: null,followUpProposal: null,submitLocationComparison: null,
   hasOpenOverdueIncident: false,correctionDueAt: null,
+  retrospectiveRecordedAt: null,pastMeetingRecordAvailable: false,pastMeetingResultPending: false,
+  meetingHeldDecisionAvailable: false,meetingHeldDeclaration: null,
   workflowContext: { ...workflowContext,allowedCommands: [],allowedActions: ['VIEW_NOTES'],submissionReadiness: null,
     lifecycle: { ...workflowContext.lifecycle,createdAt: stamp,acceptedAt: stamp,acceptedBy: staff,startedAt: stamp,
       submittedAt: cancelled ? null : stamp,submittedBy: cancelled ? null : staff,

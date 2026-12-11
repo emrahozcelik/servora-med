@@ -2038,6 +2038,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .status-chip-shape,
 .priority-chip-icon,
 .follow-up-badge-icon,
+.past-meeting-pending-badge-icon,
 .job-overdue-signal-icon,
 .button-leading-icon,
 .job-type-icon {
@@ -2848,6 +2849,31 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   background: var(--accent-soft);
   font-size: 0.75rem;
   font-weight: 720;
+}
+.past-meeting-pending-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  justify-self: start;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 1.65rem;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-chip);
+  color: var(--info);
+  background: var(--info-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+}
+.job-board-card .past-meeting-pending-badge {
+  align-items: flex-start;
+  border-radius: var(--radius-control);
+}
+.job-board-card .past-meeting-pending-badge-icon {
+  margin-top: 0.15rem;
 }
 .follow-up-source-context,
 .follow-up-recommendation,
@@ -3684,6 +3710,14 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   line-height: 1.5;
   overflow-wrap: normal;
 }
+/* The PM trigger meets the 44 × 44 target at every width; the shared
+   compact-button height in the same row is left unchanged (UI-009 D3-G). */
+.detail-action [data-past-meeting-record-trigger="true"] {
+  min-height: var(--control-height);
+}
+.detail-action .past-meeting-record-hint {
+  font-size: 0.875rem;
+}
 .detail-action-record-edit {
   margin-top: 0.75rem;
 }
@@ -4133,8 +4167,36 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .change-request-form .review-buttons button,
 .assignment-transfer-form .review-buttons button,
 .change-request-closures .review-buttons button,
-.past-start-acknowledgement-form .review-buttons button {
+.past-start-acknowledgement-form .review-buttons button,
+.past-meeting-record-form .review-buttons button {
   min-height: var(--control-height);
+}
+.past-meeting-record-form {
+  display: grid;
+  gap: 1rem;
+}
+.past-meeting-record-form .meeting-actual-at-row .wheel-field-trigger {
+  flex: 1 1 12rem;
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+.past-meeting-record-drawer .form-drawer {
+  min-width: 0;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+.past-meeting-record-drawer .form-drawer-body {
+  min-width: 0;
+}
+.past-meeting-record-drawer :is(button, input:not([tabindex="-1"])) {
+  min-height: var(--control-height);
+  max-width: 100%;
+}
+.past-meeting-record-drawer .form-drawer-backdrop,
+.past-meeting-record-drawer .wheel-sheet-backdrop {
+  min-height: 0;
 }
 .change-request-form,
 .assignment-transfer-form,
@@ -4409,6 +4471,31 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 }
 .approval-review-summary > p { margin: 0; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
 .approval-review-type { color: var(--ink); font-weight: 700; }
+.approval-review-meeting-times {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: 0.65rem 1rem;
+  margin: 0;
+  padding-block: 0.6rem;
+  border-block: 1px solid var(--rule);
+  min-width: 0;
+}
+.approval-review-meeting-times > div {
+  display: grid;
+  gap: 0.2rem;
+  align-content: start;
+  min-width: 0;
+}
+.approval-review-meeting-times dt {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+.approval-review-meeting-times dd {
+  margin: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
 .approval-review-requirements {
   margin-top: 0.35rem;
 }

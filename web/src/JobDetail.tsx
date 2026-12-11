@@ -46,6 +46,7 @@ import {
   invalidateJobCard,
   patchDeliveryItem, patchJobCard, patchMeetingDetails,
   pastStartAcknowledgementPayload,
+  recordPastMeeting,
   requestJobCardRevision, resumeJobCard, startJobCard, submitJobCardForApproval,
   withdrawJobCardFromApproval,
   type ApproveDeliveryInput, type ApproveFollowUpInput, type AssignmentReasonCode, type AssignmentSuggestedSolution, type CustomerScheduleEvaluation,
@@ -94,6 +95,8 @@ import { WheelDateTimeField } from './ui/WheelDateTimeField';
 import { formatWheelDisplay } from './ui/wheel-datetime';
 import { JobApprovalReviewPanel } from './jobs/JobApprovalReviewPanel';
 import { JobDecisionPanel } from './jobs/JobDecisionPanel';
+import { PastMeetingPendingBadge } from './jobs/PastMeetingPendingBadge';
+import { PastMeetingRecordDrawer } from './jobs/PastMeetingRecordDrawer';
 import {
   CurrentResponsibilityPanel,
   RequirementsChecklist,
@@ -184,6 +187,8 @@ import {
 import { isAmbiguousMutationError, isDefinitiveMutationError } from './jobs/mutation-attempt-error';
 
 type StaffCommand = 'start' | 'submit';
+type DetailExecuteCommand = LifecycleCommand | 'RECORD_PAST_MEETING';
+const PAST_MEETING_RECORD_RECEIPT = 'Geçmiş görüşme kaydedildi. Görüşme sonucunu kaydedip kontrole gönderin.';
 type CommittedStaleNoticeState = { kind: 'committed' | 'unknown' | 'conflict'; message: string };
 type CommandDependencies = {
   start: typeof startJobCard;
@@ -1041,7 +1046,7 @@ export function CommittedStaleNotice({ message, kind = 'committed', reloadPendin
 export function JobDetailPanel({
   job, items, user, pending, message, messageIsError = false, messageIsConfirmed = false,
   messageIsInfo = false,
-  feedbackRef, onCommand, onRecordEdit, onSaveSchedule, onSaveDeliveredAt,
+  feedbackRef, onCommand, onRecordEdit, pastMeetingRecord, onSaveSchedule, onSaveDeliveredAt,
   onSaveAllDeliveredAtNow, scheduleShiftSignal, scheduleCommit, onScheduleEditingChange, onRequestChange,
   meetingDetails = null, records, realtimeStaleNotice, committedStaleNotice, meetingAttemptNotice, notes, timeline, children,
   pendingLabel, pendingCommand, continuity, submissionLateness, earlyStart, managerRecovery,
@@ -1065,6 +1070,11 @@ export function JobDetailPanel({
   onRecordEdit?: (
     action: RecordEditPresentation['action'], trigger: HTMLButtonElement,
   ) => void;
+  pastMeetingRecord?: {
+    pending?: boolean;
+    disabled?: boolean;
+    onOpen: (trigger: HTMLButtonElement) => void;
+  };
   onSaveSchedule?: (
     scheduledAt: string | null,
     scheduledEndsAt?: string | null,
@@ -1222,10 +1232,14 @@ export function JobDetailPanel({
   const showRequirements = !managementReview
     && presentation.terminalState === null
     && presentation.requirements.length > 0;
+  const pastMeetingPanelAction = job.pastMeetingRecordAvailable && pastMeetingRecord !== undefined
+    ? pastMeetingRecord
+    : undefined;
   const hasDecision = Boolean(
     presentation.primaryTransition
     || presentation.secondaryTransitions.length > 0
-    || presentation.recordEditAction,
+    || presentation.recordEditAction
+    || pastMeetingPanelAction,
   );
   const requirements = showRequirements
     ? <RequirementsChecklist
@@ -1238,6 +1252,7 @@ export function JobDetailPanel({
       primary={presentation.primaryTransition}
       secondary={presentation.secondaryTransitions}
       recordEditAction={presentation.recordEditAction}
+      pastMeetingRecord={pastMeetingPanelAction}
       pending={pending || mutationLocked}
       blocked={meetingWriteLocked}
       pendingLabel={pendingLabel}
@@ -1335,6 +1350,7 @@ export function JobDetailPanel({
         <StatusChip status={job.status} />
         <PriorityChip priority={job.priority} longLabel />
         <FollowUpBadge visible={job.followUpContext !== null} />
+        <PastMeetingPendingBadge visible={Boolean(job.pastMeetingResultPending)} />
         </div>
       </div>
       {lifecycleSection}
@@ -1500,6 +1516,7 @@ export function JobDetailPanel({
                   job={job}
                   lifecycle={job.workflowContext.lifecycle}
                   requirements={presentation.requirements}
+                  meetingAt={job.type === 'SALES_MEETING' ? meetingDetails?.meetingAt ?? null : null}
                 />
               </div>
             )}
@@ -1638,7 +1655,7 @@ export function resolveCancelContinuity(
 
 async function executeLifecycleCommand(
   jobId: string,
-  command: LifecycleCommand,
+  command: DetailExecuteCommand,
   input: StartJobCardInput & {
     followUpProposal?: FollowUpProposalInput;
     followUpContinuity?: FollowUpCancelContinuity;
@@ -1652,6 +1669,7 @@ async function executeLifecycleCommand(
       proposedScheduledAt?: string;
     };
     correctionDueAt?: string;
+    meetingAt?: string;
     /** SALE-002 §4.5: present only for a coordinated pair command. */
     expectedSaleVersion?: number;
   },
@@ -1709,6 +1727,15 @@ async function executeLifecycleCommand(
       // Cancel is never a pair command: the linked sale is not cancelled or
       // edited (SALE-002 §4.3), so the receipt never names it.
       return { ...(await cancelJobCard(jobId, { ...input, cancelReason: reason })), linkedSaleJobCardId: null };
+    case 'RECORD_PAST_MEETING':
+      if (!input.meetingAt) {
+        throw new Error('meetingAt is required for RECORD_PAST_MEETING');
+      }
+      return recordPastMeeting(jobId, {
+        clientActionId: input.clientActionId,
+        expectedVersion: input.expectedVersion,
+        meetingAt: input.meetingAt,
+      });
     default: {
       const _exhaustive: never = command;
       throw new Error(`Unsupported lifecycle command: ${_exhaustive}`);
@@ -1756,7 +1783,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     reassignmentSync.offerFromHint(conversationId, hint);
   }, [reassignmentSync.offerFromHint, user]);
   const [pending, setPending] = useState(false);
-  const [pendingCommand, setPendingCommand] = useState<LifecycleCommand | null>(null);
+  const [pendingCommand, setPendingCommand] = useState<DetailExecuteCommand | null>(null);
   const [startPendingPhase, setStartPendingPhase] = useState<'capturing' | 'submitting' | null>(null);
   const [submitPendingPhase, setSubmitPendingPhase] = useState<'capturing' | 'submitting' | null>(null);
   const [changeRequestSignal, setChangeRequestSignal] = useState(0);
@@ -1874,8 +1901,15 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const committedReceiptPendingRef = useRef(false);
   /** A terminal 403/404 ended the screen; no continuation may re-settle it. */
   const accessLostRef = useRef(false);
+  /** The terminal error screen takes focus when its trigger unmounted. */
+  const terminalStateRef = useRef<HTMLElement>(null);
+  const [pastMeetingDrawerOpen, setPastMeetingDrawerOpen] = useState(false);
+  const [pastMeetingError, setPastMeetingError] = useState('');
+  const [pastMeetingFieldError, setPastMeetingFieldError] = useState('');
+  const pastMeetingTriggerRef = useRef<HTMLElement | null>(null);
+  const pastMeetingReturnFocusRef = useRef<HTMLElement | null>(null);
   const lifecycleAttempt = useRef<{
-    command: LifecycleCommand;
+    command: DetailExecuteCommand;
     input: StartJobCardInput & {
       followUpProposal?: FollowUpProposalInput;
       followUp?: ApproveFollowUpInput;
@@ -1888,6 +1922,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         proposedScheduledAt?: string;
       };
       correctionDueAt?: string;
+      meetingAt?: string;
     };
     reason: string;
   } | null>(null);
@@ -1924,9 +1959,19 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const [feedbackFocusRequest, setFeedbackFocusRequest] = useState(0);
   const [editing, setEditing] = useState(false);
   const recordEditing = useRef(false);
-  useLayoutEffect(() => { recordEditing.current = editing; }, [editing]);
+  useLayoutEffect(() => {
+    recordEditing.current = editing || pastMeetingDrawerOpen;
+  }, [editing, pastMeetingDrawerOpen]);
+  // A terminal error replaces the record and the control that held focus;
+  // keep keyboard and screen-reader users on the explanation, not on <body>.
+  useLayoutEffect(() => {
+    if (state.kind !== 'error' || state.retryable) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) return;
+    terminalStateRef.current?.focus();
+  }, [state]);
   const [scheduleEditorOpen, setScheduleEditorOpen] = useState(false);
-  const recordEditorOpen = editing || scheduleEditorOpen;
+  const recordEditorOpen = editing || scheduleEditorOpen || pastMeetingDrawerOpen;
   /**
    * UI-010 P-1: a realtime stale state carries its reason. `deferred` means the
    * change could not be applied because an edit or command was in progress;
@@ -2215,6 +2260,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     setPastStartAck(null);
     setPastStartAckPending(false);
     setPastStartAckError('');
+    setPastMeetingDrawerOpen(false);
+    setPastMeetingError('');
+    setPastMeetingFieldError('');
+    pastMeetingTriggerRef.current = null;
+    pastMeetingReturnFocusRef.current = null;
   }, [jobId]);
 
   useEffect(() => {
@@ -2253,6 +2303,25 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     if (pastStartAck !== null || !committedStale) return;
     if (feedbackRef.current) pastStartAckReturnFocusRef.current = feedbackRef.current;
   }, [committedStale, pastStartAck]);
+
+  useLayoutEffect(() => {
+    if (pastMeetingDrawerOpen) return;
+    if (committedStale !== null && feedbackRef.current) {
+      pastMeetingReturnFocusRef.current = feedbackRef.current;
+      return;
+    }
+    if (pastMeetingTriggerRef.current?.isConnected) {
+      pastMeetingReturnFocusRef.current = pastMeetingTriggerRef.current;
+      return;
+    }
+    if (feedbackRef.current) {
+      pastMeetingReturnFocusRef.current = feedbackRef.current;
+      return;
+    }
+    pastMeetingReturnFocusRef.current = document.querySelector<HTMLElement>(
+      '[data-job-decision-panel="true"] button:not([disabled]), [data-job-detail="true"] a, [data-job-detail="true"] button:not([disabled])',
+    );
+  }, [committedStale, message, pastMeetingDrawerOpen]);
 
   function resetFollowUpState() {
     followUpLoadTokenRef.current += 1;
@@ -2303,6 +2372,29 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     return refreshAfterMutation({ kind: 'committed', message: successMessage });
   }
 
+  function enterTerminalAccessLostState(errorMessage: string) {
+    accessLostRef.current = true;
+    retainMeetingAttempt(null);
+    // Terminal: an older read still in flight must not reopen the record.
+    mutationEpoch.current += 1;
+    accessRecheckPending.current = false;
+    // Invalidations queued before the loss are settled by it: they must not
+    // start another read. A later realtime signal still drains normally.
+    reconciledRealtimeGeneration.current = realtimeInvalidationGeneration.current;
+    realtimeDrainRequested.current = false;
+    realtimeReloadRequested.current = false;
+    latestCanonicalDetail.current = null;
+    setState({
+      kind: 'error',
+      message: errorMessage,
+      retryable: false,
+    });
+    setRealtimeStaleReason(null);
+    updateCommittedStale(null);
+    setMessage('');
+    setMessageIsError(false);
+  }
+
   async function refreshAfterMutation(
     notice: CommittedStaleNoticeState,
   ): Promise<'fresh' | 'stale' | 'inactive' | 'access-lost'> {
@@ -2320,22 +2412,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     } catch (caught) {
       if (!isOperationCurrent(operationSession, operationJobId)) return 'inactive';
       if (caught instanceof ApiError && (caught.status === 403 || caught.status === 404)) {
-        accessLostRef.current = true;
-        retainMeetingAttempt(null);
-        // Terminal: an older read still in flight must not reopen the record.
-        mutationEpoch.current += 1;
-        accessRecheckPending.current = false;
-        latestCanonicalDetail.current = null;
-        setState({
-          kind: 'error',
-          message: notice.kind === 'committed'
+        enterTerminalAccessLostState(
+          notice.kind === 'committed'
             ? 'İşlem kaydedildi. İşin güncel kaydına artık erişilemiyor.'
             : caught.message,
-          retryable: false,
-        });
-        updateCommittedStale(null);
-        setMessage('');
-        setMessageIsError(false);
+        );
         return 'access-lost';
       }
       updateCommittedStale(notice);
@@ -2538,7 +2619,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   }
 
   async function reconcileRealtimeTruth() {
-    if (editing) markRealtimeStale('deferred');
+    if (editing || pastMeetingDrawerOpen) markRealtimeStale('deferred');
     if (pending || mutationOwner.current?.sessionToken === sessionLifetime.current.token) return;
     await requestRealtimeDrain('background');
   }
@@ -2550,7 +2631,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     if (pending || uncertain || meetingAttempt || committedStale !== null) return;
     if (mutationOwner.current?.sessionToken === sessionLifetime.current.token) return;
     void requestRealtimeDrain('background');
-  }, [realtimeStaleReason, editing, pending, uncertain, meetingAttempt, committedStale]);
+  }, [realtimeStaleReason, editing, pastMeetingDrawerOpen, pending, uncertain, meetingAttempt, committedStale]);
 
   async function runRealtimeDrainChain(sessionToken: number, mode: 'background' | 'explicit'): Promise<boolean> {
     const operationJobId = jobId;
@@ -2612,7 +2693,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         realtimeDrainRequested.current = true;
         // Completion order does not prove which read is newer, so a deferred
         // 403/404 is always rechecked once; an extra read is the safe cost.
-        if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+        // A screen already in terminal access loss needs no recheck.
+        if (!accessLostRef.current
+          && error instanceof ApiError && (error.status === 403 || error.status === 404)) {
           accessRecheckPending.current = true;
           // If the newer operation already ended, nobody else will recheck:
           // do it after this chain settles.
@@ -2625,6 +2708,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           && (error.status === 403 || error.status === 404)) {
           accessLostRef.current = true;
           setEditing(false);
+          setPastMeetingDrawerOpen(false);
           retainMeetingAttempt(null);
           // Terminal: an older read still in flight must not reopen the record.
           mutationEpoch.current += 1;
@@ -2857,19 +2941,22 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
    * frozen attempt, its captures and any open dialog must not survive to be
    * replayed by a later realtime read.
    */
-  function settleAccessLostLifecycleAttempt(command: LifecycleCommand) {
+  function settleAccessLostLifecycleAttempt(command: DetailExecuteCommand) {
     lifecycleAttempt.current = null;
     setUncertain(false);
     if (command === 'START') startCapture.current = null;
     if (command === 'SUBMIT_FOR_APPROVAL') submitCapture.current = null;
     setDialog(null);
+    setPastMeetingDrawerOpen(false);
+    setPastMeetingError('');
+    setPastMeetingFieldError('');
     resetFollowUpState();
     setCancelContinuity(null);
     setAssignmentReason(null);
     setRevisionCorrection(null);
   }
   async function execute(
-    command: LifecycleCommand,
+    command: DetailExecuteCommand,
     reason = '',
     extra?: {
       followUpProposal?: FollowUpProposalInput;
@@ -2883,6 +2970,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         proposedScheduledAt?: string;
       };
       correctionDueAt?: string;
+      meetingAt?: string;
     },
   ) {
     if (state.kind !== 'ready' || mutationOwner.current?.sessionToken === sessionLifetime.current.token) return;
@@ -2892,6 +2980,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     const operationJobId = jobId;
     mutationEpoch.current += 1;
     setPending(true); setPendingCommand(command); setMessage(''); setMessageIsError(false); setMeetingSubmissionError(null);
+    setCommittedChildReceipt(null); setCommittedChildTone('confirmed');
+    setPastMeetingError(''); setPastMeetingFieldError('');
     updateCommittedStale(null);
     setPairGuidance(null);
     const retained = lifecycleAttempt.current;
@@ -2910,6 +3000,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           proposedScheduledAt?: string;
         };
         correctionDueAt?: string;
+        meetingAt?: string;
         expectedSaleVersion?: number;
       } = input;
       if (!retained && command === 'START' && state.detail.job.workflowContext.startLocationCaptureEnabled) {
@@ -2952,15 +3043,20 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         if (extra?.correctionDueAt !== undefined) {
           commandInput = { ...commandInput, correctionDueAt: extra.correctionDueAt };
         }
+        if (extra?.meetingAt !== undefined) {
+          commandInput = { ...commandInput, meetingAt: extra.meetingAt };
+        }
         // SALE-002 §4.5: the sale version is frozen into the attempt, so an
         // uncertain retry replays the identical body and the server hashes the
         // same pair identity.
-        const expectedSaleVersion = coordinatedSaleVersion({
-          command,
-          visitStatus: state.detail.job.status,
-          visitAssignedTo: state.detail.job.assignedTo,
-          sale: coordinatedPairSale(),
-        });
+        const expectedSaleVersion = command === 'RECORD_PAST_MEETING'
+          ? null
+          : coordinatedSaleVersion({
+              command,
+              visitStatus: state.detail.job.status,
+              visitAssignedTo: state.detail.job.assignedTo,
+              sale: coordinatedPairSale(),
+            });
         if (expectedSaleVersion !== null) {
           commandInput = { ...commandInput, expectedSaleVersion };
         }
@@ -2972,19 +3068,24 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
       // The receipt text is known before the re-read, so a committed-but-stale
       // notice can name exactly what the server accepted (UI-FEEDBACK/A).
-      const transition = findTransition(presentation, command);
-      const continuity = attempt.input.followUpContinuity;
-      let receiptMessage = transition
-        ? transition.successMessage
-          + pairSuccessSuffix(command, updated.linkedSaleJobCardId ?? null)
-          + (updated.deliveryJobCardId ? ' Teslim işi oluşturuldu.' : '')
-        : '';
-      if (command === 'CANCEL' && continuity?.decision === 'RESCHEDULE') {
-        receiptMessage = `İş iptal edildi. Yeni takip ziyareti ${new Intl.DateTimeFormat('tr-TR', {
-          dateStyle: 'medium', timeStyle: 'short',
-        }).format(new Date(continuity.scheduledAt))} için planlandı.`;
-      } else if (command === 'CANCEL' && continuity?.decision === 'END_CYCLE') {
-        receiptMessage = 'İş iptal edildi ve takip döngüsü sonlandırıldı.';
+      let receiptMessage = '';
+      if (command === 'RECORD_PAST_MEETING') {
+        receiptMessage = PAST_MEETING_RECORD_RECEIPT;
+      } else {
+        const transition = findTransition(presentation, command);
+        const continuity = attempt.input.followUpContinuity;
+        receiptMessage = transition
+          ? transition.successMessage
+            + pairSuccessSuffix(command, updated.linkedSaleJobCardId ?? null)
+            + (updated.deliveryJobCardId ? ' Teslim işi oluşturuldu.' : '')
+          : '';
+        if (command === 'CANCEL' && continuity?.decision === 'RESCHEDULE') {
+          receiptMessage = `İş iptal edildi. Yeni takip ziyareti ${new Intl.DateTimeFormat('tr-TR', {
+            dateStyle: 'medium', timeStyle: 'short',
+          }).format(new Date(continuity.scheduledAt))} için planlandı.`;
+        } else if (command === 'CANCEL' && continuity?.decision === 'END_CYCLE') {
+          receiptMessage = 'İş iptal edildi ve takip döngüsü sonlandırıldı.';
+        }
       }
       // #347: location is advisory at both checkpoints. Precedence is
       // deterministic: the lifecycle already succeeded, an unavailable local
@@ -3013,7 +3114,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         ? `${receiptMessage} ${advisoryMessage}`.trim()
         : receiptMessage;
       let read: 'fresh' | 'stale' | 'inactive' | 'access-lost' = 'fresh';
-      if (retained || (state.detail.kind === 'SALES_MEETING' && command === 'START')) {
+      if (retained || (state.detail.kind === 'SALES_MEETING' && (command === 'START' || command === 'RECORD_PAST_MEETING'))) {
         read = await refreshAfterCommit(committedMessage);
         if (read === 'access-lost') {
           settleAccessLostLifecycleAttempt(command);
@@ -3070,6 +3171,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       setTimelineKey((value) => value + 1);
       setLifecycleNoteKey((value) => value + 1);
       const completedDialogCommand = dialog !== null;
+      const completedPastMeetingCommand = command === 'RECORD_PAST_MEETING' && pastMeetingDrawerOpen;
       if (completedDialogCommand) {
         // A committed-but-stale receipt owns focus; the old trigger must not
         // steal it back after the dialog unmounts.
@@ -3080,11 +3182,107 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         setAssignmentReason(null);
         setRevisionCorrection(null);
       }
-      if (read === 'fresh') setMessage(advisoryMessage || receiptMessage);
-      if (completedDialogCommand) setFeedbackFocusRequest((value) => value + 1);
+      if (command === 'RECORD_PAST_MEETING') {
+        if (read === 'stale' && feedbackRef.current) {
+          pastMeetingReturnFocusRef.current = feedbackRef.current;
+        }
+        setPastMeetingDrawerOpen(false);
+        setPastMeetingError('');
+        setPastMeetingFieldError('');
+      }
+      if (read === 'fresh') {
+        const finalMessage = advisoryMessage || receiptMessage;
+        if (command === 'RECORD_PAST_MEETING') {
+          setCommittedChildReceipt(finalMessage);
+          setCommittedChildTone('confirmed');
+        }
+        setMessage(finalMessage);
+      }
+      if (completedDialogCommand || completedPastMeetingCommand) {
+        setFeedbackFocusRequest((value) => value + 1);
+      }
       onChanged();
     } catch (caught) {
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
+      if (command === 'RECORD_PAST_MEETING') {
+        const refreshAfterPastMeetingRejection = async (freshMessage: string) => {
+          try {
+            const refreshed = await refreshTruth();
+            if (refreshed === 'inactive') return;
+            if (refreshed !== 'fresh') {
+              markRealtimeStale('failed');
+              setPastMeetingError('Güncel iş bilgileri alınamadı. Lütfen tekrar deneyin.');
+              return;
+            }
+            if (!(await requestRealtimeDrain())) return;
+            if (accessLostRef.current) {
+              settleAccessLostLifecycleAttempt(command);
+              return;
+            }
+            setPastMeetingError(freshMessage);
+          } catch (refreshErr) {
+            if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
+            if (refreshErr instanceof ApiError && (refreshErr.status === 403 || refreshErr.status === 404)) {
+              settleAccessLostLifecycleAttempt(command);
+              enterTerminalAccessLostState(refreshErr.message);
+              return;
+            }
+            markRealtimeStale('failed');
+            setPastMeetingError('Güncel iş bilgileri alınamadı. Lütfen tekrar deneyin.');
+          }
+        };
+        if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
+          lifecycleAttempt.current = null;
+          setUncertain(false);
+          await refreshAfterPastMeetingRejection(
+            'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.',
+          );
+          return;
+        }
+        if (caught instanceof ApiError && (caught.status === 403 || caught.status === 404)) {
+          // A refused POST does not prove that read access is gone: recheck it
+          // with the canonical GET. A 403/404 there is terminal access loss; a
+          // fresh read applies the current permissions and eligibility; any
+          // other read failure uses the stale path. The POST is never resent.
+          lifecycleAttempt.current = null;
+          setUncertain(false);
+          await refreshAfterPastMeetingRejection(
+            'Bu işlem için yetkiniz artık bulunmuyor. Sayfa güncellendi.',
+          );
+          return;
+        }
+        if (isDefinitiveMutationError(caught)) {
+          lifecycleAttempt.current = null;
+          setUncertain(false);
+          if (hasPendingRealtimeInvalidation()) {
+            markRealtimeStale('deferred');
+          }
+          if (caught instanceof ApiError && caught.code === 'PAST_MEETING_RECORD_NOT_ELIGIBLE') {
+            await refreshAfterPastMeetingRejection(
+              'Bu iş için geçmiş görüşme kaydı artık uygun değil. Sayfa güncellendi.',
+            );
+            return;
+          }
+          if (caught instanceof ApiError && caught.code === 'PAST_MEETING_RECOVERY_DISABLED') {
+            setPastMeetingError('Geçmiş görüşme kaydı şu an kullanılamıyor.');
+            return;
+          }
+          if (caught instanceof ApiError && caught.code === 'VALIDATION_ERROR') {
+            const meetingAtError = apiFieldError(caught, 'meetingAt', '');
+            if (meetingAtError || caught.status === 400) {
+              setPastMeetingFieldError('Görüşme zamanı kabul zamanı ile şimdi arasında olmalı.');
+              return;
+            }
+          }
+          setPastMeetingError(assignmentWindowErrorMessage(caught, 'İşlem tamamlanamadı. Lütfen tekrar deneyin.'));
+          return;
+        }
+        setUncertain(lifecycleAttempt.current !== null);
+        if (hasPendingRealtimeInvalidation()) {
+          markRealtimeStale('deferred');
+        }
+        return;
+      }
       if (caught instanceof ApiError && (caught.code === 'VERSION_CONFLICT' || caught.code === 'INVALID_TRANSITION')) {
         lifecycleAttempt.current = null;
         setUncertain(false);
@@ -3917,6 +4115,18 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       endMutationOperation(owner);
     }
   }
+  function openPastMeetingRecordDrawer(trigger: HTMLButtonElement) {
+    if (state.kind !== 'ready' || !state.detail.job.pastMeetingRecordAvailable
+      || meetingAttemptRef.current || saleCorrectionLockedRef.current
+      || committedStale !== null || uncertain) {
+      return;
+    }
+    pastMeetingTriggerRef.current = trigger;
+    pastMeetingReturnFocusRef.current = trigger;
+    setPastMeetingError('');
+    setPastMeetingFieldError('');
+    setPastMeetingDrawerOpen(true);
+  }
   function command(commandName: LifecycleCommand, trigger: HTMLElement) {
     if (state.kind !== 'ready' || meetingAttemptRef.current || saleCorrectionLockedRef.current
       || committedStale !== null) return;
@@ -4448,7 +4658,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     return <main className="job-detail"><PageHeader fallbackTitle="İş detayı" /><LoadingSkeleton title="İş detayları yükleniyor" headingLevel={2} rows={6} /></main>;
   }
   if (state.kind === 'error') {
-    return <main className="job-detail"><PageHeader fallbackTitle="İş detayı" /><ResultState status="error" title="İş yüklenemedi" description={state.message}
+    return <main className="job-detail" ref={terminalStateRef} tabIndex={-1}><PageHeader fallbackTitle="İş detayı" /><ResultState status="error" title="İş yüklenemedi" description={state.message}
       action={state.retryable ? <button className="secondary-button" type="button" onClick={() => setReloadKey((value) => value + 1)}>Tekrar dene</button> : undefined}
     /></main>;
   }
@@ -4627,7 +4837,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     user={user}
     pending={pending || saleCorrectionLocked}
     pendingLabel={activePendingLabel}
-    pendingCommand={pendingCommand}
+    pendingCommand={pendingCommand === 'RECORD_PAST_MEETING' ? null : pendingCommand}
     message={meetingOwnsReadinessError ? '' : message}
     messageIsError={messageIsError}
     messageIsConfirmed={message === committedChildReceipt && committedChildTone === 'confirmed'}
@@ -4770,6 +4980,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     onRecordEdit={(action, trigger) => {
       openRecordEditDialog(action, trigger);
     }}
+    pastMeetingRecord={detail.job.pastMeetingRecordAvailable ? {
+      pending: pending && pendingCommand === 'RECORD_PAST_MEETING',
+      disabled: invalidationLocked || meetingEditorLocked,
+      onOpen: openPastMeetingRecordDrawer,
+    } : undefined}
     onSaveSchedule={saveSchedule}
     scheduleShiftSignal={scheduleShiftSignal}
     scheduleCommit={scheduleCommit}
@@ -4838,7 +5053,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     ) : undefined}
     timeline={<JobTimeline jobId={jobId} refreshKey={timelineKey} />}
   >
-    {uncertain && !dialog && <div className="detail-feedback" role="status">
+    {uncertain && !dialog && !pastMeetingDrawerOpen && <div className="detail-feedback" role="status">
       <p>İşlemin sonucu henüz doğrulanamadı. Özgün istek korunuyor; yeni işlemden önce tekrar deneyin.</p>
       <button type="button" className="primary-button" disabled={pending} onClick={retryUncertainAttempt}>Özgün isteği tekrar dene</button>
     </div>}
@@ -5003,6 +5218,59 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           }
         })();
       }}
+    />
+    <PastMeetingRecordDrawer
+      open={pastMeetingDrawerOpen}
+      job={detail.job}
+      pending={pending && pendingCommand === 'RECORD_PAST_MEETING'}
+      unknownOutcome={uncertain && lifecycleAttempt.current?.command === 'RECORD_PAST_MEETING'}
+      submitDisabled={!detail.job.pastMeetingRecordAvailable
+        && !(uncertain && lifecycleAttempt.current?.command === 'RECORD_PAST_MEETING')}
+      error={pastMeetingError}
+      fieldError={pastMeetingFieldError}
+      retainedMeetingAt={lifecycleAttempt.current?.command === 'RECORD_PAST_MEETING'
+        ? (lifecycleAttempt.current.input.meetingAt ?? null)
+        : null}
+      realtimeDeferredNotice={realtimeStaleReason !== null && !committedStale ? (
+        <div
+          className="detail-feedback detail-feedback-info"
+          role="status"
+          data-past-meeting-realtime-stale={realtimeStaleReason}
+        >
+          <p>
+            {realtimeStaleReason === 'failed'
+              ? 'Güncel bilgiler yüklenemedi. Açık düzenlemeniz korunuyor.'
+              : 'Bu iş başka bir oturumda güncellendi. Açık düzenlemeniz korunuyor.'}
+          </p>
+          <button
+            className="secondary-button"
+            type="button"
+            disabled={pending || realtimeReloadPending}
+            onClick={() => void reloadStaleTruth()}
+          >
+            {realtimeReloadPending
+              ? 'Yükleniyor…'
+              : realtimeStaleReason === 'failed' ? 'Tekrar dene' : 'En güncel bilgileri yükle'}
+          </button>
+        </div>
+      ) : undefined}
+      onClearErrors={() => {
+        setPastMeetingError('');
+        setPastMeetingFieldError('');
+      }}
+      onDismiss={() => {
+        if (pending || (uncertain && lifecycleAttempt.current?.command === 'RECORD_PAST_MEETING')) return;
+        setPastMeetingDrawerOpen(false);
+        setPastMeetingError('');
+        setPastMeetingFieldError('');
+      }}
+      onSubmit={(meetingAtIso) => {
+        void execute('RECORD_PAST_MEETING', '', { meetingAt: meetingAtIso });
+      }}
+      onRetryUnknown={() => {
+        retryUncertainAttempt();
+      }}
+      returnFocusRef={pastMeetingReturnFocusRef}
     />
     <ReassignmentSyncPrompt
       state={reassignmentSync.state}

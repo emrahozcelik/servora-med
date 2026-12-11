@@ -117,7 +117,7 @@ export const CHANGE_REQUEST_REASON_CODES = [
 export type ChangeRequestReasonCode = (typeof CHANGE_REQUEST_REASON_CODES)[number];
 /** The management decisions release 2a / RESCUE-003/B lets a manager record. */
 export const CHANGE_REQUEST_RESOLUTIONS = [
-  'CORRECTED', 'RESCHEDULED', 'LINKED_JOB_CREATED', 'REJECTED', 'ACKNOWLEDGED_ONLY',
+  'CORRECTED', 'RESCHEDULED', 'LINKED_JOB_CREATED', 'REJECTED', 'ACKNOWLEDGED_ONLY', 'MEETING_HELD',
 ] as const;
 export type ChangeRequestResolution = (typeof CHANGE_REQUEST_RESOLUTIONS)[number];
 /**
@@ -313,6 +313,13 @@ export type FollowUpSuggestion = {
 };
 /** SALE-002 §5: the delivery a sale approval opened, as the sale card exposes it. */
 export type LinkedDelivery = { id: string | null; status: JobCardStatus };
+export type MeetingHeldDeclaration = {
+  changeRequestId: string;
+  reportedMeetingAt: string;
+  declaredBy: { id: string; name: string | null } | null;
+  declaredAt: string;
+  note: string | null;
+};
 export type JobCard = {
   id: string; organizationId: string; organizationTimezone?: string;
   type: JobCardType; status: JobCardStatus;
@@ -371,6 +378,12 @@ export type JobCard = {
    * otherwise null.
    */
   correctionDueAt: string | null;
+  /** PM past-meeting recovery DTO facts (contract §8). */
+  retrospectiveRecordedAt: string | null;
+  pastMeetingRecordAvailable: boolean;
+  pastMeetingResultPending: boolean;
+  meetingHeldDecisionAvailable: boolean;
+  meetingHeldDeclaration: MeetingHeldDeclaration | null;
   /**
    * RESCUE-004/D1: optional top-level server timing snapshot evaluated at
    * `evaluatedAt` (presentDetail / 049 receipt). Absent or malformed values
@@ -621,6 +634,7 @@ export type PersistedJobCardListItem = {
   latenessSeconds?: number | null;
 };
 export type JobCardListItem = PersistedJobCardListItem & {
+  pastMeetingResultPending?: boolean;
   allowedCommands: LifecycleCommand[];
 };
 export type FollowUpListItem = JobCardListItem & {
@@ -1691,6 +1705,27 @@ export function parseFollowUpSuggestion(value: unknown): FollowUpSuggestion {
     evaluation: parseCustomerScheduleEvaluation(v.evaluation),
   };
 }
+function parseMeetingHeldDeclaration(value: unknown): MeetingHeldDeclaration | null {
+  if (value === null) return null;
+  const v = exactObject(value, 'meetingHeldDeclaration', [
+    'changeRequestId', 'reportedMeetingAt', 'declaredBy', 'declaredAt', 'note',
+  ]);
+  let declaredBy: MeetingHeldDeclaration['declaredBy'] = null;
+  if (v.declaredBy !== null) {
+    const declarer = exactObject(v.declaredBy, 'meetingHeldDeclaration.declaredBy', ['id', 'name']);
+    declaredBy = {
+      id: string(declarer.id, 'meetingHeldDeclaration.declaredBy.id'),
+      name: nullableString(declarer.name, 'meetingHeldDeclaration.declaredBy.name'),
+    };
+  }
+  return {
+    changeRequestId: string(v.changeRequestId, 'meetingHeldDeclaration.changeRequestId'),
+    reportedMeetingAt: canonicalInstant(v.reportedMeetingAt, 'meetingHeldDeclaration.reportedMeetingAt'),
+    declaredBy,
+    declaredAt: canonicalInstant(v.declaredAt, 'meetingHeldDeclaration.declaredAt'),
+    note: nullableString(v.note, 'meetingHeldDeclaration.note'),
+  };
+}
 function parseJobCard(value: unknown): JobCard {
   const v = object(value);
   if ('sourceJobCardId' in v || 'followUpInstructions' in v) invalid('jobCard');
@@ -1730,6 +1765,11 @@ function parseJobCard(value: unknown): JobCard {
     assignmentOffer: parseAssignmentOffer(v.assignmentOffer),
     hasOpenOverdueIncident: parseHasOpenOverdueIncident(v.hasOpenOverdueIncident),
     correctionDueAt: parseCorrectionDueAt(v.correctionDueAt),
+    retrospectiveRecordedAt: nullableCanonicalInstant(v.retrospectiveRecordedAt, 'retrospectiveRecordedAt'),
+    pastMeetingRecordAvailable: boolean(v.pastMeetingRecordAvailable, 'pastMeetingRecordAvailable'),
+    pastMeetingResultPending: boolean(v.pastMeetingResultPending, 'pastMeetingResultPending'),
+    meetingHeldDecisionAvailable: boolean(v.meetingHeldDecisionAvailable, 'meetingHeldDecisionAvailable'),
+    meetingHeldDeclaration: parseMeetingHeldDeclaration(v.meetingHeldDeclaration),
     ...(recoveryTiming !== undefined ? { recoveryTiming } : {}),
     ...('linkedDelivery' in v ? { linkedDelivery: parseLinkedDelivery(v.linkedDelivery) } : {}),
     ...('deliverySourceSaleId' in v && v.deliverySourceSaleId !== undefined
@@ -1778,6 +1818,9 @@ export function parseJobCardListItem(value: unknown): JobCardListItem {
   const v = object(value);
   return {
     ...parsePersistedJobCardListItem(value),
+    ...(v.pastMeetingResultPending === undefined ? {} : {
+      pastMeetingResultPending: boolean(v.pastMeetingResultPending, 'pastMeetingResultPending'),
+    }),
     allowedCommands: uniqueValues(
       array(v.allowedCommands, 'allowedCommands').map((entry) =>
         oneOf(entry, 'allowedCommands', LIFECYCLE_COMMANDS)),
@@ -2270,32 +2313,42 @@ export type ResolveChangeRequestInput = {
   note?: string | null;
   /** Required by the server for LINKED_JOB_CREATED. */
   linkedJobCardId?: string | null;
+  /** Required by the server for MEETING_HELD. */
+  reportedMeetingAt?: string | null;
 };
 export type ResolveChangeRequestReceipt = {
   jobCardId: string;
   changeRequestId: string;
   resolution: ChangeRequestResolution;
   resolvedAt: string;
+  reportedMeetingAt?: string;
 };
 export const resolveChangeRequest = async (
   id: string,
   requestId: string,
   input: ResolveChangeRequestInput,
 ) => {
+  const keys = input.resolution === 'MEETING_HELD'
+    ? ['jobCardId', 'changeRequestId', 'resolution', 'resolvedAt', 'reportedMeetingAt'] as const
+    : ['jobCardId', 'changeRequestId', 'resolution', 'resolvedAt'] as const;
   const v = exactObject(
     await request(
       `${jobPath(id)}/change-requests/${segment(requestId)}/resolve`,
       json('POST', input),
     ),
     'changeRequest',
-    ['jobCardId', 'changeRequestId', 'resolution', 'resolvedAt'],
+    keys,
   );
-  const receipt = {
+  const resolution = oneOf(v.resolution, 'resolution', CHANGE_REQUEST_RESOLUTIONS);
+  const receipt: ResolveChangeRequestReceipt = {
     jobCardId: string(v.jobCardId, 'jobCardId'),
     changeRequestId: string(v.changeRequestId, 'changeRequestId'),
-    resolution: oneOf(v.resolution, 'resolution', CHANGE_REQUEST_RESOLUTIONS),
+    resolution,
     resolvedAt: canonicalInstant(v.resolvedAt, 'resolvedAt'),
-  } satisfies ResolveChangeRequestReceipt;
+    ...(resolution === 'MEETING_HELD'
+      ? { reportedMeetingAt: canonicalInstant(v.reportedMeetingAt, 'reportedMeetingAt') }
+      : {}),
+  };
   if (receipt.jobCardId !== id
     || receipt.changeRequestId !== requestId
     || receipt.resolution !== input.resolution) invalid('changeRequest');
@@ -2703,6 +2756,19 @@ export const acceptAssignmentProposal = async (
   if (receipt.jobCardId !== id) invalid('assignmentProposal');
   return receipt;
 };
+export type RecordPastMeetingInput = {
+  clientActionId: string;
+  expectedVersion: number;
+  meetingAt: string;
+};
+export const recordPastMeeting = (id: string, input: RecordPastMeetingInput) =>
+  // Like START (#347/P2): the receipt replaces local state before a
+  // same-screen SUBMIT, so it carries the reader-gated SUBMIT capability.
+  lifecycle(id, 'record-past-meeting', {
+    clientActionId: input.clientActionId,
+    expectedVersion: input.expectedVersion,
+    meetingAt: input.meetingAt,
+  }, { includeSubmitLocationCapability: true });
 export const startJobCard = (id: string, input: StartJobCardInput) =>
   // #347/P2: the START response replaces local state, so it must also carry
   // the reader-gated SUBMIT capability; otherwise a same-screen SUBMIT would

@@ -788,6 +788,14 @@ const R22_STATE_TO_STATUS = Object.freeze({
   'completed-delivery-attempt': 'COMPLETED',
 });
 
+const PAST_MEETING_FLAG_OFF = {
+  retrospectiveRecordedAt: null,
+  pastMeetingRecordAvailable: false,
+  pastMeetingResultPending: false,
+  meetingHeldDecisionAvailable: false,
+  meetingHeldDeclaration: null,
+};
+
 function buildRecoveryTimingFor(job, evaluatedAt = EVALUATION_AT) {
   const evalMs = Date.parse(evaluatedAt);
   const offer = job.assignmentOffer ?? null;
@@ -889,6 +897,7 @@ function buildR22JobCard(jobId, role, state) {
       recoveryRisk: INTERVENTION_ITEMS[0].recoveryRisk,
       hasOpenOverdueIncident: false,
       correctionDueAt: null,
+      ...PAST_MEETING_FLAG_OFF,
       ...(spec.type === 'SALE' ? { linkedDelivery: null, deliverySourceSaleId: null } : {}),
     };
     recoveryJob.recoveryTiming = buildRecoveryTimingFor(recoveryJob);
@@ -938,6 +947,7 @@ function buildR22JobCard(jobId, role, state) {
     assignmentOffer: null,
     hasOpenOverdueIncident: false,
     correctionDueAt: null,
+    ...PAST_MEETING_FLAG_OFF,
     ...(spec.type === 'SALE' ? { linkedDelivery: null, deliverySourceSaleId: null } : {}),
   };
 }
@@ -3542,6 +3552,7 @@ export function createApi({ role, state, row = '', capabilities = {}, caseHandle
             recoveryRisk: INTERVENTION_ITEMS[0].recoveryRisk,
             hasOpenOverdueIncident: false,
             correctionDueAt: null,
+            ...PAST_MEETING_FLAG_OFF,
           };
           recoveryJob.recoveryTiming = buildRecoveryTimingFor(recoveryJob);
           return { status: 200, json: recoveryJob };
