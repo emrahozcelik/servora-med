@@ -125,3 +125,14 @@ guard test's failure without the rule, and every README number against
 Re-verified after merging `main` `8e95307` (#649) into this branch: `npm run
 build`, full web Vitest `303/303` files and `4108/4108` tests,
 `npm run bundle:check` and `npm run smoke:responsive` passed.
+
+### WebKit delta after UI-010
+
+The [WebKit follow-up](webkit-follow-up/README.md) records the aligned baseline,
+the root-font findings, the targeted browser reruns and the UI-010 keyboard
+regression at product capture commit `2818533`. Its
+[separate delta release](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-option-a-webkit-delta-2818533)
+contains the scoped measurements, selected captures and per-file manifest.
+The [delta ZIP SHA-256](webkit-follow-up/p01-option-a-webkit-delta-2818533.zip.sha256)
+belongs to the new archive. The original 16,114-file archive and its checksum
+remain the historical evidence for `b2e0d37`.

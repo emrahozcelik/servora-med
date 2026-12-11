@@ -704,12 +704,19 @@ const allCases = [...D2_CASES, ...OPTA_DRAWER, ...OPTA_ANCHOR];`,
       "const browser = await (process.env.OPTA_ENGINE === 'webkit' ? require('playwright').webkit : chromium).launch();",
     );
 
+    // Leave the anchor's native focus scroll in place. The generic page
+    // screenshot otherwise resets scroll to zero before this probe can read it.
     replace(
-      '    const filePaths = [',
-      `    const extraFiles = [];
+      "      } else {\n        await page.evaluate(() => window.scrollTo(0, 0));\n      }",
+      "      } else if (!caseDef.anchorProbe) {\n        await page.evaluate(() => window.scrollTo(0, 0));\n      }",
+    );
+    replace(
+      "    await page.screenshot({ path: viewportPath, animations: 'disabled' });",
+      `    let anchor = null;
     if (caseDef.anchorProbe) {
-      await page.waitForTimeout(150);
-      const anchor = await page.evaluate(() => {
+      await page.waitForFunction(() => document.activeElement?.id === 'intervention-report-detail-heading');
+      anchor = await page.evaluate(async () => {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const el = document.activeElement;
         const r = el ? el.getBoundingClientRect() : null;
         const topBar = document.querySelector('.mobile-top-bar');
@@ -730,10 +737,18 @@ const allCases = [...D2_CASES, ...OPTA_DRAWER, ...OPTA_ANCHOR];`,
           underTopBar: Boolean(r && tb && r.top < tb.bottom),
           underBottomNav: Boolean(r && nb && r.bottom > nb.top),
           inViewport: Boolean(r && r.bottom > 0 && r.top < window.innerHeight),
-          note: 'active/rect above are after the harness screenshots; focusLog holds the position at focus time',
+          note: 'Measured after native anchor focus and before generic audit screenshots.',
           focusLog: window.__optaFocusLog || [],
         };
       });
+    }
+    await page.screenshot({ path: viewportPath, animations: 'disabled' });`,
+    );
+
+    replace(
+      '    const filePaths = [',
+      `    const extraFiles = [];
+    if (anchor) {
       const anchorRel = row + '/' + prefix + '-anchor.json';
       mkdirSync(resolve(outDir, row), { recursive: true });
       writeFileSync(resolve(outDir, anchorRel), JSON.stringify(anchor, null, 2) + '\\n');
