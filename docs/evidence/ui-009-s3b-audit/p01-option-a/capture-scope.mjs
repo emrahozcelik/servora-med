@@ -698,6 +698,7 @@ const allCases = [...D2_CASES, ...OPTA_DRAWER, ...OPTA_ANCHOR];`,
     await cdpSession.send('Page.setFontSizes', { fontSizes: { standard: caseDef.browserFontSize || 16, fixed: caseDef.browserFontSize || 16 } });`,
     );
 
+    replace("hmr: false, ws: { host: '127.0.0.1' }", "hmr: false, ws: false");
     replace(
       'const browser = await chromium.launch();',
       "const browser = await (process.env.OPTA_ENGINE === 'webkit' ? require('playwright').webkit : chromium).launch();",
@@ -883,6 +884,14 @@ const allCases = [...D2_CASES, ...OPTA_DRAWER, ...OPTA_ANCHOR];`,
 
         // (b) PROGRAMMATIC: scrollTo(0,0) then element.scrollIntoView({block:'nearest'}).
         try {
+          if (process.env.OPTA_PROGRAMMATIC_FOCUS === 'neutral') {
+            // Isolate this path from WebKit's later re-reveal of a text input
+            // left focused by the preceding keyboard path.
+            await page.evaluate(async () => {
+              if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+              await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            });
+          }
           const buttons = footer.locator('button:visible');
           const count = await buttons.count();
           const list = [];

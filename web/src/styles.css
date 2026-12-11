@@ -7169,8 +7169,9 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
    still apply on those surfaces. Desktop (>= 64rem) renders no
    .authenticated-shell--mobile, so it is unaffected. */
 html:has(.authenticated-shell--mobile) {
-  scroll-padding-top: calc(4.5rem + env(safe-area-inset-top, 0px));
-  scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+  /* Root em follows the computed font size in WebKit scroll-padding. */
+  scroll-padding-top: calc(4.5em + env(safe-area-inset-top, 0px));
+  scroll-padding-bottom: calc(6.5em + env(safe-area-inset-bottom, 0px));
 }
 
 /* P-01 F31: keep mobile weekly-report removal controls clear of the fixed
