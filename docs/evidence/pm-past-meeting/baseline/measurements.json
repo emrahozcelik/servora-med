@@ -1,6 +1,6 @@
 {
   "profile": "baseline",
-  "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+  "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
   "browser": "140.0.7339.186",
   "locale": "tr-TR",
   "timezone": "Europe/Istanbul",
@@ -43,7 +43,7 @@
     "POST /api/job-cards/:id/change-requests/:crId/resolve"
   ],
   "captureCount": 35,
-  "totalBytes": 2643894,
+  "totalBytes": 2642762,
   "errors": [],
   "focusChecks": [],
   "postCaptures": [],
@@ -170,10 +170,10 @@
   "measurements": [
     {
       "file": "a-flag-off-phone-320-decision.png",
-      "sha256": "057a3846a015cda7302c56fc74cb187c0899ef4ef21190650c25c2f0a7404088",
-      "bytes": 42099,
+      "sha256": "9328015d72201b3e10ac5964f2a5f8d764c8d92cc63870df7b383f74ce5278c4",
+      "bytes": 43076,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "A-flag-off",
       "role": "STAFF",
       "mode": "phone-320",
@@ -213,13 +213,13 @@
         "boxes": {
           "decisionPanel": {
             "x": 16,
-            "y": 358.31,
+            "y": 342.31,
             "width": 288,
             "height": 82.59
           },
           "startButton": {
             "x": 33,
-            "y": 382.31,
+            "y": 366.31,
             "width": 254,
             "height": 44
           }
@@ -228,10 +228,10 @@
     },
     {
       "file": "a-flag-off-phone-390-decision.png",
-      "sha256": "44de98a9fb65d116a7cfa5e38b5058c8ba0cf347812478ec5fc7b1c807f61802",
-      "bytes": 47932,
+      "sha256": "f6d6a6899a21998a02a6f8efc2295e480eefbf1c1fc0fbc4d6e9fc20e2e409fc",
+      "bytes": 47853,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "A-flag-off",
       "role": "STAFF",
       "mode": "phone-390",
@@ -271,13 +271,13 @@
         "boxes": {
           "decisionPanel": {
             "x": 16,
-            "y": 380.56,
+            "y": 364.56,
             "width": 358,
             "height": 82.59
           },
           "startButton": {
             "x": 33,
-            "y": 404.56,
+            "y": 388.56,
             "width": 324,
             "height": 44
           }
@@ -286,10 +286,10 @@
     },
     {
       "file": "a-flag-off-tablet-decision.png",
-      "sha256": "4f92df3b3b416020059e96812f61849437870c73258fd6338a429aac358b1ccb",
-      "bytes": 65107,
+      "sha256": "48e66ceac9ef898c0c5e993170b785255a05b4187824f66adc1c70058a7e85b2",
+      "bytes": 63774,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "A-flag-off",
       "role": "STAFF",
       "mode": "tablet",
@@ -329,13 +329,13 @@
         "boxes": {
           "decisionPanel": {
             "x": 16,
-            "y": 470.56,
+            "y": 454.56,
             "width": 736,
             "height": 82.59
           },
           "startButton": {
             "x": 615,
-            "y": 494.56,
+            "y": 478.56,
             "width": 120,
             "height": 44
           }
@@ -347,7 +347,7 @@
       "sha256": "bd462612269f88b3aae4331a3eb56f4855704c8312023718a5805eaf28369edf",
       "bytes": 121830,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "A-flag-off",
       "role": "STAFF",
       "mode": "desktop",
@@ -412,7 +412,7 @@
       "sha256": "9424b8371386f021ac202f83e4eaee390132e8bfa965342965f79479f5dc3bbb",
       "bytes": 88623,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "A-flag-off",
       "role": "STAFF",
       "mode": "text-200",
@@ -467,10 +467,10 @@
     },
     {
       "file": "a-flag-off-reflow-400-decision.png",
-      "sha256": "dace1b111d060b628772c93b7db53ccb8830ff6b5cbe6b29122201581fbd3f83",
-      "bytes": 11349,
+      "sha256": "4904ec342bb525c1294cda10330c67135aed1da5a66908f926e63dfbbc1d75d1",
+      "bytes": 11336,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "A-flag-off",
       "role": "STAFF",
       "mode": "reflow-400",
@@ -510,13 +510,13 @@
         "boxes": {
           "decisionPanel": {
             "x": 16,
-            "y": 71.31,
+            "y": 55.31,
             "width": 288,
             "height": 82.59
           },
           "startButton": {
             "x": 33,
-            "y": 95.31,
+            "y": 79.31,
             "width": 254,
             "height": 44
           }
@@ -525,10 +525,10 @@
     },
     {
       "file": "a-flag-off-reduced-motion-decision.png",
-      "sha256": "44de98a9fb65d116a7cfa5e38b5058c8ba0cf347812478ec5fc7b1c807f61802",
-      "bytes": 47932,
+      "sha256": "f6d6a6899a21998a02a6f8efc2295e480eefbf1c1fc0fbc4d6e9fc20e2e409fc",
+      "bytes": 47853,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "A-flag-off",
       "role": "STAFF",
       "mode": "reduced-motion",
@@ -568,13 +568,13 @@
         "boxes": {
           "decisionPanel": {
             "x": 16,
-            "y": 380.56,
+            "y": 364.56,
             "width": 358,
             "height": 82.59
           },
           "startButton": {
             "x": 33,
-            "y": 404.56,
+            "y": 388.56,
             "width": 324,
             "height": 44
           }
@@ -583,10 +583,10 @@
     },
     {
       "file": "b-flag-off-phone-320-options.png",
-      "sha256": "1d2164eec0005d54cf7ed2c7ccba2b2642dcfc462944eb24ac486a8ee04efa99",
-      "bytes": 51276,
+      "sha256": "f5a11c463edbd8189094e195e1e649190ad42e8aef90b7748c59c237c3c3cddf",
+      "bytes": 53837,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "B-flag-off",
       "role": "MANAGER",
       "mode": "phone-320",
@@ -647,10 +647,10 @@
     },
     {
       "file": "b-flag-off-phone-390-options.png",
-      "sha256": "ee1349f6c3bb0528152d93a4e1717c74a26f6d14cddfaf2435b157cde0b79419",
-      "bytes": 63695,
+      "sha256": "88738d9af981561dcff8598c9e0983ece68b16d0fa3c1493bb271fe17aae8549",
+      "bytes": 63729,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "B-flag-off",
       "role": "MANAGER",
       "mode": "phone-390",
@@ -714,7 +714,7 @@
       "sha256": "817dd0e8dc5a2acae598a0f47e4f244138bc8b3875d8e98be65d4b1b37e1b809",
       "bytes": 160881,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "B-flag-off",
       "role": "MANAGER",
       "mode": "tablet",
@@ -778,7 +778,7 @@
       "sha256": "e6c9cbf74b7c5c0aceee9c4111224d462c139373562c92cb1d29629e4953b3a8",
       "bytes": 223192,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "B-flag-off",
       "role": "MANAGER",
       "mode": "desktop",
@@ -842,7 +842,7 @@
       "sha256": "bc53a7594a7f0e28059564310142bdb7f233f9495d4d3e793c5b40640aad8551",
       "bytes": 159669,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "B-flag-off",
       "role": "MANAGER",
       "mode": "text-200",
@@ -906,7 +906,7 @@
       "sha256": "0e2cc75ec940ec00bd735eaec7502ef5d9639b323a5925d909ad6e3e24a53158",
       "bytes": 13506,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "B-flag-off",
       "role": "MANAGER",
       "mode": "reflow-400",
@@ -967,10 +967,10 @@
     },
     {
       "file": "b-flag-off-reduced-motion-options.png",
-      "sha256": "ee1349f6c3bb0528152d93a4e1717c74a26f6d14cddfaf2435b157cde0b79419",
-      "bytes": 63695,
+      "sha256": "88738d9af981561dcff8598c9e0983ece68b16d0fa3c1493bb271fe17aae8549",
+      "bytes": 63729,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "B-flag-off",
       "role": "MANAGER",
       "mode": "reduced-motion",
@@ -1031,10 +1031,10 @@
     },
     {
       "file": "c-flag-off-list-phone-320.png",
-      "sha256": "821d91375be0715bb7521c82788d6a84dec9cbc7e8a5962c1df6475615ebaedb",
-      "bytes": 57512,
+      "sha256": "e92fd824b6f29e37d011a84e2c05f9b43281a3ea572f7ef1fe301f36176f8b40",
+      "bytes": 58366,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "C-flag-off",
       "role": "STAFF",
       "mode": "phone-320",
@@ -1087,13 +1087,13 @@
         "boxes": {
           "firstRow": {
             "x": 16,
-            "y": 203.36,
+            "y": 187.36,
             "width": 288,
             "height": 394.09
           },
           "signals": {
             "x": 18.39,
-            "y": 337.59,
+            "y": 321.59,
             "width": 283.22,
             "height": 28
           }
@@ -1102,10 +1102,10 @@
     },
     {
       "file": "c-flag-off-board-phone-320.png",
-      "sha256": "0af5f5aef012be2eff628237cfb40ae12f5201ad20069210f53430c20440b79c",
-      "bytes": 47315,
+      "sha256": "785ddb96221e95414fe01c6415b471dfc0c1eb6f3f2afa2273331b5f45231237",
+      "bytes": 48005,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "C-flag-off",
       "role": "STAFF",
       "mode": "phone-320",
@@ -1145,7 +1145,7 @@
         "boxes": {
           "boardCard": {
             "x": 16,
-            "y": 222.11,
+            "y": 206.11,
             "width": 288,
             "height": 355.58
           }
@@ -1154,10 +1154,10 @@
     },
     {
       "file": "c-flag-off-detail-phone-320.png",
-      "sha256": "6d8c8eb447854a82a96f8a10656a24e5c9d3c87ddf63630a3abe3dbda56884f5",
-      "bytes": 59047,
+      "sha256": "f09c5c4cffc58a24a53dce57b521bd5524ee7801d92f4ad10930c251b386c5b8",
+      "bytes": 57853,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "C-flag-off",
       "role": "STAFF",
       "mode": "phone-320",
@@ -1193,7 +1193,7 @@
         "boxes": {
           "meta": {
             "x": 16,
-            "y": 386.05,
+            "y": 370.05,
             "width": 288,
             "height": 28
           }
@@ -1202,10 +1202,10 @@
     },
     {
       "file": "c-flag-off-list-phone-390.png",
-      "sha256": "6e0873ca336d1082da0e5bca7bcbba505513c5b88d96d488e63374f266c0ef44",
-      "bytes": 61125,
+      "sha256": "5ebf947b0e92684b3926f6c16ae091e8569181d921d5a10f3973e1ff7051c0c3",
+      "bytes": 62932,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "C-flag-off",
       "role": "STAFF",
       "mode": "phone-390",
@@ -1258,13 +1258,13 @@
         "boxes": {
           "firstRow": {
             "x": 16,
-            "y": 236.36,
+            "y": 220.36,
             "width": 358,
             "height": 371.7
           },
           "signals": {
             "x": 18.39,
-            "y": 370.59,
+            "y": 354.59,
             "width": 353.22,
             "height": 28
           }
@@ -1273,10 +1273,10 @@
     },
     {
       "file": "c-flag-off-board-phone-390.png",
-      "sha256": "a4befc4ab7568933128e978deb3af6ea9d2ee740d41bacf64b53626846655a34",
-      "bytes": 53149,
+      "sha256": "97a76afa6470d8ef0ff5f83adc8bf13564d83c41957c894f42b50aa5f51c0798",
+      "bytes": 50856,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "C-flag-off",
       "role": "STAFF",
       "mode": "phone-390",
@@ -1316,7 +1316,7 @@
         "boxes": {
           "boardCard": {
             "x": 16,
-            "y": 244.11,
+            "y": 228.11,
             "width": 358,
             "height": 355.58
           }
@@ -1325,10 +1325,10 @@
     },
     {
       "file": "c-flag-off-detail-phone-390.png",
-      "sha256": "7a252ea68b91eadcd52f31774465598ebde3e439fe4cb834ffb83f6567b86eb7",
-      "bytes": 65073,
+      "sha256": "e326984e15b44ea55b8d4a4dc5731b34da299e3319fa911b5893cc2f6240012d",
+      "bytes": 64459,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "C-flag-off",
       "role": "STAFF",
       "mode": "phone-390",
@@ -1364,7 +1364,7 @@
         "boxes": {
           "meta": {
             "x": 16,
-            "y": 408.05,
+            "y": 392.05,
             "width": 358,
             "height": 28
           }
@@ -1373,10 +1373,10 @@
     },
     {
       "file": "c-flag-off-list-tablet.png",
-      "sha256": "c39865185d86a26998fdd03259734629ab4aed0a37bc78b6474b280aa33cd75d",
-      "bytes": 81204,
+      "sha256": "924a9149814e612e214d686e14e474e3c54a13b47ce9c790a5228a0ceb5ffaec",
+      "bytes": 83306,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "C-flag-off",
       "role": "STAFF",
       "mode": "tablet",
@@ -1429,13 +1429,13 @@
         "boxes": {
           "firstRow": {
             "x": 16,
-            "y": 341.36,
+            "y": 325.36,
             "width": 736,
             "height": 342.11
           },
           "signals": {
             "x": 18.39,
-            "y": 446,
+            "y": 430,
             "width": 731.22,
             "height": 28
           }
@@ -1444,10 +1444,10 @@
     },
     {
       "file": "c-flag-off-board-tablet.png",
-      "sha256": "6134a4c9b3e524fe1b3e0acbe62d873caea71205286cdee4f8d3385a9218473b",
-      "bytes": 65607,
+      "sha256": "bb657d4c1f722a4a3c9da8b258ab79e8c376e38ef59af0236442db613ac1c1ce",
+      "bytes": 65127,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "C-flag-off",
       "role": "STAFF",
       "mode": "tablet",
@@ -1487,7 +1487,7 @@
         "boxes": {
           "boardCard": {
             "x": 16,
-            "y": 334.11,
+            "y": 318.11,
             "width": 736,
             "height": 355.58
           }
@@ -1499,7 +1499,7 @@
       "sha256": "0c7bbf69bed384623d2ba197059529ef212f78c10a2c52e392dc8320c9d53c92",
       "bytes": 84155,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "C-flag-off",
       "role": "STAFF",
       "mode": "tablet",
@@ -1547,7 +1547,7 @@
       "sha256": "d070401b4195f1f38d7519d1932882456160dcebd00327ee34eb2fc99d54505a",
       "bytes": 127431,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "C-flag-off",
       "role": "STAFF",
       "mode": "desktop",
@@ -1618,7 +1618,7 @@
       "sha256": "b8922fa66d59a1e6719b8255b3913df675d3fe9e57869b48498f1ba1deaa88d7",
       "bytes": 99840,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "C-flag-off",
       "role": "STAFF",
       "mode": "desktop",
@@ -1670,7 +1670,7 @@
       "sha256": "88241a918f90508d31de91b29635603eb9709cc5ac75d2d6a03c1ac38cbd2591",
       "bytes": 140924,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "C-flag-off",
       "role": "STAFF",
       "mode": "desktop",
@@ -1718,7 +1718,7 @@
       "sha256": "0b88a8574082232045ffa316192b529f91e1e301b70ea620568c3821a9ea77bd",
       "bytes": 118357,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "C-flag-off",
       "role": "STAFF",
       "mode": "text-200",
@@ -1776,7 +1776,7 @@
       "sha256": "07d890b86815eceee0d4e6ea2211543be95e4593803cad5ce23a2290a891f37d",
       "bytes": 90108,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "C-flag-off",
       "role": "STAFF",
       "mode": "text-200",
@@ -1828,7 +1828,7 @@
       "sha256": "9ebbccefa3f0ed79836166fff9f9ab0b4e4ea8a2accd4e1f2889de51a136df9d",
       "bytes": 108325,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "C-flag-off",
       "role": "STAFF",
       "mode": "text-200",
@@ -1873,10 +1873,10 @@
     },
     {
       "file": "c-flag-off-list-reflow-400.png",
-      "sha256": "c2efd52df5b5a8a89eec3e054625a2792afa4988a2ff86ce117e9f184b12439f",
-      "bytes": 16773,
+      "sha256": "8a76a25b3ce90437323655be0b5667a3072916843514135046579940066414f8",
+      "bytes": 14310,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "C-flag-off",
       "role": "STAFF",
       "mode": "reflow-400",
@@ -1929,13 +1929,13 @@
         "boxes": {
           "firstRow": {
             "x": 16,
-            "y": -84.64,
+            "y": -100.64,
             "width": 288,
             "height": 394.09
           },
           "signals": {
             "x": 18.39,
-            "y": 49.59,
+            "y": 33.59,
             "width": 283.22,
             "height": 28
           }
@@ -1944,10 +1944,10 @@
     },
     {
       "file": "c-flag-off-board-reflow-400.png",
-      "sha256": "8095b94078b38d516c597788e3ade5e8fc3854a681174023ccc5f5b43a5cc00b",
-      "bytes": 13501,
+      "sha256": "c3dee3e9a564059b71a9aa853f4f725ea58aaefd67a91f0ecbffff8a2bec6ab1",
+      "bytes": 11743,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "C-flag-off",
       "role": "STAFF",
       "mode": "reflow-400",
@@ -1987,7 +1987,7 @@
         "boxes": {
           "boardCard": {
             "x": 16,
-            "y": -64.89,
+            "y": -80.89,
             "width": 288,
             "height": 355.58
           }
@@ -1996,10 +1996,10 @@
     },
     {
       "file": "c-flag-off-detail-reflow-400.png",
-      "sha256": "35a9dfb2b9068de69758e522154a6c1d9705c5c618a72498984cd2002c4bc97e",
-      "bytes": 14315,
+      "sha256": "6b8480505cc225c956f1c6fb78dbf6b2548cfffe2269e5bff08ee780400412cb",
+      "bytes": 15530,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "C-flag-off",
       "role": "STAFF",
       "mode": "reflow-400",
@@ -2035,7 +2035,7 @@
         "boxes": {
           "meta": {
             "x": 16,
-            "y": 98.05,
+            "y": 82.05,
             "width": 288,
             "height": 28
           }
@@ -2044,10 +2044,10 @@
     },
     {
       "file": "c-flag-off-list-reduced-motion.png",
-      "sha256": "6e0873ca336d1082da0e5bca7bcbba505513c5b88d96d488e63374f266c0ef44",
-      "bytes": 61125,
+      "sha256": "5ebf947b0e92684b3926f6c16ae091e8569181d921d5a10f3973e1ff7051c0c3",
+      "bytes": 62932,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "C-flag-off",
       "role": "STAFF",
       "mode": "reduced-motion",
@@ -2100,13 +2100,13 @@
         "boxes": {
           "firstRow": {
             "x": 16,
-            "y": 236.36,
+            "y": 220.36,
             "width": 358,
             "height": 371.7
           },
           "signals": {
             "x": 18.39,
-            "y": 370.59,
+            "y": 354.59,
             "width": 353.22,
             "height": 28
           }
@@ -2115,10 +2115,10 @@
     },
     {
       "file": "c-flag-off-board-reduced-motion.png",
-      "sha256": "a4befc4ab7568933128e978deb3af6ea9d2ee740d41bacf64b53626846655a34",
-      "bytes": 53149,
+      "sha256": "97a76afa6470d8ef0ff5f83adc8bf13564d83c41957c894f42b50aa5f51c0798",
+      "bytes": 50856,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "C-flag-off",
       "role": "STAFF",
       "mode": "reduced-motion",
@@ -2158,7 +2158,7 @@
         "boxes": {
           "boardCard": {
             "x": 16,
-            "y": 244.11,
+            "y": 228.11,
             "width": 358,
             "height": 355.58
           }
@@ -2167,10 +2167,10 @@
     },
     {
       "file": "c-flag-off-detail-reduced-motion.png",
-      "sha256": "7a252ea68b91eadcd52f31774465598ebde3e439fe4cb834ffb83f6567b86eb7",
-      "bytes": 65073,
+      "sha256": "e326984e15b44ea55b8d4a4dc5731b34da299e3319fa911b5893cc2f6240012d",
+      "bytes": 64459,
       "profile": "baseline",
-      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "source": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
       "scenario": "C-flag-off",
       "role": "STAFF",
       "mode": "reduced-motion",
@@ -2206,7 +2206,7 @@
         "boxes": {
           "meta": {
             "x": 16,
-            "y": 408.05,
+            "y": 392.05,
             "width": 358,
             "height": 28
           }
