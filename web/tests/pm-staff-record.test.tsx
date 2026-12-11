@@ -949,6 +949,7 @@ describe('PM staff action: Geçmiş görüşmeyi kaydet', () => {
       expect(host.textContent).not.toContain('Tekrar dene');
       expect(host.textContent).not.toContain('Özgün isteği tekrar dene');
       expect(host.querySelectorAll('button')).toHaveLength(0);
+      expect(document.activeElement).toBe(host.querySelector('main.job-detail'));
     });
 
     it('2. closes drawer and enters terminal access-lost state on POST 404 -> GET 404', async () => {
@@ -1005,6 +1006,7 @@ describe('PM staff action: Geçmiş görüşmeyi kaydet', () => {
       expect(host.textContent).not.toContain('Tekrar dene');
       expect(host.textContent).not.toContain('Özgün isteği tekrar dene');
       expect(host.querySelectorAll('button')).toHaveLength(0);
+      expect(document.activeElement).toBe(host.querySelector('main.job-detail'));
     });
 
     it('3. keeps readable job detail, removes trigger, disables drawer submit, and shows permission error on POST 403 -> GET 200 with pastMeetingRecordAvailable false', async () => {
@@ -1192,6 +1194,9 @@ describe('PM staff action: Geçmiş görüşmeyi kaydet', () => {
       expect(host.textContent).toContain('İş yüklenemedi');
       expect(host.textContent).toContain('Bu işe erişim yetkiniz kaldırıldı.');
 
+      const getsAtTerminal = detailGets;
+      expect(document.activeElement).toBe(host.querySelector('main.job-detail'));
+
       // Resolve the delayed earlier GET with a 200 job -> terminal state must stay
       await act(async () => {
         delayedEarlierGet.resolve(Response.json(makeAcceptedJob({ version: 5 })));
@@ -1205,6 +1210,8 @@ describe('PM staff action: Geçmiş görüşmeyi kaydet', () => {
       expect(host.textContent).toContain('İş yüklenemedi');
       expect(host.textContent).toContain('Bu işe erişim yetkiniz kaldırıldı.');
       expect(host.textContent).not.toContain('Tekrar dene');
+      // The invalidation queued before the loss does not start another read.
+      expect(detailGets).toBe(getsAtTerminal);
     });
 
     it('6. clears attempt and enters terminal state when manual replay after ambiguous failure gets POST 403 -> GET 403', async () => {
@@ -1272,6 +1279,7 @@ describe('PM staff action: Geçmiş görüşmeyi kaydet', () => {
       expect(host.textContent).toContain('Bu işe erişim yetkiniz kaldırıldı.');
       expect(host.textContent).not.toContain('Tekrar dene');
       expect(host.textContent).not.toContain('Özgün isteği tekrar dene');
+      expect(document.activeElement).toBe(host.querySelector('main.job-detail'));
     });
   });
 });

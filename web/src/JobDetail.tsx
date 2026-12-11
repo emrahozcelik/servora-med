@@ -1901,6 +1901,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const committedReceiptPendingRef = useRef(false);
   /** A terminal 403/404 ended the screen; no continuation may re-settle it. */
   const accessLostRef = useRef(false);
+  /** The terminal error screen takes focus when its trigger unmounted. */
+  const terminalStateRef = useRef<HTMLElement>(null);
   const [pastMeetingDrawerOpen, setPastMeetingDrawerOpen] = useState(false);
   const [pastMeetingError, setPastMeetingError] = useState('');
   const [pastMeetingFieldError, setPastMeetingFieldError] = useState('');
@@ -1960,6 +1962,14 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   useLayoutEffect(() => {
     recordEditing.current = editing || pastMeetingDrawerOpen;
   }, [editing, pastMeetingDrawerOpen]);
+  // A terminal error replaces the record and the control that held focus;
+  // keep keyboard and screen-reader users on the explanation, not on <body>.
+  useLayoutEffect(() => {
+    if (state.kind !== 'error' || state.retryable) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) return;
+    terminalStateRef.current?.focus();
+  }, [state]);
   const [scheduleEditorOpen, setScheduleEditorOpen] = useState(false);
   const recordEditorOpen = editing || scheduleEditorOpen || pastMeetingDrawerOpen;
   /**
@@ -2368,6 +2378,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     // Terminal: an older read still in flight must not reopen the record.
     mutationEpoch.current += 1;
     accessRecheckPending.current = false;
+    // Invalidations queued before the loss are settled by it: they must not
+    // start another read. A later realtime signal still drains normally.
+    reconciledRealtimeGeneration.current = realtimeInvalidationGeneration.current;
+    realtimeDrainRequested.current = false;
+    realtimeReloadRequested.current = false;
     latestCanonicalDetail.current = null;
     setState({
       kind: 'error',
@@ -2678,7 +2693,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         realtimeDrainRequested.current = true;
         // Completion order does not prove which read is newer, so a deferred
         // 403/404 is always rechecked once; an extra read is the safe cost.
-        if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+        // A screen already in terminal access loss needs no recheck.
+        if (!accessLostRef.current
+          && error instanceof ApiError && (error.status === 403 || error.status === 404)) {
           accessRecheckPending.current = true;
           // If the newer operation already ended, nobody else will recheck:
           // do it after this chain settles.
@@ -4641,7 +4658,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     return <main className="job-detail"><PageHeader fallbackTitle="İş detayı" /><LoadingSkeleton title="İş detayları yükleniyor" headingLevel={2} rows={6} /></main>;
   }
   if (state.kind === 'error') {
-    return <main className="job-detail"><PageHeader fallbackTitle="İş detayı" /><ResultState status="error" title="İş yüklenemedi" description={state.message}
+    return <main className="job-detail" ref={terminalStateRef} tabIndex={-1}><PageHeader fallbackTitle="İş detayı" /><ResultState status="error" title="İş yüklenemedi" description={state.message}
       action={state.retryable ? <button className="secondary-button" type="button" onClick={() => setReloadKey((value) => value + 1)}>Tekrar dene</button> : undefined}
     /></main>;
   }
