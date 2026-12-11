@@ -121,7 +121,17 @@ Ayrıntı: [PM kabul kanıtı](../../evidence/pm-integrated-acceptance/README.md
    - yedekle diff alınır;
    - servis bir kez yeniden başlatılır;
    - süreç ortamında anahtar ve public health 200 doğrulanır.
-4. **Geri alma:** satır kaldırılır ve servis bir kez yeniden başlatılır.
+4. **R4 host profili etkisi:**
+   - Deneme bağlı R4 kurtarma ve forward-host yolları env dosyasının taban
+     hash'ini (`envBaselineSha256`) doğrular (`deployment-controller.mjs`
+     `alignAttemptEnvironment`/`verifyHostProfile`, `forward-host.mjs`).
+   - Bayrak satırı eklenince bu yollar `RECOVERY_ENV_BASELINE_MISMATCH` /
+     `FORWARD_HOST_ENV_DRIFT` ile durur.
+   - Normal OPS-DEPLOY-002 deploy yolu bu kontrolü yapmaz.
+   - R4 yolunun hazır kalması için aktivasyondan sonra ayrıca onaylı bir
+     profil yeniden mühürleme gerekir (`ops/recovery-tools/profile-reseal`).
+     Bu ayrı bir operasyon onayıdır.
+5. **Geri alma:** satır kaldırılır ve servis bir kez yeniden başlatılır.
    Kaydedilmiş PM verisi kalır. Okuma yüzeyleri bayrak kapalıyken PM
    eylemlerini göstermez.
 
