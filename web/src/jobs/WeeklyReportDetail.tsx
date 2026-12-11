@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 
 import { ApiError, type CurrentUser } from '../services/api';
 import {
@@ -71,6 +71,12 @@ import {
 } from './weekly-report-api';
 import { saveBlobAs } from '../services/file-download';
 import { WeeklyReportRemovalAction } from './WeeklyReportRemovalAction';
+import {
+  evaluateWeeklyActionsStickyLayout,
+  parseCssPx,
+  type StickyHeightSnapshot,
+  type WeeklyActionsStickyLayout,
+} from './weekly-editor-sticky';
 
 type LoadState =
   | { kind: 'loading' }
@@ -284,6 +290,10 @@ export function WeeklyReportDetail({ jobCardId, user }: { jobCardId: string; use
   const [actionNotice, setActionNotice] = useState('');
   const [pdfPending, setPdfPending] = useState(false);
   const [pdfError, setPdfError] = useState('');
+  const editorActionsRef = useRef<HTMLDivElement>(null);
+  const stickyLayoutRef = useRef<WeeklyActionsStickyLayout>('sticky');
+  const stickySnapshotRef = useRef<StickyHeightSnapshot | null>(null);
+  const [stickyLayout, setStickyLayout] = useState<WeeklyActionsStickyLayout>('sticky');
   const [ambiguous, setAmbiguous] = useState(false);
   const [pending, setPending] = useState(false);
   const [pendingCommand, setPendingCommand] = useState<LifecycleCommand | null>(null);
@@ -405,6 +415,102 @@ export function WeeklyReportDetail({ jobCardId, user }: { jobCardId: string; use
       lifecycleSession.current.active = false;
     };
   }, [jobCardId]);
+
+  const editorVisible = Boolean(
+    load.kind !== 'error'
+    && job
+    && report
+    && form
+    && user.role === 'STAFF'
+    && report.staffUserId === user.id
+    && (job.status === 'ACCEPTED' || job.status === 'IN_PROGRESS')
+    && !(history.length > 0 && report.removal !== null),
+  );
+  const editorDirtyForLayout = form ? isFormDirty(form) : false;
+  const editorConflictForLayout = Boolean(form && report && form.baseline.version !== report.version);
+  const stickyContentKey = [
+    jobCardId,
+    job?.status ?? '',
+    saving ? '1' : '0',
+    pending ? '1' : '0',
+    editorDirtyForLayout ? '1' : '0',
+    editorConflictForLayout ? '1' : '0',
+  ].join('|');
+
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const clearActionsHeight = () => {
+      root.style.removeProperty('--weekly-editor-actions-height');
+    };
+    if (!editorVisible) {
+      clearActionsHeight();
+      stickySnapshotRef.current = null;
+      return;
+    }
+    const bar = editorActionsRef.current;
+    if (!bar) {
+      clearActionsHeight();
+      return;
+    }
+
+    let lastPublishedHeight = '';
+    const sync = () => {
+      const rootFontPx = Number.parseFloat(getComputedStyle(root).fontSize) || 16;
+      const inMobileShell = Boolean(bar.closest('.authenticated-shell--mobile'));
+      const topChromeHeight = inMobileShell
+        ? (parseCssPx(root.style.getPropertyValue('--shell-mobile-top-height'))
+          || Math.ceil(document.querySelector<HTMLElement>('.mobile-top-bar')?.getBoundingClientRect().height ?? 0))
+        : 0;
+      const bottomChromeHeight = inMobileShell
+        ? (parseCssPx(root.style.getPropertyValue('--shell-mobile-bottom-height'))
+          || Math.ceil(document.querySelector<HTMLElement>('.mobile-bottom-nav')?.getBoundingClientRect().height ?? 0))
+        : 0;
+      const measuredBarHeight = Math.ceil(bar.getBoundingClientRect().height);
+      const decision = evaluateWeeklyActionsStickyLayout({
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        topChromeHeight,
+        bottomChromeHeight,
+        measuredBarHeight,
+        rootFontPx,
+        previousMode: stickyLayoutRef.current,
+        contentKey: `${stickyContentKey}|${bar.textContent?.length ?? 0}`,
+        lastStickySnapshot: stickySnapshotRef.current,
+      });
+      stickySnapshotRef.current = decision.nextStickySnapshot;
+      if (decision.mode !== stickyLayoutRef.current) {
+        stickyLayoutRef.current = decision.mode;
+        setStickyLayout(decision.mode);
+      }
+      const nextHeight = decision.mode === 'sticky' && decision.effectiveStickyHeight > 0
+        ? `${decision.effectiveStickyHeight}px`
+        : '';
+      if (nextHeight !== lastPublishedHeight) {
+        lastPublishedHeight = nextHeight;
+        if (nextHeight) root.style.setProperty('--weekly-editor-actions-height', nextHeight);
+        else root.style.removeProperty('--weekly-editor-actions-height');
+      }
+    };
+
+    sync();
+    const resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(sync) : null;
+    resizeObserver?.observe(bar, { box: 'border-box' });
+    const attrObserver = typeof MutationObserver === 'function'
+      ? new MutationObserver(sync)
+      : null;
+    attrObserver?.observe(root, { attributes: true, attributeFilter: ['style'] });
+    window.addEventListener('resize', sync);
+    window.addEventListener('orientationchange', sync);
+    window.visualViewport?.addEventListener('resize', sync);
+    return () => {
+      resizeObserver?.disconnect();
+      attrObserver?.disconnect();
+      window.removeEventListener('resize', sync);
+      window.removeEventListener('orientationchange', sync);
+      window.visualViewport?.removeEventListener('resize', sync);
+      clearActionsHeight();
+    };
+  }, [editorVisible, stickyContentKey]);
 
   if (load.kind === 'error') {
     return <main className="workspace"><PageHeader fallbackTitle="Haftalık rapor" /><ResultState status="error" title="Rapor yüklenemedi"
@@ -1084,8 +1190,10 @@ export function WeeklyReportDetail({ jobCardId, user }: { jobCardId: string; use
               {saveError && <div className="form-error" role="alert">{saveError}</div>}
               {saveNotice && <div className="detail-feedback weekly-save-status" role="status" data-weekly-save-notice="true">{saveNotice}</div>}
               <div
+                ref={editorActionsRef}
                 className="form-actions weekly-editor-actions"
                 data-weekly-editor-actions="true"
+                data-sticky-layout={stickyLayout}
                 data-dirty={formDirty ? 'true' : 'false'}
               >
                 {presentation.primaryTransition && submitBlockedReason && (

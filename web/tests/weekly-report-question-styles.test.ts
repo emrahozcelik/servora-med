@@ -59,13 +59,21 @@ describe('weekly report manager-question editor and WR-WEEK styles contract', ()
     expect(radio).not.toContain('!important');
   });
 
-  it('keeps mobile/tablet sticky editor actions and readiness summary scoped below 64rem with DESIGN tokens and tight-height fallback', () => {
+  it('keeps mobile/tablet sticky editor actions and readiness summary scoped below 64rem with DESIGN tokens, AppShell geometry and tight-height fallback', () => {
     expect(css).toMatch(/@media\s*\(min-width:\s*64rem\)\s*\{[\s\S]*?\.weekly-mobile-readiness[\s\S]*?display:\s*none/s);
     const mobileBlock = css.slice(css.indexOf('@media (max-width: 63.9375rem)'));
     expect(mobileBlock).toContain('.weekly-editor-actions.form-actions');
     expect(mobileBlock).toContain('position: sticky');
     expect(mobileBlock).toContain('scroll-margin-bottom');
     expect(mobileBlock).toContain('scroll-padding-bottom');
+    expect(mobileBlock).toContain('--shell-mobile-top-height');
+    expect(mobileBlock).toContain('--shell-mobile-bottom-height');
+    expect(mobileBlock).toContain('--weekly-editor-actions-height');
+    expect(mobileBlock).toContain('[data-sticky-layout="static"]');
+    // No bare hardcoded 13.5rem or 3.75rem+safe-area sticky offset outside var() fallback.
+    expect(mobileBlock).not.toContain('13.5rem');
+    expect(mobileBlock).toContain('bottom: var(--shell-mobile-bottom-height, calc(3.75rem + env(safe-area-inset-bottom, 0px)))');
+    expect(mobileBlock).toContain('z-index: 9;');
     expect(mobileBlock).toContain('var(--paper)');
     expect(mobileBlock).toContain('var(--rule)');
     expect(mobileBlock).toContain('var(--shadow-raised)');
@@ -78,6 +86,8 @@ describe('weekly report manager-question editor and WR-WEEK styles contract', ()
     expect(ruleFor('.weekly-mobile-readiness-item')).toContain('display: grid');
     expect(ruleFor('.weekly-bulk-result-list')).toContain('list-style: none');
     expect(css).toMatch(/@media\s*\(max-width:\s*479px\)[\s\S]*?\[data-weekly-report-detail="true"\]\s*\.servora-ant-descriptions/s);
+    // Option A global shell clearance for other mobile routes remains intact.
+    expect(css).toMatch(/html:has\(\.authenticated-shell--mobile\)\s*\{[^}]*scroll-padding-top:\s*calc\(4\.5em \+ env\(safe-area-inset-top, 0px\)\)[^}]*scroll-padding-bottom:\s*calc\(6\.5em \+ env\(safe-area-inset-bottom, 0px\)\)/s);
   });
 
   it('does not introduce a global .field-row rule', () => {

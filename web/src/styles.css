@@ -7319,27 +7319,46 @@ html:has(.authenticated-shell--mobile .people-form) {
 @media (max-width: 63.9375rem) {
   /* WR-WEEK mobile/tablet Staff save/submit bar: stays reachable while filling
      the form without scrolling past the single-column rail (< 64rem); clears
-     .mobile-bottom-nav inside AppShell without duplicate safe-area padding. */
-  html:has(.weekly-editor-actions) {
-    scroll-padding-bottom: 9.5rem;
+     .mobile-bottom-nav via AppShell's measured --shell-mobile-bottom-height
+     (which already includes safe-area) and hands off to static when the usable
+     editing band is tight (F32 / Design C). */
+  html:has(.weekly-editor-actions:not([data-sticky-layout="static"])) {
+    scroll-padding-bottom: min(
+      calc(var(--weekly-editor-actions-height, 5em) + 0.5rem + env(safe-area-inset-bottom, 0px)),
+      calc(100dvh - 9em)
+    );
   }
-  html:has(.authenticated-shell--mobile .weekly-editor-actions) {
-    scroll-padding-bottom: calc(13.5rem + env(safe-area-inset-bottom, 0px));
+  html:has(.authenticated-shell--mobile .weekly-editor-actions:not([data-sticky-layout="static"])) {
+    scroll-padding-top: calc(var(--shell-mobile-top-height, calc(4.5em + env(safe-area-inset-top, 0px))) + 8px);
+    scroll-padding-bottom: min(
+      calc(var(--shell-mobile-bottom-height, calc(3.75em + env(safe-area-inset-bottom, 0px))) + var(--weekly-editor-actions-height, 5em) + 8px),
+      max(
+        calc(var(--shell-mobile-bottom-height, calc(3.75em + env(safe-area-inset-bottom, 0px))) + 8px),
+        calc(100dvh - var(--shell-mobile-top-height, calc(4.5em + env(safe-area-inset-top, 0px))) - 9em)
+      )
+    );
   }
+  html:has(.authenticated-shell--mobile .weekly-editor-actions[data-sticky-layout="static"]) {
+    scroll-padding-top: calc(var(--shell-mobile-top-height, calc(4.5em + env(safe-area-inset-top, 0px))) + 8px);
+    scroll-padding-bottom: calc(var(--shell-mobile-bottom-height, calc(3.75em + env(safe-area-inset-bottom, 0px))) + 8px);
+  }
+  /* Document scroll-padding owns real chrome + sticky clearance; zero
+     scroll-margin-bottom prevents additive double offsets and guarantees the
+     bar never adds its own sticky height to its own action buttons. */
   .weekly-report-editor textarea,
   .weekly-report-editor input,
   .weekly-report-editor button {
-    scroll-margin-bottom: 9.5rem;
+    scroll-margin-bottom: 0;
   }
   .authenticated-shell--mobile .weekly-report-editor textarea,
   .authenticated-shell--mobile .weekly-report-editor input,
   .authenticated-shell--mobile .weekly-report-editor button {
-    scroll-margin-bottom: calc(13.5rem + env(safe-area-inset-bottom, 0px));
+    scroll-margin-bottom: 0;
   }
   .weekly-editor-actions.form-actions {
     position: sticky;
     bottom: 0;
-    z-index: 15;
+    z-index: 9;
     flex-direction: row;
     flex-wrap: wrap;
     justify-content: stretch;
@@ -7352,8 +7371,19 @@ html:has(.authenticated-shell--mobile .people-form) {
     box-shadow: var(--shadow-raised);
   }
   .authenticated-shell--mobile .weekly-editor-actions.form-actions {
-    bottom: calc(3.75rem + env(safe-area-inset-bottom, 0px));
+    bottom: var(--shell-mobile-bottom-height, calc(3.75rem + env(safe-area-inset-bottom, 0px)));
     padding-bottom: 0.75rem;
+  }
+  .weekly-editor-actions.form-actions[data-sticky-layout="static"],
+  .authenticated-shell--mobile .weekly-editor-actions.form-actions[data-sticky-layout="static"] {
+    position: static;
+    bottom: auto;
+    z-index: auto;
+    margin: 1.25rem 0 0;
+    padding: 0.75rem 0 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
   }
   .weekly-editor-actions.form-actions button {
     width: auto;
@@ -7380,9 +7410,12 @@ html:has(.authenticated-shell--mobile .people-form) {
   }
 }
 @media (max-width: 63.9375rem) and (max-height: 540px), (max-width: 359px) {
-  html:has(.weekly-editor-actions),
+  html:has(.weekly-editor-actions) {
+    scroll-padding-bottom: 0.5rem;
+  }
   html:has(.authenticated-shell--mobile .weekly-editor-actions) {
-    scroll-padding-bottom: 5.5rem;
+    scroll-padding-top: calc(var(--shell-mobile-top-height, calc(4.5em + env(safe-area-inset-top, 0px))) + 8px);
+    scroll-padding-bottom: calc(var(--shell-mobile-bottom-height, calc(3.75em + env(safe-area-inset-bottom, 0px))) + 8px);
   }
   .weekly-report-editor textarea,
   .weekly-report-editor input,
@@ -7390,12 +7423,13 @@ html:has(.authenticated-shell--mobile .people-form) {
   .authenticated-shell--mobile .weekly-report-editor textarea,
   .authenticated-shell--mobile .weekly-report-editor input,
   .authenticated-shell--mobile .weekly-report-editor button {
-    scroll-margin-bottom: 5.5rem;
+    scroll-margin-bottom: 0;
   }
   .weekly-editor-actions.form-actions,
   .authenticated-shell--mobile .weekly-editor-actions.form-actions {
     position: static;
     bottom: auto;
+    z-index: auto;
     margin: 1.25rem 0 0;
     padding: 0.75rem 0 0;
     border-radius: 0;
