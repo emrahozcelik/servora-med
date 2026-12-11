@@ -240,3 +240,11 @@ confirmed. Four wording corrections applied in this commit:
 | P2 | "`CAPTURED`, no observation" could read as "not measured" though §3 measured `75/75` | "checks measured, no new finding" |
 | P3 | §4 completeness claim covered `R37` row links, which were not size/hit-tested | scoped to measured groups; limit stated |
 | P3 | "at rest" was the centered measurement position | wording corrected; limit added to §7 |
+
+## Current G2 and header cross-reference (2026-12-11)
+
+[Option A #653](https://github.com/emrahozcelik/servora-med/pull/653) merged as `a71493f`. G1 and FD-1 are closed in the measured Chromium/WebKit scope. Resulting-main CI passed 10/10 and the downloaded release tarball matched SHA-256 `23defbf2b2dbfe2564c3fcde1d463ad7d5e5fc47fd04b6c5ff99f9d23d331ba5`. [Main CI](https://github.com/emrahozcelik/servora-med/actions/runs/48745338580) · [Option A delta](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-option-a-webkit-delta-2818533)
+
+[D3-G #663](https://github.com/emrahozcelik/servora-med/pull/663) is a separate product candidate from `a71493f`. Both global compact-action minimum heights use `--control-height`. Exact PR HEAD `cdc3d0a99896b6a38eafebecdd7f1d1551be85bd` passed Hosted CI 9/9 and is ready for separate merge review. [D3-G CI](https://github.com/emrahozcelik/servora-med/actions/runs/48751122007) The refreshed inventory contains 67 distinct JSX sites across 33 files. The before/after delta covers 148 pairs, including the 12 dense layouts. All candidate heights meet 44/88 CSS px. Two WebKit desktop transfer retry cases retain a reverse-focus FAIL on both sides. [D3-G evidence](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p01-d3-g-evidence-993cf40)
+
+The D3-G delta passes the height and both keyboard directions for F09 and the measured R23/R36 header actions in both engines. Final E capture dispositions and counts retain the original CAPTURED results. The D3-G PASS values apply to the separate predicates tested in its delta. General P-01 and P-02 remain HOLD.
