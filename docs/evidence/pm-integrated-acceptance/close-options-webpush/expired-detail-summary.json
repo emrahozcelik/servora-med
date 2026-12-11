@@ -1,0 +1,15 @@
+{
+  "status": "NEW",
+  "version": 1,
+  "offerState": "EXPIRED",
+  "allowedCommands": [
+    "CANCEL"
+  ],
+  "allowedActions": [
+    "EDIT_JOB_FIELDS",
+    "VIEW_NOTES",
+    "ADD_NOTE"
+  ],
+  "pastMeetingRecordAvailable": false,
+  "meetingHeldDecisionAvailable": false
+}

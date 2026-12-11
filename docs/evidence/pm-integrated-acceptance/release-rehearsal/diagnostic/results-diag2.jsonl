@@ -1,0 +1,12 @@
+{"id":"PKG_CHECKSUM","status":"PASS","detail":"R1 and candidate sidecars verify (sha256sum -c)"}
+{"id":"PG_CLUSTER","status":"PASS","detail":"PostgreSQL 17 cluster, legacy single-role owner servora_med_app"}
+{"id":"R1_BASELINE","status":"PASS","detail":"R1 a273411bb6179ac6e90b0bd410e3d560b0281c98 installed, migrated to 081, schema-check OK, synthetic org/users/meetings/request seeded via API: 81/081_user_avatars users=3 jobs=2 activities=7 requests=1"}
+{"id":"BACKUP_PREDEPLOY","status":"PASS","detail":"backup-postgres.sh --trigger=predeploy; sidecar OK; restore-rehearsal.sh into disposable DB; counts equal (81/081_user_avatars users=3 jobs=2 activities=7 requests=1)"}
+{"id":"MIGRATION_081_082","status":"PASS","detail":"candidate migrate applied 082 only; schema-check OK; 82/082_past_meeting_recovery users=3 jobs=2 activities=7 requests=1"}
+{"id":"PLATFORM_V5_LEGACY","status":"PASS","detail":"platform-access-cli verify-legacy-rollback at head 082 (v5): PLATFORM_DB_ACCESS=LEGACY_ROLLBACK_PASS"}
+{"id":"PM_FLAG_OFF","status":"PASS","detail":"candidate health releaseSha=777147cd14e2176a6c6cda589d448e37825f53b3; PM DTO false; POST 409 PAST_MEETING_RECOVERY_DISABLED"}
+{"id":"PM_FLAG_ON_RECORD","status":"PASS","detail":"flag on: staff recorded the seeded past meeting; IN_PROGRESS started=NULL retro=true; recorded/started activities=1/0; LATE_START=LATE_START:true"}
+{"id":"BACKUP_POSTDEPLOY","status":"PASS","detail":"backup-postgres.sh --trigger=postdeploy; restore-rehearsal.sh; counts equal (82/082_past_meeting_recovery users=3 jobs=2 activities=8 requests=1); candidate schema-check on restored DB OK"}
+{"id":"BR7_EXACT_082","status":"PASS","detail":"BR7 restore of a candidate-engine package with --release candidate: READY_FOR_CUTOVER; 82/082_past_meeting_recovery users=3 jobs=2 activities=8 requests=1"}
+{"id":"BR7_EXACT_081","status":"PASS","detail":"BR7 restore of an R1-engine 081 package with --release R1: READY_FOR_CUTOVER"}
+{"id":"BR7_081_ON_CANDIDATE_REJECTED","status":"PASS","detail":"081 package refused with --release candidate: backup does not match the verified recovery release"}

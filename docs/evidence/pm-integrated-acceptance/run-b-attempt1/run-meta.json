@@ -1,0 +1,239 @@
+{
+  "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+  "baseUrl": "http://127.0.0.1:4173",
+  "geoBaseUrl": "http://127.0.0.1:3001",
+  "alignedWaitMs": 24482,
+  "results": [
+    {
+      "id": "S2",
+      "status": "PASS",
+      "method": "Browser UI (1440x900 & 390x844) + PostgreSQL verification",
+      "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+      "expected": "Staff records past meeting, edits result, creates linked sale, saves sale draft, and pair-submits visit+sale together; started_at NULL, retrospective_recorded_at set once, 1 active linked sale.",
+      "actual": "Recorded visit (09d34a66-426e-4884-bb53-4ff78d2e5489), created & saved draft on sale (2a4eb83c-696a-4183-a664-b480259ff81a), pair-submitted both to WAITING_APPROVAL with started_at=NULL.",
+      "dbChecks": [
+        {
+          "purpose": "Visit WAITING_APPROVAL with started_at=NULL and retrospective_recorded_at set",
+          "result": {
+            "id": "09d34a66-426e-4884-bb53-4ff78d2e5489",
+            "status": "WAITING_APPROVAL",
+            "started_at": null,
+            "retrospective_recorded_at": "2026-12-11T11:29:05.257Z"
+          }
+        },
+        {
+          "purpose": "Exactly 1 active linked sale submitted together to WAITING_APPROVAL",
+          "result": {
+            "id": "2a4eb83c-696a-4183-a664-b480259ff81a",
+            "status": "WAITING_APPROVAL",
+            "started_at": null,
+            "sale_source_visit_id": "09d34a66-426e-4884-bb53-4ff78d2e5489"
+          }
+        },
+        {
+          "purpose": "Pair activity logs (1 past-record, 0 started, 1 submit each)",
+          "result": [
+            {
+              "job_card_id": "09d34a66-426e-4884-bb53-4ff78d2e5489",
+              "event_type": "JOB_PAST_MEETING_RECORDED",
+              "cnt": 1
+            },
+            {
+              "job_card_id": "09d34a66-426e-4884-bb53-4ff78d2e5489",
+              "event_type": "JOB_SUBMITTED_FOR_APPROVAL",
+              "cnt": 1
+            },
+            {
+              "job_card_id": "2a4eb83c-696a-4183-a664-b480259ff81a",
+              "event_type": "JOB_SUBMITTED_FOR_APPROVAL",
+              "cnt": 1
+            }
+          ]
+        }
+      ],
+      "evidence": [
+        "s2-entry-390.png",
+        "s2-visit-before-sale-1440.png",
+        "s2-sale-create-1440.png",
+        "s2-sale-draft-1440.png",
+        "s2-pair-submit-dialog-1440.png",
+        "s2-pair-submitted-1440.png"
+      ]
+    },
+    {
+      "id": "S4",
+      "status": "FAIL",
+      "method": "Browser UI + DB",
+      "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+      "expected": "S4 pair & non-sale retrospective approvals pass.",
+      "actual": "locator.fill: Error: strict mode violation: locator('[role=\"dialog\"]').locator('textarea') resolved to 2 elements:\n    1) <textarea rows=\"3\" id=\"_r_g_-note\" maxlength=\"4000\"></textarea> aka getByRole('textbox', { name: 'Teslim notu (isteğe bağlı)' })\n    2) <textarea rows=\"4\" id=\"_r_d_\" aria-describedby=\"\"></textarea> aka getByRole('textbox', { name: 'Onay notu' })\n\nCall log:\n  - waiting for locator('[role=\"dialog\"]').locator('textarea')\n\n    at approveJobInUi (<repo>/web/scripts/pm-integrated-acceptance/run-b.mjs:196:36)\n    at async file://<repo>/web/scripts/pm-integrated-acceptance/run-b.mjs:443:9",
+      "dbChecks": [],
+      "evidence": [
+        "s4-pair-approve-dialog-1440.png"
+      ]
+    },
+    {
+      "id": "S7",
+      "status": "PASS",
+      "method": "Browser UI (revision & withdraw) + concurrent API Promise.all + DB verification",
+      "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+      "expected": "Revision & withdraw preserve retrospective_recorded_at and started_at=NULL; concurrent races produce one consistent outcome; stale expectedVersion=409; idempotent replay returns original receipt and different payload conflicts (409).",
+      "actual": "All S7(a)-(e) checks passed: revision & withdraw preserved invariants; races (START, MEETING_HELD, reschedule) stayed consistent; stale=409/VERSION_CONFLICT; replay=200 (1 activity) and mismatch=409.",
+      "dbChecks": [
+        {
+          "purpose": "S7a revision/resubmit keeps retrospective_recorded_at unchanged and started_at=NULL",
+          "result": {
+            "status": "WAITING_APPROVAL",
+            "started_at": null,
+            "retrospective_recorded_at": "2026-12-11T11:29:09.833Z"
+          }
+        },
+        {
+          "purpose": "S7b withdraw/resubmit keeps retrospective_recorded_at unchanged and started_at=NULL",
+          "result": {
+            "status": "WAITING_APPROVAL",
+            "started_at": null,
+            "retrospective_recorded_at": "2026-12-11T11:29:12.862Z"
+          }
+        },
+        {
+          "purpose": "S7c1 RECORD_PAST_MEETING vs START single winner",
+          "result": {
+            "statuses": {
+              "record": 200,
+              "start": 409
+            },
+            "db": {
+              "status": "IN_PROGRESS",
+              "started_at": null,
+              "retrospective_recorded_at": "2026-12-11T11:29:14.498Z"
+            }
+          }
+        },
+        {
+          "purpose": "S7c2 RECORD_PAST_MEETING vs MEETING_HELD consistent outcome",
+          "result": {
+            "statuses": {
+              "record": 200,
+              "held": 200
+            },
+            "db": {
+              "status": "IN_PROGRESS",
+              "started_at": null,
+              "retrospective_recorded_at": "2026-12-11T11:29:14.508Z",
+              "cr_state": "CLOSED",
+              "cr_resolution": "MEETING_HELD"
+            }
+          }
+        },
+        {
+          "purpose": "S7c3 RECORD_PAST_MEETING vs manager reschedule single winner",
+          "result": {
+            "statuses": {
+              "record": 409,
+              "reschedule": 200
+            },
+            "db": {
+              "status": "NEW",
+              "started_at": null,
+              "retrospective_recorded_at": null,
+              "scheduled_at": "2026-12-13T11:29:14.520Z",
+              "cr_state": "CLOSED",
+              "cr_resolution": "RESCHEDULED"
+            }
+          }
+        },
+        {
+          "purpose": "S7d stale version 409 & S7e idempotent replay (1 activity) / mismatch 409",
+          "result": {
+            "staleCode": "VERSION_CONFLICT",
+            "conflictStatus": 409,
+            "activityCount": 1
+          }
+        }
+      ],
+      "evidence": [
+        "s7a-revision-requested-1440.png",
+        "s7a-resubmitted-1440.png",
+        "s7b-withdrawn-1440.png",
+        "s7b-resubmitted-1440.png"
+      ]
+    },
+    {
+      "id": "S7f",
+      "status": "NOT_RUN",
+      "method": "PostgreSQL integration suite reference (fault-injection rollback unavailable via real HTTP API)",
+      "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+      "expected": "Transactional rollback leaves zero partial state if a step inside RECORD_PAST_MEETING or pair lifecycle fails.",
+      "actual": "NOT_RUN in browser/API runner: real Fastify exposes no fault-injection hook to abort mid-transaction after partial writes. Transactional atomicity and rollback invariants are covered by server/tests/pm-record-past-meeting-postgres.test.ts and server/tests/pm-sale-pair-postgres.test.ts.",
+      "dbChecks": [],
+      "evidence": []
+    },
+    {
+      "id": "S8",
+      "status": "FAIL",
+      "method": "Browser UI + DB",
+      "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+      "expected": "S8 normal flow & report pages pass.",
+      "actual": "locator.waitFor: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator('.report-shell').first() to be visible\n\n    at Object.goto (<repo>/web/scripts/pm-integrated-acceptance/run-b.mjs:135:51)\n    at async file://<repo>/web/scripts/pm-integrated-acceptance/run-b.mjs:874:9",
+      "dbChecks": [],
+      "evidence": [
+        "s8-normal-started-1440.png",
+        "s8-normal-approved-1440.png"
+      ]
+    },
+    {
+      "id": "S11",
+      "status": "PASS",
+      "method": "Browser UI (1440 & 390 min/max attrs) + API bounds + DB verification",
+      "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+      "expected": "UI enforces min=ceil(acceptedAt) and max=now; POST /record-past-meeting and PATCH /meeting-details reject < acceptedAt, > now, and null; submit readiness rejects invalid/incomplete state.",
+      "actual": "UI min=2026-12-11T14:29, max=now verified on 1440 & 390; POST/PATCH rejected < acceptedAt (400), > now (400), null (400). Note: out-of-range persisted meeting_at cannot be injected via HTTP API because POST & PATCH block it; submit-readiness rejection for out-of-bounds persisted meeting_at is verified in server/tests/pm-record-past-meeting-postgres.test.ts (§6).",
+      "dbChecks": [
+        {
+          "purpose": "S11 persisted meeting_at stays within [acceptedAt, now]",
+          "result": {
+            "meeting_at": "2026-12-11T11:29:32.947Z",
+            "outcome": null
+          }
+        }
+      ],
+      "evidence": [
+        "s11-time-bounds-1440.png"
+      ]
+    },
+    {
+      "id": "ACCESS",
+      "status": "FAIL",
+      "method": "Browser UI + API + DB",
+      "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+      "expected": "ACCESS direct POST 403/404 and canonical access loss pass.",
+      "actual": "AssertionError [ERR_ASSERTION]: Expected refused POST 403/404, got 409\n    at file://<repo>/web/scripts/pm-integrated-acceptance/run-b.mjs:1163:7",
+      "dbChecks": [],
+      "evidence": []
+    },
+    {
+      "id": "LOCATION",
+      "status": "FAIL",
+      "method": "Secondary Fastify on 3001 + DB",
+      "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+      "expected": "LOCATION capability profile check passes and stops 3001.",
+      "actual": "AssertionError [ERR_ASSERTION]: Expected submitLocationCaptureEnabled=true in record receipt\n+ actual - expected\n\n+ undefined\n- true\n\n    at file://<repo>/web/scripts/pm-integrated-acceptance/run-b.mjs:1231:14\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)",
+      "dbChecks": [],
+      "evidence": []
+    },
+    {
+      "id": "P14_UI010",
+      "status": "FAIL",
+      "method": "Browser UI + SSE + DB",
+      "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+      "expected": "P14_UI010 preservation & UI-010 deferred refresh pass.",
+      "actual": "locator.waitFor: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator('.past-meeting-record-drawer .form-drawer[role=\"dialog\"]') to be hidden\n    35 × locator resolved to visible <div role=\"dialog\" tabindex=\"-1\" aria-modal=\"true\" aria-labelledby=\"_r_7_\" class=\"form-drawer surface-raised\">…</div>\n\n    at recordPastMeetingInUi (<repo>/web/scripts/pm-integrated-acceptance/run-b.mjs:154:16)\n    at async file://<repo>/web/scripts/pm-integrated-acceptance/run-b.mjs:1318:9",
+      "dbChecks": [],
+      "evidence": [
+        "p14-ui010-drawer-deferred-1440.png",
+        "p14-ui010-after-close-refresh-1440.png"
+      ]
+    }
+  ]
+}

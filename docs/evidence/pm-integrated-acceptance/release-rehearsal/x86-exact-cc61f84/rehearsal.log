@@ -1,0 +1,19 @@
+16:12:39Z host: x86_64 node v22.23.5 postgres (PostgreSQL) 17.12 (Ubuntu 17.12-1.pgdg24.04+1)
+servora-med-a273411bb6179ac6e90b0bd410e3d560b0281c98.tar.gz: OK
+servora-med-cc61f84b7af9950e34e4ce2e5af135055d64164d.tar.gz: OK
+16:12:40Z RESULT PKG_CHECKSUM PASS — R1 and candidate sidecars verify (sha256sum -c); artifact names carry the exact source SHAs
+16:12:46Z RESULT PG_CLUSTER PASS — PostgreSQL 17 cluster, legacy single-role owner servora_med_app
+16:14:41Z RESULT R1_BASELINE PASS — R1 a273411bb6179ac6e90b0bd410e3d560b0281c98 installed, migrated to 081, schema-check OK, synthetic org/users/meetings/request seeded via API: 81/081_user_avatars users=3 jobs=2 activities=7 requests=1
+servora-med-20261211T161441Z.dump: OK
+16:14:47Z RESULT BACKUP_PREDEPLOY PASS — backup-postgres.sh --trigger=predeploy; sidecar OK; restore-rehearsal.sh into disposable DB; counts equal (81/081_user_avatars users=3 jobs=2 activities=7 requests=1)
+16:16:27Z RESULT MIGRATION_081_082 PASS — candidate migrate applied 082 only; schema-check OK; 82/082_past_meeting_recovery users=3 jobs=2 activities=7 requests=1
+16:16:28Z RESULT PLATFORM_V5_LEGACY PASS — platform-access-cli verify-legacy-rollback at head 082 (v5): PLATFORM_DB_ACCESS=LEGACY_ROLLBACK_PASS
+16:16:38Z RESULT PM_FLAG_OFF PASS — candidate health releaseSha=cc61f84b7af9950e34e4ce2e5af135055d64164d; PM DTO false; POST 409 PAST_MEETING_RECOVERY_DISABLED
+16:26:56Z RESULT PM_FLAG_ON_RECORD PASS — flag on: staff recorded the seeded past meeting; IN_PROGRESS started=NULL retro=true; recorded/started activities=1/0; LATE_START=LATE_START:true
+servora-med-20261211T162656Z.dump: OK
+16:27:02Z RESULT BACKUP_POSTDEPLOY PASS — backup-postgres.sh --trigger=postdeploy; restore-rehearsal.sh; counts equal (82/082_past_meeting_recovery users=3 jobs=2 activities=8 requests=1); candidate schema-check on restored DB OK
+16:27:11Z RESULT BR7_EXACT_082 PASS — BR7 restore of a candidate-engine package with --release candidate: READY_FOR_CUTOVER; 82/082_past_meeting_recovery users=3 jobs=2 activities=8 requests=1
+16:27:19Z RESULT BR7_EXACT_081 PASS — BR7 restore of an R1-engine 081 package with --release R1: READY_FOR_CUTOVER
+16:27:21Z RESULT BR7_081_ON_CANDIDATE_REJECTED PASS — 081 package refused with --release candidate: backup does not match the verified recovery release
+16:27:21Z done
+16:27:23Z exit=0 failed=0
