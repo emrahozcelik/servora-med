@@ -49,3 +49,7 @@ Her yeni geçiş, sahibi olan JOB-006/010/014/016, SALE ve takvim belgelerinde u
 - **Bugün** yönetici T1'de kalem, miktar, teslim eden ve zamanı, T2'de önce fiziksel teslimin gerçekleşip gerçekleşmediğini sorar. E1'de geçmiş görüşmenin gerçek zamanı ile gelecek randevunun amacı ayrı teyit edilir. Belirsizken eski talep ve gelecek randevu korunur. Yalnız ertelendiyse ve yeni tarih doğrulanmışsa “Talebi kayda al ve kapat” kararı gerekçeyle değerlendirilebilir. Bu karar görüşmeyi tamamlamaz.
 - **G1–G6** için gerçekten yapılmış görüşme varsa güncel PM uygunluğu kontrol edilir. Uygun olmayan kartta gerçek saat ve sonuç teyidi saklanır. Düğmeyi açmak için talep üretilmez. **P1–P2** normal teklif yanıtını bekler. Gerçekleşmemiş işte geçerli yeni plan, gereksiz işte gerekçeli iptal mümkündür. Gerçekleşmiş ve kaydedilemeyen iş, zorla başlatma veya geriye dönük kabul olmadan açık kalır.
 - **Gelecekte onaylı yayın sonrası** yönetici aynı kartı tekrar açar. Kaynaklar değiştiyse eski ekrandan işlem yapamaz. Kanıt ve karar sağlandığında uygun dal işletilir. Görevli değiştiyse veya geçmiş kanıt eksikse hangi koşulun karşılanmadığı ve sonraki mutabakat sorumlusu gösterilir. Kayıp kanıtı sistem kendiliğinden tamamlamaz.
+
+## 12 Aralık uygulama eki
+
+[Yerel uygulama ve kabul sınırları](final-slice.md) ile [geçmiş gerçekleşmelerde saha kanıtı incelemesi](field-evidence-review.md) birlikte okunmalıdır. Ek onay politikası henüz öneridir.
