@@ -8,6 +8,8 @@
 
 ## 1. Goal
 
+For a dated program-level history, current packet status and all 14 families, see the [UI/UX standardization roadmap](2026-12-12-ui-009-standardization-roadmap.md). This original plan and its owner amendments retain their authority boundaries.
+
 OPNEX already has a design language: UI-001 direction, DESIGN.md tokens and components, UI-007 screen principles and accepted feature contracts. What it lacks is a way to turn that language into **repeatable answers** for the recurring building blocks of a screen. Without that, every new module or capability re-decides how to group buttons, lay out a form footer, show an empty state or switch views, and the owner has to correct the same kind of mistake again (RESCUE-006/B was the latest example).
 
 Outcome: an agent or contributor starting from a fresh checkout picks an **accepted pattern** for each region of a screen instead of inventing a layout. A missing pattern is proposed and approved once, then reused everywhere. The standard is backed by owned components and executable checks, not only by reading.
