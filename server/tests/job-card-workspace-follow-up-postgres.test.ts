@@ -1,54 +1,18 @@
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 import { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
 
+import { PostgresMigrationStore } from '../src/db/index.js';
+import { runMigrations } from '../src/db/migrate-runner.js';
 import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
 import { JobCardService } from '../src/modules/job-cards/service.js';
 import type { JobCardActor, JobCardListQuery } from '../src/modules/job-cards/types.js';
 import { addRealtimeDeliveryLinkColumn } from './support/realtime-delivery-link-column.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
-
-const MIGRATIONS = [
-  '001_auth_foundation.sql', '002_delivery_tracer.sql', '003_people.sql',
-  '004_crm_contacts.sql', '005_product_catalog.sql', '006_jobcard_workspace.sql',
-  '007_sales_meeting.sql', '008_meeting_approval_withdrawal.sql',
-  '009_job_acceptance_and_scheduling.sql', '010_entity_delete_audit.sql',
-  '011_create_realtime_events.sql', '012_create_in_app_notifications.sql',
-  '013_create_job_action_locations.sql', '014_create_web_push.sql',
-  '015_job_card_engagement_kind.sql',
-  '016_google_reverse_geocoding.sql',
-  '017_calendar.sql',
-  '018_messaging.sql',
-  '019_job_card_operational_note_context.sql',
-  '020_job_card_transition_note_contexts.sql',
-  '021_job_card_note_added_notification_kind.sql',
-  '022_job_card_follow_up_links.sql',
-  '024_job_card_notes_invoice_number.sql',
-  '027_follow_up_proposals.sql',
-  '028_notification_center_dismissal.sql',
-  '029_messaging_conversation_archive.sql',
-  '030_backup_domain_foundation.sql',
-  '031_backup_engine_failure_taxonomy_and_dump_version.sql',
-  '032_backup_r2_failure_taxonomy.sql',
-  '033_backup_worker_runtime.sql',
-  '034_demo_data_foundation.sql',
-  '035_demo_data_purge_foundation.sql',
-  '036_job_card_invalidated.sql',
-  '042_unsuccessful_visit_reason.sql',
-  '043_job_card_schedule_and_assignment_history.sql',
-  '044_job_card_accountability_facts.sql',
-  '047_job_card_overdue_incidents.sql',
-  '048_overdue_episode_activation_legacy_first.sql',
-  '049_job_card_lifecycle_intents.sql',
-  '053_overdue_submission_reminders.sql',
-  '056_meeting_met_contact.sql',
-  '057_sale_from_visit.sql',
-  '058_sale_integer_quantity.sql', '059_crm_duplicate_read_indexes.sql', '060_crm_duplicate_review_decisions.sql', '062_follow_up_cycle_end_reason.sql', '063_job_card_early_start_authorizations.sql', '064_job_card_change_requests.sql', '065_job_card_assignment_offers.sql', '066_overdue_correction_deadline_and_extension.sql', '071_sale_standalone_and_delivery_link.sql', '072_sale_submit_without_start.sql', '073_assignment_offer_time_proposal.sql', '076_assignment_offer_suggested_solution.sql', '077_change_request_acknowledged_only.sql', '078_sale_delivery_attempt_foundation.sql', '079_sale_delivery_attempts_writer.sql', '080_demo_data_retirement.sql', '081_user_avatars.sql', '082_past_meeting_recovery.sql',
-];
+const migrationsDirectory = fileURLToPath(new URL('../src/db/migrations', import.meta.url));
 
 function listQuery(overrides: Partial<JobCardListQuery> = {}): JobCardListQuery {
   return {
@@ -67,10 +31,7 @@ describe.skipIf(!databaseUrl)('JobCard workspace follow-up filter PostgreSQL con
     try {
       await adminPool.query(`CREATE SCHEMA ${schema}`);
       pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema},public` });
-      for (const migration of MIGRATIONS) {
-        const path = fileURLToPath(new URL(`../src/db/migrations/${migration}`, import.meta.url));
-        await pool.query(await readFile(path, 'utf8'));
-      }
+      await runMigrations({ migrationsDirectory, store: new PostgresMigrationStore(pool) });
       await addRealtimeDeliveryLinkColumn(pool);
 
       const organizationId = (await pool.query<{ id: string }>(

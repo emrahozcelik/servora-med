@@ -174,8 +174,8 @@ export async function seedPmOrg(pool: Pool, name = 'PM Diş Kliniği Org', timez
   )).rows[0]!.id;
 
   const insertContact = async (contactName: string) => (await pool.query<{ id: string }>(
-    `INSERT INTO contacts (organization_id, customer_id, name, title)
-     VALUES ($1, $2, $3, 'Dr.') RETURNING id`,
+    `INSERT INTO contacts (organization_id, customer_id, name, title, phone)
+     VALUES ($1, $2, $3, 'Dr.', '+900000000000') RETURNING id`,
     [organizationId, customerId, contactName],
   )).rows[0]!.id;
 
@@ -388,4 +388,16 @@ export function buildPmScanner(pool: Pool) {
     new PostgresOverdueBreachScannerRepository(new PostgresJobCardRepository(pool)),
     { batchSize: 50 },
   );
+}
+
+export async function customerCallback(service: JobCardService, manager: JobCardActor, id: string) {
+  const { review } = await service.fieldVerification(manager, id);
+  if (!review?.contacts[0]) throw new Error('Expected a synthetic CRM contact for the verification fixture');
+  return {
+    method: 'CUSTOMER_CALLBACK' as const,
+    contactId: review.contacts[0].id,
+    verifiedAt: new Date().toISOString(),
+    findings: 'Customer confirmed the people, work, and time listed in this test fixture.',
+    proof: review.proof,
+  };
 }

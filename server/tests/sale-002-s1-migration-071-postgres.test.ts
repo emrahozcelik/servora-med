@@ -206,10 +206,11 @@ function withoutDeliveryLink(rows: Row[]): Row[] {
     delivery_evidence_occurred_at: _occurredAt,
     delivery_evidence_recorded_at: _recordedAt,
     outcome_origin_id: _OutcomeOrigin, retrospective_recorded_at: _retrospectiveRecordedAt,
+    legacy_field_approval: _legacyFieldApproval,
     ...rest
   }) => {
     void _added; void _predecessor; void _evidence; void _source;
-    void _occurredAt; void _recordedAt; void _retrospectiveRecordedAt;
+    void _occurredAt; void _recordedAt; void _retrospectiveRecordedAt; void _legacyFieldApproval;
     return rest;
   });
 }

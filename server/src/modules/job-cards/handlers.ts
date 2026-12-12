@@ -226,7 +226,7 @@ const PAIR_VERSION_FIELDS = [...LIFECYCLE_FIELDS, 'expectedSaleVersion'] as cons
 const SUBMIT_FIELDS = [...LIFECYCLE_NOTE_FIELDS, 'followUpProposal', 'locationCapture', 'expectedSaleVersion'] as const;
 // SALE-002 §5.1: `delivery` is the optional sale-approval delivery object; the
 // service parses it with its own strict allowlist (parseSaleApprovalDelivery).
-const APPROVE_FIELDS = [...LIFECYCLE_NOTE_FIELDS, 'releaseHeldSlot', 'followUp', 'expectedSaleVersion', 'delivery'] as const;
+const APPROVE_FIELDS = [...LIFECYCLE_NOTE_FIELDS, 'releaseHeldSlot', 'followUp', 'expectedSaleVersion', 'delivery', 'fieldVerification'] as const;
 const REVISION_FIELDS = [
   'clientActionId', 'expectedVersion', 'revisionReason', 'correctionDueAt', 'expectedSaleVersion',
 ] as const;

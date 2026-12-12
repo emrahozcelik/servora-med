@@ -490,7 +490,7 @@ describe.skipIf(!databaseUrl)('SALE-003.1A migration 078', () => {
           `SELECT (to_jsonb(j) - 'delivery_predecessor_id' - 'delivery_evidence'
                    - 'delivery_evidence_source' - 'delivery_evidence_occurred_at'
                    - 'delivery_evidence_recorded_at' - 'data_class' - 'demo_dataset_id'
-                   - 'retrospective_recorded_at' - 'outcome_origin_id') AS row
+                   - 'retrospective_recorded_at' - 'outcome_origin_id' - 'legacy_field_approval') AS row
              FROM job_cards j ORDER BY j.id`,
         )).rows.map((row) => row.row);
         expect(rowsAfter).toEqual(rowsBefore);

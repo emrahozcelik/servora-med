@@ -55,6 +55,7 @@ export function JobWorkflowDialog(props: {
   confirmBlocked?: boolean;
   validatePrelude?: () => string | null;
   submitDraftWarning?: string;
+  fieldVerification?: ReactNode;
   heldSlot?: { release:boolean; change:(value:boolean)=>void };
   /**
    * SALE-002 §8.1: pair summary rendered above the preludes for the visit
@@ -214,8 +215,8 @@ export function JobWorkflowDialog(props: {
     ? <SaleApprovalDeliverySection {...saleDelivery} />
     : undefined;
   const hold = dialog.kind==='approve' ? props.heldSlot : undefined;
-  const prelude = pairNote || followUpStatusContent || preludeContent || deliveryContent || hold
-    ? <>{pairNote}{followUpStatusContent}{preludeContent}{deliveryContent}
+  const prelude = props.fieldVerification || pairNote || followUpStatusContent || preludeContent || deliveryContent || hold
+    ? <>{props.fieldVerification}{pairNote}{followUpStatusContent}{preludeContent}{deliveryContent}
         {hold && <fieldset className="manager-recovery-fieldset" disabled={pending || uncertain}>
           <legend>Ayrılan takip randevusu</legend>
           <p>Bu saati koruyacaksanız aynı personel ve zamanı seçin.</p>

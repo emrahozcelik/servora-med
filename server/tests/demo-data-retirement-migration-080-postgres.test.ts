@@ -309,7 +309,7 @@ async function snapshotRows(
         ? `to_jsonb(t."${keyColumns[0]}")::text`
         : `jsonb_build_array(${keyColumns.map((column) => `t."${column}"`).join(', ')})::text`;
     const content = options.excludeDemoColumns
-      ? `(to_jsonb(t) - 'data_class' - 'demo_dataset_id' - 'retrospective_recorded_at' - 'outcome_origin_id')`
+      ? `(to_jsonb(t) - 'data_class' - 'demo_dataset_id' - 'retrospective_recorded_at' - 'outcome_origin_id' - 'legacy_field_approval')`
       : 'to_jsonb(t)';
     const result = await pool.query<RowSnapshot>(
       `SELECT ${key} AS key, md5((${content})::text) AS hash

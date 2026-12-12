@@ -3,7 +3,7 @@ import type { Pool } from 'pg';
 import { describe, expect, it, vi } from 'vitest';
 import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
 import { OutcomeService } from '../src/modules/job-cards/outcome-service.js';
-import { callJobRoute, buildPmService, databaseUrl, seedPmOrg, seedVisitJob, seedChangeRequest, withPmSchema } from './support/pm-harness.js';
+import { customerCallback, callJobRoute, buildPmService, databaseUrl, seedPmOrg, seedVisitJob, seedChangeRequest, withPmSchema } from './support/pm-harness.js';
 
 const ago = (minutes: number) => new Date(Date.now()-minutes*60000);
 const command = (v: Awaited<ReturnType<OutcomeService['read']>>,action:string) => ({
@@ -74,7 +74,10 @@ describe.skipIf(!databaseUrl)('Outcome review / real PostgreSQL',()=>{
       await expect(active.execute(staff,id,{...proof,reason:'new'})).rejects.toMatchObject({statusCode:409});
       const current=async()=> (await pool.query('SELECT status,accepted_at,started_at,delivery_evidence FROM job_cards WHERE id=$1',[id])).rows[0];
       expect(await current()).toMatchObject({status:'WAITING_APPROVAL',accepted_at:null,started_at:null,delivery_evidence:'DECLARED'});
-      await service.approve(manager,id,{clientActionId:randomUUID(),expectedVersion:receipt.jobVersion});
+      const approval={clientActionId:randomUUID(),expectedVersion:receipt.jobVersion};
+      await expect(service.approve(manager,id,approval)).rejects.toMatchObject({code:'FIELD_VERIFICATION_REQUIRED'});
+      await service.approve(manager,id,{...approval,clientActionId:randomUUID(),
+        fieldVerification:await customerCallback(service,manager,id)});
       expect(await current()).toMatchObject({status:'COMPLETED',accepted_at:null,started_at:null});
       expect((await pool.query('SELECT fact_type FROM job_card_accountability_facts WHERE job_card_id=$1',[id])).rows).toEqual([{fact_type:'SUBMITTED'}]);
       expect((await pool.query('SELECT state FROM job_card_assignment_offers WHERE job_card_id=$1',[id])).rows.map(r=>r.state))
@@ -246,6 +249,7 @@ describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
         const resumed=await service.resume(staff,id,{clientActionId:randomUUID(),expectedVersion:revision.version});
         submitted=await submit(resumed.version);
         await expect(service.approve(manager,id,{clientActionId:randomUUID(),expectedVersion:submitted.version,
+          fieldVerification:await customerCallback(service,manager,id),
           followUp:{...proposal,scheduledAt:ago(-800).toISOString()}})).rejects.toMatchObject({statusCode:409});
         await checkHeld();
       }
@@ -253,6 +257,7 @@ describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
       expect(await children()).toBe(0);
       if (scenario==='E1_AGED') {
         const stale={clientActionId:randomUUID(),expectedVersion:submitted.version,releaseHeldSlot:true as const,
+          fieldVerification:await customerCallback(service,manager,id),
           note:'Explicit later appointment',followUp:{...proposal,scheduledAt:ago(-800).toISOString()}};
         expect((await active.read(manager,id)).actions).not.toContain('EXPIRE_HOLD');
         await pool.query(`SELECT pg_sleep(greatest(0,extract(epoch FROM starts_at-interval '15 minutes'-clock_timestamp()))+0.01)
@@ -266,7 +271,8 @@ describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
         expect(await disabled.execute(manager,id,expiry)).toEqual(expired);
         await expect(service.approve(manager,id,{...stale,clientActionId:randomUUID()})).rejects.toMatchObject({statusCode:409});
         expect(await children()).toBe(0);
-        const fresh={...stale,expectedVersion:expired.jobVersion,clientActionId:randomUUID()};
+        const fresh={...stale,expectedVersion:expired.jobVersion,clientActionId:randomUUID(),
+          fieldVerification:await customerCallback(service,manager,id)};
         await service.approve(manager,id,fresh);
         await service.approve(manager,id,fresh);
         expect(await children()).toBe(1);
@@ -277,6 +283,7 @@ describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
       if (scenario==='REPLACE'||scenario==='NO_FOLLOW_UP') {
         const newPlan=scenario==='REPLACE'?{followUp:{...proposal,scheduledAt:ago(-780).toISOString()}}:{};
         const approval={...newPlan,clientActionId:randomUUID(),expectedVersion:submitted.version,releaseHeldSlot:true as const,
+          fieldVerification:await customerCallback(service,manager,id),
           note:'Manager explicitly releases the original appointment'};
         await expect(service.approve(manager,id,{...approval,note:' '})).rejects.toMatchObject({statusCode:400});
         const {releaseHeldSlot,...without}=approval;
@@ -290,7 +297,8 @@ describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
           AND approval_intent_id IS NOT NULL`,[id])).rows).toEqual([{state:'RELEASED',release_reason:approval.note}]);
         return;
       }
-      let approval={clientActionId:randomUUID(),expectedVersion:submitted.version};
+      let approval={clientActionId:randomUUID(),expectedVersion:submitted.version,
+        fieldVerification:await customerCallback(service,manager,id)};
       if (scenario==='HOLD') {
         const choices=[approval,{...approval,clientActionId:randomUUID()}];
         const outcomes=await Promise.allSettled(choices.map(v=>service.approve(manager,id,v)));
@@ -434,9 +442,16 @@ describe.skipIf(!databaseUrl)('Evidence boundaries',()=>{
       expect(submitted.statusCode,submitted.body).toBe(200);
       const approval={clientActionId:randomUUID(),expectedVersion:submitted.json().version,
         expectedSaleVersion:(await pool.query('SELECT version FROM job_cards WHERE id=$1',[saleId])).rows[0].version};
-      const approved=await route(manager,'approve',approval);
+      const denied=await route(manager,'approve',approval);
+      expect(denied.statusCode,denied.body).toBe(409);
+      expect(denied.json()).toMatchObject({code:'FIELD_VERIFICATION_REQUIRED'});
+      const verified={...approval,clientActionId:randomUUID(),
+        fieldVerification:await customerCallback(service,manager,id)};
+      const approved=await route(manager,'approve',verified);
       expect(approved.statusCode,approved.body).toBe(200);
-      expect((await route(manager,'approve',approval)).statusCode).toBe(200);
+      expect((await route(manager,'approve',verified)).statusCode).toBe(200);
+      expect((await route(manager,'approve',{...verified,
+        fieldVerification:{...verified.fieldVerification,findings:'Changed confirmation after approval'}})).statusCode).toBe(409);
       const rows=await pool.query(`SELECT status,id FROM job_cards WHERE id=$1 OR sale_source_visit_id=$1`,[id]);
       expect(rows.rows).toHaveLength(2);
       expect(rows.rows).toEqual(expect.arrayContaining([{id,status:'COMPLETED'},{id:saleId,status:'COMPLETED'}]));
@@ -586,7 +601,8 @@ describe.skipIf(!databaseUrl)('Outcome lineage and subsequent changes',()=>{
       await expect(change(ago(900).toISOString())).rejects.toMatchObject({statusCode:409});
       await change(corrected);
       await service.submitForApproval(staff,id,{clientActionId:randomUUID(),expectedVersion:await version(),note:'Time corrected'});
-      await service.approve(manager,id,{clientActionId:randomUUID(),expectedVersion:await version()});
+      await service.approve(manager,id,{clientActionId:randomUUID(),expectedVersion:await version(),
+        fieldVerification:await customerCallback(service,manager,id)});
       expect((await pool.query(`SELECT c.prior_at,c.actual_at,e.actual_at AS first_at FROM job_outcome_corrections c
         JOIN job_outcome_origins o USING(organization_id,job_card_id,review_id)
         JOIN job_outcome_events e USING(organization_id,job_card_id,review_id,event_no) WHERE c.job_card_id=$1 ORDER BY c.job_version`,[id])).rows)
@@ -661,6 +677,7 @@ describe.skipIf(!databaseUrl)('Outcome lineage and subsequent changes',()=>{
       const submitted=await service.submitForApproval(staff,id,{clientActionId:randomUUID(),expectedVersion:details.jobCardVersion,
         expectedSaleVersion:before[0].card.version,note:'Check existing sale'});
       await service.approve(manager,id,{clientActionId:randomUUID(),expectedVersion:submitted.version,
+        fieldVerification:await customerCallback(service,manager,id),
         expectedSaleVersion:(await snapshot())[0].card.version});
       expect((await snapshot()).map(s=>[s.card.id,s.card.status,s.line])).toEqual([[sale,'COMPLETED',before[0].line]]);
     });
@@ -713,6 +730,524 @@ describe.skipIf(!databaseUrl)('Outcome review lifecycle interlocks',()=>{
       expect((await pool.query(`SELECT state FROM job_card_assignment_offers WHERE job_card_id=$1`,[id])).rows).toEqual([{state:'EXPIRED'}]);
       expect((await pool.query(`SELECT phase FROM job_outcome_reviews WHERE job_card_id=$1 ORDER BY opened_at`,[id])).rows)
         .toEqual([{phase:'RETURNED'},{phase:'AWAITING_STAFF'}]);
+    });
+  });
+});
+
+describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
+  async function submitDelivery(pool: Pool, kind: 'T1' | 'T2' = 'T1') {
+    const sample = await delivery(pool, kind);
+    const { manager, staff, id, active, item } = sample;
+    await active.execute(manager, id, command(await active.read(manager, id), 'REQUEST'));
+    const apply = command(await active.read(staff, id), 'APPLY');
+    const receipt = await active.execute(staff, id, { ...apply, physicalDelivery:true,
+      lines:[{ id:item, quantity:'1.000', deliveredAt:ago(80).toISOString() }] });
+    return { ...sample, approval:{ clientActionId:randomUUID(), expectedVersion:receipt.jobVersion } };
+  }
+
+  it('K01 rejects note-only HTTP approval on all 11 historical paths (PM, T1, T2, E1, S1, G1-G6) and approves each with callback proof', async () => {
+    await withPmSchema('field_k01_all11', async pool => {
+      const org = await seedPmOrg(pool);
+      const { organizationId, customerId, staff, manager, products } = org;
+      const repo = new PostgresJobCardRepository(pool);
+      const { service } = buildPmService(pool, { now: new Date(Date.now() + 5000) }, { assignmentWindowEnabled: true, pastMeetingRecoveryEnabled: true });
+      const active = new OutcomeService(pool, true, repo, service);
+
+      const makeDeliverySubmitted = async (kind: 'T1' | 'T2') => {
+        const sale = (await pool.query(`INSERT INTO job_cards(organization_id,type,status,title,customer_id,assigned_to,
+          created_by,staff_completed_at,staff_completed_by,manager_approved_at,manager_approved_by)
+          VALUES($1,'SALE','COMPLETED','Sale',$2,$3,$4,$5,$3,$5,$4) RETURNING id`,
+          [organizationId, customerId, staff.id, manager.id, ago(800)])).rows[0].id;
+        await pool.query(`INSERT INTO job_card_sale_items(organization_id,job_card_id,product_id,quantity,product_name_snapshot,sort_order)
+          VALUES($1,$2,$3,1,'Product',1)`, [organizationId, sale, products[0]]);
+        const { id } = await seedVisitJob(pool, { organizationId, assignedTo: staff.id, createdBy: manager.id, customerId,
+          type: 'PRODUCT_DELIVERY', status: 'NEW', scheduledAt: ago(120), scheduledEndsAt: ago(90), revisionCreatedAt: ago(750) });
+        await pool.query('UPDATE job_cards SET delivery_source_sale_id=$1,created_at=$2 WHERE id=$3', [sale, ago(750), id]);
+        const item = (await pool.query(`INSERT INTO job_card_delivery_items(organization_id,job_card_id,product_id,
+          delivery_purpose,quantity,unit,product_name_snapshot) VALUES($1,$2,$3,'SALE',1,'pcs','Product') RETURNING id`,
+          [organizationId, id, products[0]])).rows[0].id;
+        await pool.query(`INSERT INTO job_card_activity_logs(organization_id,job_card_id,actor_id,event_type,new_value)
+          VALUES($1,$2,$3,'DELIVERY_ITEM_ADDED',$4)`, [organizationId, id, manager.id, { itemId: item, deliveredAt: null }]);
+        if (kind === 'T2') {
+          await seedChangeRequest(pool, { organizationId, jobCardId: id, requestedBy: staff.id,
+            requestedAt: ago(410), jobStatusAtRequest: 'NEW', state: 'CLOSED', resolution: 'CORRECTED', resolvedBy: manager.id, resolvedAt: ago(390) });
+        }
+        await pool.query(`INSERT INTO job_card_assignment_offers(organization_id,job_card_id,assignee_user_id,opened_at,
+          opened_reason,opened_by,acceptance_due_at,state,closed_at,closed_by,close_reason,close_text)
+          VALUES($1,$2,$3,$4,'CREATE',$5,$6,'DECLINED',$7,$8,'OTHER',$9)`,
+          [organizationId, id, staff.id, ago(340), manager.id, ago(180), ago(330), staff.id, kind === 'T2' ? 'Sale paid' : 'Delivered']);
+        await active.execute(manager, id, command(await active.read(manager, id), 'REQUEST'));
+        const rec = await active.execute(staff, id, {
+          ...command(await active.read(staff, id), 'APPLY'), physicalDelivery: true,
+          lines: [{ id: item, quantity: '1.000', deliveredAt: ago(80).toISOString() }],
+        });
+        return { label: kind, id, version: rec.jobVersion };
+      };
+
+      const makeMeetingSubmitted = async (label: string, kind: 'PM' | 'E1' | 'S1' | 'G') => {
+        if (kind === 'PM') {
+          const { id } = await seedVisitJob(pool, { organizationId, assignedTo: staff.id, createdBy: manager.id, customerId,
+            status: 'ACCEPTED', acceptedAt: ago(500), scheduledAt: ago(200), scheduledEndsAt: ago(170), revisionCreatedAt: ago(500) });
+          await seedChangeRequest(pool, { organizationId, jobCardId: id, requestedBy: staff.id,
+            requestedAt: ago(150), jobStatusAtRequest: 'ACCEPTED', state: 'OPEN' });
+          const rec = await service.recordPastMeeting(staff, id, { clientActionId: randomUUID(), expectedVersion: 1, meetingAt: ago(180).toISOString() });
+          const det = await service.patchMeetingDetails(staff, id, { clientActionId: randomUUID(), expectedVersion: rec.version,
+            outcome: 'NOT_INTERESTED', meetingSummary: 'PM meeting completed in clinic' });
+          const sub = await service.submitForApproval(staff, id, { clientActionId: randomUUID(), expectedVersion: det.jobCardVersion, note: 'PM submit' });
+          return { label, id, version: sub.version };
+        }
+        if (kind === 'G') {
+          const { id } = await seedVisitJob(pool, { organizationId, assignedTo: staff.id, createdBy: manager.id, customerId,
+            status: 'ACCEPTED', acceptedAt: ago(500), scheduledAt: ago(180), scheduledEndsAt: ago(150), revisionCreatedAt: ago(500) });
+          const rec = await active.execute(staff, id, {
+            ...command(await active.read(staff, id), 'DIRECT_REPORT'),
+            meetingAt: ago(120).toISOString(), channel: 'PHONE', contact: 'Clinic contact',
+          });
+          const det = await service.patchMeetingDetails(staff, id, { clientActionId: randomUUID(), expectedVersion: rec.jobVersion,
+            outcome: 'NOT_INTERESTED', meetingSummary: `${label} summary` });
+          const sub = await service.submitForApproval(staff, id, { clientActionId: randomUUID(), expectedVersion: det.jobCardVersion, note: `${label} submit` });
+          return { label, id, version: sub.version };
+        }
+        if (kind === 'S1') {
+          const { id } = await seedVisitJob(pool, { organizationId, assignedTo: staff.id, createdBy: manager.id, customerId,
+            status: 'NEW', scheduledAt: ago(200), scheduledEndsAt: ago(170), revisionCreatedAt: ago(600) });
+          await pool.query('UPDATE job_cards SET created_at=$2 WHERE id=$1', [id, ago(600)]);
+          await pool.query(`INSERT INTO job_card_assignment_offers(organization_id,job_card_id,assignee_user_id,opened_at,
+            opened_reason,opened_by,acceptance_due_at,state,closed_at,closed_by,close_reason,close_text)
+            VALUES($1,$2,$3,$4,'CREATE',$5,$6,'DECLINED',$7,$8,'OTHER','Declined after talk')`,
+            [organizationId, id, staff.id, ago(500), manager.id, ago(260), ago(450), staff.id]);
+          await active.execute(manager, id, command(await active.read(manager, id), 'REQUEST'));
+          await active.execute(staff, id, {
+            ...command(await active.read(staff, id), 'DECLARE'),
+            meetingAt: ago(80).toISOString(), channel: 'ONLINE', contact: 'Clinic contact',
+          });
+          await active.execute(manager, id, command(await active.read(manager, id), 'CONFIRM'));
+          const rec = await active.execute(staff, id, command(await active.read(staff, id), 'APPLY'));
+          const det = await service.patchMeetingDetails(staff, id, { clientActionId: randomUUID(), expectedVersion: rec.jobVersion,
+            outcome: 'NOT_INTERESTED', meetingSummary: 'S1 meeting done' });
+          const sub = await service.submitForApproval(staff, id, { clientActionId: randomUUID(), expectedVersion: det.jobCardVersion, note: 'S1 submit' });
+          return { label, id, version: sub.version };
+        }
+        // E1
+        const start = ago(200), end = ago(170), initial = ago(600), reset = ago(20), future = ago(-200), futureEnd = new Date(future.getTime() + 3600000);
+        const parent = await seedVisitJob(pool, { organizationId, assignedTo: staff.id, createdBy: manager.id, customerId,
+          status: 'ACCEPTED', acceptedAt: ago(1100), scheduledAt: ago(1000), scheduledEndsAt: ago(940) });
+        await pool.query(`UPDATE job_cards SET status='COMPLETED',started_at=$2,staff_completed_at=$3,staff_completed_by=assigned_to,
+          manager_approved_at=$4,manager_approved_by=created_by WHERE id=$1`, [parent.id, ago(1000), ago(940), ago(610)]);
+        const { id } = await seedVisitJob(pool, { organizationId, assignedTo: staff.id, createdBy: manager.id, customerId,
+          status: 'NEW', scheduledAt: start, scheduledEndsAt: end, revisionCreatedAt: initial });
+        await pool.query('UPDATE job_cards SET created_at=$2 WHERE id=$1', [id, initial]);
+        await pool.query(`UPDATE job_cards SET engagement_kind='FOLLOW_UP',source_job_card_id=$2,
+          follow_up_instructions='Continue the previous visit' WHERE id=$1`, [id, parent.id]);
+        await pool.query("UPDATE job_card_assignment_history SET source='FOLLOW_UP_CREATE' WHERE job_card_id=$1", [id]);
+        await pool.query("UPDATE job_card_schedule_revisions SET source='FOLLOW_UP_CREATE' WHERE job_card_id=$1", [id]);
+        const reqId = await seedChangeRequest(pool, { organizationId, jobCardId: id, requestedBy: staff.id,
+          requestedAt: ago(130), jobStatusAtRequest: 'ACCEPTED' });
+        await pool.query("UPDATE job_card_change_requests SET reason_code='CUSTOMER_POSTPONED' WHERE id=$1", [reqId]);
+        await pool.query(`INSERT INTO job_card_activity_logs(organization_id,job_card_id,actor_id,event_type,old_value,new_value,created_at,metadata)
+          VALUES($1,$2,$3,'JOB_CREATED',NULL,$5,$6,$10),($1,$2,$4,'JOB_FIELDS_UPDATED',$7,$8,$9,NULL)`,
+          [organizationId, id, staff.id, manager.id,
+            { assignedTo: staff.id, version: 1, status: 'ACCEPTED', acceptedBy: staff.id, acceptedAt: initial, engagementKind: 'FOLLOW_UP' },
+            initial, { status: 'ACCEPTED', scheduledAt: start, scheduledEndsAt: end },
+            { status: 'NEW', scheduledAt: future, scheduledEndsAt: futureEnd }, reset, { sourceJobCardId: parent.id }]);
+        await pool.query(`INSERT INTO job_card_schedule_revisions(organization_id,job_card_id,revision_no,source,
+          scheduled_at,scheduled_ends_at,created_by,created_at,organization_timezone)
+          VALUES($1,$2,2,'RESCHEDULE',$3,$4,$5,$6,'Europe/Istanbul')`, [organizationId, id, future, futureEnd, manager.id, reset]);
+        await pool.query('UPDATE job_cards SET version=2,scheduled_at=$2,scheduled_ends_at=$3 WHERE id=$1', [id, future, futureEnd]);
+        await pool.query(`INSERT INTO job_card_assignment_offers(organization_id,job_card_id,assignee_user_id,
+          opened_by,opened_reason,opened_at,acceptance_due_at,state)
+          VALUES($1,$2,$3,$4,'RESCHEDULE',$5,$6,'OPEN')`,
+          [organizationId, id, staff.id, manager.id, reset, ago(-80)]);
+        await active.execute(manager, id, command(await active.read(manager, id), 'REQUEST'));
+        await active.execute(staff, id, {
+          ...command(await active.read(staff, id), 'DECLARE'),
+          meetingAt: ago(80).toISOString(), channel: 'IN_PERSON', contact: 'Clinic contact',
+        });
+        await active.execute(manager, id, { ...command(await active.read(manager, id), 'CONFIRM'), plan: 'RELEASE' });
+        const rec = await active.execute(staff, id, command(await active.read(staff, id), 'APPLY'));
+        const det = await service.patchMeetingDetails(staff, id, { clientActionId: randomUUID(), expectedVersion: rec.jobVersion,
+          outcome: 'NOT_INTERESTED', meetingSummary: 'E1 earlier meeting' });
+        const sub = await service.submitForApproval(staff, id, { clientActionId: randomUUID(), expectedVersion: det.jobCardVersion, note: 'E1 submit' });
+        return { label, id, version: sub.version };
+      };
+
+      const cards = [
+        await makeMeetingSubmitted('PM', 'PM'),
+        await makeDeliverySubmitted('T1'),
+        await makeDeliverySubmitted('T2'),
+        await makeMeetingSubmitted('E1', 'E1'),
+        await makeMeetingSubmitted('S1', 'S1'),
+        await makeMeetingSubmitted('G1', 'G'),
+        await makeMeetingSubmitted('G2', 'G'),
+        await makeMeetingSubmitted('G3', 'G'),
+        await makeMeetingSubmitted('G4', 'G'),
+        await makeMeetingSubmitted('G5', 'G'),
+        await makeMeetingSubmitted('G6', 'G'),
+      ];
+      expect(cards).toHaveLength(11);
+
+      for (const card of cards) {
+        const denied = await callJobRoute(manager, {
+          method: 'POST', url: `/api/job-cards/${card.id}/approve`,
+          payload: { clientActionId: randomUUID(), expectedVersion: card.version, note: `Only note for ${card.label}` },
+        }, service, { pool, outcomes: active });
+        expect(denied.statusCode, card.label).toBe(409);
+        expect(denied.json(), card.label).toMatchObject({ code: 'FIELD_VERIFICATION_REQUIRED' });
+        expect((await pool.query('SELECT status FROM job_cards WHERE id=$1', [card.id])).rows).toEqual([{ status: 'WAITING_APPROVAL' }]);
+      }
+      expect((await pool.query('SELECT count(*)::int AS n FROM job_field_verifications')).rows).toEqual([{ n: 0 }]);
+
+      for (const card of cards) {
+        const fv = await customerCallback(service, manager, card.id);
+        const ok = await callJobRoute(manager, {
+          method: 'POST', url: `/api/job-cards/${card.id}/approve`,
+          payload: { clientActionId: randomUUID(), expectedVersion: card.version, fieldVerification: fv },
+        }, service, { pool, outcomes: active });
+        expect(ok.statusCode, card.label).toBe(200);
+        const after = (await service.fieldVerification(manager, card.id)).review;
+        expect(after?.approval).toMatchObject({ manager: manager.id, method: 'CUSTOMER_CALLBACK' });
+      }
+    });
+  });
+
+  it('K02 K03 K07 K10 K12 rejects unauthorized, self-approved, stale-role, incomplete and unbound evidence on HTTP', async () => {
+    await withPmSchema('field_api', async pool => {
+      const { id, manager, staff, otherStaff, service, active, approval, organizationId } = await submitDelivery(pool, 'T2');
+      const foreign = await seedPmOrg(pool);
+      const route = async (actor:typeof staff|typeof manager, payload:Record<string,unknown>) =>
+        callJobRoute(actor,{ method:'POST',url:'/api/job-cards/'+id+'/approve',payload },service,{pool,outcomes:active});
+      const fieldVerification = await customerCallback(service, manager, id);
+      const before = (await pool.query('SELECT version,status FROM job_cards WHERE id=$1',[id])).rows;
+      const attempt = { ...approval, fieldVerification };
+      // K02: staff, otherStaff, and foreign org rejected without disclosing details
+      expect((await route(staff, attempt)).statusCode).toBe(403);
+      expect((await route(otherStaff, attempt)).statusCode).toBe(403);
+      expect((await route(foreign.manager, attempt)).statusCode).toBe(404);
+      expect((await callJobRoute(staff,{method:'GET',url:'/api/job-cards/'+id+'/field-verification'},
+        service,{pool,outcomes:active})).statusCode).toBe(403);
+      expect((await callJobRoute(otherStaff,{method:'GET',url:'/api/job-cards/'+id+'/field-verification'},
+        service,{pool,outcomes:active})).statusCode).toBe(403);
+      expect((await callJobRoute(foreign.manager,{method:'GET',url:'/api/job-cards/'+id+'/field-verification'},
+        service,{pool,outcomes:active})).statusCode).toBe(404);
+
+      // K03: declarant promoted to MANAGER still cannot self-approve; demoted manager with stale token fails both with & without fieldVerification
+      const secondMgrId = (await pool.query<{ id: string }>(
+        `INSERT INTO users(organization_id,name,email,password_hash,role)
+         VALUES($1,'Stale Manager','stale@example.test','x','MANAGER') RETURNING id`,
+        [organizationId],
+      )).rows[0]!.id;
+      const staleManager = { id: secondMgrId, organizationId, role: 'MANAGER' as const };
+      const staleFv = await customerCallback(service, staleManager, id);
+      await pool.query(`UPDATE users SET role='STAFF' WHERE organization_id=$1 AND id=$2`, [organizationId, secondMgrId]);
+      await expect(service.approve(staleManager, id, { ...approval, clientActionId: randomUUID(), fieldVerification: staleFv }))
+        .rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+      await expect(service.approve(staleManager, id, { ...approval, clientActionId: randomUUID() }))
+        .rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+      await pool.query(`UPDATE users SET role='MANAGER' WHERE organization_id=$1 AND id=$2`, [organizationId, staff.id]);
+      const selfAsManager = { ...staff, role: 'MANAGER' as const };
+      const selfFv = await customerCallback(service, selfAsManager, id);
+      await expect(service.approve(selfAsManager, id, { ...approval, clientActionId: randomUUID(), fieldVerification: selfFv }))
+        .rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+      await pool.query(`UPDATE users SET role='STAFF' WHERE organization_id=$1 AND id=$2`, [organizationId, staff.id]);
+
+      // K07 / K12: unbound contact, bad proof, future time, pre-delivery time, malformed inputs, URL, note-only
+      for (const bad of [
+        { ...fieldVerification, contactId:foreign.metContactId },
+        { ...fieldVerification, contactId:randomUUID() },
+        { ...fieldVerification, proof:'0'.repeat(64) },
+        { ...fieldVerification, verifiedAt:ago(-10).toISOString() },
+        { ...fieldVerification, verifiedAt:ago(120).toISOString() },
+      ]) {
+        expect((await route(manager,{...attempt,fieldVerification:bad,clientActionId:randomUUID()})).json())
+          .toMatchObject({code:'FIELD_VERIFICATION_REQUIRED'});
+      }
+      for (const malformed of [
+        { ...fieldVerification, findings:'   ' },
+        { ...fieldVerification, findings:'short' },
+        { ...fieldVerification, method:'PAYMENT' },
+        { ...fieldVerification, findings:'https://invalid.test/record' },
+        { ...fieldVerification, location:{latitude:0,longitude:0} },
+      ]) expect((await route(manager,{...attempt,fieldVerification:malformed,clientActionId:randomUUID()})).statusCode).toBe(400);
+      expect((await route(manager,{...approval,note:'Paid in full'})).json()).toMatchObject({code:'FIELD_VERIFICATION_REQUIRED'});
+      expect((await pool.query('SELECT version,status FROM job_cards WHERE id=$1',[id])).rows).toEqual(before);
+      expect((await pool.query('SELECT 1 FROM job_field_verifications WHERE job_card_id=$1',[id])).rowCount).toBe(0);
+
+      // Positive approval succeeds
+      expect((await route(manager, {...attempt,clientActionId:randomUUID()})).statusCode).toBe(200);
+      // Deactivated manager rejected with 403 on fieldVerification read
+      await pool.query('UPDATE users SET is_active=false WHERE organization_id=$1 AND id=$2',[organizationId,manager.id]);
+      await expect(service.fieldVerification(manager,id)).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+    });
+  });
+
+  it('K05 K06 K08 K10 keeps submit location distinct from START, blocks post-hoc contact tampering & declaration copies, and guards paired sale approvals', async () => {
+    await withPmSchema('field_loc_tamper', async pool => {
+      const org = await seedPmOrg(pool);
+      const { organizationId, customerId, staff, manager, products } = org;
+      const { service } = buildPmService(pool, { now: new Date(Date.now() + 5000) }, {
+        assignmentWindowEnabled: true,
+        pastMeetingRecoveryEnabled: true,
+        reverseGeocoder: { reverseGeocode: async () => ({ status: 'failed' }) },
+      });
+
+      // K06: Normal START -> SUBMIT -> APPROVE works without fieldVerification and rejects unexpected fieldVerification
+      const normalJob = await seedVisitJob(pool, { organizationId, customerId, assignedTo: staff.id, createdBy: manager.id,
+        status: 'ACCEPTED', acceptedAt: ago(120), scheduledAt: ago(30), scheduledEndsAt: ago(-30), revisionCreatedAt: ago(120) });
+      const started = await service.start(staff, normalJob.id, {
+        clientActionId: randomUUID(), expectedVersion: 1,
+        locationCapture: { outcome: 'unavailable', reason: 'PERMISSION_DENIED' },
+      });
+      const normalDet = await service.patchMeetingDetails(staff, normalJob.id, { clientActionId: randomUUID(),
+        expectedVersion: started.version, meetingAt: ago(15).toISOString(), metContactId: org.metContactId,
+        outcome: 'NOT_INTERESTED', meetingSummary: 'Normal visit completed on time' });
+      const normalSub = await service.submitForApproval(staff, normalJob.id, { clientActionId: randomUUID(),
+        expectedVersion: normalDet.jobCardVersion, note: 'Normal submit' });
+      expect((await service.fieldVerification(manager, normalJob.id)).review).toBeNull();
+      await expect(service.approve(manager, normalJob.id, {
+        clientActionId: randomUUID(), expectedVersion: normalSub.version,
+        fieldVerification: { method: 'CUSTOMER_CALLBACK', contactId: org.metContactId, verifiedAt: new Date().toISOString(),
+          findings: 'Unexpected verification on a normal started job card', proof: 'a'.repeat(64) },
+      })).rejects.toMatchObject({ code: 'FIELD_VERIFICATION_REQUIRED' });
+      expect((await service.approve(manager, normalJob.id, { clientActionId: randomUUID(), expectedVersion: normalSub.version })).status).toBe('COMPLETED');
+
+      // K05 + K08 + K10: PM with today's submit location + linked sale pair
+      const pmJob = await seedVisitJob(pool, { organizationId, customerId, assignedTo: staff.id, createdBy: manager.id,
+        status: 'ACCEPTED', acceptedAt: ago(500), scheduledAt: ago(200), scheduledEndsAt: ago(170), revisionCreatedAt: ago(500) });
+      await seedChangeRequest(pool, { organizationId, jobCardId: pmJob.id, requestedBy: staff.id,
+        requestedAt: ago(160), jobStatusAtRequest: 'ACCEPTED', state: 'OPEN' });
+      // K04 on PM endpoint: extra locationCapture/startedAt/fieldVerification rejected with 400
+      for (const badPm of [
+        { clientActionId: randomUUID(), expectedVersion: 1, meetingAt: ago(180).toISOString(), locationCapture: { outcome: 'CAPTURED' } },
+        { clientActionId: randomUUID(), expectedVersion: 1, meetingAt: ago(180).toISOString(), startedAt: ago(180).toISOString() },
+        { clientActionId: randomUUID(), expectedVersion: 1, meetingAt: ago(180).toISOString(), verified: true },
+      ]) {
+        expect((await callJobRoute(staff, { method: 'POST', url: `/api/job-cards/${pmJob.id}/record-past-meeting`, payload: badPm }, service, { pool })).statusCode).toBe(400);
+      }
+      const pmRec = await service.recordPastMeeting(staff, pmJob.id, { clientActionId: randomUUID(), expectedVersion: 1, meetingAt: ago(180).toISOString() });
+      // Create a post-hoc contact AFTER recordedAt (K08: staff-added phone must not qualify)
+      const postHocContactId = (await pool.query<{ id: string }>(
+        `INSERT INTO contacts(organization_id,customer_id,name,title,phone,updated_at)
+         VALUES($1,$2,'Staff Added Phone','Dr.','+905551112233',clock_timestamp()+interval '2 seconds') RETURNING id`,
+        [organizationId, customerId],
+      )).rows[0]!.id;
+      // Another customer's contact in the same org (K08)
+      const otherCustId = (await pool.query<{ id: string }>(
+        `INSERT INTO customers(organization_id,name,customer_type,status) VALUES($1,'Other Clinic','clinic','active') RETURNING id`, [organizationId],
+      )).rows[0]!.id;
+      const otherCustContactId = (await pool.query<{ id: string }>(
+        `INSERT INTO contacts(organization_id,customer_id,name,title,phone,updated_at)
+         VALUES($1,$2,'Other Clinic Contact','Dr.','+905550000001',$3) RETURNING id`,
+        [organizationId, otherCustId, ago(600)],
+      )).rows[0]!.id;
+
+      // Link a paired SALE to the PM visit (K10)
+      const pmSummaryText = 'Customer discussed implant set pricing at clinic.';
+      const pmDet = await service.patchMeetingDetails(staff, pmJob.id, { clientActionId: randomUUID(),
+        expectedVersion: pmRec.version, outcome: 'NO_DECISION', metContactId: org.metContactId, meetingSummary: pmSummaryText });
+      const saleCreated = await callJobRoute(staff, {
+        method: 'POST',
+        url: `/api/job-cards/${pmJob.id}/sales?includeSaleCapability=true`,
+        payload: {
+          clientActionId: randomUUID(),
+          expectedSourceVersion: pmDet.jobCardVersion,
+          title: 'Paired Sale',
+          soldAt: ago(180).toISOString(),
+          saleContactId: org.metContactId,
+          items: [{ productId: products[0]!, quantity: 1 }],
+        },
+      }, service, { pool });
+      expect(saleCreated.statusCode, saleCreated.body).toBe(201);
+      const sale = { id: saleCreated.json().jobCardId as string, version: saleCreated.json().version as number };
+      const visitVerAfterSale = (await pool.query('SELECT version FROM job_cards WHERE id=$1', [pmJob.id])).rows[0].version as number;
+      // K05: submit WITH today's GPS locationCapture
+      const pmSub = await service.submitForApproval(staff, pmJob.id, {
+        clientActionId: randomUUID(), expectedVersion: visitVerAfterSale, expectedSaleVersion: sale.version,
+        note: 'Submitting with today location',
+        locationCapture: { outcome: 'captured', latitude: 41.01, longitude: 28.97, accuracyMeters: 15, capturedAt: new Date().toISOString() },
+      });
+      expect(pmSub.submitLocationComparison ?? null).toBeNull();
+      const review = (await service.fieldVerification(manager, pmJob.id)).review!;
+      expect(review.submitLocation).toBe('CAPTURED');
+      expect(review.contacts.map(c => c.id)).not.toContain(postHocContactId);
+      expect(review.contacts.map(c => c.id)).not.toContain(otherCustContactId);
+
+      // K10: approving from the SALE side redirects to the visit; approving the pair without fieldVerification fails atomically
+      const saleSideAttempt = await callJobRoute(manager, {
+        method: 'POST', url: `/api/job-cards/${sale.id}/approve?includeSaleCapability=true`,
+        payload: { clientActionId: randomUUID(), expectedVersion: sale.version + 1, note: 'Approve from sale side' },
+      }, service, { pool });
+      expect(saleSideAttempt.statusCode).toBe(409);
+      const saleVerNow = (await pool.query('SELECT version FROM job_cards WHERE id=$1', [sale.id])).rows[0].version;
+      await expect(service.approve(manager, pmJob.id, {
+        clientActionId: randomUUID(), expectedVersion: pmSub.version, expectedSaleVersion: saleVerNow, note: 'No verification',
+      })).rejects.toMatchObject({ code: 'FIELD_VERIFICATION_REQUIRED' });
+
+      // K08: post-hoc contact, other-customer contact, and copied meeting summary are all rejected
+      const validFv = await customerCallback(service, manager, pmJob.id);
+      for (const badFv of [
+        { ...validFv, contactId: postHocContactId },
+        { ...validFv, contactId: otherCustContactId },
+        { ...validFv, findings: '  CUSTOMER discussed   implant set pricing at clinic. ' },
+      ]) {
+        await expect(service.approve(manager, pmJob.id, {
+          clientActionId: randomUUID(), expectedVersion: pmSub.version, expectedSaleVersion: saleVerNow, fieldVerification: badFv,
+        })).rejects.toMatchObject({ code: 'FIELD_VERIFICATION_REQUIRED' });
+      }
+      // Positive paired approval succeeds atomically
+      const approved = await service.approve(manager, pmJob.id, {
+        clientActionId: randomUUID(), expectedVersion: pmSub.version, expectedSaleVersion: saleVerNow, fieldVerification: validFv,
+      });
+      expect(approved.status).toBe('COMPLETED');
+      expect((await pool.query('SELECT status FROM job_cards WHERE id=$1', [sale.id])).rows).toEqual([{ status: 'COMPLETED' }]);
+    });
+  });
+
+  it('K13 K14 K15 records one immutable proof with rollback, concurrent managers, linked-sale/contact proof binding', async () => {
+    await withPmSchema('field_integrity', async pool => {
+      const { id, sale, manager, organizationId, service, approval } = await submitDelivery(pool);
+      const secondManagerId = (await pool.query<{ id: string }>(
+        `INSERT INTO users(organization_id,name,email,password_hash,role)
+         VALUES($1,'Second Manager','mgr2@example.test','x','MANAGER') RETURNING id`,
+        [organizationId],
+      )).rows[0]!.id;
+      const manager2 = { id: secondManagerId, organizationId, role: 'MANAGER' as const };
+
+      // K13: contact deactivation invalidates prior proof
+      const fieldVerification = await customerCallback(service, manager, id);
+      await pool.query(`UPDATE contacts SET is_active=false WHERE id=$1`,[fieldVerification.contactId]);
+      await expect(service.approve(manager,id,{ ...approval,fieldVerification })).rejects.toMatchObject({code:'FIELD_VERIFICATION_REQUIRED'});
+
+      // K13: source sale mutation invalidates prior proof
+      const beforeSaleBump = await customerCallback(service, manager, id);
+      await pool.query(`UPDATE job_cards SET version=version+1 WHERE id=$1`, [sale]);
+      await expect(service.approve(manager, id, { ...approval, clientActionId: randomUUID(), fieldVerification: beforeSaleBump }))
+        .rejects.toMatchObject({ code: 'FIELD_VERIFICATION_REQUIRED' });
+
+      const current = await customerCallback(service, manager, id);
+      const current2 = await customerCallback(service, manager2, id);
+      expect(current.contactId).not.toBe(fieldVerification.contactId);
+
+      // K15: direct status update without verification rejected by deferred trigger; late failure rolls back atomically
+      await expect(pool.query(`UPDATE job_cards SET status='COMPLETED',manager_approved_at=clock_timestamp(),
+        manager_approved_by=$2,version=version+1 WHERE id=$1`,[id,manager.id])).rejects.toMatchObject({code:'23514'});
+      await pool.query(`CREATE FUNCTION fail_field_completion() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN RAISE EXCEPTION 'fixture late failure'; END $$;
+        CREATE CONSTRAINT TRIGGER field_late_failure AFTER INSERT ON job_field_verifications
+        DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fail_field_completion()`);
+      await expect(service.approve(manager,id,{ ...approval,clientActionId:randomUUID(),fieldVerification:current })).rejects.toThrow();
+      expect((await pool.query('SELECT status FROM job_cards WHERE id=$1',[id])).rows).toEqual([{status:'WAITING_APPROVAL'}]);
+      expect((await pool.query('SELECT 1 FROM job_field_verifications WHERE job_card_id=$1',[id])).rowCount).toBe(0);
+      await pool.query('DROP TRIGGER field_late_failure ON job_field_verifications');
+
+      // K14: two distinct managers race concurrently; at most one succeeds and one immutable proof is written
+      const m1Input = { ...approval, clientActionId: randomUUID(), fieldVerification: current };
+      const m2Input = { ...approval, clientActionId: randomUUID(), fieldVerification: current2 };
+      const results = await Promise.allSettled([
+        service.approve(manager, id, m1Input),
+        service.approve(manager2, id, m2Input),
+      ]);
+      const winnerIdx = results.findIndex(result => result.status === 'fulfilled');
+      expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+      const winnerActor = winnerIdx === 0 ? manager : manager2;
+      const winnerInput = winnerIdx === 0 ? m1Input : m2Input;
+      // Exact replay succeeds; mutated findings under same clientActionId rejected with 409
+      expect((await service.approve(winnerActor, id, winnerInput)).status).toBe('COMPLETED');
+      await expect(service.approve(winnerActor, id, {
+        ...winnerInput, fieldVerification: { ...winnerInput.fieldVerification, findings: 'Another claimant states a different time' },
+      })).rejects.toMatchObject({ statusCode: 409 });
+      expect((await pool.query('SELECT manager_id,contact_id,proof FROM job_field_verifications WHERE job_card_id=$1',[id])).rows)
+        .toEqual([{ manager_id: winnerActor.id, contact_id: winnerInput.fieldVerification.contactId, proof: winnerInput.fieldVerification.proof }]);
+      await expect(pool.query("UPDATE job_field_verifications SET findings='Changed after the approval' WHERE job_card_id=$1",[id]))
+        .rejects.toMatchObject({code:'23514'});
+      await expect(pool.query('DELETE FROM job_field_verifications WHERE job_card_id=$1', [id]))
+        .rejects.toMatchObject({ code: '23514' });
+    });
+  });
+
+  it('K04 K08 K11 K16 preserves source identity, exact flag-off GET/POST/replay, and distinct 30-day counts without double counting', async () => {
+    await withPmSchema('field_repeat', async pool => {
+      const sample = await meeting(pool,'G');
+      const { id, active, disabled, service, manager, staff, otherStaff, customerId, organizationId } = sample;
+      const foreign = await seedPmOrg(pool);
+      const second = await seedVisitJob(pool,{ organizationId,customerId,assignedTo:staff.id,createdBy:manager.id,
+        status:'ACCEPTED',acceptedAt:ago(600),scheduledAt:ago(180),scheduledEndsAt:ago(150),revisionCreatedAt:ago(600) });
+      // Manager-only REQUEST on a third card must NOT increment staff's 30-day count (K16)
+      const requestOnly = await seedVisitJob(pool, { organizationId, customerId, assignedTo: staff.id, createdBy: manager.id,
+        status: 'NEW', scheduledAt: ago(200), scheduledEndsAt: ago(170), revisionCreatedAt: ago(500) });
+      await pool.query(`INSERT INTO job_card_assignment_offers(organization_id,job_card_id,assignee_user_id,opened_at,
+        opened_reason,opened_by,acceptance_due_at,state,closed_at,closed_by,close_reason,close_text)
+        VALUES($1,$2,$3,$4,'CREATE',$5,$6,'DECLINED',$7,$8,'OTHER','Declined')`,
+        [organizationId, requestOnly.id, staff.id, ago(480), manager.id, ago(400), ago(420), staff.id]);
+      await active.execute(manager, requestOnly.id, command(await active.read(manager, requestOnly.id), 'REQUEST'));
+      // Another staff member's historical card on the same customer must NOT increment staff's count (K16)
+      const otherStaffCard = await seedVisitJob(pool, { organizationId, customerId, assignedTo: otherStaff.id, createdBy: manager.id,
+        status: 'ACCEPTED', acceptedAt: ago(500), scheduledAt: ago(180), scheduledEndsAt: ago(150), revisionCreatedAt: ago(500) });
+      await active.execute(otherStaff, otherStaffCard.id, {
+        ...command(await active.read(otherStaff, otherStaffCard.id), 'DIRECT_REPORT'),
+        meetingAt: ago(80).toISOString(), channel: 'PHONE', contact: 'Clinic contact',
+      });
+      // Foreign org historical card must NOT increment staff's count (K16)
+      const foreignCard = await seedVisitJob(pool, { organizationId: foreign.organizationId, customerId: foreign.customerId,
+        assignedTo: foreign.staff.id, createdBy: foreign.manager.id, status: 'ACCEPTED', acceptedAt: ago(500),
+        scheduledAt: ago(180), scheduledEndsAt: ago(150), revisionCreatedAt: ago(500) });
+      await active.execute(foreign.staff, foreignCard.id, {
+        ...command(await active.read(foreign.staff, foreignCard.id), 'DIRECT_REPORT'),
+        meetingAt: ago(80).toISOString(), channel: 'PHONE', contact: 'Foreign contact',
+      });
+
+      const forJob = async (jobId:string) => ({
+        ...command(await active.read(staff,jobId),'DIRECT_REPORT'),
+        meetingAt:ago(80).toISOString(),channel:'PHONE',contact:'Customer contact',
+      });
+      const first = await forJob(id);
+      for (const invalid of [
+        {...first,channel:'UNVERIFIED'},
+        {...first,locationCapture:{outcome:'captured'}},
+        {...first,verified:true},
+        {...first,startedAt:ago(80).toISOString()},
+      ]) await expect(active.execute(staff,id,invalid)).rejects.toMatchObject({statusCode:400});
+      const original = await active.execute(staff,id,first);
+      expect(await active.execute(staff,id,first)).toEqual(original);
+      // Even with requestOnly, otherStaffCard, and foreignCard present, staff has 0 prior cards!
+      expect((await service.fieldVerification(manager,id)).review).toMatchObject({priorCards:0, priorByPath:[]});
+
+      // Revision & resubmit on the first card must NOT double-count it
+      const firstDet = await service.patchMeetingDetails(staff, id, { clientActionId: randomUUID(),
+        expectedVersion: original.jobVersion, outcome: 'NOT_INTERESTED', meetingSummary: 'Initial summary' });
+      const firstSub = await service.submitForApproval(staff, id, { clientActionId: randomUUID(),
+        expectedVersion: firstDet.jobCardVersion, note: 'First submit' });
+      const firstRev = await service.requestRevision(manager, id, { clientActionId: randomUUID(),
+        expectedVersion: firstSub.version, revisionReason: 'Check details' });
+      const firstRes = await service.resume(staff, id, { clientActionId: randomUUID(), expectedVersion: firstRev.version });
+      await service.submitForApproval(staff, id, { clientActionId: randomUUID(), expectedVersion: firstRes.version, note: 'Second submit' });
+
+      const other = await active.execute(staff,second.id,await forJob(second.id));
+      const { review } = await service.fieldVerification(manager,second.id);
+      expect(review).toMatchObject({priorCards:1,priorByPath:[{kind:'CURRENT_CYCLE',status:'WAITING_APPROVAL',count:1}]});
+      expect((await callJobRoute(staff,{method:'GET',url:'/api/job-cards/'+second.id+'/field-verification'},
+        service,{pool,outcomes:active})).statusCode).toBe(403);
+
+      // K11: even with outcomes disabled (or omitted from routes), GET /field-verification and POST /approve still enforce verification & preserve replay!
+      const details = await service.patchMeetingDetails(staff,second.id,{clientActionId:randomUUID(),
+        expectedVersion:other.jobVersion,outcome:'NOT_INTERESTED',meetingSummary:'Discussion was not successful'});
+      const submitted = await service.submitForApproval(staff,second.id,{clientActionId:randomUUID(),
+        expectedVersion:details.jobCardVersion,note:'Please verify details'});
+      const flagOffRead = await callJobRoute(manager, { method: 'GET', url: `/api/job-cards/${second.id}/field-verification` },
+        service, { pool, outcomes: disabled });
+      expect(flagOffRead.statusCode).toBe(200);
+      expect(flagOffRead.json().review).toMatchObject({ priorCards: 1 });
+      const url='/api/job-cards/'+second.id+'/approve';
+      const denied = await callJobRoute(manager,{method:'POST',url,payload:{clientActionId:randomUUID(),
+        expectedVersion:submitted.version,note:'Old approval request'}},service,{pool,outcomes:disabled});
+      expect(denied.json()).toMatchObject({code:'FIELD_VERIFICATION_REQUIRED'});
+      const fieldVerification = await customerCallback(service,manager,second.id);
+      const approvePayload = { clientActionId: randomUUID(), expectedVersion: submitted.version, fieldVerification };
+      expect((await callJobRoute(manager,{method:'POST',url,payload:approvePayload},service,{pool,outcomes:disabled})).statusCode).toBe(200);
+      // Exact replay with flag off and flag on both return 200
+      expect((await callJobRoute(manager,{method:'POST',url,payload:approvePayload},service,{pool,outcomes:disabled})).statusCode).toBe(200);
+      expect((await callJobRoute(manager,{method:'POST',url,payload:approvePayload},service,{pool,outcomes:active})).statusCode).toBe(200);
+      expect((await pool.query(`SELECT count(*)::int AS n FROM job_card_accountability_facts
+        WHERE job_card_id=ANY($1::uuid[]) AND fact_type='STARTED'`,[[id,second.id]])).rows).toEqual([{n:0}]);
     });
   });
 });

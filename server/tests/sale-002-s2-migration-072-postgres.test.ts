@@ -189,11 +189,13 @@ describe.skipIf(!databaseUrl)('SALE-002 S2 migration 072 (R9)', () => {
         delivery_predecessor_id: _predecessor, delivery_evidence: _evidence,
         delivery_evidence_source: _source, delivery_evidence_occurred_at: _occurredAt,
         delivery_evidence_recorded_at: _recordedAt,
-        outcome_origin_id: _OutcomeOrigin, retrospective_recorded_at: _retrospectiveRecordedAt, ...afterOld
+        outcome_origin_id: _OutcomeOrigin, retrospective_recorded_at: _retrospectiveRecordedAt,
+        legacy_field_approval: _legacyFieldApproval, ...afterOld
       } = (await pool.query('SELECT *, xmin::text AS xmin FROM job_cards WHERE id=$1',
         [startedSale])).rows[0];
       expect(_retrospectiveRecordedAt).toBeNull();
       expect(_OutcomeOrigin).toBeNull();
+      expect(_legacyFieldApproval).toBe(false);
       expect(afterOld).toEqual(beforeOld);
       expect(await runMigrations({ migrationsDirectory, store })).toEqual({ appliedVersions: [] });
 

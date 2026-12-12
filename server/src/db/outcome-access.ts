@@ -4,15 +4,15 @@ type Connection = Pick<PoolClient, 'query'>;
 export const OUTCOME_HEAD = '083_outcome_review';
 export const outcomeTables = [
   'job_outcome_reviews', 'job_outcome_events', 'job_outcome_origins',
-  'job_outcome_delivery_lines', 'job_outcome_corrections', 'job_outcome_plans',
+  'job_outcome_delivery_lines', 'job_outcome_corrections', 'job_outcome_plans', 'job_field_verifications',
 ] as const;
 export const outcomeMutable = ['job_outcome_reviews', 'job_outcome_plans'] as const;
 const writeTables = ['job_cards', ...outcomeTables];
 const commitTables = [...writeTables, 'job_card_delivery_items', 'job_card_meeting_details',
   'job_card_accountability_facts', 'job_card_lifecycle_intents', 'job_card_assignment_offers', 'job_card_change_requests', 'job_card_activity_logs'];
 const routineHashes = [
-  '3c295bd3544adc4049b2f2f5c032d8a24097b864e10b17e44636d1470521c6e9',
-  'b21babad33bca43237800fced1d18258d593423d5b0042eb2a169c7e3e4b9f39',
+  '3ba1d2bbcca1b3fe53edfb1b853e0412f5f27c1893ee72ad65216d1b55b5b95b',
+  '570c43fa6128ddced5b93c5440b1b4f556783e6a93b424d7810d06dd74843e72',
 ];
 
 // Trigger execution uses the registered OID. Runtime needs no schema or routine grant.
@@ -75,6 +75,8 @@ export async function resealRestoredGuards(client: Connection) {
       FOR EACH ROW EXECUTE FUNCTION servora_guard.outcome_commit_guard();
     INSERT INTO pg_temp.outcome_restore_keys
       SELECT organization_id,job_card_id FROM public.job_outcome_reviews
+      UNION SELECT organization_id,id FROM public.job_cards WHERE retrospective_recorded_at IS NOT NULL
+      UNION SELECT organization_id,job_card_id FROM public.job_field_verifications
       UNION SELECT organization_id,job_card_id FROM public.job_card_assignment_offers WHERE close_reason='OUTCOME_REVIEW'
       UNION SELECT organization_id,job_card_id FROM public.job_card_change_requests WHERE resolution='PREVIOUS_MEETING_RECORDED';
     DROP TABLE pg_temp.outcome_restore_keys;

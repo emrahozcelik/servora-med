@@ -38,6 +38,10 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
   const discover: preHandlerHookHandler = async (_request,reply) => {
     if (outcomes) reply.header('x-job-outcome-review','1');
   };
+  app.get<{ Params: { id: string } }>('/:id/field-verification', secured, (request, reply) => {
+    reply.header('cache-control', 'private, no-store');
+    return options.service.fieldVerification(request.currentUser!, request.params.id);
+  });
   if (outcomes) {
     app.get<{ Querystring:{offset?:string} }>('/outcome-reviews',secured,(request,reply)=>{
       reply.header('cache-control','private, no-store');

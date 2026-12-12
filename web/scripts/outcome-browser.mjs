@@ -154,10 +154,29 @@ async function finish(staff,manager,sample,result){
   await manager.goto(url+'/jobs/'+sample.id);
   await manager.getByRole('button',{name:'Kontrolü tamamla ve işi kapat',exact:true}).click();
   const dialog=manager.getByRole('dialog');
-  await dialog.locator('textarea').fill('Sonuç kontrol edildi.');
+  const approval=dialog.getByRole('button',{name:/^İşi onayla/});
+  await dialog.getByText('Geçmiş gerçekleşme · Başlangıç konumu yok',{exact:true}).waitFor();
+  assert(await approval.isDisabled());
+  const response=await manager.request.get(url+'/api/job-cards/'+sample.id+'/field-verification?includeSaleCapability=true');
+  assert.equal(response.status(),200);
+  const {review}=await response.json();
+  const missing=await manager.request.post(url+'/api/job-cards/'+sample.id+'/approve?includeSaleCapability=true',
+    {data:{clientActionId:crypto.randomUUID(),expectedVersion:review.jobVersion,note:'Eski istemci isteği'}});
+  assert.equal(missing.status(),409);
+  assert.equal((await missing.json()).code,'FIELD_VERIFICATION_REQUIRED');
+  await dialog.getByLabel('Teyit alınan müşteri irtibatı').selectOption(review.contacts[0].id);
+  const now=new Date(Date.now()-60000);
+  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Istanbul',
+    year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+    .formatToParts(now).map(part=>[part.type,part.value]));
+  await dialog.getByLabel('Müşteri teyidinin zamanı').fill(
+    parts.year+'-'+parts.month+'-'+parts.day+'T'+parts.hour+':'+parts.minute);
+  await dialog.getByLabel('Müşterinin doğruladığı bilgiler').fill('Müşteri gerçekleşme zamanı ve iş kapsamını telefon görüşmesinde doğruladı.');
+  await dialog.locator('textarea').last().fill('Sonuç kontrol edildi.');
   await dialog.getByRole('button',{name:/^İşi onayla/}).click();
   await dialog.waitFor({state:'hidden'});
   await manager.locator('[data-job-detail-section="feedback"]').waitFor();
+  await manager.locator('[data-field-verification-audit="true"]').waitFor();
   await manager.screenshot({path:dir+'/'+sample.k+'-approved.png'});
   await notice(staff,'job.approved');
   console.log(sample.k,'approved');

@@ -1,5 +1,6 @@
 import { assertCriticalActionRequestHash, clientActionReused } from '../../db/critical-action.js';
 import { uuidString } from './validation.js';
+import { parseFieldVerification, type FieldVerificationInput } from './field-verification.js';
 import { AppError } from '../../errors/index.js';
 import { isManagementRole } from '../auth/types.js';
 import { createHash, randomUUID } from 'node:crypto';
@@ -423,6 +424,7 @@ type SubmitInput = PairLifecycleInput & {
   followUpProposal?: FollowUpProposalInput; locationCapture?: unknown;
 };
 type ApproveInput = PairLifecycleInput & {
+  fieldVerification?: unknown;
   releaseHeldSlot?: true;
   followUp?: ApproveFollowUpInput;
   /** SALE-002 §5.1: raw body member, parsed by `parseSaleApprovalDelivery`. */
@@ -436,7 +438,8 @@ type RevisionInput = PairLifecycleInput & {
 };
 type CancelInput = LifecycleInput & { cancelReason: string; followUpContinuity?: unknown };
 // Preserve the original identity of all approvals without a hold decision.
-function approvalIdentity(base: string, releaseHeldSlot?: string) {
+function approvalIdentity(base: string, releaseHeldSlot?: string, evidence?: FieldVerificationInput) {
+  if (evidence) base = createHash('sha256').update(JSON.stringify(['FIELD_VERIFICATION', base, evidence])).digest('hex');
   if (!releaseHeldSlot) return { requestHash: base };
   return { releaseHeldSlot, requestHash: createHash('sha256')
     .update(JSON.stringify(['RELEASE_HELD_SLOT', base, releaseHeldSlot])).digest('hex') };
@@ -514,6 +517,7 @@ type LifecycleDefinition = {
   noteContext: JobCardOperationalNoteContext | null;
   followUpProposal?: FollowUpProposalInput;
   approveFollowUp?: ApproveFollowUpInput;
+  fieldVerification?: FieldVerificationInput;
   /** SALE-002 §5: the delivery the approval opens; only ever set on APPROVE. */
   saleDelivery?: SaleApprovalDeliveryInput;
   cancelContinuity?: FollowUpCancelContinuity | null;
@@ -1109,6 +1113,39 @@ export class JobCardService {
     userIds: readonly (string | null | undefined)[],
   ) {
     return lockAssigneesInOrder(transaction, organizationId, userIds);
+  }
+
+  /**
+   * Lock scheduling/note users with FOR UPDATE and, when needed for APPROVE,
+   * the acting manager with FOR SHARE — all in one strict ascending UUID order
+   * so concurrent offboarding (which also takes FOR SHARE on its admin actor
+   * and FOR UPDATE on sorted targets/replacements) never deadlocks.
+   */
+  private async lockUsersForLifecycle(
+    transaction: JobCardTransaction,
+    organizationId: string,
+    exclusiveIds: readonly (string | null | undefined)[],
+    sharedActorId?: string,
+  ) {
+    const exclusive = [...new Set(exclusiveIds.filter((id): id is string => Boolean(id)))].sort();
+    if (!sharedActorId || exclusive.includes(sharedActorId)) {
+      return this.lockUsersInOrder(transaction, organizationId, exclusive);
+    }
+    const before = exclusive.filter((id) => id < sharedActorId);
+    const after = exclusive.filter((id) => id > sharedActorId);
+    const merged = new Map<string, JobCardAssignee>();
+    if (before.length > 0) {
+      for (const [k, v] of await this.lockUsersInOrder(transaction, organizationId, before)) {
+        merged.set(k, v);
+      }
+    }
+    await transaction.lockUserForShare?.(organizationId, sharedActorId);
+    if (after.length > 0) {
+      for (const [k, v] of await this.lockUsersInOrder(transaction, organizationId, after)) {
+        merged.set(k, v);
+      }
+    }
+    return merged;
   }
 
   private requiredLockedAssignee(
@@ -4057,6 +4094,12 @@ export class JobCardService {
     const result = await this.repository.saleReads.related(actor, uuidString(visitId, 'visitId'), page);
     if (!result) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
     return result;
+  }
+
+  async fieldVerification(actor: JobCardActor, id: string) {
+    if (!isManagementRole(actor.role)) throw new AppError('FORBIDDEN', 403, 'Bu kayıt için yönetici yetkisi gerekiyor.');
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) throw validation('id');
+    return { review: await this.repository.executeTransaction(async tx => await tx.readFieldVerification?.(actor, id) ?? null) };
   }
 
   async detail(actor: JobCardActor, jobCardId: string, options?: { includeSubmitLocationCapability?: boolean }) {
@@ -7060,6 +7103,7 @@ export class JobCardService {
       note: optionalLifecycleNote(input.note), revisionReason: null, cancelReason: null,
       noteContext: 'APPROVE',
       approveFollowUp: input.followUp,
+      fieldVerification: parseFieldVerification(input.fieldVerification),
       // SALE-002 §5.1: syntax first (strict allowlist, reused parsers), before
       // the intent claim and the hash. Absent = no delivery; null is invalid.
       ...(input.delivery === undefined
@@ -7483,7 +7527,7 @@ export class JobCardService {
         locationCapture: capture ?? null,
         correctionDueAt: definition.correctionDueAt ?? null,
         delivery: definition.saleDelivery ?? null,
-      }), definition.releaseHeldSlot),
+      }), definition.releaseHeldSlot, definition.fieldVerification),
     };
   }
 
@@ -7581,7 +7625,10 @@ export class JobCardService {
             // (the pair's sale assignee when the body names none).
             userIds.push(definition.saleDelivery.assignedTo ?? plan.sale.assignedTo);
           }
-          lockedAssignees = await this.lockUsersInOrder(tx, actor.organizationId, userIds);
+          lockedAssignees = await this.lockUsersForLifecycle(
+            tx, actor.organizationId, userIds,
+            definition.command === 'APPROVE' ? actor.id : undefined,
+          );
         },
         // §4.6: the pair's customer lock is taken BEFORE both JobCard rows, so
         // a pair approval and a single visit approval of the same customer can
@@ -8016,6 +8063,7 @@ export class JobCardService {
   ): Promise<CriticalActionWorkResult<JobCardMutationReceipt>> {
     const { context } = input;
     const { actor, definition, requestTime } = context;
+    await tx.recordFieldVerification?.(actor, input.visit.id, definition.fieldVerification, context.clientActionId);
     const approval = await this.resolveApproveFollowUp(
       tx, actor, input.visit, definition.approveFollowUp, requestTime, input.lockedAssignees,
     );
@@ -8369,6 +8417,7 @@ export class JobCardService {
           }
         }
         if (definition.command === 'APPROVE') {
+          await tx.recordFieldVerification?.(actor, job.id, definition.fieldVerification, input.clientActionId);
           approval = await this.resolveApproveFollowUp(
             tx, actor, job, definition.approveFollowUp, requestTime, lockedAssignees,
           );
@@ -8836,7 +8885,10 @@ export class JobCardService {
               }
             }
           }
-          lockedAssignees = await this.lockUsersInOrder(tx, actor.organizationId, userIds);
+          lockedAssignees = await this.lockUsersForLifecycle(
+            tx, actor.organizationId, userIds,
+            definition.command === 'APPROVE' ? actor.id : undefined,
+          );
         },
         // SALE-002 §4.6 (R20): the approve path's customer lock moves out of
         // resolveApproveFollowUp / autoScheduleFollowUpProposal — where it ran
@@ -9525,7 +9577,7 @@ export class JobCardService {
         ...(definition.saleDelivery ? { delivery: definition.saleDelivery } : {}),
         // PM past-meeting recovery: present only for RECORD_PAST_MEETING.
         ...(definition.meetingAt !== undefined ? { meetingAt: definition.meetingAt } : {}),
-      }), definition.releaseHeldSlot),
+      }), definition.releaseHeldSlot, definition.fieldVerification),
     };
   }
 

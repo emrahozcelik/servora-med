@@ -108,6 +108,12 @@ ALTER TABLE job_card_change_requests
       'MEETING_HELD', 'PREVIOUS_MEETING_RECORDED'
     )
   );
+-- Preserve the already completed PM population without inventing verification.
+ALTER TABLE job_cards ADD COLUMN legacy_field_approval boolean NOT NULL DEFAULT false;
+UPDATE job_cards SET legacy_field_approval=true
+  WHERE status IN ('COMPLETED','INVALIDATED') AND manager_approved_at IS NOT NULL
+    AND retrospective_recorded_at IS NOT NULL;
+
 CREATE TABLE job_outcome_reviews (
   organization_id uuid NOT NULL, job_card_id uuid NOT NULL, review_id uuid NOT NULL,
   kind text NOT NULL CHECK(kind IN ('DELIVERY','NEVER_ACCEPTED','PRIOR_CYCLE','CURRENT_CYCLE')),
@@ -162,6 +168,30 @@ CREATE TABLE job_outcome_origins (
   FOREIGN KEY(organization_id,job_card_id,intent_id) REFERENCES job_card_lifecycle_intents(organization_id,job_card_id,id),
   FOREIGN KEY(organization_id,job_card_id,review_id,event_no) REFERENCES job_outcome_events DEFERRABLE INITIALLY DEFERRED
 );
+CREATE TABLE job_field_verifications (
+  organization_id uuid NOT NULL, job_card_id uuid NOT NULL, customer_id uuid NOT NULL,
+  manager_id uuid NOT NULL, declarant_id uuid NOT NULL, contact_id uuid NOT NULL,
+  contact_version integer NOT NULL CHECK(contact_version>0),
+  method text NOT NULL DEFAULT 'CUSTOMER_CALLBACK' CHECK(method='CUSTOMER_CALLBACK'),
+  origin_id uuid, pm_activity_id uuid, intent_id uuid NOT NULL UNIQUE,
+  job_version integer NOT NULL CHECK(job_version>0),
+  verified_at timestamptz NOT NULL CHECK(isfinite(verified_at)),
+  recorded_at timestamptz NOT NULL DEFAULT clock_timestamp() CHECK(isfinite(recorded_at) AND verified_at<=recorded_at),
+  findings text NOT NULL CHECK(length(btrim(findings)) BETWEEN 12 AND 1000 AND findings !~* 'https?://'),
+  proof text NOT NULL CHECK(proof ~ '^[0-9a-f]{64}$'),
+  evidence jsonb NOT NULL CHECK(jsonb_typeof(evidence)='object'),
+  PRIMARY KEY(organization_id,job_card_id),
+  CHECK(num_nonnulls(origin_id,pm_activity_id)=1 AND manager_id<>declarant_id),
+  FOREIGN KEY(organization_id,job_card_id) REFERENCES job_cards(organization_id,id),
+  FOREIGN KEY(organization_id,customer_id) REFERENCES customers(organization_id,id),
+  FOREIGN KEY(organization_id,contact_id) REFERENCES contacts(organization_id,id),
+  FOREIGN KEY(organization_id,manager_id) REFERENCES users(organization_id,id),
+  FOREIGN KEY(organization_id,declarant_id) REFERENCES users(organization_id,id),
+  FOREIGN KEY(organization_id,job_card_id,origin_id) REFERENCES job_outcome_origins(organization_id,job_card_id,review_id),
+  FOREIGN KEY(organization_id,job_card_id,pm_activity_id) REFERENCES job_card_activity_logs(organization_id,job_card_id,id),
+  FOREIGN KEY(organization_id,job_card_id,intent_id) REFERENCES job_card_lifecycle_intents(organization_id,job_card_id,id)
+);
+
 CREATE TABLE job_outcome_delivery_lines (
   organization_id uuid NOT NULL,job_card_id uuid NOT NULL,review_id uuid NOT NULL,event_no integer NOT NULL,
   item_id uuid NOT NULL,product_id uuid NOT NULL,quantity numeric(12,3) NOT NULL CHECK(quantity BETWEEN .001 AND 999999999.999),
@@ -241,7 +271,11 @@ LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog,pg_temp AS $guard$
 BEGIN
   IF TG_TABLE_NAME='job_cards' THEN
     IF TG_OP='INSERT' THEN
+      IF NEW.legacy_field_approval THEN RAISE EXCEPTION 'FIELD_LEGACY_APPROVAL' USING ERRCODE='23514'; END IF;
       IF NEW.outcome_origin_id IS NOT NULL THEN RAISE EXCEPTION 'OUTCOME_INSERT' USING ERRCODE='23514'; END IF;
+    ELSIF NEW.legacy_field_approval IS DISTINCT FROM OLD.legacy_field_approval
+      OR (OLD.retrospective_recorded_at IS NOT NULL AND NEW.retrospective_recorded_at IS DISTINCT FROM OLD.retrospective_recorded_at)
+    THEN RAISE EXCEPTION 'FIELD_ORIGIN_IMMUTABLE' USING ERRCODE='23514';
     ELSIF NEW.outcome_origin_id IS DISTINCT FROM OLD.outcome_origin_id THEN
       IF (OLD.outcome_origin_id IS NULL AND OLD.started_at IS NULL AND OLD.retrospective_recorded_at IS NULL
           AND OLD.staff_completed_at IS NULL AND OLD.delivery_evidence IS NULL
@@ -283,6 +317,33 @@ BEGIN
     org:=NEW.organization_id;
     IF TG_TABLE_NAME='job_cards' THEN jid:=NEW.id; ELSE jid:=NEW.job_card_id; END IF;
   END IF;
+  IF EXISTS (
+    SELECT FROM %2$I.job_cards j LEFT JOIN %2$I.job_field_verifications v
+      ON (v.organization_id,v.job_card_id)=(j.organization_id,j.id)
+    LEFT JOIN %2$I.job_card_lifecycle_intents i ON i.id=v.intent_id
+    LEFT JOIN %2$I.contacts fc ON (fc.organization_id,fc.id)=(v.organization_id,v.contact_id)
+    LEFT JOIN %2$I.job_outcome_origins o ON (o.organization_id,o.job_card_id,o.review_id)=(j.organization_id,j.id,v.origin_id)
+    LEFT JOIN %2$I.job_outcome_events e ON (e.organization_id,e.job_card_id,e.review_id,e.event_no)=(o.organization_id,o.job_card_id,o.review_id,o.event_no)
+    LEFT JOIN %2$I.job_card_activity_logs pm ON (pm.organization_id,pm.job_card_id,pm.id)=(j.organization_id,j.id,v.pm_activity_id)
+    WHERE j.organization_id=org AND j.id=jid AND (
+      ((v.job_card_id IS NOT NULL) = ((j.status='COMPLETED' OR (j.status='INVALIDATED' AND j.manager_approved_at IS NOT NULL))
+        AND NOT j.legacy_field_approval
+        AND (j.retrospective_recorded_at IS NOT NULL OR j.outcome_origin_id IS NOT NULL)))
+      AND (v.job_card_id IS NULL OR (
+        j.customer_id=v.customer_id AND fc.customer_id=v.customer_id AND j.manager_approved_by=v.manager_id
+        AND EXISTS (SELECT FROM %2$I.job_card_activity_logs a WHERE a.organization_id=j.organization_id
+          AND a.job_card_id=j.id AND a.actor_id=v.manager_id AND a.client_action_id=i.client_action_id
+          AND a.event_type='JOB_APPROVED' AND (a.old_value->>'version')::int=v.job_version)
+        AND v.job_version=i.expected_version AND v.job_version<j.version
+        AND i.command='APPROVE' AND i.state='COMPLETED' AND i.user_id=v.manager_id
+        AND i.reserved_at=j.manager_approved_at AND i.completed_at>=v.recorded_at
+        AND (CASE WHEN j.outcome_origin_id IS NOT NULL THEN
+          v.origin_id=j.outcome_origin_id AND v.declarant_id=e.actor_id AND v.verified_at>=(v.evidence->>'actual')::timestamptz
+        ELSE j.retrospective_recorded_at IS NOT NULL AND pm.event_type='JOB_PAST_MEETING_RECORDED'
+          AND v.declarant_id=pm.actor_id AND v.verified_at>=(v.evidence->>'actual')::timestamptz END)
+      ))
+    ) IS NOT TRUE
+  ) THEN RAISE EXCEPTION 'FIELD_VERIFICATION_REQUIRED' USING ERRCODE='23514'; END IF;
   IF EXISTS (SELECT FROM %2$I.job_card_assignment_offers x WHERE x.organization_id=org AND x.job_card_id=jid
        AND x.close_reason='OUTCOME_REVIEW' AND NOT EXISTS (SELECT FROM %2$I.job_outcome_reviews r
          WHERE r.organization_id=org AND r.job_card_id=jid AND r.offer_id=x.id
@@ -462,10 +523,10 @@ $ddl$,guard_ns,ns);
     EXECUTE format('REVOKE ALL ON FUNCTION %I.%I() FROM PUBLIC',guard_ns,t);
   END LOOP;
   EXECUTE format('CREATE TRIGGER outcome_write BEFORE INSERT OR UPDATE ON %I.job_cards FOR EACH ROW EXECUTE FUNCTION %I.outcome_write_guard()',ns,guard_ns);
-  FOREACH t IN ARRAY ARRAY['job_outcome_reviews','job_outcome_events','job_outcome_origins','job_outcome_delivery_lines','job_outcome_corrections','job_outcome_plans'] LOOP
+  FOREACH t IN ARRAY ARRAY['job_outcome_reviews','job_outcome_events','job_outcome_origins','job_outcome_delivery_lines','job_outcome_corrections','job_outcome_plans','job_field_verifications'] LOOP
     EXECUTE format('CREATE TRIGGER outcome_write BEFORE UPDATE OR DELETE ON %I.%I FOR EACH ROW EXECUTE FUNCTION %I.outcome_write_guard()',ns,t,guard_ns);
   END LOOP;
-  FOREACH t IN ARRAY ARRAY['job_cards','job_outcome_reviews','job_outcome_events','job_outcome_origins','job_outcome_delivery_lines','job_outcome_corrections','job_outcome_plans','job_card_delivery_items','job_card_meeting_details','job_card_accountability_facts','job_card_lifecycle_intents','job_card_assignment_offers','job_card_change_requests','job_card_activity_logs'] LOOP
+  FOREACH t IN ARRAY ARRAY['job_cards','job_outcome_reviews','job_outcome_events','job_outcome_origins','job_outcome_delivery_lines','job_outcome_corrections','job_outcome_plans','job_field_verifications','job_card_delivery_items','job_card_meeting_details','job_card_accountability_facts','job_card_lifecycle_intents','job_card_assignment_offers','job_card_change_requests','job_card_activity_logs'] LOOP
     EXECUTE format('CREATE CONSTRAINT TRIGGER outcome_commit AFTER INSERT OR UPDATE%s ON %I.%I DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION %I.outcome_commit_guard()',CASE WHEN t='job_cards' THEN '' ELSE ' OR DELETE' END,ns,t,guard_ns);
   END LOOP;
 END $install$;

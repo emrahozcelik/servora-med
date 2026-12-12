@@ -262,23 +262,27 @@ describe.skipIf(!databaseUrl)('SALE-002 migration 071', () => {
       expect(saleAfter.delivery_source_sale_id).toBeNull();
       expect(saleAfter.retrospective_recorded_at).toBeNull();
       expect(saleAfter.outcome_origin_id).toBeNull();
+      expect(saleAfter.legacy_field_approval).toBe(false);
       const { delivery_source_sale_id: _link, delivery_predecessor_id: _salePredecessor,
         delivery_evidence: _saleEvidence, delivery_evidence_source: _saleSource,
         delivery_evidence_occurred_at: _saleOccurredAt,
         delivery_evidence_recorded_at: _saleRecordedAt,
-        outcome_origin_id: _saleOutcomeOrigin, retrospective_recorded_at: _saleRetrospectiveRecordedAt, ...saleAfterOld } = saleAfter;
+        outcome_origin_id: _saleOutcomeOrigin, retrospective_recorded_at: _saleRetrospectiveRecordedAt,
+        legacy_field_approval: _saleLegacyFieldApproval, ...saleAfterOld } = saleAfter;
       expect(saleAfterOld).toEqual(saleBeforeOld);
       const deliveryAfter = (await pool.query('SELECT *,xmin::text AS xmin FROM job_cards WHERE id=$1',
         [delivery])).rows[0];
       expect(deliveryAfter.delivery_source_sale_id).toBeNull();
       expect(deliveryAfter.retrospective_recorded_at).toBeNull();
       expect(deliveryAfter.outcome_origin_id).toBeNull();
+      expect(deliveryAfter.legacy_field_approval).toBe(false);
       const { delivery_source_sale_id: _deliveryLink,
         delivery_predecessor_id: _deliveryPredecessor,
         delivery_evidence: _deliveryEvidence, delivery_evidence_source: _deliverySource,
         delivery_evidence_occurred_at: _deliveryOccurredAt,
         delivery_evidence_recorded_at: _deliveryRecordedAt,
-        outcome_origin_id: _deliveryOutcomeOrigin, retrospective_recorded_at: _deliveryRetrospectiveRecordedAt, ...deliveryAfterOld } = deliveryAfter;
+        outcome_origin_id: _deliveryOutcomeOrigin, retrospective_recorded_at: _deliveryRetrospectiveRecordedAt,
+        legacy_field_approval: _deliveryLegacyFieldApproval, ...deliveryAfterOld } = deliveryAfter;
       expect(deliveryAfterOld).toEqual(deliveryBeforeOld);
       expect((await pool.query('SELECT *,xmin::text AS xmin FROM job_card_sale_details WHERE job_card_id=$1',
         [sale])).rows[0]).toEqual(detailsBefore);

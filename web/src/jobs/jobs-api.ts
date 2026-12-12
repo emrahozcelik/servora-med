@@ -2787,6 +2787,7 @@ export const startJobCard = (id: string, input: StartJobCardInput) =>
 export const submitJobCardForApproval = (id: string, input: SubmitJobCardInput) =>
   lifecycle(id, 'submit-for-approval', input, { includeSubmitLocationCapability: true });
 export const approveJobCard = async (id: string, input: PairLifecycleInput & {
+  fieldVerification?: import('./FieldVerification').FieldVerificationInput;
   releaseHeldSlot?: true;
   note?: string; followUp?: ApproveFollowUpInput; delivery?: ApproveDeliveryInput;
 }) => {

@@ -181,7 +181,7 @@ export class OutcomeService {
         if (!ok.rowCount) conflict();
       }
       const evidence=input.meetingAt?[input.channel,input.contact,input.reason].join(' · '):f.review?.evidence??null;
-      const payload={lines:input.lines,evidence,elsewhere:input.elsewhere??f.review?.elsewhere,purpose:input.purpose??f.review?.purpose,plan:input.plan??f.review?.plan,window:f.window,intent:reserved?.id};
+      const payload={lines:input.lines,evidence,channel:input.channel,elsewhere:input.elsewhere??f.review?.elsewhere,purpose:input.purpose??f.review?.purpose,plan:input.plan??f.review?.plan,window:f.window,intent:reserved?.id};
       await c.query(`INSERT INTO job_outcome_events
         (organization_id,job_card_id,review_id,event_no,actor_id,action,reason,actual_at,recorded_at,payload,receipt_id,request_hash,writer_generation_id)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,

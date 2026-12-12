@@ -38,7 +38,7 @@ describe.skipIf(!databaseUrl)('Sale PostgreSQL schema', () => {
         sale_source_visit_id, follow_up_cycle_end_reason, delivery_source_sale_id,
         delivery_predecessor_id, delivery_evidence, delivery_evidence_source,
         delivery_evidence_occurred_at, delivery_evidence_recorded_at,
-        retrospective_recorded_at, outcome_origin_id,
+        retrospective_recorded_at, outcome_origin_id, legacy_field_approval,
         data_class: _jobClass, demo_dataset_id: _jobDataset, ...oldColumns
       } = after;
       // 080 retired the demo classification columns; the pre-080 row still has them.
@@ -48,6 +48,7 @@ describe.skipIf(!databaseUrl)('Sale PostgreSQL schema', () => {
       expect(delivery_source_sale_id).toBeNull();
       expect(retrospective_recorded_at).toBeNull();
       expect(outcome_origin_id).toBeNull();
+      expect(legacy_field_approval).toBe(false);
       // SALE-003.1A (078): additive, nullable, no backfill.
       expect([delivery_predecessor_id, delivery_evidence, delivery_evidence_source,
         delivery_evidence_occurred_at, delivery_evidence_recorded_at]).toEqual([null, null, null, null, null]);

@@ -1,3 +1,4 @@
+import { FieldVerification, FieldVerificationAudit, useFieldVerification, type FieldVerificationInput } from './jobs/FieldVerification';
 import { OutcomeReview } from './jobs/OutcomeReview';
 import { SaleCorrectionSection } from './jobs/SaleCorrection';
 import { getSaleDetails, type SaleDetails } from './jobs/sale-api';
@@ -1817,6 +1818,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [invalidationMutation, setInvalidationMutation] = useState<JobInvalidationMutationState>({ kind: 'idle' });
   const [dialog, setDialog] = useState<JobWorkflowDialogKind | null>(null);
+  const fieldVerificationJob = state.kind === 'ready' && dialog?.kind === 'approve'
+    && (state.detail.job.outcomeReader || state.detail.job.retrospectiveRecordedAt !== null)
+    ? state.detail.job : null;
+  const fieldVerification = useFieldVerification(fieldVerificationJob, user.id);
   /**
    * SALE-002 §4.2/§8.1: pair commands answered with a coded redirect or a
    * non-coordinated pair state. Rendered as the server-named next action so a
@@ -2963,6 +2968,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     command: DetailExecuteCommand,
     reason = '',
     extra?: {
+      fieldVerification?: FieldVerificationInput;
       followUpProposal?: FollowUpProposalInput;
       followUp?: ApproveFollowUpInput;
       delivery?: ApproveDeliveryInput;
@@ -2993,6 +2999,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     const presentation = presentationFor(state.detail);
     try {
       let commandInput: StartJobCardInput & {
+        fieldVerification?: FieldVerificationInput;
         releaseHeldSlot?: true;
         followUpProposal?: FollowUpProposalInput;
         followUp?: ApproveFollowUpInput;
@@ -3042,6 +3049,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           commandInput = { ...commandInput, releaseHeldSlot: true };
         }
         if (extra?.delivery) commandInput = { ...commandInput, delivery: extra.delivery };
+        if (command === 'APPROVE' && extra?.fieldVerification) {
+          commandInput = { ...commandInput, fieldVerification: extra.fieldVerification };
+        }
         if (extra?.followUpContinuity) {
           commandInput = { ...commandInput, followUpContinuity: extra.followUpContinuity };
         }
@@ -4578,12 +4588,15 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         setSaleDelivery((current) => current ? { ...current, errors: null } : current);
         return built.delivery;
       };
+      if (fieldVerification.blocked) return;
+      const verification = fieldVerification.input;
       const delivery = resolveDelivery();
       if (!followUp?.draft) {
-        void execute('APPROVE', reason, delivery ? { delivery } : undefined);
+        void execute('APPROVE', reason, { delivery, fieldVerification: verification });
         return;
       }
       void execute('APPROVE', reason, {
+        fieldVerification: verification,
         followUp: {
           scheduledAt: followUp.draft.scheduledAt,
           type: followUp.draft.type,
@@ -4942,6 +4955,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       ) : undefined
     }
     changeRequest={<>
+      {isManagementUser(user) && detail.job.outcomeReader
+        && (detail.job.status === 'COMPLETED' || detail.job.status === 'INVALIDATED') && (
+          <FieldVerificationAudit job={detail.job} enabled />
+        )}
       {(!isManagementUser(user) || !hasManagementRecoveryAction) && <OutcomeReview key={detail.job.id} job={detail.job} onHold={setHeldVersion}
         disabled={invalidationLocked || pending || uncertain || committedStale !== null}
         setBusy={setRecoveryBusy} onCommitted={settleChildCommit}
@@ -5080,7 +5097,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       uncertain={uncertain}
       loadingFollowUp={followUpLoading}
       followUpLoadError={followUpLoadError}
-      confirmBlocked={meetingWriteUncertain || (dialog.kind === 'approve' && detail.kind === 'SALES_MEETING'
+      fieldVerification={fieldVerificationJob
+        ? <FieldVerification value={fieldVerification} disabled={pending || uncertain} /> : undefined}
+      confirmBlocked={(!uncertain && fieldVerification.blocked) || meetingWriteUncertain || (dialog.kind === 'approve' && detail.kind === 'SALES_MEETING'
         && pairState.kind === 'loading')}
       submitDraftWarning={meetingDraftDirty && viewMeeting && editMeeting
         ? 'Kaydedilmemiş görüşme değişiklikleri var. Kontrole gönderirseniz yalnızca kayıtlı görüşme bilgileri kullanılır.'

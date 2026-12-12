@@ -200,9 +200,15 @@ describe.skipIf(!databaseUrl)('PM past-meeting recovery migration 082', () => {
         [[startedMeetingId, acceptedMeetingId, saleId]],
       )).rows;
       for (let i = 0; i < beforeJobs.length; i++) {
-        const { retrospective_recorded_at: retro, outcome_origin_id: origin, ...restAfter } = afterJobs[i] as Record<string, unknown>;
+        const {
+          retrospective_recorded_at: retro,
+          outcome_origin_id: origin,
+          legacy_field_approval: legacy,
+          ...restAfter
+        } = afterJobs[i] as Record<string, unknown>;
         expect(retro).toBeNull();
         expect(origin).toBeNull();
+        expect(legacy).toBe(false);
         expect(restAfter).toEqual(beforeJobs[i]);
       }
 
@@ -237,8 +243,8 @@ describe.skipIf(!databaseUrl)('PM past-meeting recovery migration 082', () => {
       const customerId = await insertCustomer(pool, orgId);
 
       // 1 & 2. job_cards_started_status_timestamp_check + job_cards_retrospective_record_check
-      // Positive: retrospective SALES_MEETING without started_at across post-start statuses
-      for (const status of ['IN_PROGRESS', 'WAITING_APPROVAL', 'REVISION_REQUESTED', 'COMPLETED'] as const) {
+      // Positive: retrospective SALES_MEETING without started_at across active post-start statuses
+      for (const status of ['IN_PROGRESS', 'WAITING_APPROVAL', 'REVISION_REQUESTED'] as const) {
         const retroId = await insertJobCard(pool, {
           organizationId: orgId, assignedTo: staffId, createdBy: managerId, customerId,
           type: 'SALES_MEETING', status, startedAt: null,
@@ -246,6 +252,12 @@ describe.skipIf(!databaseUrl)('PM past-meeting recovery migration 082', () => {
         });
         expect(retroId).toBeTruthy();
       }
+      // Under 083, a bare COMPLETED retrospective card without job_field_verifications is blocked by outcome_commit_guard.
+      await expect(insertJobCard(pool, {
+        organizationId: orgId, assignedTo: staffId, createdBy: managerId, customerId,
+        type: 'SALES_MEETING', status: 'COMPLETED', startedAt: null,
+        retrospectiveRecordedAt: '2026-12-01T10:00:00.000Z',
+      })).rejects.toThrow('FIELD_VERIFICATION_REQUIRED');
 
       // Positive: SALE without started_at and without retrospective_recorded_at still allowed
       await expect(insertJobCard(pool, {

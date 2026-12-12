@@ -1440,7 +1440,13 @@ export interface SubmissionReader {
   }): Promise<WeeklySourceWorkRow[]>;
 }
 
+import { readFieldVerification, recordFieldVerification, type FieldVerificationInput } from './field-verification.js';
+
 export interface JobCardTransaction extends SubmissionReader {
+  lockUserForShare?(organizationId: string, userId: string): Promise<void>;
+  readFieldVerification?(actor: JobCardActor, id: string): ReturnType<typeof readFieldVerification>;
+  recordFieldVerification?(actor: JobCardActor, id: string,
+    evidence: FieldVerificationInput | undefined, clientActionId: string): Promise<void>;
   readonly sale: SaleTransaction;
   getJob(organizationId: string, jobCardId: string): Promise<JobCard | null>;
   getJobForUpdate(organizationId: string, jobCardId: string): Promise<JobCard | null>;
@@ -3761,6 +3767,21 @@ async function assertNoOpenOutcome(client: PoolClient, organizationId: string, j
 }
 
 export class PostgresJobCardTransaction implements JobCardTransaction {
+  async lockUserForShare(organizationId: string, userId: string) {
+    await this.client.query(
+      'SELECT id FROM users WHERE organization_id = $1 AND id = $2 FOR SHARE',
+      [organizationId, userId],
+    );
+  }
+
+  readFieldVerification(actor: JobCardActor, id: string) {
+    return readFieldVerification(this.client, actor, id);
+  }
+
+  recordFieldVerification(actor: JobCardActor, id: string, input: FieldVerificationInput | undefined, clientActionId: string) {
+    return recordFieldVerification(this.client, actor, id, input, clientActionId);
+  }
+
   readonly sale: SaleTransaction;
   private readonly realtime: PostgresRealtimeEventTransaction;
   private readonly notifications: PostgresNotificationTransaction;
