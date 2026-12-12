@@ -52,10 +52,13 @@ export function restoreFocus(
     ? fallback
     : fallback?.current ?? null;
   queueMicrotask(() => {
-    // A replay, quick reopen or handoff may have focused another dialog.
-    if (document.activeElement?.closest('[role="dialog"][aria-modal="true"]')) return;
+    const active = document.activeElement;
+    const dialog = active?.closest('[role="dialog"][aria-modal="true"]');
     for (const target of [preferred, fallbackEl]) {
       if (!target || !isAvailable(target)) continue;
+      // Preserve a dialog's chosen control. Its root can hold focus briefly
+      // while a nested picker unmounts, before the picker restores its opener.
+      if (dialog && (active !== dialog || !dialog.contains(target))) continue;
       target.focus();
       if (document.activeElement === target) return;
     }

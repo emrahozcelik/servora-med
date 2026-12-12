@@ -1753,7 +1753,27 @@ async function openCase(browser, url, options) {
     return send({ error: 'Unexpected test request' }, 404);
   });
 
-  await page.goto(url + '/jobs/' + jobId);
+  if (options.waitForPageSlotSearch) {
+    // This fixture has a scheduled interval. The page's own advisory search
+    // runs on a debounce even with the recovery drawer closed. Observe that
+    // exact response before callers take the drawer-only request snapshot.
+    const pageSlotSearch = page.waitForEvent('requestfinished', {
+      predicate: (request) => {
+        if (request.method() !== 'POST' || new URL(request.url()).pathname !== '/api/job-cards/available-slots') {
+          return false;
+        }
+        const body = request.postDataJSON();
+        return body.jobCardId === currentJob.id
+          && body.assignedTo === currentJob.assignedTo
+          && body.scheduledAt === currentJob.scheduledAt
+          && body.expectedJobVersion === undefined;
+      },
+    });
+    await Promise.all([pageSlotSearch, page.goto(url + '/jobs/' + jobId)]);
+    assert.equal(availableSlotRequests.length, 1, 'Expected one page slot search before opening the drawer');
+  } else {
+    await page.goto(url + '/jobs/' + jobId);
+  }
   if (options.textScale) {
     await page.addStyleTag({ content: `html { font-size: ${options.textScale}%; }` });
   }
@@ -2707,6 +2727,7 @@ async function runDecisionInteractions(browser, url) {
       height: 844,
       scenario: 'assignment-reassign',
       candidatesMode: 'loading-error-retry',
+      waitForPageSlotSearch: true,
     });
     const { page, context, release, errors, unexpected } = test;
     const slotsBeforeKeepTime = test.availableSlotRequests.length;
@@ -2876,7 +2897,9 @@ async function runDecisionInteractions(browser, url) {
       ['generalTask', 'general-task-reassign', 'recovery-keep-time-general-task-390'],
       ['startOnly', 'start-only-reassign', 'recovery-keep-time-start-only-390'],
     ]) {
-      const test = await openCase(browser, url, { width: 390, height: 844, scenario });
+      const test = await openCase(browser, url, {
+        width: 390, height: 844, scenario, waitForPageSlotSearch: key === 'startOnly',
+      });
       const { page, context, mutations, errors, unexpected } = test;
       const slotsBeforeDrawer = test.availableSlotRequests.length;
       const drawer = await openDrawer(page);
@@ -4250,7 +4273,9 @@ try {
 
     // 2b. RESCUE-004/B REASSIGN_KEEP_TIME candidate list across all 7 MF-11 matrix settings
     for (const sample of matrixSamples) {
-      const test = await openCase(browser, url, { ...sample, scenario: 'assignment-reassign' });
+      const test = await openCase(browser, url, {
+        ...sample, scenario: 'assignment-reassign', waitForPageSlotSearch: true,
+      });
       const { page, context } = test;
       const slotsBeforeDrawer = test.availableSlotRequests.length;
       const drawer = await openDrawer(page);
