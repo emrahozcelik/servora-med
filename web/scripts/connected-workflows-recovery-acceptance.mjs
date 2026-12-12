@@ -4201,6 +4201,8 @@ try {
 
     if (!baseline) {
       const drawer = await openDrawer(page);
+      // The slot results change the form height. Measure and scroll the settled form.
+      await drawer.locator('.available-slots-notice').getByRole('button', { name: /17:00–18:00/ }).waitFor();
       const dGeom = await drawerGeometry(page);
       const dTargets = await overlayTargets(drawer);
       sampleReport.drawer = dGeom;
