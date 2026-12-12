@@ -1,9 +1,10 @@
 /** @vitest-environment jsdom */
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WheelDateTimeField, type WheelDateTimeFieldProps } from '../src/ui/WheelDateTimeField';
+import { ResponsiveFormDrawer } from '../src/ui/antd/ResponsiveFormDrawer';
 import { stubMatchMedia } from './helpers/match-media';
 import {
   isWithinWheelBounds,
@@ -464,6 +465,28 @@ describe('compact wheel sheet', () => {
     await act(async () => { await Promise.resolve(); });
     expect(document.activeElement).toBe(trigger());
     container.removeEventListener('keydown', parentKeydown);
+  });
+
+  it('returns focus to the picker after committing a value inside a form drawer', async () => {
+    function Form() {
+      const [value, setValue] = useState('2026-11-26T10:30');
+      return (
+        <ResponsiveFormDrawer open title="Schedule" onDismiss={() => {}}>
+          <WheelDateTimeField mode="datetime" id="scheduled" name="scheduledAt"
+            value={value} onChange={setValue} />
+        </ResponsiveFormDrawer>
+      );
+    }
+
+    resizeTo(390);
+    await act(async () => root.render(<Form />));
+    await click(trigger());
+    await press(column('Saat'), 'ArrowUp');
+    await click(action('Tamam'));
+
+    expect(container.querySelector('.wheel-sheet')).toBeNull();
+    expect(container.querySelector('.form-drawer')).not.toBeNull();
+    expect(document.activeElement).toBe(trigger());
   });
 
   it('moves the day wheel to the true min/max on Home and End', async () => {
