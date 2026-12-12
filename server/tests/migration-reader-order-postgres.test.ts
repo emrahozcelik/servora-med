@@ -1,3 +1,4 @@
+import { bindFixture, restoreLogin } from './support/outcome-restore.js';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
@@ -15,10 +16,12 @@ import { assertStartupSchemaCompatible, checkDatabaseSchemaCompatibility } from 
 import { createPostgresReadiness } from '../src/modules/health/postgres-readiness.js';
 import { validateRestoredDatabase } from '../src/modules/backup/restore/postgres.js';
 
-const url = process.env.TEST_DATABASE_URL;
+const base = process.env.TEST_DATABASE_URL;
+const loader=base?restoreLogin(base):null;
+const url=loader?.url;
 const schema = `migration_order_${randomUUID().replaceAll('-', '')}`;
-const admin = url ? new Pool({ connectionString: url }) : null;
-const pool = url ? new Pool({ connectionString: url, options: `-c search_path=${schema},public` }) : null;
+const admin = base ? new Pool({ connectionString: base }) : null;
+const pool = url ? new Pool({ connectionString: new URL('/'+schema,url).toString() }) : null;
 const release = fileURLToPath(new URL('../../', import.meta.url));
 const migrations = fileURLToPath(new URL('../src/db/migrations', import.meta.url));
 const deployProbe = path.join(release, 'ops/scripts/migration-state.mjs');
@@ -27,7 +30,7 @@ let previousRelease: string;
 
 function cli(script: string, args: string[] = []) {
   const databaseUrl = new URL(url!);
-  databaseUrl.searchParams.set('options', `-c search_path=${schema},public`);
+  databaseUrl.pathname='/'+schema;
   return spawnSync(process.execPath, [script, ...args], {
     encoding: 'utf8', timeout: 30_000,
     env: { ...process.env, NODE_ENV: 'test', DATABASE_URL: databaseUrl.toString(), HEALTH_SCHEMA_VERSION: undefined },
@@ -63,7 +66,8 @@ async function expectIncompatibleReaders(expected: 'BEHIND' | 'AHEAD' | 'DIVERGE
 
 beforeAll(async () => {
   if (!pool || !admin) return;
-  await admin.query(`CREATE SCHEMA ${schema}`);
+  await loader!.create(admin);
+  await admin.query(`CREATE DATABASE ${schema} OWNER ${loader!.role}`);
   catalog = await loadMigrationCatalog(migrations);
   await runMigrations({ migrationsDirectory: migrations, store: new PostgresMigrationStore(pool) });
   // A disposable 055 release catalog models the pre-056 application's guard.
@@ -99,6 +103,7 @@ beforeAll(async () => {
   await rm(path.join(previousRelease, 'server/dist/db/migrations/080_demo_data_retirement.sql'));
   await rm(path.join(previousRelease, 'server/dist/db/migrations/081_user_avatars.sql'));
   await rm(path.join(previousRelease, 'server/dist/db/migrations/082_past_meeting_recovery.sql'));
+  await rm(path.join(previousRelease, 'server/dist/db/migrations/083_outcome_review.sql'));
 });
 
 beforeEach(async () => {
@@ -115,7 +120,7 @@ beforeEach(async () => {
 afterAll(async () => {
   if (previousRelease) await rm(previousRelease, { recursive: true, force: true });
   await pool?.end();
-  if (admin) { await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); await admin.end(); }
+  if (admin) { await admin.query(`DROP DATABASE IF EXISTS ${schema}`); await loader!.end(admin); await admin.end(); }
 });
 
 describe.skipIf(!url)('migration reader ordering — disposable PostgreSQL', () => {
@@ -128,11 +133,11 @@ describe.skipIf(!url)('migration reader ordering — disposable PostgreSQL', () 
     await expect(assertStartupSchemaCompatible({ pool: pool!, catalog })).resolves.toBeUndefined();
     expect(await createPostgresReadiness(pool!, catalog).check()).toBe('ok');
     const restoredUrl = new URL(url!);
-    restoredUrl.searchParams.set('options', `-c search_path=${schema},public`);
+    restoredUrl.pathname='/'+schema;
     await expect(validateRestoredDatabase(restoredUrl.toString(), {
       database: { engine: 'postgresql', serverVersion: '17', dumpVersion: 'synthetic',
         dumpToolVersion: '17', schemaVersion: catalog.head!.version },
-    }, catalog)).resolves.toMatchObject({ schemaVersion: catalog.head!.version });
+    }, catalog, await bindFixture(pool!,schema))).resolves.toMatchObject({ schemaVersion: catalog.head!.version });
     const startup = cli(path.join(release, 'server/dist/db/schema-check.js'));
     expect(startup.error).toBeUndefined();
     expect(startup.status).toBe(0);
@@ -141,24 +146,24 @@ describe.skipIf(!url)('migration reader ordering — disposable PostgreSQL', () 
     expect(deploy.error).toBeUndefined();
     expect(deploy.status).toBe(0);
     expect(deploy.stdout).toContain('migration_status=EXACT\n');
-    expect(deploy.stdout).toContain('applied_count=82\n');
+    expect(deploy.stdout).toContain('applied_count=83\n');
     expect(deploy.stdout).toContain('pending_count=0\n');
     expect(deploy.stdout).toContain('unexpected_count=0\n');
     expect(await history()).toEqual(before);
   });
 
-  it('reports 080 as BEHIND with only 081 pending despite interleaved timestamps', async () => {
+  it('reports 082 as BEHIND with only 083 pending despite interleaved timestamps', async () => {
     await pool!.query('DELETE FROM schema_migrations WHERE version = $1', [catalog.head!.version]);
     const output = await expectIncompatibleReaders('BEHIND', 'PREFIX_WITH_PENDING');
     expect(output).toContain('pending_count=1\n');
-    expect(output).toContain('pending_versions=082_past_meeting_recovery\n');
-    expect(output).toContain('applied_head=081_user_avatars\n');
+    expect(output).toContain('pending_versions=083_outcome_review\n');
+    expect(output).toContain('applied_head=082_past_meeting_recovery\n');
   });
 
   it('reports a synthetic future canonical version as AHEAD in all readers', async () => {
-    await pool!.query("INSERT INTO schema_migrations (version, applied_at) VALUES ('083_future_feature', '2000-01-01')");
+    await pool!.query("INSERT INTO schema_migrations (version, applied_at) VALUES ('084_future_feature', '2000-01-01')");
     const output = await expectIncompatibleReaders('AHEAD', 'DATABASE_AHEAD');
-    expect(output).toContain('unexpected_versions=083_future_feature\n');
+    expect(output).toContain('unexpected_versions=084_future_feature\n');
   });
 
   it('keeps a missing middle migration DIVERGED', async () => {
@@ -167,7 +172,7 @@ describe.skipIf(!url)('migration reader ordering — disposable PostgreSQL', () 
   });
 
   it('keeps an alternative branch migration DIVERGED', async () => {
-    await pool!.query("UPDATE schema_migrations SET version = '082_alternative_branch' WHERE version = $1", [catalog.head!.version]);
+    await pool!.query("UPDATE schema_migrations SET version = '083_alternative_branch' WHERE version = $1", [catalog.head!.version]);
     await expectIncompatibleReaders('DIVERGED', 'DIVERGENT');
   });
 
@@ -186,13 +191,13 @@ describe.skipIf(!url)('migration reader ordering — disposable PostgreSQL', () 
   it('keeps empty history incompatible and reports every version pending', async () => {
     await pool!.query('DELETE FROM schema_migrations');
     const output = await expectIncompatibleReaders('EMPTY', 'PREFIX_WITH_PENDING');
-    expect(output).toContain('pending_count=82\n');
+    expect(output).toContain('pending_count=83\n');
   });
 
   it('keeps the pre-056 release catalog AHEAD fail-closed against a 065 database', async () => {
     const previousCatalog = await loadMigrationCatalog(path.join(previousRelease, 'server/dist/db/migrations'));
     expect(previousCatalog.head!.version).toBe('055_job_submit_location_comparison');
     const output = await expectIncompatibleReaders('AHEAD', 'DATABASE_AHEAD', previousCatalog, previousRelease);
-    expect(output).toContain('unexpected_versions=056_meeting_met_contact,057_sale_from_visit,058_sale_integer_quantity,059_crm_duplicate_read_indexes,060_crm_duplicate_review_decisions,061_weekly_report_removal,062_follow_up_cycle_end_reason,063_job_card_early_start_authorizations,064_job_card_change_requests,065_job_card_assignment_offers,066_overdue_correction_deadline_and_extension,067_overdue_delivery_identity_per_incident,068_weekly_report_workweek,069_lateness_alerts_and_quiet_hours,070_overdue_incident_invalidation_closure,071_sale_standalone_and_delivery_link,072_sale_submit_without_start,073_assignment_offer_time_proposal,074_installation_operator_and_module_state,075_installation_module_registry_widening,076_assignment_offer_suggested_solution,077_change_request_acknowledged_only,078_sale_delivery_attempt_foundation,079_sale_delivery_attempts_writer,080_demo_data_retirement,081_user_avatars,082_past_meeting_recovery\n');
+    expect(output).toContain('unexpected_versions=056_meeting_met_contact,057_sale_from_visit,058_sale_integer_quantity,059_crm_duplicate_read_indexes,060_crm_duplicate_review_decisions,061_weekly_report_removal,062_follow_up_cycle_end_reason,063_job_card_early_start_authorizations,064_job_card_change_requests,065_job_card_assignment_offers,066_overdue_correction_deadline_and_extension,067_overdue_delivery_identity_per_incident,068_weekly_report_workweek,069_lateness_alerts_and_quiet_hours,070_overdue_incident_invalidation_closure,071_sale_standalone_and_delivery_link,072_sale_submit_without_start,073_assignment_offer_time_proposal,074_installation_operator_and_module_state,075_installation_module_registry_widening,076_assignment_offer_suggested_solution,077_change_request_acknowledged_only,078_sale_delivery_attempt_foundation,079_sale_delivery_attempts_writer,080_demo_data_retirement,081_user_avatars,082_past_meeting_recovery,083_outcome_review\n');
   });
 });

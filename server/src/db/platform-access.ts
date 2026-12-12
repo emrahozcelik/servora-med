@@ -1,3 +1,4 @@
+import { OUTCOME_HEAD, outcomeTables, outcomeMutable, verifyOutcomeGuards } from './outcome-access.js';
 import { lstatSync } from 'node:fs';
 import type { PoolClient } from 'pg';
 
@@ -12,6 +13,8 @@ export const PLATFORM_ACCESS_V1_HEAD = '078_sale_delivery_attempt_foundation';
 export const PLATFORM_ACCESS_V2_HEAD = '079_sale_delivery_attempts_writer';
 export const PLATFORM_ACCESS_V3_HEAD = '080_demo_data_retirement';
 export const PLATFORM_ACCESS_V4_HEAD = '081_user_avatars';
+export const PLATFORM_ACCESS_V6 = 'servora-platform-db-access-v6';
+export const PLATFORM_ACCESS_V6_HEAD = OUTCOME_HEAD;
 export const PLATFORM_ACCESS_V5_HEAD = '082_past_meeting_recovery';
 
 export const PLATFORM_ACCESS_MARKER = 'platform-db-access.version';
@@ -50,6 +53,7 @@ const platformContracts = [
   [PLATFORM_ACCESS_V3, PLATFORM_ACCESS_V3_HEAD, applicationTables080],
   [PLATFORM_ACCESS_V4, PLATFORM_ACCESS_V4_HEAD, applicationTables081],
   [PLATFORM_ACCESS_V5, PLATFORM_ACCESS_V5_HEAD, applicationTables081],
+  [PLATFORM_ACCESS_V6, PLATFORM_ACCESS_V6_HEAD, [...applicationTables081, ...outcomeTables]],
 ] as const;
 
 export function platformContractHead(marker: string): string | undefined {
@@ -222,12 +226,13 @@ pgp_sym_encrypt_bytea(bytea, text)=pgp_sym_encrypt_bytea
 pgp_sym_encrypt_bytea(bytea, text, text)=pgp_sym_encrypt_bytea
 `.trim().split('\n');
 
-async function verifyAuxiliaryInventory(client: QueryClient) {
+async function verifyAuxiliaryInventory(client: QueryClient, head: string | undefined, owner: string) {
+  if (head === OUTCOME_HEAD) await verifyOutcomeGuards(client, owner);
   const { rows } = await client.query<{ valid: boolean }>(`
     SELECT
       NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname NOT IN
         ('public','pg_catalog','information_schema','pg_toast')
-        AND nspname !~ '^pg_(toast_)?temp_[0-9]+$')
+        AND NOT ($2 AND nspname='servora_guard') AND nspname !~ '^pg_(toast_)?temp_[0-9]+$')
       AND (SELECT array_agg(extname::text ORDER BY extname) FROM pg_extension)
         = ARRAY['pgcrypto','plpgsql']
       AND EXISTS (SELECT 1 FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace
@@ -236,7 +241,7 @@ async function verifyAuxiliaryInventory(client: QueryClient) {
       AND NOT EXISTS (
         SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
           JOIN pg_language l ON l.oid=p.prolang
-        WHERE p.oid >= 16384 AND NOT (
+        WHERE p.oid >= 16384 AND NOT ($2 AND n.nspname='servora_guard') AND NOT (
           n.nspname='public' AND p.prokind='f' AND l.lanname='c'
           AND (p.proname || '(' || oidvectortypes(p.proargtypes) || ')=' || p.prosrc)=ANY($1::text[])
           AND p.probin='$libdir/pgcrypto' AND NOT p.prosecdef AND p.proconfig IS NULL
@@ -248,14 +253,14 @@ async function verifyAuxiliaryInventory(client: QueryClient) {
           )
         )
       )
-      AND NOT EXISTS (SELECT 1 FROM pg_trigger WHERE NOT tgisinternal)
+      AND ($2 OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE NOT tgisinternal))
       AND NOT EXISTS (SELECT 1 FROM pg_event_trigger)
       AND NOT EXISTS (
         SELECT 1 FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid
           JOIN pg_namespace n ON n.oid=c.relnamespace
         WHERE n.nspname='public' AND a.attnum > 0 AND NOT a.attisdropped AND a.attacl IS NOT NULL
       ) AS valid
-  `, [pgcryptoRoutines]);
+  `, [pgcryptoRoutines, head===OUTCOME_HEAD]);
   if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
 }
 
@@ -312,7 +317,7 @@ async function verifyInventory(client: QueryClient, applicationTables: readonly 
         WHERE n.nspname='public' AND c.relkind='i' AND c.relname=ANY($2::name[])) AS indexes
   `, [retiredColumnsOn, retiredIndexes]);
   const retired = head === PLATFORM_ACCESS_V3_HEAD || head === PLATFORM_ACCESS_V4_HEAD
-    || head === PLATFORM_ACCESS_V5_HEAD;
+    || head === PLATFORM_ACCESS_V5_HEAD || head === OUTCOME_HEAD;
   if (rows[0]?.columns !== (retired ? 0 : retiredColumnsOn.length * 2)
     || rows[0]?.indexes !== (retired ? 0 : retiredIndexes.length)) {
     throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
@@ -340,11 +345,15 @@ async function verifyOwnershipTransferScope(client: QueryClient, database: strin
           ))
           OR (d.dbid <> 0 AND d.classid = 'pg_namespace'::regclass
             AND EXISTS (SELECT 1 FROM pg_namespace n WHERE n.oid = d.objid AND n.nspname = 'public'))
+          OR ($4 AND d.dbid<>0 AND d.classid='pg_namespace'::regclass AND d.objid=to_regnamespace('servora_guard'))
+          OR ($4 AND d.dbid<>0 AND d.classid='pg_proc'::regclass AND EXISTS (
+            SELECT FROM pg_proc p WHERE p.oid=d.objid AND p.pronamespace=to_regnamespace('servora_guard')
+              AND p.proname IN ('outcome_write_guard','outcome_commit_guard') AND p.pronargs=0))
           OR (d.dbid <> 0 AND d.classid = 'pg_extension'::regclass
             AND EXISTS (SELECT 1 FROM pg_extension e WHERE e.oid = d.objid AND e.extname = 'pgcrypto'))
         )
     ) AS invalid
-  `, [fromRole, database, [...applicationTables, 'schema_migrations', 'realtime_events_id_seq']]);
+  `, [fromRole, database, [...applicationTables, 'schema_migrations', 'realtime_events_id_seq'], applicationTables.includes('job_outcome_reviews')]);
   if (rows[0]?.invalid !== false) throw new Error('PLATFORM_ACCESS_REASSIGN_SCOPE_UNSAFE');
 }
 
@@ -407,7 +416,7 @@ export async function verifyPlatformAccess(client: QueryClient, database: string
   const head = await readPlatformLedgerHead(client);
   const applicationTables = reviewedApplicationTables(head);
   await verifyInventory(client, applicationTables, head);
-  await verifyAuxiliaryInventory(client);
+  await verifyAuxiliaryInventory(client, head, roles.owner);
   await verifyIndexContract(client, head);
   const { rows } = await client.query<{ valid: boolean }>(`
     SELECT current_database() = $1
@@ -479,13 +488,13 @@ export async function verifyPlatformAccess(client: QueryClient, database: string
         SELECT 1 FROM unnest($5::text[]) AS t(name)
         WHERE ($6 AND NOT (has_table_privilege($3, format('public.%I', t.name), 'SELECT')
           AND has_table_privilege($3, format('public.%I', t.name), 'INSERT')
-          AND has_table_privilege($3, format('public.%I', t.name), 'UPDATE')
-          AND has_table_privilege($3, format('public.%I', t.name), 'DELETE')))
+          AND has_table_privilege($3, format('public.%I', t.name), 'UPDATE') = (t.name<>ALL($7::text[]) OR t.name=ANY($8::text[]))
+          AND has_table_privilege($3, format('public.%I', t.name), 'DELETE') = (t.name<>ALL($7::text[]))))
           OR (NOT $6 AND has_table_privilege($3, format('public.%I', t.name), 'SELECT,INSERT,UPDATE,DELETE'))
           OR has_table_privilege($3, format('public.%I', t.name), 'TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
           OR has_table_privilege($3, format('public.%I', t.name), 'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION,DELETE WITH GRANT OPTION')
       ) AS valid
-  `, [database, roles.owner, roles.runtime, roles.migrator, applicationTables, mode === 'active']);
+  `, [database, roles.owner, roles.runtime, roles.migrator, applicationTables, mode === 'active', outcomeTables, outcomeMutable]);
   if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_ACL_MISMATCH');
 }
 
@@ -531,7 +540,7 @@ export async function configurePlatformAccess(client: QueryClient, input: {
       throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
     }
     await verifyInventory(client, applicationTables, head);
-    await verifyAuxiliaryInventory(client);
+    await verifyAuxiliaryInventory(client, head, previousOwner);
     await verifyIndexContract(client, head);
     if (previousOwner !== roles.owner) {
       // REASSIGN also touches shared objects; reject ownership outside this
@@ -551,8 +560,13 @@ export async function configurePlatformAccess(client: QueryClient, input: {
       await client.query(`GRANT CONNECT ON DATABASE ${db} TO ${runtime}, ${migrator}`);
       await client.query(`GRANT USAGE ON SCHEMA public TO ${runtime}`);
       await client.query(`GRANT SELECT ON TABLE public.schema_migrations TO ${runtime}`);
-      const relations = applicationTables.map((name) => `public.${platformIdentifier(name)}`).join(', ');
+      const relations = applicationTables.filter((t) => !(outcomeTables as readonly string[]).includes(t)).map((name) => `public.${platformIdentifier(name)}`).join(', ');
       await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ${relations} TO ${runtime}`);
+      if (head === OUTCOME_HEAD) {
+        const tables = (names: readonly string[]) => names.map((n) => 'public.' + platformIdentifier(n)).join(', ');
+        await client.query(`GRANT SELECT, INSERT ON TABLE ${tables(outcomeTables)} TO ${runtime}`);
+        await client.query(`GRANT UPDATE ON TABLE ${tables(outcomeMutable)} TO ${runtime}`);
+      }
       await client.query(`GRANT USAGE, SELECT ON SEQUENCE public.realtime_events_id_seq TO ${runtime}`);
     }
     await client.query(`ALTER DEFAULT PRIVILEGES FOR ROLE ${owner} REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`);

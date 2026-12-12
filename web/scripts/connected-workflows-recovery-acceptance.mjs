@@ -2805,7 +2805,7 @@ async function runDecisionInteractions(browser, url) {
         candidatesMode: mode,
       });
       const drawer = await openDrawer(test.page, { expectSubmitButton: false });
-      await drawer.locator('[data-recovery-submit-error="true"]').getByText(/İş başka bir işlemle güncellendi\./).waitFor();
+      await drawer.locator('[data-recovery-submit-error="true"]').getByText(/^Bu iş başka bir işlemle güncellendi\. Seçimleriniz korunuyor;/).waitFor();
       assert.equal(await drawer.locator('button[type="submit"]').count(), 0);
       await drawer.getByRole('button', { name: 'En güncel bilgileri yükle' }).waitFor();
       if (mode === 'stale-version') {
@@ -3201,7 +3201,7 @@ async function runDecisionInteractions(browser, url) {
     assert.equal(await fields.locator('[data-available-slot]').count(), 0);
     assert.equal(await person.isDisabled(), true);
     assert.equal(await fields.locator('.manager-recovery-fieldset').evaluate((el) => el.disabled), true);
-    await drawer.locator('[data-recovery-submit-error="true"]').getByText(/İş başka bir işlemle güncellendi\./).waitFor();
+    await drawer.locator('[data-recovery-submit-error="true"]').getByText(/^Bu iş başka bir işlemle güncellendi\. Seçimleriniz korunuyor;/).waitFor();
     assert.equal(await drawer.locator('[data-recovery-submit="true"]').count(), 0);
     const reloadBtn = drawer.getByRole('button', { name: 'En güncel bilgileri yükle' });
     await reloadBtn.waitFor();
@@ -3211,13 +3211,11 @@ async function runDecisionInteractions(browser, url) {
     await comparison.scrollIntoViewIfNeeded();
     await capture(page, 'recovery-slot-comparison-conflict-390');
 
-    // Shared reload closes stale drawer -> reopen at v5 -> sends expectedJobVersion: 5 cleanly
+    // UI-010 keeps the drawer and compatible selections through the v5 refresh.
     await reloadBtn.click();
-    await drawer.waitFor({ state: 'hidden' });
-    const refreshedDrawer = await openDrawer(page);
-    await refreshedDrawer.locator('[data-recovery-decision="REASSIGN_AND_RESCHEDULE"]').click();
-    const refreshedFields = refreshedDrawer.locator('[data-recovery-fields="REASSIGN_AND_RESCHEDULE"]');
-    await refreshedFields.getByRole('combobox', { name: 'Yeni sorumlu personel' }).selectOption(successor.id);
+    await drawer.locator('[data-recovery-adopted="true"]').waitFor();
+    const refreshedFields = drawer.locator('[data-recovery-fields="REASSIGN_AND_RESCHEDULE"]');
+    assert.equal(await refreshedFields.getByRole('combobox', { name: 'Yeni sorumlu personel' }).inputValue(),successor.id);
     await refreshedFields.locator('[data-slot-comparison-role="current"][data-slot-comparison-state="ready"]').waitFor();
     await refreshedFields.locator('[data-slot-comparison-role="selected"][data-slot-comparison-state="ready"]').waitFor();
 
@@ -3419,6 +3417,9 @@ async function runDecisionInteractions(browser, url) {
     await cReloadBtn.waitFor();
     await capture(conflictReloadTest.page, 'recovery-timing-409-reload-390');
     await cReloadBtn.click();
+    await cDrawer.locator('[data-recovery-adopted="true"]').waitFor();
+    assert.equal(await cDrawer.locator('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]').count(), 0);
+    await cDrawer.page().keyboard.press('Escape');
     await cDrawer.waitFor({ state: 'hidden' });
     const getsAfter409Reload = conflictReloadTest.jobDetailRequests.length;
     assert.equal(getsAfter409Reload - getsAfter409Open, 1, '16e: 409 reload must trigger 1 canonical GET');

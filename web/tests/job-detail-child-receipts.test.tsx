@@ -76,7 +76,8 @@ function offerJob(overrides: Partial<JobCard> = {}): JobCard {
     id: 'job-1', organizationId: 'org-1', type: 'PRODUCT_DELIVERY', status: 'NEW', version: 3,
     title: 'ABC Klinik ürün teslimi', description: null, customerId: 'c1', contactId: null,
     assignedTo: 'staff-1', createdBy: 'manager-1', priority: 'normal', dueDate: null,
-    scheduledAt: '2026-11-24T09:00:00.000Z', scheduledEndsAt: '2026-11-24T09:30:00.000Z',
+    // The receipt exercises a valid re-offer, with more than ten minutes left.
+    scheduledAt: '2026-11-24T13:00:00.000Z', scheduledEndsAt: '2026-11-24T13:30:00.000Z',
     engagementKind: null,
     assignee: { id: 'staff-1', name: 'Ayşe Personel' },
     customer: { id: 'c1', name: 'ABC Klinik' }, contact: null,
@@ -94,8 +95,8 @@ function offerJob(overrides: Partial<JobCard> = {}): JobCard {
     recoveryTiming: {
       evaluatedAt: '2026-11-24T11:05:00.000Z',
       proposalStatus: 'VALID',
-      scheduledStartPassed: true,
-      scheduledEndPassed: true,
+      scheduledStartPassed: false,
+      scheduledEndPassed: false,
     },
     ...overrides,
   };

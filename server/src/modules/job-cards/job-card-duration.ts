@@ -26,7 +26,14 @@ export function canonicalScheduledEnd(type: JobCardType, scheduledAt: string): s
  * rewritten, so lateness, reports and history keep reading it unchanged.
  * Callers still require `j.scheduled_ends_at IS NOT NULL` (LEAST skips NULLs).
  */
+// A prior-cycle source retains its nominal schedule for history. A confirmed
+// hold occupies that one slot through submission and revision, until APPROVE.
+export const OUTCOME_PLAN_STATE_SQL = `(SELECT CASE WHEN op.state='EXPIRED' THEN 'HELD' ELSE op.state END FROM job_outcome_plans op
+  WHERE op.organization_id=j.organization_id AND op.job_card_id=j.id ORDER BY op.generation DESC LIMIT 1)`;
+
 export const JOB_CALENDAR_OCCUPIED_ENDS_AT_SQL = `(CASE
+  WHEN ${OUTCOME_PLAN_STATE_SQL}='HELD' THEN j.scheduled_ends_at
+  WHEN ${OUTCOME_PLAN_STATE_SQL} IS NOT NULL THEN j.scheduled_at
   WHEN j.status = 'WAITING_APPROVAL' AND j.staff_completed_at IS NOT NULL
     THEN LEAST(j.scheduled_ends_at, j.staff_completed_at)
   ELSE j.scheduled_ends_at END)`;

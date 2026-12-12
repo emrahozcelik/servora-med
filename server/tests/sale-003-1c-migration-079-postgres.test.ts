@@ -30,6 +30,7 @@ const MIGRATION_079 = '079_sale_delivery_attempts_writer';
 const MIGRATION_080 = '080_demo_data_retirement';
 const MIGRATION_081 = '081_user_avatars';
 const MIGRATION_082 = '082_past_meeting_recovery';
+const MIGRATION_083 = '083_outcome_review';
 
 async function withSchema(
   run: (pool: Pool, schema: string) => Promise<void>,
@@ -90,7 +91,7 @@ describe.skipIf(!databaseUrl)('SALE-003.1C migration 079', () => {
   it('(ex.11) upgrades 078 with a linked delivery to 079, replaces the 071 index, passes schema-check, and enforces one open/completed delivery per sale', async () => {
     const catalog = await loadMigrationCatalog(migrationsDirectory);
     expect(catalog.count).toBeGreaterThanOrEqual(79);
-    expect(catalog.head?.version).toBe(MIGRATION_082);
+    expect(catalog.head?.version).toBe(MIGRATION_083);
 
     const prevDir = await migrationsUpTo(78);
     try {
@@ -132,7 +133,7 @@ describe.skipIf(!databaseUrl)('SALE-003.1C migration 079', () => {
 
         // Upgrade 078 -> 079
         const upgraded = await runMigrations({ migrationsDirectory, store });
-        expect(upgraded.appliedVersions).toEqual([MIGRATION_079, MIGRATION_080, MIGRATION_081, MIGRATION_082]);
+        expect(upgraded.appliedVersions).toEqual([MIGRATION_079, MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083]);
 
         // Idempotent re-run
         expect(await runMigrations({ migrationsDirectory, store })).toEqual({ appliedVersions: [] });
@@ -160,7 +161,7 @@ describe.skipIf(!databaseUrl)('SALE-003.1C migration 079', () => {
         if (existsSync(distSchemaCheck)) {
           const url = new URL(databaseUrl as string);
           url.searchParams.set('options', `-c search_path=${schema},public`);
-          const ok = runDistSchemaCheck(url.toString(), MIGRATION_082);
+          const ok = runDistSchemaCheck(url.toString(), MIGRATION_083);
           expect(ok.exitCode).toBe(0);
           expect(ok.output).toMatch(/COMPATIBLE/);
 

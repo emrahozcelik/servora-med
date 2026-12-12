@@ -282,6 +282,8 @@ function submitButtonLabel(
   }
 }
 
+import { OutcomeReview } from './OutcomeReview';
+
 export function ManagerRecoveryDrawer({
   open,
   job,
@@ -386,6 +388,8 @@ export function ManagerRecoveryDrawer({
   const [refreshRequired, setRefreshRequired] = useState(false);
   const [comparisonConflict, setComparisonConflict] = useState<ComparisonConflictSnapshot | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [resetCheck,setResetCheck] = useState(false);
+  const [answer,setAnswer] = useState('');
   const [pending, setPending] = useState(false);
   // UI-010 D-3/D-4: an in-place reload requests an adoption that runs after the
   // parent re-render, so it sees the reloaded record.
@@ -546,6 +550,7 @@ export function ManagerRecoveryDrawer({
       deliveryItems: [],
       meetingDetails: job.type === 'SALES_MEETING' ? meetingDetails : null,
     });
+    setAnswer('');
     const nextPlan = buildManagerRecoveryPlan({ job, presentation });
     const startLocal = job.scheduledAt ? isoInstantToLocalDateTime(job.scheduledAt) : '';
 
@@ -1548,6 +1553,10 @@ export function ManagerRecoveryDrawer({
     }
   }
 
+  const needsAnswer = resetCheck && reviewedJob.status==='ACCEPTED' &&
+    (selectedDecision==='RESCHEDULE' || selectedDecision==='REASSIGN_KEEP_TIME' || selectedDecision==='REASSIGN_AND_RESCHEDULE');
+  const confirmedReset = needsAnswer && answer==='NO' ? { meetingNotHeld:true as const } : {};
+
   async function runReschedule(nextAck?: PastStartAcknowledgement) {
     const input: PatchJobCardInput = {
       expectedVersion: reviewedJob.version,
@@ -1576,7 +1585,7 @@ export function ManagerRecoveryDrawer({
     setPending(true);
     setSubmitError('');
     try {
-      const patched = await patchJobCard(reviewedJob.id, input);
+      const patched = await patchJobCard(reviewedJob.id, { ...input, ...confirmedReset });
       setPanel('closed');
       onClose();
       await onCommitted(
@@ -1617,7 +1626,7 @@ export function ManagerRecoveryDrawer({
     setPending(true);
     setSubmitError('');
     try {
-      const patched = await patchJobCard(reviewedJob.id, input);
+      const patched = await patchJobCard(reviewedJob.id, { ...input, ...confirmedReset });
       setPanel('closed');
       onClose();
       await onCommitted(
@@ -1674,7 +1683,7 @@ export function ManagerRecoveryDrawer({
     setPending(true);
     setSubmitError('');
     try {
-      const patched = await patchJobCard(reviewedJob.id, input);
+      const patched = await patchJobCard(reviewedJob.id, { ...input, ...confirmedReset });
       setPanel('closed');
       onClose();
       await onCommitted(
@@ -1834,7 +1843,7 @@ export function ManagerRecoveryDrawer({
     setPending(true);
     setSubmitError('');
     try {
-      const patched = await patchJobCard(reviewedJob.id, input);
+      const patched = await patchJobCard(reviewedJob.id, { ...input, ...confirmedReset });
       setPanel('closed');
       onClose();
       await onCommitted(
@@ -1972,6 +1981,10 @@ export function ManagerRecoveryDrawer({
       return;
     }
 
+    if (needsAnswer && answer!=='NO') {
+      setSubmitError('Görüşmenin yapılmadığı doğrulanmadan plan değiştirilemez.');
+      return;
+    }
     const next: FieldErrors = {};
     switch (selectedDecision) {
       case 'ACCEPT_PROPOSED_TIME':
@@ -2376,6 +2389,9 @@ export function ManagerRecoveryDrawer({
             </aside>
 
             <div className="manager-recovery-main">
+              {!canonicalBlocked && !blocked && <OutcomeReview key={reviewedJob.id} job={reviewedJob} onResetCheck={setResetCheck}
+                disabled={formLocked} setBusy={setPending} onUnknown={onUnknownOutcome}
+                onCommitted={async message => { onClose(); await onCommitted(message); }} />}
               <fieldset
                 className="manager-recovery-decisions"
                 disabled={formLocked}
@@ -2487,6 +2503,17 @@ export function ManagerRecoveryDrawer({
 
               {selectedDecision !== null && selectedDecisionEligible && (
                 <div className="manager-recovery-fields" data-recovery-fields={selectedDecision}>
+                  {needsAnswer && <fieldset className="manager-recovery-fieldset" disabled={formLocked}>
+                    <legend>Görüşme gerçekleşti mi?</legend>
+                    {['Evet','Hayır','Bilinmiyor'].map((text,i) => {
+                      const value=['YES','NO','UNKNOWN'][i];
+                      return <label key={value}><input type="radio" name="meeting-held-before-reset"
+                        checked={answer===value} onChange={()=>setAnswer(value)}/>{text}</label>;
+                    })}
+                    <p className="form-help">{answer==='YES' ? 'Mevcut planı koruyun. Personel gerçek görüşmeyi bu karttan kaydedebilir.'
+                      : answer==='NO' ? 'Yeni tarih kaydedildiğinde mevcut kabul sıfırlanır. Açık talep varsa aynı işlemde sonuçlandırın.'
+                      : 'Görüşme doğrulanana kadar plan ve kabul korunur.'}</p>
+                  </fieldset>}
                   {selectedDecision === 'ACCEPT_PROPOSED_TIME' && offer && (
                     <dl className="job-row-facts">
                       <div>
