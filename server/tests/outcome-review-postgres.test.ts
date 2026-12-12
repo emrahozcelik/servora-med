@@ -182,7 +182,7 @@ describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
       expect(v.actions).toContain(action);
       const lower=scenario==='E1_FLOOR'?(await pool.query('SELECT requested_at FROM job_card_change_requests WHERE job_card_id=$1',[id])).rows[0].requested_at as Date:null;
       const at=lower?new Date(lower.getTime()+1).toISOString():ago(80).toISOString();
-      const report={...command(v,action),meetingAt:at,channel:'PHONE',contact:'Customer'};
+      const report={...command(v,action),meetingAt:at,channel:'IN_PERSON',contact:'Customer'};
       await expect(active.execute(staff,id,{...report,clientActionId:randomUUID(),
         meetingAt:ago(kind==='E1'?10:800).toISOString()})).rejects.toMatchObject({statusCode:409});
       if (lower) {
@@ -581,7 +581,7 @@ describe.skipIf(!databaseUrl)('Outcome lineage and subsequent changes',()=>{
           lines:[{id:sample.item,quantity:'1.000',deliveredAt:original}]});
       } else {
         await active.execute(staff,id,{...command(await active.read(staff,id),'DIRECT_REPORT'),
-          meetingAt:original,channel:'PHONE',contact:'Customer'});
+          meetingAt:original,channel:'IN_PERSON',contact:'Customer'});
         await service.patchMeetingDetails(staff,id,{clientActionId:randomUUID(),expectedVersion:await version(),
           outcome:'NOT_INTERESTED',meetingSummary:'Actual discussion'});
         await service.submitForApproval(staff,id,{clientActionId:randomUUID(),expectedVersion:await version(),note:'Please check'});
@@ -661,7 +661,7 @@ describe.skipIf(!databaseUrl)('Outcome lineage and subsequent changes',()=>{
       expect(before).toHaveLength(1);
       if(kind==='S1') await active.execute(manager,id,command(await active.read(manager,id),'REQUEST'));
       await active.execute(staff,id,{...command(await active.read(staff,id),kind==='S1'?'DECLARE':'DIRECT_REPORT'),
-        meetingAt:at,channel:'PHONE',contact:'Buyer'});
+        meetingAt:at,channel:'IN_PERSON',contact:'Buyer'});
       if(kind==='S1') {
         await active.execute(manager,id,command(await active.read(manager,id),'CONFIRM'));
         await active.execute(staff,id,command(await active.read(staff,id),'APPLY'));
@@ -722,7 +722,7 @@ describe.skipIf(!databaseUrl)('Outcome review lifecycle interlocks',()=>{
       await active.execute(manager,id,command(await active.read(manager,id),'REQUEST'));
       const stale=command(await active.read(staff,id),'DECLARE');
       await pool.query(`UPDATE job_card_assignment_offers SET acceptance_due_at=$2 WHERE job_card_id=$1`,[id,ago(1)]);
-      await expect(active.execute(staff,id,{...stale,meetingAt:ago(80).toISOString(),channel:'PHONE',contact:'Buyer'}))
+      await expect(active.execute(staff,id,{...stale,meetingAt:ago(80).toISOString(),channel:'IN_PERSON',contact:'Buyer'}))
         .rejects.toMatchObject({statusCode:409});
       await active.execute(manager,id,command(await active.read(manager,id),'RETURN'));
       await active.execute(manager,id,command(await active.read(manager,id),'REQUEST'));
@@ -747,11 +747,24 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
 
   it('K01 rejects note-only HTTP approval on all 11 historical paths (PM, T1, T2, E1, S1, G1-G6) and approves each with callback proof', async () => {
     await withPmSchema('field_k01_all11', async pool => {
+      const { CrmService } = await import('../src/modules/crm/service.js');
+      const { PostgresCrmRepository } = await import('../src/modules/crm/repository.js');
+      const crm = new CrmService(new PostgresCrmRepository(pool));
       const org = await seedPmOrg(pool);
       const { organizationId, customerId, staff, manager, products } = org;
       const repo = new PostgresJobCardRepository(pool);
       const { service } = buildPmService(pool, { now: new Date(Date.now() + 5000) }, { assignmentWindowEnabled: true, pastMeetingRecoveryEnabled: true });
       const active = new OutcomeService(pool, true, repo, service);
+      const version = (await pool.query('SELECT version FROM customers WHERE id=$1',[customerId])).rows[0].version;
+      await pool.query('UPDATE customers SET assigned_staff_user_id=$2 WHERE id=$1',[customerId,staff.id]);
+      const added = await crm.createEnrichmentContact(staff,customerId,{
+        expectedVersion:version,name:'Staff proposed contact',title:null,phone:'+902120000003',email:null,
+      });
+      await expect(crm.updateContact(staff,customerId,org.metContactId,{
+        expectedVersion:1,name:'Altered independent contact',title:null,phone:'+902120000004',email:null,
+      })).rejects.toMatchObject({statusCode:403});
+      const unaudited = (await pool.query(`INSERT INTO contacts(organization_id,customer_id,name,phone)
+        VALUES($1,$2,'Unattributed legacy contact','+902120000005') RETURNING id`,[organizationId,customerId])).rows[0].id;
 
       const makeDeliverySubmitted = async (kind: 'T1' | 'T2') => {
         const sale = (await pool.query(`INSERT INTO job_cards(organization_id,type,status,title,customer_id,assigned_to,
@@ -799,9 +812,16 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
         if (kind === 'G') {
           const { id } = await seedVisitJob(pool, { organizationId, assignedTo: staff.id, createdBy: manager.id, customerId,
             status: 'ACCEPTED', acceptedAt: ago(500), scheduledAt: ago(180), scheduledEndsAt: ago(150), revisionCreatedAt: ago(500) });
+          const report = command(await active.read(staff, id), 'DIRECT_REPORT');
+          for (const channel of ['PHONE','ONLINE']) {
+            const bad = await callJobRoute(staff, {method:'POST',url:'/api/job-cards/'+id+'/outcome-review',
+              payload:{...report,meetingAt:ago(120).toISOString(),channel,contact:'Clinic contact'}},service,{pool,outcomes:active});
+            expect(bad.statusCode).toBe(400);
+          }
+          expect((await active.read(staff,id)).jobVersion).toBe(report.jobVersion);
           const rec = await active.execute(staff, id, {
-            ...command(await active.read(staff, id), 'DIRECT_REPORT'),
-            meetingAt: ago(120).toISOString(), channel: 'PHONE', contact: 'Clinic contact',
+            ...report,
+            meetingAt: ago(120).toISOString(), channel: 'IN_PERSON', contact: 'Clinic contact',
           });
           const det = await service.patchMeetingDetails(staff, id, { clientActionId: randomUUID(), expectedVersion: rec.jobVersion,
             outcome: 'NOT_INTERESTED', meetingSummary: `${label} summary` });
@@ -817,9 +837,15 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
             VALUES($1,$2,$3,$4,'CREATE',$5,$6,'DECLINED',$7,$8,'OTHER','Declined after talk')`,
             [organizationId, id, staff.id, ago(500), manager.id, ago(260), ago(450), staff.id]);
           await active.execute(manager, id, command(await active.read(manager, id), 'REQUEST'));
+          const declaration = command(await active.read(staff, id), 'DECLARE');
+          for (const channel of ['PHONE','ONLINE']) {
+            const bad = await callJobRoute(staff, {method:'POST',url:'/api/job-cards/'+id+'/outcome-review',
+              payload:{...declaration,meetingAt:ago(80).toISOString(),channel,contact:'Clinic contact'}},service,{pool,outcomes:active});
+            expect(bad.statusCode).toBe(400);
+          }
+          expect((await active.read(staff,id)).jobVersion).toBe(declaration.jobVersion);
           await active.execute(staff, id, {
-            ...command(await active.read(staff, id), 'DECLARE'),
-            meetingAt: ago(80).toISOString(), channel: 'ONLINE', contact: 'Clinic contact',
+            ...declaration, meetingAt: ago(80).toISOString(), channel: 'IN_PERSON', contact: 'Clinic contact',
           });
           await active.execute(manager, id, command(await active.read(manager, id), 'CONFIRM'));
           const rec = await active.execute(staff, id, command(await active.read(staff, id), 'APPLY'));
@@ -885,6 +911,12 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
         await makeMeetingSubmitted('G6', 'G'),
       ];
       expect(cards).toHaveLength(11);
+      const late = await crm.createContact(org.admin, customerId,{
+        name:'Independently sourced after report',title:null,phone:'+902120000006',email:null,
+      });
+      const sample = cards.at(-1)!;
+      expect((await service.fieldVerification(org.admin,sample.id)).review?.contacts.some(c=>c.id===late.id)).toBe(false);
+      expect((await service.fieldVerification(manager,sample.id)).review?.contacts.some(c=>c.id===late.id)).toBe(true);
 
       for (const card of cards) {
         const denied = await callJobRoute(manager, {
@@ -899,9 +931,24 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
 
       for (const card of cards) {
         const fv = await customerCallback(service, manager, card.id);
+        const view = (await service.fieldVerification(manager, card.id)).review!;
+        expect(view.contacts.map(contact=>contact.id).sort()).toEqual([org.metContactId,org.plannedContactId,late.id].sort());
+        const {confirmedInPerson, ...withoutPhysical} = fv;
+        for (const fake of [
+          {...fv,contactId:added.contact.id},
+          {...fv,contactId:unaudited},
+          ...(confirmedInPerson ? [withoutPhysical] : []),
+        ]) {
+          const rejected = await callJobRoute(manager,{
+            method:'POST',url:'/api/job-cards/'+card.id+'/approve',
+            payload:{clientActionId:randomUUID(),expectedVersion:card.version,fieldVerification:fake},
+          },service,{pool,outcomes:active});
+          expect(rejected.json(),card.label).toMatchObject({code:'FIELD_VERIFICATION_REQUIRED'});
+        }
         const ok = await callJobRoute(manager, {
           method: 'POST', url: `/api/job-cards/${card.id}/approve`,
-          payload: { clientActionId: randomUUID(), expectedVersion: card.version, fieldVerification: fv },
+          payload: { clientActionId: randomUUID(), expectedVersion: card.version,
+            fieldVerification: card.id===sample.id ? {...fv,contactId:late.id} : fv },
         }, service, { pool, outcomes: active });
         expect(ok.statusCode, card.label).toBe(200);
         const after = (await service.fieldVerification(manager, card.id)).review;
@@ -1184,7 +1231,7 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
         status: 'ACCEPTED', acceptedAt: ago(500), scheduledAt: ago(180), scheduledEndsAt: ago(150), revisionCreatedAt: ago(500) });
       await active.execute(otherStaff, otherStaffCard.id, {
         ...command(await active.read(otherStaff, otherStaffCard.id), 'DIRECT_REPORT'),
-        meetingAt: ago(80).toISOString(), channel: 'PHONE', contact: 'Clinic contact',
+        meetingAt: ago(80).toISOString(), channel: 'IN_PERSON', contact: 'Clinic contact',
       });
       // Foreign org historical card must NOT increment staff's count (K16)
       const foreignCard = await seedVisitJob(pool, { organizationId: foreign.organizationId, customerId: foreign.customerId,
@@ -1192,12 +1239,12 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
         scheduledAt: ago(180), scheduledEndsAt: ago(150), revisionCreatedAt: ago(500) });
       await active.execute(foreign.staff, foreignCard.id, {
         ...command(await active.read(foreign.staff, foreignCard.id), 'DIRECT_REPORT'),
-        meetingAt: ago(80).toISOString(), channel: 'PHONE', contact: 'Foreign contact',
+        meetingAt: ago(80).toISOString(), channel: 'IN_PERSON', contact: 'Foreign contact',
       });
 
       const forJob = async (jobId:string) => ({
         ...command(await active.read(staff,jobId),'DIRECT_REPORT'),
-        meetingAt:ago(80).toISOString(),channel:'PHONE',contact:'Customer contact',
+        meetingAt:ago(80).toISOString(),channel:'IN_PERSON',contact:'Customer contact',
       });
       const first = await forJob(id);
       for (const invalid of [

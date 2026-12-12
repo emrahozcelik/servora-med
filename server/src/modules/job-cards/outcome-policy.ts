@@ -87,7 +87,7 @@ export function parseOutcome(raw: unknown) {
   if (!Number.isSafeInteger(v.jobVersion) || !Number.isSafeInteger(v.reviewVersion)
     || typeof v.proof !== 'string' || !/^[a-f0-9]{64}$/.test(v.proof)) throw validation('version');
   const lines: { id:string; quantity:string; deliveredAt:string }[] = [];
-  if (meeting && !['IN_PERSON','PHONE','ONLINE'].includes(String(v.channel))) throw validation('channel');
+  if (meeting && v.channel !== 'IN_PERSON') throw validation('channel');
   if (v.plan!==undefined && v.plan!=='RELEASE' && v.plan!=='FOLLOW_UP_HOLD' && v.plan!=='INDEPENDENT') throw validation('plan');
   if ('purpose' in v && v.plan!=='INDEPENDENT') throw validation('purpose');
   if (action === 'APPLY' && ('lines' in v || 'physicalDelivery' in v)) {

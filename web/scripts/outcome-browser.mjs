@@ -81,7 +81,7 @@ async function action(page,sample,op) {
     await page.getByRole('button',{name:'Tamam',exact:true}).click();
     if(k.startsWith('T'))await box.getByRole('checkbox').check();
     else {
-      await box.locator('select').selectOption('PHONE');
+      await box.locator('select').selectOption('IN_PERSON');
       await box.locator('input[type=text],input:not([type])').filter({visible:true}).first().fill('Sentetik müşteri');
     }
   }
@@ -165,6 +165,9 @@ async function finish(staff,manager,sample,result){
   assert.equal(missing.status(),409);
   assert.equal((await missing.json()).code,'FIELD_VERIFICATION_REQUIRED');
   await dialog.getByLabel('Teyit alınan müşteri irtibatı').selectOption(review.contacts[0].id);
+  if (!sample.k.startsWith('T')) {
+    await dialog.getByRole('checkbox', {name:/müşteri görüşmenin yüz yüze/i}).check();
+  }
   const now=new Date(Date.now()-60000);
   const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Istanbul',
     year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})

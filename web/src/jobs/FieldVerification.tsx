@@ -6,6 +6,7 @@ import { localDateTimeToIso } from './scheduling';
 export type FieldVerificationInput = {
   method: 'CUSTOMER_CALLBACK';
   contactId: string;
+  confirmedInPerson?: true;
   verifiedAt: string;
   findings: string;
   proof: string;
@@ -36,7 +37,7 @@ function parseSummary(raw: unknown) {
     }),
     contacts: items({ items: data.contacts }).map(rawContact => {
       const contact = object(rawContact);
-      return { id: string(contact.id, 'id'), name: string(contact.name, 'name') };
+      return { id: string(contact.id, 'id'), name: string(contact.name, 'name'), phone: nullableString(contact.phone ?? null, 'phone') };
     }),
     priorCards: number(data.priorCards, 'priorCards'),
     priorByPath: data.priorByPath === undefined ? [] : items({ items: data.priorByPath }).map(rawRow => {
@@ -68,7 +69,7 @@ function parseSummary(raw: unknown) {
 }
 
 type Summary = ReturnType<typeof parseSummary>;
-type Draft = { contactId: string; time: string; findings: string };
+type Draft = { contactId: string; time: string; findings: string; confirmedInPerson: boolean };
 type State =
   | { key: string; status: 'loading' | 'error' | 'normal' }
   | { key: string; status: 'historical'; summary: Summary; draft: Draft };
@@ -96,7 +97,7 @@ export function useFieldVerification(job: { id: string; version: number } | null
         }
         const summary = parseSummary(review);
         if (summary.jobVersion !== version) throw new Error('Version changed');
-        setState({ key, status: 'historical', summary, draft: { contactId: '', time: '', findings: '' } });
+        setState({ key, status: 'historical', summary, draft: { contactId: '', time: '', findings: '', confirmedInPerson: false } });
       }).catch(() => { if (!abort.signal.aborted) setState({ key, status: 'error' }); });
     return () => abort.abort();
   }, [id, key, retry, version]);
@@ -108,10 +109,12 @@ export function useFieldVerification(job: { id: string; version: number } | null
   if (current?.status === 'historical' && !selfDeclarant) {
     const { draft, summary } = current;
     const findings = draft.findings.trim();
-    if (draft.contactId && findings.length >= 12 && !/https?:\/\//i.test(findings)) {
+    const meeting = summary.lines.length === 0;
+    if ((!meeting || draft.confirmedInPerson) && draft.contactId && findings.length >= 12 && !/https?:\/\//i.test(findings)) {
       try {
         input = {
           method: 'CUSTOMER_CALLBACK', contactId: draft.contactId,
+          ...(meeting ? { confirmedInPerson: true } : {}),
           verifiedAt: localDateTimeToIso(draft.time), findings, proof: summary.proof,
         };
       } catch { /* The date picker has not supplied a complete value yet. */ }
@@ -209,14 +212,20 @@ export function FieldVerification({ value, disabled }: {
       <p>Kayıtlı numaradan müşteriyle görüşün. Gerçekleşme zamanını ve {summary.lines.length
         ? 'alıcıyı, ürünleri ve miktarları' : 'görüşmenin gerçekleştiğini'} teyit edin.</p>
       {!summary.contacts.length && (
-        <p role="alert">Teyit için uygun bir müşteri irtibatı bulunamadı. İşi düzeltmeye gönderebilirsiniz.</p>
+        <p role="alert">Teyit için uygun bir müşteri irtibatı bulunamadı. Başka bir yönetici, numarayı
+          bağımsız bir kaynaktan doğrulayıp CRM'de yeni bir irtibat oluşturabilir.</p>
       )}
       <label className="field-group">Teyit alınan müşteri irtibatı
         <select value={draft.contactId} onChange={event => change({ contactId: event.target.value })}>
           <option value="">İrtibat seçin</option>
-          {summary.contacts.map(contact => <option key={contact.id} value={contact.id}>{contact.name}</option>)}
+          {summary.contacts.map(contact => <option key={contact.id} value={contact.id}>{contact.name}{contact.phone ? ' · ' + contact.phone : ''}</option>)}
         </select>
       </label>
+      {!summary.lines.length && <label>
+        <input type="checkbox" checked={draft.confirmedInPerson}
+          onChange={event => change({ confirmedInPerson: event.target.checked })} />
+        Müşteri görüşmenin yüz yüze gerçekleştiğini doğruladı.
+      </label>}
       <WheelDateTimeField mode="datetime" id="field-verification-time" label="Müşteri teyidinin zamanı"
         value={draft.time} onChange={time => change({ time })} disabled={disabled} />
       <label className="field-group">Müşterinin doğruladığı bilgiler

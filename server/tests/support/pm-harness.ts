@@ -174,9 +174,15 @@ export async function seedPmOrg(pool: Pool, name = 'PM Diş Kliniği Org', timez
   )).rows[0]!.id;
 
   const insertContact = async (contactName: string) => (await pool.query<{ id: string }>(
-    `INSERT INTO contacts (organization_id, customer_id, name, title, phone)
-     VALUES ($1, $2, $3, 'Dr.', '+900000000000') RETURNING id`,
-    [organizationId, customerId, contactName],
+    `WITH contact AS (
+       INSERT INTO contacts (organization_id, customer_id, name, title, phone)
+       VALUES ($1, $2, $3, 'Dr.', '+902120000000') RETURNING id
+     ), audit AS (
+       INSERT INTO audit_events (organization_id,actor_user_id,subject_type,subject_id,event_type,new_value)
+       SELECT $1,$4,'CONTACT',id,'CONTACT_CREATED',jsonb_build_object('customerId',$2::uuid) FROM contact
+     )
+     SELECT id FROM contact`,
+    [organizationId, customerId, contactName, manager.id],
   )).rows[0]!.id;
 
   const plannedContactId = await insertContact('Planlanan Hekim');
@@ -395,6 +401,7 @@ export async function customerCallback(service: JobCardService, manager: JobCard
   if (!review?.contacts[0]) throw new Error('Expected a synthetic CRM contact for the verification fixture');
   return {
     method: 'CUSTOMER_CALLBACK' as const,
+    ...(review.kind !== 'DELIVERY' ? {confirmedInPerson: true as const} : {}),
     contactId: review.contacts[0].id,
     verifiedAt: new Date().toISOString(),
     findings: 'Customer confirmed the people, work, and time listed in this test fixture.',

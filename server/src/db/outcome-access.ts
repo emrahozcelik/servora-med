@@ -12,7 +12,7 @@ const commitTables = [...writeTables, 'job_card_delivery_items', 'job_card_meeti
   'job_card_accountability_facts', 'job_card_lifecycle_intents', 'job_card_assignment_offers', 'job_card_change_requests', 'job_card_activity_logs'];
 const routineHashes = [
   '3ba1d2bbcca1b3fe53edfb1b853e0412f5f27c1893ee72ad65216d1b55b5b95b',
-  '570c43fa6128ddced5b93c5440b1b4f556783e6a93b424d7810d06dd74843e72',
+  'b43248ada798947301c0acecf655d9ebccc9e0e43fad8306dc3f93a368e4aa60',
 ];
 
 // Trigger execution uses the registered OID. Runtime needs no schema or routine grant.

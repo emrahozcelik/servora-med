@@ -169,7 +169,6 @@ function ReviewFields({job,disabled,setBusy,onCommitted,onUnknown,path,view,refr
         {time('meeting','Gerçek görüşme zamanı')}
         <label className="field-group">Görüşme biçimi<select value={channel} onChange={e=>setChannel(e.target.value)}>
           <option value="">Seçin</option><option value="IN_PERSON">Yüz yüze</option>
-          <option value="PHONE">Telefon</option><option value="ONLINE">Çevrim içi</option>
         </select></label>
         <label className="field-group">Görüşülen kişi veya açıklama<input value={contact} maxLength={255} onChange={e=>setContact(e.target.value)}/></label>
       </>}

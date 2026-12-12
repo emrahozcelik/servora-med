@@ -138,6 +138,9 @@ describe('FieldVerification UI and audit view', () => {
       textarea.dispatchEvent(new Event('input', { bubbles: true }));
       textarea.dispatchEvent(new Event('change', { bubbles: true }));
     });
+    expect(latest.blocked).toBe(true);
+    const physical = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    await act(async () => physical.click());
     expect(latest.blocked).toBe(false);
     expect(latest.hasInput).toBe(true);
   });

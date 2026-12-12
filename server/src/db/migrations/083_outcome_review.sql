@@ -154,7 +154,8 @@ CREATE TABLE job_outcome_events (
   PRIMARY KEY(organization_id,job_card_id,review_id,event_no),
   FOREIGN KEY(organization_id,job_card_id,review_id) REFERENCES job_outcome_reviews,
   FOREIGN KEY(organization_id,actor_id) REFERENCES users(organization_id,id),
-  CHECK(actual_at IS NULL OR (isfinite(actual_at) AND actual_at<=recorded_at))
+  CHECK(actual_at IS NULL OR (isfinite(actual_at) AND actual_at<=recorded_at)),
+  CHECK(action NOT IN ('DECLARE','DIRECT_REPORT') OR (payload->>'channel'='IN_PERSON') IS TRUE)
 );
 CREATE TABLE job_outcome_origins (
   organization_id uuid NOT NULL,job_card_id uuid NOT NULL,review_id uuid NOT NULL,
@@ -334,6 +335,15 @@ BEGIN
         AND EXISTS (SELECT FROM %2$I.job_card_activity_logs a WHERE a.organization_id=j.organization_id
           AND a.job_card_id=j.id AND a.actor_id=v.manager_id AND a.client_action_id=i.client_action_id
           AND a.event_type='JOB_APPROVED' AND (a.old_value->>'version')::int=v.job_version)
+        AND EXISTS (SELECT FROM %2$I.audit_events a WHERE a.organization_id=v.organization_id
+          AND a.id::text=v.evidence->>'contactAuditId' AND a.subject_type='CONTACT'
+          AND a.subject_id=v.contact_id AND a.event_type='CONTACT_CREATED'
+          AND a.new_value->>'customerId'=v.customer_id::text
+          AND a.metadata->>'action' IS DISTINCT FROM 'STAFF_ENRICHMENT'
+          AND a.actor_user_id<>v.declarant_id
+          AND (a.created_at<=coalesce(o.applied_at,j.retrospective_recorded_at)
+            OR (v.contact_version=1 AND a.actor_user_id<>v.manager_id)))
+        AND (j.type<>'SALES_MEETING' OR v.evidence->'confirmedInPerson'='true'::jsonb)
         AND v.job_version=i.expected_version AND v.job_version<j.version
         AND i.command='APPROVE' AND i.state='COMPLETED' AND i.user_id=v.manager_id
         AND i.reserved_at=j.manager_approved_at AND i.completed_at>=v.recorded_at

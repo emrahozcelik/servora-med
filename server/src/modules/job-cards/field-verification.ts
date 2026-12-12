@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { AppError } from '../../errors/index.js';
+import { normalizeTurkishPhone } from '../crm/types.js';
 import type { JobCardActor } from './types.js';
 
 type Queryable = Pick<PoolClient, 'query'>;
@@ -8,6 +9,7 @@ type Queryable = Pick<PoolClient, 'query'>;
 export type FieldVerificationInput = {
   method: 'CUSTOMER_CALLBACK';
   contactId: string;
+  confirmedInPerson?: true;
   verifiedAt: string;
   findings: string;
   proof: string;
@@ -22,7 +24,9 @@ export function parseFieldVerification(value: unknown): FieldVerificationInput |
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalid();
   const input = value as Record<string, unknown>;
   const keys = ['contactId', 'findings', 'method', 'proof', 'verifiedAt'];
+  if ('confirmedInPerson' in input) keys.unshift('confirmedInPerson');
   if (Object.keys(input).sort().join() !== keys.join()
+    || ('confirmedInPerson' in input && input.confirmedInPerson !== true)
     || input.method !== 'CUSTOMER_CALLBACK'
     || typeof input.contactId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(input.contactId)
     || typeof input.proof !== 'string' || !/^[0-9a-f]{64}$/.test(input.proof)
@@ -33,14 +37,14 @@ export function parseFieldVerification(value: unknown): FieldVerificationInput |
   return {
     method: 'CUSTOMER_CALLBACK',
     contactId: input.contactId.toLowerCase(),
+    ...(input.confirmedInPerson === true ? { confirmedInPerson: true } : {}),
     verifiedAt: input.verifiedAt,
     findings: input.findings.trim(),
     proof: input.proof,
   };
 }
 
-type Contact = { id: string; name: string; version: number };
-type SourceContact = Contact & { phone: string };
+type SourceContact = { id: string; name: string; version: number; phone: string; auditId: string };
 type DeliveryLine = { id: string; name: string; quantity: string; unit: string; at: string };
 type LinkedSale = { id: string; version: number; status: string };
 type PlanSummary = {
@@ -88,7 +92,7 @@ type Summary = {
   plan: PlanSummary | null;
   correction: CorrectionSummary;
   history: HistorySummary;
-  contacts: Contact[];
+  contacts: SourceContact[];
   submitLocation: string | null;
   priorCards: number;
   priorByPath: { kind: string; status: string; count: number }[];
@@ -219,12 +223,26 @@ export async function readFieldVerification(
   if (!job.historical) return null;
 
   const { historical: _historical, ...core } = job;
-  const { rows: sources } = await db.query<SourceContact>(
-    `SELECT id,name,version,phone FROM contacts WHERE organization_id=$1 AND customer_id=$2
-      AND is_active AND nullif(btrim(phone),'') IS NOT NULL AND updated_at <= $3::timestamptz
-      ORDER BY name,id` + (lock ? ' FOR SHARE' : ''),
-    [actor.organizationId, core.customerId, core.recordedAt],
+  // Staff enrichment can add contacts, so timestamps alone cannot establish independence.
+  const { rows: candidates } = await db.query<SourceContact>(
+    `SELECT c.id,c.name,c.version,c.phone,source.id AS "auditId"
+      FROM contacts c
+      JOIN LATERAL (
+        SELECT a.id FROM audit_events a
+        WHERE a.organization_id=c.organization_id AND a.subject_type='CONTACT'
+          AND a.subject_id=c.id AND a.event_type='CONTACT_CREATED'
+          AND a.new_value->>'customerId'=c.customer_id::text
+          AND a.metadata->>'action' IS DISTINCT FROM 'STAFF_ENRICHMENT'
+          AND a.actor_user_id<>$4
+          AND (c.updated_at<=$3::timestamptz AND a.created_at<=$3::timestamptz
+            OR (c.created_at>$3::timestamptz AND c.version=1 AND a.actor_user_id<>$5))
+        ORDER BY a.created_at,a.id LIMIT 1
+      ) source ON true
+      WHERE c.organization_id=$1 AND c.customer_id=$2 AND c.is_active
+      ORDER BY c.name,c.id` + (lock ? ' FOR SHARE OF c' : ''),
+    [actor.organizationId, core.customerId, core.recordedAt, core.declarant, actor.id],
   );
+  const sources = candidates.filter(contact => normalizeTurkishPhone(contact.phone) !== null);
   const { rows: priorByPath } = await db.query<Summary['priorByPath'][number]>(
     `WITH cards AS (
       SELECT j.id,coalesce(r.kind,'PM') AS kind,j.status::text AS status
@@ -255,7 +273,7 @@ export async function readFieldVerification(
   );
   return {
     ...core,
-    contacts: sources.map(({ id: contactId, name, version }) => ({ id: contactId, name, version })),
+    contacts: sources,
     priorByPath,
     priorCards: priorByPath.reduce((total, row) => total + row.count, 0),
     proof: sha([actor.organizationId, id, actor.id, core, sources]),
@@ -282,6 +300,8 @@ export async function recordFieldVerification(db: Queryable, actor: JobCardActor
   if (!input || !contact || input.proof !== view.proof
     || !view.actual || !view.submittedAt || Boolean(view.sourceId) === Boolean(view.originId)
     || Date.parse(input.verifiedAt) < Date.parse(view.actual)
+    || (view.kind === 'DELIVERY' ? input.confirmedInPerson !== undefined
+      : input.confirmedInPerson !== true || (view.kind !== 'PM' && view.channel !== 'IN_PERSON'))
     || copiesDeclaration) {
     throw missing();
   }
@@ -297,6 +317,8 @@ export async function recordFieldVerification(db: Queryable, actor: JobCardActor
       view.originId, view.sourceId, view.jobVersion, input.verifiedAt, input.findings, input.proof, {
         actual: view.actual, firstActual: view.firstActual, submittedAt: view.submittedAt,
         kind: view.kind, channel: view.channel, lines: view.lines, contactName: contact.name,
+        contactAuditId: contact.auditId,
+        ...(input.confirmedInPerson === true ? { confirmedInPerson: true } : {}),
         linkedSales: view.linkedSales, plan: view.plan, correction: view.correction,
       }, clientActionId, actor.role],
   );
