@@ -2,7 +2,7 @@
 
 - Snapshot: 2026-12-12, main `d5ae4c7250d55da0f3b08b3af2cacc5218ce6a18`.
 - Workstream: UI-STANDARD-001 → UI-008 / UI-009 and the per-pattern delivery packets.
-- Status: **program navigation and review proposal; P-05 CLOSED; P-01 CLOSED — measured scope, tracked exceptions; P-02.1 closure review pending; later P-02 slices on HOLD; P-03 planned; P-14 protected.** Wave 2/3 candidates and further enforcement work require separate approval.
+- Status: **program navigation and review proposal; P-05 CLOSED; P-01 CLOSED — measured scope, tracked exceptions; P-02.1 technically accepted in the measured scope with closure pending; later P-02 slices on HOLD; P-03 planned; P-14 protected.** Wave 2/3 candidates and further enforcement work require separate approval.
 - This is the program-level reading entry point, not a second design system, a new policy authority, a deployment plan or an authorization to implement. Accepted decisions and feature contracts govern. The [original catalog plan](2026-12-03-opnex-ui-pattern-catalog.md) retains the history of scope and sequencing; [DECISIONS.md UI-009](../../DECISIONS.md#ui-009-opnex-ui-pattern-catalog) records the binding decisions and amendments. The [OPNEX roadmap and decision log](2026-12-09-opnex-roadmap/README.md) remains the cross-workstream authority.
 
 ## 1. Why we are doing this
@@ -145,7 +145,7 @@ The Wave 1 cards are accepted policy. A card's acceptance is not the same as its
 | --- | --- | --- | --- |
 | 1 | P-05 — View selection and control strips | CLOSED (Dec 6) | Shared layout and correct route/tab/filter semantics; preserve approved exceptions and scoped evidence. |
 | 1 | P-01 — Action groups and command placement | CLOSED (Dec 11, measured scope) | Predictable role-aware priority, footer/visual/DOM/keyboard order, responsive touch targets and clearance. Retain tracked exceptions. |
-| 1 | P-02 — Form anatomy and decision surfaces | P-02.1 closure review pending; later slices HOLD | Shared focus reliability; drawer clearance; form/validation pilot; state transitions and controlled adoption. |
+| 1 | P-02 — Form anatomy and decision surfaces | P-02.1 technically accepted in the measured scope with closure pending; later slices HOLD | Shared focus reliability; drawer clearance; form/validation pilot; state transitions and controlled adoption. |
 | 1 | P-03 — Page header, return and context | Accepted card; planned after P-02 | Clear identity, single create ownership, safe return and canonical context, report/header composition. |
 | 1 | P-14 — Operational Workflow Stepper | PROTECTED | Keep signature behavior and domain-owned state. No new implementation packet. |
 | 2 | P-04 — Lists, rows, cards and row actions | Candidate / HOLD | Distinguish standard lists and intervention queues; consistent row/card anatomy, meaningful row actions, pagination and authorized selection/bulk operations. Reuse OperationalCard/OperationalTable/ServoraTable/ServoraPagination where appropriate. |
@@ -229,14 +229,14 @@ Recommended progress measures for future review (no numeric target or current re
 | --- | --- |
 | P-05 and P-01 | Closed under their accepted measured dispositions |
 | P-02 sequence and P-02.1 disposition | Docs and owner review in #669, with implementation and evidence in draft #670 |
-| P-02.1 limited closure | Pending independent review, owner disposition of the four native cases, separate merge authorization and post-merge verification |
+| P-02.1 limited closure | Independent technical review complete and measured scope ACCEPTED. Owner disposition of the four native cases, separate merge authorization and post-merge verification are pending. |
 | P-02.2–P-02.4, P-03 and general guard work | HOLD / planned; separate gates |
 | Wave 2/3 cards, order and implementation | Candidate / HOLD |
 | P-14 | Protected |
 | UI-010 follow-up, NAV-200 | Separate HOLD |
 | Production / PM activation | This document grants no authorization; existing release/activation decisions and gates remain in force |
 
-Review the measured P-02.1 disposition and the four native cases. Main merge remains frozen. P-02.2 design and acceptance come after P-02.1 closure, subject to separate approval. The rest of the sequence remains planned.
+Obtain the owner's disposition of the four native cases and separate merge authorization. Main merge remains frozen. P-02.2 design and acceptance come after P-02.1 closure, subject to separate approval. The rest of the sequence remains planned.
 
 ## 12. Source and verification record
 

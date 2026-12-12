@@ -1,7 +1,7 @@
 # UI-009 / P-02 — Delivery sequence and overlay-focus acceptance plan
 
 - Date: 2026-12-12 (consolidates the 2026-12-11 owner-review proposal and technical review).
-- Status **P-02.1 closure review pending.** Measured PM and shared-consumer acceptance is recorded below. The four native desktop findings require a scoped owner disposition. #669 and #670 remain on merge HOLD.
+- Status **P-02.1 technically accepted in the measured scope.** Independent technical review is complete. Closure awaits the owner's disposition of the four native desktop findings, separate merge authorization and post-merge verification. #669 and #670 remain on merge HOLD.
 - Original planning baseline: `9f60ef3915cb67ea7bf89d566a1b5b894424f3a9`. Documentation baseline: `d5ae4c7250d55da0f3b08b3af2cacc5218ce6a18`. The relevant `web/`, `DESIGN.md`, `PRODUCT.md` and `DECISIONS.md` trees are unchanged between these revisions. Start implementation, if separately authorized, from the then-current clean main; recheck any source drift before reusing evidence.
 - P-01 is **CLOSED — measured scope, tracked exceptions** ([#637](https://github.com/emrahozcelik/servora-med/pull/637), merge `df9d07daf25af21a23c4cc2521d8d95353e53f67`). Its closeout preserved four PM visible-focus exceptions and two latent F39 failures as historical **NOT PASS** records. See §3 for current candidate dispositions.
 
@@ -139,7 +139,9 @@ Record key sequence, active target, actual focus containment, `:focus-visible` m
 | macOS native cases | Two latent F39 fixture and two live F40 reverse-traversal findings remain NOT PASS in the measured profile. Owner disposition pending for [P-12 tracking](2026-12-12-p12-native-date-time-keyboard-follow-up.md). |
 | Remaining sequence | P-02.2 F40/F36 clipping, P-02.3, P-02.4, P-03, P-12 implementation, UI-010 next slice and NAV-200 remain HOLD. P-14 is protected. Production and PM activation remain HOLD. |
 
-**Proposed owner decision** — Accept P-02.1 within the measured scope and retain the two F39 and two live F40 native desktop findings as specific open exceptions for P-12 follow-up. Preserve their NOT PASS verdicts and the separate F40/F36 clipping and §2.1 records. This decision needs independent review and owner approval. Merge remains a separate authorization under the main freeze.
+**Independent technical decision.** Review is complete and P-02.1 is ACCEPTED in the measured scope. The technical review supports low-priority P-12 tracking for the four open native desktop findings.
+
+**Owner decision pending.** Explicitly approve retaining the two latent F39 and two live F40 findings as specific open P-12 exceptions with their NOT PASS verdicts. F40/F36 clipping remains OPEN under P-02.2. The six §2.1 historical observations retain NOT_RUN. Merge requires separate authorization under the main freeze.
 
 After authorization, confirm the current heads and base, then merge #669's planning records before #670's implementation. Review the resulting base change and retain CI on the exact eligible implementation revision. Close P-02.1 only after successful exact resulting-main CI and release-package verification. P-02 stays open for the remaining slices.
 
