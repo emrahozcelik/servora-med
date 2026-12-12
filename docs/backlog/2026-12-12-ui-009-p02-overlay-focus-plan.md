@@ -1,7 +1,7 @@
 # UI-009 / P-02 — Delivery sequence and overlay-focus acceptance plan
 
 - Date: 2026-12-12 (consolidates the 2026-12-11 owner-review proposal and technical review).
-- Status **P-02.1 technically accepted in the measured scope.** Independent technical review is complete. The owner accepted the four open native exceptions and authorized only #669 followed by #670. Closure awaits integration and post-merge verification.
+- Status **P-02.1 CLOSED** in the measured scope with four open P-12 exceptions. See §6. P-02.2 baseline and design GO. Implementation and merge HOLD.
 - Original planning baseline: `9f60ef3915cb67ea7bf89d566a1b5b894424f3a9`. Documentation baseline: `d5ae4c7250d55da0f3b08b3af2cacc5218ce6a18`. The relevant `web/`, `DESIGN.md`, `PRODUCT.md` and `DECISIONS.md` trees are unchanged between these revisions. Start implementation, if separately authorized, from the then-current clean main; recheck any source drift before reusing evidence.
 - P-01 is **CLOSED — measured scope, tracked exceptions** ([#637](https://github.com/emrahozcelik/servora-med/pull/637), merge `df9d07daf25af21a23c4cc2521d8d95353e53f67`). Its closeout preserved four PM visible-focus exceptions and two latent F39 failures as historical **NOT PASS** records. See §3 for current candidate dispositions.
 
@@ -13,12 +13,12 @@ Program context, completed packets and the remaining catalog families are summar
 
 | Order | Slice | Scope and exit gate |
 | --- | --- | --- |
-| 1 | P-02.1 — Shared overlay-focus | Verify integration and the resulting main build under the scoped authorization in §6. |
-| 2 | P-02.2 — Drawer focus visibility | After P-02.1, evaluate the remaining F40/F36 outline-clipping cases, internal scrolling, safe areas and dismiss locks. A separate design/acceptance decision precedes implementation. |
+| 1 | P-02.1 — Shared overlay-focus | CLOSED. See §6 for integration and evidence. |
+| 2 | P-02.2 — Drawer focus visibility | Evaluate the remaining F40/F36 outline-clipping cases, internal scrolling, safe areas and dismiss locks. A separate design/acceptance decision precedes implementation. |
 | 3 | P-02.3 — Form anatomy and validation pilot | Propose one page form and one decision drawer from the current inventory. Verify labels, hints/errors, first-invalid-field focus, form-level feedback, meaningful consequence preview where required, and the existing P-01 footer. Obtain separate owner approval for the pilot surfaces. |
 | 4 | P-02.4 — State transitions and consumer rollout | Use the pilot evidence to prioritize pending, definitive errors, conflict, unknown outcomes, confirmed receipts and their consumers. Each behavior/rollout slice has an independent acceptance gate. The UI-010 follow-up remains separate and HOLD. |
 
-P-02.1 is the only implementation candidate in review. Each subsequent product slice requires separate authorization.
+P-02.1 is closed. P-02.2 is in baseline review. Each subsequent product change requires separate authorization.
 
 ## 2. P-02.1 — Shared ownership and evidence requirements
 
@@ -135,15 +135,19 @@ Record key sequence, active target, actual focus containment, `:focus-visible` m
 | --- | --- |
 | Shared overlay and PM | Technical acceptance in the measured scope. All four active PM cases passed. The measured drawer locks, manual ARC-001 replay with the original request identity, nested picker return and common-consumer keyboard paths remain accepted. |
 | Connected Workflows acceptance | CLOSED for this candidate's measured gate. The same updated runner passed clean main and candidate `03d51ce1`, with 26 interaction records, 118 PNGs and zero reported issues for each source. [Verification delta](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p02-1-evidence-03d51ce1). |
-| [Implementation PR #670](https://github.com/emrahozcelik/servora-med/pull/670) | Draft HEAD `0fba4c663dcb49dde92b3b6aa260ecc09ae33536`, base `d5ae4c7250d55da0f3b08b3af2cacc5218ce6a18`. Its five added diagnostic files preserve the full measured `03d51ce1` web tree and recovery acceptance runner. [Exact-head CI](https://github.com/emrahozcelik/servora-med/actions/runs/48976122994) passed 9/9 executed jobs, with 4,220 web tests in 311 files. The PR release-package job was skipped. |
+| [Implementation PR #670](https://github.com/emrahozcelik/servora-med/pull/670) | Historical draft HEAD `0fba4c663dcb49dde92b3b6aa260ecc09ae33536`, base `d5ae4c7250d55da0f3b08b3af2cacc5218ce6a18`. Its five added diagnostic files preserve the full measured `03d51ce1` web tree and recovery acceptance runner. [Exact-head CI](https://github.com/emrahozcelik/servora-med/actions/runs/48976122994) passed 9/9 executed jobs, with 4,220 web tests in 311 files. The PR release-package job was skipped. |
 | macOS native cases | Two latent F39 fixture and two live F40 reverse-traversal findings remain NOT PASS in the measured profile. Owner approved low-priority [P-12 tracking](2026-12-12-p12-native-date-time-keyboard-follow-up.md). |
-| Remaining sequence | P-02.2 F40/F36 clipping, P-02.3, P-02.4, P-03, P-12 implementation, UI-010 next slice and NAV-200 remain HOLD. P-14 is protected. Production and PM activation remain HOLD. |
+| Remaining sequence | P-02.2 design and baseline GO for open F40/F36 clipping. P-02.2 implementation, P-02.3, P-02.4, P-03, P-12 implementation, UI-010 next slice and NAV-200 remain HOLD. P-14 is protected. Production and PM activation remain HOLD. |
 
 **Independent technical decision.** Review is complete and P-02.1 is ACCEPTED in the measured scope. The technical review supports low-priority P-12 tracking for the four open native desktop findings.
 
 **Owner decision, 2026-12-12.** The owner approved retaining the two latent F39 and two live F40 findings as specific open P-12 exceptions with their NOT PASS verdicts. F40/F36 clipping remains OPEN under P-02.2. The six §2.1 historical observations retain NOT_RUN. The owner lifted the main freeze solely for #669 followed by #670.
 
-Confirm the current heads and base, then merge #669's planning records before #670's implementation. Review the resulting base change and retain CI on the exact eligible implementation revision. Close P-02.1 only after successful exact resulting-main CI and release-package verification. P-02 stays open for the remaining slices.
+**CLOSED — measured scope, four tracked native exceptions.** [#669](https://github.com/emrahozcelik/servora-med/pull/669) merged at `b35e14fcd35040fd8e26477e2d114c7359385e06` (docs-only CI NOT_RUN). After #671, the recovery runner checked focus and retained selections before Escape and waited for slot results before measuring the footer. Final #670 head `691fd72c6ffb53165d019ab2dfb63ae6e5bc095d` and merge `de296e63185e70ba05b3c74e2faff8492356968c` share tree `225f91b2d826c4141479c41f6412a5fda82e78bc`. [PR CI](https://github.com/emrahozcelik/servora-med/actions/runs/49005593566) passed 9/9 executed jobs. [Main CI](https://github.com/emrahozcelik/servora-med/actions/runs/49007553992) passed 10/10.
+
+[Final recovery evidence](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p02-1-recovery-691fd72c) contains the original measurements, 26 interactions, 118 PNGs, zero reported issues and runner SHA-256 `21d4bd2a04ea00f3c6c4cd4e9c64133a2474e570bd7497b6f108abe68798f1e0`. Downloaded ZIP SHA-256 `d4281596d30c09852b2330b761bd34f7f225ad78d49a1168e33ed5b6bbcdc695`, CRC and 122/122 manifest entries verified.
+
+The downloaded main package passed gzip and tar checks with 17,674,975 bytes, 10,032 entries and 83 SQL files matching source. SHA-256 `2ff203f7d341b5e084c977badf5ba8ed86b60859a93a870f22cdc55a2dd2d735`. Docker inventory and resource retirement remain HOLD. P-02 stays open. [P-02.2 baseline and design](2026-12-12-ui-009-p02-2-drawer-baseline.md) may proceed under the main freeze.
 
 ## 7. Documentation verification
 
