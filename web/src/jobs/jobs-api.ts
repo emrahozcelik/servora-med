@@ -4,7 +4,7 @@ import {
 import type { ActionLocationCapture, StartLocationCapture } from './start-location-capture.js';
 
 // Sale-aware root/workflow readers and the operational subresources used by Sale detail opt in.
-const request: typeof apiRequest = (path, options) => {
+const request: typeof apiRequest = (path, options, onHeaders) => {
   const pathname = path.split('?')[0]!;
   const method = options?.method ?? 'GET';
   const root = /^\/api\/job-cards\/[^/]+$/.test(pathname)
@@ -12,7 +12,7 @@ const request: typeof apiRequest = (path, options) => {
   const gated = (pathname === '/api/job-cards' || pathname === '/api/job-cards/board') && method === 'GET'
     || root || /\/(activity|notes|submission-lateness|submission-reminder|overdue-incidents)$/.test(pathname)
     || /\/(accept|decline|release|start|submit-for-approval|approve|request-revision|withdraw-from-approval|resume|cancel|invalidate)$/.test(pathname);
-  return apiRequest(gated ? path + (path.includes('?') ? '&' : '?') + 'includeSaleCapability=true' : path, options);
+  return apiRequest(gated ? path + (path.includes('?') ? '&' : '?') + 'includeSaleCapability=true' : path, options, onHeaders);
 };
 
 export const JOB_CARD_STATUSES = [
@@ -180,7 +180,7 @@ export type JobCardEngagementKind = (typeof JOB_CARD_ENGAGEMENT_KINDS)[number];
 export type MeetingOutcome = (typeof MEETING_OUTCOMES)[number];
 export type UnsuccessfulVisitReasonCode = (typeof UNSUCCESSFUL_VISIT_REASON_CODES)[number];
 export type MeetingDetailField = (typeof MEETING_DETAIL_FIELDS)[number];
-export type Paginated<T> = { items: T[]; total: number; limit: number; offset: number };
+export type Paginated<T> = { outcomeReader?: true; items: T[]; total: number; limit: number; offset: number };
 export type RelatedName = { id: string; name: string };
 export type SubmissionRequirement = {
   code: (typeof SUBMISSION_REQUIREMENT_CODES)[number];
@@ -321,6 +321,7 @@ export type MeetingHeldDeclaration = {
   note: string | null;
 };
 export type JobCard = {
+  outcomeReader?: true;
   id: string; organizationId: string; organizationTimezone?: string;
   type: JobCardType; status: JobCardStatus;
   version: number; title: string; description: string | null; customerId: string | null;
@@ -641,6 +642,7 @@ export type FollowUpListItem = JobCardListItem & {
   followUp: { sourceJobCardId: string } | null;
 };
 export type JobCardBoard = {
+  outcomeReader?: true;
   columns: Record<'NEW' | 'ACCEPTED' | 'IN_PROGRESS' | 'WAITING_APPROVAL' | 'REVISION_REQUESTED', {
     items: JobCardListItem[]; count: number;
   }>;
@@ -740,6 +742,7 @@ export type PatchMeetingDetailsInput = {
   metContactId?: string | null;
 };
 export type PatchJobCardInput = {
+  meetingNotHeld?: true;
   expectedVersion: number;
   title?: string;
   description?: string | null;
@@ -2090,11 +2093,15 @@ function query(filters: Record<string, string | number | boolean | undefined>) {
 const segment = (value: string) => encodeURIComponent(value);
 const jobPath = (id: string) => `/api/job-cards/${segment(id)}`;
 
-export const listJobCards = async (filters: JobCardListFilters = {}) => parsePage(
-  await request(`/api/job-cards${query(filters)}`), parseJobCardListItem,
-);
+async function collection<T extends object>(path:string,parse:(value:unknown)=>T) {
+  let available=false;
+  const result=parse(await request(path,undefined,h=>{available=h.get('x-job-outcome-review')==='1';}));
+  return available ? {...result,outcomeReader:true as const} : result;
+}
+export const listJobCards = async (filters: JobCardListFilters = {}) =>
+  collection(`/api/job-cards${query(filters)}`,value=>parsePage(value,parseJobCardListItem));
 export const getJobCardBoard = async (filters: JobCardBoardFilters = {}) =>
-  parseBoard(await request(`/api/job-cards/board${query(filters)}`));
+  collection(`/api/job-cards/board${query(filters)}`,parseBoard);
 export const listJobCardBoard = getJobCardBoard;
 /**
  * Slice 1 reader gate: the backend only serializes the SUBMIT capability flag
@@ -2102,10 +2109,13 @@ export const listJobCardBoard = getJobCardBoard;
  * parsers) keep receiving the shape they understand. This bundle always opts
  * in on the detail screens that can submit.
  */
-export const getJobCard = async (id: string, options: { includeSubmitLocationCapability?: boolean } = {}) =>
-  parseJobCard(await request(`${jobPath(id)}${query({
+export const getJobCard = async (id: string, options: { includeSubmitLocationCapability?: boolean } = {}): Promise<JobCard> => {
+  let outcomeReader = false;
+  const job = parseJobCard(await request(`${jobPath(id)}${query({
     includeSubmitLocationCapability: options.includeSubmitLocationCapability === true ? 'true' : undefined,
-  })}`));
+  })}`, undefined, headers => { outcomeReader = headers.get('x-job-outcome-review') === '1'; }));
+  return outcomeReader ? {...job,outcomeReader:true} : job;
+};
 export const createJobCard = async (input: JobCardCreateInput) =>
   parseJobCard(await request('/api/job-cards', json('POST', input)));
 export const createProductDelivery = async (input: ProductDeliveryCreateInput) =>
@@ -2777,6 +2787,8 @@ export const startJobCard = (id: string, input: StartJobCardInput) =>
 export const submitJobCardForApproval = (id: string, input: SubmitJobCardInput) =>
   lifecycle(id, 'submit-for-approval', input, { includeSubmitLocationCapability: true });
 export const approveJobCard = async (id: string, input: PairLifecycleInput & {
+  fieldVerification?: import('./FieldVerification').FieldVerificationInput;
+  releaseHeldSlot?: true;
   note?: string; followUp?: ApproveFollowUpInput; delivery?: ApproveDeliveryInput;
 }) => {
   const raw = await request(`${jobPath(id)}/approve`, json('POST', input));

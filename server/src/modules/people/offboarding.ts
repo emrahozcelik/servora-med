@@ -1,3 +1,4 @@
+import { outcomeWriterGeneration } from '../job-cards/outcome-generation.js';
 import { createHash } from 'node:crypto';
 
 import type { Pool, PoolClient } from 'pg';
@@ -86,6 +87,7 @@ export type StaffOffboardingPlan = Readonly<{
     status: string;
     version: number;
     assignedTo: string;
+    outcomeToken?: string;
   }>[];
   customers: readonly Readonly<{
     id: string;
@@ -624,6 +626,8 @@ export class PostgresStaffOffboardingService {
         scheduledEndsAt: string | null;
       } | null = null;
       if (replacementForJob) {
+        await supersedePendingReview(client,actor.organizationId,actor.id,jobId,targetUserId,
+          replacementForJob,input,previousJob?.outcomeToken);
         const jobInterval = await client.query<{
           type: JobCardType;
           scheduled_at: Date | null; scheduled_ends_at: Date | null; occupied_ends_at: Date | null;
@@ -1243,11 +1247,14 @@ export class PostgresStaffOffboardingService {
       status: JobCardStatus;
       version: number;
       assigned_to: string;
+      outcome_token: string | null;
       follow_up_proposed_assignee: string | null;
       follow_up_proposed_at: Date | null;
     }>(
       `SELECT id, status, version, assigned_to,
-              follow_up_proposed_assignee, follow_up_proposed_at
+              follow_up_proposed_assignee, follow_up_proposed_at,
+              (SELECT r.review_id::text||':'||r.version::text FROM job_outcome_reviews r
+                WHERE r.organization_id=$1 AND r.job_card_id=job_cards.id AND r.closed_at IS NULL) AS outcome_token
          FROM job_cards
         WHERE organization_id = $1
           AND (
@@ -1310,7 +1317,8 @@ export class PostgresStaffOffboardingService {
     );
     const base = {
       target,
-      jobs: jobs.map((row) => ({ id: row.id, status: row.status, version: row.version, assignedTo: row.assigned_to })),
+      jobs: jobs.map((row) => ({ id: row.id, status: row.status, version: row.version, assignedTo: row.assigned_to,
+        ...(row.outcome_token ? {outcomeToken:row.outcome_token} : {}) })),
       customers: customers.rows.map((row) => ({ id: row.id, assignedStaffUserId: row.assigned_staff_user_id, version: row.version })),
       calendar: calendar.rows.map((row) => ({ id: row.id, assignedUserId: row.assigned_user_id, status: row.status, version: row.version, startsAt: row.starts_at.toISOString(), endsAt: row.ends_at.toISOString() })),
       followUps: followUps.map((row) => ({ jobCardId: row.id, proposedAssignee: row.follow_up_proposed_assignee!, proposedAt: row.follow_up_proposed_at!.toISOString(), version: row.version })),
@@ -1320,4 +1328,38 @@ export class PostgresStaffOffboardingService {
     };
     return { ...base, planHash: computeStaffOffboardingPlanHash(base) };
   }
+}
+
+// The caller has locked the actor, both staff rows and the plan's job rows.
+// Bind the supersession to the verified offboarding plan in this same transaction.
+async function supersedePendingReview(client:PoolClient,org:string,actor:string,job:string,staff:string,
+  next:string,input:OffboardingDecisionInput,expected?:string) {
+  const {rows:[review]}=await client.query(`SELECT review_id,version,request_id,phase FROM job_outcome_reviews
+    WHERE organization_id=$1 AND job_card_id=$2 AND staff_id=$3 AND (closed_at IS NULL OR phase='APPLIED') FOR UPDATE`,[org,job,staff]);
+  if (review?.phase==='APPLIED') throw new AppError('VERSION_CONFLICT',409,
+    'Gerçekleşme kanıtı bulunan işin sorumlusu değiştirilemez. Önce sonuç ve randevu kararını tamamlayın.');
+  if (!review && !expected) return;
+  if (!review || review.review_id+':'+review.version!==expected) throw new AppError('STALE_PLAN',409,'İnceleme değişti.');
+  if (review.request_id || (await client.query(`SELECT FROM job_card_lifecycle_intents
+      WHERE organization_id=$1 AND job_card_id=$2 AND state='PENDING' AND expires_at>clock_timestamp()`,[org,job])).rowCount) {
+    throw new AppError('VERSION_CONFLICT',409,'Önce bekleyen görüşme talebini veya kart işlemini sonuçlandırın.');
+  }
+  const payload={planHash:input.planHash,previous:staff,replacement:next,source:'STAFF_OFFBOARDING'};
+  const key='offboard-'+sha256(JSON.stringify([input.clientActionId,job,review.review_id]));
+  const hash=sha256(JSON.stringify([key,payload]));
+  const {rowCount}=await client.query(`WITH closed AS (
+      UPDATE job_outcome_reviews SET phase='SUPERSEDED',version=version+1,closed_at=clock_timestamp()
+      WHERE organization_id=$1 AND job_card_id=$2 AND review_id=$3 AND closed_at IS NULL
+      RETURNING version,closed_at
+    ), receipt AS (
+      INSERT INTO processed_actions(organization_id,user_id,client_action_id,operation_key,status,request_hash,
+        response_body,status_code,completed_at,writer_generation_id)
+      SELECT $1,$4,$5,'JOB_OUTCOME_REVIEW','completed',$6,
+        jsonb_build_object('phase','SUPERSEDED','reviewId',$3::uuid,'reviewVersion',version),200,closed_at,$9
+      FROM closed RETURNING id
+    ) INSERT INTO job_outcome_events(organization_id,job_card_id,review_id,event_no,actor_id,action,
+      reason,recorded_at,payload,receipt_id,request_hash,writer_generation_id)
+      SELECT $1,$2,$3,closed.version,$4,'SUPERSEDE',$7,closed.closed_at,$8,receipt.id,$6,$9
+      FROM closed CROSS JOIN receipt`,[org,job,review.review_id,actor,key,hash,input.reasonCode,payload,outcomeWriterGeneration]);
+  if (rowCount!==1) throw new AppError('STALE_PLAN',409,'İnceleme değişti.');
 }

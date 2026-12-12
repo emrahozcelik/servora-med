@@ -16,6 +16,7 @@ export type InterventionItem = {
   recoveryRisk: JobRecoveryRisk; decisionSinceAt: string | null; cases: InterventionCase[];
 };
 export type InterventionPage = {
+  outcomeReader?: true;
   evaluatedAt: string; nextRefreshAt: string | null; policyVersion: 1; items: InterventionItem[]; nextCursor: string | null;
   totals: { jobs: number; cases: number }; filterCounts: Record<InterventionFilter, number>;
 };
@@ -63,5 +64,8 @@ export function parseInterventionPage(value: unknown): InterventionPage {
 export async function getInterventionPage(filter: InterventionFilter, cursor?: string, signal?: AbortSignal): Promise<InterventionPage> {
   const query = new URLSearchParams({ filter, limit: '25' });
   if (cursor) query.set('cursor', cursor);
-  return parseInterventionPage(await request(`/api/job-cards/interventions?${query}`, { signal }));
+  let available=false;
+  const page=parseInterventionPage(await request(`/api/job-cards/interventions?${query}`, { signal },
+    headers=>{ available=headers.get('x-job-outcome-review')==='1'; }));
+  return available ? {...page,outcomeReader:true as const} : page;
 }

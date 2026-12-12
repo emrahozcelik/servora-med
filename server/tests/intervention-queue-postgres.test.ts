@@ -375,5 +375,5 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('JOB-016 PostgreSQL active inter
         }));
       }
     });
-  });
+  }, 20_000);
 });

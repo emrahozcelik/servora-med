@@ -249,6 +249,7 @@ export type AppConfig = {
    * existing API-only config fixtures remain source-compatible; `loadConfig`
    * always populates it with the flag off by default.
    */
+  outcomeReview?: { enabled: boolean };
   pastMeetingRecovery?: PastMeetingRecoveryConfig;
 };
 
@@ -997,6 +998,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     },
     assignmentWindow: readAssignmentWindowConfig(env),
     saleDeliveryAttempts: readSaleDeliveryAttemptsConfig(env),
+    outcomeReview: { enabled: readBoolean(env.JOB_OUTCOME_REVIEW_ENABLED, 'JOB_OUTCOME_REVIEW_ENABLED') },
     pastMeetingRecovery: readPastMeetingRecoveryConfig(env),
     backupProvider: readBackupProviderConfig(env),
     ...(hasBackupWorkerConfig ? { backupWorker: readBackupWorkerConfig(env) } : {}),

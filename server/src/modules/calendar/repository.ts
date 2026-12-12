@@ -61,8 +61,10 @@ type ActionIdentityRow = {
   request_hash: string | null;
 };
 
+import { OUTCOME_PLAN_STATE_SQL } from '../job-cards/job-card-duration.js';
+
 const CALENDAR_LIST_SQL = `
-SELECT j.id, 'JOB'::text AS source, j.title, NULL::text AS description,
+SELECT j.id, 'JOB'::text AS source, CASE WHEN ${OUTCOME_PLAN_STATE_SQL}='HELD' THEN 'Takip için ayrılan zaman' ELSE j.title END AS title, NULL::text AS description,
   j.scheduled_at AS starts_at,
   CASE WHEN j.type IN ('SALES_MEETING', 'PRODUCT_DELIVERY')
     THEN j.scheduled_ends_at ELSE NULL END AS ends_at,
@@ -91,6 +93,7 @@ LEFT JOIN job_cards src
 LEFT JOIN job_card_meeting_details md
   ON md.organization_id = src.organization_id AND md.job_card_id = src.id
 WHERE j.organization_id = $1
+  AND coalesce(${OUTCOME_PLAN_STATE_SQL},'HELD')='HELD'
   AND ($2::uuid IS NULL OR j.assigned_to = $2)
   AND ($5::text <> 'STAFF' OR j.assigned_to = $6)
   AND j.scheduled_at IS NOT NULL

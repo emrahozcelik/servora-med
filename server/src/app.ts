@@ -29,6 +29,7 @@ import { InterventionTrackingService } from './modules/job-cards/intervention-tr
 import { PostgresInterventionTrackingReader } from './modules/job-cards/intervention-tracking-repository.js';
 import { InterventionOperationsReportService } from './modules/job-cards/intervention-operations-report.js';
 import { PostgresInterventionOperationsReportReader } from './modules/job-cards/intervention-operations-report-repository.js';
+import { OutcomeService } from './modules/job-cards/outcome-service.js';
 import { jobCardRoutes } from './modules/job-cards/routes.js';
 import { requireAuthentication, requirePasswordChanged } from './modules/auth/middleware.js';
 import { referenceRoutes } from './modules/job-cards/reference-routes.js';
@@ -312,10 +313,15 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
         { enabled: config.assignmentWindow?.enabled === true },
         { enabled: config.saleDeliveryAttempts?.enabled === true },
         { enabled: config.pastMeetingRecovery?.enabled === true },
+        { enabled: config.outcomeReview?.enabled === true && config.assignmentWindow?.enabled === true },
       );
       await app.register(jobCardRoutes, {
         prefix: '/api/job-cards',
         service: jobCardService,
+        outcomes: dependencies.pool ? new OutcomeService(dependencies.pool,
+          config.outcomeReview?.enabled === true && config.assignmentWindow?.enabled === true,
+          dependencies.jobCardRepository, jobCardService, dependencies.realtimePublisher, config.webPush.enabled,
+          config.lifecycleIntentTtlMs) : undefined,
         authenticate: authenticateDomain,
         interventionQueue: dependencies.pool
           ? new InterventionQueueService(new PostgresInterventionQueueReader(dependencies.pool))

@@ -1,3 +1,4 @@
+import { OutcomeQueue } from './OutcomeQueue';
 import { useMemo, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 
@@ -154,6 +155,7 @@ function InterventionActiveView({ user, returnKey }: {
     <section ref={panel} data-intervention-center="true" data-intervention-state={
       isStale ? 'stale' : queue.phase === 'ready' && activeRows.length === 0 ? 'empty' : queue.phase
     } data-intervention-phase="active" data-intervention-role={user.role}>
+      {queue.page?.outcomeReader && <OutcomeQueue key={user.id} />}
       {queue.page && <section className="intervention-summary" aria-label="Müdahale özeti"
         tabIndex={-1} data-intervention-return-fallback={
           queue.phase === 'ready' && activeRows.length > 0 ? true : undefined

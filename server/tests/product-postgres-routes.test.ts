@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
+import { runMigrations } from '../src/db/migrate-runner.js';
+import { PostgresMigrationStore } from '../src/db/index.js';
 import { fileURLToPath } from 'node:url';
 
 import Fastify from 'fastify';
-import { Pool, type PoolClient } from 'pg';
+import { Pool } from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { toErrorResponse } from '../src/errors/index.js';
@@ -17,9 +18,11 @@ const migrationsDirectory = fileURLToPath(new URL('../src/db/migrations/', impor
 
 afterAll(async () => { await setupPool?.end(); });
 
-async function applyMigrations(client: PoolClient) {
-  const files = (await readdir(migrationsDirectory)).filter((file) => file.endsWith('.sql')).sort();
-  for (const file of files) await client.query(await readFile(`${migrationsDirectory}/${file}`, 'utf8'));
+async function applyMigrations(schema: string) {
+  const pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema},public` });
+  try {
+    await runMigrations({ migrationsDirectory, store: new PostgresMigrationStore(pool) });
+  } finally { await pool.end(); }
 }
 
 describe.skipIf(!databaseUrl)('Product PostgreSQL HTTP contract', () => {
@@ -30,7 +33,7 @@ describe.skipIf(!databaseUrl)('Product PostgreSQL HTTP contract', () => {
     try {
       await client.query(`CREATE SCHEMA ${schema}`);
       await client.query(`SET search_path TO ${schema}, public`);
-      await applyMigrations(client);
+      await applyMigrations(schema);
       const organization = await client.query<{ id: string }>(
         "INSERT INTO organizations (name) VALUES ('Product Route Test') RETURNING id",
       );

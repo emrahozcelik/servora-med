@@ -3610,6 +3610,14 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   overflow-wrap: anywhere;
 }
 .delivery-line-product strong { overflow-wrap: anywhere; }
+.delivery-lines-list { container: delivery-lines / inline-size; }
+@container delivery-lines (width < 30rem) {
+  .delivery-lines > ul.delivery-lines-list > li.delivery-line-item {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.9rem;
+  }
+}
+.delivery-line-facts :is(dt, dd) { overflow-wrap: anywhere; }
 .delivery-lines dl,
 .delivery-line-facts {
   display: grid;
@@ -7848,6 +7856,16 @@ html:has(.authenticated-shell--mobile .weekly-editor-actions) {
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+[data-outcome-review] {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+[data-outcome-review] > legend { font-weight: 700; }
+[data-outcome-review] button[aria-pressed="true"] {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
 }
 
 .manager-recovery-fieldset .field-group {

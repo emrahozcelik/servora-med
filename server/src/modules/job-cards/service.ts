@@ -1,8 +1,9 @@
 import { assertCriticalActionRequestHash, clientActionReused } from '../../db/critical-action.js';
 import { uuidString } from './validation.js';
+import { parseFieldVerification, type FieldVerificationInput } from './field-verification.js';
 import { AppError } from '../../errors/index.js';
 import { isManagementRole } from '../auth/types.js';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { presentActivity } from './activity-presenter.js';
 import { JobCardSaleService, mapSaleDeliveryAttemptIntegrityError, mapSaleIntegrityError, saleDeliveryAlreadyExists } from './sale-service.js';
 import {
@@ -423,6 +424,8 @@ type SubmitInput = PairLifecycleInput & {
   followUpProposal?: FollowUpProposalInput; locationCapture?: unknown;
 };
 type ApproveInput = PairLifecycleInput & {
+  fieldVerification?: unknown;
+  releaseHeldSlot?: true;
   followUp?: ApproveFollowUpInput;
   /** SALE-002 §5.1: raw body member, parsed by `parseSaleApprovalDelivery`. */
   delivery?: unknown;
@@ -434,6 +437,14 @@ type RevisionInput = PairLifecycleInput & {
   correctionDueAt?: string | null;
 };
 type CancelInput = LifecycleInput & { cancelReason: string; followUpContinuity?: unknown };
+// Preserve the original identity of all approvals without a hold decision.
+function approvalIdentity(base: string, releaseHeldSlot?: string, evidence?: FieldVerificationInput) {
+  if (evidence) base = createHash('sha256').update(JSON.stringify(['FIELD_VERIFICATION', base, evidence])).digest('hex');
+  if (!releaseHeldSlot) return { requestHash: base };
+  return { releaseHeldSlot, requestHash: createHash('sha256')
+    .update(JSON.stringify(['RELEASE_HELD_SLOT', base, releaseHeldSlot])).digest('hex') };
+}
+
 type PairLifecycleDefinition = LifecycleDefinition & { command: SalePairCommand };
 
 /** §4.2: the resolved coordination of the command being executed. */
@@ -492,9 +503,10 @@ const JOB_CARD_PATCH_FIELDS = [
   'assignedTo', 'priority', 'dueDate', 'scheduledAt', 'scheduledEndsAt',
   'engagementKind', 'overrideReason', 'pastStartAcknowledgement',
   // OVR-5b: deadline extension reason and atomic change-request resolution.
-  'deadlineExtensionReason', 'changeRequestResolution',
+  'deadlineExtensionReason', 'changeRequestResolution', 'meetingNotHeld',
 ] as const;
 type LifecycleDefinition = {
+  releaseHeldSlot?: string;
   command: LifecycleCommand;
   operationKey: string;
   target: JobCardStatus;
@@ -505,6 +517,7 @@ type LifecycleDefinition = {
   noteContext: JobCardOperationalNoteContext | null;
   followUpProposal?: FollowUpProposalInput;
   approveFollowUp?: ApproveFollowUpInput;
+  fieldVerification?: FieldVerificationInput;
   /** SALE-002 §5: the delivery the approval opens; only ever set on APPROVE. */
   saleDelivery?: SaleApprovalDeliveryInput;
   cancelContinuity?: FollowUpCancelContinuity | null;
@@ -1045,6 +1058,7 @@ export class JobCardService {
     private readonly pastMeetingRecovery: Readonly<{
       enabled: boolean;
     }> = { enabled: false },
+    private readonly outcomeReview = { enabled: false },
   ) {
     this.notesService = new JobCardNotesService(repository);
     this.saleService = new JobCardSaleService(repository, now,
@@ -1101,6 +1115,39 @@ export class JobCardService {
     return lockAssigneesInOrder(transaction, organizationId, userIds);
   }
 
+  /**
+   * Lock scheduling/note users with FOR UPDATE and, when needed for APPROVE,
+   * the acting manager with FOR SHARE — all in one strict ascending UUID order
+   * so concurrent offboarding (which also takes FOR SHARE on its admin actor
+   * and FOR UPDATE on sorted targets/replacements) never deadlocks.
+   */
+  private async lockUsersForLifecycle(
+    transaction: JobCardTransaction,
+    organizationId: string,
+    exclusiveIds: readonly (string | null | undefined)[],
+    sharedActorId?: string,
+  ) {
+    const exclusive = [...new Set(exclusiveIds.filter((id): id is string => Boolean(id)))].sort();
+    if (!sharedActorId || exclusive.includes(sharedActorId)) {
+      return this.lockUsersInOrder(transaction, organizationId, exclusive);
+    }
+    const before = exclusive.filter((id) => id < sharedActorId);
+    const after = exclusive.filter((id) => id > sharedActorId);
+    const merged = new Map<string, JobCardAssignee>();
+    if (before.length > 0) {
+      for (const [k, v] of await this.lockUsersInOrder(transaction, organizationId, before)) {
+        merged.set(k, v);
+      }
+    }
+    await transaction.lockUserForShare?.(organizationId, sharedActorId);
+    if (after.length > 0) {
+      for (const [k, v] of await this.lockUsersInOrder(transaction, organizationId, after)) {
+        merged.set(k, v);
+      }
+    }
+    return merged;
+  }
+
   private requiredLockedAssignee(
     assignees: ReadonlyMap<string, JobCardAssignee>,
     userId: string,
@@ -1110,7 +1157,7 @@ export class JobCardService {
     return assignee;
   }
 
-  private async appendRealtimeForActivity(
+  async appendRealtimeForActivity(
     transaction: JobCardTransaction,
     input: {
       activity: AppendedActivity;
@@ -2022,6 +2069,128 @@ export class JobCardService {
     return this.saleService.patchSaleDetails(actor, jobCardId, input);
   }
 
+  // Called only after the ordinary create checks or a locked, explicit E1
+  // decision. A separate visit is a normal managed create with a new offer.
+  async createInTransaction(
+    transaction: JobCardTransaction, actor: JobCardActor, input: NormalizedJobCardCreateInput,
+    canonicalEnd: string | null, requestTime: Date, replacingSlot: string | null,
+  ) {
+    const title = input.title.trim();
+    const priority = input.priority;
+    const lockedAssignees = await this.lockUsersInOrder(
+      transaction,
+      actor.organizationId,
+      [input.assignedTo],
+    );
+    const assignee = this.requiredLockedAssignee(lockedAssignees, input.assignedTo);
+    assertCanCreateForAssignee(actor, assignee);
+    await this.validateJobReferences(transaction, actor.organizationId, input.customerId, input.contactId);
+    // WORKING-DAY contract reconciliation: the organization-local Sunday is
+    // a SYSTEM / AUTOMATIC scheduling constraint only. A human explicitly
+    // choosing a Sunday time is honoured verbatim and never silently moved,
+    // so no working-day guard runs on this write path.
+    const frequencyAdvisory = await this.assessCustomerSchedule(transaction, actor, {
+      customerId: input.customerId,
+      proposedAt: input.scheduledAt ? new Date(input.scheduledAt) : null,
+      jobType: input.type,
+      assignedTo: input.assignedTo,
+      engagementKind: input.type === 'SALES_MEETING' ? input.engagementKind : null,
+    });
+    if ((input.type === 'SALES_MEETING' || input.type === 'PRODUCT_DELIVERY')
+      && input.scheduledAt && canonicalEnd) {
+      await transaction.assertCalendarAvailability({
+        organizationId: actor.organizationId,
+        jobCardId: replacingSlot,
+        assignedUserId: input.assignedTo,
+        startsAt: input.scheduledAt,
+        endsAt: canonicalEnd,
+        includeCalendarEvents: this.calendar.enabled,
+      });
+    }
+    const selfAccepted = actor.role === 'STAFF' && actor.id === input.assignedTo;
+    const engagementKind = input.type === 'SALES_MEETING' ? input.engagementKind : null;
+    const job = await transaction.createJobCard({
+      organizationId: actor.organizationId, type: input.type,
+      status: selfAccepted ? 'ACCEPTED' : 'NEW',
+      title,
+      description: input.description?.trim() || null, customerId: input.customerId,
+      contactId: input.contactId,
+      assignedTo: input.assignedTo, createdBy: actor.id, priority,
+      dueDate: input.dueDate,
+      scheduledAt: input.scheduledAt,
+      scheduledEndsAt: canonicalEnd,
+      engagementKind,
+      acceptedAt: selfAccepted ? requestTime : null,
+      acceptedBy: selfAccepted ? actor.id : null,
+      sourceJobCardId: null,
+      followUpInstructions: null,
+      historySource: 'CREATE',
+      historyRecordedAt: requestTime,
+    });
+    if (this.calendar.enabled) {
+      await transaction.synchronizeCalendarReminder({
+        organizationId: actor.organizationId,
+        jobCardId: job.id,
+        assignedUserId: job.assignedTo,
+        startsAt: job.scheduledAt,
+        endsAt: job.scheduledEndsAt,
+        version: job.version,
+        active: true,
+        now: requestTime,
+        reminderLeadMinutes: this.calendar.reminderLeadMinutes,
+      });
+    }
+    if (input.type === 'SALES_MEETING') {
+      await transaction.createMeetingDetails({
+        organizationId: actor.organizationId,
+        jobCardId: job.id,
+      });
+    }
+    const createdValue: Record<string, unknown> = {
+      status: job.status, assignedTo: job.assignedTo, version: job.version,
+    };
+    if (selfAccepted) {
+      createdValue.acceptedAt = requestTime.toISOString();
+      createdValue.acceptedBy = actor.id;
+    }
+    if (job.scheduledAt !== null) createdValue.scheduledAt = job.scheduledAt;
+    if (job.engagementKind !== null) createdValue.engagementKind = job.engagementKind;
+    const activity = await transaction.appendActivity({
+      organizationId: actor.organizationId, jobCardId: job.id, actorId: actor.id,
+      event: 'JOB_CREATED', clientActionId: input.clientActionId,
+      newValue: createdValue,
+      metadata: frequencyAdvisory !== null
+        ? { customerFrequencyAdvisory: frequencyAdvisory }
+        : undefined,
+    });
+    const realtimeEvents = await this.appendRealtimeForActivity(transaction, {
+      activity,
+      organizationId: actor.organizationId,
+      jobCardId: job.id,
+      actorUserId: actor.id,
+      event: 'JOB_CREATED',
+      beforeAssigneeId: null,
+      afterAssigneeId: job.assignedTo,
+      calendarAffected: this.calendar.enabled && job.scheduledAt !== null,
+      customerId: job.customerId,
+    });
+    // JOB-010 release 2b: a management create that lands in NEW is a
+    // customer commitment; record its offer in this same transaction.
+    const assignmentOffer = await this.openAssignmentOffer(transaction, {
+      actor,
+      job,
+      openedReason: 'CREATE',
+      requestTime,
+      direct: true,
+      acknowledgement: input.pastStartAcknowledgement ?? null,
+    });
+    if (assignmentOffer) realtimeEvents.push(...assignmentOffer.realtimeEvents);
+    return {
+      response: { jobCardId: job.id },
+      realtimeEvents,
+    };
+  }
+
   async create(actor: JobCardActor, input: NormalizedJobCardCreateInput) {
     if (!['PRODUCT_DELIVERY', 'SALES_MEETING', 'GENERAL_TASK'].includes(input.type)) {
       throw new AppError('INVALID_JOB_TYPE', 400, 'Bu iş türü genel oluşturma işlemiyle kullanılamaz.');
@@ -2065,120 +2234,7 @@ export class JobCardService {
           // full normalized create intent binds this key to its content.
           requestHash: jobCardCreateRequestHash(input),
         },
-        async (transaction) => {
-        const lockedAssignees = await this.lockUsersInOrder(
-          transaction,
-          actor.organizationId,
-          [input.assignedTo],
-        );
-        const assignee = this.requiredLockedAssignee(lockedAssignees, input.assignedTo);
-        assertCanCreateForAssignee(actor, assignee);
-        await this.validateJobReferences(transaction, actor.organizationId, input.customerId, input.contactId);
-        // WORKING-DAY contract reconciliation: the organization-local Sunday is
-        // a SYSTEM / AUTOMATIC scheduling constraint only. A human explicitly
-        // choosing a Sunday time is honoured verbatim and never silently moved,
-        // so no working-day guard runs on this write path.
-        const frequencyAdvisory = await this.assessCustomerSchedule(transaction, actor, {
-          customerId: input.customerId,
-          proposedAt: input.scheduledAt ? new Date(input.scheduledAt) : null,
-          jobType: input.type,
-          assignedTo: input.assignedTo,
-          engagementKind: input.type === 'SALES_MEETING' ? input.engagementKind : null,
-        });
-        if ((input.type === 'SALES_MEETING' || input.type === 'PRODUCT_DELIVERY')
-          && input.scheduledAt && canonicalEnd) {
-          await transaction.assertCalendarAvailability({
-            organizationId: actor.organizationId,
-            jobCardId: null,
-            assignedUserId: input.assignedTo,
-            startsAt: input.scheduledAt,
-            endsAt: canonicalEnd,
-            includeCalendarEvents: this.calendar.enabled,
-          });
-        }
-        const selfAccepted = actor.role === 'STAFF' && actor.id === input.assignedTo;
-        const engagementKind = input.type === 'SALES_MEETING' ? input.engagementKind : null;
-        const job = await transaction.createJobCard({
-          organizationId: actor.organizationId, type: input.type,
-          status: selfAccepted ? 'ACCEPTED' : 'NEW',
-          title,
-          description: input.description?.trim() || null, customerId: input.customerId,
-          contactId: input.contactId,
-          assignedTo: input.assignedTo, createdBy: actor.id, priority,
-          dueDate: input.dueDate,
-          scheduledAt: input.scheduledAt,
-          scheduledEndsAt: canonicalEnd,
-          engagementKind,
-          acceptedAt: selfAccepted ? requestTime : null,
-          acceptedBy: selfAccepted ? actor.id : null,
-          sourceJobCardId: null,
-          followUpInstructions: null,
-          historySource: 'CREATE',
-          historyRecordedAt: requestTime,
-        });
-        if (this.calendar.enabled) {
-          await transaction.synchronizeCalendarReminder({
-            organizationId: actor.organizationId,
-            jobCardId: job.id,
-            assignedUserId: job.assignedTo,
-            startsAt: job.scheduledAt,
-            endsAt: job.scheduledEndsAt,
-            version: job.version,
-            active: true,
-            now: requestTime,
-            reminderLeadMinutes: this.calendar.reminderLeadMinutes,
-          });
-        }
-        if (input.type === 'SALES_MEETING') {
-          await transaction.createMeetingDetails({
-            organizationId: actor.organizationId,
-            jobCardId: job.id,
-          });
-        }
-        const createdValue: Record<string, unknown> = {
-          status: job.status, assignedTo: job.assignedTo, version: job.version,
-        };
-        if (selfAccepted) {
-          createdValue.acceptedAt = requestTime.toISOString();
-          createdValue.acceptedBy = actor.id;
-        }
-        if (job.scheduledAt !== null) createdValue.scheduledAt = job.scheduledAt;
-        if (job.engagementKind !== null) createdValue.engagementKind = job.engagementKind;
-        const activity = await transaction.appendActivity({
-          organizationId: actor.organizationId, jobCardId: job.id, actorId: actor.id,
-          event: 'JOB_CREATED', clientActionId: input.clientActionId,
-          newValue: createdValue,
-          metadata: frequencyAdvisory !== null
-            ? { customerFrequencyAdvisory: frequencyAdvisory }
-            : undefined,
-        });
-        const realtimeEvents = await this.appendRealtimeForActivity(transaction, {
-          activity,
-          organizationId: actor.organizationId,
-          jobCardId: job.id,
-          actorUserId: actor.id,
-          event: 'JOB_CREATED',
-          beforeAssigneeId: null,
-          afterAssigneeId: job.assignedTo,
-          calendarAffected: this.calendar.enabled && job.scheduledAt !== null,
-          customerId: job.customerId,
-        });
-        // JOB-010 release 2b: a management create that lands in NEW is a
-        // customer commitment; record its offer in this same transaction.
-        const assignmentOffer = await this.openAssignmentOffer(transaction, {
-          actor,
-          job,
-          openedReason: 'CREATE',
-          requestTime,
-          direct: true,
-          acknowledgement: input.pastStartAcknowledgement ?? null,
-        });
-        if (assignmentOffer) realtimeEvents.push(...assignmentOffer.realtimeEvents);
-        return {
-          response: { jobCardId: job.id },
-          realtimeEvents,
-        };
-        },
+        transaction => this.createInTransaction(transaction, actor, input, canonicalEnd, requestTime, null),
       );
     } catch (caught) {
       if (caught instanceof AppError) throw projectCalendarConflict(actor, caught);
@@ -4040,6 +4096,12 @@ export class JobCardService {
     return result;
   }
 
+  async fieldVerification(actor: JobCardActor, id: string) {
+    if (!isManagementRole(actor.role)) throw new AppError('FORBIDDEN', 403, 'Bu kayıt için yönetici yetkisi gerekiyor.');
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) throw validation('id');
+    return { review: await this.repository.executeTransaction(async tx => await tx.readFieldVerification?.(actor, id) ?? null) };
+  }
+
   async detail(actor: JobCardActor, jobCardId: string, options?: { includeSubmitLocationCapability?: boolean }) {
     return this.detailAt(actor, jobCardId, this.now(), options);
   }
@@ -4211,6 +4273,8 @@ export class JobCardService {
           jobCardId,
           actorId: actor.id,
           event: 'MEETING_DETAILS_UPDATED',
+          ...(current.meetingAt && current.meetingAt!==candidate.meetingAt
+            ? {correctedTime:{prior:current.meetingAt,actual:candidate.meetingAt}} : {}),
           clientActionId,
           metadata: { changedFields },
         });
@@ -4269,6 +4333,8 @@ export class JobCardService {
     const changeRequestResolution = patchChangeRequestResolution(input);
     delete fields.deadlineExtensionReason;
     delete fields.changeRequestResolution;
+    delete fields.meetingNotHeld;
+    if (input.meetingNotHeld !== undefined && input.meetingNotHeld !== true) throw validation('meetingNotHeld');
     if (Object.keys(fields).length === 0) {
       if (changeRequestResolution !== null) {
         throw changeRequestResolutionError(
@@ -4675,6 +4741,17 @@ export class JobCardService {
         throw new AppError('JOB_NOT_EDITABLE', 409, 'JobCard bu durumda düzenlenemez.');
       }
       if (management && job.status === 'ACCEPTED' && (scheduleChanged || assigneeChanged)) {
+        if (this.outcomeReview.enabled && job.type==='SALES_MEETING') {
+          const open=await transaction.getOpenChangeRequest(actor.organizationId,jobCardId);
+          const details=await transaction.getSubmissionMeetingDetails(actor.organizationId,jobCardId);
+          const past=job.scheduledAt!==null && Date.parse(job.scheduledAt)<=requestTime.getTime();
+          if (details?.meetingAt || details?.outcome || (open || past) && (!input.meetingNotHeld ||
+            (open && (!scheduleChanged || changeRequestResolution?.resolution!=='RESCHEDULED'
+              || changeRequestResolution.changeRequestId!==open.id)))) {
+            throw new AppError('VERSION_CONFLICT',409,
+              'Önce görüşmenin gerçekleşip gerçekleşmediğini doğrulayın. Yapılmadıysa yeni zamanla birlikte açık talebi sonuçlandırın.');
+          }
+        }
         fields.status = 'NEW';
         fields.clearAcceptance = true;
       }
@@ -5187,6 +5264,7 @@ export class JobCardService {
       if (!updated) throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
       await tx.appendActivity({ organizationId: actor.organizationId, jobCardId, actorId: actor.id,
         event: 'DELIVERY_ITEM_UPDATED',
+        ...(current.deliveredAt ? {correctedTime:{itemId,prior:current.deliveredAt.toISOString(),actual:item.deliveredAt?.toISOString()??null}} : {}),
         oldValue: {
           itemId, quantity: current.quantity, deliveryPurpose: current.deliveryPurpose,
           deliveredAt: current.deliveredAt === null ? null : current.deliveredAt.toISOString(),
@@ -7018,11 +7096,14 @@ export class JobCardService {
 
   async approve(actor: JobCardActor, jobCardId: string, input: ApproveInput) {
     const lifecycleInput = this.lifecycleInput(input);
+    if (input.releaseHeldSlot !== undefined && input.releaseHeldSlot !== true) throw validation('releaseHeldSlot');
     const definition: PairLifecycleDefinition = {
+      ...(input.releaseHeldSlot ? { releaseHeldSlot: boundedTrimmedString(input.note, 'note', 1, 2000) } : {}),
       command: 'APPROVE', operationKey: 'JOB_APPROVE', target: 'COMPLETED', event: 'JOB_APPROVED',
       note: optionalLifecycleNote(input.note), revisionReason: null, cancelReason: null,
       noteContext: 'APPROVE',
       approveFollowUp: input.followUp,
+      fieldVerification: parseFieldVerification(input.fieldVerification),
       // SALE-002 §5.1: syntax first (strict allowlist, reused parsers), before
       // the intent claim and the hash. Absent = no delivery; null is invalid.
       ...(input.delivery === undefined
@@ -7433,7 +7514,7 @@ export class JobCardService {
       operationKey: `${pairOperation}:${visitId}`,
       command: definition.command,
       expectedVersion: input.expectedVersion,
-      requestHash: salePairLifecycleRequestHash({
+      ...approvalIdentity(salePairLifecycleRequestHash({
         pairOperation,
         visitId,
         visitExpectedVersion: input.expectedVersion,
@@ -7446,7 +7527,7 @@ export class JobCardService {
         locationCapture: capture ?? null,
         correctionDueAt: definition.correctionDueAt ?? null,
         delivery: definition.saleDelivery ?? null,
-      }),
+      }), definition.releaseHeldSlot, definition.fieldVerification),
     };
   }
 
@@ -7544,7 +7625,10 @@ export class JobCardService {
             // (the pair's sale assignee when the body names none).
             userIds.push(definition.saleDelivery.assignedTo ?? plan.sale.assignedTo);
           }
-          lockedAssignees = await this.lockUsersInOrder(tx, actor.organizationId, userIds);
+          lockedAssignees = await this.lockUsersForLifecycle(
+            tx, actor.organizationId, userIds,
+            definition.command === 'APPROVE' ? actor.id : undefined,
+          );
         },
         // §4.6: the pair's customer lock is taken BEFORE both JobCard rows, so
         // a pair approval and a single visit approval of the same customer can
@@ -7979,6 +8063,7 @@ export class JobCardService {
   ): Promise<CriticalActionWorkResult<JobCardMutationReceipt>> {
     const { context } = input;
     const { actor, definition, requestTime } = context;
+    await tx.recordFieldVerification?.(actor, input.visit.id, definition.fieldVerification, context.clientActionId);
     const approval = await this.resolveApproveFollowUp(
       tx, actor, input.visit, definition.approveFollowUp, requestTime, input.lockedAssignees,
     );
@@ -8332,6 +8417,7 @@ export class JobCardService {
           }
         }
         if (definition.command === 'APPROVE') {
+          await tx.recordFieldVerification?.(actor, job.id, definition.fieldVerification, input.clientActionId);
           approval = await this.resolveApproveFollowUp(
             tx, actor, job, definition.approveFollowUp, requestTime, lockedAssignees,
           );
@@ -8799,7 +8885,10 @@ export class JobCardService {
               }
             }
           }
-          lockedAssignees = await this.lockUsersInOrder(tx, actor.organizationId, userIds);
+          lockedAssignees = await this.lockUsersForLifecycle(
+            tx, actor.organizationId, userIds,
+            definition.command === 'APPROVE' ? actor.id : undefined,
+          );
         },
         // SALE-002 §4.6 (R20): the approve path's customer lock moves out of
         // resolveApproveFollowUp / autoScheduleFollowUpProposal — where it ran
@@ -8912,7 +9001,7 @@ export class JobCardService {
    * by itself; INVALIDATE must never create one (§17) and is handled on
    * its own path without incident calls.
    */
-  private async materializeLateStartIfBreached(
+  async materializeLateStartIfBreached(
     tx: JobCardTransaction,
     input: {
       organizationId: string;
@@ -9468,7 +9557,7 @@ export class JobCardService {
       // JobCard critical-action request identity (AUDIT-0 remediation, F5):
       // expectedVersion is a concurrency precondition and part of the
       // semantic request.
-      requestHash: lifecycleRequestHash({
+      ...approvalIdentity(lifecycleRequestHash({
         command: definition.command,
         jobCardId,
         expectedVersion: input.expectedVersion,
@@ -9488,7 +9577,7 @@ export class JobCardService {
         ...(definition.saleDelivery ? { delivery: definition.saleDelivery } : {}),
         // PM past-meeting recovery: present only for RECORD_PAST_MEETING.
         ...(definition.meetingAt !== undefined ? { meetingAt: definition.meetingAt } : {}),
-      }),
+      }), definition.releaseHeldSlot, definition.fieldVerification),
     };
   }
 

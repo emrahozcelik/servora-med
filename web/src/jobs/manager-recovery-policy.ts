@@ -698,6 +698,11 @@ export function buildManagerRecoveryPlan(input: {
   const timing = resolveJobRecoveryTiming(job);
   const proposalStatus = timing.proposalStatus;
 
+  const evaluated = Date.parse(timing.evaluatedAt ?? '');
+  const previous = offer ? Date.parse(offer.openedAt) + 1 : evaluated;
+  const ends = Date.parse(job.scheduledEndsAt ?? '');
+  const pastWindow = timing.scheduledEndPassed === true
+    || (offer !== null && ends <= Math.max(evaluated, previous) + 10 * 60_000);
   const eligible: Record<ManagerRecoveryDecisionId, boolean> = {
     ACCEPT_PROPOSED_TIME: proposalStatus === 'VALID',
     RESCHEDULE: presentation.scheduleEdit !== null,
@@ -705,13 +710,13 @@ export function buildManagerRecoveryPlan(input: {
       presentation.recordEditAction?.action === 'EDIT_JOB_FIELDS'
       && job.type !== 'SALE'
       && !isStartedCase
-      && isPreStart,
+      && isPreStart && !pastWindow,
     REASSIGN_AND_RESCHEDULE:
       (job.type === 'SALES_MEETING' || job.type === 'PRODUCT_DELIVERY')
       && presentation.recordEditAction?.action === 'EDIT_JOB_FIELDS'
       && presentation.scheduleEdit !== null,
     REOFFER:
-      job.status === 'NEW'
+      !pastWindow && job.status === 'NEW'
       && offer !== null
       && REOFFERABLE_OFFER_STATES.has(offer.state)
       && job.scheduledAt !== null,
