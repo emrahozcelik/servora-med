@@ -311,6 +311,42 @@ it.skipIf(!databaseUrl || process.env.OUTCOME_MIXED_VERSION!=='1')('d5ae4c7 web 
 });
 
 describe.skipIf(!databaseUrl)('Evidence boundaries',()=>{
+  it.each(['S1','E1','G'] as const)('%s supports one real linked sale and atomic paired approval',async kind=>{
+    await withPmSchema('or_pair',async pool=>{
+      const {manager,staff,active,service,id,metContactId,products}=await meeting(pool,kind);
+      if (kind!=='G') await active.execute(manager,id,command(await active.read(manager,id),'REQUEST'));
+      const meetingAt=ago(80).toISOString();
+      await active.execute(staff,id,{...command(await active.read(staff,id),kind==='G'?'DIRECT_REPORT':'DECLARE'),
+        meetingAt,channel:'IN_PERSON',contact:'Customer representative'});
+      if (kind!=='G') {
+        await active.execute(manager,id,{...command(await active.read(manager,id),'CONFIRM'),...(kind==='E1'?{plan:'RELEASE'}:{})});
+        await active.execute(staff,id,command(await active.read(staff,id),'APPLY'));
+      }
+      const route=async (actor:typeof staff,suffix:string,payload:Record<string,unknown>)=>
+        callJobRoute(actor,{method:'POST',url:`/api/job-cards/${id}/${suffix}?includeSaleCapability=true`,payload},service);
+      const details=await service.patchMeetingDetails(staff,id,{clientActionId:randomUUID(),meetingAt,
+        expectedVersion:(await active.read(staff,id)).jobVersion,outcome:'NO_DECISION',meetingSummary:'In-person visit'});
+      const sale={clientActionId:randomUUID(),expectedSourceVersion:details.jobCardVersion,title:'Explicit sale',
+        soldAt:meetingAt,saleContactId:metContactId,items:[{productId:products[0],quantity:2}]};
+      const created=await route(staff,'sales',sale);
+      expect(created.statusCode,created.body).toBe(201);
+      const saleId=created.json().jobCardId;
+      expect((await route(staff,'sales',sale)).json().jobCardId).toBe(saleId);
+      expect((await route(staff,'sales',{...sale,clientActionId:randomUUID()})).statusCode).toBe(409);
+      const submitted=await route(staff,'submit-for-approval',{clientActionId:randomUUID(),expectedVersion:details.jobCardVersion,
+        expectedSaleVersion:created.json().version,note:'Confirm the linked sale and visit'});
+      expect(submitted.statusCode,submitted.body).toBe(200);
+      const approval={clientActionId:randomUUID(),expectedVersion:submitted.json().version,
+        expectedSaleVersion:(await pool.query('SELECT version FROM job_cards WHERE id=$1',[saleId])).rows[0].version};
+      const approved=await route(manager,'approve',approval);
+      expect(approved.statusCode,approved.body).toBe(200);
+      expect((await route(manager,'approve',approval)).statusCode).toBe(200);
+      const rows=await pool.query(`SELECT status,id FROM job_cards WHERE id=$1 OR sale_source_visit_id=$1`,[id]);
+      expect(rows.rows).toHaveLength(2);
+      expect(rows.rows).toEqual(expect.arrayContaining([{id,status:'COMPLETED'},{id:saleId,status:'COMPLETED'}]));
+    });
+  });
+
   it('G1 through G6 require an overdue current acceptance and never manufacture a request',async()=>{
     await withPmSchema('or_six',async pool=>{
       for(let i=1;i<=6;i++) {
