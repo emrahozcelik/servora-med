@@ -83,11 +83,12 @@ export function items(value: unknown) {
   return list;
 }
 
-export async function request(path: string, init: RequestInit = {}) {
+export async function request(path: string, init: RequestInit = {}, onHeaders?: (headers: Headers) => void) {
   let response: Response;
   try { response = await fetch(path, { ...init, credentials: 'include' }); }
   catch { throw new ApiError(0, 'NETWORK_ERROR', 'Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.', true); }
   if (!response.ok) throw await failureFrom(response);
+  if (response.headers) onHeaders?.(response.headers);
   if (response.status === 204) return null;
   try { return await response.json() as unknown; }
   catch { throw new ApiError(0, 'INVALID_RESPONSE', 'Sunucudan geçersiz yanıt alındı.'); }

@@ -869,6 +869,7 @@ export type PatchChangeRequestResolution =
   };
 
 export type PatchJobCardInput = {
+  meetingNotHeld?: true;
   expectedVersion: number;
   title?: string;
   description?: string | null;

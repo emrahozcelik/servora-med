@@ -244,7 +244,7 @@ export function interventionEpisodeCte({ filter, includeReportAnchors = false }:
            AND isfinite(o.opened_at)
            AND isfinite(o.acceptance_due_at)
            AND (o.closed_at IS NULL OR isfinite(o.closed_at))
-           AND o.state <> 'ACCEPTED'
+           AND o.state <> 'ACCEPTED' AND o.close_reason IS DISTINCT FROM 'OUTCOME_REVIEW'
            AND (o.opened_reason <> 'PROPOSAL_ACCEPTED' OR o.state = 'RELEASED')
         UNION ALL
         SELECT 'CHANGE_REQUEST', 1,
@@ -262,7 +262,7 @@ export function interventionEpisodeCte({ filter, includeReportAnchors = false }:
            ${filter ? `AND ${filter}::text IN ('ALL', 'CHANGE_REQUEST')` : ''}
            AND cr.state = 'CLOSED'
            AND isfinite(cr.requested_at)
-           AND cr.resolution IS NOT NULL
+           AND cr.resolution IS NOT NULL AND cr.resolution <> 'PREVIOUS_MEETING_RECORDED'
            AND cr.resolved_at IS NOT NULL
       ) e
      WHERE outcome_code IS NOT NULL

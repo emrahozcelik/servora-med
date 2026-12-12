@@ -1,5 +1,7 @@
 # ENG-A2.1 uygulama başlangıç planı (taslak)
 
+> **12 Aralık 2026 · Koşullu sıra önerisi, yalnız tasarım.** [Sonuçlandırma İncelemesi v3](../2026-12-12-outcome-review-v3/rollout.md) önce uygulanırsa 082/v5 tabanından sonra inceleme için **083/v6**, ENG-A2.1 için **084/v7** adaydır. Aşağıdaki önceki yayın durumu ve 083/v6 ENG eşlemesi tarihsel tasarım tabanını gösterir. Sayılar ayrılmadı. Kod öncesi güncel main, şema, marker, birleşik guard envanteri ve PG01–PG14 restore koşulları birlikte doğrulanır. V5a/V5b ayrımı, ENG-A2.2 ve ENG-B.1 bağımlılıkları korunur. Main dondurması, uygulama ve production HOLD sürer.
+
 **11 Aralık 2026 · docs-only taslak · kodlama başlangıcı ayrı onaya bağlı.**
 Bu belge kod, migration, aktivasyon veya production yetkisi değildir. Bağlayıcı
 fiziksel tasarım [ENG-A2.1 fiziksel şema ve restore](ENG-A2.1-fiziksel-sema-ve-restore.md)

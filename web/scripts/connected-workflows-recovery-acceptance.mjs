@@ -3498,6 +3498,8 @@ async function runDecisionInteractions(browser, url) {
     assert.equal(conflictReloadTest.mutations[0].type, 'ACCEPT_PROPOSAL');
     assert.equal(conflictReloadTest.mutations[0].body.expectedVersion, 4);
     assert.ok(conflictReloadTest.mutations[0].body.clientActionId);
+    await conflictReloadTest.page.keyboard.press('Escape');
+    await cDrawer.waitFor({ state: 'hidden' });
     assert.deepEqual(conflictReloadTest.errors, []);
     assert.deepEqual(conflictReloadTest.unexpected, []);
     await conflictReloadTest.context.close();

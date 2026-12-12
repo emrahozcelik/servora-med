@@ -1,3 +1,5 @@
+import { FieldVerification, FieldVerificationAudit, useFieldVerification, type FieldVerificationInput } from './jobs/FieldVerification';
+import { OutcomeReview } from './jobs/OutcomeReview';
 import { SaleCorrectionSection } from './jobs/SaleCorrection';
 import { getSaleDetails, type SaleDetails } from './jobs/sale-api';
 import { RelatedSalesSection, SaleDetailsSection } from './jobs/SaleDetails';
@@ -1657,6 +1659,7 @@ async function executeLifecycleCommand(
   jobId: string,
   command: DetailExecuteCommand,
   input: StartJobCardInput & {
+    releaseHeldSlot?: true;
     followUpProposal?: FollowUpProposalInput;
     followUpContinuity?: FollowUpCancelContinuity;
     followUp?: ApproveFollowUpInput;
@@ -1810,9 +1813,15 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const [notesRealtimeKey, setNotesRealtimeKey] = useState(0);
   const [messagingActionVisible, setMessagingActionVisible] = useState(false);
   const [followUpChildrenCount, setFollowUpChildrenCount] = useState<number | null>(null);
+  const [heldVersion,setHeldVersion] = useState<number|null>(null);
+  const [releaseHeldSlot,setReleaseHeldSlot] = useState(false);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [invalidationMutation, setInvalidationMutation] = useState<JobInvalidationMutationState>({ kind: 'idle' });
   const [dialog, setDialog] = useState<JobWorkflowDialogKind | null>(null);
+  const fieldVerificationJob = state.kind === 'ready' && dialog?.kind === 'approve'
+    && (state.detail.job.outcomeReader || state.detail.job.retrospectiveRecordedAt !== null)
+    ? state.detail.job : null;
+  const fieldVerification = useFieldVerification(fieldVerificationJob, user.id);
   /**
    * SALE-002 §4.2/§8.1: pair commands answered with a coded redirect or a
    * non-coordinated pair state. Rendered as the server-named next action so a
@@ -2959,6 +2968,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     command: DetailExecuteCommand,
     reason = '',
     extra?: {
+      fieldVerification?: FieldVerificationInput;
       followUpProposal?: FollowUpProposalInput;
       followUp?: ApproveFollowUpInput;
       delivery?: ApproveDeliveryInput;
@@ -2989,6 +2999,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     const presentation = presentationFor(state.detail);
     try {
       let commandInput: StartJobCardInput & {
+        fieldVerification?: FieldVerificationInput;
+        releaseHeldSlot?: true;
         followUpProposal?: FollowUpProposalInput;
         followUp?: ApproveFollowUpInput;
         delivery?: ApproveDeliveryInput;
@@ -3033,7 +3045,13 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         if (extra?.followUp) commandInput = { ...commandInput, followUp: extra.followUp };
         // §5.4: the delivery is frozen with the attempt (body, key and all), so
         // an uncertain retry replays it byte-identically.
+        if (command==='APPROVE' && releaseHeldSlot && heldVersion===state.detail.job.version) {
+          commandInput = { ...commandInput, releaseHeldSlot: true };
+        }
         if (extra?.delivery) commandInput = { ...commandInput, delivery: extra.delivery };
+        if (command === 'APPROVE' && extra?.fieldVerification) {
+          commandInput = { ...commandInput, fieldVerification: extra.fieldVerification };
+        }
         if (extra?.followUpContinuity) {
           commandInput = { ...commandInput, followUpContinuity: extra.followUpContinuity };
         }
@@ -4132,6 +4150,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       || committedStale !== null) return;
     const presentation = presentationFor(state.detail);
     if (commandName === 'APPROVE') {
+      setReleaseHeldSlot(false);
       const transition = findTransition(presentation, 'APPROVE');
       if (!transition) return;
       dialogTriggerRef.current = trigger;
@@ -4569,12 +4588,15 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         setSaleDelivery((current) => current ? { ...current, errors: null } : current);
         return built.delivery;
       };
+      if (fieldVerification.blocked) return;
+      const verification = fieldVerification.input;
       const delivery = resolveDelivery();
       if (!followUp?.draft) {
-        void execute('APPROVE', reason, delivery ? { delivery } : undefined);
+        void execute('APPROVE', reason, { delivery, fieldVerification: verification });
         return;
       }
       void execute('APPROVE', reason, {
+        fieldVerification: verification,
         followUp: {
           scheduledAt: followUp.draft.scheduledAt,
           type: followUp.draft.type,
@@ -4932,8 +4954,16 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         />
       ) : undefined
     }
-    changeRequest={
-      !(isManagementUser(user) && hasManagementRecoveryAction) ? (
+    changeRequest={<>
+      {isManagementUser(user) && detail.job.outcomeReader
+        && (detail.job.status === 'COMPLETED' || detail.job.status === 'INVALIDATED') && (
+          <FieldVerificationAudit job={detail.job} enabled />
+        )}
+      {(!isManagementUser(user) || !hasManagementRecoveryAction) && <OutcomeReview key={detail.job.id} job={detail.job} onHold={setHeldVersion}
+        disabled={invalidationLocked || pending || uncertain || committedStale !== null}
+        setBusy={setRecoveryBusy} onCommitted={settleChildCommit}
+        onUnknown={message => { mutationEpoch.current += 1; updateCommittedStale({kind:'unknown',message}); }} />}
+      {!(isManagementUser(user) && hasManagementRecoveryAction) ? (
         <ChangeRequestSection
           job={detail.job}
           user={user}
@@ -4954,7 +4984,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           }}
         />
       ) : undefined
-    }
+    }</>}
     assignmentOffer={
       !(isManagementUser(user) && hasRecoveryOffer) ? (
         <AssignmentOfferSection
@@ -5059,13 +5089,17 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     </div>}
     {detail.kind !== 'SALE' && isManagementUser(user) && <FollowUpChildrenPanel sourceId={jobId} onCountChange={setFollowUpChildrenCount} />}
     {dialog && <JobWorkflowDialog
+      heldSlot={detail.job.version===heldVersion && detail.job.status==='WAITING_APPROVAL'
+        ? {release:releaseHeldSlot,change:setReleaseHeldSlot} : undefined}
       dialog={dialog}
       pending={pending}
       pendingLabel={activePendingLabel}
       uncertain={uncertain}
       loadingFollowUp={followUpLoading}
       followUpLoadError={followUpLoadError}
-      confirmBlocked={meetingWriteUncertain || (dialog.kind === 'approve' && detail.kind === 'SALES_MEETING'
+      fieldVerification={fieldVerificationJob
+        ? <FieldVerification value={fieldVerification} disabled={pending || uncertain} /> : undefined}
+      confirmBlocked={(!uncertain && fieldVerification.blocked) || meetingWriteUncertain || (dialog.kind === 'approve' && detail.kind === 'SALES_MEETING'
         && pairState.kind === 'loading')}
       submitDraftWarning={meetingDraftDirty && viewMeeting && editMeeting
         ? 'Kaydedilmemiş görüşme değişiklikleri var. Kontrole gönderirseniz yalnızca kayıtlı görüşme bilgileri kullanılır.'

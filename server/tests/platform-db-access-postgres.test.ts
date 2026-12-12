@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PostgresMigrationStore } from '../src/db/index.js';
 import { loadMigrationCatalog } from '../src/db/migration-catalog.js';
 import { runMigrations } from '../src/db/migrate-runner.js';
-import { assertLegacyPlatformRollback, configurePlatformAccess, PLATFORM_ACCESS_V1_HEAD, PLATFORM_ACCESS_V2_HEAD, PLATFORM_ACCESS_V3_HEAD, PLATFORM_ACCESS_V4_HEAD, PLATFORM_ACCESS_V5_HEAD, platformDatabaseIdentity, verifyPlatformAccess } from '../src/db/platform-access.js';
+import { assertLegacyPlatformRollback, configurePlatformAccess, PLATFORM_ACCESS_V1_HEAD, PLATFORM_ACCESS_V2_HEAD, PLATFORM_ACCESS_V3_HEAD, PLATFORM_ACCESS_V4_HEAD, PLATFORM_ACCESS_V6_HEAD, platformDatabaseIdentity, verifyPlatformAccess } from '../src/db/platform-access.js';
 import { checkDatabaseSchemaCompatibility } from '../src/db/schema-compatibility.js';
 import { LocalBackupEngine } from '../src/modules/backup/engine.js';
 import { PostgresBackupRepository } from '../src/modules/backup/repository.js';
@@ -557,13 +557,13 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     }
   }
 
-  it('seals a real V5/082 BR7 restore before READY and rejects a missing or broken ACL contract', async () => {
+  it('seals a real V6/083 BR7 restore before READY and rejects a missing or broken ACL contract', async () => {
     const catalog = await loadMigrationCatalog(migrations);
     const releaseSha = 'f'.repeat(40);
     const releases = path.join(root, 'releases');
     const installedCatalog = createRecoveryReleaseFixture(releases, releaseSha, catalog.entries, true);
     expect(await readFile(path.join(installedCatalog, '..', 'platform-db-access.version'), 'utf8'))
-      .toBe('servora-platform-db-access-v5\n');
+      .toBe('servora-platform-db-access-v6\n');
     vi.stubEnv('TEST_DATABASE_URL', url(clean, roles.runtime));
     vi.stubEnv('RECOVERY_RELEASES_ROOT', releases);
     for (const [key, value] of Object.entries(roleEnv)) vi.stubEnv(key, value);
@@ -593,7 +593,7 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     const result = await service.restore({ ...request, targetDatabase: restored });
     expect(result).toMatchObject({
       outcome: 'READY_FOR_CUTOVER', evidence: {
-        schemaVersion: PLATFORM_ACCESS_V5_HEAD, platformAccess: 'VERIFIED', runtimeAccess: 'FENCED',
+        schemaVersion: PLATFORM_ACCESS_V6_HEAD, platformAccess: 'VERIFIED', runtimeAccess: 'FENCED',
       },
     });
     const record = JSON.parse(await readFile(path.join(common.evidenceDirectory, `${result.restoreRunId}.json`), 'utf8'));
@@ -907,7 +907,7 @@ esac
     });
   }, 120_000);
 
-  it('keeps the zero-demo gate and exact 080/081 restores before upgrading unmarked legacy to 082', async () => {
+  it('keeps the zero-demo gate and exact 080/081 restores before upgrading unmarked legacy to 083', async () => {
     await cluster.query(`CREATE DATABASE ${legacy080} OWNER ${roles.runtime}`);
     const source = new URL(url(legacy080, roles.runtime));
     const pool = new Pool({ connectionString: source.toString() });
@@ -925,7 +925,7 @@ esac
         INSERT INTO demo_datasets (organization_id, dataset_key, seed_version, created_by)
         VALUES ($1, 'platform-fixture', 'v1', $2)
       `, [org.rows[0]!.id, operator.rows[0]!.id]);
-      const env = { ...process.env, DATABASE_URL: source.toString(), HEALTH_SCHEMA_VERSION: PLATFORM_ACCESS_V5_HEAD };
+      const env = { ...process.env, DATABASE_URL: source.toString(), HEALTH_SCHEMA_VERSION: PLATFORM_ACCESS_V6_HEAD };
       const migrate = () => exec(process.execPath, [path.join(dist, 'migrate.js')], { env });
       await expect(migrate()).rejects.toThrow('DEMO_RETIREMENT_PRECONDITION_FAILED');
       const before = await pool.query('SELECT count(*)::int AS n FROM schema_migrations');
@@ -1005,7 +1005,7 @@ esac
         `)).resolves.toMatchObject({ rows: [{ image: v4AvatarBytes }] });
       });
 
-      await expect(migrate()).resolves.toMatchObject({ stdout: expect.stringContaining(PLATFORM_ACCESS_V5_HEAD) });
+      await expect(migrate()).resolves.toMatchObject({ stdout: expect.stringContaining(PLATFORM_ACCESS_V6_HEAD) });
       expect((await migrate()).stdout).not.toContain('Migration applied:');
       await expect(exec(process.execPath, [path.join(dist, 'schema-check.js')], { env }))
         .resolves.toMatchObject({ stdout: expect.stringContaining('Schema check: COMPATIBLE') });

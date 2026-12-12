@@ -1,3 +1,4 @@
+import { OutcomeQueue } from './OutcomeQueue';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -365,6 +366,8 @@ function JobWorkspaceContent({
         {modeNotice}
       </p>
     )}
+    {(showBoard ? boardState.kind==='ready' && boardState.board.outcomeReader
+      : state.kind==='ready' && state.page.outcomeReader) && <OutcomeQueue key={user.id} />}
     {showAttentionPanel && (
       <JobAttentionPanel
         user={user}

@@ -23,7 +23,7 @@ import {
  * and activity CHECKs, and the schema head. Contract §10 DB.
  */
 
-const SCHEMA_VERSION = '082_past_meeting_recovery';
+const SCHEMA_VERSION = '083_outcome_review';
 
 /**
  * Complete `in_app_notifications_kind_check` vocabulary before 069 (065 is the

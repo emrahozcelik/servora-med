@@ -131,6 +131,7 @@ describe('loadConfig', () => {
       reverseGeocoderTimeoutMs: 2000,
       saleDeliveryAttempts: { enabled: false },
       pastMeetingRecovery: { enabled: false },
+      outcomeReview: { enabled: false },
       geocodingUserDailyLimit: 15,
       geocodingOrganizationDailyLimit: 250,
       geocodingGlobalMonthlyLimit: 8000,
@@ -190,6 +191,7 @@ describe('loadConfig', () => {
       reverseGeocoderTimeoutMs: 2000,
       saleDeliveryAttempts: { enabled: false },
       pastMeetingRecovery: { enabled: false },
+      outcomeReview: { enabled: false },
       geocodingUserDailyLimit: 15,
       geocodingOrganizationDailyLimit: 250,
       geocodingGlobalMonthlyLimit: 8000,
@@ -223,6 +225,14 @@ describe('loadConfig', () => {
         offerExpiryBatchSize: 50,
       },
     });
+  });
+
+  it('isolates the outcome switch from PM and rejects ambiguous values', () => {
+    expect(loadConfig({ ...validEnvironment, JOB_OUTCOME_REVIEW_ENABLED:'true' })).toMatchObject({
+      outcomeReview:{ enabled:true }, pastMeetingRecovery:{ enabled:false },
+    });
+    expect(loadConfig({ ...validEnvironment, PAST_MEETING_RECOVERY_ENABLED:'true' }).outcomeReview).toEqual({ enabled:false });
+    expect(() => loadConfig({ ...validEnvironment, JOB_OUTCOME_REVIEW_ENABLED:'yes' })).toThrow(/JOB_OUTCOME_REVIEW_ENABLED/);
   });
 
   it('reads the JOB-010 release 2b assignment window flag and tuning', () => {
