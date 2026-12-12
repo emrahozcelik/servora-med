@@ -344,7 +344,8 @@ async function main() {
     // MOD-002 / R0: one-time takeover / initialization of installation module
     // state. API process only (never the backup worker); any failure stops
     // startup and the server never listens.
-    await takeOverInstallationModules(database.pool, legacyModuleValues(config.capabilities));
+    await takeOverInstallationModules(database.pool, legacyModuleValues(config.capabilities),
+      undefined, config.outcomeReview?.enabled === true);
 
     // Migrations are applied only via migrate / migrate:prod — never on process start.
     await app.listen({ host: config.host, port: config.port });

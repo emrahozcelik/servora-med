@@ -41,17 +41,30 @@ export async function takeOverInstallationModules(
   pool: Pool,
   legacy: Partial<Record<InstallationModuleKey, boolean>>,
   now: () => Date = () => new Date(),
+  outcomeEnabled = false,
 ): Promise<void> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
 
+    // Release A can receive an automatic rollback after B's first startup.
+    // It must never ignore a later operator decision or a missing audited row.
+    const bridge = await client.query(`
+      SELECT enabled, version, source FROM installation_module_state
+      WHERE module_key = 'JOB_OUTCOME_REVIEW'`);
+    const initial = bridge.rows[0];
+    if (initial ? initial.version !== 1 || initial.source !== 'ENV_TAKEOVER'
+          || initial.enabled !== outcomeEnabled
+        : (await client.query(`SELECT 1 FROM operator_audit_events
+            WHERE module_key = 'JOB_OUTCOME_REVIEW' LIMIT 1`)).rowCount) {
+      throw new Error('Outcome review requires the runtime release');
+    }
     const registryKeys = INSTALLATION_MODULES.map((module) => module.key);
     const unknownKeys = await client.query<{ module_key: string }>(
       `SELECT module_key FROM installation_module_state
         WHERE NOT (module_key = ANY($1::text[]))
         ORDER BY module_key`,
-      [registryKeys],
+      [ [...registryKeys, 'JOB_OUTCOME_REVIEW'] ],
     );
     if (unknownKeys.rows.length > 0) {
       const keys = unknownKeys.rows.map((row) => row.module_key).join(', ');
