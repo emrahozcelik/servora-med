@@ -260,7 +260,8 @@ describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
         await expect(service.approve(manager,id,stale)).rejects.toMatchObject({statusCode:409});
         const expiry=command(await active.read(manager,id),'EXPIRE_HOLD');
         await expect(active.execute(staff,id,expiry)).rejects.toMatchObject({statusCode:409});
-        const expired=await active.execute(manager,id,expiry);
+        expect((await disabled.read(manager,id)).actions).toEqual(['EXPIRE_HOLD']);
+        const expired=await disabled.execute(manager,id,expiry);
         expect(expired.phase).toBe('EXPIRED');
         expect(await disabled.execute(manager,id,expiry)).toEqual(expired);
         await expect(service.approve(manager,id,{...stale,clientActionId:randomUUID()})).rejects.toMatchObject({statusCode:409});
@@ -678,3 +679,68 @@ describe.skipIf(!databaseUrl)('Outcome review lifecycle interlocks',()=>{
     });
   });
 });
+
+// Local opt-in browser contract. Requires the matching built web workspace and
+// installed Playwright Chromium. Credentials never enter logs, argv or files.
+if (databaseUrl && process.env.OUTCOME_BROWSER_DIR) it('real outcome HTTP sessions',async()=>{
+  const {buildApp}=await import('../src/app.js');
+  const {PostgresPeopleRepository}=await import('../src/modules/people/repository.js');
+  const {PostgresCrmRepository}=await import('../src/modules/crm/repository.js');
+  const {PostgresProductRepository}=await import('../src/modules/products/repository.js');
+  const {PostgresWebPushRepository}=await import('../src/modules/web-push/repository.js');
+  const {RealtimeService}=await import('../src/modules/realtime/service.js');
+  const {PostgresRealtimeEventRepository}=await import('../src/modules/realtime/repository.js');
+  const {InMemoryRealtimeEventBus}=await import('../src/modules/realtime/event-bus.js');
+  const {loadConfig}=await import('../src/config.js');
+  const {PostgresAuthRepository}=await import('../src/modules/auth/repository.js');
+  const {PostgresNotificationRepository}=await import('../src/modules/notifications/repository.js');
+  const {PostgresCalendarRepository}=await import('../src/modules/calendar/repository.js');
+  const {createSessionToken}=await import('../src/modules/auth/crypto.js');
+  const {staticModuleStateReader}=await import('../src/modules/installation-modules/state.js');
+  const {spawn}=await import('node:child_process');
+  const {fileURLToPath}=await import('node:url');
+  const url=new URL(databaseUrl);
+  expect(url.hostname).toBe('127.0.0.1');
+  expect(url.pathname).toMatch(/^\/servora_med_test_outcome_/);
+  await withPmSchema('or_browser',async pool=>{
+    const issue=async (id:string)=>{
+      const token=createSessionToken();
+      await pool.query(`INSERT INTO sessions(user_id,token_hash,expires_at)
+        VALUES ($1,$2,now()+interval '30 minutes')`,[id,token.tokenHash]);
+      return token.rawToken;
+    };
+    const cases=[];
+    for(const k of ['T1','T2','E1','S1','G1','G2','G3','G4','G5','G6'] as const) {
+      const sample=k==='T1'||k==='T2'?await delivery(pool,k):await meeting(pool,k==='E1'||k==='S1'?k:'G');
+      cases.push({k,id:sample.id,staff:await issue(sample.staff.id),manager:await issue(sample.manager.id)});
+    }
+    const config=loadConfig({NODE_ENV:'test',DATABASE_URL:databaseUrl,LOG_LEVEL:'silent',
+      JOB_OUTCOME_REVIEW_ENABLED:'true',JOB_ASSIGNMENT_WINDOW_ENABLED:'true',CALENDAR_ENABLED:'true',PAST_MEETING_RECOVERY_ENABLED:'true'});
+    const {PostgresReportsRepository}=await import('../src/modules/reports/repository.js');
+    const {AuthCredentialAdministration,PostgresSessionRevocationPort}=await import('../src/modules/auth/admin-ports.js');
+    const bus=new InMemoryRealtimeEventBus();
+    const app=await buildApp({...config,logLevel:'silent'},{pool,
+      realtimeService:new RealtimeService(new PostgresRealtimeEventRepository(pool),bus),realtimePublisher:bus,
+      reportsRepository:new PostgresReportsRepository(pool),
+      peopleRepository:new PostgresPeopleRepository(pool,new AuthCredentialAdministration(),new PostgresSessionRevocationPort()),crmRepository:new PostgresCrmRepository(pool),
+      productRepository:new PostgresProductRepository(pool),webPushRepository:new PostgresWebPushRepository(pool),
+      authRepository:new PostgresAuthRepository(pool),
+      jobCardRepository:new PostgresJobCardRepository(pool),notificationRepository:new PostgresNotificationRepository(pool),
+      calendarRepository:new PostgresCalendarRepository(pool),moduleStateReader:staticModuleStateReader({CALENDAR:true})});
+    try {
+      const api=await app.listen({host:'127.0.0.1',port:0});
+      const child=spawn(process.execPath,['scripts/outcome-browser.mjs'],{
+        cwd:fileURLToPath(new URL('../../web/',import.meta.url)),stdio:['pipe','inherit','inherit'],
+        env:{PATH:process.env.PATH,HOME:process.env.HOME,OUTCOME_OLD_WEB:process.env.OUTCOME_OLD_WEB,
+          OUTCOME_BROWSER_DIR:process.env.OUTCOME_BROWSER_DIR,
+          PLAYWRIGHT_BROWSERS_PATH:process.env.PLAYWRIGHT_BROWSERS_PATH}});
+      const done=new Promise((resolve,reject)=>{child.once('exit',resolve);child.once('error',reject);});
+      child.stdin.end(JSON.stringify({api,cases}));
+      expect(await done).toBe(0);
+      for(const sample of cases) {
+        const actual=await pool.query('SELECT status,started_at FROM job_cards WHERE id=$1',[sample.id]);
+        expect(actual.rows).toEqual([{status:'COMPLETED',started_at:null}]);
+      }
+    } finally {await app.close();}
+  });
+},600_000);

@@ -34,7 +34,8 @@ export function outcomePolicy(f: OutcomeFacts, actor: JobCardActor, enabled: boo
   const proof = digest([f.id, f.version, f.staff, f.customer, f.sale, f.revision, f.assignmentId,
     f.assignedSince, f.offer, early?'OPEN':state, f.items, f.window,...(f.slot?[f.slot]:[])]);
   const actions: OutcomeAction[] = [];
-  if (enabled && manager && f.applied?.kind==='PRIOR_CYCLE' && f.slot?.state==='HELD' && f.slot.elapsed) {
+  // An existing plan must remain resolvable when admission is switched off.
+  if (manager && f.applied?.kind==='PRIOR_CYCLE' && f.slot?.state==='HELD' && f.slot.elapsed) {
     actions.push('EXPIRE_HOLD');
   }
   const valid = enabled && f.active && !!f.revision && !!f.assignedSince && !!f.assignmentId && !!kind

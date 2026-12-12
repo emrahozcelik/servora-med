@@ -129,7 +129,8 @@ function ReviewFields({job,disabled,setBusy,onCommitted,onUnknown,path,view,refr
       const receipt = object(await request(path,json('POST',body)));
       const phase = string(receipt.phase,'phase');
       refresh();
-      await onCommitted(phase === 'APPLIED' ? delivery ? 'Teslim yönetici onayına gönderildi.' : 'Görüşme kaydedildi. Sonucu aynı kartta tamamlayın.'
+      await onCommitted(phase === 'EXPIRED' ? 'Rezervasyonun süresi doldu. Onay için yeni randevu kararı gerekli.'
+        : phase === 'APPLIED' ? delivery ? 'Teslim yönetici onayına gönderildi.' : 'Görüşme kaydedildi. Sonucu aynı kartta tamamlayın.'
         : phase === 'AWAITING_STAFF' ? 'Personelin sonuç kaydı bekleniyor.'
         : phase === 'AWAITING_MANAGER' ? 'Yönetici kararı bekleniyor.' : 'İnceleme kapatıldı. İşin durumu korundu.');
     } catch (e) {
