@@ -140,9 +140,10 @@ export function planActivation({direction, env, profile, records, environmentBas
   const nextEnv = nextEnvText(envText, direction);
   let nextBaseline;
   try { nextBaseline = environmentBaseline(nextEnv); } catch { fail('ENV_INVALID'); }
-  if (nextBaseline === baseline) fail('ENV_INVALID');
+  if (typeof nextBaseline!=='string'||!HEX64.test(nextBaseline)||nextBaseline === baseline) fail('ENV_INVALID');
   const nextProfile = canonical({...profileRecord, envBaselineSha256: nextBaseline});
 
+  parseProfile(Buffer.from(nextProfile));
   const profileSha256 = sha(profile), nextProfileSha256 = sha(nextProfile);
   const verification = parseEnvelope(records['verification.json']);
   const authorization = parseEnvelope(records['release-authorization.json']);
@@ -212,7 +213,7 @@ function trustedRead(file, {uid, gid = null, mode, fs, anchor, error = 'FILE_UNT
   } finally { if (fd !== undefined) { try { fs.closeSync(fd); } catch {} } }
 }
 
-function writeAtomic(file, bytes, {mode, uid, gid, fs}) {
+function writeAtomic(file, bytes, {mode, uid, gid, fs, beforePublish}) {
   // The bootstrap fence rejects every unexpected directory member.
   // A killed write must leave its unpublished temp outside that directory.
   const stageDir=path.dirname(file)===PRODUCTION_PATHS.bootstrapDir?STATE:path.dirname(file);
@@ -226,6 +227,7 @@ function writeAtomic(file, bytes, {mode, uid, gid, fs}) {
     fs.fchmodSync(fd, mode);
     fs.fsyncSync(fd);
     fs.closeSync(fd); fd = undefined;
+    beforePublish?.();
     fs.renameSync(temp, file);
     renamed = true;
     const directory = fs.openSync(path.dirname(file), fs.constants.O_RDONLY | fs.constants.O_DIRECTORY);
@@ -329,13 +331,24 @@ export async function productionDeps() {
     ...Object.fromEntries(RESEALED_RECORDS.map(name => [name, PRODUCTION_PATHS.bootstrapDir + '/' + name]))};
   const createFence = overlay => {
     const byPath = new Map([...overlay].map(([name, bytes]) => [logical[name], bytes]));
-    return fence.createBootstrapFenceGuard({
+    const visited=new Set();
+    const guard=fence.createBootstrapFenceGuard({
       assertRoot: () => { if (process.platform !== 'linux' || process.getuid?.() !== 0) fail('ROOT_REQUIRED'); },
-      readTrusted: (file, mode) => byPath.has(file) ? Buffer.from(byPath.get(file)) : fence.readBootstrapTrustedFile(file, mode),
+      readTrusted: (file, mode) => {
+        if(!byPath.has(file))return fence.readBootstrapTrustedFile(file,mode);
+        visited.add(file);
+        return Buffer.from(byPath.get(file));
+      },
       list: directory => fsDefault.readdirSync(directory),
       lockIdentity,
       machineId: () => fsDefault.readFileSync('/etc/machine-id', 'utf8').trim(),
     });
+    return (...args)=>{
+      visited.clear();
+      const result=guard(...args);
+      if(visited.size!==byPath.size)fail('INCOMPLETE_FENCE_PROBE');
+      return result;
+    };
   };
   const controller = await import(pathToFileURL(LIB + '/deployment-controller.mjs').href);
   return {uid: 0, environmentBaseline: controller.environmentBaseline, createFence,
@@ -401,20 +414,32 @@ function assertTools() {
 }
 const writers=['servora-med.service','servora-med-backup-worker.service','servora-med-backup.service',
   'servora-med-backup-manual.service','servora-med-postdeploy-backup.service'];
-function validateUnits(requireStopped) {
+const timer='servora-med-backup.timer';
+function validateUnits() {
+  const status=execFileSync('/usr/bin/systemctl',['show',timer,'--all',
+    '--property=ActiveState,SubState,LoadState,Job'],{encoding:'utf8',timeout:5000});
+  const timerState=Object.fromEntries(status.trim().split('\n').map(l=>l.split('=')));
+  if(timerState.LoadState!=='loaded'||timerState.ActiveState!=='inactive'||
+     timerState.SubState!=='dead'||timerState.Job!=='')fail('TIMER_NOT_DRAINED');
   // Independently require a durable, loaded, negative condition on every writer.
   for(const name of writers){
     const marker='/etc/systemd/system/'+name+'.d/85-outcome-maintenance.conf';
     if(readRoot(marker,0o644).toString()!==condition)fail('WRITER_BARRIER_MISSING');
     const lines=execFileSync('/usr/bin/systemctl',['show',name,'--all',
-      '--property=ActiveState,SubState,MainPID,NeedDaemonReload,LoadState,DropInPaths,Job'],{encoding:'utf8',timeout:5000});
+      '--property=ActiveState,SubState,MainPID,ControlPID,ControlGroup,NeedDaemonReload,LoadState,DropInPaths,Job'],{encoding:'utf8',timeout:5000});
     const states=Object.fromEntries(lines.trim().split('\n').map(l=>l.split('=')));
     if(states.LoadState!=='loaded'||states.NeedDaemonReload!=='no'||states.DropInPaths!==marker||
-       (requireStopped&&(states.ActiveState!=='inactive'||states.SubState!=='dead'||
-       states.MainPID!=='0'||states.Job!=='')))fail('WRITER_NOT_DRAINED');
+       states.ActiveState!=='inactive'||states.SubState!=='dead'||
+       states.MainPID!=='0'||states.ControlPID!=='0'||states.Job!==''||states.ControlGroup!=='' )fail('WRITER_NOT_DRAINED');
   }
 }
-function verifyHost(old,envGid,deps,direction,nonce,deadline) {
+// The independently authorized drain is already durable when evidence is measured.
+function assertQuarantine(evidence,direction) {
+  const marker=readRoot(WRITER_BLOCK);
+  if(marker.toString()!==canonical({kind:'OUTCOME_WRITER_DRAIN',direction,writerGeneration:evidence.writerGeneration})||
+    fs.lstatSync(WRITER_BLOCK).ctimeMs>=evidence.observedAt)fail('WRITER_BARRIER_MISMATCH');
+}
+function verifyHost(old,envGid,deps,direction,nonce,deadline,evidence) {
   if(!/^[0-9a-f-]{36}$/.test(nonce)||!Number.isSafeInteger(deadline))fail('APPROVAL_INVALID');
   const context={...deps,fs};
   assertHostConsistent(P,old.profile,context);
@@ -429,16 +454,18 @@ function verifyHost(old,envGid,deps,direction,nonce,deadline) {
   if(!/^[0-9a-f]{40}$/.test(release)||field('HEALTH_SCHEMA_VERSION')!=='083_outcome_review'
     ||['PAST_MEETING_RECOVERY_ENABLED','JOB_ASSIGNMENT_WINDOW_ENABLED','LATENESS_ALERTS_ENABLED']
       .some(k=>field(k)!=='true'))fail('UNEXPECTED_RELEASE');
-  const evidence=json(STATE+'/outcome-preflight.json');
   if(evidence.release!==release||evidence.profile!==sha(old.profile)||evidence.schema!=='083_outcome_review'||
     evidence.pendingIntents!==0||evidence.pendingAttempts!==0||evidence.pendingRestores!==0||
     !Number.isSafeInteger(evidence.pid)||evidence.pid<=1||!Number.isSafeInteger(evidence.startedAt)||
-    !Number.isSafeInteger(evidence.observedAt)||evidence.startedAt>=evidence.observedAt||
+    !Number.isSafeInteger(evidence.observedAt)||evidence.startedAt<=0||evidence.startedAt>=evidence.observedAt||
+    evidence.writerSet!==sha(canonical({writers,timer}))||evidence.detachedWriters!==0||
+    evidence.extendedMetadata!==false||
     evidence.observedAt>Date.now()||evidence.database!==sha(canonical(parseProfile(old.profile).databaseIdentity))||
-    evidence.observedAt>deadline||deadline-evidence.observedAt>1800000||
+    evidence.observedAt>deadline-900000||deadline-evidence.observedAt>1800000||
     !['writerGeneration','ledger','localHealth','externalHealth','database'].every(k=>HEX64.test(evidence[k])))
     fail('PREFLIGHT_INVALID');
   const plan=planActivation({direction,env:old.env,profile:old.profile,records:old,environmentBaseline:deps.environmentBaseline});
+  if(Object.values(plan.next).some(bytes=>bytes.length>1024*1024))fail('CANDIDATE_TOO_LARGE');
   for(const image of [plan.old,plan.next]){
     const overlay=new Map(['profile',...RESEALED_RECORDS].map(k=>[k,image[k]]));
     if(!fenceProbes(deps.createFence,overlay).ok)fail('FENCE_UNEXPECTED');
@@ -447,7 +474,7 @@ function verifyHost(old,envGid,deps,direction,nonce,deadline) {
   const files=Object.entries(targetFiles(P)).map(([name,spec])=>({name,path:spec.file,mode:spec.mode,
     uid:0,gid:name==='env'?envGid:0,old:sha(old[name]),next:sha(plan.next[name]??old[name])}));
   const data={version:1,direction,nonce,deadline,release,preflight:sha(canonical(evidence)),
-    tools:assertTools(),files,order:TARGETS,barrier:BLOCK,writerBarrier:WRITER_BLOCK,conditionSha256:sha(condition),writers};
+    tools:assertTools(),files,order:TARGETS,barrier:BLOCK,writerBarrier:WRITER_BLOCK,conditionSha256:sha(condition),writers,timer};
   return {...plan,data,digest:sha(canonical(data))};
 }
 function assertPrefix(plan,envGid) {
@@ -467,34 +494,48 @@ function execute({mode,direction,digest},deps) {
   deps.assertLock(P);
   const closing=mode==='finish';
   const resume=mode==='resume'||closing;
+  if(mode==='status'&&(exists(BLOCK)||exists(WRITER_BLOCK))){
+    const pending={status:'MAINTENANCE',blocked:exists(BLOCK),writersBlocked:exists(WRITER_BLOCK)};
+    if(!pending.blocked)return pending;
+    const state=json(BLOCK);
+    if(state.kind!=='OUTCOME_REVIEW_MAINTENANCE'||!HEX64.test(state.digest))return {status:'FOREIGN_MAINTENANCE'};
+    const dir=ROOT+'/'+state.digest;
+    return {...pending,digest:state.digest,archive:exists(dir),receiptPresent:exists(dir+'/receipt.json')};
+  }
   assertNoPendingState({...P,pendingMarkers:P.pendingMarkers.filter(f=>!resume||f!==BLOCK)},META);
   const {live,envGid}=readLive(P,META);
-  if(!resume && exists(WRITER_BLOCK))fail('FOREIGN_BARRIER');
   if(mode==='status')return {flag:flagState(live.env.toString()),profileSha256:sha(live.profile),
     envBaselineMatchesProfile:deps.environmentBaseline(live.env.toString())===parseProfile(live.profile).envBaselineSha256,
     fenceAllowsNormalDeploy:fenceProbes(deps.createFence,new Map()).ok};
   const now=Date.now();
-  validateUnits(mode!=='check');
+  validateUnits();
+  const archive=ROOT+'/'+digest;
+  const evidence=json(resume?archive+'/preflight.json':STATE+'/outcome-preflight.json');
   if(mode==='check'){
-    const plan=verifyHost(live,envGid,deps,direction,randomUUID(),now+900000);
+    assertQuarantine(evidence,direction);
+    if(exists('/proc/'+evidence.pid))fail('OLD_PROCESS_PRESENT');
+    const plan=verifyHost(live,envGid,deps,direction,randomUUID(),now+900000,evidence);
     return {status:'CHECK_OK',writes:0,digest:plan.digest,plan:plan.data};
   }
-  const archive=ROOT+'/'+digest;
   const barrier=canonical({kind:'OUTCOME_REVIEW_MAINTENANCE',direction,digest});
   const blocked=exists(BLOCK);
   if(blocked&&(!resume||readRoot(BLOCK).toString()!==barrier))fail('FOREIGN_BARRIER');
-  if(!resume&&exists(archive))fail('APPROVAL_USED');
+  const closed=exists(archive+'/closed.json');
+  if((!resume&&exists(archive))||(closed&&!closing))fail('APPROVAL_USED');
+  if(!closed||exists(WRITER_BLOCK))assertQuarantine(evidence,direction);
+  if(!resume&&exists('/proc/'+evidence.pid))fail('OLD_PROCESS_PRESENT');
   const grant=json(resume?archive+'/grant.json':STATE+'/outcome-approval.json');
   if(grant.digest!==digest||grant.direction!==direction||grant.operation!=='apply')fail('APPROVAL_INVALID');
-  if(!blocked && (now>=grant.deadline || grant.deadline-now>900000))fail('APPROVAL_EXPIRED');
+  if(!blocked && !closed && (now>=grant.deadline || grant.deadline-now>900000))fail('APPROVAL_EXPIRED');
   const old=resume?Object.fromEntries(Object.keys(targetFiles(P)).map(k=>[k,readRoot(archive+'/old-'+k)])):live;
-  const plan=verifyHost(old,envGid,deps,direction,grant.nonce,grant.deadline);
+  const plan=verifyHost(old,envGid,deps,direction,grant.nonce,grant.deadline,evidence);
   if(plan.digest!==digest)fail('PLAN_MISMATCH');
   if(!resume){
     mkdir(path.dirname(ROOT));mkdir(ROOT);
     const stage=ROOT+'/.stage-'+randomUUID();
     mkdir(stage);
     for(const name of Object.keys(old))publish(stage+'/old-'+name,old[name]);
+    publish(stage+'/preflight.json',canonical(evidence));
     publish(stage+'/plan.json',canonical(plan.data));
     publish(stage+'/grant.json',canonical(grant));
     syncDir(stage);
@@ -504,22 +545,15 @@ function execute({mode,direction,digest},deps) {
   if(!readRoot(archive+'/plan.json').equals(Buffer.from(canonical(plan.data))))fail('ARCHIVE_INVALID');
   const receiptPath=archive+'/receipt.json';
   const done=archive+'/closed.json';
-  if(exists(done)&&(!closing||!blocked))fail('APPROVAL_USED');
-  if(!blocked){
+  if(!blocked&&closed&&exists(WRITER_BLOCK))fail('BARRIER_MISSING');
+  if(!blocked&&!closed){
     if(closing||exists(receiptPath)||assertPrefix(plan,envGid)!==0)fail('BARRIER_MISSING');
     if(Date.now()>=grant.deadline)fail('APPROVAL_EXPIRED');
     publish(BLOCK,barrier);
   }
   syncDir(STATE);
-  if(!exists(WRITER_BLOCK)){
-    if(!closing){
-      if(assertPrefix(plan,envGid)!==0||exists(receiptPath))fail('BARRIER_MISSING');
-      publish(WRITER_BLOCK,barrier);
-    }else if(!exists(done))fail('BARRIER_MISSING');
-  }
-  if(exists(WRITER_BLOCK)&&readRoot(WRITER_BLOCK).toString()!==barrier)fail('FOREIGN_BARRIER');
-  syncDir(STATE);
-  validateUnits(true);
+  if(!closed)assertQuarantine(evidence,direction);
+  validateUnits();
   const files=targetFiles(P);
   const start=assertPrefix(plan,envGid);
   if((exists(receiptPath)||closing)&&start!==TARGETS.length)fail('RECEIPT_DRIFT');
@@ -530,12 +564,16 @@ function execute({mode,direction,digest},deps) {
       syncDir(path.dirname(spec.file));
       continue;
     }
-    if(readRoot(WRITER_BLOCK).toString()!==barrier ||assertPrefix(plan,envGid)!==i ||readRoot(BLOCK).toString()!==barrier)fail('CAS_FAILED');
-    writeAtomic(spec.file,plan.next[name],{...META,mode:spec.mode,gid:name==='env'?envGid:0});
+    const beforePublish=()=>{
+      assertQuarantine(evidence,direction);
+      if(assertPrefix(plan,envGid)!==i ||readRoot(BLOCK).toString()!==barrier)fail('CAS_FAILED');
+    };
+    beforePublish();
+    writeAtomic(spec.file,plan.next[name],{...META,mode:spec.mode,gid:name==='env'?envGid:0,beforePublish});
   }
   if(assertPrefix(plan,envGid)!==TARGETS.length||!fenceProbes(deps.createFence,new Map()).ok)fail('READBACK_INVALID');
   assertHostConsistent(P,plan.next.profile,META);
-  if(readRoot(BLOCK).toString()!==barrier)fail('BARRIER_MISSING');
+  if((!closed||blocked)&&readRoot(BLOCK).toString()!==barrier)fail('BARRIER_MISSING');
   const record={kind:'OUTCOME_REVIEW_COMPLETED',direction,digest,profile:sha(plan.next.profile),
     env:sha(plan.next.env),released:sha(plan.next['released.json'])};
   if(!exists(receiptPath)){
@@ -548,16 +586,22 @@ function execute({mode,direction,digest},deps) {
     fail('RECEIPT_INVALID');
   const receiptSha256=sha(canonical(receipt));
   if(!closing)return {status:'RECEIPT_VERIFIED',receiptSha256,receipt,maintenance:true};
-  const finish=json(STATE+'/outcome-finish.json');
+  const finish=json(closed?done:STATE+'/outcome-finish.json');
   if(finish.operation!=='release-maintenance'||finish.digest!==digest||finish.receiptSha256!==receiptSha256||
-    !Number.isSafeInteger(finish.deadline)||Date.now()>=finish.deadline||finish.deadline>Date.now()+900000)fail('FINISH_INVALID');
+    !Number.isSafeInteger(finish.deadline)||(!closed&&(Date.now()>=finish.deadline||finish.deadline>Date.now()+900000)))fail('FINISH_INVALID');
   if(!exists(done))publish(done,canonical(finish));
   if(json(done).digest!==digest||json(done).receiptSha256!==receiptSha256)fail('FINISH_INVALID');
   syncDir(archive);
-  if(readRoot(BLOCK).toString()!==barrier)fail('BARRIER_MISSING');
-  if(exists(WRITER_BLOCK))fs.unlinkSync(WRITER_BLOCK);
+  if(blocked){
+    if(readRoot(BLOCK).toString()!==barrier)fail('BARRIER_MISSING');
+    if(exists(WRITER_BLOCK)){
+      assertQuarantine(evidence,direction);
+      fs.unlinkSync(WRITER_BLOCK);
+    }
+    syncDir(STATE);
+    fs.unlinkSync(BLOCK);
+  }
   syncDir(STATE);
-  fs.unlinkSync(BLOCK);syncDir(STATE);
   return {status:'OFFLINE_VERIFIED',receiptSha256,restart:'SEPARATE_AUTHORIZATION_REQUIRED'};
 }
 

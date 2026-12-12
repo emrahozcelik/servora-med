@@ -95,11 +95,13 @@ test('root activation and rollback keep normal deploy and R4 aligned', {skip: !e
   const original = snapshot();
   write('/usr/bin/systemctl', `#!/bin/sh
 test "$1" = show || exit 2
-printf 'ActiveState=inactive\nSubState=dead\nMainPID=0\nNeedDaemonReload=no\nLoadState=loaded\nJob=\nDropInPaths=/etc/systemd/system/%s.d/85-outcome-maintenance.conf\n' "$2"
+printf 'ActiveState=inactive\nSubState=dead\nMainPID=0\nControlPID=0\nControlGroup=\nNeedDaemonReload=no\nLoadState=loaded\nJob=\nDropInPaths=/etc/systemd/system/%s.d/85-outcome-maintenance.conf\n' "$2"
 `,0o755);
-  for(const name of ['servora-med','servora-med-backup-worker','servora-med-backup','servora-med-backup-manual','servora-med-postdeploy-backup']){
+  const units=['servora-med','servora-med-backup-worker','servora-med-backup','servora-med-backup-manual','servora-med-postdeploy-backup'];
+  const writerSet=sha(JSON.stringify({writers:units.map(n=>n+'.service'),timer:'servora-med-backup.timer'})+'\n');
+  for(const name of units){
     write('/etc/systemd/system/'+name+'.service.d/85-outcome-maintenance.conf',
-      '[Unit]\nConditionPathExists=!'+STATE+'/outcome-writers.block\n',0o644);
+      source('ops/recovery-tools/85-outcome-maintenance.conf'),0o644);
   }
   const status = json(tool(['--status']));
   assert.equal(status.flag, 'ABSENT');
@@ -138,6 +140,11 @@ function killAt(point){
   if(fsDefault.existsSync('/kill-point')&&fsDefault.readFileSync('/kill-point','utf8')===point)
     process.kill(process.pid,'SIGKILL');
 }
+const unlink=fsDefault.unlinkSync;
+fsDefault.unlinkSync=file=>{
+  unlink(file);
+  if(file.endsWith('.block'))killAt('unlink/'+path.basename(file));
+};
 fsDefault.renameSync=(from,to)=>{
   const name=to.includes('/.stage-')?'stage/'+path.basename(to):to.endsWith('.json')||to.endsWith('.env')||to.endsWith('.block')?path.basename(to):'archive';
   killAt('before/'+name);
@@ -153,9 +160,27 @@ fsDefault.fsyncSync=fd=>{realSync(fd);if(last){killAt('sync/'+last);last='';}};
   }
   for(const direction of ['enable','disable']){
     const pre=snapshot();
+    const drain=STATE+'/outcome-writers.block';
+    write(drain,JSON.stringify({kind:'OUTCOME_WRITER_DRAIN',direction,writerGeneration:sha('writer')})+'\n');
+    await new Promise(resolve=>setTimeout(resolve,20));
     record('outcome-preflight',{release:'c'.repeat(40),schema:'083_outcome_review',pendingIntents:0,pendingAttempts:0,
-      pendingRestores:0,profile:pre[STATE+'/profile.json'],pid:1234,startedAt:Date.now()-1000,observedAt:Date.now(),
+      pendingRestores:0,extendedMetadata:false,detachedWriters:0,writerSet,profile:pre[STATE+'/profile.json'],pid:1234,startedAt:Date.now()-1000,observedAt:Date.now(),
       writerGeneration:sha('writer'),ledger:sha('ledger'),database:sha(JSON.stringify(JSON.parse(fs.readFileSync(STATE+'/profile.json')).databaseIdentity)+'\n'),localHealth:sha('local'),externalHealth:sha('public')});
+    const evidenceFile=STATE+'/outcome-preflight.json';
+    const evidence=JSON.parse(fs.readFileSync(evidenceFile));
+    record('outcome-preflight',{...evidence,observedAt:Math.floor(fs.lstatSync(drain).ctimeMs)-1});
+    assert.match(output(tool(['--check',direction])),/WRITER_BARRIER_MISMATCH/);
+    record('outcome-preflight',{...evidence,pid:process.pid});
+    assert.match(output(tool(['--check',direction])),/OLD_PROCESS_PRESENT/);
+    record('outcome-preflight',{...evidence,detachedWriters:1});
+    assert.match(output(tool(['--check',direction])),/PREFLIGHT_INVALID/);
+    record('outcome-preflight',evidence);
+    const svc=fs.readFileSync('/usr/bin/systemctl','utf8');
+    write('/usr/bin/systemctl',svc.replace('ActiveState=inactive','ActiveState=active'),0o755);
+    assert.match(output(tool(['--check',direction])),/TIMER_NOT_DRAINED/);
+    write('/usr/bin/systemctl',svc.replace('ControlGroup=','ControlGroup=/live'),0o755);
+    assert.match(output(tool(['--check',direction])),/WRITER_NOT_DRAINED/);
+    write('/usr/bin/systemctl',svc,0o755);
     const check=json(tool(['--check',direction]));
     assert.equal(check.digest,sha(JSON.stringify(check.plan)+'\n'));
     const {nonce,deadline}=check.plan;
@@ -180,7 +205,7 @@ fsDefault.fsyncSync=fd=>{realSync(fd);if(last){killAt('sync/'+last);last='';}};
       count++;
     };
     if(injected){
-      for(const n of ['stage/plan.json','stage/grant.json','archive']) {
+      for(const n of ['stage/preflight.json','stage/plan.json','stage/grant.json','archive']) {
         crash('before/'+n);
         if(n!=='archive')crash(cut+n);
       }
@@ -189,8 +214,8 @@ fsDefault.fsyncSync=fd=>{realSync(fd);if(last){killAt('sync/'+last);last='';}};
       op='resume';
       crash('before/activation.block');
       crash(cut+'activation.block');
-      crash('before/outcome-writers.block');
-      crash(cut+'outcome-writers.block');
+      fs.unlinkSync(STATE+'/outcome-preflight.json');
+      assert.equal(json(tool(['--status'])).writersBlocked,true);
       const system=fs.readFileSync('/usr/bin/systemctl');
       write('/usr/bin/systemctl',system.toString().replace('MainPID=0','MainPID=1234'),0o755);
       assert.match(output(tool(args(op))),/WRITER_NOT_DRAINED/);
@@ -225,10 +250,16 @@ fsDefault.fsyncSync=fd=>{realSync(fd);if(last){killAt('sync/'+last);last='';}};
     record('outcome-finish',{operation:'release-maintenance',digest:grant.digest,receiptSha256:result.receiptSha256,
       deadline:Date.now()+120000});
     op='finish';
-    if(injected)crash(cut+'closed.json');
+    if(injected){
+      crash(cut+'closed.json');
+      crash('unlink/outcome-writers.block');
+      crash('unlink/activation.block');
+    }
     assert.equal(json(tool(args(op))).status,'OFFLINE_VERIFIED');
     assert.equal(fs.existsSync(blocked),false);
-    assert.match(output(tool(args('apply'))),/APPROVAL_USED/);
+    assert.equal(fs.existsSync(drain),false);
+    assert.equal(json(tool(args(op))).status,'OFFLINE_VERIFIED');
+    assert.notEqual(tool(args('apply')).status,0);
     assert.match(output(tool(args('resume'))),/APPROVAL_USED/);
     ok(fenceDeploy());
     console.log(direction,'verified, SIGKILL points',count);

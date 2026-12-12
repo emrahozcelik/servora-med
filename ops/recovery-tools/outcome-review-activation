@@ -23,7 +23,7 @@ fail(){ printf '%s\n' "$1" >&2; exit 1; }
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly MODULE="$SCRIPT_DIR/outcome-review-activation.mjs"
 # Filled from the reviewed module bytes. A mismatch is a STOP.
-readonly MODULE_SHA256=8b069e3663db000014277bcf681ad734260c86514e48f5150256a79c4a4454dd
+readonly MODULE_SHA256=70771b539e3c6f7d18053926ff1369434365454b29ba157ad46d9789423c3b74
 readonly LIBRARY=/usr/local/libexec/servora-med/host-operation-lock.sh
 
 trusted_file(){
