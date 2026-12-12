@@ -1,5 +1,7 @@
 # Tasarım incelemesi · 12 Aralık 2026
 
+[Uygulama kararı ve kanıt sınırları](implementation.md) geçerlidir. Ürün sahibi altı kararı kabul etti. İlk tasarımdaki koşullu ifadeler karar öncesine aittir. Yerel uygulama izni yayın yetkisi vermez.
+
 [Ürün sözleşmesi](README.md) · [Kabul planı](acceptance.md)
 
 ## Dayanak ve sınır
@@ -18,7 +20,7 @@ Bağımsız Model Fleet eleştirmeni kurgusal bir kiralama örneği üzerinden a
 | P1 · Eski plana ait yetki | Ayrı iş, 043 revizyonu, inceleme, görevli ve plan nesli kontrolleri | Değerler aynı olsa bile eski revizyon reddi, zorunlu devir |
 | P1 · Süresi dolan rezervasyon | Tüketim anında süre denetimi, terminal EXPIRED, yeni nesil | Gecikmiş onay, geri çekme, zorunluluk değişimi ve yarış |
 | P1 · Kapanışta yazma | Kalıcı bakım engeli, tüm yazıcıların durması, tek hizmet nesli | Eski PID, açık transaction, yarım kalmış işlem, reboot |
-| P1 · Restore tutarlılığı | Bağımsız işlem kanıtıyla mutabakat, eksikte kapalı kalma | Hedefte görünmeyen sonraki başarı ve eksik WAL zinciri |
+| P1 · Restore tutarlılığı | Bağımsız işlem kanıtıyla mutabakat, eksikte kapalı kalma | Hedefte görünmeyen sonraki başarı ve yedek sonrası belirsiz 24 saatlik kayıp penceresi |
 | P1 · Kendi sonucunu onaylama | Aktör ayrımı ve onay anında kaynakların yeniden kontrolü | Rol değişikliği ve geçersizleşmiş kaynak satış |
 | P2 · Kanıt ve uyumluluk | İddia ile uygulanan teslimin ayrımı, saat sınırları, G kaydı ve eski sözlük yalıtımı | T1/T2, G, sürümler arası okuma ve kapatma matrisi |
 

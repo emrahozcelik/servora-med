@@ -1,8 +1,10 @@
 # Outcome review v3 · Acceptance plan
 
+[Uygulama kararı ve kanıt sınırları](implementation.md) geçerlidir. Ürün sahibi altı kararı kabul etti. İlk tasarımdaki koşullu ifadeler karar öncesine aittir. Yerel uygulama izni yayın yetkisi vermez.
+
 [Contract](README.md) · [Decision matrix](decisions.md) · [Database](physical-model.md) · [Operations](rollout.md)
 
-**Planned only. No runtime results.** Use synthetic fixtures, randomized identities, explicit tenant-local and UTC times, a fixed clock and isolated PostgreSQL 17. Create histories through supported commands wherever possible. Include pre-upgrade data and equivalent post-upgrade data. Never use live cards or real names. Pin code, schema, tool hashes and release package. Capture before and after histories, screen evidence and durable receipts for each case. A hidden action or a correctly rejected command alone cannot pass a positive case.
+**Release checklist.** See [local evidence](implementation.md) for completed checks and outstanding gates. Use synthetic fixtures, randomized identities, explicit tenant-local and UTC times, a fixed clock and isolated PostgreSQL 17. Create histories through supported commands wherever possible. Include pre-upgrade data and equivalent post-upgrade data. Never use live cards or real names. Pin code, schema, tool hashes and release package. Capture before and after histories, screen evidence and durable receipts for each case. A hidden action or a correctly rejected command alone cannot pass a positive case.
 
 ## 1. Separate release blockers
 
@@ -17,7 +19,7 @@
 | E1-aged | Let only the new offer expire while awaiting rollout. Repeat with effective and persisted timeout. | Reject the stale decision. On fresh E1 review with unchanged lineage preserve EXPIRED, create no second withdrawal and require a new valid plan decision. Never backdate a reservation. Race expiry against finalization. Reject missing timeout notice, reused keys and intervening changes. Confirm withdrawal authority, one decision per submission and retained child links after invalidation. |
 | E1-negative | Unconfirmed visit, ambiguous future purpose, existing same-purpose visit, ABA assignment, an intervening acceptance, corrupt actor, baseline only, lost request, changed customer, accepted new offer or expiry during a stale session. | Preserve real future work. No inference from text, no automatic adoption and no fallback to never-accepted eligibility. For a pure postponement show the valid future offer and allow only justified normal request resolution. |
 
-T1, T2 and E1 each require a separate signed outcome for all their rows. Failure or missing evidence for any row blocks the combined release. Test the manager's ability to reach a truthful resolution from the Intervention Center, inspect the operator's next action and verify the business outcome after approval.
+T1, T2, E1 and S1 each require a separate signed outcome for all their rows. Failure or missing evidence for any row blocks the combined release. Test the manager's ability to reach a truthful resolution from the Intervention Center, inspect the operator's next action and verify the business outcome after approval.
 
 ## 2. Scope and prevention
 

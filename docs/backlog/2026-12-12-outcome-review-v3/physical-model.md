@@ -1,8 +1,10 @@
-# Physical model · PostgreSQL 17 · Design only
+# Physical model · PostgreSQL 17 · Design target
+
+[Uygulama kararı ve kanıt sınırları](implementation.md) geçerlidir. Ürün sahibi altı kararı kabul etti. İlk tasarımdaki koşullu ifadeler karar öncesine aittir. Yerel uygulama izni yayın yetkisi vermez.
 
 [Kararlar](decisions.md) · [Katalog ve sürüm](rollout.md) · [Kabul](acceptance.md)
 
-Bu belge hedef şemayı tarif eder. SQL, uygulanmış migration veya yetki değişikliği içermez. Taban [082](../../../server/src/db/migrations/082_past_meeting_recovery.sql) ve platform v5'tir. Personel kimliği, teklif ve karar türetimleri sunucuya aittir. Yeni genel JobCard durumu yoktur.
+Bu belge hedef şemayı tarif eder. Yerel aday [083](../../../server/src/db/migrations/083_outcome_review.sql) ayrı olarak sınandı. Üretime uygulanmadı. Taban [082](../../../server/src/db/migrations/082_past_meeting_recovery.sql) ve platform v5'tir. Personel kimliği, teklif ve karar türetimleri sunucuya aittir. Yeni genel JobCard durumu yoktur.
 
 ## 1. Tablolar ve anahtarlar
 

@@ -1,6 +1,8 @@
 # OPNEX · Sonuçlandırma İncelemesi v3
 
-12 Aralık 2026 · Ürün sözleşmesi ve karar önerisi · Kaynak tabanı `d5ae4c7250d55da0f3b08b3af2cacc5218ce6a18`
+[Uygulama kararı ve kanıt sınırları](implementation.md) geçerlidir. Ürün sahibi altı kararı kabul etti. İlk tasarımdaki koşullu ifadeler karar öncesine aittir. Yerel uygulama izni yayın yetkisi vermez.
+
+12 Aralık 2026 · Ürün sözleşmesi · Kaynak tabanı `d5ae4c7250d55da0f3b08b3af2cacc5218ce6a18`
 
 **Hedef** — Yönetici gerçekte yapılan işi, aynı kartın geçmişini ve müşterinin gelecek randevusunu koruyarak doğru onay yoluna gönderebilsin. Yapılmamış işte gerçek plan veya gerekçeli iptal yolunu seçebilsin. Başarı, doğru işin bir kez onaylanması ve başka hiçbir ticari olayın uydurulmamasıyla ölçülür.
 
@@ -8,13 +10,13 @@
 
 ## Karar sınırı
 
-Ürün sahibi T1 ve T2 yönünü, erken bildirim ve plan değiştirme korumasını uygun buldu. E1 tarihsel ispat ve gelecek planın korunmasına bağlı. T1, T2 ve E1 üç ayrı zorunlu yayın kapısıdır. Tasarım ve fiziksel model çalışması açık. Kod, DDL çalıştırma, PR, merge, aktivasyon, production ve ENG-A2.1 beklemede. Bu öneri [mevcut kararları](../../../DECISIONS.md) veya [PM sözleşmesini](../2026-12-01-flow-001a-eng-a/PM-past-meeting-recovery-contract.md) kendiliğinden değiştirmez.
+T1, T2, E1 ve S1 ayrı zorunlu pozitif yayın koşullarıdır. G1–G6 ve tekrar önleme aynı yayın kapsamındadır. Yerel kodlama ve izole PostgreSQL 17 deneyi onaylandı. Main dondurması sürüyor. Merge, üretim değişiklikleri, ölçüm ve ENG-A2.1 beklemede.
 
-| Ürün sahibinin kod öncesinde karara bağlayacağı konu | V3 önerisi |
+| Karar konusu | Kabul edilen yön |
 |---|---|
-| İlk saha gereksinimi S1 | Hiç kabul edilmemiş ancak gerçekten gerçekleşmiş satış görüşmesini ayrı bir yol ve pozitif kabul şartı olarak aynı kapsama al. Ayrı onaya kadar yol kapalı. Erteleme olursa ilk saha gereksinimi açık kalır. |
-| E1 geçmiş ispatı | Kesin kabul kaydını tercih et. Kesin saat yoksa yalnız ispatlı, kesintisiz ACCEPTED talebi sonrasını alt sınır olarak kabul et. Bu dar alternatif onaylanmazsa kesin saat zorunludur. |
-| E1 ve JOB-008 | Bağımsız ziyareti koru. Zorunlu takibi yalnız APPROVE üretir. Var olan ilgisiz kartı takip olarak benimseme. Aynı amaca ait ayrı kayıt veya belirsizlikte otomatik dönüşümü durdur. Bu karar onaylanana kadar E1 yazıcısı kapalı. |
+| İlk saha gereksinimi S1 | Hiç kabul edilmemiş ancak gerçekten gerçekleşmiş satış görüşmesini ayrı bir yol ve pozitif kabul şartı olarak aynı kapsama al. |
+| E1 geçmiş ispatı | Kesin kabul kaydını tercih et. Kesin saat yoksa yalnız ispatlı, kesintisiz ACCEPTED talebi sonrasını alt sınır olarak kabul et. |
+| E1 ve JOB-008 | Bağımsız ziyareti koru. Zorunlu takibi yalnız APPROVE üretir. Var olan ilgisiz kartı takip olarak benimseme. Aynı amaca ait ayrı kayıt veya belirsizlikte otomatik dönüşümü durdur. |
 | G1–G6 | Açık erteleme gerektirmeyen, atanan personelin gerçek saatle başlattığı dar ek yol. Mevcut PM komutuna veya uygunluğuna değişiklik yok. |
 | Erken bildirim | `RESULT_REPORTED` inceleme olayı olsun. Teklif gerçekten geri çekilsin. Yeni bir teklif durumu eski web'e ulaşmasın. |
 
@@ -38,7 +40,7 @@ Her yeni geçiş, sahibi olan JOB-006/010/014/016, SALE ve takvim belgelerinde u
 
 ## Kabul ve teslim sırası
 
-Önce açık kararlar ve sahip belgeler, sonra fiziksel model ve sürüm doğrulaması, uyumlu okuyucular, ortak inceleme, T1/T2, E1 ve koşullu S1/G, önleyici kontroller, izole kabul ve ayrı yayın kararı. Kullanıcı onayına göre bölünen her aşamada çözülmemiş vakalar görünür kalır. Bu dokümanlarda yalnız anonim örnekler bulunur. Hiçbir kart kimliği, yayın tarihi, belirli ret ifadesi veya toplu veri düzenlemesi uygunluk koşulu değildir.
+Önce açık kararlar ve sahip belgeler, sonra fiziksel model ve sürüm doğrulaması, uyumlu okuyucular, ortak inceleme, T1/T2, E1, S1 ve G, önleyici kontroller, izole kabul ve ayrı yayın kararı. Kullanıcı onayına göre bölünen her aşamada çözülmemiş vakalar görünür kalır. Bu dokümanlarda yalnız anonim örnekler bulunur. Hiçbir kart kimliği, yayın tarihi, belirli ret ifadesi veya toplu veri düzenlemesi uygunluk koşulu değildir.
 
 ## Mevcut açık işlerde izlenecek yol
 

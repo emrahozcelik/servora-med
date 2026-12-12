@@ -1,5 +1,7 @@
 # Compatibility, migration and R4 transition plan
 
+[Uygulama kararı ve kanıt sınırları](implementation.md) geçerlidir. Ürün sahibi altı kararı kabul etti. İlk tasarımdaki koşullu ifadeler karar öncesine aittir. Yerel uygulama izni yayın yetkisi vermez.
+
 [Ürün](README.md) · [Kısıtlar](physical-model.md) · [Kabul](acceptance.md)
 
 ## 1. Eski sekmeler ve kalıcı kayıtlar
@@ -62,6 +64,6 @@ Yönetim kilidi uygulama trafiğini durdurmaz. Açma, kapatma ve geri yüklemede
 
 ### Bağımsız başarı kanıtı ve eski sözlükler
 
-Kurtarma öncesi doğrulanacak kaynak, geri yükleme hedefinin dışında saklanan doğrulanmış son kalıcı WAL zinciri ve yetkili kurtarma noktasıdır. Ayrı bir izole kopyada ileri kurtarılan işlem kimlikleri, makbuz ve olay özetleriyle hedef karşılaştırılır. Kaynağın sistem kimliği, timeline, LSN sürekliliği, bağımsız saklama, bütünlük ve son başarılı commit'e kadar kapsama kanıtlanmalıdır. Tek başına periyodik yedek veya aynı hedefteki makbuz yeterli değildir. Mevcut işletimde bu yeteneğin bulunduğu varsayılmıyor. Kanıt bulunmuyorsa otomatik açılış engellenir ve ayrı kurtarma kararı gerekir. Uygulamadan önce BR7 sahibi bu kanıtın uygulanabilirliğini değerlendirmelidir.
+[Mevcut kurtarma sözleşmesi](../../operations/backup-restore.md) 24 saat RPO ve 4 saat RTO hedefler. BR7, izole hedefi bağımsız saklanan doğrulanmış yedeğin kesitiyle karşılaştırır. Kaynak kimliği, bütünlük, zaman, katalog, ACL ve yazma engeli korunur. Bu kesitten sonra başarıyla tamamlanmış işlemler kaybolabilir. Yedeğin kendi makbuzları bu boşluğu ispatlayamaz. Kesit ile kesinti arasındaki dönem, bilinen dış etkiler, kullanıcı makbuzları ve varsa bağımsız kayıtlar tek tek mutabakata girer. Bilinmeyen kayıp sıfır sayılmaz. Eksik kanıt, çelişki veya hedef aşımında yazma engeli korunur ve yetkili kurtarma kararı gerekir. Otomatik tekrar ve otomatik açılış yoktur. Son başarılı işleme kadar kayıpsız kurtarma ayrı bir hedef ve altyapı kararı gerektirir. WAL arşivi veya PITR bu sürümün ön koşulu değildir.
 
 V3 hiçbir yeni teklif veya kart durumu yayımlamaz. Yeni talep çözüm kodu [kapalı sözlüklü geçmişe](../../../web/src/jobs/jobs-api.ts#L2342) aynen veya başka çözüm adıyla gönderilemez. İlgili V3 olayı eski geçmiş sayfalarına dahil edilmez. Tek kayıt şeklinde temsil imkânsızsa yalnız mevcut anlaşılır yenileme hatası kullanılır. Eksik bilgiye dayanarak eski istemciden karar alınmaz. Yeni istemcide tüm olaylar bulunur. Özellikle G yolunu açıkça belirten DIRECT_REPORT olayı ve yönetici onay özeti gerekir. G henüz onaylanmadıysa yazıcısı pakete girmez. Tek anahtar kendiliğinden onaylanmamış dal açmaz.
