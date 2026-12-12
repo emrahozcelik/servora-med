@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { act, StrictMode } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { describe, it, expect } from 'vitest';
 import { ResponsiveFormDrawer } from '../src/ui/antd/ResponsiveFormDrawer';
@@ -26,6 +27,38 @@ describe('ResponsiveFormDrawer focus return', () => {
       await act(async () => root.unmount()); host.remove();
     });
   }
+
+  it('keeps the reopened drawer focused when a close and reopen precede cleanup', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    const returnFocusRef = { current: null as HTMLElement | null };
+    const frame = (open: boolean) => (
+      <StrictMode>
+        <button ref={(element) => { returnFocusRef.current = element; }}>Open</button>
+        <ResponsiveFormDrawer open={open} title="Record" onDismiss={() => {}} returnFocusRef={returnFocusRef}>
+          <input aria-label="Time" />
+        </ResponsiveFormDrawer>
+      </StrictMode>
+    );
+    try {
+      await act(async () => root.render(frame(true)));
+      await act(async () => {
+        flushSync(() => root.render(frame(false)));
+        expect(host.querySelector('[role="dialog"]')).toBeNull();
+        flushSync(() => root.render(frame(true)));
+      });
+      const panel = host.querySelector('[role="dialog"]')!;
+      expect(panel.contains(document.activeElement)).toBe(true);
+      expect(document.body.style.overflow).toBe('hidden');
+      await act(async () => root.render(frame(false)));
+      expect(document.activeElement).toBe(returnFocusRef.current);
+      expect(document.body.style.overflow).toBe('');
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
+  });
 });
 
 it('retains focus through zero → one → zero stops without changing the dismissal lock', async () => {

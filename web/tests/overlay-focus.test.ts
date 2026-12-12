@@ -40,6 +40,44 @@ describe('overlay focus ordering', () => {
     expect(document.activeElement).toBe(close);
     dialog.remove();
   });
+
+  it('leaves the native date input between the retry and footer in browser tab order', () => {
+    const dialog = document.createElement('div');
+    dialog.innerHTML = '<button>Retry</button><input type="datetime-local"><button>Cancel</button>';
+    document.body.append(dialog);
+    try {
+      const date = dialog.querySelector('input')!;
+      date.focus();
+      for (const shiftKey of [false, true]) {
+        const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, cancelable: true });
+        trapTabKey(event, dialog);
+        expect(event.defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(date);
+      }
+    } finally {
+      dialog.remove();
+    }
+  });
+
+  it('leaves nested modal boundaries to the inner trap, including a handled wrap', () => {
+    const outer = document.createElement('div');
+    outer.innerHTML = '<button>Open</button><div role="dialog" aria-modal="true"><button>Done</button></div><button>Cancel</button>';
+    document.body.append(outer);
+    try {
+      const inner = outer.querySelector('div')!;
+      const done = inner.querySelector('button')!;
+      done.focus();
+      const key = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true });
+      trapTabKey(key, outer);
+      expect(key.defaultPrevented).toBe(false);
+      trapTabKey(key, inner);
+      expect(key.defaultPrevented).toBe(true);
+      trapTabKey(key, outer);
+      expect(document.activeElement).toBe(done);
+    } finally {
+      outer.remove();
+    }
+  });
 });
 
 describe('overlay keyboard handoff', () => {
