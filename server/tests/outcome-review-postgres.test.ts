@@ -804,7 +804,7 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
       const makeMeetingSubmitted = async (label: string, kind: 'PM' | 'E1' | 'S1' | 'G') => {
         if (kind === 'PM') {
           const { id } = await seedVisitJob(pool, { organizationId, assignedTo: staff.id, createdBy: manager.id, customerId,
-            status: 'ACCEPTED', acceptedAt: ago(500), scheduledAt: ago(200), scheduledEndsAt: ago(170), revisionCreatedAt: ago(500) });
+            status: 'ACCEPTED', acceptedAt: ago(500), scheduledAt: ago(200), scheduledEndsAt: ago(170) });
           await seedChangeRequest(pool, { organizationId, jobCardId: id, requestedBy: staff.id,
             requestedAt: ago(150), jobStatusAtRequest: 'ACCEPTED', state: 'OPEN' });
           const rec = await service.recordPastMeeting(staff, id, { clientActionId: randomUUID(), expectedVersion: 1, meetingAt: ago(180).toISOString() });
@@ -815,7 +815,7 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
         }
         if (kind === 'G') {
           const { id } = await seedVisitJob(pool, { organizationId, assignedTo: staff.id, createdBy: manager.id, customerId,
-            status: 'ACCEPTED', acceptedAt: ago(500), scheduledAt: ago(180), scheduledEndsAt: ago(150), revisionCreatedAt: ago(500) });
+            status: 'ACCEPTED', acceptedAt: ago(500), scheduledAt: ago(180), scheduledEndsAt: ago(150) });
           const report = command(await active.read(staff, id), 'DIRECT_REPORT');
           for (const channel of ['PHONE','ONLINE']) {
             const bad = await callJobRoute(staff, {method:'POST',url:'/api/job-cards/'+id+'/outcome-review',
@@ -1043,7 +1043,7 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
 
       // K06: Normal START -> SUBMIT -> APPROVE works without fieldVerification and rejects unexpected fieldVerification
       const normalJob = await seedVisitJob(pool, { organizationId, customerId, assignedTo: staff.id, createdBy: manager.id,
-        status: 'ACCEPTED', acceptedAt: ago(120), scheduledAt: ago(30), scheduledEndsAt: ago(-30), revisionCreatedAt: ago(120) });
+        status: 'ACCEPTED', acceptedAt: ago(120), scheduledAt: ago(30), scheduledEndsAt: ago(-30) });
       const started = await service.start(staff, normalJob.id, {
         clientActionId: randomUUID(), expectedVersion: 1,
         locationCapture: { outcome: 'unavailable', reason: 'PERMISSION_DENIED' },
@@ -1063,7 +1063,7 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
 
       // K05 + K08 + K10: PM with today's submit location + linked sale pair
       const pmJob = await seedVisitJob(pool, { organizationId, customerId, assignedTo: staff.id, createdBy: manager.id,
-        status: 'ACCEPTED', acceptedAt: ago(500), scheduledAt: ago(200), scheduledEndsAt: ago(170), revisionCreatedAt: ago(500) });
+        status: 'ACCEPTED', acceptedAt: ago(500), scheduledAt: ago(200), scheduledEndsAt: ago(170) });
       await seedChangeRequest(pool, { organizationId, jobCardId: pmJob.id, requestedBy: staff.id,
         requestedAt: ago(160), jobStatusAtRequest: 'ACCEPTED', state: 'OPEN' });
       // K04 on PM endpoint: extra locationCapture/startedAt/fieldVerification rejected with 400
@@ -1221,7 +1221,7 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
       const { id, active, disabled, service, manager, staff, otherStaff, customerId, organizationId } = sample;
       const foreign = await seedPmOrg(pool);
       const second = await seedVisitJob(pool,{ organizationId,customerId,assignedTo:staff.id,createdBy:manager.id,
-        status:'ACCEPTED',acceptedAt:ago(600),scheduledAt:ago(180),scheduledEndsAt:ago(150),revisionCreatedAt:ago(600) });
+        status:'ACCEPTED',acceptedAt:ago(600),scheduledAt:ago(180),scheduledEndsAt:ago(150) });
       // Manager-only REQUEST on a third card must NOT increment staff's 30-day count (K16)
       const requestOnly = await seedVisitJob(pool, { organizationId, customerId, assignedTo: staff.id, createdBy: manager.id,
         status: 'NEW', scheduledAt: ago(200), scheduledEndsAt: ago(170), revisionCreatedAt: ago(500) });
@@ -1232,7 +1232,7 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
       await active.execute(manager, requestOnly.id, command(await active.read(manager, requestOnly.id), 'REQUEST'));
       // Another staff member's historical card on the same customer must NOT increment staff's count (K16)
       const otherStaffCard = await seedVisitJob(pool, { organizationId, customerId, assignedTo: otherStaff.id, createdBy: manager.id,
-        status: 'ACCEPTED', acceptedAt: ago(500), scheduledAt: ago(180), scheduledEndsAt: ago(150), revisionCreatedAt: ago(500) });
+        status: 'ACCEPTED', acceptedAt: ago(500), scheduledAt: ago(180), scheduledEndsAt: ago(150) });
       await active.execute(otherStaff, otherStaffCard.id, {
         ...command(await active.read(otherStaff, otherStaffCard.id), 'DIRECT_REPORT'),
         meetingAt: ago(80).toISOString(), channel: 'IN_PERSON', contact: 'Clinic contact',
@@ -1240,7 +1240,7 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
       // Foreign org historical card must NOT increment staff's count (K16)
       const foreignCard = await seedVisitJob(pool, { organizationId: foreign.organizationId, customerId: foreign.customerId,
         assignedTo: foreign.staff.id, createdBy: foreign.manager.id, status: 'ACCEPTED', acceptedAt: ago(500),
-        scheduledAt: ago(180), scheduledEndsAt: ago(150), revisionCreatedAt: ago(500) });
+        scheduledAt: ago(180), scheduledEndsAt: ago(150) });
       await active.execute(foreign.staff, foreignCard.id, {
         ...command(await active.read(foreign.staff, foreignCard.id), 'DIRECT_REPORT'),
         meetingAt: ago(80).toISOString(), channel: 'IN_PERSON', contact: 'Foreign contact',
