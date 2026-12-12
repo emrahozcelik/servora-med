@@ -2153,6 +2153,26 @@ async function assertTimingEvaluatedAt(scope, expectedIso) {
   );
 }
 
+async function expectOutOfDateDrawer(drawer) {
+  const alert = drawer.locator('[data-recovery-submit-error="true"][role="alert"]');
+  await alert.getByText(
+    'Bu iş başka bir işlemle güncellendi. Seçimleriniz korunuyor; devam etmek için en güncel bilgileri yükleyin.',
+    { exact: true },
+  ).waitFor();
+  assert.equal(await drawer.locator('button[type="submit"]').count(), 0);
+  const reload = drawer.getByRole('button', { name: 'En güncel bilgileri yükle', exact: true });
+  await reload.waitFor();
+  return reload;
+}
+
+async function expectAdoptedDrawer(drawer) {
+  await drawer.locator('[data-recovery-adopted="true"][role="status"]').getByText(
+    'Güncel bilgiler yüklendi. Seçimlerinizi kontrol edip yeniden onaylayın.',
+    { exact: true },
+  ).waitFor();
+  assert.equal(await drawer.locator('[data-recovery-submit-error="true"]').count(), 0);
+}
+
 async function runDecisionInteractions(browser, url) {
   const results = {};
 
@@ -2826,9 +2846,8 @@ async function runDecisionInteractions(browser, url) {
         candidatesMode: mode,
       });
       const drawer = await openDrawer(test.page, { expectSubmitButton: false });
-      await drawer.locator('[data-recovery-submit-error="true"]').getByText(/İş başka bir işlemle güncellendi\./).waitFor();
-      assert.equal(await drawer.locator('button[type="submit"]').count(), 0);
-      await drawer.getByRole('button', { name: 'En güncel bilgileri yükle' }).waitFor();
+      await expectOutOfDateDrawer(drawer);
+      assert.deepEqual(test.mutations, []);
       if (mode === 'stale-version') {
         await capture(test.page, 'recovery-keep-time-stale-390');
       }
@@ -3224,25 +3243,24 @@ async function runDecisionInteractions(browser, url) {
     assert.equal(await fields.locator('[data-available-slot]').count(), 0);
     assert.equal(await person.isDisabled(), true);
     assert.equal(await fields.locator('.manager-recovery-fieldset').evaluate((el) => el.disabled), true);
-    await drawer.locator('[data-recovery-submit-error="true"]').getByText(/İş başka bir işlemle güncellendi\./).waitFor();
-    assert.equal(await drawer.locator('[data-recovery-submit="true"]').count(), 0);
-    const reloadBtn = drawer.getByRole('button', { name: 'En güncel bilgileri yükle' });
-    await reloadBtn.waitFor();
+    const reloadBtn = await expectOutOfDateDrawer(drawer);
     const reloadBox = await reloadBtn.boundingBox();
     requireMetric(reloadBox && reloadBox.height >= 44 && reloadBox.width >= 44, 'slotComparison conflict reload button below 44 CSS px');
     assert.equal(mutations.length, 0);
     await comparison.scrollIntoViewIfNeeded();
     await capture(page, 'recovery-slot-comparison-conflict-390');
 
-    // Shared reload closes stale drawer -> reopen at v5 -> sends expectedJobVersion: 5 cleanly
+    // Reload in place, keeping the transfer decision and the selected staff.
+    const readsBeforeReload = test.jobDetailRequests.length;
     await reloadBtn.click();
-    await drawer.waitFor({ state: 'hidden' });
-    const refreshedDrawer = await openDrawer(page);
-    await refreshedDrawer.locator('[data-recovery-decision="REASSIGN_AND_RESCHEDULE"]').click();
-    const refreshedFields = refreshedDrawer.locator('[data-recovery-fields="REASSIGN_AND_RESCHEDULE"]');
-    await refreshedFields.getByRole('combobox', { name: 'Yeni sorumlu personel' }).selectOption(successor.id);
-    await refreshedFields.locator('[data-slot-comparison-role="current"][data-slot-comparison-state="ready"]').waitFor();
-    await refreshedFields.locator('[data-slot-comparison-role="selected"][data-slot-comparison-state="ready"]').waitFor();
+    await expectAdoptedDrawer(drawer);
+    await comparison.locator('[data-slot-comparison-role="current"][data-slot-comparison-state="ready"]').waitFor();
+    await comparison.locator('[data-slot-comparison-role="selected"][data-slot-comparison-state="ready"]').waitFor();
+    assert.equal(test.jobDetailRequests.length - readsBeforeReload, 1);
+    assert.equal(test.jobDetailRequests.at(-1).version, 5);
+    assert.equal(await drawer.locator('input[type="radio"]:checked').inputValue(), 'REASSIGN_AND_RESCHEDULE');
+    assert.equal(await person.inputValue(), successor.id);
+    assert.deepEqual(mutations, []);
 
     const conflictRequests = test.availableSlotRequests
       .slice(slotsBeforeSelect)
@@ -3252,12 +3270,27 @@ async function runDecisionInteractions(browser, url) {
     assert.equal(conflictRequests[1].expectedJobVersion, 4);
     assert.equal(conflictRequests[2].expectedJobVersion, 5);
     assert.equal(conflictRequests[3].expectedJobVersion, 5);
+    assert.deepEqual(conflictRequests.slice(2).map((request) => request.assignedTo).sort(), [staff.id, successor.id].sort());
+    assert.equal(conflictRequests[2].scheduledAt, conflictRequests[3].scheduledAt);
+
+    // A new explicit choice can issue one PATCH against the adopted version.
+    const newSlot = fields.getByRole('button', { name: /17:00–18:00/ });
+    await newSlot.click();
+    assert.deepEqual(mutations, []);
+    await drawer.locator('[data-recovery-submit="true"]').click();
+    await page.locator('[data-job-detail-section="feedback"]')
+      .getByText(/Personel ve plan güncellendi\./).waitFor();
+    assert.deepEqual(mutations, [{
+      type: 'PATCH',
+      body: { expectedVersion: 5, assignedTo: successor.id, scheduledAt: '2026-11-27T14:00:00.000Z' },
+    }]);
     assert.deepEqual(errors, []);
     assert.deepEqual(unexpected, []);
     results.slotComparisonVersionConflictProof = {
       invalidatedBothSides: true,
       clearedSelectableSuggestions: true,
       sharedReloadRecoveredAtVersion5: true,
+      explicitAdoptedVersionCommit: mutations[0].body,
       requests: conflictRequests,
     };
     await context.close();
@@ -3419,7 +3452,7 @@ async function runDecisionInteractions(browser, url) {
       await unknownTest.context.close();
     }
 
-    // 16e. 409 ASSIGNMENT_PROPOSAL_EXPIRED after fresh canonical read on open -> En güncel bilgileri yükle -> EXPIRED + reopen drawer Son değerlendirme
+    // 16e. Adopt EXPIRED in the same drawer after 409 ASSIGNMENT_PROPOSAL_EXPIRED.
     const conflictReloadTest = await openCase(browser, url, {
       width: 390,
       height: 844,
@@ -3442,7 +3475,11 @@ async function runDecisionInteractions(browser, url) {
     await cReloadBtn.waitFor();
     await capture(conflictReloadTest.page, 'recovery-timing-409-reload-390');
     await cReloadBtn.click();
-    await cDrawer.waitFor({ state: 'hidden' });
+    await expectAdoptedDrawer(cDrawer);
+    await cDrawer.locator('[data-recovery-adopted-decision-removed="true"][role="alert"]').getByText(
+      'Seçili karar artık geçerli değil. Güncel bilgileri inceleyip kararı yeniden seçin.',
+      { exact: true },
+    ).waitFor();
     const getsAfter409Reload = conflictReloadTest.jobDetailRequests.length;
     assert.equal(getsAfter409Reload - getsAfter409Open, 1, '16e: 409 reload must trigger 1 canonical GET');
     const cSection = conflictReloadTest.page.locator('[data-manager-recovery="true"]');
@@ -3450,10 +3487,17 @@ async function runDecisionInteractions(browser, url) {
     await cSection.locator('[data-assignment-offer-proposal-expired="true"]').waitFor();
     await capture(conflictReloadTest.page, 'recovery-timing-409-reloaded-expired-390');
 
-    const cReopenedDrawer = await openDrawer(conflictReloadTest.page);
-    assert.equal(await cReopenedDrawer.locator('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]').count(), 0);
-    await cReopenedDrawer.locator('[data-assignment-offer-proposal="EXPIRED"]').waitFor();
-    await assertTimingEvaluatedAt(cReopenedDrawer, '2026-11-27T11:05:00.000Z');
+    assert.equal(await cDrawer.locator('[data-recovery-decision="ACCEPT_PROPOSED_TIME"]').count(), 0);
+    assert.equal(await cDrawer.locator('input[type="radio"]:checked').count(), 0);
+    assert.equal(await cDrawer.locator('[data-recovery-submit="true"]').isDisabled(), true);
+    const firstEnabledDecision = cDrawer.locator('input[name="manager-recovery-decision"]:enabled').first();
+    assert.equal(await firstEnabledDecision.evaluate((input) => input === document.activeElement), true);
+    await cDrawer.locator('[data-assignment-offer-proposal="EXPIRED"]').waitFor();
+    await assertTimingEvaluatedAt(cDrawer, '2026-11-27T11:05:00.000Z');
+    assert.equal(conflictReloadTest.mutations.length, 1);
+    assert.equal(conflictReloadTest.mutations[0].type, 'ACCEPT_PROPOSAL');
+    assert.equal(conflictReloadTest.mutations[0].body.expectedVersion, 4);
+    assert.ok(conflictReloadTest.mutations[0].body.clientActionId);
     assert.deepEqual(conflictReloadTest.errors, []);
     assert.deepEqual(conflictReloadTest.unexpected, []);
     await conflictReloadTest.context.close();
