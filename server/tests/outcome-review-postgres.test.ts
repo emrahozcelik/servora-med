@@ -129,11 +129,18 @@ async function meeting(pool:Pool,kind:'S1'|'E1'|'G'|'EARLY') {
 }
 
 describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
-  it.each(['S1','E1','HOLD','REPLACE','NO_FOLLOW_UP','INDEPENDENT','EXISTING','E1_EXPIRED','S1_EXPIRED','G','EARLY'] as const)('%s keeps the actual time, preserves prior facts and does not start a session',async scenario=>{
+  it.each(['S1','E1','HOLD','REPLACE','NO_FOLLOW_UP','INDEPENDENT','EXISTING','E1_FLOOR','E1_EXPIRED','S1_EXPIRED','G','EARLY'] as const)('%s keeps the actual time, preserves prior facts and does not start a session',async scenario=>{
     const independent=scenario==='INDEPENDENT'||scenario==='EXISTING';
-    const kind=scenario==='HOLD'||scenario==='REPLACE'||scenario==='NO_FOLLOW_UP'||independent||scenario==='E1_EXPIRED'?'E1':scenario==='S1_EXPIRED'?'S1':scenario;
+    const kind=scenario==='HOLD'||scenario==='REPLACE'||scenario==='NO_FOLLOW_UP'||independent||scenario==='E1_FLOOR'||scenario==='E1_EXPIRED'?'E1':scenario==='S1_EXPIRED'?'S1':scenario;
     await withPmSchema('or_visit',async pool=>{
       const {staff,manager,active,id,disabled,service}=await meeting(pool,kind);
+      if (scenario==='E1_FLOOR') {
+        await pool.query(`UPDATE job_card_activity_logs SET new_value=new_value-'acceptedAt'-'acceptedBy'
+          WHERE job_card_id=$1 AND event_type='JOB_CREATED'`,[id]);
+        // The wire clock is millisecond precision. Keep the request one microsecond past that tick.
+        await pool.query(`UPDATE job_card_change_requests SET requested_at=requested_at+interval '1 microsecond'
+          WHERE job_card_id=$1`,[id]);
+      }
       if (scenario==='E1_EXPIRED'||scenario==='S1_EXPIRED') {
         const stale=command(await active.read(manager,id),'REQUEST');
         await pool.query(`UPDATE job_card_assignment_offers SET state='OPEN',closed_by=NULL,closed_at=NULL,
@@ -165,10 +172,15 @@ describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
       const v=await read();
       const action=kind==='G'?'DIRECT_REPORT':'DECLARE';
       expect(v.actions).toContain(action);
-      const at=ago(80).toISOString();
+      const lower=scenario==='E1_FLOOR'?(await pool.query('SELECT requested_at FROM job_card_change_requests WHERE job_card_id=$1',[id])).rows[0].requested_at as Date:null;
+      const at=lower?new Date(lower.getTime()+1).toISOString():ago(80).toISOString();
       const report={...command(v,action),meetingAt:at,channel:'PHONE',contact:'Customer'};
       await expect(active.execute(staff,id,{...report,clientActionId:randomUUID(),
         meetingAt:ago(kind==='E1'?10:800).toISOString()})).rejects.toMatchObject({statusCode:409});
+      if (lower) {
+        await expect(active.execute(staff,id,{...report,clientActionId:randomUUID(),
+          meetingAt:lower.toISOString()})).rejects.toMatchObject({statusCode:409});
+      }
       const receipt=await active.execute(staff,id,report);
       expect(await disabled.execute(staff,id,report)).toEqual(receipt);
       if (kind!=='G') {
@@ -188,6 +200,11 @@ describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
           expect(targets.rows).toEqual([{title:purpose,source_job_card_id:null,status:scenario==='EXISTING'?'ACCEPTED':'NEW',
             state:scenario==='EXISTING'?null:'OPEN'}]);
         }
+      }
+      if (lower) {
+        expect((await pool.query(`SELECT o.lower_at=q.requested_at AS exact FROM job_outcome_origins o
+          JOIN job_card_change_requests q ON q.job_card_id=o.job_card_id
+          WHERE o.job_card_id=$1`,[id])).rows).toEqual([{exact:true}]);
       }
       if (scenario.endsWith('EXPIRED')) {
         expect((await pool.query(`SELECT o.state,n.kind FROM job_card_assignment_offers o
@@ -245,7 +262,15 @@ describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
           AND approval_intent_id IS NOT NULL`,[id])).rows).toEqual([{state:'RELEASED',release_reason:approval.note}]);
         return;
       }
-      const approval={clientActionId:randomUUID(),expectedVersion:submitted.version};
+      let approval={clientActionId:randomUUID(),expectedVersion:submitted.version};
+      if (scenario==='HOLD') {
+        const choices=[approval,{...approval,clientActionId:randomUUID()}];
+        const outcomes=await Promise.allSettled(choices.map(v=>service.approve(manager,id,v)));
+        expect(outcomes.filter(o=>o.status==='fulfilled')).toHaveLength(1);
+        const winner=outcomes.findIndex(o=>o.status==='fulfilled');
+        expect(outcomes[1-winner]).toMatchObject({status:'rejected',reason:{statusCode:409}});
+        approval=choices[winner]!;
+      }
       expect((await service.approve(manager,id,approval)).status).toBe('COMPLETED');
       expect(await children()).toBe(1);
       await service.approve(manager,id,approval);
@@ -268,9 +293,14 @@ it.skipIf(!databaseUrl || process.env.OUTCOME_MIXED_VERSION!=='1')('d5ae4c7 web 
   const {pathToFileURL}=await import('node:url');
   const dir=await mkdtemp(join(tmpdir(),'outcome-pinned-'));
   try {
+    await mkdir(join(dir,'reports'));
+    await mkdir(join(dir,'shell'));
     await mkdir(join(dir,'jobs'));
     await mkdir(join(dir,'services'));
-    for(const file of ['jobs/jobs-api.ts','jobs/intervention-history-api.ts','services/api.ts']) {
+    for(const file of ['jobs/jobs-api.ts','jobs/intervention-history-api.ts','services/api.ts',
+      'services/calendar-api.ts','services/notifications-api.ts','services/web-push-api.ts',
+      'reports/intervention-report-api.ts','jobs/intervention-filters.ts','paths.ts',
+      'shell/context-return.ts','shell/route-identity.ts','shell/route-access.ts']) {
       const src=execFileSync('git',['show','d5ae4c7250d55da0f3b08b3af2cacc5218ce6a18:web/src/'+file]);
       await writeFile(join(dir,file),src);
     }
@@ -278,6 +308,31 @@ it.skipIf(!databaseUrl || process.env.OUTCOME_MIXED_VERSION!=='1')('d5ae4c7 web 
     const history=await import(/* @vite-ignore */ pathToFileURL(join(dir,'jobs/intervention-history-api.ts')).href);
     await withPmSchema('or_mixed',async pool=>{
       const {manager,staff,service,active,disabled,id}=await meeting(pool,'EARLY');
+      const {CalendarService}=await import('../src/modules/calendar/service.js');
+      const {PostgresCalendarRepository}=await import('../src/modules/calendar/repository.js');
+      const {NotificationService}=await import('../src/modules/notifications/service.js');
+      const {PostgresNotificationRepository}=await import('../src/modules/notifications/repository.js');
+      const {WebPushService}=await import('../src/modules/web-push/service.js');
+      const {PostgresWebPushRepository}=await import('../src/modules/web-push/repository.js');
+      const client=(file:string)=>import(/* @vite-ignore */ pathToFileURL(join(dir,file)).href);
+      const calendar=await client('services/calendar-api.ts');
+      const notifications=await client('services/notifications-api.ts');
+      const push=await client('services/web-push-api.ts');
+      const report=await client('reports/intervention-report-api.ts');
+      const viewer={organizationId:staff.organizationId,userId:staff.id,sessionId:randomUUID()};
+      // A pre-existing assignment notice must remain readable after the offer is withdrawn.
+      await pool.query(`WITH a AS (
+          INSERT INTO job_card_activity_logs(organization_id,job_card_id,actor_id,event_type)
+          VALUES ($1,$2,$3,'JOB_CREATED') RETURNING id
+        ), r AS (
+          INSERT INTO realtime_events(organization_id,source_activity_id,event_type,entity_type,entity_id,
+            actor_user_id,audience_roles,audience_user_ids,resource_keys)
+          SELECT $1,id,'job.created','job-card',$2,$3,ARRAY[]::VARCHAR(20)[],ARRAY[$4]::uuid[],ARRAY['notifications']
+          FROM a RETURNING id
+        )
+        INSERT INTO in_app_notifications(organization_id,recipient_user_id,source_realtime_event_id,kind,
+          entity_type,entity_id,created_at)
+        SELECT $1,$4,id,'job.assigned','job-card',$2,now() FROM r`,[staff.organizationId,id,manager.id,staff.id]);
       let outcomes=disabled;
       vi.stubGlobal('fetch',async (url:string,init:RequestInit)=>{
         const res=await callJobRoute(manager,{method:'GET',url},service,{pool,outcomes});
@@ -302,13 +357,26 @@ it.skipIf(!databaseUrl || process.env.OUTCOME_MIXED_VERSION!=='1')('d5ae4c7 web 
         await old.listJobCardActivity(id);
         await old.listAssignmentOffersNeedingAction();
         await history.getInterventionHistory({filter:'ALL'},null,new AbortController().signal);
+        for(const metric of [null,...report.INTERVENTION_METRICS]) {
+          await report.getInterventionReport({metric},null,new AbortController().signal);
+        }
+        // The old parsers consume the actual V6 service projections across the JSON boundary.
+        const wire=(value:unknown)=>JSON.parse(JSON.stringify(value));
+        const slots=await new CalendarService(true,new PostgresCalendarRepository(pool)).list(manager,{
+          from:ago(1440).toISOString(),to:ago(-1440).toISOString(),assignedTo:null});
+        expect(wire(slots.items).map(calendar.parseCalendarEvent)).toMatchObject([{jobCardId:id}]);
+        const page=await new NotificationService(new PostgresNotificationRepository(pool)).list(viewer,{limit:10,cursor:null});
+        expect(notifications.parseNotificationPage(wire(page)).items).toContainEqual(expect.objectContaining({kind:'job.assigned'}));
+        const status=await new WebPushService({enabled:true,vapidPublicKey:'test-key',vapidPrivateKey:null,vapidSubject:null},
+          new PostgresWebPushRepository(pool)).status(viewer);
+        expect(push.parseWebPushStatus(wire(status))).toMatchObject({enabled:true,subscription:null});
       }
     });
   } finally {
     vi.unstubAllGlobals();
     await rm(dir,{recursive:true,force:true});
   }
-});
+},30_000);
 
 describe.skipIf(!databaseUrl)('Evidence boundaries',()=>{
   it.each(['S1','E1','G'] as const)('%s supports one real linked sale and atomic paired approval',async kind=>{
