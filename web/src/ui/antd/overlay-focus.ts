@@ -3,11 +3,21 @@ import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react';
 const FOCUSABLE =
   'summary, button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+function isAvailable(element: HTMLElement): boolean {
+  if (!element.isConnected || element.matches(':disabled, input[type="hidden"]')
+    || element.closest('[hidden], [inert]')) return false;
+  if (element.checkVisibility) return element.checkVisibility({ visibilityProperty: true });
+  // Fall back to explicit hiding when layout information is unavailable.
+  for (let node: HTMLElement | null = element; node; node = node.parentElement) {
+    if (node.style.display === 'none' || node.style.visibility === 'hidden') return false;
+  }
+  return true;
+}
+
 export function focusableElements(root: HTMLElement | null): HTMLElement[] {
   return Array.from(root?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter((element) =>
     (element.getAttribute('tabindex') === null || element.tabIndex >= 0)
-    && !element.matches(':disabled, input[type="hidden"]')
-    && !element.closest('[hidden], [inert]'),
+    && isAvailable(element),
   );
 }
 
@@ -15,34 +25,22 @@ export function trapTabKey(
   event: ReactKeyboardEvent<HTMLElement> | KeyboardEvent,
   root: HTMLElement | null,
 ): void {
-  if (event.key !== 'Tab' || !root) return;
-  const focusable = focusableElements(root);
-  if (focusable.length === 0) {
-    event.preventDefault();
-    root.focus();
-    return;
-  }
-  const first = focusable[0]!;
-  const last = focusable[focusable.length - 1]!;
-  if (focusable.length === 1) {
-    event.preventDefault();
-    first.focus();
-    return;
-  }
-  if (event.shiftKey && document.activeElement === first) {
-    event.preventDefault();
-    last.focus();
-    return;
-  }
-  if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault();
-    first.focus();
-    return;
-  }
-  if (document.activeElement === root || !root.contains(document.activeElement)) {
-    event.preventDefault();
-    (event.shiftKey ? last : first).focus();
-  }
+  if (event.key !== 'Tab' || event.defaultPrevented || !root) return;
+  const active = document.activeElement;
+  const owner = active?.closest('[role="dialog"][aria-modal="true"]');
+  if (owner && owner !== root && root.contains(owner)) return;
+
+  const stops = focusableElements(root);
+  const first = stops[0];
+  const last = stops.at(-1);
+  const atBoundary = active === (event.shiftKey ? first : last);
+  if (stops.length > 1 && active !== root && root.contains(active) && !atBoundary) return;
+
+  // Only redirected Tab navigation needs a keyboard indicator. Leave the
+  // browser in charge of intermediate stops (including native date fields).
+  event.preventDefault();
+  const target = (event.shiftKey ? last : first) ?? root;
+  target.focus({ focusVisible: true });
 }
 
 export function restoreFocus(
@@ -54,12 +52,12 @@ export function restoreFocus(
     ? fallback
     : fallback?.current ?? null;
   queueMicrotask(() => {
-    if (preferred?.isConnected) {
-      preferred.focus();
-      return;
-    }
-    if (fallbackEl?.isConnected) {
-      fallbackEl.focus();
+    // A replay, quick reopen or handoff may have focused another dialog.
+    if (document.activeElement?.closest('[role="dialog"][aria-modal="true"]')) return;
+    for (const target of [preferred, fallbackEl]) {
+      if (!target || !isAvailable(target)) continue;
+      target.focus();
+      if (document.activeElement === target) return;
     }
   });
 }
@@ -85,9 +83,7 @@ export function ensureFocusInsideOverlay(
   if (
     active instanceof HTMLElement
     && dialog?.contains(active)
-    && !(active instanceof HTMLButtonElement && active.disabled)
-    && !(active instanceof HTMLTextAreaElement && active.disabled)
-    && !(active instanceof HTMLInputElement && active.disabled)
+    && isAvailable(active)
   ) {
     return;
   }

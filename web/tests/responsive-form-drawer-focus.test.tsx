@@ -27,3 +27,58 @@ describe('ResponsiveFormDrawer focus return', () => {
     });
   }
 });
+
+it('retains focus through zero → one → zero stops without changing the dismissal lock', async () => {
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  const render = (pending: boolean) => act(async () => {
+    root.render(
+      <StrictMode>
+        <ResponsiveFormDrawer open dismissDisabled title="Record" onDismiss={() => {}}>
+          <button type="button" disabled={pending}>Retry</button>
+        </ResponsiveFormDrawer>
+      </StrictMode>,
+    );
+  });
+  try {
+    await render(true);
+    const dialog = host.querySelector<HTMLElement>('[role=dialog]')!;
+    expect(document.activeElement).toBe(dialog);
+    await render(false);
+    dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect(document.activeElement?.textContent).toBe('Retry');
+    await render(true);
+    expect(document.activeElement).toBe(dialog);
+    expect(document.body.style.overflow).toBe('hidden');
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+  expect(document.body.style.overflow).toBe('');
+});
+
+it('keeps focus in the drawer when a read retry disappears, then respects the form handoff', async () => {
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  const render = (state: 'error' | 'loading' | 'ready') => act(async () => {
+    root.render(
+      <ResponsiveFormDrawer open title="Staff" onDismiss={() => {}}>
+        {state === 'error' && <button id="retry">Retry</button>}
+        {state === 'ready' && <select autoFocus aria-label="Staff" />}
+      </ResponsiveFormDrawer>,
+    );
+  });
+  try {
+    await render('error');
+    host.querySelector<HTMLButtonElement>('#retry')!.focus();
+    await render('loading');
+    expect(document.activeElement).toBe(host.querySelector('[role=dialog]'));
+    await render('ready');
+    expect(document.activeElement).toBe(host.querySelector('select'));
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});

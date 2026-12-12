@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   type ReactNode,
   type RefObject,
@@ -8,7 +9,7 @@ import {
 
 import { DrawerCloseButton } from '../DrawerCloseButton';
 import { lockBodyScroll } from '../scroll-lock';
-import { restoreFocus, trapTabKey } from './overlay-focus';
+import { ensureFocusInsideOverlay, restoreFocus, trapTabKey } from './overlay-focus';
 
 export type ResponsiveFormDrawerProps = {
   open: boolean;
@@ -84,12 +85,16 @@ export function ResponsiveFormDrawer({
     return () => panel.removeEventListener('keydown', onKey);
   }, [dismissDisabled, open, onDismiss]);
 
-  useEffect(() => {
-    if (!open || !dismissDisabled || !panelRef.current) return;
+  // Retry may disappear or become disabled while dismissDisabled stays
+  // unchanged. Check after each commit, before the next Tab reaches the page.
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!open || !panel) return;
     const active = document.activeElement;
-    if (active instanceof HTMLElement && panelRef.current.contains(active) && !active.matches(':disabled')) return;
-    panelRef.current.focus();
-  }, [dismissDisabled, open]);
+    if (active === document.body || panel.contains(active)) {
+      ensureFocusInsideOverlay(panel);
+    }
+  });
 
   if (!open) return null;
 

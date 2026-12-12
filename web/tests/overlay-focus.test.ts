@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { focusableElements, trapTabKey } from '../src/ui/antd/overlay-focus';
+import { focusableElements, restoreFocus, trapTabKey } from '../src/ui/antd/overlay-focus';
 
 describe('overlay focus ordering', () => {
   it('keeps focus on a pending dialog with no effective tab stops', () => {
@@ -39,5 +39,63 @@ describe('overlay focus ordering', () => {
     trapTabKey(event, dialog);
     expect(document.activeElement).toBe(close);
     dialog.remove();
+  });
+});
+
+describe('overlay keyboard handoff', () => {
+  it('requests a native visible indicator on the only effective stop in either direction', () => {
+    const dialog = document.createElement('div');
+    dialog.tabIndex = -1;
+    dialog.innerHTML = '<button style="display:none">Hidden</button><button>Retry</button>';
+    document.body.append(dialog);
+    const retry = dialog.lastElementChild as HTMLButtonElement;
+    const focus = vi.spyOn(retry, 'focus');
+    try {
+      expect(focusableElements(dialog)).toEqual([retry]);
+      for (const shiftKey of [true, false]) {
+        dialog.focus();
+        trapTabKey(new KeyboardEvent('keydown', { key: 'Tab', shiftKey, cancelable: true }), dialog);
+        expect(document.activeElement).toBe(retry);
+        expect(focus).toHaveBeenCalledWith({ focusVisible: true });
+      }
+    } finally {
+      dialog.remove();
+    }
+  });
+
+  it.each(['disabled', 'hidden', 'inert', 'removed', 'unfocusable'])(
+    'falls back if the opener becomes %s before restoration',
+    async (state) => {
+      const host = document.createElement('div');
+      host.innerHTML = '<button>Opener</button><h2 tabindex="-1">Receipt</h2>';
+      document.body.append(host);
+      const opener = host.querySelector('button')!;
+      const receipt = host.querySelector('h2')!;
+      const preferred = state === 'unfocusable' ? host : opener;
+      try {
+        restoreFocus({ current: preferred }, receipt);
+        if (state === 'removed') opener.remove();
+        else opener.setAttribute(state, '');
+        await Promise.resolve();
+        expect(document.activeElement).toBe(receipt);
+      } finally {
+        host.remove();
+      }
+    },
+  );
+
+  it('leaves focus in a newly opened modal during queued cleanup', async () => {
+    const host = document.createElement('div');
+    host.innerHTML = '<button>Open</button><div role="dialog" aria-modal="true"><button>Cancel</button></div>';
+    document.body.append(host);
+    try {
+      restoreFocus({ current: host.querySelector('button') });
+      const cancel = host.querySelector('div button') as HTMLButtonElement;
+      cancel.focus();
+      await Promise.resolve();
+      expect(document.activeElement).toBe(cancel);
+    } finally {
+      host.remove();
+    }
   });
 });
