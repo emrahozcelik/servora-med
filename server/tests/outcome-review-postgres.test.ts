@@ -84,7 +84,7 @@ describe.skipIf(!databaseUrl)('Outcome review / real PostgreSQL',()=>{
   });
 });
 
-async function meeting(pool:Pool,kind:'S1'|'E1'|'G'|'EARLY') {
+async function meeting(pool:Pool,kind:'S1'|'E1'|'G'|'EARLY',slotMinutes=200) {
   const org=await seedPmOrg(pool);
   const {organizationId,staff,manager,customerId}=org;
   const initial=ago(600), reset=ago(20), start=ago(200), end=ago(170);
@@ -93,7 +93,7 @@ async function meeting(pool:Pool,kind:'S1'|'E1'|'G'|'EARLY') {
     acceptedAt:kind==='G'?initial:null,revisionCreatedAt:initial});
   await pool.query('UPDATE job_cards SET created_at=$2 WHERE id=$1',[id,initial]);
   const scope=[organizationId,id,staff.id,manager.id];
-  const future=ago(-200),futureEnd=new Date(future.getTime()+3600000);
+  const future=ago(-slotMinutes),futureEnd=new Date(future.getTime()+3600000);
   if (kind==='E1') {
     const parent=await seedVisitJob(pool,{organizationId,customerId,assignedTo:staff.id,createdBy:manager.id,
       scheduledAt:ago(1000),scheduledEndsAt:ago(940),status:'ACCEPTED',acceptedAt:ago(1100)});
@@ -129,11 +129,16 @@ async function meeting(pool:Pool,kind:'S1'|'E1'|'G'|'EARLY') {
 }
 
 describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
-  it.each(['S1','E1','HOLD','REPLACE','NO_FOLLOW_UP','INDEPENDENT','EXISTING','E1_FLOOR','E1_EXPIRED','S1_EXPIRED','G','EARLY'] as const)('%s keeps the actual time, preserves prior facts and does not start a session',async scenario=>{
+  it.each(['S1','E1','HOLD','REPLACE','NO_FOLLOW_UP','INDEPENDENT','EXISTING','E1_AGED','E1_FLOOR','E1_EXPIRED','S1_EXPIRED','G','EARLY'] as const)('%s keeps the actual time, preserves prior facts and does not start a session',async scenario=>{
     const independent=scenario==='INDEPENDENT'||scenario==='EXISTING';
-    const kind=scenario==='HOLD'||scenario==='REPLACE'||scenario==='NO_FOLLOW_UP'||independent||scenario==='E1_FLOOR'||scenario==='E1_EXPIRED'?'E1':scenario==='S1_EXPIRED'?'S1':scenario;
+    const kind=scenario==='HOLD'||scenario==='REPLACE'||scenario==='NO_FOLLOW_UP'||independent||scenario==='E1_AGED'||scenario==='E1_FLOOR'||scenario==='E1_EXPIRED'?'E1':scenario==='S1_EXPIRED'?'S1':scenario;
     await withPmSchema('or_visit',async pool=>{
-      const {staff,manager,active,id,disabled,service}=await meeting(pool,kind);
+      const {staff,manager,active,id,disabled,service}=await meeting(pool,kind,scenario==='E1_AGED'?15.05:200);
+      if (scenario==='E1_AGED') {
+        await pool.query("UPDATE job_cards SET version=7 WHERE id=$1",[id]);
+        await pool.query(`INSERT INTO job_card_activity_logs(organization_id,job_card_id,actor_id,event_type,old_value,new_value)
+          VALUES($1,$2,$3,'JOB_FIELDS_UPDATED','{"priority":"NORMAL"}','{"priority":"HIGH"}')`,[staff.organizationId,id,manager.id]);
+      }
       if (scenario==='E1_FLOOR') {
         await pool.query(`UPDATE job_card_activity_logs SET new_value=new_value-'acceptedAt'-'acceptedBy'
           WHERE job_card_id=$1 AND event_type='JOB_CREATED'`,[id]);
@@ -189,7 +194,7 @@ describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
           await expect(active.execute(manager,id,confirm)).rejects.toMatchObject({statusCode:409});
           expect((await pool.query('SELECT state FROM job_card_assignment_offers WHERE job_card_id=$1',[id])).rows[0].state).toBe(scenario==='E1_EXPIRED'?'EXPIRED':'OPEN');
         }
-        await active.execute(manager,id,{...confirm,...(independent?{plan:'INDEPENDENT',purpose}:kind==='E1'?{plan:['HOLD','REPLACE','NO_FOLLOW_UP'].includes(scenario)?'FOLLOW_UP_HOLD':'RELEASE'}:{})});
+        await active.execute(manager,id,{...confirm,...(independent?{plan:'INDEPENDENT',purpose}:kind==='E1'?{plan:['HOLD','REPLACE','NO_FOLLOW_UP','E1_AGED'].includes(scenario)?'FOLLOW_UP_HOLD':'RELEASE'}:{})});
         const apply=command(await read(),'APPLY');
         const result=await active.execute(staff,id,apply);
         expect(await active.execute(staff,id,apply)).toEqual(result);
@@ -246,6 +251,28 @@ describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
       }
       const children=async()=> (await pool.query('SELECT id FROM job_cards WHERE source_job_card_id=$1',[id])).rowCount;
       expect(await children()).toBe(0);
+      if (scenario==='E1_AGED') {
+        const stale={clientActionId:randomUUID(),expectedVersion:submitted.version,releaseHeldSlot:true as const,
+          note:'Explicit later appointment',followUp:{...proposal,scheduledAt:ago(-800).toISOString()}};
+        expect((await active.read(manager,id)).actions).not.toContain('EXPIRE_HOLD');
+        await pool.query(`SELECT pg_sleep(greatest(0,extract(epoch FROM starts_at-interval '15 minutes'-clock_timestamp()))+0.01)
+          FROM job_outcome_plans WHERE job_card_id=$1`,[id]);
+        await expect(service.approve(manager,id,stale)).rejects.toMatchObject({statusCode:409});
+        const expiry=command(await active.read(manager,id),'EXPIRE_HOLD');
+        await expect(active.execute(staff,id,expiry)).rejects.toMatchObject({statusCode:409});
+        const expired=await active.execute(manager,id,expiry);
+        expect(expired.phase).toBe('EXPIRED');
+        expect(await disabled.execute(manager,id,expiry)).toEqual(expired);
+        await expect(service.approve(manager,id,{...stale,clientActionId:randomUUID()})).rejects.toMatchObject({statusCode:409});
+        expect(await children()).toBe(0);
+        const fresh={...stale,expectedVersion:expired.jobVersion,clientActionId:randomUUID()};
+        await service.approve(manager,id,fresh);
+        await service.approve(manager,id,fresh);
+        expect(await children()).toBe(1);
+        expect((await pool.query(`SELECT generation,state FROM job_outcome_plans WHERE job_card_id=$1 ORDER BY generation`,[id])).rows)
+          .toEqual([{generation:1,state:'EXPIRED'},{generation:2,state:'LINKED'}]);
+        return;
+      }
       if (scenario==='REPLACE'||scenario==='NO_FOLLOW_UP') {
         const newPlan=scenario==='REPLACE'?{followUp:{...proposal,scheduledAt:ago(-780).toISOString()}}:{};
         const approval={...newPlan,clientActionId:randomUUID(),expectedVersion:submitted.version,releaseHeldSlot:true as const,
@@ -280,7 +307,7 @@ describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
       if (kind==='E1') expect((await pool.query('SELECT resolution FROM job_card_change_requests WHERE job_card_id=$1',[id])).rows)
         .toEqual([{resolution:'PREVIOUS_MEETING_RECORDED'}]);
     });
-  });
+  },15_000);
 });
 
 // Opt-in when the pinned Git objects are available, including on a shallow CI checkout
@@ -521,6 +548,133 @@ describe.skipIf(!databaseUrl)('Evidence boundaries',()=>{
       expect((await pool.query('SELECT 1 FROM job_outcome_origins')).rowCount).toBe(0);
       expect((await pool.query('SELECT delivered_at FROM job_card_delivery_items WHERE id=$1',[item])).rows[0].delivered_at).toBeNull();
       await expect(active.execute(staff,id,apply)).rejects.toMatchObject({statusCode:409});
+    });
+  });
+});
+
+describe.skipIf(!databaseUrl)('Outcome lineage and subsequent changes',()=>{
+  it.each(['T1','G'] as const)('%s retains the original time and appends a revision correction',async kind=>{
+    await withPmSchema('or_amend',async pool=>{
+      const sample=kind==='T1'?await delivery(pool,kind):await meeting(pool,kind);
+      const {active,id,manager,staff,service}=sample;
+      const original=ago(80).toISOString(),corrected=ago(95).toISOString();
+      const version=async()=>(await active.read(staff,id)).jobVersion;
+      if ('item' in sample) {
+        await active.execute(manager,id,command(await active.read(manager,id),'REQUEST'));
+        await active.execute(staff,id,{...command(await active.read(staff,id),'APPLY'),physicalDelivery:true,
+          lines:[{id:sample.item,quantity:'1.000',deliveredAt:original}]});
+      } else {
+        await active.execute(staff,id,{...command(await active.read(staff,id),'DIRECT_REPORT'),
+          meetingAt:original,channel:'PHONE',contact:'Customer'});
+        await service.patchMeetingDetails(staff,id,{clientActionId:randomUUID(),expectedVersion:await version(),
+          outcome:'NOT_INTERESTED',meetingSummary:'Actual discussion'});
+        await service.submitForApproval(staff,id,{clientActionId:randomUUID(),expectedVersion:await version(),note:'Please check'});
+      }
+      await service.requestRevision(manager,id,{clientActionId:randomUUID(),expectedVersion:await version(),revisionReason:'Verify the recorded time'});
+      await service.resume(staff,id,{clientActionId:randomUUID(),expectedVersion:await version()});
+      const change=async(time:string)=>'item' in sample
+        ?service.patchDeliveryItem(staff,id,sample.item,{expectedVersion:await version(),deliveredAt:time})
+        :service.patchMeetingDetails(staff,id,{clientActionId:randomUUID(),expectedVersion:await version(),meetingAt:time});
+      await expect(change(ago(900).toISOString())).rejects.toMatchObject({statusCode:409});
+      await change(corrected);
+      await service.submitForApproval(staff,id,{clientActionId:randomUUID(),expectedVersion:await version(),note:'Time corrected'});
+      await service.approve(manager,id,{clientActionId:randomUUID(),expectedVersion:await version()});
+      expect((await pool.query(`SELECT c.prior_at,c.actual_at,e.actual_at AS first_at FROM job_outcome_corrections c
+        JOIN job_outcome_origins o USING(organization_id,job_card_id,review_id)
+        JOIN job_outcome_events e USING(organization_id,job_card_id,review_id,event_no) WHERE c.job_card_id=$1`,[id])).rows)
+        .toEqual([{prior_at:new Date(original),actual_at:new Date(corrected),first_at:new Date(original)}]);
+    });
+  });
+  it.each(['S1','G'] as const)('%s preserves a prior linked sale and refuses another sale',async kind=>{
+    await withPmSchema('or_existing',async pool=>{
+      const {active,id,manager,staff,service,organizationId,products,customerId,metContactId}=await meeting(pool,kind);
+      const at=ago(80).toISOString();
+      const sale=(await pool.query(`INSERT INTO job_cards(organization_id,type,status,title,customer_id,assigned_to,created_by,
+        sale_source_visit_id,accepted_at,accepted_by) VALUES($1,'SALE','ACCEPTED','Prior sale',$2,$3,$3,$4,$5,$3) RETURNING id`,
+        [organizationId,customerId,staff.id,id,ago(90)])).rows[0].id;
+      await pool.query(`INSERT INTO job_card_schedule_revisions
+        (organization_id,job_card_id,revision_no,source,scheduled_at,scheduled_ends_at,created_by,created_at,organization_timezone)
+        VALUES ($1,$2,1,'CREATE',NULL,NULL,$3,$4,'Europe/Istanbul')`,[organizationId,sale,staff.id,ago(90)]);
+      await pool.query(`INSERT INTO job_card_sale_details(organization_id,job_card_id,sold_at,sale_contact_id,
+        sale_contact_name_snapshot,source_visit_version,source_visit_title_snapshot,source_customer_name_snapshot)
+        VALUES($1,$2,$3,$4,'Buyer',1,'Visit','Customer')`,[organizationId,sale,at,metContactId]);
+      await pool.query(`INSERT INTO job_card_sale_items(organization_id,job_card_id,product_id,quantity,product_name_snapshot,sort_order)
+        VALUES($1,$2,$3,2,'Existing product',1)`,[organizationId,sale,products[0]]);
+      const snapshot=async()=>(await pool.query(`SELECT to_jsonb(s) card,to_jsonb(d) details,to_jsonb(l) line
+        FROM job_cards s JOIN job_card_sale_details d ON d.job_card_id=s.id JOIN job_card_sale_items l ON l.job_card_id=s.id
+        WHERE s.sale_source_visit_id=$1`,[id])).rows;
+      const before=await snapshot();
+      expect(before).toHaveLength(1);
+      if(kind==='S1') await active.execute(manager,id,command(await active.read(manager,id),'REQUEST'));
+      await active.execute(staff,id,{...command(await active.read(staff,id),kind==='S1'?'DECLARE':'DIRECT_REPORT'),
+        meetingAt:at,channel:'PHONE',contact:'Buyer'});
+      if(kind==='S1') {
+        await active.execute(manager,id,command(await active.read(manager,id),'CONFIRM'));
+        await active.execute(staff,id,command(await active.read(staff,id),'APPLY'));
+      }
+      const details=await service.patchMeetingDetails(staff,id,{clientActionId:randomUUID(),
+        meetingAt:at,expectedVersion:(await active.read(staff,id)).jobVersion,outcome:'NO_DECISION',meetingSummary:'Verified'});
+      expect(await snapshot()).toEqual(before);
+      const duplicate=await callJobRoute(staff,{method:'POST',url:`/api/job-cards/${id}/sales?includeSaleCapability=true`,
+        payload:{clientActionId:randomUUID(),expectedSourceVersion:details.jobCardVersion,title:'Second sale',
+          soldAt:at,saleContactId:metContactId,items:[{productId:products[0],quantity:2}]}},service);
+      expect(duplicate.statusCode,duplicate.body).toBe(409);
+      expect(await snapshot()).toEqual(before);
+      const submitted=await service.submitForApproval(staff,id,{clientActionId:randomUUID(),expectedVersion:details.jobCardVersion,
+        expectedSaleVersion:before[0].card.version,note:'Check existing sale'});
+      await service.approve(manager,id,{clientActionId:randomUUID(),expectedVersion:submitted.version,
+        expectedSaleVersion:(await snapshot())[0].card.version});
+      expect((await snapshot()).map(s=>[s.card.id,s.card.status,s.line])).toEqual([[sale,'COMPLETED',before[0].line]]);
+    });
+  });
+});
+
+
+describe.skipIf(!databaseUrl)('Outcome review lifecycle interlocks',()=>{
+  it('binds offboarding to the open review and supersedes staff authority atomically',async()=>{
+    const {PostgresStaffOffboardingService}=await import('../src/modules/people/offboarding.js');
+    await withPmSchema('or_transfer',async pool=>{
+      const {staff,otherStaff,admin,active,id}=await meeting(pool,'EARLY');
+      const times=[id,ago(-360),ago(-420)];
+      await pool.query('UPDATE job_cards SET scheduled_at=$2,scheduled_ends_at=$3 WHERE id=$1',times);
+      await pool.query('UPDATE job_card_schedule_revisions SET scheduled_at=$2,scheduled_ends_at=$3 WHERE job_card_id=$1',times);
+      const offboard=new PostgresStaffOffboardingService(pool,undefined,()=>new Date(),{enabled:true});
+      const owner={...admin,name:'Admin',email:'admin@example.invalid',isActive:true};
+      const input=async()=>{
+        const plan=await offboard.preview(owner,staff.id);
+        return {planHash:plan.planHash,clientActionId:randomUUID(),reasonCode:'ACCESS_ENDED' as const,
+          jobDecisions:plan.jobs.map(j=>({jobCardId:j.id,replacementUserId:otherStaff.id})),
+          customerDecisions:plan.customers.map(c=>({customerId:c.id,action:'UNASSIGN' as const})),
+          calendarDecisions:[],reminderDecisions:[],followUpDecisions:[]};
+      };
+      const stale=await input();
+      const report=command(await active.read(staff,id),'RESULT_REPORTED');
+      await active.execute(staff,id,report);
+      await expect(offboard.execute(owner,staff.id,stale)).rejects.toMatchObject({code:'STALE_PLAN'});
+      const confirmed=await input();
+      const result=await offboard.execute(owner,staff.id,confirmed);
+      expect(await offboard.execute(owner,staff.id,confirmed)).toEqual(result);
+      expect((await pool.query(`SELECT r.phase,j.assigned_to,u.is_active FROM job_outcome_reviews r
+        JOIN job_cards j ON j.id=r.job_card_id JOIN users u ON u.id=r.staff_id WHERE j.id=$1`,[id])).rows)
+        .toEqual([{phase:'SUPERSEDED',assigned_to:otherStaff.id,is_active:false}]);
+      await expect(active.execute(staff,id,report)).rejects.toMatchObject({statusCode:403});
+      expect((await active.read(otherStaff,id)).reviewId).toBeNull();
+    });
+  });
+  it('E1 does not reuse a decision made before effective offer expiry',async()=>{
+    await withPmSchema('or_midexpiry',async pool=>{
+      const {staff,manager,id,active}=await meeting(pool,'E1');
+      await active.execute(manager,id,command(await active.read(manager,id),'REQUEST'));
+      const stale=command(await active.read(staff,id),'DECLARE');
+      await pool.query(`UPDATE job_card_assignment_offers SET acceptance_due_at=$2 WHERE job_card_id=$1`,[id,ago(1)]);
+      await expect(active.execute(staff,id,{...stale,meetingAt:ago(80).toISOString(),channel:'PHONE',contact:'Buyer'}))
+        .rejects.toMatchObject({statusCode:409});
+      await active.execute(manager,id,command(await active.read(manager,id),'RETURN'));
+      await active.execute(manager,id,command(await active.read(manager,id),'REQUEST'));
+      expect((await active.read(staff,id)).actions).toContain('DECLARE');
+      expect((await pool.query(`SELECT state FROM job_card_assignment_offers WHERE job_card_id=$1`,[id])).rows).toEqual([{state:'EXPIRED'}]);
+      expect((await pool.query(`SELECT phase FROM job_outcome_reviews WHERE job_card_id=$1 ORDER BY opened_at`,[id])).rows)
+        .toEqual([{phase:'RETURNED'},{phase:'AWAITING_STAFF'}]);
     });
   });
 });

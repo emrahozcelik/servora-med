@@ -16,9 +16,10 @@ export type OutcomeFacts = {
   type: string; status: string; resetRisk:boolean; active: boolean; clear: boolean; revision: number;
   offer: string | null; state: string | null; expired: boolean; past: boolean;
   assignedSince: string; assignmentId: string; saleValid: boolean; items: OutcomeLine[];
+  slot?:{generation:number;state:string;version:number;elapsed:boolean};
   review: OutcomeReview | null; applied:OutcomeReview|null; window?:MeetingWindow|null;
 };
-export type OutcomeAction = 'REQUEST' | 'APPLY' | 'DIRECT_REPORT' | 'RESULT_REPORTED' | 'DECLARE' | 'CONFIRM' | 'RETURN' | 'WITHDRAW';
+export type OutcomeAction = 'EXPIRE_HOLD' | 'REQUEST' | 'APPLY' | 'DIRECT_REPORT' | 'RESULT_REPORTED' | 'DECLARE' | 'CONFIRM' | 'RETURN' | 'WITHDRAW';
 export function digest(value: unknown) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
@@ -31,8 +32,11 @@ export function outcomePolicy(f: OutcomeFacts, actor: JobCardActor, enabled: boo
   const early = review?.source==='EARLY_REPORT';
   const kind = f.type==='PRODUCT_DELIVERY' ? 'DELIVERY' : f.window?.kind;
   const proof = digest([f.id, f.version, f.staff, f.customer, f.sale, f.revision, f.assignmentId,
-    f.assignedSince, f.offer, early?'OPEN':state, f.items, f.window]);
+    f.assignedSince, f.offer, early?'OPEN':state, f.items, f.window,...(f.slot?[f.slot]:[])]);
   const actions: OutcomeAction[] = [];
+  if (enabled && manager && f.applied?.kind==='PRIOR_CYCLE' && f.slot?.state==='HELD' && f.slot.elapsed) {
+    actions.push('EXPIRE_HOLD');
+  }
   const valid = enabled && f.active && !!f.revision && !!f.assignedSince && !!f.assignmentId && !!kind
     && (kind!=='DELIVERY' || (f.clear && f.items.length>0 && !!f.sale && f.saleValid));
   const newJob = valid && f.status==='NEW' && !!f.offer;
@@ -59,6 +63,7 @@ export function outcomePolicy(f: OutcomeFacts, actor: JobCardActor, enabled: boo
     elsewhere: review?.elsewhere === true,
     purpose: review?.purpose ?? f.applied?.purpose ?? null,
     independentTitle:f.window?.target?.title ?? null,
+    slotState:f.slot?.state??null, slotGeneration:f.slot?.generation??null,
     plan:review?.plan ?? f.applied?.plan ?? null,
     evidence: review?.evidence ?? f.applied?.evidence ?? null,
     items: actions.length || review ? f.items : [],
@@ -70,7 +75,7 @@ export function parseOutcome(raw: unknown) {
   const v = raw as Record<string,unknown>;
   const action = v.action;
   const meeting = action==='DIRECT_REPORT' || action==='DECLARE';
-  if (!meeting && action!=='RESULT_REPORTED' && action!=='CONFIRM' && action !== 'REQUEST' && action !== 'APPLY' && action !== 'RETURN' && action !== 'WITHDRAW') throw validation('action');
+  if (!meeting && action!=='EXPIRE_HOLD' && action!=='RESULT_REPORTED' && action!=='CONFIRM' && action !== 'REQUEST' && action !== 'APPLY' && action !== 'RETURN' && action !== 'WITHDRAW') throw validation('action');
   const fields = ['action','clientActionId','jobVersion','reviewId','reviewVersion','proof','reason'];
   if (meeting) fields.push('meetingAt','contact','channel');
   if (action==='RESULT_REPORTED') fields.push('elsewhere');

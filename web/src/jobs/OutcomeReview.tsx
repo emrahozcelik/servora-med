@@ -5,6 +5,7 @@ import type { JobCard } from './jobs-api';
 import { localDateTimeToIso } from './scheduling';
 
 const labels = {
+  EXPIRE_HOLD: 'Süresi dolan rezervasyonu kaydet',
   REQUEST: 'Sonuç kaydını personelden iste',
   APPLY: 'Sonucu kaydet',
   DECLARE: 'Görüşmeyi yöneticiye bildir',
@@ -22,7 +23,7 @@ export function parseReview(value: unknown) {
     throw new Error('Geçersiz karar.');
   }
   return {
-    resetCheck:v.resetCheck===true, elsewhere:v.elsewhere===true,
+    slotState:nullableString(v.slotState ?? null,'slotState'), resetCheck:v.resetCheck===true, elsewhere:v.elsewhere===true,
     actions: (v.actions as Action[]).flatMap((a):Action[]=>a==='RESULT_REPORTED'?[a,'REPORT_ELSEWHERE']:[a]), jobVersion: number(v.jobVersion, 'jobVersion'),
     reviewId: nullableString(v.reviewId, 'reviewId'), reviewVersion: number(v.reviewVersion, 'reviewVersion'),
     proof: string(v.proof, 'proof'), reason: nullableString(v.reason,'reason'),
@@ -51,7 +52,7 @@ export function OutcomeReview(props: Props) {
   const [revision,reload] = useState(0);
   const path = `/api/job-cards/${job.id}/outcome-review?includeSaleCapability=true`;
   const relevant = job.outcomeReader === true && (job.type === 'PRODUCT_DELIVERY' || job.type === 'SALES_MEETING')
-    && (job.status === 'NEW' || job.status === 'ACCEPTED' || job.status === 'WAITING_APPROVAL');
+    && (job.status === 'NEW' || job.status === 'ACCEPTED' || job.status === 'IN_PROGRESS' || job.status === 'REVISION_REQUESTED' || job.status === 'WAITING_APPROVAL');
   useEffect(() => {
     if (!relevant) return;
     let current = true;
@@ -143,7 +144,9 @@ function ReviewFields({job,disabled,setBusy,onCommitted,onUnknown,path,view,refr
     <legend>Sonuçlandırma incelemesi</legend>
     {view.elsewhere && <p>Amaç başka şekilde karşılanmış olabilir. İlgili kaydı kontrol edin. Bu beyanla iş tamamlanamaz.</p>}
     {view.reason && !view.evidence?.endsWith(' · '+view.reason) && <p>{view.reason}</p>}
-    {view.plan==='FOLLOW_UP_HOLD' && <p>Gelecek saat takip için ayrıldı. Takip kartı yalnız yönetici onayıyla açılır.</p>}
+    {view.slotState==='EXPIRED' && <p>Takip süresi doldu. Onay için yeni planı seçin ve eski saati bırakma nedenini yazın.</p>}
+    {view.actions.includes('EXPIRE_HOLD') && <p>Takibe hazırlık süresi yetersiz. Önce süre dolumunu kaydedin. Randevu kararı ayrıca alınacak.</p>}
+    {view.plan==='FOLLOW_UP_HOLD' && view.slotState!=='EXPIRED' && !view.actions.includes('EXPIRE_HOLD') && <p>Gelecek saat takip için ayrıldı. Takip kartı yalnız yönetici onayıyla açılır.</p>}
     {view.plan==='INDEPENDENT' && <p>Ayrı müşteri ziyareti korunur. Ziyaretin amacı · {view.purpose}</p>}
     {view.plan==='RELEASE' && <p>Gelecek randevu gerekmiyor. Sonuç kaydıyla birlikte bu saat serbest kalır.</p>}
     {evidence && <p>{evidence}</p>}

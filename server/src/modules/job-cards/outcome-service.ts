@@ -12,7 +12,7 @@ import { digest, outcomePolicy, parseOutcome } from './outcome-policy.js';
 
 type Input = ReturnType<typeof parseOutcome>;
 type Facts = Awaited<ReturnType<typeof loadOutcomeFacts>>;
-const generation = randomUUID();
+import { outcomeWriterGeneration as generation } from './outcome-generation.js';
 
 export class OutcomeService {
   private readonly expiry: PostgresAssignmentOfferExpiryRepository;
@@ -44,14 +44,16 @@ export class OutcomeService {
     return this.transaction(false,async c=>{
       // Existing reviews and future holds must remain visible with writers disabled.
       const {rows}=await c.query(`SELECT j.id,j.title,
-        CASE WHEN p.state='HELD' THEN 'HELD' ELSE r.phase END AS phase
+        CASE WHEN p.state IN ('HELD','EXPIRED') THEN p.state ELSE r.phase END AS phase
         FROM users u JOIN job_outcome_reviews r ON r.organization_id=u.organization_id
         JOIN job_cards j ON j.organization_id=r.organization_id AND j.id=r.job_card_id
         LEFT JOIN job_outcome_plans p ON p.organization_id=r.organization_id
-          AND p.job_card_id=r.job_card_id AND p.review_id=r.review_id AND p.state='HELD'
+          AND p.job_card_id=r.job_card_id AND p.review_id=r.review_id AND p.state IN ('HELD','EXPIRED')
+            AND NOT EXISTS (SELECT FROM job_outcome_plans later WHERE later.review_id=p.review_id
+              AND later.organization_id=p.organization_id AND later.job_card_id=p.job_card_id AND later.generation>p.generation)
         WHERE u.organization_id=$1 AND u.id=$2 AND u.role=$3 AND u.is_active
           AND (u.role IN ('ADMIN','MANAGER') OR (u.role='STAFF' AND u.id=r.staff_id AND j.assigned_to=u.id))
-          AND (r.closed_at IS NULL OR p.state='HELD')
+          AND (r.closed_at IS NULL OR p.state IN ('HELD','EXPIRED'))
         ORDER BY r.opened_at,r.review_id LIMIT 6 OFFSET $4`,[actor.organizationId,actor.id,actor.role,Number(offset)]);
       return {items:rows.slice(0,5),more:rows.length>5};
     });
@@ -110,6 +112,26 @@ export class OutcomeService {
         return previous.response_body;
       }
       check(f);
+      // Independent transition. A failed approval cannot roll expiry back.
+      if (input.action==='EXPIRE_HOLD') {
+        if (!f.applied || !f.slot) conflict();
+        const result={reviewId:f.applied.id,reviewVersion:f.applied.version,phase:'EXPIRED',jobVersion:f.version+1};
+        const {rows:[saved]}=await c.query(`INSERT INTO processed_actions
+          (organization_id,user_id,client_action_id,operation_key,status,request_hash,response_body,status_code,completed_at,writer_generation_id)
+          VALUES ($1,$2,$3,$4,'completed',$5,$6,200,$7,$8) ON CONFLICT DO NOTHING RETURNING id`,
+          [...key,hash,result,f.now,generation]);
+        if (!saved) conflict();
+        const expiry=await c.query(`UPDATE job_outcome_plans SET state='EXPIRED',version=version+1,
+          expired_at=$4,expiry_receipt_id=$5,expiry_reason=$6,expired_job_version=$7
+          WHERE organization_id=$1 AND job_card_id=$2 AND review_id=$3 AND state='HELD'
+          AND starts_at<$4::timestamptz+interval '15 minutes' AND generation=$8 AND version=$9`,
+          [actor.organizationId,id,f.applied.id,f.now,saved.id,input.reason,result.jobVersion,f.slot.generation,f.slot.version]);
+        if (expiry.rowCount!==1) conflict();
+        const changed=await c.query(`UPDATE job_cards SET version=version+1,updated_at=$4
+          WHERE organization_id=$1 AND id=$2 AND version=$3`,[actor.organizationId,id,f.version,f.now]);
+        if (changed.rowCount!==1) conflict();
+        return result;
+      }
       const tx = new PostgresJobCardTransaction(c);
       if (input.action==='REQUEST' && f.state==='OPEN' && f.expired) {
         const offer = await tx.getLatestAssignmentOffer(actor.organizationId,id);

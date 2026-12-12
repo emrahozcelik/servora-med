@@ -4,15 +4,15 @@ type Connection = Pick<PoolClient, 'query'>;
 export const OUTCOME_HEAD = '083_outcome_review';
 export const outcomeTables = [
   'job_outcome_reviews', 'job_outcome_events', 'job_outcome_origins',
-  'job_outcome_delivery_lines', 'job_outcome_plans',
+  'job_outcome_delivery_lines', 'job_outcome_corrections', 'job_outcome_plans',
 ] as const;
 export const outcomeMutable = ['job_outcome_reviews', 'job_outcome_plans'] as const;
 const writeTables = ['job_cards', ...outcomeTables];
 const commitTables = [...writeTables, 'job_card_delivery_items', 'job_card_meeting_details',
   'job_card_accountability_facts', 'job_card_lifecycle_intents', 'job_card_assignment_offers', 'job_card_change_requests', 'job_card_activity_logs'];
 const routineHashes = [
-  'db1832ca70fe4b0a9564c0447cd7055edebd78961dad42979a6250fe505ff808',
-  '69713aa9f515fbf11c4aac62a4f51b7a527397c29c0b3a7fd8043cb688b106cc',
+  '3c295bd3544adc4049b2f2f5c032d8a24097b864e10b17e44636d1470521c6e9',
+  'b21babad33bca43237800fced1d18258d593423d5b0042eb2a169c7e3e4b9f39',
 ];
 
 // Trigger execution uses the registered OID. Runtime needs no schema or routine grant.
@@ -99,7 +99,9 @@ export async function resealRestoredGuards(client: Connection) {
           AND EXISTS(SELECT FROM public.job_outcome_delivery_lines d WHERE d.review_id=o.review_id AND d.job_card_id=j.id)
           AND NOT EXISTS(SELECT FROM public.job_card_delivery_items t LEFT JOIN public.job_outcome_delivery_lines d
             ON d.item_id=t.id AND d.review_id=o.review_id AND d.event_no=e.event_no WHERE t.job_card_id=j.id
-            AND (t.quantity=d.quantity AND t.product_id=d.product_id AND t.delivered_at=d.delivered_at) IS NOT TRUE)))))
+            AND (t.quantity=d.quantity AND t.product_id=d.product_id AND t.delivered_at=coalesce(
+              (SELECT c.actual_at FROM public.job_outcome_corrections c WHERE c.organization_id=t.organization_id
+                AND c.job_card_id=t.job_card_id AND c.item_id=t.id ORDER BY c.job_version DESC LIMIT 1),d.delivered_at)) IS NOT TRUE)))))
     ) IS NOT TRUE LIMIT 1
   `);
   if (invalid.rowCount !== 0) throw new Error('OUTCOME_RESTORE_INCONSISTENT');

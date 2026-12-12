@@ -702,6 +702,7 @@ export type TransitionInput = {
 };
 
 export type ActivityInput = {
+  correctedTime?: { prior: string; actual: string | null; itemId?: string };
   organizationId: string;
   jobCardId: string;
   /**
@@ -3986,15 +3987,40 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
   }
 
   async appendActivity(input: ActivityInput): Promise<AppendedActivity> {
+    const change = input.correctedTime;
+    let correction;
+    if (change && change.prior !== change.actual) {
+      const {rows:[row]} = await this.client.query(`SELECT j.version,j.outcome_origin_id AS origin,
+          j.status='IN_PROGRESS' AND j.assigned_to=$3 AND $4::timestamptz BETWEEN o.lower_at AND o.upper_at
+          AND (e.payload#>>'{window,reset}' IS NULL OR $4::timestamptz<(e.payload#>>'{window,reset}')::timestamptz) AS valid,
+          (SELECT id FROM job_card_activity_logs WHERE organization_id=$1 AND job_card_id=$2
+             AND event_type='JOB_REVISION_REQUESTED' AND created_at>=o.applied_at
+             ORDER BY created_at DESC,id DESC LIMIT 1) AS revision
+        FROM job_cards j JOIN job_outcome_origins o ON o.organization_id=$1 AND o.job_card_id=j.id
+        JOIN job_outcome_events e ON e.organization_id=$1 AND e.job_card_id=j.id
+          AND e.review_id=o.review_id AND e.event_no=o.event_no
+        WHERE j.organization_id=$1 AND j.id=$2`,[input.organizationId,input.jobCardId,input.actorId,change.actual]);
+      if (row && (!row.valid || !row.revision)) {
+        throw new AppError('VERSION_CONFLICT',409,'Gerçekleşme zamanı yalnız revizyonda ve ilk kanıt aralığı içinde düzeltilebilir.');
+      }
+      correction=row;
+    }
     const result = await this.client.query<{ id: string; created_at: Date }>(
       `INSERT INTO job_card_activity_logs
          (organization_id, job_card_id, actor_id, event_type, old_value, new_value, metadata, client_action_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING id, created_at`,
       [input.organizationId, input.jobCardId, input.actorId, input.event,
-        input.oldValue ?? null, input.newValue ?? null, input.metadata ?? null,
+        input.oldValue ?? null, input.newValue ?? null,
+        correction && change && !change.itemId ? { ...input.metadata as object, priorMeetingAt:change.prior,meetingAt:change.actual } : input.metadata ?? null,
         input.clientActionId ?? null],
     );
+    if (correction && change) {
+      await this.client.query(`INSERT INTO job_outcome_corrections
+        (organization_id,job_card_id,review_id,job_version,activity_id,revision_id,actor_id,item_id,prior_at,actual_at)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[input.organizationId,input.jobCardId,correction.origin,
+          correction.version,result.rows[0]!.id,correction.revision,input.actorId,change.itemId??null,change.prior,change.actual]);
+    }
     return { id: result.rows[0]!.id, createdAt: result.rows[0]!.created_at };
   }
 
@@ -6541,14 +6567,38 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
       // JOB-008 remains the only creator. Bind the exact approval-created child
       // to its hold under the already locked lifecycle participant set.
       if (claim.command==='APPROVE') {
-        const {rows:held}=await client.query(`SELECT p.job_card_id, p.review_id, i.id AS intent
+        const {rows:held}=await client.query(`SELECT p.job_card_id, p.review_id, i.id AS intent,p.state,
+            p.starts_at<clock_timestamp()+interval '15 minutes' AS elapsed
           FROM job_outcome_plans p JOIN job_card_lifecycle_intents i ON i.organization_id=p.organization_id
             AND i.job_card_id=p.job_card_id AND i.id=ANY($2::uuid[])
-          WHERE p.organization_id=$1 AND p.state='HELD' FOR UPDATE OF p`,[claim.organizationId,intentIds]);
+          WHERE p.organization_id=$1 AND p.state IN ('HELD','EXPIRED') FOR UPDATE OF p`,[claim.organizationId,intentIds]);
         if (claim.releaseHeldSlot && held.length!==1) {
           throw new AppError('VERSION_CONFLICT',409,'Ayrılan takip zamanı değişmiş. Kartı yenileyin.');
         }
         for (const plan of held) {
+          if (plan.state==='HELD' && plan.elapsed) {
+            throw new AppError('VERSION_CONFLICT',409,'Önce süresi dolan takip rezervasyonunu kaydedin.');
+          }
+          if (plan.state==='EXPIRED') {
+            if (!claim.releaseHeldSlot) throw new AppError('VERSION_CONFLICT',409,'Yeni randevu kararını ve gerekçeyi doğrulayın.');
+            // A replacement is the exact child already created by JOB-008 in this APPROVE.
+            // If no follow-up is required this records an explicit release instead.
+            const renewed=await client.query(`INSERT INTO job_outcome_plans
+                (organization_id,job_card_id,review_id,generation,version,staff_id,starts_at,ends_at,decision_no,
+                 kind,state,target_job_id,approval_intent_id,release_reason)
+              SELECT p.organization_id,p.job_card_id,p.review_id,p.generation+1,2,
+                coalesce(c.assigned_to,p.staff_id),coalesce(c.scheduled_at,p.starts_at),coalesce(c.scheduled_ends_at,p.ends_at),
+                p.decision_no,'FOLLOW_UP_HOLD',CASE WHEN c.id IS NULL THEN 'RELEASED' ELSE 'LINKED' END,c.id,$4,$5
+              FROM job_outcome_plans p LEFT JOIN job_cards c ON c.organization_id=$1 AND c.source_job_card_id=p.job_card_id
+                AND EXISTS(SELECT FROM job_card_activity_logs l WHERE l.organization_id=$1 AND l.job_card_id=c.id
+                  AND l.event_type='JOB_CREATED' AND l.actor_id=$6 AND l.client_action_id=$7)
+              WHERE p.organization_id=$1 AND p.job_card_id=$2 AND p.review_id=$3 AND p.state='EXPIRED'
+                AND (c.id IS NULL OR (c.type='SALES_MEETING' AND c.engagement_kind='FOLLOW_UP'
+                  AND c.scheduled_at>=clock_timestamp()+interval '15 minutes' AND c.scheduled_at<>p.starts_at))`,
+              [claim.organizationId,plan.job_card_id,plan.review_id,plan.intent,claim.releaseHeldSlot,claim.userId,claim.clientActionId]);
+            if (renewed.rowCount!==1) throw new AppError('VERSION_CONFLICT',409,'Yeni takip zamanı geçerli değil.');
+            continue;
+          }
           // Only the already validated APPROVE may release a slot. JOB-008
           // must have created any required replacement in this transaction.
           if (claim.releaseHeldSlot) {
@@ -6568,7 +6618,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
             WHERE p.organization_id=$1 AND p.job_card_id=$2 AND p.review_id=$3 AND p.state='HELD'
               AND child.organization_id=$1 AND child.source_job_card_id=$2 AND child.type='SALES_MEETING'
               AND child.assigned_to=p.staff_id AND child.scheduled_at=p.starts_at AND child.scheduled_ends_at=p.ends_at
-              AND child.engagement_kind='FOLLOW_UP' AND p.starts_at>clock_timestamp()
+              AND child.engagement_kind='FOLLOW_UP' AND p.starts_at>=clock_timestamp()+interval '15 minutes'
               AND a.event_type='JOB_CREATED' AND a.actor_id=$5 AND a.client_action_id=$6`,
             [claim.organizationId,plan.job_card_id,plan.review_id,plan.intent,claim.userId,claim.clientActionId]);
           if (linked.rowCount!==1) throw new AppError('VERSION_CONFLICT',409,

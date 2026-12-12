@@ -29,6 +29,9 @@ export async function loadOutcomeFacts(c: PoolClient, user: JobCardActor, id: st
       ORDER BY id FOR UPDATE`,scope);
     if (snapshot.delivery_source_sale_id) await c.query(
       'SELECT id FROM job_cards WHERE organization_id=$1 AND id=$2 FOR UPDATE',[user.organizationId,snapshot.delivery_source_sale_id]);
+    // Lock pair participants in canonical id order before binding a sale version.
+    await c.query(`SELECT id FROM job_cards WHERE organization_id=$1
+      AND (id=$2 OR sale_source_visit_id=$2) ORDER BY id FOR UPDATE`,scope);
     const locked=await c.query(`SELECT id FROM job_cards WHERE organization_id=$1 AND id=$2 AND assigned_to=$3
       AND version=$4 AND customer_id IS NOT DISTINCT FROM $5::uuid AND delivery_source_sale_id IS NOT DISTINCT FROM $6::uuid FOR UPDATE`,
       [...scope,snapshot.assigned_to,snapshot.version,snapshot.customer_id,snapshot.delivery_source_sale_id]);
@@ -90,6 +93,12 @@ export async function loadOutcomeFacts(c: PoolClient, user: JobCardActor, id: st
       AND event_type IN ('DELIVERY_ITEM_ADDED','DELIVERY_ITEM_UPDATED','DELIVERY_ITEM_REMOVED','JOB_SUBMITTED_FOR_APPROVAL')`,scope);
     f.clear=!await hasDeliveryMarker(c,user.organizationId,id) && deriveDeliveryEvidenceFromHistory({status:'NEW',staffCompletedAt:null,
       items:f.rawItems.map(l=>({id:l.id,deliveredAt:l.deliveredAt?new Date(l.deliveredAt):null})),activities})===null;
+  }
+  if (f.applied?.kind==='PRIOR_CYCLE') {
+    const slot=await c.query(`SELECT generation,version,state,starts_at<$4::timestamptz+interval '15 minutes' AS elapsed
+      FROM job_outcome_plans WHERE organization_id=$1 AND job_card_id=$2 AND review_id=$3 ORDER BY generation DESC LIMIT 1`
+      +(write?' FOR UPDATE':''),[...scope,f.applied.id,f.now]);
+    f.slot=slot.rows[0];
   }
   if (f.type==='SALES_MEETING' && !f.applied) f.window=await meetingWindow(c,user,f);
   return f;

@@ -7,6 +7,7 @@ import type { OutcomeFacts } from './outcome-policy.js';
 export type MeetingWindow = {
   kind:'NEVER_ACCEPTED'|'PRIOR_CYCLE'|'CURRENT_CYCLE'; lower:string; reset:string|null;
   request:string|null; activity:string|null; created:string|null; nextStart:string; nextEnd:string;
+  linkedSale?:{id:string;version:number};
   target?:{id:string;version:number;title:string}|null;
 };
 
@@ -40,14 +41,21 @@ export async function meetingWindow(c:PoolClient,user:JobCardActor,f:OutcomeFact
         SELECT q.id AS request,change.id AS activity,birth.id AS created,
           coalesce(birth.new_value->>'acceptedAt',q.requested_at::text) AS lower,r.created_at::text AS reset
         FROM q CROSS JOIN a birth CROSS JOIN a change CROSS JOIN r old
-        WHERE j.version=2 AND r.revision_no=2 AND old.revision_no=1 AND r.source='RESCHEDULE'
+        WHERE old.revision_no=r.revision_no-1 AND r.source='RESCHEDULE'
+          AND r.revision_no=(SELECT max(revision_no) FROM r)
+          AND (SELECT count(*) FROM r)=r.revision_no
+          AND NOT EXISTS (SELECT FROM r prev JOIN r following ON following.revision_no=prev.revision_no+1
+            WHERE prev.created_at>=following.created_at)
+          AND j.version>=r.revision_no
           AND q.requested_by=j.assigned_to AND q.state='OPEN' AND q.job_status_at_request='ACCEPTED'
           AND q.reason_code='CUSTOMER_POSTPONED' AND q.requested_at>=greatest(h.changed_at,old.created_at)
-          AND q.requested_at<r.created_at AND (SELECT count(*) FROM q)=1
+          AND q.requested_at<r.created_at AND NOT EXISTS (SELECT FROM q earlier WHERE earlier.id<>q.id
+            AND (earlier.state='OPEN' OR earlier.resolved_at IS NULL OR earlier.resolved_at>=q.requested_at
+              OR earlier.job_status_at_request<>'ACCEPTED'))
           AND o.opened_reason='RESCHEDULE' AND o.opened_at=r.created_at AND o.opened_by=r.created_by
           AND o.state IN ('OPEN','EXPIRED') AND (SELECT count(*) FROM o)=1
           AND birth.event_type='JOB_CREATED' AND birth.new_value->>'status'='ACCEPTED'
-          AND birth.new_value->>'version'='1' AND birth.new_value->>'assignedTo'=j.assigned_to::text
+          AND (birth.new_value->>'version')::integer BETWEEN 1 AND j.version-1 AND birth.new_value->>'assignedTo'=j.assigned_to::text
           AND birth.new_value->>'engagementKind'=j.engagement_kind
           AND birth.metadata->>'sourceJobCardId' IS NOT DISTINCT FROM j.source_job_card_id::text
           AND ((birth.new_value->>'acceptedAt' IS NULL AND birth.new_value->>'acceptedBy' IS NULL) OR
@@ -55,6 +63,7 @@ export async function meetingWindow(c:PoolClient,user:JobCardActor,f:OutcomeFact
              AND (birth.new_value->>'acceptedAt')::timestamptz BETWEEN h.changed_at AND q.requested_at))
           AND change.event_type='JOB_FIELDS_UPDATED' AND change.actor_id=r.created_by
           AND change.old_value->>'status'='ACCEPTED' AND change.new_value->>'status'='NEW'
+          AND (change.old_value-ARRAY['status','scheduledAt','scheduledEndsAt'])='{}'
           AND (change.new_value-ARRAY['status','scheduledAt','scheduledEndsAt'])='{}'
           AND (change.old_value->>'scheduledAt')::timestamptz=old.scheduled_at
           AND (change.old_value->>'scheduledEndsAt')::timestamptz=old.scheduled_ends_at
@@ -62,17 +71,33 @@ export async function meetingWindow(c:PoolClient,user:JobCardActor,f:OutcomeFact
           AND (change.new_value->>'scheduledEndsAt')::timestamptz=j.scheduled_ends_at
           AND NOT EXISTS(SELECT FROM a WHERE event_type NOT IN ('JOB_CREATED','JOB_FIELDS_UPDATED','JOB_CHANGE_REQUESTED',
             'JOB_ASSIGNMENT_OFFER_OPENED','JOB_START_REMINDER_SENT','JOB_OVERDUE_ENDED_BY_EXTENSION','JOB_ASSIGNMENT_OFFER_EXPIRED'))
-          AND (SELECT count(*) FROM a WHERE event_type IN ('JOB_CREATED','JOB_FIELDS_UPDATED'))=2
+          AND (SELECT count(*) FROM a WHERE event_type='JOB_CREATED')=1
+          AND NOT EXISTS (SELECT FROM a other WHERE other.event_type='JOB_FIELDS_UPDATED' AND other.id<>change.id
+            AND (jsonb_typeof(other.old_value)='object' AND jsonb_typeof(other.new_value)='object'
+              AND (other.old_value-ARRAY['priority','description'])='{}'
+              AND (other.new_value-ARRAY['priority','description'])='{}') IS NOT TRUE)
       ) prior ON true
     WHERE j.organization_id=$1 AND j.id=$2 AND j.started_at IS NULL AND j.retrospective_recorded_at IS NULL
       AND j.outcome_origin_id IS NULL AND j.staff_completed_at IS NULL AND m.meeting_at IS NULL AND m.outcome IS NULL
       AND (SELECT count(*) FROM h)=1 AND ($4::uuid IS NULL OR o.id IS NOT NULL)
       AND NOT EXISTS(SELECT FROM a WHERE event_type IN ('JOB_STARTED','JOB_PAST_MEETING_RECORDED','JOB_SUBMITTED_FOR_APPROVAL'))
-      AND NOT EXISTS(SELECT FROM job_cards WHERE organization_id=$1 AND sale_source_visit_id=$2)`,
+      `,
     [user.organizationId,f.id,f.revision,f.offer]);
   if (!row || !row.start || !row.finish) return null;
   const window:MeetingWindow={kind:'NEVER_ACCEPTED',lower:f.assignedSince,reset:null,request:null,activity:null,
     created:null,nextStart:row.start,nextEnd:row.finish};
+  // Never infer a sale from a note. Preserve a single compatible SALE-002 pair
+  // and bind its identity/version to every review command, including APPLY.
+  const sales=await c.query(`SELECT s.id,s.version,
+    s.type='SALE' AND s.assigned_to=$3 AND s.customer_id=$4 AND s.invalidated_at IS NULL
+      AND s.status IN ('ACCEPTED','IN_PROGRESS','WAITING_APPROVAL')
+      AND EXISTS (SELECT FROM job_card_sale_details sd WHERE sd.organization_id=$1 AND sd.job_card_id=s.id
+        AND sd.sold_at<=clock_timestamp())
+      AND EXISTS (SELECT FROM job_card_sale_items l WHERE l.organization_id=$1 AND l.job_card_id=s.id) AS valid
+    FROM job_cards s WHERE s.organization_id=$1 AND s.sale_source_visit_id=$2 ORDER BY id LIMIT 2`,
+    [user.organizationId,f.id,f.staff,f.customer]);
+  if (sales.rows.length>1 || (sales.rows.length && !sales.rows[0].valid)) return null;
+  if (sales.rows.length) window.linkedSale={id:sales.rows[0].id,version:sales.rows[0].version};
   if (f.status==='NEW' && !row.accepted) {
     if (row.never_ok && f.clear) return window;
     if (row.request) {

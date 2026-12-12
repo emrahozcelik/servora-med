@@ -6,6 +6,7 @@ import { boolean, items, object, request, string } from '../services/api';
 const phases = {
   AWAITING_MANAGER: 'Yönetici kararı bekleniyor',
   AWAITING_STAFF: 'Personelin sonuç kaydı bekleniyor',
+  EXPIRED: 'Takip için yeni plan kararı bekleniyor',
   HELD: 'Takip için randevu saati ayrıldı',
 };
 

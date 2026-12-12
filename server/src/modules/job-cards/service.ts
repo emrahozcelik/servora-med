@@ -4230,6 +4230,8 @@ export class JobCardService {
           jobCardId,
           actorId: actor.id,
           event: 'MEETING_DETAILS_UPDATED',
+          ...(current.meetingAt && current.meetingAt!==candidate.meetingAt
+            ? {correctedTime:{prior:current.meetingAt,actual:candidate.meetingAt}} : {}),
           clientActionId,
           metadata: { changedFields },
         });
@@ -5219,6 +5221,7 @@ export class JobCardService {
       if (!updated) throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
       await tx.appendActivity({ organizationId: actor.organizationId, jobCardId, actorId: actor.id,
         event: 'DELIVERY_ITEM_UPDATED',
+        ...(current.deliveredAt ? {correctedTime:{itemId,prior:current.deliveredAt.toISOString(),actual:item.deliveredAt?.toISOString()??null}} : {}),
         oldValue: {
           itemId, quantity: current.quantity, deliveryPurpose: current.deliveryPurpose,
           deliveredAt: current.deliveredAt === null ? null : current.deliveredAt.toISOString(),

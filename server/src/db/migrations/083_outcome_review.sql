@@ -171,11 +171,32 @@ CREATE TABLE job_outcome_delivery_lines (
   FOREIGN KEY(organization_id,product_id) REFERENCES products(organization_id,id),
   FOREIGN KEY(organization_id,job_card_id,review_id,event_no) REFERENCES job_outcome_events
 );
+-- Each correction is tied to the ordinary revision, activity and immutable origin.
+CREATE TABLE job_outcome_corrections (
+  organization_id uuid NOT NULL, job_card_id uuid NOT NULL, review_id uuid NOT NULL,
+  job_version integer NOT NULL CHECK(job_version>0), activity_id uuid NOT NULL UNIQUE,
+  revision_id uuid NOT NULL, actor_id uuid NOT NULL, item_id uuid,
+  prior_at timestamptz NOT NULL CHECK(isfinite(prior_at)),
+  actual_at timestamptz NOT NULL CHECK(isfinite(actual_at) AND actual_at<>prior_at),
+  recorded_at timestamptz NOT NULL DEFAULT clock_timestamp() CHECK(isfinite(recorded_at) AND recorded_at>=actual_at),
+  PRIMARY KEY(organization_id,job_card_id,job_version),
+  FOREIGN KEY(organization_id,job_card_id,review_id) REFERENCES job_outcome_origins(organization_id,job_card_id,review_id),
+  FOREIGN KEY(organization_id,job_card_id,activity_id) REFERENCES job_card_activity_logs(organization_id,job_card_id,id),
+  FOREIGN KEY(organization_id,job_card_id,revision_id) REFERENCES job_card_activity_logs(organization_id,job_card_id,id),
+  FOREIGN KEY(organization_id,actor_id) REFERENCES users(organization_id,id),
+  FOREIGN KEY(organization_id,job_card_id,item_id) REFERENCES job_card_delivery_items(organization_id,job_card_id,id)
+);
 CREATE TABLE job_outcome_plans (
   organization_id uuid NOT NULL,job_card_id uuid NOT NULL,review_id uuid NOT NULL,
   generation integer NOT NULL CHECK(generation>0),version integer NOT NULL CHECK(version>0),
   staff_id uuid NOT NULL, starts_at timestamptz NOT NULL, ends_at timestamptz NOT NULL,
   decision_no integer NOT NULL, target_job_id uuid,approval_intent_id uuid UNIQUE,
+  expired_at timestamptz, expiry_receipt_id uuid UNIQUE REFERENCES processed_actions(id),
+  expiry_reason text, expired_job_version integer,
+  CHECK ((state='EXPIRED')=(expired_at IS NOT NULL) AND (state='EXPIRED')=(expiry_receipt_id IS NOT NULL)
+    AND (state='EXPIRED')=(expiry_reason IS NOT NULL) AND (state='EXPIRED')=(expired_job_version IS NOT NULL)),
+  CHECK (expired_at IS NULL OR (isfinite(expired_at) AND expired_at>starts_at-interval '15 minutes'
+    AND length(btrim(expiry_reason)) BETWEEN 1 AND 2000 AND expired_job_version>0)),
   release_reason text CHECK(release_reason IS NULL OR length(btrim(release_reason)) BETWEEN 1 AND 2000),
   kind text NOT NULL CHECK(kind IN ('RELEASE','INDEPENDENT','FOLLOW_UP_HOLD')),
   state text NOT NULL CHECK(state IN ('HELD','RELEASED','LINKED','EXPIRED')),
@@ -188,8 +209,9 @@ CREATE TABLE job_outcome_plans (
   CHECK(isfinite(starts_at) AND isfinite(ends_at) AND ends_at>starts_at),
   CHECK((state='LINKED')=(target_job_id IS NOT NULL) AND target_job_id IS DISTINCT FROM job_card_id),
   CHECK((state IN ('LINKED','RELEASED') AND kind='FOLLOW_UP_HOLD')=(approval_intent_id IS NOT NULL)),
-  CHECK((state='RELEASED' AND kind='FOLLOW_UP_HOLD')=(release_reason IS NOT NULL)),
-  CHECK((kind='FOLLOW_UP_HOLD' AND ((state='HELD' AND version=1) OR (state IN ('LINKED','RELEASED') AND version=2))) OR (kind='RELEASE' AND state='RELEASED') OR (kind='INDEPENDENT' AND state='LINKED'))
+  CHECK(((state='RELEASED' AND kind='FOLLOW_UP_HOLD') OR generation=2)=(release_reason IS NOT NULL)),
+  CHECK (generation=1 OR (generation=2 AND kind='FOLLOW_UP_HOLD' AND state IN ('LINKED','RELEASED'))),
+  CHECK((kind='FOLLOW_UP_HOLD' AND ((state='HELD' AND version=1) OR (state IN ('LINKED','RELEASED','EXPIRED') AND version=2))) OR (kind='RELEASE' AND state='RELEASED') OR (kind='INDEPENDENT' AND state='LINKED'))
 );
 CREATE UNIQUE INDEX job_outcome_one_hold ON job_outcome_plans(organization_id,job_card_id) WHERE state='HELD';
 CREATE INDEX job_outcome_slot ON job_outcome_plans(organization_id,staff_id,starts_at,ends_at) WHERE state='HELD';
@@ -240,7 +262,7 @@ BEGIN
     THEN RAISE EXCEPTION 'OUTCOME_PHASE' USING ERRCODE='23514'; END IF;
   ELSIF TG_TABLE_NAME='job_outcome_plans' AND TG_OP='UPDATE' THEN
     IF OLD.state<>'HELD' OR NEW.state='HELD' OR NEW.version<>OLD.version+1
-      OR (to_jsonb(OLD)-ARRAY['state','version','target_job_id','approval_intent_id','release_reason'])<>(to_jsonb(NEW)-ARRAY['state','version','target_job_id','approval_intent_id','release_reason'])
+      OR (to_jsonb(OLD)-ARRAY['state','version','target_job_id','approval_intent_id','release_reason','expiry_reason','expired_at','expired_job_version','expiry_receipt_id'])<>(to_jsonb(NEW)-ARRAY['state','version','target_job_id','approval_intent_id','release_reason','expiry_reason','expired_at','expired_job_version','expiry_receipt_id'])
     THEN RAISE EXCEPTION 'OUTCOME_PLAN' USING ERRCODE='23514'; END IF;
   ELSE
     RAISE EXCEPTION 'OUTCOME_IMMUTABLE' USING ERRCODE='23514';
@@ -269,6 +291,56 @@ BEGIN
        AND q.resolution='PREVIOUS_MEETING_RECORDED' AND NOT EXISTS (SELECT FROM %2$I.job_outcome_reviews r
          WHERE r.organization_id=org AND r.job_card_id=jid AND r.request_id=q.id AND r.phase='APPLIED'))
   THEN RAISE EXCEPTION 'OUTCOME_ORPHAN' USING ERRCODE='23514'; END IF;
+  IF EXISTS (
+    SELECT FROM %2$I.job_outcome_corrections c
+    JOIN %2$I.job_cards j ON j.organization_id=org AND j.id=jid
+    JOIN %2$I.job_outcome_origins o ON o.organization_id=org AND o.job_card_id=jid
+    JOIN %2$I.job_outcome_events e ON e.organization_id=org AND e.job_card_id=jid AND e.review_id=o.review_id AND e.event_no=o.event_no
+    JOIN %2$I.job_card_activity_logs a ON a.id=c.activity_id
+    JOIN %2$I.job_card_activity_logs v ON v.id=c.revision_id
+    LEFT JOIN %2$I.job_outcome_delivery_lines d ON d.organization_id=org AND d.job_card_id=jid AND d.item_id=c.item_id AND d.event_no=e.event_no
+    WHERE c.organization_id=org AND c.job_card_id=jid AND (
+      c.actor_id=e.actor_id AND a.actor_id=c.actor_id AND c.job_version<=j.version
+      AND c.actual_at BETWEEN o.lower_at AND o.upper_at
+      AND (e.payload#>>'{window,reset}' IS NULL OR c.actual_at<(e.payload#>>'{window,reset}')::timestamptz)
+      AND v.event_type='JOB_REVISION_REQUESTED' AND v.created_at>=o.applied_at AND v.created_at<=a.created_at
+      AND a.created_at<=c.recorded_at
+      AND c.prior_at=coalesce((SELECT prev.actual_at FROM %2$I.job_outcome_corrections prev
+        WHERE prev.organization_id=org AND prev.job_card_id=jid AND prev.item_id IS NOT DISTINCT FROM c.item_id
+        AND prev.job_version<c.job_version ORDER BY prev.job_version DESC LIMIT 1),
+        CASE WHEN c.item_id IS NULL THEN e.actual_at ELSE d.delivered_at END)
+      AND ((j.type='SALES_MEETING' AND c.item_id IS NULL AND a.event_type='MEETING_DETAILS_UPDATED'
+            AND (a.metadata->>'priorMeetingAt')::timestamptz=c.prior_at AND (a.metadata->>'meetingAt')::timestamptz=c.actual_at)
+        OR (j.type='PRODUCT_DELIVERY' AND d.item_id=c.item_id AND a.event_type='DELIVERY_ITEM_UPDATED'
+            AND a.new_value->>'itemId'=c.item_id::text AND (a.old_value->>'deliveredAt')::timestamptz=c.prior_at
+            AND (a.new_value->>'deliveredAt')::timestamptz=c.actual_at))
+    ) IS NOT TRUE
+  ) THEN RAISE EXCEPTION 'OUTCOME_CORRECTION' USING ERRCODE='23514'; END IF;
+  -- Validate successor and expiry evidence on restored data as well as on live transitions.
+  IF EXISTS (
+    SELECT FROM %2$I.job_outcome_plans plan
+    JOIN %2$I.job_cards source ON source.organization_id=org AND source.id=jid
+    LEFT JOIN %2$I.processed_actions pr ON pr.id=plan.expiry_receipt_id
+    LEFT JOIN %2$I.job_card_lifecycle_intents ai ON ai.id=plan.approval_intent_id
+    WHERE plan.organization_id=org AND plan.job_card_id=jid AND (
+      plan.review_id=source.outcome_origin_id
+      AND (plan.state<>'EXPIRED' OR
+        (pr.organization_id=org AND pr.status='completed' AND pr.operation_key='JOB_OUTCOME_REVIEW'
+        AND pr.response_body->>'phase'='EXPIRED' AND pr.response_body->>'reviewId'=plan.review_id::text
+        AND (pr.response_body->>'jobVersion')::integer=plan.expired_job_version
+        AND source.version>=plan.expired_job_version AND pr.completed_at=plan.expired_at
+        AND (source.status<>'COMPLETED' OR EXISTS(SELECT FROM %2$I.job_outcome_plans next_plan
+          WHERE next_plan.organization_id=org AND next_plan.job_card_id=jid AND next_plan.review_id=plan.review_id
+          AND next_plan.generation=2))))
+      AND (plan.generation=1 OR (source.status='COMPLETED' AND ai.command='APPROVE' AND ai.state='COMPLETED'
+        AND ai.user_id=source.manager_approved_by AND EXISTS (
+          SELECT FROM %2$I.job_outcome_plans first_plan WHERE first_plan.organization_id=org AND first_plan.job_card_id=jid
+            AND first_plan.review_id=plan.review_id AND first_plan.generation=1 AND first_plan.state='EXPIRED'
+            AND first_plan.expired_job_version<=ai.expected_version AND first_plan.expired_at<=ai.reserved_at)
+        AND (plan.state='RELEASED' OR EXISTS(SELECT FROM %2$I.job_cards child
+          WHERE child.organization_id=org AND child.id=plan.target_job_id AND child.source_job_card_id=jid))))
+    ) IS NOT TRUE
+  ) THEN RAISE EXCEPTION 'OUTCOME_PLAN_GENERATION' USING ERRCODE='23514'; END IF;
   IF TG_TABLE_NAME='job_outcome_plans' THEN
     IF NOT EXISTS (
       SELECT FROM %2$I.job_outcome_reviews r
@@ -278,10 +350,14 @@ BEGIN
       JOIN %2$I.job_cards j ON (j.organization_id,j.id)=(org,jid)
       LEFT JOIN %2$I.job_cards t ON (t.organization_id,t.id)=(org,NEW.target_job_id)
       WHERE (r.organization_id,r.job_card_id,r.review_id)=(org,jid,NEW.review_id)
-        AND r.kind='PRIOR_CYCLE' AND r.phase='APPLIED' AND NEW.generation=1 AND NEW.staff_id=r.staff_id
-        AND NEW.starts_at=s.scheduled_at AND NEW.ends_at=s.scheduled_ends_at
+        AND r.kind='PRIOR_CYCLE' AND r.phase='APPLIED' AND (
+          (NEW.generation=1 AND NEW.staff_id=r.staff_id AND NEW.starts_at=s.scheduled_at AND NEW.ends_at=s.scheduled_ends_at)
+          OR (NEW.generation=2 AND NEW.kind='FOLLOW_UP_HOLD' AND j.status='COMPLETED' AND EXISTS (
+            SELECT FROM %2$I.job_outcome_plans first_plan WHERE first_plan.organization_id=org AND first_plan.job_card_id=jid
+              AND first_plan.review_id=r.review_id AND first_plan.generation=1 AND first_plan.state='EXPIRED')))
+
         AND d.event_no=r.version-1 AND d.action='CONFIRM' AND d.payload->>'plan'=NEW.kind
-        AND (NEW.state<>'LINKED' OR (t.type='SALES_MEETING' AND t.assigned_to=r.staff_id AND t.customer_id=j.customer_id
+        AND (NEW.state<>'LINKED' OR (t.type='SALES_MEETING' AND t.assigned_to=NEW.staff_id AND t.customer_id=j.customer_id
           AND t.scheduled_at=NEW.starts_at AND t.scheduled_ends_at=NEW.ends_at AND (
             (NEW.kind='INDEPENDENT' AND t.source_job_card_id IS NULL AND t.engagement_kind='CUSTOMER_VISIT'
               AND t.title=d.payload->>'purpose' AND t.status IN ('NEW','ACCEPTED'))
@@ -366,11 +442,15 @@ BEGIN
            AND NOT EXISTS (SELECT FROM %2$I.job_card_delivery_items t LEFT JOIN %2$I.job_outcome_delivery_lines d
              ON d.organization_id=t.organization_id AND d.job_card_id=t.job_card_id AND d.item_id=t.id AND d.review_id=r.review_id AND d.event_no=e.event_no
              WHERE t.organization_id=org AND t.job_card_id=jid AND
-             (t.delivery_purpose='SALE' AND t.quantity=d.quantity AND t.product_id=d.product_id AND t.delivered_at=d.delivered_at
+             (t.delivery_purpose='SALE' AND t.quantity=d.quantity AND t.product_id=d.product_id AND t.delivered_at=coalesce(
+                (SELECT c.actual_at FROM %2$I.job_outcome_corrections c WHERE c.organization_id=org AND c.job_card_id=jid
+                  AND c.item_id=t.id ORDER BY c.job_version DESC LIMIT 1),d.delivered_at)
               AND d.delivered_at BETWEEN o.lower_at AND o.upper_at) IS NOT TRUE))
          OR (r.kind<>'DELIVERY' AND j.type='SALES_MEETING' AND (r.kind='CURRENT_CYCLE')=(j.accepted_at IS NOT NULL)
            AND EXISTS (SELECT FROM %2$I.job_card_meeting_details m WHERE m.organization_id=org AND m.job_card_id=jid
-             AND m.meeting_at=e.actual_at AND m.meeting_at BETWEEN o.lower_at AND o.upper_at)))
+             AND m.meeting_at=coalesce(
+               (SELECT c.actual_at FROM %2$I.job_outcome_corrections c WHERE c.organization_id=org AND c.job_card_id=jid
+                 AND c.item_id IS NULL ORDER BY c.job_version DESC LIMIT 1),e.actual_at) AND m.meeting_at BETWEEN o.lower_at AND o.upper_at)))
        ))) IS NOT TRUE
     )
   ) THEN RAISE EXCEPTION 'OUTCOME_PROOF' USING ERRCODE='23514'; END IF;
@@ -382,10 +462,10 @@ $ddl$,guard_ns,ns);
     EXECUTE format('REVOKE ALL ON FUNCTION %I.%I() FROM PUBLIC',guard_ns,t);
   END LOOP;
   EXECUTE format('CREATE TRIGGER outcome_write BEFORE INSERT OR UPDATE ON %I.job_cards FOR EACH ROW EXECUTE FUNCTION %I.outcome_write_guard()',ns,guard_ns);
-  FOREACH t IN ARRAY ARRAY['job_outcome_reviews','job_outcome_events','job_outcome_origins','job_outcome_delivery_lines','job_outcome_plans'] LOOP
+  FOREACH t IN ARRAY ARRAY['job_outcome_reviews','job_outcome_events','job_outcome_origins','job_outcome_delivery_lines','job_outcome_corrections','job_outcome_plans'] LOOP
     EXECUTE format('CREATE TRIGGER outcome_write BEFORE UPDATE OR DELETE ON %I.%I FOR EACH ROW EXECUTE FUNCTION %I.outcome_write_guard()',ns,t,guard_ns);
   END LOOP;
-  FOREACH t IN ARRAY ARRAY['job_cards','job_outcome_reviews','job_outcome_events','job_outcome_origins','job_outcome_delivery_lines','job_outcome_plans','job_card_delivery_items','job_card_meeting_details','job_card_accountability_facts','job_card_lifecycle_intents','job_card_assignment_offers','job_card_change_requests','job_card_activity_logs'] LOOP
+  FOREACH t IN ARRAY ARRAY['job_cards','job_outcome_reviews','job_outcome_events','job_outcome_origins','job_outcome_delivery_lines','job_outcome_corrections','job_outcome_plans','job_card_delivery_items','job_card_meeting_details','job_card_accountability_facts','job_card_lifecycle_intents','job_card_assignment_offers','job_card_change_requests','job_card_activity_logs'] LOOP
     EXECUTE format('CREATE CONSTRAINT TRIGGER outcome_commit AFTER INSERT OR UPDATE%s ON %I.%I DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION %I.outcome_commit_guard()',CASE WHEN t='job_cards' THEN '' ELSE ' OR DELETE' END,ns,t,guard_ns);
   END LOOP;
 END $install$;
