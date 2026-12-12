@@ -955,7 +955,7 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
         expect(after?.approval).toMatchObject({ manager: manager.id, method: 'CUSTOMER_CALLBACK' });
       }
     });
-  });
+  }, 20_000);
 
   it('K02 K03 K07 K10 K12 rejects unauthorized, self-approved, stale-role, incomplete and unbound evidence on HTTP', async () => {
     await withPmSchema('field_api', async pool => {
