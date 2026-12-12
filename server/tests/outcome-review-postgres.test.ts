@@ -1,3 +1,6 @@
+import { PostgresOperatorRepository } from '../src/modules/operator/repository.js';
+import { legacyModuleValues, takeOverInstallationModules } from '../src/modules/installation-modules/takeover.js';
+import { readOutcomeAdmission } from '../src/modules/job-cards/outcome-admission.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import { describe, expect, it, vi } from 'vitest';
@@ -5,6 +8,7 @@ import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.j
 import { OutcomeService } from '../src/modules/job-cards/outcome-service.js';
 import { customerCallback, callJobRoute, buildPmService, databaseUrl, seedPmOrg, seedVisitJob, seedChangeRequest, withPmSchema } from './support/pm-harness.js';
 
+const fixedAdmission = (enabled: boolean) => async () => ({ enabled, version: 1 });
 const ago = (minutes: number) => new Date(Date.now()-minutes*60000);
 const command = (v: Awaited<ReturnType<OutcomeService['read']>>,action:string) => ({
   action,clientActionId:randomUUID(),jobVersion:v.jobVersion,reviewId:v.reviewId,
@@ -16,8 +20,8 @@ async function delivery(pool: Pool,scenario:'T1'|'T2'|'EXPIRED') {
   const {staff,manager,customerId,organizationId,products}=org;
   const repo=new PostgresJobCardRepository(pool);
   const {service}=buildPmService(pool,{now:new Date(Date.now()+5000)},{assignmentWindowEnabled:true});
-  const active=new OutcomeService(pool,true,repo,service);
-  const disabled=new OutcomeService(pool,false,repo,service);
+  const active=new OutcomeService(pool, fixedAdmission(true),repo,service);
+  const disabled=new OutcomeService(pool, fixedAdmission(false),repo,service);
   const sale=(await pool.query(`INSERT INTO job_cards(organization_id,type,status,title,customer_id,assigned_to,
     created_by,staff_completed_at,staff_completed_by,manager_approved_at,manager_approved_by)
     VALUES($1,'SALE','COMPLETED','Sale',$2,$3,$4,$5,$3,$5,$4) RETURNING id`,
@@ -128,7 +132,7 @@ async function meeting(pool:Pool,kind:'S1'|'E1'|'G'|'EARLY',slotMinutes=200) {
   }
   const {service}=buildPmService(pool,{now:new Date(Date.now()+5000)},{assignmentWindowEnabled:true});
   const repo=new PostgresJobCardRepository(pool);
-  return {...org,id,active:new OutcomeService(pool,true,repo,service),service,disabled:new OutcomeService(pool,false,repo,service)};
+  return {...org,id,active:new OutcomeService(pool, fixedAdmission(true),repo,service),service,disabled:new OutcomeService(pool, fixedAdmission(false),repo,service)};
 }
 
 describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
@@ -754,7 +758,7 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
       const { organizationId, customerId, staff, manager, products } = org;
       const repo = new PostgresJobCardRepository(pool);
       const { service } = buildPmService(pool, { now: new Date(Date.now() + 5000) }, { assignmentWindowEnabled: true, pastMeetingRecoveryEnabled: true });
-      const active = new OutcomeService(pool, true, repo, service);
+      const active = new OutcomeService(pool, fixedAdmission(true), repo, service);
       const version = (await pool.query('SELECT version FROM customers WHERE id=$1',[customerId])).rows[0].version;
       await pool.query('UPDATE customers SET assigned_staff_user_id=$2 WHERE id=$1',[customerId,staff.id]);
       const added = await crm.createEnrichmentContact(staff,customerId,{
@@ -1315,7 +1319,6 @@ if (databaseUrl && process.env.OUTCOME_BROWSER_DIR) it('real outcome HTTP sessio
   const {PostgresNotificationRepository}=await import('../src/modules/notifications/repository.js');
   const {PostgresCalendarRepository}=await import('../src/modules/calendar/repository.js');
   const {createSessionToken}=await import('../src/modules/auth/crypto.js');
-  const {staticModuleStateReader}=await import('../src/modules/installation-modules/state.js');
   const {spawn}=await import('node:child_process');
   const {fileURLToPath}=await import('node:url');
   const url=new URL(databaseUrl);
@@ -1334,7 +1337,16 @@ if (databaseUrl && process.env.OUTCOME_BROWSER_DIR) it('real outcome HTTP sessio
       cases.push({k,id:sample.id,staff:await issue(sample.staff.id),manager:await issue(sample.manager.id)});
     }
     const config=loadConfig({NODE_ENV:'test',DATABASE_URL:databaseUrl,LOG_LEVEL:'silent',
-      JOB_OUTCOME_REVIEW_ENABLED:'true',JOB_ASSIGNMENT_WINDOW_ENABLED:'true',CALENDAR_ENABLED:'true',PAST_MEETING_RECOVERY_ENABLED:'true'});
+      LATENESS_ALERTS_ENABLED:'true',JOB_ASSIGNMENT_WINDOW_ENABLED:'true',CALENDAR_ENABLED:'true',PAST_MEETING_RECOVERY_ENABLED:'true'});
+    await takeOverInstallationModules(pool, legacyModuleValues(config.capabilities, config.outcomeReview?.enabled));
+    const operator = new PostgresOperatorRepository(pool);
+    const now = new Date();
+    const passwordHash = 'synthetic';
+    const grant = await operator.grantOperator({ email: 'browser@example.test', name: 'Operator', passwordHash, now });
+    if (grant.kind !== 'CREATED') throw new Error('operator was not created');
+    const token = createSessionToken();
+    await operator.createLoginSession({ operatorId: grant.operatorId, expectedPasswordHash: passwordHash,
+      tokenHash: token.tokenHash, expiresAt: new Date(now.getTime() + 600000), now });
     const {PostgresReportsRepository}=await import('../src/modules/reports/repository.js');
     const {AuthCredentialAdministration,PostgresSessionRevocationPort}=await import('../src/modules/auth/admin-ports.js');
     const bus=new InMemoryRealtimeEventBus();
@@ -1345,9 +1357,17 @@ if (databaseUrl && process.env.OUTCOME_BROWSER_DIR) it('real outcome HTTP sessio
       productRepository:new PostgresProductRepository(pool),webPushRepository:new PostgresWebPushRepository(pool),
       authRepository:new PostgresAuthRepository(pool),
       jobCardRepository:new PostgresJobCardRepository(pool),notificationRepository:new PostgresNotificationRepository(pool),
-      calendarRepository:new PostgresCalendarRepository(pool),moduleStateReader:staticModuleStateReader({CALENDAR:true})});
+      calendarRepository:new PostgresCalendarRepository(pool)});
     try {
       const api=await app.listen({host:'127.0.0.1',port:0});
+      const setAdmission = async (enabled: boolean, expectedVersion: number) => {
+        const response = await app.inject({ method: 'PUT', url: '/api/operator/modules/JOB_OUTCOME_REVIEW',
+          headers: { origin: config.corsOrigin, cookie: 'servora_operator_session=' + token.rawToken },
+          payload: { enabled, expectedVersion } });
+        expect(response.statusCode).toBe(200);
+        expect(response.json().module).toMatchObject({ enabled, version: expectedVersion + 1 });
+      };
+      await setAdmission(true, 1);
       const child=spawn(process.execPath,['scripts/outcome-browser.mjs'],{
         cwd:fileURLToPath(new URL('../../web/',import.meta.url)),stdio:['pipe','inherit','inherit'],
         env:{PATH:process.env.PATH,HOME:process.env.HOME,OUTCOME_OLD_WEB:process.env.OUTCOME_OLD_WEB,
@@ -1356,6 +1376,7 @@ if (databaseUrl && process.env.OUTCOME_BROWSER_DIR) it('real outcome HTTP sessio
       const done=new Promise((resolve,reject)=>{child.once('exit',resolve);child.once('error',reject);});
       child.stdin.end(JSON.stringify({api,cases}));
       expect(await done).toBe(0);
+      await setAdmission(false, 2);
       for(const sample of cases) {
         const actual=await pool.query('SELECT status,started_at FROM job_cards WHERE id=$1',[sample.id]);
         expect(actual.rows).toEqual([{status:'COMPLETED',started_at:null}]);
@@ -1363,3 +1384,95 @@ if (databaseUrl && process.env.OUTCOME_BROWSER_DIR) it('real outcome HTTP sessio
     } finally {await app.close();}
   });
 },600_000);
+
+describe.skipIf(!databaseUrl)('MOD-005 runtime outcome admission', () => {
+  it('refuses a finalizer from an older module version even if admission is open again', async () => {
+    await withPmSchema('or_epoch', async pool => {
+      const { id, staff, service } = await meeting(pool, 'G');
+      await takeOverInstallationModules(pool, legacyModuleValues(undefined, true));
+      let writes = 0;
+      const changing = new OutcomeService(pool, async (client, write) => {
+        if (write && ++writes === 2) {
+          // Simulate a foreign state change outside the operator's pending guard.
+          await pool.query("UPDATE installation_module_state SET version=version+2 WHERE module_key='JOB_OUTCOME_REVIEW'");
+        }
+        return readOutcomeAdmission(client, write);
+      }, new PostgresJobCardRepository(pool), service);
+      const before = await changing.read(staff, id);
+      await expect(changing.execute(staff, id, { ...command(before, 'DIRECT_REPORT'),
+        meetingAt: ago(10).toISOString(), channel: 'IN_PERSON', contact: 'Test contact' }))
+        .rejects.toMatchObject({ statusCode: 409 });
+      expect(writes).toBe(2);
+      expect((await pool.query('SELECT state FROM job_card_lifecycle_intents WHERE job_card_id=$1', [id])).rows)
+        .toEqual([{ state: 'FAILED' }]);
+      expect((await pool.query('SELECT 1 FROM job_outcome_events WHERE job_card_id=$1', [id])).rowCount).toBe(0);
+    });
+  }, 30000);
+
+  it('serializes switches, rejects a pending reservation and keeps replay after shutdown', async () => {
+    await withPmSchema('or_runtime', async pool => {
+      const { id, manager, staff, service, item } = await delivery(pool, 'T1');
+      await takeOverInstallationModules(pool, legacyModuleValues(undefined));
+      const repo = new PostgresJobCardRepository(pool);
+      const live = new OutcomeService(pool, readOutcomeAdmission, repo, service);
+      const operator = new PostgresOperatorRepository(pool, true);
+      const now = new Date();
+      const passwordHash = 'synthetic';
+      const grant = await operator.grantOperator({ email: 'switch@example.test', name: 'Operator', passwordHash, now });
+      if (grant.kind !== 'CREATED') throw new Error('operator was not created');
+      const operatorId = grant.operatorId;
+      const tokenHash = 'a'.repeat(64);
+      await operator.createLoginSession({ operatorId, expectedPasswordHash: passwordHash,
+        tokenHash, expiresAt: new Date(now.getTime() + 60000), now });
+      const change = (enabled: boolean, expectedVersion: number, writer = operator) =>
+        writer.updateModuleEnabled({ operatorId, sessionTokenHash: tokenHash, key: 'JOB_OUTCOME_REVIEW',
+          enabled, expectedVersion, now: new Date() });
+
+      expect((await live.read(manager, id)).actions).toEqual([]);
+      expect(await change(true, 1, new PostgresOperatorRepository(pool, false)))
+        .toEqual({ kind: 'OUTCOME_DEPENDENCIES' });
+      const simultaneous = await Promise.all([change(true, 1), change(true, 1)]);
+      expect(simultaneous.map(r => r.kind).sort()).toEqual(['OK', 'VERSION_CONFLICT']);
+      const view = await live.read(manager, id);
+      expect(view.actions).toEqual(['REQUEST']);
+      await live.execute(manager, id, command(view, 'REQUEST'));
+      const proof = { ...command(await live.read(staff, id), 'APPLY'), physicalDelivery: true,
+        lines: [{ id: item, quantity: '1.000', deliveredAt: ago(400).toISOString() }] };
+
+      let writes = 0;
+      const between = new OutcomeService(pool, async (client, write) => {
+        if (write && ++writes === 2) {
+          expect(await change(false, 2)).toEqual({ kind: 'OUTCOME_BUSY' });
+        }
+        return readOutcomeAdmission(client, write);
+      }, repo, service);
+      const result = await between.execute(staff, id, proof);
+      expect(writes).toBe(2);
+      expect(result.phase).toBe('APPLIED');
+
+      const holder = await pool.connect();
+      try {
+        await holder.query('BEGIN');
+        expect(await readOutcomeAdmission(holder, true)).toEqual({ enabled: true, version: 2 });
+        await expect(pool.query("SELECT 1 FROM installation_module_state WHERE module_key='JOB_OUTCOME_REVIEW' FOR UPDATE NOWAIT"))
+          .rejects.toMatchObject({ code: '55P03' });
+      } finally {
+        await holder.query('ROLLBACK');
+        holder.release();
+      }
+      expect(await change(false, 2)).toMatchObject({ kind: 'OK', row: { version: 3 } });
+      await takeOverInstallationModules(pool, legacyModuleValues(undefined, true));
+      expect(await live.execute(staff, id, proof)).toEqual(result);
+      expect((await pool.query(`SELECT new_value FROM operator_audit_events
+        WHERE module_key='JOB_OUTCOME_REVIEW' AND event_type='MODULE_STATE_CHANGED'
+        ORDER BY (new_value->>'version')::int`)).rows).toEqual([
+        { new_value: { enabled: true, version: 2 } }, { new_value: { enabled: false, version: 3 } },
+      ]);
+      expect((await pool.query("SELECT enabled FROM installation_module_state WHERE module_key='JOB_OUTCOME_REVIEW'")).rows)
+        .toEqual([{ enabled: false }]);
+      await pool.query("DELETE FROM installation_module_state WHERE module_key='JOB_OUTCOME_REVIEW'");
+      await expect(live.read(staff, id)).rejects.toMatchObject({ statusCode: 503 });
+      await expect(takeOverInstallationModules(pool, legacyModuleValues(undefined, true))).rejects.toThrow(/controlled recovery/);
+    });
+  }, 30000);
+});

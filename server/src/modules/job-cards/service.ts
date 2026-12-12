@@ -1058,7 +1058,7 @@ export class JobCardService {
     private readonly pastMeetingRecovery: Readonly<{
       enabled: boolean;
     }> = { enabled: false },
-    private readonly outcomeReview = { enabled: false },
+    private readonly outcomeReviewEnabled: (tx: JobCardTransaction) => Promise<boolean> = async () => false,
   ) {
     this.notesService = new JobCardNotesService(repository);
     this.saleService = new JobCardSaleService(repository, now,
@@ -4741,7 +4741,7 @@ export class JobCardService {
         throw new AppError('JOB_NOT_EDITABLE', 409, 'JobCard bu durumda düzenlenemez.');
       }
       if (management && job.status === 'ACCEPTED' && (scheduleChanged || assigneeChanged)) {
-        if (this.outcomeReview.enabled && job.type==='SALES_MEETING') {
+        if (job.type === 'SALES_MEETING' && await this.outcomeReviewEnabled(transaction)) {
           const open=await transaction.getOpenChangeRequest(actor.organizationId,jobCardId);
           const details=await transaction.getSubmissionMeetingDetails(actor.organizationId,jobCardId);
           const past=job.scheduledAt!==null && Date.parse(job.scheduledAt)<=requestTime.getTime();

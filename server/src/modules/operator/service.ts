@@ -43,12 +43,14 @@ function validEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
-function toModuleView(row: ModuleStateRow): OperatorModuleView {
+function toModuleView(row: ModuleStateRow, outcomeReady: boolean): OperatorModuleView {
   const descriptor = findInstallationModule(row.key)!;
   return {
     key: row.key,
     label: descriptor.label,
-    description: descriptor.description,
+    description: row.key === 'JOB_OUTCOME_REVIEW' && row.enabled && !outcomeReady
+      ? 'Ayar açık ancak yeni sonuç kaydı durdu. Atama süresi, gecikme uyarıları ve geçmiş görüşme kurtarma ayarlarını kontrol edin.'
+      : descriptor.description,
     whenDisabled: [...descriptor.whenDisabled],
     preserved: [...descriptor.preserved],
     enabled: row.enabled,
@@ -130,7 +132,7 @@ export class OperatorService {
   async listModules(logger: ModuleStateLogger = console): Promise<OperatorModuleView[]> {
     const views: OperatorModuleView[] = [];
     for (const module of INSTALLATION_MODULES) {
-      views.push(toModuleView(await this.readModule(module.key, logger)));
+      views.push(toModuleView(await this.readModule(module.key, logger), this.repository.outcomeReady));
     }
     return views;
   }
@@ -150,9 +152,15 @@ export class OperatorService {
       now: this.now(),
     });
     switch (result.kind) {
-      case 'OK': return toModuleView(result.row);
+      case 'OK': return toModuleView(result.row, this.repository.outcomeReady);
       case 'UNAUTHENTICATED': throw UNAUTHENTICATED();
       case 'FORBIDDEN': throw FORBIDDEN();
+      case 'OUTCOME_DEPENDENCIES':
+        throw new AppError('OUTCOME_DEPENDENCIES', 409,
+          'Önce atama süresi, gecikme uyarıları ve geçmiş görüşme kurtarma özelliklerini etkinleştirin.');
+      case 'OUTCOME_BUSY':
+        throw new AppError('OUTCOME_BUSY', 409,
+          'Devam eden bir sonuç kaydı var. İşlem tamamlandığında tekrar deneyin.');
       case 'STATE_MISSING': throw MODULE_STATE_UNAVAILABLE();
       case 'VERSION_CONFLICT':
         throw new AppError(

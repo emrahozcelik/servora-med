@@ -7,6 +7,8 @@
  * via Playwright route interception.
  *
  * Outputs into `$FLEET_EVIDENCE_DIR` (or `.ui-evidence/operator-modules` fallback):
+ * - With OUTCOME_OPERATOR_CAPTURE=1 after a server build, include the V3 list
+ *   and both keyboard confirmations at 320, 390 and 1440 CSS pixels.
  * - operator-modules-390.png
  * - operator-modules-1440.png
  * - operator-modules-confirm-disable-390.png
@@ -479,6 +481,45 @@ try {
       captures.push(confirmPath);
     } finally {
       await context.close();
+    }
+  }
+
+  if (process.env.OUTCOME_OPERATOR_CAPTURE === '1') {
+    const { INSTALLATION_MODULES } = await import('../../server/dist/modules/installation-modules/registry.js');
+    for (const [width, height] of [[320, 720], [390, 844], [1440, 900]]) {
+      for (const enabled of [false, true]) {
+        const modules = INSTALLATION_MODULES.map((entry) => ({
+          ...entry, enabled: entry.key === 'JOB_OUTCOME_REVIEW' ? enabled : true,
+          version: 1, source: 'ENV_TAKEOVER', updatedAt: FIXED_UPDATED_AT,
+        }));
+        const review = modules.find((entry) => entry.key === 'JOB_OUTCOME_REVIEW');
+        assert.ok(review);
+        const { context, page, diagnostics } = await openMockedOperatorPage(browser, url, { width, height, modules });
+        try {
+          const label = `outcome-${width}-${enabled ? 'disable' : 'enable'}`;
+          geometryReport[label] = await assertPageHealth(page, diagnostics, modules, label);
+          if (!enabled) {
+            const list = resolve(outDir, `outcome-${width}-list.png`);
+            await page.screenshot({ path: list, fullPage: true });
+            captures.push(list);
+          }
+          const target = page.getByRole('switch', { name: review.label });
+          await target.focus();
+          await page.keyboard.press('Space');
+          geometryReport[label + '-dialog'] = await assertDialogContract(
+            page, diagnostics, review, enabled ? 'Kapanacaklar:' : 'Açılacaklar:',
+            `${review.label} modülü ${enabled ? 'kapatılsın' : 'açılsın'} mı?`, label,
+          );
+          const image = resolve(outDir, label + '.png');
+          await page.screenshot({ path: image });
+          captures.push(image);
+          await page.keyboard.press('Escape');
+          await page.locator('[role="dialog"]').waitFor({ state: 'hidden' });
+          assert.equal(await target.evaluate((el) => document.activeElement === el), true);
+        } finally {
+          await context.close();
+        }
+      }
     }
   }
 } finally {

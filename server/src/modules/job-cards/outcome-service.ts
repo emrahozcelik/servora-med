@@ -1,3 +1,4 @@
+import type { OutcomeReader } from './outcome-admission.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { RealtimeEventPublisher } from '../realtime/event-bus.js';
@@ -16,7 +17,7 @@ import { outcomeWriterGeneration as generation } from './outcome-generation.js';
 
 export class OutcomeService {
   private readonly expiry: PostgresAssignmentOfferExpiryRepository;
-  constructor(private readonly pool: Pool, private readonly enabled: boolean,
+  constructor(private readonly pool: Pool, private readonly admission: OutcomeReader,
     repository: JobCardRepository, private readonly service: JobCardService,
     private readonly publisher?: RealtimeEventPublisher, webPush = false,
     private readonly ttlMs = LIFECYCLE_INTENT_TTL_MS_DEFAULT) {
@@ -61,7 +62,11 @@ export class OutcomeService {
 
   read(actor: JobCardActor, id: string) {
     uuidString(id,'id');
-    return this.transaction(false, async c => outcomePolicy(await loadOutcomeFacts(c,actor,id,false),actor,this.enabled));
+    return this.transaction(false, async c => {
+      const facts = await loadOutcomeFacts(c, actor, id, false);
+      const state = await this.admission(c, false);
+      return outcomePolicy(facts, actor, state.enabled);
+    });
   }
 
   async execute(actor: JobCardActor, id: string, raw: unknown) {
@@ -70,10 +75,13 @@ export class OutcomeService {
     const hash = digest([id,input]);
     const key = [actor.organizationId,actor.id,input.clientActionId,'JOB_OUTCOME_REVIEW'];
     const events: RealtimeEventRecord[] = [];
-    const check = (f: Facts) => {
-      const policy = outcomePolicy(f,actor,this.enabled);
+    const check = async (c: PoolClient, f: Facts, reservedVersion?: number) => {
+      const state = await this.admission(c, true);
+      if (reservedVersion !== undefined && state.version !== reservedVersion) conflict();
+      const policy = outcomePolicy(f,actor,state.enabled);
       if (!policy.actions.includes(input.action) || policy.jobVersion !== input.jobVersion ||
         policy.reviewId !== input.reviewId || policy.reviewVersion !== input.reviewVersion || policy.proof !== input.proof) conflict();
+      return state.version;
     };
     // A successful receipt always wins, even after feature shutdown. A reservation
     // is bound to the original writer and never extends its configured 049 deadline.
@@ -88,14 +96,14 @@ export class OutcomeService {
         if (old.request_hash!==hash || old.status!=='completed') conflict();
         return {replay:old.response_body};
       }
-      check(f);
+      const moduleVersion = await check(c, f);
       const {rows:[intent]}=await c.query(`INSERT INTO job_card_lifecycle_intents
         (organization_id,user_id,client_action_id,operation_key,job_card_id,command,request_hash,expected_version,
          state,reserved_at,expires_at,writer_generation_id)
         VALUES ($1,$2,$3,$4,$5,$10,$6,$7,'PENDING',$8,$8::timestamptz+$11::bigint*interval '1 millisecond',$9)
         ON CONFLICT DO NOTHING RETURNING id`,[...key,id,hash,f.version,f.now,generation,early?'REPORT_OUTCOME':'APPLY_OUTCOME',this.ttlMs]);
       if (!intent) conflict();
-      return {id:intent.id as string,at:f.now};
+      return {id:intent.id as string,at:f.now,moduleVersion};
     }) : null;
     if (reserved && 'replay' in reserved) return reserved.replay;
     const receipt = await this.transaction(true, async c => {
@@ -111,7 +119,7 @@ export class OutcomeService {
         if (previous.request_hash !== hash || previous.status !== 'completed') conflict();
         return previous.response_body;
       }
-      check(f);
+      await check(c, f, reserved?.moduleVersion);
       // Independent transition. A failed approval cannot roll expiry back.
       if (input.action==='EXPIRE_HOLD') {
         if (!f.applied || !f.slot) conflict();

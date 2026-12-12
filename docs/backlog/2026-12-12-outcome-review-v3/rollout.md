@@ -1,5 +1,9 @@
 # Compatibility, migration and R4 transition plan
 
+> [MOD-005](runtime.md) replaces the routine switch procedure in §§4–5 on
+> release B. Keep the single-writer rollout, compatibility, restore, durable
+> data and receipt guarantees. The R4 procedure below is historical for B.
+
 [Uygulama kararı ve kanıt sınırları](implementation.md) geçerlidir. Ürün sahibi altı kararı kabul etti. İlk tasarımdaki koşullu ifadeler karar öncesine aittir. Yerel uygulama izni yayın yetkisi vermez.
 
 [Ürün](README.md) · [Kısıtlar](physical-model.md) · [Kabul](acceptance.md)

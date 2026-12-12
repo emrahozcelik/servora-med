@@ -47,6 +47,8 @@ export type UpdateModuleResult =
   | { kind: 'UNAUTHENTICATED' }
   | { kind: 'FORBIDDEN' }
   | { kind: 'STATE_MISSING' }
+  | { kind: 'OUTCOME_DEPENDENCIES' }
+  | { kind: 'OUTCOME_BUSY' }
   | { kind: 'VERSION_CONFLICT' };
 
 export type GrantOperatorResult =
@@ -149,7 +151,7 @@ async function revokeAllSessions(
 }
 
 export class PostgresOperatorRepository {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly pool: Pool, readonly outcomeReady = false) {}
 
   async findAccountByEmail(normalizedEmail: string): Promise<OperatorAccountRecord | null> {
     const result = await this.pool.query<AccountRow>(
@@ -267,8 +269,21 @@ export class PostgresOperatorRepository {
       const current = state.rows[0];
       if (!current) return { kind: 'STATE_MISSING' };
       if (current.version !== input.expectedVersion) return { kind: 'VERSION_CONFLICT' };
+      if (input.key === 'JOB_OUTCOME_REVIEW' && input.enabled && !this.outcomeReady) {
+        return { kind: 'OUTCOME_DEPENDENCIES' };
+      }
       if (current.enabled === input.enabled) {
         return { kind: 'OK', row: mapModuleStateRow(current), changed: false };
+      }
+
+      if (input.key === 'JOB_OUTCOME_REVIEW') {
+        // A reservation and its finalizer commit separately. Once the module
+        // lock is exclusive no new reservation can be admitted between them.
+        const pending = await client.query(`
+          SELECT 1 FROM job_card_lifecycle_intents
+          WHERE command IN ('APPLY_OUTCOME','REPORT_OUTCOME') AND state = 'PENDING'
+            AND expires_at > clock_timestamp() LIMIT 1`);
+        if (pending.rowCount) return { kind: 'OUTCOME_BUSY' };
       }
 
       const updated = await client.query<ModuleStateDbRow>(

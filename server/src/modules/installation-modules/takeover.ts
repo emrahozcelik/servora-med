@@ -4,17 +4,20 @@ import type { AuthenticatedCapabilities } from '../capabilities/types.js';
 import { INSTALLATION_MODULES, type InstallationModuleKey } from './registry.js';
 
 /**
- * Builds the legacy env capability map passed into `takeOverInstallationModules`
+ * Builds the legacy env map passed into `takeOverInstallationModules`
  * for every registry module that carries a `legacyEnvKey`.
  */
 export function legacyModuleValues(
   capabilities: AuthenticatedCapabilities | undefined,
+  outcomeReviewEnabled = false,
 ): Partial<Record<InstallationModuleKey, boolean>> {
   const values: Partial<Record<InstallationModuleKey, boolean>> = {};
   for (const module of INSTALLATION_MODULES) {
     const legacyEnvKey: string | null = module.legacyEnvKey;
     if (legacyEnvKey !== null) {
-      values[module.key] = capabilities?.[module.capability] ?? false;
+      values[module.key] = module.key === 'JOB_OUTCOME_REVIEW'
+        ? outcomeReviewEnabled
+        : capabilities?.[module.capability] ?? false;
     }
   }
   return values;
@@ -41,30 +44,17 @@ export async function takeOverInstallationModules(
   pool: Pool,
   legacy: Partial<Record<InstallationModuleKey, boolean>>,
   now: () => Date = () => new Date(),
-  outcomeEnabled = false,
 ): Promise<void> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
 
-    // Release A can receive an automatic rollback after B's first startup.
-    // It must never ignore a later operator decision or a missing audited row.
-    const bridge = await client.query(`
-      SELECT enabled, version, source FROM installation_module_state
-      WHERE module_key = 'JOB_OUTCOME_REVIEW'`);
-    const initial = bridge.rows[0];
-    if (initial ? initial.version !== 1 || initial.source !== 'ENV_TAKEOVER'
-          || initial.enabled !== outcomeEnabled
-        : (await client.query(`SELECT 1 FROM operator_audit_events
-            WHERE module_key = 'JOB_OUTCOME_REVIEW' LIMIT 1`)).rowCount) {
-      throw new Error('Outcome review requires the runtime release');
-    }
     const registryKeys = INSTALLATION_MODULES.map((module) => module.key);
     const unknownKeys = await client.query<{ module_key: string }>(
       `SELECT module_key FROM installation_module_state
         WHERE NOT (module_key = ANY($1::text[]))
         ORDER BY module_key`,
-      [ [...registryKeys, 'JOB_OUTCOME_REVIEW'] ],
+      [registryKeys],
     );
     if (unknownKeys.rows.length > 0) {
       const keys = unknownKeys.rows.map((row) => row.module_key).join(', ');

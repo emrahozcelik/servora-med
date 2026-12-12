@@ -90,7 +90,7 @@ export function buildPmService(
     { enabled: options.assignmentWindowEnabled ?? false },
     { enabled: options.saleDeliveryAttemptsEnabled ?? false },
     { enabled: options.pastMeetingRecoveryEnabled ?? true },
-    { enabled: options.outcomeReviewEnabled ?? false },
+    async () => options.outcomeReviewEnabled ?? false,
   ];
   const service = new (JobCardService as unknown as new (...params: unknown[]) => JobCardService)(...args);
   return { service, published };
