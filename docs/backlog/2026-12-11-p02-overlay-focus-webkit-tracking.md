@@ -1,20 +1,14 @@
 # Open Accessibility Tracking — WebKit Overlay Focus & Latent F39 Records (P-02 Follow-Up)
 
-**Date:** 2026-12-11
-**Status:** Open / tracked separately — **NOT PASS**, **NOT mixed into D3-G (#663) or F32**.
-**Authorization boundary:** Any shared `overlay-focus.ts` / focus-trap change requires separate owner acceptance under `P-02`.
+**Historical capture date** 2026-12-11
 
-### First prioritized P-02 implementation slice
+**Current status on 2026-12-12** P-02.1 closure review pending. The original six verdicts are preserved below.
 
-[Proposed P-02 delivery sequence and overlay-focus acceptance plan](2026-12-12-ui-009-p02-overlay-focus-plan.md) is submitted for owner review; this link does not authorize implementation.
+The four PM candidates passed in the measured P-02.1 scope, with the visible retry outline and original manual replay verified. The two historical F39 reverse cases remain NOT PASS on macOS. Its loading focus passed separately on the candidate. The two live F40 desktop reverse cases also remain NOT PASS, alongside the two F39 records in the [P-12 native-control follow-up](2026-12-12-p12-native-date-time-keyboard-follow-up.md). F40/F36 outline clipping stays open under P-02.2. The six [dismissal observations](2026-12-12-ui-009-p02-overlay-focus-plan.md#21-focus-return-inventory-for-p-02) stay NOT_RUN.
 
-Correct shared `overlay-focus.ts` focus indication on locked single-control drawers in the first prioritized P-02 implementation slice. The acceptance scope covers visible focus across Chromium and WebKit, forward and reverse Tab containment, focus return, pending locks and retry identity. Keep the four active PM cases and two latent F39 fixture cases independently traceable.
+See the [P-02.1 closure review](2026-12-12-ui-009-p02-overlay-focus-plan.md#6-closure-readiness-and-owner-decision) for the owner disposition, measured candidate evidence and merge gates. The sections below record the original observations used during P-01 closure.
 
-P-02 remains HOLD. On 2026-12-11 the owner accepted the four active PM cases as a limited exception for P-01 closure. All four active PM cases and both latent F39 cases remain **NOT PASS**. [P-01 closure](2026-12-08-ui-009-p01-closeout-review.md#5-open-accessibility-and-owner-decisions).
-
----
-
-## 1. Active `PM-DRAWER-RETRY` WebKit `:focus-visible` findings (4 cases)
+## 1. Historical `PM-DRAWER-RETRY` WebKit `:focus-visible` findings (4 cases)
 
 Observed during the post-#662 D3-G targeted PM delta (`docs/evidence/ui-009-s3b-audit/p01-d3-g/pm-delta/measurements.json`) on **both** `main` `2589403` (before D3-G) and aligned `655e5f4` (after D3-G):
 

@@ -1,9 +1,9 @@
 # UI-009 / P-02 — Delivery sequence and overlay-focus acceptance plan
 
 - Date: 2026-12-12 (consolidates the 2026-12-11 owner-review proposal and technical review).
-- Status: **PROPOSED FOR OWNER ACCEPTANCE — P-02 HOLD.** The delivery sequence and P-02.1 acceptance scope are technically recommended. This documentation PR does not authorize implementation, waive any acceptance criterion, or grant production permission.
+- Status **P-02.1 closure review pending.** Measured PM and shared-consumer acceptance is recorded below. The four native desktop findings require a scoped owner disposition. #669 and #670 remain on merge HOLD.
 - Original planning baseline: `9f60ef3915cb67ea7bf89d566a1b5b894424f3a9`. Documentation baseline: `d5ae4c7250d55da0f3b08b3af2cacc5218ce6a18`. The relevant `web/`, `DESIGN.md`, `PRODUCT.md` and `DECISIONS.md` trees are unchanged between these revisions. Start implementation, if separately authorized, from the then-current clean main; recheck any source drift before reusing evidence.
-- P-01 is **CLOSED — measured scope, tracked exceptions** ([#637](https://github.com/emrahozcelik/servora-med/pull/637), merge `df9d07daf25af21a23c4cc2521d8d95353e53f67`). Its four active PM visible-focus exceptions and two latent F39 failures remain **NOT PASS**.
+- P-01 is **CLOSED — measured scope, tracked exceptions** ([#637](https://github.com/emrahozcelik/servora-med/pull/637), merge `df9d07daf25af21a23c4cc2521d8d95353e53f67`). Its closeout preserved four PM visible-focus exceptions and two latent F39 failures as historical **NOT PASS** records. See §3 for current candidate dispositions.
 
 Governing contracts: [AGENTS.md](../../AGENTS.md), [PRODUCT.md](../../PRODUCT.md), [DESIGN.md P-01/P-02](../../DESIGN.md#p-02--form-anatomy-and-decision-surfaces), [DECISIONS.md UI-001/007/008/009 and ARC-001](../../DECISIONS.md), [UI-009 P-01 closeout](2026-12-08-ui-009-p01-closeout-review.md), [WebKit tracking](2026-12-11-p02-overlay-focus-webkit-tracking.md), [UI-003 evidence workflow](../ui/visual-review-workflow.md), [Connected Workflows UI/UX gate](../features/connected-workflows-ui-acceptance.md). The vendored impeccable scope is binding for later UI work; its findings do not replace accepted product contracts or measured acceptance.
 
@@ -13,16 +13,16 @@ Program context, completed packets and the remaining catalog families are summar
 
 | Order | Slice | Scope and exit gate |
 | --- | --- | --- |
-| 1 | P-02.1 — Shared overlay-focus | Reproduce and independently adjudicate the six open cases. Correct the shared focus behavior at its owning source; verify affected dialog consumers and command safety. |
+| 1 | P-02.1 — Shared overlay-focus | Review the measured acceptance and four native desktop findings. Obtain the limited owner disposition and separate merge authorization. |
 | 2 | P-02.2 — Drawer focus visibility | After P-02.1, evaluate the remaining F40/F36 outline-clipping cases, internal scrolling, safe areas and dismiss locks. A separate design/acceptance decision precedes implementation. |
 | 3 | P-02.3 — Form anatomy and validation pilot | Propose one page form and one decision drawer from the current inventory. Verify labels, hints/errors, first-invalid-field focus, form-level feedback, meaningful consequence preview where required, and the existing P-01 footer. Obtain separate owner approval for the pilot surfaces. |
 | 4 | P-02.4 — State transitions and consumer rollout | Use the pilot evidence to prioritize pending, definitive errors, conflict, unknown outcomes, confirmed receipts and their consumers. Each behavior/rollout slice has an independent acceptance gate. The UI-010 follow-up remains separate and HOLD. |
 
-Only P-02.1 is proposed for initial implementation authorization. Neither this roadmap nor its merge grants permission to start P-02.1 or any subsequent product slice.
+P-02.1 is the only implementation candidate in review. Each subsequent product slice requires separate authorization.
 
-## 2. P-02.1 — Shared ownership and cause analysis
+## 2. P-02.1 — Shared ownership and evidence requirements
 
-The current shared source is [overlay-focus.ts](../../web/src/ui/antd/overlay-focus.ts). [ResponsiveFormDrawer](../../web/src/ui/antd/ResponsiveFormDrawer.tsx) owns the form dialog, containment, scroll lock and focus return; child forms own submit/cancel and business state. PM's single effective tab stop is the first priority. The F39 reverse-traversal failure must be investigated separately: do not assume that it has the same root cause as PM. In particular, trace the existing asynchronous list-loading focus transition in [AssignmentTransferForm.tsx](../../web/src/jobs/AssignmentTransferForm.tsx).
+The current shared source is [overlay-focus.ts](../../web/src/ui/antd/overlay-focus.ts). [ResponsiveFormDrawer](../../web/src/ui/antd/ResponsiveFormDrawer.tsx) owns the form dialog, containment, scroll lock and focus return; child forms own submit/cancel and business state. The measured PM correction covers a single effective tab stop. The separate native-control reverse-traversal diagnosis is in the [P-12 follow-up](2026-12-12-p12-native-date-time-keyboard-follow-up.md). Keep it distinct from the asynchronous list-loading focus transition in [AssignmentTransferForm.tsx](../../web/src/jobs/AssignmentTransferForm.tsx).
 
 - On explicit owner implementation approval, create a separate branch from current main. Establish a clean baseline before making a product change. Replay the existing probe and then the natural keyboard path in both engines.
 - Reuse the existing helper and owning dialog components. Prefer the smallest shared, semantic correction to the source over a browser-name branch, PM-only CSS patch, new overlay framework, second focus-trap engine, artificial tabindex ordering, or hidden helper controls. Do not change dependencies or invent a parallel visual system.
@@ -46,18 +46,27 @@ The [S3-B audit](../evidence/ui-009-s3b-audit/README.md#observations-to-pass-to-
 
 For each path, record the source SHA, role, opener, keyboard dismissal and settled focus target. Verify visible focus on the live opener or a valid fallback when the opener is unavailable. Record a verdict and evidence per surface. These observations do not expand the P-02.1 browser matrix in §3 or authorize changes to individual forms.
 
-## 3. Six independently tracked cases
+## 3. Case dispositions
 
-| Existing evidence identity | Viewport and text | Current WebKit disposition | Required candidate checks |
-| --- | --- | --- | --- |
-| `PM-DRAWER-RETRY-390x844-100` | 390×844, 100% | Active STAFF PM, NOT PASS | PM contract below |
-| `PM-DRAWER-RETRY-390x540-200` | 390×540, 200% | Active STAFF PM, NOT PASS | PM contract; complete visible indicator in short viewport |
-| `PM-DRAWER-RETRY-1440x960-100` | 1440×960, 100% | Active STAFF PM, NOT PASS | PM contract |
-| `PM-DRAWER-RETRY-1440x960-200` | 1440×960, 200% | Active STAFF PM, NOT PASS | PM contract |
-| `D3-DENSE-TRANSFER-1440x960-100` | 1440×960, 100% | Latent F39 fixture, NOT PASS | F39 contract below |
-| `D3-DENSE-TRANSFER-1440x960-200` | 1440×960, 200% | Latent F39 fixture, NOT PASS | F39 contract below |
+The original six WebKit findings retain their historical NOT PASS verdicts in [overlay-focus tracking](2026-12-11-p02-overlay-focus-webkit-tracking.md). Current PM verdicts refer to the measured candidate. The native cases below refer to the macOS Playwright evidence.
 
-All six historical verdicts remain NOT PASS in their original evidence. Candidate verdicts are independent, not a retrospective rewrite of the baseline. Chromium is a matching regression control; it does not stand in for WebKit.
+| Existing evidence identity | Viewport and text | Current candidate disposition |
+| --- | --- | --- |
+| `PM-DRAWER-RETRY-390x844-100` | 390×844, 100% | PASS in measured PM scope |
+| `PM-DRAWER-RETRY-390x540-200` | 390×540, 200% | PASS in measured PM scope |
+| `PM-DRAWER-RETRY-1440x960-100` | 1440×960, 100% | PASS in measured PM scope |
+| `PM-DRAWER-RETRY-1440x960-200` | 1440×960, 200% | PASS in measured PM scope |
+| `D3-DENSE-TRANSFER-1440x960-100` | 1440×960, 100% | F39 reverse traversal NOT PASS under macOS Option+Shift+Tab |
+| `D3-DENSE-TRANSFER-1440x960-200` | 1440×960, 200% | F39 reverse traversal NOT PASS under macOS Option+Shift+Tab |
+
+The F39 retry-removal/loading handoff passed separately on the candidate. Plain Tab was blocked at the F39 opener on macOS, so reverse traversal is NOT_RUN in that profile. Chromium and Linux WebKit results remain platform-specific evidence.
+
+| Additional measured live F40 case | Main and candidate |
+| --- | --- |
+| Native reschedule field, 1440×960, 100%, macOS Option+Shift+Tab | NOT PASS |
+| Native reschedule field, 1440×960, 200%, macOS Option+Shift+Tab | NOT PASS |
+
+The [P-12 follow-up](2026-12-12-p12-native-date-time-keyboard-follow-up.md) owns the four open native reverse-traversal records and their evidence limits. F40/F36 outline clipping remains a separate P-02.2 issue. §2.1 retains each historical dismissal observation as NOT_RUN.
 
 ### 3.1 Active PM — keyboard focus, locks and ARC-001
 
@@ -120,23 +129,22 @@ Record key sequence, active target, actual focus containment, `:focus-visible` m
 - Adjudicate each of the six named cases independently, plus each shared consumer. Distinguish capture status CAPTURED/BLOCKED/NOT_RUN from PASS/FAIL and scoped N/A. A historical NOT PASS cannot be cleared just because CI is green. Any unresolved active failure blocks technical closure of its scope; an unrelated latent failure needs explicit owner disposition, not a silent waiver.
 - Present the implementation PR and evidence for independent technical review and owner merge decision. P-02.1 completion is not P-02 completion.
 
-## 6. Owner gates and protected scope
+## 6. Closure readiness and owner decision
 
-| Item | Status at documentation review |
+| Check | Verified disposition |
 | --- | --- |
-| P-01 | CLOSED — measured scope, tracked exceptions |
-| P-02 sequence and first-slice acceptance plan | Technical recommendation; owner review requested |
-| P-02.1 implementation | HOLD until separate explicit authorization |
-| P-02.2 F40/F36 clipping | HOLD; assess after first slice |
-| P-02.3 form anatomy pilot | HOLD; pilot choice requires owner decision |
-| P-02.4 state transitions and rollout | HOLD |
-| Six existing WebKit findings | NOT PASS; retain separate active PM and latent F39 identities |
-| UI-010 next slice and NAV-200 | HOLD |
-| P-14 | Protected |
-| Production and PM production activation | HOLD; no deploy permission |
+| Shared overlay and PM | Technical acceptance in the measured scope. All four active PM cases passed. The measured drawer locks, manual ARC-001 replay with the original request identity, nested picker return and common-consumer keyboard paths remain accepted. |
+| Connected Workflows acceptance | CLOSED for this candidate's measured gate. The same updated runner passed clean main and candidate `03d51ce1`, with 26 interaction records, 118 PNGs and zero reported issues for each source. [Verification delta](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p02-1-evidence-03d51ce1). |
+| [Implementation PR #670](https://github.com/emrahozcelik/servora-med/pull/670) | Draft HEAD `0fba4c663dcb49dde92b3b6aa260ecc09ae33536`, base `d5ae4c7250d55da0f3b08b3af2cacc5218ce6a18`. Its five added diagnostic files preserve the full measured `03d51ce1` web tree and recovery acceptance runner. [Exact-head CI](https://github.com/emrahozcelik/servora-med/actions/runs/48976122994) passed 9/9 executed jobs, with 4,220 web tests in 311 files. The PR release-package job was skipped. |
+| macOS native cases | Two latent F39 fixture and two live F40 reverse-traversal findings remain NOT PASS in the measured profile. Owner disposition pending for [P-12 tracking](2026-12-12-p12-native-date-time-keyboard-follow-up.md). |
+| Remaining sequence | P-02.2 F40/F36 clipping, P-02.3, P-02.4, P-03, P-12 implementation, UI-010 next slice and NAV-200 remain HOLD. P-14 is protected. Production and PM activation remain HOLD. |
 
-**Decision requested:** approve the delivery sequence and acceptance plan. If the owner also authorizes implementation, only P-02.1 may start under the above constraints. Approving/merging this documentation alone does not authorize product changes, a merge of implementation code, production activation, or deployment.
+**Proposed owner decision** — Accept P-02.1 within the measured scope and retain the two F39 and two live F40 native desktop findings as specific open exceptions for P-12 follow-up. Preserve their NOT PASS verdicts and the separate F40/F36 clipping and §2.1 records. This decision needs independent review and owner approval. Merge remains a separate authorization under the main freeze.
+
+After authorization, confirm the current heads and base, then merge #669's planning records before #670's implementation. Review the resulting base change and retain CI on the exact eligible implementation revision. Close P-02.1 only after successful exact resulting-main CI and release-package verification. P-02 stays open for the remaining slices.
 
 ## 7. Documentation verification
 
-This is a planning-only consolidation of the owner-review document and the subsequent technical review. The acceptance criteria above are future implementation gates, not test results. The source baseline and references are checked; product code, runtime/browser tests, build, Hosted CI and release creation are NOT_RUN for this documentation task. No new evidence or product fix is claimed.
+[#669](https://github.com/emrahozcelik/servora-med/pull/669) owns the roadmap, plan, WebKit tracking update and new P-12 follow-up. #670 owns the product changes and the diagnostic source, with the disposition linked from its PR description. Their tracked paths do not overlap at the recorded heads.
+
+Readback of the Mac archive verified CRC, SHA-256 and all 49 manifest entries against the released ZIP. The five diagnostic files match the checked-in bytes, and the recorded source and runner hashes match their Git revisions. The 28 diagnostic records provide separate capture and verdict fields. This is documentation and evidence verification. Browser probes were not rerun. Fresh CI for the docs-only #669 update is skipped by the existing documentation convention, while #670 retains its own successful exact-head CI.

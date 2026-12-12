@@ -2,7 +2,7 @@
 
 - Snapshot: 2026-12-12, main `d5ae4c7250d55da0f3b08b3af2cacc5218ce6a18`.
 - Workstream: UI-STANDARD-001 → UI-008 / UI-009 and the per-pattern delivery packets.
-- Status: **program navigation and review proposal; P-05 CLOSED; P-01 CLOSED — measured scope, tracked exceptions; P-02 HOLD; P-03 planned; P-14 protected.** Wave 2/3 candidates and further enforcement work require separate approval.
+- Status: **program navigation and review proposal; P-05 CLOSED; P-01 CLOSED — measured scope, tracked exceptions; P-02.1 closure review pending; later P-02 slices on HOLD; P-03 planned; P-14 protected.** Wave 2/3 candidates and further enforcement work require separate approval.
 - This is the program-level reading entry point, not a second design system, a new policy authority, a deployment plan or an authorization to implement. Accepted decisions and feature contracts govern. The [original catalog plan](2026-12-03-opnex-ui-pattern-catalog.md) retains the history of scope and sequencing; [DECISIONS.md UI-009](../../DECISIONS.md#ui-009-opnex-ui-pattern-catalog) records the binding decisions and amendments. The [OPNEX roadmap and decision log](2026-12-09-opnex-roadmap/README.md) remains the cross-workstream authority.
 
 ## 1. Why we are doing this
@@ -114,13 +114,13 @@ P-14 was codified in Wave 1. Existing JobDetail/WeeklyReportDetail and compact l
 
 ## 5. Current handoff and unresolved work
 
-The immediate priority is P-02.1 under its separate [delivery and acceptance plan](2026-12-12-ui-009-p02-overlay-focus-plan.md). The following records must not be lost as P-01 becomes historical.
+The immediate priority is the limited P-02.1 closure decision in the [delivery and acceptance plan](2026-12-12-ui-009-p02-overlay-focus-plan.md#6-closure-readiness-and-owner-decision). The disposition keeps the earlier measurements and open follow-ups traceable.
 
 | Item | Disposition / owner |
 | --- | --- |
-| Four active PM-DRAWER-RETRY WebKit cases | NOT PASS. Keyboard focus arrives and stays inside the locked drawer but the visible indicator is missing. P-01's limited owner exception closes only that packet; it does not remove the defect. P-02.1 first priority. |
-| Two latent F39 WebKit reverse-focus cases | NOT PASS. Isolated transfer fixture; F39 is not the live routed recovery owner. Diagnose independently from PM; live F40 evidence remains separate. |
-| Focus return after dismissal — F26, F27, F28, F30, F35 and F43 | OPEN for P-02 assessment. [S3-B observations](../evidence/ui-009-s3b-audit/README.md#observations-to-pass-to-s3-c-not-verdicts) recorded focus falling to `body`. Recheck each [form and dismissal path](2026-12-12-ui-009-p02-overlay-focus-plan.md#21-focus-return-inventory-for-p-02) separately from the six WebKit cases. |
+| Four active PM-DRAWER-RETRY WebKit cases | Candidate PASS within measured P-02.1 scope. The original P-01 NOT PASS records and its limited exception remain historical. |
+| Two latent F39 and two live F40 desktop native reverse-focus cases | NOT PASS in the measured macOS WebKit profile. Separate low-priority [P-12 tracking](2026-12-12-p12-native-date-time-keyboard-follow-up.md) and owner disposition. The candidate F39 retry loading handoff passed separately. |
+| Focus return after dismissal — F26, F27, F28, F30, F35 and F43 | NOT_RUN in the current assessment. [S3-B observations](../evidence/ui-009-s3b-audit/README.md#observations-to-pass-to-s3-c-not-verdicts) recorded focus falling to `body`. Recheck each [form and dismissal path](2026-12-12-ui-009-p02-overlay-focus-plan.md#21-focus-return-inventory-for-p-02) separately from the six WebKit cases. |
 | F40/F36 outline clipping | OPEN, P-02.2. Preserve previously accepted action-order verdicts. |
 | NAV-200 | OPEN, separate AppShell label/reflow follow-up. No automatic inclusion in P-02.1 or P-03. |
 | R37 reverse traversal and actual page-2 load | NOT_RUN; forward/geometry scope alone was accepted. Preserve this evidence limit; assess under the relevant later packet/feature gate. |
@@ -129,7 +129,7 @@ The immediate priority is P-02.1 under its separate [delivery and acceptance pla
 | General E0-L / G-06 / fixture and guard readiness | Separate proposed work; scoped tests and responsive smoke exist, but program-wide guard/ratchet readiness has not been accepted. |
 | Native/device/assistive-technology coverage | Engine and CSS-font simulations are not actual-device or screen-reader certification. Record missing native checks explicitly and agree an acceptance plan where relevant. |
 
-The six WebKit IDs and historic results are preserved in [overlay-focus tracking](2026-12-11-p02-overlay-focus-webkit-tracking.md). No status is cleared by this roadmap.
+The six original WebKit IDs and historical results are preserved in [overlay-focus tracking](2026-12-11-p02-overlay-focus-webkit-tracking.md). Current candidate verdicts and the limited closure proposal are recorded in the [P-02 plan](2026-12-12-ui-009-p02-overlay-focus-plan.md).
 
 ### Related work that must stay separate
 
@@ -145,7 +145,7 @@ The Wave 1 cards are accepted policy. A card's acceptance is not the same as its
 | --- | --- | --- | --- |
 | 1 | P-05 — View selection and control strips | CLOSED (Dec 6) | Shared layout and correct route/tab/filter semantics; preserve approved exceptions and scoped evidence. |
 | 1 | P-01 — Action groups and command placement | CLOSED (Dec 11, measured scope) | Predictable role-aware priority, footer/visual/DOM/keyboard order, responsive touch targets and clearance. Retain tracked exceptions. |
-| 1 | P-02 — Form anatomy and decision surfaces | HOLD; first-slice plan ready for owner review | Shared focus reliability; drawer clearance; form/validation pilot; state transitions and controlled adoption. |
+| 1 | P-02 — Form anatomy and decision surfaces | P-02.1 closure review pending; later slices HOLD | Shared focus reliability; drawer clearance; form/validation pilot; state transitions and controlled adoption. |
 | 1 | P-03 — Page header, return and context | Accepted card; planned after P-02 | Clear identity, single create ownership, safe return and canonical context, report/header composition. |
 | 1 | P-14 — Operational Workflow Stepper | PROTECTED | Keep signature behavior and domain-owned state. No new implementation packet. |
 | 2 | P-04 — Lists, rows, cards and row actions | Candidate / HOLD | Distinguish standard lists and intervention queues; consistent row/card anatomy, meaningful row actions, pagination and authorized selection/bulk operations. Reuse OperationalCard/OperationalTable/ServoraTable/ServoraPagination where appropriate. |
@@ -155,7 +155,7 @@ The Wave 1 cards are accepted policy. A card's acceptance is not the same as its
 | 3 | P-09 — Detail sections and progressive disclosure | Candidate / HOLD | Domain-specific section order, readable facts and meaningful disclosure; reuse existing detail primitives. Do not force JobCard layout onto other records. |
 | 3 | P-10 — Dashboard and metrics | Candidate / HOLD | Operations/decision center, truthful metric context, drill-in and connected navigation; use existing MetricStatistic and canonical counts. No decorative analytics or invented zero values. |
 | 3 | P-11 — Status, priority and badges | Candidate / HOLD | Codify already-owned StatusChip/PriorityChip and Two-Channel Rule; keep risk, priority, lifecycle and attention distinct. |
-| 3 | P-12 — Inputs beyond text | Candidate / HOLD | Preserve WheelDateTimeField, ServoraSelect, PhoneInput, slot/scheduling controls and validation; review alongside P-02 learnings, without assuming a shared input rewrite or moving the family into Wave 1. |
+| 3 | P-12 — Inputs beyond text | Candidate / HOLD | [Native date/time keyboard follow-up](2026-12-12-p12-native-date-time-keyboard-follow-up.md) starts with installed Safari and a physical keyboard. Preserve the existing WheelDateTimeField, ServoraSelect, PhoneInput and scheduling contracts. |
 | 3 | P-13 — Rhythm | Candidate / HOLD | Consistent spacing, density, typography/icon use and meaningful reduced-motion behavior; work within tokens and No-Container-Stack Rule, not a visual redesign. |
 
 No fixed order within Wave 2 or Wave 3 has been authorized here. The table is a work inventory and proposed dependency-aware direction. After Wave 1, review the evidence, remaining friction and component readiness; obtain explicit owner approval for next-wave cards and packet order. Existing accepted rules and owned components remain valid even while their broader family is a candidate.
@@ -168,7 +168,7 @@ The detailed [P-02 plan](2026-12-12-ui-009-p02-overlay-focus-plan.md) is the fir
 
 | Step | Deliverable and gate |
 | --- | --- |
-| P-02.1 — shared overlay-focus | On separate implementation GO, reproduce all six cases on clean current main, diagnose PM and F39 separately; shared focus correction at the owner, valid visible focus/containment/return, pending locks, exact manual replay. Chromium + WebKit × six cases = 12 records per revision, plus independent direct-consumer regressions and applicable feature gate. Review source/evidence and get owner merge decision. |
+| P-02.1 — shared overlay-focus | Review measured shared-consumer and PM acceptance, including canonical manual replay. Decide the four native exceptions and give separate merge authorization before exact resulting-main verification. |
 | P-02.2 — drawer focus visibility | Assess remaining F40/F36 clipping with inner scroll, safe areas, enlarged text and locked footer. Propose a shared correction only if ownership and evidence justify it; retain P-01 order and P-02.1 focus gains. Separate authorization. |
 | P-02.3 — form anatomy and validation pilot | Re-inventory actual forms after PM/F32 and concurrent changes. Propose one page form and one decision drawer. Compare labels, help/errors, required semantics, domain field order, first-invalid focus, conditional inputs, meaningful preview, one owned footer and settled feedback. Include F17/F18/auth surfaces where applicable to inventory; do not change auth or form owner by default. Select pilots with the owner. |
 | P-02.4 — state transitions and controlled rollout | Evaluate pending, definitive errors, conflict, unknown outcome, confirmed receipt, stale read and access loss. Apply proven patterns in small consumer slices; retain domain-specific handling and the separate UI-010 follow-up HOLD. |
@@ -228,15 +228,15 @@ Recommended progress measures for future review (no numeric target or current re
 | Decision | Status |
 | --- | --- |
 | P-05 and P-01 | Closed under their accepted measured dispositions |
-| P-02 sequence and P-02.1 plan | Technical recommendation, owner review requested in #669 |
-| P-02.1 implementation | HOLD until explicit owner GO |
+| P-02 sequence and P-02.1 disposition | Docs and owner review in #669, with implementation and evidence in draft #670 |
+| P-02.1 limited closure | Pending independent review, owner disposition of the four native cases, separate merge authorization and post-merge verification |
 | P-02.2–P-02.4, P-03 and general guard work | HOLD / planned; separate gates |
 | Wave 2/3 cards, order and implementation | Candidate / HOLD |
 | P-14 | Protected |
 | UI-010 follow-up, NAV-200 | Separate HOLD |
 | Production / PM activation | This document grants no authorization; existing release/activation decisions and gates remain in force |
 
-Immediate requested decision: accept the P-02 plan and this program navigation record. A separate explicit instruction may authorize only P-02.1. No merge or implementation authorization is inferred for a subsequent packet.
+Review the measured P-02.1 disposition and the four native cases. Main merge remains frozen. P-02.2 design and acceptance come after P-02.1 closure, subject to separate approval. The rest of the sequence remains planned.
 
 ## 12. Source and verification record
 
