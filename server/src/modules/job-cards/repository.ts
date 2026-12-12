@@ -3991,7 +3991,8 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
     let correction;
     if (change && change.prior !== change.actual) {
       const {rows:[row]} = await this.client.query(`SELECT j.version,j.outcome_origin_id AS origin,
-          j.status='IN_PROGRESS' AND j.assigned_to=$3 AND $4::timestamptz BETWEEN o.lower_at AND o.upper_at
+          j.status IN ('REVISION_REQUESTED','IN_PROGRESS') AND j.assigned_to=$3
+          AND $4::timestamptz BETWEEN o.lower_at AND o.upper_at
           AND (e.payload#>>'{window,reset}' IS NULL OR $4::timestamptz<(e.payload#>>'{window,reset}')::timestamptz) AS valid,
           (SELECT id FROM job_card_activity_logs WHERE organization_id=$1 AND job_card_id=$2
              AND event_type='JOB_REVISION_REQUESTED' AND created_at>=o.applied_at
@@ -4001,7 +4002,7 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
           AND e.review_id=o.review_id AND e.event_no=o.event_no
         WHERE j.organization_id=$1 AND j.id=$2`,[input.organizationId,input.jobCardId,input.actorId,change.actual]);
       if (row && (!row.valid || !row.revision)) {
-        throw new AppError('VERSION_CONFLICT',409,'Gerçekleşme zamanı yalnız revizyonda ve ilk kanıt aralığı içinde düzeltilebilir.');
+        throw new AppError('VERSION_CONFLICT',409,'Gerçekleşme zamanını yalnız beyan sahibi, revizyonda ve ilk kanıt aralığında düzeltebilir.');
       }
       correction=row;
     }

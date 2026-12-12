@@ -572,18 +572,55 @@ describe.skipIf(!databaseUrl)('Outcome lineage and subsequent changes',()=>{
         await service.submitForApproval(staff,id,{clientActionId:randomUUID(),expectedVersion:await version(),note:'Please check'});
       }
       await service.requestRevision(manager,id,{clientActionId:randomUUID(),expectedVersion:await version(),revisionReason:'Verify the recorded time'});
+      const change=async(time:string,actor:typeof staff|typeof manager=staff,expected?:number)=>'item' in sample
+        ?service.patchDeliveryItem(actor,id,sample.item,{expectedVersion:expected??await version(),deliveredAt:time})
+        :service.patchMeetingDetails(actor,id,{clientActionId:randomUUID(),expectedVersion:expected??await version(),meetingAt:time});
+      const during=ago(90).toISOString();
+      const before=await version();
+      await expect(change(ago(900).toISOString())).rejects.toMatchObject({statusCode:409});
+      await expect(change(during,manager)).rejects.toMatchObject({statusCode:409});
+      expect(await version()).toBe(before);
+      await change(during);
+      await expect(change(corrected,staff,before)).rejects.toMatchObject({statusCode:409});
       await service.resume(staff,id,{clientActionId:randomUUID(),expectedVersion:await version()});
-      const change=async(time:string)=>'item' in sample
-        ?service.patchDeliveryItem(staff,id,sample.item,{expectedVersion:await version(),deliveredAt:time})
-        :service.patchMeetingDetails(staff,id,{clientActionId:randomUUID(),expectedVersion:await version(),meetingAt:time});
       await expect(change(ago(900).toISOString())).rejects.toMatchObject({statusCode:409});
       await change(corrected);
       await service.submitForApproval(staff,id,{clientActionId:randomUUID(),expectedVersion:await version(),note:'Time corrected'});
       await service.approve(manager,id,{clientActionId:randomUUID(),expectedVersion:await version()});
       expect((await pool.query(`SELECT c.prior_at,c.actual_at,e.actual_at AS first_at FROM job_outcome_corrections c
         JOIN job_outcome_origins o USING(organization_id,job_card_id,review_id)
-        JOIN job_outcome_events e USING(organization_id,job_card_id,review_id,event_no) WHERE c.job_card_id=$1`,[id])).rows)
-        .toEqual([{prior_at:new Date(original),actual_at:new Date(corrected),first_at:new Date(original)}]);
+        JOIN job_outcome_events e USING(organization_id,job_card_id,review_id,event_no) WHERE c.job_card_id=$1 ORDER BY c.job_version`,[id])).rows)
+        .toEqual([{prior_at:new Date(original),actual_at:new Date(during),first_at:new Date(original)},
+          {prior_at:new Date(during),actual_at:new Date(corrected),first_at:new Date(original)}]);
+    });
+  });
+  it('binds two delivery time corrections to different versions during one revision',async()=>{
+    await withPmSchema('or_multi',async pool=>{
+      const {organizationId,staff,manager,active,service,id,item,sale,products}=await delivery(pool,'T1');
+      await pool.query(`INSERT INTO job_card_sale_items
+        (organization_id,job_card_id,product_id,quantity,product_name_snapshot,sort_order)
+        VALUES($1,$2,$3,1,'Second product',2)`,[organizationId,sale,products[1]]);
+      const second=(await pool.query(`INSERT INTO job_card_delivery_items
+        (organization_id,job_card_id,product_id,delivery_purpose,quantity,unit,product_name_snapshot)
+        VALUES($1,$2,$3,'SALE',1,'pcs','Second product') RETURNING id`,[organizationId,id,products[1]])).rows[0].id;
+      await pool.query(`INSERT INTO job_card_activity_logs(organization_id,job_card_id,actor_id,event_type,new_value)
+        VALUES($1,$2,$3,'DELIVERY_ITEM_ADDED',$4)`,[organizationId,id,manager.id,{itemId:second,deliveredAt:null}]);
+      await active.execute(manager,id,command(await active.read(manager,id),'REQUEST'));
+      const at=ago(80).toISOString();
+      await active.execute(staff,id,{...command(await active.read(staff,id),'APPLY'),physicalDelivery:true,
+        lines:[item,second].map(id=>({id,quantity:'1.000',deliveredAt:at}))});
+      const version=async()=>(await active.read(staff,id)).jobVersion;
+      await service.requestRevision(manager,id,{clientActionId:randomUUID(),expectedVersion:await version(),revisionReason:'Check both times'});
+      const v=await version();
+      const patch={expectedVersion:v,deliveredAt:ago(90).toISOString()};
+      await service.patchDeliveryItem(staff,id,item,patch);
+      await expect(service.patchDeliveryItem(staff,id,second,patch)).rejects.toMatchObject({statusCode:409});
+      await service.patchDeliveryItem(staff,id,second,{expectedVersion:v+1,deliveredAt:ago(92).toISOString()});
+      expect((await pool.query(`SELECT item_id,job_version,prior_at FROM job_outcome_corrections
+        WHERE job_card_id=$1 ORDER BY job_version`,[id])).rows).toEqual([
+        {item_id:item,job_version:v+1,prior_at:new Date(at)},
+        {item_id:second,job_version:v+2,prior_at:new Date(at)},
+      ]);
     });
   });
   it.each(['S1','G'] as const)('%s preserves a prior linked sale and refuses another sale',async kind=>{
