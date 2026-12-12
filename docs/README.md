@@ -79,6 +79,8 @@ An old successful CI result belongs to its recorded SHA/tree.
 sets the delivery order and exit criteria and is the canonical decision log.
 It starts no slice by itself; each implementation slice needs its own GO.
 
+**UI/UX standardization:** the [UI-009 program roadmap](backlog/2026-12-12-ui-009-standardization-roadmap.md) summarizes the objective, delivery history, current status and all 14 pattern families. Accepted rules remain in DESIGN.md and DECISIONS.md; see the [P-02 plan](backlog/2026-12-12-ui-009-p02-overlay-focus-plan.md) for the first proposed next slice. Navigation only; separate owner GO required.
+
 **Connected Workflows:** the [29 Nov handoff](backlog/2026-11-29-connected-workflows-handoff.md)
 and [historical session record](backlog/2026-11-29-connected-workflows-claude-sessions.md)
 are navigation/provenance only. The [original #522 planning draft](https://github.com/emrahozcelik/servora-med/tree/e882e0ba6fca0d3f900fd7ca9707786ddaa89e1a/docs/backlog/2026-11-26-connected-workflows)
