@@ -1,0 +1,104 @@
+import type { MeetingWindow } from './outcome-meeting.js';
+import { createHash } from 'node:crypto';
+import { isManagementRole } from '../auth/types.js';
+import type { JobCardActor } from './types.js';
+import { boundedTrimmedString, isoInstant, uuidString, validation } from './validation.js';
+
+export type OutcomeLine = { id: string; productId: string; name: string; quantity: string; unit: string };
+export type OutcomeTarget = 'DELIVERY' | 'NEVER_ACCEPTED' | 'PRIOR_CYCLE' | 'CURRENT_CYCLE';
+export type OutcomeReview = {
+  id: string; version: number; phase: 'AWAITING_MANAGER' | 'AWAITING_STAFF';
+  elsewhere:boolean; source:string; action:string; actual:string|null; evidence:string|null; manager:string|null; plan:string|null; purpose:string|null;
+  kind: OutcomeTarget; proof: string; by: string; reason: string;
+};
+export type OutcomeFacts = {
+  id: string; version: number; staff: string; customer: string; sale: string | null;
+  type: string; status: string; resetRisk:boolean; active: boolean; clear: boolean; revision: number;
+  offer: string | null; state: string | null; expired: boolean; past: boolean;
+  assignedSince: string; assignmentId: string; saleValid: boolean; items: OutcomeLine[];
+  review: OutcomeReview | null; applied:OutcomeReview|null; window?:MeetingWindow|null;
+};
+export type OutcomeAction = 'REQUEST' | 'APPLY' | 'DIRECT_REPORT' | 'RESULT_REPORTED' | 'DECLARE' | 'CONFIRM' | 'RETURN' | 'WITHDRAW';
+export function digest(value: unknown) {
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex');
+}
+
+export function outcomePolicy(f: OutcomeFacts, actor: JobCardActor, enabled: boolean) {
+  const manager = isManagementRole(actor.role) && actor.id !== f.staff;
+  const performer = actor.role === 'STAFF' && actor.id === f.staff;
+  const state = f.state === 'OPEN' && f.expired ? 'EXPIRED' : f.state;
+  const review = f.review;
+  const early = review?.source==='EARLY_REPORT';
+  const kind = f.type==='PRODUCT_DELIVERY' ? 'DELIVERY' : f.window?.kind;
+  const proof = digest([f.id, f.version, f.staff, f.customer, f.sale, f.revision, f.assignmentId,
+    f.assignedSince, f.offer, early?'OPEN':state, f.items, f.window]);
+  const actions: OutcomeAction[] = [];
+  const valid = enabled && f.active && !!f.revision && !!f.assignedSince && !!f.assignmentId && !!kind
+    && (kind!=='DELIVERY' || (f.clear && f.items.length>0 && !!f.sale && f.saleValid));
+  const newJob = valid && f.status==='NEW' && !!f.offer;
+  const eligible = newJob && (kind==='PRIOR_CYCLE' ? state==='OPEN' || state==='EXPIRED'
+    : early ? state==='WITHDRAWN' : f.past && f.expired && (state==='DECLINED' || state==='EXPIRED'));
+  if (!review && eligible && manager) actions.push('REQUEST');
+  if (!review && valid && kind==='CURRENT_CYCLE' && performer) actions.push('DIRECT_REPORT');
+  if (!review && newJob && kind!=='PRIOR_CYCLE' && state==='OPEN' && performer) actions.push('RESULT_REPORTED');
+  if (review) {
+    if (!review.elsewhere && eligible && review.proof===proof && kind===review.kind) {
+      if (performer && review.phase==='AWAITING_STAFF') {
+        actions.push(kind==='DELIVERY' || (review.action==='CONFIRM' && !!review.actual) ? 'APPLY' : 'DECLARE');
+      }
+      if (manager && review.phase==='AWAITING_MANAGER') actions.push('CONFIRM');
+    }
+    if (manager) actions.push('RETURN');
+    if (performer) actions.push('WITHDRAW');
+  }
+  return {
+    resetCheck:enabled && manager && f.type==='SALES_MEETING' && f.status==='ACCEPTED' && f.resetRisk,
+    jobVersion: f.version, reviewId: review?.id ?? null, reviewVersion: review?.version ?? 0,
+    actions, proof, phase: review?.phase ?? f.applied?.phase ?? null, reason: review?.reason ?? f.applied?.reason ?? null,
+    kind: review?.kind ?? f.applied?.kind ?? kind ?? null, actual: review?.actual ?? f.applied?.actual ?? null,
+    elsewhere: review?.elsewhere === true,
+    purpose: review?.purpose ?? f.applied?.purpose ?? null,
+    independentTitle:f.window?.target?.title ?? null,
+    plan:review?.plan ?? f.applied?.plan ?? null,
+    evidence: review?.evidence ?? f.applied?.evidence ?? null,
+    items: actions.length || review ? f.items : [],
+  };
+}
+
+export function parseOutcome(raw: unknown) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw validation('input');
+  const v = raw as Record<string,unknown>;
+  const action = v.action;
+  const meeting = action==='DIRECT_REPORT' || action==='DECLARE';
+  if (!meeting && action!=='RESULT_REPORTED' && action!=='CONFIRM' && action !== 'REQUEST' && action !== 'APPLY' && action !== 'RETURN' && action !== 'WITHDRAW') throw validation('action');
+  const fields = ['action','clientActionId','jobVersion','reviewId','reviewVersion','proof','reason'];
+  if (meeting) fields.push('meetingAt','contact','channel');
+  if (action==='RESULT_REPORTED') fields.push('elsewhere');
+  if ('elsewhere' in v && v.elsewhere!==true) throw validation('elsewhere');
+  if (action==='CONFIRM') fields.push('plan','purpose');
+  if (action === 'APPLY') fields.push('lines','physicalDelivery');
+  if (Object.keys(v).some(k=>!fields.includes(k))) throw validation('input');
+  if (!Number.isSafeInteger(v.jobVersion) || !Number.isSafeInteger(v.reviewVersion)
+    || typeof v.proof !== 'string' || !/^[a-f0-9]{64}$/.test(v.proof)) throw validation('version');
+  const lines: { id:string; quantity:string; deliveredAt:string }[] = [];
+  if (meeting && !['IN_PERSON','PHONE','ONLINE'].includes(String(v.channel))) throw validation('channel');
+  if (v.plan!==undefined && v.plan!=='RELEASE' && v.plan!=='FOLLOW_UP_HOLD' && v.plan!=='INDEPENDENT') throw validation('plan');
+  if ('purpose' in v && v.plan!=='INDEPENDENT') throw validation('purpose');
+  if (action === 'APPLY' && ('lines' in v || 'physicalDelivery' in v)) {
+    if (v.physicalDelivery !== true || !Array.isArray(v.lines) || !v.lines.length) throw validation('physicalDelivery');
+    for (const l of v.lines) {
+      if (!l || typeof l.quantity !== 'string' || Object.keys(l).sort().join() !== 'deliveredAt,id,quantity') throw validation('lines');
+      lines.push({ id: uuidString(l.id,'id'), quantity:l.quantity, deliveredAt:isoInstant(l.deliveredAt,'deliveredAt') });
+    }
+    lines.sort((a,b)=>a.id.localeCompare(b.id));
+  }
+  return { action:action as OutcomeAction, clientActionId:uuidString(v.clientActionId,'clientActionId'),
+    jobVersion:v.jobVersion as number, reviewVersion:v.reviewVersion as number,
+    reviewId:v.reviewId === null ? null : uuidString(v.reviewId,'reviewId'), proof:v.proof,
+    meetingAt:meeting?isoInstant(v.meetingAt,'meetingAt'):null,plan:v.plan??null,
+    ...(v.elsewhere===true?{elsewhere:true}:{}),
+    purpose:v.plan==='INDEPENDENT'?boundedTrimmedString(v.purpose,'purpose',3,120):null,
+    channel:meeting?boundedTrimmedString(v.channel,'channel',1,20):null,
+    contact:meeting?boundedTrimmedString(v.contact,'contact',1,255):null,
+    reason:boundedTrimmedString(v.reason,'reason',1,2000), lines };
+}

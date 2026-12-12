@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
+import { runMigrations } from '../src/db/migrate-runner.js';
+import { PostgresMigrationStore } from '../src/db/index.js';
 import { fileURLToPath } from 'node:url';
 
 import { Pool } from 'pg';
@@ -66,12 +67,7 @@ async function applyCurrentMigrations(pool: Pool) {
   const migrationsDirectory = fileURLToPath(
     new URL('../src/db/migrations/', import.meta.url),
   );
-  const migrations = (await readdir(migrationsDirectory))
-    .filter((file) => file.endsWith('.sql'))
-    .sort();
-  for (const migration of migrations) {
-    await pool.query(await readFile(`${migrationsDirectory}/${migration}`, 'utf8'));
-  }
+  await runMigrations({ migrationsDirectory, store: new PostgresMigrationStore(pool) });
 }
 
 describe.skipIf(!databaseUrl)('Work-type distribution PostgreSQL RBAC contract', () => {

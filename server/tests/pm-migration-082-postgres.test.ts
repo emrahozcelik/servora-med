@@ -21,6 +21,7 @@ const databaseUrl = process.env.TEST_DATABASE_URL;
 const migrationsDirectory = fileURLToPath(new URL('../src/db/migrations', import.meta.url));
 const MIGRATION_081 = '081_user_avatars';
 const MIGRATION_082 = '082_past_meeting_recovery';
+const MIGRATION_083 = '083_outcome_review';
 
 async function withSchema(run: (pool: Pool) => Promise<void>): Promise<void> {
   const admin = new Pool({ connectionString: databaseUrl });
@@ -191,7 +192,7 @@ describe.skipIf(!databaseUrl)('PM past-meeting recovery migration 082', () => {
       )).rows;
 
       const upgrade = await runMigrations({ migrationsDirectory, store });
-      expect(upgrade).toEqual({ appliedVersions: [MIGRATION_082] });
+      expect(upgrade).toEqual({ appliedVersions: [MIGRATION_082, MIGRATION_083] });
       expect(await runMigrations({ migrationsDirectory, store })).toEqual({ appliedVersions: [] });
 
       const afterJobs = (await pool.query(
@@ -199,8 +200,9 @@ describe.skipIf(!databaseUrl)('PM past-meeting recovery migration 082', () => {
         [[startedMeetingId, acceptedMeetingId, saleId]],
       )).rows;
       for (let i = 0; i < beforeJobs.length; i++) {
-        const { retrospective_recorded_at: retro, ...restAfter } = afterJobs[i] as Record<string, unknown>;
+        const { retrospective_recorded_at: retro, outcome_origin_id: origin, ...restAfter } = afterJobs[i] as Record<string, unknown>;
         expect(retro).toBeNull();
+        expect(origin).toBeNull();
         expect(restAfter).toEqual(beforeJobs[i]);
       }
 
@@ -215,8 +217,8 @@ describe.skipIf(!databaseUrl)('PM past-meeting recovery migration 082', () => {
       }
 
       const catalog = await loadMigrationCatalog(migrationsDirectory);
-      expect(catalog.head?.version).toBe(MIGRATION_082);
-      expect(getHealthSchemaVersionMismatchError(catalog, MIGRATION_082)).toBeNull();
+      expect(catalog.head?.version).toBe(MIGRATION_083);
+      expect(getHealthSchemaVersionMismatchError(catalog, MIGRATION_083)).toBeNull();
       expect(getHealthSchemaVersionMismatchError(catalog, MIGRATION_081)).not.toBeNull();
     } finally {
       await pool?.end();

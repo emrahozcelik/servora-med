@@ -67,6 +67,7 @@ export function buildPmService(
   clock: { now: Date },
   options: {
     pastMeetingRecoveryEnabled?: boolean;
+    outcomeReviewEnabled?: boolean;
     assignmentWindowEnabled?: boolean;
     saleDeliveryAttemptsEnabled?: boolean;
     calendarEnabled?: boolean;
@@ -89,6 +90,7 @@ export function buildPmService(
     { enabled: options.assignmentWindowEnabled ?? false },
     { enabled: options.saleDeliveryAttemptsEnabled ?? false },
     { enabled: options.pastMeetingRecoveryEnabled ?? true },
+    { enabled: options.outcomeReviewEnabled ?? false },
   ];
   const service = new (JobCardService as unknown as new (...params: unknown[]) => JobCardService)(...args);
   return { service, published };
@@ -98,7 +100,7 @@ export async function callJobRoute(
   actor: JobCardActor,
   request: { method: 'GET' | 'POST' | 'PATCH'; url: string; payload?: Record<string, unknown> },
   service: JobCardService,
-  options: { pool?: Pool; clock?: { now: Date } } = {},
+  options: { pool?: Pool; clock?: { now: Date }; outcomes?: import('../../src/modules/job-cards/outcome-service.js').OutcomeService } = {},
 ) {
   const app = Fastify();
   app.setErrorHandler((error, _request, reply) => {
@@ -108,6 +110,7 @@ export async function callJobRoute(
   await app.register(jobCardRoutes, {
     prefix: '/api/job-cards',
     service,
+    outcomes: options.outcomes,
     authenticate: async (req) => {
       req.currentUser = {
         ...actor,

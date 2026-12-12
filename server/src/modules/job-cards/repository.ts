@@ -199,6 +199,7 @@ export type AppendedActivity = {
  * request hash, never in the identity.
  */
 export type LifecycleIntentClaim = {
+  releaseHeldSlot?: string;
   organizationId: string;
   userId: string;
   clientActionId: string;
@@ -3040,7 +3041,7 @@ function mapAssignmentOffer(row: AssignmentOfferRow): AssignmentOfferRecord {
     state: row.state,
     closedAt: row.closed_at,
     closedBy: row.closed_by,
-    closeReason: row.close_reason,
+    closeReason: row.close_reason === 'OUTCOME_REVIEW' ? null : row.close_reason,
     closeText: row.close_text,
     proposedScheduledAt: row.proposed_scheduled_at,
     suggestedSolution: row.suggested_solution,
@@ -3412,7 +3413,7 @@ function mapJobCardDetail(row: JobCardDetailRow): PersistedJobCardDetail {
           assigneeId: row.assignment_offer_assignee_id!,
           assigneeName: row.assignment_offer_assignee_name,
           closedAt: row.assignment_offer_closed_at,
-          closeReason: row.assignment_offer_close_reason,
+          closeReason: row.assignment_offer_close_reason === 'OUTCOME_REVIEW' ? null : row.assignment_offer_close_reason,
           closeText: row.assignment_offer_close_text,
           proposedScheduledAt: row.assignment_offer_proposed_scheduled_at,
           suggestedSolution: row.assignment_offer_suggested_solution,
@@ -3749,13 +3750,22 @@ function mapHistoryItem(row: HistoryRow): JobHistoryItem {
   };
 }
 
+// The caller already holds the job row. Do not let an older tab replace a
+// pending decision, including after flag shutdown. JOB-010 expiry stays live.
+async function assertNoOpenOutcome(client: PoolClient, organizationId: string, jobCardId: string) {
+  const open = await client.query(`SELECT 1 FROM job_outcome_reviews
+    WHERE organization_id=$1 AND job_card_id=$2 AND closed_at IS NULL`, [organizationId, jobCardId]);
+  if (open.rowCount) throw new AppError('VERSION_CONFLICT', 409,
+    'Sonuçlandırma incelemesi açık. Önce incelemeyi tamamlayın veya gerekçeyle geri çekin.');
+}
+
 export class PostgresJobCardTransaction implements JobCardTransaction {
   readonly sale: SaleTransaction;
   private readonly realtime: PostgresRealtimeEventTransaction;
   private readonly notifications: PostgresNotificationTransaction;
   private readonly webPush: PostgresWebPushTransaction;
 
-  constructor(private readonly client: PoolClient) {
+  constructor(private readonly client: PoolClient, private readonly preventReviewConflict = false) {
     this.sale = new PostgresSaleTransaction(client);
     this.realtime = new PostgresRealtimeEventTransaction(client);
     this.notifications = new PostgresNotificationTransaction(client);
@@ -3808,6 +3818,9 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
       [organizationId, jobCardId],
     );
     const row = result.rows[0];
+    if (this.preventReviewConflict && row?.status === 'NEW') {
+      await assertNoOpenOutcome(this.client, organizationId, jobCardId);
+    }
     return row ? { ...mapJobCard(row), earlyStartAuthorized: row.early_start_authorized === true } : null;
   }
 
@@ -4206,6 +4219,13 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
        WHERE organization_id = $1 AND customer_id = $2
          AND assigned_to = $3 AND engagement_kind = $4 AND type = 'SALES_MEETING'
          AND status NOT IN ('CANCELLED', 'INVALIDATED')
+         -- E1 keeps its nominal future schedule for audit only. During APPROVE
+         -- the source is already COMPLETED in this transaction. The exact
+         -- replacement is checked before the hold can be linked and committed.
+         AND NOT EXISTS (SELECT FROM job_outcome_plans op
+           WHERE op.organization_id=job_cards.organization_id AND op.job_card_id=job_cards.id
+             AND op.review_id=job_cards.outcome_origin_id
+             AND (op.state IN ('RELEASED','LINKED') OR job_cards.status='COMPLETED'))
          AND scheduled_at < $6
          AND $5 < COALESCE(scheduled_ends_at, scheduled_at + ($8 * INTERVAL '1 millisecond'))
          AND ($7::uuid IS NULL OR id <> $7)
@@ -5357,7 +5377,7 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
         : {
           id: row.offer_id,
           state: row.offer_state,
-          closeReason: row.offer_close_reason,
+          closeReason: row.offer_close_reason === 'OUTCOME_REVIEW' ? null : row.offer_close_reason,
           urgentReason: row.offer_urgent_reason,
           acceptanceDueAt: row.offer_acceptance_due_at,
           sourceState: row.offer_source_state,
@@ -6234,8 +6254,9 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
       transaction: JobCardTransaction,
     ) => Promise<CriticalActionWorkResult<T>>,
   ): Promise<CriticalActionResult<T>> {
+    const preventReviewConflict = /^(JOB_ASSIGNMENT_REOFFER|JOB_CHANGE_REQUEST_RESOLVE|JOB_CHANGE_REQUEST_CREATE|DELIVERY_ITEM_CREATE)(:|$)/.test(claim.operationKey);
     return runCriticalAction(this.pool, claim, (client) =>
-      work(new PostgresJobCardTransaction(client)));
+      work(new PostgresJobCardTransaction(client, preventReviewConflict)));
   }
 
   /** Completed receipts retain the existing processed_actions authority. */
@@ -6349,6 +6370,9 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
         throw new AppError('ACTION_IN_PROGRESS', 409, 'Aynı işlem halen devam ediyor.');
       }
       if (job.version !== claim.expectedVersion) throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
+      if (job.status === 'NEW' && (job.type === 'SALES_MEETING' || job.type === 'PRODUCT_DELIVERY')) {
+        await assertNoOpenOutcome(client, claim.organizationId, input.jobCardId);
+      }
       for (const participantId of participantJobCardIds) {
         const expected = input.expectedVersions?.[participantId];
         if (!Number.isInteger(expected) || (expected as number) < 1) {
@@ -6514,6 +6538,43 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
       };
       await assertUnexpired();
       const result = await work(tx);
+      // JOB-008 remains the only creator. Bind the exact approval-created child
+      // to its hold under the already locked lifecycle participant set.
+      if (claim.command==='APPROVE') {
+        const {rows:held}=await client.query(`SELECT p.job_card_id, p.review_id, i.id AS intent
+          FROM job_outcome_plans p JOIN job_card_lifecycle_intents i ON i.organization_id=p.organization_id
+            AND i.job_card_id=p.job_card_id AND i.id=ANY($2::uuid[])
+          WHERE p.organization_id=$1 AND p.state='HELD' FOR UPDATE OF p`,[claim.organizationId,intentIds]);
+        if (claim.releaseHeldSlot && held.length!==1) {
+          throw new AppError('VERSION_CONFLICT',409,'Ayrılan takip zamanı değişmiş. Kartı yenileyin.');
+        }
+        for (const plan of held) {
+          // Only the already validated APPROVE may release a slot. JOB-008
+          // must have created any required replacement in this transaction.
+          if (claim.releaseHeldSlot) {
+            const released=await client.query(`UPDATE job_outcome_plans p SET state='RELEASED',version=p.version+1,
+              approval_intent_id=$4,release_reason=$5
+              WHERE p.organization_id=$1 AND p.job_card_id=$2 AND p.review_id=$3 AND p.state='HELD'
+                AND NOT EXISTS(SELECT FROM job_cards c WHERE c.organization_id=$1 AND c.source_job_card_id=$2
+                  AND c.assigned_to=p.staff_id AND c.scheduled_at=p.starts_at AND c.scheduled_ends_at=p.ends_at)`,
+              [claim.organizationId,plan.job_card_id,plan.review_id,plan.intent,claim.releaseHeldSlot]);
+            if (released.rowCount!==1) throw new AppError('VERSION_CONFLICT',409,
+              'Takip için aynı saati seçtiniz. Saatin serbest bırakılması seçimini kaldırın.');
+            continue;
+          }
+          const linked=await client.query(`UPDATE job_outcome_plans p SET state='LINKED',version=p.version+1,
+            target_job_id=child.id,approval_intent_id=$4 FROM job_cards child
+            JOIN job_card_activity_logs a ON a.organization_id=child.organization_id AND a.job_card_id=child.id
+            WHERE p.organization_id=$1 AND p.job_card_id=$2 AND p.review_id=$3 AND p.state='HELD'
+              AND child.organization_id=$1 AND child.source_job_card_id=$2 AND child.type='SALES_MEETING'
+              AND child.assigned_to=p.staff_id AND child.scheduled_at=p.starts_at AND child.scheduled_ends_at=p.ends_at
+              AND child.engagement_kind='FOLLOW_UP' AND p.starts_at>clock_timestamp()
+              AND a.event_type='JOB_CREATED' AND a.actor_id=$5 AND a.client_action_id=$6`,
+            [claim.organizationId,plan.job_card_id,plan.review_id,plan.intent,claim.userId,claim.clientActionId]);
+          if (linked.rowCount!==1) throw new AppError('VERSION_CONFLICT',409,
+            'Ayrılan takip zamanı ve personeli doğrulayın. Geçmiş veya değişen randevu için yeni bir plan kararı gerekir.');
+        }
+      }
       await assertUnexpired();
       // SALE-002 §4.6: anchor and participants complete with one instant.
       await client.query(`UPDATE job_card_lifecycle_intents SET state='COMPLETED',
@@ -7234,6 +7295,9 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
         await client.query('ROLLBACK');
       } catch {
         rollbackFailed = true;
+      }
+      if (error instanceof Error && /^OUTCOME_/.test(error.message)) {
+        throw new AppError('VERSION_CONFLICT',409,'Sonuç incelemesiyle çelişen işlem. Kartı yenileyin.');
       }
       throw error;
     } finally { client.release(rollbackFailed); }
@@ -8109,7 +8173,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
         jobType: row.job_type,
         offerId: row.offer_id,
         state: row.state,
-        closeReason: row.close_reason,
+        closeReason: row.close_reason === 'OUTCOME_REVIEW' ? null : row.close_reason,
         closeText: row.close_text,
         acceptanceDueAt: row.acceptance_due_at,
         urgentReason: row.urgent_reason,
@@ -8380,4 +8444,18 @@ export async function loadLinkedDeliveryEvidence(
     items: itemsByCard.get(row.id) ?? [],
     activities: activitiesByCard.get(row.id) ?? [],
   }));
+}
+
+export async function hasDeliveryMarker(client:PoolClient,organizationId:string,jobId:string) {
+  const {rowCount}=await client.query(`SELECT 1 FROM job_cards WHERE organization_id=$1 AND id=$2
+    AND delivery_evidence IS NOT NULL`,[organizationId,jobId]);
+  return rowCount!==0;
+}
+
+export async function assertRestoredDeliveryMarkers(client:PoolClient) {
+  const result=await client.query(`SELECT 1 FROM public.job_outcome_origins o
+    JOIN public.job_cards j ON (j.organization_id,j.id)=(o.organization_id,o.job_card_id)
+    WHERE j.type='PRODUCT_DELIVERY' AND (j.delivery_evidence IS DISTINCT FROM 'DECLARED'
+      OR j.delivery_evidence_source IS DISTINCT FROM 'SUBMITTED') LIMIT 1`);
+  if (result.rowCount!==0) throw new Error('OUTCOME_MARKER_MISMATCH');
 }

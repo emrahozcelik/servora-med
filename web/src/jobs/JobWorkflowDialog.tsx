@@ -55,6 +55,7 @@ export function JobWorkflowDialog(props: {
   confirmBlocked?: boolean;
   validatePrelude?: () => string | null;
   submitDraftWarning?: string;
+  heldSlot?: { release:boolean; change:(value:boolean)=>void };
   /**
    * SALE-002 §8.1: pair summary rendered above the preludes for the visit
    * submit / approve / revision dialogs, and appended to the withdraw
@@ -212,8 +213,16 @@ export function JobWorkflowDialog(props: {
   const deliveryContent = dialog.kind === 'approve' && saleDelivery
     ? <SaleApprovalDeliverySection {...saleDelivery} />
     : undefined;
-  const prelude = pairNote || followUpStatusContent || preludeContent || deliveryContent
-    ? <>{pairNote}{followUpStatusContent}{preludeContent}{deliveryContent}</>
+  const hold = dialog.kind==='approve' ? props.heldSlot : undefined;
+  const prelude = pairNote || followUpStatusContent || preludeContent || deliveryContent || hold
+    ? <>{pairNote}{followUpStatusContent}{preludeContent}{deliveryContent}
+        {hold && <fieldset className="manager-recovery-fieldset" disabled={pending || uncertain}>
+          <legend>Ayrılan takip randevusu</legend>
+          <p>Bu saati koruyacaksanız aynı personel ve zamanı seçin.</p>
+          <label><input type="checkbox" checked={hold.release} onChange={e=>hold.change(e.target.checked)}/>
+            Ayrılan saati onayla birlikte serbest bırak. Takip gerekiyorsa seçtiğim yeni planı kullan.</label>
+        </fieldset>}
+      </>
     : undefined;
   const hasPreludeFocus = followUp !== undefined
     || continuity !== undefined
@@ -225,7 +234,7 @@ export function JobWorkflowDialog(props: {
       title={title}
       description={uncertain ? 'İşlemin sonucu henüz doğrulanamadı. Alanlar kilitli; tekrar deneme özgün isteği gönderir.' : description}
       details={dialogDetails}
-      reasonLabel={reasonLabel}
+      reasonLabel={hold?.release ? 'Ayrılan saati bırakma gerekçesi' : reasonLabel}
       helperText={dialog.kind === 'submit'
         ? 'Bu açıklama, yönetici kontrolüne gönderilen iş kaydında saklanır.'
         : undefined}
@@ -234,7 +243,7 @@ export function JobWorkflowDialog(props: {
         : undefined}
       confirmLabel={uncertain ? 'Özgün isteği tekrar dene' : confirmLabel}
       maxLength={2000}
-      required={dialog.kind !== 'approve'}
+      required={dialog.kind !== 'approve' || hold?.release===true}
       pending={pending}
       pendingLabel={pendingLabel}
       confirmDisabled={loadingFollowUp || confirmBlocked}

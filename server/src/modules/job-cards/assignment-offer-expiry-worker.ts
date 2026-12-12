@@ -79,7 +79,7 @@ export interface AssignmentOfferExpiryRepository {
 }
 
 /** The two answers that may still be in flight against an offer. */
-const ANSWER_COMMANDS = ['ACCEPT_ASSIGNMENT', 'DECLINE_ASSIGNMENT'] as const;
+const ANSWER_COMMANDS = ['ACCEPT_ASSIGNMENT', 'DECLINE_ASSIGNMENT', 'REPORT_OUTCOME', 'APPLY_OUTCOME'] as const;
 
 const REMINDER_HALF = 2;
 
@@ -162,7 +162,7 @@ implements AssignmentOfferExpiryRepository {
     });
   }
 
-  private async expire(
+  async expire(
     tx: JobCardTransaction,
     scanTime: Date,
     input: {

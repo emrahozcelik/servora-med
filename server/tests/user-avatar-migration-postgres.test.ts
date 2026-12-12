@@ -21,6 +21,7 @@ const migrationsDirectory = fileURLToPath(new URL('../src/db/migrations', import
 const MIGRATION_080 = '080_demo_data_retirement';
 const MIGRATION_081 = '081_user_avatars';
 const MIGRATION_082 = '082_past_meeting_recovery';
+const MIGRATION_083 = '083_outcome_review';
 
 async function withSchema(
   run: (pool: Pool, schema: string) => Promise<void>,
@@ -66,21 +67,22 @@ function sha256Hex(seed: string): string {
 describe.skipIf(!databaseUrl)('PEOPLE-001 migration 081', () => {
   it('sits at the catalog head after 080 and applies once', async () => {
     const catalog = await loadMigrationCatalog(migrationsDirectory);
-    expect(catalog.count).toBeGreaterThanOrEqual(82);
-    expect(catalog.entries.at(-3)?.version).toBe(MIGRATION_080);
-    expect(catalog.entries.at(-2)?.version).toBe(MIGRATION_081);
-    expect(catalog.head?.version).toBe(MIGRATION_082);
-    expect(catalog.head?.number).toBe(82);
+    expect(catalog.count).toBeGreaterThanOrEqual(83);
+    expect(catalog.entries.at(-4)?.version).toBe(MIGRATION_080);
+    expect(catalog.entries.at(-3)?.version).toBe(MIGRATION_081);
+    expect(catalog.entries.at(-2)?.version).toBe(MIGRATION_082);
+    expect(catalog.head?.version).toBe(MIGRATION_083);
+    expect(catalog.head?.number).toBe(83);
 
     await withSchema(async (pool) => {
       const applied = await migrateToHead(pool);
-      expect(applied.appliedVersions.at(-1)).toBe(MIGRATION_082);
+      expect(applied.appliedVersions.at(-1)).toBe(MIGRATION_083);
       expect(await migrateToHead(pool)).toEqual({ appliedVersions: [] });
 
       const head = await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1',
       );
-      expect(head.rows[0]!.version).toBe(MIGRATION_082);
+      expect(head.rows[0]!.version).toBe(MIGRATION_083);
     });
   });
 

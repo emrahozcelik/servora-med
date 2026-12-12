@@ -1,3 +1,4 @@
+import { OutcomeReview } from './jobs/OutcomeReview';
 import { SaleCorrectionSection } from './jobs/SaleCorrection';
 import { getSaleDetails, type SaleDetails } from './jobs/sale-api';
 import { RelatedSalesSection, SaleDetailsSection } from './jobs/SaleDetails';
@@ -1657,6 +1658,7 @@ async function executeLifecycleCommand(
   jobId: string,
   command: DetailExecuteCommand,
   input: StartJobCardInput & {
+    releaseHeldSlot?: true;
     followUpProposal?: FollowUpProposalInput;
     followUpContinuity?: FollowUpCancelContinuity;
     followUp?: ApproveFollowUpInput;
@@ -1810,6 +1812,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const [notesRealtimeKey, setNotesRealtimeKey] = useState(0);
   const [messagingActionVisible, setMessagingActionVisible] = useState(false);
   const [followUpChildrenCount, setFollowUpChildrenCount] = useState<number | null>(null);
+  const [heldVersion,setHeldVersion] = useState<number|null>(null);
+  const [releaseHeldSlot,setReleaseHeldSlot] = useState(false);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [invalidationMutation, setInvalidationMutation] = useState<JobInvalidationMutationState>({ kind: 'idle' });
   const [dialog, setDialog] = useState<JobWorkflowDialogKind | null>(null);
@@ -2989,6 +2993,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     const presentation = presentationFor(state.detail);
     try {
       let commandInput: StartJobCardInput & {
+        releaseHeldSlot?: true;
         followUpProposal?: FollowUpProposalInput;
         followUp?: ApproveFollowUpInput;
         delivery?: ApproveDeliveryInput;
@@ -3033,6 +3038,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         if (extra?.followUp) commandInput = { ...commandInput, followUp: extra.followUp };
         // §5.4: the delivery is frozen with the attempt (body, key and all), so
         // an uncertain retry replays it byte-identically.
+        if (command==='APPROVE' && releaseHeldSlot && heldVersion===state.detail.job.version) {
+          commandInput = { ...commandInput, releaseHeldSlot: true };
+        }
         if (extra?.delivery) commandInput = { ...commandInput, delivery: extra.delivery };
         if (extra?.followUpContinuity) {
           commandInput = { ...commandInput, followUpContinuity: extra.followUpContinuity };
@@ -4132,6 +4140,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       || committedStale !== null) return;
     const presentation = presentationFor(state.detail);
     if (commandName === 'APPROVE') {
+      setReleaseHeldSlot(false);
       const transition = findTransition(presentation, 'APPROVE');
       if (!transition) return;
       dialogTriggerRef.current = trigger;
@@ -4932,8 +4941,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         />
       ) : undefined
     }
-    changeRequest={
-      !(isManagementUser(user) && hasManagementRecoveryAction) ? (
+    changeRequest={<>
+      {(!isManagementUser(user) || !hasManagementRecoveryAction) && <OutcomeReview key={detail.job.id} job={detail.job} onHold={setHeldVersion}
+        disabled={invalidationLocked || pending || uncertain || committedStale !== null}
+        setBusy={setRecoveryBusy} onCommitted={settleChildCommit}
+        onUnknown={message => { mutationEpoch.current += 1; updateCommittedStale({kind:'unknown',message}); }} />}
+      {!(isManagementUser(user) && hasManagementRecoveryAction) ? (
         <ChangeRequestSection
           job={detail.job}
           user={user}
@@ -4954,7 +4967,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           }}
         />
       ) : undefined
-    }
+    }</>}
     assignmentOffer={
       !(isManagementUser(user) && hasRecoveryOffer) ? (
         <AssignmentOfferSection
@@ -5059,6 +5072,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     </div>}
     {detail.kind !== 'SALE' && isManagementUser(user) && <FollowUpChildrenPanel sourceId={jobId} onCountChange={setFollowUpChildrenCount} />}
     {dialog && <JobWorkflowDialog
+      heldSlot={detail.job.version===heldVersion && detail.job.status==='WAITING_APPROVAL'
+        ? {release:releaseHeldSlot,change:setReleaseHeldSlot} : undefined}
       dialog={dialog}
       pending={pending}
       pendingLabel={activePendingLabel}

@@ -43,6 +43,7 @@ const MIGRATION_079 = '079_sale_delivery_attempts_writer';
 const MIGRATION_080 = '080_demo_data_retirement';
 const MIGRATION_081 = '081_user_avatars';
 const MIGRATION_082 = '082_past_meeting_recovery';
+const MIGRATION_083 = '083_outcome_review';
 const MIGRATION_070 = '070_overdue_incident_invalidation_closure';
 
 async function withSchema(run: (pool: Pool, schema: string) => Promise<void>): Promise<void> {
@@ -204,7 +205,7 @@ function withoutDeliveryLink(rows: Row[]): Row[] {
     delivery_evidence_source: _source,
     delivery_evidence_occurred_at: _occurredAt,
     delivery_evidence_recorded_at: _recordedAt,
-    retrospective_recorded_at: _retrospectiveRecordedAt,
+    outcome_origin_id: _OutcomeOrigin, retrospective_recorded_at: _retrospectiveRecordedAt,
     ...rest
   }) => {
     void _added; void _predecessor; void _evidence; void _source;
@@ -216,24 +217,24 @@ function withoutDeliveryLink(rows: Row[]): Row[] {
 describe.skipIf(!databaseUrl)('SALE-002 S1 migration 071', () => {
   it('installs 071 under the exact catalog head 082 and moves HEALTH_SCHEMA_VERSION', async () => {
     const catalog = await loadMigrationCatalog(migrationsDirectory);
-    expect(catalog.count).toBe(82);
-    expect(catalog.head?.version).toBe(MIGRATION_082);
+    expect(catalog.count).toBe(83);
+    expect(catalog.head?.version).toBe(MIGRATION_083);
 
     if (existsSync(distMigrationsDirectory)) {
       const distCatalog = await loadMigrationCatalog(distMigrationsDirectory);
-      expect(distCatalog.head?.version).toBe(MIGRATION_082);
+      expect(distCatalog.head?.version).toBe(MIGRATION_083);
     }
 
     await withSchema(async (pool, schema) => {
       const store = new PostgresMigrationStore(pool);
       const applied = await runMigrations({ migrationsDirectory, store });
-      expect(applied.appliedVersions).toHaveLength(82);
+      expect(applied.appliedVersions).toHaveLength(83);
       expect(applied.appliedVersions[70]).toBe(MIGRATION_071);
 
       const history = (await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version',
       )).rows.map((row) => row.version);
-      expect(history).toHaveLength(82);
+      expect(history).toHaveLength(83);
       expect(history[70]).toBe(MIGRATION_071);
 
       expect(await runMigrations({ migrationsDirectory, store })).toEqual({ appliedVersions: [] });
@@ -244,7 +245,7 @@ describe.skipIf(!databaseUrl)('SALE-002 S1 migration 071', () => {
       if (existsSync(distSchemaCheck)) {
         const url = new URL(databaseUrl as string);
         url.searchParams.set('options', `-c search_path=${schema},public`);
-        const current = runDistSchemaCheck(url.toString(), MIGRATION_082);
+        const current = runDistSchemaCheck(url.toString(), MIGRATION_083);
         expect(current.exitCode).toBe(0);
         expect(current.output).toMatch(/COMPATIBLE/);
 
@@ -331,12 +332,13 @@ describe.skipIf(!databaseUrl)('SALE-002 S1 migration 071', () => {
         expect(before.jobCards).toHaveLength(3);
 
         const upgrade = await runMigrations({ migrationsDirectory, store });
-        expect(upgrade).toEqual({ appliedVersions: [MIGRATION_071, MIGRATION_072, MIGRATION_073, MIGRATION_074, MIGRATION_075, MIGRATION_076, MIGRATION_077, MIGRATION_078, MIGRATION_079, MIGRATION_080, MIGRATION_081, MIGRATION_082] });
+        expect(upgrade).toEqual({ appliedVersions: [MIGRATION_071, MIGRATION_072, MIGRATION_073, MIGRATION_074, MIGRATION_075, MIGRATION_076, MIGRATION_077, MIGRATION_078, MIGRATION_079, MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083] });
 
         const after = await snapshotExistingRows(pool);
         for (const row of after.jobCards) {
           expect(row.delivery_source_sale_id).toBeNull();
           expect(row.retrospective_recorded_at).toBeNull();
+          expect(row.outcome_origin_id).toBeNull();
         }
         expect(withoutDeliveryLink(after.jobCards)).toEqual(withoutRetiredDemoColumns(before.jobCards));
         expect(after.saleDetails).toEqual(before.saleDetails);

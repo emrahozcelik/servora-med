@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { readdirSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { runMigrations } from '../../src/db/migrate-runner.js';
+import { PostgresMigrationStore } from '../../src/db/index.js';
 import { fileURLToPath } from 'node:url';
 
 import type { Pool } from 'pg';
@@ -10,12 +10,7 @@ export async function applyMigrations(pool: Pool): Promise<void> {
   const directory = fileURLToPath(
     new URL('../../src/db/migrations', import.meta.url),
   );
-  const migrations = readdirSync(directory)
-    .filter((name) => name.endsWith('.sql'))
-    .sort();
-  for (const migration of migrations) {
-    await pool.query(await readFile(`${directory}/${migration}`, 'utf8'));
-  }
+  await runMigrations({ migrationsDirectory: directory, store: new PostgresMigrationStore(pool) });
 }
 
 export type Interleave = {
