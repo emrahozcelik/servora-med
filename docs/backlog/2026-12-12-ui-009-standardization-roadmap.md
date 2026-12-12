@@ -119,7 +119,7 @@ The immediate priority is the limited P-02.1 closure decision in the [delivery a
 | Item | Disposition / owner |
 | --- | --- |
 | Four active PM-DRAWER-RETRY WebKit cases | Candidate PASS within measured P-02.1 scope. The original P-01 NOT PASS records and its limited exception remain historical. |
-| Two latent F39 and two live F40 desktop native reverse-focus cases | NOT PASS in the measured macOS WebKit profile. Separate low-priority [P-12 tracking](2026-12-12-p12-native-date-time-keyboard-follow-up.md) and owner disposition. The candidate F39 retry loading handoff passed separately. |
+| Two latent F39 and two live F40 desktop native reverse-focus cases | NOT PASS in the measured macOS WebKit profile. The owner accepted all four as open exceptions for low-priority [P-12 tracking](2026-12-12-p12-native-date-time-keyboard-follow-up.md). The candidate F39 retry loading handoff passed separately. |
 | Focus return after dismissal — F26, F27, F28, F30, F35 and F43 | NOT_RUN in the current assessment. [S3-B observations](../evidence/ui-009-s3b-audit/README.md#observations-to-pass-to-s3-c-not-verdicts) recorded focus falling to `body`. Recheck each [form and dismissal path](2026-12-12-ui-009-p02-overlay-focus-plan.md#21-focus-return-inventory-for-p-02) separately from the six WebKit cases. |
 | F40/F36 outline clipping | OPEN, P-02.2. Preserve previously accepted action-order verdicts. |
 | NAV-200 | OPEN, separate AppShell label/reflow follow-up. No automatic inclusion in P-02.1 or P-03. |
@@ -229,14 +229,14 @@ Recommended progress measures for future review (no numeric target or current re
 | --- | --- |
 | P-05 and P-01 | Closed under their accepted measured dispositions |
 | P-02 sequence and P-02.1 disposition | Docs and owner review in #669, with implementation and evidence in draft #670 |
-| P-02.1 limited closure | Independent technical review complete and measured scope ACCEPTED. Owner disposition of the four native cases, separate merge authorization and post-merge verification are pending. |
+| P-02.1 limited closure | Independent technical review complete and measured scope ACCEPTED. The owner accepted the four open NOT PASS exceptions. Integration and post-merge verification remain pending. |
 | P-02.2–P-02.4, P-03 and general guard work | HOLD / planned; separate gates |
 | Wave 2/3 cards, order and implementation | Candidate / HOLD |
 | P-14 | Protected |
 | UI-010 follow-up, NAV-200 | Separate HOLD |
 | Production / PM activation | This document grants no authorization; existing release/activation decisions and gates remain in force |
 
-Obtain the owner's disposition of the four native cases and separate merge authorization. Main merge remains frozen. P-02.2 design and acceptance come after P-02.1 closure, subject to separate approval. The rest of the sequence remains planned.
+The owner authorized only #669 followed by #670 under the main freeze. P-02.2 design and acceptance come after P-02.1 closure, subject to separate approval. The rest of the sequence remains planned.
 
 ## 12. Source and verification record
 

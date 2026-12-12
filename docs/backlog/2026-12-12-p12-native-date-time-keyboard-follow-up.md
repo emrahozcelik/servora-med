@@ -1,7 +1,7 @@
 # P-12 native date and time keyboard follow-up
 
-- Recorded 2026-12-12. Low priority and open for owner disposition. P-12 remains a candidate and implementation is HOLD.
-- The [P-02.1 acceptance review](2026-12-12-ui-009-p02-overlay-focus-plan.md#6-closure-readiness-and-owner-decision) retains these four exceptions for an explicit owner decision. The table records keyboard verdicts independently of P-02.1's measured PM and shared-overlay acceptance.
+- Recorded 2026-12-12. The owner accepted the four findings as open, low-priority NOT PASS exceptions. P-12 remains a candidate and implementation is HOLD.
+- The [P-02.1 acceptance review](2026-12-12-ui-009-p02-overlay-focus-plan.md#6-closure-readiness-and-owner-decision) records the owner's scoped exception decision. The table records keyboard verdicts independently of P-02.1's measured PM and shared-overlay acceptance.
 - Sources for the recordings are main `d5ae4c7250d55da0f3b08b3af2cacc5218ce6a18` and candidate `03d51ce1a7fcc7639004cb85f54d4b440d99824b`. The [diagnostic README and scripts](https://github.com/emrahozcelik/servora-med/tree/0fba4c663dcb49dde92b3b6aa260ecc09ae33536/docs/evidence/ui-009-s3b-audit/p02-1-native-date-focus) are checked into [#670](https://github.com/emrahozcelik/servora-med/pull/670). Its `0fba4c66` head has the same web tree as the measured candidate.
 
 ## Recorded native reverse traversal
