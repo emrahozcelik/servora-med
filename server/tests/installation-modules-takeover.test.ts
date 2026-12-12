@@ -163,3 +163,23 @@ describe.skipIf(!databaseUrl)('installation module takeover (MOD-002)', () => {
     expect(logged).toHaveLength(2);
   });
 });
+
+describe.skipIf(!databaseUrl)('MOD-005 rollback bridge', () => {
+  it('accepts an unchanged takeover but refuses drift, missing state or a later version', async () => {
+    await reset();
+    const start = () => takeOverInstallationModules(pool!, { OVERVIEW: false, MESSAGING: true });
+    await start();
+    expect((await pool!.query('SELECT 1 FROM installation_module_state')).rowCount).toBe(2);
+    await pool!.query(`INSERT INTO installation_module_state(module_key,enabled,source)
+      VALUES ('JOB_OUTCOME_REVIEW',false,'ENV_TAKEOVER')`);
+    await start();
+    await pool!.query("UPDATE installation_module_state SET enabled=true WHERE module_key='JOB_OUTCOME_REVIEW'");
+    await expect(start()).rejects.toThrow(/runtime release/);
+    await pool!.query("UPDATE installation_module_state SET enabled=false,version=3 WHERE module_key='JOB_OUTCOME_REVIEW'");
+    await expect(start()).rejects.toThrow(/runtime release/);
+    await pool!.query(`INSERT INTO operator_audit_events(actor_kind,event_type,module_key,new_value)
+      VALUES ('SYSTEM','MODULE_STATE_TAKEN_OVER','JOB_OUTCOME_REVIEW','{"enabled":false,"source":"ENV_TAKEOVER"}')`);
+    await pool!.query("DELETE FROM installation_module_state WHERE module_key='JOB_OUTCOME_REVIEW'");
+    await expect(start()).rejects.toThrow(/runtime release/);
+  });
+});
