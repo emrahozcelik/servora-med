@@ -4230,6 +4230,37 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   padding-top: 0.85rem;
   border-top: 1px solid var(--rule);
 }
+/* UI-009 P-02.3: compact job context and calm consequence preview in the
+   Staff change-request drawer. */
+.change-request-context {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--rule);
+}
+.change-request-context strong {
+  font-size: 1rem;
+  font-weight: 720;
+  overflow-wrap: anywhere;
+}
+.change-request-context span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.change-request-preview {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-control);
+  background: var(--info-soft);
+  color: var(--info);
+  overflow-wrap: anywhere;
+}
+.change-request-preview strong { font-weight: 720; }
+.change-request-preview p { margin: 0; font-size: 0.875rem; line-height: 1.5; }
 .workflow-responsibility-submission,
 .revision-loop-facts,
 .completed-job-facts {
@@ -4545,6 +4576,18 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .customer-form { margin-top: 1.5rem; }
 .customer-form-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .field-error { margin: 0.4rem 0 0; color: var(--error); font-size: 0.85rem; }
+/* UI-009 P-02.3: explicit required/optional marking and isolated invalid
+   styling. The shared :focus-visible outline still carries keyboard focus. */
+.record-form .customer-form-pair { align-items: start; }
+.field-required-tag { color: var(--muted); font-size: 0.8125rem; font-weight: 450; }
+/* The :focus-visible pairs keep the second channel while the control is
+   focused; the shared focus ring remains on top of the error border. */
+.record-form :is(input, select, textarea)[aria-invalid="true"],
+.record-form :is(input, select, textarea)[aria-invalid="true"]:focus-visible,
+.change-request-form :is(input, select, textarea)[aria-invalid="true"],
+.change-request-form :is(input, select, textarea)[aria-invalid="true"]:focus-visible {
+  border-color: var(--border-error-strong);
+}
 .job-schedule-signal { color: var(--error); font-weight: 650; }
 .start-schedule-reason {
   margin: 0;

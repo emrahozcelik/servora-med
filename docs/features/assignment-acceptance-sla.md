@@ -607,9 +607,11 @@ request). The web parser stays strict.
 
 ### Web
 
-- Assigned Staff: action "Düzenleme / sonlandırma önerisi gönder" on job
-  detail (dialog: reason select with Turkish labels + mandatory text), then a
-  status line "Öneriniz yöneticide" with the reason.
+- Assigned Staff: action "Yöneticiye öneri gönder" on job detail
+  (drawer "Yöneticiye öneri": job context, reason select with Turkish labels,
+  per-reason guidance and the owner-approved consequence preview, mandatory
+  explanation), then a status line "Öneriniz yöneticide" with the reason.
+  (Copy aligned in UI-009 P-02.3; the request still never changes the job.)
 - Management: on job detail, the open request as a guidance panel (see
   "Management guidance for an open request" below); on the overview, a
   section "Personel önerileri" (open list), placed next to the open-late

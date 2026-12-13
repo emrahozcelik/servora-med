@@ -42,6 +42,41 @@ function formatInstant(value: string): string {
     .format(new Date(value));
 }
 
+const scheduleDateFormatter = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium' });
+const scheduleTimeFormatter = new Intl.DateTimeFormat('tr-TR', { timeStyle: 'short' });
+
+/**
+ * UI-009 P-02.3: compact job context. The plan line exists only when the job
+ * has a planned start; a missing end time never becomes a placeholder.
+ */
+function formatJobSchedule(job: JobCard): string | null {
+  if (!job.scheduledAt) return null;
+  const startDate = new Date(job.scheduledAt);
+  if (Number.isNaN(startDate.getTime())) return null;
+  const date = scheduleDateFormatter.format(startDate);
+  const start = scheduleTimeFormatter.format(startDate);
+  if (!job.scheduledEndsAt) {
+    return `${date} · ${start}`;
+  }
+  const endDate = new Date(job.scheduledEndsAt);
+  if (Number.isNaN(endDate.getTime())) {
+    return `${date} · ${start}`;
+  }
+  return `${date} · ${start}–${scheduleTimeFormatter.format(endDate)}`;
+}
+
+/** Owner-approved per-reason guidance (UI-009 P-02.3). */
+const REASON_TEXT_HINTS: Record<ChangeRequestReasonCode, string> = {
+  CUSTOMER_CHANGED_MIND: 'Müşterinin ne istediğini yazın.',
+  CUSTOMER_POSTPONED: 'Varsa müşterinin istediği tarihi yazın.',
+  CUSTOMER_ABSENT: 'Ne zaman gittiğinizi ve kime ulaşmaya çalıştığınızı yazın.',
+  WRONG_PRODUCT: 'Hatalı bilgiyi ve biliyorsanız doğrusunu yazın.',
+  MISSING_STOCK_OR_EQUIPMENT: 'Eksik ürünü veya ekipmanı belirtin.',
+  VISIT_NOT_POSSIBLE: 'İşi neyin engellediğini açıklayın.',
+  OTHER: 'Ne olduğunu ve önerinizi yazın.',
+};
+const REASON_TEXT_HINT_UNSELECTED = 'Durumu kısaca açıklayın.';
+
 /**
  * JOB-010 release 2a: the assigned Staff member asks management to correct or
  * terminate the job. The request never changes the JobCard; management decides
@@ -57,13 +92,16 @@ export function StaffChangeRequestAction({ job, disabled = false, openRequestSig
   const [open, setOpen] = useState(false);
   const [reasonCode, setReasonCode] = useState<ChangeRequestReasonCode | ''>('');
   const [reasonText, setReasonText] = useState('');
-  const [formError, setFormError] = useState('');
+  const [reasonError, setReasonError] = useState('');
+  const [textError, setTextError] = useState('');
   const [mutationError, setMutationError] = useState('');
   const [pending, setPending] = useState(false);
   // Local confirmation while the caller's detail refresh is in flight; the
   // canonical `changeRequest` replaces it as soon as it arrives.
   const [submittedReason, setSubmittedReason] = useState<ChangeRequestReasonCode | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const reasonRef = useRef<HTMLSelectElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
   const lastOpenSignalRef = useRef(0);
 
   useEffect(() => { setSubmittedReason(null); }, [job.id, job.version]);
@@ -95,7 +133,8 @@ export function StaffChangeRequestAction({ job, disabled = false, openRequestSig
     setOpen(false);
     setReasonCode('');
     setReasonText('');
-    setFormError('');
+    setReasonError('');
+    setTextError('');
     setMutationError('');
   }
 
@@ -103,21 +142,24 @@ export function StaffChangeRequestAction({ job, disabled = false, openRequestSig
     event.preventDefault();
     if (pending || disabled) return;
     const selectedReason = CHANGE_REQUEST_REASON_CODES.find((code) => code === reasonCode);
-    if (selectedReason === undefined) {
-      setFormError('Öneri nedenini seçin.');
-      return;
-    }
     const text = reasonText.trim();
-    if (text.length === 0) {
-      setFormError('Öneriyi açıklayan metin zorunludur.');
-      return;
-    }
-    if (Array.from(text).length > REASON_TEXT_MAX_LENGTH) {
-      setFormError(`Açıklama ${REASON_TEXT_MAX_LENGTH.toLocaleString('tr-TR')} karakteri geçemez.`);
-      return;
-    }
-    setFormError('');
+    const nextReasonError = selectedReason === undefined ? 'Bir neden seçin.' : '';
+    const nextTextError = text.length === 0
+      ? 'Öneriyi açıklayan metin zorunludur.'
+      : Array.from(text).length > REASON_TEXT_MAX_LENGTH
+        ? `Açıklama ${REASON_TEXT_MAX_LENGTH.toLocaleString('tr-TR')} karakteri geçemez.`
+        : '';
+    setReasonError(nextReasonError);
+    setTextError(nextTextError);
     setMutationError('');
+    if (selectedReason === undefined) {
+      reasonRef.current?.focus();
+      return;
+    }
+    if (nextTextError !== '') {
+      textRef.current?.focus();
+      return;
+    }
     setPending(true);
     try {
       await createChangeRequest(job.id, {
@@ -136,6 +178,9 @@ export function StaffChangeRequestAction({ job, disabled = false, openRequestSig
       setPending(false);
     }
   }
+
+  const scheduleLine = formatJobSchedule(job);
+  const textHint = reasonCode === '' ? REASON_TEXT_HINT_UNSELECTED : REASON_TEXT_HINTS[reasonCode];
 
   return (
     <section
@@ -157,32 +202,38 @@ export function StaffChangeRequestAction({ job, disabled = false, openRequestSig
             disabled={disabled || pending}
             aria-expanded={open}
             data-change-request-action="true"
-            onClick={() => setOpen((value) => !value)}
+            onClick={() => { if (open) closeDialog(); else setOpen(true); }}
           >
-            Düzenleme / sonlandırma önerisi gönder
+            Yöneticiye öneri gönder
           </button>
         </div>
       )}
 
       <ResponsiveFormDrawer
         open={open}
-        title="Düzenleme / sonlandırma önerisi"
+        title="Yöneticiye öneri"
         onDismiss={closeDialog}
         returnFocusRef={triggerRef}
         dismissDisabled={pending}
       >
         <form className="change-request-form" onSubmit={submit} noValidate>
+          <div className="change-request-context" data-change-request-context="true">
+            <strong>{job.title}</strong>
+            {scheduleLine !== null && <span data-change-request-schedule="true">{scheduleLine}</span>}
+          </div>
           <div className="field-group">
-            <label htmlFor="change-request-reason">Neden</label>
+            <label htmlFor="change-request-reason"><span>Öneri nedeni <span className="field-required-tag">· Zorunlu</span></span></label>
             <select
               id="change-request-reason"
+              ref={reasonRef}
               value={reasonCode}
               disabled={pending}
               required
-              aria-describedby={formError ? 'change-request-form-error' : undefined}
+              aria-invalid={reasonError ? true : undefined}
+              aria-describedby={reasonError ? 'change-request-reason-error' : undefined}
               onChange={(event) => {
                 setReasonCode(event.target.value as ChangeRequestReasonCode | '');
-                setFormError('');
+                setReasonError('');
               }}
             >
               <option value="">Neden seçin</option>
@@ -190,33 +241,35 @@ export function StaffChangeRequestAction({ job, disabled = false, openRequestSig
                 <option key={code} value={code}>{changeRequestReasonLabel(code)}</option>
               ))}
             </select>
+            {reasonError && <span className="field-error" id="change-request-reason-error" role="alert">{reasonError}</span>}
           </div>
           <div className="field-group">
-            <label htmlFor="change-request-text">Açıklama</label>
+            <label htmlFor="change-request-text"><span>Yöneticiye açıklama <span className="field-required-tag">· Zorunlu</span></span></label>
             <textarea
               id="change-request-text"
+              ref={textRef}
               rows={4}
               value={reasonText}
               disabled={pending}
               required
-              aria-invalid={formError ? true : undefined}
-              aria-describedby={formError
-                ? 'change-request-text-help change-request-form-error'
+              aria-invalid={textError ? true : undefined}
+              aria-describedby={textError
+                ? 'change-request-text-help change-request-text-error'
                 : 'change-request-text-help'}
               onChange={(event) => {
                 setReasonText(event.target.value);
-                setFormError('');
+                setTextError('');
               }}
             />
             <span className="form-help" id="change-request-text-help">
-              Yöneticinin kararı verebilmesi için durumu kısaca açıklayın. En fazla
-              {' '}{REASON_TEXT_MAX_LENGTH.toLocaleString('tr-TR')} karakter.
+              {textHint} En fazla {REASON_TEXT_MAX_LENGTH.toLocaleString('tr-TR')} karakter.
             </span>
+            {textError && <span className="field-error" id="change-request-text-error" role="alert">{textError}</span>}
           </div>
-          <p className="form-help">
-            Bu öneri iş kaydını değiştirmez. Kararı yönetici verir.
-          </p>
-          {formError && <p className="field-error" id="change-request-form-error" role="alert">{formError}</p>}
+          <div className="change-request-preview">
+            <strong>Gönderdikten sonra</strong>
+            <p>Yöneticiniz önerinizi inceler. İşin durumu ve varsa planı kendiliğinden değişmez.</p>
+          </div>
           {mutationError && <p className="field-error" role="alert">{mutationError}</p>}
           <div className="review-buttons review-buttons--dom-order">
             <button className="secondary-button" type="button" disabled={pending} onClick={closeDialog}>

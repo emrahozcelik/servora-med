@@ -64,6 +64,11 @@ export function ContactListView({ state, canManage, pending = false, createButto
 
 function nullable(data: FormData, name: string) { return String(data.get(name) ?? '').trim() || null; }
 
+/** UI-009 P-02.3: practical syntax check; the server stays authoritative. */
+const contactEmailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+type ContactEditFieldErrors = { name?: string; email?: string };
+
 export function contactFieldsFromFormData(data: FormData, expectedVersion: number) {
   return { expectedVersion, name: String(data.get('name') ?? '').trim(), title: nullable(data, 'title'),
     phone: nullable(data, 'phone'), email: nullable(data, 'email') };
@@ -106,6 +111,43 @@ export function ContactDetailView({ contact, customerName, pending, error, notic
 }) {
   const canDelete = user?.role === 'ADMIN' && contact.hasOperationHistory === false;
   const isReferenced = contact.hasOperationHistory === true;
+  const [fieldErrors, setFieldErrors] = useState<ContactEditFieldErrors>({});
+  useEffect(() => {
+    setFieldErrors((current) => (Object.keys(current).length === 0 ? current : {}));
+  }, [contact.id, formRevision]);
+
+  function clearFieldError(field: keyof ContactEditFieldErrors) {
+    setFieldErrors((current) => {
+      if (current[field] === undefined) return current;
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
+  }
+
+  function submitEdit(event: FormEvent<HTMLFormElement>) {
+    const data = new FormData(event.currentTarget);
+    const name = String(data.get('name') ?? '').trim();
+    const email = String(data.get('email') ?? '').trim();
+    const nextErrors: ContactEditFieldErrors = {};
+    if (name.length === 0) nextErrors.name = 'Ad soyad zorunludur.';
+    if (email.length > 0 && !contactEmailPattern.test(email)) {
+      nextErrors.email = 'Geçerli bir e-posta adresi girin.';
+    }
+    setFieldErrors(nextErrors);
+    if (nextErrors.name !== undefined) {
+      event.preventDefault();
+      (event.currentTarget.elements.namedItem('name') as HTMLInputElement | null)?.focus();
+      return;
+    }
+    if (nextErrors.email !== undefined) {
+      event.preventDefault();
+      (event.currentTarget.elements.namedItem('email') as HTMLInputElement | null)?.focus();
+      return;
+    }
+    onSave(event);
+  }
+
   return <main className="customer-detail">
     <PageHeader eyebrow="İlgili kişi" fallbackTitle={contact.name} />
     {contact.isPrimary && <div className="record-status"><span className="status" aria-label="Birincil kişi">Birincil kişi</span></div>}
@@ -113,12 +155,37 @@ export function ContactDetailView({ contact, customerName, pending, error, notic
     {conflict && <div className="conflict-actions"><p>Sunucudaki güncel kaydı yüklediğinizde bu formdaki değişiklikler sıfırlanır.</p>
       <button className="secondary-button" type="button" disabled={pending} onClick={onReloadCurrent}>Güncel değerleri yükle</button></div>}
     <section className="record-section" aria-labelledby="contact-fields-title"><h2 id="contact-fields-title">İlgili kişi bilgileri</h2>
-        {canManage ? <form className="record-form" key={`${contact.id}:${formRevision}`} onSubmit={onSave}><label className="field-group" htmlFor="contact-name">Ad soyad<input id="contact-name" name="name" defaultValue={contact.name} required disabled={pending} /></label>
-        <label className="field-group" htmlFor="contact-title">Görev veya unvan<input id="contact-title" name="title" defaultValue={contact.title ?? ''} disabled={pending} /></label>
-        <div className="customer-form-pair"><label className="field-group" htmlFor="contact-phone">Telefon<input id="contact-phone" name="phone" type="tel" defaultValue={contact.phone ?? ''} disabled={pending} /></label>
-          <label className="field-group" htmlFor="contact-email">E-posta<input id="contact-email" name="email" type="email" defaultValue={contact.email ?? ''} disabled={pending} /></label></div>
+        {canManage ? <form className="record-form" key={`${contact.id}:${formRevision}`} onSubmit={submitEdit} noValidate>
+        <div className="customer-form-pair">
+          <div className="field-group">
+            <label htmlFor="contact-name"><span>Ad soyad <span className="field-required-tag">· Zorunlu</span></span></label>
+            <input id="contact-name" name="name" defaultValue={contact.name} required disabled={pending}
+              aria-invalid={fieldErrors.name ? true : undefined}
+              aria-describedby={fieldErrors.name ? 'contact-name-error' : undefined}
+              onChange={() => clearFieldError('name')} />
+            {fieldErrors.name && <span className="field-error" id="contact-name-error" role="alert">{fieldErrors.name}</span>}
+          </div>
+          <div className="field-group">
+            <label htmlFor="contact-title">Görev veya unvan</label>
+            <input id="contact-title" name="title" defaultValue={contact.title ?? ''} disabled={pending} />
+          </div>
+        </div>
+        <div className="customer-form-pair">
+          <div className="field-group">
+            <label htmlFor="contact-phone">Telefon</label>
+            <input id="contact-phone" name="phone" type="tel" defaultValue={contact.phone ?? ''} disabled={pending} />
+          </div>
+          <div className="field-group">
+            <label htmlFor="contact-email">E-posta</label>
+            <input id="contact-email" name="email" type="email" defaultValue={contact.email ?? ''} disabled={pending}
+              aria-invalid={fieldErrors.email ? true : undefined}
+              aria-describedby={fieldErrors.email ? 'contact-email-error' : undefined}
+              onChange={() => clearFieldError('email')} />
+            {fieldErrors.email && <span className="field-error" id="contact-email-error" role="alert">{fieldErrors.email}</span>}
+          </div>
+        </div>
         <div className="form-actions"><button className="secondary-button" type="button" onClick={onBack} disabled={pending}>Vazgeç</button>
-          <button className="primary-button compact-button" type="submit" disabled={pending || conflict}>Bilgileri kaydet</button></div></form>
+          <button className="primary-button compact-button" type="submit" disabled={pending || conflict}>{pending ? 'Kaydediliyor…' : 'Bilgileri kaydet'}</button></div></form>
         : <dl className="record-facts"><div><dt>Ad soyad</dt><dd>{contact.name}</dd></div><div><dt>Görev veya unvan</dt><dd>{contact.title ?? 'Belirtilmedi'}</dd></div>
           <div><dt>Telefon</dt><dd>{contact.phone ?? 'Belirtilmedi'}</dd></div><div><dt>E-posta</dt><dd>{contact.email ?? 'Belirtilmedi'}</dd></div></dl>}
     </section>
