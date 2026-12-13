@@ -8,9 +8,10 @@ lifecycle. [MOD-009](../../operations/mod-009-core-admission.md)
 defines when the temporary admission controls can retire. JobCard still
 decides which action a particular actor may take.
 
-The [MOD-011 transition plan](../../operations/mod-011-core-admission.md)
-maps both controls to their Core replacements. The current checks below
-remain in force until the compatibility and retirement releases are verified.
+The [MOD-011 bridge](../../operations/mod-011-core-admission.md#bridge-scope)
+requires verified on/on decisions and both prerequisites. It rejects both
+operator writes. The switching instructions below apply only to the
+pre-bridge writer.
 
 For an installation that has completed takeover, go directly to
 [switching and recovery](#switching-and-recovery). PostgreSQL owns both
@@ -73,7 +74,7 @@ default off. An existing row wins on every later start.
    dependencies and outstanding outcomes before reopening traffic. Keep
    the existing operator session reset and independent recovery controls.
 
-## Local verification · 2026-12-13
+## Pre-bridge local verification · 2026-12-13
 
 - PostgreSQL 17.12, synthetic schemas through 083. Release A passed both
   registry and takeover suites. Exercised the compiled A → B → A → B
@@ -101,8 +102,14 @@ The opt-in browser and mixed-version tests passed on the development snapshot
 with a loopback database named servora_med_test_outcome_mod005. Run the
 outcome-review PostgreSQL suite with OUTCOME_MIXED_VERSION=1, OUTCOME_OLD_WEB
 pointing at the built d5ae4c7 web checkout and OUTCOME_BROWSER_DIR pointing to
-a private evidence directory. The test starts with admission off, calls the
-authenticated operator PUT on the running API, verifies T1, T2, E1, S1 and G1–G6
-through real HTTP browser sessions, then switches admission off on that same
+a private evidence directory. The pre-bridge test started with admission off, called the
+authenticated operator PUT on the running API, verified T1, T2, E1, S1 and G1–G6
+through real HTTP browser sessions, then switched admission off on that same
 API. All ten synthetic jobs reached COMPLETED without a fabricated start.
 The old tab read every completed job. The browser did not log into production.
+
+The MOD-011 fixture starts from verified on/on records, expects rejection
+of a cached operator PUT and checks readiness again after the jobs complete.
+The operator capture now checks the two remaining actions using an old
+four-key response. The historical browser results above cover the earlier
+release only.

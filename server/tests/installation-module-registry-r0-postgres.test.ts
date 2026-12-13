@@ -851,7 +851,7 @@ describe.skipIf(!databaseUrl)('R0-7 operator module views expose registry copy',
 
     expect(res.statusCode).toBe(200);
     const { modules } = res.json();
-    expect(modules).toHaveLength(4);
+    expect(modules).toHaveLength(2);
     expect(modules[0]).toMatchObject({
       key: OVERVIEW_DESCRIPTOR.key,
       label: OVERVIEW_DESCRIPTOR.label,

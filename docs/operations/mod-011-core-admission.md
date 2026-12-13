@@ -4,10 +4,37 @@
 · [MOD-009 criteria](mod-009-core-admission.md#retirement-criteria)
 · [PM](pm-runtime.md) · [V3](../backlog/2026-12-12-outcome-review-v3/runtime.md)
 
-**Step 1 · 2026-12-13.** The product target is accepted. The release
-sequence below is proposed. The application still uses two controls.
-The current reference writer is [abe7e487](https://github.com/emrahozcelik/servora-med/tree/abe7e48705de9a029c28561197b5061a43dc17a9)
-at schema 083. This inventory changes no runtime behavior.
+**Step 2 · 2026-12-13.** The compatibility candidate freezes the
+operator actions while JobCard still reads both stored decisions.
+Deployment and final Core retirement remain pending. The pre-transition
+reference is [abe7e487](https://github.com/emrahozcelik/servora-med/tree/abe7e48705de9a029c28561197b5061a43dc17a9)
+at schema 083.
+
+## Bridge scope
+
+This candidate is **upgrade only**. Before dispatch, confirm all four
+registry rows, both audited JobCard decisions on, both V3 prerequisites
+and no live PM/V3 intents. Keep the previous process stopped during
+startup. Never point an automatic fallback at incomplete restore data.
+A failed bridge deployment can return to mutable controls on the intact
+reference installation. Recheck state and history before retrying.
+
+After schema verification and before listen, the
+[startup check](../../server/src/modules/installation-modules/core-bridge.ts)
+locks the module rows in key order, checks PM/V3 audit chains and checks
+unexpired intents after the locks are acquired. It writes nothing. If a
+reservation remains, wait for completion or normal expiry before retrying.
+The same checks apply after restart. A missing row, unknown key or damaged
+chain requires controlled recovery. Do not run legacy takeover on that data.
+
+The bridge accepts existing, audited fresh records. It cannot provision
+an empty database. A trusted first-install path and the removal of normal
+JobCard module reads belong to the next step. Closed installations must
+remain on their supported writer until reconciled. No host or schema change.
+
+Only Overview and Messaging appear in the operator list. The API rejects
+both JobCard keys with HTTP 404 for an authenticated, capable operator,
+including stale versions and no-ops. The panel also filters old responses.
 
 ## Transition decisions
 
@@ -41,7 +68,7 @@ empty module table or an empty migration history alone cannot prove
 freshness. Prove this distinction, including interrupted setup, before
 shipping this path. Otherwise refuse initialization.
 
-## Current consumers and what survives
+## Reference consumers and what survives
 
 Paths below are relative to [server modules](../../server/src/modules/)
 and [web](../../web/src/).
@@ -75,7 +102,7 @@ Check each dependency independently on and off. Never force either flag
 or bypass the reset guard to make an installation ready. Keep the other
 startup controls and all host contracts unchanged.
 
-## Compatibility release required
+## Compatibility sequence
 
 The [deployment policy](production-deployment.md#migration-rollback-and-backup-policy)
 allows automatic application rollback with zero migrations. The reference
@@ -133,15 +160,23 @@ input must fail. A point-in-time count of zero cannot replace this test.
 - The [PG17 matrix](../../server/tests/pm-runtime-postgres.test.ts)
   exercises all four stored combinations, reruns takeover with opposite
   defaults, compares complete state and audit snapshots, and checks the
-  review reader and transactional admission methods. It covers the current
-  binary only.
+  review reader and transactional admission methods. Only on/on passes
+  the bridge check.
 - In a disposable PG17 schema, initialize both off for each case, then
   damage one key and rerun takeover with both defaults on. Repeat for the
   other key. The reference implementation rejected a missing row with
   surviving history. It accepted a row missing its audit and a row whose
   value disagreed with its event. Losing both row and history let takeover
-  recreate the key as on. **These last three results block retirement.**
-  Add failing regressions for each before implementing the bridge.
+  recreate the key as on. The [bridge regressions](../../server/tests/installation-modules-takeover.test.ts)
+  now reject all these cases without writes.
+- In an isolated PG17 schema, start the compiled reference with PM on,
+  enable V3 using the operator API and compare full state and audit across
+  bridge → reference → bridge. The local rehearsal preserved PM v1 and V3
+  v2. Each missing prerequisite independently stopped the bridge. The
+  reference could still change decisions after fallback. The bridge refused
+  closed states and damaged history before listen. The [finalizer test](../../server/tests/outcome-review-postgres.test.ts)
+  paused an actual write, verified refusal during its reservation and
+  exercised expiry, rejection of the late writer, new-key retry and replay.
 - The [MOD-010 BR7 test](mod-010-acceptance.md) covers restored on/on
   operator decisions. Extend actual dump/restore to closed and inconsistent
   states. Test proven fresh installs and interrupted initialization, both
@@ -159,7 +194,7 @@ input must fail. A point-in-time count of zero cannot replace this test.
 Use the [isolated environment](local-test-environment.md) and a checkout
 containing the pinned historical client. Run from the repository root.
 The PG17, mixed-client, BR7, web and operations checks below passed locally
-on 2026-12-13. Candidate and rollback acceptance remain open.
+on 2026-12-13. Final Core and production acceptance remain open.
 
 ```sh
 (cd server && npm run build && BR7_DB_ACCEPTANCE=1 OUTCOME_MIXED_VERSION=1 \

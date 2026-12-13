@@ -16,7 +16,7 @@ export type ModuleCapabilityField = {
 }[keyof AuthenticatedCapabilities];
 
 /**
- * Compile-time registry of the modules an installation operator may switch
+ * Compile-time registry of recognized installation state, including JobCard history
  * (MOD-002 / R0). Deliberately minimal: no prerequisites, dependency graph,
  * worker hooks, menu metadata or dynamic loading. Each later module needs its
  * own slice and contract.
@@ -111,4 +111,10 @@ export type InstallationModuleEntry = (typeof INSTALLATION_MODULES)[number];
 
 export function findInstallationModule(key: string): InstallationModuleEntry | undefined {
   return INSTALLATION_MODULES.find((module) => module.key === key);
+}
+
+export const JOB_CARD_KEYS = ['JOB_OUTCOME_REVIEW', 'PAST_MEETING_RECOVERY'] as const satisfies readonly InstallationModuleKey[];
+
+export function isOperatorModule(key: InstallationModuleKey): boolean {
+  return !JOB_CARD_KEYS.some(coreKey => coreKey === key);
 }

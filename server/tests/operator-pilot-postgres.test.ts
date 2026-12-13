@@ -889,37 +889,24 @@ describe.skipIf(!databaseUrl)('OP5 capability enforcement', { timeout: 60_000 },
     expect(await stateRow()).toMatchObject({ enabled: false, version: 1 });
   });
 
-  it('requires operator authority and all three dependencies for outcome review', async () => {
+  it('MOD-011 rejects stale, current and no-op JobCard switches without effects', async () => {
     const { app, cookie } = await operatorFixture();
-    const key = 'JOB_OUTCOME_REVIEW';
-    const payload = { enabled: true, expectedVersion: 1 };
-    expect((await put(app, await customerLogin(app), payload, key)).statusCode).toBe(401);
-    const unavailable = await put(app, cookie, payload, key);
-    expect(unavailable.statusCode).toBe(409);
-    expect(unavailable.json().code).toBe('OUTCOME_DEPENDENCIES');
-    const config = { ...baseConfig,
-      assignmentWindow: { enabled: true, offerExpiryPollIntervalMs: 1000, offerExpiryBatchSize: 10 },
-      latenessAlerts: { enabled: true, pollIntervalMs: 1000, batchSize: 10, startReminderDelayMs: 1000 },
-      pastMeetingRecovery: { enabled: true },
-    };
-    const ready = await createApp({ config });
-    const pm = 'PAST_MEETING_RECOVERY';
-    expect((await put(ready, cookie, payload, key)).json().code).toBe('OUTCOME_DEPENDENCIES');
-    expect((await put(ready, await customerLogin(ready), payload, pm)).statusCode).toBe(401);
-    expect((await put(ready, cookie, payload, pm)).json().module).toMatchObject({ key: pm, enabled: true, version: 2 });
-    const closePm = { enabled: false, expectedVersion: 2 };
-    const on = await put(ready, cookie, payload, key);
-    expect((await put(ready, cookie, closePm, pm)).json().code).toBe('PM_REQUIRED');
-    expect(on.statusCode).toBe(200);
-    expect(on.json().module).toMatchObject({ key, enabled: true, version: 2, source: 'OPERATOR' });
-    const missingDependency = await call(app, 'GET', '/api/operator/modules', undefined, { cookie });
-    expect(missingDependency.json().modules.find((entry: { key: string }) => entry.key === key).description)
-      .toContain('yeni sonuç kaydı durdu');
-    const off = await put(ready, cookie, { enabled: false, expectedVersion: 2 }, key);
-    expect(off.json().module).toMatchObject({ key, enabled: false, version: 3 });
-    expect((await put(ready, cookie, closePm, pm)).json().module).toMatchObject({ key: pm, enabled: false, version: 3 });
-    expect((await put(ready, cookie, closePm, pm)).json().code).toBe('MODULE_VERSION_CONFLICT');
-    expect(await auditRows('MODULE_STATE_CHANGED')).toHaveLength(4);
+    const customer = await customerLogin(app);
+    const snapshot = async () => ({
+      rows: (await pool.query('SELECT * FROM installation_module_state ORDER BY module_key')).rows,
+      audit: await auditRows(),
+    });
+    const before = await snapshot();
+    for (const key of ['JOB_OUTCOME_REVIEW', 'PAST_MEETING_RECOVERY']) {
+      const payload = { enabled: true, expectedVersion: 1 };
+      expect((await put(app, customer, payload, key)).statusCode).toBe(401);
+      for (const input of [payload, { ...payload, enabled: false }, { ...payload, expectedVersion: 9 }]) {
+        const result = await put(app, cookie, input, key);
+        expect(result.statusCode).toBe(404);
+        expect(result.json().code).toBe('NOT_FOUND');
+      }
+    }
+    expect(await snapshot()).toEqual(before);
   });
 
   it('the module list shape for a capable operator', async () => {
@@ -929,7 +916,7 @@ describe.skipIf(!databaseUrl)('OP5 capability enforcement', { timeout: 60_000 },
 
     expect(res.statusCode).toBe(200);
     const { modules } = res.json();
-    expect(modules).toHaveLength(4);
+    expect(modules).toHaveLength(2);
     expect(modules[0]).toMatchObject({ key: 'OVERVIEW', enabled: true, version: 1, source: 'ENV_TAKEOVER' });
     expect(modules[1]).toMatchObject({ key: 'MESSAGING', enabled: false, version: 1, source: 'ENV_TAKEOVER' });
     expect(typeof modules[0].label).toBe('string');

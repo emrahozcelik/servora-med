@@ -1,3 +1,4 @@
+import { assertCoreBridgeReady } from '../src/modules/installation-modules/core-bridge.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -161,7 +162,9 @@ describe.skipIf(!databaseUrl || process.env.BR7_DB_ACCEPTANCE !== '1')('BR7 DR P
         // BR7 resets operator access. The first API startup must still honor
         // both recorded decisions even though the legacy defaults are off.
         expect(await moduleSnapshot(target)).toEqual(before.snapshot);
-        await takeOverInstallationModules(target, legacyModuleValues(undefined));
+        await assertCoreBridgeReady(target, true);
+        await takeOverInstallationModules(target, legacyModuleValues(undefined)); // pre-cutover fallback
+        await assertCoreBridgeReady(target, true);
         expect(await moduleSnapshot(target)).toEqual(before.snapshot);
         const client = await target.connect();
         try {
