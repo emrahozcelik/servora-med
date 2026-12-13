@@ -8,6 +8,10 @@ lifecycle. [MOD-009](../../operations/mod-009-core-admission.md)
 defines when the temporary admission controls can retire. JobCard still
 decides which action a particular actor may take.
 
+The [MOD-011 transition plan](../../operations/mod-011-core-admission.md)
+maps both controls to their Core replacements. The current checks below
+remain in force until the compatibility and retirement releases are verified.
+
 For an installation that has completed takeover, go directly to
 [switching and recovery](#switching-and-recovery). PostgreSQL owns both
 decisions. Keep the environment and R4 profile unchanged. A routine

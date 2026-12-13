@@ -25,6 +25,9 @@ and withdrawal, held-slot resolution, result entry, approval and history.
 
 ## Retirement criteria
 
+[MOD-011](mod-011-core-admission.md) tracks the application of these
+criteria to the current writer, recovery cases and rollback target.
+
 Review these conditions before changing the controls or their defaults.
 This release keeps both operator actions and all stored decisions intact.
 

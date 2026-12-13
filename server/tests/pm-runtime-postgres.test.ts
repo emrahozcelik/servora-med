@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { legacyModuleValues, takeOverInstallationModules } from '../src/modules/installation-modules/takeover.js';
 import { PostgresOperatorRepository } from '../src/modules/operator/repository.js';
 import { readOutcomeAdmission } from '../src/modules/job-cards/outcome-admission.js';
+import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
 import { gatePoolStatements } from './support/lifecycle-intent-harness.js';
 import {
   buildPmService, databaseUrl, readDbBaseline, seedChangeRequest, seedPmOrg, seedVisitJob, withPmSchema,
@@ -21,6 +22,41 @@ async function login(repo: PostgresOperatorRepository, letter: string, now: Date
   });
   return { operatorId, sessionTokenHash, expectedVersion: 1, now };
 }
+
+describe.skipIf(!databaseUrl)('MOD-011 pre-cutover admission with V3 prerequisites ready', () => {
+  it.each([
+    { pm: false, v3: false, review: false },
+    { pm: true, v3: false, review: false },
+    { pm: true, v3: true, review: true },
+    { pm: false, v3: true, review: false },
+  ])('preserves stored PM=$pm and V3=$v3 across opposite startup defaults', async ({ pm, v3, review }) => {
+    await withPmSchema('core_restart', async pool => {
+      const legacy = (meeting: boolean, outcome: boolean) => legacyModuleValues(undefined, {
+        pastMeetingRecovery: { enabled: meeting },
+        outcomeReview: { enabled: outcome },
+      });
+      const snapshot = async () => ({
+        state: (await pool.query('SELECT * FROM installation_module_state ORDER BY module_key')).rows,
+        audit: (await pool.query('SELECT * FROM operator_audit_events ORDER BY id')).rows,
+      });
+      await takeOverInstallationModules(pool, legacy(pm, v3));
+      const before = await snapshot();
+      await takeOverInstallationModules(pool, legacy(!pm, !v3));
+      expect(await snapshot()).toEqual(before);
+
+      const client = await pool.connect();
+      try {
+        expect(await readOutcomeAdmission(client, false)).toEqual({ enabled: review, version: 1 });
+      } finally {
+        client.release();
+      }
+      await new PostgresJobCardRepository(pool).executeTransaction(async tx => {
+        expect(await tx.outcomeReviewEnabled()).toBe(review);
+        expect(await tx.pastMeetingRecoveryEnabled()).toBe(pm);
+      });
+    });
+  }, 30000);
+});
 
 describe.skipIf(!databaseUrl)('MOD-009 Core admission after partial restore', () => {
   it.each(['PAST_MEETING_RECOVERY', 'JOB_OUTCOME_REVIEW'] as const)(

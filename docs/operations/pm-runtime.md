@@ -13,6 +13,10 @@ Mevcut sürümde iki teknik kontrol de yürürlükte. İlk devralmadan sonra
 modül durumunu ve denetim kaydını aynı işlemde yazar. Rutin değişiklikte
 ortam dosyasını, servisi ve R4 profilini olduğu gibi bırakın.
 
+[MOD-011 geçiş planı](mod-011-core-admission.md) bu kontrolün kaldırılma
+koşullarını tanımlar. Kapalı bir kararı geçiş veya geri yükleme sırasında
+kendiliğinden açmayın. Geçiş tamamlanana kadar aşağıdaki kurallar geçerlidir.
+
 V3 açıkken PM kapatılamaz (`PM_REQUIRED`). Süresi dolmamış bir geçmiş
 görüşme rezervasyonu varsa `PM_BUSY` sonucu alınır. İşlemin tamamlanmasını
 veya süresinin dolmasını bekleyin. Kapatma yeni `RECORD_PAST_MEETING` ve
