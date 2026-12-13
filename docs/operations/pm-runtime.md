@@ -17,8 +17,8 @@ V3 açıkken PM kapatılamaz (`PM_REQUIRED`). Süresi dolmamış bir geçmiş
 görüşme rezervasyonu varsa `PM_BUSY` sonucu alınır. İşlemin tamamlanmasını
 veya süresinin dolmasını bekleyin. Kapatma yeni `RECORD_PAST_MEETING` ve
 `MEETING_HELD` girişlerini durdurur. Mevcut kayıtların sonuç ve onay akışı,
-başarılı isteklerin tekrarı ve geçmiş korunur. Kontrollerin gelecekteki
-ömrü ayrı değerlendirilir.
+başarılı isteklerin tekrarı ve geçmiş korunur. [MOD-009](mod-009-core-admission.md)
+bu geçici kontrollerin kaldırılma ve geri dönüş koşullarını tanımlar.
 
 ## İlk geçiş sırası (yalnız devralma öncesi)
 
@@ -48,7 +48,8 @@ başarılı isteklerin tekrarı ve geçmiş korunur. Kontrollerin gelecekteki
 - İlk devralmanın hemen ardından PAST_MEETING_RECOVERY satırında başlangıç için
   ENV_TAKEOVER ve sürüm 1 beklenir. Sonraki operatör kararlarında sürüm artar,
   kaynak OPERATOR olur. Aynı değişiklik için tek MODULE_STATE_CHANGED
-  kaydı bulunmalıdır. Eksik satırı ortam ayarından yeniden üretmeyin.
+  kaydı bulunmalıdır. Yalnızca operatör değişiklik kaydı kalsa bile
+  eksik satırı ortam ayarından yeniden üretmeyin.
 - Geri yüklemede PM kapalıyken V3 açık görünüyorsa yeni sonuç işlemleri
   engellenir. Ayarları denetim geçmişiyle karşılaştırıp operatör panelinde
   uzlaştırın. Geçmiş kayıtları silmeyin.
