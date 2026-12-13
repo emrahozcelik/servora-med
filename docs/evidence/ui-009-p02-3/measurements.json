@@ -1,0 +1,971 @@
+{
+  "packet": "UI-009 P-02.3",
+  "capturedAt": "2026-12-13T13:27:52.139Z",
+  "sourceSha": "af4bc2d241f1ff69d891cf2248cc109e9660fa9a",
+  "engine": "chromium",
+  "locale": "tr-TR",
+  "timezone": "Europe/Istanbul",
+  "totalRuns": 14,
+  "passedRuns": 14,
+  "screenshots": [
+    {
+      "file": "crm-phone-390-invalid.png",
+      "sha256": "8c5072d2c5a2767ce1abe7c9aa0163469078fb26b5fef8cc8ab4371e8d16184b",
+      "bytes": 35412
+    },
+    {
+      "file": "staff-phone-390-invalid.png",
+      "sha256": "2629b2f773fe4cf23c1461186b2be7438afad6319ebea548d04d29d66775c595",
+      "bytes": 44547
+    },
+    {
+      "file": "crm-desktop-1440-invalid.png",
+      "sha256": "6aaee1cfc971a71767a6c133df86ff5cb4532c37ca98d4595ede550de420b0f7",
+      "bytes": 93575
+    },
+    {
+      "file": "staff-desktop-1440-invalid.png",
+      "sha256": "2dc46cd5cc7634c1d4900f88fca1d9ee043731b1b5b52492fbfe9d2335c693ca",
+      "bytes": 131550
+    },
+    {
+      "file": "crm-text-200-invalid.png",
+      "sha256": "1ad9836818ead5bd81570c2259ab15750ae7f0d522f526fef0dc53cafb16422d",
+      "bytes": 38424
+    },
+    {
+      "file": "staff-text-200-invalid.png",
+      "sha256": "87d1b4ae209817da4e1f88e14e68221ccb6670d5f6541a0f8ee94cd0e0d17184",
+      "bytes": 44468
+    },
+    {
+      "file": "crm-reflow-400-invalid.png",
+      "sha256": "af36b6b3d10e3d2016063723f3588e4cff8c5642756ff28a3a11aa4e6fde83bd",
+      "bytes": 10972
+    },
+    {
+      "file": "staff-reflow-400-invalid.png",
+      "sha256": "281a8ad606affaf9ec05c453271fc28d884e63c074ef9e00d752fe9ddfa962e1",
+      "bytes": 9291
+    }
+  ],
+  "results": [
+    {
+      "surface": "crm-contact-edit",
+      "mode": "phone-320",
+      "viewport": {
+        "width": 320,
+        "height": 800
+      },
+      "textScale": 100,
+      "reducedMotion": false,
+      "overflow": {
+        "docOverflow": false,
+        "regionOverflow": false,
+        "drawerOverflow": false,
+        "docScrollWidth": 320,
+        "innerWidth": 320
+      },
+      "controls": {
+        "name": {
+          "width": 288,
+          "height": 49.03
+        },
+        "title": {
+          "width": 288,
+          "height": 49.03
+        },
+        "phone": {
+          "width": 288,
+          "height": 49.03
+        },
+        "email": {
+          "width": 288,
+          "height": 49.03
+        },
+        "cancel": {
+          "width": 288,
+          "height": 47.75
+        },
+        "save": {
+          "width": 288,
+          "height": 44
+        }
+      },
+      "targetViolations": [],
+      "bottomAction": {
+        "label": "Bilgileri kaydet",
+        "top": 414.59,
+        "bottom": 458.59,
+        "effectiveBottom": 738.3,
+        "occluded": false,
+        "hitPoints": 5
+      },
+      "invalidCheck": {
+        "activeId": "contact-name",
+        "nameInvalid": "true",
+        "emailInvalid": "true",
+        "titleInvalid": null,
+        "phoneInvalid": null,
+        "nameError": "Ad soyad zorunludur.",
+        "emailError": "Geçerli bir e-posta adresi girin.",
+        "row1TopDelta": 133.42,
+        "row2TopDelta": 98.64
+      },
+      "secondInvalidFocus": "contact-email",
+      "status": "PASS"
+    },
+    {
+      "surface": "staff-change-request",
+      "mode": "phone-320",
+      "viewport": {
+        "width": 320,
+        "height": 800
+      },
+      "textScale": 100,
+      "reducedMotion": false,
+      "drawerCopy": {
+        "title": "Yöneticiye öneri",
+        "schedule": "Paz 13 Ara · 23:30–Pzt 14 Ara · 01:30",
+        "help": "Durumu kısaca açıklayın. En fazla 2.000 karakter.",
+        "preview": "Yöneticiniz önerinizi inceler. İşin durumu ve varsa planı kendiliğinden değişmez."
+      },
+      "overflow": {
+        "docOverflow": false,
+        "regionOverflow": false,
+        "drawerOverflow": false,
+        "docScrollWidth": 320,
+        "innerWidth": 320
+      },
+      "controls": {
+        "close": {
+          "width": 44,
+          "height": 44
+        },
+        "reason": {
+          "width": 286,
+          "height": 44
+        },
+        "text": {
+          "width": 286,
+          "height": 121.03
+        },
+        "cancel": {
+          "width": 286,
+          "height": 47.75
+        },
+        "submit": {
+          "width": 286,
+          "height": 44
+        }
+      },
+      "targetViolations": [],
+      "bottomAction": {
+        "label": "Öneriyi gönder",
+        "top": 754.5,
+        "bottom": 798.5,
+        "effectiveBottom": 800,
+        "occluded": false,
+        "hitPoints": 5
+      },
+      "invalidCheck": {
+        "activeId": "change-request-reason",
+        "reasonInvalid": "true",
+        "textInvalid": null,
+        "reasonError": "Bir neden seçin.",
+        "textValue": "Klinik kapalı."
+      },
+      "escapeCheck": {
+        "drawerOpen": false,
+        "focusedTrigger": true
+      },
+      "status": "PASS"
+    },
+    {
+      "surface": "crm-contact-edit",
+      "mode": "phone-390",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "textScale": 100,
+      "reducedMotion": false,
+      "overflow": {
+        "docOverflow": false,
+        "regionOverflow": false,
+        "drawerOverflow": false,
+        "docScrollWidth": 390,
+        "innerWidth": 390
+      },
+      "controls": {
+        "name": {
+          "width": 358,
+          "height": 49.03
+        },
+        "title": {
+          "width": 358,
+          "height": 49.03
+        },
+        "phone": {
+          "width": 358,
+          "height": 49.03
+        },
+        "email": {
+          "width": 358,
+          "height": 49.03
+        },
+        "cancel": {
+          "width": 358,
+          "height": 47.75
+        },
+        "save": {
+          "width": 358,
+          "height": 44
+        }
+      },
+      "targetViolations": [],
+      "bottomAction": {
+        "label": "Bilgileri kaydet",
+        "top": 483.59,
+        "bottom": 527.59,
+        "effectiveBottom": 782.3,
+        "occluded": false,
+        "hitPoints": 5
+      },
+      "invalidCheck": {
+        "activeId": "contact-name",
+        "nameInvalid": "true",
+        "emailInvalid": "true",
+        "titleInvalid": null,
+        "phoneInvalid": null,
+        "nameError": "Ad soyad zorunludur.",
+        "emailError": "Geçerli bir e-posta adresi girin.",
+        "row1TopDelta": 133.42,
+        "row2TopDelta": 98.64
+      },
+      "secondInvalidFocus": "contact-email",
+      "status": "PASS"
+    },
+    {
+      "surface": "staff-change-request",
+      "mode": "phone-390",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "textScale": 100,
+      "reducedMotion": false,
+      "drawerCopy": {
+        "title": "Yöneticiye öneri",
+        "schedule": "Paz 13 Ara · 23:30–Pzt 14 Ara · 01:30",
+        "help": "Durumu kısaca açıklayın. En fazla 2.000 karakter.",
+        "preview": "Yöneticiniz önerinizi inceler. İşin durumu ve varsa planı kendiliğinden değişmez."
+      },
+      "overflow": {
+        "docOverflow": false,
+        "regionOverflow": false,
+        "drawerOverflow": false,
+        "docScrollWidth": 390,
+        "innerWidth": 390
+      },
+      "controls": {
+        "close": {
+          "width": 44,
+          "height": 44
+        },
+        "reason": {
+          "width": 356,
+          "height": 44
+        },
+        "text": {
+          "width": 356,
+          "height": 121.03
+        },
+        "cancel": {
+          "width": 356,
+          "height": 47.75
+        },
+        "submit": {
+          "width": 356,
+          "height": 44
+        }
+      },
+      "targetViolations": [],
+      "bottomAction": {
+        "label": "Öneriyi gönder",
+        "top": 783,
+        "bottom": 827,
+        "effectiveBottom": 844,
+        "occluded": false,
+        "hitPoints": 5
+      },
+      "invalidCheck": {
+        "activeId": "change-request-reason",
+        "reasonInvalid": "true",
+        "textInvalid": null,
+        "reasonError": "Bir neden seçin.",
+        "textValue": "Klinik kapalı."
+      },
+      "escapeCheck": {
+        "drawerOpen": false,
+        "focusedTrigger": true
+      },
+      "status": "PASS"
+    },
+    {
+      "surface": "crm-contact-edit",
+      "mode": "tablet-768",
+      "viewport": {
+        "width": 768,
+        "height": 1024
+      },
+      "textScale": 100,
+      "reducedMotion": false,
+      "overflow": {
+        "docOverflow": false,
+        "regionOverflow": false,
+        "drawerOverflow": false,
+        "docScrollWidth": 768,
+        "innerWidth": 768
+      },
+      "controls": {
+        "name": {
+          "width": 360,
+          "height": 49.03
+        },
+        "title": {
+          "width": 360,
+          "height": 49.03
+        },
+        "phone": {
+          "width": 360,
+          "height": 49.03
+        },
+        "email": {
+          "width": 360,
+          "height": 49.03
+        },
+        "cancel": {
+          "width": 112,
+          "height": 47.75
+        },
+        "save": {
+          "width": 136.36,
+          "height": 47.75
+        }
+      },
+      "targetViolations": [],
+      "bottomAction": {
+        "label": "Bilgileri kaydet",
+        "top": 539.56,
+        "bottom": 587.31,
+        "effectiveBottom": 962.3,
+        "occluded": false,
+        "hitPoints": 5
+      },
+      "invalidCheck": {
+        "activeId": "contact-name",
+        "nameInvalid": "true",
+        "emailInvalid": "true",
+        "titleInvalid": null,
+        "phoneInvalid": null,
+        "nameError": "Ad soyad zorunludur.",
+        "emailError": "Geçerli bir e-posta adresi girin.",
+        "row1TopDelta": 0,
+        "row2TopDelta": 0
+      },
+      "secondInvalidFocus": "contact-email",
+      "status": "PASS"
+    },
+    {
+      "surface": "staff-change-request",
+      "mode": "tablet-768",
+      "viewport": {
+        "width": 768,
+        "height": 1024
+      },
+      "textScale": 100,
+      "reducedMotion": false,
+      "drawerCopy": {
+        "title": "Yöneticiye öneri",
+        "schedule": "Paz 13 Ara · 23:30–Pzt 14 Ara · 01:30",
+        "help": "Durumu kısaca açıklayın. En fazla 2.000 karakter.",
+        "preview": "Yöneticiniz önerinizi inceler. İşin durumu ve varsa planı kendiliğinden değişmez."
+      },
+      "overflow": {
+        "docOverflow": false,
+        "regionOverflow": false,
+        "drawerOverflow": false,
+        "docScrollWidth": 768,
+        "innerWidth": 768
+      },
+      "controls": {
+        "close": {
+          "width": 44,
+          "height": 44
+        },
+        "reason": {
+          "width": 446,
+          "height": 44
+        },
+        "text": {
+          "width": 446,
+          "height": 121.03
+        },
+        "cancel": {
+          "width": 112,
+          "height": 47.75
+        },
+        "submit": {
+          "width": 134.45,
+          "height": 47.75
+        }
+      },
+      "targetViolations": [],
+      "bottomAction": {
+        "label": "Öneriyi gönder",
+        "top": 621.36,
+        "bottom": 669.11,
+        "effectiveBottom": 1024,
+        "occluded": false,
+        "hitPoints": 5
+      },
+      "invalidCheck": {
+        "activeId": "change-request-reason",
+        "reasonInvalid": "true",
+        "textInvalid": null,
+        "reasonError": "Bir neden seçin.",
+        "textValue": "Klinik kapalı."
+      },
+      "escapeCheck": {
+        "drawerOpen": false,
+        "focusedTrigger": true
+      },
+      "status": "PASS"
+    },
+    {
+      "surface": "crm-contact-edit",
+      "mode": "desktop-1440",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "textScale": 100,
+      "reducedMotion": false,
+      "overflow": {
+        "docOverflow": false,
+        "regionOverflow": false,
+        "drawerOverflow": false,
+        "docScrollWidth": 1440,
+        "innerWidth": 1440
+      },
+      "controls": {
+        "name": {
+          "width": 360,
+          "height": 49.03
+        },
+        "title": {
+          "width": 360,
+          "height": 49.03
+        },
+        "phone": {
+          "width": 360,
+          "height": 49.03
+        },
+        "email": {
+          "width": 360,
+          "height": 49.03
+        },
+        "cancel": {
+          "width": 112,
+          "height": 47.75
+        },
+        "save": {
+          "width": 136.36,
+          "height": 47.75
+        }
+      },
+      "targetViolations": [],
+      "bottomAction": {
+        "label": "Bilgileri kaydet",
+        "top": 568.16,
+        "bottom": 615.91,
+        "effectiveBottom": 900,
+        "occluded": false,
+        "hitPoints": 5
+      },
+      "invalidCheck": {
+        "activeId": "contact-name",
+        "nameInvalid": "true",
+        "emailInvalid": "true",
+        "titleInvalid": null,
+        "phoneInvalid": null,
+        "nameError": "Ad soyad zorunludur.",
+        "emailError": "Geçerli bir e-posta adresi girin.",
+        "row1TopDelta": 0,
+        "row2TopDelta": 0
+      },
+      "secondInvalidFocus": "contact-email",
+      "status": "PASS"
+    },
+    {
+      "surface": "staff-change-request",
+      "mode": "desktop-1440",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "textScale": 100,
+      "reducedMotion": false,
+      "drawerCopy": {
+        "title": "Yöneticiye öneri",
+        "schedule": "Paz 13 Ara · 23:30–Pzt 14 Ara · 01:30",
+        "help": "Durumu kısaca açıklayın. En fazla 2.000 karakter.",
+        "preview": "Yöneticiniz önerinizi inceler. İşin durumu ve varsa planı kendiliğinden değişmez."
+      },
+      "overflow": {
+        "docOverflow": false,
+        "regionOverflow": false,
+        "drawerOverflow": false,
+        "docScrollWidth": 1440,
+        "innerWidth": 1440
+      },
+      "controls": {
+        "close": {
+          "width": 44,
+          "height": 44
+        },
+        "reason": {
+          "width": 446,
+          "height": 44
+        },
+        "text": {
+          "width": 446,
+          "height": 121.03
+        },
+        "cancel": {
+          "width": 112,
+          "height": 47.75
+        },
+        "submit": {
+          "width": 134.45,
+          "height": 47.75
+        }
+      },
+      "targetViolations": [],
+      "bottomAction": {
+        "label": "Öneriyi gönder",
+        "top": 621.36,
+        "bottom": 669.11,
+        "effectiveBottom": 900,
+        "occluded": false,
+        "hitPoints": 5
+      },
+      "invalidCheck": {
+        "activeId": "change-request-reason",
+        "reasonInvalid": "true",
+        "textInvalid": null,
+        "reasonError": "Bir neden seçin.",
+        "textValue": "Klinik kapalı."
+      },
+      "escapeCheck": {
+        "drawerOpen": false,
+        "focusedTrigger": true
+      },
+      "status": "PASS"
+    },
+    {
+      "surface": "crm-contact-edit",
+      "mode": "text-200",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "textScale": 200,
+      "reducedMotion": false,
+      "overflow": {
+        "docOverflow": false,
+        "regionOverflow": false,
+        "drawerOverflow": false,
+        "docScrollWidth": 390,
+        "innerWidth": 390
+      },
+      "controls": {
+        "name": {
+          "width": 326,
+          "height": 88
+        },
+        "title": {
+          "width": 326,
+          "height": 88
+        },
+        "phone": {
+          "width": 326,
+          "height": 88
+        },
+        "email": {
+          "width": 326,
+          "height": 88
+        },
+        "cancel": {
+          "width": 326,
+          "height": 88
+        },
+        "save": {
+          "width": 326,
+          "height": 88
+        }
+      },
+      "targetViolations": [],
+      "bottomAction": {
+        "label": "Bilgileri kaydet",
+        "top": 346.31,
+        "bottom": 434.31,
+        "effectiveBottom": 692.89,
+        "occluded": false,
+        "hitPoints": 5
+      },
+      "invalidCheck": {
+        "activeId": "contact-name",
+        "nameInvalid": "true",
+        "emailInvalid": "true",
+        "titleInvalid": null,
+        "phoneInvalid": null,
+        "nameError": "Ad soyad zorunludur.",
+        "emailError": "Geçerli bir e-posta adresi girin.",
+        "row1TopDelta": 256.78,
+        "row2TopDelta": 187.19
+      },
+      "secondInvalidFocus": "contact-email",
+      "status": "PASS"
+    },
+    {
+      "surface": "staff-change-request",
+      "mode": "text-200",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "textScale": 200,
+      "reducedMotion": false,
+      "drawerCopy": {
+        "title": "Yöneticiye öneri",
+        "schedule": "Paz 13 Ara · 23:30–Pzt 14 Ara · 01:30",
+        "help": "Durumu kısaca açıklayın. En fazla 2.000 karakter.",
+        "preview": "Yöneticiniz önerinizi inceler. İşin durumu ve varsa planı kendiliğinden değişmez."
+      },
+      "overflow": {
+        "docOverflow": false,
+        "regionOverflow": false,
+        "drawerOverflow": false,
+        "docScrollWidth": 390,
+        "innerWidth": 390
+      },
+      "controls": {
+        "close": {
+          "width": 88,
+          "height": 88
+        },
+        "reason": {
+          "width": 324,
+          "height": 88
+        },
+        "text": {
+          "width": 324,
+          "height": 144.06
+        },
+        "cancel": {
+          "width": 324,
+          "height": 88
+        },
+        "submit": {
+          "width": 324,
+          "height": 88
+        }
+      },
+      "targetViolations": [],
+      "bottomAction": {
+        "label": "Öneriyi gönder",
+        "top": 755.56,
+        "bottom": 843.56,
+        "effectiveBottom": 844,
+        "occluded": false,
+        "hitPoints": 5
+      },
+      "invalidCheck": {
+        "activeId": "change-request-reason",
+        "reasonInvalid": "true",
+        "textInvalid": null,
+        "reasonError": "Bir neden seçin.",
+        "textValue": "Klinik kapalı."
+      },
+      "escapeCheck": {
+        "drawerOpen": false,
+        "focusedTrigger": true
+      },
+      "status": "PASS"
+    },
+    {
+      "surface": "crm-contact-edit",
+      "mode": "reflow-400",
+      "viewport": {
+        "width": 320,
+        "height": 225
+      },
+      "textScale": 100,
+      "reducedMotion": false,
+      "overflow": {
+        "docOverflow": false,
+        "regionOverflow": false,
+        "drawerOverflow": false,
+        "docScrollWidth": 320,
+        "innerWidth": 320
+      },
+      "controls": {
+        "name": {
+          "width": 288,
+          "height": 49.03
+        },
+        "title": {
+          "width": 288,
+          "height": 49.03
+        },
+        "phone": {
+          "width": 288,
+          "height": 49.03
+        },
+        "email": {
+          "width": 288,
+          "height": 49.03
+        },
+        "cancel": {
+          "width": 288,
+          "height": 47.75
+        },
+        "save": {
+          "width": 288,
+          "height": 44
+        }
+      },
+      "targetViolations": [],
+      "bottomAction": {
+        "label": "Bilgileri kaydet",
+        "top": 74.59,
+        "bottom": 118.59,
+        "effectiveBottom": 163.3,
+        "occluded": false,
+        "hitPoints": 5
+      },
+      "invalidCheck": {
+        "activeId": "contact-name",
+        "nameInvalid": "true",
+        "emailInvalid": "true",
+        "titleInvalid": null,
+        "phoneInvalid": null,
+        "nameError": "Ad soyad zorunludur.",
+        "emailError": "Geçerli bir e-posta adresi girin.",
+        "row1TopDelta": 133.42,
+        "row2TopDelta": 98.64
+      },
+      "secondInvalidFocus": "contact-email",
+      "status": "PASS"
+    },
+    {
+      "surface": "staff-change-request",
+      "mode": "reflow-400",
+      "viewport": {
+        "width": 320,
+        "height": 225
+      },
+      "textScale": 100,
+      "reducedMotion": false,
+      "drawerCopy": {
+        "title": "Yöneticiye öneri",
+        "schedule": "Paz 13 Ara · 23:30–Pzt 14 Ara · 01:30",
+        "help": "Durumu kısaca açıklayın. En fazla 2.000 karakter.",
+        "preview": "Yöneticiniz önerinizi inceler. İşin durumu ve varsa planı kendiliğinden değişmez."
+      },
+      "overflow": {
+        "docOverflow": false,
+        "regionOverflow": false,
+        "drawerOverflow": false,
+        "docScrollWidth": 320,
+        "innerWidth": 320
+      },
+      "controls": {
+        "close": {
+          "width": 44,
+          "height": 44
+        },
+        "reason": {
+          "width": 286,
+          "height": 44
+        },
+        "text": {
+          "width": 286,
+          "height": 121.03
+        },
+        "cancel": {
+          "width": 286,
+          "height": 47.75
+        },
+        "submit": {
+          "width": 286,
+          "height": 44
+        }
+      },
+      "targetViolations": [],
+      "bottomAction": {
+        "label": "Öneriyi gönder",
+        "top": 180,
+        "bottom": 224,
+        "effectiveBottom": 225,
+        "occluded": false,
+        "hitPoints": 5
+      },
+      "invalidCheck": {
+        "activeId": "change-request-reason",
+        "reasonInvalid": "true",
+        "textInvalid": null,
+        "reasonError": "Bir neden seçin.",
+        "textValue": "Klinik kapalı."
+      },
+      "escapeCheck": {
+        "drawerOpen": false,
+        "focusedTrigger": true
+      },
+      "status": "PASS"
+    },
+    {
+      "surface": "crm-contact-edit",
+      "mode": "reduced-motion",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "textScale": 100,
+      "reducedMotion": true,
+      "overflow": {
+        "docOverflow": false,
+        "regionOverflow": false,
+        "drawerOverflow": false,
+        "docScrollWidth": 390,
+        "innerWidth": 390
+      },
+      "controls": {
+        "name": {
+          "width": 358,
+          "height": 49.03
+        },
+        "title": {
+          "width": 358,
+          "height": 49.03
+        },
+        "phone": {
+          "width": 358,
+          "height": 49.03
+        },
+        "email": {
+          "width": 358,
+          "height": 49.03
+        },
+        "cancel": {
+          "width": 358,
+          "height": 47.75
+        },
+        "save": {
+          "width": 358,
+          "height": 44
+        }
+      },
+      "targetViolations": [],
+      "bottomAction": {
+        "label": "Bilgileri kaydet",
+        "top": 483.59,
+        "bottom": 527.59,
+        "effectiveBottom": 782.3,
+        "occluded": false,
+        "hitPoints": 5
+      },
+      "invalidCheck": {
+        "activeId": "contact-name",
+        "nameInvalid": "true",
+        "emailInvalid": "true",
+        "titleInvalid": null,
+        "phoneInvalid": null,
+        "nameError": "Ad soyad zorunludur.",
+        "emailError": "Geçerli bir e-posta adresi girin.",
+        "row1TopDelta": 133.42,
+        "row2TopDelta": 98.64
+      },
+      "secondInvalidFocus": "contact-email",
+      "status": "PASS"
+    },
+    {
+      "surface": "staff-change-request",
+      "mode": "reduced-motion",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "textScale": 100,
+      "reducedMotion": true,
+      "drawerCopy": {
+        "title": "Yöneticiye öneri",
+        "schedule": "Paz 13 Ara · 23:30–Pzt 14 Ara · 01:30",
+        "help": "Durumu kısaca açıklayın. En fazla 2.000 karakter.",
+        "preview": "Yöneticiniz önerinizi inceler. İşin durumu ve varsa planı kendiliğinden değişmez."
+      },
+      "overflow": {
+        "docOverflow": false,
+        "regionOverflow": false,
+        "drawerOverflow": false,
+        "docScrollWidth": 390,
+        "innerWidth": 390
+      },
+      "controls": {
+        "close": {
+          "width": 44,
+          "height": 44
+        },
+        "reason": {
+          "width": 356,
+          "height": 44
+        },
+        "text": {
+          "width": 356,
+          "height": 121.03
+        },
+        "cancel": {
+          "width": 356,
+          "height": 47.75
+        },
+        "submit": {
+          "width": 356,
+          "height": 44
+        }
+      },
+      "targetViolations": [],
+      "bottomAction": {
+        "label": "Öneriyi gönder",
+        "top": 783,
+        "bottom": 827,
+        "effectiveBottom": 844,
+        "occluded": false,
+        "hitPoints": 5
+      },
+      "invalidCheck": {
+        "activeId": "change-request-reason",
+        "reasonInvalid": "true",
+        "textInvalid": null,
+        "reasonError": "Bir neden seçin.",
+        "textValue": "Klinik kapalı."
+      },
+      "escapeCheck": {
+        "drawerOpen": false,
+        "focusedTrigger": true
+      },
+      "status": "PASS"
+    }
+  ]
+}

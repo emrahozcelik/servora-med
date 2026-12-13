@@ -54,6 +54,12 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+/** Mirrors real typing: native value setter + bubbling input event. */
+function setNativeValue(element: HTMLInputElement, value: string) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(element, value);
+  element.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 async function settle() {
   await act(async () => {
     await vi.dynamicImportSettled();
@@ -256,6 +262,73 @@ describe('CRM detail screen concurrency', () => {
     expect(document.activeElement).toBe(container.querySelector('.record-commands'));
     expect((container.querySelector('#contact-name') as HTMLInputElement).value).toBe('Kaydedilmemiş kişi adı');
     expect(container.textContent).not.toContain('Birincil kişi yap');
+  });
+
+  it('rejects an invalid or whitespace-only contact edit before calling the API', async () => {
+    const secondary = { ...contact('contact-2', 'Selin Ak'), title: 'Sekreter', phone: '05000000000' };
+    crm.getContact.mockResolvedValue(secondary);
+    crm.getCustomer.mockResolvedValue(customer('customer-1', 'Demo Klinik'));
+    const router = createMemoryRouter(
+      [{ path: '/customers/:customerId/contacts/:contactId', element: <ContactRoute user={manager} /> }],
+      { initialEntries: ['/customers/customer-1/contacts/contact-2'] },
+    );
+    await render(router); await settle();
+
+    const name = container.querySelector('#contact-name') as HTMLInputElement;
+    const email = container.querySelector('#contact-email') as HTMLInputElement;
+    const form = container.querySelector('form.record-form') as HTMLFormElement;
+    name.value = '   ';
+    await act(async () => form.requestSubmit());
+    expect(crm.updateContact).not.toHaveBeenCalled();
+    expect(container.querySelector('#contact-name-error')?.textContent).toBe('Ad soyad zorunludur.');
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    expect(email.getAttribute('aria-invalid')).toBeNull();
+    expect(document.activeElement).toBe(name);
+
+    await act(async () => setNativeValue(name, 'Selin Ak'));
+    email.value = 'sekreter@example.test';
+    expect(container.querySelector('#contact-name-error')).toBeNull();
+    email.value = 'bozuk';
+    await act(async () => form.requestSubmit());
+    expect(crm.updateContact).not.toHaveBeenCalled();
+    expect(container.querySelector('#contact-email-error')?.textContent).toBe('Geçerli bir e-posta adresi girin.');
+    expect(email.getAttribute('aria-invalid')).toBe('true');
+    expect(name.getAttribute('aria-invalid')).toBeNull();
+    expect(document.activeElement).toBe(email);
+  });
+
+  it('sends cleared optional contact fields as null and shows the pending save label', async () => {
+    const secondary = {
+      ...contact('contact-2', 'Selin Ak'), title: 'Sekreter', phone: '05000000000', email: 'sekreter@example.test',
+    };
+    const saved = contact('contact-2', 'Selin Ak', false, 2);
+    const save = deferred<Contact>();
+    crm.getContact.mockResolvedValue(secondary);
+    crm.getCustomer.mockResolvedValue(customer('customer-1', 'Demo Klinik'));
+    crm.updateContact.mockReturnValue(save.promise);
+    const router = createMemoryRouter(
+      [{ path: '/customers/:customerId/contacts/:contactId', element: <ContactRoute user={manager} /> }],
+      { initialEntries: ['/customers/customer-1/contacts/contact-2'] },
+    );
+    await render(router); await settle();
+
+    (container.querySelector('#contact-title') as HTMLInputElement).value = '';
+    (container.querySelector('#contact-phone') as HTMLInputElement).value = '';
+    (container.querySelector('#contact-email') as HTMLInputElement).value = '';
+    await act(async () => (container.querySelector('form.record-form') as HTMLFormElement).requestSubmit());
+
+    expect(crm.updateContact).toHaveBeenCalledTimes(1);
+    expect(crm.updateContact).toHaveBeenCalledWith('customer-1', 'contact-2', {
+      expectedVersion: 1, name: 'Selin Ak', title: null, phone: null, email: null,
+    });
+    const pendingSave = Array.from(container.querySelectorAll('button'))
+      .find((button) => button.textContent === 'Kaydediliyor…');
+    expect(pendingSave).toBeTruthy();
+    expect(pendingSave?.disabled).toBe(true);
+
+    await act(async () => save.resolve(saved)); await settle();
+    expect(container.textContent).toContain('İlgili kişi bilgileri güncellendi.');
+    expect(container.textContent).toContain('Bilgileri kaydet');
   });
 
   it('prevents duplicate make-primary commands while confirmation is pending', async () => {
