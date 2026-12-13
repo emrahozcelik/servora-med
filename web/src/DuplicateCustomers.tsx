@@ -11,6 +11,7 @@ import { LoadingSkeleton } from './ui/antd/LoadingSkeleton';
 import { ResultState } from './ui/antd/ResultState';
 import { customerStatusLabels, customerTypeLabels, getCustomerOperationalSummary, type CustomerOperationalSummary } from './services/crm-api';
 import { buildContextState } from './shell/context-return';
+import { returnLabel } from './shell/route-navigation';
 import { useOptionalRouteNavigation } from './shell/route-navigation-provider';
 import { useDuplicateRead, duplicateReadPauseScope as readPauseScope } from './useDuplicateRead';
 import './duplicate-customers.css';
@@ -164,7 +165,7 @@ export function DuplicateComparisonScreen({ user }: { user: CurrentUser }) {
   const focusState = typeof entry?.duplicateFocus === 'string' ? { duplicateFocus: entry.duplicateFocus } : undefined;
   return <main className="workspace duplicate-workspace" aria-busy={state.busy}>
     <PageHeader fallbackTitle="Müşteri karşılaştırması"
-      returnSlot={<Link className="route-return-link" to={returnTarget.to} state={focusState} aria-label={`${returnTarget.label}'e dön`}>‹ {returnTarget.label}</Link>}
+      returnSlot={<Link className="route-return-link" to={returnTarget.to} state={focusState} aria-label={navigation?.desktopContextLabel ?? returnLabel(navigation?.hierarchyParent?.id, returnTarget.label)}>‹ {returnTarget.label}</Link>}
       actions={<button type="button" className="secondary-button" onClick={state.reload} disabled={state.busy || state.retryAt !== null}>Yenile</button>} />
     {state.busy && !state.data && <LoadingSkeleton title="Karşılaştırma yükleniyor" rows={6} />}
     {state.error && <DuplicateReadError error={state.error} retainedData={state.data !== null} retryAt={state.retryAt} retryAuto={state.retryAuto} busy={state.busy} onReload={state.reload}

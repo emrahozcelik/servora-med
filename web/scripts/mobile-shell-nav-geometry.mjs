@@ -76,11 +76,9 @@ createRoot(document.getElementById('root')).render(
             <a className="secondary-button" href="#personel">Personel ayrılma ekranına dön ve planı yenile</a>
           </nav>
         ) : null}
-        <main className="workspace" data-fixture-main>
-          <PageHeader
-            description="Yerel geometri fixture'ı; gerçek bileşenler ve üretim CSS'i."
-            actions={report ? <ReportNavigation current={report} /> : undefined}
-          />
+        <main className={report ? 'workspace report-workspace' : 'workspace'} data-fixture-main>
+          <PageHeader description="Yerel geometri fixture'ı; gerçek bileşenler ve üretim CSS'i." />
+          {report && <ReportNavigation current={report} />}
           <section className="surface" style={{ minHeight: '140vh', padding: '1rem' }}>
             <h2>Operasyon içeriği</h2>
             <p>Yerel sentetik veri.</p>

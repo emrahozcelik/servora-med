@@ -6,6 +6,7 @@ import {
   buildBreadcrumb,
   resolveHierarchyParent,
   resolveReturnTarget,
+  returnLabel,
 } from '../shell/route-navigation';
 import { useOptionalRouteNavigation } from '../shell/route-navigation-provider';
 
@@ -114,7 +115,7 @@ export function PageHeader({
         className="route-return-link"
         to={returnTarget.to}
         state={navigation?.returnState}
-        aria-label={`${returnTarget.label}'e dön`}
+        aria-label={resolvedReturn.desktopContextLabel ?? returnLabel(hierarchy?.id, returnTarget.label)}
       >
         ‹ {returnTarget.label}
       </Link>
@@ -128,8 +129,9 @@ export function PageHeader({
   const eyebrowText = eyebrow;
   return (
     <header className="page-header" data-page-header={resolved.identity.id}>
-      {breadcrumbNode}
-      {returnNode}
+      {resolved.identity.id === 'jobDetail' && resolvedReturn.showContextControl
+        ? <div className="job-origin">{breadcrumbNode}{returnNode}</div>
+        : <>{breadcrumbNode}{returnNode}</>}
       {eyebrowText && (
         <p className="page-header-eyebrow">{eyebrowText}</p>
       )}

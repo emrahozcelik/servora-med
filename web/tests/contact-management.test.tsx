@@ -46,6 +46,18 @@ describe('Contact management', () => {
     expect(ready).not.toContain('İlgili kişi ekle');
   });
 
+  it('shows primary status once, without a repeated contact eyebrow or an empty secondary slot', () => {
+    for (const contact of [primary, secondary]) {
+      const html = renderToStaticMarkup(<ContactDetailView contact={contact} customerName="Demo Klinik" pending={false}
+        error="" notice="" onBack={() => {}} onSave={() => {}} onMakePrimary={() => {}} />);
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      expect(doc.querySelectorAll('.record-status')).toHaveLength(contact.isPrimary ? 1 : 0);
+      expect(doc.querySelector('.page-header-eyebrow')).toBeNull();
+      expect(doc.querySelector('h1')?.textContent).toBe(contact.name);
+      expect(doc.querySelector('#contact-fields-title')?.textContent).toBe('İlgili kişi bilgileri');
+    }
+  });
+
   it('separates editable fields from primary command without lifecycle actions', () => {
     const html = renderToStaticMarkup(<ContactDetailView contact={secondary} customerName="Demo Klinik" pending={false}
       error="" notice="" onBack={() => {}} onSave={() => {}} onMakePrimary={() => {}} />);

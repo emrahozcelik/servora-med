@@ -1360,8 +1360,9 @@ export function JobDetailPanel({
           commands directly below the strip; desktop keeps them in the work rail
           (DECISIONS.md UI-005). */}
       <div data-job-detail-section="heading">
-        <PageHeader eyebrow={typeLabel} fallbackTitle={job.title} />
+        <PageHeader eyebrow={narrow ? undefined : typeLabel} fallbackTitle={job.title} />
         <div className="detail-heading-meta" data-job-detail-meta="true">
+        {narrow && <span className="page-header-eyebrow">{typeLabel}</span>}
         <StatusChip status={job.status} />
         <PriorityChip priority={job.priority} longLabel />
         <FollowUpBadge visible={job.followUpContext !== null} />
