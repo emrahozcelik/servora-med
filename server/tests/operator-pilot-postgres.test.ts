@@ -321,7 +321,8 @@ async function seedState(enabled: boolean, messagingEnabled = false): Promise<vo
     `INSERT INTO installation_module_state (module_key, enabled, version, source, updated_at)
      VALUES ('OVERVIEW', $1, 1, 'ENV_TAKEOVER', now()),
             ('MESSAGING', $2, 1, 'ENV_TAKEOVER', now()),
-            ('JOB_OUTCOME_REVIEW', false, 1, 'ENV_TAKEOVER', now())`,
+            ('JOB_OUTCOME_REVIEW', false, 1, 'ENV_TAKEOVER', now()),
+            ('PAST_MEETING_RECOVERY', false, 1, 'ENV_TAKEOVER', now())`,
     [enabled, messagingEnabled],
   );
 }
@@ -902,7 +903,13 @@ describe.skipIf(!databaseUrl)('OP5 capability enforcement', { timeout: 60_000 },
       pastMeetingRecovery: { enabled: true },
     };
     const ready = await createApp({ config });
+    const pm = 'PAST_MEETING_RECOVERY';
+    expect((await put(ready, cookie, payload, key)).json().code).toBe('OUTCOME_DEPENDENCIES');
+    expect((await put(ready, await customerLogin(ready), payload, pm)).statusCode).toBe(401);
+    expect((await put(ready, cookie, payload, pm)).json().module).toMatchObject({ key: pm, enabled: true, version: 2 });
+    const closePm = { enabled: false, expectedVersion: 2 };
     const on = await put(ready, cookie, payload, key);
+    expect((await put(ready, cookie, closePm, pm)).json().code).toBe('PM_REQUIRED');
     expect(on.statusCode).toBe(200);
     expect(on.json().module).toMatchObject({ key, enabled: true, version: 2, source: 'OPERATOR' });
     const missingDependency = await call(app, 'GET', '/api/operator/modules', undefined, { cookie });
@@ -910,7 +917,9 @@ describe.skipIf(!databaseUrl)('OP5 capability enforcement', { timeout: 60_000 },
       .toContain('yeni sonuç kaydı durdu');
     const off = await put(ready, cookie, { enabled: false, expectedVersion: 2 }, key);
     expect(off.json().module).toMatchObject({ key, enabled: false, version: 3 });
-    expect(await auditRows('MODULE_STATE_CHANGED')).toHaveLength(2);
+    expect((await put(ready, cookie, closePm, pm)).json().module).toMatchObject({ key: pm, enabled: false, version: 3 });
+    expect((await put(ready, cookie, closePm, pm)).json().code).toBe('MODULE_VERSION_CONFLICT');
+    expect(await auditRows('MODULE_STATE_CHANGED')).toHaveLength(4);
   });
 
   it('the module list shape for a capable operator', async () => {
@@ -920,7 +929,7 @@ describe.skipIf(!databaseUrl)('OP5 capability enforcement', { timeout: 60_000 },
 
     expect(res.statusCode).toBe(200);
     const { modules } = res.json();
-    expect(modules).toHaveLength(3);
+    expect(modules).toHaveLength(4);
     expect(modules[0]).toMatchObject({ key: 'OVERVIEW', enabled: true, version: 1, source: 'ENV_TAKEOVER' });
     expect(modules[1]).toMatchObject({ key: 'MESSAGING', enabled: false, version: 1, source: 'ENV_TAKEOVER' });
     expect(typeof modules[0].label).toBe('string');
@@ -1155,7 +1164,7 @@ describe.skipIf(!databaseUrl)('OP9 unknown module key', { timeout: 60_000 }, () 
     expect(res.statusCode).toBe(404);
     expect(res.json().code).toBe('NOT_FOUND');
     expect(await stateRow()).toMatchObject({ enabled: false, version: 1 });
-    expect((await pool.query(`SELECT count(*)::int AS n FROM installation_module_state`)).rows[0].n).toBe(3);
+    expect((await pool.query(`SELECT count(*)::int AS n FROM installation_module_state`)).rows[0].n).toBe(4);
     expect(await auditCount()).toBe(events);
   });
 
@@ -1172,7 +1181,7 @@ describe.skipIf(!databaseUrl)('OP9 unknown module key', { timeout: 60_000 }, () 
       `INSERT INTO installation_module_state (module_key, enabled, version, source, updated_at)
        VALUES ('CALENDAR', true, 1, 'ENV_TAKEOVER', now())`,
     );
-    await expect(takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false })).rejects.toThrow(
+    await expect(takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false })).rejects.toThrow(
       /outside the registry: CALENDAR; controlled recovery required/,
     );
   });
@@ -1187,43 +1196,43 @@ describe.skipIf(!databaseUrl)('OP10 takeover', { timeout: 60_000 }, () => {
       await pool.query(`TRUNCATE operator_audit_events, installation_module_state CASCADE`);
 
       await Promise.all([0, 1, 2, 3, 4, 5].map((i) =>
-        takeOverInstallationModules(pools[i % 2]!, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false })));
+        takeOverInstallationModules(pools[i % 2]!, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false })));
 
-      expect((await pool.query(`SELECT count(*)::int AS n FROM installation_module_state`)).rows[0].n).toBe(3);
+      expect((await pool.query(`SELECT count(*)::int AS n FROM installation_module_state`)).rows[0].n).toBe(4);
       expect(await stateRow()).toMatchObject({ enabled: true, source: 'ENV_TAKEOVER' });
       const events = await auditRows('MODULE_STATE_TAKEN_OVER');
-      expect(events).toHaveLength(3);
+      expect(events).toHaveLength(4);
       expect(events.find((e) => e.module_key === 'OVERVIEW')).toMatchObject({ actor_kind: 'SYSTEM', operator_id: null, module_key: 'OVERVIEW' });
       expect(events.find((e) => e.module_key === 'MESSAGING')).toMatchObject({ actor_kind: 'SYSTEM', operator_id: null, module_key: 'MESSAGING' });
-      expect(await auditCount()).toBe(3);
+      expect(await auditCount()).toBe(4);
     }
   });
 
   it('a restart does not duplicate, and later env changes have no effect', async () => {
-    await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false });
+    await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false });
     const first = await stateRow();
 
-    await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false });
-    await takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: true, JOB_OUTCOME_REVIEW: false }); // env flipped after takeover
+    await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false });
+    await takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: true, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false }); // env flipped after takeover
 
     expect(await stateRow()).toEqual(first);
     expect(first!.enabled).toBe(true);
-    expect(await auditRows('MODULE_STATE_TAKEN_OVER')).toHaveLength(3);
-    expect(await auditCount()).toBe(3);
+    expect(await auditRows('MODULE_STATE_TAKEN_OVER')).toHaveLength(4);
+    expect(await auditCount()).toBe(4);
   });
 
   it('an operator change survives restarts regardless of the env value', async () => {
     const email = `op-${randomUUID()}@example.com`;
     await grant(email);
-    await takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: false, JOB_OUTCOME_REVIEW: false });
+    await takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false });
     const app = await createApp();
     const { cookie } = await operatorLogin(app, email);
     expect((await put(app, cookie, { enabled: true, expectedVersion: 1 })).statusCode).toBe(200);
 
-    await takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: false, JOB_OUTCOME_REVIEW: false });
+    await takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false });
 
     expect(await stateRow()).toMatchObject({ enabled: true, version: 2, source: 'OPERATOR' });
-    expect(await auditRows('MODULE_STATE_TAKEN_OVER')).toHaveLength(3);
+    expect(await auditRows('MODULE_STATE_TAKEN_OVER')).toHaveLength(4);
   });
 });
 
@@ -1232,16 +1241,16 @@ describe.skipIf(!databaseUrl)('OP11 takeover defaults on an empty database', { t
     ['env unset', false],
     ['env true', true],
   ])('%s -> enabled=%s', async (_label, legacy) => {
-    await takeOverInstallationModules(pool, { OVERVIEW: legacy, MESSAGING: false, JOB_OUTCOME_REVIEW: false });
+    await takeOverInstallationModules(pool, { OVERVIEW: legacy, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false });
 
     expect(await stateRow()).toMatchObject({ enabled: legacy, source: 'ENV_TAKEOVER' });
-    expect(await auditRows('MODULE_STATE_TAKEN_OVER')).toHaveLength(3);
+    expect(await auditRows('MODULE_STATE_TAKEN_OVER')).toHaveLength(4);
   });
 
   it('takeover uses the injected clock for the audit time', async () => {
     const fixed = new Date('2026-11-26T09:30:00.000Z');
 
-    await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false }, () => fixed);
+    await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false }, () => fixed);
 
     const [event] = await auditRows('MODULE_STATE_TAKEN_OVER');
     expect(event!.occurred_at.toISOString()).toBe(fixed.toISOString());
@@ -1250,12 +1259,12 @@ describe.skipIf(!databaseUrl)('OP11 takeover defaults on an empty database', { t
 
 describe.skipIf(!databaseUrl)('OP12 fail-closed state reads', { timeout: 60_000 }, () => {
   it('a missing row with an existing takeover event fails startup closed and writes nothing', async () => {
-    await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false });
+    await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false });
     await pool.query(`DELETE FROM installation_module_state`);
     const events = await auditCount();
 
-    await expect(takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false })).rejects.toThrow();
-    await expect(takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: false, JOB_OUTCOME_REVIEW: false })).rejects.toThrow();
+    await expect(takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false })).rejects.toThrow();
+    await expect(takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false })).rejects.toThrow();
 
     expect(await stateRow()).toBeNull();
     expect(await auditCount()).toBe(events);

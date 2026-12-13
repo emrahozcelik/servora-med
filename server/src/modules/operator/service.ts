@@ -49,7 +49,7 @@ function toModuleView(row: ModuleStateRow, outcomeReady: boolean): OperatorModul
     key: row.key,
     label: descriptor.label,
     description: row.key === 'JOB_OUTCOME_REVIEW' && row.enabled && !outcomeReady
-      ? 'Ayar açık ancak yeni sonuç kaydı durdu. Atama süresi, gecikme uyarıları ve geçmiş görüşme kurtarma ayarlarını kontrol edin.'
+      ? 'Ayar açık ancak yeni sonuç kaydı durdu. Atama süresi, gecikme uyarıları ve geçmiş görüşme kaydı ayarlarını kontrol edin.'
       : descriptor.description,
     whenDisabled: [...descriptor.whenDisabled],
     preserved: [...descriptor.preserved],
@@ -130,11 +130,13 @@ export class OperatorService {
   }
 
   async listModules(logger: ModuleStateLogger = console): Promise<OperatorModuleView[]> {
-    const views: OperatorModuleView[] = [];
+    const rows: ModuleStateRow[] = [];
     for (const module of INSTALLATION_MODULES) {
-      views.push(toModuleView(await this.readModule(module.key, logger), this.repository.outcomeReady));
+      rows.push(await this.readModule(module.key, logger));
     }
-    return views;
+    const ready = this.repository.outcomeReady
+      && rows.some(row => row.key === 'PAST_MEETING_RECOVERY' && row.enabled);
+    return rows.map(row => toModuleView(row, ready));
   }
 
   async setModuleEnabled(
@@ -157,7 +159,13 @@ export class OperatorService {
       case 'FORBIDDEN': throw FORBIDDEN();
       case 'OUTCOME_DEPENDENCIES':
         throw new AppError('OUTCOME_DEPENDENCIES', 409,
-          'Önce atama süresi, gecikme uyarıları ve geçmiş görüşme kurtarma özelliklerini etkinleştirin.');
+          'Önce atama süresi, gecikme uyarıları ve geçmiş görüşme kaydı özelliklerini etkinleştirin.');
+      case 'PM_REQUIRED':
+        throw new AppError('PM_REQUIRED', 409,
+          'Geçmiş görüşme kaydını kapatmak için önce Sonuçlandırma incelemesini kapatın.');
+      case 'PM_BUSY':
+        throw new AppError('PM_BUSY', 409,
+          'Devam eden bir geçmiş görüşme kaydı var. İşlem tamamlandığında tekrar deneyin.');
       case 'OUTCOME_BUSY':
         throw new AppError('OUTCOME_BUSY', 409,
           'Devam eden bir sonuç kaydı var. İşlem tamamlandığında tekrar deneyin.');

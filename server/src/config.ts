@@ -154,8 +154,7 @@ export type SaleDeliveryAttemptsConfig = {
 };
 
 /**
- * PM past-meeting recovery: `RECORD_PAST_MEETING` and `MEETING_HELD`. Off by
- * default so PR-1 stays inert until explicitly enabled.
+ * MOD-006 seed for past-meeting recovery. Runtime decisions read module state.
  */
 export type PastMeetingRecoveryConfig = {
   enabled: boolean;
@@ -245,7 +244,7 @@ export type AppConfig = {
    */
   saleDeliveryAttempts?: SaleDeliveryAttemptsConfig;
   /**
-   * PM past-meeting recovery (`PAST_MEETING_RECOVERY_ENABLED`). Optional so
+   * PM first-start takeover (`PAST_MEETING_RECOVERY_ENABLED`). Optional so
    * existing API-only config fixtures remain source-compatible; `loadConfig`
    * always populates it with the flag off by default.
    */

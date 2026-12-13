@@ -49,6 +49,8 @@ export type UpdateModuleResult =
   | { kind: 'STATE_MISSING' }
   | { kind: 'OUTCOME_DEPENDENCIES' }
   | { kind: 'OUTCOME_BUSY' }
+  | { kind: 'PM_REQUIRED' }
+  | { kind: 'PM_BUSY' }
   | { kind: 'VERSION_CONFLICT' };
 
 export type GrantOperatorResult =
@@ -261,21 +263,35 @@ export class PostgresOperatorRepository {
       const capabilities = await loadCapabilities(client, input.operatorId);
       if (!capabilities.includes(REQUIRED_CAPABILITY)) return { kind: 'FORBIDDEN' };
 
+      // Serialize both sides of the dependency, including different operators.
+      const keys = input.key === 'JOB_OUTCOME_REVIEW' || input.key === 'PAST_MEETING_RECOVERY'
+        ? ['JOB_OUTCOME_REVIEW', 'PAST_MEETING_RECOVERY'] : [input.key];
       const state = await client.query<ModuleStateDbRow>(
         `SELECT ${MODULE_STATE_COLUMNS} FROM installation_module_state
-          WHERE module_key = $1 FOR UPDATE`,
-        [input.key],
+          WHERE module_key = ANY($1::text[]) ORDER BY module_key FOR UPDATE`,
+        [keys],
       );
-      const current = state.rows[0];
-      if (!current) return { kind: 'STATE_MISSING' };
+      const current = state.rows.find(row => row.module_key === input.key);
+      if (!current || state.rows.length !== keys.length) return { kind: 'STATE_MISSING' };
       if (current.version !== input.expectedVersion) return { kind: 'VERSION_CONFLICT' };
-      if (input.key === 'JOB_OUTCOME_REVIEW' && input.enabled && !this.outcomeReady) {
+      if (input.key === 'JOB_OUTCOME_REVIEW' && input.enabled
+        && (!this.outcomeReady || !state.rows.some(row => row.module_key === 'PAST_MEETING_RECOVERY' && row.enabled))) {
         return { kind: 'OUTCOME_DEPENDENCIES' };
       }
       if (current.enabled === input.enabled) {
         return { kind: 'OK', row: mapModuleStateRow(current), changed: false };
       }
 
+      if (input.key === 'PAST_MEETING_RECOVERY' && !input.enabled) {
+        if (state.rows.some(row => row.module_key === 'JOB_OUTCOME_REVIEW' && row.enabled)) {
+          return { kind: 'PM_REQUIRED' };
+        }
+        const pending = await client.query(`
+          SELECT 1 FROM job_card_lifecycle_intents
+          WHERE command='RECORD_PAST_MEETING' AND state='PENDING'
+            AND expires_at>clock_timestamp() LIMIT 1`);
+        if (pending.rowCount) return { kind: 'PM_BUSY' };
+      }
       if (input.key === 'JOB_OUTCOME_REVIEW') {
         // A reservation and its finalizer commit separately. Once the module
         // lock is exclusive no new reservation can be admitted between them.

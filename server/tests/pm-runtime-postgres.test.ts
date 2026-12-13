@@ -1,0 +1,112 @@
+import { randomUUID } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { legacyModuleValues, takeOverInstallationModules } from '../src/modules/installation-modules/takeover.js';
+import { PostgresOperatorRepository } from '../src/modules/operator/repository.js';
+import { readOutcomeAdmission } from '../src/modules/job-cards/outcome-admission.js';
+import { gatePoolStatements } from './support/lifecycle-intent-harness.js';
+import {
+  buildPmService, databaseUrl, readDbBaseline, seedChangeRequest, seedPmOrg, seedVisitJob, withPmSchema,
+} from './support/pm-harness.js';
+
+async function login(repo: PostgresOperatorRepository, letter: string, now: Date) {
+  const grant = await repo.grantOperator({
+    email: letter + '@example.test', name: 'Operator', passwordHash: 'test', now,
+  });
+  if (grant.kind !== 'CREATED') throw new Error('Missing operator');
+  const operatorId = grant.operatorId;
+  const sessionTokenHash = letter.repeat(64);
+  await repo.createLoginSession({
+    operatorId, expectedPasswordHash: 'test', tokenHash: sessionTokenHash,
+    expiresAt: new Date(now.getTime() + 60000), now,
+  });
+  return { operatorId, sessionTokenHash, expectedVersion: 1, now };
+}
+
+describe.skipIf(!databaseUrl)('MOD-006 runtime past meeting admission', () => {
+  it('switches both roles live, fences reservations and preserves completed receipts after shutdown', async () => {
+    await withPmSchema('pm_live', async pool => {
+      const now = await readDbBaseline(pool);
+      const ago = (minutes: number) => new Date(now.getTime() - minutes * 60000);
+      const { staff, manager, organizationId, customerId } = await seedPmOrg(pool);
+      await takeOverInstallationModules(pool, legacyModuleValues(undefined));
+      const operator = new PostgresOperatorRepository(pool, true);
+      const { operatorId, sessionTokenHash } = await login(operator, 'e', now);
+      const toggle = (enabled: boolean, expectedVersion: number) => operator.updateModuleEnabled({
+        operatorId, sessionTokenHash, key: 'PAST_MEETING_RECOVERY', enabled, expectedVersion, now: new Date(),
+      });
+      const job = await seedVisitJob(pool, { organizationId, customerId, assignedTo: staff.id,
+        createdBy: manager.id, status: 'ACCEPTED', acceptedAt: ago(120), scheduledAt: ago(90), scheduledEndsAt: ago(30) });
+      const requestId = await seedChangeRequest(pool, { organizationId, jobCardId: job.id, requestedBy: staff.id,
+        requestedAt: ago(20), jobStatusAtRequest: 'ACCEPTED', state: 'OPEN' });
+      const { service } = buildPmService(pool, { now }, { runtimePm: true });
+      const meetingAt = ago(15).toISOString();
+      const decision = { resolution: 'MEETING_HELD' as const, reportedMeetingAt: meetingAt, clientActionId: randomUUID() };
+      const record = { expectedVersion: job.version, clientActionId: randomUUID(), meetingAt };
+      const resolve = () => service.resolveChangeRequest(manager, job.id, requestId, decision);
+      const submit = () => service.recordPastMeeting(staff, job.id, record);
+      expect((await service.detail(staff, job.id)).pastMeetingRecordAvailable).toBe(false);
+      expect((await service.detail(manager, job.id)).meetingHeldDecisionAvailable).toBe(false);
+      await expect(resolve()).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+      await expect(submit()).rejects.toMatchObject({ code: 'PAST_MEETING_RECOVERY_DISABLED' });
+      expect(await toggle(true, 1)).toMatchObject({ kind: 'OK', row: { version: 2 } });
+      expect((await service.detail(staff, job.id)).pastMeetingRecordAvailable).toBe(true);
+      expect((await service.detail(manager, job.id)).meetingHeldDecisionAvailable).toBe(true);
+      const resolved = await resolve();
+      // Pause the finalizer after the real reservation has committed.
+      const gate = gatePoolStatements(pool, 'INSERT INTO processed_actions');
+      const gated = buildPmService(gate.pool, { now }, { runtimePm: true }).service;
+      const writing = gated.recordPastMeeting(staff, job.id, record);
+      try {
+        await Promise.race([gate.arrived, writing.then(() => { throw new Error('Reservation was not observed'); })]);
+        expect(await toggle(false, 2)).toEqual({ kind: 'PM_BUSY' });
+      } finally {
+        gate.release();
+      }
+      const receipt = await writing;
+      expect(await toggle(false, 2)).toMatchObject({ kind: 'OK', row: { version: 3 } });
+      await takeOverInstallationModules(pool, legacyModuleValues(undefined, { pastMeetingRecovery: { enabled: true } }));
+      expect(await resolve()).toEqual(resolved);
+      expect(await submit()).toEqual(receipt);
+      expect((await service.detail(staff, job.id)).pastMeetingResultPending).toBe(true);
+      expect((await pool.query(`SELECT enabled, version FROM installation_module_state
+        WHERE module_key='PAST_MEETING_RECOVERY'`)).rows).toEqual([{ enabled: false, version: 3 }]);
+      expect((await pool.query(`SELECT 1 FROM operator_audit_events
+        WHERE module_key='PAST_MEETING_RECOVERY' AND event_type='MODULE_STATE_CHANGED'`)).rowCount).toBe(2);
+    });
+  }, 30000);
+
+  it('serializes two operators enabling V3 and disabling its PM prerequisite', async () => {
+    await withPmSchema('pm_race', async pool => {
+      await takeOverInstallationModules(pool, legacyModuleValues(undefined, { pastMeetingRecovery: { enabled: true } }));
+      const repo = new PostgresOperatorRepository(pool, true);
+      const now = new Date();
+      const first = await login(repo, 'a', now);
+      const second = await login(repo, 'b', now);
+      const changes = await Promise.all([
+        repo.updateModuleEnabled({ ...first, key: 'PAST_MEETING_RECOVERY', enabled: false }),
+        repo.updateModuleEnabled({ ...second, key: 'JOB_OUTCOME_REVIEW', enabled: true }),
+      ]);
+      expect([['OK', 'OUTCOME_DEPENDENCIES'], ['PM_REQUIRED', 'OK']]).toContainEqual(changes.map(c => c.kind));
+      const result = await pool.query(`SELECT enabled FROM installation_module_state
+        WHERE module_key IN ('JOB_OUTCOME_REVIEW', 'PAST_MEETING_RECOVERY')`);
+      expect(result.rows[0].enabled).toBe(result.rows[1].enabled);
+      expect((await pool.query("SELECT 1 FROM operator_audit_events WHERE event_type='MODULE_STATE_CHANGED'")).rowCount).toBe(1);
+    });
+  }, 30000);
+
+  it('blocks new V3 work on an inconsistent restore and refuses to recreate lost audited PM state', async () => {
+    await withPmSchema('pm_restore', async pool => {
+      const initial = legacyModuleValues(undefined, { outcomeReview: { enabled: true } });
+      await takeOverInstallationModules(pool, initial);
+      const client = await pool.connect();
+      try {
+        expect(await readOutcomeAdmission(client, false)).toEqual({ enabled: false, version: 1 });
+        await client.query("DELETE FROM installation_module_state WHERE module_key='PAST_MEETING_RECOVERY'");
+        await expect(readOutcomeAdmission(client, false)).rejects.toMatchObject({ code: 'MODULE_STATE_UNAVAILABLE' });
+        await expect(takeOverInstallationModules(pool, initial)).rejects.toThrow(/controlled recovery/);
+      } finally {
+        client.release();
+      }
+    });
+  }, 30000);
+});

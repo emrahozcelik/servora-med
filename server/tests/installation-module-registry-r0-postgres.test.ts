@@ -405,6 +405,7 @@ async function operatorFixture(
   await seedState(options.enabled ?? false, { source: options.source });
   await seedState(false, { key: 'MESSAGING', source: options.source });
   await seedState(false, { key: 'JOB_OUTCOME_REVIEW' });
+  await seedState(false, { key: 'PAST_MEETING_RECOVERY' });
   const app = await createApp();
   const session = await operatorLogin(app, email);
   expect(session.res.statusCode).toBe(200);
@@ -635,7 +636,7 @@ describe.skipIf(!databaseUrl)('R0-2 takeover still takes over the OVERVIEW env v
   it('creates one row and one TAKEN_OVER event and is idempotent across restarts', async () => {
     const fixed = new Date('2026-11-26T09:30:00.000Z');
 
-    await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false }, () => fixed);
+    await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false }, () => fixed);
 
     const first = await stateRow();
     expect(first).toMatchObject({
@@ -646,7 +647,7 @@ describe.skipIf(!databaseUrl)('R0-2 takeover still takes over the OVERVIEW env v
       updated_by_operator_id: null,
     });
     const events = await auditRows('MODULE_STATE_TAKEN_OVER');
-    expect(events).toHaveLength(3);
+    expect(events).toHaveLength(4);
     const overviewEvent = events.find((event) => event.module_key === 'OVERVIEW')!;
     expect(overviewEvent).toMatchObject({
       actor_kind: 'SYSTEM',
@@ -659,24 +660,24 @@ describe.skipIf(!databaseUrl)('R0-2 takeover still takes over the OVERVIEW env v
     expect(overviewEvent.occurred_at.toISOString()).toBe(fixed.toISOString());
 
     // Restart twice; the env value changed after takeover has no effect.
-    await takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: true, JOB_OUTCOME_REVIEW: false });
-    await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false });
+    await takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: true, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false });
+    await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false });
 
     expect(await stateRow()).toEqual(first);
-    expect(await auditRows('MODULE_STATE_TAKEN_OVER')).toHaveLength(3);
-    expect(await auditCount()).toBe(3);
+    expect(await auditRows('MODULE_STATE_TAKEN_OVER')).toHaveLength(4);
+    expect(await auditCount()).toBe(4);
   });
 
   it('fresh install with the env value unset takes over disabled (OP11)', async () => {
-    await takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: false, JOB_OUTCOME_REVIEW: false });
+    await takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false });
 
     expect(await stateRow()).toMatchObject({
       enabled: false, version: 1, source: 'ENV_TAKEOVER',
     });
     const events = await auditRows('MODULE_STATE_TAKEN_OVER');
-    expect(events).toHaveLength(3);
+    expect(events).toHaveLength(4);
     expect(events[0]!.new_value).toEqual({ enabled: false, source: 'ENV_TAKEOVER' });
-    expect(await auditCount()).toBe(3);
+    expect(await auditCount()).toBe(4);
   });
 
   it('rejects an incomplete legacy map for a legacy registry module and writes nothing', async () => {
@@ -694,14 +695,14 @@ describe.skipIf(!databaseUrl)('R0-2 takeover still takes over the OVERVIEW env v
       await pool.query(`TRUNCATE operator_audit_events, installation_module_state CASCADE`);
 
       await Promise.all([0, 1, 2, 3, 4, 5].map((index) =>
-        takeOverInstallationModules(pools[index % 2]!, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false })));
+        takeOverInstallationModules(pools[index % 2]!, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false })));
 
       expect((await pool.query(
         `SELECT count(*)::int AS n FROM installation_module_state`,
-      )).rows[0].n).toBe(3);
+      )).rows[0].n).toBe(4);
       expect(await stateRow()).toMatchObject({ enabled: true, source: 'ENV_TAKEOVER' });
-      expect(await auditRows('MODULE_STATE_TAKEN_OVER')).toHaveLength(3);
-      expect(await auditCount()).toBe(3);
+      expect(await auditRows('MODULE_STATE_TAKEN_OVER')).toHaveLength(4);
+      expect(await auditCount()).toBe(4);
     }
   });
 });
@@ -714,7 +715,7 @@ describe.skipIf(!databaseUrl)('R0-3 takeover rejects installation state outside 
     const before = await stateRows();
     const eventsBefore = await auditCount();
 
-    const error = await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false })
+    const error = await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false })
       .then(() => null, (thrown: unknown) => thrown);
 
     expect(error).toBeInstanceOf(Error);
@@ -731,7 +732,7 @@ describe.skipIf(!databaseUrl)('R0-3 takeover rejects installation state outside 
     await seedState(true, { key: 'BACKUP', source: 'FRESH_INSTALL' });
     await seedState(false, { key: 'CALENDAR', source: 'FRESH_INSTALL' });
 
-    const error = await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false })
+    const error = await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false })
       .then(() => null, (thrown: unknown) => thrown);
 
     expect(error).toBeInstanceOf(Error);
@@ -746,13 +747,13 @@ describe.skipIf(!databaseUrl)('R0-3 takeover rejects installation state outside 
 
 describe.skipIf(!databaseUrl)('R0-4 takeover fails closed when a module event exists without its row', { timeout: 60_000 }, () => {
   it('a prior TAKEN_OVER event for a missing registry row fails startup and writes nothing (OP12)', async () => {
-    await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false });
+    await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false });
     await pool.query(`DELETE FROM installation_module_state`);
     const events = await auditCount();
 
-    await expect(takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false }))
+    await expect(takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false }))
       .rejects.toThrow(/controlled recovery required/);
-    await expect(takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: false, JOB_OUTCOME_REVIEW: false }))
+    await expect(takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false }))
       .rejects.toThrow(/controlled recovery required/);
 
     expect(await stateRow()).toBeNull();
@@ -770,7 +771,7 @@ describe.skipIf(!databaseUrl)('R0-4 takeover fails closed when a module event ex
     );
     const events = await auditCount();
 
-    const error = await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false })
+    const error = await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false })
       .then(() => null, (thrown: unknown) => thrown);
 
     expect(error).toBeInstanceOf(Error);
@@ -850,7 +851,7 @@ describe.skipIf(!databaseUrl)('R0-7 operator module views expose registry copy',
 
     expect(res.statusCode).toBe(200);
     const { modules } = res.json();
-    expect(modules).toHaveLength(3);
+    expect(modules).toHaveLength(4);
     expect(modules[0]).toMatchObject({
       key: OVERVIEW_DESCRIPTOR.key,
       label: OVERVIEW_DESCRIPTOR.label,
@@ -920,7 +921,7 @@ describe.skipIf(!databaseUrl)('R0-7 operator module views expose registry copy',
       expect(await stateRow()).toMatchObject({ enabled: false, version: 1 });
       expect((await pool.query(
         `SELECT count(*)::int AS n FROM installation_module_state`,
-      )).rows[0].n).toBe(3);
+      )).rows[0].n).toBe(4);
       expect(await auditCount()).toBe(events);
     },
   );
@@ -988,6 +989,7 @@ describe.skipIf(!databaseUrl)('R0 registry widening interfaces', { timeout: 60_0
   it('keeps OVERVIEW and MESSAGING registry entries with the contract descriptors', () => {
     expect(INSTALLATION_MODULES).toEqual([OVERVIEW_DESCRIPTOR, MESSAGING_DESCRIPTOR,
       expect.objectContaining({ key: 'JOB_OUTCOME_REVIEW', capability: null, legacyEnvKey: 'JOB_OUTCOME_REVIEW_ENABLED' }),
+      expect.objectContaining({ key: 'PAST_MEETING_RECOVERY', capability: null, legacyEnvKey: 'PAST_MEETING_RECOVERY_ENABLED' }),
     ]);
     expect(findInstallationModule('OVERVIEW')).toEqual(OVERVIEW_DESCRIPTOR);
     expect(findInstallationModule('MESSAGING')).toEqual(MESSAGING_DESCRIPTOR);

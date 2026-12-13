@@ -366,7 +366,7 @@ async function moduleRow(key: string): Promise<StateRow | null> {
   return result.rows[0] ?? null;
 }
 
-async function seedModuleState(key: 'OVERVIEW' | 'MESSAGING' | 'JOB_OUTCOME_REVIEW', enabled: boolean): Promise<void> {
+async function seedModuleState(key: 'OVERVIEW' | 'MESSAGING' | 'JOB_OUTCOME_REVIEW' | 'PAST_MEETING_RECOVERY', enabled: boolean): Promise<void> {
   await pool.query(
     `INSERT INTO installation_module_state (module_key, enabled, version, source, updated_at)
      VALUES ($1, $2, 1, 'ENV_TAKEOVER', now())`,
@@ -468,6 +468,7 @@ async function messagingFixture(options: {
   await seedModuleState('OVERVIEW', options.overviewEnabled ?? true);
   await seedModuleState('MESSAGING', options.messagingEnabled);
   await seedModuleState('JOB_OUTCOME_REVIEW', false);
+  await seedModuleState('PAST_MEETING_RECOVERY', false);
   const app = await createApp();
   return {
     app,
@@ -666,7 +667,7 @@ describe.skipIf(!databaseUrl)('MS1 MESSAGING_ENABLED is taken over exactly once 
 
   it('takes over the legacy value once, is restart-safe and ignores later env changes', async () => {
     // Empty database, legacy MESSAGING_ENABLED=false.
-    await takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: false, JOB_OUTCOME_REVIEW: false });
+    await takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false });
 
     const off = await moduleRow('MESSAGING');
     expect(off).toMatchObject({
@@ -683,12 +684,12 @@ describe.skipIf(!databaseUrl)('MS1 MESSAGING_ENABLED is taken over exactly once 
     expect(events[0]!.new_value).toEqual({ enabled: false, source: 'ENV_TAKEOVER' });
 
     // Restart with the same env: no duplicate row and no duplicate event.
-    await takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: false, JOB_OUTCOME_REVIEW: false });
+    await takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false });
     expect(await moduleRow('MESSAGING')).toEqual(off);
     events = (await auditRows('MODULE_STATE_TAKEN_OVER'))
       .filter((event) => event.module_key === 'MESSAGING');
     expect(events).toHaveLength(1);
-    expect(await auditCount()).toBe(3); // one takeover per registered module
+    expect(await auditCount()).toBe(4); // one takeover per registered module
 
     // Later env change (false -> true) has no effect on the stored row.
     await takeOverInstallationModules(pool, legacyModuleValues(capabilities));
@@ -1841,7 +1842,7 @@ describe.skipIf(!databaseUrl)('MS10 the operator toggle writes only module state
 describe.skipIf(!databaseUrl)('S1/S8 registry descriptor and operator view (S1, S8)', { timeout: 60_000 }, () => {
   it('registers MESSAGING after OVERVIEW with the contract copy', () => {
     expect(findInstallationModule('MESSAGING')).toEqual(MESSAGING_DESCRIPTOR);
-    expect(INSTALLATION_MODULES.map((module) => module.key)).toEqual(['OVERVIEW', 'MESSAGING', 'JOB_OUTCOME_REVIEW']);
+    expect(INSTALLATION_MODULES.map((module) => module.key)).toEqual(['OVERVIEW', 'MESSAGING', 'JOB_OUTCOME_REVIEW', 'PAST_MEETING_RECOVERY']);
   });
 
   it('GET /api/operator/modules renders the MESSAGING row with its lists', async () => {
@@ -1855,7 +1856,7 @@ describe.skipIf(!databaseUrl)('S1/S8 registry descriptor and operator view (S1, 
     });
     expect(res.statusCode).toBe(200);
     const modules = res.json().modules as Array<Record<string, unknown>>;
-    expect(modules).toHaveLength(3);
+    expect(modules).toHaveLength(4);
     const messaging = modules.find((module) => module.key === 'MESSAGING');
     expect(messaging).toMatchObject({
       key: 'MESSAGING',

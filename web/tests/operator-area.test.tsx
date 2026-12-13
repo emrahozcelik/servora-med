@@ -223,6 +223,25 @@ describe('operator area', () => {
     await vi.waitFor(() => expect(operatorSwitch().getAttribute('aria-checked')).toBe('false'));
   });
 
+  it('keeps PM enabled and explains the V3 dependency when shutdown is refused', async () => {
+    const pm = { ...overviewModule, key: 'PAST_MEETING_RECOVERY', label: 'Geçmiş görüşme kaydı',
+      whenDisabled: ['Yeni kayıtlar'], preserved: ['Görüşme geçmişi'] };
+    const message = 'Önce Sonuçlandırma incelemesini kapatın.';
+    handler = modulesHandler({
+      'GET /api/operator/modules': () => jsonResponse(200, { modules: [pm] }),
+      'PUT /api/operator/modules/PAST_MEETING_RECOVERY': () => jsonResponse(409, { code: 'PM_REQUIRED', error: message }),
+    });
+    await renderAt('/operator/modules');
+    await vi.waitFor(() => expect(operatorSwitch()).toBeTruthy());
+    await click(operatorSwitch());
+    const dialog = document.querySelector('[role="dialog"]')?.textContent;
+    expect(dialog).toContain('Sonuçlandırma incelemesi açıksa önce onu kapatın.');
+    expect(dialog).toContain('Görüşme geçmişi');
+    await click(button('Modülü kapat'));
+    await vi.waitFor(() => expect(container.querySelector('[role="alert"]')?.textContent).toContain(message));
+    expect(operatorSwitch().getAttribute('aria-checked')).toBe('true');
+  });
+
   it('requires a confirmation with semantic lists before disabling, and cancelling writes nothing', async () => {
     await signInAndLoad();
     const writesBefore = calls.filter((call) => call.method === 'PUT').length;

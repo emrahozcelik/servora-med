@@ -88,6 +88,22 @@ export const INSTALLATION_MODULES = [
       'Kaydedilmiş sonuçlar, olağan onay süreci ve takip planları',
     ],
   },
+  {
+    key: 'PAST_MEETING_RECOVERY',
+    label: 'Geçmiş görüşme kaydı',
+    description: 'Personel geçmiş görüşmeleri kaydedebilir. Yöneticiler açık önerilerde görüşmenin gerçekleştiğini bildirebilir.',
+    capability: null,
+    legacyEnvKey: 'PAST_MEETING_RECOVERY_ENABLED',
+    whenDisabled: [
+      'Geçmiş görüşme girişi',
+      'Yöneticinin “Görüşme gerçekleşti” kararı',
+      'Sonuçlandırma incelemesini açma seçeneği',
+    ],
+    preserved: [
+      'Görüşme ve karar geçmişi',
+      'Mevcut kayıtların sonuç girişi ve onayı',
+    ],
+  },
 ] as const satisfies readonly InstallationModuleDescriptor[];
 
 export type InstallationModuleKey = (typeof INSTALLATION_MODULES)[number]['key'];

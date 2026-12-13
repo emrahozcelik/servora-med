@@ -1,5 +1,6 @@
 import type { Pool } from 'pg';
 
+import type { AppConfig } from '../../config.js';
 import type { AuthenticatedCapabilities } from '../capabilities/types.js';
 import { INSTALLATION_MODULES, type InstallationModuleKey } from './registry.js';
 
@@ -9,14 +10,18 @@ import { INSTALLATION_MODULES, type InstallationModuleKey } from './registry.js'
  */
 export function legacyModuleValues(
   capabilities: AuthenticatedCapabilities | undefined,
-  outcomeReviewEnabled = false,
+  jobs: Pick<AppConfig, 'outcomeReview' | 'pastMeetingRecovery'> = {},
 ): Partial<Record<InstallationModuleKey, boolean>> {
   const values: Partial<Record<InstallationModuleKey, boolean>> = {};
+  const scoped = {
+    JOB_OUTCOME_REVIEW: jobs.outcomeReview?.enabled ?? false,
+    PAST_MEETING_RECOVERY: jobs.pastMeetingRecovery?.enabled ?? false,
+  };
   for (const module of INSTALLATION_MODULES) {
     const legacyEnvKey: string | null = module.legacyEnvKey;
     if (legacyEnvKey !== null) {
-      values[module.key] = module.key === 'JOB_OUTCOME_REVIEW'
-        ? outcomeReviewEnabled
+      values[module.key] = module.capability === null
+        ? scoped[module.key]
         : capabilities?.[module.capability] ?? false;
     }
   }
@@ -44,25 +49,12 @@ export async function takeOverInstallationModules(
   pool: Pool,
   legacy: Partial<Record<InstallationModuleKey, boolean>>,
   now: () => Date = () => new Date(),
-  initialPm = false,
 ): Promise<void> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
 
-    // Only the unmodified, audited first takeover is safe for an env reader.
-    const pm = 'PAST_MEETING_RECOVERY';
-    const { rows: [bridge] } = await client.query(`
-      SELECT s.enabled, s.version, s.source, a.event_type, a.new_value
-      FROM installation_module_state s FULL JOIN operator_audit_events a USING (module_key)
-      WHERE coalesce(s.module_key, a.module_key) = $1
-      ORDER BY a.occurred_at DESC LIMIT 1`, [pm]);
-    if (bridge && (bridge.version !== 1 || bridge.enabled !== initialPm
-      || bridge.source !== 'ENV_TAKEOVER' || bridge.event_type !== 'MODULE_STATE_TAKEN_OVER'
-      || bridge.new_value?.enabled !== initialPm || bridge.new_value?.source !== 'ENV_TAKEOVER')) {
-      throw new Error('Past meeting recovery requires the runtime release');
-    }
-    const registryKeys = [...INSTALLATION_MODULES.map((module) => module.key), pm];
+    const registryKeys = INSTALLATION_MODULES.map((module) => module.key);
     const unknownKeys = await client.query<{ module_key: string }>(
       `SELECT module_key FROM installation_module_state
         WHERE NOT (module_key = ANY($1::text[]))
