@@ -22,6 +22,33 @@ async function login(repo: PostgresOperatorRepository, letter: string, now: Date
   return { operatorId, sessionTokenHash, expectedVersion: 1, now };
 }
 
+describe.skipIf(!databaseUrl)('MOD-009 Core admission after partial restore', () => {
+  it.each(['PAST_MEETING_RECOVERY', 'JOB_OUTCOME_REVIEW'] as const)(
+    'refuses to reseed %s when only the operator change survives',
+    async key => {
+      await withPmSchema('core_restore', async pool => {
+        const legacy = legacyModuleValues(undefined, { pastMeetingRecovery: { enabled: true } });
+        await takeOverInstallationModules(pool, legacy);
+        const repo = new PostgresOperatorRepository(pool, true);
+        const session = await login(repo, 'd', new Date());
+        const enabled = !legacy[key];
+        expect(await repo.updateModuleEnabled({ ...session, key, enabled }))
+          .toMatchObject({ kind: 'OK', changed: true, row: { enabled, version: 2 } });
+
+        // Simulate a partial restore in this disposable schema only.
+        await pool.query('DELETE FROM installation_module_state WHERE module_key = $1', [key]);
+        await pool.query(`DELETE FROM operator_audit_events
+          WHERE module_key = $1 AND event_type = 'MODULE_STATE_TAKEN_OVER'`, [key]);
+        await expect(takeOverInstallationModules(pool, legacy)).rejects.toThrow(/controlled recovery/);
+        expect((await pool.query('SELECT 1 FROM installation_module_state WHERE module_key = $1', [key])).rowCount)
+          .toBe(0);
+        expect((await pool.query('SELECT event_type, new_value FROM operator_audit_events WHERE module_key = $1', [key])).rows)
+          .toEqual([{ event_type: 'MODULE_STATE_CHANGED', new_value: { enabled, version: 2 } }]);
+      });
+    }, 30000,
+  );
+});
+
 describe.skipIf(!databaseUrl)('MOD-006 runtime past meeting admission', () => {
   it('switches both roles live, fences reservations and preserves completed receipts after shutdown', async () => {
     await withPmSchema('pm_live', async pool => {
