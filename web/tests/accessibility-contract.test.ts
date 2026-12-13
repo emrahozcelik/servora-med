@@ -251,6 +251,13 @@ describe('shared accessibility CSS contract', () => {
     expect(css).toMatch(/\.offboarding-drawer-root ~ \.product-dialog-backdrop\.dialog-backdrop \{[^}]*z-index:\s*110;/);
   });
 
+  it('keeps the calendar and recovery focus rings inside the drawer scrollport', () => {
+    const drawerRule = css.split('.form-drawer:has(> .form-drawer-body > :is(.calendar-form, .manager-recovery-form))')[1]
+      ?.split('}')[0];
+    expect(drawerRule).toContain('grid-template-rows: auto minmax(min-content, 1fr)');
+    expect(drawerRule).toContain('scroll-padding-block: calc(var(--focus-width) + 4px)');
+  });
+
   it('lets form drawer headings and close controls reflow at extreme text scaling', () => {
     expect(css).toMatch(/\.form-drawer-header \{[^}]*min-width:\s*0;[^}]*gap:/s);
     expect(css).toMatch(/\.form-drawer-header h2 \{[^}]*min-width:\s*0;[^}]*overflow-wrap:\s*anywhere;/s);

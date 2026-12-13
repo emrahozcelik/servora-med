@@ -6342,6 +6342,8 @@ a + .follow-up-badge { margin-left: 0.5rem; }
 /* A locked dialog may be its own only focus target. Keep the ring inside
    the panel and leave real scroll space after a last reachable action. */
 .form-drawer:focus-visible { outline-offset: calc(-1 * var(--focus-width)); }
+/* Keep the end padding reachable and reserve the ring when Tab scrolls a control into view. */
+.form-drawer:has(> .form-drawer-body > :is(.calendar-form, .manager-recovery-form)),
 .form-drawer:has(> .form-drawer-header .drawer-close:disabled) {
   grid-template-rows: auto minmax(min-content, 1fr);
   scroll-padding-block: calc(var(--focus-width) + 4px);
