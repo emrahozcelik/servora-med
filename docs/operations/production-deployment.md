@@ -15,7 +15,7 @@ release checks, application compatibility and isolated recovery tests.
   control before MOD-011, use the installation operator. Follow the
   [bridge prerequisites](mod-011-core-admission.md#bridge-scope) before
   dispatch. The bridge freezes both actions and cannot bootstrap an empty
-  database. Accept the exact #689 bridge before deploying the Core runtime.
+  database. Verify the [accepted bridge build](mod-011-core-admission.md) before deploying Core.
   Use it as the sole rollback target for that transition. Leave the host,
   environment and retired tools unchanged.
 - For a real [host contract change](#host-package-updates-and-the-sealed-host-profile),
@@ -990,8 +990,8 @@ bash ops/deploy-production.sh --sha <40-character-main-sha> --allow-migrations
 ### MOD-005 outcome review transition
 
 For [MOD-011 Core](mod-011-core-admission.md#compatibility-sequence),
-require the accepted #689 bridge as the previous release even with zero
-migrations. The original takeover guidance below is historical.
+require the accepted bridge build as the previous release even with zero
+migrations. Check [reservation expiry during fallback](mod-011-core-admission.md#interrupted-writer-during-fallback) before dispatch. The original takeover guidance below is historical.
 
 The [V3](../backlog/2026-12-12-outcome-review-v3/runtime.md) and
 [PM](pm-runtime.md) bridge sequences apply to their respective first

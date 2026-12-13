@@ -139,13 +139,22 @@ Before running migrations, [configure the development database](#configure-the-d
 create or verify the local PostgreSQL role/database and replace `<DB_PASSWORD>`
 in the ignored `.env` file with the matching URL-safe or percent-encoded password.
 
-```bash
-npm run migrate
-npm run dev
-```
+For local Core development, set `JOB_ASSIGNMENT_WINDOW_ENABLED=true` and
+`LATENESS_ALERTS_ENABLED=true` in the ignored `server/.env`. Both are
+required before API startup. Choose the migration command by target.
 
-This `npm run migrate` migrates the **development** database named by
-`DATABASE_URL`. It does not provision the test database: `npm test` requires its
+- **Brand-new empty application schema** — run `npm run migrate -- --fresh-install` once.
+- **Existing installation** — run `npm run migrate` after verifying the
+  [bridge and upgrade conditions](docs/operations/mod-011-core-admission.md#bridge-scope).
+  A closed decision, missing history or a restored database requires
+  reconciliation before startup. Never initialize an existing schema.
+
+Then run `npm run dev`. If the first installation was interrupted or an
+ordinary migration already created the ledger on a new target, preserve
+that target and follow [new installation recovery](docs/operations/mod-011-core-admission.md#new-installations).
+
+The migration commands use the **development** database named by
+`DATABASE_URL`. Provision the test database separately. `npm test` requires its
 own explicit, isolated `TEST_DATABASE_URL`. Provision one per worktree with
 `npm run test:db -- provision --suffix <suffix> --write-env` (run from `server/`
 after `npm run build`) — see
@@ -167,7 +176,8 @@ Open the Vite URL (default `http://127.0.0.1:5173`). Use `npm run db:seed:dev` o
 |--------|-------------|----------------------------|
 | Install | `npm ci` / `npm install` | `npm ci` then `npm ci --omit=dev` in release `server/` |
 | Env | repo `server/.env` | private file e.g. `/etc/servora-med/servora-med.env` |
-| Migrate | `npm run migrate` | `npm run migrate:prod` / `node dist/db/migrate.js` |
+| Provision a verified empty schema once | `npm run migrate -- --fresh-install` | [Core provisioning](docs/operations/mod-011-core-admission.md#new-installations) |
+| Upgrade | `npm run migrate` | `npm run migrate:prod` / `node dist/db/migrate.js` |
 | Start | `npm run dev` | `npm run start:prod` / `node dist/index.js` |
 | First admin | optional after empty DB | `bootstrap:admin` / `bootstrap:admin:prod` |
 | Seed users | `db:seed:dev` only | **never** in production |
@@ -183,12 +193,9 @@ cp .env.example .env
 Before running migrations, [configure the development database](#configure-the-development-database):
 create or verify the local PostgreSQL role/database and replace `<DB_PASSWORD>`
 in the ignored `.env` file with the matching URL-safe or percent-encoded password.
-Then run:
-
-```bash
-npm run migrate
-npm run dev
-```
+Follow the [development start procedure](#five-minute-development-start)
+to check both prerequisites and select the correct first-install or upgrade
+command before starting the API.
 
 The migration runner applies the immutable canonical migration files listed by the exact release's `MigrationCatalog`. The catalog, migration SQL and schema compatibility checks are authoritative for the executable schema; feature history and current scope are documented separately from the migration head.
 
@@ -219,7 +226,7 @@ CREATE DATABASE servora_med OWNER servora;
 or Git. If this role/database already exists, keep it and use its existing
 credentials instead of rerunning the creation commands or dropping data.
 
-Edit the ignored `server/.env` file before `npm run migrate`. Replace
+Edit the ignored `server/.env` file before provisioning or upgrading. Replace
 `<DB_PASSWORD>` in `DATABASE_URL` with the password for that PostgreSQL role;
 adjust the role, host, port, and development database name if your local setup
 differs. The placeholder is not a usable password.
