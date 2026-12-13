@@ -142,7 +142,8 @@ describe('shared accessibility CSS contract', () => {
     expect(css).not.toMatch(/\.job-detail-link\s*\{/);
     expect(css).toMatch(/\.structured-job-row \{[^}]*min-width: 0;/);
     expect(css).toMatch(/\.structured-job-row\.job-list-card \{[^}]*position:\s*relative;/);
-    expect(css).toMatch(/\.job-row-title-link::after \{[^}]*position:\s*absolute;[^}]*inset:\s*0;/);
+    expect(css).not.toMatch(/\.job-row-title-link::(?:after|before)/);
+    expect(css).toMatch(/\.job-row-title-link \{[^}]*min-block-size: var\(--control-height\);/);
     expect(css).toMatch(/\.job-row-commands \{[^}]*position:\s*relative;[^}]*z-index:\s*[1-9]/);
     expect(css).toMatch(/\.customer-row\.customer-list-card \{[^}]*position:\s*relative;/);
     expect(css).toMatch(/\.customer-title-link::after \{[^}]*position:\s*absolute;[^}]*inset:\s*0;/);

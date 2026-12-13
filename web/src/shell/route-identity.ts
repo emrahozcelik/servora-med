@@ -44,6 +44,8 @@ export type RouteIdentity = {
 
 type IdentityRecord = Omit<RouteIdentity, 'id'>;
 
+export const duplicateCustomersTitle = 'Olası yinelenenler';
+
 const IDENTITIES: Record<RouteId, IdentityRecord> = {
   overview: { title: 'Genel Bakış', parentId: null, section: 'Operasyon' },
   calendar: { title: 'Takvim', parentId: null, section: 'Operasyon' },
@@ -60,7 +62,7 @@ const IDENTITIES: Record<RouteId, IdentityRecord> = {
   saleStandaloneCreate: { title: 'Satış kaydı oluştur', parentId: 'jobs', section: 'Operasyon' },
   jobDetail: { title: 'İş detayı', parentId: 'jobs', section: 'Operasyon' },
   customers: { title: 'Müşteriler', parentId: null, section: 'Operasyon' },
-  duplicateCustomers: { title: 'Olası mükerrerler', parentId: 'customers', section: 'Operasyon' },
+  duplicateCustomers: { title: duplicateCustomersTitle, parentId: 'customers', section: 'Operasyon' },
   duplicateReviewRegister: { title: 'İnceleme kayıtları', parentId: 'duplicateCustomers', section: 'Operasyon' },
   duplicateComparison: { title: 'Müşteri karşılaştırması', parentId: 'duplicateCustomers', section: 'Operasyon' },
   customerCreate: { title: 'Yeni müşteri', parentId: 'customers', section: 'Operasyon' },

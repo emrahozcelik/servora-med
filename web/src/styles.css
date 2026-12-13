@@ -476,6 +476,27 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   z-index: 0;
 }
 .people-row p { margin: 0.2rem 0 0; color: var(--muted); overflow-wrap: anywhere; }
+.people-list-card[data-staff-id] { padding: 0.7rem 0.25rem; }
+.people-list-card[data-staff-id] .people-identity {
+  display: grid;
+  gap: 0.16rem;
+  font-size: 1rem;
+  width: 100%;
+  align-items: center;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.staff-name { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }
+.staff-name h2 { margin: 0; font-size: 1.0625rem; line-height: 1.26; }
+.staff-manager-label { font-size: 0.875rem; color: var(--muted); margin-right: 0.2rem; font-weight: 650; }
+@media (min-width: 64em) {
+  .people-list-card[data-staff-id] { padding: 1rem 0.25rem; }
+  .people-list-card[data-staff-id] .people-identity {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 0.85fr);
+    gap: 1.25rem;
+    min-height: 2rem;
+  }
+}
 .people-actions { position: relative; z-index: 1; }
 .people-actions { display: flex; align-items: center; gap: 1rem; }.command-button { width: 100%; margin-top: 1rem; }
 .back-link { margin: 1rem; min-height: var(--control-height); border: 0; color: var(--accent); background: transparent; font-weight: 700; }
@@ -1311,12 +1332,8 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   .structured-job-row.job-list-card {
     display: grid;
     grid-template-columns: 1fr;
-    gap: 0.85rem;
-    padding: 1rem 0.15rem 1.15rem;
-  }
-  .job-list-card .job-row-facts {
-    grid-template-columns: 1fr 1fr;
-    gap: 0.65rem;
+    gap: 0.7rem;
+    padding: 0.75rem 0.15rem;
   }
   .job-row-mobile-primary {
     display: block;
@@ -1976,7 +1993,23 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   box-shadow: none;
 }
 .structured-job-row.job-list-card { position: relative; }
-.job-row-primary { min-width: 0; display: grid; gap: 0.35rem; align-content: start; }
+.job-row-primary { min-width: 0; display: grid; gap: 0.3rem; align-content: start; }
+.job-list-card .job-row-type { flex-wrap: wrap; font-size: 0.9375rem; }
+.job-list-card .job-row-relations { margin: 0; gap: 0.2rem 1rem; line-height: 1.33; }
+.job-list-card .job-row-facts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 0.65rem;
+  align-items: start;
+}
+.job-list-card .job-row-facts > div { gap: 0.1rem; }
+.job-list-card .job-overdue-signal { margin-top: 0.25rem; max-width: 100%; }
+@media (min-width: 81rem) {
+  .structured-job-row.job-list-card {
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 0.96fr) minmax(0, 0.74fr);
+  }
+  .job-list-card .job-row-commands { grid-column: 3; grid-row: 1; }
+  .job-list-card .job-row-commands button { max-width: 100%; }
+}
 .job-row-primary h2 {
   margin: 0;
   font-size: 1.125rem;
@@ -1991,11 +2024,14 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2rem;
 }
-.job-row-title-link::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 0;
+/* Job commands are independent. Only the title itself opens detail. */
+.job-row-title-link {
+  display: flex;
+  align-items: center;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  min-inline-size: var(--control-height);
+  min-block-size: var(--control-height);
 }
 .job-row-type {
   display: inline-flex;
@@ -4585,23 +4621,42 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .customer-list > li { border-bottom: 1px solid var(--rule); }
 .customer-pagination { display: block; }
 .report-sales-created-types { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.customer-row { display: grid; grid-template-columns: minmax(13rem, 1.2fr) minmax(19rem, 1fr) auto; align-items: center; gap: 1.5rem; padding: 1.15rem 0.25rem; }
+.customer-row { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: center; gap: 1.6rem; padding: 1rem 0.25rem; overflow-wrap: anywhere; }
 .customer-row.customer-list-card { position: relative; }
-.customer-signals { display: flex; align-items: center; gap: 0.65rem; color: var(--muted); font-size: 0.78rem; }
-.customer-identity h2 { margin: 0.55rem 0 0; font-size: 1.0625rem; }
-.customer-identity h2 a,
-.customer-title-link { color: var(--ink); text-decoration-thickness: 1px; text-underline-offset: 0.2rem; }
+.customer-signals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.56rem;
+  margin-top: 0.42rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+.customer-signals .status, .staff-inactive {
+  font-size: 0.875rem;
+  font-weight: 680;
+  line-height: 1.4;
+  border: 1px solid var(--rule);
+  border-radius: 1rem;
+  padding: 0.04rem 0.53rem;
+  color: var(--ink);
+  background: var(--canvas);
+}
+.customer-signals [data-status="prospect"] { border-style: dashed; }
+.customer-location::before, .job-delivery-count::before { content: "·"; margin-right: 0.5rem; }
+.customer-identity h2 { margin: 0; font-size: 1.125rem; font-weight: 720; line-height: 1.26; }
 .customer-title-link::after {
   content: "";
   position: absolute;
   inset: 0;
   z-index: 0;
 }
-.customer-identity p { margin: 0.35rem 0 0; color: var(--muted); font-size: 0.875rem; }
-.customer-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 0; }
-.customer-facts div { display: grid; gap: 0.25rem; }
-.customer-facts dt { color: var(--muted); font-size: 0.75rem; font-weight: 650; }
-.customer-facts dd { margin: 0; font-size: 0.875rem; }
+.customer-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: 0.65rem; align-items: start; margin: 0; }
+.customer-facts div { display: grid; gap: 0.14rem; }
+.customer-facts dt { color: var(--muted); font-size: 0.875rem; font-weight: 650; line-height: 1.4; }
+.customer-facts dd { margin: 0; font-size: 1rem; line-height: 1.35; font-weight: 600; }
+.customer-facts .text-muted { font-weight: 400; }
 .customer-create { width: min(100% - 2rem, 48rem); margin: clamp(2rem, 6vh, 4rem) auto; }
 .customer-form { margin-top: 1.5rem; }
 .customer-form-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
@@ -5036,8 +5091,7 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .staff-r2-metric-list div:nth-child(even) { border-right: 0; }
   .staff-r2-metric-list div:nth-last-child(-n + 2) { border-bottom: 0; }
   .customer-filters { grid-template-columns: 1fr; gap: 0.75rem; }
-  .customer-row { grid-template-columns: 1fr; gap: 1rem; }
-  .customer-facts { grid-template-columns: 1fr 1fr; }
+  .customer-row { grid-template-columns: 1fr; gap: 0.8rem; }
   .customer-form-pair { grid-template-columns: 1fr; gap: 0; }
   /* P-01 Final C2: stack .form-actions in logical DOM/focus order on mobile. */
   .form-actions { align-items: stretch; flex-direction: column; }
@@ -7003,7 +7057,7 @@ a + .follow-up-badge { margin-left: 0.5rem; }
 .job-list-card .job-row-relations dd { color: var(--ink); font-weight: 600; }
 .job-list-card .compact-workflow:not(.compact-workflow--attention) { font-weight: 400; }
 .job-list-card .compact-workflow:not(.compact-workflow--attention) p { color: var(--muted); font-weight: 400; }
-.job-list-card .compact-workflow { margin-top: 0.5rem; }
+.job-list-card .compact-workflow { margin-top: 0.14rem; }
 .staff-report-method .report-section-hint { max-width: 75ch; }
 @media (max-width: 40rem) {
   .own-staff-profile .profile-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -7073,15 +7127,23 @@ html .servora-select .servora-ant-select-placeholder { color: var(--muted); opac
 .calendar-toolbar label { gap: 0.5rem; font-weight: 680; }
 .calendar-toolbar select { width: min(100%, 18rem); }
 
-/* A list row is one navigation target to the record detail (UI audit F-15).
-   The stretched title-link already covers the row; the title itself now reads
-   as a link without hover, and keeps a stronger cue when hovered or focused. */
+/* P-04 shares the detail-link cue. Customers and staff keep their
+   stretched links. Jobs keep a separate title target and command region. */
 .customer-list-card .customer-title-link,
+.staff-name .people-title-link,
+.job-list-card .job-row-title-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
 .product-list-card .product-title-link {
   text-decoration-line: underline;
   text-decoration-color: currentColor;
   text-decoration-thickness: 1px;
 }
+.staff-name .people-title-link:is(:hover, :focus-visible),
+.job-list-card .job-row-title-link:is(:hover, :focus-visible),
 .customer-list-card .customer-title-link:hover,
 .customer-list-card .customer-title-link:focus-visible,
 .product-list-card .product-title-link:hover,

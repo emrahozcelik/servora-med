@@ -7,7 +7,7 @@ export const duplicateReasonLabels = {
 } as const;
 export type DuplicateMatchCode = keyof typeof duplicateReasonLabels;
 export const duplicateDecisionLabels = {
-  CONFIRMED_DUPLICATE: 'Mükerrer olarak doğrula',
+  CONFIRMED_DUPLICATE: 'Yinelenen kayıt olarak doğrula',
   DISMISSED: 'Eşleşmeyi reddet',
 } as const;
 export type DuplicateDecision = keyof typeof duplicateDecisionLabels;
@@ -27,7 +27,7 @@ export const duplicateFreshnessLabels = {
   NOT_APPLICABLE: 'Henüz karar yok', CURRENT: 'Kanıt güncel', STALE: 'Kanıt eskidi', UNVERIFIABLE: 'Kanıt doğrulanamıyor',
 } as const;
 export const duplicateEffectiveLabels = {
-  PENDING_REVIEW: 'İnceleme bekliyor', CONFIRMED_DUPLICATE: 'Mükerrer doğrulandı', DISMISSED: 'Eşleşme reddedildi',
+  PENDING_REVIEW: 'İnceleme bekliyor', CONFIRMED_DUPLICATE: 'Yinelenen kayıt doğrulandı', DISMISSED: 'Eşleşme reddedildi',
   REVIEW_REQUIRED: 'Yeniden inceleme gerekli', BLOCKED: 'İnceleme engellendi', UNAVAILABLE: 'Kaynak kullanılamıyor',
 } as const;
 export const duplicateFreshnessReasonLabels = {

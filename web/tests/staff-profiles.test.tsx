@@ -17,6 +17,14 @@ const profile: StaffProfile = { id: 'profile-1', user: { id: 'staff-1', organiza
   counters: { open: 1, waitingApproval: 2, revisionRequested: 3, completedThisMonth: 4, overdue: 5 } };
 
 describe('Staff profile views', () => {
+  it('labels the manager and keeps inactive status independent of the name link', () => {
+    const inactive = { ...profile, user: { ...profile.user, isActive: false } };
+    const html = renderToStaticMarkup(<MemoryRouter><StaffDirectoryView pageOffset={0} onPageChange={() => {}} profiles={[inactive]} onOpen={() => {}} /></MemoryRouter>);
+    expect(html).toContain('>Ayşe</a>');
+    expect(html).toContain('>Pasif</span>');
+    expect(html).toContain('>Yönetici</strong> Murat');
+  });
+
   it('shows five backend counters on the own-profile view', () => {
     const html = renderToStaticMarkup(<OwnStaffProfileView profile={profile} onBack={() => {}} />);
     for (const label of ['Açık işler', 'Onay bekliyor', 'Düzeltme istendi', 'Bu ay tamamlandı', 'Geciken']) expect(html).toContain(label);
@@ -29,7 +37,7 @@ describe('Staff profile views', () => {
     expect(html.indexOf('staff-weekly-reports')).toBeLessThan(html.indexOf('embedded-staff-report'));
   });
   it('renders a structured active Staff directory without internal notes or open/status controls', () => {
-    const html = renderToStaticMarkup(<MemoryRouter><StaffDirectoryView profiles={[profile]} onOpen={() => {}} onBack={() => {}} /></MemoryRouter>);
+    const html = renderToStaticMarkup(<MemoryRouter><StaffDirectoryView pageOffset={0} onPageChange={() => {}} profiles={[profile]} onOpen={() => {}} /></MemoryRouter>);
     expect(html).toContain('Personel'); expect(html).toContain('Ayşe'); expect(html).toContain('Murat');
     expect(html).toContain('/staff/staff-1');
     expect(html).toContain('people-title-link');
@@ -93,7 +101,7 @@ describe('Staff directory card interaction', () => {
     const onOpen = vi.fn();
     await act(async () => root.render(
       <MemoryRouter>
-        <StaffDirectoryView profiles={[profile]} onOpen={onOpen} onBack={() => {}} />
+        <StaffDirectoryView pageOffset={0} onPageChange={() => {}} profiles={[profile]} onOpen={onOpen} />
       </MemoryRouter>,
     ));
     const card = container.querySelector('.people-list-card') as HTMLElement;

@@ -73,13 +73,13 @@ it('UI-03/UI-04: requires an explicit reason, freezes the attempt and records th
   const refresh = await render(pending);
   const confirmRadio = host.querySelector('input[value="CONFIRMED_DUPLICATE"]') as HTMLInputElement;
   await act(async () => { confirmRadio.click(); await Promise.resolve(); });
-  const submitBeforeReason = button('Mükerrer olarak doğrula') as HTMLButtonElement | null;
+  const submitBeforeReason = button('Yinelenen kayıt olarak doğrula') as HTMLButtonElement | null;
   expect(submitBeforeReason?.disabled).toBe(true);
   await act(async () => { click(submitBeforeReason); await Promise.resolve(); });
   expect(fetch).not.toHaveBeenCalled();
   const reason = host.querySelector('select') as HTMLSelectElement;
   await act(async () => { reason.value = 'SAME_OPERATIONAL_CUSTOMER_VERIFIED'; reason.dispatchEvent(new Event('change', { bubbles: true })); await Promise.resolve(); });
-  await act(async () => { click(button('Mükerrer olarak doğrula')); await Promise.resolve(); });
+  await act(async () => { click(button('Yinelenen kayıt olarak doğrula')); await Promise.resolve(); });
   expect(host.textContent).toContain('Müşteriler birleştirilmez');
   expect(window.sessionStorage.length).toBe(0);
   await confirmDialog();
@@ -100,7 +100,7 @@ it('UI-06: a lost response keeps the exact frozen attempt and retries the same a
   await render(pending);
   await act(async () => { (host.querySelector('input[value="CONFIRMED_DUPLICATE"]') as HTMLInputElement).click(); await Promise.resolve(); });
   await act(async () => { const select = host.querySelector('select') as HTMLSelectElement; select.value = 'SAME_OPERATIONAL_CUSTOMER_VERIFIED'; select.dispatchEvent(new Event('change', { bubbles: true })); await Promise.resolve(); });
-  await act(async () => { click(button('Mükerrer olarak doğrula')); await Promise.resolve(); });
+  await act(async () => { click(button('Yinelenen kayıt olarak doğrula')); await Promise.resolve(); });
   await confirmDialog();
   expect(host.textContent).toContain('Aynı istek korunuyor');
   expect(button('Özgün isteği tekrar dene')).not.toBeNull();
@@ -123,11 +123,11 @@ it('F11: an uncertain submitted attempt blocks new commands through changed GET 
   await render(pending);
   await act(async () => { (host.querySelector('input[value="CONFIRMED_DUPLICATE"]') as HTMLInputElement).click(); });
   await act(async () => { const select = host.querySelector('select') as HTMLSelectElement; select.value = 'SAME_OPERATIONAL_CUSTOMER_VERIFIED'; select.dispatchEvent(new Event('change', { bubbles: true })); });
-  await act(async () => { click(button('Mükerrer olarak doğrula')); });
+  await act(async () => { click(button('Yinelenen kayıt olarak doğrula')); });
   await confirmDialog();
   const saved = window.sessionStorage.getItem(window.sessionStorage.key(0)!)!;
   expect((host.querySelector('fieldset') as HTMLFieldSetElement).disabled).toBe(true);
-  expect((button('Mükerrer olarak doğrula') as HTMLButtonElement).disabled).toBe(true);
+  expect((button('Yinelenen kayıt olarak doğrula') as HTMLButtonElement).disabled).toBe(true);
   await act(async () => { root.unmount(); }); host.remove();
   await render(terminal);
   expect((button('Yeniden incele') as HTMLButtonElement).disabled).toBe(true);
@@ -145,7 +145,7 @@ it('F17: reload before confirmation cannot restore a POST retry, and storage fai
   async function prepare() {
     await act(async () => { (host.querySelector('input[value="CONFIRMED_DUPLICATE"]') as HTMLInputElement).click(); });
     await act(async () => { const select = host.querySelector('select') as HTMLSelectElement; select.value = 'SAME_OPERATIONAL_CUSTOMER_VERIFIED'; select.dispatchEvent(new Event('change', { bubbles: true })); });
-    await act(async () => { click(button('Mükerrer olarak doğrula')); });
+    await act(async () => { click(button('Yinelenen kayıt olarak doğrula')); });
   }
   await prepare();
   expect(host.querySelector('[role="dialog"]')).not.toBeNull();
@@ -178,14 +178,14 @@ it('F12/A12-S3: draft keeps focus for witness-only refresh and requires explicit
   }
   await refresh({ ...pending, customerA: { ...customer, version: 2 } });
   expect(document.activeElement).toBe(select); expect(select.value).toBe('SAME_OPERATIONAL_CUSTOMER_VERIFIED');
-  expect((button('Mükerrer olarak doğrula') as HTMLButtonElement).disabled).toBe(false);
+  expect((button('Yinelenen kayıt olarak doğrula') as HTMLButtonElement).disabled).toBe(false);
   const changed = { ...pending, evidence: { ...evidence, revision: 'ev1.synthetic.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB' } };
   await refresh(changed);
-  expect((button('Mükerrer olarak doğrula') as HTMLButtonElement).disabled).toBe(true);
+  expect((button('Yinelenen kayıt olarak doğrula') as HTMLButtonElement).disabled).toBe(true);
   expect(select.value).toBe('SAME_OPERATIONAL_CUSTOMER_VERIFIED');
   expect(posts).toHaveLength(0);
   await act(async () => { click(button('Güncel kanıtı inceledim')); });
-  await act(async () => { click(button('Mükerrer olarak doğrula')); });
+  await act(async () => { click(button('Yinelenen kayıt olarak doğrula')); });
   await confirmDialog();
   expect(posts[0]).toMatchObject({ expectedEvidenceRevision: changed.evidence.revision, expectedReviewVersion: 0 });
 });
@@ -202,7 +202,7 @@ it('F19: Retry-After survives reload and blocks every command control until exac
     await render(pending);
     await act(async () => { (host.querySelector('input[value="CONFIRMED_DUPLICATE"]') as HTMLInputElement).click(); });
     await act(async () => { const select = host.querySelector('select') as HTMLSelectElement; select.value = 'SAME_OPERATIONAL_CUSTOMER_VERIFIED'; select.dispatchEvent(new Event('change', { bubbles: true })); });
-    await act(async () => { click(button('Mükerrer olarak doğrula')); });
+    await act(async () => { click(button('Yinelenen kayıt olarak doğrula')); });
     await confirmDialog();
     expect(posts).toHaveLength(1);
     expect(host.querySelector('[role="dialog"]')).toBeNull();
@@ -225,7 +225,7 @@ it('F15: immutable receipt success is separate from pending, failed and successf
   await render(pending, refresh as never);
   await act(async () => { (host.querySelector('input[value="CONFIRMED_DUPLICATE"]') as HTMLInputElement).click(); });
   await act(async () => { const select = host.querySelector('select') as HTMLSelectElement; select.value = 'SAME_OPERATIONAL_CUSTOMER_VERIFIED'; select.dispatchEvent(new Event('change', { bubbles: true })); });
-  await act(async () => { click(button('Mükerrer olarak doğrula')); });
+  await act(async () => { click(button('Yinelenen kayıt olarak doğrula')); });
   await confirmDialog();
   expect(host.textContent).toContain('İnceleme kararı kaydedildi');
   expect(host.textContent).not.toContain('Güncel durum yüklendi');
@@ -255,7 +255,7 @@ it('F12/UI-07: a concurrent manager review version change cannot rebind an unsen
   await act(async () => { const select = host.querySelector('select') as HTMLSelectElement; select.value = 'SAME_OPERATIONAL_CUSTOMER_VERIFIED'; select.dispatchEvent(new Event('change', { bubbles: true })); });
   const changed = { ...pending, review: { ...pending.review, id: 'review-1', version: 2, freshness: 'CURRENT', lastDecision: terminal.review.lastDecision } };
   await act(async () => { root.render(<ServoraAntProvider><MemoryRouter><DuplicateReviewPanel user={user} aId="a" bId="b" data={changed as never} onRefresh={vi.fn()} /></MemoryRouter></ServoraAntProvider>); });
-  expect((button('Mükerrer olarak doğrula') as HTMLButtonElement).disabled).toBe(true);
+  expect((button('Yinelenen kayıt olarak doğrula') as HTMLButtonElement).disabled).toBe(true);
   expect(button('Güncel kanıtı inceledim')).not.toBeNull();
   expect((host.querySelector('select') as HTMLSelectElement).value).toBe('SAME_OPERATIONAL_CUSTOMER_VERIFIED');
 });
@@ -285,7 +285,7 @@ it.each([500, 503, 'invalid'] as const)('F11/UI-06: POST %s retains the original
   try {
     await render(pending);
     await act(async () => { click(button('Özgün isteği tekrar dene')); await flush(); });
-    expect((button('Mükerrer olarak doğrula') as HTMLButtonElement).disabled).toBe(true);
+    expect((button('Yinelenen kayıt olarak doğrula') as HTMLButtonElement).disabled).toBe(true);
     expect(readDuplicateAttempt(user.organizationId, user.id, 'a', 'b')).toEqual(frozen);
     await act(async () => { root.unmount(); }); host.remove();
     await render(pending);
@@ -299,7 +299,7 @@ it('UI-05/UI-07: changed evidence marks a frozen attempt stale and requires rene
   await render(pending);
   await act(async () => { (host.querySelector('input[value="CONFIRMED_DUPLICATE"]') as HTMLInputElement).click(); await Promise.resolve(); });
   await act(async () => { const select = host.querySelector('select') as HTMLSelectElement; select.value = 'SAME_OPERATIONAL_CUSTOMER_VERIFIED'; select.dispatchEvent(new Event('change', { bubbles: true })); await Promise.resolve(); });
-  await act(async () => { click(button('Mükerrer olarak doğrula')); await Promise.resolve(); });
+  await act(async () => { click(button('Yinelenen kayıt olarak doğrula')); await Promise.resolve(); });
   await act(async () => { root.render(<ServoraAntProvider><MemoryRouter><DuplicateReviewPanel user={user} aId="a" bId="b" data={{ ...pending, evidence: { ...evidence, revision: 'ev1.synthetic.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB' } } as never} onRefresh={vi.fn()} /></MemoryRouter></ServoraAntProvider>); await flush(); });
   expect(host.textContent).toContain('Kanıt veya inceleme sürümü değişti');
   expect(button('Güncel kanıtı inceledim; yeni istek oluştur')).not.toBeNull();
@@ -331,7 +331,7 @@ it('UI-03/CMD-04: reopen is an explicit confirmed command and history is visible
 async function prepareRecoveryDecision() {
   await act(async () => { (host.querySelector('input[value="CONFIRMED_DUPLICATE"]') as HTMLInputElement).click(); });
   await act(async () => { const select=host.querySelector('select') as HTMLSelectElement; select.value='SAME_OPERATIONAL_CUSTOMER_VERIFIED';select.dispatchEvent(new Event('change',{bubbles:true})); });
-  await act(async () => { click(button('Mükerrer olarak doğrula')); }); await confirmDialog();
+  await act(async () => { click(button('Yinelenen kayıt olarak doğrula')); }); await confirmDialog();
 }
 it('Conflict recovery: failed conflict reconciliation must keep renewed inspection disabled', async () => {
   vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({code:'EVIDENCE_CHANGED',error:'Synthetic conflict'}),{status:409})));
@@ -355,7 +355,7 @@ it('Evidence overflow recovery: definitive POST 422 clears the attempt and requi
   expect(refresh).toHaveBeenCalledTimes(1);
   expect(button('Özgün isteği tekrar dene')).toBeNull();
   expect((button('Güncel kanıtı inceledim') as HTMLButtonElement).disabled).toBe(true);
-  expect((button('Mükerrer olarak doğrula') as HTMLButtonElement).disabled).toBe(true);
+  expect((button('Yinelenen kayıt olarak doğrula') as HTMLButtonElement).disabled).toBe(true);
 });
 
 it('Conflict recovery: pending and failed GET cannot acknowledge; successful GET still requires explicit inspection and a fresh confirmed intent', async () => {
@@ -380,9 +380,9 @@ it('Conflict recovery: pending and failed GET cannot acknowledge; successful GET
   await act(async () => { click(button('Güncel durumu doğrula')); });
   const fresh = { ...pending, evidence: { ...pending.evidence, revision: 'ev1.synthetic.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB' } };
   await act(async () => { root.render(<ServoraAntProvider><MemoryRouter><DuplicateReviewPanel user={user} aId="a" bId="b" data={fresh} onRefresh={refresh} /></MemoryRouter></ServoraAntProvider>); resolveRetry(true); }); await flush();
-  expect((button('Mükerrer olarak doğrula') as HTMLButtonElement).disabled).toBe(true);
+  expect((button('Yinelenen kayıt olarak doğrula') as HTMLButtonElement).disabled).toBe(true);
   await act(async () => { click(button('Güncel kanıtı inceledim')); });
-  await act(async () => { click(button('Mükerrer olarak doğrula')); });
+  await act(async () => { click(button('Yinelenen kayıt olarak doğrula')); });
   expect(posts).toHaveLength(1);
   await confirmDialog();
   expect(posts).toHaveLength(2);
@@ -411,6 +411,6 @@ it.each([[401, 'UNAUTHENTICATED'], [403, 'FORBIDDEN'], [404, 'UNKNOWN_NOT_FOUND'
     const stored = readDuplicateAttempt(user.organizationId, user.id, 'a', 'b');
     expect(stored?.clientActionId).toBeTruthy();
     expect(button('Özgün isteği tekrar dene')).not.toBeNull();
-    expect((button('Mükerrer olarak doğrula') as HTMLButtonElement).disabled).toBe(true);
+    expect((button('Yinelenen kayıt olarak doğrula') as HTMLButtonElement).disabled).toBe(true);
   },
 );

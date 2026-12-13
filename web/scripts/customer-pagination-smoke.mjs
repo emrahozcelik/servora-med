@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { createServer as createViteServer } from 'vite';
+import { createApi } from './ui-009-s3b-fixtures.mjs';
 import * as fixture from './customer-pagination-fixture.ts';
 
 // Run from web/. All responses and identities are synthetic; mutations fail.
@@ -57,6 +58,10 @@ async function open(width, role = 'MANAGER') {
       if (u.searchParams.get('status')) rows = rows.filter(c => c.status === u.searchParams.get('status'));
       if (u.searchParams.get('q')) rows = rows.filter(c => c.name.includes(u.searchParams.get('q')));
       return route.fulfill({ json: { items: rows.slice(offset, offset + limit), total: rows.length, limit, offset } });
+    }
+    if (path === '/api/reports/lateness') {
+      const result = createApi({ role, state: 'populated' })('GET', path, u.searchParams);
+      return route.fulfill({ status: result.status, json: result.json });
     }
     const responses = {
       '/api/staff': [fixture.profile], '/api/reports/staff': fixture.staffPerformance,

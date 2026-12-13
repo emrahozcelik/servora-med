@@ -98,6 +98,7 @@ export function returnLabel(id: string | undefined, label: string): string {
     case 'jobs': return label === 'İşlerim' ? 'İşlerime dön' : 'İşlere dön';
     case 'reports': return 'Raporlara dön';
     case 'customers': return 'Müşterilere dön';
+    case 'duplicateCustomers': return 'Olası yinelenenlere dön';
     case 'customerDetail': return label + ' · Müşteri kaydına dön';
     default: return label + ' sayfasına dön';
   }

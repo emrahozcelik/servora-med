@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { duplicateCustomersTitle } from './shell/route-identity';
 import { paths } from './paths';
 import { ApiError, type CurrentUser } from './services/api';
 import { getDuplicateComparison, listDuplicateCandidates, duplicateReasonLabels, duplicateEffectiveLabels, duplicateFreshnessLabels, type DuplicatePage, type DuplicateComparison } from './services/duplicate-customers-api';
@@ -43,7 +44,7 @@ export function DuplicateCandidateView({ data, error, busy, retryAt = null, retr
   const location = useLocation();
   const contextState = buildContextState(location);
   return <main className="workspace duplicate-workspace" aria-busy={busy}>
-    <PageHeader fallbackTitle="Olası mükerrerler" actions={<><Link className="secondary-button" to={paths.duplicateReviewRegister}>İnceleme kayıtları</Link><button className="secondary-button" type="button" onClick={laterPage ? onFirst : onReload} disabled={busy || (!laterPage && retryAt !== null)}>{laterPage ? 'İlk sayfayı yenile' : 'Yenile'}</button></>} />
+    <PageHeader fallbackTitle={duplicateCustomersTitle} actions={<><Link className="secondary-button" to={paths.duplicateReviewRegister}>İnceleme kayıtları</Link><button className="secondary-button" type="button" onClick={laterPage ? onFirst : onReload} disabled={busy || (!laterPage && retryAt !== null)}>{laterPage ? 'İlk sayfayı yenile' : 'Yenile'}</button></>} />
     <DuplicateReadNotice />
     {onViewChange && <label className="duplicate-reason">İnceleme görünümü
       <select aria-label="İnceleme görünümü" value={view} onChange={(event) => onViewChange(event.target.value as 'ATTENTION' | 'ALL')} disabled={busy}>
@@ -161,16 +162,16 @@ export function DuplicateComparisonScreen({ user }: { user: CurrentUser }) {
   const state = useDuplicateRead(`${aId}:${bId}`, (signal) => getDuplicateComparison(aId, bId, signal), true, readPauseScope('DETAIL', user));
   const navigation = useOptionalRouteNavigation();
   const entry = location.state as { duplicateFocus?: unknown } | null;
-  const returnTarget = navigation?.returnTarget ?? { to: paths.duplicateCustomers, label: 'Olası mükerrerler' };
+  const returnTarget = navigation?.returnTarget ?? { to: paths.duplicateCustomers, label: duplicateCustomersTitle };
   const focusState = typeof entry?.duplicateFocus === 'string' ? { duplicateFocus: entry.duplicateFocus } : undefined;
   return <main className="workspace duplicate-workspace" aria-busy={state.busy}>
     <PageHeader fallbackTitle="Müşteri karşılaştırması"
-      returnSlot={<Link className="route-return-link" to={returnTarget.to} state={focusState} aria-label={navigation?.desktopContextLabel ?? returnLabel(navigation?.hierarchyParent?.id, returnTarget.label)}>‹ {returnTarget.label}</Link>}
+      returnSlot={<Link className="route-return-link" to={returnTarget.to} state={focusState} aria-label={navigation?.desktopContextLabel ?? returnLabel(navigation?.hierarchyParent?.id ?? 'duplicateCustomers', returnTarget.label)}>‹ {returnTarget.label}</Link>}
       actions={<button type="button" className="secondary-button" onClick={state.reload} disabled={state.busy || state.retryAt !== null}>Yenile</button>} />
     {state.busy && !state.data && <LoadingSkeleton title="Karşılaştırma yükleniyor" rows={6} />}
     {state.error && <DuplicateReadError error={state.error} retainedData={state.data !== null} retryAt={state.retryAt} retryAuto={state.retryAuto} busy={state.busy} onReload={state.reload}
       notFoundTitle="Karşılaştırılabilir müşteri çifti bulunamadı"
-      notFoundDescription="Bu çift kullanılamıyor veya erişim kapsamınızda değil. Olası mükerrerler listesine dönüp başka bir çift seçebilirsiniz." />}
+      notFoundDescription="Bu çift kullanılamıyor veya erişim kapsamınızda değil. Olası yinelenenler listesine dönüp başka bir çift seçebilirsiniz." />}
     {state.data && <DuplicateComparisonView data={state.data} reviewPanel={<DuplicateReviewPanel user={user} aId={aId} bId={bId} data={state.data} onRefresh={state.reload} />} />}
     {state.error && <DuplicateAttemptRecovery user={user} aId={aId} bId={bId} />}
     {state.busy && state.data && <p role="status">Karşılaştırma güncelleniyor…</p>}

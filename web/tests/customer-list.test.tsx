@@ -70,6 +70,16 @@ describe('Customer list and creation', () => {
     expect(html).not.toContain('Kaydı aç');
   });
 
+  it('retains the duplicate-candidate route only for authorized management', () => {
+    const state = { kind: 'ready' as const, customers: [customer] };
+    const capabilities = { ...manager.capabilities, duplicateCustomerComparison: true };
+    const enabled = list(state, { ...manager, capabilities });
+    expect(enabled).toContain('Olası yinelenenler');
+    expect(enabled).toContain('/customers/duplicate-candidates');
+    expect(list(state, manager)).not.toContain('Olası yinelenenler');
+    expect(list(state, { ...staffUser, capabilities })).not.toContain('Olası yinelenenler');
+  });
+
   it('renders customer headings without a CRM eyebrow label', () => {
     const listHtml = list({ kind: 'ready', customers: [] });
     expect(listHtml).toContain('Müşteriler');
@@ -262,19 +272,18 @@ describe('Customer list and creation', () => {
     expect(submitIdx).toBeGreaterThan(cancelIdx);
   });
 
-  it('shows stable customer-row information hierarchy: signals → title → location → facts', () => {
+  it('shows stable customer-row information hierarchy: title → signals → location → facts', () => {
     const html = list({ kind: 'ready', customers: [customer] }, manager);
     const row = html.match(/<article[^>]*customer-row[^>]*>[\s\S]*?<\/article>/);
     expect(row).toBeTruthy();
     const rowContent = row![0];
-    // Order within row: signals container → h2 title → location p → facts dl.
     const signalsIdx = rowContent.indexOf('customer-signals');
     const titleIdx = rowContent.indexOf('customer-title-link');
     const locationIdx = rowContent.indexOf('İstanbul');
     const factsIdx = rowContent.indexOf('customer-facts');
-    expect(signalsIdx).toBeGreaterThan(0);
-    expect(titleIdx).toBeGreaterThan(signalsIdx);
-    expect(locationIdx).toBeGreaterThan(titleIdx);
+    expect(titleIdx).toBeGreaterThan(0);
+    expect(signalsIdx).toBeGreaterThan(titleIdx);
+    expect(locationIdx).toBeGreaterThan(signalsIdx);
     expect(factsIdx).toBeGreaterThan(locationIdx);
     expect(rowContent).not.toContain('customer-row-commands');
   });

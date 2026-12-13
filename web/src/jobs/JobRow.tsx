@@ -1,5 +1,6 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
+import { buildContextState } from '../shell/context-return';
 import { paths } from '../paths';
 import type { CurrentUser } from '../services/api';
 import { PriorityChip } from '../ui/PriorityChip';
@@ -103,6 +104,7 @@ export function JobRow({ job, user, onCommand }: {
   user: CurrentUser;
   onCommand: (intent: JobCommandIntent) => void;
 }) {
+  const location = useLocation();
   const summary = deriveCompactWorkflowSummary({ job, user });
   const primaryCommand = listPrimaryOpenCommand(user, job);
   const openCommands = listOpenCommands(user, job);
@@ -122,11 +124,14 @@ export function JobRow({ job, user, onCommand }: {
     >
       <div className="job-row-primary">
         <h2>
-          <Link className="job-row-title-link" to={paths.job(job.id)}>{job.title}</Link>
+          <Link className="job-row-title-link" to={paths.job(job.id)} state={buildContextState(location)}>{job.title}</Link>
         </h2>
         <p className="job-row-type">
           <JobTypeIcon type={job.type} engagementKind={job.engagementKind} />
           {typeLabel(job)}
+          {job.type === 'PRODUCT_DELIVERY' && (
+            <span className="job-delivery-count">{job.deliveryItemCount} ürün kalemi</span>
+          )}
         </p>
         <dl className="job-row-relations">
           <div>
@@ -144,12 +149,6 @@ export function JobRow({ job, user, onCommand }: {
           <StatusChip status={job.status} />
           <PriorityChip priority={job.priority} longLabel />
           <PastMeetingPendingBadge visible={Boolean(job.pastMeetingResultPending)} />
-          {overdueSignal && (
-            <span className="job-overdue-signal" data-job-overdue-signal="true">
-              <SignalGlyph name="clock" className="job-overdue-signal-icon" />
-              {overdueSignal}
-            </span>
-          )}
         </div>
         <CompactWorkflowSummary summary={summary} assigneeName={job.assignee.name} />
       </div>
@@ -171,13 +170,15 @@ export function JobRow({ job, user, onCommand }: {
               <span className="job-schedule-signal"> · Bitiş saati eksik</span>
             )}
           </dd>
+          {overdueSignal && (
+            <dd>
+              <span className="job-overdue-signal" data-job-overdue-signal="true">
+                <SignalGlyph name="clock" className="job-overdue-signal-icon" />
+                {overdueSignal}
+              </span>
+            </dd>
+          )}
         </div>
-        {job.type === 'PRODUCT_DELIVERY' && (
-          <div>
-            <dt>Teslim</dt>
-            <dd>{job.deliveryItemCount} ürün kalemi</dd>
-          </div>
-        )}
       </dl>
       {primaryCommand && (
         <div className="job-row-mobile-primary">

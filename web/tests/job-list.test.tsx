@@ -264,7 +264,9 @@ describe('structured JobCard list', () => {
     const commandsAt = html.indexOf('data-job-row-commands="true"');
     expect(titleAt).toBeGreaterThan(-1);
     expect(typeAt).toBeGreaterThan(titleAt);
-    expect(customerAt).toBeGreaterThan(typeAt);
+    const countAt = html.indexOf('2 ürün kalemi');
+    expect(countAt).toBeGreaterThan(typeAt);
+    expect(customerAt).toBeGreaterThan(countAt);
     expect(signalsAt).toBeGreaterThan(customerAt);
     expect(commandsAt).toBeGreaterThan(signalsAt);
     expect(html).toContain('data-job-list-card="true"');

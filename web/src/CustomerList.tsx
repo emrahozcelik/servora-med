@@ -3,6 +3,8 @@ import {
 } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
+import { buildContextState, type ContextReturnState } from './shell/context-return';
+import { duplicateCustomersTitle } from './shell/route-identity';
 import { paths } from './paths';
 import { ApiError, type CurrentUser } from './services/api';
 import {
@@ -240,7 +242,7 @@ function openCardIfEmpty(
   open(id);
 }
 
-export function CustomerListView({ state, user, hasFilters, onRetry, onCreate, filters, staff = [], onFilterChange, onApplyFilters, onOpenCustomer, onPageChange, feedback = '' }: {
+export function CustomerListView({ state, user, hasFilters, onRetry, onCreate, filters, staff = [], onFilterChange, onApplyFilters, onOpenCustomer, onPageChange, detailState, feedback = '' }: {
   state: CustomerListState;
   user: CurrentUser;
   hasFilters: boolean;
@@ -251,6 +253,7 @@ export function CustomerListView({ state, user, hasFilters, onRetry, onCreate, f
   onFilterChange?: (name: string, value: string | boolean) => void;
   onApplyFilters?: (next: CustomerDraft) => void;
   onOpenCustomer?: (customerId: string) => void;
+  detailState?: ContextReturnState | null;
   onPageChange?: (offset: number) => void;
   feedback?: string;
 }) {
@@ -261,7 +264,7 @@ export function CustomerListView({ state, user, hasFilters, onRetry, onCreate, f
 
   return <main className="workspace customer-workspace">
     <PageHeader fallbackTitle="Müşteriler"
-      actions={<>{canManage && user.capabilities?.duplicateCustomerComparison === true && <Link className="secondary-button" to={paths.duplicateCustomers}>Olası mükerrerler</Link>}<button className="primary-button compact-button page-create-action" type="button" onClick={onCreate}>Yeni müşteri</button></>}
+      actions={<>{canManage && user.capabilities?.duplicateCustomerComparison === true && <Link className="secondary-button" to={paths.duplicateCustomers}>{duplicateCustomersTitle}</Link>}<button className="primary-button compact-button page-create-action" type="button" onClick={onCreate}>Yeni müşteri</button></>}
     />
     {filters && onFilterChange && <CustomerFiltersView filters={filters} staff={staff} onChange={onFilterChange} onApplyMany={onApplyFilters} />}
     {feedback && <div className="success-message" role="status" aria-live="polite">{feedback}</div>}
@@ -287,11 +290,18 @@ export function CustomerListView({ state, user, hasFilters, onRetry, onCreate, f
     {state.kind === 'ready' && state.customers.length > 0 && <ul className="customer-list">{state.customers.map((customer) => <li key={customer.id}>
       <article className="customer-row customer-list-card" data-customer-id={customer.id}
         onClick={(event) => openCardIfEmpty(event, onOpenCustomer, customer.id)}>
-        <div className="customer-identity"><div className="customer-signals"><span className="status">{customerStatusLabels[customer.status]}</span><span>{customerTypeLabels[customer.customerType]}</span></div>
-          <h2><Link className="customer-title-link" to={paths.customer(customer.id)}>{customer.name}</Link></h2>
-          <p>{[customer.city, customer.district].filter(Boolean).join(', ') || 'Konum belirtilmedi'}</p></div>
-        <dl className="customer-facts"><div><dt>Sorumlu personel</dt><dd>{customer.assignedStaffName ?? 'Atanmadı'}</dd></div>
-          <div><dt>Birincil kişi</dt><dd>{customer.primaryContact?.name ?? 'Belirlenmedi'}</dd></div></dl>
+        <div className="customer-identity">
+          <h2><Link className="customer-title-link" to={paths.customer(customer.id)} state={detailState}>{customer.name}</Link></h2>
+          <div className="customer-signals">
+            <span className="status" data-status={customer.status}>{customerStatusLabels[customer.status]}</span>
+            <span>{customerTypeLabels[customer.customerType]}</span>
+            <span className="customer-location">{[customer.city, customer.district].filter(Boolean).join(', ') || 'Konum belirtilmedi'}</span>
+          </div>
+        </div>
+        <dl className="customer-facts">
+          <div><dt>Sorumlu personel</dt><dd>{customer.assignedStaffName || <span className="text-muted">Atanmadı</span>}</dd></div>
+          <div><dt>Birincil kişi</dt><dd>{customer.primaryContact?.name || <span className="text-muted">Belirlenmedi</span>}</dd></div>
+        </dl>
       </article></li>)}</ul>}
     {state.kind === 'ready' && total > CUSTOMER_PAGE_SIZE && state.customers.length > 0 && (
       <div className="customer-pagination">
@@ -527,12 +537,14 @@ export function CustomerListScreen({ user, load = listCustomers }: {
     else if (draft.assignedStaffUserId) next.set('assignedStaffUserId', draft.assignedStaffUserId);
     setParams(next);
   }
+  const detailState = buildContextState(location);
   const hasFilters = Boolean(filters.q || filters.customerType || filters.city || filters.assignedStaffUserId || filters.unassigned || filters.status);
   return <>
     <CustomerListView state={state} user={user} hasFilters={hasFilters} filters={filters} staff={staff}
       onFilterChange={changeFilter} onApplyFilters={applyManyFilters}
       onRetry={() => setReloadKey((value) => value + 1)} onCreate={() => navigate(paths.newCustomer)}
-      onOpenCustomer={(customerId) => navigate(paths.customer(customerId))}
+      detailState={detailState}
+      onOpenCustomer={(customerId) => navigate(paths.customer(customerId), { state: detailState })}
       onPageChange={changePage}
       feedback={feedback} />
   </>;
