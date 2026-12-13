@@ -2,6 +2,10 @@
 
 **UI/UX inceleme taslağı · main `5f2bd445b95f741a97426bb37b9b775cfdce0b73` (#580).** Bu belge mevcut yüzeylerin hangi bilgiyi, hangi sırada ve hangi sunucu kanıtıyla göstereceğini önerir. Fiziksel veri ve karar sözleşmeleri [ENG-A2.1](ENG-A2.1-veri-ve-okuma.md), [ENG-A2.2](ENG-A2.2-komut-sozlesmesi.md), [D03](ENG-B-D03-karar-paketi.md) ve [ENG-B.1](ENG-B.1-dongu-ve-karar.md) belgelerinde kalır. Tasarım incelemesi GO. Kodlama, migration, genel aktivasyon ve production **HOLD**.
 
+## 13 Aralık eki · Mevcut takibi bulma ve zaman tercihi
+
+[ENG-B takip planlama eki](ENG-B-follow-up-planning.md) bu handoff'a iki bağlı akış ekler: müşteri için iş oluştururken mevcut takibi açık seçimle öne alma ve takip önerisi hazırlanırken sistem zamanını personelin gerekçeli tercihiyle değerlendirme. İlgili oluşturma sayfası/formu ile personel/yönetici karar yüzeyleri aynı sözleşmeyi kullanır. Aşağıdaki aşamalar ayrı sunucu etkileri olarak korunur; kullanıcı aynı zaman bilgisini ikinci bir formda tekrar girmez. Yeni runtime veya görsel kabul bu belge değişikliğiyle sağlanmış değildir.
+
 ## 1. Yüzeyler ve sahipleri
 
 | Kullanıcının işi | Giriş ve yüzey | Kullanıcının elinde kalan kanıt |
@@ -29,6 +33,8 @@ JobCard, müşteri ve rol bağlamı rota/sunucudan gelir. Masaüstünde aynı ol
 **Gözlem.** HELD için “Olumlu ilgi bildirdi”, “Karar bekleniyor”, “İlgilenmedi”, uygun eğitim/demo amaçlarında “Ticari olmayan çalışma tamamlandı” ve “Diğer” seçenekleri sunulur. “Diğer” açıklama açar. İlgiyi satış veya ürün bazlı sipariş olarak göstermeyiz. Kullanıcı aynı gözlemi eski sözlükte yeniden seçmez. Gerçekleşme seçimi değiştirilirken kaybolacak saat/kişi/sonuç görünür şekilde belirtilir. Kullanıcı değişikliği geri alabilir. Sunucuya ancak tutarlı birleşim ve gerekli açık temizlemeler gönderilir. Yeni ilgili kişi ekleme mevcut alt formu ve odağa dönüşü kullanır.
 
 **Takip sorusu.** Sunucunun izin verdiği seçenekler görüşme amacı ve süreklilik sınıfına göre gösterilir. Yanıtsız niyet ayrı kalır. “Takip planlanmasını istiyorum” seçimi kanal ve varsa tercih edilen veya müşteriyle kesinleşmiş zamanı açar. Rutin plan teyidi sunucunun gösterdiği etkiye bağlanır. Açık talep “Rutin ziyaret döngüsünün sonlandırılmasını talep ediyorum” ise gerekçe ve etkilenecek rutin görünür. İlgi, isteksizlik veya gerçekleşmeme tek başına sonlandırma talebi oluşturmaz. Telefon talebi otomatik saha ziyaretine çevrilemez. Desteklenmeyen kanal/sonuçta kullanıcıya kaydın taslakta kalma nedeni ve yetkili sonraki yol gösterilir.
+
+**Takip zamanı (13 Aralık kapsam eki).** Takip hazırlanacak dalda “Bir sonraki takip ne zaman olsun?” sorusu sistem önerisiyle açılır. Farklı zaman seçilirse yapılandırılmış neden, “Diğer” için açıklama istenir. Zamanın tercih veya müşteriyle kesinleşmiş söz olması ayrı tutulur. Yönetici personelin özgün zamanı/nedenini ve kendi kararının etkisini birlikte görür. Alanlar mevcut form bağlamında kalır; yalnız ilgili seçimle görünür. [Ayrıntılı etkileşim ve FP-01–16 kabulü](ENG-B-follow-up-planning.md)
 
 **İlk sürümde rutin plan teyidi.**
 
