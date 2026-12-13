@@ -211,7 +211,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-describe('PM staff action: Geçmiş görüşmeyi kaydet', () => {
+describe('PM staff action: Görüşmeyi yaptım', () => {
   let host: HTMLDivElement;
   let root: Root;
 
@@ -280,7 +280,7 @@ describe('PM staff action: Geçmiş görüşmeyi kaydet', () => {
   it('hides the button when pastMeetingRecordAvailable is false and keeps START primary when true', async () => {
     await renderScreen(createBaseFetcher(() => makeAcceptedJob({ pastMeetingRecordAvailable: false })));
     expect(host.querySelector('[data-past-meeting-record-trigger="true"]')).toBeNull();
-    expect(host.textContent).not.toContain('Geçmiş görüşmeyi kaydet');
+    expect(host.textContent).not.toContain('Görüşmeyi yaptım');
 
     await act(async () => root.unmount());
     root = createRoot(host);
@@ -290,11 +290,11 @@ describe('PM staff action: Geçmiş görüşmeyi kaydet', () => {
     const buttons = Array.from(panel.querySelectorAll('.review-buttons button'));
     expect(buttons[0]?.textContent?.trim()).toBe('İşi başlat');
     expect(buttons[0]?.classList.contains('primary-button')).toBe(true);
-    expect(buttons[1]?.textContent?.trim()).toBe('Geçmiş görüşmeyi kaydet');
+    expect(buttons[1]?.textContent?.trim()).toBe('Görüşmeyi yaptım');
     expect(buttons[1]?.classList.contains('secondary-button')).toBe(true);
     expect(buttons[1]?.classList.contains('compact-button')).toBe(true);
     const hint = panel.querySelector('#past-meeting-record-hint');
-    expect(hint?.textContent).toContain('Görüşme zaten yapıldıysa geçmiş görüşmeyi kaydedin; gerçekleşmediyse işi başlatın.');
+    expect(hint?.textContent).toContain('Görüşme yapıldıysa gerçek zamanını kaydedin. Şimdi görüşecekseniz işi başlatın.');
     expect(buttons[1]?.getAttribute('aria-describedby')).toBe('past-meeting-record-hint');
     const reviewButtons = panel.querySelector('.review-buttons')!;
     expect(Boolean(hint!.compareDocumentPosition(reviewButtons) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
@@ -313,7 +313,7 @@ describe('PM staff action: Geçmiş görüşmeyi kaydet', () => {
 
     const drawer = document.querySelector('[data-servora-form-drawer="true"].past-meeting-record-drawer');
     expect(drawer).not.toBeNull();
-    expect(drawer?.textContent).toContain('Geçmiş görüşmeyi kaydet');
+    expect(drawer?.textContent).toContain('Görüşmeyi yaptım');
     expect(drawer?.textContent).toContain('ABC Klinik');
     expect(drawer?.textContent).toContain('Planlanan görüşme');
     expect(drawer?.textContent).toContain('İşlem sonucu');
@@ -324,7 +324,7 @@ describe('PM staff action: Geçmiş görüşmeyi kaydet', () => {
     expect(footer?.classList.contains('review-buttons--dom-order')).toBe(true);
     expect(Array.from(footer?.querySelectorAll('button') ?? []).map((b) => b.textContent?.trim())).toEqual([
       'Vazgeç',
-      'Geçmiş görüşmeyi kaydet',
+      'Zamanı kaydet ve sonuca geç',
     ]);
 
     const input = drawer!.querySelector<HTMLInputElement>('#past-meeting-at')!;

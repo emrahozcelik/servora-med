@@ -275,7 +275,7 @@ try {
       try {
         await ui390.goto(`/jobs/${jobA.id}`, '[data-past-meeting-record-trigger="true"]');
         const trigger390 = ui390.page.locator('[data-past-meeting-record-trigger="true"]');
-        assert.equal((await trigger390.textContent()).trim(), 'Geçmiş görüşmeyi kaydet');
+        assert.equal((await trigger390.textContent()).trim(), 'Görüşmeyi yaptım');
         await capturePng(ui390.page, 's1-entry-390.png', s1Evidence);
 
         await trigger390.click();
@@ -290,7 +290,7 @@ try {
       }
     }
 
-    // Desktop 1440x900: open drawer, fill time, click primary "Geçmiş görüşmeyi kaydet"
+    // Desktop 1440x900: open drawer, fill time, click primary "Görüşmeyi yaptım"
     {
       const ui1440 = await openUiSession(browser, accounts.STAFF_EMAIL, accounts.STAFF_PASSWORD, { width: 1440, height: 900 });
       try {
@@ -307,7 +307,7 @@ try {
         await capturePng(ui1440.page, 's1-drawer-1440.png', s1Evidence);
 
         const submitBtn = drawer.locator('button[type="submit"]');
-        assert.equal((await submitBtn.textContent()).trim(), 'Geçmiş görüşmeyi kaydet');
+        assert.equal((await submitBtn.textContent()).trim(), 'Zamanı kaydet ve sonuca geç');
         await submitBtn.click();
 
         await ui1440.page.locator('[data-job-detail-section="feedback"]').waitFor({ state: 'visible', timeout: 15_000 });

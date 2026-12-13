@@ -1,11 +1,12 @@
 /** @vitest-environment jsdom */
 import { MemoryRouter } from 'react-router-dom';
+import { deliveryQuantityLabel } from '../src/jobs/job-labels';
 import { OutcomeQueue } from '../src/jobs/OutcomeQueue';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JobCard } from '../src/jobs/jobs-api';
-import { OutcomeReview, parseReview } from '../src/jobs/OutcomeReview';
+import { OutcomeReview, useOutcomeReview, parseReview, type OutcomeReviewProps } from '../src/jobs/OutcomeReview';
 
 const base={actions:['REQUEST'],jobVersion:3,reviewId:null,reviewVersion:0,phase:null,reason:null,
   kind:'DELIVERY',proof:'a'.repeat(64),items:[{id:'line',quantity:'1.000',name:'Ürün',unit:'Adet'}]};
@@ -22,20 +23,30 @@ afterEach(async()=>{
   host.remove();
   vi.unstubAllGlobals();
 });
+function Harness(props:OutcomeReviewProps) {
+  const review=useOutcomeReview(props.job,true,props.onHold);
+  return <OutcomeReview {...props} review={review}/>;
+}
 async function render(review:object,card=job) {
   const fetch=vi.fn(async (_url:string,init:RequestInit)=>Response.json(init.method?{phase:'AWAITING_STAFF'}:review));
   const done=vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal('fetch',fetch);
-  await act(async()=>root.render(<OutcomeReview job={card} disabled={false} onCommitted={done}
+  await act(async()=>root.render(<Harness job={card} disabled={false} onCommitted={done}
     setBusy={vi.fn()} onUnknown={vi.fn()}/>));
   return {fetch,done};
 }
 const click=async (text:string)=>act(async()=>{
-  const button=Array.from(host.querySelectorAll('button')).find(b=>b.textContent===text);
+  const button=Array.from(host.querySelectorAll<HTMLElement>('button,.manager-recovery-decision-title')).find(b=>b.textContent===text);
   expect(button).toBeTruthy();
   button!.click();
 });
 describe('Sonuçlandırma incelemesi',()=>{
+  it('displays a decimal quantity with a Turkish separator and no misleading thousands',()=>{
+    expect(deliveryQuantityLabel('1.000')).toBe('1');
+    expect(deliveryQuantityLabel('1.250')).toBe('1,25');
+    expect(deliveryQuantityLabel('0.001')).toBe('0,001');
+    expect(deliveryQuantityLabel('1500')).toBe('1500');
+  });
   it('links pending results to the original card and paginates held appointments separately',async()=>{
     const fetch=vi.fn(async (path:string)=>Response.json(path.endsWith('offset=0')
       ? {items:[{id:'source',phase:'AWAITING_STAFF',title:'Bekleyen teslim'}],more:true}
@@ -53,15 +64,16 @@ describe('Sonuçlandırma incelemesi',()=>{
     const {fetch}=await render(base,{...job,outcomeReader:undefined});
     expect(fetch).not.toHaveBeenCalled();
     await render({...base,jobVersion:2});
-    expect(host.textContent).toBe('');
+    expect(host.textContent).toBe('Sonuç seçeneklerini yeniden yükle');
+    expect(host.querySelector('[data-outcome-choice]')).toBeNull();
     expect(()=>parseReview({...base,actions:['COMPLETE']})).toThrow();
   });
   it('asks for an explicit reason before requesting delivery and never infers a handover from payment',async()=>{
     const {fetch,done}=await render(base);
     expect(host.textContent).toContain('Satış ve ödeme fiziksel teslimi kanıtlamaz');
-    await click('Teslim sonucunu personelden iste');
+    await click('Teslimat sonucunu personelden iste');
     expect(host.textContent).toContain('Görevli');
-    await click('Onayla ve gönder');
+    await click('Talebi gönder');
     expect(host.querySelector('[role="alert"]')).toBeTruthy();
     expect(fetch).toHaveBeenCalledTimes(1);
     const area=host.querySelector('textarea')!;
@@ -69,30 +81,93 @@ describe('Sonuçlandırma incelemesi',()=>{
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(area,'Teslimi doğrulayın');
       area.dispatchEvent(new Event('input',{bubbles:true}));
     });
-    await click('Onayla ve gönder');
+    await click('Talebi gönder');
     expect(JSON.parse(String(fetch.mock.calls[1][1].body))).toMatchObject({action:'REQUEST',jobVersion:3,proof:base.proof});
     expect(done).toHaveBeenCalledTimes(1);
   });
   it('distinguishes a different purpose from work performed by the assignee',async()=>{
     await render({...base,actions:['RESULT_REPORTED']});
-    expect(host.textContent).toContain('Daha önce yaptım');
-    await click('Amaç başka şekilde karşılandı');
+    expect(host.textContent).toContain('Ürünleri daha önce teslim ettim');
+    await click('İhtiyaç başka yolla karşılandı');
     expect(host.textContent).toContain('Bu kartta sonuç veya teslim kaydı oluşmaz');
     expect(host.querySelector('input[type=checkbox]')).toBeNull();
+  });
+  it('separates a partial delivery from approval and never carries the full delivery statement across',async()=>{
+    const {fetch}=await render({...base,actions:['APPLY','WITHDRAW'],phase:'AWAITING_STAFF'});
+    expect(host.querySelector('input:checked')).toBeNull();
+    await click('Evet, tamamını teslim ettim');
+    expect(host.textContent).toContain('Ürün · 1 Adet');
+    const physical=host.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+    await act(async()=>physical.click());
+    await click('Hayır veya emin değilim');
+    expect(host.querySelector('input[type=checkbox]')).toBeNull();
+    expect(host.textContent).toContain('Teslim kaydı oluşmaz');
+    expect(host.querySelectorAll('[data-outcome-submit]')).toHaveLength(1);
+    const area=host.querySelector('textarea')!;
+    await act(async()=>{
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(area,'Ürün eksik');
+      area.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+    await click('Açıklamayı yöneticiye gönder');
+    const body=JSON.parse(String(fetch.mock.calls[1][1].body));
+    expect(body.action).toBe('WITHDRAW');
+    expect(body).not.toHaveProperty('physicalDelivery');
+    expect(body).not.toHaveProperty('lines');
+  });
+  it('does not duplicate a shipment or round its original wire quantity on rapid submissions', async()=>{
+    const {fetch}=await render({...base, actions:['APPLY','WITHDRAW'],phase:'AWAITING_STAFF'});
+    await click('Evet, tamamını teslim ettim');
+    const field=host.querySelector<HTMLInputElement>('input[type="datetime-local"]')!;
+    const note=host.querySelector('textarea')!;
+    await act(async()=>{
+      host.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(field,'2026-12-07T08:45');
+      field.dispatchEvent(new Event('input',{bubbles:true}));
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(note,'Ürün teslim edildi.');
+      note.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+    await act(async()=>{
+      const send=host.querySelector<HTMLButtonElement>('[data-outcome-submit]')!;
+      send.click();
+      send.click();
+    });
+    const posts=fetch.mock.calls.filter(([,init])=>init?.method==='POST');
+    expect(posts).toHaveLength(1);
+    expect(JSON.parse(String(posts[0][1].body))).toMatchObject({action:'APPLY',physicalDelivery:true,
+      lines:[{id:'line',quantity:'1.000'}]});
   });
   it('keeps an existing visit separate from a mandatory follow-up',async()=>{
     await render({...base,kind:'PRIOR_CYCLE',actions:['CONFIRM'],items:[],independentTitle:'Yeni cihaz incelemesi'},
       {...job,type:'SALES_MEETING'});
-    await click('Beyanı doğrula ve personele gönder');
+    await click('Sonuç girişi için personele gönder');
     expect(host.querySelectorAll('input[type=radio]:disabled')).toHaveLength(2);
     expect(host.textContent).toContain('Yeni cihaz incelemesi');
-    expect(host.querySelector('input:checked')).toBeNull();
+    expect(host.querySelector('[data-outcome-fields] input:checked')).toBeNull();
   });
   it('leaves the next appointment undecided until management makes a deliberate choice',async()=>{
     const {fetch}=await render({...base,kind:'PRIOR_CYCLE',actions:['CONFIRM'],items:[]},{...job,type:'SALES_MEETING'});
-    await click('Beyanı doğrula ve personele gönder');
-    expect(host.querySelectorAll('input[type=radio]')).toHaveLength(3);
-    expect(host.querySelector('input:checked')).toBeNull();
+    await click('Sonuç girişi için personele gönder');
+    expect(host.querySelectorAll('[data-outcome-fields] input[type=radio]')).toHaveLength(3);
+    expect(host.querySelector('[data-outcome-fields] input:checked')).toBeNull();
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+});
+
+
+it('clears the held slot on a failed read, a missing review, or a disabled reader', async () => {
+  const onHold = vi.fn();
+  const read = vi.fn();
+  vi.stubGlobal('fetch',read);
+  async function show(id:string, enabled=true) {
+    await act(async()=>root.render(<Harness job={{...job,id,outcomeReader:enabled}} disabled={false}
+      onHold={onHold} setBusy={vi.fn()} onCommitted={vi.fn()} onUnknown={vi.fn()}/>));
+  }
+  for (const status of [404,503,0]) {
+    read.mockResolvedValueOnce(Response.json({...base,actions:[],plan:'FOLLOW_UP_HOLD'}));
+    await show('held-'+status);
+    expect(onHold).toHaveBeenLastCalledWith(3);
+    if(status) read.mockResolvedValueOnce(Response.json({code:'UNAVAILABLE',message:'Yok'},{status}));
+    await show('next-'+status,!!status);
+    expect(onHold).toHaveBeenLastCalledWith(null);
+  }
 });

@@ -17,7 +17,7 @@ function parseQueue(raw: unknown) {
       const row = object(entry);
       const phase = string(row.phase, 'phase');
       if (!Object.hasOwn(phases, phase)) throw new Error('İnceleme durumu geçersiz.');
-      return { id: string(row.id, 'id'), title: string(row.title, 'title'), label: phases[phase as keyof typeof phases] };
+      return { id: string(row.id, 'id'), title: string(row.title, 'title'), phase };
     }),
   };
 }
@@ -44,9 +44,13 @@ export function OutcomeQueue() {
   if (!page.rows.length) return null;
   return <section className="intervention-summary" aria-label="Bekleyen sonuçlandırma incelemeleri">
     <h2>Bekleyen sonuçlandırma incelemeleri</h2>
-    <ul>{page.rows.map(row => <li key={row.id}>
-      <Link to={paths.job(row.id)}>{row.title}</Link> · {row.label}
-    </li>)}</ul>
+    {Object.entries(phases).map(([phase,label])=>{
+      const rows=page.rows.filter(row=>row.phase===phase);
+      return rows.length ? <div key={phase} className="outcome-queue-group">
+        <h3>{label}</h3>
+        <ul>{rows.map(row=><li key={row.id}><Link to={paths.job(row.id)}>{row.title}</Link></li>)}</ul>
+      </div> : null;
+    })}
     {offset > 0 && <button type="button" className="secondary-button"
       onClick={() => setOffset(n => Math.max(0, n-5))}>Önceki incelemeler</button>}
     {page.more && <button type="button" className="secondary-button"

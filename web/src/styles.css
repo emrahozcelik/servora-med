@@ -7871,9 +7871,103 @@ html:has(.authenticated-shell--mobile .weekly-editor-actions) {
   overflow-wrap: anywhere;
 }
 [data-outcome-review] > legend { font-weight: 700; }
-[data-outcome-review] button[aria-pressed="true"] {
-  outline: 2px solid currentColor;
-  outline-offset: -3px;
+.manager-recovery-grid[data-review-choices] .recovery-review-quote {
+  border-inline-start: 0.2rem solid var(--border-accent);
+  padding-inline-start: 0.75rem;
+}
+
+.manager-recovery-grid[data-review-choices] .manager-recovery-context {
+  gap: 0.75rem;
+  align-content: start;
+}
+
+.manager-recovery-grid[data-review-choices] .job-row-facts {
+  gap: 0.5rem;
+}
+
+.manager-recovery-grid[data-review-choices] .job-row-facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.5rem;
+  justify-content: space-between;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.manager-recovery-grid[data-review-choices] .job-row-facts dd {
+  margin: 0;
+}
+
+.manager-recovery-grid[data-review-choices] .manager-recovery-decision-row--destructive .manager-recovery-decision-title {
+  color: var(--error);
+}
+
+.outcome-fields .manager-recovery-preview p {
+  margin: 0;
+}
+
+.outcome-fields .manager-recovery-decision-row:has(input:disabled) {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.outcome-panel,
+.outcome-context,
+.field-verification,
+.outcome-queue-group {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.outcome-context:empty,
+.field-verification:empty {
+  display: none;
+}
+
+.outcome-context p,
+.field-verification p,
+.outcome-queue-group h3 {
+  margin: 0;
+}
+
+.outcome-queue-group a,
+.outcome-fields > label:not(.field-group) {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--control-height);
+}
+
+.outcome-fields > legend,
+.field-verification legend {
+  font-weight: 700;
+  margin-block-end: 0.5rem;
+}
+
+.field-verification legend {
+  color: var(--warning);
+}
+
+.field-verification h3 {
+  padding-top: 0.75rem;
+  border-block-start: 1px solid var(--rule);
+  margin: 0;
+}
+
+.outcome-fields legend:focus,
+.outcome-fields .field-error:focus,
+.field-verification:focus {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: 2px;
+  scroll-margin-block: 1rem;
+}
+
+.manager-recovery-main[data-outcome-review] .manager-recovery-decision-list,
+.outcome-panel .manager-recovery-decision-list {
+  padding: calc(var(--focus-width) + 2px);
 }
 
 .manager-recovery-fieldset .field-group {

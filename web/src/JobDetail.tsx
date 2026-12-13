@@ -1,5 +1,5 @@
 import { FieldVerification, FieldVerificationAudit, useFieldVerification, type FieldVerificationInput } from './jobs/FieldVerification';
-import { OutcomeReview } from './jobs/OutcomeReview';
+import { OutcomeReview, useOutcomeReview, type OutcomeReviewProps } from './jobs/OutcomeReview';
 import { SaleCorrectionSection } from './jobs/SaleCorrection';
 import { getSaleDetails, type SaleDetails } from './jobs/sale-api';
 import { RelatedSalesSection, SaleDetailsSection } from './jobs/SaleDetails';
@@ -1052,7 +1052,7 @@ export function JobDetailPanel({
   onSaveAllDeliveredAtNow, scheduleShiftSignal, scheduleCommit, onScheduleEditingChange, onRequestChange,
   meetingDetails = null, records, realtimeStaleNotice, committedStaleNotice, meetingAttemptNotice, notes, timeline, children,
   pendingLabel, pendingCommand, continuity, submissionLateness, earlyStart, managerRecovery,
-  changeRequest, assignmentOffer,
+  changeRequest, assignmentOffer, outcomeReview,
   overdueHistory, onCreateFollowUp, existingChildrenCount, messagingAction,
   messagingActionVisible = false, invalidationAction, mutationLocked = false, meetingWriteLocked = false,
   deadlineExtensionError = null, pairGuidance, pairManagedCommand = null,
@@ -1105,6 +1105,7 @@ export function JobDetailPanel({
   /** RESCUE-003/B unified management recovery surface. */
   managerRecovery?: ReactNode;
   /** JOB-010 release 2a Staff change/termination request and its decision path. */
+  outcomeReview?: Omit<OutcomeReviewProps,'job'>;
   changeRequest?: ReactNode;
   /** JOB-010 release 2b server-owned assignment offer and management recovery. */
   assignmentOffer?: ReactNode;
@@ -1234,9 +1235,17 @@ export function JobDetailPanel({
   const showRequirements = !managementReview
     && presentation.terminalState === null
     && presentation.requirements.length > 0;
-  const pastMeetingPanelAction = job.pastMeetingRecordAvailable && pastMeetingRecord !== undefined
-    ? pastMeetingRecord
-    : undefined;
+  const review = useOutcomeReview(job, Boolean(outcomeReview), outcomeReview?.onHold);
+  const directTrigger = useRef<HTMLButtonElement>(null);
+  const canRecordDirect = !job.pastMeetingRecordAvailable && review.view?.actions.includes('DIRECT_REPORT');
+  const pastMeetingPanelAction = job.pastMeetingRecordAvailable ? pastMeetingRecord
+    : canRecordDirect ? {
+        disabled: outcomeReview?.disabled,
+        onOpen: (trigger: HTMLButtonElement) => {
+          directTrigger.current = trigger;
+          review.choose('DIRECT_REPORT');
+        },
+      } : undefined;
   const hasDecision = Boolean(
     presentation.primaryTransition
     || presentation.secondaryTransitions.length > 0
@@ -1323,7 +1332,11 @@ export function JobDetailPanel({
   const responsibilitySection = presentation.terminalState === null ? (
     <div data-job-detail-section="responsibility">
       <CurrentResponsibilityPanel
-        presentation={presentation}
+        presentation={pastMeetingPanelAction ? {...presentation, responsibility:{
+          ...presentation.responsibility,
+          description:'Görüşme yapıldıysa zamanını ve ardından sonucunu kaydedin.',
+          consequence:'Geçmiş görüşme kaydı için yeni bir erteleme talebi açmanız gerekmez.',
+        }} : presentation}
         assigneeName={job.assignee.name}
         hideSubmission={managementReview}
       />
@@ -1391,6 +1404,8 @@ export function JobDetailPanel({
       {continuity}
       {submissionLateness}
       {managerRecovery}
+      {outcomeReview && <OutcomeReview {...outcomeReview} key={job.id} job={job} review={review}
+        directTrigger={directTrigger}/>}
       {recoveryContent}
       {!narrow && overdueHistory}
       {job.followUpProposal?.origin === 'SYSTEM' && job.status === 'WAITING_APPROVAL' && (
@@ -1815,6 +1830,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const [followUpChildrenCount, setFollowUpChildrenCount] = useState<number | null>(null);
   const [heldVersion,setHeldVersion] = useState<number|null>(null);
   const [releaseHeldSlot,setReleaseHeldSlot] = useState(false);
+  const updateHeldVersion = useCallback((version: number | null) => {
+    setHeldVersion(version);
+    setReleaseHeldSlot(false);
+  }, []);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [invalidationMutation, setInvalidationMutation] = useState<JobInvalidationMutationState>({ kind: 'idle' });
   const [dialog, setDialog] = useState<JobWorkflowDialogKind | null>(null);
@@ -1967,10 +1986,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const feedbackRef = useRef<HTMLDivElement>(null);
   const [feedbackFocusRequest, setFeedbackFocusRequest] = useState(0);
   const [editing, setEditing] = useState(false);
+  const [outcomeEditing, setOutcomeEditing] = useState(false);
   const recordEditing = useRef(false);
   useLayoutEffect(() => {
-    recordEditing.current = editing || pastMeetingDrawerOpen;
-  }, [editing, pastMeetingDrawerOpen]);
+    recordEditing.current = editing || outcomeEditing || pastMeetingDrawerOpen;
+  }, [editing, outcomeEditing, pastMeetingDrawerOpen]);
   // A terminal error replaces the record and the control that held focus;
   // keep keyboard and screen-reader users on the explanation, not on <body>.
   useLayoutEffect(() => {
@@ -1980,7 +2000,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     terminalStateRef.current?.focus();
   }, [state]);
   const [scheduleEditorOpen, setScheduleEditorOpen] = useState(false);
-  const recordEditorOpen = editing || scheduleEditorOpen || pastMeetingDrawerOpen;
+  const recordEditorOpen = editing || scheduleEditorOpen || outcomeEditing || pastMeetingDrawerOpen;
   /**
    * UI-010 P-1: a realtime stale state carries its reason. `deferred` means the
    * change could not be applied because an edit or command was in progress;
@@ -2628,7 +2648,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   }
 
   async function reconcileRealtimeTruth() {
-    if (editing || pastMeetingDrawerOpen) markRealtimeStale('deferred');
+    if (editing || outcomeEditing || pastMeetingDrawerOpen) markRealtimeStale('deferred');
     if (pending || mutationOwner.current?.sessionToken === sessionLifetime.current.token) return;
     await requestRealtimeDrain('background');
   }
@@ -2640,7 +2660,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     if (pending || uncertain || meetingAttempt || committedStale !== null) return;
     if (mutationOwner.current?.sessionToken === sessionLifetime.current.token) return;
     void requestRealtimeDrain('background');
-  }, [realtimeStaleReason, editing, pastMeetingDrawerOpen, pending, uncertain, meetingAttempt, committedStale]);
+  }, [realtimeStaleReason, editing, outcomeEditing, pastMeetingDrawerOpen, pending, uncertain, meetingAttempt, committedStale]);
 
   async function runRealtimeDrainChain(sessionToken: number, mode: 'background' | 'explicit'): Promise<boolean> {
     const operationJobId = jobId;
@@ -4954,15 +4974,23 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         />
       ) : undefined
     }
+    outcomeReview={(!isManagementUser(user) || !hasManagementRecoveryAction) ? {
+      onHold: updateHeldVersion,
+      onEditingChange: setOutcomeEditing,
+      disabled: invalidationLocked || pending || uncertain || committedStale !== null,
+      setBusy: setRecoveryBusy,
+      onCommitted: settleChildCommit,
+      onUnknown: message => {
+        mutationEpoch.current += 1;
+        updateCommittedStale({kind:'unknown',message});
+        setFeedbackFocusRequest(value => value + 1);
+      },
+    } : undefined}
     changeRequest={<>
       {isManagementUser(user) && detail.job.outcomeReader
         && (detail.job.status === 'COMPLETED' || detail.job.status === 'INVALIDATED') && (
           <FieldVerificationAudit job={detail.job} enabled />
         )}
-      {(!isManagementUser(user) || !hasManagementRecoveryAction) && <OutcomeReview key={detail.job.id} job={detail.job} onHold={setHeldVersion}
-        disabled={invalidationLocked || pending || uncertain || committedStale !== null}
-        setBusy={setRecoveryBusy} onCommitted={settleChildCommit}
-        onUnknown={message => { mutationEpoch.current += 1; updateCommittedStale({kind:'unknown',message}); }} />}
       {!(isManagementUser(user) && hasManagementRecoveryAction) ? (
         <ChangeRequestSection
           job={detail.job}
