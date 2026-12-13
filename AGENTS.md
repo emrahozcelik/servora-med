@@ -248,6 +248,9 @@ Default CI policy (GitHub Actions):
   Preserve its server/web/test coverage and `pull_request`, `push: main`, and
   `workflow_dispatch` triggers. Verify successful results for the exact PR head
   and, after an authorized merge, the exact resulting-main SHA.
+* For Markdown-only PRs (all changed paths end in `.md`), the workflow
+  skips build and test jobs after checking the complete PR diff. Mixed
+  changes, pushes to main and manual runs retain full CI.
 * Do not automatically append `[skip ci]` or `[skip actions]` to development
   commits or merges.
 * A successful exact-SHA hosted run does not require a duplicate 27-gate Local

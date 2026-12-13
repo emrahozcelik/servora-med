@@ -10,7 +10,35 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.diff.outputs.docs_only }}
+    steps:
+      - name: Keep full CI for main and manual runs
+        if: github.event_name != 'pull_request'
+        run: echo "Full CI required"
+      - uses: actions/checkout@v6
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - id: diff
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Inspect the entire PR, including both sides of renames. On any
+          # comparison error leave docs_only unset so the full suite runs.
+          if git diff --quiet --no-renames "$BASE...$HEAD_SHA" -- . ':(exclude,glob)**/*.md'; then
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          fi
+
   benchmark-smoke:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     name: Auth KDF benchmark smoke
     runs-on: ubuntu-latest
     steps:
@@ -24,6 +52,8 @@ jobs:
       - run: node ops/benchmarks/auth-kdf-benchmark.mjs --mode=smoke
 
   server-checks:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     services: &server-postgres
       postgres:
@@ -314,6 +344,8 @@ jobs:
           retention-days: 30
 
   server-shard:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     name: server-shard (${{ matrix.index }})
     runs-on: ubuntu-latest
     strategy:
@@ -355,6 +387,8 @@ jobs:
           retention-days: 30
 
   platform-postgres-acceptance:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     defaults: *server-working-directory
     services:
@@ -429,8 +463,8 @@ jobs:
 
   server:
     # Stable aggregate check consumed by release-package and the hosted receipt.
-    if: ${{ always() }}
-    needs: [server-checks, server-shard, platform-postgres-acceptance]
+    if: ${{ always() && needs.changes.outputs.docs_only != 'true' }}
+    needs: [changes, server-checks, server-shard, platform-postgres-acceptance]
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -457,6 +491,8 @@ jobs:
         run: node ops/ci/server-vitest-shards.mjs verify "$RUNNER_TEMP/server-coverage"
 
   web:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     # Playwright 1.55.1 has browser/dependency builds for Ubuntu 24.04.
     runs-on: ubuntu-24.04
     defaults:

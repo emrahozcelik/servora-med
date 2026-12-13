@@ -572,3 +572,54 @@ test('bounded Playwright apt prefetch retries a stalled download on the runner m
     assert.equal(mirrors, demoted);
   });
 });
+
+test('only Markdown-only PRs can skip CI jobs, including the server aggregate', () => {
+  const ci = readFileSync(resolve(repoRoot, '.github/workflows/ci.yml'), 'utf8');
+  const changes = ci.split('  changes:\n')[1].split('  benchmark-smoke:\n')[0];
+  assert.match(changes, /- id: diff\n +if: github.event_name == 'pull_request'/);
+  assert.match(changes, /fetch-depth: 0/);
+  for (const job of ['benchmark-smoke', 'server-checks', 'server-shard', 'platform-postgres-acceptance', 'web']) {
+    assert.ok(ci.includes(`  ${job}:\n    needs: changes\n    if: needs.changes.outputs.docs_only != 'true'`));
+  }
+  assert.match(ci, /always\(\) && needs.changes.outputs.docs_only != 'true' \}\}\n +needs: \[changes, server-checks, server-shard, platform-postgres-acceptance\]/);
+  const script = changes.split('run: |\n')[1];
+  const cwd = mkdtempSync(join(tmpdir(), 'docs-ci-'));
+  const output = join(cwd, 'output');
+  const git = (...args) => {
+    const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  const check = (base, expected) => {
+    writeFileSync(output, '');
+    const result = spawnSync('bash', ['-e', '-c', script], {
+      cwd, env: { ...process.env, GITHUB_OUTPUT: output, BASE: base, HEAD_SHA: 'HEAD' },
+    });
+    assert.equal(result.status, 0);
+    assert.equal(readFileSync(output, 'utf8').trim(), expected ? 'docs_only=true' : '');
+  };
+  const commit = () => git('-c', 'user.name=CI', '-c', 'user.email=ci@example.test', 'commit', '-qm', 'fixture');
+  try {
+    git('init', '-q');
+    writeFileSync(join(cwd, 'job.ts'), 'code');
+    git('add', 'job.ts');
+    commit();
+    const base = git('rev-parse', 'HEAD');
+    mkdirSync(join(cwd, 'docs'));
+    writeFileSync(join(cwd, 'README.md'), 'intro');
+    writeFileSync(join(cwd, 'docs', 'two words.md'), 'notes');
+    git('add', 'README.md', 'docs');
+    commit();
+    check(base, true);
+    check('missing', false);
+    git('mv', 'job.ts', 'job.md');
+    commit();
+    check(base, false);
+    writeFileSync(join(cwd, 'README.md'), 'last commit is docs only');
+    git('add', 'README.md');
+    commit();
+    check(base, false);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
