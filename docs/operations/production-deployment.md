@@ -5,6 +5,8 @@
 ## Select the procedure
 
 Follow [MOD-007](../../DECISIONS.md#mod-007--jobcard-ownership-and-r4-boundaries).
+Use the [MOD-010 evidence map](mod-010-acceptance.md) to distinguish
+release checks, application compatibility and isolated recovery tests.
 
 - For application code on a provisioned host, use [Production Deploy](#controlled-production-automation-r1r2).
   Review [migration and rollback compatibility](#migration-rollback-and-backup-policy)
@@ -26,8 +28,9 @@ remain disabled after RELEASED. Since OPS-DEPLOY-002 the helper's ordinary
 `deploy`/`postdeploy`/`rollback` phases run without an attempt UUID once the
 one-time host transition below is applied. Existing recipes below do not authorize
 those paths or first activation. This source change does not install the guard,
-change production delegation or open a deployment window. Production is NO-GO
-until separate bootstrap, effective-authority and release acceptance are complete.
+change production delegation or open a deployment window. First activation
+on a new host remains blocked until separate bootstrap, effective-authority
+and release acceptance are complete.
 
 ## Topology
 
@@ -329,12 +332,19 @@ migration, schema, and release-activation gates pass.
 
 ### Host package updates and the sealed host profile
 
-[MOD-008](mod-008-host-readiness.md) maps product dependencies and stages
-an early read-only file check. After the [separate host transition](mod-008-host-readiness.md#one-time-infrastructure-transition),
-file drift blocks all normal releases, even without migrations. Rollback
-and recovery retain their existing checks. Until verified on the target,
-continue the maintenance checks below.
-A normal release does not install or update this guard.
+[MOD-008](mod-008-host-readiness.md) was installed on the production host
+on 2026-12-13. Both normal deploy checkpoints compare the nine files
+before service interruption, even without migrations. On
+`BOOTSTRAP_FENCE_CONTRACT_DRIFT_<key>`, stop the release and have the
+infrastructure owner review that contract. Keep the maintenance checks
+below. Rollback and recovery retain their own prerequisites.
+
+After maintenance, while idle, run the read-only
+`/usr/local/libexec/servora-med/bootstrap-fence deploy`. Require exit 0,
+`state=RELEASED` and `fileContracts=PASS`. A missing second field indicates
+the earlier guard. For an unconverted host review the
+[one-time transition](mod-008-host-readiness.md#one-time-infrastructure-transition).
+A normal release neither installs this guard nor requires a manual probe.
 
 `/var/lib/servora-med/deploy/profile.json` seals nine host contracts.
 `deployment-controller.mjs` `verifyHostProfile()` checks all nine on every
@@ -366,11 +376,11 @@ Rules for host maintenance:
 - Know whether the package can change by itself. If unattended upgrades
   cover the nodesource origin, Node can drift with no maintenance at all.
   Check the unattended-upgrades origins and the apt history. Then either hold
-  the package around a migration-bearing release (`apt-mark hold nodejs`, an
-  owner-approved package-state change) or run the re-measure below after every
-  automatic update.
-- After the update, re-measure read-only as root and record the result in the
-  maintenance record. The snippet compares hashes only. `verifyHostProfile`
+  the package around a release (`apt-mark hold nodejs`, an owner-approved
+  package-state change) or run the read-only check after every automatic update.
+- Record the probe result in the maintenance record. On hosts still using
+  the pre-MOD-008 guard, use the following read-only comparison as root.
+  The snippet compares hashes only. `verifyHostProfile`
   also requires root ownership, `nlink` 1, the exact mode and parent
   directories that are not group- or world-writable, so check those too when a
   package may have changed them:
@@ -391,8 +401,8 @@ Rules for host maintenance:
   package before pinning them in a transition. Compare the apt index `SHA256`
   with the cached `.deb`, extract the binary from the `.deb` and compare it with
   the live file, and run `dpkg -V <package>`.
-- Do not start a migration-bearing release while any contract shows `DRIFT`.
-  Recovery would be unavailable for exactly the release that may need it.
+- Stop every normal release while any contract shows `DRIFT`. Resolve the
+  infrastructure mismatch before retrying, even with no migration pending.
 
 ### GitHub Environment configuration
 

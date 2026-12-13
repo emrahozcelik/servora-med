@@ -2,8 +2,10 @@
 
 Source review on 2026-12-13 against `d4b351c0`. Applies
 [MOD-007](../../DECISIONS.md#mod-007--jobcard-ownership-and-r4-boundaries).
-The file check below is a staged infrastructure candidate. A merge or
-normal Production Deploy leaves the installed guard unchanged.
+On 2026-12-13 the production host completed the one-time transition
+from `0f20b0df`. See the [installation evidence](mod-010-acceptance.md#observed-results).
+A merge or normal Production Deploy leaves the installed guard unchanged.
+Verify other hosts independently before assuming the guard is present.
 
 ## Who consumes each decision?
 
@@ -47,8 +49,8 @@ affect the baseline. The tests cannot establish all dynamic dependencies.
 Today the [helper](../../ops/scripts/deploy-production-host.sh) calls
 `bootstrap-fence deploy` before the lock and again under the stable host
 lock. The [guard](../../ops/scripts/bootstrap-fence.mjs) authenticates the
-profile bytes and management manifest. The candidate also compares the
-nine fixed file contracts in that authenticated profile with live files,
+profile bytes and management manifest. The [installed MOD-008 version](../../ops/recovery-tools/host-readiness.patch)
+also compares the nine fixed file contracts in that profile with live files,
 before staging, backup, service stop or migration. It checks the resolved
 Node binary, systemd unit, Chrony configuration, installed deploy helper,
 attempt module, DB guard, reconciliation module, controller and trusted
@@ -56,7 +58,7 @@ time module. A changed file reports `BOOTSTRAP_FENCE_CONTRACT_DRIFT_<key>`.
 Missing or unsafe inputs fail closed. Only fixed contract names are exposed.
 
 The existing guard gets the phase and attempt ID, without migration scope.
-The candidate therefore stops **all normal deploys** on a file mismatch,
+The installed version therefore stops **all normal deploys** on a file mismatch,
 including zero-migration releases. This scope follows the accepted
 [MOD-008 decision](../../DECISIONS.md#mod-008--host-readiness-before-normal-deployment).
 Rollback, postdeploy and attempt-bound operations keep their existing checks.
