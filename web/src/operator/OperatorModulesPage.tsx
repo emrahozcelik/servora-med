@@ -69,11 +69,7 @@ function ConfirmationList({
 function ModuleConfirmationBody({ module, next }: { module: InstallationModule; next: boolean }) {
   const lead = next
     ? `${module.label} modülü yetkili müşteri kullanıcıları için açılacak.`
-    : module.key === 'JOB_OUTCOME_REVIEW'
-      ? 'Yeni sonuç kaydı duracak. Bekleyen incelemeleri iade edebilir veya geri çekebilirsiniz.'
-      : module.key === 'PAST_MEETING_RECOVERY'
-        ? 'Sonuçlandırma incelemesi açıksa önce onu kapatın.'
-        : `Müşteri kullanıcıları ${module.label} modülüne erişemeyecek.`;
+    : `Müşteri kullanıcıları ${module.label} modülüne erişemeyecek.`;
 
   return (
     <>
@@ -119,7 +115,10 @@ export function OperatorModulesPage({ operator, onSessionEnded, onSignedOut }: {
     const seq = ++loadSeq.current;
     setState({ kind: 'loading' });
     try {
-      const modules = await listInstallationModules();
+      // A cached list or the pre-bridge server can still include JobCard controls.
+      const modules = (await listInstallationModules()).filter(
+        ({ key }) => key !== 'JOB_OUTCOME_REVIEW' && key !== 'PAST_MEETING_RECOVERY',
+      );
       if (!mounted.current || seq !== loadSeq.current) return;
       setState({ kind: 'ready', modules });
       setStale(false);

@@ -7,7 +7,13 @@ kapsamında PM, gerçekleşen görüşmeyi kaydeden çekirdek JobCard işlevidir
 [V3](../backlog/2026-12-12-outcome-review-v3/runtime.md) istisnaları
 inceleyerek işi aynı sonuç ve onay sürecine bağlar. İkisi de Core kapsamındadır.
 
-Mevcut sürümde iki teknik kontrol de yürürlükte. İlk devralmadan sonra
+[MOD-011 uyumluluk sürümünde](mod-011-core-admission.md#bridge-scope)
+PM ve V3 panelden değiştirilemez. İki karar da açık ve denetim geçmişi
+doğrulanmış olmalıdır. Kapalı kurulumları yetkili karar olmadan taşımayın.
+
+## MOD-011 öncesi işlemler
+
+Geçiş öncesinde iki teknik kontrol de yürürlükte. İlk devralmadan sonra
 `PAST_MEETING_RECOVERY` için PostgreSQL kaydı esas alınır. Yetkili operatör
 `/operator/modules` üzerinden sürüm kontrolüyle karar verir. Uygulama,
 modül durumunu ve denetim kaydını aynı işlemde yazar. Rutin değişiklikte
@@ -54,7 +60,7 @@ bu geçici kontrollerin kaldırılma ve geri dönüş koşullarını tanımlar.
   engellenir. Ayarları denetim geçmişiyle karşılaştırıp operatör panelinde
   uzlaştırın. Geçmiş kayıtları silmeyin.
 
-## Operator screen contract
+## Pre-bridge operator screen contract
 
 Reuse /operator/modules in registry order. Keep the module status, description
 and P-01 action, then the existing P-02 ConfirmationAction with disabled and
@@ -63,11 +69,11 @@ No new routes, customer controls, layout or permission.
 
 ### Local verification · 2026-12-13
 
-The Chromium capture uses the real registry and UI with synthetic operator
-responses. At 320×720, 390×844 and 1440×900 both PM confirmations fit without
-scrolling. Space opened each dialog, Escape closed it and focus returned to
-the switch. The script checks the action bounds as well as horizontal overflow.
-WebKit and screen readers were not tested in this pass.
+Before the bridge, both PM confirmations passed keyboard and layout
+checks. The bridge capture now serves a synthetic four-key response
+to the real UI and checks that only Overview and Messaging are actionable.
+Chrome passed at 320×720, 390×844 and 1440×900. WebKit and screen readers
+were not tested in this pass.
 
 Run these checks against an isolated PostgreSQL 17 test database. Run the
 browser script after the server build. The optional old-client test requires

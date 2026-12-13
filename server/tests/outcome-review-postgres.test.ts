@@ -1,3 +1,5 @@
+import { gatePoolStatements } from './support/lifecycle-intent-harness.js';
+import { assertCoreBridgeReady } from '../src/modules/installation-modules/core-bridge.js';
 import { PostgresOperatorRepository } from '../src/modules/operator/repository.js';
 import { legacyModuleValues, takeOverInstallationModules } from '../src/modules/installation-modules/takeover.js';
 import { readOutcomeAdmission } from '../src/modules/job-cards/outcome-admission.js';
@@ -1338,7 +1340,10 @@ if (databaseUrl && process.env.OUTCOME_BROWSER_DIR) it('real outcome HTTP sessio
     }
     const config=loadConfig({NODE_ENV:'test',DATABASE_URL:databaseUrl,LOG_LEVEL:'silent',
       LATENESS_ALERTS_ENABLED:'true',JOB_ASSIGNMENT_WINDOW_ENABLED:'true',CALENDAR_ENABLED:'true',PAST_MEETING_RECOVERY_ENABLED:'true'});
-    await takeOverInstallationModules(pool, legacyModuleValues(config.capabilities, config));
+    await takeOverInstallationModules(pool, legacyModuleValues(config.capabilities, {
+      ...config, outcomeReview: { enabled: true },
+    }));
+    await assertCoreBridgeReady(pool, true);
     const operator = new PostgresOperatorRepository(pool);
     const now = new Date();
     const passwordHash = 'synthetic';
@@ -1360,14 +1365,10 @@ if (databaseUrl && process.env.OUTCOME_BROWSER_DIR) it('real outcome HTTP sessio
       calendarRepository:new PostgresCalendarRepository(pool)});
     try {
       const api=await app.listen({host:'127.0.0.1',port:0});
-      const setAdmission = async (enabled: boolean, expectedVersion: number) => {
-        const response = await app.inject({ method: 'PUT', url: '/api/operator/modules/JOB_OUTCOME_REVIEW',
-          headers: { origin: config.corsOrigin, cookie: 'servora_operator_session=' + token.rawToken },
-          payload: { enabled, expectedVersion } });
-        expect(response.statusCode).toBe(200);
-        expect(response.json().module).toMatchObject({ enabled, version: expectedVersion + 1 });
-      };
-      await setAdmission(true, 1);
+      const staleSwitch = await app.inject({ method: 'PUT', url: '/api/operator/modules/JOB_OUTCOME_REVIEW',
+        headers: { origin: config.corsOrigin, cookie: 'servora_operator_session=' + token.rawToken },
+        payload: { enabled: false, expectedVersion: 1 } });
+      expect(staleSwitch.statusCode).toBe(404);
       const child=spawn(process.execPath,['scripts/outcome-browser.mjs'],{
         cwd:fileURLToPath(new URL('../../web/',import.meta.url)),stdio:['pipe','inherit','inherit'],
         env:{PATH:process.env.PATH,HOME:process.env.HOME,OUTCOME_OLD_WEB:process.env.OUTCOME_OLD_WEB,
@@ -1376,7 +1377,7 @@ if (databaseUrl && process.env.OUTCOME_BROWSER_DIR) it('real outcome HTTP sessio
       const done=new Promise((resolve,reject)=>{child.once('exit',resolve);child.once('error',reject);});
       child.stdin.end(JSON.stringify({api,cases}));
       expect(await done).toBe(0);
-      await setAdmission(false, 2);
+      await assertCoreBridgeReady(pool, true);
       for(const sample of cases) {
         const actual=await pool.query('SELECT status,started_at FROM job_cards WHERE id=$1',[sample.id]);
         expect(actual.rows).toEqual([{status:'COMPLETED',started_at:null}]);
@@ -1384,6 +1385,44 @@ if (databaseUrl && process.env.OUTCOME_BROWSER_DIR) it('real outcome HTTP sessio
     } finally {await app.close();}
   });
 },600_000);
+
+describe.skipIf(!databaseUrl)('MOD-011 reservation boundary', () => {
+  it('rejects a late finalizer across expiry and replays only the successful retry', async () => {
+    await withPmSchema('bridge_late', async pool => {
+      const { id, staff, service } = await meeting(pool, 'G');
+      await takeOverInstallationModules(pool, legacyModuleValues(undefined, {
+        outcomeReview: { enabled: true }, pastMeetingRecovery: { enabled: true },
+      }));
+      const repo = new PostgresJobCardRepository(pool);
+      const gate = gatePoolStatements(pool, 'SELECT 1 FROM job_card_lifecycle_intents WHERE id=');
+      const old = new OutcomeService(gate.pool, readOutcomeAdmission, repo, service);
+      const input = { ...command(await old.read(staff, id), 'DIRECT_REPORT'),
+        meetingAt: ago(10).toISOString(), channel: 'IN_PERSON', contact: 'Test contact' };
+      const writing = old.execute(staff, id, input);
+      try {
+        await Promise.race([gate.arrived, writing.then(() => { throw new Error('Missing finalizer'); })]);
+        await expect(assertCoreBridgeReady(pool, true)).rejects.toThrow(/reservation/);
+        // Advance only this disposable fixture past its existing deadline.
+        await pool.query(`UPDATE job_card_lifecycle_intents
+          SET reserved_at=reserved_at-interval '1 day', expires_at=expires_at-interval '1 day'
+          WHERE job_card_id=$1 AND state='PENDING'`, [id]);
+        await assertCoreBridgeReady(pool, true);
+      } finally {
+        gate.release();
+      }
+      await expect(writing).rejects.toMatchObject({ statusCode: 409 });
+      const bridge = new OutcomeService(pool, readOutcomeAdmission, repo, service);
+      await expect(bridge.execute(staff, id, input)).rejects.toMatchObject({ statusCode: 409 });
+      expect((await pool.query('SELECT 1 FROM job_outcome_events WHERE job_card_id=$1', [id])).rowCount).toBe(0);
+      const retry = { ...input, clientActionId: randomUUID() };
+      const receipt = await bridge.execute(staff, id, retry);
+      await assertCoreBridgeReady(pool, true);
+      expect(await bridge.execute(staff, id, retry)).toEqual(receipt);
+      expect((await pool.query('SELECT 1 FROM processed_actions WHERE client_action_id=$1',
+        [retry.clientActionId])).rowCount).toBe(1);
+    });
+  }, 30000);
+});
 
 describe.skipIf(!databaseUrl)('MOD-005 runtime outcome admission', () => {
   it('refuses a finalizer from an older module version even if admission is open again', async () => {
@@ -1443,12 +1482,17 @@ describe.skipIf(!databaseUrl)('MOD-005 runtime outcome admission', () => {
       const between = new OutcomeService(pool, async (client, write) => {
         if (write && ++writes === 2) {
           expect(await change(false, 2)).toEqual({ kind: 'OUTCOME_BUSY' });
+          await expect(assertCoreBridgeReady(pool, true)).rejects.toThrow(/reservation/);
         }
         return readOutcomeAdmission(client, write);
       }, repo, service);
       const result = await between.execute(staff, id, proof);
       expect(writes).toBe(2);
       expect(result.phase).toBe('APPLIED');
+      await assertCoreBridgeReady(pool, true);
+      expect(await live.execute(staff, id, proof)).toEqual(result);
+      await expect(live.execute(staff, id, { ...proof, jobVersion: proof.jobVersion + 1 }))
+        .rejects.toMatchObject({ statusCode: 409 });
 
       const holder = await pool.connect();
       try {

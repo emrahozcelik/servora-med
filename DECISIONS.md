@@ -4973,3 +4973,18 @@ If the state row is missing, even a surviving operator change alone must
 stop startup before the API listens. Keep first initialization atomic and
 reject unknown state keys. Preserve the full environment baseline and
 leave host tooling independent of application state.
+
+## MOD-011 — Retiring PM and V3 operator controls
+
+Product target accepted on 2026-12-13. PM and V3 are permanent Core
+JobCard operations. After a verified transition, JobCard eligibility
+governs new work without operator activation. Preserve assignment and
+timing rules, evidence, transaction boundaries, replay and manager approval.
+Keep Overview and Messaging independently manageable.
+
+The [transition contract](docs/operations/mod-011-core-admission.md)
+applies [MOD-009](#mod-009--lifetime-of-pm-and-v3-admission-controls).
+Keep both controls in force pending compatibility verification. Never
+interpret a closed decision, missing history or restore as consent.
+Retire both panel actions and server mutations together. Preserve both
+keys, versions and audit for recovery. No replacement switch or host change.

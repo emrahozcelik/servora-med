@@ -9,6 +9,7 @@ import {
 import {
   findInstallationModule,
   INSTALLATION_MODULES,
+  isOperatorModule,
   type InstallationModuleKey,
 } from '../installation-modules/registry.js';
 import type { ModuleStateLogger, ModuleStateReader, ModuleStateRow } from '../installation-modules/state.js';
@@ -43,14 +44,12 @@ function validEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
-function toModuleView(row: ModuleStateRow, outcomeReady: boolean): OperatorModuleView {
+function toModuleView(row: ModuleStateRow): OperatorModuleView {
   const descriptor = findInstallationModule(row.key)!;
   return {
     key: row.key,
     label: descriptor.label,
-    description: row.key === 'JOB_OUTCOME_REVIEW' && row.enabled && !outcomeReady
-      ? 'Ayar açık ancak yeni sonuç kaydı durdu. Atama süresi, gecikme uyarıları ve geçmiş görüşme kaydı ayarlarını kontrol edin.'
-      : descriptor.description,
+    description: descriptor.description,
     whenDisabled: [...descriptor.whenDisabled],
     preserved: [...descriptor.preserved],
     enabled: row.enabled,
@@ -132,11 +131,9 @@ export class OperatorService {
   async listModules(logger: ModuleStateLogger = console): Promise<OperatorModuleView[]> {
     const rows: ModuleStateRow[] = [];
     for (const module of INSTALLATION_MODULES) {
-      rows.push(await this.readModule(module.key, logger));
+      if (isOperatorModule(module.key)) rows.push(await this.readModule(module.key, logger));
     }
-    const ready = this.repository.outcomeReady
-      && rows.some(row => row.key === 'PAST_MEETING_RECOVERY' && row.enabled);
-    return rows.map(row => toModuleView(row, ready));
+    return rows.map(toModuleView);
   }
 
   async setModuleEnabled(
@@ -145,6 +142,7 @@ export class OperatorService {
     enabled: boolean,
     expectedVersion: number,
   ): Promise<OperatorModuleView> {
+    if (!isOperatorModule(key)) throw new AppError('NOT_FOUND', 404, 'Modül bulunamadı.');
     const result = await this.repository.updateModuleEnabled({
       operatorId: session.operator.id,
       sessionTokenHash: session.tokenHash,
@@ -154,7 +152,7 @@ export class OperatorService {
       now: this.now(),
     });
     switch (result.kind) {
-      case 'OK': return toModuleView(result.row, this.repository.outcomeReady);
+      case 'OK': return toModuleView(result.row);
       case 'UNAUTHENTICATED': throw UNAUTHENTICATED();
       case 'FORBIDDEN': throw FORBIDDEN();
       case 'OUTCOME_DEPENDENCIES':

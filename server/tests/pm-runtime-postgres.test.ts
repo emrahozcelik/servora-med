@@ -1,8 +1,10 @@
+import { assertCoreBridgeReady } from '../src/modules/installation-modules/core-bridge.js';
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { legacyModuleValues, takeOverInstallationModules } from '../src/modules/installation-modules/takeover.js';
 import { PostgresOperatorRepository } from '../src/modules/operator/repository.js';
 import { readOutcomeAdmission } from '../src/modules/job-cards/outcome-admission.js';
+import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
 import { gatePoolStatements } from './support/lifecycle-intent-harness.js';
 import {
   buildPmService, databaseUrl, readDbBaseline, seedChangeRequest, seedPmOrg, seedVisitJob, withPmSchema,
@@ -21,6 +23,92 @@ async function login(repo: PostgresOperatorRepository, letter: string, now: Date
   });
   return { operatorId, sessionTokenHash, expectedVersion: 1, now };
 }
+
+describe.skipIf(!databaseUrl)('MOD-011 pre-cutover admission with V3 prerequisites ready', () => {
+  it.each([
+    { pm: false, v3: false, review: false },
+    { pm: true, v3: false, review: false },
+    { pm: true, v3: true, review: true },
+    { pm: false, v3: true, review: false },
+  ])('preserves stored PM=$pm and V3=$v3 across opposite startup defaults', async ({ pm, v3, review }) => {
+    await withPmSchema('core_restart', async pool => {
+      const legacy = (meeting: boolean, outcome: boolean) => legacyModuleValues(undefined, {
+        pastMeetingRecovery: { enabled: meeting },
+        outcomeReview: { enabled: outcome },
+      });
+      const snapshot = async () => ({
+        state: (await pool.query('SELECT * FROM installation_module_state ORDER BY module_key')).rows,
+        audit: (await pool.query('SELECT * FROM operator_audit_events ORDER BY id')).rows,
+      });
+      await takeOverInstallationModules(pool, legacy(pm, v3));
+      const before = await snapshot();
+      await takeOverInstallationModules(pool, legacy(!pm, !v3));
+      const start = assertCoreBridgeReady(pool, true);
+      if (review) await expect(start).resolves.toBeUndefined();
+      else await expect(start).rejects.toThrow(/closed/);
+      expect(await snapshot()).toEqual(before);
+
+      const client = await pool.connect();
+      try {
+        expect(await readOutcomeAdmission(client, false)).toEqual({ enabled: review, version: 1 });
+      } finally {
+        client.release();
+      }
+      await new PostgresJobCardRepository(pool).executeTransaction(async tx => {
+        expect(await tx.outcomeReviewEnabled()).toBe(review);
+        expect(await tx.pastMeetingRecoveryEnabled()).toBe(pm);
+      });
+    });
+  }, 30000);
+});
+
+describe.skipIf(!databaseUrl)('MOD-011 pre-listen checks', () => {
+  it('checks every link in a reopened decision even if the last value and version match', async () => {
+    await withPmSchema('core_history', async pool => {
+      await takeOverInstallationModules(pool, legacyModuleValues(undefined, {
+        pastMeetingRecovery: { enabled: true },
+      }));
+      const operator = new PostgresOperatorRepository(pool, true);
+      const session = await login(operator, 'b', new Date());
+      for (const [index, enabled] of [true, false, true].entries()) {
+        expect(await operator.updateModuleEnabled({
+          ...session, key: 'JOB_OUTCOME_REVIEW', enabled, expectedVersion: index + 1,
+        })).toMatchObject({ kind: 'OK', changed: true });
+      }
+      await assertCoreBridgeReady(pool, true);
+      await pool.query(`UPDATE operator_audit_events SET old_value='{"enabled":false,"version":2}'
+        WHERE module_key='JOB_OUTCOME_REVIEW' AND new_value->>'version'='3'`);
+      await expect(assertCoreBridgeReady(pool, true)).rejects.toThrow(/controlled recovery/);
+    });
+  }, 30000);
+
+  it('blocks each live reservation and leaves expired intents untouched', async () => {
+    await withPmSchema('core_pending', async pool => {
+      await takeOverInstallationModules(pool, legacyModuleValues(undefined, {
+        pastMeetingRecovery: { enabled: true }, outcomeReview: { enabled: true },
+      }));
+      const { staff, manager, organizationId, customerId } = await seedPmOrg(pool);
+      const job = await seedVisitJob(pool, {
+        organizationId, customerId, assignedTo: staff.id, createdBy: manager.id,
+      });
+      for (const command of ['RECORD_PAST_MEETING', 'REPORT_OUTCOME', 'APPLY_OUTCOME']) {
+        const operation = command === 'RECORD_PAST_MEETING' ? 'JOB_RECORD_PAST_MEETING' : 'JOB_OUTCOME_REVIEW';
+        const { rows: [intent] } = await pool.query(`INSERT INTO job_card_lifecycle_intents
+          (organization_id, job_card_id, user_id, client_action_id, operation_key, command,
+           expected_version, state, reserved_at, expires_at)
+          VALUES ($1,$2,$3,$4,$5,$6,1,'PENDING',now(),now()+interval '1 minute') RETURNING id`,
+        [organizationId, job.id, staff.id, randomUUID(), operation, command]);
+        await expect(assertCoreBridgeReady(pool, true)).rejects.toThrow(/reservation/);
+        await pool.query(`UPDATE job_card_lifecycle_intents SET reserved_at=now()-interval '2 minutes',
+          expires_at=now()-interval '1 minute' WHERE id=$1`, [intent.id]);
+      }
+      const intents = async () => (await pool.query('SELECT * FROM job_card_lifecycle_intents ORDER BY id')).rows;
+      const before = await intents();
+      await assertCoreBridgeReady(pool, true);
+      expect(await intents()).toEqual(before);
+    });
+  }, 30000);
+});
 
 describe.skipIf(!databaseUrl)('MOD-009 Core admission after partial restore', () => {
   it.each(['PAST_MEETING_RECOVERY', 'JOB_OUTCOME_REVIEW'] as const)(

@@ -30,8 +30,9 @@ export function legacyModuleValues(
 
 /**
  * One-time takeover / initialization of `installation_module_state` (MOD-002 / R0).
- * Runs in the API process only, after schema verification and before the server
- * listens. Any thrown error must stop startup.
+ * Retained for reproducing pre-bridge initialization and rollback fixtures.
+ * The MOD-011 API must verify existing records before listen and never invoke
+ * this legacy initializer on an upgrade or restore.
  *
  * `INSERT ... ON CONFLICT DO NOTHING RETURNING` decides the winner: only the
  * process whose insert returned a row writes the system audit event, in the same
