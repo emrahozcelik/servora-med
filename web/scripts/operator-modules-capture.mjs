@@ -309,10 +309,6 @@ async function assertDialogContract(page, diagnostics, expectedModule, expectedH
   assert.deepEqual(diagnostics.consoleIssues, [], `${label}: consoleIssues`);
   assert.deepEqual(diagnostics.unexpectedRequests, [], `${label}: unexpectedRequests`);
 
-  if (label.startsWith('pm-')) {
-    assert.ok(info.actionsBottom > 0 && info.actionsBottom <= info.dialogBottom,
-      `${label}: PM confirmation actions must fit inside the dialog`);
-  }
   return {
     viewport: `${info.viewportWidth}x${info.viewportHeight}`,
     dialogSize: `${Math.round(info.dialogWidth)}x${Math.round(info.dialogHeight)}`,
@@ -490,41 +486,25 @@ try {
 
   if (process.env.OUTCOME_OPERATOR_CAPTURE === '1') {
     const { INSTALLATION_MODULES } = await import('../../server/dist/modules/installation-modules/registry.js');
-    for (const [key, prefix] of [['JOB_OUTCOME_REVIEW', 'outcome'], ['PAST_MEETING_RECOVERY', 'pm']]) {
-      for (const [width, height] of [[320, 720], [390, 844], [1440, 900]]) {
-        for (const enabled of [false, true]) {
-          const modules = INSTALLATION_MODULES.map((entry) => ({
-            ...entry, enabled: entry.key === key ? enabled : entry.key !== 'JOB_OUTCOME_REVIEW',
-            version: 1, source: 'ENV_TAKEOVER', updatedAt: FIXED_UPDATED_AT,
-          }));
-          const review = modules.find((entry) => entry.key === key);
-          assert.ok(review);
-          const { context, page, diagnostics } = await openMockedOperatorPage(browser, url, { width, height, modules });
-          try {
-            const label = `${prefix}-${width}-${enabled ? 'disable' : 'enable'}`;
-            geometryReport[label] = await assertPageHealth(page, diagnostics, modules, label);
-            if (!enabled) {
-              const list = resolve(outDir, `${prefix}-${width}-list.png`);
-              await page.screenshot({ path: list, fullPage: true });
-              captures.push(list);
-            }
-            const target = page.getByRole('switch', { name: review.label });
-            await target.focus();
-            await page.keyboard.press('Space');
-            geometryReport[label + '-dialog'] = await assertDialogContract(
-              page, diagnostics, review, enabled ? 'Kapanacaklar:' : 'Açılacaklar:',
-              `${review.label} modülü ${enabled ? 'kapatılsın' : 'açılsın'} mı?`, label,
-            );
-            const image = resolve(outDir, label + '.png');
-            await page.screenshot({ path: image });
-            captures.push(image);
-            await page.keyboard.press('Escape');
-            await page.locator('[role="dialog"]').waitFor({ state: 'hidden' });
-            assert.equal(await target.evaluate((el) => document.activeElement === el), true);
-          } finally {
-            await context.close();
-          }
+    // Exercise an old server listing all four keys against the bridge UI.
+    const modules = INSTALLATION_MODULES.map(entry => ({
+      ...entry, enabled: true, version: 1, source: 'ENV_TAKEOVER', updatedAt: FIXED_UPDATED_AT,
+    }));
+    const visible = modules.filter(entry => ['OVERVIEW', 'MESSAGING'].includes(entry.key));
+    assert.equal(visible.length, 2);
+    for (const [width, height] of [[320, 720], [390, 844], [1440, 900]]) {
+      const { context, page, diagnostics } = await openMockedOperatorPage(browser, url, { width, height, modules });
+      try {
+        const label = `bridge-${width}`;
+        geometryReport[label] = await assertPageHealth(page, diagnostics, visible, label);
+        for (const item of visible) {
+          assert.equal(await page.getByRole('switch', { name: item.label }).count(), 1);
         }
+        const image = resolve(outDir, label + '.png');
+        await page.screenshot({ path: image, fullPage: true });
+        captures.push(image);
+      } finally {
+        await context.close();
       }
     }
   }

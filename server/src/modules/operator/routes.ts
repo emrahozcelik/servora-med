@@ -3,7 +3,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 
 import type { AppConfig } from '../../config.js';
 import { AppError, toErrorResponse } from '../../errors/index.js';
-import { findInstallationModule } from '../installation-modules/registry.js';
+import { findInstallationModule, isOperatorModule } from '../installation-modules/registry.js';
 import type { OperatorService } from './service.js';
 import {
   OPERATOR_COOKIE_PATH,
@@ -157,7 +157,7 @@ export const operatorRoutes: FastifyPluginAsync<OperatorRoutesOptions> = async (
     preHandler: requireModuleManagement,
   }, async (request: FastifyRequest) => {
     const module = findInstallationModule((request.params as { key: string }).key);
-    if (!module) throw new AppError('NOT_FOUND', 404, 'Modül bulunamadı.');
+    if (!module || !isOperatorModule(module.key)) throw new AppError('NOT_FOUND', 404, 'Modül bulunamadı.');
     const body = bodyRecord(request);
     const { enabled, expectedVersion } = body;
     if (typeof enabled !== 'boolean') throw validationError('enabled alanı true veya false olmalıdır.');

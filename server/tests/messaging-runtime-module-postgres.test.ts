@@ -1856,7 +1856,7 @@ describe.skipIf(!databaseUrl)('S1/S8 registry descriptor and operator view (S1, 
     });
     expect(res.statusCode).toBe(200);
     const modules = res.json().modules as Array<Record<string, unknown>>;
-    expect(modules).toHaveLength(4);
+    expect(modules).toHaveLength(2);
     const messaging = modules.find((module) => module.key === 'MESSAGING');
     expect(messaging).toMatchObject({
       key: 'MESSAGING',

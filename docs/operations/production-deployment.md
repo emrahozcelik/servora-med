@@ -12,8 +12,10 @@ release checks, application compatibility and isolated recovery tests.
   Review [migration and rollback compatibility](#migration-rollback-and-backup-policy)
   before dispatch. The normal service restart is part of deployment.
 - For an existing [PM](pm-runtime.md) or [V3](../backlog/2026-12-12-outcome-review-v3/runtime.md)
-  control, use the installation operator. Leave the host and environment
-  unchanged. Do not run deployment or a retired activation tool.
+  control before MOD-011, use the installation operator. Follow the
+  [bridge prerequisites](mod-011-core-admission.md#bridge-scope) before
+  dispatch. The bridge freezes both actions and cannot bootstrap an empty
+  database. Leave the host, environment and retired tools unchanged.
 - For a real [host contract change](#host-package-updates-and-the-sealed-host-profile),
   identify the affected files and profile entries before maintenance.
   Resolve an outstanding [R4 attempt](r4-forward-recovery.md) through its

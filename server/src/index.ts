@@ -38,10 +38,8 @@ import {
   readModuleEnabledOrFalse,
   type ModuleStateLogger,
 } from './modules/installation-modules/state.js';
-import {
-  legacyModuleValues,
-  takeOverInstallationModules,
-} from './modules/installation-modules/takeover.js';
+import { assertCoreBridgeReady } from './modules/installation-modules/core-bridge.js';
+import { outcomePrerequisites } from './modules/job-cards/outcome-admission.js';
 import { PostgresOverviewRepository } from './modules/overview/repository.js';
 import { PostgresCalendarRepository } from './modules/calendar/repository.js';
 import { PostgresStaffConfidentialNotesRepository } from './modules/staff-confidential-notes/repository.js';
@@ -341,11 +339,9 @@ async function main() {
     // SD2: startup fail-fast — only COMPATIBLE may proceed to listen.
     await assertStartupSchemaCompatible({ pool: database.pool, catalog, logger: app.log });
 
-    // MOD-002 / R0: one-time takeover / initialization of installation module
-    // state. API process only (never the backup worker); any failure stops
-    // startup and the server never listens.
-    await takeOverInstallationModules(database.pool,
-      legacyModuleValues(config.capabilities, config));
+    // MOD-011 is an upgrade for reconciled installations. Startup must
+    // never reconstruct a missing decision from a legacy environment value.
+    await assertCoreBridgeReady(database.pool, outcomePrerequisites(config));
 
     // Migrations are applied only via migrate / migrate:prod — never on process start.
     await app.listen({ host: config.host, port: config.port });

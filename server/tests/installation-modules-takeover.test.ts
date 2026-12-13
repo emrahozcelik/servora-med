@@ -1,3 +1,4 @@
+import { assertCoreBridgeReady } from '../src/modules/installation-modules/core-bridge.js';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
@@ -171,5 +172,61 @@ describe.skipIf(!databaseUrl)('installation module takeover (MOD-002)', () => {
     const failing = { read: async () => { throw new Error('db down'); } };
     expect(await readModuleEnabledOrFalse(failing, 'OVERVIEW', logger)).toBe(false);
     expect(logged).toHaveLength(2);
+  });
+});
+
+describe.skipIf(!databaseUrl)('MOD-011 bridge startup', () => {
+  const both = { ...legacyModuleValues(undefined), JOB_OUTCOME_REVIEW: true, PAST_MEETING_RECOVERY: true };
+  const snapshot = async () => ({
+    state: (await pool!.query('SELECT * FROM installation_module_state ORDER BY module_key')).rows,
+    audit: (await pool!.query('SELECT * FROM operator_audit_events ORDER BY id')).rows,
+  });
+
+  it.each(['PAST_MEETING_RECOVERY', 'JOB_OUTCOME_REVIEW'])(
+    'refuses missing, contradictory and duplicate history for %s without reseeding', async key => {
+      for (const damage of [
+        'DELETE FROM operator_audit_events WHERE module_key=$1',
+        'DELETE FROM installation_module_state WHERE module_key=$1',
+        'WITH lost AS (DELETE FROM operator_audit_events WHERE module_key=$1) DELETE FROM installation_module_state WHERE module_key=$1',
+        `UPDATE operator_audit_events SET new_value=jsonb_set(new_value,'{enabled}','false') WHERE module_key=$1`,
+        `UPDATE installation_module_state SET version=2 WHERE module_key=$1`,
+        `INSERT INTO operator_audit_events(actor_kind,event_type,module_key,new_value)
+           SELECT actor_kind,event_type,module_key,new_value FROM operator_audit_events WHERE module_key=$1`,
+      ]) {
+        await reset();
+        await takeOverInstallationModules(pool!, both);
+        await pool!.query(damage, [key]);
+        const before = await snapshot();
+        await expect(assertCoreBridgeReady(pool!, true), damage).rejects.toThrow(/controlled recovery/);
+        expect(await snapshot()).toEqual(before);
+      }
+    },
+  );
+
+  it('refuses unknown state or audit keys before serving requests', async () => {
+    await reset();
+    await takeOverInstallationModules(pool!, both);
+    await pool!.query(`INSERT INTO installation_module_state (module_key,enabled,source)
+      VALUES ('UNKNOWN_KEY',false,'ENV_TAKEOVER')`);
+    await expect(assertCoreBridgeReady(pool!, true)).rejects.toThrow(/controlled recovery/);
+    await pool!.query("DELETE FROM installation_module_state WHERE module_key='UNKNOWN_KEY'");
+    await pool!.query(`INSERT INTO operator_audit_events(actor_kind,event_type,module_key,new_value)
+      VALUES ('SYSTEM','MODULE_STATE_TAKEN_OVER','UNKNOWN_KEY','{"enabled":false,"source":"ENV_TAKEOVER"}')`);
+    await expect(assertCoreBridgeReady(pool!, true)).rejects.toThrow(/controlled recovery/);
+  });
+
+  it('never infers fresh provisioning from absence and accepts intact initialization evidence', async () => {
+    await reset();
+    await expect(assertCoreBridgeReady(pool!, true)).rejects.toThrow(/controlled recovery/);
+    expect(await snapshot()).toEqual({ state: [], audit: [] });
+    await takeOverInstallationModules(pool!, both);
+    await pool!.query(`UPDATE installation_module_state SET source='FRESH_INSTALL' WHERE enabled`);
+    await pool!.query(`UPDATE operator_audit_events SET event_type='MODULE_STATE_INITIALIZED',
+      new_value='{"enabled":true,"source":"FRESH_INSTALL"}' WHERE (new_value->>'enabled')::boolean`);
+    const before = await snapshot();
+    await expect(assertCoreBridgeReady(pool!, false)).rejects.toThrow(/prerequisites/);
+    await assertCoreBridgeReady(pool!, true);
+    await assertCoreBridgeReady(pool!, true);
+    expect(await snapshot()).toEqual(before);
   });
 });

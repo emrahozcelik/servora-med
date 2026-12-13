@@ -148,7 +148,7 @@ describe.skipIf(!databaseUrl)('operator CLI, session and module toggle (MOD-002)
     expect((await app!.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: token } })).statusCode).toBe(401);
 
     const modules = (await app!.inject({ method: 'GET', url: '/api/operator/modules', headers })).json().modules;
-    expect(modules).toHaveLength(4);
+    expect(modules).toHaveLength(2);
     expect(modules[0]).toMatchObject({ key: 'OVERVIEW', enabled: false, version: 1 });
     expect(modules[1]).toMatchObject({ key: 'MESSAGING', enabled: false, version: 1 });
 
