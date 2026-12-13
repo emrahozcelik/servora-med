@@ -71,6 +71,7 @@ Object.defineProperty(window, 'fetch', {
 });
 
 function Fixture() {
+  const [pageOffset, setPageOffset] = useState(0);
   const [staffFilter, setStaffFilter] = useState<PeopleStatusFilter>('active');
   const [isFiltering, setIsFiltering] = useState(false);
   const filteredProfiles = profiles.filter((profile) =>
@@ -88,6 +89,7 @@ function Fixture() {
   }
   if (view === 'staff' || view === 'staff-manager' || view === 'staff-loading') {
     return <StaffDirectoryView profiles={view === 'staff-loading' ? profiles : filteredProfiles}
+      pageOffset={pageOffset} onPageChange={setPageOffset}
       statusFilter={staffFilter}
       isFiltering={isFiltering || view === 'staff-loading'}
       onStatusFilterChange={view === 'staff-manager' ? undefined : switchStaffFilter}

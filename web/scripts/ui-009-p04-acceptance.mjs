@@ -125,6 +125,10 @@ async function exercise(mode, [path, role, selector, row]) {
     }
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'horizontal overflow');
     const minimum = 44 * mode.textScale / 100;
+    if (path === 'jobs' && ['phone-320', 'text-200'].includes(mode.name)) {
+      const columns = await first.locator('.job-row-facts').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length);
+      assert.equal(columns, mode.name === 'text-200' ? 1 : 2);
+    }
     const link = first.locator('h2 a');
     const measures = [await target(link, minimum, path !== 'jobs')];
     if (mode.name === 'text-200') await shot('-title');
@@ -178,11 +182,11 @@ async function exercise(mode, [path, role, selector, row]) {
   } finally { await page.close(); }
 }
 
-async function journey(path, role, selector, row) {
+async function journey(path, role, selector, row, command = false) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: 'tr-TR', timezoneId: 'Europe/Istanbul', serviceWorkers: 'block' });
   page.setDefaultTimeout(4500);
   const errors = [];
-  const id = path + '-' + role + '-return';
+  const id = path + '-' + role + (command ? '-command-page-two' : '-return');
   const api = createApi({ role, row, state: path === 'jobs' ? 'accepted' : 'populated' });
   await page.clock.setFixedTime(new Date(FIXED_CLOCK));
   await page.addInitScript(() => Object.defineProperty(window, 'EventSource', { value: undefined }));
@@ -193,7 +197,16 @@ async function journey(path, role, selector, row) {
     if (!url.pathname.startsWith('/api/')) return route.continue();
     const permitted = request.method() === 'GET' || (request.method() === 'POST' && url.pathname === '/api/notifications/read-by-entity');
     const res = permitted && api(request.method(), url.pathname, url.searchParams, request);
-    if (url.pathname === '/api/job-cards' && res?.json.items?.length) {
+    if (command && url.pathname === '/api/job-cards' && res) {
+      const offset = Number(url.searchParams.get('offset'));
+      const limit = Number(url.searchParams.get('limit'));
+      const template = api('GET', '/api/job-cards', new URLSearchParams('q=Titanyum')).json.items[0];
+      const matches = Array.from({ length: 26 }, (_, i) => ({
+        ...template, id: template.id.slice(0, -3) + (300 + i), title: 'Titanyum seti ' + (i + 1),
+      }));
+      res.json = { items: matches.slice(offset, offset + limit), total: matches.length, limit, offset };
+    }
+    if (url.pathname === '/api/job-cards' && res?.json.items?.length && (!command || res.json.offset === 25)) {
       const job = api('GET', '/api/job-cards/50000000-0000-4000-8000-000000000501', new URLSearchParams()).json;
       const listItem = res.json.items[0];
       Object.assign(listItem, { id: job.id, title: job.title, version: job.version, status: job.status,
@@ -218,13 +231,22 @@ async function journey(path, role, selector, row) {
       } else assert.equal(await inactive.count(), 0);
     }
     const link = first.locator('h2 a');
+    if (command) {
+      await page.getByRole('button', { name: 'Sonraki sayfa' }).click();
+      await page.waitForURL(url => url.searchParams.get('offset') === '25');
+      await page.getByRole('link', { name: 'Titanyum implant ve abutment seti klinik teslimatı' }).waitFor();
+      assert.equal(new URL(page.url()).searchParams.get('q'), 'Titanyum');
+    }
     const name = await link.innerText();
     const url = page.url();
     const href = await link.getAttribute('href');
     if (path === 'jobs') {
       assert.equal(await first.locator('[data-job-command="START"]:visible').count(), role === 'STAFF' ? 1 : 0);
-      await link.focus();
-      await page.keyboard.press('Enter');
+      if (command) await first.locator('[data-job-command="START"]:visible').click();
+      else {
+        await link.focus();
+        await page.keyboard.press('Enter');
+      }
     } else {
       const rect = await first.boundingBox();
       await first.click({ position: { x: rect.width - 4, y: 5 } });
@@ -243,7 +265,7 @@ async function journey(path, role, selector, row) {
       await page.getByRole('link', { name: 'Olası yinelenenlere dön' }).first().waitFor();
     }
     assert.deepEqual(errors, []);
-    results.push({ id, name, q });
+    results.push({ id, name, query: new URL(url).search });
     console.log('PASS', id);
   } catch (error) {
     failures.push({ id, error: error.message, errors });
@@ -255,6 +277,7 @@ try {
   for (const [path, role, selector, row] of pilots) {
     for (const actor of [role, role === 'MANAGER' ? 'STAFF' : 'MANAGER']) await journey(path, actor, selector, row);
   }
+  await journey(...pilots[2], true);
   for (const pilot of pilots) for (const mode of MODES) await exercise(mode, pilot);
   await writeFile(resolve(out, 'results.json'), JSON.stringify({ browser: browser.version(), results, failures }, null, 2));
   assert.equal(failures.length, 0);

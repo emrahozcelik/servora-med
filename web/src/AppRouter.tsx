@@ -1,8 +1,9 @@
 import { lazy, Suspense } from 'react';
-import { Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { JobWorkspace } from './jobs/JobWorkspace';
 import { paths } from './paths';
+import { buildContextState } from './shell/context-return';
 import { resolveHomePath } from './shell/navigation-model';
 import { canAccessRoute } from './shell/route-access';
 import { readStaffPerformanceSearch } from './reports/report-search';
@@ -398,6 +399,7 @@ export function FollowUpCreateRoute({ user, navigate }: {
 
 export function AppRouter({ user, notice, onDeliveryCreated, onSessionEnded, onModuleUnavailable, onIdentityChanged }: AppRouterProps) {
   const navigate = useNavigate();
+  const location = useLocation();
   const overviewAllowed = canAccessRoute('overview', user);
   const calendarAllowed = canAccessRoute('calendar', user);
   const messagingAllowed = canAccessRoute('messages', user);
@@ -425,7 +427,7 @@ export function AppRouter({ user, notice, onDeliveryCreated, onSessionEnded, onM
         <Route path={paths.settingsBackupRecovery} element={canAccessRoute('settingsBackupRecovery', user)
           ? <BackupRecoveryPage /> : <ForbiddenView />} />
         <Route path={paths.jobs} element={<JobWorkspace user={user} notice={notice}
-          onCommand={(intent) => navigate(paths.job(intent.jobId))} />} />
+          onCommand={(intent) => navigate(paths.job(intent.jobId), { state: buildContextState(location) })} />} />
         <Route path={paths.interventions} element={canAccessRoute('interventions', user)
           ? <InterventionCenterPage key={`${user.organizationId}:${user.id}`} user={user} /> : <ForbiddenView />} />
         <Route path={paths.newDelivery} element={<DeliveryCreateRoute user={user}

@@ -1996,6 +1996,8 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .job-row-primary { min-width: 0; display: grid; gap: 0.3rem; align-content: start; }
 .job-list-card .job-row-type { flex-wrap: wrap; font-size: 0.9375rem; }
 .job-list-card .job-row-relations { margin: 0; gap: 0.2rem 1rem; line-height: 1.33; }
+/* At 320px both facts fit side by side. Enlarged text stacks them by
+   intrinsic width, independently of the narrower detail-panel fallback. */
 .job-list-card .job-row-facts {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
   gap: 0.65rem;
@@ -4644,7 +4646,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   background: var(--canvas);
 }
 .customer-signals [data-status="prospect"] { border-style: dashed; }
-.customer-location::before, .job-delivery-count::before { content: "·"; margin-right: 0.5rem; }
+.customer-location, .job-delivery-count { font-weight: 500; }
 .customer-identity h2 { margin: 0; font-size: 1.125rem; font-weight: 720; line-height: 1.26; }
 .customer-title-link::after {
   content: "";
