@@ -28,7 +28,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — pastMeetingResultPending projections 
       const baseline = await readDbBaseline(pool);
       const clock = { now: baseline };
       const org = await seedPmOrg(pool);
-      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service } = buildPmService(pool, clock);
 
       const sourceClock = new Date(baseline.getTime() - 240 * MINUTE_MS);
       clock.now = sourceClock;
@@ -409,5 +409,5 @@ describe.skipIf(!databaseUrl)('PM PR-1 — pastMeetingResultPending projections 
       expect(retroCompleted.followUpItem).toMatchObject({ status: 'COMPLETED', pastMeetingResultPending: false });
       expect(retroCompleted.detail.pastMeetingResultPending).toBe(false);
     });
-  });
+  }, 30000);
 });

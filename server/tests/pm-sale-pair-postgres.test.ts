@@ -115,7 +115,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — Retrospective visit + SALE-002 pair l
         state: 'OPEN',
       });
 
-      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service } = buildPmService(pool, clock);
 
       // 1. Record past meeting.
       const recordActionId = randomUUID();
@@ -315,7 +315,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — Retrospective visit + SALE-002 pair l
         state: 'OPEN',
       });
 
-      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service } = buildPmService(pool, clock);
 
       const recordActionId = randomUUID();
       const recorded = await callJobRoute(
@@ -564,7 +564,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — Retrospective visit + SALE-002 pair l
         jobStatusAtRequest: 'ACCEPTED',
         state: 'OPEN',
       });
-      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service } = buildPmService(pool, clock);
 
       const rec = await callJobRoute(
         org.staff,
@@ -641,7 +641,6 @@ describe.skipIf(!databaseUrl)('PM PR-1 — Retrospective visit + SALE-002 pair l
       });
 
       const { service } = buildPmService(pool, clock, {
-        pastMeetingRecoveryEnabled: true,
         reverseGeocoder: {
           reverse: async () => ({
             neighborhood: 'Merkez',

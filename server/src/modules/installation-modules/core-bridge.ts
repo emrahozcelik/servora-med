@@ -49,12 +49,12 @@ function checkHistory(row: ModuleStateDbRow, events: AuditEvent[]) {
     || row.source !== (operator ? 'OPERATOR' : source)) invalid(key);
 }
 
-/** Upgrade only. Never run first-use takeover against an unverified restore. */
+/** Verify existing evidence at every startup. Only explicit provisioning may initialize it. */
 export async function assertCoreBridgeReady(pool: Pool, prerequisites: boolean): Promise<void> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
-    // Same order as the previous writer. A reservation holding FOR SHARE
+    // Same order as the bridge writer. A bridge reservation holding FOR SHARE
     // must commit before we take the next statement's snapshot.
     const { rows } = await client.query<ModuleStateDbRow>(
       `SELECT ${MODULE_STATE_COLUMNS} FROM installation_module_state ORDER BY module_key FOR UPDATE`,

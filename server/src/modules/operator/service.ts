@@ -155,18 +155,6 @@ export class OperatorService {
       case 'OK': return toModuleView(result.row);
       case 'UNAUTHENTICATED': throw UNAUTHENTICATED();
       case 'FORBIDDEN': throw FORBIDDEN();
-      case 'OUTCOME_DEPENDENCIES':
-        throw new AppError('OUTCOME_DEPENDENCIES', 409,
-          'Önce atama süresi, gecikme uyarıları ve geçmiş görüşme kaydı özelliklerini etkinleştirin.');
-      case 'PM_REQUIRED':
-        throw new AppError('PM_REQUIRED', 409,
-          'Geçmiş görüşme kaydını kapatmak için önce Sonuçlandırma incelemesini kapatın.');
-      case 'PM_BUSY':
-        throw new AppError('PM_BUSY', 409,
-          'Devam eden bir geçmiş görüşme kaydı var. İşlem tamamlandığında tekrar deneyin.');
-      case 'OUTCOME_BUSY':
-        throw new AppError('OUTCOME_BUSY', 409,
-          'Devam eden bir sonuç kaydı var. İşlem tamamlandığında tekrar deneyin.');
       case 'STATE_MISSING': throw MODULE_STATE_UNAVAILABLE();
       case 'VERSION_CONFLICT':
         throw new AppError(

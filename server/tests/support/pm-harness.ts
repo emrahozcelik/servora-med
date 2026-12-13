@@ -1,5 +1,3 @@
-import { pastMeetingAdmission } from '../../src/modules/job-cards/outcome-admission.js';
-import { PostgresModuleStateReader } from '../../src/modules/installation-modules/state.js';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
@@ -68,9 +66,7 @@ export function buildPmService(
   pool: Pool,
   clock: { now: Date },
   options: {
-    pastMeetingRecoveryEnabled?: boolean;
-    runtimePm?: boolean;
-    outcomeReviewEnabled?: boolean;
+    outcomePrerequisitesReady?: boolean;
     assignmentWindowEnabled?: boolean;
     saleDeliveryAttemptsEnabled?: boolean;
     calendarEnabled?: boolean;
@@ -92,10 +88,7 @@ export function buildPmService(
     {},
     { enabled: options.assignmentWindowEnabled ?? false },
     { enabled: options.saleDeliveryAttemptsEnabled ?? false },
-    options.runtimePm
-      ? pastMeetingAdmission(new PostgresModuleStateReader(pool), console)
-      : async () => options.pastMeetingRecoveryEnabled ?? true,
-    async () => options.outcomeReviewEnabled ?? false,
+    options.outcomePrerequisitesReady ?? false,
   ];
   const service = new (JobCardService as unknown as new (...params: unknown[]) => JobCardService)(...args);
   return { service, published };

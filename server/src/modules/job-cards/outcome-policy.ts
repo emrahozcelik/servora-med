@@ -24,7 +24,7 @@ export function digest(value: unknown) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
-export function outcomePolicy(f: OutcomeFacts, actor: JobCardActor, enabled: boolean) {
+export function outcomePolicy(f: OutcomeFacts, actor: JobCardActor, prerequisitesReady: boolean) {
   const manager = isManagementRole(actor.role) && actor.id !== f.staff;
   const performer = actor.role === 'STAFF' && actor.id === f.staff;
   const state = f.state === 'OPEN' && f.expired ? 'EXPIRED' : f.state;
@@ -34,11 +34,11 @@ export function outcomePolicy(f: OutcomeFacts, actor: JobCardActor, enabled: boo
   const proof = digest([f.id, f.version, f.staff, f.customer, f.sale, f.revision, f.assignmentId,
     f.assignedSince, f.offer, early?'OPEN':state, f.items, f.window,...(f.slot?[f.slot]:[])]);
   const actions: OutcomeAction[] = [];
-  // An existing plan must remain resolvable when admission is switched off.
+  // An existing plan must remain resolvable when prerequisites are unavailable.
   if (manager && f.applied?.kind==='PRIOR_CYCLE' && f.slot?.state==='HELD' && f.slot.elapsed) {
     actions.push('EXPIRE_HOLD');
   }
-  const valid = enabled && f.active && !!f.revision && !!f.assignedSince && !!f.assignmentId && !!kind
+  const valid = prerequisitesReady && f.active && !!f.revision && !!f.assignedSince && !!f.assignmentId && !!kind
     && (kind!=='DELIVERY' || (f.clear && f.items.length>0 && !!f.sale && f.saleValid));
   const newJob = valid && f.status==='NEW' && !!f.offer;
   const eligible = newJob && (kind==='PRIOR_CYCLE' ? state==='OPEN' || state==='EXPIRED'
@@ -57,7 +57,7 @@ export function outcomePolicy(f: OutcomeFacts, actor: JobCardActor, enabled: boo
     if (performer) actions.push('WITHDRAW');
   }
   return {
-    resetCheck:enabled && manager && f.type==='SALES_MEETING' && f.status==='ACCEPTED' && f.resetRisk,
+    resetCheck:prerequisitesReady && manager && f.type==='SALES_MEETING' && f.status==='ACCEPTED' && f.resetRisk,
     jobVersion: f.version, reviewId: review?.id ?? null, reviewVersion: review?.version ?? 0,
     actions, proof, phase: review?.phase ?? f.applied?.phase ?? null, reason: review?.reason ?? f.applied?.reason ?? null,
     kind: review?.kind ?? f.applied?.kind ?? kind ?? null, actual: review?.actual ?? f.applied?.actual ?? null,

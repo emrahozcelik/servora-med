@@ -11,7 +11,10 @@ decides which action a particular actor may take.
 The [MOD-011 bridge](../../operations/mod-011-core-admission.md#bridge-scope)
 requires verified on/on decisions and both prerequisites. It rejects both
 operator writes. The switching instructions below apply only to the
-pre-bridge writer.
+pre-bridge writer. The [Core runtime](../../operations/mod-011-core-admission.md#core-runtime)
+retains startup validation. Outcome admission and accepted-meeting reset
+use both prerequisites without reading module rows. Finalization still
+checks proof, versions, writer generation and reservation expiry.
 
 For an installation that has completed takeover, go directly to
 [switching and recovery](#switching-and-recovery). PostgreSQL owns both

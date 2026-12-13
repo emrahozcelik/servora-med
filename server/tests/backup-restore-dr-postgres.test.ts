@@ -15,7 +15,7 @@ import { RestoreService } from '../src/modules/backup/restore/service.js';
 import { loadMigrationCatalog } from '../src/db/migration-catalog.js';
 import { resealRestoredGuards } from '../src/db/outcome-access.js';
 import { legacyModuleValues, takeOverInstallationModules } from '../src/modules/installation-modules/takeover.js';
-import { readOutcomeAdmission } from '../src/modules/job-cards/outcome-admission.js';
+import { seedCoreChange } from './support/core-history.js';
 import { PostgresOperatorRepository } from '../src/modules/operator/repository.js';
 import { restoreLogin } from './support/outcome-restore.js';
 import { createRecoveryReleaseFixture } from './helpers/recovery-release-fixture.js';
@@ -30,9 +30,9 @@ async function moduleSnapshot(pool: Pool) {
   };
 }
 
-async function enableCoreAdmission(pool: Pool) {
+async function seedHistoricalCoreDecisions(pool: Pool) {
   await takeOverInstallationModules(pool, legacyModuleValues(undefined));
-  const operator = new PostgresOperatorRepository(pool, true);
+  const operator = new PostgresOperatorRepository(pool);
   const now = new Date();
   const passwordHash = 'synthetic-hash';
   const grant = await operator.grantOperator({ email: 'operator@br7.invalid', name: 'Operator', passwordHash, now });
@@ -44,9 +44,7 @@ async function enableCoreAdmission(pool: Pool) {
     expiresAt: new Date(now.getTime() + 3_600_000),
   });
   for (const key of ['PAST_MEETING_RECOVERY', 'JOB_OUTCOME_REVIEW'] as const) {
-    expect(await operator.updateModuleEnabled({
-      operatorId, sessionTokenHash, key, enabled: true, expectedVersion: 1, now: new Date(),
-    })).toMatchObject({ kind: 'OK', changed: true, row: { version: 2, source: 'OPERATOR' } });
+    await seedCoreChange(pool, operatorId, key, true);
   }
   const snapshot = await moduleSnapshot(pool);
   expect(snapshot.history.filter(row => row.event_type === 'MODULE_STATE_CHANGED')).toHaveLength(2);
@@ -94,7 +92,7 @@ describe.skipIf(!databaseUrl || process.env.BR7_DB_ACCEPTANCE !== '1')('BR7 DR P
          VALUES ($1, 'BR7 Synthetic Admin', $2, 'synthetic-hash', 'ADMIN')`,
         [org.id, `${randomUUID()}@br7.invalid`],
       );
-      const before = await enableCoreAdmission(source);
+      const before = await seedHistoricalCoreDecisions(source);
       const dumpPath = path.join(root, 'database.dump');
       const env: NodeJS.ProcessEnv = { ...process.env };
       const parsed = new URL(databaseUrl!);
@@ -166,13 +164,11 @@ describe.skipIf(!databaseUrl || process.env.BR7_DB_ACCEPTANCE !== '1')('BR7 DR P
         await takeOverInstallationModules(target, legacyModuleValues(undefined)); // pre-cutover fallback
         await assertCoreBridgeReady(target, true);
         expect(await moduleSnapshot(target)).toEqual(before.snapshot);
-        const client = await target.connect();
-        try {
-          expect(await readOutcomeAdmission(client, false)).toEqual({ enabled: true, version: 2 });
-        } finally {
-          client.release();
-        }
-        const operator = new PostgresOperatorRepository(target, true);
+        expect(before.snapshot.state.filter(row => row.source === 'OPERATOR')).toMatchObject([
+          { module_key: 'JOB_OUTCOME_REVIEW', enabled: true, version: 2 },
+          { module_key: 'PAST_MEETING_RECOVERY', enabled: true, version: 2 },
+        ]);
+        const operator = new PostgresOperatorRepository(target);
         expect(await operator.findSession(before.sessionTokenHash)).toMatchObject({
           revokedAt: expect.any(Date), account: { id: before.operatorId, isActive: false },
         });

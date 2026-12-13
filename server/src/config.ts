@@ -154,7 +154,7 @@ export type SaleDeliveryAttemptsConfig = {
 };
 
 /**
- * MOD-006 seed for past-meeting recovery. Runtime decisions read module state.
+ * Legacy MOD-006 input retained for compatibility with pre-bridge fixtures.
  */
 export type PastMeetingRecoveryConfig = {
   enabled: boolean;
@@ -243,13 +243,8 @@ export type AppConfig = {
    * populates it with the flag off by default.
    */
   saleDeliveryAttempts?: SaleDeliveryAttemptsConfig;
-  /**
-   * PM first-start takeover (`PAST_MEETING_RECOVERY_ENABLED`). Optional so
-   * existing API-only config fixtures remain source-compatible; `loadConfig`
-   * always populates it with the flag off by default.
-   */
+  /** Historical takeover inputs only. Core admission and provisioning ignore both values. */
   pastMeetingRecovery?: PastMeetingRecoveryConfig;
-  /** MOD-005: first-start takeover only. Never consult this for a live decision. */
   outcomeReview?: { enabled: boolean };
 };
 
@@ -349,6 +344,13 @@ function readBoolean(value: string | undefined, name: string): boolean {
   if (!resolved || resolved === 'false') return false;
   if (resolved === 'true') return true;
   throw new Error(`${name} must be true or false`);
+}
+
+export function readOptionalModuleDefaults(env: NodeJS.ProcessEnv) {
+  return {
+    overviewDashboard: readBoolean(env.OVERVIEW_DASHBOARD_ENABLED, 'OVERVIEW_DASHBOARD_ENABLED'),
+    messaging: readBoolean(env.MESSAGING_ENABLED, 'MESSAGING_ENABLED'),
+  };
 }
 
 function readBackupWorkerConfig(env: NodeJS.ProcessEnv): BackupWorkerConfig {
@@ -943,12 +945,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     ...geocoding,
     capabilities: {
       duplicateCustomerComparison: duplicateEnabled,
-      overviewDashboard: readBoolean(
-        env.OVERVIEW_DASHBOARD_ENABLED,
-        'OVERVIEW_DASHBOARD_ENABLED',
-      ),
+      ...readOptionalModuleDefaults(env),
       calendar: readBoolean(env.CALENDAR_ENABLED, 'CALENDAR_ENABLED'),
-      messaging: readBoolean(env.MESSAGING_ENABLED, 'MESSAGING_ENABLED'),
       // Backup & Recovery domain capability (BR1 foundation). BR2–BR4 execution
       // configuration is optional; present values are validated, but the app
       // must keep starting while this flag is off and those values are absent.

@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { assertCoreBridgeReady } from '../src/modules/installation-modules/core-bridge.js';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -229,4 +231,53 @@ describe.skipIf(!databaseUrl)('MOD-011 bridge startup', () => {
     await assertCoreBridgeReady(pool!, true);
     expect(await snapshot()).toEqual(before);
   });
+});
+
+describe.skipIf(!databaseUrl)('MOD-011 first installation', () => {
+  it('initializes Core only in explicit provisioning and never reseeds an upgrade or restore', async () => {
+    const fresh = 'fresh_' + randomUUID().replaceAll('-', '');
+    await admin!.query('CREATE SCHEMA ' + fresh);
+    const url = new URL(databaseUrl!);
+    url.searchParams.set('options', '-c search_path=' + fresh + ',public');
+    const target = new Pool({ connectionString: url.href });
+    const migrate = (...args: string[]) => promisify(execFile)(process.execPath, ['dist/db/migrate.js', ...args], {
+      env: {
+        PATH: process.env.PATH, DATABASE_URL: url.href, NODE_ENV: 'test',
+        PAST_MEETING_RECOVERY_ENABLED: 'false', JOB_OUTCOME_REVIEW_ENABLED: 'false',
+        OVERVIEW_DASHBOARD_ENABLED: 'true', MESSAGING_ENABLED: 'false',
+      },
+    });
+    try {
+      // An interrupted setup with an empty ledger is still an existing installation.
+      await target.query('CREATE TABLE schema_migrations (version text PRIMARY KEY)');
+      await expect(migrate('--fresh-install')).rejects.toThrow(/FRESH_INSTALL_REQUIRES_NEW_SCHEMA/);
+      expect((await target.query('SELECT * FROM schema_migrations')).rows).toEqual([]);
+      await target.query('DROP TABLE schema_migrations');
+      await migrate('--fresh-install');
+      await assertCoreBridgeReady(target, true);
+      const snapshot = async () => ({
+        state: (await target.query('SELECT module_key,enabled,version,source FROM installation_module_state ORDER BY module_key')).rows,
+        events: (await target.query('SELECT * FROM operator_audit_events ORDER BY id')).rows,
+      });
+      const before = await snapshot();
+      expect(before.state).toEqual([
+        { module_key: 'JOB_OUTCOME_REVIEW', enabled: true, version: 1, source: 'FRESH_INSTALL' },
+        { module_key: 'MESSAGING', enabled: false, version: 1, source: 'ENV_TAKEOVER' },
+        { module_key: 'OVERVIEW', enabled: true, version: 1, source: 'ENV_TAKEOVER' },
+        { module_key: 'PAST_MEETING_RECOVERY', enabled: true, version: 1, source: 'FRESH_INSTALL' },
+      ]);
+      expect(before.events).toHaveLength(4);
+      await migrate();
+      await expect(migrate('--fresh-install')).rejects.toThrow(/FRESH_INSTALL_REQUIRES_NEW_SCHEMA/);
+      expect(await snapshot()).toEqual(before);
+      await target.query('DELETE FROM operator_audit_events; DELETE FROM installation_module_state');
+      await migrate();
+      await expect(migrate('--fresh-install')).rejects.toThrow(/FRESH_INSTALL_REQUIRES_NEW_SCHEMA/);
+      await expect(assertCoreBridgeReady(target, true)).rejects.toThrow(/controlled recovery/);
+      expect(await snapshot()).toEqual({ state: [], events: [] });
+    } finally {
+      await target.end();
+      await admin!.query('DROP SCHEMA ' + fresh + ' CASCADE');
+    }
+  }, 60000);
 });

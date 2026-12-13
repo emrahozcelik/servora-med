@@ -4,7 +4,11 @@
 · [PM operations](pm-runtime.md)
 · [V3 operations](../backlog/2026-12-12-outcome-review-v3/runtime.md)
 
-## Current behavior
+[MOD-011](mod-011-core-admission.md#core-runtime) supersedes the operator
+switches and per-command module checks below. Preserve this matrix for
+pre-bridge installations and recovery assessment.
+
+## Pre-bridge behavior
 
 Keep both controls during the transition. The installation operator can
 restrict new work while existing jobs continue. No switch changes who can

@@ -2,7 +2,7 @@ import { gatePoolStatements } from './support/lifecycle-intent-harness.js';
 import { assertCoreBridgeReady } from '../src/modules/installation-modules/core-bridge.js';
 import { PostgresOperatorRepository } from '../src/modules/operator/repository.js';
 import { legacyModuleValues, takeOverInstallationModules } from '../src/modules/installation-modules/takeover.js';
-import { readOutcomeAdmission } from '../src/modules/job-cards/outcome-admission.js';
+import { outcomePrerequisites } from '../src/modules/job-cards/outcome-admission.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import { describe, expect, it, vi } from 'vitest';
@@ -10,7 +10,6 @@ import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.j
 import { OutcomeService } from '../src/modules/job-cards/outcome-service.js';
 import { customerCallback, callJobRoute, buildPmService, databaseUrl, seedPmOrg, seedVisitJob, seedChangeRequest, withPmSchema } from './support/pm-harness.js';
 
-const fixedAdmission = (enabled: boolean) => async () => ({ enabled, version: 1 });
 const ago = (minutes: number) => new Date(Date.now()-minutes*60000);
 const command = (v: Awaited<ReturnType<OutcomeService['read']>>,action:string) => ({
   action,clientActionId:randomUUID(),jobVersion:v.jobVersion,reviewId:v.reviewId,
@@ -22,8 +21,8 @@ async function delivery(pool: Pool,scenario:'T1'|'T2'|'EXPIRED') {
   const {staff,manager,customerId,organizationId,products}=org;
   const repo=new PostgresJobCardRepository(pool);
   const {service}=buildPmService(pool,{now:new Date(Date.now()+5000)},{assignmentWindowEnabled:true});
-  const active=new OutcomeService(pool, fixedAdmission(true),repo,service);
-  const disabled=new OutcomeService(pool, fixedAdmission(false),repo,service);
+  const active=new OutcomeService(pool, true,repo,service);
+  const disabled=new OutcomeService(pool, false,repo,service);
   const sale=(await pool.query(`INSERT INTO job_cards(organization_id,type,status,title,customer_id,assigned_to,
     created_by,staff_completed_at,staff_completed_by,manager_approved_at,manager_approved_by)
     VALUES($1,'SALE','COMPLETED','Sale',$2,$3,$4,$5,$3,$5,$4) RETURNING id`,
@@ -134,7 +133,7 @@ async function meeting(pool:Pool,kind:'S1'|'E1'|'G'|'EARLY',slotMinutes=200) {
   }
   const {service}=buildPmService(pool,{now:new Date(Date.now()+5000)},{assignmentWindowEnabled:true});
   const repo=new PostgresJobCardRepository(pool);
-  return {...org,id,active:new OutcomeService(pool, fixedAdmission(true),repo,service),service,disabled:new OutcomeService(pool, fixedAdmission(false),repo,service)};
+  return {...org,id,active:new OutcomeService(pool, true,repo,service),service,disabled:new OutcomeService(pool, false,repo,service)};
 }
 
 describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
@@ -485,7 +484,7 @@ describe.skipIf(!databaseUrl)('Evidence boundaries',()=>{
       const {staff,manager,active,id,organizationId}=await meeting(pool,'G');
       await seedChangeRequest(pool,{organizationId,jobCardId:id,requestedBy:staff.id,requestedAt:ago(125),jobStatusAtRequest:'ACCEPTED'});
       expect((await active.read(staff,id)).actions).toEqual([]);
-      const {service}=buildPmService(pool,{now:new Date()},{assignmentWindowEnabled:true,outcomeReviewEnabled:true});
+      const {service}=buildPmService(pool,{now:new Date()},{assignmentWindowEnabled:true,outcomePrerequisitesReady:true});
       expect((await service.detail(staff,id)).pastMeetingRecordAvailable).toBe(true);
       await expect(service.patch(manager,id,{expectedVersion:1,scheduledAt:ago(-150).toISOString()}))
         .rejects.toMatchObject({statusCode:409});
@@ -759,8 +758,8 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
       const org = await seedPmOrg(pool);
       const { organizationId, customerId, staff, manager, products } = org;
       const repo = new PostgresJobCardRepository(pool);
-      const { service } = buildPmService(pool, { now: new Date(Date.now() + 5000) }, { assignmentWindowEnabled: true, pastMeetingRecoveryEnabled: true });
-      const active = new OutcomeService(pool, fixedAdmission(true), repo, service);
+      const { service } = buildPmService(pool, { now: new Date(Date.now() + 5000) }, { assignmentWindowEnabled: true });
+      const active = new OutcomeService(pool, true, repo, service);
       const version = (await pool.query('SELECT version FROM customers WHERE id=$1',[customerId])).rows[0].version;
       await pool.query('UPDATE customers SET assigned_staff_user_id=$2 WHERE id=$1',[customerId,staff.id]);
       const added = await crm.createEnrichmentContact(staff,customerId,{
@@ -1039,7 +1038,6 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
       const { organizationId, customerId, staff, manager, products } = org;
       const { service } = buildPmService(pool, { now: new Date(Date.now() + 5000) }, {
         assignmentWindowEnabled: true,
-        pastMeetingRecoveryEnabled: true,
         reverseGeocoder: { reverseGeocode: async () => ({ status: 'failed' }) },
       });
 
@@ -1395,7 +1393,7 @@ describe.skipIf(!databaseUrl)('MOD-011 reservation boundary', () => {
       }));
       const repo = new PostgresJobCardRepository(pool);
       const gate = gatePoolStatements(pool, 'SELECT 1 FROM job_card_lifecycle_intents WHERE id=');
-      const old = new OutcomeService(gate.pool, readOutcomeAdmission, repo, service);
+      const old = new OutcomeService(gate.pool, true, repo, service);
       const input = { ...command(await old.read(staff, id), 'DIRECT_REPORT'),
         meetingAt: ago(10).toISOString(), channel: 'IN_PERSON', contact: 'Test contact' };
       const writing = old.execute(staff, id, input);
@@ -1411,7 +1409,7 @@ describe.skipIf(!databaseUrl)('MOD-011 reservation boundary', () => {
         gate.release();
       }
       await expect(writing).rejects.toMatchObject({ statusCode: 409 });
-      const bridge = new OutcomeService(pool, readOutcomeAdmission, repo, service);
+      const bridge = new OutcomeService(pool, true, repo, service);
       await expect(bridge.execute(staff, id, input)).rejects.toMatchObject({ statusCode: 409 });
       expect((await pool.query('SELECT 1 FROM job_outcome_events WHERE job_card_id=$1', [id])).rowCount).toBe(0);
       const retry = { ...input, clientActionId: randomUUID() };
@@ -1424,99 +1422,67 @@ describe.skipIf(!databaseUrl)('MOD-011 reservation boundary', () => {
   }, 30000);
 });
 
-describe.skipIf(!databaseUrl)('MOD-005 runtime outcome admission', () => {
-  it('refuses a finalizer from an older module version even if admission is open again', async () => {
-    await withPmSchema('or_epoch', async pool => {
+describe.skipIf(!databaseUrl)('MOD-011 Core outcome admission', () => {
+  it('rejects a finalizer that no longer owns the reservation', async () => {
+    await withPmSchema('or_generation', async pool => {
       const { id, staff, service } = await meeting(pool, 'G');
-      await takeOverInstallationModules(pool, legacyModuleValues(undefined, { outcomeReview: { enabled: true }, pastMeetingRecovery: { enabled: true } }));
-      let writes = 0;
-      const changing = new OutcomeService(pool, async (client, write) => {
-        if (write && ++writes === 2) {
-          // Simulate a foreign state change outside the operator's pending guard.
-          await pool.query("UPDATE installation_module_state SET version=version+2 WHERE module_key='JOB_OUTCOME_REVIEW'");
-        }
-        return readOutcomeAdmission(client, write);
-      }, new PostgresJobCardRepository(pool), service);
-      const before = await changing.read(staff, id);
-      await expect(changing.execute(staff, id, { ...command(before, 'DIRECT_REPORT'),
-        meetingAt: ago(10).toISOString(), channel: 'IN_PERSON', contact: 'Test contact' }))
-        .rejects.toMatchObject({ statusCode: 409 });
-      expect(writes).toBe(2);
-      expect((await pool.query('SELECT state FROM job_card_lifecycle_intents WHERE job_card_id=$1', [id])).rows)
-        .toEqual([{ state: 'FAILED' }]);
+      const gate = gatePoolStatements(pool, 'SELECT 1 FROM job_card_lifecycle_intents WHERE id=');
+      const writer = new OutcomeService(gate.pool, true, new PostgresJobCardRepository(pool), service);
+      const pending = writer.execute(staff, id, { ...command(await writer.read(staff, id), 'DIRECT_REPORT'),
+        meetingAt: ago(10).toISOString(), channel: 'IN_PERSON', contact: 'Test contact' });
+      const other = randomUUID();
+      try {
+        await Promise.race([gate.arrived, pending.then(() => { throw new Error('Missing finalizer'); })]);
+        await pool.query(`UPDATE job_card_lifecycle_intents SET writer_generation_id=$2
+          WHERE job_card_id=$1 AND state='PENDING'`, [id, other]);
+      } finally {
+        gate.release();
+      }
+      await expect(pending).rejects.toMatchObject({ statusCode: 409 });
+      expect((await pool.query('SELECT state, writer_generation_id FROM job_card_lifecycle_intents WHERE job_card_id=$1', [id])).rows)
+        .toEqual([{ state: 'PENDING', writer_generation_id: other }]);
       expect((await pool.query('SELECT 1 FROM job_outcome_events WHERE job_card_id=$1', [id])).rowCount).toBe(0);
     });
   }, 30000);
 
-  it('serializes switches, rejects a pending reservation and keeps replay after shutdown', async () => {
-    await withPmSchema('or_runtime', async pool => {
+  it('uses both technical prerequisites and keeps exact replay without module reads', async () => {
+    await withPmSchema('or_core', async pool => {
       const { id, manager, staff, service, item } = await delivery(pool, 'T1');
-      await takeOverInstallationModules(pool, legacyModuleValues(undefined, { pastMeetingRecovery: { enabled: true } }));
-      const repo = new PostgresJobCardRepository(pool);
-      const live = new OutcomeService(pool, readOutcomeAdmission, repo, service);
-      const operator = new PostgresOperatorRepository(pool, true);
-      const now = new Date();
-      const passwordHash = 'synthetic';
-      const grant = await operator.grantOperator({ email: 'switch@example.test', name: 'Operator', passwordHash, now });
-      if (grant.kind !== 'CREATED') throw new Error('operator was not created');
-      const operatorId = grant.operatorId;
-      const tokenHash = 'a'.repeat(64);
-      await operator.createLoginSession({ operatorId, expectedPasswordHash: passwordHash,
-        tokenHash, expiresAt: new Date(now.getTime() + 60000), now });
-      const change = (enabled: boolean, expectedVersion: number, writer = operator) =>
-        writer.updateModuleEnabled({ operatorId, sessionTokenHash: tokenHash, key: 'JOB_OUTCOME_REVIEW',
-          enabled, expectedVersion, now: new Date() });
-
-      expect((await live.read(manager, id)).actions).toEqual([]);
-      expect(await change(true, 1, new PostgresOperatorRepository(pool, false)))
-        .toEqual({ kind: 'OUTCOME_DEPENDENCIES' });
-      const simultaneous = await Promise.all([change(true, 1), change(true, 1)]);
-      expect(simultaneous.map(r => r.kind).sort()).toEqual(['OK', 'VERSION_CONFLICT']);
+      await takeOverInstallationModules(pool, legacyModuleValues(undefined, {
+        pastMeetingRecovery: { enabled: true }, outcomeReview: { enabled: true },
+      }));
+      await assertCoreBridgeReady(pool, true);
+      const queries = gatePoolStatements(pool, 'installation_module_state');
+      queries.release();
+      const repo = new PostgresJobCardRepository(queries.pool);
+      const { loadConfig } = await import('../src/config.js');
+      const reader = (assignment: boolean, lateness: boolean) => {
+        const config = loadConfig({
+          NODE_ENV: 'test', DATABASE_URL: databaseUrl, LOG_LEVEL: 'silent',
+          LATENESS_ALERTS_ENABLED: String(lateness), JOB_ASSIGNMENT_WINDOW_ENABLED: String(assignment),
+          PAST_MEETING_RECOVERY_ENABLED: 'false', JOB_OUTCOME_REVIEW_ENABLED: 'false',
+        });
+        return new OutcomeService(queries.pool, outcomePrerequisites(config), repo, service);
+      };
+      const live = reader(true, true);
       const view = await live.read(manager, id);
       expect(view.actions).toEqual(['REQUEST']);
-      await live.execute(manager, id, command(view, 'REQUEST'));
+      const request = command(view, 'REQUEST');
+      for (const closed of [reader(true, false), reader(false, true), reader(false, false)]) {
+        expect((await closed.read(manager, id)).actions).toEqual([]);
+        await expect(closed.execute(manager, id, request)).rejects.toMatchObject({ statusCode: 409 });
+      }
+      await live.execute(manager, id, request);
       const proof = { ...command(await live.read(staff, id), 'APPLY'), physicalDelivery: true,
         lines: [{ id: item, quantity: '1.000', deliveredAt: ago(400).toISOString() }] };
-
-      let writes = 0;
-      const between = new OutcomeService(pool, async (client, write) => {
-        if (write && ++writes === 2) {
-          expect(await change(false, 2)).toEqual({ kind: 'OUTCOME_BUSY' });
-          await expect(assertCoreBridgeReady(pool, true)).rejects.toThrow(/reservation/);
-        }
-        return readOutcomeAdmission(client, write);
-      }, repo, service);
-      const result = await between.execute(staff, id, proof);
-      expect(writes).toBe(2);
+      const result = await live.execute(staff, id, proof);
       expect(result.phase).toBe('APPLIED');
       await assertCoreBridgeReady(pool, true);
-      expect(await live.execute(staff, id, proof)).toEqual(result);
+      expect(await reader(true, true).execute(staff, id, proof)).toEqual(result);
+      expect(await reader(false, true).execute(staff, id, proof)).toEqual(result);
       await expect(live.execute(staff, id, { ...proof, jobVersion: proof.jobVersion + 1 }))
         .rejects.toMatchObject({ statusCode: 409 });
-
-      const holder = await pool.connect();
-      try {
-        await holder.query('BEGIN');
-        expect(await readOutcomeAdmission(holder, true)).toEqual({ enabled: true, version: 2 });
-        await expect(pool.query("SELECT 1 FROM installation_module_state WHERE module_key='JOB_OUTCOME_REVIEW' FOR UPDATE NOWAIT"))
-          .rejects.toMatchObject({ code: '55P03' });
-      } finally {
-        await holder.query('ROLLBACK');
-        holder.release();
-      }
-      expect(await change(false, 2)).toMatchObject({ kind: 'OK', row: { version: 3 } });
-      await takeOverInstallationModules(pool, legacyModuleValues(undefined, { outcomeReview: { enabled: true }, pastMeetingRecovery: { enabled: true } }));
-      expect(await live.execute(staff, id, proof)).toEqual(result);
-      expect((await pool.query(`SELECT new_value FROM operator_audit_events
-        WHERE module_key='JOB_OUTCOME_REVIEW' AND event_type='MODULE_STATE_CHANGED'
-        ORDER BY (new_value->>'version')::int`)).rows).toEqual([
-        { new_value: { enabled: true, version: 2 } }, { new_value: { enabled: false, version: 3 } },
-      ]);
-      expect((await pool.query("SELECT enabled FROM installation_module_state WHERE module_key='JOB_OUTCOME_REVIEW'")).rows)
-        .toEqual([{ enabled: false }]);
-      await pool.query("DELETE FROM installation_module_state WHERE module_key='JOB_OUTCOME_REVIEW'");
-      await expect(live.read(staff, id)).rejects.toMatchObject({ statusCode: 503 });
-      await expect(takeOverInstallationModules(pool, legacyModuleValues(undefined, { outcomeReview: { enabled: true }, pastMeetingRecovery: { enabled: true } }))).rejects.toThrow(/controlled recovery/);
+      expect(queries.arrivalCount()).toBe(0);
     });
   }, 30000);
 });
