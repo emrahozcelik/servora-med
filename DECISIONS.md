@@ -4936,3 +4936,17 @@ reservations, retries, history, returns, withdrawals, results and approvals.
 Retain an operational restriction only for a demonstrated need. Hiding a
 control, deleting rows or restoring env authority cannot implement retirement.
 This decision changes no running system.
+
+## MOD-008 — Host readiness before normal deployment
+
+Accepted on 2026-12-13. Extends MOD-007 and OPS-DEPLOY-002. A mismatch
+in a protected host file must stop every normal deployment, including
+releases with no pending migrations. Report the affected contract before
+stopping the service or starting a migration. Keep the existing recovery,
+rollback and postdeploy paths available under their own checks.
+
+Use the read-only bootstrap guard at both existing deploy checkpoints.
+Never update the host profile from a measurement or make product state a
+preflight input. The [one-time infrastructure transition](docs/operations/mod-008-host-readiness.md#one-time-infrastructure-transition)
+requires a separate host operation. Merging or deploying application code
+does not install it. Until verified, follow the existing maintenance checks.

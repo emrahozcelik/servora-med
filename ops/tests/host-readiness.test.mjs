@@ -89,3 +89,35 @@ test('the additional check never traps rollback, postdeploy or the owning attemp
   assert.throws(() => f.guard('legacy-deploy'), /LEGACY_MUTATION_DISABLED/);
   assert.throws(() => f.guard('deploy', 'invalid'), /ATTEMPT_REQUIRED/);
 });
+
+test('transition accepts only the eight ordered publication states', async () => {
+  const { progress } = await import(pathToFileURL(join(directory, 'host-readiness-transition.mjs')));
+  const original = Array.from({ length: 7 }, (_, i) => Buffer.from('prior-' + i));
+  const target = original.map((_, i) => Buffer.from('next-' + i));
+  for (let mask = 0; mask < 128; mask++) {
+    const live = original.map((bytes, i) => mask & (1 << i) ? target[i] : bytes);
+    if ((mask & (mask + 1)) === 0) {
+      assert.equal(progress(live, original, target), Math.log2(mask + 1));
+    } else {
+      assert.throws(() => progress(live, original, target), /FOREIGN_STATE/);
+    }
+  }
+  for (let i = 0; i < original.length; i++) {
+    const foreign = [...original];
+    foreign[i] = Buffer.from('unrelated edit');
+    assert.throws(() => progress(foreign, original, target), /FOREIGN_STATE/);
+  }
+});
+
+test('the private transition bundle has fixed modes, executable syntax and matching pins', () => {
+  const entry = join(directory, 'host-readiness-transition');
+  execFileSync('bash', ['-n', entry]);
+  assert.equal(statSync(directory).mode & 0o777, 0o700);
+  assert.equal(statSync(entry).mode & 0o777, 0o755);
+  for (const name of ['normal-deploy-transition.mjs', 'bootstrap-fence.mjs',
+    'bootstrap-fence.sh', 'host-readiness-transition.mjs']) {
+    const path = join(directory, name);
+    const mode = (statSync(path).mode & 0o777).toString(8);
+    assert.ok(readFileSync(entry, 'utf8').includes(name + '" ' + mode + ' ' + hash(readFileSync(path))));
+  }
+});
