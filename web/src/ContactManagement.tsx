@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type RefObject } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { ContactComparison, compareFields, type Comparison } from './ContactComparison';
+import './contact-comparison.css';
+import { isAmbiguousMutationError } from './jobs/mutation-attempt-error';
 import { paths } from './paths';
 import { ApiError, type CurrentUser } from './services/api';
 import {
@@ -8,6 +11,7 @@ import {
   updateContact, type Contact, type ContactFields,
 } from './services/crm-api';
 import { createRequestGate } from './services/request-gate';
+import { SignalGlyph } from './ui/signal-icons';
 import { PageHeader } from './ui/PageHeader';
 import { useSetRouteRuntimeLabel } from './shell/resolved-identity';
 import { useSetRouteAncestorLabels } from './shell/route-navigation-provider';
@@ -93,9 +97,13 @@ export function ContactCreateForm({ pending, blocked = false, unavailable = fals
   </section>;
 }
 
-export function ContactDetailView({ contact, customerName, pending, error, notice, conflict = false, formRevision = 0, canManage = true, user, deletePending = false, deleteConfirmOpen = false, onDeleteConfirmOpenChange, onDelete, deleteTriggerRef, errorRef, commandsRef, onBack, onSave, onMakePrimary, onReloadCurrent }: {
+export function ContactDetailView({ contact, customerName, pending, error, notice, conflict = false, unknown, review, comparison, editRef, values = contact, formRevision = 0, canManage = true, user, deletePending = false, deleteConfirmOpen = false, onDeleteConfirmOpenChange, onDelete, deleteTriggerRef, errorRef, commandsRef, onBack, onSave, onMakePrimary, onReloadCurrent }: {
   contact: Contact; customerName: string; pending: boolean; error: string; notice: string;
-  conflict?: boolean; formRevision?: number;
+  conflict?: boolean; unknown?: boolean; review?: boolean;
+  comparison?: Comparison & { onReturn: () => void; onApply: (values: ContactFields) => void };
+  editRef?: RefObject<HTMLFormElement | null>;
+  values?: ContactFields;
+  formRevision?: number;
   canManage?: boolean;
   user?: CurrentUser;
   deletePending?: boolean;
@@ -125,7 +133,18 @@ export function ContactDetailView({ contact, customerName, pending, error, notic
     });
   }
 
+  const busy = pending || deletePending;
+  const lockCommands = busy || conflict || review;
+  const feedback = useRef<HTMLDivElement>(null);
+  const wasPrimary = useRef(contact.isPrimary);
+  useEffect(() => {
+    if (contact.isPrimary && !wasPrimary.current && !review && !conflict && !comparison) {
+      commandsRef?.current?.focus();
+    } else if (!comparison && !error && (conflict || notice)) feedback.current?.focus();
+    wasPrimary.current = contact.isPrimary;
+  }, [conflict, comparison, notice, error, review, contact.isPrimary, commandsRef]);
   function submitEdit(event: FormEvent<HTMLFormElement>) {
+    if (busy || conflict) { event.preventDefault(); return; }
     const data = new FormData(event.currentTarget);
     const name = String(data.get('name') ?? '').trim();
     const email = String(data.get('email') ?? '').trim();
@@ -151,15 +170,24 @@ export function ContactDetailView({ contact, customerName, pending, error, notic
   return <main className="customer-detail">
     <PageHeader eyebrow="İlgili kişi" fallbackTitle={contact.name} />
     {contact.isPrimary && <div className="record-status"><span className="status" aria-label="Birincil kişi">Birincil kişi</span></div>}
-    {error && <div className="form-error" role="alert" tabIndex={-1} ref={errorRef}>{error}</div>}{notice && <div className="success-message" role="status">{notice}</div>}
-    {conflict && <div className="conflict-actions"><p>Sunucudaki güncel kaydı yüklediğinizde bu formdaki değişiklikler sıfırlanır.</p>
-      <button className="secondary-button" type="button" disabled={pending} onClick={onReloadCurrent}>Güncel değerleri yükle</button></div>}
+    {error && <div className="form-error" role="alert" tabIndex={-1} ref={errorRef}>{error}</div>}
+    {notice && <div ref={feedback} tabIndex={-1} className={review ? 'contact-review' : 'success-message'} data-info={review || undefined} role="status">{notice}</div>}
+    {comparison ? <ContactComparison base={contact} {...comparison} /> : <>
+    {conflict && <div className="contact-review">
+      <div ref={feedback} tabIndex={-1}>
+        <strong><SignalGlyph name="exclamation" size={16} /> {unknown ? 'İşlem doğrulanamadı' : 'Kayıt güncellenmiş'}</strong>
+        <p>{unknown ? 'İşlem gerçekleşmiş olabilir. Taslağınızı güncel kayıtla karşılaştırın.' : 'Taslağınız korundu. Kaydetmeden önce değişiklikleri karşılaştırın.'}</p>
+      </div>
+      <button className="primary-button" type="button" onClick={onReloadCurrent} aria-disabled={pending}>
+        {pending ? 'Kontrol ediliyor…' : unknown ? 'Güncel kaydı kontrol et' : 'Değişiklikleri karşılaştır'}
+      </button>
+    </div>}
     <section className="record-section" aria-labelledby="contact-fields-title"><h2 id="contact-fields-title">İlgili kişi bilgileri</h2>
-        {canManage ? <form className="record-form" key={`${contact.id}:${formRevision}`} onSubmit={submitEdit} noValidate>
+        {canManage ? <form className="record-form" ref={editRef} key={`${contact.id}:${formRevision}`} onSubmit={submitEdit} noValidate>
         <div className="customer-form-pair">
           <div className="field-group">
             <label htmlFor="contact-name"><span>Ad soyad <span className="field-required-tag">· Zorunlu</span></span></label>
-            <input id="contact-name" name="name" defaultValue={contact.name} required disabled={pending}
+            <input id="contact-name" name="name" defaultValue={values.name} required disabled={busy} readOnly={conflict}
               aria-invalid={fieldErrors.name ? true : undefined}
               aria-describedby={fieldErrors.name ? 'contact-name-error' : undefined}
               onChange={() => clearFieldError('name')} />
@@ -167,25 +195,26 @@ export function ContactDetailView({ contact, customerName, pending, error, notic
           </div>
           <div className="field-group">
             <label htmlFor="contact-title">Görev veya unvan</label>
-            <input id="contact-title" name="title" defaultValue={contact.title ?? ''} disabled={pending} />
+            <input id="contact-title" name="title" defaultValue={values.title ?? ''} disabled={busy} readOnly={conflict} />
           </div>
         </div>
         <div className="customer-form-pair">
           <div className="field-group">
             <label htmlFor="contact-phone">Telefon</label>
-            <input id="contact-phone" name="phone" type="tel" defaultValue={contact.phone ?? ''} disabled={pending} />
+            <input id="contact-phone" name="phone" type="tel" defaultValue={values.phone ?? ''} disabled={busy} readOnly={conflict} />
           </div>
           <div className="field-group">
             <label htmlFor="contact-email">E-posta</label>
-            <input id="contact-email" name="email" type="email" defaultValue={contact.email ?? ''} disabled={pending}
+            <input id="contact-email" name="email" type="email" defaultValue={values.email ?? ''} disabled={busy} readOnly={conflict}
               aria-invalid={fieldErrors.email ? true : undefined}
               aria-describedby={fieldErrors.email ? 'contact-email-error' : undefined}
               onChange={() => clearFieldError('email')} />
             {fieldErrors.email && <span className="field-error" id="contact-email-error" role="alert">{fieldErrors.email}</span>}
           </div>
         </div>
-        <div className="form-actions"><button className="secondary-button" type="button" onClick={onBack} disabled={pending}>Vazgeç</button>
-          <button className="primary-button compact-button" type="submit" disabled={pending || conflict}>{pending ? 'Kaydediliyor…' : 'Bilgileri kaydet'}</button></div></form>
+        {conflict && <p className="contact-lock">Önce değişiklikleri karşılaştırın. Bu sırada kayıt üzerinde işlem yapılamaz.</p>}
+        <div className="form-actions"><button className="secondary-button" type="button" onClick={onBack} disabled={busy}>Vazgeç</button>
+          <button className="primary-button compact-button" type="submit" disabled={busy || conflict}>{pending && !conflict ? 'Kaydediliyor…' : 'Bilgileri kaydet'}</button></div></form>
         : <dl className="record-facts"><div><dt>Ad soyad</dt><dd>{contact.name}</dd></div><div><dt>Görev veya unvan</dt><dd>{contact.title ?? 'Belirtilmedi'}</dd></div>
           <div><dt>Telefon</dt><dd>{contact.phone ?? 'Belirtilmedi'}</dd></div><div><dt>E-posta</dt><dd>{contact.email ?? 'Belirtilmedi'}</dd></div></dl>}
     </section>
@@ -193,25 +222,25 @@ export function ContactDetailView({ contact, customerName, pending, error, notic
       {contact.isPrimary
         ? <p>Bu kayıt müşterinin varsayılan ilgili kişisidir.</p>
         : <><p>Bu komut müşterinin varsayılan ilgili kişisini değiştirir.</p>
-          <div><CompactConfirmationAction
+          <div><CompactConfirmationAction key={String(!!conflict || !!review)}
             title="Birincil kişi değiştirilsin mi?"
             description="Bu kayıt müşterinin varsayılan ilgili kişisi olur."
             triggerLabel="Birincil kişi yap"
             confirmLabel="Birincil kişi yap"
             pending={pending}
-            disabled={conflict}
+            disabled={lockCommands}
             onConfirm={onMakePrimary}
           /></div></>}
     </section>}
     {user?.role === 'ADMIN' && canDelete && <section className="record-section record-commands" aria-labelledby="contact-delete-title"><h2 id="contact-delete-title">Kalıcı silme</h2>
       <p>Yanlışlıkla oluşturulan kişi kaydı kalıcı olarak silinebilir. Sadece hiç kullanılmamış kişiler silinebilir.</p>
-      <div><button ref={deleteTriggerRef} className="destructive-button" type="button" onClick={() => onDeleteConfirmOpenChange?.(true)} disabled={pending || deletePending}>Kalıcı olarak sil</button></div>
+      <div><button ref={deleteTriggerRef} className="destructive-button" type="button" onClick={() => onDeleteConfirmOpenChange?.(true)} disabled={lockCommands}>Kalıcı olarak sil</button></div>
       {onDelete && <ConfirmationAction
         title="İletişim kişisi kalıcı olarak silinsin mi?"
         description="Bu işlem geri alınamaz. Yalnız operasyon geçmişinde kullanılmamış kişiler silinebilir."
         confirmLabel="Kalıcı olarak sil"
         pending={deletePending}
-        open={deleteConfirmOpen}
+        open={deleteConfirmOpen && !conflict && !review}
         destructive
         onConfirm={onDelete}
         onCancel={() => onDeleteConfirmOpenChange?.(false)}
@@ -220,10 +249,17 @@ export function ContactDetailView({ contact, customerName, pending, error, notic
     {user?.role === 'ADMIN' && isReferenced && <section className="record-section" aria-labelledby="contact-delete-blocked-title"><h2 id="contact-delete-blocked-title">Kalıcı silme</h2>
       <p>Bu kişi operasyon geçmişinde kullanıldığı için kalıcı olarak silinemez. Kişiyi devre dışı bırakabilirsiniz.</p>
     </section>}
+    </>}
   </main>;
 }
 
-export function ContactDetailScreen({ customerId, contactId, user, canManage }: { customerId: string; contactId: string; user: CurrentUser; canManage: boolean }) {
+type DetailProps = { customerId: string; contactId: string; user: CurrentUser; canManage: boolean };
+export function ContactDetailScreen(props: DetailProps) {
+  const { customerId, contactId, user, canManage } = props;
+  return <ContactSession key={[user.organizationId, user.id, user.role, canManage, customerId, contactId].join(':')} {...props} />;
+}
+
+function ContactSession({ customerId, contactId, user, canManage }: DetailProps) {
   const navigate = useNavigate(); const setRouteRuntimeLabel = useSetRouteRuntimeLabel();
   const setAncestorLabels = useSetRouteAncestorLabels();
   const [contact, setContact] = useState<Contact | null>(null); const [customerName, setCustomerName] = useState('Müşteri'); const [loading, setLoading] = useState(true);
@@ -231,9 +267,22 @@ export function ContactDetailScreen({ customerId, contactId, user, canManage }: 
     setRouteRuntimeLabel(contact?.name);
   }, [setRouteRuntimeLabel, contact?.name]);
   useEffect(() => {
-    if (customerName && customerName !== 'Müşteri') setAncestorLabels({ customerDetail: customerName });
+    setAncestorLabels({ customerDetail: customerName === 'Müşteri' ? undefined : customerName });
   }, [setAncestorLabels, customerName]);
   const [pending, setPending] = useState(false); const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [conflict, setConflict] = useState(false); const [formRevision, setFormRevision] = useState(0);
+  const [unknown, setUnknown] = useState(false);
+  const [comparison, setComparison] = useState<Comparison>();
+  const [values, setValues] = useState<ContactFields>();
+  const [review, setReview] = useState(false);
+  const editRef = useRef<HTMLFormElement>(null);
+  const busy = useRef(false);
+  function checkIdentity(value: Contact) {
+    if (value.id !== contactId || value.customerId !== customerId || value.organizationId !== user.organizationId
+      || !Number.isSafeInteger(value.version) || value.version < (contact?.version ?? 1)) {
+      throw new Error('Güncel kayıt doğrulanamadı.');
+    }
+    return value;
+  }
   const [deletePending, setDeletePending] = useState(false); const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const errorRef = useRef<HTMLDivElement>(null); const commandsRef = useRef<HTMLElement>(null); const deleteTriggerRef = useRef<HTMLButtonElement>(null); const requestGate = useRef(createRequestGate());
   async function load() {
@@ -241,7 +290,10 @@ export function ContactDetailScreen({ customerId, contactId, user, canManage }: 
     try {
       const [nextContact, customer] = await Promise.all([getContact(customerId, contactId), getCustomer(customerId)]);
       if (!requestGate.current.isCurrent(generation)) return;
-      setContact(nextContact); setCustomerName(customer.name); setFormRevision((revision) => revision + 1);
+      if (customer.id !== customerId || (customer.organizationId && customer.organizationId !== user.organizationId)) {
+        throw new Error('Müşteri doğrulanamadı.');
+      }
+      setContact(checkIdentity(nextContact)); setCustomerName(customer.name); setFormRevision((revision) => revision + 1);
     } catch (caught) {
       if (requestGate.current.isCurrent(generation)) setError(caught instanceof Error ? caught.message : 'İlgili kişi yüklenemedi.');
     } finally {
@@ -252,66 +304,97 @@ export function ContactDetailScreen({ customerId, contactId, user, canManage }: 
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
   if (loading) return <main className="customer-detail" aria-busy="true"><h1>İlgili kişi yükleniyor</h1></main>;
   if (!contact) return <main className="customer-detail"><ResultState status="error" title="İlgili kişi yüklenemedi" description={error} headingLevel={1} action={<button className="secondary-button" onClick={() => void load()}>Tekrar dene</button>} /></main>;
-  async function save(event: FormEvent<HTMLFormElement>) { event.preventDefault(); if (conflict) return;
-    const generation = requestGate.current.current(); setPending(true); setError(''); setNotice('');
-    try {
-      const updated = await updateContact(customerId, contactId, contactFieldsFromFormData(new FormData(event.currentTarget), contact!.version));
-      if (!requestGate.current.isCurrent(generation)) return;
-      setContact(updated); setFormRevision((revision) => revision + 1); setNotice('İlgili kişi bilgileri güncellendi.');
-    } catch (caught) {
-      if (!requestGate.current.isCurrent(generation)) return;
-      if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') setConflict(true);
-      setError(contactMutationErrorMessage(caught));
-    } finally { if (requestGate.current.isCurrent(generation)) setPending(false); }
+  function denyAccess(caught: unknown) {
+    if (!(caught instanceof ApiError) || ![401, 403, 404].includes(caught.status)) return false;
+    setComparison(undefined); setValues(undefined); setDeleteConfirmOpen(false);
+    setContact(null); setCustomerName('Müşteri'); setReview(false); setNotice('');
+    setError('Kayıt artık erişilebilir değil.');
+    return true;
   }
-  async function makePrimary(trigger: HTMLButtonElement) {
-    if (conflict) return;
-    const generation = requestGate.current.current(); let completed = false; setPending(true); setError(''); setNotice('');
+
+  async function compare() {
+    if (!conflict || busy.current || !editRef.current || !contact) return;
+    const form = new FormData(editRef.current);
+    const draft = { name: String(form.get('name')), title: String(form.get('title')),
+      phone: String(form.get('phone')), email: String(form.get('email')) };
+    const generation = requestGate.current.current();
+    busy.current = true;
+    setPending(true); setError('');
     try {
-      const result = await makePrimaryContact(customerId, contactId, contact!.version);
+      const latest = checkIdentity(await getContact(customerId, contactId));
       if (!requestGate.current.isCurrent(generation)) return;
-      setContact(result.contact); setNotice('Birincil ilgili kişi güncellendi.'); completed = true;
+      if (!unknown && latest.version <= contact.version) throw new Error();
+      setComparison({ latest, draft });
     } catch (caught) {
-      if (!requestGate.current.isCurrent(generation)) return;
-      if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') setConflict(true);
-      setError(contactMutationErrorMessage(caught));
-    } finally {
-      if (requestGate.current.isCurrent(generation)) {
-        setPending(false);
-        if (completed) window.setTimeout(() => commandsRef.current?.focus(), 0); else trigger.focus();
+      if (requestGate.current.isCurrent(generation) && !denyAccess(caught)) {
+        setError('Güncel kayıt alınamadı. Taslağınız korundu. Tekrar kontrol edin.');
       }
+    } finally {
+      busy.current = false;
+      if (requestGate.current.isCurrent(generation)) setPending(false);
     }
   }
-  async function handleDelete() {
-    if (deletePending) return;
-    const generation = requestGate.current.current(); setDeletePending(true); setError(''); setNotice('');
+
+  function applyComparison(merged: ContactFields) {
+    if (!comparison) return;
+    const { latest } = comparison;
+    const dirty = compareFields(latest, merged, latest).some(row => row.changed);
+    setReview(dirty);
+    setContact(latest); setValues(merged); setComparison(undefined);
+    setConflict(false); setUnknown(false);
+    setNotice(dirty ? 'Henüz kaydedilmedi. Bilgileri kontrol edip kaydedin.' : 'Güncel kayıt seçiminizle aynı. Yeni bir kayıt gönderilmedi.');
+  }
+
+  async function write(command: 'save' | 'primary' | 'delete', data?: FormData) {
+    if (!contact || !canManage || busy.current || conflict || (review && command !== 'save')) return;
+    if (command === 'delete' && (!deleteConfirmOpen || user.role !== 'ADMIN' || contact.hasOperationHistory !== false)) return;
+    if (command === 'primary' && (!contact.isActive || contact.isPrimary)) return;
+    const generation = requestGate.current.current();
+    const input = data && contactFieldsFromFormData(data, contact.version);
+    if (input && !compareFields(contact, input, contact).some(row => row.changed)) {
+      setReview(false);
+      setNotice('Güncel kayıt taslağınızla aynı. Yeni bir kayıt gönderilmedi.');
+      return;
+    }
+    busy.current = true;
+    if (command === 'delete') setDeletePending(true); else setPending(true);
+    setError(''); setNotice('');
     try {
-      await deleteContact(customerId, contactId, contact!.version);
-      setNotice('İlgili kişi kalıcı olarak silindi.');
-      setDeleteConfirmOpen(false);
-      navigate(paths.customer(customerId));
+      if (command === 'delete') {
+        await deleteContact(customerId, contactId, contact.version);
+        if (requestGate.current.isCurrent(generation)) navigate(paths.customer(customerId));
+      } else if (input) {
+        const updated = checkIdentity(await updateContact(customerId, contactId, input));
+        if (!requestGate.current.isCurrent(generation)) return;
+        setContact(updated); setValues(undefined); setReview(false);
+        setFormRevision(revision => revision + 1); setNotice('İlgili kişi bilgileri güncellendi.');
+      } else if (command === 'primary') {
+        const result = await makePrimaryContact(customerId, contactId, contact.version);
+        if (!requestGate.current.isCurrent(generation)) return;
+        setContact(checkIdentity(result.contact)); setNotice('Birincil ilgili kişi güncellendi.');
+      }
     } catch (caught) {
-      if (!requestGate.current.isCurrent(generation)) return;
-      const err = caught as ApiError;
-      if (err.code === 'CONTACT_HAS_OPERATION_HISTORY') {
+      if (!requestGate.current.isCurrent(generation) || denyAccess(caught)) return;
+      if (isAmbiguousMutationError(caught) || (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT')) {
+        setConflict(true); setUnknown(isAmbiguousMutationError(caught));
+      } else if (caught instanceof ApiError && caught.code === 'CONTACT_HAS_OPERATION_HISTORY') {
         setError('Bu kişi operasyon geçmişinde kullanıldığı için kalıcı olarak silinemez.');
-        setContact((prev) => prev ? { ...prev, hasOperationHistory: true } : prev);
-        setDeleteConfirmOpen(false);
-      } else if (err.code === 'VERSION_CONFLICT') {
-        setConflict(true);
-        setError('İlgili kişi başka bir kullanıcı tarafından güncellendi.');
-        setDeleteConfirmOpen(false);
-        void load();
-      } else {
-        setError(err.message ?? 'İlgili kişi silinemedi.');
-      }
+        setContact({ ...contact, hasOperationHistory: true });
+      } else setError(contactMutationErrorMessage(caught));
     } finally {
-      if (requestGate.current.isCurrent(generation)) setDeletePending(false);
+      busy.current = false;
+      if (requestGate.current.isCurrent(generation)) {
+        setPending(false); setDeletePending(false); setDeleteConfirmOpen(false);
+      }
     }
   }
-  return <ContactDetailView contact={contact} customerName={customerName} pending={pending} error={error} notice={notice} conflict={conflict} formRevision={formRevision} canManage={canManage} user={user} deletePending={deletePending} deleteConfirmOpen={deleteConfirmOpen} onDeleteConfirmOpenChange={setDeleteConfirmOpen} onDelete={() => void handleDelete()} deleteTriggerRef={deleteTriggerRef} errorRef={errorRef} commandsRef={commandsRef}
-    onBack={() => navigate(paths.customer(customerId))} onSave={(event) => void save(event)} onMakePrimary={(trigger) => void makePrimary(trigger)}
-    onReloadCurrent={() => void load()} />;
+  return <ContactDetailView contact={contact} customerName={customerName} pending={pending} error={error} notice={notice} conflict={conflict} formRevision={formRevision} canManage={canManage} user={user} deletePending={deletePending} deleteConfirmOpen={deleteConfirmOpen} onDeleteConfirmOpenChange={setDeleteConfirmOpen} onDelete={() => void write('delete')}
+    editRef={editRef} values={values} review={review} unknown={unknown}
+    comparison={comparison && { ...comparison, onApply: applyComparison,
+      onReturn: () => { setValues(comparison.draft); setComparison(undefined); } }} deleteTriggerRef={deleteTriggerRef} errorRef={errorRef} commandsRef={commandsRef}
+    onBack={() => navigate(paths.customer(customerId))} onSave={event => { event.preventDefault(); void write('save', new FormData(event.currentTarget)); }}
+    onMakePrimary={() => void write('primary')}
+    onReloadCurrent={() => void compare()} />;
 }
 
 export async function addContact(customerId: string, data: FormData) {

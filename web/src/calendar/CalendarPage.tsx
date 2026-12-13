@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { buildContextState } from '../shell/context-return';
 
@@ -241,6 +241,17 @@ export function EventForm({
    */
   const attemptRef = useRef<ManualMutationAttempt | null>(null);
   const [ambiguous, setAmbiguous] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const writing = useRef(false);
+  // EventForm updates independently of the drawer. Repair focus in the same
+  // commit that disables/removes the active submit, before the next Tab.
+  useLayoutEffect(() => {
+    const form = formRef.current;
+    const active = document.activeElement;
+    if (!form || (active !== document.body && active && !active.matches(':disabled'))) return;
+    const target = pending ? '[data-saving-plan]' : ambiguous ? '[data-original-retry]' : '[role="alert"]';
+    form.querySelector<HTMLElement>(target)?.focus({ focusVisible: true } as FocusOptions);
+  }, [pending, ambiguous, error]);
   const availableSlotSearch = useAvailableSlotSearch({
     type: intervalJobType ?? 'SALES_MEETING',
     customerId: event?.source === 'JOB' ? event.customer?.id ?? null : null,
@@ -322,15 +333,19 @@ export function EventForm({
 
   async function retryAttempt() {
     const attempt = attemptRef.current;
-    if (!attempt || pending) return;
-    if (await sendAttempt(attempt)) {
-      onSaved();
+    if (!attempt || pending || writing.current) return;
+    writing.current = true;
+    try {
+      if (await sendAttempt(attempt) && formRef.current) onSaved();
+    } finally {
+      writing.current = false;
     }
   }
 
   const submit = async (submitEvent: FormEvent) => {
     submitEvent.preventDefault();
-    if (pending || ambiguous) return;
+    if (pending || ambiguous || writing.current) return;
+    writing.current = true;
     setPending(true);
     setError(null);
     setConflicts([]);
@@ -372,7 +387,7 @@ export function EventForm({
           };
         attemptRef.current = attempt;
         if (await sendAttempt(attempt)) {
-          onSaved();
+          if (formRef.current) onSaved();
         }
       } else {
         const jobCardId = event.jobCardId;
@@ -387,6 +402,7 @@ export function EventForm({
             ...payload,
             ...pastStartAcknowledgementPayload(acknowledgement),
           });
+          if (!formRef.current) return;
           if (
             patched.assignmentTransitionId
             && payload.assignedTo !== initialAssignee
@@ -402,7 +418,7 @@ export function EventForm({
         try {
           await runJobPatch();
         } catch (caught) {
-          if (isPastStartAcknowledgementRequired(caught) && onPastStartRequired) {
+          if (formRef.current && isPastStartAcknowledgementRequired(caught) && onPastStartRequired) {
             onPastStartRequired({
               title: 'Geçmiş başlangıç onayı',
               description: 'Planlanan başlangıç saati geçti. Değişikliği kaydetmek için müşterinin güncel durumunu onaylayın.',
@@ -438,12 +454,13 @@ export function EventForm({
       setError(failure.message);
       setConflicts(failure.conflicts);
     } finally {
+      writing.current = false;
       setPending(false);
     }
   };
 
   return (
-    <form className="calendar-form" onSubmit={submit}>
+    <form ref={formRef} className="calendar-form" onSubmit={submit}>
       {event?.source === 'JOB' && event.staffReservationReleased === true && (
         <p className="calendar-form-released-notice" data-reservation-released="true">
           <SignalGlyph name="exclamation" className="calendar-released-badge-icon" size={15} />
@@ -502,7 +519,7 @@ export function EventForm({
         onSelect={useAvailableSlot}
       />
       </fieldset>
-      {error && <div className="form-error" role="alert"><p>{error}</p>
+      {error && <div className="form-error" tabIndex={-1} role="alert"><p>{error}</p>
         {conflicts.map((c) => (
           <p key={String(c.id)}>
             {String(c.title)} · {formatAgendaDateTime(String(c.startsAt))}
@@ -517,9 +534,11 @@ export function EventForm({
             Özgün isteği tekrar dene
           </button>
         )}
-        <button type="submit" className="primary-button" disabled={pending || ambiguous}>
-          {pending ? 'Kaydediliyor…' : 'Kaydet'}
-        </button>
+        {pending ? (
+          <div className="calendar-saving" data-saving-plan role="status" tabIndex={0}>
+            <SignalGlyph name="clock" size={18} />Plan kaydediliyor…
+          </div>
+        ) : <button type="submit" className="primary-button" disabled={ambiguous}>Kaydet</button>}
       </div>
     </form>
   );

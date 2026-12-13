@@ -4993,6 +4993,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         )}
       {!(isManagementUser(user) && hasManagementRecoveryAction) ? (
         <ChangeRequestSection
+          onAccessLost={() => enterTerminalAccessLostState('İşin güncel kaydına artık erişilemiyor.')}
           job={detail.job}
           user={user}
           disabled={invalidationLocked}

@@ -95,7 +95,7 @@ describe('Contact management', () => {
     const html = renderToStaticMarkup(<ContactDetailView contact={secondary} customerName="Demo Klinik" pending={false}
       error="Kayıt güncellendi." notice="" conflict onBack={() => {}} onSave={() => {}}
       onMakePrimary={() => {}} onReloadCurrent={() => {}} />);
-    expect(html).toContain('value="Selin Ak"'); expect(html).toContain('Güncel değerleri yükle');
+    expect(html).toContain('value="Selin Ak"'); expect(html).toContain('Değişiklikleri karşılaştır');
     expect(html).toMatch(/class="record-section record-commands"[^>]*tabindex="-1"/);
   });
 
