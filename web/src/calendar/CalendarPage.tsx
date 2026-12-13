@@ -180,6 +180,7 @@ export function EventForm({
   event,
   defaultDate,
   defaultAssigneeId,
+  onCommitted,
   onSaved,
   onClose,
   onReassignmentOffer,
@@ -190,6 +191,7 @@ export function EventForm({
   event: CalendarEvent | null;
   defaultDate?: Date;
   defaultAssigneeId: string;
+  onCommitted?: () => void;
   onSaved: () => void;
   onClose: () => void;
   onReassignmentOffer?: (params: {
@@ -331,12 +333,18 @@ export function EventForm({
     }
   }
 
+  function finishSave() {
+    // Calendar data belongs to the page. Only this form may dismiss its drawer.
+    onCommitted?.();
+    if (formRef.current) onSaved();
+  }
+
   async function retryAttempt() {
     const attempt = attemptRef.current;
     if (!attempt || pending || writing.current) return;
     writing.current = true;
     try {
-      if (await sendAttempt(attempt) && formRef.current) onSaved();
+      if (await sendAttempt(attempt)) finishSave();
     } finally {
       writing.current = false;
     }
@@ -386,9 +394,7 @@ export function EventForm({
             },
           };
         attemptRef.current = attempt;
-        if (await sendAttempt(attempt)) {
-          if (formRef.current) onSaved();
-        }
+        if (await sendAttempt(attempt)) finishSave();
       } else {
         const jobCardId = event.jobCardId;
         const payload = {
@@ -402,9 +408,8 @@ export function EventForm({
             ...payload,
             ...pastStartAcknowledgementPayload(acknowledgement),
           });
-          if (!formRef.current) return;
           if (
-            patched.assignmentTransitionId
+            formRef.current && patched.assignmentTransitionId
             && payload.assignedTo !== initialAssignee
           ) {
             onReassignmentOffer?.({
@@ -413,7 +418,7 @@ export function EventForm({
               newAssignee: { id: payload.assignedTo, name: patched.assignee.name },
             });
           }
-          onSaved();
+          finishSave();
         };
         try {
           await runJobPatch();
@@ -775,7 +780,12 @@ export function CalendarPage({ user }: { user: CurrentUser }) {
     return events.filter((e) => intervalIntersectsLocalDay(e.startsAt, e.endsAt, dayStart));
   }, [events, selectedDate]);
 
+  // A save belongs to the page even after its drawer is gone. Refresh the
+  // current filter and month, never the ones captured by the old form.
+  const [saveRevision, setSaveRevision] = useState(0);
+  const readGeneration = useRef(0);
   const refresh = useCallback(async () => {
+    const generation = ++readGeneration.current;
     setState('loading');
     try {
       const [calendar, users] = await Promise.all([
@@ -786,16 +796,18 @@ export function CalendarPage({ user }: { user: CurrentUser }) {
         }),
         listCalendarAssignees(),
       ]);
+      if (generation !== readGeneration.current) return;
       setEvents(calendar);
       setAssignees(users);
       setState('ready');
     } catch (caught) {
+      if (generation !== readGeneration.current) return;
       setError(caught instanceof Error ? caught.message : 'Takvim yüklenemedi.');
       setState('error');
     }
   }, [assignedTo, range, user.role]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { void refresh(); }, [refresh, saveRevision]);
 
   // Deep-link: navigate to event's month and select its date
   useEffect(() => {
@@ -953,11 +965,11 @@ export function CalendarPage({ user }: { user: CurrentUser }) {
             if (pastStartAck !== null) return;
             setEditing(null);
           }}
+          onCommitted={() => setSaveRevision(value => value + 1)}
           onSaved={() => {
             setPastStartAck(null);
             setPastStartAckError('');
             setEditing(null);
-            void refresh();
           }}
           onReassignmentOffer={(params) => { void reassignmentSync.offerSync(params); }}
           onPastStartRequired={(request) => {

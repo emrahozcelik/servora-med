@@ -187,7 +187,7 @@ export function ContactDetailView({ contact, customerName, pending, error, notic
         <div className="customer-form-pair">
           <div className="field-group">
             <label htmlFor="contact-name"><span>Ad soyad <span className="field-required-tag">· Zorunlu</span></span></label>
-            <input id="contact-name" name="name" defaultValue={values.name} required disabled={busy} readOnly={conflict}
+            <input id="contact-name" name="name" defaultValue={values.name} required disabled={busy}
               aria-invalid={fieldErrors.name ? true : undefined}
               aria-describedby={fieldErrors.name ? 'contact-name-error' : undefined}
               onChange={() => clearFieldError('name')} />
@@ -195,24 +195,24 @@ export function ContactDetailView({ contact, customerName, pending, error, notic
           </div>
           <div className="field-group">
             <label htmlFor="contact-title">Görev veya unvan</label>
-            <input id="contact-title" name="title" defaultValue={values.title ?? ''} disabled={busy} readOnly={conflict} />
+            <input id="contact-title" name="title" defaultValue={values.title ?? ''} disabled={busy} />
           </div>
         </div>
         <div className="customer-form-pair">
           <div className="field-group">
             <label htmlFor="contact-phone">Telefon</label>
-            <input id="contact-phone" name="phone" type="tel" defaultValue={values.phone ?? ''} disabled={busy} readOnly={conflict} />
+            <input id="contact-phone" name="phone" type="tel" defaultValue={values.phone ?? ''} disabled={busy} />
           </div>
           <div className="field-group">
             <label htmlFor="contact-email">E-posta</label>
-            <input id="contact-email" name="email" type="email" defaultValue={values.email ?? ''} disabled={busy} readOnly={conflict}
+            <input id="contact-email" name="email" type="email" defaultValue={values.email ?? ''} disabled={busy}
               aria-invalid={fieldErrors.email ? true : undefined}
               aria-describedby={fieldErrors.email ? 'contact-email-error' : undefined}
               onChange={() => clearFieldError('email')} />
             {fieldErrors.email && <span className="field-error" id="contact-email-error" role="alert">{fieldErrors.email}</span>}
           </div>
         </div>
-        {conflict && <p className="contact-lock">Önce değişiklikleri karşılaştırın. Bu sırada kayıt üzerinde işlem yapılamaz.</p>}
+        {conflict && <p className="contact-lock">Taslağı düzenleyebilirsiniz. Kaydetmeden önce değişiklikleri karşılaştırın.</p>}
         <div className="form-actions"><button className="secondary-button" type="button" onClick={onBack} disabled={busy}>Vazgeç</button>
           <button className="primary-button compact-button" type="submit" disabled={busy || conflict}>{pending && !conflict ? 'Kaydediliyor…' : 'Bilgileri kaydet'}</button></div></form>
         : <dl className="record-facts"><div><dt>Ad soyad</dt><dd>{contact.name}</dd></div><div><dt>Görev veya unvan</dt><dd>{contact.title ?? 'Belirtilmedi'}</dd></div>

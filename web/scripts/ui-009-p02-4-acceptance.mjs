@@ -59,7 +59,7 @@ async function crm({ page, capture, button, ready }) {
   await page.goto(base + '/customers/' + customerId + '/contacts/' + contactId);
   await page.locator('#contact-name').waitFor();
   await ready();
-  await page.fill('#contact-title', 'Klinik direktörü');
+  await page.fill('#contact-title', 'Direktör');
   await page.fill('#contact-phone', '0212 000 00 22');
   await button('Bilgileri kaydet').click();
   await button('Değişiklikleri karşılaştır').waitFor();
@@ -69,7 +69,28 @@ async function crm({ page, capture, button, ready }) {
   await page.locator('#compare-title').waitFor();
   await capture('choose', '#compare-title');
   assert.equal(await page.getByRole('radio').count(), 2);
-  assert(await button('Forma aktar').isDisabled());
+  assert(await button('Forma aktar').isEnabled());
+  await button('Forma aktar').click();
+  await page.locator('#compare-phone-error').waitFor();
+  await capture('missing', 'input[name="phone"][aria-invalid="true"]');
+  const validation = await page.evaluate(() => {
+    const target = document.activeElement.closest('label');
+    const error = document.getElementById(document.activeElement.getAttribute('aria-describedby'));
+    const hit = el => {
+      const box = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    };
+    return { message: hit(error), indicator: getComputedStyle(target).outlineStyle !== 'none' };
+  });
+  assert.deepEqual(validation, { message: true, indicator: true });
+  assert.equal(writes.length, 1);
+  await button('Taslağa dön').click();
+  assert.equal(await page.inputValue('#contact-title'), 'Direktör');
+  await page.fill('#contact-title', 'Klinik direktörü');
+  for (const text of ['Bilgileri kaydet','Birincil kişi yap','Kalıcı olarak sil']) assert(await button(text).isDisabled());
+  await page.press('#contact-title', 'Enter');
+  assert.equal(writes.length, 1);
+  await button('Değişiklikleri karşılaştır').click();
   await page.getByRole('radio').last().check();
   await button('Forma aktar').click();
   assert.equal(writes.length, 1);
@@ -118,7 +139,12 @@ async function suggestion({ page, capture, button, ready }) {
 async function calendar({ page, capture, button, ready }) {
   let held;
   let writes = 0;
-  await page.route('**/api/calendar?*', route => route.fulfill({ json: { items: [] } }));
+  let reads = 0;
+  const items = [];
+  await page.route('**/api/calendar?*', route => {
+    reads++;
+    return route.fulfill({ json: { items } });
+  });
   await page.route('**/api/calendar/assignees', route => route.fulfill({ json: { items: [staff] } }));
   await page.route('**/api/calendar/events', route => { writes++; held = route; });
   await page.goto(base + '/calendar');
@@ -146,6 +172,38 @@ async function calendar({ page, capture, button, ready }) {
   await page.keyboard.press('Escape');
   await page.locator('.calendar-form').waitFor({ state: 'hidden' });
   assert(await opener.evaluate(el => el === document.activeElement));
+
+  // EventSource is disabled in the shared fixture. Only a post-save read can
+  // put A on the agenda. B must keep both its draft and actual focus.
+  await opener.click();
+  const title = page.locator('.calendar-form input[maxlength="200"]');
+  await title.fill('Plan A');
+  const sent = page.waitForRequest('**/api/calendar/events');
+  await button('Kaydet').click();
+  await sent;
+  await page.locator('[data-saving-plan]').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.calendar-form').waitFor({ state: 'hidden' });
+  await opener.click();
+  await title.click();
+  await title.fill('Plan B taslağı');
+  await capture('draft', '.calendar-form input[maxlength="200"]');
+  const draftBounds = await title.boundingBox();
+  const priorReads = reads;
+  const saved = {
+    id: 'plan-a', title: 'Plan A', source: 'MANUAL', status: 'ACTIVE', version: 1,
+    startsAt: '2026-12-13T10:00:00.000Z', endsAt: '2026-12-13T11:00:00.000Z',
+    timezone: 'Europe/Istanbul', assignedUser: staff, createdBy: staff, updatedBy: staff,
+    canEdit: true, canCancel: true, description: null,
+  };
+  items.push(saved);
+  await held.fulfill({ status: 201, json: saved });
+  await page.locator('.calendar-agenda-section h3').filter({ hasText: 'Plan A' }).waitFor();
+  assert.equal(reads, priorReads + 1);
+  assert.equal(writes, 2);
+  assert.equal(await title.inputValue(), 'Plan B taslağı');
+  await capture('late', '.calendar-form input[maxlength="200"]');
+  assert.deepEqual(await title.boundingBox(), draftBounds);
 }
 
 try {
