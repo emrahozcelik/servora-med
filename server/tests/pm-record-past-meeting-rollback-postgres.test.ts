@@ -191,7 +191,7 @@ describe.skipIf(!databaseUrl)('PM-ACCEPT S7f — RECORD_PAST_MEETING rollback (P
           code: SYNTHETIC_CODE,
         }),
       });
-      const { service: failingService } = buildPmService(sabotage.pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service: failingService } = buildPmService(sabotage.pool, clock);
       const clientActionId = randomUUID();
       const payload = { clientActionId, expectedVersion: job.version, meetingAt };
       const failed = await callJobRoute(
@@ -225,7 +225,7 @@ describe.skipIf(!databaseUrl)('PM-ACCEPT S7f — RECORD_PAST_MEETING rollback (P
       expect(await readIntents(pool, job.id, clientActionId)).toEqual([{ state: 'PENDING', failure_code: null }]);
 
       // 049: an exact retry while the reservation is live does not execute again.
-      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service } = buildPmService(pool, clock);
       const retry = await callJobRoute(
         org.staff,
         { method: 'POST', url: `/api/job-cards/${job.id}/record-past-meeting`, payload },
@@ -264,7 +264,7 @@ describe.skipIf(!databaseUrl)('PM-ACCEPT S7f — RECORD_PAST_MEETING rollback (P
           code: SYNTHETIC_CODE,
         }),
       });
-      const { service: failingService } = buildPmService(sabotage.pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service: failingService } = buildPmService(sabotage.pool, clock);
       const clientActionId = randomUUID();
       const failed = await callJobRoute(
         org.staff,

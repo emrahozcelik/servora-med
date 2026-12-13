@@ -62,7 +62,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — RECORD_PAST_MEETING (PostgreSQL 17)',
         state: 'OPEN',
       });
 
-      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service } = buildPmService(pool, clock);
 
       const staffBefore = await callJobRoute(
         org.staff,
@@ -188,8 +188,8 @@ describe.skipIf(!databaseUrl)('PM PR-1 — RECORD_PAST_MEETING (PostgreSQL 17)',
     });
   });
 
-  it('rule 1 (flag off): returns 409 PAST_MEETING_RECOVERY_DISABLED, pastMeetingRecordAvailable=false, and writes nothing', async () => {
-    await withPmSchema('pm_rpm_flagoff', async (pool) => {
+  it('Core offers eligible recording but rejects future evidence without writing', async () => {
+    await withPmSchema('pm_rpm_future', async (pool) => {
       const baseline = await readDbBaseline(pool);
       const clock = { now: baseline };
       const org = await seedPmOrg(pool);
@@ -215,13 +215,13 @@ describe.skipIf(!databaseUrl)('PM PR-1 — RECORD_PAST_MEETING (PostgreSQL 17)',
         state: 'OPEN',
       });
 
-      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: false });
+      const { service } = buildPmService(pool, clock);
 
       const detail = await callJobRoute(org.staff, { method: 'GET', url: `/api/job-cards/${job.id}` }, service);
       expect(detail.statusCode).toBe(200);
       expect(detail.json()).toMatchObject({
         retrospectiveRecordedAt: null,
-        pastMeetingRecordAvailable: false,
+        pastMeetingRecordAvailable: true,
         pastMeetingResultPending: false,
       });
 
@@ -233,13 +233,13 @@ describe.skipIf(!databaseUrl)('PM PR-1 — RECORD_PAST_MEETING (PostgreSQL 17)',
           payload: {
             clientActionId: randomUUID(),
             expectedVersion: job.version,
-            meetingAt: new Date(baseline.getTime() - 10 * MINUTE_MS).toISOString(),
+            meetingAt: new Date(baseline.getTime() + 10 * MINUTE_MS).toISOString(),
           },
         },
         service,
       );
-      expect(res.statusCode).toBe(409);
-      expect(res.json()).toMatchObject({ code: 'PAST_MEETING_RECOVERY_DISABLED' });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
 
       const cardRow = (await pool.query<{ status: string; retrospective_recorded_at: Date | null }>(
         `SELECT status, retrospective_recorded_at FROM job_cards WHERE id = $1`,
@@ -259,7 +259,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — RECORD_PAST_MEETING (PostgreSQL 17)',
       const scheduledEndsAt = new Date(baseline.getTime() - 30 * MINUTE_MS);
       const requestedAt = new Date(baseline.getTime() - 20 * MINUTE_MS);
       const meetingAt = new Date(baseline.getTime() - 10 * MINUTE_MS).toISOString();
-      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service } = buildPmService(pool, clock);
 
       const wrongType = await seedVisitJob(pool, {
         organizationId: org.organizationId,
@@ -376,7 +376,6 @@ describe.skipIf(!databaseUrl)('PM PR-1 — RECORD_PAST_MEETING (PostgreSQL 17)',
       });
 
       const { service } = buildPmService(pool, clock, {
-        pastMeetingRecoveryEnabled: true,
         assignmentWindowEnabled: true,
       });
 
@@ -467,7 +466,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — RECORD_PAST_MEETING (PostgreSQL 17)',
       const futureEndsAt = new Date(baseline.getTime() + 60 * MINUTE_MS);
       const requestedAt = new Date(baseline.getTime() - 10 * MINUTE_MS);
       const meetingAt = new Date(baseline.getTime() - 5 * MINUTE_MS).toISOString();
-      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service } = buildPmService(pool, clock);
 
       const notYetLate = await seedVisitJob(pool, {
         organizationId: org.organizationId,
@@ -553,7 +552,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — RECORD_PAST_MEETING (PostgreSQL 17)',
         state: 'OPEN',
       });
 
-      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service } = buildPmService(pool, clock);
 
       // Under revision 1 (createdAt = acceptedAt), card is already late -> available.
       const beforeReschedule = await callJobRoute(
@@ -627,7 +626,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — RECORD_PAST_MEETING (PostgreSQL 17)',
       const scheduledAt = new Date(baseline.getTime() - 90 * MINUTE_MS);
       const scheduledEndsAt = new Date(baseline.getTime() - 30 * MINUTE_MS);
       const meetingAt = new Date(baseline.getTime() - 10 * MINUTE_MS).toISOString();
-      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service } = buildPmService(pool, clock);
 
       const createLateCard = () => seedVisitJob(pool, {
         organizationId: org.organizationId,
@@ -746,7 +745,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — RECORD_PAST_MEETING (PostgreSQL 17)',
         jobStatusAtRequest: 'ACCEPTED',
         state: 'OPEN',
       });
-      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service } = buildPmService(pool, clock);
 
       const invalidPayloads: Array<Record<string, unknown>> = [
         {
@@ -828,7 +827,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — RECORD_PAST_MEETING (PostgreSQL 17)',
         jobStatusAtRequest: 'ACCEPTED',
         state: 'OPEN',
       });
-      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service } = buildPmService(pool, clock);
 
       // Stale version rejected before transition.
       const stale = await callJobRoute(
@@ -909,7 +908,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — RECORD_PAST_MEETING (PostgreSQL 17)',
       const scheduledEndsAt = new Date(baseline.getTime() - 30 * MINUTE_MS);
       const requestedAt = new Date(baseline.getTime() - 20 * MINUTE_MS);
       const meetingAt = new Date(baseline.getTime() - 15 * MINUTE_MS).toISOString();
-      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service } = buildPmService(pool, clock);
 
       // Card A: no incident exists yet -> command materializes & recovers it.
       const cardA = await seedVisitJob(pool, {
@@ -1059,7 +1058,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — RECORD_PAST_MEETING (PostgreSQL 17)',
       });
       expect(candidates.some((c) => c.jobCardId === cardA.id)).toBe(true);
 
-      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service } = buildPmService(pool, clock);
       const actionA = randomUUID();
       const recordedA = await callJobRoute(
         org.staff,
@@ -1160,7 +1159,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — RECORD_PAST_MEETING (PostgreSQL 17)',
       const scheduledEndsAt = new Date(baseline.getTime() - 30 * MINUTE_MS);
       const requestedAt = new Date(baseline.getTime() - 20 * MINUTE_MS);
       const initialMeetingAt = new Date(baseline.getTime() - 15 * MINUTE_MS).toISOString();
-      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service } = buildPmService(pool, clock);
 
       // 1. Retrospective card.
       const retro = await seedVisitJob(pool, {
@@ -1345,7 +1344,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — RECORD_PAST_MEETING (PostgreSQL 17)',
       const scheduledEndsAt = new Date(baseline.getTime() - 30 * MINUTE_MS);
       const requestedAt = new Date(baseline.getTime() - 20 * MINUTE_MS);
       const initialMeetingAt = new Date(baseline.getTime() - 15 * MINUTE_MS).toISOString();
-      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service } = buildPmService(pool, clock);
 
       const retro = await seedVisitJob(pool, {
         organizationId: org.organizationId,

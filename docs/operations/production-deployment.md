@@ -15,7 +15,9 @@ release checks, application compatibility and isolated recovery tests.
   control before MOD-011, use the installation operator. Follow the
   [bridge prerequisites](mod-011-core-admission.md#bridge-scope) before
   dispatch. The bridge freezes both actions and cannot bootstrap an empty
-  database. Leave the host, environment and retired tools unchanged.
+  database. Accept the exact #689 bridge before deploying the Core runtime.
+  Use it as the sole rollback target for that transition. Leave the host,
+  environment and retired tools unchanged.
 - For a real [host contract change](#host-package-updates-and-the-sealed-host-profile),
   identify the affected files and profile entries before maintenance.
   Resolve an outstanding [R4 attempt](r4-forward-recovery.md) through its
@@ -987,6 +989,10 @@ bash ops/deploy-production.sh --sha <40-character-main-sha> --allow-migrations
 
 ### MOD-005 outcome review transition
 
+For [MOD-011 Core](mod-011-core-admission.md#compatibility-sequence),
+require the accepted #689 bridge as the previous release even with zero
+migrations. The original takeover guidance below is historical.
+
 The [V3](../backlog/2026-12-12-outcome-review-v3/runtime.md) and
 [PM](pm-runtime.md) bridge sequences apply to their respective first
 takeovers. Once both rows exist, evaluate **both** against the rollback
@@ -1007,15 +1013,12 @@ Migration 074 creates the installation operator and module-state tables
 If 074 is pending, select `allow_migrations` under the migration policy above.
 Once applied, 074 alone requires no further migration permission.
 
-On the first start with 074, the API process takes over the legacy
-`OVERVIEW_DASHBOARD_ENABLED` value once: it writes the `OVERVIEW` state row
-(`source = ENV_TAKEOVER`) and a `MODULE_STATE_TAKEN_OVER` audit event in one
-transaction, and startup stops on any failure. Afterwards the env key is ignored
-for Overview and is legacy; the installation operator switches Overview in the app.
-A fresh empty database takes the env value (unset means off). If the state row is
-missing while a takeover event exists, startup fails closed; the row is not
-re-derived from env. The production example does not contain this key. The staging
-example keeps it only as the legacy takeover input.
+The original 074 release initialized Overview from
+`OVERVIEW_DASHBOARD_ENABLED` on first start. From the MOD-011 bridge
+onward, startup requires existing module rows. For a new database only,
+follow [Core provisioning](mod-011-core-admission.md#new-installations).
+Overview and Messaging retain their one-time environment defaults and
+operator controls. Never use provisioning to fill gaps after restore.
 
 After the deployment is healthy, the owner grants the first operator over the root
 channel. Each run needs explicit owner approval. The CLI reads only `DATABASE_URL`

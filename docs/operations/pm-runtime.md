@@ -11,6 +11,11 @@ inceleyerek işi aynı sonuç ve onay sürecine bağlar. İkisi de Core kapsamı
 PM ve V3 panelden değiştirilemez. İki karar da açık ve denetim geçmişi
 doğrulanmış olmalıdır. Kapalı kurulumları yetkili karar olmadan taşımayın.
 
+[Core sürümü](mod-011-core-admission.md#core-runtime) başlangıçta aynı
+geçiş kontrollerini yapar. Görüşme kaydında ve yönetici kararında doğrudan
+iş kartı uygunluğunu, yetkiyi ve gerçekleşme kanıtını değerlendirir.
+Geri dönüş hedefi kabul edilmiş #689 uyumluluk sürümüdür.
+
 ## MOD-011 öncesi işlemler
 
 Geçiş öncesinde iki teknik kontrol de yürürlükte. İlk devralmadan sonra

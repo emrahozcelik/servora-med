@@ -363,13 +363,12 @@ async function callReportsRoute(
 }
 
 describe.skipIf(!databaseUrl)('PM PR-1 — Old web strict-parser compatibility (PostgreSQL 17)', () => {
-  it('flag OFF: keeps exact pre-PM key sets across approvals, resolve receipts, detail nested objects, lifecycle receipts, and activity details', async () => {
+  it('keeps exact pre-PM key sets across approvals, resolve receipts, detail nested objects, lifecycle receipts, and activity details', async () => {
     await withPmSchema('pm_old_web_off', async (pool) => {
       const baseline = await readDbBaseline(pool);
       const clock = { now: new Date(baseline.getTime() - 180 * MINUTE_MS) };
       const org = await seedPmOrg(pool);
       const { service } = buildPmService(pool, clock, {
-        pastMeetingRecoveryEnabled: false,
         assignmentWindowEnabled: true,
       });
 
@@ -758,12 +757,12 @@ describe.skipIf(!databaseUrl)('PM PR-1 — Old web strict-parser compatibility (
     });
   });
 
-  it('flag ON: MEETING_HELD resolve receipt includes reportedMeetingAt, list/board/follow-up items include pastMeetingResultPending, and approvals items still do not', async () => {
+  it('MEETING_HELD resolve receipt includes reportedMeetingAt, list/board/follow-up items include pastMeetingResultPending, and approvals items still do not', async () => {
     await withPmSchema('pm_old_web_on', async (pool) => {
       const baseline = await readDbBaseline(pool);
       const clock = { now: new Date(baseline.getTime() - 240 * MINUTE_MS) };
       const org = await seedPmOrg(pool);
-      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service } = buildPmService(pool, clock);
 
       // Completed source job for follow-up projection coverage.
       let sourceJob = await service.create(org.staff, {

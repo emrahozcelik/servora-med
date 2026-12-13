@@ -4,6 +4,7 @@ import { Pool } from 'pg';
 import { readDatabaseUrl } from '../config.js';
 import { PostgresMigrationStore } from './index.js';
 import { runMigrations } from './migrate-runner.js';
+import { provisionFreshInstallation } from './fresh-install.js';
 import { assertPreparationRelease } from './platform-access.js';
 
 assertPreparationRelease();
@@ -31,11 +32,14 @@ const pool = new Pool({
 });
 
 try {
-  await runMigrations({
-    migrationsDirectory: fileURLToPath(new URL('./migrations/', import.meta.url)),
-    store: new PostgresMigrationStore(pool, identity),
-    requireOrderedPrefix: controlled,
-  });
+  const migrationsDirectory = fileURLToPath(new URL('./migrations/', import.meta.url));
+  const store = new PostgresMigrationStore(pool, identity);
+  if (process.argv.includes('--fresh-install')) {
+    if (process.argv.length !== 3) throw new Error('FRESH_INSTALL_INVALID_ARGUMENTS');
+    await provisionFreshInstallation(store, migrationsDirectory, process.env);
+  } else {
+    await runMigrations({ migrationsDirectory, store, requireOrderedPrefix: controlled });
+  }
 } finally {
   await pool.end();
 }

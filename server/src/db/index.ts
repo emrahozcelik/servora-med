@@ -67,10 +67,10 @@ export class PostgresMigrationStore {
     return this.withConnection((client) => new PostgresMigrationSession(client).applyMigration(version, sql));
   }
 
-  async withMigrationLock<T>(fn: (store: MigrationStore) => Promise<T>): Promise<T> {
+  async withMigrationLock<T>(fn: (store: MigrationStore, connection: Pick<MigrationConnection, 'query'>) => Promise<T>): Promise<T> {
     return this.withConnection(async (client) => {
       await client.query('SELECT pg_advisory_lock($1)', [MIGRATION_ADVISORY_LOCK_KEY]);
-      return fn(new PostgresMigrationSession(client));
+      return fn(new PostgresMigrationSession(client), client);
     });
   }
 

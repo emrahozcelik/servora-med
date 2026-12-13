@@ -520,7 +520,6 @@ export function isCurrentCyclePastMeetingRequest(
 }
 
 export type PastMeetingRecordEligibilityFacts = {
-  flagEnabled: boolean;
   assignmentWindowEnabled?: boolean;
   actor: JobCardActor;
   job: JobPermissionSubject & {
@@ -542,8 +541,6 @@ export function evaluatePastMeetingRecordEligibility(
   facts: PastMeetingRecordEligibilityFacts,
   requestTime: Date,
 ): boolean {
-  // 1. Flag on.
-  if (!facts.flagEnabled) return false;
   // 2. Unstarted, non-retrospective SALES_MEETING in ACCEPTED.
   if (
     facts.job.type !== 'SALES_MEETING'
@@ -607,7 +604,6 @@ export function isPastMeetingResultPending(job: {
 }
 
 export type MeetingHeldDecisionEligibilityFacts = {
-  flagEnabled: boolean;
   actor: JobCardActor;
   job: Pick<JobPermissionSubject, 'organizationId' | 'type' | 'status' | 'assignedTo'> & {
     acceptedAt: string | Date | null;
@@ -623,7 +619,6 @@ export type MeetingHeldDecisionEligibilityFacts = {
 export function evaluateMeetingHeldDecisionEligibility(
   facts: MeetingHeldDecisionEligibilityFacts,
 ): boolean {
-  if (!facts.flagEnabled) return false;
   if (!canResolveChangeRequest(facts.actor) || !actorCanReachJob(facts.actor, facts.job)) {
     return false;
   }

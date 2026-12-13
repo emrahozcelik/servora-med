@@ -79,7 +79,7 @@ import { OverviewService } from './modules/overview/service.js';
 import { overviewRoutes } from './modules/overview/routes.js';
 import { moduleGate } from './modules/installation-modules/gate.js';
 import { legacyModuleValues } from './modules/installation-modules/takeover.js';
-import { outcomePrerequisites, pastMeetingAdmission, readOutcomeAdmission } from './modules/job-cards/outcome-admission.js';
+import { outcomePrerequisites } from './modules/job-cards/outcome-admission.js';
 import {
   PostgresModuleStateReader,
   readModuleEnabledOrFalse,
@@ -310,14 +310,13 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
         { intentTtlMs: config.lifecycleIntentTtlMs },
         { enabled: config.assignmentWindow?.enabled === true },
         { enabled: config.saleDeliveryAttempts?.enabled === true },
-        pastMeetingAdmission(moduleStateReader, app.log),
-        async (tx) => outcomeReady && await tx.outcomeReviewEnabled(),
+        outcomeReady,
       );
       await app.register(jobCardRoutes, {
         prefix: '/api/job-cards',
         service: jobCardService,
         outcomes: dependencies.pool ? new OutcomeService(dependencies.pool,
-          outcomeReady ? readOutcomeAdmission : async () => ({ enabled: false, version: 0 }),
+          outcomeReady,
           dependencies.jobCardRepository, jobCardService, dependencies.realtimePublisher, config.webPush.enabled,
           config.lifecycleIntentTtlMs) : undefined,
         authenticate: authenticateDomain,
@@ -647,7 +646,7 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
     await app.register(operatorRoutes, {
       prefix: '/api/operator',
       service: new OperatorService(
-        new PostgresOperatorRepository(dependencies.pool, outcomeReady),
+        new PostgresOperatorRepository(dependencies.pool),
         moduleStateReader,
       ),
       config,

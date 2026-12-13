@@ -1050,8 +1050,7 @@ export class JobCardService {
     private readonly saleDeliveryAttempts: Readonly<{
       enabled: boolean;
     }> = { enabled: false },
-    private readonly pastMeetingEnabled: (tx?: JobCardTransaction) => Promise<boolean> = async () => false,
-    private readonly outcomeReviewEnabled: (tx: JobCardTransaction) => Promise<boolean> = async () => false,
+    private readonly outcomePrerequisitesReady = false,
   ) {
     this.notesService = new JobCardNotesService(repository);
     this.saleService = new JobCardSaleService(repository, now,
@@ -1388,7 +1387,6 @@ export class JobCardService {
     if (input.resolution === 'MEETING_HELD') {
       const instants = await tx.getJobLifecycleInstants(actor.organizationId, job.id);
       if (!evaluateMeetingHeldDecisionEligibility({
-        flagEnabled: await this.pastMeetingEnabled(tx),
         actor,
         job: {
           ...job,
@@ -4734,7 +4732,7 @@ export class JobCardService {
         throw new AppError('JOB_NOT_EDITABLE', 409, 'JobCard bu durumda düzenlenemez.');
       }
       if (management && job.status === 'ACCEPTED' && (scheduleChanged || assigneeChanged)) {
-        if (job.type === 'SALES_MEETING' && await this.outcomeReviewEnabled(transaction)) {
+        if (job.type === 'SALES_MEETING' && this.outcomePrerequisitesReady) {
           const open=await transaction.getOpenChangeRequest(actor.organizationId,jobCardId);
           const details=await transaction.getSubmissionMeetingDetails(actor.organizationId,jobCardId);
           const past=job.scheduledAt!==null && Date.parse(job.scheduledAt)<=requestTime.getTime();
@@ -7016,14 +7014,6 @@ export class JobCardService {
       || actor.id !== job.assignedTo) {
       throw new AppError('FORBIDDEN', 403, 'Bu işlem için yetkiniz bulunmuyor.');
     }
-    const flagEnabled = await this.pastMeetingEnabled(tx);
-    if (!flagEnabled) {
-      throw new AppError(
-        'PAST_MEETING_RECOVERY_DISABLED',
-        409,
-        'Geçmiş görüşme kaydı özelliği bu kurulumda kapalı.',
-      );
-    }
     const instants = await tx.getJobLifecycleInstants(actor.organizationId, job.id);
     const revision = await resolveGoverningRevision(tx, actor.organizationId, job.id);
     const offer = this.assignmentWindowEnabled()
@@ -7034,7 +7024,6 @@ export class JobCardService {
     );
     const eligible = evaluatePastMeetingRecordEligibility(
       {
-        flagEnabled,
         assignmentWindowEnabled: this.assignmentWindowEnabled(),
         actor,
         job: {
@@ -10453,11 +10442,8 @@ export class JobCardService {
       persisted.assignmentOffer, evaluatedAt, persisted, actor,
     );
     const retrospectiveRecordedAt = job.retrospectiveRecordedAt ?? null;
-    const pmEnabled = job.type === 'SALES_MEETING' && job.status === 'ACCEPTED'
-      && await this.pastMeetingEnabled('pastMeetingRecoveryEnabled' in reader ? reader : undefined);
     const pastMeetingRecordAvailable = evaluatePastMeetingRecordEligibility(
       {
-        flagEnabled: pmEnabled,
         assignmentWindowEnabled: this.assignmentWindowEnabled(),
         actor,
         job: {
@@ -10481,7 +10467,6 @@ export class JobCardService {
       (cr) => cr.state === 'OPEN',
     ) ?? null;
     const meetingHeldDecisionAvailable = evaluateMeetingHeldDecisionEligibility({
-      flagEnabled: pmEnabled,
       actor,
       job: {
         ...persistedJob,

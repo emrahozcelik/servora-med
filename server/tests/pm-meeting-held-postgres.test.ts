@@ -27,8 +27,8 @@ import {
  */
 
 describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision (PostgreSQL 17)', () => {
-  it('flag off: rejects MEETING_HELD on resolve endpoint with 400 VALIDATION_ERROR on resolution and leaves request OPEN', async () => {
-    await withPmSchema('pm_mh_flagoff', async (pool) => {
+  it('Core rejects a future MEETING_HELD time and leaves the request OPEN', async () => {
+    await withPmSchema('pm_mh_future', async (pool) => {
       const baseline = await readDbBaseline(pool);
       const clock = { now: baseline };
       const org = await seedPmOrg(pool);
@@ -36,7 +36,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
       const scheduledAt = new Date(baseline.getTime() - 90 * MINUTE_MS);
       const scheduledEndsAt = new Date(baseline.getTime() - 30 * MINUTE_MS);
       const requestedAt = new Date(baseline.getTime() - 20 * MINUTE_MS);
-      const reportedMeetingAt = new Date(baseline.getTime() - 15 * MINUTE_MS).toISOString();
+      const reportedMeetingAt = new Date(baseline.getTime() + 15 * MINUTE_MS).toISOString();
 
       const job = await seedVisitJob(pool, {
         organizationId: org.organizationId,
@@ -57,7 +57,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
         state: 'OPEN',
       });
 
-      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: false });
+      const { service } = buildPmService(pool, clock);
       const res = await callJobRoute(
         org.manager,
         {
@@ -138,7 +138,6 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
       );
 
       const { service } = buildPmService(pool, clock, {
-        pastMeetingRecoveryEnabled: true,
         assignmentWindowEnabled: true,
       });
       const actionId = randomUUID();
@@ -289,7 +288,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
         jobStatusAtRequest: 'ACCEPTED',
         state: 'OPEN',
       });
-      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service } = buildPmService(pool, clock);
 
       const invalidPayloads: Array<Record<string, unknown>> = [
         // Missing reportedMeetingAt for MEETING_HELD.
@@ -359,7 +358,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
       const scheduledAt = new Date(baseline.getTime() - 90 * MINUTE_MS);
       const scheduledEndsAt = new Date(baseline.getTime() - 30 * MINUTE_MS);
       const requestedAt = new Date(baseline.getTime() - 20 * MINUTE_MS);
-      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service } = buildPmService(pool, clock);
 
       const newOpenJob = async () => {
         const j = await seedVisitJob(pool, {
@@ -452,7 +451,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
       const scheduledAt = new Date(baseline.getTime() - 90 * MINUTE_MS);
       const scheduledEndsAt = new Date(baseline.getTime() - 30 * MINUTE_MS);
       const reportedMeetingAt = new Date(baseline.getTime() - 15 * MINUTE_MS).toISOString();
-      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service } = buildPmService(pool, clock);
 
       const wrongType = await seedVisitJob(pool, {
         organizationId: org.organizationId,
@@ -630,7 +629,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
         jobStatusAtRequest: 'ACCEPTED',
         state: 'OPEN',
       });
-      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service } = buildPmService(pool, clock);
 
       const resolved = await callJobRoute(
         org.manager,
@@ -724,7 +723,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
         jobStatusAtRequest: 'ACCEPTED',
         state: 'OPEN',
       });
-      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service } = buildPmService(pool, clock);
 
       const resolved = await callJobRoute(
         org.manager,
@@ -830,7 +829,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
         jobStatusAtRequest: 'ACCEPTED',
         state: 'OPEN',
       });
-      const { service } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
+      const { service } = buildPmService(pool, clock);
 
       // Null for cards without MEETING_HELD.
       const beforeRes = await callJobRoute(
@@ -1070,7 +1069,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
     });
   });
 
-  it('meetingHeldDecisionAvailable: agrees with resolve endpoint across eligible, flag-off, staff, non-ACCEPTED, wrong-assignee, prior-cycle, and no-open-request cases', async () => {
+  it('meetingHeldDecisionAvailable: agrees with resolve endpoint across eligible, staff, non-ACCEPTED, wrong-assignee, prior-cycle, and no-open-request cases', async () => {
     await withPmSchema('pm_mh_decision_avail', async (pool) => {
       const baseline = await readDbBaseline(pool);
       const clock = { now: baseline };
@@ -1081,7 +1080,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
       const requestedAt = new Date(baseline.getTime() - 20 * MINUTE_MS);
       const reportedMeetingAt = new Date(baseline.getTime() - 15 * MINUTE_MS).toISOString();
 
-      // 1. Eligible card: true for manager/admin; false + 403 for assigned staff; false + 400 when flag off.
+      // 1. Eligible card: true for manager/admin; false + 403 for assigned staff.
       const eligibleJob = await seedVisitJob(pool, {
         organizationId: org.organizationId,
         assignedTo: org.staff.id,
@@ -1101,13 +1100,12 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
         state: 'OPEN',
       });
 
-      const { service: flagOnService } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: true });
-      const { service: flagOffService } = buildPmService(pool, clock, { pastMeetingRecoveryEnabled: false });
+      const { service } = buildPmService(pool, clock);
 
       const managerEligible = await callJobRoute(
         org.manager,
         { method: 'GET', url: `/api/job-cards/${eligibleJob.id}` },
-        flagOnService,
+        service,
       );
       expect(managerEligible.statusCode).toBe(200);
       expect(managerEligible.json().meetingHeldDecisionAvailable).toBe(true);
@@ -1115,7 +1113,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
       const staffDetail = await callJobRoute(
         org.staff,
         { method: 'GET', url: `/api/job-cards/${eligibleJob.id}` },
-        flagOnService,
+        service,
       );
       expect(staffDetail.statusCode).toBe(200);
       expect(staffDetail.json().meetingHeldDecisionAvailable).toBe(false);
@@ -1130,32 +1128,9 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
             reportedMeetingAt,
           },
         },
-        flagOnService,
+        service,
       );
       expect(staffResolve.statusCode).toBe(403);
-
-      const flagOffDetail = await callJobRoute(
-        org.manager,
-        { method: 'GET', url: `/api/job-cards/${eligibleJob.id}` },
-        flagOffService,
-      );
-      expect(flagOffDetail.statusCode).toBe(200);
-      expect(flagOffDetail.json().meetingHeldDecisionAvailable).toBe(false);
-      const flagOffResolve = await callJobRoute(
-        org.manager,
-        {
-          method: 'POST',
-          url: `/api/job-cards/${eligibleJob.id}/change-requests/${eligibleReqId}/resolve`,
-          payload: {
-            clientActionId: randomUUID(),
-            resolution: 'MEETING_HELD',
-            reportedMeetingAt,
-          },
-        },
-        flagOffService,
-      );
-      expect(flagOffResolve.statusCode).toBe(400);
-      expect(flagOffResolve.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
 
       // 2. Non-ACCEPTED card (IN_PROGRESS).
       const inProgressJob = await seedVisitJob(pool, {
@@ -1181,7 +1156,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
       const inProgressDetail = await callJobRoute(
         org.manager,
         { method: 'GET', url: `/api/job-cards/${inProgressJob.id}` },
-        flagOnService,
+        service,
       );
       expect(inProgressDetail.statusCode).toBe(200);
       expect(inProgressDetail.json().meetingHeldDecisionAvailable).toBe(false);
@@ -1196,7 +1171,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
             reportedMeetingAt,
           },
         },
-        flagOnService,
+        service,
       );
       expect(inProgressResolve.statusCode).toBe(400);
       expect(inProgressResolve.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
@@ -1223,7 +1198,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
       const earlierAssigneeDetail = await callJobRoute(
         org.manager,
         { method: 'GET', url: `/api/job-cards/${earlierAssigneeJob.id}` },
-        flagOnService,
+        service,
       );
       expect(earlierAssigneeDetail.statusCode).toBe(200);
       expect(earlierAssigneeDetail.json().meetingHeldDecisionAvailable).toBe(false);
@@ -1238,7 +1213,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
             reportedMeetingAt,
           },
         },
-        flagOnService,
+        service,
       );
       expect(earlierAssigneeResolve.statusCode).toBe(400);
       expect(earlierAssigneeResolve.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
@@ -1265,7 +1240,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
       const earlierCycleDetail = await callJobRoute(
         org.manager,
         { method: 'GET', url: `/api/job-cards/${earlierCycleJob.id}` },
-        flagOnService,
+        service,
       );
       expect(earlierCycleDetail.statusCode).toBe(200);
       expect(earlierCycleDetail.json().meetingHeldDecisionAvailable).toBe(false);
@@ -1280,7 +1255,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
             reportedMeetingAt,
           },
         },
-        flagOnService,
+        service,
       );
       expect(earlierCycleResolve.statusCode).toBe(400);
       expect(earlierCycleResolve.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
@@ -1299,7 +1274,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
       const noRequestDetail = await callJobRoute(
         org.manager,
         { method: 'GET', url: `/api/job-cards/${noRequestJob.id}` },
-        flagOnService,
+        service,
       );
       expect(noRequestDetail.statusCode).toBe(200);
       expect(noRequestDetail.json().meetingHeldDecisionAvailable).toBe(false);
@@ -1314,7 +1289,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
             reportedMeetingAt,
           },
         },
-        flagOnService,
+        service,
       );
       expect(noRequestResolve.statusCode).toBe(404);
 
@@ -1330,13 +1305,13 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
             reportedMeetingAt,
           },
         },
-        flagOnService,
+        service,
       );
       expect(resolvedEligible.statusCode).toBe(200);
       const afterClosedDetail = await callJobRoute(
         org.manager,
         { method: 'GET', url: `/api/job-cards/${eligibleJob.id}` },
-        flagOnService,
+        service,
       );
       expect(afterClosedDetail.statusCode).toBe(200);
       expect(afterClosedDetail.json().meetingHeldDecisionAvailable).toBe(false);
@@ -1351,7 +1326,7 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
             reportedMeetingAt,
           },
         },
-        flagOnService,
+        service,
       );
       expect(afterClosedResolve.statusCode).toBe(409);
       expect(afterClosedResolve.json()).toMatchObject({ code: 'CHANGE_REQUEST_NOT_OPEN' });

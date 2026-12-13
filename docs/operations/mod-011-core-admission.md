@@ -4,15 +4,18 @@
 · [MOD-009 criteria](mod-009-core-admission.md#retirement-criteria)
 · [PM](pm-runtime.md) · [V3](../backlog/2026-12-12-outcome-review-v3/runtime.md)
 
-**Step 2 · 2026-12-13.** The compatibility candidate freezes the
-operator actions while JobCard still reads both stored decisions.
-Deployment and final Core retirement remain pending. The pre-transition
+**Step 3 · 2026-12-13.** The Core candidate removes PM/V3 module reads
+from normal JobCard work. The compatibility bridge merged in
+[#689](https://github.com/emrahozcelik/servora-med/pull/689) at
+`5a4b015ba81f668a31569a70f16c685a4cb9d97f`. Deploy and accept that exact
+bridge before releasing Core on an existing installation. Neither merge
+nor a local test constitutes production acceptance. The pre-transition
 reference is [abe7e487](https://github.com/emrahozcelik/servora-med/tree/abe7e48705de9a029c28561197b5061a43dc17a9)
 at schema 083.
 
 ## Bridge scope
 
-This candidate is **upgrade only**. Before dispatch, confirm all four
+The bridge is **upgrade only**. Before dispatch, confirm all four
 registry rows, both audited JobCard decisions on, both V3 prerequisites
 and no live PM/V3 intents. Keep the previous process stopped during
 startup. Never point an automatic fallback at incomplete restore data.
@@ -28,13 +31,26 @@ The same checks apply after restart. A missing row, unknown key or damaged
 chain requires controlled recovery. Do not run legacy takeover on that data.
 
 The bridge accepts existing, audited fresh records. It cannot provision
-an empty database. A trusted first-install path and the removal of normal
-JobCard module reads belong to the next step. Closed installations must
-remain on their supported writer until reconciled. No host or schema change.
+an empty database. Keep closed installations on their supported writer
+until reconciled. No host or schema change.
 
 Only Overview and Messaging appear in the operator list. The API rejects
 both JobCard keys with HTTP 404 for an authenticated, capable operator,
 including stale versions and no-ops. The panel also filters old responses.
+
+## Core runtime
+
+The Core candidate retains the bridge startup check and operator API/UI
+restrictions. The repository also refuses both mutations before locking
+an optional module. Historical keys, versions, receipts and audit rows
+remain readable. Only Overview and Messaging remain switchable.
+
+JobCard evaluates eligibility at display, reservation and finalization
+without consulting either historical decision. V3 uses assignment windows
+and lateness alerts for both policy and the accepted-meeting reset guard.
+Writer generation, deadlines, proof, job and review versions, action hashes
+and replay still protect completion. The bridge is the rollback target
+after retirement. Do not overlap writers or fall back to `abe7e487`.
 
 ## Transition decisions
 
@@ -60,20 +76,33 @@ operator reset and session revocation. Re-establish authorized access under
 the recovery procedure before any reconciliation. Never start an old
 writer on a post-transition database to regain the action.
 
-For a new installation, propose seeding two historical version-1 rows and
-matching system events in one transaction using schema 075's
-`FRESH_INSTALL` and `MODULE_STATE_INITIALIZED`. Require positive evidence
-from the new-database provisioning operation. Repeated API startup, an
-empty module table or an empty migration history alone cannot prove
-freshness. Prove this distinction, including interrupted setup, before
-shipping this path. Otherwise refuse initialization.
+## New installations
 
-## Reference consumers and what survives
+Only during trusted provisioning of a new, empty application schema, run
+`npm run migrate:prod -- --fresh-install` from the built Core server.
+Use the normal migration identity and supply the intended Overview and
+Messaging defaults. Verify the two V3 prerequisites before starting the API.
+
+[Provisioning](../../server/src/db/fresh-install.ts) holds the migration
+lock, rejects existing relations (including an empty migration ledger),
+and verifies that this invocation applied the entire ordered catalog.
+One statement then creates both Core rows enabled at v1 with
+`FRESH_INSTALL` and `MODULE_STATE_INITIALIZED`, plus the two optional
+rows and matching takeover events from their existing defaults. Legacy
+PM/V3 settings cannot change these decisions.
+
+Ordinary migrations, upgrades, restarts and restores never initialize
+missing records. If provisioning stops after creating any relations,
+isolate the incomplete target and provision a verified new one. Preserve
+existing data for investigation. Never clear a ledger or use this option
+to repair a backup.
+
+## Pre-bridge consumers and what survives
 
 Paths below are relative to [server modules](../../server/src/modules/)
 and [web](../../web/src/).
 
-| Surface | Current behavior and retirement requirement |
+| Surface | Pre-bridge behavior and retirement requirement |
 | --- | --- |
 | Startup | `config.ts` and `index.ts` under [server/src](../../server/src/) feed `installation-modules/{registry,takeover,state}.ts` after schema verification and before listen. Keep key recognition and historical reads. Separate initialization from restart. Legacy env values must never repair data. |
 | Operator | `operator/{routes,service,repository}.ts` lists registry entries and accepts `PUT /api/operator/modules/:key`. The session, origin, MODULE_MANAGEMENT, version, dependency and busy checks protect changes. Restrict the actionable list and mutation path to Overview and Messaging together with `operator/{operator-api.ts,OperatorModulesPage.tsx}`. Reject stale PM/V3 PUTs including no-ops without any state or audit change. |
@@ -109,7 +138,7 @@ allows automatic application rollback with zero migrations. The reference
 writer can still change either key through the operator API. It is suitable
 for this inventory and intact pre-transition data only. The earlier PM
 bridge rejects changed PM versions and earlier V3 releases lack the PM key.
-No shipped rollback target has demonstrated safe post-retirement writes.
+Require the accepted bridge as the previous release before Core dispatch.
 
 1. **Before transition**, check the expected keys against the backup.
    Require one matching initialization per key, a contiguous chain of
@@ -137,15 +166,15 @@ No shipped rollback target has demonstrated safe post-retirement writes.
 ### Reservation boundary
 
 The reference writer locks V3 then PM in key order for operator changes.
-JobCard uses shared locks on the relevant rows. Keep PM_REQUIRED, PM_BUSY,
+The bridge still uses shared locks on the relevant rows. Keep PM_REQUIRED, PM_BUSY,
 OUTCOME_BUSY and version checks while switching is possible. For each
 writer change, stop new reservations, finish existing work or let it expire
 under the existing deadline, then verify again with the old process stopped.
 Check pending `RECORD_PAST_MEETING`, `APPLY_OUTCOME` (including direct
 report) and `REPORT_OUTCOME`. Never extend, delete or transfer an intent.
 
-Keep V3's reserved module version check until no older mutable writer can
-finalize. Exercise a paused finalizer, operator race, restart, expired
+The bridge retains the V3 reservation module version check. Core drops it
+only after the mutable writer has stopped and reservations have drained. Exercise a paused finalizer, operator race, restart, expired
 intent and stale request. Preserve writer generation, hash, card/review
 versions, proof and deadline checks. Exact replay must return the original
 receipt without another effect. Reusing the action ID with changed
@@ -153,15 +182,30 @@ input must fail. A point-in-time count of zero cannot replace this test.
 
 ## Evidence and open gates
 
+- In an isolated PG17 schema on 2026-12-13, the compiled Core migration
+  command provisioned both fresh Core records with matching events.
+  The CLI rejected an incomplete schema with an empty ledger and refused
+  to reseed after loss of both state and history. Ordinary migration left
+  those records untouched.
+- The local API rehearsal started the compiled #689 bridge, then Core on
+  the same fresh data. Core rejected PM without a related change request.
+  With a current request, staff recorded the meeting. A manager requested
+  V3 review for a separate delivery and staff applied it with evidence.
+  Replaying both staff requests on #689 and then Core returned identical
+  responses and left all processed actions unchanged. Both releases
+  rejected operator writes and preserved state and audit history. Core
+  refused each missing prerequisite and damaged PM history before listen.
+  This exercise used synthetic data and local builds.
+
 - Read-only production observation on 2026-12-13 at the reference SHA
   found PM on v1 and V3 on v2 with matching takeover and change history,
   both prerequisite settings true, no orphaned module audit keys and zero
   unexpired pending intents for the three commands. Repeat before cutover.
 - The [PG17 matrix](../../server/tests/pm-runtime-postgres.test.ts)
   exercises all four stored combinations, reruns takeover with opposite
-  defaults, compares complete state and audit snapshots, and checks the
-  review reader and transactional admission methods. Only on/on passes
-  the bridge check.
+  defaults, compares complete state and audit snapshots, and verifies that only on/on passes
+  the startup check. Separate runtime tests check that PM and V3 make
+  no module queries and that the repository rejects both operator writes.
 - In a disposable PG17 schema, initialize both off for each case, then
   damage one key and rerun takeover with both defaults on. Repeat for the
   other key. The reference implementation rejected a missing row with
