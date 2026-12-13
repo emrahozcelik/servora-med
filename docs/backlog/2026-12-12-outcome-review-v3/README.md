@@ -6,11 +6,11 @@
 
 **Hedef** — Yönetici gerçekte yapılan işi, aynı kartın geçmişini ve müşterinin gelecek randevusunu koruyarak doğru onay yoluna gönderebilsin. Yapılmamış işte gerçek plan veya gerekçeli iptal yolunu seçebilsin. Başarı, doğru işin bir kez onaylanması ve başka hiçbir ticari olayın uydurulmamasıyla ölçülür.
 
-[Karar matrisi](decisions.md) · [Fiziksel model](physical-model.md) · [Uyumluluk ve aktivasyon](rollout.md) · [Kabul planı](acceptance.md) · [İnceleme kaydı](review.md)
+[Karar matrisi](decisions.md) · [Fiziksel model](physical-model.md) · [V3 çalışma zamanı](runtime.md) · [İlk geçiş tasarımı](rollout.md) · [Kabul planı](acceptance.md) · [İnceleme kaydı](review.md)
 
 ## Karar sınırı
 
-T1, T2, E1 ve S1 ayrı zorunlu pozitif yayın koşullarıdır. G1–G6 ve tekrar önleme aynı yayın kapsamındadır. Yerel kodlama ve izole PostgreSQL 17 deneyi onaylandı. Main dondurması sürüyor. Merge, üretim değişiklikleri, ölçüm ve ENG-A2.1 beklemede.
+T1, T2, E1 ve S1 ayrı zorunlu pozitif yayın koşullarıdır. G1–G6 ve tekrar önleme aynı yayın kapsamındadır. 12 Aralık yayın ve ENG bekleme kayıtları ilk geçişe aittir. [MOD-007](../../../DECISIONS.md#mod-007--jobcard-ownership-and-r4-boundaries) ile PM ve V3 çekirdek JobCard kapsamındadır. ENG kendi şema ve yetki koşullarıyla ilerler.
 
 | Karar konusu | Kabul edilen yön |
 |---|---|

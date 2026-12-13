@@ -48,6 +48,8 @@ Bunlar rezervasyon değildir. V5a ENG şema kapısı, V5b ayrı aktivasyon ve ye
 
 ## 4. R4 yönetim planı
 
+**Tarihsel kayıt.** Bu araç emekliye ayrıldı. Yeni işlem için [operatör yolunu](runtime.md) kullanın.
+
 Önerilen tek anahtar `JOB_OUTCOME_REVIEW_ENABLED=true`. Yokluğu kapalıdır. Bu tasarım yeni, anahtarı sabit ve ayrı incelenecek root aracı gerektirir. [Eski PM aracı](../../../ops/recovery-tools/README.md#product-module-changes) farklı anahtara özgüdür. Tarihsel R4 onarımı, manuel env düzenleme ve genel reseal kullanılamaz.
 
 1. **Ayrı onaylar** — Uyumlu release ve DB şeması, kurulum ve salt okunur kontrol, yön ve tam digest'e bağlı tek kullanımlık uygulama, sonra tek servis restartı. Her biri ayrıca onaylanır. Kapatma aynı disiplinle yeni plan ve onay gerektirir. Mevcut deployment, restart veya test izni varsayılmaz.

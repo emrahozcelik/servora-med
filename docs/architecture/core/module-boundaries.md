@@ -9,6 +9,7 @@
 | Müşteri ve Contact | ARC-003; kanonik kimlik |
 | Ürün katalog bilgisi | DOM-004; stok veya fiyat otoritesi değil |
 | JobCard, lifecycle, plan, approval, audit | Core; tür doğrulaması ilgili alan |
+| Geçmiş görüşme kaydı (PM) ve sonuçlandırma incelemesi (V3) | Core / JobCard · 13 Aralık 2026 ek kararı [MOD-007](../../../DECISIONS.md#mod-007--jobcard-ownership-and-r4-boundaries). İşlem uygunluğu ve kanıt ilgili iş alanında kalır. |
 | Görüşme ve takip | JobCard/CRM; ENG/FLOW tasarımları kendi sahibiyle |
 | Satış anlaşması | SALE; fatura, cari, stok değil |
 | Fiziksel teslim | Delivery; stok hareketi ayrı |
