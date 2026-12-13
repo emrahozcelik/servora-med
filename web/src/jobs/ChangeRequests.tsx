@@ -11,6 +11,7 @@ import { DEFAULT_LIST_PAGE_SIZE, lastListPageOffset } from '../ui/pagination';
 import { SignalGlyph } from '../ui/signal-icons';
 import { focusScheduleEditor } from './AssignmentOffer';
 import type { RenderAssignmentTransfer } from './AssignmentTransferForm';
+import { formatScheduledSlotRange } from './assignment-transfer-helpers';
 import {
   changeRequestReasonLabel,
   changeRequestResolutionLabel,
@@ -42,27 +43,19 @@ function formatInstant(value: string): string {
     .format(new Date(value));
 }
 
-const scheduleDateFormatter = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium' });
-const scheduleTimeFormatter = new Intl.DateTimeFormat('tr-TR', { timeStyle: 'short' });
-
 /**
- * UI-009 P-02.3: compact job context. The plan line exists only when the job
- * has a planned start; a missing end time never becomes a placeholder.
+ * UI-009 P-02.3: compact job context using the shared slot range helper.
+ * The plan line exists only when the job has a valid planned start; a missing
+ * or invalid end time falls back to the start display rather than throwing.
  */
 function formatJobSchedule(job: JobCard): string | null {
   if (!job.scheduledAt) return null;
   const startDate = new Date(job.scheduledAt);
   if (Number.isNaN(startDate.getTime())) return null;
-  const date = scheduleDateFormatter.format(startDate);
-  const start = scheduleTimeFormatter.format(startDate);
-  if (!job.scheduledEndsAt) {
-    return `${date} · ${start}`;
-  }
-  const endDate = new Date(job.scheduledEndsAt);
-  if (Number.isNaN(endDate.getTime())) {
-    return `${date} · ${start}`;
-  }
-  return `${date} · ${start}–${scheduleTimeFormatter.format(endDate)}`;
+  const validEnd = job.scheduledEndsAt && !Number.isNaN(new Date(job.scheduledEndsAt).getTime())
+    ? job.scheduledEndsAt
+    : null;
+  return formatScheduledSlotRange(job.scheduledAt, validEnd);
 }
 
 /** Owner-approved per-reason guidance (UI-009 P-02.3). */

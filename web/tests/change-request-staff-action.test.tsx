@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ChangeRequestSection } from '../src/jobs/ChangeRequests';
+import { formatScheduledSlotRange } from '../src/jobs/assignment-transfer-helpers';
 import type { JobCard } from '../src/jobs/jobs-api';
 import type { CurrentUser } from '../src/services/api';
 import { workflowContext } from './fixtures/job-workflow';
@@ -133,14 +134,30 @@ describe('StaffChangeRequestAction', () => {
     expect(schedule?.textContent).not.toContain('–');
   });
 
-  it('adds the planned end time when the job has one', async () => {
+  it('adds the planned end time via the shared slot range helper, including midnight-crossing end dates', async () => {
+    const sameDayStart = '2026-11-20T11:00:00.000Z';
+    const sameDayEnd = '2026-11-20T12:30:00.000Z';
     await openDrawer({
       ...job,
-      scheduledAt: '2026-11-20T11:00:00.000Z',
-      scheduledEndsAt: '2026-11-20T12:30:00.000Z',
+      scheduledAt: sameDayStart,
+      scheduledEndsAt: sameDayEnd,
     });
-    const schedule = control<HTMLElement>('[data-change-request-schedule="true"]');
-    expect(schedule.textContent).toMatch(/\d{1,2}:\d{2}–\d{1,2}:\d{2}/);
+    const sameDaySchedule = control<HTMLElement>('[data-change-request-schedule="true"]');
+    expect(sameDaySchedule.textContent).toBe(formatScheduledSlotRange(sameDayStart, sameDayEnd));
+
+    // Close and reopen with a schedule that crosses local midnight (using local ISO construction)
+    await act(async () => button('Vazgeç')!.click());
+    const overnightStart = new Date(2026, 11, 13, 23, 30, 0).toISOString();
+    const overnightEnd = new Date(2026, 11, 14, 1, 30, 0).toISOString();
+    await openDrawer({
+      ...job,
+      scheduledAt: overnightStart,
+      scheduledEndsAt: overnightEnd,
+    });
+    const overnightSchedule = control<HTMLElement>('[data-change-request-schedule="true"]');
+    expect(overnightSchedule.textContent).toBe(formatScheduledSlotRange(overnightStart, overnightEnd));
+    expect(overnightSchedule.textContent).toContain('13 Ara');
+    expect(overnightSchedule.textContent).toContain('14 Ara');
   });
 
   it('never fabricates a schedule line when the job has no planned start', async () => {
