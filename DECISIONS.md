@@ -4889,3 +4889,64 @@ product capabilities and to existing ones as they migrate.
   needs offer continuity, and OVR-6 needs incident and notification continuity.
   Keep their existing contracts until those transitions are safe. See
   [PM rollout](docs/operations/pm-runtime.md).
+
+## MOD-007 — JobCard ownership and R4 boundaries
+
+Accepted on 2026-12-13. Applies MOD-001 and SCH-001 to PM and V3 and
+clarifies MOD-005/006. OPS-DEPLOY-002 governs normal releases.
+
+### Product ownership
+
+Past meeting recovery (PM) records work that took place. Outcome review
+(V3) resolves exceptions and returns the work to the usual result and
+approval flow. Both belong to the Core JobCard lifecycle. Keep eligibility,
+roles, evidence, transaction boundaries, replay and approval rules with
+their existing domain owners. Neither capability is a separate customer
+package. A technical registry entry alone implies no product entitlement
+or permanent on/off option.
+
+Use the existing installation operator for genuinely optional modules.
+Each module owns its disabled behavior and continuity requirements.
+Core rules still apply when a module is off, including staff occupancy
+when Calendar is off. This decision introduces no new engine or worker
+framework. ENG follows its own domain and safety requirements and can
+proceed independently of R4 separation and the PM/V3 control review.
+
+### Choose the operation
+
+| Change | Owner and path |
+| --- | --- |
+| Existing runtime control | The authorized operator changes versioned PostgreSQL state and audit in one transaction. No host edit, SSH, restart, deployment or reseal. |
+| Application code, including PM/V3 | Test the change, review the PR and verify exact main CI and package. Use [Production Deploy](docs/operations/production-deployment.md#controlled-production-automation-r1r2) with its environment review, backup, migration policy, service transition, health and smoke checks. No per-feature host approval. |
+| Installed helper, Node, service unit or critical configuration | Review the actual host changes separately and update the affected infrastructure records when required. Preserve the full environment baseline, including legacy settings. |
+| Interrupted host operation or disaster recovery | Follow the owning [R4](docs/operations/r4-forward-recovery.md) or [BR7](docs/operations/backup-recovery/br7-restore-cli.md) procedure. Preserve host identity, DB identity, mutual exclusion and recovery evidence. Host tools must not decide product state. |
+
+### Current controls and future changes
+
+The [PM](docs/operations/pm-runtime.md) and
+[V3](docs/backlog/2026-12-12-outcome-review-v3/runtime.md) controls remain
+in force. After one-time takeover the database is authoritative. Preserve
+the audit trail and reject missing previously initialized state or unknown
+keys. Do not infer rollback safety from a zero migration count. Check that
+the supported previous binary can start and behave correctly with the
+resulting state, audit and data. Use a compatibility release when needed.
+
+Review each control's purpose and lifetime before retirement. Preserve
+reservations, retries, history, returns, withdrawals, results and approvals.
+Retain an operational restriction only for a demonstrated need. Hiding a
+control, deleting rows or restoring env authority cannot implement retirement.
+This decision changes no running system.
+
+## MOD-008 — Host readiness before normal deployment
+
+Accepted on 2026-12-13. Extends MOD-007 and OPS-DEPLOY-002. A mismatch
+in a protected host file must stop every normal deployment, including
+releases with no pending migrations. Report the affected contract before
+stopping the service or starting a migration. Keep the existing recovery,
+rollback and postdeploy paths available under their own checks.
+
+Use the read-only bootstrap guard at both existing deploy checkpoints.
+Never update the host profile from a measurement or make product state a
+preflight input. The [one-time infrastructure transition](docs/operations/mod-008-host-readiness.md#one-time-infrastructure-transition)
+requires a separate host operation. Merging or deploying application code
+does not install it. Until verified, follow the existing maintenance checks.

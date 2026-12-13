@@ -1,5 +1,7 @@
 # OPNEX yol haritası ve karar günlüğü · 9 Aralık 2026
 
+> **13 Aralık 2026 · [MOD-007](../../../DECISIONS.md#mod-007--jobcard-ownership-and-r4-boundaries).** Aşağıdaki sıra ve bekleme kararları tarihsel kayıttır. [PM](../../operations/pm-runtime.md) ve [V3](../2026-12-12-outcome-review-v3/runtime.md) geçişleri tamamlandı. ENG kendi şema, yetki ve kurtarma koşullarıyla ilerler. R4 ayrıştırmasının tamamlanmasını beklemez.
+
 > **12 Aralık 2026 · Koşullu sıra önerisi, yalnız tasarım.** [Sonuçlandırma İncelemesi v3](../2026-12-12-outcome-review-v3/rollout.md) önce uygulanırsa 082/v5 tabanından sonra inceleme için **083/v6**, ENG-A2.1 için **084/v7** adaydır. Aşağıdaki önceki yayın durumu ve 083/v6 ENG eşlemesi tarihsel tasarım tabanını gösterir. Sayılar ayrılmadı. Kod öncesi güncel main, şema, marker, birleşik guard envanteri ve PG01–PG14 restore koşulları birlikte doğrulanır. V5a/V5b ayrımı, ENG-A2.2 ve ENG-B.1 bağımlılıkları korunur. Main dondurması, uygulama ve production HOLD sürer.
 
 **Durum:** Ürün sahibi 9 Aralık 2026'da K1–K5 kararlarını ve bu sırayı kabul etti.

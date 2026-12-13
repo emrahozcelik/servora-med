@@ -1,6 +1,6 @@
 # V3 implementation and verification update
 
-Local results supplement [the earlier implementation report](implementation.md). Release, merge and production operations remain on hold. The [field evidence review](field-evidence-review.md) identifies an additional release gate. Passing the ordinary approval step below reproduces the missing verification requirement.
+Local results supplement [the earlier implementation report](implementation.md). The release hold recorded here applied to this test snapshot. See the [current runtime procedure](runtime.md). The [field evidence review](field-evidence-review.md) identifies an additional release gate. Passing the ordinary approval step below reproduces the missing verification requirement.
 
 ## Scope
 
@@ -23,7 +23,7 @@ Local results supplement [the earlier implementation report](implementation.md).
 | MF-13 | Tenant, role and module checks in focused suites, synthetic application sessions and prior characterization. The browser run enabled Calendar. It does not establish every production module combination. |
 | MF-14 | Pending independent disposition, exact-head hosted CI and final evidence sign-off. No release acceptance claimed. |
 | Location baseline | 27 selected tests passed with the current PM and location contract. K01 through K16 are proposed controls. They have not passed as implementation tests. |
-| R4 | See [offline procedure](../../../ops/recovery-tools/README.md#outcome-review). The unmodified wrapper passed enable and disable in an isolated Linux root container. Two instrumented runs tested 25 process deaths per direction each, including repeated common boundaries. The service manager was simulated. No reboot, power loss, real systemd or production host was exercised. |
+| R4 | See [retired offline procedure](https://github.com/emrahozcelik/servora-med/blob/948de17104b4bd6d1d442e49aea8a560d0f8bea6/ops/recovery-tools/README.md#outcome-review). The unmodified wrapper passed enable and disable in an isolated Linux root container. Two instrumented runs tested 25 process deaths per direction each, including repeated common boundaries. The service manager was simulated. No reboot, power loss, real systemd or production host was exercised. |
 
 All fixtures are synthetic. Keep raw archives, session material, machine configuration and acceptance images out of the release and public artifacts. The current branch is a local candidate. No new hosted run is implied.
 

@@ -436,6 +436,15 @@ this contract or authorize work outside the current task. Use the documentation
 index in [docs/README.md](docs/README.md) to distinguish current owners from
 historical plans and evidence; the index does not create another policy source.
 
+For JobCard, module and deployment changes, apply
+[MOD-007](DECISIONS.md#mod-007--jobcard-ownership-and-r4-boundaries).
+Keep PM/V3 in the Core lifecycle and respect their current runtime guards.
+Use the [production runbook](docs/operations/production-deployment.md)
+for releases and the linked runtime procedures for operator decisions.
+Treat historical activation scripts and release holds as records of their
+original scope. Do not gate ENG on general R4 cleanup. Preserve the
+specific schema, access and recovery checks applicable to each change.
+
 On disagreement, report concrete drift with file/section references, observed
 behavior, and the conflicting accepted rule. Stop the affected unauthorized
 business-rule or policy rewrite; continue independent work already authorized.

@@ -1,6 +1,22 @@
 # MOD-005 · Outcome review
 
-## Release A · rollback compatibility
+## Current scope
+
+[MOD-007](../../../DECISIONS.md#mod-007--jobcard-ownership-and-r4-boundaries)
+places V3 and [PM](../../operations/pm-runtime.md) in the Core JobCard
+lifecycle. The existing technical controls remain active while their
+purpose and lifetime are reviewed. JobCard still decides which action
+a particular actor may take.
+
+For an installation that has completed takeover, go directly to
+[switching and recovery](#switching-and-recovery). PostgreSQL owns both
+decisions. Keep the environment and R4 profile unchanged. A routine
+switch requires no host tool, deployment or restart. For a code change
+follow [Production Deploy](../../operations/production-deployment.md).
+
+## First V3 takeover only
+
+### Release A · rollback compatibility
 
 Deploy A first with unchanged configuration. It creates no V3 row and exposes
 no new operator action. Verify schema 083, current effective flags, backup,
@@ -10,7 +26,7 @@ The pre-A application cannot start once the V3 row exists. Never point an
 automatic rollback at that release. After the first operator change retain
 a runtime-aware rollback target and use forward repair on ambiguity.
 
-## Release B · operator action
+### Release B · operator action
 
 Use the existing operator module list, status, description, P-01 single row
 action and P-02 ConfirmationAction with consequences and preserved actions.
@@ -18,16 +34,20 @@ Keep keyboard focus, error recovery, audit and version conflict behavior.
 No customer menu, role, new surface, layout or control. Use the existing
 JobCard policy for discovery even when admission is closed.
 
+Deploy B only after A is the verified previous release. The transition
+itself adds no migration. Keep one writer generation and preserve the
+exact env and R4 records. Take over JOB_OUTCOME_REVIEW_ENABLED once,
+default off. An existing row wins on every later start.
+
 ## Switching and recovery
 
-1. Deploy B only after A is the verified previous release. No new migration.
-   Keep one writer generation through the change. Preserve the exact env and
-   R4 records. At startup take over JOB_OUTCOME_REVIEW_ENABLED once, default
-   off. An existing row wins on every later start. A missing row with a
-   prior takeover event stops startup. Verify the stored state and audit.
-2. Complete deploy health, backup and release checks before any operator
-   action. Confirm assignment window, lateness alerts and past meeting
-   recovery are enabled. Check a permitted job's actions with the right
+1. Verify stored state and audit. A missing row with prior takeover
+   evidence or an unknown key stops startup. After PM takeover, the
+   original V3 A/B binaries cannot start because they lack the PM key. Select a rollback target
+   that supports both records and their versions, even with no migrations.
+2. After deployment, complete health, backup and release checks before any
+   operator action. To enable V3, confirm assignment window, lateness
+   alerts and PM are enabled. Check a permitted job's actions with the right
    role. The discovery header only indicates reader support.
 3. In /operator/modules select Sonuçlandırma incelemesi and confirm. The
    existing MODULE_MANAGEMENT session, origin check, expectedVersion and
@@ -43,7 +63,7 @@ JobCard policy for discovery even when admission is closed.
    and approvals keep their normal rules. Never delete events, reopen offers
    or run the legacy activation tool. After the first switch A refuses the
    changed version even if the stored value matches the original again.
-   Recover with B or a compatible later release.
+   Use a compatible release as described in step 1.
 6. After restore check the stored module value, operator audit, reservations,
    dependencies and outstanding outcomes before reopening traffic. Keep
    the existing operator session reset and independent recovery controls.

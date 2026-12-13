@@ -1,6 +1,6 @@
 # Sonuçlandırma incelemesi · Yerel doğrulama
 
-Ürün sahibinin altı kararı kabul edildi. T1, T2, E1 ve S1 ayrı pozitif yayın koşullarıdır. G ve tekrar önleme aynı yayın kapsamındadır. Yerel geliştirme ve izole prova açık. Main dondurması, merge, tüm canlı değişiklikler, ölçüm ve ENG çalışmaları beklemede.
+Ürün sahibinin altı kararı kabul edildi. T1, T2, E1 ve S1 ayrı pozitif yayın koşullarıdır. G ve tekrar önleme aynı yayın kapsamındadır. Bu rapor ilk yerel prova sırasındaki yayın ve ENG bekleme kararlarını belgeler. Güncel işlemler için [V3 çalışma zamanı](runtime.md) ve [MOD-007](../../../DECISIONS.md#mod-007--jobcard-ownership-and-r4-boundaries) geçerlidir.
 
 ## Ekran sözleşmesi
 
@@ -35,7 +35,7 @@ Uygulama kodu `ebdc30f74ba3625aa66ebcfde56f3870db3f253c`. Satış eşleştirme t
 - E1 için sonraki gerçek ziyaret bağımsızsa ayrı ziyaret korunur. JOB-008 zorunlu takibi yalnız onay üretir. Gelecek planın amacı belirsizken mevcut randevuyu serbest bırakma. Erken “amaç başka şekilde karşılandı” bildirimi başka bir kartı kendiliğinden bağlamaz.
 - 24 saat RPO ve 4 saat RTO değişmedi. Son doğrulanmış yedek kesitinin kendi içindeki kanıt, ilişki, sahiplik ve ACL tutarlılığı zorunludur. Sonraki kayıpları belirlemek için o yedekten bağımsız bir kaynak gerekir. Son ana kadar eksiksizlik güvencesi verilmez. Belirsiz dış etkiler mutabakata kalır. Otomatik tekrar oynatma ve yeni WAL/PITR altyapısı yoktur.
 - İzole provada 082 üzerinde 68 mekanik kontrol, aday 083 üzerinde 9 kayıtlı kontrol ve ayrı platform testleri yürütüldü. Adayın restore deneyi veri taşıyan legacy ve işaretli hedeflerde ACL sapmasını ve bozuk makbuzu reddetti. Ayrık çalışma rolünün üretim geçişine izin verilmedi.
-- [R4 testi](../../../ops/recovery-tools/outcome-review-contract.test.mjs) tam plan, tek kullanımlık izin, yön, nesil ve bakım engelini sentetik olarak sınar. Ayrı Linux deneyi PM aracından türetilen laboratuvar kopyasıyla yalnız dosya, kilit, profil ve fence gidiş dönüşünü sınar. Bu iki deney birlikte gerçek bir üretim aracının kuruluma hazır olduğunu kanıtlamaz.
+- [Tarihsel R4 testi](https://github.com/emrahozcelik/servora-med/blob/948de17104b4bd6d1d442e49aea8a560d0f8bea6/ops/recovery-tools/outcome-review-contract.test.mjs) tam plan, tek kullanımlık izin, yön, nesil ve bakım engelini sentetik olarak sınar. Ayrı Linux deneyi PM aracından türetilen laboratuvar kopyasıyla yalnız dosya, kilit, profil ve fence gidiş dönüşünü sınar. Bu iki deney birlikte gerçek bir üretim aracının kuruluma hazır olduğunu kanıtlamaz.
 
 
 ## Yerel kabul özeti

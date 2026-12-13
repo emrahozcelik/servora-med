@@ -3,12 +3,19 @@
 **Gözlem:** 2026-12-03 · main `bf62b83`; durumlar main `005f62d` ile güncellendi.
 **Statü:** Bağlayıcı olmayan bilgi/araştırma referansı. Uygulama, migration, aktivasyon veya production yetkisi vermez. Mevcut kabul edilmiş sözleşmeler geçerlidir.
 
-Envanter, satın alınabilir paket listesi değildir. Kod registry'sinde yalnız **OVERVIEW** ve **MESSAGING** vardır ([registry.ts](https://github.com/emrahozcelik/servora-med/blob/bf62b835c6154182262f0cedec034133f6ab10df/server/src/modules/installation-modules/registry.ts)). Takvim ayrı mevcut capability; backup, demo ve duplicate comparison da capability alanlarıdır, otomatik ticari modül değildir.
+**13 Aralık 2026 · C-02 ve kurulum kontrolleri.** İlk gözlemde
+`OVERVIEW` ve `MESSAGING` vardı. [Teknik kayıt sistemi](../../server/src/modules/installation-modules/registry.ts)
+artık `PAST_MEETING_RECOVERY` ve `JOB_OUTCOME_REVIEW` kontrollerini de içeriyor.
+[MOD-007](../../DECISIONS.md#mod-007--jobcard-ownership-and-r4-boundaries)
+PM ve V3'ü C-02 içinde tutar. Kayıt sayısından satın alınabilir paket sayısı
+çıkarılamaz. Takvim kapalıyken de Core personel doluluğunu denetler.
+Yedekleme ve mükerrer müşteri karşılaştırması kendi sözleşmelerine tabidir.
+Diğer satırlar yukarıdaki tarihli gözlemi yansıtır.
 
 | ID | Alan | Karar / uygulama | Sahip / sınır |
 | --- | --- | --- | --- |
 | C-01 | Kimlik, oturum, organizasyon, sabit roller (ADMIN/MANAGER/STAFF), audit | ACCEPTED / OBSERVED_MAIN | ARC-002, SEC-001 |
-| C-02 | JobCard, genel görev, atama, onay, lifecycle | ACCEPTED / OBSERVED_MAIN | JOB-004…018 |
+| C-02 | JobCard, genel görev, atama, PM, V3, onay ve yaşam döngüsü | ACCEPTED / OBSERVED_MAIN | JOB-004…018, MOD-005…007 |
 | C-03 | Planlama, doluluk, müsait saat | ACCEPTED / MERGED_CODE | SCH-001 / #510 |
 | C-04 | İşlem güvenliği, idempotency, concurrency | ACCEPTED / OBSERVED_MAIN | ARC-001 |
 | D-01 | Müşteri ve Contact | ACCEPTED / OBSERVED_MAIN | ARC-003, CRM-S2-001 |
@@ -51,4 +58,4 @@ Envanter, satın alınabilir paket listesi değildir. Kod registry'sinde yalnız
 | F-19 | SLA / eskalasyon / çoklu onay | RESEARCH_ONLY | Genel motor yok |
 | F-20 | Satın alma, tedarikçi, gider, kasa, tahsilat | DIRECTION / DESIGN | #515; ileri dilimler ayrı |
 
-43 kayıt; F-04…19 (F-13 hariç) aday başlıklar, ayrı modül taahhüdü veya teslim sırası değildir. Ürün kapsamı ve yetki [DECISIONS.md](https://github.com/emrahozcelik/servora-med/blob/bf62b835c6154182262f0cedec034133f6ab10df/DECISIONS.md) ve [AGENTS.md §15](https://github.com/emrahozcelik/servora-med/blob/bf62b835c6154182262f0cedec034133f6ab10df/AGENTS.md#15-document-authority-and-reading-map) tarafından yönetilir; production veya güncel runtime doğrulanmadı. [Modül profilleri](../research/modules/README.md), [Core matrisi](../architecture/core/capability-matrix.md).
+43 kayıt; F-04…19 (F-13 hariç) aday başlıklar, ayrı modül taahhüdü veya teslim sırası değildir. Güncel kararlar için [DECISIONS.md](../../DECISIONS.md) ve [AGENTS.md §15](../../AGENTS.md#15-document-authority-and-reading-map) geçerlidir. Bu katalog canlı kurulum durumunu göstermez. [Modül profilleri](../research/modules/README.md), [Core matrisi](../architecture/core/capability-matrix.md).
