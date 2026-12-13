@@ -4836,3 +4836,56 @@ photos on 2026-12-08 and accepted the recommended answers to D1–D6.
 - Delivery follows the contract's slices B (backend), C (web and DTOs) and
   D (offboarding and restore), each with its own PR and Hosted CI.
   Production stays HOLD until the normal deployment gates.
+
+## MOD-005 — Runtime product switches and outcome review
+
+Accepted by the owner on 2026-12-12. Extends MOD-002–004 and supersedes the
+outcome-review rollout §§4–5 for routine V3 switching on the runtime release.
+It grants no deployment, host change, restore or production activation.
+
+- Product switches belong to the application. Use the existing installation
+  operator, versioned state and transactional audit. Routine changes must not
+  require SSH, root, service interruption, deploy, or rewriting host identity.
+  Secrets, migration, deployment, backup and disaster recovery remain under
+  their existing controls. No env baseline exclusions. No per-feature root CLI.
+- Start with JOB_OUTCOME_REVIEW. Keep the current JobCard permissions, policy,
+  assignment-window dependency, and the existing PM and lateness prerequisites
+  for activation. The operator controls admission, never customer authority.
+  Keep action discovery on the scoped JobCard endpoints. A disabled module
+  preserves reads, returns, withdrawals, held-slot resolution, receipt replay
+  and downstream work. A switch cannot cross an unfinished V3 write.
+- Ship a compatible rollback target before creating the first module row.
+  Then take the old setting over once and use the database thereafter.
+  Run one compatible writer generation during rollout. Never downgrade the
+  schema or remove module or audit rows to force rollback. Verify isolated
+  recovery and operator access before reopening a restored installation.
+- PM and other candidates stay on their existing contracts until their own
+  dependency, transition and disabled-state behavior have been verified.
+
+## MOD-006 — Product activation belongs to the application
+
+Accepted on 2026-12-13. Extends MOD-002 through MOD-005. Applies to future
+product capabilities and to existing ones as they migrate.
+
+- Use the installation operator, the shared registry, versioned PostgreSQL
+  state and atomic operator audit for routine activation and deactivation.
+  R4 has no authority over product state. A switch requires no SSH, root,
+  service restart, deployment, host reseal or regeneration of recovery evidence.
+  Reversing a decision is a new audited change with the current version.
+- Keep version compatibility, dependencies, authorization and data invariants
+  in the backend. A capability can be inseparable from another workflow.
+  Never add a per-feature host activation tool. An actual infrastructure
+  change follows the existing infrastructure review.
+- Deployment owns package verification, migrations, backups and health.
+  R4 retains infrastructure configuration, database identity, exclusion of
+  concurrent host operations and disaster recovery. Preserve the entire
+  environment baseline. A legacy value seeds a migrated module only once.
+- PM (PAST_MEETING_RECOVERY) follows V3. Stop new retrospective meeting
+  records and MEETING_HELD decisions when off, preserving history, exact
+  replay, submission and approval. Reject shutdown while V3 is enabled or
+  a PM reservation is live. Require PM before enabling V3. Never cascade
+  switches silently. Keep all existing job and role checks.
+- Calendar needs reminder scheduling and delivery reconciliation, JOB-010
+  needs offer continuity, and OVR-6 needs incident and notification continuity.
+  Keep their existing contracts until those transitions are safe. See
+  [PM rollout](docs/operations/pm-runtime.md).

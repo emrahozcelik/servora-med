@@ -1,5 +1,9 @@
 # Compatibility, migration and R4 transition plan
 
+> [MOD-005](runtime.md) replaces the routine switch procedure in §§4–5 on
+> release B. Keep the single-writer rollout, compatibility, restore, durable
+> data and receipt guarantees. The R4 procedure below is historical for B.
+
 [Uygulama kararı ve kanıt sınırları](implementation.md) geçerlidir. Ürün sahibi altı kararı kabul etti. İlk tasarımdaki koşullu ifadeler karar öncesine aittir. Yerel uygulama izni yayın yetkisi vermez.
 
 [Ürün](README.md) · [Kısıtlar](physical-model.md) · [Kabul](acceptance.md)
@@ -44,7 +48,7 @@ Bunlar rezervasyon değildir. V5a ENG şema kapısı, V5b ayrı aktivasyon ve ye
 
 ## 4. R4 yönetim planı
 
-Önerilen tek anahtar `JOB_OUTCOME_REVIEW_ENABLED=true`. Yokluğu kapalıdır. Bu tasarım yeni, anahtarı sabit ve ayrı incelenecek root aracı gerektirir. [PM aracı](../../../ops/recovery-tools/pm-recovery-activation.mjs) farklı anahtara özgüdür. Tarihsel R4 onarımı, manuel env düzenleme ve genel reseal kullanılamaz.
+Önerilen tek anahtar `JOB_OUTCOME_REVIEW_ENABLED=true`. Yokluğu kapalıdır. Bu tasarım yeni, anahtarı sabit ve ayrı incelenecek root aracı gerektirir. [Eski PM aracı](../../../ops/recovery-tools/README.md#product-module-changes) farklı anahtara özgüdür. Tarihsel R4 onarımı, manuel env düzenleme ve genel reseal kullanılamaz.
 
 1. **Ayrı onaylar** — Uyumlu release ve DB şeması, kurulum ve salt okunur kontrol, yön ve tam digest'e bağlı tek kullanımlık uygulama, sonra tek servis restartı. Her biri ayrıca onaylanır. Kapatma aynı disiplinle yeni plan ve onay gerektirir. Mevcut deployment, restart veya test izni varsayılmaz.
 2. **Ön koşul** — Bakım penceresi ve başka yönetim işlemlerine dış engel. Ortak host.lock, kurulu wrapper ve modül özeti, güvenilir üst dizin, sahiplik ve mod, dokuz kurulu sözleşme, host/DB kimliği, release/head ve ledger, canlı PID/başlangıç, yerel ve dış health, normal fence, bekleyen init/activation/deploy/restore/recovery işaretleri ve karşıt izinler denetlenir. Canlı environmentBaseline mutlaka profil ile eşleşir. Eksik veya çelişkili veri STOP. Bayrağın mevcut süreç ile dosyadaki durumu ayrı okunur.

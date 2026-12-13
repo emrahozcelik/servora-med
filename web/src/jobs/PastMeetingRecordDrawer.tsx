@@ -153,7 +153,7 @@ export function PastMeetingRecordDrawer({
   return (
     <ResponsiveFormDrawer
       open={open}
-      title="Geçmiş görüşmeyi kaydet"
+      title="Görüşmeyi yaptım"
       onDismiss={dismiss}
       returnFocusRef={returnFocusRef}
       rootClassName="past-meeting-record-drawer"
@@ -211,7 +211,7 @@ export function PastMeetingRecordDrawer({
             </button>
           </div>
           <span id="past-meeting-timezone-help" className="field-status">
-            Saat dilimi: {timezoneLabel()}
+            Kendi bildiğiniz görüşme saatini girin. Saat dilimi · {timezoneLabel()}
           </span>
           {activeFieldError && (
             <span id="past-meeting-at-error" className="field-error" role="alert">
@@ -280,7 +280,7 @@ export function PastMeetingRecordDrawer({
               type="submit"
               disabled={pending || submitDisabled}
             >
-              {pending ? 'Kaydediliyor…' : 'Geçmiş görüşmeyi kaydet'}
+              {pending ? 'Kaydediliyor…' : 'Zamanı kaydet ve sonuca geç'}
             </button>
           )}
         </div>

@@ -27,8 +27,8 @@ export type InstallationModuleDescriptor = Readonly<{
   label: string;
   /** Turkish operator-facing description. */
   description: string;
-  /** The `user.capabilities` field this module drives. */
-  capability: ModuleCapabilityField;
+  /** Null when admission is scoped to an individual job, not the login DTO. */
+  capability: ModuleCapabilityField | null;
   /** Legacy env key; read once as the takeover source, or null for fresh-install modules. */
   legacyEnvKey: string | null;
   /** Turkish bullet points describing what turns off when disabled. */
@@ -71,6 +71,37 @@ export const INSTALLATION_MODULES = [
       'Konuşmalar ve mesaj geçmişi',
       'Arşiv ve audit kayıtları',
       'Personel devir ve offboarding işlemleri',
+    ],
+  },
+  {
+    key: 'JOB_OUTCOME_REVIEW',
+    label: 'Sonuçlandırma incelemesi',
+    description: 'Gerçekleşmiş görüşmeleri ve teslimatları iş kartı üzerinden inceleyip sonuca bağlayın.',
+    capability: null,
+    legacyEnvKey: 'JOB_OUTCOME_REVIEW_ENABLED',
+    whenDisabled: [
+      'Yeni inceleme talepleri ve sonuç bildirimleri',
+      'Bekleyen incelemelerde yeni beyan, doğrulama ve sonuç kaydı',
+    ],
+    preserved: [
+      'İnceleme geçmişi, bekleyen kayıtları iade etme ve geri çekme',
+      'Kaydedilmiş sonuçlar, olağan onay süreci ve takip planları',
+    ],
+  },
+  {
+    key: 'PAST_MEETING_RECOVERY',
+    label: 'Geçmiş görüşme kaydı',
+    description: 'Personel geçmiş görüşmeleri kaydedebilir. Yöneticiler açık önerilerde görüşmenin gerçekleştiğini bildirebilir.',
+    capability: null,
+    legacyEnvKey: 'PAST_MEETING_RECOVERY_ENABLED',
+    whenDisabled: [
+      'Geçmiş görüşme girişi',
+      'Yöneticinin “Görüşme gerçekleşti” kararı',
+      'Sonuçlandırma incelemesini açma seçeneği',
+    ],
+    preserved: [
+      'Görüşme ve karar geçmişi',
+      'Mevcut kayıtların sonuç girişi ve onayı',
     ],
   },
 ] as const satisfies readonly InstallationModuleDescriptor[];

@@ -1,3 +1,5 @@
+import { moduleStateUnavailable } from '../installation-modules/gate.js';
+import { readOutcomeAdmission } from './outcome-admission.js';
 import { isSalePairCommand, PAIR_OPERATION_KEYS } from './sale-pair-policy.js';
 import { resolveGoverningRevision } from './overdue-breach-producer.js';
 import { assigneeAtInstantSql } from './assignment-history-sql.js';
@@ -1443,6 +1445,8 @@ export interface SubmissionReader {
 import { readFieldVerification, recordFieldVerification, type FieldVerificationInput } from './field-verification.js';
 
 export interface JobCardTransaction extends SubmissionReader {
+  outcomeReviewEnabled(): Promise<boolean>;
+  pastMeetingRecoveryEnabled(): Promise<boolean>;
   lockUserForShare?(organizationId: string, userId: string): Promise<void>;
   readFieldVerification?(actor: JobCardActor, id: string): ReturnType<typeof readFieldVerification>;
   recordFieldVerification?(actor: JobCardActor, id: string,
@@ -3767,6 +3771,18 @@ async function assertNoOpenOutcome(client: PoolClient, organizationId: string, j
 }
 
 export class PostgresJobCardTransaction implements JobCardTransaction {
+  async pastMeetingRecoveryEnabled() {
+    const { rows: [row] } = await this.client.query<{ enabled: boolean }>(
+      "SELECT enabled FROM installation_module_state WHERE module_key='PAST_MEETING_RECOVERY' FOR SHARE",
+    );
+    if (!row) throw moduleStateUnavailable();
+    return row.enabled;
+  }
+
+  async outcomeReviewEnabled() {
+    return (await readOutcomeAdmission(this.client, true)).enabled;
+  }
+
   async lockUserForShare(organizationId: string, userId: string) {
     await this.client.query(
       'SELECT id FROM users WHERE organization_id = $1 AND id = $2 FOR SHARE',

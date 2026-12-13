@@ -463,6 +463,7 @@ const mockedEndpoints = [
   'GET /api/job-cards/submission-late/open',
   'GET /api/job-cards/:id',
   'GET /api/job-cards/:id/meeting-details',
+      'GET /api/job-cards/:id/field-verification',
   'GET /api/job-cards/:id/sales',
   'GET /api/job-cards/:id/sale-create-context',
   'GET /api/job-cards/:id/sale-details',
@@ -657,6 +658,16 @@ async function setupContextPage(mode, role, handlers) {
           offset: 0,
           hasMore: false,
         });
+      }
+      if (path === `/api/job-cards/${jobId}/field-verification` && handlers.getJob().status === 'WAITING_APPROVAL') {
+        const card = handlers.getJob();
+        assert.ok(card.retrospectiveRecordedAt);
+        return send({review:{
+          jobVersion:card.version, declarant:staff.id, proof:'a'.repeat(64),
+          actual:staffMeetingAt, firstActual:staffMeetingAt, recordedAt:card.retrospectiveRecordedAt,
+          submittedAt, declaration:'Klinikte ürün tanıtımı yapıldı.', channel:'IN_PERSON', submitLocation:null,
+          lines:[], contacts:[{id:'synthetic-contact',name:'Örnek klinik yetkilisi',phone:null}], priorCards:0,
+        }});
       }
       if (path === `/api/job-cards/${jobId}/submission-lateness`) return send({ open: null });
       if (path === `/api/job-cards/${jobId}/follow-up-suggestion`) {
@@ -1737,6 +1748,8 @@ try {
             const dialog = s.page.locator('[role="dialog"]');
             await dialog.waitFor({ state: 'visible' });
             await dialog.locator('[data-sale-pair="approve"]').waitFor({ state: 'visible' });
+            await dialog.getByLabel('Teyit alınan müşteri irtibatı').waitFor();
+            assert(await dialog.getByRole('button',{name:/^İşi onayla/}).isDisabled());
             await s.capture({
               file: `d-approval-no-decl-pair-dialog-${mode.name}.png`,
               scenario: 'D-approval-no-decl-linked-sale',
@@ -1803,6 +1816,8 @@ try {
           const dialog = s.page.locator('[role="dialog"]');
           await dialog.waitFor({ state: 'visible' });
           await dialog.locator('[data-sale-pair="approve"]').waitFor({ state: 'visible' });
+            await dialog.getByLabel('Teyit alınan müşteri irtibatı').waitFor();
+            assert(await dialog.getByRole('button',{name:/^İşi onayla/}).isDisabled());
           await s.capture({
             file: `d-approval-two-times-pair-dialog-${mode.name}.png`,
             scenario: 'D-approval-two-times-linked-sale',

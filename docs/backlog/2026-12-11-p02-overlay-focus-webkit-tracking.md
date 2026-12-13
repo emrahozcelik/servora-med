@@ -2,7 +2,7 @@
 
 **Historical capture date** 2026-12-11
 
-**Current status on 2026-12-12** P-02.1 closure review pending. The original six verdicts are preserved below.
+**Current status on 2026-12-12** P-02.1 CLOSED in the measured scope after #669 and #670. The owner accepted four open P-12 exceptions. The original six verdicts are preserved below.
 
 The four PM candidates passed in the measured P-02.1 scope, with the visible retry outline and original manual replay verified. The two historical F39 reverse cases remain NOT PASS on macOS. Its loading focus passed separately on the candidate. The two live F40 desktop reverse cases also remain NOT PASS, alongside the two F39 records in the [P-12 native-control follow-up](2026-12-12-p12-native-date-time-keyboard-follow-up.md). F40/F36 outline clipping stays open under P-02.2. The six [dismissal observations](2026-12-12-ui-009-p02-overlay-focus-plan.md#21-focus-return-inventory-for-p-02) stay NOT_RUN.
 

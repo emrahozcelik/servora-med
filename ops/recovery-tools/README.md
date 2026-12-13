@@ -335,119 +335,16 @@ archived profile still binds the stale `nodeSha256`, so restoring it also
 re-opens the recovery contract mismatch until a separately authorized re-seal
 updates that value.
 
-## PM recovery flag activation
+## Product module changes
 
-`pm-recovery-activation` is the root-only, hash-pinned tool that turns
-`PAST_MEETING_RECOVERY_ENABLED` on or off without leaving the normal deploy
-path or the R4 recovery path unusable.
+Use the installation operator at `/operator/modules`. See the
+[PM transition](../../docs/operations/pm-runtime.md) and
+[V3 runtime contract](../../docs/backlog/2026-12-12-outcome-review-v3/runtime.md).
+MOD-006 retires the PM and outcome-review host writers and their maintenance
+drop-in from source. No installer, sudo rule or recovery profile is required
+for a routine product decision. Leave existing environment bytes intact.
 
-**Why a tool.** The flag line changes the env file. Two checks see this:
-
-- The attempt-bound R4 routes compare `environmentBaseline(env)` with the
-  profile's `envBaselineSha256` (`deployment-controller.mjs`, `forward-host.mjs`).
-- Every normal deploy runs the B1-01 fence, which compares the live profile
-  hash with `release-authorization.profileSha256` (`PROFILE_DRIFT`).
-
-The existing `profile-reseal` cannot help: it requires an unchanged env
-baseline and is bound to the 6ce4cff0 history.
-
-**What it changes.** Exactly these six things, under the host lock:
-
-| File | Change |
-| --- | --- |
-| `/etc/servora-med/servora-med.env` | Append (enable) or remove (disable) the single line `PAST_MEETING_RECOVERY_ENABLED=true`. Enable refuses any existing line for the key in any spelling; disable accepts only that exact line, once. Owner, group (`servora-med`) and `0640` are preserved. |
-| `profile.json` | `envBaselineSha256` only. Every other field and all nine contracts are copied unchanged. |
-| `bootstrap/verification.json`, `release-authorization.json`, `released.json` | `profileSha256` and the dependent `verificationSha256` / `authorizationSha256`. `manifest.json` and `closed.json` are never written. |
-
-It never restarts the service. It never touches the database, a release, a
-tool or any other env line. It is excluded from the release artifact; never
-add it to deploy sudoers.
-
-**Before any write it requires:**
-
-- the stable host lock (the wrapper uses `host-operation-lock.sh`) and no
-  pending recovery attempt;
-- the env baseline equals the profile;
-- all nine contracts, measured live, equal the profile (the re-seal carries
-  `verification.checks.profileContracts` forward);
-- the machine id matches;
-- the installed fence currently allows `deploy`, `postdeploy` and `rollback`;
-- the old and next profile hashes from `--check` (`--expected-profile`,
-  `--expected-next-profile`).
-
-`--check` also evaluates the planned bytes with the installed fence module
-before anything is written.
-
-**Interruption and resume.**
-
-- The plan, with the old and new bytes, is archived under
-  `transitions/pm-recovery-flag/pending/` before the first write.
-- Writes run in order: profile, env, then the three fence records. From the
-  first write until the last record, a normal deploy stops closed at the fence
-  (`PROFILE_DRIFT`) and an R4 attempt at the env baseline, so nothing else can
-  move these files in between.
-- If a run stops part way, rerun the same `--apply` command with the same
-  hashes. It finishes only that plan. Before writing, it re-verifies the
-  machine id and all nine live contracts against the archived profile, and
-  every live file must still be either its archived bytes or its planned
-  bytes (`LIVE_STATE_UNEXPECTED` otherwise).
-- If it stopped before the first write, the host is unchanged and a deploy
-  may since have moved `SERVORA_RELEASE_SHA`. The same command then moves
-  the stale plan to `abandoned/` and plans again from the live host under the
-  same hashes.
-- If it stopped after the last record write (the fence is released again)
-  and a deploy has since moved the release lines of the env, the same command
-  only finalizes. The env must still have the planned baseline and flag
-  state, and it is never rewritten from the archive.
-- On completion the archive and its receipt move to
-  `transitions/pm-recovery-flag/completed/<UTC>-<direction>/`.
-
-**Run** (as root; the module is `root:root 0644`, the wrapper `0750`):
-
-```bash
-# on the operator Mac, from the exact merged main checkout
-ssh root@<host> 'install -d -m 0755 /usr/local/libexec/servora-med-pm-activation'
-scp ops/recovery-tools/pm-recovery-activation ops/recovery-tools/pm-recovery-activation.mjs \
-  root@<host>:/usr/local/libexec/servora-med-pm-activation/
-# on the host, as root
-cd /usr/local/libexec/servora-med-pm-activation
-chown root:root pm-recovery-activation pm-recovery-activation.mjs
-chmod 0750 pm-recovery-activation; chmod 0644 pm-recovery-activation.mjs
-sha256sum pm-recovery-activation pm-recovery-activation.mjs
-./pm-recovery-activation --status
-./pm-recovery-activation --check enable
-./pm-recovery-activation --apply enable --expected-profile <full-old> --expected-next-profile <full-next>
-systemctl restart servora-med.service   # once; then verify /proc/<MainPID>/environ and /api/health
-./pm-recovery-activation --status       # flag ENABLED, baseline matches, fence allows deploy
-```
-
-Compare the `sha256sum` output with the merged main bytes. Installing the tool,
-`--check`, `--apply` and the restart each need their own owner authorization.
-
-**Rollback:** `--check disable`, then `--apply disable` with its two hashes,
-then restart once. The rollback restores the pre-activation profile and fence
-bytes exactly, provided nothing else changed them in between. Recorded PM data
-stays.
-
-**Tests:**
-
-- `node --test ops/recovery-tools/pm-recovery-activation.test.mjs`: synthetic,
-  using the real fence module and `environmentBaseline`.
-- `pm-recovery-activation-linux.test.mjs`: root, in a container, using the real
-  wrapper, `flock`, the lock library and the installed `bootstrap-fence`. CI
-  runs both.
-
-## Outcome review
-
-Local review candidate only. Installation, service interruption, activation, restart and opening traffic each remain subject to owner authorization. See the [V3 release contract](../../docs/backlog/2026-12-12-outcome-review-v3/rollout.md). Neither a successful laboratory run nor the presence of the tool authorizes a production operation.
-
-- Install only independently reviewed, hash-verified bytes in `/usr/local/libexec/servora-med-outcome-activation`, root-owned 0700. The wrapper is root:root 0750 and its module root:root 0644. Pin both hashes outside the host. The existing host lock library and deployment contracts must match. No automatic installation, database connection, path override or restart is included.
-- The fixed state directory is `/var/lib/servora-med/deploy`. Only compact JSON ending in one LF in a root:root 0600 file is accepted for approvals. Keep the archive, including old env bytes, in root-only storage. Never publish it as evidence. Reserve the shared host lock protocol and freeze every other administrator and deployment mechanism for the window. Verify trusted time independently.
-- Use the exact [writer condition](85-outcome-maintenance.conf) as the only loaded drop-in under each of `servora-med`, `servora-med-backup-worker`, `servora-med-backup`, `servora-med-backup-manual` and `servora-med-postdeploy-backup` in `/etc/systemd/system/<name>.service.d/85-outcome-maintenance.conf` with root:root 0644. It is specific to this operation. It must never suppress the R4 recovery permit during ordinary recovery. Any other writer, conflicting policy, pending restore, deploy, predeploy backup or alternate start path requires STOP. Validate the loaded configuration and test an actual restart denial and reboot on a separate matching systemd host before considering installation.
-- Persistently isolate incoming writes and automatic starts independently of the CLI. Collect authorized PID, process start, health and release evidence while the old process is healthy. Stop and inhibit the backup timer. Drain transactions and stop the writers. With separate maintenance authority, publish and fsync a root:root 0600 `outcome-writers.block` in the state directory, then fsync the directory. Its exact compact JSON keys in order are kind (`OUTCOME_WRITER_DRAIN`), direction and writerGeneration (SHA-256 of the independently observed old generation record), followed by one LF. Confirm the writer condition is effective. Check that the timer and service cgroups are empty, then perform pending-work and database verification and seal the preflight. A live unit, a populated control group, a reused PID or a barrier created after the measurement causes STOP. Retain the external guard before, during and after the local one. Check that no pending command, background process or direct DB writer can enter after the observation. No admission decision may depend on wall clock alone.
-- `outcome-preflight.json` is a trusted external attestation of the observed host, not a replacement for measuring it. Include release (40 lowercase hex), schema (`083_outcome_review`), profile (SHA-256), positive pid, startedAt and observedAt in epoch milliseconds, zero pendingIntents, pendingAttempts, pendingRestores and detachedWriters. Use the final post-drain measurement for observedAt. Include writerSet, the SHA-256 of compact JSON with keys writers (the five full .service unit names in order above) and timer (`servora-med-backup.timer`) plus LF. Independently verify completeness against the authorized release. Affirm extendedMetadata=false only after ruling out xattrs, additional ACLs, capabilities, default ACLs or nonstandard labels on targets and staging. Hosts requiring those attributes are unsupported. Include lowercase SHA-256 values for writerGeneration, ledger, database, localHealth and externalHealth. Database hashes the exact profile databaseIdentity JSON plus LF, independently matched to the live DB. Store hashes of approved measurement records and retain the records independently. Check the actual running flag against the file. Verify the old generation, ledger and health again before stopping. If trustworthy measurements or a matching writer generation are unavailable, stop.
-- `--status` and `--check enable` or `--check disable` do not change the host files. Check the direction, every old and candidate hash and mode, lock identity, tool fingerprints, nonce, deadline and preflight in the plan. Use only its full 64-character SHA-256 over compact plan JSON plus LF. A fresh check produces a new plan. Never combine directions or plans.
-- An owner grant in `outcome-approval.json` binds operation `apply`, direction, digest, nonce and deadline from that plan. The admission window is 15 minutes. `--apply <direction> --digest <digest>` archives the old bytes, preflight, grant and plan under the existing writer barrier before publishing the management barrier, validates drained services and writes profile, env and three fence records in order. A published archive consumes the grant. No second apply. A crash before the archive rename leaves only unpublished staging and no target changes. After publication use only `--resume <direction> --digest <digest>` for the exact archive. A pre-barrier resume also requires a live grant. A different prefix, missing or foreign barrier, conflicting activity or uncertain state requires STOP and independent reconciliation. Never delete markers manually or reverse automatically.
-- Treat a visible final fence as provisional until directory fsync, full readback, normal fence checks and the archived receipt have all succeeded. Resume uses the archived preflight even if the live evidence is replaced. It resynchronizes renamed targets and verifies any existing receipt. Status under maintenance reports barrier and receipt presence only. A completed finish can be verified again under the same drained conditions before restart. The tool returns the receipt hash and leaves maintenance active. After independent offline verification, an additional `outcome-finish.json` with operation `release-maintenance`, digest, receiptSha256 and a fresh deadline at most 15 minutes ahead authorizes `--finish <direction> --digest <digest>`. This archives closure and releases the two local markers. It must only be used with the independent ingress, automatic-start and management freeze still intact.
-- A separately approved single service start and live verification are required before ending external maintenance. Check new process identity and generation, all four flags, unchanged release, schema, health, errors, no pending work, normal fence and feature state. Record the offline receipt, process change and closure as separate UTC events. Disable requires an entirely new plan. Never downgrade 083, reopen prior offers or replay effects on shutdown.
-- Local Linux tests exercise actual root file operations, locking, signal death and resume with a simulated service manager. They do not verify the deployment host, systemd semantics, a physical power cut, external admission isolation or live DB and health evidence. Keep production on hold pending those checks.
+For an incomplete historical host transition, stop the rollout and reconcile
+with the exact original reviewed tools and receipts before upgrading. Do not
+start a new legacy transition or delete a pending journal. Removing sources
+from this tree does not uninstall any existing copy on a host.

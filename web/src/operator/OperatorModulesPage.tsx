@@ -69,7 +69,11 @@ function ConfirmationList({
 function ModuleConfirmationBody({ module, next }: { module: InstallationModule; next: boolean }) {
   const lead = next
     ? `${module.label} modülü yetkili müşteri kullanıcıları için açılacak.`
-    : `Müşteri kullanıcıları ${module.label} modülüne erişemeyecek.`;
+    : module.key === 'JOB_OUTCOME_REVIEW'
+      ? 'Yeni sonuç kaydı duracak. Bekleyen incelemeleri iade edebilir veya geri çekebilirsiniz.'
+      : module.key === 'PAST_MEETING_RECOVERY'
+        ? 'Sonuçlandırma incelemesi açıksa önce onu kapatın.'
+        : `Müşteri kullanıcıları ${module.label} modülüne erişemeyecek.`;
 
   return (
     <>

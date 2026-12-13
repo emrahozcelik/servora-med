@@ -307,6 +307,110 @@ describe('PM PR-2 W3: ManagerRecoveryDrawer & JobDetailScreen MEETING_HELD flow'
     vi.restoreAllMocks();
   });
 
+  async function outcomePanel(failure: 'conflict' | 'unknown' | 'success' | 'ack') {
+    const onUnknownOutcome = vi.fn(), onChanged = vi.fn(), onCommitted = vi.fn().mockResolvedValue(undefined);
+    const writes: Record<string, unknown>[] = [];
+    let version = 3;
+    const section = () => <ManagerRecoverySection
+      job={makeJob({ outcomeReader: true, version })}
+      user={managerUser}
+      onCommitted={onCommitted}
+      onActionStart={vi.fn()}
+      onRefresh={async () => true}
+      onUnknownOutcome={onUnknownOutcome}
+      onReassigned={vi.fn()}
+      onChanged={onChanged}
+      loadStaffFn={vi.fn().mockResolvedValue(staffList)}
+    />;
+    vi.stubGlobal('fetch',vi.fn(async (input:RequestInfo|URL,init?:RequestInit) => {
+      const method = init?.method ?? 'GET';
+      if (method === 'PATCH' || method === 'POST') {
+        writes.push(JSON.parse(String(init?.body)));
+        if (failure === 'ack') return json({ code:'PAST_START_ACKNOWLEDGEMENT_REQUIRED',message:'Onay gerekli.' },409);
+        if (failure === 'unknown') throw new TypeError('offline');
+        if (failure === 'conflict' && writes.length === 1)
+          return json({code:'VERSION_CONFLICT',message:'Değişti.'},409);
+        return json({phase:'CLOSED'});
+      }
+      if (String(input).includes('outcome-review')) return json({
+        actions:failure==='ack' ? [] : ['RETURN'], resetCheck:true, jobVersion:version, reviewId:'review',
+        reviewVersion:version, proof:'proof-'+version,phase:'AWAITING_MANAGER',kind:'PRIOR_CYCLE',items:[],reason:null,
+      });
+      return json({items:[]});
+    }));
+    await act(async()=>root.render(section()));
+    async function click(selector:string) {
+      const target = host.querySelector<HTMLElement>(selector);
+      expect(target,selector).toBeTruthy();
+      await act(async()=>target!.click());
+      await settle();
+    }
+    await click('[data-manager-recovery-trigger]');
+    expect(host.querySelector('input[name=manager-recovery-decision]:checked')).toBeNull();
+    if (failure!=='ack') {
+      await click('[data-outcome-choice=RETURN]');
+      await click('[data-recovery-submit]');
+      await act(async()=>setNativeValue(host.querySelector('[data-outcome-fields] textarea')!, 'Taslak'));
+    }
+    return {click,writes,onUnknownOutcome,onCommitted,onChanged, update:async()=>{
+      version++;
+      await act(async()=>root.render(section()));
+      await settle();
+    }};
+  }
+
+  it('retains the negative meeting declaration across the past-start acknowledgement',async()=>{
+    const {click,writes}=await outcomePanel('ack');
+    await click('input[value=RESCHEDULE]');
+    await click('input[name=meeting-held-before-reset]:nth-of-type(1)'); // first option is not permission to reset
+    await click('[data-recovery-submit]');
+    expect(writes).toHaveLength(0);
+    await act(async()=>{
+      host.querySelectorAll<HTMLInputElement>('input[name=meeting-held-before-reset]')[1]!.click();
+      setNativeValue(host.querySelector('input[name=scheduledAt]')!,isoInstantToLocalDateTime('2026-12-01T11:00:00.000Z'));
+    });
+    await click('[data-recovery-submit]');
+    expect(writes).toHaveLength(1);
+    const code = host.querySelector<HTMLSelectElement>('#past-start-ack-code')!;
+    await act(async()=>{
+      setNativeValue(code,code.options[1]!.value);
+      setNativeValue(host.querySelector('#past-start-ack-text')!,'Müşteriye soruldu');
+    });
+    await click('[data-past-start-acknowledgement] button[type=submit]');
+    expect(writes.map(w=>w.meetingNotHeld)).toEqual([true,true]);
+  });
+
+  it('exits the manager panel on ambiguous outcome without retry or success receipt',async()=>{
+    const {click,writes,onUnknownOutcome,onCommitted,onChanged}=await outcomePanel('unknown');
+    await click('[data-outcome-submit]');
+    expect(writes).toHaveLength(1);
+    expect(onUnknownOutcome).toHaveBeenCalledOnce();
+    expect(host.querySelector('[data-manager-recovery-form]')).toBeNull();
+    expect(onCommitted).not.toHaveBeenCalled();
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  it('preserves the text during a conflict and rebinds only after explicit adoption and selection',async()=>{
+    const {click,writes,onChanged,update}=await outcomePanel('conflict');
+    await click('[data-outcome-submit]');
+    const draft=host.querySelector<HTMLTextAreaElement>('[data-outcome-fields] textarea')!;
+    expect(draft.value).toBe('Taslak');
+    expect(draft.matches(':disabled')).toBe(true);
+    await update();
+    expect(draft.isConnected).toBe(true);
+    const reload = Array.from(host.querySelectorAll('button')).find(b=>b.textContent?.includes('En güncel bilgileri yükle'))!;
+    await act(async()=>reload.click());
+    await settle();
+    expect(host.querySelector('[data-outcome-submit]')).toBeNull();
+    await click('[data-outcome-choice=RETURN]');
+    await click('[data-recovery-submit]');
+    expect(host.querySelector<HTMLTextAreaElement>('[data-outcome-fields] textarea')!.value).toBe('Taslak');
+    expect(writes).toHaveLength(1);
+    await click('[data-outcome-submit]');
+    expect(writes[1]).toMatchObject({jobVersion:4,reviewVersion:4,proof:'proof-4',reason:'Taslak'});
+    expect(onChanged).toHaveBeenCalledOnce();
+  });
+
   it('shows only MEETING_HELD fields when selected, enforces required + acceptedAt..now bounds, and hides other fields', async () => {
     const job = makeJob({ meetingHeldDecisionAvailable: true });
     await act(async () => {
@@ -334,6 +438,8 @@ describe('PM PR-2 W3: ManagerRecoveryDrawer & JobDetailScreen MEETING_HELD flow'
     const form = host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]')!;
     const meetingHeldRadio = form.querySelector<HTMLInputElement>('input[value="MEETING_HELD"]')!;
     expect(meetingHeldRadio.checked).toBe(false);
+    expect(form.querySelector('input[name="manager-recovery-decision"]:checked')).toBeNull();
+    expect(form.querySelector('input[name="manager-recovery-decision"]')).toBe(meetingHeldRadio);
 
     await act(async () => {
       meetingHeldRadio.click();

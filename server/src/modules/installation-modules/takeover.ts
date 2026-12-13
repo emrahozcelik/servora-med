@@ -1,20 +1,28 @@
 import type { Pool } from 'pg';
 
+import type { AppConfig } from '../../config.js';
 import type { AuthenticatedCapabilities } from '../capabilities/types.js';
 import { INSTALLATION_MODULES, type InstallationModuleKey } from './registry.js';
 
 /**
- * Builds the legacy env capability map passed into `takeOverInstallationModules`
+ * Builds the legacy env map passed into `takeOverInstallationModules`
  * for every registry module that carries a `legacyEnvKey`.
  */
 export function legacyModuleValues(
   capabilities: AuthenticatedCapabilities | undefined,
+  jobs: Pick<AppConfig, 'outcomeReview' | 'pastMeetingRecovery'> = {},
 ): Partial<Record<InstallationModuleKey, boolean>> {
   const values: Partial<Record<InstallationModuleKey, boolean>> = {};
+  const scoped = {
+    JOB_OUTCOME_REVIEW: jobs.outcomeReview?.enabled ?? false,
+    PAST_MEETING_RECOVERY: jobs.pastMeetingRecovery?.enabled ?? false,
+  };
   for (const module of INSTALLATION_MODULES) {
     const legacyEnvKey: string | null = module.legacyEnvKey;
     if (legacyEnvKey !== null) {
-      values[module.key] = capabilities?.[module.capability] ?? false;
+      values[module.key] = module.capability === null
+        ? scoped[module.key]
+        : capabilities?.[module.capability] ?? false;
     }
   }
   return values;

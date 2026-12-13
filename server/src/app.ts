@@ -78,7 +78,8 @@ import type { OverviewReadModel } from './modules/overview/repository.js';
 import { OverviewService } from './modules/overview/service.js';
 import { overviewRoutes } from './modules/overview/routes.js';
 import { moduleGate } from './modules/installation-modules/gate.js';
-import { INSTALLATION_MODULES } from './modules/installation-modules/registry.js';
+import { legacyModuleValues } from './modules/installation-modules/takeover.js';
+import { outcomePrerequisites, pastMeetingAdmission, readOutcomeAdmission } from './modules/job-cards/outcome-admission.js';
 import {
   PostgresModuleStateReader,
   readModuleEnabledOrFalse,
@@ -261,14 +262,11 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
     releaseSha: config.releaseSha,
     backupReadiness: dependencies.backupHealthReadiness,
   });
+  const outcomeReady = outcomePrerequisites(config);
   const moduleStateReader: ModuleStateReader = dependencies.moduleStateReader
     ?? (dependencies.pool
       ? new PostgresModuleStateReader(dependencies.pool)
-      : staticModuleStateReader(
-          Object.fromEntries(
-            INSTALLATION_MODULES.map((m) => [m.key, config.capabilities?.[m.capability] ?? false]),
-          ),
-        ));
+      : staticModuleStateReader(legacyModuleValues(config.capabilities, config)));
   if (dependencies.authRepository) {
     // Warm BOTH KDF-class sentinels BEFORE the app can serve any request.
     // Deriving either lazily on the first login would make that one request
@@ -312,14 +310,14 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
         { intentTtlMs: config.lifecycleIntentTtlMs },
         { enabled: config.assignmentWindow?.enabled === true },
         { enabled: config.saleDeliveryAttempts?.enabled === true },
-        { enabled: config.pastMeetingRecovery?.enabled === true },
-        { enabled: config.outcomeReview?.enabled === true && config.assignmentWindow?.enabled === true },
+        pastMeetingAdmission(moduleStateReader, app.log),
+        async (tx) => outcomeReady && await tx.outcomeReviewEnabled(),
       );
       await app.register(jobCardRoutes, {
         prefix: '/api/job-cards',
         service: jobCardService,
         outcomes: dependencies.pool ? new OutcomeService(dependencies.pool,
-          config.outcomeReview?.enabled === true && config.assignmentWindow?.enabled === true,
+          outcomeReady ? readOutcomeAdmission : async () => ({ enabled: false, version: 0 }),
           dependencies.jobCardRepository, jobCardService, dependencies.realtimePublisher, config.webPush.enabled,
           config.lifecycleIntentTtlMs) : undefined,
         authenticate: authenticateDomain,
@@ -649,7 +647,7 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
     await app.register(operatorRoutes, {
       prefix: '/api/operator',
       service: new OperatorService(
-        new PostgresOperatorRepository(dependencies.pool),
+        new PostgresOperatorRepository(dependencies.pool, outcomeReady),
         moduleStateReader,
       ),
       config,
