@@ -12,6 +12,7 @@ import {
 } from './services/crm-api';
 import { createRequestGate } from './services/request-gate';
 import { SignalGlyph } from './ui/signal-icons';
+import { useNarrowShell } from './ui/useResponsive';
 import { PageHeader } from './ui/PageHeader';
 import { useSetRouteRuntimeLabel } from './shell/resolved-identity';
 import { useSetRouteAncestorLabels } from './shell/route-navigation-provider';
@@ -117,6 +118,10 @@ export function ContactDetailView({ contact, customerName, pending, error, notic
   onMakePrimary: (trigger: HTMLButtonElement) => void;
   onReloadCurrent?: () => void;
 }) {
+  const narrow = useNarrowShell();
+  const primary = contact.isPrimary
+    ? <span className="record-status"><span className="status">Birincil kişi</span></span>
+    : null;
   const canDelete = user?.role === 'ADMIN' && contact.hasOperationHistory === false;
   const isReferenced = contact.hasOperationHistory === true;
   const [fieldErrors, setFieldErrors] = useState<ContactEditFieldErrors>({});
@@ -167,9 +172,8 @@ export function ContactDetailView({ contact, customerName, pending, error, notic
     onSave(event);
   }
 
-  return <main className="customer-detail">
-    <PageHeader eyebrow="İlgili kişi" fallbackTitle={contact.name} />
-    {contact.isPrimary && <div className="record-status"><span className="status" aria-label="Birincil kişi">Birincil kişi</span></div>}
+  return <main className="customer-detail contact-detail">
+    <PageHeader fallbackTitle={contact.name} actions={!narrow || comparison ? primary : null} />
     {error && <div className="form-error" role="alert" tabIndex={-1} ref={errorRef}>{error}</div>}
     {notice && <div ref={feedback} tabIndex={-1} className={review ? 'contact-review' : 'success-message'} data-info={review || undefined} role="status">{notice}</div>}
     {comparison ? <ContactComparison base={contact} {...comparison} /> : <>
@@ -182,7 +186,10 @@ export function ContactDetailView({ contact, customerName, pending, error, notic
         {pending ? 'Kontrol ediliyor…' : unknown ? 'Güncel kaydı kontrol et' : 'Değişiklikleri karşılaştır'}
       </button>
     </div>}
-    <section className="record-section" aria-labelledby="contact-fields-title"><h2 id="contact-fields-title">İlgili kişi bilgileri</h2>
+    <section className="record-section" aria-labelledby="contact-fields-title"><div className="contact-fields-heading">
+      <h2 id="contact-fields-title">İlgili kişi bilgileri</h2>
+      {narrow && primary}
+    </div>
         {canManage ? <form className="record-form" ref={editRef} key={`${contact.id}:${formRevision}`} onSubmit={submitEdit} noValidate>
         <div className="customer-form-pair">
           <div className="field-group">

@@ -504,15 +504,22 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .report-loading { max-width: 42rem; }.report-loading h1 { margin: 0 0 1.5rem; font-size: 1.5rem; }
 .report-loading h2 { margin: 0 0 1.5rem; font-size: 1.25rem; }
 .staff-report-identity { margin-bottom: 2rem; }.staff-report-identity h2 { margin: 0; font-size: 1.75rem; letter-spacing: -0.025em; }
-.report-nav { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-.report-nav a { display: inline-flex; align-items: center; min-height: var(--control-height); padding: 0.55rem 0.75rem; border-radius: 0.5rem; color: var(--accent-hover); font-weight: 700; text-decoration: none; }
+.report-workspace > .page-header { margin-bottom: .5rem; }
+.report-workspace > .page-header .page-header-main { align-items: center; }
+.report-workspace .report-refresh-status { margin: 0; }
+.report-sections { min-width: 0; margin-bottom: .5rem; padding-bottom: .375rem; border-bottom: 1px solid var(--rule); }
+.report-nav { gap: .35rem; }
+.report-nav a { display: inline-flex; min-width: var(--control-height); align-items: center; min-height: var(--control-height); padding: .5rem .625rem; border-radius: .5rem; color: var(--accent-hover); font-weight: 700; text-decoration: none; }
+@media (width < 23rem) {
+  .report-nav a { padding-inline: .375rem; }
+}
 .report-nav a:hover { background: var(--accent-soft); }
-/* Mobile/tablet: one horizontally scrollable row of report sections instead of a
-   two-row wrap; the next tab stays partly visible as the scroll cue. */
+.report-nav a:focus-visible { outline-offset: calc(-1 * var(--focus-width)); }
 @media (width < 64rem) {
-  .page-header-actions:has(> .report-nav) { min-width: 0; max-width: 100%; }
-  .report-nav { flex-wrap: nowrap; min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; scroll-padding-inline: 0.5rem; }
-  .report-nav a { flex: 0 0 auto; white-space: nowrap; }
+  .report-workspace > .page-header { display: flex; align-items: center; flex-wrap: wrap; column-gap: .75rem; }
+  .report-workspace > .page-header .route-return-link { margin: 0; min-width: var(--control-height); min-height: var(--control-height); }
+  .report-workspace > .page-header .page-header-main { min-width: 0; margin-inline-start: auto; }
+  .report-workspace > .page-header .page-header-description { flex-basis: 100%; margin-top: 0; }
 }
 .report-filters { display: grid; grid-template-columns: repeat(2, minmax(10rem, 1fr)) auto; align-items: end; gap: 0.75rem; padding-block: 1rem; margin-bottom: 1.5rem; border-block: 1px solid var(--rule); }
 .report-filters-wide { grid-template-columns: repeat(4, minmax(9rem, 1fr)) auto; }
@@ -989,6 +996,16 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   width: min(1.2rem, 20px);
   height: min(1.2rem, 20px);
 }
+/* Record and report titles can wrap. A very tall bar scrolls with the page so even a
+   fully enlarged title cannot trap the content below it. */
+.mobile-top-bar[data-wrap-title] .mobile-top-bar-start { overflow: visible; }
+.mobile-top-bar[data-wrap-title] .mobile-shell-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  overflow: visible;
+}
+.mobile-top-bar[data-wrap-title][data-tall] { position: relative; }
 .mobile-shell-title {
   margin: 0;
   min-width: 0;
@@ -3429,6 +3446,19 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   letter-spacing: -0.025em;
   overflow-wrap: anywhere;
 }
+.job-origin { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin-bottom: .625rem; }
+.job-origin .route-breadcrumb ol { margin: 0; }
+.job-origin .route-context-control { min-height: var(--control-height); margin: 0; color: var(--accent); font-weight: 650; font-size: 1rem; padding-inline: 1rem; }
+.job-origin .route-context-control::before { content: "‹" / ""; margin-right: .35rem; }
+.page-header:is([data-page-header="jobDetail"],[data-page-header="contactDetail"]) :is(.route-breadcrumb, .route-breadcrumb li, .route-breadcrumb a, .route-breadcrumb span, h1) { min-width: 0; overflow-wrap: anywhere; }
+@media (width < 64rem) {
+  [data-job-detail-section="heading"] > .page-header { margin-bottom: .5rem; }
+  .job-detail .page-header .route-return-link, .detail-heading-meta .page-header-eyebrow { margin: 0; }
+  .job-detail .page-header + .detail-heading-meta { margin-top: 0; }
+}
+@media (width < 22rem) {
+  .detail-heading-meta .page-header-eyebrow { flex-basis: 100%; }
+}
 .detail-heading-meta {
   display: flex;
   flex-wrap: wrap;
@@ -4618,6 +4648,21 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .similar-customers a { color: var(--accent-hover); }
 .form-actions { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.75rem; padding-top: 1.25rem; border-top: 1px solid var(--rule); }
 .customer-detail { width: min(100% - 2rem, 62rem); margin: 1.5rem auto 4rem; }
+.contact-detail .page-header-main, .contact-fields-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.contact-detail .page-header-title { overflow-wrap: anywhere; }
+.contact-fields-heading h2 { margin: 0; font-size: 1.125rem; }
+.contact-detail .page-header + .record-section { margin-top: 0; }
+@media (width < 64rem) {
+  .contact-detail .page-header { margin-bottom: .5rem; }
+  .contact-detail .route-return-link { margin: 0; overflow-wrap: anywhere; }
+  .contact-detail .record-section:has(.contact-fields-heading) { padding-top: 1rem; }
+}
 .record-status { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem; }
 .record-status span { display: inline-flex; align-items: center; min-height: 2rem; padding: 0.25rem 0.65rem; border: 1px solid var(--rule); border-radius: var(--radius-chip); color: var(--muted); font-size: 0.8rem; font-weight: 680; }
 .record-section, .contact-section { margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--rule); }
@@ -7320,6 +7365,17 @@ html:has(.authenticated-shell--mobile) {
   /* Root em follows the computed font size in WebKit scroll-padding. */
   scroll-padding-top: calc(4.5em + env(safe-area-inset-top, 0px));
   scroll-padding-bottom: calc(6.5em + env(safe-area-inset-bottom, 0px));
+}
+
+/* The shell measures wrapping titles, including enlarged text. A bar that
+   scrolls out with the page reports zero sticky clearance. */
+html:has(.authenticated-shell--mobile .mobile-top-bar[data-wrap-title]) {
+  scroll-padding-top: max(calc(4.5em + env(safe-area-inset-top, 0px)), calc(var(--shell-mobile-top-height, 0px) + 8px));
+}
+.authenticated-shell--mobile :is(.job-detail, .contact-detail) .route-return-link {
+  min-width: var(--control-height);
+  min-height: var(--control-height);
+  overflow-wrap: anywhere;
 }
 
 /* P-01 F31: keep mobile weekly-report removal controls clear of the fixed

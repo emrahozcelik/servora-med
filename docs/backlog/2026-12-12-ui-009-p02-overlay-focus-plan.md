@@ -1,7 +1,7 @@
 # UI-009 / P-02 — Delivery sequence and overlay-focus acceptance plan
 
 - Date: 2026-12-12 (consolidates the 2026-12-11 owner-review proposal and technical review).
-- Status **P-02.1 CLOSED** in the measured scope with four open P-12 exceptions. See §6. P-02.2 baseline and design GO. Implementation and merge HOLD.
+- **Closed in the measured scope, 13 December 2026.** The owner accepted the P-02 assessment after #685. The dated decisions below preserve the original authorization sequence. Four native P-12 findings remain NOT PASS.
 - Original planning baseline: `9f60ef3915cb67ea7bf89d566a1b5b894424f3a9`. Documentation baseline: `d5ae4c7250d55da0f3b08b3af2cacc5218ce6a18`. The relevant `web/`, `DESIGN.md`, `PRODUCT.md` and `DECISIONS.md` trees are unchanged between these revisions. Start implementation, if separately authorized, from the then-current clean main; recheck any source drift before reusing evidence.
 - P-01 is **CLOSED — measured scope, tracked exceptions** ([#637](https://github.com/emrahozcelik/servora-med/pull/637), merge `df9d07daf25af21a23c4cc2521d8d95353e53f67`). Its closeout preserved four PM visible-focus exceptions and two latent F39 failures as historical **NOT PASS** records. See §3 for current candidate dispositions.
 
@@ -18,7 +18,18 @@ Program context, completed packets and the remaining catalog families are summar
 | 3 | P-02.3 — Form anatomy and validation pilot | Propose one page form and one decision drawer from the current inventory. Verify labels, hints/errors, first-invalid-field focus, form-level feedback, meaningful consequence preview where required, and the existing P-01 footer. Obtain separate owner approval for the pilot surfaces. |
 | 4 | P-02.4 — State transitions and consumer rollout | Use the pilot evidence to prioritize pending, definitive errors, conflict, unknown outcomes, confirmed receipts and their consumers. Each behavior/rollout slice has an independent acceptance gate. The UI-010 follow-up remains separate and HOLD. |
 
-P-02.1 is closed. P-02.2 is in baseline review. Each subsequent product change requires separate authorization.
+### Owner closeout · 13 December 2026
+
+| Slice | Accepted boundary |
+| --- | --- |
+| P-02.1 | Shared keyboard ownership in [#670](https://github.com/emrahozcelik/servora-med/pull/670), subject to the four P-12 exceptions in §6. |
+| P-02.2 | [#673](https://github.com/emrahozcelik/servora-med/pull/673) covers F36 and F40 focus clearance. [Archive](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p02-2-evidence-68549f36) covers 206 sampled frames and 24 core opener returns. |
+| P-02.3 | [#681](https://github.com/emrahozcelik/servora-med/pull/681) covers contact edit and staff proposals. [14 routed checks](../evidence/ui-009-p02-3/README.md). |
+| P-02.4 | [#685](https://github.com/emrahozcelik/servora-med/pull/685) covers contact reconciliation, staff proposal retries and calendar focus. [21 runs and 91 states](../evidence/ui-009-p02-4/revision-1/README.md). |
+
+A conflicted contact stays editable while writes are locked. Transfer is local and requires all divergent choices. An uncertain staff proposal requires a read before an explicit same-identity replay. A confirmed calendar save refreshes the page even after its drawer unmounts. Only the submitting drawer can dismiss itself.
+
+This closes the measured pilots. The six historical NOT_RUN records, NAV-200 and PM/V3 target-size follow-up retain their own dispositions. Other forms require their own evidence. P-03 is authorized for the accepted header, return and report composition only. P-14 stays protected.
 
 ## 2. P-02.1 — Shared ownership and evidence requirements
 

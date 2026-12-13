@@ -72,7 +72,7 @@ function revealControl(strip: HTMLElement, target: HTMLElement): boolean {
 }
 
 export function HorizontalControlStrip({
-  activeKey, label, role, className, containerClassName, moveFocusOnSelectionChange = true, children,
+  activeKey, label, role, className, containerClassName, moveFocusOnSelectionChange = true, revealOnResize = false, children,
 }: {
   activeKey: string;
   label?: string;
@@ -80,6 +80,8 @@ export function HorizontalControlStrip({
   className: string;
   containerClassName?: string;
   moveFocusOnSelectionChange?: boolean;
+  /** Keep a selected report link visible through font changes and viewport resizing. */
+  revealOnResize?: boolean;
   children: ReactNode;
 }) {
   const outerRef = useRef<HTMLDivElement | null>(null);
@@ -131,8 +133,7 @@ export function HorizontalControlStrip({
     }
   };
 
-  // Passive layout, content, and scroll changes only re-measure overflow state;
-  // they never reveal, snap back, or move focus.
+  // Once manually scrolled, measuring must not snap back to the selection.
   useEffect(() => {
     const strip = scrollRef.current;
     if (!strip) return;
@@ -143,7 +144,7 @@ export function HorizontalControlStrip({
       const currentScrollWidth = strip.scrollWidth;
       if (
         prevScrollWidth !== null
-        && currentScrollWidth > prevScrollWidth
+        && (revealOnResize || currentScrollWidth > prevScrollWidth)
         && !pendingRevealRef.current
         && !userScrolledRef.current
       ) {
@@ -198,7 +199,7 @@ export function HorizontalControlStrip({
       resizeObserver?.disconnect();
       mutationObserver?.disconnect();
     };
-  }, []);
+  }, [revealOnResize]);
 
   // Initial mount and explicit selection changes reveal a hidden selected control.
   useLayoutEffect(() => {

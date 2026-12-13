@@ -1,0 +1,949 @@
+[
+  {
+    "id": "phone-320-contact",
+    "h1": 1,
+    "targets": [
+      [
+        268,
+        44
+      ]
+    ],
+    "titleSize": [
+      236,
+      236,
+      24,
+      24
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 220,
+    "bottom": 269,
+    "bottomLimit": 738.296875
+  },
+  {
+    "id": "phone-320-staff",
+    "h1": 1,
+    "targets": [
+      [
+        57,
+        44
+      ]
+    ],
+    "titleSize": [
+      236,
+      236,
+      49,
+      49
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 199,
+    "bottom": 263,
+    "bottomLimit": 738.296875
+  },
+  {
+    "id": "phone-320-report",
+    "h1": 1,
+    "targets": [
+      [
+        69,
+        44
+      ],
+      [
+        44,
+        44
+      ],
+      [
+        74,
+        44
+      ],
+      [
+        85,
+        44
+      ],
+      [
+        77,
+        44
+      ],
+      [
+        68,
+        44
+      ],
+      [
+        106,
+        44
+      ],
+      [
+        211,
+        44
+      ]
+    ],
+    "titleSize": [
+      236,
+      236,
+      24,
+      24
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 180,
+    "bottom": 276,
+    "bottomLimit": 738.296875
+  },
+  {
+    "id": "phone-320-center",
+    "h1": 1,
+    "targets": [
+      [
+        44,
+        44
+      ]
+    ],
+    "titleSize": [
+      236,
+      236,
+      24,
+      24
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 525,
+    "bottom": 573,
+    "bottomLimit": 738.296875
+  },
+  {
+    "id": "phone-320-job",
+    "h1": 1,
+    "targets": [
+      [
+        135,
+        44
+      ]
+    ],
+    "titleSize": [
+      236,
+      236,
+      49,
+      49
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 1278,
+    "bottom": 1322,
+    "bottomLimit": 738.296875
+  },
+  {
+    "id": "phone-390-contact",
+    "h1": 1,
+    "targets": [
+      [
+        268,
+        44
+      ]
+    ],
+    "titleSize": [
+      306,
+      306,
+      24,
+      24
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 220,
+    "bottom": 269,
+    "bottomLimit": 782.296875
+  },
+  {
+    "id": "phone-390-staff",
+    "h1": 1,
+    "targets": [
+      [
+        57,
+        44
+      ]
+    ],
+    "titleSize": [
+      306,
+      306,
+      49,
+      49
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 172,
+    "bottom": 221,
+    "bottomLimit": 782.296875
+  },
+  {
+    "id": "phone-390-report",
+    "h1": 1,
+    "targets": [
+      [
+        69,
+        44
+      ],
+      [
+        52,
+        44
+      ],
+      [
+        82,
+        44
+      ],
+      [
+        93,
+        44
+      ],
+      [
+        85,
+        44
+      ],
+      [
+        76,
+        44
+      ],
+      [
+        114,
+        44
+      ],
+      [
+        219,
+        44
+      ]
+    ],
+    "titleSize": [
+      306,
+      306,
+      24,
+      24
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 180,
+    "bottom": 224,
+    "bottomLimit": 782.296875
+  },
+  {
+    "id": "phone-390-center",
+    "h1": 1,
+    "targets": [
+      [
+        44,
+        44
+      ]
+    ],
+    "titleSize": [
+      306,
+      306,
+      24,
+      24
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 525,
+    "bottom": 573,
+    "bottomLimit": 782.296875
+  },
+  {
+    "id": "phone-390-job",
+    "h1": 1,
+    "targets": [
+      [
+        135,
+        44
+      ]
+    ],
+    "titleSize": [
+      306,
+      306,
+      24,
+      24
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 1133,
+    "bottom": 1177,
+    "bottomLimit": 782.296875
+  },
+  {
+    "id": "tablet-768-contact",
+    "h1": 1,
+    "targets": [
+      [
+        268,
+        44
+      ]
+    ],
+    "titleSize": [
+      684,
+      684,
+      24,
+      24
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 220,
+    "bottom": 269,
+    "bottomLimit": 962.296875
+  },
+  {
+    "id": "tablet-768-staff",
+    "h1": 1,
+    "targets": [
+      [
+        57,
+        44
+      ]
+    ],
+    "titleSize": [
+      684,
+      684,
+      24,
+      24
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 167,
+    "bottom": 217,
+    "bottomLimit": 962.296875
+  },
+  {
+    "id": "tablet-768-report",
+    "h1": 1,
+    "targets": [
+      [
+        69,
+        44
+      ],
+      [
+        52,
+        44
+      ],
+      [
+        82,
+        44
+      ],
+      [
+        93,
+        44
+      ],
+      [
+        85,
+        44
+      ],
+      [
+        76,
+        44
+      ],
+      [
+        114,
+        44
+      ],
+      [
+        219,
+        44
+      ]
+    ],
+    "titleSize": [
+      684,
+      684,
+      24,
+      24
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 180,
+    "bottom": 224,
+    "bottomLimit": 962.296875
+  },
+  {
+    "id": "tablet-768-center",
+    "h1": 1,
+    "targets": [
+      [
+        44,
+        44
+      ]
+    ],
+    "titleSize": [
+      684,
+      684,
+      24,
+      24
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 458,
+    "bottom": 506,
+    "bottomLimit": 962.296875
+  },
+  {
+    "id": "tablet-768-job",
+    "h1": 1,
+    "targets": [
+      [
+        135,
+        44
+      ]
+    ],
+    "titleSize": [
+      684,
+      684,
+      24,
+      24
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 763,
+    "bottom": 807,
+    "bottomLimit": 962.296875
+  },
+  {
+    "id": "desktop-1440-contact",
+    "h1": 1,
+    "targets": [],
+    "titleSize": [
+      149,
+      149,
+      36,
+      34
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 274,
+    "bottom": 323,
+    "bottomLimit": 900
+  },
+  {
+    "id": "desktop-1440-staff",
+    "h1": 1,
+    "targets": [],
+    "titleSize": [
+      576,
+      576,
+      36,
+      34
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 282,
+    "bottom": 384,
+    "bottomLimit": 900
+  },
+  {
+    "id": "desktop-1440-report",
+    "h1": 1,
+    "targets": [
+      [
+        52,
+        44
+      ],
+      [
+        82,
+        44
+      ],
+      [
+        93,
+        44
+      ],
+      [
+        85,
+        44
+      ],
+      [
+        76,
+        44
+      ],
+      [
+        114,
+        44
+      ],
+      [
+        219,
+        44
+      ]
+    ],
+    "titleSize": [
+      160,
+      160,
+      36,
+      34
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 257,
+    "bottom": 301,
+    "bottomLimit": 900
+  },
+  {
+    "id": "desktop-1440-center",
+    "h1": 1,
+    "targets": [],
+    "titleSize": [
+      212,
+      212,
+      36,
+      34
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 575,
+    "bottom": 623,
+    "bottomLimit": 900
+  },
+  {
+    "id": "desktop-1440-job",
+    "h1": 1,
+    "targets": [
+      [
+        218,
+        44
+      ]
+    ],
+    "titleSize": [
+      452,
+      452,
+      36,
+      34
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 845,
+    "bottom": 889,
+    "bottomLimit": 900
+  },
+  {
+    "id": "text-200-contact",
+    "h1": 1,
+    "targets": [
+      [
+        268,
+        88
+      ]
+    ],
+    "titleSize": [
+      266,
+      266,
+      49,
+      49
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 507,
+    "bottom": 595,
+    "bottomLimit": 692.890625
+  },
+  {
+    "id": "text-200-staff",
+    "h1": 1,
+    "targets": [
+      [
+        88,
+        88
+      ]
+    ],
+    "titleSize": [
+      266,
+      266,
+      195,
+      194
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 564,
+    "bottom": 660,
+    "bottomLimit": 692.890625
+  },
+  {
+    "id": "text-200-report",
+    "h1": 1,
+    "targets": [
+      [
+        88,
+        88
+      ],
+      [
+        88,
+        88
+      ],
+      [
+        102,
+        88
+      ],
+      [
+        113,
+        88
+      ],
+      [
+        105,
+        88
+      ],
+      [
+        96,
+        88
+      ],
+      [
+        134,
+        88
+      ],
+      [
+        226,
+        88
+      ]
+    ],
+    "titleSize": [
+      266,
+      266,
+      49,
+      49
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 400,
+    "bottom": 592,
+    "bottomLimit": 692.890625
+  },
+  {
+    "id": "text-200-center",
+    "h1": 1,
+    "targets": [
+      [
+        88,
+        88
+      ]
+    ],
+    "titleSize": [
+      266,
+      266,
+      98,
+      97
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 1597,
+    "bottom": 1691,
+    "bottomLimit": 692.890625
+  },
+  {
+    "id": "text-200-job",
+    "h1": 1,
+    "targets": [
+      [
+        135,
+        88
+      ]
+    ],
+    "titleSize": [
+      266,
+      266,
+      146,
+      146
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 2916,
+    "bottom": 3097,
+    "bottomLimit": 692.890625
+  },
+  {
+    "id": "reflow-400-contact",
+    "h1": 1,
+    "targets": [
+      [
+        268,
+        44
+      ]
+    ],
+    "titleSize": [
+      236,
+      236,
+      24,
+      24
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 220,
+    "bottom": 269,
+    "bottomLimit": 163.296875
+  },
+  {
+    "id": "reflow-400-staff",
+    "h1": 1,
+    "targets": [
+      [
+        57,
+        44
+      ]
+    ],
+    "titleSize": [
+      236,
+      236,
+      49,
+      49
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 199,
+    "bottom": 263,
+    "bottomLimit": 163.296875
+  },
+  {
+    "id": "reflow-400-report",
+    "h1": 1,
+    "targets": [
+      [
+        69,
+        44
+      ],
+      [
+        44,
+        44
+      ],
+      [
+        74,
+        44
+      ],
+      [
+        85,
+        44
+      ],
+      [
+        77,
+        44
+      ],
+      [
+        68,
+        44
+      ],
+      [
+        106,
+        44
+      ],
+      [
+        211,
+        44
+      ]
+    ],
+    "titleSize": [
+      236,
+      236,
+      24,
+      24
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 180,
+    "bottom": 276,
+    "bottomLimit": 163.296875
+  },
+  {
+    "id": "reflow-400-center",
+    "h1": 1,
+    "targets": [
+      [
+        44,
+        44
+      ]
+    ],
+    "titleSize": [
+      236,
+      236,
+      24,
+      24
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 525,
+    "bottom": 573,
+    "bottomLimit": 163.296875
+  },
+  {
+    "id": "reflow-400-job",
+    "h1": 1,
+    "targets": [
+      [
+        135,
+        44
+      ]
+    ],
+    "titleSize": [
+      236,
+      236,
+      49,
+      49
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 820,
+    "bottom": 864,
+    "bottomLimit": 163.296875
+  },
+  {
+    "id": "reduced-motion-contact",
+    "h1": 1,
+    "targets": [
+      [
+        268,
+        44
+      ]
+    ],
+    "titleSize": [
+      306,
+      306,
+      24,
+      24
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 220,
+    "bottom": 269,
+    "bottomLimit": 782.296875
+  },
+  {
+    "id": "reduced-motion-staff",
+    "h1": 1,
+    "targets": [
+      [
+        57,
+        44
+      ]
+    ],
+    "titleSize": [
+      306,
+      306,
+      49,
+      49
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 172,
+    "bottom": 221,
+    "bottomLimit": 782.296875
+  },
+  {
+    "id": "reduced-motion-report",
+    "h1": 1,
+    "targets": [
+      [
+        69,
+        44
+      ],
+      [
+        52,
+        44
+      ],
+      [
+        82,
+        44
+      ],
+      [
+        93,
+        44
+      ],
+      [
+        85,
+        44
+      ],
+      [
+        76,
+        44
+      ],
+      [
+        114,
+        44
+      ],
+      [
+        219,
+        44
+      ]
+    ],
+    "titleSize": [
+      306,
+      306,
+      24,
+      24
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 180,
+    "bottom": 224,
+    "bottomLimit": 782.296875
+  },
+  {
+    "id": "reduced-motion-center",
+    "h1": 1,
+    "targets": [
+      [
+        44,
+        44
+      ]
+    ],
+    "titleSize": [
+      306,
+      306,
+      24,
+      24
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 525,
+    "bottom": 573,
+    "bottomLimit": 782.296875
+  },
+  {
+    "id": "reduced-motion-job",
+    "h1": 1,
+    "targets": [
+      [
+        135,
+        44
+      ]
+    ],
+    "titleSize": [
+      306,
+      306,
+      24,
+      24
+    ],
+    "titleFits": true,
+    "overflow": false,
+    "currentFits": true,
+    "top": 1133,
+    "bottom": 1177,
+    "bottomLimit": 782.296875
+  }
+]

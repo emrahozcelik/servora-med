@@ -6,13 +6,15 @@ import type { ReactNode } from 'react';
  */
 export function MobileTopBar({
   title,
+  wrapTitle,
   notifications,
 }: {
   title: string;
+  wrapTitle?: boolean;
   notifications?: ReactNode;
 }) {
   return (
-    <header className="compact-shell-header mobile-top-bar">
+    <header className="compact-shell-header mobile-top-bar" data-wrap-title={wrapTitle || undefined}>
       <div className="mobile-top-bar-start">
         <p className="mobile-shell-title">{title}</p>
       </div>

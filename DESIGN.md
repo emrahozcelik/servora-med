@@ -595,10 +595,15 @@ return/analysis, two strips and representative authorized context
 round-trip; E0-F retains existing full evidence. Establish repeatable
 baseline/clearance and timing, owner tolerance, separate intentional
 wrap/stack and visible-but-less-compact negative proof before enabling.
-No tolerance or new test is claimed in S2. Existing ReportShell nav in
-PageHeader.actions is observed drift, not approved exception; preserve it
-until comparative render and scoped owner decision. No new route-state
-framework or change to authorized data/workflow.
+No tolerance or new test is claimed in S2. The owner approved the I-20
+comparison on 2026-12-13. ReportShell places report navigation in a
+labelled region below PageHeader and above the range controls. Keep
+refresh status with the heading and retain existing section links,
+date propagation and active selection. Contact primary status belongs
+beside the name on desktop and the fields heading on compact layouts.
+Job type may share the compact status row. Long record titles wrap and
+must leave room to operate the page. See the [P-03 pilot](docs/evidence/ui-009-p03/README.md).
+No new route-state framework or change to authorized data/workflow.
 
 ### P-14 — Operational Workflow Stepper (İş Yaşam Döngüsü Göstergesi)
 

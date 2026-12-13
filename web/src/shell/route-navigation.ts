@@ -89,10 +89,18 @@ export function resolveHierarchyParent(
   };
 }
 
-/** Desktop contextual-return copy. Calendar is the canonical producer. */
-export function desktopContextLabel(contextIdentityId: string, contextLabel: string): string {
-  if (contextIdentityId === 'calendar') return 'Takvime dön';
-  return `${contextLabel}'e dön`;
+// Only known destinations take a Turkish suffix. A dynamic ancestor name
+// stays intact, including any punctuation supplied in the record.
+export function returnLabel(id: string | undefined, label: string): string {
+  switch (id) {
+    case 'calendar': return 'Takvime dön';
+    case 'interventions': return 'Müdahale Merkezine dön';
+    case 'jobs': return label === 'İşlerim' ? 'İşlerime dön' : 'İşlere dön';
+    case 'reports': return 'Raporlara dön';
+    case 'customers': return 'Müşterilere dön';
+    case 'customerDetail': return label + ' · Müşteri kaydına dön';
+    default: return label + ' sayfasına dön';
+  }
 }
 
 function contextLabelFor(
@@ -135,7 +143,7 @@ export function resolveReturnTarget(
     return {
       returnTarget: { to: contextReturnHref(context), label },
       showContextControl: true,
-      desktopContextLabel: desktopContextLabel(id, label),
+      desktopContextLabel: returnLabel(id, label),
     };
   }
   // Redundant context (same destination): preserve query for mobile return

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
+import { HorizontalControlStrip } from '../ui/HorizontalControlStrip';
 import { PageHeader } from '../ui/PageHeader';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
 import { EmptyState, IconSegmented, LoadingSkeleton, ResultState } from '../ui/antd';
@@ -56,42 +57,22 @@ export function ReportNavigation({
   range?: ReportRangeContext | null;
 }) {
   const location = useLocation();
-  const navRef = useRef<HTMLElement>(null);
-  // On narrow screens the section row scrolls horizontally; keep the current
-  // section visible without moving the page vertically.
-  useEffect(() => {
-    const nav = navRef.current;
-    const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!nav || !active) return;
-    const revealCurrent = () => {
-      if (nav.scrollWidth <= nav.clientWidth) return;
-      const item = active.getBoundingClientRect();
-      const strip = nav.getBoundingClientRect();
-      if (item.left < strip.left || item.right > strip.right) {
-        nav.scrollLeft = Math.max(0, nav.scrollLeft + item.left - strip.left - 8);
-      }
-    };
-    revealCurrent();
-    if (current !== 'interventions' || typeof ResizeObserver !== 'function') return;
-    const observer = new ResizeObserver(revealCurrent);
-    observer.observe(nav);
-    observer.observe(active);
-    return () => observer.disconnect();
-  }, [current]);
   return (
-    <nav ref={navRef} className="report-nav" aria-label="Rapor bölümleri">
-      {NAV.map((item) => {
-        const retainSelection = current === 'interventions' && item.id === current;
-        return <Link
-          key={item.id}
-          to={retainSelection ? location : reportSectionHref(item.id, range)}
-          state={retainSelection ? location.state : undefined}
-          preventScrollReset={retainSelection}
-          aria-current={item.id === current ? 'page' : undefined}
-        >
-          {item.label}
-        </Link>;
-      })}
+    <nav className="report-sections" aria-label="Rapor bölümleri">
+      <HorizontalControlStrip activeKey={current} className="report-nav" moveFocusOnSelectionChange={false} revealOnResize>
+        {NAV.map((item) => {
+          const retainSelection = current === 'interventions' && item.id === current;
+          return <Link
+            key={item.id}
+            to={retainSelection ? location : reportSectionHref(item.id, range)}
+            state={retainSelection ? location.state : undefined}
+            preventScrollReset={retainSelection}
+            aria-current={item.id === current ? 'page' : undefined}
+          >
+            {item.label}
+          </Link>;
+        })}
+      </HorizontalControlStrip>
     </nav>
   );
 }
@@ -328,10 +309,10 @@ export function ReportShell({
   return (
     <main className="workspace report-workspace">
       <PageHeader fallbackTitle={_title}
-        description={<>{description ? <span className="report-intro">{description}</span> : null}
-          {refreshLabel ? <ReportRefreshStatus label={refreshLabel} /> : null}</>}
-        actions={<ReportNavigation current={current} range={range} />}
+        description={description && <span className="report-intro">{description}</span>}
+        actions={refreshLabel && <ReportRefreshStatus label={refreshLabel} />}
       />
+      <ReportNavigation current={current} range={range} />
       {children}
     </main>
   );

@@ -162,6 +162,9 @@ function ShellBody({ user, pendingSignOut, onSignOut, children }: AppShellProps)
   // Single resolved identity feeds MobileTopBar and document.title. Desktop
   // route identity is owned by PageHeader; the desktop topbar carries global
   // quick search, create action, notifications, and compact user menu.
+  const identity = resolved?.identity;
+  const wrapTitle = identity?.id === 'jobDetail' || identity?.id === 'contactDetail'
+    || identity?.id === 'interventions' || identity?.parentId === 'reports';
   const title = resolved?.effectiveTitle ?? 'Dünya Dental';
   const applicationSettingsActive = location.pathname === paths.settingsApplication;
   const showGlobalAppleGuidance = install.shouldOfferAppleGuidance && !applicationSettingsActive;
@@ -301,7 +304,9 @@ function ShellBody({ user, pendingSignOut, onSignOut, children }: AppShellProps)
     const sync = () => {
       const topHeight = topBar ? Math.ceil(topBar.getBoundingClientRect().height) : 0;
       const bottomHeight = bottomNav ? Math.ceil(bottomNav.getBoundingClientRect().height) : 0;
-      const nextTop = topHeight > 0 ? `${topHeight}px` : '';
+      const tall = wrapTitle && topHeight > (window.innerHeight - bottomHeight) / 2;
+      topBar?.toggleAttribute('data-tall', tall);
+      const nextTop = topHeight > 0 ? `${tall ? 0 : topHeight}px` : '';
       const nextBottom = bottomHeight > 0 ? `${bottomHeight}px` : '';
       if (nextTop !== lastTop) {
         lastTop = nextTop;
@@ -328,7 +333,7 @@ function ShellBody({ user, pendingSignOut, onSignOut, children }: AppShellProps)
       window.removeEventListener('orientationchange', sync);
       clearGeometry();
     };
-  }, [desktop, user.id, user.organizationId, user.role]);
+  }, [desktop, user.id, user.organizationId, user.role, wrapTitle]);
 
   return (
     <div ref={shellRef} className={`authenticated-shell${desktop ? ' authenticated-shell--desktop' : ' authenticated-shell--mobile'}`}>
@@ -393,6 +398,7 @@ function ShellBody({ user, pendingSignOut, onSignOut, children }: AppShellProps)
         </>
       ) : (
         <MobileTopBar
+          wrapTitle={wrapTitle}
           title={title}
           notifications={<NotificationCenter identityKey={`${user.organizationId}:${user.id}`} visibilityKey={`messaging:${user.capabilities?.messaging === true}`} mobile />}
         />
