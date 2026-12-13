@@ -172,3 +172,26 @@ describe.skipIf(!databaseUrl)('installation module takeover (MOD-002)', () => {
     expect(logged).toHaveLength(2);
   });
 });
+
+describe.skipIf(!databaseUrl)('MOD-006 rollback bridge', () => {
+  it.each([true, false])('accepts only an audited, unchanged first PM takeover (%s)', async enabled => {
+    await reset();
+    const start = (value = enabled) => takeOverInstallationModules(
+      pool!, legacyModuleValues(undefined, true), undefined, value,
+    );
+    await start();
+    expect((await pool!.query('SELECT 1 FROM installation_module_state')).rowCount).toBe(3);
+    const key = 'PAST_MEETING_RECOVERY';
+    await pool!.query(`INSERT INTO installation_module_state(module_key,enabled,source)
+      VALUES ($1,$2,'ENV_TAKEOVER')`, [key, enabled]);
+    await expect(start()).rejects.toThrow(/runtime release/);
+    await pool!.query(`INSERT INTO operator_audit_events(actor_kind,event_type,module_key,new_value)
+      VALUES ('SYSTEM','MODULE_STATE_TAKEN_OVER',$1,$2)`, [key, { enabled, source: 'ENV_TAKEOVER' }]);
+    await start();
+    await expect(start(!enabled)).rejects.toThrow(/runtime release/);
+    await pool!.query('UPDATE installation_module_state SET version=3 WHERE module_key=$1', [key]);
+    await expect(start()).rejects.toThrow(/runtime release/);
+    await pool!.query('DELETE FROM installation_module_state WHERE module_key=$1', [key]);
+    await expect(start()).rejects.toThrow(/runtime release/);
+  });
+});
