@@ -1,6 +1,8 @@
 # UI-009 P-02.4 — form transitions
 
-13 December 2026 · Candidate for merge review · Source `22c338863e24411386d819537d28e1984fb20a62` on `571206dba1d10f35ab375b0e8bda1e0841b5f0a1`
+> See [revision 1](revision-1/README.md) for the current CRM and late-save behavior, regression tests and updated captures. The following measurements are retained for the original source.
+
+13 December 2026 · Initial review · Source `22c338863e24411386d819537d28e1984fb20a62` on `571206dba1d10f35ab375b0e8bda1e0841b5f0a1`
 
 This pilot applies [P-02 and P-01](../../../DESIGN.md#pattern-catalog), UI-007 and the [Connected Workflows gate](../../features/connected-workflows-ui-acceptance.md) to three existing surfaces. Existing JobCard lifecycle rules, the server, shared overlay behavior and P-02.3 field validation are unchanged. No change to UI-010 rollout, native P-12 exceptions or deployment.
 
