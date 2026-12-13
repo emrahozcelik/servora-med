@@ -152,3 +152,22 @@ describe('Sonuçlandırma incelemesi',()=>{
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
+
+
+it('clears the held slot on a failed read, a missing review, or a disabled reader', async () => {
+  const onHold = vi.fn();
+  const read = vi.fn();
+  vi.stubGlobal('fetch',read);
+  async function show(id:string, enabled=true) {
+    await act(async()=>root.render(<Harness job={{...job,id,outcomeReader:enabled}} disabled={false}
+      onHold={onHold} setBusy={vi.fn()} onCommitted={vi.fn()} onUnknown={vi.fn()}/>));
+  }
+  for (const status of [404,503,0]) {
+    read.mockResolvedValueOnce(Response.json({...base,actions:[],plan:'FOLLOW_UP_HOLD'}));
+    await show('held-'+status);
+    expect(onHold).toHaveBeenLastCalledWith(3);
+    if(status) read.mockResolvedValueOnce(Response.json({code:'UNAVAILABLE',message:'Yok'},{status}));
+    await show('next-'+status,!!status);
+    expect(onHold).toHaveBeenLastCalledWith(null);
+  }
+});

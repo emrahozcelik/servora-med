@@ -4,7 +4,7 @@ import { ResponsiveFormDrawer } from '../ui/antd/ResponsiveFormDrawer';
 import { deliveryQuantityLabel } from './job-labels';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
 import type { JobCard } from './jobs-api';
-import { localDateTimeToIso } from './scheduling';
+import { isoInstantToLocalDateTime, isoInstantToLocalDateTimeCeilMinute, localDateTimeToIso } from './scheduling';
 
 import { actions, outcomeWording, type Action } from './outcome-review-presentation';
 
@@ -58,21 +58,27 @@ export type OutcomeReviewProps = {
   onCommitted: (message: string) => Promise<void>;
   onUnknown: (message: string) => void;
 };
-export function useOutcomeReview(job: JobCard, enabled: boolean, onHold?: OutcomeReviewProps['onHold']) {
-  const [loaded, setView] = useState<{ key: string; view: View }>();
-  const [failed, setFailed] = useState(false);
-  const [revision, reload] = useState(0);
-  const path = `/api/job-cards/${job.id}/outcome-review?includeSaleCapability=true`;
-  const relevant =
-    enabled &&
+export function canReadOutcome(job: JobCard) {
+  return (
     job.outcomeReader === true &&
     (job.type === 'PRODUCT_DELIVERY' || job.type === 'SALES_MEETING') &&
     (job.status === 'NEW' ||
       job.status === 'ACCEPTED' ||
       job.status === 'IN_PROGRESS' ||
       job.status === 'REVISION_REQUESTED' ||
-      job.status === 'WAITING_APPROVAL');
+      job.status === 'WAITING_APPROVAL')
+  );
+}
+
+export function useOutcomeReview(job: JobCard, enabled: boolean, onHold?: OutcomeReviewProps['onHold']) {
+  const [loaded, setView] = useState<{ key: string; view: View }>();
+  const [failed, setFailed] = useState(false);
+  const [revision, reload] = useState(0);
+  const path = `/api/job-cards/${job.id}/outcome-review?includeSaleCapability=true`;
+  const relevant = enabled && canReadOutcome(job);
   useEffect(() => {
+    // A reservation belongs only to a successful read of the current snapshot.
+    onHold?.(null);
     if (!relevant) {
       setView(undefined);
       setFailed(false);
@@ -255,6 +261,9 @@ export function OutcomeReview(
   );
 }
 
+// Only free text can be restored after explicit adoption. New evidence needs a new decision.
+export type ReviewText = { reason: string; purpose: string };
+
 export function OutcomeFields({
   job,
   disabled,
@@ -263,15 +272,25 @@ export function OutcomeFields({
   onUnknown,
   review,
   cancel,
-}: OutcomeReviewProps & { review: Review; cancel: () => void }) {
+  onConflict,
+  savedText,
+  onTextChange,
+}: OutcomeReviewProps & {
+  review: Review;
+  cancel: () => void;
+  onConflict?: () => void;
+  savedText?: ReviewText;
+  onTextChange?: (draft: ReviewText) => void;
+}) {
   const { view, action, path, refresh } = review;
-  const [reason, setReason] = useState('');
+  const [reason, setReason] = useState(savedText?.reason ?? '');
   const [times, setTimes] = useState<Record<string, string>>({});
   const [physical, setPhysical] = useState(false);
   const [contact, setContact] = useState('');
   const [channel, setChannel] = useState('');
   const [plan, setPlan] = useState('');
-  const [purpose, setPurpose] = useState(view?.independentTitle ?? '');
+  const [purpose, setPurpose] = useState(view?.independentTitle ?? savedText?.purpose ?? '');
+  const [now, setNow] = useState(() => isoInstantToLocalDateTime(new Date().toISOString()));
   const [error, setError] = useState('');
   const lock = useRef(false);
   const prefix = useId();
@@ -290,6 +309,8 @@ export function OutcomeFields({
   const delivery = job.type === 'PRODUCT_DELIVERY';
   const lines = action === 'APPLY' && delivery;
   const meeting = action === 'DECLARE' || action === 'DIRECT_REPORT';
+  const direct = action === 'DIRECT_REPORT';
+  const accepted = direct && job.workflowContext?.lifecycle.acceptedAt;
   const prior = action === 'CONFIRM' && view.kind === 'PRIOR_CYCLE';
   function planChoice(value: string, label: string, description: string) {
     return (
@@ -317,15 +338,26 @@ export function OutcomeFields({
     return (
       <div className="field-group" key={id}>
         <span>{title}</span>
-        <WheelDateTimeField
-          mode="datetime"
-          id={prefix + id}
-          value={times[id] ?? ''}
-          required
-          disabled={disabled || busy}
-          ariaLabel={title}
-          onChange={(t) => setTimes((old) => ({ ...old, [id]: t }))}
-        />
+        <div className={direct ? 'meeting-actual-at-row' : undefined}>
+          <WheelDateTimeField
+            mode="datetime"
+            id={prefix + id}
+            min={accepted ? isoInstantToLocalDateTimeCeilMinute(accepted) : undefined}
+            max={direct ? now : undefined}
+            value={times[id] ?? ''}
+            required
+            disabled={disabled || busy}
+            ariaLabel={title}
+            onChange={(t) => setTimes((old) => ({ ...old, [id]: t }))}
+          />
+          {direct && (
+            <button className="secondary-button compact-button" type="button" onClick={() => {
+              const current = isoInstantToLocalDateTime(new Date().toISOString());
+              setNow(current);
+              setTimes({ [id]: current });
+            }}>Şimdi</button>
+          )}
+        </div>
       </div>
     );
   }
@@ -392,6 +424,10 @@ export function OutcomeFields({
       );
     } catch (e) {
       if (e instanceof ApiError && e.status >= 400 && e.status < 500) {
+        if (onConflict && e.status === 409 && e.code === 'VERSION_CONFLICT') {
+          onConflict();
+          return;
+        }
         setError(e.message);
         setAttempt((n) => n + 1);
       } else onUnknown('Sonuç doğrulanamadı. Tekrar işlem yapmadan önce kartı yenileyin.');
@@ -408,7 +444,7 @@ export function OutcomeFields({
       data-outcome-fields={action}
     >
       <legend tabIndex={-1} ref={titleRef}>
-        {lines ? 'Teslimat bilgileri' : meeting ? 'Görüşme bilgileri' : title}
+        {lines ? 'Teslimat bilgileri' : direct ? 'Görüşme bilgileri' : title}
       </legend>
       {lines && (
         <>
@@ -467,7 +503,10 @@ export function OutcomeFields({
           {plan === 'INDEPENDENT' && !view.independentTitle && (
             <label className="field-group">
               Ayrı ziyaretin amacı
-              <input maxLength={120} value={purpose} onChange={(e) => setPurpose(e.target.value)} />
+              <input maxLength={120} value={purpose} onChange={(e) => {
+                setPurpose(e.target.value);
+                onTextChange?.({ reason, purpose: e.target.value });
+              }} />
             </label>
           )}
           <p className="form-help">Amaç belirsizse bu adımı onaylamayın. Mevcut plan korunur.</p>
@@ -475,7 +514,10 @@ export function OutcomeFields({
       )}
       <label className="field-group">
         {reasonLabel}
-        <textarea required maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} />
+        <textarea required maxLength={2000} value={reason} onChange={(e) => {
+          setReason(e.target.value);
+          onTextChange?.({ reason: e.target.value, purpose });
+        }} />
       </label>
       <section
         className="manager-recovery-preview manager-recovery-preview--info"

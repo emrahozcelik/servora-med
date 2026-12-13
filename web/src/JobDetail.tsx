@@ -1830,6 +1830,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const [followUpChildrenCount, setFollowUpChildrenCount] = useState<number | null>(null);
   const [heldVersion,setHeldVersion] = useState<number|null>(null);
   const [releaseHeldSlot,setReleaseHeldSlot] = useState(false);
+  const updateHeldVersion = useCallback((version: number | null) => {
+    setHeldVersion(version);
+    setReleaseHeldSlot(false);
+  }, []);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [invalidationMutation, setInvalidationMutation] = useState<JobInvalidationMutationState>({ kind: 'idle' });
   const [dialog, setDialog] = useState<JobWorkflowDialogKind | null>(null);
@@ -4971,7 +4975,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       ) : undefined
     }
     outcomeReview={(!isManagementUser(user) || !hasManagementRecoveryAction) ? {
-      onHold: setHeldVersion,
+      onHold: updateHeldVersion,
       onEditingChange: setOutcomeEditing,
       disabled: invalidationLocked || pending || uncertain || committedStale !== null,
       setBusy: setRecoveryBusy,
@@ -4979,6 +4983,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       onUnknown: message => {
         mutationEpoch.current += 1;
         updateCommittedStale({kind:'unknown',message});
+        setFeedbackFocusRequest(value => value + 1);
       },
     } : undefined}
     changeRequest={<>

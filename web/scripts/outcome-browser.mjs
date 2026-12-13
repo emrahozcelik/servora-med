@@ -160,7 +160,7 @@ async function captureReview(page, region, target, name) {
   }
 }
 
-async function action(page, sample, op) {
+async function action(page, sample, op, simulateLoss = false) {
   const { id, k } = sample;
   if (op === 'CONFIRM' || op === 'DECLARE' || op === 'APPLY') {
     await page.goto(url + (op === 'CONFIRM' ? '/jobs/interventions' : '/jobs'));
@@ -265,6 +265,28 @@ async function action(page, sample, op) {
   }
   if (k === 'E1' && op === 'CONFIRM') await box.locator('[data-outcome-fields] input[value=RELEASE]').check();
   await box.locator('textarea').fill('Sentetik doğrulama, gerçek zaman ve kayıt incelendi.');
+  if (simulateLoss) {
+    // Fail before the server sees the write. Only an explicit canonical read may resume work.
+    const pattern = '**/outcome-review?*';
+    let posts = 0;
+    const fail = (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      posts++;
+      return route.fulfill({ status: 503, json: { code: 'UNAVAILABLE', message: 'Sentetik kesinti' } });
+    };
+    await page.route(pattern, fail);
+    await box.locator('[data-outcome-submit]').press('Enter');
+    const notice = page.locator('[data-job-detail-committed-refresh]');
+    await notice.waitFor();
+    await box.locator('[data-outcome-submit]').waitFor({state:'hidden'});
+    assert.equal(await notice.evaluate(el => el === document.activeElement), true, k + ' feedback focus');
+    await page.screenshot({ path: dir + '/' + k + '-unknown.png' });
+    await notice.getByRole('button').click();
+    await notice.waitFor({state:'hidden'});
+    assert.equal(posts, 1);
+    await page.unroute(pattern, fail);
+    return;
+  }
   await page.screenshot({ path: dir + '/' + k + '-' + op + '.png' });
   const [response] = await Promise.all([
     page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/outcome-review')),
@@ -284,6 +306,8 @@ try {
     try {
       await readLegacy(old, id, 'initial');
       if (k === 'E1') await calendar(manager, id, 1);
+      if (k === 'T2') await action(manager, sample, 'REQUEST', true);
+      if (k === 'G2') await action(staff, sample, 'DIRECT_REPORT', true);
       if (!k.startsWith('G')) await action(manager, sample, 'REQUEST');
       if (!k.startsWith('G')) await readLegacy(old, id, 'requested');
       if (k === 'E1' || k === 'S1') {

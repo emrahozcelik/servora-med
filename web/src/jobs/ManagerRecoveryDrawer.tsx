@@ -282,7 +282,7 @@ function submitButtonLabel(
   }
 }
 
-import { OutcomeChoices, OutcomeContext, OutcomeFields, useOutcomeReview } from './OutcomeReview';
+import { canReadOutcome, type ReviewText, OutcomeChoices, OutcomeContext, OutcomeFields, useOutcomeReview } from './OutcomeReview';
 
 export function ManagerRecoveryDrawer({
   open,
@@ -388,6 +388,7 @@ export function ManagerRecoveryDrawer({
   const [refreshRequired, setRefreshRequired] = useState(false);
   const [comparisonConflict, setComparisonConflict] = useState<ComparisonConflictSnapshot | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [reviewText, setReviewText] = useState<{ key: string; text: ReviewText }>();
   const [editingOutcome, setEditingOutcome] = useState(false);
   const restoreReviewChoice = useRef(false);
   const [answer,setAnswer] = useState('');
@@ -558,8 +559,8 @@ export function ManagerRecoveryDrawer({
     setReviewedJob(job);
     setEditingOutcome(false);
     // A recommendation must not compete with a pending outcome or PM decision.
-    const mayRecover = job.meetingHeldDecisionAvailable || (job.outcomeReader && job.status==='NEW'
-      && (job.type === 'SALES_MEETING' || job.type === 'PRODUCT_DELIVERY'));
+    setReviewText(undefined);
+    const mayRecover = job.meetingHeldDecisionAvailable || canReadOutcome(job);
     setSelectedDecision(mayRecover ? null : nextPlan.defaultSelectedId);
     setStaffLoad({ kind: 'loading' });
     candidateSeqRef.current += 1;
@@ -700,7 +701,10 @@ export function ManagerRecoveryDrawer({
   const displayDecision =
     blocked || canonicalBlocked || !selectedDecisionEligible ? null : selectedDecision;
   const formLocked = pending || blocked || canonicalBlocked;
-  const review = useOutcomeReview(reviewedJob, formOpen && !blocked && !canonicalBlocked);
+  // Keep the reviewed snapshot through sub-dialogs and blocked reads. Only adoption replaces it.
+  const review = useOutcomeReview(reviewedJob, active);
+  const textKey = JSON.stringify([reviewedJob.id, reviewedJob.assignedTo, reviewedJob.customerId,
+    reviewedJob.assignmentOffer?.id, review.view?.reviewId, review.view?.kind, review.action]);
   const resetCheck = review.view?.resetCheck === true;
   const hasOutcome = Boolean(review.view?.actions.length);
   const hasRecoveryChoice = hasOutcome || reviewedJob.meetingHeldDecisionAvailable;
@@ -1319,6 +1323,7 @@ export function ManagerRecoveryDrawer({
     if (formLocked) return;
     review.choose();
     setEditingOutcome(false);
+    setReviewText(undefined);
     setSelectedDecision(nextId);
     setDecisionRemovedNotice(false);
     setErrors({});
@@ -1445,6 +1450,8 @@ export function ManagerRecoveryDrawer({
     // The adopted record becomes the new opening snapshot.
     setEditingOutcome(false);
     review.choose();
+    review.refresh();
+    setAnswer('');
     setReviewedJob(nextJob);
   }
 
@@ -2441,12 +2448,29 @@ export function ManagerRecoveryDrawer({
               {editingReview && review.view && (
                 <OutcomeFields key={review.view.proof + review.view.reviewVersion + review.action}
                   job={reviewedJob} review={review} disabled={formLocked || disabled}
-                  setBusy={setPending} onUnknown={onUnknownOutcome}
+                  setBusy={setPending}
+                  savedText={reviewText?.key === textKey ? reviewText.text : undefined}
+                  onTextChange={text => setReviewText({ key: textKey, text })}
+                  onConflict={() => {
+                    setRefreshRequired(true);
+                    setSubmitError(STALE_MESSAGE);
+                  }}
+                  onUnknown={message => {
+                    setPanel('closed');
+                    onClose();
+                    onUnknownOutcome(message);
+                  }}
                   cancel={() => {
+                    setReviewText(undefined);
                     restoreReviewChoice.current = true;
                     setEditingOutcome(false);
                   }}
-                  onCommitted={async message => { onClose(); await onCommitted(message); }} />
+                  onCommitted={async message => {
+                    setPanel('closed');
+                    onClose();
+                    await onCommitted(message);
+                    onChanged();
+                  }} />
               )}
               {!editingReview && <fieldset
                 id={decisionErrorId+'-choices'}
@@ -3583,7 +3607,7 @@ export function ManagerRecoveryDrawer({
             </div>
           </div>
 
-          {!editingReview && <div className="manager-recovery-footer review-buttons review-buttons--dom-order">
+          {(!editingReview || blocked) && <div className="manager-recovery-footer review-buttons review-buttons--dom-order">
             <button
               className="secondary-button"
               type="button"
@@ -3596,7 +3620,7 @@ export function ManagerRecoveryDrawer({
               <button
                 className="primary-button compact-button"
                 type="button"
-                disabled={refreshing}
+                disabled={refreshing || pending}
                 onClick={() => void refreshFromConflict()}
               >
                 {refreshing ? 'Yükleniyor…' : 'En güncel bilgileri yükle'}
