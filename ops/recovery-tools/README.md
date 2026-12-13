@@ -439,6 +439,10 @@ stays.
 
 ## Outcome review
 
+**Legacy releases only.** From [MOD-005 release B](../../docs/backlog/2026-12-12-outcome-review-v3/runtime.md)
+the operator controls admission. Do not run this tool for that release or
+later. Its env changes cannot switch the stored admission state.
+
 Local review candidate only. Installation, service interruption, activation, restart and opening traffic each remain subject to owner authorization. See the [V3 release contract](../../docs/backlog/2026-12-12-outcome-review-v3/rollout.md). Neither a successful laboratory run nor the presence of the tool authorizes a production operation.
 
 - Install only independently reviewed, hash-verified bytes in `/usr/local/libexec/servora-med-outcome-activation`, root-owned 0700. The wrapper is root:root 0750 and its module root:root 0644. Pin both hashes outside the host. The existing host lock library and deployment contracts must match. No automatic installation, database connection, path override or restart is included.

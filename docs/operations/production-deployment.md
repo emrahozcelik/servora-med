@@ -946,6 +946,13 @@ bash ops/deploy-production.sh --sha <40-character-main-sha>
 bash ops/deploy-production.sh --sha <40-character-main-sha> --allow-migrations
 ```
 
+### MOD-005 outcome review transition
+
+Follow the [two-release rollout](../backlog/2026-12-12-outcome-review-v3/runtime.md)
+before the first V3 module row. A pre-compatibility binary cannot start
+after takeover. Keep the old env bytes intact. Switch only in the operator
+panel after the runtime release has passed postdeploy checks.
+
 ### MOD-002 operator first grant
 
 Migration 074 creates the installation operator and module-state tables

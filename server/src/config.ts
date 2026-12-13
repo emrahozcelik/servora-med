@@ -249,8 +249,9 @@ export type AppConfig = {
    * existing API-only config fixtures remain source-compatible; `loadConfig`
    * always populates it with the flag off by default.
    */
-  outcomeReview?: { enabled: boolean };
   pastMeetingRecovery?: PastMeetingRecoveryConfig;
+  /** MOD-005: first-start takeover only. Never consult this for a live decision. */
+  outcomeReview?: { enabled: boolean };
 };
 
 const NODE_ENVIRONMENTS = new Set<NodeEnvironment>(['development', 'test', 'production']);
