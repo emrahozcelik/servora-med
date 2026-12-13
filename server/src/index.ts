@@ -345,7 +345,8 @@ async function main() {
     // state. API process only (never the backup worker); any failure stops
     // startup and the server never listens.
     await takeOverInstallationModules(database.pool,
-      legacyModuleValues(config.capabilities, config.outcomeReview?.enabled === true));
+      legacyModuleValues(config.capabilities, config.outcomeReview?.enabled === true),
+      undefined, config.pastMeetingRecovery?.enabled === true);
 
     // Migrations are applied only via migrate / migrate:prod — never on process start.
     await app.listen({ host: config.host, port: config.port });

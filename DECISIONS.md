@@ -4861,3 +4861,31 @@ It grants no deployment, host change, restore or production activation.
   recovery and operator access before reopening a restored installation.
 - PM and other candidates stay on their existing contracts until their own
   dependency, transition and disabled-state behavior have been verified.
+
+## MOD-006 — Product activation belongs to the application
+
+Accepted on 2026-12-13. Extends MOD-002 through MOD-005. Applies to future
+product capabilities and to existing ones as they migrate.
+
+- Use the installation operator, the shared registry, versioned PostgreSQL
+  state and atomic operator audit for routine activation and deactivation.
+  R4 has no authority over product state. A switch requires no SSH, root,
+  service restart, deployment, host reseal or regeneration of recovery evidence.
+  Reversing a decision is a new audited change with the current version.
+- Keep version compatibility, dependencies, authorization and data invariants
+  in the backend. A capability can be inseparable from another workflow.
+  Never add a per-feature host activation tool. An actual infrastructure
+  change follows the existing infrastructure review.
+- Deployment owns package verification, migrations, backups and health.
+  R4 retains infrastructure configuration, database identity, exclusion of
+  concurrent host operations and disaster recovery. Preserve the entire
+  environment baseline. A legacy value seeds a migrated module only once.
+- PM (PAST_MEETING_RECOVERY) follows V3. Stop new retrospective meeting
+  records and MEETING_HELD decisions when off, preserving history, exact
+  replay, submission and approval. Reject shutdown while V3 is enabled or
+  a PM reservation is live. Require PM before enabling V3. Never cascade
+  switches silently. Keep all existing job and role checks.
+- Calendar needs reminder scheduling and delivery reconciliation, JOB-010
+  needs offer continuity, and OVR-6 needs incident and notification continuity.
+  Keep their existing contracts until those transitions are safe. See
+  [PM rollout](docs/operations/pm-runtime.md).
