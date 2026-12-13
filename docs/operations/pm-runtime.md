@@ -1,6 +1,26 @@
 # MOD-006 · Geçmiş görüşme kaydı
 
-## Sürüm sırası
+## Ürün kararı ve çalışan kontrol
+
+[MOD-007](../../DECISIONS.md#mod-007--jobcard-ownership-and-r4-boundaries)
+kapsamında PM, gerçekleşen görüşmeyi kaydeden çekirdek JobCard işlevidir.
+[V3](../backlog/2026-12-12-outcome-review-v3/runtime.md) istisnaları
+inceleyerek işi aynı sonuç ve onay sürecine bağlar. İkisi de Core kapsamındadır.
+
+Mevcut sürümde iki teknik kontrol de yürürlükte. İlk devralmadan sonra
+`PAST_MEETING_RECOVERY` için PostgreSQL kaydı esas alınır. Yetkili operatör
+`/operator/modules` üzerinden sürüm kontrolüyle karar verir. Uygulama,
+modül durumunu ve denetim kaydını aynı işlemde yazar. Rutin değişiklikte
+ortam dosyasını, servisi ve R4 profilini olduğu gibi bırakın.
+
+V3 açıkken PM kapatılamaz (`PM_REQUIRED`). Süresi dolmamış bir geçmiş
+görüşme rezervasyonu varsa `PM_BUSY` sonucu alınır. İşlemin tamamlanmasını
+veya süresinin dolmasını bekleyin. Kapatma yeni `RECORD_PAST_MEETING` ve
+`MEETING_HELD` girişlerini durdurur. Mevcut kayıtların sonuç ve onay akışı,
+başarılı isteklerin tekrarı ve geçmiş korunur. Kontrollerin gelecekteki
+ömrü ayrı değerlendirilir.
+
+## İlk geçiş sırası (yalnız devralma öncesi)
 
 1. Önce uyumluluk sürümünü dağıtın. PM satırı oluşturmaz ve mevcut V3 ayarını
    korur. Bu sürüm ilk devralma sonrasında yalnızca aynı başlangıç değerindeki
@@ -10,26 +30,22 @@
    PM başlangıç değeri mevcut PAST_MEETING_RECOVERY_ENABLED ayarından bir kez
    alınır. Kurulum ortamını, R4 kayıtlarını ve mevcut V3 kararını koruyun.
    Sağlık, yedek, modül durumu ve denetim kaydını doğrulayın.
-3. Operatör panelinde Modüller bölümünden Geçmiş görüşme kaydı ayarını yönetin.
-   V3 açıksa önce V3 için ayrı bir kapatma kararı gerekir. Bekleyen kayıt
-   varsa tamamlanmasını veya süresinin dolmasını bekleyin. Yeniden açarken
-   önce PM, ardından gerekiyorsa V3 açılır. Kartı yenileyerek yetkili kişinin
-   işlem seçeneklerini kontrol edin.
-4. İlk PM değişikliğinden sonra yalnızca PM durumunu veritabanından okuyan
-   sürüme dönün. Geri yüklemede trafiği açmadan önce modül ve denetim
-   kayıtlarını, bağımlılıkları ve bekleyen işlemleri birlikte doğrulayın.
-   Eski betiği çalıştırmayın, satır silmeyin ve ortamı yeniden mühürlemeyin.
+3. İlk geçişten sonra kartı yenileyip yetkili kişinin işlem seçeneklerini
+   doğrulayın. PM ve V3 için bağımsız operatör kararları gerekir. Birini
+   açmak veya kapatmak diğerini kendiliğinden değiştirmez.
 
 ## Sürüm ve veri güvenliği
 
-- Uygulama sürümünden önceki son sürüm uyumluluk sürümü olmalıdır. İlk
-  devralmadan sonra eski PM veya V3 etkinleştirme araçlarını kullanmayın.
+- İlk PM devralmasında önceki sürüm PM uyumluluk sürümü olmalıdır.
+  İlk PM operatör değişikliğinden sonra yalnızca iki kaydı ve denetim geçmişini
+  destekleyen bir sürüme dönün. [Yayın rehberindeki geri dönüş kontrolünü](production-deployment.md#migration-rollback-and-backup-policy)
+  uygulayın. İlk devralmadan sonra eski PM veya V3 etkinleştirme araçlarını kullanmayın.
   Yarım kalmış bir altyapı işlemini önce kendi sürümünün kurtarma
   prosedürüyle sonuçlandırın.
 - Geçmiş görüşme kaydı kapalıyken açık bir öneri diğer kararlarla çözülebilir.
   Önceki kararı, geçmiş görüşmeyi ve onay geçmişini koruyun. Başarılı bir
   isteğin tekrarı ikinci bir kayıt veya bildirim üretmez.
-- Şema kontrolünden sonra PAST_MEETING_RECOVERY satırında başlangıç için
+- İlk devralmanın hemen ardından PAST_MEETING_RECOVERY satırında başlangıç için
   ENV_TAKEOVER ve sürüm 1 beklenir. Sonraki operatör kararlarında sürüm artar,
   kaynak OPERATOR olur. Aynı değişiklik için tek MODULE_STATE_CHANGED
   kaydı bulunmalıdır. Eksik satırı ortam ayarından yeniden üretmeyin.

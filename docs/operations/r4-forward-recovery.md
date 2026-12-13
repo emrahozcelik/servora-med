@@ -4,6 +4,11 @@ This contract adds a separate forward-recovery phase to the existing reviewed
 host helper. It does not authorize a production deployment, host bootstrap,
 restore, database downgrade, or migration by itself.
 
+This document covers the special attempt-bound route. For ordinary
+releases, including authorized pending migrations, use the
+[OPS-DEPLOY-002 workflow](production-deployment.md#controlled-production-automation-r1r2).
+An outstanding attempt must be resolved on its owning route.
+
 ## Authority and identities
 
 The operator uses the existing local-first wrapper and exact-main CI evidence.
@@ -58,10 +63,10 @@ has already happened; production bootstrap requires separate explicit approval.
 Local CI provenance remains `local-operator-attested`: these digests prove file
 integrity and bind the request, not cryptographic independent CI authenticity.
 
-## Normal migration deployment
+## Attempt-bound migration deployment
 
-The existing wrapper additionally accepts `--attempt-id UUID`. A migration
-requires an explicit grant **and** `--allow-migrations`. Attempt-bound mode
+A deploy on this route requires `--attempt-id UUID`, an explicit grant
+and `--allow-migrations` even for an identical catalog. Attempt-bound mode
 requires a prebuilt Linux release artifact. CI evidence may be either a verified
 local bundle (`--ci-mode local`) **or** an exact-main successful GitHub Actions
 push CI receipt (`--ci-mode github --ci-run-id RUN`) with a successful

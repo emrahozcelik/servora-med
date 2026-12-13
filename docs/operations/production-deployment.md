@@ -2,6 +2,21 @@
 
 **Ubuntu 24.04 VPS** reference topology (Slice 11). For the **initial macOS pilot** with Cloudflare Tunnel (no inbound app ports), use [local-macos-cloudflare-tunnel.md](./local-macos-cloudflare-tunnel.md) instead.
 
+## Select the procedure
+
+Follow [MOD-007](../../DECISIONS.md#mod-007--jobcard-ownership-and-r4-boundaries).
+
+- For application code on a provisioned host, use [Production Deploy](#controlled-production-automation-r1r2).
+  Review [migration and rollback compatibility](#migration-rollback-and-backup-policy)
+  before dispatch. The normal service restart is part of deployment.
+- For an existing [PM](pm-runtime.md) or [V3](../backlog/2026-12-12-outcome-review-v3/runtime.md)
+  control, use the installation operator. Leave the host and environment
+  unchanged. Do not run deployment or a retired activation tool.
+- For a real [host contract change](#host-package-updates-and-the-sealed-host-profile),
+  identify the affected files and profile entries before maintenance.
+  Resolve an outstanding [R4 attempt](r4-forward-recovery.md) through its
+  owning recovery procedure before a new deployment.
+
 ## B1-01 bootstrap restriction
 
 The [persistent management fence](./b1-01-persistent-bootstrap-fence.md) is an
@@ -272,13 +287,15 @@ connection use the whole step timeout.
 Without `allow_migrations`, a release whose catalog has pending migrations stops
 at the host gate with `PENDING_MIGRATIONS_REQUIRE_EXPLICIT_AUTHORIZATION`
 after the predeploy backup and before any service stop; nothing is applied.
-Rerun with the checkbox ticked to apply them.
+Review the pending set and confirm [host recovery readiness](#host-package-updates-and-the-sealed-host-profile)
+before retrying with explicit migration permission. Normal preflight does
+not currently remeasure Node, the service unit or Chrony.
 
 ### One-time host transition (OPS-DEPLOY-002)
 
-The installed B1-01 fence predates OPS-DEPLOY-002 and still requires an attempt
-UUID. Before the first one-action deployment, root applies the bounded,
-pinned transition once (not part of the release artifact, never in sudoers):
+The original B1-01 fence required an attempt UUID. On a host still using
+that version, root applies the bounded, pinned transition once before
+the first one-action deployment. Keep it outside release artifacts and sudoers.
 
 ```bash
 # on the operator Mac, from the exact merged main checkout
@@ -397,12 +414,11 @@ available to an operator running `ops/deploy-production.sh --attempt-id` locally
 for R4 forward recovery or a release that deliberately needs a root grant.
 The rest of this section describes that route.
 
-Every workflow deployment uses an existing, separately issued genuine
-root-owned approval and a **prebuilt Linux/amd64** release archive. The
-workflow itself issues no approval and has no attempt-less or
-migration-disabled branch. Local CI is **optional**, not the mandatory
-source of deployment evidence when GitHub Actions `CI` is green.
-The source SHA must be current `main`; do not reuse an older SHA's CI or archive.
+For this special route, obtain a separate root-owned approval and a
+prebuilt Linux/amd64 archive for the exact release. The steps below use
+GitHub CI evidence for current main. Local evidence is a separately
+attested alternative when hosted runners are unavailable. Never reuse an
+older SHA's CI or package.
 
 The `server` check aggregates `server-checks` and four balanced Vitest shards.
 Each shard runs serially against its own PostgreSQL 17 service. The gate verifies
@@ -447,7 +463,7 @@ relaxes the host approval or bypasses Chrony/NTS/TT-A bootstrap.
 
 Only *after* a genuine root approval exists, run `ops/deploy-production.sh
 --sha <sha> --ci-mode github --ci-run-id <run> --artifact <archive>
---attempt-id <uuid> [--allow-migrations|--forward-recovery]` from a clean exact
+--attempt-id <uuid> (--allow-migrations | --forward-recovery)` from a clean exact
 main checkout (Node 22, `GITHUB_TOKEN` from `gh auth token`, the
 `servora-deploy` key file and pinned known_hosts). The approval is issued
 separately for that exact SHA/catalog/CI/artifact and is never created or
@@ -461,18 +477,15 @@ extended by the runner, which enforces:
 - existing host time/profile, migration catalog, predeploy/postdeploy backup,
   health and browser checks.
 
-If any one of these conditions fails, **HOLD**. Keep the local evidence path
-available as an optional alternative for environments where hosted CI is not
-available. The two modes are separately attested; never synthesize local
-evidence, use an old run, supply an arbitrary digest, or route a migration
-through the no-attempt legacy deployment path.
+Stop this attempt if any condition fails. Never substitute fabricated
+evidence or fall back to normal deployment to bypass an outstanding attempt.
 
-The workflow passes `--allow-migrations` only to select the existing guarded
-attempt-bound host route. It is not an approval: the genuine root approval's
-exact catalog bounds which migrations (if any) may run, and an identical
-catalog applies zero SQL. The unchanged host approval/TT-A, admission window
-and start budgets still apply; the workflow adds no approval, renewal or
-budget mechanism.
+For an attempt-bound deploy the host requires `--allow-migrations` even
+when the catalogs match. The root approval limits the exact catalog and
+an identical catalog applies zero SQL. TT-A, admission windows and start
+budgets still apply. For [forward recovery](r4-forward-recovery.md) use
+`--forward-recovery` without `--allow-migrations`. On the normal workflow
+the migration checkbox never selects this special route.
 
 The separate `67d3318` installed-OLD cutover attestation
 ([B1-03](./b1-03-cutover-attestation.md)) is a one-time identity/plan record
@@ -480,12 +493,10 @@ for the missing-original-artifact case only. It is not a workflow input, not a
 substitute for the genuine root approval, and this workflow change added no
 second deployment mode for it.
 
-**Important for migration 061:** this workflow change itself creates a new
-main SHA. The green run for `3287ded4...` has no release artifact and cannot
-be relabeled as a newer run. Obtain fresh exact-main CI and its package after
-this change is merged. Host B1 Trusted Time and B3 privileged-module drift
-remain independent blockers; this section authorizes neither a bootstrap nor
-a production migration.
+**Historical migration 061.** The run for `3287ded4...` lacked the release
+artifact. Its B1 Trusted Time and B3 privileged-module issues belonged to
+that transition. Use the exact candidate's evidence and actual host state
+for current releases.
 
 ### Local-first operation (when GitHub-hosted runners are unavailable)
 
@@ -755,20 +766,19 @@ database guard prerequisite below still applies. The separate
 [platform activation design](platform-db-access.md#separate-activation-design)
 has its own approval and host qualification.
 
-The workflow passes `--allow-migrations` only when the operator ticks
-`allow_migrations`. On the normal route it permits exactly the pending
-migrations shipped in the candidate release, after the predeploy backup; on the
-attempt-bound route the root approval's exact catalog bounds the SQL. The helper compares the
-candidate catalog with production `schema_migrations` before invoking the
-tracked `dist/db/migrate.js` runner using an ordered history contract.
-Production must be either `EXACT` or an exact ordered prefix
-(`PREFIX_WITH_PENDING`) of the candidate catalog. An `EXACT` match applies zero
-SQL. Prefix migrations stop with
-`PENDING_MIGRATIONS_REQUIRE_EXPLICIT_AUTHORIZATION` unless `allow_migrations`
-is ticked (normal route) or the root approval authorizes those exact pending
-migrations (attempt-bound route). `DIVERGENT`,
-`DATABASE_AHEAD`, `DUPLICATE_HISTORY`, and `INVALID_CATALOG` states always stop,
-even when migrations are explicitly allowed. It records aggregate organization,
+Normal Production Deploy passes `--allow-migrations` only when the operator
+selects `allow_migrations`. After the predeploy backup, the helper compares
+production `schema_migrations` with the candidate's ordered catalog.
+
+- `EXACT` applies zero SQL.
+- `PREFIX_WITH_PENDING` permits only the remaining candidate migrations
+  through `dist/db/migrate.js`. Without explicit permission the normal route
+  stops with `PENDING_MIGRATIONS_REQUIRE_EXPLICIT_AUTHORIZATION` before
+  service stop. A separately selected [attempt-bound deploy](#attempt-bound-route-recovery-and-special-releases-only)
+  requires both explicit scope and the approved catalog.
+
+`DIVERGENT`, `DATABASE_AHEAD`, `DUPLICATE_HISTORY`, and `INVALID_CATALOG` states always stop,
+even when migrations are explicitly allowed. The helper records aggregate organization,
 admin, staff, customer, product, job, and demo-data counts before and after the
 runner and fails if they move unexpectedly. No arbitrary SQL or automatic
 database restore is available.
@@ -803,12 +813,22 @@ from this runbook. Conceptually:
 - an exact catalog match → no pending migration
 - a non-prefix, ahead, duplicate, or otherwise divergent history → deployment stops
 
-If activation/health/browser smoke fails and zero migrations were applied, the
-old release may be switched back atomically and the application restarted. A
-migration-applied deployment never receives an automatic application or
-database rollback. A healthy application with a failed postdeploy backup is
-reported as `LIVE_BUT_POSTDEPLOY_BACKUP_FAILED` and is not rolled back solely
-for that backup failure.
+**Before dispatching a change to persisted state or its meaning**, verify
+the previous release can read the candidate's
+persisted data and start with its module and audit rows. A startup takeover
+can write new keys even when zero migrations run. Rehearse the transition
+with representative state in isolation. If the previous binary cannot
+safely resume work, stage a compatible release first. Never delete rows,
+downgrade the schema or restore env authority to make rollback succeed.
+
+On the normal route, a confirmed zero migration count allows an automatic
+application switch back on startup, health, release identity or browser
+smoke failure. The deployment still fails. Applied migrations preclude
+automatic rollback. Treat an unknown count as unresolved. For an
+attempt-bound smoke failure preserve the attempt and follow R4 recovery
+(`MANUAL_REQUIRED_ATTEMPT_FENCED`). No route automatically restores the DB.
+A healthy release with a failed postdeploy backup reports
+`LIVE_BUT_POSTDEPLOY_BACKUP_FAILED` and stays live.
 
 For a release containing the SCH-001 addendum's released-reservation predicate
 (RESCUE-004/A), that automatic switch happens after candidate ingress, so it is
@@ -948,18 +968,20 @@ bash ops/deploy-production.sh --sha <40-character-main-sha> --allow-migrations
 
 ### MOD-005 outcome review transition
 
-Follow the [two-release rollout](../backlog/2026-12-12-outcome-review-v3/runtime.md)
-before the first V3 module row. A pre-compatibility binary cannot start
-after takeover. Keep the old env bytes intact. Switch only in the operator
-panel after the runtime release has passed postdeploy checks.
+The [V3](../backlog/2026-12-12-outcome-review-v3/runtime.md) and
+[PM](pm-runtime.md) bridge sequences apply to their respective first
+takeovers. Once both rows exist, evaluate **both** against the rollback
+target. The original V3 runtime predates PM registry support. After an
+operator change, the corresponding bridge rejects the changed version
+even if the original boolean is restored. Verify state and audit after
+deployment or restore. Leave legacy env values intact.
 
 ### MOD-002 operator first grant
 
 Migration 074 creates the installation operator and module-state tables
-(see [SERVORA_MED_SCHEMA_DRAFT.md](../../SERVORA_MED_SCHEMA_DRAFT.md) §8.1). The
-release that ships it is a migration deployment, so it needs `allow_migrations`
-(`--allow-migrations`) under the migration policy above, with explicit approval
-for that run.
+(see [SERVORA_MED_SCHEMA_DRAFT.md](../../SERVORA_MED_SCHEMA_DRAFT.md) §8.1).
+If 074 is pending, select `allow_migrations` under the migration policy above.
+Once applied, 074 alone requires no further migration permission.
 
 On the first start with 074, the API process takes over the legacy
 `OVERVIEW_DASHBOARD_ENABLED` value once: it writes the `OVERVIEW` state row
@@ -1152,6 +1174,10 @@ Migration failure reality: runner is transaction-per-migration. If `030` and `03
 
 ### Rollback
 
+These notes describe the retired legacy helper only. For current releases
+follow the [migration and rollback policy](#migration-rollback-and-backup-policy),
+including application data compatibility.
+
 - Application: repoint `current` to previous release **only if** schema is still compatible with that release.
 - Database: forward-only; no automated destructive rollback.
 - If post-activation health fails, report failure per operations policy — automatic application/database rollback is a separate design decision.
@@ -1294,18 +1320,15 @@ or database cutover UI, and automatic database rollback.
 
 ### Attempt-bound migration and forward-recovery
 
-For migration deployments on the R4-bootstrap host, see
-[R4 forward-recovery](r4-forward-recovery.md). The existing wrapper now requires
-`--attempt-id UUID` with `--allow-migrations`; root-sealed approval/profile and
-installed modules/unit/lock library are prerequisites. Normal zero-migration
-releases preserve their existing contract when no recovery attempt is pending.
-`--forward-recovery` uses the already sealed candidate without another transfer
-or migration. This documentation does not authorize production bootstrap/deploy.
-
+Use [the normal migration policy](#migration-rollback-and-backup-policy)
+when no attempt is pending and the change is a normal release. Only the
+[special route](#attempt-bound-route-recovery-and-special-releases-only)
+requires an attempt UUID and sealed approval. Follow [R4 forward recovery](r4-forward-recovery.md)
+for the existing sealed candidate. Do not transfer or migrate it again.
 
 ## Issue #369 TT-A — proposed infrastructure/approval bootstrap boundary
 
-Production remains NO-GO. TT-A does not authorize installation, NTP configuration
+The original TT-A proposal granted no production approval. It does not authorize installation, NTP configuration
 changes, grant issuance, service restart, migration or deployment on production.
 OPS-TT-001 and the R4 format-2 contract require separately reviewed administrator
 provisioning of `trusted-time.mjs` alongside the existing fixed modules and an
@@ -1325,7 +1348,7 @@ cannot identify the correct one: fail closed.
 The runtime makes only bounded local monitoring queries and fixed kernel reads;
 it never changes clock configuration or adds a periodic clock worker. Sync health
 is not elapsed-time proof, and reboot cannot validate an old unconsumed grant.
-A3 backup freshness remains unfixed by TT-A and is still a production blocker.
+TT-A left A3 backup freshness unresolved. See the TT-B transition below.
 
 The deploy identity must not receive issuer/Node/shell/systemctl authority. The
 root administrator's `issueRootApproval(fields, ttlMs)` API takes independently
