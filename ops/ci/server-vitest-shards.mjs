@@ -3,6 +3,7 @@ import { join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const SERVER_SHARDS = 4;
+const BR7_RESTORE = 'tests/backup-restore-dr-postgres.test.ts';
 const DEFAULT_MILLISECONDS = 3000;
 const observedMilliseconds = JSON.parse(readFileSync(new URL('./server-vitest-weights.json', import.meta.url), 'utf8'));
 
@@ -43,6 +44,7 @@ export function verifyServerShardCoverage(reports, run) {
 
   const inventory = latest.get('inventory');
   if (!inventory) throw new Error('Missing server file inventory');
+  if (!inventory.files.includes(BR7_RESTORE)) throw new Error('Missing BR7 database restore suite');
   const groups = planServerShards(inventory.files);
   const totals = { files: inventory.files.length, passed: 0, skipped: 0 };
   for (const [index, expected] of groups.entries()) {
@@ -56,6 +58,9 @@ export function verifyServerShardCoverage(reports, run) {
       const cases = report.files[file];
       if (!Array.isArray(cases) || cases.length === 0) throw new Error(`Missing test cases for ${file}`);
       for (const [, , , , state] of cases) {
+        if (file === BR7_RESTORE && state !== 'passed') {
+          throw new Error(`BR7 database restore must pass: ${state}`);
+        }
         if (state === 'passed') totals.passed++;
         else if (state === 'skipped' || state === 'todo') totals.skipped++;
         else throw new Error(`Unexpected test result for ${file}: ${state}`);

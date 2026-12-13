@@ -335,6 +335,8 @@ jobs:
       - name: Run server Vitest shard
         env:
           SHARD_INDEX: ${{ matrix.index }}
+          # Exercise the isolated database restore with real PM/V3 decisions.
+          BR7_DB_ACCEPTANCE: '1'
           PG_DUMP_BIN: /usr/lib/postgresql/17/bin/pg_dump
           PG_RESTORE_BIN: /usr/lib/postgresql/17/bin/pg_restore
           PSQL_BIN: /usr/lib/postgresql/17/bin/psql
