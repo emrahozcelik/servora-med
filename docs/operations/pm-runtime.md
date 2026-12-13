@@ -20,9 +20,44 @@
    kayıtlarını, bağımlılıkları ve bekleyen işlemleri birlikte doğrulayın.
    Eski betiği çalıştırmayın, satır silmeyin ve ortamı yeniden mühürlemeyin.
 
+## Sürüm ve veri güvenliği
+
+- Uygulama sürümünden önceki son sürüm uyumluluk sürümü olmalıdır. İlk
+  devralmadan sonra eski PM veya V3 etkinleştirme araçlarını kullanmayın.
+  Yarım kalmış bir altyapı işlemini önce kendi sürümünün kurtarma
+  prosedürüyle sonuçlandırın.
+- Geçmiş görüşme kaydı kapalıyken açık bir öneri diğer kararlarla çözülebilir.
+  Önceki kararı, geçmiş görüşmeyi ve onay geçmişini koruyun. Başarılı bir
+  isteğin tekrarı ikinci bir kayıt veya bildirim üretmez.
+- Şema kontrolünden sonra PAST_MEETING_RECOVERY satırında başlangıç için
+  ENV_TAKEOVER ve sürüm 1 beklenir. Sonraki operatör kararlarında sürüm artar,
+  kaynak OPERATOR olur. Aynı değişiklik için tek MODULE_STATE_CHANGED
+  kaydı bulunmalıdır. Eksik satırı ortam ayarından yeniden üretmeyin.
+- Geri yüklemede PM kapalıyken V3 açık görünüyorsa yeni sonuç işlemleri
+  engellenir. Ayarları denetim geçmişiyle karşılaştırıp operatör panelinde
+  uzlaştırın. Geçmiş kayıtları silmeyin.
+
 ## Operator screen contract
 
 Reuse /operator/modules in registry order. Keep the module status, description
 and P-01 action, then the existing P-02 ConfirmationAction with disabled and
 preserved effects, cancel and confirm. Retain focus return and error recovery.
 No new routes, customer controls, layout or permission.
+
+### Local verification · 2026-12-13
+
+The Chromium capture uses the real registry and UI with synthetic operator
+responses. At 320×720, 390×844 and 1440×900 both PM confirmations fit without
+scrolling. Space opened each dialog, Escape closed it and focus returned to
+the switch. The script checks the action bounds as well as horizontal overflow.
+WebKit and screen readers were not tested in this pass.
+
+Run these checks against an isolated PostgreSQL 17 test database. Run the
+browser script after the server build. The optional old-client test requires
+the pinned Git object from the MOD-005 runbook.
+
+```sh
+(cd server && npm run build && npm test -- --run tests/pm- tests/outcome-review-postgres.test.ts)
+(cd web && OUTCOME_OPERATOR_CAPTURE=1 node scripts/operator-modules-capture.mjs)
+node --test ops/tests/product-switch-boundary.test.mjs
+```

@@ -79,7 +79,7 @@ import { OverviewService } from './modules/overview/service.js';
 import { overviewRoutes } from './modules/overview/routes.js';
 import { moduleGate } from './modules/installation-modules/gate.js';
 import { legacyModuleValues } from './modules/installation-modules/takeover.js';
-import { outcomePrerequisites, readOutcomeAdmission } from './modules/job-cards/outcome-admission.js';
+import { outcomePrerequisites, pastMeetingAdmission, readOutcomeAdmission } from './modules/job-cards/outcome-admission.js';
 import {
   PostgresModuleStateReader,
   readModuleEnabledOrFalse,
@@ -266,7 +266,7 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
   const moduleStateReader: ModuleStateReader = dependencies.moduleStateReader
     ?? (dependencies.pool
       ? new PostgresModuleStateReader(dependencies.pool)
-      : staticModuleStateReader(legacyModuleValues(config.capabilities)));
+      : staticModuleStateReader(legacyModuleValues(config.capabilities, config)));
   if (dependencies.authRepository) {
     // Warm BOTH KDF-class sentinels BEFORE the app can serve any request.
     // Deriving either lazily on the first login would make that one request
@@ -310,7 +310,7 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
         { intentTtlMs: config.lifecycleIntentTtlMs },
         { enabled: config.assignmentWindow?.enabled === true },
         { enabled: config.saleDeliveryAttempts?.enabled === true },
-        { enabled: config.pastMeetingRecovery?.enabled === true },
+        pastMeetingAdmission(moduleStateReader, app.log),
         async (tx) => outcomeReady && await tx.outcomeReviewEnabled(),
       );
       await app.register(jobCardRoutes, {

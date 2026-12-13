@@ -1338,7 +1338,7 @@ if (databaseUrl && process.env.OUTCOME_BROWSER_DIR) it('real outcome HTTP sessio
     }
     const config=loadConfig({NODE_ENV:'test',DATABASE_URL:databaseUrl,LOG_LEVEL:'silent',
       LATENESS_ALERTS_ENABLED:'true',JOB_ASSIGNMENT_WINDOW_ENABLED:'true',CALENDAR_ENABLED:'true',PAST_MEETING_RECOVERY_ENABLED:'true'});
-    await takeOverInstallationModules(pool, legacyModuleValues(config.capabilities, config.outcomeReview?.enabled));
+    await takeOverInstallationModules(pool, legacyModuleValues(config.capabilities, config));
     const operator = new PostgresOperatorRepository(pool);
     const now = new Date();
     const passwordHash = 'synthetic';
@@ -1389,7 +1389,7 @@ describe.skipIf(!databaseUrl)('MOD-005 runtime outcome admission', () => {
   it('refuses a finalizer from an older module version even if admission is open again', async () => {
     await withPmSchema('or_epoch', async pool => {
       const { id, staff, service } = await meeting(pool, 'G');
-      await takeOverInstallationModules(pool, legacyModuleValues(undefined, true));
+      await takeOverInstallationModules(pool, legacyModuleValues(undefined, { outcomeReview: { enabled: true }, pastMeetingRecovery: { enabled: true } }));
       let writes = 0;
       const changing = new OutcomeService(pool, async (client, write) => {
         if (write && ++writes === 2) {
@@ -1412,7 +1412,7 @@ describe.skipIf(!databaseUrl)('MOD-005 runtime outcome admission', () => {
   it('serializes switches, rejects a pending reservation and keeps replay after shutdown', async () => {
     await withPmSchema('or_runtime', async pool => {
       const { id, manager, staff, service, item } = await delivery(pool, 'T1');
-      await takeOverInstallationModules(pool, legacyModuleValues(undefined));
+      await takeOverInstallationModules(pool, legacyModuleValues(undefined, { pastMeetingRecovery: { enabled: true } }));
       const repo = new PostgresJobCardRepository(pool);
       const live = new OutcomeService(pool, readOutcomeAdmission, repo, service);
       const operator = new PostgresOperatorRepository(pool, true);
@@ -1461,7 +1461,7 @@ describe.skipIf(!databaseUrl)('MOD-005 runtime outcome admission', () => {
         holder.release();
       }
       expect(await change(false, 2)).toMatchObject({ kind: 'OK', row: { version: 3 } });
-      await takeOverInstallationModules(pool, legacyModuleValues(undefined, true));
+      await takeOverInstallationModules(pool, legacyModuleValues(undefined, { outcomeReview: { enabled: true }, pastMeetingRecovery: { enabled: true } }));
       expect(await live.execute(staff, id, proof)).toEqual(result);
       expect((await pool.query(`SELECT new_value FROM operator_audit_events
         WHERE module_key='JOB_OUTCOME_REVIEW' AND event_type='MODULE_STATE_CHANGED'
@@ -1472,7 +1472,7 @@ describe.skipIf(!databaseUrl)('MOD-005 runtime outcome admission', () => {
         .toEqual([{ enabled: false }]);
       await pool.query("DELETE FROM installation_module_state WHERE module_key='JOB_OUTCOME_REVIEW'");
       await expect(live.read(staff, id)).rejects.toMatchObject({ statusCode: 503 });
-      await expect(takeOverInstallationModules(pool, legacyModuleValues(undefined, true))).rejects.toThrow(/controlled recovery/);
+      await expect(takeOverInstallationModules(pool, legacyModuleValues(undefined, { outcomeReview: { enabled: true }, pastMeetingRecovery: { enabled: true } }))).rejects.toThrow(/controlled recovery/);
     });
   }, 30000);
 });

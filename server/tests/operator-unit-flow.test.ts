@@ -62,7 +62,7 @@ beforeAll(async () => {
   await admin.query(`CREATE SCHEMA ${schema}`);
   pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema},public` });
   await runMigrations({ migrationsDirectory, store: new PostgresMigrationStore(pool) });
-  await takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: false, JOB_OUTCOME_REVIEW: false });
+  await takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false });
   const org = (await pool.query<{ id: string }>("INSERT INTO organizations (name) VALUES ('Op flow') RETURNING id")).rows[0]!.id;
   await pool.query(
     "INSERT INTO users (organization_id, name, email, password_hash, role) VALUES ($1, 'Customer Admin', 'admin@example.com', $2, 'ADMIN')",
@@ -148,7 +148,7 @@ describe.skipIf(!databaseUrl)('operator CLI, session and module toggle (MOD-002)
     expect((await app!.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: token } })).statusCode).toBe(401);
 
     const modules = (await app!.inject({ method: 'GET', url: '/api/operator/modules', headers })).json().modules;
-    expect(modules).toHaveLength(3);
+    expect(modules).toHaveLength(4);
     expect(modules[0]).toMatchObject({ key: 'OVERVIEW', enabled: false, version: 1 });
     expect(modules[1]).toMatchObject({ key: 'MESSAGING', enabled: false, version: 1 });
 

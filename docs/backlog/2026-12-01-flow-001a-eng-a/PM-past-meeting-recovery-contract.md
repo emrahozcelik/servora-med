@@ -22,8 +22,9 @@ emits, any change to the normal START/live meeting flow.
 PR-1 can reach production through any later unrelated release, so it must be
 inert on its own:
 
-- Env flag `PAST_MEETING_RECOVERY_ENABLED`, read like `SALE_DELIVERY_ATTEMPTS_ENABLED`
-  (`server/src/config.ts`), default `false`. When false: the new endpoint
+- [MOD-006](../../operations/pm-runtime.md) reads `PAST_MEETING_RECOVERY_ENABLED`
+  once at takeover (default false). The operator controls runtime admission.
+  Completed receipts replay across shutdown. When disabled, a new valid record request
   answers `409 PAST_MEETING_RECOVERY_DISABLED`; `MEETING_HELD` is rejected
   with `400 VALIDATION_ERROR` on `resolution`; both DTO availability facts are
   `false`. Migration 082 applies regardless of the flag.

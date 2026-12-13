@@ -1,5 +1,7 @@
 # PM production yayını — son onay raporu
 
+> Tarihsel kayıt. MOD-006 ile PM yönetimi [operatör paneline](../../operations/pm-runtime.md) taşındı. Aşağıdaki root prosedürünü yeni kurulumlarda veya rutin değişikliklerde kullanmayın.
+
 **Tarih:** 11 Aralık 2026 · **Durum:** onay bekliyor; production HOLD.
 
 > **Son aday (11 Aralık):** son aday, R4 PM aktivasyon aracı PR'ının main'e
@@ -167,7 +169,7 @@ kullanılamaz.
 
 **Araç: `ops/recovery-tools/pm-recovery-activation`.** Root-only ve
 hash-pinned; release artefaktında yoktur ve deploy sudoers'a eklenmez.
-Sözleşmesi [recovery-tools README](../../../ops/recovery-tools/README.md#pm-recovery-flag-activation)
+Sözleşmesi [recovery-tools README](../../../ops/recovery-tools/README.md#product-module-changes)
 belgesindedir.
 
 - **Ne değiştirir:**

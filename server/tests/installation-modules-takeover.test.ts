@@ -75,22 +75,23 @@ describe('installation module pure helpers (R0)', () => {
   });
 
   it('legacyModuleValues extracts capabilities for modules with legacyEnvKey', () => {
-    expect(legacyModuleValues(undefined)).toEqual({ OVERVIEW: false, MESSAGING: false, JOB_OUTCOME_REVIEW: false });
+    expect(legacyModuleValues(undefined)).toEqual({ OVERVIEW: false, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false });
     expect(legacyModuleValues({
       overviewDashboard: true,
       calendar: true,
       messaging: false,
       backup: false,
-    })).toEqual({ OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false });
+    })).toEqual({ OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false });
   });
 });
 
 describe.skipIf(!databaseUrl)('installation module takeover (MOD-002)', () => {
   it('takes an existing enabled outcome flag over exactly once without projecting it on login', async () => {
     await reset();
-    await takeOverInstallationModules(pool!, legacyModuleValues(undefined, true));
-    await takeOverInstallationModules(pool!, legacyModuleValues(undefined, false));
+    await takeOverInstallationModules(pool!, legacyModuleValues(undefined, { outcomeReview: { enabled: true }, pastMeetingRecovery: { enabled: true } }));
+    await takeOverInstallationModules(pool!, legacyModuleValues(undefined));
     const reader = new PostgresModuleStateReader(pool!);
+    expect(await reader.read('PAST_MEETING_RECOVERY')).toMatchObject({ enabled: true, version: 1, source: 'ENV_TAKEOVER' });
     expect(await reader.read('JOB_OUTCOME_REVIEW')).toMatchObject({ enabled: true, version: 1, source: 'ENV_TAKEOVER' });
     expect(await readModuleCapabilities(reader, console)).toEqual({ overviewDashboard: false, messaging: false });
   });
@@ -98,17 +99,17 @@ describe.skipIf(!databaseUrl)('installation module takeover (MOD-002)', () => {
   it('takes the env value over once and writes one system audit event', async () => {
     await reset();
     const at = new Date('2026-11-26T10:00:00.000Z');
-    await takeOverInstallationModules(pool!, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false }, () => at);
+    await takeOverInstallationModules(pool!, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false }, () => at);
     const row = await new PostgresModuleStateReader(pool!).read('OVERVIEW');
     expect(row).toMatchObject({ enabled: true, version: 1, source: 'ENV_TAKEOVER', updatedByOperatorId: null });
 
     // Restart with a different env value: no effect, no second event.
-    await takeOverInstallationModules(pool!, { OVERVIEW: false, MESSAGING: true, JOB_OUTCOME_REVIEW: false });
+    await takeOverInstallationModules(pool!, { OVERVIEW: false, MESSAGING: true, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false });
     expect((await new PostgresModuleStateReader(pool!).read('OVERVIEW'))?.enabled).toBe(true);
     const events = await pool!.query(
       "SELECT actor_kind, operator_id, module_key, new_value, occurred_at FROM operator_audit_events WHERE event_type = 'MODULE_STATE_TAKEN_OVER' ORDER BY module_key",
     );
-    expect(events.rows).toHaveLength(3);
+    expect(events.rows).toHaveLength(4);
     expect(events.rows.find((r) => r.module_key === 'OVERVIEW')).toMatchObject({
       actor_kind: 'SYSTEM', operator_id: null, module_key: 'OVERVIEW',
       new_value: { enabled: true, source: 'ENV_TAKEOVER' }, occurred_at: at,
@@ -117,28 +118,28 @@ describe.skipIf(!databaseUrl)('installation module takeover (MOD-002)', () => {
 
   it('takes an unset env (false) over as disabled on an empty database', async () => {
     await reset();
-    await takeOverInstallationModules(pool!, { OVERVIEW: false, MESSAGING: false, JOB_OUTCOME_REVIEW: false });
+    await takeOverInstallationModules(pool!, { OVERVIEW: false, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false });
     expect((await new PostgresModuleStateReader(pool!).read('OVERVIEW'))?.enabled).toBe(false);
   });
 
   it('concurrent startups produce exactly one row and one event', async () => {
     await reset();
     await Promise.all([
-      takeOverInstallationModules(pool!, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false }),
-      takeOverInstallationModules(pool!, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false }),
-      takeOverInstallationModules(pool!, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false }),
+      takeOverInstallationModules(pool!, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false }),
+      takeOverInstallationModules(pool!, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false }),
+      takeOverInstallationModules(pool!, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false }),
     ]);
-    expect((await pool!.query('SELECT 1 FROM installation_module_state')).rowCount).toBe(3);
+    expect((await pool!.query('SELECT 1 FROM installation_module_state')).rowCount).toBe(4);
     expect((await pool!.query(
       "SELECT 1 FROM operator_audit_events WHERE event_type = 'MODULE_STATE_TAKEN_OVER'",
-    )).rowCount).toBe(3);
+    )).rowCount).toBe(4);
   });
 
   it('fails closed when the row is missing but a takeover event exists', async () => {
     await reset();
-    await takeOverInstallationModules(pool!, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false });
+    await takeOverInstallationModules(pool!, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false });
     await pool!.query('DELETE FROM installation_module_state');
-    await expect(takeOverInstallationModules(pool!, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false })).rejects.toThrow(/controlled recovery/);
+    await expect(takeOverInstallationModules(pool!, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false })).rejects.toThrow(/controlled recovery/);
     expect((await pool!.query('SELECT 1 FROM installation_module_state')).rowCount).toBe(0);
   });
 
@@ -148,7 +149,7 @@ describe.skipIf(!databaseUrl)('installation module takeover (MOD-002)', () => {
       `INSERT INTO installation_module_state (module_key, enabled, version, source, updated_at)
        VALUES ('CALENDAR', true, 1, 'ENV_TAKEOVER', now())`,
     );
-    await expect(takeOverInstallationModules(pool!, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false })).rejects.toThrow(
+    await expect(takeOverInstallationModules(pool!, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false })).rejects.toThrow(
       /outside the registry: CALENDAR; controlled recovery required/,
     );
     expect((await pool!.query('SELECT module_key FROM installation_module_state')).rows).toEqual([
@@ -170,28 +171,5 @@ describe.skipIf(!databaseUrl)('installation module takeover (MOD-002)', () => {
     const failing = { read: async () => { throw new Error('db down'); } };
     expect(await readModuleEnabledOrFalse(failing, 'OVERVIEW', logger)).toBe(false);
     expect(logged).toHaveLength(2);
-  });
-});
-
-describe.skipIf(!databaseUrl)('MOD-006 rollback bridge', () => {
-  it.each([true, false])('accepts only an audited, unchanged first PM takeover (%s)', async enabled => {
-    await reset();
-    const start = (value = enabled) => takeOverInstallationModules(
-      pool!, legacyModuleValues(undefined, true), undefined, value,
-    );
-    await start();
-    expect((await pool!.query('SELECT 1 FROM installation_module_state')).rowCount).toBe(3);
-    const key = 'PAST_MEETING_RECOVERY';
-    await pool!.query(`INSERT INTO installation_module_state(module_key,enabled,source)
-      VALUES ($1,$2,'ENV_TAKEOVER')`, [key, enabled]);
-    await expect(start()).rejects.toThrow(/runtime release/);
-    await pool!.query(`INSERT INTO operator_audit_events(actor_kind,event_type,module_key,new_value)
-      VALUES ('SYSTEM','MODULE_STATE_TAKEN_OVER',$1,$2)`, [key, { enabled, source: 'ENV_TAKEOVER' }]);
-    await start();
-    await expect(start(!enabled)).rejects.toThrow(/runtime release/);
-    await pool!.query('UPDATE installation_module_state SET version=3 WHERE module_key=$1', [key]);
-    await expect(start()).rejects.toThrow(/runtime release/);
-    await pool!.query('DELETE FROM installation_module_state WHERE module_key=$1', [key]);
-    await expect(start()).rejects.toThrow(/runtime release/);
   });
 });
