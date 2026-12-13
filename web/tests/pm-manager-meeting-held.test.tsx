@@ -334,6 +334,8 @@ describe('PM PR-2 W3: ManagerRecoveryDrawer & JobDetailScreen MEETING_HELD flow'
     const form = host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]')!;
     const meetingHeldRadio = form.querySelector<HTMLInputElement>('input[value="MEETING_HELD"]')!;
     expect(meetingHeldRadio.checked).toBe(false);
+    expect(form.querySelector('input[name="manager-recovery-decision"]:checked')).toBeNull();
+    expect(form.querySelector('input[name="manager-recovery-decision"]')).toBe(meetingHeldRadio);
 
     await act(async () => {
       meetingHeldRadio.click();

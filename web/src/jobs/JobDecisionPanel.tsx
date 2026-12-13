@@ -123,7 +123,7 @@ export function JobDecisionPanel({
     )}
     {pastMeetingRecord && (
       <p className="past-meeting-record-hint" id={PAST_MEETING_RECORD_HINT_ID}>
-        Görüşme zaten yapıldıysa geçmiş görüşmeyi kaydedin; gerçekleşmediyse işi başlatın.
+        Görüşme yapıldıysa gerçek zamanını kaydedin. Şimdi görüşecekseniz işi başlatın.
       </p>
     )}
     <div className="review-buttons">
@@ -153,7 +153,7 @@ export function JobDecisionPanel({
           onClick={(event) => pastMeetingRecord.onOpen(event.currentTarget)}
         >
           <SignalGlyph name="clock" className="button-leading-icon" size={15} />
-          Geçmiş görüşmeyi kaydet
+          Görüşmeyi yaptım
         </button>
       )}
       {secondaryTransitions.map((transition) => <button

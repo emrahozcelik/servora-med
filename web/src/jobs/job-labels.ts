@@ -23,6 +23,14 @@ export const jobTypeLabels: Record<JobCardType, string> = {
   SALE: 'Satış kaydı',
 };
 
+/** Display database decimals in Turkish without rounding or changing the submitted string. */
+export function deliveryQuantityLabel(quantity: string): string {
+  const match = /^(\d+)\.(\d+)$/.exec(quantity);
+  if (!match) return quantity;
+  const fraction = match[2].replace(/0+$/, '');
+  return fraction ? match[1] + ',' + fraction : match[1];
+}
+
 /** Neutral label for a job type this client does not recognise. */
 export const UNKNOWN_JOB_TYPE_LABEL = 'Diğer';
 

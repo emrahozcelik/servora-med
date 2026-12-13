@@ -105,8 +105,8 @@ describe('FieldVerification UI and audit view', () => {
     expect(text).toContain('Gelecek randevu planı');
     expect(text).toContain('1 teklif reddi, 1 geç başlangıç');
     expect(text).toContain('son 30 günde 2 farklı geçmiş gerçekleşme kaydı daha var');
-    expect(text).toContain('Geçmiş görüşme (PM) · Onaylandı: 1');
-    expect(text).toContain('Güncel döngü · Onay bekliyor: 1');
+    expect(text).toContain('Geçmiş görüşme · Onaylandı: 1');
+    expect(text).toContain('Mevcut görüşme · Onay bekliyor: 1');
 
     // No pre-selected contact; stays blocked until all fields are valid
     const select = host.querySelector('select') as HTMLSelectElement;
@@ -196,5 +196,21 @@ describe('FieldVerification UI and audit view', () => {
     });
     expect(host.querySelector('[data-field-verification-audit="true"]')).toBeNull();
     expect(host.textContent).toBe('');
+  });
+  it.each([true,false])('retains retry focus without stealing it after user navigation (stay=%s)', async stay=>{
+    let resolve!: (value: Response)=>void;
+    const delayed=new Promise<Response>(r=>{resolve=r;});
+    vi.stubGlobal('fetch',vi.fn().mockRejectedValueOnce(new Error('offline')).mockReturnValueOnce(delayed));
+    await act(async()=>{
+      root.render(<><button id="other">Vazgeç</button><Harness job={{id:'job-1',version:4}}
+        userId="manager-1" onState={()=>{}}/></>);
+      await flush();
+    });
+    const retry=host.querySelector<HTMLButtonElement>('[data-field-verification] button')!;
+    await act(async()=>{retry.focus();retry.click();});
+    expect(document.activeElement).toBe(host.querySelector('[data-field-verification]'));
+    if(!stay) host.querySelector<HTMLButtonElement>('#other')!.focus();
+    await act(async()=>{resolve(jsonResponse({review:baseReview()}));await flush();});
+    expect(document.activeElement).toBe(host.querySelector(stay?'select':'#other'));
   });
 });
