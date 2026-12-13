@@ -189,6 +189,16 @@ always uses this evidence file for DR and reports `runtimeAccess: FENCED`.
 Runtime and migration access require separate cutover approval even after
 READY. BR7 retains failed marked targets with the fence in place.
 
+Before reopening application access, follow the
+[module state and audit check](../mod-009-core-admission.md#rollback-and-restore).
+Compare recorded PM and V3 decisions and their history with the backup.
+Confirm that restored operator sessions are revoked, accounts are inactive
+and each affected account has an `OPERATOR_ACCESS_RESET_BY_RESTORE` event.
+Re-grant required operator access through the existing administration
+procedure. Do not toggle product decisions to recover operator access.
+The [MOD-010 database test](../mod-010-acceptance.md) covers this reset on
+an isolated, unmarked target. It grants no cutover authority.
+
 The deterministic acceptance harness uses disposable PostgreSQL, official age,
 and an injected R2-semantic transport. The authoritative real Cloudflare R2
 path is a separate opt-in FULL_DATA DR acceptance. It accepts only dedicated

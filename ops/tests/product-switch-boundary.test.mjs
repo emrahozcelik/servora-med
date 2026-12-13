@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { environmentBaseline } from '../scripts/deployment-controller.mjs';
+import { alignIdentityEnvironment, environmentBaseline } from '../scripts/deployment-controller.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const registry = readFileSync(join(root, 'server/src/modules/installation-modules/registry.ts'), 'utf8');
@@ -37,6 +37,21 @@ test('MOD-008 keeps host tooling independent of product state', () => {
         assert.doesNotMatch(name, /^(pm-recovery|outcome-review)-activation/);
       }
     }
+  }
+});
+
+test('MOD-010 release and rollback preserve legacy settings and the sealed environment baseline', () => {
+  const settings = [...productFlags].map((key, i) => `${key}=${i % 2 === 0}\n`).join('');
+  const oldSha = 'a'.repeat(40);
+  const nextSha = 'b'.repeat(40);
+  const schema = '083_outcome_review';
+  const before = `NODE_ENV=production\nHEALTH_SCHEMA_VERSION=${schema}\n${settings}SERVORA_RELEASE_SHA=${oldSha}\n`;
+  const baseline = environmentBaseline(before);
+  for (const target of [schema, '084_fixture']) {
+    const after = alignIdentityEnvironment(before, target, nextSha);
+    assert.equal(after, before.replace(schema, target).replace(oldSha, nextSha));
+    assert.equal(environmentBaseline(after), baseline);
+    assert.equal(alignIdentityEnvironment(after, schema, oldSha), before);
   }
 });
 
