@@ -84,7 +84,13 @@ jobs:
       - name: Bootstrap CLOSED installation and release contracts
         run: node --test ../ops/recovery-tools/bootstrap-transition.test.mjs ../ops/recovery-tools/bootstrap-transition-host.test.mjs ../ops/recovery-tools/normal-deploy-transition.test.mjs ../ops/recovery-tools/db-guard-transition.test.mjs
       - name: Application-owned product switches and R4 baseline
-        run: node --test ../ops/tests/product-switch-boundary.test.mjs
+        run: node --test ../ops/tests/product-switch-boundary.test.mjs ../ops/tests/host-readiness.test.mjs
+      - name: MOD-008 isolated host preflight
+        run: |
+          docker run --rm --network none \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/source,readonly" \
+            --workdir /source --env MOD008_ISOLATED_TEST=1 \
+            node:22-bookworm node --test ops/tests/host-readiness-linux.test.mjs
       - name: Platform DB access host candidate contracts
         run: node --test ../ops/tests/platform-db-access-deploy.test.mjs
       - name: Installed OLD cutover identity and admission separation

@@ -329,6 +329,11 @@ migration, schema, and release-activation gates pass.
 
 ### Host package updates and the sealed host profile
 
+[MOD-008](mod-008-host-readiness.md) maps product dependencies and stages
+an early read-only file check for review. Until the separate infrastructure
+transition is verified on the target, continue the maintenance checks below.
+A normal release does not install or update this guard.
+
 `/var/lib/servora-med/deploy/profile.json` seals nine host contracts.
 `deployment-controller.mjs` `verifyHostProfile()` checks all nine on every
 attempt-bound host route: attempt preflight, attempt-bound deploy and
