@@ -371,4 +371,76 @@ describe('StaffChangeRequestAction', () => {
     expect(container.textContent).toContain('Öneriniz yöneticide: Stok veya ekipman eksik');
     expect(button('Yöneticiye öneri gönder')).toBeUndefined();
   });
+
+  async function loseResponse(onRefresh: () => Promise<boolean>) {
+    const fetchMock = vi.fn().mockRejectedValueOnce(new Error('lost'));
+    vi.stubGlobal('fetch', fetchMock);
+    await act(async () => root.render(<ChangeRequestSection job={job} user={staff} onRefresh={onRefresh} />));
+    await act(async () => button('Yöneticiye öneri gönder')!.click());
+    await act(async () => {
+      selectValue(control('#change-request-reason'), 'CUSTOMER_POSTPONED');
+      setNativeValue(control('#change-request-text'), '  Yeni tarih  ');
+    });
+    await act(async () => {
+      const form = control<HTMLFormElement>('form.change-request-form');
+      form.requestSubmit();
+      form.requestSubmit();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(drawer()?.textContent).toContain('Gönderim doğrulanamadı');
+    return fetchMock;
+  }
+
+  it('retains the same attempt after close and failed read, with no automatic post', async () => {
+    const read = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+    const post = await loseResponse(read);
+    await act(async () => button('Kapat')!.click());
+    await act(async () => button('Önerinin durumunu kontrol et')!.click());
+    await act(async () => button('Durumu kontrol et')!.click());
+    expect(button('Aynı öneriyi tekrar dene')).toBeUndefined();
+    await act(async () => button('Tekrar kontrol et')!.click());
+    expect(post).toHaveBeenCalledTimes(1);
+    post.mockResolvedValueOnce(json({ jobCardId: 'job-1', changeRequestId: 'req', requestedAt: '2026-11-20T09:15:00.000Z' }, 201));
+    await act(async () => button('Aynı öneriyi tekrar dene')!.click());
+    await settle();
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(post.mock.calls[1][1].body).toEqual(post.mock.calls[0][1].body);
+  });
+
+  it('does not replay against another version, open proposal or assignee', async () => {
+    const post = await loseResponse(async () => true);
+    await act(async () => button('Durumu kontrol et')!.click());
+    expect(button('Aynı öneriyi tekrar dene')).toBeDefined();
+    await render({ ...job, version: 5 });
+    expect(button('Aynı öneriyi tekrar dene')).toBeUndefined();
+    await render({ ...job, changeRequest: { reasonCode: 'OTHER' } as JobCard['changeRequest'] });
+    expect(button('Açık öneriyi gör')).toBeDefined();
+    expect(container.textContent).not.toContain('Öneriniz iletildi');
+    await act(async () => button('Açık öneriyi gör')!.click());
+    expect(document.activeElement).toBe(container.querySelector('[data-change-request-status="open"]'));
+    await render({ ...job, assignedTo: 'another' });
+    expect(container.textContent).not.toContain('Yeni tarih');
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not retain a review fallback when a newer job still offers the trigger', async () => {
+    const post = await loseResponse(async () => true);
+    await act(async () => button('Durumu kontrol et')!.click());
+    await render({ ...job, version: 5 });
+    await act(async () => button('İşi incele')!.click());
+    expect(document.activeElement).toBe(button('Yöneticiye öneri gönder'));
+    await render({ ...job, version: 6, workflowContext: { ...job.workflowContext, allowedActions: [] } });
+    expect(container.textContent).not.toContain('İş değişti');
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('retires the frozen content on access loss during replay', async () => {
+    const post = await loseResponse(async () => true);
+    await act(async () => button('Durumu kontrol et')!.click());
+    post.mockResolvedValueOnce(json({ error: 'Forbidden', code: 'FORBIDDEN' }, 403));
+    await act(async () => button('Aynı öneriyi tekrar dene')!.click());
+    await settle();
+    expect(drawer()).toBeNull();
+    expect(container.textContent).not.toContain('Yeni tarih');
+  });
 });

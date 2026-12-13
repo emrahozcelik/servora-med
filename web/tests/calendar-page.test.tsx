@@ -457,6 +457,38 @@ describe('CalendarPage', () => {
     expect(jobsApi.patchJobCard).not.toHaveBeenCalled();
   });
 
+  it('keeps a late manual save from closing a newly opened F36 panel', async () => {
+    let finish!: () => void;
+    calendarApi.createManualEvent.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({}); }));
+    await render();
+    const create = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.includes('Kişisel plan ekle'))!;
+    await act(async () => create.click());
+    const form = document.querySelector<HTMLFormElement>('form.calendar-form')!;
+    await act(async () => setReactValue(form.querySelector('input[maxlength="200"]')!, 'Depo sayımı'));
+    form.querySelector<HTMLButtonElement>('button[type=submit]')!.focus();
+    await act(async () => {
+      form.requestSubmit();
+      form.requestSubmit();
+    });
+    expect(calendarApi.createManualEvent).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(form.querySelector('[data-saving-plan]'));
+    await act(async () => form.querySelector<HTMLButtonElement>('.secondary-button')!.click());
+    await act(async () => create.click());
+    const next = document.querySelector<HTMLFormElement>('form.calendar-form')!;
+    expect(next).not.toBe(form);
+    const input = next.querySelector<HTMLInputElement>('input[maxlength="200"]')!;
+    await act(async () => setReactValue(input, 'Plan B taslağı'));
+    input.focus();
+    const readsBeforeLateSuccess = calendarApi.listCalendar.mock.calls.length;
+    calendarApi.listCalendar.mockResolvedValueOnce([{ ...manualEvent, title: 'Depo sayımı' }]);
+    await act(async () => finish());
+    expect(calendarApi.listCalendar.mock.calls.length).toBe(readsBeforeLateSuccess + 1);
+    expect(container.querySelector('.calendar-workspace')?.textContent).toContain('Depo sayımı');
+    expect(input.value).toBe('Plan B taslağı');
+    expect(document.activeElement).toBe(input);
+    expect(next.isConnected).toBe(true);
+  });
+
   it('edits a General Task as a point without an end field or implicit duration', async () => {
     calendarApi.listCalendar.mockResolvedValue([generalTaskEvent]);
     calendarApi.getCalendarEvent.mockResolvedValue(generalTaskEvent);
