@@ -1,8 +1,8 @@
 # OPNEX UI/UX standardization — program roadmap, history and next steps
 
-- Snapshot: 2026-12-12, main `d5ae4c7250d55da0f3b08b3af2cacc5218ce6a18`.
+- Closure snapshot 2026-12-12, main `de296e63185e70ba05b3c74e2faff8492356968c`.
 - Workstream: UI-STANDARD-001 → UI-008 / UI-009 and the per-pattern delivery packets.
-- Status: **program navigation and review proposal; P-05 CLOSED; P-01 CLOSED — measured scope, tracked exceptions; P-02.1 technically accepted in the measured scope with closure pending; later P-02 slices on HOLD; P-03 planned; P-14 protected.** Wave 2/3 candidates and further enforcement work require separate approval.
+- Status: **program navigation and review proposal; P-05 CLOSED; P-01 CLOSED — measured scope, tracked exceptions; P-02.1 CLOSED with four tracked exceptions. P-02.2 baseline and design GO, implementation HOLD; P-03 planned; P-14 protected.** Wave 2/3 candidates and further enforcement work require separate approval.
 - This is the program-level reading entry point, not a second design system, a new policy authority, a deployment plan or an authorization to implement. Accepted decisions and feature contracts govern. The [original catalog plan](2026-12-03-opnex-ui-pattern-catalog.md) retains the history of scope and sequencing; [DECISIONS.md UI-009](../../DECISIONS.md#ui-009-opnex-ui-pattern-catalog) records the binding decisions and amendments. The [OPNEX roadmap and decision log](2026-12-09-opnex-roadmap/README.md) remains the cross-workstream authority.
 
 ## 1. Why we are doing this
@@ -114,7 +114,7 @@ P-14 was codified in Wave 1. Existing JobDetail/WeeklyReportDetail and compact l
 
 ## 5. Current handoff and unresolved work
 
-The immediate priority is the limited P-02.1 closure decision in the [delivery and acceptance plan](2026-12-12-ui-009-p02-overlay-focus-plan.md#6-closure-readiness-and-owner-decision). The disposition keeps the earlier measurements and open follow-ups traceable.
+The [P-02.1 closure record](2026-12-12-ui-009-p02-overlay-focus-plan.md#6-closure-readiness-and-owner-decision) links the merged sources, acceptance archive and package checks.
 
 | Item | Disposition / owner |
 | --- | --- |
@@ -145,7 +145,7 @@ The Wave 1 cards are accepted policy. A card's acceptance is not the same as its
 | --- | --- | --- | --- |
 | 1 | P-05 — View selection and control strips | CLOSED (Dec 6) | Shared layout and correct route/tab/filter semantics; preserve approved exceptions and scoped evidence. |
 | 1 | P-01 — Action groups and command placement | CLOSED (Dec 11, measured scope) | Predictable role-aware priority, footer/visual/DOM/keyboard order, responsive touch targets and clearance. Retain tracked exceptions. |
-| 1 | P-02 — Form anatomy and decision surfaces | P-02.1 technically accepted in the measured scope with closure pending; later slices HOLD | Shared focus reliability; drawer clearance; form/validation pilot; state transitions and controlled adoption. |
+| 1 | P-02 — Form anatomy and decision surfaces | P-02.1 CLOSED with four tracked exceptions. P-02.2 baseline and design GO, implementation HOLD | Shared focus reliability; drawer clearance; form/validation pilot; state transitions and controlled adoption. |
 | 1 | P-03 — Page header, return and context | Accepted card; planned after P-02 | Clear identity, single create ownership, safe return and canonical context, report/header composition. |
 | 1 | P-14 — Operational Workflow Stepper | PROTECTED | Keep signature behavior and domain-owned state. No new implementation packet. |
 | 2 | P-04 — Lists, rows, cards and row actions | Candidate / HOLD | Distinguish standard lists and intervention queues; consistent row/card anatomy, meaningful row actions, pagination and authorized selection/bulk operations. Reuse OperationalCard/OperationalTable/ServoraTable/ServoraPagination where appropriate. |
@@ -168,7 +168,7 @@ The detailed [P-02 plan](2026-12-12-ui-009-p02-overlay-focus-plan.md) is the fir
 
 | Step | Deliverable and gate |
 | --- | --- |
-| P-02.1 — shared overlay-focus | Review measured shared-consumer and PM acceptance, including canonical manual replay. Decide the four native exceptions and give separate merge authorization before exact resulting-main verification. |
+| P-02.1 — shared overlay-focus | CLOSED in the measured scope. Four owner-accepted P-12 exceptions remain NOT PASS. |
 | P-02.2 — drawer focus visibility | Assess remaining F40/F36 clipping with inner scroll, safe areas, enlarged text and locked footer. Propose a shared correction only if ownership and evidence justify it; retain P-01 order and P-02.1 focus gains. Separate authorization. |
 | P-02.3 — form anatomy and validation pilot | Re-inventory actual forms after PM/F32 and concurrent changes. Propose one page form and one decision drawer. Compare labels, help/errors, required semantics, domain field order, first-invalid focus, conditional inputs, meaningful preview, one owned footer and settled feedback. Include F17/F18/auth surfaces where applicable to inventory; do not change auth or form owner by default. Select pilots with the owner. |
 | P-02.4 — state transitions and controlled rollout | Evaluate pending, definitive errors, conflict, unknown outcome, confirmed receipt, stale read and access loss. Apply proven patterns in small consumer slices; retain domain-specific handling and the separate UI-010 follow-up HOLD. |
@@ -228,15 +228,15 @@ Recommended progress measures for future review (no numeric target or current re
 | Decision | Status |
 | --- | --- |
 | P-05 and P-01 | Closed under their accepted measured dispositions |
-| P-02 sequence and P-02.1 disposition | Docs and owner review in #669, with implementation and evidence in draft #670 |
-| P-02.1 limited closure | Independent technical review complete and measured scope ACCEPTED. The owner accepted the four open NOT PASS exceptions. Integration and post-merge verification remain pending. |
-| P-02.2–P-02.4, P-03 and general guard work | HOLD / planned; separate gates |
+| P-02 sequence and P-02.1 disposition | #669 and #670 merged in order. P-02 remains open. |
+| P-02.1 limited closure | CLOSED. Independent review complete, main CI 10/10 and downloaded package verified. |
+| P-02.2–P-02.4, P-03 and general guards | Only P-02.2 design and baseline preparation authorized |
 | Wave 2/3 cards, order and implementation | Candidate / HOLD |
 | P-14 | Protected |
 | UI-010 follow-up, NAV-200 | Separate HOLD |
 | Production / PM activation | This document grants no authorization; existing release/activation decisions and gates remain in force |
 
-The owner authorized only #669 followed by #670 under the main freeze. P-02.2 design and acceptance come after P-02.1 closure, subject to separate approval. The rest of the sequence remains planned.
+The merge exception ended with #670. Next up is [F40 and F36 baseline review](2026-12-12-ui-009-p02-2-drawer-baseline.md). Product work requires separate approval.
 
 ## 12. Source and verification record
 

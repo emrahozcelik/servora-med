@@ -1,0 +1,24 @@
+{
+  "source": "de296e63185e70ba05b3c74e2faff8492356968c",
+  "gitDirty": false,
+  "sources": {
+    "web/scripts/ui-009-s3b-audit.mjs": "64fe28dfc842da5eb60548fdb59c44073704988da21a0243938368d0a0b08754",
+    "web/scripts/ui-009-s3b-fixtures.mjs": "84ee42a7651be4263ec808c9a826681e86d5770a8bc69a86ac7f1320454e84c8",
+    "docs/evidence/ui-009-s3b-audit/p01-f36/capture-f36.mjs": "7dc7f2e8d7d4c26df3b2598c4d244cc656001379e80b924f5b63210307fe01a0",
+    "web/src/styles.css": "3a1f43302e1f7cee830a8956d4e504e4d2cfa70701255ed7b49045c71cd9cf65",
+    "web/src/ui/antd/ResponsiveFormDrawer.tsx": "35540aa2663da95fae0ea7019f80aced1bf7ea3861f8264e2f5f1ec35548c5dd",
+    "web/src/calendar/CalendarPage.tsx": "d7036b321c36e1199262670ca92a463341dcd38af4110debd5dae3a2a72861e9",
+    "web/src/jobs/ManagerRecoveryDrawer.tsx": "afbe4029ef50479af5f2efe0b364005c9531b68d1abb50d32ebf6d960e69fe11"
+  },
+  "probes": {
+    "transition.mjs": "8919ffa96d08920ada69207b75932b13766dccb47d88fd67bee7a2b8f95aceec",
+    "recheck.mjs": "1c2cad4183e5ff4876343a3da10b9130792b39447f59028c8dc413c22d22e0e7",
+    "extra.mjs": "695643aa3b37bffbc38df0bfe52ddbe5b3cb1c2c26bf0bda9d94dfc0f1787065",
+    "probe.mjs": "ab41561f7a80f219da6abaf1f4c911495b5ccb3b6718dd3227b2cde06b1b1b13",
+    "paint.py": "820b2f851f70318d6bba019bb3e6fed018773a9c517ccd81f286799590f8b983"
+  },
+  "archive": "6b75e8463bdef24b9dc975a7c51291da0a2fa9097d31a19ac0ef35b61a242c82",
+  "entries": 83,
+  "frames": 18,
+  "traces": 58
+}
