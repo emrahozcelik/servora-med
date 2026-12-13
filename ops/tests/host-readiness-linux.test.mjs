@@ -25,13 +25,13 @@ test('fixed-path maintenance and normal deploy preflight on Linux', { skip: !ena
   };
   if (!fs.existsSync('/usr/bin/node')) fs.symlinkSync(process.execPath, '/usr/bin/node');
   if (!fs.existsSync('/etc/machine-id')) write('/etc/machine-id', '1'.repeat(32) + '\n', 0o444);
-  const candidate = stageHostReadiness('/tmp/readiness');
+  if (!fs.existsSync('/root')) fs.mkdirSync('/root', { mode: 0o700 });
+  const candidate = stageHostReadiness('/root/readiness');
   const f = fenceFixture(REQUIRED_MANAGEMENT_FILES);
   for (const tool of f.manifest.files) {
     const name = tool.path.slice(LIB.length + 1);
     const source = ['deploy-production-host', 'bootstrap-fence'].includes(name) ? name + '.sh' : name;
-    const bytes = fs.readFileSync(name.startsWith('bootstrap-fence')
-      ? candidate + '/' + source : new URL('../scripts/' + source, import.meta.url));
+    const bytes = fs.readFileSync(new URL('../scripts/' + source, import.meta.url));
     write(tool.path, bytes, tool.mode);
     tool.sha256 = hash(bytes);
   }
@@ -63,6 +63,77 @@ test('fixed-path maintenance and normal deploy preflight on Linux', { skip: !ena
   const snapshot = () => [profile, state + '/host.lock', ...fs.readdirSync(ROOT).map(n => ROOT + '/' + n)]
     .map(path => [hash(fs.readFileSync(path)), fs.statSync(path, { bigint: true }).mtimeNs]);
   const run = (cmd, args) => spawnSync(LIB + '/' + cmd, args, { encoding: 'utf8', timeout: 10000 });
+  const command = action => spawnSync(candidate + '/host-readiness-transition', [action],
+    { encoding: 'utf8', timeout: 20000 });
+  const transition = action => {
+    const result = command(action);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  const affected = [LIB + '/bootstrap-fence.mjs', LIB + '/bootstrap-fence',
+    ...['manifest', 'closed', 'verification', 'release-authorization', 'released'].map(n => ROOT + '/' + n + '.json')];
+  const contents = () => affected.map(path => fs.readFileSync(path));
+  const original = contents();
+  const archive = state + '/mod008-original.json';
+  const prior = snapshot();
+  assert.deepEqual(transition('--check'), { action: '--check', position: 0, goal: 7, writes: 0 });
+  assert.deepEqual(snapshot(), prior);
+  assert.equal(fs.existsSync(archive), false);
+  assert.deepEqual(contents(), original);
+
+  const held = spawnSync('flock', ['-n', state + '/host.lock', candidate + '/host-readiness-transition', '--apply'],
+    { encoding: 'utf8', timeout: 10000 });
+  assert.match(held.stderr, /HOST_DEPLOYMENT_LOCK_BUSY/);
+  const staged = candidate + '/bootstrap-fence.sh';
+  const cleanBytes = fs.readFileSync(staged);
+  fs.appendFileSync(staged, '# changed');
+  assert.match(command('--apply').stderr, /MOD008_PIN_MISMATCH/);
+  fs.writeFileSync(staged, cleanBytes);
+  write(state + '/active.json', '{}');
+  assert.match(command('--apply').stderr, /RECOVERY_ATTEMPT_PENDING/);
+  fs.unlinkSync(state + '/active.json');
+  assert.equal(fs.existsSync(archive), false);
+  const unit = CONTRACT_SOURCES.unitSha256[0];
+  fs.writeFileSync(unit, 'other');
+  assert.match(command('--apply').stderr, /CONTRACT_DRIFT_unitSha256/);
+  fs.writeFileSync(unit, 'unit');
+  assert.equal(fs.existsSync(archive), false);
+
+  assert.equal(transition('--apply').writes, 8);
+  const installed = contents();
+  const archived = fs.readFileSync(archive);
+  assert.equal(transition('--apply').writes, 0);
+  assert.equal(transition('--check-rollback').writes, 0);
+  assert.deepEqual(contents(), installed);
+  assert.equal(transition('--rollback').writes, 7);
+  assert.deepEqual(contents(), original);
+  assert.equal(transition('--rollback').writes, 0);
+  assert.equal(JSON.parse(run('bootstrap-fence', ['deploy']).stdout).fileContracts, undefined);
+
+  // Reproduce disk states at both sides of the wrapper switch and during
+  // record publication. No fault-injection switch exists in the root CLI.
+  const interrupt = position => affected.forEach((path, index) =>
+    fs.writeFileSync(path, index < position ? installed[index] : original[index]));
+  interrupt(1);
+  assert.notEqual(run('bootstrap-fence', ['deploy']).status, 0);
+  assert.equal(transition('--apply').writes, 6);
+  assert.deepEqual(contents(), installed);
+  interrupt(5);
+  assert.notEqual(run('bootstrap-fence', ['deploy']).status, 0);
+  assert.equal(transition('--rollback').writes, 5);
+  assert.deepEqual(contents(), original);
+  fs.writeFileSync(affected[4], 'foreign');
+  assert.match(command('--apply').stderr, /FOREIGN_STATE/);
+  assert.equal(fs.readFileSync(affected[4], 'utf8'), 'foreign');
+  fs.writeFileSync(affected[4], original[4]);
+  fs.writeFileSync(archive, '{}');
+  assert.notEqual(command('--apply').status, 0);
+  assert.deepEqual(contents(), original);
+  fs.writeFileSync(archive, archived);
+  assert.equal(transition('--apply').writes, 7);
+  assert.deepEqual(contents(), installed);
+  assert.deepEqual(snapshot().slice(0, 2), prior.slice(0, 2));
+  assert.deepEqual(fs.readFileSync(archive), archived);
   const before = snapshot();
   const clean = run('bootstrap-fence', ['deploy']);
   assert.equal(clean.status, 0, clean.stderr);
@@ -79,10 +150,20 @@ test('fixed-path maintenance and normal deploy preflight on Linux', { skip: !ena
     assert.equal(denied.status, 1, denied.stderr);
     assert.ok(denied.stderr.includes('BOOTSTRAP_FENCE_CONTRACT_DRIFT_' + key), denied.stderr);
     assert.doesNotMatch(denied.stderr, /private contents/);
+    const ordinary = run('deploy-production-host', ['--phase', 'deploy']);
+    assert.equal(ordinary.status, 1);
+    assert.ok(ordinary.stderr.includes('BOOTSTRAP_FENCE_CONTRACT_DRIFT_' + key), ordinary.stderr);
     fs.writeFileSync(path, old);
   }
   assert.deepEqual(snapshot(), before);
+  const changedProfile = JSON.parse(fs.readFileSync(profile));
+  const savedProfile = fs.readFileSync(profile);
+  fs.writeFileSync(profile, JSON.stringify({ ...changedProfile, fqdn: 'changed.example' }) + '\n');
+  assert.match(command('--rollback').stderr, /ARCHIVE_INVALID/);
+  assert.deepEqual(contents(), installed);
+  fs.writeFileSync(profile, savedProfile);
   // Simulate a package update without modifying the running Node binary.
+  f.manifest = JSON.parse(fs.readFileSync(ROOT + '/manifest.json')).record;
   contracts.nodeSha256 = '0'.repeat(64);
   publish();
   assert.match(deploy().stderr, /BOOTSTRAP_FENCE_CONTRACT_DRIFT_nodeSha256/);

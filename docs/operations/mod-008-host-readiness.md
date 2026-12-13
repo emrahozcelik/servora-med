@@ -57,53 +57,96 @@ Missing or unsafe inputs fail closed. Only fixed contract names are exposed.
 
 The existing guard gets the phase and attempt ID, without migration scope.
 The candidate therefore stops **all normal deploys** on a file mismatch,
-including zero-migration releases. Review that scope before installation.
+including zero-migration releases. This scope follows the accepted
+[MOD-008 decision](../../DECISIONS.md#mod-008--host-readiness-before-normal-deployment).
 Rollback, postdeploy and attempt-bound operations keep their existing checks.
 The file check does not assess effective systemd settings, trusted time,
 live database identity, backup freshness, env equivalence or recovery as
 a whole. It assumes a functioning trusted OS and Node interpreter.
 
-### Review and one-time infrastructure handoff
+### One-time infrastructure transition
 
-1. From a clean checkout, stage copies as an ordinary user in a new private
-   directory outside the checkout. The [builder](../../ops/recovery-tools/stage-host-readiness.mjs)
-   verifies OPS-DEPLOY-002 input hashes and both output hashes. It has no
-   install action. Historical guard files and transition pins stay unchanged.
+The [wrapper](../../ops/recovery-tools/host-readiness-transition) runs
+only as root for separately authorized infrastructure maintenance. It
+uses the existing host lock and refuses pending attempts, activation
+barriers and initialization reservations. Keep it out of deploy sudoers
+and the release archive. Until installation is verified on the target,
+continue the [existing checks](production-deployment.md#host-package-updates-and-the-sealed-host-profile).
+
+1. On a clean reviewed commit, stage a private bundle as an ordinary user
+   outside the checkout. Use a fresh directory. The [builder](../../ops/recovery-tools/stage-host-readiness.mjs)
+   verifies both original and candidate guard hashes. Record all five
+   hashes with the reviewed commit before transfer.
 
    ```sh
    node ops/recovery-tools/stage-host-readiness.mjs /tmp/mod008-review
+   (cd /tmp/mod008-review && sha256sum bootstrap-fence.mjs bootstrap-fence.sh host-readiness-transition host-readiness-transition.mjs normal-deploy-transition.mjs)
    ```
 
-2. Before use on a host, separately review the two installed replacements
-   under `/usr/local/libexec/servora-med/` (`bootstrap-fence` from the shell
-   candidate, 0755, and `bootstrap-fence.mjs`, 0644, both root-owned).
-   Require the established exclusive host lock, no pending operation,
-   verified predecessors and a rehearsed interrupted-transition and rollback
-   path. Both manifest entries change. Preserve the previous bytes and
-   update the dependent closed, verification, authorization and released
-   records through a reviewed transition. The two files are outside the
-   nine profile hashes. Do not rewrite the profile or product settings.
-   This slice ships no live transition or sudo change. Do not copy either
-   file over an active installation.
-3. Until that handoff, use the [existing maintenance checks](production-deployment.md#host-package-updates-and-the-sealed-host-profile).
-   After verified installation, a host administrator can run the fixed
-   read-only guard after maintenance while the host is idle.
+2. During the authorized maintenance window, suspend competing host work.
+   Transfer the five reviewed files to a fresh root-owned 0700 directory
+   under `/root`. Compare the transferred hashes with the independent
+   review values, including the wrapper. Use root:root with mode 0755 for
+   `bootstrap-fence.sh` and `host-readiness-transition`, and 0644 for the
+   three modules. Run only the wrapper from this directory. Its
+   [module](../../ops/recovery-tools/host-readiness-transition.mjs) uses
+   the staged guard and the existing OPS-DEPLOY-002 record encoder.
 
-   ```sh
-   /usr/local/libexec/servora-med/bootstrap-fence deploy
-   ```
+3. Run `./host-readiness-transition --check`. Require successful exit,
+   `writes=0`, and for a fresh transition `position=0`, `goal=7`. The
+   check holds the existing lock, validates the old and projected
+   inventories in memory and compares the nine live contracts. It never
+   creates a missing lock. Stop on drift or an unexpected position.
 
-   Require successful exit, `state=RELEASED` and `fileContracts=PASS`
-   in the JSON response. An older guard lacks the last field. This command
-   never deploys or issues an approval. On failure identify the affected
-   infrastructure contract and resolve it before a migration release.
-   Never re-seal automatically or invoke attempt preflight as a probe.
+4. For an approved installation run `./host-readiness-transition --apply`.
+   The first write archives the original seven files under
+   `/var/lib/servora-med/deploy/mod008-original.json`, mode 0600, bound to
+   the original profile hash. Preserve this archive. The only installed
+   replacements under `/usr/local/libexec/servora-med/` are
+   `bootstrap-fence.mjs` and `bootstrap-fence`. The five bootstrap records
+   follow in order from manifest through released. The profile, environment,
+   service, database, deploy helper and release pointer remain unchanged.
+   Require `verified=true` and a subsequent check at position 7.
+
+5. After installation or host maintenance, run the read-only
+   `/usr/local/libexec/servora-med/bootstrap-fence deploy` while idle.
+   Require successful exit and JSON fields `state=RELEASED` and
+   `fileContracts=PASS`. A predecessor lacks the second field. The guard
+   issues no approval and never deploys. Normal deployment already invokes
+   this guard twice. No extra per-release operator step is needed.
+
+### Interruption and reversal
+
+Keep other host work paused. Reuse the exact reviewed bundle. The
+`position` field counts files already at the target version **before**
+the command. Only an ordered prefix of the seven new files with the
+remaining files at their archived values can resume. After an interruption,
+run `--check` again. A verified interrupted installation can continue with
+`--apply`. If interrupted before archive publication, the original files
+must still be intact. Preserve any leftover private scratch files for review.
+
+For an authorized reversal of this maintenance change, use
+`./host-readiness-transition --check-rollback` then
+`./host-readiness-transition --rollback`. The original archive is required.
+Writes proceed in reverse order. Repeat the same check and direction after
+interruption. Verify position 0, the original guard's RELEASED response
+without `fileContracts`, and unchanged profile and service. Both directions
+skip files already at their destination. Never use this procedure as an
+application rollback or to work around actual infrastructure drift.
+
+Stop for manual review on any unknown file state, later profile change,
+corrupt archive, outstanding operation or failed probe. Do not hand-edit
+records, remove the archive or run an old installer to force progress.
+Application rollback and attempt recovery retain their own prerequisites.
 
 ## Verification
 
 Run `node --test ops/tests/host-readiness.test.mjs ops/tests/product-switch-boundary.test.mjs`.
-The [isolated Linux test](../../ops/tests/host-readiness-linux.test.mjs)
-uses the real helper and fixed paths on an empty container filesystem.
-It deliberately omits release arguments to stop the healthy path after
-both guard calls. It checks rejection of drift and preservation of the
-profile and fence records. It performs no migration or live recovery.
+The transition tests enumerate all 128 old/new file combinations and admit
+only the eight ordered positions. The [isolated Linux test](../../ops/tests/host-readiness-linux.test.mjs)
+exercises the real wrapper and deploy helper on an empty temporary filesystem.
+It tests interrupted states in both directions, pending work, lock contention,
+corrupt inputs, preservation of the profile and rejection of both normal
+release types on drift. Healthy deployments stop at missing release arguments
+after the two guard reads. This rehearsal performs no live migration, power-loss
+test or production recovery.

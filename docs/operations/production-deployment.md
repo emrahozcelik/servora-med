@@ -330,8 +330,10 @@ migration, schema, and release-activation gates pass.
 ### Host package updates and the sealed host profile
 
 [MOD-008](mod-008-host-readiness.md) maps product dependencies and stages
-an early read-only file check for review. Until the separate infrastructure
-transition is verified on the target, continue the maintenance checks below.
+an early read-only file check. After the [separate host transition](mod-008-host-readiness.md#one-time-infrastructure-transition),
+file drift blocks all normal releases, even without migrations. Rollback
+and recovery retain their existing checks. Until verified on the target,
+continue the maintenance checks below.
 A normal release does not install or update this guard.
 
 `/var/lib/servora-med/deploy/profile.json` seals nine host contracts.
@@ -348,7 +350,7 @@ sealed sources are:
 - `/etc/systemd/system/servora-med.service`;
 - `/etc/chrony/chrony.conf`.
 
-The attempt-less normal deploy does not re-measure node, the unit or chrony.
+Before MOD-008 installation, normal deploy does not re-measure Node, the unit or Chrony.
 A host package update that replaces one of them therefore leaves the profile
 stale without any visible failure. The next attempt-bound route, including R4
 recovery, then stops with `RECOVERY_HOST_CONTRACT_MISMATCH`. This happened after the 2026-11-23 Node.js

@@ -1,4 +1,4 @@
-// Build two review candidates outside the release. No installation or profile writer.
+// Build the review bundle outside the release. Staging never invokes the transition.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -30,6 +30,16 @@ export function stageHostReadiness(output) {
     chmodSync(join(root, name), TOOLS[installed].mode);
     if (digest(readFileSync(join(root, name))) !== expected) throw new Error('READINESS_CANDIDATE_MISMATCH ' + name);
   }
+  const wrapper = readFileSync(new URL('./host-readiness-transition', import.meta.url), 'utf8');
+  for (const name of ['normal-deploy-transition.mjs', 'host-readiness-transition.mjs']) {
+    const bytes = readFileSync(new URL(name, import.meta.url));
+    if (!wrapper.includes(name + '" 644 ' + digest(bytes))) throw new Error('READINESS_PIN_MISMATCH ' + name);
+    writeFileSync(join(root, name), bytes, { mode: 0o644, flag: 'wx' });
+    chmodSync(join(root, name), 0o644);
+  }
+  const entrypoint = join(root, 'host-readiness-transition');
+  writeFileSync(entrypoint, wrapper, { mode: 0o755, flag: 'wx' });
+  chmodSync(entrypoint, 0o755);
   return root;
 }
 
