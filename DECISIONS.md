@@ -4950,3 +4950,26 @@ Never update the host profile from a measurement or make product state a
 preflight input. The [one-time infrastructure transition](docs/operations/mod-008-host-readiness.md#one-time-infrastructure-transition)
 requires a separate host operation. Merging or deploying application code
 does not install it. Until verified, follow the existing maintenance checks.
+
+## MOD-009 — Lifetime of PM and V3 admission controls
+
+Accepted on 2026-12-13. Applies [MOD-007](#mod-007--jobcard-ownership-and-r4-boundaries)
+to the two existing JobCard controls. Keep their distinct, versioned
+decisions during compatibility rollout. PM can admit a retrospective meeting
+while V3 is closed. V3 also needs assignment windows and lateness alerts.
+Forcing both on would override recorded decisions. Combining them would
+lose the PM-only state and the version used by V3 finalizers.
+
+The target is ordinary Core eligibility for both paths. No permanent
+customer option or separate incident switch has been justified. Retire
+operator writes once existing decisions, first-start defaults, unfinished
+work and the supported rollback release satisfy the
+[transition criteria](docs/operations/mod-009-core-admission.md).
+Until then keep the existing checks and operator audit. This review
+authorizes no automatic activation, cascade or change to approvals.
+
+For every registry key, any module audit event proves previous use.
+If the state row is missing, even a surviving operator change alone must
+stop startup before the API listens. Keep first initialization atomic and
+reject unknown state keys. Preserve the full environment baseline and
+leave host tooling independent of application state.

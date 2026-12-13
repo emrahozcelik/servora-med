@@ -4,9 +4,9 @@
 
 [MOD-007](../../../DECISIONS.md#mod-007--jobcard-ownership-and-r4-boundaries)
 places V3 and [PM](../../operations/pm-runtime.md) in the Core JobCard
-lifecycle. The existing technical controls remain active while their
-purpose and lifetime are reviewed. JobCard still decides which action
-a particular actor may take.
+lifecycle. [MOD-009](../../operations/mod-009-core-admission.md)
+defines when the temporary admission controls can retire. JobCard still
+decides which action a particular actor may take.
 
 For an installation that has completed takeover, go directly to
 [switching and recovery](#switching-and-recovery). PostgreSQL owns both
@@ -41,8 +41,9 @@ default off. An existing row wins on every later start.
 
 ## Switching and recovery
 
-1. Verify stored state and audit. A missing row with prior takeover
-   evidence or an unknown key stops startup. After PM takeover, the
+1. Verify stored state and audit. MOD-009 stops startup for an unknown
+   state key or a missing row with any module audit history, including
+   a surviving operator change alone. After PM takeover, the
    original V3 A/B binaries cannot start because they lack the PM key. Select a rollback target
    that supports both records and their versions, even with no migrations.
 2. After deployment, complete health, backup and release checks before any

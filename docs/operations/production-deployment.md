@@ -983,6 +983,11 @@ operator change, the corresponding bridge rejects the changed version
 even if the original boolean is restored. Verify state and audit after
 deployment or restore. Leave legacy env values intact.
 
+Follow the [MOD-009 compatibility check](mod-009-core-admission.md#rollback-and-restore)
+for partial restores. A runtime that accepts intact PM and V3 records
+can still reseed a missing row if only operator changes survive. Keep
+such data out of normal deployment and automatic rollback.
+
 ### MOD-002 operator first grant
 
 Migration 074 creates the installation operator and module-state tables

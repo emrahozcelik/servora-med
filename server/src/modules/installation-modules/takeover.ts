@@ -41,9 +41,8 @@ export function legacyModuleValues(
  * Fail closed:
  * - If `installation_module_state` contains any key outside the registry,
  *   startup stops and requires controlled recovery.
- * - When a row is missing for a registry module that already has a prior
- *   `MODULE_STATE_TAKEN_OVER` or `MODULE_STATE_INITIALIZED` event, the
- *   transaction rolls back and throws; env is never silently re-derived.
+ * - Any audit history for a missing module proves prior initialization,
+ *   even if a partial restore preserved only an operator change.
  */
 export async function takeOverInstallationModules(
   pool: Pool,
@@ -100,16 +99,13 @@ export async function takeOverInstallationModules(
       );
       if (inserted.rowCount === 0) continue;
 
-      const priorTakeover = await client.query(
-        `SELECT 1 FROM operator_audit_events
-          WHERE event_type IN ('MODULE_STATE_TAKEN_OVER', 'MODULE_STATE_INITIALIZED')
-            AND module_key = $1
-          LIMIT 1`,
+      const priorHistory = await client.query(
+        'SELECT 1 FROM operator_audit_events WHERE module_key = $1 LIMIT 1',
         [module.key],
       );
-      if (priorTakeover.rowCount !== 0) {
+      if (priorHistory.rowCount !== 0) {
         throw new Error(
-          `Installation module state row for ${module.key} is missing although a takeover event exists; controlled recovery required`,
+          `Installation module state row for ${module.key} is missing despite prior module audit history; controlled recovery required`,
         );
       }
       await client.query(
