@@ -25,6 +25,7 @@ const MIGRATION_080 = '080_demo_data_retirement';
 const MIGRATION_081 = '081_user_avatars';
 const MIGRATION_082 = '082_past_meeting_recovery';
 const MIGRATION_083 = '083_outcome_review';
+const MIGRATION_084 = '084_outcome_review_continuity';
 const EVIDENCE_COLUMNS = [
   'delivery_predecessor_id',
   'delivery_evidence',
@@ -163,15 +164,15 @@ async function readCheckValues(pool: Pool, constraintName: string): Promise<stri
 describe.skipIf(!databaseUrl)('SALE-003.1A migration 078', () => {
   it('installs under the exact catalog head with nullable marker columns and the delivery indexes', async () => {
     const catalog = await loadMigrationCatalog(migrationsDirectory);
-    expect(catalog.count).toBe(83);
-    expect(catalog.head?.version).toBe(MIGRATION_083);
+    expect(catalog.count).toBe(84);
+    expect(catalog.head?.version).toBe(MIGRATION_084);
 
     await withSchema(async (pool) => {
       const history = (await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version',
       )).rows.map((row) => row.version);
-      expect(history).toHaveLength(83);
-      expect(history.at(-1)).toBe(MIGRATION_083);
+      expect(history).toHaveLength(84);
+      expect(history.at(-1)).toBe(MIGRATION_084);
       expect(await runMigrations({
         migrationsDirectory, store: new PostgresMigrationStore(pool),
       })).toEqual({ appliedVersions: [] });
@@ -484,7 +485,7 @@ describe.skipIf(!databaseUrl)('SALE-003.1A migration 078', () => {
         const upgrade = await runMigrations({
           migrationsDirectory, store: new PostgresMigrationStore(pool),
         });
-        expect(upgrade).toEqual({ appliedVersions: [MIGRATION_078, MIGRATION_079, MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083] });
+        expect(upgrade).toEqual({ appliedVersions: [MIGRATION_078, MIGRATION_079, MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084] });
 
         const rowsAfter = (await pool.query<{ row: Record<string, unknown> }>(
           `SELECT (to_jsonb(j) - 'delivery_predecessor_id' - 'delivery_evidence'

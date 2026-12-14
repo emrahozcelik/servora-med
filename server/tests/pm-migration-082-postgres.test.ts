@@ -22,6 +22,7 @@ const migrationsDirectory = fileURLToPath(new URL('../src/db/migrations', import
 const MIGRATION_081 = '081_user_avatars';
 const MIGRATION_082 = '082_past_meeting_recovery';
 const MIGRATION_083 = '083_outcome_review';
+const MIGRATION_084 = '084_outcome_review_continuity';
 
 async function withSchema(run: (pool: Pool) => Promise<void>): Promise<void> {
   const admin = new Pool({ connectionString: databaseUrl });
@@ -40,9 +41,9 @@ async function withSchema(run: (pool: Pool) => Promise<void>): Promise<void> {
   }
 }
 
-async function copyMigrationsUpTo081(targetDir: string): Promise<void> {
+async function copyMigrationPrefix(targetDir: string, through = 81): Promise<void> {
   for (const filename of (await readdir(migrationsDirectory)).filter(
-    (name) => /^\d{3}_.+\.sql$/.test(name) && Number(name.slice(0, 3)) <= 81,
+    (name) => /^\d{3}_.+\.sql$/.test(name) && Number(name.slice(0, 3)) <= through,
   )) {
     await copyFile(path.join(migrationsDirectory, filename), path.join(targetDir, filename));
   }
@@ -127,7 +128,7 @@ async function insertJobCard(
 }
 
 describe.skipIf(!databaseUrl)('PM past-meeting recovery migration 082', () => {
-  it('upgrades an applied 081 database without modifying existing rows and moves health schema to 082', async () => {
+  it('upgrades an applied 081 database without modifying existing rows and moves health schema to 084', async () => {
     const admin = new Pool({ connectionString: databaseUrl });
     const schema = `pm082_up_${randomUUID().replaceAll('-', '')}`;
     const legacyDir = await mkdtemp(path.join(tmpdir(), 'pm-082-head081-'));
@@ -138,7 +139,7 @@ describe.skipIf(!databaseUrl)('PM past-meeting recovery migration 082', () => {
         connectionString: databaseUrl,
         options: `-c search_path=${schema},public`,
       });
-      await copyMigrationsUpTo081(legacyDir);
+      await copyMigrationPrefix(legacyDir);
       const store = new PostgresMigrationStore(pool);
       const before = await runMigrations({ migrationsDirectory: legacyDir, store });
       expect(before.appliedVersions.at(-1)).toBe(MIGRATION_081);
@@ -192,7 +193,7 @@ describe.skipIf(!databaseUrl)('PM past-meeting recovery migration 082', () => {
       )).rows;
 
       const upgrade = await runMigrations({ migrationsDirectory, store });
-      expect(upgrade).toEqual({ appliedVersions: [MIGRATION_082, MIGRATION_083] });
+      expect(upgrade).toEqual({ appliedVersions: [MIGRATION_082, MIGRATION_083, MIGRATION_084] });
       expect(await runMigrations({ migrationsDirectory, store })).toEqual({ appliedVersions: [] });
 
       const afterJobs = (await pool.query(
@@ -223,8 +224,8 @@ describe.skipIf(!databaseUrl)('PM past-meeting recovery migration 082', () => {
       }
 
       const catalog = await loadMigrationCatalog(migrationsDirectory);
-      expect(catalog.head?.version).toBe(MIGRATION_083);
-      expect(getHealthSchemaVersionMismatchError(catalog, MIGRATION_083)).toBeNull();
+      expect(catalog.head?.version).toBe(MIGRATION_084);
+      expect(getHealthSchemaVersionMismatchError(catalog, MIGRATION_084)).toBeNull();
       expect(getHealthSchemaVersionMismatchError(catalog, MIGRATION_081)).not.toBeNull();
     } finally {
       await pool?.end();
@@ -489,7 +490,7 @@ describe.skipIf(!databaseUrl)('PM past-meeting recovery migration 082', () => {
 
     const legacyDir = await mkdtemp(path.join(tmpdir(), 'pm-082-guard-'));
     try {
-      await copyMigrationsUpTo081(legacyDir);
+      await copyMigrationPrefix(legacyDir);
       for (const testCase of tamperedCases) {
         await withSchema(async (pool) => {
           const store = new PostgresMigrationStore(pool);
@@ -524,4 +525,31 @@ describe.skipIf(!databaseUrl)('PM past-meeting recovery migration 082', () => {
       await rm(legacyDir, { recursive: true, force: true });
     }
   }, 120_000);
+});
+
+describe.skipIf(!databaseUrl)('Outcome continuity migration 084', () => {
+  it.each([
+    [82, MIGRATION_082, [MIGRATION_083, MIGRATION_084]],
+    [83, MIGRATION_083, [MIGRATION_084]],
+  ] as const)('upgrades 0%i without rewriting the prefix or reapplying it', async (through, head, pending) => {
+    const prefix = await mkdtemp(path.join(tmpdir(), 'outcome-prefix-'));
+    try {
+      await copyMigrationPrefix(prefix, through);
+      await withSchema(async (pool) => {
+        const store = new PostgresMigrationStore(pool);
+        const initial = await runMigrations({ migrationsDirectory: prefix, store });
+        expect(initial.appliedVersions.at(-1)).toBe(head);
+        const history = async () => (await pool.query(
+          'SELECT version, applied_at, xmin::text FROM schema_migrations WHERE version <= $1 ORDER BY version', [head],
+        )).rows;
+        const before = await history();
+        expect(before).toHaveLength(through);
+        expect(await runMigrations({ migrationsDirectory, store })).toEqual({ appliedVersions: pending });
+        expect(await runMigrations({ migrationsDirectory, store })).toEqual({ appliedVersions: [] });
+        expect(await history()).toEqual(before);
+      });
+    } finally {
+      await rm(prefix, { recursive: true, force: true });
+    }
+  });
 });
