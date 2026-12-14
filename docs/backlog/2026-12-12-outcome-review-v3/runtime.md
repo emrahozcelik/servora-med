@@ -16,11 +16,14 @@ retains startup validation. Outcome admission and accepted-meeting reset
 use both prerequisites without reading module rows. Finalization still
 checks proof, versions, writer generation and reservation expiry.
 
-For an installation that has completed takeover, go directly to
-[switching and recovery](#switching-and-recovery). PostgreSQL owns both
-decisions. Keep the environment and R4 profile unchanged. A routine
-switch requires no host tool, deployment or restart. For a code change
+**Production Core transition completed on 2026-12-14.** See the
+[MOD-011 closeout](../../operations/mod-011-core-admission.md#production-closeout--2026-12-14).
+On the accepted Core runtime there is no operator V3 switch. Use JobCard
+eligibility and the startup integrity/prerequisite checks; for a code change
 follow [Production Deploy](../../operations/production-deployment.md).
+Keep the environment and R4 profile unchanged. The takeover and switching
+procedures below are historical instructions for supported pre-bridge
+installations only; do not use them to reactivate a retired key.
 
 ## First V3 takeover only
 
@@ -48,6 +51,10 @@ exact env and R4 records. Take over JOB_OUTCOME_REVIEW_ENABLED once,
 default off. An existing row wins on every later start.
 
 ## Switching and recovery
+
+**Pre-bridge only.** For Core restore and rollback use the
+[MOD-011 transition and recovery contract](../../operations/mod-011-core-admission.md).
+Do not return to a mutable pre-bridge writer after retirement.
 
 1. Verify stored state and audit. MOD-009 stops startup for an unknown
    state key or a missing row with any module audit history, including
