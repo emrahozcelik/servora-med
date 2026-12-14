@@ -5644,6 +5644,9 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
       assignments.push('accepted_at = NULL', 'accepted_by = NULL');
     }
     if (assignments.length === 0) return null;
+    // PATCH already locked and version-checked this card. An open review
+    // pins that version, even for a schedule change from an older tab.
+    await assertNoOpenOutcome(this.client, input.organizationId, input.jobCardId);
     const result = await this.client.query<JobCardRow>(
       `UPDATE job_cards SET ${assignments.join(', ')}, version = version + 1, updated_at = NOW()
        WHERE organization_id = $1 AND id = $2 AND version = $3

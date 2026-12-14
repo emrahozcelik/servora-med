@@ -8,7 +8,7 @@ import { buildPushPayload } from '../src/modules/web-push/payload.js';
 import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
 import { OutcomeService } from '../src/modules/job-cards/outcome-service.js';
 import type { RealtimeEventRecord } from '../src/modules/realtime/types.js';
-import { buildPmService, seedChangeRequest, seedPmOrg, seedVisitJob, withPmSchema } from './support/pm-harness.js';
+import { buildPmService, callJobRoute, seedChangeRequest, seedPmOrg, seedVisitJob, withPmSchema } from './support/pm-harness.js';
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60000);
 const command = (v: Awaited<ReturnType<OutcomeService['read']>>, action: string, extra: Record<string, unknown> = {}) => ({
@@ -158,6 +158,37 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Outcome review continuity / rea
       expect((await pool.query(`SELECT count(*)::int AS n FROM job_card_activity_logs
         WHERE job_card_id=$1 AND event_type='JOB_OUTCOME_REVIEW_REQUESTED'`, [id])).rows[0].n).toBe(1);
       expect((await service.detail(manager, id)).status).toBe('NEW');
+    });
+  });
+
+  it('distinguishes a current PATCH blocked by review from a stale version, then allows transfer after RETURN', async () => {
+    await withPmSchema('oc_patch', async (pool) => {
+      const { id, staff, manager, otherStaff, active, service } = await deliveryFixture(pool);
+      await active.execute(manager, id, command(await active.read(manager, id), 'REQUEST'));
+      await active.execute(staff, id, command(await active.read(staff, id), 'REPORT_NOT_DELIVERED'));
+      const view = await active.read(manager, id);
+      const start = ago(-90);
+      start.setUTCSeconds(0, 0);
+      const change = (expectedVersion: number, transfer: boolean) => callJobRoute(manager, {
+        method: 'PATCH', url: '/api/job-cards/' + id,
+        payload: {
+          expectedVersion, scheduledAt: start.toISOString(),
+          scheduledEndsAt: new Date(start.getTime() + 1_800_000).toISOString(),
+          ...(transfer ? { assignedTo: otherStaff.id } : {}),
+        },
+      }, service, { pool, outcomes: active });
+      const stale = await change(view.jobVersion + 1, true);
+      expect(stale.statusCode).toBe(409);
+      expect(stale.json().details?.reason).not.toBe('OUTCOME_REVIEW_OPEN');
+      for (const transfer of [false, true]) {
+        const blocked = await change(view.jobVersion, transfer);
+        expect(blocked.statusCode).toBe(409);
+        expect(blocked.json()).toMatchObject({ code: 'VERSION_CONFLICT', details: { reason: 'OUTCOME_REVIEW_OPEN' } });
+      }
+      await active.execute(manager, id, command(view, 'RETURN'));
+      expect((await change(view.jobVersion, true)).statusCode).toBe(200);
+      await expect(active.read(staff, id)).rejects.toMatchObject({ statusCode: 403 });
+      expect((await active.read(otherStaff, id)).reason).toBeNull();
     });
   });
 
