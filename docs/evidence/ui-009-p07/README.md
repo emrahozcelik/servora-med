@@ -9,7 +9,7 @@
 | Dilim | Kaynak ve davranış | Örnek |
 | --- | --- | --- |
 | P-07.1 | Müşteriler ve Personel mevcut LoadingSkeleton ile yüklenir. Başarılı boş yanıt varsayılan durumun veya açık seçimin kapsamıyla sınırlıdır. | [Yükleme](chromium-phone-390-customers-loading.png) · [Tümü](webkit-phone-390-staff-all.png) · [Müşteri kapsamı](chromium-desktop-1440-customers-scope.png) |
-| P-07.2 | P-05 görünümü, P-06 son uygulanmış sorgusu ve taslak ayrılır. EmptyState uygun eylemi, ResultState erişim veya tekrar durumunu sunar. | [Taslak](chromium-phone-390-jobs-edit.png) · [Geciken](chromium-desktop-1440-jobs-overdue.png) · [403](chromium-phone-390-customers-denied.png) |
+| P-07.2 | P-05 görünümü, P-06 son uygulanmış sorgusu ve taslak ayrılır. EmptyState uygun eylemi, ResultState erişim veya tekrar durumunu sunar. | [Taslak](chromium-phone-390-jobs-edit.png) · [Geciken](chromium-desktop-1440-jobs-overdue.png) · [403](access/chromium-phone-390-customers-denied.png) |
 | P-07.3 | Müdahale Operasyon Analizi sunucu saatini korur. Eski veri uyarısı yeni doğrulama beklenirken de sürer. Yetki kaybı eski rapor ve ayrıntıları kaldırır. | [Yenileme hatası](chromium-desktop-1440-interventions-stale.png) · [Tekrar](webkit-phone-390-interventions-retry.png) |
 | P-07.4 | Müşteri ve sorumlu seçenekleri ayrı okunur. Seçili filtre korunur. Yenile yalnız personel listesini ister. | [Telefon](chromium-phone-390-customers-partial.png) · [Masaüstü](chromium-desktop-1440-customers-partial.png) |
 
@@ -36,6 +36,20 @@ Hydrogen High salt okunur kaynak incelemesi `20261214-132829-hydrogen-3d14` iki 
 - Build, bundle bütçesi, 314 dosyada 4.323 test, 44 P-07 akışı ve 14 Chromium oturum senaryosu geçti. [Oturum koşucusu](../../../web/scripts/ui-009-p07-session.mjs) için web dizininde Node 22 ile build sonrasında `node scripts/ui-009-p07-session.mjs` çalıştırılır. API yanıtları sentetiktir.
 - İlk kanıtların 97 dosyalık manifesti doğrulandı. Yeni ölçüm JSON’u ve 88/96 görüntü birebir eşleşti. Yedi Chromium görüntüsünde renk kanalı başına en çok bir seviye fark görüldü. Bir WebKit görüntüsünde ilk kayıtta boş görünen sol menü logo alanı doluydu. Sonuç alanı aynı kaldı.
 - Hydrogen High bağımsız salt okunur incelemesi `20261214-144610-hydrogen-adee`, `8e13210` kaynak ve test farkında açık P1/P2 bildirmedi. Testler ayrıca yerel olarak çalıştırıldı.
+
+## #699 · Son görsel kontrol
+
+[İlk düzeltmenin CI koşusunda](https://github.com/emrahozcelik/servora-med/actions/runs/49279213239) C2 müşteri hatası kontrolü iki genişlikte başarısız oldu. Personel seçeneklerinin uyarı stili yanlışlıkla tüm ResultState içeriklerine uygulanıyordu. [2d3f071](https://github.com/emrahozcelik/servora-med/commit/2d3f0717b3b045a40561c1cc570db82e457d3628) ile ortak kural main’deki haline döndü. Mevcut C2 kontrolleri değişmedi. İlk arşiv korundu. Güncel erişim görüntüleri [ayrı manifestte](access/SHA256SUMS).
+
+| Chromium · yönetici | 390 × 844 | 1440 × 900 |
+| --- | --- | --- |
+| Oturumu yeniden kontrol etme | [401](access/customers-401-390.png) | [401](access/customers-401-1440.png) |
+| Kaynağa erişim engeli | [403](access/chromium-phone-390-customers-denied.png) | [403](access/chromium-desktop-1440-customers-denied.png) |
+| C2 müşteri okuma hatası | [Sol kenar 16 px](access/customers-error-manager-390x844-viewport.png) | [Sol kenar 312 px](access/customers-error-manager-1440x900-viewport.png) |
+
+- Seçici düzeltmesinden sonra yerel `C2_CAPTURE_DIR=/tmp/p07-c2 npm run smoke:c2` ile 116/116 geçti. Yukarıdaki C2 görüntüleri bu koşudandır. Sonraki renk değişikliği yalnız 401 ve müşteri 403 açıklamalarına uygulanır.
+- Son kaynakta build, bundle bütçesi, 166 hedefli test, 44/44 tarayıcı akışı ve 14/14 oturum senaryosu geçti. `P07_SESSION_OUT=/tmp/p07-session node scripts/ui-009-p07-session.mjs` Chromium’da iki genişlikte odaklı tekrar düğmesinin en az 44 × 44 px olduğunu ve yatay taşma olmadığını doğrular. 390 px görüntülerinde erişim açıklamalarının metin ve zemin örnekleri #4a545d ve #fbfcfd, yaklaşık 7,52:1.
+- Playwright 1.55.1, tr-TR, Europe/Istanbul, oturum ve P-07 koşucularında sentetik 2026-11-05T06:00:00Z. Son ölçüm JSON’u ilk arşivle aynı. Salt okunur Hydrogen High incelemesi `20261214-151209-hydrogen-c40b` son farkta açık P1/P2 bildirmedi.
 
 ## Sonraki tüketiciler ve açık kabul sınırları
 
