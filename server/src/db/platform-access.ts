@@ -1,4 +1,4 @@
-import { OUTCOME_HEAD, outcomeTables, outcomeMutable, verifyOutcomeGuards } from './outcome-access.js';
+import { OUTCOME_CONTINUITY_HEAD, OUTCOME_HEAD, outcomeGuardHashesFor, outcomeTables, outcomeMutable, verifyOutcomeGuards } from './outcome-access.js';
 import { lstatSync } from 'node:fs';
 import type { PoolClient } from 'pg';
 
@@ -15,6 +15,8 @@ export const PLATFORM_ACCESS_V3_HEAD = '080_demo_data_retirement';
 export const PLATFORM_ACCESS_V4_HEAD = '081_user_avatars';
 export const PLATFORM_ACCESS_V6 = 'servora-platform-db-access-v6';
 export const PLATFORM_ACCESS_V6_HEAD = OUTCOME_HEAD;
+export const PLATFORM_ACCESS_V7 = 'servora-platform-db-access-v7';
+export const PLATFORM_ACCESS_V7_HEAD = OUTCOME_CONTINUITY_HEAD;
 export const PLATFORM_ACCESS_V5_HEAD = '082_past_meeting_recovery';
 
 export const PLATFORM_ACCESS_MARKER = 'platform-db-access.version';
@@ -54,6 +56,7 @@ const platformContracts = [
   [PLATFORM_ACCESS_V4, PLATFORM_ACCESS_V4_HEAD, applicationTables081],
   [PLATFORM_ACCESS_V5, PLATFORM_ACCESS_V5_HEAD, applicationTables081],
   [PLATFORM_ACCESS_V6, PLATFORM_ACCESS_V6_HEAD, [...applicationTables081, ...outcomeTables]],
+  [PLATFORM_ACCESS_V7, PLATFORM_ACCESS_V7_HEAD, [...applicationTables081, ...outcomeTables]],
 ] as const;
 
 export function platformContractHead(marker: string): string | undefined {
@@ -227,7 +230,9 @@ pgp_sym_encrypt_bytea(bytea, text, text)=pgp_sym_encrypt_bytea
 `.trim().split('\n');
 
 async function verifyAuxiliaryInventory(client: QueryClient, head: string | undefined, owner: string) {
-  if (head === OUTCOME_HEAD) await verifyOutcomeGuards(client, owner);
+  if (head === OUTCOME_HEAD || head === OUTCOME_CONTINUITY_HEAD) {
+    await verifyOutcomeGuards(client, owner, outcomeGuardHashesFor(head));
+  }
   const { rows } = await client.query<{ valid: boolean }>(`
     SELECT
       NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname NOT IN
@@ -260,7 +265,7 @@ async function verifyAuxiliaryInventory(client: QueryClient, head: string | unde
           JOIN pg_namespace n ON n.oid=c.relnamespace
         WHERE n.nspname='public' AND a.attnum > 0 AND NOT a.attisdropped AND a.attacl IS NOT NULL
       ) AS valid
-  `, [pgcryptoRoutines, head===OUTCOME_HEAD]);
+  `, [pgcryptoRoutines, head===OUTCOME_HEAD || head===OUTCOME_CONTINUITY_HEAD]);
   if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
 }
 
@@ -317,7 +322,7 @@ async function verifyInventory(client: QueryClient, applicationTables: readonly 
         WHERE n.nspname='public' AND c.relkind='i' AND c.relname=ANY($2::name[])) AS indexes
   `, [retiredColumnsOn, retiredIndexes]);
   const retired = head === PLATFORM_ACCESS_V3_HEAD || head === PLATFORM_ACCESS_V4_HEAD
-    || head === PLATFORM_ACCESS_V5_HEAD || head === OUTCOME_HEAD;
+    || head === PLATFORM_ACCESS_V5_HEAD || head === OUTCOME_HEAD || head === OUTCOME_CONTINUITY_HEAD;
   if (rows[0]?.columns !== (retired ? 0 : retiredColumnsOn.length * 2)
     || rows[0]?.indexes !== (retired ? 0 : retiredIndexes.length)) {
     throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
@@ -562,7 +567,7 @@ export async function configurePlatformAccess(client: QueryClient, input: {
       await client.query(`GRANT SELECT ON TABLE public.schema_migrations TO ${runtime}`);
       const relations = applicationTables.filter((t) => !(outcomeTables as readonly string[]).includes(t)).map((name) => `public.${platformIdentifier(name)}`).join(', ');
       await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ${relations} TO ${runtime}`);
-      if (head === OUTCOME_HEAD) {
+      if (head === OUTCOME_HEAD || head === OUTCOME_CONTINUITY_HEAD) {
         const tables = (names: readonly string[]) => names.map((n) => 'public.' + platformIdentifier(n)).join(', ');
         await client.query(`GRANT SELECT, INSERT ON TABLE ${tables(outcomeTables)} TO ${runtime}`);
         await client.query(`GRANT UPDATE ON TABLE ${tables(outcomeMutable)} TO ${runtime}`);
