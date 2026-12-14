@@ -19,6 +19,7 @@ import { StaffConfidentialNotesSection } from './StaffConfidentialNotes';
 import { PageHeader } from './ui/PageHeader';
 import { formatCalendarDay, formatCalendarRange } from './ui/calendar-date';
 import { useSetRouteRuntimeLabel } from './shell/resolved-identity';
+import { LoadingSkeleton } from './ui/antd/LoadingSkeleton';
 import { EmptyState } from './ui/antd/EmptyState';
 import { ResultState } from './ui/antd/ResultState';
 import { isInteractiveTarget } from './ui/clickable-card';
@@ -203,13 +204,14 @@ export function StaffDirectoryView({ profiles, onOpen, statusFilter = 'active', 
   onPageChange: (offset: number) => void;
 }) {
   const boundedOffset = Math.min(pageOffset, lastListPageOffset(profiles.length));
-  const emptyCopy = statusFilter === 'inactive' ? 'Pasif personel profili yok.'
-    : statusFilter === 'all' ? 'Personel profili yok.' : 'Aktif personel profili yok.';
+  const emptyTitle = statusFilter === 'inactive' ? 'Pasif personel profili yok'
+    : statusFilter === 'all' ? 'Personel profili yok' : 'Aktif personel profili yok';
   return <main className="workspace">
     <PageHeader fallbackTitle="Personel" />
     {onStatusFilterChange && <PeopleStatusFilter value={statusFilter} onChange={(next) => { onPageChange(0); onStatusFilterChange(next); }} label="Personel durumu" />}
     {isFiltering ? <p role="status" aria-live="polite" aria-busy="true" className="muted-copy">Seçilen personel listesi yükleniyor…</p>
-      : profiles.length === 0 ? <EmptyState title="Personel bulunamadı" description={emptyCopy} />
+      : profiles.length === 0 ? <EmptyState title={emptyTitle}
+        description={statusFilter === 'all' ? 'Aktif ve pasif profiller burada görünür.' : undefined} />
       : <ul className="people-list">{profiles.slice(boundedOffset, boundedOffset + DEFAULT_LIST_PAGE_SIZE).map((profile) => <li key={profile.id}>
         <article className="people-row people-list-card" data-staff-id={profile.user.id}
           onClick={(event) => openCardIfEmpty(event, onOpen, profile.user.id)}>
@@ -302,7 +304,8 @@ export function StaffProfilesScreen({ user, initialStaffUserId, onOpenProfile, o
     return () => { cancelled = true; };
   }, [user, initialStaffUserId, reload, statusFilter]);
   useRealtimeInvalidation(realtimeResourceKeys, () => { setReload((value) => value + 1); });
-  if (loading) return <main className="workspace" aria-busy="true"><h1>{initialStaffUserId ? 'Personel profili yükleniyor' : 'Personel bilgileri yükleniyor'}</h1></main>;
+  if (loading) return <main className="workspace"><LoadingSkeleton headingLevel={1}
+    title={initialStaffUserId ? 'Personel profili yükleniyor' : 'Personel bilgileri yükleniyor'} /></main>;
   if (error) return <main className="workspace"><ResultState status="error" title="Personel bilgileri yüklenemedi" description={error} headingLevel={1} action={<button className="secondary-button" type="button" onClick={() => { setError(''); setReload((value) => value + 1); }}>Tekrar dene</button>} /></main>;
   if (user.role === 'STAFF' && own) return <OwnStaffProfileView profile={own} actor={user} />;
   if (selected) return <StaffProfileEditRoute profile={selected} actor={user} managers={managers} onBack={() => { setSelected(null); onProfileBack?.(); }} onChanged={(next) => setProfiles((all) => all.map((p) => p.id === next.id ? next : p))} onOpenReport={onOpenReport ? () => onOpenReport(selected.user.id) : undefined} />;

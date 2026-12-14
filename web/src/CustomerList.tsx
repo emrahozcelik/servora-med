@@ -20,6 +20,7 @@ import { createRequestGate } from './services/request-gate';
 import { PageHeader } from './ui/PageHeader';
 import { PhoneInput } from './ui/PhoneInput';
 import { isTrPhoneMaskComplete } from './ui/phone';
+import { LoadingSkeleton } from './ui/antd/LoadingSkeleton';
 import { EmptyState } from './ui/antd/EmptyState';
 import { ResultState } from './ui/antd/ResultState';
 import { isInteractiveTarget } from './ui/clickable-card';
@@ -281,13 +282,13 @@ export function CustomerListView({ state, user, hasFilters, onRetry, onCreate, f
     />
     {filters && onFilterChange && <CustomerFiltersView filters={filters} staff={staff} onChange={onFilterChange} onApplyMany={onApplyFilters} />}
     {feedback && <div className="success-message" role="status" aria-live="polite">{feedback}</div>}
-    {state.kind === 'loading' && <section className="customer-loading" aria-busy="true" aria-live="polite"><h2>Müşteriler yükleniyor</h2><span /><span /><span /></section>}
+    {state.kind === 'loading' && <LoadingSkeleton title="Müşteriler yükleniyor" rows={3} />}
     {state.kind === 'error' && <ResultState status="error" title="Müşteriler yüklenemedi" description={state.message}
       action={state.retryable ? <button className="secondary-button" type="button" onClick={onRetry}>Tekrar dene</button> : undefined}
     />}
     {state.kind === 'ready' && state.customers.length === 0 && <EmptyState
-      title={hasFilters ? 'Filtrelere uygun müşteri bulunamadı' : 'Henüz müşteri kaydı yok'}
-      description={hasFilters ? 'Filtreleri değiştirerek yeniden deneyin.' : 'İlk müşteri kaydı eklendiğinde burada görünecek.'}
+      title={hasFilters ? 'Filtrelere uygun müşteri bulunamadı' : 'Aktif veya aday müşteri yok'}
+      description={hasFilters ? 'Filtreleri değiştirerek yeniden deneyin.' : 'Yeni bir kayıt için “Yeni müşteri”yi seçin.'}
       action={hasFilters && onApplyFilters ? (
         <button
           type="button"

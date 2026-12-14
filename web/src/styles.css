@@ -4696,9 +4696,6 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .customer-filter-actions .customer-check { margin-inline-end: auto; }
 .customer-check { display: flex; align-items: center; gap: 0.6rem; min-height: var(--control-height); color: var(--ink); font-size: 0.875rem; font-weight: 680; }
 .customer-check input { width: 1.25rem; min-height: 1.25rem; margin: 0; }
-.customer-loading { display: grid; gap: 0.7rem; padding-top: 1rem; }
-.customer-loading h2 { font-size: 1rem; }
-.customer-loading span { min-height: 4.5rem; border-block: 1px solid var(--rule); background: var(--canvas); }
 .customer-list { padding: 0; margin: 0; border-top: 1px solid var(--rule); list-style: none; }
 .customer-list > li { border-bottom: 1px solid var(--rule); }
 .customer-pagination { display: block; }

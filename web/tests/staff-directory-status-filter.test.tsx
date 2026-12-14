@@ -83,9 +83,12 @@ describe('Staff directory status filter', () => {
   it('shows filter-specific empty copy', async () => {
     api.listStaff.mockResolvedValue([]);
     await mount('ADMIN');
-    expect(container.textContent).toContain('Aktif personel profili yok.');
+    const heading = () => container.querySelector('[data-servora-empty-state] h2')?.textContent;
+    expect(heading()).toBe('Aktif personel profili yok');
     await act(async () => filter('Pasif').click());
-    expect(container.textContent).toContain('Pasif personel profili yok.');
+    expect(heading()).toBe('Pasif personel profili yok');
+    await act(async () => filter('Tümü').click());
+    expect(heading()).toBe('Personel profili yok');
   });
 
   it('shows no filter to Manager and keeps requesting active staff', async () => {

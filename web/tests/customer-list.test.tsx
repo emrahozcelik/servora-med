@@ -47,8 +47,11 @@ function list(state: CustomerListState, user = manager, hasFilters = false) {
 
 describe('Customer list and creation', () => {
   it('renders distinct loading, initial-empty, filtered-empty, and retry states', () => {
-    expect(list({ kind: 'loading' })).toContain('aria-busy="true"');
-    expect(list({ kind: 'ready', customers: [] })).toContain('Henüz müşteri kaydı yok');
+    const loading = list({ kind: 'loading' });
+    expect(loading).toContain('data-servora-loading-skeleton');
+    expect(loading).toContain('aria-busy="true"');
+    expect(loading).not.toContain('data-servora-empty-state');
+    expect(list({ kind: 'ready', customers: [] })).toContain('Aktif veya aday müşteri yok');
     expect(list({ kind: 'ready', customers: [] }, manager, true)).toContain('Filtrelere uygun müşteri bulunamadı');
     const error = list({ kind: 'error', message: 'Bağlantı kurulamadı.', retryable: true });
     expect(error).toContain('role="alert"');
