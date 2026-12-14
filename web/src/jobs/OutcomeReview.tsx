@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ApiError, items, json, nullableString, number, object, request, string } from '../services/api';
 import { ResponsiveFormDrawer } from '../ui/antd/ResponsiveFormDrawer';
+import { useRealtimeInvalidation } from '../realtime/RealtimeProvider';
 import { deliveryQuantityLabel } from './job-labels';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
 import type { JobCard } from './jobs-api';
@@ -33,6 +34,7 @@ export function parseReview(value: unknown) {
     reason: nullableString(v.reason, 'reason'),
     actual: nullableString(v.actual ?? null, 'actual'),
     kind: nullableString(v.kind ?? null, 'kind'),
+    lastAction: nullableString(v.lastAction ?? null, 'lastAction'),
     purpose: nullableString(v.purpose ?? null, 'purpose'),
     independentTitle: nullableString(v.independentTitle ?? null, 'independentTitle'),
     plan: nullableString(v.plan ?? null, 'plan'),
@@ -78,14 +80,19 @@ export function useOutcomeReview(job: JobCard, enabled: boolean, onHold?: Outcom
   const relevant = enabled && canReadOutcome(job);
   useEffect(() => {
     // A reservation belongs only to a successful read of the current snapshot.
-    onHold?.(null);
+    // Do not reset it on every realtime refresh; the read below sets the held
+    // version (or clears it) from the canonical answer.
     if (!relevant) {
       setView(undefined);
       setFailed(false);
+      onHold?.(null);
       return;
     }
     let current = true;
-    setView(undefined);
+    // Keep the last canonical view while a refresh is in flight. Clearing it
+    // here would unmount an open form and silently discard the user's draft on
+    // an SSE reconnect. A changed job version is already fenced below and by
+    // the derived `view`.
     setFailed(false);
     void request(path)
       .then(parseReview)
@@ -99,18 +106,30 @@ export function useOutcomeReview(job: JobCard, enabled: boolean, onHold?: Outcom
         onHold?.(v.plan === 'FOLLOW_UP_HOLD' ? v.jobVersion : null);
       })
       .catch((error) => {
-        if (current && (!(error instanceof ApiError) || error.status !== 404)) setFailed(true);
+        if (!current) return;
+        if (!(error instanceof ApiError) || error.status !== 404) setFailed(true);
+        onHold?.(null);
       });
     return () => {
       current = false;
     };
   }, [path, job.version, relevant, revision, onHold]);
+  // V3-FIX-01: an already-open job detail must pick up a new request/answer
+  // without a manual reload. The refresh is a canonical read; an open form
+  // keeps its own draft because its key is the review proof and version.
+  const refresh = () => reload((i) => i + 1);
+  useRealtimeInvalidation(['outcome-reviews'], refresh);
   const view =
     relevant && loaded?.key === path && loaded.view.jobVersion === job.version ? loaded.view : undefined;
   const [selection, setSelection] = useState<{ view: View; action: Action }>();
-  const action = view && selection?.view === view ? selection.action : undefined;
+  // A canonical refresh returns a new parsed object even when the review did
+  // not change. Compare the review identity, not the object reference, so an
+  // open form and its draft survive a reconnect.
+  const viewKey = (v: View) => `${v.jobVersion}:${v.reviewId}:${v.reviewVersion}:${v.proof}`;
+  const action = view && selection && viewKey(selection.view) === viewKey(view)
+    ? selection.action : undefined;
   const choose = (next?: Action) => setSelection(view && next ? { view, action: next } : undefined);
-  return { view, action, choose, path, failed: relevant && failed, refresh: () => reload((i) => i + 1) };
+  return { view, action, choose, path, failed: relevant && failed, refresh };
 }
 type Review = ReturnType<typeof useOutcomeReview>;
 
@@ -559,6 +578,8 @@ export function OutcomeContext({ view, delivery }: { view: View; delivery: boole
     ?.replace(/^IN_PERSON · /, 'Yüz yüze · ')
     .replace(/^ONLINE · /, 'Çevrim içi · ')
     .replace(/^PHONE · /, 'Telefon · ');
+  // A negative answer is a manager decision, never a completed delivery.
+  const negative = view.lastAction === 'REPORT_NOT_DELIVERED';
   return (
     <div className="outcome-context">
       {view.phase === 'AWAITING_MANAGER' && (
@@ -567,6 +588,17 @@ export function OutcomeContext({ view, delivery }: { view: View; delivery: boole
             ? 'Kararınız bekleniyor'
             : 'Yönetici kararı bekleniyor'}
         </strong>
+      )}
+      {negative && (
+        <p role="status" data-outcome-negative="">
+          <strong>
+            {delivery
+              ? 'Personel teslimatın tamamlanmadığını bildirdi.'
+              : 'Personel görüşmenin gerçekleşmediğini bildirdi.'}
+          </strong>{' '}
+          İş açık kaldı ve {delivery ? 'teslim kaydı' : 'görüşme kaydı'} oluşmadı. Açıklamayı
+          inceleyip karar verin.
+        </p>
       )}
       {view.phase === 'AWAITING_STAFF' && (
         <strong>
@@ -580,7 +612,7 @@ export function OutcomeContext({ view, delivery }: { view: View; delivery: boole
       )}
       {view.reason && !view.evidence?.endsWith(' · ' + view.reason) && (
         <p>
-          <strong>İnceleme notu</strong> · {view.reason}
+          <strong>{negative ? 'Personel açıklaması' : 'İnceleme notu'}</strong> · {view.reason}
         </p>
       )}
       {view.slotState === 'EXPIRED' && (

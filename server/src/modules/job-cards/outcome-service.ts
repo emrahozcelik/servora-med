@@ -149,7 +149,8 @@ export class OutcomeService {
       const review = f.review?.id ?? randomUUID();
       const seq = input.reviewVersion+1;
       const phase = ({DECLARE:'AWAITING_MANAGER',RESULT_REPORTED:'AWAITING_MANAGER',CONFIRM:'AWAITING_STAFF',
-        DIRECT_REPORT:'APPLIED',REQUEST:'AWAITING_STAFF',APPLY:'APPLIED',RETURN:'RETURNED',WITHDRAW:'WITHDRAWN'} as const)[input.action];
+        DIRECT_REPORT:'APPLIED',REQUEST:'AWAITING_STAFF',APPLY:'APPLIED',RETURN:'RETURNED',WITHDRAW:'WITHDRAWN',
+        REPORT_NOT_DELIVERED:'AWAITING_MANAGER'} as const)[input.action];
       const ref = [actor.organizationId,id,review];
       const kind=f.review?.kind ?? (f.type==='PRODUCT_DELIVERY'?'DELIVERY':f.window?.kind);
       const opening=!f.review;
@@ -206,6 +207,7 @@ export class OutcomeService {
           ? await this.applyDelivery(c,tx,actor,f,input,review,seq,reserved)
           : await this.applyMeeting(c,tx,actor,f,input,review,seq,reserved,actual)));
       }
+      events.push(...await this.appendOutcomeContinuity(tx,actor,f,input,phase));
       if (reserved) {
         const completed=await c.query(`UPDATE job_card_lifecycle_intents SET state='COMPLETED',completed_at=clock_timestamp()
           WHERE id=$1 AND state='PENDING' AND expires_at>clock_timestamp()`,[reserved.id]);
@@ -220,6 +222,39 @@ export class OutcomeService {
     });
     for (const event of events) this.publisher?.publish(event);
     return receipt;
+  }
+
+  /**
+   * V3-FIX-01/02 — the review conversation must reach the person who has to act
+   * next, through the accepted activity-backed notification and realtime
+   * transport. This runs in the same transaction as the review event, so a
+   * rolled-back review leaves no notification and a successful receipt can
+   * never produce a second one.
+   *
+   * A request is addressed to the assignee; a negative answer is addressed to
+   * management because a human must decide it. Neither fact changes the job:
+   * the activity records the conversation, not a lifecycle transition.
+   */
+  private async appendOutcomeContinuity(
+    tx: PostgresJobCardTransaction, actor: JobCardActor, f: Facts, input: Input, phase: string,
+  ): Promise<RealtimeEventRecord[]> {
+    const event = input.action==='REQUEST' || input.action==='CONFIRM'
+      ? 'JOB_OUTCOME_REVIEW_REQUESTED'
+      : input.action==='REPORT_NOT_DELIVERED' || input.action==='DECLARE' || input.action==='RESULT_REPORTED'
+        ? 'JOB_OUTCOME_REVIEW_ANSWERED'
+        : 'JOB_OUTCOME_REVIEW_CHANGED';
+    const activity = await tx.appendActivity({
+      organizationId:actor.organizationId, jobCardId:f.id, actorId:actor.id, event,
+      clientActionId:input.clientActionId,
+      oldValue:{ phase:f.review?.phase ?? null, version:f.review?.version ?? 0 },
+      newValue:{ phase, action:input.action },
+      metadata:{ action:input.action },
+    });
+    return this.service.appendRealtimeForActivity(tx,{
+      organizationId:actor.organizationId, jobCardId:f.id, actorUserId:actor.id, activity, event,
+      jobType:f.type as 'PRODUCT_DELIVERY'|'SALES_MEETING',
+      beforeAssigneeId:f.staff, afterAssigneeId:f.staff, customerId:f.customer,
+    });
   }
 
   private async applyDelivery(c: PoolClient,tx: PostgresJobCardTransaction, actor: JobCardActor, f: Facts,

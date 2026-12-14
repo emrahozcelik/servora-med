@@ -11,6 +11,7 @@ export const actions = [
   'REPORT_ELSEWHERE',
   'RETURN',
   'WITHDRAW',
+  'REPORT_NOT_DELIVERED',
 ] as const;
 export type Action = (typeof actions)[number];
 
@@ -77,21 +78,33 @@ export function outcomeWording(
           : 'Personel görüşme sonucunu aynı karta girer. Nihai onay ayrıca verilir.',
       ];
     case 'WITHDRAW':
-      return delivery && view.actions.includes('APPLY')
+      return view.phase === 'AWAITING_MANAGER'
         ? [
-            'Hayır veya emin değilim',
-            'Eksik teslimat varsa açıklayın.',
-            'Açıklamayı yöneticiye gönder',
-            'Açıklamanız',
-            'Teslim kaydı oluşmaz. İş açık kalır. Yöneticiniz açıklamanızı görür.',
-          ]
-        : [
-            view.phase === 'AWAITING_MANAGER' ? 'Bildirimi geri çek' : 'Bilgileri doğrulayamıyorum',
+            'Bildirimi geri çek',
             'Nedenini yöneticinize açıklayın.',
             'Açıklamayı gönder',
             'Açıklamanız',
             'İnceleme kapanır. İşin durumu ve geçmişi korunur.',
+          ]
+        : [
+            'Yanıt vermeden kapat',
+            'Sonuç kaydı oluşmaz. İş açık kalır.',
+            'Açıklamayı gönder',
+            'Açıklamanız',
+            'İnceleme kapanır. İşin durumu ve geçmişi korunur.',
           ];
+    case 'REPORT_NOT_DELIVERED':
+      return [
+        'Hayır veya emin değilim',
+        delivery
+          ? 'Eksik, gerçekleşmemiş veya doğrulayamadığınız teslimatı açıklayın.'
+          : 'Gerçekleşmemiş veya doğrulayamadığınız görüşmeyi açıklayın.',
+        'Açıklamayı yöneticiye gönder',
+        'Açıklamanız',
+        delivery
+          ? 'Teslim kaydı oluşmaz. İş açık kalır. Yöneticiniz açıklamanızı görüp karar verir.'
+          : 'Görüşme kaydı oluşmaz. İş açık kalır. Yöneticiniz açıklamanızı görüp karar verir.',
+      ];
     case 'RETURN':
       return [
         'İncelemeyi sonlandır',

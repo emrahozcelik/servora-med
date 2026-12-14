@@ -93,7 +93,7 @@ describe('Sonuçlandırma incelemesi',()=>{
     expect(host.querySelector('input[type=checkbox]')).toBeNull();
   });
   it('separates a partial delivery from approval and never carries the full delivery statement across',async()=>{
-    const {fetch}=await render({...base,actions:['APPLY','WITHDRAW'],phase:'AWAITING_STAFF'});
+    const {fetch}=await render({...base,actions:['APPLY','REPORT_NOT_DELIVERED'],phase:'AWAITING_STAFF'});
     expect(host.querySelector('input:checked')).toBeNull();
     await click('Evet, tamamını teslim ettim');
     expect(host.textContent).toContain('Ürün · 1 Adet');
@@ -110,7 +110,7 @@ describe('Sonuçlandırma incelemesi',()=>{
     });
     await click('Açıklamayı yöneticiye gönder');
     const body=JSON.parse(String(fetch.mock.calls[1][1].body));
-    expect(body.action).toBe('WITHDRAW');
+    expect(body.action).toBe('REPORT_NOT_DELIVERED');
     expect(body).not.toHaveProperty('physicalDelivery');
     expect(body).not.toHaveProperty('lines');
   });
