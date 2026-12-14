@@ -1401,4 +1401,36 @@ describe('NotificationCenter N2 dismiss / clear', () => {
     });
     expect(container.querySelector('[role="dialog"]')).toBeNull();
   });
+
+  it('keeps focus inside the panel when clear-all fails and triggers onRevalidate on 401 while in settings view', async () => {
+    const revalidate = vi.fn();
+    api.clearAllNotifications.mockRejectedValueOnce(new Error('503 geçici'));
+    await act(async () => root.render(
+      <MemoryRouter>
+        <NotificationCenter identityKey="org-1:staff-1" mobile={false} onRevalidate={revalidate} />
+      </MemoryRouter>,
+    ));
+    const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Bildirimler"]')!;
+    await act(async () => trigger.click());
+    const dialog = container.querySelector<HTMLElement>('[role="dialog"]')!;
+    const clearTrigger = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent === 'Tümünü temizle')!;
+    await act(async () => clearTrigger.click());
+    const confirm = Array.from(dialog.querySelectorAll<HTMLButtonElement>('.ant-popconfirm button'))
+      .find((b) => b.textContent === 'Tümünü temizle')!;
+    await act(async () => confirm.click());
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    // Switch to settings view and simulate a background 401 via realtime invalidation.
+    const settingsBtn = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent === 'Kurulum ve cihaz bildirimleri')!;
+    await act(async () => settingsBtn.click());
+    api.getUnreadNotificationCount.mockRejectedValueOnce(new ApiError(401, 'UNAUTHORIZED', 'Oturum sona erdi.'));
+    await act(async () => root.render(
+      <MemoryRouter>
+        <NotificationCenter identityKey="org-1:staff-1" visibilityKey="messaging:false" mobile={false} onRevalidate={revalidate} />
+      </MemoryRouter>,
+    ));
+    expect(revalidate).toHaveBeenCalledTimes(1);
+  });
 });

@@ -620,6 +620,7 @@ async function runNotificationsAndCancel(browser, engineName, mode) {
     await popButtons.nth(1).click();
     const refreshNotif = panel.getByRole('button', { name: 'Bildirim bilgilerini yenile', exact: true });
     await refreshNotif.waitFor();
+    await panel.getByText('Tekrar temizlemeniz gerekmiyor', { exact: false }).waitFor();
     const receiptText = await panel.innerText();
     assert(receiptText.includes('Bildirimler temizlendi.'), `${id} clear receipt missing`);
     assert(receiptText.includes('Tekrar temizlemeniz gerekmiyor'), `${id} do-not-repeat guidance missing`);

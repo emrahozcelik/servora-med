@@ -77,6 +77,8 @@ function NotificationSession({ visibilityKey, mobile, onRevalidate }: Notificati
   const [clearAllPending, setClearAllPending] = useState(false);
   const [actionError, setActionError] = useState('');
   const [view, setView] = useState<'notifications' | 'settings'>('notifications');
+  const viewRef = useRef<'notifications' | 'settings'>('notifications');
+  viewRef.current = view;
   const [installPending, setInstallPending] = useState(false);
   const [installError, setInstallError] = useState('');
   const install = useInstallOpportunity();
@@ -107,7 +109,7 @@ function NotificationSession({ visibilityKey, mobile, onRevalidate }: Notificati
     const next = caught.status === 401 ? 'expired' : 'forbidden';
     accessStateRef.current = next;
     setAccessState(next);
-    if (next === 'expired' && !openRef.current) onRevalidate?.();
+    if (next === 'expired' && (!openRef.current || viewRef.current !== 'notifications')) onRevalidate?.();
     return true;
   }
 
@@ -364,6 +366,9 @@ function NotificationSession({ visibilityKey, mobile, onRevalidate }: Notificati
     } finally {
       clearReadPendingRef.current = false;
       setClearReadPending(false);
+      if (openRef.current && !panelRef.current?.contains(document.activeElement)) {
+        closeRef.current?.focus();
+      }
     }
   }
 
@@ -389,6 +394,9 @@ function NotificationSession({ visibilityKey, mobile, onRevalidate }: Notificati
     } finally {
       clearAllPendingRef.current = false;
       setClearAllPending(false);
+      if (openRef.current && !panelRef.current?.contains(document.activeElement)) {
+        closeRef.current?.focus();
+      }
     }
   }
 
