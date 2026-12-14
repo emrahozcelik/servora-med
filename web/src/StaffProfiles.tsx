@@ -281,7 +281,23 @@ export function StaffProfilesScreen(props: StaffProfilesScreenProps) {
   return <StaffProfilesScreenContent key={viewerKey(props.user)} {...props} />;
 }
 
-function StaffProfilesScreenContent({ user, initialStaffUserId, onOpenProfile, onProfileBack, onOpenReport }: StaffProfilesScreenProps) {
+function StaffProfilesScreenContent(props: StaffProfilesScreenProps) {
+  // Only the directory position survives a profile change. Reads, pending
+  // responses and permission failures belong to the individual destination.
+  const [pageOffset, setPageOffset] = useState(0);
+  const [statusFilter, setStatusFilter] = useState<PeopleStatusFilter>('active');
+  return <StaffDestination key={props.initialStaffUserId ?? 'directory'} {...props}
+    pageOffset={pageOffset} setPageOffset={setPageOffset}
+    statusFilter={statusFilter} setStatusFilter={setStatusFilter} />;
+}
+
+function StaffDestination({ user, initialStaffUserId, onOpenProfile, onProfileBack, onOpenReport,
+  pageOffset, setPageOffset, statusFilter, setStatusFilter }: StaffProfilesScreenProps & {
+    pageOffset: number;
+    setPageOffset: (value: number) => void;
+    statusFilter: PeopleStatusFilter;
+    setStatusFilter: (value: PeopleStatusFilter) => void;
+  }) {
   const setRouteRuntimeLabel = useSetRouteRuntimeLabel();
   const [profiles, setProfiles] = useState<StaffProfile[]>([]); const [own, setOwn] = useState<StaffProfile | null>(null); const [selected, setSelected] = useState<StaffProfile | null>(null);
   useEffect(() => {
@@ -290,9 +306,6 @@ function StaffProfilesScreenContent({ user, initialStaffUserId, onOpenProfile, o
   const [managers, setManagers] = useState<ManagedUser[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState('');
   const [denied, setDenied] = useState(false);
   const [reload, setReload] = useState(0);
-  // Keep the local page alongside its filter while a profile replaces the directory.
-  const [pageOffset, setPageOffset] = useState(0);
-  const [statusFilter, setStatusFilter] = useState<PeopleStatusFilter>('active');
   const [filterPending, setFilterPending] = useState(false);
   // A filter change keeps the directory (and the focused tab) mounted while reloading.
   const filterChangeRef = useRef(false);

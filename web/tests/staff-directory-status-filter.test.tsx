@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { ApiError } from '../src/services/api';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
@@ -96,6 +97,27 @@ describe('Staff directory status filter', () => {
     expect(container.querySelector('[role="group"][aria-label="Personel durumu"]')).toBeNull();
     expect(api.listStaff).toHaveBeenCalledTimes(1);
     expect(api.listStaff).toHaveBeenCalledWith('active');
+  });
+
+  it('limits a 403 to one destination, then restores the permitted directory filter and page', async () => {
+    const many = Array.from({ length: 8 }, (_, index) => make(`s-${index}`, `Kişi ${index}`, true));
+    api.listStaff.mockResolvedValue(many);
+    api.getStaffProfile.mockRejectedValueOnce(new ApiError(403, 'FORBIDDEN', 'Özel'))
+      .mockResolvedValueOnce(leftStaff);
+    await mount('ADMIN');
+    await act(async () => filter('Tümü').click());
+    await act(async () => container.querySelector<HTMLElement>('[class*="pagination-next"] button')!.click());
+    expect(names()).toHaveLength(2);
+    await mount('ADMIN', 'staff-1');
+    expect(container.textContent).toContain('Bu alana erişim yetkiniz yok');
+    expect(names()).toEqual([]);
+    expect(container.textContent).not.toContain('Sayfa 2');
+    await mount('ADMIN', 'staff-2');
+    expect(container.textContent).toContain('Bora Ayrılan');
+    expect(container.textContent).not.toContain('Bu alana erişim yetkiniz yok');
+    await mount('ADMIN');
+    expect(filter('Tümü').getAttribute('aria-pressed')).toBe('true');
+    expect(names()).toEqual(['Kişi 6', 'Kişi 7']);
   });
 
   it('keeps the profile deep-link working for Admin', async () => {

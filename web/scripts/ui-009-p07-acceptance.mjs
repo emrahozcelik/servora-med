@@ -125,6 +125,8 @@ async function check(browser, mode, path) {
       await record('overdue',first('.servora-empty-state a'));
     } else if (staff) {
       await heading('Aktif personel profili yok');
+      await page.getByRole('button',{name:'Pasif',exact:true}).click();
+      await heading('Pasif personel profili yok');
       await page.getByRole('button',{name:'Tümü',exact:true}).click();
       await heading('Personel profili yok');
       await record('all');
@@ -148,6 +150,16 @@ async function check(browser, mode, path) {
       await page.getByText('Bu rapora erişim yetkiniz yok.').waitFor();
       assert.equal(await page.locator('.intervention-report-period,.intervention-report-metric').count(),0);
       assert.equal(reports,4);
+    }
+    if (jobs || customer) {
+      const q = 'İ'.repeat(160);
+      await page.goto(base+path+'?q='+encodeURIComponent(q));
+      await heading('“'+q+'” için sonuç yok');
+      const wrap = await first('.servora-empty-state__description h2').evaluate(e => ({
+        style:getComputedStyle(e).overflowWrap, fits:e.scrollWidth <= e.clientWidth+1,
+      }));
+      assert.deepEqual(wrap,{style:'anywhere',fits:true});
+      await record('long');
     }
     assert.deepEqual(errors,[]);
     runs.push({id,targets,cases});
