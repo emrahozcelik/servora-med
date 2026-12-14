@@ -330,6 +330,90 @@ describe('Customer list navigation feedback', () => {
     await act(async () => root.unmount()); container.remove(); vi.restoreAllMocks(); vi.useRealTimers();
   });
 
+  const activePage = { items: [customer], total: 13, limit: 6, offset: 6 };
+  const partialUrl = '/customers?city=Ankara&assignedStaffUserId=staff-1&offset=6';
+
+  it('isolates staff failure and retries only options while keeping filter, page and customer', async () => {
+    let finish!: (value: StaffProfile[]) => void;
+    const load = vi.fn().mockResolvedValue(activePage);
+    const loadStaff = vi.fn().mockRejectedValueOnce(new ApiError(503, 'OFFLINE', '', true))
+      .mockReturnValueOnce(new Promise<StaffProfile[]>(resolve => { finish = resolve; }));
+    const router = createMemoryRouter([{ path: '/customers',
+      element: <CustomerListScreen user={manager} load={load} loadStaff={loadStaff} /> }], { initialEntries: [partialUrl] });
+    await act(async () => root.render(<RouterProvider router={router} />));
+    const field = container.querySelector<HTMLSelectElement>('#customer-staff')!;
+    expect(field.disabled).toBe(true);
+    expect(field.value).toBe('staff-1');
+    expect(field.selectedOptions[0].textContent).toBe('Sorumlu seçili');
+    expect(container.querySelector<HTMLInputElement>('#customer-city')!.disabled).toBe(false);
+    expect(container.textContent).toContain(customer.name);
+    expect(container.querySelector('.customer-pagination')).not.toBeNull();
+    const button = container.querySelector<HTMLButtonElement>('.customer-options-warning button')!;
+    button.focus();
+    await act(async () => button.click());
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => button.click());
+    expect(container.textContent).toContain(customer.name);
+    await act(async () => finish([profile]));
+    expect(router.state.location.pathname + router.state.location.search).toBe(partialUrl);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(loadStaff).toHaveBeenCalledTimes(2);
+    expect(field.disabled).toBe(false);
+    expect(field.selectedOptions[0].textContent).toBe(profile.user.name);
+    expect(container.querySelector('.customer-options-warning')).toBeNull();
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('retries the main read without fetching options again, then clears protected content on 403', async () => {
+    const load = vi.fn().mockResolvedValueOnce(activePage)
+      .mockRejectedValueOnce(new ApiError(503, 'UNAVAILABLE', 'Geçici hata', true))
+      .mockRejectedValueOnce(new ApiError(403, 'FORBIDDEN', 'private', true));
+    const loadStaff = vi.fn().mockResolvedValue([profile]);
+    const router = createMemoryRouter([{ path: '/customers',
+      element: <CustomerListScreen user={manager} load={load} loadStaff={loadStaff} /> }], { initialEntries: [partialUrl] });
+    await act(async () => root.render(<RouterProvider router={router} />));
+    expect(container.textContent).toContain(customer.name);
+    await act(async () => { await router.navigate(partialUrl.replace('Ankara', 'Bursa')); });
+    await act(async () => container.querySelector<HTMLButtonElement>('.servora-result-state button')!.click());
+    expect(loadStaff).toHaveBeenCalledTimes(1);
+    expect(load.mock.calls[1]).toEqual(load.mock.calls[2]);
+    expect(container.textContent).toContain('Bu alana erişim yetkiniz yok');
+    expect(container.textContent).not.toContain('private');
+    expect(container.textContent).not.toContain(customer.name);
+    expect(container.querySelector('.customer-pagination, #customer-staff, .customer-list, .page-create-action')).toBeNull();
+  });
+
+  it.each([401, 403])('handles option access loss %i without exposing denied names or retrying', async status => {
+    const loadStaff = vi.fn().mockRejectedValue(new ApiError(status, 'NO_ACCESS', 'private', true));
+    const load = vi.fn().mockResolvedValue(activePage);
+    await act(async () => root.render(<MemoryRouter initialEntries={[partialUrl]}>
+      <CustomerListScreen user={manager} load={load} loadStaff={loadStaff} />
+    </MemoryRouter>));
+    expect(container.textContent).not.toContain('private');
+    expect(container.querySelector('.customer-options-warning button')).toBeNull();
+    expect(!!container.querySelector('.customer-list-card')).toBe(status === 403);
+  });
+
+  it.each([{ organizationId: 'org-2' }, { id: 'manager-2' }, { role: 'STAFF' as const },
+    { capabilities: { overviewDashboard: false, calendar: false, messaging: false } }])(
+    'discards customer and staff data and ignores late options on a viewer change %o', async next => {
+      let late!: (value: StaffProfile[]) => void;
+      const loadStaff = vi.fn().mockReturnValueOnce(new Promise<StaffProfile[]>(resolve => { late = resolve; }))
+        .mockResolvedValue([]);
+      const load = vi.fn().mockResolvedValueOnce(activePage).mockReturnValueOnce(new Promise(() => {}));
+      const render = (user: CurrentUser) => act(async () => root.render(<MemoryRouter>
+        <CustomerListScreen user={user} load={load} loadStaff={loadStaff} />
+      </MemoryRouter>));
+      await render(manager);
+      expect(container.textContent).toContain(customer.name);
+      await render({ ...manager, ...next });
+      expect(container.querySelector('.customer-list-card, .customer-pagination')).toBeNull();
+      await act(async () => late([profile]));
+      expect(container.innerHTML).not.toContain(profile.user.name);
+      expect(container.querySelector('.customer-options-warning')).toBeNull();
+      expect(loadStaff).toHaveBeenCalledTimes('role' in next ? 1 : 2);
+    });
+
   it('navigates from the whole row and keeps the title link as the keyboard target', async () => {
     const onOpen = vi.fn();
     await act(async () => root.render(
@@ -482,7 +566,7 @@ describe('Customer list navigation feedback', () => {
     await act(async () => root.render(<RouterProvider router={router} />));
     await act(async () => { await Promise.resolve(); });
     expect(load).toHaveBeenCalledTimes(1);
-    expect(container.querySelector('[role="status"]')?.textContent).toContain('Demo Klinik kalıcı olarak silindi.');
+    expect(container.querySelector('.success-message[role="status"]')?.textContent).toContain('Demo Klinik kalıcı olarak silindi.');
     expect(router.state.location.state).toBe(null);
   });
 });

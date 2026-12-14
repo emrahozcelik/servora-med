@@ -1,7 +1,7 @@
 import { viewerKey } from './services/viewer-key';
 import { customerFiltersFromParams } from './customer-search';
 import {
-  startTransition, useEffect, useRef, useState, type FormEvent, type MouseEvent, type RefObject,
+  startTransition, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent, type RefObject,
 } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -79,7 +79,11 @@ function draftFromFilters(filters: CustomerFilterValues): CustomerDraft {
   };
 }
 
-function CustomerFiltersView({ filters, staff, onChange, onApplyMany }: {
+type StaffOptionsState = 'loading' | 'ready' | 'failed' | 'retrying' | 'denied' | 'expired';
+
+function CustomerFiltersView({ filters, staff, options, retryStaff, onChange, onApplyMany }: {
+  options: StaffOptionsState;
+  retryStaff?: () => void;
   filters: CustomerFilterValues;
   staff: StaffProfile[];
   onChange: (name: string, value: string | boolean) => void;
@@ -89,6 +93,31 @@ function CustomerFiltersView({ filters, staff, onChange, onApplyMany }: {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [draft, setDraft] = useState(() => draftFromFilters(filters));
   const criteria = customerCriteria(filters, staff);
+  const selectedId = narrow ? draft.assignedStaffUserId : filters.assignedStaffUserId;
+  const missingSelection = selectedId && !staff.some(p => p.user.id === selectedId);
+  const staffPending = options === 'loading' || options === 'retrying';
+  const staffUnavailable = options !== 'ready';
+  const retryFocused = useRef(false);
+  const showWarning = options === 'denied' || options === 'failed' || options === 'retrying';
+  const warning = showWarning && <div className="customer-options-warning">
+    <div role="status">
+      <strong>{options === 'denied' ? 'Sorumlu filtresine erişiminiz yok'
+        : 'Sorumlu personel listesi alınamadı'}</strong>
+      <p>{options === 'retrying' ? 'Personel listesi yenileniyor…'
+        : filters.assignedStaffUserId ? 'Seçili sorumlu filtresi korunuyor.' : 'Diğer filtreleri kullanabilirsiniz.'}</p>
+    </div>
+    {retryStaff && options !== 'denied' && <button type="button" className="secondary-button" onFocus={() => { retryFocused.current = true; }}
+      onBlur={() => { retryFocused.current = false; }}
+      aria-disabled={staffPending} onClick={() => { if (!staffPending) retryStaff(); }}>Personel listesini yenile</button>}
+  </div>;
+  // When the action disappears, move only the focus it still owns.
+  useLayoutEffect(() => {
+    if (!retryFocused.current || options === 'retrying' || options === 'failed') return;
+    retryFocused.current = false;
+    if (document.activeElement !== document.body) return;
+    const field = document.getElementById('customer-staff') as HTMLSelectElement | null;
+    (narrow ? trigger.current : field && !field.disabled ? field : desktopStatus.current)?.focus();
+  }, [options, narrow]);
   const activeCount = criteria.length;
   const hasAnyFilter = Boolean(filters.q || activeCount);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -167,11 +196,13 @@ function CustomerFiltersView({ filters, staff, onChange, onApplyMany }: {
         {changeNote('assignedStaffUserId')}
         <select id={`${prefix}-staff`} aria-labelledby={`${prefix}-staff-label`}
           value={narrow ? draft.assignedStaffUserId : (filters.assignedStaffUserId ?? '')}
-          disabled={narrow ? draft.unassigned : (filters.unassigned ?? false)}
+          disabled={staffUnavailable || (narrow ? draft.unassigned : filters.unassigned)}
           onChange={(event) => (narrow
             ? setDraft({ ...draft, assignedStaffUserId: event.target.value })
             : onChange('assignedStaffUserId', event.target.value))}>
-          <option value="">Tümü</option>{staff.map((profile) => <option key={profile.user.id} value={profile.user.id}>{profile.user.name}</option>)}
+          <option value="">{staffPending ? 'Yükleniyor…' : staffUnavailable ? 'Kullanılamıyor' : 'Tümü'}</option>
+          {missingSelection && <option value={selectedId}>Sorumlu seçili</option>}
+          {staff.map((profile) => <option key={profile.user.id} value={profile.user.id}>{profile.user.name}</option>)}
         </select>
       </label>
       <div className="customer-filter-actions">
@@ -237,6 +268,7 @@ function CustomerFiltersView({ filters, staff, onChange, onApplyMany }: {
           {filterFields('customer-sheet')}
         </FilterSheet>
       </div>
+      {warning}
       </div>
     );
   }
@@ -245,7 +277,7 @@ function CustomerFiltersView({ filters, staff, onChange, onApplyMany }: {
   return <div className="filter-region"><form className="customer-filters surface-flat" role="search" onSubmit={(event) => event.preventDefault()}>
     {search}
     {filterFields('customer')}
-  </form></div>;
+  </form>{warning}</div>;
 }
 
 function openCardIfEmpty(
@@ -257,7 +289,7 @@ function openCardIfEmpty(
   open(id);
 }
 
-export function CustomerListView({ state, user, hasFilters, onRetry, onCreate, filters, staff = [], onFilterChange, onApplyFilters, onOpenCustomer, onPageChange, detailState, feedback = '' }: {
+export function CustomerListView({ state, user, hasFilters, onRetry, onCreate, filters, staff = [], options = 'ready', retryStaff, onFilterChange, onApplyFilters, onOpenCustomer, onPageChange, detailState, feedback = '' }: {
   state: CustomerListState;
   user: CurrentUser;
   hasFilters: boolean;
@@ -265,6 +297,8 @@ export function CustomerListView({ state, user, hasFilters, onRetry, onCreate, f
   onCreate: () => void;
   filters?: CustomerFilterValues;
   staff?: StaffProfile[];
+  options?: StaffOptionsState;
+  retryStaff?: () => void;
   onFilterChange?: (name: string, value: string | boolean) => void;
   onApplyFilters?: (next: CustomerDraft) => void;
   onOpenCustomer?: (customerId: string) => void;
@@ -289,7 +323,7 @@ export function CustomerListView({ state, user, hasFilters, onRetry, onCreate, f
     <PageHeader fallbackTitle="Müşteriler"
       actions={<>{canManage && user.capabilities?.duplicateCustomerComparison === true && <Link className="secondary-button" to={paths.duplicateCustomers}>{duplicateCustomersTitle}</Link>}<button className="primary-button compact-button page-create-action" type="button" onClick={onCreate}>Yeni müşteri</button></>}
     />
-    {filters && onFilterChange && <CustomerFiltersView filters={filters} staff={staff} onChange={onFilterChange} onApplyMany={onApplyFilters} />}
+    {filters && onFilterChange && <CustomerFiltersView filters={filters} staff={staff} options={options} retryStaff={retryStaff} onChange={onFilterChange} onApplyMany={onApplyFilters} />}
     {feedback && <div className="success-message" role="status" aria-live="polite">{feedback}</div>}
     {state.kind === 'loading' && <LoadingSkeleton title="Müşteriler yükleniyor" rows={3} />}
     {state.kind === 'error' && <ResultState status="error" title="Müşteriler yüklenemedi" description={state.message}
@@ -486,6 +520,7 @@ export function incompleteContactInput(data: FormData): boolean {
 }
 
 type CustomerListScreenProps = {
+  loadStaff?: typeof listStaff;
   user: CurrentUser;
   load?: typeof listCustomers;
 };
@@ -494,7 +529,7 @@ export function CustomerListScreen(props: CustomerListScreenProps) {
   return <CustomerListScreenContent key={viewerKey(props.user)} {...props} />;
 }
 
-function CustomerListScreenContent({ user, load = listCustomers }: CustomerListScreenProps) {
+function CustomerListScreenContent({ user, load = listCustomers, loadStaff = listStaff }: CustomerListScreenProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -502,7 +537,27 @@ function CustomerListScreenContent({ user, load = listCustomers }: CustomerListS
   const filters = customerFiltersFromParams(params);
   const [debouncedQuery, setDebouncedQuery] = useState(filters.q ?? '');
   const [state, setState] = useState<CustomerListState>({ kind: 'loading' });
-  const [staff, setStaff] = useState<StaffProfile[]>([]);
+  const [options, setOptions] = useState<{ kind: StaffOptionsState; staff: StaffProfile[] }>(
+    { kind: user.role === 'STAFF' ? 'ready' : 'loading', staff: [] },
+  );
+  const [staffAttempt, setStaffAttempt] = useState(0);
+  const denied = state.kind === 'error' && state.forbidden === true;
+  useEffect(() => {
+    if (user.role === 'STAFF') return;
+    if (denied) {
+      setOptions({ kind: 'loading', staff: [] });
+      return;
+    }
+    let current = true;
+    loadStaff('active').then(staff => {
+      if (current) setOptions({ kind: 'ready', staff });
+    }).catch(error => {
+      if (!current) return;
+      const status = error instanceof ApiError ? error.status : 0;
+      setOptions({ kind: status === 401 ? 'expired' : status === 403 ? 'denied' : 'failed', staff: [] });
+    });
+    return () => { current = false; };
+  }, [user.role, loadStaff, staffAttempt, denied]);
   const [reloadKey, setReloadKey] = useState(0);
   const navigationNotice = typeof (location.state as { customerNotice?: unknown } | null)?.customerNotice === 'string'
     ? (location.state as { customerNotice: string }).customerNotice : '';
@@ -528,8 +583,8 @@ function CustomerListScreenContent({ user, load = listCustomers }: CustomerListS
     }
     if (debouncedQuery !== (filters.q ?? '')) return;
     const requestFilters = customerRequestFilters(filters, debouncedQuery);
-    Promise.all([load(requestFilters), user.role === 'STAFF' ? Promise.resolve([]) : listStaff('active')])
-      .then(([result, profiles]) => {
+    load(requestFilters)
+      .then(result => {
         if (!active) return;
         const requestedOffset = requestFilters.offset ?? 0;
         if (requestedOffset >= result.total && requestedOffset > 0) {
@@ -543,7 +598,6 @@ function CustomerListScreenContent({ user, load = listCustomers }: CustomerListS
           return;
         }
         setState({ kind: 'ready', customers: result.items, total: result.total, offset: result.offset });
-        setStaff(profiles);
       })
       .catch((error) => { if (active) setState({ kind: 'error', forbidden: error instanceof ApiError && [401, 403].includes(error.status), message: error instanceof Error ? error.message : 'Müşteriler yüklenemedi.', retryable: error instanceof ApiError ? error.retryable : true }); });
     return () => { active = false; };
@@ -574,7 +628,13 @@ function CustomerListScreenContent({ user, load = listCustomers }: CustomerListS
   const detailState = buildContextState(location);
   const hasFilters = Boolean(filters.q || filters.customerType || filters.city || filters.assignedStaffUserId || filters.unassigned || filters.status);
   return <>
-    <CustomerListView state={state} user={user} hasFilters={hasFilters} filters={filters} staff={staff}
+    <CustomerListView state={options.kind === 'expired'
+      ? { kind: 'error', forbidden: true, message: '', retryable: false } : state}
+      user={user} hasFilters={hasFilters} filters={filters} staff={options.staff} options={options.kind}
+      retryStaff={() => {
+        setOptions({ kind: 'retrying', staff: [] });
+        setStaffAttempt(value => value + 1);
+      }}
       onFilterChange={changeFilter} onApplyFilters={applyManyFilters}
       onRetry={() => setReloadKey((value) => value + 1)} onCreate={() => navigate(paths.newCustomer)}
       detailState={detailState}
