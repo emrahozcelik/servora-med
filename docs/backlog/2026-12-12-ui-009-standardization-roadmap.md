@@ -1,8 +1,8 @@
 # OPNEX UI/UX standardization — program roadmap, history and next steps
 
-- Wave 2 checkpoint, 14 December 2026, main `6e15c434c56b6454d431cb8b819506c308215e55`. P-04 checkpoint at `a8e849bbcb9c57dc48bbeb010d95dd0a6c68902b`. Wave 1 checkpoint, 13 December 2026, main `4d93c075dce68d4c7c6a4f49525751f67abd6f85`. The 12 December snapshot used `de296e63185e70ba05b3c74e2faff8492356968c`.
+- Wave 2 checkpoint, 14 December 2026, main `e9d237e4a12d2025bfebd4da10d8e5227eeef6cd`. P-06 checkpoint at `6e15c434c56b6454d431cb8b819506c308215e55`. P-04 checkpoint at `a8e849bbcb9c57dc48bbeb010d95dd0a6c68902b`. Wave 1 checkpoint, 13 December 2026, main `4d93c075dce68d4c7c6a4f49525751f67abd6f85`. The 12 December snapshot used `de296e63185e70ba05b3c74e2faff8492356968c`.
 - Workstream: UI-STANDARD-001 → UI-008 / UI-009 and the per-pattern delivery packets.
-- **[Wave 1 CLOSED in measured scope](2026-12-13-ui-009-wave-1-closeout.md)** · P-05, P-01, P-02 and P-03 CLOSED · P-14 PROTECTED. **[P-04 CLOSED for three list pilots](#72-wave-2-progress)** · **P-06 CLOSED in measured scope.** [P-07 design accepted](2026-12-14-ui-009-p07-screen-states.md), sequential implementation GO. Exceptions and unmeasured paths remain tracked below.
+- **[Wave 1 CLOSED in measured scope](2026-12-13-ui-009-wave-1-closeout.md)** · P-05, P-01, P-02 and P-03 CLOSED · P-14 PROTECTED. **[P-04 CLOSED for three list pilots](#72-wave-2-progress)** · **P-06 CLOSED in measured scope.** **[P-07 CLOSED in measured scope](2026-12-14-ui-009-p07-screen-states.md)** · [P-08 design for review](2026-12-14-ui-009-p08-feedback-confirmation.md). Exceptions and unmeasured paths remain tracked below.
 - This is the program-level reading entry point, not a second design system, a new policy authority, a deployment plan or an authorization to implement. Accepted decisions and feature contracts govern. The [original catalog plan](2026-12-03-opnex-ui-pattern-catalog.md) retains the history of scope and sequencing; [DECISIONS.md UI-009](../../DECISIONS.md#ui-009-opnex-ui-pattern-catalog) records the binding decisions and amendments. The [OPNEX roadmap and decision log](2026-12-09-opnex-roadmap/README.md) remains the cross-workstream authority.
 
 ## 1. Why we are doing this
@@ -150,15 +150,15 @@ The Wave 1 cards are accepted policy. A card's acceptance is not the same as its
 | 1 | P-14 — Operational Workflow Stepper | PROTECTED | Keep signature behavior and domain-owned state. No new implementation packet. |
 | 2 | P-04 — Lists, rows, cards and row actions | CLOSED for three pilots | [#694 evidence](../evidence/ui-009-p04/README.md). Retain domain-specific rows, separate commands and ServoraListPagination. Other lists, queues and bulk operations are outside this result. |
 | 2 | P-06 — Search and filters | CLOSED for two pilots | [#697 evidence](../evidence/ui-009-p06/README.md). One owner-accepted P3 for the temporary date draft. |
-| 2 | P-07 — State surfaces | Design accepted, implementation GO | [Seven states and nine cases](2026-12-14-ui-009-p07-screen-states.md). Reuse EmptyState, ResultState and LoadingSkeleton. |
-| 2 | P-08 — Feedback and confirmation | Planned | Choose inline/status/banner/toast and confirmation/reason/consequence surfaces by user task and risk; build on P-02, existing useAppFeedback/dialogs, canonical receipts and two-channel semantics. |
+| 2 | P-07 — State surfaces | CLOSED for four slices | [#699 acceptance](../evidence/ui-009-p07/README.md). Preserve session checks, render-time scope and independent reads. |
+| 2 | P-08 — Feedback and confirmation | Design review · implementation HOLD | [Seven cases across three widths](2026-12-14-ui-009-p08-feedback-confirmation.md). Confirmed saves, uncertain outcomes, notifications, destructive decisions and reasons. |
 | 3 | P-09 — Detail sections and progressive disclosure | Candidate / HOLD | Domain-specific section order, readable facts and meaningful disclosure; reuse existing detail primitives. Do not force JobCard layout onto other records. |
 | 3 | P-10 — Dashboard and metrics | Candidate / HOLD | Operations/decision center, truthful metric context, drill-in and connected navigation; use existing MetricStatistic and canonical counts. No decorative analytics or invented zero values. |
 | 3 | P-11 — Status, priority and badges | Candidate / HOLD | Codify already-owned StatusChip/PriorityChip and Two-Channel Rule; keep risk, priority, lifecycle and attention distinct. |
 | 3 | P-12 — Inputs beyond text | Candidate / HOLD | [Native date/time keyboard follow-up](2026-12-12-p12-native-date-time-keyboard-follow-up.md) starts with installed Safari and a physical keyboard. Preserve the existing WheelDateTimeField, ServoraSelect, PhoneInput and scheduling contracts. |
 | 3 | P-13 — Rhythm | Candidate / HOLD | Consistent spacing, density, typography/icon use and meaningful reduced-motion behavior; work within tokens and No-Container-Stack Rule, not a visual redesign. |
 
-P-07 proceeds in four slices. P-08 remains planned. Wave 3 stays on hold.
+P-08 is the remaining Wave 2 design decision. Wave 3 stays on hold.
 
 ## 7. What we will do next
 
@@ -187,7 +187,13 @@ The [P-03 evidence](../evidence/ui-009-p03/README.md) covers five surfaces. Keep
 
 **P3 accepted for now by the owner, 14 December.** On Geciken, enabling follow-up, editing a date, disabling and re-enabling follow-up within the same panel may restore the unsaved date. This saves re-entry. The overdue request excludes manual dates. Preserve the distinction between draft and applied criteria. Reassess if a hidden value affects query, badge or applied summary, or survives dismissal. [P-06 decision](2026-12-14-ui-009-p06-search-filters.md).
 
-**P-07 design accepted.** [Nine comparisons across three widths](2026-12-14-ui-009-p07-screen-states.md) cover loading, empty scopes, unmatched searches, network failure, stale data, forbidden access and partial results. Start with the existing three state adapters. Keep query and permission decisions with each feature. Start with loading and empty states, then query outcomes and access, report freshness and finally partial customer data. Staff dependency separation remains a later candidate.
+**P-07 closed in measured scope, 14 December.** [#699](https://github.com/emrahozcelik/servora-med/pull/699) merged as `e9d237e4a12d2025bfebd4da10d8e5227eeef6cd` after [9/9 applicable PR checks](https://github.com/emrahozcelik/servora-med/actions/runs/49283604283). The reviewed PR head `47e26270a7dc7f9003f41fa7c1ba5b9f65261806` and merge share tree `6b41384a1fb90b017a0051902b0120cd034a2cce`. [Main CI](https://github.com/emrahozcelik/servora-med/actions/runs/49292037927) passed 10/10 including release-package. [Artifact 16755352307](https://github.com/emrahozcelik/servora-med/actions/runs/49292037927/artifacts/16755352307) verified locally. ZIP SHA-256 `3c2ae8158759dcea552424f092fea2b26ee1c88799da61a738741b7d0097ac4d`, tar.gz SHA-256 `80447abb16c9256b06c3551d38a5dfa99744a12be001d22d60caa742288c4398`.
+
+[Four slices](2026-12-14-ui-009-p07-screen-states.md) cover loading and empty scopes, applied searches and access, intervention report freshness, and partial customer data. [Evidence](../evidence/ui-009-p07/README.md) includes 44 browser journeys, 14 session cases and six render-time regressions. HTTP 401 triggers the existing identity check. HTTP 403 clears the affected resource. Keep stale warnings through retry and treat unknown counts separately from zero. The C2 alignment regression was corrected with unchanged checks.
+
+Keep customer filter editing, other reports and the staff request dependency split as separate follow-ups. Installed Safari, device and assistive technology evidence remains open. Preserve NAV-200, P-12 exceptions and P-14.
+
+**P-08 design review.** [Proposed sequence](2026-12-14-ui-009-p08-feedback-confirmation.md) starts with CRM save feedback, then staff submission outcomes, notification clearing and irreversible decisions. The comparisons use the verified package with synthetic data. No implementation decision yet.
 
 ## 8. How we prevent regressions instead of repeatedly correcting screens
 
@@ -231,15 +237,15 @@ Recommended progress measures for future review (no numeric target or current re
 | P-05 and P-01 | Closed under their accepted measured dispositions |
 | P-02 | CLOSED for the four measured slices through #685 |
 | P-03 | CLOSED after #690 and successful exact-main CI |
-| Wave 2 | P-04 and P-06 CLOSED in measured scope. P-07 design accepted, implementation in progress. P-08 planned. |
+| Wave 2 | P-04, P-06 and P-07 CLOSED in measured scope. P-08 design review only. |
 | P-14 | PROTECTED |
 | Wave 3, general guards, UI-010 follow-up and NAV-200 | Separate HOLD |
 | Production | HOLD. The package receipt does not authorize deployment or activation. |
 
-Next checkpoint is [P-07 acceptance](2026-12-14-ui-009-p07-screen-states.md). Release and merge require separate decisions.
+Next checkpoint is [P-08 design review](2026-12-14-ui-009-p08-feedback-confirmation.md). Implementation, merge and release require separate decisions.
 
 ## 12. Source and verification record
 
 Primary sources: [UI-STANDARD-001 reviewed proposal](2026-12-03-ui-standard-001.md), [catalog and owner sequence](2026-12-03-opnex-ui-pattern-catalog.md), [accepted decisions](../../DECISIONS.md), [Wave 1 cards](../../DESIGN.md#pattern-catalog), [P-05 closure](2026-12-06-ui-009-p05-packet.md), [P-01 closure](2026-12-08-ui-009-p01-closeout-review.md), [P-02 plan](2026-12-12-ui-009-p02-overlay-focus-plan.md), [overall roadmap](2026-12-09-opnex-roadmap/README.md). Historical figures are tied to these records, not fresh measurements. The present document summarizes accepted history and proposed future work; it preserves original records and does not replace their scope.
 
-The 13 December update reconciles Wave 1. The 14 December updates record P-04 and P-06 closure, package verification and the accepted P-07 design. This packet is documentation only.
+The 13 December update reconciles Wave 1. The 14 December updates record P-04, P-06 and P-07 closure, package verification and the P-08 proposal. This packet is documentation only.
