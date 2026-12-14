@@ -1652,6 +1652,18 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   border-radius: var(--radius-control);
   background: var(--canvas);
 }
+.notification-center-panel .ant-popconfirm { max-width: min(23rem, calc(88vw - 2rem)); }
+.notification-center-panel .ant-popconfirm-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.notification-center-panel .ant-popconfirm-buttons button { min-height: var(--control-height); min-width: 5.5rem; margin: 0; }
+.notification-center-message--receipt {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.85rem;
+  background: var(--warning-soft);
+  color: var(--ink);
+  border: 1px solid var(--border-warning);
+  border-radius: var(--radius-control);
+}
 .notification-center-message--error {
   display: grid;
   gap: 0.65rem;

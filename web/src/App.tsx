@@ -181,7 +181,7 @@ function ProtectedShell({ user, onSignedOut, onModuleUnavailable, onIdentityChan
   return (
     <RealtimeProvider>
       <WebPushProvider identityKey={`${user.organizationId}:${user.id}`} controller={resolvedWebPushController}>
-        <AppShell user={user} pendingSignOut={pending} onSignOut={() => void signOut()}>
+        <AppShell user={user} pendingSignOut={pending} onSignOut={() => void signOut()} onIdentityChanged={onIdentityChanged}>
           <AppRouter user={user}
             notice={notice}
             onDeliveryCreated={() => setNotice('Teslim kaydı oluşturuldu.')}

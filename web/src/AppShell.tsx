@@ -37,6 +37,7 @@ export type AppShellProps = {
   user: CurrentUser;
   pendingSignOut: boolean;
   onSignOut: () => void;
+  onIdentityChanged?: () => void;
   children: ReactNode;
 };
 
@@ -118,14 +119,14 @@ function identityScopeKey(pathname: string): string {
   return paramsKey ? `${match.identity.id}?${paramsKey}` : match.identity.id;
 }
 
-export function AppShell({ user, pendingSignOut, onSignOut, children }: AppShellProps) {
+export function AppShell({ user, pendingSignOut, onSignOut, onIdentityChanged, children }: AppShellProps) {
   const location = useLocation();
   const match = matchRouteIdentity(location.pathname);
   return (
     <ResolvedIdentityProvider scopeKey={identityScopeKey(location.pathname)} match={match} role={user.role}>
       <RouteNavigationProvider user={user}>
         <PageCreateActionProvider>
-          <ShellBody user={user} pendingSignOut={pendingSignOut} onSignOut={onSignOut}>
+          <ShellBody user={user} pendingSignOut={pendingSignOut} onSignOut={onSignOut} onIdentityChanged={onIdentityChanged}>
             {children}
           </ShellBody>
         </PageCreateActionProvider>
@@ -140,7 +141,7 @@ function getSearchShortcutLabel() {
   return /Mac|iPhone|iPad|iPod/i.test(platform) ? '⌘K' : 'Ctrl K';
 }
 
-function ShellBody({ user, pendingSignOut, onSignOut, children }: AppShellProps) {
+function ShellBody({ user, pendingSignOut, onSignOut, onIdentityChanged, children }: AppShellProps) {
   const desktop = useDesktopLayout();
   const location = useLocation();
   const navigate = useNavigate();
@@ -387,7 +388,7 @@ function ShellBody({ user, pendingSignOut, onSignOut, children }: AppShellProps)
                 />
               )}
             </div>
-            <NotificationCenter identityKey={`${user.organizationId}:${user.id}`} visibilityKey={`messaging:${user.capabilities?.messaging === true}`} mobile={false} />
+            <NotificationCenter identityKey={`${user.organizationId}:${user.id}`} visibilityKey={`messaging:${user.capabilities?.messaging === true}`} mobile={false} onRevalidate={onIdentityChanged} />
             <ShellUserMenu
               user={user}
               roleLabel={roleLabels[user.role]}
@@ -400,7 +401,7 @@ function ShellBody({ user, pendingSignOut, onSignOut, children }: AppShellProps)
         <MobileTopBar
           wrapTitle={wrapTitle}
           title={title}
-          notifications={<NotificationCenter identityKey={`${user.organizationId}:${user.id}`} visibilityKey={`messaging:${user.capabilities?.messaging === true}`} mobile />}
+          notifications={<NotificationCenter identityKey={`${user.organizationId}:${user.id}`} visibilityKey={`messaging:${user.capabilities?.messaging === true}`} mobile onRevalidate={onIdentityChanged} />}
         />
       )}
 

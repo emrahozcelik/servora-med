@@ -8,6 +8,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 
 import { useInstallOpportunity } from '../install/InstallOpportunity';
+import { ApiError } from '../services/api';
 import {
   clearAllNotifications,
   clearReadNotifications,
@@ -19,7 +20,8 @@ import {
 } from '../services/notifications-api';
 import { useRealtimeInvalidation } from '../realtime/RealtimeProvider';
 import { DrawerCloseButton } from '../ui/DrawerCloseButton';
-import { CompactConfirmationAction } from '../ui/antd';
+import { SessionReadError } from '../ui/SessionReadError';
+import { CompactConfirmationAction, ResultState } from '../ui/antd';
 import { restoreFocus, trapTabKey } from '../ui/antd/overlay-focus';
 import { useWebPush } from '../web-push/WebPushProvider';
 
@@ -27,6 +29,7 @@ type NotificationCenterProps = Readonly<{
   identityKey: string;
   visibilityKey?: string;
   mobile: boolean;
+  onRevalidate?: () => void;
 }>;
 
 function message(error: unknown, fallback: string) {
@@ -38,7 +41,11 @@ function mergeById(current: readonly InAppNotification[], later: readonly InAppN
   return [...current, ...later.filter((notification) => !ids.has(notification.id))];
 }
 
-export function NotificationCenter({ identityKey, visibilityKey, mobile }: NotificationCenterProps) {
+export function NotificationCenter(props: NotificationCenterProps) {
+  return <NotificationSession key={props.identityKey} {...props} />;
+}
+
+function NotificationSession({ visibilityKey, mobile, onRevalidate }: NotificationCenterProps) {
   const navigate = useNavigate();
   const titleId = useId();
   const panelId = useId();
@@ -74,16 +81,63 @@ export function NotificationCenter({ identityKey, visibilityKey, mobile }: Notif
   const [installError, setInstallError] = useState('');
   const install = useInstallOpportunity();
   const webPush = useWebPush();
-  const canClearRead = items.some((notification) => notification.readAt !== null) || nextCursor !== null;
-  const canClearAll = items.length > 0 || nextCursor !== null;
+  // A clear receipt survives a failed read. Only a current response for
+  // that source can retire its part of the receipt, including realtime reads.
+  const [cleared, setCleared] = useState<{ scope: 'read' | 'all'; list: boolean; count: boolean } | null>(null);
+  const clearedRef = useRef<{ scope: 'read' | 'all'; list: boolean; count: boolean } | null>(null);
+  clearedRef.current = cleared;
+  const [countLoading, setCountLoading] = useState(false);
+  const [accessState, setAccessState] = useState<'expired' | 'forbidden' | null>(null);
+  const accessStateRef = useRef<'expired' | 'forbidden' | null>(null);
+  accessStateRef.current = accessState;
+  const live = useRef(true);
+  const canClearRead = !accessState && !cleared && (items.some(notification => notification.readAt !== null) || nextCursor !== null);
+  const canClearAll = !accessState && !cleared && (items.length > 0 || nextCursor !== null);
+
+  function handleAccessFailure(caught: unknown): boolean {
+    if (!(caught instanceof ApiError) || (caught.status !== 401 && caught.status !== 403)) return false;
+    unreadRequest.current += 1;
+    listRequest.current += 1;
+    setItems([]);
+    setNextCursor(null);
+    setUnreadCount(null);
+    setCleared(null);
+    setLoadError('');
+    setActionError('');
+    const next = caught.status === 401 ? 'expired' : 'forbidden';
+    accessStateRef.current = next;
+    setAccessState(next);
+    if (next === 'expired' && !openRef.current) onRevalidate?.();
+    return true;
+  }
+
+  function reconciled(source: 'count' | 'list') {
+    setCleared(current => {
+      if (!current?.[source]) return current;
+      const next = { ...current, [source]: false };
+      return next.list || next.count ? next : null;
+    });
+  }
 
   async function loadUnread() {
     const request = ++unreadRequest.current;
+    setCountLoading(true);
     try {
       const count = await getUnreadNotificationCount();
-      if (request === unreadRequest.current) setUnreadCount(count);
-    } catch {
-      // Preserve the last canonical count; an unavailable count is not zero.
+      if (request !== unreadRequest.current) return;
+      if (accessStateRef.current !== null) {
+        accessStateRef.current = null;
+        setAccessState(null);
+      }
+      setUnreadCount(count);
+      reconciled('count');
+    } catch (caught) {
+      if (request === unreadRequest.current) {
+        handleAccessFailure(caught);
+      }
+      // An unavailable count is not zero.
+    } finally {
+      if (request === unreadRequest.current) setCountLoading(false);
     }
   }
 
@@ -94,44 +148,37 @@ export function NotificationCenter({ identityKey, visibilityKey, mobile }: Notif
     try {
       const page = await listNotifications({ limit: 20, cursor });
       if (request !== listRequest.current) return;
+      if (accessStateRef.current !== null) {
+        accessStateRef.current = null;
+        setAccessState(null);
+      }
       setItems((current) => append ? mergeById(current, page.items) : page.items);
       setNextCursor(page.nextCursor);
+      if (!append) reconciled('list');
     } catch (caught) {
-      if (request === listRequest.current) setLoadError(message(caught, 'Bildirimler yüklenemedi.'));
+      if (request === listRequest.current && !handleAccessFailure(caught)) {
+        setLoadError(message(caught, 'Bildirimler yüklenemedi.'));
+      }
     } finally {
       if (request === listRequest.current) setLoading(false);
     }
   }
 
   useEffect(() => {
-    unreadRequest.current += 1;
-    listRequest.current += 1;
-    activationRef.current += 1;
-    setOpen(false);
-    setUnreadCount(null);
-    setItems([]);
-    setNextCursor(null);
-    setLoading(false);
-    setLoadError('');
-    setPendingId(null);
-    pendingIdRef.current = null;
-    setDismissPendingId(null);
-    dismissPendingIdRef.current = null;
-    setClearReadPending(false);
-    clearReadPendingRef.current = false;
-    setClearAllPending(false);
-    clearAllPendingRef.current = false;
-    focusNotificationIdRef.current = null;
-    restoreNotificationFocusRef.current = false;
-    setActionError('');
-    setView('notifications');
-    setInstallPending(false);
-    setInstallError('');
+    live.current = true;
     void loadUnread();
-  }, [identityKey]);
+    return () => {
+      live.current = false;
+      unreadRequest.current += 1;
+      listRequest.current += 1;
+      activationRef.current += 1;
+    };
+  }, []);
 
   useEffect(() => {
-    if (open) void loadPage(null, false);
+    if (!open || accessStateRef.current !== null) return;
+    void loadPage(null, false);
+    if (clearedRef.current?.count) void loadUnread();
   }, [open]);
 
   useEffect(() => { openRef.current = open; }, [open]);
@@ -149,19 +196,27 @@ export function NotificationCenter({ identityKey, visibilityKey, mobile }: Notif
   }, [open, view]);
 
   useRealtimeInvalidation(['notifications'], () => {
+    if (accessStateRef.current !== null) return;
     void loadUnread();
     if (openRef.current) void loadPage(null, false);
   });
 
-  const previousScopeRef = useRef({ identityKey, visibilityKey });
-
+  const previousVisibility = useRef(visibilityKey);
   useEffect(() => {
-    const previous = previousScopeRef.current;
-    previousScopeRef.current = { identityKey, visibilityKey };
-    if (previous.identityKey !== identityKey || previous.visibilityKey === visibilityKey) return;
+    if (previousVisibility.current === visibilityKey) return;
+    previousVisibility.current = visibilityKey;
+    listRequest.current += 1;
+    accessStateRef.current = null;
+    setAccessState(null);
+    setItems([]);
+    setNextCursor(null);
+    setUnreadCount(null);
+    setCleared(null);
+    setLoadError('');
+    setActionError('');
     void loadUnread();
     if (openRef.current) void loadPage(null, false);
-  }, [identityKey, visibilityKey]);
+  }, [visibilityKey]);
 
   useEffect(() => {
     if (!open) return;
@@ -230,8 +285,9 @@ export function NotificationCenter({ identityKey, visibilityKey, mobile }: Notif
     setActionError('');
     try {
       await markNotificationRead(notification.id);
+      if (!live.current) return;
       await Promise.all([loadUnread(), loadPage(null, false)]);
-      if (activation !== activationRef.current) return;
+      if (activation !== activationRef.current || accessStateRef.current !== null) return;
       close();
       navigate(notification.entity.type === 'job-card'
         ? `/jobs/${notification.entity.id}`
@@ -239,7 +295,9 @@ export function NotificationCenter({ identityKey, visibilityKey, mobile }: Notif
           ? `/messages?conversation=${notification.entity.id}`
           : `/calendar?event=${notification.entity.id}`);
     } catch (caught) {
-      setActionError(message(caught, 'Bildirim açılamadı. Lütfen tekrar deneyin.'));
+      if (live.current && !handleAccessFailure(caught)) {
+        setActionError(message(caught, 'Bildirim açılamadı. Lütfen tekrar deneyin.'));
+      }
     } finally {
       pendingIdRef.current = null;
       setPendingId(null);
@@ -261,15 +319,27 @@ export function NotificationCenter({ identityKey, visibilityKey, mobile }: Notif
     setActionError('');
     try {
       await dismissNotification(notification.id);
+      if (!live.current) return;
       await Promise.all([loadUnread(), loadPage(null, false)]);
     } catch (caught) {
       focusNotificationIdRef.current = null;
       restoreNotificationFocusRef.current = false;
-      setActionError(message(caught, 'Bildirim temizlenemedi. Lütfen tekrar deneyin.'));
+      if (live.current && !handleAccessFailure(caught)) {
+        setActionError(message(caught, 'Bildirim temizlenemedi. Lütfen tekrar deneyin.'));
+      }
     } finally {
       dismissPendingIdRef.current = null;
       setDismissPendingId(null);
     }
+  }
+
+  async function reconcileClear(scope: 'read' | 'all') {
+    if (!live.current) return;
+    setItems([]);
+    setNextCursor(null);
+    setUnreadCount(null);
+    setCleared({ scope, list: true, count: true });
+    await Promise.all([loadUnread(), loadPage(null, false)]);
   }
 
   async function clearRead() {
@@ -285,9 +355,12 @@ export function NotificationCenter({ identityKey, visibilityKey, mobile }: Notif
     setActionError('');
     try {
       await clearReadNotifications();
-      await Promise.all([loadUnread(), loadPage(null, false)]);
+      await reconcileClear('read');
+      if (openRef.current) closeRef.current?.focus();
     } catch (caught) {
-      setActionError(message(caught, 'Okunan bildirimler temizlenemedi. Lütfen tekrar deneyin.'));
+      if (live.current && !handleAccessFailure(caught)) {
+        setActionError(message(caught, 'Okunan bildirimler temizlenemedi. Lütfen tekrar deneyin.'));
+      }
     } finally {
       clearReadPendingRef.current = false;
       setClearReadPending(false);
@@ -307,10 +380,12 @@ export function NotificationCenter({ identityKey, visibilityKey, mobile }: Notif
     setActionError('');
     try {
       await clearAllNotifications();
-      await Promise.all([loadUnread(), loadPage(null, false)]);
+      await reconcileClear('all');
       if (openRef.current) closeRef.current?.focus();
     } catch (caught) {
-      setActionError(message(caught, 'Bildirimler temizlenemedi. Lütfen tekrar deneyin.'));
+      if (live.current && !handleAccessFailure(caught)) {
+        setActionError(message(caught, 'Bildirimler temizlenemedi. Lütfen tekrar deneyin.'));
+      }
     } finally {
       clearAllPendingRef.current = false;
       setClearAllPending(false);
@@ -359,9 +434,11 @@ export function NotificationCenter({ identityKey, visibilityKey, mobile }: Notif
               </button>
               <CompactConfirmationAction
                 title="Tüm bildirimler temizlensin mi?"
-                description="Okunmamış bildirimler de Bildirim Merkezi'nden kaldırılır."
+                description="Okunmamış bildirimler de listenizden kaldırılır. İlgili iş, müşteri ve diğer operasyon kayıtları korunur."
                 triggerLabel="Tümünü temizle"
-                confirmLabel="Temizle"
+                confirmLabel="Tümünü temizle"
+                popupParent={panelRef}
+                placement="bottomRight"
                 pending={clearAllPending}
                 disabled={
                   pendingId !== null
@@ -492,90 +569,128 @@ export function NotificationCenter({ identityKey, visibilityKey, mobile }: Notif
             >
               Kurulum ve cihaz bildirimleri
             </button>
-            {actionError && (
-              <p className="form-error notification-center-state notification-center-state--error" role="alert">
-                {actionError}
-              </p>
-            )}
-            {loadError && (
-              <div className="notification-center-message notification-center-message--error notification-center-state" role="alert">
-                <p>{loadError}</p>
-                <button type="button" className="secondary-button" onClick={() => void loadPage(null, false)} disabled={loading}>Tekrar dene</button>
-              </div>
-            )}
-            {loading && items.length === 0 && (
-              <p className="notification-center-message notification-center-message--loading notification-center-state" role="status">
-                Bildirimler yükleniyor…
-              </p>
-            )}
-            {!loading && !loadError && items.length === 0 && (
-              <p className="notification-center-message notification-center-message--empty notification-center-state">
-                Henüz bildiriminiz yok.
-              </p>
-            )}
-            {items.length > 0 && (
-              <ol className="notification-center-list">
-                {items.map((notification) => {
-                  const pending = pendingId === notification.id
-                    || dismissPendingId !== null
-                    || clearReadPending
-                    || clearAllPending;
-                  const readState = notification.readAt
-                    ? 'notification-center-item--read'
-                    : 'notification-center-item--unread';
-                  return (
-                    <li key={notification.id} className="notification-center-item-shell">
-                      <button
-                        type="button"
-                        data-notification-id={notification.id}
-                        data-read-state={notification.readAt ? 'read' : 'unread'}
-                        className={`notification-center-item ${readState}`}
-                        disabled={pending}
-                        aria-label={`${notification.title} bildirimini aç${notification.readAt ? '' : ' ve okundu olarak işaretle'}`}
-                        onClick={() => void activate(notification)}
-                      >
-                        <span className="notification-center-item-title">{notification.title}</span>
-                        <span className="notification-center-item-body">{notification.body}</span>
-                        <span className="notification-center-item-meta">
-                          <time dateTime={notification.createdAt}>{new Date(notification.createdAt).toLocaleString('tr-TR')}</time>
-                          <span>{notification.readAt ? 'Okundu' : 'Okunmadı'}</span>
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        data-dismiss-notification-id={notification.id}
-                        className="notification-center-dismiss"
-                        aria-label="Bildirimi temizle"
-                        aria-busy={dismissPendingId === notification.id}
-                        disabled={
-                          dismissPendingId !== null
-                          || pendingId !== null
-                          || clearReadPending
-                          || clearAllPending
-                        }
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          void dismiss(notification);
-                        }}
-                      >
-                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                          <path d="M6 6l12 12M18 6L6 18" />
-                        </svg>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ol>
-            )}
-            {nextCursor && (
-              <button
-                type="button"
-                className="secondary-button notification-center-more notification-center-footer"
-                disabled={loading}
-                onClick={() => void loadPage(nextCursor, true)}
-              >
-                {loading ? 'Yükleniyor…' : 'Daha fazla yükle'}
-              </button>
+            {accessState === 'expired' ? (
+              <SessionReadError
+                headingLevel={3}
+                onRevalidate={onRevalidate}
+                onRetry={() => {
+                  accessStateRef.current = null;
+                  setAccessState(null);
+                  void loadUnread();
+                  void loadPage(null, false);
+                }}
+              />
+            ) : accessState === 'forbidden' ? (
+              <ResultState
+                status="403"
+                headingLevel={3}
+                title="Bildirimlere erişim yetkiniz yok"
+                description="Bu bildirim listesini görüntüleme yetkiniz bulunmuyor."
+              />
+            ) : (
+              <>
+                {actionError && (
+                  <p className="form-error notification-center-state notification-center-state--error" role="alert">
+                    {actionError}
+                  </p>
+                )}
+                {cleared && (
+                  <div className="notification-center-message notification-center-message--receipt notification-center-state">
+                    <div role="status">
+                      <strong>{cleared.scope === 'all' ? 'Bildirimler temizlendi.' : 'Okunan bildirimler temizlendi.'}</strong>{' '}
+                      {cleared.list && loading || cleared.count && countLoading
+                        ? 'Bildirim bilgileri yenileniyor…'
+                        : 'Bildirim bilgileri yenilenemedi. Tekrar temizlemeniz gerekmiyor.'}
+                    </div>
+                    <button type="button" className="secondary-button"
+                      disabled={cleared.list && loading || cleared.count && countLoading}
+                      onClick={() => {
+                        if (cleared.list) void loadPage(null, false);
+                        if (cleared.count) void loadUnread();
+                      }}>Bildirim bilgilerini yenile</button>
+                  </div>
+                )}
+                {loadError && !cleared?.list && (
+                  <div className="notification-center-message notification-center-message--error notification-center-state" role="alert">
+                    <p>{loadError}</p>
+                    <button type="button" className="secondary-button" onClick={() => void loadPage(null, false)} disabled={loading}>Tekrar dene</button>
+                  </div>
+                )}
+                {loading && !cleared && items.length === 0 && (
+                  <p className="notification-center-message notification-center-message--loading notification-center-state" role="status">
+                    Bildirimler yükleniyor…
+                  </p>
+                )}
+                {!loading && !loadError && !cleared && items.length === 0 && (
+                  <p className="notification-center-message notification-center-message--empty notification-center-state">
+                    Henüz bildiriminiz yok.
+                  </p>
+                )}
+                {items.length > 0 && (
+                  <ol className="notification-center-list">
+                    {items.map((notification) => {
+                      const pending = pendingId === notification.id
+                        || dismissPendingId !== null
+                        || clearReadPending
+                        || clearAllPending;
+                      const readState = notification.readAt
+                        ? 'notification-center-item--read'
+                        : 'notification-center-item--unread';
+                      return (
+                        <li key={notification.id} className="notification-center-item-shell">
+                          <button
+                            type="button"
+                            data-notification-id={notification.id}
+                            data-read-state={notification.readAt ? 'read' : 'unread'}
+                            className={`notification-center-item ${readState}`}
+                            disabled={pending}
+                            aria-label={`${notification.title} bildirimini aç${notification.readAt ? '' : ' ve okundu olarak işaretle'}`}
+                            onClick={() => void activate(notification)}
+                          >
+                            <span className="notification-center-item-title">{notification.title}</span>
+                            <span className="notification-center-item-body">{notification.body}</span>
+                            <span className="notification-center-item-meta">
+                              <time dateTime={notification.createdAt}>{new Date(notification.createdAt).toLocaleString('tr-TR')}</time>
+                              <span>{notification.readAt ? 'Okundu' : 'Okunmadı'}</span>
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            data-dismiss-notification-id={notification.id}
+                            className="notification-center-dismiss"
+                            aria-label="Bildirimi temizle"
+                            aria-busy={dismissPendingId === notification.id}
+                            disabled={
+                              dismissPendingId !== null
+                              || pendingId !== null
+                              || clearReadPending
+                              || clearAllPending
+                            }
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void dismiss(notification);
+                            }}
+                          >
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                              <path d="M6 6l12 12M18 6L6 18" />
+                            </svg>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+                {nextCursor && (
+                  <button
+                    type="button"
+                    className="secondary-button notification-center-more notification-center-footer"
+                    disabled={loading}
+                    onClick={() => void loadPage(nextCursor, true)}
+                  >
+                    {loading ? 'Yükleniyor…' : 'Daha fazla yükle'}
+                  </button>
+                )}
+              </>
             )}
           </div>
         )}
