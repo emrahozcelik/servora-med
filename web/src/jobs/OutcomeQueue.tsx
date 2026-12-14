@@ -18,7 +18,7 @@ function parseQueue(raw: unknown) {
       const row = object(entry);
       const phase = string(row.phase, 'phase');
       if (!Object.hasOwn(phases, phase)) throw new Error('İnceleme durumu geçersiz.');
-      return { id: string(row.id, 'id'), title: string(row.title, 'title'), phase };
+      return { id: string(row.id, 'id'), title: string(row.title, 'title'), phase, retracted: row.retracted === true };
     }),
   };
 }
@@ -52,7 +52,8 @@ export function OutcomeQueue() {
       const rows=page.rows.filter(row=>row.phase===phase);
       return rows.length ? <div key={phase} className="outcome-queue-group">
         <h3>{label}</h3>
-        <ul>{rows.map(row=><li key={row.id}><Link to={paths.job(row.id)}>{row.title}</Link></li>)}</ul>
+        <ul>{rows.map(row=><li key={row.id}><Link to={paths.job(row.id)}>{row.title}
+          {row.retracted && ' · Personel yanıtını geri çekti'}</Link></li>)}</ul>
       </div> : null;
     })}
     {offset > 0 && <button type="button" className="secondary-button"

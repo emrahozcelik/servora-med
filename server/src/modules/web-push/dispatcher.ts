@@ -145,6 +145,7 @@ export function createDispatcher(
       entityType: n.entityType as NotificationRecord['entityType'],
       entityId: n.entityId,
       outcomeJobType: n.outcomeJobType,
+      outcomeRetracted: n.outcomeRetracted,
       createdAt: n.createdAt,
       readAt: n.readAt,
     };

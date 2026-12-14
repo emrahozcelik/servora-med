@@ -17,7 +17,7 @@ export type Action = (typeof actions)[number];
 
 export function outcomeWording(
   job: JobCard,
-  view: { kind: string | null; phase: string | null; actions: Action[] },
+  view: { kind: string | null; phase: string | null; lastAction?: string | null; actions: Action[] },
   action: Action,
 ): [title: string, description: string, command: string, reasonLabel: string, preview: string] {
   const delivery = job.type === 'PRODUCT_DELIVERY';
@@ -84,7 +84,9 @@ export function outcomeWording(
             'Nedenini yöneticinize açıklayın.',
             'Açıklamayı gönder',
             'Açıklamanız',
-            'İnceleme kapanır. İşin durumu ve geçmişi korunur.',
+            view.lastAction === 'REPORT_NOT_DELIVERED'
+              ? 'Önceki yanıtınız ve geri çekme gerekçeniz yöneticide kalır. İncelemeyi yöneticiniz sonlandırır.'
+              : 'İnceleme kapanır. İşin durumu ve geçmişi korunur.',
           ]
         : [
             'Yanıt vermeden kapat',

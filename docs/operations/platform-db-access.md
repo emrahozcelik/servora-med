@@ -50,8 +50,11 @@ index: it widens two CHECK vocabularies (`in_app_notifications.kind` and
 with the same body plus the explicit negative-answer pairing. The pinned
 `sha256` of both guard sources is recorded per head in
 `server/src/db/outcome-access.ts`; V6 keeps the 083 pair and V7 the 084 pair.
-The next numbered migration uses marker `v8`
-(`servora-platform-db-access-v8`) when introduced.
+V8 binds 085 (`085_outcome_withdrawal_review`). It accepts a pending WITHDRAW
+only after the same performer's negative answer in the same review. Tables,
+grants and the write guard are unchanged. Runtime and restore select the
+pinned commit guard by exact head. Later migrations must check the catalog
+and marker sequence again before allocating a number.
 The existing 080 zero-demo precondition, historical audit rows and forward-only
 compatibility rules apply. A mismatched head or unknown marker fails closed.
 Each marked contract verifies runtime and role membership, object

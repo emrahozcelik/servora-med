@@ -92,6 +92,18 @@ describe('Sonuçlandırma incelemesi',()=>{
     expect(host.textContent).toContain('Bu kartta sonuç veya teslim kaydı oluşmaz');
     expect(host.querySelector('input[type=checkbox]')).toBeNull();
   });
+  it('shows the original statement and retraction separately while the manager still owns the decision', async () => {
+    await render({ ...base, reviewId:'open', phase:'AWAITING_MANAGER', actions:['CONFIRM','RETURN'],
+      lastAction:'WITHDRAW', reason:'Düzeltmem gerekiyor.', responseAt:'2026-12-14T08:00:00.000Z',
+      withdrawnAnswer:{ reason:'Teslim belirsiz.', recordedAt:'2026-12-14T07:00:00.000Z' } });
+    expect(host.textContent).toContain('Personel yanıtını geri çekti.');
+    expect(host.textContent).toContain('Geri çekme gerekçesi · Görevli');
+    expect(host.textContent).toContain('Düzeltmem gerekiyor.');
+    expect(host.textContent).toContain('Geri çekilen yanıt · Görevli');
+    expect(host.textContent).toContain('Teslim belirsiz.');
+    expect(host.querySelectorAll('time')).toHaveLength(2);
+    expect(host.textContent).not.toContain('Güncel yanıt');
+  });
   it('distinguishes the latest negative answer from the earlier assignment', async () => {
     const responseAt = '2026-12-14T07:22:00.000Z';
     await render({ ...base, reviewId: 'open', phase: 'AWAITING_MANAGER', lastAction: 'REPORT_NOT_DELIVERED',
@@ -178,4 +190,23 @@ it('clears the held slot on a failed read, a missing review, or a disabled reade
     await show('next-'+status,!!status);
     expect(onHold).toHaveBeenLastCalledWith(null);
   }
+});
+
+it.each([401,403,404])('drops the open review and selection after access changes (%i)',async status=>{
+  const read=vi.fn();
+  vi.stubGlobal('fetch',read);
+  const show=()=>act(async()=>root.render(<Harness job={job} disabled={false}
+    onHold={vi.fn()} setBusy={vi.fn()} onCommitted={vi.fn()} onUnknown={vi.fn()}/>));
+  read.mockResolvedValueOnce(Response.json(base));
+  await show();
+  await click('Teslimat sonucunu personelden iste');
+  expect(host.querySelector('textarea')).toBeTruthy();
+  read.mockResolvedValueOnce(Response.json({code:'UNAVAILABLE',message:'Yok'},{status}));
+  await show();
+  expect(host.querySelector('textarea, [data-outcome-choice]')).toBeNull();
+  expect(host.textContent).not.toContain('Görevli');
+  read.mockResolvedValueOnce(Response.json(base));
+  await show();
+  expect(host.querySelector('textarea')).toBeNull();
+  expect(host.textContent).toContain('Teslimat sonucunu personelden iste');
 });

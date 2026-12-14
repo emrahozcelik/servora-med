@@ -68,6 +68,7 @@ const MIGRATION_081 = '081_user_avatars';
 const MIGRATION_082 = '082_past_meeting_recovery';
 const MIGRATION_083 = '083_outcome_review';
 const MIGRATION_084 = '084_outcome_review_continuity';
+const MIGRATION_085 = '085_outcome_withdrawal_review';
 
 const ORIGIN = 'http://127.0.0.1:5173';
 const OPERATOR_COOKIE = 'servora_operator_session';
@@ -430,7 +431,7 @@ describe.skipIf(!databaseUrl)('R0-1 migration 075 widens the registry constraint
     const head = (await pool.query<{ version: string }>(
       `SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1`,
     )).rows[0]!.version;
-    expect(head).toBe(MIGRATION_084);
+    expect(head).toBe(MIGRATION_085);
 
     const constraints = (await pool.query<{ conname: string }>(
       `SELECT conname FROM pg_constraint
@@ -599,10 +600,10 @@ describe.skipIf(!databaseUrl)('R0-1 migration 075 widens the registry constraint
       const upgrade = await runMigrations({
         migrationsDirectory: MIGRATIONS_DIRECTORY, store, logger: silentLogger,
       });
-      expect(upgrade.appliedVersions).toEqual([MIGRATION_075, MIGRATION_076, MIGRATION_077, MIGRATION_078, MIGRATION_079, MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084]);
+      expect(upgrade.appliedVersions).toEqual([MIGRATION_075, MIGRATION_076, MIGRATION_077, MIGRATION_078, MIGRATION_079, MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085]);
       expect((await upgradePool.query<{ version: string }>(
         `SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1`,
-      )).rows[0]!.version).toBe(MIGRATION_084);
+      )).rows[0]!.version).toBe(MIGRATION_085);
 
       // No DML: the existing row and audit event are untouched.
       const overview = (await upgradePool.query(

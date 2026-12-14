@@ -19,6 +19,7 @@ type NotificationRow = {
   entity_type: NotificationEntityType;
   entity_id: string;
   outcome_job_type?: string | null;
+  outcome_retracted?: boolean;
   created_at: Date;
   read_at: Date | null;
 };
@@ -73,18 +74,25 @@ function mapNotification(row: NotificationRow): NotificationRecord {
     entityType: row.entity_type,
     entityId: row.entity_id,
     outcomeJobType: row.outcome_job_type,
+    outcomeRetracted: row.outcome_retracted,
     createdAt: row.created_at,
     readAt: row.read_at,
   };
 }
 
-// Project only the card type. No customer, notes or response text in a push.
+// Project only the card type and whether this specific activity retracted a response. No customer, notes or response text in a push.
 // The same tenant-scoped projection serves the inbox, mark-read and push delivery.
 export const OUTCOME_JOB_TYPE_SQL = `CASE WHEN notification.entity_type = 'job-card'
   AND notification.kind IN ('job.outcome_review_requested', 'job.outcome_review_answered')
   THEN (SELECT card.type FROM job_cards card
         WHERE card.organization_id = notification.organization_id AND card.id = notification.entity_id)
-  END AS outcome_job_type`;
+  END AS outcome_job_type,
+  (notification.kind='job.outcome_review_answered' AND EXISTS (
+    SELECT 1 FROM realtime_events event JOIN job_card_activity_logs log
+      ON log.organization_id=event.organization_id AND log.id=event.source_activity_id
+    WHERE event.organization_id=notification.organization_id AND event.id=notification.source_realtime_event_id
+      AND log.job_card_id=notification.entity_id AND log.event_type='JOB_OUTCOME_REVIEW_ANSWERED'
+      AND log.metadata->>'action'='WITHDRAW')) AS outcome_retracted`;
 
 const NOTIFICATION_COLUMNS = `id, organization_id, recipient_user_id,
   source_realtime_event_id, kind, entity_type, entity_id, created_at, read_at`;

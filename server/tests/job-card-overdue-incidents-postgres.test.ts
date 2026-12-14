@@ -207,7 +207,7 @@ describe.skipIf(!databaseUrl)('OVR-2 overdue accountability incidents', () => {
   it('migration 067 is the schema head with 050 present', async () => {
     await withSchema(async (pool) => {
       const catalog = await loadMigrationCatalog(MIGRATIONS_DIRECTORY);
-      expect(catalog.head?.version).toBe('084_outcome_review_continuity');
+      expect(catalog.head?.version).toBe('085_outcome_withdrawal_review');
       // The 049 lifecycle-intent prerequisite stays applied beneath OVR-3.
       expect(catalog.entries.map((entry) => entry.version))
         .toContain('049_job_card_lifecycle_intents');
@@ -215,7 +215,7 @@ describe.skipIf(!databaseUrl)('OVR-2 overdue accountability incidents', () => {
         'SELECT version FROM schema_migrations ORDER BY version',
       );
       expect(applied.rows.map((row) => row.version).at(-1))
-        .toBe('084_outcome_review_continuity');
+        .toBe('085_outcome_withdrawal_review');
     });
   });
 

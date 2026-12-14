@@ -9,7 +9,7 @@ export type OutcomeTarget = 'DELIVERY' | 'NEVER_ACCEPTED' | 'PRIOR_CYCLE' | 'CUR
 export type OutcomeReview = {
   id: string; version: number; phase: 'AWAITING_MANAGER' | 'AWAITING_STAFF';
   elsewhere:boolean; source:string; action:string; actual:string|null; evidence:string|null; manager:string|null; plan:string|null; purpose:string|null;
-  kind: OutcomeTarget; proof: string; by: string; reason: string; recordedAt?: string;
+  kind: OutcomeTarget; proof: string; by: string; reason: string; recordedAt?: string; withdrawnAnswer?: { reason: string; recordedAt: string } | null;
 };
 export type OutcomeFacts = {
   id: string; version: number; staff: string; customer: string; sale: string | null;
@@ -57,13 +57,13 @@ export function outcomePolicy(f: OutcomeFacts, actor: JobCardActor, prerequisite
       // A negative answer is never the positive declaration: CONFIRM would
       // approve it and open result entry. Only a delivery card may use CONFIRM
       // there, and only to ask the assignee for a new result.
-      const negative = review.action==='REPORT_NOT_DELIVERED';
+      const negative = review.action==='REPORT_NOT_DELIVERED' || review.action==='WITHDRAW';
       if (manager && review.phase==='AWAITING_MANAGER' && (!negative || kind==='DELIVERY')) actions.push('CONFIRM');
     }
     if (manager) actions.push('RETURN');
     // Withdrawal retracts the actor's own statement, so it needs one. While the
     // module is disabled it stays the only staff escape from an open request.
-    if (performer && (!prerequisitesReady || review.phase==='AWAITING_MANAGER')) actions.push('WITHDRAW');
+    if (performer && review.action!=='WITHDRAW' && (!prerequisitesReady || review.phase==='AWAITING_MANAGER')) actions.push('WITHDRAW');
   }
   return {
     resetCheck:prerequisitesReady && manager && f.type==='SALES_MEETING' && f.status==='ACCEPTED' && f.resetRisk,
@@ -72,7 +72,9 @@ export function outcomePolicy(f: OutcomeFacts, actor: JobCardActor, prerequisite
     kind: review?.kind ?? f.applied?.kind ?? kind ?? null, actual: review?.actual ?? f.applied?.actual ?? null,
     // The conversation's last step, so the client can name who is expected to
     // act without re-deriving it from the phase alone.
-    responseAt: review?.action === 'REPORT_NOT_DELIVERED' ? review.recordedAt ?? null : null,
+    responseAt: review?.action === 'REPORT_NOT_DELIVERED' || review?.action === 'WITHDRAW'
+      ? review.recordedAt ?? null : null,
+    ...(review?.withdrawnAnswer ? { withdrawnAnswer: review.withdrawnAnswer } : {}),
     lastAction: review?.action ?? f.applied?.action ?? null,
     elsewhere: review?.elsewhere === true,
     purpose: review?.purpose ?? f.applied?.purpose ?? null,

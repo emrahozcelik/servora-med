@@ -166,7 +166,7 @@ describe.skipIf(!databaseUrl)('BR2 local backup engine (PostgreSQL integration)'
       application: { applicationVersion: 'test-0.1.0', gitCommit: 'a'.repeat(40) },
     });
     expect(manifest.database.engine).toBe('postgresql');
-    expect(manifest.database.schemaVersion).toBe('084_outcome_review_continuity');
+    expect(manifest.database.schemaVersion).toBe('085_outcome_withdrawal_review');
     expect(manifest.database.dumpVersion).toMatch(/^\d+\.\d+(-\d+)?$/);
     expect(manifest.database.dumpToolVersion).toMatch(/\d+\.\d+/);
     expect(manifest.contents.files).toBeNull();
@@ -222,7 +222,7 @@ describe.skipIf(!databaseUrl)('BR2 local backup engine (PostgreSQL integration)'
         const migrations = await targetPool.query<{ version: string }>(
           'SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1',
         );
-          expect(migrations.rows[0]!.version).toBe('084_outcome_review_continuity');
+          expect(migrations.rows[0]!.version).toBe('085_outcome_withdrawal_review');
       } finally {
         await targetPool.end();
       }

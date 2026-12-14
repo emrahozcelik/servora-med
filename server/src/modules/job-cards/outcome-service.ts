@@ -44,7 +44,11 @@ export class OutcomeService {
     return this.transaction(false,async c=>{
       // Existing reviews and future holds must remain visible with writers disabled.
       const {rows}=await c.query(`SELECT j.id,j.title,
-        CASE WHEN p.state IN ('HELD','EXPIRED') THEN p.state ELSE r.phase END AS phase
+        CASE WHEN p.state IN ('HELD','EXPIRED') THEN p.state ELSE r.phase END AS phase,
+        (r.phase='AWAITING_MANAGER' AND EXISTS (
+          SELECT 1 FROM job_outcome_events e
+          WHERE (e.organization_id,e.job_card_id,e.review_id)=(r.organization_id,r.job_card_id,r.review_id)
+            AND e.event_no=r.version AND e.action='WITHDRAW')) AS retracted
         FROM users u JOIN job_outcome_reviews r ON r.organization_id=u.organization_id
         JOIN job_cards j ON j.organization_id=r.organization_id AND j.id=r.job_card_id
         LEFT JOIN job_outcome_plans p ON p.organization_id=r.organization_id
@@ -55,7 +59,7 @@ export class OutcomeService {
           AND (u.role IN ('ADMIN','MANAGER') OR (u.role='STAFF' AND u.id=r.staff_id AND j.assigned_to=u.id))
           AND (r.closed_at IS NULL OR p.state IN ('HELD','EXPIRED'))
         ORDER BY r.opened_at,r.review_id LIMIT 6 OFFSET $4`,[actor.organizationId,actor.id,actor.role,Number(offset)]);
-      return {items:rows.slice(0,5),more:rows.length>5};
+      return {items:rows.slice(0,5).map(({retracted,...row})=>retracted ? {...row, retracted:true} : row),more:rows.length>5};
     });
   }
 
@@ -148,8 +152,11 @@ export class OutcomeService {
       }
       const review = f.review?.id ?? randomUUID();
       const seq = input.reviewVersion+1;
+      // WITHDRAW retracts the statement, not the manager's outstanding decision.
+      // Keep the one open row and its version fence, including in compatibility mode.
+      const retractNegative = input.action==='WITHDRAW' && f.review?.action==='REPORT_NOT_DELIVERED';
       const phase = ({DECLARE:'AWAITING_MANAGER',RESULT_REPORTED:'AWAITING_MANAGER',CONFIRM:'AWAITING_STAFF',
-        DIRECT_REPORT:'APPLIED',REQUEST:'AWAITING_STAFF',APPLY:'APPLIED',RETURN:'RETURNED',WITHDRAW:'WITHDRAWN',
+        DIRECT_REPORT:'APPLIED',REQUEST:'AWAITING_STAFF',APPLY:'APPLIED',RETURN:'RETURNED',WITHDRAW:retractNegative?'AWAITING_MANAGER':'WITHDRAWN',
         REPORT_NOT_DELIVERED:'AWAITING_MANAGER'} as const)[input.action];
       const ref = [actor.organizationId,id,review];
       const kind=f.review?.kind ?? (f.type==='PRODUCT_DELIVERY'?'DELIVERY':f.window?.kind);
@@ -240,7 +247,8 @@ export class OutcomeService {
   ): Promise<RealtimeEventRecord[]> {
     const event = input.action==='REQUEST' || input.action==='CONFIRM'
       ? 'JOB_OUTCOME_REVIEW_REQUESTED'
-      : input.action==='REPORT_NOT_DELIVERED' || input.action==='DECLARE' || input.action==='RESULT_REPORTED'
+      : (input.action==='WITHDRAW' && phase==='AWAITING_MANAGER')
+        || input.action==='REPORT_NOT_DELIVERED' || input.action==='DECLARE' || input.action==='RESULT_REPORTED'
         ? 'JOB_OUTCOME_REVIEW_ANSWERED'
         : 'JOB_OUTCOME_REVIEW_CHANGED';
     const activity = await tx.appendActivity({

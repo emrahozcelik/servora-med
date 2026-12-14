@@ -4,6 +4,7 @@ type Connection = Pick<PoolClient, 'query'>;
 export const OUTCOME_HEAD = '083_outcome_review';
 /** V3-FIX-01/02 head. 084 widens two vocabularies and the reviewed commit guard. */
 export const OUTCOME_CONTINUITY_HEAD = '084_outcome_review_continuity';
+export const OUTCOME_WITHDRAWAL_HEAD = '085_outcome_withdrawal_review';
 export const outcomeTables = [
   'job_outcome_reviews', 'job_outcome_events', 'job_outcome_origins',
   'job_outcome_delivery_lines', 'job_outcome_corrections', 'job_outcome_plans', 'job_field_verifications',
@@ -26,7 +27,15 @@ const outcomeGuardHashes: Readonly<Record<string, readonly [string, string]>> = 
     '3ba1d2bbcca1b3fe53edfb1b853e0412f5f27c1893ee72ad65216d1b55b5b95b',
     '1ca531c1390ac44b948c4fd6dd6af5f1fac8e7c6246ab265cdcaaed40519ea4a',
   ],
+  [OUTCOME_WITHDRAWAL_HEAD]: [
+    '3ba1d2bbcca1b3fe53edfb1b853e0412f5f27c1893ee72ad65216d1b55b5b95b',
+    'd7d868601f5bb9ccbb5ce8c5929d339fc9c366d5d8e064ea9b55a9a4534d4ca7',
+  ],
 };
+
+export function isOutcomeHead(head: string | undefined): head is typeof OUTCOME_HEAD | typeof OUTCOME_CONTINUITY_HEAD | typeof OUTCOME_WITHDRAWAL_HEAD {
+  return !!head && Object.hasOwn(outcomeGuardHashes, head);
+}
 
 export function outcomeGuardHashesFor(head: string): readonly [string, string] {
   const hashes = outcomeGuardHashes[head];

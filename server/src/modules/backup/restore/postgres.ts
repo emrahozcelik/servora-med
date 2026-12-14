@@ -1,5 +1,5 @@
 import { assertRestoredDeliveryMarkers } from '../../job-cards/repository.js';
-import { OUTCOME_CONTINUITY_HEAD, OUTCOME_HEAD, resealRestoredGuards } from '../../../db/outcome-access.js';
+import { isOutcomeHead, resealRestoredGuards } from '../../../db/outcome-access.js';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { finished } from 'node:stream/promises';
@@ -478,7 +478,7 @@ export async function validateRestoredDatabase(
         relations.push(relation);
       }
       const schemaVersion = await assertExactRecoveryHistory(client, catalog, manifest.database.schemaVersion);
-      if (schemaVersion === OUTCOME_HEAD || schemaVersion === OUTCOME_CONTINUITY_HEAD) {
+      if (isOutcomeHead(schemaVersion)) {
         if (!binding) throw new RestorePostgresError('bound outcome target required', 'RESTORE_INTEGRITY_FAILED');
         await client.query('BEGIN');
         try {

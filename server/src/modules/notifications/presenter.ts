@@ -109,6 +109,10 @@ function notificationMessage(record: NotificationRecord) {
     };
   }
   if (subject && record.kind === 'job.outcome_review_answered') {
+    if (record.outcomeRetracted) return {
+      title: `${subject} yanıtı geri çekildi`,
+      body: 'Personel önceki yanıtını geri çekti. Gerekçeyi inceleyip karar verin.',
+    };
     return {
       title: `${subject} yanıtı geldi`,
       body: `${subject} için personelin yanıtını inceleyip karar verin.`,

@@ -11,6 +11,7 @@ import { actions, outcomeWording, type Action } from './outcome-review-presentat
 
 export function parseReview(value: unknown) {
   const v = object(value);
+  const prior = v.withdrawnAnswer == null ? null : object(v.withdrawnAnswer);
   if (
     !Array.isArray(v.actions) ||
     v.actions.some(
@@ -35,6 +36,10 @@ export function parseReview(value: unknown) {
     actual: nullableString(v.actual ?? null, 'actual'),
     kind: nullableString(v.kind ?? null, 'kind'),
     responseAt: nullableString(v.responseAt ?? null, 'responseAt'),
+    withdrawnAnswer: prior && {
+      reason: string(prior.reason, 'withdrawnAnswer.reason'),
+      recordedAt: string(prior.recordedAt, 'withdrawnAnswer.recordedAt'),
+    },
     lastAction: nullableString(v.lastAction ?? null, 'lastAction'),
     purpose: nullableString(v.purpose ?? null, 'purpose'),
     independentTitle: nullableString(v.independentTitle ?? null, 'independentTitle'),
@@ -75,6 +80,7 @@ export function canReadOutcome(job: JobCard) {
 
 export function useOutcomeReview(job: JobCard, enabled: boolean, onHold?: OutcomeReviewProps['onHold']) {
   const [loaded, setView] = useState<{ key: string; view: View }>();
+  const [selection, setSelection] = useState<{ view: View; action: Action }>();
   const [failed, setFailed] = useState(false);
   const [revision, reload] = useState(0);
   const path = `/api/job-cards/${job.id}/outcome-review?includeSaleCapability=true`;
@@ -85,6 +91,7 @@ export function useOutcomeReview(job: JobCard, enabled: boolean, onHold?: Outcom
     // version (or clears it) from the canonical answer.
     if (!relevant) {
       setView(undefined);
+      setSelection(undefined);
       setFailed(false);
       onHold?.(null);
       return;
@@ -108,6 +115,11 @@ export function useOutcomeReview(job: JobCard, enabled: boolean, onHold?: Outcom
       })
       .catch((error) => {
         if (!current) return;
+        // An access change must also invalidate the draft in an open drawer.
+        if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+          setView(undefined);
+          setSelection(undefined);
+        }
         if (!(error instanceof ApiError) || error.status !== 404) setFailed(true);
         onHold?.(null);
       });
@@ -122,7 +134,6 @@ export function useOutcomeReview(job: JobCard, enabled: boolean, onHold?: Outcom
   useRealtimeInvalidation(['outcome-reviews'], refresh);
   const view =
     relevant && loaded?.key === path && loaded.view.jobVersion === job.version ? loaded.view : undefined;
-  const [selection, setSelection] = useState<{ view: View; action: Action }>();
   // A canonical refresh returns a new parsed object even when the review did
   // not change. Compare the review identity, not the object reference, so an
   // open form and its draft survive a reconnect.
@@ -581,6 +592,7 @@ export function OutcomeContext({ view, delivery, assignee }: { view: View; deliv
     .replace(/^PHONE · /, 'Telefon · ');
   // A negative answer is a manager decision, never a completed delivery.
   const negative = view.lastAction === 'REPORT_NOT_DELIVERED';
+  const retracted = view.phase === 'AWAITING_MANAGER' && view.lastAction === 'WITHDRAW';
   return (
     <div className="outcome-context">
       {view.phase === 'AWAITING_MANAGER' && (
@@ -589,6 +601,16 @@ export function OutcomeContext({ view, delivery, assignee }: { view: View; deliv
             ? 'Kararınız bekleniyor'
             : 'Yönetici kararı bekleniyor'}
         </strong>
+      )}
+      {retracted && (
+        <p role="status" data-outcome-retracted="">
+          <strong>{view.actions.includes('RETURN')
+            ? 'Personel yanıtını geri çekti.'
+            : 'Yanıtınızı geri çektiniz.'}</strong>{' '}
+          İş açık kaldı. {view.actions.includes('RETURN')
+            ? 'Gerekçeyi inceleyip karar verin.'
+            : 'Yöneticinizin değerlendirmesi bekleniyor.'}
+        </p>
       )}
       {negative && (
         <p role="status" data-outcome-negative="">
@@ -613,11 +635,20 @@ export function OutcomeContext({ view, delivery, assignee }: { view: View; deliv
       )}
       {view.reason && !view.evidence?.endsWith(' · ' + view.reason) && (
         <p>
-          <strong>{negative ? 'Güncel yanıt' : 'İnceleme notu'}</strong>
-          {negative && <> · {assignee}{view.responseAt && <> · <time dateTime={view.responseAt}>
+          <strong>{retracted ? 'Geri çekme gerekçesi' : negative ? 'Güncel yanıt' : 'İnceleme notu'}</strong>
+          {(negative || retracted) && <> · {assignee}{view.responseAt && <> · <time dateTime={view.responseAt}>
             {new Date(view.responseAt).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' })}
           </time></>}</>}
           <br />{view.reason}
+        </p>
+      )}
+      {retracted && view.withdrawnAnswer && (
+        <p>
+          <strong>Geri çekilen yanıt</strong> · {assignee} ·{' '}
+          <time dateTime={view.withdrawnAnswer.recordedAt}>
+            {new Date(view.withdrawnAnswer.recordedAt).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' })}
+          </time>
+          <br />{view.withdrawnAnswer.reason}
         </p>
       )}
       {view.slotState === 'EXPIRED' && (

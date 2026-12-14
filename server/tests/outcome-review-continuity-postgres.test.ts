@@ -271,23 +271,112 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Outcome review continuity / rea
     });
   });
 
-  it('preserves a retracted negative answer and restricts withdrawal to the performer', async () => {
+  it('keeps one manager decision after withdrawal, replays silently and allows a corrected response', async () => {
     await withPmSchema('withdraw_negative', async (pool) => {
-      const { id, staff, manager, otherStaff, active, disabled } = await deliveryFixture(pool);
+      const { id, staff, manager, otherStaff, active, disabled, published } = await deliveryFixture(pool);
       await active.execute(manager, id, command(await active.read(manager, id), 'REQUEST'));
       await active.execute(staff, id, command(await active.read(staff, id), 'REPORT_NOT_DELIVERED', { reason: 'Uncertain' }));
-      expect((await active.pending(manager, '0')).items).toHaveLength(1);
+      const before = await active.read(manager, id);
       const withdraw = command(await active.read(staff, id), 'WITHDRAW', { reason: 'Correction needed' });
       await expect(active.execute(otherStaff, id, withdraw)).rejects.toMatchObject({ statusCode: 403 });
-      expect((await active.read(manager, id)).actions).not.toContain('WITHDRAW');
+      await expect(active.execute(manager, id, withdraw)).rejects.toMatchObject({ statusCode: 409 });
       const receipt = await active.execute(staff, id, withdraw);
-      expect(receipt.phase).toBe('WITHDRAWN');
+      expect(receipt).toMatchObject({ phase: 'AWAITING_MANAGER', reviewId: before.reviewId,
+        reviewVersion: before.reviewVersion + 1, jobVersion: before.jobVersion });
       expect(await disabled.execute(staff, id, withdraw)).toEqual(receipt);
-      // Characterization only. A persistent manager decision needs separate approval.
-      expect((await active.pending(manager, '0')).items).toHaveLength(0);
+      await expect(active.execute(manager, id, command(before, 'RETURN'))).rejects.toMatchObject({ statusCode: 409 });
+      expect((await disabled.read(staff, id)).actions).toEqual([]);
+      expect((await active.read(staff, id)).actions).toEqual([]);
+      const after = await active.read(manager, id);
+      expect(after).toMatchObject({ lastAction: 'WITHDRAW', reason: 'Correction needed', responseAt: expect.any(String),
+        withdrawnAnswer: { reason: 'Uncertain', recordedAt: expect.any(String) }, actions: ['CONFIRM','RETURN'] });
+      expect((await disabled.read(manager, id)).actions).toEqual(['RETURN']);
+      expect((await active.pending(manager, '0')).items).toEqual([{ id, title: expect.any(String), phase:'AWAITING_MANAGER', retracted:true }]);
+      expect(published).toHaveLength(3);
+      expect(await notificationCounts(pool, id)).toHaveLength(5);
+      const repo = new PostgresNotificationRepository(pool);
+      const viewer = { organizationId: manager.organizationId, userId: manager.id };
+      const notices = (await repo.list(viewer, { limit: 10, cursor: null })).items.map(presentNotification);
+      expect(notices.map(n => n.title)).toEqual(['Teslimat yanıtı geri çekildi','Teslimat yanıtı geldi']);
+      expect(buildPushPayload(notices[0]!)).toMatchObject({ title:'Teslimat yanıtı geri çekildi', url:'/jobs/' + id });
+      await repo.markRead(viewer, notices[0]!.id);
+      expect((await disabled.pending(manager, '0')).items).toHaveLength(1);
+      await active.execute(manager, id, command(after, 'CONFIRM'));
+      const newView = await active.read(staff, id);
+      expect(newView.phase).toBe('AWAITING_STAFF');
+      expect(newView.withdrawnAnswer).toBeUndefined();
+      await active.execute(staff, id, command(newView, 'REPORT_NOT_DELIVERED', { reason:'Corrected answer' }));
+      await disabled.execute(manager, id, command(await disabled.read(manager, id), 'RETURN'));
+      expect(await active.execute(staff, id, withdraw)).toEqual(receipt);
+      expect((await active.pending(manager, '0')).items).toEqual([]);
       expect((await pool.query('SELECT action, reason FROM job_outcome_events WHERE job_card_id=$1 ORDER BY event_no', [id])).rows)
         .toMatchObject([{ action: 'REQUEST' }, { action: 'REPORT_NOT_DELIVERED', reason: 'Uncertain' },
-          { action: 'WITHDRAW', reason: 'Correction needed' }]);
+          { action: 'WITHDRAW', reason: 'Correction needed' }, { action:'CONFIRM' },
+          { action:'REPORT_NOT_DELIVERED', reason:'Corrected answer' }, { action:'RETURN' }]);
+      expect((await pool.query('SELECT status,started_at FROM job_cards WHERE id=$1',[id])).rows)
+        .toEqual([{status:'NEW',started_at:null}]);
+    });
+  });
+
+  it('keeps a negative meeting retraction visible even without prerequisites and never confirms it', async () => {
+    await withPmSchema('withdraw_meeting', async pool => {
+      const { id, staff, manager, active, disabled } = await meetingFixture(pool, 'S1');
+      await active.execute(manager, id, command(await active.read(manager, id), 'REQUEST'));
+      await active.execute(staff, id, command(await active.read(staff, id), 'REPORT_NOT_DELIVERED'));
+      const withdraw = command(await disabled.read(staff, id), 'WITHDRAW');
+      await disabled.execute(staff, id, withdraw);
+      const pending = await active.read(manager, id);
+      expect(pending.actions).toEqual(['RETURN']);
+      await expect(active.execute(manager, id, command(pending, 'CONFIRM'))).rejects.toMatchObject({statusCode:409});
+      expect((await disabled.pending(manager, '0')).items).toHaveLength(1);
+      await disabled.execute(manager, id, command(pending, 'RETURN'));
+      expect((await active.pending(manager, '0')).items).toHaveLength(0);
+      expect((await active.read(manager, id)).actions).toContain('REQUEST');
+    });
+  });
+
+  it('rolls back a late retraction failure and serializes competing decisions with no duplicate event', async () => {
+    await withPmSchema('withdraw_race', async pool => {
+      const { id, staff, manager, admin, active, service, published, otherStaff } = await deliveryFixture(pool);
+      await active.execute(manager, id, command(await active.read(manager, id), 'REQUEST'));
+      await active.execute(staff, id, command(await active.read(staff, id), 'REPORT_NOT_DELIVERED'));
+      const retract = command(await active.read(staff, id), 'WITHDRAW');
+      await pool.query(`CREATE FUNCTION reject_withdraw() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN RAISE EXCEPTION 'test late withdrawal rollback'; END $$;
+        CREATE CONSTRAINT TRIGGER reject_withdraw AFTER INSERT ON job_outcome_events
+          DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION reject_withdraw()`);
+      await expect(active.execute(staff, id, retract)).rejects.toThrow('test late withdrawal rollback');
+      expect((await active.read(manager, id)).lastAction).toBe('REPORT_NOT_DELIVERED');
+      expect(await notificationCounts(pool, id)).toHaveLength(3);
+      expect(await eventCounts(pool, id)).toHaveLength(2);
+      expect(published).toHaveLength(2);
+      await pool.query('DROP TRIGGER reject_withdraw ON job_outcome_events');
+      const [a,b] = await Promise.all([active.execute(staff, id, retract), active.execute(staff, id, retract)]);
+      expect(a).toEqual(b);
+      const view = await active.read(manager, id);
+      expect(view.reviewVersion).toBe(3);
+      const at = ago(-90);
+      at.setUTCSeconds(0,0);
+      const patch = await callJobRoute(manager, { method:'PATCH', url:'/api/job-cards/' + id, payload:{
+        expectedVersion:view.jobVersion, assignedTo:otherStaff.id, scheduledAt:at.toISOString(),
+        scheduledEndsAt:new Date(+at + 1800000).toISOString(),
+      } }, service, {pool, outcomes:active});
+      expect(patch.statusCode).toBe(409);
+      expect(patch.json().details.reason).toBe('OUTCOME_REVIEW_OPEN');
+      const decision = command(view, 'RETURN');
+      await pool.query("UPDATE users SET role='STAFF' WHERE id=$1",[manager.id]);
+      await expect(active.execute(manager, id, decision)).rejects.toMatchObject({statusCode:403});
+      await pool.query("UPDATE users SET role='MANAGER' WHERE id=$1",[manager.id]);
+      const results = await Promise.allSettled([active.execute(manager, id, decision),
+        active.execute(admin, id, command(view,'RETURN'))]);
+      expect(results.filter(r=>r.status==='fulfilled')).toHaveLength(1);
+      expect(results.filter(r=>r.status==='rejected')).toMatchObject([{reason:{statusCode:409}}]);
+      expect((await active.pending(admin,'0')).items).toEqual([]);
+      expect(await notificationCounts(pool,id)).toHaveLength(5);
+      expect(await eventCounts(pool,id)).toHaveLength(4);
+      expect(published).toHaveLength(4);
+      expect((await pool.query('SELECT action FROM job_outcome_events WHERE job_card_id=$1 ORDER BY event_no',[id])).rows
+        .map(row=>row.action)).toEqual(['REQUEST','REPORT_NOT_DELIVERED','WITHDRAW','RETURN']);
     });
   });
 
