@@ -1,9 +1,13 @@
 # DELIVERY-AUDIT-001 — Teslimat yaşam döngüsü incelemesi
 
 **Tarih:** 14 Aralık 2026
-**Kaynak taban:** `abe7e48` (`origin/main`) + yerel, birleştirilmemiş V3 süreklilik çalışması
+**İlk deneyin tarihsel tabanı:** `abe7e48` + yerel, birleştirilmemiş V3 süreklilik çalışması
 **Kapsam:** Araştırma, mimari inceleme ve dokümantasyon. Kısmi teslimat kodu **yazılmadı**. Depo/Stok, lojistik, sevkiyat ve finans bu çalışmada uygulanmadı.
-**Yöntem:** Kaynak kodu, migration kataloğu, PostgreSQL 17.11 kısıtları ve izole sentetik veritabanında gerçek denemeler.
+**İlk deneyin yöntemi:** Kaynak kodu, migration kataloğu, PostgreSQL 17.11 kısıtları ve izole sentetik veritabanında gerçek denemeler.
+
+**14 Aralık · Bağımsız inceleme** — [Rapor ve manifestli kanıt](https://chatgpt.com/space/page_337779c212648191bd661c39201bfbca). Taban `d9a473ed6d6c6fc8b770f5565c0e507631cb0693`, aday `edeee89f7e60858a0273dbb4bf791227f37b447f`. PostgreSQL 17.12 ve sentetik kurumlarla A, B, D, E iki sürümde, C ve F adayda çalıştırıldı. Servis, HTTP test düzeneği ve veritabanı sorguları ayrı kanıtlardır. Chrome ve Chromium’daki açıklama akışı, API ile yapılan miktar deneylerinden ayrıdır.
+
+**Yeniden kabul başlangıcı** — PR #696 `a6846c613f7379fdaba8224a8cd4439d7b9f858f`, main `6e15c434c56b6454d431cb8b819506c308215e55`. İlk ve bağımsız deneyler bu sürüm için otomatik kabul sağlamaz. [Güncel çalışma kaydı](https://chatgpt.com/space/page_bc9dc2f353348191b1fe5b32833079b4) her koşuyu ilgili commit ile ayırır. [DELIVERY-001 taslağı](DELIVERY-001.md) ürün kararı bekliyor.
 
 ---
 
@@ -11,11 +15,13 @@
 
 Bugün sistem **satılan miktarı** satış kartında, **teslim edildiği beyan edilen miktarı** teslimat kartının kalemlerinde tutar. İkisi de `numeric`; ikisi de miktarın sahibi gibi görünür, fakat hiçbiri bağımsız fiziksel kanıt değildir. Teslimat kalemindeki `delivered_at` ve karttaki `delivery_evidence='DECLARED'` bir **personel/yönetici beyanıdır**; stok hareketi, sevkiyat kaydı veya müşteri imzası değildir.
 
-V3'ün tam teslimat yolu kasıtlı olarak katıdır: satış kalemleri ile teslimat kalemleri **birebir ve miktar olarak eşit** olmak zorundadır ve her kalemin gerçek teslim zamanı girilmelidir. Dolayısıyla "10 adedin 6'sı teslim edildi" bilgisi V3 üzerinden kaydedilemez. Bugün bu bilgi yalnızca serbest metin açıklama olarak kalır; ne kalan miktar hesaplanır, ne yeni iş kartı açılır, ne stok hareketi oluşur.
+**DA-P1-01 · Fazla teslimat riski.** Deney A’da tamamlanmış satış ve bağlı kartın her ikisi de 10 adetle başladı. V3’ün tüm kalemleri eşleştiren tam teslim beyanı 6/10 için 409 verdi. Eksik teslim açıklaması ana dalda `WITHDRAW`, adayda `REPORT_NOT_DELIVERED` ve yönetici `RETURN` adımlarıyla geçmişte kaldı. İptalden sonra kanıt sınıfı `NONE`, işlem `OPEN_REPLACEMENT` oldu. Yeniden deneme açıkken yönetici başka personele tekrar 10 planlayabildi (HTTP 201). İkinci kart kullanıcı komutu gerektirdi. Gerçek sevkiyat yapılmadı.
+
+**DA-P1-02 · Açık kalan yükümlülük.** Deney B’de olağan satış onayında açılan 10 adetlik kartı personel kabul edip başlattı. Miktarı 6’ya indirdi, zamanı girip onaya yolladı. Yönetici iş onayı sonrası satış 10, kart 6, durum `COMPLETED`, işaret `DECLARED` kaldı. Kalan 4 için deneme `409 SALE_DELIVERY_OPEN_OR_COMPLETED` verdi. 079 açık veya tamamlanmış kartı tek bir yer olarak sayıyor. İki deneyde de kaynak satış kalemi bazında kalan miktar ve sorumlu izlenmiyor. İki risk de açık.
 
 Deneme zinciri altyapısı (SALE-003.1) vardır: bir satışa en fazla bir kök teslimat, her denemenin en fazla bir halefi ve aktif durumda en fazla bir teslimat kartı olabilir. Ancak V3'ün uygunluk sorgusu **iptal edilmiş veya geçersiz kılınmış önceki denemeleri de sayar**; bu nedenle V3, birden fazla deneme geçmişi olan bir satışta açılamaz. Bu, mevcut zincir ile V3 arasındaki somut uyumsuzluktur.
 
-İade, stok düşümü, kısmi miktar bakiyesi veya ödeme-teslimat mutabakatı için hiçbir tablo, kolon ya da olay sözlüğü yoktur. "Satış yapıldı, ödeme alındı, teslimat yok" durumu mevcuttur ve mevcut V3 korumaları ödemeyi teslim kanıtı olarak kabul etmez.
+İade amaçlı kart var. Kaynak kaleme bağlı ters hareket, stok kabulü ve ödeme mutabakatı yok. Bir işin onaylanması satışa bağlı tüm teslim yükümlülüğünün bittiğini kanıtlamaz.
 
 ---
 
@@ -23,18 +29,18 @@ Deneme zinciri altyapısı (SALE-003.1) vardır: bir satışa en fazla bir kök 
 
 | Senaryo | Bugünkü davranış | Kanıt |
 |---|---|---|
-| **Tam teslimat** | V3: her kalemin zamanı + fiziksel teslim teyidi ile `APPLY`; kart `WAITING_APPROVAL`, `delivery_evidence='DECLARED'`, `delivery_evidence_source='SUBMITTED'`. Yönetici `FIELD_VERIFICATION_REQUIRED` olmadan onaylayamaz. | `outcome-service.ts` `applyDelivery()`; `083_outcome_review.sql` `outcome_commit_guard`; `server/tests/outcome-review-postgres.test.ts` T1 |
-| **Bir kalemin kısmen teslimi** | V3 reddeder. `applyDelivery` tüm kalemlerin kimliğini ve miktarını eşleştirir; `parseOutcome` `physicalDelivery:true` ister. Kısmi miktar için alan yok. | `outcome-service.ts:233-234`, `outcome-policy.ts:93-100` |
+| **Tam teslimat** | V3: her kalemin zamanı + fiziksel teslim teyidi ile `APPLY`; kart `WAITING_APPROVAL`, `delivery_evidence='DECLARED'`, `delivery_evidence_source='SUBMITTED'`. Teyitsiz onay `FIELD_VERIFICATION_REQUIRED` verir. | `outcome-service.ts` `applyDelivery()`; `083_outcome_review.sql` `outcome_commit_guard`; `server/tests/outcome-review-postgres.test.ts` T1 |
+| **Kısmi miktar** | V3 tam beyanı 6/10 için reddeder. Olağan kartın miktarı ise teslim sırasında 6’ya indirilebilir. | Deney A ve B, `service.ts` kalem düzenleme, `outcome-service.ts` tam beyan |
 | **Birden fazla üründen bazılarının teslimi** | Aynı reddedilme. Ürün bazında kısmi seçim yok; "hepsi ya da hiçbiri" beyanı. | `saleValid` EXCEPT ALL kontrolü, `outcome-repository.ts:65-68` |
-| **Farklı tarihlerde teslimatlar** | Desteklenir: her `job_card_delivery_items` satırının kendi `delivered_at` değeri vardır; V3 bunları tek tek zorunlu kılar. Aralık `[atama anı, gönderim anı]` ile sınırlıdır. | `outcome-service.ts:236-245`; `job_outcome_delivery_lines` |
-| **Kısmi teslimattan sonra iptal** | Kısmi teslimat kaydedilemediği için V3'te böyle bir ara durum yoktur. Olağan akışta kalem bazında `delivered_at` işaretlenebilir; iptal sonrası bu işaret ve activity geçmişi kalır, stok hareketi oluşmaz. | `DELIVERY_ITEM_UPDATED` activity; `delivery_evidence` tek yönlü işaret |
-| **Personel değişikliği** | `outcome_origin_id` atandıktan sonra `OUTCOME_IDENTITY` guard'ı atanan kişi, müşteri, satış ve kabul alanlarını değiştirmeyi engeller. Bundan önceki normal devir serbesttir; devir sonrası eski beyan yeni kişiye taşınmaz. | `083_outcome_review.sql:289-293` |
-| **Yanlış veya mükerrer teslimat kaydı** | Kalem satırı `DELETE` ile silinebilir; DB'de silmeyi yasaklayan trigger yoktur. V3'te `job_outcome_delivery_lines` + `outcome_commit_guard` aynı olay için bir kez yazılır, tekrar makbuzu (`processed_actions`) aynı yanıtı döndürür. `delivery_evidence` marker'ı `WHERE delivery_evidence IS NULL` ile tek yönlüdür. | `078` başlığı, `outcome-service.ts:236-245`, `repository.ts markDeliveryEvidence` |
-| **Teslimat sonrası ürün iadesi** | **Yok.** Ne iade tablosu, ne iade miktarı, ne de stok geri yazımı var. İade yalnızca not/activity metni olabilir. | Üretim kodunda iade için tablo, kolon veya komut yok |
-| **Satış + ödeme var, teslimat yok** | Geçerli bir durumdur. `saleValid` ödeme/satışı kanıt saymaz; V3 için ayrı gerçek teslimat beyanı gerekir. T2 yolu tam olarak bu durumu yönetir. | `outcome-repository.ts:61-68`; `field-evidence-review.md` T2 |
+| **Farklı tarihler** | İki ayrı üründen 10 ve 3 adet için iki farklı günün zamanı tek tam beyanda kabul edildi. Aynı satış satırında iki günde 6+4 desteği doğrulanmadı. | C, servis ve PostgreSQL |
+| **Kısmi teslimden sonra iptal** | Serbest açıklama korunurken tamamlanmamış teslimatın kanıt sınıfı NONE kalabilir. İptal tek başına sıfır teslimi kanıtlamaz. | A, teslimat deneme geçmişi |
+| **Devir ve yeniden planlama** | Açık olumsuz incelemede 409, inceleme sonlandıktan sonra aynı komut 200. Eski personel 403 aldı. Yeni sorumluya etkin bir beyan geçmedi. Uygulanmış V3 kaydının kimliğini ayrıca 083 korur. | F, HTTP ve `assertNoOpenOutcome` |
+| **Silme ve tekrar** | Düzenlenebilir satır ve V3 kanıtına bağlı geçmiş satır farklıdır. İkincisinin DELETE denemesi 23503 verdi ve geri alındı. Tam beyanın tekrarında kanıt sayısı ikide kaldı. | C, 083 dış anahtarı ve başarılı işlem makbuzu |
+| **İade** | `RETURN` amaçlı 2 adetlik ayrı iş açıldı, başlatıldı ve onaylandı. Kaynak satış bağı boştu. Satış satırıyla mutabakat veya stok girişi oluştuğu sonucu çıkarılamaz. | E, `job-cards/types.ts` ve `reports/repository.ts` |
+| **Satış ve ödeme** | Sentetik “Sale paid” açıklaması teslim yerine geçmedi. Finansal işlem veya gerçek tahsilat sınanmadı. | A, T2 başlangıç verisi |
 | **İptal edilmiş teslimattan sonra yeniden teslimat** | Zincir altyapısı izin verir: `job_cards_one_open_or_completed_delivery_per_sale_idx` yalnızca CANCELLED/INVALIDATED olmayanları sayar; yeni deneme `delivery_predecessor_id` ile bağlanır. V3 ise önceki denemenin durumuna bakmadan `NOT EXISTS` uygular ve yeni denemeyi uygun görmez. | `078/079` migration; `outcome-repository.ts:62` |
 | **Bir satışın birden fazla denemesi** | Doğrusal zincir: kök en fazla bir, halef en fazla bir, çatal yok. Aktif deneme sayısı en fazla bir. İzole denemede ikinci aktif deneme `SQLSTATE 23505` ile reddedildi (`AUDIT_INDEX_FENCE`). | `pg_indexes` + izole `DO` bloğu |
-| **V3'ün deneme zinciriyle uyumu** | **Kısmi uyum.** Zincir veri modeli var; V3 uygunluk sorgusu zinciri tanımıyor. İlk deneme sonrası V3 tekrar açılamaz. | Yukarıdaki iki satır |
+| **V3 ve deneme zinciri** | İlk kartta REQUEST vardı. CANCELLED veya INVALIDATED önceki kartla ayrı başlangıç verisinde eylem yoktu ve komut 409 verdi. Yeniden deneme izni V3 izni sağlamaz. | D, `outcome-repository.ts` uygunluk sorgusu |
 
 ---
 
@@ -45,10 +51,10 @@ Deneme zinciri altyapısı (SALE-003.1) vardır: bir satışa en fazla bir kök 
 | Satılan miktarın sahibi kim? | `job_card_sale_items.quantity` (satış kartı, tip `SALE`). Snapshot alanları ürün adı/SKU/marka/model/birim taşır. | Doğru yer. Satış miktarı değişmez işlem gerçeğidir. |
 | Fiilen teslim edilen miktarın sahibi kim? | `job_card_delivery_items.quantity` + `delivered_at` (teslimat kartı) ve V3'te `job_outcome_delivery_lines`. | Yer doğru, **anlam yanlış**: alan "teslim edildi" diyor ama içeriği beyan. Zaman damgası bağımsız kanıt değil. |
 | Kalan miktar nasıl hesaplanıyor? | Hesaplanmıyor. Türetilen bir bakiye yok. | Eksik. Geçici hesaplama UI'da yapılmamalı; sahibi sunucu olmalı. |
-| Kısmi teslimat aynı iş kartında mı? | Bugün kaydedilemediği için tartışmasız. Olağan akışta kalem bazında işaretleme aynı karttadır. | Ürün kararı. Aynı kartta tutmak zinciri ve denetimi kolaylaştırır. |
+| Kısmi teslim aynı kartta mı? | Olağan işte kalem miktarı değişebilir. Bağımsız kısmi gerçekleşme ve kalan kaydı yoktur. | Yeni kart veya aynı işte devam etme kararı açıktır. |
 | Kalan miktar için yeni iş kartı ne zaman? | Bugün hiçbir zaman. SALE-003.1 yeni denemeyi ancak önceki deneme kapatıldıysa (CANCELLED/INVALIDATED) açıyor. | Kural netleşmeli: önceki kapatılınca mı, yoksa açık kalıp bakiye takip edilerek mi? |
 | Fiziksel teslimat kaydı, onay ve stok nasıl ayrılır? | Teslimat beyanı ve onay aynı JobCard içinde. Stok hareketi hiç yok. | Üç kavram ayrılmalı: beyan (teslimat kaydı), iş onayı (APPROVE), stok hareketi (gelecek Depo/Stok olayı). |
-| İade ve yeniden teslimat geçmişi nasıl korunur? | Korunmaz; iade diye kayıt yok. Yeniden teslimat `delivery_predecessor_id` ile korunur. | İade teslimatı **silmemeli**; ters yönlü olay olarak zincire eklenmeli. |
+| İade ve yeniden deneme | RETURN amacı iade işini, `delivery_predecessor_id` önceki denemeyi belirtir. | İade edilen kaynak gerçekleşme ve yükümlülük etkisi ayrıca belirlenmelidir. |
 | Gelecek Depo/Stok modülü kayıtları nasıl kullanır? | Tüketilebileceği güvenilir bir "fiilen teslim edildi" kaydı yok. | Depo/Stok yalnızca kendi hareket kaydını kanıt saymalı; V3 beyanlarını hareket olarak okumamalı. |
 | Tarihsel beyanlar yanlış yorumlanmadan nasıl korunur? | `delivery_evidence='DECLARED'` + `LEGACY_DERIVED/UNVERIFIABLE` ayrımı var, fakat tek yönlü. | Ayrım korunmalı; geçmiş `DECLARED` satırları asla `STOCK_MOVEMENT` olarak etiketlenmemeli. |
 
@@ -84,20 +90,20 @@ SALE (satış kartı)
 Satılan miktar satışta kalır. Teslimat kartındaki her kalem `declared_quantity` ve `delivered_at` taşır. Kalan miktar sunucuda, satış kalemi ile teslimat kalemleri arasındaki farktan türetilir. Yeni deneme yalnızca önceki deneme kapatıldığında açılır ve `delivery_predecessor_id` ile bağlanır. V3'ün "tüm kalemler" kuralı, "bu denemede bildirilen tüm kalemler" olarak yorumlanır; kalan miktar için otomatik kart açılmaz.
 
 - **UX:** Tek kart, tek form. Personel gerçekleşen miktarı girer, kalan miktar kartta okunur.
-- **Veri bütünlüğü:** Satış miktarı hiç değişmez. Beyanlar append-only olaylarla izlenir. Zincir tek kö ve tek halef kalır.
+- **Veri bütünlüğü:** Satış miktarı hiç değişmez. Beyanlar append-only olaylarla izlenir. Zincir tek kök ve tek halef kalır.
 - **Operasyonel karmaşıklık:** Düşük. Yeni kart açma otomasyonu yok. Kalan miktarın kimin sorumluluğunda olduğu yöneticinin kararına kalır.
 - **Gelecek modül entegrasyonu:** Depo/Stok, `declared_quantity` değil yalnızca kendi hareket kaydını okur; bakiye sorgusu ortak bir servis olabilir.
 - **Migration etkisi:** Orta. Yeni kolonlar + V3 proof kapsamına yeni alanların eklenmesi + `outcome_commit_guard` revizyonu gerekir. 084 sonrası yeni bir numara gerekir ve ENG ile sıra koordine edilmelidir.
 
 ### Alternatif B — Her teslimat denemesi ayrı iş kartı, bakiye türetilmiş görünüm
 
-Her deneme kendi JobCard'ıdır; kalem miktarları **bu denemede teslim edilen miktar** olarak okunur. Kalan miktar hiç saklanmaz; satış kalemleri ile tüm kapanmış/aktif denemelerin toplamı arasındaki fark, sunucu tarafından her okumada hesaplanır. Yeni deneme için yeni kart açılır; önceki kart kapatılmadan yenisi açılamaz (mevcut index bunu zaten zorunlu kılar).
+Her tahsis kendi JobCard’ına bağlanır. Yalnızca kabul edilen gerçekleşmeler açık yükümlülüğü azaltır. Yeni iş için önceki tahsisin çözülmesi gerekir. Plan toplamı fiziksel gerçekleşme sayılamaz.
 
 - **UX:** Kullanıcı teslimat geçmişini kartlar arasında takip eder; tek ekranda kalan miktar görünür ama kaynağı birden fazla karttır.
-- **Veri bütünlüğü:** Yüksek. Hiçbir kayıt "kalan"ı saklamadığı için çelişkili bakiye oluşamaz. Mevcut 078/079 zincir kısıtları doğrudan kullanılır.
-- **Operasyonel karmaşıklık:** Orta-yüksek. Yeni kart açma, atama, teklif ve takip adımları zincirde çoğalır; V3'ün mevcut `NOT EXISTS` kuralı düzeltilmeden hiçbir denemede açılamaz.
+- **Veri bütünlüğü** satış kalemi kimliği ve sunucuda atomik tahsis kontrolü gerektirir. 079 aynı satıştaki farklı iş bölümlerini ayıracak şekilde yeniden tasarlanmalıdır.
+- **Operasyonel karmaşıklık:** Orta-yüksek. Yeni kart açma, atama, teklif ve takip adımları zincirde çoğalır; V3'ün mevcut `NOT EXISTS` kuralı düzeltilmeden sonraki denemelerde açılamaz.
 - **Gelecek modül entegrasyonu:** İyi. Her deneme bağımsız bir iş olayıdır; Depo/Stok hareketi deneme kimliğine bağlanabilir.
-- **Migration etkisi:** Düşük şema, orta kod. Yeni kolon gerekmez; V3 uygunluk sorgusu ve `saleValid` mantığı değişir, guard'ın kanıt kapsamı genişler.
+- **Migration etkisi yüksek.** Kaynak bağları, tahsis, gerçekleşme ve zincir kısıtları ile V3 uygunluğu birlikte değişir.
 
 ### Karşılaştırma
 
@@ -107,7 +113,7 @@ Her deneme kendi JobCard'ıdır; kalem miktarları **bu denemede teslim edilen m
 | Veri bütünlüğü | Bakiye alanı eklenirse tutarlılık riski | Türetilmiş bakiye, saklanan çelişki yok |
 | Operasyonel karmaşıklık | Düşük | Orta-yüksek |
 | Modül entegrasyonu | Beklenen kaynak belirsiz | Deneme kimliği net bağlantı noktası |
-| Migration etkisi | Orta (kolon + guard) | Düşük şema, orta kod (V3 uygunluğu) |
+| Migration etkisi | Orta (kolon + guard) | Yüksek (079, kaynak kimliği, tahsis, V3) |
 | Ana risk | "Beyan" ile "doğrulama" yine karışabilir | Zincir büyür, V3 her denemede kapanır |
 
 **Öneri (karar değil):** Kısmi teslimatın *kaydı* için A, *sorumluluğun* bölünmesi için B daha uygundur. Ürün sahibi önce "kalan miktar için yeni iş kartı açılacak mı?" sorusunu yanıtlamalı; bu yanıt iki alternatiften birini seçer. Seçim yapılmadan kod yazılmamalıdır.
