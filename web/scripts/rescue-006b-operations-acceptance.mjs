@@ -480,7 +480,7 @@ async function exerciseRoundTrip(run) {
     assert.equal(query(page).get('toDate'), reportRange.toDate);
   };
   await page.goto(`${origin}${reportUrl}?metric=REPEAT#rapor-ayrintilari`);
-  await page.getByRole('heading', { name: 'Canlı durum', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Güncel değerlendirme', exact: true }).waitFor();
   await dismissInstallPrompt(page);
   assert.equal(await page.getByRole('button', { name: 'Son 7 gün' }).getAttribute('aria-pressed'), 'true');
   await centerLink.click();
@@ -492,7 +492,7 @@ async function exerciseRoundTrip(run) {
   assert.equal(defaultReturn.searchParams.has('dataScope'), false);
   assert.equal(defaultReturn.hash, '#rapor-ayrintilari');
   await shellReturn.click();
-  await page.getByRole('heading', { name: 'Canlı durum', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Güncel değerlendirme', exact: true }).waitFor();
 
   const activeReport = page.locator('.report-nav [aria-current="page"]');
   await activeReport.click();
@@ -503,7 +503,7 @@ async function exerciseRoundTrip(run) {
   await centerLink.click();
   await readyCenter(page);
   await analysisLink.click();
-  await page.getByRole('heading', { name: 'Canlı durum', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Güncel değerlendirme', exact: true }).waitFor();
   assert.ok(await centerLink.isVisible(), 'Returning through the Center header must preserve the report’s Center link');
   assertSelection(reportRange.fromDate);
   assert.equal(query(page).get('metric'), 'REPEAT');
@@ -532,7 +532,7 @@ async function exerciseRoundTrip(run) {
   assert.equal(updatedTarget.searchParams.has('dataScope'), false);
   await page.screenshot({ path: resolve(evidence, 'center-history-return-selection.png'), animations: 'disabled' });
   await shellReturn.click();
-  await page.getByRole('heading', { name: 'Canlı durum', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Güncel değerlendirme', exact: true }).waitFor();
   assertSelection('2026-11-02');
   assert.equal(query(page).get('metric'), 'REPEAT');
   assert.equal(new URL(page.url()).hash, '#rapor-ayrintilari');
@@ -547,7 +547,7 @@ async function exerciseRoundTrip(run) {
   assertSelection('2026-11-02');
   assert.equal(new URL(await shellReturn.getAttribute('href'), origin).pathname, reportUrl);
   await analysisLink.click();
-  await page.getByRole('heading', { name: 'Canlı durum', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Güncel değerlendirme', exact: true }).waitFor();
   assert.ok(await centerLink.isVisible());
   assertSelection('2026-11-02');
   assert.equal(query(page).get('metric'), 'REPEAT');
@@ -613,7 +613,7 @@ try {
         await page.screenshot({ path: resolve(evidence, `center-selected-filter-${setting.name}.png`), animations: 'disabled' });
       }
       await page.goto(`${origin}${reportUrl}?${dates}`);
-      await page.getByRole('heading', { name: 'Canlı durum', exact: true }).waitFor();
+      await page.getByRole('heading', { name: 'Güncel değerlendirme', exact: true }).waitFor();
       await dismissInstallPrompt(page);
       if (setting.textScale) await page.addStyleTag({ content: `html { font-size: ${setting.textScale}%; }` });
       await screenshot(page, `report-${setting.name}`, '.intervention-report', setting);
@@ -621,7 +621,7 @@ try {
         await page.screenshot({ path: resolve(evidence, `report-${setting.name}-full.png`), fullPage: true, animations: 'disabled' });
       }
       if (setting.textScale || setting.dpr) {
-        await page.getByRole('heading', { name: 'Canlı durum', exact: true }).evaluate(node => node.scrollIntoView({ block: 'center' }));
+        await page.getByRole('heading', { name: 'Güncel değerlendirme', exact: true }).evaluate(node => node.scrollIntoView({ block: 'center' }));
         await page.screenshot({ path: resolve(evidence, `live-${setting.name}.png`), animations: 'disabled' });
         await page.getByRole('heading', { name: 'Seçili tarih aralığındaki sonuçlar' }).evaluate(node => node.scrollIntoView({ block: 'center' }));
         await page.screenshot({ path: resolve(evidence, `history-${setting.name}.png`), animations: 'disabled' });
@@ -677,7 +677,7 @@ try {
             page.waitForRequest(request => request.url().includes('fromDate=2026-11-27')),
             page.getByRole('button', { name: 'Uygula', exact: true }).click(),
           ]);
-          await page.getByRole('heading', { name: 'Canlı durum', exact: true }).waitFor();
+          await page.getByRole('heading', { name: 'Güncel değerlendirme', exact: true }).waitFor();
           assert.equal(new URL(page.url()).searchParams.get('fromDate'), '2026-11-27');
         }
       } else {
@@ -725,7 +725,7 @@ try {
       assert.ok(calls.filter(call => call.path === apiBase).every(call => !('dataScope' in call.params)));
 
       await page.getByRole('link', { name: 'Müdahale Operasyon Analizi', exact: true }).click();
-      await page.getByRole('heading', { name: 'Canlı durum', exact: true }).waitFor();
+      await page.getByRole('heading', { name: 'Güncel değerlendirme', exact: true }).waitFor();
       assert.equal(new URL(page.url()).searchParams.has('dataScope'), false);
       assert.equal(await page.getByRole('combobox', { name: 'Veri kapsamı' }).count(), 0);
       assert.ok(calls.filter(call => call.path === `${apiBase}/operations-report`).every(call => !('dataScope' in call.params)));
@@ -775,7 +775,7 @@ try {
       const run = await openCase(phone, role);
       try {
         await run.page.goto(`${origin}${reportUrl}`);
-        if (role === 'ADMIN') await run.page.getByRole('heading', { name: 'Canlı durum', exact: true }).waitFor();
+        if (role === 'ADMIN') await run.page.getByRole('heading', { name: 'Güncel değerlendirme', exact: true }).waitFor();
         else {
           await run.page.getByText('Erişim yetkiniz yok', { exact: false }).last().waitFor();
           assert.equal(run.calls.filter(call => call.path === `${apiBase}/operations-report`).length, 0);

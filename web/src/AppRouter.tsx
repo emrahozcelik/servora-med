@@ -1,3 +1,4 @@
+import { viewerKey } from './services/viewer-key';
 import { lazy, Suspense } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
@@ -450,7 +451,7 @@ export function AppRouter({ user, notice, onDeliveryCreated, onSessionEnded, onM
         <Route path="/staff/:staffUserId" element={<StaffRoute user={user} />} />
         <Route path="/staff/:staffUserId/reports" element={<StaffReportRoute user={user} />} />
         <Route path={paths.interventionReports} element={canAccessRoute('reportInterventions', user)
-          ? <InterventionOperationsReport key={user.organizationId} /> : <ForbiddenView />} />
+          ? <InterventionOperationsReport key={viewerKey(user)} /> : <ForbiddenView />} />
         <Route path={paths.reports} element={canAccessRoute('reports', user) ? <ReportsDashboard /> : <ForbiddenView />} />
         <Route path={paths.staffPerformanceReports} element={canAccessRoute('reportStaff', user)
           ? <StaffPerformanceReport />

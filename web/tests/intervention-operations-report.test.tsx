@@ -79,11 +79,11 @@ describe('JOB-018 report', () => {
     await open('metric=REPEAT');
     expect(getReport).toHaveBeenNthCalledWith(1, { metric: 'REPEAT' }, null, expect.any(AbortSignal));
     expect(host.querySelector(`a[href="/jobs/${reportJobId(1)}"]`)).not.toBeNull();
-    expect(host.textContent).toContain('Canlı durum');
+    expect(host.textContent).toContain('Güncel değerlendirme');
     await more();
     expect(host.querySelector('.intervention-report-detail-list')).toBeNull();
     expect(host.querySelector('.intervention-report-period')).toBeNull();
-    expect(host.textContent).not.toContain('Canlı durum');
+    expect(host.textContent).not.toContain('Güncel değerlendirme');
     expect(host.textContent).toContain('İlk sayfa yeniden yükleniyor');
     expect(getReport).toHaveBeenNthCalledWith(3, selection, null, expect.any(AbortSignal));
     await act(async () => resolve(page('fresh')));
@@ -107,7 +107,7 @@ describe('JOB-018 report', () => {
     expect(getReport).toHaveBeenNthCalledWith(2, selection, 'repeat-cursor', expect.any(AbortSignal));
     expect(host.querySelector('.intervention-report-detail-list')).toBeNull();
     expect(host.querySelector('.intervention-report-period')).toBeNull();
-    expect(host.textContent).not.toContain('Canlı durum');
+    expect(host.textContent).not.toContain('Güncel değerlendirme');
     expect(host.textContent).toContain('İlk sayfa yeniden yükleniyor');
     expect(getReport).toHaveBeenNthCalledWith(3, selection, null, expect.any(AbortSignal));
     await act(async () => resolve(page('fresh')));
@@ -153,6 +153,47 @@ describe('JOB-018 report', () => {
     expect(host.querySelector(`a[href="/jobs/${reportJobId(1)}"]`)).toBeNull();
     expect(host.querySelector(`a[href="/jobs/${reportJobId(3)}"]`)).not.toBeNull();
     expect(getReport).toHaveBeenNthCalledWith(3, selection, null, expect.any(AbortSignal));
+  });
+
+  it.each(['success', 'repeat failure', 'access loss'])('keeps the stale notice until retry resolves with %s', async outcome => {
+    let fail!: (error: Error) => void;
+    let finish!: (value: ReturnType<typeof page>) => void;
+    let rejectFirst!: (error: Error) => void;
+    const first = new Promise<ReturnType<typeof page>>((_, reject) => { rejectFirst = reject; });
+    const retry = new Promise<ReturnType<typeof page>>((resolve, reject) => { finish = resolve; fail = reject; });
+    getReport.mockResolvedValueOnce(page('first')).mockReturnValueOnce(first).mockReturnValueOnce(retry);
+    await open();
+    const clock = host.querySelector('.intervention-report-period time')?.getAttribute('datetime');
+    expect(clock).toBeTruthy();
+    await refresh();
+    expect(host.textContent).toContain('Yenileniyor');
+    expect(host.textContent).not.toContain('Güncel değerlendirme');
+    await act(async () => rejectFirst(new ApiError(503, 'UNAVAILABLE', 'Geçici hata')));
+    const warning = host.querySelector('.intervention-report-warning');
+    expect(warning).not.toBeNull();
+    await refresh();
+    expect(host.querySelector('.intervention-report-warning')).toBe(warning);
+    expect(warning?.querySelector('time')?.getAttribute('datetime')).toBe(clock);
+    expect(host.textContent).toContain('Son doğrulanan durum');
+    expect(host.textContent).toContain('Tekrar deneniyor');
+    expect(host.textContent).not.toContain('Güncel değerlendirme');
+    expect(host.querySelector('.intervention-report-period button')).toHaveProperty('disabled', true);
+    expect(host.querySelector('.intervention-report-more')).toHaveProperty('disabled', true);
+    await act(async () => {
+      if (outcome === 'success') finish(page('fresh'));
+      else fail(new ApiError(outcome === 'access loss' ? 403 : 503, 'ERROR', 'Hata'));
+    });
+    expect(getReport).toHaveBeenCalledTimes(3);
+    if (outcome === 'success') {
+      expect(host.textContent).toContain('Güncel değerlendirme');
+      expect(host.querySelector('.intervention-report-warning')).toBeNull();
+    } else if (outcome === 'access loss') {
+      expect(host.querySelector('.intervention-report-period, .intervention-report-metric, .intervention-report-detail-list')).toBeNull();
+      expect(host.textContent).toContain('Bu rapora erişim yetkiniz yok.');
+    } else {
+      expect(host.textContent).toContain('Son doğrulanan durum');
+      expect(host.querySelector('.intervention-report-warning')).toBe(warning);
+    }
   });
 
   it('removes the report when a same-selection refresh loses access', async () => {
