@@ -963,7 +963,6 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .servora-result-state,
 .servora-empty-state,
 .servora-loading-skeleton { width: 100%; min-width: 0; max-width: 40rem; }
-.servora-result-state__content,
 .customer-options-warning {
   display: flex;
   align-items: center;
@@ -981,6 +980,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .customer-options-warning button[aria-disabled="true"] { cursor: progress; }
 .empty-list-actions { display: flex; flex-wrap: wrap; gap: 0.625rem; }
 .servora-empty-state__description h2 { overflow-wrap: anywhere; }
+.servora-result-state__content,
 .servora-empty-state__content { padding: 2rem 0; text-align: left; }
 .servora-result-state__content h1,
 .servora-result-state__content h2,

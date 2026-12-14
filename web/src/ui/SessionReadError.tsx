@@ -11,6 +11,6 @@ export function SessionReadError({ onRevalidate, onRetry, headingLevel }: {
 }) {
   useEffect(() => { onRevalidate?.(); }, [onRevalidate]);
   return <ResultState status="warning" title="Oturum doğrulanamadı" headingLevel={headingLevel}
-    description="Oturumunuz sona ermiş olabilir. Giriş ekranı açılmazsa tekrar deneyin."
+    description={<span className="text-muted">Oturumunuz sona ermiş olabilir. Giriş ekranı açılmazsa tekrar deneyin.</span>}
     action={<button className="secondary-button" type="button" onClick={onRetry}>Tekrar dene</button>} />;
 }

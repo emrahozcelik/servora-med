@@ -313,7 +313,7 @@ export function CustomerListView({ state, user, hasFilters, onRetry, onCreate, f
   if (forbidden) return <main className="workspace customer-workspace">
     <PageHeader fallbackTitle="Müşteriler" />
     <ResultState status="403" title="Bu alana erişim yetkiniz yok"
-      description="Müşteri listesine erişim için yöneticinizle görüşün."
+      description={<span className="text-muted">Müşteri listesine erişim için yöneticinizle görüşün.</span>}
       action={user.capabilities?.overviewDashboard
         ? <Link className="secondary-button" to={paths.overview}>Genel Bakış’a dön</Link> : undefined} />
   </main>;

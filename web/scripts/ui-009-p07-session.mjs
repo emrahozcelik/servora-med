@@ -1,5 +1,6 @@
 // Run after npm run build. Exercise the real router, shell and /auth/me handler with synthetic responses.
 import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { createApi, FIXED_CLOCK } from './ui-009-s3b-fixtures.mjs';
@@ -63,6 +64,19 @@ async function check(browser, base, [path, source, role, row], status, identityS
       })]);
       assert.equal(await page.locator('[data-result-status="403"], .intervention-report, .customer-list-card, #customer-staff, .job-quick-views').count(), 0);
       assert.equal(await page.getByText('PRIVATE_ERROR').count(), 0);
+      if (process.env.P07_SESSION_OUT && identityStatus === 401 && source === '/api/customers') {
+        for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+          await page.setViewportSize(viewport);
+          await page.evaluate(async () => { await document.fonts.ready; });
+          const retry = page.getByRole('button', { name: 'Tekrar dene', exact: true });
+          await retry.focus();
+          const box = await retry.boundingBox();
+          assert(box && box.width >= 44 && box.height >= 44);
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), viewport.width);
+          await page.screenshot({ animations: 'disabled',
+            path: resolve(process.env.P07_SESSION_OUT, 'customers-401-' + viewport.width + '.png') });
+        }
+      }
       const checked = page.waitForResponse(res => new URL(res.url()).pathname === '/api/auth/me');
       release();
       assert.equal((await checked).status(), identityStatus);
