@@ -2,7 +2,7 @@
 
 14 Aralık 2026 · Yerel uygulama kabulü · [Ölçümler](results.json) · [SHA-256](SHA256SUMS) · [Tarayıcı koşucusu](../../../web/scripts/ui-009-p07-acceptance.mjs)
 
-Kaynak `45f77c0f9868a7f2dda372b3ad499e6f01ccdc81`, main tabanı `6e15c434c56b6454d431cb8b819506c308215e55`. [#698](https://github.com/emrahozcelik/servora-med/pull/698) ayrı dokümantasyon çalışmasıdır. Bu dosya yerel ölçümleri kaydeder. Uygulama için hosted CI, merge ve production kabulü bekliyor.
+İlk kabul kaynağı `45f77c0f9868a7f2dda372b3ad499e6f01ccdc81`, main tabanı `6e15c434c56b6454d431cb8b819506c308215e55`. [#698](https://github.com/emrahozcelik/servora-med/pull/698) ayrı dokümantasyon çalışmasıdır. Bu dosya yerel ölçümleri kaydeder. [Uygulama PR’ı #699](https://github.com/emrahozcelik/servora-med/pull/699) hosted CI sonuçlarını taşır. Merge ve production ayrı karar bekliyor.
 
 ## Ekranlar
 
@@ -24,12 +24,22 @@ P-03 başlığı, P-05 görünümü, P-06 filtreleri, uyarı veya sonuç, P-04 k
 
 ## Bağımsız inceleme ve sınırlar
 
-Hydrogen High salt okunur kaynak incelemesi `20261214-132829-hydrogen-3d14` iki olası P2 bildirdi. Personel hedefi değişirken önceki 403 durumunun taşınması düzeltildi. Dizin filtresi ve ikinci sayfa aynı kullanıcı için korunuyor. Uzun sorgularda başlık seçicisinin eşleştiği kaynak ve tarayıcı ölçümleriyle doğrulandı. İkinci inceleme `20261214-133924-hydrogen-c0ab` son commit üzerinde iki bulguyu kapattı. Açık P1/P2 yok.
+Hydrogen High salt okunur kaynak incelemesi `20261214-132829-hydrogen-3d14` iki olası P2 bildirdi. Personel hedefi değişirken önceki 403 durumunun taşınması düzeltildi. Dizin filtresi ve ikinci sayfa aynı kullanıcı için korunuyor. Uzun sorgularda başlık seçicisinin eşleştiği kaynak ve tarayıcı ölçümleriyle doğrulandı. İkinci inceleme `20261214-133924-hydrogen-c0ab` `45f77c0` üzerinde iki bulguyu kapattı.
 
-P3 takip notları aşağıdadır.
+## #699 · Oturum kaybı ve sorgu geçişi
+
+Ürün incelemesi 401 davranışını P2 olarak yeniden sınıflandırdı. Düzeltme kaynağı [8e13210](https://github.com/emrahozcelik/servora-med/commit/8e1321031a947ed08fdc522939b6b2f32900a0ab), main tabanı `8ffca759b24c6ddb089ef9d0efe35bd1c85d1852`.
+
+- Müşteri listesi ve sorumlu seçenekleri, iş listesi ve panosu, personel dizini ve müdahale raporunda geçerli okumanın 401 yanıtı korunan görünümü kaldırır. Mevcut `useIdentityRevalidation` oturumu yeniden kontrol eder. Kimlik uç noktası da 401 döndürürse giriş ekranı açılır. Kimlik doğrulanır veya kontrol geçici olarak başarısız olursa kullanıcı yeniden okumayı seçebilir. Otomatik işlem tekrarı yoktur.
+- 403 ilgili kaynakla sınırlıdır. Sorumlu seçeneklerine erişim kaybı, erişime açık müşterileri gizlemez. Rapor yenilemesinde erişim kaybı eski ölçümleri ve değerlendirme zamanını kaldırır.
+- React Profiler ile pasif etkilerden önce DOM örneklendi. Müşteride şehir, arama, ikinci sayfa ve işlerde arama, ikinci sayfa, pano araması için `05ae24a` üzerinde 6/6 geçişte ilk örnek önceki sonucu içeriyordu. Sorgu anahtarıyla eşleştirme sonrasında 6/6 geçti. Fiziksel ekranda görünme süresi ölçülmedi.
+- Build, bundle bütçesi, 314 dosyada 4.323 test, 44 P-07 akışı ve 14 Chromium oturum senaryosu geçti. [Oturum koşucusu](../../../web/scripts/ui-009-p07-session.mjs) için web dizininde Node 22 ile build sonrasında `node scripts/ui-009-p07-session.mjs` çalıştırılır. API yanıtları sentetiktir.
+- İlk kanıtların 97 dosyalık manifesti doğrulandı. Yeni ölçüm JSON’u ve 88/96 görüntü birebir eşleşti. Yedi Chromium görüntüsünde renk kanalı başına en çok bir seviye fark görüldü. Bir WebKit görüntüsünde ilk kayıtta boş görünen sol menü logo alanı doluydu. Sonuç alanı aynı kaldı.
+- Hydrogen High bağımsız salt okunur incelemesi `20261214-144610-hydrogen-adee`, `8e13210` kaynak ve test farkında açık P1/P2 bildirmedi. Testler ayrıca yerel olarak çalıştırıldı.
+
+## Sonraki tüketiciler ve açık kabul sınırları
 
 - Müşterilerde metin ve filtre birlikteyse sonuç alanında yalnız aramayı temizleme bulunur. Filtreler üstteki mevcut denetimlerden düzenlenir.
-- Oturum kaybında korunan veriler kaldırılır. Bazı yerel 401 mesajları 403 ile aynı görünebilir. 403 sonrasında yeniden yetkili müşteri kapsamına geçilirse personel seçenekleri de yeniden doğrulanır.
 - Diğer raporlar ve kullanıcı detayları kapsam dışında. Personel ekranındaki toplu sorgu sonraki tüketici adayı olarak kaldı. Tüm rotalarda canlı oturum değişimi, pano hata varyantları ve bağımsız tekrarlar tarayıcı matrisinde tek tek denenmedi.
 
 Gerçek cihaz, kurulu Safari, fiziksel yakınlaştırma, sanal klavye, ekran okuyucu, gerçek sunucu erişim politikaları ve production ölçülmedi. Mevcut P-12 istisnaları ve NAV-200 korunur.
