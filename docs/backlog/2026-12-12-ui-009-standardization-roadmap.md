@@ -1,8 +1,8 @@
 # OPNEX UI/UX standardization — program roadmap, history and next steps
 
-- Closure snapshot 2026-12-12, main `de296e63185e70ba05b3c74e2faff8492356968c`.
+- Wave 2 checkpoint, 14 December 2026, main `6e15c434c56b6454d431cb8b819506c308215e55`. P-04 checkpoint at `a8e849bbcb9c57dc48bbeb010d95dd0a6c68902b`. Wave 1 checkpoint, 13 December 2026, main `4d93c075dce68d4c7c6a4f49525751f67abd6f85`. The 12 December snapshot used `de296e63185e70ba05b3c74e2faff8492356968c`.
 - Workstream: UI-STANDARD-001 → UI-008 / UI-009 and the per-pattern delivery packets.
-- Status: **program navigation and review proposal; P-05 CLOSED; P-01 CLOSED — measured scope, tracked exceptions; P-02.1 CLOSED with four tracked exceptions. P-02.2 baseline and design GO, implementation HOLD; P-03 planned; P-14 protected.** Wave 2/3 candidates and further enforcement work require separate approval.
+- **[Wave 1 CLOSED in measured scope](2026-12-13-ui-009-wave-1-closeout.md)** · P-05, P-01, P-02 and P-03 CLOSED · P-14 PROTECTED. **[P-04 CLOSED for three list pilots](#72-wave-2-progress)** · **P-06 CLOSED in measured scope.** [P-07 design accepted](2026-12-14-ui-009-p07-screen-states.md), sequential implementation GO. Exceptions and unmeasured paths remain tracked below.
 - This is the program-level reading entry point, not a second design system, a new policy authority, a deployment plan or an authorization to implement. Accepted decisions and feature contracts govern. The [original catalog plan](2026-12-03-opnex-ui-pattern-catalog.md) retains the history of scope and sequencing; [DECISIONS.md UI-009](../../DECISIONS.md#ui-009-opnex-ui-pattern-catalog) records the binding decisions and amendments. The [OPNEX roadmap and decision log](2026-12-09-opnex-roadmap/README.md) remains the cross-workstream authority.
 
 ## 1. Why we are doing this
@@ -114,14 +114,14 @@ P-14 was codified in Wave 1. Existing JobDetail/WeeklyReportDetail and compact l
 
 ## 5. Current handoff and unresolved work
 
-The [P-02.1 closure record](2026-12-12-ui-009-p02-overlay-focus-plan.md#6-closure-readiness-and-owner-decision) links the merged sources, acceptance archive and package checks.
+The [P-02 owner closeout](2026-12-12-ui-009-p02-overlay-focus-plan.md#owner-closeout--13-december-2026) covers all four slices. The [Wave 1 record](2026-12-13-ui-009-wave-1-closeout.md) connects those decisions to the P-03 merge and package.
 
 | Item | Disposition / owner |
 | --- | --- |
-| Four active PM-DRAWER-RETRY WebKit cases | Candidate PASS within measured P-02.1 scope. The original P-01 NOT PASS records and its limited exception remain historical. |
+| Four active PM-DRAWER-RETRY WebKit cases | PASS within measured P-02.1 scope. The original P-01 NOT PASS records and its limited exception remain historical. |
 | Two latent F39 and two live F40 desktop native reverse-focus cases | NOT PASS in the measured macOS WebKit profile. The owner accepted all four as open exceptions for low-priority [P-12 tracking](2026-12-12-p12-native-date-time-keyboard-follow-up.md). The candidate F39 retry loading handoff passed separately. |
 | Focus return after dismissal — F26, F27, F28, F30, F35 and F43 | NOT_RUN in the current assessment. [S3-B observations](../evidence/ui-009-s3b-audit/README.md#observations-to-pass-to-s3-c-not-verdicts) recorded focus falling to `body`. Recheck each [form and dismissal path](2026-12-12-ui-009-p02-overlay-focus-plan.md#21-focus-return-inventory-for-p-02) separately from the six WebKit cases. |
-| F40/F36 outline clipping | OPEN, P-02.2. Preserve previously accepted action-order verdicts. |
+| F40/F36 outline clipping | CLOSED for the [P-02.2 sample](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-p02-2-evidence-68549f36). The four native reverse-focus exceptions above remain separate. |
 | NAV-200 | OPEN, separate AppShell label/reflow follow-up. No automatic inclusion in P-02.1 or P-03. |
 | R37 reverse traversal and actual page-2 load | NOT_RUN; forward/geometry scope alone was accepted. Preserve this evidence limit; assess under the relevant later packet/feature gate. |
 | Remaining S3-B3 Low/denied-role and X01–X06 states | Some rows were superseded by P-05/P-01 packet captures; reconcile the current inventory and per-packet ledgers before running anything new. Unmeasured predicates stay NOT_RUN. Do not treat the old S3-B README totals as the latest global completion percentage. |
@@ -129,7 +129,7 @@ The [P-02.1 closure record](2026-12-12-ui-009-p02-overlay-focus-plan.md#6-closur
 | General E0-L / G-06 / fixture and guard readiness | Separate proposed work; scoped tests and responsive smoke exist, but program-wide guard/ratchet readiness has not been accepted. |
 | Native/device/assistive-technology coverage | Engine and CSS-font simulations are not actual-device or screen-reader certification. Record missing native checks explicitly and agree an acceptance plan where relevant. |
 
-The six original WebKit IDs and historical results are preserved in [overlay-focus tracking](2026-12-11-p02-overlay-focus-webkit-tracking.md). Current candidate verdicts and the limited closure proposal are recorded in the [P-02 plan](2026-12-12-ui-009-p02-overlay-focus-plan.md).
+The six original WebKit IDs and historical results are preserved in [overlay-focus tracking](2026-12-11-p02-overlay-focus-webkit-tracking.md). Measured verdicts and owner decisions are recorded in the [P-02 plan](2026-12-12-ui-009-p02-overlay-focus-plan.md).
 
 ### Related work that must stay separate
 
@@ -145,48 +145,49 @@ The Wave 1 cards are accepted policy. A card's acceptance is not the same as its
 | --- | --- | --- | --- |
 | 1 | P-05 — View selection and control strips | CLOSED (Dec 6) | Shared layout and correct route/tab/filter semantics; preserve approved exceptions and scoped evidence. |
 | 1 | P-01 — Action groups and command placement | CLOSED (Dec 11, measured scope) | Predictable role-aware priority, footer/visual/DOM/keyboard order, responsive touch targets and clearance. Retain tracked exceptions. |
-| 1 | P-02 — Form anatomy and decision surfaces | P-02.1 CLOSED with four tracked exceptions. P-02.2 baseline and design GO, implementation HOLD | Shared focus reliability; drawer clearance; form/validation pilot; state transitions and controlled adoption. |
-| 1 | P-03 — Page header, return and context | Accepted card; planned after P-02 | Clear identity, single create ownership, safe return and canonical context, report/header composition. |
+| 1 | P-02 — Form anatomy and decision surfaces | CLOSED in measured scope | [Focus, validation and state pilots](2026-12-12-ui-009-p02-overlay-focus-plan.md). Preserve P-12 exceptions. |
+| 1 | P-03 — Page header, return and context | CLOSED in measured scope | [#690 routed evidence](../evidence/ui-009-p03/README.md) covers identity, return and report composition. |
 | 1 | P-14 — Operational Workflow Stepper | PROTECTED | Keep signature behavior and domain-owned state. No new implementation packet. |
-| 2 | P-04 — Lists, rows, cards and row actions | Candidate / HOLD | Distinguish standard lists and intervention queues; consistent row/card anatomy, meaningful row actions, pagination and authorized selection/bulk operations. Reuse OperationalCard/OperationalTable/ServoraTable/ServoraPagination where appropriate. |
-| 2 | P-06 — Search and filters | Candidate / HOLD | Consistent search, applied vs draft filters, reset/count semantics, URL/return scope and mobile FilterSheet. Build on P-05/P-03, not a new parallel strip or unauthorized filter state. |
-| 2 | P-07 — State surfaces | Candidate / HOLD | Distinguish loading, true empty, error, stale, forbidden and not loaded vs zero. Audit EmptyState, ResultState, LoadingSkeleton and local variants; avoid pretending unknown data is empty. |
-| 2 | P-08 — Feedback and confirmation | Candidate / HOLD | Choose inline/status/banner/toast and confirmation/reason/consequence surfaces by user task and risk; build on P-02, existing useAppFeedback/dialogs, canonical receipts and two-channel semantics. |
+| 2 | P-04 — Lists, rows, cards and row actions | CLOSED for three pilots | [#694 evidence](../evidence/ui-009-p04/README.md). Retain domain-specific rows, separate commands and ServoraListPagination. Other lists, queues and bulk operations are outside this result. |
+| 2 | P-06 — Search and filters | CLOSED for two pilots | [#697 evidence](../evidence/ui-009-p06/README.md). One owner-accepted P3 for the temporary date draft. |
+| 2 | P-07 — State surfaces | Design accepted, implementation GO | [Seven states and nine cases](2026-12-14-ui-009-p07-screen-states.md). Reuse EmptyState, ResultState and LoadingSkeleton. |
+| 2 | P-08 — Feedback and confirmation | Planned | Choose inline/status/banner/toast and confirmation/reason/consequence surfaces by user task and risk; build on P-02, existing useAppFeedback/dialogs, canonical receipts and two-channel semantics. |
 | 3 | P-09 — Detail sections and progressive disclosure | Candidate / HOLD | Domain-specific section order, readable facts and meaningful disclosure; reuse existing detail primitives. Do not force JobCard layout onto other records. |
 | 3 | P-10 — Dashboard and metrics | Candidate / HOLD | Operations/decision center, truthful metric context, drill-in and connected navigation; use existing MetricStatistic and canonical counts. No decorative analytics or invented zero values. |
 | 3 | P-11 — Status, priority and badges | Candidate / HOLD | Codify already-owned StatusChip/PriorityChip and Two-Channel Rule; keep risk, priority, lifecycle and attention distinct. |
 | 3 | P-12 — Inputs beyond text | Candidate / HOLD | [Native date/time keyboard follow-up](2026-12-12-p12-native-date-time-keyboard-follow-up.md) starts with installed Safari and a physical keyboard. Preserve the existing WheelDateTimeField, ServoraSelect, PhoneInput and scheduling contracts. |
 | 3 | P-13 — Rhythm | Candidate / HOLD | Consistent spacing, density, typography/icon use and meaningful reduced-motion behavior; work within tokens and No-Container-Stack Rule, not a visual redesign. |
 
-No fixed order within Wave 2 or Wave 3 has been authorized here. The table is a work inventory and proposed dependency-aware direction. After Wave 1, review the evidence, remaining friction and component readiness; obtain explicit owner approval for next-wave cards and packet order. Existing accepted rules and owned components remain valid even while their broader family is a candidate.
+P-07 proceeds in four slices. P-08 remains planned. Wave 3 stays on hold.
 
 ## 7. What we will do next
 
-### 7.1 P-02 — proposed packet breakdown
+### 7.1 Wave 1 handoff
 
-The detailed [P-02 plan](2026-12-12-ui-009-p02-overlay-focus-plan.md) is the first handoff, not duplicated here as a second acceptance specification.
+The [P-02 closeout](2026-12-12-ui-009-p02-overlay-focus-plan.md#owner-closeout--13-december-2026) records shared focus, drawer visibility, form validation and state transitions. Preserve editable drafts with blocked writes during conflicts, explicit retries after uncertain outcomes and late-save refresh without dismissing a newer drawer.
 
-| Step | Deliverable and gate |
+The [P-03 evidence](../evidence/ui-009-p03/README.md) covers five surfaces. Keep a single route identity, explicit validated return with role-safe fallback, separate hierarchy and return, and the accepted report navigation. Preserve Intervention Center context and P-14. Use the [existing inventory](../evidence/ui-009-s3a-inventory/p05-p03.md) as a historical reference when checking additional routes.
+
+### 7.2 Wave 2 progress
+
+**P-04 closed in measured scope, 14 December.** [#694](https://github.com/emrahozcelik/servora-med/pull/694) merged after [PR CI](https://github.com/emrahozcelik/servora-med/actions/runs/49165936302) passed all nine applicable jobs. The merge tree `5cf992ad4f1e663e89ad78a86aa82554383c311f` matches reviewed head `19edb16d11c66e0a8648f138faf9929c7070e4f5`. [Main CI](https://github.com/emrahozcelik/servora-med/actions/runs/49228142787) passed 10/10 including packaging. [Artifact 16724274710](https://github.com/emrahozcelik/servora-med/actions/runs/49228142787/artifacts/16724274710) verified locally. ZIP SHA-256 `9137ac222c9f21f264aee85d06f235370072290b7b19f2cb420554cb5b7be850`, tar.gz SHA-256 `43ecdd7f3e75b195332f8d74fb562ca501cf185708c0921f4ab76ee285af2677`.
+
+| Pilot | Accepted result |
 | --- | --- |
-| P-02.1 — shared overlay-focus | CLOSED in the measured scope. Four owner-accepted P-12 exceptions remain NOT PASS. |
-| P-02.2 — drawer focus visibility | Assess remaining F40/F36 clipping with inner scroll, safe areas, enlarged text and locked footer. Propose a shared correction only if ownership and evidence justify it; retain P-01 order and P-02.1 focus gains. Separate authorization. |
-| P-02.3 — form anatomy and validation pilot | Re-inventory actual forms after PM/F32 and concurrent changes. Propose one page form and one decision drawer. Compare labels, help/errors, required semantics, domain field order, first-invalid focus, conditional inputs, meaningful preview, one owned footer and settled feedback. Include F17/F18/auth surfaces where applicable to inventory; do not change auth or form owner by default. Select pilots with the owner. |
-| P-02.4 — state transitions and controlled rollout | Evaluate pending, definitive errors, conflict, unknown outcome, confirmed receipt, stale read and access loss. Apply proven patterns in small consumer slices; retain domain-specific handling and the separate UI-010 follow-up HOLD. |
-| P-02 closure | Reconcile full current packet identity/state coverage; retain explicit NOT_RUN/N/A and unresolved records, evidence/guard readiness, merge receipts and owner decisions. Do not close the whole pattern after only P-02.1. |
+| P-04.1 Customers | Name leads. Status and location precede separate staff and contact facts. “Olası yinelenenler” covers navigation, title and accessible wording. Technical keys stay stable. |
+| P-04.2 Staff | Explicit manager, inactive marker and reachable 390 px pager after scrolling. Status and page survive the tested in-screen profile return. |
+| P-04.3 Jobs | Title and versioned commands are separate targets. Delivery quantity follows type, server lateness follows schedule. P-14 and priority semantics stay intact. |
+| P-04.4 Reuse and verification | Keep existing pagination, tokens and status components. Customer and staff rows keep blank-space navigation. Jobs retain a title-only detail link. No new shared card. |
 
-### 7.2 P-03 — next Wave 1 packet (planning candidates)
+[Acceptance record and limitations](../evidence/ui-009-p04/README.md) · [Measurements](../evidence/ui-009-p04/results.json). The 28 Chromium samples and journeys include seven AppShell modes per list, actual second pages using synthetic responses, role-sensitive navigation and a filtered page-two command return. The 77 sampled pointer targets cover 44/88 CSS px. Final independent review closed both P2 and both P3 observations. No general device, installed Safari, assistive technology, real zoom or server authorization claim. Retain NAV-200 and the existing P-12 exceptions.
 
-After P-02 acceptance, open a scoped P-03 assessment using current [PageHeader and context contract](../../DESIGN.md#p-03--page-header-return-and-context), [S3-A P-05/P-03 inventory](../evidence/ui-009-s3a-inventory/p05-p03.md) and the measured P-05/P-01 evidence. Recheck current source; historic use-site counts are not fresh defects.
+**P-06 closed in measured scope, 14 December.** [#697](https://github.com/emrahozcelik/servora-med/pull/697) merged with [nine applicable PR checks](https://github.com/emrahozcelik/servora-med/actions/runs/49242198550) on `693e27933ce5c5cf2739cc0a36363255f5aa702f`. Reviewed and merged trees match at `44f40b37262072680e14c8e8b73e9ab37486e602`. [Main CI](https://github.com/emrahozcelik/servora-med/actions/runs/49253116712) passed 10/10 on `6e15c434c56b6454d431cb8b819506c308215e55`. [Artifact 16737181083](https://github.com/emrahozcelik/servora-med/actions/runs/49253116712/artifacts/16737181083) verified locally. ZIP SHA-256 `a602b163d4ff65d8631669b9cb037f2b5c8167af2585022c6b0a59d3763dc296`, tar.gz SHA-256 `f721c57b1772d32f4ea007134e311edec614c865adc313d5e9e858c8f6b35a5d`.
 
-- One resolved route identity and semantic title; MobileTopBar versus PageHeader ownership; meaningful breadcrumbs versus validated contextual ReturnLink; safe hierarchy fallback. No duplicate desktop create action or header toolbar.
-- Preserve canonical list/view/report context where the owning journey requires addressability, direct entry, reload, Back/Forward, validated return, reset, focus and scope isolation. Do not expose confidential state or use arbitrary history.back as the explicit return contract.
-- ReportShell / ReportNavigation in PageHeader.actions is recorded composition drift I-20, not an accepted exception. Compare actual report screens and custom date-period behavior (P-05 D1/D4); propose a separate decision and evidence before relocating anything.
-- Protect named RESCUE-006/B compactness and first-action clearance; evaluate actual AppShell bounds, not a universal y-coordinate. Keep existing P-14 location, role/permission and navigation semantics. Keep NAV-200 a separately assessed follow-up unless the owner includes it in a scoped packet.
-- Propose exact packet identities, evidence gaps, guard readiness and a small pilot before product work. Header/title or context-return changes require actual routed before/after evidence and regression tests.
+[Measured evidence](../evidence/ui-009-p06/README.md) covers 22 Chromium and Playwright WebKit journeys, 201 target samples, 74 screenshots and 28 P-04 regression journeys. The two pilots retain live customer search and explicitly submitted job search. Applied criteria, independent removal, page reset, scoped clearing and validated contextual returns were checked. Staff status remains a control. Hydrogen High review on the final head closed the two P2 concerns with no P1/P2 outstanding. Native devices, installed Safari, real zoom, screen readers and live backend permissions remain unverified. Existing NAV-200 and P-12 dispositions stand.
 
-### 7.3 After Wave 1
+**P3 accepted for now by the owner, 14 December.** On Geciken, enabling follow-up, editing a date, disabling and re-enabling follow-up within the same panel may restore the unsaved date. This saves re-entry. The overdue request excludes manual dates. Preserve the distinction between draft and applied criteria. Reassess if a hidden value affects query, badge or applied summary, or survives dismissal. [P-06 decision](2026-12-14-ui-009-p06-search-filters.md).
 
-Review cross-pattern inconsistencies, inventory freshness, open accessibility records, common guard coverage and new-feature adoption before seeking Wave 2 approval. Prioritize repeatable user friction, safety and component ownership rather than the number of cards marked complete. P-04/P-06 support list/search journeys; P-07/P-08 support truthful states and feedback; P-09–P-13 extend the same language to deeper domain composition. Choose the detailed order only with an owner-approved current-main assessment.
+**P-07 design accepted.** [Nine comparisons across three widths](2026-12-14-ui-009-p07-screen-states.md) cover loading, empty scopes, unmatched searches, network failure, stale data, forbidden access and partial results. Start with the existing three state adapters. Keep query and permission decisions with each feature. Start with loading and empty states, then query outcomes and access, report freshness and finally partial customer data. Staff dependency separation remains a later candidate.
 
 ## 8. How we prevent regressions instead of repeatedly correcting screens
 
@@ -197,7 +198,7 @@ Scoped P-05 contracts, existing `ui-button-contract`, legacy-pattern tests, P-01
 | G-01 layout/targets and G-04 actions | Real hit areas, focus/visual/DOM order, no occlusion or unwanted overflow, role/pending/destructive safety. | Existing scoped contracts and evidence; map and extend only as needed by each packet. |
 | G-02 first-screen | Protect named accepted tasks on actual shell geometry and matched fixture; no universal pixel threshold. | Existing named geometry checks; E0-L quantitative compactness acceptance still proposed. |
 | G-03 shared strip | Test edge cues, manual scroll, passive resize, reveal, focus and semantic adapters at their owner. | P-05 scoped contracts shipped; general coverage expansion separately assessed. |
-| G-05 context | Authorized URL/view/return round trips, direct entry, reset, role/scope isolation and stale state. | Existing context tests; P-03 packet to reconcile gaps. |
+| G-05 context | Authorized URL/view/return round trips, direct entry, reset, role/scope isolation and stale state. | Existing context tests and P-03 routed return checks. Recheck each new consumer. |
 | G-06 scoped ratchet | Detect new unauthorized parallel implementation/use-site or selector expansion while preserving legitimate scroll and explicit existing exceptions. | Separate proposal, not general accepted enforcement. |
 | G-07 evidence/review | Trace exact source, fixture, roles/states, actual rendering, measurements, CI, unresolved cases and owner acceptance. | Existing required evidence workflow; continue for every packet. |
 | E0-L / E0-F | Lightweight always-on protection for named #589 compactness mechanisms and a measured threshold, plus full affected-feature acceptance. | E0-L readiness/CI change HOLD; E0-F and existing stricter rendered acceptance requirements remain in force. |
@@ -219,7 +220,7 @@ Proposed guard-readiness work: inventory actual coverage and duplicates first; u
 
 A pattern is not done merely because its card exists. Track separately: accepted wording, inventoried applicability, verified baseline, readiness of owned implementation and guards, adopted consumers, measured acceptance, unresolved cases and owner closure. For an accepted packet, closure applies only to the documented scope and exceptions. Preserve the status of unreachable or harness-inapplicable cases and explain why.
 
-At a Wave 1 checkpoint, review the completed P-05/P-01/P-02/P-03 packets, protected P-14, remaining evidence limitations and cross-pattern enforcement readiness. Later waves repeat the same discipline rather than forcing all consumers into a single migration. Program completion should mean a new authorized feature can be composed from ready accepted patterns, relevant existing consumers are measured or explicitly dispositioned, known exceptions are traceable, and repeat regressions are guarded. This is a proposed end-state criterion, not a claim that current coverage is complete.
+The [Wave 1 checkpoint](2026-12-13-ui-009-wave-1-closeout.md) records packet outcomes and remaining limits. Later waves repeat the same discipline rather than forcing all consumers into a single migration. Program completion should mean a new authorized feature can be composed from ready accepted patterns, relevant existing consumers are measured or explicitly dispositioned, known exceptions are traceable, and repeat regressions are guarded. This is a proposed end-state criterion, not a claim that current coverage is complete.
 
 Recommended progress measures for future review (no numeric target or current result is asserted here): repeated owner corrections by pattern; unauthorized parallel variants; accepted owner/consumer readiness versus inventory; unresolved active accessibility failures and NOT_RUN scope; repeat regression escapes; matched-fixture first-action clearance and measurable user task friction. Use a consistent source/date and denominator; do not report 2/14 or another single percentage as implementation completion, because P-14 is protected and later families are not yet accepted cards.
 
@@ -228,18 +229,17 @@ Recommended progress measures for future review (no numeric target or current re
 | Decision | Status |
 | --- | --- |
 | P-05 and P-01 | Closed under their accepted measured dispositions |
-| P-02 sequence and P-02.1 disposition | #669 and #670 merged in order. P-02 remains open. |
-| P-02.1 limited closure | CLOSED. Independent review complete, main CI 10/10 and downloaded package verified. |
-| P-02.2–P-02.4, P-03 and general guards | Only P-02.2 design and baseline preparation authorized |
-| Wave 2/3 cards, order and implementation | Candidate / HOLD |
-| P-14 | Protected |
-| UI-010 follow-up, NAV-200 | Separate HOLD |
-| Production / PM activation | This document grants no authorization; existing release/activation decisions and gates remain in force |
+| P-02 | CLOSED for the four measured slices through #685 |
+| P-03 | CLOSED after #690 and successful exact-main CI |
+| Wave 2 | P-04 and P-06 CLOSED in measured scope. P-07 design accepted, implementation in progress. P-08 planned. |
+| P-14 | PROTECTED |
+| Wave 3, general guards, UI-010 follow-up and NAV-200 | Separate HOLD |
+| Production | HOLD. The package receipt does not authorize deployment or activation. |
 
-The merge exception ended with #670. Next up is [F40 and F36 baseline review](2026-12-12-ui-009-p02-2-drawer-baseline.md). Product work requires separate approval.
+Next checkpoint is [P-07 acceptance](2026-12-14-ui-009-p07-screen-states.md). Release and merge require separate decisions.
 
 ## 12. Source and verification record
 
 Primary sources: [UI-STANDARD-001 reviewed proposal](2026-12-03-ui-standard-001.md), [catalog and owner sequence](2026-12-03-opnex-ui-pattern-catalog.md), [accepted decisions](../../DECISIONS.md), [Wave 1 cards](../../DESIGN.md#pattern-catalog), [P-05 closure](2026-12-06-ui-009-p05-packet.md), [P-01 closure](2026-12-08-ui-009-p01-closeout-review.md), [P-02 plan](2026-12-12-ui-009-p02-overlay-focus-plan.md), [overall roadmap](2026-12-09-opnex-roadmap/README.md). Historical figures are tied to these records, not fresh measurements. The present document summarizes accepted history and proposed future work; it preserves original records and does not replace their scope.
 
-Documentation verification only: compare current repo decisions, catalog, inventories, packet closeouts, PR metadata and existing test/runner definitions at the recorded base; verify new repository links and documentation-only diff. No runtime tests, browser captures, fresh CI, evidence archive, release or production action is claimed.
+The 13 December update reconciles Wave 1. The 14 December updates record P-04 and P-06 closure, package verification and the accepted P-07 design. This packet is documentation only.
