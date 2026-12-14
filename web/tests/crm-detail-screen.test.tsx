@@ -327,7 +327,18 @@ describe('CRM detail screen concurrency', () => {
     expect(pendingSave?.disabled).toBe(true);
 
     await act(async () => save.resolve(saved)); await settle();
-    expect(container.textContent).toContain('İlgili kişi bilgileri güncellendi.');
+    const status = container.querySelector('.contact-fields-heading [role="status"]')!;
+    expect(status.textContent).toBe('Kaydedildi');
+    expect(container.querySelector('.success-message')).toBeNull();
+    const title = container.querySelector<HTMLInputElement>('#contact-title')!;
+    title.focus();
+    await act(async () => {
+      title.value = 'Yeni taslak';
+      title.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(status.textContent).toBe('');
+    expect(document.activeElement).toBe(title);
+    expect(crm.updateContact).toHaveBeenCalledTimes(1);
     expect(container.textContent).toContain('Bilgileri kaydet');
   });
 

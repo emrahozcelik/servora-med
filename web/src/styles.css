@@ -4807,6 +4807,8 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   gap: .5rem;
 }
 .contact-detail .page-header-title { overflow-wrap: anywhere; }
+.contact-save-status { display: inline-flex; align-items: center; gap: .375rem; color: var(--success); font-weight: 700; }
+.contact-save-status:empty { position: absolute; }
 .contact-fields-heading h2 { margin: 0; font-size: 1.125rem; }
 .contact-detail .page-header + .record-section { margin-top: 0; }
 @media (width < 64rem) {
