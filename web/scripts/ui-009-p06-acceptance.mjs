@@ -262,7 +262,7 @@ async function check(browser, mode, customer) {
       assert.equal(await title.count(), 0);
       if (!customer) await input.fill('Henüz gönderilmedi');
       await retry.click();
-      await page.getByText(customer ? 'Filtrelere uygun müşteri bulunamadı' : 'Filtrelere uygun iş bulunamadı').first().waitFor();
+      await page.getByText('“Deneme” için sonuç yok').first().waitFor();
       assert.equal(retries.length, 2);
       assert.equal(retries[0], retries[1]);
       assert.equal(params().get('q'), 'Deneme');

@@ -77,7 +77,7 @@ async function open(width, role = 'MANAGER') {
   return { page, releaseOld, goto: path => page.goto(`${origin}${path}${path.includes('?') ? '&' : '?'}reviewRole=${role}`) };
 }
 async function ready(page, count = 6) {
-  await page.waitForFunction(n => document.querySelectorAll('.customer-list > li').length === n && !document.querySelector('.customer-loading'), count);
+  await page.waitForFunction(n => document.querySelectorAll('.customer-list > li').length === n && !document.querySelector('.customer-workspace [data-servora-loading-skeleton]'), count);
 }
 async function inspect(page, name) {
   await page.evaluate(() => document.fonts.ready);

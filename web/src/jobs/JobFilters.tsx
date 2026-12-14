@@ -1,4 +1,4 @@
-import { startTransition, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useImperativeHandle, type Ref, startTransition, useEffect, useRef, useState, type FormEvent } from 'react';
 
 import type { CurrentUser } from '../services/api';
 import { AppliedFilters, FilterDraftNote, ListSearch } from '../ui/ListFilters';
@@ -81,7 +81,10 @@ export function countActiveJobFilters(filters: JobSearchState, role?: CurrentUse
   return jobCriteria(filters, role !== 'STAFF').length;
 }
 
-export function JobFilters({ user, filters, onApply, onClear, onChange, onViewChange, boardSupported }: {
+export type JobFilterActions = { edit: () => void; clearAppliedSearch: () => void };
+
+export function JobFilters({ user, filters, onApply, onClear, onChange, onViewChange, boardSupported, actions }: {
+  actions?: Ref<JobFilterActions>;
   user: CurrentUser;
   filters: JobSearchState;
   onApply: (changes: JobFilterChanges) => void;
@@ -110,7 +113,26 @@ export function JobFilters({ user, filters, onApply, onClear, onChange, onViewCh
   // visible label into the accessible name plus a small visible badge.
   const filterTriggerLabel = activeCount > 0 ? `Filtreler, ${activeCount} etkin` : 'Filtreler';
 
-  useEffect(() => setSearch(filters.q ?? ''), [filters.q]);
+  const preserveDraft = useRef(false);
+  useEffect(() => {
+    if (!preserveDraft.current || filters.q) setSearch(filters.q ?? '');
+    preserveDraft.current = false;
+  }, [filters.q]);
+
+  useImperativeHandle(actions, () => ({
+    edit() {
+      if (narrow) openSheet();
+      else {
+        setExpanded(true);
+        desktopTrigger.current?.focus();
+      }
+    },
+    clearAppliedSearch() {
+      preserveDraft.current = draftSearch;
+      document.getElementById('job-search')?.focus();
+      onApply({ q: undefined });
+    },
+  }));
   useEffect(() => {
     setAdvanced(advancedFromFilters(filters));
     setDraftStatus(filters.status ?? 'active');

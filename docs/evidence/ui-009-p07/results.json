@@ -1,0 +1,819 @@
+{
+  "runs": [
+    {
+      "id": "chromium-phone-320-customers",
+      "targets": [
+        {
+          "label": "partial",
+          "width": 200.015625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "loading",
+        "partial",
+        "scope",
+        "denied",
+        "long"
+      ]
+    },
+    {
+      "id": "chromium-phone-320-jobs",
+      "targets": [
+        {
+          "label": "edit",
+          "width": 154.640625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        },
+        {
+          "label": "clear",
+          "width": 148.109375,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        },
+        {
+          "label": "overdue",
+          "width": 153.25,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "edit",
+        "clear",
+        "overdue",
+        "long"
+      ]
+    },
+    {
+      "id": "chromium-phone-320-staff",
+      "targets": [],
+      "cases": [
+        "all"
+      ]
+    },
+    {
+      "id": "chromium-phone-320-interventions",
+      "targets": [
+        {
+          "label": "stale",
+          "width": 131.765625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "stale",
+        "retry"
+      ]
+    },
+    {
+      "id": "chromium-phone-390-customers",
+      "targets": [
+        {
+          "label": "partial",
+          "width": 200.015625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "loading",
+        "partial",
+        "scope",
+        "denied",
+        "long"
+      ]
+    },
+    {
+      "id": "chromium-phone-390-jobs",
+      "targets": [
+        {
+          "label": "edit",
+          "width": 154.640625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        },
+        {
+          "label": "clear",
+          "width": 148.109375,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        },
+        {
+          "label": "overdue",
+          "width": 153.25,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "edit",
+        "clear",
+        "overdue",
+        "long"
+      ]
+    },
+    {
+      "id": "chromium-phone-390-staff",
+      "targets": [],
+      "cases": [
+        "all"
+      ]
+    },
+    {
+      "id": "chromium-phone-390-interventions",
+      "targets": [
+        {
+          "label": "stale",
+          "width": 131.765625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "stale",
+        "retry"
+      ]
+    },
+    {
+      "id": "chromium-tablet-768-customers",
+      "targets": [
+        {
+          "label": "partial",
+          "width": 200.015625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "loading",
+        "partial",
+        "scope",
+        "denied",
+        "long"
+      ]
+    },
+    {
+      "id": "chromium-tablet-768-jobs",
+      "targets": [
+        {
+          "label": "edit",
+          "width": 154.640625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        },
+        {
+          "label": "clear",
+          "width": 148.109375,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        },
+        {
+          "label": "overdue",
+          "width": 153.25,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "edit",
+        "clear",
+        "overdue",
+        "long"
+      ]
+    },
+    {
+      "id": "chromium-tablet-768-staff",
+      "targets": [],
+      "cases": [
+        "all"
+      ]
+    },
+    {
+      "id": "chromium-tablet-768-interventions",
+      "targets": [
+        {
+          "label": "stale",
+          "width": 131.765625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "stale",
+        "retry"
+      ]
+    },
+    {
+      "id": "chromium-desktop-1440-customers",
+      "targets": [
+        {
+          "label": "partial",
+          "width": 200.015625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "loading",
+        "partial",
+        "scope",
+        "denied",
+        "long"
+      ]
+    },
+    {
+      "id": "chromium-desktop-1440-jobs",
+      "targets": [
+        {
+          "label": "edit",
+          "width": 154.640625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        },
+        {
+          "label": "clear",
+          "width": 148.109375,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        },
+        {
+          "label": "overdue",
+          "width": 153.25,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "edit",
+        "clear",
+        "overdue",
+        "long"
+      ]
+    },
+    {
+      "id": "chromium-desktop-1440-staff",
+      "targets": [],
+      "cases": [
+        "all"
+      ]
+    },
+    {
+      "id": "chromium-desktop-1440-interventions",
+      "targets": [
+        {
+          "label": "stale",
+          "width": 131.765625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "stale",
+        "retry"
+      ]
+    },
+    {
+      "id": "chromium-text-200-customers",
+      "targets": [
+        {
+          "label": "partial",
+          "width": 232.015625,
+          "height": 88,
+          "min": 88,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "loading",
+        "partial",
+        "scope",
+        "denied",
+        "long"
+      ]
+    },
+    {
+      "id": "chromium-text-200-jobs",
+      "targets": [
+        {
+          "label": "edit",
+          "width": 186.640625,
+          "height": 88,
+          "min": 88,
+          "hits": 9
+        },
+        {
+          "label": "clear",
+          "width": 180.109375,
+          "height": 88,
+          "min": 88,
+          "hits": 9
+        },
+        {
+          "label": "overdue",
+          "width": 185.25,
+          "height": 88,
+          "min": 88,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "edit",
+        "clear",
+        "overdue",
+        "long"
+      ]
+    },
+    {
+      "id": "chromium-text-200-staff",
+      "targets": [],
+      "cases": [
+        "all"
+      ]
+    },
+    {
+      "id": "chromium-text-200-interventions",
+      "targets": [
+        {
+          "label": "stale",
+          "width": 261.515625,
+          "height": 93.5,
+          "min": 88,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "stale",
+        "retry"
+      ]
+    },
+    {
+      "id": "chromium-reflow-400-customers",
+      "targets": [
+        {
+          "label": "partial",
+          "width": 200.015625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "loading",
+        "partial",
+        "scope",
+        "denied",
+        "long"
+      ]
+    },
+    {
+      "id": "chromium-reflow-400-jobs",
+      "targets": [
+        {
+          "label": "edit",
+          "width": 154.640625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        },
+        {
+          "label": "clear",
+          "width": 148.109375,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        },
+        {
+          "label": "overdue",
+          "width": 153.25,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "edit",
+        "clear",
+        "overdue",
+        "long"
+      ]
+    },
+    {
+      "id": "chromium-reflow-400-staff",
+      "targets": [],
+      "cases": [
+        "all"
+      ]
+    },
+    {
+      "id": "chromium-reflow-400-interventions",
+      "targets": [
+        {
+          "label": "stale",
+          "width": 131.765625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "stale",
+        "retry"
+      ]
+    },
+    {
+      "id": "chromium-reduced-motion-customers",
+      "targets": [
+        {
+          "label": "partial",
+          "width": 200.015625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "loading",
+        "partial",
+        "scope",
+        "denied",
+        "long"
+      ]
+    },
+    {
+      "id": "chromium-reduced-motion-jobs",
+      "targets": [
+        {
+          "label": "edit",
+          "width": 154.640625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        },
+        {
+          "label": "clear",
+          "width": 148.109375,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        },
+        {
+          "label": "overdue",
+          "width": 153.25,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "edit",
+        "clear",
+        "overdue",
+        "long"
+      ]
+    },
+    {
+      "id": "chromium-reduced-motion-staff",
+      "targets": [],
+      "cases": [
+        "all"
+      ]
+    },
+    {
+      "id": "chromium-reduced-motion-interventions",
+      "targets": [
+        {
+          "label": "stale",
+          "width": 131.765625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "stale",
+        "retry"
+      ]
+    },
+    {
+      "id": "webkit-phone-390-customers",
+      "targets": [
+        {
+          "label": "partial",
+          "width": 200.015625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "loading",
+        "partial",
+        "scope",
+        "denied",
+        "long"
+      ]
+    },
+    {
+      "id": "webkit-phone-390-jobs",
+      "targets": [
+        {
+          "label": "edit",
+          "width": 154.640625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        },
+        {
+          "label": "clear",
+          "width": 148.109375,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        },
+        {
+          "label": "overdue",
+          "width": 153.25,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "edit",
+        "clear",
+        "overdue",
+        "long"
+      ]
+    },
+    {
+      "id": "webkit-phone-390-staff",
+      "targets": [],
+      "cases": [
+        "all"
+      ]
+    },
+    {
+      "id": "webkit-phone-390-interventions",
+      "targets": [
+        {
+          "label": "stale",
+          "width": 131.765625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "stale",
+        "retry"
+      ]
+    },
+    {
+      "id": "webkit-desktop-1440-customers",
+      "targets": [
+        {
+          "label": "partial",
+          "width": 200.015625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "loading",
+        "partial",
+        "scope",
+        "denied",
+        "long"
+      ]
+    },
+    {
+      "id": "webkit-desktop-1440-jobs",
+      "targets": [
+        {
+          "label": "edit",
+          "width": 154.640625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        },
+        {
+          "label": "clear",
+          "width": 148.109375,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        },
+        {
+          "label": "overdue",
+          "width": 153.25,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "edit",
+        "clear",
+        "overdue",
+        "long"
+      ]
+    },
+    {
+      "id": "webkit-desktop-1440-staff",
+      "targets": [],
+      "cases": [
+        "all"
+      ]
+    },
+    {
+      "id": "webkit-desktop-1440-interventions",
+      "targets": [
+        {
+          "label": "stale",
+          "width": 131.765625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "stale",
+        "retry"
+      ]
+    },
+    {
+      "id": "webkit-text-200-customers",
+      "targets": [
+        {
+          "label": "partial",
+          "width": 232.015625,
+          "height": 88,
+          "min": 88,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "loading",
+        "partial",
+        "scope",
+        "denied",
+        "long"
+      ]
+    },
+    {
+      "id": "webkit-text-200-jobs",
+      "targets": [
+        {
+          "label": "edit",
+          "width": 186.640625,
+          "height": 88,
+          "min": 88,
+          "hits": 9
+        },
+        {
+          "label": "clear",
+          "width": 180.109375,
+          "height": 88,
+          "min": 88,
+          "hits": 9
+        },
+        {
+          "label": "overdue",
+          "width": 185.25,
+          "height": 88,
+          "min": 88,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "edit",
+        "clear",
+        "overdue",
+        "long"
+      ]
+    },
+    {
+      "id": "webkit-text-200-staff",
+      "targets": [],
+      "cases": [
+        "all"
+      ]
+    },
+    {
+      "id": "webkit-text-200-interventions",
+      "targets": [
+        {
+          "label": "stale",
+          "width": 261.515625,
+          "height": 93.5,
+          "min": 88,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "stale",
+        "retry"
+      ]
+    },
+    {
+      "id": "webkit-reflow-400-customers",
+      "targets": [
+        {
+          "label": "partial",
+          "width": 200.015625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "loading",
+        "partial",
+        "scope",
+        "denied",
+        "long"
+      ]
+    },
+    {
+      "id": "webkit-reflow-400-jobs",
+      "targets": [
+        {
+          "label": "edit",
+          "width": 154.640625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        },
+        {
+          "label": "clear",
+          "width": 148.109375,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        },
+        {
+          "label": "overdue",
+          "width": 153.25,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "edit",
+        "clear",
+        "overdue",
+        "long"
+      ]
+    },
+    {
+      "id": "webkit-reflow-400-staff",
+      "targets": [],
+      "cases": [
+        "all"
+      ]
+    },
+    {
+      "id": "webkit-reflow-400-interventions",
+      "targets": [
+        {
+          "label": "stale",
+          "width": 131.765625,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9
+        }
+      ],
+      "cases": [
+        "stale",
+        "retry"
+      ]
+    }
+  ],
+  "failures": []
+}

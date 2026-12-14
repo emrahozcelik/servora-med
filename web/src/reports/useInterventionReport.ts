@@ -10,7 +10,7 @@ import {
 type ReportState = {
   page: InterventionReportPage | null;
   pending: 'first' | 'more' | 'refresh' | null;
-  error: 'forbidden' | 'first' | 'more' | 'refresh' | null;
+  error: 'expired' | 'forbidden' | 'first' | 'more' | 'refresh' | null;
   restart: boolean;
 };
 
@@ -21,7 +21,7 @@ export function useInterventionReport(selection: InterventionReportSelection) {
   const state = result?.selection === selection ? result.state : initial;
   const request = useRef<AbortController | null>(null);
 
-  const load = useCallback(async (previous: InterventionReportPage | null = null, append = false) => {
+  const load = useCallback(async (previous: InterventionReportPage | null = null, append = false, retryingRefresh = false) => {
     if (request.current) return;
     const cursor = append ? previous?.detail?.nextCursor ?? null : null;
     if (append && !cursor) return;
@@ -32,7 +32,8 @@ export function useInterventionReport(selection: InterventionReportSelection) {
     const setState = (state: ReportState) => setResult({ selection, state });
     let restart = false;
     const pending = append ? 'more' : previous ? 'refresh' : 'first';
-    setState({ page: previous, pending, error: null, restart });
+    // A new read is not evidence that the last snapshot is current.
+    setState({ page: previous, pending, error: retryingRefresh ? 'refresh' : null, restart });
     const currentSelection = cursor && previous
       ? { ...selection, fromDate: previous.range.fromDate, toDate: previous.range.toDate }
       : selection;
@@ -60,11 +61,12 @@ export function useInterventionReport(selection: InterventionReportSelection) {
       setState({ page, pending: null, error: null, restart });
     } catch (error) {
       if (signal.aborted) return;
-      const forbidden = error instanceof ApiError && (error.status === 401 || error.status === 403);
+      const status = error instanceof ApiError ? error.status : 0;
+      const accessError = status === 401 ? 'expired' : status === 403 ? 'forbidden' : null;
       setState({
-        page: forbidden ? null : previous,
+        page: accessError ? null : previous,
         pending: null,
-        error: forbidden ? 'forbidden' : restart ? 'first' : pending,
+        error: accessError ?? (restart ? 'first' : pending),
         restart,
       });
     } finally {
@@ -81,7 +83,7 @@ export function useInterventionReport(selection: InterventionReportSelection) {
   }, [load]);
 
   return {
-    ...state, refresh: () => void load(state.page),
+    ...state, refresh: () => void load(state.page, false, state.error === 'refresh'),
     loadMore: () => { if (state.error !== 'refresh') void load(state.page, true); },
   };
 }

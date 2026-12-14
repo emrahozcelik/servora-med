@@ -48,14 +48,15 @@ function ageFacts(age: Age, unit: string): Values {
   ];
 }
 
-export function InterventionReportMetrics({ summary, onDetails }: {
+export function InterventionReportMetrics({ summary, onDetails, heading }: {
+  heading: string;
   summary: InterventionReportPage['summary'];
   onDetails: ShowDetails;
 }) {
   const { waiting, tracking, reasons, decisions, acceptance, repeat, continuity } = summary;
   return <>
     <section className="intervention-report-section">
-      <h2>Canlı durum</h2>
+      <h2>{heading}</h2>
       <p>Sunucunun değerlendirme anındaki kuyruk. Tarih aralığı uygulanmaz.</p>
       <div className="intervention-report-live">
         <Metric metric="WAITING" onDetails={onDetails} anchor="Vakanın karar beklemeye başladığı andan itibaren">
