@@ -1,6 +1,23 @@
 # UI-009 P-07 · Ekran durumları
 
-14 Aralık 2026 · Tasarım kabul edildi · Dört dilim sırayla uygulanacak · Production HOLD
+14 Aralık 2026 · CLOSED · Dört dilim, ölçülen kapsam · Production HOLD
+
+## Kapanış değerlendirmesi
+
+[#699](https://github.com/emrahozcelik/servora-med/pull/699) · [PR CI 9/9](https://github.com/emrahozcelik/servora-med/actions/runs/49283604283) · [Main CI 10/10](https://github.com/emrahozcelik/servora-med/actions/runs/49292037927) · [Paket ve kaynak eşleşmesi](2026-12-12-ui-009-standardization-roadmap.md#72-wave-2-progress) · [Kabul kaydı](../evidence/ui-009-p07/README.md)
+
+| Dilim | Kabul edilen davranış |
+| --- | --- |
+| P-07.1 | Yükleme sırasında boş liste mesajı yok. Boş içerik sorgunun yetkili kapsamını anlatır. |
+| P-07.2 | Son uygulanan arama ve taslak ayrılır. 401 mevcut oturum doğrulamasını çalıştırır. 403 ilgili korunan veriyi kaldırır. Sorgu, sayfa ve pano geçişlerinde eski sonuçların yeni adreste göründüğü altı DOM kontrolü düzeltildi. |
+| P-07.3 | Son doğrulanan rapor ve sunucu zamanı tekrar deneme sırasında uyarıyla korunur. Yetki kaybında kaldırılır. |
+| P-07.4 | Personel seçenekleri okunamazsa yetkili müşteri sonuçları korunur. Seçili filtre silinmez. Tekrar yalnız seçenekleri yükler. Oturum kaybında iki kaynağın da içeriği görünümden kaldırılır. |
+
+Son uygulama kaynağı `2d3f071`, PR başı `47e2627`, birleşen main `e9d237e`. 44 tarayıcı akışı ve 14 oturum senaryosu geçti. Bağımsız incelemelerde açık P1/P2 kalmadı. C2 hizası düzeltildi. Üretim ortamına müdahale edilmedi.
+
+**Açık sınırlar.** Müşteri filtresi düzenleme kısayolu, diğer raporlar ve personel sorgularının ayrıştırılması ayrı değerlendirilir. Fiziksel cihaz, kurulu Safari ve yardımcı teknoloji kabulü açık. P-12 istisnaları, NAV-200 ve P-14 korunur. P-07 kapanışı P-08 uygulamasından bağımsızdır; P-08 uygulaması ve nihai incelemesi ayrı [draft PR #701](https://github.com/emrahozcelik/servora-med/pull/701) üzerinde izlenir. Aşağıdaki ilk tasarım planı tarihsel kayıttır. Sonuçlar için kabul kaydı esas alınır.
+
+## İlk tasarım
 
 **Öncelik.** Kullanıcı önce hangi veriye güvenebileceğini, sonra ne yapabileceğini anlamalı. Bir listenin boş olduğunu söylemek için o listeye ait yetkili, başarılı ve güncel bir yanıt gerekir. Boş yanıt kayıt geçmişini kanıtlamaz. Başlıklarda “Henüz” kullanmayın.
 
@@ -33,7 +50,7 @@
 4. Geçersiz sayfa önce mevcut sayfalama kurallarıyla düzeltilir. Başarılı boş yanıtta varsayılan kapsam, seçili görünüm ve kullanıcı daraltmasını ayrı değerlendirin. Yalnız metin varsa yalnız metin eylemi gösterin. Tümünü temizle görünüm değiştiriyorsa P-06 uyarısını koruyun.
 5. Kısmi veride yalnız doğrulanmış alanlar gösterilir. Bilinmeyen değere “Alınamadı”, bekleyene “Yükleniyor”, doğrulanmış sayıya gerçek 0 yazılır. Hiç yetki olmayan alan ve sayı gizlenir. Etkin sorumlu kimliği sessizce silinmez. Adı doğrulanamadığında “Sorumlu seçili” korunur. Başarısız ikincil okumayı tekrarlamak ana listeyi yeniden yüklemez.
 
-## Tasarım incelemesi ve gelecekteki kabul
+## İlk tasarım incelemesi ve planlanan kabul (tarihsel)
 
 - 6e15c434c56b6454d431cb8b819506c308215e55 · GitHub Actions 49253116712 · artefakt 16737181083. Yerel Chromium, gerçek paket ve sentetik API. Her senaryoda mevcut ekran ve aynı verilerden hazırlanmış statik maket var. 320×800, 390×844, 1440×900. Toplam 27 çift. Zamanlar sentetik örneğe aittir.
 - Uygulama onayından sonra her pilotta ilk okuma, gecikmiş yanıt, boş cevap, tekrarlanan hata, başarılı tekrar, rol ve kurum değişimi, sorgu yarışı, ikinci sayfa ve geri dönüş test edilir. 403 sonrasında önceden gösterilmiş içerik erişilebilirlik ağacında da kalmamalı. 503 ve 403, gerçek sıfır ve bilinmeyen, eski ve kısmi veri ayrı testlerdir.
