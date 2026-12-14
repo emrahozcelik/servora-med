@@ -71,11 +71,13 @@ describe('Staff directory status filter', () => {
     await act(async () => filter('Pasif').click());
     expect(api.listStaff).toHaveBeenLastCalledWith('inactive');
     expect(names()).toEqual(['Bora Ayrılan']);
-    expect(container.textContent).toContain('· Pasif');
+    expect(container.querySelector('.staff-name .staff-inactive')?.textContent).toBe('Pasif');
     expect(filter('Pasif').getAttribute('aria-pressed')).toBe('true');
     await act(async () => filter('Tümü').click());
     expect(api.listStaff).toHaveBeenLastCalledWith('all');
     expect(names()).toEqual(['Ayşe Aktif', 'Bora Ayrılan']);
+    expect(container.querySelectorAll('.staff-inactive')).toHaveLength(1);
+    expect(container.querySelector('.staff-inactive')?.closest('.staff-name')?.textContent).toContain('Bora Ayrılan');
   });
 
   it('shows filter-specific empty copy', async () => {

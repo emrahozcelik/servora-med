@@ -142,7 +142,8 @@ describe('shared accessibility CSS contract', () => {
     expect(css).not.toMatch(/\.job-detail-link\s*\{/);
     expect(css).toMatch(/\.structured-job-row \{[^}]*min-width: 0;/);
     expect(css).toMatch(/\.structured-job-row\.job-list-card \{[^}]*position:\s*relative;/);
-    expect(css).toMatch(/\.job-row-title-link::after \{[^}]*position:\s*absolute;[^}]*inset:\s*0;/);
+    expect(css).not.toMatch(/\.job-row-title-link::(?:after|before)/);
+    expect(css).toMatch(/\.job-row-title-link \{[^}]*min-block-size: var\(--control-height\);/);
     expect(css).toMatch(/\.job-row-commands \{[^}]*position:\s*relative;[^}]*z-index:\s*[1-9]/);
     expect(css).toMatch(/\.customer-row\.customer-list-card \{[^}]*position:\s*relative;/);
     expect(css).toMatch(/\.customer-title-link::after \{[^}]*position:\s*absolute;[^}]*inset:\s*0;/);
@@ -155,6 +156,7 @@ describe('shared accessibility CSS contract', () => {
     expect(css).not.toMatch(/\.product-delete-action\b/);
     expect(css).toMatch(/\.job-row-mobile-primary \{[^}]*position:\s*relative;[^}]*z-index:\s*[1-9]/);
     expect(css).toMatch(/\.job-row-facts dt \{[^}]*font-size: 0\.875rem;/);
+    expect(css).toMatch(/\.job-list-card \.job-row-facts \{[^}]*repeat\(auto-fit, minmax\(min\(100%, 8rem\), 1fr\)\)/);
     expect(css).toMatch(/@media \(max-width: 80rem\)[\s\S]*\.structured-job-row \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto;/);
     expect(css).toMatch(/@media \(max-width: 80rem\)[\s\S]*\.job-row-facts \{[^}]*grid-column: 1 \/ -1;/);
     expect(css).toMatch(/@media \(max-width: 720px\)[\s\S]*\.structured-job-row \{[^}]*grid-template-columns: 1fr;/);

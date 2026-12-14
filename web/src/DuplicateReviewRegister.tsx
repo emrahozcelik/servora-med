@@ -75,7 +75,7 @@ export function DuplicateRegisterView({ data, error, busy, retryAt = null, retry
   return <main className="workspace duplicate-workspace" aria-busy={busy}>
     <PageHeader fallbackTitle="İnceleme kayıtları" actions={<button className="secondary-button" type="button" onClick={laterPage ? onFirst : onReload} disabled={busy || (!laterPage && retryAt !== null)}>{laterPage ? 'İlk sayfayı yenile' : 'Yenile'}</button>} />
     <p className="duplicate-notice">Kalıcı inceleme kayıtları. Güncel aday listesinde artık görünmeyen çiftler de burada kalır. Bu ekran hiçbir müşteri kaydını değiştirmez, birleştirmez veya silmez.</p>
-    <p><Link className="secondary-button" to={paths.duplicateCustomers}>Olası mükerrerlere dön</Link></p>
+    <p><Link className="secondary-button" to={paths.duplicateCustomers}>Olası yinelenenlere dön</Link></p>
     {onViewChange && <label className="duplicate-reason">Kayıt görünümü
       <select aria-label="Kayıt görünümü" value={view} onChange={(event) => onViewChange(event.target.value as 'ATTENTION' | 'ALL')} disabled={busy}>
         <option value="ATTENTION">İlgilenilmesi gerekenler</option><option value="ALL">Tüm inceleme kayıtları</option>

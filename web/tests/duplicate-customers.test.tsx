@@ -16,7 +16,7 @@ it('READ-04, UI-01: distinguishes exhausted empty, continuation, error and read-
   expect(continuation).not.toContain('Bu kapsamda aday bulunamadı');
   expect(render({ error: new Error('Bağlantı kesildi') })).not.toContain('Bu kapsamda aday bulunamadı');
   expect(render({})).toContain('Salt okunur');
-  expect(render({})).not.toContain('Mükerrer olarak doğrula');
+  expect(render({})).not.toContain('Yinelenen kayıt olarak doğrula');
 });
 
 it('UI-01: grants duplicate routes only to enabled managers and resolves their own route identity', () => {
@@ -33,6 +33,6 @@ it('UI-02/09: comparison keeps distinct A/B values per field and exposes no revi
   const html = renderToStaticMarkup(<MemoryRouter><DuplicateComparisonView data={data} /></MemoryRouter>);
   expect(html).toContain('Müşteri A'); expect(html).toContain('Müşteri B');
   expect(html).toContain('Alan: Telefon'); expect(html).toContain('Eşleşen bilgi');
-  expect(html).toContain('Müşteriler birleştirilmez'); expect(html).not.toContain('Mükerrer olarak doğrula');
+  expect(html).toContain('Müşteriler birleştirilmez'); expect(html).not.toContain('Yinelenen kayıt olarak doğrula');
   expect(html).toContain('/customers/a'); expect(html).toContain('/customers/b');
 });

@@ -192,33 +192,40 @@ function openCardIfEmpty(
   open(id);
 }
 
-export function StaffDirectoryView({ profiles, onOpen, statusFilter = 'active', onStatusFilterChange, isFiltering = false }: {
+export function StaffDirectoryView({ profiles, onOpen, statusFilter = 'active', onStatusFilterChange, isFiltering = false, pageOffset, onPageChange }: {
   profiles: StaffProfile[];
   onOpen: (id: string) => void;
   statusFilter?: PeopleStatusFilter;
   /** Provided for Admin only; Manager is limited to active staff by the server. */
   onStatusFilterChange?: (next: PeopleStatusFilter) => void;
   isFiltering?: boolean;
+  pageOffset: number;
+  onPageChange: (offset: number) => void;
 }) {
-  const [pageOffset, setPageOffset] = useState(0);
   const boundedOffset = Math.min(pageOffset, lastListPageOffset(profiles.length));
   const emptyCopy = statusFilter === 'inactive' ? 'Pasif personel profili yok.'
     : statusFilter === 'all' ? 'Personel profili yok.' : 'Aktif personel profili yok.';
   return <main className="workspace">
     <PageHeader fallbackTitle="Personel" />
-    {onStatusFilterChange && <PeopleStatusFilter value={statusFilter} onChange={(next) => { setPageOffset(0); onStatusFilterChange(next); }} label="Personel durumu" />}
+    {onStatusFilterChange && <PeopleStatusFilter value={statusFilter} onChange={(next) => { onPageChange(0); onStatusFilterChange(next); }} label="Personel durumu" />}
     {isFiltering ? <p role="status" aria-live="polite" aria-busy="true" className="muted-copy">Seçilen personel listesi yükleniyor…</p>
       : profiles.length === 0 ? <EmptyState title="Personel bulunamadı" description={emptyCopy} />
       : <ul className="people-list">{profiles.slice(boundedOffset, boundedOffset + DEFAULT_LIST_PAGE_SIZE).map((profile) => <li key={profile.id}>
         <article className="people-row people-list-card" data-staff-id={profile.user.id}
           onClick={(event) => openCardIfEmpty(event, onOpen, profile.user.id)}>
           <div className="people-identity">
-            <h2><Link className="people-title-link" to={paths.staffProfile(profile.user.id)}>{profile.user.name}</Link></h2>
-            <p>{profile.title || 'Unvan belirtilmedi'} · {profile.managerName || 'Yönetici atanmadı'}{profile.user.isActive ? '' : ' · Pasif'}</p>
+            <div className="staff-name">
+              <h2><Link className="people-title-link" to={paths.staffProfile(profile.user.id)}>{profile.user.name}</Link></h2>
+              {!profile.user.isActive && <span className="staff-inactive">Pasif</span>}
+            </div>
+            <span>{profile.title || <span className="text-muted">Unvan belirtilmedi</span>}</span>
+            {profile.managerName
+              ? <span><strong className="staff-manager-label">Yönetici</strong> {profile.managerName}</span>
+              : <span className="text-muted">Yönetici atanmadı</span>}
           </div>
         </article>
       </li>)}</ul>}
-    {!isFiltering && <ServoraListPagination total={profiles.length} offset={boundedOffset} label="Personel sayfaları" itemName="personel" onOffsetChange={setPageOffset} />}
+    {!isFiltering && <ServoraListPagination total={profiles.length} offset={boundedOffset} label="Personel sayfaları" itemName="personel" onOffsetChange={onPageChange} />}
   </main>;
 }
 
@@ -273,6 +280,8 @@ export function StaffProfilesScreen({ user, initialStaffUserId, onOpenProfile, o
   }, [setRouteRuntimeLabel, own?.user.name, selected?.user.name]);
   const [managers, setManagers] = useState<ManagedUser[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
+  // Keep the local page alongside its filter while a profile replaces the directory.
+  const [pageOffset, setPageOffset] = useState(0);
   const [statusFilter, setStatusFilter] = useState<PeopleStatusFilter>('active');
   const [filterPending, setFilterPending] = useState(false);
   // A filter change keeps the directory (and the focused tab) mounted while reloading.
@@ -297,7 +306,7 @@ export function StaffProfilesScreen({ user, initialStaffUserId, onOpenProfile, o
   if (error) return <main className="workspace"><ResultState status="error" title="Personel bilgileri yüklenemedi" description={error} headingLevel={1} action={<button className="secondary-button" type="button" onClick={() => { setError(''); setReload((value) => value + 1); }}>Tekrar dene</button>} /></main>;
   if (user.role === 'STAFF' && own) return <OwnStaffProfileView profile={own} actor={user} />;
   if (selected) return <StaffProfileEditRoute profile={selected} actor={user} managers={managers} onBack={() => { setSelected(null); onProfileBack?.(); }} onChanged={(next) => setProfiles((all) => all.map((p) => p.id === next.id ? next : p))} onOpenReport={onOpenReport ? () => onOpenReport(selected.user.id) : undefined} />;
-  return <StaffDirectoryView profiles={profiles} statusFilter={statusFilter} isFiltering={filterPending}
+  return <StaffDirectoryView pageOffset={pageOffset} onPageChange={setPageOffset} profiles={profiles} statusFilter={statusFilter} isFiltering={filterPending}
     onStatusFilterChange={user.role === 'ADMIN' ? (next) => { filterChangeRef.current = true; setFilterPending(true); setStatusFilter(next); } : undefined}
     onOpen={(id) => { if (onOpenProfile) onOpenProfile(id); else void getStaffProfile(id).then(setSelected).catch((e) => setError(e instanceof Error ? e.message : 'Profil yüklenemedi.')); }} />;
 }

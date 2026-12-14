@@ -189,7 +189,7 @@ try {
   assert.equal(returnLinks.length, 1);
   assert.equal(returnLinks[0].href, `/customers/duplicate-candidates?anchorCustomerId=${customerA.id}`);
   assert.equal(await returnPage.getByText('Aday listesine dön').count(), 0);
-  await returnPage.getByRole('link', { name: "Olası mükerrerler'e dön" }).click();
+  await returnPage.getByRole('link', { name: "Olası yinelenenlere dön" }).click();
   await returnPage.getByText(customerA.name).first().waitFor({ timeout: 10000 });
   await returnPage.waitForFunction((id) => document.activeElement?.id === id, focusId, { timeout: 5000 });
   pass('F08 canonical return preserves list context and focus', returnLinks[0].href);

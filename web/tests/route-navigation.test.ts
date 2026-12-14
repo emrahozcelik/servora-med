@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { validateContextReturn } from '../src/shell/context-return';
 import {
   buildBreadcrumb,
+  returnLabel,
   resolveHierarchyParent,
   resolveReturnTarget,
 } from '../src/shell/route-navigation';
@@ -41,6 +42,12 @@ describe('route navigation model', () => {
     expect(crumbs.map((c) => c.label)).toEqual(['Ayarlar', 'Veri Yönetimi', 'Yedekleme ve Kurtarma']);
     expect(crumbs[0]!.to).toBe('/settings');
     expect(crumbs[1]!.to).toBe('/settings/data-management');
+  });
+
+  it('names the duplicate customer list consistently on the comparison return', () => {
+    const match = matchRouteIdentity('/customers/duplicate-candidates')!;
+    expect(match.identity.title).toBe('Olası yinelenenler');
+    expect(returnLabel(match.identity.id, 'Olası yinelenenler')).toBe('Olası yinelenenlere dön');
   });
 
   it('uses ancestor labels without fetching', () => {
