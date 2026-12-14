@@ -1,0 +1,16 @@
+{
+  "titleAlign": "left",
+  "iconAlign": "left",
+  "iconMarginInlineStart": "0px",
+  "glyph": {
+    "left": 16,
+    "top": 297
+  },
+  "title": {
+    "left": 16,
+    "top": 405
+  },
+  "retry": [
+    "Tekrar dene"
+  ]
+}

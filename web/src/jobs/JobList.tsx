@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+import type { JobMembership } from './job-search';
 import type { CurrentUser } from '../services/api';
 import { EmptyState, LoadingSkeleton, ResultState, ServoraListPagination } from '../ui/antd';
 import type { JobCardListItem, Paginated } from './jobs-api';
@@ -8,7 +10,19 @@ export type JobListState =
   | { kind: 'ready'; page: Paginated<JobCardListItem> }
   | { kind: 'error'; code: string; message: string; retryable: boolean };
 
-export function JobList({ state, user, hasFilters, onRetry, onOffsetChange, onCommand }: {
+const scopeTitles: Record<JobMembership['kind'], string> = {
+  active: 'Aktif iş yok', overdue: 'Geciken iş yok', followUp: 'Planlanmış takip işi yok',
+  approval: 'Onay bekleyen iş yok', revision: 'Düzeltme istenen iş yok',
+  closed: 'Biten iş yok', unscoped: 'İş kaydı yok',
+};
+
+export function JobList({ state, user, hasFilters, onRetry, onOffsetChange, onCommand,
+  membership = 'active', query, onEdit, onClearQuery, activeHref }: {
+  membership?: JobMembership['kind'];
+  query?: string;
+  onEdit?: () => void;
+  onClearQuery?: () => void;
+  activeHref?: string;
   state: JobListState;
   user: CurrentUser;
   hasFilters: boolean;
@@ -25,13 +39,15 @@ export function JobList({ state, user, hasFilters, onRetry, onOffsetChange, onCo
   }
 
   if (state.kind === 'error') {
+    const offline = state.code === 'NETWORK_ERROR';
     const forbidden = state.code === 'FORBIDDEN';
     return (
       <div className="job-results" data-job-results-state={forbidden ? 'forbidden' : 'error'}>
         <ResultState
           status={forbidden ? '403' : 'error'}
-          title={forbidden ? 'Bu alana erişim yetkiniz yok' : 'İşler yüklenemedi'}
-          description={state.message}
+          title={forbidden ? 'Bu alana erişim yetkiniz yok' : offline ? 'Sunucuya ulaşılamadı' : 'İşler yüklenemedi'}
+          description={forbidden ? undefined : offline
+            ? 'Liste seçimleriniz korundu. Bağlantınızı kontrol edip tekrar deneyin.' : state.message}
           headingLevel={2}
           action={state.retryable && !forbidden ? (
             <button className="secondary-button" type="button" onClick={onRetry}>
@@ -44,14 +60,21 @@ export function JobList({ state, user, hasFilters, onRetry, onOffsetChange, onCo
   }
 
   const { page } = state;
+  const title = query ? `“${query}” için sonuç yok`
+    : hasFilters ? 'Seçilen filtrelere uygun iş yok'
+    : membership === 'overdue' && user.role === 'STAFF' ? 'Geciken işiniz yok' : scopeTitles[membership];
   return (
     <div className="job-results" data-job-results-state={page.items.length === 0 ? (hasFilters ? 'filtered-empty' : 'empty') : 'ready'}>
       {page.items.length === 0 ? (
         <EmptyState
-          title={hasFilters ? 'Filtrelere uygun iş bulunamadı' : 'Henüz iş kaydı yok'}
-          description={hasFilters
-            ? 'Arama metnini veya filtreleri değiştirin.'
-            : 'İşler oluşturulduğunda burada görünecek.'}
+          title={title}
+          description={query && onEdit ? 'Aramanız ve seçilen filtrelerle eşleşen iş bulunamadı.' : undefined}
+          action={hasFilters ? <div className="empty-list-actions">
+            {query && onClearQuery && <button type="button" className="secondary-button"
+              onClick={onClearQuery}>Aramayı temizle</button>}
+            {onEdit && <button type="button" className="primary-button" onClick={onEdit}>Filtreleri düzenle</button>}
+          </div> : membership !== 'active' && activeHref
+            ? <Link className="secondary-button" to={activeHref}>Aktif işleri göster</Link> : undefined}
           headingLevel={2}
         />
       ) : (

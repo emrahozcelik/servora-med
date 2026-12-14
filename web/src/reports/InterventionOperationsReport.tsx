@@ -8,6 +8,7 @@ import {
   syncInterventionReturn,
 } from '../jobs/intervention-filters';
 import { paths } from '../paths';
+import { SessionReadError } from '../ui/SessionReadError';
 import { SignalGlyph } from '../ui/signal-icons';
 import { buildContextState } from '../shell/context-return';
 import { InterventionReportDetails } from './InterventionReportDetails';
@@ -39,12 +40,13 @@ function readSelection(search: string) {
   return { selection, invalidRange: invalid };
 }
 
-export function InterventionOperationsReport() {
+export function InterventionOperationsReport({ onRevalidate }: { onRevalidate?: () => void } = {}) {
   useInterventionUrlCleanup();
   const location = useLocation();
   const navigate = useNavigate();
   const { selection, invalidRange } = useMemo(() => readSelection(location.search), [location.search]);
   const { page, pending, error, restart, refresh, loadMore } = useInterventionReport(selection);
+  const stale = error === 'refresh';
   const [filterError, setFilterError] = useState<{ search: string; message: string } | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
   const detailsHeading = useRef<HTMLHeadingElement>(null);
@@ -112,6 +114,11 @@ export function InterventionOperationsReport() {
     updateSelection({ ...selection, metric });
   }
 
+  if (error === 'expired') return (
+    <ReportShell title={TITLE} current="interventions">
+      <SessionReadError onRevalidate={onRevalidate} onRetry={refresh} />
+    </ReportShell>
+  );
   if (error === 'forbidden') return (
     <ReportShell title={TITLE} current="interventions">
       <ReportErrorState title="Rapor görüntülenemiyor" message="Bu rapora erişim yetkiniz yok." />
@@ -141,12 +148,13 @@ export function InterventionOperationsReport() {
           onSubmit={applyRange} onPreset={applyPreset} presetsDisabled={!page} presetOptions={PRESETS}
           selectedPreset={page ? matchingReportPreset(from, to, page.range.timeZone, PRESETS, new Date(page.evaluatedAt)) : null}
           formClass="intervention-report-range" />
-        {page && <div className="intervention-report-period">
+        {page && <div className={`intervention-report-period${stale ? ' intervention-report-warning' : ''}`}>
           <div>
             <div><strong>Tarih aralığı</strong>{' '}{REPORT_DAYS.formatRange(
               new Date(interventionCalendarInstant(page.range.fromDate)), new Date(interventionCalendarInstant(page.range.toDate)),
             )}</div>
-            <div><strong>Sunucu değerlendirmesi</strong>{' '}
+            {stale && <strong role="alert">Rapor yenilenemedi. Son başarılı değerlendirme gösteriliyor.</strong>}
+            <div><strong>{stale ? 'Son doğrulama' : 'Sunucu değerlendirmesi'}</strong>{' '}
               <time dateTime={page.evaluatedAt}>{reportClock(page.range.timeZone).format(new Date(page.evaluatedAt))}</time>
               {' · '}{page.range.timeZone}</div>
           </div>
@@ -155,7 +163,7 @@ export function InterventionOperationsReport() {
         <div role="status" aria-atomic="true" className={`intervention-report-status${restart ? ' intervention-report-status--restart' : ''}`}>
           {pending === 'first' && (restart ? <span>Rapor değişti. İlk sayfa yeniden yükleniyor…</span> : 'Rapor yükleniyor…')}
           {pending === 'more' && 'Sonraki sayfa yükleniyor…'}
-          {pending === 'refresh' && 'Rapor yenileniyor…'}
+          {pending === 'refresh' && (stale ? 'Tekrar deneniyor…' : 'Rapor yenileniyor…')}
           {pending === null && restart && page && <span>
             Rapor değişti. <time dateTime={page.evaluatedAt}>{reportClock(page.range.timeZone).format(new Date(page.evaluatedAt))}</time>
             {' değerlendirmesinin ilk sayfası gösteriliyor.'}
@@ -164,9 +172,6 @@ export function InterventionOperationsReport() {
             <SignalGlyph name="timeline-neutral" size={18} />
           </span>}
         </div>
-        {error === 'refresh' && <p className="intervention-report-warning" role="alert">
-          Rapor yenilenemedi. Son başarılı değerlendirme gösteriliyor.
-        </p>}
         {error === 'first' && <ReportErrorState title="Rapor yüklenemedi"
           message={restart ? 'Güncel rapor alınamadı. İlk sayfayı tekrar yükleyin.' : 'Rapor şu anda alınamadı.'}
           onRetry={refresh} />}
@@ -184,7 +189,8 @@ export function InterventionOperationsReport() {
             </button>}
           </>}
         </section>}
-        {page && <InterventionReportMetrics summary={page.summary} onDetails={showDetails} />}
+        {page && <InterventionReportMetrics summary={page.summary} onDetails={showDetails}
+          heading={stale ? 'Son doğrulanan durum' : pending === 'refresh' ? 'Yenileniyor' : 'Güncel değerlendirme'} />}
       </div>
     </ReportShell>
   );

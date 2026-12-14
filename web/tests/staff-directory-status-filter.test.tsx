@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { ApiError } from '../src/services/api';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
@@ -53,6 +54,19 @@ describe('Staff directory status filter', () => {
   const mount = (role: CurrentUser['role'], initialStaffUserId?: string) =>
     act(async () => root.render(<MemoryRouter><StaffProfilesScreen user={viewer(role)} initialStaffUserId={initialStaffUserId} /></MemoryRouter>));
 
+  it.each([401, 403])('removes directory rows and only revalidates on session loss (%i)', async status => {
+    const onRevalidate = vi.fn();
+    await act(async () => root.render(<MemoryRouter>
+      <StaffProfilesScreen user={viewer('ADMIN')} onRevalidate={onRevalidate} />
+    </MemoryRouter>));
+    expect(names()).toEqual(['Ayşe Aktif']);
+    api.listStaff.mockRejectedValueOnce(new ApiError(status, 'NO_ACCESS', 'private'));
+    await act(async () => filter('Pasif').click());
+    expect(names()).toEqual([]);
+    expect(container.textContent).toContain(status === 401 ? 'Oturum doğrulanamadı' : 'Bu alana erişim yetkiniz yok');
+    expect(onRevalidate).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
+  });
+
   it('exposes the directory status as a named group of pressed buttons', async () => {
     await mount('ADMIN');
     const group = container.querySelector('[role="group"][aria-label="Personel durumu"]');
@@ -83,9 +97,12 @@ describe('Staff directory status filter', () => {
   it('shows filter-specific empty copy', async () => {
     api.listStaff.mockResolvedValue([]);
     await mount('ADMIN');
-    expect(container.textContent).toContain('Aktif personel profili yok.');
+    const heading = () => container.querySelector('[data-servora-empty-state] h2')?.textContent;
+    expect(heading()).toBe('Aktif personel profili yok');
     await act(async () => filter('Pasif').click());
-    expect(container.textContent).toContain('Pasif personel profili yok.');
+    expect(heading()).toBe('Pasif personel profili yok');
+    await act(async () => filter('Tümü').click());
+    expect(heading()).toBe('Personel profili yok');
   });
 
   it('shows no filter to Manager and keeps requesting active staff', async () => {
@@ -93,6 +110,27 @@ describe('Staff directory status filter', () => {
     expect(container.querySelector('[role="group"][aria-label="Personel durumu"]')).toBeNull();
     expect(api.listStaff).toHaveBeenCalledTimes(1);
     expect(api.listStaff).toHaveBeenCalledWith('active');
+  });
+
+  it('limits a 403 to one destination, then restores the permitted directory filter and page', async () => {
+    const many = Array.from({ length: 8 }, (_, index) => make(`s-${index}`, `Kişi ${index}`, true));
+    api.listStaff.mockResolvedValue(many);
+    api.getStaffProfile.mockRejectedValueOnce(new ApiError(403, 'FORBIDDEN', 'Özel'))
+      .mockResolvedValueOnce(leftStaff);
+    await mount('ADMIN');
+    await act(async () => filter('Tümü').click());
+    await act(async () => container.querySelector<HTMLElement>('[class*="pagination-next"] button')!.click());
+    expect(names()).toHaveLength(2);
+    await mount('ADMIN', 'staff-1');
+    expect(container.textContent).toContain('Bu alana erişim yetkiniz yok');
+    expect(names()).toEqual([]);
+    expect(container.textContent).not.toContain('Sayfa 2');
+    await mount('ADMIN', 'staff-2');
+    expect(container.textContent).toContain('Bora Ayrılan');
+    expect(container.textContent).not.toContain('Bu alana erişim yetkiniz yok');
+    await mount('ADMIN');
+    expect(filter('Tümü').getAttribute('aria-pressed')).toBe('true');
+    expect(names()).toEqual(['Kişi 6', 'Kişi 7']);
   });
 
   it('keeps the profile deep-link working for Admin', async () => {

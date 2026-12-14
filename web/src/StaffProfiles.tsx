@@ -1,10 +1,11 @@
+import { viewerKey } from './services/viewer-key';
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 
 import { paths } from './paths';
 import { jobCardStatusLabel, jobTypeLabels } from './jobs/job-labels';
 import { useRealtimeInvalidation } from './realtime/RealtimeProvider';
-import type { CurrentUser } from './services/api';
+import { ApiError, type CurrentUser } from './services/api';
 import { createRequestGate } from './services/request-gate';
 import {
   getOwnStaffProfile, getStaffProfile, listOwnStaffJobs, listOwnWeeklyReports, listStaff,
@@ -19,7 +20,9 @@ import { StaffConfidentialNotesSection } from './StaffConfidentialNotes';
 import { PageHeader } from './ui/PageHeader';
 import { formatCalendarDay, formatCalendarRange } from './ui/calendar-date';
 import { useSetRouteRuntimeLabel } from './shell/resolved-identity';
+import { LoadingSkeleton } from './ui/antd/LoadingSkeleton';
 import { EmptyState } from './ui/antd/EmptyState';
+import { SessionReadError } from './ui/SessionReadError';
 import { ResultState } from './ui/antd/ResultState';
 import { isInteractiveTarget } from './ui/clickable-card';
 import { PeopleStatusFilter } from './ui/PeopleStatusFilter';
@@ -203,13 +206,14 @@ export function StaffDirectoryView({ profiles, onOpen, statusFilter = 'active', 
   onPageChange: (offset: number) => void;
 }) {
   const boundedOffset = Math.min(pageOffset, lastListPageOffset(profiles.length));
-  const emptyCopy = statusFilter === 'inactive' ? 'Pasif personel profili yok.'
-    : statusFilter === 'all' ? 'Personel profili yok.' : 'Aktif personel profili yok.';
+  const emptyTitle = statusFilter === 'inactive' ? 'Pasif personel profili yok'
+    : statusFilter === 'all' ? 'Personel profili yok' : 'Aktif personel profili yok';
   return <main className="workspace">
     <PageHeader fallbackTitle="Personel" />
     {onStatusFilterChange && <PeopleStatusFilter value={statusFilter} onChange={(next) => { onPageChange(0); onStatusFilterChange(next); }} label="Personel durumu" />}
     {isFiltering ? <p role="status" aria-live="polite" aria-busy="true" className="muted-copy">Seçilen personel listesi yükleniyor…</p>
-      : profiles.length === 0 ? <EmptyState title="Personel bulunamadı" description={emptyCopy} />
+      : profiles.length === 0 ? <EmptyState title={emptyTitle}
+        description={statusFilter === 'all' ? 'Aktif ve pasif profiller burada görünür.' : undefined} />
       : <ul className="people-list">{profiles.slice(boundedOffset, boundedOffset + DEFAULT_LIST_PAGE_SIZE).map((profile) => <li key={profile.id}>
         <article className="people-row people-list-card" data-staff-id={profile.user.id}
           onClick={(event) => openCardIfEmpty(event, onOpen, profile.user.id)}>
@@ -266,23 +270,44 @@ export function StaffProfileEditRoute(props: {
   return <StaffProfileEditView key={props.profile.user.id} {...props} />;
 }
 
-export function StaffProfilesScreen({ user, initialStaffUserId, onOpenProfile, onProfileBack, onOpenReport }: {
+type StaffProfilesScreenProps = {
+  onRevalidate?: () => void;
   user: CurrentUser;
   initialStaffUserId?: string;
   onOpenProfile?: (staffUserId: string) => void;
   onProfileBack?: () => void;
   onOpenReport?: (staffUserId: string) => void;
-}) {
+};
+
+export function StaffProfilesScreen(props: StaffProfilesScreenProps) {
+  return <StaffProfilesScreenContent key={viewerKey(props.user)} {...props} />;
+}
+
+function StaffProfilesScreenContent(props: StaffProfilesScreenProps) {
+  // Only the directory position survives a profile change. Reads, pending
+  // responses and permission failures belong to the individual destination.
+  const [pageOffset, setPageOffset] = useState(0);
+  const [statusFilter, setStatusFilter] = useState<PeopleStatusFilter>('active');
+  return <StaffDestination key={props.initialStaffUserId ?? 'directory'} {...props}
+    pageOffset={pageOffset} setPageOffset={setPageOffset}
+    statusFilter={statusFilter} setStatusFilter={setStatusFilter} />;
+}
+
+function StaffDestination({ user, onRevalidate, initialStaffUserId, onOpenProfile, onProfileBack, onOpenReport,
+  pageOffset, setPageOffset, statusFilter, setStatusFilter }: StaffProfilesScreenProps & {
+    pageOffset: number;
+    setPageOffset: (value: number) => void;
+    statusFilter: PeopleStatusFilter;
+    setStatusFilter: (value: PeopleStatusFilter) => void;
+  }) {
   const setRouteRuntimeLabel = useSetRouteRuntimeLabel();
   const [profiles, setProfiles] = useState<StaffProfile[]>([]); const [own, setOwn] = useState<StaffProfile | null>(null); const [selected, setSelected] = useState<StaffProfile | null>(null);
   useEffect(() => {
     setRouteRuntimeLabel(own?.user.name ?? selected?.user.name);
   }, [setRouteRuntimeLabel, own?.user.name, selected?.user.name]);
   const [managers, setManagers] = useState<ManagedUser[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState('');
+  const [denied, setDenied] = useState<401 | 403 | null>(null);
   const [reload, setReload] = useState(0);
-  // Keep the local page alongside its filter while a profile replaces the directory.
-  const [pageOffset, setPageOffset] = useState(0);
-  const [statusFilter, setStatusFilter] = useState<PeopleStatusFilter>('active');
   const [filterPending, setFilterPending] = useState(false);
   // A filter change keeps the directory (and the focused tab) mounted while reloading.
   const filterChangeRef = useRef(false);
@@ -293,16 +318,31 @@ export function StaffProfilesScreen({ user, initialStaffUserId, onOpenProfile, o
       : profiles.map((profile) => `staff-profile:${profile.user.id}`);
   useEffect(() => {
     let cancelled = false;
+    if (denied) return;
     if (!filterChangeRef.current) setLoading(true);
     filterChangeRef.current = false; setError('');
-    if (user.role === 'STAFF') getOwnStaffProfile().then(setOwn).catch((e) => setError(e instanceof Error ? e.message : 'Profil yüklenemedi.')).finally(() => setLoading(false));
+    const failed = (e: unknown) => {
+      if (cancelled) return;
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+        setProfiles([]); setSelected(null); setManagers([]); setOwn(null); setDenied(e.status);
+      } else setError(e instanceof Error ? e.message : 'Personel yüklenemedi.');
+    };
+    if (user.role === 'STAFF') getOwnStaffProfile()
+      .then(profile => { if (!cancelled) setOwn(profile); }).catch(failed)
+      .finally(() => { if (!cancelled) setLoading(false); });
     else Promise.all([listStaff(user.role === 'ADMIN' ? statusFilter : 'active'), user.role === 'ADMIN' ? listUsers() : Promise.resolve([{ ...user, lastLoginAt: null, createdAt: '', updatedAt: '' } as ManagedUser]),
       initialStaffUserId ? getStaffProfile(initialStaffUserId) : Promise.resolve(null)])
-      .then(([items, allUsers, initialProfile]) => { if (cancelled) return; setProfiles(items); setManagers(allUsers.filter((item) => item.role === 'MANAGER' && item.isActive)); setSelected(initialProfile); }).catch((e) => { if (!cancelled) setError(e instanceof Error ? e.message : 'Personel yüklenemedi.'); }).finally(() => { if (!cancelled) { setLoading(false); setFilterPending(false); } });
+      .then(([items, allUsers, initialProfile]) => { if (cancelled) return; setProfiles(items); setManagers(allUsers.filter((item) => item.role === 'MANAGER' && item.isActive)); setSelected(initialProfile); }).catch(failed).finally(() => { if (!cancelled) { setLoading(false); setFilterPending(false); } });
     return () => { cancelled = true; };
-  }, [user, initialStaffUserId, reload, statusFilter]);
+  }, [user, initialStaffUserId, reload, statusFilter, denied]);
   useRealtimeInvalidation(realtimeResourceKeys, () => { setReload((value) => value + 1); });
-  if (loading) return <main className="workspace" aria-busy="true"><h1>{initialStaffUserId ? 'Personel profili yükleniyor' : 'Personel bilgileri yükleniyor'}</h1></main>;
+  if (denied === 401) return <main className="workspace">
+    <SessionReadError headingLevel={1} onRevalidate={onRevalidate} onRetry={() => { setLoading(true); setDenied(null); }} />
+  </main>;
+  if (denied) return <main className="workspace"><ResultState status="403" headingLevel={1}
+    title="Bu alana erişim yetkiniz yok" /></main>;
+  if (loading) return <main className="workspace"><LoadingSkeleton headingLevel={1}
+    title={initialStaffUserId ? 'Personel profili yükleniyor' : 'Personel bilgileri yükleniyor'} /></main>;
   if (error) return <main className="workspace"><ResultState status="error" title="Personel bilgileri yüklenemedi" description={error} headingLevel={1} action={<button className="secondary-button" type="button" onClick={() => { setError(''); setReload((value) => value + 1); }}>Tekrar dene</button>} /></main>;
   if (user.role === 'STAFF' && own) return <OwnStaffProfileView profile={own} actor={user} />;
   if (selected) return <StaffProfileEditRoute profile={selected} actor={user} managers={managers} onBack={() => { setSelected(null); onProfileBack?.(); }} onChanged={(next) => setProfiles((all) => all.map((p) => p.id === next.id ? next : p))} onOpenReport={onOpenReport ? () => onOpenReport(selected.user.id) : undefined} />;
