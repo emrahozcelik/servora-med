@@ -15,7 +15,7 @@
 
 Son uygulama kaynağı `2d3f071`, PR başı `47e2627`, birleşen main `e9d237e`. 44 tarayıcı akışı ve 14 oturum senaryosu geçti. Bağımsız incelemelerde açık P1/P2 kalmadı. C2 hizası düzeltildi. Üretim ortamına müdahale edilmedi.
 
-**Açık sınırlar.** Müşteri filtresi düzenleme kısayolu, diğer raporlar ve personel sorgularının ayrıştırılması ayrı değerlendirilir. Fiziksel cihaz, kurulu Safari ve yardımcı teknoloji kabulü açık. P-12 istisnaları, NAV-200 ve P-14 korunur. Aşağıdaki ilk tasarım planı tarihsel kayıttır. Sonuçlar için kabul kaydı esas alınır.
+**Açık sınırlar.** Müşteri filtresi düzenleme kısayolu, diğer raporlar ve personel sorgularının ayrıştırılması ayrı değerlendirilir. Fiziksel cihaz, kurulu Safari ve yardımcı teknoloji kabulü açık. P-12 istisnaları, NAV-200 ve P-14 korunur. P-07 kapanışı P-08 uygulamasından bağımsızdır; P-08 uygulaması ve nihai incelemesi ayrı [draft PR #701](https://github.com/emrahozcelik/servora-med/pull/701) üzerinde izlenir. Aşağıdaki ilk tasarım planı tarihsel kayıttır. Sonuçlar için kabul kaydı esas alınır.
 
 ## İlk tasarım
 

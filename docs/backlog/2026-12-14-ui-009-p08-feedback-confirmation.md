@@ -1,6 +1,35 @@
 # UI-009 P-08 · Geri bildirim ve onay
 
-14 Aralık 2026 · Tasarım önerisi · Uygulama ve production HOLD
+14 Aralık 2026 · Uygulandı · Nihai inceleme · Production HOLD
+
+## Kapanış değerlendirmesi
+
+[Draft PR #701](https://github.com/emrahozcelik/servora-med/pull/701) · `feat/ui-009-p08-feedback` · [Kaynak `972dc65`](https://github.com/emrahozcelik/servora-med/commit/972dc65c786f61ece9b0d3857e917732ee535fff) · [Kanıt `419feb9`](https://github.com/emrahozcelik/servora-med/commit/419feb9e89e2db24d3cf73bf463dc8733c29dd15) · Main tabanı `73202cb` · Birleşim `9f147a3` · Kanıt arşivi `docs/evidence/ui-009-p08/` (PR #701 dalında)
+
+| Dilim | Kaynak | Kabul edilen davranış |
+| --- | --- | --- |
+| P-08.1 · CRM irtibat kaydı | `1194fc9` | Doğrulanmış kayıt teyidi `İlgili kişi bilgileri` başlığının yanında simge + `Kaydedildi` olarak gösterilir; tam satır başarı kutusu formu aşağı itmez. Yeni düzenlemede, kişi veya sürüm değişiminde kalkar. 409, belirsiz yazma, karşılaştırma, yetki kaybı ve birincil kişi değişikliği ayrı kalır. |
+| P-08.2 · Personel önerisi | `5a25797` | Belirsiz gönderim (`Önerinin durumu` / `Durumu kontrol et`), başarısız kontrol (`Tekrar kontrol et`), açık talep yokken güvenli tekrar (`Açık öneri bulunamadı` / `Aynı öneriyi tekrar dene`, özgün `clientActionId`, içerik ve sürüm) ile kesinleşen kayıt/okuma hatası (`Öneriniz iletildi` / salt okunur `İş bilgilerini yenile`) ayrılır. P-14 şeridi, 401 `SessionReadError` + `onRevalidate` ve 403 terminal erişim durumu korunur. |
+| P-08.3 · Bildirim merkezi | `94af8ac`, `634c36a`, `624438e`, `972dc65` | `identityKey` ile oturum ayrımı; başarılı temizleme makbuzu ile başarısız liste/sayaç okumaları ayrı; bilinmeyen sayaç `0` gösterilmez; toplu temizleme yenilemeye kadar kilitlenir; `Bildirim bilgilerini yenile` yalnız eksik okumaları yineler ve yeni bildirimleri korur; Popconfirm panel içinde açılır, `Vazgeç` odağı ve ilk `Escape` yalnız onu kapatır; 401/403 P-07 sözleşmesini uygular. Görüntülenen veri, sayaç, makbuz, hata ve eylemler `scopeGen` ile geçerli `visibilityKey` kapsamına bağlıdır. |
+| P-08.4 · Kalıcı silme ve iş iptali | `b4eb328`, `634c36a` | İlgili kişi silme doğrulanmış kişi ve müşteri adına, `Bu işlem geri alınamaz.` uyarısına, geçmiş kısıtına ve müşteri kaydının korunmasına; iş iptali doğrulanmış iş başlığına, gece yarısını geçen planın iki tarihine, `İptal edilen iş yeniden açılamaz.` sonucuna ve zorunlu gerekçeye dayanır. `Vazgeç` → `Kalıcı olarak sil` / `İşi iptal et` sırası ve P-02 odak/Escape davranışı korunur. |
+
+Ortak bileşenlerde yeni modal veya karar motoru oluşturulmadı: `CompactConfirmationAction`, `ConfirmationAction`, `ReasonDialog` ve `SessionReadError` genişletildi; mevcut tüketicilerin varsayılan davranışı korundu. Yeni çalışma zamanı bağımlılığı eklenmedi. P-12 istisnaları ve NAV-200 değişmedi.
+
+### Nihai inceleme düzeltmeleri (P2-1, P2-2)
+
+Bağımsız ürün incelemesi güncel main ile birleştirilmiş ağaçta iki yeni P2 bulgusu yeniden üretti; ikisi de `972dc65` içinde kapatıldı ve kalıcı regresyon testleriyle güvenceye alındı:
+
+- **P2-1 (kapandı) — görünürlük kapsamı değişiminde eski DOM.** `visibilityKey` değişiminde eski liste ve sayaç pasif `useEffect` ile temizleniyordu; ilk committed DOM eski mesaj bildirimini ve rozeti gösteriyordu (`[true, false, false]`). Artık `NotificationCenter.tsx` görüntülenen listeyi, sayacı, makbuzu, hatayı, bekleyen eylem kilitlerini ve ilgili eylemleri `scopeGen` ile geçerli görünürlük kapsamına bağlar (P-07 `queryKey`/kapsam eşleştirme yaklaşımı). Kapsam değişiminde ilk committed DOM yükleme durumunu gösterir; eski öğe, rozet, hata, makbuz ve açık Popconfirm ilk DOM'da bulunmaz. Panel açık kalır, kullanıcı görünümü korunur ve odak panel içinde tutulur. Kalıcı test React `Profiler` `onRender` ile ilk committed DOM'u doğrular.
+- **P2-2 (kapandı) — kapsam değişiminden sonra eski navigasyon.** `markNotificationRead` yanıtı beklenirken `messaging:true → messaging:false` geçişinde eski aktivasyon `/messages?conversation=conv-1` adresine gidiyordu. Mevcut `activationRef` ve istek nesli mekanizmaları kapsam nesliyle birleştirildi; kapsam değişiminde uçuştaki aktivasyon, dismiss, toplu temizleme (okunanları/tümünü) ve okuma devamları geçersizleşir. Gecikmiş başarılı veya başarısız sonuçlar ile 401/403 yanıtları yeni kapsamda navigasyon, eski içerik, eski hata veya eski makbuz üretmez. Yeni bir genel durum yönetimi altyapısı eklenmedi.
+
+### Doğrulama
+
+- **Kalıcı testler:** `notification-center.test.tsx` 56 → 67 test. P2-1 için ilk committed DOM örneklemesi; P2-2 için gecikmiş başarılı aktivasyon, başarısız aktivasyon (genel hata, 401, 403), başarılı/başarısız dismiss, başarılı/başarısız toplu temizleme ve okunanları temizleme senaryoları; ayrıca güncel main'deki PM/V3 `job.outcome_review_requested` ve `job.outcome_review_answered` bildirimlerinin render ve iş kartı navigasyonu. Yeni testlerin 10/11'i düzeltme öncesi kaynakta başarısız olur (`10 failed | 57 passed`); PM/V3 kapsam testi eski kaynakta da geçer.
+- **Yerel doğrulama (Node `v22.23.4`):** `npm run build` PASS; `npm run bundle:check` PASS (110 JS chunk, tümü ≤ 500.000 byte); `npm test -- --run` **314/314 dosya, 4.358/4.358 test** PASS; P-08 tarayıcı kabulü **39/39 akış, 0 hata, 156/156 gerçek hedef, 70 ekran görüntüsü** PASS; `smoke:responsive` PASS; `smoke:c2` 116/116 kontrol, 40 yüzey PASS; P-02.4 21/21, P-03 35/35, P-04 28/28, P-06 22/22, P-07 44/44, P-07 oturum 14/14 PASS.
+- **Kanıt:** `624438e` için ilk arşiv (`docs/evidence/ui-009-p08/`, 70 görüntü, `results.json`, `SHA256SUMS`) korunur; `972dc65` için ölçüm ve görüntüler `docs/evidence/ui-009-p08/final-review/` alt klasöründe ve `final-review/SHA256SUMS` içindedir. `419feb9` ürün ağacı `972dc65` ile birebir aynıdır. #701 exact-head hosted CI (`419feb9`, [koşu 49355439919](https://github.com/emrahozcelik/servora-med/actions/runs/49355439919)) 9/9 uygulanabilir kontrolle geçti (release-package atlandı, 0 hata); PR mergeable ve CLEAN.
+- **Ölçülmeyen sınırlar:** Fiziksel mobil/masaüstü cihazlar, kurulu Safari, fiziksel tarayıcı yakınlaştırması, sanal klavye, ekran okuyucu/yardımcı teknoloji ve canlı PostgreSQL/Fastify yetki kabulü yerel sentetik koşuda `NOT_RUN`. Kapsam değişiminin ilk DOM'u jsdom'da React Profiler ile doğrulandı; gerçek tarayıcıda eski verinin ekranda kalma süresi ayrıca ölçülmedi. #700 dokümantasyonu #701'den ayrı tutulur. Merge, Wave 3, aktivasyon ve production `HOLD`; owner onayı gerekir.
+
+Aşağıdaki tasarım önerisi bölümü tarihsel kayıttır. Uygulama sonuçları için bu kapanış değerlendirmesi ve PR #701 kanıtları esastır.
 
 ## Amaç
 
