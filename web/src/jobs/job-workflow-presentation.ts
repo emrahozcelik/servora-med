@@ -514,6 +514,17 @@ function responsibilityFor(
           };
         }
       }
+      if (viewerIsAssignee && (job.assignmentOffer?.state === 'DECLINED'
+        || job.assignmentOffer?.state === 'RELEASED'
+        || (job.assignmentOffer?.state === 'WITHDRAWN' && job.assignmentOffer.closeReason === 'PLANNED_WINDOW_PASSED'))) {
+        return {
+          role: 'STAFF',
+          title: 'Yönetici kararı bekleniyor',
+          description: 'Atama teklifi kapandı. Yöneticinizin yeni kararını bekleyin.',
+          consequence: null,
+          submission: null,
+        };
+      }
       if (job.assignmentOffer?.state === 'EXPIRED') {
         return viewerIsAssignee
           ? {

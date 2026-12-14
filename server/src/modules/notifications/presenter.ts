@@ -70,8 +70,8 @@ export const NOTIFICATION_MESSAGES: Record<NotificationKind, Readonly<{ title: s
   // V3-FIX-01/02. The request names the operational question, not a lifecycle
   // change: the card stays open and nothing is completed by answering it.
   'job.outcome_review_requested': {
-    title: 'Teslimat sonucunuz bekleniyor',
-    body: 'Yöneticiniz bir teslimat görevinin sonucunu bildirmenizi istiyor.',
+    title: 'İş sonucu bekleniyor',
+    body: 'Yöneticiniz işin sonucunu bildirmenizi istiyor.',
   },
   'job.outcome_review_answered': {
     title: 'Sonuç bildirimi yanıtlandı',
@@ -99,8 +99,26 @@ export const NOTIFICATION_MESSAGES: Record<NotificationKind, Readonly<{ title: s
   },
 };
 
+function notificationMessage(record: NotificationRecord) {
+  const subject = record.outcomeJobType === 'SALES_MEETING' ? 'Görüşme'
+    : record.outcomeJobType === 'PRODUCT_DELIVERY' ? 'Teslimat' : null;
+  if (subject && record.kind === 'job.outcome_review_requested') {
+    return {
+      title: `${subject} sonucunuz bekleniyor`,
+      body: `Yöneticiniz ${subject.toLocaleLowerCase('tr-TR')} sonucunu bildirmenizi istiyor.`,
+    };
+  }
+  if (subject && record.kind === 'job.outcome_review_answered') {
+    return {
+      title: `${subject} yanıtı geldi`,
+      body: `${subject} için personelin yanıtını inceleyip karar verin.`,
+    };
+  }
+  return NOTIFICATION_MESSAGES[record.kind];
+}
+
 export function presentNotification(record: NotificationRecord): PublicNotification {
-  const message = NOTIFICATION_MESSAGES[record.kind];
+  const message = notificationMessage(record);
   return {
     id: record.id,
     kind: record.kind,

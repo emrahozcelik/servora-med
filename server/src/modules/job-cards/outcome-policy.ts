@@ -9,7 +9,7 @@ export type OutcomeTarget = 'DELIVERY' | 'NEVER_ACCEPTED' | 'PRIOR_CYCLE' | 'CUR
 export type OutcomeReview = {
   id: string; version: number; phase: 'AWAITING_MANAGER' | 'AWAITING_STAFF';
   elsewhere:boolean; source:string; action:string; actual:string|null; evidence:string|null; manager:string|null; plan:string|null; purpose:string|null;
-  kind: OutcomeTarget; proof: string; by: string; reason: string;
+  kind: OutcomeTarget; proof: string; by: string; reason: string; recordedAt?: string;
 };
 export type OutcomeFacts = {
   id: string; version: number; staff: string; customer: string; sale: string | null;
@@ -72,6 +72,7 @@ export function outcomePolicy(f: OutcomeFacts, actor: JobCardActor, prerequisite
     kind: review?.kind ?? f.applied?.kind ?? kind ?? null, actual: review?.actual ?? f.applied?.actual ?? null,
     // The conversation's last step, so the client can name who is expected to
     // act without re-deriving it from the phase alone.
+    responseAt: review?.action === 'REPORT_NOT_DELIVERED' ? review.recordedAt ?? null : null,
     lastAction: review?.action ?? f.applied?.action ?? null,
     elsewhere: review?.elsewhere === true,
     purpose: review?.purpose ?? f.applied?.purpose ?? null,

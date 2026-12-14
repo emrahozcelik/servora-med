@@ -2,6 +2,9 @@ import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
 
+import { PostgresNotificationRepository } from '../src/modules/notifications/repository.js';
+import { presentNotification } from '../src/modules/notifications/presenter.js';
+import { buildPushPayload } from '../src/modules/web-push/payload.js';
 import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
 import { OutcomeService } from '../src/modules/job-cards/outcome-service.js';
 import type { RealtimeEventRecord } from '../src/modules/realtime/types.js';
@@ -94,6 +97,20 @@ async function meetingFixture(pool:Pool,kind:'S1'|'E1'|'G'|'EARLY',slotMinutes=2
     service,disabled:new OutcomeService(pool, false,repo,service)};
 }
 
+async function expectRequest(pool: Pool, staff: { organizationId: string; id: string }, id: string, subject: string) {
+  const repo = new PostgresNotificationRepository(pool);
+  const viewer = { organizationId: staff.organizationId, userId: staff.id };
+  const { items } = await repo.list(viewer, { limit: 10, cursor: null });
+  const requests = items.filter(row => row.entityId === id && row.kind === 'job.outcome_review_requested');
+  expect(requests).toHaveLength(1);
+  const message = presentNotification(requests[0]!);
+  expect(message.title).toBe(subject + ' sonucunuz bekleniyor');
+  expect(message.body).toContain(subject.toLocaleLowerCase('tr-TR'));
+  expect(buildPushPayload(message)).toMatchObject({ url: '/jobs/' + id, title: message.title, body: message.body });
+  const read = await repo.markRead(viewer, message.id);
+  expect(presentNotification(read!)).toMatchObject({ title: message.title, body: message.body });
+}
+
 const notificationCounts = async (pool: Pool, jobId: string) => {
   const rows = (await pool.query('SELECT kind, recipient_user_id FROM in_app_notifications WHERE entity_id=$1', [jobId])).rows;
   return rows.map((row) => ({ kind: row.kind, recipient: row.recipient_user_id })).sort((a, b) => a.kind.localeCompare(b.kind));
@@ -114,6 +131,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Outcome review continuity / rea
       const requestCommand = command(before, 'REQUEST', { reason: 'Please report the delivery result.' });
       const receipt = await active.execute(manager, id, requestCommand);
       expect(receipt.phase).toBe('AWAITING_STAFF');
+      await expectRequest(pool, staff, id, 'Teslimat');
       expect(published).toHaveLength(1);
       expect(published[0].type).toBe('job.updated');
       expect(published[0].audience.userIds).toContain(staff.id);
@@ -171,6 +189,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Outcome review continuity / rea
       ]));
       expect((await active.pending(manager, '0')).items).toEqual([{ id, title: expect.any(String), phase: 'AWAITING_MANAGER' }]);
       const managerView = await active.read(manager, id);
+      expect(managerView.responseAt).toBeTruthy();
       expect(managerView.lastAction).toBe('REPORT_NOT_DELIVERED');
       expect(managerView.phase).toBe('AWAITING_MANAGER');
       // Delivery CONFIRM may only ask again; it never approves a negative report.
@@ -203,6 +222,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Outcome review continuity / rea
       for (const kind of ['S1', 'E1'] as const) {
         const { id, staff, manager, active } = await meetingFixture(pool, kind);
         await active.execute(manager, id, command(await active.read(manager, id), 'REQUEST'));
+        await expectRequest(pool, staff, id, 'Görüşme');
         const staffView = await active.read(staff, id);
         expect(staffView.actions).toContain('REPORT_NOT_DELIVERED');
         await active.execute(staff, id, command(staffView, 'REPORT_NOT_DELIVERED',
@@ -217,6 +237,26 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Outcome review continuity / rea
         await expect(active.execute(manager, id, command(managerView, 'CONFIRM', { plan: 'RELEASE' })))
           .rejects.toMatchObject({ statusCode: 409 });
       }
+    });
+  });
+
+  it('preserves a retracted negative answer and restricts withdrawal to the performer', async () => {
+    await withPmSchema('withdraw_negative', async (pool) => {
+      const { id, staff, manager, otherStaff, active, disabled } = await deliveryFixture(pool);
+      await active.execute(manager, id, command(await active.read(manager, id), 'REQUEST'));
+      await active.execute(staff, id, command(await active.read(staff, id), 'REPORT_NOT_DELIVERED', { reason: 'Uncertain' }));
+      expect((await active.pending(manager, '0')).items).toHaveLength(1);
+      const withdraw = command(await active.read(staff, id), 'WITHDRAW', { reason: 'Correction needed' });
+      await expect(active.execute(otherStaff, id, withdraw)).rejects.toMatchObject({ statusCode: 403 });
+      expect((await active.read(manager, id)).actions).not.toContain('WITHDRAW');
+      const receipt = await active.execute(staff, id, withdraw);
+      expect(receipt.phase).toBe('WITHDRAWN');
+      expect(await disabled.execute(staff, id, withdraw)).toEqual(receipt);
+      // Characterization only. A persistent manager decision needs separate approval.
+      expect((await active.pending(manager, '0')).items).toHaveLength(0);
+      expect((await pool.query('SELECT action, reason FROM job_outcome_events WHERE job_card_id=$1 ORDER BY event_no', [id])).rows)
+        .toMatchObject([{ action: 'REQUEST' }, { action: 'REPORT_NOT_DELIVERED', reason: 'Uncertain' },
+          { action: 'WITHDRAW', reason: 'Correction needed' }]);
     });
   });
 

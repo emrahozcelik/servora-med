@@ -34,6 +34,7 @@ export function parseReview(value: unknown) {
     reason: nullableString(v.reason, 'reason'),
     actual: nullableString(v.actual ?? null, 'actual'),
     kind: nullableString(v.kind ?? null, 'kind'),
+    responseAt: nullableString(v.responseAt ?? null, 'responseAt'),
     lastAction: nullableString(v.lastAction ?? null, 'lastAction'),
     purpose: nullableString(v.purpose ?? null, 'purpose'),
     independentTitle: nullableString(v.independentTitle ?? null, 'independentTitle'),
@@ -256,7 +257,7 @@ export function OutcomeReview(
             : 'Görüşme bilgileri';
   return (
     <section className="card outcome-panel" data-outcome-review="" aria-label={question}>
-      <OutcomeContext view={view} delivery={delivery} />
+      <OutcomeContext view={view} delivery={delivery} assignee={props.job.assignee.name} />
       {view.actions.length > 0 && (
         <fieldset ref={group} className="manager-recovery-decisions" disabled={props.disabled}>
           <legend>{question}</legend>
@@ -573,7 +574,7 @@ export function OutcomeFields({
   );
 }
 
-export function OutcomeContext({ view, delivery }: { view: View; delivery: boolean }) {
+export function OutcomeContext({ view, delivery, assignee }: { view: View; delivery: boolean; assignee: string }) {
   const evidence = view.evidence
     ?.replace(/^IN_PERSON · /, 'Yüz yüze · ')
     .replace(/^ONLINE · /, 'Çevrim içi · ')
@@ -596,8 +597,8 @@ export function OutcomeContext({ view, delivery }: { view: View; delivery: boole
               ? 'Personel teslimatın tamamlanmadığını bildirdi.'
               : 'Personel görüşmenin gerçekleşmediğini bildirdi.'}
           </strong>{' '}
-          İş açık kaldı ve {delivery ? 'teslim kaydı' : 'görüşme kaydı'} oluşmadı. Açıklamayı
-          inceleyip karar verin.
+          İş açık kaldı ve {delivery ? 'teslim kaydı' : 'görüşme kaydı'} oluşmadı.{' '}
+          {view.actions.includes('RETURN') ? 'Açıklamayı inceleyip karar verin.' : 'Yöneticiniz yanıtınızı inceleyecek.'}
         </p>
       )}
       {view.phase === 'AWAITING_STAFF' && (
@@ -612,7 +613,11 @@ export function OutcomeContext({ view, delivery }: { view: View; delivery: boole
       )}
       {view.reason && !view.evidence?.endsWith(' · ' + view.reason) && (
         <p>
-          <strong>{negative ? 'Personel açıklaması' : 'İnceleme notu'}</strong> · {view.reason}
+          <strong>{negative ? 'Güncel yanıt' : 'İnceleme notu'}</strong>
+          {negative && <> · {assignee}{view.responseAt && <> · <time dateTime={view.responseAt}>
+            {new Date(view.responseAt).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' })}
+          </time></>}</>}
+          <br />{view.reason}
         </p>
       )}
       {view.slotState === 'EXPIRED' && (

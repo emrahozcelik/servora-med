@@ -55,6 +55,7 @@ export type NotificationRecord = Readonly<{
   kind: NotificationKind;
   entityType: NotificationEntityType;
   entityId: string;
+  outcomeJobType?: string | null;
   createdAt: Date;
   readAt: Date | null;
 }>;

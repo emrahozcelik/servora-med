@@ -92,6 +92,14 @@ describe('Sonuçlandırma incelemesi',()=>{
     expect(host.textContent).toContain('Bu kartta sonuç veya teslim kaydı oluşmaz');
     expect(host.querySelector('input[type=checkbox]')).toBeNull();
   });
+  it('distinguishes the latest negative answer from the earlier assignment', async () => {
+    const responseAt = '2026-12-14T07:22:00.000Z';
+    await render({ ...base, reviewId: 'open', phase: 'AWAITING_MANAGER', lastAction: 'REPORT_NOT_DELIVERED',
+      actions: ['RETURN'], reason: 'Dört ürün eksik.', responseAt });
+    expect(host.textContent).toContain('Güncel yanıt · Görevli');
+    expect(host.querySelector('time')?.dateTime).toBe(responseAt);
+    expect(host.textContent).toContain('Dört ürün eksik.');
+  });
   it('separates a partial delivery from approval and never carries the full delivery statement across',async()=>{
     const {fetch}=await render({...base,actions:['APPLY','REPORT_NOT_DELIVERED'],phase:'AWAITING_STAFF'});
     expect(host.querySelector('input:checked')).toBeNull();

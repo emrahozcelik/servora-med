@@ -233,7 +233,7 @@ export function FieldVerification({ value, disabled }: {
       )}
       <h3>Yönetici tarafından kaydedilen müşteri teyidi</h3>
       <p>Kayıtlı müşteri irtibatıyla görüşerek gerçekleşme bilgilerini teyit edin. Bu kayıt
-        yöneticinin müşteri teyidi beyanıdır; sistem fiziksel teslimatı bağımsız olarak doğrulamaz.</p>
+        yöneticinin müşteri teyidi beyanıdır. Sistem {summary.lines.length ? 'fiziksel teslimatı' : 'görüşmenin gerçekleştiğini'} bağımsız olarak doğrulamaz.</p>
       <p className="form-help">Gerçekleşme zamanını ve {summary.lines.length
         ? 'alıcıyı, ürünleri ve miktarları' : 'görüşmenin yapıldığını'} yalnız müşteriyle
         görüşerek kaydedin.</p>
@@ -266,10 +266,10 @@ export function FieldVerification({ value, disabled }: {
 export function FieldVerificationAudit({ job, enabled }: {
   job: { id: string; version: number }; enabled: boolean;
 }) {
-  const [approval, setApproval] = useState<Summary['approval']>(null);
+  const [summary, setSummary] = useState<Summary | null>(null);
   useEffect(() => {
     if (!enabled) {
-      setApproval(null);
+      setSummary(null);
       return;
     }
     const abort = new AbortController();
@@ -277,17 +277,17 @@ export function FieldVerificationAudit({ job, enabled }: {
       .then(value => {
         if (abort.signal.aborted) return;
         const review = object(value).review;
-        setApproval(review === null ? null : parseSummary(review).approval);
-      }).catch(() => { if (!abort.signal.aborted) setApproval(null); });
+        setSummary(review === null ? null : parseSummary(review));
+      }).catch(() => { if (!abort.signal.aborted) setSummary(null); });
     return () => abort.abort();
   }, [enabled, job.id, job.version]);
 
-  if (!approval) return null;
+  if (!summary?.approval || summary.jobVersion !== job.version) return null;
+  const { approval } = summary;
   return (
     <section className="card" aria-label="Yönetici tarafından kaydedilen müşteri teyidi" data-field-verification-audit="true">
       <h3>Yönetici tarafından kaydedilen müşteri teyidi</h3>
-      <p className="form-help">Bu kayıt yöneticinin müşteri teyidi beyanıdır. Sistem fiziksel
-        teslimatı bağımsız olarak doğrulamaz.</p>
+      <p className="form-help">Bu kayıt yöneticinin müşteri teyidi beyanıdır. Sistem {summary.lines.length ? 'fiziksel teslimatı' : 'görüşmenin gerçekleştiğini'} bağımsız olarak doğrulamaz.</p>
       <p><strong>Yöntem:</strong> Müşteri geri araması</p>
       {approval.managerName && <p><strong>Onaylayan yönetici:</strong> {approval.managerName}</p>}
       <p><strong>Teyit alınan irtibat:</strong> {approval.contactName}</p>

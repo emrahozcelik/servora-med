@@ -321,8 +321,8 @@ const LABELS: Record<KnownJobCardActivityEvent, string> = {
   JOB_ASSIGNMENT_OFFER_EXPIRED: 'Kabul süresi yanıtsız geçti',
   JOB_ASSIGNMENT_REMINDER_SENT: 'Personele kabul hatırlatması gönderildi',
   JOB_ASSIGNMENT_OFFER_WITHDRAWN: 'Kabul teklifi geri çekildi',
-  JOB_OUTCOME_REVIEW_REQUESTED: 'Teslimat sonucu istendi',
-  JOB_OUTCOME_REVIEW_ANSWERED: 'Personele sonuç bildirimi yanıtlandı',
+  JOB_OUTCOME_REVIEW_REQUESTED: 'İş sonucu istendi',
+  JOB_OUTCOME_REVIEW_ANSWERED: 'Personel sonuç talebini yanıtladı',
   JOB_OUTCOME_REVIEW_CHANGED: 'Sonuçlandırma incelemesi güncellendi',
 };
 

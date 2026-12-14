@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import type { Pool, PoolClient } from 'pg';
 
+import { OUTCOME_JOB_TYPE_SQL } from '../notifications/repository.js';
 import type { NotificationEntityType } from '../notifications/types.js';
 
 export type PushSubscriptionMaterial = Readonly<{
@@ -796,6 +797,7 @@ export class PostgresWebPushRepository implements WebPushRepository {
                notification.kind,
                notification.entity_type,
                notification.entity_id,
+               ${OUTCOME_JOB_TYPE_SQL},
                notification.created_at,
                notification.read_at,
                subscription.endpoint,
@@ -1053,6 +1055,7 @@ export type ClaimedWebPushDelivery = Readonly<{
     kind: string;
     entityType: string;
     entityId: string;
+    outcomeJobType?: string | null;
     createdAt: Date;
     readAt: Date | null;
   }>;
@@ -1118,6 +1121,7 @@ type WebPushClaimedDeliveryRow = {
   kind: string;
   entity_type: string;
   entity_id: string;
+  outcome_job_type: string | null;
   created_at: Date;
   read_at: Date | null;
   endpoint: string;
@@ -1138,6 +1142,7 @@ function mapClaimedDelivery(row: WebPushClaimedDeliveryRow): ClaimedWebPushDeliv
       kind: row.kind,
       entityType: row.entity_type,
       entityId: row.entity_id,
+      outcomeJobType: row.outcome_job_type,
       createdAt: row.created_at,
       readAt: row.read_at,
     },

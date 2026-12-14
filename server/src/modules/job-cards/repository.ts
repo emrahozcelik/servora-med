@@ -3763,7 +3763,8 @@ async function assertNoOpenOutcome(client: PoolClient, organizationId: string, j
   const open = await client.query(`SELECT 1 FROM job_outcome_reviews
     WHERE organization_id=$1 AND job_card_id=$2 AND closed_at IS NULL`, [organizationId, jobCardId]);
   if (open.rowCount) throw new AppError('VERSION_CONFLICT', 409,
-    'Sonuçlandırma incelemesi açık. Önce incelemeyi tamamlayın veya gerekçeyle geri çekin.');
+    'Sonuçlandırma incelemesi açık. Önce incelemeyi tamamlayın veya gerekçeyle geri çekin.',
+    { reason: 'OUTCOME_REVIEW_OPEN' });
 }
 
 export class PostgresJobCardTransaction implements JobCardTransaction {
