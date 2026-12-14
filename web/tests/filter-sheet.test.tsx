@@ -227,7 +227,7 @@ describe('filter sheets and active counts', () => {
       root!.render(
         <JobFilters
           user={manager}
-          filters={{ view: 'list', offset: 0, status: 'active' }}
+          filters={{ view: 'list', offset: 0, status: 'active', priority: 'high' }}
           onApply={onApply}
           onClear={onClear}
           onChange={onChange}
@@ -255,7 +255,7 @@ describe('filter sheets and active counts', () => {
     // Clear filters resets the checkbox draft back to unchecked.
     const triggerAgain = host.querySelector<HTMLButtonElement>('button[aria-label^="Filtreler"]');
     await act(async () => triggerAgain?.click());
-    const clear = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Temizle');
+    const clear = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Tümünü temizle');
     await act(async () => clear?.click());
     expect(onClear).toHaveBeenCalledTimes(1);
   });
@@ -387,7 +387,7 @@ describe('filter sheets and active counts', () => {
     expect(onApply).not.toHaveBeenCalled();
   });
 
-  it('shows desktop Filtreleri temizle only when filters are active and calls onClear', async () => {
+  it('shows desktop Tümünü temizle only when filters are active and calls onClear', async () => {
     setNarrow(false);
     host = document.createElement('div');
     document.body.append(host);
@@ -407,7 +407,7 @@ describe('filter sheets and active counts', () => {
         />,
       );
     });
-    expect(Array.from(host.querySelectorAll('button')).some((b) => b.textContent === 'Filtreleri temizle')).toBe(false);
+    expect(Array.from(host.querySelectorAll('button')).some((b) => b.textContent === 'Tümünü temizle')).toBe(false);
 
     // A quick-view membership is not a filter: no clear action that would
     // leave the chosen view.
@@ -425,7 +425,7 @@ describe('filter sheets and active counts', () => {
           />,
         );
       });
-      expect(Array.from(host.querySelectorAll('button')).some((b) => b.textContent === 'Filtreleri temizle'))
+      expect(Array.from(host.querySelectorAll('button')).some((b) => b.textContent === 'Tümünü temizle'))
         .toBe(false);
     }
 
@@ -442,9 +442,86 @@ describe('filter sheets and active counts', () => {
         />,
       );
     });
-    const clearButton = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Filtreleri temizle');
+    const clearButton = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Tümünü temizle');
     expect(clearButton).toBeTruthy();
     await act(async () => clearButton!.click());
     expect(onClear).toHaveBeenCalledTimes(1);
+  });
+  it('keeps the unsubmitted search through dismiss and apply without counting it', async () => {
+    setNarrow(true);
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    const onApply = vi.fn();
+    await act(async () => root!.render(<JobFilters user={manager} boardSupported
+      filters={{ view: 'list', offset: 25, q: 'Titanyum', priority: 'high' }}
+      onApply={onApply} onClear={vi.fn()} onChange={vi.fn()} onViewChange={vi.fn()} />));
+    const input = host.querySelector<HTMLInputElement>('#job-search')!;
+    const trigger = host.querySelector<HTMLButtonElement>('.filter-sheet-trigger')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Seramik');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(host.querySelector('#job-applied-query')?.textContent).toContain('Titanyum');
+    await act(async () => trigger.click());
+    await act(async () => host!.querySelector<HTMLButtonElement>('.filter-sheet-header button')!.click());
+    expect(input.value).toBe('Seramik');
+    expect(onApply).not.toHaveBeenCalled();
+    await act(async () => trigger.click());
+    const priority = host.querySelector<HTMLSelectElement>('#job-priority')!;
+    await act(async () => {
+      priority.value = 'urgent';
+      priority.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(host.querySelector('.filter-draft-note')?.textContent).toContain('Yüksek');
+    expect(trigger.dataset.filterCount).toBe('1');
+    await act(async () => host!.querySelector<HTMLButtonElement>('.filter-sheet-actions .primary-button')!.click());
+    expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ q: 'Titanyum', priority: 'urgent' }));
+    expect(input.value).toBe('Seramik');
+    await act(async () => host!.querySelector<HTMLButtonElement>('.job-search-submit')!.click());
+    expect(onApply).toHaveBeenLastCalledWith({ q: 'Seramik' });
+  });
+
+  it('does not expose a staff assignee or count a quick view as a narrowing criterion', async () => {
+    setNarrow(true);
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root!.render(<JobFilters user={{ ...manager, role: 'STAFF' }} boardSupported={false}
+      filters={{ view: 'list', offset: 0, overdue: true, assignedTo: 'restricted' }}
+      onApply={vi.fn()} onClear={vi.fn()} onChange={vi.fn()} onViewChange={vi.fn()} />));
+    const trigger = host.querySelector<HTMLButtonElement>('.filter-sheet-trigger')!;
+    expect(trigger.dataset.filterCount).toBe('0');
+    await act(async () => trigger.click());
+    expect(host.querySelector('#job-assignee')).toBeNull();
+    expect(host.innerHTML).not.toContain('restricted');
+    expect(host.querySelector('.filter-sheet-actions .secondary-button')).toBeNull();
+  });
+
+  it('removes a terminal refinement within closed jobs and keeps raw IDs out of labels', async () => {
+    setNarrow(false);
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    const onApply = vi.fn();
+    await act(async () => root!.render(<JobFilters user={manager} boardSupported={false}
+      filters={{ view: 'list', offset: 25, status: 'COMPLETED', customerId: 'sensitive-id' }}
+      onApply={onApply} onClear={vi.fn()} onChange={vi.fn()} onViewChange={vi.fn()} />));
+    expect(host.querySelector('.applied-filters')?.innerHTML).not.toContain('sensitive-id');
+    await act(async () => host!.querySelector<HTMLButtonElement>('[data-filter-remove="status"]')!.click());
+    expect(onApply).toHaveBeenCalledWith({ status: 'closed' });
+  });
+
+  it.each(['SALE', 'WEEKLY_REPORT'] as const)('keeps applied %s when submitting a desktop search', async type => {
+    setNarrow(false);
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    const onApply = vi.fn();
+    await act(async () => root!.render(<JobFilters user={manager} boardSupported
+      filters={{ view: 'list', offset: 0, q: 'Ege', type }}
+      onApply={onApply} onClear={vi.fn()} onChange={vi.fn()} onViewChange={vi.fn()} />));
+    await act(async () => host!.querySelector<HTMLButtonElement>('.job-search-submit')!.click());
+    expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ q: 'Ege', type }));
   });
 });

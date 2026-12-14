@@ -15,6 +15,9 @@ export type ResponsiveDrawerProps = {
   onDismiss: () => void;
   onApply: () => void;
   onClear: () => void;
+  clearLabel?: string;
+  clearHint?: string;
+  hideClear?: boolean;
   children: ReactNode;
   returnFocusRef?: RefObject<HTMLElement | null>;
 };
@@ -29,6 +32,9 @@ export function ResponsiveDrawer({
   onDismiss,
   onApply,
   onClear,
+  clearLabel = 'Temizle',
+  clearHint,
+  hideClear,
   children,
   returnFocusRef,
 }: ResponsiveDrawerProps): ReactNode {
@@ -94,7 +100,9 @@ export function ResponsiveDrawer({
         </div>
         <div className="filter-sheet-body">{children}</div>
         <div className="filter-sheet-actions">
-          <button type="button" className="secondary-button" onClick={onClear}>Temizle</button>
+          {!!clearHint && <p id={titleId + '-reset'}>{clearHint}</p>}
+          {!hideClear && <button type="button" className="secondary-button" onClick={onClear}
+            aria-describedby={clearHint ? titleId + '-reset' : undefined}>{clearLabel}</button>}
           <button type="button" className="primary-button compact-button" onClick={onApply}>
             Uygula
           </button>

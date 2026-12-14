@@ -129,8 +129,9 @@ export function PageHeader({
   const eyebrowText = eyebrow;
   return (
     <header className="page-header" data-page-header={resolved.identity.id}>
-      {resolved.identity.id === 'jobDetail' && resolvedReturn.showContextControl
-        ? <div className="job-origin">{breadcrumbNode}{returnNode}</div>
+      {(resolved.identity.id === 'jobDetail' || (resolved.identity.id === 'customerDetail' && navigation?.contextReturn?.identityId === 'customers'))
+        && resolvedReturn.showContextControl
+        ? <div className={resolved.identity.id === 'jobDetail' ? 'job-origin' : 'customer-origin'}>{breadcrumbNode}{returnNode}</div>
         : <>{breadcrumbNode}{returnNode}</>}
       {eyebrowText && (
         <p className="page-header-eyebrow">{eyebrowText}</p>

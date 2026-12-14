@@ -1,3 +1,5 @@
+import { customerFiltersFromParams } from '../customer-search';
+import { canonicalJobSearchParams } from '../jobs/job-search';
 import type { CurrentUser } from '../services/api';
 import { resolveIdentityTitle } from './navigation-model';
 import {
@@ -125,12 +127,13 @@ export type ResolvedReturn = {
  * applies. Root routes (hierarchy === null) never produce return navigation —
  * not even with a syntactically valid known context — so context can never
  * manufacture return chrome on a root. Desktop control appears only when
- * context pathname meaningfully differs from hierarchy pathname.
+ * the context changes the path or returns to a distinct list selection.
  */
 export function resolveReturnTarget(
   hierarchy: HierarchyParent | null,
   context: ValidContextReturn | null,
   role: CurrentUser['role'],
+  destination?: RouteId,
 ): ResolvedReturn {
   if (!hierarchy) {
     return { returnTarget: null, showContextControl: false, desktopContextLabel: null };
@@ -146,6 +149,32 @@ export function resolveReturnTarget(
       showContextControl: true,
       desktopContextLabel: returnLabel(id, label),
     };
+  }
+  // A validated, non-default list is a distinct destination from its root.
+  if (context.search && ((destination === 'customerDetail' && context.identityId === 'customers')
+    || (destination === 'jobDetail' && context.identityId === 'jobs'))) {
+    const params = new URLSearchParams(context.search);
+    let filtered: boolean;
+    let hasPosition: boolean;
+    let board = false;
+    if (context.identityId === 'jobs') {
+      const query = canonicalJobSearchParams(params);
+      if (role === 'STAFF') query.delete('assignedTo');
+      board = query.get('view') === 'board';
+      hasPosition = query.has('offset') || board;
+      query.delete('offset');
+      query.delete('view');
+      filtered = query.size > 0;
+    } else {
+      const { offset, limit: _limit, ...filters } = customerFiltersFromParams(params);
+      hasPosition = Boolean(offset);
+      filtered = Object.keys(filters).length > 0;
+    }
+    if (filtered || hasPosition) {
+      const label = board ? (filtered ? 'Filtreli panoya dön' : 'Panoya dön')
+        : filtered ? 'Filtreli listeye dön' : 'Listeye dön';
+      return { returnTarget: { to: contextReturnHref(context), label }, showContextControl: true, desktopContextLabel: label };
+    }
   }
   // Redundant context (same destination): preserve query for mobile return
   // but suppress the desktop control; label stays hierarchy.

@@ -120,4 +120,33 @@ describe('single desktop route identity (shell + PageHeader composition)', () =>
     expect(container.querySelector('.route-return-link')?.textContent).toBe('‹ Takvim');
     expect(container.querySelectorAll('h1.page-header-title')).toHaveLength(1);
   });
+  it.each([
+    ['/customers/c-1', '/customers', '?city=Ankara&offset=6', 'Filtreli listeye dön'],
+    ['/jobs/job-1', '/jobs', '?priority=high&offset=25', 'Filtreli listeye dön'],
+    ['/jobs/job-1', '/jobs', '?offset=25', 'Listeye dön'],
+    ['/jobs/job-1', '/jobs', '?view=board', 'Panoya dön'],
+    ['/jobs/job-1', '/jobs', '?view=board&priority=high', 'Filtreli panoya dön'],
+    ['/customers/c-1', '/customers', '?offset=6', 'Listeye dön'],
+  ])('keeps the hierarchy and a separate safe list return for %s from %s%s', async (path, parent, search, label) => {
+    await renderRoute(manager, true, path, { from: { pathname: parent, search } });
+    expect(container.querySelector('.route-breadcrumb a')?.getAttribute('href')).toBe(parent);
+    for (const selector of ['.route-context-control', '.route-return-link']) {
+      const back = container.querySelector(selector)!;
+      expect(back.getAttribute('href')).toBe(parent + search);
+      expect(back.textContent).toContain(label);
+    }
+  });
+
+  it.each(['?status=active&offset=0', '?view=list', '?unknown=1'])('omits redundant job context %s', async search => {
+    await renderRoute(manager, true, '/jobs/job-1', { from: { pathname: '/jobs', search } });
+    expect(container.querySelector('.route-context-control')).toBeNull();
+  });
+
+  it('keeps direct and unsafe entries on the hierarchy fallback', async () => {
+    await renderRoute(manager, false, '/customers/c-1', { from: { pathname: '//customers', search: '?offset=6' } });
+    const back = container.querySelector('.route-return-link')!;
+    expect(back.textContent).toBe('‹ Müşteriler');
+    expect(back.getAttribute('href')).toBe('/customers');
+    expect(container.querySelector('.route-context-control')).toBeNull();
+  });
 });

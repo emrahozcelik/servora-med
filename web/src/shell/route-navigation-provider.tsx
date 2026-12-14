@@ -89,7 +89,7 @@ export function RouteNavigationProvider({
     const breadcrumb = buildBreadcrumb(match, resolved.effectiveTitle, ancestorLabels, user.role);
     const hierarchyParent = resolveHierarchyParent(match, ancestorLabels, user.role);
     const contextReturn = validateContextReturn(location.state, user);
-    const resolvedReturn = resolveReturnTarget(hierarchyParent, contextReturn, user.role);
+    const resolvedReturn = resolveReturnTarget(hierarchyParent, contextReturn, user.role, resolved.identity.id);
     const restore = contextReturn && resolvedReturn.returnTarget
       ? validateContextReturn({ from: location.state?.fromContext }, user)
       : null;

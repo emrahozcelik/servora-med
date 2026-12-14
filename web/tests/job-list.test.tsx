@@ -944,7 +944,8 @@ describe('routed JobCard workspace', () => {
       .find((button) => button.getAttribute('aria-label')?.startsWith('Filtreler'))!;
     await act(async () => trigger.click());
     const clear = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
-      .find((button) => button.textContent === 'Temizle')!;
+      .find((button) => button.textContent === 'Tümünü temizle')!;
+    expect(document.getElementById(clear.getAttribute('aria-describedby')!)?.textContent).toContain('Aktif işlere dön');
     await act(async () => clear.click());
     expect(router.state.location.search).toBe('');
     expect(container.querySelector('[data-job-view-mode-notice]')?.textContent)
