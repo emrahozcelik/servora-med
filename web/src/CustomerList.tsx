@@ -1,5 +1,6 @@
+import { customerFiltersFromParams } from './customer-search';
 import {
-  useEffect, useRef, useState, type FormEvent, type MouseEvent, type RefObject,
+  startTransition, useEffect, useRef, useState, type FormEvent, type MouseEvent, type RefObject,
 } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -22,13 +23,15 @@ import { isTrPhoneMaskComplete } from './ui/phone';
 import { EmptyState } from './ui/antd/EmptyState';
 import { ResultState } from './ui/antd/ResultState';
 import { isInteractiveTarget } from './ui/clickable-card';
-import { FilterSheet, countTruthy } from './ui/FilterSheet';
+import { AppliedFilters, FilterDraftNote, ListSearch, type AppliedFilter } from './ui/ListFilters';
+import { FilterSheet } from './ui/FilterSheet';
 import { SignalGlyph } from './ui/signal-icons';
 import { useNarrowShell } from './ui/useResponsive';
 import { DEFAULT_LIST_PAGE_SIZE, lastListPageOffset, normalizeListOffset } from './ui/pagination';
 import { ServoraListPagination } from './ui/antd/ServoraPagination';
 import { useRegisterPageCreateAction } from './shell/page-create-action';
 
+export { customerFiltersFromParams };
 export { createRequestGate, createTemporaryReferenceBuffer } from './services/request-gate';
 
 export type CustomerFilterValues = Partial<CustomerFilters>;
@@ -38,33 +41,20 @@ export type CustomerListState =
   | { kind: 'ready'; customers: CustomerSummary[]; total?: number; offset?: number }
   | { kind: 'error'; message: string; retryable: boolean };
 
-export function customerFiltersFromParams(params: URLSearchParams): CustomerFilterValues {
-  const status = params.get('status');
-  const customerType = params.get('customerType');
-  const limitValue = params.get('limit'); const limit = limitValue === null ? NaN : Number(limitValue);
-  const offsetValue = params.get('offset'); const offset = offsetValue === null ? NaN : Number(offsetValue);
-  return {
-    ...(params.get('q') ? { q: params.get('q')! } : {}),
-    ...(status === 'prospect' || status === 'active' ? { status } : {}),
-    ...(customerType === 'clinic' || customerType === 'hospital' || customerType === 'dealer' || customerType === 'company' || customerType === 'other'
-      ? { customerType } : {}),
-    ...(params.get('city') ? { city: params.get('city')! } : {}),
-    ...(params.get('assignedStaffUserId') ? { assignedStaffUserId: params.get('assignedStaffUserId')! } : {}),
-    ...(params.get('unassigned') === 'true' ? { unassigned: true } : {}),
-    ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}),
-    ...(Number.isSafeInteger(offset) && offset >= 0 ? { offset: normalizeListOffset(offset) } : {}),
-  };
+function customerCriteria(filters: CustomerFilterValues, staff: StaffProfile[]) {
+  const assigned = staff.find(profile => profile.user.id === filters.assignedStaffUserId);
+  return [
+    { key: 'status', label: 'Durum', value: filters.status && customerStatusLabels[filters.status] },
+    { key: 'customerType', label: 'Müşteri türü', value: filters.customerType && customerTypeLabels[filters.customerType] },
+    { key: 'city', label: 'Şehir', value: filters.city },
+    { key: 'assignedStaffUserId', label: 'Sorumlu', value: filters.assignedStaffUserId && !filters.unassigned
+      ? assigned?.user.name ?? 'Sorumlu seçili' : undefined },
+    { key: 'unassigned', label: 'Atama', value: filters.unassigned ? 'Atanmamış' : undefined },
+  ].filter((item): item is Omit<AppliedFilter, 'remove'> => Boolean(item.value));
 }
 
 export function countActiveCustomerFilters(filters: CustomerFilterValues): number {
-  return countTruthy([
-    filters.q,
-    filters.status,
-    filters.customerType,
-    filters.city,
-    filters.assignedStaffUserId,
-    filters.unassigned,
-  ]);
+  return customerCriteria(filters, []).length;
 }
 
 type CustomerDraft = {
@@ -96,7 +86,21 @@ function CustomerFiltersView({ filters, staff, onChange, onApplyMany }: {
   const narrow = useNarrowShell();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [draft, setDraft] = useState(() => draftFromFilters(filters));
-  const activeCount = countActiveCustomerFilters(filters);
+  const criteria = customerCriteria(filters, staff);
+  const activeCount = criteria.length;
+  const hasAnyFilter = Boolean(filters.q || activeCount);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const desktopStatus = useRef<HTMLSelectElement>(null);
+  const search = <div className="field-group"><label htmlFor="customer-search">Müşteri ara</label>
+    <ListSearch id="customer-search" value={filters.q ?? ''} onChange={value => onChange('q', value)}
+      onClear={() => onChange('q', '')} /></div>;
+  const applied = <AppliedFilters fallback={narrow ? trigger : desktopStatus} onMore={narrow ? openSheet : undefined}
+    items={criteria.map(item => ({ ...item, remove: () => onChange(item.key, item.key === 'unassigned' ? false : '') }))} />;
+
+  function changeNote(key: keyof CustomerDraft) {
+    if (!narrow || draft[key] === draftFromFilters(filters)[key]) return null;
+    return <FilterDraftNote applied={criteria.find(item => item.key === key)?.value ?? 'filtre yok'} />;
+  }
 
   useEffect(() => {
     setDraft(draftFromFilters(filters));
@@ -113,8 +117,10 @@ function CustomerFiltersView({ filters, staff, onChange, onApplyMany }: {
   }
 
   function applySheet() {
-    onApplyMany?.(draft);
-    setSheetOpen(false);
+    startTransition(() => {
+      onApplyMany?.(draft);
+      setSheetOpen(false);
+    });
   }
 
   function clearSheet() {
@@ -122,36 +128,42 @@ function CustomerFiltersView({ filters, staff, onChange, onApplyMany }: {
       q: '', status: '', customerType: '', city: '', assignedStaffUserId: '', unassigned: false,
     };
     setDraft(cleared);
-    onApplyMany?.(cleared);
-    setSheetOpen(false);
+    startTransition(() => {
+      onApplyMany?.(cleared);
+      setSheetOpen(false);
+    });
   }
 
   const filterFields = (prefix: string) => (
     <>
-      <label className="field-group" htmlFor={`${prefix}-status`}>Durum
-        <select id={`${prefix}-status`} value={narrow ? draft.status : (filters.status ?? '')}
+      <label className="field-group" htmlFor={`${prefix}-status`}><span id={`${prefix}-status-label`}>Durum</span>
+        {changeNote('status')}
+        <select ref={desktopStatus} id={`${prefix}-status`} aria-labelledby={`${prefix}-status-label`} value={narrow ? draft.status : (filters.status ?? '')}
           onChange={(event) => (narrow
             ? setDraft({ ...draft, status: event.target.value })
             : onChange('status', event.target.value))}>
           <option value="">Aktif ve aday</option><option value="active">Yalnız aktif</option><option value="prospect">Yalnız aday</option>
         </select>
       </label>
-      <label className="field-group" htmlFor={`${prefix}-type`}>Müşteri türü
-        <select id={`${prefix}-type`} value={narrow ? draft.customerType : (filters.customerType ?? '')}
+      <label className="field-group" htmlFor={`${prefix}-type`}><span id={`${prefix}-type-label`}>Müşteri türü</span>
+        {changeNote('customerType')}
+        <select id={`${prefix}-type`} aria-labelledby={`${prefix}-type-label`} value={narrow ? draft.customerType : (filters.customerType ?? '')}
           onChange={(event) => (narrow
             ? setDraft({ ...draft, customerType: event.target.value })
             : onChange('customerType', event.target.value))}>
           <option value="">Tümü</option>{Object.entries(customerTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>
-      <label className="field-group" htmlFor={`${prefix}-city`}>Şehir
-        <input id={`${prefix}-city`} value={narrow ? draft.city : (filters.city ?? '')}
+      <label className="field-group" htmlFor={`${prefix}-city`}><span id={`${prefix}-city-label`}>Şehir</span>
+        {changeNote('city')}
+        <input id={`${prefix}-city`} aria-labelledby={`${prefix}-city-label`} value={narrow ? draft.city : (filters.city ?? '')}
           onChange={(event) => (narrow
             ? setDraft({ ...draft, city: event.target.value })
             : onChange('city', event.target.value))} />
       </label>
-      <label className="field-group" htmlFor={`${prefix}-staff`}>Sorumlu personel
-        <select id={`${prefix}-staff`}
+      <label className="field-group" htmlFor={`${prefix}-staff`}><span id={`${prefix}-staff-label`}>Sorumlu personel</span>
+        {changeNote('assignedStaffUserId')}
+        <select id={`${prefix}-staff`} aria-labelledby={`${prefix}-staff-label`}
           value={narrow ? draft.assignedStaffUserId : (filters.assignedStaffUserId ?? '')}
           disabled={narrow ? draft.unassigned : (filters.unassigned ?? false)}
           onChange={(event) => (narrow
@@ -160,33 +172,39 @@ function CustomerFiltersView({ filters, staff, onChange, onApplyMany }: {
           <option value="">Tümü</option>{staff.map((profile) => <option key={profile.user.id} value={profile.user.id}>{profile.user.name}</option>)}
         </select>
       </label>
-      <label className="customer-check" htmlFor={`${prefix}-unassigned`}>
-        <input id={`${prefix}-unassigned`} type="checkbox"
-          checked={narrow ? draft.unassigned : (filters.unassigned ?? false)}
-          onChange={(event) => (narrow
-            ? setDraft({
-              ...draft,
-              unassigned: event.target.checked,
-              assignedStaffUserId: event.target.checked ? '' : draft.assignedStaffUserId,
-            })
-            : onChange('unassigned', event.target.checked))} />
-        <span>Atanmamış müşteriler</span>
-      </label>
+      <div className="customer-filter-actions">
+        <label className="customer-check" htmlFor={`${prefix}-unassigned`}>
+          <input id={`${prefix}-unassigned`} aria-labelledby={`${prefix}-unassigned-label`} type="checkbox"
+            checked={narrow ? draft.unassigned : (filters.unassigned ?? false)}
+            onChange={(event) => (narrow
+              ? setDraft({
+                ...draft,
+                unassigned: event.target.checked,
+                assignedStaffUserId: event.target.checked ? '' : draft.assignedStaffUserId,
+              })
+              : onChange('unassigned', event.target.checked))} />
+          <span><span id={`${prefix}-unassigned-label`}>Atanmamış müşteriler</span> {changeNote('unassigned')}</span>
+        </label>
+        {!narrow && applied}
+        {!narrow && hasAnyFilter && onApplyMany && (
+          <button type="button" className="secondary-button compact-button" onClick={() => {
+            desktopStatus.current?.focus();
+            clearSheet();
+          }}>Tümünü temizle</button>
+        )}
+      </div>
     </>
   );
 
-  const filterTriggerRef = useRef<HTMLButtonElement>(null);
 
   if (narrow) {
     return (
       <div className="filter-region">
       <div className="customer-filters customer-filters--compact surface-flat">
         <form className="customer-filter-compact-bar" role="search" onSubmit={(event) => event.preventDefault()}>
-          <div className="field-group"><label htmlFor="customer-search">Müşteri ara</label>
-            <input id="customer-search" type="search" value={filters.q ?? ''}
-              onChange={(event) => onChange('q', event.target.value)} /></div>
+          {search}
           <button
-            ref={filterTriggerRef}
+            ref={trigger}
             type="button"
             className="secondary-button filter-sheet-trigger"
             aria-expanded={sheetOpen}
@@ -203,13 +221,16 @@ function CustomerFiltersView({ filters, staff, onChange, onApplyMany }: {
             )}
           </button>
         </form>
+        {applied}
         <FilterSheet
           open={sheetOpen}
           title="Müşteri filtreleri"
           onDismiss={dismissSheet}
           onApply={applySheet}
           onClear={clearSheet}
-          returnFocusRef={filterTriggerRef}
+          clearLabel="Tümünü temizle"
+          hideClear={!hasAnyFilter}
+          returnFocusRef={trigger}
         >
           {filterFields('customer-sheet')}
         </FilterSheet>
@@ -218,18 +239,10 @@ function CustomerFiltersView({ filters, staff, onChange, onApplyMany }: {
     );
   }
 
-  const hasAnyFilter = Boolean(filters.q?.trim() || activeCount > 0);
+
   return <div className="filter-region"><form className="customer-filters surface-flat" role="search" onSubmit={(event) => event.preventDefault()}>
-    <div className="field-group"><label htmlFor="customer-search">Müşteri ara</label>
-      <input id="customer-search" type="search" value={filters.q ?? ''} onChange={(event) => onChange('q', event.target.value)} /></div>
+    {search}
     {filterFields('customer')}
-    {hasAnyFilter && onApplyMany && (
-      <div className="customer-filter-actions">
-        <button type="button" className="secondary-button compact-button" onClick={clearSheet}>
-          Filtreleri temizle
-        </button>
-      </div>
-    )}
   </form></div>;
 }
 

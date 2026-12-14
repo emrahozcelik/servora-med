@@ -1,3 +1,4 @@
+import { JOB_CARD_TYPES, PRODUCTIVE_JOB_CARD_TYPES } from './job-card-types';
 import {
   ApiError, boolean, items, json, nullableString, number, object, request as apiRequest, string,
 } from '../services/api';
@@ -30,14 +31,7 @@ export type JobCardInvalidationReasonCode = (typeof JOB_CARD_INVALIDATION_REASON
 export const JOB_CARD_ACTIVITY_STATUSES = [...JOB_CARD_STATUSES, 'PLANNED'] as const;
 export const JOB_CARD_PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
 export const DELIVERY_PURPOSES = ['SALE', 'SAMPLE', 'CONSIGNMENT', 'RETURN', 'OTHER'] as const;
-/**
- * Productive work types only. Server completion/performance/type-bucket
- * aggregates never contain weekly reports, so bucket parsers and bucket
- * displays must use this list (server parity) — never the full union below.
- */
-export const PRODUCTIVE_JOB_CARD_TYPES = [
-  'PRODUCT_DELIVERY', 'GENERAL_TASK', 'SALES_MEETING', 'SALE',
-] as const;
+export { JOB_CARD_TYPES, PRODUCTIVE_JOB_CARD_TYPES };
 /**
  * Follow-up children can never be `SALE`: migration 057 requires
  * `source_job_card_id IS NULL` for every SALE, so a SALE child bucket would
@@ -45,12 +39,6 @@ export const PRODUCTIVE_JOB_CARD_TYPES = [
  */
 export const FOLLOW_UP_CHILD_JOB_CARD_TYPES = PRODUCTIVE_JOB_CARD_TYPES
   .filter((type) => type !== 'SALE');
-/**
- * Every JobCard type the API can return, including administrative weekly
- * reports. Job-row parsers, filters and labels use this list so a
- * WEEKLY_REPORT row can never crash exact parsing.
- */
-export const JOB_CARD_TYPES = [...PRODUCTIVE_JOB_CARD_TYPES, 'WEEKLY_REPORT'] as const;
 export const JOB_CARD_ENGAGEMENT_KINDS = [
   'SALES_MEETING',
   'CUSTOMER_VISIT',

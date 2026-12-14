@@ -137,7 +137,7 @@ describe('shared accessibility CSS contract', () => {
   });
 
   it('reflows the structured JobCard list without small targets or horizontal page overflow', () => {
-    expect(css).toMatch(/\.job-quick-views a, \.job-filter-disclosure summary \{[^}]*min-height: var\(--control-height\);/);
+    expect(css).toMatch(/\.job-quick-views a, \.job-more-filters \{[^}]*min-height: var\(--control-height\);/);
     expect(css).not.toMatch(/\.job-expand\s*\{/);
     expect(css).not.toMatch(/\.job-detail-link\s*\{/);
     expect(css).toMatch(/\.structured-job-row \{[^}]*min-width: 0;/);
@@ -189,7 +189,7 @@ describe('shared accessibility CSS contract', () => {
   it('allows text-enlarged workspace controls to wrap without intrinsic-width overflow', () => {
     expect(css).toMatch(/\.compact-shell-header \{[^}]*flex-wrap: wrap;/);
     expect(css).toMatch(/\.workspace-heading \{[^}]*flex-wrap: wrap;/);
-    expect(css).toMatch(/\.job-filter-disclosure \{[^}]*min-width: 0;[^}]*max-width: 100%;/);
+    expect(css).toMatch(/\.job-more-filters \{[^}]*min-width: 0;[^}]*max-width: 100%;/);
     expect(css).toMatch(/@media \(max-width: 720px\)[\s\S]*\.job-filter-secondary \{[^}]*grid-template-columns: minmax\(0, 1fr\);/);
   });
 

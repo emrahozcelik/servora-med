@@ -33,8 +33,15 @@ describe('legacy interaction contract (UI audit F-13)', () => {
     // DESIGN.md "Mobile ReturnLink": `Geri`, `İşlere dön`, `Listeye dön` and
     // similar hierarchy labels are not part of the design. The only sanctioned
     // hierarchy return is PageHeader's `‹ {label}` ReturnLink.
+    // P-06 allows exactly one contextual label for validated paginated
+    // returns. No hierarchy fallback or other caller may adopt this wording.
     const offenders = files
-      .filter((file) => file.text.includes('Listeye dön'))
+      .filter((file) => {
+        const code = file.relative === 'shell/route-navigation.ts'
+          ? file.text.replace("filtered ? 'Filtreli listeye dön' : 'Listeye dön'", '')
+          : file.text;
+        return code.includes('Listeye dön');
+      })
       .map((file) => file.relative);
     expect(offenders).toEqual([]);
   });

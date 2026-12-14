@@ -1,5 +1,5 @@
 import type { JobCardPriority, JobCardStatusFilter, JobCardType } from './jobs-api';
-import { JOB_CARD_TYPES } from './jobs-api';
+import { JOB_CARD_TYPES } from './job-card-types';
 import { activeWorkflowStatuses, type ActiveWorkflowStatus } from './job-status-presentation';
 
 export type JobViewMode = 'list' | 'board';

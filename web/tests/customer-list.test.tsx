@@ -221,7 +221,7 @@ describe('Customer list and creation', () => {
     const activeDesktop = renderToStaticMarkup(<CustomerListView state={{ kind: 'ready', customers: [] }} user={manager}
       hasFilters onRetry={() => {}} onCreate={() => {}} filters={{ q: 'dent' }} staff={[profile]}
       onFilterChange={() => {}} onApplyFilters={() => {}} />);
-    expect(activeDesktop).toContain('Filtreleri temizle');
+    expect(activeDesktop).toContain('Tümünü temizle');
 
     const form = renderToStaticMarkup(<MemoryRouter><CustomerCreateForm staff={[profile]} pending similarCustomers={[customer]}
       fieldErrors={{ name: 'Müşteri adı zorunludur.' }} error="Sunucu alanları kabul etmedi."
@@ -552,4 +552,20 @@ describe('Customer list compact filter trigger', () => {
     // No worded label competes with the icon on the compact row.
     expect(trigger.textContent?.trim()).toBe('3');
   });
+  it('excludes visible search and opens extra criteria without applying pending edits', async () => {
+    const change = vi.fn();
+    await render({ q: 'Dent', status: 'active', city: 'İstanbul', customerType: 'clinic' }, change);
+    expect(container.querySelector('.filter-sheet-trigger')?.getAttribute('data-filter-count')).toBe('3');
+    expect(container.querySelectorAll('[data-filter-remove]')).toHaveLength(1);
+    const more = container.querySelector<HTMLButtonElement>('.applied-filters button:last-child')!;
+    expect(more.textContent).toBe('2 diğer filtre');
+    await act(async () => more.click());
+    const city = container.querySelector<HTMLInputElement>('#customer-sheet-city')!;
+    expect(city.value).toBe('İstanbul');
+    await act(async () => container.querySelector<HTMLButtonElement>('.filter-sheet-header button')!.click());
+    expect(change).not.toHaveBeenCalled();
+    await act(async () => container.querySelector<HTMLButtonElement>('.list-search-field button')!.click());
+    expect(change).toHaveBeenCalledWith('q', '');
+  });
+
 });
