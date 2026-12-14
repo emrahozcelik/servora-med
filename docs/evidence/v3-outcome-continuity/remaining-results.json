@@ -1,0 +1,116 @@
+[
+  {
+    "id": "S07",
+    "name": "Correction preserves the first declaration and does not reuse confirmation",
+    "status": "PASS",
+    "detail": {
+      "revision": 200,
+      "patch": 200,
+      "resume": 200,
+      "submit": 200,
+      "submitError": null,
+      "firstDeclaration": "2026-12-14T05:52:56.591Z",
+      "resubmittedAt": "2026-12-14T06:22:56.592Z",
+      "job": {
+        "status": "WAITING_APPROVAL",
+        "version": 6
+      },
+      "approveWithoutVerification": {
+        "status": 409,
+        "code": "FIELD_VERIFICATION_REQUIRED"
+      }
+    },
+    "at": "2026-12-14T07:52:56.753Z"
+  },
+  {
+    "id": "S09",
+    "name": "Exact replay returns the original receipt; new intent conflicts",
+    "status": "PASS",
+    "detail": {
+      "first": 200,
+      "replay": 200,
+      "changed": 409,
+      "notifications": 1,
+      "realtime": 1
+    },
+    "at": "2026-12-14T07:52:56.776Z"
+  },
+  {
+    "id": "S13",
+    "name": "Admission state, reader guards and tenant isolation",
+    "status": "PASS",
+    "detail": {
+      "admissions": [
+        {
+          "module_key": "JOB_OUTCOME_REVIEW",
+          "enabled": true,
+          "version": 1
+        },
+        {
+          "module_key": "MESSAGING",
+          "enabled": false,
+          "version": 1
+        },
+        {
+          "module_key": "OVERVIEW",
+          "enabled": true,
+          "version": 1
+        },
+        {
+          "module_key": "PAST_MEETING_RECOVERY",
+          "enabled": true,
+          "version": 1
+        }
+      ],
+      "staffActions": [],
+      "otherTenant": 404
+    },
+    "at": "2026-12-14T07:52:56.843Z"
+  },
+  {
+    "id": "S11",
+    "name": "PM and V3 paths stay distinct",
+    "status": "NOT_TESTED",
+    "detail": {
+      "note": "PM/E1/S1/G eligibility: PASS in server/tests/outcome-review-postgres.test.ts and pm-record-past-meeting-postgres.test.ts; browser fixtures not PM-eligible",
+      "s1ReviewActions": [
+        "REQUEST"
+      ],
+      "s1Pm": false,
+      "gPm": false,
+      "fabricatedPastRecords": 0
+    },
+    "at": "2026-12-14T07:52:56.855Z"
+  },
+  {
+    "id": "S12",
+    "name": "Normal future delivery keeps its ordinary lifecycle without a V3 step",
+    "status": "PASS",
+    "detail": {
+      "reviewActions": [],
+      "normalCommandSupported": false
+    },
+    "at": "2026-12-14T07:52:56.861Z"
+  },
+  {
+    "id": "S14",
+    "name": "Late commit failure leaves no orphan notification or review and can be retried",
+    "status": "PASS",
+    "detail": {
+      "failedStatus": 500,
+      "before": {
+        "notifications": 0,
+        "events": 0,
+        "activities": 1
+      },
+      "after": {
+        "notifications": 0,
+        "events": 0,
+        "activities": 1,
+        "reviews": 0
+      },
+      "retried": 200
+    },
+    "at": "2026-12-14T07:52:56.899Z"
+  }
+]

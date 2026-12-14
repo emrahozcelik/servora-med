@@ -185,7 +185,8 @@ describe('FieldVerification UI and audit view', () => {
       await flush();
     });
     expect(host.querySelector('[data-field-verification-audit="true"]')).not.toBeNull();
-    expect(host.textContent).toContain('Bağımsız saha doğrulaması');
+    expect(host.textContent).toContain('Yönetici tarafından kaydedilen müşteri teyidi');
+    expect(host.textContent).toContain('Sistem fiziksel teslimatı bağımsız olarak doğrulamaz');
     expect(host.textContent).toContain('Murat Yönetici');
     expect(host.textContent).toContain('Dr. Ayşe');
 

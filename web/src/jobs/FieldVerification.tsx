@@ -231,9 +231,12 @@ export function FieldVerification({ value, disabled }: {
       {selfDeclarant && (
         <p role="alert">Kendi beyanınızı onaylayamazsınız; başka bir yönetici onaylamalıdır.</p>
       )}
-      <h3>Müşteri teyidi</h3>
-      <p>Kayıtlı numaradan müşteriyle görüşün. Gerçekleşme zamanını ve {summary.lines.length
-        ? 'alıcıyı, ürünleri ve miktarları' : 'görüşmenin gerçekleştiğini'} teyit edin.</p>
+      <h3>Yönetici tarafından kaydedilen müşteri teyidi</h3>
+      <p>Kayıtlı müşteri irtibatıyla görüşerek gerçekleşme bilgilerini teyit edin. Bu kayıt
+        yöneticinin müşteri teyidi beyanıdır; sistem fiziksel teslimatı bağımsız olarak doğrulamaz.</p>
+      <p className="form-help">Gerçekleşme zamanını ve {summary.lines.length
+        ? 'alıcıyı, ürünleri ve miktarları' : 'görüşmenin yapıldığını'} yalnız müşteriyle
+        görüşerek kaydedin.</p>
       {!summary.contacts.length && (
         <p role="alert">Teyit için uygun bir müşteri irtibatı bulunamadı. Başka bir yönetici, numarayı
           bağımsız bir kaynaktan doğrulayıp CRM'de yeni bir irtibat oluşturabilir.</p>
@@ -247,11 +250,11 @@ export function FieldVerification({ value, disabled }: {
       {!summary.lines.length && <label>
         <input type="checkbox" checked={draft.confirmedInPerson}
           onChange={event => change({ confirmedInPerson: event.target.checked })} />
-        Müşteri görüşmenin yüz yüze gerçekleştiğini doğruladı.
+        Müşteri görüşmenin yüz yüze yapıldığını bildirdi.
       </label>}
       <WheelDateTimeField mode="datetime" id="field-verification-time" label="Müşteri teyidinin zamanı"
         value={draft.time} onChange={time => change({ time })} disabled={disabled} />
-      <label className="field-group">Müşterinin doğruladığı bilgiler
+      <label className="field-group">Müşterinin bildirdiği bilgiler
         <span className="field-hint">En az 12 karakter yazın. Bağlantı eklemeyin.</span>
         <textarea value={draft.findings} minLength={12} maxLength={1000}
           onChange={event => change({ findings: event.target.value })} />
@@ -281,14 +284,16 @@ export function FieldVerificationAudit({ job, enabled }: {
 
   if (!approval) return null;
   return (
-    <section className="card" aria-label="Bağımsız saha doğrulaması" data-field-verification-audit="true">
-      <h3>Bağımsız saha doğrulaması</h3>
+    <section className="card" aria-label="Yönetici tarafından kaydedilen müşteri teyidi" data-field-verification-audit="true">
+      <h3>Yönetici tarafından kaydedilen müşteri teyidi</h3>
+      <p className="form-help">Bu kayıt yöneticinin müşteri teyidi beyanıdır. Sistem fiziksel
+        teslimatı bağımsız olarak doğrulamaz.</p>
       <p><strong>Yöntem:</strong> Müşteri geri araması</p>
       {approval.managerName && <p><strong>Onaylayan yönetici:</strong> {approval.managerName}</p>}
       <p><strong>Teyit alınan irtibat:</strong> {approval.contactName}</p>
       <p><strong>Teyit zamanı:</strong> <time>{instant(approval.verifiedAt)}</time></p>
       <p><strong>Kayıt zamanı:</strong> <time>{instant(approval.recordedAt)}</time></p>
-      <p><strong>Doğrulanan bilgiler:</strong> {approval.findings}</p>
+      <p><strong>Müşterinin bildirdiği bilgiler:</strong> {approval.findings}</p>
     </section>
   );
 }
