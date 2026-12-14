@@ -413,6 +413,11 @@ function details(
     case 'JOB_START_REMINDER_SENT':
     case 'JOB_APPROVAL_WAIT_ALERT_SENT':
     case 'JOB_PENDING_ACCEPTANCE_ALERT_SENT':
+    // V3-FIX-01/02: the review conversation is a plain fact on the timeline.
+    // The request/answer itself stays in the review panel, not in the details.
+    case 'JOB_OUTCOME_REVIEW_REQUESTED':
+    case 'JOB_OUTCOME_REVIEW_ANSWERED':
+    case 'JOB_OUTCOME_REVIEW_CHANGED':
       return { kind: 'NONE' };
     case 'JOB_ASSIGNED':
     case 'JOB_FIELDS_UPDATED':

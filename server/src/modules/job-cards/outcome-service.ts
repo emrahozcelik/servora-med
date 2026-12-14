@@ -44,7 +44,11 @@ export class OutcomeService {
     return this.transaction(false,async c=>{
       // Existing reviews and future holds must remain visible with writers disabled.
       const {rows}=await c.query(`SELECT j.id,j.title,
-        CASE WHEN p.state IN ('HELD','EXPIRED') THEN p.state ELSE r.phase END AS phase
+        CASE WHEN p.state IN ('HELD','EXPIRED') THEN p.state ELSE r.phase END AS phase,
+        (r.phase='AWAITING_MANAGER' AND EXISTS (
+          SELECT 1 FROM job_outcome_events e
+          WHERE (e.organization_id,e.job_card_id,e.review_id)=(r.organization_id,r.job_card_id,r.review_id)
+            AND e.event_no=r.version AND e.action='WITHDRAW')) AS retracted
         FROM users u JOIN job_outcome_reviews r ON r.organization_id=u.organization_id
         JOIN job_cards j ON j.organization_id=r.organization_id AND j.id=r.job_card_id
         LEFT JOIN job_outcome_plans p ON p.organization_id=r.organization_id
@@ -55,7 +59,7 @@ export class OutcomeService {
           AND (u.role IN ('ADMIN','MANAGER') OR (u.role='STAFF' AND u.id=r.staff_id AND j.assigned_to=u.id))
           AND (r.closed_at IS NULL OR p.state IN ('HELD','EXPIRED'))
         ORDER BY r.opened_at,r.review_id LIMIT 6 OFFSET $4`,[actor.organizationId,actor.id,actor.role,Number(offset)]);
-      return {items:rows.slice(0,5),more:rows.length>5};
+      return {items:rows.slice(0,5).map(({retracted,...row})=>retracted ? {...row, retracted:true} : row),more:rows.length>5};
     });
   }
 
@@ -148,8 +152,14 @@ export class OutcomeService {
       }
       const review = f.review?.id ?? randomUUID();
       const seq = input.reviewVersion+1;
+      // WITHDRAW retracts the statement, not the manager's outstanding decision.
+      // Keep the one open row and its version fence, including in compatibility mode.
+      // A delivery CONFIRM asks again. It never resolves the earlier uncertainty.
+      const retractNegative = input.action==='WITHDRAW' && (f.review?.action==='REPORT_NOT_DELIVERED'
+        || (f.review?.action==='CONFIRM' && !!f.review.priorNegative));
       const phase = ({DECLARE:'AWAITING_MANAGER',RESULT_REPORTED:'AWAITING_MANAGER',CONFIRM:'AWAITING_STAFF',
-        DIRECT_REPORT:'APPLIED',REQUEST:'AWAITING_STAFF',APPLY:'APPLIED',RETURN:'RETURNED',WITHDRAW:'WITHDRAWN'} as const)[input.action];
+        DIRECT_REPORT:'APPLIED',REQUEST:'AWAITING_STAFF',APPLY:'APPLIED',RETURN:'RETURNED',WITHDRAW:retractNegative?'AWAITING_MANAGER':'WITHDRAWN',
+        REPORT_NOT_DELIVERED:'AWAITING_MANAGER'} as const)[input.action];
       const ref = [actor.organizationId,id,review];
       const kind=f.review?.kind ?? (f.type==='PRODUCT_DELIVERY'?'DELIVERY':f.window?.kind);
       const opening=!f.review;
@@ -158,6 +168,7 @@ export class OutcomeService {
       if (input.action==='CONFIRM' && f.window?.target &&
           (input.plan!=='INDEPENDENT' || input.purpose!==f.window.target.title)) conflict();
       if (input.lines.length && kind!=='DELIVERY') conflict();
+      if (input.deliveryResult && kind!=='DELIVERY') throw validation('deliveryResult');
       if (opening) {
         await c.query(`INSERT INTO job_outcome_reviews
           (organization_id,job_card_id,review_id,kind,source,staff_id,opened_by,opened_at,base_job_version,revision_no,offer_id,phase,version,proof_hash,request_id,closed_at)
@@ -184,7 +195,7 @@ export class OutcomeService {
         if (!ok.rowCount) conflict();
       }
       const evidence=input.meetingAt?[input.channel,input.contact,input.reason].join(' · '):f.review?.evidence??null;
-      const payload={lines:input.lines,evidence,channel:input.channel,elsewhere:input.elsewhere??f.review?.elsewhere,purpose:input.purpose??f.review?.purpose,plan:input.plan??f.review?.plan,window:f.window,intent:reserved?.id};
+      const payload={deliveryResult:input.deliveryResult,lines:input.lines,evidence,channel:input.channel,elsewhere:input.elsewhere??f.review?.elsewhere,purpose:input.purpose??f.review?.purpose,plan:input.plan??f.review?.plan,window:f.window,intent:reserved?.id};
       await c.query(`INSERT INTO job_outcome_events
         (organization_id,job_card_id,review_id,event_no,actor_id,action,reason,actual_at,recorded_at,payload,receipt_id,request_hash,writer_generation_id)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
@@ -206,6 +217,7 @@ export class OutcomeService {
           ? await this.applyDelivery(c,tx,actor,f,input,review,seq,reserved)
           : await this.applyMeeting(c,tx,actor,f,input,review,seq,reserved,actual)));
       }
+      events.push(...await this.appendOutcomeContinuity(tx,actor,f,input,phase));
       if (reserved) {
         const completed=await c.query(`UPDATE job_card_lifecycle_intents SET state='COMPLETED',completed_at=clock_timestamp()
           WHERE id=$1 AND state='PENDING' AND expires_at>clock_timestamp()`,[reserved.id]);
@@ -220,6 +232,40 @@ export class OutcomeService {
     });
     for (const event of events) this.publisher?.publish(event);
     return receipt;
+  }
+
+  /**
+   * V3-FIX-01/02 — the review conversation must reach the person who has to act
+   * next, through the accepted activity-backed notification and realtime
+   * transport. This runs in the same transaction as the review event, so a
+   * rolled-back review leaves no notification and a successful receipt can
+   * never produce a second one.
+   *
+   * A request is addressed to the assignee; a negative answer is addressed to
+   * management because a human must decide it. Neither fact changes the job:
+   * the activity records the conversation, not a lifecycle transition.
+   */
+  private async appendOutcomeContinuity(
+    tx: PostgresJobCardTransaction, actor: JobCardActor, f: Facts, input: Input, phase: string,
+  ): Promise<RealtimeEventRecord[]> {
+    const event = input.action==='REQUEST' || input.action==='CONFIRM'
+      ? 'JOB_OUTCOME_REVIEW_REQUESTED'
+      : (input.action==='WITHDRAW' && phase==='AWAITING_MANAGER')
+        || input.action==='REPORT_NOT_DELIVERED' || input.action==='DECLARE' || input.action==='RESULT_REPORTED'
+        ? 'JOB_OUTCOME_REVIEW_ANSWERED'
+        : 'JOB_OUTCOME_REVIEW_CHANGED';
+    const activity = await tx.appendActivity({
+      organizationId:actor.organizationId, jobCardId:f.id, actorId:actor.id, event,
+      clientActionId:input.clientActionId,
+      oldValue:{ phase:f.review?.phase ?? null, version:f.review?.version ?? 0 },
+      newValue:{ phase, action:input.action },
+      metadata:{ action:input.action },
+    });
+    return this.service.appendRealtimeForActivity(tx,{
+      organizationId:actor.organizationId, jobCardId:f.id, actorUserId:actor.id, activity, event,
+      jobType:f.type as 'PRODUCT_DELIVERY'|'SALES_MEETING',
+      beforeAssigneeId:f.staff, afterAssigneeId:f.staff, customerId:f.customer,
+    });
   }
 
   private async applyDelivery(c: PoolClient,tx: PostgresJobCardTransaction, actor: JobCardActor, f: Facts,

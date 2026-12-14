@@ -462,6 +462,12 @@ export const JOB_CARD_ACTIVITY_EVENTS = [
   'SALE_DELIVERY_CREATED',
   // PM past-meeting recovery: retrospective recording of an overdue unstarted visit.
   'JOB_PAST_MEETING_RECORDED',
+  // V3-FIX-01/02: the outcome review conversation. Both are notification
+  // anchors only — neither is a lifecycle transition and neither touches the
+  // card's status, assignment or delivery evidence.
+  'JOB_OUTCOME_REVIEW_REQUESTED',
+  'JOB_OUTCOME_REVIEW_ANSWERED',
+  'JOB_OUTCOME_REVIEW_CHANGED',
 ] as const;
 export type JobCardActivityEvent = (typeof JOB_CARD_ACTIVITY_EVENTS)[number];
 

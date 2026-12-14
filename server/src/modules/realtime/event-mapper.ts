@@ -79,6 +79,13 @@ const TYPES: Partial<Record<JobCardActivityEvent, RealtimeEventType>> = {
   JOB_START_REMINDER_SENT: 'job.updated',
   JOB_APPROVAL_WAIT_ALERT_SENT: 'job.updated',
   JOB_PENDING_ACCEPTANCE_ALERT_SENT: 'job.updated',
+  // V3-FIX-01/02: the outcome review conversation is not a lifecycle
+  // transition either. It invalidates the job views, the pending-review queue
+  // and the management lists through the same transport; the notification
+  // kinds carry the request/answer semantics.
+  JOB_OUTCOME_REVIEW_REQUESTED: 'job.updated',
+  JOB_OUTCOME_REVIEW_ANSWERED: 'job.updated',
+  JOB_OUTCOME_REVIEW_CHANGED: 'job.updated',
 };
 
 const APPROVAL_EVENTS = new Set<JobCardActivityEvent>([
@@ -110,6 +117,12 @@ export function mapJobCardActivityToRealtime(
   }
   if (APPROVAL_EVENTS.has(input.event)) {
     keys.add('approval-queue');
+  }
+  // V3-FIX-01: the pending-review queue is a separate list from the filtered
+  // job counts, so it needs its own invalidation key.
+  if (input.event === 'JOB_OUTCOME_REVIEW_REQUESTED' || input.event === 'JOB_OUTCOME_REVIEW_ANSWERED'
+    || input.event === 'JOB_OUTCOME_REVIEW_CHANGED') {
+    keys.add('outcome-reviews');
   }
   if (input.event === 'JOB_CREATED' && input.sourceJobCardId) {
     keys.add(`job-detail:${input.sourceJobCardId}`);

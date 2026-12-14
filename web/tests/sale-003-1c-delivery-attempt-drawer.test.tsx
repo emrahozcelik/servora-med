@@ -355,6 +355,18 @@ describe('SaleDeliverySection delivery-attempt action', () => {
     expect(state.posts[0]).not.toHaveProperty('notDeliveredConfirmed');
   });
 
+  it('reuses the zero confirmation for uncertain V3 history without claiming the job started', async () => {
+    const state: State = {
+      continuity: cancelledAttempt({ evidenceClass: 'NONE', confirmationRequired: true }),
+      continuityReads: 0, posts: [], respond: () => Response.json(receipt, { status: 201 }),
+    };
+    await renderSection(state);
+    const form = await openDrawer('Yeni teslimat denemesi oluştur');
+    expect(form.textContent).toContain('Önceki teslimatın sonucu belirsiz');
+    expect(form.textContent).not.toContain('Önceki teslimata başlanmış');
+    expect(form.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(false);
+  });
+
   it('keeps the submit disabled until the class-2 confirmation is checked', async () => {
     const state: State = {
       continuity: cancelledAttempt({

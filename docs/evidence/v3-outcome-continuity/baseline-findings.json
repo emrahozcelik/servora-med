@@ -1,0 +1,90 @@
+{
+  "capturedAt": "2026-12-13T19:02:40.355Z",
+  "commit": "abe7e48705de9a029c28561197b5061a43dc17a9",
+  "findings": {
+    "V3-FIX-01": {
+      "request": {
+        "status": 200,
+        "body": {
+          "reviewId": "60efa32b-06bc-42cd-849d-f4f020dd65b2",
+          "reviewVersion": 1,
+          "phase": "AWAITING_STAFF",
+          "jobVersion": 1
+        }
+      },
+      "staffRead": {
+        "status": 200,
+        "actions": [
+          "APPLY",
+          "WITHDRAW"
+        ],
+        "phase": "AWAITING_STAFF"
+      },
+      "staffQueue": {
+        "items": [
+          {
+            "id": "9d0b34ad-1c70-40ab-8a0e-9388d548cf18",
+            "title": "Boğaziçi Diş Kliniği · İmplant teslimatı",
+            "phase": "AWAITING_STAFF"
+          }
+        ],
+        "more": false
+      },
+      "staffNotificationKinds": [],
+      "before": {
+        "notifications": [],
+        "realtime": [],
+        "activities": [
+          "DELIVERY_ITEM_ADDED"
+        ]
+      },
+      "after": {
+        "notifications": [],
+        "realtime": [],
+        "activities": [
+          "DELIVERY_ITEM_ADDED"
+        ]
+      },
+      "newNotifications": 0,
+      "newRealtime": 0,
+      "newActivities": 0,
+      "outcomeReaderHeaderOnList": "1"
+    },
+    "V3-FIX-02": {
+      "negative": {
+        "status": 200,
+        "body": {
+          "reviewId": "60efa32b-06bc-42cd-849d-f4f020dd65b2",
+          "reviewVersion": 2,
+          "phase": "WITHDRAWN",
+          "jobVersion": 1
+        }
+      },
+      "reviewRow": {
+        "phase": "WITHDRAWN",
+        "closed": true,
+        "version": 2
+      },
+      "jobRow": {
+        "status": "NEW",
+        "delivery_evidence": null,
+        "started_at": null,
+        "staff_completed_at": null
+      },
+      "managerQueue": {
+        "items": [],
+        "more": false
+      },
+      "managerNotificationKinds": [],
+      "managerReadActions": [
+        "REQUEST"
+      ],
+      "managerReadPhase": null,
+      "managerNeedsAction": {
+        "message": "Route GET:/api/job-cards/intervention/queue?limit=20 not found",
+        "error": "Not Found",
+        "statusCode": 404
+      }
+    }
+  }
+}

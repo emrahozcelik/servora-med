@@ -166,6 +166,9 @@ async function check(browser, mode, customer) {
     await title.waitFor();
     if (!customer) await page.getByRole('link', { name:'Titanyum implant ve abutment seti klinik teslimatı' }).waitFor();
     await title.click();
+    // The loading header is replaced after the job arrives. Measure the
+    // actual detail control, not a detached loading link with a zero rect.
+    if (!customer) await one('[data-job-detail-section="heading"]').waitFor();
     const back = one(mobile ? '.route-return-link:visible' : '.route-context-control:visible');
     await back.waitFor();
     assert.equal(await back.getAttribute('href'), list.slice(base.length-1));

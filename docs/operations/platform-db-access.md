@@ -40,8 +40,25 @@ V5 binds 082 (`082_past_meeting_recovery`). It preserves the V4/081 application
 table inventory (no new tables) and keeps the 079 index and 080 retired-demo
 invariants while adding only nullable columns and widened CHECK constraints on
 `job_cards`, `job_card_change_requests`, `job_card_activity_logs` and
-`job_card_lifecycle_intents`. Note: the design names V5a/V5b (ENG-A2.1) will
-use marker `v6` (`servora-platform-db-access-v6`) when introduced.
+`job_card_lifecycle_intents`.
+V6 binds 083 (`083_outcome_review`). It adds the `servora_guard` schema with the
+reviewed `outcome_write_guard` and `outcome_commit_guard` routines, their
+trigger inventory and the outcome history tables.
+V7 binds 084 (`084_outcome_review_continuity`). It adds no table, column or
+index: it widens two CHECK vocabularies (`in_app_notifications.kind` and
+`job_outcome_events.action`) and replaces the reviewed `outcome_commit_guard`
+with the same body plus the explicit negative-answer pairing. The pinned
+`sha256` of both guard sources is recorded per head in
+`server/src/db/outcome-access.ts`; V6 keeps the 083 pair and V7 the 084 pair.
+V8 binds 085 (`085_outcome_withdrawal_review`). It accepts a pending WITHDRAW
+only after the same performer's negative answer in the same review. Tables,
+grants and the write guard are unchanged. Runtime and restore select the
+pinned commit guard by exact head. Later migrations must check the catalog
+and marker sequence again before allocating a number.
+V9 binds 086 (`086_outcome_followup_withdrawal`). The commit guard checks
+the same review and actor even after a delivery follow-up. New withdrawals
+cannot close a negative review. Historical closures, grants, ACLs and the
+write guard remain unchanged. Runtime and restore pin the V9 body separately.
 The existing 080 zero-demo precondition, historical audit rows and forward-only
 compatibility rules apply. A mismatched head or unknown marker fails closed.
 Each marked contract verifies runtime and role membership, object

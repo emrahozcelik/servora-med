@@ -273,6 +273,7 @@ export const JOB_CARD_ACTIVITY_EVENTS = [
   'JOB_ASSIGNMENT_OFFER_OPENED', 'JOB_ASSIGNMENT_DECLINED', 'JOB_ASSIGNMENT_RELEASED',
   'JOB_ASSIGNMENT_OFFER_EXPIRED', 'JOB_ASSIGNMENT_OFFER_WITHDRAWN',
   'JOB_ASSIGNMENT_REMINDER_SENT',
+  'JOB_OUTCOME_REVIEW_REQUESTED', 'JOB_OUTCOME_REVIEW_ANSWERED', 'JOB_OUTCOME_REVIEW_CHANGED',
 ] as const;
 
 export type KnownJobCardActivityEvent = (typeof JOB_CARD_ACTIVITY_EVENTS)[number];
@@ -320,6 +321,9 @@ const LABELS: Record<KnownJobCardActivityEvent, string> = {
   JOB_ASSIGNMENT_OFFER_EXPIRED: 'Kabul süresi yanıtsız geçti',
   JOB_ASSIGNMENT_REMINDER_SENT: 'Personele kabul hatırlatması gönderildi',
   JOB_ASSIGNMENT_OFFER_WITHDRAWN: 'Kabul teklifi geri çekildi',
+  JOB_OUTCOME_REVIEW_REQUESTED: 'İş sonucu istendi',
+  JOB_OUTCOME_REVIEW_ANSWERED: 'Personel sonuç talebini yanıtladı',
+  JOB_OUTCOME_REVIEW_CHANGED: 'Sonuçlandırma incelemesi güncellendi',
 };
 
 export function isKnownJobCardActivityEvent(value: string): value is KnownJobCardActivityEvent {

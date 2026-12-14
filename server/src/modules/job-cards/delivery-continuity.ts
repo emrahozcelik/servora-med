@@ -38,8 +38,21 @@ export function isLiveDeliveryAttempt(status: JobCardStatus): boolean {
   return !FINISHED_DELIVERY_ATTEMPT_STATUSES.includes(status);
 }
 
+// A V3 report affects retry permission, not the physical evidence class.
+export type DeliveryRetryRisk = 'PARTIAL' | 'UNKNOWN' | null;
+export function deliveryRetryRule(
+  evidence: DeliveryEvidenceClass,
+  attempts: readonly { readonly retryRisk?: DeliveryRetryRisk }[],
+) {
+  if (evidence === 'DECLARED' || evidence === 'UNVERIFIABLE'
+    || attempts.some(a => a.retryRisk === 'PARTIAL')) return 'BLOCK';
+  if (evidence === 'STARTED' || attempts.some(a => a.retryRisk === 'UNKNOWN')) return 'CONFIRM';
+  return 'NORMAL';
+}
+
 /** The delivery attempt as the continuity reader sees it. */
 export type DeliveryContinuityAttempt = DeliveryChainCard & {
+  readonly retryRisk?: DeliveryRetryRisk;
   readonly version: number;
   readonly assignedTo: string;
   readonly scheduledAt: Date | null;
@@ -215,6 +228,7 @@ export type BuildDeliveryContinuityInput = {
 
 /** §5.2 action table input: everything the first matching row needs. */
 export type DeliveryContinuityActionInput = {
+  readonly attempts?: readonly DeliveryContinuityAttempt[];
   readonly actorRole: UserRole;
   readonly attemptsEnabled: boolean;
   readonly saleStatus: JobCardStatus;
@@ -258,11 +272,8 @@ export function decideDeliveryContinuityAction(
   if (input.hasCompletedAttempt) {
     return { availableAction: 'NONE', blockedReason: 'COMPLETED', confirmationRequired: false };
   }
-  if (
-    input.chainInvalid
-    || input.evidenceClass === 'DECLARED'
-    || input.evidenceClass === 'UNVERIFIABLE'
-  ) {
+  const rule = deliveryRetryRule(input.evidenceClass, input.attempts ?? []);
+  if (input.chainInvalid || rule === 'BLOCK') {
     return { availableAction: 'NONE', blockedReason: 'RECONCILIATION', confirmationRequired: false };
   }
   if (!input.hasAttempt) {
@@ -271,9 +282,7 @@ export function decideDeliveryContinuityAction(
   return {
     availableAction: 'OPEN_REPLACEMENT',
     blockedReason: null,
-    // §5.2: only a started-but-undeclared attempt needs the "nothing was
-    // delivered" confirmation before a replacement.
-    confirmationRequired: input.evidenceClass === 'STARTED',
+    confirmationRequired: rule === 'CONFIRM',
   };
 }
 
@@ -319,7 +328,7 @@ export function buildDeliveryContinuity(input: BuildDeliveryContinuityInput): De
   );
   const hasCompletedAttempt = input.attempts.some((attempt) => attempt.status === 'COMPLETED');
   const reconciliationRequired = invalid
-    || ((evidenceClass === 'DECLARED' || evidenceClass === 'UNVERIFIABLE')
+    || (deliveryRetryRule(evidenceClass, input.attempts) === 'BLOCK'
       && !hasLiveAttempt
       && !hasCompletedAttempt);
 
@@ -350,6 +359,7 @@ export function buildDeliveryContinuity(input: BuildDeliveryContinuityInput): De
     saleStatus: sale.status,
     customerActive: sale.customerActive,
     chainInvalid: invalid,
+    attempts: input.attempts,
     evidenceClass,
     hasAttempt: input.attempts.length > 0,
     hasLiveAttempt,

@@ -104,6 +104,9 @@ beforeAll(async () => {
   await rm(path.join(previousRelease, 'server/dist/db/migrations/081_user_avatars.sql'));
   await rm(path.join(previousRelease, 'server/dist/db/migrations/082_past_meeting_recovery.sql'));
   await rm(path.join(previousRelease, 'server/dist/db/migrations/083_outcome_review.sql'));
+  await rm(path.join(previousRelease, 'server/dist/db/migrations/084_outcome_review_continuity.sql'));
+  await rm(path.join(previousRelease, 'server/dist/db/migrations/085_outcome_withdrawal_review.sql'));
+  await rm(path.join(previousRelease, 'server/dist/db/migrations/086_outcome_followup_withdrawal.sql'));
 });
 
 beforeEach(async () => {
@@ -146,24 +149,24 @@ describe.skipIf(!url)('migration reader ordering — disposable PostgreSQL', () 
     expect(deploy.error).toBeUndefined();
     expect(deploy.status).toBe(0);
     expect(deploy.stdout).toContain('migration_status=EXACT\n');
-    expect(deploy.stdout).toContain('applied_count=83\n');
+    expect(deploy.stdout).toContain('applied_count=86\n');
     expect(deploy.stdout).toContain('pending_count=0\n');
     expect(deploy.stdout).toContain('unexpected_count=0\n');
     expect(await history()).toEqual(before);
   });
 
-  it('reports 082 as BEHIND with only 083 pending despite interleaved timestamps', async () => {
+  it('reports 085 as BEHIND with only 086 pending despite interleaved timestamps', async () => {
     await pool!.query('DELETE FROM schema_migrations WHERE version = $1', [catalog.head!.version]);
     const output = await expectIncompatibleReaders('BEHIND', 'PREFIX_WITH_PENDING');
     expect(output).toContain('pending_count=1\n');
-    expect(output).toContain('pending_versions=083_outcome_review\n');
-    expect(output).toContain('applied_head=082_past_meeting_recovery\n');
+    expect(output).toContain('pending_versions=086_outcome_followup_withdrawal\n');
+    expect(output).toContain('applied_head=085_outcome_withdrawal_review\n');
   });
 
   it('reports a synthetic future canonical version as AHEAD in all readers', async () => {
-    await pool!.query("INSERT INTO schema_migrations (version, applied_at) VALUES ('084_future_feature', '2000-01-01')");
+    await pool!.query("INSERT INTO schema_migrations (version, applied_at) VALUES ('087_future_feature', '2000-01-01')");
     const output = await expectIncompatibleReaders('AHEAD', 'DATABASE_AHEAD');
-    expect(output).toContain('unexpected_versions=084_future_feature\n');
+    expect(output).toContain('unexpected_versions=087_future_feature\n');
   });
 
   it('keeps a missing middle migration DIVERGED', async () => {
@@ -172,7 +175,7 @@ describe.skipIf(!url)('migration reader ordering — disposable PostgreSQL', () 
   });
 
   it('keeps an alternative branch migration DIVERGED', async () => {
-    await pool!.query("UPDATE schema_migrations SET version = '083_alternative_branch' WHERE version = $1", [catalog.head!.version]);
+    await pool!.query("UPDATE schema_migrations SET version = '086_alternative_branch' WHERE version = $1", [catalog.head!.version]);
     await expectIncompatibleReaders('DIVERGED', 'DIVERGENT');
   });
 
@@ -191,13 +194,13 @@ describe.skipIf(!url)('migration reader ordering — disposable PostgreSQL', () 
   it('keeps empty history incompatible and reports every version pending', async () => {
     await pool!.query('DELETE FROM schema_migrations');
     const output = await expectIncompatibleReaders('EMPTY', 'PREFIX_WITH_PENDING');
-    expect(output).toContain('pending_count=83\n');
+    expect(output).toContain('pending_count=86\n');
   });
 
   it('keeps the pre-056 release catalog AHEAD fail-closed against a 065 database', async () => {
     const previousCatalog = await loadMigrationCatalog(path.join(previousRelease, 'server/dist/db/migrations'));
     expect(previousCatalog.head!.version).toBe('055_job_submit_location_comparison');
     const output = await expectIncompatibleReaders('AHEAD', 'DATABASE_AHEAD', previousCatalog, previousRelease);
-    expect(output).toContain('unexpected_versions=056_meeting_met_contact,057_sale_from_visit,058_sale_integer_quantity,059_crm_duplicate_read_indexes,060_crm_duplicate_review_decisions,061_weekly_report_removal,062_follow_up_cycle_end_reason,063_job_card_early_start_authorizations,064_job_card_change_requests,065_job_card_assignment_offers,066_overdue_correction_deadline_and_extension,067_overdue_delivery_identity_per_incident,068_weekly_report_workweek,069_lateness_alerts_and_quiet_hours,070_overdue_incident_invalidation_closure,071_sale_standalone_and_delivery_link,072_sale_submit_without_start,073_assignment_offer_time_proposal,074_installation_operator_and_module_state,075_installation_module_registry_widening,076_assignment_offer_suggested_solution,077_change_request_acknowledged_only,078_sale_delivery_attempt_foundation,079_sale_delivery_attempts_writer,080_demo_data_retirement,081_user_avatars,082_past_meeting_recovery,083_outcome_review\n');
+    expect(output).toContain('unexpected_versions=056_meeting_met_contact,057_sale_from_visit,058_sale_integer_quantity,059_crm_duplicate_read_indexes,060_crm_duplicate_review_decisions,061_weekly_report_removal,062_follow_up_cycle_end_reason,063_job_card_early_start_authorizations,064_job_card_change_requests,065_job_card_assignment_offers,066_overdue_correction_deadline_and_extension,067_overdue_delivery_identity_per_incident,068_weekly_report_workweek,069_lateness_alerts_and_quiet_hours,070_overdue_incident_invalidation_closure,071_sale_standalone_and_delivery_link,072_sale_submit_without_start,073_assignment_offer_time_proposal,074_installation_operator_and_module_state,075_installation_module_registry_widening,076_assignment_offer_suggested_solution,077_change_request_acknowledged_only,078_sale_delivery_attempt_foundation,079_sale_delivery_attempts_writer,080_demo_data_retirement,081_user_avatars,082_past_meeting_recovery,083_outcome_review,084_outcome_review_continuity,085_outcome_withdrawal_review,086_outcome_followup_withdrawal\n');
   });
 });

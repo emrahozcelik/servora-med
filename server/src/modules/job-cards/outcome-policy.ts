@@ -9,7 +9,8 @@ export type OutcomeTarget = 'DELIVERY' | 'NEVER_ACCEPTED' | 'PRIOR_CYCLE' | 'CUR
 export type OutcomeReview = {
   id: string; version: number; phase: 'AWAITING_MANAGER' | 'AWAITING_STAFF';
   elsewhere:boolean; source:string; action:string; actual:string|null; evidence:string|null; manager:string|null; plan:string|null; purpose:string|null;
-  kind: OutcomeTarget; proof: string; by: string; reason: string;
+  kind: OutcomeTarget; proof: string; by: string; reason: string; recordedAt?: string; deliveryResult?: string | null;
+  priorNegative?: { reason: string; recordedAt: string; deliveryResult?: string | null } | null;
 };
 export type OutcomeFacts = {
   id: string; version: number; staff: string; customer: string; sale: string | null;
@@ -19,7 +20,7 @@ export type OutcomeFacts = {
   slot?:{generation:number;state:string;version:number;elapsed:boolean};
   review: OutcomeReview | null; applied:OutcomeReview|null; window?:MeetingWindow|null;
 };
-export type OutcomeAction = 'EXPIRE_HOLD' | 'REQUEST' | 'APPLY' | 'DIRECT_REPORT' | 'RESULT_REPORTED' | 'DECLARE' | 'CONFIRM' | 'RETURN' | 'WITHDRAW';
+export type OutcomeAction = 'EXPIRE_HOLD' | 'REQUEST' | 'APPLY' | 'DIRECT_REPORT' | 'RESULT_REPORTED' | 'DECLARE' | 'CONFIRM' | 'RETURN' | 'WITHDRAW' | 'REPORT_NOT_DELIVERED';
 export function digest(value: unknown) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
@@ -50,17 +51,35 @@ export function outcomePolicy(f: OutcomeFacts, actor: JobCardActor, prerequisite
     if (!review.elsewhere && eligible && review.proof===proof && kind===review.kind) {
       if (performer && review.phase==='AWAITING_STAFF') {
         actions.push(kind==='DELIVERY' || (review.action==='CONFIRM' && !!review.actual) ? 'APPLY' : 'DECLARE');
+        // V3-FIX-02: an explicit negative answer is not a withdrawal. It keeps
+        // the review open as a manager decision and creates no delivery record.
+        actions.push('REPORT_NOT_DELIVERED');
       }
-      if (manager && review.phase==='AWAITING_MANAGER') actions.push('CONFIRM');
+      // A negative answer is never the positive declaration: CONFIRM would
+      // approve it and open result entry. Only a delivery card may use CONFIRM
+      // there, and only to ask the assignee for a new result.
+      const negative = review.action==='REPORT_NOT_DELIVERED' || review.action==='WITHDRAW';
+      if (manager && review.phase==='AWAITING_MANAGER' && (!negative || kind==='DELIVERY')) actions.push('CONFIRM');
     }
     if (manager) actions.push('RETURN');
-    if (performer) actions.push('WITHDRAW');
+    // Withdrawal retracts the actor's own statement, so it needs one. While the
+    // module is disabled it stays the only staff escape from an open request.
+    if (performer && review.action!=='WITHDRAW' && (!prerequisitesReady || review.phase==='AWAITING_MANAGER')) actions.push('WITHDRAW');
   }
   return {
     resetCheck:prerequisitesReady && manager && f.type==='SALES_MEETING' && f.status==='ACCEPTED' && f.resetRisk,
     jobVersion: f.version, reviewId: review?.id ?? null, reviewVersion: review?.version ?? 0,
     actions, proof, phase: review?.phase ?? f.applied?.phase ?? null, reason: review?.reason ?? f.applied?.reason ?? null,
     kind: review?.kind ?? f.applied?.kind ?? kind ?? null, actual: review?.actual ?? f.applied?.actual ?? null,
+    // The conversation's last step, so the client can name who is expected to
+    // act without re-deriving it from the phase alone.
+    responseAt: review?.action === 'REPORT_NOT_DELIVERED' || review?.action === 'WITHDRAW'
+      ? review.recordedAt ?? null : null,
+    ...(review?.action==='WITHDRAW' && review.priorNegative ? { withdrawnAnswer: review.priorNegative } : {}),
+    ...(review?.action==='CONFIRM' && review.priorNegative && actions.includes('WITHDRAW')
+      ? { withdrawalKeepsReview: true } : {}),
+    ...(review?.deliveryResult ? { deliveryResult: review.deliveryResult } : {}),
+    lastAction: review?.action ?? f.applied?.action ?? null,
     elsewhere: review?.elsewhere === true,
     purpose: review?.purpose ?? f.applied?.purpose ?? null,
     independentTitle:f.window?.target?.title ?? null,
@@ -76,8 +95,11 @@ export function parseOutcome(raw: unknown) {
   const v = raw as Record<string,unknown>;
   const action = v.action;
   const meeting = action==='DIRECT_REPORT' || action==='DECLARE';
-  if (!meeting && action!=='EXPIRE_HOLD' && action!=='RESULT_REPORTED' && action!=='CONFIRM' && action !== 'REQUEST' && action !== 'APPLY' && action !== 'RETURN' && action !== 'WITHDRAW') throw validation('action');
+  if (!meeting && action!=='EXPIRE_HOLD' && action!=='RESULT_REPORTED' && action!=='CONFIRM' && action !== 'REQUEST' && action !== 'APPLY' && action !== 'RETURN' && action !== 'WITHDRAW' && action !== 'REPORT_NOT_DELIVERED') throw validation('action');
   const fields = ['action','clientActionId','jobVersion','reviewId','reviewVersion','proof','reason'];
+  if (action==='REPORT_NOT_DELIVERED') fields.push('deliveryResult');
+  if ('deliveryResult' in v && v.deliveryResult!=='ZERO' && v.deliveryResult!=='PARTIAL' && v.deliveryResult!=='UNKNOWN')
+    throw validation('deliveryResult');
   if (meeting) fields.push('meetingAt','contact','channel');
   if (action==='RESULT_REPORTED') fields.push('elsewhere');
   if ('elsewhere' in v && v.elsewhere!==true) throw validation('elsewhere');
@@ -102,6 +124,8 @@ export function parseOutcome(raw: unknown) {
     jobVersion:v.jobVersion as number, reviewVersion:v.reviewVersion as number,
     reviewId:v.reviewId === null ? null : uuidString(v.reviewId,'reviewId'), proof:v.proof,
     meetingAt:meeting?isoInstant(v.meetingAt,'meetingAt'):null,plan:v.plan??null,
+    // Keep the original digest for older requests which have no structured answer.
+    ...(v.deliveryResult ? {deliveryResult:v.deliveryResult} : {}),
     ...(v.elsewhere===true?{elsewhere:true}:{}),
     purpose:v.plan==='INDEPENDENT'?boundedTrimmedString(v.purpose,'purpose',3,120):null,
     channel:meeting?boundedTrimmedString(v.channel,'channel',1,20):null,

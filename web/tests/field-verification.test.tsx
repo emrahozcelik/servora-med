@@ -166,6 +166,7 @@ describe('FieldVerification UI and audit view', () => {
   it('renders FieldVerificationAudit only for verified jobs and never for legacy unverified completed jobs', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse({
       review: baseReview({
+        jobVersion: 5,
         approval: {
           manager: 'manager-1',
           managerName: 'Murat Yönetici',
@@ -185,7 +186,8 @@ describe('FieldVerification UI and audit view', () => {
       await flush();
     });
     expect(host.querySelector('[data-field-verification-audit="true"]')).not.toBeNull();
-    expect(host.textContent).toContain('Bağımsız saha doğrulaması');
+    expect(host.textContent).toContain('Yönetici tarafından kaydedilen müşteri teyidi');
+    expect(host.textContent).toContain('Sistem görüşmenin gerçekleştiğini bağımsız olarak doğrulamaz');
     expect(host.textContent).toContain('Murat Yönetici');
     expect(host.textContent).toContain('Dr. Ayşe');
 

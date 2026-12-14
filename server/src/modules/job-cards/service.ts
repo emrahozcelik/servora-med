@@ -25,6 +25,7 @@ import { parseDeliveryQuantity } from './delivery-input.js';
 import {
   DELIVERY_CHAIN_READ_LIMIT,
   buildDeliveryContinuity,
+  deliveryRetryRule,
   isLiveDeliveryAttempt,
 } from './delivery-continuity.js';
 import {
@@ -1201,6 +1202,9 @@ export class JobCardService {
         || input.event === 'JOB_ASSIGNMENT_DECLINED'
         || input.event === 'JOB_ASSIGNMENT_RELEASED'
         || input.event === 'JOB_ASSIGNMENT_OFFER_EXPIRED'
+        // V3-FIX-02: a negative staff answer must reach every active
+        // MANAGER/ADMIN, exactly like a change request.
+        || input.event === 'JOB_OUTCOME_REVIEW_ANSWERED'
       );
     const managementRecipients = managementNotification
       ? await transaction.listActiveManagementRecipients(input.organizationId)
@@ -4000,10 +4004,11 @@ export class JobCardService {
           });
           throw saleDeliveryReconciliationRequired();
         }
-        if (assessed.evidenceClass === 'DECLARED' || assessed.evidenceClass === 'UNVERIFIABLE') {
+        const retryRule = deliveryRetryRule(assessed.evidenceClass, attempts);
+        if (retryRule === 'BLOCK') {
           throw saleDeliveryReconciliationRequired();
         }
-        if (assessed.evidenceClass === 'STARTED') {
+        if (retryRule === 'CONFIRM') {
           if (!input.notDeliveredConfirmed) {
             throw new AppError(
               'SALE_DELIVERY_CONFIRMATION_REQUIRED',
@@ -4012,7 +4017,7 @@ export class JobCardService {
             );
           }
         } else if (input.notDeliveredConfirmed) {
-          // The confirmation only means something for a STARTED attempt.
+          // A clean retry must not record an unsolicited confirmation.
           throw notDeliveredConfirmationNotAllowed();
         }
 

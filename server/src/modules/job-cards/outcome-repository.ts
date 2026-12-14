@@ -79,6 +79,14 @@ export async function loadOutcomeFacts(c: PoolClient, user: JobCardActor, id: st
       FROM job_card_delivery_items WHERE organization_id=$1 AND job_card_id=$2) lines ON true
     LEFT JOIN LATERAL (SELECT b.closed_at IS NULL AS open,jsonb_build_object('id',b.review_id,'phase',b.phase,'version',b.version,
        'proof',b.proof_hash,'kind',b.kind,'by',b.opened_by,'reason',e.reason,'source',b.source,'action',e.action,
+       'recordedAt',e.recorded_at,
+       'deliveryResult',e.payload->>'deliveryResult',
+       'priorNegative',CASE WHEN e.action IN ('WITHDRAW','CONFIRM') AND b.closed_at IS NULL THEN
+         (SELECT jsonb_build_object('reason',prior.reason,'recordedAt',prior.recorded_at,'deliveryResult',prior.payload->>'deliveryResult')
+          FROM job_outcome_events prior
+          WHERE (prior.organization_id,prior.job_card_id,prior.review_id)=(b.organization_id,b.job_card_id,b.review_id)
+            AND prior.event_no<e.event_no AND prior.actor_id=b.staff_id AND prior.action='REPORT_NOT_DELIVERED'
+          ORDER BY prior.event_no DESC LIMIT 1) END,
        'elsewhere',e.payload->'elsewhere','purpose',e.payload->>'purpose','plan',e.payload->>'plan','actual',e.actual_at,'evidence',e.payload->>'evidence','manager',
        (SELECT actor_id FROM job_outcome_events WHERE review_id=b.review_id AND organization_id=$1 AND job_card_id=$2
           AND action IN ('REQUEST','CONFIRM') ORDER BY event_no DESC LIMIT 1)) review

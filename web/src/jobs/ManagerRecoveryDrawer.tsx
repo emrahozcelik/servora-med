@@ -693,8 +693,14 @@ export function ManagerRecoveryDrawer({
         : null));
   const timingSnapshotIsCurrent = currentTimingEvaluatedAt !== null;
 
+  const review = useOutcomeReview(reviewedJob, active);
+  // The transaction reserves NEW cards while their review is open. Do not
+  // offer a competing mutation during the initial read or after a failed read.
+  const reviewPending = active && canReadOutcome(reviewedJob) && !review.view && !review.failed;
+  const reviewOpen = reviewedJob.status === 'NEW' && Boolean(review.view?.reviewId);
+  const recoveryReserved = reviewOpen || reviewPending || review.failed;
   const selectedDecisionEligible =
-    selectedDecision === null || plan.options.some((option) => option.id === selectedDecision);
+    selectedDecision === null || (!recoveryReserved && plan.options.some((option) => option.id === selectedDecision));
   // RESCUE-004/D1: the recorded choice and its drafts stay intact, but a
   // preview/label may only describe it while the canonical facts can back it.
   // A pending or failed opening read must never render the old proposal plan.
@@ -702,7 +708,6 @@ export function ManagerRecoveryDrawer({
     blocked || canonicalBlocked || !selectedDecisionEligible ? null : selectedDecision;
   const formLocked = pending || blocked || canonicalBlocked;
   // Keep the reviewed snapshot through sub-dialogs and blocked reads. Only adoption replaces it.
-  const review = useOutcomeReview(reviewedJob, active);
   const textKey = JSON.stringify([reviewedJob.id, reviewedJob.assignedTo, reviewedJob.customerId,
     reviewedJob.assignmentOffer?.id, review.view?.reviewId, review.view?.kind, review.action]);
   const resetCheck = review.view?.resetCheck === true;
@@ -717,7 +722,7 @@ export function ManagerRecoveryDrawer({
       document.getElementById(decisionErrorId+'-choices')?.querySelector<HTMLInputElement>('[data-outcome-choice]:checked')?.focus();
     }
   }, [formOpen, editingReview, decisionErrorId]);
-  const decisionRows = hasRecoveryChoice
+  const decisionRows = recoveryReserved ? [] : hasRecoveryChoice
     ? [...plan.options].sort((a,b) => Number(b.id==='MEETING_HELD') - Number(a.id==='MEETING_HELD')
       || Number(a.destructive) - Number(b.destructive)
       || Number(b.id==='RESCHEDULE') - Number(a.id==='RESCHEDULE'))
@@ -1553,7 +1558,9 @@ export function ManagerRecoveryDrawer({
     ) {
       setRefreshRequired(true);
       setSubmitError(
-        caught.code === 'CHANGE_REQUEST_NOT_OPEN'
+        caught.details?.reason === 'OUTCOME_REVIEW_OPEN'
+          ? 'Sonuç incelemesi açık. Güncel yanıtı yükleyip önce incelemeyi sonlandırın.'
+          : caught.code === 'CHANGE_REQUEST_NOT_OPEN'
           ? 'Bu öneri zaten sonuçlandırılmış. En güncel bilgileri yükleyin.'
           : caught.code === 'ASSIGNMENT_PROPOSAL_EXPIRED' || caught.code === 'ASSIGNMENT_PROPOSAL_NOT_AVAILABLE'
             ? proposalAcceptErrorMessage(caught)
@@ -2269,7 +2276,10 @@ export function ManagerRecoveryDrawer({
                   </div>
                 )}
                 {hasRecoveryChoice && plan.hasRecoveryOffer && offer?.closeText?.trim() && (
-                  <div className="recovery-review-quote"><dt>Personelin açıklaması</dt><dd>“{offer.closeText.trim()}”</dd></div>
+                  <div className="recovery-review-quote">
+                    <dt>Önceki atama açıklaması · {offer.assignee.name}</dt>
+                    <dd>“{offer.closeText.trim()}”</dd>
+                  </div>
                 )}
                 {appointmentDurations && (
                   <div>
@@ -2440,10 +2450,12 @@ export function ManagerRecoveryDrawer({
             </aside>
 
             <div className="manager-recovery-main" data-outcome-review={hasOutcome ? '' : undefined}>
+              {reviewPending && <p role="status">Sonuç incelemesi yükleniyor…</p>}
+              {reviewOpen && <p className="form-help">İşi iptal etmek, devretmek veya yeniden planlamak için önce sonuç incelemesini sonlandırın. İş açık kalır.</p>}
               {review.failed && <button type="button" className="secondary-button" disabled={formLocked}
                 onClick={review.refresh}>Sonuç seçeneklerini yeniden yükle</button>}
               {review.view && (hasOutcome || review.view.reviewId) && (
-                <OutcomeContext view={review.view} delivery={reviewedJob.type==='PRODUCT_DELIVERY'} />
+                <OutcomeContext view={review.view} delivery={reviewedJob.type==='PRODUCT_DELIVERY'} assignee={reviewedJob.assignee.name} />
               )}
               {editingReview && review.view && (
                 <OutcomeFields key={review.view.proof + review.view.reviewVersion + review.action}
@@ -2472,7 +2484,7 @@ export function ManagerRecoveryDrawer({
                     onChanged();
                   }} />
               )}
-              {!editingReview && <fieldset
+              {!editingReview && !reviewPending && !review.failed && <fieldset
                 id={decisionErrorId+'-choices'}
                 className="manager-recovery-decisions"
                 disabled={formLocked}
@@ -3533,7 +3545,7 @@ export function ManagerRecoveryDrawer({
                 </div>
               )}
 
-              {!blocked && !outcomeActive && (!hasRecoveryChoice || displayDecision !== null) && (
+              {!blocked && !recoveryReserved && !outcomeActive && (!hasRecoveryChoice || displayDecision !== null) && (
                 <section
                   className={`manager-recovery-preview manager-recovery-preview--${preview.tone}`}
                   aria-label="İşlem sonucu önizlemesi"
@@ -3639,6 +3651,7 @@ export function ManagerRecoveryDrawer({
                   || disabled
                   || submitBlockedByLookup
                   || canonicalBlocked
+                  || reviewPending || review.failed
                   || (!outcomeActive && decisionRemovedNotice)
                   || (selectedDecision !== null && !selectedDecisionEligible)
                 }

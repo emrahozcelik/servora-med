@@ -69,8 +69,13 @@ export async function meetingWindow(c:PoolClient,user:JobCardActor,f:OutcomeFact
           AND (change.old_value->>'scheduledEndsAt')::timestamptz=old.scheduled_ends_at
           AND (change.new_value->>'scheduledAt')::timestamptz=j.scheduled_at
           AND (change.new_value->>'scheduledEndsAt')::timestamptz=j.scheduled_ends_at
+          -- V3-FIX-01: the review conversation is not a lifecycle fact. Its two
+          -- anchors must not invalidate the certificate the review itself is
+          -- built on, or a prior-cycle request could never be answered.
           AND NOT EXISTS(SELECT FROM a WHERE event_type NOT IN ('JOB_CREATED','JOB_FIELDS_UPDATED','JOB_CHANGE_REQUESTED',
-            'JOB_ASSIGNMENT_OFFER_OPENED','JOB_START_REMINDER_SENT','JOB_OVERDUE_ENDED_BY_EXTENSION','JOB_ASSIGNMENT_OFFER_EXPIRED'))
+            'JOB_ASSIGNMENT_OFFER_OPENED','JOB_START_REMINDER_SENT','JOB_OVERDUE_ENDED_BY_EXTENSION','JOB_ASSIGNMENT_OFFER_EXPIRED',
+            'JOB_OUTCOME_REVIEW_REQUESTED','JOB_OUTCOME_REVIEW_ANSWERED',
+            'JOB_OUTCOME_REVIEW_CHANGED'))
           AND (SELECT count(*) FROM a WHERE event_type='JOB_CREATED')=1
           AND NOT EXISTS (SELECT FROM a other WHERE other.event_type='JOB_FIELDS_UPDATED' AND other.id<>change.id
             AND (jsonb_typeof(other.old_value)='object' AND jsonb_typeof(other.new_value)='object'

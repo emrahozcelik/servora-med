@@ -1329,7 +1329,8 @@ export function JobDetailPanel({
     </>
   );
 
-  const responsibilitySection = presentation.terminalState === null ? (
+  // The active review already owns the next step and its explanation.
+  const responsibilitySection = presentation.terminalState === null && !review.view?.reviewId ? (
     <div data-job-detail-section="responsibility">
       <CurrentResponsibilityPanel
         presentation={pastMeetingPanelAction ? {...presentation, responsibility:{
