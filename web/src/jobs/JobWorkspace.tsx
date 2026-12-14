@@ -9,7 +9,8 @@ import { useRealtimeInvalidation } from '../realtime/RealtimeProvider';
 import { LoadingSkeleton, ResultState } from '../ui/antd';
 import { JobAttentionPanel, type JobAttentionLoaders } from './JobAttentionPanel';
 import { JobBoard } from './JobBoard';
-import { JobFilters } from './JobFilters';
+import { viewerKey } from '../services/viewer-key';
+import { JobFilters, countActiveJobFilters, type JobFilterActions } from './JobFilters';
 import { JobList, type JobListState } from './JobList';
 import { PageHeader } from '../ui/PageHeader';
 import { ResolvedIdentityProvider, useOptionalResolvedIdentity } from '../shell/resolved-identity';
@@ -66,7 +67,7 @@ function followUpFilterHref(params: URLSearchParams, preferred: JobViewMode) {
 type BoardState =
   | { kind: 'loading' }
   | { kind: 'ready'; board: JobCardBoard }
-  | { kind: 'error'; message: string };
+  | { kind: 'error'; message: string; forbidden: boolean; retryable: boolean };
 
 export function JobWorkspace(props: {
   user: CurrentUser;
@@ -83,10 +84,10 @@ export function JobWorkspace(props: {
     const match = matchRouteIdentity(location.pathname);
     if (!match) return null;
     return <ResolvedIdentityProvider match={match} role={props.user.role}>
-      <JobWorkspaceContent {...props} />
+      <JobWorkspaceContent key={viewerKey(props.user)} {...props} />
     </ResolvedIdentityProvider>;
   }
-  return <JobWorkspaceContent {...props} />;
+  return <JobWorkspaceContent key={viewerKey(props.user)} {...props} />;
 }
 
 function JobWorkspaceContent({
@@ -220,7 +221,8 @@ function JobWorkspaceContent({
       }).catch((caught) => {
         if (!requestGate.current.isCurrent(generation)) return;
         const error = caught instanceof ApiError ? caught : new ApiError(0, 'UNKNOWN_ERROR', 'İş panosu yüklenemedi.', true);
-        setBoardState({ kind: 'error', message: error.message });
+        setBoardState({ kind: 'error', message: error.message, retryable: error.retryable,
+          forbidden: [401, 403].includes(error.status) || error.code === 'FORBIDDEN' });
       });
       return () => { requestGate.current.next(); };
     }
@@ -244,15 +246,16 @@ function JobWorkspaceContent({
     }).catch((caught) => {
       if (!requestGate.current.isCurrent(generation)) return;
       const error = caught instanceof ApiError ? caught : new ApiError(0, 'UNKNOWN_ERROR', 'İşler yüklenemedi.', true);
-      setState({ kind: 'error', code: error.code, message: error.message, retryable: error.retryable });
+      setState({ kind: 'error', code: [401, 403].includes(error.status) ? 'FORBIDDEN' : error.code, message: error.message, retryable: error.retryable });
     });
     return () => { requestGate.current.next(); };
   // queryKey owns filter identity; parsed filters are reconstructed from it.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canonicalKey, load, loadBoard, queryKey, reload, showBoard, user.id, user.role]);
 
-  const hasFilters = Boolean(filters.q || filters.type || filters.assignedTo || filters.customerId || filters.priority
-    || filters.dueAfter || filters.dueBefore || filters.status !== 'active' || filters.overdue || filters.followUp === 'only');
+  const filterActions = useRef<JobFilterActions>(null);
+  const narrowed = countActiveJobFilters(filters, user.role) > 0;
+  const hasFilters = Boolean(filters.q || narrowed);
   // The management intervention panel belongs to the active-work membership
   // only; other quick views keep their own meaning ("Düzeltme istenenler"
   // stays the manager-requested revision lane).
@@ -312,6 +315,13 @@ function JobWorkspaceContent({
     },
   ];
 
+  const denied = showBoard ? boardState.kind === 'error' && boardState.forbidden
+    : state.kind === 'error' && state.code === 'FORBIDDEN';
+  if (denied) return <main className="workspace job-workspace">
+    <PageHeader />
+    <ResultState status="403" title="Bu alana erişim yetkiniz yok" />
+  </main>;
+
   return <main className="workspace job-workspace">
     {notice && <div className="success-message" role="status">{notice}</div>}
     {/* Job creation lives in the shell: the desktop topbar and the mobile
@@ -345,7 +355,7 @@ function JobWorkspaceContent({
     {filters.status === 'WAITING_APPROVAL' && (
       <p className="job-order-note">En uzun süredir onay bekleyen işler önce gösterilir.</p>
     )}
-    <JobFilters user={user} filters={filters}
+    <JobFilters actions={filterActions} user={user} filters={filters}
       onApply={(changes: JobFilterChanges) => {
         applyMembershipTransition(applyJobFilterChanges(params, changes, preferredView));
       }}
@@ -390,6 +400,8 @@ function JobWorkspaceContent({
                   status="error"
                   title="İş panosu yüklenemedi"
                   description={boardState.message}
+                  action={boardState.retryable ? <button type="button" className="secondary-button"
+                    onClick={() => setReload(v => v + 1)}>Tekrar dene</button> : undefined}
                   headingLevel={2}
                 />
               </div>
@@ -401,6 +413,11 @@ function JobWorkspaceContent({
             state={state}
             user={user}
             hasFilters={hasFilters}
+            query={filters.q}
+            membership={membership.kind}
+            onEdit={narrowed ? () => filterActions.current?.edit() : undefined}
+            onClearQuery={() => filterActions.current?.clearAppliedSearch()}
+            activeHref={filterHref(params, 'active', preferredView)}
             onRetry={() => setReload((value) => value + 1)}
             onOffsetChange={(offset) => {
               const next = applyJobFilterChanges(params, {}, preferredView);

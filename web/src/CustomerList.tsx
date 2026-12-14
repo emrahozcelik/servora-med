@@ -1,3 +1,4 @@
+import { viewerKey } from './services/viewer-key';
 import { customerFiltersFromParams } from './customer-search';
 import {
   startTransition, useEffect, useRef, useState, type FormEvent, type MouseEvent, type RefObject,
@@ -40,7 +41,7 @@ export const CUSTOMER_PAGE_SIZE = DEFAULT_LIST_PAGE_SIZE;
 export type CustomerListState =
   | { kind: 'loading' }
   | { kind: 'ready'; customers: CustomerSummary[]; total?: number; offset?: number }
-  | { kind: 'error'; message: string; retryable: boolean };
+  | { kind: 'error'; message: string; retryable: boolean; forbidden?: boolean };
 
 function customerCriteria(filters: CustomerFilterValues, staff: StaffProfile[]) {
   const assigned = staff.find(profile => profile.user.id === filters.assignedStaffUserId);
@@ -272,7 +273,15 @@ export function CustomerListView({ state, user, hasFilters, onRetry, onCreate, f
   feedback?: string;
 }) {
   const canManage = user.role !== 'STAFF';
-  useRegisterPageCreateAction({ label: 'Yeni müşteri', run: () => onCreate() });
+  const forbidden = state.kind === 'error' && state.forbidden;
+  useRegisterPageCreateAction(forbidden ? null : { label: 'Yeni müşteri', run: () => onCreate() });
+  if (forbidden) return <main className="workspace customer-workspace">
+    <PageHeader fallbackTitle="Müşteriler" />
+    <ResultState status="403" title="Bu alana erişim yetkiniz yok"
+      description="Müşteri listesine erişim için yöneticinizle görüşün."
+      action={user.capabilities?.overviewDashboard
+        ? <Link className="secondary-button" to={paths.overview}>Genel Bakış’a dön</Link> : undefined} />
+  </main>;
   const total = state.kind === 'ready' ? (state.total ?? state.customers.length) : 0;
   const offset = state.kind === 'ready' ? (state.offset ?? 0) : 0;
 
@@ -287,9 +296,14 @@ export function CustomerListView({ state, user, hasFilters, onRetry, onCreate, f
       action={state.retryable ? <button className="secondary-button" type="button" onClick={onRetry}>Tekrar dene</button> : undefined}
     />}
     {state.kind === 'ready' && state.customers.length === 0 && <EmptyState
-      title={hasFilters ? 'Filtrelere uygun müşteri bulunamadı' : 'Aktif veya aday müşteri yok'}
+      title={filters?.q ? `“${filters.q}” için sonuç yok` : hasFilters ? 'Filtrelere uygun müşteri bulunamadı' : 'Aktif veya aday müşteri yok'}
       description={hasFilters ? 'Filtreleri değiştirerek yeniden deneyin.' : 'Yeni bir kayıt için “Yeni müşteri”yi seçin.'}
-      action={hasFilters && onApplyFilters ? (
+      action={filters?.q && onFilterChange ? (
+        <button type="button" className="secondary-button" onClick={() => {
+          document.getElementById('customer-search')?.focus();
+          onFilterChange('q', '');
+        }}>Aramayı temizle</button>
+      ) : hasFilters && onApplyFilters ? (
         <button
           type="button"
           className="secondary-button"
@@ -471,10 +485,16 @@ export function incompleteContactInput(data: FormData): boolean {
     .some((field) => String(data.get(field) ?? '').trim() !== '');
 }
 
-export function CustomerListScreen({ user, load = listCustomers }: {
+type CustomerListScreenProps = {
   user: CurrentUser;
   load?: typeof listCustomers;
-}) {
+};
+
+export function CustomerListScreen(props: CustomerListScreenProps) {
+  return <CustomerListScreenContent key={viewerKey(props.user)} {...props} />;
+}
+
+function CustomerListScreenContent({ user, load = listCustomers }: CustomerListScreenProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -525,7 +545,7 @@ export function CustomerListScreen({ user, load = listCustomers }: {
         setState({ kind: 'ready', customers: result.items, total: result.total, offset: result.offset });
         setStaff(profiles);
       })
-      .catch((error) => { if (active) setState({ kind: 'error', message: error instanceof Error ? error.message : 'Müşteriler yüklenemedi.', retryable: error instanceof ApiError ? error.retryable : true }); });
+      .catch((error) => { if (active) setState({ kind: 'error', forbidden: error instanceof ApiError && [401, 403].includes(error.status), message: error instanceof Error ? error.message : 'Müşteriler yüklenemedi.', retryable: error instanceof ApiError ? error.retryable : true }); });
     return () => { active = false; };
   }, [debouncedQuery, filters.q, filters.status, filters.customerType, filters.city, filters.assignedStaffUserId, filters.unassigned, filters.limit, filters.offset, reloadKey, user.role, load, queryKey]);
   function changeFilter(name: string, value: string | boolean) {

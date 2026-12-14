@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JobList, type JobListState } from '../src/jobs/JobList';
 import { JobWorkspace } from '../src/jobs/JobWorkspace';
 import type { JobCardBoard, JobCardListItem, LifecycleCommand, Paginated } from '../src/jobs/jobs-api';
-import type { CurrentUser } from '../src/services/api';
+import { ApiError, type CurrentUser } from '../src/services/api';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -69,11 +69,11 @@ describe('structured JobCard list', () => {
     expect(loading).toContain('data-job-results-state="loading"');
     expect(loading).toContain('İşler yükleniyor');
     const empty = renderList({ kind: 'ready', page: page([]) });
-    expect(empty).toContain('Henüz iş kaydı yok');
+    expect(empty).toContain('Aktif iş yok');
     expect(empty).toContain('data-servora-empty-state="true"');
     expect(empty).toContain('data-job-results-state="empty"');
     const filtered = renderList({ kind: 'ready', page: page([]) }, manager, true);
-    expect(filtered).toContain('Filtrelere uygun iş bulunamadı');
+    expect(filtered).toContain('Seçilen filtrelere uygun iş yok');
     expect(filtered).toContain('data-job-results-state="filtered-empty"');
     const retry = renderList({ kind: 'error', code: 'NETWORK_ERROR', message: 'Bağlantı kurulamadı.', retryable: true });
     expect(retry).toContain('role="alert"');
@@ -360,6 +360,60 @@ describe('routed JobCard workspace', () => {
     return router;
   }
 
+  it.each([
+    ['?followUp=only', 'Planlanmış takip işi yok'],
+    ['?status=WAITING_APPROVAL', 'Onay bekleyen iş yok'],
+    ['?priority=high', 'Seçilen filtrelere uygun iş yok'],
+    ['?status=REVISION_REQUESTED', 'Düzeltme istenen iş yok'],
+    ['?overdue=true', 'Geciken işiniz yok'],
+  ])('names the applied scope %s', async (search, expected) => {
+    await mount('/jobs' + search, vi.fn().mockResolvedValue(page([])), staff);
+    expect(container.querySelector('.servora-empty-state h2')?.textContent).toBe(expected);
+  });
+
+  it('uses applied text, opens filters and clears only the applied text while preserving a new draft', async () => {
+    const load = vi.fn().mockResolvedValue(page([]));
+    const router = await mount('/jobs?q=Titanyum&priority=high', load, staff);
+    const input = container.querySelector<HTMLInputElement>('#job-search')!;
+    await act(async () => change(input, 'Seramik'));
+    expect(container.querySelector('.servora-empty-state h2')?.textContent).toBe('“Titanyum” için sonuç yok');
+    await act(async () => container.querySelector<HTMLButtonElement>('.empty-list-actions .primary-button')!.click());
+    expect(container.querySelector('.job-more-filters')?.getAttribute('aria-expanded')).toBe('true');
+    await act(async () => container.querySelector<HTMLButtonElement>('.empty-list-actions .secondary-button')!.click());
+    expect(router.state.location.search).toBe('?priority=high');
+    expect(input.value).toBe('Seramik');
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('drops previous rows, counts, drafts and retry on access loss, even with a nonstandard code', async () => {
+    const load = vi.fn().mockResolvedValueOnce(page([item]))
+      .mockRejectedValueOnce(new ApiError(403, 'DENIED', 'private', true));
+    const router = await mount('/jobs', load, staff);
+    expect(container.querySelector('.job-list-card')).not.toBeNull();
+    await act(async () => { await router.navigate('/jobs?q=private'); });
+    expect(container.textContent).toContain('Bu alana erişim yetkiniz yok');
+    expect(container.textContent).not.toContain('private');
+    expect(container.textContent).not.toContain('Tekrar dene');
+    expect(container.querySelector('.job-list-card, #job-search, .servora-pagination')).toBeNull();
+  });
+
+  it('retains the same page and draft on manual retry and ignores a superseded read', async () => {
+    const old = deferred<Paginated<JobCardListItem>>();
+    const load = vi.fn().mockReturnValueOnce(old.promise)
+      .mockRejectedValueOnce(new ApiError(0, 'NETWORK_ERROR', 'offline', true))
+      .mockResolvedValueOnce(page([item], 25, 26));
+    const router = await mount('/jobs', load, staff);
+    await act(async () => { await router.navigate('/jobs?q=Titanyum&offset=25'); });
+    const input = container.querySelector<HTMLInputElement>('#job-search')!;
+    await act(async () => change(input, 'Seramik'));
+    await act(async () => container.querySelector<HTMLButtonElement>('.servora-result-state button')!.click());
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(load.mock.calls[2]).toEqual(load.mock.calls[1]);
+    await act(async () => old.resolve(page([])));
+    expect(container.querySelector('.job-list-card')).not.toBeNull();
+    expect(input.value).toBe('Seramik');
+  });
+
   it('initializes exact labelled filters from URL and requests the canonical server page', async () => {
     const assignedTo = '33333333-3333-4333-8333-333333333333';
     const customerId = '44444444-4444-4444-8444-444444444444';
@@ -518,13 +572,13 @@ describe('routed JobCard workspace', () => {
       .toBe('Görünüm: Liste · Yalnızca liste');
   });
 
-  it('shows the filtered-empty state for an overdue view without overdue jobs', async () => {
+  it('distinguishes overdue membership from a filtered result', async () => {
     const load = vi.fn().mockResolvedValue(page([]));
     await mount('/jobs?overdue=true', load, manager);
     await act(async () => { await Promise.resolve(); });
-    expect(container.textContent).toContain('Filtrelere uygun iş bulunamadı');
-    expect(container.textContent).not.toContain('Henüz iş kaydı yok');
-    expect(container.querySelector('[data-job-results-state="filtered-empty"]')).not.toBeNull();
+    expect(container.textContent).toContain('Geciken iş yok');
+    expect(container.textContent).toContain('Aktif işleri göster');
+    expect(container.querySelector('[data-job-results-state="empty"]')).not.toBeNull();
   });
 
   it('removes overdue when switching to another quick view', async () => {
@@ -637,14 +691,14 @@ describe('routed JobCard workspace', () => {
     expect(router.state.historyAction).toBe('REPLACE');
     expect(container.textContent).toContain('Sayfa 2 / 2 · Toplam 50 iş');
     expect(container.textContent).not.toContain('76–50');
-    expect(container.textContent).not.toContain('Henüz iş kaydı yok');
-    expect(container.textContent).not.toContain('Filtrelere uygun iş bulunamadı');
+    expect(container.textContent).not.toContain('Aktif iş yok');
+    expect(container.textContent).not.toContain('Seçilen filtrelere uygun iş yok');
     expect(load).toHaveBeenNthCalledWith(2, { status: 'active', limit: 25, offset: 25 });
   });
 
   it.each([
-    ['/jobs?offset=25', '', 'Henüz iş kaydı yok', 'Filtrelere uygun iş bulunamadı'],
-    ['/jobs?q=klinik&offset=25', '?q=klinik', 'Filtrelere uygun iş bulunamadı', 'Henüz iş kaydı yok'],
+    ['/jobs?offset=25', '', 'Aktif iş yok', 'Seçilen filtrelere uygun iş yok'],
+    ['/jobs?q=klinik&offset=25', '?q=klinik', '“klinik” için sonuç yok', 'Aktif iş yok'],
   ])('removes a positive offset before rendering an empty total for %s', async (initialEntry, expectedSearch, expectedEmpty, unexpectedEmpty) => {
     const initial = deferred<Paginated<JobCardListItem>>();
     const corrected = deferred<Paginated<JobCardListItem>>();
@@ -654,8 +708,8 @@ describe('routed JobCard workspace', () => {
     await act(async () => initial.resolve(page([], 25, 0)));
     expect(router.state.location.search).toBe(expectedSearch);
     expect(router.state.historyAction).toBe('REPLACE');
-    expect(container.textContent).not.toContain('Henüz iş kaydı yok');
-    expect(container.textContent).not.toContain('Filtrelere uygun iş bulunamadı');
+    expect(container.textContent).not.toContain('Aktif iş yok');
+    expect(container.textContent).not.toContain('Seçilen filtrelere uygun iş yok');
 
     await act(async () => corrected.resolve(page([], 0, 0)));
     expect(container.textContent).toContain(expectedEmpty);
