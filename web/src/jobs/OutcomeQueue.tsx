@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { paths } from '../paths';
 import { boolean, items, object, request, string } from '../services/api';
+import { useRealtimeInvalidation } from '../realtime/RealtimeProvider';
 
 const phases = {
   AWAITING_MANAGER: 'Yönetici kararı bekleniyor',
@@ -38,6 +39,9 @@ export function OutcomeQueue() {
       }).catch(() => { if (!controller.signal.aborted) setPage('failed'); });
     return () => controller.abort();
   }, [retry, offset]);
+  // A new request, answer or closure changes who is expected to act. The list
+  // re-reads on the accepted outcome resource key instead of a page reload.
+  useRealtimeInvalidation(['outcome-reviews'], () => setRetry(n => n + 1));
   if (!page) return null;
   if (page === 'failed') return <button type="button" className="secondary-button"
     onClick={() => setRetry(n => n + 1)}>Bekleyen incelemeleri yeniden yükle</button>;

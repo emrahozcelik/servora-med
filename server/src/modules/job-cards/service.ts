@@ -1201,6 +1201,9 @@ export class JobCardService {
         || input.event === 'JOB_ASSIGNMENT_DECLINED'
         || input.event === 'JOB_ASSIGNMENT_RELEASED'
         || input.event === 'JOB_ASSIGNMENT_OFFER_EXPIRED'
+        // V3-FIX-02: a negative staff answer must reach every active
+        // MANAGER/ADMIN, exactly like a change request.
+        || input.event === 'JOB_OUTCOME_REVIEW_ANSWERED'
       );
     const managementRecipients = managementNotification
       ? await transaction.listActiveManagementRecipients(input.organizationId)

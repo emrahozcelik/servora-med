@@ -67,6 +67,16 @@ export const NOTIFICATION_MESSAGES: Record<NotificationKind, Readonly<{ title: s
     title: 'Kabul edilmemiş iş',
     body: 'Bir işin planlanan saati geçti ve henüz kabul edilmedi.',
   },
+  // V3-FIX-01/02. The request names the operational question, not a lifecycle
+  // change: the card stays open and nothing is completed by answering it.
+  'job.outcome_review_requested': {
+    title: 'Teslimat sonucunuz bekleniyor',
+    body: 'Yöneticiniz bir teslimat görevinin sonucunu bildirmenizi istiyor.',
+  },
+  'job.outcome_review_answered': {
+    title: 'Sonuç bildirimi yanıtlandı',
+    body: 'Personel sonuç bildirimini yanıtladı. İş kartını açıp karar verin.',
+  },
   'calendar.assigned': {
     title: 'Yeni takvim planı',
     body: 'Takviminize yeni bir plan eklendi.',
