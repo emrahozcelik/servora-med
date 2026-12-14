@@ -4666,8 +4666,18 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .follow-up-cancel-choice { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; cursor: pointer; }
 .follow-up-cancel-choice input { inline-size: 1.25rem; block-size: 1.25rem; margin: 0; }
 .workflow-dialog .review-buttons button, .reason-dialog .review-buttons button { min-height: var(--control-height); }
+.workflow-dialog .product-dialog-actions button { min-width: 5.5rem; }
 .workflow-dialog-details { margin: 0.85rem 0 0; padding-left: 1.2rem; color: var(--ink); line-height: 1.5; }
 .workflow-dialog-details li { margin: 0.25rem 0; }
+.workflow-dialog-context { display: grid; gap: 0.25rem; margin: 0.85rem 0; padding: 0.75rem 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); min-width: 0; }
+.workflow-dialog-subject { color: var(--ink); font-size: 0.95rem; font-weight: 680; line-height: 1.4; overflow-wrap: anywhere; }
+.workflow-dialog-meta { margin: 0; color: var(--muted); font-size: 0.9rem; font-variant-numeric: tabular-nums; line-height: 1.4; overflow-wrap: anywhere; }
+.workflow-dialog-description { display: grid; gap: 0.5rem; margin: 0.85rem 0 0; }
+.workflow-dialog-warning { display: flex; align-items: flex-start; gap: 0.45rem; margin: 0; color: var(--error); font-weight: 650; line-height: 1.45; overflow-wrap: anywhere; }
+.workflow-dialog-warning .signal-glyph { flex: 0 0 auto; margin-top: 0.15rem; }
+.workflow-dialog-note { margin: 0; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
+.reason-dialog-description { margin: 0.85rem 0; }
+.reason-dialog .field-group .form-help { margin: 0; }
 .approval-review {
   min-width: 0;
   display: grid;

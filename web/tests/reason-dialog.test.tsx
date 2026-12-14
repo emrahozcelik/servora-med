@@ -524,6 +524,11 @@ describe('JobWorkflowDialog Dilim 3 enhancements', () => {
                 successMessage: 'İptal edildi.',
               },
             }}
+            cancelTarget={{
+              title: 'Anadolu Dental ürün sunumu',
+              scheduledAt: '2026-12-13T20:30:00.000Z',
+              scheduledEndsAt: '2026-12-13T22:30:00.000Z',
+            }}
             pending={false}
             onClose={() => {}}
             onConfirm={() => {}}
@@ -532,11 +537,145 @@ describe('JobWorkflowDialog Dilim 3 enhancements', () => {
       );
     });
 
-    const cancelParagraphs = Array.from(host.querySelectorAll('.reason-dialog-description p'))
-      .map((p) => p.textContent);
-    expect(cancelParagraphs).toEqual([
-      'İptal edilen iş yeniden açılamaz.',
-      'İptal nedenini iş geçmişine ekleyin.',
+    const cancelDialog = host.querySelector('[role="dialog"]')!;
+    expect(cancelDialog.querySelector('h2')?.textContent).toBe('İş iptal edilsin mi?');
+    expect(cancelDialog.querySelector('.workflow-dialog-subject')?.textContent).toBe('Anadolu Dental ürün sunumu');
+    const times = Array.from(cancelDialog.querySelectorAll('.workflow-dialog-meta time'));
+    expect(times.map((node) => node.getAttribute('datetime'))).toEqual([
+      '2026-12-13T20:30:00.000Z',
+      '2026-12-13T22:30:00.000Z',
     ]);
+    expect(cancelDialog.querySelector('.reason-dialog-description')?.textContent)
+      .toContain('İptal edilen iş yeniden açılamaz.');
+    const label = cancelDialog.querySelector('label')!;
+    expect(label.textContent).toContain('İptal nedeni');
+    expect(label.textContent).toContain('Zorunlu');
+    const textarea = cancelDialog.querySelector('textarea')!;
+    const helper = cancelDialog.querySelector('.form-help')!;
+    expect(helper.textContent).toBe('Yazdığınız neden iş geçmişine eklenir.');
+    expect(textarea.getAttribute('aria-describedby')?.split(' ')).toContain(helper.id);
+    const buttons = Array.from(cancelDialog.querySelectorAll('.product-dialog-actions > button'));
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Vazgeç', 'İşi iptal et']);
+    expect(buttons[1]?.classList.contains('destructive-button')).toBe(true);
+  });
+
+  it('shows both dates across local midnight and omits schedule when unscheduled on cancel', async () => {
+    const start = new Date(2026, 11, 13, 23, 30, 0, 0);
+    const end = new Date(2026, 11, 14, 1, 30, 0, 0);
+    await act(async () => {
+      root.render(
+        <ServoraAntProvider>
+          <JobWorkflowDialog
+            dialog={{
+              kind: 'cancel',
+              presentation: {
+                command: 'CANCEL',
+                label: 'İşi iptal et',
+                consequence: 'İptal edilen iş yeniden açılamaz.',
+                successMessage: 'İptal edildi.',
+              },
+            }}
+            cancelTarget={{
+              title: 'Gece yarısı devir ziyareti',
+              scheduledAt: start.toISOString(),
+              scheduledEndsAt: end.toISOString(),
+            }}
+            pending={false}
+            onClose={() => {}}
+            onConfirm={() => {}}
+          />
+        </ServoraAntProvider>,
+      );
+    });
+
+    const meta = host.querySelector('.workflow-dialog-meta')!;
+    const expectedStart = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }).format(start);
+    const expectedEnd = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }).format(end);
+    expect(meta.textContent).toBe(`${expectedStart} – ${expectedEnd}`);
+
+    // Unscheduled job must not fabricate any date or time.
+    await act(async () => {
+      root.render(
+        <ServoraAntProvider>
+          <JobWorkflowDialog
+            dialog={{
+              kind: 'cancel',
+              presentation: {
+                command: 'CANCEL',
+                label: 'İşi iptal et',
+                consequence: 'İptal edilen iş yeniden açılamaz.',
+                successMessage: 'İptal edildi.',
+              },
+            }}
+            cancelTarget={{
+              title: 'Plansız görev',
+              scheduledAt: null,
+              scheduledEndsAt: null,
+            }}
+            pending={false}
+            onClose={() => {}}
+            onConfirm={() => {}}
+          />
+        </ServoraAntProvider>,
+      );
+    });
+    expect(host.querySelector('.workflow-dialog-subject')?.textContent).toBe('Plansız görev');
+    expect(host.querySelector('.workflow-dialog-meta')).toBeNull();
+    expect(host.querySelectorAll('.workflow-dialog-context time')).toHaveLength(0);
+
+    // Empty submit validates mandatory cancel reason and focuses textarea.
+    const submit = Array.from(host.querySelectorAll('.product-dialog-actions button'))
+      .find((b) => b.textContent?.trim() === 'İşi iptal et') as HTMLButtonElement;
+    await act(async () => { submit.click(); });
+    await act(async () => { await new Promise((resolve) => requestAnimationFrame(resolve)); });
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('Neden alanı zorunludur.');
+    expect(document.activeElement).toBe(host.querySelector('textarea'));
+  });
+
+  it('formats same-day schedule concisely and preserves follow-up continuity cancel contract', async () => {
+    const start = new Date(2026, 11, 13, 14, 0, 0, 0);
+    const end = new Date(2026, 11, 13, 15, 30, 0, 0);
+    await act(async () => {
+      root.render(
+        <ServoraAntProvider>
+          <JobWorkflowDialog
+            dialog={{
+              kind: 'cancel',
+              presentation: {
+                command: 'CANCEL',
+                label: 'İşi iptal et',
+                consequence: 'İptal edilen iş yeniden açılamaz.',
+                successMessage: 'İptal edildi.',
+              },
+            }}
+            cancelTarget={{
+              title: 'Takip ziyareti',
+              scheduledAt: start.toISOString(),
+              scheduledEndsAt: end.toISOString(),
+            }}
+            cancelContinuity={{
+              draft: {
+                decision: 'RESCHEDULE',
+                scheduledAt: '2026-12-16T10:00',
+                instructions: '',
+              },
+              inlineError: null,
+              onChange: () => {},
+            }}
+            pending={false}
+            onClose={() => {}}
+            onConfirm={() => {}}
+          />
+        </ServoraAntProvider>,
+      );
+    });
+
+    const expectedStart = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }).format(start);
+    const expectedEndTime = new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' }).format(end);
+    expect(host.querySelector('.workflow-dialog-meta')?.textContent).toBe(`${expectedStart}–${expectedEndTime}`);
+    expect(host.querySelector('.reason-dialog-description')?.textContent)
+      .toContain('İptal edilen iş yeniden açılamaz; seçtiğiniz zamana yeni bir takip ziyareti oluşturulur.');
+    const buttons = Array.from(host.querySelectorAll('.product-dialog-actions > button'));
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Vazgeç', 'İptal et ve yeniden planla']);
   });
 });

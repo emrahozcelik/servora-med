@@ -21,6 +21,7 @@ import { ProgressiveCounter } from '../ProgressiveCounter';
 export type ReasonDialogProps = {
   open: boolean;
   title: string;
+  context?: ReactNode;
   description: ReactNode;
   /** Consequence list rendered under the description, like ConfirmationAction. */
   details?: readonly string[];
@@ -60,6 +61,7 @@ export type ReasonDialogProps = {
 export function ReasonDialog({
   open,
   title,
+  context,
   description,
   details = [],
   reasonLabel,
@@ -86,6 +88,7 @@ export function ReasonDialog({
   restoreFocusEnabledRef,
 }: ReasonDialogProps): ReactNode {
   const titleId = useId();
+  const contextId = useId();
   const descriptionId = useId();
   const detailsId = useId();
   const errorId = useId();
@@ -199,6 +202,12 @@ export function ReasonDialog({
     : null;
   const shownError = error || externalError || '';
 
+  const describedBy = [
+    context ? contextId : null,
+    descriptionId,
+    details.length > 0 ? detailsId : null,
+  ].filter(Boolean).join(' ');
+
   return (
     <div className="dialog-backdrop product-dialog-backdrop">
       <div
@@ -207,17 +216,20 @@ export function ReasonDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        aria-describedby={details.length > 0 ? `${descriptionId} ${detailsId}` : descriptionId}
+        aria-describedby={describedBy}
         tabIndex={-1}
         onKeyDown={handleKeyDown}
       >
         <h2 id={titleId}>{title}</h2>
+        {context && <div id={contextId} className="workflow-dialog-context">{context}</div>}
         {descriptionParagraphs ? (
           <div id={descriptionId} className="reason-dialog-description">
             {descriptionParagraphs.map((line, i) => <p key={i}>{line}</p>)}
           </div>
-        ) : (
+        ) : typeof description === 'string' || typeof description === 'number' ? (
           <p id={descriptionId}>{description}</p>
+        ) : (
+          <div id={descriptionId} className="reason-dialog-description">{description}</div>
         )}
         {details.length > 0 && (
           <ul id={detailsId} className="workflow-dialog-details">
@@ -227,7 +239,10 @@ export function ReasonDialog({
         {prelude}
         <form onSubmit={submit} noValidate>
           <div className="field-group">
-            <label htmlFor={reasonId}>{reasonLabel}</label>
+            <label htmlFor={reasonId}>
+              <span>{reasonLabel}{required && <span className="field-required-tag"> · Zorunlu</span>}</span>
+            </label>
+            {helperText && <p id={helpId} className="form-help">{helperText}</p>}
             <textarea
               ref={reasonRef}
               id={reasonId}
@@ -250,7 +265,6 @@ export function ReasonDialog({
               }}
             />
           </div>
-          {helperText && <p id={helpId} className="form-help">{helperText}</p>}
           <ProgressiveCounter
             remaining={maxLength - Array.from(reason.trim()).length}
             dataCounter="reason"

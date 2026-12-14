@@ -252,8 +252,24 @@ export function ContactDetailView({ contact, customerName, pending, error, notic
       <p>Yanlışlıkla oluşturulan kişi kaydı kalıcı olarak silinebilir. Sadece hiç kullanılmamış kişiler silinebilir.</p>
       <div><button ref={deleteTriggerRef} className="destructive-button" type="button" onClick={() => onDeleteConfirmOpenChange?.(true)} disabled={lockCommands}>Kalıcı olarak sil</button></div>
       {onDelete && <ConfirmationAction
-        title="İletişim kişisi kalıcı olarak silinsin mi?"
-        description="Bu işlem geri alınamaz. Yalnız operasyon geçmişinde kullanılmamış kişiler silinebilir."
+        title="İlgili kişi silinsin mi?"
+        context={
+          <>
+            <strong className="workflow-dialog-subject">{contact.name}</strong>
+            {customerName && <p className="workflow-dialog-meta">{customerName}</p>}
+          </>
+        }
+        description={
+          <>
+            <p className="workflow-dialog-warning">
+              <SignalGlyph name="exclamation" size={16} />
+              <span>Bu işlem geri alınamaz.</span>
+            </p>
+            <p className="workflow-dialog-note">
+              Yalnızca operasyon geçmişinde kullanılmamış kişiler silinebilir. Müşteri kaydı korunur.
+            </p>
+          </>
+        }
         confirmLabel="Kalıcı olarak sil"
         pending={deletePending}
         open={deleteConfirmOpen && !conflict && !review}

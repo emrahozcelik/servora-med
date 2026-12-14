@@ -5225,6 +5225,13 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
             onChange: updateFollowUpDraft,
           }
         : undefined}
+      cancelTarget={dialog.kind === 'cancel'
+        ? {
+            title: detail.job.title,
+            scheduledAt: detail.job.scheduledAt,
+            scheduledEndsAt: detail.job.scheduledEndsAt,
+          }
+        : undefined}
       cancelContinuity={dialog.kind === 'cancel' && cancelContinuity
         ? {
             draft: cancelContinuity.draft,
