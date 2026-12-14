@@ -1,6 +1,9 @@
 # DELIVERY-AUDIT-001 — Teslimat yaşam döngüsü incelemesi
 
 **Tarih:** 14 Aralık 2026
+
+**Güncel kapsam** · [Tek kısmi teslimat iyileştirmesi](DELIVERY-001.md) altında DA-P1-01 ve DA-P1-02 açık. Aşağıdaki bulgular kendi test sürümlerine aittir. [#696](DELIVERY-001-reconciliation.md) yalnız mevcut PM/V3 akışını ve SALE-003 tekrar kontrolünü düzeltir. Geçici mutabakat önerisi iptal edildi. Önceki geniş mimari, yeni iş talimatı oluşturmaz.
+
 **İlk deneyin tarihsel tabanı:** `abe7e48` + yerel, birleştirilmemiş V3 süreklilik çalışması
 **Kapsam:** Araştırma, mimari inceleme ve dokümantasyon. Kısmi teslimat kodu **yazılmadı**. Depo/Stok, lojistik, sevkiyat ve finans bu çalışmada uygulanmadı.
 **İlk deneyin yöntemi:** Kaynak kodu, migration kataloğu, PostgreSQL 17.11 kısıtları ve izole sentetik veritabanında gerçek denemeler.

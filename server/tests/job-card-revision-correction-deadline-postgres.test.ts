@@ -796,12 +796,12 @@ describe.skipIf(!databaseUrl)('OVR-5b revision correction deadline writers (Post
   it('DB-067: migration 067 is the head and only the per-incident delivery key remains', async () => {
     await withSchema(async (pool) => {
       const catalog = await loadMigrationCatalog(MIGRATIONS_DIRECTORY);
-      expect(catalog.head?.version).toBe('085_outcome_withdrawal_review');
+      expect(catalog.head?.version).toBe('086_outcome_followup_withdrawal');
       const applied = await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version',
       );
       expect(applied.rows.at(-1)?.version)
-        .toBe('085_outcome_withdrawal_review');
+        .toBe('086_outcome_followup_withdrawal');
 
       const uniques = await pool.query<{ conname: string; definition: string }>(
         `SELECT conname, pg_get_constraintdef(oid) AS definition

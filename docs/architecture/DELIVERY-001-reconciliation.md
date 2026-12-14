@@ -23,9 +23,28 @@ Olumsuz yanıtını geri çeken personel gerekçe bildirir. Tek açık inceleme 
 
 Eski istemciler mevcut evreyi görür. Yeni açıklamayı ve gerekçeleri ayırmak için web güncellenir. Eski 084 altında zaten kapanmış kayıtlar otomatik açılmaz. Tarihsel risklerin yetkili tarama kapsamı ve görüşmelerde tek adımlı yeniden isteme ihtiyacı ürün sahibinin açık kararlarıdır. Sıradan devir ile zorunlu personel ayrılışındaki mevcut yetki kaldırma işlemi farklıdır. Yetki kaldırma süreci değiştirilmedi.
 
-## DA-P1-01 için geçici mutabakat önerisi
+## FIX-08-R1 ve SALE-003 uyumu
 
-**Ürün kararı bekliyor.** Yeni mutabakat komutu, tablo, miktar yazımı ve yeniden deneme engeli bu PR’a dahil edilmedi. Bu öneri, #696’da yönetici kararından sonra bile açık kalan riski hedefler.
+14 Aralık 2026 · [Güncel kapsam kararı](https://chatgpt.com/space/page_bc9dc2f353348191b1fe5b32833079b4)
+
+Teslimatta CONFIRM ek bilgi ister. Olumsuz beyanın ardından ilk geri çekme yapılsa da yapılmasa da, teknik önkoşullar kapanırsa personel yanıt veremediğini bildirebilir. Aynı incelemedeki son olumsuz beyan, zamanı ve yeni geri çekme gerekçesi yöneticide görünür. Yetkili RETURN veya izinli sonuç kaydı gerekir. Önceden olumsuz yanıtı olmayan ilk istek güvenli biçimde kapanabilir. 086/V9 bu ayrımı yeni yazımlarda denetler. Önceden kapanmış satırlar değişmez.
+
+Mevcut olumsuz teslimat formu ve olayında personel beyanı ayrı tutulur. Tekrar kararı SALE-003 üzerinden verilir. Metin yorumlanmaz. Hiçbir seçenek fiziksel teslim kanıtı, başlangıç veya stok kaydı üretmez. Aşağıdaki davranışlar uygun, sonlanmış bir denemeden sonra geçerlidir. Canlı veya tamamlanmış deneme, geçersiz zincir ve mevcut kanıt engelleri her zaman önceliklidir.
+
+| Önceki denemelerdeki bilgi | Olağan SALE-003 yeniden deneme kararı |
+|---|---|
+| Hiç teslim edilmedi, geri çekme ve başka risk yok | Mevcut gerekçeli tekrar. Başlanmış denemede mevcut teyit korunur. |
+| Belirsiz, eski serbest metin veya geri çekilmiş sıfır | Mevcut yönetici teyidi olmadan tam tekrara izin verilmez. Yönetici hiçbir ürün teslim edilmediğini doğrulayamıyorsa bu seçeneği kullanmaz. |
+| Kısmi beyan | Tam tekrar engellenir. Geri çekme veya iptal kalanı belirlemez. Teyit kutusu bu engeli aşamaz. Önceki kısmi beyanla çelişen yeni sıfır beyanı da tek başına tam tekrarı açmaz. |
+| DECLARED veya UNVERIFIABLE | Mevcut engel korunur. |
+
+Yeni bir müşteri araması, ayrı ekran, komut veya tablo yok. Mevcut PM/V3 müşteri teyidi korunur. Personel beyanı ile gerçek miktar ayrıdır. Eski metinden kısmi miktar belirlenemediği ve kalan 4 için henüz güvenli kayıt bulunmadığı için DA-P1-01 ve DA-P1-02 açıktır.
+
+## Tarihsel öneri · iptal edilen geçici mutabakat
+
+Aşağıdaki öneri ve karar listesi arşivdir. Uygulanmayacak. Aktif kapsam [hedefli kısmi teslimat iyileştirmesidir](DELIVERY-001.md).
+
+**Önceki öneri iptal edildi.** Yeni mutabakat komutu, tablo, miktar yazımı ve yeniden deneme engeli bu PR’a dahil edilmedi. Bu öneri, #696’da yönetici kararından sonra bile açık kalan riski hedefler.
 
 | Karar noktası | Öneri ve sonucu |
 |---|---|

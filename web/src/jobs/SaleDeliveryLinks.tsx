@@ -70,6 +70,7 @@ function formatScheduledAt(value: string | null): string {
     .format(new Date(value));
 }
 
+const PARTIAL_REPORTED = 'Önceki denemede kısmi teslim bildirildi. Satışın tamamını yeniden planlayamazsınız.';
 const RECONCILIATION_DECLARED = 'Mutabakat gerekiyor: Önceki teslimat iptal edilmiş ancak fiziksel '
   + 'teslimat beyanı bulunuyor. Yeni teslimat öncesinde ürünlerin fiziksel durumu netleştirilmelidir.';
 const RECONCILIATION_UNVERIFIABLE = 'Mutabakat gerekiyor: Önceki teslimat geçmişi doğrulanamıyor. '
@@ -351,7 +352,8 @@ export function SaleDeliverySection(props: {
       data-delivery-reconciliation="true">
       <SignalGlyph name="exclamation" className="sale-delivery-warning-icon" size={16} />
       <span>
-        {continuity.evidenceClass === 'UNVERIFIABLE' ? RECONCILIATION_UNVERIFIABLE : RECONCILIATION_DECLARED}
+        {continuity.evidenceClass === 'UNVERIFIABLE' ? RECONCILIATION_UNVERIFIABLE
+          : continuity.evidenceClass === 'DECLARED' ? RECONCILIATION_DECLARED : PARTIAL_REPORTED}
       </span>
     </p>}
     {attemptAction && <div className="sale-delivery-actions">{attemptAction}</div>}

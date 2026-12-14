@@ -111,6 +111,14 @@ describe('Sonuçlandırma incelemesi',()=>{
     expect(host.textContent).toContain('Güncel yanıt · Görevli');
     expect(host.querySelector('time')?.dateTime).toBe(responseAt);
     expect(host.textContent).toContain('Dört ürün eksik.');
+    expect(host.textContent).toContain('Teslim miktarı belirsiz');
+  });
+  it('distinguishes returning an unresolved request from closing a first request', async () => {
+    await render({...base,actions:['WITHDRAW'],reviewId:'active',phase:'AWAITING_STAFF',
+      lastAction:'CONFIRM',withdrawalKeepsReview:true});
+    await click('Yanıt veremediğini bildir');
+    expect(host.textContent).toContain('İncelemeyi yöneticiniz sonlandırır.');
+    expect(host.textContent).not.toContain('İnceleme kapanır.');
   });
   it('separates a partial delivery from approval and never carries the full delivery statement across',async()=>{
     const {fetch}=await render({...base,actions:['APPLY','REPORT_NOT_DELIVERED'],phase:'AWAITING_STAFF'});
@@ -123,6 +131,12 @@ describe('Sonuçlandırma incelemesi',()=>{
     expect(host.querySelector('input[type=checkbox]')).toBeNull();
     expect(host.textContent).toContain('Teslim kaydı oluşmaz');
     expect(host.querySelectorAll('[data-outcome-submit]')).toHaveLength(1);
+    const result=host.querySelector<HTMLSelectElement>('[data-outcome-fields] select')!;
+    expect(result.value).toBe('UNKNOWN');
+    await act(async()=>{
+      result.value='PARTIAL';
+      result.dispatchEvent(new Event('change',{bubbles:true}));
+    });
     const area=host.querySelector('textarea')!;
     await act(async()=>{
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(area,'Ürün eksik');
@@ -131,6 +145,7 @@ describe('Sonuçlandırma incelemesi',()=>{
     await click('Açıklamayı yöneticiye gönder');
     const body=JSON.parse(String(fetch.mock.calls[1][1].body));
     expect(body.action).toBe('REPORT_NOT_DELIVERED');
+    expect(body.deliveryResult).toBe('PARTIAL');
     expect(body).not.toHaveProperty('physicalDelivery');
     expect(body).not.toHaveProperty('lines');
   });

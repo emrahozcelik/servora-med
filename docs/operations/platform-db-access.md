@@ -55,6 +55,10 @@ only after the same performer's negative answer in the same review. Tables,
 grants and the write guard are unchanged. Runtime and restore select the
 pinned commit guard by exact head. Later migrations must check the catalog
 and marker sequence again before allocating a number.
+V9 binds 086 (`086_outcome_followup_withdrawal`). The commit guard checks
+the same review and actor even after a delivery follow-up. New withdrawals
+cannot close a negative review. Historical closures, grants, ACLs and the
+write guard remain unchanged. Runtime and restore pin the V9 body separately.
 The existing 080 zero-demo precondition, historical audit rows and forward-only
 compatibility rules apply. A mismatched head or unknown marker fails closed.
 Each marked contract verifies runtime and role membership, object

@@ -17,7 +17,7 @@ export type Action = (typeof actions)[number];
 
 export function outcomeWording(
   job: JobCard,
-  view: { kind: string | null; phase: string | null; lastAction?: string | null; actions: Action[] },
+  view: { kind: string | null; phase: string | null; lastAction?: string | null; withdrawalKeepsReview?: boolean; actions: Action[] },
   action: Action,
 ): [title: string, description: string, command: string, reasonLabel: string, preview: string] {
   const delivery = job.type === 'PRODUCT_DELIVERY';
@@ -78,6 +78,13 @@ export function outcomeWording(
           : 'Personel görüşme sonucunu aynı karta girer. Nihai onay ayrıca verilir.',
       ];
     case 'WITHDRAW':
+      if (view.withdrawalKeepsReview) return [
+        'Yanıt veremediğini bildir',
+        'Yöneticiniz önceki bildiriminizi değerlendirecek.',
+        'Açıklamayı gönder',
+        'Açıklamanız',
+        'İş açık kalır. İncelemeyi yöneticiniz sonlandırır.',
+      ];
       return view.phase === 'AWAITING_MANAGER'
         ? [
             'Bildirimi geri çek',

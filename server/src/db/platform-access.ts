@@ -1,4 +1,4 @@
-import { isOutcomeHead, OUTCOME_WITHDRAWAL_HEAD, OUTCOME_CONTINUITY_HEAD, OUTCOME_HEAD, outcomeGuardHashesFor, outcomeTables, outcomeMutable, verifyOutcomeGuards } from './outcome-access.js';
+import { isOutcomeHead, OUTCOME_FOLLOWUP_HEAD, OUTCOME_WITHDRAWAL_HEAD, OUTCOME_CONTINUITY_HEAD, OUTCOME_HEAD, outcomeGuardHashesFor, outcomeTables, outcomeMutable, verifyOutcomeGuards } from './outcome-access.js';
 import { lstatSync } from 'node:fs';
 import type { PoolClient } from 'pg';
 
@@ -19,6 +19,8 @@ export const PLATFORM_ACCESS_V7 = 'servora-platform-db-access-v7';
 export const PLATFORM_ACCESS_V7_HEAD = OUTCOME_CONTINUITY_HEAD;
 export const PLATFORM_ACCESS_V8 = 'servora-platform-db-access-v8';
 export const PLATFORM_ACCESS_V8_HEAD = OUTCOME_WITHDRAWAL_HEAD;
+export const PLATFORM_ACCESS_V9 = 'servora-platform-db-access-v9';
+export const PLATFORM_ACCESS_V9_HEAD = OUTCOME_FOLLOWUP_HEAD;
 export const PLATFORM_ACCESS_V5_HEAD = '082_past_meeting_recovery';
 
 export const PLATFORM_ACCESS_MARKER = 'platform-db-access.version';
@@ -60,6 +62,7 @@ const platformContracts = [
   [PLATFORM_ACCESS_V6, PLATFORM_ACCESS_V6_HEAD, [...applicationTables081, ...outcomeTables]],
   [PLATFORM_ACCESS_V7, PLATFORM_ACCESS_V7_HEAD, [...applicationTables081, ...outcomeTables]],
   [PLATFORM_ACCESS_V8, PLATFORM_ACCESS_V8_HEAD, [...applicationTables081, ...outcomeTables]],
+  [PLATFORM_ACCESS_V9, PLATFORM_ACCESS_V9_HEAD, [...applicationTables081, ...outcomeTables]],
 ] as const;
 
 export function platformContractHead(marker: string): string | undefined {

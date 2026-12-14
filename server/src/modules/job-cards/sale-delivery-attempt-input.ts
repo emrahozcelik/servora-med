@@ -118,7 +118,7 @@ export function parseSaleDeliveryAttemptInput(value: unknown): SaleDeliveryAttem
   };
 }
 
-/** `400 VALIDATION_ERROR` on `notDeliveredConfirmed` (class is not `STARTED`). */
+/** `400 VALIDATION_ERROR` on `notDeliveredConfirmed` (the retry rule does not require it). */
 export function notDeliveredConfirmationNotAllowed(): AppError {
   return validation('notDeliveredConfirmed');
 }

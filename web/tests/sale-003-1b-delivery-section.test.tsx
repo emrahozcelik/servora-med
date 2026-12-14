@@ -170,6 +170,17 @@ describe('SaleDeliverySection', () => {
     expect(current.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('distinguishes a V3 partial report from a recorded physical delivery', async () => {
+    const fetch = vi.fn(async () => Response.json(continuity({
+      current: { attemptNumber: 1, id: 'delivery-1', version: 2, status: 'INVALIDATED', scheduledAt: null },
+      evidenceClass: 'NONE', reconciliationRequired: true, blockedReason: 'RECONCILIATION',
+    })));
+    await renderSection({}, fetch);
+    expect(host.querySelector('[data-delivery-reconciliation]')?.textContent).toContain('kısmi teslim bildirildi');
+    expect(host.textContent).not.toContain('fiziksel teslimat beyanı');
+    expect(host.querySelectorAll('button')).toHaveLength(0);
+  });
+
   it('renders the reconciliation warning for DECLARED evidence without suggesting a new delivery', async () => {
     const fetch = vi.fn(async () => Response.json(continuity({
       current: { attemptNumber: 1, id: 'delivery-1', version: 2, status: 'CANCELLED', scheduledAt: null },

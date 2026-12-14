@@ -1,6 +1,34 @@
-# DELIVERY-001 · Satışa bağlı teslimat yükümlülüğü
+# DELIVERY-AUDIT-001 · Hedefli kısmi teslimat iyileştirmesi
 
-14 Aralık 2026 · Ürün sahibi kararı bekleyen tasarım. Uygulama, veri geçişi ve canlıya çıkış yetkisi yok. [İnceleme](DELIVERY-AUDIT-001.md) ve [karar sırası](https://chatgpt.com/space/page_bc9dc2f353348191b1fe5b32833079b4) bu önerinin dayanaklarıdır.
+14 Aralık 2026 · [Güncel kapsam](https://chatgpt.com/space/page_bc9dc2f353348191b1fe5b32833079b4) · [Deneyler](DELIVERY-AUDIT-001.md) · [PM/V3 düzeltmesi](DELIVERY-001-reconciliation.md)
+
+**Tek sorun, iki açık risk.** Önceden teslim edilmiş miktar yeniden planlanabiliyor (DA-P1-01). Kalan miktar takipten düşebiliyor (DA-P1-02). Ayrı geçici mutabakat ve geniş DELIVERY projesi iptal edildi. Bu riskleri #696 dışında hedefli bir miktar değişikliğiyle birlikte ele alın.
+
+## Mevcut kart ve onay
+
+Personel her satış kalemi için gerçekleşeni girer. Sistem ilk planı korur ve onaylı toplamdan kalanı hesaplar. Onayı bekleyen miktar ikinci kez planlanamaz. Yönetici aynı kartta teslimatı değerlendirir. Satış değişecekse mevcut satış yetkileri ve düzeltme kuralları geçerlidir. Depoya geri götürülen teslim edilmemiş ürün, müşterinin sonradan iadesinden ayrıdır. Fiziksel stok hareketi oluşturulmaz.
+
+| Satış ve ilk plan | Gerçekleşen | Beklenen sonuç |
+|---|---|---|
+| 10 | 10 | Olağan onay, kalan sıfır |
+| 10 | 6 | Ziyareti onayla, satış 10 kalır, yalnız 4 yeniden planlanabilir |
+| 10 | 6 ardından 4 | İlk 6 korunur, ikinci onayla toplam 10, kalan sıfır |
+| 10 | 6, müşteri 4’ü istemiyor | Yetkili satış düzeltmesi ayrıca kabul edilirse satış 6 ve kalan sıfır |
+| 10 | 0 veya bilinmiyor | Sıfırda mevcut tekrar kuralları. Belirsizlikte tek kartta yönetici değerlendirmesi, otomatik gerçekleşme yok. |
+
+## #696 sınırı ve gereken dar karar
+
+Olağan yolda teslimat satırındaki quantity güncellenebiliyor. Satışın miktarı değişmiyor. Kalem değişikliği geçmişi aynı ürünün birden çok satış satırını tekil bağlamak için yeterli değil. V3, ürün ve miktarı EXCEPT ALL ile karşılaştırıyor ve tam teslim için tüm satırları istiyor. Çok girişimli özel geçmiş tamamlama [mevcut V3 kabulü](../backlog/2026-12-12-outcome-review-v3/decisions.md) dışında. Uygun yeni deneme olağan akıştan ilerler.
+
+[SALE-003](../../DECISIONS.md#sale-003--late-delivery-and-delivery-attempts-for-an-approved-sale) ile 079, satışta tek canlı veya tamamlanmış teslimata izin veriyor. Onaylanmış ilk 6 korunurken ikinci bir teslimata yer açmak salt arayüz değişikliğiyle mümkün değil. **Önerilen tek kural değişikliği** yalnız kanıtlanmış pozitif bakiye için bir sonraki bağlı ziyarete izin vermek. Tek açık iş, doğrusal zincir ve tamamı teslim edilmiş satış engeli korunmalı. Bu sözleşme değişikliği ayrı ürün kararı bekliyor. 079 bu PR’da değiştirilmedi.
+
+Sonraki küçük PR, satış kalemi kimliğini ve ilk planı mevcut teslimat satırıyla güvenilir biçimde bağlamalı. Olağan ve V3 aynı miktar kontrolünü kullanmalı. Satış ve zincir kilidi altında her satırda onaylı toplamı ve bekleyen planları yeniden doğrulamalı. İndeksi kaldırmak tek başına yeterli değil. Eksik bağda tahmin yapılmamalı. İlk uçtan uca kabul 10 → 6 → 4, ardından çoklu satır, fazla ve negatif adet, aynı isteğin tekrarı, yarış ve geri alma. Stok veya finans entegrasyonu önkoşul değil.
+
+---
+
+## Tarihsel tasarım · uygulama kapsamından çıkarıldı
+
+Aşağıdaki yedi karar, altı dilim ve ayrı kayıt önerileri yalnız tarihsel gerekçeyi korur.
 
 ## Önce çözülecek risk
 

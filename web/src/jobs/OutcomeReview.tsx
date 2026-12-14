@@ -36,6 +36,8 @@ export function parseReview(value: unknown) {
     actual: nullableString(v.actual ?? null, 'actual'),
     kind: nullableString(v.kind ?? null, 'kind'),
     responseAt: nullableString(v.responseAt ?? null, 'responseAt'),
+    withdrawalKeepsReview: v.withdrawalKeepsReview === true,
+    deliveryResult: nullableString(v.deliveryResult ?? prior?.deliveryResult ?? null, 'deliveryResult'),
     withdrawnAnswer: prior && {
       reason: string(prior.reason, 'withdrawnAnswer.reason'),
       recordedAt: string(prior.recordedAt, 'withdrawnAnswer.recordedAt'),
@@ -316,6 +318,7 @@ export function OutcomeFields({
   const { view, action, path, refresh } = review;
   const [reason, setReason] = useState(savedText?.reason ?? '');
   const [times, setTimes] = useState<Record<string, string>>({});
+  const [deliveryResult, setDeliveryResult] = useState('UNKNOWN');
   const [physical, setPhysical] = useState(false);
   const [contact, setContact] = useState('');
   const [channel, setChannel] = useState('');
@@ -414,6 +417,7 @@ export function OutcomeFields({
         reviewVersion,
         proof,
         ...(action === 'REPORT_ELSEWHERE' ? { action: 'RESULT_REPORTED', elsewhere: true } : { action }),
+        ...(action === 'REPORT_NOT_DELIVERED' && view.kind === 'DELIVERY' ? { deliveryResult } : {}),
         reason: reason.trim(),
         clientActionId: crypto.randomUUID(),
         ...(lines
@@ -543,6 +547,16 @@ export function OutcomeFields({
           <p className="form-help">Amaç belirsizse bu adımı onaylamayın. Mevcut plan korunur.</p>
         </fieldset>
       )}
+      {action === 'REPORT_NOT_DELIVERED' && view.kind === 'DELIVERY' && (
+        <label className="field-group">
+          Teslimat durumu
+          <select value={deliveryResult} disabled={disabled || busy} onChange={e => setDeliveryResult(e.target.value)}>
+            <option value="UNKNOWN">Emin değilim</option>
+            <option value="ZERO">Hiç teslim etmedim</option>
+            <option value="PARTIAL">Bir kısmını teslim ettim</option>
+          </select>
+        </label>
+      )}
       <label className="field-group">
         {reasonLabel}
         <textarea required maxLength={2000} value={reason} onChange={(e) => {
@@ -592,6 +606,8 @@ export function OutcomeContext({ view, delivery, assignee }: { view: View; deliv
     .replace(/^PHONE · /, 'Telefon · ');
   // A negative answer is a manager decision, never a completed delivery.
   const negative = view.lastAction === 'REPORT_NOT_DELIVERED';
+  const reported = view.deliveryResult === 'PARTIAL' ? 'Bir kısmı teslim edildi'
+    : view.deliveryResult === 'ZERO' ? 'Hiç teslim edilmedi' : 'Teslim miktarı belirsiz';
   const retracted = view.phase === 'AWAITING_MANAGER' && view.lastAction === 'WITHDRAW';
   return (
     <div className="outcome-context">
@@ -616,13 +632,14 @@ export function OutcomeContext({ view, delivery, assignee }: { view: View; deliv
         <p role="status" data-outcome-negative="">
           <strong>
             {delivery
-              ? 'Personel teslimatın tamamlanmadığını bildirdi.'
+              ? 'Personel beyanı · ' + reported + '.'
               : 'Personel görüşmenin gerçekleşmediğini bildirdi.'}
           </strong>{' '}
           İş açık kaldı ve {delivery ? 'teslim kaydı' : 'görüşme kaydı'} oluşmadı.{' '}
           {view.actions.includes('RETURN') ? 'Açıklamayı inceleyip karar verin.' : 'Yöneticiniz yanıtınızı inceleyecek.'}
         </p>
       )}
+      {delivery && retracted && <p>Geri çekilen beyan · {reported}</p>}
       {view.phase === 'AWAITING_STAFF' && (
         <strong>
           {view.actions.includes('APPLY') || view.actions.includes('DECLARE')

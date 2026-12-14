@@ -23,7 +23,7 @@ import {
  * and activity CHECKs, and the schema head. Contract §10 DB.
  */
 
-const SCHEMA_VERSION = '085_outcome_withdrawal_review';
+const SCHEMA_VERSION = '086_outcome_followup_withdrawal';
 
 /**
  * Complete `in_app_notifications_kind_check` vocabulary before 069 (065 is the

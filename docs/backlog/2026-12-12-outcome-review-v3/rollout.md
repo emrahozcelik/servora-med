@@ -33,7 +33,7 @@ Eski arayüz yeni inceleme ayrıntısını gösteremez. Eski listede yeni incele
 
 ## 3. Fiziksel geçiş ve ENG
 
-> 14 Aralık 2026 · Aşağıdaki sıralama tarihsel öneridir. #699 dahil main tabanı 083/V6. #696 adayı 084/V7 ardından [FIX-08](../../architecture/DELIVERY-001-reconciliation.md) için 085/V8 kullanır. Uygulanmış dosya veya geçmiş değiştirilmez. Tek yazıcı ve eşleşen sunucu, worker ve restore doğrulaması gerekir. ENG için numara ayrılmamıştır. Birleşmeden önce güncel katalog ve marker tekrar karşılaştırılır.
+> 14 Aralık 2026 · Aşağıdaki sıralama tarihsel öneridir. #699 dahil main tabanı 083/V6. #696 adayı 084/V7 ardından [FIX-08](../../architecture/DELIVERY-001-reconciliation.md) için 085/V8 ve tekrar bilgi talebinden sonra geri çekme için 086/V9 kullanır. Uygulanmış dosya veya geçmiş değiştirilmez. Tek yazıcı ve eşleşen sunucu, worker ve restore doğrulaması gerekir. ENG için numara ayrılmamıştır. Birleşmeden önce güncel katalog ve marker tekrar karşılaştırılır.
 
 | Sıra | Sonuçlandırma | ENG-A2.1 |
 |---|---|---|

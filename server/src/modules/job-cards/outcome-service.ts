@@ -154,7 +154,9 @@ export class OutcomeService {
       const seq = input.reviewVersion+1;
       // WITHDRAW retracts the statement, not the manager's outstanding decision.
       // Keep the one open row and its version fence, including in compatibility mode.
-      const retractNegative = input.action==='WITHDRAW' && f.review?.action==='REPORT_NOT_DELIVERED';
+      // A delivery CONFIRM asks again. It never resolves the earlier uncertainty.
+      const retractNegative = input.action==='WITHDRAW' && (f.review?.action==='REPORT_NOT_DELIVERED'
+        || (f.review?.action==='CONFIRM' && !!f.review.priorNegative));
       const phase = ({DECLARE:'AWAITING_MANAGER',RESULT_REPORTED:'AWAITING_MANAGER',CONFIRM:'AWAITING_STAFF',
         DIRECT_REPORT:'APPLIED',REQUEST:'AWAITING_STAFF',APPLY:'APPLIED',RETURN:'RETURNED',WITHDRAW:retractNegative?'AWAITING_MANAGER':'WITHDRAWN',
         REPORT_NOT_DELIVERED:'AWAITING_MANAGER'} as const)[input.action];
@@ -166,6 +168,7 @@ export class OutcomeService {
       if (input.action==='CONFIRM' && f.window?.target &&
           (input.plan!=='INDEPENDENT' || input.purpose!==f.window.target.title)) conflict();
       if (input.lines.length && kind!=='DELIVERY') conflict();
+      if (input.deliveryResult && kind!=='DELIVERY') throw validation('deliveryResult');
       if (opening) {
         await c.query(`INSERT INTO job_outcome_reviews
           (organization_id,job_card_id,review_id,kind,source,staff_id,opened_by,opened_at,base_job_version,revision_no,offer_id,phase,version,proof_hash,request_id,closed_at)
@@ -192,7 +195,7 @@ export class OutcomeService {
         if (!ok.rowCount) conflict();
       }
       const evidence=input.meetingAt?[input.channel,input.contact,input.reason].join(' · '):f.review?.evidence??null;
-      const payload={lines:input.lines,evidence,channel:input.channel,elsewhere:input.elsewhere??f.review?.elsewhere,purpose:input.purpose??f.review?.purpose,plan:input.plan??f.review?.plan,window:f.window,intent:reserved?.id};
+      const payload={deliveryResult:input.deliveryResult,lines:input.lines,evidence,channel:input.channel,elsewhere:input.elsewhere??f.review?.elsewhere,purpose:input.purpose??f.review?.purpose,plan:input.plan??f.review?.plan,window:f.window,intent:reserved?.id};
       await c.query(`INSERT INTO job_outcome_events
         (organization_id,job_card_id,review_id,event_no,actor_id,action,reason,actual_at,recorded_at,payload,receipt_id,request_hash,writer_generation_id)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,

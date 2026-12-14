@@ -380,6 +380,112 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Outcome review continuity / rea
     });
   });
 
+  it.each([false,true])('returns a disabled follow-up withdrawal to management (prior withdrawal %s)', async first => {
+    await withPmSchema('withdraw_followup', async pool => {
+      const { id, staff, otherStaff, manager, active, disabled, published } = await deliveryFixture(pool);
+      await active.execute(manager,id,command(await active.read(manager,id),'REQUEST'));
+      await active.execute(staff,id,command(await active.read(staff,id),'REPORT_NOT_DELIVERED',
+        {reason:'First report',deliveryResult:'UNKNOWN'}));
+      if (first) await active.execute(staff,id,command(await active.read(staff,id),'WITHDRAW'));
+      for (let cycle=0;cycle<2;cycle++) {
+        await active.execute(manager,id,command(await active.read(manager,id),'CONFIRM'));
+        const old = await active.read(manager,id);
+        const view = await disabled.read(staff,id);
+        expect(view).toMatchObject({actions:['WITHDRAW'],withdrawalKeepsReview:true});
+        const request = command(view,'WITHDRAW');
+        await expect(disabled.execute(otherStaff,id,request)).rejects.toMatchObject({statusCode:403});
+        if (cycle===0) {
+          const notifications = await notificationCounts(pool,id);
+          const before = await eventCounts(pool,id);
+          const count = published.length;
+          await pool.query(`CREATE FUNCTION reject_followup() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN RAISE EXCEPTION 'late followup error'; END $$;
+            CREATE CONSTRAINT TRIGGER reject_followup AFTER INSERT ON job_outcome_events
+              DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION reject_followup()`);
+          await expect(disabled.execute(staff,id,request)).rejects.toThrow('late followup error');
+          expect(await notificationCounts(pool,id)).toEqual(notifications);
+          expect(await eventCounts(pool,id)).toEqual(before);
+          expect(published).toHaveLength(count);
+          await pool.query('DROP TRIGGER reject_followup ON job_outcome_events');
+        }
+        const [a,b] = await Promise.all([disabled.execute(staff,id,request),disabled.execute(staff,id,request)]);
+        expect(a).toEqual(b);
+        expect(a).toMatchObject({phase:'AWAITING_MANAGER',reviewId:old.reviewId,reviewVersion:old.reviewVersion+1});
+        expect(await active.execute(staff,id,request)).toEqual(a);
+        await expect(active.execute(manager,id,command(old,'RETURN'))).rejects.toMatchObject({statusCode:409});
+        expect((await disabled.read(staff,id)).actions).toEqual([]);
+        expect(await disabled.read(manager,id)).toMatchObject({actions:['RETURN'],
+          withdrawnAnswer:{reason:'First report',deliveryResult:'UNKNOWN'}});
+        expect((await disabled.pending(manager,'0')).items).toHaveLength(1);
+      }
+      await disabled.execute(manager,id,command(await disabled.read(manager,id),'RETURN'));
+      expect((await active.pending(manager,'0')).items).toHaveLength(0);
+    });
+  });
+
+  it('preserves the disabled escape from an unanswered first request', async () => {
+    await withPmSchema('withdraw_first', async pool => {
+      const { id, staff, manager, active, disabled } = await deliveryFixture(pool);
+      await active.execute(manager,id,command(await active.read(manager,id),'REQUEST'));
+      const view = await disabled.read(staff,id);
+      expect(view.withdrawalKeepsReview).toBeUndefined();
+      expect(await disabled.execute(staff,id,command(view,'WITHDRAW'))).toMatchObject({phase:'WITHDRAWN'});
+      expect((await active.pending(manager,'0')).items).toHaveLength(0);
+    });
+  });
+
+  it.each([
+    ['PARTIAL',true,'BLOCK'], ['PARTIAL',false,'BLOCK'], ['UNKNOWN',false,'CONFIRM'],
+    ['PARTIAL',true,'CORRECTED'],
+    [undefined,true,'CONFIRM'], ['ZERO',true,'CONFIRM'], ['ZERO',false,'NORMAL'],
+  ] as const)('applies SALE-003 to %s with withdrawal %s (%s)',async (result,withdraw,scenario) => {
+    const rule=scenario==='CORRECTED'?'BLOCK':scenario;
+    await withPmSchema('sale_outcome', async pool => {
+      const { id, sale, staff, otherStaff, products, manager, active } = await deliveryFixture(pool);
+      const {service} = buildPmService(pool,{now:new Date()},{assignmentWindowEnabled:true,saleDeliveryAttemptsEnabled:true});
+      await active.execute(manager,id,command(await active.read(manager,id),'REQUEST'));
+      const view=await active.read(staff,id);
+      await expect(active.execute(staff,id,command(view,'REPORT_NOT_DELIVERED',{deliveryResult:'FULL'})))
+        .rejects.toMatchObject({statusCode:400});
+      await active.execute(staff,id,command(view,'REPORT_NOT_DELIVERED',result?{deliveryResult:result}:{}));
+      if(withdraw) await active.execute(staff,id,command(await active.read(staff,id),'WITHDRAW'));
+      if(scenario==='CORRECTED') {
+        await active.execute(manager,id,command(await active.read(manager,id),'CONFIRM'));
+        await active.execute(staff,id,command(await active.read(staff,id),'REPORT_NOT_DELIVERED',{deliveryResult:'ZERO'}));
+      }
+      const m=await active.read(manager,id);
+      await active.execute(manager,id,command(m,'RETURN'));
+      const last=await service.cancel(manager,id,{clientActionId:randomUUID(),expectedVersion:m.jobVersion,cancelReason:'Retry'});
+      const continuity=await service.getSaleDeliveryContinuity(manager,sale);
+      expect(continuity).toMatchObject({evidenceClass:'NONE',confirmationRequired:rule==='CONFIRM',
+        availableAction:rule==='BLOCK'?'NONE':'OPEN_REPLACEMENT',reconciliationRequired:rule==='BLOCK'});
+      const at=ago(-90);
+      at.setUTCSeconds(0,0);
+      const payload={expectedVersion:continuity.saleVersion,previousDeliveryId:id,expectedPreviousVersion:last.version,
+        reason:'Retry',delivery:{assignedTo:otherStaff.id,scheduledAt:at.toISOString(),deliveryPurpose:'SALE',
+          items:[{productId:products[0],quantity:1}]}};
+      const retry=(confirmed:boolean)=>callJobRoute(manager,{method:'POST',url:'/api/job-cards/'+sale+'/delivery-attempts',
+        payload:{...payload,clientActionId:randomUUID(),...(confirmed?{notDeliveredConfirmed:true}:{})}},service,{pool,outcomes:active});
+      const initial=await retry(false);
+      if(rule==='NORMAL') {
+        const successor=initial.json().deliveryId;
+        const next=await active.read(otherStaff,successor);
+        // SALE-003 replacement does not enable exceptional V3 completion.
+        expect(next.actions).not.toContain('RESULT_REPORTED');
+        expect(next.actions).not.toContain('APPLY');
+        await expect(active.execute(otherStaff,successor,command(next,'RESULT_REPORTED'))).rejects.toMatchObject({statusCode:409});
+      }
+      expect(initial.statusCode).toBe(rule==='NORMAL'?201:409);
+      if(rule==='BLOCK') {
+        expect((await retry(true)).json().code).toBe('SALE_DELIVERY_RECONCILIATION_REQUIRED');
+      } else if(rule==='CONFIRM') {
+        expect(initial.json().code).toBe('SALE_DELIVERY_CONFIRMATION_REQUIRED');
+        expect((await retry(true)).statusCode).toBe(201);
+      }
+      expect((await pool.query('SELECT delivery_evidence FROM job_cards WHERE id=$1',[id])).rows[0].delivery_evidence).toBeNull();
+    });
+  });
+
   it('keeps CONFIRM valid on a positive declaration after the new negative path', async () => {
     await withPmSchema('oc_positive', async (pool) => {
       const { id, staff, manager, active } = await meetingFixture(pool, 'E1');

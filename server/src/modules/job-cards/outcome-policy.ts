@@ -9,7 +9,8 @@ export type OutcomeTarget = 'DELIVERY' | 'NEVER_ACCEPTED' | 'PRIOR_CYCLE' | 'CUR
 export type OutcomeReview = {
   id: string; version: number; phase: 'AWAITING_MANAGER' | 'AWAITING_STAFF';
   elsewhere:boolean; source:string; action:string; actual:string|null; evidence:string|null; manager:string|null; plan:string|null; purpose:string|null;
-  kind: OutcomeTarget; proof: string; by: string; reason: string; recordedAt?: string; withdrawnAnswer?: { reason: string; recordedAt: string } | null;
+  kind: OutcomeTarget; proof: string; by: string; reason: string; recordedAt?: string; deliveryResult?: string | null;
+  priorNegative?: { reason: string; recordedAt: string; deliveryResult?: string | null } | null;
 };
 export type OutcomeFacts = {
   id: string; version: number; staff: string; customer: string; sale: string | null;
@@ -74,7 +75,10 @@ export function outcomePolicy(f: OutcomeFacts, actor: JobCardActor, prerequisite
     // act without re-deriving it from the phase alone.
     responseAt: review?.action === 'REPORT_NOT_DELIVERED' || review?.action === 'WITHDRAW'
       ? review.recordedAt ?? null : null,
-    ...(review?.withdrawnAnswer ? { withdrawnAnswer: review.withdrawnAnswer } : {}),
+    ...(review?.action==='WITHDRAW' && review.priorNegative ? { withdrawnAnswer: review.priorNegative } : {}),
+    ...(review?.action==='CONFIRM' && review.priorNegative && actions.includes('WITHDRAW')
+      ? { withdrawalKeepsReview: true } : {}),
+    ...(review?.deliveryResult ? { deliveryResult: review.deliveryResult } : {}),
     lastAction: review?.action ?? f.applied?.action ?? null,
     elsewhere: review?.elsewhere === true,
     purpose: review?.purpose ?? f.applied?.purpose ?? null,
@@ -93,6 +97,9 @@ export function parseOutcome(raw: unknown) {
   const meeting = action==='DIRECT_REPORT' || action==='DECLARE';
   if (!meeting && action!=='EXPIRE_HOLD' && action!=='RESULT_REPORTED' && action!=='CONFIRM' && action !== 'REQUEST' && action !== 'APPLY' && action !== 'RETURN' && action !== 'WITHDRAW' && action !== 'REPORT_NOT_DELIVERED') throw validation('action');
   const fields = ['action','clientActionId','jobVersion','reviewId','reviewVersion','proof','reason'];
+  if (action==='REPORT_NOT_DELIVERED') fields.push('deliveryResult');
+  if ('deliveryResult' in v && v.deliveryResult!=='ZERO' && v.deliveryResult!=='PARTIAL' && v.deliveryResult!=='UNKNOWN')
+    throw validation('deliveryResult');
   if (meeting) fields.push('meetingAt','contact','channel');
   if (action==='RESULT_REPORTED') fields.push('elsewhere');
   if ('elsewhere' in v && v.elsewhere!==true) throw validation('elsewhere');
@@ -117,6 +124,8 @@ export function parseOutcome(raw: unknown) {
     jobVersion:v.jobVersion as number, reviewVersion:v.reviewVersion as number,
     reviewId:v.reviewId === null ? null : uuidString(v.reviewId,'reviewId'), proof:v.proof,
     meetingAt:meeting?isoInstant(v.meetingAt,'meetingAt'):null,plan:v.plan??null,
+    // Keep the original digest for older requests which have no structured answer.
+    ...(v.deliveryResult ? {deliveryResult:v.deliveryResult} : {}),
     ...(v.elsewhere===true?{elsewhere:true}:{}),
     purpose:v.plan==='INDEPENDENT'?boundedTrimmedString(v.purpose,'purpose',3,120):null,
     channel:meeting?boundedTrimmedString(v.channel,'channel',1,20):null,
