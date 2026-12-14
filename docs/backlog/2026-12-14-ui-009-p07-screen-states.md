@@ -1,15 +1,15 @@
 # UI-009 P-07 · Ekran durumları
 
-14 Aralık 2026 · Tasarım incelemesi · Uygulama ve production HOLD
+14 Aralık 2026 · Tasarım kabul edildi · Dört dilim sırayla uygulanacak · Production HOLD
 
-**Öncelik.** Kullanıcı önce hangi veriye güvenebileceğini, sonra ne yapabileceğini anlamalı. Bir listenin boş olduğunu söylemek için o listeye ait yetkili, başarılı ve güncel bir yanıt gerekir. “Henüz” ifadesi yalnızca kayıt geçmişi hakkında doğru bir çıkarım yapılabildiğinde kullanılmalı.
+**Öncelik.** Kullanıcı önce hangi veriye güvenebileceğini, sonra ne yapabileceğini anlamalı. Bir listenin boş olduğunu söylemek için o listeye ait yetkili, başarılı ve güncel bir yanıt gerekir. Boş yanıt kayıt geçmişini kanıtlamaz. Başlıklarda “Henüz” kullanmayın.
 
 ## İncelenen ekranlar ve uygulama sırası
 
 | Dilim | Mevcut davranış | Öneri ve mevcut bileşen |
 | --- | --- | --- |
 | P-07.1 · Müşteriler, ilk yükleme | Yerel yükleme başlığı ve iki dolu blok var. | LoadingSkeleton ile “Müşteriler yükleniyor” ve satırları temsil eden çizgiler. İskelet hiçbir kayıt sayısı vaat etmez. Mevcut satır parametreleriyle başlayın. |
-| P-07.1 · Personel, Tümü | “Personel bulunamadı” arama sonucunu çağrıştırıyor. | EmptyState ile “Henüz personel profili yok”. Yalnız Tümü başarıyla boş dönerse. Aktif veya pasif seçiminde o seçimin adını verin. Personel ekleme yetkisi varsaymayın. |
+| P-07.1 · Personel, Tümü | “Personel bulunamadı” arama sonucunu çağrıştırıyor. | EmptyState ile “Personel profili yok”. Yalnız Tümü başarıyla boş dönerse. Aktif veya pasif seçiminde o seçimin adını verin. Personel ekleme yetkisi varsaymayın. |
 | P-07.1 · Müşteriler, varsayılan liste | “Henüz müşteri kaydı yok” tüm kuruma ilişkin bir iddia. Varsayılan sorgu pasif kayıtları dışarıda bırakır. | EmptyState ile “Aktif veya aday müşteri yok”. Mevcut Yeni müşteri eylemi gerçekten sunuluyorsa ona yönlendirin. İkinci bir oluşturma düğmesi yok. |
 | P-07.2 · Personel işleri, arama ve öncelik | Metin ile filtre aynı genel mesaja düşüyor. | EmptyState, uygulanmış metni ve seçimi açıklar. “Aramayı temizle” yalnız q değerini kaldırır. “Filtreleri düzenle” mobil paneli veya masaüstü alanlarını açar. |
 | P-07.2 · Geciken işler, daraltma yok | Uygulanmış daraltma olmadan filtre değiştirme öneriliyor. | “Geciken işiniz yok” ve “Aktif işleri göster”. Diğer hızlı görünümlerde de o üyeliği adlandırın. Üyelik değişikliği açık kullanıcı seçimi gerektirir. |
@@ -38,4 +38,11 @@
 - 6e15c434c56b6454d431cb8b819506c308215e55 · GitHub Actions 49253116712 · artefakt 16737181083. Yerel Chromium, gerçek paket ve sentetik API. Her senaryoda mevcut ekran ve aynı verilerden hazırlanmış statik maket var. 320×800, 390×844, 1440×900. Toplam 27 çift. Zamanlar sentetik örneğe aittir.
 - Uygulama onayından sonra her pilotta ilk okuma, gecikmiş yanıt, boş cevap, tekrarlanan hata, başarılı tekrar, rol ve kurum değişimi, sorgu yarışı, ikinci sayfa ve geri dönüş test edilir. 403 sonrasında önceden gösterilmiş içerik erişilebilirlik ağacında da kalmamalı. 503 ve 403, gerçek sıfır ve bilinmeyen, eski ve kısmi veri ayrı testlerdir.
 - Klavye ve ekran okuyucu için tek durum duyurusu, hata ve yükleme önceliği, etkin odağın korunması, kapanan düğmeden güvenli dönüş, 44/88 px gerçek hedefler, yedi AppShell modu, WebKit, azaltılmış hareket, uzun metin ve 200% yeniden akış kabulü gerekir.
-- Görsel inceleme işlevsel kabul sağlamaz. Bağımsız uygulama incelemesi, gerçek cihaz, kurulu Safari, yardımcı teknoloji ve canlı veri testleri yapılmadı. P-07 uygulaması için ayrı ürün onayı beklenir.
+- Görsel inceleme işlevsel kabul sağlamaz. Bağımsız uygulama incelemesi, gerçek cihaz, kurulu Safari, yardımcı teknoloji ve canlı veri testleri yapılmadı. Tasarım kararı uygulama kabulü yerine geçmez.
+
+## Ürün sahibinin son kararları
+
+- Başlık son uygulanan sorguyu izler. Örnekler “Titanyum” için sonuç yok, Seçilen filtrelere uygun iş yok, Geciken işiniz yok, Planlanmış takip işi yok, Onay bekleyen iş yok ve Bu alana erişim yetkiniz yok. Gönderilmeyen taslak okumayı değiştirmez.
+- Rapor başarılı olduğunda “Güncel değerlendirme” gösterilir. Yenilenirken önceki doğrulanmış içerik kalır. Hata sonrası “Son doğrulanan durum” ve sunucu değerlendirme saati, tekrar denenirken de başarıya kadar görünür. Yetki kaybı bu kuralın önüne geçer.
+- Kurum, kullanıcı veya yetki değişiminde önceki kapsama ait içerik gösterilmez. 403 sonrasında korunan içerik ve sayılar temizlenir. Eski yanıt yeni sorguyu ezemez. Yalnız başarısız okuma tekrarlanır. Bilinmeyen değer sıfıra çevrilmez.
+- Bağımsız bir okuma başarısızsa erişilebilir ve doğrulanmış diğer veriler kullanılabilir kalır. Seçili sorumlu filtresi kendiliğinden silinmez. StaffProfiles içindeki personel, kullanıcı ve profil sorgularını ayırma daha sonra değerlendirilecek. Bu pilot yalnız müşteri bağımlılığını ayırır.
