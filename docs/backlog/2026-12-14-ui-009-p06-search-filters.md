@@ -1,6 +1,14 @@
 # UI-009 P-06 · Arama, filtreler ve listeye dönüş
 
-14 Aralık 2026 · Tasarım önerisi · Uygulama ve production HOLD
+14 Aralık 2026 · #697 ile ölçülen kapsamda kapandı · Production HOLD
+
+## Kapanış kararı
+
+[Main CI](https://github.com/emrahozcelik/servora-med/actions/runs/49253116712) 10/10 geçti. [Uygulama kanıtı](../evidence/ui-009-p06/README.md) 22 tarayıcı akışını, 201 hedef örneğini ve 74 görüntüyü kapsıyor. İkinci sayfadan filtre kaldırma 22 kez, açık müşteri panelinde gecikmiş yanıt 9 kez, takip görünümünden sıfırlama 11 kez sınandı. [Ana yol haritası](2026-12-12-ui-009-standardization-roadmap.md#72-wave-2-progress) kaynak ve paket kaydını içerir.
+
+**P3 · Ürün sahibi şimdilik kabul etti.** Geciken görünümünde takip seçimini açıp tarih yazan kullanıcı aynı panelde seçimi kapatıp tekrar açarsa geçici tarihler geri gelebilir. Amaç tarihlerin tekrar yazılmasını önlemek. Geciken sorgusuna manuel tarih aralığı gönderilmez. Taslak rozet veya uygulanan filtre olarak sayılmaz. Vazgeç sonrasında kalıcı olması ya da sorguya karışması kabul edilmedi.
+
+Aşağıdaki ilk tasarım ve inceleme sınırları tarihsel kayıttır.
 
 ## Tasarım kararı
 
