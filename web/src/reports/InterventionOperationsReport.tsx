@@ -8,6 +8,7 @@ import {
   syncInterventionReturn,
 } from '../jobs/intervention-filters';
 import { paths } from '../paths';
+import { SessionReadError } from '../ui/SessionReadError';
 import { SignalGlyph } from '../ui/signal-icons';
 import { buildContextState } from '../shell/context-return';
 import { InterventionReportDetails } from './InterventionReportDetails';
@@ -39,7 +40,7 @@ function readSelection(search: string) {
   return { selection, invalidRange: invalid };
 }
 
-export function InterventionOperationsReport() {
+export function InterventionOperationsReport({ onRevalidate }: { onRevalidate?: () => void } = {}) {
   useInterventionUrlCleanup();
   const location = useLocation();
   const navigate = useNavigate();
@@ -113,6 +114,11 @@ export function InterventionOperationsReport() {
     updateSelection({ ...selection, metric });
   }
 
+  if (error === 'expired') return (
+    <ReportShell title={TITLE} current="interventions">
+      <SessionReadError onRevalidate={onRevalidate} onRetry={refresh} />
+    </ReportShell>
+  );
   if (error === 'forbidden') return (
     <ReportShell title={TITLE} current="interventions">
       <ReportErrorState title="Rapor görüntülenemiyor" message="Bu rapora erişim yetkiniz yok." />

@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { QueryCommits } from './helpers/query-commits';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -351,6 +352,49 @@ describe('routed JobCard workspace', () => {
     container.remove();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ['', '?q=Yeni'], ['', '?offset=25'], ['?view=board', '?q=Yeni&view=board'],
+  ])('never commits previous jobs when moving from %s to %s', async (initial, search) => {
+    const pending = new Promise(() => {});
+    const load = vi.fn().mockResolvedValueOnce(page([item], 0, 26)).mockReturnValue(pending);
+    const loadBoard = vi.fn().mockResolvedValueOnce({ ...emptyBoard, columns: {
+      ...emptyBoard.columns, WAITING_APPROVAL: { items: [item], count: 1 },
+    } }).mockReturnValue(pending);
+    const stale: boolean[] = [];
+    const router = createMemoryRouter([{ path: '/jobs', element:
+      <QueryCommits sample={current => {
+        if (current === search) stale.push(!!container.textContent?.includes(item.title));
+      }}>
+        <JobWorkspace user={manager} load={load} loadBoard={loadBoard} />
+      </QueryCommits> }], { initialEntries: ['/jobs' + initial] });
+    await act(async () => root.render(<RouterProvider router={router} />));
+    expect(container.textContent).toContain(item.title);
+    await act(async () => { await router.navigate('/jobs' + search); });
+    expect(stale.length).toBeGreaterThan(0);
+    expect(stale).not.toContain(true);
+  });
+
+  it('ignores an old 401 but revalidates a current 401 on the board', async () => {
+    const onRevalidate = vi.fn();
+    let rejectOld!: (reason: ApiError) => void;
+    const load = vi.fn().mockReturnValueOnce(new Promise((_, reject) => { rejectOld = reject; }))
+      .mockResolvedValue(page([item]));
+    const expired = new ApiError(401, 'FORBIDDEN', 'private');
+    const loadBoard = vi.fn().mockRejectedValue(expired);
+    const router = createMemoryRouter([{ path: '/jobs', element:
+      <JobWorkspace user={manager} onRevalidate={onRevalidate} load={load} loadBoard={loadBoard} /> }],
+    { initialEntries: ['/jobs'] });
+    await act(async () => root.render(<RouterProvider router={router} />));
+    await act(async () => { await router.navigate('/jobs?q=Yeni'); });
+    await act(async () => rejectOld(expired));
+    expect(container.textContent).toContain(item.title);
+    expect(onRevalidate).not.toHaveBeenCalled();
+    await act(async () => { await router.navigate('/jobs?view=board'); });
+    expect(onRevalidate).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('Oturum doğrulanamadı');
+    expect(container.textContent).not.toContain(item.title);
   });
 
   async function mount(initialEntry: string, load: Parameters<typeof JobWorkspace>[0]['load'], user = manager,

@@ -23,6 +23,7 @@ import { PhoneInput } from './ui/PhoneInput';
 import { isTrPhoneMaskComplete } from './ui/phone';
 import { LoadingSkeleton } from './ui/antd/LoadingSkeleton';
 import { EmptyState } from './ui/antd/EmptyState';
+import { SessionReadError } from './ui/SessionReadError';
 import { ResultState } from './ui/antd/ResultState';
 import { isInteractiveTarget } from './ui/clickable-card';
 import { AppliedFilters, FilterDraftNote, ListSearch, type AppliedFilter } from './ui/ListFilters';
@@ -79,7 +80,7 @@ function draftFromFilters(filters: CustomerFilterValues): CustomerDraft {
   };
 }
 
-type StaffOptionsState = 'loading' | 'ready' | 'failed' | 'retrying' | 'denied' | 'expired';
+type StaffOptionsState = 'loading' | 'ready' | 'failed' | 'retrying' | 'denied';
 
 function CustomerFiltersView({ filters, staff, options, retryStaff, onChange, onApplyMany }: {
   options: StaffOptionsState;
@@ -520,6 +521,7 @@ export function incompleteContactInput(data: FormData): boolean {
 }
 
 type CustomerListScreenProps = {
+  onRevalidate?: () => void;
   loadStaff?: typeof listStaff;
   user: CurrentUser;
   load?: typeof listCustomers;
@@ -529,14 +531,16 @@ export function CustomerListScreen(props: CustomerListScreenProps) {
   return <CustomerListScreenContent key={viewerKey(props.user)} {...props} />;
 }
 
-function CustomerListScreenContent({ user, load = listCustomers, loadStaff = listStaff }: CustomerListScreenProps) {
+function CustomerListScreenContent({ user, onRevalidate, load = listCustomers, loadStaff = listStaff }: CustomerListScreenProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const queryKey = params.toString();
   const filters = customerFiltersFromParams(params);
   const [debouncedQuery, setDebouncedQuery] = useState(filters.q ?? '');
-  const [state, setState] = useState<CustomerListState>({ kind: 'loading' });
+  const [result, setResult] = useState<{ queryKey: string; state: CustomerListState } | null>(null);
+  const state: CustomerListState = result?.queryKey === queryKey ? result.state : { kind: 'loading' };
+  const [expired, setExpired] = useState(false);
   const [options, setOptions] = useState<{ kind: StaffOptionsState; staff: StaffProfile[] }>(
     { kind: user.role === 'STAFF' ? 'ready' : 'loading', staff: [] },
   );
@@ -544,7 +548,7 @@ function CustomerListScreenContent({ user, load = listCustomers, loadStaff = lis
   const denied = state.kind === 'error' && state.forbidden === true;
   useEffect(() => {
     if (user.role === 'STAFF') return;
-    if (denied) {
+    if (expired || denied) {
       setOptions({ kind: 'loading', staff: [] });
       return;
     }
@@ -554,10 +558,11 @@ function CustomerListScreenContent({ user, load = listCustomers, loadStaff = lis
     }).catch(error => {
       if (!current) return;
       const status = error instanceof ApiError ? error.status : 0;
-      setOptions({ kind: status === 401 ? 'expired' : status === 403 ? 'denied' : 'failed', staff: [] });
+      if (status === 401) setExpired(true);
+      else setOptions({ kind: status === 403 ? 'denied' : 'failed', staff: [] });
     });
     return () => { current = false; };
-  }, [user.role, loadStaff, staffAttempt, denied]);
+  }, [user.role, loadStaff, staffAttempt, denied, expired]);
   const [reloadKey, setReloadKey] = useState(0);
   const navigationNotice = typeof (location.state as { customerNotice?: unknown } | null)?.customerNotice === 'string'
     ? (location.state as { customerNotice: string }).customerNotice : '';
@@ -571,7 +576,10 @@ function CustomerListScreenContent({ user, load = listCustomers, loadStaff = lis
 
   useEffect(() => scheduleCustomerSearch(() => setDebouncedQuery(filters.q ?? '')), [filters.q]);
   useEffect(() => {
-    let active = true; setState({ kind: 'loading' });
+    setResult(null);
+    if (expired) return;
+    const setState = (state: CustomerListState) => setResult({ queryKey, state });
+    let active = true;
     const canonicalOffset = filters.offset ?? 0;
     if (params.has('offset') && params.get('offset') !== String(canonicalOffset)) {
       const next = new URLSearchParams(params);
@@ -599,9 +607,15 @@ function CustomerListScreenContent({ user, load = listCustomers, loadStaff = lis
         }
         setState({ kind: 'ready', customers: result.items, total: result.total, offset: result.offset });
       })
-      .catch((error) => { if (active) setState({ kind: 'error', forbidden: error instanceof ApiError && [401, 403].includes(error.status), message: error instanceof Error ? error.message : 'Müşteriler yüklenemedi.', retryable: error instanceof ApiError ? error.retryable : true }); });
+      .catch(error => {
+        if (!active) return;
+        if (error instanceof ApiError && error.status === 401) setExpired(true);
+        else setState({ kind: 'error', forbidden: error instanceof ApiError && error.status === 403,
+          message: error instanceof Error ? error.message : 'Müşteriler yüklenemedi.',
+          retryable: error instanceof ApiError ? error.retryable : true });
+      });
     return () => { active = false; };
-  }, [debouncedQuery, filters.q, filters.status, filters.customerType, filters.city, filters.assignedStaffUserId, filters.unassigned, filters.limit, filters.offset, reloadKey, user.role, load, queryKey]);
+  }, [debouncedQuery, filters.q, filters.status, filters.customerType, filters.city, filters.assignedStaffUserId, filters.unassigned, filters.limit, filters.offset, reloadKey, user.role, load, queryKey, expired]);
   function changeFilter(name: string, value: string | boolean) {
     const next = new URLSearchParams(params);
     if (value === '' || value === false) next.delete(name); else next.set(name, String(value));
@@ -627,9 +641,12 @@ function CustomerListScreenContent({ user, load = listCustomers, loadStaff = lis
   }
   const detailState = buildContextState(location);
   const hasFilters = Boolean(filters.q || filters.customerType || filters.city || filters.assignedStaffUserId || filters.unassigned || filters.status);
+  if (expired) return <main className="workspace customer-workspace">
+    <PageHeader fallbackTitle="Müşteriler" />
+    <SessionReadError onRevalidate={onRevalidate} onRetry={() => setExpired(false)} />
+  </main>;
   return <>
-    <CustomerListView state={options.kind === 'expired'
-      ? { kind: 'error', forbidden: true, message: '', retryable: false } : state}
+    <CustomerListView state={state}
       user={user} hasFilters={hasFilters} filters={filters} staff={options.staff} options={options.kind}
       retryStaff={() => {
         setOptions({ kind: 'retrying', staff: [] });

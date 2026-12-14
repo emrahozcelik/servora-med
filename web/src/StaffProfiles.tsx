@@ -22,6 +22,7 @@ import { formatCalendarDay, formatCalendarRange } from './ui/calendar-date';
 import { useSetRouteRuntimeLabel } from './shell/resolved-identity';
 import { LoadingSkeleton } from './ui/antd/LoadingSkeleton';
 import { EmptyState } from './ui/antd/EmptyState';
+import { SessionReadError } from './ui/SessionReadError';
 import { ResultState } from './ui/antd/ResultState';
 import { isInteractiveTarget } from './ui/clickable-card';
 import { PeopleStatusFilter } from './ui/PeopleStatusFilter';
@@ -270,6 +271,7 @@ export function StaffProfileEditRoute(props: {
 }
 
 type StaffProfilesScreenProps = {
+  onRevalidate?: () => void;
   user: CurrentUser;
   initialStaffUserId?: string;
   onOpenProfile?: (staffUserId: string) => void;
@@ -291,7 +293,7 @@ function StaffProfilesScreenContent(props: StaffProfilesScreenProps) {
     statusFilter={statusFilter} setStatusFilter={setStatusFilter} />;
 }
 
-function StaffDestination({ user, initialStaffUserId, onOpenProfile, onProfileBack, onOpenReport,
+function StaffDestination({ user, onRevalidate, initialStaffUserId, onOpenProfile, onProfileBack, onOpenReport,
   pageOffset, setPageOffset, statusFilter, setStatusFilter }: StaffProfilesScreenProps & {
     pageOffset: number;
     setPageOffset: (value: number) => void;
@@ -304,7 +306,7 @@ function StaffDestination({ user, initialStaffUserId, onOpenProfile, onProfileBa
     setRouteRuntimeLabel(own?.user.name ?? selected?.user.name);
   }, [setRouteRuntimeLabel, own?.user.name, selected?.user.name]);
   const [managers, setManagers] = useState<ManagedUser[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState('');
-  const [denied, setDenied] = useState(false);
+  const [denied, setDenied] = useState<401 | 403 | null>(null);
   const [reload, setReload] = useState(0);
   const [filterPending, setFilterPending] = useState(false);
   // A filter change keeps the directory (and the focused tab) mounted while reloading.
@@ -321,8 +323,8 @@ function StaffDestination({ user, initialStaffUserId, onOpenProfile, onProfileBa
     filterChangeRef.current = false; setError('');
     const failed = (e: unknown) => {
       if (cancelled) return;
-      if (e instanceof ApiError && [401, 403].includes(e.status)) {
-        setProfiles([]); setSelected(null); setManagers([]); setOwn(null); setDenied(true);
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+        setProfiles([]); setSelected(null); setManagers([]); setOwn(null); setDenied(e.status);
       } else setError(e instanceof Error ? e.message : 'Personel yüklenemedi.');
     };
     if (user.role === 'STAFF') getOwnStaffProfile()
@@ -334,6 +336,9 @@ function StaffDestination({ user, initialStaffUserId, onOpenProfile, onProfileBa
     return () => { cancelled = true; };
   }, [user, initialStaffUserId, reload, statusFilter, denied]);
   useRealtimeInvalidation(realtimeResourceKeys, () => { setReload((value) => value + 1); });
+  if (denied === 401) return <main className="workspace">
+    <SessionReadError headingLevel={1} onRevalidate={onRevalidate} onRetry={() => { setLoading(true); setDenied(null); }} />
+  </main>;
   if (denied) return <main className="workspace"><ResultState status="403" headingLevel={1}
     title="Bu alana erişim yetkiniz yok" /></main>;
   if (loading) return <main className="workspace"><LoadingSkeleton headingLevel={1}

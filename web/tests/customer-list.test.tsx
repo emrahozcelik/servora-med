@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { QueryCommits } from './helpers/query-commits';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -333,6 +334,22 @@ describe('Customer list navigation feedback', () => {
   const activePage = { items: [customer], total: 13, limit: 6, offset: 6 };
   const partialUrl = '/customers?city=Ankara&assignedStaffUserId=staff-1&offset=6';
 
+  it.each(['?city=Bursa', '?q=Yeni', '?offset=6'])('never commits previous customers under %s', async search => {
+    const load = vi.fn().mockResolvedValueOnce({ ...activePage, offset: 0 }).mockReturnValue(new Promise(() => {}));
+    const stale: boolean[] = [];
+    const router = createMemoryRouter([{ path: '/customers', element:
+      <QueryCommits sample={current => {
+        if (current === search) stale.push(!!container.querySelector('.customer-list-card, .customer-pagination'));
+      }}>
+        <CustomerListScreen user={staffUser} load={load} />
+      </QueryCommits> }], { initialEntries: ['/customers'] });
+    await act(async () => root.render(<RouterProvider router={router} />));
+    expect(container.textContent).toContain(customer.name);
+    await act(async () => { await router.navigate('/customers' + search); });
+    expect(stale.length).toBeGreaterThan(0);
+    expect(stale).not.toContain(true);
+  });
+
   it('isolates staff failure and retries only options while keeping filter, page and customer', async () => {
     let finish!: (value: StaffProfile[]) => void;
     const load = vi.fn().mockResolvedValue(activePage);
@@ -383,12 +400,29 @@ describe('Customer list navigation feedback', () => {
     expect(container.querySelector('.customer-pagination, #customer-staff, .customer-list, .page-create-action')).toBeNull();
   });
 
+  it('coalesces customer and staff 401s without automatic retries', async () => {
+    const onRevalidate = vi.fn();
+    const expired = new ApiError(401, 'FORBIDDEN', 'private');
+    const load = vi.fn().mockRejectedValue(expired);
+    const loadStaff = vi.fn().mockRejectedValue(expired);
+    await act(async () => root.render(<MemoryRouter>
+      <CustomerListScreen user={manager} load={load} loadStaff={loadStaff} onRevalidate={onRevalidate} />
+    </MemoryRouter>));
+    expect(container.textContent).toContain('Oturum doğrulanamadı');
+    expect(container.querySelector('[data-result-status="403"], #customer-staff')).toBeNull();
+    expect(onRevalidate).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(loadStaff).toHaveBeenCalledTimes(1);
+  });
+
   it.each([401, 403])('handles option access loss %i without exposing denied names or retrying', async status => {
+    const onRevalidate = vi.fn();
     const loadStaff = vi.fn().mockRejectedValue(new ApiError(status, 'NO_ACCESS', 'private', true));
     const load = vi.fn().mockResolvedValue(activePage);
     await act(async () => root.render(<MemoryRouter initialEntries={[partialUrl]}>
-      <CustomerListScreen user={manager} load={load} loadStaff={loadStaff} />
+      <CustomerListScreen user={manager} load={load} loadStaff={loadStaff} onRevalidate={onRevalidate} />
     </MemoryRouter>));
+    expect(onRevalidate).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
     expect(container.textContent).not.toContain('private');
     expect(container.querySelector('.customer-options-warning button')).toBeNull();
     expect(!!container.querySelector('.customer-list-card')).toBe(status === 403);

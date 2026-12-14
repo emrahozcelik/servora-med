@@ -42,10 +42,10 @@ describe('JOB-018 report', () => {
     host.remove();
   });
 
-  async function open(search = 'fromDate=2026-11-26&toDate=2026-12-02&metric=REPEAT') {
+  async function open(search = 'fromDate=2026-11-26&toDate=2026-12-02&metric=REPEAT', onRevalidate?: () => void) {
     await act(async () => root.render(<MemoryRouter initialEntries={[
       `/reports/interventions?${search}`,
-    ]}><InterventionOperationsReport /><LocationProbe /></MemoryRouter>));
+    ]}><InterventionOperationsReport onRevalidate={onRevalidate} /><LocationProbe /></MemoryRouter>));
   }
 
   async function more() {
@@ -196,12 +196,14 @@ describe('JOB-018 report', () => {
     }
   });
 
-  it('removes the report when a same-selection refresh loses access', async () => {
+  it.each([401, 403])('removes a protected report on %i and revalidates only for 401', async status => {
+    const onRevalidate = vi.fn();
     getReport.mockResolvedValueOnce(page('first'))
-      .mockRejectedValueOnce(new ApiError(403, 'FORBIDDEN', 'Erişim yok'));
-    await open();
+      .mockRejectedValueOnce(new ApiError(status, 'FORBIDDEN', 'Erişim yok'));
+    await open(undefined, onRevalidate);
     await refresh();
-    expect(host.textContent).toContain('Bu rapora erişim yetkiniz yok.');
+    expect(onRevalidate).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
+    expect(host.textContent).toContain(status === 401 ? 'Oturum doğrulanamadı' : 'Bu rapora erişim yetkiniz yok.');
     expect(host.querySelector('.intervention-report-detail-list, .intervention-report-period')).toBeNull();
   });
 

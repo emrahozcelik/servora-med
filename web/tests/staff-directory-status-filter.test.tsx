@@ -54,6 +54,19 @@ describe('Staff directory status filter', () => {
   const mount = (role: CurrentUser['role'], initialStaffUserId?: string) =>
     act(async () => root.render(<MemoryRouter><StaffProfilesScreen user={viewer(role)} initialStaffUserId={initialStaffUserId} /></MemoryRouter>));
 
+  it.each([401, 403])('removes directory rows and only revalidates on session loss (%i)', async status => {
+    const onRevalidate = vi.fn();
+    await act(async () => root.render(<MemoryRouter>
+      <StaffProfilesScreen user={viewer('ADMIN')} onRevalidate={onRevalidate} />
+    </MemoryRouter>));
+    expect(names()).toEqual(['Ayşe Aktif']);
+    api.listStaff.mockRejectedValueOnce(new ApiError(status, 'NO_ACCESS', 'private'));
+    await act(async () => filter('Pasif').click());
+    expect(names()).toEqual([]);
+    expect(container.textContent).toContain(status === 401 ? 'Oturum doğrulanamadı' : 'Bu alana erişim yetkiniz yok');
+    expect(onRevalidate).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
+  });
+
   it('exposes the directory status as a named group of pressed buttons', async () => {
     await mount('ADMIN');
     const group = container.querySelector('[role="group"][aria-label="Personel durumu"]');

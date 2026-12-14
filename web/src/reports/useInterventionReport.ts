@@ -10,7 +10,7 @@ import {
 type ReportState = {
   page: InterventionReportPage | null;
   pending: 'first' | 'more' | 'refresh' | null;
-  error: 'forbidden' | 'first' | 'more' | 'refresh' | null;
+  error: 'expired' | 'forbidden' | 'first' | 'more' | 'refresh' | null;
   restart: boolean;
 };
 
@@ -61,11 +61,12 @@ export function useInterventionReport(selection: InterventionReportSelection) {
       setState({ page, pending: null, error: null, restart });
     } catch (error) {
       if (signal.aborted) return;
-      const forbidden = error instanceof ApiError && (error.status === 401 || error.status === 403);
+      const status = error instanceof ApiError ? error.status : 0;
+      const accessError = status === 401 ? 'expired' : status === 403 ? 'forbidden' : null;
       setState({
-        page: forbidden ? null : previous,
+        page: accessError ? null : previous,
         pending: null,
-        error: forbidden ? 'forbidden' : restart ? 'first' : pending,
+        error: accessError ?? (restart ? 'first' : pending),
         restart,
       });
     } finally {

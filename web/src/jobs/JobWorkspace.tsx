@@ -6,6 +6,7 @@ import type { CurrentUser } from '../services/api';
 import { ApiError } from '../services/api';
 import { createRequestGate } from '../services/request-gate';
 import { useRealtimeInvalidation } from '../realtime/RealtimeProvider';
+import { SessionReadError } from '../ui/SessionReadError';
 import { LoadingSkeleton, ResultState } from '../ui/antd';
 import { JobAttentionPanel, type JobAttentionLoaders } from './JobAttentionPanel';
 import { JobBoard } from './JobBoard';
@@ -72,6 +73,7 @@ type BoardState =
 export function JobWorkspace(props: {
   user: CurrentUser;
   notice?: string;
+  onRevalidate?: () => void;
   onCommand?: (intent: JobCommandIntent) => void;
   load?: typeof listJobCards;
   loadBoard?: typeof getJobCardBoard;
@@ -91,11 +93,12 @@ export function JobWorkspace(props: {
 }
 
 function JobWorkspaceContent({
-  user, notice = '', onCommand, load = listJobCards, loadBoard = getJobCardBoard,
+  user, notice = '', onCommand, onRevalidate, load = listJobCards, loadBoard = getJobCardBoard,
   attentionLoaders,
 }: {
   user: CurrentUser;
   notice?: string;
+  onRevalidate?: () => void;
   onCommand?: (intent: JobCommandIntent) => void;
   load?: typeof listJobCards;
   loadBoard?: typeof getJobCardBoard;
@@ -110,8 +113,12 @@ function JobWorkspaceContent({
   const [preferredView, setPreferredView] = useState<JobViewMode>(() => readJobViewPreference());
   const [modeNotice, setModeNotice] = useState('');
   const modeNoticeSearch = useRef<string | null>(null);
-  const [state, setState] = useState<JobListState>({ kind: 'loading' });
-  const [boardState, setBoardState] = useState<BoardState>({ kind: 'loading' });
+  const [result, setResult] = useState<{
+    queryKey: string;
+    list?: JobListState;
+    board?: BoardState;
+    expired?: boolean;
+  } | null>(null);
   const [reload, setReload] = useState(0);
   const requestGate = useRef(createRequestGate());
   const [isDesktop, setIsDesktop] = useState(() => (
@@ -119,6 +126,9 @@ function JobWorkspaceContent({
       ? window.matchMedia('(min-width: 64rem)').matches : false
   ));
   const queryKey = params.toString();
+  const current = result?.queryKey === queryKey ? result : null;
+  const state: JobListState = current?.list ?? { kind: 'loading' };
+  const boardState: BoardState = current?.board ?? { kind: 'loading' };
   const canonicalParams = canonicalJobSearchParams(params);
   const canonicalKey = canonicalParams.toString();
   // Membership already canonicalizes the mode for list-only views (Biten,
@@ -206,6 +216,9 @@ function JobWorkspaceContent({
   }, []);
 
   useEffect(() => {
+    setResult(null);
+    const setBoardState = (board: BoardState) => setResult({ queryKey, board });
+    const setState = (list: JobListState) => setResult({ queryKey, list });
     if (queryKey !== canonicalKey) {
       requestGate.current.next();
       setParams(canonicalParams, { replace: true });
@@ -213,7 +226,6 @@ function JobWorkspaceContent({
     }
     if (showBoard) {
       const generation = requestGate.current.next();
-      setBoardState({ kind: 'loading' });
       const { view: _view, status: _status, offset: _offset, overdue: _overdue, ...requestFilters } = filters;
       if (user.role === 'STAFF') delete requestFilters.assignedTo;
       loadBoard(requestFilters).then((board) => {
@@ -221,13 +233,13 @@ function JobWorkspaceContent({
       }).catch((caught) => {
         if (!requestGate.current.isCurrent(generation)) return;
         const error = caught instanceof ApiError ? caught : new ApiError(0, 'UNKNOWN_ERROR', 'İş panosu yüklenemedi.', true);
+        if (error.status === 401) return setResult({ queryKey, expired: true });
         setBoardState({ kind: 'error', message: error.message, retryable: error.retryable,
-          forbidden: [401, 403].includes(error.status) || error.code === 'FORBIDDEN' });
+          forbidden: error.status === 403 || error.code === 'FORBIDDEN' });
       });
       return () => { requestGate.current.next(); };
     }
     const generation = requestGate.current.next();
-    setState({ kind: 'loading' });
     const { view: _view, ...requestFilters } = filters;
     if (user.role === 'STAFF') delete requestFilters.assignedTo;
     load({ ...requestFilters, limit: PAGE_SIZE }).then((page) => {
@@ -246,7 +258,8 @@ function JobWorkspaceContent({
     }).catch((caught) => {
       if (!requestGate.current.isCurrent(generation)) return;
       const error = caught instanceof ApiError ? caught : new ApiError(0, 'UNKNOWN_ERROR', 'İşler yüklenemedi.', true);
-      setState({ kind: 'error', code: [401, 403].includes(error.status) ? 'FORBIDDEN' : error.code, message: error.message, retryable: error.retryable });
+      if (error.status === 401) return setResult({ queryKey, expired: true });
+      setState({ kind: 'error', code: error.status === 403 ? 'FORBIDDEN' : error.code, message: error.message, retryable: error.retryable });
     });
     return () => { requestGate.current.next(); };
   // queryKey owns filter identity; parsed filters are reconstructed from it.
@@ -315,6 +328,10 @@ function JobWorkspaceContent({
     },
   ];
 
+  if (current?.expired) return <main className="workspace job-workspace">
+    <PageHeader />
+    <SessionReadError onRevalidate={onRevalidate} onRetry={() => setReload(value => value + 1)} />
+  </main>;
   const denied = showBoard ? boardState.kind === 'error' && boardState.forbidden
     : state.kind === 'error' && state.code === 'FORBIDDEN';
   if (denied) return <main className="workspace job-workspace">
