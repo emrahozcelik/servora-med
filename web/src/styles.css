@@ -1014,6 +1014,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   min-height: calc(3.75rem + env(safe-area-inset-top, 0px));
   padding: calc(0.5rem + env(safe-area-inset-top, 0px)) 0.85rem 0.5rem;
 }
+.compact-shell-header.mobile-top-bar:has(.notification-center-backdrop) { z-index: 40; }
 .mobile-top-bar-start { display: flex; align-items: center; gap: 0.5rem; min-width: 0; flex: 1 1 auto; overflow: hidden; }
 /* Keep the title zone flexible while action targets keep their 44px floor. */
 .mobile-top-bar-actions {
@@ -1652,8 +1653,11 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   border-radius: var(--radius-control);
   background: var(--canvas);
 }
+.notification-center-panel .servora-ant-popconfirm,
 .notification-center-panel .ant-popconfirm { max-width: min(23rem, calc(88vw - 2rem)); }
+.notification-center-panel .servora-ant-popconfirm-buttons,
 .notification-center-panel .ant-popconfirm-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.notification-center-panel .servora-ant-popconfirm-buttons button,
 .notification-center-panel .ant-popconfirm-buttons button { min-height: var(--control-height); min-width: 5.5rem; margin: 0; }
 .notification-center-message--receipt {
   display: grid;
@@ -4673,9 +4677,9 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .workflow-dialog-subject { color: var(--ink); font-size: 0.95rem; font-weight: 680; line-height: 1.4; overflow-wrap: anywhere; }
 .workflow-dialog-meta { margin: 0; color: var(--muted); font-size: 0.9rem; font-variant-numeric: tabular-nums; line-height: 1.4; overflow-wrap: anywhere; }
 .workflow-dialog-description { display: grid; gap: 0.5rem; margin: 0.85rem 0 0; }
-.workflow-dialog-warning { display: flex; align-items: flex-start; gap: 0.45rem; margin: 0; color: var(--error); font-weight: 650; line-height: 1.45; overflow-wrap: anywhere; }
-.workflow-dialog-warning .signal-glyph { flex: 0 0 auto; margin-top: 0.15rem; }
-.workflow-dialog-note { margin: 0; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
+.workflow-dialog .workflow-dialog-warning { display: flex; align-items: flex-start; gap: 0.45rem; margin: 0; color: var(--error); font-weight: 650; line-height: 1.45; overflow-wrap: anywhere; }
+.workflow-dialog .workflow-dialog-warning .signal-glyph { flex: 0 0 auto; margin-top: 0.15rem; }
+.workflow-dialog .workflow-dialog-note { margin: 0; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
 .reason-dialog-description { margin: 0.85rem 0; }
 .reason-dialog .field-group .form-help { margin: 0; }
 .approval-review {

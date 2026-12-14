@@ -55,7 +55,7 @@ export function CompactConfirmationAction({
     const focusCancel = () => {
       const cancel = document.getElementById(cancelId);
       if (!(cancel instanceof HTMLElement)) return;
-      const popup = cancel.closest('.ant-popconfirm');
+      const popup = cancel.closest('.servora-ant-popconfirm, .ant-popconfirm');
       if (popup?.contains(document.activeElement)) return;
       cancel.focus();
     };
