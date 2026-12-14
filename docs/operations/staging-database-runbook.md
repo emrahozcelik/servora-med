@@ -113,16 +113,24 @@ staging database created by this procedure.
 
 ### 4. Canonical migration
 
-From the **deployed release directory**, with the built migration runner (no
-`tsx`, no devDependencies):
+For the new, empty staging schema created in step 3, verify the approved
+staging configuration includes `JOB_ASSIGNMENT_WINDOW_ENABLED=true` and
+`LATENESS_ALERTS_ENABLED=true` before starting Core. The example file
+defaults both to false. Run the built migration runner from the Core
+release with the verified staging identity and intended optional defaults.
 
 ```bash
 cd "$RELEASE_DIR/server"
-node dist/db/migrate.js
+node dist/db/migrate.js --fresh-install
 ```
 
-A builder checkout may use `npm run migrate` (`tsx`); a builder checkout is
-**not** an installed release. Never migrate on application start.
+A builder checkout uses `npm run migrate -- --fresh-install`. This one-time
+command applies the catalog and initializes state and audit records.
+For an existing installation use ordinary migrations without this option
+and follow the [upgrade checks](mod-011-core-admission.md#bridge-scope).
+Never use first-install mode for a restore or a partially initialized target.
+Follow [new installation recovery](mod-011-core-admission.md#new-installations)
+if provisioning stops. Never migrate on application start.
 
 ### 5. Verify migration set
 
@@ -346,7 +354,7 @@ This procedure is not invoked automatically and never during deployment.
 6. Require explicit destructive acknowledgement
 7. Drop only the exact staging DB
 8. Recreate the exact staging DB
-9. Apply all canonical migrations
+9. Repeat steps 4 and 5 to provision the new schema and verify the catalog
 10. Recreate synthetic fixtures via the selected bootstrap profile
 11. Verify health and authenticated smoke
 12. Record reset timestamp, commit and operator

@@ -4,14 +4,23 @@
 · [MOD-009 criteria](mod-009-core-admission.md#retirement-criteria)
 · [PM](pm-runtime.md) · [V3](../backlog/2026-12-12-outcome-review-v3/runtime.md)
 
-**Step 3 · 2026-12-13.** The Core candidate removes PM/V3 module reads
-from normal JobCard work. The compatibility bridge merged in
-[#689](https://github.com/emrahozcelik/servora-med/pull/689) at
-`5a4b015ba81f668a31569a70f16c685a4cb9d97f`. Deploy and accept that exact
-bridge before releasing Core on an existing installation. Neither merge
-nor a local test constitutes production acceptance. The pre-transition
-reference is [abe7e487](https://github.com/emrahozcelik/servora-med/tree/abe7e48705de9a029c28561197b5061a43dc17a9)
-at schema 083.
+**Step 4 · 2026-12-13.** [#691](https://github.com/emrahozcelik/servora-med/pull/691)
+merged at `d3b8b29a` after [PR CI](https://github.com/emrahozcelik/servora-med/actions/runs/49156112643).
+JobCard no longer reads PM/V3 module rows at command time in this candidate.
+Track [main CI and packaging](https://github.com/emrahozcelik/servora-med/actions/runs/49161663842)
+and the Core deployment separately.
+
+The [#689 bridge](https://github.com/emrahozcelik/servora-med/pull/689)
+merged at `5a4b015b`. The [accepted production deployment](https://github.com/emrahozcelik/servora-med/actions/runs/49161014493)
+used **`4d93c075dce68d4c7c6a4f49525751f67abd6f85`** after #690.
+Both revisions have identical Git trees for `server`, `ops` and
+`web/src/operator`. The deployed release passed health, browser smoke,
+backup and observation with zero migrations. PM v1 and V3 v2 stayed on.
+Verify the running release and previous-release pointer against this
+accepted build at cutover. Hold if the running build has changed until
+its compatibility is verified. Never fall back to the mutable pre-bridge
+[reference](https://github.com/emrahozcelik/servora-med/tree/abe7e48705de9a029c28561197b5061a43dc17a9)
+after Core activation.
 
 ## Bridge scope
 
@@ -49,7 +58,7 @@ JobCard evaluates eligibility at display, reservation and finalization
 without consulting either historical decision. V3 uses assignment windows
 and lateness alerts for both policy and the accepted-meeting reset guard.
 Writer generation, deadlines, proof, job and review versions, action hashes
-and replay still protect completion. The bridge is the rollback target
+and replay still protect completion. The accepted build of the bridge is the rollback target
 after retirement. Do not overlap writers or fall back to `abe7e487`.
 
 ## Transition decisions
@@ -81,7 +90,10 @@ writer on a post-transition database to regain the action.
 Only during trusted provisioning of a new, empty application schema, run
 `npm run migrate:prod -- --fresh-install` from the built Core server.
 Use the normal migration identity and supply the intended Overview and
-Messaging defaults. Verify the two V3 prerequisites before starting the API.
+Messaging defaults. Before starting the API verify both V3 prerequisites
+in the intended configuration. The production and staging examples ship
+both off. Do not copy those defaults blindly, change protected settings
+during a routine release or use this procedure on a restored database.
 
 [Provisioning](../../server/src/db/fresh-install.ts) holds the migration
 lock, rejects existing relations (including an empty migration ledger),
@@ -174,13 +186,52 @@ Check pending `RECORD_PAST_MEETING`, `APPLY_OUTCOME` (including direct
 report) and `REPORT_OUTCOME`. Never extend, delete or transfer an intent.
 
 The bridge retains the V3 reservation module version check. Core drops it
-only after the mutable writer has stopped and reservations have drained. Exercise a paused finalizer, operator race, restart, expired
+only after the mutable writer has stopped and reservations have drained.
+Exercise a paused finalizer, operator race, restart, expired
 intent and stale request. Preserve writer generation, hash, card/review
 versions, proof and deadline checks. Exact replay must return the original
 receipt without another effect. Reusing the action ID with changed
 input must fail. A point-in-time count of zero cannot replace this test.
 
+### Interrupted writer during fallback
+
+Check the three pending commands before dispatch. The startup guard checks
+again before listen. Coordinate a quiet cutover through smoke and observation.
+If the candidate accepted work before a failure, both releases refuse
+startup while an unexpired reservation remains. The host helper's
+[health retries](../../ops/scripts/deploy-production-host.sh#L367)
+can end before the default 60-second intent lifetime. A rollback can
+report `ROLLBACK_HEALTH_FAILED` even with the expected symlink in place.
+
+Preserve the failed attempt. Confirm the active and intended release,
+inspect outstanding work read-only and wait for natural expiry. Verify
+service health and the actual running SHA again. If the attempt is
+unresolved, follow [the recovery runbook](r4-forward-recovery.md).
+Never assume automatic recovery, force completion or replay a changed
+request with an existing action ID.
+
 ## Evidence and open gates
+
+- The independent post-merge review found no high-severity regression
+  for the existing bridge upgrade. It flagged the fallback timing above
+  and the need to separate provisioning from ordinary upgrades.
+- On isolated PG17, five synthetic BR7 custom dumps were restored after
+  removing each disposable source database. Both versions accepted intact
+  on/on data. PM-only, both off, V3-only and missing PM history blocked
+  startup. State and module audit matched the source after each check.
+  All five restored operator sessions were revoked. The additional cases
+  were local acceptance checks. The hosted BR7 case covers on/on.
+- A local rehearsal used compiled `4d93c075` and `d3b8b29a` processes.
+  A simulated finalization error left a real pending PM reservation and
+  no receipt. Both binaries refused startup before expiry. After natural
+  expiry the bridge started and rejected the stale request. A new action
+  succeeded on Core. The bridge and Core replayed the PM and V3 responses
+  with unchanged receipts and audit. This exercised binary startup and
+  API behavior without invoking host rollback automation.
+- Ten synthetic delivery and meeting cases completed with manager approval
+  over HTTP while a pinned `d5ae4c7` browser tab read the same jobs.
+  The operator panel showed only Overview and Messaging when fed an old
+  four-key response at 320, 390 and 1440 pixels.
 
 - In an isolated PG17 schema on 2026-12-13, the compiled Core migration
   command provisioned both fresh Core records with matching events.
@@ -221,16 +272,11 @@ input must fail. A point-in-time count of zero cannot replace this test.
   closed states and damaged history before listen. The [finalizer test](../../server/tests/outcome-review-postgres.test.ts)
   paused an actual write, verified refusal during its reservation and
   exercised expiry, rejection of the late writer, new-key retry and replay.
-- The [MOD-010 BR7 test](mod-010-acceptance.md) covers restored on/on
-  operator decisions. Extend actual dump/restore to closed and inconsistent
-  states. Test proven fresh installs and interrupted initialization, both
-  binaries, both prerequisite failures, stale operator PUTs, unauthorized
-  and cross-tenant access, wrong job state, absent or invalid actual times,
-  START, return, withdrawal, sale continuity and required approval.
-- Keep the MOD-008 guard, product boundary and BR7 CI gates. Require
-  independent review, exact-head CI and separate merge approval. Deploy
-  only the verified main package through Production Deploy. Record health,
-  smoke, backup, observation and eligible PM/V3 actions for that release.
+- Preserve the MOD-008 host guard, product boundary and
+  [MOD-010 BR7 gate](mod-010-acceptance.md). Require successful exact-main
+  CI and packaging followed by separate release authorization. Deploy via
+  Production Deploy. Capture health, smoke, verified backup, observation
+  and eligible PM/V3 actions for the actual Core release.
   No host edits, reseal, recovery changes or new activation tools.
 
 ### Reproduce the baseline
