@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
-import { act } from 'react';
+import { act, Profiler } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NotificationCenter } from '../src/notifications/NotificationCenter';
+import { ApiError } from '../src/services/api';
 import {
   createInstallOpportunityController,
   InstallOpportunityProvider,
@@ -1050,14 +1051,42 @@ describe('NotificationCenter N2 dismiss / clear', () => {
     const trigger = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
       .find((button) => button.textContent === 'Tümünü temizle');
     await act(async () => trigger!.click());
-    const confirm = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button'))
-      .find((button) => button.textContent === 'Temizle');
+    const confirm = Array.from(document.body.querySelectorAll<HTMLButtonElement>('.ant-popconfirm button'))
+      .find((button) => button.textContent === 'Tümünü temizle');
     expect(confirm).not.toBeUndefined();
     await act(async () => confirm!.click());
     expect(api.clearAllNotifications).toHaveBeenCalledTimes(1);
     await act(async () => {});
     expect(api.getUnreadNotificationCount).toHaveBeenCalledTimes(2);
     expect(container.textContent).toContain('Henüz bildiriminiz yok.');
+  });
+
+  it.each(['list', 'count', 'both'])('after clear retries only missing reads (%s) and preserves new notifications', async missing => {
+    await open();
+    const fresh = { ...notification, id: 'fresh' };
+    api.listNotifications.mockResolvedValue({ items: [fresh], nextCursor: null });
+    api.getUnreadNotificationCount.mockResolvedValue(3);
+    if (missing !== 'count') api.listNotifications.mockRejectedValueOnce(new Error('offline'));
+    if (missing !== 'list') api.getUnreadNotificationCount.mockRejectedValueOnce(new Error('offline'));
+    const trigger = Array.from(container.querySelectorAll('button')).find(b => b.textContent === 'Tümünü temizle')!;
+    await act(async () => trigger.click());
+    expect(container.textContent).toContain('operasyon kayıtları korunur');
+    const confirm = Array.from(container.querySelectorAll<HTMLButtonElement>('.ant-popconfirm button'))
+      .find(b => b.textContent === 'Tümünü temizle')!;
+    await act(async () => confirm.click());
+    expect(container.textContent).toContain('Tekrar temizlemeniz gerekmiyor');
+    expect(trigger.disabled).toBe(true);
+    expect(container.querySelector(`[data-notification-id="${notification.id}"]`)).toBeNull();
+    expect(!!container.querySelector('[data-notification-id="fresh"]')).toBe(missing === 'count');
+    expect(container.querySelector('.notification-center-badge')?.textContent).toBe(missing === 'list' ? '3' : undefined);
+    const retry = Array.from(container.querySelectorAll('button')).find(b => b.textContent === 'Bildirim bilgilerini yenile')!;
+    await act(async () => retry.click());
+    expect(api.clearAllNotifications).toHaveBeenCalledTimes(1);
+    expect(api.listNotifications).toHaveBeenCalledTimes(missing === 'count' ? 2 : 3);
+    expect(api.getUnreadNotificationCount).toHaveBeenCalledTimes(missing === 'list' ? 2 : 3);
+    expect(container.querySelector('[data-notification-id="fresh"]')).not.toBeNull();
+    expect(container.querySelector('.notification-center-badge')?.textContent).toBe('3');
+    expect(container.textContent).not.toContain('Tekrar temizlemeniz gerekmiyor');
   });
 
   it('header close is an X control without visible Kapat text', async () => {
@@ -1090,8 +1119,8 @@ describe('NotificationCenter N2 dismiss / clear', () => {
     const trigger = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
       .find((button) => button.textContent === 'Tümünü temizle')!;
     await act(async () => trigger.click());
-    const confirm = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button'))
-      .find((button) => button.textContent === 'Temizle')!;
+    const confirm = Array.from(document.body.querySelectorAll<HTMLButtonElement>('.ant-popconfirm button'))
+      .find((button) => button.textContent === 'Tümünü temizle')!;
     await act(async () => confirm.click());
     expect(api.clearAllNotifications).toHaveBeenCalledTimes(1);
     expect(container.querySelector('[role="dialog"]')).not.toBeNull();
@@ -1128,5 +1157,653 @@ describe('NotificationCenter N2 dismiss / clear', () => {
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Bildirimleri kapat');
     await act(async () => dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     expect(container.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('keeps the clear receipt across a failed retry and reconciles once retry succeeds without a second clear', async () => {
+    await open();
+    const fresh = { ...notification, id: 'fresh-after-retry', title: 'Yeni gelen bildirim' };
+    api.listNotifications
+      .mockRejectedValueOnce(new Error('503 geçici'))
+      .mockRejectedValueOnce(new Error('503 hala devam'))
+      .mockResolvedValue({ items: [fresh], nextCursor: null });
+    api.getUnreadNotificationCount
+      .mockRejectedValueOnce(new Error('503 geçici'))
+      .mockRejectedValueOnce(new Error('503 hala devam'))
+      .mockResolvedValue(2);
+
+    const trigger = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Tümünü temizle')!;
+    await act(async () => trigger.click());
+    const confirm = Array.from(container.querySelectorAll<HTMLButtonElement>('.ant-popconfirm button'))
+      .find((b) => b.textContent === 'Tümünü temizle')!;
+    await act(async () => confirm.click());
+
+    expect(container.textContent).toContain('Tekrar temizlemeniz gerekmiyor');
+    expect(container.querySelector('.notification-center-badge')).toBeNull();
+    expect(trigger.disabled).toBe(true);
+
+    const retryFirst = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Bildirim bilgilerini yenile')!;
+    await act(async () => retryFirst.click());
+    expect(api.clearAllNotifications).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('Tekrar temizlemeniz gerekmiyor');
+    expect(container.querySelector('.notification-center-badge')).toBeNull();
+    expect(trigger.disabled).toBe(true);
+
+    const retrySecond = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Bildirim bilgilerini yenile')!;
+    await act(async () => retrySecond.click());
+    expect(api.clearAllNotifications).toHaveBeenCalledTimes(1);
+    expect(container.textContent).not.toContain('Tekrar temizlemeniz gerekmiyor');
+    expect(container.querySelector('[data-notification-id="fresh-after-retry"]')).not.toBeNull();
+    expect(container.querySelector('.notification-center-badge')?.textContent).toBe('2');
+  });
+
+  it('preserves unread notifications through clear-read including a post-clear read failure and retry', async () => {
+    const readNotification = {
+      ...notification,
+      id: '33333333-3333-4333-8333-333333333333',
+      title: 'Okunmuş bildirim',
+      readAt: '2026-07-21T11:00:00.000Z',
+    };
+    api.getUnreadNotificationCount.mockResolvedValueOnce(1);
+    api.listNotifications.mockResolvedValueOnce({ items: [notification, readNotification], nextCursor: null });
+    api.clearReadNotifications.mockResolvedValue(undefined);
+    await open();
+
+    api.listNotifications
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ items: [notification], nextCursor: null });
+    api.getUnreadNotificationCount.mockResolvedValue(1);
+
+    const clearReadBtn = container.querySelector<HTMLButtonElement>('[data-clear-read]')!;
+    await act(async () => clearReadBtn.click());
+    expect(api.clearReadNotifications).toHaveBeenCalledTimes(1);
+    expect(api.clearAllNotifications).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('Okunan bildirimler temizlendi.');
+    expect(container.textContent).toContain('Tekrar temizlemeniz gerekmiyor');
+    expect(clearReadBtn.disabled).toBe(true);
+    expect(container.querySelector(`[data-notification-id="${readNotification.id}"]`)).toBeNull();
+
+    const retry = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Bildirim bilgilerini yenile')!;
+    await act(async () => retry.click());
+    expect(api.clearReadNotifications).toHaveBeenCalledTimes(1);
+    expect(container.querySelector(`[data-notification-id="${notification.id}"]`)).not.toBeNull();
+    expect(container.querySelector(`[data-notification-id="${readNotification.id}"]`)).toBeNull();
+    expect(container.querySelector('.notification-center-badge')?.textContent).toBe('1');
+    expect(container.textContent).not.toContain('Tekrar temizlemeniz gerekmiyor');
+  });
+
+  it('ignores late clear and read responses after identityKey or visibilityKey changes', async () => {
+    let resolveClear: (() => void) | undefined;
+    let resolveOldList: ((page: { items: typeof notification[]; nextCursor: null }) => void) | undefined;
+    api.clearAllNotifications.mockImplementationOnce(() => new Promise<void>((resolve) => { resolveClear = resolve; }));
+    await act(async () => root.render(
+      <MemoryRouter>
+        <NotificationCenter identityKey="org-1:user-a" visibilityKey="messaging:true" mobile={false} />
+      </MemoryRouter>,
+    ));
+    const triggerA = container.querySelector<HTMLButtonElement>('[aria-label="Bildirimler"]')!;
+    await act(async () => triggerA.click());
+    const clearTrigger = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Tümünü temizle')!;
+    await act(async () => clearTrigger.click());
+    const confirm = Array.from(container.querySelectorAll<HTMLButtonElement>('.ant-popconfirm button'))
+      .find((b) => b.textContent === 'Tümünü temizle')!;
+    await act(async () => { confirm.click(); });
+
+    const userBItem = { ...notification, id: 'user-b-item', title: 'B kullanıcısı bildirimi' };
+    api.getUnreadNotificationCount.mockResolvedValue(4);
+    api.listNotifications
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveOldList = resolve; }))
+      .mockResolvedValue({ items: [userBItem], nextCursor: null });
+
+    await act(async () => root.render(
+      <MemoryRouter>
+        <NotificationCenter identityKey="org-2:user-b" visibilityKey="messaging:true" mobile={false} />
+      </MemoryRouter>,
+    ));
+    await act(async () => resolveClear!());
+    expect(container.querySelector('.notification-center-badge')?.textContent).toBe('4');
+
+    const triggerB = container.querySelector<HTMLButtonElement>('[aria-label="Bildirimler"]')!;
+    await act(async () => triggerB.click());
+    // Change visibility scope before the first user-b list response resolves.
+    await act(async () => root.render(
+      <MemoryRouter>
+        <NotificationCenter identityKey="org-2:user-b" visibilityKey="messaging:false" mobile={false} />
+      </MemoryRouter>,
+    ));
+    await act(async () => resolveOldList!({ items: [notification], nextCursor: null }));
+    expect(container.querySelector('[data-notification-id="user-b-item"]')).not.toBeNull();
+    expect(container.querySelector(`[data-notification-id="${notification.id}"]`)).toBeNull();
+  });
+
+  it('reconciles a post-clear failed read on panel reopen and on realtime invalidation without a second clear', async () => {
+    const source = new FakeEventSource();
+    await act(async () => root.render(
+      <MemoryRouter>
+        <RealtimeProvider eventSourceFactory={() => source}>
+          <NotificationCenter identityKey="org-1:staff-1" mobile={false} />
+        </RealtimeProvider>
+      </MemoryRouter>,
+    ));
+    const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Bildirimler"]')!;
+    await act(async () => trigger.click());
+
+    api.listNotifications.mockRejectedValueOnce(new Error('offline'));
+    api.getUnreadNotificationCount.mockRejectedValueOnce(new Error('offline'));
+
+    const clearTrigger = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Tümünü temizle')!;
+    await act(async () => clearTrigger.click());
+    const confirm = Array.from(container.querySelectorAll<HTMLButtonElement>('.ant-popconfirm button'))
+      .find((b) => b.textContent === 'Tümünü temizle')!;
+    await act(async () => confirm.click());
+    expect(container.textContent).toContain('Tekrar temizlemeniz gerekmiyor');
+
+    // Close and reopen while list succeeds and count still fails: reopen recovers list and keeps count receipt.
+    const closeBtn = container.querySelector<HTMLButtonElement>('[aria-label="Bildirimleri kapat"]')!;
+    await act(async () => closeBtn.click());
+    const fresh = { ...notification, id: 'after-reopen', title: 'Panel yeniden açılınca geldi' };
+    api.listNotifications.mockResolvedValue({ items: [fresh], nextCursor: null });
+    api.getUnreadNotificationCount.mockRejectedValueOnce(new Error('count still offline')).mockResolvedValue(2);
+    await act(async () => trigger.click());
+    expect(api.clearAllNotifications).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-notification-id="after-reopen"]')).not.toBeNull();
+    expect(container.textContent).toContain('Tekrar temizlemeniz gerekmiyor');
+
+    // Realtime invalidation reconciles the remaining count without a second clear.
+    await act(async () => source.emit('servora.change', JSON.stringify({
+      id: '1', type: 'job.approved', entity: { type: 'job-card', id: 'job-1' },
+      resourceKeys: ['notifications'], occurredAt: '2026-07-21T12:05:00.000Z',
+    })));
+    expect(api.clearAllNotifications).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('.notification-center-badge')?.textContent).toBe('2');
+    expect(container.textContent).not.toContain('Tekrar temizlemeniz gerekmiyor');
+  });
+
+  it('follows P-07 session revalidation on 401 after clear without repeating clearAll', async () => {
+    const revalidate = vi.fn();
+    await act(async () => root.render(
+      <MemoryRouter>
+        <NotificationCenter identityKey="org-1:staff-1" mobile={false} onRevalidate={revalidate} />
+      </MemoryRouter>,
+    ));
+    const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Bildirimler"]')!;
+    await act(async () => trigger.click());
+
+    api.listNotifications.mockRejectedValueOnce(new ApiError(401, 'UNAUTHORIZED', 'Oturum sona erdi.'));
+    api.getUnreadNotificationCount.mockRejectedValueOnce(new ApiError(401, 'UNAUTHORIZED', 'Oturum sona erdi.'));
+
+    const clearTrigger = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Tümünü temizle')!;
+    await act(async () => clearTrigger.click());
+    const confirm = Array.from(container.querySelectorAll<HTMLButtonElement>('.ant-popconfirm button'))
+      .find((b) => b.textContent === 'Tümünü temizle')!;
+    await act(async () => confirm.click());
+
+    expect(api.clearAllNotifications).toHaveBeenCalledTimes(1);
+    expect(revalidate).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('Oturum doğrulanamadı');
+    expect(container.querySelector(`[data-notification-id="${notification.id}"]`)).toBeNull();
+    expect(container.querySelector('.notification-center-badge')).toBeNull();
+    expect(clearTrigger.disabled).toBe(true);
+
+    // Retry from SessionReadError performs reads only, never a second clearAll.
+    api.listNotifications.mockResolvedValue({ items: [], nextCursor: null });
+    api.getUnreadNotificationCount.mockResolvedValue(0);
+    const retryBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Tekrar dene')!;
+    await act(async () => retryBtn.click());
+    expect(api.clearAllNotifications).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('Henüz bildiriminiz yok.');
+  });
+
+  it('clears protected items and badge on 403 and renders P-07 forbidden state', async () => {
+    await open();
+    expect(container.querySelector(`[data-notification-id="${notification.id}"]`)).not.toBeNull();
+    expect(container.querySelector('.notification-center-badge')?.textContent).toBe('1');
+
+    api.listNotifications.mockRejectedValueOnce(new ApiError(403, 'FORBIDDEN', 'Yetki yok.'));
+    api.getUnreadNotificationCount.mockRejectedValueOnce(new ApiError(403, 'FORBIDDEN', 'Yetki yok.'));
+
+    const clearTrigger = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Tümünü temizle')!;
+    await act(async () => clearTrigger.click());
+    const confirm = Array.from(container.querySelectorAll<HTMLButtonElement>('.ant-popconfirm button'))
+      .find((b) => b.textContent === 'Tümünü temizle')!;
+    await act(async () => confirm.click());
+
+    expect(container.textContent).toContain('Bildirimlere erişim yetkiniz yok');
+    expect(container.querySelector(`[data-notification-id="${notification.id}"]`)).toBeNull();
+    expect(container.querySelector('.notification-center-badge')).toBeNull();
+    expect(clearTrigger.disabled).toBe(true);
+    expect(Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Tekrar dene')).toBeUndefined();
+  });
+
+  it('mounts Popconfirm inside the panel, focuses cancel safely, and Escape closes only the Popconfirm before the panel', async () => {
+    await open();
+    const dialog = container.querySelector<HTMLElement>('[role="dialog"]')!;
+    const clearTrigger = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent === 'Tümünü temizle')!;
+    await act(async () => clearTrigger.click());
+
+    const popconfirm = dialog.querySelector<HTMLElement>('.ant-popconfirm');
+    expect(popconfirm).not.toBeNull();
+    const cancelBtn = Array.from(popconfirm!.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent === 'Vazgeç')!;
+    expect(document.activeElement).toBe(cancelBtn);
+
+    // First Escape closes only the Popconfirm and restores focus to the trigger; panel remains open.
+    await act(async () => {
+      cancelBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(document.activeElement).toBe(clearTrigger);
+    expect(api.clearAllNotifications).not.toHaveBeenCalled();
+
+    // Second Escape closes the notification panel and restores focus to the bell trigger.
+    await act(async () => {
+      dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('keeps focus inside the panel when clear-all fails and triggers onRevalidate on 401 while in settings view', async () => {
+    const revalidate = vi.fn();
+    api.clearAllNotifications.mockRejectedValueOnce(new Error('503 geçici'));
+    await act(async () => root.render(
+      <MemoryRouter>
+        <NotificationCenter identityKey="org-1:staff-1" mobile={false} onRevalidate={revalidate} />
+      </MemoryRouter>,
+    ));
+    const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Bildirimler"]')!;
+    await act(async () => trigger.click());
+    const dialog = container.querySelector<HTMLElement>('[role="dialog"]')!;
+    const clearTrigger = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent === 'Tümünü temizle')!;
+    await act(async () => clearTrigger.click());
+    const confirm = Array.from(dialog.querySelectorAll<HTMLButtonElement>('.ant-popconfirm button'))
+      .find((b) => b.textContent === 'Tümünü temizle')!;
+    await act(async () => confirm.click());
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    // Switch to settings view and simulate a background 401 via realtime invalidation.
+    const settingsBtn = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent === 'Kurulum ve cihaz bildirimleri')!;
+    await act(async () => settingsBtn.click());
+    api.getUnreadNotificationCount.mockRejectedValueOnce(new ApiError(401, 'UNAUTHORIZED', 'Oturum sona erdi.'));
+    await act(async () => root.render(
+      <MemoryRouter>
+        <NotificationCenter identityKey="org-1:staff-1" visibilityKey="messaging:false" mobile={false} onRevalidate={revalidate} />
+      </MemoryRouter>,
+    ));
+    expect(revalidate).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('NotificationCenter visibility scope invalidation (P2-1 / P2-2)', () => {
+  let container: HTMLDivElement; let root: Root;
+  const messageNotification = {
+    ...notification,
+    id: '99999999-9999-4999-8999-999999999999',
+    kind: 'message.received' as const,
+    title: 'Yeni mesaj',
+    body: 'Ayşe yeni bir mesaj gönderdi.',
+    entity: { type: 'conversation' as const, id: 'conv-1' },
+  };
+  const jobNotification = {
+    ...notification,
+    id: '11111111-1111-4111-8111-111111111111',
+    title: 'Yeni iş atandı',
+  };
+
+  beforeEach(() => {
+    container = document.createElement('div'); document.body.append(container); root = createRoot(container);
+    api.getUnreadNotificationCount.mockResolvedValue(2);
+    api.listNotifications.mockResolvedValue({ items: [jobNotification, messageNotification], nextCursor: null });
+    api.markNotificationRead.mockResolvedValue({ ...messageNotification, readAt: '2026-07-21T11:00:00.000Z' });
+    api.dismissNotification.mockResolvedValue(undefined);
+    api.clearAllNotifications.mockResolvedValue(undefined);
+    api.clearReadNotifications.mockResolvedValue(undefined);
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+    document.body.innerHTML = '';
+  });
+
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (reason?: unknown) => void;
+    const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+  }
+
+  async function renderTree(visibilityKey: string, initialEntry = '/jobs') {
+    await act(async () => root.render(
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <NotificationCenter identityKey="org-1:staff-1" visibilityKey={visibilityKey} mobile={false} />
+        <LocationProbe />
+      </MemoryRouter>,
+    ));
+  }
+
+  async function openPanel() {
+    const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Bildirimler"]')!;
+    await act(async () => trigger.click());
+  }
+
+  it('P2-1: the first committed DOM after visibilityKey changes drops the old list, badge, error, and actions', async () => {
+    const commits: Array<{
+      oldItem: boolean; badge: string | null; oldError: boolean; oldReceipt: boolean;
+      emptyText: boolean; loadingText: boolean; popconfirm: boolean; dialogOpen: boolean;
+    }> = [];
+    let recording = false;
+    const snapshot = () => ({
+      oldItem: container.querySelector(`[data-notification-id="${messageNotification.id}"]`) !== null,
+      badge: container.querySelector('.notification-center-badge')?.textContent ?? null,
+      oldError: container.textContent?.includes('Bildirim silinemedi.') ?? false,
+      oldReceipt: container.textContent?.includes('temizlendi.') ?? false,
+      emptyText: container.textContent?.includes('Henüz bildiriminiz yok.') ?? false,
+      loadingText: container.textContent?.includes('Bildirimler yükleniyor…') ?? false,
+      popconfirm: container.querySelector('.ant-popconfirm') !== null,
+      dialogOpen: container.querySelector('[role="dialog"]') !== null,
+    });
+    const renderWithProfiler = async (visibilityKey: string) => {
+      await act(async () => root.render(
+        <MemoryRouter>
+          <Profiler id="notification-center" onRender={() => { if (recording) commits.push(snapshot()); }}>
+            <NotificationCenter identityKey="org-1:staff-1" visibilityKey={visibilityKey} mobile={false} />
+          </Profiler>
+        </MemoryRouter>,
+      ));
+    };
+
+    api.dismissNotification.mockRejectedValueOnce(new Error('Bildirim silinemedi.'));
+    await renderWithProfiler('messaging:true');
+    await openPanel();
+    expect(container.querySelector(`[data-notification-id="${messageNotification.id}"]`)).not.toBeNull();
+    expect(container.querySelector('.notification-center-badge')?.textContent).toBe('2');
+
+    // Leave an old-scope action error and an open Popconfirm in the panel as well.
+    const dismiss = container.querySelector<HTMLButtonElement>(
+      `[data-dismiss-notification-id="${messageNotification.id}"]`,
+    )!;
+    await act(async () => dismiss.click());
+    expect(container.textContent).toContain('Bildirim silinemedi.');
+    const clearTrigger = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent === 'Tümünü temizle')!;
+    await act(async () => clearTrigger.click());
+    expect(container.querySelector('.ant-popconfirm')).not.toBeNull();
+
+    api.getUnreadNotificationCount.mockResolvedValue(1);
+    api.listNotifications.mockResolvedValueOnce({ items: [jobNotification], nextCursor: null });
+    recording = true;
+    await renderWithProfiler('messaging:false');
+    recording = false;
+
+    expect(commits.length).toBeGreaterThan(0);
+    expect(commits[0]).toEqual({
+      oldItem: false,
+      badge: null,
+      oldError: false,
+      oldReceipt: false,
+      emptyText: false,
+      loadingText: true,
+      popconfirm: false,
+      dialogOpen: true,
+    });
+    expect(commits.every((commit) => !commit.oldItem)).toBe(true);
+
+    const dialog = container.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialog).not.toBeNull();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(container.querySelector(`[data-notification-id="${messageNotification.id}"]`)).toBeNull();
+    expect(container.querySelector(`[data-notification-id="${jobNotification.id}"]`)).not.toBeNull();
+    expect(container.querySelector('.notification-center-badge')?.textContent).toBe('1');
+    expect(container.textContent).not.toContain('Bildirim silinemedi.');
+    expect(container.textContent).not.toContain('Bildirimler yükleniyor…');
+    expect(api.getUnreadNotificationCount).toHaveBeenCalledTimes(2);
+    expect(api.listNotifications).toHaveBeenCalledTimes(2);
+  });
+
+  it('P2-2: a delayed successful activation from the old visibility scope does not navigate or reload the new scope', async () => {
+    const pendingMark = deferred<typeof messageNotification & { readAt: string }>();
+    api.markNotificationRead.mockImplementationOnce(() => pendingMark.promise);
+    await renderTree('messaging:true');
+    await openPanel();
+    const action = container.querySelector<HTMLButtonElement>(`[data-notification-id="${messageNotification.id}"]`)!;
+    await act(async () => action.click());
+    expect(api.markNotificationRead).toHaveBeenCalledWith(messageNotification.id);
+
+    api.getUnreadNotificationCount.mockResolvedValue(1);
+    api.listNotifications.mockResolvedValueOnce({ items: [jobNotification], nextCursor: null });
+    await renderTree('messaging:false');
+    expect(container.querySelector(`[data-notification-id="${messageNotification.id}"]`)).toBeNull();
+    expect(container.querySelector(`[data-notification-id="${jobNotification.id}"]`)).not.toBeNull();
+    expect(container.querySelector('[data-location]')?.textContent).toBe('/jobs');
+
+    await act(async () => pendingMark.resolve({ ...messageNotification, readAt: '2026-07-21T11:00:00.000Z' }));
+    await act(async () => {});
+    expect(container.querySelector('[data-location]')?.textContent).toBe('/jobs');
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(container.querySelector(`[data-notification-id="${messageNotification.id}"]`)).toBeNull();
+    expect(container.querySelector(`[data-notification-id="${jobNotification.id}"]`)).not.toBeNull();
+    expect(container.querySelector<HTMLButtonElement>(`[data-notification-id="${jobNotification.id}"]`)!.disabled).toBe(false);
+    expect(container.textContent).not.toContain('Bildirim açılamadı');
+    expect(api.getUnreadNotificationCount).toHaveBeenCalledTimes(2);
+    expect(api.listNotifications).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['generic failure', () => new Error('geçici hata')],
+    ['401', () => new ApiError(401, 'UNAUTHORIZED', 'Oturum sona erdi.')],
+    ['403', () => new ApiError(403, 'FORBIDDEN', 'Yetki yok.')],
+  ])('P2-2: a delayed failed activation (%s) from the old scope leaves the new scope intact', async (_label, makeError) => {
+    const pendingMark = deferred<never>();
+    api.markNotificationRead.mockImplementationOnce(() => pendingMark.promise);
+    const revalidate = vi.fn();
+    const renderWithRevalidate = async (visibilityKey: string) => {
+      await act(async () => root.render(
+        <MemoryRouter initialEntries={['/jobs']}>
+          <NotificationCenter
+            identityKey="org-1:staff-1"
+            visibilityKey={visibilityKey}
+            mobile={false}
+            onRevalidate={revalidate}
+          />
+          <LocationProbe />
+        </MemoryRouter>,
+      ));
+    };
+    await renderWithRevalidate('messaging:true');
+    await openPanel();
+    const action = container.querySelector<HTMLButtonElement>(`[data-notification-id="${messageNotification.id}"]`)!;
+    await act(async () => action.click());
+
+    api.getUnreadNotificationCount.mockResolvedValue(1);
+    api.listNotifications.mockResolvedValueOnce({ items: [jobNotification], nextCursor: null });
+    await renderWithRevalidate('messaging:false');
+    await act(async () => pendingMark.reject(makeError()));
+    await act(async () => {});
+
+    expect(container.textContent).not.toContain('Bildirim açılamadı');
+    expect(container.textContent).not.toContain('geçici hata');
+    expect(container.textContent).not.toContain('Oturum doğrulanamadı');
+    expect(container.textContent).not.toContain('Bildirimlere erişim yetkiniz yok');
+    expect(revalidate).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-location]')?.textContent).toBe('/jobs');
+    expect(container.querySelector('.notification-center-badge')?.textContent).toBe('1');
+    expect(container.querySelector(`[data-notification-id="${jobNotification.id}"]`)).not.toBeNull();
+    expect(container.querySelector<HTMLButtonElement>(`[data-notification-id="${jobNotification.id}"]`)!.disabled).toBe(false);
+    expect(container.querySelector(`[data-notification-id="${messageNotification.id}"]`)).toBeNull();
+    expect(api.getUnreadNotificationCount).toHaveBeenCalledTimes(2);
+    expect(api.listNotifications).toHaveBeenCalledTimes(2);
+  });
+
+  it('P2-2: a delayed successful dismiss from the old scope neither reloads nor removes items in the new scope', async () => {
+    const pendingDismiss = deferred<void>();
+    api.dismissNotification.mockImplementationOnce(() => pendingDismiss.promise);
+    await renderTree('messaging:true');
+    await openPanel();
+    const dismiss = container.querySelector<HTMLButtonElement>(
+      `[data-dismiss-notification-id="${messageNotification.id}"]`,
+    )!;
+    await act(async () => dismiss.click());
+    expect(api.dismissNotification).toHaveBeenCalledWith(messageNotification.id);
+
+    api.getUnreadNotificationCount.mockResolvedValue(1);
+    api.listNotifications.mockResolvedValueOnce({ items: [jobNotification], nextCursor: null });
+    await renderTree('messaging:false');
+    await act(async () => pendingDismiss.resolve());
+    await act(async () => {});
+
+    expect(api.getUnreadNotificationCount).toHaveBeenCalledTimes(2);
+    expect(api.listNotifications).toHaveBeenCalledTimes(2);
+    expect(container.querySelector(`[data-notification-id="${jobNotification.id}"]`)).not.toBeNull();
+    expect(container.querySelector('.notification-center-badge')?.textContent).toBe('1');
+    expect(container.textContent).not.toContain('Bildirim temizlenemedi');
+    expect(container.querySelector<HTMLButtonElement>(
+      `[data-dismiss-notification-id="${jobNotification.id}"]`,
+    )!.disabled).toBe(false);
+  });
+
+  it('P2-2: a delayed failed dismiss from the old scope shows no stale error in the new scope', async () => {
+    const pendingDismiss = deferred<void>();
+    api.dismissNotification.mockImplementationOnce(() => pendingDismiss.promise);
+    await renderTree('messaging:true');
+    await openPanel();
+    const dismiss = container.querySelector<HTMLButtonElement>(
+      `[data-dismiss-notification-id="${messageNotification.id}"]`,
+    )!;
+    await act(async () => dismiss.click());
+
+    api.getUnreadNotificationCount.mockResolvedValue(1);
+    api.listNotifications.mockResolvedValueOnce({ items: [jobNotification], nextCursor: null });
+    await renderTree('messaging:false');
+    await act(async () => pendingDismiss.reject(new Error('Bildirim silinemedi.')));
+    await act(async () => {});
+
+    expect(container.textContent).not.toContain('Bildirim silinemedi.');
+    expect(container.querySelector(`[data-notification-id="${jobNotification.id}"]`)).not.toBeNull();
+    expect(container.querySelector('.notification-center-badge')?.textContent).toBe('1');
+    expect(container.querySelector<HTMLButtonElement>(
+      `[data-dismiss-notification-id="${jobNotification.id}"]`,
+    )!.disabled).toBe(false);
+    expect(api.getUnreadNotificationCount).toHaveBeenCalledTimes(2);
+    expect(api.listNotifications).toHaveBeenCalledTimes(2);
+  });
+
+  it('P2-2: a delayed successful bulk clear from the old scope does not clear or stamp a receipt on the new scope', async () => {
+    const pendingClear = deferred<void>();
+    api.clearAllNotifications.mockImplementationOnce(() => pendingClear.promise);
+    await renderTree('messaging:true');
+    await openPanel();
+    const clearTrigger = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent === 'Tümünü temizle')!;
+    await act(async () => clearTrigger.click());
+    const confirm = Array.from(container.querySelectorAll<HTMLButtonElement>('.ant-popconfirm button'))
+      .find((button) => button.textContent === 'Tümünü temizle')!;
+    await act(async () => confirm.click());
+    expect(api.clearAllNotifications).toHaveBeenCalledTimes(1);
+
+    api.getUnreadNotificationCount.mockResolvedValue(1);
+    api.listNotifications.mockResolvedValueOnce({ items: [jobNotification], nextCursor: null });
+    await renderTree('messaging:false');
+    await act(async () => pendingClear.resolve());
+    await act(async () => {});
+
+    expect(container.textContent).not.toContain('Bildirimler temizlendi.');
+    expect(container.textContent).not.toContain('Tekrar temizlemeniz gerekmiyor');
+    expect(container.querySelector(`[data-notification-id="${jobNotification.id}"]`)).not.toBeNull();
+    expect(container.querySelector('.notification-center-badge')?.textContent).toBe('1');
+    expect(api.getUnreadNotificationCount).toHaveBeenCalledTimes(2);
+    expect(api.listNotifications).toHaveBeenCalledTimes(2);
+    const freshClearTrigger = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent === 'Tümünü temizle')!;
+    expect(freshClearTrigger.disabled).toBe(false);
+  });
+
+  it('P2-2: a delayed failed bulk clear from the old scope shows no stale error in the new scope', async () => {
+    const pendingClear = deferred<void>();
+    api.clearAllNotifications.mockImplementationOnce(() => pendingClear.promise);
+    await renderTree('messaging:true');
+    await openPanel();
+    const clearTrigger = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent === 'Tümünü temizle')!;
+    await act(async () => clearTrigger.click());
+    const confirm = Array.from(container.querySelectorAll<HTMLButtonElement>('.ant-popconfirm button'))
+      .find((button) => button.textContent === 'Tümünü temizle')!;
+    await act(async () => confirm.click());
+
+    api.getUnreadNotificationCount.mockResolvedValue(1);
+    api.listNotifications.mockResolvedValueOnce({ items: [jobNotification], nextCursor: null });
+    await renderTree('messaging:false');
+    await act(async () => pendingClear.reject(new Error('Temizleme başarısız.')));
+    await act(async () => {});
+
+    expect(container.textContent).not.toContain('Temizleme başarısız.');
+    expect(container.textContent).not.toContain('Bildirimler temizlenemedi');
+    expect(container.querySelector(`[data-notification-id="${jobNotification.id}"]`)).not.toBeNull();
+    expect(container.querySelector('.notification-center-badge')?.textContent).toBe('1');
+    expect(api.getUnreadNotificationCount).toHaveBeenCalledTimes(2);
+    expect(api.listNotifications).toHaveBeenCalledTimes(2);
+  });
+
+  it('P2-2: a delayed successful clear-read from the old scope does not stamp a receipt on the new scope', async () => {
+    const readJobNotification = { ...jobNotification, readAt: '2026-07-21T10:30:00.000Z' };
+    api.listNotifications.mockResolvedValueOnce({ items: [readJobNotification, messageNotification], nextCursor: null });
+    const pendingClearRead = deferred<void>();
+    api.clearReadNotifications.mockImplementationOnce(() => pendingClearRead.promise);
+    await renderTree('messaging:true');
+    await openPanel();
+    const clearReadTrigger = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent === 'Okunanları temizle')!;
+    expect(clearReadTrigger.disabled).toBe(false);
+    await act(async () => clearReadTrigger.click());
+    expect(api.clearReadNotifications).toHaveBeenCalledTimes(1);
+
+    api.getUnreadNotificationCount.mockResolvedValue(1);
+    api.listNotifications.mockResolvedValueOnce({ items: [jobNotification], nextCursor: null });
+    await renderTree('messaging:false');
+    await act(async () => pendingClearRead.resolve());
+    await act(async () => {});
+
+    expect(container.textContent).not.toContain('Okunan bildirimler temizlendi.');
+    expect(container.textContent).not.toContain('Tekrar temizlemeniz gerekmiyor');
+    expect(container.querySelector(`[data-notification-id="${jobNotification.id}"]`)).not.toBeNull();
+    expect(container.querySelector('.notification-center-badge')?.textContent).toBe('1');
+    expect(api.getUnreadNotificationCount).toHaveBeenCalledTimes(2);
+    expect(api.listNotifications).toHaveBeenCalledTimes(2);
+  });
+
+  it('renders PM/V3 outcome review notifications from current main and opens the job card', async () => {
+    const requested = {
+      ...notification,
+      id: 'outcome-requested',
+      kind: 'job.outcome_review_requested' as const,
+      title: 'Görüşme sonucunuz bekleniyor',
+      body: 'Yöneticiniz görüşme sonucunu bildirmenizi istiyor.',
+    };
+    const answered = {
+      ...notification,
+      id: 'outcome-answered',
+      kind: 'job.outcome_review_answered' as const,
+      title: 'Görüşme yanıtı geldi',
+      body: 'Görüşme için personelin yanıtını inceleyip karar verin.',
+      readAt: '2026-07-21T11:30:00.000Z',
+    };
+    api.getUnreadNotificationCount.mockResolvedValue(1);
+    api.listNotifications.mockResolvedValue({ items: [requested, answered], nextCursor: null });
+    api.markNotificationRead.mockResolvedValue({ ...requested, readAt: '2026-07-21T12:00:00.000Z' });
+    await renderTree('messaging:true');
+    await openPanel();
+
+    const requestedButton = container.querySelector<HTMLButtonElement>('[data-notification-id="outcome-requested"]')!;
+    const answeredButton = container.querySelector<HTMLButtonElement>('[data-notification-id="outcome-answered"]')!;
+    expect(requestedButton.textContent).toContain('Görüşme sonucunuz bekleniyor');
+    expect(requestedButton.textContent).toContain('Yöneticiniz görüşme sonucunu bildirmenizi istiyor.');
+    expect(requestedButton.textContent).toContain('Okunmadı');
+    expect(answeredButton.textContent).toContain('Görüşme yanıtı geldi');
+    expect(answeredButton.textContent).toContain('Okundu');
+
+    await act(async () => requestedButton.click());
+    expect(api.markNotificationRead).toHaveBeenCalledWith('outcome-requested');
+    expect(container.querySelector('[data-location]')?.textContent).toBe(`/jobs/${notification.entity.id}`);
   });
 });

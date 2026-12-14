@@ -246,11 +246,12 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     source: FakeRealtimeEventSource,
     fetch: ReturnType<typeof vi.fn>,
     user: CurrentUser = staffUser,
+    onRevalidate?: () => void,
   ) {
     vi.stubGlobal('fetch', fetch);
     await act(async () => {
       root.render(<RealtimeProvider eventSourceFactory={() => source}>
-        <JobDetailScreen jobId={card.id} user={user} onBack={() => {}} onChanged={() => {}} />
+        <JobDetailScreen onRevalidate={onRevalidate} jobId={card.id} user={user} onBack={() => {}} onChanged={() => {}} />
       </RealtimeProvider>);
       await Promise.resolve();
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -942,6 +943,31 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     expect(host.textContent).not.toContain('İlgili kişiler yüklenemedi');
     expect(host.querySelector('.meeting-result-drawer .detail-feedback')?.textContent)
       .toContain('Görüşme sonucunu kaydetmeden önce işaretli alanı düzeltin.');
+  });
+
+  it.each([2, 3])('revalidates identity on a committed read 401 at GET %i without repeating the patch', async ordinal401 => {
+    const card = meetingJob();
+    const revalidate = vi.fn();
+    const { fetch, patches } = detailFetch(card, ordinal => {
+      if (ordinal === ordinal401) return Response.json({ error: 'Expired', code: 'UNAUTHORIZED' }, { status: 401 });
+      if (ordinal === 2) return Response.json({}, { status: 503 });
+      return Response.json(card);
+    });
+    await renderScreen(card, new FakeRealtimeEventSource(), fetch, staffUser, revalidate);
+    await act(async () => { buttonByName(host, 'Görüşmeyi düzenle')!.click(); });
+    await act(async () => {
+      host.querySelector<HTMLFormElement>('form.task-form')!.requestSubmit();
+      await settle();
+    });
+    if (ordinal401 === 3) await act(async () => {
+      buttonByName(host, 'Güncel durumu yenile')!.click();
+      await settle();
+    });
+    expect(patches).toHaveLength(1);
+    expect(committedNotice(host)).toBeNull();
+    expect(host.textContent).toContain('Oturum doğrulanamadı');
+    expect(host.textContent).not.toContain(card.title);
+    expect(revalidate).toHaveBeenCalledTimes(1);
   });
 
   it('saveJobPatch (page): a 403 on the post-commit read ends in the access-lost state, not a mutation failure', async () => {

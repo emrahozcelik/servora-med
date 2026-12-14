@@ -387,7 +387,7 @@ describe('StaffChangeRequestAction', () => {
       form.requestSubmit();
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(drawer()?.textContent).toContain('Gönderim doğrulanamadı');
+    expect(drawer()?.textContent).toContain('Öneriniz ulaşmış olabilir');
     return fetchMock;
   }
 

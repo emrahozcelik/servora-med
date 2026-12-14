@@ -98,8 +98,9 @@ export function ContactCreateForm({ pending, blocked = false, unavailable = fals
   </section>;
 }
 
-export function ContactDetailView({ contact, customerName, pending, error, notice, conflict = false, unknown, review, comparison, editRef, values = contact, formRevision = 0, canManage = true, user, deletePending = false, deleteConfirmOpen = false, onDeleteConfirmOpenChange, onDelete, deleteTriggerRef, errorRef, commandsRef, onBack, onSave, onMakePrimary, onReloadCurrent }: {
+export function ContactDetailView({ contact, customerName, pending, error, notice, saved, onEdit, conflict = false, unknown, review, comparison, editRef, values = contact, formRevision = 0, canManage = true, user, deletePending = false, deleteConfirmOpen = false, onDeleteConfirmOpenChange, onDelete, deleteTriggerRef, errorRef, commandsRef, onBack, onSave, onMakePrimary, onReloadCurrent }: {
   contact: Contact; customerName: string; pending: boolean; error: string; notice: string;
+  saved?: boolean; onEdit?: () => void;
   conflict?: boolean; unknown?: boolean; review?: boolean;
   comparison?: Comparison & { onReturn: () => void; onApply: (values: ContactFields) => void };
   editRef?: RefObject<HTMLFormElement | null>;
@@ -141,6 +142,11 @@ export function ContactDetailView({ contact, customerName, pending, error, notic
   const busy = pending || deletePending;
   const lockCommands = busy || conflict || review;
   const feedback = useRef<HTMLDivElement>(null);
+  const sectionTitle = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    // The replaced form may have owned focus. Leave any other target alone.
+    if (saved && document.activeElement === document.body) sectionTitle.current?.focus();
+  }, [saved]);
   const wasPrimary = useRef(contact.isPrimary);
   useEffect(() => {
     if (contact.isPrimary && !wasPrimary.current && !review && !conflict && !comparison) {
@@ -187,10 +193,13 @@ export function ContactDetailView({ contact, customerName, pending, error, notic
       </button>
     </div>}
     <section className="record-section" aria-labelledby="contact-fields-title"><div className="contact-fields-heading">
-      <h2 id="contact-fields-title">İlgili kişi bilgileri</h2>
+      <h2 ref={sectionTitle} tabIndex={-1} id="contact-fields-title">İlgili kişi bilgileri</h2>
+      <span className="contact-save-status" role="status">{saved && <>
+        <SignalGlyph name="check" size={18} />Kaydedildi
+      </>}</span>
       {narrow && primary}
     </div>
-        {canManage ? <form className="record-form" ref={editRef} key={`${contact.id}:${formRevision}`} onSubmit={submitEdit} noValidate>
+        {canManage ? <form className="record-form" onInput={onEdit} ref={editRef} key={`${contact.id}:${formRevision}`} onSubmit={submitEdit} noValidate>
         <div className="customer-form-pair">
           <div className="field-group">
             <label htmlFor="contact-name"><span>Ad soyad <span className="field-required-tag">· Zorunlu</span></span></label>
@@ -243,8 +252,24 @@ export function ContactDetailView({ contact, customerName, pending, error, notic
       <p>Yanlışlıkla oluşturulan kişi kaydı kalıcı olarak silinebilir. Sadece hiç kullanılmamış kişiler silinebilir.</p>
       <div><button ref={deleteTriggerRef} className="destructive-button" type="button" onClick={() => onDeleteConfirmOpenChange?.(true)} disabled={lockCommands}>Kalıcı olarak sil</button></div>
       {onDelete && <ConfirmationAction
-        title="İletişim kişisi kalıcı olarak silinsin mi?"
-        description="Bu işlem geri alınamaz. Yalnız operasyon geçmişinde kullanılmamış kişiler silinebilir."
+        title="İlgili kişi silinsin mi?"
+        context={
+          <>
+            <strong className="workflow-dialog-subject">{contact.name}</strong>
+            {customerName && <p className="workflow-dialog-meta">{customerName}</p>}
+          </>
+        }
+        description={
+          <>
+            <p className="workflow-dialog-warning">
+              <SignalGlyph name="exclamation" size={16} />
+              <span>Bu işlem geri alınamaz.</span>
+            </p>
+            <p className="workflow-dialog-note">
+              Yalnızca operasyon geçmişinde kullanılmamış kişiler silinebilir. Müşteri kaydı korunur.
+            </p>
+          </>
+        }
         confirmLabel="Kalıcı olarak sil"
         pending={deletePending}
         open={deleteConfirmOpen && !conflict && !review}
@@ -277,6 +302,7 @@ function ContactSession({ customerId, contactId, user, canManage }: DetailProps)
     setAncestorLabels({ customerDetail: customerName === 'Müşteri' ? undefined : customerName });
   }, [setAncestorLabels, customerName]);
   const [pending, setPending] = useState(false); const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [conflict, setConflict] = useState(false); const [formRevision, setFormRevision] = useState(0);
+  const [savedVersion, setSavedVersion] = useState<number | null>(null);
   const [unknown, setUnknown] = useState(false);
   const [comparison, setComparison] = useState<Comparison>();
   const [values, setValues] = useState<ContactFields>();
@@ -357,6 +383,7 @@ function ContactSession({ customerId, contactId, user, canManage }: DetailProps)
     if (command === 'delete' && (!deleteConfirmOpen || user.role !== 'ADMIN' || contact.hasOperationHistory !== false)) return;
     if (command === 'primary' && (!contact.isActive || contact.isPrimary)) return;
     const generation = requestGate.current.current();
+    setSavedVersion(null);
     const input = data && contactFieldsFromFormData(data, contact.version);
     if (input && !compareFields(contact, input, contact).some(row => row.changed)) {
       setReview(false);
@@ -374,7 +401,7 @@ function ContactSession({ customerId, contactId, user, canManage }: DetailProps)
         const updated = checkIdentity(await updateContact(customerId, contactId, input));
         if (!requestGate.current.isCurrent(generation)) return;
         setContact(updated); setValues(undefined); setReview(false);
-        setFormRevision(revision => revision + 1); setNotice('İlgili kişi bilgileri güncellendi.');
+        setFormRevision(revision => revision + 1); setSavedVersion(updated.version);
       } else if (command === 'primary') {
         const result = await makePrimaryContact(customerId, contactId, contact.version);
         if (!requestGate.current.isCurrent(generation)) return;
@@ -396,6 +423,8 @@ function ContactSession({ customerId, contactId, user, canManage }: DetailProps)
     }
   }
   return <ContactDetailView contact={contact} customerName={customerName} pending={pending} error={error} notice={notice} conflict={conflict} formRevision={formRevision} canManage={canManage} user={user} deletePending={deletePending} deleteConfirmOpen={deleteConfirmOpen} onDeleteConfirmOpenChange={setDeleteConfirmOpen} onDelete={() => void write('delete')}
+    saved={savedVersion === contact.version && !pending && !error && !conflict && !review && !notice}
+    onEdit={() => setSavedVersion(null)}
     editRef={editRef} values={values} review={review} unknown={unknown}
     comparison={comparison && { ...comparison, onApply: applyComparison,
       onReturn: () => { setValues(comparison.draft); setComparison(undefined); } }} deleteTriggerRef={deleteTriggerRef} errorRef={errorRef} commandsRef={commandsRef}

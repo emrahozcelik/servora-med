@@ -8,6 +8,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 
 import { useInstallOpportunity } from '../install/InstallOpportunity';
+import { ApiError } from '../services/api';
 import {
   clearAllNotifications,
   clearReadNotifications,
@@ -19,7 +20,8 @@ import {
 } from '../services/notifications-api';
 import { useRealtimeInvalidation } from '../realtime/RealtimeProvider';
 import { DrawerCloseButton } from '../ui/DrawerCloseButton';
-import { CompactConfirmationAction } from '../ui/antd';
+import { SessionReadError } from '../ui/SessionReadError';
+import { CompactConfirmationAction, ResultState } from '../ui/antd';
 import { restoreFocus, trapTabKey } from '../ui/antd/overlay-focus';
 import { useWebPush } from '../web-push/WebPushProvider';
 
@@ -27,6 +29,7 @@ type NotificationCenterProps = Readonly<{
   identityKey: string;
   visibilityKey?: string;
   mobile: boolean;
+  onRevalidate?: () => void;
 }>;
 
 function message(error: unknown, fallback: string) {
@@ -38,7 +41,50 @@ function mergeById(current: readonly InAppNotification[], later: readonly InAppN
   return [...current, ...later.filter((notification) => !ids.has(notification.id))];
 }
 
-export function NotificationCenter({ identityKey, visibilityKey, mobile }: NotificationCenterProps) {
+type ClearReceipt = { scope: 'read' | 'all'; list: boolean; count: boolean };
+type AccessState = 'expired' | 'forbidden' | null;
+
+type ScopedNotificationState = {
+  scopeGen: number;
+  unreadCount: number | null;
+  items: readonly InAppNotification[];
+  nextCursor: string | null;
+  loading: boolean;
+  loadError: string;
+  pendingId: string | null;
+  dismissPendingId: string | null;
+  clearReadPending: boolean;
+  clearAllPending: boolean;
+  actionError: string;
+  cleared: ClearReceipt | null;
+  countLoading: boolean;
+  accessState: AccessState;
+};
+
+function emptyScopedState(scopeGen: number, open: boolean): ScopedNotificationState {
+  return {
+    scopeGen,
+    unreadCount: null,
+    items: [],
+    nextCursor: null,
+    loading: open,
+    loadError: '',
+    pendingId: null,
+    dismissPendingId: null,
+    clearReadPending: false,
+    clearAllPending: false,
+    actionError: '',
+    cleared: null,
+    countLoading: true,
+    accessState: null,
+  };
+}
+
+export function NotificationCenter(props: NotificationCenterProps) {
+  return <NotificationSession key={props.identityKey} {...props} />;
+}
+
+function NotificationSession({ visibilityKey, mobile, onRevalidate }: NotificationCenterProps) {
   const navigate = useNavigate();
   const titleId = useId();
   const panelId = useId();
@@ -58,83 +104,206 @@ export function NotificationCenter({ identityKey, visibilityKey, mobile }: Notif
   const clearAllPendingRef = useRef(false);
   const focusNotificationIdRef = useRef<string | null>(null);
   const restoreNotificationFocusRef = useRef(false);
+  const renderedScopeRef = useRef(visibilityKey);
+  const scopeGenRef = useRef(0);
   const [open, setOpen] = useState(false);
-  const [unreadCount, setUnreadCount] = useState<number | null>(null);
-  const [items, setItems] = useState<readonly InAppNotification[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [loadError, setLoadError] = useState('');
-  const [pendingId, setPendingId] = useState<string | null>(null);
-  const [dismissPendingId, setDismissPendingId] = useState<string | null>(null);
-  const [clearReadPending, setClearReadPending] = useState(false);
-  const [clearAllPending, setClearAllPending] = useState(false);
-  const [actionError, setActionError] = useState('');
+  openRef.current = open;
   const [view, setView] = useState<'notifications' | 'settings'>('notifications');
+  const viewRef = useRef<'notifications' | 'settings'>('notifications');
+  viewRef.current = view;
   const [installPending, setInstallPending] = useState(false);
   const [installError, setInstallError] = useState('');
   const install = useInstallOpportunity();
   const webPush = useWebPush();
-  const canClearRead = items.some((notification) => notification.readAt !== null) || nextCursor !== null;
-  const canClearAll = items.length > 0 || nextCursor !== null;
+  // A clear receipt survives a failed read. Only a current response for
+  // that source can retire its part of the receipt, including realtime reads.
+  const clearedRef = useRef<ClearReceipt | null>(null);
+  const accessStateRef = useRef<AccessState>(null);
+  const live = useRef(true);
+  const [scoped, setScoped] = useState<ScopedNotificationState>(() => emptyScopedState(0, false));
 
-  async function loadUnread() {
-    const request = ++unreadRequest.current;
-    try {
-      const count = await getUnreadNotificationCount();
-      if (request === unreadRequest.current) setUnreadCount(count);
-    } catch {
-      // Preserve the last canonical count; an unavailable count is not zero.
-    }
-  }
-
-  async function loadPage(cursor: string | null, append: boolean) {
-    const request = ++listRequest.current;
-    setLoading(true);
-    setLoadError('');
-    try {
-      const page = await listNotifications({ limit: 20, cursor });
-      if (request !== listRequest.current) return;
-      setItems((current) => append ? mergeById(current, page.items) : page.items);
-      setNextCursor(page.nextCursor);
-    } catch (caught) {
-      if (request === listRequest.current) setLoadError(message(caught, 'Bildirimler yüklenemedi.'));
-    } finally {
-      if (request === listRequest.current) setLoading(false);
-    }
-  }
-
-  useEffect(() => {
+  // Synchronously invalidate in-flight reads, mutations, and rendered scope
+  // data whenever visibilityKey changes so the first committed DOM never
+  // exposes notifications, counts, receipts, or actions from the old scope.
+  if (renderedScopeRef.current !== visibilityKey) {
+    renderedScopeRef.current = visibilityKey;
+    scopeGenRef.current += 1;
     unreadRequest.current += 1;
     listRequest.current += 1;
     activationRef.current += 1;
-    setOpen(false);
-    setUnreadCount(null);
-    setItems([]);
-    setNextCursor(null);
-    setLoading(false);
-    setLoadError('');
-    setPendingId(null);
     pendingIdRef.current = null;
-    setDismissPendingId(null);
     dismissPendingIdRef.current = null;
-    setClearReadPending(false);
     clearReadPendingRef.current = false;
-    setClearAllPending(false);
     clearAllPendingRef.current = false;
     focusNotificationIdRef.current = null;
     restoreNotificationFocusRef.current = false;
-    setActionError('');
-    setView('notifications');
-    setInstallPending(false);
-    setInstallError('');
-    void loadUnread();
-  }, [identityKey]);
+    accessStateRef.current = null;
+    clearedRef.current = null;
+  }
+
+  const currentScopeGen = scopeGenRef.current;
+  const currentScope = scoped.scopeGen === currentScopeGen
+    ? scoped
+    : emptyScopedState(currentScopeGen, open);
+  const {
+    unreadCount,
+    items,
+    nextCursor,
+    loading,
+    loadError,
+    pendingId,
+    dismissPendingId,
+    clearReadPending,
+    clearAllPending,
+    actionError,
+    cleared,
+    countLoading,
+    accessState,
+  } = currentScope;
+  clearedRef.current = cleared;
+  accessStateRef.current = accessState;
+
+  const canClearRead = !accessState && !cleared && (items.some(notification => notification.readAt !== null) || nextCursor !== null);
+  const canClearAll = !accessState && !cleared && (items.length > 0 || nextCursor !== null);
+
+  function isCurrentScope(scopeGen: number): boolean {
+    return live.current && scopeGen === scopeGenRef.current;
+  }
+
+  function updateScoped(
+    scopeGen: number,
+    updater: (current: ScopedNotificationState) => ScopedNotificationState,
+  ) {
+    if (!isCurrentScope(scopeGen)) return;
+    setScoped((prev) => {
+      const base = prev.scopeGen === scopeGen ? prev : emptyScopedState(scopeGen, openRef.current);
+      return updater(base);
+    });
+  }
+
+  function handleAccessFailure(caught: unknown, scopeGen: number): boolean {
+    if (!isCurrentScope(scopeGen)) return false;
+    if (!(caught instanceof ApiError) || (caught.status !== 401 && caught.status !== 403)) return false;
+    unreadRequest.current += 1;
+    listRequest.current += 1;
+    activationRef.current += 1;
+    const next: AccessState = caught.status === 401 ? 'expired' : 'forbidden';
+    accessStateRef.current = next;
+    clearedRef.current = null;
+    updateScoped(scopeGen, (current) => ({
+      ...current,
+      items: [],
+      nextCursor: null,
+      unreadCount: null,
+      cleared: null,
+      loadError: '',
+      actionError: '',
+      accessState: next,
+    }));
+    if (next === 'expired' && (!openRef.current || viewRef.current !== 'notifications')) onRevalidate?.();
+    return true;
+  }
+
+  function reconcileReceipt(current: ClearReceipt | null, source: 'count' | 'list'): ClearReceipt | null {
+    if (!current?.[source]) return current;
+    const next = { ...current, [source]: false };
+    return next.list || next.count ? next : null;
+  }
+
+  async function loadUnread(scopeGen = scopeGenRef.current) {
+    if (!isCurrentScope(scopeGen)) return;
+    const request = ++unreadRequest.current;
+    updateScoped(scopeGen, (current) => ({ ...current, countLoading: true }));
+    try {
+      const count = await getUnreadNotificationCount();
+      if (!isCurrentScope(scopeGen) || request !== unreadRequest.current) return;
+      if (accessStateRef.current !== null) accessStateRef.current = null;
+      updateScoped(scopeGen, (current) => {
+        const nextCleared = reconcileReceipt(current.cleared, 'count');
+        clearedRef.current = nextCleared;
+        return {
+          ...current,
+          accessState: null,
+          unreadCount: count,
+          cleared: nextCleared,
+        };
+      });
+    } catch (caught) {
+      if (isCurrentScope(scopeGen) && request === unreadRequest.current) {
+        handleAccessFailure(caught, scopeGen);
+      }
+      // An unavailable count is not zero.
+    } finally {
+      if (isCurrentScope(scopeGen) && request === unreadRequest.current) {
+        updateScoped(scopeGen, (current) => ({ ...current, countLoading: false }));
+      }
+    }
+  }
+
+  async function loadPage(cursor: string | null, append: boolean, scopeGen = scopeGenRef.current) {
+    if (!isCurrentScope(scopeGen)) return;
+    const request = ++listRequest.current;
+    updateScoped(scopeGen, (current) => ({ ...current, loading: true, loadError: '' }));
+    try {
+      const page = await listNotifications({ limit: 20, cursor });
+      if (!isCurrentScope(scopeGen) || request !== listRequest.current) return;
+      if (accessStateRef.current !== null) accessStateRef.current = null;
+      updateScoped(scopeGen, (current) => {
+        const nextCleared = append ? current.cleared : reconcileReceipt(current.cleared, 'list');
+        clearedRef.current = nextCleared;
+        return {
+          ...current,
+          accessState: null,
+          items: append ? mergeById(current.items, page.items) : page.items,
+          nextCursor: page.nextCursor,
+          cleared: nextCleared,
+        };
+      });
+    } catch (caught) {
+      if (isCurrentScope(scopeGen) && request === listRequest.current && !handleAccessFailure(caught, scopeGen)) {
+        updateScoped(scopeGen, (current) => ({ ...current, loadError: message(caught, 'Bildirimler yüklenemedi.') }));
+      }
+    } finally {
+      if (isCurrentScope(scopeGen) && request === listRequest.current) {
+        updateScoped(scopeGen, (current) => ({ ...current, loading: false }));
+      }
+    }
+  }
 
   useEffect(() => {
-    if (open) void loadPage(null, false);
-  }, [open]);
+    live.current = true;
+    void loadUnread(scopeGenRef.current);
+    return () => {
+      live.current = false;
+      unreadRequest.current += 1;
+      listRequest.current += 1;
+      activationRef.current += 1;
+    };
+  }, []);
 
-  useEffect(() => { openRef.current = open; }, [open]);
+  // Scope-bound reload: runs on mount, when the visibility scope generation
+  // changes, and when the panel opens for an already-loaded scope. The
+  // render-phase invalidation above already guarantees that the first
+  // committed DOM for a new scope never shows data from the previous scope.
+  const loadedScopeRef = useRef(0);
+  useEffect(() => {
+    const scopeGen = scopeGenRef.current;
+    if (loadedScopeRef.current !== scopeGen) {
+      loadedScopeRef.current = scopeGen;
+      setScoped(emptyScopedState(scopeGen, openRef.current));
+      void loadUnread(scopeGen);
+      if (openRef.current) {
+        void loadPage(null, false, scopeGen);
+        if (!panelRef.current?.contains(document.activeElement)) {
+          closeRef.current?.focus();
+        }
+      }
+      return;
+    }
+    if (!open || accessStateRef.current !== null) return;
+    void loadPage(null, false, scopeGen);
+    if (clearedRef.current?.count) void loadUnread(scopeGen);
+  }, [open, visibilityKey, currentScopeGen]);
 
   useEffect(() => {
     if (!open) return;
@@ -149,19 +318,11 @@ export function NotificationCenter({ identityKey, visibilityKey, mobile }: Notif
   }, [open, view]);
 
   useRealtimeInvalidation(['notifications'], () => {
-    void loadUnread();
-    if (openRef.current) void loadPage(null, false);
+    if (accessStateRef.current !== null) return;
+    const scopeGen = scopeGenRef.current;
+    void loadUnread(scopeGen);
+    if (openRef.current) void loadPage(null, false, scopeGen);
   });
-
-  const previousScopeRef = useRef({ identityKey, visibilityKey });
-
-  useEffect(() => {
-    const previous = previousScopeRef.current;
-    previousScopeRef.current = { identityKey, visibilityKey };
-    if (previous.identityKey !== identityKey || previous.visibilityKey === visibilityKey) return;
-    void loadUnread();
-    if (openRef.current) void loadPage(null, false);
-  }, [identityKey, visibilityKey]);
 
   useEffect(() => {
     if (!open) return;
@@ -224,14 +385,15 @@ export function NotificationCenter({ identityKey, visibilityKey, mobile }: Notif
 
   async function activate(notification: InAppNotification) {
     if (pendingIdRef.current || dismissPendingIdRef.current || clearReadPendingRef.current || clearAllPendingRef.current) return;
+    const scopeGen = scopeGenRef.current;
     const activation = activationRef.current;
     pendingIdRef.current = notification.id;
-    setPendingId(notification.id);
-    setActionError('');
+    updateScoped(scopeGen, (current) => ({ ...current, pendingId: notification.id, actionError: '' }));
     try {
       await markNotificationRead(notification.id);
-      await Promise.all([loadUnread(), loadPage(null, false)]);
-      if (activation !== activationRef.current) return;
+      if (!isCurrentScope(scopeGen)) return;
+      await Promise.all([loadUnread(scopeGen), loadPage(null, false, scopeGen)]);
+      if (!isCurrentScope(scopeGen) || activation !== activationRef.current || accessStateRef.current !== null) return;
       close();
       navigate(notification.entity.type === 'job-card'
         ? `/jobs/${notification.entity.id}`
@@ -239,10 +401,17 @@ export function NotificationCenter({ identityKey, visibilityKey, mobile }: Notif
           ? `/messages?conversation=${notification.entity.id}`
           : `/calendar?event=${notification.entity.id}`);
     } catch (caught) {
-      setActionError(message(caught, 'Bildirim açılamadı. Lütfen tekrar deneyin.'));
+      if (isCurrentScope(scopeGen) && !handleAccessFailure(caught, scopeGen)) {
+        updateScoped(scopeGen, (current) => ({
+          ...current,
+          actionError: message(caught, 'Bildirim açılamadı. Lütfen tekrar deneyin.'),
+        }));
+      }
     } finally {
-      pendingIdRef.current = null;
-      setPendingId(null);
+      if (scopeGen === scopeGenRef.current) {
+        pendingIdRef.current = null;
+        updateScoped(scopeGen, (current) => ({ ...current, pendingId: null }));
+      }
     }
   }
 
@@ -253,23 +422,46 @@ export function NotificationCenter({ identityKey, visibilityKey, mobile }: Notif
       || clearReadPendingRef.current
       || clearAllPendingRef.current
     ) return;
+    const scopeGen = scopeGenRef.current;
     const index = items.findIndex((item) => item.id === notification.id);
     focusNotificationIdRef.current = items[index + 1]?.id ?? items[index - 1]?.id ?? null;
     restoreNotificationFocusRef.current = true;
     dismissPendingIdRef.current = notification.id;
-    setDismissPendingId(notification.id);
-    setActionError('');
+    updateScoped(scopeGen, (current) => ({ ...current, dismissPendingId: notification.id, actionError: '' }));
     try {
       await dismissNotification(notification.id);
-      await Promise.all([loadUnread(), loadPage(null, false)]);
+      if (!isCurrentScope(scopeGen)) return;
+      await Promise.all([loadUnread(scopeGen), loadPage(null, false, scopeGen)]);
     } catch (caught) {
+      if (!isCurrentScope(scopeGen)) return;
       focusNotificationIdRef.current = null;
       restoreNotificationFocusRef.current = false;
-      setActionError(message(caught, 'Bildirim temizlenemedi. Lütfen tekrar deneyin.'));
+      if (!handleAccessFailure(caught, scopeGen)) {
+        updateScoped(scopeGen, (current) => ({
+          ...current,
+          actionError: message(caught, 'Bildirim temizlenemedi. Lütfen tekrar deneyin.'),
+        }));
+      }
     } finally {
-      dismissPendingIdRef.current = null;
-      setDismissPendingId(null);
+      if (scopeGen === scopeGenRef.current) {
+        dismissPendingIdRef.current = null;
+        updateScoped(scopeGen, (current) => ({ ...current, dismissPendingId: null }));
+      }
     }
+  }
+
+  async function reconcileClear(scope: 'read' | 'all', scopeGen: number) {
+    if (!isCurrentScope(scopeGen)) return;
+    const receipt: ClearReceipt = { scope, list: true, count: true };
+    clearedRef.current = receipt;
+    updateScoped(scopeGen, (current) => ({
+      ...current,
+      items: [],
+      nextCursor: null,
+      unreadCount: null,
+      cleared: receipt,
+    }));
+    await Promise.all([loadUnread(scopeGen), loadPage(null, false, scopeGen)]);
   }
 
   async function clearRead() {
@@ -280,17 +472,29 @@ export function NotificationCenter({ identityKey, visibilityKey, mobile }: Notif
       || dismissPendingIdRef.current
       || !canClearRead
     ) return;
+    const scopeGen = scopeGenRef.current;
     clearReadPendingRef.current = true;
-    setClearReadPending(true);
-    setActionError('');
+    updateScoped(scopeGen, (current) => ({ ...current, clearReadPending: true, actionError: '' }));
     try {
       await clearReadNotifications();
-      await Promise.all([loadUnread(), loadPage(null, false)]);
+      if (!isCurrentScope(scopeGen)) return;
+      await reconcileClear('read', scopeGen);
+      if (isCurrentScope(scopeGen) && openRef.current) closeRef.current?.focus();
     } catch (caught) {
-      setActionError(message(caught, 'Okunan bildirimler temizlenemedi. Lütfen tekrar deneyin.'));
+      if (isCurrentScope(scopeGen) && !handleAccessFailure(caught, scopeGen)) {
+        updateScoped(scopeGen, (current) => ({
+          ...current,
+          actionError: message(caught, 'Okunan bildirimler temizlenemedi. Lütfen tekrar deneyin.'),
+        }));
+      }
     } finally {
-      clearReadPendingRef.current = false;
-      setClearReadPending(false);
+      if (scopeGen === scopeGenRef.current) {
+        clearReadPendingRef.current = false;
+        updateScoped(scopeGen, (current) => ({ ...current, clearReadPending: false }));
+        if (openRef.current && !panelRef.current?.contains(document.activeElement)) {
+          closeRef.current?.focus();
+        }
+      }
     }
   }
 
@@ -302,18 +506,29 @@ export function NotificationCenter({ identityKey, visibilityKey, mobile }: Notif
       || dismissPendingIdRef.current
       || !canClearAll
     ) return;
+    const scopeGen = scopeGenRef.current;
     clearAllPendingRef.current = true;
-    setClearAllPending(true);
-    setActionError('');
+    updateScoped(scopeGen, (current) => ({ ...current, clearAllPending: true, actionError: '' }));
     try {
       await clearAllNotifications();
-      await Promise.all([loadUnread(), loadPage(null, false)]);
-      if (openRef.current) closeRef.current?.focus();
+      if (!isCurrentScope(scopeGen)) return;
+      await reconcileClear('all', scopeGen);
+      if (isCurrentScope(scopeGen) && openRef.current) closeRef.current?.focus();
     } catch (caught) {
-      setActionError(message(caught, 'Bildirimler temizlenemedi. Lütfen tekrar deneyin.'));
+      if (isCurrentScope(scopeGen) && !handleAccessFailure(caught, scopeGen)) {
+        updateScoped(scopeGen, (current) => ({
+          ...current,
+          actionError: message(caught, 'Bildirimler temizlenemedi. Lütfen tekrar deneyin.'),
+        }));
+      }
     } finally {
-      clearAllPendingRef.current = false;
-      setClearAllPending(false);
+      if (scopeGen === scopeGenRef.current) {
+        clearAllPendingRef.current = false;
+        updateScoped(scopeGen, (current) => ({ ...current, clearAllPending: false }));
+        if (openRef.current && !panelRef.current?.contains(document.activeElement)) {
+          closeRef.current?.focus();
+        }
+      }
     }
   }
 
@@ -358,10 +573,13 @@ export function NotificationCenter({ identityKey, visibilityKey, mobile }: Notif
                 {clearReadPending ? 'Temizleniyor…' : 'Okunanları temizle'}
               </button>
               <CompactConfirmationAction
+                key={currentScopeGen}
                 title="Tüm bildirimler temizlensin mi?"
-                description="Okunmamış bildirimler de Bildirim Merkezi'nden kaldırılır."
+                description="Okunmamış bildirimler de listenizden kaldırılır. İlgili iş, müşteri ve diğer operasyon kayıtları korunur."
                 triggerLabel="Tümünü temizle"
-                confirmLabel="Temizle"
+                confirmLabel="Tümünü temizle"
+                popupParent={panelRef}
+                placement="bottomRight"
                 pending={clearAllPending}
                 disabled={
                   pendingId !== null
@@ -492,90 +710,129 @@ export function NotificationCenter({ identityKey, visibilityKey, mobile }: Notif
             >
               Kurulum ve cihaz bildirimleri
             </button>
-            {actionError && (
-              <p className="form-error notification-center-state notification-center-state--error" role="alert">
-                {actionError}
-              </p>
-            )}
-            {loadError && (
-              <div className="notification-center-message notification-center-message--error notification-center-state" role="alert">
-                <p>{loadError}</p>
-                <button type="button" className="secondary-button" onClick={() => void loadPage(null, false)} disabled={loading}>Tekrar dene</button>
-              </div>
-            )}
-            {loading && items.length === 0 && (
-              <p className="notification-center-message notification-center-message--loading notification-center-state" role="status">
-                Bildirimler yükleniyor…
-              </p>
-            )}
-            {!loading && !loadError && items.length === 0 && (
-              <p className="notification-center-message notification-center-message--empty notification-center-state">
-                Henüz bildiriminiz yok.
-              </p>
-            )}
-            {items.length > 0 && (
-              <ol className="notification-center-list">
-                {items.map((notification) => {
-                  const pending = pendingId === notification.id
-                    || dismissPendingId !== null
-                    || clearReadPending
-                    || clearAllPending;
-                  const readState = notification.readAt
-                    ? 'notification-center-item--read'
-                    : 'notification-center-item--unread';
-                  return (
-                    <li key={notification.id} className="notification-center-item-shell">
-                      <button
-                        type="button"
-                        data-notification-id={notification.id}
-                        data-read-state={notification.readAt ? 'read' : 'unread'}
-                        className={`notification-center-item ${readState}`}
-                        disabled={pending}
-                        aria-label={`${notification.title} bildirimini aç${notification.readAt ? '' : ' ve okundu olarak işaretle'}`}
-                        onClick={() => void activate(notification)}
-                      >
-                        <span className="notification-center-item-title">{notification.title}</span>
-                        <span className="notification-center-item-body">{notification.body}</span>
-                        <span className="notification-center-item-meta">
-                          <time dateTime={notification.createdAt}>{new Date(notification.createdAt).toLocaleString('tr-TR')}</time>
-                          <span>{notification.readAt ? 'Okundu' : 'Okunmadı'}</span>
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        data-dismiss-notification-id={notification.id}
-                        className="notification-center-dismiss"
-                        aria-label="Bildirimi temizle"
-                        aria-busy={dismissPendingId === notification.id}
-                        disabled={
-                          dismissPendingId !== null
-                          || pendingId !== null
-                          || clearReadPending
-                          || clearAllPending
-                        }
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          void dismiss(notification);
-                        }}
-                      >
-                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                          <path d="M6 6l12 12M18 6L6 18" />
-                        </svg>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ol>
-            )}
-            {nextCursor && (
-              <button
-                type="button"
-                className="secondary-button notification-center-more notification-center-footer"
-                disabled={loading}
-                onClick={() => void loadPage(nextCursor, true)}
-              >
-                {loading ? 'Yükleniyor…' : 'Daha fazla yükle'}
-              </button>
+            {accessState === 'expired' ? (
+              <SessionReadError
+                headingLevel={3}
+                onRevalidate={onRevalidate}
+                onRetry={() => {
+                  const scopeGen = scopeGenRef.current;
+                  accessStateRef.current = null;
+                  updateScoped(scopeGen, (current) => ({ ...current, accessState: null }));
+                  void loadUnread(scopeGen);
+                  void loadPage(null, false, scopeGen);
+                }}
+              />
+            ) : accessState === 'forbidden' ? (
+              <ResultState
+                status="403"
+                headingLevel={3}
+                title="Bildirimlere erişim yetkiniz yok"
+                description="Bu bildirim listesini görüntüleme yetkiniz bulunmuyor."
+              />
+            ) : (
+              <>
+                {actionError && (
+                  <p className="form-error notification-center-state notification-center-state--error" role="alert">
+                    {actionError}
+                  </p>
+                )}
+                {cleared && (
+                  <div className="notification-center-message notification-center-message--receipt notification-center-state">
+                    <div role="status">
+                      <strong>{cleared.scope === 'all' ? 'Bildirimler temizlendi.' : 'Okunan bildirimler temizlendi.'}</strong>{' '}
+                      {cleared.list && loading || cleared.count && countLoading
+                        ? 'Bildirim bilgileri yenileniyor…'
+                        : 'Bildirim bilgileri yenilenemedi. Tekrar temizlemeniz gerekmiyor.'}
+                    </div>
+                    <button type="button" className="secondary-button"
+                      disabled={cleared.list && loading || cleared.count && countLoading}
+                      onClick={() => {
+                        if (cleared.list) void loadPage(null, false);
+                        if (cleared.count) void loadUnread();
+                      }}>Bildirim bilgilerini yenile</button>
+                  </div>
+                )}
+                {loadError && !cleared?.list && (
+                  <div className="notification-center-message notification-center-message--error notification-center-state" role="alert">
+                    <p>{loadError}</p>
+                    <button type="button" className="secondary-button" onClick={() => void loadPage(null, false)} disabled={loading}>Tekrar dene</button>
+                  </div>
+                )}
+                {loading && !cleared && items.length === 0 && (
+                  <p className="notification-center-message notification-center-message--loading notification-center-state" role="status">
+                    Bildirimler yükleniyor…
+                  </p>
+                )}
+                {!loading && !loadError && !cleared && items.length === 0 && (
+                  <p className="notification-center-message notification-center-message--empty notification-center-state">
+                    Henüz bildiriminiz yok.
+                  </p>
+                )}
+                {items.length > 0 && (
+                  <ol className="notification-center-list">
+                    {items.map((notification) => {
+                      const pending = pendingId === notification.id
+                        || dismissPendingId !== null
+                        || clearReadPending
+                        || clearAllPending;
+                      const readState = notification.readAt
+                        ? 'notification-center-item--read'
+                        : 'notification-center-item--unread';
+                      return (
+                        <li key={notification.id} className="notification-center-item-shell">
+                          <button
+                            type="button"
+                            data-notification-id={notification.id}
+                            data-read-state={notification.readAt ? 'read' : 'unread'}
+                            className={`notification-center-item ${readState}`}
+                            disabled={pending}
+                            aria-label={`${notification.title} bildirimini aç${notification.readAt ? '' : ' ve okundu olarak işaretle'}`}
+                            onClick={() => void activate(notification)}
+                          >
+                            <span className="notification-center-item-title">{notification.title}</span>
+                            <span className="notification-center-item-body">{notification.body}</span>
+                            <span className="notification-center-item-meta">
+                              <time dateTime={notification.createdAt}>{new Date(notification.createdAt).toLocaleString('tr-TR')}</time>
+                              <span>{notification.readAt ? 'Okundu' : 'Okunmadı'}</span>
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            data-dismiss-notification-id={notification.id}
+                            className="notification-center-dismiss"
+                            aria-label="Bildirimi temizle"
+                            aria-busy={dismissPendingId === notification.id}
+                            disabled={
+                              dismissPendingId !== null
+                              || pendingId !== null
+                              || clearReadPending
+                              || clearAllPending
+                            }
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void dismiss(notification);
+                            }}
+                          >
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                              <path d="M6 6l12 12M18 6L6 18" />
+                            </svg>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+                {nextCursor && (
+                  <button
+                    type="button"
+                    className="secondary-button notification-center-more notification-center-footer"
+                    disabled={loading}
+                    onClick={() => void loadPage(nextCursor, true)}
+                  >
+                    {loading ? 'Yükleniyor…' : 'Daha fazla yükle'}
+                  </button>
+                )}
+              </>
             )}
           </div>
         )}

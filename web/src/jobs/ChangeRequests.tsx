@@ -86,7 +86,7 @@ export function StaffChangeRequestAction({ job, disabled = false, openRequestSig
   onRefresh?: () => Promise<unknown>;
   onCommitted?: (receipt: string) => Promise<void>;
   onActionStart?: () => void;
-  onAccessLost?: () => void;
+  onAccessLost?: (status: number) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [reasonCode, setReasonCode] = useState<ChangeRequestReasonCode | ''>('');
@@ -211,7 +211,7 @@ export function StaffChangeRequestAction({ job, disabled = false, openRequestSig
         setDenied(true);
         setAttempt(null);
         setReasonText('');
-        onAccessLost?.();
+        onAccessLost?.(caught.status);
       } else if (attempt || isAmbiguousMutationError(caught)) {
         setAttempt(frozen);
         setCheck('unknown');
@@ -288,7 +288,7 @@ export function StaffChangeRequestAction({ job, disabled = false, openRequestSig
 
       <ResponsiveFormDrawer
         open={open}
-        title="Yöneticiye öneri"
+        title={attempt ? (retry ? 'Kontrol sonucu' : 'Önerinin durumu') : 'Yöneticiye öneri'}
         onDismiss={closeDialog}
         returnFocusRef={triggerRef}
         dismissDisabled={pending || checking}
@@ -302,12 +302,12 @@ export function StaffChangeRequestAction({ job, disabled = false, openRequestSig
             <div className="change-request-outcome" tabIndex={-1} ref={outcomeRef}>
               <strong><SignalGlyph name={pending || checking ? 'clock' : 'exclamation'} size={16} /> {pending ? 'Öneri gönderiliyor…' : checking ? 'Durum kontrol ediliyor…'
                 : check === 'failed' ? 'İş bilgileri alınamadı' : showExisting ? 'Açık bir öneri var'
-                : retry ? 'Açık öneri bulunamadı' : check === 'checked' ? 'İş değişti' : 'Gönderim doğrulanamadı'}</strong>
+                : retry ? 'Açık öneri bulunamadı' : check === 'checked' ? 'İş değişti' : 'Öneriniz ulaşmış olabilir'}</strong>
               {!pending && !checking && <p>{check === 'failed' ? 'Tekrar kontrol etmek öneriyi göndermez.'
                 : showExisting ? 'Bekleyen önerinin son gönderiminiz olduğu doğrulanamadı.'
                 : retry ? 'Öneriniz sonuçlanmış olabilir. İlk gönderim ulaştıysa tekrar denemek ikinci bir öneri oluşturmaz.'
                 : check === 'checked' ? 'Önceki öneriyi tekrar gönderemezsiniz. İşin güncel bilgilerini inceleyin.'
-                : 'Öneriniz ulaşmış olabilir. Önce işin güncel durumunu kontrol edin.'}</p>}
+                : 'Gönderim sonucu henüz doğrulanamadı. Durumu kontrol etmek öneriyi yeniden göndermez.'}</p>}
             </div>
             <dl className="change-request-summary">
               <dt>Öneri nedeni</dt><dd>{changeRequestReasonLabel(attempt.input.reasonCode)}</dd>
@@ -930,7 +930,7 @@ export function ChangeRequestSection({
 }: {
   job: JobCard;
   user: CurrentUser;
-  onAccessLost?: () => void;
+  onAccessLost?: (status: number) => void;
   disabled?: boolean;
   openRequestSignal?: number;
   onChanged?: () => void;

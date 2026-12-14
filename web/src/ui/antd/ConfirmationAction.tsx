@@ -17,6 +17,7 @@ import {
 export type ConfirmationActionProps = {
   open: boolean;
   title: string;
+  context?: ReactNode;
   description?: ReactNode;
   details?: readonly string[];
   confirmLabel: string;
@@ -38,6 +39,7 @@ export type ConfirmationActionProps = {
 export function ConfirmationAction({
   open,
   title,
+  context,
   description,
   details = [],
   confirmLabel,
@@ -52,6 +54,7 @@ export function ConfirmationAction({
   fallbackFocusRef,
 }: ConfirmationActionProps): ReactNode {
   const titleId = useId();
+  const contextId = useId();
   const descriptionId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -100,6 +103,12 @@ export function ConfirmationAction({
     onCancel();
   }
 
+  const hasDescription = description != null && description !== '';
+  const describedBy = [
+    context ? contextId : null,
+    hasDescription ? descriptionId : null,
+  ].filter(Boolean).join(' ') || undefined;
+
   return (
     <div className="product-dialog-backdrop dialog-backdrop">
       <div
@@ -108,14 +117,17 @@ export function ConfirmationAction({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        aria-describedby={description ? descriptionId : undefined}
+        aria-describedby={describedBy}
         aria-busy={pending}
         tabIndex={-1}
         onKeyDown={handleKeyDown}
       >
         <h2 id={titleId}>{title}</h2>
-        {description != null && description !== '' && (
-          <p id={descriptionId}>{description}</p>
+        {context && <div id={contextId} className="workflow-dialog-context">{context}</div>}
+        {hasDescription && (
+          typeof description === 'string' || typeof description === 'number'
+            ? <p id={descriptionId}>{description}</p>
+            : <div id={descriptionId} className="workflow-dialog-description">{description}</div>
         )}
         {details.length > 0 && (
           <ul className="workflow-dialog-details">

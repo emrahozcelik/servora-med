@@ -98,7 +98,7 @@ async function crm({ page, capture, button, ready }) {
   assert.equal(await page.inputValue('#contact-phone'), latest.phone);
   await capture('review');
   await button('Bilgileri kaydet').click();
-  await page.locator('.success-message').waitFor();
+  await page.locator('.contact-save-status').filter({ hasText: 'Kaydedildi' }).waitFor();
   assert.deepEqual(writes[1], { expectedVersion: 2, name: initial.name, phone: latest.phone, email: latest.email, title: 'Klinik direktörü' });
   assert.equal(writes.length, 2);
 }
@@ -127,11 +127,11 @@ async function suggestion({ page, capture, button, ready }) {
   assert.equal(writes.length, 1);
   await page.route(url => url.pathname === '/api/job-cards/' + jobId, route => route.abort('failed'), { times: 1 });
   await button('Aynı öneriyi tekrar dene').click();
-  await button('Güncel durumu yenile').waitFor();
+  await button('İş bilgilerini yenile').waitFor();
   await capture('receipt');
   assert.match(await page.locator('body').innerText(), /Öneriniz iletildi/);
-  await button('Güncel durumu yenile').click();
-  await button('Güncel durumu yenile').waitFor({ state: 'hidden' });
+  await button('İş bilgilerini yenile').click();
+  await button('İş bilgilerini yenile').waitFor({ state: 'hidden' });
   assert.equal(writes.length, 2);
   assert.deepEqual(writes[1], writes[0]);
 }
