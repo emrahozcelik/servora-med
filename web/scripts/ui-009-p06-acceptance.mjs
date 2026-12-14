@@ -28,7 +28,10 @@ async function check(browser, mode, customer) {
     Object.defineProperty(window, 'EventSource', { value: undefined });
     document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = scale + '%'; });
   }, mode.textScale);
-  await page.route('**/*', route => {
+  const checks = [];
+  let releaseSearch;
+  const deferred = new Promise(resolve => { releaseSearch = resolve; });
+  await page.route('**/*', async route => {
     const req = route.request(), url = new URL(req.url());
     if (!req.url().startsWith(base)) return route.abort();
     if (!url.pathname.startsWith('/api/')) return route.continue();
@@ -36,6 +39,7 @@ async function check(browser, mode, customer) {
     const allowed = req.method() === 'GET' || (req.method() === 'POST' && pathname === '/api/notifications/read-by-entity');
     const response = allowed && structuredClone(api(req.method(), pathname, searchParams, req));
     if (pathname === (customer ? '/api/customers' : '/api/job-cards') && response) {
+      if (customer && searchParams.get('q') === 'Ege' && searchParams.get('city') === 'İstanbul') await deferred;
       if (searchParams.get('q') === 'Deneme') {
         retries.push(searchParams.toString());
         if (retries.length === 1) return route.fulfill({ status: 503, json: { code: 'UNAVAILABLE', message: 'Tekrar deneyin.' } });
@@ -144,7 +148,8 @@ async function check(browser, mode, customer) {
     const firstPage = () => page.waitForResponse(res => {
       const u = new URL(res.url());
       return u.pathname === (customer ? '/api/customers' : '/api/job-cards') &&
-        !['q', 'city', 'type', 'priority', 'overdue'].some(key => u.searchParams.has(key));
+        Number(u.searchParams.get('offset')) === 0 &&
+        !['q', 'city', 'type', 'priority', 'overdue', 'followUp'].some(key => u.searchParams.has(key));
     });
     const cleared = firstPage();
     await tokens.first().click();
@@ -171,7 +176,64 @@ async function check(browser, mode, customer) {
     await back.click();
     await page.waitForURL(list);
     await title.waitFor();
+    const firstAfterRemove = page.waitForResponse(res => {
+      const u = new URL(res.url());
+      return u.pathname === (customer ? '/api/customers' : '/api/job-cards') && u.searchParams.get('q') === query &&
+        !u.searchParams.has(customer ? 'status' : 'type') && u.searchParams.has(customer ? 'city' : 'priority');
+    });
+    await tokens.first().click();
+    const response = await firstAfterRemove;
+    assert.equal(await response.finished(), null);
+    assert.equal(Number(new URL(response.url()).searchParams.get('offset')), 0);
+    assert(!params().has('offset'));
+    checks.push('page-two-remove');
+    if (customer && mobile) {
+      const pending = page.waitForResponse(res => new URL(res.url()).searchParams.get('q') === 'Ege');
+      await input.fill('Ege');
+      await button.click();
+      const city = page.getByRole('textbox', { name:'Şehir', exact:true });
+      await city.fill('Bursa');
+      await one('.filter-draft-note').waitFor();
+      releaseSearch();
+      assert.equal(await (await pending).finished(), null);
+      await title.waitFor();
+      assert.equal(await city.inputValue(), 'Bursa');
+      await page.keyboard.press('Escape');
+      await one('.filter-sheet').waitFor({ state:'detached' });
+      assert.equal(params().get('city'), 'İstanbul');
+      assert.equal(params().get('q'), 'Ege');
+      await button.click();
+      assert.equal(await city.inputValue(), 'İstanbul');
+      await city.fill('Bursa');
+      const updated = page.waitForResponse(res => {
+        const u = new URL(res.url());
+        return u.searchParams.get('q') === 'Ege' && u.searchParams.get('city') === 'Bursa';
+      });
+      await page.getByRole('button', { name:'Uygula', exact:true }).click();
+      assert.equal(await (await updated).finished(), null);
+      await page.waitForURL(u => u.searchParams.get('city') === 'Bursa' && u.searchParams.get('q') === 'Ege');
+      checks.push('debounced-response-during-draft');
+    }
     if (!customer) {
+      if (!mobile) {
+        await button.click();
+        await one('#job-customer').fill('bad-id');
+        await button.click();
+        await input.press('Enter');
+        await one('#job-customer-error').waitFor();
+        assert.equal(await button.getAttribute('aria-expanded'), 'true');
+        assert(!params().has('customerId'));
+        checks.push('invalid-collapsed');
+      }
+      await page.goto(base + 'jobs?followUp=only&priority=high');
+      await title.waitFor();
+      if (mobile) await button.click();
+      assert.match(await one(mobile ? '.filter-sheet-actions' : '.filter-reset').innerText(), /Aktif işlere dön/);
+      const all = firstPage();
+      await one(mobile ? '.filter-sheet-actions .secondary-button' : '.filter-reset').click();
+      assert.equal(await (await all).finished(), null);
+      await page.waitForURL(u => !u.search);
+      checks.push('follow-up-reset');
       await page.goto(base + 'jobs?overdue=true&type=GENERAL_TASK&priority=normal');
       await title.waitFor();
       if (mobile) await button.click();
@@ -220,13 +282,13 @@ async function check(browser, mode, customer) {
       }
     }
     assert.deepEqual(errors, []);
-    runs.push({ id, targets, retries });
+    runs.push({ id, targets, retries, checks });
     console.log('PASS', id);
   } catch (e) {
     failures.push({ id, message:e.message, stack:e.stack, errors });
     await page.screenshot({ path:resolve(out,id+'-failure.png') });
     console.log('FAIL', id, e.message.slice(0,190), e.stack.split('p06-acceptance.mjs:')[1]?.slice(0,8));
-  } finally { await page.close(); }
+  } finally { releaseSearch(); await page.close(); }
 }
 try {
   for (const engine of [chromium, webkit]) {

@@ -77,8 +77,8 @@ function jobCriteria(filters: JobSearchState, showAssignee: boolean) {
   return criteria;
 }
 
-export function countActiveJobFilters(filters: JobSearchState): number {
-  return jobCriteria(filters, true).length;
+export function countActiveJobFilters(filters: JobSearchState, role?: CurrentUser['role']): number {
+  return jobCriteria(filters, role !== 'STAFF').length;
 }
 
 export function JobFilters({ user, filters, onApply, onClear, onChange, onViewChange, boardSupported }: {
@@ -259,6 +259,9 @@ export function JobFilters({ user, filters, onApply, onClear, onChange, onViewCh
           aria-describedby={errors.customerId ? 'job-customer-error' : undefined}
           onChange={(event) => setAdvanced({ ...advanced, customerId: event.target.value.trim() })} />
         {errors.customerId && <p className="field-error" id="job-customer-error" role="alert">{errors.customerId}</p>}</div>
+      {filters.overdue && draftStatus === 'active' && !advanced.followUpOnly
+        ? <p className="filter-draft-note">Geciken işlerde tarih aralığı seçilemez.</p>
+        : <>
       <div className="field-group">
         <WheelDateTimeField
           mode="date"
@@ -279,6 +282,7 @@ export function JobFilters({ user, filters, onApply, onClear, onChange, onViewCh
         />
         {changeNote('dueBefore')}
       </div>
+      </>}
       <div className="job-filter-checkbox">
         <ServoraCheckbox
           id="job-follow-up"

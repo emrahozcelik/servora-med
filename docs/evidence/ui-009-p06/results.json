@@ -60,7 +60,11 @@
           "hits": 9
         }
       ],
-      "retries": []
+      "retries": [],
+      "checks": [
+        "page-two-remove",
+        "debounced-response-during-draft"
+      ]
     },
     {
       "id": "chromium-jobs-phone-320",
@@ -143,7 +147,11 @@
           "hits": 9
         }
       ],
-      "retries": []
+      "retries": [],
+      "checks": [
+        "page-two-remove",
+        "follow-up-reset"
+      ]
     },
     {
       "id": "chromium-customers-phone-390",
@@ -215,6 +223,10 @@
       "retries": [
         "q=Deneme&status=active&city=%C4%B0stanbul&limit=6&offset=0",
         "q=Deneme&status=active&city=%C4%B0stanbul&limit=6&offset=0"
+      ],
+      "checks": [
+        "page-two-remove",
+        "debounced-response-during-draft"
       ]
     },
     {
@@ -308,6 +320,10 @@
       "retries": [
         "offset=0&q=Deneme&type=PRODUCT_DELIVERY&priority=high&status=active&limit=25&includeSaleCapability=true",
         "offset=0&q=Deneme&type=PRODUCT_DELIVERY&priority=high&status=active&limit=25&includeSaleCapability=true"
+      ],
+      "checks": [
+        "page-two-remove",
+        "follow-up-reset"
       ]
     },
     {
@@ -370,7 +386,11 @@
           "hits": 9
         }
       ],
-      "retries": []
+      "retries": [],
+      "checks": [
+        "page-two-remove",
+        "debounced-response-during-draft"
+      ]
     },
     {
       "id": "chromium-jobs-tablet-768",
@@ -453,7 +473,11 @@
           "hits": 9
         }
       ],
-      "retries": []
+      "retries": [],
+      "checks": [
+        "page-two-remove",
+        "follow-up-reset"
+      ]
     },
     {
       "id": "chromium-customers-desktop-1440",
@@ -497,6 +521,9 @@
       "retries": [
         "q=Deneme&status=active&city=%C4%B0stanbul&limit=6&offset=0",
         "q=Deneme&status=active&city=%C4%B0stanbul&limit=6&offset=0"
+      ],
+      "checks": [
+        "page-two-remove"
       ]
     },
     {
@@ -562,6 +589,11 @@
       "retries": [
         "offset=0&q=Deneme&type=PRODUCT_DELIVERY&priority=high&status=active&limit=25&includeSaleCapability=true",
         "offset=0&q=Deneme&type=PRODUCT_DELIVERY&priority=high&status=active&limit=25&includeSaleCapability=true"
+      ],
+      "checks": [
+        "page-two-remove",
+        "invalid-collapsed",
+        "follow-up-reset"
       ]
     },
     {
@@ -624,7 +656,11 @@
           "hits": 9
         }
       ],
-      "retries": []
+      "retries": [],
+      "checks": [
+        "page-two-remove",
+        "debounced-response-during-draft"
+      ]
     },
     {
       "id": "chromium-jobs-text-200",
@@ -707,7 +743,11 @@
           "hits": 9
         }
       ],
-      "retries": []
+      "retries": [],
+      "checks": [
+        "page-two-remove",
+        "follow-up-reset"
+      ]
     },
     {
       "id": "chromium-customers-reflow-400",
@@ -769,7 +809,11 @@
           "hits": 9
         }
       ],
-      "retries": []
+      "retries": [],
+      "checks": [
+        "page-two-remove",
+        "debounced-response-during-draft"
+      ]
     },
     {
       "id": "chromium-jobs-reflow-400",
@@ -852,7 +896,11 @@
           "hits": 9
         }
       ],
-      "retries": []
+      "retries": [],
+      "checks": [
+        "page-two-remove",
+        "follow-up-reset"
+      ]
     },
     {
       "id": "chromium-customers-reduced-motion",
@@ -914,7 +962,11 @@
           "hits": 9
         }
       ],
-      "retries": []
+      "retries": [],
+      "checks": [
+        "page-two-remove",
+        "debounced-response-during-draft"
+      ]
     },
     {
       "id": "chromium-jobs-reduced-motion",
@@ -997,7 +1049,11 @@
           "hits": 9
         }
       ],
-      "retries": []
+      "retries": [],
+      "checks": [
+        "page-two-remove",
+        "follow-up-reset"
+      ]
     },
     {
       "id": "webkit-customers-phone-390",
@@ -1069,6 +1125,10 @@
       "retries": [
         "q=Deneme&status=active&city=%C4%B0stanbul&limit=6&offset=0",
         "q=Deneme&status=active&city=%C4%B0stanbul&limit=6&offset=0"
+      ],
+      "checks": [
+        "page-two-remove",
+        "debounced-response-during-draft"
       ]
     },
     {
@@ -1162,6 +1222,10 @@
       "retries": [
         "offset=0&q=Deneme&type=PRODUCT_DELIVERY&priority=high&status=active&limit=25&includeSaleCapability=true",
         "offset=0&q=Deneme&type=PRODUCT_DELIVERY&priority=high&status=active&limit=25&includeSaleCapability=true"
+      ],
+      "checks": [
+        "page-two-remove",
+        "follow-up-reset"
       ]
     },
     {
@@ -1206,6 +1270,9 @@
       "retries": [
         "q=Deneme&status=active&city=%C4%B0stanbul&limit=6&offset=0",
         "q=Deneme&status=active&city=%C4%B0stanbul&limit=6&offset=0"
+      ],
+      "checks": [
+        "page-two-remove"
       ]
     },
     {
@@ -1271,6 +1338,11 @@
       "retries": [
         "offset=0&q=Deneme&type=PRODUCT_DELIVERY&priority=high&status=active&limit=25&includeSaleCapability=true",
         "offset=0&q=Deneme&type=PRODUCT_DELIVERY&priority=high&status=active&limit=25&includeSaleCapability=true"
+      ],
+      "checks": [
+        "page-two-remove",
+        "invalid-collapsed",
+        "follow-up-reset"
       ]
     },
     {
@@ -1333,7 +1405,11 @@
           "hits": 9
         }
       ],
-      "retries": []
+      "retries": [],
+      "checks": [
+        "page-two-remove",
+        "debounced-response-during-draft"
+      ]
     },
     {
       "id": "webkit-jobs-text-200",
@@ -1416,7 +1492,11 @@
           "hits": 9
         }
       ],
-      "retries": []
+      "retries": [],
+      "checks": [
+        "page-two-remove",
+        "follow-up-reset"
+      ]
     },
     {
       "id": "webkit-customers-reflow-400",
@@ -1478,7 +1558,11 @@
           "hits": 9
         }
       ],
-      "retries": []
+      "retries": [],
+      "checks": [
+        "page-two-remove",
+        "debounced-response-during-draft"
+      ]
     },
     {
       "id": "webkit-jobs-reflow-400",
@@ -1561,7 +1645,11 @@
           "hits": 9
         }
       ],
-      "retries": []
+      "retries": [],
+      "checks": [
+        "page-two-remove",
+        "follow-up-reset"
+      ]
     }
   ],
   "failures": []

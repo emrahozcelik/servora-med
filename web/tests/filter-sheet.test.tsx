@@ -495,6 +495,9 @@ describe('filter sheets and active counts', () => {
     await act(async () => trigger.click());
     expect(host.querySelector('#job-assignee')).toBeNull();
     expect(host.innerHTML).not.toContain('restricted');
+    expect(countActiveJobFilters({ view: 'list', offset: 0, assignedTo: 'restricted' }, 'STAFF')).toBe(0);
+    expect(host.textContent).toContain('Geciken işlerde tarih aralığı seçilemez.');
+    expect(host.querySelector('#job-due-after')).toBeNull();
     expect(host.querySelector('.filter-sheet-actions .secondary-button')).toBeNull();
   });
 

@@ -136,34 +136,34 @@ function CustomerFiltersView({ filters, staff, onChange, onApplyMany }: {
 
   const filterFields = (prefix: string) => (
     <>
-      <label className="field-group" htmlFor={`${prefix}-status`}>Durum
+      <label className="field-group" htmlFor={`${prefix}-status`}><span id={`${prefix}-status-label`}>Durum</span>
         {changeNote('status')}
-        <select ref={desktopStatus} id={`${prefix}-status`} value={narrow ? draft.status : (filters.status ?? '')}
+        <select ref={desktopStatus} id={`${prefix}-status`} aria-labelledby={`${prefix}-status-label`} value={narrow ? draft.status : (filters.status ?? '')}
           onChange={(event) => (narrow
             ? setDraft({ ...draft, status: event.target.value })
             : onChange('status', event.target.value))}>
           <option value="">Aktif ve aday</option><option value="active">Yalnız aktif</option><option value="prospect">Yalnız aday</option>
         </select>
       </label>
-      <label className="field-group" htmlFor={`${prefix}-type`}>Müşteri türü
+      <label className="field-group" htmlFor={`${prefix}-type`}><span id={`${prefix}-type-label`}>Müşteri türü</span>
         {changeNote('customerType')}
-        <select id={`${prefix}-type`} value={narrow ? draft.customerType : (filters.customerType ?? '')}
+        <select id={`${prefix}-type`} aria-labelledby={`${prefix}-type-label`} value={narrow ? draft.customerType : (filters.customerType ?? '')}
           onChange={(event) => (narrow
             ? setDraft({ ...draft, customerType: event.target.value })
             : onChange('customerType', event.target.value))}>
           <option value="">Tümü</option>{Object.entries(customerTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>
-      <label className="field-group" htmlFor={`${prefix}-city`}>Şehir
+      <label className="field-group" htmlFor={`${prefix}-city`}><span id={`${prefix}-city-label`}>Şehir</span>
         {changeNote('city')}
-        <input id={`${prefix}-city`} value={narrow ? draft.city : (filters.city ?? '')}
+        <input id={`${prefix}-city`} aria-labelledby={`${prefix}-city-label`} value={narrow ? draft.city : (filters.city ?? '')}
           onChange={(event) => (narrow
             ? setDraft({ ...draft, city: event.target.value })
             : onChange('city', event.target.value))} />
       </label>
-      <label className="field-group" htmlFor={`${prefix}-staff`}>Sorumlu personel
+      <label className="field-group" htmlFor={`${prefix}-staff`}><span id={`${prefix}-staff-label`}>Sorumlu personel</span>
         {changeNote('assignedStaffUserId')}
-        <select id={`${prefix}-staff`}
+        <select id={`${prefix}-staff`} aria-labelledby={`${prefix}-staff-label`}
           value={narrow ? draft.assignedStaffUserId : (filters.assignedStaffUserId ?? '')}
           disabled={narrow ? draft.unassigned : (filters.unassigned ?? false)}
           onChange={(event) => (narrow
@@ -174,7 +174,7 @@ function CustomerFiltersView({ filters, staff, onChange, onApplyMany }: {
       </label>
       <div className="customer-filter-actions">
         <label className="customer-check" htmlFor={`${prefix}-unassigned`}>
-          <input id={`${prefix}-unassigned`} type="checkbox"
+          <input id={`${prefix}-unassigned`} aria-labelledby={`${prefix}-unassigned-label`} type="checkbox"
             checked={narrow ? draft.unassigned : (filters.unassigned ?? false)}
             onChange={(event) => (narrow
               ? setDraft({
@@ -183,7 +183,7 @@ function CustomerFiltersView({ filters, staff, onChange, onApplyMany }: {
                 assignedStaffUserId: event.target.checked ? '' : draft.assignedStaffUserId,
               })
               : onChange('unassigned', event.target.checked))} />
-          <span>Atanmamış müşteriler{changeNote('unassigned')}</span>
+          <span><span id={`${prefix}-unassigned-label`}>Atanmamış müşteriler</span> {changeNote('unassigned')}</span>
         </label>
         {!narrow && applied}
         {!narrow && hasAnyFilter && onApplyMany && (
