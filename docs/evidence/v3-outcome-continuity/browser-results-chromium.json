@@ -1,0 +1,174 @@
+[
+  {
+    "id": "S01",
+    "name": "Manager result request reaches staff and refreshes open screens",
+    "status": "PASS",
+    "browser": "chromium",
+    "detail": {
+      "notification": true,
+      "queueUpdated": true,
+      "detailUpdated": true,
+      "jobStatus": "NEW",
+      "bellCopy": true
+    },
+    "screenshot": "/Users/emrah/WorkBuddy AI/2026-12-13-20-45-42/evidence-v3/browser//chromium-s01-staff-notification.png",
+    "at": "2026-12-14T07:52:26.801Z"
+  },
+  {
+    "id": "S02",
+    "name": "Full delivery, approval gate and customer-recorded confirmation",
+    "status": "PASS",
+    "browser": "chromium",
+    "detail": {
+      "review": {
+        "phase": "APPLIED",
+        "closed": true,
+        "version": 2
+      },
+      "job": {
+        "status": "WAITING_APPROVAL",
+        "delivery_evidence": "DECLARED",
+        "started_at": null,
+        "staff_completed_at": "2026-12-14T07:52:29.928Z",
+        "version": 2
+      },
+      "queueShowsWaitingApproval": false,
+      "approvalWithoutConfirmation": {
+        "status": 409,
+        "code": "FIELD_VERIFICATION_REQUIRED"
+      }
+    },
+    "screenshot": "/Users/emrah/WorkBuddy AI/2026-12-13-20-45-42/evidence-v3/browser//chromium-s02-manager-after-apply.png",
+    "at": "2026-12-14T07:52:31.238Z"
+  },
+  {
+    "id": "S03",
+    "name": "Ten ordered, six delivered; partial quantity is not approved",
+    "status": "PASS",
+    "browser": "chromium",
+    "detail": {
+      "submitted": 200,
+      "review": {
+        "phase": "AWAITING_MANAGER",
+        "closed": false,
+        "version": 2
+      },
+      "job": {
+        "status": "NEW",
+        "delivery_evidence": null,
+        "started_at": null,
+        "staff_completed_at": null,
+        "version": 1
+      },
+      "managerDecisionVisible": true,
+      "explanation": "On adet sipariş edildi, altı adet teslim edildi. Dört adet araçta kaldı.",
+      "banner": "Personel teslimatın tamamlanmadığını bildirdi. İş açık kaldı ve teslim kaydı oluşmadı. Açıklamayı inceleyip karar verin."
+    },
+    "screenshot": "/Users/emrah/WorkBuddy AI/2026-12-13-20-45-42/evidence-v3/browser//chromium-s03-manager-decision.png",
+    "at": "2026-12-14T07:52:34.451Z"
+  },
+  {
+    "id": "S04",
+    "name": "Nothing delivered",
+    "status": "PASS",
+    "browser": "chromium",
+    "detail": {
+      "submitted": 200,
+      "review": {
+        "phase": "AWAITING_MANAGER",
+        "closed": false,
+        "version": 2
+      },
+      "job": {
+        "status": "NEW",
+        "delivery_evidence": null,
+        "started_at": null,
+        "staff_completed_at": null,
+        "version": 1
+      },
+      "managerDecisionVisible": true,
+      "explanation": "Hiçbir ürün teslim edilmedi. Müşteri randevuyu ertelemek istiyor.",
+      "banner": "Personel teslimatın tamamlanmadığını bildirdi. İş açık kaldı ve teslim kaydı oluşmadı. Açıklamayı inceleyip karar verin."
+    },
+    "screenshot": "/Users/emrah/WorkBuddy AI/2026-12-13-20-45-42/evidence-v3/browser//chromium-s04-manager-decision.png",
+    "at": "2026-12-14T07:52:37.632Z"
+  },
+  {
+    "id": "S05",
+    "name": "Delivery outcome uncertain",
+    "status": "PASS",
+    "browser": "chromium",
+    "detail": {
+      "submitted": 200,
+      "review": {
+        "phase": "AWAITING_MANAGER",
+        "closed": false,
+        "version": 2
+      },
+      "job": {
+        "status": "NEW",
+        "delivery_evidence": null,
+        "started_at": null,
+        "staff_completed_at": null,
+        "version": 1
+      },
+      "managerDecisionVisible": true,
+      "explanation": "Teslimatın yapılıp yapılmadığını doğrulayamıyorum; kayıt eksik.",
+      "banner": "Personel teslimatın tamamlanmadığını bildirdi. İş açık kaldı ve teslim kaydı oluşmadı. Açıklamayı inceleyip karar verin."
+    },
+    "screenshot": "/Users/emrah/WorkBuddy AI/2026-12-13-20-45-42/evidence-v3/browser//chromium-s05-manager-decision.png",
+    "at": "2026-12-14T07:52:40.800Z"
+  },
+  {
+    "id": "S06",
+    "name": "Manager closes the negative decision without deleting history",
+    "status": "PASS",
+    "browser": "chromium",
+    "detail": {
+      "queueIds": [
+        "1e5465b8-2dce-415a-b7b0-4a11946071f2",
+        "41d72bf3-21e8-46e6-89c9-8527e2c316a5",
+        "320816c0-b39a-46b0-aacc-bfe2f56bf037"
+      ],
+      "events": [
+        {
+          "action": "REQUEST",
+          "reason": "Teslimat sonucunu bildirin."
+        },
+        {
+          "action": "REPORT_NOT_DELIVERED",
+          "reason": "On adet sipariş edildi, altı adet teslim edildi. Dört adet araçta kaldı."
+        },
+        {
+          "action": "RETURN",
+          "reason": "Açıklama incelendi; iş açık kalıp yeniden planlanacak."
+        }
+      ]
+    },
+    "screenshot": "/Users/emrah/WorkBuddy AI/2026-12-13-20-45-42/evidence-v3/browser//chromium-s06-manager-closed.png",
+    "at": "2026-12-14T07:52:43.033Z"
+  },
+  {
+    "id": "S10",
+    "name": "Tenant and assignment boundaries",
+    "status": "PASS",
+    "browser": "chromium",
+    "detail": {
+      "otherTenant": 404,
+      "unassigned": 403
+    },
+    "screenshot": null,
+    "at": "2026-12-14T07:52:43.333Z"
+  },
+  {
+    "id": "S08",
+    "name": "Reconnect reconciles without discarding the open draft",
+    "status": "PASS",
+    "browser": "chromium",
+    "detail": {
+      "draftAfterReconnect": "Taslak korunmalıdır."
+    },
+    "screenshot": "/Users/emrah/WorkBuddy AI/2026-12-13-20-45-42/evidence-v3/browser//chromium-s08-staff-reconnect.png",
+    "at": "2026-12-14T07:52:48.444Z"
+  }
+]

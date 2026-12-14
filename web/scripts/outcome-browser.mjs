@@ -440,7 +440,7 @@ async function finish(staff, manager, sample, result) {
     .getByLabel('Müşteri teyidinin zamanı')
     .fill(parts.year + '-' + parts.month + '-' + parts.day + 'T' + parts.hour + ':' + parts.minute);
   await dialog
-    .getByLabel('Müşterinin doğruladığı bilgiler')
+    .getByLabel('Müşterinin bildirdiği bilgiler')
     .fill('Müşteri gerçekleşme zamanı ve iş kapsamını telefon görüşmesinde doğruladı.');
   await dialog.locator('textarea').last().fill('Sonuç kontrol edildi.');
   await dialog.getByRole('button', { name: /^İşi onayla/ }).click();

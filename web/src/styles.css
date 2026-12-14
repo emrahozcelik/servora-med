@@ -8228,6 +8228,12 @@ html:has(.authenticated-shell--mobile .weekly-editor-actions) {
   min-height: var(--control-height);
 }
 
+.outcome-fields textarea {
+  min-block-size: 7em;
+  field-sizing: content;
+  max-block-size: 16em;
+}
+
 .outcome-fields > legend,
 .field-verification legend {
   font-weight: 700;

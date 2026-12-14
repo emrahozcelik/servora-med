@@ -416,7 +416,8 @@ export function SaleDeliveryAttemptDrawer(props: {
     >
       {confirmationRequired && <p className="sale-delivery-attempt-info">
         <SignalGlyph name="exclamation" className="sale-delivery-attempt-icon" size={16} />
-        <span>{CONFIRMATION_INFO}</span>
+        <span>{continuity.evidenceClass === 'STARTED' ? CONFIRMATION_INFO
+          : 'Önceki teslimatın sonucu belirsiz. Yalnızca hiçbir ürün teslim edilmediyse devam edin.'}</span>
       </p>}
 
       {replacement && <div className="field-group">

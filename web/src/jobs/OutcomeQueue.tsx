@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { paths } from '../paths';
 import { boolean, items, object, request, string } from '../services/api';
+import { useRealtimeInvalidation } from '../realtime/RealtimeProvider';
 
 const phases = {
   AWAITING_MANAGER: 'Yönetici kararı bekleniyor',
@@ -17,7 +18,7 @@ function parseQueue(raw: unknown) {
       const row = object(entry);
       const phase = string(row.phase, 'phase');
       if (!Object.hasOwn(phases, phase)) throw new Error('İnceleme durumu geçersiz.');
-      return { id: string(row.id, 'id'), title: string(row.title, 'title'), phase };
+      return { id: string(row.id, 'id'), title: string(row.title, 'title'), phase, retracted: row.retracted === true };
     }),
   };
 }
@@ -38,6 +39,9 @@ export function OutcomeQueue() {
       }).catch(() => { if (!controller.signal.aborted) setPage('failed'); });
     return () => controller.abort();
   }, [retry, offset]);
+  // A new request, answer or closure changes who is expected to act. The list
+  // re-reads on the accepted outcome resource key instead of a page reload.
+  useRealtimeInvalidation(['outcome-reviews'], () => setRetry(n => n + 1));
   if (!page) return null;
   if (page === 'failed') return <button type="button" className="secondary-button"
     onClick={() => setRetry(n => n + 1)}>Bekleyen incelemeleri yeniden yükle</button>;
@@ -48,7 +52,8 @@ export function OutcomeQueue() {
       const rows=page.rows.filter(row=>row.phase===phase);
       return rows.length ? <div key={phase} className="outcome-queue-group">
         <h3>{label}</h3>
-        <ul>{rows.map(row=><li key={row.id}><Link to={paths.job(row.id)}>{row.title}</Link></li>)}</ul>
+        <ul>{rows.map(row=><li key={row.id}><Link to={paths.job(row.id)}>{row.title}
+          {row.retracted && ' · Personel yanıtını geri çekti'}</Link></li>)}</ul>
       </div> : null;
     })}
     {offset > 0 && <button type="button" className="secondary-button"

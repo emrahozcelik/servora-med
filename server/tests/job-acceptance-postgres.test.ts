@@ -210,6 +210,9 @@ describe.skipIf(!databaseUrl)('Job acceptance PostgreSQL migration 009', () => {
           '081_user_avatars',
           '082_past_meeting_recovery',
           '083_outcome_review',
+          '084_outcome_review_continuity',
+          '085_outcome_withdrawal_review',
+          '086_outcome_followup_withdrawal',
         ],
       });
 

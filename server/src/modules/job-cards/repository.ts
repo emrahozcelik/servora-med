@@ -12,6 +12,7 @@ import {
   DELIVERY_CHAIN_READ_LIMIT,
   selectLegacyLinkedDelivery,
   type DeliveryContinuityAttempt,
+  type DeliveryRetryRisk,
   type SaleDeliveryContinuitySnapshot,
 } from './delivery-continuity.js';
 import { PostgresSaleTransaction, selectSaleSubmission, type SaleTransaction, type SaleSubmissionSnapshot } from './sale-repository.js';
@@ -3763,7 +3764,8 @@ async function assertNoOpenOutcome(client: PoolClient, organizationId: string, j
   const open = await client.query(`SELECT 1 FROM job_outcome_reviews
     WHERE organization_id=$1 AND job_card_id=$2 AND closed_at IS NULL`, [organizationId, jobCardId]);
   if (open.rowCount) throw new AppError('VERSION_CONFLICT', 409,
-    'Sonuçlandırma incelemesi açık. Önce incelemeyi tamamlayın veya gerekçeyle geri çekin.');
+    'Sonuçlandırma incelemesi açık. Önce incelemeyi tamamlayın veya gerekçeyle geri çekin.',
+    { reason: 'OUTCOME_REVIEW_OPEN' });
 }
 
 export class PostgresJobCardTransaction implements JobCardTransaction {
@@ -5643,6 +5645,9 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
       assignments.push('accepted_at = NULL', 'accepted_by = NULL');
     }
     if (assignments.length === 0) return null;
+    // PATCH already locked and version-checked this card. An open review
+    // pins that version, even for a schedule change from an older tab.
+    await assertNoOpenOutcome(this.client, input.organizationId, input.jobCardId);
     const result = await this.client.query<JobCardRow>(
       `UPDATE job_cards SET ${assignments.join(', ')}, version = version + 1, updated_at = NOW()
        WHERE organization_id = $1 AND id = $2 AND version = $3
@@ -5766,6 +5771,12 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
     const ids = cards.rows.map((row) => row.id);
     if (ids.length === 0) return [];
 
+    // Use a new statement after acquiring the card locks, as for item history.
+    const risks = await this.client.query<{ id: string; risk: DeliveryRetryRisk }>(
+      `SELECT j.id, ${retryRiskSql('j')} AS risk FROM job_cards j
+       WHERE j.organization_id=$1 AND j.id=ANY($2::uuid[])`, [organizationId, ids]);
+    const riskById = new Map(risks.rows.map(row => [row.id, row.risk]));
+
     const items = await this.client.query<{ job_card_id: string; id: string; delivered_at: Date | null }>(
       `SELECT job_card_id, id, delivered_at FROM job_card_delivery_items
         WHERE organization_id = $1 AND job_card_id = ANY($2::uuid[])
@@ -5812,6 +5823,7 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
       startedAt: row.started_at,
       staffCompletedAt: row.staff_completed_at,
       deliveryEvidence: row.delivery_evidence,
+      retryRisk: riskById.get(row.id),
       items: itemsByCard.get(row.id) ?? [],
       activities: activitiesByCard.get(row.id) ?? [],
     }));
@@ -6177,6 +6189,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
             'cancelReason', d.cancel_reason,
             'startedAt', d.started_at,
             'deliveryEvidence', d.delivery_evidence,
+            'retryRisk', ${retryRiskSql('d')},
             'items', COALESCE((
               SELECT jsonb_agg(jsonb_build_object('deliveredAt', i.delivered_at) ORDER BY i.sort_order, i.id)
                 FROM job_card_delivery_items i
@@ -8421,6 +8434,7 @@ export type LinkedDeliveryEvidenceRow = {
  * re-derived from (the stored marker is only the fast path).
  */
 export type SaleDeliveryAttemptRecord = {
+  readonly retryRisk?: DeliveryRetryRisk;
   readonly id: string;
   readonly organizationId: string;
   readonly deliverySourceSaleId: string;
@@ -8436,6 +8450,22 @@ export type SaleDeliveryAttemptRecord = {
   readonly items: readonly DeliveryEvidenceHistoryItem[];
   readonly activities: readonly DeliveryEvidenceHistoryActivity[];
 };
+
+// Both the continuity view and the locked command read the same tenant/card
+// history. An old text-only response is unknown. Never infer a quantity from
+// it or create a permanent physical evidence marker from a review.
+function retryRiskSql(card: 'd' | 'j'): string {
+  return `(SELECT CASE
+    WHEN bool_or(e.payload->>'deliveryResult'='PARTIAL') THEN 'PARTIAL'
+    WHEN bool_or((e.payload->>'deliveryResult') IS DISTINCT FROM 'ZERO'
+      OR EXISTS (SELECT FROM job_outcome_events w
+        WHERE (w.organization_id,w.job_card_id,w.review_id)=(e.organization_id,e.job_card_id,e.review_id)
+          AND w.event_no>e.event_no AND w.action='WITHDRAW')) THEN 'UNKNOWN'
+    END
+    FROM job_outcome_events e
+    WHERE e.organization_id=${card}.organization_id AND e.job_card_id=${card}.id
+      AND e.action='REPORT_NOT_DELIVERED')`;
+}
 
 /** The query surface shared by the pool and a checked-out transaction client. */
 type LinkedDeliveryEvidenceQueryable = Pick<Pool, 'query'> | Pick<PoolClient, 'query'>;

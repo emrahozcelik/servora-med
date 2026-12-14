@@ -119,9 +119,9 @@ describe.skipIf(!databaseUrl)('046 notification state CHECK matrix (live Postgre
       const applied = await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1',
       );
-      expect(applied.rows[0]!.version).toBe('083_outcome_review');
+      expect(applied.rows[0]!.version).toBe('086_outcome_followup_withdrawal');
       const catalog = await loadMigrationCatalog(MIGRATIONS_DIRECTORY);
-      expect(catalog.head?.version).toBe('083_outcome_review');
+      expect(catalog.head?.version).toBe('086_outcome_followup_withdrawal');
     });
   });
 

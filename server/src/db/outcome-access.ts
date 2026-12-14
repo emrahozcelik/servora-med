@@ -2,6 +2,10 @@ import type { PoolClient } from 'pg';
 
 type Connection = Pick<PoolClient, 'query'>;
 export const OUTCOME_HEAD = '083_outcome_review';
+/** V3-FIX-01/02 head. 084 widens two vocabularies and the reviewed commit guard. */
+export const OUTCOME_CONTINUITY_HEAD = '084_outcome_review_continuity';
+export const OUTCOME_WITHDRAWAL_HEAD = '085_outcome_withdrawal_review';
+export const OUTCOME_FOLLOWUP_HEAD = '086_outcome_followup_withdrawal';
 export const outcomeTables = [
   'job_outcome_reviews', 'job_outcome_events', 'job_outcome_origins',
   'job_outcome_delivery_lines', 'job_outcome_corrections', 'job_outcome_plans', 'job_field_verifications',
@@ -10,13 +14,42 @@ export const outcomeMutable = ['job_outcome_reviews', 'job_outcome_plans'] as co
 const writeTables = ['job_cards', ...outcomeTables];
 const commitTables = [...writeTables, 'job_card_delivery_items', 'job_card_meeting_details',
   'job_card_accountability_facts', 'job_card_lifecycle_intents', 'job_card_assignment_offers', 'job_card_change_requests', 'job_card_activity_logs'];
-const routineHashes = [
-  '3ba1d2bbcca1b3fe53edfb1b853e0412f5f27c1893ee72ad65216d1b55b5b95b',
-  'b43248ada798947301c0acecf655d9ebccc9e0e43fad8306dc3f93a368e4aa60',
-];
+/**
+ * Pinned sha256 of the reviewed guard sources, per schema head. The write
+ * guard is unchanged by 084; the commit guard gained the explicit negative
+ * answer pairing and the staff-only actor list.
+ */
+const outcomeGuardHashes: Readonly<Record<string, readonly [string, string]>> = {
+  [OUTCOME_HEAD]: [
+    '3ba1d2bbcca1b3fe53edfb1b853e0412f5f27c1893ee72ad65216d1b55b5b95b',
+    'b43248ada798947301c0acecf655d9ebccc9e0e43fad8306dc3f93a368e4aa60',
+  ],
+  [OUTCOME_CONTINUITY_HEAD]: [
+    '3ba1d2bbcca1b3fe53edfb1b853e0412f5f27c1893ee72ad65216d1b55b5b95b',
+    '1ca531c1390ac44b948c4fd6dd6af5f1fac8e7c6246ab265cdcaaed40519ea4a',
+  ],
+  [OUTCOME_WITHDRAWAL_HEAD]: [
+    '3ba1d2bbcca1b3fe53edfb1b853e0412f5f27c1893ee72ad65216d1b55b5b95b',
+    'd7d868601f5bb9ccbb5ce8c5929d339fc9c366d5d8e064ea9b55a9a4534d4ca7',
+  ],
+  [OUTCOME_FOLLOWUP_HEAD]: [
+    '3ba1d2bbcca1b3fe53edfb1b853e0412f5f27c1893ee72ad65216d1b55b5b95b',
+    '9626f4bdba22cb535146502bf8c4ba11fbcc8b389445607c56393d72d5ee11ac',
+  ],
+};
+
+export function isOutcomeHead(head: string | undefined): head is typeof OUTCOME_HEAD | typeof OUTCOME_CONTINUITY_HEAD | typeof OUTCOME_WITHDRAWAL_HEAD | typeof OUTCOME_FOLLOWUP_HEAD {
+  return !!head && Object.hasOwn(outcomeGuardHashes, head);
+}
+
+export function outcomeGuardHashesFor(head: string): readonly [string, string] {
+  const hashes = outcomeGuardHashes[head];
+  if (!hashes) throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
+  return hashes;
+}
 
 // Trigger execution uses the registered OID. Runtime needs no schema or routine grant.
-export async function verifyOutcomeGuards(client: Connection, owner: string) {
+export async function verifyOutcomeGuards(client: Connection, owner: string, hashes: readonly [string, string]) {
   const { rows } = await client.query<{ valid: boolean }>(`
     WITH guards AS (
       SELECT oid FROM pg_namespace n WHERE nspname='servora_guard' AND nspowner=$1::regrole
@@ -51,7 +84,7 @@ export async function verifyOutcomeGuards(client: Connection, owner: string) {
           AND tgtype=CASE relname WHEN 'job_cards' THEN 21 ELSE 29 END
           AND tgconstraint<>0 AND tgdeferrable AND tginitdeferred))
       ) IS TRUE) FROM triggers) AS valid
-  `, [owner, ...routineHashes, writeTables, commitTables]);
+  `, [owner, ...hashes, writeTables, commitTables]);
   if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
 }
 
@@ -65,7 +98,10 @@ export async function resealRestoredGuards(client: Connection) {
   if (!rows[0]) throw new Error('OUTCOME_RESTORE_OWNER_INVALID');
   await client.query('REVOKE ALL ON SCHEMA servora_guard FROM PUBLIC');
   await client.query('REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA servora_guard FROM PUBLIC');
-  await verifyOutcomeGuards(client, rows[0].owner);
+  const { rows: ledger } = await client.query<{ version: string }>(
+    'SELECT version FROM public.schema_migrations ORDER BY version DESC LIMIT 1',
+  );
+  await verifyOutcomeGuards(client, rows[0].owner, outcomeGuardHashesFor(ledger[0]?.version ?? ''));
   // COPY precedes constraint triggers. A valid catalog does not certify copied state.
   // Recheck all restored aggregates with the pinned commit function itself.
   // A temporary input avoids UPDATEs, version changes and user triggers on business rows.
