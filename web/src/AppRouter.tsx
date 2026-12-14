@@ -249,7 +249,7 @@ function NotFoundView() {
   );
 }
 
-function JobDetailRoute({ user }: Pick<AppRouterProps, 'user'>) {
+function JobDetailRoute({ user, onIdentityChanged }: Pick<AppRouterProps, 'user' | 'onIdentityChanged'>) {
   const { jobCardId } = useParams();
   const navigate = useNavigate();
   const [search] = useSearchParams();
@@ -259,7 +259,7 @@ function JobDetailRoute({ user }: Pick<AppRouterProps, 'user'>) {
     <Link className="secondary-button" to={`${paths.user(offboardingTarget)}?offboarding=refresh`}>
       Personel ayrılma ekranına dön ve planı yenile
     </Link>
-  </nav>}<JobDetailScreen jobId={jobCardId} user={user}
+  </nav>}<JobDetailScreen onRevalidate={onIdentityChanged} jobId={jobCardId} user={user}
     onCreateFollowUp={() => navigate(paths.followUpCreate(jobCardId))} onChanged={() => {}}
     onOpenMessaging={(conversationId) => navigate(`${paths.messages}?conversation=${encodeURIComponent(conversationId)}`)} /></>;
 }
@@ -443,7 +443,7 @@ export function AppRouter({ user, notice, onDeliveryCreated, onSessionEnded, onM
           navigate={navigate} />} />
         <Route path="/jobs/:jobCardId/new-sale" element={<SaleCreateRoute user={user} />} />
         <Route path={paths.newStandaloneSale} element={<SaleStandaloneCreateRoute user={user} />} />
-        <Route path="/jobs/:jobCardId" element={<JobDetailRoute user={user} />} />
+        <Route path="/jobs/:jobCardId" element={<JobDetailRoute user={user} onIdentityChanged={onIdentityChanged} />} />
         <Route path={paths.users} element={canAccessRoute('users', user) ? <UserListScreen /> : <ForbiddenView />} />
         <Route path={paths.newUser} element={canAccessRoute('userCreate', user) ? <UserCreateScreen /> : <ForbiddenView />} />
         <Route path="/users/:userId" element={canAccessRoute('userDetail', user) ? <UserDetailScreen key={JSON.stringify([user.organizationId, user.id])} viewer={user} /> : <ForbiddenView />} />

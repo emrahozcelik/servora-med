@@ -1,3 +1,4 @@
+import { SessionReadError } from './ui/SessionReadError';
 import { FieldVerification, FieldVerificationAudit, useFieldVerification, type FieldVerificationInput } from './jobs/FieldVerification';
 import { OutcomeReview, useOutcomeReview, type OutcomeReviewProps } from './jobs/OutcomeReview';
 import { SaleCorrectionSection } from './jobs/SaleCorrection';
@@ -191,7 +192,7 @@ import { isAmbiguousMutationError, isDefinitiveMutationError } from './jobs/muta
 type StaffCommand = 'start' | 'submit';
 type DetailExecuteCommand = LifecycleCommand | 'RECORD_PAST_MEETING';
 const PAST_MEETING_RECORD_RECEIPT = 'Geçmiş görüşme kaydedildi. Görüşme sonucunu kaydedip kontrole gönderin.';
-type CommittedStaleNoticeState = { kind: 'committed' | 'unknown' | 'conflict'; message: string };
+type CommittedStaleNoticeState = { kind: 'committed' | 'unknown' | 'conflict'; message: string; operation?: 'staff-suggestion' };
 type CommandDependencies = {
   start: typeof startJobCard;
   submit: typeof submitJobCardForApproval;
@@ -1009,9 +1010,10 @@ function JobScheduleEditForm({
  * The record on screen may be stale after a mutation or a version conflict.
  * The notice's only action reuses the serialized realtime reload.
  */
-export function CommittedStaleNotice({ message, kind = 'committed', reloadPending, onReload, feedbackRef }: {
+export function CommittedStaleNotice({ message, kind = 'committed', suggestionStale = false, reloadPending, onReload, feedbackRef }: {
   message: string;
   kind?: CommittedStaleNoticeState['kind'];
+  suggestionStale?: boolean;
   reloadPending: boolean;
   onReload: () => void;
   feedbackRef?: Ref<HTMLDivElement>;
@@ -1028,18 +1030,18 @@ export function CommittedStaleNotice({ message, kind = 'committed', reloadPendin
       <p className="detail-feedback-stale-heading">
         <SignalGlyph name="exclamation" className="detail-feedback-stale-icon" size={16} />
         <span>
-          {kind === 'unknown'
+          {suggestionStale ? 'Öneriniz iletildi' : kind === 'unknown'
             ? message
             : `${message ? `${message} ` : ''}Güncel kayıt henüz yüklenemedi.`}
         </span>
       </p>
       <p className="detail-feedback-stale-help">
-        {kind === 'unknown'
+        {suggestionStale ? 'İş bilgileri yenilenemedi. Öneriyi tekrar göndermeniz gerekmiyor.' : kind === 'unknown'
           ? 'Kaydın son durumunu görmek ve sonucu kontrol etmek için yenileyin.'
           : 'Gösterilen bilgiler eski olabilir; son durumu görmek için yenileyin.'}
       </p>
       <button className="secondary-button" type="button" disabled={reloadPending} onClick={onReload}>
-        {reloadPending ? 'Yükleniyor…' : 'Güncel durumu yenile'}
+        {reloadPending ? 'Yükleniyor…' : suggestionStale ? 'İş bilgilerini yenile' : 'Güncel durumu yenile'}
       </button>
     </div>
   );
@@ -1050,7 +1052,7 @@ export function JobDetailPanel({
   messageIsInfo = false,
   feedbackRef, onCommand, onRecordEdit, pastMeetingRecord, onSaveSchedule, onSaveDeliveredAt,
   onSaveAllDeliveredAtNow, scheduleShiftSignal, scheduleCommit, onScheduleEditingChange, onRequestChange,
-  meetingDetails = null, records, realtimeStaleNotice, committedStaleNotice, meetingAttemptNotice, notes, timeline, children,
+  meetingDetails = null, records, realtimeStaleNotice, committedStaleNotice, suggestionStale = false, meetingAttemptNotice, notes, timeline, children,
   pendingLabel, pendingCommand, continuity, submissionLateness, earlyStart, managerRecovery,
   changeRequest, assignmentOffer, outcomeReview,
   overdueHistory, onCreateFollowUp, existingChildrenCount, messagingAction,
@@ -1095,6 +1097,7 @@ export function JobDetailPanel({
   realtimeStaleNotice?: ReactNode;
   /** UI-FEEDBACK/A: committed mutation whose canonical re-read failed. */
   committedStaleNotice?: ReactNode;
+  suggestionStale?: boolean;
   notes?: ReactNode;
   timeline?: ReactNode;
   children?: ReactNode;
@@ -1258,7 +1261,7 @@ export function JobDetailPanel({
         submitted={job.status === 'WAITING_APPROVAL'}
       />
     : null;
-  const decision = hasDecision ? (
+  const decision = hasDecision && !suggestionStale ? (
     <JobDecisionPanel
       primary={presentation.primaryTransition}
       secondary={presentation.secondaryTransitions}
@@ -1332,13 +1335,18 @@ export function JobDetailPanel({
   const responsibilitySection = presentation.terminalState === null ? (
     <div data-job-detail-section="responsibility">
       <CurrentResponsibilityPanel
-        presentation={pastMeetingPanelAction ? {...presentation, responsibility:{
+        presentation={suggestionStale ? { ...presentation, responsibility: {
+          ...presentation.responsibility,
+          title: 'Son doğrulanan görev bilgisi',
+          description: 'Güncel adımı görmek için iş bilgilerini yenileyin.',
+          consequence: null,
+        }} : pastMeetingPanelAction ? {...presentation, responsibility:{
           ...presentation.responsibility,
           description:'Görüşme yapıldıysa zamanını ve ardından sonucunu kaydedin.',
           consequence:'Geçmiş görüşme kaydı için yeni bir erteleme talebi açmanız gerekmez.',
         }} : presentation}
         assigneeName={job.assignee.name}
-        hideSubmission={managementReview}
+        hideSubmission={managementReview || suggestionStale}
       />
     </div>
   ) : null;
@@ -1596,7 +1604,7 @@ export type LoadedJobDetail =
   | { kind: 'WEEKLY_REPORT'; job: JobCard & { type: 'WEEKLY_REPORT' } }
   | { kind: 'SALES_MEETING'; job: JobCard & { type: 'SALES_MEETING' }; meetingDetails: MeetingDetails | null };
 type DetailState = { kind: 'loading' } | { kind: 'ready'; detail: LoadedJobDetail }
-  | { kind: 'error'; message: string; retryable: boolean };
+  | { kind: 'error'; message: string; retryable: boolean; sessionExpired?: boolean };
 
 async function loadJobDetailOnce(jobId: string): Promise<LoadedJobDetail> {
   const job = await getJobCard(jobId, { includeSubmitLocationCapability: true });
@@ -1762,12 +1770,13 @@ async function executeLifecycleCommand(
   }
 }
 
-export function JobDetailScreen({ jobId, user, onChanged, onCreateFollowUp, onOpenMessaging }: JobDetailScreenProps) {
+export function JobDetailScreen({ jobId, user, onChanged, onCreateFollowUp, onOpenMessaging, onRevalidate }: JobDetailScreenProps) {
   const sessionKey = JSON.stringify([jobId, user.id, user.organizationId, user.role, user.isActive]);
-  return <JobDetailSessionScreen key={sessionKey} jobId={jobId} user={user} onChanged={onChanged} onCreateFollowUp={onCreateFollowUp} onOpenMessaging={onOpenMessaging} />;
+  return <JobDetailSessionScreen onRevalidate={onRevalidate} key={sessionKey} jobId={jobId} user={user} onChanged={onChanged} onCreateFollowUp={onCreateFollowUp} onOpenMessaging={onOpenMessaging} />;
 }
 
 type JobDetailScreenProps = {
+  onRevalidate?: () => void;
   jobId: string;
   user: CurrentUser;
   onChanged: () => void;
@@ -1782,7 +1791,7 @@ function nextSessionToken() {
   return sessionTokenCounter;
 }
 
-function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOpenMessaging }: JobDetailScreenProps) {
+function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOpenMessaging, onRevalidate }: JobDetailScreenProps) {
   const [state, setState] = useState<DetailState>({ kind: 'loading' });
   // The lateness history is a collapsed disclosure below the workflow for
   // managers below the 64rem gate only (DECISIONS.md UI-005).
@@ -2313,6 +2322,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           latestCanonicalDetail.current = null;
           setState({
             kind: 'error',
+            sessionExpired: error instanceof ApiError && error.status === 401,
             message: error instanceof ApiError ? error.message : 'İş yüklenemedi.',
             retryable: error instanceof ApiError ? error.retryable : true,
           });
@@ -2398,11 +2408,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
    * the existing serialized reload instead of starting a second read pipeline
    * or retrying the mutation.
    */
-  function refreshAfterCommit(successMessage: string) {
-    return refreshAfterMutation({ kind: 'committed', message: successMessage });
+  function refreshAfterCommit(successMessage: string, operation?: CommittedStaleNoticeState['operation']) {
+    return refreshAfterMutation({ kind: 'committed', message: successMessage, operation });
   }
 
-  function enterTerminalAccessLostState(errorMessage: string) {
+  function enterTerminalAccessLostState(errorMessage: string, sessionExpired = false) {
     accessLostRef.current = true;
     retainMeetingAttempt(null);
     // Terminal: an older read still in flight must not reopen the record.
@@ -2417,6 +2427,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     setState({
       kind: 'error',
       message: errorMessage,
+      sessionExpired,
       retryable: false,
     });
     setRealtimeStaleReason(null);
@@ -2441,11 +2452,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       return 'fresh';
     } catch (caught) {
       if (!isOperationCurrent(operationSession, operationJobId)) return 'inactive';
-      if (caught instanceof ApiError && (caught.status === 403 || caught.status === 404)) {
+      if (caught instanceof ApiError && [401, 403, 404].includes(caught.status)) {
         enterTerminalAccessLostState(
           notice.kind === 'committed'
             ? 'İşlem kaydedildi. İşin güncel kaydına artık erişilemiyor.'
             : caught.message,
+          caught.status === 401,
         );
         return 'access-lost';
       }
@@ -2465,6 +2477,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
    */
   async function drainAfterCommit(
     successMessage: string,
+    operation?: CommittedStaleNoticeState['operation'],
   ): Promise<'settled' | 'stale' | 'inactive' | 'access-lost'> {
     // A 403/404 while this known receipt is being reconciled is reported with
     // the committed wording, never as a generic read failure.
@@ -2478,7 +2491,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       if (accessLostRef.current) return 'access-lost';
       if (!settled) return 'inactive';
       if (reconciledRealtimeGeneration.current < generationAtStart) {
-        updateCommittedStale({ kind: 'committed', message: successMessage });
+        updateCommittedStale({ kind: 'committed', message: successMessage, operation });
         setMessage('');
         return 'stale';
       }
@@ -2725,7 +2738,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         // 403/404 is always rechecked once; an extra read is the safe cost.
         // A screen already in terminal access loss needs no recheck.
         if (!accessLostRef.current
-          && error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+          && error instanceof ApiError && [401, 403, 404].includes(error.status)) {
           accessRecheckPending.current = true;
           // If the newer operation already ended, nobody else will recheck:
           // do it after this chain settles.
@@ -2735,7 +2748,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       }
       if (isOperationCurrent(sessionToken, operationJobId)) {
         if (state.kind === 'ready' && error instanceof ApiError
-          && (error.status === 403 || error.status === 404)) {
+          && [401, 403, 404].includes(error.status)) {
           accessLostRef.current = true;
           setEditing(false);
           setPastMeetingDrawerOpen(false);
@@ -2746,6 +2759,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           latestCanonicalDetail.current = null;
           setState({
             kind: 'error',
+            sessionExpired: error.status === 401,
             message: committedReceiptPendingRef.current
               || committedStaleRef.current?.kind === 'committed'
               ? 'İşlem kaydedildi. İşin güncel kaydına artık erişilemiyor.'
@@ -2828,7 +2842,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
    * helper never throws for a read failure, so a committed child mutation is
    * never re-sent by a caller that caught one.
    */
-  async function settleChildCommit(receipt: string, tone: 'confirmed' | 'info' = 'confirmed') {
+  async function settleChildCommit(
+    receipt: string, tone: 'confirmed' | 'info' = 'confirmed', operation?: CommittedStaleNoticeState['operation'],
+  ) {
     setCommittedChildReceipt(receipt);
     setCommittedChildTone(tone);
     // A child decision is a mutation too: invalidate reads that started before
@@ -2840,10 +2856,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     // operation; this decision starts clean. Within the operation the flag is
     // only set by a terminal answer and is never cleared by its own reads.
     accessLostRef.current = false;
-    let read = await refreshAfterCommit(receipt);
+    let read = await refreshAfterCommit(receipt, operation);
     if (read === 'access-lost' || read === 'inactive') return;
     if (read === 'fresh') {
-      const drain = await drainAfterCommit(receipt);
+      const drain = await drainAfterCommit(receipt, operation);
       if (drain === 'access-lost' || drain === 'inactive') return;
       if (drain === 'stale') read = 'stale';
     }
@@ -3261,9 +3277,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
             setPastMeetingError(freshMessage);
           } catch (refreshErr) {
             if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
-            if (refreshErr instanceof ApiError && (refreshErr.status === 403 || refreshErr.status === 404)) {
+            if (refreshErr instanceof ApiError && [401, 403, 404].includes(refreshErr.status)) {
               settleAccessLostLifecycleAttempt(command);
-              enterTerminalAccessLostState(refreshErr.message);
+              enterTerminalAccessLostState(refreshErr.message, refreshErr.status === 401);
               return;
             }
             markRealtimeStale('failed');
@@ -4701,6 +4717,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     return <main className="job-detail"><PageHeader fallbackTitle="İş detayı" /><LoadingSkeleton title="İş detayları yükleniyor" headingLevel={2} rows={6} /></main>;
   }
   if (state.kind === 'error') {
+    if (state.sessionExpired) return <main className="job-detail" ref={terminalStateRef} tabIndex={-1}>
+      <PageHeader fallbackTitle="İş detayı" />
+      <SessionReadError headingLevel={2} onRevalidate={onRevalidate} onRetry={() => setReloadKey(value => value + 1)} />
+    </main>;
     return <main className="job-detail" ref={terminalStateRef} tabIndex={-1}><PageHeader fallbackTitle="İş detayı" /><ResultState status="error" title="İş yüklenemedi" description={state.message}
       action={state.retryable ? <button className="secondary-button" type="button" onClick={() => setReloadKey((value) => value + 1)}>Tekrar dene</button> : undefined}
     /></main>;
@@ -4780,7 +4800,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const meetingOwnsReadinessError = messageIsError && meetingSubmissionError !== null
     && message === meetingSubmissionError.message && showMeetingResult && editMeeting && !editing;
   const meetingOwnsConflict = committedStale?.kind === 'conflict' && showMeetingResult && editMeeting && !editing;
+  const suggestionStale = committedStale?.kind === 'committed' && committedStale.operation === 'staff-suggestion';
   const staleNotice = committedStale ? <CommittedStaleNotice
+    suggestionStale={suggestionStale}
     message={committedStale.message}
     kind={committedStale.kind}
     reloadPending={pending || realtimeReloadPending}
@@ -4916,6 +4938,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         </div>
       ) : undefined
     ) : undefined}
+    suggestionStale={suggestionStale}
     committedStaleNotice={meetingOwnsConflict ? undefined : staleNotice}
     meetingAttemptNotice={meetingWriteUncertain && (!showMeetingResult || !editMeeting) ? (
       <div className="detail-feedback detail-feedback-stale meeting-result-unknown">
@@ -4992,9 +5015,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         && (detail.job.status === 'COMPLETED' || detail.job.status === 'INVALIDATED') && (
           <FieldVerificationAudit job={detail.job} enabled />
         )}
-      {!(isManagementUser(user) && hasManagementRecoveryAction) ? (
+      {!suggestionStale && !(isManagementUser(user) && hasManagementRecoveryAction) ? (
         <ChangeRequestSection
-          onAccessLost={() => enterTerminalAccessLostState('İşin güncel kaydına artık erişilemiyor.')}
+          onAccessLost={status => enterTerminalAccessLostState('İşin güncel kaydına artık erişilemiyor.', status === 401)}
           job={detail.job}
           user={user}
           disabled={invalidationLocked}
@@ -5005,7 +5028,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
             ? (trigger) => { openRecordEditDialog('EDIT_JOB_FIELDS', trigger); }
             : undefined}
           onCancel={(trigger) => { command('CANCEL', trigger); }}
-          onCommitted={settleChildCommit}
+          onCommitted={isManagementUser(user) ? settleChildCommit
+            : receipt => settleChildCommit(receipt, 'confirmed', 'staff-suggestion')}
           onActionStart={clearChildReceipt}
           onRefresh={() => reloadCommittedTruth()}
           onChanged={() => {

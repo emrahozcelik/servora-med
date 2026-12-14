@@ -127,11 +127,11 @@ async function suggestion({ page, capture, button, ready }) {
   assert.equal(writes.length, 1);
   await page.route(url => url.pathname === '/api/job-cards/' + jobId, route => route.abort('failed'), { times: 1 });
   await button('Aynı öneriyi tekrar dene').click();
-  await button('Güncel durumu yenile').waitFor();
+  await button('İş bilgilerini yenile').waitFor();
   await capture('receipt');
   assert.match(await page.locator('body').innerText(), /Öneriniz iletildi/);
-  await button('Güncel durumu yenile').click();
-  await button('Güncel durumu yenile').waitFor({ state: 'hidden' });
+  await button('İş bilgilerini yenile').click();
+  await button('İş bilgilerini yenile').waitFor({ state: 'hidden' });
   assert.equal(writes.length, 2);
   assert.deepEqual(writes[1], writes[0]);
 }
