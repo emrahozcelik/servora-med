@@ -1,0 +1,481 @@
+{
+ "note": "VISIT-SUBMIT-001 A/B GREEN run, 15 Dec 2026, isolated PG17 + real server/web builds; flags_on = PAST_MEETING_RECOVERY_ENABLED + JOB_OUTCOME_REVIEW_ENABLED",
+ "flags_off": [
+  {
+   "id": "V02",
+   "scenario": "Boş sonuç + doğrudan API submit",
+   "expected": "400 MEETING_NOT_READY + fieldErrors; status/version değişmez; intent failure",
+   "observed": "HTTP 400 MEETING_NOT_READY fieldErrors=meetingAt,outcome,meetingSummary; status IN_PROGRESS v2; intents=[{\"command\":\"START\",\"state\":\"COMPLETED\",\"expected_version\":1,\"failure_code\":null},{\"command\":\"SUBMIT_FOR_APPROVAL\",\"state\":\"FAILED\",\"expected_version\":2,\"failure_code\":\"MEETING_NOT_READY\"}]; activity=JOB_CREATED>JOB_STARTED",
+   "status": "PASS",
+   "evidence": {
+    "response": {
+     "error": "Satış görüşmesi yapılandırılmış sonuç bilgileri tamamlanmalıdır.",
+     "code": "MEETING_NOT_READY",
+     "details": {
+      "fieldErrors": {
+       "meetingAt": "Gerçekleşen görüşme zamanı zorunludur.",
+       "outcome": "Görüşme sonucu zorunludur.",
+       "meetingSummary": "Görüşme özeti zorunludur."
+      }
+     }
+    },
+    "intents": [
+     {
+      "command": "START",
+      "state": "COMPLETED",
+      "expected_version": 1,
+      "failure_code": null
+     },
+     {
+      "command": "SUBMIT_FOR_APPROVAL",
+      "state": "FAILED",
+      "expected_version": 2,
+      "failure_code": "MEETING_NOT_READY"
+     }
+    ]
+   }
+  },
+  {
+   "id": "V02-readiness",
+   "scenario": "Hazır değilken API detail",
+   "expected": "readiness.ready=false ve SUBMIT yalnız izin listesinde (UX koruması istemcide)",
+   "observed": "ready=false; allowedCommands=SUBMIT_FOR_APPROVAL",
+   "status": "OBSERVED",
+   "evidence": {
+    "readiness": {
+     "evaluatedAt": "2026-12-15T12:09:42.923Z",
+     "ready": false,
+     "items": [
+      {
+       "code": "CUSTOMER_ELIGIBLE",
+       "state": "met",
+       "field": "customerId"
+      },
+      {
+       "code": "ASSIGNEE_ELIGIBLE",
+       "state": "met",
+       "field": "assignedTo"
+      },
+      {
+       "code": "MEETING_TIME_VALID",
+       "state": "missing",
+       "field": "meetingAt"
+      },
+      {
+       "code": "MEETING_OUTCOME_VALID",
+       "state": "missing",
+       "field": "outcome"
+      },
+      {
+       "code": "MEETING_SUMMARY_PRESENT",
+       "state": "missing",
+       "field": "meetingSummary"
+      },
+      {
+       "code": "FOLLOW_UP_TIME_VALID",
+       "state": "met",
+       "field": "nextFollowUpAt"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "V02-note-order",
+   "scenario": "Not olmadan boş sonuç submit",
+   "expected": "Gözlem",
+   "observed": "HTTP 400 SUBMISSION_NOTE_REQUIRED",
+   "status": "OBSERVED",
+   "evidence": {}
+  },
+  {
+   "id": "V02-missing-outcome",
+   "scenario": "Kombinasyon: missing-outcome",
+   "expected": "Geçersiz → 400 MEETING_NOT_READY + ilgili fieldError; geçerli → 200",
+   "observed": "PATCH 200; SUBMIT 400 MEETING_NOT_READY fieldErrors={\"outcome\":\"Görüşme sonucu zorunludur.\"}; final IN_PROGRESS v3",
+   "status": "OBSERVED",
+   "evidence": {}
+  },
+  {
+   "id": "V02-missing-summary",
+   "scenario": "Kombinasyon: missing-summary",
+   "expected": "Geçersiz → 400 MEETING_NOT_READY + ilgili fieldError; geçerli → 200",
+   "observed": "PATCH 200; SUBMIT 400 MEETING_NOT_READY fieldErrors={\"meetingSummary\":\"Görüşme özeti zorunludur.\"}; final IN_PROGRESS v3",
+   "status": "OBSERVED",
+   "evidence": {}
+  },
+  {
+   "id": "V02-missing-meetingAt",
+   "scenario": "Kombinasyon: missing-meetingAt",
+   "expected": "Geçersiz → 400 MEETING_NOT_READY + ilgili fieldError; geçerli → 200",
+   "observed": "PATCH 200; SUBMIT 400 MEETING_NOT_READY fieldErrors={\"meetingAt\":\"Gerçekleşen görüşme zamanı zorunludur.\"}; final IN_PROGRESS v3",
+   "status": "OBSERVED",
+   "evidence": {}
+  },
+  {
+   "id": "V02-whitespace-summary",
+   "scenario": "Kombinasyon: whitespace-summary",
+   "expected": "Geçersiz → 400 MEETING_NOT_READY + ilgili fieldError; geçerli → 200",
+   "observed": "PATCH 200; SUBMIT 400 MEETING_NOT_READY fieldErrors={\"meetingSummary\":\"Görüşme özeti zorunludur.\"}; final IN_PROGRESS v3",
+   "status": "OBSERVED",
+   "evidence": {}
+  },
+  {
+   "id": "V02-followup-no-reason",
+   "scenario": "Kombinasyon: followup-no-reason",
+   "expected": "Geçersiz → 400 MEETING_NOT_READY + ilgili fieldError; geçerli → 200",
+   "observed": "PATCH 400 VALIDATION_ERROR/{\"unsuccessfulReason\":\"unsuccessfulReason geçersizdir.\"}; SUBMIT 400 MEETING_NOT_READY fieldErrors={\"meetingAt\":\"Gerçekleşen görüşme zamanı zorunludur.\",\"outcome\":\"Görüşme sonucu zorunludur.\",\"meetingSummary\":\"Görüşme özeti zorunludur.\"}; final IN_PROGRESS v2",
+   "status": "OBSERVED",
+   "evidence": {}
+  },
+  {
+   "id": "V02-meetingAt-future-16m",
+   "scenario": "Kombinasyon: meetingAt-future-16m",
+   "expected": "Geçersiz → 400 MEETING_NOT_READY + ilgili fieldError; geçerli → 200",
+   "observed": "PATCH 200; SUBMIT 400 MEETING_NOT_READY fieldErrors={\"meetingAt\":\"Görüşme zamanı izin verilen gelecek toleransını aşıyor.\"}; final IN_PROGRESS v3",
+   "status": "OBSERVED",
+   "evidence": {}
+  },
+  {
+   "id": "V02-meetingAt-future-14m",
+   "scenario": "Kombinasyon: meetingAt-future-14m",
+   "expected": "Geçersiz → 400 MEETING_NOT_READY + ilgili fieldError; geçerli → 200",
+   "observed": "PATCH 200; SUBMIT 200 WAITING_APPROVAL fieldErrors={}; final WAITING_APPROVAL v4",
+   "status": "OBSERVED",
+   "evidence": {}
+  },
+  {
+   "id": "V02-followup-before-meeting",
+   "scenario": "Kombinasyon: followup-before-meeting",
+   "expected": "Geçersiz → 400 MEETING_NOT_READY + ilgili fieldError; geçerli → 200",
+   "observed": "PATCH 400 VALIDATION_ERROR/{\"nextFollowUpAt\":\"nextFollowUpAt geçersizdir.\"}; SUBMIT 400 MEETING_NOT_READY fieldErrors={\"meetingAt\":\"Gerçekleşen görüşme zamanı zorunludur.\",\"outcome\":\"Görüşme sonucu zorunludur.\",\"meetingSummary\":\"Görüşme özeti zorunludur.\"}; final IN_PROGRESS v2",
+   "status": "OBSERVED",
+   "evidence": {}
+  },
+  {
+   "id": "PROD-SEQ",
+   "scenario": "400 → 400 → PATCH v3 → submit v4 (gerçek HTTP)",
+   "expected": "Üretim dizisiyle aynı status/version",
+   "observed": "SUBMIT 400 MEETING_NOT_READY 5ms ev=2 | SUBMIT 400 MEETING_NOT_READY 4ms ev=2 | PATCH 200 v3 3ms | SUBMIT 200 WAITING_APPROVAL v4 12ms; activity=JOB_CREATED>JOB_STARTED>MEETING_DETAILS_UPDATED>JOB_SUBMITTED_FOR_APPROVAL; intents=START:COMPLETED::ev1 SUBMIT_FOR_APPROVAL:FAILED:MEETING_NOT_READY:ev2 SUBMIT_FOR_APPROVAL:FAILED:MEETING_NOT_READY:ev2 SUBMIT_FOR_APPROVAL:COMPLETED::ev3",
+   "status": "PASS",
+   "evidence": {
+    "intents": [
+     {
+      "command": "START",
+      "state": "COMPLETED",
+      "expected_version": 1,
+      "failure_code": null
+     },
+     {
+      "command": "SUBMIT_FOR_APPROVAL",
+      "state": "FAILED",
+      "expected_version": 2,
+      "failure_code": "MEETING_NOT_READY"
+     },
+     {
+      "command": "SUBMIT_FOR_APPROVAL",
+      "state": "FAILED",
+      "expected_version": 2,
+      "failure_code": "MEETING_NOT_READY"
+     },
+     {
+      "command": "SUBMIT_FOR_APPROVAL",
+      "state": "COMPLETED",
+      "expected_version": 3,
+      "failure_code": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "V12-manager-view",
+   "scenario": "Yönetici WAITING_APPROVAL görünümü",
+   "expected": "APPROVE/REQUEST_REVISION izinli",
+   "observed": "status=WAITING_APPROVAL allowed=APPROVE,REQUEST_REVISION,WITHDRAW_FROM_APPROVAL,CANCEL ready=true",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "V04-api-race",
+   "scenario": "PATCH ve submit eşzamanlı (submit ev=2)",
+   "expected": "Eski version ile başarılı submit yok; çift işlem yok",
+   "observed": "PATCH 200 v3 ; SUBMIT 409 VERSION_CONFLICT; final IN_PROGRESS v3",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "V04-api-dup-submit",
+   "scenario": "Aynı clientActionId ile eşzamanlı 2 submit + replay",
+   "expected": "Tek geçiş; replay aynı sonuç",
+   "observed": "A 200 WAITING_APPROVAL; B 409 ACTION_IN_PROGRESS; replay 200 v4; final WAITING_APPROVAL v4; activity=JOB_CREATED>JOB_STARTED>MEETING_DETAILS_UPDATED>JOB_SUBMITTED_FOR_APPROVAL",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "V06-api",
+   "scenario": "PATCH commit sonrası aynı istek replay",
+   "expected": "Aynı sonuç, tek activity; farklı gövde ile aynı anahtar reddedilir",
+   "observed": "first 200 v3; replay 200 v3; same-key-different-body 409 CLIENT_ACTION_REUSED; MEETING_DETAILS_UPDATED x1; job v3",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "V11-api",
+   "scenario": "Yönetici PATCH sonrası personel eski version ile submit",
+   "expected": "409 VERSION_CONFLICT; status değişmez",
+   "observed": "manager PATCH 200 v4 ; staff SUBMIT 409 VERSION_CONFLICT; final IN_PROGRESS v4",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "V09-api-PERMISSION_DENIED",
+   "scenario": "Konum PERMISSION_DENIED ile submit",
+   "expected": "Konum gönderimi engellemez",
+   "observed": "SUBMIT 200 WAITING_APPROVAL",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "V09-api-TIMEOUT",
+   "scenario": "Konum TIMEOUT ile submit",
+   "expected": "Konum gönderimi engellemez",
+   "observed": "SUBMIT 200 WAITING_APPROVAL",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "V09-api-POSITION_UNAVAILABLE",
+   "scenario": "Konum POSITION_UNAVAILABLE ile submit",
+   "expected": "Konum gönderimi engellemez",
+   "observed": "SUBMIT 200 WAITING_APPROVAL",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "V12-sales-meeting",
+   "scenario": "Satış görüşmesi geçerli sonuç",
+   "expected": "200 WAITING_APPROVAL",
+   "observed": "SUBMIT 200 WAITING_APPROVAL \"\"",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "V12-followup-outcome",
+   "scenario": "Takip gerektiren sonuç (followUpProposal olmadan)",
+   "expected": "Gözlem: zorunlu takip planı sözleşmesi",
+   "observed": "PATCH 200; SUBMIT 200 WAITING_APPROVAL \"\"",
+   "status": "OBSERVED",
+   "evidence": {}
+  },
+  {
+   "id": "V12-not-held",
+   "scenario": "Gerçekleşmeyen ziyaret istisnası (meetingAt boş)",
+   "expected": "readiness met; submit sözleşmeye göre",
+   "observed": "PATCH 200; readiness.ready=true; SUBMIT 200 WAITING_APPROVAL \"\"",
+   "status": "OBSERVED",
+   "evidence": {}
+  },
+  {
+   "id": "V12-follow-up-kind",
+   "scenario": "engagementKind FOLLOW_UP geçerli sonuç",
+   "expected": "200",
+   "observed": "SUBMIT 200 WAITING_APPROVAL",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "V04",
+   "scenario": "Kaydetme 3 sn gecikir; çift dokunma; kayıt sürerken submit",
+   "expected": "PATCH kesinleşmeden submit yok; tek PATCH",
+   "observed": "kayıt sürerken (çekmece açık) submit=absent primary=[Düzenlemeye devam et] readiness=3 / 6 hazır draftNotice=false; submit zorla tıklama=blocked:locator.click: Timeout 700ms exceeded., diyalog açıldı=false, kayıt sürerken submit isteği=0; PATCH sayısı=1; net: PATCH /meeting-details 200 v3 3017ms; sonra submit=enabled primary=[Kontrole gönder] readiness=6 / 6 hazır draftNotice=false",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "V05",
+   "scenario": "PATCH sunucuya hiç ulaşmaz",
+   "expected": "Taslak korunur; kaydedilmediği açık; submit engelli; güvenli tekrar",
+   "observed": "mesaj=Kaydın tamamlanıp tamamlanmadığı doğrulanamadı. Sonucu öğrenmek için özgün isteği tekrar deneyin.; panel submit=disabled primary=[Kaydı incele] readiness=3 / 6 hazır draftNotice=false; DB v2; özgün istek tekrar=true; sonra submit=enabled primary=[Kontrole gönder] readiness=6 / 6 hazır draftNotice=false DB v3; net: PATCH /meeting-details FAILED net::ERR_INTERNET_DISCONNECTED → PATCH /meeting-details 200 v3 15ms",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "V06",
+   "scenario": "PATCH commit olur, yanıt kaybolur; offline→online; özgün replay",
+   "expected": "Sahte başarı/veri kaybı yok; aynı istek replay; tek activity",
+   "observed": "DB commit v3; offline submit=disabled primary=[Kaydı incele] readiness=3 / 6 hazır draftNotice=false; online submit=disabled primary=[Kaydı incele] readiness=6 / 6 hazır draftNotice=false; replay sonrası submit=enabled primary=[Kontrole gönder] readiness=6 / 6 hazır draftNotice=false; aynı gövde=true; MEETING_DETAILS_UPDATED x1; net: PATCH /meeting-details FAILED net::ERR_CONNECTION_FAILED → PATCH /meeting-details 200 v3 16ms",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "V07",
+   "scenario": "Yüksek gecikme (her API 1.5 sn); kayıt sırasında CTA; yenileme",
+   "expected": "Yanlış aktif CTA yok; kayıtlı/yerel ayrımı korunur",
+   "observed": "kayıt sürerken submit=absent primary=[Düzenlemeye devam et] readiness=3 / 6 hazır draftNotice=false; kayıt sonrası submit=absent primary=[Düzenlemeye devam et] readiness=3 / 6 hazır draftNotice=false; yerel taslak submit=disabled primary=[Düzenlemeye devam et] readiness=6 / 6 hazır draftNotice=true; yenileme sonrası submit=enabled primary=[Kontrole gönder] readiness=6 / 6 hazır draftNotice=false, özet alanı=\"VS001 sentetik görüşme özeti\"",
+   "status": "OBSERVED",
+   "evidence": {}
+  },
+  {
+   "id": "V09-denied",
+   "scenario": "UI konum denied",
+   "expected": "Gönderim engellenmez; eksik görüşme bilgisiyle karışmaz",
+   "observed": "final WAITING_APPROVAL v4; net: POST /submit-for-approval 200 WAITING_APPROVAL v4 53ms; konum={\"noteId\":\"25ae1c28-1ebe-4800-b780-6a346b161793\"}",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "V09-timeout",
+   "scenario": "UI konum timeout",
+   "expected": "Gönderim engellenmez; eksik görüşme bilgisiyle karışmaz",
+   "observed": "final WAITING_APPROVAL v4; net: POST /submit-for-approval 200 WAITING_APPROVAL v4 46ms; konum={\"noteId\":\"2c927cdf-6d95-4dc5-945d-3dd3542d9e76\"}",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "V09-unavailable",
+   "scenario": "UI konum unavailable",
+   "expected": "Gönderim engellenmez; eksik görüşme bilgisiyle karışmaz",
+   "observed": "final WAITING_APPROVAL v4; net: POST /submit-for-approval 200 WAITING_APPROVAL v4 36ms; konum={\"noteId\":\"be92a45e-e6a7-4fa0-bee1-df6298ef40dc\"}",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "V11",
+   "scenario": "Başka aktör kaydı değiştirir; sayfa eski readiness/version ile",
+   "expected": "Kopya gönderim yok; canonical refresh/çatışma yönetimi",
+   "observed": "ilk submit=disabled primary=[Görüşme sonucunu gir] readiness=3 / 6 hazır draftNotice=false; yönetici PATCH 200 v3; 3 sn sonra sayfa submit=enabled primary=[Kontrole gönder] readiness=6 / 6 hazır draftNotice=false; submit net: POST /submit-for-approval 200 WAITING_APPROVAL v4 26ms; mesaj=İş yönetici onayına gönderildi ancak konum alınamadı. Konum kaydı saha doğrulaması için önemlidir. Tarayıcıda bu site için konum iznini etkinleştirin. macOS: Sistem Ayarları > Gizlilik ve Güvenlik > K; sonra submit=absent primary=[] readiness=6 / 6 hazır draftNotice=false; final WAITING_APPROVAL v4",
+   "status": "OBSERVED",
+   "evidence": {}
+  },
+  {
+   "id": "V12-ui",
+   "scenario": "Geçerli kayıt → submit → yönetici görünümü",
+   "expected": "WAITING_APPROVAL; yönetici onay/düzeltme görür",
+   "observed": "kayıt sonrası submit=enabled primary=[Kontrole gönder] readiness=6 / 6 hazır draftNotice=false; net: PATCH /meeting-details 200 v3 15ms → POST /submit-for-approval 200 WAITING_APPROVAL v4 39ms; final WAITING_APPROVAL v4; yönetici butonları=Kontrolü tamamla ve işi kapat, Düzeltme için personele geri gönder, İşi iptal et, Kontrolden çıkar ve kayıtları düzenle",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "G-DIALOG",
+   "scenario": "Açık gönderim diyaloğunda başka aktör sonucu boşaltır",
+   "expected": "Kanonik yenileme gelirse onay kilitlenir; gelmezse sunucu 400 ile korur",
+   "observed": "yönetici PATCH 200; onay kilitlendi=true (256 ms); gerekçe görünür=true; yazmalar: -; final IN_PROGRESS v4",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "G-DOUBLE",
+   "scenario": "Hazır kayıtta onaya çift dokunuş",
+   "expected": "Tek POST, tek geçiş",
+   "observed": "yazmalar: POST /submit-for-approval 200 WAITING_APPROVAL; final WAITING_APPROVAL v4",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "G-EXISTING",
+   "scenario": "Kayıtlı tam sonuç + yeni kaydedilmemiş değişiklik",
+   "expected": "Taslak varken gönderim kapalı; taslak atılınca açık",
+   "observed": "kayıtlı primary=\"Kontrole gönder\" submit=enabled reason=\"\" 6 / 6 hazır; değişiklik sonrası primary=\"Düzenlemeye devam et\" submit=disabled reason=\"Kaydedilmemiş görüşme değişiklikleri var. Kontrole göndermeden önce kaydedin.\" 6 / 6 hazır; vazgeç sonrası primary=\"Kontrole gönder\" submit=enabled reason=\"\" 6 / 6 hazır; yazmalar=0",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "G-RECONNECT",
+   "scenario": "Çevrimdışıyken başka aktör tamamlar; tekrar çevrimiçi (SSE yeniden bağlanma)",
+   "expected": "Eski readiness ile aktif submit yok; yeniden bağlanınca kanonik durum",
+   "observed": "başta primary=\"Görüşme sonucunu gir\" submit=disabled reason=\"Kontrole göndermek için önce görüşme sonucunu kaydedin.\" 3 / 6 hazır; çevrimdışı primary=\"Görüşme sonucunu gir\" submit=disabled reason=\"Kontrole göndermek için önce görüşme sonucunu kaydedin.\" 3 / 6 hazır; yönetici PATCH 200; çevrimiçi 503 ms sonra primary=\"Kontrole gönder\" submit=enabled reason=\"\" 6 / 6 hazır; yazmalar=0",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "G-V01",
+   "scenario": "chromium 1440x1000: hazır değil → rehberli giriş → kaydet → gönder",
+   "expected": "Eksik kayıt için POST 0; rehber birincil; kayıttan sonra Kontrole gönder",
+   "observed": "başta primary=\"Görüşme sonucunu gir\" submit=disabled reason=\"Kontrole göndermek için önce görüşme sonucunu kaydedin.\" 3 / 6 hazır; zorla tıklama=clicked, diyalog açıldı=false; taslak primary=\"Düzenlemeye devam et\" submit=disabled reason=\"Kaydedilmemiş görüşme değişiklikleri var. Kontrole göndermeden önce kaydedin.\" 3 / 6 hazır, kapatınca odak=\"Düzenlemeye devam et\"; taslak korundu=true; kayıt sonrası primary=\"Kontrole gönder\" submit=enabled reason=\"\" 6 / 6 hazır, odak=\"Kontrole gönder\"; yazmalar: PATCH /meeting-details 200 → POST /submit-for-approval 200 WAITING_APPROVAL; final WAITING_APPROVAL v4",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "G-V10",
+   "scenario": "webkit 390x844: hazır değil → rehberli giriş → kaydet → gönder",
+   "expected": "Eksik kayıt için POST 0; rehber birincil; kayıttan sonra Kontrole gönder",
+   "observed": "başta primary=\"Görüşme sonucunu gir\" submit=disabled reason=\"Kontrole göndermek için önce görüşme sonucunu kaydedin.\" 3 / 6 hazır; zorla tıklama=clicked, diyalog açıldı=false; taslak primary=\"Düzenlemeye devam et\" submit=disabled reason=\"Kaydedilmemiş görüşme değişiklikleri var. Kontrole göndermeden önce kaydedin.\" 3 / 6 hazır, kapatınca odak=\"Düzenlemeye devam et\"; taslak korundu=true; kayıt sonrası primary=\"Kontrole gönder\" submit=enabled reason=\"\" 6 / 6 hazır, odak=\"Kontrole gönder\"; yazmalar: PATCH /meeting-details 200 → POST /submit-for-approval 200 WAITING_APPROVAL; final WAITING_APPROVAL v4",
+   "status": "PASS",
+   "evidence": {}
+  }
+ ],
+ "flags_on": [
+  {
+   "id": "V12-ui",
+   "scenario": "Geçerli kayıt → submit → yönetici görünümü",
+   "expected": "WAITING_APPROVAL; yönetici onay/düzeltme görür",
+   "observed": "kayıt sonrası submit=enabled primary=[Kontrole gönder] readiness=6 / 6 hazır draftNotice=false; net: PATCH /meeting-details 200 v3 14ms → POST /submit-for-approval 200 WAITING_APPROVAL v4 25ms; final WAITING_APPROVAL v4; yönetici butonları=Kontrolü tamamla ve işi kapat, Düzeltme için personele geri gönder, İşi iptal et, Kontrolden çıkar ve kayıtları düzenle",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "G-DIALOG",
+   "scenario": "Açık gönderim diyaloğunda başka aktör sonucu boşaltır",
+   "expected": "Kanonik yenileme gelirse onay kilitlenir; gelmezse sunucu 400 ile korur",
+   "observed": "yönetici PATCH 200; onay kilitlendi=true (257 ms); gerekçe görünür=true; yazmalar: -; final IN_PROGRESS v4",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "G-DOUBLE",
+   "scenario": "Hazır kayıtta onaya çift dokunuş",
+   "expected": "Tek POST, tek geçiş",
+   "observed": "yazmalar: POST /submit-for-approval 200 WAITING_APPROVAL; final WAITING_APPROVAL v4",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "G-EXISTING",
+   "scenario": "Kayıtlı tam sonuç + yeni kaydedilmemiş değişiklik",
+   "expected": "Taslak varken gönderim kapalı; taslak atılınca açık",
+   "observed": "kayıtlı primary=\"Kontrole gönder\" submit=enabled reason=\"\" 6 / 6 hazır; değişiklik sonrası primary=\"Düzenlemeye devam et\" submit=disabled reason=\"Kaydedilmemiş görüşme değişiklikleri var. Kontrole göndermeden önce kaydedin.\" 6 / 6 hazır; vazgeç sonrası primary=\"Kontrole gönder\" submit=enabled reason=\"\" 6 / 6 hazır; yazmalar=0",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "G-RECONNECT",
+   "scenario": "Çevrimdışıyken başka aktör tamamlar; tekrar çevrimiçi (SSE yeniden bağlanma)",
+   "expected": "Eski readiness ile aktif submit yok; yeniden bağlanınca kanonik durum",
+   "observed": "başta primary=\"Görüşme sonucunu gir\" submit=disabled reason=\"Kontrole göndermek için önce görüşme sonucunu kaydedin.\" 3 / 6 hazır; çevrimdışı primary=\"Görüşme sonucunu gir\" submit=disabled reason=\"Kontrole göndermek için önce görüşme sonucunu kaydedin.\" 3 / 6 hazır; yönetici PATCH 200; çevrimiçi 504 ms sonra primary=\"Kontrole gönder\" submit=enabled reason=\"\" 6 / 6 hazır; yazmalar=0",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "G-V01",
+   "scenario": "chromium 1440x1000: hazır değil → rehberli giriş → kaydet → gönder",
+   "expected": "Eksik kayıt için POST 0; rehber birincil; kayıttan sonra Kontrole gönder",
+   "observed": "başta primary=\"Görüşme sonucunu gir\" submit=disabled reason=\"Kontrole göndermek için önce görüşme sonucunu kaydedin.\" 3 / 6 hazır; zorla tıklama=clicked, diyalog açıldı=false; taslak primary=\"Düzenlemeye devam et\" submit=disabled reason=\"Kaydedilmemiş görüşme değişiklikleri var. Kontrole göndermeden önce kaydedin.\" 3 / 6 hazır, kapatınca odak=\"Düzenlemeye devam et\"; taslak korundu=true; kayıt sonrası primary=\"Kontrole gönder\" submit=enabled reason=\"\" 6 / 6 hazır, odak=\"Kontrole gönder\"; yazmalar: PATCH /meeting-details 200 → POST /submit-for-approval 200 WAITING_APPROVAL; final WAITING_APPROVAL v4",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "G-V10",
+   "scenario": "webkit 390x844: hazır değil → rehberli giriş → kaydet → gönder",
+   "expected": "Eksik kayıt için POST 0; rehber birincil; kayıttan sonra Kontrole gönder",
+   "observed": "başta primary=\"Görüşme sonucunu gir\" submit=disabled reason=\"Kontrole göndermek için önce görüşme sonucunu kaydedin.\" 3 / 6 hazır; zorla tıklama=clicked, diyalog açıldı=false; taslak primary=\"Düzenlemeye devam et\" submit=disabled reason=\"Kaydedilmemiş görüşme değişiklikleri var. Kontrole göndermeden önce kaydedin.\" 3 / 6 hazır, kapatınca odak=\"Düzenlemeye devam et\"; taslak korundu=true; kayıt sonrası primary=\"Kontrole gönder\" submit=enabled reason=\"\" 6 / 6 hazır, odak=\"Kontrole gönder\"; yazmalar: PATCH /meeting-details 200 → POST /submit-for-approval 200 WAITING_APPROVAL; final WAITING_APPROVAL v4",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "PM-UI",
+   "scenario": "PM: kayıt sonrası sonuç eksik → rehberli giriş → kaydet → gönder",
+   "expected": "Eksikken gönderim kapalı; kayıttan sonra başarılı; retrospektif işaret korunur",
+   "observed": "record-past-meeting 200 IN_PROGRESS; başta primary=\"Görüşme sonucunu gir\" submit=disabled reason=\"Kontrole göndermek için önce görüşme sonucunu kaydedin.\"; kayıt sonrası primary=\"Kontrole gönder\" submit=enabled reason=\"\"; yazmalar: PATCH /meeting-details 200 → POST /submit-for-approval 200 WAITING_APPROVAL; final WAITING_APPROVAL v4 retro=true",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "PAIR-UI",
+   "scenario": "SALE-002: bağlı satışlı ziyaret, sonuç eksik → kaydet → birlikte gönder",
+   "expected": "Eksikken kapalı; kayıttan sonra ziyaret ve satış birlikte kontrole",
+   "observed": "sale create 201; başta primary=\"Görüşme sonucunu gir\" submit=disabled reason=\"Kontrole göndermek için önce görüşme sonucunu kaydedin.\"; kayıt sonrası primary=\"Kontrole gönder\" submit=enabled reason=\"\"; diyalog pair notu=true; yazmalar: PATCH /meeting-details 200 → POST /submit-for-approval 200 WAITING_APPROVAL; ziyaret WAITING_APPROVAL v4; satış WAITING_APPROVAL v2",
+   "status": "PASS",
+   "evidence": {}
+  }
+ ]
+}

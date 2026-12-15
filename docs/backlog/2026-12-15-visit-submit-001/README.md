@@ -188,7 +188,84 @@ Kapsam dışı ayrı gözlem (öneri yok, karar gerekir): V07'de kaydedilmemiş 
 
 - Production'daki kesin eksik alan ve personelin gerçek adımları bilinmiyor (fieldErrors saklanmıyor). İstenirse ayrı bir karar ile 400 fieldErrors'ın intent kaydına yazılması değerlendirilebilir.
 - Gerçek iOS cihazı, telefon görüşmesi sırasında arka plan ve gerçek SSE yeniden bağlanma: NOT RUN.
-- Bağlı satış (SALE-002 pair) ve PM geçmiş görüşme yolu: NOT RUN.
+- Bağlı satış (SALE-002 pair) ve PM geçmiş görüşme yolu: §7 sırasında NOT RUN; §8.4'te koşuldu.
 - ChatGPT Space sayfasına bu ajan erişemiyor; rapor bu dokümanda tutuldu.
 
-**İnceleme/test tamamlandı. Düzeltme için ayrı yetki gerekir; merge/deploy HOLD.**
+**İnceleme/test tamamlandı.** Kullanıcı 15 Aralık 2026'da A ve B için kodlama onayı verdi (aynı PR üzerinden); uygulama raporu §8'dedir. Merge ve production deploy HOLD.
+
+## 8. A/B uygulama raporu — 15 Aralık 2026
+
+Onay: "A ve B için kodlama onayı verelim, mevcut #705 üzerinden ilerleyelim. Merge ve production deploy şimdilik HOLD." C (kaydedilmemiş taslağın kaybı, V07) bu PR'da uygulanmadı; ayrı iş olarak kalır.
+
+### 8.1 Değişiklik kapsamı
+
+Yalnız web sunum katmanı. Sunucu, migration, API alanı, `allowedCommands`, `MEETING_NOT_READY` 400 guard'ı, idempotency ve SALE-002 pair transaction'ı değişmedi.
+
+| Dosya | Değişiklik |
+| --- | --- |
+| `web/src/jobs/meeting-submit-gate.ts` (yeni) | Saf `deriveMeetingSubmitGate()`: yalnız `SALES_MEETING` + `IN_PROGRESS` + izinli `SUBMIT_FOR_APPROVAL`. Öncelik sırası: belirsiz kayıt → kaydedilmemiş taslak → readiness yok (`null`, fail-safe kapalı) → `ready:true` (kapı yok) → görüşme alanı eksik → diğer maddeler eksik. Yerel readiness hesaplanmaz; yalnız kanonik `submissionReadiness` okunur. |
+| `web/src/jobs/JobDecisionPanel.tsx` | `submitGate` prop'u: gönder komutu kilitlenir, `aria-describedby` ile görünür bir `role="status"` gerekçeye bağlanır. Eylem varsa birincil yuvada rehber eylem görünür ve kilitli "Kontrole gönder" ilk ikincil olur. Birincil düğüm aynı DOM öğesi kalır, bu yüzden odak geri dönüşü korunur. |
+| `web/src/jobs/MeetingDetails.tsx` | Mevcut sonuç çekmecesini dışarıdan açma isteği (`openRequest`). Çekmece kapanınca odak, onu açan öğeye döner. |
+| `web/src/JobDetail.tsx` | Kapıyı türetir ve panele/diyaloğa geçirir. Aynı kontrol üç yerde uygulanır: `command()` girişi, `execute()` (yeni lifecycle gönderimi) ve açık diyalogun `validateDialogPrelude`/onay kilidi. Belirsiz bir gönderimin aynı action ID/gövdeyle tekrarı (`retryUncertainAttempt`) kapıdan muaftır. `submitDraftWarning` kapı mesajını kullanır. |
+
+### 8.2 UI ekran özeti (UI-009 ön kontrolü)
+
+- Ekran tipi: JobCard detay — personel, ziyaret (`SALES_MEETING`), `IN_PROGRESS`.
+- Bölgeler (mantıksal sıra): başlık/durum → yaşam döngüsü şeridi → "Şimdi sizden beklenen" → detay tablosu → "İşlemler": Kontrole hazırlık listesi ve karar paneli (konum bilgisi, kapı gerekçesi, birincil, ikincil) → notlar/etkinlik.
+- Desenler: **P-01** (sorumluluk bölgesi başına tek birincil eylem, somut Türkçe etiket) ve **P-02** (karar yüzeyi; `ResponsiveFormDrawer` odak içi tutma ve geri dönüş). **P-14** imza şeridine dokunulmadı.
+- Sahip bileşenler: `JobDecisionPanel`, `MeetingDetailsSection`/`ResponsiveFormDrawer`, `JobWorkflowDialog`. Yeni bileşen, ARIA protokolü veya düzen yok.
+- Durum → birincil eylem:
+
+| Durum | Birincil | "Kontrole gönder" | Gerekçe metni |
+| --- | --- | --- | --- |
+| Sonuç eksik | Görüşme sonucunu gir | kilitli | Kontrole göndermek için önce görüşme sonucunu kaydedin. |
+| Kaydedilmemiş taslak | Düzenlemeye devam et | kilitli | Kaydedilmemiş görüşme değişiklikleri var. Kontrole göndermeden önce kaydedin. |
+| Kayıt belirsiz | Kaydı incele | kilitli | Görüşme kaydının sonucu doğrulanamadı. Kontrole göndermeden önce kaydı inceleyin. |
+| Readiness yok/`null` | Kontrole gönder (kilitli) | kilitli | Kontrole hazırlık durumu doğrulanamadı. Güncel bilgiler yüklendiğinde tekrar deneyin. |
+| Hazır ve temiz | Kontrole gönder | açık | — |
+
+- **Sahip incelemesine açık nokta:** §8 önerisindeki "Değişiklikleri kaydet" etiketi yerine mevcut "Düzenlemeye devam et" kullanıldı. Sebep: eylem kaydetmiyor, mevcut çekmeceyi açıyor; dürüst eylem adı ve mevcut metinle tutarlılık. Kaydetme çekmecedeki "Görüşme sonucunu kaydet" ile yapılır.
+- "Tamamlanma sonucu" karışıklığı hipotezi (H5): kapı, sonuç eksikken diyalogu hiç açtırmadığı için bu alana artık eksik bir kayıtla ulaşılamıyor. Not alanı ve backend zorunluluğu korundu; metin/düzen değişikliği yapılmadı.
+- impeccable (UI-008) incelemesi girdi olarak kullanıldı; yeni desen veya varyasyon önerisi gerekmedi.
+
+### 8.3 Kalıcı regresyon testleri
+
+- `web/tests/meeting-submit-gate.test.tsx` (yeni, 12 test): saf kapı (tür/durum/izin filtresi, öncelik sırası, `null` readiness, düzenleme yetkisi yokken eylemsiz) ve `JobDecisionPanel` DOM'u (rehber birincil, kilitli ve gerekçeye bağlı gönder, aynı düğümün korunması).
+- `web/tests/job-detail.test.tsx` (`VISIT-SUBMIT-001 meeting submit gate`, 4 test):
+  - V01: rehber birincil → çekmece açılır → odak geri döner; 0 yazma.
+  - V03: kaydedilmemiş taslak.
+  - Açık diyalogdayken kanonik yenileme `ready:false` getirir → onay kilitli, gerekçe görünür, 0 POST.
+  - Belirsiz gönderimin birebir tekrarı kapıdan geçer.
+- Fixture düzeltmeleri: gönderilebilir ziyaret fixture'ları artık sunucunun her zaman döndürdüğü kanonik `ready` readiness'ı taşıyor (`follow-up-staff-auto`, `sale-pair-ui`, `manager-review`). `job-detail-committed-refresh` beklentisi yeni davranışa çevrildi: taslak kirliyken diyalog açılmaz.
+
+### 8.4 Gerçek UI RED→GREEN (izole ortam)
+
+Ortam: §7.1'deki izole kurulum. PG17 geçici küme, gerçek `server/dist` ve `web/dist` (bu değişiklikle yeniden derlendi), sentetik veri, dış ağ engeli. Bir koşu bayraklar kapalı, bir koşu `PAST_MEETING_RECOVERY_ENABLED` + `JOB_OUTCOME_REVIEW_ENABLED` açık yapıldı. İki ortam da kapatıldı ve temizlendi. Harness: [`harness/`](harness/README.md). Sonuçlar: [`evidence/results-green.json`](evidence/results-green.json).
+
+| ID | Önce (§7) | Şimdi (kapalı / açık bayrak) | Gözlem |
+| --- | --- | --- | --- |
+| V01 masaüstü Chromium | RED | PASS / PASS | Birincil "Görüşme sonucunu gir"; gönder kilitli; zorla tıklama diyalog açmaz; taslakta "Düzenlemeye devam et", taslak korunur; kayıttan sonra odak "Kontrole gönder"de. Ağ: `PATCH 200 → POST 200` (POST'tan önce 0 gönderim). |
+| V03 taslak (V01/V10 içinde ve G-EXISTING) | RED | PASS / PASS | Kayıtlı tam sonuç + yeni değişiklik → kilitli; vazgeçince yeniden açık; 0 yazma. |
+| V10 390×844 WebKit | RED | PASS / PASS | V01 ile aynı akış, mobil dokunma bağlamında. |
+| G-DIALOG | — | PASS / PASS | Diyalog açıkken yönetici sonucu boşaltır → yaklaşık 256 ms içinde onay kilitlenir, gerekçe görünür, 0 POST; DB `IN_PROGRESS`. |
+| G-DOUBLE | — | PASS / PASS | Onaya çift dokunuş → tek POST, tek geçiş. |
+| G-RECONNECT | — | PASS / PASS | Çevrimdışıyken başka aktör tamamlar → kilit sürer; tekrar çevrimiçi olunca yaklaşık 0,5 sn'de kanonik "hazır". |
+| PM geçmiş görüşme | NOT RUN | — / PASS | `record-past-meeting 200` → sonuç eksik → rehber → kaydet → gönder; `WAITING_APPROVAL`, retrospektif işaret korunur. |
+| SALE-002 pair | NOT RUN | — / PASS | Bağlı satışlı ziyaret: eksikken kilitli → kayıttan sonra ziyaret ve satış birlikte `WAITING_APPROVAL`. |
+| V02, PROD-SEQ, V04/V06/V09/V11/V12 API | PASS | PASS | Doğrudan API eksik kayıtta hâlâ `400 MEETING_NOT_READY`; yarış, çift gönderim, aynı gövde tekrarı ve konum sonuçları değişmedi. |
+| V04, V05, V06, V09 (3 konum durumu), V12 UI | PASS | PASS | Kayıt sürerken gönder yok; belirsiz kayıt "Kaydı incele" ile kilitli, özgün istek tekrarı sonrası açık. |
+| V07 | OBSERVED | OBSERVED | Taslak sayfa yenilemesinde yine kaybolur (C, kapsam dışı). |
+| V11 UI | OBSERVED | OBSERVED | Kanonik yenileme 3 sn içinde gelir; gönderim başarılı. |
+| V08 gerçek saat | PASS | tekrar koşulmadı | Sunucu kodu değişmedi. |
+
+Harness notu: zorunlu takip önerisi yüklenmeden onaya basılırsa diyalog bekler. İlk GREEN koşusunda V09 zaman aşımı/alınamama için yanlış FAIL bu yüzdendi (dbg kanıtı). Bekleme eklenince PASS oldu; uygulama hatası değil.
+
+Kanıt sınırları: tam sayfa ekran görüntülerinde mobil sabit alt gezinme panel gerekçesinin üstüne biniyor. Gerekçe metninin varlığı DOM ile doğrulandı. Gerçek iOS cihazı ve telefon görüşmesi sırasında arka plan: NOT RUN.
+
+### 8.5 Doğrulama
+
+- `cd web && npm test -- --run`: 4373 geçti, 1 başarısız. Başarısız olan `tests/duplicate-review-ui.test.tsx` F17, temiz `origin/main` (`c2ab2bb`) üzerinde de aynı şekilde başarısız. Bu değişiklikle ilgisiz, önceden var olan bir hata.
+- `cd web && npm run build`: geçti. `cd server && npm run build`: geçti.
+- Sunucu Vitest yerelde koşulmadı (sunucu kodu değişmedi); hosted CI exact-head sonucu PR'da raporlanır.
+
+**A ve B uygulandı. C ayrı iş. Merge ve production deploy ayrı onay bekliyor (HOLD).**

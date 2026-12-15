@@ -97,7 +97,8 @@ import { SignalGlyph } from './ui/signal-icons';
 import { WheelDateTimeField } from './ui/WheelDateTimeField';
 import { formatWheelDisplay } from './ui/wheel-datetime';
 import { JobApprovalReviewPanel } from './jobs/JobApprovalReviewPanel';
-import { JobDecisionPanel } from './jobs/JobDecisionPanel';
+import { JobDecisionPanel, type SubmitGatePresentation } from './jobs/JobDecisionPanel';
+import { deriveMeetingSubmitGate, type MeetingSubmitGate } from './jobs/meeting-submit-gate';
 import { PastMeetingPendingBadge } from './jobs/PastMeetingPendingBadge';
 import { PastMeetingRecordDrawer } from './jobs/PastMeetingRecordDrawer';
 import {
@@ -1057,7 +1058,7 @@ export function JobDetailPanel({
   changeRequest, assignmentOffer, outcomeReview,
   overdueHistory, onCreateFollowUp, existingChildrenCount, messagingAction,
   messagingActionVisible = false, invalidationAction, mutationLocked = false, meetingWriteLocked = false,
-  deadlineExtensionError = null, pairGuidance, pairManagedCommand = null,
+  deadlineExtensionError = null, pairGuidance, pairManagedCommand = null, submitGate = null,
 }: {
   job: JobCard;
   items: DeliveryItem[];
@@ -1122,6 +1123,8 @@ export function JobDetailPanel({
   invalidationAction?: ReactNode;
   mutationLocked?: boolean;
   meetingWriteLocked?: boolean;
+  /** VISIT-SUBMIT-001: why a new meeting submission is not offered yet. */
+  submitGate?: SubmitGatePresentation | null;
   /** SALE-002 §4.2: server-named next action for a redirected pair command. */
   pairGuidance?: ReactNode;
   /** SALE-002 S2: sale command the live visit pair withholds from this card. */
@@ -1274,6 +1277,7 @@ export function JobDetailPanel({
       startLocationCaptureEnabled={job.workflowContext.startLocationCaptureEnabled}
       submitLocationCaptureEnabled={job.workflowContext.submitLocationCaptureEnabled}
       startScheduleBlockedReason={startScheduleBlockedReason(job)}
+      submitGate={submitGate}
       onCommand={onCommand}
       onRecordEdit={onRecordEdit}
     />
@@ -1978,6 +1982,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const meetingAttemptRef = useRef<PatchMeetingDetailsInput | null>(null);
   const [meetingAttempt, setMeetingAttempt] = useState<PatchMeetingDetailsInput | null>(null);
   const [meetingDraftDirty, setMeetingDraftDirty] = useState(false);
+  // VISIT-SUBMIT-001: the decision panel asks the existing meeting editor to open.
+  const [meetingOpenRequest, setMeetingOpenRequest] = useState<{ returnFocus: HTMLElement | null } | null>(null);
+  const clearMeetingOpenRequest = useCallback(() => setMeetingOpenRequest(null), []);
 
   function retainMeetingAttempt(input: PatchMeetingDetailsInput | null) {
     if (meetingAttemptRef.current === input) return;
@@ -2966,6 +2973,26 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     });
   }
   /**
+   * VISIT-SUBMIT-001: a NEW meeting submission needs the server's permission,
+   * canonical readiness, a clean draft and no unresolved meeting write. The
+   * exact replay of an uncertain lifecycle attempt is never gated here.
+   */
+  function meetingSubmitGateFor(detail: LoadedJobDetail): MeetingSubmitGate | null {
+    if (detail.kind !== 'SALES_MEETING') return null;
+    const { allowedActions } = detail.job.workflowContext;
+    return deriveMeetingSubmitGate({
+      type: detail.job.type,
+      status: detail.job.status,
+      allowedCommands: detail.job.workflowContext.allowedCommands,
+      readiness: detail.job.workflowContext.submissionReadiness,
+      draftDirty: meetingDraftDirty,
+      writeUncertain: meetingAttemptRef.current !== null || meetingAttempt !== null,
+      canEditMeeting: allowedActions.includes('VIEW_MEETING_RESULT')
+        && allowedActions.includes('EDIT_MEETING_RESULT')
+        && detail.meetingDetails !== null && !editing,
+    });
+  }
+  /**
    * SALE-002 §4.2: the linked sale only coordinates while it is active and
    * shares the visit's assignee. Anything else omits `expectedSaleVersion`.
    */
@@ -3023,6 +3050,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   ) {
     if (state.kind !== 'ready' || mutationOwner.current?.sessionToken === sessionLifetime.current.token) return;
     if (withdrawEditAttempt.current || (lifecycleAttempt.current && lifecycleAttempt.current.command !== command)) return;
+    // VISIT-SUBMIT-001: only a new submission is gated; a retained attempt is
+    // the exact replay of an uncertain request and must stay reachable.
+    if (command === 'SUBMIT_FOR_APPROVAL' && !lifecycleAttempt.current
+      && meetingSubmitGateFor(state.detail) !== null) return;
     const owner = startMutationOperation();
     if (!owner) return;
     const operationJobId = jobId;
@@ -4201,6 +4232,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       return;
     }
     if (commandName === 'SUBMIT_FOR_APPROVAL') {
+      if (meetingSubmitGateFor(state.detail) !== null) return;
       const transition = findTransition(presentation, 'SUBMIT_FOR_APPROVAL');
       if (!transition) return;
       dialogTriggerRef.current = trigger;
@@ -4505,6 +4537,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     }
 
     if (dialog.kind === 'submit') {
+      // VISIT-SUBMIT-001: readiness or the draft may change while the dialog
+      // is open (save elsewhere, canonical refresh); re-check before sending.
+      const gate = state.kind === 'ready' ? meetingSubmitGateFor(state.detail) : null;
+      if (gate) return gate.message;
       const job = state.kind === 'ready' ? state.detail.job : null;
       const meetingDetails = state.kind === 'ready' && state.detail.kind === 'SALES_MEETING'
         ? state.detail.meetingDetails
@@ -4757,6 +4793,14 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     || saleCorrectionLocked || recoveryBusy || committedStale !== null;
   const meetingWriteUncertain = meetingAttempt !== null;
   const invalidationLocked = meetingEditorLocked || meetingWriteUncertain;
+  const meetingSubmitGate = meetingSubmitGateFor(detail);
+  const submitGatePresentation: SubmitGatePresentation | null = meetingSubmitGate ? {
+    message: meetingSubmitGate.message,
+    actionLabel: meetingSubmitGate.action?.label ?? null,
+    onAction: meetingSubmitGate.action
+      ? (trigger) => setMeetingOpenRequest({ returnFocus: trigger })
+      : undefined,
+  } : null;
   // JOB-010 recovery: the assignment guidance reuses the one record-edit
   // reassignment flow the decision panel already offers.
   const detailPresentation = presentationFor(detail);
@@ -4878,6 +4922,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       mutationPending={meetingEditorLocked}
       retainedAttempt={meetingAttempt}
       onDraftChange={setMeetingDraftDirty}
+      openRequest={meetingOpenRequest}
+      onOpenRequestHandled={clearMeetingOpenRequest}
       submissionError={meetingSubmissionError}
       onSave={saveMeeting}
       pageOwnsReceipt
@@ -5082,6 +5128,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     existingChildrenCount={followUpChildrenCount}
     mutationLocked={invalidationMutationLocked || uncertain || saleCorrectionLocked || committedStale !== null}
     meetingWriteLocked={meetingWriteUncertain}
+    submitGate={submitGatePresentation}
     pairGuidance={pairGuidance ? <SalePairGuidanceNotice guidance={pairGuidance} /> : undefined}
     pairManagedCommand={detail.kind === 'SALE' && !saleOriginPending
       && detail.saleDetails.sourceVisit.kind === 'SALE_FROM_VISIT'
@@ -5155,10 +5202,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       fieldVerification={fieldVerificationJob
         ? <FieldVerification value={fieldVerification} disabled={pending || uncertain} /> : undefined}
       confirmBlocked={(!uncertain && fieldVerification.blocked) || meetingWriteUncertain || (dialog.kind === 'approve' && detail.kind === 'SALES_MEETING'
-        && pairState.kind === 'loading')}
-      submitDraftWarning={meetingDraftDirty && viewMeeting && editMeeting
-        ? 'Kaydedilmemiş görüşme değişiklikleri var. Kontrole gönderirseniz yalnızca kayıtlı görüşme bilgileri kullanılır.'
-        : undefined}
+        && pairState.kind === 'loading')
+        || (!uncertain && dialog.kind === 'submit' && meetingSubmitGate !== null)}
+      submitDraftWarning={!uncertain && meetingSubmitGate ? meetingSubmitGate.message : undefined}
       validatePrelude={validateDialogPrelude}
       onClose={() => { if (!uncertain) closeDialog(); }}
       onConfirm={confirmDialog}
