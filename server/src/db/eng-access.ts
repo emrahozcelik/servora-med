@@ -1,0 +1,235 @@
+import { createHash } from 'node:crypto';
+import type { PoolClient } from 'pg';
+
+type Connection = Pick<PoolClient, 'query'>;
+
+/** V10 head. */
+export const ENG_HEAD = '087_eng_meeting_history';
+
+export const engTables = [
+  'job_card_meeting_submissions',
+  'job_card_meeting_submission_resolutions',
+] as const;
+
+/**
+ * Pinned sha256 of the reviewed ENG guard routine sources, computed from
+ * `pg_proc.prosrc` on PostgreSQL 17 from both a migrated catalog and a
+ * pg_dump/pg_restore round trip.
+ */
+export const engGuardHashes: Readonly<Record<'eng_history_write' | 'eng_history_commit', string>> = {
+  eng_history_write: 'ccd05e3ab7348146b79b881ff61fc646dc44bd8c9411e63a36a59e3e838240a8',
+  eng_history_commit: '89d8087451363c212947ca32e183b16284b7364444e19899bce3bef7a6570103',
+};
+
+const engIndexes = [
+  'job_card_meeting_submissions_sale_card_idx',
+  'job_card_meeting_submission_resolutions_sale_card_idx',
+  'job_card_meeting_submission_resolutions_follow_up_card_idx',
+  'job_card_meeting_submission_resolutions_delivery_card_idx',
+  'job_card_meeting_submission_resolutions_tip_activity_idx',
+  'job_card_activity_logs_eng_proposal_submission_idx',
+  'job_card_activity_logs_eng_proposal_previous_idx',
+  'job_card_activity_logs_eng_proposal_receipt_idx',
+] as const;
+
+/**
+ * Accepted sha256 digests of the sorted K-ENG1-2 inventory lines. The first
+ * value is the migrated catalog; the second is PostgreSQL 17 pg_restore's
+ * equivalent deparse of the same CHECK constraints (079 precedent).
+ */
+export const engInventoryDigests = [
+  '28bd4f0eb7fe337eb6183c683a38411461edefbd474b21bbd08dc6c83c65e7c7',
+  '1a4931c81ddd1e7bfdde72a8aeb0ef9115a2e9248248447f93018086dff3aaf4',
+] as const;
+
+type ExpectedEngTrigger = {
+  table: string;
+  name: string;
+  tgtype: number;
+  isConstraint: boolean;
+  deferrable: boolean;
+  deferred: boolean;
+  routine: 'eng_history_write' | 'eng_history_commit';
+  definition: string;
+};
+
+const expectedEngTriggers: readonly ExpectedEngTrigger[] = [
+  {
+    table: 'job_card_meeting_submissions', name: 'eng_write_after', tgtype: 5,
+    isConstraint: false, deferrable: false, deferred: false, routine: 'eng_history_write',
+    definition: 'CREATE TRIGGER eng_write_after AFTER INSERT ON public.job_card_meeting_submissions FOR EACH ROW EXECUTE FUNCTION servora_guard.eng_history_write()',
+  },
+  {
+    table: 'job_card_meeting_submissions', name: 'eng_write_before', tgtype: 11,
+    isConstraint: false, deferrable: false, deferred: false, routine: 'eng_history_write',
+    definition: 'CREATE TRIGGER eng_write_before BEFORE DELETE ON public.job_card_meeting_submissions FOR EACH ROW EXECUTE FUNCTION servora_guard.eng_history_write()',
+  },
+  {
+    table: 'job_card_meeting_submission_resolutions', name: 'eng_write_after', tgtype: 5,
+    isConstraint: false, deferrable: false, deferred: false, routine: 'eng_history_write',
+    definition: 'CREATE TRIGGER eng_write_after AFTER INSERT ON public.job_card_meeting_submission_resolutions FOR EACH ROW EXECUTE FUNCTION servora_guard.eng_history_write()',
+  },
+  {
+    table: 'job_card_meeting_submission_resolutions', name: 'eng_commit', tgtype: 9,
+    isConstraint: true, deferrable: true, deferred: true, routine: 'eng_history_commit',
+    definition: 'CREATE CONSTRAINT TRIGGER eng_commit AFTER DELETE ON public.job_card_meeting_submission_resolutions DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION servora_guard.eng_history_commit()',
+  },
+  {
+    table: 'job_card_activity_logs', name: 'eng_write_after', tgtype: 5,
+    isConstraint: false, deferrable: false, deferred: false, routine: 'eng_history_write',
+    definition: 'CREATE TRIGGER eng_write_after AFTER INSERT ON public.job_card_activity_logs FOR EACH ROW WHEN ((new.meeting_proposal_submission_id IS NOT NULL)) EXECUTE FUNCTION servora_guard.eng_history_write()',
+  },
+  {
+    table: 'job_card_activity_logs', name: 'eng_write_before', tgtype: 19,
+    isConstraint: false, deferrable: false, deferred: false, routine: 'eng_history_write',
+    definition: 'CREATE TRIGGER eng_write_before BEFORE UPDATE ON public.job_card_activity_logs FOR EACH ROW EXECUTE FUNCTION servora_guard.eng_history_write()',
+  },
+  {
+    table: 'job_card_lifecycle_intents', name: 'eng_write_before', tgtype: 19,
+    isConstraint: false, deferrable: false, deferred: false, routine: 'eng_history_write',
+    definition: 'CREATE TRIGGER eng_write_before BEFORE UPDATE ON public.job_card_lifecycle_intents FOR EACH ROW WHEN (((old.state)::text <> \'PENDING\'::text)) EXECUTE FUNCTION servora_guard.eng_history_write()',
+  },
+  {
+    table: 'processed_actions', name: 'eng_write_before', tgtype: 19,
+    isConstraint: false, deferrable: false, deferred: false, routine: 'eng_history_write',
+    definition: 'CREATE TRIGGER eng_write_before BEFORE UPDATE ON public.processed_actions FOR EACH ROW WHEN (((old.status)::text <> \'processing\'::text)) EXECUTE FUNCTION servora_guard.eng_history_write()',
+  },
+  {
+    table: 'job_card_meeting_details', name: 'eng_commit', tgtype: 21,
+    isConstraint: true, deferrable: true, deferred: true, routine: 'eng_history_commit',
+    definition: 'CREATE CONSTRAINT TRIGGER eng_commit AFTER INSERT OR UPDATE ON public.job_card_meeting_details DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION servora_guard.eng_history_commit()',
+  },
+];
+
+/**
+ * Verify the two ENG guard routines and the exact nine ENG trigger bindings.
+ * V3 guard verification remains in outcome-access.ts; together the two checks
+ * pin the complete guard schema inventory at 087.
+ */
+export async function verifyEngGuards(client: Connection, owner: string): Promise<void> {
+  const { rows } = await client.query<{ valid: boolean }>(`
+    WITH guards AS (
+      SELECT oid FROM pg_namespace n WHERE nspname='servora_guard' AND nspowner=$1::regrole
+        AND NOT EXISTS (SELECT FROM aclexplode(coalesce(nspacl,acldefault('n',nspowner))) WHERE grantee<>nspowner)
+    ), routines AS (
+      SELECT p.* FROM pg_proc p WHERE pronamespace IN (SELECT oid FROM guards)
+        AND proname IN ('eng_history_write','eng_history_commit')
+    )
+    SELECT (SELECT count(*)=1 FROM guards)
+      AND (SELECT count(*)=2 AND count(*) FILTER (WHERE proname='eng_history_write')=1
+        AND count(*) FILTER (WHERE proname='eng_history_commit')=1 AND bool_and((
+          proowner=$1::regrole AND pronargs=0 AND prokind='f' AND prorettype='trigger'::regtype
+          AND prolang=(SELECT oid FROM pg_language WHERE lanname='plpgsql')
+          AND prosecdef AND NOT proleakproof AND NOT proretset AND NOT proisstrict
+          AND provolatile='v' AND proparallel='u' AND proconfig=ARRAY['search_path=pg_catalog, pg_temp']
+          AND encode(sha256(convert_to(prosrc,'UTF8')),'hex')=CASE proname
+            WHEN 'eng_history_write' THEN $2 ELSE $3 END
+          AND NOT EXISTS (SELECT FROM aclexplode(coalesce(proacl,acldefault('f',proowner))) WHERE grantee<>proowner)
+        ) IS TRUE) FROM routines) AS valid
+  `, [owner, engGuardHashes.eng_history_write, engGuardHashes.eng_history_commit]);
+  if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
+
+  const triggers = await client.query<{
+    table_name: string; name: string; tgtype: number; tgenabled: string;
+    tgdeferrable: boolean; tginitdeferred: boolean; constraint_trigger: boolean;
+    routine: string | null; definition: string; tgnargs: number; tgattr: string;
+    no_old_table: boolean; no_new_table: boolean;
+  }>(`
+    SELECT c.relname AS table_name, t.tgname AS name, t.tgtype, t.tgenabled,
+           t.tgdeferrable, t.tginitdeferred, (t.tgconstraint<>0) AS constraint_trigger,
+           p.proname AS routine, pg_get_triggerdef(t.oid) AS definition,
+           t.tgnargs, t.tgattr::text AS tgattr,
+           (t.tgoldtable IS NULL) AS no_old_table, (t.tgnewtable IS NULL) AS no_new_table
+    FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
+    LEFT JOIN pg_proc p ON p.oid=t.tgfoid
+    WHERE NOT t.tgisinternal AND t.tgname IN ('eng_write_after','eng_write_before','eng_commit')
+  `);
+  if (triggers.rows.length !== expectedEngTriggers.length) {
+    throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
+  }
+  const byKey = new Map(triggers.rows.map((row) => [`${row.table_name}|${row.name}`, row]));
+  for (const expected of expectedEngTriggers) {
+    const row = byKey.get(`${expected.table}|${expected.name}`);
+    if (!row || row.tgtype !== expected.tgtype || row.tgenabled !== 'O'
+      || row.tgdeferrable !== expected.deferrable || row.tginitdeferred !== expected.deferred
+      || row.constraint_trigger !== expected.isConstraint || row.routine !== expected.routine
+      || row.definition !== expected.definition || row.tgnargs !== 0 || row.tgattr !== ''
+      || row.no_old_table !== true || row.no_new_table !== true) {
+      throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
+    }
+  }
+}
+
+/**
+ * K-ENG1-2 inventory digest: all constraints of the two ENG tables, the
+ * ENG-added constraints on detail and activity, and the eight ENG indexes.
+ */
+export async function verifyEngInventory(client: Connection): Promise<void> {
+  const constraints = await client.query<{ table_name: string; name: string; definition: string }>(`
+    SELECT c.relname AS table_name, con.conname AS name, pg_get_constraintdef(con.oid) AS definition
+    FROM pg_constraint con
+      JOIN pg_class c ON c.oid=con.conrelid
+      JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='public' AND (
+      c.relname IN ('job_card_meeting_submissions','job_card_meeting_submission_resolutions')
+      OR (c.relname IN ('job_card_meeting_details','job_card_activity_logs') AND position('_eng_' in con.conname) > 0)
+    )
+  `);
+  const indexes = await client.query<{ definition: string }>(`
+    SELECT pg_get_indexdef(i.indexrelid) AS definition
+    FROM pg_index i
+      JOIN pg_class c ON c.oid=i.indexrelid
+      JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='public' AND c.relname=ANY($1::text[])
+  `, [engIndexes]);
+  const lines = [
+    ...constraints.rows.map(({ table_name, name, definition }) => `${table_name}|${name}|${definition}`),
+    ...indexes.rows.map(({ definition }) => `index|${definition}`),
+  ].sort();
+  const digest = createHash('sha256').update(lines.join('\n'), 'utf8').digest('hex');
+  if (!(engInventoryDigests as readonly string[]).includes(digest)) {
+    throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
+  }
+}
+
+/**
+ * Restore slot cross-check: slot pair shape, open submission targets and the
+ * one-open-submission-per-card invariant. ENG-2 chain-set and confirmation
+ * semantics are out of scope here.
+ */
+export async function verifyEngRestoreSlots(client: Connection): Promise<void> {
+  const { rows } = await client.query<{ invalid: boolean }>(`
+    SELECT (
+      EXISTS (
+        SELECT 1 FROM public.job_card_meeting_details d
+        WHERE (d.open_submission_id IS NULL) <> (d.current_proposal_activity_id IS NULL)
+      )
+      OR EXISTS (
+        SELECT 1 FROM public.job_card_meeting_details d
+        WHERE d.open_submission_id IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM public.job_card_meeting_submissions s
+          WHERE s.organization_id=d.organization_id AND s.job_card_id=d.job_card_id
+            AND s.id=d.open_submission_id
+            AND NOT EXISTS (
+              SELECT 1 FROM public.job_card_meeting_submission_resolutions r
+              WHERE r.organization_id=s.organization_id AND r.job_card_id=s.job_card_id
+                AND r.submission_id=s.id
+            )
+        )
+      )
+      OR EXISTS (
+        SELECT 1 FROM public.job_card_meeting_submissions s
+        WHERE NOT EXISTS (
+          SELECT 1 FROM public.job_card_meeting_submission_resolutions r
+          WHERE r.organization_id=s.organization_id AND r.job_card_id=s.job_card_id
+            AND r.submission_id=s.id
+        ) AND NOT EXISTS (
+          SELECT 1 FROM public.job_card_meeting_details d
+          WHERE d.organization_id=s.organization_id AND d.job_card_id=s.job_card_id
+            AND d.open_submission_id=s.id
+        )
+      )
+    ) AS invalid
+  `);
+  if (rows[0]?.invalid !== false) throw new Error('ENG_RESTORE_INCONSISTENT');
+}

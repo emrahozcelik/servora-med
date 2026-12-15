@@ -1,13 +1,15 @@
-# Platform database access through the 082 catalog
+# Platform database access through the 087 catalog
 
 The platform access policy separates the runtime login, the migration login and the
 non-login schema owner. It is preparation for ENG-A2.1. The platform access
-implementation binds the reviewed 078, 079, 080, 081 and 082 catalogs (platform
-access itself adds no separate numbered migration).
+implementation binds the reviewed 078–087 catalogs (platform access itself adds
+no separate numbered migration).
 Sale delivery uses the existing 079 index and DEMO-RETIRE uses the existing 080 migration.
 PEOPLE-001 uses the existing 081 avatar migration.
 PM past-meeting recovery uses the existing 082 migration.
-Deploy, role activation and ENG-A2.1 still require separate authorization.
+Outcome review uses 083–086. ENG-A2.1 history storage (ENG-1) uses 087.
+Deploy, role activation, the V5b profile and the ENG history writer still
+require separate authorization.
 
 ## Accounts and release contract
 
@@ -59,6 +61,20 @@ V9 binds 086 (`086_outcome_followup_withdrawal`). The commit guard checks
 the same review and actor even after a delivery follow-up. New withdrawals
 cannot close a negative review. Historical closures, grants, ACLs and the
 write guard remain unchanged. Runtime and restore pin the V9 body separately.
+V10 binds 087 (`087_eng_meeting_history`). It adds the two ENG history tables
+(`job_card_meeting_submissions`, `job_card_meeting_submission_resolutions`),
+nullable declaration and open-slot columns on `job_card_meeting_details`, three
+evidence columns on `job_card_activity_logs`, and two `SECURITY DEFINER` trigger
+routines (`eng_history_write`, `eng_history_commit`) with a fixed
+`search_path` in the existing `servora_guard` schema, bound by nine triggers.
+The V3 routines and triggers are unchanged. `server/src/db/eng-access.ts`
+pins both routine sources, the exact trigger definitions and a normalized
+constraint and index digest (one migrated and one `pg_restore` deparse).
+In split-role mode the runtime receives only SELECT and INSERT on the two
+history tables. Column ACLs and the guard role belong to the separate V5b
+profile. A bound restore reapplies the PUBLIC revokes, verifies the ENG
+routines, triggers and digest, and cross-checks every open submission slot
+before READY. The history writer stays closed.
 The existing 080 zero-demo precondition, historical audit rows and forward-only
 compatibility rules apply. A mismatched head or unknown marker fails closed.
 Each marked contract verifies runtime and role membership, object

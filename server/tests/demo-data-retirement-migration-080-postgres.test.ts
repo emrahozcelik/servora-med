@@ -46,6 +46,7 @@ const MIGRATION_083 = '083_outcome_review';
 const MIGRATION_084 = '084_outcome_review_continuity';
 const MIGRATION_085 = '085_outcome_withdrawal_review';
 const MIGRATION_086 = '086_outcome_followup_withdrawal';
+const MIGRATION_087 = '087_eng_meeting_history';
 const MIGRATION_APPLICATION_NAME = 'demo080-migration';
 
 const PROTECTED_TABLES = [
@@ -299,6 +300,17 @@ async function primaryKeyColumns(pool: Pool, table: string): Promise<readonly st
  * (a no-op for tables that never had them), so the same snapshot stays
  * comparable across 080.
  */
+const ENG_ADDED_COLUMN_SUBTRACTIONS = [
+  'detail_format', 'occurrence', 'typed_outcome', 'not_held_reason', 'other_explanation',
+  'follow_up_intent', 'requested_channel', 'end_request_reason', 'preferred_at',
+  'customer_confirmed_at', 'declaration_actor_id', 'declaration_customer_id',
+  'declaration_contact_id', 'declaration_engagement_kind', 'declaration_at',
+  'confirmed_effect_version', 'confirmed_effect_policy_version', 'confirmed_effect_signature',
+  'open_submission_id', 'current_proposal_activity_id',
+  'meeting_proposal_submission_id', 'meeting_proposal_previous_activity_id',
+  'meeting_proposal_receipt_id',
+].map((column) => ` - '${column}'`).join('');
+
 async function snapshotRows(
   pool: Pool,
   tables: readonly string[],
@@ -312,8 +324,8 @@ async function snapshotRows(
         ? `to_jsonb(t."${keyColumns[0]}")::text`
         : `jsonb_build_array(${keyColumns.map((column) => `t."${column}"`).join(', ')})::text`;
     const content = options.excludeDemoColumns
-      ? `(to_jsonb(t) - 'data_class' - 'demo_dataset_id' - 'retrospective_recorded_at' - 'outcome_origin_id' - 'legacy_field_approval')`
-      : 'to_jsonb(t)';
+      ? `(to_jsonb(t) - 'data_class' - 'demo_dataset_id' - 'retrospective_recorded_at' - 'outcome_origin_id' - 'legacy_field_approval'${ENG_ADDED_COLUMN_SUBTRACTIONS})`
+      : `(to_jsonb(t)${ENG_ADDED_COLUMN_SUBTRACTIONS})`;
     const result = await pool.query<RowSnapshot>(
       `SELECT ${key} AS key, md5((${content})::text) AS hash
          FROM ${table} t
@@ -896,8 +908,8 @@ async function waitForBlockedMigration(
 describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
   it('retires the demo schema on a populated BUSINESS database without changing any row', async () => {
     const catalog = await loadMigrationCatalog(migrationsDirectory);
-    expect(catalog.count).toBe(86);
-    expect(catalog.head?.version).toBe(MIGRATION_086);
+    expect(catalog.count).toBe(87);
+    expect(catalog.head?.version).toBe(MIGRATION_087);
 
     await withSchemaAt079(async (pool) => {
       const graph = await insertBusinessGraph(pool);
@@ -925,7 +937,7 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
       expect(await runMigrations({
         migrationsDirectory,
         store: new PostgresMigrationStore(pool),
-      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086] });
+      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086, MIGRATION_087] });
 
       // PK sets and content hashes without data_class/demo_dataset_id for the
       // six roots, full content for every dependent table and audit history.
@@ -961,8 +973,8 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
         expect(definition, predicate).toContain(predicate);
       }
 
-      expect(await currentHead(pool)).toBe(MIGRATION_086);
-      expect(await rowCount(pool, 'schema_migrations')).toBe(86);
+      expect(await currentHead(pool)).toBe(MIGRATION_087);
+      expect(await rowCount(pool, 'schema_migrations')).toBe(87);
     });
   });
 
@@ -972,7 +984,7 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
       expect(await runMigrations({
         migrationsDirectory,
         store: new PostgresMigrationStore(pool),
-      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086] });
+      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086, MIGRATION_087] });
 
       await expect(pool.query(
         `INSERT INTO job_cards
@@ -1007,11 +1019,11 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
       expect(await runMigrations({
         migrationsDirectory,
         store: new PostgresMigrationStore(pool),
-      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086] });
+      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086, MIGRATION_087] });
 
       expect(await demoColumnsInSchema(pool)).toEqual([]);
       expect(await demoTableNames(pool)).toEqual([]);
-      expect(await currentHead(pool)).toBe(MIGRATION_086);
+      expect(await currentHead(pool)).toBe(MIGRATION_087);
     });
   });
 
@@ -1060,7 +1072,7 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
       expect(await runMigrations({
         migrationsDirectory,
         store: new PostgresMigrationStore(pool),
-      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086] });
+      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086, MIGRATION_087] });
       expect(await demoTableNames(pool)).toEqual([]);
       const retired = await pool.query(BUSINESS_DATA_INVARIANTS_SQL);
       expect(retired.rows[0]).toMatchObject({

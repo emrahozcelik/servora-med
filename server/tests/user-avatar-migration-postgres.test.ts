@@ -25,6 +25,7 @@ const MIGRATION_083 = '083_outcome_review';
 const MIGRATION_084 = '084_outcome_review_continuity';
 const MIGRATION_085 = '085_outcome_withdrawal_review';
 const MIGRATION_086 = '086_outcome_followup_withdrawal';
+const MIGRATION_087 = '087_eng_meeting_history';
 
 async function withSchema(
   run: (pool: Pool, schema: string) => Promise<void>,
@@ -70,25 +71,25 @@ function sha256Hex(seed: string): string {
 describe.skipIf(!databaseUrl)('PEOPLE-001 migration 081', () => {
   it('follows 080 in the complete catalog and applies once', async () => {
     const catalog = await loadMigrationCatalog(migrationsDirectory);
-    expect(catalog.count).toBe(86);
-    expect(catalog.entries.at(-7)?.version).toBe(MIGRATION_080);
-    expect(catalog.entries.at(-6)?.version).toBe(MIGRATION_081);
-    expect(catalog.entries.at(-5)?.version).toBe(MIGRATION_082);
-    expect(catalog.entries.at(-4)?.version).toBe(MIGRATION_083);
-    expect(catalog.entries.at(-3)?.version).toBe(MIGRATION_084);
-    expect(catalog.entries.at(-2)?.version).toBe(MIGRATION_085);
-    expect(catalog.head?.version).toBe(MIGRATION_086);
-    expect(catalog.head?.number).toBe(86);
+    expect(catalog.count).toBe(87);
+    expect(catalog.entries.at(-8)?.version).toBe(MIGRATION_080);
+    expect(catalog.entries.at(-7)?.version).toBe(MIGRATION_081);
+    expect(catalog.entries.at(-6)?.version).toBe(MIGRATION_082);
+    expect(catalog.entries.at(-5)?.version).toBe(MIGRATION_083);
+    expect(catalog.entries.at(-4)?.version).toBe(MIGRATION_084);
+    expect(catalog.entries.at(-3)?.version).toBe(MIGRATION_085);
+    expect(catalog.head?.version).toBe(MIGRATION_087);
+    expect(catalog.head?.number).toBe(87);
 
     await withSchema(async (pool) => {
       const applied = await migrateToHead(pool);
-      expect(applied.appliedVersions.at(-1)).toBe(MIGRATION_086);
+      expect(applied.appliedVersions.at(-1)).toBe(MIGRATION_087);
       expect(await migrateToHead(pool)).toEqual({ appliedVersions: [] });
 
       const head = await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1',
       );
-      expect(head.rows[0]!.version).toBe(MIGRATION_086);
+      expect(head.rows[0]!.version).toBe(MIGRATION_087);
     });
   });
 
