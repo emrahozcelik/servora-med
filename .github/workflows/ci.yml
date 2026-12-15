@@ -319,7 +319,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        index: [1, 2, 3, 4]
+        index: [1, 2, 3, 4, 5, 6]
     services: *server-postgres
     env: *server-test-environment
     defaults: *server-working-directory
@@ -341,7 +341,7 @@ jobs:
           PG_RESTORE_BIN: /usr/lib/postgresql/17/bin/pg_restore
           PSQL_BIN: /usr/lib/postgresql/17/bin/psql
         run: >-
-          npm test -- --run --config vitest.ci.config.ts --shard="$SHARD_INDEX/4"
+          npm test -- --run --config vitest.ci.config.ts --shard="$SHARD_INDEX/6"
           --includeTaskLocation --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/server-tests.json"
       - name: Record server test identities and results
         env:

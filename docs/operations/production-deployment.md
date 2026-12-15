@@ -441,12 +441,14 @@ GitHub CI evidence for current main. Local evidence is a separately
 attested alternative when hosted runners are unavailable. Never reuse an
 older SHA's CI or package.
 
-The `server` check aggregates `server-checks` and four balanced Vitest shards.
+The `server` check aggregates `server-checks` and six balanced Vitest shards.
 Each shard runs serially against its own PostgreSQL 17 service. The gate verifies
 all shard results against independently discovered files for the exact commit.
 Reports are bound to the workflow run, and partial reruns use the latest report
 for each shard in that run. The timing weights in `ops/ci/server-vitest-weights.json`
-come from CI-PERF-001. Newly discovered files are included with a default weight.
+are the median per-file Vitest durations from the shard logs of 10 successful
+hosted CI runs (CI-OPT-001, 2026-12-14). Newly discovered files are included
+with a default weight.
 
 After the three mandatory GitHub CI jobs succeed on `push/main`, the
 `release-package` job builds and verifies the exact-SHA Linux release archive,
