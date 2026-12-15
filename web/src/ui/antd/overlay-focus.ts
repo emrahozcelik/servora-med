@@ -14,6 +14,18 @@ function isAvailable(element: HTMLElement): boolean {
   return true;
 }
 
+/**
+ * UI-GUARD-001: focus moved into a modal dialog that sits above `own` (later in
+ * document order, e.g. the shared unsaved-changes guard). A focus containment
+ * must yield to it instead of pulling focus back, or two traps fight.
+ */
+export function focusMovedToUpperModal(own: Element | null | undefined, target: EventTarget | null): boolean {
+  if (!own || !(target instanceof Element)) return false;
+  const modal = target.closest('[role="dialog"][aria-modal="true"]');
+  if (!modal || modal === own || own.contains(modal) || modal.contains(own)) return false;
+  return (own.compareDocumentPosition(modal) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+}
+
 export function focusableElements(root: HTMLElement | null): HTMLElement[] {
   return Array.from(root?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter((element) =>
     (element.getAttribute('tabindex') === null || element.tabIndex >= 0)

@@ -1,30 +1,51 @@
 import {
-  createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode,
+  createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode,
 } from 'react';
-import { useBlocker, type BlockerFunction } from 'react-router-dom';
+import { useBlocker, type BlockerFunction, type Location } from 'react-router-dom';
 
 import { ConfirmationAction } from '../ui/antd/ConfirmationAction';
 
 /**
  * UI-GUARD-001: one platform-wide guard for input that exists only in this page.
  *
- * A form reports its state with `useUnsavedChanges(state, label)`; it never
- * blocks navigation itself. The provider owns the single router blocker (React
- * Router allows one per router), the browser `beforeunload` prompt and the
- * owned confirmation dialog. Only user navigations that leave the current page
- * are asked about: PUSH/POP to another pathname, and an explicit sign-out.
- * REPLACE navigations (system redirects, URL canonicalisation, access-loss
- * redirects) and session/identity loss, which reset the shell without routing,
- * are never held back. Without a provider (component tests under MemoryRouter)
- * the hook still protects reload/close with `beforeunload`.
+ * A form reports its state with `useUnsavedChanges(state, label, options)`; it
+ * never blocks navigation itself. The provider owns the single router blocker
+ * (React Router allows one per router), the browser `beforeunload` prompt and
+ * the owned confirmation dialog.
+ *
+ * - A navigation is held when it leaves a registered form's record. By default
+ *   the record is the pathname plus search (a screen keyed by query parameters
+ *   is rebuilt when they change); a form whose record is the pathname alone
+ *   passes `sameRecord: samePathname`.
+ * - Only navigations marked with `bypassUnsavedChanges()` pass unconditionally
+ *   (system redirects such as access/module loss). REPLACE is not an exemption.
+ * - Session or identity loss resets the shell without routing and never asks.
+ * - A held navigation or sign-out continues only when the form reports a
+ *   successful save (`saved()`); any other disappearance (unmount, read-only,
+ *   access loss) cancels it and the user stays.
+ *
+ * Without a provider (component tests under MemoryRouter) the hook still
+ * protects reload/close with `beforeunload`.
  */
 export type UnsavedChangesState = 'dirty' | 'saving' | 'unconfirmed';
-
-type Entry = { state: UnsavedChangesState; label: string | null };
+export type SameRecord = (current: Location, next: Location) => boolean;
 type LeaveIntent = 'navigate' | 'signOut';
 
+const BYPASS_KEY = '__unsavedChangesBypass';
+
+/** Navigation state for a system redirect that must never be held (access/module loss). */
+export function bypassUnsavedChanges(state: Record<string, unknown> = {}) {
+  return { ...state, [BYPASS_KEY]: true };
+}
+
+export const samePathname: SameRecord = (current, next) => current.pathname === next.pathname;
+const samePathAndSearch: SameRecord = (current, next) => current.pathname === next.pathname
+  && current.search === next.search;
+
+type Entry = { state: UnsavedChangesState; label: string | null; sameRecord: SameRecord };
+
 type Registry = {
-  set(id: string, entry: Entry | null): void;
+  set(id: string, entry: Entry | null, reason?: 'saved'): void;
   requestLeave(intent: LeaveIntent, proceed: () => void): void;
 };
 
@@ -32,18 +53,28 @@ const UnsavedChangesContext = createContext<Registry | null>(null);
 
 const SEVERITY: Record<UnsavedChangesState, number> = { dirty: 1, saving: 2, unconfirmed: 3 };
 
-export function useUnsavedChanges(state: UnsavedChangesState | null, label: string | null = null) {
+export function useUnsavedChanges(
+  state: UnsavedChangesState | null,
+  label: string | null = null,
+  { sameRecord = samePathAndSearch }: { sameRecord?: SameRecord } = {},
+) {
   const registry = useContext(UnsavedChangesContext);
   const id = useId();
+  const sameRecordRef = useRef(sameRecord);
+  sameRecordRef.current = sameRecord;
+  const stableSameRecord = useCallback<SameRecord>((current, next) => sameRecordRef.current(current, next), []);
   useEffect(() => {
     if (!registry) return;
-    registry.set(id, state ? { state, label } : null);
-  }, [registry, id, state, label]);
+    registry.set(id, state ? { state, label, sameRecord: stableSameRecord } : null);
+  }, [registry, id, state, label, stableSameRecord]);
   useEffect(() => (registry ? () => registry.set(id, null) : undefined), [registry, id]);
   useEffect(() => (!registry && state ? protectUnload() : undefined), [registry, state]);
-  /** Drop this form's protection synchronously, e.g. right before a post-save redirect. */
-  const release = useCallback(() => registry?.set(id, null), [registry, id]);
-  return { release };
+  return useMemo(() => ({
+    /** Drop protection synchronously, e.g. right before a post-save redirect. */
+    release: () => registry?.set(id, null),
+    /** The save succeeded: drop protection and let a held leave continue. */
+    saved: () => registry?.set(id, null, 'saved'),
+  }), [registry, id]);
 }
 
 /** Run a leave action (sign-out) through the guard; runs at once when nothing is unsaved. */
@@ -67,13 +98,12 @@ function protectUnload() {
 type Copy = { title: string; description: string; confirmLabel: string; cancelLabel: string };
 
 export function unsavedChangesCopy(state: UnsavedChangesState, intent: LeaveIntent): Copy {
+  const leaving = intent === 'signOut' ? 'Oturumu kapatırsanız' : 'Sayfadan ayrılırsanız';
   const signOut = intent === 'signOut';
   if (state === 'dirty') {
     return {
       title: 'Kaydedilmemiş değişiklikler var',
-      description: signOut
-        ? 'Yaptığınız değişiklikler henüz kaydedilmedi. Oturumu kapatırsanız bu bilgiler kaybolacaktır.'
-        : 'Yaptığınız değişiklikler henüz kaydedilmedi. Sayfadan ayrılırsanız bu bilgiler kaybolacaktır.',
+      description: `${leaving} kaydedilmemiş bilgileriniz kaybolacaktır.`,
       confirmLabel: signOut ? 'Kaydetmeden oturumu kapat' : 'Kaydetmeden ayrıl',
       cancelLabel: 'Düzenlemeye devam et',
     };
@@ -81,60 +111,79 @@ export function unsavedChangesCopy(state: UnsavedChangesState, intent: LeaveInte
   if (state === 'saving') {
     return {
       title: 'Kayıt devam ediyor',
-      description: signOut
-        ? 'Değişiklikleriniz şu anda kaydediliyor. Oturumu kapatırsanız kaydın tamamlanıp tamamlanmadığını göremezsiniz.'
-        : 'Değişiklikleriniz şu anda kaydediliyor. Sayfadan ayrılırsanız kaydın tamamlanıp tamamlanmadığını göremezsiniz.',
+      description: `${leaving} kaydın tamamlanıp tamamlanmadığını göremezsiniz.`,
       confirmLabel: signOut ? 'Yine de oturumu kapat' : 'Yine de ayrıl',
       cancelLabel: 'Sayfada kal',
     };
   }
   return {
     title: 'Kaydın sonucu doğrulanamadı',
-    description: signOut
-      ? 'Son kaydın sunucuya ulaşıp ulaşmadığı doğrulanamadı. Oturumu kapatırsanız özgün isteği bu sayfadan tekrar deneyemezsiniz.'
-      : 'Son kaydın sunucuya ulaşıp ulaşmadığı doğrulanamadı. Sayfadan ayrılırsanız özgün isteği bu sayfadan tekrar deneyemezsiniz.',
+    description: `${leaving} özgün kayıt isteğini bu sayfadan tekrar deneyemezsiniz.`,
     confirmLabel: signOut ? 'Yine de oturumu kapat' : 'Yine de ayrıl',
     cancelLabel: 'Sayfada kal',
   };
 }
 
+type Held = { intent: LeaveIntent; proceed: () => void } | null;
+
 /** Must render inside a data router (`createBrowserRouter` / `createMemoryRouter`). */
 export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
   const entries = useRef(new Map<string, Entry>());
   const [, setRevision] = useState(0);
-  const [pendingLeave, setPendingLeave] = useState<{ intent: LeaveIntent; proceed: () => void } | null>(null);
+  const [pendingSignOut, setPendingSignOut] = useState<Held>(null);
+  // What the last removal that emptied the registry means for a held leave.
+  const settlement = useRef<'saved' | 'cancelled' | null>(null);
 
-  const set = useCallback((id: string, entry: Entry | null) => {
+  const set = useCallback((id: string, entry: Entry | null, reason?: 'saved') => {
     const current = entries.current.get(id);
-    if (entry === null ? current === undefined : current?.state === entry.state && current.label === entry.label) return;
-    if (entry === null) entries.current.delete(id); else entries.current.set(id, entry);
+    if (entry === null) {
+      if (current === undefined) return;
+      entries.current.delete(id);
+      if (entries.current.size === 0) settlement.current = reason === 'saved' ? 'saved' : 'cancelled';
+    } else {
+      if (current?.state === entry.state && current.label === entry.label && current.sameRecord === entry.sameRecord) return;
+      entries.current.set(id, entry);
+      settlement.current = null;
+    }
     setRevision((value) => value + 1);
   }, []);
 
   const requestLeave = useCallback((intent: LeaveIntent, proceed: () => void) => {
     if (entries.current.size === 0) proceed();
-    else setPendingLeave({ intent, proceed });
+    else setPendingSignOut({ intent, proceed });
   }, []);
 
-  const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation, historyAction }) => (
-    entries.current.size > 0
-    && historyAction !== 'REPLACE'
-    && currentLocation.pathname !== nextLocation.pathname
-  ), []);
+  const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation }) => {
+    const state = nextLocation.state as Record<string, unknown> | null;
+    if (state && state[BYPASS_KEY] === true) return false;
+    for (const entry of entries.current.values()) {
+      if (!entry.sameRecord(currentLocation, nextLocation)) return true;
+    }
+    return false;
+  }, []);
   const blocker = useBlocker(shouldBlock);
 
   const protecting = entries.current.size > 0;
   useEffect(() => (protecting ? protectUnload() : undefined), [protecting]);
-  // A form that settled while a navigation was held no longer needs the question.
-  useEffect(() => {
+
+  // Protection disappeared while a leave was held: continue only after a
+  // reported successful save; otherwise (unmount, read-only, access loss) stay.
+  useLayoutEffect(() => {
     if (protecting) return;
-    if (blocker.state === 'blocked') blocker.proceed();
-    if (pendingLeave) { setPendingLeave(null); pendingLeave.proceed(); }
-  }, [protecting, blocker, pendingLeave]);
+    const outcome = settlement.current;
+    settlement.current = null;
+    if (blocker.state === 'blocked') {
+      if (outcome === 'saved') blocker.proceed(); else blocker.reset();
+    }
+    if (pendingSignOut) {
+      setPendingSignOut(null);
+      if (outcome === 'saved') pendingSignOut.proceed();
+    }
+  }, [protecting, blocker, pendingSignOut]);
 
   const registry = useMemo(() => ({ set, requestLeave }), [set, requestLeave]);
 
-  const held = blocker.state === 'blocked' ? 'navigate' : pendingLeave?.intent ?? null;
+  const held = blocker.state === 'blocked' ? 'navigate' : pendingSignOut?.intent ?? null;
   let dialog: ReactNode = null;
   if (held && protecting) {
     const all = [...entries.current.values()];
@@ -145,24 +194,24 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
     // dialog, so its own layer is the top one (see .unsaved-changes-guard).
     dialog = (
       <div className="unsaved-changes-guard">
-      <ConfirmationAction
-        open
-        title={copy.title}
-        context={labels.length > 0 ? labels.join(', ') : undefined}
-        description={copy.description}
-        confirmLabel={copy.confirmLabel}
-        cancelLabel={copy.cancelLabel}
-        destructive
-        pending={false}
-        onConfirm={() => {
-          if (held === 'navigate') blocker.proceed?.();
-          else if (pendingLeave) { setPendingLeave(null); pendingLeave.proceed(); }
-        }}
-        onCancel={() => {
-          if (held === 'navigate') blocker.reset?.();
-          else setPendingLeave(null);
-        }}
-      />
+        <ConfirmationAction
+          open
+          title={copy.title}
+          context={labels.length > 0 ? labels.join(', ') : undefined}
+          description={copy.description}
+          confirmLabel={copy.confirmLabel}
+          cancelLabel={copy.cancelLabel}
+          destructive
+          pending={false}
+          onConfirm={() => {
+            if (held === 'navigate') blocker.proceed?.();
+            else if (pendingSignOut) { setPendingSignOut(null); pendingSignOut.proceed(); }
+          }}
+          onCancel={() => {
+            if (held === 'navigate') blocker.reset?.();
+            else setPendingSignOut(null);
+          }}
+        />
       </div>
     );
   }

@@ -9,6 +9,7 @@ import {
 
 import {
   ensureFocusInsideOverlay,
+  focusMovedToUpperModal,
   focusOverlay,
   restoreFocus,
   trapTabKey,
@@ -68,6 +69,7 @@ export function ConfirmationAction({
 
     function keepFocusInside(event: FocusEvent) {
       if (dialogRef.current?.contains(event.target as Node)) return;
+      if (focusMovedToUpperModal(dialogRef.current, event.target)) return;
       focusOverlay(dialogRef.current, cancelRef.current);
     }
     document.addEventListener('focusin', keepFocusInside);

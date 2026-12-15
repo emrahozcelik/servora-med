@@ -22,6 +22,7 @@ import { DrawerCloseButton } from '../ui/DrawerCloseButton';
 import { NavigationIcon } from './navigation-icons';
 import type { NavLinkItem } from './navigation-model';
 import { canAccessRoute } from './route-access';
+import { focusMovedToUpperModal } from '../ui/antd/overlay-focus';
 
 export type CommandPaletteProps = {
   user: CurrentUser;
@@ -89,6 +90,7 @@ export function CommandPalette({ user, destinations, onClose }: CommandPalettePr
     document.body.style.overflow = 'hidden';
 
     function containFocus(event: FocusEvent) {
+      if (focusMovedToUpperModal(dialog, event.target)) return;
       if (dialog && event.target instanceof Node && !dialog.contains(event.target)) {
         inputRef.current?.focus();
       }

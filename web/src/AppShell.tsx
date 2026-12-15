@@ -32,6 +32,7 @@ import {
 import { matchRouteIdentity } from './shell/route-identity';
 import { ResolvedIdentityProvider, useResolvedIdentity } from './shell/resolved-identity';
 import { RouteNavigationProvider } from './shell/route-navigation-provider';
+import { focusMovedToUpperModal } from './ui/antd/overlay-focus';
 
 export type AppShellProps = {
   user: CurrentUser;
@@ -254,6 +255,7 @@ function ShellBody({ user, pendingSignOut, onSignOut, onIdentityChanged, childre
     focusableElements(drawer!)[0]?.focus();
 
     const containFocus = (event: FocusEvent) => {
+      if (focusMovedToUpperModal(drawer, event.target)) return;
       if (drawer && event.target instanceof Node && !drawer.contains(event.target)) {
         focusableElements(drawer)[0]?.focus();
       }

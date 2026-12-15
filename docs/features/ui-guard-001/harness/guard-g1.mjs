@@ -110,6 +110,116 @@ if (want('G1-UNCONFIRMED')) {
   await ctx.close();
 }
 
+// ---- G1-NESTED: guard over an open form drawer (manager suggestion) ---------
+if (want('G1-NESTED')) {
+  const { who, job, title } = await visitPage('G1-NESTED');
+  const { ctx, page, errors } = await open('chromium', who, { width: 1440, height: 900 });
+  const heading = () => page.getByRole('heading', { name: title, exact: true }).waitFor();
+  await page.goto(`/jobs/${job.id}`); await heading();
+  await listLink(page).click(); await page.waitForTimeout(600); await page.goBack(); await heading(); await page.waitForTimeout(400);
+  await dirty(page); await page.locator('button.drawer-close').click(); await page.waitForTimeout(300);
+  await page.locator('button:visible', { hasText: /^Yöneticiye öneri gönder$/ }).first().click(); await page.waitForTimeout(400);
+  const lower = page.getByRole('dialog').filter({ hasNot: page.locator('h2', { hasText: GUARD_TITLES }) }).last();
+  const lowerTitle = await lower.locator('h2').first().textContent().catch(() => null);
+  const describe = () => page.evaluate(() => { const a = document.activeElement; a?.setAttribute('data-g1-mark', a.getAttribute('data-g1-mark') ?? String(Math.random()));
+    return { id: a?.getAttribute('data-g1-mark'), what: `${a?.tagName.toLowerCase()}${a?.id ? '#' + a.id : ''}${a?.textContent?.trim() ? ' "' + a.textContent.trim() + '"' : ''}` }; });
+  const beforeFocus = await describe();
+  await page.goForward({ timeout: 2500 }).catch(() => {}); await page.waitForTimeout(500);
+  const t = await guardTitle(page);
+  const f1 = await page.evaluate(() => document.activeElement?.textContent?.trim());
+  await page.keyboard.press('Tab'); const f2 = await page.evaluate(() => document.activeElement?.textContent?.trim());
+  await page.keyboard.press('Tab'); const f3 = await page.evaluate(() => document.activeElement?.textContent?.trim());
+  await page.screenshot({ path: `${evidenceDir}/G1-nested.png` });
+  await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  const guardGone = !(await guard(page).isVisible().catch(() => false));
+  const lowerStill = await lower.isVisible().catch(() => false);
+  const back = { ...(await describe()), inDialog: await page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]'))) };
+  record('G1-NESTED', '"Yöneticiye öneri gönder" form çekmecesi açıkken ileri (POP): koruma üstte', 'Odak korumada; Tab koruma içinde döner; Esc yalnız korumayı kapatır; odak alttaki çekmecedeki aynı öğeye döner',
+    `alttaki="${lowerTitle}" (odak ${beforeFocus.what}); koruma="${t}"; odak "${f1}" → Tab "${f2}" → Tab "${f3}"; Esc sonrası koruma kapandı=${guardGone}, alttaki açık=${lowerStill}, odak=${back.what} diyalogda=${back.inDialog} aynı öğe=${back.id === beforeFocus.id}; hata=${errors.length}`,
+    t === 'Kaydedilmemiş değişiklikler var' && f1 === 'Düzenlemeye devam et' && f2 === 'Kaydetmeden ayrıl' && f3 === 'Düzenlemeye devam et' && guardGone && lowerStill && back.inDialog && back.id === beforeFocus.id && errors.length === 0 ? 'PASS' : 'FAIL');
+  await ctx.close();
+}
+
+// ---- G1-NESTED-PALETTE: guard over the command palette (focusin containment) -
+if (want('G1-NESTED-PALETTE')) {
+  const { who, job, title } = await visitPage('G1-NESTED-PALETTE');
+  const { ctx, page, errors } = await open('chromium', who, { width: 1440, height: 900 });
+  const heading = () => page.getByRole('heading', { name: title, exact: true }).waitFor();
+  await page.goto(`/jobs/${job.id}`); await heading();
+  await listLink(page).click(); await page.waitForTimeout(600); await page.goBack(); await heading(); await page.waitForTimeout(400);
+  await dirty(page); await page.locator('button.drawer-close').click(); await page.waitForTimeout(300);
+  await page.keyboard.press('Control+k'); await page.waitForTimeout(400);
+  const palette = page.locator('.command-palette-dialog');
+  const paletteOpen = await palette.isVisible().catch(() => false);
+  const beforeFocus = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+  await page.goForward({ timeout: 2500 }).catch(() => {}); await page.waitForTimeout(500);
+  const t = await guardTitle(page);
+  const f1 = await page.evaluate(() => document.activeElement?.textContent?.trim() || document.activeElement?.getAttribute('aria-label'));
+  await page.keyboard.press('Tab'); await page.waitForTimeout(100); const f2 = await page.evaluate(() => document.activeElement?.textContent?.trim() || document.activeElement?.getAttribute('aria-label'));
+  await page.keyboard.press('Tab'); await page.waitForTimeout(100); const f3 = await page.evaluate(() => document.activeElement?.textContent?.trim() || document.activeElement?.getAttribute('aria-label'));
+  await page.screenshot({ path: `${evidenceDir}/G1-nested-palette.png` });
+  await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  const guardGone = !(await guard(page).isVisible().catch(() => false));
+  const paletteStill = await palette.isVisible().catch(() => false);
+  const back = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+  const stayed = page.url().endsWith(`/jobs/${job.id}`);
+  record('G1-NESTED-PALETTE', 'Hızlı arama (⌘K/Ctrl K, odak kapsamalı) açıkken ileri (POP)', 'Odak korumada kalır; Tab koruma içinde döner; Esc yalnız korumayı kapatır; odak aramaya döner; sayfa değişmez',
+    `palet açık=${paletteOpen} (odak "${beforeFocus}"); koruma="${t}"; odak "${f1}" → Tab "${f2}" → Tab "${f3}"; Esc sonrası koruma kapandı=${guardGone}, palet açık=${paletteStill}, odak="${back}"; kaldı=${stayed}; hata=${errors.length}`,
+    paletteOpen && t === 'Kaydedilmemiş değişiklikler var' && f1 === 'Düzenlemeye devam et' && f2 === 'Kaydetmeden ayrıl' && f3 === 'Düzenlemeye devam et' && guardGone && paletteStill && back === beforeFocus && stayed && errors.length === 0 ? 'PASS' : 'FAIL');
+  await ctx.close();
+}
+
+// ---- G1-MENU: mobile menu drawer link while a draft is unsaved ---------------
+if (want('G1-MENU')) {
+  const { who, job, title } = await visitPage('G1-MENU');
+  const { ctx, page, errors } = await open('webkit', who, { width: 390, height: 844 });
+  await page.goto(`/jobs/${job.id}`); await page.getByRole('heading', { name: title, exact: true }).waitFor();
+  await dirty(page); await page.locator('button.drawer-close').click(); await page.waitForTimeout(300);
+  await page.getByRole('button', { name: 'Menü' }).last().click(); await page.waitForTimeout(400);
+  const drawer = page.locator('.shell-drawer');
+  await drawer.getByRole('link', { name: /Müşteriler/ }).first().click(); await page.waitForTimeout(500);
+  const t = await guardTitle(page);
+  const f1 = await page.evaluate(() => document.activeElement?.textContent?.trim());
+  const onTop = t ? await page.evaluate(() => {
+    const b = [...document.querySelectorAll('.unsaved-changes-guard button')].find((x) => x.textContent.trim() === 'Düzenlemeye devam et');
+    const r = b.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return b === hit || b.contains(hit);
+  }) : false;
+  await page.screenshot({ path: `${evidenceDir}/G1-menu-390.png` });
+  await guard(page).getByRole('button', { name: 'Düzenlemeye devam et' }).click(); await page.waitForTimeout(400);
+  const stayed = page.url().endsWith(`/jobs/${job.id}`);
+  record('G1-MENU', '390×844 WebKit: menü çekmecesinden "Müşteriler" bağlantısı, taslak kaydedilmemiş', 'Koruma çekmecenin üstünde açılır; odak korumada; devam et kalır',
+    `koruma="${t}"; odak="${f1}"; en üstte=${onTop}; kaldı=${stayed}; hata=${errors.length}`,
+    t === 'Kaydedilmemiş değişiklikler var' && f1 === 'Düzenlemeye devam et' && onTop && stayed && errors.length === 0 ? 'PASS' : 'FAIL');
+  await ctx.close();
+}
+
+// ---- G1-OPERATOR-AUTH: signed-in operator area -------------------------------
+if (want('G1-OPERATOR-AUTH')) {
+  const op = JSON.parse(process.env.VS_OPERATOR ?? 'null');
+  if (!op) record('G1-OPERATOR-AUTH', 'Oturum açmış operatör alanı', '-', 'VS_OPERATOR verilmedi', 'NOT RUN');
+  else {
+    const { ctx, page, errors, native } = await open('chromium', null, { width: 1440, height: 900 });
+    await page.goto('/operator'); await page.waitForTimeout(800);
+    await page.locator('input[type="email"], input[name="email"]').first().fill(op.email);
+    await page.locator('input[type="password"]').first().fill(op.password);
+    await page.locator('form button[type="submit"]').first().click(); await page.waitForTimeout(1500);
+    const afterLogin = new URL(page.url()).pathname; const h = await page.locator('h1').first().textContent().catch(() => null);
+    await page.goto('/operator/unknown'); await page.waitForTimeout(700); const redirected = new URL(page.url()).pathname;
+    await page.goBack(); await page.waitForTimeout(500); await page.goForward(); await page.waitForTimeout(500);
+    await page.reload(); await page.waitForTimeout(900); const afterReload = new URL(page.url()).pathname;
+    const dialogs = await page.locator('.unsaved-changes-guard').count();
+    const signOut = page.getByRole('button', { name: /Oturumu kapat|Çıkış/ }).first();
+    const hasSignOut = await signOut.count();
+    if (hasSignOut) { await signOut.click(); await page.waitForTimeout(900); }
+    const backToLogin = await page.locator('input[type="password"]').count() > 0;
+    record('G1-OPERATOR-AUTH', 'Oturum açmış operatör: giriş, modüller, bilinmeyen yol, geri/ileri, yenileme, çıkış', 'Sorunsuz; koruma diyaloğu yok',
+      `giriş sonrası=${afterLogin} başlık="${h}"; /operator/unknown→${redirected}; yenileme sonrası=${afterReload}; koruma=${dialogs}; çıkış düğmesi=${hasSignOut} → giriş=${backToLogin}; native=${native.length}; hata=${errors.length ? errors.join(' | ') : 0}`,
+      afterLogin.startsWith('/operator') && redirected === '/operator/modules' && dialogs === 0 && backToLogin && errors.length === 0 ? 'PASS' : 'FAIL');
+    await ctx.close();
+  }
+}
+
 // ---- G1-MANAGER / G1-OPERATOR: navigation regression without drafts -------
 if (want('G1-MANAGER')) {
   const { ctx, page, errors, native } = await open('chromium', 'manager', { width: 1440, height: 900 });

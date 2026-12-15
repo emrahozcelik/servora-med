@@ -98,7 +98,7 @@ import { WheelDateTimeField } from './ui/WheelDateTimeField';
 import { formatWheelDisplay } from './ui/wheel-datetime';
 import { JobApprovalReviewPanel } from './jobs/JobApprovalReviewPanel';
 import { JobDecisionPanel, type SubmitGatePresentation } from './jobs/JobDecisionPanel';
-import { useUnsavedChanges } from './navigation/unsaved-changes';
+import { samePathname, useUnsavedChanges } from './navigation/unsaved-changes';
 import { deriveMeetingSubmitGate, type MeetingSubmitGate } from './jobs/meeting-submit-gate';
 import { PastMeetingPendingBadge } from './jobs/PastMeetingPendingBadge';
 import { PastMeetingRecordDrawer } from './jobs/PastMeetingRecordDrawer';
@@ -1989,9 +1989,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   // VISIT-SUBMIT-001 C / UI-GUARD-001: an unsaved, in-flight or unconfirmed
   // meeting result lives only in this page; the shared guard asks before the
   // user leaves (reload/close via beforeunload, in-app links, back/forward).
-  useUnsavedChanges(
+  // The record is the job (pathname); query parameters never rebuild this screen.
+  const meetingGuard = useUnsavedChanges(
     meetingAttempt !== null ? 'unconfirmed' : meetingDraftDirty ? (pending ? 'saving' : 'dirty') : null,
     'Görüşme sonucu',
+    { sameRecord: samePathname },
   );
 
   function retainMeetingAttempt(input: PatchMeetingDetailsInput | null) {
@@ -3600,6 +3602,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       const meetingDetails = await patchMeetingDetails(operationJobId, input);
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return meetingDetails;
       retainMeetingAttempt(null);
+      // UI-GUARD-001: a confirmed save lets a leave held during the save continue.
+      meetingGuard.saved();
       let read = await refreshAfterCommit(receipt);
       if (read === 'access-lost') return meetingDetails;
       if (read === 'inactive') return meetingDetails;
