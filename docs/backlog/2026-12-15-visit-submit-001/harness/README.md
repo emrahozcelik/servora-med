@@ -18,6 +18,7 @@ node .visit-submit-001/api-cases.mjs
 VS_ONLY=V04 node .visit-submit-001/browser-cases.mjs   # V04 V05 V06 V07 V09 V11 V12
 VS_ONLY=G-V01 node .visit-submit-001/browser-green.mjs # G-V01 G-V10 G-EXISTING G-DIALOG G-DOUBLE G-RECONNECT
 node .visit-submit-001/flags-paths.mjs                  # needs VS_FLAGS_ON=1 env
+node .visit-submit-001/c-unload.mjs                     # C: beforeunload on an unsaved draft
 touch "$VS_EVIDENCE/STOP"                               # stops and removes the cluster
 ```
 

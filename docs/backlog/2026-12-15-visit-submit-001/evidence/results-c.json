@@ -1,0 +1,58 @@
+{
+  "results": [
+    {
+      "id": "C-V07-chromium",
+      "scenario": "1440x1000: kaydedilmemiş taslakla yenileme",
+      "expected": "Temizken uyarı yok; taslakta tarayıcı onayı; vazgeçince taslak korunur; onaylayınca sayfa yenilenir",
+      "observed": "temiz yenilemede diyalog=0; taslakla diyaloglar=[beforeunload]; vazgeç sonrası taslak bildirimi=1, alan=\"VS001 C kaydedilmemiş taslak\"; onay sonrası taslak bildirimi=0",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "C-V07-webkit",
+      "scenario": "390x844: kaydedilmemiş taslakla yenileme",
+      "expected": "Temizken uyarı yok; taslakta tarayıcı onayı; vazgeçince taslak korunur; onaylayınca sayfa yenilenir",
+      "observed": "temiz yenilemede diyalog=0; taslakla diyaloglar=[beforeunload]; vazgeç sonrası taslak bildirimi=1, alan=\"VS001 C kaydedilmemiş taslak\"; onay sonrası taslak bildirimi=0",
+      "status": "PASS",
+      "evidence": {}
+    }
+  ],
+  "trace": [
+    {
+      "at": "2026-12-15T16:43:16.456Z",
+      "who": "staff:32641-15ecefbd",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 37,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T16:43:16.479Z",
+      "who": "staff:32641-15ecefbd",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 22,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T16:43:25.883Z",
+      "who": "staff:32641-cf090902",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 19,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T16:43:25.902Z",
+      "who": "staff:32641-cf090902",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 18,
+      "code": null
+    }
+  ]
+}

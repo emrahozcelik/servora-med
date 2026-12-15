@@ -1985,6 +1985,19 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   // VISIT-SUBMIT-001: the decision panel asks the existing meeting editor to open.
   const [meetingOpenRequest, setMeetingOpenRequest] = useState<{ returnFocus: HTMLElement | null } | null>(null);
   const clearMeetingOpenRequest = useCallback(() => setMeetingOpenRequest(null), []);
+  // VISIT-SUBMIT-001 C: an unsaved or unconfirmed meeting result lives only in
+  // this page, so ask the browser to confirm reload/close/leave. Same pattern as
+  // the staff offboarding guard; browsers (notably iOS Safari) may skip it.
+  const meetingInputUnsaved = meetingDraftDirty || meetingAttempt !== null;
+  useEffect(() => {
+    if (!meetingInputUnsaved) return;
+    const protectUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', protectUnload);
+    return () => window.removeEventListener('beforeunload', protectUnload);
+  }, [meetingInputUnsaved]);
 
   function retainMeetingAttempt(input: PatchMeetingDetailsInput | null) {
     if (meetingAttemptRef.current === input) return;

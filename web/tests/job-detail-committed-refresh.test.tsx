@@ -766,6 +766,55 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     expect(host.querySelector('[role="dialog"]')?.textContent).not.toContain('Kaydedilmemiş görüşme değişiklikleri var.');
   });
 
+  describe('VISIT-SUBMIT-001 C: unsaved meeting input asks before the page unloads', () => {
+    function unloadPrevented() {
+      const unload = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(unload);
+      return unload.defaultPrevented;
+    }
+
+    it('protects a dirty draft and releases it on discard', async () => {
+      const fixture = meetingSessionFixture();
+      await renderScreen(fixture.card, fixture.source, fixture.fetch);
+      expect(unloadPrevented()).toBe(false);
+      await enterLocalMeetingDraft();
+      expect(unloadPrevented()).toBe(true);
+      await closeMeetingDrawer();
+      expect(unloadPrevented()).toBe(true);
+      await act(async () => buttonByName(host, 'Düzenlemeye devam et')!.click());
+      await act(async () => buttonByName(host.querySelector('.form-drawer')!, 'Vazgeç')!.click());
+      expect(host.querySelector('.meeting-draft-status')).toBeNull();
+      expect(unloadPrevented()).toBe(false);
+      expect(fixture.writes).toHaveLength(0);
+    });
+
+    it('keeps protecting an unconfirmed save until its exact replay settles', async () => {
+      const fixture = meetingSessionFixture();
+      await renderScreen(fixture.card, fixture.source, fixture.fetch);
+      await enterLocalMeetingDraft();
+      await act(async () => buttonByName(host, 'Görüşme sonucunu kaydet')!.click());
+      await settle();
+      await closeMeetingDrawer();
+      expect(host.querySelector('.meeting-result-unknown')).not.toBeNull();
+      expect(unloadPrevented()).toBe(true);
+      await act(async () => buttonByName(host, 'Kaydı incele')!.click());
+      await act(async () => buttonByName(host, 'Özgün isteği tekrar dene')!.click());
+      await settle();
+      expect(host.textContent).toContain('Görüşme sonucu kaydedildi.');
+      expect(fixture.writes).toHaveLength(2);
+      expect(unloadPrevented()).toBe(false);
+    });
+
+    it('releases the guard when the screen unmounts', async () => {
+      const fixture = meetingSessionFixture();
+      await renderScreen(fixture.card, fixture.source, fixture.fetch);
+      await enterLocalMeetingDraft();
+      expect(unloadPrevented()).toBe(true);
+      await act(async () => root.unmount());
+      expect(unloadPrevented()).toBe(false);
+    });
+  });
+
   it('saveMeeting: a failed read after a version conflict retries only the read and preserves the draft', async () => {
     const card = meetingJob();
     const calls: Array<Record<string, unknown>> = [];
