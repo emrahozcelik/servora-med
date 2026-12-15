@@ -448,7 +448,11 @@ Reports are bound to the workflow run, and partial reruns use the latest report
 for each shard in that run. The timing weights in `ops/ci/server-vitest-weights.json`
 are the median per-file Vitest durations from the shard logs of 10 successful
 hosted CI runs (CI-OPT-001, 2026-12-14). Newly discovered files are included
-with a default weight.
+with a default weight. Before each server-side `apt-get update` (shellcheck,
+systemd and the PostgreSQL 17 client), `ops/ci/apt-ubuntu-sources-only.sh`
+moves runner-image sources that are neither the Ubuntu archive nor PGDG aside
+and sets bounded apt retries, so an unused third-party repository (for example
+a 403 from `packages.microsoft.com`) cannot fail the job.
 
 After the three mandatory GitHub CI jobs succeed on `push/main`, the
 `release-package` job builds and verifies the exact-SHA Linux release archive,
