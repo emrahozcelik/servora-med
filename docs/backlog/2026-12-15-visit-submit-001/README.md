@@ -269,3 +269,38 @@ Kanıt sınırları: tam sayfa ekran görüntülerinde mobil sabit alt gezinme p
 - Sunucu Vitest yerelde koşulmadı (sunucu kodu değişmedi); hosted CI exact-head sonucu PR'da raporlanır.
 
 **A ve B uygulandı. C ayrı iş. Merge ve production deploy ayrı onay bekliyor (HOLD).**
+
+> Güncelleme: #705 kullanıcı onayıyla merge edildi (`d366b9f`, main CI yeşil). Production deploy HOLD.
+
+## 9. C — kaydedilmemiş görüşme taslağının kaybı
+
+Onay: kullanıcı #705 ve #709'un merge'ünden sonra "C'ye geçelim" dedi. Kapsam §8 incelemesinde belirlenmişti: mevcut unsaved-changes korumasını araştır ve görüşme editörüne bağla. Otomatik kaydetme, kalıcı tarayıcı depolaması, yeni API ve migration kapsam dışı.
+
+### 9.1 Mevcut altyapı araştırması
+
+- Uygulamadaki tek kaydedilmemiş değişiklik koruması `web/src/people/StaffOffboardingWorkflow.tsx` içindeki `beforeunload` desenidir: korumalı durumda `preventDefault()` çağrılır ve `returnValue = ''` atanır.
+- Uygulama `BrowserRouter` kullanıyor (`web/src/main.tsx`), data router değil. Bu yüzden React Router'ın `useBlocker`'ı mevcut altyapıda yok. Uygulama içi rota değişimini (ör. "İşlerim" bağlantısı) engellemek router geçişi gerektirir; bu PR'da yapılmadı.
+- `beforeunload` tarayıcı yenileme, sekme/pencere kapatma, adres çubuğundan ayrılma ve tam sayfa geri/ileri gezinmeyi kapsar. iOS Safari ve bazı mobil tarayıcılar bu uyarıyı garanti etmez. Arka plana alınan sekmenin sistem tarafından kapatılmasında uyarı gösterilmez.
+
+### 9.2 Değişiklik
+
+- `web/src/JobDetail.tsx`: görüşme taslağı kirliyken (`meetingDraftDirty`) veya kaydın sonucu belirsizken (`meetingAttempt`, özgün istek henüz doğrulanmadı), mevcut desenle aynı `beforeunload` koruması kurulur. Taslak kaydedilince, atılınca, belirsiz kayıt birebir tekrarla netleşince veya ekran kapanınca koruma kalkar.
+- Tarayıcının kendi onay penceresi kullanılır; yeni metin, bileşen veya desen yok. Sunucu, API, readiness ve A/B davranışı değişmedi.
+
+### 9.3 Doğrulama
+
+- `web/tests/job-detail-committed-refresh.test.tsx` (`VISIT-SUBMIT-001 C`, 3 test):
+  - temizken koruma yok; taslakta var; vazgeçince kalkar;
+  - belirsiz kayıt birebir tekrarla netleşene kadar korur;
+  - ekran kapanınca kalkar.
+- Mutasyon kontrolü: koruma devre dışı bırakılınca 3 test RED, geri alınınca GREEN.
+- Gerçek tarayıcı (izole PG17 ortamı, gerçek build; [`harness/c-unload.mjs`](harness/c-unload.mjs), [`evidence/results-c.json`](evidence/results-c.json)):
+
+| ID | Sonuç | Gözlem |
+| --- | --- | --- |
+| C-V07 masaüstü Chromium | PASS | Temiz sayfada yenileme uyarısız. Taslakla yenilemede `beforeunload` onayı; vazgeçince taslak bildirimi ve alan metni korunur. Onaylayınca sayfa yenilenir, taslak atılır (otomatik kayıt yok). |
+| C-V07 390×844 WebKit | PASS | Aynı davranış. |
+| Uygulama içi rota değişimi | NOT RUN | Koddan bilinen sınır: `BrowserRouter` ile engellenmez (§9.1). |
+| Gerçek iOS cihazı | NOT RUN | iOS'ta `beforeunload` garanti değildir. |
+
+Kalan karar (sahip): uygulama içi gezinme koruması için data router'a geçiş ayrı bir iş ve karar gerektirir.
