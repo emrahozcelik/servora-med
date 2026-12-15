@@ -98,6 +98,7 @@ import { WheelDateTimeField } from './ui/WheelDateTimeField';
 import { formatWheelDisplay } from './ui/wheel-datetime';
 import { JobApprovalReviewPanel } from './jobs/JobApprovalReviewPanel';
 import { JobDecisionPanel, type SubmitGatePresentation } from './jobs/JobDecisionPanel';
+import { useUnsavedChanges } from './navigation/unsaved-changes';
 import { deriveMeetingSubmitGate, type MeetingSubmitGate } from './jobs/meeting-submit-gate';
 import { PastMeetingPendingBadge } from './jobs/PastMeetingPendingBadge';
 import { PastMeetingRecordDrawer } from './jobs/PastMeetingRecordDrawer';
@@ -1985,19 +1986,13 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   // VISIT-SUBMIT-001: the decision panel asks the existing meeting editor to open.
   const [meetingOpenRequest, setMeetingOpenRequest] = useState<{ returnFocus: HTMLElement | null } | null>(null);
   const clearMeetingOpenRequest = useCallback(() => setMeetingOpenRequest(null), []);
-  // VISIT-SUBMIT-001 C: an unsaved or unconfirmed meeting result lives only in
-  // this page, so ask the browser to confirm reload/close/leave. Same pattern as
-  // the staff offboarding guard; browsers (notably iOS Safari) may skip it.
-  const meetingInputUnsaved = meetingDraftDirty || meetingAttempt !== null;
-  useEffect(() => {
-    if (!meetingInputUnsaved) return;
-    const protectUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = '';
-    };
-    window.addEventListener('beforeunload', protectUnload);
-    return () => window.removeEventListener('beforeunload', protectUnload);
-  }, [meetingInputUnsaved]);
+  // VISIT-SUBMIT-001 C / UI-GUARD-001: an unsaved, in-flight or unconfirmed
+  // meeting result lives only in this page; the shared guard asks before the
+  // user leaves (reload/close via beforeunload, in-app links, back/forward).
+  useUnsavedChanges(
+    meetingAttempt !== null ? 'unconfirmed' : meetingDraftDirty ? (pending ? 'saving' : 'dirty') : null,
+    'Görüşme sonucu',
+  );
 
   function retainMeetingAttempt(input: PatchMeetingDetailsInput | null) {
     if (meetingAttemptRef.current === input) return;

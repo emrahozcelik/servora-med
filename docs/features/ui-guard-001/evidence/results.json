@@ -1,0 +1,261 @@
+{
+ "note": "UI-GUARD-001 real-build acceptance, 15 Dec 2026, isolated PG17 + real server/web build, synthetic data",
+ "results": [
+  {
+   "id": "G1-STAFF",
+   "scenario": "Personel 1440×900: bağlantı, ileri (POP), oturumu kapat, kaydetmeden ayrıl",
+   "expected": "Üçü de diyalog; devam et kalır; ayrıl çıkar",
+   "observed": "bağlantı=\"Kaydedilmemiş değişiklikler var\"; POP=\"Kaydedilmemiş değişiklikler var\"; çıkış=\"Kaydedilmemiş değişiklikler var\" onay=1; kaldı=true; ayrıldı=true; native=0; hata=0",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "G1-SAVING",
+   "scenario": "1440x900: kayıt sürerken ileri (POP), sonra kayıt tamamlanır",
+   "expected": "\"Kayıt devam ediyor\" (Sayfada kal / Yine de ayrıl); kayıt bitince bekleyen geçiş sürer",
+   "observed": "başlık=\"Kayıt devam ediyor\" düğmeler=[Sayfada kal | Yine de ayrıl]; en üstte=true; odak=\"Sayfada kal\"; kayıt sonrası yol=/jobs; hata=0",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "G1-SAVING-390",
+   "scenario": "390x844: kayıt sürerken ileri (POP), sonra kayıt tamamlanır",
+   "expected": "\"Kayıt devam ediyor\" (Sayfada kal / Yine de ayrıl); kayıt bitince bekleyen geçiş sürer",
+   "observed": "başlık=\"Kayıt devam ediyor\" düğmeler=[Sayfada kal | Yine de ayrıl]; en üstte=true; odak=\"Sayfada kal\"; kayıt sonrası yol=/jobs; hata=0",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "G1-UNCONFIRMED",
+   "scenario": "Kaydın yanıtı kayıp (belirsiz) iken bağlantıya tıklama",
+   "expected": "\"Kaydın sonucu doğrulanamadı\"; Kaydetmeden ayrıl yok",
+   "observed": "başlık=\"Kaydın sonucu doğrulanamadı\" düğmeler=[Sayfada kal | Yine de ayrıl]; sayfada=true; hata=0",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "G1-MANAGER",
+   "scenario": "Yönetici: 8 rota, geri/ileri, menü bağlantısı, oturumu kapat (taslak yok)",
+   "expected": "Sorunsuz gezinme; diyalog yok; çıkış hemen",
+   "observed": "/→/jobs, /jobs→/jobs, /customers→/customers, /products→/products, /reports→/reports, /staff→/staff, /calendar→/jobs, /settings→/settings, nav→/customers; diyalog=0; çıkış→giriş=true; native=0; hata=0",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "G1-OPERATOR",
+   "scenario": "Operatör alanı ve oturumsuz gezinme",
+   "expected": "Operatör girişi render olur, bilinmeyen alt yol yönlenir, müşteri girişi çalışır",
+   "observed": "/operator→/operator başlık=\"Operatör girişi\"; /operator/anything→/operator/anything; /jobs giriş formu=true; hata=0",
+   "status": "PASS",
+   "evidence": {}
+  },
+  {
+   "id": "G1-MODES",
+   "scenario": "Yedi UI-003 modu: diyalog düzeni, odak, klavye, hedef boyutu",
+   "expected": "İlk odak güvenli seçenekte; yatay kaydırma yok; düğmeler erişilebilir ≥24px; Esc kapatır",
+   "observed": "320x800: odak=\"Düzenlemeye devam et\" Tab→\"Kaydetmeden ayrıl\"→\"Düzenlemeye devam et\" yatayKaydırma=false sığar=true diyalogKaydırma=false minHedef=48px onayErişilir=true Esc=true hata=0 PASS || 390x844-webkit: odak=\"Düzenlemeye devam et\" Alt+Tab→\"Kaydetmeden ayrıl\"→\"Düzenlemeye devam et\" yatayKaydırma=false sığar=true diyalogKaydırma=false minHedef=48px onayErişilir=true Esc=true hata=0 PASS || 768x1024: odak=\"Düzenlemeye devam et\" Tab→\"Kaydetmeden ayrıl\"→\"Düzenlemeye devam et\" yatayKaydırma=false sığar=true diyalogKaydırma=false minHedef=48px onayErişilir=true Esc=true hata=0 PASS || 1440x900: odak=\"Düzenlemeye devam et\" Tab→\"Kaydetmeden ayrıl\"→\"Düzenlemeye devam et\" yatayKaydırma=false sığar=true diyalogKaydırma=false minHedef=48px onayErişilir=true Esc=true hata=0 PASS || text-200: odak=\"Düzenlemeye devam et\" Tab→\"Kaydetmeden ayrıl\"→\"Düzenlemeye devam et\" yatayKaydırma=false sığar=true diyalogKaydırma=false minHedef=88px onayErişilir=true Esc=true hata=0 PASS || reflow-320x256: odak=\"Düzenlemeye devam et\" Tab→\"Kaydetmeden ayrıl\"→\"Düzenlemeye devam et\" yatayKaydırma=false sığar=true diyalogKaydırma=true minHedef=48px onayErişilir=true Esc=true hata=0 PASS || reduced-motion: odak=\"Düzenlemeye devam et\" Tab→\"Kaydetmeden ayrıl\"→\"Düzenlemeye devam et\" yatayKaydırma=false sığar=true diyalogKaydırma=false minHedef=48px onayErişilir=true Esc=true hata=0 PASS",
+   "status": "PASS",
+   "evidence": {}
+  }
+ ],
+ "trace": [
+  {
+   "at": "2026-12-15T19:10:25.689Z",
+   "who": "staff:51532-176246c4",
+   "method": "POST",
+   "path": "/api/job-cards",
+   "status": 201,
+   "ms": 20,
+   "code": null
+  },
+  {
+   "at": "2026-12-15T19:10:25.715Z",
+   "who": "staff:51532-176246c4",
+   "method": "POST",
+   "path": "/api/job-cards/:id/start",
+   "status": 200,
+   "ms": 26,
+   "code": null
+  },
+  {
+   "at": "2026-12-15T19:10:30.846Z",
+   "who": "staff:51532-9269752a",
+   "method": "POST",
+   "path": "/api/job-cards",
+   "status": 201,
+   "ms": 21,
+   "code": null
+  },
+  {
+   "at": "2026-12-15T19:10:30.879Z",
+   "who": "staff:51532-9269752a",
+   "method": "POST",
+   "path": "/api/job-cards/:id/start",
+   "status": 200,
+   "ms": 33,
+   "code": null
+  },
+  {
+   "at": "2026-12-15T19:10:36.606Z",
+   "who": "staff:51532-a250db1f",
+   "method": "POST",
+   "path": "/api/job-cards",
+   "status": 201,
+   "ms": 21,
+   "code": null
+  },
+  {
+   "at": "2026-12-15T19:10:36.633Z",
+   "who": "staff:51532-a250db1f",
+   "method": "POST",
+   "path": "/api/job-cards/:id/start",
+   "status": 200,
+   "ms": 27,
+   "code": null
+  },
+  {
+   "at": "2026-12-15T19:10:42.745Z",
+   "who": "staff:51532-e5638b2d",
+   "method": "POST",
+   "path": "/api/job-cards",
+   "status": 201,
+   "ms": 19,
+   "code": null
+  },
+  {
+   "at": "2026-12-15T19:10:42.775Z",
+   "who": "staff:51532-e5638b2d",
+   "method": "POST",
+   "path": "/api/job-cards/:id/start",
+   "status": 200,
+   "ms": 30,
+   "code": null
+  },
+  {
+   "at": "2026-12-15T19:10:57.648Z",
+   "who": "staff:51532-12ccb179",
+   "method": "POST",
+   "path": "/api/job-cards",
+   "status": 201,
+   "ms": 31,
+   "code": null
+  },
+  {
+   "at": "2026-12-15T19:10:57.687Z",
+   "who": "staff:51532-12ccb179",
+   "method": "POST",
+   "path": "/api/job-cards/:id/start",
+   "status": 200,
+   "ms": 39,
+   "code": null
+  },
+  {
+   "at": "2026-12-15T19:10:59.959Z",
+   "who": "staff:51532-48c85d22",
+   "method": "POST",
+   "path": "/api/job-cards",
+   "status": 201,
+   "ms": 25,
+   "code": null
+  },
+  {
+   "at": "2026-12-15T19:10:59.990Z",
+   "who": "staff:51532-48c85d22",
+   "method": "POST",
+   "path": "/api/job-cards/:id/start",
+   "status": 200,
+   "ms": 31,
+   "code": null
+  },
+  {
+   "at": "2026-12-15T19:11:02.501Z",
+   "who": "staff:51532-da9eb0e1",
+   "method": "POST",
+   "path": "/api/job-cards",
+   "status": 201,
+   "ms": 23,
+   "code": null
+  },
+  {
+   "at": "2026-12-15T19:11:02.531Z",
+   "who": "staff:51532-da9eb0e1",
+   "method": "POST",
+   "path": "/api/job-cards/:id/start",
+   "status": 200,
+   "ms": 30,
+   "code": null
+  },
+  {
+   "at": "2026-12-15T19:11:04.846Z",
+   "who": "staff:51532-c9f04cb6",
+   "method": "POST",
+   "path": "/api/job-cards",
+   "status": 201,
+   "ms": 21,
+   "code": null
+  },
+  {
+   "at": "2026-12-15T19:11:04.871Z",
+   "who": "staff:51532-c9f04cb6",
+   "method": "POST",
+   "path": "/api/job-cards/:id/start",
+   "status": 200,
+   "ms": 25,
+   "code": null
+  },
+  {
+   "at": "2026-12-15T19:11:07.187Z",
+   "who": "staff:51532-b6cf1307",
+   "method": "POST",
+   "path": "/api/job-cards",
+   "status": 201,
+   "ms": 27,
+   "code": null
+  },
+  {
+   "at": "2026-12-15T19:11:07.219Z",
+   "who": "staff:51532-b6cf1307",
+   "method": "POST",
+   "path": "/api/job-cards/:id/start",
+   "status": 200,
+   "ms": 32,
+   "code": null
+  },
+  {
+   "at": "2026-12-15T19:11:09.565Z",
+   "who": "staff:51532-52bdaa01",
+   "method": "POST",
+   "path": "/api/job-cards",
+   "status": 201,
+   "ms": 22,
+   "code": null
+  },
+  {
+   "at": "2026-12-15T19:11:09.592Z",
+   "who": "staff:51532-52bdaa01",
+   "method": "POST",
+   "path": "/api/job-cards/:id/start",
+   "status": 200,
+   "ms": 27,
+   "code": null
+  },
+  {
+   "at": "2026-12-15T19:11:11.885Z",
+   "who": "staff:51532-4dd88ee6",
+   "method": "POST",
+   "path": "/api/job-cards",
+   "status": 201,
+   "ms": 23,
+   "code": null
+  },
+  {
+   "at": "2026-12-15T19:11:11.909Z",
+   "who": "staff:51532-4dd88ee6",
+   "method": "POST",
+   "path": "/api/job-cards/:id/start",
+   "status": 200,
+   "ms": 24,
+   "code": null
+  }
+ ]
+}

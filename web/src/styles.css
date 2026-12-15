@@ -7928,6 +7928,16 @@ html:has(.authenticated-shell--mobile .weekly-editor-actions) {
   z-index: 110;
 }
 
+/* UI-GUARD-001: the shared leave confirmation stacks above form drawers (100)
+   and drawer-owned confirmations (110). */
+.unsaved-changes-guard {
+  display: contents;
+}
+
+.unsaved-changes-guard > .product-dialog-backdrop.dialog-backdrop {
+  z-index: 120;
+}
+
 .manager-recovery-form {
   display: grid;
   gap: 1.25rem;
