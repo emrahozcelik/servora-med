@@ -22,6 +22,48 @@
 - V10 exact marker/head, V1–V9 + ENG nesne envanteri. Korunan V3 guard sahiplik/EXECUTE/PUBLIC/ACL ve katalog kontrolünü gevşetme. §7.3/2 iç şema, SECURITY DEFINER trigger, sabit güvenilir search_path. Role adı bağımlı grant değil, role bağımsız PUBLIC REVOKE. Platform aracı REASSIGN OWNED/restore sonrası gerekli REVOKE ve etkin ACL'yi doğrular. Gerçek guard role/ayrıntılı ACL ayrı V5b.
 - BR7 legacy guard seal ve marked/unmarked exact restore, post-data semantik doğrulama, hatalı hedefte READY yok. V1–V9 ve 086/V9 korunur. Sahte marker, legacy runtime-owner için DB immutability iddiası, blanket grant yok.
 - Writer kapalı; read/DTO/legacy davranışı değişmez. #692, genel form, PM/V3 switch, V5b aktivasyonu ve başka modüller kapsam dışı.
+- V3'ten devralınan altyapı ve kapsam kararları §2.1'dedir; fiziksel modelle çeliştiği yerde §2.1 geçerlidir.
+
+### 2.1 V3 altyapısı ve ENG-1 kapsam kararları (15 Aralık 2026)
+
+**Kod tespiti (main fa96fed).**
+
+- 083, `servora_guard` şemasını oluşturur ve PUBLIC erişimini kaldırır ([083](../../../server/src/db/migrations/083_outcome_review.sql)).
+- `outcome_write_guard` ve `outcome_commit_guard` `SECURITY INVOKER` ve sabit `search_path` taşır.
+- [`verifyOutcomeGuards`](../../../server/src/db/outcome-access.ts) şunları head başına kaynak hash'iyle doğrular:
+  - şemada tam iki rutin;
+  - veritabanındaki bütün kullanıcı trigger'larının birebir listesi;
+  - sahip ve etkin ACL.
+- `resealRestoredGuards` bağlı restore hedefinde üç adım uygular:
+  - yükleyicinin süper kullanıcı, replication veya BYPASSRLS yetkisi taşımadığını doğrular;
+  - PUBLIC REVOKE'larını yeniden uygular;
+  - post-data kanıtını commit guard'ıyla yeniden denetler.
+- [`platform-access.ts`](../../../server/src/db/platform-access.ts) içinde iki ilgili davranış var:
+  - REASSIGN kapsamı yalnız bu iki rutini tanır.
+  - `configurePlatformAccess`, V6–V9'da runtime'a V3 tarihçe tablolarında SELECT/INSERT verir, değişebilir iki tabloda ayrıca UPDATE verir. DELETE verilmez.
+
+**Sonuç.** ENG-1 bu altyapıyı sıfırdan kurmaz, genişletir.
+
+- 087 `CREATE SCHEMA` çalıştırmaz; ENG fonksiyonlarını mevcut `servora_guard` şemasına ekler.
+- Başlangıç kontrolü 083 kalıbını izler. Ledger head tam olarak `086_outcome_followup_withdrawal` değilse veya V3 rutin/trigger kümesi beklenenden farklıysa migration durur. Kurulum `current_schema()` tabanlıdır, böylece izole test şemalarında da çalışır.
+- V3 rutinleri, hash'leri ve trigger'ları değişmez. V3 doğrulaması 087 head'inde de aynen çalışır.
+- ENG için ayrı ve head'e göre seçilen bir guard doğrulaması eklenir. Bu doğrulama rutini, `prosecdef`, `proconfig`, dili, kaynak hash'ini, sahibi, etkin ACL'yi ve trigger özelliklerini (olay, zamanlama, ertelenme) kapsar. Kullanıcı trigger'larının toplam envanteri iki kümenin birleşimidir.
+- REASSIGN kapsamı, restore reseal ve head eşlemeleri 087'yi açıkça tanır. V1–V9 davranışı aynı kalır.
+- [Fiziksel model §7.3/9](ENG-A2.1-fiziksel-sema-ve-restore.md#73-v5a-şema-kimliği-ve-v5b-aktivasyon-profili-k2)'daki production CREATE yetkisi ön ölçümü gerekmez. 087 yeni şema oluşturmaz ve 083 production'da çalıştı. Bu, GitHub yayın kanıtına dayanır; canlı katalog ölçümü yapılmadı.
+
+**Kapsam kararları.** Ürün sahibi 15 Aralık'ta ENG-1 öncesi kod değerlendirmesinin önerileriyle bu planın güncellenmesini istedi. Üç karar fiziksel modelin ilgili satırlarının yerine geçer:
+
+| Karar | İçerik | Yerine geçtiği metin |
+| --- | --- | --- |
+| K-ENG1-1 · Tarihçe yetkisi | Split-role `configure`, runtime'a iki ENG tarihçe tablosunda yalnız SELECT/INSERT verir; UPDATE ve DELETE vermez (V3 emsali). Detay tablosunda sütun ACL'si, guard rolü ve slot sütunlarının korunması V5b'de (ENG-3) kalır. Legacy modda değişmezlik garantisi yine yoktur. | §7.3/3'te split-role V5a için "V4 tipi S/I/U/D (hazırlık)" |
+| K-ENG1-2 · Katalog doğrulaması | V10, mevcut tablo ve guard envanterine ek olarak yalnız ENG nesneleri için normalize edilmiş bir kısıt ve indeks özeti doğrular. ENG nesneleri iki tarihçe tablosu ile detay ve activity tablolarına eklenen sütunlardır. Özet `pg_get_constraintdef`/`pg_get_indexdef` biçimini, anahtar sırasını, predicate'i, ertelenebilirliği ve FK eylemlerini kapsar. Özet hem migrate edilmiş hem `pg_restore` sonrası katalogda eşleşmelidir (079 emsali). Diğer tabloların sütun düzeyi envanteri genişletilmez. | §7.3/2'de genel "exact delta" ifadesi |
+| K-ENG1-3 · ENG-1/ENG-2 sınırı | **ENG-1:** Bütün ENG guard fonksiyonları ve trigger'ları bu dilime girer. Bunlar açık slotun açılması, ilerletilmesi ve kapanması; kapanış silmenin ertelenmiş denetimi; snapshot silme; §7.2'deki activity kanıt sütunları ile terminal intent ve makbuz write guard'larıdır. Gerekçe §7.3/7'dir: guard'a sonradan dokunan her migration yetkili sahiplik prosedürü gerektirir. Fonksiyon sayısı az tutulur; örneğin tabloya ve işleme göre dallanan bir satır guard'ı ile bir ertelenmiş guard. BR7 tarafında ENG-1, legacy guard seal'i, PUBLIC REVOKE'un yeniden uygulanmasını, ENG allowlist'ini ve katalog özetini, açık slot ile kapanışı olmayan snapshot arasındaki karşılıklı denetimi kapsar; hatalı hedefte READY verilmez. **ENG-2:** §5 zincir kümesi eşitliği, A/B/C'nin ve teyit hash'inin restore semantik denetimi ve sürümlü okur. ENG-1 raporunda bunlar NOT RUN olarak işaretlenir. | §2 ve §7.3/2'deki dilim ataması |
+
+**Kabule eklenen riskler.**
+
+- V3'ün ertelenmiş `outcome_commit` guard'ı detay ve activity tablolarındaki her yazımda çalışır; ENG'nin slot güncellemesi de onu tetikler. PG01 ve PG04 bu etkileşimi kanıtlar: V3 kontrolü bozulmamalı ve gereksiz ret üretmemelidir.
+- Terminal kanıt guard'ları `processed_actions` ve `job_card_lifecycle_intents` tablolarındaki güncellemelerde çalışır. Bu nedenle tarihçe referans aramaları yalnız indeksli anahtarlarla yapılır.
+- V5b'de INVOKER olan V3 guard'ının, DEFINER bağlamında yapılan bir yazımdan sonra hangi rolün yetkisiyle çalıştığı ENG-3 kabulüne eklenir. Bu konu ENG-1'i bekletmez.
 
 ## 3. Kabul
 
@@ -37,6 +79,8 @@
 | PG05–10/13 ve sonraki dilimlere bağlı kısımlar | İlgili dilimlerde; gerçekten çalıştırılan regresyon ile NOT RUN ayrı. |
 
 Exact-head required hosted PG CI ve normal CI; bağımsız inceleme. Fixture eksikliği, skip/todo ve geçmiş test yeni PASS değildir. Yeni kapsam icat etme.
+
+İki küme gereksinimi: CI'daki `platform-postgres-acceptance` job'ı iki izole PG17 kümesini `PLATFORM_TEST_ADMIN_URL` ve `PLATFORM_TEST_PEER_ADMIN_URL` ile sağlar. Yerelde ikinci küme ya geçici bir `initdb` ile ya da `ops/local-ci/run.sh` ile kurulur. Worktree'nin test veritabanı [yerel test ortamı](../../operations/local-test-environment.md) prosedürüyle oluşturulur.
 
 ## 4. Sıra ve MOD sınırı
 

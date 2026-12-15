@@ -83,6 +83,7 @@ ENG-A görüşme beyanı, gerçekleşme, sonuç, niyet, sürümlü okuma ve değ
 | 13–14 Aralık · ENG Space §0/§3.1 ve #692 | ENG-1 kodlama GO; mevcut takip keşfi/öne alma, personel zaman tercihi ve yönetici revizyonu ürün yönü kabul. #692 teknik tasarım önerileri ayrı inceleme. |
 | 14 Aralık · #696 ve teslimat incelemesi | V3 bildirim, olumsuz yanıt ve teyit düzeltmeleri; kısmi teslimat ayrı DELIVERY-001; geniş mutabakat önerisi iptal. |
 | 14–15 Aralık · #694/#697/#699/#701 | UI-009 P-04/P-06/P-07/P-08 main'de, eski arayüz baseline'ına dönme. |
+| 15 Aralık · ENG-1 öncesi kod değerlendirmesi | V3 (083–086) `servora_guard` şemasını, guard envanterini ve restore reseal'ini kurdu. ENG-1 bunları sıfırdan kurmaz, genişletir. K-ENG1-1 tarihçe yetkisi (runtime'a SELECT/INSERT), K-ENG1-2 ENG kısıt/indeks özeti ve K-ENG1-3 ENG-1/ENG-2 sınırı [başlangıç planı §2.1](ENG-A2.1-uygulama-baslangic-plani.md#21-v3-altyapısı-ve-eng-1-kapsam-kararları-15-aralık-2026)'dedir. |
 
 Bu kararların dayanakları arasında [FLOW denetimi](FLOW-001A-ENG-A.md), [D03](ENG-B-D03-karar-paketi.md), [fiziksel rev.4.6](ENG-A2.1-fiziksel-sema-ve-restore.md), [OPNEX yol haritası](../2026-12-09-opnex-roadmap/README.md), [BR5 Space](https://chatgpt.com/space/page_3924327b97f48191a47b676b77bb87a9), [R4 karar geçmişi](https://chatgpt.com/space/page_5a6cef4cc9f081918f5bc4b420160ea0), [R4 kapanış kaydı](https://chatgpt.com/space/page_14bcdbda5044819195c31b11972636ab), [DECISIONS](../../../DECISIONS.md) ve [PM](PM-past-meeting-recovery-contract.md) yer alır. Önceki oturumların geri getirilebilen kararları ve ENG Space §8–10 AK özeti kullanıldı. 8 Aralık dış inceleme dosyasının tüm revizyonları ayrıca karşılaştırılmış değildir.
 
@@ -166,14 +167,14 @@ Bu kararlar ENG-1 şemasını genişletmez. İlgili dilimlerdeki kanıtlar ENG-A
 | Sıra | Dilim | Çıkış |
 | --- | --- | --- |
 | 0 | ENG-PRE / #596 / Rev.4.6 | Tamamlanan temel ve tasarım korunur. |
-| 1 | ENG-1 şema + V10 adayı | GO: nullable detay, iki boş history tablosu, FK/CHECK/index/guard, V1–V9 exact uyumluluk ve BR7 legacy seal; writer ve okur değişmez. |
+| 1 | ENG-1 şema + V10 adayı | GO: nullable detay, iki boş history tablosu, FK/CHECK/index/guard, V1–V9 exact uyumluluk ve BR7 legacy seal; writer ve okur değişmez. Mevcut V3 guard altyapısını genişletir; kapsam kararları K-ENG1-1–3. |
 | 2 | ENG-2 sürümlü okur | V1 kayıpsız, V2, UNKNOWN_LEGACY, cursor/role ve runtime/restore. Ayrı GO. |
 | 3 | ENG-3 V5b | Gerçek role/ACL, guard profili, rebind ve restore negatifleri; ayrı GO, production aktivasyonu değil. |
 | 4 | ENG-A2.2 | PATCH/readiness/teyit, 049 single/pair submit, immutable A/B/C, kapanış/replay/offboarding. Writer gerçek güvenlik kapısında, ayrı GO. |
 | 5 | ENG-B.1 / #692 | D03/K3/JOB-008/009/010, UUID/membership, lock/kapsam, tek halef/END/INVALIDATE, ayrı kök; keşif/öne alma/zaman teknik sözleşme ve FP. Ayrı GO. |
 | 6a | ENG-UI-A · Personel | AK-05 kapsamında revizyonda değişen alanı öne çıkar, kayıtlı bağlamı yeniden sorma. Taslak kaydı, güncel öneri, teyit ve gönderim ayrı adımlardır. |
 | 6b | ENG-UI-B · Yönetici | AK-06 kapsamında özgün gönderimi, güncel öneriyi ve kesinleşen etkiyi ayır. Karar önceden seçilmez. Personel değişen planı görür. |
-| 6c | ENG-UI-C · Müşteri | Yetkiye göre açık işleri ve bağımsız rutin başlangıcını göster. Tek seferlik işleri ve belirsiz geçmişi aktif rutin sayma. Tek seferlik işleri ve belirsiz geçmişi aktif rutin sayma. |
+| 6c | ENG-UI-C · Müşteri | Yetkiye göre açık işleri ve bağımsız rutin başlangıcını göster. Tek seferlik işleri ve belirsiz geçmişi aktif rutin sayma. |
 | 7 | ENG-ACCEPT | İzole PG17, gerçek Fastify/Vite ve personel/yönetici oturumlarıyla eski istemci, rapor, PM/V3 ve bağlı satış akışlarını doğrula. AK-03/05/06, yedi AppShell modu, aynı commit için CI ve bağımsız inceleme. |
 | 8 | BR5 · İzole operasyon provası | ENG-ACCEPT sonrasında resmî ana dal paketiyle §6’daki kurtarma yollarını ve ilgili V5b adayını doğrula. |
 | 9 | ENG genel açılışı | Başlangıç ölçümü kabul edildikten, hedef sürüm ve etkin V5b yetkileri doğrulandıktan sonra genel form ve tarihçe yazıcısı için ürün sahibi ve operasyon onayı al. |
