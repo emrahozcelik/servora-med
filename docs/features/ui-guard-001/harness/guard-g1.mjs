@@ -110,6 +110,26 @@ if (want('G1-UNCONFIRMED')) {
   await ctx.close();
 }
 
+// ---- G1-BACK-REDIRECT: back onto the entry of a marked system redirect -------
+if (want('G1-BACK-REDIRECT')) {
+  const { who, job, title } = await visitPage('G1-BACK-REDIRECT');
+  const { ctx, page, errors, native } = await open('chromium', who, { width: 1440, height: 900 });
+  await page.goto('/'); await page.waitForURL(/\/jobs(\?|$)/); await page.waitForTimeout(700);
+  const marked = await page.evaluate(() => JSON.stringify(window.history.state?.usr ?? null));
+  await page.locator(`a[href="/jobs/${job.id}"]:visible`).first().click();
+  await page.getByRole('heading', { name: title, exact: true }).waitFor(); await page.waitForTimeout(400);
+  await dirty(page); await page.locator('button.drawer-close').click(); await page.waitForTimeout(300);
+  await page.goBack({ timeout: 2500 }).catch(() => {}); await page.waitForTimeout(500);
+  const t = await guardTitle(page); const held = page.url().endsWith(`/jobs/${job.id}`);
+  await page.screenshot({ path: `${evidenceDir}/G1-back-redirect.png` });
+  await guard(page).getByRole('button', { name: 'Kaydetmeden ayrıl' }).click().catch(() => {}); await page.waitForTimeout(500);
+  const left = new URL(page.url()).pathname;
+  record('G1-BACK-REDIRECT', '`/` → `/jobs` işaretli sistem yönlendirmesi; ziyareti aç; taslağı kaydetmeden tarayıcı geri', 'Geri tuşu korumaya takılır; "Kaydetmeden ayrıl" ile /jobs',
+    `geçmiş işareti=${marked}; koruma="${t}"; sayfada kaldı=${held}; ayrıldıktan sonra=${left}; native=${native.length}; hata=${errors.length}`,
+    /__unsavedChangesBypass/.test(marked) && t === 'Kaydedilmemiş değişiklikler var' && held && left === '/jobs' && errors.length === 0 ? 'PASS' : 'FAIL');
+  await ctx.close();
+}
+
 // ---- G1-NESTED: guard over an open form drawer (manager suggestion) ---------
 if (want('G1-NESTED')) {
   const { who, job, title } = await visitPage('G1-NESTED');

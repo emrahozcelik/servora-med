@@ -6,7 +6,10 @@ a single-route data-router shell plus one shared guard, delivered as a
 separate PR. That acceptance is not a merge or deploy approval. The owner
 review of the first head (`c339ba8`) accepted the router shell, the guard
 approach and the dialog copy, and asked for four contract fixes before
-merge; they are described in §2–§4 and evidenced in §7.
+merge; they are described in §2–§4 and evidenced in §7. The review of the
+second head (`9c6f553`) found two edge cases, also fixed here: a back/forward
+onto the history entry of a marked redirect, and a held leave with several
+forms where one closed without saving.
 
 ## 1. Problem
 
@@ -55,7 +58,9 @@ risk applies to customer, sale, delivery, weekly report and other edit forms.
 - **System redirects.** Only a navigation whose state carries
   `bypassUnsavedChanges()` passes unconditionally. The access and module
   redirects in `AppRouter.tsx` and `OperatorArea.tsx` carry it. A REPLACE
-  navigation is not an exemption by itself.
+  navigation is not an exemption by itself. The mark is stored in that
+  history entry, so it applies only to the redirect itself: a browser
+  back/forward (POP) onto the entry is the user's own navigation and is held.
 - **Sign-out.** `useConfirmLeave()` sends the user's explicit "Oturumu kapat"
   through the same dialog (`App.tsx` `ProtectedShell`).
 
@@ -70,8 +75,9 @@ risk applies to customer, sale, delivery, weekly report and other edit forms.
 | Explicit sign-out from the account menu or mobile menu | Dialog (sign-out copy) |
 | System redirect marked with `bypassUnsavedChanges()` (access and module loss in `AppRouter.tsx`, unknown operator paths) | Never held |
 | Forced session end or identity loss (`setUser(null)`, `onSessionEnded`, identity revalidation) | Never held; these reset the shell without routing |
-| A held leave when the form reports `saved()` | The navigation or sign-out continues |
-| A held leave when protection disappears for any other reason (the form unmounts, turns read-only, loses access, or clears its state) | Cancelled; the user stays and the dialog closes |
+| Browser back/forward onto the entry of a marked system redirect (for example `/` → `/jobs` after sign-in) | Dialog |
+| A held leave when every form protecting at hold time reports `saved()` | The navigation or sign-out continues |
+| A held leave when any form leaves another way (unmounts, turns read-only, loses access, clears its state, `release()`), even if another form saves later | Cancelled; the user stays and the dialog closes |
 
 No security or access-loss path goes through the guard.
 
@@ -150,7 +156,7 @@ Guidance for phases 4 and 5:
 
 ## 7. Evidence
 
-Unit tests are in `web/tests/unsaved-changes-guard.test.tsx` (22 tests, run under
+Unit tests are in `web/tests/unsaved-changes-guard.test.tsx` (29 tests, run under
 `createMemoryRouter`) and `web/tests/overlay-focus.test.ts`. They cover:
 
 - Link, `navigate()`, POP and an unmarked REPLACE to another page are held;
@@ -159,7 +165,8 @@ Unit tests are in `web/tests/unsaved-changes-guard.test.tsx` (22 tests, run unde
 - a search change (PUSH and REPLACE) on a query-keyed form is held; the same
   change passes for a `samePathname` form;
 - marked system redirects pass, both when the form unmounts (access loss) and
-  while it is still mounted;
+  while it is still mounted; browser back onto a marked redirect's entry
+  (`/start` → `/list`, then the form) is held;
 - two dirty forms: saving one keeps the other protected;
 - saving and unconfirmed copy, and that the most severe state wins;
 - a held navigation continues after `saved()`, and is cancelled when the form
@@ -167,12 +174,19 @@ Unit tests are in `web/tests/unsaved-changes-guard.test.tsx` (22 tests, run unde
 - `release()` lets a post-save redirect through;
 - sign-out confirm and cancel; a held sign-out continues after `saved()` and is
   cancelled by a forced form close;
+- two saving forms with a held navigation: it continues only when both save;
+  one form closing unsaved cancels it in either order, and a form closed
+  before the leave was held does not; the same for a held sign-out;
 - a forced session end is never held;
 - the guard over another open `ConfirmationAction`: focus, Escape and focus
   return; `focusMovedToUpperModal` yields only to a separate later modal;
 - the `beforeunload` fallback without a provider.
 
 Mutation checks (each made the named tests fail, then was reverted):
+
+- Honouring the mark on POP fails the browser back test.
+- Letting the last removal decide fails the three mixed multi-form tests.
+- Not resetting at hold time fails "a form closed before the leave was held".
 
 - Defaulting the record to the pathname fails both query-keyed form tests.
 - Ignoring `bypassUnsavedChanges()` fails the mounted-form system redirect test.
@@ -193,6 +207,7 @@ Real build, isolated PostgreSQL 17 with synthetic data
 | G1-STAFF 1440×900 | PASS | Link, forward (same-document POP) and sign-out each open the dialog; staying keeps the draft; leaving proceeds; 0 native prompts, 0 page errors. |
 | G1-SAVING 1440×900 and 390×844 WebKit | PASS | Browser forward during a held PATCH shows "Kayıt devam ediyor". The dialog is the topmost element (RED before the stacking fix) and focus is on "Sayfada kal". When the save finished, the held navigation continued. |
 | G1-UNCONFIRMED | PASS | An aborted PATCH, then a link, shows "Kaydın sonucu doğrulanamadı" with no "Kaydetmeden ayrıl". |
+| G1-BACK-REDIRECT 1440×900 | PASS (RED before the fix) | `/` redirects to `/jobs` with the mark in its history entry; the staff member opens the visit, leaves a draft and presses browser back. The dialog opens and the page stays; "Kaydetmeden ayrıl" goes to `/jobs`. With the mark honoured on POP, the page left without a dialog. |
 | G1-NESTED 1440×900 | PASS | With the "Yöneticiye öneri gönder" form drawer open, browser forward opens the guard above it. Focus starts on "Düzenlemeye devam et" and Tab cycles in the guard; Escape closes only the guard and focus returns to the same element in the drawer. |
 | G1-NESTED-PALETTE 1440×900 | PASS (RED before the fix) | With the command palette open, browser forward opens the guard. Focus, Tab and Escape behave as above; the palette stays open and focus returns to its search field. Without the focus yield: focus stayed in the palette, Tab never reached the guard, Escape closed the palette and 20 page errors were logged. |
 | G1-MENU 390×844 WebKit | PASS | A "Müşteriler" link in the mobile menu drawer opens the guard on top; focus is on the safe choice; staying keeps the page. |

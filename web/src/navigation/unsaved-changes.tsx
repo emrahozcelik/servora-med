@@ -19,10 +19,13 @@ import { ConfirmationAction } from '../ui/antd/ConfirmationAction';
  *   passes `sameRecord: samePathname`.
  * - Only navigations marked with `bypassUnsavedChanges()` pass unconditionally
  *   (system redirects such as access/module loss). REPLACE is not an exemption.
+ *   The mark lives in that history entry, so a later back/forward (POP) onto
+ *   it is the user's own navigation and is still held.
  * - Session or identity loss resets the shell without routing and never asks.
- * - A held navigation or sign-out continues only when the form reports a
- *   successful save (`saved()`); any other disappearance (unmount, read-only,
- *   access loss) cancels it and the user stays.
+ * - A held navigation or sign-out continues only when every protecting form
+ *   reports a successful save (`saved()`); if any of them disappears another
+ *   way (unmount, read-only, access loss, release) it is cancelled and the
+ *   user stays.
  *
  * Without a provider (component tests under MemoryRouter) the hook still
  * protects reload/close with `beforeunload`.
@@ -131,33 +134,38 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
   const entries = useRef(new Map<string, Entry>());
   const [, setRevision] = useState(0);
   const [pendingSignOut, setPendingSignOut] = useState<Held>(null);
-  // What the last removal that emptied the registry means for a held leave.
-  const settlement = useRef<'saved' | 'cancelled' | null>(null);
+  // A form left without a successful save since the current leave was held.
+  // Sticky until the next hold, so a later save by another form cannot undo it.
+  const leftUnsaved = useRef(false);
 
   const set = useCallback((id: string, entry: Entry | null, reason?: 'saved') => {
     const current = entries.current.get(id);
     if (entry === null) {
       if (current === undefined) return;
       entries.current.delete(id);
-      if (entries.current.size === 0) settlement.current = reason === 'saved' ? 'saved' : 'cancelled';
+      if (reason !== 'saved') leftUnsaved.current = true;
     } else {
       if (current?.state === entry.state && current.label === entry.label && current.sameRecord === entry.sameRecord) return;
       entries.current.set(id, entry);
-      settlement.current = null;
     }
     setRevision((value) => value + 1);
   }, []);
 
   const requestLeave = useCallback((intent: LeaveIntent, proceed: () => void) => {
-    if (entries.current.size === 0) proceed();
-    else setPendingSignOut({ intent, proceed });
+    if (entries.current.size === 0) { proceed(); return; }
+    leftUnsaved.current = false;
+    setPendingSignOut({ intent, proceed });
   }, []);
 
-  const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation }) => {
+  const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation, historyAction }) => {
+    // The mark only exempts the redirect itself, never a POP back onto its entry.
     const state = nextLocation.state as Record<string, unknown> | null;
-    if (state && state[BYPASS_KEY] === true) return false;
+    if (historyAction !== 'POP' && state && state[BYPASS_KEY] === true) return false;
     for (const entry of entries.current.values()) {
-      if (!entry.sameRecord(currentLocation, nextLocation)) return true;
+      if (!entry.sameRecord(currentLocation, nextLocation)) {
+        leftUnsaved.current = false;
+        return true;
+      }
     }
     return false;
   }, []);
@@ -166,18 +174,17 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
   const protecting = entries.current.size > 0;
   useEffect(() => (protecting ? protectUnload() : undefined), [protecting]);
 
-  // Protection disappeared while a leave was held: continue only after a
-  // reported successful save; otherwise (unmount, read-only, access loss) stay.
+  // Protection disappeared while a leave was held: continue only when every
+  // form left with a reported successful save; otherwise stay.
   useLayoutEffect(() => {
     if (protecting) return;
-    const outcome = settlement.current;
-    settlement.current = null;
+    const allSaved = !leftUnsaved.current;
     if (blocker.state === 'blocked') {
-      if (outcome === 'saved') blocker.proceed(); else blocker.reset();
+      if (allSaved) blocker.proceed(); else blocker.reset();
     }
     if (pendingSignOut) {
       setPendingSignOut(null);
-      if (outcome === 'saved') pendingSignOut.proceed();
+      if (allSaved) pendingSignOut.proceed();
     }
   }, [protecting, blocker, pendingSignOut]);
 

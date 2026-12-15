@@ -87,17 +87,18 @@ function Shell() {
       <button type="button" onClick={() => setSignedIn(false)}>Oturum sona erdi</button>
       <Routes>
         <Route path="/form" element={<Page />} />
-        <Route path="/list" element={<p>Liste sayfası</p>} />
+        <Route path="/start" element={<Navigate to="/list" replace state={bypassUnsavedChanges()} />} />
+        <Route path="/list" element={<><p>Liste sayfası</p><Link to="/form">Ziyareti aç</Link></>} />
       </Routes>
     </>
   );
 }
 
-async function mount() {
+async function mount(initialEntries: string[] = ['/list', '/form']) {
   host = document.createElement('div'); document.body.append(host);
   router = createMemoryRouter(
     [{ path: '*', element: <UnsavedChangesProvider><Shell /></UnsavedChangesProvider> }],
-    { initialEntries: ['/list', '/form'], initialIndex: 1 },
+    { initialEntries, initialIndex: initialEntries.length - 1 },
   );
   root = createRoot(host);
   await act(async () => root!.render(<RouterProvider router={router} />));
@@ -233,6 +234,60 @@ describe('UI-GUARD-001 shared unsaved-changes guard', () => {
     await click('A kaydedildi');
     expect(guardDialog()).toBeNull();
     expect(at()).toBe('/list');
+  });
+
+  it('holds browser back onto the history entry of a marked system redirect', async () => {
+    await mount(['/start']);
+    expect(at()).toBe('/list');
+    expect((router.state.location.state as Record<string, unknown> | null)).not.toBeNull();
+    await act(async () => Array.from(document.querySelectorAll('a')).find((a) => a.textContent === 'Ziyareti aç')!.click());
+    expect(at()).toBe('/form');
+    await click('A değiştir');
+    await act(async () => { await router.navigate(-1); });
+    expect(at()).toBe('/form');
+    expect(guardDialog()?.textContent).toContain('Kaydedilmemiş değişiklikler var');
+    await click('Kaydetmeden ayrıl');
+    expect(at()).toBe('/list');
+  });
+
+  it.each([
+    ['A closes unsaved, then B saves', ['A temizlendi', 'B kaydedildi'], '/form'],
+    ['B saves, then A closes unsaved', ['B kaydedildi', 'A temizlendi'], '/form'],
+    ['A form unmounts, then B saves', ['Form kapandı', 'B kaydedildi'], '/form'],
+    ['both save', ['A kaydedildi', 'B kaydedildi'], '/list'],
+  ])('with two saving forms, a held navigation follows every form (%s)', async (_case, steps, end) => {
+    await mount();
+    await click('İkinci form');
+    await click('A kaydediliyor');
+    await click('B kaydediliyor');
+    await click('Programatik');
+    expect(guardDialog()?.textContent).toContain('Kayıt devam ediyor');
+    for (const step of steps) await click(step);
+    expect(guardDialog()).toBeNull();
+    expect(at()).toBe(end);
+  });
+
+  it('a form closed before the leave was held does not cancel it', async () => {
+    await mount();
+    await click('İkinci form');
+    await click('B değiştir');
+    await click('B temizlendi');
+    await click('A kaydediliyor');
+    await click('Programatik');
+    await click('A kaydedildi');
+    expect(at()).toBe('/list');
+  });
+
+  it('with two saving forms, a held sign-out needs every form saved', async () => {
+    await mount();
+    await click('İkinci form');
+    await click('A kaydediliyor');
+    await click('B kaydediliyor');
+    await click('Oturumu kapat');
+    await click('A temizlendi');
+    await click('B kaydedildi');
+    expect(guardDialog()).toBeNull();
+    expect(document.body.textContent).not.toContain('Giriş ekranı');
   });
 
   it.each(['A temizlendi', 'Form kapandı'])(
