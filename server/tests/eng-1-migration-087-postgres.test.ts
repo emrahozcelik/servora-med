@@ -910,6 +910,30 @@ describe.skipIf(!databaseUrl)('ENG meeting history migration 087', () => {
         ));
       }
 
+      // Without detail_format every new typed column must stay NULL. Each value
+      // below is otherwise valid, so only the format-null CHECK can reject it.
+      const formatNullCases: Row[] = [
+        { occurrence: 'HELD' }, { typed_outcome: 'INTERESTED' }, { not_held_reason: 'CONTACT_BUSY' },
+        { typed_outcome: 'OTHER', other_explanation: 'Açıklama' },
+        { follow_up_intent: 'NO_ADDITIONAL_FOLLOW_UP' }, { requested_channel: 'PHONE' },
+        { end_request_reason: 'Döngü sonu gerekçesi' }, { preferred_at: T.submitted },
+        { customer_confirmed_at: T.submitted }, { declaration_actor_id: fixture.staff },
+        { declaration_customer_id: fixture.customer }, { declaration_contact_id: fixture.contact },
+        { declaration_engagement_kind: 'CUSTOMER_VISIT' }, { declaration_at: T.declaration },
+        { confirmed_effect_version: 1, confirmed_effect_policy_version: 1, confirmed_effect_signature: 'a'.repeat(64) },
+      ];
+      for (const overrides of formatNullCases) {
+        const card = await createCard(pool, fixture);
+        const error = await pool.query(
+          `INSERT INTO job_card_meeting_details (job_card_id, organization_id, ${Object.keys(overrides).join(', ')})
+           VALUES ($1, $2, ${Object.keys(overrides).map((_, index) => `$${index + 3}`).join(', ')})`,
+          [card, fixture.org, ...Object.values(overrides)],
+        ).then(() => null, (reason) => reason as { code?: string; constraint?: string });
+        expect(error, Object.keys(overrides).join(',')).toMatchObject({
+          code: '23514', constraint: 'job_card_meeting_details_eng_format_null_check',
+        });
+      }
+
       for (const [version, policy, signature] of [
         [1, null, null], [null, 1, null], [null, null, 'a'.repeat(64)],
       ] as const) {
@@ -984,6 +1008,27 @@ describe.skipIf(!databaseUrl)('ENG meeting history migration 087', () => {
       }).then(() => null, (reason) => reason as { code?: string; constraint?: string });
       expect(crossCard).toMatchObject({
         code: '23503', constraint: 'job_card_meeting_submission_resolutions_submission_fk',
+      });
+
+      // A frozen tip from another card of the same organization is rejected.
+      const foreignTip = await createActivity(pool, fixture, sameOrgCard.cardId, 'JOB_APPROVED');
+      const crossTip = await insertResolution(pool, {
+        organization_id: fixture.org, job_card_id: source.cardId, submission_id: submitted,
+        resolved_by: fixture.manager, resolution_version: 1, resolution_kind: 'REQUEST_REVISION',
+        resolved_at: T.resolved, resolver_role: 'MANAGER', previous_version: 2, resolved_version: 3,
+        proposal_tip_activity_id: foreignTip, resolution_activity_id: resolutionActivity,
+        resolution_receipt_id: resolutionReceipt, resolution_intent_id: resolutionIntent,
+        reason: 'Kapsam denemesi',
+      }).then(() => null, (reason) => reason as { code?: string; constraint?: string; message?: string });
+      expect(crossTip).toMatchObject({ code: '23503', constraint: 'job_card_meeting_submission_resolutions_proposal_tip_fk' });
+
+      // A declaration contact of another organization is rejected by its own FK.
+      const crossContactSource = await submissionSource(pool, fixture);
+      const crossContact = await insertSubmission(pool, typedHeldSubmission(fixture, crossContactSource, {
+        declaration_contact_id: fixture.otherContactOfOtherOrg,
+      })).then(() => null, (reason) => reason as { code?: string; constraint?: string });
+      expect(crossContact).toMatchObject({
+        code: '23503', constraint: 'job_card_meeting_submissions_declaration_contact_fk',
       });
 
       // One original offboarding receipt may be referenced by activities on two cards.

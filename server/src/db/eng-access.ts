@@ -32,14 +32,32 @@ const engIndexes = [
   'job_card_activity_logs_eng_proposal_receipt_idx',
 ] as const;
 
+/** Columns 087 adds to existing tables; both ENG tables are covered in full. */
+const engAddedColumns: Readonly<Record<string, readonly string[]>> = {
+  job_card_meeting_details: [
+    'detail_format', 'occurrence', 'typed_outcome', 'not_held_reason', 'other_explanation',
+    'follow_up_intent', 'requested_channel', 'end_request_reason', 'preferred_at',
+    'customer_confirmed_at', 'declaration_actor_id', 'declaration_customer_id',
+    'declaration_contact_id', 'declaration_engagement_kind', 'declaration_at',
+    'confirmed_effect_version', 'confirmed_effect_policy_version', 'confirmed_effect_signature',
+    'open_submission_id', 'current_proposal_activity_id',
+  ],
+  job_card_activity_logs: [
+    'meeting_proposal_submission_id', 'meeting_proposal_previous_activity_id', 'meeting_proposal_receipt_id',
+  ],
+};
+
 /**
- * Accepted sha256 digests of the sorted K-ENG1-2 inventory lines. The first
- * value is the migrated catalog; the second is PostgreSQL 17 pg_restore's
- * equivalent deparse of the same CHECK constraints (079 precedent).
+ * Accepted sha256 digests of the sorted K-ENG1-2 inventory lines: ENG column
+ * definitions, constraints and indexes. Deparse output is normalized by
+ * removing the `public.` qualifier, which PostgreSQL omits only while `public`
+ * is on the caller's search_path. The first value is the migrated catalog; the
+ * second is PostgreSQL 17 pg_restore's equivalent deparse of the same CHECK
+ * constraints (079 precedent).
  */
 export const engInventoryDigests = [
-  '28bd4f0eb7fe337eb6183c683a38411461edefbd474b21bbd08dc6c83c65e7c7',
-  '1a4931c81ddd1e7bfdde72a8aeb0ef9115a2e9248248447f93018086dff3aaf4',
+  '15c7f7ed2d9f2041db91477638e73c6322fbfb509095ae7aede88d7c54bcebc2',
+  '8417285da4c54ac6252a24634a756899d9c06b2c41611d68b20d39fe06c05753',
 ] as const;
 
 type ExpectedEngTrigger = {
@@ -165,7 +183,22 @@ export async function verifyEngGuards(client: Connection, owner: string): Promis
  * K-ENG1-2 inventory digest: all constraints of the two ENG tables, the
  * ENG-added constraints on detail and activity, and the eight ENG indexes.
  */
-export async function verifyEngInventory(client: Connection): Promise<void> {
+/** sha256 of the normalized K-ENG1-2 inventory lines on the connected database. */
+export async function engInventoryDigest(client: Connection): Promise<string> {
+  const columns = await client.query<{ line: string }>(`
+    SELECT concat_ws('|', 'column', c.relname, a.attname, format_type(a.atttypid, a.atttypmod),
+      a.attnotnull::text, coalesce(pg_get_expr(d.adbin, d.adrelid), ''), a.attidentity, a.attgenerated,
+      coalesce(co.collname, '')) AS line
+    FROM pg_attribute a
+      JOIN pg_class c ON c.oid=a.attrelid
+      JOIN pg_namespace n ON n.oid=c.relnamespace
+      LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum
+      LEFT JOIN pg_collation co ON co.oid=a.attcollation
+    WHERE n.nspname='public' AND a.attnum > 0 AND NOT a.attisdropped AND (
+      c.relname=ANY($1::text[])
+      OR (c.relname='job_card_meeting_details' AND a.attname=ANY($2::text[]))
+      OR (c.relname='job_card_activity_logs' AND a.attname=ANY($3::text[])))
+  `, [engTables, engAddedColumns.job_card_meeting_details, engAddedColumns.job_card_activity_logs]);
   const constraints = await client.query<{ table_name: string; name: string; definition: string }>(`
     SELECT c.relname AS table_name, con.conname AS name, pg_get_constraintdef(con.oid) AS definition
     FROM pg_constraint con
@@ -184,10 +217,15 @@ export async function verifyEngInventory(client: Connection): Promise<void> {
     WHERE n.nspname='public' AND c.relname=ANY($1::text[])
   `, [engIndexes]);
   const lines = [
+    ...columns.rows.map(({ line }) => line),
     ...constraints.rows.map(({ table_name, name, definition }) => `${table_name}|${name}|${definition}`),
     ...indexes.rows.map(({ definition }) => `index|${definition}`),
-  ].sort();
-  const digest = createHash('sha256').update(lines.join('\n'), 'utf8').digest('hex');
+  ].map((line) => line.replaceAll('public.', '')).sort();
+  return createHash('sha256').update(lines.join('\n'), 'utf8').digest('hex');
+}
+
+export async function verifyEngInventory(client: Connection): Promise<void> {
+  const digest = await engInventoryDigest(client);
   if (!(engInventoryDigests as readonly string[]).includes(digest)) {
     throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
   }

@@ -80,6 +80,7 @@ const engModifiedBody = `plat_eng_body_${suffix}`;
 const engDroppedTrigger = `plat_eng_trigger_${suffix}`;
 const engChangedConstraint = `plat_eng_constraint_${suffix}`;
 const engSlotMismatch = `plat_eng_slot_${suffix}`;
+const engChangedColumn = `plat_eng_column_${suffix}`;
 const engSuperuserLoader = `plat_eng_super_${suffix}`;
 
 function url(database: string, login?: string, host = adminUrl!) {
@@ -194,7 +195,7 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
           v2Restored, unmarked079, unmarked080, v3Restored, v4Restored, legacy080, physical, absent, evidenceFailure, journalFailure, cancelledTarget, connectionLoss,
           incompleteProducerTarget, failedConsumerTarget, abortedStreamTarget, killedStreamTarget,
           engUpgrade, engMarked, engUnmarked, engExtraRoutine, engModifiedBody, engDroppedTrigger,
-          engChangedConstraint, engSlotMismatch, engSuperuserLoader]) {
+          engChangedConstraint, engSlotMismatch, engChangedColumn, engSuperuserLoader]) {
           await cluster.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
         }
         await cluster.query(`DROP ROLE IF EXISTS ${outsider}, ${intermediate}, ${restoreRole}, ${streamRestoreRole}, ${roles.runtime}, ${roles.migrator}, ${roles.owner}`);
@@ -1266,8 +1267,11 @@ esac
         );
         await client.query('ALTER TABLE public.job_card_meeting_details ENABLE TRIGGER USER');
       }, 'ENG_RESTORE_INCONSISTENT'],
+      ['changed ENG column type', (client) => client.query(
+        'ALTER TABLE public.job_card_meeting_submissions ALTER COLUMN meeting_summary TYPE varchar(4000)',
+      ).then(() => undefined), 'PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH'],
     ];
-    const targets = [engExtraRoutine, engModifiedBody, engDroppedTrigger, engChangedConstraint, engSlotMismatch];
+    const targets = [engExtraRoutine, engModifiedBody, engDroppedTrigger, engChangedConstraint, engSlotMismatch, engChangedColumn];
     for (const [index, [label, mutate, detectedBy]] of mutations.entries()) {
       const target = targets[index]!;
       const evidence = path.join(root, 'eng-restore-evidence', target);

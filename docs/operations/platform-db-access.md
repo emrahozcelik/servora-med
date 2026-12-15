@@ -69,7 +69,9 @@ routines (`eng_history_write`, `eng_history_commit`) with a fixed
 `search_path` in the existing `servora_guard` schema, bound by nine triggers.
 The V3 routines and triggers are unchanged. `server/src/db/eng-access.ts`
 pins both routine sources, the exact trigger definitions and a normalized
-constraint and index digest (one migrated and one `pg_restore` deparse).
+digest of the ENG column definitions, constraints and indexes (one migrated and
+one `pg_restore` deparse). The digest does not depend on the caller's
+`search_path`.
 In split-role mode the runtime receives only SELECT and INSERT on the two
 history tables. Column ACLs and the guard role belong to the separate V5b
 profile. A bound restore reapplies the PUBLIC revokes, verifies the ENG
