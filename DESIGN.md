@@ -515,6 +515,21 @@ success or merge distinct workflow stages (e.g. meeting result is not
 follow-up creation). See the owning [Decision forms](#decision-forms)
 for detailed safety and the existing wheel/overlay/feedback contracts.
 
+**Unsaved input (UI-GUARD-001).** A form whose input exists only in the page
+reports its state with `useUnsavedChanges` (`dirty`, `saving`, `unconfirmed`
+or nothing) and a short label; it never blocks navigation, wires
+`beforeunload` or opens its own leave dialog. The shared guard owns the one
+router blocker, the native reload/close prompt and the leave confirmation,
+which is a `ConfirmationAction` with the accepted copy for each state. The
+form calls `saved()` when its save succeeds and `release()` right before a
+post-save redirect, and chooses its record: the default (path and query)
+when query parameters rebuild the screen, `samePathname` when they do not.
+Do not register `saving` or `unconfirmed` unless the form really has those
+states. A form that does not track dirty state yet adds that tracking first.
+An overlay that contains focus yields to a later modal dialog through
+`focusMovedToUpperModal`; the topmost dialog alone owns keyboard and focus.
+See the [UI-GUARD-001 contract](docs/features/ui-guard-001/README.md).
+
 **Reference / guards / exceptions.** [Manager recovery form evidence](docs/evidence/rescue-003b-manager-recovery-form/README.md),
 [ENG-A1 meeting drawer](docs/evidence/eng-a1-meeting-drawer/README.md),
 [recovery form tests](web/tests/rescue-003b-manager-recovery-form.test.tsx),
@@ -570,6 +585,11 @@ mass-convert local filters. Preserve reset, direct entry, reload, browser
 Back/Forward, and valid explicit return in both directions. Explain a
 recoverable invalid URL fallback where meaningful under the owning route
 contract; a route required to reject stays rejecting.
+Leaving a page with unsaved input is confirmed by the shared guard (P-02),
+including browser Back/Forward and sign-out; a system redirect after access
+or module loss carries `bypassUnsavedChanges()` and is never held, but a
+later Back/Forward onto its history entry is. Session or identity loss
+resets the shell and is never held.
 
 **Content / first-screen.** Use canonical Turkish route names, specific
 context-return labels and action names; avoid truncating required static

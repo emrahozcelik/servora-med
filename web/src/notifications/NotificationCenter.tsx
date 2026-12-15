@@ -22,7 +22,7 @@ import { useRealtimeInvalidation } from '../realtime/RealtimeProvider';
 import { DrawerCloseButton } from '../ui/DrawerCloseButton';
 import { SessionReadError } from '../ui/SessionReadError';
 import { CompactConfirmationAction, ResultState } from '../ui/antd';
-import { restoreFocus, trapTabKey } from '../ui/antd/overlay-focus';
+import { focusMovedToUpperModal, restoreFocus, trapTabKey } from '../ui/antd/overlay-focus';
 import { useWebPush } from '../web-push/WebPushProvider';
 
 type NotificationCenterProps = Readonly<{
@@ -331,6 +331,7 @@ function NotificationSession({ visibilityKey, mobile, onRevalidate }: Notificati
     closeRef.current?.focus();
     const panel = panelRef.current;
     const containFocus = (event: FocusEvent) => {
+      if (focusMovedToUpperModal(panel, event.target)) return;
       if (panel && event.target instanceof Node && !panel.contains(event.target)) {
         closeRef.current?.focus();
       }

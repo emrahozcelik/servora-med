@@ -1,4 +1,5 @@
 import { viewerKey } from './services/viewer-key';
+import { bypassUnsavedChanges } from './navigation/unsaved-changes';
 import { lazy, Suspense } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
@@ -408,14 +409,14 @@ export function AppRouter({ user, notice, onDeliveryCreated, onSessionEnded, onM
   return (
     <Suspense fallback={<RouteLoading />}>
       <Routes>
-        <Route path="/" element={<Navigate to={landingPath} replace />} />
-        <Route path="/login" element={<Navigate to={landingPath} replace />} />
+        <Route path="/" element={<Navigate to={landingPath} replace state={bypassUnsavedChanges()} />} />
+        <Route path="/login" element={<Navigate to={landingPath} replace state={bypassUnsavedChanges()} />} />
         <Route path={paths.overview} element={overviewAllowed
-          ? <OverviewPage user={user} onUnavailable={onModuleUnavailable} /> : <Navigate to={paths.jobs} replace />} />
+          ? <OverviewPage user={user} onUnavailable={onModuleUnavailable} /> : <Navigate to={paths.jobs} replace state={bypassUnsavedChanges()} />} />
         <Route path={paths.calendar} element={calendarAllowed
-          ? <CalendarPage user={user} /> : <Navigate to={paths.jobs} replace />} />
+          ? <CalendarPage user={user} /> : <Navigate to={paths.jobs} replace state={bypassUnsavedChanges()} />} />
         <Route path={paths.messages} element={messagingAllowed
-          ? <MessagingPage user={user} onUnavailable={onModuleUnavailable} /> : <Navigate to={paths.jobs} replace />} />
+          ? <MessagingPage user={user} onUnavailable={onModuleUnavailable} /> : <Navigate to={paths.jobs} replace state={bypassUnsavedChanges()} />} />
         <Route path={paths.docs} element={<DocumentationPage user={user} />} />
         <Route path={paths.help} element={<HelpCenterPage user={user} />} />
         <Route path={paths.settings} element={<SettingsLandingPage user={user} />} />

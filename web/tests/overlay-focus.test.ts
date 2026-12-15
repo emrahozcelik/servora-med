@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it, vi } from 'vitest';
 
-import { focusableElements, restoreFocus, trapTabKey } from '../src/ui/antd/overlay-focus';
+import { focusMovedToUpperModal, focusableElements, restoreFocus, trapTabKey } from '../src/ui/antd/overlay-focus';
 
 describe('overlay focus ordering', () => {
   it('keeps focus on a pending dialog with no effective tab stops', () => {
@@ -135,5 +135,23 @@ describe('overlay keyboard handoff', () => {
     } finally {
       host.remove();
     }
+  });
+});
+
+describe('UI-GUARD-001 focusMovedToUpperModal', () => {
+  it('yields only to a separate modal dialog later in document order', () => {
+    document.body.innerHTML = `
+      <div id="lower" role="dialog" aria-modal="true"><button id="in-lower">x</button>
+        <div id="nested" role="dialog" aria-modal="true"><button id="in-nested">y</button></div></div>
+      <button id="page">p</button>
+      <div id="upper" role="dialog" aria-modal="true"><button id="in-upper">z</button></div>`;
+    const el = (id: string) => document.getElementById(id)!;
+    expect(focusMovedToUpperModal(el('lower'), el('in-upper'))).toBe(true);
+    expect(focusMovedToUpperModal(el('upper'), el('in-lower'))).toBe(false);
+    expect(focusMovedToUpperModal(el('lower'), el('page'))).toBe(false);
+    expect(focusMovedToUpperModal(el('lower'), el('in-nested'))).toBe(false);
+    expect(focusMovedToUpperModal(el('lower'), el('in-lower'))).toBe(false);
+    expect(focusMovedToUpperModal(null, el('in-upper'))).toBe(false);
+    document.body.innerHTML = '';
   });
 });
