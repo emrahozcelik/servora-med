@@ -75,6 +75,13 @@ history tables. Column ACLs and the guard role belong to the separate V5b
 profile. A bound restore reapplies the PUBLIC revokes, verifies the ENG
 routines, triggers and digest, and cross-checks every open submission slot
 before READY. The history writer stays closed.
+Until V5b, the runtime keeps its existing UPDATE grant on
+`job_card_meeting_details`, so it can still write the open-slot columns
+directly. The deferred commit guard only checks that the slot pair is
+symmetric. V10 is therefore not the closed slot boundary; do not enable the
+ENG writer before V5b. A split-role V10 database is not a legacy rollback
+target: `verify-legacy-rollback` requires full DML on every application table,
+including the two history tables, and rejects it.
 The existing 080 zero-demo precondition, historical audit rows and forward-only
 compatibility rules apply. A mismatched head or unknown marker fails closed.
 Each marked contract verifies runtime and role membership, object

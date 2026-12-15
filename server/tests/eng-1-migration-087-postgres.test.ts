@@ -970,6 +970,22 @@ describe.skipIf(!databaseUrl)('ENG meeting history migration 087', () => {
         reason: 'Kapsam denemesi',
       }));
 
+      // Same organization and a valid (org, job) pair, but the submission belongs to
+      // another card: only the composite submission FK can reject this row.
+      const sameOrgCard = await submissionSource(pool, fixture);
+      const otherSubmission = await insertSubmission(pool, typedHeldSubmission(fixture, sameOrgCard));
+      const crossCard = await insertResolution(pool, {
+        organization_id: fixture.org, job_card_id: source.cardId, submission_id: otherSubmission,
+        resolved_by: fixture.manager, resolution_version: 1, resolution_kind: 'REQUEST_REVISION',
+        resolved_at: T.resolved, resolver_role: 'MANAGER', previous_version: 2, resolved_version: 3,
+        proposal_tip_activity_id: source.submitActivityId, resolution_activity_id: resolutionActivity,
+        resolution_receipt_id: resolutionReceipt, resolution_intent_id: resolutionIntent,
+        reason: 'Kapsam denemesi',
+      }).then(() => null, (reason) => reason as { code?: string; constraint?: string });
+      expect(crossCard).toMatchObject({
+        code: '23503', constraint: 'job_card_meeting_submission_resolutions_submission_fk',
+      });
+
       // One original offboarding receipt may be referenced by activities on two cards.
       const sources = [await submissionSource(pool, fixture), await submissionSource(pool, fixture)];
       const submissions: Array<{ source: SubmissionSource; submissionId: string }> = [];

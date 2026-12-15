@@ -142,7 +142,8 @@ export async function verifyEngGuards(client: Connection, owner: string): Promis
            (t.tgoldtable IS NULL) AS no_old_table, (t.tgnewtable IS NULL) AS no_new_table
     FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
     LEFT JOIN pg_proc p ON p.oid=t.tgfoid
-    WHERE NOT t.tgisinternal AND t.tgname IN ('eng_write_after','eng_write_before','eng_commit')
+    WHERE NOT t.tgisinternal AND c.relnamespace='public'::regnamespace
+      AND t.tgname IN ('eng_write_after','eng_write_before','eng_commit')
   `);
   if (triggers.rows.length !== expectedEngTriggers.length) {
     throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
