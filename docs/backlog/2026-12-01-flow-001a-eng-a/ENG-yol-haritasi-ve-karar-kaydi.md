@@ -2,6 +2,31 @@
 
 **15 Aralık 2026 · Docs-only · ENG-1 kodlama ve izole test GO.** Bu belge [ENG Space](https://chatgpt.com/space/page_4553d07873e4819190a4b33c4e656aa5), önceki ENG/Connected Workflows oturumları ve repo sözleşmelerini birleştirir. Space koordinasyon ve tarihli rapor alanıdır; kanonik domain kararları ve uygulama repo belgelerindedir. Dış inceleme için gerekli kapsam Space erişimine bağlı değildir. Bu kayıt yeni ürün kararı, merge, production migration, aktivasyon veya deploy yetkisi değildir. Tarihsel numara/HOLD ifadelerinin güncel karşılığı burada ve [ENG-1 başlangıç planında](ENG-A2.1-uygulama-baslangic-plani.md); kabul edilmiş fiziksel ve iş kuralları korunur.
 
+## Bağımlılık haritası
+
+**İlk teslim** için [ENG-1 kontrol listesini](ENG-A2.1-uygulama-baslangic-plani.md#5-teslim) kullan. Kodlama ve izole test onayı yalnız ENG-1’i kapsar. Sonraki her dilim için ayrıca karar alınır. Oklar teslim sırasını, kesikli çizgiler paralel çalışmalardan beklenen kararları gösterir.
+
+```mermaid
+flowchart TD
+    base["Hazır · ENG-A1, ENG-PRE, #596 ve PM/V3 Core"] --> schema["ENG-1 · Şema ve katalog · GO"]
+    schema --> reader["ENG-2 · Sürümlü okuma ve geri yükleme"]
+    reader --> profile["ENG-3 · V5b profilini izole ortamda doğrula"]
+    profile --> history["ENG-A2.2 · Komutlar ve değişmez geçmiş"]
+    history --> cycle["ENG-B.1 · Rutin ve takip kararları"]
+    design["#692 · AK-03 teknik incelemesi"] -.-> cycle
+    cycle --> ui["ENG-UI · A Personel → B Yönetici → C Müşteri"]
+    ui --> accept["ENG-ACCEPT · Bütünleşik kabul"]
+    accept --> rehearsal["BR5 · Resmî paketle izole prova"]
+    rehearsal --> access["V5b · Ayrı aktivasyon ve etkin yetki doğrulaması"]
+    access --> launch["Genel form ve tarihçe yazıcısı için açılış kararı"]
+    observation["B1 · 11–24 Aralık gözlemi"] --> measure["25 Aralık · İlk değerlendirme"]
+    measure -.-> baseline["Başlangıç ölçümünün kabulü"]
+    baseline -.-> launch
+    baseline -.-> pilot["AK-01 ve AK-08 · Ayrı pilot kararı"]
+```
+
+B1 gözlemi, #692 incelemesi ve genel R4 çalışmaları ENG-1’i bekletmez. Harita korumalı yazımın açılışına kadar olan sırayı gösterir. [OPNEX yol haritası](../2026-12-09-opnex-roadmap/README.md) Faz 3–4 uyarınca, gerekiyorsa uyumlu bir hazırlık sürümü ayrı onayla daha önce yayımlanabilir. Bu sürümde genel form ve korumalı yazım kapalı kalır.
+
 ## 1. Amaç ve ürün ilkeleri
 
 OPNEX personelin işini hazırlayan, yönlendiren bir iş partneri olmalıdır; yeni takip yükü, baskı veya kişi puanı üretmemeli. Yönetici iş, müşteri, ürün ve personel bağlamını kolay izlemeli; personel günlük, haftalık ve aylık işini anlayabilmeli. Saha geri bildirimi: takip işlerinin sık reddedilmesi/yeniden değerlendirilmesi iyileştirme hedefidir; ölçülmeden oran ve neden atfetme. Gerekli insan kararı, gerçek saha kanıtı ve ticari veri bütünlüğü korunur.
@@ -59,7 +84,7 @@ ENG-A görüşme beyanı, gerçekleşme, sonuç, niyet, sürümlü okuma ve değ
 | 14 Aralık · #696 ve teslimat incelemesi | V3 bildirim, olumsuz yanıt ve teyit düzeltmeleri; kısmi teslimat ayrı DELIVERY-001; geniş mutabakat önerisi iptal. |
 | 14–15 Aralık · #694/#697/#699/#701 | UI-009 P-04/P-06/P-07/P-08 main'de, eski arayüz baseline'ına dönme. |
 
-Dayanak: [FLOW denetimi](FLOW-001A-ENG-A.md), [D03](ENG-B-D03-karar-paketi.md), [fiziksel rev.4.6](ENG-A2.1-fiziksel-sema-ve-restore.md), [OPNEX yol haritası](../2026-12-09-opnex-roadmap/README.md), [BR5 Space](https://chatgpt.com/space/page_3924327b97f48191a47b676b77bb87a9), [R4 Space](https://chatgpt.com/space/page_5a6cef4cc9f081918f5bc4b420160ea0), [DECISIONS](../../../DECISIONS.md), [PM](PM-past-meeting-recovery-contract.md). Önceki oturumların geri getirilebilen kararları ve ENG Space §8–10 AK özeti kullanıldı. 8 Aralık dış inceleme dosyasının tüm revizyonları ayrıca karşılaştırılmış değildir.
+Bu kararların dayanakları arasında [FLOW denetimi](FLOW-001A-ENG-A.md), [D03](ENG-B-D03-karar-paketi.md), [fiziksel rev.4.6](ENG-A2.1-fiziksel-sema-ve-restore.md), [OPNEX yol haritası](../2026-12-09-opnex-roadmap/README.md), [BR5 Space](https://chatgpt.com/space/page_3924327b97f48191a47b676b77bb87a9), [R4 karar geçmişi](https://chatgpt.com/space/page_5a6cef4cc9f081918f5bc4b420160ea0), [R4 kapanış kaydı](https://chatgpt.com/space/page_14bcdbda5044819195c31b11972636ab), [DECISIONS](../../../DECISIONS.md) ve [PM](PM-past-meeting-recovery-contract.md) yer alır. Önceki oturumların geri getirilebilen kararları ve ENG Space §8–10 AK özeti kullanıldı. 8 Aralık dış inceleme dosyasının tüm revizyonları ayrıca karşılaştırılmış değildir.
 
 ## 4. Kanonik ürün semantiği
 
@@ -100,7 +125,15 @@ PM yalnız gecikmiş, ilgili talep/beyanlı ACCEPTED SALES_MEETING kurtarması; 
 
 **Zaman:** Gösterilmiş kayıtlı sürümün server önerisi, personel tercihi/nedeni, submit snapshot, güncel hesap, yönetici kararı ve oluşan takip ayrı. Öneriyi kullanırsa gerekçe yok. Taslak nedenler: müşteri farklı tarih istedi, müşteri uygun değil, değerlendirme bekleniyor, personel programı, rota planı, erken takip, diğer (açıklama). Sözlük ve komut/şema öneri. Geçerli öneri yoksa taslağı kaydet/evaluate, client tarih tahmin etmez. Gerekçe gösterilen öneriye bağlı, geç onay eski tercihi ezmez; müşteriyle kesinleşmiş zaman değişince yeni teyit varsayılmaz. Takipsiz bitebilen işte tarih zorunlu değil. Çocuk normal yönetici onayında oluşur.
 
-FP-01–FP-16 ilgili A2.2/B.1/UI diliminde ve entegre kabulde: eski tarih rezervasyonu kalkmalı, aynı kart/tek halef; farklı amaç, çok aday, yetki, geç onay, stale öneri, müşteri kesin saati, dolu slot, 409/replay/rollback, legacy ve PM/V3. #692 teknik kabul/merge ayrı; ENG-1'i bekletmez ve fiziksel kapsamına sızmaz.
+**#692 incelemesinde sonuçlandırılacak kararlar**
+
+| Karar | İlgili teslim | İncelemede kullanılacak örnekler |
+| --- | --- | --- |
+| Hangi amaç ve iş türleri aynı takipte kalabilir? | ENG-B.1 kapsamında kimlik, kaynak bağı ve döngü üyeliği | FP-01–04 · Aynı ihtiyacı öne alma, birden çok aday ve ayrı eğitim/teslimat |
+| Personel kendi başlamamış takibini hangi koşullarda öne alabilir? | ENG-B.1 ile JOB-010 yetki sınırı | FP-05–06, FP-12–13 · Başka sorumlu, müşteri değişimi, güncelliğini yitiren aday ve erişim |
+| Hangi gerekçeler saklanacak, komut veya şema değişikliği gerekecek mi? | D03-6, A2.2 ve UI-A/B için öneri sürümü, tercih, müşteri teyidi ve nihai plan | FP-07–10 · Farklı zaman, geç onay, dolu saat ve yalnız onayda takip oluşturma |
+
+Bu kararlar ENG-1 şemasını genişletmez. İlgili dilimlerdeki kanıtlar ENG-ACCEPT’te [FP-01–FP-16](https://github.com/emrahozcelik/servora-med/blob/7178bfb8d4136b4382aea1ab2d76ba15bced722c/docs/backlog/2026-12-01-flow-001a-eng-a/ENG-B-follow-up-planning.md#8-acceptance-scenarios--implementation-evidence-required) ile birlikte doğrulanır. FP-11 ve FP-14–16, eşzamanlı işlem ve tekrar, rutin kararları, geri alma, eski istemci ve yedi arayüz modunu kapsar. Teknik kabul ve birleştirme ayrı kararlardır.
 
 ## 6. MOD-005–011, R4, BR5
 
@@ -114,13 +147,10 @@ FP-01–FP-16 ilgili A2.2/B.1/UI diliminde ve entegre kabulde: eski tarih rezerv
 
 ## 7. Öneri ve tartışma havuzu
 
-8 Aralık ENG Space §8–10 ve önceki Connected Workflows değerlendirmelerinden. **Adaylar uygulama emri değil**; kabul edilmiş özelliği yeniden iş açma. AK-03 için yalnız §5'teki ürün yönü kabul.
+[OPNEX yol haritası](../2026-12-09-opnex-roadmap/README.md) Faz 2–3 ve §5, 8 Aralık fikir havuzundan üç dar senaryoyu ENG kabulüne aldı. AK-03’ün aynı amaçta açık plan kontrolü ENG-B.1’e, revizyonda değişen alanın gösterimi (AK-05) UI-A’ya, yöneticinin öneri ile nihai kararı karşılaştırması (AK-06) UI-B’ye aittir. #692’nin teknik önerileri §5’te ayrı değerlendirilir. Ek özetler ve yeni ölçüm araçları için uygulama onayı verilmedi.
 
 | Aday | Öneri / kapsam sınırı |
 | --- | --- |
-| AK-03 | Takip uygunluğu, aynı amaç/açık plan ve zaman tercihi; A2.2/B.1/#692. |
-| AK-05 | Tekrar giriş azaltma, revizyonda değişeni öne çıkarma; UI-A/B, gerçek kanıt uydurma yok. |
-| AK-06 | Yönetici karar özeti, özgün beyan ve güncel etki; A/B/C zaten kanonik, ek özet/iş yükü ölçümü ayrı; otomatik onay yok. |
 | AK-09 | Gerekçeli ret/revizyon, yanlış amaç/tarih/mükerrer plan; JOB-018 ve ENG kimliği, kişi puanı yok. |
 | AK-01 | Bekleyen işe bağlamsal yardım; mevcut Core/RESCUE, ayrı B1 sonrası pilot; gönderildi/okundu/kabul ayrı, expiry iptal değil. |
 | AK-08 | Bildirim olay anı ve güncel durum farkı; ayrı B1 sonrası pilot, kanonik detay; yeni bildirim ailesi/sessiz saat yok. |
@@ -141,11 +171,14 @@ FP-01–FP-16 ilgili A2.2/B.1/UI diliminde ve entegre kabulde: eski tarih rezerv
 | 3 | ENG-3 V5b | Gerçek role/ACL, guard profili, rebind ve restore negatifleri; ayrı GO, production aktivasyonu değil. |
 | 4 | ENG-A2.2 | PATCH/readiness/teyit, 049 single/pair submit, immutable A/B/C, kapanış/replay/offboarding. Writer gerçek güvenlik kapısında, ayrı GO. |
 | 5 | ENG-B.1 / #692 | D03/K3/JOB-008/009/010, UUID/membership, lock/kapsam, tek halef/END/INVALIDATE, ayrı kök; keşif/öne alma/zaman teknik sözleşme ve FP. Ayrı GO. |
-| 6 | ENG-UI A/B/C | Personel, yönetici, müşteri döngüsü ve izinli başlangıç; mevcut UI-009. Her dilim kabul. |
-| 7 | ENG-ACCEPT ve ilgili BR5 | Entegre PG17/legacy/rapor, UI 7 mod, bağımsız review, exact-main paket ve gerçek ilgili operasyon kabulü. |
-| 8 | Production | Uyumlu yayın, aktivasyon, ölçüm ayrı onay. |
+| 6a | ENG-UI-A · Personel | AK-05 kapsamında revizyonda değişen alanı öne çıkar, kayıtlı bağlamı yeniden sorma. Taslak kaydı, güncel öneri, teyit ve gönderim ayrı adımlardır. |
+| 6b | ENG-UI-B · Yönetici | AK-06 kapsamında özgün gönderimi, güncel öneriyi ve kesinleşen etkiyi ayır. Karar önceden seçilmez. Personel değişen planı görür. |
+| 6c | ENG-UI-C · Müşteri | Yetkiye göre açık işleri ve bağımsız rutin başlangıcını göster. Tek seferlik işleri ve belirsiz geçmişi aktif rutin sayma. Tek seferlik işleri ve belirsiz geçmişi aktif rutin sayma. |
+| 7 | ENG-ACCEPT | İzole PG17, gerçek Fastify/Vite ve personel/yönetici oturumlarıyla eski istemci, rapor, PM/V3 ve bağlı satış akışlarını doğrula. AK-03/05/06, yedi AppShell modu, aynı commit için CI ve bağımsız inceleme. |
+| 8 | BR5 · İzole operasyon provası | ENG-ACCEPT sonrasında resmî ana dal paketiyle §6’daki kurtarma yollarını ve ilgili V5b adayını doğrula. |
+| 9 | ENG genel açılışı | Başlangıç ölçümü kabul edildikten, hedef sürüm ve etkin V5b yetkileri doğrulandıktan sonra genel form ve tarihçe yazıcısı için ürün sahibi ve operasyon onayı al. |
 
-**Sıradaki teslim ENG-1 PR:** [başlangıç planı](ENG-A2.1-uygulama-baslangic-plani.md). Rev.4.6 §2–6'yı baştan tartışma. Güncel main / 087-V10 adayını doğrula, V9 guard delta. PG01–03, 04a/b/c şema tarafı, PG14a ve ilgili PG12 restore; eski 078–086, PM/V3 regresyonları. V5b/aktif writer/genel form/sonraki komut testleri NOT RUN, yanlış PASS yok. #692 paralel docs review, ENG-1'i engellemez. İki ayrı PG17 cluster/fixture, exact required CI, doğru PASS/FAIL/NOT RUN. 027/044/049/056, 079 partial index, 080 zero demo, 081 avatar/audit; scope FK, replay/hash, rollback, race, restore post-data semantik anti-join/eşitlik ve fixed C zamanları. Production kişisel veri/secret/payload log yok.
+**Teslim kanıtı** — ENG-1’in test dağılımı ve teslim listesi [başlangıç planı §3–5](ENG-A2.1-uygulama-baslangic-plani.md#3-kabul) içinde tutulur. Sonraki dilimlerde 027/044/049/056, özgün makbuz ve hash, işlem yarışları, geri alma, geri yükleme sonrası zincir eşitliği ve C zamanları kendi sözleşmelerine göre doğrulanır. Kanıtlara kişisel veri, sır veya ham istek gövdesi eklenmez.
 
 **UI/UX:** [AGENTS](../../../AGENTS.md), [DESIGN](../../../DESIGN.md), [PRODUCT](../../../PRODUCT.md), [Connected Workflows UI gate](../../features/connected-workflows-ui-acceptance.md), UI-009 P-01–08/P-14 ve vendored Impeccable. Mevcut ReasonDialog, ResponsiveFormDrawer, FormControl, WheelDateTimeField, JobWorkflowDialog, FollowUpProposalSection ve slot altyapısı; tek birincil işlem + Vazgeç; ortak yatay tab/filtre şeridi, 44×44 hedef, seçili görünür, geri bağlam. Conditional fields, server authority, 409/draft preservation, confirmed receipt vs stale read/unknown write, otomatik retry yok. 320×800, 390×844, 768×1024, 1440×900, %200 text, kalibre %400 reflow, reduced motion; actual AppShell/route/CSS, before/after PNG, focus/keyboard/touch, exact SHA/manifest, bağımsız review. P3 sınırlamasını işlevsel/güvenlik blokajıyla karıştırma.
 
@@ -154,6 +187,8 @@ Kanonik [veri/okuma](ENG-A2.1-veri-ve-okuma.md), [fiziksel PG01–14](ENG-A2.1-f
 ## 9. B1 ölçüm ve yayın
 
 [#659](https://github.com/emrahozcelik/servora-med/pull/659) ve [baseline SQL](../../operations/sql/faz-1-4-baseline-v1.sql): 11–24 Aralık TSİ 14 günlük gözlem, 25 Aralık ayrı sorgu onaylı ilk değerlendirme. Sınırlı salt-okunur rol tercih, oluşturma ayrı ops onayı. B1 normal yayın veya ENG PR/merge ambargosu değil. Yayın zamanı/SHA, flag/Core davranışı, aktivasyon ve ölçüm etkisi özel kohort kaydında; karşılaştırılamayan kohort birleştirilmez; ölçüm/payda/olay kaynağını değiştiren yayın ayrı değerlendirilir, gerekirse uzat. AK-01/08 pilotu B1 kabulüne kadar HOLD; pre-activation baseline, V5b ve ENG-ACCEPT/ayrı writer onayı korunur.
+
+**25 Aralık karar noktası** — #691 ile PM/V3’ün Core’a geçişini ve §2’deki üç migration içeren yayını özel ölçüm kaydıyla karşılaştır. Sürüm öncesi ve sonrasındaki olaylar karşılaştırılamıyorsa dönemleri ayrı değerlendir. Olay sayısı yetersizse gözlemi uzat. İlk değerlendirme tarihi tek başına pilot veya ENG açılışı için onay sağlamaz.
 
 Ölçüm önerileri: gerçek öneri, iş, teklif, döngü, karar ayrı payda; ret, bırakma, değişiklik talebi, yönetici revizyonu ayrı. Öneri/sürüm/gerekçe, yanlış amaç/zaman/mükerrer takip, yeniden planlama, adım/tekrar açıklama, insan müdahalesi, bildirim teması, hazırlık/kayıt süresi. Karşı kontrol gerekli takibin kaybolmaması/gecikmemesi, yanlış otomatik eylem. Gerçek A/B/C ve #692 kanıtı sonrası ölçülebilir; proxy kesin neden değil. Yeni production sorgusu yok.
 

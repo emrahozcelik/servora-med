@@ -29,7 +29,7 @@
 
 | Kabul | ENG-1 kanıtı |
 | --- | --- |
-| PG01 | Temiz kurulum, 086→087 ve önceki desteklenen 081→082→083→084→085→086→087 / 082 sonrası upgrade; exact ledger, slot NULL, iki boş history tablosu. 078/079, 080 zero demo, 081 avatar, 082 PM, 083–086 V3 regresyon. |
+| PG01 | Temiz kurulum, 086→087 ve önceki desteklenen 081→082→083→084→085→086→087 / 082 sonrası upgrade; exact ledger, slot NULL, iki boş history tablosu. 078, 079 kısmi indeks, 080 zero demo, 081 avatar/audit, 082 PM, 083–086 V3 regresyon. |
 | PG02–03 | CHECK/NULL, composite scope FK, yanlış tenant/kart/kanıt ret. |
 | PG04a–c | DB slot tekilliği, READ COMMITTED / REPEATABLE READ yarışları, kapanış silme ve şema rollback; komut yarışı A2.2. |
 | PG12/14a | İki izole PG17 cluster, V1–V9 exact tarihsel fixture ve V10 katalog/marked/unmarked BR7, legacy seal, negatif allowlist/drift/yanlış hedef, PUBLIC REVOKE yeniden uygulama, post-data doğrulama. |
@@ -44,4 +44,12 @@ ENG-2 sürümlü okur/runtime/restore → ENG-3 gerçek V5b role/ACL profile →
 
 ## 5. Teslim
 
-Küçük ENG-1 PR, base/head SHA, yerel PG17 ve exact-head CI, bağımsız review, PASS/FAIL/NOT RUN. Merge ayrı yetki, exact-main CI/paket sonrası sıradaki dilim. B1 11–24 Aralık, 25 Aralık ayrı query onayı; genel yayın ambargosu yok, kohort kaydı korunur. Writer/genel form ve production migration/aktivasyon ayrı. Normal deploy OPS-DEPLOY-002; altyapı/restore koruması geçerli.
+Bu liste ENG-1 uygulama PR’ı içindir. [Bağımlılık haritası](ENG-yol-haritasi-ve-karar-kaydi.md#bağımlılık-haritası) sonraki teslimleri ve paralel kararları gösterir.
+
+- [ ] **Tabanı kaydet.** Başlangıçta ve birleştirmeden önce ana dalın tam SHA’sını, son migration’ı, platform sürümünü ve mevcut PM/V3 korumalarını §1 ile karşılaştır. Aday değişirse SQL, katalog, testler ve belgelerdeki eşlemeyi birlikte güncelle.
+- [ ] **Şemayı ve kataloğu birlikte teslim et.** §2’deki eklemeleri aynı taslak PR’a al. Eski SQL dosyalarının ve okuma davranışının korunduğunu, tarihçe yazıcısının kapalı kaldığını göster.
+- [ ] **İki izole PG17 kümesinde kanıtla.** §3’teki PG01–03, PG04a–c şema testleri, ilgili PG12 ve PG14a için kullanılan sürümleri, kurulum ve yükseltme yollarını, geri yükleme sonuçlarını kaydet. Hatalı katalog veya hedefin reddini ve geri yükleme sonrası PUBLIC yetkilerini ayrıca göster.
+- [ ] **İncelemeye sun.** PR bağlantısını, taban ve aday SHA’larını, yerel sonuçları, aynı adayın zorunlu PG ve genel CI bağlantılarını ekle. PASS, FAIL ve NOT RUN sonuçlarını ayır. V5b’ye veya sonraki komutlara bağlı çalıştırılmamış testleri NOT RUN olarak işaretle. Bağımsız incelemeyi kaydet.
+- [ ] **Ayrı birleştirme onayından sonra kapat.** Oluşan ana dal commit’i için CI ve yayın paketini doğrula. Sonucu [ENG çalışma sayfasına](https://chatgpt.com/space/page_4553d07873e4819190a4b33c4e656aa5) işle. ENG-2 için ayrı karar al.
+
+Üretim sorgusu, canlı migration, dağıtım, V5b aktivasyonu, genel form ve tarihçe yazıcısının açılışı bu listenin dışındadır. [B1 gözlemi](ENG-yol-haritasi-ve-karar-kaydi.md#9-b1-ölçüm-ve-yayın) geliştirmeyle paralel sürer.
