@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const SERVER_SHARDS = 4;
+export const SERVER_SHARDS = 6;
 const BR7_RESTORE = 'tests/backup-restore-dr-postgres.test.ts';
 const DEFAULT_MILLISECONDS = 3000;
 const observedMilliseconds = JSON.parse(readFileSync(new URL('./server-vitest-weights.json', import.meta.url), 'utf8'));
