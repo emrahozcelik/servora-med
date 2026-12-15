@@ -506,6 +506,19 @@ The owner accepted the [final P-01 report](docs/backlog/2026-12-08-ui-009-p01-cl
 
 The [shared overlay-focus correction](docs/backlog/2026-12-11-p02-overlay-focus-webkit-tracking.md) is the first prioritized P-02 implementation slice. P-02 and the next UI-010 slice remain HOLD, P-14 remains protected, and Production remains HOLD.
 
+### UI-GUARD-001 amendment — 2026-12-15
+
+The owner accepted the [UI-GUARD-001 shared unsaved-changes guard](docs/features/ui-guard-001/README.md)
+(data-router shell, one guard, `ConfirmationAction` leave confirmation and its
+three-state copy) and asked for it to become part of the catalog rather than
+stay a feature-only rule. P-02 now states how a form reports unsaved input and
+that the topmost dialog alone owns keyboard and focus; P-03 states which
+navigations the guard holds. This does not open a new packet, change a
+business rule or widen UI-010: an open edit still never holds back access
+loss (R-3), and an unconfirmed save keeps its original request (R-4). Other
+forms adopt the guard in the authorized UI-GUARD-001 phases 4–5; production
+HOLD is unchanged.
+
 ## UI-010: Clean-state auto-refresh and protected edit sessions
 
 - **Date:** 2026-12-10

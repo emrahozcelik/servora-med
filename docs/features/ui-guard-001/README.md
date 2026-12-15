@@ -121,6 +121,32 @@ screen survives the change, or keep the default when it is rebuilt.
 The owner accepted this copy on 2026-12-15. "Düzenlemeye devam et" also
 appears on the visit page as the meeting draft action; the meaning matches.
 
+## 4a. Impeccable review (UI-008)
+
+The vendored skill has no launcher (UI-008 scope), so its context step ran as
+the documented "launcher unavailable" path: `PRODUCT.md`, the `DESIGN.md`
+sections for decision forms, P-01, P-02, P-03 and confirmation dialogs, and
+`DECISIONS.md` UI-001, UI-007, UI-009 and UI-010 were read directly. The mode
+is **Operate**. References used, all under `.claude/skills/impeccable/`:
+
+| Reference | Used for | Finding |
+| --- | --- | --- |
+| `SKILL.md` OPNEX scope | Refinement only, owned components, no new pattern | Met: the guard reuses `ConfirmationAction`; the only new CSS is the z-index layer rule. |
+| `reference/craft-floor.md` | Read before the UI edits; States, Copy and the "a modal for a task that needs neither interruption nor protected focus" default | A modal is justified: leaving discards input, so the decision needs interruption and protected focus. States: dirty, saving and unconfirmed each have their own copy. |
+| `reference/clarify.md` | Copy: name the action in the message and the button; one fact per state | Met: each title names the state, the description names the consequence, the destructive button names the action ("Kaydetmeden ayrıl", "Yine de ayrıl", sign-out variants). Copy accepted by the owner. Open note: "Düzenlemeye devam et" also labels the visit page's draft action, with the same meaning. |
+| `reference/audit.md` | Technical audit, five dimensions | See below. |
+
+Audit scores (review input, not acceptance; UI-001 and UI-003 still decide):
+
+| Dimension | Score | Evidence |
+| --- | --- | --- |
+| Accessibility | 3/4 | `aria-modal` dialog, safe choice focused first, Tab contained, Escape stays, focus returned to the opener, the topmost dialog alone owns focus (G1-NESTED, G1-NESTED-PALETTE), targets ≥ 48 px (88 px at 200% text), reduced motion. Not run: screen readers and real iOS. |
+| Performance | 4/4 | No new dependency; about 1 kB gzip for the shell and guard; one ref-based registry, no re-render per keystroke. Bundle budget in §7. |
+| Theming | 4/4 | No new colour, spacing or type token; the dialog inherits `ConfirmationAction` styles. |
+| Responsive design | 3/4 | Seven UI-003 modes, no horizontal scroll, internal scroll at 320×256. Real browser zoom and devices not run. |
+| Implementation integrity | 4/4 | Owned component, existing overlay-focus helpers, no parallel layout or ARIA protocol. The bundled detector is not vendored, so it did not run. |
+| **Total** | **18/20** | Excellent band, with the NOT RUN items above. |
+
 ## 5. Pilot: customer visit (phase 2)
 
 `JobDetail.tsx` replaces the #710 local `beforeunload` effect with
@@ -143,7 +169,7 @@ superseded save does not. The VISIT-SUBMIT-001 A/B gate is unchanged.
 | 3 | Staff, manager and operator regression, seven UI-003 modes | This PR |
 | 4 | Weekly report, delivery attempt and contact forms (already track dirty state) | Pending |
 | 5 | Other create/edit forms; each needs its own dirty tracking first | Pending |
-| 6 | AGENTS.md / DESIGN.md rule: new forms report state through `useUnsavedChanges` | Pending (owner decision) |
+| 6 | Catalog rule: new forms report state through `useUnsavedChanges` | This PR: DESIGN.md P-02 and P-03, `DECISIONS.md` UI-009 amendment of 2026-12-15. AGENTS.md is unchanged; it already sends UI work to the catalog and must not repeat its rules. |
 
 Guidance for phases 4 and 5:
 
@@ -226,6 +252,31 @@ reduced motion. In every mode:
 - there is no horizontal scroll and the dialog fits;
 - targets are at least 48 px (88 px at 200% text);
 - the confirm button is reachable. At 320×256 the dialog scrolls internally.
+
+UI-009 standard regression. The guard changes six shared focus
+containments and mounts the app under a new router shell, so the earlier
+accepted runners were run again on this branch (`2ee8089`, then the edge-case
+fixes and this documentation; no web code changed after that run). Each runner
+builds or previews the production bundle, so it also exercises the new shell.
+All runners use synthetic data and their own assertions; a non-zero exit fails.
+
+| Standard | Runner | Result |
+| --- | --- | --- |
+| P-02 overlay focus (measured pilots) | `web/scripts/pm-past-meeting-acceptance.mjs` (candidate) | PASS, 123 captures |
+| P-02 overlay focus, Chromium + WebKit | `docs/evidence/ui-009-s3b-audit/p01-d3-g/pm-delta/capture-pm-delta.mjs` | PASS, 56/56 cases, 0 below floor, 0 overflow |
+| P-02.3 form validation in AppShell | `web/scripts/ui-009-p02-3-acceptance.mjs` | PASS, 14/14 runs |
+| P-02.4 conflict, unknown outcome, receipt | `web/scripts/ui-009-p02-4-acceptance.mjs` | PASS, 21/21 runs |
+| P-03 header, return and context | `web/scripts/ui-009-p03-acceptance.mjs` | PASS, 35/35 runs |
+| P-03 Intervention Center (RESCUE-006/B) | `web/scripts/rescue-006b-operations-acceptance.mjs` | PASS, 19 captures |
+| P-08 feedback, confirmation, notification panel | `web/scripts/ui-009-p08-acceptance.mjs` | PASS, 39/39 flows, 156 targets |
+| C2 patterns | `npm run smoke:c2` | PASS, 116 checks on 40 surfaces |
+| Responsive smokes, including P-14 job detail priority | `npm run smoke:responsive` (13 scripts) | PASS |
+| Bundle budget | `npm run bundle:check` | PASS, 109 chunks ≤ 500,000 bytes |
+
+The unit suites that own these contracts (`overlay-focus`,
+`responsive-form-drawer-focus`, `confirmation-action`, `reason-dialog`,
+`notification-center`, `context-return`, `route-navigation`, `page-header`)
+run in the full web suite.
 
 Evidence limits:
 
