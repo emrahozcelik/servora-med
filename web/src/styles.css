@@ -388,8 +388,6 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   border-radius: 0.5rem;
 }
 [data-manager-recovery-form] .available-slots-notice {
-  border-inline-start: 3px solid var(--rule);
-  padding-inline-start: 0.75rem;
   margin-block: 1rem;
 }
 [data-manager-recovery-form] .available-slots-notice h2 { font-size: 1rem; margin: 0; }
