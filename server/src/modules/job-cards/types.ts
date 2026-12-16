@@ -18,8 +18,9 @@ export const JOB_CARD_INVALIDATION_REASON_CODES = [
   'DUPLICATE', 'WRONG_CUSTOMER', 'CREATED_BY_MISTAKE', 'TRAINING_OR_TEST_RECORD', 'OTHER',
 ] as const;
 export type JobCardInvalidationReasonCode = (typeof JOB_CARD_INVALIDATION_REASON_CODES)[number];
+export const OPEN_WORK_STATUSES = ['NEW', 'ACCEPTED', 'IN_PROGRESS'] as const satisfies readonly JobCardStatus[];
 export const ACTIVE_JOB_CARD_STATUSES = [
-  'NEW', 'ACCEPTED', 'IN_PROGRESS', 'WAITING_APPROVAL', 'REVISION_REQUESTED',
+  ...OPEN_WORK_STATUSES, 'WAITING_APPROVAL', 'REVISION_REQUESTED',
 ] as const satisfies readonly JobCardStatus[];
 export const TERMINAL_JOB_CARD_STATUSES = [
   'COMPLETED', 'CANCELLED', 'INVALIDATED',
@@ -1126,7 +1127,7 @@ export type SubmissionReadiness = {
   items: SubmissionRequirement[];
 };
 
-export type JobCardStatusFilter = JobCardStatus | 'active' | 'closed' | 'all';
+export type JobCardStatusFilter = JobCardStatus | 'active' | 'openWork' | 'completedThisMonth' | 'closed' | 'all';
 
 export type JobCardFollowUpFilter = 'only' | null;
 
