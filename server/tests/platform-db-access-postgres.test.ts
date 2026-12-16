@@ -32,6 +32,7 @@ import { createRecoveryReleaseFixture } from './helpers/recovery-release-fixture
 import { verifyEngGuards, verifyEngInventory, verifyEngRestoreSlots } from '../src/db/eng-access.js';
 import { outcomeGuardHashesFor, verifyOutcomeGuards } from '../src/db/outcome-access.js';
 
+import { assertRestoredMeetingHistory } from '../src/modules/job-cards/meeting-history-restore.js';
 const adminUrl = process.env.PLATFORM_TEST_ADMIN_URL;
 const peerUrl = process.env.PLATFORM_TEST_PEER_ADMIN_URL;
 if (process.env.PLATFORM_TEST_REQUIRED === '1' && (!adminUrl || !peerUrl)) {
@@ -81,6 +82,7 @@ const engDroppedTrigger = `plat_eng_trigger_${suffix}`;
 const engChangedConstraint = `plat_eng_constraint_${suffix}`;
 const engSlotMismatch = `plat_eng_slot_${suffix}`;
 const engChangedColumn = `plat_eng_column_${suffix}`;
+const engHistorySemantics = `plat_eng_semantics_${suffix}`;
 const engSuperuserLoader = `plat_eng_super_${suffix}`;
 
 function url(database: string, login?: string, host = adminUrl!) {
@@ -113,6 +115,7 @@ async function engDetection(client: Client, owner: string): Promise<string> {
     await verifyEngGuards(client, owner);
     await verifyEngInventory(client);
     await verifyEngRestoreSlots(client);
+    await assertRestoredMeetingHistory(client);
     return 'NONE';
   } catch (error) {
     return (error as Error).message;
@@ -195,7 +198,7 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
           v2Restored, unmarked079, unmarked080, v3Restored, v4Restored, legacy080, physical, absent, evidenceFailure, journalFailure, cancelledTarget, connectionLoss,
           incompleteProducerTarget, failedConsumerTarget, abortedStreamTarget, killedStreamTarget,
           engUpgrade, engMarked, engUnmarked, engExtraRoutine, engModifiedBody, engDroppedTrigger,
-          engChangedConstraint, engSlotMismatch, engChangedColumn, engSuperuserLoader]) {
+          engChangedConstraint, engSlotMismatch, engChangedColumn, engHistorySemantics, engSuperuserLoader]) {
           await cluster.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
         }
         await cluster.query(`DROP ROLE IF EXISTS ${outsider}, ${intermediate}, ${restoreRole}, ${streamRestoreRole}, ${roles.runtime}, ${roles.migrator}, ${roles.owner}`);
@@ -1082,9 +1085,15 @@ esac
     });
     // The meeting detail PK is job_card_id; there is no surrogate id column.
     await client.query('INSERT INTO job_card_meeting_details (job_card_id, organization_id) VALUES ($1, $2)', [card, org]);
+    // ENG-2b: the submit activity carries the V1 history marker of its snapshot.
+    const submissionId = randomUUID();
     const activity = await insertFixture(client, 'job_card_activity_logs', {
       organization_id: org, job_card_id: card, actor_id: user, event_type: 'JOB_SUBMITTED_FOR_APPROVAL',
       created_at: '2026-12-01T10:00:00.000Z',
+      metadata: JSON.stringify({ engHistory: {
+        evidenceVersion: 1, kind: 'SUBMIT', submissionId, previousJobVersion: 1, resultingJobVersion: 2,
+        effectConfirmationUsed: false,
+      } }),
     });
     const intent = await insertFixture(client, 'job_card_lifecycle_intents', {
       organization_id: org, job_card_id: card, user_id: user, client_action_id: randomUUID(),
@@ -1098,7 +1107,7 @@ esac
       response_body: '{"ok":true}', completed_at: '2026-12-01T10:00:06.000Z',
     });
     const submission = await insertFixture(client, 'job_card_meeting_submissions', {
-      organization_id: org, job_card_id: card, submitted_by: user, assigned_to_at_submit: user,
+      id: submissionId, organization_id: org, job_card_id: card, submitted_by: user, assigned_to_at_submit: user,
       previous_version: 1, submitted_version: 2, submitted_at: '2026-12-01T10:00:00.000Z',
       submit_actor_role: 'MANAGER', submit_activity_id: activity, submit_intent_id: intent,
       submit_receipt_id: receipt, snapshot_version: 1, source: 'TYPED', validation_policy_version: 1,
@@ -1270,8 +1279,21 @@ esac
       ['changed ENG column type', (client) => client.query(
         'ALTER TABLE public.job_card_meeting_submissions ALTER COLUMN meeting_summary TYPE varchar(4000)',
       ).then(() => undefined), 'PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH'],
+      // ENG-2b: rows that pass every catalog and slot check but break the history semantics.
+      ['submit marker that contradicts its snapshot', async (client) => {
+        await client.query('ALTER TABLE public.job_card_activity_logs DISABLE TRIGGER USER');
+        await client.query(`
+          UPDATE public.job_card_activity_logs a
+             SET metadata = jsonb_set(a.metadata, '{engHistory,resultingJobVersion}', '9')
+            FROM public.job_card_meeting_submissions s
+           WHERE s.submit_activity_id = a.id`);
+        await client.query('ALTER TABLE public.job_card_activity_logs ENABLE TRIGGER USER');
+      }, 'ENG_RESTORE_SEMANTICS:SUBMIT_EVIDENCE'],
     ];
-    const targets = [engExtraRoutine, engModifiedBody, engDroppedTrigger, engChangedConstraint, engSlotMismatch, engChangedColumn];
+    const targets = [
+      engExtraRoutine, engModifiedBody, engDroppedTrigger, engChangedConstraint, engSlotMismatch, engChangedColumn,
+      engHistorySemantics,
+    ];
     for (const [index, [label, mutate, detectedBy]] of mutations.entries()) {
       const target = targets[index]!;
       const evidence = path.join(root, 'eng-restore-evidence', target);

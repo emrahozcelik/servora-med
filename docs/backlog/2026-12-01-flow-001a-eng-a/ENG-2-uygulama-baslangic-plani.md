@@ -93,14 +93,22 @@ V2 yanıtının kart sürümü, detay ve açık gönderim kısmı tek SQL ifades
 
 Okumada iki açık gönderim adayı, güncel WAITING_APPROVAL çevriminin kapanmış görünmesi, §3 kanıt biçimi ihlali ve K3 ile çelişen saklanan legacy değer 500 `MEETING_HISTORY_INTEGRITY_VIOLATION` verir. Hata sabit bir kod ve genel bir mesaj taşır; ad, özet, müşteri sözü veya makbuz gövdesi hataya yazılmaz. Okuyucu, kayıtlı geçmiş kanıtını (§3) fiziksel satırlarla karşılaştırır: gönderim işareti yoksa, türü, gönderim kimliği, sürümleri veya teyit kullanımı uymuyorsa, kapanış işareti kapanış satırıyla uyuşmuyorsa hata verir.
 
-## 5. ENG-2b sözleşme özeti
+## 5. ENG-2b sözleşmesi
 
-ENG-2b, BR7 restore sonrası doğrulayıcıya aşağıdaki anlamsal denetimleri ekler; her ihlal `RESTORE_INTEGRITY_FAILED` ve READY yok. Ayrıntılı test listesi ENG-2b PR'ının başında bu belgeye eklenir.
+ENG-2b, 087 head'indeki bağlı BR7 restore doğrulamasına (`validateRestoredDatabase`, ENG-1 slot denetimiyle aynı işlem) anlamsal denetimler ekler. Her ihlal `RESTORE_INTEGRITY_FAILED` verir ve hedef READY olmaz. Hata yalnız ihlal kategorisini taşır; ad, özet, müşteri sözü, kanonik teyit metni veya makbuz gövdesi yazılmaz. pg_restore veriyi trigger'lar kurulmadan yüklediği için 087 guard'larının yazım anında yaptığı denetimlere güvenilmez; ilgili invariantlar yeniden okunur. Migration, guard veya katalog değişmez. Denetim gönderim bazında sayfalı okunur.
 
-- **Zincir kümesi eşitliği** ([§5](ENG-A2.1-fiziksel-sema-ve-restore.md#5-abc-ve-çoklu-offboarding-kanıtı)): her gönderim için kapsama bağlı bütün `PROPOSAL_CHANGE` activity'leri ile uçtan submit'e yürüyüşte ziyaret edilenler iki yönlü eşit; tekrar, döngü, yanlış kapsam veya submit'te bitmeyen yürüyüş hata.
-- **A/B/C:** APPROVE dışında B/C ve dizi NULL; APPROVE'da dizi kanonik zincirle aynı; C bitişi çocuğun güncel değerinden türetilmez, saklanan değer korunur.
-- **Teyit (K-ENG2-3):** sürüm okuyucusu, dörtlü bütünlüğü, etiket ve konum sayısı/türleri, konumların aynı snapshot sütunlarıyla eşleşmesi, işaretteki teyit kullanımıyla tutarlılık ve saklanan metnin UTF-8 baytlarından SHA-256. Metin parse edilip yeniden serileştirilmez.
-- **İşaret, snapshot, intent ve makbuz:** işaretli submit'in snapshot'ı eksikse, snapshot'ın işareti/intent'i/makbuzu eksik veya uyumsuzsa, güncel çevrim kapanmış görünüyorsa ya da yanlış kart, aktör, sürüm veya eş satış bağı varsa hata.
+| Kategori | Kural |
+| --- | --- |
+| `SUBMIT_EVIDENCE` | Her gönderimin submit activity'si `JOB_SUBMITTED_FOR_APPROVAL`, aynı kurum/kart, §3 `SUBMIT` kanıtı; gönderim kimliği, önceki/sonraki sürüm ve `effectConfirmationUsed` ⇔ teyit dörtlüsünün varlığı eşleşir. Submit intent'i aynı kart ve `COMPLETED`, makbuz `completed`. |
+| `ORPHAN_MARKER` | `SUBMIT` işaretli her activity'nin, `submit_activity_id` olarak kendisini gösteren ve işaretteki kimliği taşıyan bir gönderimi vardır. `RESOLUTION` işaretli her activity'nin eşleşen kapanış satırı vardır. `PROPOSAL_CHANGE` işareti ile üç fiziksel `meeting_proposal_*` sütunu birlikte bulunur. |
+| `RESOLUTION_EVIDENCE` | Kapanış activity'si §3 `RESOLUTION` kanıtıyla kapanış satırının gönderimini, kimliğini, türünü ve sürümlerini taşır. INVALIDATE dışında intent aynı kart ve `COMPLETED`; makbuz `completed`. |
+| `CHAIN_SET` | Her gönderimde aynı (kurum, kart, gönderim) kapsamına bağlı bütün `PROPOSAL_CHANGE` activity'leri ile uçtan (açık gönderimde detayın `current_proposal_activity_id`, kapalıda `proposal_tip_activity_id`) submit'e yürüyüşte ziyaret edilenler iki yönlü eşittir. Yürüyüş tekrar görürse, başka kapsama girerse ya da submit activity'sinde bitmezse ihlaldir. Halkada `before` önceki halkanın `after` değerine (ilk halkada A grubuna), `previousJobVersion` önceki halkanın `resultingJobVersion` değerinden küçük olmayan bir değere eşittir. |
+| `ABC` | APPROVE'da `proposal_change_evidence` submit'ten uca kanonik zincirin projeksiyonuyla birebir aynıdır ve B, uçtaki 027 durumudur (son halkanın `after` değeri, değişiklik yoksa A). Çocuk varsa aynı kurumda ve `source_job_card_id` ziyaret kartıdır. C değerleri yeniden hesaplanmaz. |
+| `CONFIRMATION` | Teyit dörtlüsü ya tamamen boş ya tamamen dolu. Doluysa: metin boşluksuz JSON dizisi ve kendi ayrıştırılmış halinin kompakt yazımıyla aynı, 19 konum, etiket `opnex.eng-a2.1.routine-effect`, konum 2 = `confirmed_effect_policy_version` = 1 (desteklenen tek sürüm okuyucusu). Konum 3–12 aynı snapshot'ın gerçekleşme, görüşme anı, tipli sonuç, neden, görüşme amacı (`engagement_kind`), müşteri (`customer_id`), niyet, kanal, tercih ve müşteri teyidi sütunlarına eşit. Konum 13–19 tür ve biçim kurallarına uyar (FIXED ⇒ sabit an dolu ve gün boş; FLEXIBLE ⇒ tersi). İmza, saklanan metnin UTF-8 baytlarının SHA-256'sı; metin yeniden serileştirilip hash'lenmez. |
+| `CURRENT_CYCLE` | WAITING_APPROVAL kartta son submit activity'si `SUBMIT` işaretliyse açık slot o gönderimi gösterir ve gönderim kapanmamıştır. |
+| `SALE_LINKS` | Snapshot ve kapanıştaki eş satış intent'leri eş satış kartına ait ve `COMPLETED`. |
+
+Tarihsel kural, takvim, slot, süre, zaman dilimi ve teyit normalleştiricisi restore'da çalıştırılmaz. Yalnız `confirmed_effect_policy_version = 1` okuyucusu vardır; başka sürüm ihlaldir.
 
 ## 6. Kabul ve NOT RUN
 
