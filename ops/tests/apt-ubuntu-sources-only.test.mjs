@@ -86,7 +86,7 @@ test('apt guard fails closed without an Ubuntu source or apt directory', () => {
   }
 });
 
-test('every CI apt-get update runs after the Ubuntu-only source guard in the same step', () => {
+test('every CI apt-get update and Playwright --with-deps install runs after the Ubuntu-only source guard', () => {
   const ci = readFileSync(resolve(repoRoot, '.github/workflows/ci.yml'), 'utf8');
   const steps = ci.split(/\n(?= {6}- )/).filter((step) => step.includes('apt-get update'));
   assert.ok(steps.length >= 3, 'expected the shellcheck, systemd and PostgreSQL client apt steps');
@@ -94,6 +94,17 @@ test('every CI apt-get update runs after the Ubuntu-only source guard in the sam
     const guard = step.indexOf(GUARD);
     assert.notEqual(guard, -1, `apt step must run the guard first:\n${step.slice(0, 200)}`);
     assert.ok(guard < step.indexOf('apt-get update'), `guard must precede apt-get update:\n${step.slice(0, 200)}`);
+  }
+  // Playwright `--with-deps` runs its own apt-get update (2026-12-15 deploy failure).
+  for (const file of ['ci.yml', 'deploy-production.yml']) {
+    const source = readFileSync(resolve(repoRoot, '.github/workflows', file), 'utf8');
+    const installs = source.split(/\n(?= {6}- )/).filter((step) => step.includes('playwright install --with-deps'));
+    assert.ok(installs.length >= 1, `${file}: expected a Playwright --with-deps step`);
+    for (const step of installs) {
+      const guard = step.indexOf(GUARD);
+      assert.notEqual(guard, -1, `${file}: Playwright step must run the guard:\n${step.slice(0, 200)}`);
+      assert.ok(guard < step.indexOf('playwright install --with-deps'), `${file}: guard must precede the install`);
+    }
   }
   const shellcheckLists = ci.match(/\.\.\/ops\/ci\/apt-ubuntu-sources-only\.sh \\\n/g) ?? [];
   assert.equal(shellcheckLists.length, 2, 'guard must be in both shell syntax/shellcheck lists');

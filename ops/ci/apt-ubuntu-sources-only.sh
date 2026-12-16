@@ -4,9 +4,11 @@
 # refreshes every configured source and exits 100 if any one fails. On
 # 2026-12-15 the runner image's preinstalled packages.microsoft.com source
 # returned 403 and failed the PostgreSQL client install (PR #705,
-# server-shard 1), although CI installs nothing from it. The CI apt steps need
-# only the Ubuntu archive (shellcheck, systemd, PGDG dependencies) and the PGDG
-# archive the PostgreSQL client step adds itself.
+# server-shard 1), and on 2026-12-15 it failed the production deploy's
+# Playwright `--with-deps` browser install, although CI installs nothing from
+# it. The CI apt steps need only the Ubuntu archive (shellcheck, systemd,
+# Playwright system dependencies, PGDG dependencies) and the PGDG archive the
+# PostgreSQL client step adds itself.
 #
 # Every file in sources.list.d that names neither an Ubuntu archive URI, a
 # `mirror+file:` list nor the PGDG archive is moved into
