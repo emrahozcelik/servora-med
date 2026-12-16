@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import { Link } from 'react-router-dom';
 
 import { validatePasswordChange } from '../PasswordChange';
+import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
 import { paths } from '../paths';
 import { changePassword, type CurrentUser } from '../services/api';
 import { removeUserAvatar, uploadOwnAvatar, userAvatarSrc } from '../services/avatar-api';
@@ -11,7 +12,7 @@ import { PageHeader } from '../ui/PageHeader';
 import { RecordDescriptions } from '../ui/antd/RecordDescriptions';
 import { SettingsTabs } from '../ui/antd/SettingsTabs';
 import { UserAvatar } from '../ui/antd/UserAvatar';
-import { prepareAvatarBlob } from './avatar-image';
+import { centeredCrop, prepareAvatarBlob, type AvatarCrop } from './avatar-image';
 import {
   NEW_PASSWORD_MAX_LENGTH,
   NEW_PASSWORD_MIN_LENGTH,
@@ -74,6 +75,10 @@ export function SettingsLandingPage({ user }: { user?: CurrentUser } = {}) {
 }
 
 type AvatarPreview = {
+  file: File;
+  width: number;
+  height: number;
+  crop: AvatarCrop;
   blob: Blob;
   url: string;
 };
@@ -87,6 +92,7 @@ export function ProfileSettingsPage({
 }) {
   const [avatarOverride, setAvatarOverride] = useState<{ base: string | null; value: string | null } | null>(null);
   const [preview, setPreview] = useState<AvatarPreview | null>(null);
+  const [crop, setCrop] = useState(centeredCrop);
   const [processing, setProcessing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -107,6 +113,10 @@ export function ProfileSettingsPage({
       : user.avatarVersion;
   const avatarSrc = userAvatarSrc(user.id, effectiveAvatarVersion);
   const busy = processing || saving || removing;
+  const guard = useUnsavedChanges(
+    saving || removing ? 'saving' : processing || preview ? 'dirty' : null,
+    'Profil fotoğrafı', { sameRecord: samePathname },
+  );
 
   useEffect(() => {
     if (error) errorRef.current?.focus();
@@ -127,6 +137,24 @@ export function ProfileSettingsPage({
     };
   }, [preview?.url]);
 
+  // Always crop the original. Ignore late encodes after another edit or cancellation.
+  useEffect(() => {
+    if (!preview || preview.crop === crop) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const blob = await prepareAvatarBlob(preview.file, {}, crop);
+        if (cancelled) return;
+        setPreview({ ...preview, blob, crop, url: URL.createObjectURL(blob) });
+      } catch (caught) {
+        if (cancelled) return;
+        setCrop(preview.crop);
+        setError(caught instanceof Error ? caught.message : 'Kadraj hazırlanamadı.');
+      }
+    }, 120);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [preview, crop]);
+
   async function handleFileSelected(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -135,9 +163,14 @@ export function ProfileSettingsPage({
     setStatus('');
     setProcessing(true);
     try {
-      const blob = await prepareAvatarBlob(file);
+      let width = 0;
+      let height = 0;
+      const blob = await prepareAvatarBlob(file, {
+        onDimensions: (w, h) => { width = w; height = h; },
+      });
       const url = typeof URL.createObjectURL === 'function' ? URL.createObjectURL(blob) : '';
-      setPreview({ blob, url });
+      setCrop(centeredCrop);
+      setPreview({ file, width, height, crop: centeredCrop, blob, url });
       setFocusTarget('save');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Görsel hazırlanamadı.');
@@ -154,7 +187,7 @@ export function ProfileSettingsPage({
   }
 
   async function handleSavePreview() {
-    if (!preview || saving) return;
+    if (!preview || saving || preview.crop !== crop) return;
     setError('');
     setStatus('');
     setSaving(true);
@@ -165,6 +198,7 @@ export function ProfileSettingsPage({
       setStatus('Profil fotoğrafı güncellendi.');
       setFocusTarget('change');
       onIdentityChanged?.();
+      guard.saved();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Profil fotoğrafı kaydedilemedi.');
     } finally {
@@ -184,6 +218,7 @@ export function ProfileSettingsPage({
       setStatus('Profil fotoğrafı kaldırıldı.');
       setFocusTarget('upload');
       onIdentityChanged?.();
+      guard.saved();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Profil fotoğrafı kaldırılamadı.');
     } finally {
@@ -219,14 +254,37 @@ export function ProfileSettingsPage({
         {preview ? (
           <div className="profile-photo-preview-block">
             <div className="profile-photo-preview">
-              <UserAvatar name={user.name} size="large" src={preview.url || undefined} />
-              <span className="text-muted">Yeni profil fotoğrafı önizlemesi</span>
+              <img className="avatar-crop-preview" src={preview.url} alt="Yeni profil fotoğrafı önizlemesi"
+                aria-busy={preview.crop !== crop} />
+              <fieldset className="avatar-crop-controls" disabled={saving}>
+                <legend>Fotoğrafı kadrajla</legend>
+                {(['zoom', 'x', 'y'] as const).map(axis => {
+                  const zoom = axis === 'zoom';
+                  const label = zoom ? 'Yakınlaştırma' : axis === 'x' ? 'Yatay konum' : 'Dikey konum';
+                  const fixed = crop.zoom === 100 && (axis === 'x' ? preview.width <= preview.height
+                    : axis === 'y' && preview.height <= preview.width);
+                  const value = crop[axis];
+                  const text = zoom ? `%${value}` : value === 50 || fixed ? 'Orta'
+                    : `${axis === 'x' ? (value < 50 ? 'Sol' : 'Sağ') : (value < 50 ? 'Üst' : 'Alt')} %${Math.abs(value - 50) * 2}`;
+                  return <label key={axis}>
+                    <span>{label}</span><span aria-hidden="true">{text}</span>
+                    <input type="range" min={zoom ? 100 : 0} max={zoom ? 300 : 100} step={zoom ? 5 : 1}
+                      value={fixed ? 50 : value} aria-valuetext={text} disabled={fixed}
+                      onChange={event => {
+                        setError('');
+                        setCrop({ ...crop, [axis]: event.target.valueAsNumber });
+                      }} />
+                  </label>;
+                })}
+                <button type="button" className="ghost-button" disabled={crop === centeredCrop}
+                  onClick={() => { setError(''); setCrop(centeredCrop); }}>Kadrajı sıfırla</button>
+              </fieldset>
             </div>
             <div className="profile-photo-actions">
               <button type="button" className="secondary-button" disabled={saving} onClick={handleCancelPreview}>
                 Vazgeç
               </button>
-              <button ref={saveButtonRef} type="button" className="primary-button" disabled={saving} onClick={() => void handleSavePreview()}>
+              <button ref={saveButtonRef} type="button" className="primary-button" disabled={saving || preview.crop !== crop} onClick={() => void handleSavePreview()}>
                 {saving ? 'Kaydediliyor…' : 'Fotoğrafı kaydet'}
               </button>
             </div>

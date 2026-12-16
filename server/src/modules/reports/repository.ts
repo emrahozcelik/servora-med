@@ -1,3 +1,4 @@
+import { avatarVersionSql } from '../people/avatar-version-sql.js';
 import type { Pool } from 'pg';
 
 import type { SqlExecutor } from '../../db/executor.js';
@@ -592,7 +593,8 @@ WHERE u.organization_id = $1 AND u.id = $2 AND u.role = 'STAFF'
 LIMIT 1`;
 
 const STAFF_PERFORMANCE_SCOPE_SQL = `WITH ${ORGANIZATION_RANGE_CTE}, staff_scope AS (
-  SELECT u.id, u.name, u.is_active, u.created_at
+  SELECT u.id, u.name, u.is_active, u.created_at,
+    ${avatarVersionSql('u')} AS avatar_version
   FROM users u
   JOIN staff_profiles sp ON sp.organization_id = u.organization_id
     AND sp.user_id = u.id
@@ -608,6 +610,7 @@ SELECT to_char(organization_range.from_date, 'YYYY-MM-DD') AS from_date,
       json_build_object(
         'userId', staff_scope.id,
         'name', staff_scope.name,
+        'avatarVersion', staff_scope.avatar_version,
         'isActive', staff_scope.is_active,
         'createdAt', staff_scope.created_at
       ) ORDER BY staff_scope.name COLLATE "C", staff_scope.id

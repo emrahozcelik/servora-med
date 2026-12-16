@@ -140,7 +140,7 @@ describe('P-09.1 job detail: task context and responsibility actions', () => {
     expect(contextPanel.textContent).toContain('4 Kas 2026');
     expect(contextPanel.textContent).toContain('5 Kas 2026');
     expect(contextPanel.textContent).toContain('Planlanan kişi: Dr. Ece Aydın');
-    expect(contextPanel.textContent).toContain('Sorumlu personel: Ayşe Personel');
+    expectAssignee(contextPanel, 'Ayşe Personel');
 
     const actions = host.querySelector('.workflow-responsibility-actions')!;
     const edit = Array.from(actions.querySelectorAll('button'))
@@ -274,7 +274,7 @@ describe('P-09.1 job detail: task context and responsibility actions', () => {
     const contextPanel = host.querySelector('.workflow-responsibility-context')!;
     expect(contextPanel.textContent).toContain('Anadolu Ağız ve Diş Sağlığı Polikliniği');
     expect(contextPanel.textContent).toContain('Gerçekleşen satış');
-    expect(contextPanel.textContent).toContain('Sorumlu personel: Ayşe Personel');
+    expectAssignee(contextPanel, 'Ayşe Personel');
     expect(contextPanel.textContent).toContain('Teslimat planlanmadı');
     const inspect = contextPanel.querySelector<HTMLAnchorElement>('a.workflow-context-link')!;
     expect(inspect.textContent).toBe('2 kalemi incele');
@@ -539,3 +539,11 @@ describe('P-09.4 staff profile hierarchy', () => {
     }
   });
 });
+
+function expectAssignee(panel: Element, name: string) {
+  const copy = panel.cloneNode(true) as Element;
+  const avatar = copy.querySelector('.inline-avatar[aria-hidden="true"]');
+  expect(avatar).not.toBeNull();
+  avatar?.remove();
+  expect(copy.textContent).toContain(`Sorumlu personel: ${name}`);
+}

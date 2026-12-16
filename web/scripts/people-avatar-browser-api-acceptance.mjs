@@ -18,7 +18,7 @@
  * Results: docs/evidence/people-001-avatar/browser-api/results.json.
  */
 import { execFileSync, spawn } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, request as httpRequest } from 'node:http';
@@ -134,7 +134,7 @@ async function seed() {
   await client.connect();
   await client.query(`CREATE SCHEMA ${schema}`);
   await client.end();
-  await run('node', ['dist/db/migrate.js'], { cwd: serverDirectory, env: { ...process.env, DATABASE_URL: databaseUrl } });
+  await run('node', ['dist/db/migrate.js', '--fresh-install'], { cwd: serverDirectory, env: { ...process.env, DATABASE_URL: databaseUrl, OVERVIEW_DASHBOARD_ENABLED: 'true', MESSAGING_ENABLED: 'true' } });
 
   const { hashPassword } = await import(pathToFileURL(`${serverDirectory}dist/modules/auth/crypto.js`).href);
   const password = `Avatar-E2E-${randomBytes(12).toString('base64url')}!`;
@@ -161,6 +161,13 @@ async function seed() {
       }
       users[key] = { id, email: `${key}@avatar-e2e.test`, password };
     }
+    users.jobId = (await db.query(
+      `INSERT INTO job_cards
+        (organization_id, type, status, title, assigned_to, created_by, scheduled_at, scheduled_ends_at)
+       VALUES ($1, 'GENERAL_TASK', 'NEW', 'Planlı ziyaret', $2, $2,
+         NOW() + interval '1 hour', NOW() + interval '2 hours') RETURNING id`,
+      [orgA, users.safari.id],
+    )).rows[0].id;
   } finally {
     await db.end();
   }
@@ -173,7 +180,7 @@ async function login(page, origin, user) {
   await page.getByLabel('Parola', { exact: true }).fill(user.password);
   await page.getByRole('button', { name: 'Giriş yap', exact: true }).click();
   await page.waitForURL((url) => !url.pathname.endsWith('/login'));
-  await page.getByRole('navigation', { name: 'Ana navigasyon' }).first().waitFor();
+  await page.locator('.authenticated-shell').waitFor();
 }
 
 async function logout(page) {
@@ -232,6 +239,29 @@ async function uploadThroughUi(page, origin, sourceFile, label) {
   const uploadCount = origin.uploads.length;
   await page.getByLabel('Profil fotoğrafı dosyası seç').setInputFiles(sourceFile);
   await page.getByRole('button', { name: 'Fotoğrafı kaydet' }).waitFor();
+  const zoom = page.getByRole('slider', { name: 'Yakınlaştırma' });
+  const preview = page.locator('.avatar-crop-preview');
+  const digest = () => preview.evaluate(async (image) => {
+    await image.decode();
+    const bytes = await (await fetch(image.src)).arrayBuffer();
+    const hash = await crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  });
+  const initial = await digest();
+  await zoom.press('End');
+  await page.getByRole('button', { name: 'Kadrajı sıfırla' }).click();
+  if (await zoom.inputValue() !== '100') throw new Error('Zoom did not reset');
+  await zoom.press('PageUp');
+  await page.getByRole('slider', { name: 'Yatay konum' }).press('End');
+  await page.getByRole('slider', { name: 'Dikey konum' }).press('Home');
+  await page.locator('.avatar-crop-preview[aria-busy="false"]').waitFor();
+  const adjusted = await digest();
+  if (initial === adjusted) throw new Error('Keyboard crop did not change the image');
+  if (label) {
+    const panel = page.locator('.profile-photo-preview-block');
+    await panel.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+    await panel.screenshot({ path: `${evidenceDirectory}${label}-crop.png` });
+  }
   const [putRequest] = await Promise.all([
     page.waitForRequest((request) => request.method() === 'PUT' && /\/api\/users\/[^/]+\/avatar$/.test(new URL(request.url()).pathname)),
     page.getByRole('button', { name: 'Fotoğrafı kaydet' }).click(),
@@ -240,6 +270,9 @@ async function uploadThroughUi(page, origin, sourceFile, label) {
   // Playwright does not expose Blob request bodies, so the origin proxy keeps
   // the exact bytes the browser sent.
   const { body, contentType } = origin.uploads[uploadCount];
+  if (createHash('sha256').update(body).digest('hex') !== adjusted) {
+    throw new Error('Upload did not match the selected preview');
+  }
   const segments = contentType === 'image/jpeg' ? jpegMarkers(body).map((marker) => marker.toString(16)) : webpChunks(body);
   const shellImage = page.locator('img[src*="/avatar?v="]').first();
   await shellImage.waitFor();
@@ -262,6 +295,7 @@ async function main() {
       ...process.env, NODE_ENV: 'development', HOST: '127.0.0.1', PORT: String(apiPort),
       CORS_ORIGIN: current.origin, DATABASE_URL: databaseUrl, HEALTH_SCHEMA_VERSION: '', LOG_LEVEL: 'warn',
       MESSAGING_ENABLED: 'true', CALENDAR_ENABLED: 'true', WEB_PUSH_ENABLED: 'false', ACTION_SCOPED_GEOLOCATION_ENABLED: 'false',
+      LATENESS_ALERTS_ENABLED: 'true', JOB_ASSIGNMENT_WINDOW_ENABLED: 'true',
       LOGIN_RATE_LIMIT_MAX: '100',
     },
   });
@@ -284,15 +318,18 @@ async function main() {
     && chromiumUpload.natural.width === 256 && chromiumUpload.natural.height === 256, chromiumUpload);
   const avatarPath = `/api/users/${users.uploader.id}/avatar?v=${chromiumUpload.version}`;
 
-  // BA2 WebKit: no WebP canvas encoder, so the client falls back to JPEG; EXIF/IRB from the source and encoder are gone.
+  // BA2 WebKit: use the native canvas encoder and check the actual output format.
   const safariContext = await webkitBrowser.newContext({ viewport: { width: 390, height: 844 } });
   const safariPage = await safariContext.newPage();
   await login(safariPage, current.origin, users.safari);
   const webkitUpload = await uploadThroughUi(safariPage, current, `${fixtureDirectory}webkit-jpeg.jpg`, 'ba2-webkit-profile-390');
-  record('BA2 WebKit UI upload → PUT 200, JPEG fallback with only APP0/DQT/SOF/DHT/DRI/SOS, image decodes 256×256', webkitUpload.status === 200
-    && webkitUpload.contentType === 'image/jpeg'
-    && webkitUpload.segments.includes('da') && webkitUpload.segments.every((marker) => ['e0', 'db', 'c0', 'c4', 'dd', 'da'].includes(marker))
-    && webkitUpload.natural.width === 256, webkitUpload);
+  const cleanEncoding = webkitUpload.contentType === 'image/webp'
+    ? webkitUpload.segments.includes('VP8 ') && !webkitUpload.segments.some((chunk) => ['ICCP', 'EXIF', 'XMP '].includes(chunk))
+    : webkitUpload.contentType === 'image/jpeg' && webkitUpload.segments.includes('da')
+      && webkitUpload.segments.every((marker) => ['e0', 'db', 'c0', 'c4', 'dd', 'da'].includes(marker));
+  record('BA2 WebKit keyboard crop → PUT 200, clean WebP or JPEG, image decodes 256×256',
+    webkitUpload.status === 200 && cleanEncoding && webkitUpload.natural.width === 256
+    && webkitUpload.natural.height === 256, webkitUpload);
 
   // BA3 read by a colleague, then revalidation instead of a cached copy.
   const viewerContext = await chromiumBrowser.newContext();
@@ -368,6 +405,31 @@ async function main() {
     && afterOffboarding.status === 404 && uploaderSession.status === 401 && uploaderPut === 401,
     { warm, preview: preview.status, execute: { status: execute.status, body: execute.json?.status ?? execute.json }, afterOffboarding, uploaderSession: uploaderSession.status, uploaderPut });
 
+  async function verifySurfaces(removed) {
+    const expected = `/api/users/${users.safari.id}/avatar?v=${webkitUpload.version}`;
+    await safariPage.goto(current.origin + '/overview');
+    const greeting = safariPage.locator('.inline-avatar').first();
+    if (removed) {
+      await greeting.getByText('DK', { exact: true }).waitFor();
+    } else {
+      await greeting.locator(`img[src="${expected}"]`).evaluate((image) => image.decode());
+    }
+    for (const route of ['/overview', '/jobs', `/jobs/${users.jobId}`, '/reports/staff']) {
+      await adminPage.goto(current.origin + route);
+      const avatar = adminPage.locator('.inline-avatar:visible').first();
+      await avatar.waitFor({ timeout: 10000 });
+      if (removed) {
+        await adminPage.locator('.inline-avatar:visible').getByText('DK', { exact: true }).first().waitFor();
+        if (await adminPage.locator('.inline-avatar img').count()) throw new Error('Stale photo on ' + route);
+      } else {
+        const image = adminPage.locator(`.inline-avatar img[src="${expected}"]:visible`).first();
+        await image.waitFor({ timeout: 10000 });
+        await image.evaluate((node) => node.decode());
+      }
+    }
+  }
+  await verifySurfaces(false);
+
   // BA7 removal through the real UI (own photo) in WebKit.
   await safariPage.goto(`${current.origin}/settings/profile`);
   await safariPage.getByRole('button', { name: 'Fotoğrafı kaldır' }).click();
@@ -381,6 +443,8 @@ async function main() {
   record('BA7 WebKit UI removal → DELETE 204, upload button returns, old URL 404', deleteResponse.status() === 204 && safariAfter.status === 404,
     { delete: deleteResponse.status(), after: safariAfter });
 
+  await verifySurfaces(true);
+  record('BA8 Overview, job list, job detail and staff performance show the photo then initials', true, { surfaces: 4 });
   await chromiumBrowser.close();
   await webkitBrowser.close();
   return versions;

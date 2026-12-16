@@ -4,11 +4,13 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
+import { stubDesktopMatchMedia } from './antd-match-media';
 import { OverviewPage } from '../src/overview/OverviewPage';
 import { RealtimeProvider } from '../src/realtime/RealtimeProvider';
 import type { CurrentUser } from '../src/services/api';
 import type { OverviewResponse } from '../src/services/overview-api';
 
+stubDesktopMatchMedia();
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const user: CurrentUser = {
@@ -286,11 +288,12 @@ describe('OverviewPage', () => {
     const html = await render({
       ...staffOverview,
       upcomingWork: {
-        items: [{ id: 'u-1', source: 'JOB' as const, title: 'Planlı ziyaret', startsAt: '2026-07-28T09:00:00.000Z', endsAt: null, assignedUserName: 'Ayşe Personel', path: '/jobs/u-1' }],
+        items: [{ id: 'u-1', source: 'JOB' as const, title: 'Planlı ziyaret', startsAt: '2026-07-28T09:00:00.000Z', endsAt: null, assignedUserName: 'Ayşe Personel', avatar: { userId: 'staff-1', version: 'abc' }, path: '/jobs/u-1' }],
         window: { from: '2026-07-27', to: '2026-08-03' },
       },
     });
     expect(html).toContain('Planlı ziyaret');
+    expect(html).toContain('/api/users/staff-1/avatar?v=abc');
     expect(html).toContain('Ayşe Personel');
   });
 });

@@ -164,9 +164,12 @@ function parseResolvedRange(value: unknown): ResolvedReportRange {
   };
 }
 
-function parseStaffIdentity(value: unknown) {
-  const row = exactObject(value, 'staff', ['userId', 'name', 'isActive']);
+function parseStaffIdentity(value: unknown, includeAvatar = false) {
+  const row = exactObject(value, 'staff', [
+    'userId', 'name', 'isActive', ...(includeAvatar ? ['avatarVersion'] : []),
+  ]);
   return {
+    ...(row.avatarVersion !== undefined && { avatarVersion: string(row.avatarVersion, 'staff.avatarVersion') }),
     userId: string(row.userId, 'staff.userId'),
     name: string(row.name, 'staff.name'),
     isActive: boolean(row.isActive, 'staff.isActive'),
@@ -379,7 +382,7 @@ function parseStaffPerformanceItem(value: unknown): StaffPerformanceItem {
     'currentWorkloadByType', 'currentWorkload',
   ]);
   return {
-    staff: parseStaffIdentity(row.staff),
+    staff: parseStaffIdentity(row.staff, true),
     performance: parseStaffHistoricalPerformance(row.performance),
     priorPerformance: parseStaffPriorPerformance(row.priorPerformance),
     staffExecution: parseStaffExecution(row.staffExecution),
@@ -1021,7 +1024,7 @@ export const getBusinessTrendReport = async (requestedRange: RequestedReportRang
 export const getDashboardReport = async (requestedRange: RequestedReportRange) =>
   parseDashboardReport(await request(`/api/reports/dashboard${query(rangeQuery(requestedRange))}`));
 export const getStaffPerformance = async (requestedRange: RequestedReportRange) =>
-  parseStaffPerformance(await request(`/api/reports/staff${query(rangeQuery(requestedRange))}`));
+  parseStaffPerformance(await request(`/api/reports/staff${query({ ...rangeQuery(requestedRange), includeAvatarVersion: 'true' })}`));
 export const getOwnStaffReport = async (requestedRange: RequestedReportRange) =>
   parseStaffReport(await request(`/api/reports/staff/me${query(rangeQuery(requestedRange))}`));
 export const getStaffReport = async (staffUserId: string, requestedRange: RequestedReportRange) =>

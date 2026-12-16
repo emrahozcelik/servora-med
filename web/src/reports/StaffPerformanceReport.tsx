@@ -59,6 +59,7 @@ function tableRecord(
   return {
     key: item.staff.userId,
     name: item.staff.name,
+    avatarVersion: item.staff.avatarVersion,
     isActive: item.staff.isActive,
     completedJobs: item.performance.completedJobs,
     authoredOperationalNotes: item.performance.authoredOperationalNotes,

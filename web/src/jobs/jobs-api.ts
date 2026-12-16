@@ -515,7 +515,7 @@ export type AssignmentOffer = {
   openedAt: string;
   acceptanceDueAt: string;
   urgentReason: AssignmentOfferUrgentReason | null;
-  assignee: RelatedName;
+  assignee: RelatedName & { avatarVersion?: string };
   /** When the offer was closed; null while it still waits for an answer. */
   closedAt: string | null;
   /** The recorded closer: a Staff answer or a management action. */
@@ -611,7 +611,7 @@ export type PersistedJobCardListItem = {
   scheduledEndsAt?: string | null;
   engagementKind: JobCardEngagementKind | null;
   createdAt: string; updatedAt: string; staffCompletedAt: string | null;
-  customer: RelatedName | null; contact: RelatedName | null; assignee: RelatedName;
+  customer: RelatedName | null; contact: RelatedName | null; assignee: RelatedName & { avatarVersion?: string };
   deliveryItemCount: number;
   /**
    * Derived current-overdue snapshot. The server sends these ONLY on the
@@ -894,6 +894,13 @@ function positiveFiniteNumber(value: unknown, field: string) {
 function related(value: unknown, field: string): RelatedName {
   const v = object(value);
   return { id: string(v.id, `${field}.id`), name: string(v.name, `${field}.name`) };
+}
+function jobAssignee(value: unknown) {
+  const { avatarVersion } = object(value);
+  return {
+    ...related(value, 'assignee'),
+    ...(avatarVersion !== undefined && { avatarVersion: string(avatarVersion, 'assignee.avatarVersion') }),
+  };
 }
 function nullableRelated(value: unknown, field: string) {
   return value === null ? null : related(value, field);
@@ -1743,7 +1750,7 @@ function parseJobCard(value: unknown): JobCard {
     invalidatedBy: v.invalidatedBy === undefined || v.invalidatedBy === null ? null : string(v.invalidatedBy, 'invalidatedBy'),
     invalidationReasonCode: v.invalidationReasonCode === undefined || v.invalidationReasonCode === null
       ? null : oneOf(v.invalidationReasonCode, 'invalidationReasonCode', JOB_CARD_INVALIDATION_REASON_CODES),
-    assignee: related(v.assignee, 'assignee'), customer: nullableRelated(v.customer, 'customer'),
+    assignee: jobAssignee(v.assignee), customer: nullableRelated(v.customer, 'customer'),
     contact: nullableRelated(v.contact, 'contact'),
     workflowContext: parseWorkflowContext(v.workflowContext),
     followUpContext: parseFollowUpContext(v.followUpContext),
@@ -1796,7 +1803,7 @@ export function parsePersistedJobCardListItem(value: unknown): PersistedJobCardL
     createdAt: string(v.createdAt, 'createdAt'),
     updatedAt: string(v.updatedAt, 'updatedAt'), staffCompletedAt: nullableString(v.staffCompletedAt, 'staffCompletedAt'),
     customer: nullableRelated(v.customer, 'customer'), contact: nullableRelated(v.contact, 'contact'),
-    assignee: related(v.assignee, 'assignee'), deliveryItemCount: count(v.deliveryItemCount, 'deliveryItemCount'),
+    assignee: jobAssignee(v.assignee), deliveryItemCount: count(v.deliveryItemCount, 'deliveryItemCount'),
     ...(v.overdueSince === undefined ? {} : {
       overdueSince: nullableCanonicalInstant(v.overdueSince, 'overdueSince'),
     }),

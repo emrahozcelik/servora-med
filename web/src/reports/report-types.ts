@@ -164,7 +164,7 @@ export type StaffReportResponse = {
 };
 
 export type StaffPerformanceItem = {
-  staff: { userId: string; name: string; isActive: boolean };
+  staff: { userId: string; avatarVersion?: string; name: string; isActive: boolean };
   performance: StaffHistoricalPerformance;
   priorPerformance: StaffPriorPerformance;
   staffExecution: StaffExecutionMetrics;
