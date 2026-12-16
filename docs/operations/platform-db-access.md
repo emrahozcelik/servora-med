@@ -76,7 +76,18 @@ In split-role mode the runtime receives only SELECT and INSERT on the two
 history tables. Column ACLs and the guard role belong to the separate V5b
 profile. A bound restore reapplies the PUBLIC revokes, verifies the ENG
 routines, triggers and digest, and cross-checks every open submission slot
-before READY. The history writer stays closed.
+before READY. ENG-2b then re-reads the history semantics that the 087
+triggers enforce only at write time, because pg_restore loads rows before the
+triggers exist: submit and resolution evidence with their 049 operation
+identity (intent, receipt, actor, command, key, version), markers without rows,
+the proposal-change chain set, A/B/C, the frozen confirmation input and digest,
+the waiting current cycle, sale participant intents and the causal version
+order. A violation fails the
+restore with `RESTORE_INTEGRITY_FAILED` and only its category
+(`restored meeting history is inconsistent: <CATEGORY>`); no row content is
+logged. The rules are in the
+[ENG-2 plan §5](../backlog/2026-12-01-flow-001a-eng-a/ENG-2-uygulama-baslangic-plani.md#5-eng-2b-sözleşmesi).
+The history writer stays closed.
 Until V5b, the runtime keeps its existing UPDATE grant on
 `job_card_meeting_details`, so it can still write the open-slot columns
 directly. The deferred commit guard only checks that the slot pair is
