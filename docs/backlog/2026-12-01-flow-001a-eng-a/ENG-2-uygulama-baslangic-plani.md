@@ -1,0 +1,91 @@
+# ENG-2 uygulama başlangıç planı
+
+**16 Aralık 2026 · ENG-2a sözleşme taslağı.** [ENG yol haritası](ENG-yol-haritasi-ve-karar-kaydi.md) §8'deki 2. dilim, [veri ve okuma](ENG-A2.1-veri-ve-okuma.md) §2–5 ve [rev.4.6 fiziksel model](ENG-A2.1-fiziksel-sema-ve-restore.md) §5–6/§9/§11 korunur. 16 Aralık incelemesi K-ENG2-1–4'ü aşağıdaki düzeltmelerle kabul etti. Bu belge ENG-2'nin uygulama sözleşmesidir; merge, production, V5b ve tarihçe yazıcısının açılması ayrı onaydır.
+
+## 1. Taban
+
+| Konu | Değer |
+| --- | --- |
+| Main | 1a07eaa3bb8d6ad3cbd5f9f83cf72c9655a1415f (#706), head `087_eng_meeting_history` ↔ `servora-platform-db-access-v10` |
+| Main CI | [49819747360](https://github.com/emrahozcelik/servora-med/actions/runs/49819747360) 12/12, platform PG ve release-package dahil |
+| ENG-1 | [#706](https://github.com/emrahozcelik/servora-med/pull/706) ffe3792 üzerinden merge edildi; PR head CI 11 PASS, 1 SKIPPED (release-package PR'da çalışmaz) |
+| Yol haritası | [#703](https://github.com/emrahozcelik/servora-med/pull/703) 8c6c754 ile merge edildi |
+| ENG-2 başlangıcı | ENG-2a dalı bu main commit'inden açıldı. Merge, deploy değildir; production'da 087 uygulanmadı. |
+
+ENG-2 yeni migration açmaz: head 087/V10 kalır, V11 yoktur. Guard fonksiyonları, trigger'lar ve katalog özeti değişmez (K-ENG1-3). UI yoktur, tarihçe yazıcısı kapalı kalır. Tipli taslak ve tarihçe verisi testlerde sahip rolüyle doğrudan SQL fixture'ı olarak kurulur.
+
+## 2. Kararlar
+
+| Karar | İçerik |
+| --- | --- |
+| K-ENG2-1 · API yüzeyi | Mevcut `GET /job-cards/:id/meeting-details` V1 olarak aynen kalır; `meetingContractVersion=2` V2 okumasıdır. Geçmiş için `GET /job-cards/:id/meeting-submissions` ve `GET /job-cards/:id/meeting-submissions/:submissionId`. **İnceleme şartları:** geçmiş `submitted_version` sırasıyla okunur; her istek güncel kurum/kart/rol/görüşme yetkisini yeniden denetler; başka personele atanmış kartın geçmişi eski Staff'a kapalıdır; kanıtı eksik eski veri (`UNKNOWN_LEGACY`) ile bütünlüğü bozulmuş yeni veri (`MEETING_HISTORY_INTEGRITY_VIOLATION`) ayrı sonuçlardır; PM, V3, rapor ve satış davranışı değişmez. Sözleşme ENG-2a PR'ında [API taslağına](../../../SERVORA_MED_API_DRAFT.md) işlenir. |
+| K-ENG2-2 · Tarihçe kanıt biçimi | Gönderim, ara teklif değişikliği ve kapanış activity'lerinin `metadata.engHistory` biçimi §3'te V1 olarak sabitlenir. **İnceleme genişletmesi:** işaret yalnız gönderim kimliği ve teyit kullanımını değil, fiziksel modelde zaten tanımlı önceki/sonraki kart sürümlerini de taşır; üç kanıt türü şimdiden belgelenir. ENG-2'nin okuyucu/restore denetimleri ile ENG-A2.2 yazıcısı aynı TypeScript tipini ve ayrıştırıcıyı kullanır. |
+| K-ENG2-3 · Sınır ve restore teyit denetimi | Migration yok, V10 korunur, UI yok, yazıcı kapalı. **İnceleme düzeltmesi:** restore teyit denetimi yalnız saklanan metinden hash hesaplamaz. Fiziksel model §6.2 uyarınca ayrıca biçim ve sürüm okuyucusunu, teyit dörtlüsünün bütünlüğünü, kanonik girdinin konumlarının aynı snapshot sütunlarıyla eşleşmesini ve gönderim işaretindeki `effectConfirmationUsed` ile dörtlünün tutarlılığını doğrular. Hash'i doğru olsa bile anlamsal olarak yanlış kayıt reddedilir. Güncel iş kuralları, takvim, slot, süre ve zaman dilimi restore'da yeniden hesaplanmaz. |
+| K-ENG2-4 · İki PR | **ENG-2a:** sürümlü okuyucu, V1 uyumluluğu, V2 API, geçmiş ve yetki (PG09). **ENG-2b:** BR7 restore anlamsal bütünlük denetimleri (§5). Her biri ayrı exact-head CI, bağımsız inceleme ve ayrı merge onayı alır. |
+
+## 3. Tarihçe kanıt biçimi V1 (K-ENG2-2)
+
+Kanıt `job_card_activity_logs.metadata` içindeki `engHistory` nesnesidir. Fiziksel kimlik bağları 087'nin sütunları ve FK'leridir; metadata bu bağları tekrar etmez, onlarla çapraz denetlenir. Bilinmeyen `evidenceVersion`, eksik zorunlu alan, fazla alan veya fiziksel bağla çelişki okuyucuda `MEETING_HISTORY_INTEGRITY_VIOLATION`, restore'da `RESTORE_INTEGRITY_FAILED` olur. `engHistory` taşımayan activity'ler tarihçe öncesi legacy kayıttır ve yalnız tarihçe bağı da yoksa öyle sayılır.
+
+| Tür | Activity | `engHistory` alanları | Fiziksel bağ ve çapraz denetim |
+| --- | --- | --- | --- |
+| `SUBMIT` | Ziyaretin `JOB_SUBMITTED_FOR_APPROVAL` activity'si | `evidenceVersion: 1`, `kind`, `submissionId`, `previousJobVersion`, `resultingJobVersion`, `effectConfirmationUsed` (boolean) | Activity'nin `meeting_proposal_*` sütunları boştur; zincirin başlangıcıdır. `submissions.submit_activity_id` bu activity'dir; sürümler `previous_version`/`submitted_version` ile, `effectConfirmationUsed` teyit dörtlüsünün varlığıyla eşleşir. Gönderimin intent'i COMPLETED, makbuzu başarılıdır. |
+| `PROPOSAL_CHANGE` | Açık çevrimdeki yetkili 027 değişikliği (V1'de yalnız `JOB_FIELDS_UPDATED`, kaynak `STAFF_OFFBOARDING`) | `evidenceVersion: 1`, `kind`, `source`, `previousJobVersion`, `resultingJobVersion`, `before`, `after` | Üç `meeting_proposal_*` sütunu dolu: gönderim, önceki activity ve başarılı makbuz. `before`/`after` 027'nin altı anahtarını (`proposedAt`, `proposedType`, `proposedAssigneeId`, `instructions`, `origin`, `proposedBy`) birebir taşır. Önceki halkanın `after` değeri bu halkanın `before` değerine eşittir. |
+| `RESOLUTION` | Kapanış komutunun activity'si (`resolutions.resolution_activity_id`) | `evidenceVersion: 1`, `kind`, `submissionId`, `resolutionId`, `resolutionKind`, `previousJobVersion`, `resultingJobVersion` | Kapanış satırının gönderimi, türü ve `previous_version`/`resolved_version` değerleriyle eşleşir. |
+
+APPROVE kapanışındaki `proposal_change_evidence` dizisinin her öğesi bir `PROPOSAL_CHANGE` activity'sinin projeksiyonudur: `activityId` satır kimliği, `previousActivityId` ve `receiptId` fiziksel sütunlar, `actorId` activity aktörü, kalan alanlar metadata'dır. Dizi, kapanışın `proposal_tip_activity_id` ucundan submit'e uzanan zincirin submit'ten uca sırasıdır; değişiklik yoksa `[]`.
+
+Tip ve ayrıştırıcı `server/src/modules/job-cards/meeting-history-evidence.ts` içinde tutulur; okuyucu, BR7 doğrulayıcısı ve ENG-A2.2 yazıcısı yalnız buradan kullanır.
+
+## 4. ENG-2a sözleşmesi
+
+### 4.1 Güncel detay
+
+| İstek | Sonuç |
+| --- | --- |
+| `meetingContractVersion` yok veya `1` | V1: bugünkü alanlar, null anlamları ve 056 `includeMetContactCapability` şekli aynen. |
+| `meetingContractVersion=2` | V2 yanıtı (aşağıda). 056 bayrağı V2'de yok sayılır; fiilî kişi her zaman taşınır. |
+| Başka değer | 400 `MEETING_CONTRACT_VERSION_UNSUPPORTED`. Yetki denetiminden sonra döner. |
+| V1 isteği, `detail_format = 1` kart | Kayıpsız projeksiyon varsa V1 şekli; yoksa yetki denetiminden sonra 409 `MEETING_CONTRACT_UPGRADE_REQUIRED`. Kayıpsızlık: saklanan legacy sonuç/neden, [K3](FLOW-001A-ENG-A.md) matrisindeki satırın izinli legacy sütunuyla tutarlı ve V1'de karşılığı olmayan alanların (`other_explanation`, `follow_up_intent`, `requested_channel`, `end_request_reason`, `preferred_at`, `customer_confirmed_at`, teyit üçlüsü) hepsi NULL. "Eşdeğer sonuç yok" satırı kayıpsız değildir. Saklanan legacy değer K3 ile çelişiyorsa bütünlük hatasıdır. Okuyucu legacy değeri yeniden türetmez. |
+
+V2 yanıtı tek bir salt okunur `REPEATABLE READ` işleminden üretilir: kart, detay ve açık gönderim aynı anı gösterir. Alanlar: `contractVersion: 2`, `jobCardId`, `jobCardVersion`, `detailFormat` (`null` | `1`), `legacy` (V1 alanları ve fiilî kişi), `declaration` (tipli beyan alanları veya `null`), `effectConfirmation` (`version`, `policyVersion`, `signature` veya `null`), `classification` (§4.3), `history` (`openSubmissionId`, `writerCoverage`: `NONE` | `PARTIAL`) ve yetkili kullanıcı için mevcut readiness değerlendiricisinden `submission` (`allowed`, `blockers`). Yeni readiness kuralı yazılmaz.
+
+### 4.2 Geçmiş
+
+- **Liste:** `GET /job-cards/:id/meeting-submissions?limit=&beforeVersion=`. `submitted_version DESC`; `beforeVersion` verilirse yalnız daha küçük sürümler. `limit` 1–50, varsayılan 20. Yanıt `items`, `nextBeforeVersion` (son sayfada `null`) ve `writerCoverage`. Sayfalar arasında gelen yeni gönderim önceki satırları tekrarlatmaz. Güncel taslak geçmişe yansıtılmaz.
+- **Tek gönderim:** `GET /job-cards/:id/meeting-submissions/:submissionId`. Snapshot'ın tamamı, varsa kapanışı (A/B/C, `proposal_change_evidence`, değişiklik kaynakları) ve snapshot'ın kendi `snapshot_version`/`resolution_version` değerleri. Kurum ve kart kapsamı dışındaki kimlik 404.
+- **Yetki:** Her istekte detay okumasıyla aynı denetim (Staff yalnız güncel atanan, `assertCanViewMeetingResult`). Eski imleç veya snapshot kimliği yeniden atanmış Staff'a 404 verir. Eş satış ve teslimat kimlikleri yalnız mevcut satış okuma yeteneği geçerse yanıta girer; aksi halde alanlar yoktur. Tarihçe öncesi kartta liste boştur ve `writerCoverage: NONE` döner; geçmiş uydurulmaz.
+
+### 4.3 K2 sınıflandırması
+
+[Veri ve okuma §3](ENG-A2.1-veri-ve-okuma.md#3-k2-için-deterministik-okuma-sırası) sırası saf bir politika fonksiyonudur; hem güncel kayda hem her snapshot'a kendi sürümüyle uygulanır. Sınıflar `TYPED`, `NOT_ENTERED`, `LEGACY_HELD`, `LEGACY_NOT_HELD_2A`, `UNKNOWN_LEGACY`. Kanıt yalnız istenen kaydın kendi sürümünden gelir; önceki revizyondan ödünç alınmaz. Çelişki olumlu sınıfı düşürür. Aynı sürüme ait yapısal olarak bozuk yeni snapshot `UNKNOWN_LEGACY` değil, bütünlük hatasıdır.
+
+### 4.4 Bütünlük hataları
+
+Okumada iki açık gönderim adayı, güncel WAITING_APPROVAL çevriminin kapanmış görünmesi, §3 kanıt biçimi ihlali ve K3 ile çelişen saklanan legacy değer 500 `MEETING_HISTORY_INTEGRITY_VIOLATION` verir. Log yalnız kod, kart kimliği ve ihlal kategorisini taşır; ad, özet, müşteri sözü veya makbuz gövdesi yazılmaz.
+
+## 5. ENG-2b sözleşme özeti
+
+ENG-2b, BR7 restore sonrası doğrulayıcıya aşağıdaki anlamsal denetimleri ekler; her ihlal `RESTORE_INTEGRITY_FAILED` ve READY yok. Ayrıntılı test listesi ENG-2b PR'ının başında bu belgeye eklenir.
+
+- **Zincir kümesi eşitliği** ([§5](ENG-A2.1-fiziksel-sema-ve-restore.md#5-abc-ve-çoklu-offboarding-kanıtı)): her gönderim için kapsama bağlı bütün `PROPOSAL_CHANGE` activity'leri ile uçtan submit'e yürüyüşte ziyaret edilenler iki yönlü eşit; tekrar, döngü, yanlış kapsam veya submit'te bitmeyen yürüyüş hata.
+- **A/B/C:** APPROVE dışında B/C ve dizi NULL; APPROVE'da dizi kanonik zincirle aynı; C bitişi çocuğun güncel değerinden türetilmez, saklanan değer korunur.
+- **Teyit (K-ENG2-3):** sürüm okuyucusu, dörtlü bütünlüğü, etiket ve konum sayısı/türleri, konumların aynı snapshot sütunlarıyla eşleşmesi, işaretteki teyit kullanımıyla tutarlılık ve saklanan metnin UTF-8 baytlarından SHA-256. Metin parse edilip yeniden serileştirilmez.
+- **İşaret, snapshot, intent ve makbuz:** işaretli submit'in snapshot'ı eksikse, snapshot'ın işareti/intent'i/makbuzu eksik veya uyumsuzsa, güncel çevrim kapanmış görünüyorsa ya da yanlış kart, aktör, sürüm veya eş satış bağı varsa hata.
+
+## 6. Kabul ve NOT RUN
+
+| Kabul | Dilim | Kanıt |
+| --- | --- | --- |
+| PG09 | ENG-2a | V1 yanıt şekli, makbuz projeksiyonu ve istek hash'i birebir; 056 bayrağı; V2 geri uyum; K2 2a pozitif ve `UNKNOWN_LEGACY` karşı örnekleri; sayfa imleci ve eşzamanlı yeni gönderim; yeniden atama sonrası yetki kaybı; başka kurum; desteklenmeyen sürüm; tipli kartta 409. |
+| PG12c, PG07d ve PG08c'nin restore kısmı, §9 negatif semantik | ENG-2b | Exact restore'da pozitif zincir/A/B/C/teyit fixture'ı; her bozulma türü için ayrı `RESTORE_INTEGRITY_FAILED`. |
+| Regresyon | İkisi | PM/V3, rapor, SALE-002/003 ve mevcut BR7 fixture'ları değişmeden geçer; hedefli suite + exact-head hosted CI. |
+| PG04d, PG05–08 yazım tarafı, PG10 | ENG-A2.2 | NOT RUN. |
+| PG11a, PG14b | ENG-3 (V5b) | NOT RUN. |
+
+## 7. Teslim
+
+- [ ] #703 ve #706 merge edildikten sonra ENG-2a dalını güncel main'den yeniden kur; tabanı §1'de güncelle.
+- [ ] §3 tip/ayrıştırıcı ve §4 okuyucuyu testleriyle aynı PR'da teslim et; API taslağını güncelle.
+- [ ] Hedefli PG17 testleri, server/web build ve exact-head hosted CI; PASS/FAIL/NOT RUN ayrı.
+- [ ] Bağımsız inceleme ve ayrı merge onayı; ardından ENG-2b.
