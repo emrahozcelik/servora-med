@@ -1,4 +1,5 @@
 import { isSalePairCommand, PAIR_OPERATION_KEYS } from './sale-pair-policy.js';
+import { productiveWorkOnly } from './productive-work-sql.js';
 import { resolveGoverningRevision } from './overdue-breach-producer.js';
 import { assigneeAtInstantSql } from './assignment-history-sql.js';
 import {
@@ -26,6 +27,7 @@ import {
 import { PAST_MEETING_RESULT_PENDING_STATUSES } from './policy.js';
 import {
   ACTIVE_JOB_CARD_STATUSES,
+  OPEN_WORK_STATUSES,
   FOLLOW_UP_CYCLE_END_REASONS,
   JOB_CARD_STATUSES,
   type DeliveryItem,
@@ -3560,6 +3562,8 @@ function statusValues(status: JobCardStatusFilter) {
   if (status === 'active') {
     return [...ACTIVE_JOB_CARD_STATUSES];
   }
+  if (status === 'openWork') return [...OPEN_WORK_STATUSES];
+  if (status === 'completedThisMonth') return ['COMPLETED'];
   if (status === 'closed') return ['COMPLETED', 'CANCELLED'];
   return [status];
 }
@@ -6754,13 +6758,22 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
     let order = query.status === 'WAITING_APPROVAL'
       ? 'j.staff_completed_at ASC, j.id ASC'
       : 'j.updated_at DESC, j.id DESC';
-    if (query.overdue) {
+    if (query.overdue || query.status === 'completedThisMonth') {
       countJoins = `${WORKSPACE_JOINS}
   JOIN organizations o ON o.id = j.organization_id`;
       itemJoins = `${WORKSPACE_ITEM_JOINS}
   JOIN organizations o ON o.id = j.organization_id`;
-      const datePosition = values.length + 1;
       values = [...values, requestTime];
+    }
+    if (query.status === 'completedThisMonth') {
+      // Resolve both midnights in local time, including months with a DST transition.
+      const month = `date_trunc('month', $${values.length}::timestamptz AT TIME ZONE o.timezone)`;
+      clause += `
+    AND ${productiveWorkOnly('j')}
+    AND j.manager_approved_at >= (${month} AT TIME ZONE o.timezone)
+    AND j.manager_approved_at < ((${month} + interval '1 month') AT TIME ZONE o.timezone)`;
+    } else if (query.overdue) {
+      const datePosition = values.length;
       const refs = {
         dueDate: 'j.due_date',
         timezone: 'o.timezone',

@@ -46,6 +46,16 @@ describe('Admin user management views', () => {
     expect(html).toContain('Unvan'); expect(html).toContain('Bölge'); expect(html).toContain('Yönetici');
   });
 
+  it('offers the staff profile only to an admin viewing staff in the same organization', () => {
+    const render = (role: ManagedUser['role'], target: ManagedUser) => renderToStaticMarkup(
+      <UserDetailView viewer={{ id: 'viewer', organizationId: 'org-1', role }} user={target}
+        onChanged={() => {}} onOpenProfile={() => {}} />);
+    expect(render('ADMIN', { ...user, isActive: false })).toContain('Personel profilini aç');
+    expect(render('MANAGER', user)).not.toContain('Personel profilini aç');
+    expect(render('ADMIN', { ...user, role: 'MANAGER' })).not.toContain('Personel profilini aç');
+    expect(render('ADMIN', { ...user, organizationId: 'other' })).not.toContain('Personel profilini aç');
+  });
+
   it('keeps security commands separate and exposes the active Staff lifecycle only to Admin', () => {
     const html = renderToStaticMarkup(<UserDetailView viewer={{ id: 'admin-a', organizationId: 'org-1', role: 'ADMIN' }} user={user} onBack={() => {}} onChanged={() => {}} />);
     expect(html).toContain('Temel bilgiler'); expect(html).toContain('Rol ve erişim');

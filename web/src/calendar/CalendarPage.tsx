@@ -766,8 +766,15 @@ export function CalendarPage({ user }: { user: CurrentUser }) {
   const selectedEventId = searchParams.get('event');
   const [month, setMonth] = useState(() => new Date());
   const [selectedDate, setSelectedDate] = useState(() => new Date());
-  const [assignedTo, setAssignedTo] = useState(user.role === 'STAFF' ? user.id : '');
+  const assignedTo = user.role === 'STAFF' ? user.id : searchParams.get('assignedTo') ?? '';
+  function setAssignedTo(id: string) {
+    const next = new URLSearchParams(searchParams);
+    if (id) next.set('assignedTo', id);
+    else next.delete('assignedTo');
+    setSearchParams(next, { replace: true });
+  }
   const [assignees, setAssignees] = useState<CalendarAssignee[]>([]);
+  const missingAssignee = Boolean(assignedTo && user.role !== 'STAFF' && !assignees.some(a => a.id === assignedTo));
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
@@ -859,9 +866,10 @@ export function CalendarPage({ user }: { user: CurrentUser }) {
     newPlanOpenerRef.current = opener;
     setEditing('new');
   }, []);
+  const createDisabled = missingAssignee || (user.role !== 'STAFF' && assignees.length === 0);
   useRegisterPageCreateAction({
     label: 'Yeni plan',
-    disabled: user.role !== 'STAFF' && assignees.length === 0,
+    disabled: createDisabled,
     run: openNewPlan,
   });
 
@@ -874,7 +882,7 @@ export function CalendarPage({ user }: { user: CurrentUser }) {
           <button
             type="button"
             className="primary-button page-create-action"
-            disabled={user.role !== 'STAFF' && assignees.length === 0}
+            disabled={createDisabled}
             onClick={(event) => openNewPlan(event.currentTarget)}
           >
             Kişisel plan ekle
@@ -910,6 +918,8 @@ export function CalendarPage({ user }: { user: CurrentUser }) {
               <label htmlFor="calendar-personnel-filter"><span>Personel</span>
                 <select id="calendar-personnel-filter" name="personnel" value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)}>
                   <option value="">Tüm yetkili personel</option>
+                  {missingAssignee &&
+                    <option value={assignedTo} disabled>Seçili personel listede yok</option>}
                   {assignees.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                 </select>
               </label>

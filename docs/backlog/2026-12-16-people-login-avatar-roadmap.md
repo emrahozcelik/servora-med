@@ -157,6 +157,19 @@ Her dilim ayrı PR, bağımsız inceleme ve son commit üzerinde başarılı Hos
 
 16 Aralık 2026 — #716 P-09 main’e birleştirildi (`e309382`). PL-01 → PL-02 → PL-03A → PL-03B → PL-04 → PL-05 sırasını izleyin. PL-D5 veri envanterini PL-03B öncesinde hazırlayın. Kişisel veri temizliğini ayrı PR’da doğrulayın. Bu belge tek başına production işlemi başlatmaz.
 
+### Bağımsız inceleme kayıtları
+
+- **PR #722 (`PEOPLE-002 PL-02` · `feat/pl-02-staff-profile`, head `dad385ebca07f4fa5665b3bc674c980d50e07c11`) — 16 Aralık 2026:**
+  - **Durum:** `CHANGES_REQUESTED / CI_WEB_FAILED` (kod, yetki ve PostgreSQL sayaç eşitliği doğru; Hosted CI `web` işi düzeltme gerektiriyor).
+  - **Doğrulanan alanlar:** `productiveWorkOnly` (`type <> 'WEEKLY_REPORT'`) ortak SQL koruması ve `openWork` / `completedThisMonth` filtrelerinin `STAFF_SUMMARY_SQL` ile birebir eşitliği (`staff-workload-parity-postgres.test.ts`), `overdue=true` yalnızca `status=active` sınırı (`workspace-query.ts`), `UserDetailView` ↔ `StaffProfileEditView` çift yönlü `ADMIN` bağlantısı, `MessagingPage` sunucu alıcı listesi doğrulaması, `CalendarPage` `STAFF` rol kilidi ile `missingAssignee` koruması ve `StaffJobHistory` / `StaffWeeklyReportHistory` URL konumlarının `UI-GUARD-001` (`samePathname`) ile korunumu.
+  - **Engelleyici CI bulgusu:** Hosted CI koşusu `49820719409` içinde `web` işi (`job/153502031347`) `web/tests/filter-sheet.test.tsx` (`uses the workflow presentation labels in compact status filters`) testinde başarısız oldu; `JobStatusOptions()` içine eklenen `openWork` ve `completedThisMonth` seçenekleri beklenen 10 durum yerine 12 seçenek üretiyor.
+  - **Engelleyici olmayan cilalar:** `.staff-operations .counter-grid > div:focus-within` için `var(--focus-width) solid var(--focus)` (`:has(:focus-visible)`) ve iç bağlantıda `outline: none` hizalaması; `CalendarPage` üzerindeki `useRegisterPageCreateAction` tetikleyicisine `missingAssignee` devre dışı koşulunun eklenmesi.
+  - **Birleştirme sırası:** Önce taban PR #720 `main` dalına birleştirilmeli; ardından PR #722 hedefi `main` olarak güncellenip `filter-sheet.test.tsx` uyuşmazlığı giderilmeli ve son head üzerinde Hosted CI yeniden doğrulanmalıdır.
+
+- **PR #720 (`PEOPLE-002 PL-01` · `feat/pl-01-staff-directory`, head `b81bbabf76e79ef22956e5c2f96fd0fa50302e78`) — 16 Aralık 2026:**
+  - **Durum:** `GO / ONAYLANDI` (`MERGEABLE / CLEAN`, Hosted CI koşusu `49815159482` tüm zorunlu kontroller `SUCCESS`, güncel `origin/main` `1a07eaa3` ile çakışmasız).
+  - **Doğrulanan alanlar:** Sayfalama öncesi istemci arama/bölge/yönetici filtrelemesi ve yenileme sonrası bayat seçenek mutabakatı (`activeRegion` / `activeManager`), `ADMIN`-only durum filtresi, `UserAvatar` deterministik ton paleti ve `userId` olmayan yüzeylerin korunumu, iki-kanallı `.staff-late` uyarısı, `3px` (`--focus`) klavye odak halkası ve `≤720px` mobil giriş logo ortalaması.
+
 ### Dayanak PR’lar
 
 - Giriş ekranı, Genel Bakış ve UI/UX denetimi: #425, #449, #455, #456, #457

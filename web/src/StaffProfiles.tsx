@@ -1,10 +1,12 @@
 import { viewerKey } from './services/viewer-key';
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import { UserAvatar } from './ui/antd/UserAvatar';
 import { userAvatarSrc } from './services/avatar-api';
+import { canAccessRoute } from './shell/route-access';
 import { paths } from './paths';
+import { canonicalJobSearchParams, isValidJobFilterUuid } from './jobs/job-search';
 import { jobCardStatusLabel, jobTypeLabels } from './jobs/job-labels';
 import { useRealtimeInvalidation } from './realtime/RealtimeProvider';
 import { ApiError, type CurrentUser } from './services/api';
@@ -46,8 +48,24 @@ const staffHistoryOptions: readonly PressedFilterOption<StaffHistoryStatus>[] = 
   { value: 'completed', label: 'Tamamlanan' },
 ];
 
+function historyOffset(value: string | null) {
+  const offset = Number(value);
+  return Number.isSafeInteger(offset) && offset > 0 && offset % 20 === 0 ? offset : 0;
+}
+
 export function StaffJobHistory({ actor, staffUserId }: { actor: CurrentUser; staffUserId: string }) {
-  const [status, setStatus] = useState<StaffHistoryStatus>('all');
+  const [params, setParams] = useSearchParams();
+  const scope = params.get('history');
+  const status: StaffHistoryStatus = scope === 'open' || scope === 'completed' ? scope : 'all';
+  const offset = historyOffset(params.get('jobOffset'));
+  function changePage(nextStatus: StaffHistoryStatus, nextOffset: number) {
+    const next = new URLSearchParams(params);
+    if (nextStatus === 'all') next.delete('history');
+    else next.set('history', nextStatus);
+    if (nextOffset) next.set('jobOffset', String(nextOffset));
+    else next.delete('jobOffset');
+    setParams(next, { replace: true });
+  }
   const [page, setPage] = useState<Paginated<JobHistoryItem> | null>(null);
   const [loading, setLoading] = useState(true); const [error, setError] = useState('');
   const requestGate = useRef(createRequestGate());
@@ -69,10 +87,10 @@ export function StaffJobHistory({ actor, staffUserId }: { actor: CurrentUser; st
     }
   };
   useEffect(() => {
-    void load(status, 0);
+    void load(status, offset);
     return () => { requestGate.current.next(); };
-  }, [actor.role, staffUserId, status]);
-  useRealtimeInvalidation([`staff-profile:${staffUserId}`], () => { void load(status, page?.offset ?? 0); });
+  }, [actor.role, staffUserId, status, offset]);
+  useRealtimeInvalidation([`staff-profile:${staffUserId}`], () => { void load(status, offset); });
   const items = page?.items ?? [];
   const hasNext = page ? page.offset + page.items.length < page.total : false;
   const hasPrevious = (page?.offset ?? 0) > 0;
@@ -83,7 +101,7 @@ export function StaffJobHistory({ actor, staffUserId }: { actor: CurrentUser; st
       label="Personel iş geçmişi kapsamı"
       options={staffHistoryOptions}
       value={status}
-      onChange={(value) => { setStatus(value); setPage(null); }}
+      onChange={value => changePage(value, 0)}
     />
     {loading && <p className="muted-copy" aria-busy="true">İş geçmişi yükleniyor…</p>}
     {!loading && error && <p className="form-error" role="alert">{error}</p>}
@@ -93,16 +111,50 @@ export function StaffJobHistory({ actor, staffUserId }: { actor: CurrentUser; st
         <p>{jobTypeLabels[job.type]} · {job.customer?.name ?? 'Müşterisiz iş'} · {jobCardStatusLabel(job.status)}</p></div>
       <time dateTime={job.completedAt ?? job.scheduledAt ?? job.createdAt}>{new Date(job.completedAt ?? job.scheduledAt ?? job.createdAt).toLocaleDateString('tr-TR')}</time>
     </li>)}</ul>}
-    {(hasPrevious || hasNext) && <div className="pagination-actions"><button type="button" className="secondary-button" disabled={!hasPrevious || loading} onClick={() => void load(status, Math.max(0, (page?.offset ?? 0) - (page?.limit ?? 20)))}>Önceki</button>
-      <button type="button" className="secondary-button" disabled={!hasNext || loading} onClick={() => void load(status, (page?.offset ?? 0) + (page?.limit ?? 20))}>Daha fazla göster</button></div>}
+    {(hasPrevious || hasNext) && <div className="pagination-actions"><button type="button" className="secondary-button" disabled={!hasPrevious || loading} onClick={() => changePage(status, Math.max(0, (page?.offset ?? 0) - (page?.limit ?? 20)))}>Önceki</button>
+      <button type="button" className="secondary-button" disabled={!hasNext || loading} onClick={() => changePage(status, (page?.offset ?? 0) + (page?.limit ?? 20))}>Daha fazla göster</button></div>}
+  </section>;
+}
+
+const counterFilters = {
+  open: { status: 'openWork' },
+  waitingApproval: { status: 'WAITING_APPROVAL' },
+  revisionRequested: { status: 'REVISION_REQUESTED' },
+  completedThisMonth: { status: 'completedThisMonth' },
+  overdue: { overdue: 'true' },
+} satisfies Record<keyof typeof counterLabels, Record<string, string>>;
+
+function StaffCounters({ profile, actor }: { profile: StaffProfile; actor?: CurrentUser }) {
+  const { user, counters } = profile;
+  // A malformed assignee would be stripped by the workspace, widening the result.
+  const linked = actor?.organizationId === user.organizationId && isValidJobFilterUuid(user.id)
+    && (actor.role !== 'STAFF' || actor.id === user.id);
+  return <section className="staff-operations" aria-labelledby="counter-title">
+    <h2 id="counter-title">Operasyon özeti</h2>
+    <dl className="counter-grid">
+      {(Object.keys(counterLabels) as Array<keyof typeof counterLabels>).map(key => {
+        const params = new URLSearchParams({ assignedTo: user.id, ...counterFilters[key] });
+        return <div key={key} data-counter={key} data-positive={counters[key] > 0}>
+          <dt>{linked ? <Link to={`${paths.jobs}?${canonicalJobSearchParams(params)}`}>
+            {counterLabels[key]}
+          </Link> : counterLabels[key]}</dt>
+          <dd>{counters[key]}</dd>
+        </div>;
+      })}
+    </dl>
+    {linked && actor.role !== 'STAFF' && <nav className="staff-related" aria-label="Personel operasyonları">
+      <Link to={`${paths.customers}?assignedStaffUserId=${user.id}`}>Sorumlu olduğu müşteriler</Link>
+      {user.isActive && canAccessRoute('calendar', actor) &&
+        <Link to={`${paths.calendar}?assignedTo=${user.id}`}>Ziyaret ve plan takvimi</Link>}
+      <Link to={`${paths.jobs}?assignedTo=${user.id}&followUp=only`}>Aktif takip işleri</Link>
+    </nav>}
   </section>;
 }
 
 export function OwnStaffProfileView({ profile, actor }: { profile: StaffProfile; actor?: CurrentUser }) {
   return <main className="workspace own-staff-profile">
     <PageHeader eyebrow="" fallbackTitle={profile.user.name} />
-    <ProfileFacts profile={profile} /><section aria-labelledby="counter-title"><h2 id="counter-title">Operasyon özeti</h2><dl className="counter-grid">
-      {(Object.keys(counterLabels) as Array<keyof typeof counterLabels>).map((key) => <div key={key}><dt>{counterLabels[key]}</dt><dd>{profile.counters[key]}</dd></div>)}</dl></section>
+    <ProfileFacts profile={profile} /><StaffCounters profile={profile} actor={actor} />
     {actor && <StaffJobHistory actor={actor} staffUserId={profile.user.id} />}
     {actor && <StaffWeeklyReportHistory actor={actor} staffUserId={profile.user.id} />}
     <StaffOperationalReportScreen embedded showCurrentWorkloadMetrics={false} />
@@ -123,6 +175,14 @@ export function OwnStaffProfileView({ profile, actor }: { profile: StaffProfile;
  * reached that state.
  */
 export function StaffWeeklyReportHistory({ actor, staffUserId }: { actor: CurrentUser; staffUserId: string }) {
+  const [params, setParams] = useSearchParams();
+  const offset = historyOffset(params.get('weeklyOffset'));
+  function changePage(nextOffset: number) {
+    const next = new URLSearchParams(params);
+    if (nextOffset) next.set('weeklyOffset', String(nextOffset));
+    else next.delete('weeklyOffset');
+    setParams(next, { replace: true });
+  }
   const [page, setPage] = useState<Paginated<WeeklyReportHistoryItem> | null>(null);
   const [loading, setLoading] = useState(true); const [error, setError] = useState('');
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -146,10 +206,10 @@ export function StaffWeeklyReportHistory({ actor, staffUserId }: { actor: Curren
     }
   };
   useEffect(() => {
-    void load(0);
+    void load(offset);
     return () => { requestGate.current.next(); };
-  }, [actor.role, staffUserId]);
-  useRealtimeInvalidation([`staff-profile:${staffUserId}`], () => { void load(page?.offset ?? 0); });
+  }, [actor.role, staffUserId, offset]);
+  useRealtimeInvalidation([`staff-profile:${staffUserId}`], () => { void load(offset); });
   async function download(item: WeeklyReportHistoryItem) {
     const seqNo = item.latestSubmissionSeqNo;
     if (seqNo === null || downloadingId !== null) return;
@@ -184,8 +244,8 @@ export function StaffWeeklyReportHistory({ actor, staffUserId }: { actor: Curren
             onClick={() => void download(item)}>{downloadingId === item.reportId ? 'PDF hazırlanıyor…' : 'PDF indir'}</button>}
     </li>)}</ul>}
     {(hasPrevious || hasNext) && <div className="pagination-actions">
-      <button type="button" className="secondary-button" disabled={!hasPrevious || loading} onClick={() => void load(Math.max(0, (page?.offset ?? 0) - (page?.limit ?? 20)))}>Önceki</button>
-      <button type="button" className="secondary-button" disabled={!hasNext || loading} onClick={() => void load((page?.offset ?? 0) + (page?.limit ?? 20))}>Daha fazla göster</button>
+      <button type="button" className="secondary-button" disabled={!hasPrevious || loading} onClick={() => changePage(Math.max(0, (page?.offset ?? 0) - (page?.limit ?? 20)))}>Önceki</button>
+      <button type="button" className="secondary-button" disabled={!hasNext || loading} onClick={() => changePage((page?.offset ?? 0) + (page?.limit ?? 20))}>Daha fazla göster</button>
     </div>}
   </section>;
 }
@@ -326,22 +386,52 @@ export function StaffProfileEditView({ profile: initial, actor, managers, onChan
   const [notesMounted, setNotesMounted] = useState(false);
   // UI-GUARD-001 phase 5: profile edits exist only in this form until saved.
   const form = useGuardedForm(pending, 'Personel profili', { sameRecord: samePathname });
-  async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); setPending(true); setError(''); const data = new FormData(event.currentTarget);
+  // Keep the original edit version until the draft is saved or discarded.
+  const conflict = initial.version > profile.version && form.dirty;
+  useEffect(() => {
+    if (!pending && !form.dirty && initial.version >= profile.version) setProfile(initial);
+  }, [initial, profile.version, pending, form.dirty]);
+  async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); if (conflict) return; setPending(true); setError(''); const data = new FormData(event.currentTarget);
     try { const updated = await updateStaffProfile(profile.user.id, { expectedVersion: profile.version, title: String(data.get('title') ?? '') || null,
       phone: String(data.get('phone') ?? '') || null, region: String(data.get('region') ?? '') || null, managerUserId: String(data.get('managerUserId') ?? '') || null });
       form.guard.saved(); form.reset();
       setProfile(updated); onChanged(updated); setNotice('Personel profili güncellendi.'); }
     catch (e) { setError(e instanceof Error ? e.message : 'Profil güncellenemedi.'); } finally { setPending(false); } }
-  return <main className="people-form staff-profile-detail"><PageHeader eyebrow="Personel" fallbackTitle={profile.user.name} actions={onOpenReport ? <button className="secondary-button" onClick={onOpenReport}>Operasyon raporunu aç</button> : undefined} />
+  const user = initial.user;
+  const sameTeam = actor?.organizationId === user.organizationId && user.role === 'STAFF';
+  const canOpenAccount = sameTeam && actor?.role === 'ADMIN';
+  const canMessage = sameTeam && user.isActive && actor && actor.role !== 'STAFF' && canAccessRoute('messages', actor);
+  const lastLogin = user.lastLoginAt && new Date(user.lastLoginAt);
+  return <main className="people-form staff-profile-detail">
+    <PageHeader fallbackTitle={user.name}
+      titlePrefix={<span className="staff-avatar" aria-hidden="true">
+        <UserAvatar userId={user.id} name={user.name} size="large" src={userAvatarSrc(user.id, user.avatarVersion)} />
+      </span>}
+      titleSuffix={<span className="staff-status" data-active={user.isActive}>{user.isActive ? 'Aktif' : 'Pasif'}</span>}
+      description={<>{[profile.title, profile.region].filter(Boolean).map((part, i) => <span key={i}>{part} · </span>)}
+        {lastLogin && Number.isFinite(lastLogin.getTime())
+          ? <>Son giriş <time dateTime={user.lastLoginAt ?? undefined}>{lastLogin.toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' })}</time></>
+          : 'Son giriş bilgisi yok'}</>}
+      actions={onOpenReport || canOpenAccount || canMessage ? <>
+        {canMessage && <Link className="primary-button" to={paths.messages} state={{ staffRecipientId: user.id }}>Mesaj gönder</Link>}
+        {onOpenReport && <button type="button" className="secondary-button" onClick={onOpenReport}>Operasyon raporunu aç</button>}
+        {canOpenAccount && <Link className="secondary-button" to={paths.user(user.id)}>Hesap ayarları</Link>}
+      </> : undefined} />
+    <StaffCounters profile={initial} actor={actor} />
+    {conflict && <div className="form-error" role="alert">
+      Profil başka bir işlemle değişti. Taslağınız korunuyor.
+      <button type="button" className="secondary-button" onClick={() => {
+        form.reset(); setProfile(initial); setError(''); setNotice('');
+      }}>Taslağı sil ve güncel profili göster</button>
+    </div>}
     {error && <div className="form-error" role="alert">{error}</div>}{notice && <div className="success-message" role="status">{notice}</div>}
     <div className="staff-profile-layout">
       <div className="staff-profile-main">
         <section className="staff-profile-summary" aria-label="Profil özeti">
-          <div className="record-status staff-profile-role">
-            <span>{profile.user.isActive ? 'Aktif' : 'Pasif'}</span>
-            <strong>{profile.title || 'Belirtilmedi'}</strong>
-          </div>
+          <h2>Profil bilgileri</h2>
           <dl className="record-facts staff-profile-facts">
+            <div><dt>Unvan</dt><dd>{profile.title || 'Belirtilmedi'}</dd></div>
+            <div><dt>E-posta</dt><dd>{user.email}</dd></div>
             <div><dt>Bölge</dt><dd>{profile.region || 'Belirtilmedi'}</dd></div>
             <div><dt>Yönetici</dt><dd>{profile.managerName || 'Atanmadı'}</dd></div>
             <div><dt>Telefon</dt><dd>{profile.phone || 'Belirtilmedi'}</dd></div>
@@ -349,12 +439,12 @@ export function StaffProfileEditView({ profile: initial, actor, managers, onChan
         </section>
         <details className="staff-profile-edit-disclosure" open={editOpen}>
           <summary onClick={(event) => { event.preventDefault(); if (pending && editOpen) return; setEditOpen(!editOpen); }}>Profili düzenle</summary>
-          <form ref={form.ref} onSubmit={submit}><label className="field-group">Unvan<input name="title" defaultValue={profile.title ?? ''} disabled={pending} /></label>
+          <form key={profile.version} ref={form.ref} onSubmit={submit}><label className="field-group">Unvan<input name="title" defaultValue={profile.title ?? ''} disabled={pending} /></label>
             <label className="field-group">Telefon<input name="phone" type="tel" defaultValue={profile.phone ?? ''} disabled={pending} /></label>
             <label className="field-group">Bölge<input name="region" defaultValue={profile.region ?? ''} disabled={pending} /></label>
             <label className="field-group">Yönetici<select name="managerUserId" defaultValue={profile.managerUserId ?? ''} disabled={pending}><option value="">Atanmadı</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
             <div className="form-actions">
-            <button className="primary-button compact-button" type="submit" disabled={pending}>{pending ? 'Kaydediliyor…' : 'Profili kaydet'}</button></div></form>
+            <button className="primary-button compact-button" type="submit" disabled={pending || conflict}>{pending ? 'Kaydediliyor…' : 'Profili kaydet'}</button></div></form>
         </details>
         {actor && actor.role !== 'STAFF' && <details className="staff-profile-notes-disclosure" onToggle={event => { if (event.currentTarget.open) setNotesMounted(true); }}>
           <summary>Gizli yönetim notları</summary>
@@ -398,7 +488,7 @@ function StaffProfilesScreenContent(props: StaffProfilesScreenProps) {
   const [filters, setFilters] = useState(emptyFilters);
   const [pageOffset, setPageOffset] = useState(0);
   const [statusFilter, setStatusFilter] = useState<PeopleStatusFilter>('active');
-  return <StaffDestination key={props.initialStaffUserId ?? 'directory'} {...props}
+  return <StaffDestination key={JSON.stringify([props.user.organizationId, props.user.id, props.user.role, props.initialStaffUserId])} {...props}
     filters={filters} setFilters={setFilters} pageOffset={pageOffset} setPageOffset={setPageOffset}
     statusFilter={statusFilter} setStatusFilter={setStatusFilter} />;
 }
@@ -437,7 +527,10 @@ function StaffDestination({ user, onRevalidate, initialStaffUserId, onOpenProfil
       if (cancelled) return;
       if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
         setProfiles([]); setSelected(null); setManagers([]); setOwn(null); setDenied(e.status);
-      } else setError(e instanceof Error ? e.message : 'Personel yüklenemedi.');
+      } else {
+        if (e instanceof ApiError && e.status === 404) setSelected(null);
+        setError(e instanceof Error ? e.message : 'Personel yüklenemedi.');
+      }
     };
     if (user.role === 'STAFF') getOwnStaffProfile()
       .then(profile => { if (!cancelled) setOwn(profile); }).catch(failed)
@@ -453,11 +546,16 @@ function StaffDestination({ user, onRevalidate, initialStaffUserId, onOpenProfil
   </main>;
   if (denied) return <main className="workspace"><ResultState status="403" headingLevel={1}
     title="Bu alana erişim yetkiniz yok" /></main>;
+  if (selected) return <>
+    {error && <div role="alert" className="form-error">{error}
+      <button type="button" className="secondary-button" onClick={() => setReload(value => value + 1)}>Tekrar dene</button>
+    </div>}
+    <StaffProfileEditRoute profile={selected} actor={user} managers={managers} onBack={() => { setSelected(null); onProfileBack?.(); }} onChanged={(next) => { setSelected(next); setProfiles((all) => all.map((p) => p.id === next.id ? next : p)); }} onOpenReport={onOpenReport ? () => onOpenReport(selected.user.id) : undefined} />
+  </>;
   if (loading) return <main className="workspace"><LoadingSkeleton headingLevel={1}
     title={initialStaffUserId ? 'Personel profili yükleniyor' : 'Personel bilgileri yükleniyor'} /></main>;
   if (error) return <main className="workspace"><ResultState status="error" title="Personel bilgileri yüklenemedi" description={error} headingLevel={1} action={<button className="secondary-button" type="button" onClick={() => { setError(''); setReload((value) => value + 1); }}>Tekrar dene</button>} /></main>;
   if (user.role === 'STAFF' && own) return <OwnStaffProfileView profile={own} actor={user} />;
-  if (selected) return <StaffProfileEditRoute profile={selected} actor={user} managers={managers} onBack={() => { setSelected(null); onProfileBack?.(); }} onChanged={(next) => setProfiles((all) => all.map((p) => p.id === next.id ? next : p))} onOpenReport={onOpenReport ? () => onOpenReport(selected.user.id) : undefined} />;
   return <StaffDirectoryView filters={filters} onFiltersChange={setFilters} pageOffset={pageOffset} onPageChange={setPageOffset} profiles={profiles} statusFilter={statusFilter} isFiltering={filterPending}
     onStatusFilterChange={user.role === 'ADMIN' ? (next) => { filterChangeRef.current = true; setFilterPending(true); setStatusFilter(next); } : undefined}
     onOpen={(id) => { if (onOpenProfile) onOpenProfile(id); else void getStaffProfile(id).then(setSelected).catch((e) => setError(e instanceof Error ? e.message : 'Profil yüklenemedi.')); }} />;

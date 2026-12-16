@@ -43,6 +43,8 @@ function advancedFromFilters(filters: JobSearchState): AdvancedDraft {
 function JobStatusOptions() {
   return <>
     <option value="active">Aktif</option>
+    <option value="openWork">Açık işler</option>
+    <option value="completedThisMonth">Bu ay tamamlandı</option>
     <option value="closed">Kapalı</option>
     <option value="all">Tümü</option>
     {activeWorkflowStatusOptions.map(({ value, label }) => (
@@ -55,7 +57,7 @@ function JobStatusOptions() {
 }
 
 const priorities = { low: 'Düşük', normal: 'Normal', high: 'Yüksek', urgent: 'Acil' };
-const statusNames = { ...jobStatusLabels, active: 'Aktif', closed: 'Kapalı', all: 'Tümü' };
+const statusNames = { ...jobStatusLabels, active: 'Aktif', openWork: 'Açık işler', completedThisMonth: 'Bu ay tamamlandı', closed: 'Kapalı', all: 'Tümü' };
 
 function jobCriteria(filters: JobSearchState, showAssignee: boolean) {
   const membership = jobMembership(filters);

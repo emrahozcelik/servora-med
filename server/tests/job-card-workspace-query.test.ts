@@ -134,7 +134,7 @@ describe('JobCard workspace list query', () => {
   });
 
   it.each([
-    'active', 'closed', 'all', 'NEW', 'ACCEPTED', 'IN_PROGRESS', 'WAITING_APPROVAL',
+    'active', 'openWork', 'completedThisMonth', 'closed', 'all', 'NEW', 'ACCEPTED', 'IN_PROGRESS', 'WAITING_APPROVAL',
     'REVISION_REQUESTED', 'COMPLETED', 'CANCELLED',
   ])('accepts exact status %s', (status) => {
     expect(parseJobCardListQuery({ status }).status).toBe(status);

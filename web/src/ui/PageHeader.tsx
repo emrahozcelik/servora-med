@@ -22,6 +22,8 @@ import { useOptionalRouteNavigation } from '../shell/route-navigation-provider';
  * state, NO tabs, NO filters, NO data fetching.
  */
 export function PageHeader({
+  titlePrefix,
+  titleSuffix,
   eyebrow,
   description,
   actions,
@@ -38,6 +40,8 @@ export function PageHeader({
    * (UI audit F-14). Passing `''` renders no eyebrow.
    */
   eyebrow?: string;
+  titlePrefix?: ReactNode;
+  titleSuffix?: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
   /** Reserved dormant region; Slice 3B renders the hierarchy breadcrumb here. */
@@ -64,7 +68,7 @@ export function PageHeader({
           <p className="page-header-eyebrow">{eyebrow ?? fallbackEyebrow}</p>
         )}
         <div className="page-header-main">
-          <h1 className="page-header-title">{title}</h1>
+          {titlePrefix}<h1 className="page-header-title">{title}</h1>{titleSuffix}
           {actions && <div className="page-header-actions">{actions}</div>}
         </div>
         {description && <p className="page-header-description">{description}</p>}
@@ -137,7 +141,7 @@ export function PageHeader({
         <p className="page-header-eyebrow">{eyebrowText}</p>
       )}
       <div className="page-header-main">
-        <h1 className="page-header-title">{resolved.effectiveTitle}</h1>
+        {titlePrefix}<h1 className="page-header-title">{resolved.effectiveTitle}</h1>{titleSuffix}
         {actions && <div className="page-header-actions">{actions}</div>}
       </div>
       {description && <p className="page-header-description">{description}</p>}

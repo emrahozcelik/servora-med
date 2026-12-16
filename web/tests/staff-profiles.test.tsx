@@ -50,6 +50,58 @@ describe('Staff profile views', () => {
     expect(html).not.toContain('Pasif');
     expect(html).not.toContain('notes');
   });
+  it('keeps an invalid assignee from opening unfiltered work and restricts account navigation', () => {
+    const render = (role: CurrentUser['role'], organizationId = 'org-1') => renderToStaticMarkup(
+      <MemoryRouter><StaffProfileEditView profile={profile} managers={[]} onChanged={() => {}}
+        actor={{ ...profile.user, id: 'viewer', role, organizationId }} /></MemoryRouter>);
+    const host = document.createElement('div');
+    host.innerHTML = render('ADMIN');
+    expect(host.querySelector('a')?.getAttribute('href')).toBe('/users/staff-1');
+    expect(host.querySelectorAll('h1')).toHaveLength(1);
+    expect(host.textContent).toContain('Son giriş bilgisi yok');
+    expect(Array.from(host.querySelectorAll('.counter-grid dd'), node => node.textContent)).toEqual(['1', '2', '3', '4', '5']);
+    expect(host.querySelector('.counter-grid :is(a, button)')).toBeNull();
+    expect(render('MANAGER')).not.toContain('Hesap ayarları');
+    expect(render('ADMIN', 'other')).not.toContain('Hesap ayarları');
+  });
+
+  it('opens all five workload lists for the selected staff member without due-date substitutes', () => {
+    const id = '80000000-0000-4000-8000-000000000001';
+    const host = document.createElement('div');
+    host.innerHTML = renderToStaticMarkup(<MemoryRouter><StaffProfileEditView
+      profile={{ ...profile, user: { ...profile.user, id } }} managers={[]} onChanged={() => {}}
+      actor={{ ...profile.user, id: 'viewer', role: 'MANAGER' }} /></MemoryRouter>);
+    expect(Array.from(host.querySelectorAll('.counter-grid a'), a => a.getAttribute('href'))).toEqual([
+      `/jobs?status=openWork&assignedTo=${id}`, `/jobs?status=WAITING_APPROVAL&assignedTo=${id}`,
+      `/jobs?status=REVISION_REQUESTED&assignedTo=${id}`, `/jobs?status=completedThisMonth&assignedTo=${id}`,
+      `/jobs?assignedTo=${id}&overdue=true`,
+    ]);
+  });
+
+  it('scopes related links and gates the calendar by capability and active status', () => {
+    const id = '80000000-0000-4000-8000-000000000001';
+    const render = (calendar: boolean, isActive: boolean) => renderToStaticMarkup(
+      <MemoryRouter><StaffProfileEditView profile={{ ...profile, user: { ...profile.user, id, isActive } }}
+        managers={[]} onChanged={() => {}} actor={{ ...profile.user, id: 'manager', role: 'MANAGER',
+          capabilities: { messaging: false, calendar, overviewDashboard: true } }} /></MemoryRouter>);
+    const active = render(true, true);
+    expect(active).toContain(`/customers?assignedStaffUserId=${id}`);
+    expect(active).toContain(`/calendar?assignedTo=${id}`);
+    expect(active).toContain(`/jobs?assignedTo=${id}&amp;followUp=only`);
+    expect(render(false, true)).not.toContain('/calendar?');
+    expect(render(true, false)).not.toContain('/calendar?');
+  });
+
+  it('offers messaging only for active staff with the messaging capability', () => {
+    const render = (messaging: boolean, isActive: boolean) => renderToStaticMarkup(
+      <MemoryRouter><StaffProfileEditView profile={{ ...profile, user: { ...profile.user, isActive } }}
+        managers={[]} onChanged={() => {}} actor={{ ...profile.user, id: 'manager', role: 'MANAGER',
+          capabilities: { messaging, calendar: true, overviewDashboard: true } }} /></MemoryRouter>);
+    expect(render(true, true)).toContain('href="/messages"');
+    expect(render(false, true)).not.toContain('Mesaj gönder');
+    expect(render(true, false)).not.toContain('Mesaj gönder');
+  });
+
   it('limits profile editing to approved fields', () => {
     const html = renderToStaticMarkup(<StaffProfileEditView profile={profile} managers={[]} onBack={() => {}} onChanged={() => {}} />);
     for (const label of ['Unvan', 'Telefon', 'Bölge', 'Yönetici']) expect(html).toContain(label);
