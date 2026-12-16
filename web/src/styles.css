@@ -5859,27 +5859,8 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .backup-detail-heading .ghost-button { align-self: start; }
 }
 
-/* Only the narrowest phones (320px class) stack KPIs; 360/390px keep two columns.
-   Container queries also reflow KPIs and columns when root font-size scales to 200%. */
-@media (max-width: 22rem) {
-  .overview-kpis {
-    grid-template-columns: 1fr;
-  }
-}
-
 @container (max-width: 48rem) {
-  .overview-kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .overview-main-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-@container (max-width: 21rem) {
-  .overview-kpis {
-    grid-template-columns: 1fr;
-  }
+  .overview-main-grid { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -9100,6 +9081,7 @@ html:has(.authenticated-shell--mobile .weekly-editor-actions) {
 .overview-section .overview-discrepancy h2 { margin: 0; font-size: 1rem; }
 .dashboard-period { margin-block: .75rem; }
 .dashboard-period summary {
+  list-style: none;
   cursor: pointer;
   border: 1px solid var(--rule);
   background: var(--paper);
@@ -9110,7 +9092,10 @@ html:has(.authenticated-shell--mobile .weekly-editor-actions) {
 .period-label { color: var(--accent); font-weight: 700; }
 .period-label::after { content: ' ▾' / ''; }
 .dashboard-period[open] .period-label::after { content: ' ▴' / ''; }
-@container (max-width: 57rem) {
+@media (max-width: 63.999rem) {
+  .overview-workspace .overview-kpis { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@container (max-width: 43rem) {
   .overview-workspace .overview-kpis { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem; }
   .overview-kpis .servora-metric-statistic { padding: .75rem; }
   .overview-kpis .servora-metric-statistic__status { font-size: .875rem; }

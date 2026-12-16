@@ -214,6 +214,12 @@ async function verifyOverview(page, viewport, captureName) {
   const m = await measureOverview(page);
   const label = `${viewport.name} overview`;
 
+  const grid = await page.locator('.overview-kpis').evaluate(el => ({
+    columns: getComputedStyle(el).gridTemplateColumns.split(' ').length,
+    count: el.children.length,
+  }));
+  check(`${label} four metrics in role order`, grid.count === 4 && grid.columns === (viewport.width >= 1024 ? 4 : 2)
+    && m.kpiCards[0].text.includes('Geciken') && m.kpiCards[1].text.includes('Onay kuyruğu'), JSON.stringify(grid));
   check(`${label} approval queue copy`, Boolean(m.queueText)
     && m.queueText.includes('Onay kuyruğu3')
     && m.queueText.includes('En eskisi 2 sa 15 dk bekliyor.'), m.queueText ?? 'missing');
@@ -267,6 +273,8 @@ try {
     await page.close();
   }
   for (const viewport of [
+    { name: '1120x800', width: 1120, height: 800 },
+    { name: '320x640', width: 320, height: 640 },
     { name: '1440x900', width: 1440, height: 900 },
     { name: '390x844', width: 390, height: 844 },
   ]) {

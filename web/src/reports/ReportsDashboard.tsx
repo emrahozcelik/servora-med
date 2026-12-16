@@ -286,7 +286,7 @@ export function ReportsDashboard() {
 
   function chooseCustomRange() {
     requestAnimationFrame(() => {
-      document.querySelector<HTMLInputElement>('input[name="from"]')?.focus();
+      if (periodPanel.current?.open) periodPanel.current.querySelector<HTMLElement>('#report-range-from')?.focus();
     });
   }
 
