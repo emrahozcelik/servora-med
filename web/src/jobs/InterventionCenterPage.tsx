@@ -1,3 +1,4 @@
+import { priorityChipLabels } from '../ui/PriorityChip';
 import { OutcomeQueue } from './OutcomeQueue';
 import { useMemo, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -35,7 +36,6 @@ const FILTER_LABELS: Record<InterventionFilter, string> = {
   UNACCEPTED_PAST_START: 'Kabul edilmemiş işler',
 };
 
-const PRIORITY_LABELS = { low: 'Düşük', normal: 'Normal', high: 'Yüksek', urgent: 'Acil' } as const;
 const RISK_TONE: Record<string, string> = {
   CRITICAL: 'critical', HIGH: 'high', WATCH: 'watch', UNKNOWN: 'unknown', NORMAL: 'normal',
   NOT_APPLICABLE: 'unknown',
@@ -44,23 +44,21 @@ function displayInstant(value: string | null): string {
   return value === null ? 'Belirtilmemiş' : formatRecoveryInstant(value);
 }
 
-function caseSummary(item: InterventionItem): string {
-  const parts = item.cases.map((entry) => {
-    if (entry.kind === 'CHANGE_REQUEST') {
-      const reason = Object.entries(changeRequestReasonLabels).find(([code]) => code === entry.reasonCode)?.[1]
-        ?? 'Neden belirtilmedi';
-      return `Personel talebi · ${reason}`;
-    }
-    if (entry.kind === 'ASSIGNMENT_OFFER') {
-      const state = Object.entries(assignmentOfferStateLabels).find(([code]) => code === entry.state)?.[1] ?? 'Durumu doğrulanamıyor';
-      const urgency = entry.urgency
-        ? Object.entries(assignmentOfferUrgentReasonLabels).find(([code]) => code === entry.urgency)?.[1]
-        : null;
-      return `Teklif ${state}${urgency ? ` · ${urgency}` : ''}`;
-    }
-    return 'Kabul edilmemiş iş';
-  });
-  return parts.slice(0, 2).join(' · ');
+function caseLabel(entry: InterventionItem['cases'][number]): string {
+  if (entry.kind === 'CHANGE_REQUEST') {
+    const reason = Object.entries(changeRequestReasonLabels).find(([code]) => code === entry.reasonCode)?.[1]
+      ?? 'Neden belirtilmedi';
+    return `Personel talebi · ${reason}`;
+  }
+  if (entry.kind === 'ASSIGNMENT_OFFER') {
+    const state = entry.state === 'DECLINED' ? 'reddedildi'
+      : Object.entries(assignmentOfferStateLabels).find(([code]) => code === entry.state)?.[1] ?? 'Durumu doğrulanamıyor';
+    const urgency = entry.urgency
+      ? Object.entries(assignmentOfferUrgentReasonLabels).find(([code]) => code === entry.urgency)?.[1]
+      : null;
+    return `Teklif ${state}${urgency ? ` · ${urgency}` : ''}`;
+  }
+  return 'Kabul edilmemiş iş';
 }
 
 function caseFactSummary(item: InterventionItem): string {
@@ -93,13 +91,13 @@ function InterventionCard({ item, returnState, onOpen }: {
             <span aria-hidden="true">{risk === 'CRITICAL' || risk === 'HIGH' ? '!' : risk === 'WATCH' ? '◷' : '•'}</span>
             Risk: {riskLabel}
           </span>
-          <span className="intervention-status intervention-priority">
-            Kayıtlı öncelik: {PRIORITY_LABELS[item.priority]}
+          <span className="intervention-priority">
+            İş önceliği <strong>{priorityChipLabels[item.priority]}</strong>
           </span>
         </div>
+        {mainRiskReason && <p className="intervention-risk-reason">{RECOVERY_RISK_REASON_LABELS[mainRiskReason.code]}</p>}
         <h2 className="intervention-card-title">{jobTypeLabel(item.type)} — {item.customer?.name ?? 'Müşteri belirtilmemiş'}</h2>
         <p className="intervention-card-job-title">{item.title}</p>
-        {mainRiskReason && <p className="intervention-risk-reason">{RECOVERY_RISK_REASON_LABELS[mainRiskReason.code]}</p>}
         <Link
           className="primary-button intervention-open-job"
           to={paths.job(item.jobCardId)}
@@ -116,7 +114,16 @@ function InterventionCard({ item, returnState, onOpen }: {
           <div><dt>Planlanan zaman</dt><dd>{actualInterval}</dd></div>
           {item.proposal && <div><dt>Personelin önerdiği zaman</dt><dd>{formatScheduledSlotRange(item.proposal.scheduledAt, item.proposal.scheduledEndsAt)}</dd></div>}
         </dl>
-        <p className="intervention-case-summary">{caseSummary(item)}</p>
+        <p className="intervention-case-summary">
+          {item.cases.slice(0, 2).map((entry, index) => (
+            <span key={entry.kind + entry.sourceId}
+              className={entry.kind === 'ASSIGNMENT_OFFER' && entry.state === 'DECLINED'
+                ? 'intervention-offer-declined' : undefined}>
+              {index > 0 && <span className="sr-only"> · </span>}
+              {caseLabel(entry)}
+            </span>
+          ))}
+        </p>
         <p className="intervention-case-facts">{caseFactSummary(item)}</p>
         <p className="intervention-case-count">{item.cases.length} açık vaka</p>
       </article>

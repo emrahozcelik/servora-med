@@ -196,11 +196,27 @@ describe('P-09.1 job detail: task context and responsibility actions', () => {
     expect(host.querySelector('[data-requirements-ready]')).not.toBeNull();
   });
 
+  it('does not direct a blocked or stale assignee to submit even when every item is met', async () => {
+    const job = meetingJob({}, { submissionReadiness: allMetReadiness });
+    for (const props of [
+      { pending: true }, { mutationLocked: true }, { realtimeStale: true },
+      { submitGate: { message: 'Eksik', actionLabel: null } },
+      { job: meetingJob({}, { submissionReadiness: { ...allMetReadiness, ready: false } }) },
+      { job: meetingJob({}, { submissionReadiness: allMetReadiness, allowedCommands: [] }) },
+    ]) {
+      await render(<JobDetailPanel job={job} items={[]} user={staff} pending={false} message=""
+        onCommand={() => {}} {...props} />);
+      expect(host.querySelector('.workflow-responsibility-next')?.textContent)
+        .not.toMatch(/yönetici kontrolüne gönderin/i);
+    }
+  });
+
   it('summarizes all-met requirements and folds the facts block', async () => {
     const job = meetingJob({}, { submissionReadiness: allMetReadiness });
     await render(<JobDetailPanel job={job} items={[]} user={staff} pending={false} message=""
       onCommand={() => {}} />);
 
+    expect(host.querySelector('.workflow-submit-ready')?.textContent).toContain('Yönetici kontrolüne gönderin');
     const ready = host.querySelector('.workflow-requirements--ready')!;
     const disclosure = ready.querySelector('details.workflow-requirements-disclosure')!;
     expect(disclosure.hasAttribute('open')).toBe(false);

@@ -1,6 +1,6 @@
 import { SessionReadError } from './ui/SessionReadError';
 import { FieldVerification, FieldVerificationAudit, useFieldVerification, type FieldVerificationInput } from './jobs/FieldVerification';
-import { OutcomeReview, useOutcomeReview, type OutcomeReviewProps } from './jobs/OutcomeReview';
+import { canReadOutcome, OutcomeReview, useOutcomeReview, type OutcomeReviewProps } from './jobs/OutcomeReview';
 import { SaleCorrectionSection } from './jobs/SaleCorrection';
 import { getSaleDetails, type SaleDetails } from './jobs/sale-api';
 import { RelatedSalesSection, SaleDetailsSection } from './jobs/SaleDetails';
@@ -24,6 +24,7 @@ import {
 } from './jobs/sale-approval-delivery';
 import {
   approvalCompletesSale,
+  visitSubmitPairBlockers,
   coordinatedSaleVersion,
   lifecycleMovesSale,
   pairConflictGuidance,
@@ -74,6 +75,7 @@ import {
   deriveJobWorkflowPresentation,
   isFollowUpVisit,
   requiresMandatoryFollowUpProposal,
+  requirementLabels,
   type JobWorkflowPresentation,
   type RecordEditPresentation,
   type ScheduleEditPresentation,
@@ -1076,7 +1078,7 @@ export function JobDetailPanel({
   changeRequest, assignmentOffer, outcomeReview,
   overdueHistory, onCreateFollowUp, existingChildrenCount, messagingAction,
   messagingActionVisible = false, invalidationAction, mutationLocked = false, meetingWriteLocked = false,
-  deadlineExtensionError = null, pairGuidance, pairManagedCommand = null, submitGate = null,
+  deadlineExtensionError = null, pairGuidance, submissionContextReady = true, pairManagedCommand = null, submitGate = null,
   saleContext = null,
 }: {
   job: JobCard;
@@ -1147,6 +1149,7 @@ export function JobDetailPanel({
   submitGate?: SubmitGatePresentation | null;
   /** SALE-002 §4.2: server-named next action for a redirected pair command. */
   pairGuidance?: ReactNode;
+  submissionContextReady?: boolean;
   /** SALE-002 S2: sale command the live visit pair withholds from this card. */
   pairManagedCommand?: LifecycleCommand | null;
   /** OVR-5 §5.4: server field error after 400 DEADLINE_EXTENSION_REASON_REQUIRED. */
@@ -1297,6 +1300,17 @@ export function JobDetailPanel({
   const allRequirementsMet = showRequirements
     && presentation.requirements.length > 0
     && presentation.requirements.every((item) => item.state === 'met');
+  const ownSubmission = detailPilot && user.role === 'STAFF' && job.assignedTo === user.id
+    && (job.status === 'IN_PROGRESS' || (job.type === 'SALE' && job.status === 'ACCEPTED'
+      && job.workflowContext.allowedCommands.includes('SUBMIT_FOR_APPROVAL')))
+    && !pairManagedCommand && !pastMeetingPanelAction;
+  const maySubmit = job.workflowContext.allowedCommands.includes('SUBMIT_FOR_APPROVAL');
+  const reviewCurrent = !outcomeReview || !canReadOutcome(job) || (review.view && !review.failed);
+  const readyToSubmit = ownSubmission && maySubmit && allRequirementsMet && readinessCurrent
+    && submissionContextReady && Boolean(reviewCurrent)
+    && job.workflowContext.submissionReadiness?.ready === true
+    && presentation.primaryTransition?.command === 'SUBMIT_FOR_APPROVAL'
+    && !localMutationPending && !submitGate && !pairGuidance;
   const requirements = showRequirements
     ? <RequirementsChecklist
         summarize={detailPilot && readinessCurrent}
@@ -1476,10 +1490,17 @@ export function JobDetailPanel({
           ...presentation.responsibility,
           description:'Görüşme yapıldıysa zamanını ve ardından sonucunu kaydedin.',
           consequence:'Geçmiş görüşme kaydı için yeni bir erteleme talebi açmanız gerekmez.',
+        }} : ownSubmission && !readyToSubmit ? { ...presentation, responsibility: {
+          ...presentation.responsibility,
+          description: !maySubmit ? 'Bu iş şu anda kontrole gönderilemiyor.'
+            : !readinessCurrent ? 'Güncel adımı görmek için iş bilgilerini yenileyin.'
+            : localMutationPending ? 'İşlem sonucunu bekleyin.'
+            : 'Gönderim koşullarını kontrol edin.',
         }} : presentation}
         assigneeName={job.assignee.name}
         hideSubmission={managementReview || suggestionStale}
         context={detailPilot ? responsibilityContext : undefined}
+        readyToSubmit={readyToSubmit}
         readySummary={detailPilot && allRequirementsMet && readinessCurrent
           ? <RequirementsReadySummary requirements={presentation.requirements} />
           : undefined}
@@ -2186,7 +2207,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
    * reloaded whenever the visit version or either card's realtime key moves.
    * Only a visit card can carry a pair, so other types stay idle.
    */
-  const [pairState, reloadPair] = useVisitPairSale({
+  const [pairState, reloadPair, pairCurrent] = useVisitPairSale({
     visitId: jobId,
     visitType: state.kind === 'ready' ? state.detail.job.type : 'GENERAL_TASK',
     visitStatus: state.kind === 'ready' ? state.detail.job.status : 'NEW',
@@ -5105,7 +5126,15 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           ? 'Kontrole gönderiliyor…'
           : undefined;
 
+  const submissionContextReady = detail.kind === 'SALES_MEETING'
+    ? pairCurrent && (pairState.kind === 'none' || pairState.kind === 'unreadable'
+      || (pairState.kind === 'ready' && (!pairState.coordinated
+        || (pairState.sale.readiness?.ready === true
+          && visitSubmitPairBlockers(pairState.sale, requirementLabels).length === 0))))
+    : detail.kind !== 'SALE' || !saleOriginPending;
+
   return <JobDetailPanel
+    submissionContextReady={submissionContextReady}
     job={detail.job}
     items={detail.kind === 'PRODUCT_DELIVERY' ? detail.deliveryItems : []}
     user={user}

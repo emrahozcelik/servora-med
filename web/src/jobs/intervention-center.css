@@ -533,3 +533,44 @@
 .intervention-center .horizontal-control-scroll .intervention-filter:focus-visible {
   outline-offset: -3px;
 }
+
+[data-intervention-card] .intervention-card-statuses {
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+[data-intervention-card] .intervention-priority,
+[data-intervention-card] .intervention-card-job-title {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+[data-intervention-card] .intervention-risk {
+  font-size: 0.9375rem;
+}
+
+[data-intervention-card] .intervention-risk-reason {
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.35;
+  margin-block: 0.25rem;
+}
+
+[data-intervention-card] .intervention-case-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.75rem;
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 0.9375rem;
+}
+
+.intervention-offer-declined {
+  background: var(--warning-soft);
+  color: var(--warning);
+  padding: 0.2rem 0.45rem;
+  border-radius: 0.375rem;
+  font-weight: 650;
+}

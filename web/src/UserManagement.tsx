@@ -58,6 +58,7 @@ export function UserListView({ users, onCreate, onOpen, notice }: {
       : <ul className="people-list">{visibleUsers.slice(boundedOffset, boundedOffset + DEFAULT_LIST_PAGE_SIZE).map((user) => <li key={user.id}>
         <article className="people-row people-list-card" data-user-id={user.id}
           onClick={(event) => openCardIfEmpty(event, onOpen, user.id)}>
+          <span aria-hidden="true"><UserAvatar userId={user.id} name={user.name} src={userAvatarSrc(user.id, user.avatarVersion)} /></span>
           <div className="people-identity">
             <h2><Link className="people-title-link" to={paths.user(user.id)}>{user.name}</Link></h2>
             <p>{user.email} · {roleLabel[user.role]}{user.isActive ? '' : ' · Pasif'}</p>

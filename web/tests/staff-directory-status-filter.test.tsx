@@ -141,6 +141,83 @@ describe('Staff directory status filter', () => {
     expect(container.querySelector('[role="group"][aria-label="Personel durumu"]')).toBeNull();
   });
 
+  it('filters the authorized directory before pagination without another request', async () => {
+    const many = Array.from({ length: 8 }, (_, index) => make(`s-${index}`, `Personel ${index}`, true));
+    const target = many[7];
+    target.region = 'İzmir';
+    target.managerUserId = 'm1';
+    target.managerName = 'Deniz';
+    target.counters.overdue = 2;
+    target.user.avatarVersion = 'v1';
+    api.listStaff.mockResolvedValue(many);
+    await mount('MANAGER');
+    await act(async () => container.querySelector<HTMLElement>('[class*="pagination-next"] button')!.click());
+    const search = container.querySelector<HTMLInputElement>('input[type="search"]')!;
+    async function type(value: string) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, value);
+        search.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+    await type('personel');
+    expect(names()[0]).toBe('Personel 0');
+    await type('izmir');
+    expect(names()).toEqual(['Personel 7']);
+    expect(container.querySelector('.staff-late')?.textContent).toContain('2 geciken');
+    expect(container.querySelector('.people-list img')?.getAttribute('src')).toBe('/api/users/s-7/avatar?v=v1');
+    await type('');
+    const [region, manager] = container.querySelectorAll('select');
+    await act(async () => { manager.value = 'm1'; manager.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(names()).toEqual(['Personel 7']);
+    await act(async () => { region.value = 'Marmara'; region.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(names()).toEqual([]);
+    expect(container.textContent).toContain('Filtrelere uygun personel bulunamadı');
+    await act(async () => container.querySelector<HTMLButtonElement>('.staff-search button')!.click());
+    expect(names()).toHaveLength(6);
+    expect(container.querySelector<HTMLButtonElement>('.staff-search button')!.disabled).toBe(true);
+    expect(api.listStaff).toHaveBeenCalledTimes(1);
+  });
+
+  it('reconciles stale region and manager selections when directory options no longer match', async () => {
+    let profiles: StaffProfile[] = [
+      { ...activeStaff, region: 'İzmir', managerUserId: 'm1', managerName: 'Deniz' },
+      { ...make('s2', 'Mert Öz', true), region: 'Ankara', managerUserId: 'm2', managerName: 'Canan' },
+    ];
+    api.listStaff.mockImplementation(async () => profiles);
+    api.getStaffProfile.mockResolvedValue(profiles[0]);
+    await mount('MANAGER');
+
+    const [region, manager] = container.querySelectorAll('select');
+    const clearButton = container.querySelector<HTMLButtonElement>('.staff-search button')!;
+    expect(clearButton.disabled).toBe(true);
+
+    await act(async () => { region.value = 'İzmir'; region.dispatchEvent(new Event('change', { bubbles: true })); });
+    await act(async () => { manager.value = 'm1'; manager.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(names()).toEqual(['Ayşe Aktif']);
+    expect(clearButton.disabled).toBe(false);
+
+    // Open profile and return after the staff member moved to Ankara under Canan.
+    await mount('MANAGER', 'staff-1');
+    profiles = [
+      { ...activeStaff, region: 'Ankara', managerUserId: 'm2', managerName: 'Canan' },
+      { ...make('s2', 'Mert Öz', true), region: 'Ankara', managerUserId: 'm2', managerName: 'Canan' },
+    ];
+    await mount('MANAGER');
+
+    expect(names()).toEqual(['Ayşe Aktif', 'Mert Öz']);
+    expect(container.querySelectorAll('select')[0].value).toBe('');
+    expect(container.querySelectorAll('select')[1].value).toBe('');
+    expect(container.querySelector<HTMLButtonElement>('.staff-search button')!.disabled).toBe(true);
+
+    // A new employee brings back both choices without the viewer selecting them.
+    await mount('MANAGER', 'staff-1');
+    profiles = [...profiles, { ...make('s3', 'Ece Yeni', true), region: 'İzmir', managerUserId: 'm1', managerName: 'Deniz' }];
+    await mount('MANAGER');
+    expect(names()).toEqual(['Ayşe Aktif', 'Mert Öz', 'Ece Yeni']);
+    expect(Array.from(container.querySelectorAll('select'), select => select.value)).toEqual(['', '']);
+    expect(container.querySelector<HTMLButtonElement>('.staff-search button')!.disabled).toBe(true);
+  });
+
   it('shows six staff per page and resets the page after a status switch', async () => {
     const many = Array.from({ length: 8 }, (_, index) => make(`s-${index}`, `Personel ${index}`, true));
     api.listStaff.mockImplementation(async (status: string) => status === 'inactive' ? [leftStaff] : many);
