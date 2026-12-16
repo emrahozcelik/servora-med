@@ -278,6 +278,63 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .password-toggle:hover:not(:disabled) { background: var(--canvas); border-color: var(--accent); }
 /* aria-pressed is the programmatic channel; the toggle text is the second one. */
 .password-toggle[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+/* Only the customer sign-in screen owns this card and integrated eye button. */
+.login-panel.sign-in {
+  background: var(--frame);
+  padding-inline: clamp(0.75rem, 4vw, 1rem);
+  grid-template-columns: minmax(0, 1fr);
+}
+.sign-in .login-form-wrap {
+  width: min(100%, 30rem);
+  padding: clamp(1.25rem, 5vw, 2.375rem);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-raised);
+  background: var(--paper);
+  box-shadow: var(--shadow-card);
+}
+.sign-in-brand { margin-bottom: 1.75rem; }
+.sign-in-brand .login-brand { margin: 0; line-height: 0; }
+.sign-in-brand .eyebrow {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.sign-in .login-form-wrap h1 { font-size: 1.5rem; }
+.sign-in .field-group { grid-template-columns: minmax(0, 1fr); gap: 0.375rem; }
+.sign-in .field-group label { font-weight: 600; }
+.sign-in .password-field {
+  gap: 0;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+}
+.sign-in .password-field:hover { border-color: var(--border-control-hover); }
+.sign-in .password-field:focus-within { border-color: var(--accent); }
+.sign-in .password-field input { border: 0; width: 0; flex: 1; }
+.sign-in .password-field input:focus-visible { outline: none; }
+.sign-in .password-field:has(input:focus-visible) { outline: var(--focus-width) solid var(--focus); outline-offset: 2px; }
+.sign-in .password-toggle {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  width: var(--control-height);
+  color: var(--muted);
+}
+.sign-in .password-toggle:is(:hover, :focus-visible, [aria-pressed="true"]) { color: var(--accent); }
+.sign-in .password-toggle:focus-visible { outline-offset: -3px; }
+.sign-in .password-caps-hint:empty { margin-top: -0.375rem; }
+.sign-in .form-help { color: var(--muted); margin: 1rem 0 0; text-align: center; overflow-wrap: anywhere; }
+@media (max-height: 620px) {
+  .login-panel.sign-in { padding-block: 0.5rem; }
+  .sign-in .login-form-wrap { padding: 1rem; }
+  .sign-in-brand { margin-bottom: 1rem; }
+  .sign-in .field-group, .sign-in .login-form-wrap .primary-button { margin-top: 0.875rem; }
+  .sign-in .form-help { margin-top: 0.625rem; }
+}
 .password-caps-hint { color: var(--warning); }
 .field-hint,
 .form-help {
@@ -5188,6 +5245,7 @@ a + .follow-up-badge { margin-left: 0.5rem; }
 @media (max-width: 720px) {
   .login-brand { display: flex; justify-content: center; }
   .dunya-dental-brand--login-hero { margin-inline-start: 0; }
+  .sign-in-brand { text-align: center; }
   .dunya-dental-brand--login-hero img { width: clamp(7rem, 30vw, 9rem); height: auto; }
   .primary-button, .secondary-button, .destructive-button { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
   .create-heading > div, .delivery-heading > div, .brand-lockup { min-width: 0; }

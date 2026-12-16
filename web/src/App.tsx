@@ -90,12 +90,14 @@ function LoginScreen({ onAuthenticated, initialError = '' }: {
   }
 
   return (
-    <main className="login-panel" aria-labelledby="login-title">
+    <main className="login-panel sign-in" aria-labelledby="login-title">
       <section className="login-form-wrap">
-        <div className="login-brand">
-          <DunyaDentalBrand variant="login-hero" />
-        </div>
-        <p className="eyebrow">İş ve operasyon yönetimi</p>
+        <header className="sign-in-brand">
+          <div className="login-brand">
+            <DunyaDentalBrand variant="login-hero" />
+          </div>
+          <p className="eyebrow">İş ve operasyon yönetimi</p>
+        </header>
         <h1 id="login-title">Hesabınıza giriş yapın</h1>
 
         {error && <div className="form-error" role="alert" tabIndex={-1} ref={errorRef}>{error}</div>}
@@ -134,11 +136,22 @@ function LoginScreen({ onAuthenticated, initialError = '' }: {
                 type="button"
                 aria-pressed={passwordVisible}
                 aria-controls="password"
+                title={passwordVisible ? 'Parolayı gizle' : 'Parolayı göster'}
                 aria-label={passwordVisible ? 'Parolayı gizle' : 'Parolayı göster'}
                 onClick={() => setPasswordVisible((visible) => !visible)}
                 disabled={pending}
               >
-                {passwordVisible ? 'Gizle' : 'Göster'}
+                <svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 24 24"
+                  fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  {passwordVisible ? (
+                    <path d="M3 3l18 18M9.6 5.3A10 10 0 0 1 12 5c6 0 10 7 10 7s-1 1.9-3 3.7M6 6.6C3.4 8.6 2 12 2 12s4 7 10 7c1.9 0 3.5-.6 4.9-1.5M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+                  ) : (
+                    <>
+                      <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </>
+                  )}
+                </svg>
               </button>
             </div>
             <p id="password-caps-hint" className="field-hint password-caps-hint" role="status">

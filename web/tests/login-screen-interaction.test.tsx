@@ -65,14 +65,16 @@ describe('login screen interactions', () => {
     expect(input.autocomplete).toBe('current-password');
     expect(toggle.getAttribute('aria-pressed')).toBe('false');
     expect(toggle.getAttribute('aria-label')).toBe('Parolayı göster');
-    expect(toggle.textContent).toBe('Göster');
+    expect(toggle.textContent).toBe('');
+    expect(toggle.querySelector('svg[aria-hidden="true"] circle')).not.toBeNull();
 
     await act(async () => toggle.click());
     expect(input.type).toBe('text');
     expect(input.autocomplete).toBe('current-password');
     expect(toggle.getAttribute('aria-pressed')).toBe('true');
     expect(toggle.getAttribute('aria-label')).toBe('Parolayı gizle');
-    expect(toggle.textContent).toBe('Gizle');
+    expect(toggle.querySelector('svg path')).not.toBeNull();
+    expect(toggle.querySelector('svg circle')).toBeNull();
 
     await act(async () => toggle.click());
     expect(input.type).toBe('password');
