@@ -18,6 +18,8 @@ import './jobs/job-create.css';
 import { CustomerSearchSelect } from './jobs/CustomerSearchSelect';
 import { CustomerCreateSideFlow } from './CustomerCreateSideFlow';
 import { isDefinitiveMutationError } from './jobs/mutation-attempt-error';
+import { useUnsavedChanges } from './navigation/unsaved-changes';
+import { useFormChanges } from './navigation/form-changes';
 
 type LoadState = 'idle' | 'loading' | 'ready' | 'error';
 type FieldErrors = { title?: string; assignedTo?: string };
@@ -58,6 +60,18 @@ export function GeneralTaskCreateScreen({ user, onCancel, onCreated, initialCust
   const errorRef = useRef<HTMLDivElement>(null);
   const attemptRef = useRef<CreateAttempt | null>(null);
   const [ambiguous, setAmbiguous] = useState(false);
+  // UI-GUARD-001 phase 5: typed input, a create in flight or a retained
+  // unknown-outcome attempt exists only on this screen until it is created.
+  const formChanges = useFormChanges([title, description, priority, scheduledLocal, assignedTo, customerId, contactId]);
+  const leaveGuard = useUnsavedChanges(
+    ambiguous ? 'unconfirmed' : pending ? 'saving' : formChanges.dirty ? 'dirty' : null,
+    'Yeni genel görev',
+  );
+  /** A created record replaces this screen: drop protection, then navigate. */
+  function finishCreate(...args: Parameters<typeof onCreated>) {
+    leaveGuard.release();
+    onCreated(...args);
+  }
   const contactGate = useRef(createRequestGate());
   const contactsLoadedForRef = useRef<string | null>(null);
   const [customerCreateOpen, setCustomerCreateOpen] = useState(false);
@@ -131,7 +145,7 @@ export function GeneralTaskCreateScreen({ user, onCancel, onCreated, initialCust
     try {
       const job = await createJobCard(input);
       attemptRef.current = null; setAmbiguous(false);
-      onCreated(job.id);
+      finishCreate(job.id);
     } catch (caught) {
       // Fail-safe: only an authoritative non-retryable server response proves
       // the attempt resolved (status-0, retryable, ACTION_IN_PROGRESS and
@@ -184,7 +198,7 @@ export function GeneralTaskCreateScreen({ user, onCancel, onCreated, initialCust
     <PageHeader eyebrow="" fallbackTitle="Yeni genel görev"
       description="Yapılacak işi ve sorumlusunu belirleyin. Müşteri bağlantısı isteğe bağlıdır." />
     {error && <div className="form-error" role="alert" tabIndex={-1} ref={errorRef}>{error}</div>}
-    <form className="task-form job-create-form" onSubmit={submit} noValidate>
+    <form ref={formChanges.ref} className="task-form job-create-form" onSubmit={submit} noValidate>
       <fieldset disabled={pending || ambiguous}>
         <section className="job-create-section" aria-labelledby="task-info-heading">
           <h2 id="task-info-heading">Görev bilgileri</h2>

@@ -49,6 +49,8 @@ import type { ServoraCalendarEventSummary } from '../ui/antd/ServoraCalendar';
 import { SignalGlyph } from '../ui/signal-icons';
 import { useCompact } from '../ui/useResponsive';
 import { useRegisterPageCreateAction } from '../shell/page-create-action';
+import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
+import { useFormChanges } from '../navigation/form-changes';
 
 // ── helpers ──
 
@@ -244,6 +246,20 @@ export function EventForm({
   const attemptRef = useRef<ManualMutationAttempt | null>(null);
   const [ambiguous, setAmbiguous] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  // UI-GUARD-001 phase 5: the plan exists only in this drawer until it is
+  // saved; an ambiguous attempt keeps the exact retry here. The record is the
+  // calendar page (pathname), whose query parameters hold the view.
+  const formChanges = useFormChanges();
+  const trackForm = formChanges.ref;
+  const attachForm = useCallback((form: HTMLFormElement | null) => {
+    formRef.current = form;
+    trackForm(form);
+  }, [trackForm]);
+  const leaveGuard = useUnsavedChanges(
+    ambiguous ? 'unconfirmed' : pending ? 'saving' : formChanges.dirty ? 'dirty' : null,
+    'Takvim planı',
+    { sameRecord: samePathname },
+  );
   const writing = useRef(false);
   // EventForm updates independently of the drawer. Repair focus in the same
   // commit that disables/removes the active submit, before the next Tab.
@@ -336,6 +352,7 @@ export function EventForm({
   function finishSave() {
     // Calendar data belongs to the page. Only this form may dismiss its drawer.
     onCommitted?.();
+    leaveGuard.saved();
     if (formRef.current) onSaved();
   }
 
@@ -465,7 +482,7 @@ export function EventForm({
   };
 
   return (
-    <form ref={formRef} className="calendar-form" onSubmit={submit}>
+    <form ref={attachForm} className="calendar-form" onSubmit={submit}>
       {event?.source === 'JOB' && event.staffReservationReleased === true && (
         <p className="calendar-form-released-notice" data-reservation-released="true">
           <SignalGlyph name="exclamation" className="calendar-released-badge-icon" size={15} />

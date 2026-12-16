@@ -1,0 +1,179 @@
+{
+  "phase5": [
+    {
+      "id": "G5-TASK",
+      "scenario": "Personel 1440×900 yeni genel görev: dokunulmamış, yalnız hızlı zaman çipi, yazılmış başlık, oluşturma sonrası",
+      "expected": "Dokunulmamış çıkar; çip ve başlık diyalog açar; oluşturma sonrası yönlendirme tutulmaz",
+      "observed": "dokunulmamışÇıktı=true; yazımKaldı=true; çip=\"Kaydedilmemiş değişiklikler var\"; başlık=\"Kaydedilmemiş değişiklikler var\"; oluşturmaSonrası=true; native=0; hata=0",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "G5-WEEKLY-QUERY",
+      "scenario": "Yönetici 1440×900 haftalık rapor isteği ?periodStart=…: \"Yeni iş → Haftalık Rapor\" aynı yolun sorgusuz kaydına gider",
+      "expected": "Dokunulmamış çıkar; yazılmış not diyalog açar (sorgu kayıt kimliğidir); kal korur; kaydetmeden ayrıl sorgusuz sayfaya gider",
+      "observed": "dokunulmamışÇıktı=true; başlık=\"Kaydedilmemiş değişiklikler var\"; korundu=true; ayrıldı=true; native=0; hata=0",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "G5-CUSTOMER-EDIT-390",
+      "scenario": "Yönetici WebKit 390×844 müşteri genel bilgileri: ileri (POP)",
+      "expected": "Diyalog en üstte; kal formu korur; kaydetmeden ayrıl ileri gider",
+      "observed": "başlık=\"Kaydedilmemiş değişiklikler var\"; enÜstte=true; korundu=true; ayrıldı=true; native=0; hata=0",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "G5-NOTE-SAVING",
+      "scenario": "Personel 1440×900 iş notu: yazılmış not ile ileri (POP), sonra gönderim sürerken ileri",
+      "expected": "Önce \"Kaydedilmemiş değişiklikler var\", sonra \"Kayıt devam ediyor\"; not kaydedilince ayrılış sürer",
+      "observed": "kirli=\"Kaydedilmemiş değişiklikler var\"; kayıt=\"Kayıt devam ediyor\"; sürdü=true; hata=0",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "G5-TYPING",
+      "scenario": "Faz 5 oluşturma/düzenleme ekranlarında boş bir alana klavye ile yazma (Chromium 1440×900)",
+      "expected": "Her alanda yazılan metin kalır; sayfa hatası yok",
+      "observed": "/jobs/new-task #task-title=true; /jobs/new-meeting #meeting-title=true; /jobs/new-delivery #delivery-note=true; /jobs/new-weekly-report #weekly-instructions=true; /jobs/new-sale #sale-description=true; /jobs/:id #job-note=true; /products/new #product-name=true; /customers/new #customer-name=true; /users/new #user-name=true",
+      "status": "PASS",
+      "evidence": {}
+    }
+  ],
+  "phase4Regression": [
+    {
+      "id": "G4-WEEKLY",
+      "scenario": "Personel 1440×900 haftalık rapor taslağı: bağlantı, ileri (POP), oturumu kapat; kaydettikten sonra bağlantı",
+      "expected": "Üçü de diyalog; devam et metni korur; kaydedilmiş taslak serbestçe ayrılır",
+      "observed": "bağlantı=\"Kaydedilmemiş değişiklikler var\"; POP=\"Kaydedilmemiş değişiklikler var\"; çıkışOnay=1; korundu=true; kayıtSonrasıAyrıldı=true; native=0; hata=0",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "G4-WEEKLY-SAVING-390",
+      "scenario": "Personel WebKit 390×844: taslak kaydı sürerken ileri (POP), sonra kayıt tamamlanır",
+      "expected": "\"Kayıt devam ediyor\" yapışkan çubuğun üstünde; kayıt bitince ayrılış sürer",
+      "observed": "başlık=\"Kayıt devam ediyor\"; enÜstte=true; sürdü=true; hata=0",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "G4-CONTACT",
+      "scenario": "Yönetici 1440×900 ilgili kişi: Vazgeç; geri alınan değer; kaydettikten sonra Vazgeç",
+      "expected": "Değişiklik varken diyalog; aynı değere dönünce ve kayıttan sonra serbest",
+      "observed": "vazgeç=\"Kaydedilmemiş değişiklikler var\"; korundu=true; geriAlınıncaAyrıldı=true; kayıtSonrasıAyrıldı=true; native=0; hata=0",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "G4-CONTACT-390",
+      "scenario": "Yönetici WebKit 390×844 ilgili kişi: ileri (POP)",
+      "expected": "Diyalog en üstte; kaydetmeden ayrıl çıkar",
+      "observed": "başlık=\"Kaydedilmemiş değişiklikler var\"; enÜstte=true; ayrıldı=true; hata=0",
+      "status": "PASS",
+      "evidence": {}
+    }
+  ],
+  "phase1to3Regression": [
+    {
+      "id": "G1-STAFF",
+      "scenario": "Personel 1440×900: bağlantı, ileri (POP), oturumu kapat, kaydetmeden ayrıl",
+      "expected": "Üçü de diyalog; devam et kalır; ayrıl çıkar",
+      "observed": "bağlantı=\"Kaydedilmemiş değişiklikler var\"; POP=\"Kaydedilmemiş değişiklikler var\"; çıkış=\"Kaydedilmemiş değişiklikler var\" onay=1; kaldı=true; ayrıldı=true; native=0; hata=0",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "G1-SAVING",
+      "scenario": "1440x900: kayıt sürerken ileri (POP), sonra kayıt tamamlanır",
+      "expected": "\"Kayıt devam ediyor\" (Sayfada kal / Yine de ayrıl); kayıt bitince bekleyen geçiş sürer",
+      "observed": "başlık=\"Kayıt devam ediyor\" düğmeler=[Sayfada kal | Yine de ayrıl]; en üstte=true; odak=\"Sayfada kal\"; kayıt sonrası yol=/jobs; hata=0",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "G1-SAVING-390",
+      "scenario": "390x844: kayıt sürerken ileri (POP), sonra kayıt tamamlanır",
+      "expected": "\"Kayıt devam ediyor\" (Sayfada kal / Yine de ayrıl); kayıt bitince bekleyen geçiş sürer",
+      "observed": "başlık=\"Kayıt devam ediyor\" düğmeler=[Sayfada kal | Yine de ayrıl]; en üstte=true; odak=\"Sayfada kal\"; kayıt sonrası yol=/jobs; hata=0",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "G1-UNCONFIRMED",
+      "scenario": "Kaydın yanıtı kayıp (belirsiz) iken bağlantıya tıklama",
+      "expected": "\"Kaydın sonucu doğrulanamadı\"; Kaydetmeden ayrıl yok",
+      "observed": "başlık=\"Kaydın sonucu doğrulanamadı\" düğmeler=[Sayfada kal | Yine de ayrıl]; sayfada=true; hata=0",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "G1-BACK-REDIRECT",
+      "scenario": "`/` → `/jobs` işaretli sistem yönlendirmesi; ziyareti aç; taslağı kaydetmeden tarayıcı geri",
+      "expected": "Geri tuşu korumaya takılır; \"Kaydetmeden ayrıl\" ile /jobs",
+      "observed": "geçmiş işareti={\"__unsavedChangesBypass\":true}; koruma=\"Kaydedilmemiş değişiklikler var\"; sayfada kaldı=true; ayrıldıktan sonra=/jobs; native=0; hata=0",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "G1-NESTED",
+      "scenario": "\"Yöneticiye öneri gönder\" form çekmecesi açıkken ileri (POP): koruma üstte",
+      "expected": "Odak korumada; Tab koruma içinde döner; Esc yalnız korumayı kapatır; odak alttaki çekmecedeki aynı öğeye döner",
+      "observed": "alttaki=\"Yöneticiye öneri\" (odak button); koruma=\"Kaydedilmemiş değişiklikler var\"; odak \"Düzenlemeye devam et\" → Tab \"Kaydetmeden ayrıl\" → Tab \"Düzenlemeye devam et\"; Esc sonrası koruma kapandı=true, alttaki açık=true, odak=button diyalogda=true aynı öğe=true; hata=0",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "G1-NESTED-PALETTE",
+      "scenario": "Hızlı arama (⌘K/Ctrl K, odak kapsamalı) açıkken ileri (POP)",
+      "expected": "Odak korumada kalır; Tab koruma içinde döner; Esc yalnız korumayı kapatır; odak aramaya döner; sayfa değişmez",
+      "observed": "palet açık=true (odak \"Hızlı arama\"); koruma=\"Kaydedilmemiş değişiklikler var\"; odak \"Düzenlemeye devam et\" → Tab \"Kaydetmeden ayrıl\" → Tab \"Düzenlemeye devam et\"; Esc sonrası koruma kapandı=true, palet açık=true, odak=\"Hızlı arama\"; kaldı=true; hata=0",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "G1-MENU",
+      "scenario": "390×844 WebKit: menü çekmecesinden \"Müşteriler\" bağlantısı, taslak kaydedilmemiş",
+      "expected": "Koruma çekmecenin üstünde açılır; odak korumada; devam et kalır",
+      "observed": "koruma=\"Kaydedilmemiş değişiklikler var\"; odak=\"Düzenlemeye devam et\"; en üstte=true; kaldı=true; hata=0",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "G1-MANAGER",
+      "scenario": "Yönetici: 8 rota, geri/ileri, menü bağlantısı, oturumu kapat (taslak yok)",
+      "expected": "Sorunsuz gezinme; diyalog yok; çıkış hemen",
+      "observed": "/→/jobs, /jobs→/jobs, /customers→/customers, /products→/products, /reports→/reports, /staff→/staff, /calendar→/jobs, /settings→/settings, nav→/customers; diyalog=0; çıkış→giriş=true; native=0; hata=0",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "G1-OPERATOR",
+      "scenario": "Operatör alanı ve oturumsuz gezinme",
+      "expected": "Operatör girişi render olur, bilinmeyen alt yol yönlenir, müşteri girişi çalışır",
+      "observed": "/operator→/operator başlık=\"Operatör girişi\"; /operator/anything→/operator/anything; /jobs giriş formu=true; hata=0",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "G1-MODES",
+      "scenario": "Yedi UI-003 modu: diyalog düzeni, odak, klavye, hedef boyutu",
+      "expected": "İlk odak güvenli seçenekte; yatay kaydırma yok; düğmeler erişilebilir ≥24px; Esc kapatır",
+      "observed": "320x800: odak=\"Düzenlemeye devam et\" Tab→\"Kaydetmeden ayrıl\"→\"Düzenlemeye devam et\" yatayKaydırma=false sığar=true diyalogKaydırma=false minHedef=48px onayErişilir=true Esc=true hata=0 PASS || 390x844-webkit: odak=\"Düzenlemeye devam et\" Alt+Tab→\"Kaydetmeden ayrıl\"→\"Düzenlemeye devam et\" yatayKaydırma=false sığar=true diyalogKaydırma=false minHedef=48px onayErişilir=true Esc=true hata=0 PASS || 768x1024: odak=\"Düzenlemeye devam et\" Tab→\"Kaydetmeden ayrıl\"→\"Düzenlemeye devam et\" yatayKaydırma=false sığar=true diyalogKaydırma=false minHedef=48px onayErişilir=true Esc=true hata=0 PASS || 1440x900: odak=\"Düzenlemeye devam et\" Tab→\"Kaydetmeden ayrıl\"→\"Düzenlemeye devam et\" yatayKaydırma=false sığar=true diyalogKaydırma=false minHedef=48px onayErişilir=true Esc=true hata=0 PASS || text-200: odak=\"Düzenlemeye devam et\" Tab→\"Kaydetmeden ayrıl\"→\"Düzenlemeye devam et\" yatayKaydırma=false sığar=true diyalogKaydırma=false minHedef=88px onayErişilir=true Esc=true hata=0 PASS || reflow-320x256: odak=\"Düzenlemeye devam et\" Tab→\"Kaydetmeden ayrıl\"→\"Düzenlemeye devam et\" yatayKaydırma=false sığar=true diyalogKaydırma=true minHedef=48px onayErişilir=true Esc=true hata=0 PASS || reduced-motion: odak=\"Düzenlemeye devam et\" Tab→\"Kaydetmeden ayrıl\"→\"Düzenlemeye devam et\" yatayKaydırma=false sığar=true diyalogKaydırma=false minHedef=48px onayErişilir=true Esc=true hata=0 PASS",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "G1-OPERATOR-AUTH",
+      "scenario": "Oturum açmış operatör: giriş, modüller, bilinmeyen yol, geri/ileri, yenileme, çıkış",
+      "expected": "Sorunsuz; koruma diyaloğu yok",
+      "observed": "giriş sonrası=/operator/modules başlık=\"Modüller\"; /operator/unknown→/operator/modules; yenileme sonrası=/operator/modules; koruma=0; çıkış düğmesi=1 → giriş=true; native=0; hata=0",
+      "status": "PASS",
+      "evidence": {}
+    }
+  ],
+  "typingMutation": {
+    "note": "Real build with the listener measuring synchronously (pre-fix): G5-TYPING failed on #task-title, #meeting-title, #weekly-instructions and #sale-description; restored code: 9/9."
+  }
+}

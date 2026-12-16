@@ -5,6 +5,7 @@ import { ContactComparison, compareFields, type Comparison } from './ContactComp
 import './contact-comparison.css';
 import { isAmbiguousMutationError } from './jobs/mutation-attempt-error';
 import { samePathname, useUnsavedChanges } from './navigation/unsaved-changes';
+import { useGuardedForm } from './navigation/form-changes';
 import { paths } from './paths';
 import { ApiError, type CurrentUser } from './services/api';
 import {
@@ -88,9 +89,11 @@ export function contactMutationErrorMessage(error: unknown) {
 export function ContactCreateForm({ pending, blocked = false, unavailable = false, error, onCancel, onSubmit }: {
   pending: boolean; blocked?: boolean; unavailable?: boolean; error: string; onCancel: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }) {
+  // UI-GUARD-001 phase 5: a new contact exists only in this open form.
+  const form = useGuardedForm(pending, 'Yeni ilgili kişi', { sameRecord: samePathname });
   return <section className="inline-record-form" aria-labelledby="new-contact-title"><h2 id="new-contact-title">İlgili kişi ekle</h2>
     {error && <div className="form-error" role="alert">{error}</div>}
-    <form onSubmit={onSubmit}><label className="field-group" htmlFor="new-contact-name">Ad soyad<input id="new-contact-name" name="name" required disabled={pending || unavailable} autoFocus /></label>
+    <form ref={form.ref} onSubmit={onSubmit}><label className="field-group" htmlFor="new-contact-name">Ad soyad<input id="new-contact-name" name="name" required disabled={pending || unavailable} autoFocus /></label>
       <label className="field-group" htmlFor="new-contact-title-field">Görev veya unvan<input id="new-contact-title-field" name="title" disabled={pending || unavailable} /></label>
       <div className="customer-form-pair"><label className="field-group" htmlFor="new-contact-phone">Telefon<input id="new-contact-phone" name="phone" type="tel" disabled={pending || unavailable} /></label>
         <label className="field-group" htmlFor="new-contact-email">E-posta<input id="new-contact-email" name="email" type="email" disabled={pending || unavailable} /></label></div>

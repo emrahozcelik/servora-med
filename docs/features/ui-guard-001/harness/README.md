@@ -25,3 +25,10 @@ Phase 4:
   script, whose mocked API boundary it reuses. Do not commit
   `web/.ui-guard-g4/`.
 
+Phase 5:
+- `guard-g5.mjs` (create screens, the query-keyed weekly report request,
+  customer edit, job note and the keystroke check) runs like `guard-g1.mjs`:
+  copy it into `web/.visit-submit-001/` and run it with the same `VS_EVIDENCE`.
+- On macOS, start `env.mjs` with a valid `LC_ALL` (for example
+  `LC_ALL=en_US.UTF-8`). Without it, PostgreSQL 17 stops at startup with
+  "postmaster became multithreaded during startup".
