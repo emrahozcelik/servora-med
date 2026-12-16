@@ -3,6 +3,7 @@ import { validation } from './validation.js';
 import {
   meetingHistoryIntegrityViolation,
   parseEngHistoryEvidence,
+  parseStoredProposalChange,
 } from './meeting-history-evidence.js';
 import {
   classifyCurrentMeeting,
@@ -415,41 +416,17 @@ export function projectSubmissionDetail(raw: MeetingSubmissionRaw, access: Meeti
   return detail;
 }
 
-const PROPOSAL_FIELDS = ['proposedAt', 'proposedType', 'proposedAssigneeId', 'instructions', 'origin', 'proposedBy'] as const;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function projectProposalFields(value: unknown) {
-  if (!isRecord(value) || !PROPOSAL_FIELDS.every((field) => field in value)) {
-    throw meetingHistoryIntegrityViolation();
-  }
-  return Object.fromEntries(PROPOSAL_FIELDS.map((field) => [field, value[field]]));
-}
-
 /**
  * The stored APPROVE evidence keeps the receipt id for restore; the API shows an
- * explicit field list only. Internal intent and receipt ids are never serialized.
+ * explicit field list only. Every element is parsed with the shared evidence
+ * rules first, so no untyped nested value reaches the response.
  */
 function projectProposalChangeEvidence(value: unknown) {
   if (value === null || value === undefined) return null;
   if (!Array.isArray(value)) throw meetingHistoryIntegrityViolation();
   return value.map((item) => {
-    if (!isRecord(item)) throw meetingHistoryIntegrityViolation();
-    const { activityId, previousActivityId, actorId, previousJobVersion, resultingJobVersion, source } = item;
-    if (
-      typeof activityId !== 'string' || typeof previousActivityId !== 'string' || typeof actorId !== 'string'
-      || !Number.isSafeInteger(previousJobVersion) || !Number.isSafeInteger(resultingJobVersion)
-      || typeof source !== 'string'
-    ) {
-      throw meetingHistoryIntegrityViolation();
-    }
-    return {
-      activityId, previousActivityId, actorId, previousJobVersion, resultingJobVersion, source,
-      before: projectProposalFields(item.before),
-      after: projectProposalFields(item.after),
-    };
+    const { receiptId: _internal, ...visible } = parseStoredProposalChange(item);
+    return visible;
   });
 }
 
