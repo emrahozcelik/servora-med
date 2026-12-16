@@ -136,6 +136,10 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
   app.patch<{ Params: { id: string } }>('/:id', secured, h.patch);
   app.get<{ Params: { id: string } }>('/:id/meeting-details', secured, h.meetingDetails);
   app.patch<{ Params: { id: string } }>('/:id/meeting-details', secured, h.patchMeetingDetails);
+  app.get<{ Params: { id: string } }>('/:id/meeting-submissions', secured, h.meetingSubmissions);
+  app.get<{ Params: { id: string; submissionId: string } }>(
+    '/:id/meeting-submissions/:submissionId', secured, h.meetingSubmission,
+  );
   app.get<{ Params: { id: string } }>('/:id/delivery-items', secured, h.listDeliveryItems);
   app.post<{ Params: { id: string } }>('/:id/delivery-items', secured, h.addDeliveryItem);
   app.patch<{ Params: { id: string; itemId: string } }>('/:id/delivery-items/:itemId', secured, h.patchDeliveryItem);

@@ -120,6 +120,11 @@ function includeMetContactCapability(raw: unknown) {
   return (raw as Record<string, unknown>).includeMetContactCapability === 'true';
 }
 
+function queryValue(raw: unknown, key: string): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  return (raw as Record<string, unknown>)[key];
+}
+
 function saleCapability(raw: unknown) {
   return !!raw && typeof raw === 'object' && !Array.isArray(raw)
     && (raw as Record<string, unknown>).includeSaleCapability === 'true';
@@ -361,7 +366,29 @@ export function createJobCardHandlers(service: JobCardService) {
       service.getMeetingDetails(
         actor(request),
         parseMeetingJobCardId(request.params.id),
-        { includeMetContactCapability: includeMetContactCapability(request.query) },
+        {
+          includeMetContactCapability: includeMetContactCapability(request.query),
+          meetingContractVersion: queryValue(request.query, 'meetingContractVersion'),
+        },
+      ),
+    meetingSubmissions: async (request: FastifyRequest<{ Params: Params }>) => {
+      const query = request.query;
+      if (!query || typeof query !== 'object' || Array.isArray(query)) throw validation('query');
+      for (const key of Object.keys(query)) {
+        if (key !== 'limit' && key !== 'beforeVersion') throw validation(key);
+      }
+      return service.listMeetingSubmissions(
+        actor(request),
+        parseMeetingJobCardId(request.params.id),
+        query as { limit?: unknown; beforeVersion?: unknown },
+      );
+    },
+    meetingSubmission: async (request: FastifyRequest<{ Params: Params & { submissionId: string } }>) =>
+      service.getMeetingSubmission(
+        actor(request),
+        parseMeetingJobCardId(request.params.id),
+        request.params.submissionId,
+        { includeSaleCapability: saleCapability(request.query) },
       ),
     patchMeetingDetails: async (request: FastifyRequest<{ Params: Params }>) =>
       service.patchMeetingDetails(

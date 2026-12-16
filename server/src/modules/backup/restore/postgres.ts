@@ -1,5 +1,10 @@
 import { assertRestoredDeliveryMarkers } from '../../job-cards/repository.js';
 import { isOutcomeHead, resealRestoredGuards } from '../../../db/outcome-access.js';
+import { ENG_HEAD } from '../../../db/eng-access.js';
+import {
+  assertRestoredMeetingHistory,
+  MeetingHistoryRestoreError,
+} from '../../job-cards/meeting-history-restore.js';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { finished } from 'node:stream/promises';
@@ -485,6 +490,20 @@ export async function validateRestoredDatabase(
           await assertRestoreBinding(client, binding);
           await resealRestoredGuards(client);
           await assertRestoredDeliveryMarkers(client);
+          if (schemaVersion === ENG_HEAD) {
+            // ENG-2b: semantic history checks after the ENG-1 slot reseal.
+            try {
+              await assertRestoredMeetingHistory(client);
+            } catch (error) {
+              if (error instanceof MeetingHistoryRestoreError) {
+                throw new RestorePostgresError(
+                  `restored meeting history is inconsistent: ${error.category}`,
+                  'RESTORE_INTEGRITY_FAILED',
+                );
+              }
+              throw error;
+            }
+          }
           await client.query('COMMIT');
         } catch (error) {
           await client.query('ROLLBACK');
