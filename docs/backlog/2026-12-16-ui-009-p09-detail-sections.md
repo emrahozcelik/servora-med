@@ -1,6 +1,6 @@
 # UI-009 P-09 · Detay ekranları ve bilgi hiyerarşisi
 
-16 Aralık 2026 · Wave 3 · Tasarım kabul edildi · [Uygulama kanıtı](../evidence/ui-009-p09/README.md) · Merge ve yayın HOLD
+16 Aralık 2026 · Wave 3 · Tasarım kabul edildi · [Uygulama kanıtı](../evidence/ui-009-p09/README.md) · Ölçülen kapsamda CLOSED · Yayın HOLD
 
 [Program yol haritası](2026-12-12-ui-009-standardization-roadmap.md) · [Tasarım kuralları](../../DESIGN.md#screen-principles-and-screen-types) · [UI-005](../../DECISIONS.md#ui-005-mobile-job-work-priority) · [P-08](2026-12-14-ui-009-p08-feedback-confirmation.md)
 
@@ -70,3 +70,16 @@ Değerler ekranın üstünden hedefin başlangıcına kadar CSS pikselidir. Eşl
 4. Yedi AppShell görünümü, Chromium ve WebKit, 44/88 px hedefler, Tab ve Shift+Tab, Enter, Escape, odak dönüşü, sabit menü açıklığı, büyütme ve azaltılmış hareket. [Connected Workflows kabulü](../features/connected-workflows-ui-acceptance.md) uygulanır. Fiziksel cihaz, Safari ve yardımcı teknoloji ayrıca ölçülür.
 
 Yukarıdaki ölçümler ilk taslağa aittir. P-09.1 ikinci tasarımında mavi işlem açıklaması, yeşil hazırlık özeti ve görüşme bağlamında düzenleme onaylandı. Uygulama ölçümleri ayrı kanıt dizinindedir.
+
+## 16 Aralık kapanışı
+
+[#716](https://github.com/emrahozcelik/servora-med/pull/716) dört pilotla birleştirildi. #715 uyumu sonrası [PR kontrolü](https://github.com/emrahozcelik/servora-med/actions/runs/49779530117) `e48a758` için 11/11 geçti. [Merge koşusunda](https://github.com/emrahozcelik/servora-med/actions/runs/49782433243) `e309382ae3ecf8ca52fd76ff83c4ee13abc593f9` için 11 kontrol geçti. Main ilerlediği için paketleme REMOTE_MAIN_MISMATCH ile durdu. Bu koşu başarısızdır. #718 sonrasında [güncel main](https://github.com/emrahozcelik/servora-med/actions/runs/49782457365) `d23bd4261be0ddaaf181bce677107d6f7deea505` 12/12 geçti. Release artefaktı 16992374118. İki SHA arasındaki tek ürün kaynak farkı BackupRecoveryPage.tsx. Paket indirilmedi ve dağıtım yapılmadı.
+
+### UI-GUARD-001 kesişimi
+
+#715 içindeki 26 web kaynak dosyası ile açık PR dosyaları karşılaştırıldı. #716 personel, müşteri ve iş detaylarına dokunuyor. #718 yedekleme bölüm geçişinde sorgu değiştiğinde taslak kaybını gideriyor. Diğer açık PR'larda doğrudan dosya kesişimi görülmedi. Bu inceleme bütün tüketicilerin davranış kabulü değildir.
+
+- Personel profilinde #715 form referansı, kayıt kilidi ve başarı sonrası başlangıç değeri korundu. P-09 gizli not ve profil alanlarını katlarken bileşenler korunuyor. İki yerel koşuda 97 ve 229 test geçti. İkinci sayı geçici beş profil kontrolünü içeriyor. Bunlar katlama ve rota değişimi, eski değere dönüş, kayıt sürerken çıkış, hata ve başarıdır.
+- Müşteri genel bilgi formunda sayfadan ayrılma korunuyor. Mevcut başlığa tekrar tıklamak ise formu kaldırıp taslağı bırakıyor. Bu davranış #715 tabanında da var. Takip önerisi, katlamada taslağı koruyup yalnız açık Vazgeç eyleminde bırakmak. Ayrı karar bekliyor.
+- İş ekranında görüşme düzenleme aynı işleyiciyi kullanıyor. Personel önerisi ve not koruması korunuyor. Satış ürünlerine geçiş sayfa içi odak hareketi. Yeni form veya yeni kayıt yolu yok.
+- İlk 28 sentetik görüntü merge öncesi kanıttır. Fiziksel cihaz, kurulu Safari ve yardımcı teknoloji açık. İlk main koşusu başarısız olduğu için kaynak emekliliği HOLD. Worktree, arşivler, stash, diskler ve kümeler korunuyor.
