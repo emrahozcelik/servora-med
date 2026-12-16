@@ -18,6 +18,7 @@ import { EmptyState } from '../ui/antd/EmptyState';
 import { LoadingSkeleton } from '../ui/antd/LoadingSkeleton';
 import { MetricStatistic } from '../ui/antd/MetricStatistic';
 import { OperationalCard } from '../ui/antd/OperationalCard';
+import { useNarrowShell } from '../ui/useResponsive';
 import { PageHeader } from '../ui/PageHeader';
 import { ResultState } from '../ui/antd/ResultState';
 
@@ -78,7 +79,12 @@ function OverviewList({ children }: { children: ReactNode }) {
   );
 }
 
-export function OverviewPage({
+export function OverviewPage(props: Parameters<typeof OverviewContent>[0]) {
+  const { organizationId, id, role, version } = props.user;
+  return <OverviewContent key={JSON.stringify([organizationId, id, role, version])} {...props} />;
+}
+
+function OverviewContent({
   user,
   load = getOverview,
   onUnavailable,
@@ -96,11 +102,16 @@ export function OverviewPage({
     | { kind: 'ready'; overview: OverviewResponse }
   >({ kind: 'loading' });
 
+  const narrow = useNarrowShell();
+  const sequence = useRef(0);
   const refresh = useCallback(async () => {
+    const request = ++sequence.current;
     setState((current) => current.kind === 'ready' ? current : { kind: 'loading' });
     try {
-      setState({ kind: 'ready', overview: await load() });
+      const overview = await load();
+      if (request === sequence.current) setState({ kind: 'ready', overview });
     } catch (error) {
+      if (request !== sequence.current) return;
       setState({
         kind: 'error',
         message: error instanceof Error ? error.message : 'Genel bakış yüklenemedi.',
@@ -109,7 +120,7 @@ export function OverviewPage({
     }
   }, [load]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { void refresh(); return () => { sequence.current++; }; }, [refresh]);
   useRealtimeInvalidation(['overview'], () => { void refresh(); });
 
   if (state.kind === 'loading') {
@@ -144,142 +155,43 @@ export function OverviewPage({
     : 1;
   const unreadMessages = overview.messageUnreadSummary?.unreadTotal ?? 0;
 
-  const kpis = isStaff
-    ? [
-        {
-          label: 'Açık işler',
-          value: overview.openJobCards,
-          href: `${paths.jobs}?status=active`,
-          tone: 'default' as const,
-          statusPhrase: 'Açık görev kayıtları',
-        },
-        {
-          // Awaiting a manager is a to-do, not a warning: neutral surface plus
-          // the explicit wait phrase (UI audit F-17).
-          label: 'Kontrol bekleyen',
-          value: overview.waitingApproval,
-          href: `${paths.jobs}?status=WAITING_APPROVAL`,
-          tone: 'default' as const,
-          statusPhrase: overview.waitingApproval > 0 ? 'Yönetici değerlendirmesinde' : 'Bekleyen onay yok',
-        },
-        {
-          label: 'Düzeltme gereken',
-          value: overview.revisionRequested,
-          href: `${paths.jobs}?status=REVISION_REQUESTED`,
-          tone: overview.revisionRequested > 0 ? ('warning' as const) : ('default' as const),
-          statusPhrase: overview.revisionRequested > 0 ? 'Düzeltme bekleyen kayıtlar' : 'Düzeltme bekleyen iş yok',
-        },
-        {
-          label: 'Tamamlanan',
-          value: overview.completedInPeriod,
-          href: `${paths.jobs}?status=COMPLETED`,
-          tone: overview.completedInPeriod > 0 ? ('success' as const) : ('default' as const),
-          statusPhrase: overview.completedInPeriod > 0 ? 'Bu dönemde tamamlandı' : 'Bu dönemde tamamlanan iş yok',
-        },
-      ]
-    : [
-        {
-          label: 'Aktif işler',
-          value: overview.active,
-          href: `${paths.jobs}?status=active`,
-          tone: 'default' as const,
-          statusPhrase: 'Devam eden işler',
-        },
-        {
-          // Lateness is the strongest operational signal on this page.
-          label: 'Geciken',
-          value: overview.overdue,
-          href: `${paths.jobs}?overdue=true`,
-          tone: overview.overdue > 0 ? ('overdue' as const) : ('default' as const),
-          statusPhrase: overview.overdue > 0 ? 'Termin süresi aşıldı' : 'Geciken iş yok',
-        },
-        {
-          label: 'Kontrol bekleyen',
-          value: overview.waitingApproval,
-          // The actionable queue is the Jobs "Onay kuyruğu" view; the approval
-          // report under Raporlar is analysis, not the place to decide.
-          href: `${paths.jobs}?status=WAITING_APPROVAL`,
-          tone: 'default' as const,
-          statusPhrase: overview.waitingApproval > 0 ? 'Yönetici değerlendirmesinde' : 'Bekleyen onay yok',
-        },
-        {
-          label: 'Düzeltme gereken',
-          value: overview.revisionRequested,
-          href: `${paths.jobs}?status=REVISION_REQUESTED`,
-          tone: overview.revisionRequested > 0 ? ('warning' as const) : ('default' as const),
-          statusPhrase: overview.revisionRequested > 0 ? 'Düzeltme bekleyen kayıtlar' : 'Düzeltme bekleyen iş yok',
-        },
-      ];
+  const period = `${formatOverviewDate(overview.range.from, timeZone)} – ${formatOverviewDate(overview.range.to, timeZone)}`;
+  const queue = overview.scope === 'management' ? overview.approvalQueueSummary : null;
+  const oldest = queue && formatWaitingDuration(queue.oldestWaitingMinutes);
+  const revision = {
+    label: 'Düzeltme gereken', value: overview.revisionRequested,
+    href: `${paths.jobs}?status=REVISION_REQUESTED`,
+    tone: isStaff && overview.revisionRequested > 0 ? 'warning' as const : 'default' as const,
+    statusPhrase: !overview.revisionRequested ? 'Düzeltme bekleyen iş yok'
+      : isStaff ? 'Düzenlemeniz gerekiyor' : 'Personelden düzeltme istendi',
+  };
+  const active = {
+    label: isStaff ? 'Açık işlerim' : 'Aktif işler',
+    value: overview.scope === 'staff' ? overview.openJobCards : overview.active,
+    href: `${paths.jobs}?status=active`, tone: 'default' as const,
+    statusPhrase: isStaff ? 'Tüm açık işlerim' : 'Açık iş listesi',
+  };
+  const approval = {
+    label: queue ? 'Onay kuyruğu' : 'Yönetici kontrolünde',
+    value: queue?.pendingCount ?? overview.waitingApproval,
+    href: `${paths.jobs}?status=WAITING_APPROVAL`, tone: 'default' as const,
+    statusPhrase: !queue ? (overview.waitingApproval ? 'Değerlendirme bekleniyor' : 'Bekleyen onay yok')
+      : !queue.pendingCount ? 'Kontrol bekleyen iş yok.'
+      : oldest ? `En eskisi ${oldest} bekliyor.` : 'En eski bekleme süresi henüz ölçülmedi.',
+  };
+  const kpis = overview.scope === 'staff'
+    ? [revision, active, approval, {
+        label: 'Tamamlanan', value: overview.completedInPeriod, href: undefined,
+        tone: overview.completedInPeriod > 0 ? 'success' as const : 'default' as const,
+        statusPhrase: period,
+      }]
+    : [{
+        label: 'Geciken işler', value: overview.overdue, href: `${paths.jobs}?overdue=true`,
+        tone: overview.overdue ? 'overdue' as const : 'default' as const,
+        statusPhrase: overview.overdue ? 'Termin süresi aşıldı' : 'Geciken iş yok',
+      }, approval, active, revision];
 
-  const approvalQueue = overview.scope === 'management' ? overview.approvalQueueSummary : null;
-  const oldestWaiting = approvalQueue ? formatWaitingDuration(approvalQueue.oldestWaitingMinutes) : null;
-
-  return (
-    <main className="workspace overview-workspace">
-      <PageHeader
-        eyebrow={isStaff ? 'Kişisel çalışma alanı' : 'Operasyon görünümü'}
-        fallbackTitle="Genel Bakış"
-        description={`${user.name} · ${formatOverviewDate(overview.range.from, timeZone)} – ${formatOverviewDate(overview.range.to, timeZone)}`}
-      />
-
-      <h2 id="overview-kpis-title" className="sr-only">Dönem özeti</h2>
-      <div className="overview-kpis" role="region" aria-labelledby="overview-kpis-title">
-        {kpis.map((kpi) => (
-          <MetricStatistic
-            key={kpi.label}
-            title={kpi.label}
-            value={kpi.value}
-            linkTo={kpi.href}
-            tone={kpi.tone}
-            statusPhrase={kpi.statusPhrase}
-          />
-        ))}
-      </div>
-
-      <div className="overview-main-grid">
-        <div className="overview-main-column">
-        {approvalQueue && (
-          <section className="overview-section" aria-labelledby="approval-queue-title">
-            <h2 id="approval-queue-title">Onay kuyruğu</h2>
-            <OperationalCard
-              tone={approvalQueue.pendingCount > 0 ? 'attention' : 'default'}
-              statusLabel="Yönetici kontrolü bekliyor"
-            >
-              {approvalQueue.pendingCount > 0 ? (
-                <>
-                  <p className="overview-queue-count">
-                    <strong>{approvalQueue.pendingCount}</strong> iş onay bekliyor
-                  </p>
-                  <p className="overview-queue-wait">
-                    {oldestWaiting
-                      ? `En eskisi ${oldestWaiting} bekliyor.`
-                      : 'En eski bekleme süresi henüz ölçülmedi.'}
-                  </p>
-                </>
-              ) : (
-                <p className="overview-queue-count">Kontrol bekleyen iş yok.</p>
-              )}
-              <Link className="overview-queue-link" to={`${paths.jobs}?status=WAITING_APPROVAL`}>
-                Onay kuyruğuna git
-              </Link>
-            </OperationalCard>
-          </section>
-        )}
-        {!isStaff && <OpenSubmissionLateSection />}
-        {!isStaff && <OpenChangeRequestsSection />}
-        {!isStaff && <OpenAssignmentOffersSection />}
-        {!isStaff && <UnacceptedPastStartSection user={user} />}
-        {!isStaff && (
-          <section className="overview-section" aria-labelledby="completion-trend-title">
-            <h2 id="completion-trend-title">Tamamlanma eğilimi</h2>
-            <OperationalCard title="Tamamlanan ve iptal edilen işler">
-              <p>{overview.completedInPeriod} iş tamamlandı; {overview.cancelledInPeriod} iş iptal edildi.</p>
-              <TrendBars points={overview.completionTrend} className="overview-trend" dateLabels />
-            </OperationalCard>
-          </section>
-        )}
-
-        {overview.upcomingWork && (
+  const upcoming = overview.upcomingWork && (
           <section className="overview-section" aria-labelledby="upcoming-work-title">
             <h2 id="upcoming-work-title">Yaklaşan işler</h2>
             {overview.upcomingWork.items.length === 0
@@ -296,10 +208,56 @@ export function OverviewPage({
                 </OverviewList>
             }
           </section>
+        );
+
+  return (
+    <main className="workspace overview-workspace">
+      <PageHeader
+        eyebrow={isStaff ? 'Kişisel çalışma alanı' : 'Operasyon görünümü'}
+        fallbackTitle="Genel Bakış"
+        description={`${user.name} · ${formatOverviewDateTime(overview.generatedAt, timeZone)} itibarıyla`}
+      />
+
+      <h2 id="overview-kpis-title" className="sr-only">İş özeti</h2>
+      <div className="overview-kpis" data-scope={overview.scope} data-primary={isStaff ? active.value > 0 : approval.value > 0} role="region" aria-labelledby="overview-kpis-title">
+        {kpis.map((kpi) => (
+          <MetricStatistic
+            key={kpi.label}
+            title={kpi.label}
+            value={kpi.value}
+            linkTo={kpi.href}
+            tone={kpi.tone}
+            statusPhrase={kpi.statusPhrase}
+          />
+        ))}
+      </div>
+
+      {queue && queue.pendingCount !== overview.waitingApproval && (
+        <p className="overview-discrepancy" role="status">İş özeti ve onay kuyruğu uyuşmuyor. Kuyruktaki sayı gösteriliyor.
+          <button type="button" className="secondary-button" onClick={() => void refresh()}>Özeti yenile</button>
+        </p>
+      )}
+      <div className="overview-main-grid">
+        <div className="overview-main-column">
+        {!isStaff && <OpenSubmissionLateSection />}
+        {!isStaff && <OpenChangeRequestsSection />}
+        {!isStaff && <OpenAssignmentOffersSection />}
+        {!isStaff && <UnacceptedPastStartSection user={user} />}
+        {(isStaff || narrow) && upcoming}
+        {!isStaff && (
+          <section className="overview-section" aria-labelledby="completion-trend-title">
+            <h2 id="completion-trend-title">Tamamlanma eğilimi</h2>
+            <p>{period}</p>
+            <OperationalCard title="Tamamlanan ve iptal edilen işler">
+              <p>{overview.completedInPeriod} iş tamamlandı; {overview.cancelledInPeriod} iş iptal edildi.</p>
+              <TrendBars points={overview.completionTrend} className="overview-trend" dateLabels />
+            </OperationalCard>
+          </section>
         )}
 
         <section className="overview-section" aria-labelledby="recent-work-title">
           <h2 id="recent-work-title">Son tamamlanan işler</h2>
+          <p>{period}</p>
           {overview.recentCompletedWork.length === 0
             ? <EmptyState title="Bu dönemde tamamlanan iş bulunmuyor" />
             : <OverviewList>
@@ -313,10 +271,12 @@ export function OverviewPage({
                 ))}
               </OverviewList>
           }
+          {isStaff && <Link className="overview-queue-link" to={`${paths.jobs}?status=COMPLETED`}>Tüm tamamlanan işlerim</Link>}
         </section>
 
         </div>
         <div className="overview-main-column">
+        {!isStaff && !narrow && upcoming}
         <section className="overview-section" aria-labelledby="recent-notes-title">
           <h2 id="recent-notes-title">Son notlar</h2>
           {overview.recentNotes.length === 0

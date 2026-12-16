@@ -3,7 +3,7 @@
 - Wave 2 closed in measured scope on review of [#701](https://github.com/emrahozcelik/servora-med/pull/701) at `fa96fed`. Design baseline on 16 December 2026 is main `1c617ef`.
 - Wave 2 checkpoint, 14 December 2026, main `e9d237e4a12d2025bfebd4da10d8e5227eeef6cd`. P-06 checkpoint at `6e15c434c56b6454d431cb8b819506c308215e55`. P-04 checkpoint at `a8e849bbcb9c57dc48bbeb010d95dd0a6c68902b`. Wave 1 checkpoint, 13 December 2026, main `4d93c075dce68d4c7c6a4f49525751f67abd6f85`. The 12 December snapshot used `de296e63185e70ba05b3c74e2faff8492356968c`.
 - Workstream: UI-STANDARD-001 → UI-008 / UI-009 and the per-pattern delivery packets.
-- **[Wave 1 CLOSED in measured scope](2026-12-13-ui-009-wave-1-closeout.md)** · P-05, P-01, P-02 and P-03 CLOSED · P-14 PROTECTED. **[P-04 CLOSED for three list pilots](#72-wave-2-progress)** · **P-06 CLOSED in measured scope.** **[P-07 CLOSED in measured scope](2026-12-14-ui-009-p07-screen-states.md)** · **[P-08 CLOSED in measured scope](2026-12-14-ui-009-p08-feedback-confirmation.md)**. Eight of thirteen packages are closed (62% rounded). This counts packages, not screens. P-14 stays protected outside that count.
+- **[Wave 1 CLOSED in measured scope](2026-12-13-ui-009-wave-1-closeout.md)** · P-05, P-01, P-02 and P-03 CLOSED · P-14 PROTECTED. **[P-04 CLOSED for three list pilots](#72-wave-2-progress)** · **P-06 CLOSED in measured scope.** **[P-07 CLOSED in measured scope](2026-12-14-ui-009-p07-screen-states.md)** · **[P-08 CLOSED in measured scope](2026-12-14-ui-009-p08-feedback-confirmation.md)**. **[P-09 CLOSED in measured scope](2026-12-16-ui-009-p09-detail-sections.md)**. Nine of thirteen packages are closed (69% rounded). This counts packages, not screens. P-14 stays protected outside that count.
 - This is the program-level reading entry point, not a second design system, a new policy authority, a deployment plan or an authorization to implement. Accepted decisions and feature contracts govern. The [original catalog plan](2026-12-03-opnex-ui-pattern-catalog.md) retains the history of scope and sequencing; [DECISIONS.md UI-009](../../DECISIONS.md#ui-009-opnex-ui-pattern-catalog) records the binding decisions and amendments. The [OPNEX roadmap and decision log](2026-12-09-opnex-roadmap/README.md) remains the cross-workstream authority.
 
 ## 1. Why we are doing this
@@ -153,13 +153,13 @@ The Wave 1 cards are accepted policy. A card's acceptance is not the same as its
 | 2 | P-06 — Search and filters | CLOSED for two pilots | [#697 evidence](../evidence/ui-009-p06/README.md). One owner-accepted P3 for the temporary date draft. |
 | 2 | P-07 — State surfaces | CLOSED for four slices | [#699 acceptance](../evidence/ui-009-p07/README.md). Preserve session checks, render-time scope and independent reads. |
 | 2 | P-08 — Feedback and confirmation | CLOSED in measured scope | [#701](https://github.com/emrahozcelik/servora-med/pull/701) · [Closure record](2026-12-14-ui-009-p08-feedback-confirmation.md) · [Evidence](../evidence/ui-009-p08/final-review/). |
-| 3 | P-09 — Detail sections and progressive disclosure | [Implementation review](2026-12-16-ui-009-p09-detail-sections.md) · implementation HOLD | Domain-specific section order, readable facts and meaningful disclosure; reuse existing detail primitives. Do not force JobCard layout onto other records. |
-| 3 | P-10 — Dashboard and metrics | Candidate / HOLD | Operations/decision center, truthful metric context, drill-in and connected navigation; use existing MetricStatistic and canonical counts. No decorative analytics or invented zero values. |
+| 3 | P-09 — Detail sections and progressive disclosure | [CLOSED in measured scope](2026-12-16-ui-009-p09-detail-sections.md) · #716 | Domain-specific section order, readable facts and meaningful disclosure; reuse existing detail primitives. Do not force JobCard layout onto other records. |
+| 3 | P-10 — Dashboard and metrics | [Implementation review](2026-12-16-ui-009-p10-dashboard.md) · merge HOLD | Operations/decision center, truthful metric context, drill-in and connected navigation; use existing MetricStatistic and canonical counts. No decorative analytics or invented zero values. |
 | 3 | P-11 — Status, priority and badges | Candidate / HOLD | Codify already-owned StatusChip/PriorityChip and Two-Channel Rule; keep risk, priority, lifecycle and attention distinct. |
 | 3 | P-12 — Inputs beyond text | Candidate / HOLD | [Native date/time keyboard follow-up](2026-12-12-p12-native-date-time-keyboard-follow-up.md) starts with installed Safari and a physical keyboard. Preserve the existing WheelDateTimeField, ServoraSelect, PhoneInput and scheduling contracts. |
 | 3 | P-13 — Rhythm | Candidate / HOLD | Consistent spacing, density, typography/icon use and meaningful reduced-motion behavior; work within tokens and No-Container-Stack Rule, not a visual redesign. |
 
-Wave 3 starts with the four P-09 pilots. P-10 through P-13 remain queued.
+Wave 3 has one of five packages closed. P-10 is in implementation review. P-11 through P-13 remain queued.
 
 ## 7. What we will do next
 
@@ -249,14 +249,14 @@ Recommended progress measures for future review (no numeric target or current re
 | P-03 | CLOSED after #690 and successful exact-main CI |
 | Wave 2 | P-04, P-06, P-07 and P-08 CLOSED in measured scope (4/4). |
 | P-14 | PROTECTED |
-| Wave 3 | P-09 implemented, under review. Merge and P-10–P-13 HOLD. |
+| Wave 3 | P-09 CLOSED in measured scope. P-10 in review, merge HOLD. P-11–P-13 HOLD. |
 | General guards, UI-010 follow-up and NAV-200 | Separate decisions outside this packet |
 | Production | HOLD. The package receipt does not authorize deployment or activation. |
 
-Next checkpoint is the [P-09 implementation review](2026-12-16-ui-009-p09-detail-sections.md) for job, customer, sale and staff detail screens. No deployment is part of this review.
+Next checkpoint is the [P-10 implementation review](2026-12-16-ui-009-p10-dashboard.md) for management, staff and report summaries. No deployment is part of this review.
 
 ## 12. Source and verification record
 
 Primary sources: [UI-STANDARD-001 reviewed proposal](2026-12-03-ui-standard-001.md), [catalog and owner sequence](2026-12-03-opnex-ui-pattern-catalog.md), [accepted decisions](../../DECISIONS.md), [Wave 1 cards](../../DESIGN.md#pattern-catalog), [P-05 closure](2026-12-06-ui-009-p05-packet.md), [P-01 closure](2026-12-08-ui-009-p01-closeout-review.md), [P-02 plan](2026-12-12-ui-009-p02-overlay-focus-plan.md), [overall roadmap](2026-12-09-opnex-roadmap/README.md). Historical figures are tied to these records, not fresh measurements. The present document summarizes accepted history and proposed future work; it preserves original records and does not replace their scope.
 
-The 13 December update reconciles Wave 1. The 14 December updates record P-04, P-06 and P-07 closure, package verification, the P-08 proposal, and P-08 implementation in final review with P2-1/P2-2 closure. The 16 December update records P-08 closure and the four proposed P-09 pilots. This packet is documentation only.
+The 13 December update reconciles Wave 1. The 14 December updates record P-04, P-06 and P-07 closure, package verification, the P-08 proposal, and P-08 implementation in final review with P2-1/P2-2 closure. The 16 December update records P-08 closure and the four P-09 pilots. #716 merged at `e309382`. The package guard rejected the superseded SHA. [Main CI on the descendant including #718](https://github.com/emrahozcelik/servora-med/actions/runs/49782457365) passed 12/12 at `d23bd42`. This packet is documentation only.

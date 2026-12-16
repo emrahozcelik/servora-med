@@ -447,17 +447,10 @@ export function OpenSubmissionLateSection({ load = listOpenSubmissionLate }: {
   if (state.kind === 'error') {
     return (
       <section className="overview-section" aria-label="Onaya göndermesi geciken işler" data-open-submission-late="error">
-        <ResultState
-          status="error"
-          title="Gecikme listesi yüklenemedi"
-          description={state.message}
-          headingLevel={2}
-          action={(
-            <button className="secondary-button" type="button" onClick={() => void refresh()}>
-              Tekrar dene
-            </button>
-          )}
-        />
+        <div className="overview-discrepancy" role="alert">
+          <div><h2>Onaya gönderimi geciken işler yüklenemedi</h2>{state.message}</div>
+          <button className="secondary-button" type="button" onClick={() => void refresh()}>Tekrar dene</button>
+        </div>
       </section>
     );
   }

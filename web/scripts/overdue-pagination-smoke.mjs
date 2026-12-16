@@ -173,7 +173,7 @@ try {
 
     const retry = await visit(`${kind}-retry`, 390, 844);
     try {
-      await retry.getByText('Gecikme listesi yüklenemedi', { exact: true })
+      await retry.getByText('Onaya gönderimi geciken işler yüklenemedi', { exact: true })
         .or(retry.getByText('Gecikme geçmişi yüklenemedi', { exact: true })).waitFor();
       await capture(retry, `${kind}-error-390`, true);
       await retry.getByRole('button', { name: 'Tekrar dene' }).click();
