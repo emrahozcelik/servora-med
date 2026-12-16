@@ -75,6 +75,7 @@ async function measureLogin(page) {
       const bounds = element?.getBoundingClientRect();
       return bounds ? { width: bounds.width, height: bounds.height } : null;
     };
+    const brand = document.querySelector('.login-brand .dunya-dental-brand')?.getBoundingClientRect();
     const toggle = document.querySelector('.password-toggle');
     return {
       viewportWidth: window.innerWidth,
@@ -85,6 +86,7 @@ async function measureLogin(page) {
       titleText: document.querySelector('#login-title')?.textContent ?? null,
       eyebrowCount: document.querySelectorAll('.eyebrow').length,
       buildIdentityCount: document.querySelectorAll('.build-identity').length,
+      brandOffset: brand ? Math.abs(brand.left + brand.width / 2 - window.innerWidth / 2) : Infinity,
       brandWidth: document.querySelector('.login-brand .dunya-dental-brand')?.getBoundingClientRect().width ?? 0,
       formWidth: document.querySelector('.login-form-wrap')?.getBoundingClientRect().width ?? 0,
       toggleRect: rect(toggle),
@@ -114,6 +116,7 @@ async function verifyLogin(page, viewport, captureName) {
     `scrollHeight=${m.scrollHeight} viewport=${m.viewportHeight}`);
   check(`${label} no horizontal overflow`, m.scrollWidth <= m.viewportWidth + 1,
     `scrollWidth=${m.scrollWidth} viewport=${m.viewportWidth}`);
+  if (viewport.width <= 720) check(`${label} centered logo`, m.brandOffset <= 1, `offset=${m.brandOffset}`);
   check(`${label} brand visible`, m.brandWidth > 0, `brandWidth=${m.brandWidth}`);
   check(`${label} form keeps its centred column width`,
     Math.abs(m.formWidth - Math.min(m.viewportWidth - 32, 400)) <= 1,

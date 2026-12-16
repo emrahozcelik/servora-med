@@ -141,6 +141,42 @@ describe('Staff directory status filter', () => {
     expect(container.querySelector('[role="group"][aria-label="Personel durumu"]')).toBeNull();
   });
 
+  it('filters the authorized directory before pagination without another request', async () => {
+    const many = Array.from({ length: 8 }, (_, index) => make(`s-${index}`, `Personel ${index}`, true));
+    const target = many[7];
+    target.region = 'İzmir';
+    target.managerUserId = 'm1';
+    target.managerName = 'Deniz';
+    target.counters.overdue = 2;
+    target.user.avatarVersion = 'v1';
+    api.listStaff.mockResolvedValue(many);
+    await mount('MANAGER');
+    await act(async () => container.querySelector<HTMLElement>('[class*="pagination-next"] button')!.click());
+    const search = container.querySelector<HTMLInputElement>('input[type="search"]')!;
+    async function type(value: string) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, value);
+        search.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+    await type('personel');
+    expect(names()[0]).toBe('Personel 0');
+    await type('izmir');
+    expect(names()).toEqual(['Personel 7']);
+    expect(container.querySelector('.staff-late')?.textContent).toContain('2 geciken');
+    expect(container.querySelector('.people-list img')?.getAttribute('src')).toBe('/api/users/s-7/avatar?v=v1');
+    await type('');
+    const [region, manager] = container.querySelectorAll('select');
+    await act(async () => { manager.value = 'm1'; manager.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(names()).toEqual(['Personel 7']);
+    await act(async () => { region.value = 'Marmara'; region.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(names()).toEqual([]);
+    expect(container.textContent).toContain('Filtrelere uygun personel bulunamadı');
+    await act(async () => container.querySelector<HTMLButtonElement>('.staff-search button')!.click());
+    expect(names()).toHaveLength(6);
+    expect(api.listStaff).toHaveBeenCalledTimes(1);
+  });
+
   it('shows six staff per page and resets the page after a status switch', async () => {
     const many = Array.from({ length: 8 }, (_, index) => make(`s-${index}`, `Personel ${index}`, true));
     api.listStaff.mockImplementation(async (status: string) => status === 'inactive' ? [leftStaff] : many);
