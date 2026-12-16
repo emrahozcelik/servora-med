@@ -25,6 +25,7 @@ const MIGRATION_083 = '083_outcome_review';
 const MIGRATION_084 = '084_outcome_review_continuity';
 const MIGRATION_085 = '085_outcome_withdrawal_review';
 const MIGRATION_086 = '086_outcome_followup_withdrawal';
+const MIGRATION_087 = '087_eng_meeting_history';
 
 async function withSchema(run: (pool: Pool) => Promise<void>): Promise<void> {
   const admin = new Pool({ connectionString: databaseUrl });
@@ -195,7 +196,7 @@ describe.skipIf(!databaseUrl)('PM past-meeting recovery migration 082', () => {
       )).rows;
 
       const upgrade = await runMigrations({ migrationsDirectory, store });
-      expect(upgrade).toEqual({ appliedVersions: [MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086] });
+      expect(upgrade).toEqual({ appliedVersions: [MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086, MIGRATION_087] });
       expect(await runMigrations({ migrationsDirectory, store })).toEqual({ appliedVersions: [] });
 
       const afterJobs = (await pool.query(
@@ -226,8 +227,8 @@ describe.skipIf(!databaseUrl)('PM past-meeting recovery migration 082', () => {
       }
 
       const catalog = await loadMigrationCatalog(migrationsDirectory);
-      expect(catalog.head?.version).toBe(MIGRATION_086);
-      expect(getHealthSchemaVersionMismatchError(catalog, MIGRATION_086)).toBeNull();
+      expect(catalog.head?.version).toBe(MIGRATION_087);
+      expect(getHealthSchemaVersionMismatchError(catalog, MIGRATION_087)).toBeNull();
       expect(getHealthSchemaVersionMismatchError(catalog, MIGRATION_081)).not.toBeNull();
     } finally {
       await pool?.end();
@@ -529,12 +530,12 @@ describe.skipIf(!databaseUrl)('PM past-meeting recovery migration 082', () => {
   }, 120_000);
 });
 
-describe.skipIf(!databaseUrl)('Outcome continuity migrations 084 through 086', () => {
+describe.skipIf(!databaseUrl)('Outcome continuity migrations 084 through 087', () => {
   it.each([
-    [82, MIGRATION_082, [MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086]],
-    [83, MIGRATION_083, [MIGRATION_084, MIGRATION_085, MIGRATION_086]],
-    [84, MIGRATION_084, [MIGRATION_085, MIGRATION_086]],
-    [85, MIGRATION_085, [MIGRATION_086]],
+    [82, MIGRATION_082, [MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086, MIGRATION_087]],
+    [83, MIGRATION_083, [MIGRATION_084, MIGRATION_085, MIGRATION_086, MIGRATION_087]],
+    [84, MIGRATION_084, [MIGRATION_085, MIGRATION_086, MIGRATION_087]],
+    [85, MIGRATION_085, [MIGRATION_086, MIGRATION_087]],
   ] as const)('upgrades 0%i without rewriting the prefix or reapplying it', async (through, head, pending) => {
     const prefix = await mkdtemp(path.join(tmpdir(), 'outcome-prefix-'));
     try {

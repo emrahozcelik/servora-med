@@ -87,7 +87,14 @@ describe.skipIf(!databaseUrl)('SALE-QTY-001 forward migration', () => {
       const sale = await f.service.createSaleFromVisit(f.staff, f.visitId, f.input);
       const before = (await pool.query('SELECT *,xmin::text FROM job_card_sale_items ORDER BY id')).rows;
       const receipts = (await pool.query('SELECT *,xmin::text FROM processed_actions ORDER BY id')).rows;
-      const audit = (await pool.query('SELECT *,xmin::text FROM job_card_activity_logs ORDER BY id')).rows;
+      const stripEngColumns = (rows: Array<Record<string, unknown>>) => rows.map((row) => {
+        const copy = { ...row };
+        delete copy.meeting_proposal_submission_id;
+        delete copy.meeting_proposal_previous_activity_id;
+        delete copy.meeting_proposal_receipt_id;
+        return copy;
+      });
+      const audit = stripEngColumns((await pool.query('SELECT *,xmin::text FROM job_card_activity_logs ORDER BY id')).rows);
       const storageBefore = await tableStorage(pool);
       await dropFixtureOnlyColumns(pool);
       // Hold a real reader lock and observe the migration waiting, rather than inferring lock behavior.
@@ -109,7 +116,7 @@ describe.skipIf(!databaseUrl)('SALE-QTY-001 forward migration', () => {
         blocker.release();
         await upgrade;
       }
-      expect(await upgrade).toEqual({ appliedVersions: ['058_sale_integer_quantity', '059_crm_duplicate_read_indexes', '060_crm_duplicate_review_decisions', '061_weekly_report_removal', '062_follow_up_cycle_end_reason', '063_job_card_early_start_authorizations', '064_job_card_change_requests', '065_job_card_assignment_offers', '066_overdue_correction_deadline_and_extension', '067_overdue_delivery_identity_per_incident', '068_weekly_report_workweek', '069_lateness_alerts_and_quiet_hours', '070_overdue_incident_invalidation_closure', '071_sale_standalone_and_delivery_link', '072_sale_submit_without_start', '073_assignment_offer_time_proposal', '074_installation_operator_and_module_state', '075_installation_module_registry_widening', '076_assignment_offer_suggested_solution', '077_change_request_acknowledged_only', '078_sale_delivery_attempt_foundation', '079_sale_delivery_attempts_writer', '080_demo_data_retirement', '081_user_avatars', '082_past_meeting_recovery', '083_outcome_review', '084_outcome_review_continuity', '085_outcome_withdrawal_review', '086_outcome_followup_withdrawal'] });
+      expect(await upgrade).toEqual({ appliedVersions: ['058_sale_integer_quantity', '059_crm_duplicate_read_indexes', '060_crm_duplicate_review_decisions', '061_weekly_report_removal', '062_follow_up_cycle_end_reason', '063_job_card_early_start_authorizations', '064_job_card_change_requests', '065_job_card_assignment_offers', '066_overdue_correction_deadline_and_extension', '067_overdue_delivery_identity_per_incident', '068_weekly_report_workweek', '069_lateness_alerts_and_quiet_hours', '070_overdue_incident_invalidation_closure', '071_sale_standalone_and_delivery_link', '072_sale_submit_without_start', '073_assignment_offer_time_proposal', '074_installation_operator_and_module_state', '075_installation_module_registry_widening', '076_assignment_offer_suggested_solution', '077_change_request_acknowledged_only', '078_sale_delivery_attempt_foundation', '079_sale_delivery_attempts_writer', '080_demo_data_retirement', '081_user_avatars', '082_past_meeting_recovery', '083_outcome_review', '084_outcome_review_continuity', '085_outcome_withdrawal_review', '086_outcome_followup_withdrawal', '087_eng_meeting_history'] });
       const storageAfter = await tableStorage(pool);
       expect(storageBefore.typmod).toBe(786439); // NUMERIC(12,3)
       expect(storageAfter.typmod).toBe(-1); // unrestricted NUMERIC
@@ -117,7 +124,7 @@ describe.skipIf(!databaseUrl)('SALE-QTY-001 forward migration', () => {
       expect(storageAfter.bytes).toBe(storageBefore.bytes);
       expect(storageAfter.indexes).toEqual(storageBefore.indexes);
       console.info('SALE_QTY_MIGRATION_STORAGE', JSON.stringify({ before: storageBefore, after: storageAfter, accessExclusiveWaitObserved: true }));
-      expect((await pool.query('SELECT *,xmin::text FROM job_card_activity_logs ORDER BY id')).rows).toEqual(audit);
+      expect(stripEngColumns((await pool.query('SELECT *,xmin::text FROM job_card_activity_logs ORDER BY id')).rows)).toEqual(audit);
       expect((await pool.query('SELECT *,xmin::text FROM job_card_sale_items ORDER BY id')).rows).toEqual(before);
       expect((await pool.query('SELECT *,xmin::text FROM processed_actions ORDER BY id')).rows).toEqual(receipts.map(row => ({ ...row, writer_generation_id: null })));
       expect(await f.service.createSaleFromVisit(f.staff, f.visitId, f.input)).toEqual(sale);

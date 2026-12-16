@@ -41,8 +41,8 @@ export function BusinessTrendView({ report }: { report: BusinessTrendReportRespo
 
   return <section className="business-trend" aria-labelledby={`${id}-title`}>
     <div className="business-trend-heading">
-      <div><h2 id={`${id}-title`}>Ziyaretten satışa</h2><p>Ekibin müşteriyle teması, takibi ve ticari sonuçları.</p></div>
-      <span className="business-trend-period">{observedLabel}</span>
+      <div><h2 id={`${id}-title`}>Ziyaretten satışa</h2><p>Yönetici onaylı kayıtlar · Takipler ziyaretlere dahildir.</p></div>
+      <span className="business-trend-period">{observedLabel}{comparison && <> · Önceki dönem {dateLabel(comparison.range.from)} – {dateLabel(comparison.range.to)}</>}</span>
     </div>
     <dl className="business-trend-totals">
       {series.map((s) => <div key={s.key} className={`business-series business-series--${s.key}`}>

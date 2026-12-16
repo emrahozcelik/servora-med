@@ -122,17 +122,17 @@ describe('loadMigrationCatalog', () => {
     expect(catalog.head?.version).toBe('003_c');
   });
 
-  it('proves real repository catalog: count 86, first 001_auth_foundation, last 086_outcome_followup_withdrawal', async () => {
+  it('proves real repository catalog: count 87, first 001_auth_foundation, last 087_eng_meeting_history', async () => {
     const migrationsDirectory = fileURLToPath(new URL('../src/db/migrations', import.meta.url));
     const catalog = await loadMigrationCatalog(migrationsDirectory);
-    expect(catalog.count).toBe(86);
+    expect(catalog.count).toBe(87);
     expect(catalog.entries[0]?.version).toBe('001_auth_foundation');
     expect(catalog.entries[0]?.number).toBe(1);
-    expect(catalog.head?.version).toBe('086_outcome_followup_withdrawal');
-    expect(catalog.head?.number).toBe(86);
+    expect(catalog.head?.version).toBe('087_eng_meeting_history');
+    expect(catalog.head?.number).toBe(87);
     // No throw means validation PASS, contiguity enforced from 001
     expect(catalog.entries.map((e) => e.number)).toEqual(
-      Array.from({ length: 86 }, (_, i) => i + 1),
+      Array.from({ length: 87 }, (_, i) => i + 1),
     );
   });
 
@@ -271,7 +271,7 @@ describe('compareMigrationState', () => {
     expect(result.status).toBe('BEHIND');
     if (result.status === 'BEHIND') {
       expect(result.appliedHead).toBe('029_messaging_conversation_archive');
-      expect(result.expectedHead).toBe('086_outcome_followup_withdrawal');
+      expect(result.expectedHead).toBe('087_eng_meeting_history');
       expect(result.pendingVersions).toEqual([
         '030_backup_domain_foundation',
         '031_backup_engine_failure_taxonomy_and_dump_version',
@@ -310,6 +310,7 @@ describe('compareMigrationState', () => {
         '084_outcome_review_continuity',
         '085_outcome_withdrawal_review',
         '086_outcome_followup_withdrawal',
+        '087_eng_meeting_history',
       ]);
     }
   });
@@ -360,10 +361,10 @@ describe('parseMigrationVersion / parseMigrationFilename', () => {
 });
 
 describe('compareMigrationState strict AHEAD (SD1 repair)', () => {
-  it('full catalog + 087_future → AHEAD', async () => {
+  it('full catalog + 088_future → AHEAD', async () => {
     const migrationsDirectory = fileURLToPath(new URL('../src/db/migrations', import.meta.url));
     const catalog = await loadMigrationCatalog(migrationsDirectory);
-    const applied = [...catalog.entries.map((e) => e.version), '087_future'];
+    const applied = [...catalog.entries.map((e) => e.version), '088_future'];
     const result = compareMigrationState(catalog, applied);
     expect(result.status).toBe('AHEAD');
   });
@@ -411,10 +412,10 @@ describe('compareMigrationState strict AHEAD (SD1 repair)', () => {
     const result = compareMigrationState(catalog, applied);
     expect(result.status).toBe('DIVERGED');
   });
-  it('full catalog + 087_alpha + 087_beta (duplicate number) → DIVERGED', async () => {
+  it('full catalog + 088_alpha + 088_beta (duplicate number) → DIVERGED', async () => {
     const migrationsDirectory = fileURLToPath(new URL('../src/db/migrations', import.meta.url));
     const catalog = await loadMigrationCatalog(migrationsDirectory);
-    const applied = [...catalog.entries.map((e) => e.version), '087_alpha', '087_beta'];
+    const applied = [...catalog.entries.map((e) => e.version), '088_alpha', '088_beta'];
     const result = compareMigrationState(catalog, applied);
     expect(result.status).toBe('DIVERGED');
     if (result.status === 'DIVERGED') expect(result.reason).toBe('DUPLICATE_APPLIED_MIGRATION_NUMBER');
@@ -425,12 +426,12 @@ describe('compareMigrationState strict AHEAD (SD1 repair)', () => {
     const result = compareMigrationState(catalog, applied);
     expect(result.status).toBe('DIVERGED');
   });
-  it('full catalog + 087_future_a + 088_future_b → AHEAD', async () => {
+  it('full catalog + 088_future_a + 089_future_b → AHEAD', async () => {
     const catalog = await loadMigrationCatalog(fileURLToPath(new URL('../src/db/migrations', import.meta.url)));
-    const applied = [...catalog.entries.map((e) => e.version), '087_future_a', '088_future_b'];
+    const applied = [...catalog.entries.map((e) => e.version), '088_future_a', '089_future_b'];
     const result = compareMigrationState(catalog, applied);
     expect(result.status).toBe('AHEAD');
-    if (result.status === 'AHEAD') expect(result.unexpectedVersions).toEqual(['087_future_a', '088_future_b']);
+    if (result.status === 'AHEAD') expect(result.unexpectedVersions).toEqual(['088_future_a', '089_future_b']);
   });
   it('full catalog + 036_other_branch (lower than head) → DIVERGED', async () => {
     const catalog = await loadMigrationCatalog(fileURLToPath(new URL('../src/db/migrations', import.meta.url)));

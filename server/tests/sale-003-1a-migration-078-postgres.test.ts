@@ -28,6 +28,7 @@ const MIGRATION_083 = '083_outcome_review';
 const MIGRATION_084 = '084_outcome_review_continuity';
 const MIGRATION_085 = '085_outcome_withdrawal_review';
 const MIGRATION_086 = '086_outcome_followup_withdrawal';
+const MIGRATION_087 = '087_eng_meeting_history';
 const EVIDENCE_COLUMNS = [
   'delivery_predecessor_id',
   'delivery_evidence',
@@ -166,15 +167,15 @@ async function readCheckValues(pool: Pool, constraintName: string): Promise<stri
 describe.skipIf(!databaseUrl)('SALE-003.1A migration 078', () => {
   it('installs under the exact catalog head with nullable marker columns and the delivery indexes', async () => {
     const catalog = await loadMigrationCatalog(migrationsDirectory);
-    expect(catalog.count).toBe(86);
-    expect(catalog.head?.version).toBe(MIGRATION_086);
+    expect(catalog.count).toBe(87);
+    expect(catalog.head?.version).toBe(MIGRATION_087);
 
     await withSchema(async (pool) => {
       const history = (await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version',
       )).rows.map((row) => row.version);
-      expect(history).toHaveLength(86);
-      expect(history.at(-1)).toBe(MIGRATION_086);
+      expect(history).toHaveLength(87);
+      expect(history.at(-1)).toBe(MIGRATION_087);
       expect(await runMigrations({
         migrationsDirectory, store: new PostgresMigrationStore(pool),
       })).toEqual({ appliedVersions: [] });
@@ -476,7 +477,9 @@ describe.skipIf(!databaseUrl)('SALE-003.1A migration 078', () => {
           'SELECT to_jsonb(i) AS row FROM job_card_delivery_items i ORDER BY i.id',
         )).rows.map((row) => row.row);
         const activitiesBefore = (await pool.query<{ row: Record<string, unknown> }>(
-          'SELECT to_jsonb(a) AS row FROM job_card_activity_logs a ORDER BY a.id',
+          `SELECT (to_jsonb(a) - 'meeting_proposal_submission_id'
+                   - 'meeting_proposal_previous_activity_id' - 'meeting_proposal_receipt_id') AS row
+             FROM job_card_activity_logs a ORDER BY a.id`,
         )).rows.map((row) => row.row);
         const countsBefore = {
           jobCards: (await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM job_cards')).rows[0]!.n,
@@ -487,7 +490,7 @@ describe.skipIf(!databaseUrl)('SALE-003.1A migration 078', () => {
         const upgrade = await runMigrations({
           migrationsDirectory, store: new PostgresMigrationStore(pool),
         });
-        expect(upgrade).toEqual({ appliedVersions: [MIGRATION_078, MIGRATION_079, MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086] });
+        expect(upgrade).toEqual({ appliedVersions: [MIGRATION_078, MIGRATION_079, MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086, MIGRATION_087] });
 
         const rowsAfter = (await pool.query<{ row: Record<string, unknown> }>(
           `SELECT (to_jsonb(j) - 'delivery_predecessor_id' - 'delivery_evidence'
@@ -501,7 +504,9 @@ describe.skipIf(!databaseUrl)('SALE-003.1A migration 078', () => {
           'SELECT to_jsonb(i) AS row FROM job_card_delivery_items i ORDER BY i.id',
         )).rows.map((row) => row.row)).toEqual(itemsBefore);
         expect((await pool.query<{ row: Record<string, unknown> }>(
-          'SELECT to_jsonb(a) AS row FROM job_card_activity_logs a ORDER BY a.id',
+          `SELECT (to_jsonb(a) - 'meeting_proposal_submission_id'
+                   - 'meeting_proposal_previous_activity_id' - 'meeting_proposal_receipt_id') AS row
+             FROM job_card_activity_logs a ORDER BY a.id`,
         )).rows.map((row) => row.row)).toEqual(activitiesBefore);
         expect({
           jobCards: (await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM job_cards')).rows[0]!.n,

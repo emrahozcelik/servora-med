@@ -1,5 +1,7 @@
 import type { PoolClient } from 'pg';
 
+import { ENG_HEAD, engGuardHashes, verifyEngGuards, verifyEngInventory, verifyEngRestoreSlots } from './eng-access.js';
+
 type Connection = Pick<PoolClient, 'query'>;
 export const OUTCOME_HEAD = '083_outcome_review';
 /** V3-FIX-01/02 head. 084 widens two vocabularies and the reviewed commit guard. */
@@ -36,9 +38,14 @@ const outcomeGuardHashes: Readonly<Record<string, readonly [string, string]>> = 
     '3ba1d2bbcca1b3fe53edfb1b853e0412f5f27c1893ee72ad65216d1b55b5b95b',
     '9626f4bdba22cb535146502bf8c4ba11fbcc8b389445607c56393d72d5ee11ac',
   ],
+  // 087 adds the ENG history guards without changing either V3 routine.
+  [ENG_HEAD]: [
+    '3ba1d2bbcca1b3fe53edfb1b853e0412f5f27c1893ee72ad65216d1b55b5b95b',
+    '9626f4bdba22cb535146502bf8c4ba11fbcc8b389445607c56393d72d5ee11ac',
+  ],
 };
 
-export function isOutcomeHead(head: string | undefined): head is typeof OUTCOME_HEAD | typeof OUTCOME_CONTINUITY_HEAD | typeof OUTCOME_WITHDRAWAL_HEAD | typeof OUTCOME_FOLLOWUP_HEAD {
+export function isOutcomeHead(head: string | undefined): head is typeof OUTCOME_HEAD | typeof OUTCOME_CONTINUITY_HEAD | typeof OUTCOME_WITHDRAWAL_HEAD | typeof OUTCOME_FOLLOWUP_HEAD | typeof ENG_HEAD {
   return !!head && Object.hasOwn(outcomeGuardHashes, head);
 }
 
@@ -49,7 +56,76 @@ export function outcomeGuardHashesFor(head: string): readonly [string, string] {
 }
 
 // Trigger execution uses the registered OID. Runtime needs no schema or routine grant.
-export async function verifyOutcomeGuards(client: Connection, owner: string, hashes: readonly [string, string]) {
+export async function verifyOutcomeGuards(client: Connection, owner: string, hashes: readonly [string, string], head?: string) {
+  if (head === ENG_HEAD) {
+    const { rows } = await client.query<{ valid: boolean }>(`
+      WITH guards AS (
+        SELECT oid FROM pg_namespace n WHERE nspname='servora_guard' AND nspowner=$1::regrole
+          AND NOT EXISTS (SELECT FROM aclexplode(coalesce(nspacl,acldefault('n',nspowner))) WHERE grantee<>nspowner)
+      ), routines AS (
+        SELECT p.* FROM pg_proc p WHERE pronamespace IN (SELECT oid FROM guards)
+      ), triggers AS (
+        SELECT t.*,c.relname,c.relnamespace,p.proname FROM pg_trigger t
+          JOIN pg_class c ON c.oid=t.tgrelid LEFT JOIN routines p ON p.oid=t.tgfoid
+        WHERE NOT t.tgisinternal
+      )
+      SELECT (SELECT count(*)=1 FROM guards)
+        AND NOT EXISTS (SELECT FROM pg_class WHERE relnamespace IN (SELECT oid FROM guards))
+        AND NOT EXISTS (SELECT FROM pg_type WHERE typnamespace IN (SELECT oid FROM guards))
+        AND NOT EXISTS (SELECT FROM pg_default_acl WHERE defaclnamespace IN (SELECT oid FROM guards))
+        AND (SELECT count(*)=4
+          AND count(*) FILTER (WHERE proname='outcome_write_guard')=1
+          AND count(*) FILTER (WHERE proname='outcome_commit_guard')=1
+          AND count(*) FILTER (WHERE proname='eng_history_write')=1
+          AND count(*) FILTER (WHERE proname='eng_history_commit')=1
+          AND bool_and((
+            proowner=$1::regrole AND pronargs=0 AND prokind='f' AND prorettype='trigger'::regtype
+            AND prolang=(SELECT oid FROM pg_language WHERE lanname='plpgsql')
+            AND NOT proleakproof AND NOT proretset AND NOT proisstrict
+            AND provolatile='v' AND proparallel='u' AND proconfig=ARRAY['search_path=pg_catalog, pg_temp']
+            AND NOT EXISTS (SELECT FROM aclexplode(coalesce(proacl,acldefault('f',proowner))) WHERE grantee<>proowner)
+            AND CASE proname
+              WHEN 'outcome_write_guard' THEN NOT prosecdef
+                AND encode(sha256(convert_to(prosrc,'UTF8')),'hex')=$2
+              WHEN 'outcome_commit_guard' THEN NOT prosecdef
+                AND encode(sha256(convert_to(prosrc,'UTF8')),'hex')=$3
+              WHEN 'eng_history_write' THEN prosecdef
+                AND encode(sha256(convert_to(prosrc,'UTF8')),'hex')=$6
+              WHEN 'eng_history_commit' THEN prosecdef
+                AND encode(sha256(convert_to(prosrc,'UTF8')),'hex')=$7
+              ELSE false END
+          ) IS TRUE) FROM routines)
+        AND (SELECT count(*)=cardinality($4::text[])+cardinality($5::text[])+9
+          AND count(*) FILTER (WHERE (
+            relnamespace='public'::regnamespace AND tgenabled='O' AND tgqual IS NULL
+            AND tgnargs=0 AND tgattr=''::int2vector AND tgoldtable IS NULL AND tgnewtable IS NULL
+            AND ((tgname='outcome_write' AND proname='outcome_write_guard' AND relname=ANY($4)
+              AND tgtype=CASE relname WHEN 'job_cards' THEN 23 ELSE 27 END
+              AND tgconstraint=0 AND NOT tgdeferrable AND NOT tginitdeferred)
+            OR (tgname='outcome_commit' AND proname='outcome_commit_guard' AND relname=ANY($5)
+              AND tgtype=CASE relname WHEN 'job_cards' THEN 21 ELSE 29 END
+              AND tgconstraint<>0 AND tgdeferrable AND tginitdeferred))
+          ))=cardinality($4::text[])+cardinality($5::text[])
+          AND bool_and((
+            relnamespace='public'::regnamespace AND tgenabled='O'
+            AND tgnargs=0 AND tgattr=''::int2vector AND tgoldtable IS NULL AND tgnewtable IS NULL
+            AND (
+              (tgqual IS NULL AND (
+                (tgname='outcome_write' AND proname='outcome_write_guard' AND relname=ANY($4)
+                  AND tgtype=CASE relname WHEN 'job_cards' THEN 23 ELSE 27 END
+                  AND tgconstraint=0 AND NOT tgdeferrable AND NOT tginitdeferred)
+                OR (tgname='outcome_commit' AND proname='outcome_commit_guard' AND relname=ANY($5)
+                  AND tgtype=CASE relname WHEN 'job_cards' THEN 21 ELSE 29 END
+                  AND tgconstraint<>0 AND tgdeferrable AND tginitdeferred)))
+              OR (tgname IN ('eng_write_after','eng_write_before','eng_commit')
+                AND proname IN ('eng_history_write','eng_history_commit'))
+            )
+          ) IS TRUE) FROM triggers) AS valid
+    `, [owner, ...hashes, writeTables, commitTables,
+      engGuardHashes.eng_history_write, engGuardHashes.eng_history_commit]);
+    if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
+    return;
+  }
   const { rows } = await client.query<{ valid: boolean }>(`
     WITH guards AS (
       SELECT oid FROM pg_namespace n WHERE nspname='servora_guard' AND nspowner=$1::regrole
@@ -101,7 +177,13 @@ export async function resealRestoredGuards(client: Connection) {
   const { rows: ledger } = await client.query<{ version: string }>(
     'SELECT version FROM public.schema_migrations ORDER BY version DESC LIMIT 1',
   );
-  await verifyOutcomeGuards(client, rows[0].owner, outcomeGuardHashesFor(ledger[0]?.version ?? ''));
+  const head = ledger[0]?.version ?? '';
+  await verifyOutcomeGuards(client, rows[0].owner, outcomeGuardHashesFor(head), head);
+  if (head === ENG_HEAD) {
+    await verifyEngGuards(client, rows[0].owner);
+    await verifyEngInventory(client);
+    await verifyEngRestoreSlots(client);
+  }
   // COPY precedes constraint triggers. A valid catalog does not certify copied state.
   // Recheck all restored aggregates with the pinned commit function itself.
   // A temporary input avoids UPDATEs, version changes and user triggers on business rows.
