@@ -234,48 +234,72 @@ export function StaffDirectoryView({ filters, onFiltersChange, profiles, onOpen,
   const boundedOffset = Math.min(pageOffset, lastListPageOffset(visible.length));
   const emptyTitle = statusFilter === 'inactive' ? 'Pasif personel profili yok'
     : statusFilter === 'all' ? 'Personel profili yok' : 'Aktif personel profili yok';
-  return <main className="workspace">
+  return <main className="workspace staff-directory">
     <PageHeader fallbackTitle="Personel" />
-    {onStatusFilterChange && <PeopleStatusFilter value={statusFilter} onChange={(next) => { update(emptyFilters); onStatusFilterChange(next); }} label="Personel durumu" />}
-    {!isFiltering && profiles.length > 0 && <div className="staff-search" role="search" aria-label="Personel filtreleri">
-      <label>Ad veya bölge<input className="form-control" type="search" value={current.query}
-        onChange={event => update({ ...current, query: event.target.value })} /></label>
-      <label>Bölge<select className="form-control" value={current.region} onChange={event => update({ ...current, region: event.target.value })}>
-        <option value="">Tümü</option>
-        {[...regions].sort((a, b) => a.localeCompare(b, 'tr')).map(region => <option key={region}>{region}</option>)}
-      </select></label>
-      <label>Yönetici<select className="form-control" value={current.manager} onChange={event => update({ ...current, manager: event.target.value })}>
-        <option value="">Tümü</option>
-        {[...managers].sort((a, b) => a[1].localeCompare(b[1], 'tr')).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-      </select></label>
-      <button type="button" className="secondary-button" onClick={() => update(emptyFilters)}>Filtreleri temizle</button>
-    </div>}
+    <div className="staff-toolbar">
+      {onStatusFilterChange && <PeopleStatusFilter value={statusFilter} onChange={(next) => { update(emptyFilters); onStatusFilterChange(next); }} label="Personel durumu" />}
+      {!isFiltering && profiles.length > 0 && <div className="staff-search" role="search" aria-label="Personel filtreleri">
+        <label className="staff-query">
+          <span className="sr-only">Ad veya bölge</span>
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" />
+          </svg>
+          <input className="form-control" type="search" placeholder="Personel veya bölge ara" value={current.query}
+            onChange={event => update({ ...current, query: event.target.value })} />
+        </label>
+        <label className="staff-choice">Bölge
+          <select value={current.region} onChange={event => update({ ...current, region: event.target.value })}>
+            <option value="">Tümü</option>
+            {[...regions].sort((a, b) => a.localeCompare(b, 'tr')).map(region => <option key={region}>{region}</option>)}
+          </select>
+        </label>
+        <label className="staff-choice">Yönetici
+          <select value={current.manager} onChange={event => update({ ...current, manager: event.target.value })}>
+            <option value="">Tümü</option>
+            {[...managers].sort((a, b) => a[1].localeCompare(b[1], 'tr')).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>
+        <button type="button" className="secondary-button" onClick={() => update(emptyFilters)}>Temizle</button>
+      </div>}
+    </div>
     {isFiltering ? <p role="status" aria-live="polite" aria-busy="true" className="muted-copy">Seçilen personel listesi yükleniyor…</p>
       : profiles.length === 0 ? <EmptyState title={emptyTitle}
         description={statusFilter === 'all' ? 'Aktif ve pasif profiller burada görünür.' : undefined} />
       : visible.length === 0 ? <EmptyState title="Filtrelere uygun personel bulunamadı" />
-      : <ul className="people-list">{visible.slice(boundedOffset, boundedOffset + DEFAULT_LIST_PAGE_SIZE).map((profile) => <li key={profile.id}>
-        <article className="people-row people-list-card" data-staff-id={profile.user.id}
-          onClick={(event) => openCardIfEmpty(event, onOpen, profile.user.id)}>
-          <span aria-hidden="true"><UserAvatar userId={profile.user.id} name={profile.user.name}
-            src={userAvatarSrc(profile.user.id, profile.user.avatarVersion)} /></span>
-          <div className="people-identity">
-            <div className="staff-name">
-              <h2><Link className="people-title-link" to={paths.staffProfile(profile.user.id)}>{profile.user.name}</Link></h2>
-              {!profile.user.isActive && <span className="staff-inactive">Pasif</span>}
-            </div>
-            <span className="text-muted">
-              {profile.title || 'Unvan belirtilmedi'}{profile.region && ` · ${profile.region}`} · {' '}
-              {profile.managerName ? <><strong>Yönetici</strong> {profile.managerName}</> : 'Yönetici atanmadı'}
-            </span>
-          </div>
-          <div className="staff-counts">
-            <span>{profile.counters.open} açık</span>
-            <span>{profile.counters.waitingApproval} onay bekliyor</span>
-            {profile.counters.overdue > 0 && <span className="staff-late"><span aria-hidden="true">⚠ </span>{profile.counters.overdue} geciken</span>}
-          </div>
-        </article>
-      </li>)}</ul>}
+      : <div className="staff-results">
+        <div className="staff-columns" aria-hidden="true">
+          <span>Personel</span><span>Unvan ve bölge</span><span>Yönetici</span><span>İş yükü</span>
+        </div>
+        <ul className="people-list">
+          {visible.slice(boundedOffset, boundedOffset + DEFAULT_LIST_PAGE_SIZE).map((profile) => <li key={profile.id}>
+            <article className="people-row people-list-card" data-staff-id={profile.user.id}
+              onClick={(event) => openCardIfEmpty(event, onOpen, profile.user.id)}>
+              <div className="people-identity">
+                <span aria-hidden="true"><UserAvatar userId={profile.user.id} name={profile.user.name}
+                  src={userAvatarSrc(profile.user.id, profile.user.avatarVersion)} /></span>
+                <div className="staff-name">
+                  <h2><Link className="people-title-link" to={paths.staffProfile(profile.user.id)}>{profile.user.name}</Link></h2>
+                  {!profile.user.isActive && <span className="staff-inactive">Pasif</span>}
+                </div>
+              </div>
+              <div className="staff-position">
+                <span>{profile.title || 'Unvan belirtilmedi'}</span>
+                {profile.region && <span className="staff-region">{profile.region}</span>}
+              </div>
+              <div className="staff-manager">
+                {profile.managerName ? <><strong>Yönetici</strong> {profile.managerName}</> : 'Yönetici atanmadı'}
+              </div>
+              <div className="staff-counts">
+                <span>{profile.counters.open} açık</span>
+                <span>{profile.counters.waitingApproval} onay bekliyor</span>
+                {profile.counters.overdue > 0 && <span className="staff-late"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+                  <path d="M12 3 2 21h20L12 3Z M12 9v5m0 2v2" />
+                </svg> {profile.counters.overdue} geciken</span>}
+              </div>
+            </article>
+          </li>)}
+        </ul>
+      </div>}
     {!isFiltering && <ServoraListPagination total={visible.length} offset={boundedOffset} label="Personel sayfaları" itemName="personel" onOffsetChange={onPageChange} />}
   </main>;
 }
