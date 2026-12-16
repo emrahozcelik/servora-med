@@ -1,6 +1,8 @@
 # UI-GUARD-001 — Platform-wide unsaved-changes guard
 
-Status: **phases 1–3 implemented in this PR; phases 4–6 pending.** The owner
+Status: **phases 1–3 and 6 merged in #711 (`a730569`, deployed 2026-12-16);
+phase 4 implemented on `feat/ui-guard-001-phase4-forms` (§5a, §7a); phase 5
+pending.** The owner
 accepted the approach on 2026-12-15, after the VISIT-SUBMIT-001 C research:
 a single-route data-router shell plus one shared guard, delivered as a
 separate PR. That acceptance is not a merge or deploy approval. The owner
@@ -160,16 +162,38 @@ The record is the job (`samePathname`). A confirmed meeting save calls
 `saved()`, so a leave held during the save continues; an aborted or
 superseded save does not. The VISIT-SUBMIT-001 A/B gate is unchanged.
 
+## 5a. Phase 4 forms
+
+UI-009 screen spec: no screen, region or layout changes. Each form only
+reports its state to the existing guard, which shows the accepted P-02 dialog;
+the leave paths are the P-03 ones in §3. Pattern IDs: P-02, P-03. Owned
+components: `ConfirmationAction` (inside the guard), `ResponsiveFormDrawer`
+(delivery attempt). No new pattern or exception.
+
+All three screens are keyed by path parameters (`/jobs/:id` and
+`/customers/:customerId/contacts/:contactId`), so each form passes
+`sameRecord: samePathname`.
+
+| Form | File | Label | States | `saved()` / `release()` |
+| --- | --- | --- | --- | --- |
+| Weekly report draft (staff, while the report is editable) | `web/src/jobs/WeeklyReportDetail.tsx` | Haftalık rapor taslağı | `dirty`: the existing structural comparison with the last saved draft (`isFormDirty`). `saving`: a draft save is in flight. No `unconfirmed`: the draft PATCH keeps no replay, and a failed save leaves the form dirty. | `saved()` after a stored draft. |
+| Delivery attempt drawer (manager) | `web/src/jobs/SaleDeliveryAttemptDrawer.tsx` | Teslimat denemesi | `dirty`: a reason, the confirmation or a delivery field differs from what the drawer opened with. `saving`: the POST is in flight. `unconfirmed`: an ambiguous answer froze the exact retry (same `clientActionId`), which exists only in this drawer. | `saved()` after the 201, before the drawer closes. |
+| Contact edit (manager, admin) | `web/src/ContactManagement.tsx` | İlgili kişi bilgileri | `dirty`: the uncontrolled inputs differ from the loaded record (the same `compareFields` the save uses), or a compared or merged draft is open. `saving`: a field save is in flight. No `unconfirmed`: a lost answer is resolved by comparing with the current record, not by a retained replay. | `saved()` after a stored save. `release()` before the redirect that follows a permanent delete. |
+
+Closing the delivery drawer itself (its close button or "Vazgeç") is not a
+page leave and is not held; the guard covers leaving the page. The contact
+form's "Vazgeç" navigates to the customer, so it is held like any other leave.
+
 ## 6. Rollout
 
 | Phase | Scope | Status |
 | --- | --- | --- |
-| 1 | Data-router shell and shared guard | This PR |
-| 2 | Customer visit pilot, #710 protection moved to the shared guard | This PR |
-| 3 | Staff, manager and operator regression, seven UI-003 modes | This PR |
-| 4 | Weekly report, delivery attempt and contact forms (already track dirty state) | Pending |
+| 1 | Data-router shell and shared guard | Merged, #711 |
+| 2 | Customer visit pilot, #710 protection moved to the shared guard | Merged, #711 |
+| 3 | Staff, manager and operator regression, seven UI-003 modes | Merged, #711 |
+| 4 | Weekly report, delivery attempt and contact forms (§5a). The weekly report and contact forms already tracked dirty state; the delivery drawer now derives it from its opening values. | Implemented on `feat/ui-guard-001-phase4-forms` |
 | 5 | Other create/edit forms; each needs its own dirty tracking first | Pending |
-| 6 | Catalog rule: new forms report state through `useUnsavedChanges` | This PR: DESIGN.md P-02 and P-03, `DECISIONS.md` UI-009 amendment of 2026-12-15. AGENTS.md is unchanged; it already sends UI work to the catalog and must not repeat its rules. |
+| 6 | Catalog rule: new forms report state through `useUnsavedChanges` | Merged, #711: DESIGN.md P-02 and P-03, `DECISIONS.md` UI-009 amendment of 2026-12-15. AGENTS.md is unchanged; it already sends UI work to the catalog and must not repeat its rules. |
 
 Guidance for phases 4 and 5:
 
@@ -282,10 +306,85 @@ Evidence limits:
 
 - 200% text is a CSS simulation and the 320×256 viewport is a reflow probe; neither is real browser zoom.
 - Real iOS Safari and other real devices were not run (NOT RUN). iOS may skip `beforeunload`; the in-app dialog does not depend on it.
-- No form outside the visit pilot is registered yet, so the query-keyed record
-  rule is covered by unit tests only; its first real-build check comes with the
-  weekly report form in phase 4.
+- The phase 4 forms are all keyed by path parameters (§5a), so the
+  query-keyed record rule is still covered by unit tests only. The weekly
+  report *create* screen (keyed by `periodStart` and `staffUserId`) is a
+  phase 5 form without dirty tracking yet; its real-build check moves there.
 - On the visit page a staff member cannot open a `ConfirmationAction` while
   the meeting draft is dirty (submit stays disabled), so the real-build nested
   checks use the form drawer and the command palette; the confirmation dialog
   case is covered by the unit test.
+
+## 7a. Phase 4 evidence
+
+Unit tests run each real form inside the production router shape
+(`web/tests/unsaved-guard-router.tsx`: one splat data route wrapped by
+`UnsavedChangesProvider`, as in `main.tsx`):
+
+- `web/tests/sale-003-1c-delivery-attempt-drawer.test.tsx`:
+  - an untouched drawer leaves, and an edited one is held;
+  - staying keeps the input, and clearing it again releases the hold;
+  - a leave held during the POST continues after the 201;
+  - an ambiguous answer shows the unconfirmed copy and keeps "Tekrar dene".
+- `web/tests/weekly-report-detail.test.tsx`:
+  - a dirty draft is held, and a saved draft leaves;
+  - a leave held during the save continues once the draft is stored;
+  - a rejected save keeps the dialog with the dirty copy and the text.
+- `web/tests/contact-comparison.test.tsx`:
+  - a typed change holds a leave and "Vazgeç";
+  - typing the saved value back releases the hold;
+  - a held save continues after the server confirms;
+  - a conflicting save keeps protecting the draft;
+  - the redirect after a permanent delete passes.
+
+Mutation checks. Each made the named tests fail and was then reverted:
+
+| Mutation | Failing tests |
+| --- | --- |
+| Drawer without `saved()` | 1 test |
+| Drawer never dirty | 1 test |
+| Drawer without `unconfirmed` | 1 test |
+| Weekly report without `saved()` | 1 test |
+| Weekly report without `saving` | 2 tests |
+| Contact without `saved()` | 1 test |
+| Contact without `release()` | 1 test |
+| Contact ignoring typed edits | 3 tests |
+
+Full web suite: 316 files, 4,417 tests passed.
+
+Real build ([`evidence/results-phase4.json`](evidence/results-phase4.json)):
+
+- **Weekly report and contact:** `harness/guard-g4.mjs` on the VISIT-SUBMIT-001
+  isolated PostgreSQL 17 harness, with synthetic data.
+- **Delivery attempt:** `harness/guard-g4-delivery.mjs`, the real web entry
+  under Vite with the SALE-003.1C mocked API boundary. `build-g4-delivery.sh`
+  assembles it from that capture script.
+
+| ID | Result | Observation |
+| --- | --- | --- |
+| G4-WEEKLY 1440×900 | PASS | With an unsaved draft, the list link, browser forward (POP) and sign-out each open the dialog (sign-out with "Kaydetmeden oturumu kapat"). Staying keeps the text. After "Taslağı kaydet" the link leaves without a dialog. 0 native prompts, 0 page errors. |
+| G4-WEEKLY-SAVING-390 WebKit | PASS | Browser forward during a held draft PATCH shows "Kayıt devam ediyor". The dialog is the top element above the sticky action bar and bottom navigation. When the save finished, the leave continued. |
+| G4-CONTACT 1440×900 | PASS | A changed title holds "Vazgeç", and staying keeps it. Typing the saved value back lets "Vazgeç" leave. After "Bilgileri kaydet", "Vazgeç" leaves without a dialog. |
+| G4-CONTACT-390 WebKit | PASS | Browser forward with a changed title opens the dialog on top; "Kaydetmeden ayrıl" goes to the customer. |
+| G4-DELIVERY-DIRTY 1440×900 and 390×844 WebKit | PASS | With the drawer open: untouched, browser forward leaves. With a note, the dialog opens above the drawer. Staying keeps the drawer and the note; "Kaydetmeden ayrıl" leaves. No POST. |
+| G4-DELIVERY-SAVING 1440×900 | PASS | Browser forward during a held POST shows "Kayıt devam ediyor"; after the 201 the leave continued. |
+| G4-DELIVERY-UNCONFIRMED 1440×900 | PASS | After an aborted POST, browser forward shows "Kaydın sonucu doğrulanamadı". "Sayfada kal" keeps the drawer with "Tekrar dene". |
+
+The phase 1–3 real-build cases (`guard-g1.mjs`, including G1-OPERATOR-AUTH
+with a synthetic operator) were run again on this branch: 12/12 PASS. The
+results are in the same file.
+
+Screenshots:
+- [weekly report 1440](evidence/phase4-weekly-1440.png);
+- [weekly report saving 390](evidence/phase4-weekly-saving-390.png);
+- [contact 390](evidence/phase4-contact-390.png);
+- [delivery 1440](evidence/phase4-delivery-1440.png);
+- [delivery 390](evidence/phase4-delivery-390.png);
+- [delivery unconfirmed 1440](evidence/phase4-delivery-unconfirmed-1440.png).
+
+Evidence limits:
+- The delivery cases use the SALE-003.1C mocked API boundary, not a server.
+  Requests issued while a browser context was closing reached the unused Vite
+  proxy and failed; no case reads them.
+- The phase 1 limits in §7 still apply: no real devices, no screen readers,
+  and no real browser zoom.

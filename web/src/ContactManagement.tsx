@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ContactComparison, compareFields, type Comparison } from './ContactComparison';
 import './contact-comparison.css';
 import { isAmbiguousMutationError } from './jobs/mutation-attempt-error';
+import { samePathname, useUnsavedChanges } from './navigation/unsaved-changes';
 import { paths } from './paths';
 import { ApiError, type CurrentUser } from './services/api';
 import {
@@ -307,6 +308,9 @@ function ContactSession({ customerId, contactId, user, canManage }: DetailProps)
   const [comparison, setComparison] = useState<Comparison>();
   const [values, setValues] = useState<ContactFields>();
   const [review, setReview] = useState(false);
+  /** The edit form differs from the loaded record (the inputs are uncontrolled). */
+  const [draftDirty, setDraftDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
   const editRef = useRef<HTMLFormElement>(null);
   const busy = useRef(false);
   function checkIdentity(value: Contact) {
@@ -319,7 +323,7 @@ function ContactSession({ customerId, contactId, user, canManage }: DetailProps)
   const [deletePending, setDeletePending] = useState(false); const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const errorRef = useRef<HTMLDivElement>(null); const commandsRef = useRef<HTMLElement>(null); const deleteTriggerRef = useRef<HTMLButtonElement>(null); const requestGate = useRef(createRequestGate());
   async function load() {
-    const generation = requestGate.current.next(); setLoading(true); setContact(null); setError(''); setNotice(''); setConflict(false);
+    const generation = requestGate.current.next(); setLoading(true); setContact(null); setError(''); setNotice(''); setConflict(false); setDraftDirty(false);
     try {
       const [nextContact, customer] = await Promise.all([getContact(customerId, contactId), getCustomer(customerId)]);
       if (!requestGate.current.isCurrent(generation)) return;
@@ -335,6 +339,16 @@ function ContactSession({ customerId, contactId, user, canManage }: DetailProps)
   }
   useEffect(() => { void load(); return () => { requestGate.current.next(); }; }, [customerId, contactId]);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
+  // UI-GUARD-001 phase 4: an edited, compared or merged contact draft lives
+  // only in this page. A lost save answer is resolved by comparing with the
+  // current record, not by a retained replay, so the states are dirty and
+  // saving. The record is the contact (pathname).
+  const contactDirty = canManage && contact !== null && (draftDirty || review || comparison !== undefined);
+  const leaveGuard = useUnsavedChanges(
+    contactDirty ? (saving ? 'saving' : 'dirty') : null,
+    'İlgili kişi bilgileri',
+    { sameRecord: samePathname },
+  );
   if (loading) return <main className="customer-detail" aria-busy="true"><h1>İlgili kişi yükleniyor</h1></main>;
   if (!contact) return <main className="customer-detail"><ResultState status="error" title="İlgili kişi yüklenemedi" description={error} headingLevel={1} action={<button className="secondary-button" onClick={() => void load()}>Tekrar dene</button>} /></main>;
   function denyAccess(caught: unknown) {
@@ -372,7 +386,7 @@ function ContactSession({ customerId, contactId, user, canManage }: DetailProps)
     if (!comparison) return;
     const { latest } = comparison;
     const dirty = compareFields(latest, merged, latest).some(row => row.changed);
-    setReview(dirty);
+    setReview(dirty); setDraftDirty(false);
     setContact(latest); setValues(merged); setComparison(undefined);
     setConflict(false); setUnknown(false);
     setNotice(dirty ? 'Henüz kaydedilmedi. Bilgileri kontrol edip kaydedin.' : 'Güncel kayıt seçiminizle aynı. Yeni bir kayıt gönderilmedi.');
@@ -386,22 +400,28 @@ function ContactSession({ customerId, contactId, user, canManage }: DetailProps)
     setSavedVersion(null);
     const input = data && contactFieldsFromFormData(data, contact.version);
     if (input && !compareFields(contact, input, contact).some(row => row.changed)) {
-      setReview(false);
+      setReview(false); setDraftDirty(false);
       setNotice('Güncel kayıt taslağınızla aynı. Yeni bir kayıt gönderilmedi.');
       return;
     }
     busy.current = true;
     if (command === 'delete') setDeletePending(true); else setPending(true);
+    if (command === 'save') setSaving(true);
     setError(''); setNotice('');
     try {
       if (command === 'delete') {
         await deleteContact(customerId, contactId, contact.version);
-        if (requestGate.current.isCurrent(generation)) navigate(paths.customer(customerId));
+        if (requestGate.current.isCurrent(generation)) {
+          // The record no longer exists; an open draft has nothing to save into.
+          leaveGuard.release();
+          navigate(paths.customer(customerId));
+        }
       } else if (input) {
         const updated = checkIdentity(await updateContact(customerId, contactId, input));
         if (!requestGate.current.isCurrent(generation)) return;
-        setContact(updated); setValues(undefined); setReview(false);
+        setContact(updated); setValues(undefined); setReview(false); setDraftDirty(false);
         setFormRevision(revision => revision + 1); setSavedVersion(updated.version);
+        leaveGuard.saved();
       } else if (command === 'primary') {
         const result = await makePrimaryContact(customerId, contactId, contact.version);
         if (!requestGate.current.isCurrent(generation)) return;
@@ -420,11 +440,16 @@ function ContactSession({ customerId, contactId, user, canManage }: DetailProps)
       if (requestGate.current.isCurrent(generation)) {
         setPending(false); setDeletePending(false); setDeleteConfirmOpen(false);
       }
+      setSaving(false);
     }
   }
   return <ContactDetailView contact={contact} customerName={customerName} pending={pending} error={error} notice={notice} conflict={conflict} formRevision={formRevision} canManage={canManage} user={user} deletePending={deletePending} deleteConfirmOpen={deleteConfirmOpen} onDeleteConfirmOpenChange={setDeleteConfirmOpen} onDelete={() => void write('delete')}
     saved={savedVersion === contact.version && !pending && !error && !conflict && !review && !notice}
-    onEdit={() => setSavedVersion(null)}
+    onEdit={() => {
+      setSavedVersion(null);
+      const form = editRef.current;
+      if (form) setDraftDirty(compareFields(contact, contactFieldsFromFormData(new FormData(form), contact.version), contact).some(row => row.changed));
+    }}
     editRef={editRef} values={values} review={review} unknown={unknown}
     comparison={comparison && { ...comparison, onApply: applyComparison,
       onReturn: () => { setValues(comparison.draft); setComparison(undefined); } }} deleteTriggerRef={deleteTriggerRef} errorRef={errorRef} commandsRef={commandsRef}

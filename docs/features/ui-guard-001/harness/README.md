@@ -13,3 +13,15 @@ pipe a generated password into
 and pass `VS_OPERATOR='{"email":"…","password":"…"}'` from a file outside the
 checkout. Without it the case is recorded as NOT RUN. Never commit the
 password or point `DATABASE_URL` at a shared or production database.
+
+Phase 4:
+- `guard-g4.mjs` (weekly report draft and contact edit) runs like
+  `guard-g1.mjs`: copy it into `web/.visit-submit-001/` and run it with the
+  same `VS_EVIDENCE`.
+- `guard-g4-delivery.mjs` (delivery attempt drawer) needs no database. From
+  `web/`, run `sh ../docs/features/ui-guard-001/harness/build-g4-delivery.sh`
+  and then `GUARD_EVIDENCE=<dir> node .ui-guard-g4/guard-g4-delivery.mjs`.
+  The build script assembles the runnable copy from the SALE-003.1C capture
+  script, whose mocked API boundary it reuses. Do not commit
+  `web/.ui-guard-g4/`.
+

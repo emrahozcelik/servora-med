@@ -32,6 +32,20 @@ export function withRoute(
   options?: { role?: CurrentUser['role']; user?: CurrentUser; state?: unknown },
 ) {
   const cleanPathname = pathname.split(/[?#]/)[0] ?? pathname;
+  return (
+    <MemoryRouter initialEntries={[{ pathname: cleanPathname, search: '', hash: '', state: options?.state ?? null }]}>
+      {withRouteProviders(pathname, ui, options)}
+    </MemoryRouter>
+  );
+}
+
+/** The identity and route-navigation providers of `withRoute`, for a caller that owns the router. */
+export function withRouteProviders(
+  pathname: string,
+  ui: React.ReactNode,
+  options?: { role?: CurrentUser['role']; user?: CurrentUser },
+) {
+  const cleanPathname = pathname.split(/[?#]/)[0] ?? pathname;
   const match = matchRouteIdentity(cleanPathname);
   if (!match) throw new Error(`expected identity for ${pathname}`);
   const user = options?.user ?? (options?.role === 'STAFF'
@@ -41,11 +55,9 @@ export function withRoute(
       : routeTestManager);
   const role = options?.role ?? user.role;
   return (
-    <MemoryRouter initialEntries={[{ pathname: cleanPathname, search: '', hash: '', state: options?.state ?? null }]}>
-      <ResolvedIdentityProvider match={match} role={role}>
-        <RouteNavigationProvider user={user}>{ui}</RouteNavigationProvider>
-      </ResolvedIdentityProvider>
-    </MemoryRouter>
+    <ResolvedIdentityProvider match={match} role={role}>
+      <RouteNavigationProvider user={user}>{ui}</RouteNavigationProvider>
+    </ResolvedIdentityProvider>
   );
 }
 
