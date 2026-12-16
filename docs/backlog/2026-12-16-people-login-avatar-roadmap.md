@@ -45,7 +45,9 @@
 
 - **Kesin güvenlik sınırı (account enumeration yasağı):** E-posta yazıldığında kimlik doğrulaması olmadan sunucudan fotoğraf veya hesap bilgisi çekilmez. `GET /api/users/:userId/avatar` yalnızca aynı organizasyondaki oturumlu aktif kullanıcılara açık kalır (`PEOPLE-001 D3`) ve `AuthService.login` sabit KDF bütçesini korur.
 - “Bu cihazda hesabımı hatırla” ayrı, varsayılan kapalı bir seçimdir. Kişisel cihaz uyarısı gösterilir. Başarılı girişten sonra yalnızca e-posta saklanır. Baş harfler cihazda e-postadan türetilir. Parola, token, gerçek ad veya fotoğraf kopyası saklanmaz.
-- “Farklı hesapla giriş yap” ve “Bu cihazdan kaldır” kolay erişilir. Hesap değişiminde eski kayıt temizlenir. Hatırlanan hesap tek başına oturum açmaz.
+- “Farklı hesapla giriş yap” ve “Bu cihazdan kaldır” kolay erişilir. Hatırlanan hesap tek başına oturum açmaz.
+- Hesap hatırlama tercihi oturumdan bağımsızdır. Normal çıkış, süre dolması, başarısız giriş, bağlantı hatası veya tek başına HTTP 401 yanıtı kayıtlı e-postayı silmez.
+- “Bu cihazdan kaldır” seçildiğinde, hesap değiştirildiğinde, hatırlama seçeneği kapalıyken başarıyla giriş yapıldığında veya bu cihazda parola başarıyla değiştirildiğinde eski kaydı silin. Yeni hesabı yalnızca başarılı giriş ve açık seçimle kaydedin.
 - Gerçek fotoğraf yalnızca doğrulanmış oturumda, örneğin Genel Bakış başlığında gösterilir. Her okumada sunucu doğrulaması gerekir. İşten ayrılış başka bir çevrimdışı tarayıcıdaki veriyi anında silemez. Bu nedenle giriş öncesi fotoğraf kopyası oluşturulmaz. Yerel e-posta için de uzaktan silme garantisi verilmez.
 
 ### 2.4 Yönetici personel listesi (`/staff`) ve kullanıcılar listesi (`/users`)
@@ -129,7 +131,7 @@ Her dilim ayrı PR, bağımsız inceleme ve son commit üzerinde başarılı Hos
 
 - **Ön koşul:** `PL-04` tamamlandıktan sonra; güvenlik sınırı (`SEC-001` & `PEOPLE-001 D3`) korunarak.
 - **Kapsam (sadece web; sunucuda kimlik doğrulamasız avatar veya hesap sorgusu AÇILMAZ):**
-- §2.3’ü uygulayın. Açık seçim yoksa kayıt oluşturmayın. Yerel kaydı kaldırma, hesap değişimi, parola değişimi ve geçersiz oturum sonrası temizliği sınayın. Başka cihazdan yapılan işlemler ancak tarayıcı yeniden sunucuyla iletişim kurduğunda anlaşılabilir. Başarısız parola denemesiyle oturum geçersizliğini ayırın.
+- §2.3’teki her koruma ve silme koşulunu ayrı test edin. Özellikle çıkıştan sonra sayfa yenilendiğinde `/api/auth/me` 401 dönse bile e-posta korunmalı. Seçim kapalıyken başarısız giriş mevcut kaydı korumalı, başarılı giriş silmeli. Hesap değişiminde önceki e-posta yeni kullanıcıya gösterilmemeli.
 - **Kabul kriterleri:** `web` build + testler (account enumeration yokluğu, yerel kayıt temizleme, depolama hatasında fail-safe normal giriş formuna düşme, çıkış/farklı kullanıcı geçişi) + `UI-003` masaüstü ve mobil (`390×844` tek ekran sığma + ortalanmış logo).
 
 ---
