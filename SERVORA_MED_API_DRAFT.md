@@ -1326,6 +1326,8 @@ Successful commands append `DELIVERY_ITEM_ADDED`, `DELIVERY_ITEM_UPDATED`, or `D
 | --- | --- | --- | --- |
 | GET | `/:jobCardId/meeting-details` | visible Sales Meeting | canonical structured result |
 | PATCH | `/:jobCardId/meeting-details` | edit policy | target-scoped idempotent update |
+| GET | `/:jobCardId/meeting-submissions` | visible Sales Meeting | ENG-2a submission history page |
+| GET | `/:jobCardId/meeting-submissions/:submissionId` | visible Sales Meeting | ENG-2a frozen submission and resolution |
 
 Canonical response:
 
@@ -1361,6 +1363,40 @@ A body without any result field returns `400 VALIDATION_ERROR`; a valid canonica
 A successful transaction locks
 JobCard then detail, updates the result, increments the parent version once, and appends
 one `MEETING_DETAILS_UPDATED` event containing only ordered changed-field names.
+
+### 12.1 Versioned meeting reader (ENG-2a)
+
+The owning contract is
+[ENG-2 başlangıç planı](docs/backlog/2026-12-01-flow-001a-eng-a/ENG-2-uygulama-baslangic-plani.md)
+§3–4. Every request first applies the GET access rules above (concealment, Sales Meeting
+type guard, meeting-result visibility); only then is the version or paging input checked.
+
+- `GET /:jobCardId/meeting-details` without `meetingContractVersion`, or with `1`, keeps the
+  V1 shape above and the 056 `includeMetContactCapability` gate. On a typed card
+  (`detail_format = 1`) V1 answers only when the K3 projection is lossless; otherwise
+  `409 MEETING_CONTRACT_UPGRADE_REQUIRED`. A stored legacy value that contradicts K3 returns
+  `500 MEETING_HISTORY_INTEGRITY_VIOLATION`.
+- `meetingContractVersion=2` returns `{ contractVersion: 2, jobCardId, jobCardVersion,
+  detailFormat, legacy, declaration, effectConfirmation, classification, history }`, read in
+  one statement. `classification` is one of `TYPED`, `NOT_ENTERED`, `LEGACY_HELD`,
+  `LEGACY_NOT_HELD_2A`, `UNKNOWN_LEGACY`; `UNKNOWN_LEGACY` is a valid result, not an error.
+  `history` is `{ openSubmissionId, writerCoverage: 'NONE' | 'PARTIAL' }`. Any other value
+  returns `400 MEETING_CONTRACT_VERSION_UNSUPPORTED`.
+- `GET /:jobCardId/meeting-submissions?limit=&beforeVersion=` returns
+  `{ items, nextBeforeVersion, writerCoverage }`, newest `submittedVersion` first. `limit` is
+  1–50 (default 20); `beforeVersion` is a positive integer. A malformed, repeated or unknown
+  query parameter returns `400 VALIDATION_ERROR`. A submission created between pages never
+  repeats an earlier row.
+- `GET /:jobCardId/meeting-submissions/:submissionId` returns the frozen snapshot and its
+  resolution (`null` while open). An id outside the card, organization or UUID format returns
+  `404 MEETING_SUBMISSION_NOT_FOUND`. Sale participant ids appear only with
+  `includeSaleCapability=true` and when the caller can read that sale card; internal intent
+  and receipt ids are never serialized, including inside `resolution.proposalChangeEvidence`,
+  which is projected with an explicit field list (`activityId`, `previousActivityId`,
+  `actorId`, `previousJobVersion`, `resultingJobVersion`, `source`, `before`, `after`).
+- History evidence that does not match the physical rows returns
+  `500 MEETING_HISTORY_INTEGRITY_VIOLATION` with a fixed generic message; no name, summary,
+  customer statement or receipt body is placed in the error.
 
 ## 13. Notes and Activity
 

@@ -1,3 +1,8 @@
+import {
+  type MeetingReadModel,
+  type MeetingSubmissionRaw,
+  type MeetingTypedState,
+} from './meeting-history-reader.js';
 import { isSalePairCommand, PAIR_OPERATION_KEYS } from './sale-pair-policy.js';
 import { productiveWorkOnly } from './productive-work-sql.js';
 import { resolveGoverningRevision } from './overdue-breach-producer.js';
@@ -2236,6 +2241,19 @@ export interface JobCardRepository extends SubmissionReader {
     organizationId: string,
     jobCardId: string,
   ): Promise<MeetingDetailsView | null>;
+  /** ENG-2a V2: card version, detail and open submission in one statement. */
+  findMeetingReadModel(organizationId: string, jobCardId: string): Promise<MeetingReadModel | null>;
+  listMeetingSubmissions(
+    organizationId: string,
+    jobCardId: string,
+    beforeVersion: number | null,
+    limit: number,
+  ): Promise<{ hasAny: boolean; rows: MeetingSubmissionRaw[] }>;
+  findMeetingSubmission(
+    organizationId: string,
+    jobCardId: string,
+    submissionId: string,
+  ): Promise<MeetingSubmissionRaw | null>;
   executeTransaction<T>(work: (transaction: JobCardTransaction) => Promise<T>): Promise<T>;
   listDeliveryItems(organizationId: string, jobCardId: string): Promise<DeliveryItemRecord[]>;
   listActivity(
@@ -2552,7 +2570,38 @@ type MeetingDetailsRow = {
 type MeetingDetailsJoinedRow = MeetingDetailsRow & {
   met_contact_name: string | null;
   met_contact_title: string | null;
+} & Partial<MeetingTypedRow>;
+type MeetingTypedRow = {
+  detail_format: number | null;
+  occurrence: string | null;
+  typed_outcome: string | null;
+  not_held_reason: string | null;
+  other_explanation: string | null;
+  follow_up_intent: string | null;
+  requested_channel: string | null;
+  end_request_reason: string | null;
+  preferred_at: Date | null;
+  customer_confirmed_at: Date | null;
+  declaration_engagement_kind: string | null;
 };
+function mapMeetingTypedState(row: MeetingTypedRow): MeetingTypedState {
+  return {
+    detailFormat: row.detail_format,
+    occurrence: row.occurrence,
+    typedOutcome: row.typed_outcome,
+    notHeldReason: row.not_held_reason,
+    otherExplanation: row.other_explanation,
+    followUpIntent: row.follow_up_intent,
+    requestedChannel: row.requested_channel,
+    endRequestReason: row.end_request_reason,
+    preferredAt: row.preferred_at?.toISOString() ?? null,
+    customerConfirmedAt: row.customer_confirmed_at?.toISOString() ?? null,
+    declarationEngagementKind: row.declaration_engagement_kind,
+  };
+}
+const MEETING_TYPED_COLUMNS = `m.detail_format, m.occurrence, m.typed_outcome, m.not_held_reason,
+              m.other_explanation, m.follow_up_intent, m.requested_channel, m.end_request_reason,
+              m.preferred_at, m.customer_confirmed_at, m.declaration_engagement_kind`;
 type JobActionLocationRow = {
   id: string;
   organization_id: string;
@@ -2596,6 +2645,7 @@ function mapMeetingDetailsView(row: MeetingDetailsJoinedRow): MeetingDetailsView
       name: row.met_contact_name ?? '',
       title: row.met_contact_title,
     },
+    ...(row.detail_format === undefined ? {} : { typedState: mapMeetingTypedState(row as MeetingTypedRow) }),
   };
 }
 function mapJobActionLocation(row: JobActionLocationRow): JobActionLocationRecord {
@@ -7248,7 +7298,8 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
     const result = await this.pool.query<MeetingDetailsJoinedRow>(
       `SELECT m.job_card_id, m.meeting_at, m.outcome, m.unsuccessful_reason_code,
               m.meeting_summary, m.next_follow_up_at, m.met_contact_id,
-              ct.name AS met_contact_name, ct.title AS met_contact_title
+              ct.name AS met_contact_name, ct.title AS met_contact_title,
+              ${MEETING_TYPED_COLUMNS}
          FROM job_card_meeting_details m
          LEFT JOIN contacts ct
            ON ct.organization_id = m.organization_id AND ct.id = m.met_contact_id
@@ -7256,6 +7307,187 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
       [organizationId, jobCardId],
     );
     return result.rows[0] ? mapMeetingDetailsView(result.rows[0]) : null;
+  }
+
+  async findMeetingReadModel(organizationId: string, jobCardId: string): Promise<MeetingReadModel | null> {
+    const result = await this.pool.query<MeetingTypedRow & {
+      version: number; assigned_to: string | null; engagement_kind: string | null;
+      meeting_at: Date | null; outcome: string | null; unsuccessful_reason_code: string | null;
+      meeting_summary: string | null; next_follow_up_at: Date | null; met_contact_id: string | null;
+      met_contact_name: string | null; met_contact_title: string | null;
+      declaration_actor_id: string | null; declaration_customer_id: string | null;
+      declaration_contact_id: string | null; declaration_at: Date | null;
+      confirmed_effect_version: number | null; confirmed_effect_policy_version: number | null;
+      confirmed_effect_signature: string | null; open_submission_id: string | null;
+      last_submit_at: Date | null; approved_after_last_submit: boolean; has_submissions: boolean;
+      status: string; last_submit_metadata: unknown; last_submit_submission_id: string | null;
+      last_submit_submission_resolved: boolean;
+    }>(
+      `SELECT j.version, j.assigned_to, j.engagement_kind, j.status,
+              lsa.metadata AS last_submit_metadata,
+              lss.id AS last_submit_submission_id,
+              (lss.id IS NOT NULL AND EXISTS (
+                SELECT 1 FROM job_card_meeting_submission_resolutions rr
+                 WHERE rr.organization_id = lss.organization_id AND rr.job_card_id = lss.job_card_id
+                   AND rr.submission_id = lss.id
+              )) AS last_submit_submission_resolved,
+              m.meeting_at, m.outcome, m.unsuccessful_reason_code, m.meeting_summary,
+              m.next_follow_up_at, m.met_contact_id,
+              ct.name AS met_contact_name, ct.title AS met_contact_title,
+              ${MEETING_TYPED_COLUMNS},
+              m.declaration_actor_id, m.declaration_customer_id, m.declaration_contact_id,
+              m.declaration_at, m.confirmed_effect_version, m.confirmed_effect_policy_version,
+              m.confirmed_effect_signature, m.open_submission_id,
+              ls.last_submit_at,
+              (ls.last_submit_at IS NOT NULL AND EXISTS (
+                SELECT 1 FROM job_card_activity_logs ap
+                 WHERE ap.organization_id = j.organization_id AND ap.job_card_id = j.id
+                   AND ap.event_type = 'JOB_APPROVED' AND ap.created_at > ls.last_submit_at
+              )) AS approved_after_last_submit,
+              EXISTS (
+                SELECT 1 FROM job_card_meeting_submissions s
+                 WHERE s.organization_id = j.organization_id AND s.job_card_id = j.id
+              ) AS has_submissions
+         FROM job_cards j
+         JOIN job_card_meeting_details m
+           ON m.organization_id = j.organization_id AND m.job_card_id = j.id
+         LEFT JOIN contacts ct
+           ON ct.organization_id = m.organization_id AND ct.id = m.met_contact_id
+         LEFT JOIN LATERAL (
+           SELECT max(a.created_at) AS last_submit_at
+             FROM job_card_activity_logs a
+            WHERE a.organization_id = j.organization_id AND a.job_card_id = j.id
+              AND a.event_type = 'JOB_SUBMITTED_FOR_APPROVAL'
+         ) ls ON true
+         LEFT JOIN LATERAL (
+           SELECT a.id, a.metadata
+             FROM job_card_activity_logs a
+            WHERE a.organization_id = j.organization_id AND a.job_card_id = j.id
+              AND a.event_type = 'JOB_SUBMITTED_FOR_APPROVAL'
+            ORDER BY a.created_at DESC, a.id DESC
+            LIMIT 1
+         ) lsa ON true
+         LEFT JOIN job_card_meeting_submissions lss
+           ON lss.organization_id = j.organization_id AND lss.job_card_id = j.id
+          AND lss.submit_activity_id = lsa.id
+        WHERE j.organization_id = $1 AND j.id = $2`,
+      [organizationId, jobCardId],
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    return {
+      jobCardVersion: row.version,
+      assignedTo: row.assigned_to,
+      engagementKind: row.engagement_kind,
+      meetingAt: row.meeting_at?.toISOString() ?? null,
+      outcome: row.outcome,
+      unsuccessfulReason: row.unsuccessful_reason_code,
+      meetingSummary: row.meeting_summary,
+      nextFollowUpAt: row.next_follow_up_at?.toISOString() ?? null,
+      metContactId: row.met_contact_id,
+      metContactName: row.met_contact_name,
+      metContactTitle: row.met_contact_title,
+      typed: mapMeetingTypedState(row),
+      declarationActorId: row.declaration_actor_id,
+      declarationCustomerId: row.declaration_customer_id,
+      declarationContactId: row.declaration_contact_id,
+      declarationAt: row.declaration_at?.toISOString() ?? null,
+      confirmedEffectVersion: row.confirmed_effect_version,
+      confirmedEffectPolicyVersion: row.confirmed_effect_policy_version,
+      confirmedEffectSignature: row.confirmed_effect_signature,
+      openSubmissionId: row.open_submission_id,
+      hasSubmitActivity: row.last_submit_at !== null,
+      lastSubmitAt: row.last_submit_at?.toISOString() ?? null,
+      approvedAfterLastSubmit: row.approved_after_last_submit,
+      hasSubmissions: row.has_submissions,
+      status: row.status,
+      lastSubmitMetadata: row.last_submit_metadata,
+      lastSubmitSubmissionId: row.last_submit_submission_id,
+      lastSubmitSubmissionResolved: row.last_submit_submission_resolved,
+    };
+  }
+
+  async listMeetingSubmissions(
+    organizationId: string,
+    jobCardId: string,
+    beforeVersion: number | null,
+    limit: number,
+  ): Promise<{ hasAny: boolean; rows: MeetingSubmissionRaw[] }> {
+    const result = await this.pool.query<{
+      has_any: boolean; submission: Record<string, unknown> | null; submit_metadata: unknown;
+      resolution: Record<string, unknown> | null; resolution_metadata: unknown;
+    }>(
+      `WITH page AS (
+         SELECT to_jsonb(s) AS submission, a.metadata AS submit_metadata,
+                to_jsonb(r) AS resolution, ra.metadata AS resolution_metadata,
+                s.submitted_version
+           FROM job_card_meeting_submissions s
+           LEFT JOIN job_card_activity_logs a
+             ON a.organization_id = s.organization_id AND a.job_card_id = s.job_card_id
+            AND a.id = s.submit_activity_id
+           LEFT JOIN job_card_meeting_submission_resolutions r
+             ON r.organization_id = s.organization_id AND r.job_card_id = s.job_card_id
+            AND r.submission_id = s.id
+           LEFT JOIN job_card_activity_logs ra
+             ON ra.organization_id = r.organization_id AND ra.job_card_id = r.job_card_id
+            AND ra.id = r.resolution_activity_id
+          WHERE s.organization_id = $1 AND s.job_card_id = $2
+            AND ($3::integer IS NULL OR s.submitted_version < $3::integer)
+          ORDER BY s.submitted_version DESC
+          LIMIT $4
+       )
+       SELECT EXISTS (
+                SELECT 1 FROM job_card_meeting_submissions x
+                 WHERE x.organization_id = $1 AND x.job_card_id = $2
+              ) AS has_any,
+              page.submission, page.submit_metadata, page.resolution, page.resolution_metadata
+         FROM (SELECT 1) one
+         LEFT JOIN page ON true
+        ORDER BY page.submitted_version DESC NULLS LAST`,
+      [organizationId, jobCardId, beforeVersion, limit],
+    );
+    return {
+      hasAny: result.rows[0]?.has_any ?? false,
+      rows: result.rows.filter((row) => row.submission !== null).map((row) => ({
+        submission: row.submission!,
+        submitMetadata: row.submit_metadata,
+        resolution: row.resolution,
+        resolutionMetadata: row.resolution_metadata,
+      })),
+    };
+  }
+
+  async findMeetingSubmission(
+    organizationId: string,
+    jobCardId: string,
+    submissionId: string,
+  ): Promise<MeetingSubmissionRaw | null> {
+    const result = await this.pool.query<{
+      submission: Record<string, unknown>; submit_metadata: unknown;
+      resolution: Record<string, unknown> | null; resolution_metadata: unknown;
+    }>(
+      `SELECT to_jsonb(s) AS submission, a.metadata AS submit_metadata,
+              to_jsonb(r) AS resolution, ra.metadata AS resolution_metadata
+         FROM job_card_meeting_submissions s
+         LEFT JOIN job_card_activity_logs a
+           ON a.organization_id = s.organization_id AND a.job_card_id = s.job_card_id
+          AND a.id = s.submit_activity_id
+         LEFT JOIN job_card_meeting_submission_resolutions r
+           ON r.organization_id = s.organization_id AND r.job_card_id = s.job_card_id
+          AND r.submission_id = s.id
+         LEFT JOIN job_card_activity_logs ra
+           ON ra.organization_id = r.organization_id AND ra.job_card_id = r.job_card_id
+          AND ra.id = r.resolution_activity_id
+        WHERE s.organization_id = $1 AND s.job_card_id = $2 AND s.id = $3`,
+      [organizationId, jobCardId, submissionId],
+    );
+    const row = result.rows[0];
+    return row ? {
+      submission: row.submission,
+      submitMetadata: row.submit_metadata,
+      resolution: row.resolution,
+      resolutionMetadata: row.resolution_metadata,
+    } : null;
   }
 
   async getAssignee(organizationId: string, userId: string) {

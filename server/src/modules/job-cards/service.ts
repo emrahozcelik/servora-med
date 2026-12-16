@@ -1,3 +1,14 @@
+import {
+  assertV1Representable,
+  buildMeetingDetailsV2,
+  isMeetingSubmissionId,
+  meetingSubmissionNotFound,
+  parseMeetingContractVersion,
+  parseMeetingHistoryPage,
+  projectSubmissionDetail,
+  projectSubmissionListItem,
+  type MeetingDetailsV2Response,
+} from './meeting-history-reader.js';
 import { assertCriticalActionRequestHash, clientActionReused } from '../../db/critical-action.js';
 import { uuidString } from './validation.js';
 import { parseFieldVerification, type FieldVerificationInput } from './field-verification.js';
@@ -802,8 +813,11 @@ function assertPlannedIntervalForStart(job: Pick<JobCard, 'type' | 'scheduledAt'
 function meetingDetailsResponse(
   jobCardId: string,
   jobCardVersion: number,
-  details: MeetingDetailsView,
+  view: MeetingDetailsView,
 ): MeetingDetails {
+  // ENG-2a: the 087 typed state gates V1 but is never part of the V1 shape.
+  const { typedState: _typedState, ...details } = view;
+  void _typedState;
   return {
     jobCardId,
     ...details,
@@ -4113,20 +4127,79 @@ export class JobCardService {
   async getMeetingDetails(
     actor: JobCardActor,
     jobCardId: string,
-    options?: { includeMetContactCapability?: boolean },
+    options?: { includeMetContactCapability?: boolean; meetingContractVersion?: unknown },
+  ): Promise<MeetingDetailsReaderResponse | MeetingDetailsV2Response> {
+    const job = await this.findReadableMeetingJob(actor, jobCardId);
+    // ENG-2a §4.1: the version is checked only after access is proven.
+    if (parseMeetingContractVersion(options?.meetingContractVersion) === 2) {
+      const model = await this.repository.findMeetingReadModel(actor.organizationId, jobCardId);
+      if (!model) invariantViolation();
+      if (actor.role === 'STAFF' && model.assignedTo !== actor.id) {
+        throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+      }
+      return buildMeetingDetailsV2(jobCardId, model);
+    }
+    const details = await this.repository.findMeetingDetails(actor.organizationId, jobCardId);
+    if (!details) invariantViolation();
+    assertV1Representable(details.typedState, details, job.engagementKind ?? null);
+    return projectMeetingDetailsResponse(
+      meetingDetailsResponse(jobCardId, job.version, details),
+      options?.includeMetContactCapability === true,
+    );
+  }
+
+  /** ENG-2a §4.2: submission history, newest submitted version first. */
+  async listMeetingSubmissions(
+    actor: JobCardActor,
+    jobCardId: string,
+    query: { limit?: unknown; beforeVersion?: unknown },
   ) {
+    await this.findReadableMeetingJob(actor, jobCardId);
+    const { limit, beforeVersion } = parseMeetingHistoryPage(query);
+    const page = await this.repository.listMeetingSubmissions(
+      actor.organizationId, jobCardId, beforeVersion, limit + 1,
+    );
+    const items = page.rows.slice(0, limit).map(projectSubmissionListItem);
+    return {
+      items,
+      nextBeforeVersion: page.rows.length > limit ? items[items.length - 1]!.submittedVersion : null,
+      writerCoverage: page.hasAny ? 'PARTIAL' as const : 'NONE' as const,
+    };
+  }
+
+  /** ENG-2a §4.2: one frozen submission with its resolution, if any. */
+  async getMeetingSubmission(
+    actor: JobCardActor,
+    jobCardId: string,
+    submissionId: string,
+    options?: { includeSaleCapability?: boolean },
+  ) {
+    await this.findReadableMeetingJob(actor, jobCardId);
+    if (!isMeetingSubmissionId(submissionId)) throw meetingSubmissionNotFound();
+    const raw = await this.repository.findMeetingSubmission(actor.organizationId, jobCardId, submissionId);
+    if (!raw) throw meetingSubmissionNotFound();
+    const readable = new Map<string, boolean>();
+    for (const id of [
+      raw.submission.sale_job_card_id,
+      raw.resolution?.sale_job_card_id,
+      raw.resolution?.sale_delivery_job_card_id,
+    ]) {
+      if (options?.includeSaleCapability !== true || typeof id !== 'string' || readable.has(id)) continue;
+      const card = await this.repository.findJobCard(actor.organizationId, id);
+      readable.set(id, !!card && (actor.role !== 'STAFF' || card.assignedTo === actor.id));
+    }
+    const canRead = (id: string) => readable.get(id) === true;
+    return projectSubmissionDetail(raw, { canReadSale: canRead, canReadDelivery: canRead });
+  }
+
+  private async findReadableMeetingJob(actor: JobCardActor, jobCardId: string) {
     const job = await this.repository.findJobCard(actor.organizationId, jobCardId);
     if (!job || (actor.role === 'STAFF' && job.assignedTo !== actor.id)) {
       throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
     }
     assertSalesMeetingJob(job);
     assertCanViewMeetingResult(actor, job);
-    const details = await this.repository.findMeetingDetails(actor.organizationId, jobCardId);
-    if (!details) invariantViolation();
-    return projectMeetingDetailsResponse(
-      meetingDetailsResponse(jobCardId, job.version, details),
-      options?.includeMetContactCapability === true,
-    );
+    return job;
   }
 
   async patchMeetingDetails(

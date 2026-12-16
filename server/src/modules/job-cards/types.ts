@@ -1,3 +1,4 @@
+import type { MeetingTypedState } from './meeting-history-reader.js';
 import type { JobRecoveryRisk } from './recovery-risk-policy.js';
 import type { UserRole } from '../auth/types.js';
 import type { JobActionLocationComparison } from './location-types.js';
@@ -676,6 +677,8 @@ export type MeetingDetailsCandidate = {
 /** Candidate plus the locked/joined contact identity for response building. */
 export type MeetingDetailsView = MeetingDetailsCandidate & {
   metContact?: MeetingDetailsContact | null;
+  /** ENG-2a: 087 typed declaration state; never serialized in V1 responses. */
+  typedState?: MeetingTypedState | null;
 };
 
 export const MEETING_DETAIL_FIELDS = [
