@@ -515,6 +515,12 @@ Unit tests run the real forms inside the production router shape
 - `web/tests/crm-detail-screen.test.tsx`: a permanent delete during an unsaved
   customer edit redirects without holding.
 
+A test that types into an uncontrolled field waits one task before leaving,
+because those fields are measured in the next task. Without the wait the
+result depends on timing: it passed locally and failed in the first hosted
+CI run. With the measurement slowed to 50 ms, both affected tests failed every
+time; with the wait, they passed 5 runs out of 5.
+
 Mutation checks. Each made the named tests fail and was then reverted:
 
 | Mutation | Failing tests |
@@ -572,7 +578,8 @@ Evidence limits:
   harness (`CALENDAR_ENABLED=false`). The visit-based sale and the follow-up
   need a started or completed visit, and the backup schedule needs the backup
   module, so these forms are covered by the shared helper's tests and by
-  type-checking. They still need a manual look in staging.
+  type-checking. By owner decision (2026-12-16) their real-build check is
+  done in each feature's own development, not in this PR.
 - The offboarding, assignment transfer, change request, staff profile and
   confidential note forms have no dedicated guard test; their wiring follows
   the tested patterns.

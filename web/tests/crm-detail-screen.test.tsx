@@ -186,6 +186,8 @@ describe('CRM detail screen concurrency', () => {
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(name, 'Demo Klinik A.Ş.');
       name.dispatchEvent(new Event('input', { bubbles: true }));
+      // Uncontrolled fields are measured in the next task (form-changes.ts).
+      await new Promise((resolve) => setTimeout(resolve, 0));
     });
     await act(async () => { void router.navigate('/elsewhere'); });
     expect(document.querySelector('.unsaved-changes-guard [role="dialog"]')).not.toBeNull();

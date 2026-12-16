@@ -32,6 +32,8 @@ describe('UI-GUARD-001 phase 5: an in-page form keyed by the record pathname', (
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, value);
       field.dispatchEvent(new Event('input', { bubbles: true }));
+      // Uncontrolled fields are measured in the next task (form-changes.ts).
+      await new Promise((resolve) => setTimeout(resolve, 0));
     });
   }
 
