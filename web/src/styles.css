@@ -8494,6 +8494,8 @@ html:has(.authenticated-shell--mobile .weekly-editor-actions) {
 }
 .workflow-responsibility-next {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: 0.55rem;
   min-width: 0;
 }
