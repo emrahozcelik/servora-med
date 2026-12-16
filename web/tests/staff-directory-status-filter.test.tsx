@@ -133,6 +133,28 @@ describe('Staff directory status filter', () => {
     expect(names()).toEqual(['Kişi 6', 'Kişi 7']);
   });
 
+  it('preserves dirty profile inputs on refresh but clears them on access loss', async () => {
+    api.getStaffProfile.mockResolvedValue(activeStaff);
+    await mount('ADMIN', 'staff-1');
+    const input = () => container.querySelector<HTMLInputElement>('input[name=title]');
+    await act(async () => {
+      input()!.value = 'Taslak';
+      input()!.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    api.getStaffProfile.mockRejectedValueOnce(new Error('Bağlantı kesildi'));
+    await mount('ADMIN', 'staff-1');
+    expect(input()?.value).toBe('Taslak');
+    api.getStaffProfile.mockResolvedValue({ ...activeStaff, version: activeStaff.version + 1, title: 'Yeni' });
+    await mount('ADMIN', 'staff-1');
+    expect(input()?.value).toBe('Taslak');
+    expect(container.textContent).toContain('Taslağınız korunuyor');
+    await act(async () => container.querySelector<HTMLButtonElement>('.form-error button')!.click());
+    expect(input()?.value).toBe('Yeni');
+    api.getStaffProfile.mockRejectedValueOnce(new ApiError(403, 'FORBIDDEN', 'Yetki yok'));
+    await mount('ADMIN', 'staff-1');
+    expect(input()).toBeNull();
+  });
+
   it('keeps the profile deep-link working for Admin', async () => {
     api.getStaffProfile.mockResolvedValue(leftStaff);
     await mount('ADMIN', 'staff-2');
