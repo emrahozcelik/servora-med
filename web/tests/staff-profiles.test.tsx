@@ -9,6 +9,9 @@ import { OwnStaffProfileView, StaffDirectoryView, StaffJobHistory, StaffProfileE
 import type { CurrentUser } from '../src/services/api';
 import type { StaffProfile } from '../src/services/people-api';
 
+import { stubDesktopMatchMedia } from './antd-match-media';
+
+stubDesktopMatchMedia();
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const profile: StaffProfile = { id: 'profile-1', user: { id: 'staff-1', organizationId: 'org-1', name: 'Ayşe', email: 'staff@example.com', role: 'STAFF',

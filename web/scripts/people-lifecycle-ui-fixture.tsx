@@ -34,11 +34,22 @@ const inactiveStaff = makeUser(90, false);
 const inactiveManager = makeUser(91, false, 'MANAGER');
 const activeManager = makeUser(92, true, 'MANAGER');
 const users = [...activeUsers, inactiveStaff, inactiveManager];
-const profiles: StaffProfile[] = users.filter((user) => user.role === 'STAFF').map((user) => ({
-  id: 'profile-' + user.id, user, title: 'Saha uzmanı', phone: null, region: 'Ankara',
-  managerUserId: null, managerName: null, version: 1,
-  counters: { open: 0, waitingApproval: 0, revisionRequested: 0, completedThisMonth: 0, overdue: 0 },
-}));
+const staffExamples = [
+  ['Selin Kaya', 'Saha satış uzmanı', 'Ankara'],
+  ['Barış Yıldız', 'Saha servis teknisyeni', 'İzmir'],
+  ['Elif Aydın', 'Bölge operasyon uzmanı', 'Ankara'],
+  ['Murat Koç', 'Saha satış uzmanı', 'Bursa'],
+  ['Zeynep Arslan', 'Medikal ürün uzmanı', 'İstanbul'],
+  ['Deniz Akın', 'Satış temsilcisi', 'Eskişehir'],
+];
+const profiles: StaffProfile[] = users.filter((user) => user.role === 'STAFF').map((user, index) => {
+  const [name, title, region] = staffExamples[index] ?? [user.name, 'Saha uzmanı', 'Ankara'];
+  return {
+    id: 'profile-' + user.id, user: { ...user, name }, title, phone: null, region,
+    managerUserId: index === 5 ? null : activeManager.id, managerName: index === 5 ? null : 'Mert Yılmaz', version: 1,
+    counters: { open: 4 - (index % 4), waitingApproval: index % 3, revisionRequested: 0, completedThisMonth: 0, overdue: index % 3 === 0 ? 1 : 0 },
+  };
+});
 
 window.__peopleRequests = [];
 let releaseAction: (() => void) | undefined;

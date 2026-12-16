@@ -2,6 +2,8 @@ import { viewerKey } from './services/viewer-key';
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 
+import { UserAvatar } from './ui/antd/UserAvatar';
+import { userAvatarSrc } from './services/avatar-api';
 import { paths } from './paths';
 import { jobCardStatusLabel, jobTypeLabels } from './jobs/job-labels';
 import { useRealtimeInvalidation } from './realtime/RealtimeProvider';
@@ -197,8 +199,13 @@ function openCardIfEmpty(
   open(id);
 }
 
-export function StaffDirectoryView({ profiles, onOpen, statusFilter = 'active', onStatusFilterChange, isFiltering = false, pageOffset, onPageChange }: {
+const emptyFilters = { query: '', region: '', manager: '' };
+type DirectoryFilters = typeof emptyFilters;
+
+export function StaffDirectoryView({ filters, onFiltersChange, profiles, onOpen, statusFilter = 'active', onStatusFilterChange, isFiltering = false, pageOffset, onPageChange }: {
   profiles: StaffProfile[];
+  filters?: DirectoryFilters;
+  onFiltersChange?: (value: DirectoryFilters) => void;
   onOpen: (id: string) => void;
   statusFilter?: PeopleStatusFilter;
   /** Provided for Admin only; Manager is limited to active staff by the server. */
@@ -207,31 +214,103 @@ export function StaffDirectoryView({ profiles, onOpen, statusFilter = 'active', 
   pageOffset: number;
   onPageChange: (offset: number) => void;
 }) {
-  const boundedOffset = Math.min(pageOffset, lastListPageOffset(profiles.length));
+  const [localFilters, setLocalFilters] = useState(emptyFilters);
+  const current = filters ?? localFilters;
+  const setFilters = onFiltersChange ?? setLocalFilters;
+  function update(next: DirectoryFilters) {
+    onPageChange(0);
+    setFilters(next);
+  }
+  const regions = new Set<string>();
+  const managers = new Map<string, string>();
+  for (const profile of profiles) {
+    if (profile.region) regions.add(profile.region);
+    if (profile.managerUserId && profile.managerName) managers.set(profile.managerUserId, profile.managerName);
+  }
+  const activeRegion = current.region && regions.has(current.region) ? current.region : '';
+  const activeManager = current.manager && managers.has(current.manager) ? current.manager : '';
+  useEffect(() => {
+    // Forget missing choices after a refresh so later data cannot reactivate them.
+    if (isFiltering || (current.region === activeRegion && current.manager === activeManager)) return;
+    setFilters({ ...current, region: activeRegion, manager: activeManager });
+    onPageChange(0);
+  }, [isFiltering, current, activeRegion, activeManager, setFilters, onPageChange]);
+  const query = current.query.trim().toLocaleLowerCase('tr-TR');
+  const hasActiveFilters = Boolean(query || activeRegion || activeManager);
+  const visible = profiles.filter(({ user, region, managerUserId }) =>
+    (!activeRegion || activeRegion === region) &&
+    (!activeManager || activeManager === managerUserId) &&
+    (!query || [user.name, region].some(value => value?.toLocaleLowerCase('tr-TR').includes(query))));
+  const boundedOffset = Math.min(pageOffset, lastListPageOffset(visible.length));
   const emptyTitle = statusFilter === 'inactive' ? 'Pasif personel profili yok'
     : statusFilter === 'all' ? 'Personel profili yok' : 'Aktif personel profili yok';
-  return <main className="workspace">
+  return <main className="workspace staff-directory">
     <PageHeader fallbackTitle="Personel" />
-    {onStatusFilterChange && <PeopleStatusFilter value={statusFilter} onChange={(next) => { onPageChange(0); onStatusFilterChange(next); }} label="Personel durumu" />}
+    <div className="staff-toolbar">
+      {onStatusFilterChange && <PeopleStatusFilter value={statusFilter} onChange={(next) => { update(emptyFilters); onStatusFilterChange(next); }} label="Personel durumu" />}
+      {!isFiltering && profiles.length > 0 && <div className="staff-search" role="search" aria-label="Personel filtreleri">
+        <label className="staff-query">
+          <span className="sr-only">Ad veya bölge</span>
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" />
+          </svg>
+          <input className="form-control" type="search" placeholder="Personel veya bölge ara" value={current.query}
+            onChange={event => update({ ...current, query: event.target.value })} />
+        </label>
+        <label className="staff-choice">Bölge
+          <select value={activeRegion} onChange={event => update({ ...current, region: event.target.value })}>
+            <option value="">Tümü</option>
+            {[...regions].sort((a, b) => a.localeCompare(b, 'tr')).map(region => <option key={region}>{region}</option>)}
+          </select>
+        </label>
+        <label className="staff-choice">Yönetici
+          <select value={activeManager} onChange={event => update({ ...current, manager: event.target.value })}>
+            <option value="">Tümü</option>
+            {[...managers].sort((a, b) => a[1].localeCompare(b[1], 'tr')).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>
+        <button type="button" className="secondary-button" disabled={!hasActiveFilters} onClick={() => update(emptyFilters)}>Temizle</button>
+      </div>}
+    </div>
     {isFiltering ? <p role="status" aria-live="polite" aria-busy="true" className="muted-copy">Seçilen personel listesi yükleniyor…</p>
       : profiles.length === 0 ? <EmptyState title={emptyTitle}
         description={statusFilter === 'all' ? 'Aktif ve pasif profiller burada görünür.' : undefined} />
-      : <ul className="people-list">{profiles.slice(boundedOffset, boundedOffset + DEFAULT_LIST_PAGE_SIZE).map((profile) => <li key={profile.id}>
-        <article className="people-row people-list-card" data-staff-id={profile.user.id}
-          onClick={(event) => openCardIfEmpty(event, onOpen, profile.user.id)}>
-          <div className="people-identity">
-            <div className="staff-name">
-              <h2><Link className="people-title-link" to={paths.staffProfile(profile.user.id)}>{profile.user.name}</Link></h2>
-              {!profile.user.isActive && <span className="staff-inactive">Pasif</span>}
-            </div>
-            <span>{profile.title || <span className="text-muted">Unvan belirtilmedi</span>}</span>
-            {profile.managerName
-              ? <span><strong className="staff-manager-label">Yönetici</strong> {profile.managerName}</span>
-              : <span className="text-muted">Yönetici atanmadı</span>}
-          </div>
-        </article>
-      </li>)}</ul>}
-    {!isFiltering && <ServoraListPagination total={profiles.length} offset={boundedOffset} label="Personel sayfaları" itemName="personel" onOffsetChange={onPageChange} />}
+      : visible.length === 0 ? <EmptyState title="Filtrelere uygun personel bulunamadı" />
+      : <div className="staff-results">
+        <div className="staff-columns" aria-hidden="true">
+          <span>Personel</span><span>Unvan ve bölge</span><span>Yönetici</span><span>İş yükü</span>
+        </div>
+        <ul className="people-list">
+          {visible.slice(boundedOffset, boundedOffset + DEFAULT_LIST_PAGE_SIZE).map((profile) => <li key={profile.id}>
+            <article className="people-row people-list-card" data-staff-id={profile.user.id}
+              onClick={(event) => openCardIfEmpty(event, onOpen, profile.user.id)}>
+              <div className="people-identity">
+                <span aria-hidden="true"><UserAvatar userId={profile.user.id} name={profile.user.name}
+                  src={userAvatarSrc(profile.user.id, profile.user.avatarVersion)} /></span>
+                <div className="staff-name">
+                  <h2><Link className="people-title-link" to={paths.staffProfile(profile.user.id)}>{profile.user.name}</Link></h2>
+                  {!profile.user.isActive && <span className="staff-inactive">Pasif</span>}
+                </div>
+              </div>
+              <div className="staff-position">
+                <span>{profile.title || 'Unvan belirtilmedi'}</span>
+                {profile.region && <span className="staff-region">{profile.region}</span>}
+              </div>
+              <div className="staff-manager">
+                {profile.managerName ? <><strong>Yönetici</strong> {profile.managerName}</> : 'Yönetici atanmadı'}
+              </div>
+              <div className="staff-counts">
+                <span>{profile.counters.open} açık</span>
+                <span>{profile.counters.waitingApproval} onay bekliyor</span>
+                {profile.counters.overdue > 0 && <span className="staff-late"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+                  <path d="M12 3 2 21h20L12 3Z M12 9v5m0 2v2" />
+                </svg> {profile.counters.overdue} geciken</span>}
+              </div>
+            </article>
+          </li>)}
+        </ul>
+      </div>}
+    {!isFiltering && <ServoraListPagination total={visible.length} offset={boundedOffset} label="Personel sayfaları" itemName="personel" onOffsetChange={onPageChange} />}
   </main>;
 }
 
@@ -314,17 +393,20 @@ export function StaffProfilesScreen(props: StaffProfilesScreenProps) {
 }
 
 function StaffProfilesScreenContent(props: StaffProfilesScreenProps) {
-  // Only the directory position survives a profile change. Reads, pending
+  // Directory filters and position survive a profile change. Reads, pending
   // responses and permission failures belong to the individual destination.
+  const [filters, setFilters] = useState(emptyFilters);
   const [pageOffset, setPageOffset] = useState(0);
   const [statusFilter, setStatusFilter] = useState<PeopleStatusFilter>('active');
   return <StaffDestination key={props.initialStaffUserId ?? 'directory'} {...props}
-    pageOffset={pageOffset} setPageOffset={setPageOffset}
+    filters={filters} setFilters={setFilters} pageOffset={pageOffset} setPageOffset={setPageOffset}
     statusFilter={statusFilter} setStatusFilter={setStatusFilter} />;
 }
 
 function StaffDestination({ user, onRevalidate, initialStaffUserId, onOpenProfile, onProfileBack, onOpenReport,
-  pageOffset, setPageOffset, statusFilter, setStatusFilter }: StaffProfilesScreenProps & {
+  filters, setFilters, pageOffset, setPageOffset, statusFilter, setStatusFilter }: StaffProfilesScreenProps & {
+    filters: DirectoryFilters;
+    setFilters: (value: DirectoryFilters) => void;
     pageOffset: number;
     setPageOffset: (value: number) => void;
     statusFilter: PeopleStatusFilter;
@@ -376,7 +458,7 @@ function StaffDestination({ user, onRevalidate, initialStaffUserId, onOpenProfil
   if (error) return <main className="workspace"><ResultState status="error" title="Personel bilgileri yüklenemedi" description={error} headingLevel={1} action={<button className="secondary-button" type="button" onClick={() => { setError(''); setReload((value) => value + 1); }}>Tekrar dene</button>} /></main>;
   if (user.role === 'STAFF' && own) return <OwnStaffProfileView profile={own} actor={user} />;
   if (selected) return <StaffProfileEditRoute profile={selected} actor={user} managers={managers} onBack={() => { setSelected(null); onProfileBack?.(); }} onChanged={(next) => setProfiles((all) => all.map((p) => p.id === next.id ? next : p))} onOpenReport={onOpenReport ? () => onOpenReport(selected.user.id) : undefined} />;
-  return <StaffDirectoryView pageOffset={pageOffset} onPageChange={setPageOffset} profiles={profiles} statusFilter={statusFilter} isFiltering={filterPending}
+  return <StaffDirectoryView filters={filters} onFiltersChange={setFilters} pageOffset={pageOffset} onPageChange={setPageOffset} profiles={profiles} statusFilter={statusFilter} isFiltering={filterPending}
     onStatusFilterChange={user.role === 'ADMIN' ? (next) => { filterChangeRef.current = true; setFilterPending(true); setStatusFilter(next); } : undefined}
     onOpen={(id) => { if (onOpenProfile) onOpenProfile(id); else void getStaffProfile(id).then(setSelected).catch((e) => setError(e instanceof Error ? e.message : 'Profil yüklenemedi.')); }} />;
 }
