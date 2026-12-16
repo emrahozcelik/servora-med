@@ -1297,6 +1297,12 @@ export function JobDetailPanel({
   const allRequirementsMet = showRequirements
     && presentation.requirements.length > 0
     && presentation.requirements.every((item) => item.state === 'met');
+  const ownSubmission = detailPilot && job.status === 'IN_PROGRESS' && job.assignedTo === user.id
+    && !pairManagedCommand && !pastMeetingPanelAction;
+  const readyToSubmit = ownSubmission && allRequirementsMet && readinessCurrent
+    && job.workflowContext.submissionReadiness?.ready === true
+    && presentation.primaryTransition?.command === 'SUBMIT_FOR_APPROVAL'
+    && !localMutationPending && !submitGate && !pairGuidance;
   const requirements = showRequirements
     ? <RequirementsChecklist
         summarize={detailPilot && readinessCurrent}
@@ -1476,10 +1482,16 @@ export function JobDetailPanel({
           ...presentation.responsibility,
           description:'Görüşme yapıldıysa zamanını ve ardından sonucunu kaydedin.',
           consequence:'Geçmiş görüşme kaydı için yeni bir erteleme talebi açmanız gerekmez.',
+        }} : ownSubmission && !readyToSubmit ? { ...presentation, responsibility: {
+          ...presentation.responsibility,
+          description: !readinessCurrent ? 'Güncel adımı görmek için iş bilgilerini yenileyin.'
+            : localMutationPending ? 'İşlem sonucunu bekleyin.'
+            : 'Gönderim koşullarını kontrol edin.',
         }} : presentation}
         assigneeName={job.assignee.name}
         hideSubmission={managementReview || suggestionStale}
         context={detailPilot ? responsibilityContext : undefined}
+        readyToSubmit={readyToSubmit}
         readySummary={detailPilot && allRequirementsMet && readinessCurrent
           ? <RequirementsReadySummary requirements={presentation.requirements} />
           : undefined}

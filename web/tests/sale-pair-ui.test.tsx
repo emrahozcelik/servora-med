@@ -613,14 +613,14 @@ describe('SALE-002 S2 pair UI', () => {
     expect(text).not.toContain('tamamlar veya düzeltme ister');
   });
 
-  it('keeps the standard next-step text for a standalone sale and a sale of a completed visit', async () => {
+  it('shows direct submission guidance for a standalone sale and a sale of a completed visit', async () => {
     const standaloneVisit = visitCard({ status: 'COMPLETED', commands: [] });
     const standalone = saleCard({ status: 'IN_PROGRESS', commands: ['SUBMIT_FOR_APPROVAL', 'CANCEL'] });
     await render(standalone.id, staff, {
       visit: standaloneVisit, sale: standalone, activeSale: 'none', saleOrigin: 'standalone',
     });
     expect(responsibilityText())
-      .toContain('Gerekli kayıtları tamamlayıp işi yönetici kontrolüne gönderin.');
+      .toContain('Yönetici kontrolüne gönderin');
 
     await act(async () => root.unmount());
     root = createRoot(host);
@@ -630,7 +630,7 @@ describe('SALE-002 S2 pair UI', () => {
       visit: completedVisit, sale: fromCompleted, activeSale: 'none',
     });
     expect(responsibilityText())
-      .toContain('Gerekli kayıtları tamamlayıp işi yönetici kontrolüne gönderin.');
+      .toContain('Yönetici kontrolüne gönderin');
     expect(responsibilityText()).not.toContain('Ziyaret kartını açıp');
   });
 
