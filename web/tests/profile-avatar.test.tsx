@@ -504,8 +504,8 @@ describe('profile avatar UI, helpers, and parsers', () => {
       root.render(
         <div>
           <UserAvatar name="Ayşe Yılmaz" />
-          <UserAvatar name="Selin Kaya" userId="staff-1" />
-          <UserAvatar name="Selin Kaya" userId="staff-1" />
+          <UserAvatar name="Selin Kaya" userId="staff-4" />
+          <UserAvatar name="Selin Kaya" userId="staff-4" />
         </div>,
       );
     });
@@ -515,7 +515,7 @@ describe('profile avatar UI, helpers, and parsers', () => {
     expect(avatars[0].style.backgroundColor).toBe('var(--accent-soft)');
     expect(avatars[0].style.color).toBe('var(--accent)');
     expect(avatars[1].style.color).toBe('var(--ink)');
-    expect(avatars[1].style.backgroundColor).not.toBe('var(--frame)');
+    expect(avatars[1].style.backgroundColor).toBe('var(--success-soft)');
     expect(avatars[1].style.backgroundColor).toBe(avatars[2].style.backgroundColor);
 
     act(() => root.unmount());

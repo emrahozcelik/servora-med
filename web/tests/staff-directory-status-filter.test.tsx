@@ -208,6 +208,14 @@ describe('Staff directory status filter', () => {
     expect(container.querySelectorAll('select')[0].value).toBe('');
     expect(container.querySelectorAll('select')[1].value).toBe('');
     expect(container.querySelector<HTMLButtonElement>('.staff-search button')!.disabled).toBe(true);
+
+    // A new employee brings back both choices without the viewer selecting them.
+    await mount('MANAGER', 'staff-1');
+    profiles = [...profiles, { ...make('s3', 'Ece Yeni', true), region: 'İzmir', managerUserId: 'm1', managerName: 'Deniz' }];
+    await mount('MANAGER');
+    expect(names()).toEqual(['Ayşe Aktif', 'Mert Öz', 'Ece Yeni']);
+    expect(Array.from(container.querySelectorAll('select'), select => select.value)).toEqual(['', '']);
+    expect(container.querySelector<HTMLButtonElement>('.staff-search button')!.disabled).toBe(true);
   });
 
   it('shows six staff per page and resets the page after a status switch', async () => {

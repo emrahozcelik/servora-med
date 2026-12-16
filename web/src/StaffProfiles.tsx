@@ -216,9 +216,10 @@ export function StaffDirectoryView({ filters, onFiltersChange, profiles, onOpen,
 }) {
   const [localFilters, setLocalFilters] = useState(emptyFilters);
   const current = filters ?? localFilters;
+  const setFilters = onFiltersChange ?? setLocalFilters;
   function update(next: DirectoryFilters) {
     onPageChange(0);
-    (onFiltersChange ?? setLocalFilters)(next);
+    setFilters(next);
   }
   const regions = new Set<string>();
   const managers = new Map<string, string>();
@@ -228,6 +229,12 @@ export function StaffDirectoryView({ filters, onFiltersChange, profiles, onOpen,
   }
   const activeRegion = current.region && regions.has(current.region) ? current.region : '';
   const activeManager = current.manager && managers.has(current.manager) ? current.manager : '';
+  useEffect(() => {
+    // Forget missing choices after a refresh so later data cannot reactivate them.
+    if (isFiltering || (current.region === activeRegion && current.manager === activeManager)) return;
+    setFilters({ ...current, region: activeRegion, manager: activeManager });
+    onPageChange(0);
+  }, [isFiltering, current, activeRegion, activeManager, setFilters, onPageChange]);
   const query = current.query.trim().toLocaleLowerCase('tr-TR');
   const hasActiveFilters = Boolean(query || activeRegion || activeManager);
   const visible = profiles.filter(({ user, region, managerUserId }) =>
