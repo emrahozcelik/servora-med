@@ -247,6 +247,7 @@ describe('App logout and Web Push lifecycle', () => {
     await vi.waitFor(() => expect(mocks.login).toHaveBeenCalledWith({
       email: user.email,
       password: 'test-password',
+      rememberMe: false,
     }));
     await vi.waitFor(() => expect(mocks.recoverSubscription).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(container.querySelector('[data-authenticated]')).not.toBeNull());

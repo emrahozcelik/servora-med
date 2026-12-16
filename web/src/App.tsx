@@ -160,9 +160,8 @@ function LoginScreen({ onAuthenticated, initialError = '' }: {
             </p>
           </div>
           <div className="form-checkbox-row">
-            <input type="checkbox" name="rememberMe" id="remember-me" aria-describedby="session-duration" disabled={pending} />
+            <input type="checkbox" name="rememberMe" id="remember-me" disabled={pending} />
             <label htmlFor="remember-me">Oturumu açık tut</label>
-            <span id="session-duration">7 gün</span>
           </div>
           <button className="primary-button" type="submit" disabled={pending}>
             {pending ? 'Giriş yapılıyor…' : 'Giriş yap'}
