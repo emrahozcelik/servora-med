@@ -102,7 +102,6 @@ html .servora-select:has(:focus-visible) {
 .brand-lockup { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-width: 0; }
 .dunya-dental-brand { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; overflow: hidden; color: var(--muted); font-size: 0.75rem; font-weight: 700; }
 .dunya-dental-brand img { display: block; width: auto; max-width: 100%; object-fit: contain; }
-.dunya-dental-brand--login-hero { margin-inline-start: -0.75rem; }
 .dunya-dental-brand--login-hero img {
   width: clamp(8rem, 18vw, 12rem);
   height: auto;
@@ -292,8 +291,8 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   background: var(--paper);
   box-shadow: var(--shadow-card);
 }
-.sign-in-brand { margin-bottom: 1.75rem; }
-.sign-in-brand .login-brand { margin: 0; line-height: 0; }
+.sign-in-brand { margin-bottom: 1.75rem; text-align: center; }
+.sign-in-brand .login-brand { display: flex; justify-content: center; margin: 0; line-height: 0; }
 .sign-in-brand .eyebrow {
   margin: 0.5rem 0 0;
   color: var(--muted);
@@ -326,6 +325,9 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 }
 .sign-in .password-toggle:is(:hover, :focus-visible, [aria-pressed="true"]) { color: var(--accent); }
 .sign-in .password-toggle:focus-visible { outline-offset: -3px; }
+.sign-in .form-checkbox-row { margin-top: 0.375rem; min-height: 44px; font-weight: 500; }
+.sign-in .form-checkbox-row label { min-height: 44px; }
+.sign-in .form-checkbox-row + .primary-button { margin-top: 0.5rem; }
 .sign-in .password-caps-hint:empty { margin-top: -0.375rem; }
 .sign-in .form-help { color: var(--muted); margin: 1rem 0 0; text-align: center; overflow-wrap: anywhere; }
 @media (max-height: 620px) {
@@ -5283,9 +5285,6 @@ a + .follow-up-badge { margin-left: 0.5rem; }
 }
 
 @media (max-width: 720px) {
-  .login-brand { display: flex; justify-content: center; }
-  .dunya-dental-brand--login-hero { margin-inline-start: 0; }
-  .sign-in-brand { text-align: center; }
   .dunya-dental-brand--login-hero img { width: clamp(7rem, 30vw, 9rem); height: auto; }
   .primary-button, .secondary-button, .destructive-button { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
   .create-heading > div, .delivery-heading > div, .brand-lockup { min-width: 0; }

@@ -10,7 +10,7 @@ import { readModuleCapabilities, type ModuleStateReader } from '../installation-
 import { SESSION_COOKIE_NAME } from './middleware.js';
 import type { AuthService } from './service.js';
 
-type CookieOptions = { httpOnly: true; sameSite: 'lax'; path: '/'; secure: boolean; maxAge: number };
+type CookieOptions = { httpOnly: true; sameSite: 'lax'; path: '/'; secure: boolean };
 
 function requireString(value: unknown, field: string): string {
   if (typeof value !== 'string' || value.length === 0) {
@@ -35,11 +35,15 @@ export function createAuthHandlers(
   return {
     login: async (request: FastifyRequest, reply: FastifyReply) => {
       const body = request.body as Record<string, unknown> | null;
+      if (body?.rememberMe !== undefined && typeof body.rememberMe !== 'boolean') {
+        throw new AppError('VALIDATION_ERROR', 400, 'Oturum tercihi geçersiz.');
+      }
       const result = await authService.login(
         requireString(body?.email, 'email'),
         requireString(body?.password, 'password'),
+        body?.rememberMe,
       );
-      reply.setCookie(SESSION_COOKIE_NAME, result.rawToken, cookieOptions);
+      reply.setCookie(SESSION_COOKIE_NAME, result.rawToken, { ...cookieOptions, maxAge: result.maxAge });
       return {
         user: {
           ...authenticatedUser(result.user, await runtimeCapabilities(request), support),
@@ -48,6 +52,12 @@ export function createAuthHandlers(
         },
       };
     },
+    sessions: async (request: FastifyRequest, reply: FastifyReply) => {
+      reply.header('Cache-Control', 'no-store');
+      return authService.sessions(request.currentUser!.id, request.currentSessionId!, 'count');
+    },
+    revokeOthers: async (request: FastifyRequest) =>
+      authService.sessions(request.currentUser!.id, request.currentSessionId!, 'revokeOthers'),
     me: async (request: FastifyRequest) => {
       const user = request.currentUser!;
       return {

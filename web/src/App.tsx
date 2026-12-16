@@ -48,7 +48,7 @@ function LoadingScreen() {
 
 /** Desktop-only initial focus; below this width focus would open the mobile
  * software keyboard and shift the whole auth composition before the user acts. */
-const LOGIN_INITIAL_FOCUS_QUERY = '(min-width: 721px)';
+const LOGIN_INITIAL_FOCUS_QUERY = '(min-width: 1024px)';
 
 function LoginScreen({ onAuthenticated, initialError = '' }: {
   onAuthenticated: (user: CurrentUser) => void;
@@ -83,6 +83,7 @@ function LoginScreen({ onAuthenticated, initialError = '' }: {
       onAuthenticated(await login({
         email: String(data.get('email') ?? ''),
         password: String(data.get('password') ?? ''),
+        rememberMe: data.has('rememberMe'),
       }));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Giriş yapılamadı. Lütfen tekrar deneyin.');
@@ -157,6 +158,10 @@ function LoginScreen({ onAuthenticated, initialError = '' }: {
             <p id="password-caps-hint" className="field-hint password-caps-hint" role="status">
               {capsLockOn ? 'Caps Lock açık.' : ''}
             </p>
+          </div>
+          <div className="form-checkbox-row">
+            <input type="checkbox" name="rememberMe" id="remember-me" disabled={pending} />
+            <label htmlFor="remember-me">Oturumu açık tut</label>
           </div>
           <button className="primary-button" type="submit" disabled={pending}>
             {pending ? 'Giriş yapılıyor…' : 'Giriş yap'}

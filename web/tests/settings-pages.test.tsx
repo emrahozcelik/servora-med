@@ -8,6 +8,7 @@ import {
   ApplicationSettingsPage,
   ProfileSettingsPage,
   SettingsLandingPage,
+  SecuritySettingsPage,
 } from '../src/settings/SettingsPages';
 import type { CurrentUser } from '../src/services/api';
 import {
@@ -333,4 +334,38 @@ describe('settings pages', () => {
     expect(html).toContain('/settings/notifications');
     expect(html).toContain('/settings/application');
   });
+});
+
+it('only revokes other sessions after confirmation, then hides the action', async () => {
+  const fetchMock = vi.fn().mockImplementation(async (url: string) => ({
+    ok: true, status: 200, json: async () => ({ activeCount: url.endsWith('revoke-others') ? 1 : 3 }),
+  }));
+  vi.stubGlobal('fetch', fetchMock);
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const click = async (label: string) => {
+    const button = [...document.querySelectorAll('button')].find(node => node.textContent === label);
+    expect(button).toBeDefined();
+    await act(async () => button!.click());
+  };
+  try {
+    await act(async () => root.render(<MemoryRouter initialEntries={['/settings/security']}>
+      <SecuritySettingsPage onSessionEnded={() => {}} />
+    </MemoryRouter>));
+    expect(container.textContent).toContain('3 aktif oturum');
+    await click('Diğer cihazlardan çıkış yap');
+    await click('Vazgeç');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await click('Diğer cihazlardan çıkış yap');
+    await click('Çıkış yap');
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/auth/sessions/revoke-others',
+      expect.objectContaining({ method: 'POST' }));
+    expect(container.textContent).toContain('Yalnızca bu oturum açık.');
+    expect(container.textContent).not.toContain('Diğer cihazlardan çıkış yap');
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
 });

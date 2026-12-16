@@ -75,7 +75,7 @@ async function measureLogin(page) {
       const bounds = element?.getBoundingClientRect();
       return bounds ? { width: bounds.width, height: bounds.height } : null;
     };
-    const brand = document.querySelector('.login-brand .dunya-dental-brand')?.getBoundingClientRect();
+    const brand = document.querySelector('.login-brand img')?.getBoundingClientRect();
     const toggle = document.querySelector('.password-toggle');
     return {
       viewportWidth: window.innerWidth,
@@ -119,7 +119,7 @@ async function verifyLogin(page, viewport, captureName) {
     `scrollHeight=${m.scrollHeight} viewport=${m.viewportHeight}`);
   check(`${label} no horizontal overflow`, m.scrollWidth <= m.viewportWidth + 1,
     `scrollWidth=${m.scrollWidth} viewport=${m.viewportWidth}`);
-  if (viewport.width <= 720) check(`${label} centered logo`, m.brandOffset <= 1, `offset=${m.brandOffset}`);
+  check(`${label} centered logo`, m.brandOffset <= 1, `offset=${m.brandOffset}`);
   check(`${label} brand visible`, m.brandWidth > 0, `brandWidth=${m.brandWidth}`);
   check(`${label} centered card with side gutters`, m.card?.left >= 12 && m.card.width <= 480
     && Math.abs(m.card.left + m.card.right - m.viewportWidth) <= 1, JSON.stringify(m.card));
@@ -136,6 +136,12 @@ async function verifyLogin(page, viewport, captureName) {
     check(`${label} mobile focus does not open the keyboard`, m.activeElementId !== 'email',
       m.activeElementId ?? 'none');
   }
+
+  const remember = page.getByRole('checkbox', { name: 'Oturumu açık tut' });
+  check(`${label} no persistence by default`, !(await remember.isChecked()), 'checked');
+  check(`${label} session row text`, (await page.locator('.form-checkbox-row').innerText()).trim() === 'Oturumu açık tut');
+  const target = await page.locator('label[for="remember-me"]').boundingBox();
+  check(`${label} session checkbox label target`, target?.height >= 44 && target?.width >= 44, JSON.stringify(target));
 
   // Default-state capture before any interaction adds focus styling.
   await page.screenshot({ path: resolve(out, `${captureName}.png`) });
@@ -270,6 +276,7 @@ const browser = await chromium.launch({ headless: true });
 try {
   for (const viewport of [
     { name: '1440x900', width: 1440, height: 900 },
+    { name: '768x1024', width: 768, height: 1024 },
     { name: '390x844', width: 390, height: 844 },
     { name: '320x568', width: 320, height: 568 },
   ]) {

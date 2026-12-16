@@ -159,6 +159,16 @@ Her dilim ayrı PR, bağımsız inceleme ve son commit üzerinde başarılı Hos
 
 ### Bağımsız inceleme kayıtları
 
+- **[PR #728](https://github.com/emrahozcelik/servora-med/pull/728) · PL-03B · 16 Aralık 2026 · GO / ONAYLANDI**
+  - `feat/pl-03b-admin-avatar` dalının `0d0a4e59425568fd2b0f30a42f0580d5552c3d0e` commit’inde [11 zorunlu kontrol](https://github.com/emrahozcelik/servora-med/actions/runs/49878381221) geçti. Birleşim commit’i `4740d4a717b46e128afaddf88e05bb9dce99c746`.
+  - Bağımsız inceleme ADMIN yetkisini, organizasyon sınırını, kilit sonrası aktiflik kontrolünü, denetim kaydında aktör ve hedef ayrımını, ortak AvatarEditor bileşenini, taslak korumasını ve PL-D5 envanterini doğruladı. PL-D5 veri temizliği ayrı iş olarak kaldı.
+  - İki engelleyici olmayan takip konusu var. Personel detayında fotoğraf üst bileşenden gelir. Gecikmeli güncelleme senaryosu, profil taslağı korunarak sınanmalı. Yükleme sırasında `409 USER_INACTIVE` dönerse dosya seçici güncel kullanıcı bilgisi gelene kadar açık kalabilir.
+
+- **[PR #726](https://github.com/emrahozcelik/servora-med/pull/726) · PL-03A · 16 Aralık 2026 · GO / ONAYLANDI**
+  - `feat/pl-03a-avatar-crop` dalının `cca60d49d846b2f1a2c58675c99027d539254831` commit’inde [11 zorunlu kontrol](https://github.com/emrahozcelik/servora-med/actions/runs/49871028378) geçti. Birleşim commit’i `97d288e9006c390729c875bb02010a1ac58f2f82`.
+  - Bağımsız inceleme klavye ile kadrajı, ön izleme ile gönderilen baytların eşitliğini, gezinme korumasını, dört yüzeyde baş harflere dönüşü ve eski rapor istemcilerinin uyumluluğunu doğruladı.
+  - #728 incelemesinde üç önerinin uygulandığı doğrulandı. Ön izleme URL’si korumalı oluşturuluyor, elle merkeze dönüşte sıfırlama düğmesi pasifleşiyor ve atama teklifinin kullanılmayan avatar alanı kaldırıldı.
+
 - **PR #722 (`PEOPLE-002 PL-02` · `feat/pl-02-staff-profile`, head `dad385ebca07f4fa5665b3bc674c980d50e07c11`) — 16 Aralık 2026:**
   - **Durum:** `CHANGES_REQUESTED / CI_WEB_FAILED` (kod, yetki ve PostgreSQL sayaç eşitliği doğru; Hosted CI `web` işi düzeltme gerektiriyor).
   - **Doğrulanan alanlar:** `productiveWorkOnly` (`type <> 'WEEKLY_REPORT'`) ortak SQL koruması ve `openWork` / `completedThisMonth` filtrelerinin `STAFF_SUMMARY_SQL` ile birebir eşitliği (`staff-workload-parity-postgres.test.ts`), `overdue=true` yalnızca `status=active` sınırı (`workspace-query.ts`), `UserDetailView` ↔ `StaffProfileEditView` çift yönlü `ADMIN` bağlantısı, `MessagingPage` sunucu alıcı listesi doğrulaması, `CalendarPage` `STAFF` rol kilidi ile `missingAssignee` koruması ve `StaffJobHistory` / `StaffWeeklyReportHistory` URL konumlarının `UI-GUARD-001` (`samePathname`) ile korunumu.

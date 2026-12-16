@@ -81,6 +81,21 @@ describe('login screen interactions', () => {
     expect(toggle.getAttribute('aria-pressed')).toBe('false');
   });
 
+  it.each([false, true])('only requests a long session with explicit consent (%s)', async (rememberMe) => {
+    stubMatchMedia(false);
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 401, json: async () => ({}) });
+    vi.stubGlobal('fetch', fetchMock);
+    await renderLogin();
+    const checkbox = container.querySelector<HTMLInputElement>('#remember-me')!;
+    expect(checkbox.checked).toBe(false);
+    if (rememberMe) await act(async () => checkbox.click());
+    await act(async () => {
+      container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    const call = fetchMock.mock.calls.find(([url]) => url === '/api/auth/login')!;
+    expect(JSON.parse(call[1].body)).toMatchObject({ rememberMe });
+  });
+
   it('announces caps lock politely while it is active on the password field', async () => {
     stubMatchMedia(false);
     await renderLogin();

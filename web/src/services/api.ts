@@ -202,13 +202,26 @@ function parseCurrentUser(value: unknown): CurrentUser {
   };
 }
 
-export async function login(credentials: { email: string; password: string }) {
+export async function login(credentials: { email: string; password: string; rememberMe?: boolean }) {
   const body = object(await request('/api/auth/login', json('POST', credentials)));
   return parseCurrentUser(body.user);
 }
 export async function getCurrentUser(): Promise<CurrentUser | null> {
   try { return parseCurrentUser(object(await request('/api/auth/me')).user); }
   catch (error) { if (error instanceof ApiError && error.status === 401) return null; throw error; }
+}
+function activeCount(response: unknown) {
+  const count = number(object(response).activeCount, 'activeCount');
+  if (!Number.isSafeInteger(count) || count < 1) {
+    throw new ApiError(0, 'INVALID_RESPONSE', 'Oturum sayısı doğrulanamadı.');
+  }
+  return count;
+}
+export async function getActiveSessionCount() {
+  return activeCount(await request('/api/auth/sessions'));
+}
+export async function revokeOtherSessions() {
+  return activeCount(await request('/api/auth/sessions/revoke-others', { method: 'POST' }));
 }
 export async function logout() { await request('/api/auth/logout', { method: 'POST' }); }
 export async function changePassword(input: { currentPassword: string; newPassword: string }) { await request('/api/auth/change-password', json('POST', input)); }
