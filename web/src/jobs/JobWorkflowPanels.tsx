@@ -48,11 +48,14 @@ export function CurrentResponsibilityPanel(props: {
   hideSubmission?: boolean;
   /** Task context (customer, plan, people) shown before the next-step copy. */
   context?: ReactNode;
-  /** Compact all-met checklist summary; shown beside the heading on narrow screens. */
+  readyToSubmit?: boolean;
   readySummary?: ReactNode;
 }): ReactNode {
   const { presentation, assigneeName, hideSubmission = false, context, readySummary } = props;
   const { responsibility } = presentation;
+  const count = readySummary && (
+    <span className="workflow-responsibility-ready">{readySummary}</span>
+  );
   return (
     <section
       className="workflow-responsibility surface job-workflow-panel"
@@ -67,11 +70,14 @@ export function CurrentResponsibilityPanel(props: {
       <div className="workflow-responsibility-next">
         <div className="workflow-responsibility-heading">
           <h2 id="workflow-responsibility-title">{responsibility.title}</h2>
-          {readySummary && (
-            <span className="workflow-responsibility-ready">{readySummary}</span>
-          )}
+          {!props.readyToSubmit && count}
         </div>
-        <p>{responsibility.description}</p>
+        {props.readyToSubmit ? (
+          <div className="workflow-submit-ready">
+            {count}
+            <strong>Yönetici kontrolüne gönderin</strong>
+          </div>
+        ) : <p>{responsibility.description}</p>}
         {responsibility.role === 'STAFF' && !context && (
           <p className="workflow-responsibility-assignee">
             Sorumlu personel: <strong>{assigneeName}</strong>

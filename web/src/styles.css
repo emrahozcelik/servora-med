@@ -2326,6 +2326,17 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   min-width: 0;
 }
 /* Status/priority after title hierarchy — metadata, not competing headline. */
+.status-chip-stage {
+  border-inline-start: 1px solid currentColor;
+  padding-inline-start: 0.45rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.job-row-signals .priority-chip--normal,
+.job-row-signals .priority-chip--low {
+  background: var(--paper);
+  border-color: var(--rule);
+}
 .job-row-signals {
   display: flex;
   flex-wrap: wrap;
@@ -8758,6 +8769,14 @@ html:has(.authenticated-shell--mobile .weekly-editor-actions) {
   white-space: normal;
   overflow-wrap: anywhere;
   font-size: 0.9375rem;
+}
+.workflow-submit-ready {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  color: var(--ink);
+  font-size: 1rem;
 }
 .workflow-responsibility-ready {
   display: inline-flex;

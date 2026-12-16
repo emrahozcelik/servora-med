@@ -80,10 +80,31 @@ describe('intervention center active queue', () => {
     expect(host.querySelector('[data-intervention-card="job-first"] .intervention-risk-reason')?.textContent)
       .toBe('Planlanan bitiş sınırına ulaşıldı');
     expect(host.querySelector('[data-intervention-card="job-second"] .intervention-risk-reason')).toBeNull();
-    expect(host.textContent).toContain('Kayıtlı öncelik: Yüksek');
+    expect(host.textContent).toContain('İş önceliği Yüksek');
     expect(host.textContent).toContain('Planlanan zaman');
     expect(host.textContent).toContain('Personel talebi');
     expect(host.querySelector('a[href="/jobs/job-first"]')?.textContent).toBe('İşi incele');
+  });
+
+  it('keeps the offer decision separate from a request and priority independent from risk', async () => {
+    const [critical, other] = queuePage.items;
+    const page = { ...queuePage, items: [
+      { ...critical, priority: 'normal', cases: [
+        { ...other.cases[0], state: 'DECLINED' }, ...critical.cases,
+      ] },
+      { ...other, priority: 'high', recoveryRisk: { ...other.recoveryRisk, overallLevel: 'NORMAL' } },
+    ] };
+    useInterventionQueue.mockReturnValue({ page, phase: 'ready', issue: null, refreshing: false });
+    await renderWithRoute(root, '/jobs/interventions', <InterventionCenterPage user={routeTestManager} />);
+    const [first, second] = host.querySelectorAll('[data-intervention-card]');
+    expect(first.querySelector('.intervention-risk')?.textContent).toContain('Kritik');
+    expect(first.querySelector('.intervention-priority')?.textContent).toBe('İş önceliği Normal');
+    expect(first.querySelector('.intervention-offer-declined')?.textContent).toBe('Teklif reddedildi');
+    expect(first.querySelector('.intervention-offer-declined + span')?.textContent).toContain('Personel talebi');
+    expect(first.querySelector('.intervention-case-summary')?.textContent).toContain('reddedildi · Personel');
+    expect(second.querySelector('.intervention-risk')?.textContent).toContain('Normal');
+    expect(second.querySelector('.intervention-priority')?.textContent).toBe('İş önceliği Yüksek');
+    expect(second.querySelector('.intervention-offer-declined')).toBeNull();
   });
 
   it('uses accessible wrapping filters and requests the selected server filter', async () => {
