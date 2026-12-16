@@ -32,6 +32,8 @@ import {
   validateR2Credential,
 } from './modules/backup/r2-config.js';
 
+export const MAX_SESSION_TTL_SECONDS = 604_800;
+
 export type NodeEnvironment = 'development' | 'test' | 'production';
 
 export type TrustedProxy = 'loopback' | '127.0.0.1' | '::1';
@@ -930,7 +932,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     databaseUrl,
     logLevel: readLogLevel(env.LOG_LEVEL),
     corsOrigin: readCorsOrigin(env.CORS_ORIGIN, typedNodeEnv),
-    sessionTtlSeconds: readPositiveInteger(env.SESSION_TTL_SECONDS, 28_800, 'SESSION_TTL_SECONDS'),
+    sessionTtlSeconds: readIntegerInRange(env.SESSION_TTL_SECONDS, 28_800, 'SESSION_TTL_SECONDS', 1, MAX_SESSION_TTL_SECONDS),
     loginRateLimitMax: readPositiveInteger(env.LOGIN_RATE_LIMIT_MAX, 5, 'LOGIN_RATE_LIMIT_MAX'),
     rateLimitWindowMs: readPositiveInteger(env.RATE_LIMIT_WINDOW_MS, 60_000, 'RATE_LIMIT_WINDOW_MS'),
     changePasswordRateLimitMax: readPositiveInteger(

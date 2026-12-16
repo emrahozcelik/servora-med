@@ -240,7 +240,13 @@ Response:
 }
 ```
 
+Optional boolean `rememberMe` defaults to false. The application cookie Max-Age and server TTL use the configured duration (1–604800 seconds, default 28800) or exactly 604800 seconds when selected, for every application role. Expiry is absolute. Operator sessions remain separate.
+
 Email comparison is case-insensitive. Failure returns a generic `401 UNAUTHORIZED` message. The response never reveals whether the email exists.
+
+### GET `/api/auth/sessions` and POST `/api/auth/sessions/revoke-others`
+
+Both require a valid session and completed password change. GET returns `{ "activeCount": 2 }` including this session, excluding expired and revoked sessions. POST takes no parameters, preserves the authenticated session by ID, revokes other active sessions of that user and returns `{ "activeCount": 1 }`. No tokens or session identifiers are exposed.
 
 ### POST `/api/auth/logout`
 

@@ -572,7 +572,7 @@ silent database-name rewrite. See
 | `WEB_PUSH_VAPID_SUBJECT` | when `WEB_PUSH_ENABLED` | public https URL or mailto address for VAPID |
 | `WEB_PUSH_VAPID_PUBLIC_KEY` | when `WEB_PUSH_ENABLED` | VAPID public key |
 | `WEB_PUSH_VAPID_PRIVATE_KEY` | when `WEB_PUSH_ENABLED` | VAPID private key; never commit |
-| `SESSION_TTL_SECONDS` | no | opaque session lifetime; defaults to `28800` (8 hours) |
+| `SESSION_TTL_SECONDS` | no | standard application session lifetime in seconds, 1–604800, default `28800` (8 hours). Opt-in sessions last 604800 seconds |
 | `LOGIN_RATE_LIMIT_MAX` | no | login attempts allowed per limiter window; defaults to `5` |
 | `RATE_LIMIT_WINDOW_MS` | no | login limiter window in milliseconds; defaults to `60000` |
 | `BOOTSTRAP_ORGANIZATION_NAME` | bootstrap only | first organization name |

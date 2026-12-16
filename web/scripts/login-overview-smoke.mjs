@@ -137,6 +137,11 @@ async function verifyLogin(page, viewport, captureName) {
       m.activeElementId ?? 'none');
   }
 
+  const remember = page.getByRole('checkbox', { name: 'Oturumu açık tut' });
+  check(`${label} no persistence by default`, !(await remember.isChecked()), 'checked');
+  const target = await page.locator('label[for="remember-me"]').boundingBox();
+  check(`${label} session checkbox label target`, target?.height >= 44 && target?.width >= 44, JSON.stringify(target));
+
   // Default-state capture before any interaction adds focus styling.
   await page.screenshot({ path: resolve(out, `${captureName}.png`) });
 
@@ -270,6 +275,7 @@ const browser = await chromium.launch({ headless: true });
 try {
   for (const viewport of [
     { name: '1440x900', width: 1440, height: 900 },
+    { name: '768x1024', width: 768, height: 1024 },
     { name: '390x844', width: 390, height: 844 },
     { name: '320x568', width: 320, height: 568 },
   ]) {

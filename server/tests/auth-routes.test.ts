@@ -94,7 +94,44 @@ describe('auth HTTP routes', () => {
     // PEOPLE-001 slice C: login carries the same photo version as `/me`
     // (null when the repository has no photo), so the shell shows it at once.
     expect(response.json().user).toHaveProperty('avatarVersion', null);
+    expect(response.headers['set-cookie']).toContain('Max-Age=28800');
     expect(response.headers['set-cookie']).toMatch(/servora_session=.*HttpOnly.*SameSite=Lax/i);
+  });
+
+  it('rejects non-boolean opt-ins and matches the remembered cookie to the stored expiry', async () => {
+    const login = (rememberMe: unknown) => app.inject({
+      method: 'POST', url: '/api/auth/login', headers: { origin: baseConfig.corsOrigin },
+      payload: { email: repository.user.email, password: 'correct-password', rememberMe },
+    });
+    expect((await login('false')).statusCode).toBe(400);
+    expect(repository.sessions).toHaveLength(0);
+    const before = Date.now();
+    const response = await login(true);
+    expect(response.headers['set-cookie']).toContain('Max-Age=604800');
+    const issued = repository.sessions[0]!.expiresAt.getTime() - 604800000;
+    expect(issued).toBeGreaterThanOrEqual(before);
+    expect(issued).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('binds session actions to the authenticated session and requires a changed password', async () => {
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login',
+      headers: { origin: baseConfig.corsOrigin },
+      payload: { email: repository.user.email, password: 'correct-password' } });
+    const headers = { origin: baseConfig.corsOrigin, cookie: login.headers['set-cookie'] as string };
+    const calls: unknown[] = [];
+    Object.assign(repository, { manageSessions: async (...args: unknown[]) => {
+      calls.push(args);
+      return calls.length === 1 ? 2 : 1;
+    } });
+    const count = () => app.inject({ method: 'GET', url: '/api/auth/sessions', headers });
+    const revoke = () => app.inject({ method: 'POST', url: '/api/auth/sessions/revoke-others',
+      headers, payload: { userId: 'other', currentId: 'other' } });
+    expect((await count()).json()).toEqual({ activeCount: 2 });
+    expect((await revoke()).json()).toEqual({ activeCount: 1 });
+    repository.user.mustChangePassword = true;
+    expect((await count()).statusCode).toBe(403);
+    expect((await revoke()).statusCode).toBe(403);
+    expect(calls).toEqual([['user-1', 'session-1', 'count'], ['user-1', 'session-1', 'revokeOthers']]);
   });
 
   it('no longer exposes the retired demo dataset admin routes to an authenticated ADMIN', async () => {
