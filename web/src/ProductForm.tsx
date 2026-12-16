@@ -4,6 +4,8 @@ import { ApiError } from './services/api';
 import { createProduct, type CreateProductInput, type Product } from './services/products-api';
 import { PageHeader } from './ui/PageHeader';
 import { PRODUCT_REFERENCE_PRICE_MAX, PRODUCT_TEXT_LIMITS } from './product-constraints';
+import { useUnsavedChanges } from './navigation/unsaved-changes';
+import { useFormChanges } from './navigation/form-changes';
 
 type ProductField = keyof typeof PRODUCT_TEXT_LIMITS | 'referencePrice';
 type ProductFieldErrors = Partial<Record<ProductField, string>>;
@@ -30,7 +32,7 @@ export function productInputFromFormData(data: FormData): CreateProductInput {
   };
 }
 
-export function ProductForm({ pending, fieldErrors, error, errorRef, onCancel, onSubmit, initialProduct,
+export function ProductForm({ pending, fieldErrors, error, errorRef, onCancel, onSubmit, initialProduct, formRef,
   title = 'Yeni ürün', intro = 'Katalog kaydını temel ürün bilgileriyle oluşturun. Yalnız ürün adı zorunludur.',
   submitLabel = 'Ürün oluştur', pendingLabel = 'Oluşturuluyor…', pendingAnnouncement = 'Ürün oluşturuluyor.',
   useCreateHeading = false }: {
@@ -41,6 +43,8 @@ export function ProductForm({ pending, fieldErrors, error, errorRef, onCancel, o
   onCancel: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   initialProduct?: Product;
+  /** UI-GUARD-001: lets the owning screen track unsaved changes of this form. */
+  formRef?: (form: HTMLFormElement | null) => void;
   title?: string;
   intro?: string;
   submitLabel?: string;
@@ -53,7 +57,7 @@ export function ProductForm({ pending, fieldErrors, error, errorRef, onCancel, o
   return <main className="product-create">
     <PageHeader description={intro} fallbackTitle="Yeni ürün" />
     {error && <div className="form-error" role="alert" tabIndex={-1} ref={errorRef}>{error}</div>}
-    <form className="product-form" noValidate onSubmit={onSubmit}>
+    <form ref={formRef} className="product-form" noValidate onSubmit={onSubmit}>
       <p className="sr-only" role="status" aria-live="polite">{pending ? pendingAnnouncement : ''}</p>
       <div className="field-group"><label htmlFor="product-name">Ürün adı (zorunlu)</label>
         <input id="product-name" name="name" required maxLength={PRODUCT_TEXT_LIMITS.name} disabled={pending} defaultValue={initialProduct?.name} aria-invalid={Boolean(fieldErrors.name)} aria-describedby={describedBy('name')} />
@@ -106,6 +110,9 @@ export function ProductCreateScreen({ onCancel, onCreated, create = createProduc
   const [fieldErrors, setFieldErrors] = useState<ProductFieldErrors>({});
   const [focusTarget, setFocusTarget] = useState<'summary' | ProductField | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
+  // UI-GUARD-001 phase 5: typed product data exists only here until it is created.
+  const formChanges = useFormChanges();
+  const leaveGuard = useUnsavedChanges(pending ? 'saving' : formChanges.dirty ? 'dirty' : null, 'Yeni ürün');
 
   useEffect(() => {
     if (focusTarget === 'summary') errorRef.current?.focus();
@@ -128,7 +135,11 @@ export function ProductCreateScreen({ onCancel, onCreated, create = createProduc
       setError('Ürün oluşturulamadı. Alanları kontrol edin.'); setFieldErrors({ referencePrice: message }); setFocusTarget('summary'); return;
     }
     setPending(true);
-    try { onCreated(await create(input)); }
+    try {
+      const created = await create(input);
+      leaveGuard.release();
+      onCreated(created);
+    }
     catch (caught) {
       const apiError = caught instanceof ApiError ? caught : new ApiError(0, 'UNKNOWN_ERROR', 'Ürün oluşturulamadı.', true);
       const nextFieldErrors = productServerFieldErrors(apiError); setError(apiError.message); setFieldErrors(nextFieldErrors);
@@ -137,5 +148,5 @@ export function ProductCreateScreen({ onCancel, onCreated, create = createProduc
   }
 
   return <ProductForm pending={pending} fieldErrors={fieldErrors} error={error} errorRef={errorRef}
-    onCancel={onCancel} onSubmit={(event) => void submit(event)} useCreateHeading />;
+    formRef={formChanges.ref} onCancel={onCancel} onSubmit={(event) => void submit(event)} useCreateHeading />;
 }

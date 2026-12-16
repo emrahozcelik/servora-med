@@ -29,6 +29,8 @@ import { PeopleStatusFilter } from './ui/PeopleStatusFilter';
 import { PressedFilterStrip, type PressedFilterOption } from './ui/PressedFilterStrip';
 import { ServoraListPagination } from './ui/antd/ServoraPagination';
 import { DEFAULT_LIST_PAGE_SIZE, lastListPageOffset } from './ui/pagination';
+import { samePathname } from './navigation/unsaved-changes';
+import { useGuardedForm } from './navigation/form-changes';
 
 const counterLabels = { open: 'Açık işler', waitingApproval: 'Onay bekliyor', revisionRequested: 'Düzeltme istendi', completedThisMonth: 'Bu ay tamamlandı', overdue: 'Geciken' } as const;
 
@@ -243,9 +245,12 @@ export function StaffProfileEditView({ profile: initial, actor, managers, onChan
   const [profile, setProfile] = useState(initial); const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [pending, setPending] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [notesMounted, setNotesMounted] = useState(false);
+  // UI-GUARD-001 phase 5: profile edits exist only in this form until saved.
+  const form = useGuardedForm(pending, 'Personel profili', { sameRecord: samePathname });
   async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); setPending(true); setError(''); const data = new FormData(event.currentTarget);
     try { const updated = await updateStaffProfile(profile.user.id, { expectedVersion: profile.version, title: String(data.get('title') ?? '') || null,
       phone: String(data.get('phone') ?? '') || null, region: String(data.get('region') ?? '') || null, managerUserId: String(data.get('managerUserId') ?? '') || null });
+      form.guard.saved(); form.reset();
       setProfile(updated); onChanged(updated); setNotice('Personel profili güncellendi.'); }
     catch (e) { setError(e instanceof Error ? e.message : 'Profil güncellenemedi.'); } finally { setPending(false); } }
   return <main className="people-form staff-profile-detail"><PageHeader eyebrow="Personel" fallbackTitle={profile.user.name} actions={onOpenReport ? <button className="secondary-button" onClick={onOpenReport}>Operasyon raporunu aç</button> : undefined} />
@@ -265,7 +270,7 @@ export function StaffProfileEditView({ profile: initial, actor, managers, onChan
         </section>
         <details className="staff-profile-edit-disclosure" open={editOpen}>
           <summary onClick={(event) => { event.preventDefault(); if (pending && editOpen) return; setEditOpen(!editOpen); }}>Profili düzenle</summary>
-          <form onSubmit={submit}><label className="field-group">Unvan<input name="title" defaultValue={profile.title ?? ''} disabled={pending} /></label>
+          <form ref={form.ref} onSubmit={submit}><label className="field-group">Unvan<input name="title" defaultValue={profile.title ?? ''} disabled={pending} /></label>
             <label className="field-group">Telefon<input name="phone" type="tel" defaultValue={profile.phone ?? ''} disabled={pending} /></label>
             <label className="field-group">Bölge<input name="region" defaultValue={profile.region ?? ''} disabled={pending} /></label>
             <label className="field-group">Yönetici<select name="managerUserId" defaultValue={profile.managerUserId ?? ''} disabled={pending}><option value="">Atanmadı</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>

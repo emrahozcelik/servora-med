@@ -23,6 +23,8 @@ import { formatTrPhone } from './ui/phone';
 import { useSetRouteRuntimeLabel } from './shell/resolved-identity';
 import { ConfirmationAction } from './ui/antd/ConfirmationAction';
 import { ResultState } from './ui/antd/ResultState';
+import { bypassUnsavedChanges, samePathname } from './navigation/unsaved-changes';
+import { useGuardedForm } from './navigation/form-changes';
 
 function nullable(data: FormData, name: string) { return String(data.get(name) ?? '').trim() || null; }
 
@@ -202,7 +204,9 @@ function OperationalSummarySection({ summary, loading, error, errorKind = null }
 }
 
 function CustomerEditForm({ customer, staff, pending, blocked, onSave, onCancel }: { customer: CustomerDetail; staff: StaffProfile[]; pending: boolean; blocked: boolean; onSave: (event: FormEvent<HTMLFormElement>) => void; onCancel: () => void }) {
-  return <form className="record-form" onSubmit={onSave}><label className="field-group" htmlFor="detail-customer-name">Müşteri adı<input id="detail-customer-name" name="name" defaultValue={customer.name} required disabled={pending} /></label>
+  // UI-GUARD-001 phase 5: customer edits exist only in this open form.
+  const form = useGuardedForm(pending, 'Müşteri bilgileri', { sameRecord: samePathname });
+  return <form ref={form.ref} className="record-form" onSubmit={onSave}><label className="field-group" htmlFor="detail-customer-name">Müşteri adı<input id="detail-customer-name" name="name" defaultValue={customer.name} required disabled={pending} /></label>
     <label className="field-group" htmlFor="detail-customer-type">Müşteri türü<select id="detail-customer-type" name="customerType" defaultValue={customer.customerType} disabled={pending}>{Object.entries(customerTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
     <div className="customer-form-pair"><label className="field-group" htmlFor="detail-customer-tax">Vergi numarası<input id="detail-customer-tax" name="taxNumber" defaultValue={customer.taxNumber ?? ''} disabled={pending} /></label>
       {/* A plain field on purpose: the edit contract preserves historical free-text
@@ -516,7 +520,8 @@ export function CustomerDetailScreen({ customerId, user }: { customerId: string;
       await deleteCustomer(customerId, target.version);
       const message = `${target.name} kalıcı olarak silindi.`;
       setDeleteConfirmOpen(false); setNotice(message);
-      navigate(paths.customers, { state: { customerNotice: message } });
+      // The record is gone; an open edit draft of it has nothing left to protect.
+      navigate(paths.customers, { state: bypassUnsavedChanges({ customerNotice: message }) });
     } catch (caught) {
       const isHistoryConflict = caught instanceof ApiError && caught.code === 'CUSTOMER_HAS_OPERATION_HISTORY';
       const isVersionConflict = caught instanceof ApiError && caught.code === 'VERSION_CONFLICT';

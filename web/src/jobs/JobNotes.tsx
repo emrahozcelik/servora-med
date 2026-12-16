@@ -13,6 +13,7 @@ import {
 } from './jobs-api';
 import { jobCardStatusLabel } from './job-labels';
 import { isDefinitiveMutationError } from './mutation-attempt-error';
+import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
 
 const PAGE_SIZE = 25;
 const codePointLength = (value: string) => Array.from(value).length;
@@ -69,6 +70,14 @@ export function JobNotes({
   const [ambiguous, setAmbiguous] = useState(false);
   const actionRef = useRef<{ id: string; note: string; invoiceNumber: string | null } | null>(null);
   const showInvoiceField = jobType === 'SALES_MEETING' || jobType === 'PRODUCT_DELIVERY';
+  // UI-GUARD-001 phase 5: an unsent note, a send in flight or a retained
+  // unknown-outcome attempt exists only on this job page.
+  const noteGuard = useUnsavedChanges(
+    ambiguous ? 'unconfirmed' : pending ? 'saving'
+      : draft.trim() !== '' || invoiceDraft.trim() !== '' ? 'dirty' : null,
+    'İş notu',
+    { sameRecord: samePathname },
+  );
 
   useEffect(() => {
     let active = true;
@@ -161,6 +170,7 @@ export function JobNotes({
         note: attempt.note,
         ...(attempt.invoiceNumber ? { invoiceNumber: attempt.invoiceNumber } : {}),
       });
+      noteGuard.saved();
       actionRef.current = null;
       setAmbiguous(false);
       setDraft('');

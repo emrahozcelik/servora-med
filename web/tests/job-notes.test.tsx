@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JobNotes } from '../src/jobs/JobNotes';
 import { ApiError } from '../src/services/api';
 import type { JobCardNote, JobCardNotePage } from '../src/jobs/jobs-api';
+import { clickGuard, GUARD_ELSEWHERE, guardDialog, leave, renderInGuardedRouter } from './unsaved-guard-router';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -717,5 +718,77 @@ describe('JobNotes ambiguous attempt contract', () => {
     await submitForm();
     expect(add).toHaveBeenCalledTimes(2);
     expect(add.mock.calls[1]![1]).toMatchObject({ clientActionId: 'note-key-2', note: 'Not B' });
+  });
+});
+
+describe('UI-GUARD-001 phase 5: leaving an unsent job note', () => {
+  const path = '/jobs/job-1';
+  let host: HTMLDivElement;
+  let root: Root;
+  beforeEach(() => {
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+  });
+  async function renderGuarded(add: ReturnType<typeof vi.fn>) {
+    const load = vi.fn().mockResolvedValue(emptyPage);
+    const router = await renderInGuardedRouter(root, path,
+      <JobNotes jobId="job-1" load={load} add={add} createActionId={() => 'action-note-1'} />);
+    await act(async () => {});
+    return router;
+  }
+  async function typeNote(value: string) {
+    const textarea = host.querySelector<HTMLTextAreaElement>('textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(textarea, value);
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+  function submit() {
+    host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  }
+
+  it('lets a leave through with an empty note and holds it once a note is typed', async () => {
+    const router = await renderGuarded(vi.fn());
+    await leave(router);
+    expect(guardDialog()).toBeNull();
+    expect(router.state.location.pathname).toBe(GUARD_ELSEWHERE);
+
+    await act(async () => { void router.navigate(path); });
+    await act(async () => {});
+    await typeNote('Klinik yarın aranacak.');
+    await leave(router);
+    expect(guardDialog()?.textContent).toContain('Kaydedilmemiş değişiklikler var');
+    await clickGuard('Düzenlemeye devam et');
+    expect(router.state.location.pathname).toBe(path);
+    expect(host.querySelector<HTMLTextAreaElement>('textarea')!.value).toBe('Klinik yarın aranacak.');
+  });
+
+  it('continues a leave held during the send once the note is stored', async () => {
+    let resolveAdd: (value: JobCardNote) => void = () => {};
+    const router = await renderGuarded(vi.fn(() => new Promise<JobCardNote>((resolve) => { resolveAdd = resolve; })));
+    await typeNote(savedNote.note);
+    act(() => submit());
+    await leave(router);
+    expect(guardDialog()?.textContent).toContain('Kayıt devam ediyor');
+    await act(async () => { resolveAdd(savedNote); await Promise.resolve(); });
+    expect(guardDialog()).toBeNull();
+    expect(router.state.location.pathname).toBe(GUARD_ELSEWHERE);
+  });
+
+  it('holds a leave with the unconfirmed copy while an unknown-outcome send is retained', async () => {
+    const add = vi.fn().mockRejectedValueOnce(new ApiError(0, 'NETWORK_ERROR', 'Bağlantı kesildi.', true));
+    const router = await renderGuarded(add);
+    await typeNote(savedNote.note);
+    await act(async () => { submit(); await Promise.resolve(); });
+    expect(host.textContent).toContain('Bağlantı kesildi.');
+    await leave(router);
+    expect(guardDialog()?.textContent).toContain('Kaydın sonucu doğrulanamadı');
+    await clickGuard('Sayfada kal');
+    expect(router.state.location.pathname).toBe(path);
   });
 });

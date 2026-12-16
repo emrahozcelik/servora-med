@@ -32,6 +32,7 @@ import {
   type PatchJobCardInput,
 } from './jobs-api';
 import { useAvailableSlotSearch } from './useAvailableSlotSearch';
+import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
 
 type TransferPanel = 'closed' | 'transfer' | 'reason' | 'acknowledgement';
 type StaffLoad = { kind: 'loading' | 'error' } | { kind: 'ready'; staff: StaffProfile[] };
@@ -91,6 +92,15 @@ export function AssignmentTransferAction({
   const formOpen = panel === 'transfer';
   const active = panel !== 'closed';
   const blocked = stale || refreshRequired;
+  // UI-GUARD-001 phase 5: the transfer draft lives in this component's state
+  // across its transfer, reason and acknowledgement panels until it is saved.
+  const transferEdited = assignedTo !== '' || reason.trim() !== '' || resolveChangeRequest
+    || scheduledLocal !== (reviewedJob.scheduledAt ? isoInstantToLocalDateTime(reviewedJob.scheduledAt) : '');
+  const leaveGuard = useUnsavedChanges(
+    active && (pending || transferEdited) ? (pending ? 'saving' : 'dirty') : null,
+    'Atama ve zaman değişikliği',
+    { sameRecord: samePathname },
+  );
 
   useEffect(() => {
     if (!active) return;
@@ -187,12 +197,14 @@ export function AssignmentTransferAction({
     setSubmitError('');
     try {
       await onTransfer(input, (patched) => {
+        leaveGuard.saved();
         setPanel('closed');
         return buildPatchCommitReceipt(patched, {
           kind: 'REASSIGN_AND_RESCHEDULE',
           resolvedChangeRequest: input.changeRequestResolution?.resolution ?? null,
         });
       });
+      leaveGuard.saved();
       setPanel('closed');
     } catch (caught) {
       if (isPastStartAcknowledgementRequired(caught) && nextAcknowledgement === undefined) {
