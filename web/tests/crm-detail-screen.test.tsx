@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
 import { act, Suspense } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import { createMemoryRouter, Route, RouterProvider, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RealtimeProvider } from '../src/realtime/RealtimeProvider';
+import { UnsavedChangesProvider } from '../src/navigation/unsaved-changes';
 import { ContactRoute, CustomerRoute } from '../src/AppRouter';
 import { ApiError, type CurrentUser } from '../src/services/api';
 import type { Contact, CustomerDetail } from '../src/services/crm-api';
@@ -165,7 +166,41 @@ describe('CRM detail screen concurrency', () => {
     expect(crm.deleteCustomer).toHaveBeenCalledTimes(1);
     expect(crm.deleteCustomer).toHaveBeenCalledWith('customer-1', 7);
     expect(router.state.location.pathname).toBe('/customers');
-    expect(router.state.location.state).toEqual({ customerNotice: 'Demo Klinik kalıcı olarak silindi.' });
+    expect(router.state.location.state).toMatchObject({ customerNotice: 'Demo Klinik kalıcı olarak silindi.' });
+  });
+
+  it('UI-GUARD-001 phase 5: a delete during an unsaved edit leaves without holding the redirect', async () => {
+    crm.getCustomer.mockResolvedValue(customer('customer-1', 'Demo Klinik', 7));
+    crm.deleteCustomer.mockResolvedValue(undefined);
+    const router = createMemoryRouter([{
+      path: '*',
+      element: <UnsavedChangesProvider><Routes>
+        <Route path="/customers/:customerId" element={<CustomerRoute user={admin} />} />
+        <Route path="/customers" element={<div>Müşteri listesi</div>} />
+      </Routes></UnsavedChangesProvider>,
+    }], { initialEntries: ['/customers/customer-1'] });
+    await render(router);
+    const summary = Array.from(container.querySelectorAll('summary')).find((node) => node.textContent === 'Genel bilgileri düzenle')!;
+    await act(async () => summary.click());
+    const name = container.querySelector<HTMLInputElement>('.customer-edit-disclosure input[name="name"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(name, 'Demo Klinik A.Ş.');
+      name.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { void router.navigate('/elsewhere'); });
+    expect(document.querySelector('.unsaved-changes-guard [role="dialog"]')).not.toBeNull();
+    const stay = Array.from(document.querySelectorAll<HTMLButtonElement>('.unsaved-changes-guard button'))
+      .find((button) => button.textContent?.trim() === 'Düzenlemeye devam et')!;
+    await act(async () => stay.click());
+
+    const trigger = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Kalıcı olarak sil' && !button.closest('[role="dialog"]'))!;
+    await act(async () => trigger.click());
+    const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
+      .find((button) => button.textContent === 'Kalıcı olarak sil' && !button.closest('.unsaved-changes-guard'))!;
+    await act(async () => confirm.click()); await settle();
+    expect(crm.deleteCustomer).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('.unsaved-changes-guard [role="dialog"]')).toBeNull();
+    expect(router.state.location.pathname).toBe('/customers');
   });
 
   it('prevents duplicate permanent-delete requests while confirmation is pending', async () => {

@@ -1,8 +1,8 @@
 # UI-GUARD-001 — Platform-wide unsaved-changes guard
 
 Status: **phases 1–3 and 6 merged in #711 (`a730569`, deployed 2026-12-16);
-phase 4 implemented on `feat/ui-guard-001-phase4-forms` (§5a, §7a); phase 5
-pending.** The owner
+phase 4 merged in #714 (`1c617ef`, not deployed yet); phase 5 implemented on
+`feat/ui-guard-001-phase5-forms` (§5b, §7b).** The owner
 accepted the approach on 2026-12-15, after the VISIT-SUBMIT-001 C research:
 a single-route data-router shell plus one shared guard, delivered as a
 separate PR. That acceptance is not a merge or deploy approval. The owner
@@ -184,6 +184,100 @@ Closing the delivery drawer itself (its close button or "Vazgeç") is not a
 page leave and is not held; the guard covers leaving the page. The contact
 form's "Vazgeç" navigates to the customer, so it is held like any other leave.
 
+## 5b. Phase 5 forms
+
+UI-009 screen spec: no screen, region or layout changes. As in phase 4, each
+form only reports its state to the existing guard (P-02 dialog, P-03 leave
+paths in §3). Pattern IDs: P-02, P-03. Owned components: `ConfirmationAction`
+(inside the guard), `ResponsiveFormDrawer` (calendar plan, staff offboarding,
+change request). No new pattern or exception.
+
+**Dirty tracking.** Most of these forms had none. Phase 5 adds one shared
+helper, `web/src/navigation/form-changes.ts`:
+
+- `useFormChanges(values?)` serializes the form's controls from the DOM, plus
+  any `values` the form keeps only in React state (wheel date pickers,
+  searchable selects, picked product rows), so controlled and uncontrolled
+  inputs are handled alike.
+- Until the user first interacts with the form (`input`, `change`,
+  `pointerdown` or `keydown` inside it), the baseline follows every render.
+  Values the page fills in itself (loaded records, async defaults) are
+  therefore never reported as edits. After that, the form is dirty while it
+  differs from the baseline; typing the original value back makes it clean.
+- The listener only marks the interaction; it never updates React state
+  itself. A state update there runs before React handles the same event and
+  resets the controlled field, losing the keystroke (found by the real-build
+  sweep, §7b). Controlled changes are measured by the render they cause, and
+  uncontrolled ones in the next task.
+- `reset()` takes the current values as the new baseline (after an in-place
+  save). A new form element starts clean; a form that leaves the page is
+  never dirty.
+- `useGuardedForm(pending, label, { sameRecord, values })` combines it with
+  `useUnsavedChanges` for forms that have only `dirty` and `saving`.
+
+Forms whose draft is already explicit state (notes, the change request, the
+assignment transfer, the backup schedule, the two job time fields) compare
+that state directly instead.
+
+**Record.** Create screens keep the default record (path and query), so the
+weekly report request (`?periodStart`, `?staffUserId`) and the follow-up
+(`?source`) treat another query as another record. Every form inside a record
+page (`/customers/:id`, `/jobs/:id`, `/products/:id`, `/users/:id`,
+`/staff/:id`) or on a page that keeps its view in the query (calendar, backup
+and recovery) uses `samePathname`.
+
+| Form | File | Label | States | `saved()` / `release()` |
+| --- | --- | --- | --- | --- |
+| New general task | `GeneralTaskCreate.tsx` | Yeni genel görev | dirty, saving, unconfirmed (retained attempt) | `release()` before `onCreated` |
+| New meeting / visit | `SalesMeetingCreate.tsx` | Görüşme / ziyaret planla | dirty, saving (also during the past-start acknowledgement), unconfirmed | `release()` before `onCreated` |
+| New product delivery | `DeliveryCreate.tsx` | Yeni ürün teslimi | dirty, saving (also acknowledgement), unconfirmed | `release()` before `onCreated` |
+| Follow-up | `jobs/FollowUpCreatePage.tsx` | Takip işi | dirty, saving (also acknowledgement), unconfirmed | `release()` before `onCreated` |
+| Weekly report request | `WeeklyReportCreate.tsx` | Haftalık rapor isteği | dirty, saving, unconfirmed | `release()` before `onCreated`; `saved()` before the bulk result view |
+| Sale (from a visit and standalone) | `SaleCreate.tsx` | Satış kaydı | dirty, saving, unconfirmed | `release()` before `onCreated` |
+| New product | `ProductForm.tsx` (`ProductCreateScreen`) | Yeni ürün | dirty, saving | `release()` before `onCreated` |
+| Product edit | `ProductDetail.tsx` | Ürün bilgileri | dirty, saving | `saved()` after a stored update |
+| New customer (and its first contact) | `CustomerList.tsx` (`CustomerCreateFlow`) | Yeni müşteri | dirty, saving | `release()` before the redirect; `saved()` and a new baseline when the customer was stored but the contact failed |
+| Customer general information | `CustomerDetail.tsx` (`CustomerEditForm`) | Müşteri bilgileri | dirty, saving | closes on save (see below) |
+| Customer contact details (staff) | `CustomerEnrichmentForm.tsx` | Müşteri iletişim bilgileri | dirty, saving | closes on save |
+| New contact | `ContactManagement.tsx` (`ContactCreateForm`) | Yeni ilgili kişi | dirty, saving | closes on save |
+| New user | `UserManagement.tsx` (`UserCreateForm`) | Yeni kullanıcı | dirty, saving | `release()` before `onCreated` |
+| User name and role | `UserManagement.tsx` (`UserDetailView`) | Kullanıcı bilgileri | dirty | new baseline after a stored change; `release()` before the post-delete redirect |
+| Staff profile | `StaffProfiles.tsx` | Personel profili | dirty, saving | `saved()` and a new baseline |
+| Confidential staff note | `StaffConfidentialNotes.tsx` | Gizli yönetim notu | dirty (non-empty text), saving, unconfirmed | `saved()` after a stored note |
+| Job note | `jobs/JobNotes.tsx` | İş notu | dirty (note or invoice number), saving, unconfirmed | `saved()` after a stored note |
+| General task edit | `jobs/GeneralTaskEditForm.tsx` | Görev bilgileri | dirty, saving | closes on save |
+| Meeting edit | `jobs/SalesMeetingEditForm.tsx` | Görüşme bilgileri | dirty, saving | closes on save |
+| Delivery assignee | `jobs/DeliveryAssigneeEditForm.tsx` | Teslim sorumlusu | dirty, saving | closes on save |
+| Planned time | `JobDetail.tsx` (`JobScheduleEditForm`) | Planlanan zaman | dirty (time or reason), saving | closes on save |
+| Actual delivery time | `JobDetail.tsx` (`DeliveryItemActualTimeForm`) | Gerçekleşen teslim zamanı | dirty, saving | value becomes the saved one |
+| Assignment and time transfer | `jobs/AssignmentTransferForm.tsx` | Atama ve zaman değişikliği | dirty (across its transfer, reason and acknowledgement panels), saving | `saved()` before the panel closes |
+| Staff change request | `jobs/ChangeRequests.tsx` (`StaffChangeRequestAction`) | Yöneticiye öneri | dirty, saving, unconfirmed (retained attempt awaiting recheck) | `saved()` after a stored request |
+| Calendar plan | `calendar/CalendarPage.tsx` (`EventForm`) | Takvim planı | dirty, saving, unconfirmed (retained attempt) | `saved()` before the drawer closes |
+| Staff offboarding plan | `people/StaffOffboardingWorkflow.tsx` | Personel ayrılma planı | dirty, saving (submitting and reconciling). No `unconfirmed`: an unknown outcome is persisted and recovered on return. | `saved()` on success |
+| Backup schedule | `settings/BackupRecoveryPage.tsx` | Zamanlanmış yedekleme politikası | dirty (differs from the stored policy), saving | `saved()` after a stored policy |
+
+**In-page forms that close on save.** A form that unmounts or resets itself
+after a successful save (marked "closes on save") cannot call `saved()` from
+inside: it leaves the registry. Under the §3 rule a leave held while it was
+saving is therefore cancelled, not continued; the user stays on the saved
+record and can leave again. Forms whose save handler they own call `saved()`
+and continue the leave.
+
+**Delete while editing.** The customer page keeps the permanent delete
+reachable while the general information form is open. Its redirect after a
+confirmed delete carries `bypassUnsavedChanges()`: the record is gone, so its
+draft has nothing left to protect. (Product edit replaces the page, so delete
+is not reachable while editing.)
+
+**Not guarded, on purpose:**
+- Sign-in, operator sign-in, password change and the admin password reset:
+  credentials are never kept as a draft.
+- Search and filter forms (customer list, product list, job filters,
+  intervention history): they hold a view, not a record.
+- Command and reason dialogs (`ReasonDialog`, job invalidation, weekly report
+  removal, the manager's change request decision): a short confirmation of one
+  command, closed by its own cancel button.
+
 ## 6. Rollout
 
 | Phase | Scope | Status |
@@ -191,8 +285,8 @@ form's "Vazgeç" navigates to the customer, so it is held like any other leave.
 | 1 | Data-router shell and shared guard | Merged, #711 |
 | 2 | Customer visit pilot, #710 protection moved to the shared guard | Merged, #711 |
 | 3 | Staff, manager and operator regression, seven UI-003 modes | Merged, #711 |
-| 4 | Weekly report, delivery attempt and contact forms (§5a). The weekly report and contact forms already tracked dirty state; the delivery drawer now derives it from its opening values. | Implemented on `feat/ui-guard-001-phase4-forms` |
-| 5 | Other create/edit forms; each needs its own dirty tracking first | Pending |
+| 4 | Weekly report, delivery attempt and contact forms (§5a). The weekly report and contact forms already tracked dirty state; the delivery drawer now derives it from its opening values. | Merged, #714 |
+| 5 | Other create/edit forms (§5b), with the shared `useFormChanges` tracking | Implemented on `feat/ui-guard-001-phase5-forms` |
 | 6 | Catalog rule: new forms report state through `useUnsavedChanges` | Merged, #711: DESIGN.md P-02 and P-03, `DECISIONS.md` UI-009 amendment of 2026-12-15. AGENTS.md is unchanged; it already sends UI work to the catalog and must not repeat its rules. |
 
 Guidance for phases 4 and 5:
@@ -203,6 +297,9 @@ Guidance for phases 4 and 5:
   carries `bypassUnsavedChanges()`.
 - A form must not register `saving` or `unconfirmed` unless it really has
   those states.
+- A form without its own dirty state uses `useFormChanges` /
+  `useGuardedForm` (§5b) and passes any value it keeps only in React state as
+  `values`.
 
 ## 7. Evidence
 
@@ -306,10 +403,8 @@ Evidence limits:
 
 - 200% text is a CSS simulation and the 320×256 viewport is a reflow probe; neither is real browser zoom.
 - Real iOS Safari and other real devices were not run (NOT RUN). iOS may skip `beforeunload`; the in-app dialog does not depend on it.
-- The phase 4 forms are all keyed by path parameters (§5a), so the
-  query-keyed record rule is still covered by unit tests only. The weekly
-  report *create* screen (keyed by `periodStart` and `staffUserId`) is a
-  phase 5 form without dirty tracking yet; its real-build check moves there.
+- The phase 4 forms are all keyed by path parameters (§5a). The query-keyed
+  record rule got its real-build check in phase 5 (G5-WEEKLY-QUERY, §7b).
 - On the visit page a staff member cannot open a `ConfirmationAction` while
   the meeting draft is dirty (submit stays disabled), so the real-build nested
   checks use the form drawer and the command palette; the confirmation dialog
@@ -386,5 +481,103 @@ Evidence limits:
 - The delivery cases use the SALE-003.1C mocked API boundary, not a server.
   Requests issued while a browser context was closing reached the unused Vite
   proxy and failed; no case reads them.
+- The phase 1 limits in §7 still apply: no real devices, no screen readers,
+  and no real browser zoom.
+
+## 7b. Phase 5 evidence
+
+Unit tests run the real forms inside the production router shape
+(`web/tests/unsaved-guard-router.tsx`):
+
+- `web/tests/form-changes.test.tsx` (the helper):
+  - values the page fills in before the first edit are ignored;
+  - a typed change is dirty, and typing the original back is clean;
+  - checkboxes and rows added after an edit are tracked;
+  - `reset()` and a new form element start clean;
+  - a value held only in component state counts after an interaction.
+- `web/tests/general-task-create.test.tsx`:
+  - an untouched form leaves; a typed title is held;
+  - a quick schedule chip (state only) is held;
+  - the post-create navigation passes;
+  - an unknown-outcome create shows the unconfirmed copy.
+- `web/tests/weekly-report-create.test.tsx`:
+  - an untouched form leaves after the page filled its defaults;
+  - another `?periodStart` is another record and is held;
+  - the post-create navigation passes.
+- `web/tests/job-notes.test.tsx`:
+  - an empty note leaves, a typed one is held;
+  - a leave held during the send continues once the note is stored;
+  - a retained unknown-outcome send shows the unconfirmed copy.
+- `web/tests/ui-guard-phase5-inpage-forms.test.tsx` (customer contact details):
+  - the phone field still gets focus through the merged ref;
+  - a query change on the same record passes, another page is held;
+  - an untouched form leaves.
+- `web/tests/crm-detail-screen.test.tsx`: a permanent delete during an unsaved
+  customer edit redirects without holding.
+
+Mutation checks. Each made the named tests fail and was then reverted:
+
+| Mutation | Failing tests |
+| --- | --- |
+| Helper ignores pointer and key interactions | 2 tests |
+| Helper ignores `values` | 1 test |
+| Helper baseline frozen at mount (page-filled values count as edits) | 2 tests |
+| General task without `release()` | 1 test |
+| General task without `unconfirmed` | 1 test |
+| Weekly report request keyed by pathname | 1 test |
+| Job note without `saved()` | 1 test |
+| Job note without `unconfirmed` | 1 test |
+| Customer delete without `bypassUnsavedChanges()` | 1 test |
+| Contact details keyed by path and query | 1 test |
+| Contact details ref not merged (focus lost) | 1 test |
+| Contact details not tracked | 1 test |
+
+Full web suite: 318 files, 4,436 tests passed.
+
+Real build ([`evidence/results-phase5.json`](evidence/results-phase5.json)):
+`harness/guard-g5.mjs` on the VISIT-SUBMIT-001 isolated PostgreSQL 17 harness,
+with synthetic data.
+
+| ID | Result | Observation |
+| --- | --- | --- |
+| G5-TASK 1440×900 | PASS | Staff new general task: untouched, the list link leaves. Typed text stays in the clean title field. A quick schedule chip alone, and a typed title, each open the dialog. After "Görevi oluştur" the redirect to the new job is not held. 0 native prompts, 0 page errors. |
+| G5-WEEKLY-QUERY 1440×900 | PASS | Manager weekly report request at `?periodStart=…`. "Yeni iş → Haftalık Rapor" goes to the same path without the query. Untouched, it leaves; with a typed note the dialog opens, because the query is the record. Staying keeps the query and the note; "Kaydetmeden ayrıl" goes to the page without the query. |
+| G5-CUSTOMER-EDIT-390 WebKit | PASS | Manager customer general information: browser forward (POP) with a changed name opens the dialog on top. Staying keeps the form; "Kaydetmeden ayrıl" leaves. |
+| G5-NOTE-SAVING 1440×900 | PASS | Staff job note: with a typed note, forward is held ("Kaydedilmemiş değişiklikler var"). During a held POST it shows "Kayıt devam ediyor", and once the note is stored the leave continues. |
+| G5-TYPING 1440×900 | PASS | Keyboard typing into a clean field keeps the text on 9 screens: new task, meeting, delivery, weekly report request, standalone sale, job note, new product, new customer and new user. |
+
+**Defect found and fixed in this sweep.** In the first real-build run, typing
+into the weekly report request's note lost every keystroke; the unit tests
+had passed. Cause: the tracker's native listener updated React state before
+React handled the same event, so React re-rendered with the old value and
+reset the controlled field. The listener now only marks the interaction (§5b).
+A real-build mutation confirmed the regression check: with the old listener
+G5-TYPING failed on the task title, meeting title, weekly report note and sale
+description; with the fix it passed on all 9 screens. A jsdom reproduction
+was tried and did not reproduce the browser behaviour, so G5-TYPING is the
+regression check for this defect.
+
+The phase 4 (`guard-g4.mjs`, 4/4) and phases 1–3 (`guard-g1.mjs`, 12/12,
+including G1-OPERATOR-AUTH with a synthetic operator) real-build cases were
+run again on this branch and passed. The results are in the same file.
+
+Screenshots:
+- [new task 1440](evidence/phase5-task-1440.png);
+- [weekly report request, query-keyed 1440](evidence/phase5-weekly-query-1440.png);
+- [customer edit 390](evidence/phase5-customer-edit-390.png);
+- [job note saving 1440](evidence/phase5-note-saving-1440.png).
+
+Evidence limits:
+- Not every phase 5 form has its own real-build case. Calendar is off in the
+  harness (`CALENDAR_ENABLED=false`). The visit-based sale and the follow-up
+  need a started or completed visit, and the backup schedule needs the backup
+  module, so these forms are covered by the shared helper's tests and by
+  type-checking. They still need a manual look in staging.
+- The offboarding, assignment transfer, change request, staff profile and
+  confidential note forms have no dedicated guard test; their wiring follows
+  the tested patterns.
+- The first interaction ends the page-fill phase. A default that arrives
+  after the user has already clicked into the form counts as a change, and
+  shows the dialog on an otherwise untouched form.
 - The phase 1 limits in §7 still apply: no real devices, no screen readers,
   and no real browser zoom.

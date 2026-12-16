@@ -4,6 +4,8 @@ import { listStaff, type StaffProfile } from '../services/people-api';
 import type { CurrentUser } from '../services/api';
 import type { JobCard, JobCardPriority } from './jobs-api';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
+import { samePathname } from '../navigation/unsaved-changes';
+import { useGuardedForm } from '../navigation/form-changes';
 
 type LoadState = 'loading' | 'ready' | 'error';
 
@@ -40,6 +42,8 @@ export function GeneralTaskEditForm({ job, user, pending, deadlineExtensionError
   // OVR-5 §5.4: the reason surface appears with open lateness, or after the
   // server answered DEADLINE_EXTENSION_REASON_REQUIRED. Entered values are kept.
   const [reason, setReason] = useState('');
+  // UI-GUARD-001 phase 5: edits exist only in this open form; the record is the job.
+  const guardedForm = useGuardedForm(pending, 'Görev bilgileri', { sameRecord: samePathname, values: [title, description, priority, assignedTo, dueDate, reason] });
   const [reasonVisible, setReasonVisible] = useState(managementUser && hasOpenOverdueIncident);
   const [reasonError, setReasonError] = useState('');
   // OVR-5 §4.11: checked by default; only sent when the due date changed.
@@ -131,7 +135,7 @@ export function GeneralTaskEditForm({ job, user, pending, deadlineExtensionError
     <h2 id="general-task-edit-title-heading">Görevi düzenle</h2>
     {error && <div ref={errorRef} className="form-error" role="alert" tabIndex={-1}>{error}</div>}
     {staffState === 'error' && <p className="field-error" role="alert">Personel listesi yüklenemedi.</p>}
-    <form className="task-form" onSubmit={submit} noValidate><fieldset disabled={pending}>
+    <form ref={guardedForm.ref} className="task-form" onSubmit={submit} noValidate><fieldset disabled={pending}>
       <div className="field-group"><label htmlFor="general-task-edit-title">Başlık</label>
         <input id="general-task-edit-title" name="title" value={title} maxLength={255} required
           aria-invalid={fieldError === 'Görev başlığı boş olamaz.' ? true : undefined}

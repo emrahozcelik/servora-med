@@ -29,6 +29,8 @@ import { CustomerCreateSideFlow } from './CustomerCreateSideFlow';
 import { PageHeader } from './ui/PageHeader';
 import { WheelDateTimeField } from './ui/WheelDateTimeField';
 import './jobs/job-create.css';
+import { useUnsavedChanges } from './navigation/unsaved-changes';
+import { useFormChanges } from './navigation/form-changes';
 
 export type DeliveryFormValues = {
   customerId: string;
@@ -128,6 +130,18 @@ export function DeliveryCreateView({ user, onCancel, onCreated, initialCustomerI
   const [ackRequest, setAckRequest] = useState<ProductDeliveryCreateRequest | null>(null);
   const [ackPending, setAckPending] = useState(false);
   const [ackError, setAckError] = useState('');
+  // UI-GUARD-001 phase 5: typed input, a create in flight or a retained
+  // unknown-outcome attempt exists only on this screen until it is created.
+  const formChanges = useFormChanges([customerId, assignedTo, selectedProducts, scheduledLocal]);
+  const leaveGuard = useUnsavedChanges(
+    ambiguous ? 'unconfirmed' : pending || ackPending ? 'saving' : formChanges.dirty ? 'dirty' : null,
+    'Yeni ürün teslimi',
+  );
+  /** A created record replaces this screen: drop protection, then navigate. */
+  function finishCreate(...args: Parameters<typeof onCreated>) {
+    leaveGuard.release();
+    onCreated(...args);
+  }
   const [customerCreateOpen, setCustomerCreateOpen] = useState(false);
   const customerCreateTriggerRef = useRef<HTMLButtonElement>(null);
   const activeStaffIds = useRef(new Set<string>());
@@ -222,7 +236,7 @@ export function DeliveryCreateView({ user, onCancel, onCreated, initialCustomerI
       const result = await createProductDeliveryRequest(request);
       attemptRef.current = null;
       setAmbiguous(false);
-      onCreated(result);
+      finishCreate(result);
     } catch (caught) {
       // Fail-safe: only an authoritative non-retryable server response proves
       // the attempt resolved; anything else keeps the frozen attempt so the
@@ -317,7 +331,7 @@ export function DeliveryCreateView({ user, onCancel, onCreated, initialCustomerI
         ...pastStartAcknowledgementPayload(acknowledgement),
       });
       setAckRequest(null);
-      onCreated(result);
+      finishCreate(result);
     } catch (caught) {
       setAckError(assignmentWindowErrorMessage(
         caught,
@@ -342,7 +356,7 @@ export function DeliveryCreateView({ user, onCancel, onCreated, initialCustomerI
       <button type="button" className="primary-button" data-original-retry disabled={pending}
         onClick={() => { const attempt = attemptRef.current; if (attempt) void sendAttempt(attempt); }}>Özgün isteği tekrar dene</button>
     </div>}
-    <form className="delivery-form job-create-form" onSubmit={submit} noValidate>
+    <form ref={formChanges.ref} className="delivery-form job-create-form" onSubmit={submit} noValidate>
       <fieldset disabled={semanticInputsDisabled} className="delivery-form-fieldset">
       <section className="job-create-section" aria-labelledby="delivery-customer-heading">
         <h2 id="delivery-customer-heading">Müşteri ve sorumlu</h2>

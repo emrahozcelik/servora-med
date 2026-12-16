@@ -442,6 +442,14 @@ function DeliveryItemActualTimeForm({
   const [submitError, setSubmitError] = useState('');
   const canonicalKey = `${item.id}:${item.deliveredAt ?? ''}`;
   const lastKey = useRef(canonicalKey);
+  // UI-GUARD-001 phase 5: a changed delivered-at time exists only in this
+  // field until saved. The record is the job (pathname).
+  const actualTimeEdited = localValue !== (item.deliveredAt ? isoInstantToLocalDateTime(item.deliveredAt) : '');
+  useUnsavedChanges(
+    actualTimeEdited ? (pending ? 'saving' : 'dirty') : null,
+    'Gerçekleşen teslim zamanı',
+    { sameRecord: samePathname },
+  );
 
   useEffect(() => {
     if (lastKey.current === canonicalKey) return;
@@ -606,6 +614,14 @@ function JobScheduleEditForm({
   const submitErrorRef = useRef<HTMLParagraphElement>(null);
   const canonicalKey = `${job.id}:${job.version}:${job.scheduledAt ?? ''}:${job.scheduledEndsAt ?? ''}:${job.changeRequest?.id ?? ''}`;
   const draftBasis = useRef({ key: canonicalKey, start: canonicalStart });
+  // UI-GUARD-001 phase 5: a changed planned time or deadline reason exists
+  // only in the open editor until saved. The record is the job (pathname).
+  const scheduleEdited = editing && (localValue !== canonicalStart || reason.trim() !== '');
+  useUnsavedChanges(
+    scheduleEdited ? (pending ? 'saving' : 'dirty') : null,
+    'Planlanan zaman',
+    { sameRecord: samePathname },
+  );
   const lastScheduleCommit = useRef(scheduleCommit);
   const lastShiftSignalRef = useRef(0);
 

@@ -31,6 +31,7 @@ import {
   type JobCardListItem,
   type OpenChangeRequestItem,
 } from './jobs-api';
+import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
 
 const REASON_TEXT_MAX_LENGTH = 2000;
 /** Same-customer job choices are a short list; one page is enough. */
@@ -120,6 +121,14 @@ export function StaffChangeRequestAction({ job, disabled = false, openRequestSig
   const reasonRef = useRef<HTMLSelectElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const lastOpenSignalRef = useRef(0);
+  // UI-GUARD-001 phase 5: an unsent proposal, a send in flight or a retained
+  // unknown-outcome attempt (the exact recheck) exists only on this job page.
+  const proposalGuard = useUnsavedChanges(
+    attempt ? 'unconfirmed' : pending ? 'saving'
+      : open && (reasonCode !== '' || reasonText.trim() !== '') ? 'dirty' : null,
+    'Yöneticiye öneri',
+    { sameRecord: samePathname },
+  );
 
   useEffect(() => { setSubmittedReason(null); }, [job.id, job.version]);
 
@@ -224,6 +233,7 @@ export function StaffChangeRequestAction({ job, disabled = false, openRequestSig
       if (live.current) setPending(false);
     }
     if (!live.current) return;
+    proposalGuard.saved();
     setOpen(false);
     setAttempt(null);
     setReasonCode('');
