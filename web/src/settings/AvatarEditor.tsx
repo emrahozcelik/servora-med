@@ -19,6 +19,10 @@ type AvatarEditorProps = {
   onChanged: (version: string | null) => void;
 };
 
+function previewUrl(blob: Blob) {
+  return typeof URL.createObjectURL === 'function' ? URL.createObjectURL(blob) : '';
+}
+
 export function AvatarEditor({ user, managed = false, onChanged }: AvatarEditorProps) {
   const effectiveAvatarVersion = user.avatarVersion;
   const writing = useRef(false);
@@ -26,6 +30,7 @@ export function AvatarEditor({ user, managed = false, onChanged }: AvatarEditorP
   useEffect(() => { notify.current = onChanged; }, [onChanged]);
   const [preview, setPreview] = useState<AvatarPreview | null>(null);
   const [crop, setCrop] = useState(centeredCrop);
+  const centered = crop.zoom === centeredCrop.zoom && crop.x === centeredCrop.x && crop.y === centeredCrop.y;
   const [processing, setProcessing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -73,7 +78,7 @@ export function AvatarEditor({ user, managed = false, onChanged }: AvatarEditorP
       try {
         const blob = await prepareAvatarBlob(preview.file, {}, crop);
         if (cancelled) return;
-        setPreview({ ...preview, blob, crop, url: URL.createObjectURL(blob) });
+        setPreview({ ...preview, blob, crop, url: previewUrl(blob) });
       } catch (caught) {
         if (cancelled) return;
         setCrop(preview.crop);
@@ -96,7 +101,7 @@ export function AvatarEditor({ user, managed = false, onChanged }: AvatarEditorP
       const blob = await prepareAvatarBlob(file, {
         onDimensions: (w, h) => { width = w; height = h; },
       });
-      const url = typeof URL.createObjectURL === 'function' ? URL.createObjectURL(blob) : '';
+      const url = previewUrl(blob);
       setCrop(centeredCrop);
       setPreview({ file, width, height, crop: centeredCrop, blob, url });
       setFocusTarget('save');
@@ -196,7 +201,7 @@ export function AvatarEditor({ user, managed = false, onChanged }: AvatarEditorP
                     }} />
                 </label>;
               })}
-              <button type="button" className="ghost-button" disabled={crop === centeredCrop}
+              <button type="button" className="ghost-button" disabled={centered}
                 onClick={() => { setError(''); setCrop(centeredCrop); }}>Kadrajı sıfırla</button>
             </fieldset>
           </div>

@@ -250,8 +250,12 @@ async function uploadThroughUi(page, origin, sourceFile, label, route = '/settin
     return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
   });
   const initial = await digest();
+  const reset = page.getByRole('button', { name: 'Kadrajı sıfırla' });
+  await zoom.press('ArrowRight');
+  await zoom.press('ArrowLeft');
+  if (!(await reset.isDisabled())) throw new Error('Manual return to center did not disable reset');
   await zoom.press('End');
-  await page.getByRole('button', { name: 'Kadrajı sıfırla' }).click();
+  await reset.click();
   if (await zoom.inputValue() !== '100') throw new Error('Zoom did not reset');
   await zoom.press('PageUp');
   await page.getByRole('slider', { name: 'Yatay konum' }).press('End');
