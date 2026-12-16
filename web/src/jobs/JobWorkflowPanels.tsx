@@ -25,12 +25,33 @@ function formatInstant(value: string | null): string {
   }).format(new Date(value));
 }
 
+export function RequirementsReadySummary(props: {
+  requirements: JobWorkflowPresentation['requirements'];
+}): ReactNode {
+  const { requirements } = props;
+  const total = requirements.length;
+  if (total === 0 || requirements.some((item) => item.state !== 'met')) return null;
+  return (
+    <span
+      className="workflow-requirements-progress workflow-requirements-ready"
+      data-requirements-ready="true"
+    >
+      <SignalGlyph name="check" className="workflow-requirements-ready-glyph" size={14} />
+      {total} / {total} hazır
+    </span>
+  );
+}
+
 export function CurrentResponsibilityPanel(props: {
   presentation: JobWorkflowPresentation;
   assigneeName: string;
   hideSubmission?: boolean;
+  /** Task context (customer, plan, people) shown before the next-step copy. */
+  context?: ReactNode;
+  /** Compact all-met checklist summary; shown beside the heading on narrow screens. */
+  readySummary?: ReactNode;
 }): ReactNode {
-  const { presentation, assigneeName, hideSubmission = false } = props;
+  const { presentation, assigneeName, hideSubmission = false, context, readySummary } = props;
   const { responsibility } = presentation;
   return (
     <section
@@ -38,28 +59,40 @@ export function CurrentResponsibilityPanel(props: {
       aria-labelledby="workflow-responsibility-title"
       data-job-workflow-panel="responsibility"
     >
-      <h2 id="workflow-responsibility-title">{responsibility.title}</h2>
-      <p>{responsibility.description}</p>
-      {responsibility.role === 'STAFF' && (
-        <p className="workflow-responsibility-assignee">
-          Sorumlu personel: <strong>{assigneeName}</strong>
-        </p>
+      {context && (
+        <div className="workflow-responsibility-context" data-responsibility-context="true">
+          {context}
+        </div>
       )}
-      {!hideSubmission && responsibility.submission && (
-        <dl className="workflow-responsibility-submission">
-          <div>
-            <dt>Kontrole gönderen</dt>
-            <dd>{responsibility.submission.actorName ?? 'Bilgi kaydedilmemiş'}</dd>
-          </div>
-          <div>
-            <dt>Gönderim zamanı</dt>
-            <dd>{formatInstant(responsibility.submission.at)}</dd>
-          </div>
-        </dl>
-      )}
-      {responsibility.consequence && (
-        <p className="workflow-responsibility-consequence">{responsibility.consequence}</p>
-      )}
+      <div className="workflow-responsibility-next">
+        <div className="workflow-responsibility-heading">
+          <h2 id="workflow-responsibility-title">{responsibility.title}</h2>
+          {readySummary && (
+            <span className="workflow-responsibility-ready">{readySummary}</span>
+          )}
+        </div>
+        <p>{responsibility.description}</p>
+        {responsibility.role === 'STAFF' && !context && (
+          <p className="workflow-responsibility-assignee">
+            Sorumlu personel: <strong>{assigneeName}</strong>
+          </p>
+        )}
+        {!hideSubmission && responsibility.submission && (
+          <dl className="workflow-responsibility-submission">
+            <div>
+              <dt>Kontrole gönderen</dt>
+              <dd>{responsibility.submission.actorName ?? 'Bilgi kaydedilmemiş'}</dd>
+            </div>
+            <div>
+              <dt>Gönderim zamanı</dt>
+              <dd>{formatInstant(responsibility.submission.at)}</dd>
+            </div>
+          </dl>
+        )}
+        {responsibility.consequence && (
+          <p className="workflow-responsibility-consequence">{responsibility.consequence}</p>
+        )}
+      </div>
     </section>
   );
 }
@@ -96,12 +129,39 @@ export function RequirementsList(props: {
 }
 
 export function RequirementsChecklist(props: {
+  summarize?: boolean;
   requirements: JobWorkflowPresentation['requirements'];
   submitted?: boolean;
 }): ReactNode {
   const { requirements, submitted = false } = props;
   if (requirements.length === 0) return null;
   const metCount = requirements.filter((item) => item.state === 'met').length;
+  const title = submitted ? 'Gönderilen kayıt özeti' : 'Kontrole hazırlık';
+  const help = submitted
+    ? 'İş yönetici kontrolünde; kayıtlar kontrol sonuçlanana kadar salt okunurdur.'
+    : 'Eksik maddeleri tamamladığınızda iş yöneticinin kontrolüne gönderilebilir.';
+  const allMet = metCount === requirements.length;
+  if (allMet && props.summarize !== false) {
+    return (
+      <section
+        className="workflow-requirements surface-flat job-workflow-panel workflow-requirements--ready"
+        aria-labelledby="workflow-requirements-title"
+        data-job-workflow-panel="requirements"
+        data-requirements-all-met="true"
+      >
+        <details className="workflow-requirements-disclosure">
+          <summary>
+            <span id="workflow-requirements-title" className="workflow-requirements-summary-title">
+              {title}
+            </span>
+            <RequirementsReadySummary requirements={requirements} />
+          </summary>
+          <p className="workflow-requirements-help">{help}</p>
+          <RequirementsList requirements={requirements} />
+        </details>
+      </section>
+    );
+  }
   return (
     <section
       className="workflow-requirements surface-flat job-workflow-panel"
@@ -109,18 +169,12 @@ export function RequirementsChecklist(props: {
       data-job-workflow-panel="requirements"
     >
       <div className="workflow-requirements-header">
-        <h2 id="workflow-requirements-title">
-          {submitted ? 'Gönderilen kayıt özeti' : 'Kontrole hazırlık'}
-        </h2>
+        <h2 id="workflow-requirements-title">{title}</h2>
         <span className="workflow-requirements-progress">
           {metCount} / {requirements.length} hazır
         </span>
       </div>
-      <p className="workflow-requirements-help">
-        {submitted
-          ? 'İş yönetici kontrolünde; kayıtlar kontrol sonuçlanana kadar salt okunurdur.'
-          : 'Eksik maddeleri tamamladığınızda iş yöneticinin kontrolüne gönderilebilir.'}
-      </p>
+      <p className="workflow-requirements-help">{help}</p>
       <RequirementsList requirements={requirements} />
     </section>
   );

@@ -241,22 +241,47 @@ export function StaffDirectoryView({ profiles, onOpen, statusFilter = 'active', 
  */
 export function StaffProfileEditView({ profile: initial, actor, managers, onChanged, onOpenReport }: { profile: StaffProfile; actor?: CurrentUser; managers: ManagedUser[]; onBack?: () => void; onChanged: (profile: StaffProfile) => void; onOpenReport?: () => void }) {
   const [profile, setProfile] = useState(initial); const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [pending, setPending] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [notesMounted, setNotesMounted] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); setPending(true); setError(''); const data = new FormData(event.currentTarget);
     try { const updated = await updateStaffProfile(profile.user.id, { expectedVersion: profile.version, title: String(data.get('title') ?? '') || null,
       phone: String(data.get('phone') ?? '') || null, region: String(data.get('region') ?? '') || null, managerUserId: String(data.get('managerUserId') ?? '') || null });
       setProfile(updated); onChanged(updated); setNotice('Personel profili güncellendi.'); }
     catch (e) { setError(e instanceof Error ? e.message : 'Profil güncellenemedi.'); } finally { setPending(false); } }
-  return <main className="people-form"><PageHeader eyebrow="Personel" fallbackTitle={profile.user.name} actions={onOpenReport ? <button className="secondary-button" onClick={onOpenReport}>Operasyon raporunu aç</button> : undefined} />
+  return <main className="people-form staff-profile-detail"><PageHeader eyebrow="Personel" fallbackTitle={profile.user.name} actions={onOpenReport ? <button className="secondary-button" onClick={onOpenReport}>Operasyon raporunu aç</button> : undefined} />
     {error && <div className="form-error" role="alert">{error}</div>}{notice && <div className="success-message" role="status">{notice}</div>}
-    <form onSubmit={submit}><label className="field-group">Unvan<input name="title" defaultValue={profile.title ?? ''} disabled={pending} /></label>
-      <label className="field-group">Telefon<input name="phone" type="tel" defaultValue={profile.phone ?? ''} disabled={pending} /></label>
-      <label className="field-group">Bölge<input name="region" defaultValue={profile.region ?? ''} disabled={pending} /></label>
-      <label className="field-group">Yönetici<select name="managerUserId" defaultValue={profile.managerUserId ?? ''} disabled={pending}><option value="">Atanmadı</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
-      <div className="form-actions">
-      <button className="primary-button compact-button" type="submit" disabled={pending}>{pending ? 'Kaydediliyor…' : 'Profili kaydet'}</button></div></form>
-    {actor && actor.role !== 'STAFF' && <StaffConfidentialNotesSection staffUserId={profile.user.id} actor={actor} />}
-    {actor && <StaffJobHistory actor={actor} staffUserId={profile.user.id} />}
-    {actor && <StaffWeeklyReportHistory actor={actor} staffUserId={profile.user.id} />}</main>;
+    <div className="staff-profile-layout">
+      <div className="staff-profile-main">
+        <section className="staff-profile-summary" aria-label="Profil özeti">
+          <div className="record-status staff-profile-role">
+            <span>{profile.user.isActive ? 'Aktif' : 'Pasif'}</span>
+            <strong>{profile.title || 'Belirtilmedi'}</strong>
+          </div>
+          <dl className="record-facts staff-profile-facts">
+            <div><dt>Bölge</dt><dd>{profile.region || 'Belirtilmedi'}</dd></div>
+            <div><dt>Yönetici</dt><dd>{profile.managerName || 'Atanmadı'}</dd></div>
+            <div><dt>Telefon</dt><dd>{profile.phone || 'Belirtilmedi'}</dd></div>
+          </dl>
+        </section>
+        <details className="staff-profile-edit-disclosure" open={editOpen}>
+          <summary onClick={(event) => { event.preventDefault(); if (pending && editOpen) return; setEditOpen(!editOpen); }}>Profili düzenle</summary>
+          <form onSubmit={submit}><label className="field-group">Unvan<input name="title" defaultValue={profile.title ?? ''} disabled={pending} /></label>
+            <label className="field-group">Telefon<input name="phone" type="tel" defaultValue={profile.phone ?? ''} disabled={pending} /></label>
+            <label className="field-group">Bölge<input name="region" defaultValue={profile.region ?? ''} disabled={pending} /></label>
+            <label className="field-group">Yönetici<select name="managerUserId" defaultValue={profile.managerUserId ?? ''} disabled={pending}><option value="">Atanmadı</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
+            <div className="form-actions">
+            <button className="primary-button compact-button" type="submit" disabled={pending}>{pending ? 'Kaydediliyor…' : 'Profili kaydet'}</button></div></form>
+        </details>
+        {actor && actor.role !== 'STAFF' && <details className="staff-profile-notes-disclosure" onToggle={event => { if (event.currentTarget.open) setNotesMounted(true); }}>
+          <summary>Gizli yönetim notları</summary>
+          {notesMounted && <StaffConfidentialNotesSection staffUserId={profile.user.id} actor={actor} />}
+        </details>}
+      </div>
+      <div className="staff-profile-work">
+        {actor && <StaffJobHistory actor={actor} staffUserId={profile.user.id} />}
+        {actor && <StaffWeeklyReportHistory actor={actor} staffUserId={profile.user.id} />}
+      </div>
+    </div></main>;
 }
 
 export function StaffProfileEditRoute(props: {

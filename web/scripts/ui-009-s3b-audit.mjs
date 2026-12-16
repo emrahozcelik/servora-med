@@ -1771,7 +1771,7 @@ const ROWS = [
     rowBase: 'R27',
     route: `/staff/${USER_IDS.STAFF}`,
     roleRows: [['R27-A', 'ADMIN'], ['R27-M', 'MANAGER']],
-    readySelector: 'main.people-form section.staff-confidential-notes ul.confidential-note-list',
+    readySelector: 'main.people-form .staff-profile-notes-disclosure > summary',
     high: true,
     states: [
       { state: 'initial', apiState: 'populated' },
@@ -1785,18 +1785,20 @@ const ROWS = [
         apiState: 'populated',
         skipAriaBusy: true,
         act: async (page) => {
-          await page.locator('main.people-form > form input[name="title"]').fill('Kıdemli Saha Satış Temsilcisi');
-          await page.locator('main.people-form > form button[type="submit"]').click();
+          await page.locator('.staff-profile-edit-disclosure > summary').click();
+          await page.locator('main.people-form .staff-profile-edit-disclosure > form input[name="title"]').fill('Kıdemli Saha Satış Temsilcisi');
+          await page.locator('main.people-form .staff-profile-edit-disclosure > form button[type="submit"]').click();
         },
-        pendingSelector: 'main.people-form > form button[type="submit"]:has-text("Kaydediliyor…")',
+        pendingSelector: 'main.people-form .staff-profile-edit-disclosure > form button[type="submit"]:has-text("Kaydediliyor…")',
         caseHandler: makeMutationHandler('PATCH', `/api/staff/${USER_IDS.STAFF}`, { hold: true }),
       },
       {
         state: 'server-error',
         apiState: 'populated',
         act: async (page) => {
-          await page.locator('main.people-form > form input[name="title"]').fill('Kıdemli Saha Satış Temsilcisi');
-          await page.locator('main.people-form > form button[type="submit"]').click();
+          await page.locator('.staff-profile-edit-disclosure > summary').click();
+          await page.locator('main.people-form .staff-profile-edit-disclosure > form input[name="title"]').fill('Kıdemli Saha Satış Temsilcisi');
+          await page.locator('main.people-form .staff-profile-edit-disclosure > form button[type="submit"]').click();
         },
         waitSelector: 'main.people-form .form-error[role="alert"]',
         caseHandler: makeMutationHandler('PATCH', `/api/staff/${USER_IDS.STAFF}`, {
@@ -1808,8 +1810,9 @@ const ROWS = [
         state: 'rejected',
         apiState: 'populated',
         act: async (page) => {
-          await page.locator('main.people-form > form input[name="title"]').fill('Kıdemli Saha Satış Temsilcisi');
-          await page.locator('main.people-form > form button[type="submit"]').click();
+          await page.locator('.staff-profile-edit-disclosure > summary').click();
+          await page.locator('main.people-form .staff-profile-edit-disclosure > form input[name="title"]').fill('Kıdemli Saha Satış Temsilcisi');
+          await page.locator('main.people-form .staff-profile-edit-disclosure > form button[type="submit"]').click();
         },
         waitSelector: 'main.people-form .form-error[role="alert"]',
         caseHandler: makeMutationHandler('PATCH', `/api/staff/${USER_IDS.STAFF}`, {
@@ -2535,10 +2538,11 @@ const ROWS = [
     high: true,
     hostRoute: `/staff/${USER_IDS.STAFF}`,
     hostApiState: 'populated',
-    readySelector: 'main.people-form section.staff-confidential-notes ul.confidential-note-list',
+    readySelector: 'main.people-form .staff-profile-notes-disclosure > summary',
     roleRows: [['F34-A', 'ADMIN'], ['F34-M', 'MANAGER']],
     triggerInfo: null,
     open: async (page) => {
+      await page.locator('.staff-profile-notes-disclosure > summary').click();
       await page.locator('section.staff-confidential-notes form.confidential-note-form textarea:not([disabled])').waitFor();
     },
     surfaceSelector: 'section.staff-confidential-notes',

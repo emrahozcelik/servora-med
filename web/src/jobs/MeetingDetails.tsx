@@ -124,8 +124,14 @@ export function MeetingResultFacts({
 }) {
   const declarerName = meetingHeldDeclaration?.declaredBy?.name?.trim() || null;
   const declarationNote = meetingHeldDeclaration?.note?.trim() || null;
-  return <dl className="detail-summary">
+  const hasReason = details.outcome === 'FOLLOW_UP_REQUIRED';
+  const hasSummary = Boolean(details.meetingSummary?.trim());
+  return <div className="meeting-result-facts">
+    <dl className="detail-summary">
       <div><dt>Gerçekleşme zamanı</dt><dd>{formatInstant(details.meetingAt)}</dd></div>
+      <div><dt>Sonuç</dt><dd>{details.outcome ? outcomeLabels[details.outcome] : 'Belirtilmedi'}</dd></div>
+      <div><dt>Görüşülen kişi</dt><dd>{details.metContact?.name ?? 'Belirtilmedi'}</dd></div>
+      <div><dt>Takip zamanı</dt><dd>{formatInstant(details.nextFollowUpAt)}</dd></div>
       {retrospectiveRecordedAt && (
         <div data-meeting-retrospective-recorded-at="true">
           <dt>Geçmiş kayıt zamanı</dt>
@@ -151,14 +157,19 @@ export function MeetingResultFacts({
           </dd>
         </div>
       )}
-      <div><dt>Sonuç</dt><dd>{details.outcome ? outcomeLabels[details.outcome] : 'Belirtilmedi'}</dd></div>
-      {details.outcome === 'FOLLOW_UP_REQUIRED' && <div><dt>Görüşme nedeni</dt><dd>
-        {details.unsuccessfulReason ? unsuccessfulReasonLabels[details.unsuccessfulReason] : 'Belirtilmedi'}
-      </dd></div>}
-      <div><dt>Görüşülen kişi</dt><dd>{details.metContact?.name ?? 'Belirtilmedi'}</dd></div>
-      <div><dt>Takip zamanı</dt><dd>{formatInstant(details.nextFollowUpAt)}</dd></div>
-      <div className="detail-summary-wide"><dt>Görüşme özeti</dt><dd>{details.meetingSummary ?? 'Belirtilmedi'}</dd></div>
-    </dl>;
+    </dl>
+    {(hasReason || hasSummary) && (
+      <details className="meeting-result-more">
+        <summary>Görüşme özeti ve nedeni</summary>
+        <dl className="detail-summary">
+          {hasReason && <div><dt>Görüşme nedeni</dt><dd>
+            {details.unsuccessfulReason ? unsuccessfulReasonLabels[details.unsuccessfulReason] : 'Belirtilmedi'}
+          </dd></div>}
+          <div className="detail-summary-wide"><dt>Görüşme özeti</dt><dd>{details.meetingSummary?.trim() || 'Belirtilmedi'}</dd></div>
+        </dl>
+      </details>
+    )}
+  </div>;
 }
 
 type MeetingDetailsProps = {

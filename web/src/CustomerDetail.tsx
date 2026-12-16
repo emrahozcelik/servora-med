@@ -50,11 +50,27 @@ export function mergeCustomerDetailUpdate(current: CustomerDetail, updated: Cust
   return { ...current, ...updated, assignedStaffName };
 }
 
-function CustomerFacts({ customer }: { customer: CustomerDetail }) {
-  return <dl className="record-facts"><div><dt>Müşteri türü</dt><dd>{customerTypeLabels[customer.customerType]}</dd></div><div><dt>Vergi numarası</dt><dd>{customer.taxNumber ?? 'Belirtilmedi'}</dd></div>
-    <div><dt>Telefon</dt><dd>{formatTrPhone(customer.phone) || 'Belirtilmedi'}</dd></div><div><dt>E-posta</dt><dd>{customer.email ?? 'Belirtilmedi'}</dd></div>
-    <div><dt>Konum</dt><dd>{[customer.city, customer.district].filter(Boolean).join(', ') || 'Belirtilmedi'}</dd></div><div><dt>Sorumlu personel</dt><dd>{customer.assignedStaffName ?? 'Atanmadı'}</dd></div>
-    <div className="record-fact-wide"><dt>Adres</dt><dd>{customer.address ?? 'Belirtilmedi'}</dd></div></dl>;
+function CustomerIdentityFacts({ customer }: { customer: CustomerDetail }) {
+  const primary = customer.primaryContact;
+  return <dl className="record-facts customer-identity-facts">
+    <div><dt>Sorumlu personel</dt><dd>{customer.assignedStaffName ?? 'Atanmadı'}</dd></div>
+    <div><dt>Konum</dt><dd>{[customer.city, customer.district].filter(Boolean).join(', ') || 'Belirtilmedi'}</dd></div>
+    <div><dt>Müşteri telefonu</dt><dd>{formatTrPhone(customer.phone) || 'Belirtilmedi'}</dd></div>
+    <div><dt>Birincil kişi</dt><dd>{primary
+      ? <Link className="contact-title-link" to={paths.contact(customer.id, primary.id)}>{primary.name}</Link>
+      : 'Belirtilmedi'}</dd></div>
+  </dl>;
+}
+
+function CustomerGeneralDetails({ customer }: { customer: CustomerDetail }) {
+  return <details className="customer-general-disclosure">
+    <summary>Adres, e-posta ve vergi bilgileri</summary>
+    <dl className="record-facts">
+      <div><dt>Vergi numarası</dt><dd>{customer.taxNumber ?? 'Belirtilmedi'}</dd></div>
+      <div><dt>E-posta</dt><dd>{customer.email ?? 'Belirtilmedi'}</dd></div>
+      <div className="record-fact-wide"><dt>Adres</dt><dd>{customer.address ?? 'Belirtilmedi'}</dd></div>
+    </dl>
+  </details>;
 }
 
 function customerDeleteDescription(customer: CustomerDetail) {
@@ -127,40 +143,61 @@ function formatSummaryDate(value: string) {
   return new Date(value).toLocaleDateString('tr-TR');
 }
 
-function OperationalSummarySection({ summary, loading, error }: {
+type CustomerSummaryErrorKind = 'missing' | 'forbidden' | 'error';
+
+function OperationalSummarySection({ summary, loading, error, errorKind = null }: {
   summary: CustomerOperationalSummary | null; loading: boolean; error: string;
+  errorKind?: CustomerSummaryErrorKind | null;
 }) {
   const view = summary ?? emptyOperationalSummary;
   const latest = view.latestInteraction;
   const next = view.nextPlannedWork;
   const meeting = view.latestMeetingOutcome;
   const followUp = view.followUp;
-  return <section className="record-section operational-summary" aria-labelledby="operational-summary-title">
-    <div className="section-heading"><h2 id="operational-summary-title">Operasyonel özet</h2></div>
+  const errorMessage = errorKind === 'missing'
+    ? 'Bu müşteri için operasyonel özet verisi bulunmuyor.'
+    : errorKind === 'forbidden'
+      ? 'Operasyonel özeti görüntüleme yetkiniz yok.'
+      : error;
+  return <section className="record-section operational-summary customer-detail-secondary" aria-labelledby="operational-summary-title">
+    <div className="sr-only"><h2 id="operational-summary-title">Operasyonel özet</h2></div>
     {loading && <p className="muted-copy" aria-busy="true">Operasyonel özet yükleniyor…</p>}
-    {!loading && error && <p className="form-error" role="alert">{error}</p>}
-    {!loading && !error && <dl className="record-facts">
-      <div><dt>Son etkileşim</dt><dd>{latest
-        ? <><Link to={paths.job(latest.jobCardId)}>{latest.title}</Link>
-          <p>{jobTypeLabels[latest.type]} · {latest.assignee.name} · {formatSummaryDate(latest.completedAt)}</p></>
-        : 'Tamamlanmış etkileşim yok'}</dd></div>
-      <div><dt>Sonraki planlı iş</dt><dd>{next
-        ? <><Link to={paths.job(next.jobCardId)}>{next.title}</Link>
-          <p>{jobTypeLabels[next.type]} · {jobCardStatusLabel(next.status)} · {formatSummaryDate(next.scheduledAt)}</p></>
-        : 'Planlı iş yok'}</dd></div>
-      <div><dt>Onay durumu</dt><dd>
-        {view.pendingReview.waitingApprovalCount > 0 ? `Onay bekleyen iş (${view.pendingReview.waitingApprovalCount})` : 'Onay bekleyen iş yok'}
-        {' · '}
-        {view.pendingReview.revisionRequestedCount > 0 ? `Revizyon bekleyen iş (${view.pendingReview.revisionRequestedCount})` : 'Revizyon bekleyen iş yok'}
-      </dd></div>
-      <div><dt>Son görüşme sonucu</dt><dd>{meeting
-        ? <><Link to={paths.job(meeting.jobCardId)}>{meetingOutcomeLabels[meeting.outcome]}</Link>
-          <p>{meeting.meetingAt ? formatSummaryDate(meeting.meetingAt) : 'Görüşme tarihi yok'}{meeting.meetingSummary ? ` · ${meeting.meetingSummary}` : ''}</p></>
-        : 'Tamamlanmış görüşme sonucu yok'}</dd></div>
-      <div><dt>Takip bağlantısı</dt><dd>{followUp
-        ? <Link to={paths.job(followUp.jobCardId)}>{followUp.kind === 'FOLLOW_UP_JOB' ? 'Takip işini aç' : 'Kaynak işi aç'}</Link>
-        : 'Aktif takip bağlantısı yok'}</dd></div>
-    </dl>}
+    {!loading && error && (
+      <p className={errorKind === 'missing' ? 'muted-copy' : 'form-error'}
+        role={errorKind === 'missing' ? 'status' : 'alert'}>{errorMessage}</p>
+    )}
+    {!loading && !error && <>
+      <section className="customer-detail-plan" aria-labelledby="customer-plan-title">
+        <h3 id="customer-plan-title">Plan ve onay</h3>
+        <dl className="record-facts customer-summary-facts">
+          <div><dt>Sonraki planlı iş</dt><dd>{next
+            ? <><Link to={paths.job(next.jobCardId)}>{next.title}</Link>
+              <p>{jobTypeLabels[next.type]} · {jobCardStatusLabel(next.status)} · {formatSummaryDate(next.scheduledAt)}</p></>
+            : 'Planlı iş yok'}</dd></div>
+          <div><dt>Onay durumu</dt><dd>
+            {view.pendingReview.waitingApprovalCount > 0 ? `Onay bekleyen iş (${view.pendingReview.waitingApprovalCount})` : 'Onay bekleyen iş yok'}
+            {' · '}
+            {view.pendingReview.revisionRequestedCount > 0 ? `Revizyon bekleyen iş (${view.pendingReview.revisionRequestedCount})` : 'Revizyon bekleyen iş yok'}
+          </dd></div>
+          <div><dt>Takip bağlantısı</dt><dd>{followUp
+            ? <Link to={paths.job(followUp.jobCardId)}>{followUp.kind === 'FOLLOW_UP_JOB' ? 'Takip işini aç' : 'Kaynak işi aç'}</Link>
+            : 'Aktif takip bağlantısı yok'}</dd></div>
+        </dl>
+      </section>
+      <section className="customer-detail-latest" aria-labelledby="customer-latest-title">
+        <h3 id="customer-latest-title">Son gelişmeler</h3>
+        <dl className="record-facts customer-summary-facts">
+          <div><dt>Son etkileşim</dt><dd>{latest
+            ? <><Link to={paths.job(latest.jobCardId)}>{latest.title}</Link>
+              <p>{jobTypeLabels[latest.type]} · {latest.assignee.name} · {formatSummaryDate(latest.completedAt)}</p></>
+            : 'Tamamlanmış etkileşim yok'}</dd></div>
+          <div><dt>Son görüşme sonucu</dt><dd>{meeting
+            ? <><Link to={paths.job(meeting.jobCardId)}>{meetingOutcomeLabels[meeting.outcome]}</Link>
+              <p>{meeting.meetingAt ? formatSummaryDate(meeting.meetingAt) : 'Görüşme tarihi yok'}{meeting.meetingSummary ? ` · ${meeting.meetingSummary}` : ''}</p></>
+            : 'Tamamlanmış görüşme sonucu yok'}</dd></div>
+        </dl>
+      </section>
+    </>}
   </section>;
 }
 
@@ -184,7 +221,7 @@ function CustomerEditForm({ customer, staff, pending, blocked, onSave, onCancel 
       <button className="primary-button compact-button" type="submit" disabled={pending || blocked}>Bilgileri kaydet</button></div></form>;
 }
 
-export function CustomerDetailView({ customer, user, staff, pending, error, notice, conflict = false, formRevision = 0, editOpen = false, onEditOpenChange = () => {}, editTriggerRef, historyStatus = 'all', historyPage = null, historyLoading = false, historyError = '', summary = null, summaryLoading = false, summaryError = '', onHistoryStatusChange = () => {}, onHistoryPageChange = () => {}, errorRef, createContactButtonRef, deleteConfirmOpen = false, deletePending = false, deleteTriggerRef, onSave, onCreateContact, onOpenContact, onReloadCurrent, onRequestDelete = () => {}, onConfirmDelete = () => {}, onCancelDelete = () => {}, enrichmentScope = null, enrichmentEditing = false, enrichmentScopeError = '', enrichmentScopeLoading = false, onRetryEnrichmentScope = () => {}, enrichmentTriggerRef, onOpenEnrichment = () => {}, onCancelEnrichment = () => {}, onSaveEnrichment = (event) => event.preventDefault() }: {
+export function CustomerDetailView({ customer, user, staff, pending, error, notice, conflict = false, formRevision = 0, editOpen = false, onEditOpenChange = () => {}, editTriggerRef, historyStatus = 'all', historyPage = null, historyLoading = false, historyError = '', summary = null, summaryLoading = false, summaryError = '', summaryErrorKind = null, onHistoryStatusChange = () => {}, onHistoryPageChange = () => {}, errorRef, createContactButtonRef, deleteConfirmOpen = false, deletePending = false, deleteTriggerRef, onSave, onCreateContact, onOpenContact, onReloadCurrent, onRequestDelete = () => {}, onConfirmDelete = () => {}, onCancelDelete = () => {}, enrichmentScope = null, enrichmentEditing = false, enrichmentScopeError = '', enrichmentScopeLoading = false, onRetryEnrichmentScope = () => {}, enrichmentTriggerRef, onOpenEnrichment = () => {}, onCancelEnrichment = () => {}, onSaveEnrichment = (event) => event.preventDefault() }: {
   customer: CustomerDetail; user: CurrentUser; staff: StaffProfile[]; pending: boolean; error: string; notice: string;
   conflict?: boolean; formRevision?: number; editOpen?: boolean; onEditOpenChange?: (open: boolean) => void;
   editTriggerRef?: RefObject<HTMLElement | null>;
@@ -194,6 +231,7 @@ export function CustomerDetailView({ customer, user, staff, pending, error, noti
   onOpenEnrichment?: () => void; onCancelEnrichment?: () => void; onSaveEnrichment?: (event: FormEvent<HTMLFormElement>) => void;
   historyStatus?: CustomerHistoryStatus; historyPage?: Paginated<JobHistoryItem> | null; historyLoading?: boolean; historyError?: string;
   summary?: CustomerOperationalSummary | null; summaryLoading?: boolean; summaryError?: string;
+  summaryErrorKind?: CustomerSummaryErrorKind | null;
   onHistoryStatusChange?: (status: CustomerHistoryStatus) => void; onHistoryPageChange?: (offset: number) => void;
   errorRef?: RefObject<HTMLDivElement | null>;
   createContactButtonRef?: RefObject<HTMLButtonElement | null>;
@@ -213,36 +251,48 @@ export function CustomerDetailView({ customer, user, staff, pending, error, noti
     {error && <div className="form-error" role="alert" tabIndex={-1} ref={errorRef}>{error}</div>}{notice && <div className="success-message" role="status">{notice}</div>}
     {conflict && <div className="conflict-actions"><p>Sunucudaki güncel kaydı yüklediğinizde bu formdaki değişiklikler sıfırlanır.</p>
       <button className="secondary-button" type="button" disabled={pending} onClick={onReloadCurrent}>Güncel değerleri yükle</button></div>}
-    <OperationalSummarySection summary={summary} loading={summaryLoading} error={summaryError} />
-    <section className="record-section" aria-labelledby="general-title"><div className="section-heading"><h2 id="general-title">Genel bilgiler</h2></div>
-      <CustomerFacts customer={customer} />
-      {canManage && <details className="customer-edit-disclosure" open={editOpen}>
-        <summary ref={editTriggerRef} onClick={(event) => { event.preventDefault(); onEditOpenChange(!editOpen); }}>Genel bilgileri düzenle</summary>
-        {/* The form unmounts on close on purpose: reopening must start from the
-            authoritative Customer record, never an abandoned draft. */}
-        {editOpen && <CustomerEditForm key={`${customer.id}:${formRevision}`} customer={customer} staff={staff} pending={pending} blocked={conflict} onSave={onSave} onCancel={() => onEditOpenChange(false)} />}
-      </details>}
-    </section>
-    {user.role === 'STAFF' && enrichmentScopeError && <div className="form-error" role="alert">{enrichmentScopeError}
-      <button className="secondary-button" type="button" disabled={pending || enrichmentScopeLoading} onClick={onRetryEnrichmentScope}>Yetki kontrolünü tekrar dene</button></div>}
-    {user.role === 'STAFF' && (enrichmentScope?.canEnrich || (enrichmentEditing && !!enrichmentScopeError)) && <section className="record-section" aria-labelledby="customer-enrichment-title">
-      <h2 id="customer-enrichment-title">İletişim bilgilerini tamamla</h2>
-      {enrichmentEditing ? <CustomerEnrichmentForm key={`${customer.id}:${formRevision}`} customer={customer} pending={pending} unavailable={!!enrichmentScopeError} blocked={conflict || enrichmentScopeLoading || !!enrichmentScopeError} onSave={onSaveEnrichment} onCancel={onCancelEnrichment} />
-        : <button className="secondary-button" type="button" ref={enrichmentTriggerRef} disabled={pending || enrichmentScopeLoading} onClick={onOpenEnrichment}>Bilgileri tamamla</button>}
-    </section>}
-    <ContactListView state={{ kind: 'ready', contacts: customer.contacts }} canManage={canManage || enrichmentScope?.canCreateContact === true} pending={pending || enrichmentScopeLoading} createButtonRef={createContactButtonRef}
-      onRetry={() => {}} onCreate={onCreateContact} onOpenContact={onOpenContact} />
-    <CustomerHistory customer={customer} status={historyStatus} page={historyPage} loading={historyLoading} error={historyError}
-      onStatusChange={onHistoryStatusChange} onPageChange={onHistoryPageChange} />
-    {canDelete && <section className="record-section record-commands" aria-labelledby="customer-delete-title">
-      <h2 id="customer-delete-title">Kalıcı silme</h2>
-      <p>Bu müşteri için operasyon geçmişi bulunmadığı için kalıcı olarak silinebilir.</p>
-      <div><button ref={deleteTriggerRef} className="destructive-button" type="button" onClick={onRequestDelete} disabled={pending || deletePending}>Kalıcı olarak sil</button></div>
-    </section>}
-    {isReferenced && <section className="record-section" aria-labelledby="customer-delete-blocked-title">
-      <h2 id="customer-delete-blocked-title">Kalıcı silme</h2>
-      <p>Bu müşteri operasyon geçmişinde kullanıldığı için kalıcı olarak silinemez.</p>
-    </section>}
+    <div className="customer-detail-layout">
+      <section className="customer-detail-identity" aria-label="Müşteri kimliği">
+        <CustomerIdentityFacts customer={customer} />
+      </section>
+      <OperationalSummarySection summary={summary} loading={summaryLoading} error={summaryError} errorKind={summaryErrorKind} />
+      <div className="customer-detail-details-column">
+        <section className="record-section customer-detail-general" aria-labelledby="general-title">
+          <div className="section-heading"><h2 id="general-title">Genel bilgiler</h2></div>
+          <CustomerGeneralDetails customer={customer} />
+          {canManage && <details className="customer-edit-disclosure" open={editOpen}>
+            <summary ref={editTriggerRef} onClick={(event) => { event.preventDefault(); onEditOpenChange(!editOpen); }}>Genel bilgileri düzenle</summary>
+            {/* The form unmounts on close on purpose: reopening must start from the
+                authoritative Customer record, never an abandoned draft. */}
+            {editOpen && <CustomerEditForm key={`${customer.id}:${formRevision}`} customer={customer} staff={staff} pending={pending} blocked={conflict} onSave={onSave} onCancel={() => onEditOpenChange(false)} />}
+          </details>}
+        </section>
+        {user.role === 'STAFF' && enrichmentScopeError && <div className="form-error" role="alert">{enrichmentScopeError}
+          <button className="secondary-button" type="button" disabled={pending || enrichmentScopeLoading} onClick={onRetryEnrichmentScope}>Yetki kontrolünü tekrar dene</button></div>}
+        {user.role === 'STAFF' && (enrichmentScope?.canEnrich || (enrichmentEditing && !!enrichmentScopeError)) && <section className="record-section customer-detail-enrichment" aria-labelledby="customer-enrichment-title">
+          <h2 id="customer-enrichment-title">İletişim bilgilerini tamamla</h2>
+          {enrichmentEditing ? <CustomerEnrichmentForm key={`${customer.id}:${formRevision}`} customer={customer} pending={pending} unavailable={!!enrichmentScopeError} blocked={conflict || enrichmentScopeLoading || !!enrichmentScopeError} onSave={onSaveEnrichment} onCancel={onCancelEnrichment} />
+            : <button className="secondary-button" type="button" ref={enrichmentTriggerRef} disabled={pending || enrichmentScopeLoading} onClick={onOpenEnrichment}>Bilgileri tamamla</button>}
+        </section>}
+      </div>
+      <div className="customer-detail-contacts">
+        <ContactListView state={{ kind: 'ready', contacts: customer.contacts }} canManage={canManage || enrichmentScope?.canCreateContact === true} pending={pending || enrichmentScopeLoading} createButtonRef={createContactButtonRef}
+          onRetry={() => {}} onCreate={onCreateContact} onOpenContact={onOpenContact} />
+      </div>
+      <div className="customer-detail-full">
+        <CustomerHistory customer={customer} status={historyStatus} page={historyPage} loading={historyLoading} error={historyError}
+          onStatusChange={onHistoryStatusChange} onPageChange={onHistoryPageChange} />
+        {canDelete && <section className="record-section record-commands" aria-labelledby="customer-delete-title">
+          <h2 id="customer-delete-title">Kalıcı silme</h2>
+          <p>Bu müşteri için operasyon geçmişi bulunmadığı için kalıcı olarak silinebilir.</p>
+          <div><button ref={deleteTriggerRef} className="destructive-button" type="button" onClick={onRequestDelete} disabled={pending || deletePending}>Kalıcı olarak sil</button></div>
+        </section>}
+        {isReferenced && <section className="record-section" aria-labelledby="customer-delete-blocked-title">
+          <h2 id="customer-delete-blocked-title">Kalıcı silme</h2>
+          <p>Bu müşteri operasyon geçmişinde kullanıldığı için kalıcı olarak silinemez.</p>
+        </section>}
+      </div>
+    </div>
     <ConfirmationAction
       open={deleteConfirmOpen && canDelete}
       title="Müşteri kalıcı olarak silinsin mi?"
@@ -296,6 +346,7 @@ export function CustomerDetailScreen({ customerId, user }: { customerId: string;
   const [historyLoading, setHistoryLoading] = useState(true); const [historyError, setHistoryError] = useState('');
   const [summary, setSummary] = useState<CustomerOperationalSummary | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(true); const [summaryError, setSummaryError] = useState('');
+  const [summaryErrorKind, setSummaryErrorKind] = useState<CustomerSummaryErrorKind | null>(null);
   const errorRef = useRef<HTMLDivElement>(null); const createContactButtonRef = useRef<HTMLButtonElement>(null); const deleteTriggerRef = useRef<HTMLButtonElement>(null); const deleteInFlightRef = useRef(false); const requestGate = useRef(createRequestGate()); const historyGate = useRef(createRequestGate()); const summaryGate = useRef(createRequestGate());
   useEffect(() => {
     if (enrichmentRestoreFocusRef.current && !enrichmentEditing && !pending && enrichmentTriggerRef.current) {
@@ -357,13 +408,18 @@ export function CustomerDetailScreen({ customerId, user }: { customerId: string;
     }
   }
   async function loadSummary() {
-    const generation = summaryGate.current.next(); setSummaryLoading(true); setSummaryError('');
+    const generation = summaryGate.current.next(); setSummaryLoading(true); setSummaryError(''); setSummaryErrorKind(null);
     try {
       const result = await getCustomerOperationalSummary(customerId);
       if (!summaryGate.current.isCurrent(generation)) return;
       setSummary(result);
     } catch (caught) {
-      if (summaryGate.current.isCurrent(generation)) setSummaryError(caught instanceof Error ? caught.message : 'Operasyonel özet yüklenemedi.');
+      if (!summaryGate.current.isCurrent(generation)) return;
+      const forbidden = caught instanceof ApiError
+        && (caught.status === 401 || caught.status === 403 || ['FORBIDDEN', 'UNAUTHORIZED'].includes(caught.code));
+      // A missing resource or unavailable history port is a failed read.
+      setSummaryErrorKind(forbidden ? 'forbidden' : 'error');
+      setSummaryError(caught instanceof Error ? caught.message : 'Operasyonel özet yüklenemedi.');
     } finally {
       if (summaryGate.current.isCurrent(generation)) setSummaryLoading(false);
     }
@@ -482,7 +538,7 @@ export function CustomerDetailScreen({ customerId, user }: { customerId: string;
   return <><CustomerDetailView customer={customer} user={user} staff={staff} pending={pending} error={error || editError} notice={notice} conflict={conflict} formRevision={formRevision}
     editOpen={editOpen} onEditOpenChange={changeEditOpen} editTriggerRef={editTriggerRef}
     historyStatus={historyStatus} historyPage={historyPage} historyLoading={historyLoading} historyError={historyError}
-    summary={summary} summaryLoading={summaryLoading} summaryError={summaryError}
+    summary={summary} summaryLoading={summaryLoading} summaryError={summaryError} summaryErrorKind={summaryErrorKind}
     onHistoryStatusChange={(next) => { setHistoryStatus(next); setHistoryPage(null); }} onHistoryPageChange={(offset) => { void loadHistory(historyStatus, offset); }}
     errorRef={errorRef} createContactButtonRef={createContactButtonRef}
     enrichmentScope={enrichmentScope} enrichmentEditing={enrichmentEditing} enrichmentScopeError={enrichmentScopeError} enrichmentScopeLoading={enrichmentScopeLoading} onRetryEnrichmentScope={() => void loadEnrichmentScope()} enrichmentTriggerRef={enrichmentTriggerRef}
