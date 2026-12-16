@@ -1,3 +1,4 @@
+import { InlineAvatar } from '../ui/InlineAvatar';
 import { Link, useLocation } from 'react-router-dom';
 
 import { buildContextState } from '../shell/context-return';
@@ -155,7 +156,7 @@ export function JobRow({ job, user, onCommand }: {
       <dl className="job-row-facts">
         <div>
           <dt>Sorumlu</dt>
-          <dd>{job.assignee.name}</dd>
+          <dd><InlineAvatar {...job.assignee} />{job.assignee.name}</dd>
         </div>
         <div>
           <dt>{schedule.label}</dt>

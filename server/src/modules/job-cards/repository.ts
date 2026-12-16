@@ -1,3 +1,4 @@
+import { avatarVersionSql } from '../people/avatar-version-sql.js';
 import { isSalePairCommand, PAIR_OPERATION_KEYS } from './sale-pair-policy.js';
 import { productiveWorkOnly } from './productive-work-sql.js';
 import { resolveGoverningRevision } from './overdue-breach-producer.js';
@@ -2427,6 +2428,7 @@ type JobCardRow = {
 type JobCardDetailRow = JobCardRow & {
   organization_timezone: string;
   assignee_id: string; assignee_name: string;
+  assignee_avatar_version: string | null;
   customer_id_join: string | null; customer_name: string | null;
   contact_id_join: string | null; contact_name: string | null;
   created_at: Date;
@@ -2508,6 +2510,7 @@ type JobCardListRow = {
   contact_name: string | null;
   assignee_id: string;
   assignee_name: string;
+  assignee_avatar_version: string | null;
   delivery_item_count: number;
   past_meeting_result_pending?: boolean;
   source_job_card_id: string | null;
@@ -3167,6 +3170,7 @@ const JOB_CARD_DETAIL_QUERY = `SELECT j.id, j.organization_id, j.type, j.status,
        assignment_offer.assignee_id AS assignment_offer_assignee_id,
        assignment_offer.assignee_name AS assignment_offer_assignee_name,
        assignee.id AS assignee_id, assignee.name AS assignee_name,
+       ${avatarVersionSql('assignee')} AS assignee_avatar_version,
        customer.id AS customer_id_join, customer.name AS customer_name,
        contact.id AS contact_id_join, contact.name AS contact_name,
        accepter.id AS accepter_id, accepter.name AS accepter_name,
@@ -3377,7 +3381,10 @@ function mapJobCardDetail(row: JobCardDetailRow): PersistedJobCardDetail {
   return {
     ...mapJobCard(row),
     organizationTimezone: row.organization_timezone,
-    assignee: { id: row.assignee_id, name: row.assignee_name },
+    assignee: {
+      id: row.assignee_id, name: row.assignee_name,
+      ...(row.assignee_avatar_version && { avatarVersion: row.assignee_avatar_version }),
+    },
     customer: row.customer_id_join === null
       ? null
       : { id: row.customer_id_join, name: row.customer_name! },
@@ -3453,7 +3460,10 @@ function mapJobCardListItem(row: JobCardListRow): PersistedJobCardListItem {
     contact: row.contact_id === null
       ? null
       : { id: row.contact_id, name: row.contact_name! },
-    assignee: { id: row.assignee_id, name: row.assignee_name },
+    assignee: {
+      id: row.assignee_id, name: row.assignee_name,
+      ...(row.assignee_avatar_version && { avatarVersion: row.assignee_avatar_version }),
+    },
     deliveryItemCount: Number(row.delivery_item_count),
   };
 }
@@ -3534,6 +3544,7 @@ const JOB_CARD_LIST_COLUMNS = `j.id, j.type, j.status, j.version, j.title, j.pri
   c.id AS customer_id, c.name AS customer_name,
   ct.id AS contact_id, ct.name AS contact_name,
   u.id AS assignee_id, u.name AS assignee_name,
+  ${avatarVersionSql('u')} AS assignee_avatar_version,
   COALESCE(delivery.delivery_item_count, 0)::int AS delivery_item_count,
   ${pastMeetingResultPendingSql('j')} AS past_meeting_result_pending,
   ${earlyStartAuthorizationExistsSql('j')} AS has_early_start_authorization,

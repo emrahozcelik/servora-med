@@ -34,7 +34,19 @@ export type AvatarCanvasLike = {
   toBlob: (callback: BlobCallback, type?: string, quality?: number) => void;
 };
 
+export type AvatarCrop = { zoom: number; x: number; y: number };
+export const centeredCrop: AvatarCrop = { zoom: 100, x: 50, y: 50 };
+
+export function avatarSourceRect(width: number, height: number, crop: AvatarCrop) {
+  const zoom = Math.max(100, Math.min(300, crop.zoom));
+  const size = Math.max(1, Math.round(Math.min(width, height) * 100 / zoom));
+  const start = (length: number, percent: number) =>
+    Math.floor((length - size) * Math.max(0, Math.min(100, percent)) / 100);
+  return { sx: start(width, crop.x), sy: start(height, crop.y), size };
+}
+
 export type AvatarImageDeps = {
+  onDimensions?: (width: number, height: number) => void;
   createBitmap?: (file: Blob) => Promise<AvatarBitmapLike>;
   createCanvas?: (width: number, height: number) => AvatarCanvasLike;
   stripMetadata?: (bytes: Uint8Array, type: 'image/webp' | 'image/jpeg') => Uint8Array;
@@ -74,12 +86,13 @@ async function withoutMetadata(
 }
 
 /**
- * Validates, center-crops to a square, resizes to 256x256, and encodes as
+ * Validates, crops to a square, resizes to 256x256, and encodes as
  * WebP (falling back to JPEG when WebP encoding is unavailable) within 200 KB.
  */
 export async function prepareAvatarBlob(
   file: File,
   deps: AvatarImageDeps = {},
+  crop: AvatarCrop = centeredCrop,
 ): Promise<Blob> {
   if (!file.type || !file.type.startsWith('image/')) {
     throw new Error('Lütfen geçerli bir görsel dosyası seçin (JPEG, PNG veya WebP).');
@@ -107,9 +120,8 @@ export async function prepareAvatarBlob(
       throw new Error('Seçilen görselin boyutları geçersiz.');
     }
 
-    const cropSize = Math.min(bitmap.width, bitmap.height);
-    const sx = Math.floor((bitmap.width - cropSize) / 2);
-    const sy = Math.floor((bitmap.height - cropSize) / 2);
+    deps.onDimensions?.(bitmap.width, bitmap.height);
+    const { sx, sy, size: cropSize } = avatarSourceRect(bitmap.width, bitmap.height, crop);
 
     const canvas = createCanvas(AVATAR_SIZE, AVATAR_SIZE);
     const ctx = canvas.getContext('2d');

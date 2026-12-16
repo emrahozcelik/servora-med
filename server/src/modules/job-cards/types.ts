@@ -745,7 +745,7 @@ export type PersistedJobCardDetail = JobCard & {
    */
   deliverySourceSale?: { id: string; assignedTo: string } | null;
   linkedDelivery?: { id: string; status: JobCardStatus; assignedTo: string } | null;
-  assignee: RelatedIdentity;
+  assignee: RelatedIdentity & { avatarVersion?: string };
   customer: RelatedIdentity | null;
   contact: RelatedIdentity | null;
   lifecycle: JobLifecycleFacts;
@@ -1168,7 +1168,7 @@ export type PersistedJobCardListItem = {
   staffCompletedAt: string | null;
   customer: RelatedIdentity | null;
   contact: RelatedIdentity | null;
-  assignee: RelatedIdentity;
+  assignee: RelatedIdentity & { avatarVersion?: string };
   deliveryItemCount: number;
   /**
    * PM past-meeting recovery (contract §8.2): true while a retrospectively

@@ -1,3 +1,4 @@
+import { InlineAvatar } from './ui/InlineAvatar';
 import { SessionReadError } from './ui/SessionReadError';
 import { FieldVerification, FieldVerificationAudit, useFieldVerification, type FieldVerificationInput } from './jobs/FieldVerification';
 import { OutcomeReview, useOutcomeReview, type OutcomeReviewProps } from './jobs/OutcomeReview';
@@ -1205,7 +1206,7 @@ export function JobDetailPanel({
           : 'Belirtilmedi';
   const descriptionItems: RecordDescriptionItem[] = [
     { key: 'status', label: 'Durum', content: <StatusChip status={job.status} /> },
-    { key: 'assignee', label: 'Sorumlu personel', content: job.assignee.name },
+    { key: 'assignee', label: 'Sorumlu personel', content: <><InlineAvatar {...job.assignee} />{job.assignee.name}</> },
     { key: 'priority', label: 'Öncelik', content: <PriorityChip priority={job.priority} /> },
     ...(job.type === 'SALE' ? [] : [{
       key: 'schedule', label: scheduleLabel,
@@ -1449,7 +1450,7 @@ export function JobDetailPanel({
           </span>
         )}
         <span className="workflow-responsibility-assignee">
-          Sorumlu personel: <strong>{job.assignee.name}</strong>
+          Sorumlu personel: <InlineAvatar {...job.assignee} /><strong>{job.assignee.name}</strong>
         </span>
       </span>
       {(saleInspectLink || saleDeliveryStatus) && (

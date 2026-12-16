@@ -305,7 +305,7 @@ export class ReportsService {
 
   async getStaffPerformance(
     actor: SafeUser,
-    query: ReportRangeQuery,
+    query: ReportRangeQuery & { includeAvatarVersion?: boolean },
   ): Promise<StaffPerformanceResponse> {
     requireManagement(actor);
     const requestTime = this.now();
@@ -378,7 +378,10 @@ export class ReportsService {
             completedWorkTypes(priorSummary, priorCompletion);
           }
           return {
-            staff: publicStaffIdentity(staff),
+            staff: {
+              ...publicStaffIdentity(staff),
+              ...(query.includeAvatarVersion && staff.avatarVersion && { avatarVersion: staff.avatarVersion }),
+            },
             performance: historicalPerformance(
               summary,
               completion,
