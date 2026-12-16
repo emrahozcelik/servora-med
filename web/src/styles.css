@@ -369,6 +369,33 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .secondary-button { border: 1px solid var(--rule); color: var(--ink); background: var(--paper); }
 .secondary-button:hover:not(:disabled) { background: var(--canvas); border-color: var(--border-control); }
 .secondary-button.btn-full { width: 100%; }
+.recovery-time-range {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.75rem;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.recovery-time-range strong { color: var(--ink); overflow-wrap: anywhere; }
+.recovery-time-range--draft {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 650;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.5rem;
+}
+[data-manager-recovery-form] .available-slots-notice {
+  margin-block: 1rem;
+}
+[data-manager-recovery-form] .available-slots-notice h2 { font-size: 1rem; margin: 0; }
+[data-manager-recovery-form] .available-slots-notice > p {
+  font-size: 0.9375rem;
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+}
 .available-slots-notice {
   min-width: 0;
 }
@@ -7281,6 +7308,24 @@ a + .follow-up-badge { margin-left: 0.5rem; }
 .customer-option-label { display: inline-flex; gap: 0.25rem; min-width: 0; max-width: 100%; }
 .customer-option-label > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .customer-option-meta { flex: none; color: var(--muted); font-size: 0.8125rem; }
+/* Only the results popup expands. Keep the selected value compact. */
+.customer-search-popup .customer-option-label {
+  display: grid;
+  gap: 0.2rem;
+  line-height: 1.25;
+  padding-block: 0.25rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.customer-search-popup .customer-option-label > span:first-child {
+  white-space: normal;
+  font-size: 1rem;
+  font-weight: 650;
+}
+.customer-search-popup .customer-option-meta {
+  font-size: 0.875rem;
+  white-space: normal;
+}
 .customer-search-more { padding: 0.4rem 0.75rem; color: var(--muted); font-size: 0.8125rem; }
 .customer-search-empty { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
 

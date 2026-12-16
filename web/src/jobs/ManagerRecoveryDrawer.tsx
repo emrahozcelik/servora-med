@@ -220,6 +220,45 @@ const DECISION_REMOVED_MESSAGE =
 const ADOPT_CONFLICTS_TITLE =
   'Başka bir oturumda da değişen alanlar (sizin değeriniz korundu):';
 
+function comparisonRange(start: string, end: string, otherStart?: string | null): string {
+  const year = new Date(start).getFullYear();
+  if (year !== new Date(end).getFullYear() || (otherStart && year !== new Date(otherStart).getFullYear())) {
+    return `${formatRecoveryInstant(start)} – ${formatRecoveryInstant(end)}`;
+  }
+  return formatScheduledSlotRange(start, end);
+}
+
+function CurrentPlan({ job, draft }: { job: JobCard; draft: string }) {
+  if (!job.scheduledAt) return null;
+  return (
+    <div className="recovery-time-range">
+      Mevcut plan
+      <strong>{job.scheduledEndsAt
+        ? comparisonRange(job.scheduledAt, job.scheduledEndsAt, draft)
+        : formatRecoveryInstant(job.scheduledAt)}</strong>
+    </div>
+  );
+}
+
+function NewPlan({ value, minutes, current }: {
+  value: string; minutes: number | null; current: string | null;
+}) {
+  if (!minutes || minutes <= 0) return null;
+  let start: string;
+  try {
+    start = localDateTimeToIso(value);
+  } catch {
+    return null;
+  }
+  const end = new Date(Date.parse(start) + minutes * 60_000).toISOString();
+  return (
+    <div className="recovery-time-range recovery-time-range--draft">
+      Yeni plan · {minutes} dk
+      <strong>{comparisonRange(start, end, current)}</strong>
+    </div>
+  );
+}
+
 function formatContextSchedule(job: JobCard): string {
   if (!job.scheduledAt) return 'Planlanmadı';
   const range = formatScheduledSlotRange(job.scheduledAt, job.scheduledEndsAt ?? null);
@@ -2633,6 +2672,7 @@ export function ManagerRecoveryDrawer({
                   {selectedDecision === 'RESCHEDULE' && (
                     <fieldset className="manager-recovery-fieldset" disabled={formLocked}>
                       <div className="field-group">
+                        <CurrentPlan job={reviewedJob} draft={rescheduleLocal} />
                         <WheelDateTimeField
                           mode="datetime"
                           id={rescheduleTimeId}
@@ -2658,6 +2698,7 @@ export function ManagerRecoveryDrawer({
                         <ScheduleQuickControls
                           value={rescheduleLocal}
                           durationMinutes={durationMinutes}
+                          durationPreview={<NewPlan value={rescheduleLocal} minutes={durationMinutes} current={reviewedJob.scheduledAt} />}
                           disabled={formLocked}
                           onSelect={(val) => {
                             setRescheduleLocal(val);
@@ -3038,6 +3079,7 @@ export function ManagerRecoveryDrawer({
                         )}
                       </div>
                       <div className="field-group">
+                        <CurrentPlan job={reviewedJob} draft={transferLocal} />
                         <WheelDateTimeField
                           mode="datetime"
                           id={transferTimeId}
@@ -3069,6 +3111,7 @@ export function ManagerRecoveryDrawer({
                         <ScheduleQuickControls
                           value={transferLocal}
                           durationMinutes={durationMinutes}
+                          durationPreview={<NewPlan value={transferLocal} minutes={durationMinutes} current={reviewedJob.scheduledAt} />}
                           disabled={formLocked}
                           onSelect={(val) => {
                             setTransferLocal(val);
