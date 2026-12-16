@@ -13,6 +13,7 @@ import {
   type SaleDeliveryAttemptTarget,
 } from './delivery-attempt-api';
 import { isAmbiguousMutationError } from './mutation-attempt-error';
+import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
 import { SaleApprovalDeliverySection } from './SaleApprovalDeliverySection';
 import {
   buildSaleDeliveryRequest,
@@ -127,6 +128,8 @@ export function SaleDeliveryAttemptDrawer(props: {
     ...createSaleDeliveryDraft(source, new Date()),
     enabled: true,
   }));
+  /** The prefilled draft the drawer opened with; edits are measured against it. */
+  const [initialDraft] = useState(draft);
   const [deliveryErrors, setDeliveryErrors] = useState<SaleDeliveryErrors | null>(null);
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState('');
@@ -163,6 +166,18 @@ export function SaleDeliveryAttemptDrawer(props: {
     && !replacementBlocked && !submitBlocked;
   const submitDisabled = pending || submitBlocked || replacementBlocked
     || (confirmationRequired && !confirmed);
+
+  // UI-GUARD-001 phase 4: the attempt exists only in this drawer until the
+  // server commits it. Leaving the page while it is edited, in flight or of
+  // unknown outcome (the exact retry is kept only here) asks first. The record
+  // is the page (pathname); closing the drawer itself is not a page leave.
+  const edited = reason.trim() !== '' || confirmed
+    || JSON.stringify(draft) !== JSON.stringify(initialDraft);
+  const leaveGuard = useUnsavedChanges(
+    uncertain ? 'unconfirmed' : pending ? 'saving' : edited ? 'dirty' : null,
+    'Teslimat denemesi',
+    { sameRecord: samePathname },
+  );
 
   // The message node mounts in the same commit as the state change, so focus
   // must be requested after render, never synchronously from the handler.
@@ -326,6 +341,8 @@ export function SaleDeliveryAttemptDrawer(props: {
     try {
       const receipt = await postDeliveryAttempt(saleId, body);
       setPending(false);
+      // Committed: a leave held during the request may continue.
+      leaveGuard.saved();
       onClose();
       await onCommitted(receiptText(receipt, replacement));
     } catch (caught) {

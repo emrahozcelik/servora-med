@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SaleDeliverySection } from '../src/jobs/SaleDeliveryLinks';
 import type { DeliveryContinuity } from '../src/jobs/delivery-continuity-api';
 import type { SaleDeliverySource } from '../src/jobs/sale-approval-delivery';
+import { clickGuard, GUARD_ELSEWHERE, guardDialog, leave, renderInGuardedRouter } from './unsaved-guard-router';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -166,26 +167,30 @@ describe('SaleDeliverySection delivery-attempt action', () => {
       disabled?: boolean;
       onCommitted?: (receipt: string) => Promise<void>;
       onRefresh?: () => Promise<boolean>;
+      /** Mount inside the data-router shell with the UI-GUARD-001 provider. */
+      guarded?: boolean;
     } = {},
   ) {
     const fetch = mockFetch(state);
     vi.stubGlobal('fetch', fetch);
     const onCommitted = props.onCommitted ?? vi.fn(async () => {});
     const onRefresh = props.onRefresh ?? vi.fn(async () => true);
+    const section = <SaleDeliverySection
+      saleId={saleId}
+      linkedDelivery={null}
+      refreshKey={0}
+      attemptSource={props.attemptSource === undefined ? source : props.attemptSource}
+      disabled={props.disabled}
+      onCommitted={onCommitted}
+      onActionStart={() => {}}
+      onRefresh={onRefresh}
+    />;
+    const router = props.guarded ? await renderInGuardedRouter(root, `/jobs/${saleId}`, section) : null;
     await act(async () => {
-      root.render(<SaleDeliverySection
-        saleId={saleId}
-        linkedDelivery={null}
-        refreshKey={0}
-        attemptSource={props.attemptSource === undefined ? source : props.attemptSource}
-        disabled={props.disabled}
-        onCommitted={onCommitted}
-        onActionStart={() => {}}
-        onRefresh={onRefresh}
-      />);
+      if (!router) root.render(section);
       await flush(); await flush();
     });
-    return { fetch, onCommitted, onRefresh };
+    return { fetch, onCommitted, onRefresh, router };
   }
 
   async function openDrawer(name: string) {
@@ -851,5 +856,76 @@ describe('SaleDeliverySection delivery-attempt action', () => {
     expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Vazgeç', 'Teslimat oluştur']);
     expect(buttons[0]?.className).toContain('secondary-button');
     expect(buttons[1]?.className).toContain('primary-button');
+  });
+
+  describe('UI-GUARD-001 phase 4: leaving the page with an open attempt', () => {
+    const at = (router: { state: { location: { pathname: string } } }) => router.state.location.pathname;
+
+    it('lets an untouched drawer leave and holds an edited one until the user decides', async () => {
+      const state: State = { continuity: cancelledAttempt(), continuityReads: 0, posts: [], respond: () => Response.json(receipt, { status: 201 }) };
+      const { router } = await renderSection(state, { guarded: true });
+      const form = await openDrawer('Yeni teslimat denemesi oluştur');
+
+      await leave(router!);
+      expect(guardDialog()).toBeNull();
+      expect(at(router!)).toBe(GUARD_ELSEWHERE);
+      await act(async () => { void router!.navigate(`/jobs/${saleId}`); });
+
+      await fill(form.querySelector('textarea')!, 'Müşteri yerinde bulunamadı');
+      await leave(router!);
+      expect(guardDialog()?.textContent).toContain('Kaydedilmemiş değişiklikler var');
+      await clickGuard('Düzenlemeye devam et');
+      expect(at(router!)).toBe(`/jobs/${saleId}`);
+      expect(form.querySelector('textarea')!.value).toBe('Müşteri yerinde bulunamadı');
+
+      // Clearing the input again leaves nothing to protect.
+      await fill(form.querySelector('textarea')!, '');
+      await leave(router!);
+      expect(guardDialog()).toBeNull();
+      expect(at(router!)).toBe(GUARD_ELSEWHERE);
+    });
+
+    it('holds a leave while the attempt is in flight and continues it once the server commits', async () => {
+      let resolvePost: (response: Response) => void = () => {};
+      const state: State = {
+        continuity: continuity({ availableAction: 'OPEN_FIRST' }),
+        continuityReads: 0,
+        posts: [],
+        respond: () => new Promise<Response>((resolve) => { resolvePost = resolve; }),
+      };
+      const { router, onCommitted } = await renderSection(state, { guarded: true });
+      const form = await openDrawer('Teslimat oluştur');
+      await submitForm(form);
+      expect(state.posts).toHaveLength(1);
+
+      await leave(router!);
+      expect(guardDialog()?.textContent).toContain('Kayıt devam ediyor');
+      await act(async () => {
+        resolvePost(Response.json(receipt, { status: 201 }));
+        await flush(); await flush(); await flush();
+      });
+      expect(onCommitted).toHaveBeenCalledTimes(1);
+      expect(guardDialog()).toBeNull();
+      expect(at(router!)).toBe(GUARD_ELSEWHERE);
+    });
+
+    it('warns that an unknown outcome cannot be retried from another page', async () => {
+      const state: State = {
+        continuity: continuity({ availableAction: 'OPEN_FIRST' }),
+        continuityReads: 0,
+        posts: [],
+        respond: () => { throw new TypeError('network down'); },
+      };
+      const { router } = await renderSection(state, { guarded: true });
+      const form = await openDrawer('Teslimat oluştur');
+      await submitForm(form);
+      expect(form.textContent).toContain('İşlemin sonucu doğrulanamadı');
+
+      await leave(router!);
+      expect(guardDialog()?.textContent).toContain('Kaydın sonucu doğrulanamadı');
+      await clickGuard('Sayfada kal');
+      expect(at(router!)).toBe(`/jobs/${saleId}`);
+      expect(submitButton(form).textContent).toBe('Tekrar dene');
+    });
   });
 });
