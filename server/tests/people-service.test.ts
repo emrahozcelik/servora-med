@@ -408,10 +408,10 @@ describe('PeopleService policy', () => {
 describe('PeopleService profile photo policy (PEOPLE-001)', () => {
   const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 
-  it('lets only the user upload their own photo', async () => {
+  it('denies delegated manager uploads and permits self uploads', async () => {
     const { repository, service: people } = service();
     const bytes = webpAvatarBytes();
-    await expect(people.putUserAvatar(admin, 'staff-1', { contentType: 'image/webp', bytes }))
+    await expect(people.putUserAvatar(manager, 'staff-1', { contentType: 'image/webp', bytes }))
       .rejects.toMatchObject({ code: 'FORBIDDEN', statusCode: 403 });
     expect(repository.avatars.size).toBe(0);
     expect(repository.audits).toEqual([]);

@@ -9186,12 +9186,14 @@ html:has(.authenticated-shell--mobile .weekly-editor-actions) {
   border-top: 0;
   padding-top: 0;
 }
+.staff-profile-detail .user-avatar-section,
 .staff-profile-edit-disclosure,
 .staff-profile-notes-disclosure {
   border-top: 1px solid var(--rule);
   padding-top: 0.25rem;
   min-width: 0;
 }
+.staff-profile-detail .user-avatar-section > summary,
 .staff-profile-edit-disclosure > summary,
 .staff-profile-notes-disclosure > summary {
   min-height: var(--control-height);
@@ -9200,6 +9202,7 @@ html:has(.authenticated-shell--mobile .weekly-editor-actions) {
   color: var(--accent);
   font-weight: 650;
 }
+.staff-profile-detail .user-avatar-section > summary:hover,
 .staff-profile-edit-disclosure > summary:hover,
 .staff-profile-notes-disclosure > summary:hover {
   text-decoration: underline;

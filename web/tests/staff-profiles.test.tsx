@@ -61,6 +61,9 @@ describe('Staff profile views', () => {
     expect(host.textContent).toContain('Son giriş bilgisi yok');
     expect(Array.from(host.querySelectorAll('.counter-grid dd'), node => node.textContent)).toEqual(['1', '2', '3', '4', '5']);
     expect(host.querySelector('.counter-grid :is(a, button)')).toBeNull();
+    expect(host.querySelector('.user-avatar-section input[type=file]')).not.toBeNull();
+    expect(render('MANAGER')).not.toContain('Fotoğraf yükle');
+    expect(render('ADMIN', 'other')).not.toContain('Fotoğraf yükle');
     expect(render('MANAGER')).not.toContain('Hesap ayarları');
     expect(render('ADMIN', 'other')).not.toContain('Hesap ayarları');
   });

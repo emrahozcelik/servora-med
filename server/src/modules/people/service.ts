@@ -359,7 +359,7 @@ export class PeopleService {
   }
 
   /**
-   * PEOPLE-001 slice B: the user replaces their own photo. Content-addressed
+   * PL-03B: self or organization ADMIN may replace an active user’s photo. Content-addressed
    * idempotency (same bytes → same sha256 → same state) replaces
    * `clientActionId`, and the user row lock serializes concurrent uploads
    * (and offboarding) so the last committed photo wins with its own audit
@@ -371,7 +371,7 @@ export class PeopleService {
     userId: string,
     input: { contentType: string; bytes: Buffer },
   ): Promise<{ avatarVersion: string }> {
-    if (actor.id !== userId) throw forbidden();
+    if (actor.id !== userId && actor.role !== 'ADMIN') throw forbidden();
     const validated = validateAvatarImage(input.contentType, input.bytes);
     const sha256 = createHash('sha256').update(input.bytes).digest('hex');
     const byteSize = input.bytes.length;

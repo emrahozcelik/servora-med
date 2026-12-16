@@ -189,8 +189,11 @@ describe.skipIf(!databaseUrl)('User avatar PostgreSQL acceptance', () => {
       });
       expect(Buffer.compare((await service.getUserAvatar(admin, staff.id)).image, jpeg)).toBe(0);
 
-      // Only self may upload; the Admin cannot upload for someone else.
-      await expect(service.putUserAvatar(admin, staff.id, { contentType: 'image/webp', bytes: webp }))
+      await expect(service.putUserAvatar(foreignAdmin, staff.id, { contentType: 'image/webp', bytes: webp }))
+        .rejects.toMatchObject({ code: 'USER_NOT_FOUND', statusCode: 404 });
+      await expect(service.putUserAvatar(staff, admin.id, { contentType: 'image/webp', bytes: webp }))
+        .rejects.toMatchObject({ code: 'FORBIDDEN', statusCode: 403 });
+      await expect(service.putUserAvatar(manager, staff.id, { contentType: 'image/webp', bytes: webp }))
         .rejects.toMatchObject({ code: 'FORBIDDEN', statusCode: 403 });
       // Manager and Staff cannot remove another user's photo.
       await expect(service.deleteUserAvatar(manager, staff.id)).rejects.toMatchObject({ code: 'FORBIDDEN' });
@@ -202,6 +205,21 @@ describe.skipIf(!databaseUrl)('User avatar PostgreSQL acceptance', () => {
       expect((await pool.query(
         'SELECT COUNT(*)::int AS count FROM user_avatars WHERE user_id = $1', [staff.id],
       )).rows).toEqual([{ count: 1 }]);
+
+      // A delegated replacement and an identical replay produce one event.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        await expect(service.putUserAvatar(admin, staff.id, { contentType: 'image/webp', bytes: webp }))
+          .resolves.toEqual({ avatarVersion: sha(webp) });
+      }
+      expect((await pool.query(
+        `SELECT subject_id, old_value, new_value FROM audit_events
+         WHERE organization_id = $1 AND actor_user_id = $2 AND event_type = 'USER_AVATAR_SET'`,
+        [organizationId, admin.id],
+      )).rows).toEqual([{
+        subject_id: staff.id,
+        old_value: { sha256: sha(jpeg), contentType: 'image/jpeg', byteSize: jpeg.length },
+        new_value: { sha256: sha(webp), contentType: 'image/webp', byteSize: webp.length },
+      }]);
 
       // ADMIN removal of another user's photo in the same organization.
       await expect(service.deleteUserAvatar(admin, staff.id)).resolves.toBeUndefined();
@@ -219,7 +237,7 @@ describe.skipIf(!databaseUrl)('User avatar PostgreSQL acceptance', () => {
         [organizationId],
       )).rows;
       expect(removed).toEqual([{
-        old_value: { sha256: sha(jpeg), contentType: 'image/jpeg', byteSize: jpeg.length },
+        old_value: { sha256: sha(webp), contentType: 'image/webp', byteSize: webp.length },
       }]);
       expect((await pool.query(
         `SELECT COUNT(*)::int AS count FROM audit_events

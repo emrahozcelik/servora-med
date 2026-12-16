@@ -234,8 +234,10 @@ function webpChunks(bytes) {
 }
 
 /** Real UI upload: Ayarlar → Profil, choose the file, save; returns the PUT body facts and the shell image. */
-async function uploadThroughUi(page, origin, sourceFile, label) {
-  await page.goto(`${origin.origin}/settings/profile`);
+async function uploadThroughUi(page, origin, sourceFile, label, route = '/settings/profile') {
+  await page.goto(origin.origin + route);
+  if (route.startsWith('/staff/')) await page.locator('.user-avatar-section summary').click();
+  if (route.startsWith('/users/')) await page.locator('.profile-photo-notice').waitFor();
   const uploadCount = origin.uploads.length;
   await page.getByLabel('Profil fotoğrafı dosyası seç').setInputFiles(sourceFile);
   await page.getByRole('button', { name: 'Fotoğrafı kaydet' }).waitFor();
@@ -274,12 +276,14 @@ async function uploadThroughUi(page, origin, sourceFile, label) {
     throw new Error('Upload did not match the selected preview');
   }
   const segments = contentType === 'image/jpeg' ? jpegMarkers(body).map((marker) => marker.toString(16)) : webpChunks(body);
-  const shellImage = page.locator('img[src*="/avatar?v="]').first();
+  const version = (await putResponse?.json())?.avatarVersion;
+  const path = new URL(putRequest.url()).pathname;
+  const shellImage = page.locator(`img[src="${path}?v=${version}"]`).first();
   await shellImage.waitFor();
   await page.waitForFunction((element) => element.complete && element.naturalWidth > 0, await shellImage.elementHandle());
   const natural = await shellImage.evaluate((element) => ({ width: element.naturalWidth, height: element.naturalHeight, src: element.getAttribute('src') }));
   if (label) await page.screenshot({ path: `${evidenceDirectory}${label}.png` });
-  return { status: putResponse?.status(), contentType, bytes: body.length, segments, version: (await putResponse?.json())?.avatarVersion, natural };
+  return { status: putResponse?.status(), contentType, bytes: body.length, segments, version, path, natural };
 }
 
 async function main() {
@@ -445,6 +449,20 @@ async function main() {
 
   await verifySurfaces(true);
   record('BA8 Overview, job list, job detail and staff performance show the photo then initials', true, { surfaces: 4 });
+  const target = users.safari.id;
+  const firstAdminPhoto = await uploadThroughUi(adminPage, current, `${fixtureDirectory}chromium-jpeg.jpg`,
+    'ba9-admin-user', '/users/' + target);
+  const mobileAdmin = await webkitBrowser.newPage({ viewport: { width: 390, height: 844 } });
+  await login(mobileAdmin, current.origin, users.admin);
+  const replaced = await uploadThroughUi(mobileAdmin, current, `${fixtureDirectory}webkit-jpeg.jpg`,
+    'ba9-admin-staff', '/staff/' + target);
+  const own = await api(adminPage, 'GET', '/api/auth/me');
+  record('BA9 ADMIN sets another user photo in Chromium and replaces it on the WebKit staff page',
+    firstAdminPhoto.status === 200 && replaced.status === 200 && firstAdminPhoto.version !== replaced.version
+    && [firstAdminPhoto, replaced].every((item) => item.path === `/api/users/${target}/avatar`
+      && item.natural.width === 256 && item.natural.height === 256)
+    && own.status === 200 && own.json.user.id === users.admin.id && own.json.user.avatarVersion === null,
+    { first: firstAdminPhoto.status, replacement: replaced.status });
   await chromiumBrowser.close();
   await webkitBrowser.close();
   return versions;

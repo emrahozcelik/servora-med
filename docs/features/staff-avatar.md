@@ -39,7 +39,7 @@ the storage and image-security requirements below. General attachment upload
 3. **Visibility:** any authenticated active user of the same organization may
    read a photo. The photo reveals no profile data, so this is intentionally
    wider than staff-profile visibility. (D3)
-4. **Upload:** only the user for their own photo. **Removal:** the user for
+4. **Upload (PL-03B):** self or an ADMIN for an active user in the same organization. **Removal:** the user for
    their own photo, or an ADMIN for any user in the organization. Backend
    enforced. (D4)
 5. **Offboarding** deletes the photo in the offboarding transaction (slice D).
@@ -136,7 +136,7 @@ Real encoder output, raw and stripped, is committed in
 
 | Method and path | Who | Behaviour |
 | --- | --- | --- |
-| `PUT /api/users/:userId/avatar` | the user themself, active | Raw body, `Content-Type: image/webp` or `image/jpeg`, body limit 204 800 bytes. Validates, then replaces the photo under the `users` row lock that offboarding also takes; `isActive` is re-read after the lock, so a PUT that waited behind an offboarding fails with `409 USER_INACTIVE` and cannot recreate the photo (PR #643 review P2-1). If the stored `sha256` already equals the new one, nothing changes and no audit is written (idempotent replay). Returns `200 { avatarVersion: <sha256> }`. Rate limited: 20/min per session (key = hashed session cookie, like change-password), PUT and DELETE counted separately. |
+| `PUT /api/users/:userId/avatar` | self or same-organization ADMIN, active target | Raw body, `Content-Type: image/webp` or `image/jpeg`, body limit 204 800 bytes. Validates, then replaces the photo under the `users` row lock that offboarding also takes; `isActive` is re-read after the lock, so a PUT that waited behind an offboarding fails with `409 USER_INACTIVE` and cannot recreate the photo (PR #643 review P2-1). If the stored `sha256` already equals the new one, nothing changes and no audit is written (idempotent replay). Returns `200 { avatarVersion: <sha256> }`. Rate limited: 20/min per session (key = hashed session cookie, like change-password), PUT and DELETE counted separately. |
 | `DELETE /api/users/:userId/avatar` | the user themself, or ADMIN of the same organization | Deletes under the same lock and writes `USER_AVATAR_REMOVED`. Deleting a missing photo returns `204` with no audit (idempotent). |
 | `GET /api/users/:userId/avatar` | any authenticated user of the same organization | `200` with the stored bytes, `Content-Type` from the row, `ETag: "<sha256>"`, `Cache-Control: private, no-cache` for every response (see *Cache contract*); `If-None-Match` → `304`; `X-Content-Type-Options: nosniff`; `Content-Disposition: inline`. `404 AVATAR_NOT_FOUND` when there is no photo or the user is in another organization. |
 
@@ -225,7 +225,7 @@ Regions in logical order: `PageHeader` "Profil" → `SettingsTabs` →
 **`/users/:id` — `UserDetailView` (F11), ADMIN only.** A `Profil fotoğrafı`
 section after `Temel bilgiler`: the avatar and, when a photo exists,
 `Fotoğrafı kaldır` via `CompactConfirmationAction`; otherwise the text
-`Profil fotoğrafı yok.` ADMIN cannot upload for another user (D4).
+`Profil fotoğrafı yok.` For active targets, ADMIN can upload or replace a photo here and on the staff profile. Both use the profile crop controls and explain organization visibility and offboarding deletion before the first upload. The audit records the signed-in ADMIN as actor and the target as subject.
 
 **Display.** `avatarVersion: string | null` is added to `/api/auth/me` and to
 the people user DTOs (`/api/users`, `/api/users/:id`). `AppShell`,
@@ -249,7 +249,7 @@ text, keyboard path through upload preview and removal confirmation.
 | D1 | Open this narrow exception? | Yes, avatar only, `DECISIONS.md` PEOPLE-001 |
 | D2 | Storage | PostgreSQL `BYTEA` |
 | D3 | Visibility | Whole organization (authenticated users) |
-| D4 | Who uploads | Self uploads; ADMIN may remove |
+| D4 | Who uploads | Self or same-organization ADMIN uploads for active targets (PL-03B). Removal remains self or ADMIN. |
 | D5 | On offboarding | Delete |
 | D6 | Notice | Short notice before first upload; wording may be refined with legal advice |
 
