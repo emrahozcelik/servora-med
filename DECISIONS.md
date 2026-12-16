@@ -5001,3 +5001,14 @@ Keep both controls in force pending compatibility verification. Never
 interpret a closed decision, missing history or restore as consent.
 Retire both panel actions and server mutations together. Preserve both
 keys, versions and audit for recovery. No replacement switch or host change.
+
+## PEOPLE-002 — Personnel profiles, sign-in and historical attribution
+
+Accepted by the product owner on 2026-12-16. Implementation pending.
+[Roadmap and acceptance tests](docs/backlog/2026-12-16-people-login-avatar-roadmap.md). These decisions define the target behavior. Existing runtime controls remain in force until the corresponding implementation ships.
+
+- PL-D1. Filter the authorized staff directory locally before pagination. Profile counters must open the same records under the same role, period and business rules.
+- PL-D2. Amend PEOPLE-001 D4 to allow ADMIN uploads for active users in the same organization. All users retain self-upload. MANAGER gains no upload authority over others. Preserve removal rights, actor/subject audit, authenticated revalidation and offboarding deletion.
+- PL-D3. Extend SEC-001 with an unchecked opt-in for an absolute seven-day session (604800 seconds) for STAFF, MANAGER and ADMIN. Without the opt-in, keep the configured `SESSION_TTL_SECONDS` (default eight hours), which must not exceed seven days; reject a larger value at server startup. Keep the separate two-hour operator limit, existing login and password controls, revocation and cookie protections. Show active session count and allow revoking other sessions while retaining the current one.
+- PL-D4. Remembering an account is a separate opt-in, off by default. Store only the email for this preview. Derive initials locally. Require authentication and server revalidation for actual photos. No pre-login account lookup or persistent preview copy of photo, password or token. The remembered email survives logout, expiry, authentication or network failure and a standalone 401. Clear it on explicit removal, account switch, successful sign-in without the opt-in or successful password change on this device. Remote actions cannot guarantee local erasure.
+- PL-D5. Remove personal profile data on staff offboarding while permanently retaining stable historical work references. Keep U3-A non-reactivation and prevent historical account reuse. The target supersedes retention of the original readable email on the historical account. Resolve the U3-A uniqueness dependency explicitly before rollout, without implicitly allowing email reuse. Document retention exceptions and restore handling. This record authorizes no bulk erasure or production change.
