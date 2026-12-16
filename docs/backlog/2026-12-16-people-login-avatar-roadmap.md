@@ -159,6 +159,11 @@ Her dilim ayrı PR, bağımsız inceleme ve son commit üzerinde başarılı Hos
 
 ### Bağımsız inceleme kayıtları
 
+- **[PR #729](https://github.com/emrahozcelik/servora-med/pull/729) · PL-04 · 16 Aralık 2026 · GO / ONAYLANDI**
+  - İlk incelemede Web Push yeniden giriş testinin varsayılan oturum tercihini doğrulamadığı görüldü. `d5c4183d4eec0e5dbf36d6445189a053d69a35a6` ile beklentiye `rememberMe: false` eklendi. [11 zorunlu kontrol](https://github.com/emrahozcelik/servora-med/actions/runs/49887617752) geçti. Birleşim commit’i `d31c2a86c09cdacf17c3c7693c43bd223965db29`.
+  - Bağımsız inceleme mutlak oturum sürelerini, operatör izolasyonunu ve eşzamanlı iptalde mevcut oturumun korunmasını doğruladı. Giriş logosu dört genişlikte ortalandı. Oturum seçeneğinden süre metni kaldırıldı.
+  - İsteğe bağlı takip konusu olarak Güvenlik ekranında oturum sayısı okunurken dönen 401 yanıtının ortak oturum hatası bileşeniyle gösterilmesi değerlendirilebilir.
+
 - **[PR #728](https://github.com/emrahozcelik/servora-med/pull/728) · PL-03B · 16 Aralık 2026 · GO / ONAYLANDI**
   - `feat/pl-03b-admin-avatar` dalının `0d0a4e59425568fd2b0f30a42f0580d5552c3d0e` commit’inde [11 zorunlu kontrol](https://github.com/emrahozcelik/servora-med/actions/runs/49878381221) geçti. Birleşim commit’i `4740d4a717b46e128afaddf88e05bb9dce99c746`.
   - Bağımsız inceleme ADMIN yetkisini, organizasyon sınırını, kilit sonrası aktiflik kontrolünü, denetim kaydında aktör ve hedef ayrımını, ortak AvatarEditor bileşenini, taslak korumasını ve PL-D5 envanterini doğruladı. PL-D5 veri temizliği ayrı iş olarak kaldı.
