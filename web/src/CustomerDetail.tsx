@@ -204,7 +204,7 @@ function OperationalSummarySection({ summary, loading, error, errorKind = null }
 }
 
 function CustomerEditForm({ customer, staff, pending, blocked, onSave, onCancel }: { customer: CustomerDetail; staff: StaffProfile[]; pending: boolean; blocked: boolean; onSave: (event: FormEvent<HTMLFormElement>) => void; onCancel: () => void }) {
-  // UI-GUARD-001 phase 5: customer edits exist only in this open form.
+  // UI-GUARD-001 phase 5: keep the same form and guard mounted while folded.
   const form = useGuardedForm(pending, 'Müşteri bilgileri', { sameRecord: samePathname });
   return <form ref={form.ref} className="record-form" onSubmit={onSave}><label className="field-group" htmlFor="detail-customer-name">Müşteri adı<input id="detail-customer-name" name="name" defaultValue={customer.name} required disabled={pending} /></label>
     <label className="field-group" htmlFor="detail-customer-type">Müşteri türü<select id="detail-customer-type" name="customerType" defaultValue={customer.customerType} disabled={pending}>{Object.entries(customerTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
@@ -246,6 +246,9 @@ export function CustomerDetailView({ customer, user, staff, pending, error, noti
   onReloadCurrent?: () => void;
   onRequestDelete?: () => void; onConfirmDelete?: () => void; onCancelDelete?: () => void;
 }) {
+  // editOpen owns the editing session (including realtime version protection).
+  // Folding only changes visibility. Cancel ends the session and discards the draft.
+  const [editFolded, setEditFolded] = useState(false);
   const canManage = user.role !== 'STAFF';
   const canDelete = user.role === 'ADMIN' && customer.hasOperationHistory === false;
   const isReferenced = user.role === 'ADMIN' && customer.hasOperationHistory === true;
@@ -264,10 +267,13 @@ export function CustomerDetailView({ customer, user, staff, pending, error, noti
         <section className="record-section customer-detail-general" aria-labelledby="general-title">
           <div className="section-heading"><h2 id="general-title">Genel bilgiler</h2></div>
           <CustomerGeneralDetails customer={customer} />
-          {canManage && <details className="customer-edit-disclosure" open={editOpen}>
-            <summary ref={editTriggerRef} onClick={(event) => { event.preventDefault(); onEditOpenChange(!editOpen); }}>Genel bilgileri düzenle</summary>
-            {/* The form unmounts on close on purpose: reopening must start from the
-                authoritative Customer record, never an abandoned draft. */}
+          {canManage && <details className="customer-edit-disclosure" open={editOpen && !editFolded}>
+            <summary ref={editTriggerRef} aria-disabled={pending || undefined} onClick={(event) => {
+              event.preventDefault();
+              if (pending) return;
+              if (editOpen) setEditFolded(!editFolded);
+              else { setEditFolded(false); onEditOpenChange(true); }
+            }}>{editOpen && editFolded ? 'Genel bilgileri düzenle · Devam et' : 'Genel bilgileri düzenle'}</summary>
             {editOpen && <CustomerEditForm key={`${customer.id}:${formRevision}`} customer={customer} staff={staff} pending={pending} blocked={conflict} onSave={onSave} onCancel={() => onEditOpenChange(false)} />}
           </details>}
         </section>
