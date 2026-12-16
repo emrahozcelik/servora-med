@@ -1960,6 +1960,7 @@ const ROWS = [
         apiState: 'populated',
         path: '/reports?from=2026-11-05&to=2026-11-05',
         act: async (page) => {
+          await page.locator('.dashboard-period > summary').click();
           const fromInput = page.locator('input#report-range-from');
           if ((await fromInput.count()) > 0) {
             await fromInput.fill('2026-11-10');

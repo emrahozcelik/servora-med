@@ -186,7 +186,7 @@ async function measureOverview(page) {
     });
     const zeroBar = document.querySelector('.report-trend-bars span[data-zero="true"]');
     const range = document.querySelector('.report-trend-range');
-    const queueSection = document.querySelector('#approval-queue-title')?.closest('section');
+    const queueSection = document.querySelector('.overview-kpis a[href="/jobs?status=WAITING_APPROVAL"]')?.closest('.servora-metric-statistic');
     return {
       hasSeconds: /\b\d{1,2}:\d{2}:\d{2}\b/.test(text),
       rowMeta: [...document.querySelectorAll('.overview-row-meta')].map((node) => node.textContent ?? ''),
@@ -209,26 +209,26 @@ async function measureOverview(page) {
 
 async function verifyOverview(page, viewport, captureName) {
   await page.goto(`${url}/overview?surface=overview&unread=0`, { waitUntil: 'load' });
-  await page.locator('#approval-queue-title').waitFor({ state: 'visible' });
+  await page.locator('.overview-kpis a[href="/jobs?status=WAITING_APPROVAL"]').waitFor({ state: 'visible' });
   await page.evaluate(() => document.fonts.ready);
   const m = await measureOverview(page);
   const label = `${viewport.name} overview`;
 
   check(`${label} approval queue copy`, Boolean(m.queueText)
-    && m.queueText.includes('3 iş onay bekliyor')
+    && m.queueText.includes('Onay kuyruğu3')
     && m.queueText.includes('En eskisi 2 sa 15 dk bekliyor.'), m.queueText ?? 'missing');
   check(`${label} approval queue link`, m.queueHref === '/jobs?status=WAITING_APPROVAL', m.queueHref ?? 'missing');
   check(`${label} overdue KPI is the strongest tone`,
     m.kpiCards.filter((card) => card.classes.includes('servora-metric-statistic--overdue')).length === 1,
     m.kpiCards.map((card) => card.classes).join(' | '));
   check(`${label} waiting-approval KPI stays neutral`,
-    m.kpiCards.some((card) => card.text.includes('Kontrol bekleyen')
+    m.kpiCards.some((card) => card.text.includes('Onay kuyruğu')
       && !card.classes.includes('servora-metric-statistic--')), 'waiting KPI missing or toned');
-  check(`${label} revision KPI keeps warning tone`,
-    m.kpiCards.filter((card) => card.classes.includes('servora-metric-statistic--warning')).length === 1,
+  check(`${label} revision KPI is neutral for management`,
+    m.kpiCards.filter((card) => card.classes.includes('servora-metric-statistic--warning')).length === 0,
     m.kpiCards.map((card) => card.classes).join(' | '));
   check(`${label} waiting second channel`,
-    m.kpiCards.some((card) => card.text.includes('Yönetici değerlendirmesinde')), 'phrase missing');
+    m.kpiCards.some((card) => card.text.includes('En eskisi')), 'phrase missing');
   check(`${label} dates never show seconds`, !m.hasSeconds, 'timestamp with seconds rendered');
   check(`${label} record dates are readable`, m.hasDateTimeShape, `rows=${JSON.stringify(m.rowMeta)}`);
   check(`${label} trend range labels`, m.trendLabels === 1
