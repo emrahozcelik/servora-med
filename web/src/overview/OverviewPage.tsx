@@ -1,3 +1,4 @@
+import { InlineAvatar } from '../ui/InlineAvatar';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -201,7 +202,8 @@ function OverviewContent({
                     <li key={`${item.source}:${item.id}`} className="overview-row">
                       <Link className="overview-row-title" to={item.path}>{item.title}</Link>
                       <p className="overview-row-meta">
-                        {formatOverviewDateTime(item.startsAt, timeZone)} · {item.assignedUserName}
+                        {formatOverviewDateTime(item.startsAt, timeZone)} ·{' '}
+                        <InlineAvatar name={item.assignedUserName} id={item.avatar?.userId} avatarVersion={item.avatar?.version} />{item.assignedUserName}
                       </p>
                     </li>
                   ))}
@@ -215,7 +217,7 @@ function OverviewContent({
       <PageHeader
         eyebrow={isStaff ? 'Kişisel çalışma alanı' : 'Operasyon görünümü'}
         fallbackTitle="Genel Bakış"
-        description={`${user.name} · ${formatOverviewDateTime(overview.generatedAt, timeZone)} itibarıyla`}
+        description={<><InlineAvatar name={user.name} id={user.id} avatarVersion={user.avatarVersion} />{user.name} · {formatOverviewDateTime(overview.generatedAt, timeZone)} itibarıyla</>}
       />
 
       <h2 id="overview-kpis-title" className="sr-only">İş özeti</h2>
@@ -265,7 +267,9 @@ function OverviewContent({
                   <li key={item.id} className="overview-row">
                     <Link className="overview-row-title" to={paths.job(item.id)}>{item.title}</Link>
                     <p className="overview-row-meta">
-                      {item.customerName ?? 'Müşteri bağlantısı yok'} · {item.assigneeName ?? 'Atanmamış'}
+                      {item.customerName ?? 'Müşteri bağlantısı yok'} ·{' '}
+                      {item.assigneeName && <InlineAvatar name={item.assigneeName} id={item.avatar?.userId} avatarVersion={item.avatar?.version} />}
+                      {item.assigneeName ?? 'Atanmamış'}
                     </p>
                   </li>
                 ))}

@@ -333,7 +333,7 @@ describe('Reports runtime contract', () => {
 
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       '/api/reports/dashboard?from=2026-07-01&to=2026-07-31&includeSaleCapability=true',
-      '/api/reports/staff?from=2026-07-01&to=2026-07-31&includeSaleCapability=true',
+      '/api/reports/staff?from=2026-07-01&to=2026-07-31&includeAvatarVersion=true&includeSaleCapability=true',
       '/api/reports/staff/me?includeSaleCapability=true',
       `/api/reports/staff/${STAFF_ID}?includeSaleCapability=true`,
       `/api/reports/deliveries?groupBy=staff&staffUserId=${STAFF_ID}&limit=25&offset=10&includeSaleCapability=true`,

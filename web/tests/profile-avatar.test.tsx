@@ -12,6 +12,7 @@ import { userAvatarSrc } from '../src/services/avatar-api';
 import { getUser, type ManagedUser } from '../src/services/people-api';
 import { ProfileSettingsPage } from '../src/settings/SettingsPages';
 import {
+  avatarSourceRect,
   AVATAR_MAX_OUTPUT_BYTES,
   AVATAR_MAX_SOURCE_BYTES,
   prepareAvatarBlob,
@@ -201,16 +202,20 @@ describe('profile avatar UI, helpers, and parsers', () => {
       await act(async () => { fileInput.dispatchEvent(new Event('change', { bubbles: true })); });
     };
 
+    const protectedDraft = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
     await choose();
+    expect(protectedDraft()).toBe(true);
     expect(document.activeElement?.textContent?.trim()).toBe('Fotoğrafı kaydet');
 
     const cancel = Array.from(container.querySelectorAll<HTMLButtonElement>('.profile-photo-actions button'))[0]!;
     await act(async () => { cancel.click(); });
+    expect(protectedDraft()).toBe(false);
     expect(document.activeElement?.textContent?.trim()).toBe('Fotoğraf yükle');
 
     await choose();
     const save = Array.from(container.querySelectorAll<HTMLButtonElement>('.profile-photo-actions button'))[1]!;
     await act(async () => { save.click(); });
+    expect(protectedDraft()).toBe(false);
     expect(document.activeElement?.textContent?.trim()).toBe('Fotoğrafı değiştir');
   });
 
@@ -399,6 +404,17 @@ describe('profile avatar UI, helpers, and parsers', () => {
     ));
     const shellImg = container.querySelector<HTMLImageElement>('.shell-identity img');
     expect(shellImg?.getAttribute('src')).toBe(userAvatarSrc('user-1', 'ver99'));
+  });
+
+  it('keeps the selected square within portrait, landscape and tiny images', () => {
+    expect(avatarSourceRect(400, 800, { zoom: 100, x: 50, y: 0 }))
+      .toEqual({ sx: 0, sy: 0, size: 400 });
+    expect(avatarSourceRect(400, 800, { zoom: 100, x: 50, y: 100 }))
+      .toEqual({ sx: 0, sy: 400, size: 400 });
+    expect(avatarSourceRect(800, 400, { zoom: 200, x: 100, y: 50 }))
+      .toEqual({ sx: 600, sy: 100, size: 200 });
+    expect(avatarSourceRect(1, 1, { zoom: 300, x: 100, y: 100 }))
+      .toEqual({ sx: 0, sy: 0, size: 1 });
   });
 
   it('prepareAvatarBlob validates, center-crops, lowers quality, and falls back to jpeg', async () => {
