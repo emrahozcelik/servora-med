@@ -30,6 +30,8 @@ import { activeWorkflowStatusOptions } from './job-status-presentation';
 const PAGE_SIZE = 25;
 
 const STATUS_LABELS: Record<string, string> = {
+  openWork: 'Açık işler',
+  completedThisMonth: 'Bu ay tamamlandı',
   closed: 'Biten işler',
   all: 'Tümü',
   COMPLETED: 'Tamamlandı',

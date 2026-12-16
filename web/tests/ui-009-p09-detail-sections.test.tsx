@@ -479,8 +479,8 @@ describe('P-09.4 staff profile hierarchy', () => {
   });
 
   it('keeps confidential notes closed and unrequested until management opens them', () => {
-    const managerHtml = renderToStaticMarkup(<StaffProfileEditView profile={profile}
-      actor={manager} managers={[]} onBack={() => {}} onChanged={() => {}} />);
+    const managerHtml = renderToStaticMarkup(<MemoryRouter><StaffProfileEditView profile={profile}
+      actor={manager} managers={[]} onBack={() => {}} onChanged={() => {}} /></MemoryRouter>);
     const host = document.createElement('div'); host.innerHTML = managerHtml;
     const notes = host.querySelector('details.staff-profile-notes-disclosure')!;
     expect(notes).not.toBeNull();
@@ -489,8 +489,8 @@ describe('P-09.4 staff profile hierarchy', () => {
     expect(notes.querySelector('section.staff-confidential-notes')).toBeNull();
     expect(notes.textContent?.trim()).toBe('Gizli yönetim notları');
 
-    const staffHtml = renderToStaticMarkup(<StaffProfileEditView profile={profile}
-      actor={staff} managers={[]} onBack={() => {}} onChanged={() => {}} />);
+    const staffHtml = renderToStaticMarkup(<MemoryRouter><StaffProfileEditView profile={profile}
+      actor={staff} managers={[]} onBack={() => {}} onChanged={() => {}} /></MemoryRouter>);
     expect(staffHtml).not.toContain('Gizli yönetim notları');
     expect(staffHtml).not.toContain('staff-confidential-notes');
     expect(staffHtml).not.toContain('confidential-note');

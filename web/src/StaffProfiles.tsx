@@ -1,11 +1,12 @@
 import { viewerKey } from './services/viewer-key';
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import { UserAvatar } from './ui/antd/UserAvatar';
 import { userAvatarSrc } from './services/avatar-api';
 import { canAccessRoute } from './shell/route-access';
 import { paths } from './paths';
+import { canonicalJobSearchParams, isValidJobFilterUuid } from './jobs/job-search';
 import { jobCardStatusLabel, jobTypeLabels } from './jobs/job-labels';
 import { useRealtimeInvalidation } from './realtime/RealtimeProvider';
 import { ApiError, type CurrentUser } from './services/api';
@@ -47,8 +48,24 @@ const staffHistoryOptions: readonly PressedFilterOption<StaffHistoryStatus>[] = 
   { value: 'completed', label: 'Tamamlanan' },
 ];
 
+function historyOffset(value: string | null) {
+  const offset = Number(value);
+  return Number.isSafeInteger(offset) && offset > 0 && offset % 20 === 0 ? offset : 0;
+}
+
 export function StaffJobHistory({ actor, staffUserId }: { actor: CurrentUser; staffUserId: string }) {
-  const [status, setStatus] = useState<StaffHistoryStatus>('all');
+  const [params, setParams] = useSearchParams();
+  const scope = params.get('history');
+  const status: StaffHistoryStatus = scope === 'open' || scope === 'completed' ? scope : 'all';
+  const offset = historyOffset(params.get('jobOffset'));
+  function changePage(nextStatus: StaffHistoryStatus, nextOffset: number) {
+    const next = new URLSearchParams(params);
+    if (nextStatus === 'all') next.delete('history');
+    else next.set('history', nextStatus);
+    if (nextOffset) next.set('jobOffset', String(nextOffset));
+    else next.delete('jobOffset');
+    setParams(next, { replace: true });
+  }
   const [page, setPage] = useState<Paginated<JobHistoryItem> | null>(null);
   const [loading, setLoading] = useState(true); const [error, setError] = useState('');
   const requestGate = useRef(createRequestGate());
@@ -70,10 +87,10 @@ export function StaffJobHistory({ actor, staffUserId }: { actor: CurrentUser; st
     }
   };
   useEffect(() => {
-    void load(status, 0);
+    void load(status, offset);
     return () => { requestGate.current.next(); };
-  }, [actor.role, staffUserId, status]);
-  useRealtimeInvalidation([`staff-profile:${staffUserId}`], () => { void load(status, page?.offset ?? 0); });
+  }, [actor.role, staffUserId, status, offset]);
+  useRealtimeInvalidation([`staff-profile:${staffUserId}`], () => { void load(status, offset); });
   const items = page?.items ?? [];
   const hasNext = page ? page.offset + page.items.length < page.total : false;
   const hasPrevious = (page?.offset ?? 0) > 0;
@@ -84,7 +101,7 @@ export function StaffJobHistory({ actor, staffUserId }: { actor: CurrentUser; st
       label="Personel iş geçmişi kapsamı"
       options={staffHistoryOptions}
       value={status}
-      onChange={(value) => { setStatus(value); setPage(null); }}
+      onChange={value => changePage(value, 0)}
     />
     {loading && <p className="muted-copy" aria-busy="true">İş geçmişi yükleniyor…</p>}
     {!loading && error && <p className="form-error" role="alert">{error}</p>}
@@ -94,20 +111,50 @@ export function StaffJobHistory({ actor, staffUserId }: { actor: CurrentUser; st
         <p>{jobTypeLabels[job.type]} · {job.customer?.name ?? 'Müşterisiz iş'} · {jobCardStatusLabel(job.status)}</p></div>
       <time dateTime={job.completedAt ?? job.scheduledAt ?? job.createdAt}>{new Date(job.completedAt ?? job.scheduledAt ?? job.createdAt).toLocaleDateString('tr-TR')}</time>
     </li>)}</ul>}
-    {(hasPrevious || hasNext) && <div className="pagination-actions"><button type="button" className="secondary-button" disabled={!hasPrevious || loading} onClick={() => void load(status, Math.max(0, (page?.offset ?? 0) - (page?.limit ?? 20)))}>Önceki</button>
-      <button type="button" className="secondary-button" disabled={!hasNext || loading} onClick={() => void load(status, (page?.offset ?? 0) + (page?.limit ?? 20))}>Daha fazla göster</button></div>}
+    {(hasPrevious || hasNext) && <div className="pagination-actions"><button type="button" className="secondary-button" disabled={!hasPrevious || loading} onClick={() => changePage(status, Math.max(0, (page?.offset ?? 0) - (page?.limit ?? 20)))}>Önceki</button>
+      <button type="button" className="secondary-button" disabled={!hasNext || loading} onClick={() => changePage(status, (page?.offset ?? 0) + (page?.limit ?? 20))}>Daha fazla göster</button></div>}
   </section>;
 }
 
-function StaffCounters({ profile }: { profile: StaffProfile }) {
-  return <section className="staff-operations" aria-labelledby="counter-title"><h2 id="counter-title">Operasyon özeti</h2><dl className="counter-grid">
-      {(Object.keys(counterLabels) as Array<keyof typeof counterLabels>).map((key) => <div key={key} data-counter={key} data-positive={profile.counters[key] > 0}><dt>{counterLabels[key]}</dt><dd>{profile.counters[key]}</dd></div>)}</dl></section>;
+const counterFilters = {
+  open: { status: 'openWork' },
+  waitingApproval: { status: 'WAITING_APPROVAL' },
+  revisionRequested: { status: 'REVISION_REQUESTED' },
+  completedThisMonth: { status: 'completedThisMonth' },
+  overdue: { overdue: 'true' },
+} satisfies Record<keyof typeof counterLabels, Record<string, string>>;
+
+function StaffCounters({ profile, actor }: { profile: StaffProfile; actor?: CurrentUser }) {
+  const { user, counters } = profile;
+  // A malformed assignee would be stripped by the workspace, widening the result.
+  const linked = actor?.organizationId === user.organizationId && isValidJobFilterUuid(user.id)
+    && (actor.role !== 'STAFF' || actor.id === user.id);
+  return <section className="staff-operations" aria-labelledby="counter-title">
+    <h2 id="counter-title">Operasyon özeti</h2>
+    <dl className="counter-grid">
+      {(Object.keys(counterLabels) as Array<keyof typeof counterLabels>).map(key => {
+        const params = new URLSearchParams({ assignedTo: user.id, ...counterFilters[key] });
+        return <div key={key} data-counter={key} data-positive={counters[key] > 0}>
+          <dt>{linked ? <Link to={`${paths.jobs}?${canonicalJobSearchParams(params)}`}>
+            {counterLabels[key]}
+          </Link> : counterLabels[key]}</dt>
+          <dd>{counters[key]}</dd>
+        </div>;
+      })}
+    </dl>
+    {linked && actor.role !== 'STAFF' && <nav className="staff-related" aria-label="Personel operasyonları">
+      <Link to={`${paths.customers}?assignedStaffUserId=${user.id}`}>Sorumlu olduğu müşteriler</Link>
+      {user.isActive && canAccessRoute('calendar', actor) &&
+        <Link to={`${paths.calendar}?assignedTo=${user.id}`}>Ziyaret ve plan takvimi</Link>}
+      <Link to={`${paths.jobs}?assignedTo=${user.id}&followUp=only`}>Aktif takip işleri</Link>
+    </nav>}
+  </section>;
 }
 
 export function OwnStaffProfileView({ profile, actor }: { profile: StaffProfile; actor?: CurrentUser }) {
   return <main className="workspace own-staff-profile">
     <PageHeader eyebrow="" fallbackTitle={profile.user.name} />
-    <ProfileFacts profile={profile} /><StaffCounters profile={profile} />
+    <ProfileFacts profile={profile} /><StaffCounters profile={profile} actor={actor} />
     {actor && <StaffJobHistory actor={actor} staffUserId={profile.user.id} />}
     {actor && <StaffWeeklyReportHistory actor={actor} staffUserId={profile.user.id} />}
     <StaffOperationalReportScreen embedded showCurrentWorkloadMetrics={false} />
@@ -128,6 +175,14 @@ export function OwnStaffProfileView({ profile, actor }: { profile: StaffProfile;
  * reached that state.
  */
 export function StaffWeeklyReportHistory({ actor, staffUserId }: { actor: CurrentUser; staffUserId: string }) {
+  const [params, setParams] = useSearchParams();
+  const offset = historyOffset(params.get('weeklyOffset'));
+  function changePage(nextOffset: number) {
+    const next = new URLSearchParams(params);
+    if (nextOffset) next.set('weeklyOffset', String(nextOffset));
+    else next.delete('weeklyOffset');
+    setParams(next, { replace: true });
+  }
   const [page, setPage] = useState<Paginated<WeeklyReportHistoryItem> | null>(null);
   const [loading, setLoading] = useState(true); const [error, setError] = useState('');
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -151,10 +206,10 @@ export function StaffWeeklyReportHistory({ actor, staffUserId }: { actor: Curren
     }
   };
   useEffect(() => {
-    void load(0);
+    void load(offset);
     return () => { requestGate.current.next(); };
-  }, [actor.role, staffUserId]);
-  useRealtimeInvalidation([`staff-profile:${staffUserId}`], () => { void load(page?.offset ?? 0); });
+  }, [actor.role, staffUserId, offset]);
+  useRealtimeInvalidation([`staff-profile:${staffUserId}`], () => { void load(offset); });
   async function download(item: WeeklyReportHistoryItem) {
     const seqNo = item.latestSubmissionSeqNo;
     if (seqNo === null || downloadingId !== null) return;
@@ -189,8 +244,8 @@ export function StaffWeeklyReportHistory({ actor, staffUserId }: { actor: Curren
             onClick={() => void download(item)}>{downloadingId === item.reportId ? 'PDF hazırlanıyor…' : 'PDF indir'}</button>}
     </li>)}</ul>}
     {(hasPrevious || hasNext) && <div className="pagination-actions">
-      <button type="button" className="secondary-button" disabled={!hasPrevious || loading} onClick={() => void load(Math.max(0, (page?.offset ?? 0) - (page?.limit ?? 20)))}>Önceki</button>
-      <button type="button" className="secondary-button" disabled={!hasNext || loading} onClick={() => void load((page?.offset ?? 0) + (page?.limit ?? 20))}>Daha fazla göster</button>
+      <button type="button" className="secondary-button" disabled={!hasPrevious || loading} onClick={() => changePage(Math.max(0, (page?.offset ?? 0) - (page?.limit ?? 20)))}>Önceki</button>
+      <button type="button" className="secondary-button" disabled={!hasNext || loading} onClick={() => changePage((page?.offset ?? 0) + (page?.limit ?? 20))}>Daha fazla göster</button>
     </div>}
   </section>;
 }
@@ -347,7 +402,7 @@ export function StaffProfileEditView({ profile: initial, actor, managers, onChan
         {onOpenReport && <button type="button" className="secondary-button" onClick={onOpenReport}>Operasyon raporunu aç</button>}
         {canOpenAccount && <Link className="secondary-button" to={paths.user(user.id)}>Hesap ayarları</Link>}
       </> : undefined} />
-    <StaffCounters profile={profile} />
+    <StaffCounters profile={profile} actor={actor} />
     {error && <div className="form-error" role="alert">{error}</div>}{notice && <div className="success-message" role="status">{notice}</div>}
     <div className="staff-profile-layout">
       <div className="staff-profile-main">

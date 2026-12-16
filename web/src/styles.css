@@ -9129,6 +9129,26 @@ html:has(.authenticated-shell--mobile .weekly-editor-actions) {
   overflow-wrap: anywhere;
   padding: 0.875rem 0.625rem;
 }
+.staff-related {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin: -1.25rem 0 1.25rem;
+}
+.staff-related a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent);
+  font-weight: 600;
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+}
+.staff-operations .counter-grid > div { position: relative; }
+.staff-operations .counter-grid a { color: var(--accent); text-underline-offset: 0.2em; }
+.staff-operations .counter-grid a::after { content: ""; position: absolute; inset: 0; }
+.staff-operations .counter-grid > div:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
+.staff-operations .counter-grid > div:has(a):hover { background: var(--surface-hover); }
 .staff-profile-detail .counter-grid dd { font-variant-numeric: tabular-nums; }
 .staff-profile-detail [data-counter="overdue"][data-positive="true"] dd { color: var(--warning); }
 @media (max-width: 48rem) {

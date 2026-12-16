@@ -181,6 +181,18 @@ describe('CalendarPage', () => {
     expect(days).toBeGreaterThanOrEqual(35);
   });
 
+  it('scopes the first calendar read to the staff profile in the link', async () => {
+    await render(manager, '/calendar?assignedTo=staff-2');
+    expect(calendarApi.listCalendar).toHaveBeenCalledTimes(1);
+    expect(calendarApi.listCalendar.mock.calls[0][0].assignedTo).toBe('staff-2');
+    expect(container.querySelector<HTMLSelectElement>('#calendar-personnel-filter')?.value).toBe('staff-2');
+  });
+
+  it('ignores another assignee in calendar links for staff', async () => {
+    await render(staff, '/calendar?assignedTo=staff-2');
+    expect(calendarApi.listCalendar.mock.calls[0][0].assignedTo).toBeUndefined();
+  });
+
   it('shows the Manager staff filter', async () => {
     await render();
     const filter = container.querySelector<HTMLSelectElement>('.calendar-toolbar select')!;
