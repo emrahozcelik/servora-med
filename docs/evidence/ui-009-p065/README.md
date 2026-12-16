@@ -29,6 +29,7 @@ npm run smoke:responsive
 node scripts/ui-009-p06-acceptance.mjs
 node scripts/ui-009-p065-products.mjs
 node scripts/ui-009-p07-acceptance.mjs
+CUSTOMER_SEARCH_CAPTURE_DIR=.ui-evidence/p065-select node scripts/customer-search-load-more-smoke.mjs
 ```
 
 The local web suite passed 4,503 tests. The runners passed 22 customer/job
@@ -37,6 +38,11 @@ state runners cover seven Chromium modes and four WebKit modes. Products
 cover seven modes per engine. The images here are selected Chromium captures.
 They supplement the tests for rapid input, composition, request ordering,
 Enter, clearing, page reset and uncommitted advanced filters.
+
+The supplementary customer selector fixture passed 16 checks across Chromium
+and WebKit at 390 and 1440 px, covering pointer selection, keyboard selection,
+focus during loading and duplicate-free paging. The runner traverses the virtual
+list in viewport steps because option heights vary as rows mount.
 
 The source inventory detects literal raw search inputs in TSX. It cannot infer
 the purpose of plain text fields. Check the screen behavior during review.
