@@ -4,12 +4,14 @@ import { ApiError } from '../services/api';
 import { getCustomer, listCustomers, type CustomerSummary } from '../services/crm-api';
 import { createRequestGate } from '../services/request-gate';
 import { formatTrPhone } from '../ui/phone';
+import { SEARCH_DEBOUNCE_MS } from '../ui/live-search';
+import { SignalGlyph } from '../ui/signal-icons';
 import { ServoraSelect } from '../ui/antd';
 
 /** Bounded remote page: the selector never loads the full customer catalog. */
 export const CUSTOMER_SEARCH_PAGE_SIZE = 20;
-/** Modest debounce so typing does not send a request per keystroke. */
-export const CUSTOMER_SEARCH_DEBOUNCE_MS = 300;
+
+export const CUSTOMER_SEARCH_DEBOUNCE_MS = SEARCH_DEBOUNCE_MS;
 
 export type CustomerSearchSelectProps = {
   id: string;
@@ -320,6 +322,7 @@ export function CustomerSearchSelect({
         className="customer-search-select"
         classNames={{ popup: { root: 'customer-search-popup' } }}
         id={id}
+        prefix={<SignalGlyph name="search" size={16} />}
         showSearch
         filterOption={false}
         autoClearSearchValue={false}

@@ -2079,7 +2079,16 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 }
 /* P-06 · search and applied criteria stay within the list's own toolbar. */
 .list-search-field { position: relative; min-width: 0; display: grid; align-items: center; }
-.list-search-field input[type=search] { font-size: 1rem; min-width: 0; width: 100%; padding-inline-end: var(--control-height); }
+.list-search-field input[type=search] { font-size: 1rem; min-width: 0; width: 100%; padding-inline: 2.25rem var(--control-height); }
+.list-search-icon { position: absolute; inset-inline-start: .7rem; color: var(--muted); pointer-events: none; }
+.list-search-field:has(input[aria-busy=true]) .list-search-icon { color: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .list-search-field:has(input[aria-busy=true]) .list-search-icon { animation: search-pulse 1s ease-in-out infinite alternate; }
+  @keyframes search-pulse { to { opacity: .5; } }
+}
+/* The compact Jobs action already supplies the magnifier. */
+.job-search-controls .list-search-icon { display: none; }
+.job-search-controls .list-search-field input[type=search] { padding-inline-start: .85rem; }
 .list-search-field input::-webkit-search-cancel-button { display: none; }
 .list-search-field button {
   position: absolute;
@@ -5452,7 +5461,7 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .product-dialog-actions button { width: 100%; }
   .product-select-search-controls { grid-template-columns: 1fr; }
   .product-select-selected-list li.product-select-with-quantity { grid-template-columns: minmax(0, 5rem) minmax(0, 1fr) auto; gap: 0.5rem; }
-  .product-select-search-controls button { width: 100%; }
+  .product-select-search-controls > button { width: 100%; }
   .product-select-results .field-error { align-items: stretch; flex-direction: column; }
   .product-select-pagination { align-items: stretch; flex-wrap: wrap; }
   .product-select-pagination span { order: -1; width: 100%; text-align: center; }

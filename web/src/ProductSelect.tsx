@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 import { listProducts, type Paginated, type Product, type ProductFilters } from './services/products-api';
+import { ListSearch } from './ui/ListFilters';
+import { SEARCH_DEBOUNCE_MS } from './ui/live-search';
 import { DEFAULT_LIST_PAGE_SIZE } from './ui/pagination';
 import { ServoraListPagination } from './ui/antd/ServoraPagination';
 import { createRequestGate } from './services/request-gate';
 
 const PAGE_SIZE = DEFAULT_LIST_PAGE_SIZE;
-/** Search-as-you-type pause; typing another character restarts the wait. */
-const SEARCH_DEBOUNCE_MS = 300;
 
 type ProductSelectState =
   | { kind: 'idle' }
@@ -134,12 +134,6 @@ export function ProductSelect(props: ProductSelectProps) {
     return () => window.clearTimeout(timer);
   }, [draftQuery, query]);
 
-  function searchKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key !== 'Enter') return;
-    event.preventDefault();
-    submitSearch();
-  }
-
   function selectProduct(product: Product) {
     if (selectedProducts.some((selected) => selected.id === product.id)) return;
     addProduct(product);
@@ -157,9 +151,9 @@ export function ProductSelect(props: ProductSelectProps) {
     <div className="product-select-search" role="search">
       <label id={labelId} htmlFor={searchId}>Ürünler</label>
       <div className="product-select-search-controls">
-        <input ref={searchInputRef} id={searchId} type="search" value={draftQuery} disabled={disabled}
-          onChange={(event) => setDraftQuery(event.target.value)} onKeyDown={searchKeyDown}
-          placeholder="Ad, SKU, marka veya model" />
+        <ListSearch inputRef={searchInputRef} id={searchId} value={draftQuery} disabled={disabled}
+          onChange={setDraftQuery} onClear={() => setDraftQuery('')} onEnter={submitSearch}
+          busy={state.kind === 'loading'} placeholder="Ad, SKU, marka veya model" />
         <button className="secondary-button" type="button" disabled={disabled} onClick={submitSearch}>Ürün ara</button>
       </div>
     </div>

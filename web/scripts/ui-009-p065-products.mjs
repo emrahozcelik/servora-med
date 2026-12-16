@@ -1,0 +1,68 @@
+// Run from web after npm run build. Only synthetic GETs reach the fixture.
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { chromium, webkit } from 'playwright';
+import { preview } from 'vite';
+import { createApi, FIXED_CLOCK } from './ui-009-s3b-fixtures.mjs';
+import { MODES } from './ui-009-p02-pilots.mjs';
+
+const out = resolve(process.env.P065_OUT || '.ui-evidence/p065');
+await mkdir(out, { recursive: true });
+const server = await preview({ preview: { host: '127.0.0.1', port: 0 } });
+const base = server.resolvedUrls.local[0];
+try {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      for (const mode of MODES) {
+        const api = createApi({ role: 'MANAGER', row: 'R37', state: 'populated' });
+        const page = await browser.newPage({ viewport: mode, locale: 'tr-TR', serviceWorkers: 'block',
+          reducedMotion: mode.reducedMotion ? 'reduce' : 'no-preference' });
+        const errors = [], reads = [];
+        page.on('pageerror', error => errors.push(error.message));
+        page.setDefaultTimeout(8000);
+        await page.clock.setFixedTime(new Date(FIXED_CLOCK));
+        await page.addInitScript(scale => {
+          Object.defineProperty(window, 'EventSource', { value: undefined });
+          document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = scale + '%'; });
+        }, mode.textScale);
+        await page.route('**/*', route => {
+          const req = route.request();
+          if (!req.url().startsWith(base)) return route.abort();
+          const url = new URL(req.url());
+          if (!url.pathname.startsWith('/api/')) return route.continue();
+          if (req.method() !== 'GET') return route.abort();
+          if (url.pathname === '/api/products') reads.push(url.searchParams.get('q'));
+          const response = api('GET', url.pathname, url.searchParams, req);
+          return route.fulfill({ status: response?.status ?? 404, json: response?.json ?? {} });
+        });
+        await page.goto(base + 'products');
+        const input = page.locator('#product-search');
+        const first = page.getByText(/ProSeal Kollajen/).first();
+        const second = page.getByText(/BioOss Spongiosa/).first();
+        await second.waitFor();
+        await input.fill('ProSeal');
+        await page.waitForResponse(r => new URL(r.url()).searchParams.get('q') === 'ProSeal');
+        await first.waitFor();
+        assert.equal(await second.count(), 0);
+        assert(await input.evaluate(el => document.activeElement === el));
+        assert(await page.locator('.list-search-icon').isVisible());
+        const clear = page.locator('.list-search-field button');
+        const box = await clear.boundingBox();
+        assert(box.width >= 44 && box.height >= 44);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), mode.width);
+        const id = engine.name() + '-products-' + mode.name;
+        if (mode.saveShots) await page.screenshot({ path: resolve(out, id + '.png'), animations: 'disabled' });
+        await clear.click();
+        await second.waitFor();
+        assert.equal(await input.inputValue(), '');
+        assert(await input.evaluate(el => document.activeElement === el));
+        assert.deepEqual(reads, [null, 'ProSeal', null]);
+        assert.deepEqual(errors, []);
+        console.log('PASS', id);
+        await page.close();
+      }
+    } finally { await browser.close(); }
+  }
+} finally { await server.httpServer.close(); }

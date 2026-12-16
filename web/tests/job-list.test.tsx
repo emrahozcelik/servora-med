@@ -487,6 +487,34 @@ describe('routed JobCard workspace', () => {
     expect(router.state.location.search).not.toContain('offset=25');
   });
 
+  it('searches while typing without submitting advanced drafts or losing applied filters', async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi.fn().mockResolvedValue(page([item], 25, 80));
+      const router = await mount('/jobs?priority=high&offset=25', load);
+      const search = container.querySelector<HTMLInputElement>('#job-search')!;
+      const priority = container.querySelector<HTMLSelectElement>('#job-priority')!;
+      await act(async () => change(priority, 'urgent'));
+      await act(async () => change(search, 'İş'));
+      await act(async () => vi.advanceTimersByTimeAsync(220));
+      await act(async () => change(search, 'İş kartı'));
+      await act(async () => vi.advanceTimersByTimeAsync(299));
+      expect(load).toHaveBeenCalledTimes(1);
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(load).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'İş kartı', priority: 'high' }));
+      expect(priority.value).toBe('urgent');
+      expect(router.state.location.search).not.toContain('offset');
+      await act(async () => change(search, 'Geçici'));
+      await act(async () => router.navigate('/jobs?q=Başka'));
+      await act(async () => vi.advanceTimersByTimeAsync(400));
+      expect(search.value).toBe('Başka');
+      expect(load).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('trims submitted search, resets offset, and writes quick views as canonical URLs', async () => {
     const load = vi.fn().mockResolvedValue(page([]));
     const router = await mount('/jobs?q=eski&offset=25', load); await act(async () => { await Promise.resolve(); });

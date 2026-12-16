@@ -48,6 +48,9 @@ async function check(browser, mode, customer) {
       const offset = Number(searchParams.get('offset')), limit = Number(searchParams.get('limit'));
       const template = structuredClone(api('GET', pathname, new URLSearchParams()).json.items[searchParams.has('overdue') ? 1 : 0]);
       const data = Array.from({ length: limit + 1 }, (_, i) => {
+        if (!customer && searchParams.get('q') === 'Seramik') {
+          return { ...template, id: template.id.slice(0, -3) + (300 + i), title: 'Seramik seti ' + (i + 1) };
+        }
         if (i === limit && !customer) {
           const job = api('GET', '/api/job-cards/50000000-0000-4000-8000-000000000501', new URLSearchParams()).json;
           return { ...template, id: job.id, title: job.title, status: job.status, version: job.version, allowedCommands: ['START'] };
@@ -100,9 +103,12 @@ async function check(browser, mode, customer) {
     if (!customer || mobile) {
       if (!customer) {
         await input.fill('Seramik');
-        await one('#job-applied-query').waitFor();
+        await page.waitForURL(u => u.searchParams.get('q') === 'Seramik');
+        await page.getByRole('link', { name: 'Seramik seti 1', exact: true }).waitFor();
+        assert.equal(await title.textContent(), 'Seramik seti 1');
+        checks.push('live-search-without-submit');
         if (mode.saveShots) await shot('-search');
-        assert.equal(params().get('q'), query);
+        assert.equal(params().get('priority'), 'high');
       }
       await button.click();
       const choice = one(customer ? '#customer-sheet-city' : '#job-priority');
@@ -127,12 +133,15 @@ async function check(browser, mode, customer) {
         await apply.click();
         await one('.filter-sheet').waitFor({ state: 'detached' });
         await page.waitForURL(u => u.searchParams.get(customer ? 'city' : 'priority') === (customer ? 'Bursa' : 'urgent'));
-        assert.equal(params().get('q'), query);
+        assert.equal(params().get('q'), customer ? query : 'Seramik');
         if (!customer) assert.equal(await input.inputValue(), 'Seramik');
       }
       if (!customer) {
-        await input.press('Enter');
-        await page.waitForURL(u => u.searchParams.get('q') === 'Seramik');
+        if (!mobile) {
+          assert.equal(params().get('priority'), 'high');
+          await one('.job-search-submit').click();
+          await page.waitForURL(u => u.searchParams.get('priority') === 'urgent');
+        }
         assert.equal(params().get('priority'), 'urgent');
       }
     }
@@ -222,7 +231,7 @@ async function check(browser, mode, customer) {
         await button.click();
         await one('#job-customer').fill('bad-id');
         await button.click();
-        await input.press('Enter');
+        await one('.job-search-submit').click();
         await one('#job-customer-error').waitFor();
         assert.equal(await button.getAttribute('aria-expanded'), 'true');
         assert(!params().has('customerId'));
@@ -263,13 +272,12 @@ async function check(browser, mode, customer) {
       const retry = page.getByRole('button', { name: 'Tekrar dene', exact: true });
       await retry.waitFor();
       assert.equal(await title.count(), 0);
-      if (!customer) await input.fill('Henüz gönderilmedi');
       await retry.click();
       await page.getByText('“Deneme” için sonuç yok').first().waitFor();
       assert.equal(retries.length, 2);
       assert.equal(retries[0], retries[1]);
       assert.equal(params().get('q'), 'Deneme');
-      assert.equal(await input.inputValue(), customer ? 'Deneme' : 'Henüz gönderilmedi');
+      assert.equal(await input.inputValue(), 'Deneme');
       if (mobile) {
         await page.goto(url + (customer ? '&customerType=clinic' : '&dueAfter=2026-11-01'));
         await title.waitFor();

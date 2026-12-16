@@ -519,6 +519,16 @@ loss (R-3), and an unconfirmed save keeps its original request (R-4). Other
 forms adopt the guard in the authorized UI-GUARD-001 phases 4–5; production
 HOLD is unchanged.
 
+### P-06.5 amendment — 2026-12-16
+
+The owner requested live results as the default across new modules and
+development. [DESIGN.md P-06.5](DESIGN.md#p-065--live-search) owns the rule.
+This supersedes the explicit-only Jobs search in #697. Keep advanced filters
+explicit and keep record selection distinct from free-text filtering. Initial
+adoption covers Customers, Products, Jobs and their shared search controls.
+Existing specialist surfaces retain their own scope until their search changes.
+No backend matching, permissions, data model or release policy changes.
+
 ## UI-010: Clean-state auto-refresh and protected edit sessions
 
 - **Date:** 2026-12-10
