@@ -33,6 +33,8 @@ import { useNarrowShell } from './ui/useResponsive';
 import { DEFAULT_LIST_PAGE_SIZE, lastListPageOffset, normalizeListOffset } from './ui/pagination';
 import { ServoraListPagination } from './ui/antd/ServoraPagination';
 import { useRegisterPageCreateAction } from './shell/page-create-action';
+import { useUnsavedChanges } from './navigation/unsaved-changes';
+import { useFormChanges } from './navigation/form-changes';
 
 export { customerFiltersFromParams };
 export { createRequestGate, createTemporaryReferenceBuffer } from './services/request-gate';
@@ -391,7 +393,7 @@ export function customerServerFieldErrors(error: ApiError): CustomerFieldErrors 
   };
 }
 
-export function CustomerCreateForm({ staff, pending, similarCustomers, fieldErrors = {}, error = '', errorRef, onCancel, onSubmit, onNameChange, staffMode = false, currentUserName = '', contactNotice = '', contactNoticeCustomerId = '', onOpenCreatedCustomer = () => {}, embedded = false }: {
+export function CustomerCreateForm({ staff, pending, similarCustomers, fieldErrors = {}, error = '', errorRef, onCancel, onSubmit, onNameChange, staffMode = false, currentUserName = '', contactNotice = '', contactNoticeCustomerId = '', onOpenCreatedCustomer = () => {}, embedded = false, formRef }: {
   staff: StaffProfile[];
   pending: boolean;
   similarCustomers: CustomerSummary[];
@@ -407,6 +409,8 @@ export function CustomerCreateForm({ staff, pending, similarCustomers, fieldErro
   contactNoticeCustomerId?: string;
   onOpenCreatedCustomer?: (customerId: string) => void;
   embedded?: boolean;
+  /** UI-GUARD-001: lets the owning flow track unsaved changes of this form. */
+  formRef?: (form: HTMLFormElement | null) => void;
 }) {
   const Root = embedded ? 'div' : 'main';
   return <Root className="customer-create">{embedded ? <h2>Yeni müşteri</h2> : <PageHeader fallbackTitle="Yeni müşteri" />}
@@ -416,7 +420,7 @@ export function CustomerCreateForm({ staff, pending, similarCustomers, fieldErro
       {contactNoticeCustomerId && <div><button className="inline-action" type="button" onClick={() => onOpenCreatedCustomer(contactNoticeCustomerId)}>{embedded ? 'Müşteriyi seç' : 'Müşteri detayına git'}</button></div>}</div>}
     {similarCustomers.length > 0 && <section className="similar-customers" aria-labelledby="similar-title"><h2 id="similar-title">Benzer müşteri kayıtları</h2>
       <p>Bu kayıtlar oluşturmayı engellemez. Yinelenen müşteri olmadığını kontrol edin.</p><ul>{similarCustomers.map((customer) => <li key={customer.id}><Link to={paths.customer(customer.id)}>{customer.name}</Link></li>)}</ul></section>}
-    <form className="customer-form" onSubmit={onSubmit} noValidate>
+    <form ref={formRef} className="customer-form" onSubmit={onSubmit} noValidate>
       <div className="field-group"><label htmlFor="customer-name">Müşteri / kurum adı</label>
         <input id="customer-name" name="name" required disabled={pending} aria-invalid={fieldErrors.name ? true : undefined}
           aria-describedby={fieldErrors.name ? 'customer-name-error customer-name-help' : 'customer-name-help'} onChange={(event) => onNameChange?.(event.target.value)} />
@@ -691,6 +695,9 @@ export function CustomerCreateFlow({
   const mountedRef = useRef(true);
   const createAttemptRef = useRef(0);
   const staffMode = user.role === 'STAFF';
+  // UI-GUARD-001 phase 5: typed customer data exists only here until it is created.
+  const formChanges = useFormChanges();
+  const leaveGuard = useUnsavedChanges(pending ? 'saving' : formChanges.dirty ? 'dirty' : null, 'Yeni müşteri');
   useEffect(() => { if (!staffMode) void listStaff('active').then(setStaff).catch(() => setStaff([])); }, [staffMode]);
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -714,6 +721,7 @@ export function CustomerCreateFlow({
     }, 250);
   }
   function redirectAfterCreate(customer: Customer) {
+    leaveGuard.release();
     if (embedded) {
       onCreated?.(customer);
       return;
@@ -763,6 +771,9 @@ export function CustomerCreateFlow({
             await createContact(result.customer.id, contact);
           } catch {
             if (!isCurrentAttempt()) return;
+            // The customer is stored; the notice explains how to add the contact.
+            leaveGuard.saved();
+            formChanges.reset();
             setContactNotice('Müşteri oluşturuldu ancak iletişim kişisi eklenemedi. İletişim kişisini müşteri detayından tekrar ekleyebilirsiniz.');
             setContactNoticeCustomerId(result.customer.id);
             return;
@@ -802,7 +813,7 @@ export function CustomerCreateFlow({
       else if (source === 'delivery') navigate(paths.newDelivery);
       else navigate(paths.customers);
     }} onSubmit={(event) => void submit(event)} onNameChange={nameChanged}
-    staffMode={staffMode} currentUserName={user.name} embedded={embedded} />;
+    staffMode={staffMode} currentUserName={user.name} embedded={embedded} formRef={formChanges.ref} />;
 }
 
 export function CustomerCreateScreen({ user }: { user: CurrentUser }) {

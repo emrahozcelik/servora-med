@@ -19,6 +19,7 @@ import { DunyaDentalBrand } from './shell/DunyaDentalBrand';
 import { PasswordChangeScreen } from './PasswordChange';
 import { RealtimeProvider } from './realtime/RealtimeProvider';
 import { getCurrentUser, login, logout, type CurrentUser } from './services/api';
+import { useConfirmLeave } from './navigation/unsaved-changes';
 import { createBrowserWebPushAdapter } from './web-push/BrowserWebPushAdapter';
 import { createWebPushController, type WebPushController } from './web-push/WebPushController';
 import { WebPushProvider } from './web-push/WebPushProvider';
@@ -170,6 +171,7 @@ function ProtectedShell({ user, onSignedOut, onModuleUnavailable, onIdentityChan
   }
   const resolvedWebPushController = webPushController.current;
   useAutoDismissNotice(notice, clearNotice);
+  const confirmLeave = useConfirmLeave();
   async function signOut() {
     setPending(true); setError('');
     try {
@@ -181,7 +183,7 @@ function ProtectedShell({ user, onSignedOut, onModuleUnavailable, onIdentityChan
   return (
     <RealtimeProvider>
       <WebPushProvider identityKey={`${user.organizationId}:${user.id}`} controller={resolvedWebPushController}>
-        <AppShell user={user} pendingSignOut={pending} onSignOut={() => void signOut()} onIdentityChanged={onIdentityChanged}>
+        <AppShell user={user} pendingSignOut={pending} onSignOut={() => confirmLeave('signOut', () => void signOut())} onIdentityChanged={onIdentityChanged}>
           <AppRouter user={user}
             notice={notice}
             onDeliveryCreated={() => setNotice('Teslim kaydı oluşturuldu.')}

@@ -506,6 +506,19 @@ The owner accepted the [final P-01 report](docs/backlog/2026-12-08-ui-009-p01-cl
 
 The [shared overlay-focus correction](docs/backlog/2026-12-11-p02-overlay-focus-webkit-tracking.md) is the first prioritized P-02 implementation slice. P-02 and the next UI-010 slice remain HOLD, P-14 remains protected, and Production remains HOLD.
 
+### UI-GUARD-001 amendment — 2026-12-15
+
+The owner accepted the [UI-GUARD-001 shared unsaved-changes guard](docs/features/ui-guard-001/README.md)
+(data-router shell, one guard, `ConfirmationAction` leave confirmation and its
+three-state copy) and asked for it to become part of the catalog rather than
+stay a feature-only rule. P-02 now states how a form reports unsaved input and
+that the topmost dialog alone owns keyboard and focus; P-03 states which
+navigations the guard holds. This does not open a new packet, change a
+business rule or widen UI-010: an open edit still never holds back access
+loss (R-3), and an unconfirmed save keeps its original request (R-4). Other
+forms adopt the guard in the authorized UI-GUARD-001 phases 4–5; production
+HOLD is unchanged.
+
 ## UI-010: Clean-state auto-refresh and protected edit sessions
 
 - **Date:** 2026-12-10
@@ -4988,3 +5001,14 @@ Keep both controls in force pending compatibility verification. Never
 interpret a closed decision, missing history or restore as consent.
 Retire both panel actions and server mutations together. Preserve both
 keys, versions and audit for recovery. No replacement switch or host change.
+
+## PEOPLE-002 — Personnel profiles, sign-in and historical attribution
+
+Accepted by the product owner on 2026-12-16. Implementation pending.
+[Roadmap and acceptance tests](docs/backlog/2026-12-16-people-login-avatar-roadmap.md). These decisions define the target behavior. Existing runtime controls remain in force until the corresponding implementation ships.
+
+- PL-D1. Filter the authorized staff directory locally before pagination. Profile counters must open the same records under the same role, period and business rules.
+- PL-D2. Amend PEOPLE-001 D4 to allow ADMIN uploads for active users in the same organization. All users retain self-upload. MANAGER gains no upload authority over others. Preserve removal rights, actor/subject audit, authenticated revalidation and offboarding deletion.
+- PL-D3. Extend SEC-001 with an unchecked opt-in for an absolute seven-day session (604800 seconds) for STAFF, MANAGER and ADMIN. Without the opt-in, keep the configured `SESSION_TTL_SECONDS` (default eight hours), which must not exceed seven days; reject a larger value at server startup. Keep the separate two-hour operator limit, existing login and password controls, revocation and cookie protections. Show active session count and allow revoking other sessions while retaining the current one.
+- PL-D4. Remembering an account is a separate opt-in, off by default. Store only the email for this preview. Derive initials locally. Require authentication and server revalidation for actual photos. No pre-login account lookup or persistent preview copy of photo, password or token. The remembered email survives logout, expiry, authentication or network failure and a standalone 401. Clear it on explicit removal, account switch, successful sign-in without the opt-in or successful password change on this device. Remote actions cannot guarantee local erasure.
+- PL-D5. Remove personal profile data on staff offboarding while permanently retaining stable historical work references. Keep U3-A non-reactivation and prevent historical account reuse. The target supersedes retention of the original readable email on the historical account. Resolve the U3-A uniqueness dependency explicitly before rollout, without implicitly allowing email reuse. Document retention exceptions and restore handling. This record authorizes no bulk erasure or production change.

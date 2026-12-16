@@ -737,23 +737,23 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     },
   );
 
-  it('shows an unsaved meeting draft on the page and before submit, then clears the notices on discard', async () => {
+  it('shows an unsaved meeting draft on the page, blocks submit until it is resolved, then clears the notices on discard', async () => {
     const fixture = meetingSessionFixture();
     await renderScreen(fixture.card, fixture.source, fixture.fetch);
     await enterLocalMeetingDraft();
     await closeMeetingDrawer();
 
     expect(host.querySelector('.meeting-draft-status')?.textContent).toBe('Kaydedilmemiş değişiklikler var.');
-    expect(host.querySelector('.meeting-details dl')?.textContent).toContain(meetingDetails.meetingSummary);
+    expect(host.querySelector('.meeting-details .meeting-result-more')?.textContent).toContain(meetingDetails.meetingSummary);
     expect(host.textContent).not.toContain('Yerel görüşme taslağı');
+    // VISIT-SUBMIT-001: an unsaved draft no longer reaches the submit dialog.
     const submit = buttonByName(host, 'Kontrole gönder')!;
-    expect(submit).toHaveProperty('disabled', false);
+    expect(submit).toHaveProperty('disabled', true);
+    expect(submit.getAttribute('aria-describedby')).toBe('submit-gate-reason');
+    expect(document.getElementById('submit-gate-reason')?.textContent)
+      .toBe('Kaydedilmemiş görüşme değişiklikleri var. Kontrole göndermeden önce kaydedin.');
     await act(async () => submit.click());
-    const dialog = host.querySelector('[role="dialog"]')!;
-    const describedBy = dialog.getAttribute('aria-describedby')?.split(' ') ?? [];
-    expect(describedBy.some((id) => document.getElementById(id)?.textContent
-      ?.includes('Kontrole gönderirseniz yalnızca kayıtlı görüşme bilgileri kullanılır.'))).toBe(true);
-    await act(async () => buttonByName(dialog, 'Vazgeç')!.click());
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
     await act(async () => buttonByName(host, 'Düzenlemeye devam et')!.click());
     expect(host.querySelector('#meeting-summary')).toHaveProperty('value', 'Yerel görüşme taslağı');
     await act(async () => buttonByName(host.querySelector('.form-drawer')!, 'Vazgeç')!.click());
@@ -764,6 +764,55 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     expect(fixture.submitCount()).toBe(0);
     await act(async () => buttonByName(host, 'Kontrole gönder')!.click());
     expect(host.querySelector('[role="dialog"]')?.textContent).not.toContain('Kaydedilmemiş görüşme değişiklikleri var.');
+  });
+
+  describe('VISIT-SUBMIT-001 C: unsaved meeting input asks before the page unloads', () => {
+    function unloadPrevented() {
+      const unload = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(unload);
+      return unload.defaultPrevented;
+    }
+
+    it('protects a dirty draft and releases it on discard', async () => {
+      const fixture = meetingSessionFixture();
+      await renderScreen(fixture.card, fixture.source, fixture.fetch);
+      expect(unloadPrevented()).toBe(false);
+      await enterLocalMeetingDraft();
+      expect(unloadPrevented()).toBe(true);
+      await closeMeetingDrawer();
+      expect(unloadPrevented()).toBe(true);
+      await act(async () => buttonByName(host, 'Düzenlemeye devam et')!.click());
+      await act(async () => buttonByName(host.querySelector('.form-drawer')!, 'Vazgeç')!.click());
+      expect(host.querySelector('.meeting-draft-status')).toBeNull();
+      expect(unloadPrevented()).toBe(false);
+      expect(fixture.writes).toHaveLength(0);
+    });
+
+    it('keeps protecting an unconfirmed save until its exact replay settles', async () => {
+      const fixture = meetingSessionFixture();
+      await renderScreen(fixture.card, fixture.source, fixture.fetch);
+      await enterLocalMeetingDraft();
+      await act(async () => buttonByName(host, 'Görüşme sonucunu kaydet')!.click());
+      await settle();
+      await closeMeetingDrawer();
+      expect(host.querySelector('.meeting-result-unknown')).not.toBeNull();
+      expect(unloadPrevented()).toBe(true);
+      await act(async () => buttonByName(host, 'Kaydı incele')!.click());
+      await act(async () => buttonByName(host, 'Özgün isteği tekrar dene')!.click());
+      await settle();
+      expect(host.textContent).toContain('Görüşme sonucu kaydedildi.');
+      expect(fixture.writes).toHaveLength(2);
+      expect(unloadPrevented()).toBe(false);
+    });
+
+    it('releases the guard when the screen unmounts', async () => {
+      const fixture = meetingSessionFixture();
+      await renderScreen(fixture.card, fixture.source, fixture.fetch);
+      await enterLocalMeetingDraft();
+      expect(unloadPrevented()).toBe(true);
+      await act(async () => root.unmount());
+      expect(unloadPrevented()).toBe(false);
+    });
   });
 
   it('saveMeeting: a failed read after a version conflict retries only the read and preserves the draft', async () => {

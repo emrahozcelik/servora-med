@@ -1,0 +1,177 @@
+# Personel, Giriş Ekranı, Profil Fotoğrafı ve Genel Bakış — Karar Özeti ve Uygulama Yol Haritası
+
+16 Aralık 2026 · OPNEX / SERVORA-MED · PEOPLE · AUTH · UI
+
+**Kapsam ve durum:** Bu belge; `servora-med` deposundaki mevcut personel, giriş ekranı, profil fotoğrafı (`PEOPLE-001`) ve Genel Bakış kararlarını tek yerde toplar ve ürün sahibinin 16 Aralık 2026 tarihli yeni tasarım yönü için aşamalı uygulama dilimlerini (`PL-01` → `PL-05`) tanımlar.
+
+§1 mevcut davranışı, §2 ve §4 ise 16 Aralık 2026 tarihli ürün kararlarını gösterir. Uygulama sırası ve kabul ölçütleri §3’te yer alır. Bu belge yalnızca karar kaydıdır. Kod, veri silme, migration ve production deploy kapsam dışıdır.
+
+**Başlangıç sürümü:** `origin/main` = `d23bd42` (PR #715 `UI-GUARD-001 phase 5`, PR #716 `UI-009 P-09` ve PR #718 `UI-GUARD-001 phase 5 realbuild` dahil).
+**PR #716 hizalaması:** PR #716 (`P-09.4`) `e309382` ile main’e birleştirildi ve `web/src/StaffProfiles.tsx` detay sıralamasını güncelledi. Personel detay ekranı geliştirmeleri (`PL-02`) bu güncel düzen üzerine, `P-09.4` kazanımları korunarak uygulanır.
+
+---
+
+## 1. Mevcut kabul edilmiş kararlar (özet)
+
+- **Marka ve rol dili (`PROD-001`, `Slice 04`):** Platform adı **OPNEX**; son kullanıcı arayüzünde kurulumun beyaz etiketli kimliği (**Dünya Dental** — *"İş ve operasyon yönetimi"*) gösterilir. Roller sabittir: `ADMIN` (*Sistem yöneticisi*), `MANAGER` (*Yönetici*), `STAFF` (*Personel*).
+- **Kullanıcı ve personel profili ayrımı (`003_people.sql`):** `users` kimlik/oturum tablosudur; `staff_profiles` yalnızca `STAFF` için tek işlemde oluşturulur. İlk girişte `must_change_password = true` geçerlidir.
+- **Yaşam döngüsü, offboarding ve geri dönülemezlik (`U3`, `U3-A` / PR #441, `R4A/R4B`, `OF-09`):** İş geçmişi olan personel kalıcı silinemez; offboarding tek işlemde açık işleri, müşterileri, ileri tarihli takvim/takipleri ve sohbetleri devredip oturumları kapatır. İşten ayrılmış (`Pasif`) `STAFF` hesabı yeniden etkinleştirilemez (`409 OFFBOARDED_STAFF_REACTIVATION_FORBIDDEN`).
+- **Profil fotoğrafı (`PEOPLE-001` / PR #643, migration `081_user_avatars`):** Tüm roller için kullanıcı başına 1 adet `256×256` WebP/JPEG (≤200 KB) fotoğraf PostgreSQL `BYTEA` içinde saklanır; istemci EXIF/ICC metadata temizler, sunucu başlık doğrulaması yapar. Aynı organizasyondaki aktif kullanıcılar okuyabilir (`private, no-cache` + `ETag`). Mevcut D4 kuralına göre yalnızca kullanıcı kendisi yükleyebilir, kendisi veya `ADMIN` kaldırabilir; offboarding fotoğrafı siler.
+- **Oturum ve giriş güvenliği (`SEC-001`, `MOD-002`, PR #455):** Hash'li opak `HttpOnly` cookie oturumu (`SESSION_TTL_SECONDS` ortam ayarı, varsayılan 28 800 sn / 8 saat), sabit KDF maliyetiyle hesap varlığı gizleme, `Parola Göster/Gizle` + `Caps Lock` uyarısı, `≤720px` ekranda mobil klavye taşmasını önlemek için ilk `autofocus` kapalı. Kurulum operatörü (`/operator`) müşteri oturumlarından tamamen izoledir (2 saat mutlak oturum).
+- **Genel Bakış ve saha akışı (`Phase U`, `UI-007`, PR #425/#455, `JOB-007`, `REPORT-001/002`):** Rol bazlı karar merkezi (`scope: staff | management`), iki-kanallı durum etiketleri, derin bağlantılı KPI'lar, `WAITING_APPROVAL` ile takvim doluluğunun serbest kalması ve ceza puanı üretmeyen adil performans/raporlama modeli.
+- **Veri hazırlığı** — `/api/users` kullanıcı kimliği, `avatarVersion` ve `lastLoginAt` sunar. `/api/staff` ayrıca profil alanları (`region`, `phone`) ve beş operasyon sayacını içerir.
+
+---
+
+## 2. Onaylanan yeni tasarım yönü (16 Aralık 2026)
+
+### 2.1 Mobil giriş ekranında Dünya Dental logosunun ortalanması
+
+- `≤720px` (mobil görünüm) kırılımında `.login-brand` ve `.dunya-dental-brand--login-hero` yatay olarak ortalanır; bu kırılımdaki mevcut `-0.25rem` `margin-inline-start` ofseti `0` yapılır (masaüstündeki `-0.75rem` ofset değişmez).
+- Giriş kartının tek ekrana sığma garantisi (`390×844`), `720px` altında ilk `autofocus` yasağı, `Parola Göster/Gizle` ve `Caps Lock` bildirimi korunur.
+
+### 2.2 Giriş ekranı — "Oturumu açık tut" (`SEC-001` uzantısı)
+
+- **İki kademeli oturum süresi:**
+  - Varsayılan (işaretsiz): yapılandırılmış `SESSION_TTL_SECONDS` süresi (varsayılan **8 saat**, 28 800 sn).
+  - İşaretli (`rememberMe: true`) — `STAFF`, `MANAGER` ve `ADMIN` için girişten itibaren her zaman **7 gün (604.800 saniye)**. Etkinlik süreyi uzatmaz. Süre dolunca yeniden kimlik doğrulaması gerekir.
+  - Yapılandırılmış standart süre 7 günü aşamaz. Bu üst sınır sunucu yapılandırma doğrulamasıyla korunur; böylece işaretsiz oturum hiçbir zaman işaretli oturumdan uzun olmaz.
+  - Cookie yine `HttpOnly`, `Secure` (prod), `SameSite=Lax` olarak gönderilir; `localStorage`/`sessionStorage`'da oturum token'ı tutulmaz.
+- **Operatör kapsam dışı:** `/operator` (`MOD-002`) 2 saatlik mutlak oturum politikası değişmez.
+- **Ayarlar → Güvenlik** aktif oturum sayısını gösterir. “Diğer cihazlardan çıkış yap” mevcut oturumu korur, aynı hesabın diğer tüm oturumlarını iptal eder. Parola değişimi, sıfırlama ve işten ayrılış tüm oturumları sonlandırır.
+- **Kimlik doğrulama** — Mevcut e-posta ile giriş, normalizasyon ve benzersizlik, sunucudaki parola doğrulama, ilk girişte zorunlu değişim, hız sınırı ve hesap varlığını gizleyen hata davranışı korunur. Parola yöneticileri, otomatik doldurma ve yapıştırma desteklenir. Hatırlama seçenekleri bu kontrolleri atlayamaz.
+
+### 2.3 Giriş ekranı — "Bu cihazda hatırlanan hesap" ve personel fotoğrafı
+
+- **Kesin güvenlik sınırı (account enumeration yasağı):** E-posta yazıldığında kimlik doğrulaması olmadan sunucudan fotoğraf veya hesap bilgisi çekilmez. `GET /api/users/:userId/avatar` yalnızca aynı organizasyondaki oturumlu aktif kullanıcılara açık kalır (`PEOPLE-001 D3`) ve `AuthService.login` sabit KDF bütçesini korur.
+- “Bu cihazda hesabımı hatırla” ayrı, varsayılan kapalı bir seçimdir. Kişisel cihaz uyarısı gösterilir. Başarılı girişten sonra yalnızca e-posta saklanır. Baş harfler cihazda e-postadan türetilir. Parola, token, gerçek ad veya fotoğraf kopyası saklanmaz.
+- “Farklı hesapla giriş yap” ve “Bu cihazdan kaldır” kolay erişilir. Hatırlanan hesap tek başına oturum açmaz.
+- Hesap hatırlama tercihi oturumdan bağımsızdır. Normal çıkış, süre dolması, başarısız giriş, bağlantı hatası veya tek başına HTTP 401 yanıtı kayıtlı e-postayı silmez.
+- “Bu cihazdan kaldır” seçildiğinde, hesap değiştirildiğinde, hatırlama seçeneği kapalıyken başarıyla giriş yapıldığında veya bu cihazda parola başarıyla değiştirildiğinde eski kaydı silin. Yeni hesabı yalnızca başarılı giriş ve açık seçimle kaydedin.
+- Gerçek fotoğraf yalnızca doğrulanmış oturumda, örneğin Genel Bakış başlığında gösterilir. Her okumada sunucu doğrulaması gerekir. İşten ayrılış başka bir çevrimdışı tarayıcıdaki veriyi anında silemez. Bu nedenle giriş öncesi fotoğraf kopyası oluşturulmaz. Yerel e-posta için de uzaktan silme garantisi verilmez.
+
+### 2.4 Yönetici personel listesi (`/staff`) ve kullanıcılar listesi (`/users`)
+
+- **Personel listesi (`StaffDirectoryView`):**
+  - **Sol kimlik bloğu:** `40px` `UserAvatar` (fotoğrafsız kullanıcılar için `userId` hash'ine sabitlenmiş 4–5 düşük kromalı mineral/nötr tonlu baş harf paleti), ad soyad, varsa `Pasif` rozeti ve alt satırda `Unvan · Bölge · Yönetici`.
+  - **Sağ operasyon sinyalleri:** `GET /api/staff` yanıtında zaten gelen `counters` değerlerinden üretilen iki-kanallı kompakt rozetler: nötr `X açık`, nötr `Y onay bekliyor` ve `overdue > 0` ise Delay Amber + uyarı ikonlu `Z geciken`.
+  - **Araç çubuğu** — Yetkili liste üzerinde ad/bölge araması ve yönetici/bölge filtresi sayfalamadan önce uygulanır. Filtre değişince ilk sayfaya dönülür. `MANAGER` yalnız aktif personeli, `ADMIN` seçtiği durumdaki personeli görür.
+  - **Satır etkileşimi:** Mevcut tek tıklanabilir kart davranışı, klavye odak halkası ve `ServoraListPagination` korunur; mobilde yatay kaydırma olmadan tek sütunlu kart düzeni kullanılır.
+- **Kullanıcılar listesi (`UserListView`):** Aynı `36–40px` `UserAvatar` bileşeni eklenerek `/staff` ve `/users` listeleri aynı görsel dile kavuşturulur.
+
+### 2.5 Personel detay ekranı (`/staff/:id` — PR #716 `P-09.4` üzerine)
+
+- **Kimlik başlığı kartı:** Büyük `56–64px` `UserAvatar`, ad soyad, `Aktif / Pasif` iki-kanallı durum rozeti, `Unvan · Bölge · Son giriş (lastLoginAt)`. Sağ aksiyon grubunda:
+  - **Mesaj gönder** (yalnızca Mesajlar modülü açık ve kullanıcı yetkiliyse),
+  - **Operasyon raporunu aç** (mevcut yetki korunur),
+  - **Hesap ayarları** (yalnızca `ADMIN` için `/users/:id` çift yönlü köprüsü; `/users/:id` ekranından da ilgili personel profiline dönüş bağlantısı).
+- **Operasyon özeti** — Beş sayaç sunucudan gelir. Her bağlantı aynı personel, kapsam ve dönemle açılır. PL-02 eşdeğerlik testi geçmeden yanıltıcı bağlantı yayımlanmaz.
+- **P-09.4 ve UI-GUARD-001 korunumu:** Salt okunur `Profil bilgileri` özeti + `Profili düzenle` (kirli taslak ve sürüm çakışması korumalı), başlangıçta kapalı `Gizli yönetici notları` (yetkisiz kullanıcıya hiç çizilmez), `İş geçmişi` ve `Haftalık raporlar` sekmeli/yapısal akışı korunur.
+- **Personel operasyon merkezi** — Kimlik ve iletişim, son giriş, sorumlu müşteriler, planlı ziyaret ve takipler, açık/geciken/onay bekleyen işler, iş geçmişi, haftalık raporlar, performans ve operasyon raporu, yetkili yönetici notları tek profilden erişilir. Özet ve ilgili liste bağlantıları kullanılır. Modül ve rol sınırları korunur, sorgu maliyeti ölçülür.
+
+### 2.6 Profil fotoğrafı yetkisi, kadraj ve uygulama geneli yayılım (`PEOPLE-001` Rev.2)
+
+- **D4 değişikliği** — Kişi kendi fotoğrafını yükleyebilir. Başkası adına yalnız `ADMIN` aynı organizasyondaki aktif kullanıcı için yükleyebilir. `MANAGER` yalnız kendi fotoğrafını yükler. Mevcut kaldırma yetkileri korunur. PL-03B devreye girene kadar sunucuda mevcut D4 geçerlidir.
+- **İstemci kadraj kontrolü:** `web/src/settings/avatar-image.ts` şu an yalnızca tam orta kare kırpma (`center-crop`) yapar; dikey portrelerde başın üstü kesilebilmektedir. Harici kütüphane eklemeden mevcut `<canvas>` önizlemesine klavye-erişilebilir yakınlaştırma ve odak kaydırma (ör. üst / orta / alt veya X-Y kaydırıcı) eklenmelidir.
+- **Yüzey yayılımı:** `UserAvatar` (`24–32px`) şu ekranlara da eklenir:
+  - **Raporlar → Personel (`StaffPerformanceTable`)**
+  - **Genel Bakış (`OverviewPage`)** karşılama başlığı ve sorumlu personel satırları
+  - **İş Kartı detay / liste** atanan personel satırı (mevcut DTO'da `avatarVersion` yoksa dar read genişletmesiyle)
+
+---
+
+## 3. Aşamalı uygulama sırası (dikey dilimler)
+
+Her dilim ayrı PR, bağımsız inceleme ve son commit üzerinde başarılı Hosted CI gerektirir. Görsel değişikliklerde P-01 eylem sırası, P-04 listeler, P-08 geri bildirim, P-09 detay hiyerarşisi ve UI-GUARD-001 uygulanır. Ortak bileşenleri kullanın. Yedi AppShell görünümünde önce/sonra kanıtı alın. Giriş ekranını ayrıca mobil ve masaüstünde sınayın. UI-003 kapsamında klavye, odak, uzun metin, taşma ve erişilebilirlik durumlarını belgeleyin.
+
+### PL-01 · Mobil giriş logo ortalaması + Personel ve Kullanıcı listeleri tasarımı
+
+- **Kapsam (sadece web, sıfır migration):**
+  - `web/src/styles.css`: `≤720px` mobil kırılımda `.login-brand` ve `.dunya-dental-brand--login-hero` yatay ortalanır; `390×844` tek ekran sığma ve `autofocus` kuralı korunur.
+  - `web/src/StaffProfiles.tsx` (`StaffDirectoryView`): Mevcut API'den gelen `avatarVersion`, `region` ve `counters` alanları satır/kart tasarımına eklenir; fotoğrafsız personel için düşük kromalı sabit baş harf tonları (`UserAvatar.tsx`) uygulanır. PL-D1 arama ve filtrelerini ekleyin. Ortak avatarın diğer ekranlardaki görünümünü regresyon testine alın.
+  - `web/src/UserManagement.tsx` (`UserListView`): Kullanıcı satırlarına `UserAvatar` eklenir.
+- **Kabul kriterleri:** `web` build + testler + `UI-003` (320, 390, 768, 1440 px, %200 metin, %400 reflow, reduced motion; Chromium + WebKit). PR #716 ile güncellenen detay ekranı (`StaffProfileEditView`) bu dilimde değiştirilmez.
+
+### PL-02 · Personel detay ekranı kimlik kartı, sayaçlar ve `ADMIN` köprüsü
+
+- **Ön koşul (karşılandı):** PR #716 (`UI-009 P-09.4`) `e309382` ile main’e birleştirildi. PL-02 onun güncel `StaffProfiles.tsx` düzeni üzerine inşa edilir.
+- **Kapsam** — Web ve gerektiğinde sunucu okuma filtreleri. Önce mevcut liste sözleşmesini doğrulayın.
+  - Üst kimlik kartı: `UserAvatar` (`large`), `Aktif / Pasif` rozeti, `Unvan · Bölge · Son giriş (lastLoginAt)`, aksiyon düğmeleri (`Mesaj gönder` modül yetkisine bağlı, `Operasyon raporunu aç`, `ADMIN` için `/users/:id` `Hesap ayarları` bağlantısı).
+  - `/users/:id` ekranına `STAFF` kullanıcılar için ilgili `/staff/:id` profil bağlantısı eklenir.
+  - §2.5’teki operasyon merkezini mevcut veri kaynaklarına bağlayın. İş listesinden geri dönüldüğünde seçilen personel, sekme, filtreler ve sayfa korunur.
+  - Her sayaçta `assignedTo` ve organizasyon kapsamını koruyun. “Açık işler” yalnız NEW, ACCEPTED ve IN_PROGRESS içerir. Beş durumlu `active` bunun yerine kullanılamaz. Onay ve düzeltme için sırasıyla WAITING_APPROVAL ve REVISION_REQUESTED kullanılır.
+  - “Bu ay tamamlandı” için COMPLETED, raporun üretken iş kapsamı ve organizasyon saat dilimindeki `manager_approved_at` ay aralığı uygulanır. Son teslim tarihi filtresi kullanılamaz. Geciken işler sunucudaki aynı gecikme kuralını izler.
+  - Aynı veri ve referans anında beş sayaç için toplamı ve tüm sayfalardaki kayıt kimliklerini karşılaştırın. Ay sınırı, farklı personel, pasif profil, haftalık rapor, yetki ve modül kapsamlarını sınayın. Eksik filtreleri sunucuda tamamlayın.
+  - `P-09.4` (salt okunur özet + `Profili düzenle` + kapalı gizli notlar) ve `UI-GUARD-001` taslak koruması eksiksiz korunur.
+- **Kabul kriterleri:** `web` build + testler + `UI-003` 7 görünüm + rol sınırları (`ADMIN`, `MANAGER`, `STAFF`, pasif personel, uzun metin, kirli taslak).
+
+### PL-03A · Kadraj ve avatar gösterimi
+
+- §2.6’daki klavyeyle kullanılabilir kadraj ve yetkili yüzeyleri mevcut yükleme yetkisiyle uygulayın. Avatar silindiğinde eski görsel tekrar gösterilmemeli. Chromium ve WebKit üzerinde gerçek API ile doğrulayın.
+
+### PL-03B · ADMIN yükleme yetkisi
+
+- `UserDetailView` ve personel detayına yükleme/değiştirme ekleyin. Sunucuda hedef organizasyonu ve aktifliği kilit sonrasında doğrulayın. Yetkisiz ve organizasyonlar arası yüklemeleri reddedin. İlk yükleme bilgilendirmesini koruyun.
+- `USER_AVATAR_SET` kaydında `actor_user_id` ile `subject_id` ayrılır. İşten ayrılma ile eşzamanlı yükleme silinen fotoğrafı geri getiremez.
+- **Kabul kriterleri:** `server` build + PostgreSQL 17 avatar/yetki/yarış/audit testleri + `web` build/test + Chromium & WebKit gerçek tarayıcı → API kanıtı.
+
+### PL-04 · `SEC-001` Rev.2 — "Oturumu açık tut" (`rememberMe`) ve aktif oturum yönetimi
+
+- **Karar** — PL-D3 tüm uygulama rolleri için kabul edildi. Operatör izolasyonu korunur.
+- **Kapsam (server + web; `sessions` tablosu `expires_at` zaten mevcut olduğundan yeni sütun yalnız hareketsizlik takibi veya oturum türü ayrımı istenirse değerlendirilir):**
+  - `POST /api/auth/login`: İsteğe bağlı `rememberMe?: boolean` (varsayılan `false`).
+    - `false`: yapılandırılmış `SESSION_TTL_SECONDS` (varsayılan 8 saat). Değer 604.800 saniyeyi aşarsa sunucu başlangıçta reddeder; bu sınır test edilir.
+    - `true` için üç uygulama rolünde mutlak 7 gün. Cookie `Max-Age` ve sunucu son kullanma zamanı eşleşir. Süre sınırının hemen öncesi ve sınır anı test edilir.
+  - `/operator` (`/api/operator`) 2 saatlik mutlak oturum sözleşmesine dokunulmaz (`MOD-002`).
+  - Ayarlar → Güvenlik bölümünde §2.2 akışını ortak onay bileşeniyle uygulayın. Mevcut oturumu kimliğiyle hariç tutan sunucu işlemini doğrulayın. İptal edilmiş veya süresi dolmuş oturumları saymayın.
+  - `LoginScreen` (`web/src/App.tsx`): Parola alanının altında erişilebilir **"Oturumu açık tut"** onay kutusu (varsayılan işaretsiz, ≥44×44 px hedef).
+- **Kabul kriterleri:** `server` build + PostgreSQL 17 oturum süresi, rol üst sınırı, cookie `Max-Age`, diğer oturumları iptal, parola değişimi/offboarding iptali ve operatör izolasyon testleri + `web` build/test + `UI-003` (320, 390, 768, 1440 px).
+
+### PL-05 · Giriş ekranı — "Bu cihazda hatırlanan hesap" (opt-in yerel önizleme)
+
+- **Ön koşul:** `PL-04` tamamlandıktan sonra; güvenlik sınırı (`SEC-001` & `PEOPLE-001 D3`) korunarak.
+- **Kapsam (sadece web; sunucuda kimlik doğrulamasız avatar veya hesap sorgusu AÇILMAZ):**
+- §2.3’teki her koruma ve silme koşulunu ayrı test edin. Özellikle çıkıştan sonra sayfa yenilendiğinde `/api/auth/me` 401 dönse bile e-posta korunmalı. Seçim kapalıyken başarısız giriş mevcut kaydı korumalı, başarılı giriş silmeli. Hesap değişiminde önceki e-posta yeni kullanıcıya gösterilmemeli.
+- **Kabul kriterleri:** `web` build + testler (account enumeration yokluğu, yerel kayıt temizleme, depolama hatasında fail-safe normal giriş formuna düşme, çıkış/farklı kullanıcı geçişi) + `UI-003` masaüstü ve mobil (`390×844` tek ekran sığma + ortalanmış logo).
+
+---
+
+## 4. Ürün sahibinin 16 Aralık 2026 kararları
+
+| ID | Kabul edilen kapsam |
+| --- | --- |
+| PL-D1 | Yetkili personel listesini istemcide, sayfalamadan önce süz. |
+| PL-D2 | Fotoğraf yükleme hakkı kişinin kendisine ve ADMIN’e ait. |
+| PL-D3 | Oturumu açık tut seçilirse tüm uygulama kullanıcıları için her zaman 7 gün, aksi halde yapılandırılmış standart süre (varsayılan 8 saat, en fazla 7 gün). Operatör 2 saat. |
+| PL-D4 | Ayrı ve kapalı hesap hatırlama seçeneği. Gerçek fotoğraf yalnız doğrulanmış oturumda. |
+| PL-D5 | Ayrılan personelin kişisel bilgilerini sil, geçmiş iş bağlantılarını kalıcı koru. |
+
+### PL-D5 · İşten ayrılış ve geçmiş kayıtlar
+
+- Fotoğraf mevcut ayrılış işleminde silinir. Oturumlar iptal edilir. Açık sorumluluklar mevcut kurallarla devredilir. Geçmiş işlerin atama, gerçekleştirme, onay, rapor ve denetim ilişkileri sabit kullanıcı kimliğiyle kalır. Ayrılmış hesap yeniden etkinleştirilemez. Örnek gösterim “Ayrılan personel · 042”.
+- Ayrı bir veri yaşam döngüsü PR’ında ad, kişisel e-posta, telefon, profil, kimlik doğrulama verileri ve kopyalarını envanterleyin. Kişisel alanları silin veya zorunlu alanlarda kişiyi tanıtmayan değerlerle değiştirin. Geçmiş kayıtları ve yabancı anahtarları silmeyin. Bağlantılar korunduğu için tam anonimlik iddiasında bulunmayın.
+- U3-A eski e-postayı tarihsel hesaba bağlı tutuyor. Düz metin adresi kaldırmadan önce bu bağımlılığı ve benzersizlik kuralını açıkça düzenleyin. E-posta yeniden kullanımını kendiliğinden açmayın. Bildirim, arama, dışa aktarma, serbest metin, denetim, yedek ve geri yükleme için saklama istisnalarını ve yeniden temizleme yöntemini belgeleyin.
+- Testlerde başarısız devirde geri alma, yinelenen çağrı, eşzamanlı yükleme, eski oturum, tarihsel kayıt kimlikleri ve rapor toplamlarını doğrulayın. Mevcut pasif hesaplara toplu işlem bu karar kaydının kapsamı dışındadır.
+
+## 5. Ajan teslim kaydı ve başvuru belgeleri
+
+16 Aralık 2026 — #716 P-09 main’e birleştirildi (`e309382`). PL-01 → PL-02 → PL-03A → PL-03B → PL-04 → PL-05 sırasını izleyin. PL-D5 veri envanterini PL-03B öncesinde hazırlayın. Kişisel veri temizliğini ayrı PR’da doğrulayın. Bu belge tek başına production işlemi başlatmaz.
+
+### Dayanak PR’lar
+
+- Giriş ekranı, Genel Bakış ve UI/UX denetimi: #425, #449, #455, #456, #457
+- Ayrılan personelin yeniden etkinleştirilememesi (`U3-A`): #441
+- Profil fotoğrafı sözleşmesi ve uygulaması (`PEOPLE-001`): #643
+- Personel detay hiyerarşisi (`UI-009 P-09`): #716
+- Takvim doluluğu ve değişiklik talebi akışları: `DECISIONS.md` `JOB-007`, `JOB-010`, `JOB-014`
+
+### Başvuru belgeleri
+
+- `DECISIONS.md` (`UI-001`–`UI-010`, `SEC-001`, `PROD-001`, `U3-A`, `PEOPLE-001`, `JOB-007`, `REPORT-001/002`, `MOD-002`)
+- `DESIGN.md` (`Screen principles and screen types`, `Pattern catalog`)
+- `docs/features/staff-avatar.md` (`PEOPLE-001`)
+- `docs/features/staff-offboarding-actor-recovery.md` (`OF-09`)
+- `docs/superpowers/specs/2026-07-12-users-staff-profiles-design.md` (`Slice 04`)
+- `docs/superpowers/specs/2026-07-25-phase-u-servora-workspace-design.md` (`Phase U`)
+- `web/src/App.tsx`, `web/src/StaffProfiles.tsx`, `web/src/UserManagement.tsx`, `web/src/overview/OverviewPage.tsx`, `web/src/settings/SettingsPages.tsx`, `web/src/ui/antd/UserAvatar.tsx`
+- `server/src/modules/auth/service.ts`, `server/src/modules/auth/handlers.ts`, `server/src/modules/people/repository.ts`

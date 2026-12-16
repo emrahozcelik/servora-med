@@ -21,6 +21,7 @@ const user: CurrentUser = {
 
 const staffOverview: OverviewResponse = {
   scope: 'staff',
+  generatedAt: '2026-07-26T08:15:00Z',
   range: { from: '2026-07-01', to: '2026-07-26', timezone: 'Europe/Istanbul' },
   openJobCards: 4,
   waitingApproval: 2,
@@ -36,6 +37,7 @@ const staffOverview: OverviewResponse = {
 
 const managementOverview: OverviewResponse = {
   scope: 'management',
+  generatedAt: '2026-07-26T08:15:00Z',
   range: { from: '2026-07-01', to: '2026-07-26', timezone: 'Europe/Istanbul' },
   active: 9, overdue: 2, waitingApproval: 3, revisionRequested: 1,
   completedInPeriod: 6, cancelledInPeriod: 1,
@@ -105,9 +107,14 @@ describe('OverviewPage', () => {
   it('renders MetricStatistic KPI cards for staff scope', async () => {
     const html = await render(staffOverview);
     expect(html).toContain('Açık işler');
-    expect(html).toContain('Kontrol bekleyen');
+    expect(html).toContain('Yönetici kontrolünde');
     expect(html).toContain('Düzeltme gereken');
     expect(html).toContain('Tamamlanan');
+    expect(html.indexOf('Düzeltme gereken')).toBeLessThan(html.indexOf('Açık işlerim'));
+    expect(html).toContain('11:15 itibarıyla');
+    expect(html).toContain('1 Temmuz 2026 – 26 Temmuz 2026');
+    expect(html).toMatch(/status=COMPLETED[^>]*>Tüm tamamlanan işlerim/);
+    expect(html).not.toMatch(/status=COMPLETED[^>]*>7</);
     expect(html).not.toContain('Geciken');
     expect(html).not.toContain('Aktif işler');
   });
@@ -116,7 +123,7 @@ describe('OverviewPage', () => {
     const html = await render(managementOverview);
     expect(html).toContain('Aktif işler');
     expect(html).toContain('Geciken');
-    expect(html).toContain('Kontrol bekleyen');
+    expect(html).toContain('Onay kuyruğu');
     expect(html).not.toContain('Açık işler');
   });
 
@@ -129,11 +136,11 @@ describe('OverviewPage', () => {
   it('renders the manager approval queue with its oldest wait and no duplicate trend sentence', async () => {
     const html = await render(managementOverview);
     expect(html).toContain('Onay kuyruğu');
-    expect(html).toContain('3</strong> iş onay bekliyor');
+    expect(html).toMatch(/status=WAITING_APPROVAL[^>]*>3<\/a>/);
     expect(html).toContain('En eskisi 2 sa 0 dk bekliyor.');
-    // Both the KPI and the queue card open the actionable Jobs queue, never
+    // A single KPI opens the actionable queue, never
     // the analysis report.
-    expect(html.match(/href="\/jobs\?status=WAITING_APPROVAL"/g)).toHaveLength(2);
+    expect(html.match(/href="\/jobs\?status=WAITING_APPROVAL"/g)).toHaveLength(1);
     expect(html).not.toContain('/reports/approvals');
     expect(html).toContain('Tamamlanma eğilimi');
     expect(html).not.toContain('Kontrol kuyruğunda');
@@ -150,6 +157,8 @@ describe('OverviewPage', () => {
     });
     expect(neverMeasured).toContain('En eski bekleme süresi henüz ölçülmedi.');
     expect(neverMeasured).not.toContain('null');
+    expect(neverMeasured).toContain('Özeti yenile');
+    expect(neverMeasured).toMatch(/status=WAITING_APPROVAL[^>]*>2<\/a>/);
 
     const empty = await render({
       ...managementOverview,
@@ -190,8 +199,8 @@ describe('OverviewPage', () => {
   it('adds readable second-channel phrases to colored metrics', async () => {
     const html = await render(managementOverview);
     expect(html).toContain('Termin süresi aşıldı');
-    expect(html).toContain('Düzeltme bekleyen kayıtlar');
-    expect(html).toContain('Yönetici değerlendirmesinde');
+    expect(html).toContain('Personelden düzeltme istendi');
+    expect(html).toContain('En eskisi 2 sa 0 dk bekliyor.');
     expect(html).not.toContain('Europe/Istanbul');
   });
 
@@ -200,11 +209,12 @@ describe('OverviewPage', () => {
       ...managementOverview,
       overdue: 0,
       waitingApproval: 0,
+      approvalQueueSummary: { pendingCount: 0, oldestWaitingMinutes: null },
       revisionRequested: 0,
       messageUnreadSummary: { unreadTotal: 0 },
     });
     expect(html).toContain('Geciken iş yok');
-    expect(html).toContain('Bekleyen onay yok');
+    expect(html).toContain('Kontrol bekleyen iş yok.');
     expect(html).toContain('Düzeltme bekleyen iş yok');
     expect(html).not.toContain('Termin süresi aşıldı');
     expect(html).not.toContain('servora-metric-statistic--overdue');
@@ -228,9 +238,10 @@ describe('OverviewPage', () => {
   it('keeps lateness as the strongest KPI tone and approval waiting neutral', async () => {
     const html = await render(managementOverview);
     expect((html.match(/servora-metric-statistic--overdue/g) ?? []).length).toBe(1);
-    expect((html.match(/servora-metric-statistic--warning/g) ?? []).length).toBe(1);
+    expect((html.match(/servora-metric-statistic--warning/g) ?? []).length).toBe(0);
+    expect(await render(staffOverview)).toContain('servora-metric-statistic--warning');
     expect(html).not.toContain('servora-metric-statistic--attention');
-    expect(html).toContain('Yönetici değerlendirmesinde');
+    expect(html).toContain('En eskisi 2 sa 0 dk bekliyor.');
   });
 
   it('renders record timestamps without seconds and with a readable shape', async () => {

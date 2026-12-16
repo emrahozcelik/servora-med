@@ -56,7 +56,7 @@ import {
   type DeliveryItem, type FollowUpProposalInput,
   type FollowUpCancelContinuity,
   type FollowUpProposalOrigin, type JobCard, type LifecycleCommand, type MeetingDetails,
-  type JobCardInvalidationInput,
+  type JobCardInvalidationInput, type LinkedDelivery,
   type PastStartAcknowledgement,
   type PatchJobCardInput, type PatchMeetingDetailsInput, type RelatedName,
   type StartJobCardInput,
@@ -97,12 +97,15 @@ import { SignalGlyph } from './ui/signal-icons';
 import { WheelDateTimeField } from './ui/WheelDateTimeField';
 import { formatWheelDisplay } from './ui/wheel-datetime';
 import { JobApprovalReviewPanel } from './jobs/JobApprovalReviewPanel';
-import { JobDecisionPanel } from './jobs/JobDecisionPanel';
+import { JobDecisionPanel, type SubmitGatePresentation } from './jobs/JobDecisionPanel';
+import { samePathname, useUnsavedChanges } from './navigation/unsaved-changes';
+import { deriveMeetingSubmitGate, type MeetingSubmitGate } from './jobs/meeting-submit-gate';
 import { PastMeetingPendingBadge } from './jobs/PastMeetingPendingBadge';
 import { PastMeetingRecordDrawer } from './jobs/PastMeetingRecordDrawer';
 import {
   CurrentResponsibilityPanel,
   RequirementsChecklist,
+  RequirementsReadySummary,
   RevisionLoopPanel,
   TerminalJobBanner,
 } from './jobs/JobWorkflowPanels';
@@ -440,6 +443,14 @@ function DeliveryItemActualTimeForm({
   const [submitError, setSubmitError] = useState('');
   const canonicalKey = `${item.id}:${item.deliveredAt ?? ''}`;
   const lastKey = useRef(canonicalKey);
+  // UI-GUARD-001 phase 5: a changed delivered-at time exists only in this
+  // field until saved. The record is the job (pathname).
+  const actualTimeEdited = localValue !== (item.deliveredAt ? isoInstantToLocalDateTime(item.deliveredAt) : '');
+  useUnsavedChanges(
+    actualTimeEdited ? (pending ? 'saving' : 'dirty') : null,
+    'Gerçekleşen teslim zamanı',
+    { sameRecord: samePathname },
+  );
 
   useEffect(() => {
     if (lastKey.current === canonicalKey) return;
@@ -604,6 +615,14 @@ function JobScheduleEditForm({
   const submitErrorRef = useRef<HTMLParagraphElement>(null);
   const canonicalKey = `${job.id}:${job.version}:${job.scheduledAt ?? ''}:${job.scheduledEndsAt ?? ''}:${job.changeRequest?.id ?? ''}`;
   const draftBasis = useRef({ key: canonicalKey, start: canonicalStart });
+  // UI-GUARD-001 phase 5: a changed planned time or deadline reason exists
+  // only in the open editor until saved. The record is the job (pathname).
+  const scheduleEdited = editing && (localValue !== canonicalStart || reason.trim() !== '');
+  useUnsavedChanges(
+    scheduleEdited ? (pending ? 'saving' : 'dirty') : null,
+    'Planlanan zaman',
+    { sameRecord: samePathname },
+  );
   const lastScheduleCommit = useRef(scheduleCommit);
   const lastShiftSignalRef = useRef(0);
 
@@ -1052,12 +1071,13 @@ export function JobDetailPanel({
   messageIsInfo = false,
   feedbackRef, onCommand, onRecordEdit, pastMeetingRecord, onSaveSchedule, onSaveDeliveredAt,
   onSaveAllDeliveredAtNow, scheduleShiftSignal, scheduleCommit, onScheduleEditingChange, onRequestChange,
-  meetingDetails = null, records, realtimeStaleNotice, committedStaleNotice, suggestionStale = false, meetingAttemptNotice, notes, timeline, children,
+  meetingDetails = null, records, realtimeStaleNotice, realtimeStale = false, committedStaleNotice, suggestionStale = false, meetingAttemptNotice, notes, timeline, children,
   pendingLabel, pendingCommand, continuity, submissionLateness, earlyStart, managerRecovery,
   changeRequest, assignmentOffer, outcomeReview,
   overdueHistory, onCreateFollowUp, existingChildrenCount, messagingAction,
   messagingActionVisible = false, invalidationAction, mutationLocked = false, meetingWriteLocked = false,
-  deadlineExtensionError = null, pairGuidance, pairManagedCommand = null,
+  deadlineExtensionError = null, pairGuidance, pairManagedCommand = null, submitGate = null,
+  saleContext = null,
 }: {
   job: JobCard;
   items: DeliveryItem[];
@@ -1095,6 +1115,7 @@ export function JobDetailPanel({
   records?: ReactNode;
   meetingAttemptNotice?: ReactNode;
   realtimeStaleNotice?: ReactNode;
+  realtimeStale?: boolean;
   /** UI-FEEDBACK/A: committed mutation whose canonical re-read failed. */
   committedStaleNotice?: ReactNode;
   suggestionStale?: boolean;
@@ -1122,12 +1143,20 @@ export function JobDetailPanel({
   invalidationAction?: ReactNode;
   mutationLocked?: boolean;
   meetingWriteLocked?: boolean;
+  /** VISIT-SUBMIT-001: why a new meeting submission is not offered yet. */
+  submitGate?: SubmitGatePresentation | null;
   /** SALE-002 §4.2: server-named next action for a redirected pair command. */
   pairGuidance?: ReactNode;
   /** SALE-002 S2: sale command the live visit pair withholds from this card. */
   pairManagedCommand?: LifecycleCommand | null;
   /** OVR-5 §5.4: server field error after 400 DEADLINE_EXTENSION_REASON_REQUIRED. */
   deadlineExtensionError?: string | null;
+  /** SALE detail context shown beside the decision surface (verified sale rows). */
+  saleContext?: {
+    soldAt: string;
+    itemCount: number;
+    linkedDelivery: LinkedDelivery | null | undefined;
+  } | null;
 }) {
   const presentation = deriveJobWorkflowPresentation({
     job,
@@ -1140,7 +1169,13 @@ export function JobDetailPanel({
   /** UI-FEEDBACK/A: the committed notice is the single visible/announced result. */
   const committedStale = committedStaleNotice !== undefined && committedStaleNotice !== null;
   const managementReview = job.status === 'WAITING_APPROVAL' && isManagementUser(user);
-  const recoveryContent = <>{changeRequest}{assignmentOffer}</>;
+  const review = useOutcomeReview(job, Boolean(outcomeReview), outcomeReview?.onHold);
+  const hasResponsibility = presentation.terminalState === null && !review.view?.reviewId;
+  const detailPilot = job.type === 'SALES_MEETING' || job.type === 'SALE';
+  const readinessCurrent = !suggestionStale && !committedStale && !realtimeStale
+    && !meetingAttemptNotice && !meetingWriteLocked;
+  const staffChangeRequest = detailPilot && !isManagementUser(user) ? changeRequest : null;
+  const recoveryContent = <>{!detailPilot || isManagementUser(user) || !hasResponsibility ? changeRequest : null}{assignmentOffer}</>;
   const canEditDelivery = job.type === 'PRODUCT_DELIVERY'
     && job.workflowContext.allowedActions.includes('EDIT_DELIVERY_ACTUAL_TIME')
     && onSaveDeliveredAt !== undefined;
@@ -1235,10 +1270,9 @@ export function JobDetailPanel({
     && !showFollowUpRecommendation;
   const localMutationPending = pending || mutationLocked || meetingWriteLocked;
   const narrow = useNarrowDetail();
-  const showRequirements = !managementReview
+  const showRequirements = !managementReview && (!detailPilot || readinessCurrent)
     && presentation.terminalState === null
     && presentation.requirements.length > 0;
-  const review = useOutcomeReview(job, Boolean(outcomeReview), outcomeReview?.onHold);
   const directTrigger = useRef<HTMLButtonElement>(null);
   const canRecordDirect = !job.pastMeetingRecordAvailable && review.view?.actions.includes('DIRECT_REPORT');
   const pastMeetingPanelAction = job.pastMeetingRecordAvailable ? pastMeetingRecord
@@ -1249,14 +1283,23 @@ export function JobDetailPanel({
           review.choose('DIRECT_REPORT');
         },
       } : undefined;
+  const contextMeetingEditAction = hasResponsibility && job.type === 'SALES_MEETING'
+    && presentation.recordEditAction?.action === 'EDIT_JOB_FIELDS'
+    ? presentation.recordEditAction
+    : null;
+  const panelRecordEditAction = contextMeetingEditAction ? null : presentation.recordEditAction;
   const hasDecision = Boolean(
     presentation.primaryTransition
     || presentation.secondaryTransitions.length > 0
-    || presentation.recordEditAction
+    || panelRecordEditAction
     || pastMeetingPanelAction,
   );
+  const allRequirementsMet = showRequirements
+    && presentation.requirements.length > 0
+    && presentation.requirements.every((item) => item.state === 'met');
   const requirements = showRequirements
     ? <RequirementsChecklist
+        summarize={detailPilot && readinessCurrent}
         requirements={presentation.requirements}
         submitted={job.status === 'WAITING_APPROVAL'}
       />
@@ -1265,7 +1308,7 @@ export function JobDetailPanel({
     <JobDecisionPanel
       primary={presentation.primaryTransition}
       secondary={presentation.secondaryTransitions}
-      recordEditAction={presentation.recordEditAction}
+      recordEditAction={panelRecordEditAction}
       pastMeetingRecord={pastMeetingPanelAction}
       pending={pending || mutationLocked}
       blocked={meetingWriteLocked}
@@ -1274,6 +1317,7 @@ export function JobDetailPanel({
       startLocationCaptureEnabled={job.workflowContext.startLocationCaptureEnabled}
       submitLocationCaptureEnabled={job.workflowContext.submitLocationCaptureEnabled}
       startScheduleBlockedReason={startScheduleBlockedReason(job)}
+      submitGate={submitGate}
       onCommand={onCommand}
       onRecordEdit={onRecordEdit}
     />
@@ -1332,8 +1376,95 @@ export function JobDetailPanel({
     </>
   );
 
+  const contextEditDisabled = pending || mutationLocked || meetingWriteLocked
+    || Boolean(pastMeetingPanelAction?.pending);
+  const contextEditPending = pending && !pastMeetingPanelAction?.pending && pendingCommand == null;
+  const showContextMeetingEdit = Boolean(contextMeetingEditAction) && !suggestionStale;
+  const showStaffChangeRequest = Boolean(staffChangeRequest) && !suggestionStale;
+  const responsibilityActions = showContextMeetingEdit || showStaffChangeRequest ? (
+    <div className="workflow-responsibility-actions" data-responsibility-actions="true">
+      {showContextMeetingEdit && contextMeetingEditAction && (
+        <button
+          className="secondary-button compact-button workflow-responsibility-edit"
+          type="button"
+          disabled={contextEditDisabled}
+          onClick={(event) => onRecordEdit?.(contextMeetingEditAction.action, event.currentTarget)}
+        >
+          {contextEditPending ? (pendingLabel ?? 'İşleniyor…') : (
+            <>
+              <SignalGlyph name="edit" className="button-leading-icon" size={15} />
+              {contextMeetingEditAction.label}
+            </>
+          )}
+        </button>
+      )}
+      {showStaffChangeRequest ? staffChangeRequest : null}
+    </div>
+  ) : null;
+  const saleInspectLink = job.type === 'SALE' && saleContext && saleContext.itemCount > 0 ? (
+    <a
+      href="#sale-products-title"
+      className="workflow-context-link"
+      onClick={(event) => {
+        event.preventDefault();
+        const target = document.getElementById('sale-products-title');
+        if (!target) return;
+        target.scrollIntoView?.({ block: 'start' });
+        target.focus({ preventScroll: true });
+      }}
+    >
+      {saleContext.itemCount} kalemi incele
+    </a>
+  ) : null;
+  const saleDeliveryStatus = job.type === 'SALE' && saleContext
+    ? saleContext.linkedDelivery === undefined
+      ? null
+      : saleContext.linkedDelivery === null
+        ? <span className="workflow-context-muted">Teslimat planlanmadı</span>
+        : <span className="workflow-context-muted">Teslimat: {jobCardStatusLabel(saleContext.linkedDelivery.status)}</span>
+    : null;
+  const contextContactLabel = job.type === 'SALES_MEETING' ? 'Planlanan kişi' : 'İlgili kişi';
+  const responsibilityContext = (
+    <div className="workflow-responsibility-focus">
+      <strong className="workflow-responsibility-customer">
+        {job.customer?.name ?? 'Belirtilmedi'}
+      </strong>
+      {job.type === 'SALE' ? (
+        saleContext && (
+          <span className="workflow-responsibility-plan">
+            Gerçekleşen satış ·{' '}
+            <time dateTime={saleContext.soldAt}>
+              {new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short' })
+                .format(new Date(saleContext.soldAt))}
+            </time>
+          </span>
+        )
+      ) : (
+        <span className="workflow-responsibility-plan"><span>Planlanan · {scheduleFactContent}</span></span>
+      )}
+      <span className="workflow-responsibility-people">
+        {job.type !== 'SALE' && job.contact?.name && (
+          <span className="workflow-responsibility-contact">
+            {contextContactLabel}: {job.contact.name}
+          </span>
+        )}
+        <span className="workflow-responsibility-assignee">
+          Sorumlu personel: <strong>{job.assignee.name}</strong>
+        </span>
+      </span>
+      {(saleInspectLink || saleDeliveryStatus) && (
+        <span className="workflow-responsibility-sale-line">
+          {saleInspectLink}
+          {saleInspectLink && saleDeliveryStatus && ' · '}
+          {saleDeliveryStatus}
+        </span>
+      )}
+      {responsibilityActions}
+    </div>
+  );
+
   // The active review already owns the next step and its explanation.
-  const responsibilitySection = presentation.terminalState === null && !review.view?.reviewId ? (
+  const responsibilitySection = hasResponsibility ? (
     <div data-job-detail-section="responsibility">
       <CurrentResponsibilityPanel
         presentation={suggestionStale ? { ...presentation, responsibility: {
@@ -1348,6 +1479,10 @@ export function JobDetailPanel({
         }} : presentation}
         assigneeName={job.assignee.name}
         hideSubmission={managementReview || suggestionStale}
+        context={detailPilot ? responsibilityContext : undefined}
+        readySummary={detailPilot && allRequirementsMet && readinessCurrent
+          ? <RequirementsReadySummary requirements={presentation.requirements} />
+          : undefined}
       />
     </div>
   ) : null;
@@ -1447,11 +1582,14 @@ export function JobDetailPanel({
             data-job-detail-section="facts"
             data-job-detail-block="record-facts"
           >
-            <RecordDescriptions
-              ariaLabel="İş kayıt bilgileri"
-              items={descriptionItems}
-              maxColumns={hasRail ? 1 : 2}
-            />
+            <details className="job-facts-disclosure" open={!hasResponsibility || (job.type !== 'SALE' && job.type !== 'SALES_MEETING')}>
+              <summary>İş bilgileri ve açıklama</summary>
+              <RecordDescriptions
+                ariaLabel="İş kayıt bilgileri"
+                items={descriptionItems}
+                maxColumns={hasRail ? 1 : 2}
+              />
+            </details>
           </section>
 
           {presentation.scheduleEdit && (
@@ -1540,6 +1678,7 @@ export function JobDetailPanel({
                 data-job-detail-section="management-review"
               >
                 <JobApprovalReviewPanel
+                  summarize={detailPilot && readinessCurrent}
                   job={job}
                   lifecycle={job.workflowContext.lifecycle}
                   requirements={presentation.requirements}
@@ -1978,6 +2117,18 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const meetingAttemptRef = useRef<PatchMeetingDetailsInput | null>(null);
   const [meetingAttempt, setMeetingAttempt] = useState<PatchMeetingDetailsInput | null>(null);
   const [meetingDraftDirty, setMeetingDraftDirty] = useState(false);
+  // VISIT-SUBMIT-001: the decision panel asks the existing meeting editor to open.
+  const [meetingOpenRequest, setMeetingOpenRequest] = useState<{ returnFocus: HTMLElement | null } | null>(null);
+  const clearMeetingOpenRequest = useCallback(() => setMeetingOpenRequest(null), []);
+  // VISIT-SUBMIT-001 C / UI-GUARD-001: an unsaved, in-flight or unconfirmed
+  // meeting result lives only in this page; the shared guard asks before the
+  // user leaves (reload/close via beforeunload, in-app links, back/forward).
+  // The record is the job (pathname); query parameters never rebuild this screen.
+  const meetingGuard = useUnsavedChanges(
+    meetingAttempt !== null ? 'unconfirmed' : meetingDraftDirty ? (pending ? 'saving' : 'dirty') : null,
+    'Görüşme sonucu',
+    { sameRecord: samePathname },
+  );
 
   function retainMeetingAttempt(input: PatchMeetingDetailsInput | null) {
     if (meetingAttemptRef.current === input) return;
@@ -2966,6 +3117,26 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     });
   }
   /**
+   * VISIT-SUBMIT-001: a NEW meeting submission needs the server's permission,
+   * canonical readiness, a clean draft and no unresolved meeting write. The
+   * exact replay of an uncertain lifecycle attempt is never gated here.
+   */
+  function meetingSubmitGateFor(detail: LoadedJobDetail): MeetingSubmitGate | null {
+    if (detail.kind !== 'SALES_MEETING') return null;
+    const { allowedActions } = detail.job.workflowContext;
+    return deriveMeetingSubmitGate({
+      type: detail.job.type,
+      status: detail.job.status,
+      allowedCommands: detail.job.workflowContext.allowedCommands,
+      readiness: detail.job.workflowContext.submissionReadiness,
+      draftDirty: meetingDraftDirty,
+      writeUncertain: meetingAttemptRef.current !== null || meetingAttempt !== null,
+      canEditMeeting: allowedActions.includes('VIEW_MEETING_RESULT')
+        && allowedActions.includes('EDIT_MEETING_RESULT')
+        && detail.meetingDetails !== null && !editing,
+    });
+  }
+  /**
    * SALE-002 §4.2: the linked sale only coordinates while it is active and
    * shares the visit's assignee. Anything else omits `expectedSaleVersion`.
    */
@@ -3023,6 +3194,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   ) {
     if (state.kind !== 'ready' || mutationOwner.current?.sessionToken === sessionLifetime.current.token) return;
     if (withdrawEditAttempt.current || (lifecycleAttempt.current && lifecycleAttempt.current.command !== command)) return;
+    // VISIT-SUBMIT-001: only a new submission is gated; a retained attempt is
+    // the exact replay of an uncertain request and must stay reachable.
+    if (command === 'SUBMIT_FOR_APPROVAL' && !lifecycleAttempt.current
+      && meetingSubmitGateFor(state.detail) !== null) return;
     const owner = startMutationOperation();
     if (!owner) return;
     const operationJobId = jobId;
@@ -3561,6 +3736,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       const meetingDetails = await patchMeetingDetails(operationJobId, input);
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return meetingDetails;
       retainMeetingAttempt(null);
+      // UI-GUARD-001: a confirmed save lets a leave held during the save continue.
+      meetingGuard.saved();
       let read = await refreshAfterCommit(receipt);
       if (read === 'access-lost') return meetingDetails;
       if (read === 'inactive') return meetingDetails;
@@ -4201,6 +4378,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       return;
     }
     if (commandName === 'SUBMIT_FOR_APPROVAL') {
+      if (meetingSubmitGateFor(state.detail) !== null) return;
       const transition = findTransition(presentation, 'SUBMIT_FOR_APPROVAL');
       if (!transition) return;
       dialogTriggerRef.current = trigger;
@@ -4505,6 +4683,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     }
 
     if (dialog.kind === 'submit') {
+      // VISIT-SUBMIT-001: readiness or the draft may change while the dialog
+      // is open (save elsewhere, canonical refresh); re-check before sending.
+      const gate = state.kind === 'ready' ? meetingSubmitGateFor(state.detail) : null;
+      if (gate) return gate.message;
       const job = state.kind === 'ready' ? state.detail.job : null;
       const meetingDetails = state.kind === 'ready' && state.detail.kind === 'SALES_MEETING'
         ? state.detail.meetingDetails
@@ -4757,6 +4939,14 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     || saleCorrectionLocked || recoveryBusy || committedStale !== null;
   const meetingWriteUncertain = meetingAttempt !== null;
   const invalidationLocked = meetingEditorLocked || meetingWriteUncertain;
+  const meetingSubmitGate = meetingSubmitGateFor(detail);
+  const submitGatePresentation: SubmitGatePresentation | null = meetingSubmitGate ? {
+    message: meetingSubmitGate.message,
+    actionLabel: meetingSubmitGate.action?.label ?? null,
+    onAction: meetingSubmitGate.action
+      ? (trigger) => setMeetingOpenRequest({ returnFocus: trigger })
+      : undefined,
+  } : null;
   // JOB-010 recovery: the assignment guidance reuses the one record-edit
   // reassignment flow the decision panel already offers.
   const detailPresentation = presentationFor(detail);
@@ -4810,8 +5000,24 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     onReload={() => { void reloadCommittedTruth(); }}
     feedbackRef={meetingOwnsConflict ? meetingConflictNoticeRef : feedbackRef}
   /> : undefined;
+  const hasSaleDecision = !suggestionStale && Boolean(
+    detailPresentation.primaryTransition
+    || detailPresentation.secondaryTransitions.length > 0
+    || detailPresentation.recordEditAction
+    || detail.job.pastMeetingRecordAvailable,
+  );
+  const focusSaleDecision = () => {
+    const panel = document.querySelector<HTMLElement>('[data-job-decision-panel="true"]');
+    if (!panel) return;
+    panel.scrollIntoView?.({ block: 'center' });
+    const target = panel.querySelector<HTMLElement>(
+      '.review-buttons button:not(:disabled), button:not(:disabled), [tabindex]',
+    ) ?? panel;
+    target.focus({ preventScroll: true });
+  };
   const recordContent = <>
-    {detail.kind === 'SALE' && <SaleDetailsSection details={detail.saleDetails} originPending={saleOriginPending} />}
+    {detail.kind === 'SALE' && <SaleDetailsSection details={detail.saleDetails} originPending={saleOriginPending}
+      onReturnToDecision={hasSaleDecision ? focusSaleDecision : undefined} />}
     {detail.kind === 'SALE' && <SalePairContextPanel
       job={detail.job}
       sourceVisit={detail.saleDetails.sourceVisit}
@@ -4878,6 +5084,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       mutationPending={meetingEditorLocked}
       retainedAttempt={meetingAttempt}
       onDraftChange={setMeetingDraftDirty}
+      openRequest={meetingOpenRequest}
+      onOpenRequestHandled={clearMeetingOpenRequest}
       submissionError={meetingSubmissionError}
       onSave={saveMeeting}
       pageOwnsReceipt
@@ -4909,6 +5117,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     messageIsConfirmed={message === committedChildReceipt && committedChildTone === 'confirmed'}
     messageIsInfo={message === committedChildReceipt && committedChildTone === 'info'}
     feedbackRef={feedbackRef}
+    realtimeStale={realtimeStaleReason !== null}
     realtimeStaleNotice={!committedStale ? (
       realtimeStaleReason !== null ? (
         <div
@@ -5082,6 +5291,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     existingChildrenCount={followUpChildrenCount}
     mutationLocked={invalidationMutationLocked || uncertain || saleCorrectionLocked || committedStale !== null}
     meetingWriteLocked={meetingWriteUncertain}
+    submitGate={submitGatePresentation}
     pairGuidance={pairGuidance ? <SalePairGuidanceNotice guidance={pairGuidance} /> : undefined}
     pairManagedCommand={detail.kind === 'SALE' && !saleOriginPending
       && detail.saleDetails.sourceVisit.kind === 'SALE_FROM_VISIT'
@@ -5093,6 +5303,13 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         sourceVisitAccess: 'FULL',
       })
       : null}
+    saleContext={detail.kind === 'SALE' ? {
+      soldAt: detail.saleDetails.soldAt,
+      itemCount: detail.saleDetails.items.length,
+      linkedDelivery: detail.job.linkedDelivery !== undefined
+        ? detail.job.linkedDelivery
+        : detail.saleDetails.linkedDelivery,
+    } : null}
     records={recordContent}
     notes={viewNotes ? (
       <JobNotes
@@ -5155,10 +5372,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       fieldVerification={fieldVerificationJob
         ? <FieldVerification value={fieldVerification} disabled={pending || uncertain} /> : undefined}
       confirmBlocked={(!uncertain && fieldVerification.blocked) || meetingWriteUncertain || (dialog.kind === 'approve' && detail.kind === 'SALES_MEETING'
-        && pairState.kind === 'loading')}
-      submitDraftWarning={meetingDraftDirty && viewMeeting && editMeeting
-        ? 'Kaydedilmemiş görüşme değişiklikleri var. Kontrole gönderirseniz yalnızca kayıtlı görüşme bilgileri kullanılır.'
-        : undefined}
+        && pairState.kind === 'loading')
+        || (!uncertain && dialog.kind === 'submit' && meetingSubmitGate !== null)}
+      submitDraftWarning={!uncertain && meetingSubmitGate ? meetingSubmitGate.message : undefined}
       validatePrelude={validateDialogPrelude}
       onClose={() => { if (!uncertain) closeDialog(); }}
       onConfirm={confirmDialog}

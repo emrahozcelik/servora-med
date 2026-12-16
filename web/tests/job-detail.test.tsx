@@ -8104,4 +8104,181 @@ describe('Staff JobCard detail', () => {
     });
     expect(host.querySelectorAll('form.delivery-actual-time-form')).toHaveLength(0);
   });
+
+  describe('VISIT-SUBMIT-001 meeting submit gate', () => {
+    const notReady: NonNullable<JobWorkflowContext['submissionReadiness']> = {
+      evaluatedAt: '2026-12-15T10:00:00.000Z', ready: false,
+      items: [
+        { code: 'CUSTOMER_ELIGIBLE', state: 'met', field: 'customerId' },
+        { code: 'MEETING_TIME_VALID', state: 'missing', field: 'meetingAt' },
+        { code: 'MEETING_OUTCOME_VALID', state: 'missing', field: 'outcome' },
+        { code: 'MEETING_SUMMARY_PRESENT', state: 'missing', field: 'meetingSummary' },
+      ],
+    };
+    const emptyMeeting: MeetingDetails = {
+      jobCardId: 'job-1', meetingAt: null, outcome: null, meetingSummary: null,
+      nextFollowUpAt: null, metContactId: null, metContact: null, jobCardVersion: 3,
+    };
+    function visit(readiness?: JobWorkflowContext['submissionReadiness']): JobCard {
+      return {
+        ...inProgressMeeting(),
+        engagementKind: 'CUSTOMER_VISIT',
+        workflowContext: staffContext('IN_PROGRESS', { startedAt: '2026-07-17T09:00:00.000Z' },
+          readiness === undefined ? {} : { submissionReadiness: readiness }),
+      };
+    }
+    function gateFetch(current: () => JobCard, meeting: () => MeetingDetails, writes: string[],
+      onSubmit?: (body: Record<string, unknown>) => Promise<Response> | Response) {
+      return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = withoutSaleCapability(String(input));
+        if (url.includes('/api/notifications/')) return Response.json({ updated: 0 });
+        if (init?.method && init.method !== 'GET') {
+          writes.push(`${init.method} ${url.split('?')[0]}`);
+          if (url.includes('/submit-for-approval') && onSubmit) {
+            return onSubmit(JSON.parse(String(init.body)));
+          }
+          throw new Error(`Unexpected write: ${init.method} ${url}`);
+        }
+        if (url.includes('/meeting-details')) return Response.json({ ...meeting(), jobCardVersion: current().version });
+        if (url.includes('/notes?')) return Response.json(emptyPage);
+        if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
+        if (url.includes('/follow-up-suggestion')) throw new Error('not needed');
+        if (/\/api\/job-cards\/job-1\/sales(\?|$)/.test(url)) {
+          return Response.json({ items: [], total: 0, limit: 20, offset: 0 });
+        }
+        if (detailUrlMatches(url, 'job-1')) return Response.json(current());
+        throw new Error(`Unexpected request: ${url}`);
+      });
+    }
+    const decision = () => host.querySelector<HTMLElement>('[data-job-decision-panel]')!;
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    it('V01: offers the meeting result editor instead of an active Kontrole gönder', async () => {
+      const writes: string[] = [];
+      const card = visit(notReady);
+      await renderScreen(card, staffUser, gateFetch(() => card, () => emptyMeeting, writes));
+      const primary = decision().querySelector<HTMLButtonElement>('.primary-button')!;
+      expect(primary.textContent?.trim()).toBe('Görüşme sonucunu gir');
+      const submit = buttonByName(decision(), 'Kontrole gönder')!;
+      expect(submit.disabled).toBe(true);
+      expect(submit.classList.contains('primary-button')).toBe(false);
+      expect(submit.getAttribute('aria-describedby')).toBe('submit-gate-reason');
+      expect(host.querySelector('#submit-gate-reason')?.textContent)
+        .toBe('Kontrole göndermek için önce görüşme sonucunu kaydedin.');
+      await act(async () => { submit.click(); await settle(); });
+      expect(host.querySelector('[role="dialog"]')).toBeNull();
+
+      await act(async () => { primary.click(); await settle(); });
+      expect(host.querySelector('.meeting-result-form')).not.toBeNull();
+      await act(async () => {
+        host.querySelector<HTMLButtonElement>('button.drawer-close')!.click();
+        await settle();
+        await Promise.resolve();
+      });
+      expect(document.activeElement).toBe(decision().querySelector('.primary-button'));
+      expect(writes).toEqual([]);
+    });
+
+    it('V03: an unsaved draft blocks submission and leads back to the editor', async () => {
+      const writes: string[] = [];
+      const card = visit();
+      await renderScreen(card, staffUser, gateFetch(() => card, () => meetingDetails, writes));
+      expect(buttonByName(decision(), 'Kontrole gönder')?.disabled).toBe(false);
+      await openMeetingDrawer(host);
+      const summary = host.querySelector<HTMLTextAreaElement>('#meeting-summary')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')
+          ?.set?.call(summary, 'Kaydedilmemiş yerel değişiklik');
+        summary.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => {
+        host.querySelector<HTMLButtonElement>('button.drawer-close')!.click();
+        await settle();
+      });
+      expect(decision().querySelector('.primary-button')?.textContent?.trim()).toBe('Düzenlemeye devam et');
+      expect(buttonByName(decision(), 'Kontrole gönder')?.disabled).toBe(true);
+      expect(host.querySelector('#submit-gate-reason')?.textContent)
+        .toBe('Kaydedilmemiş görüşme değişiklikleri var. Kontrole göndermeden önce kaydedin.');
+      await act(async () => {
+        decision().querySelector<HTMLButtonElement>('.primary-button')!.click();
+        await settle();
+      });
+      expect(host.querySelector<HTMLTextAreaElement>('#meeting-summary')?.value)
+        .toBe('Kaydedilmemiş yerel değişiklik');
+      expect(writes).toEqual([]);
+    });
+
+    it('re-checks readiness in an open submit dialog before sending', async () => {
+      const writes: string[] = [];
+      let current: JobCard = { ...visit(), engagementKind: 'SALES_MEETING' };
+      const source = new FakeRealtimeEventSource();
+      await renderRealtimeScreen(current, source,
+        gateFetch(() => current, () => meetingDetails, writes, () => Response.json(current)));
+      await act(async () => {
+        buttonByName(decision(), 'Kontrole gönder')!.click();
+        await settle();
+      });
+      const dialog = host.querySelector<HTMLElement>('[role="dialog"]')!;
+      const reason = Array.from(dialog.querySelectorAll<HTMLTextAreaElement>('textarea')).at(-1)!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')
+          ?.set?.call(reason, 'Görüşme tamamlandı');
+        reason.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(buttonByName(dialog, 'Kontrole gönder')?.disabled).toBe(false);
+      // Another session clears the saved result: the canonical refresh reaches
+      // the open dialog, which must not send the stale intent.
+      current = { ...visit(notReady), engagementKind: 'SALES_MEETING', version: current.version + 1 };
+      await act(async () => {
+        source.emitJobUpdate('1');
+        for (let tick = 0; tick < 5; tick += 1) await settle();
+      });
+      const openDialog = host.querySelector<HTMLElement>('[role="dialog"]')!;
+      expect(openDialog).not.toBeNull();
+      expect(openDialog.textContent).toContain('Kontrole göndermek için önce görüşme sonucunu kaydedin.');
+      const confirm = buttonByName(openDialog, 'Kontrole gönder')!;
+      expect(confirm.disabled).toBe(true);
+      await act(async () => { confirm.click(); await settle(); });
+      expect(writes).toEqual([]);
+    });
+
+    it('never gates the exact replay of an uncertain submit', async () => {
+      const writes: string[] = [];
+      const bodies: Array<Record<string, unknown>> = [];
+      const card = { ...visit(), engagementKind: 'SALES_MEETING' as const };
+      const waiting: JobCard = {
+        ...card, status: 'WAITING_APPROVAL', version: card.version + 1,
+        workflowContext: staffContext('WAITING_APPROVAL', {
+          startedAt: '2026-07-17T09:00:00.000Z', submittedAt: '2026-12-15T10:01:00.000Z',
+        }),
+      };
+      await renderScreen(card, staffUser, gateFetch(() => card, () => meetingDetails, writes, (body) => {
+        bodies.push(body);
+        if (bodies.length === 1) throw new TypeError('offline');
+        return Response.json(waiting);
+      }));
+      await act(async () => {
+        buttonByName(decision(), 'Kontrole gönder')!.click();
+        await settle();
+      });
+      const dialog = host.querySelector<HTMLElement>('[role="dialog"]')!;
+      const reason = Array.from(dialog.querySelectorAll<HTMLTextAreaElement>('textarea')).at(-1)!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')
+          ?.set?.call(reason, 'Görüşme tamamlandı');
+        reason.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => {
+        buttonByName(dialog, 'Kontrole gönder')!.click();
+        await settle();
+      });
+      expect(bodies).toHaveLength(1);
+      await act(async () => {
+        buttonByName(host, 'Özgün isteği tekrar dene')!.click();
+        await settle();
+      });
+      expect(bodies).toHaveLength(2);
+      expect(bodies[1]).toEqual(bodies[0]);
+    });
+  });
 });

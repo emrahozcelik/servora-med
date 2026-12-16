@@ -202,6 +202,12 @@ export function ReportsDashboard() {
   const [selectedPreset, setSelectedPreset] = useState<ReportDatePreset | null>(null);
   const [customPresetActive, setCustomPresetActive] = useState(false);
   const errorRef = useRef<HTMLDivElement>(null);
+  const periodPanel = useRef<HTMLDetailsElement>(null);
+  function closePeriod() {
+    if (!periodPanel.current) return;
+    periodPanel.current.open = false;
+    periodPanel.current.querySelector('summary')?.focus();
+  }
   const requestSequence = useRef(0);
 
   const load = useCallback(async () => {
@@ -212,6 +218,10 @@ export function ReportsDashboard() {
       const range = state.from && state.to ? { from: state.from, to: state.to } : null;
       const nextDashboard = await getDashboardReport(range);
       if (requestId !== requestSequence.current) return;
+      if (range && (range.from !== nextDashboard.range.from || range.to !== nextDashboard.range.to)) {
+        setError('Rapor dönemi seçilen aralıkla eşleşmiyor.');
+        return;
+      }
       setReport(nextDashboard);
       setResolvedTimezone(nextDashboard.range.timezone);
       setRefreshedAt(new Date());
@@ -260,6 +270,7 @@ export function ReportsDashboard() {
     setFilterError('');
     setSelectedPreset(null);
     setCustomPresetActive(true);
+    closePeriod();
     setSearch(dashboardSearch({ ...result.value, canonical: true }));
   }
 
@@ -269,43 +280,65 @@ export function ReportsDashboard() {
     setFilterError('');
     setSelectedPreset(preset);
     setCustomPresetActive(false);
+    closePeriod();
     setSearch(dashboardSearch({ ...range, canonical: true }));
   }
 
   function chooseCustomRange() {
     requestAnimationFrame(() => {
-      document.querySelector<HTMLInputElement>('input[name="from"]')?.focus();
+      if (periodPanel.current?.open) periodPanel.current.querySelector<HTMLElement>('#report-range-from')?.focus();
     });
   }
 
   const refreshLabel = refreshedAt && resolvedTimezone
     ? formatRefreshTime(refreshedAt, resolvedTimezone)
     : null;
+  const matches = report && report.range.from === state.from && report.range.to === state.to;
+  const presetLabel = EXECUTIVE_PRESET_OPTIONS.find(option => {
+    if (!resolvedTimezone) return false;
+    const dates = resolveDatePreset(option.id, resolvedTimezone);
+    return dates.from === state.from && dates.to === state.to;
+  })?.label;
+  const dateLabel = (day: string) => new Date(day + 'T00:00:00Z').toLocaleDateString('tr-TR', {
+    day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+  });
   const rangeContext = { from: state.from, to: state.to };
 
   return (
     <ReportShell
       title="Raporlar"
-      description="Müşteri ziyaretlerini, takip çalışmalarını ve onaylı satışların gidişatını izleyin."
       current="summary"
       refreshLabel={refreshLabel}
       range={rangeContext}
     >
-      <ReportDateRangeForm
-        formKey={`${state.from}:${state.to}`}
-        from={state.from ?? ''}
-        to={state.to ?? ''}
-        filterError={filterError}
-        errorRef={errorRef}
-        onSubmit={submit}
-        onPreset={applyPreset}
-        presetsDisabled={!resolvedTimezone}
-        presetOptions={EXECUTIVE_PRESET_OPTIONS}
-        onCustomPreset={chooseCustomRange}
-        customPresetActive={customPresetActive}
-        selectedPreset={selectedPreset}
-      />
-      {loading && <ReportLoadingState title="Rapor özeti yükleniyor" />}
+      <details className="dashboard-period" ref={periodPanel} onKeyDown={event => {
+        if (event.key === 'Escape' && !event.defaultPrevented && event.currentTarget.open) {
+          event.preventDefault();
+          closePeriod();
+        }
+      }}>
+        <summary>
+          <span>{state.from && state.to
+            ? <>{presetLabel && <strong>{presetLabel} · </strong>}{dateLabel(state.from)} – {dateLabel(state.to)}</>
+            : 'Rapor dönemi'}</span>
+          <span className="period-label">Dönemi seç</span>
+        </summary>
+        <ReportDateRangeForm
+          formKey={`${state.from}:${state.to}`}
+          from={state.from ?? ''}
+          to={state.to ?? ''}
+          filterError={filterError}
+          errorRef={errorRef}
+          onSubmit={submit}
+          onPreset={applyPreset}
+          presetsDisabled={!resolvedTimezone}
+          presetOptions={EXECUTIVE_PRESET_OPTIONS}
+          onCustomPreset={chooseCustomRange}
+          customPresetActive={customPresetActive}
+          selectedPreset={selectedPreset}
+        />
+      </details>
+      {(loading || (!error && !matches)) && <ReportLoadingState title="Rapor özeti yükleniyor" />}
       {!loading && error && (
         <ReportErrorState
           title="Rapor özeti yüklenemedi"
@@ -313,7 +346,7 @@ export function ReportsDashboard() {
           onRetry={() => void load()}
         />
       )}
-      {!loading && !error && report && (
+      {!loading && !error && matches && report && (
         <ReportsDashboardView report={report} businessTrend={<BusinessTrend range={report.range} />} latenessSummary={<LatenessSummaryCard range={report.range} />} />
       )}
     </ReportShell>

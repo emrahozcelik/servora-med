@@ -24,6 +24,7 @@ defines authority, accepted amendments, and how to report policy/code drift.
 | Staff attribution, visit-to-sale reporting and optional lateness explanations | [Reporting contract](features/reporting/README.md), REPORT-001 as amended by REPORT-002; assignee-at-completion Staff metrics implemented, optional lateness context pending |
 | Duplicate customer detection/review, persistent decisions and the PR3 register workbench | [CRM Slice 4A owning package](features/crm-duplicate-review/README.md) |
 | Staff/user profile photo (avatar) | [Feature contract](features/staff-avatar.md) and DECISIONS.md PEOPLE-001; accepted 2026-12-08; slices B–D (backend with migration 081, web, offboarding deletion and restore check) and messaging list avatars in PR #643 |
+| Platform-wide unsaved-changes guard (data-router shell, shared leave confirmation) | [UI-GUARD-001 feature contract](features/ui-guard-001/README.md); owner-accepted 2026-12-15; phases 1–6 merged (#711, #714, #715) and deployed (`9a1f3c3`, 2026-12-16); phase 5 real-build follow-up (calendar, backup, visit sale, follow-up) in review |
 | Admin removal of an incorrect Weekly Report and reuse of its Staff/week | [Feature contract](features/weekly-report-removal.md) and DECISIONS.md 2026-11-07 record |
 | Weekly Report Monday–Saturday period, Monday deadline, three-section form and create-screen behaviour | [Feature contract](features/weekly-report-workweek.md) and DECISIONS.md WR-WEEK |
 | Assignment acceptance window, decline/release and delivery rescue | [Feature contract](features/assignment-acceptance-sla.md), DECISIONS.md JOB-010; releases 1, 2a, 2b shipped, 2c activated 2026-11-21 ([activation record](operations/2026-11-21-job010-assignment-window-activation.md)) |
@@ -80,6 +81,8 @@ sets the delivery order and exit criteria and is the canonical decision log.
 It starts no slice by itself; each implementation slice needs its own GO.
 
 **UI/UX standardization:** the [UI-009 program roadmap](backlog/2026-12-12-ui-009-standardization-roadmap.md) summarizes the objective, delivery history, current status and all 14 pattern families. Accepted rules remain in DESIGN.md and DECISIONS.md; see the [P-02 plan](backlog/2026-12-12-ui-009-p02-overlay-focus-plan.md) for the P-02.1 closure and [P-02.2 drawer baseline](backlog/2026-12-12-ui-009-p02-2-drawer-baseline.md) for the proposed next step. Implementation requires separate owner approval.
+
+**People, sign-in and avatars:** `DECISIONS.md` PEOPLE-002 and the [people, login and avatar roadmap (2026-12-16)](backlog/2026-12-16-people-login-avatar-roadmap.md) set slices PL-01 → PL-05 and their acceptance tests. Each slice needs its own PR and Hosted CI; the record authorizes no data erasure or production change.
 
 **Connected Workflows:** the [29 Nov handoff](backlog/2026-11-29-connected-workflows-handoff.md)
 and [historical session record](backlog/2026-11-29-connected-workflows-claude-sessions.md)

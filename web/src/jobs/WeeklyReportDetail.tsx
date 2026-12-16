@@ -32,6 +32,7 @@ import { JobApprovalReviewPanel } from './JobApprovalReviewPanel';
 import { JobDecisionPanel } from './JobDecisionPanel';
 import { JobTimeline } from './JobTimeline';
 import { isDefinitiveMutationError } from './mutation-attempt-error';
+import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
 import { captureActionLocation, type ActionLocationCapture } from './start-location-capture';
 import { defaultCorrectionDueLocalValue, localDateTimeToIso } from './scheduling';
 import { formatCorrectionDueAt, hasOriginalSubmissionDeadline } from './overdue-correction';
@@ -236,6 +237,12 @@ function answersEqual(left: readonly WeeklyReportAnswer[], right: readonly Weekl
 function isFormDirty(state: FormState): boolean {
   return !draftsEqual(state.draft, state.baseline.draft)
     || !answersEqual(state.answers, state.baseline.answers);
+}
+
+/** Only the assigned staff member edits the report, and only while it is open work. */
+function reportEditable(job: JobCard, report: WeeklyReportDetailDto, user: CurrentUser): boolean {
+  return user.role === 'STAFF' && report.staffUserId === user.id
+    && (job.status === 'ACCEPTED' || job.status === 'IN_PROGRESS');
 }
 
 function commandOf(dialog: JobWorkflowDialogKind): LifecycleCommand | null {
@@ -543,6 +550,17 @@ export function WeeklyReportDetail({ jobCardId, user }: { jobCardId: string; use
     };
   }, [editorVisible, stickyContentKey]);
 
+  // UI-GUARD-001 phase 4: unsaved report text lives only in this page. The
+  // draft save has no retained replay (a failed save stays dirty), so the
+  // states are dirty and saving. The record is the job (pathname).
+  const reportDirty = job !== null && report !== null && form !== null
+    && reportEditable(job, report, user) && isFormDirty(form);
+  const reportGuard = useUnsavedChanges(
+    reportDirty ? (saving ? 'saving' : 'dirty') : null,
+    'Haftalık rapor taslağı',
+    { sameRecord: samePathname },
+  );
+
   if (load.kind === 'error') {
     return <main className="workspace"><PageHeader fallbackTitle="Haftalık rapor" /><ResultState status="error" title="Rapor yüklenemedi"
       description={load.message}
@@ -562,7 +580,7 @@ export function WeeklyReportDetail({ jobCardId, user }: { jobCardId: string; use
   const startLocationCaptureEnabled = loadedJob.workflowContext.startLocationCaptureEnabled;
   const submitLocationCaptureEnabled = loadedJob.workflowContext.submitLocationCaptureEnabled;
   const isOwner = user.role === 'STAFF' && loadedReport.staffUserId === user.id;
-  const editable = isOwner && (loadedJob.status === 'ACCEPTED' || loadedJob.status === 'IN_PROGRESS');
+  const editable = reportEditable(loadedJob, loadedReport, user);
   const managementReview = user.role !== 'STAFF' && loadedJob.status === 'WAITING_APPROVAL';
   const selected = history.find((entry) => entry.seqNo === selectedSeq) ?? null;
   const latestSubmission = history.length > 0 ? history[history.length - 1]! : null;
@@ -627,6 +645,7 @@ export function WeeklyReportDetail({ jobCardId, user }: { jobCardId: string; use
           version: updated.version,
         },
       });
+      reportGuard.saved();
       setSaveNotice('Taslak kaydedildi.');
     } catch (caught) {
       if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {

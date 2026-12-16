@@ -346,7 +346,10 @@ test('every Playwright --with-deps install first prefers the Azure apt mirror un
       const stepStart = Math.max(before.lastIndexOf('\n      - name:'), before.lastIndexOf('\n      - run:'));
       const step = before.slice(stepStart);
       assert.match(step, /\n {8}timeout-minutes: 15\n/, `${file}: install step must be time-bounded`);
-      assert.match(step, /\n {10}sudo bash \.\.\/ops\/ci\/use-azure-apt-mirror\.sh\n/, `${file}: mirror guard must run first`);
+      // 2026-12-15: a 403 from the unused packages.microsoft.com source failed the
+      // production deploy's browser install; third-party sources go aside first.
+      assert.match(step, /\n {10}set -Eeuo pipefail\n {10}sudo bash \.\.\/ops\/ci\/apt-ubuntu-sources-only\.sh\n {10}sudo bash \.\.\/ops\/ci\/use-azure-apt-mirror\.sh\n/,
+        `${file}: the source guard, then the mirror guard, must run first`);
       // 2026-11-20: a slow-but-alive Azure connection held both web jobs for the full 15 minutes.
       assert.match(step, /use-azure-apt-mirror\.sh\n(?: {10}npm ci\n)? {10}bash \.\.\/ops\/ci\/prefetch-playwright-apt-deps\.sh\n {10}$/,
         `${file}: bounded apt prefetch must run between the mirror guard and the install`);

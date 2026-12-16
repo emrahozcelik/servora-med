@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { listStaff, type StaffProfile } from '../services/people-api';
+import { samePathname } from '../navigation/unsaved-changes';
+import { useGuardedForm } from '../navigation/form-changes';
 
 type LoadState = 'loading' | 'ready' | 'error';
 
@@ -11,6 +13,8 @@ export function DeliveryAssigneeEditForm({ job, pending, onCancel, onSave }: {
   onSave: (assignedTo: string) => Promise<void>;
 }) {
   const [assignedTo, setAssignedTo] = useState(job.assignedTo);
+  // UI-GUARD-001 phase 5: edits exist only in this open form; the record is the job.
+  const guardedForm = useGuardedForm(pending, 'Teslim sorumlusu', { sameRecord: samePathname });
   const [staff, setStaff] = useState<StaffProfile[]>([]);
   const [staffState, setStaffState] = useState<LoadState>('loading');
   const [fieldError, setFieldError] = useState('');
@@ -48,7 +52,7 @@ export function DeliveryAssigneeEditForm({ job, pending, onCancel, onSave }: {
     <p className="field-status" role="status">Sorumlu personel düzenleme alanı açıldı.</p>
     {error && <div className="form-error" role="alert">{error}</div>}
     {staffState === 'error' && <p className="field-error" role="alert">Personel listesi yüklenemedi.</p>}
-    <form className="task-form" onSubmit={submit} noValidate><fieldset disabled={pending}>
+    <form ref={guardedForm.ref} className="task-form" onSubmit={submit} noValidate><fieldset disabled={pending}>
       <div className="field-group"><label htmlFor="delivery-edit-assignee">Sorumlu personel</label>
         <select ref={assigneeSelectRef} id="delivery-edit-assignee" value={assignedTo} disabled={staffState !== 'ready'}
           aria-invalid={fieldError ? true : undefined}

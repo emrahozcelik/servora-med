@@ -1135,6 +1135,8 @@ describe.skipIf(!databaseUrl)('linked follow-up F1 PostgreSQL contract', () => {
     });
   });
 
+  // Two fresh schemas, each migrated from scratch: about 4.3 s on a healthy
+  // hosted runner, so the 8 s default leaves no room for a slow one (#711).
   it('uses the follow-up-specific invariant diagnostic for corrupt ancestor chains', async () => {
     const expected = {
       code: 'INVARIANT_VIOLATION',
@@ -1179,7 +1181,7 @@ describe.skipIf(!databaseUrl)('linked follow-up F1 PostgreSQL contract', () => {
         input(fixture.staffA.id),
       )).rejects.toMatchObject(expected);
     });
-  });
+  }, 20_000);
 });
 
 /**

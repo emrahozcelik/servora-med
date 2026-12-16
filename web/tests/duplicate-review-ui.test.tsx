@@ -155,7 +155,10 @@ it('F17: reload before confirmation cannot restore a POST retry, and storage fai
   expect(button('Özgün isteği tekrar dene')).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
   await prepare();
-  const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('storage unavailable'); });
+  // Spy on the prototype of the storage instance the component actually uses: on
+  // Node >= 25 the built-in Web Storage replaces jsdom's, so Storage.prototype misses it.
+  const storageProto = Object.getPrototypeOf(window.sessionStorage) as Storage;
+  const write = vi.spyOn(storageProto, 'setItem').mockImplementation(() => { throw new Error('storage unavailable'); });
   try {
     await confirmDialog();
     expect(fetch).not.toHaveBeenCalled();

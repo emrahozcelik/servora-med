@@ -45,6 +45,17 @@ function workflowContext(input: {
   };
 }
 
+/** VISIT-SUBMIT-001: the server always evaluates an IN_PROGRESS visit's readiness. */
+const READY_VISIT: SubmissionReadiness = {
+  evaluatedAt: '2026-11-23T09:00:00.000Z', ready: true,
+  items: [
+    { code: 'CUSTOMER_ELIGIBLE', state: 'met', field: 'customerId' },
+    { code: 'MEETING_TIME_VALID', state: 'met', field: 'meetingAt' },
+    { code: 'MEETING_OUTCOME_VALID', state: 'met', field: 'outcome' },
+    { code: 'MEETING_SUMMARY_PRESENT', state: 'met', field: 'meetingSummary' },
+  ],
+};
+
 const READY_SALE: SubmissionReadiness = {
   evaluatedAt: '2026-11-23T09:00:00.000Z', ready: true,
   items: [
@@ -90,6 +101,7 @@ function visitCard(input: {
     workflowContext: workflowContext({
       commands: input.commands,
       lifecycle: input.lifecycle ?? {},
+      readiness: input.status === 'IN_PROGRESS' ? READY_VISIT : null,
     }),
   };
 }

@@ -46,6 +46,8 @@ import { PageHeader } from '../ui/PageHeader';
 import { ProductSelect } from '../ProductSelect';
 import { loadDeliveryProducts } from '../DeliveryCreate';
 import type { Product } from '../services/products-api';
+import { useUnsavedChanges } from '../navigation/unsaved-changes';
+import { useFormChanges } from '../navigation/form-changes';
 
 /** Server contract: `MAX_INITIAL_DELIVERY_ITEMS` in job-cards create-input. */
 const MAX_INITIAL_DELIVERY_ITEMS = 25;
@@ -125,6 +127,19 @@ export function FollowUpCreatePage({ sourceId, user, onCancel, onCreated }: {
   const [ackAttempt, setAckAttempt] = useState<Attempt | null>(null);
   const [ackPending, setAckPending] = useState(false);
   const [ackError, setAckError] = useState('');
+  // UI-GUARD-001 phase 5: typed input, a create in flight or a retained
+  // unknown-outcome attempt exists only on this screen until it is created.
+  const formChanges = useFormChanges([type, title, instructions, scheduledLocal, dueDate, assignedTo, priority,
+    engagementKind, selectedProducts, deliveryPurpose, deliveryNote]);
+  const leaveGuard = useUnsavedChanges(
+    ambiguous ? 'unconfirmed' : pending || ackPending ? 'saving' : formChanges.dirty ? 'dirty' : null,
+    'Takip işi',
+  );
+  /** A created record replaces this screen: drop protection, then navigate. */
+  function finishCreate(...args: Parameters<typeof onCreated>) {
+    leaveGuard.release();
+    onCreated(...args);
+  }
   const attempt = useRef<Attempt | null>(null);
   const pendingRef = useRef(false);
   const sourceRef = useRef(sourceId);
@@ -436,7 +451,7 @@ export function FollowUpCreatePage({ sourceId, user, onCancel, onCreated }: {
       if (sourceRef.current !== requestSourceId) return;
       attempt.current = null;
       setAmbiguous(false);
-      onCreated(created.id);
+      finishCreate(created.id);
     } catch (error) {
       if (sourceRef.current !== attemptValue.sourceId) return;
       const apiError = error instanceof ApiError ? error : null;
@@ -491,7 +506,7 @@ export function FollowUpCreatePage({ sourceId, user, onCancel, onCreated }: {
         ...pastStartAcknowledgementPayload(acknowledgement),
       });
       setAckAttempt(null);
-      onCreated(created.id);
+      finishCreate(created.id);
     } catch (caught) {
       setAckError(assignmentWindowErrorMessage(
         caught,
@@ -520,7 +535,7 @@ export function FollowUpCreatePage({ sourceId, user, onCancel, onCreated }: {
       <button type="button" className="primary-button" data-original-retry disabled={pending}
         onClick={() => { const attemptValue = attempt.current; if (attemptValue) void sendAttempt(attemptValue); }}>Özgün isteği tekrar dene</button>
     </div>}
-    <form className="task-form follow-up-form" onSubmit={submit} noValidate>
+    <form ref={formChanges.ref} className="task-form follow-up-form" onSubmit={submit} noValidate>
       <fieldset disabled={pending || ambiguous}>
         <section className="follow-up-form-section" data-follow-up-section="task" aria-labelledby="follow-up-task-heading">
           <div className="follow-up-form-section-heading">

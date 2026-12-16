@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WeeklyReportCreateScreen } from '../src/WeeklyReportCreate';
 import { ApiError, type CurrentUser } from '../src/services/api';
 import { stubMatchMedia } from './helpers/match-media';
+import { clickGuard, GUARD_ELSEWHERE, guardDialog, leave, renderInGuardedRouter } from './unsaved-guard-router';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -767,5 +768,55 @@ describe('Weekly report create screen', () => {
     await act(async () => { submit(); await flush(); });
     expect(weeklyApi.createWeeklyReport).toHaveBeenCalledTimes(1);
     expect(onCreated).toHaveBeenCalledWith('job-1');
+  });
+
+  describe('UI-GUARD-001 phase 5: leaving an unsent report request', () => {
+    const path = '/weekly-reports/new?periodStart=2026-08-10';
+    async function renderGuarded(created: (id: string) => void = onCreated) {
+      const router = await renderInGuardedRouter(root, path,
+        <ConfigProvider>
+          <WeeklyReportCreateScreen user={staffUser} onCancel={() => {}} onCreated={created} initialPeriodStart="2026-08-10" />
+        </ConfigProvider>);
+      await flush();
+      return router;
+    }
+    async function typeInstructions(value: string) {
+      const field = host.querySelector<HTMLTextAreaElement>('#weekly-instructions')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(field, value);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+
+    it('lets an untouched form leave even after the page filled in its defaults', async () => {
+      const router = await renderGuarded();
+      await leave(router);
+      expect(guardDialog()).toBeNull();
+      expect(router.state.location.pathname).toBe(GUARD_ELSEWHERE);
+    });
+
+    it('treats another report week as another record and holds that leave', async () => {
+      const router = await renderGuarded();
+      await typeInstructions('Saha ziyaretlerini ekleyin.');
+      await act(async () => { void router.navigate('/weekly-reports/new?periodStart=2026-08-17'); });
+      expect(guardDialog()?.textContent).toContain('Kaydedilmemiş değişiklikler var');
+      await clickGuard('Düzenlemeye devam et');
+      expect(router.state.location.search).toBe('?periodStart=2026-08-10');
+      expect(host.querySelector<HTMLTextAreaElement>('#weekly-instructions')!.value).toBe('Saha ziyaretlerini ekleyin.');
+    });
+
+    it('releases the guard for the post-create navigation', async () => {
+      let router: Awaited<ReturnType<typeof renderGuarded>> | null = null;
+      router = await renderGuarded((id) => { void router!.navigate(`/jobs/${id}`); });
+      await typeInstructions('Saha ziyaretlerini ekleyin.');
+      await act(async () => {
+        host.querySelector('form')!.requestSubmit();
+        await Promise.resolve();
+      });
+      await flush();
+      expect(weeklyApi.createWeeklyReport).toHaveBeenCalled();
+      expect(guardDialog()).toBeNull();
+      expect(router.state.location.pathname).toBe('/jobs/job-1');
+    });
   });
 });

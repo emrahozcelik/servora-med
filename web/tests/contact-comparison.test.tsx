@@ -2,7 +2,8 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { routeTestAdmin, renderWithRoute } from './route-test-helpers';
+import { routeTestAdmin, renderWithRoute, withRouteProviders } from './route-test-helpers';
+import { clickGuard, GUARD_ELSEWHERE, guardDialog, leave, renderInGuardedRouter } from './unsaved-guard-router';
 import { ApiError } from '../src/services/api';
 import * as api from '../src/services/crm-api';
 import { ContactDetailScreen } from '../src/ContactManagement';
@@ -155,5 +156,93 @@ describe('Contact review', () => {
     expect(get).toHaveBeenCalledTimes(1);
     expect(field('title').value).toBe('Director');
     expect(button('Kalıcı olarak sil').disabled).toBe(true);
+  });
+});
+
+describe('UI-GUARD-001 phase 4: leaving an edited contact', () => {
+  const path = '/customers/customer-1/contacts/contact-1';
+  let root: Root;
+  let host: HTMLDivElement;
+  let router: Awaited<ReturnType<typeof renderInGuardedRouter>>;
+  beforeEach(async () => {
+    host = document.body.appendChild(document.createElement('div'));
+    root = createRoot(host);
+    get.mockResolvedValue(initial);
+    vi.mocked(api.getCustomer).mockResolvedValue({ id: initial.customerId, name: 'Klinik' } as api.Customer);
+    router = await renderInGuardedRouter(root, path, withRouteProviders(path,
+      <ContactDetailScreen customerId={initial.customerId} contactId={initial.id} user={routeTestAdmin} canManage />,
+      { user: routeTestAdmin }));
+    await act(async () => { await Promise.resolve(); });
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.resetAllMocks();
+  });
+  const field = (name: string) => host.querySelector<HTMLInputElement>('#contact-' + name)!;
+  const button = (label: string) => [...host.querySelectorAll('button')].find(b => b.textContent === label)!;
+  const at = () => router.state.location.pathname;
+  async function type(name: string, value: string) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(name), value);
+      field(name).dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+
+  it('holds a leave and the cancel button while the form differs from the record', async () => {
+    await leave(router);
+    expect(guardDialog()).toBeNull();
+    expect(at()).toBe(GUARD_ELSEWHERE);
+    await act(async () => { void router.navigate(path); });
+
+    await type('title', 'Director');
+    await leave(router);
+    expect(guardDialog()?.textContent).toContain('Kaydedilmemiş değişiklikler var');
+    await clickGuard('Düzenlemeye devam et');
+    expect(at()).toBe(path);
+    expect(field('title').value).toBe('Director');
+
+    await act(async () => button('Vazgeç').click());
+    expect(guardDialog()).not.toBeNull();
+    await clickGuard('Düzenlemeye devam et');
+
+    // Typing the saved value back leaves nothing to protect.
+    await type('title', 'Dr');
+    await leave(router);
+    expect(guardDialog()).toBeNull();
+    expect(at()).toBe(GUARD_ELSEWHERE);
+  });
+
+  it('holds a leave during the save and continues it after the server confirms', async () => {
+    let resolveSave: (value: typeof initial) => void = () => {};
+    save.mockImplementationOnce(() => new Promise((resolve) => { resolveSave = resolve; }));
+    await type('title', 'Director');
+    await act(async () => button('Bilgileri kaydet').click());
+    await leave(router);
+    expect(guardDialog()?.textContent).toContain('Kayıt devam ediyor');
+    await act(async () => { resolveSave({ ...initial, title: 'Director', version: 2 }); });
+    expect(guardDialog()).toBeNull();
+    expect(at()).toBe(GUARD_ELSEWHERE);
+  });
+
+  it('keeps protecting a draft that a conflicting save preserved', async () => {
+    await type('phone', '22');
+    save.mockRejectedValueOnce(conflict);
+    await act(async () => button('Bilgileri kaydet').click());
+    expect(field('phone').value).toBe('22');
+    await leave(router);
+    expect(guardDialog()?.textContent).toContain('Kaydedilmemiş değişiklikler var');
+    await clickGuard('Kaydetmeden ayrıl');
+    expect(at()).toBe(GUARD_ELSEWHERE);
+  });
+
+  it('lets the redirect after a permanent delete through an open draft', async () => {
+    vi.mocked(api.deleteContact).mockResolvedValueOnce(undefined as never);
+    await type('title', 'Director');
+    await act(async () => button('Kalıcı olarak sil').click());
+    const confirm = [...document.querySelectorAll('button')].find(b => b.closest('[role=dialog],[role=alertdialog]') && b.textContent === 'Kalıcı olarak sil');
+    await act(async () => confirm!.click());
+    expect(guardDialog()).toBeNull();
+    expect(at()).toBe('/customers/customer-1');
   });
 });
