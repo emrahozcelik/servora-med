@@ -18,6 +18,7 @@ import {
   type AvatarCanvasLike,
 } from '../src/settings/avatar-image';
 import { ShellUserMenu } from '../src/shell/ShellUserMenu';
+import { UserAvatar } from '../src/ui/antd/UserAvatar';
 import { stubDesktopMatchMedia } from './antd-match-media';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -492,5 +493,32 @@ describe('profile avatar UI, helpers, and parsers', () => {
     );
     const detail = await getUser('staff-2');
     expect(detail.avatarVersion).toBeNull();
+  });
+
+  it('UserAvatar preserves default accent colors without userId and assigns deterministic tones with userId', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+
+    act(() => {
+      root.render(
+        <div>
+          <UserAvatar name="Ayşe Yılmaz" />
+          <UserAvatar name="Selin Kaya" userId="staff-1" />
+          <UserAvatar name="Selin Kaya" userId="staff-1" />
+        </div>,
+      );
+    });
+
+    const avatars = Array.from(host.querySelectorAll<HTMLElement>('.servora-user-avatar'));
+    expect(avatars).toHaveLength(3);
+    expect(avatars[0].style.backgroundColor).toBe('var(--accent-soft)');
+    expect(avatars[0].style.color).toBe('var(--accent)');
+    expect(avatars[1].style.color).toBe('var(--ink)');
+    expect(avatars[1].style.backgroundColor).not.toBe('var(--frame)');
+    expect(avatars[1].style.backgroundColor).toBe(avatars[2].style.backgroundColor);
+
+    act(() => root.unmount());
+    host.remove();
   });
 });

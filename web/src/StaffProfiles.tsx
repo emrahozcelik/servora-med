@@ -226,10 +226,13 @@ export function StaffDirectoryView({ filters, onFiltersChange, profiles, onOpen,
     if (profile.region) regions.add(profile.region);
     if (profile.managerUserId && profile.managerName) managers.set(profile.managerUserId, profile.managerName);
   }
+  const activeRegion = current.region && regions.has(current.region) ? current.region : '';
+  const activeManager = current.manager && managers.has(current.manager) ? current.manager : '';
   const query = current.query.trim().toLocaleLowerCase('tr-TR');
+  const hasActiveFilters = Boolean(query || activeRegion || activeManager);
   const visible = profiles.filter(({ user, region, managerUserId }) =>
-    (!current.region || current.region === region) &&
-    (!current.manager || current.manager === managerUserId) &&
+    (!activeRegion || activeRegion === region) &&
+    (!activeManager || activeManager === managerUserId) &&
     (!query || [user.name, region].some(value => value?.toLocaleLowerCase('tr-TR').includes(query))));
   const boundedOffset = Math.min(pageOffset, lastListPageOffset(visible.length));
   const emptyTitle = statusFilter === 'inactive' ? 'Pasif personel profili yok'
@@ -248,18 +251,18 @@ export function StaffDirectoryView({ filters, onFiltersChange, profiles, onOpen,
             onChange={event => update({ ...current, query: event.target.value })} />
         </label>
         <label className="staff-choice">Bölge
-          <select value={current.region} onChange={event => update({ ...current, region: event.target.value })}>
+          <select value={activeRegion} onChange={event => update({ ...current, region: event.target.value })}>
             <option value="">Tümü</option>
             {[...regions].sort((a, b) => a.localeCompare(b, 'tr')).map(region => <option key={region}>{region}</option>)}
           </select>
         </label>
         <label className="staff-choice">Yönetici
-          <select value={current.manager} onChange={event => update({ ...current, manager: event.target.value })}>
+          <select value={activeManager} onChange={event => update({ ...current, manager: event.target.value })}>
             <option value="">Tümü</option>
             {[...managers].sort((a, b) => a[1].localeCompare(b[1], 'tr')).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
         </label>
-        <button type="button" className="secondary-button" onClick={() => update(emptyFilters)}>Temizle</button>
+        <button type="button" className="secondary-button" disabled={!hasActiveFilters} onClick={() => update(emptyFilters)}>Temizle</button>
       </div>}
     </div>
     {isFiltering ? <p role="status" aria-live="polite" aria-busy="true" className="muted-copy">Seçilen personel listesi yükleniyor…</p>
