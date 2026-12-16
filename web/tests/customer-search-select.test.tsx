@@ -203,6 +203,9 @@ describe('CustomerSearchSelect shared remote selector', () => {
       expect.objectContaining({ q: 'denta', limit: CUSTOMER_SEARCH_PAGE_SIZE, offset: 0 }),
     );
     expect(optionTitles().join(' ')).toContain('Denta Star');
+    const label = document.querySelector('.customer-search-popup .customer-option-label');
+    expect(label?.firstElementChild?.textContent).toBe('Denta Star');
+    expect(label?.querySelector('.customer-option-meta')?.textContent).toContain('0532');
   });
 
   it('debounces rapid typing into a single request with the final text', async () => {

@@ -20,7 +20,7 @@ import { listStaff, type StaffProfile } from './services/people-api';
 import { createRequestGate } from './services/request-gate';
 import { PageHeader } from './ui/PageHeader';
 import { PhoneInput } from './ui/PhoneInput';
-import { isTrPhoneMaskComplete } from './ui/phone';
+import { isTrPhoneMaskComplete, missingLocalPhoneDigits } from './ui/phone';
 import { LoadingSkeleton } from './ui/antd/LoadingSkeleton';
 import { EmptyState } from './ui/antd/EmptyState';
 import { SessionReadError } from './ui/SessionReadError';
@@ -393,7 +393,7 @@ export function customerServerFieldErrors(error: ApiError): CustomerFieldErrors 
   };
 }
 
-export function CustomerCreateForm({ staff, pending, similarCustomers, fieldErrors = {}, error = '', errorRef, onCancel, onSubmit, onNameChange, staffMode = false, currentUserName = '', contactNotice = '', contactNoticeCustomerId = '', onOpenCreatedCustomer = () => {}, embedded = false, formRef }: {
+export function CustomerCreateForm({ staff, pending, similarCustomers, fieldErrors = {}, error = '', errorRef, onCancel, onSubmit, onNameChange, onPhoneChange, staffMode = false, currentUserName = '', contactNotice = '', contactNoticeCustomerId = '', onOpenCreatedCustomer = () => {}, embedded = false, formRef }: {
   staff: StaffProfile[];
   pending: boolean;
   similarCustomers: CustomerSummary[];
@@ -403,6 +403,7 @@ export function CustomerCreateForm({ staff, pending, similarCustomers, fieldErro
   onCancel: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onNameChange?: (name: string) => void;
+  onPhoneChange?: () => void;
   staffMode?: boolean;
   currentUserName?: string;
   contactNotice?: string;
@@ -427,10 +428,11 @@ export function CustomerCreateForm({ staff, pending, similarCustomers, fieldErro
         <p id="customer-name-help" className="form-help">Klinik, poliklinik, şirket veya kişi adı yazabilirsiniz.</p>
       </div>{fieldErrors.name && <p className="field-error" id="customer-name-error">{fieldErrors.name}</p>}
       <div className="field-group"><label htmlFor="customer-phone">Telefon (isteğe bağlı)</label>
-        <PhoneInput id="customer-phone" name="phone" disabled={pending} invalid={Boolean(fieldErrors.phone)}
+        <PhoneInput id="customer-phone" name="phone" onChange={onPhoneChange} disabled={pending} invalid={Boolean(fieldErrors.phone)}
           describedBy={fieldErrors.phone ? 'customer-phone-error customer-phone-help' : 'customer-phone-help'} />
-        <p id="customer-phone-help" className="form-help">İsteğe bağlıdır. Girerseniz geçerli bir telefon numarası yazın. Örnek: (0532) 123 45 67.</p>
-      </div>{fieldErrors.phone && <p className="field-error" id="customer-phone-error">{fieldErrors.phone}</p>}
+        {fieldErrors.phone && <p className="field-error" id="customer-phone-error">{fieldErrors.phone}</p>}
+        <p id="customer-phone-help" className="form-help">Örnek (0532) 123 45 67</p>
+      </div>
       <label className="field-group" htmlFor="create-customer-type">Müşteri türü
         <select id="create-customer-type" name="customerType" defaultValue="clinic" disabled={pending}>{Object.entries(customerTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
       </label>
@@ -739,7 +741,12 @@ export function CustomerCreateFlow({
     if (staffMode) input.assignedStaffUserId = null;
     const errors: CustomerFieldErrors = {};
     if (!name) errors.name = 'Müşteri adı zorunludur.';
-    if (input.phone && !isTrPhoneMaskComplete(input.phone)) errors.phone = 'Geçerli bir telefon numarası girin.';
+    if (input.phone && !isTrPhoneMaskComplete(input.phone)) {
+      const missing = missingLocalPhoneDigits(input.phone);
+      errors.phone = missing === null
+        ? 'Geçerli bir telefon numarası girin. Alanı boş da bırakabilirsiniz.'
+        : `Numarayı tamamlamak için ${missing} rakam daha girin veya alanı boş bırakın.`;
+    }
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'Geçerli bir e-posta adresi yazın.';
     if (!staffMode && !contactInputFromFormData(data) && incompleteContactInput(data)) {
       errors.contactName = 'İletişim kişisi bilgileri girildiğinde ad soyad zorunludur.';
@@ -813,6 +820,9 @@ export function CustomerCreateFlow({
       else if (source === 'delivery') navigate(paths.newDelivery);
       else navigate(paths.customers);
     }} onSubmit={(event) => void submit(event)} onNameChange={nameChanged}
+    onPhoneChange={() => {
+      if (fieldErrors.phone) setFieldErrors((prev) => ({ ...prev, phone: undefined }));
+    }}
     staffMode={staffMode} currentUserName={user.name} embedded={embedded} formRef={formChanges.ref} />;
 }
 

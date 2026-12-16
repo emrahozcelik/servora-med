@@ -318,6 +318,7 @@ export function CustomerSearchSelect({
       <ServoraSelect
         ref={selectRef}
         className="customer-search-select"
+        classNames={{ popup: { root: 'customer-search-popup' } }}
         id={id}
         showSearch
         filterOption={false}
