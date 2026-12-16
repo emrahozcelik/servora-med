@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 
 import { UserAvatar } from './ui/antd/UserAvatar';
 import { userAvatarSrc } from './services/avatar-api';
+import { canAccessRoute } from './shell/route-access';
 import { paths } from './paths';
 import { jobCardStatusLabel, jobTypeLabels } from './jobs/job-labels';
 import { useRealtimeInvalidation } from './realtime/RealtimeProvider';
@@ -98,11 +99,15 @@ export function StaffJobHistory({ actor, staffUserId }: { actor: CurrentUser; st
   </section>;
 }
 
+function StaffCounters({ profile }: { profile: StaffProfile }) {
+  return <section className="staff-operations" aria-labelledby="counter-title"><h2 id="counter-title">Operasyon özeti</h2><dl className="counter-grid">
+      {(Object.keys(counterLabels) as Array<keyof typeof counterLabels>).map((key) => <div key={key} data-counter={key} data-positive={profile.counters[key] > 0}><dt>{counterLabels[key]}</dt><dd>{profile.counters[key]}</dd></div>)}</dl></section>;
+}
+
 export function OwnStaffProfileView({ profile, actor }: { profile: StaffProfile; actor?: CurrentUser }) {
   return <main className="workspace own-staff-profile">
     <PageHeader eyebrow="" fallbackTitle={profile.user.name} />
-    <ProfileFacts profile={profile} /><section aria-labelledby="counter-title"><h2 id="counter-title">Operasyon özeti</h2><dl className="counter-grid">
-      {(Object.keys(counterLabels) as Array<keyof typeof counterLabels>).map((key) => <div key={key}><dt>{counterLabels[key]}</dt><dd>{profile.counters[key]}</dd></div>)}</dl></section>
+    <ProfileFacts profile={profile} /><StaffCounters profile={profile} />
     {actor && <StaffJobHistory actor={actor} staffUserId={profile.user.id} />}
     {actor && <StaffWeeklyReportHistory actor={actor} staffUserId={profile.user.id} />}
     <StaffOperationalReportScreen embedded showCurrentWorkloadMetrics={false} />
@@ -322,16 +327,35 @@ export function StaffProfileEditView({ profile: initial, actor, managers, onChan
       form.guard.saved(); form.reset();
       setProfile(updated); onChanged(updated); setNotice('Personel profili güncellendi.'); }
     catch (e) { setError(e instanceof Error ? e.message : 'Profil güncellenemedi.'); } finally { setPending(false); } }
-  return <main className="people-form staff-profile-detail"><PageHeader eyebrow="Personel" fallbackTitle={profile.user.name} actions={onOpenReport ? <button className="secondary-button" onClick={onOpenReport}>Operasyon raporunu aç</button> : undefined} />
+  const { user } = profile;
+  const sameTeam = actor?.organizationId === user.organizationId && user.role === 'STAFF';
+  const canOpenAccount = sameTeam && actor?.role === 'ADMIN';
+  const canMessage = sameTeam && user.isActive && actor && actor.role !== 'STAFF' && canAccessRoute('messages', actor);
+  const lastLogin = user.lastLoginAt && new Date(user.lastLoginAt);
+  return <main className="people-form staff-profile-detail">
+    <PageHeader fallbackTitle={user.name}
+      titlePrefix={<span className="staff-avatar" aria-hidden="true">
+        <UserAvatar userId={user.id} name={user.name} size="large" src={userAvatarSrc(user.id, user.avatarVersion)} />
+      </span>}
+      titleSuffix={<span className="staff-status" data-active={user.isActive}>{user.isActive ? 'Aktif' : 'Pasif'}</span>}
+      description={<>{[profile.title, profile.region].filter(Boolean).map((part, i) => <span key={i}>{part} · </span>)}
+        {lastLogin && Number.isFinite(lastLogin.getTime())
+          ? <>Son giriş <time dateTime={user.lastLoginAt ?? undefined}>{lastLogin.toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' })}</time></>
+          : 'Son giriş bilgisi yok'}</>}
+      actions={onOpenReport || canOpenAccount || canMessage ? <>
+        {canMessage && <Link className="primary-button" to={paths.messages} state={{ staffRecipientId: user.id }}>Mesaj gönder</Link>}
+        {onOpenReport && <button type="button" className="secondary-button" onClick={onOpenReport}>Operasyon raporunu aç</button>}
+        {canOpenAccount && <Link className="secondary-button" to={paths.user(user.id)}>Hesap ayarları</Link>}
+      </> : undefined} />
+    <StaffCounters profile={profile} />
     {error && <div className="form-error" role="alert">{error}</div>}{notice && <div className="success-message" role="status">{notice}</div>}
     <div className="staff-profile-layout">
       <div className="staff-profile-main">
         <section className="staff-profile-summary" aria-label="Profil özeti">
-          <div className="record-status staff-profile-role">
-            <span>{profile.user.isActive ? 'Aktif' : 'Pasif'}</span>
-            <strong>{profile.title || 'Belirtilmedi'}</strong>
-          </div>
+          <h2>Profil bilgileri</h2>
           <dl className="record-facts staff-profile-facts">
+            <div><dt>Unvan</dt><dd>{profile.title || 'Belirtilmedi'}</dd></div>
+            <div><dt>E-posta</dt><dd>{user.email}</dd></div>
             <div><dt>Bölge</dt><dd>{profile.region || 'Belirtilmedi'}</dd></div>
             <div><dt>Yönetici</dt><dd>{profile.managerName || 'Atanmadı'}</dd></div>
             <div><dt>Telefon</dt><dd>{profile.phone || 'Belirtilmedi'}</dd></div>

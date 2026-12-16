@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { stubDesktopMatchMedia } from './antd-match-media';
 import { CustomerDetailView } from '../src/CustomerDetail';
 import { JobDetailPanel } from '../src/JobDetail';
 import { ChangeRequestSection } from '../src/jobs/ChangeRequests';
@@ -27,6 +28,7 @@ import type { StaffProfile } from '../src/services/people-api';
 import { workflowContext } from './fixtures/job-workflow';
 import { stubMatchMedia } from './customer-search-select-harness';
 
+stubDesktopMatchMedia();
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const staff: CurrentUser = {
@@ -444,7 +446,7 @@ describe('P-09.4 staff profile hierarchy', () => {
       onBack={() => {}} onChanged={() => {}} onOpenReport={() => {}} />);
     const host = document.createElement('div'); host.innerHTML = html;
     const summary = host.querySelector('.staff-profile-summary')!;
-    expect(summary.textContent).toContain('Aktif');
+    expect(host.querySelector('.staff-status')?.textContent).toBe('Aktif');
     expect(summary.textContent).toContain('Saha Satış Temsilcisi');
     expect(summary.textContent).toContain('İstanbul Anadolu');
     expect(summary.textContent).toContain('Deniz Demir');
@@ -466,11 +468,11 @@ describe('P-09.4 staff profile hierarchy', () => {
       managers={[]} onBack={() => {}} onChanged={() => {}} />);
     const host = document.createElement('div'); host.innerHTML = html;
     const summary = host.querySelector('.staff-profile-summary')!;
-    expect(summary.querySelector('.staff-profile-role span')?.textContent).toBe('Pasif');
-    expect(summary.querySelector('.staff-profile-role strong')?.textContent).toBe('Belirtilmedi');
+    expect(host.querySelector('.staff-status')?.textContent).toBe('Pasif');
     const facts = Array.from(summary.querySelectorAll('.staff-profile-facts > div')).map((row) => [
       row.querySelector('dt')?.textContent, row.querySelector('dd')?.textContent,
     ]);
+    expect(facts).toContainEqual(['Unvan', 'Belirtilmedi']);
     expect(facts).toContainEqual(['Yönetici', 'Atanmadı']);
     expect(facts).toContainEqual(['Bölge', 'Belirtilmedi']);
     expect(facts).toContainEqual(['Telefon', 'Belirtilmedi']);

@@ -50,6 +50,31 @@ describe('Staff profile views', () => {
     expect(html).not.toContain('Pasif');
     expect(html).not.toContain('notes');
   });
+  it('shows the current workload without misleading links and restricts account navigation', () => {
+    const render = (role: CurrentUser['role'], organizationId = 'org-1') => renderToStaticMarkup(
+      <MemoryRouter><StaffProfileEditView profile={profile} managers={[]} onChanged={() => {}}
+        actor={{ ...profile.user, id: 'viewer', role, organizationId }} /></MemoryRouter>);
+    const host = document.createElement('div');
+    host.innerHTML = render('ADMIN');
+    expect(host.querySelector('a')?.getAttribute('href')).toBe('/users/staff-1');
+    expect(host.querySelectorAll('h1')).toHaveLength(1);
+    expect(host.textContent).toContain('Son giriş bilgisi yok');
+    expect(Array.from(host.querySelectorAll('.counter-grid dd'), node => node.textContent)).toEqual(['1', '2', '3', '4', '5']);
+    expect(host.querySelector('.counter-grid :is(a, button)')).toBeNull();
+    expect(render('MANAGER')).not.toContain('Hesap ayarları');
+    expect(render('ADMIN', 'other')).not.toContain('Hesap ayarları');
+  });
+
+  it('offers messaging only for active staff with the messaging capability', () => {
+    const render = (messaging: boolean, isActive: boolean) => renderToStaticMarkup(
+      <MemoryRouter><StaffProfileEditView profile={{ ...profile, user: { ...profile.user, isActive } }}
+        managers={[]} onChanged={() => {}} actor={{ ...profile.user, id: 'manager', role: 'MANAGER',
+          capabilities: { messaging, calendar: true, overviewDashboard: true } }} /></MemoryRouter>);
+    expect(render(true, true)).toContain('href="/messages"');
+    expect(render(false, true)).not.toContain('Mesaj gönder');
+    expect(render(true, false)).not.toContain('Mesaj gönder');
+  });
+
   it('limits profile editing to approved fields', () => {
     const html = renderToStaticMarkup(<StaffProfileEditView profile={profile} managers={[]} onBack={() => {}} onChanged={() => {}} />);
     for (const label of ['Unvan', 'Telefon', 'Bölge', 'Yönetici']) expect(html).toContain(label);

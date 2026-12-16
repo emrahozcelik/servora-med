@@ -137,9 +137,9 @@ function permanentDeleteUnavailableMessage(user: UserDetailRecord) {
   return null;
 }
 
-export function UserDetailView({ user: initial, viewer, onChanged, onDeleted, startWithFreshPreview = false }: {
+export function UserDetailView({ user: initial, viewer, onChanged, onDeleted, onOpenProfile, startWithFreshPreview = false }: {
   user: UserDetailRecord; viewer: Pick<CurrentUser, 'id' | 'organizationId' | 'role'>;
-  onChanged: (user: ManagedUser) => void; onDeleted?: () => void; startWithFreshPreview?: boolean;
+  onChanged: (user: ManagedUser) => void; onDeleted?: () => void; onOpenProfile?: (id: string) => void; startWithFreshPreview?: boolean;
 }) {
   const [user, setUser] = useState<UserDetailRecord>(initial); const [error, setError] = useState(''); const [notice, setNotice] = useState('');
   const [deletePending, setDeletePending] = useState(false);
@@ -239,7 +239,10 @@ export function UserDetailView({ user: initial, viewer, onChanged, onDeleted, st
   const deleteUnavailable = permanentDeleteUnavailableMessage(user);
   const canDeactivate = viewer.role === 'ADMIN' && user.role !== 'STAFF' && user.isActive && viewer.id !== user.id;
   const canReactivate = viewer.role === 'ADMIN' && user.role !== 'STAFF' && !user.isActive;
-  return <main className="people-form"><PageHeader eyebrow="Kullanıcı" fallbackTitle={user.name} />
+  return <main className="people-form"><PageHeader eyebrow="Kullanıcı" fallbackTitle={user.name}
+    actions={onOpenProfile && viewer.role === 'ADMIN' && viewer.organizationId === user.organizationId && user.role === 'STAFF'
+      ? <button type="button" className="secondary-button" onClick={() => onOpenProfile(user.id)}>Personel profilini aç</button>
+      : undefined} />
     {error && <div className="form-error" role="alert">{error}</div>}{notice && <div className="success-message" role="status">{notice}</div>}
     <section><h2>Temel bilgiler</h2><form ref={nameChanges.ref} onSubmit={(e) => { e.preventDefault(); const name = String(new FormData(e.currentTarget).get('name') ?? ''); void run(() => updateUser(user.id, { expectedVersion: user.version, name }), 'Ad güncellendi.').then((ok) => { if (ok) nameChanges.reset(); }); }}>
       <Field id="detail-name" label="Ad soyad"><input ref={nameInputRef} id="detail-name" name="name" defaultValue={user.name} required /></Field><button className="primary-button">Bilgileri kaydet</button></form></section>
@@ -393,7 +396,7 @@ export function UserDetailScreen({ viewer }: { viewer: Pick<CurrentUser, 'id' | 
   // Removal reason as above: PageHeader owns the hierarchy return (F-13).
   if (!user) return <main className="workspace"><PageHeader fallbackTitle="Kullanıcı" /><ResultState status="error" title="Kullanıcı yüklenemedi" description={error} headingLevel={2}
     action={<button className="secondary-button" type="button" onClick={() => setReload((value) => value + 1)}>Tekrar dene</button>} /></main>;
-  return <UserDetailView viewer={viewer} user={user}
+  return <UserDetailView viewer={viewer} user={user} onOpenProfile={(id) => navigate(paths.staffProfile(id))}
     startWithFreshPreview={new URLSearchParams(location.search).get('offboarding') === 'refresh'}
     onChanged={(next) => setUser((current) => current ? { ...current, ...next } : next)}
     onDeleted={() => navigate(paths.users, { replace: true, state: { notice: 'Kullanıcı kalıcı olarak silindi.' } })} />;
