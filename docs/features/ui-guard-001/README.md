@@ -1,8 +1,9 @@
 # UI-GUARD-001 — Platform-wide unsaved-changes guard
 
 Status: **phases 1–3 and 6 merged in #711 (`a730569`, deployed 2026-12-16);
-phase 4 merged in #714 (`1c617ef`, not deployed yet); phase 5 implemented on
-`feat/ui-guard-001-phase5-forms` (§5b, §7b).** The owner
+phases 4 and 5 merged in #714 and #715 and deployed with `9a1f3c3` on
+2026-12-16; the phase 5 real-build follow-up (§7c) is on
+`feat/ui-guard-001-phase5-realbuild`.** The owner
 accepted the approach on 2026-12-15, after the VISIT-SUBMIT-001 C research:
 a single-route data-router shell plus one shared guard, delivered as a
 separate PR. That acceptance is not a merge or deploy approval. The owner
@@ -196,9 +197,10 @@ change request). No new pattern or exception.
 helper, `web/src/navigation/form-changes.ts`:
 
 - `useFormChanges(values?)` serializes the form's controls from the DOM, plus
-  any `values` the form keeps only in React state (wheel date pickers,
-  searchable selects, picked product rows), so controlled and uncontrolled
-  inputs are handled alike.
+  any `values` the form keeps only in React state (searchable selects,
+  picked product rows), so controlled and uncontrolled inputs are handled
+  alike. Wheel date/time fields need no `values`: they keep a native proxy
+  input with the value (`wheel-field-proxy`).
 - Until the user first interacts with the form (`input`, `change`,
   `pointerdown` or `keydown` inside it), the baseline follows every render.
   Values the page fills in itself (loaded records, async defaults) are
@@ -221,10 +223,12 @@ that state directly instead.
 
 **Record.** Create screens keep the default record (path and query), so the
 weekly report request (`?periodStart`, `?staffUserId`) and the follow-up
-(`?source`) treat another query as another record. Every form inside a record
-page (`/customers/:id`, `/jobs/:id`, `/products/:id`, `/users/:id`,
-`/staff/:id`) or on a page that keeps its view in the query (calendar, backup
-and recovery) uses `samePathname`.
+(`?source`) treat another query as another record. The backup schedule also
+keeps the default record: its `?section=` query decides which section is
+mounted, so another section is a leave (corrected in §7c). Every form inside a
+record page (`/customers/:id`, `/jobs/:id`, `/products/:id`, `/users/:id`,
+`/staff/:id`) and the calendar plan, whose drawer stays open while `?event=`
+changes, use `samePathname`.
 
 | Form | File | Label | States | `saved()` / `release()` |
 | --- | --- | --- | --- | --- |
@@ -574,17 +578,65 @@ Screenshots:
 - [job note saving 1440](evidence/phase5-note-saving-1440.png).
 
 Evidence limits:
-- Not every phase 5 form has its own real-build case. Calendar is off in the
-  harness (`CALENDAR_ENABLED=false`). The visit-based sale and the follow-up
-  need a started or completed visit, and the backup schedule needs the backup
-  module, so these forms are covered by the shared helper's tests and by
-  type-checking. By owner decision (2026-12-16) their real-build check is
-  done in each feature's own development, not in this PR.
+- Not every phase 5 form had its own real-build case in #715: calendar, the
+  visit-based sale, the follow-up and the backup schedule needed harness
+  preconditions. Their real-build check followed in §7c.
 - The offboarding, assignment transfer, change request, staff profile and
   confidential note forms have no dedicated guard test; their wiring follows
   the tested patterns.
 - The first interaction ends the page-fill phase. A default that arrives
   after the user has already clicked into the form counts as a change, and
   shows the dialog on an otherwise untouched form.
+- The phase 1 limits in §7 still apply: no real devices, no screen readers,
+  and no real browser zoom.
+
+## 7c. Phase 5 real-build follow-up
+
+After #715 was deployed, the four forms without a real-build case got one.
+For calendar and backup, the isolated harness turns the feature flags on with
+`VS_MODULES_ON=1` (`CALENDAR_ENABLED`, `BACKUP_ENABLED`; no backup engine,
+encryption or remote storage). The visit-based sale starts a visit; the
+follow-up uses a general task completed through the API (start, submit,
+manager approval). Follow-up creation is a management action, so the manager
+runs it.
+
+**Defect found and fixed.** The backup schedule form was keyed with
+`samePathname` in #715. Switching from "Zamanlama" to another section only
+changes `?section=`, so it was never held. The schedule form unmounted and
+the changed policy was lost without a dialog. It now keeps the default record
+(path and query), and `web/tests/backup-recovery-page.test.tsx` covers it
+(with the old wiring: 1 failed). A real-build mutation confirmed it:
+G5-BACKUP failed with the old wiring and passed with the fix.
+
+A suspected second gap was disproved. A calendar time change made only
+through the wheel is caught without passing state as `values`, because the
+wheel field keeps a native proxy input. G5-CALENDAR-TIME-390 passed both with
+and without `values`, so that change was reverted and the case kept as
+coverage.
+
+Real build ([`evidence/results-phase5-realbuild.json`](evidence/results-phase5-realbuild.json)):
+
+| ID | Result | Observation |
+| --- | --- | --- |
+| G5-CALENDAR 1440×900 | PASS | Manager "Yeni plan" drawer. The drawer is modal, so the leave is browser forward (POP). Untouched, it leaves. A typed title is held; staying keeps it; "Kaydetmeden ayrıl" leaves. After an aborted POST, forward shows "Kaydın sonucu doğrulanamadı", and "Sayfada kal" keeps the drawer with "Özgün isteği tekrar dene". |
+| G5-CALENDAR-TIME-390 WebKit | PASS | Only the start time changes through the wheel; forward opens the dialog on top. |
+| G5-CALENDAR-QUERY 1440×900 | PASS | With `?event=` selected and a draft in the open drawer, browser back removes the query: no dialog, and the drawer and draft stay (same record). |
+| G5-BACKUP 1440×900 (admin) | PASS | "Zamanlama" → "Genel bakış" tab: untouched passes. A changed daily retention is held; staying keeps it; "Kaydetmeden ayrıl" switches. After "Zamanlamayı kaydet" the switch passes. |
+| G5-VISIT-SALE 1440×900 | PASS | Staff sale from a started visit: untouched leaves; a typed title is held, kept and leaves on "Kaydetmeden ayrıl". |
+| G5-FOLLOW-UP 1440×900 | PASS | Manager follow-up at `?source=…` of a completed task: the page's own suggestions do not count; typed instructions are held, kept and leave on "Kaydetmeden ayrıl". |
+
+The #715 cases were run again in the same build: G5 5/5, G4 4/4 and G1 12/12,
+including G1-OPERATOR-AUTH with a synthetic operator. All 24 real-build cases
+passed.
+
+Screenshots:
+- [calendar unconfirmed 1440](evidence/phase5-calendar-unconfirmed-1440.png);
+- [calendar wheel time 390](evidence/phase5-calendar-time-390.png).
+
+Evidence limits:
+- G5-BACKUP and G5-CALENDAR have no dialog screenshot. The harness took them
+  after "Kaydetmeden ayrıl"; their dialogs are recorded in the results file.
+- The offboarding, assignment transfer, change request, staff profile and
+  confidential note forms still have no dedicated real-build case.
 - The phase 1 limits in §7 still apply: no real devices, no screen readers,
   and no real browser zoom.
