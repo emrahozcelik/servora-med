@@ -387,13 +387,18 @@ export function StaffProfileEditView({ profile: initial, actor, managers, onChan
   const [notesMounted, setNotesMounted] = useState(false);
   // UI-GUARD-001 phase 5: profile edits exist only in this form until saved.
   const form = useGuardedForm(pending, 'Personel profili', { sameRecord: samePathname });
-  async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); setPending(true); setError(''); const data = new FormData(event.currentTarget);
+  // Keep the original edit version until the draft is saved or discarded.
+  const conflict = initial.version > profile.version && form.dirty;
+  useEffect(() => {
+    if (!pending && !form.dirty && initial.version >= profile.version) setProfile(initial);
+  }, [initial, profile.version, pending, form.dirty]);
+  async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); if (conflict) return; setPending(true); setError(''); const data = new FormData(event.currentTarget);
     try { const updated = await updateStaffProfile(profile.user.id, { expectedVersion: profile.version, title: String(data.get('title') ?? '') || null,
       phone: String(data.get('phone') ?? '') || null, region: String(data.get('region') ?? '') || null, managerUserId: String(data.get('managerUserId') ?? '') || null });
       form.guard.saved(); form.reset();
       setProfile(updated); onChanged(updated); setNotice('Personel profili güncellendi.'); }
     catch (e) { setError(e instanceof Error ? e.message : 'Profil güncellenemedi.'); } finally { setPending(false); } }
-  const { user } = profile;
+  const user = initial.user;
   const sameTeam = actor?.organizationId === user.organizationId && user.role === 'STAFF';
   const canOpenAccount = sameTeam && actor?.role === 'ADMIN';
   const canMessage = sameTeam && user.isActive && actor && actor.role !== 'STAFF' && canAccessRoute('messages', actor);
@@ -417,13 +422,18 @@ export function StaffProfileEditView({ profile: initial, actor, managers, onChan
       <details className="user-avatar-section">
         <summary>Profil fotoğrafı</summary>
         <AvatarEditor key={user.id} managed user={user} onChanged={(avatarVersion) => {
-          const next = { ...profile, user: { ...user, avatarVersion } };
-          setProfile(next);
+          const next = { ...initial, user: { ...user, avatarVersion } };
           onChanged(next);
         }} />
       </details>
     )}
-    <StaffCounters profile={profile} actor={actor} />
+    <StaffCounters profile={initial} actor={actor} />
+    {conflict && <div className="form-error" role="alert">
+      Profil başka bir işlemle değişti. Taslağınız korunuyor.
+      <button type="button" className="secondary-button" onClick={() => {
+        form.reset(); setProfile(initial); setError(''); setNotice('');
+      }}>Taslağı sil ve güncel profili göster</button>
+    </div>}
     {error && <div className="form-error" role="alert">{error}</div>}{notice && <div className="success-message" role="status">{notice}</div>}
     <div className="staff-profile-layout">
       <div className="staff-profile-main">
@@ -439,12 +449,12 @@ export function StaffProfileEditView({ profile: initial, actor, managers, onChan
         </section>
         <details className="staff-profile-edit-disclosure" open={editOpen}>
           <summary onClick={(event) => { event.preventDefault(); if (pending && editOpen) return; setEditOpen(!editOpen); }}>Profili düzenle</summary>
-          <form ref={form.ref} onSubmit={submit}><label className="field-group">Unvan<input name="title" defaultValue={profile.title ?? ''} disabled={pending} /></label>
+          <form key={profile.version} ref={form.ref} onSubmit={submit}><label className="field-group">Unvan<input name="title" defaultValue={profile.title ?? ''} disabled={pending} /></label>
             <label className="field-group">Telefon<input name="phone" type="tel" defaultValue={profile.phone ?? ''} disabled={pending} /></label>
             <label className="field-group">Bölge<input name="region" defaultValue={profile.region ?? ''} disabled={pending} /></label>
             <label className="field-group">Yönetici<select name="managerUserId" defaultValue={profile.managerUserId ?? ''} disabled={pending}><option value="">Atanmadı</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
             <div className="form-actions">
-            <button className="primary-button compact-button" type="submit" disabled={pending}>{pending ? 'Kaydediliyor…' : 'Profili kaydet'}</button></div></form>
+            <button className="primary-button compact-button" type="submit" disabled={pending || conflict}>{pending ? 'Kaydediliyor…' : 'Profili kaydet'}</button></div></form>
         </details>
         {actor && actor.role !== 'STAFF' && <details className="staff-profile-notes-disclosure" onToggle={event => { if (event.currentTarget.open) setNotesMounted(true); }}>
           <summary>Gizli yönetim notları</summary>
@@ -488,7 +498,7 @@ function StaffProfilesScreenContent(props: StaffProfilesScreenProps) {
   const [filters, setFilters] = useState(emptyFilters);
   const [pageOffset, setPageOffset] = useState(0);
   const [statusFilter, setStatusFilter] = useState<PeopleStatusFilter>('active');
-  return <StaffDestination key={props.initialStaffUserId ?? 'directory'} {...props}
+  return <StaffDestination key={JSON.stringify([props.user.organizationId, props.user.id, props.user.role, props.initialStaffUserId])} {...props}
     filters={filters} setFilters={setFilters} pageOffset={pageOffset} setPageOffset={setPageOffset}
     statusFilter={statusFilter} setStatusFilter={setStatusFilter} />;
 }
@@ -527,7 +537,10 @@ function StaffDestination({ user, onRevalidate, initialStaffUserId, onOpenProfil
       if (cancelled) return;
       if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
         setProfiles([]); setSelected(null); setManagers([]); setOwn(null); setDenied(e.status);
-      } else setError(e instanceof Error ? e.message : 'Personel yüklenemedi.');
+      } else {
+        if (e instanceof ApiError && e.status === 404) setSelected(null);
+        setError(e instanceof Error ? e.message : 'Personel yüklenemedi.');
+      }
     };
     if (user.role === 'STAFF') getOwnStaffProfile()
       .then(profile => { if (!cancelled) setOwn(profile); }).catch(failed)
@@ -543,11 +556,16 @@ function StaffDestination({ user, onRevalidate, initialStaffUserId, onOpenProfil
   </main>;
   if (denied) return <main className="workspace"><ResultState status="403" headingLevel={1}
     title="Bu alana erişim yetkiniz yok" /></main>;
+  if (selected) return <>
+    {error && <div role="alert" className="form-error">{error}
+      <button type="button" className="secondary-button" onClick={() => setReload(value => value + 1)}>Tekrar dene</button>
+    </div>}
+    <StaffProfileEditRoute profile={selected} actor={user} managers={managers} onBack={() => { setSelected(null); onProfileBack?.(); }} onChanged={(next) => { setSelected(next); setProfiles((all) => all.map((p) => p.id === next.id ? next : p)); }} onOpenReport={onOpenReport ? () => onOpenReport(selected.user.id) : undefined} />
+  </>;
   if (loading) return <main className="workspace"><LoadingSkeleton headingLevel={1}
     title={initialStaffUserId ? 'Personel profili yükleniyor' : 'Personel bilgileri yükleniyor'} /></main>;
   if (error) return <main className="workspace"><ResultState status="error" title="Personel bilgileri yüklenemedi" description={error} headingLevel={1} action={<button className="secondary-button" type="button" onClick={() => { setError(''); setReload((value) => value + 1); }}>Tekrar dene</button>} /></main>;
   if (user.role === 'STAFF' && own) return <OwnStaffProfileView profile={own} actor={user} />;
-  if (selected) return <StaffProfileEditRoute profile={selected} actor={user} managers={managers} onBack={() => { setSelected(null); onProfileBack?.(); }} onChanged={(next) => setProfiles((all) => all.map((p) => p.id === next.id ? next : p))} onOpenReport={onOpenReport ? () => onOpenReport(selected.user.id) : undefined} />;
   return <StaffDirectoryView filters={filters} onFiltersChange={setFilters} pageOffset={pageOffset} onPageChange={setPageOffset} profiles={profiles} statusFilter={statusFilter} isFiltering={filterPending}
     onStatusFilterChange={user.role === 'ADMIN' ? (next) => { filterChangeRef.current = true; setFilterPending(true); setStatusFilter(next); } : undefined}
     onOpen={(id) => { if (onOpenProfile) onOpenProfile(id); else void getStaffProfile(id).then(setSelected).catch((e) => setError(e instanceof Error ? e.message : 'Profil yüklenemedi.')); }} />;
