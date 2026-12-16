@@ -9149,7 +9149,11 @@ html:has(.authenticated-shell--mobile .weekly-editor-actions) {
 .staff-operations .counter-grid > div { position: relative; }
 .staff-operations .counter-grid a { color: var(--accent); text-underline-offset: 0.2em; }
 .staff-operations .counter-grid a::after { content: ""; position: absolute; inset: 0; }
-.staff-operations .counter-grid > div:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
+.staff-operations .counter-grid > div:has(a:focus-visible) {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.staff-operations .counter-grid a:focus-visible { outline: none; }
 .staff-operations .counter-grid > div:has(a):hover { background: var(--surface-hover); }
 .staff-profile-detail .counter-grid dd { font-variant-numeric: tabular-nums; }
 .staff-profile-detail [data-counter="overdue"][data-positive="true"] dd { color: var(--warning); }

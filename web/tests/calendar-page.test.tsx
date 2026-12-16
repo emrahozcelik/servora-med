@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { PageCreateActionProvider, usePageCreateAction } from '../src/shell/page-create-action';
 import { CalendarPage } from '../src/calendar/CalendarPage';
 import { isoInstantToLocalDateTime } from '../src/jobs/scheduling';
 import type { CurrentUser } from '../src/services/api';
@@ -191,6 +192,28 @@ describe('CalendarPage', () => {
   it('ignores another assignee in calendar links for staff', async () => {
     await render(staff, '/calendar?assignedTo=staff-2');
     expect(calendarApi.listCalendar.mock.calls[0][0].assignedTo).toBeUndefined();
+  });
+
+  it('keeps both plan controls disabled for an unavailable assignee until a valid selection', async () => {
+    function TopbarAction() {
+      const action = usePageCreateAction();
+      return action && <button id="topbar-plan" disabled={action.disabled}>{action.label}</button>;
+    }
+    await act(async () => root.render(
+      <MemoryRouter initialEntries={['/calendar?assignedTo=missing']}>
+        <PageCreateActionProvider><TopbarAction /><CalendarPage user={manager} /></PageCreateActionProvider>
+      </MemoryRouter>,
+    ));
+    const disabled = () => Array.from(container.querySelectorAll<HTMLButtonElement>(
+      '#topbar-plan, .page-create-action',
+    ), button => button.disabled);
+    expect(disabled()).toEqual([true, true]);
+    const select = container.querySelector<HTMLSelectElement>('#calendar-personnel-filter')!;
+    await act(async () => {
+      select.value = 'staff-1';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(disabled()).toEqual([false, false]);
   });
 
   it('shows the Manager staff filter', async () => {

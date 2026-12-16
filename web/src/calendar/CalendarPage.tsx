@@ -866,9 +866,10 @@ export function CalendarPage({ user }: { user: CurrentUser }) {
     newPlanOpenerRef.current = opener;
     setEditing('new');
   }, []);
+  const createDisabled = missingAssignee || (user.role !== 'STAFF' && assignees.length === 0);
   useRegisterPageCreateAction({
     label: 'Yeni plan',
-    disabled: user.role !== 'STAFF' && assignees.length === 0,
+    disabled: createDisabled,
     run: openNewPlan,
   });
 
@@ -881,7 +882,7 @@ export function CalendarPage({ user }: { user: CurrentUser }) {
           <button
             type="button"
             className="primary-button page-create-action"
-            disabled={missingAssignee || (user.role !== 'STAFF' && assignees.length === 0)}
+            disabled={createDisabled}
             onClick={(event) => openNewPlan(event.currentTarget)}
           >
             Kişisel plan ekle
