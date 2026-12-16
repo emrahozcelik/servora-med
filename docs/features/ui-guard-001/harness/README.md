@@ -32,3 +32,6 @@ Phase 5:
 - On macOS, start `env.mjs` with a valid `LC_ALL` (for example
   `LC_ALL=en_US.UTF-8`). Without it, PostgreSQL 17 stops at startup with
   "postmaster became multithreaded during startup".
+- The calendar and backup cases (`G5-CALENDAR*`, `G5-BACKUP`) need `env.mjs`
+  started with `VS_MODULES_ON=1`. That turns `CALENDAR_ENABLED` and
+  `BACKUP_ENABLED` on in the isolated environment only.
