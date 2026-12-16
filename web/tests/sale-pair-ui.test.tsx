@@ -301,6 +301,7 @@ describe('SALE-002 S2 pair UI', () => {
         : null),
     });
 
+    expect(responsibilityText()).toContain('Yönetici kontrolüne gönderin');
     await act(async () => { buttonByName(host, 'Kontrole gönder')!.click(); await flush(); });
     const submitDialog = dialog();
     expect(submitDialog.textContent).toContain('Bu gönderim bağlı satış kaydını da onaya gönderir');
@@ -331,6 +332,7 @@ describe('SALE-002 S2 pair UI', () => {
     });
     await render(visit.id, staff, { visit, sale });
 
+    expect(responsibilityText()).not.toContain('Yönetici kontrolüne gönderin');
     await act(async () => { buttonByName(host, 'Kontrole gönder')!.click(); await flush(); });
     const submitDialog = dialog();
     const alert = submitDialog.querySelector('[role="alert"]');
@@ -641,6 +643,7 @@ describe('SALE-002 S2 pair UI', () => {
     });
     await render(sale.id, staff, { visit, sale, activeSale: 'none', saleOrigin: 'standalone' });
 
+    expect(responsibilityText()).toContain('Yönetici kontrolüne gönderin');
     const decision = host.querySelector('[data-job-decision-panel="true"]')!;
     const first = decision.querySelector('button');
     expect(first?.textContent?.trim()).toBe('Kontrole gönder');

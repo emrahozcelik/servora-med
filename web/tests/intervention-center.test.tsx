@@ -101,6 +101,7 @@ describe('intervention center active queue', () => {
     expect(first.querySelector('.intervention-priority')?.textContent).toBe('İş önceliği Normal');
     expect(first.querySelector('.intervention-offer-declined')?.textContent).toBe('Teklif reddedildi');
     expect(first.querySelector('.intervention-offer-declined + span')?.textContent).toContain('Personel talebi');
+    expect(first.querySelector('.intervention-case-summary')?.textContent).toContain('reddedildi · Personel');
     expect(second.querySelector('.intervention-risk')?.textContent).toContain('Normal');
     expect(second.querySelector('.intervention-priority')?.textContent).toBe('İş önceliği Yüksek');
     expect(second.querySelector('.intervention-offer-declined')).toBeNull();

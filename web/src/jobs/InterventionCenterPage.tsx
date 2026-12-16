@@ -115,10 +115,11 @@ function InterventionCard({ item, returnState, onOpen }: {
           {item.proposal && <div><dt>Personelin önerdiği zaman</dt><dd>{formatScheduledSlotRange(item.proposal.scheduledAt, item.proposal.scheduledEndsAt)}</dd></div>}
         </dl>
         <p className="intervention-case-summary">
-          {item.cases.slice(0, 2).map((entry) => (
+          {item.cases.slice(0, 2).map((entry, index) => (
             <span key={entry.kind + entry.sourceId}
               className={entry.kind === 'ASSIGNMENT_OFFER' && entry.state === 'DECLINED'
                 ? 'intervention-offer-declined' : undefined}>
+              {index > 0 && <span className="sr-only"> · </span>}
               {caseLabel(entry)}
             </span>
           ))}
