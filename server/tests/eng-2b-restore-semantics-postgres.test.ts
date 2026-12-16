@@ -98,12 +98,17 @@ type Group = {
   proposedAt: string; proposedType: string; proposedAssigneeId: string; instructions: string;
   origin: string; proposedBy: string;
 };
-type Operation = { intentId: string | null; receiptId: string; saleIntentId: string | null; key: string };
+type Operation = {
+  intentId: string | null; receiptId: string; saleIntentId: string | null; key: string; clientActionId: string;
+};
 type Submission = Operation & {
   id: string; card: string; activityId: string; previous: number; submitted: number; aGroup: Group | null;
   saleCard: string | null;
 };
-type Change = { id: string; receiptId: string; previous: string; from: number; to: number; before: Group; after: Group };
+type Change = {
+  id: string; receiptId: string; receiptClientActionId: string; previous: string; from: number; to: number;
+  before: Group; after: Group;
+};
 
 async function context(q: PoolClient): Promise<Ctx> {
   const org = await insert(q, 'organizations', { name: 'ENG2B Org', timezone: 'Europe/Istanbul' });
@@ -168,7 +173,10 @@ async function operation(q: PoolClient, c: Ctx, o: {
   });
   const intentId = await intent(o.card, key, o.expected);
   const saleIntentId = o.sale ? await intent(o.sale.card, `${key}:participant`, o.sale.expected) : null;
-  return { intentId, saleIntentId, key, receiptId: await receipt(q, c, o.user, key, clientActionId, requestHash) };
+  return {
+    intentId, saleIntentId, key, clientActionId,
+    receiptId: await receipt(q, c, o.user, key, clientActionId, requestHash),
+  };
 }
 
 const group = (c: Ctx, assignee: string): Group => ({
@@ -197,7 +205,7 @@ async function submit(q: PoolClient, c: Ctx, card: string, o: {
   const confirmation = o.confirmation ?? null;
   const activityId = await insert(q, 'job_card_activity_logs', {
     organization_id: c.org, job_card_id: card, actor_id: c.staffA, event_type: 'JOB_SUBMITTED_FOR_APPROVAL',
-    created_at: at(),
+    created_at: at(), client_action_id: op.clientActionId,
     metadata: JSON.stringify({ engHistory: {
       evidenceVersion: 1, kind: 'SUBMIT', submissionId: id, previousJobVersion: o.previous,
       resultingJobVersion: submitted, effectConfirmationUsed: confirmation !== null,
@@ -235,20 +243,27 @@ async function holdSlot(q: PoolClient, c: Ctx, sub: Submission, tip: string) {
 }
 
 async function change(q: PoolClient, c: Ctx, sub: Submission, o: {
-  previous: string; before: Group; after: Group; from: number; receiptId?: string; boundTo?: string;
+  previous: string; before: Group; after: Group; from: number;
+  shared?: { receiptId: string; clientActionId: string }; boundTo?: string;
 }): Promise<Change> {
-  const receiptId = o.receiptId
-    ?? await receipt(q, c, c.manager, `USER_OFFBOARDING:${o.before.proposedAssigneeId}`);
+  // offboarding.ts: one USER_OFFBOARDING receipt, activity `<client action id>:follow-up:<card>`.
+  const clientActionId = o.shared?.clientActionId ?? randomUUID();
+  const receiptId = o.shared?.receiptId
+    ?? await receipt(q, c, c.manager, `USER_OFFBOARDING:${o.before.proposedAssigneeId}`, clientActionId);
   const id = await insert(q, 'job_card_activity_logs', {
     organization_id: c.org, job_card_id: sub.card, actor_id: c.manager, event_type: 'JOB_FIELDS_UPDATED',
-    created_at: at(), meeting_proposal_submission_id: o.boundTo ?? sub.id,
+    created_at: at(), client_action_id: `${clientActionId}:follow-up:${sub.card}`,
+    meeting_proposal_submission_id: o.boundTo ?? sub.id,
     meeting_proposal_previous_activity_id: o.previous, meeting_proposal_receipt_id: receiptId,
     metadata: JSON.stringify({ engHistory: {
       evidenceVersion: 1, kind: 'PROPOSAL_CHANGE', source: 'STAFF_OFFBOARDING',
       previousJobVersion: o.from, resultingJobVersion: o.from + 1, before: o.before, after: o.after,
     } }),
   });
-  return { id, receiptId, previous: o.previous, from: o.from, to: o.from + 1, before: o.before, after: o.after };
+  return {
+    id, receiptId, receiptClientActionId: clientActionId, previous: o.previous, from: o.from, to: o.from + 1,
+    before: o.before, after: o.after,
+  };
 }
 
 type Kind = 'APPROVE' | 'REQUEST_REVISION' | 'WITHDRAW_FROM_APPROVAL' | 'CANCEL' | 'INVALIDATE';
@@ -265,16 +280,17 @@ async function resolve(q: PoolClient, c: Ctx, sub: Submission, o: {
   const chain = o.chain ?? [];
   const tip = chain.length === 0 ? sub.activityId : chain[chain.length - 1]!.id;
   const resolver = o.kind === 'INVALIDATE' ? c.admin : c.manager;
+  const invalidateActionId = randomUUID();
   const op: Operation = o.kind === 'INVALIDATE'
-    ? { intentId: null, saleIntentId: null, key: `JOB_INVALIDATE:${sub.card}`,
-      receiptId: await receipt(q, c, c.admin, `JOB_INVALIDATE:${sub.card}`) }
+    ? { intentId: null, saleIntentId: null, key: `JOB_INVALIDATE:${sub.card}`, clientActionId: invalidateActionId,
+      receiptId: await receipt(q, c, c.admin, `JOB_INVALIDATE:${sub.card}`, invalidateActionId) }
     : await operation(q, c, {
       card: sub.card, user: resolver, command: o.kind, expected: o.previous,
       sale: o.sale && { card: sub.saleCard!, expected: o.sale.previous },
     });
   const activityId = await insert(q, 'job_card_activity_logs', {
     organization_id: c.org, job_card_id: sub.card, actor_id: resolver, event_type: RESOLUTION_EVENT[o.kind],
-    created_at: at(),
+    created_at: at(), client_action_id: op.clientActionId,
     metadata: JSON.stringify({ engHistory: {
       evidenceVersion: 1, kind: 'RESOLUTION', submissionId: sub.id, resolutionId: id, resolutionKind: o.kind,
       previousJobVersion: o.previous, resultingJobVersion: o.previous + 1,
@@ -356,7 +372,10 @@ describe.skipIf(!url)('ENG-2b restore semantic checks — PostgreSQL (§5)', () 
     await inTransaction(async (q) => {
       await passes(q);
       await approvedCycle(q);
-      await pairCycle(q);
+      const pair = await pairCycle(q);
+      // The receipt completes after the intents (NOW() vs statement instant); no equality is imposed.
+      await q.query(`UPDATE processed_actions SET completed_at = completed_at + interval '5 seconds' WHERE id = $1`,
+        [pair.resolution.receiptId]);
       await passes(q);
 
       const c = await context(q);
@@ -371,12 +390,16 @@ describe.skipIf(!url)('ENG-2b restore semantic checks — PostgreSQL (§5)', () 
       const otherCard = await visitCard(q, c);
       const open = await submit(q, c, openCard, { previous: 1, aGroup: group(c, c.staffA) });
       const other = await submit(q, c, otherCard, { previous: 1, aGroup: group(c, c.staffA) });
-      const shared = await receipt(q, c, c.manager, `USER_OFFBOARDING:${c.staffA}`);
+      const sharedActionId = randomUUID();
+      const shared = {
+        clientActionId: sharedActionId,
+        receiptId: await receipt(q, c, c.manager, `USER_OFFBOARDING:${c.staffA}`, sharedActionId),
+      };
       const openLink = await change(q, c, open, {
-        previous: open.activityId, before: group(c, c.staffA), after: group(c, c.staffB), from: 2, receiptId: shared,
+        previous: open.activityId, before: group(c, c.staffA), after: group(c, c.staffB), from: 2, shared,
       });
       const otherLink = await change(q, c, other, {
-        previous: other.activityId, before: group(c, c.staffA), after: group(c, c.staffB), from: 2, receiptId: shared,
+        previous: other.activityId, before: group(c, c.staffA), after: group(c, c.staffB), from: 2, shared,
       });
       await holdSlot(q, c, open, openLink.id);
       await resolve(q, c, other, { kind: 'WITHDRAW_FROM_APPROVAL', previous: 3, chain: [otherLink] });
@@ -479,6 +502,47 @@ describe.skipIf(!url)('ENG-2b restore semantic checks — PostgreSQL (§5)', () 
         const g = await pairCycle(q);
         await q.query(`UPDATE job_card_lifecycle_intents SET operation_key = operation_key || ':1' WHERE id = $1`,
           [g.resolution.saleIntentId]);
+      }],
+      // Re-review P1-03: the activity carries the same operation identity.
+      ['submit activity from another client action', 'SUBMIT_EVIDENCE', async (q) => {
+        const g = await approvedCycle(q);
+        await q.query('UPDATE job_card_activity_logs SET client_action_id = $2 WHERE id = $1',
+          [g.sub.activityId, randomUUID()]);
+      }],
+      ['resolution activity from another client action', 'RESOLUTION_EVIDENCE', async (q) => {
+        const g = await approvedCycle(q);
+        await q.query('UPDATE job_card_activity_logs SET client_action_id = $2 WHERE id = $1',
+          [g.resolution.activityId, randomUUID()]);
+      }],
+      ['INVALIDATE activity from another client action', 'RESOLUTION_EVIDENCE', async (q) => {
+        const c = await context(q);
+        const sub = await submit(q, c, await visitCard(q, c), { previous: 1 });
+        const r = await resolve(q, c, sub, { kind: 'INVALIDATE', previous: 2 });
+        await q.query('UPDATE job_card_activity_logs SET client_action_id = $2 WHERE id = $1', [r.activityId, randomUUID()]);
+      }],
+      ['offboarding change bound to another offboarding receipt for the same target', 'CHAIN_SET', async (q) => {
+        const g = await approvedCycle(q);
+        const otherActionId = randomUUID();
+        const other = await receipt(q, g.c, g.c.manager, `USER_OFFBOARDING:${g.c.staffA}`, otherActionId);
+        await q.query('UPDATE job_card_activity_logs SET meeting_proposal_receipt_id = $2 WHERE id = $1', [g.link.id, other]);
+        await q.query(`UPDATE job_card_meeting_submission_resolutions
+                          SET proposal_change_evidence = jsonb_set(proposal_change_evidence, '{0,receiptId}', to_jsonb($2::text))
+                        WHERE id = $1`, [g.resolution.id, other]);
+      }],
+      ['offboarding change activity id of another card', 'CHAIN_SET', async (q) => {
+        const g = await approvedCycle(q);
+        await q.query('UPDATE job_card_activity_logs SET client_action_id = $2 WHERE id = $1',
+          [g.link.id, `${g.link.receiptClientActionId}:follow-up:${g.child}`]);
+      }],
+      ['sale submit participant completed at another instant', 'SALE_LINKS', async (q) => {
+        const g = await pairCycle(q);
+        await q.query(`UPDATE job_card_lifecycle_intents
+                          SET completed_at = completed_at + interval '1 millisecond' WHERE id = $1`, [g.sub.saleIntentId]);
+      }],
+      ['sale resolution participant completed at another instant', 'SALE_LINKS', async (q) => {
+        const g = await pairCycle(q);
+        await q.query(`UPDATE job_card_lifecycle_intents
+                          SET completed_at = completed_at - interval '1 second' WHERE id = $1`, [g.resolution.saleIntentId]);
       }],
     ];
     for (const [label, category, mutate] of cases) {

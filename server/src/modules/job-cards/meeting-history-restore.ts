@@ -306,6 +306,7 @@ export async function assertRestoredMeetingHistory(client: Queryable, schema = '
     const { rows } = await client.query(
       `SELECT s.*,
               sa.event_type AS submit_event_type, sa.actor_id AS submit_actor_id, sa.metadata AS submit_metadata,
+              sa.client_action_id AS submit_client_action_id,
               ${INTENT_JSON('si')} AS submit_intent, ${RECEIPT_JSON('sr')} AS submit_receipt,
               ${INTENT_JSON('ssi')} AS sale_submit_intent,
               d.open_submission_id AS detail_open_submission_id,
@@ -341,7 +342,8 @@ const INTENT_JSON = (alias: string) => `CASE WHEN ${alias}.id IS NULL THEN NULL 
   'client_action_id', ${alias}.client_action_id, 'operation_key', ${alias}.operation_key,
   'command', ${alias}.command, 'request_hash', ${alias}.request_hash,
   'expected_version', ${alias}.expected_version, 'state', ${alias}.state,
-  'reserved_at', ${alias}.reserved_at, 'expires_at', ${alias}.expires_at) END`;
+  'reserved_at', ${alias}.reserved_at, 'expires_at', ${alias}.expires_at,
+  'completed_at', ${alias}.completed_at) END`;
 const RECEIPT_JSON = (alias: string) => `CASE WHEN ${alias}.id IS NULL THEN NULL ELSE jsonb_build_object(
   'organization_id', ${alias}.organization_id, 'user_id', ${alias}.user_id,
   'client_action_id', ${alias}.client_action_id, 'operation_key', ${alias}.operation_key,
@@ -434,6 +436,7 @@ async function loadResolutions(client: Queryable, s: string, ids: string[]) {
   const { rows } = await client.query(
     `SELECT r.*,
             ra.event_type AS resolution_event_type, ra.actor_id AS resolution_actor_id,
+            ra.client_action_id AS resolution_client_action_id,
             ra.metadata AS resolution_metadata,
             ${INTENT_JSON('ri')} AS resolution_intent, ${RECEIPT_JSON('rr')} AS resolution_receipt,
             child.organization_id AS child_organization_id, child.source_job_card_id AS child_source,
@@ -455,7 +458,7 @@ async function loadResolutions(client: Queryable, s: string, ids: string[]) {
 
 async function loadChanges(client: Queryable, s: string, ids: string[]) {
   const { rows } = await client.query(
-    `SELECT a.id, a.organization_id, a.job_card_id, a.actor_id, a.event_type, a.metadata,
+    `SELECT a.id, a.organization_id, a.job_card_id, a.actor_id, a.event_type, a.metadata, a.client_action_id,
             a.meeting_proposal_submission_id, a.meeting_proposal_previous_activity_id,
             a.meeting_proposal_receipt_id, ${RECEIPT_JSON('p')} AS receipt
        FROM ${s}.job_card_activity_logs a
@@ -493,6 +496,8 @@ type OperationCheck = {
   userId: unknown;
   command: string;
   expectedVersion: unknown;
+  /** The activity written by the same command carries its client action id. */
+  activityClientActionId: unknown;
   intent: Rec;
   receipt: Rec;
   sale: { jobCardId: unknown; expectedVersion: unknown; intent: Rec } | null;
@@ -517,6 +522,7 @@ function verifyOperation(op: OperationCheck): 'OK' | 'ANCHOR' | 'SALE' {
     || intent.expected_version !== op.expectedVersion || intent.operation_key !== key
     || !completedReceipt(op.receipt, op.organizationId, op.userId, key)
     || op.receipt!.client_action_id !== intent.client_action_id
+    || op.activityClientActionId !== intent.client_action_id
     || (op.receipt!.request_hash ?? null) !== (intent.request_hash ?? null)
   ) {
     return 'ANCHOR';
@@ -532,6 +538,8 @@ function verifyOperation(op: OperationCheck): 'OK' | 'ANCHOR' | 'SALE' {
     || participant.client_action_id !== intent.client_action_id
     || (participant.request_hash ?? null) !== (intent.request_hash ?? null)
     || participant.reserved_at !== intent.reserved_at || participant.expires_at !== intent.expires_at
+    // SALE-002 §4.6: anchor and participants complete with one instant (the receipt does not).
+    || participant.completed_at !== intent.completed_at
   ) {
     return 'SALE';
   }
@@ -577,6 +585,7 @@ function verifySubmissionRow(
     userId: row.submitted_by,
     command: 'SUBMIT_FOR_APPROVAL',
     expectedVersion: row.previous_version,
+    activityClientActionId: row.submit_client_action_id,
     intent: row.submit_intent as Rec,
     receipt: row.submit_receipt as Rec,
     sale: row.sale_job_card_id === null ? null : {
@@ -597,6 +606,9 @@ function verifySubmissionRow(
       // belongs to the acting user and to the assignee the change moved away from.
       || !completedReceipt(change.receipt as Rec, change.organization_id, change.actor_id,
         `USER_OFFBOARDING:${evidence.before.proposedAssigneeId}`)
+      // offboarding.ts derives the activity id from the receipt's action id and this card.
+      || change.client_action_id
+        !== `${String((change.receipt as Record<string, unknown>).client_action_id)}:follow-up:${String(row.job_card_id)}`
     ) {
       return fail('CHAIN_SET');
     }
@@ -639,9 +651,11 @@ function verifySubmissionRow(
   }
   if (kind === 'INVALIDATE') {
     // The existing ADMIN critical action: no lifecycle intent, no sale effect.
+    const receipt = resolution.resolution_receipt as Rec;
     if (resolution.resolution_intent_id !== null
-      || !completedReceipt(resolution.resolution_receipt as Rec, row.organization_id, resolution.resolved_by,
-        `JOB_INVALIDATE:${String(row.job_card_id)}`)) {
+      || !completedReceipt(receipt, row.organization_id, resolution.resolved_by,
+        `JOB_INVALIDATE:${String(row.job_card_id)}`)
+      || resolution.resolution_client_action_id !== receipt!.client_action_id) {
       fail('RESOLUTION_EVIDENCE');
     }
   } else {
@@ -651,6 +665,7 @@ function verifySubmissionRow(
       userId: resolution.resolved_by,
       command: kind,
       expectedVersion: resolution.previous_version,
+      activityClientActionId: resolution.resolution_client_action_id,
       intent: resolution.resolution_intent as Rec,
       receipt: resolution.resolution_receipt as Rec,
       sale: resolution.sale_job_card_id === null ? null : {

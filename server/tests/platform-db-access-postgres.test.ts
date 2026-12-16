@@ -1085,18 +1085,19 @@ esac
     });
     // The meeting detail PK is job_card_id; there is no surrogate id column.
     await client.query('INSERT INTO job_card_meeting_details (job_card_id, organization_id) VALUES ($1, $2)', [card, org]);
-    // ENG-2b: the submit activity carries the V1 history marker of its snapshot.
+    // ENG-2b: the submit activity carries the V1 history marker of its snapshot
+    // and, like the 049 writer, the operation's client action id.
     const submissionId = randomUUID();
+    const clientActionId = randomUUID();
     const activity = await insertFixture(client, 'job_card_activity_logs', {
       organization_id: org, job_card_id: card, actor_id: user, event_type: 'JOB_SUBMITTED_FOR_APPROVAL',
-      created_at: '2026-12-01T10:00:00.000Z',
+      created_at: '2026-12-01T10:00:00.000Z', client_action_id: clientActionId,
       metadata: JSON.stringify({ engHistory: {
         evidenceVersion: 1, kind: 'SUBMIT', submissionId, previousJobVersion: 1, resultingJobVersion: 2,
         effectConfirmationUsed: false,
       } }),
     });
     // ENG-2b: intent and receipt share one 049 identity in the single namespace.
-    const clientActionId = randomUUID();
     const operationKey = `JOB_SUBMIT_FOR_APPROVAL:${card}`;
     const intent = await insertFixture(client, 'job_card_lifecycle_intents', {
       organization_id: org, job_card_id: card, user_id: user, client_action_id: clientActionId,
