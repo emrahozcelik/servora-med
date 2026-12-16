@@ -1,6 +1,6 @@
 # UI-009 P-09 · Detay ekranları ve bilgi hiyerarşisi
 
-16 Aralık 2026 · Wave 3 · Tasarım kararı bekleniyor · Kodlama ve yayın HOLD
+16 Aralık 2026 · Wave 3 · Tasarım kabul edildi · [Uygulama kanıtı](../evidence/ui-009-p09/README.md) · Merge ve yayın HOLD
 
 [Program yol haritası](2026-12-12-ui-009-standardization-roadmap.md) · [Tasarım kuralları](../../DESIGN.md#screen-principles-and-screen-types) · [UI-005](../../DECISIONS.md#ui-005-mobile-job-work-priority) · [P-08](2026-12-14-ui-009-p08-feedback-confirmation.md)
 
@@ -69,4 +69,4 @@ Değerler ekranın üstünden hedefin başlangıcına kadar CSS pikselidir. Eşl
 3. Aktif ve pasif, uzun isim, eksik irtibat, atanmış ve atanmamış yönetici, bağlı ve bağımsız satış, PM/V3, gecikme, hata, açık form ve kirli taslak senaryoları. Gerçek ikinci sayfadan dönüş, derin bağlantı ve getirilen bölüme odak doğrulanmalı.
 4. Yedi AppShell görünümü, Chromium ve WebKit, 44/88 px hedefler, Tab ve Shift+Tab, Enter, Escape, odak dönüşü, sabit menü açıklığı, büyütme ve azaltılmış hareket. [Connected Workflows kabulü](../features/connected-workflows-ui-acceptance.md) uygulanır. Fiziksel cihaz, Safari ve yardımcı teknoloji ayrıca ölçülür.
 
-Bu inceleme görsel tasarım kararı içindir. Etkileşim, yetkilendirme, fiziksel cihaz ve erişilebilirlik kabulü yapılmadı. Ürün kodu, P-10–P-13, PR, merge ve production için yeni işlem başlatılmadı.
+Yukarıdaki ölçümler ilk taslağa aittir. P-09.1 ikinci tasarımında mavi işlem açıklaması, yeşil hazırlık özeti ve görüşme bağlamında düzenleme onaylandı. Uygulama ölçümleri ayrı kanıt dizinindedir.

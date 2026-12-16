@@ -153,13 +153,13 @@ The Wave 1 cards are accepted policy. A card's acceptance is not the same as its
 | 2 | P-06 — Search and filters | CLOSED for two pilots | [#697 evidence](../evidence/ui-009-p06/README.md). One owner-accepted P3 for the temporary date draft. |
 | 2 | P-07 — State surfaces | CLOSED for four slices | [#699 acceptance](../evidence/ui-009-p07/README.md). Preserve session checks, render-time scope and independent reads. |
 | 2 | P-08 — Feedback and confirmation | CLOSED in measured scope | [#701](https://github.com/emrahozcelik/servora-med/pull/701) · [Closure record](2026-12-14-ui-009-p08-feedback-confirmation.md) · [Evidence](../evidence/ui-009-p08/final-review/). |
-| 3 | P-09 — Detail sections and progressive disclosure | [Design review](2026-12-16-ui-009-p09-detail-sections.md) · implementation HOLD | Domain-specific section order, readable facts and meaningful disclosure; reuse existing detail primitives. Do not force JobCard layout onto other records. |
+| 3 | P-09 — Detail sections and progressive disclosure | [Implementation review](2026-12-16-ui-009-p09-detail-sections.md) · implementation HOLD | Domain-specific section order, readable facts and meaningful disclosure; reuse existing detail primitives. Do not force JobCard layout onto other records. |
 | 3 | P-10 — Dashboard and metrics | Candidate / HOLD | Operations/decision center, truthful metric context, drill-in and connected navigation; use existing MetricStatistic and canonical counts. No decorative analytics or invented zero values. |
 | 3 | P-11 — Status, priority and badges | Candidate / HOLD | Codify already-owned StatusChip/PriorityChip and Two-Channel Rule; keep risk, priority, lifecycle and attention distinct. |
 | 3 | P-12 — Inputs beyond text | Candidate / HOLD | [Native date/time keyboard follow-up](2026-12-12-p12-native-date-time-keyboard-follow-up.md) starts with installed Safari and a physical keyboard. Preserve the existing WheelDateTimeField, ServoraSelect, PhoneInput and scheduling contracts. |
 | 3 | P-13 — Rhythm | Candidate / HOLD | Consistent spacing, density, typography/icon use and meaningful reduced-motion behavior; work within tokens and No-Container-Stack Rule, not a visual redesign. |
 
-Wave 3 starts with P-09 design only. P-10 through P-13 remain queued.
+Wave 3 starts with the four P-09 pilots. P-10 through P-13 remain queued.
 
 ## 7. What we will do next
 
@@ -249,11 +249,11 @@ Recommended progress measures for future review (no numeric target or current re
 | P-03 | CLOSED after #690 and successful exact-main CI |
 | Wave 2 | P-04, P-06, P-07 and P-08 CLOSED in measured scope (4/4). |
 | P-14 | PROTECTED |
-| Wave 3 | P-09 analysis and comparative designs GO. Code and P-10–P-13 HOLD. |
+| Wave 3 | P-09 implemented, under review. Merge and P-10–P-13 HOLD. |
 | General guards, UI-010 follow-up and NAV-200 | Separate decisions outside this packet |
 | Production | HOLD. The package receipt does not authorize deployment or activation. |
 
-Next checkpoint is the [P-09 design decision](2026-12-16-ui-009-p09-detail-sections.md) for job, customer, sale and staff detail screens. No deployment is part of this review.
+Next checkpoint is the [P-09 implementation review](2026-12-16-ui-009-p09-detail-sections.md) for job, customer, sale and staff detail screens. No deployment is part of this review.
 
 ## 12. Source and verification record
 
