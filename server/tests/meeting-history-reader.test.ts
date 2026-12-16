@@ -54,6 +54,28 @@ function legacy2a(overrides: Record<string, unknown> = {}): MeetingSubmissionRaw
 }
 
 const access = { canReadSale: () => true, canReadDelivery: () => true };
+const GROUP_A = {
+  proposedAt: '2026-12-08T09:00:00.000Z', proposedType: 'SALES_MEETING', proposedAssigneeId: STAFF,
+  instructions: 'Rutin ziyaret.', origin: 'SYSTEM', proposedBy: MANAGER,
+};
+const GROUP_B = { ...GROUP_A, proposedAssigneeId: CONTACT };
+
+function approvalWith(item: Record<string, unknown>): MeetingSubmissionRaw {
+  const raw = legacy2a();
+  raw.resolution = {
+    id: RESOLUTION, resolution_kind: 'APPROVE', previous_version: 3, resolved_version: 4,
+    resolved_at: '2026-12-01T12:00:00.000Z', proposal_change_evidence: [item],
+  };
+  raw.resolutionMetadata = { engHistory: {
+    evidenceVersion: 1, kind: 'RESOLUTION', submissionId: SUBMISSION, resolutionId: RESOLUTION,
+    resolutionKind: 'APPROVE', previousJobVersion: 3, resultingJobVersion: 4,
+  } };
+  return raw;
+}
+const VALID_ITEM = {
+  activityId: CHANGE_ACTIVITY, previousActivityId: SUBMIT_ACTIVITY, receiptId: CHANGE_RECEIPT, actorId: MANAGER,
+  previousJobVersion: 2, resultingJobVersion: 3, source: 'STAFF_OFFBOARDING', before: GROUP_A, after: GROUP_B,
+};
 
 describe('P1-01 — LEGACY_JOB010_2A needs the full frozen 2a evidence', () => {
   it('keeps LEGACY_NOT_HELD_2A for a complete 2a snapshot', () => {
@@ -86,10 +108,8 @@ describe('P1-02 — no internal intent or receipt id reaches the API', () => {
       proposal_change_evidence: [{
         activityId: CHANGE_ACTIVITY, previousActivityId: SUBMIT_ACTIVITY, receiptId: CHANGE_RECEIPT,
         actorId: MANAGER, previousJobVersion: 2, resultingJobVersion: 3, source: 'STAFF_OFFBOARDING',
-        before: { proposedAt: null, proposedType: null, proposedAssigneeId: null, instructions: null,
-          origin: null, proposedBy: null },
-        after: { proposedAt: null, proposedType: null, proposedAssigneeId: null, instructions: null,
-          origin: null, proposedBy: null },
+        before: GROUP_A,
+        after: GROUP_B,
       }],
     };
     raw.resolutionMetadata = { engHistory: {
@@ -105,10 +125,8 @@ describe('P1-02 — no internal intent or receipt id reaches the API', () => {
     expect(detail.resolution.proposalChangeEvidence).toEqual([{
       activityId: CHANGE_ACTIVITY, previousActivityId: SUBMIT_ACTIVITY, actorId: MANAGER,
       previousJobVersion: 2, resultingJobVersion: 3, source: 'STAFF_OFFBOARDING',
-      before: { proposedAt: null, proposedType: null, proposedAssigneeId: null, instructions: null,
-        origin: null, proposedBy: null },
-      after: { proposedAt: null, proposedType: null, proposedAssigneeId: null, instructions: null,
-        origin: null, proposedBy: null },
+      before: GROUP_A,
+      after: GROUP_B,
     }]);
   });
 
@@ -125,6 +143,36 @@ describe('P1-02 — no internal intent or receipt id reaches the API', () => {
     expect(() => projectSubmissionDetail(raw, access)).toThrow(expect.objectContaining({
       code: 'MEETING_HISTORY_INTEGRITY_VIOLATION',
     }));
+  });
+});
+
+describe('P1-02 re-review — nested proposal fields are typed, not only named', () => {
+  it('accepts the valid stored item', () => {
+    expect(() => projectSubmissionDetail(approvalWith(VALID_ITEM), access)).not.toThrow();
+  });
+
+  it('rejects wrong types or vocabularies instead of passing them to the API', () => {
+    for (const before of [
+      { ...GROUP_A, instructions: { receiptId: CHANGE_RECEIPT } },
+      { ...GROUP_A, instructions: [CHANGE_RECEIPT] },
+      { ...GROUP_A, proposedAssigneeId: { id: RESOLUTION_INTENT } },
+      { ...GROUP_A, proposedAt: '2026-02-30T09:00:00.000Z' },
+      { ...GROUP_A, proposedType: 'WAREHOUSE' },
+      { ...GROUP_A, origin: 'MANUAL' },
+      { ...GROUP_A, extra: CHANGE_RECEIPT },
+    ]) {
+      expect(() => projectSubmissionDetail(approvalWith({ ...VALID_ITEM, before }), access))
+        .toThrow(expect.objectContaining({ code: 'MEETING_HISTORY_INTEGRITY_VIOLATION' }));
+    }
+    for (const item of [
+      { ...VALID_ITEM, actorId: { id: CHANGE_RECEIPT } },
+      { ...VALID_ITEM, source: 'MANUAL' },
+      { ...VALID_ITEM, previousJobVersion: 0 },
+      { ...VALID_ITEM, extra: CHANGE_RECEIPT },
+    ]) {
+      expect(() => projectSubmissionDetail(approvalWith(item), access))
+        .toThrow(expect.objectContaining({ code: 'MEETING_HISTORY_INTEGRITY_VIOLATION' }));
+    }
   });
 });
 

@@ -112,7 +112,7 @@ function proposalFields(value: unknown): EngHistoryProposalFields {
   exactKeys(value, ['proposedAt', 'proposedType', 'proposedAssigneeId', 'instructions', 'origin', 'proposedBy']);
   const { proposedAt, instructions } = value;
   if (typeof proposedAt !== 'string' || !INSTANT_PATTERN.test(proposedAt)
-    || Number.isNaN(Date.parse(proposedAt))) {
+    || Number.isNaN(Date.parse(proposedAt)) || new Date(proposedAt).toISOString() !== proposedAt) {
     throw meetingHistoryIntegrityViolation();
   }
   if (typeof instructions !== 'string' || instructions.trim() === '') throw meetingHistoryIntegrityViolation();
@@ -123,6 +123,39 @@ function proposalFields(value: unknown): EngHistoryProposalFields {
     instructions,
     origin: oneOf(value.origin, PROPOSAL_ORIGINS),
     proposedBy: uuid(value.proposedBy),
+  };
+}
+
+/** One element of a stored APPROVE `proposal_change_evidence` array (restore keeps the receipt id). */
+export type EngHistoryStoredProposalChange = {
+  activityId: string;
+  previousActivityId: string;
+  receiptId: string;
+  actorId: string;
+  previousJobVersion: number;
+  resultingJobVersion: number;
+  source: EngHistoryProposalChangeSource;
+  before: EngHistoryProposalFields;
+  after: EngHistoryProposalFields;
+};
+
+/** Exact keys, types and vocabularies; anything else is an integrity violation. */
+export function parseStoredProposalChange(value: unknown): EngHistoryStoredProposalChange {
+  if (!isPlain(value)) throw meetingHistoryIntegrityViolation();
+  exactKeys(value, [
+    'activityId', 'previousActivityId', 'receiptId', 'actorId', 'previousJobVersion', 'resultingJobVersion',
+    'source', 'before', 'after',
+  ]);
+  return {
+    activityId: uuid(value.activityId),
+    previousActivityId: uuid(value.previousActivityId),
+    receiptId: uuid(value.receiptId),
+    actorId: uuid(value.actorId),
+    previousJobVersion: positiveVersion(value.previousJobVersion),
+    resultingJobVersion: positiveVersion(value.resultingJobVersion),
+    source: oneOf(value.source, ENG_HISTORY_PROPOSAL_CHANGE_SOURCES),
+    before: proposalFields(value.before),
+    after: proposalFields(value.after),
   };
 }
 
