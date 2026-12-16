@@ -21,7 +21,7 @@ const sizeMap: Record<string, number> = {
   small: 32,
 };
 
-const tones = ['--accent-soft', '--canvas', '--rule', '--frame'];
+const tones = ['--accent-soft', '--canvas', '--rule', '--success-soft'];
 
 function avatarTone(id: string): string {
   let hash = 0;
