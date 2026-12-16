@@ -9061,7 +9061,7 @@ html:has(.authenticated-shell--mobile .weekly-editor-actions) {
 .overview-kpis .servora-metric-statistic:has(a) h3::after {
   content: '›' / '';
   color: var(--accent);
-  font-size: 1.2em;
+  font-size: 1.125rem;
 }
 .overview-kpis .servora-metric-statistic:has(a:focus-visible) {
   outline: 3px solid var(--accent);
