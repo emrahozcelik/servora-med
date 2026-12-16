@@ -1,8 +1,8 @@
-import { avatarVersionSql } from '../people/avatar-version-sql.js';
 import { isSalePairCommand, PAIR_OPERATION_KEYS } from './sale-pair-policy.js';
 import { productiveWorkOnly } from './productive-work-sql.js';
 import { resolveGoverningRevision } from './overdue-breach-producer.js';
 import { assigneeAtInstantSql } from './assignment-history-sql.js';
+import { avatarVersionSql } from '../people/avatar-version-sql.js';
 import {
   parseRecoveryEvidence,
   validRecoveryEvidenceSql,
