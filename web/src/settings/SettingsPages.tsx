@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import { Link } from 'react-router-dom';
 
 import { validatePasswordChange } from '../PasswordChange';
+import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
 import { paths } from '../paths';
 import { changePassword, type CurrentUser } from '../services/api';
 import { removeUserAvatar, uploadOwnAvatar, userAvatarSrc } from '../services/avatar-api';
@@ -112,6 +113,10 @@ export function ProfileSettingsPage({
       : user.avatarVersion;
   const avatarSrc = userAvatarSrc(user.id, effectiveAvatarVersion);
   const busy = processing || saving || removing;
+  const guard = useUnsavedChanges(
+    saving || removing ? 'saving' : processing || preview ? 'dirty' : null,
+    'Profil fotoğrafı', { sameRecord: samePathname },
+  );
 
   useEffect(() => {
     if (error) errorRef.current?.focus();
@@ -193,6 +198,7 @@ export function ProfileSettingsPage({
       setStatus('Profil fotoğrafı güncellendi.');
       setFocusTarget('change');
       onIdentityChanged?.();
+      guard.saved();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Profil fotoğrafı kaydedilemedi.');
     } finally {
@@ -212,6 +218,7 @@ export function ProfileSettingsPage({
       setStatus('Profil fotoğrafı kaldırıldı.');
       setFocusTarget('upload');
       onIdentityChanged?.();
+      guard.saved();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Profil fotoğrafı kaldırılamadı.');
     } finally {

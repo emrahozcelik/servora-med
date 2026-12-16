@@ -202,16 +202,20 @@ describe('profile avatar UI, helpers, and parsers', () => {
       await act(async () => { fileInput.dispatchEvent(new Event('change', { bubbles: true })); });
     };
 
+    const protectedDraft = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
     await choose();
+    expect(protectedDraft()).toBe(true);
     expect(document.activeElement?.textContent?.trim()).toBe('Fotoğrafı kaydet');
 
     const cancel = Array.from(container.querySelectorAll<HTMLButtonElement>('.profile-photo-actions button'))[0]!;
     await act(async () => { cancel.click(); });
+    expect(protectedDraft()).toBe(false);
     expect(document.activeElement?.textContent?.trim()).toBe('Fotoğraf yükle');
 
     await choose();
     const save = Array.from(container.querySelectorAll<HTMLButtonElement>('.profile-photo-actions button'))[1]!;
     await act(async () => { save.click(); });
+    expect(protectedDraft()).toBe(false);
     expect(document.activeElement?.textContent?.trim()).toBe('Fotoğrafı değiştir');
   });
 
