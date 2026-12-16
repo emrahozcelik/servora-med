@@ -71,7 +71,7 @@ V2 yanıtının kart sürümü, detay ve açık gönderim kısmı tek SQL ifades
 
 - **Liste:** `GET /job-cards/:id/meeting-submissions?limit=&beforeVersion=`. `submitted_version DESC`; `beforeVersion` verilirse yalnız daha küçük sürümler. `limit` 1–50, varsayılan 20. Yanıt `items`, `nextBeforeVersion` (son sayfada `null`) ve `writerCoverage`. Geçersiz `limit`/`beforeVersion` (tamsayı değil, aralık dışı, tekrarlı ya da bilinmeyen parametre) 400 `VALIDATION_ERROR`. Sıra 087'deki benzersiz (kurum, kart, `submitted_version`) anahtarına dayanır. Sayfalar arasında gelen yeni gönderim önceki satırları tekrarlatmaz. Güncel taslak geçmişe yansıtılmaz.
 - **Tek gönderim:** `GET /job-cards/:id/meeting-submissions/:submissionId`. Snapshot'ın tamamı, varsa kapanışı (A/B/C, `proposal_change_evidence`, değişiklik kaynakları) ve snapshot'ın kendi `snapshot_version`/`resolution_version` değerleri. Kurum ve kart kapsamı dışındaki kimlik 404.
-- **Yetki:** Her istekte detay okumasıyla aynı denetim (Staff yalnız güncel atanan, `assertCanViewMeetingResult`). Eski imleç veya snapshot kimliği yeniden atanmış Staff'a 404 verir. Eş satış ve teslimat kimlikleri yalnız mevcut satış okuma yeteneği geçerse yanıta girer; aksi halde alanlar yoktur. Tarihçe öncesi kartta liste boştur ve `writerCoverage: NONE` döner; geçmiş uydurulmaz.
+- **Yetki:** Her istekte detay okumasıyla aynı denetim (Staff yalnız güncel atanan, `assertCanViewMeetingResult`). Eski imleç veya snapshot kimliği yeniden atanmış Staff'a 404 verir. Eş satış ve teslimat kimlikleri yalnız istemci `includeSaleCapability=true` gönderdiğinde ve okuyucu o kartı okuyabildiğinde (Yönetici/Admin kurum içinde, Personel yalnız kendisine atanmışsa) yanıta girer; aksi halde alanlar yoktur. 049 intent ve makbuz kimlikleri yanıta hiç girmez. Tarihçe öncesi kartta liste boştur ve `writerCoverage: NONE` döner; geçmiş uydurulmaz.
 
 ### 4.3 K2 sınıflandırması
 
@@ -91,7 +91,7 @@ V2 yanıtının kart sürümü, detay ve açık gönderim kısmı tek SQL ifades
 
 ### 4.4 Bütünlük hataları
 
-Okumada iki açık gönderim adayı, güncel WAITING_APPROVAL çevriminin kapanmış görünmesi, §3 kanıt biçimi ihlali ve K3 ile çelişen saklanan legacy değer 500 `MEETING_HISTORY_INTEGRITY_VIOLATION` verir. Log yalnız kod, kart kimliği ve ihlal kategorisini taşır; ad, özet, müşteri sözü veya makbuz gövdesi yazılmaz.
+Okumada iki açık gönderim adayı, güncel WAITING_APPROVAL çevriminin kapanmış görünmesi, §3 kanıt biçimi ihlali ve K3 ile çelişen saklanan legacy değer 500 `MEETING_HISTORY_INTEGRITY_VIOLATION` verir. Hata sabit bir kod ve genel bir mesaj taşır; ad, özet, müşteri sözü veya makbuz gövdesi hataya yazılmaz. Okuyucu, kayıtlı geçmiş kanıtını (§3) fiziksel satırlarla karşılaştırır: gönderim işareti yoksa, türü, gönderim kimliği, sürümleri veya teyit kullanımı uymuyorsa, kapanış işareti kapanış satırıyla uyuşmuyorsa hata verir.
 
 ## 5. ENG-2b sözleşme özeti
 
