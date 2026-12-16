@@ -105,6 +105,7 @@ async function verifyLogin(page, viewport, captureName) {
   await page.goto(`${url}/login?surface=login`, { waitUntil: 'load' });
   await page.locator('#login-title').waitFor({ state: 'visible' });
   await page.evaluate(() => document.fonts.ready);
+  await page.locator('.login-brand img').evaluate(image => image.decode());
   const m = await measureLogin(page);
   const label = `${viewport.name} login`;
 
