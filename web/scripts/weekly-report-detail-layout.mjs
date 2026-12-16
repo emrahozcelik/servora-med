@@ -702,6 +702,10 @@ async function runCase(browser, baseUrl, viewport, spec, failures) {
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
       );
       console.log(JSON.stringify({ case: `${label} 200%`, overflowX: zoomed }));
+      const panelOverflow = await page.locator('.workflow-responsibility-next').evaluateAll(
+        panels => panels.some(panel => panel.scrollWidth > panel.clientWidth + 1),
+      );
+      if (panelOverflow) failures.push(`${label} 200%: responsibility content exceeds its column`);
       if (zoomed) failures.push(`${label} 200%: horizontal overflow`);
     }
 

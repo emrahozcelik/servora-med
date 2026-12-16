@@ -30,7 +30,7 @@ import { LoadingSkeleton } from '../ui/antd/LoadingSkeleton';
 import { OperationalCard } from '../ui/antd/OperationalCard';
 import { ResultState } from '../ui/antd/ResultState';
 import { SettingsTabs } from '../ui/antd/SettingsTabs';
-import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
+import { useUnsavedChanges } from '../navigation/unsaved-changes';
 
 type BackupSection = 'overview' | 'backups' | 'schedule' | 'storage';
 
@@ -381,12 +381,12 @@ function ScheduleSection({
     defaultScope: policy.defaultScope,
   }), [policy]);
   // UI-GUARD-001 phase 5: a changed schedule exists only in this form until
-  // saved. The record is the page (pathname); its query parameters hold the view.
+  // saved. The `?section=` query selects which section is mounted, so another
+  // section unmounts this form: the record is path + query (the default).
   const edited = (Object.keys(draft) as Array<keyof BackupPolicyInput>).some((key) => draft[key] !== policy[key]);
   const scheduleGuard = useUnsavedChanges(
     pending ? 'saving' : edited ? 'dirty' : null,
     'Zamanlanmış yedekleme politikası',
-    { sameRecord: samePathname },
   );
 
   async function submit(event: FormEvent<HTMLFormElement>) {

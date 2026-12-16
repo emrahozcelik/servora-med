@@ -744,7 +744,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     await closeMeetingDrawer();
 
     expect(host.querySelector('.meeting-draft-status')?.textContent).toBe('Kaydedilmemiş değişiklikler var.');
-    expect(host.querySelector('.meeting-details dl')?.textContent).toContain(meetingDetails.meetingSummary);
+    expect(host.querySelector('.meeting-details .meeting-result-more')?.textContent).toContain(meetingDetails.meetingSummary);
     expect(host.textContent).not.toContain('Yerel görüşme taslağı');
     // VISIT-SUBMIT-001: an unsaved draft no longer reaches the submit dialog.
     const submit = buttonByName(host, 'Kontrole gönder')!;

@@ -80,6 +80,9 @@ try {
     ...process.env, NODE_ENV: 'development', HOST: '127.0.0.1', PORT: String(apiPort), DATABASE_URL: databaseUrl,
     CORS_ORIGIN: webOrigin, HEALTH_SCHEMA_VERSION: '', CALENDAR_ENABLED: 'false', MESSAGING_ENABLED: 'false',
     WEB_PUSH_ENABLED: 'false', LOGIN_RATE_LIMIT_MAX: '1000', JOB_ASSIGNMENT_WINDOW_ENABLED: 'true', LATENESS_ALERTS_ENABLED: 'true', ...(process.env.VS_FLAGS_ON ? { PAST_MEETING_RECOVERY_ENABLED: 'true', JOB_OUTCOME_REVIEW_ENABLED: 'true' } : {}),
+    // UI-GUARD-001 phase 5 real-build check: calendar and backup policy UI.
+    // Feature flags only; no backup engine, encryption or remote storage.
+    ...(process.env.VS_MODULES_ON ? { CALENDAR_ENABLED: 'true', BACKUP_ENABLED: 'true' } : {}),
     // Geolocation ON (production-like submit capture path). The Google geocoder
     // is configured with a dummy key and every outbound googleapis request is
     // refused by the preload below, so no external call can leave the host.

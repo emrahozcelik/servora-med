@@ -1,10 +1,12 @@
 # UI-009 P-08 · Geri bildirim ve onay
 
-14 Aralık 2026 · Uygulandı · Nihai inceleme · Production HOLD
+16 Aralık 2026 · Ölçülen kapsamda kapandı · Wave 2 tamamlandı
+
+#701, `fa96fed346730c41ac6939112733b8d502a67c26` ile main’e alındı. [Main CI](https://github.com/emrahozcelik/servora-med/actions/runs/49375656014) paketleme dahil 10/10 geçti. [P-09 tasarım incelemesi](2026-12-16-ui-009-p09-detail-sections.md) sıradaki adımdır.
 
 ## Kapanış değerlendirmesi
 
-[Draft PR #701](https://github.com/emrahozcelik/servora-med/pull/701) · `feat/ui-009-p08-feedback` · [Kaynak `972dc65`](https://github.com/emrahozcelik/servora-med/commit/972dc65c786f61ece9b0d3857e917732ee535fff) · [Kanıt `419feb9`](https://github.com/emrahozcelik/servora-med/commit/419feb9e89e2db24d3cf73bf463dc8733c29dd15) · Main tabanı `73202cb` · Birleşim `9f147a3` · Kanıt arşivi `docs/evidence/ui-009-p08/` (PR #701 dalında)
+[PR #701](https://github.com/emrahozcelik/servora-med/pull/701) · `feat/ui-009-p08-feedback` · [Kaynak `972dc65`](https://github.com/emrahozcelik/servora-med/commit/972dc65c786f61ece9b0d3857e917732ee535fff) · [Kanıt `419feb9`](https://github.com/emrahozcelik/servora-med/commit/419feb9e89e2db24d3cf73bf463dc8733c29dd15) · Main tabanı `73202cb` · Birleşim `9f147a3` · [Nihai kanıt arşivi](../evidence/ui-009-p08/final-review/)
 
 | Dilim | Kaynak | Kabul edilen davranış |
 | --- | --- | --- |
@@ -26,8 +28,8 @@ Bağımsız ürün incelemesi güncel main ile birleştirilmiş ağaçta iki yen
 
 - **Kalıcı testler:** `notification-center.test.tsx` 56 → 67 test. P2-1 için ilk committed DOM örneklemesi; P2-2 için gecikmiş başarılı aktivasyon, başarısız aktivasyon (genel hata, 401, 403), başarılı/başarısız dismiss, başarılı/başarısız toplu temizleme ve okunanları temizleme senaryoları; ayrıca güncel main'deki PM/V3 `job.outcome_review_requested` ve `job.outcome_review_answered` bildirimlerinin render ve iş kartı navigasyonu. Yeni testlerin 10/11'i düzeltme öncesi kaynakta başarısız olur (`10 failed | 57 passed`); PM/V3 kapsam testi eski kaynakta da geçer.
 - **Yerel doğrulama (Node `v22.23.4`):** `npm run build` PASS; `npm run bundle:check` PASS (110 JS chunk, tümü ≤ 500.000 byte); `npm test -- --run` **314/314 dosya, 4.358/4.358 test** PASS; P-08 tarayıcı kabulü **39/39 akış, 0 hata, 156/156 gerçek hedef, 70 ekran görüntüsü** PASS; `smoke:responsive` PASS; `smoke:c2` 116/116 kontrol, 40 yüzey PASS; P-02.4 21/21, P-03 35/35, P-04 28/28, P-06 22/22, P-07 44/44, P-07 oturum 14/14 PASS.
-- **Kanıt:** `624438e` için ilk arşiv (`docs/evidence/ui-009-p08/`, 70 görüntü, `results.json`, `SHA256SUMS`) korunur; `972dc65` için ölçüm ve görüntüler `docs/evidence/ui-009-p08/final-review/` alt klasöründe ve `final-review/SHA256SUMS` içindedir. `419feb9` ürün ağacı `972dc65` ile birebir aynıdır. #701 exact-head hosted CI (`419feb9`, [koşu 49355439919](https://github.com/emrahozcelik/servora-med/actions/runs/49355439919)) 9/9 uygulanabilir kontrolle geçti (release-package atlandı, 0 hata); PR mergeable ve CLEAN.
-- **Ölçülmeyen sınırlar:** Fiziksel mobil/masaüstü cihazlar, kurulu Safari, fiziksel tarayıcı yakınlaştırması, sanal klavye, ekran okuyucu/yardımcı teknoloji ve canlı PostgreSQL/Fastify yetki kabulü yerel sentetik koşuda `NOT_RUN`. Kapsam değişiminin ilk DOM'u jsdom'da React Profiler ile doğrulandı; gerçek tarayıcıda eski verinin ekranda kalma süresi ayrıca ölçülmedi. #700 dokümantasyonu #701'den ayrı tutulur. Merge, Wave 3, aktivasyon ve production `HOLD`; owner onayı gerekir.
+- **Kanıt:** `624438e` için ilk arşiv (`docs/evidence/ui-009-p08/`, 70 görüntü, `results.json`, `SHA256SUMS`) korunur; `972dc65` için ölçüm ve görüntüler `docs/evidence/ui-009-p08/final-review/` alt klasöründe ve `final-review/SHA256SUMS` içindedir. `419feb9` ürün ağacı `972dc65` ile birebir aynıdır. #701 exact-head hosted CI (`419feb9`, [koşu 49355439919](https://github.com/emrahozcelik/servora-med/actions/runs/49355439919)) 9/9 uygulanabilir kontrolle geçti (release-package atlandı, 0 hata); PR birleştirildi.
+- **Ölçülmeyen sınırlar:** Fiziksel mobil/masaüstü cihazlar, kurulu Safari, fiziksel tarayıcı yakınlaştırması, sanal klavye, ekran okuyucu/yardımcı teknoloji ve canlı PostgreSQL/Fastify yetki kabulü yerel sentetik koşuda `NOT_RUN`. Kapsam değişiminin ilk DOM'u jsdom'da React Profiler ile doğrulandı; gerçek tarayıcıda eski verinin ekranda kalma süresi ayrıca ölçülmedi. #700 dokümantasyonu #701'den ayrı tutulur. Bu kapanış yeni bir yayın veya aktivasyon yetkisi vermez.
 
 Aşağıdaki tasarım önerisi bölümü tarihsel kayıttır. Uygulama sonuçları için bu kapanış değerlendirmesi ve PR #701 kanıtları esastır.
 
