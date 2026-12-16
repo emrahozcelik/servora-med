@@ -327,15 +327,42 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .sign-in .password-toggle:focus-visible { outline-offset: -3px; }
 .sign-in .form-checkbox-row { margin-top: 0.375rem; min-height: 44px; font-weight: 500; }
 .sign-in .form-checkbox-row label { min-height: 44px; }
-.sign-in .form-checkbox-row + .primary-button { margin-top: 0.5rem; }
+.sign-in .form-checkbox-row + .form-checkbox-row { margin-top: 0; }
+.sign-in #account-hint { margin: 0 0 0 1.7rem; color: var(--muted); }
+.sign-in .login-form-wrap .primary-button { margin-top: 1rem; }
+.remembered-account { margin-top: 1rem; }
+.account-preview { display: flex; align-items: center; gap: 0.75rem; }
+.account-preview strong { min-width: 0; overflow-wrap: anywhere; font-size: 0.9375rem; }
+.account-actions { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 0.5rem; }
+.account-actions button {
+  min-height: 44px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.account-actions button:hover { text-decoration: underline; }
+@media (max-width: 23rem) {
+  .account-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .account-actions button { text-wrap: balance; }
+}
+.remembered-account + .field-group { margin-top: 0.25rem; }
 .sign-in .password-caps-hint:empty { margin-top: -0.375rem; }
 .sign-in .form-help { color: var(--muted); margin: 1rem 0 0; text-align: center; overflow-wrap: anywhere; }
 @media (max-height: 620px) {
   .login-panel.sign-in { padding-block: 0.5rem; }
-  .sign-in .login-form-wrap { padding: 1rem; }
-  .sign-in-brand { margin-bottom: 1rem; }
-  .sign-in .field-group, .sign-in .login-form-wrap .primary-button { margin-top: 0.875rem; }
-  .sign-in .form-help { margin-top: 0.625rem; }
+  .sign-in .login-form-wrap { padding: 0.5rem 1rem; }
+  .sign-in-brand { margin-bottom: 0.5rem; }
+  .sign-in .login-brand img { width: 5rem; }
+  .sign-in-brand .eyebrow { margin-top: 0.25rem; }
+  .sign-in .field-group, .sign-in .login-form-wrap .primary-button,
+  .sign-in .form-help, .remembered-account { margin-top: 0.5rem; }
+  .sign-in .form-checkbox-row { margin-top: 0; }
+  .sign-in .remembered-account + .field-group { margin-top: 0; }
+  .sign-in #account-hint { margin-left: 0; }
 }
 .password-caps-hint { color: var(--warning); }
 .field-hint,

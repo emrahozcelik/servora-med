@@ -9,6 +9,8 @@ import {
 
 import { useLocation } from 'react-router-dom';
 
+import { forgetAccount, rememberedEmail, rememberAfterLogin } from './services/remembered-account';
+import { UserAvatar } from './ui/antd/UserAvatar';
 import { AppRouter } from './AppRouter';
 import { AppShell } from './AppShell';
 import { setDocumentTitle } from './document-title';
@@ -56,12 +58,36 @@ function LoginScreen({ onAuthenticated, initialError = '' }: {
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(initialError);
+  const [account, setAccount] = useState(rememberedEmail);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [capsLockOn, setCapsLockOn] = useState(false);
   const errorRef = useRef<HTMLDivElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
+
+  // Never replace an in-progress login with another tab's identity.
+  useEffect(() => {
+    if (!account) return;
+    function onStorage() {
+      if (rememberedEmail() === account) return;
+      setAccount(null);
+      setPasswordVisible(false);
+      setCapsLockOn(false);
+      setError('');
+    }
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [account]);
+
+  function resetAccount() {
+    const removed = forgetAccount();
+    setError(removed ? '' : 'Kayıt silinemedi. Tarayıcınızdan bu sitenin verilerini temizleyin.');
+    setAccount(null);
+    setPasswordVisible(false);
+    setCapsLockOn(false);
+    if (removed) requestAnimationFrame(() => emailRef.current?.focus());
+  }
 
   // Mount-only on purpose: focusing when a submit error clears would steal
   // focus while the user is retrying.
@@ -70,6 +96,8 @@ function LoginScreen({ onAuthenticated, initialError = '' }: {
     if (typeof window.matchMedia !== 'function') return;
     if (window.matchMedia(LOGIN_INITIAL_FOCUS_QUERY).matches) emailRef.current?.focus();
   }, []);
+
+  const initialsSource = account?.split('@')[0]?.split(/[._+-]+/).filter(Boolean).join(' ');
 
   function syncCapsLock(event: ReactKeyboardEvent<HTMLInputElement>) {
     setCapsLockOn(event.getModifierState('CapsLock'));
@@ -80,11 +108,13 @@ function LoginScreen({ onAuthenticated, initialError = '' }: {
     setPending(true); setError('');
     const data = new FormData(event.currentTarget);
     try {
-      onAuthenticated(await login({
-        email: String(data.get('email') ?? ''),
+      const user = await login({
+        email: account ?? String(data.get('email') ?? ''),
         password: String(data.get('password') ?? ''),
         rememberMe: data.has('rememberMe'),
-      }));
+      });
+      rememberAfterLogin(user.email, data.has('rememberAccount'));
+      onAuthenticated(user);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Giriş yapılamadı. Lütfen tekrar deneyin.');
     } finally { setPending(false); }
@@ -103,8 +133,18 @@ function LoginScreen({ onAuthenticated, initialError = '' }: {
 
         {error && <div className="form-error" role="alert" tabIndex={-1} ref={errorRef}>{error}</div>}
 
-        <form onSubmit={submit} aria-describedby="login-help">
-          <div className="field-group">
+        <form key={account ?? ''} onSubmit={submit} aria-describedby="login-help">
+          {account ? <div className="remembered-account">
+            <div className="account-preview">
+              <span aria-hidden="true"><UserAvatar name={initialsSource || account} /></span>
+              <strong dir="auto">{account}</strong>
+              <input type="hidden" name="email" autoComplete="username" value={account} />
+            </div>
+            <div className="account-actions">
+              <button type="button" disabled={pending} onClick={resetAccount}>Farklı hesapla giriş yap</button>
+              <button type="button" disabled={pending} onClick={resetAccount}>Bu cihazdan kaldır</button>
+            </div>
+          </div> : <div className="field-group">
             <label htmlFor="email">E-posta</label>
             <input
               id="email"
@@ -116,7 +156,7 @@ function LoginScreen({ onAuthenticated, initialError = '' }: {
               disabled={pending}
               ref={emailRef}
             />
-          </div>
+          </div>}
           <div className="field-group">
             <label htmlFor="password">Parola</label>
             <div className="password-field">
@@ -163,6 +203,16 @@ function LoginScreen({ onAuthenticated, initialError = '' }: {
             <input type="checkbox" name="rememberMe" id="remember-me" disabled={pending} />
             <label htmlFor="remember-me">Oturumu açık tut</label>
           </div>
+          <div className="form-checkbox-row">
+            <input type="checkbox" name="rememberAccount" id="remember-account" autoComplete="off"
+              aria-describedby="account-hint" disabled={pending} />
+            <label htmlFor="remember-account">Bu cihazda hesabımı hatırla</label>
+          </div>
+          <p id="account-hint" className="field-hint">
+            {account
+              ? 'Kişisel cihazınızda seçin. Seçmezseniz girişte kayıt silinir.'
+              : 'Yalnızca kişisel cihazınızda kullanın.'}
+          </p>
           <button className="primary-button" type="submit" disabled={pending}>
             {pending ? 'Giriş yapılıyor…' : 'Giriş yap'}
           </button>
@@ -227,6 +277,12 @@ export function App(props: AppProps) {
 function CustomerApp({ initialUser }: AppProps) {
   const [user, setUser] = useState<CurrentUser | null | undefined>(initialUser);
   const [identityError, setIdentityError] = useState('');
+
+  useEffect(() => {
+    if (!user) return;
+    const saved = rememberedEmail();
+    if (saved && saved !== user.email) forgetAccount();
+  }, [user]);
 
   useEffect(() => {
     if (user === undefined) return;
