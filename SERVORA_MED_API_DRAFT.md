@@ -1385,7 +1385,9 @@ type guard, meeting-result visibility); only then is the version or paging input
   resolution (`null` while open). An id outside the card, organization or UUID format returns
   `404 MEETING_SUBMISSION_NOT_FOUND`. Sale participant ids appear only with
   `includeSaleCapability=true` and when the caller can read that sale card; internal intent
-  and receipt ids are never serialized.
+  and receipt ids are never serialized, including inside `resolution.proposalChangeEvidence`,
+  which is projected with an explicit field list (`activityId`, `previousActivityId`,
+  `actorId`, `previousJobVersion`, `resultingJobVersion`, `source`, `before`, `after`).
 - History evidence that does not match the physical rows returns
   `500 MEETING_HISTORY_INTEGRITY_VIOLATION` with a fixed generic message; no name, summary,
   customer statement or receipt body is placed in the error.

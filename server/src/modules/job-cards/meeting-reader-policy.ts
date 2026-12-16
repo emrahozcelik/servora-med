@@ -126,7 +126,31 @@ export type SnapshotClassificationInput = {
   validationBranch: string;
   meetingAt: Date | null;
   submittedAt: Date;
+  /** Frozen JOB-010 2a evidence of this snapshot (veri ve okuma §3 step 4). */
+  metContactId: string | null;
+  metContactName: string | null;
+  legacyNextFollowUpAt: Date | null;
+  legacyOutcome: string | null;
+  legacyUnsuccessfulReason: string | null;
+  meetingSummary: string | null;
 };
+
+/**
+ * Step 4 needs every 2a fact of the snapshot together: no meeting time, no
+ * met contact, no legacy follow-up time, FOLLOW_UP_REQUIRED with a valid reason
+ * and a summary. Anything else is contradictory evidence (step 5).
+ */
+function hasJob010TwoAEvidence(input: SnapshotClassificationInput): boolean {
+  return input.meetingAt === null
+    && input.metContactId === null
+    && input.metContactName === null
+    && input.legacyNextFollowUpAt === null
+    && input.legacyOutcome === 'FOLLOW_UP_REQUIRED'
+    && input.legacyUnsuccessfulReason !== null
+    && NOT_HELD_REASONS.has(input.legacyUnsuccessfulReason)
+    && input.meetingSummary !== null
+    && input.meetingSummary.trim() !== '';
+}
 
 export function classifySnapshot(input: SnapshotClassificationInput): K2Class {
   if (input.source === 'TYPED') {
@@ -144,6 +168,8 @@ export function classifySnapshot(input: SnapshotClassificationInput): K2Class {
     }
     return 'LEGACY_HELD';
   }
-  if (input.validationBranch === 'LEGACY_JOB010_2A') return 'LEGACY_NOT_HELD_2A';
+  if (input.validationBranch === 'LEGACY_JOB010_2A') {
+    return hasJob010TwoAEvidence(input) ? 'LEGACY_NOT_HELD_2A' : 'UNKNOWN_LEGACY';
+  }
   throw meetingHistoryIntegrityViolation();
 }

@@ -476,9 +476,15 @@ describe('classifySnapshot — K2 snapshot (§4.3)', () => {
   });
 
   it('returns LEGACY_NOT_HELD_2A for LEGACY_JOB010_2A', () => {
-    expect(classifySnapshot({
-      source: 'LEGACY', validationBranch: 'LEGACY_JOB010_2A',
-      meetingAt: null, submittedAt,
-    })).toBe('LEGACY_NOT_HELD_2A');
+    const evidence = {
+      source: 'LEGACY' as const, validationBranch: 'LEGACY_JOB010_2A',
+      meetingAt: null, submittedAt, metContactId: null, metContactName: null, legacyNextFollowUpAt: null,
+      legacyOutcome: 'FOLLOW_UP_REQUIRED', legacyUnsuccessfulReason: 'CONTACT_BUSY', meetingSummary: 'Görüşülemedi.',
+    };
+    expect(classifySnapshot(evidence)).toBe('LEGACY_NOT_HELD_2A');
+    // Contradictory frozen evidence lowers the class instead of asserting NOT_HELD.
+    expect(classifySnapshot({ ...evidence, metContactId: '55555555-5555-4555-8555-555555555555',
+      metContactName: 'Dr. Ayşe' })).toBe('UNKNOWN_LEGACY');
+    expect(classifySnapshot({ ...evidence, legacyUnsuccessfulReason: null })).toBe('UNKNOWN_LEGACY');
   });
 });

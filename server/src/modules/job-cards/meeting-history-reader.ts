@@ -73,7 +73,14 @@ export type MeetingReadModel = {
 export function assertCurrentCycleIntegrity(model: MeetingReadModel) {
   if (model.status !== 'WAITING_APPROVAL') return;
   const marker = parseEngHistoryEvidence(model.lastSubmitMetadata);
-  if (marker === null) return;
+  if (marker === null) {
+    // Only an unbound pre-writer submit is legacy. A latest submit that owns a
+    // snapshot, or a slot that is still held, is physical history without its marker.
+    if (model.lastSubmitSubmissionId !== null || model.openSubmissionId !== null) {
+      throw meetingHistoryIntegrityViolation();
+    }
+    return;
+  }
   if (
     marker.kind !== 'SUBMIT'
     || model.lastSubmitSubmissionId === null
@@ -297,11 +304,18 @@ export function verifySubmissionEvidence(raw: MeetingSubmissionRaw): K2Class {
       throw meetingHistoryIntegrityViolation();
     }
   }
+  const date = (value: unknown) => (value === null || value === undefined ? null : new Date(value as string));
   return classifySnapshot({
     source: s.source as 'LEGACY' | 'TYPED',
     validationBranch: String(s.validation_branch),
-    meetingAt: s.meeting_at === null ? null : new Date(s.meeting_at as string),
+    meetingAt: date(s.meeting_at),
     submittedAt: new Date(s.submitted_at as string),
+    metContactId: nullable(s.met_contact_id),
+    metContactName: nullable(s.met_contact_name),
+    legacyNextFollowUpAt: date(s.legacy_next_follow_up_at),
+    legacyOutcome: nullable(s.legacy_outcome),
+    legacyUnsuccessfulReason: nullable(s.legacy_unsuccessful_reason_code),
+    meetingSummary: nullable(s.meeting_summary),
   });
 }
 
@@ -401,6 +415,44 @@ export function projectSubmissionDetail(raw: MeetingSubmissionRaw, access: Meeti
   return detail;
 }
 
+const PROPOSAL_FIELDS = ['proposedAt', 'proposedType', 'proposedAssigneeId', 'instructions', 'origin', 'proposedBy'] as const;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function projectProposalFields(value: unknown) {
+  if (!isRecord(value) || !PROPOSAL_FIELDS.every((field) => field in value)) {
+    throw meetingHistoryIntegrityViolation();
+  }
+  return Object.fromEntries(PROPOSAL_FIELDS.map((field) => [field, value[field]]));
+}
+
+/**
+ * The stored APPROVE evidence keeps the receipt id for restore; the API shows an
+ * explicit field list only. Internal intent and receipt ids are never serialized.
+ */
+function projectProposalChangeEvidence(value: unknown) {
+  if (value === null || value === undefined) return null;
+  if (!Array.isArray(value)) throw meetingHistoryIntegrityViolation();
+  return value.map((item) => {
+    if (!isRecord(item)) throw meetingHistoryIntegrityViolation();
+    const { activityId, previousActivityId, actorId, previousJobVersion, resultingJobVersion, source } = item;
+    if (
+      typeof activityId !== 'string' || typeof previousActivityId !== 'string' || typeof actorId !== 'string'
+      || !Number.isSafeInteger(previousJobVersion) || !Number.isSafeInteger(resultingJobVersion)
+      || typeof source !== 'string'
+    ) {
+      throw meetingHistoryIntegrityViolation();
+    }
+    return {
+      activityId, previousActivityId, actorId, previousJobVersion, resultingJobVersion, source,
+      before: projectProposalFields(item.before),
+      after: projectProposalFields(item.after),
+    };
+  });
+}
+
 function projectResolution(r: Record<string, unknown>, access: MeetingHistoryAccess) {
   const resolution: Record<string, unknown> = {
     id: r.id,
@@ -416,7 +468,7 @@ function projectResolution(r: Record<string, unknown>, access: MeetingHistoryAcc
     invalidationReasonCode: nullable(r.invalidation_reason_code),
     revisionCorrectionDueAt: instant(r.revision_correction_due_at),
     decisionKind: nullable(r.decision_kind),
-    proposalChangeEvidence: nullable(r.proposal_change_evidence),
+    proposalChangeEvidence: projectProposalChangeEvidence(r.proposal_change_evidence),
     proposalPreserved: nullable(r.proposal_preserved),
     preapprovalOperationalChange: nullable(r.preapproval_operational_change),
     managerAdjusted: nullable(r.manager_adjusted),
