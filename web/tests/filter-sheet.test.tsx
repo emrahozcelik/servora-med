@@ -354,6 +354,8 @@ describe('filter sheets and active counts', () => {
       .map((option) => [option.value, option.textContent]);
     expect(labels).toEqual([
       ['active', 'Aktif'],
+      ['openWork', 'Açık işler'],
+      ['completedThisMonth', 'Bu ay tamamlandı'],
       ['closed', 'Kapalı'],
       ['all', 'Tümü'],
       ['NEW', 'Atandı'],

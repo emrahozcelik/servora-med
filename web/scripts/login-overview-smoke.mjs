@@ -75,6 +75,7 @@ async function measureLogin(page) {
       const bounds = element?.getBoundingClientRect();
       return bounds ? { width: bounds.width, height: bounds.height } : null;
     };
+    const brand = document.querySelector('.login-brand .dunya-dental-brand')?.getBoundingClientRect();
     const toggle = document.querySelector('.password-toggle');
     return {
       viewportWidth: window.innerWidth,
@@ -85,8 +86,11 @@ async function measureLogin(page) {
       titleText: document.querySelector('#login-title')?.textContent ?? null,
       eyebrowCount: document.querySelectorAll('.eyebrow').length,
       buildIdentityCount: document.querySelectorAll('.build-identity').length,
+      brandOffset: brand ? Math.abs(brand.left + brand.width / 2 - window.innerWidth / 2) : Infinity,
       brandWidth: document.querySelector('.login-brand .dunya-dental-brand')?.getBoundingClientRect().width ?? 0,
-      formWidth: document.querySelector('.login-form-wrap')?.getBoundingClientRect().width ?? 0,
+      card: document.querySelector('.login-form-wrap')?.getBoundingClientRect().toJSON(),
+      eyeInsideField: Boolean(toggle?.querySelector('svg[aria-hidden="true"]')) &&
+        toggle.getBoundingClientRect().right <= document.querySelector('.password-field').getBoundingClientRect().right,
       toggleRect: rect(toggle),
       toggleName: toggle?.getAttribute('aria-label') ?? null,
       togglePressed: toggle?.getAttribute('aria-pressed') ?? null,
@@ -103,6 +107,7 @@ async function verifyLogin(page, viewport, captureName) {
   await page.goto(`${url}/login?surface=login`, { waitUntil: 'load' });
   await page.locator('#login-title').waitFor({ state: 'visible' });
   await page.evaluate(() => document.fonts.ready);
+  await page.locator('.login-brand img').evaluate(image => image.decode());
   const m = await measureLogin(page);
   const label = `${viewport.name} login`;
 
@@ -114,10 +119,11 @@ async function verifyLogin(page, viewport, captureName) {
     `scrollHeight=${m.scrollHeight} viewport=${m.viewportHeight}`);
   check(`${label} no horizontal overflow`, m.scrollWidth <= m.viewportWidth + 1,
     `scrollWidth=${m.scrollWidth} viewport=${m.viewportWidth}`);
+  if (viewport.width <= 720) check(`${label} centered logo`, m.brandOffset <= 1, `offset=${m.brandOffset}`);
   check(`${label} brand visible`, m.brandWidth > 0, `brandWidth=${m.brandWidth}`);
-  check(`${label} form keeps its centred column width`,
-    Math.abs(m.formWidth - Math.min(m.viewportWidth - 32, 400)) <= 1,
-    `formWidth=${m.formWidth} viewport=${m.viewportWidth}`);
+  check(`${label} centered card with side gutters`, m.card?.left >= 12 && m.card.width <= 480
+    && Math.abs(m.card.left + m.card.right - m.viewportWidth) <= 1, JSON.stringify(m.card));
+  check(`${label} eye icon inside password field`, m.eyeInsideField, 'missing or outside field');
   check(`${label} password toggle target`, Boolean(m.toggleRect)
     && m.toggleRect.width >= 44 && m.toggleRect.height >= 44,
   m.toggleRect ? `${m.toggleRect.width}x${m.toggleRect.height}` : 'missing');

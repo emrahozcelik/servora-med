@@ -3,11 +3,13 @@ import type { Pool } from 'pg';
 import type { SqlExecutor } from '../../db/executor.js';
 import {
   ACTIVE_JOB_CARD_STATUSES,
+  OPEN_WORK_STATUSES,
   type FollowUpProposalOrigin,
   type JobCardStatus,
   type JobCardType,
   type JobChangeRequestReasonCode,
 } from '../job-cards/types.js';
+import { productiveWorkOnly } from '../job-cards/productive-work-sql.js';
 import { currentOverduePredicateSql } from '../job-cards/overdue-contract.js';
 import { assigneeAtInstantSql } from '../job-cards/assignment-history-sql.js';
 import type { ReportsReadModel } from './ports.js';
@@ -355,14 +357,6 @@ const FOLLOW_UP_CHILD_WORK_TYPES = PRODUCTIVE_WORK_TYPES.filter((type) => type !
 const followUpChildTypeBucketsSql = () => FOLLOW_UP_CHILD_WORK_TYPES
   .map((type, index) => `('${type}', ${index + 1})`)
   .join(',\n    ');
-/**
- * Productive-work aggregate guard. Completion/execution/performance measures
- * must not count weekly reports as performed service work. Status counters
- * (open/waiting/revision) intentionally still include them: an outstanding
- * weekly report is outstanding assigned work.
- */
-const productiveWorkOnly = (alias: string) => `${alias}.type <> 'WEEKLY_REPORT'`;
-
 // Closed SQL source selection, shared by list/count/aggregate producers.
 const saleReadableJobsSql = (includeSaleCapability: boolean) => includeSaleCapability
   ? 'job_cards' : "(SELECT * FROM job_cards WHERE type <> 'SALE')";
@@ -385,7 +379,7 @@ SELECT requested.staff_user_id,
   to_char(organization_range.to_date, 'YYYY-MM-DD') AS to_date,
   organization_range.timezone,
   COUNT(jc.id) FILTER (
-    WHERE jc.status IN ('NEW', 'ACCEPTED', 'IN_PROGRESS')
+    WHERE jc.status IN (${OPEN_WORK_STATUSES.map(status => `'${status}'`).join(', ')})
   )::int AS open_job_cards,
   COUNT(jc.id) FILTER (
     WHERE jc.status = 'WAITING_APPROVAL'

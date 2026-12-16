@@ -74,7 +74,7 @@ export const MEETING_DETAIL_FIELDS = [
   'meetingAt', 'outcome', 'unsuccessfulReason', 'meetingSummary', 'nextFollowUpAt', 'metContactId',
 ] as const;
 export const JOB_CARD_STATUS_FILTERS = [
-  'active', 'closed', 'all', ...JOB_CARD_STATUSES,
+  'active', 'openWork', 'completedThisMonth', 'closed', 'all', ...JOB_CARD_STATUSES,
 ] as const;
 export const LIFECYCLE_COMMANDS = [
   'ACCEPT_ASSIGNMENT', 'DECLINE_ASSIGNMENT', 'RELEASE_ASSIGNMENT', 'START',

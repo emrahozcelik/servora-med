@@ -60,10 +60,10 @@ function base(id: string) {
   };
 }
 
-function render(userArg = user) {
+function render(userArg = user, staffRecipientId?: string) {
   const c = document.createElement('div'); document.body.appendChild(c);
   const r = createRoot(c);
-  act(() => { r.render(<MemoryRouter initialEntries={['/messages']}><MessagingPage user={userArg} /></MemoryRouter>); });
+  act(() => { r.render(<MemoryRouter initialEntries={[{ pathname: '/messages', state: { staffRecipientId } }]}><MessagingPage user={userArg} /></MemoryRouter>); });
   return { container: c, root: r, unmount: () => { r.unmount(); c.remove(); } };
 }
 
@@ -78,6 +78,20 @@ function deferred<T>() {
 const emptyList = { items: [], nextCursor: null };
 
 describe('Messaging M4 context-first creation flow', () => {
+  it.each(['staff-2', 'unavailable'])('validates the suggested profile recipient %s before selection', async (id) => {
+    mockListConversations.mockResolvedValue(emptyList);
+    mockGetUnread.mockResolvedValue(0);
+    mockListRecipients.mockResolvedValue([{ id: 'staff-2', name: 'Ayşe', role: 'STAFF' }]);
+    const { container, unmount } = render(user, id);
+    await tick();
+    await tick();
+    expect(mockListRecipients).toHaveBeenCalledWith('GENERAL');
+    expect(container.querySelector<HTMLInputElement>('input[aria-label="Ayşe"]')?.checked).toBe(id === 'staff-2');
+    if (id === 'unavailable') expect(container.textContent).toContain('mesaj alabilecek kişiler arasında değil');
+    expect(mockCreate).not.toHaveBeenCalled();
+    unmount();
+  });
+
   it('hides the conversation list while composing a new conversation', async () => {
     mockListConversations.mockResolvedValue({ items: [conv({ id: 'conv-existing', title: 'Mevcut konuşma' })], nextCursor: null });
     mockGetUnread.mockResolvedValue(0);

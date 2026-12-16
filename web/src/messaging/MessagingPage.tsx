@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { ApiError, type CurrentUser } from '../services/api';
 import {
   archiveConversation,
@@ -176,6 +176,8 @@ export function MessagingPage({
   const onUnavailableRef = useRef(onUnavailable);
   useEffect(() => { onUnavailableRef.current = onUnavailable; });
   const [searchParams] = useSearchParams();
+  const { state, key: locationKey } = useLocation();
+  const openedProfileKey = useRef<string | null>(null);
   const [listState, setListState] = useState<ListState>({ kind: 'loading' });
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [conversationView, setConversationView] = useState<ConversationListView>('active');
@@ -725,7 +727,7 @@ export function MessagingPage({
     }
   }, []);
 
-  const loadCreateParticipants = useCallback(async (contextType: 'GENERAL' | 'CUSTOMER') => {
+  const loadCreateParticipants = useCallback(async (contextType: 'GENERAL' | 'CUSTOMER', staffRecipientId?: string) => {
     const seq = ++createParticipantsSeqRef.current;
     setCreateParticipantsLoading(true);
     setCreateParticipantsError(null);
@@ -733,6 +735,13 @@ export function MessagingPage({
       const recipients = await listRecipients(contextType);
       if (createParticipantsSeqRef.current !== seq) return;
       setCreateParticipants(recipients);
+      if (staffRecipientId) {
+        if (recipients.some(recipient => recipient.id === staffRecipientId && recipient.role === 'STAFF')) {
+          setSelectedParticipantIds([staffRecipientId]);
+        } else {
+          setCreateFlowError('Bu personel şu anda mesaj alabilecek kişiler arasında değil.');
+        }
+      }
     } catch (error) {
       if (createParticipantsSeqRef.current !== seq) return;
       setCreateParticipantsError(error instanceof Error ? error.message : 'Katılımcılar yüklenemedi.');
@@ -742,6 +751,7 @@ export function MessagingPage({
   }, []);
 
   const openCreateFlow = useCallback(() => {
+    createParticipantsSeqRef.current++;
     setCreateOpen(true);
     setCreateContext('JOB');
     setSelectedJob(null);
@@ -754,12 +764,14 @@ export function MessagingPage({
   }, [loadJobs]);
 
   const closeCreateFlow = useCallback((restoreFocus: boolean) => {
+    createParticipantsSeqRef.current++;
     setCreateOpen(false);
     setCreateFlowError(null);
     if (restoreFocus) window.setTimeout(() => createTriggerRef.current?.focus(), 0);
   }, []);
 
   const switchCreateContext = useCallback((context: CreateContext) => {
+    createParticipantsSeqRef.current++;
     setCreateContext(context);
     setSelectedJob(null);
     setSelectedCustomer(null);
@@ -778,6 +790,18 @@ export function MessagingPage({
       loadCreateParticipants('GENERAL');
     }
   }, [loadJobs, loadCustomers, loadCreateParticipants]);
+
+  // A profile may suggest a recipient. Only the current server list can select one.
+  useEffect(() => {
+    const id = state?.staffRecipientId;
+    if (typeof id !== 'string' || !id || !canCreate || !user.capabilities?.messaging ||
+        listState.kind !== 'loaded' || openedProfileKey.current === locationKey || searchParams.has('conversation')) return;
+    openedProfileKey.current = locationKey;
+    setCreateOpen(true);
+    setCreateContext('GENERAL');
+    setSelectedParticipantIds([]);
+    void loadCreateParticipants('GENERAL', id);
+  }, [state, canCreate, user.capabilities?.messaging, listState.kind, locationKey, searchParams, loadCreateParticipants]);
 
   const reopenJobSearch = useCallback(() => {
     setSelectedJob(null);

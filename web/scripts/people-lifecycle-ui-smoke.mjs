@@ -90,6 +90,14 @@ async function runCase(browser, engine, scenario, width, height) {
       assert.equal(await page.locator('.people-list > li').count(), 6, 'filter reset returns to first page');
     }
     if (scenario === 'staff') {
+      const wide = await page.locator('.staff-directory').evaluate(element =>
+        element.clientWidth >= 50 * parseFloat(getComputedStyle(element).fontSize));
+      assert.equal(await page.locator('.staff-columns').isVisible(), wide);
+      const query = page.getByRole('searchbox', { name: 'Ad veya bölge' });
+      await query.fill('izmir');
+      assert.deepEqual(await page.locator('.people-title-link').allTextContents(), ['Barış Yıldız']);
+      await page.getByRole('button', { name: 'Temizle', exact: true }).click();
+      assert.equal(await page.locator('.people-list > li').count(), 6);
       await page.getByRole('group', { name: 'Personel durumu' }).getByRole('button', { name: 'Pasif' }).click();
       await page.getByText('Seçilen personel listesi yükleniyor…').waitFor();
       assert.equal(await page.locator('.people-list > li').count(), 0, 'stale staff rows hidden while loading');
@@ -133,7 +141,7 @@ try {
     try {
       for (const [scenario, width, height] of [
         ['users', 390, 844], ['users', 1440, 900],
-        ['staff', 390, 844], ['staff', 1440, 900],
+        ['staff', 390, 844], ['staff', 768, 1024], ['staff', 1440, 900],
         ['detail-manager', 390, 844], ['detail-manager', 1440, 900],
         ['detail-manager-active', 390, 844], ['detail-manager-active', 1440, 900],
         ['detail-staff', 390, 844], ['users-empty', 390, 844],

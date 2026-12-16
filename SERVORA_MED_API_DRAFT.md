@@ -560,6 +560,12 @@ offset
 `type` accepts exactly `PRODUCT_DELIVERY`, `GENERAL_TASK`, or `SALES_MEETING`. Repeated scalar filters,
 unknown values, and unknown query keys return `400 VALIDATION_ERROR`.
 
+The list-only `status=openWork` covers NEW, ACCEPTED and IN_PROGRESS.
+`status=completedThisMonth` covers COMPLETED productive work (excluding WEEKLY_REPORT)
+with `manager_approved_at` in the organization-local calendar month of the request,
+including the first midnight and excluding the next. Both support `assignedTo`
+within the authenticated scope. Neither changes the five-state `active` filter.
+
 `overdue=true` is a server-owned filter: the backend resolves the authoritative request
 time through the organization timezone and applies `status IN (active statuses)` with
 `due_date IS NOT NULL` and `due_date < (requestTime AT TIME ZONE organization.timezone)::date`.
