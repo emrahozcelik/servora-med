@@ -515,7 +515,7 @@ export type AssignmentOffer = {
   openedAt: string;
   acceptanceDueAt: string;
   urgentReason: AssignmentOfferUrgentReason | null;
-  assignee: RelatedName & { avatarVersion?: string };
+  assignee: RelatedName;
   /** When the offer was closed; null while it still waits for an answer. */
   closedAt: string | null;
   /** The recorded closer: a Staff answer or a management action. */

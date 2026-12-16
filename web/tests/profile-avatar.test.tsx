@@ -26,7 +26,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const avatarMocks = vi.hoisted(() => ({
   prepareAvatarBlob: vi.fn(),
-  uploadOwnAvatar: vi.fn(),
+  uploadUserAvatar: vi.fn(),
   removeUserAvatar: vi.fn(),
 }));
 
@@ -38,7 +38,7 @@ vi.mock('../src/settings/avatar-image', async (importOriginal) => ({
 
 vi.mock('../src/services/avatar-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/services/avatar-api')>()),
-  uploadOwnAvatar: (...args: unknown[]) => avatarMocks.uploadOwnAvatar(...args),
+  uploadUserAvatar: (...args: unknown[]) => avatarMocks.uploadUserAvatar(...args),
   removeUserAvatar: (...args: unknown[]) => avatarMocks.removeUserAvatar(...args),
 }));
 
@@ -116,7 +116,7 @@ describe('profile avatar UI, helpers, and parsers', () => {
     document.body.append(container);
     root = createRoot(container);
     avatarMocks.prepareAvatarBlob.mockReset();
-    avatarMocks.uploadOwnAvatar.mockReset();
+    avatarMocks.uploadUserAvatar.mockReset();
     avatarMocks.removeUserAvatar.mockReset();
   });
 
@@ -148,7 +148,7 @@ describe('profile avatar UI, helpers, and parsers', () => {
   it('shows preview with Vazgeç before Fotoğrafı kaydet in DOM order, saves via PUT, and refreshes identity', async () => {
     const preparedBlob = new Blob([new Uint8Array(128)], { type: 'image/webp' });
     avatarMocks.prepareAvatarBlob.mockResolvedValue(preparedBlob);
-    avatarMocks.uploadOwnAvatar.mockResolvedValue({ avatarVersion: 'deadbeef' });
+    avatarMocks.uploadUserAvatar.mockResolvedValue({ avatarVersion: 'deadbeef' });
     const onIdentityChanged = vi.fn();
 
     const createObjectUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview-1');
@@ -175,7 +175,7 @@ describe('profile avatar UI, helpers, and parsers', () => {
       (footerButtons[1] as HTMLButtonElement).click();
     });
 
-    expect(avatarMocks.uploadOwnAvatar).toHaveBeenCalledWith('user-1', preparedBlob);
+    expect(avatarMocks.uploadUserAvatar).toHaveBeenCalledWith('user-1', preparedBlob);
     expect(onIdentityChanged).toHaveBeenCalledTimes(1);
     const status = container.querySelector('[role="status"]');
     expect(status?.textContent).toBe('Profil fotoğrafı güncellendi.');
@@ -185,7 +185,7 @@ describe('profile avatar UI, helpers, and parsers', () => {
   it('moves keyboard focus with the photo step and keeps the file input out of Tab order (lead review)', async () => {
     const preparedBlob = new Blob([new Uint8Array(128)], { type: 'image/webp' });
     avatarMocks.prepareAvatarBlob.mockResolvedValue(preparedBlob);
-    avatarMocks.uploadOwnAvatar.mockResolvedValue({ avatarVersion: 'feedface' });
+    avatarMocks.uploadUserAvatar.mockResolvedValue({ avatarVersion: 'feedface' });
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview-focus');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
 
@@ -241,7 +241,7 @@ describe('profile avatar UI, helpers, and parsers', () => {
     expect(document.activeElement).toBe(alert);
 
     avatarMocks.prepareAvatarBlob.mockResolvedValueOnce(preparedBlob);
-    avatarMocks.uploadOwnAvatar.mockRejectedValueOnce(new Error('Sunucuya ulaşılamadı.'));
+    avatarMocks.uploadUserAvatar.mockRejectedValueOnce(new Error('Sunucuya ulaşılamadı.'));
 
     Object.defineProperty(fileInput, 'files', { value: [file], configurable: true });
     await act(async () => {
@@ -293,6 +293,35 @@ describe('profile avatar UI, helpers, and parsers', () => {
     expect(avatarMocks.removeUserAvatar).toHaveBeenCalledWith('user-1');
     expect(onIdentityChanged).toHaveBeenCalledTimes(1);
     expect(container.querySelector('[role="status"]')?.textContent).toBe('Profil fotoğrafı kaldırıldı.');
+  });
+
+  it('targets the selected active account, never the ADMIN viewing it', async () => {
+    const blob = new Blob(['crop'], { type: 'image/webp' });
+    avatarMocks.prepareAvatarBlob.mockResolvedValue(blob);
+    avatarMocks.uploadUserAvatar.mockResolvedValue({ avatarVersion: 'admin-set' });
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:target');
+    const onChanged = vi.fn();
+    const render = (isActive: boolean, organizationId = 'org-1') => act(async () => root.render(
+      <MemoryRouter>
+        <UserDetailView key={String(isActive) + organizationId}
+          viewer={{ id: 'admin-1', organizationId, role: 'ADMIN' }}
+          user={{ ...managedBase, isActive }} onChanged={onChanged} />
+      </MemoryRouter>,
+    ));
+    await render(false);
+    expect(container.querySelector('input[type=file]')).toBeNull();
+    await render(true, 'other');
+    expect(container.querySelector('input[type=file]')).toBeNull();
+    await render(true);
+    expect(container.querySelector('.profile-photo-notice')?.textContent).toContain(managedBase.name);
+    const input = container.querySelector<HTMLInputElement>('input[type=file]')!;
+    Object.defineProperty(input, 'files', { value: [new File(['input'], 'photo.png')] });
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
+    await act(async () => container.querySelector<HTMLButtonElement>('.profile-photo-actions .primary-button')!.click());
+    expect(avatarMocks.uploadUserAvatar).toHaveBeenCalledWith(managedBase.id, blob);
+    expect(onChanged).toHaveBeenCalledWith({ ...managedBase, avatarVersion: 'admin-set' });
+    expect(container.querySelector('.user-avatar-section img')?.getAttribute('src'))
+      .toBe('/api/users/staff-2/avatar?v=admin-set');
   });
 
   it('renders F11 Profil fotoğrafı section only for ADMIN with remove or empty copy', async () => {

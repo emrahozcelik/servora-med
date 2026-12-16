@@ -1338,7 +1338,7 @@ describe.skipIf(!databaseUrl)('PEOPLE-001 slice D offboarding avatar cleanup', (
     return { photos: rows.rows[0]!.n, audits: audits.rows };
   }
 
-  it('P2-1: rejects an avatar PUT that waited behind a committing offboarding and never recreates the photo', async () => {
+  it.each(['target', 'admin'] as const)('P2-1: rejects a %s avatar PUT that waited behind a committing offboarding and never recreates the photo', async (actor) => {
     await withFixture(async (f) => {
       const gate = gatePoolStatements(f.pool, 'UPDATE users SET is_active = FALSE');
       const offboarding = new PostgresStaffOffboardingService(gate.pool, undefined, () => new Date(at));
@@ -1348,7 +1348,7 @@ describe.skipIf(!databaseUrl)('PEOPLE-001 slice D offboarding avatar cleanup', (
       try {
         await timeout(gate.arrived, 'offboarding holds the target user row');
         upload = peopleService(f.pool)
-          .putUserAvatar(f.target, f.target.id, { contentType: 'image/jpeg', bytes: jpegAvatarBytes(7) })
+          .putUserAvatar(f[actor], f.target.id, { contentType: 'image/jpeg', bytes: jpegAvatarBytes(7) })
           .catch((error: unknown) => error);
         await waitFor(async () => (await f.pool.query(`SELECT EXISTS (SELECT 1 FROM pg_stat_activity
           WHERE cardinality(pg_blocking_pids(pid)) > 0 AND query LIKE '%FROM users%FOR UPDATE%') AS blocked`)).rows[0]!.blocked,
@@ -1361,12 +1361,12 @@ describe.skipIf(!databaseUrl)('PEOPLE-001 slice D offboarding avatar cleanup', (
     });
   });
 
-  it('P2-1: deletes a photo whose PUT committed first, inside the offboarding that waited for it', async () => {
+  it.each(['target', 'admin'] as const)('P2-1: deletes a photo whose %s PUT committed first, inside the offboarding that waited for it', async (actor) => {
     await withFixture(async (f) => {
       const plan = await f.service.preview(f.admin, f.target.id);
       const gate = gatePoolStatements(f.pool, 'INSERT INTO user_avatars');
       const upload = peopleService(gate.pool)
-        .putUserAvatar(f.target, f.target.id, { contentType: 'image/jpeg', bytes: jpegAvatarBytes(8) });
+        .putUserAvatar(f[actor], f.target.id, { contentType: 'image/jpeg', bytes: jpegAvatarBytes(8) });
       let execution: Promise<unknown> | undefined;
       try {
         await timeout(gate.arrived, 'avatar PUT holds the target user row');
@@ -1384,7 +1384,7 @@ describe.skipIf(!databaseUrl)('PEOPLE-001 slice D offboarding avatar cleanup', (
           { event_type: 'USER_AVATAR_REMOVED', metadata: { reason: 'OFFBOARDING' } },
         ]);
         await expect(peopleService(f.pool)
-          .putUserAvatar(f.target, f.target.id, { contentType: 'image/jpeg', bytes: jpegAvatarBytes(9) }))
+          .putUserAvatar(f[actor], f.target.id, { contentType: 'image/jpeg', bytes: jpegAvatarBytes(9) }))
           .rejects.toMatchObject({ code: 'USER_INACTIVE', statusCode: 409 });
       } finally { gate.release(); await upload.catch(() => undefined); await execution?.catch(() => undefined); }
     });

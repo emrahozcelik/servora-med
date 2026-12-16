@@ -2,6 +2,7 @@ import { viewerKey } from './services/viewer-key';
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
+import { AvatarEditor } from './settings/AvatarEditor';
 import { UserAvatar } from './ui/antd/UserAvatar';
 import { userAvatarSrc } from './services/avatar-api';
 import { canAccessRoute } from './shell/route-access';
@@ -417,6 +418,15 @@ export function StaffProfileEditView({ profile: initial, actor, managers, onChan
         {onOpenReport && <button type="button" className="secondary-button" onClick={onOpenReport}>Operasyon raporunu aç</button>}
         {canOpenAccount && <Link className="secondary-button" to={paths.user(user.id)}>Hesap ayarları</Link>}
       </> : undefined} />
+    {canOpenAccount && user.isActive && (
+      <details className="user-avatar-section">
+        <summary>Profil fotoğrafı</summary>
+        <AvatarEditor key={user.id} managed user={user} onChanged={(avatarVersion) => {
+          const next = { ...initial, user: { ...user, avatarVersion } };
+          onChanged(next);
+        }} />
+      </details>
+    )}
     <StaffCounters profile={initial} actor={actor} />
     {conflict && <div className="form-error" role="alert">
       Profil başka bir işlemle değişti. Taslağınız korunuyor.

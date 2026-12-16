@@ -13,9 +13,9 @@ export function userAvatarSrc(
 }
 
 /**
- * Uploads the prepared 256x256 WebP or JPEG avatar for the current user.
+ * Uploads the prepared 256x256 WebP or JPEG avatar for self or an active user managed by ADMIN.
  */
-export async function uploadOwnAvatar(
+export async function uploadUserAvatar(
   userId: string,
   blob: Blob,
 ): Promise<{ avatarVersion: string }> {
