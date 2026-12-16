@@ -82,6 +82,8 @@ It starts no slice by itself; each implementation slice needs its own GO.
 
 **UI/UX standardization:** the [UI-009 program roadmap](backlog/2026-12-12-ui-009-standardization-roadmap.md) summarizes the objective, delivery history, current status and all 14 pattern families. Accepted rules remain in DESIGN.md and DECISIONS.md; see the [P-02 plan](backlog/2026-12-12-ui-009-p02-overlay-focus-plan.md) for the P-02.1 closure and [P-02.2 drawer baseline](backlog/2026-12-12-ui-009-p02-2-drawer-baseline.md) for the proposed next step. Implementation requires separate owner approval.
 
+**People, sign-in and avatars:** `DECISIONS.md` PEOPLE-002 and the [people, login and avatar roadmap (2026-12-16)](backlog/2026-12-16-people-login-avatar-roadmap.md) set slices PL-01 → PL-05 and their acceptance tests. Each slice needs its own PR and Hosted CI; the record authorizes no data erasure or production change.
+
 **Connected Workflows:** the [29 Nov handoff](backlog/2026-11-29-connected-workflows-handoff.md)
 and [historical session record](backlog/2026-11-29-connected-workflows-claude-sessions.md)
 are navigation/provenance only. The [original #522 planning draft](https://github.com/emrahozcelik/servora-med/tree/e882e0ba6fca0d3f900fd7ca9707786ddaa89e1a/docs/backlog/2026-11-26-connected-workflows)
