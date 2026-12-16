@@ -156,10 +156,10 @@ The Wave 1 cards are accepted policy. A card's acceptance is not the same as its
 | 3 | P-09 — Detail sections and progressive disclosure | [CLOSED in measured scope](2026-12-16-ui-009-p09-detail-sections.md) · #716 | Domain-specific section order, readable facts and meaningful disclosure; reuse existing detail primitives. Do not force JobCard layout onto other records. |
 | 3 | P-10 — Dashboard and metrics | [CLOSED in measured scope](2026-12-16-ui-009-p10-dashboard.md) · #721 | Operations/decision center, truthful metric context, drill-in and connected navigation; use existing MetricStatistic and canonical counts. No decorative analytics or invented zero values. |
 | 3 | P-11 — Status, priority and badges | [CLOSED in measured scope](2026-12-16-ui-009-p11-signals.md) · #725 | Codify already-owned StatusChip/PriorityChip and Two-Channel Rule; keep risk, priority, lifecycle and attention distinct. |
-| 3 | P-12 — Inputs beyond text | [Design review](2026-12-16-ui-009-p12-inputs.md) · implementation HOLD | [Native date/time keyboard follow-up](2026-12-12-p12-native-date-time-keyboard-follow-up.md) starts with installed Safari and a physical keyboard. Preserve the existing WheelDateTimeField, ServoraSelect, PhoneInput and scheduling contracts. |
+| 3 | P-12 — Inputs beyond text | [Implementation review](2026-12-16-ui-009-p12-inputs.md) · merge HOLD | [Native date/time keyboard follow-up](2026-12-12-p12-native-date-time-keyboard-follow-up.md) starts with installed Safari and a physical keyboard. Preserve the existing WheelDateTimeField, ServoraSelect, PhoneInput and scheduling contracts. |
 | 3 | P-13 — Rhythm | Candidate / HOLD | Consistent spacing, density, typography/icon use and meaningful reduced-motion behavior; work within tokens and No-Container-Stack Rule, not a visual redesign. |
 
-Wave 3 has three of five packages closed. P-12 is in design review. P-13 remains queued.
+Wave 3 has three of five packages closed. P-12 is in implementation review. P-13 remains queued.
 
 ## 7. What we will do next
 
@@ -249,11 +249,11 @@ Recommended progress measures for future review (no numeric target or current re
 | P-03 | CLOSED after #690 and successful exact-main CI |
 | Wave 2 | P-04, P-06, P-07 and P-08 CLOSED in measured scope (4/4). |
 | P-14 | PROTECTED |
-| Wave 3 | P-09 through P-11 CLOSED in measured scope. P-12 design only. P-13 HOLD. |
+| Wave 3 | P-09 through P-11 CLOSED in measured scope. P-12 in implementation review. P-13 HOLD. |
 | General guards, UI-010 follow-up and NAV-200 | Separate decisions outside this packet |
 | Production | HOLD. The package receipt does not authorize deployment or activation. |
 
-Next checkpoint is the [P-12 design review](2026-12-16-ui-009-p12-inputs.md) for scheduling, customer selection and phone entry. No deployment is part of this review.
+Next checkpoint is the [P-12 merge decision](2026-12-16-ui-009-p12-inputs.md) for scheduling, customer selection and phone entry. No deployment is part of this review.
 
 ## 12. Source and verification record
 
