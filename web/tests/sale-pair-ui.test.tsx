@@ -301,6 +301,7 @@ describe('SALE-002 S2 pair UI', () => {
         : null),
     });
 
+    expect(responsibilityText()).toContain('Yönetici kontrolüne gönderin');
     await act(async () => { buttonByName(host, 'Kontrole gönder')!.click(); await flush(); });
     const submitDialog = dialog();
     expect(submitDialog.textContent).toContain('Bu gönderim bağlı satış kaydını da onaya gönderir');
@@ -331,6 +332,7 @@ describe('SALE-002 S2 pair UI', () => {
     });
     await render(visit.id, staff, { visit, sale });
 
+    expect(responsibilityText()).not.toContain('Yönetici kontrolüne gönderin');
     await act(async () => { buttonByName(host, 'Kontrole gönder')!.click(); await flush(); });
     const submitDialog = dialog();
     const alert = submitDialog.querySelector('[role="alert"]');
@@ -613,14 +615,14 @@ describe('SALE-002 S2 pair UI', () => {
     expect(text).not.toContain('tamamlar veya düzeltme ister');
   });
 
-  it('keeps the standard next-step text for a standalone sale and a sale of a completed visit', async () => {
+  it('shows direct submission guidance for a standalone sale and a sale of a completed visit', async () => {
     const standaloneVisit = visitCard({ status: 'COMPLETED', commands: [] });
     const standalone = saleCard({ status: 'IN_PROGRESS', commands: ['SUBMIT_FOR_APPROVAL', 'CANCEL'] });
     await render(standalone.id, staff, {
       visit: standaloneVisit, sale: standalone, activeSale: 'none', saleOrigin: 'standalone',
     });
     expect(responsibilityText())
-      .toContain('Gerekli kayıtları tamamlayıp işi yönetici kontrolüne gönderin.');
+      .toContain('Yönetici kontrolüne gönderin');
 
     await act(async () => root.unmount());
     root = createRoot(host);
@@ -630,7 +632,7 @@ describe('SALE-002 S2 pair UI', () => {
       visit: completedVisit, sale: fromCompleted, activeSale: 'none',
     });
     expect(responsibilityText())
-      .toContain('Gerekli kayıtları tamamlayıp işi yönetici kontrolüne gönderin.');
+      .toContain('Yönetici kontrolüne gönderin');
     expect(responsibilityText()).not.toContain('Ziyaret kartını açıp');
   });
 
@@ -641,6 +643,7 @@ describe('SALE-002 S2 pair UI', () => {
     });
     await render(sale.id, staff, { visit, sale, activeSale: 'none', saleOrigin: 'standalone' });
 
+    expect(responsibilityText()).toContain('Yönetici kontrolüne gönderin');
     const decision = host.querySelector('[data-job-decision-panel="true"]')!;
     const first = decision.querySelector('button');
     expect(first?.textContent?.trim()).toBe('Kontrole gönder');

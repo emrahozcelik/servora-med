@@ -103,10 +103,17 @@ describe('structured JobCard list', () => {
       allowedCommands: ['APPROVE', 'REQUEST_REVISION', 'WITHDRAW_FROM_APPROVAL', 'CANCEL'],
     }), manager);
     expect(html).toContain('4 / 5');
-    expect(html).toContain('Yönetici kontrolünde');
+    expect(html.match(/Yönetici kontrolünde/g)).toHaveLength(1);
+    expect(html).toContain('5 aşamanın 4. aşaması');
     expect(html).toContain('İşlem beklenen: Yönetici');
     expect(html).toContain('compact-workflow');
     expect(html).not.toContain('compact-workflow--attention');
+  });
+
+  it.each(['COMPLETED', 'CANCELLED', 'INVALIDATED'] as const)('keeps %s separate from active stages', (status) => {
+    const html = renderListJob(listJob({ status, allowedCommands: [] }), manager);
+    expect(html).not.toContain('status-chip-stage');
+    expect(html).toContain('İşlem beklenmiyor');
   });
 
   it('marks correction attention without claiming phases are completed', () => {

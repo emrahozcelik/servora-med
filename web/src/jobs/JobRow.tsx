@@ -107,6 +107,10 @@ export function JobRow({ job, user, onCommand }: {
 }) {
   const location = useLocation();
   const summary = deriveCompactWorkflowSummary({ job, user });
+  // Both labels derive from job.status. Keep exceptional and terminal summaries intact.
+  const stage = summary.ordinal !== null && !summary.attention && job.status !== 'COMPLETED'
+    ? { ordinal: summary.ordinal, total: summary.total }
+    : undefined;
   const primaryCommand = listPrimaryOpenCommand(user, job);
   const openCommands = listOpenCommands(user, job);
   const schedule = cardScheduleFact(job);
@@ -147,11 +151,11 @@ export function JobRow({ job, user, onCommand }: {
           )}
         </dl>
         <div className="job-row-signals" data-job-row-signals="true">
-          <StatusChip status={job.status} />
+          <StatusChip status={job.status} stage={stage} />
           <PriorityChip priority={job.priority} longLabel />
           <PastMeetingPendingBadge visible={Boolean(job.pastMeetingResultPending)} />
         </div>
-        <CompactWorkflowSummary summary={summary} assigneeName={job.assignee.name} />
+        <CompactWorkflowSummary summary={summary} stageInStatus={Boolean(stage)} assigneeName={job.assignee.name} />
       </div>
       <dl className="job-row-facts">
         <div>
