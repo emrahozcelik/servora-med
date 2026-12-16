@@ -56,7 +56,7 @@ import {
   type DeliveryItem, type FollowUpProposalInput,
   type FollowUpCancelContinuity,
   type FollowUpProposalOrigin, type JobCard, type LifecycleCommand, type MeetingDetails,
-  type JobCardInvalidationInput,
+  type JobCardInvalidationInput, type LinkedDelivery,
   type PastStartAcknowledgement,
   type PatchJobCardInput, type PatchMeetingDetailsInput, type RelatedName,
   type StartJobCardInput,
@@ -105,6 +105,7 @@ import { PastMeetingRecordDrawer } from './jobs/PastMeetingRecordDrawer';
 import {
   CurrentResponsibilityPanel,
   RequirementsChecklist,
+  RequirementsReadySummary,
   RevisionLoopPanel,
   TerminalJobBanner,
 } from './jobs/JobWorkflowPanels';
@@ -1070,12 +1071,13 @@ export function JobDetailPanel({
   messageIsInfo = false,
   feedbackRef, onCommand, onRecordEdit, pastMeetingRecord, onSaveSchedule, onSaveDeliveredAt,
   onSaveAllDeliveredAtNow, scheduleShiftSignal, scheduleCommit, onScheduleEditingChange, onRequestChange,
-  meetingDetails = null, records, realtimeStaleNotice, committedStaleNotice, suggestionStale = false, meetingAttemptNotice, notes, timeline, children,
+  meetingDetails = null, records, realtimeStaleNotice, realtimeStale = false, committedStaleNotice, suggestionStale = false, meetingAttemptNotice, notes, timeline, children,
   pendingLabel, pendingCommand, continuity, submissionLateness, earlyStart, managerRecovery,
   changeRequest, assignmentOffer, outcomeReview,
   overdueHistory, onCreateFollowUp, existingChildrenCount, messagingAction,
   messagingActionVisible = false, invalidationAction, mutationLocked = false, meetingWriteLocked = false,
   deadlineExtensionError = null, pairGuidance, pairManagedCommand = null, submitGate = null,
+  saleContext = null,
 }: {
   job: JobCard;
   items: DeliveryItem[];
@@ -1113,6 +1115,7 @@ export function JobDetailPanel({
   records?: ReactNode;
   meetingAttemptNotice?: ReactNode;
   realtimeStaleNotice?: ReactNode;
+  realtimeStale?: boolean;
   /** UI-FEEDBACK/A: committed mutation whose canonical re-read failed. */
   committedStaleNotice?: ReactNode;
   suggestionStale?: boolean;
@@ -1148,6 +1151,12 @@ export function JobDetailPanel({
   pairManagedCommand?: LifecycleCommand | null;
   /** OVR-5 §5.4: server field error after 400 DEADLINE_EXTENSION_REASON_REQUIRED. */
   deadlineExtensionError?: string | null;
+  /** SALE detail context shown beside the decision surface (verified sale rows). */
+  saleContext?: {
+    soldAt: string;
+    itemCount: number;
+    linkedDelivery: LinkedDelivery | null | undefined;
+  } | null;
 }) {
   const presentation = deriveJobWorkflowPresentation({
     job,
@@ -1160,7 +1169,13 @@ export function JobDetailPanel({
   /** UI-FEEDBACK/A: the committed notice is the single visible/announced result. */
   const committedStale = committedStaleNotice !== undefined && committedStaleNotice !== null;
   const managementReview = job.status === 'WAITING_APPROVAL' && isManagementUser(user);
-  const recoveryContent = <>{changeRequest}{assignmentOffer}</>;
+  const review = useOutcomeReview(job, Boolean(outcomeReview), outcomeReview?.onHold);
+  const hasResponsibility = presentation.terminalState === null && !review.view?.reviewId;
+  const detailPilot = job.type === 'SALES_MEETING' || job.type === 'SALE';
+  const readinessCurrent = !suggestionStale && !committedStale && !realtimeStale
+    && !meetingAttemptNotice && !meetingWriteLocked;
+  const staffChangeRequest = detailPilot && !isManagementUser(user) ? changeRequest : null;
+  const recoveryContent = <>{!detailPilot || isManagementUser(user) || !hasResponsibility ? changeRequest : null}{assignmentOffer}</>;
   const canEditDelivery = job.type === 'PRODUCT_DELIVERY'
     && job.workflowContext.allowedActions.includes('EDIT_DELIVERY_ACTUAL_TIME')
     && onSaveDeliveredAt !== undefined;
@@ -1255,10 +1270,9 @@ export function JobDetailPanel({
     && !showFollowUpRecommendation;
   const localMutationPending = pending || mutationLocked || meetingWriteLocked;
   const narrow = useNarrowDetail();
-  const showRequirements = !managementReview
+  const showRequirements = !managementReview && (!detailPilot || readinessCurrent)
     && presentation.terminalState === null
     && presentation.requirements.length > 0;
-  const review = useOutcomeReview(job, Boolean(outcomeReview), outcomeReview?.onHold);
   const directTrigger = useRef<HTMLButtonElement>(null);
   const canRecordDirect = !job.pastMeetingRecordAvailable && review.view?.actions.includes('DIRECT_REPORT');
   const pastMeetingPanelAction = job.pastMeetingRecordAvailable ? pastMeetingRecord
@@ -1269,14 +1283,23 @@ export function JobDetailPanel({
           review.choose('DIRECT_REPORT');
         },
       } : undefined;
+  const contextMeetingEditAction = hasResponsibility && job.type === 'SALES_MEETING'
+    && presentation.recordEditAction?.action === 'EDIT_JOB_FIELDS'
+    ? presentation.recordEditAction
+    : null;
+  const panelRecordEditAction = contextMeetingEditAction ? null : presentation.recordEditAction;
   const hasDecision = Boolean(
     presentation.primaryTransition
     || presentation.secondaryTransitions.length > 0
-    || presentation.recordEditAction
+    || panelRecordEditAction
     || pastMeetingPanelAction,
   );
+  const allRequirementsMet = showRequirements
+    && presentation.requirements.length > 0
+    && presentation.requirements.every((item) => item.state === 'met');
   const requirements = showRequirements
     ? <RequirementsChecklist
+        summarize={detailPilot && readinessCurrent}
         requirements={presentation.requirements}
         submitted={job.status === 'WAITING_APPROVAL'}
       />
@@ -1285,7 +1308,7 @@ export function JobDetailPanel({
     <JobDecisionPanel
       primary={presentation.primaryTransition}
       secondary={presentation.secondaryTransitions}
-      recordEditAction={presentation.recordEditAction}
+      recordEditAction={panelRecordEditAction}
       pastMeetingRecord={pastMeetingPanelAction}
       pending={pending || mutationLocked}
       blocked={meetingWriteLocked}
@@ -1353,8 +1376,95 @@ export function JobDetailPanel({
     </>
   );
 
+  const contextEditDisabled = pending || mutationLocked || meetingWriteLocked
+    || Boolean(pastMeetingPanelAction?.pending);
+  const contextEditPending = pending && !pastMeetingPanelAction?.pending && pendingCommand == null;
+  const showContextMeetingEdit = Boolean(contextMeetingEditAction) && !suggestionStale;
+  const showStaffChangeRequest = Boolean(staffChangeRequest) && !suggestionStale;
+  const responsibilityActions = showContextMeetingEdit || showStaffChangeRequest ? (
+    <div className="workflow-responsibility-actions" data-responsibility-actions="true">
+      {showContextMeetingEdit && contextMeetingEditAction && (
+        <button
+          className="secondary-button compact-button workflow-responsibility-edit"
+          type="button"
+          disabled={contextEditDisabled}
+          onClick={(event) => onRecordEdit?.(contextMeetingEditAction.action, event.currentTarget)}
+        >
+          {contextEditPending ? (pendingLabel ?? 'İşleniyor…') : (
+            <>
+              <SignalGlyph name="edit" className="button-leading-icon" size={15} />
+              {contextMeetingEditAction.label}
+            </>
+          )}
+        </button>
+      )}
+      {showStaffChangeRequest ? staffChangeRequest : null}
+    </div>
+  ) : null;
+  const saleInspectLink = job.type === 'SALE' && saleContext && saleContext.itemCount > 0 ? (
+    <a
+      href="#sale-products-title"
+      className="workflow-context-link"
+      onClick={(event) => {
+        event.preventDefault();
+        const target = document.getElementById('sale-products-title');
+        if (!target) return;
+        target.scrollIntoView?.({ block: 'start' });
+        target.focus({ preventScroll: true });
+      }}
+    >
+      {saleContext.itemCount} kalemi incele
+    </a>
+  ) : null;
+  const saleDeliveryStatus = job.type === 'SALE' && saleContext
+    ? saleContext.linkedDelivery === undefined
+      ? null
+      : saleContext.linkedDelivery === null
+        ? <span className="workflow-context-muted">Teslimat planlanmadı</span>
+        : <span className="workflow-context-muted">Teslimat: {jobCardStatusLabel(saleContext.linkedDelivery.status)}</span>
+    : null;
+  const contextContactLabel = job.type === 'SALES_MEETING' ? 'Planlanan kişi' : 'İlgili kişi';
+  const responsibilityContext = (
+    <div className="workflow-responsibility-focus">
+      <strong className="workflow-responsibility-customer">
+        {job.customer?.name ?? 'Belirtilmedi'}
+      </strong>
+      {job.type === 'SALE' ? (
+        saleContext && (
+          <span className="workflow-responsibility-plan">
+            Gerçekleşen satış ·{' '}
+            <time dateTime={saleContext.soldAt}>
+              {new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short' })
+                .format(new Date(saleContext.soldAt))}
+            </time>
+          </span>
+        )
+      ) : (
+        <span className="workflow-responsibility-plan"><span>Planlanan · {scheduleFactContent}</span></span>
+      )}
+      <span className="workflow-responsibility-people">
+        {job.type !== 'SALE' && job.contact?.name && (
+          <span className="workflow-responsibility-contact">
+            {contextContactLabel}: {job.contact.name}
+          </span>
+        )}
+        <span className="workflow-responsibility-assignee">
+          Sorumlu personel: <strong>{job.assignee.name}</strong>
+        </span>
+      </span>
+      {(saleInspectLink || saleDeliveryStatus) && (
+        <span className="workflow-responsibility-sale-line">
+          {saleInspectLink}
+          {saleInspectLink && saleDeliveryStatus && ' · '}
+          {saleDeliveryStatus}
+        </span>
+      )}
+      {responsibilityActions}
+    </div>
+  );
+
   // The active review already owns the next step and its explanation.
-  const responsibilitySection = presentation.terminalState === null && !review.view?.reviewId ? (
+  const responsibilitySection = hasResponsibility ? (
     <div data-job-detail-section="responsibility">
       <CurrentResponsibilityPanel
         presentation={suggestionStale ? { ...presentation, responsibility: {
@@ -1369,6 +1479,10 @@ export function JobDetailPanel({
         }} : presentation}
         assigneeName={job.assignee.name}
         hideSubmission={managementReview || suggestionStale}
+        context={detailPilot ? responsibilityContext : undefined}
+        readySummary={detailPilot && allRequirementsMet && readinessCurrent
+          ? <RequirementsReadySummary requirements={presentation.requirements} />
+          : undefined}
       />
     </div>
   ) : null;
@@ -1468,11 +1582,14 @@ export function JobDetailPanel({
             data-job-detail-section="facts"
             data-job-detail-block="record-facts"
           >
-            <RecordDescriptions
-              ariaLabel="İş kayıt bilgileri"
-              items={descriptionItems}
-              maxColumns={hasRail ? 1 : 2}
-            />
+            <details className="job-facts-disclosure" open={!hasResponsibility || (job.type !== 'SALE' && job.type !== 'SALES_MEETING')}>
+              <summary>İş bilgileri ve açıklama</summary>
+              <RecordDescriptions
+                ariaLabel="İş kayıt bilgileri"
+                items={descriptionItems}
+                maxColumns={hasRail ? 1 : 2}
+              />
+            </details>
           </section>
 
           {presentation.scheduleEdit && (
@@ -1561,6 +1678,7 @@ export function JobDetailPanel({
                 data-job-detail-section="management-review"
               >
                 <JobApprovalReviewPanel
+                  summarize={detailPilot && readinessCurrent}
                   job={job}
                   lifecycle={job.workflowContext.lifecycle}
                   requirements={presentation.requirements}
@@ -4882,8 +5000,24 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     onReload={() => { void reloadCommittedTruth(); }}
     feedbackRef={meetingOwnsConflict ? meetingConflictNoticeRef : feedbackRef}
   /> : undefined;
+  const hasSaleDecision = !suggestionStale && Boolean(
+    detailPresentation.primaryTransition
+    || detailPresentation.secondaryTransitions.length > 0
+    || detailPresentation.recordEditAction
+    || detail.job.pastMeetingRecordAvailable,
+  );
+  const focusSaleDecision = () => {
+    const panel = document.querySelector<HTMLElement>('[data-job-decision-panel="true"]');
+    if (!panel) return;
+    panel.scrollIntoView?.({ block: 'center' });
+    const target = panel.querySelector<HTMLElement>(
+      '.review-buttons button:not(:disabled), button:not(:disabled), [tabindex]',
+    ) ?? panel;
+    target.focus({ preventScroll: true });
+  };
   const recordContent = <>
-    {detail.kind === 'SALE' && <SaleDetailsSection details={detail.saleDetails} originPending={saleOriginPending} />}
+    {detail.kind === 'SALE' && <SaleDetailsSection details={detail.saleDetails} originPending={saleOriginPending}
+      onReturnToDecision={hasSaleDecision ? focusSaleDecision : undefined} />}
     {detail.kind === 'SALE' && <SalePairContextPanel
       job={detail.job}
       sourceVisit={detail.saleDetails.sourceVisit}
@@ -4983,6 +5117,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     messageIsConfirmed={message === committedChildReceipt && committedChildTone === 'confirmed'}
     messageIsInfo={message === committedChildReceipt && committedChildTone === 'info'}
     feedbackRef={feedbackRef}
+    realtimeStale={realtimeStaleReason !== null}
     realtimeStaleNotice={!committedStale ? (
       realtimeStaleReason !== null ? (
         <div
@@ -5168,6 +5303,13 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         sourceVisitAccess: 'FULL',
       })
       : null}
+    saleContext={detail.kind === 'SALE' ? {
+      soldAt: detail.saleDetails.soldAt,
+      itemCount: detail.saleDetails.items.length,
+      linkedDelivery: detail.job.linkedDelivery !== undefined
+        ? detail.job.linkedDelivery
+        : detail.saleDetails.linkedDelivery,
+    } : null}
     records={recordContent}
     notes={viewNotes ? (
       <JobNotes

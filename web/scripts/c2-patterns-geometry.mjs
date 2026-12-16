@@ -572,6 +572,7 @@ try {
 
   for (const viewport of viewports) {
     const context = await openSurface(`/staff/${staffId}`, 'MANAGER', viewport);
+    if (phase === 'after') await context.page.locator('.staff-profile-edit-disclosure > summary').click();
     const file = await capture(context, 'staff-profile', 'form input[name="title"]');
     const text = await context.page.locator('main').innerText();
     if (phase === 'after') {

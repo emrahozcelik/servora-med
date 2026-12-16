@@ -126,6 +126,7 @@ async function openPage(name, path, role, width, scenario = 'baseline') {
     'customer-create': '#customer-name', 'product-create': '#product-name',
     'staff-edit': 'form input[name="title"]', jobs: '[data-job-list-card="true"]',
   }[name];
+  if (name === 'staff-edit') await page.locator('.staff-profile-edit-disclosure > summary').click();
   await page.locator(ready).first().waitFor();
   if (scenario !== 'loading') await page.waitForFunction(() => ![...document.querySelectorAll('main [aria-busy="true"]')].some(el => el.getClientRects().length));
   if (name === 'staff-profile' && !['retry', 'loading'].includes(scenario)) await page.locator('.staff-operational-report').waitFor();
