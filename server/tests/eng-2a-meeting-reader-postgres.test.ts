@@ -1120,6 +1120,14 @@ describe.skipIf(!url)('ENG-2a meeting reader — PostgreSQL contract (PG09)', ()
     await createActivity(fixture, legacyCard, 'JOB_SUBMITTED_FOR_APPROVAL', { created_at: T.submitted2 });
     await expect(service.getMeetingDetails(manager, legacyCard, { meetingContractVersion: '2' }))
       .resolves.toMatchObject({ history: { openSubmissionId: null, writerCoverage: 'PARTIAL' } });
+
+    // Review P1-05: an unmarked latest submit that owns a resolved snapshot is not legacy.
+    const unmarkedCard = await createCard(fixture, waitingCard(fixture));
+    await createDetail(fixture, unmarkedCard, typedDetailOverrides(fixture));
+    const unmarked = await createTypedSubmission(fixture, unmarkedCard, { metadata: { changedFields: [] } });
+    await createResolution(fixture, unmarkedCard, unmarked, { kind: 'REQUEST_REVISION' });
+    await expect(service.getMeetingDetails(manager, unmarkedCard, { meetingContractVersion: '2' }))
+      .rejects.toMatchObject({ code: 'MEETING_HISTORY_INTEGRITY_VIOLATION', statusCode: 500 });
   });
 
   it('exposes the versioned details query and history routes with strict query validation', async () => {

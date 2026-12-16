@@ -85,13 +85,13 @@ V2 yanıtının kart sürümü, detay ve açık gönderim kısmı tek SQL ifades
 | Güncel detay, diğer bütün legacy durumlar (bekleyen veya revizyondaki gönderim, saatsiz onay, +15 dk ile çelişen saat, yalnız neden/özet/kişi) | `UNKNOWN_LEGACY`. Güncel legacy kayıtta değişmez 2a kanıtı olmadığından `LEGACY_NOT_HELD_2A` üretilmez. |
 | Snapshot, `source = TYPED` | `TYPED`. |
 | Snapshot, `validation_branch = LEGACY_WITH_TIME` | `LEGACY_HELD`; `meeting_at > submitted_at + 15 dk` ise bütünlük hatası. |
-| Snapshot, `validation_branch = LEGACY_JOB010_2A` | `LEGACY_NOT_HELD_2A`. |
+| Snapshot, `validation_branch = LEGACY_JOB010_2A` | Donmuş kayıtta gerçek saat, fiilî kişi ve legacy takip zamanı boş, sonuç `FOLLOW_UP_REQUIRED`, geçerli neden ve dolu özet birlikteyse `LEGACY_NOT_HELD_2A`; aksi hâlde (ör. saat boş, kişi dolu) çelişkili kanıt olarak `UNKNOWN_LEGACY`. Liste ve detay aynı kuralı kullanır. |
 
 `UNKNOWN_LEGACY` hata değildir; eski kayıt hakkında yeterli kanıt olmadığını söyleyen geçerli bir sınıftır. Aynı sürüme ait yapısal olarak bozuk yeni snapshot ise `MEETING_HISTORY_INTEGRITY_VIOLATION`'dır.
 
 ### 4.4 Bütünlük hataları
 
-Okumada iki açık gönderim adayı, güncel WAITING_APPROVAL çevriminin kapanmış görünmesi, §3 kanıt biçimi ihlali ve K3 ile çelişen saklanan legacy değer 500 `MEETING_HISTORY_INTEGRITY_VIOLATION` verir. Hata sabit bir kod ve genel bir mesaj taşır; ad, özet, müşteri sözü veya makbuz gövdesi hataya yazılmaz. Okuyucu, kayıtlı geçmiş kanıtını (§3) fiziksel satırlarla karşılaştırır: gönderim işareti yoksa, türü, gönderim kimliği, sürümleri veya teyit kullanımı uymuyorsa, kapanış işareti kapanış satırıyla uyuşmuyorsa hata verir.
+Okumada iki açık gönderim adayı, güncel WAITING_APPROVAL çevriminin kapanmış görünmesi, §3 kanıt biçimi ihlali ve K3 ile çelişen saklanan legacy değer 500 `MEETING_HISTORY_INTEGRITY_VIOLATION` verir. Hata sabit bir kod ve genel bir mesaj taşır; ad, özet, müşteri sözü veya makbuz gövdesi hataya yazılmaz. Okuyucu, kayıtlı geçmiş kanıtını (§3) fiziksel satırlarla karşılaştırır: gönderim işareti yoksa, türü, gönderim kimliği, sürümleri veya teyit kullanımı uymuyorsa, kapanış işareti kapanış satırıyla uyuşmuyorsa hata verir. Güncel son submit activity'sinde işaret yokken bu activity bir snapshot'a bağlıysa ya da detay slotu dolu ise legacy muafiyeti uygulanmaz ve bütünlük hatası döner; yalnız hiçbir tarihçe satırına bağlı olmayan yazıcı öncesi submit legacy kabul edilir. Kapanıştaki `proposalChangeEvidence` API'ye açık alan listesiyle çıkar (`activityId`, `previousActivityId`, `actorId`, sürüm çifti, `source`, altı alanlı `before`/`after`); saklanan `receiptId` restore kanıtıdır ve yanıta eklenmez. Biçimi bozuk dizi bütünlük hatasıdır.
 
 ## 5. ENG-2b sözleşmesi
 
