@@ -16,3 +16,7 @@ Node 22 ile web build, bundle kontrolü ve 317 dosyada 4434 test geçti. C2 116/
 ## İnceleme
 
 Model Fleet’in bağımsız kaynak incelemesinde müşteri başlıkları, 404 ayrımı, eski hazırlık durumu, boş özet, başarılı yenileme ve karar alanına dönüş ele alındı. Son iki düzeltme ayrıca doğrulandı. Aktif uyarılar her zaman açık kalır. P1/P2 açık bulgu yok. Merge ve production HOLD.
+
+## CI sonrası dar düzeltme
+
+İlk [CI koşusu](https://github.com/emrahozcelik/servora-med/actions/runs/49766958231) haftalık rapor düzeninde 390 px ve %200 metinde yatay taşma yakaladı. `2063e6ca193294bbe9668ca65179c5434df8cd01` ile sorumluluk sütunu sınırlandı ve panel içi taşma kontrolü eklendi. Haftalık rapor düzen testi, web derlemesi ve 28/28 pilot akışı yeniden geçti. 28 görsel aynı kaldı. Ekran altındaki iş eyleminin konumu değiştiği için job-text-200.json güncellendi. Bağımsız inceleme bu son CSS ve test değişikliğinden önce tamamlandı.
