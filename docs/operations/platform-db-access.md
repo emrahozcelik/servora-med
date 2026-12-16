@@ -78,9 +78,11 @@ profile. A bound restore reapplies the PUBLIC revokes, verifies the ENG
 routines, triggers and digest, and cross-checks every open submission slot
 before READY. ENG-2b then re-reads the history semantics that the 087
 triggers enforce only at write time, because pg_restore loads rows before the
-triggers exist: submit and resolution evidence, markers without rows, the
-proposal-change chain set, A/B/C, the frozen confirmation input and digest, the
-waiting current cycle and sale participant intents. A violation fails the
+triggers exist: submit and resolution evidence with their 049 operation
+identity (intent, receipt, actor, command, key, version), markers without rows,
+the proposal-change chain set, A/B/C, the frozen confirmation input and digest,
+the waiting current cycle, sale participant intents and the causal version
+order. A violation fails the
 restore with `RESTORE_INTEGRITY_FAILED` and only its category
 (`restored meeting history is inconsistent: <CATEGORY>`); no row content is
 logged. The rules are in the

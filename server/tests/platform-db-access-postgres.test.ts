@@ -1095,15 +1095,18 @@ esac
         effectConfirmationUsed: false,
       } }),
     });
+    // ENG-2b: intent and receipt share one 049 identity in the single namespace.
+    const clientActionId = randomUUID();
+    const operationKey = `JOB_SUBMIT_FOR_APPROVAL:${card}`;
     const intent = await insertFixture(client, 'job_card_lifecycle_intents', {
-      organization_id: org, job_card_id: card, user_id: user, client_action_id: randomUUID(),
-      operation_key: 'SUBMIT_FOR_APPROVAL', command: 'SUBMIT_FOR_APPROVAL', expected_version: 1,
+      organization_id: org, job_card_id: card, user_id: user, client_action_id: clientActionId,
+      operation_key: operationKey, command: 'SUBMIT_FOR_APPROVAL', expected_version: 1,
       state: 'COMPLETED', reserved_at: '2026-12-01T09:59:00.000Z', expires_at: '2026-12-01T10:04:00.000Z',
       completed_at: '2026-12-01T10:00:05.000Z',
     });
     const receipt = await insertFixture(client, 'processed_actions', {
-      organization_id: org, user_id: user, client_action_id: randomUUID(),
-      operation_key: 'SUBMIT_FOR_APPROVAL', status: 'completed', status_code: 200,
+      organization_id: org, user_id: user, client_action_id: clientActionId,
+      operation_key: operationKey, status: 'completed', status_code: 200,
       response_body: '{"ok":true}', completed_at: '2026-12-01T10:00:06.000Z',
     });
     const submission = await insertFixture(client, 'job_card_meeting_submissions', {

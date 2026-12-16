@@ -1,10 +1,13 @@
 import { createHash } from 'node:crypto';
 
+import { canonicalScheduledDurationMs } from './job-card-duration.js';
 import {
   parseEngHistoryEvidence,
   type EngHistoryProposalChangeEvidence,
   type EngHistoryProposalFields,
 } from './meeting-history-evidence.js';
+import { PAIR_OPERATION_KEYS, type SalePairCommand } from './sale-pair-policy.js';
+import type { JobCardType } from './types.js';
 
 /**
  * ENG-2b BR7 restore semantic checks for the 087 meeting history.
@@ -21,7 +24,8 @@ export type MeetingHistoryRestoreCategory =
   | 'ABC'
   | 'CONFIRMATION'
   | 'CURRENT_CYCLE'
-  | 'SALE_LINKS';
+  | 'SALE_LINKS'
+  | 'VERSION_ORDER';
 
 export class MeetingHistoryRestoreError extends Error {
   constructor(readonly category: MeetingHistoryRestoreCategory) {
@@ -50,7 +54,7 @@ const CONFIRMATION_POLICY_VERSION = 1;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const INSTANT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const SIGNATURE_PATTERN = /^[0-9a-f]{64}$/;
-const IANA_PATTERN = /^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)+$|^UTC$/;
+const IANA_PATTERN = /^[A-Z][A-Za-z_]*(?:\/[A-Za-z0-9_+-]+)+$|^UTC$/;
 const PLAN_TYPES = new Set(['PRODUCT_DELIVERY', 'GENERAL_TASK', 'SALES_MEETING']);
 
 export type ConfirmationSnapshot = {
@@ -74,10 +78,22 @@ export function confirmationDigest(canonicalInput: string): string {
   return createHash('sha256').update(Buffer.from(canonicalInput, 'utf8')).digest('hex');
 }
 
-const isInstantOrNull = (value: unknown) => value === null
-  || (typeof value === 'string' && INSTANT_PATTERN.test(value) && !Number.isNaN(Date.parse(value)));
+/** A real calendar instant in the frozen format: the text round-trips through Date unchanged. */
+const isInstant = (value: unknown) => typeof value === 'string' && INSTANT_PATTERN.test(value)
+  && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value;
+const isInstantOrNull = (value: unknown) => value === null || isInstant(value);
+
+/** The frozen organisation time zone must still name an IANA zone; it is never re-derived. */
+function isIanaTimeZone(value: unknown): boolean {
+  if (typeof value !== 'string' || !IANA_PATTERN.test(value)) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
 const isUuidOrNull = (value: unknown) => value === null || (typeof value === 'string' && UUID_PATTERN.test(value));
-const isIntOrNull = (value: unknown) => value === null || (typeof value === 'number' && Number.isSafeInteger(value));
 
 /** Returns true when the quartet is empty, throws CONFIRMATION when it is inconsistent. */
 export function verifyConfirmation(snapshot: ConfirmationSnapshot): boolean {
@@ -122,6 +138,9 @@ export function verifyConfirmation(snapshot: ConfirmationSnapshot): boolean {
   const [assignee, planType, targetForm, flexibleDays, fixedAt, timezone, duration] = v.slice(12);
   if (!isUuidOrNull(assignee)) fail('CONFIRMATION');
   if (planType !== null && !(typeof planType === 'string' && PLAN_TYPES.has(planType))) fail('CONFIRMATION');
+  for (const instant of [v[3], v[10], v[11]]) {
+    if (!isInstantOrNull(instant)) fail('CONFIRMATION');
+  }
   if (targetForm === 'FIXED') {
     if (fixedAt === null || !isInstantOrNull(fixedAt) || flexibleDays !== null) fail('CONFIRMATION');
   } else if (targetForm === 'FLEXIBLE') {
@@ -132,8 +151,16 @@ export function verifyConfirmation(snapshot: ConfirmationSnapshot): boolean {
   } else {
     fail('CONFIRMATION');
   }
-  if (typeof timezone !== 'string' || !IANA_PATTERN.test(timezone)) fail('CONFIRMATION');
-  if (!isIntOrNull(duration) || (typeof duration === 'number' && duration < 1)) fail('CONFIRMATION');
+  if (!isIanaTimeZone(timezone)) fail('CONFIRMATION');
+  // Position 19 is present exactly for plan types that have a canonical duration;
+  // the frozen minutes are kept as recorded and never compared with today's value.
+  const durationRequired = typeof planType === 'string'
+    && canonicalScheduledDurationMs(planType as JobCardType) !== null;
+  if (durationRequired) {
+    if (typeof duration !== 'number' || !Number.isSafeInteger(duration) || duration < 1) fail('CONFIRMATION');
+  } else if (duration !== null) {
+    fail('CONFIRMATION');
+  }
   if (confirmationDigest(text) !== signature) fail('CONFIRMATION');
   return true;
 }
@@ -273,14 +300,14 @@ export async function assertRestoredMeetingHistory(client: Queryable, schema = '
   const s = quoteIdent(schema);
   await assertMarkersHaveRows(client, s);
   await assertCurrentCycles(client, s);
+  await assertCycleOrder(client, s);
   let after = '00000000-0000-0000-0000-000000000000';
   for (;;) {
     const { rows } = await client.query(
       `SELECT s.*,
-              sa.event_type AS submit_event_type, sa.metadata AS submit_metadata,
-              si.state AS submit_intent_state, si.job_card_id AS submit_intent_card,
-              sr.status AS submit_receipt_status,
-              ssi.state AS sale_submit_intent_state, ssi.job_card_id AS sale_submit_intent_card,
+              sa.event_type AS submit_event_type, sa.actor_id AS submit_actor_id, sa.metadata AS submit_metadata,
+              ${INTENT_JSON('si')} AS submit_intent, ${RECEIPT_JSON('sr')} AS submit_receipt,
+              ${INTENT_JSON('ssi')} AS sale_submit_intent,
               d.open_submission_id AS detail_open_submission_id,
               d.current_proposal_activity_id AS detail_tip_activity_id
          FROM ${s}.job_card_meeting_submissions s
@@ -306,6 +333,42 @@ export async function assertRestoredMeetingHistory(client: Queryable, schema = '
     }
     after = ids[ids.length - 1]!;
   }
+}
+
+/** Only the operation identity columns; response bodies are never read. */
+const INTENT_JSON = (alias: string) => `CASE WHEN ${alias}.id IS NULL THEN NULL ELSE jsonb_build_object(
+  'organization_id', ${alias}.organization_id, 'job_card_id', ${alias}.job_card_id, 'user_id', ${alias}.user_id,
+  'client_action_id', ${alias}.client_action_id, 'operation_key', ${alias}.operation_key,
+  'command', ${alias}.command, 'request_hash', ${alias}.request_hash,
+  'expected_version', ${alias}.expected_version, 'state', ${alias}.state,
+  'reserved_at', ${alias}.reserved_at, 'expires_at', ${alias}.expires_at) END`;
+const RECEIPT_JSON = (alias: string) => `CASE WHEN ${alias}.id IS NULL THEN NULL ELSE jsonb_build_object(
+  'organization_id', ${alias}.organization_id, 'user_id', ${alias}.user_id,
+  'client_action_id', ${alias}.client_action_id, 'operation_key', ${alias}.operation_key,
+  'request_hash', ${alias}.request_hash, 'status', ${alias}.status, 'status_code', ${alias}.status_code) END`;
+
+/**
+ * VERSION_ORDER across cycles: per card, every snapshot except the newest is
+ * closed, and the next submit starts at or after that closure. Gaps are allowed.
+ */
+async function assertCycleOrder(client: Queryable, s: string) {
+  const { rows } = await client.query<{ invalid: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1
+         FROM (
+           SELECT x.organization_id, x.job_card_id, x.id, x.previous_version,
+                  lag(x.id) OVER w AS earlier_id
+             FROM ${s}.job_card_meeting_submissions x
+           WINDOW w AS (PARTITION BY x.organization_id, x.job_card_id ORDER BY x.submitted_version)
+         ) later
+         LEFT JOIN ${s}.job_card_meeting_submission_resolutions r
+           ON r.organization_id = later.organization_id AND r.job_card_id = later.job_card_id
+          AND r.submission_id = later.earlier_id
+        WHERE later.earlier_id IS NOT NULL
+          AND (r.id IS NULL OR r.resolved_version > later.previous_version)
+     ) AS invalid`,
+  );
+  if (rows[0]?.invalid !== false) fail('VERSION_ORDER');
 }
 
 async function assertMarkersHaveRows(client: Queryable, s: string) {
@@ -370,11 +433,11 @@ async function assertCurrentCycles(client: Queryable, s: string) {
 async function loadResolutions(client: Queryable, s: string, ids: string[]) {
   const { rows } = await client.query(
     `SELECT r.*,
-            ra.event_type AS resolution_event_type, ra.metadata AS resolution_metadata,
-            ri.state AS resolution_intent_state, ri.job_card_id AS resolution_intent_card,
-            rr.status AS resolution_receipt_status,
+            ra.event_type AS resolution_event_type, ra.actor_id AS resolution_actor_id,
+            ra.metadata AS resolution_metadata,
+            ${INTENT_JSON('ri')} AS resolution_intent, ${RECEIPT_JSON('rr')} AS resolution_receipt,
             child.organization_id AS child_organization_id, child.source_job_card_id AS child_source,
-            sri.state AS sale_resolution_intent_state, sri.job_card_id AS sale_resolution_intent_card
+            ${INTENT_JSON('sri')} AS sale_resolution_intent
        FROM ${s}.job_card_meeting_submission_resolutions r
        LEFT JOIN ${s}.job_card_activity_logs ra
          ON ra.organization_id = r.organization_id AND ra.job_card_id = r.job_card_id
@@ -394,7 +457,7 @@ async function loadChanges(client: Queryable, s: string, ids: string[]) {
   const { rows } = await client.query(
     `SELECT a.id, a.organization_id, a.job_card_id, a.actor_id, a.event_type, a.metadata,
             a.meeting_proposal_submission_id, a.meeting_proposal_previous_activity_id,
-            a.meeting_proposal_receipt_id, p.status AS receipt_status
+            a.meeting_proposal_receipt_id, ${RECEIPT_JSON('p')} AS receipt
        FROM ${s}.job_card_activity_logs a
        LEFT JOIN ${s}.processed_actions p ON p.id = a.meeting_proposal_receipt_id
       WHERE a.meeting_proposal_submission_id = ANY($1::uuid[])`,
@@ -406,6 +469,73 @@ async function loadChanges(client: Queryable, s: string, ids: string[]) {
     bySubmission.set(key, [...(bySubmission.get(key) ?? []), row]);
   }
   return bySubmission;
+}
+
+type Rec = Record<string, unknown> | null;
+
+const RESOLUTION_EVENT: Record<string, string> = {
+  APPROVE: 'JOB_APPROVED',
+  REQUEST_REVISION: 'JOB_REVISION_REQUESTED',
+  WITHDRAW_FROM_APPROVAL: 'JOB_APPROVAL_WITHDRAWN',
+  CANCEL: 'JOB_CANCELLED',
+  INVALIDATE: 'JOB_INVALIDATED',
+};
+
+const completedReceipt = (receipt: Rec, organizationId: unknown, userId: unknown, operationKey: string) =>
+  receipt !== null
+  && receipt.organization_id === organizationId && receipt.user_id === userId
+  && receipt.operation_key === operationKey && receipt.status === 'completed'
+  && typeof receipt.status_code === 'number' && receipt.status_code >= 200 && receipt.status_code < 300;
+
+type OperationCheck = {
+  organizationId: unknown;
+  jobCardId: unknown;
+  userId: unknown;
+  command: string;
+  expectedVersion: unknown;
+  intent: Rec;
+  receipt: Rec;
+  sale: { jobCardId: unknown; expectedVersion: unknown; intent: Rec } | null;
+};
+
+/**
+ * Physical model §4.2: the anchor intent and its receipt share one 049 identity
+ * `(organization, user, client action id, operation key)` and request hash; the
+ * key is the original single or pair namespace of this card. A sale participant
+ * is `<anchor key>:participant` on the sale card with the same reservation.
+ * Returns which side failed so the caller can report its own category.
+ */
+function verifyOperation(op: OperationCheck): 'OK' | 'ANCHOR' | 'SALE' {
+  const pairKey = PAIR_OPERATION_KEYS[op.command as SalePairCommand];
+  const key = op.sale === null ? `JOB_${op.command}:${String(op.jobCardId)}`
+    : pairKey === undefined ? null : `${pairKey}:${String(op.jobCardId)}`;
+  const intent = op.intent;
+  if (
+    key === null || intent === null
+    || intent.organization_id !== op.organizationId || intent.job_card_id !== op.jobCardId
+    || intent.user_id !== op.userId || intent.command !== op.command || intent.state !== 'COMPLETED'
+    || intent.expected_version !== op.expectedVersion || intent.operation_key !== key
+    || !completedReceipt(op.receipt, op.organizationId, op.userId, key)
+    || op.receipt!.client_action_id !== intent.client_action_id
+    || (op.receipt!.request_hash ?? null) !== (intent.request_hash ?? null)
+  ) {
+    return 'ANCHOR';
+  }
+  if (op.sale === null) return 'OK';
+  const participant = op.sale.intent;
+  if (
+    participant === null
+    || participant.organization_id !== op.organizationId || participant.job_card_id !== op.sale.jobCardId
+    || participant.user_id !== op.userId || participant.command !== op.command
+    || participant.state !== 'COMPLETED' || participant.expected_version !== op.sale.expectedVersion
+    || participant.operation_key !== `${key}:participant`
+    || participant.client_action_id !== intent.client_action_id
+    || (participant.request_hash ?? null) !== (intent.request_hash ?? null)
+    || participant.reserved_at !== intent.reserved_at || participant.expires_at !== intent.expires_at
+  ) {
+    return 'SALE';
+  }
+  return 'OK';
 }
 
 function verifySubmissionRow(
@@ -432,20 +562,30 @@ function verifySubmissionRow(
   });
   if (
     row.submit_event_type !== 'JOB_SUBMITTED_FOR_APPROVAL'
+    || row.submit_actor_id !== row.submitted_by
     || submit === null || submit.kind !== 'SUBMIT'
     || submit.submissionId !== row.id
     || submit.previousJobVersion !== row.previous_version
     || submit.resultingJobVersion !== row.submitted_version
     || submit.effectConfirmationUsed !== confirmationUsed
-    || row.submit_intent_state !== 'COMPLETED' || row.submit_intent_card !== row.job_card_id
-    || row.submit_receipt_status !== 'completed'
   ) {
     fail('SUBMIT_EVIDENCE');
   }
-  if (row.sale_job_card_id !== null
-    && (row.sale_submit_intent_state !== 'COMPLETED' || row.sale_submit_intent_card !== row.sale_job_card_id)) {
-    fail('SALE_LINKS');
-  }
+  const submitOperation = verifyOperation({
+    organizationId: row.organization_id,
+    jobCardId: row.job_card_id,
+    userId: row.submitted_by,
+    command: 'SUBMIT_FOR_APPROVAL',
+    expectedVersion: row.previous_version,
+    intent: row.submit_intent as Rec,
+    receipt: row.submit_receipt as Rec,
+    sale: row.sale_job_card_id === null ? null : {
+      jobCardId: row.sale_job_card_id, expectedVersion: row.sale_previous_version,
+      intent: row.sale_submit_intent as Rec,
+    },
+  });
+  if (submitOperation === 'ANCHOR') fail('SUBMIT_EVIDENCE');
+  if (submitOperation === 'SALE') fail('SALE_LINKS');
 
   const changes: ProposalChangeActivity[] = changeRows.map((change) => {
     const evidence = parseOr('CHAIN_SET', change.metadata);
@@ -453,7 +593,10 @@ function verifySubmissionRow(
       evidence === null || evidence.kind !== 'PROPOSAL_CHANGE'
       || change.event_type !== 'JOB_FIELDS_UPDATED'
       || change.organization_id !== row.organization_id || change.job_card_id !== row.job_card_id
-      || change.receipt_status !== 'completed'
+      // One USER_OFFBOARDING:<target> receipt may cover several cards (§5); it
+      // belongs to the acting user and to the assignee the change moved away from.
+      || !completedReceipt(change.receipt as Rec, change.organization_id, change.actor_id,
+        `USER_OFFBOARDING:${evidence.before.proposedAssigneeId}`)
     ) {
       return fail('CHAIN_SET');
     }
@@ -481,7 +624,7 @@ function verifySubmissionRow(
   if (resolution === null) return;
 
   const evidence = parseOr('RESOLUTION_EVIDENCE', resolution.resolution_metadata);
-  const kind = resolution.resolution_kind;
+  const kind = resolution.resolution_kind as string;
   if (
     evidence === null || evidence.kind !== 'RESOLUTION'
     || evidence.submissionId !== row.id
@@ -489,18 +632,40 @@ function verifySubmissionRow(
     || evidence.resolutionKind !== kind
     || evidence.previousJobVersion !== resolution.previous_version
     || evidence.resultingJobVersion !== resolution.resolved_version
-    || resolution.resolution_receipt_status !== 'completed'
-    || (kind === 'INVALIDATE'
-      ? resolution.resolution_intent_id !== null
-      : resolution.resolution_intent_state !== 'COMPLETED' || resolution.resolution_intent_card !== row.job_card_id)
+    || resolution.resolution_event_type !== RESOLUTION_EVENT[kind]
+    || resolution.resolution_actor_id !== resolution.resolved_by
   ) {
     fail('RESOLUTION_EVIDENCE');
   }
-  if (resolution.sale_job_card_id !== null && resolution.sale_resolution_intent_id !== null
-    && (resolution.sale_resolution_intent_state !== 'COMPLETED'
-      || resolution.sale_resolution_intent_card !== resolution.sale_job_card_id)) {
-    fail('SALE_LINKS');
+  if (kind === 'INVALIDATE') {
+    // The existing ADMIN critical action: no lifecycle intent, no sale effect.
+    if (resolution.resolution_intent_id !== null
+      || !completedReceipt(resolution.resolution_receipt as Rec, row.organization_id, resolution.resolved_by,
+        `JOB_INVALIDATE:${String(row.job_card_id)}`)) {
+      fail('RESOLUTION_EVIDENCE');
+    }
+  } else {
+    const resolutionOperation = verifyOperation({
+      organizationId: row.organization_id,
+      jobCardId: row.job_card_id,
+      userId: resolution.resolved_by,
+      command: kind,
+      expectedVersion: resolution.previous_version,
+      intent: resolution.resolution_intent as Rec,
+      receipt: resolution.resolution_receipt as Rec,
+      sale: resolution.sale_job_card_id === null ? null : {
+        jobCardId: resolution.sale_job_card_id, expectedVersion: resolution.sale_previous_version,
+        intent: resolution.sale_resolution_intent as Rec,
+      },
+    });
+    if (resolutionOperation === 'ANCHOR') fail('RESOLUTION_EVIDENCE');
+    if (resolutionOperation === 'SALE') fail('SALE_LINKS');
   }
+  // The closure follows the submit and every proposal change it froze.
+  const lastVersion = chain.length === 0
+    ? (row.submitted_version as number)
+    : chain[chain.length - 1]!.evidence.resultingJobVersion;
+  if ((resolution.previous_version as number) < lastVersion) fail('VERSION_ORDER');
   if (kind === 'APPROVE') {
     if (!sameJson(resolution.proposal_change_evidence, proposalChangeEvidenceProjection(chain))) fail('ABC');
     const bGroup = proposalGroup(resolution, 'b');

@@ -125,6 +125,30 @@ describe('ENG-2b confirmation restore check', () => {
   });
 });
 
+describe('P2-01 — historical confirmation format (no live rules re-run)', () => {
+  const base = snapshotFor(VECTORS[1].text, VECTORS[1].sha);
+  const resign = (text: string) => ({
+    ...base, confirmedEffectCanonicalInput: text, confirmedEffectSignature: confirmationDigest(text),
+  });
+
+  it('rejects an unknown time zone, an impossible calendar date and a duration that does not fit the plan type', () => {
+    for (const text of [
+      VECTORS[1].text.replace('"Europe/Istanbul"', '"Mars/Olympus_Mons"'),
+      VECTORS[1].text.replace('"FIXED",null,"2026-12-10T08:00:00.000Z"', '"FIXED",null,"2026-02-30T08:00:00.000Z"'),
+      VECTORS[1].text.replace(',60]', ',null]'),
+      VECTORS[1].text.replace('"SALES_MEETING","FIXED"', '"GENERAL_TASK","FIXED"'),
+    ]) {
+      expectCategory(() => verifyConfirmation(resign(text)), 'CONFIRMATION');
+    }
+  });
+
+  it('accepts a type without a canonical duration and a duration that differs from today\'s value', () => {
+    expect(verifyConfirmation(resign(VECTORS[1].text.replace('"SALES_MEETING","FIXED"', '"GENERAL_TASK","FIXED"')
+      .replace(',60]', ',null]')))).toBe(true);
+    expect(verifyConfirmation(resign(VECTORS[1].text.replace(',60]', ',45]')))).toBe(true);
+  });
+});
+
 const STAFF_A = '44444444-4444-4444-8444-444444444444';
 const STAFF_B = '55555555-5555-4555-8555-555555555555';
 const MANAGER = '66666666-6666-4666-8666-666666666666';
