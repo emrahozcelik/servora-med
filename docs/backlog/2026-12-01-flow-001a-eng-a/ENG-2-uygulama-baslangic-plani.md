@@ -65,7 +65,7 @@ Karar bir sütunun dolu olmasına değil, beyanın anlamının V1'de kayıpsız 
 
 K3 grubu `declaration_engagement_kind`, yoksa kartın `engagement_kind` değeriyle seçilir: R = `CUSTOMER_VISIT`, `FOLLOW_UP`; E = `PRODUCT_DEMO`, `TRAINING`; N = `SALES_MEETING`, `OTHER`. İzinli legacy eşlemesi: HELD/`INTERESTED` → `POSITIVE`; HELD/`DECISION_PENDING` → `NO_DECISION`; HELD/`NOT_INTERESTED` → `NOT_INTERESTED`; NOT_HELD + beş nedenden biri → `FOLLOW_UP_REQUIRED` + aynı neden. G0 hücresi yalnız E ve N gruplarında `INTERESTED`, `DECISION_PENDING`, `NOT_INTERESTED` ve NOT_HELD satırlarıdır; R grubunda `NO_ADDITIONAL_FOLLOW_UP` yönetici değerlendirmesine gider ve V1'de temsil edilmez.
 
-V2 yanıtı tek bir salt okunur `REPEATABLE READ` işleminden üretilir: kart, detay ve açık gönderim aynı anı gösterir. Alanlar: `contractVersion: 2`, `jobCardId`, `jobCardVersion`, `detailFormat` (`null` | `1`), `legacy` (V1 alanları ve fiilî kişi), `declaration` (tipli beyan alanları veya `null`), `effectConfirmation` (`version`, `policyVersion`, `signature` veya `null`), `classification` (§4.3), `history` (`openSubmissionId`, `writerCoverage`: `NONE` | `PARTIAL`) ve yetkili kullanıcı için mevcut readiness değerlendiricisinden `submission` (`allowed`, `blockers`). Yeni readiness kuralı yazılmaz.
+V2 yanıtının kart sürümü, detay ve açık gönderim kısmı tek SQL ifadesiyle okunur; böylece aynı anı gösterir. Alanlar: `contractVersion: 2`, `jobCardId`, `jobCardVersion`, `detailFormat` (`null` | `1`), `legacy` (V1 alanları ve fiilî kişi), `declaration` (tipli beyan alanları veya `null`), `effectConfirmation` (`version`, `policyVersion`, `signature` veya `null`), `classification` (§4.3) ve `history` (`openSubmissionId`, `writerCoverage`: `NONE` | `PARTIAL`). Gönderime uygunluk V2'de yer almaz: mevcut legacy readiness Job Detail'deki `submissionReadiness` ile sürer; tipli readiness ve K3 gönderim kapıları ENG-A2.2'nindir.
 
 ### 4.2 Geçmiş
 
@@ -75,7 +75,19 @@ V2 yanıtı tek bir salt okunur `REPEATABLE READ` işleminden üretilir: kart, d
 
 ### 4.3 K2 sınıflandırması
 
-[Veri ve okuma §3](ENG-A2.1-veri-ve-okuma.md#3-k2-için-deterministik-okuma-sırası) sırası saf bir politika fonksiyonudur; hem güncel kayda hem her snapshot'a kendi sürümüyle uygulanır. Sınıflar `TYPED`, `NOT_ENTERED`, `LEGACY_HELD`, `LEGACY_NOT_HELD_2A`, `UNKNOWN_LEGACY`. Kanıt yalnız istenen kaydın kendi sürümünden gelir; önceki revizyondan ödünç alınmaz. Çelişki olumlu sınıfı düşürür. Aynı sürüme ait yapısal olarak bozuk yeni snapshot `UNKNOWN_LEGACY` değil, bütünlük hatasıdır.
+[Veri ve okuma §3](ENG-A2.1-veri-ve-okuma.md#3-k2-için-deterministik-okuma-sırası) sırası saf bir politika fonksiyonudur; hem güncel kayda hem her snapshot'a kendi sürümüyle uygulanır. Sınıflar `TYPED`, `NOT_ENTERED`, `LEGACY_HELD`, `LEGACY_NOT_HELD_2A`, `UNKNOWN_LEGACY`. Kanıt yalnız istenen kaydın kendi sürümünden gelir; önceki revizyondan ödünç alınmaz. Çelişki olumlu sınıfı düşürür.
+
+| Kayıt | Sınıf |
+| --- | --- |
+| Güncel detay, `detail_format = 1` | `TYPED`; eksik tipli alanlar "henüz girilmedi" olarak `null` döner. |
+| Güncel detay, `detail_format` NULL, kartta hiç `JOB_SUBMITTED_FOR_APPROVAL` activity'si yok | `NOT_ENTERED`; varsa ham legacy alanları `legacy` içinde taslak olarak gösterilir. |
+| Güncel detay, `detail_format` NULL, son submit activity'sinden sonra `JOB_APPROVED` var, `meeting_at` dolu ve `meeting_at ≤ son submit activity zamanı + 15 dk` | `LEGACY_HELD`. Saklanan legacy sonuç kendi etiketiyle kalır. |
+| Güncel detay, diğer bütün legacy durumlar (bekleyen veya revizyondaki gönderim, saatsiz onay, +15 dk ile çelişen saat, yalnız neden/özet/kişi) | `UNKNOWN_LEGACY`. Güncel legacy kayıtta değişmez 2a kanıtı olmadığından `LEGACY_NOT_HELD_2A` üretilmez. |
+| Snapshot, `source = TYPED` | `TYPED`. |
+| Snapshot, `validation_branch = LEGACY_WITH_TIME` | `LEGACY_HELD`; `meeting_at > submitted_at + 15 dk` ise bütünlük hatası. |
+| Snapshot, `validation_branch = LEGACY_JOB010_2A` | `LEGACY_NOT_HELD_2A`. |
+
+`UNKNOWN_LEGACY` hata değildir; eski kayıt hakkında yeterli kanıt olmadığını söyleyen geçerli bir sınıftır. Aynı sürüme ait yapısal olarak bozuk yeni snapshot ise `MEETING_HISTORY_INTEGRITY_VIOLATION`'dır.
 
 ### 4.4 Bütünlük hataları
 
