@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
 import { removeUserAvatar, uploadUserAvatar } from '../services/avatar-api';
 import { CompactConfirmationAction } from '../ui/antd/CompactConfirmationAction';
 import { centeredCrop, prepareAvatarBlob, type AvatarCrop } from './avatar-image';
@@ -40,6 +41,10 @@ export function AvatarEditor({ user, managed = false, onChanged }: AvatarEditorP
   const changeButtonRef = useRef<HTMLButtonElement>(null);
 
   const busy = processing || saving || removing;
+  const guard = useUnsavedChanges(
+    saving || removing ? 'saving' : user.isActive && (processing || preview) ? 'dirty' : null,
+    'Profil fotoğrafı', { sameRecord: samePathname },
+  );
 
   useEffect(() => {
     if (error) errorRef.current?.focus();
@@ -121,6 +126,7 @@ export function AvatarEditor({ user, managed = false, onChanged }: AvatarEditorP
       setStatus('Profil fotoğrafı güncellendi.');
       setFocusTarget('change');
       notify.current(result.avatarVersion);
+      guard.saved();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Profil fotoğrafı kaydedilemedi.');
     } finally {
@@ -141,6 +147,7 @@ export function AvatarEditor({ user, managed = false, onChanged }: AvatarEditorP
       setStatus('Profil fotoğrafı kaldırıldı.');
       setFocusTarget('upload');
       notify.current(null);
+      guard.saved();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Profil fotoğrafı kaldırılamadı.');
     } finally {

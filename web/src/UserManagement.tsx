@@ -333,7 +333,10 @@ export function UserCreateScreen() {
     onCreated={(created) => navigate(paths.user(created.id))} />;
 }
 
-export function UserDetailScreen({ viewer }: { viewer: Pick<CurrentUser, 'id' | 'organizationId' | 'role'> }) {
+export function UserDetailScreen({ viewer, onIdentityChanged }: {
+  viewer: Pick<CurrentUser, 'id' | 'organizationId' | 'role'>;
+  onIdentityChanged?: () => void;
+}) {
   const { userId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -366,7 +369,10 @@ export function UserDetailScreen({ viewer }: { viewer: Pick<CurrentUser, 'id' | 
     action={<button className="secondary-button" type="button" onClick={() => setReload((value) => value + 1)}>Tekrar dene</button>} /></main>;
   return <UserDetailView viewer={viewer} user={user} onOpenProfile={(id) => navigate(paths.staffProfile(id))}
     startWithFreshPreview={new URLSearchParams(location.search).get('offboarding') === 'refresh'}
-    onChanged={(next) => setUser((current) => current ? { ...current, ...next } : next)}
+    onChanged={(next) => {
+      setUser(current => current?.id === next.id ? { ...current, ...next } : current);
+      if (next.id === viewer.id && next.avatarVersion !== user.avatarVersion) onIdentityChanged?.();
+    }}
     onDeleted={() => navigate(paths.users, { replace: true, state: { notice: 'Kullanıcı kalıcı olarak silindi.' } })} />;
 }
 

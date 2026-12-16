@@ -463,6 +463,28 @@ async function main() {
       && item.natural.width === 256 && item.natural.height === 256)
     && own.status === 200 && own.json.user.id === users.admin.id && own.json.user.avatarVersion === null,
     { first: firstAdminPhoto.status, replacement: replaced.status });
+  await adminPage.goto(current.origin + '/users/' + target);
+  await adminPage.getByLabel('Profil fotoğrafı dosyası seç').setInputFiles(fixtureDirectory + 'chromium-jpeg.jpg');
+  await adminPage.getByRole('slider', { name: 'Yakınlaştırma' }).press('End');
+  await adminPage.getByRole('button', { name: 'Personel profilini aç' }).click();
+  await adminPage.getByRole('button', { name: 'Düzenlemeye devam et' }).click();
+  const zoom = await adminPage.getByRole('slider', { name: 'Yakınlaştırma' }).inputValue();
+  record('BA10 Cancel navigation keeps the selected crop', zoom === '300', { zoom });
+  await adminPage.locator('.profile-photo-actions').getByText('Vazgeç').click();
+
+  const self = await uploadThroughUi(adminPage, current, fixtureDirectory + 'chromium-jpeg.jpg',
+    null, '/users/' + users.admin.id);
+  const menu = adminPage.locator('.shell-user-menu-trigger img');
+  await menu.waitFor();
+  const src = await menu.getAttribute('src');
+  await adminPage.getByRole('button', { name: 'Fotoğrafı kaldır' }).click();
+  await adminPage.locator('.servora-ant-popconfirm').getByRole('button', { name: 'Fotoğrafı kaldır' }).click();
+  await adminPage.getByRole('button', { name: 'Fotoğraf yükle' }).waitFor();
+  await menu.waitFor({ state: 'detached' });
+  const old = await browserGet(adminPage, self.natural.src);
+  record('BA11 ADMIN self upload and removal refresh the shell without reload',
+    src === self.natural.src && old.status === 404, { oldStatus: old.status });
+
   await chromiumBrowser.close();
   await webkitBrowser.close();
   return versions;
