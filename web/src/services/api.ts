@@ -1,3 +1,4 @@
+import { forgetAccount } from './remembered-account';
 import {
   addDeliveryItem, approveJobCard, createJobCard, createProductDelivery, getJobCard,
   listDeliveryItems,
@@ -224,7 +225,10 @@ export async function revokeOtherSessions() {
   return activeCount(await request('/api/auth/sessions/revoke-others', { method: 'POST' }));
 }
 export async function logout() { await request('/api/auth/logout', { method: 'POST' }); }
-export async function changePassword(input: { currentPassword: string; newPassword: string }) { await request('/api/auth/change-password', json('POST', input)); }
+export async function changePassword(input: { currentPassword: string; newPassword: string }) {
+  await request('/api/auth/change-password', json('POST', input));
+  forgetAccount();
+}
 
 export async function listReferenceCustomers() {
   return items(await request('/api/reference/customers')).map((entry) => {
