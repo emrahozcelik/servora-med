@@ -1,5 +1,7 @@
 # FLOW-001/A teknik denetimi ve ENG-A karar dosyası
 
+> **15 Aralık 2026 — güncel uygulama durumu:** [ENG yol haritası ve karar kaydı](ENG-yol-haritasi-ve-karar-kaydi.md) ile [başlangıç planı](ENG-A2.1-uygulama-baslangic-plani.md) 086/V9, 087/V10 aday eşlemesi, MOD-007/011 ve #692 ek tasarımını uzlaştırır. K1–K4 ve D03 korunur; eski durum ve sürüm ifadeleri tarihsel tabandır. ENG-1 kodlama GO; sonraki dilimler ve production ayrı yetki.
+
 **1 Aralık 2026 · Ürün sahibi ve uygulama ekibi için · Denetim tamamlandı. Ürün sahibi K1–K4’ü ENG-A planı için onayladı.** İncelenen GitHub `origin/main` sürümü `64cc3c344fd2e6cacc805f1ea28c453b1991c7c5` (#557), bağımsız yerel dal `audit/flow-001a-eng-a`. #522 belge sürümü `56b27c9b918daca97c438a6622296bb9290169f3`.
 
 **Güncel main kontrolü (1 Aralık).** `64cc3c3` ile `dab1ebe0793f45fad2107f6afe0894405579972b` (#556) arasındaki 13 dosyanın tamamı #556’nın salt okunur müdahale geçmişine aittir: geçmiş endpoint’i ve testleri, `app.ts`, `routes.ts`/`handlers.ts` rota kaydı, API ve özellik belgeleri. Görüşme, takip, satış, teslimat, rapor kaynakları ve `DECISIONS.md` değişmedi. Bu yüzden §2’deki bulgular ve §8’deki test kanıtı `dab1ebe` için de geçerlidir. Bağlantılar `64cc3c3`’e sabit kalır. Bu kontrol `git diff --name-only` ile yapıldı; testler yeniden çalıştırılmadı. `dab1ebe` ile `9386c95` (#561) arasında yalnız belgeler değişti (UI-007, PROD-001, OPNEX vizyonu); runtime dosyası değişmedi. Dal bu main ile birleştirildi.

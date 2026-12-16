@@ -1,97 +1,99 @@
-# ENG-A2.1 uygulama başlangıç planı (taslak)
+# ENG-A2.1 uygulama başlangıç planı
 
-> **12 Aralık 2026 · Koşullu sıra önerisi, yalnız tasarım.** [Sonuçlandırma İncelemesi v3](../2026-12-12-outcome-review-v3/rollout.md) önce uygulanırsa 082/v5 tabanından sonra inceleme için **083/v6**, ENG-A2.1 için **084/v7** adaydır. Aşağıdaki önceki yayın durumu ve 083/v6 ENG eşlemesi tarihsel tasarım tabanını gösterir. Sayılar ayrılmadı. Kod öncesi güncel main, şema, marker, birleşik guard envanteri ve PG01–PG14 restore koşulları birlikte doğrulanır. V5a/V5b ayrımı, ENG-A2.2 ve ENG-B.1 bağımlılıkları korunur. Main dondurması, uygulama ve production HOLD sürer.
-
-**11 Aralık 2026 · docs-only taslak · kodlama başlangıcı ayrı onaya bağlı.**
-Bu belge kod, migration, aktivasyon veya production yetkisi değildir. Bağlayıcı
-fiziksel tasarım [ENG-A2.1 fiziksel şema ve restore](ENG-A2.1-fiziksel-sema-ve-restore.md)
-rev.4.6'dır: rev.4.5 tasarımı ve §1.2 PM sonrası eşlemesi. Bu plan yalnız PM diliminin yayınlanmasıyla kayan numarayı,
-platform sözleşmesini ve dilim sırasını sabitler.
+**15 Aralık 2026 · ENG-1 kodlama ve izole test GO.** [Güncel ENG yol haritası ve karar kaydı](ENG-yol-haritasi-ve-karar-kaydi.md), [rev.4.6 fiziksel model](ENG-A2.1-fiziksel-sema-ve-restore.md) §2–6/§7–11 korunur. Bu güncelleme 083/V6 ve 084/V7 ENG adaylarını geçersiz kılar; yeni ürün kararı değildir. Merge, production, gerçek V5b yetki aktivasyonu ve sonraki dilimler ayrı onay.
 
 ## 1. Güncel taban
 
 | Konu | Değer |
 | --- | --- |
-| main | `cc61f84` (#667). PM kabulünün kaynağı `2589403b4247380b20ae67544896c34bea9ad461` (#662). #663, #664, #666 ve #667 migration veya platform sözleşmesi dosyası değiştirmedi. #667 yalnız paketleme ve BR7 katalog doğrulamasını düzeltti; migration head 082 ve platform v5 aynı. |
-| Migration head | `082_past_meeting_recovery` (PM PR-1, #661) |
-| Platform sözleşmesi | `servora-platform-db-access-v5` ↔ 082 (`server/src/db/platform-access.ts`) |
-| Production | R1, `a273411`, head 081. PM 082 production'da değil (HOLD). |
-| PM bütünleşik kabulü | 11 Aralık 2026; [kanıt](../../evidence/pm-integrated-acceptance/README.md) |
+| Main | fa96fed346730c41ac6939112733b8d502a67c26 (#701) |
+| CI | [49375656014](https://github.com/emrahozcelik/servora-med/actions/runs/49375656014) 10/10 |
+| Son doğrulanmış deploy | [49386191030](https://github.com/emrahozcelik/servora-med/actions/runs/49386191030), 14 Aralık 23:37 TSİ, aynı SHA, 3 migration, smoke/backup/observation PASS |
+| Head / marker | 086_outcome_followup_withdrawal ↔ servora-platform-db-access-v9 |
+| ENG-1 | 087 ↔ servora-platform-db-access-v10 aday; rezervasyon yok |
+| Core | PM 082/V5, V3 083–086/V6–V9, MOD-011 #691 main'de |
+| ENG-B | #692 docs-only draft, ENG-1 kapsamı değil |
 
-## 2. Numara ve sözleşme kayması
+[Migration kataloğu](../../../server/src/db/migrations), [platform-access.ts](../../../server/src/db/platform-access.ts), [outcome-access.ts](../../../server/src/db/outcome-access.ts). V5a/V5b tarihsel tasarım etiketi, marker değil. İş öncesi ve merge öncesi main/ledger/guard tekrar doğrula; daha yeni head varsa aday eşlemesini değiştir. Eski SQL değiştirme.
 
-ENG-A2.1 rev.4.6 §7.3 ve §8/1 (rev.4.4'ten beri) bu durumu öngörür: PM dilimi önce yayınlandığı
-için kendi numarasını (082) ve guard rutini içermeyen kendi platform
-sözleşmesini (v5) aldı. ENG şu şekilde kayar:
+## 2. ENG-1 kapsamı
 
-| Belgedeki ad | Yeni karşılık | Not |
+- Rev.4.6 §2–6 nullable detay sütunları, iki boş eklemeli history tablosu, FK/CHECK/UNIQUE/indeks, slot ve guard fonksiyon/constraint trigger. Legacy/split-role aynı SQL baytları. DML/backfill yok; 082–086 davranışını koru.
+- V10 exact marker/head, V1–V9 + ENG nesne envanteri. Korunan V3 guard sahiplik/EXECUTE/PUBLIC/ACL ve katalog kontrolünü gevşetme. §7.3/2 iç şema, SECURITY DEFINER trigger, sabit güvenilir search_path. Role adı bağımlı grant değil, role bağımsız PUBLIC REVOKE. Platform aracı REASSIGN OWNED/restore sonrası gerekli REVOKE ve etkin ACL'yi doğrular. Gerçek guard role/ayrıntılı ACL ayrı V5b.
+- BR7 legacy guard seal ve marked/unmarked exact restore, post-data semantik doğrulama, hatalı hedefte READY yok. V1–V9 ve 086/V9 korunur. Sahte marker, legacy runtime-owner için DB immutability iddiası, blanket grant yok.
+- Writer kapalı; read/DTO/legacy davranışı değişmez. #692, genel form, PM/V3 switch, V5b aktivasyonu ve başka modüller kapsam dışı.
+- V3'ten devralınan altyapı ve kapsam kararları §2.1'dedir; fiziksel modelle çeliştiği yerde §2.1 geçerlidir.
+
+### 2.1 V3 altyapısı ve ENG-1 kapsam kararları (15 Aralık 2026)
+
+**Kod tespiti (main fa96fed).**
+
+- 083, `servora_guard` şemasını oluşturur ve PUBLIC erişimini kaldırır ([083](../../../server/src/db/migrations/083_outcome_review.sql)).
+- `outcome_write_guard` ve `outcome_commit_guard` `SECURITY INVOKER` ve sabit `search_path` taşır.
+- [`verifyOutcomeGuards`](../../../server/src/db/outcome-access.ts) şunları head başına kaynak hash'iyle doğrular:
+  - şemada tam iki rutin;
+  - veritabanındaki bütün kullanıcı trigger'larının birebir listesi;
+  - sahip ve etkin ACL.
+- `resealRestoredGuards` bağlı restore hedefinde üç adım uygular:
+  - yükleyicinin süper kullanıcı, replication veya BYPASSRLS yetkisi taşımadığını doğrular;
+  - PUBLIC REVOKE'larını yeniden uygular;
+  - post-data kanıtını commit guard'ıyla yeniden denetler.
+- [`platform-access.ts`](../../../server/src/db/platform-access.ts) içinde iki ilgili davranış var:
+  - REASSIGN kapsamı yalnız bu iki rutini tanır.
+  - `configurePlatformAccess`, V6–V9'da runtime'a V3 tarihçe tablolarında SELECT/INSERT verir, değişebilir iki tabloda ayrıca UPDATE verir. DELETE verilmez.
+
+**Sonuç.** ENG-1 bu altyapıyı sıfırdan kurmaz, genişletir.
+
+- 087 `CREATE SCHEMA` çalıştırmaz; ENG fonksiyonlarını mevcut `servora_guard` şemasına ekler.
+- Başlangıç kontrolü 083 kalıbını izler. Ledger head tam olarak `086_outcome_followup_withdrawal` değilse veya V3 rutin/trigger kümesi beklenenden farklıysa migration durur. Kurulum `current_schema()` tabanlıdır, böylece izole test şemalarında da çalışır.
+- V3 rutinleri, hash'leri ve trigger'ları değişmez. V3 doğrulaması 087 head'inde de aynen çalışır.
+- ENG için ayrı ve head'e göre seçilen bir guard doğrulaması eklenir. Bu doğrulama rutini, `prosecdef`, `proconfig`, dili, kaynak hash'ini, sahibi, etkin ACL'yi ve trigger özelliklerini (olay, zamanlama, ertelenme) kapsar. Kullanıcı trigger'larının toplam envanteri iki kümenin birleşimidir.
+- REASSIGN kapsamı, restore reseal ve head eşlemeleri 087'yi açıkça tanır. V1–V9 davranışı aynı kalır.
+- [Fiziksel model §7.3/9](ENG-A2.1-fiziksel-sema-ve-restore.md#73-v5a-şema-kimliği-ve-v5b-aktivasyon-profili-k2)'daki production CREATE yetkisi ön ölçümü gerekmez. 087 yeni şema oluşturmaz ve 083 production'da çalıştı. Bu, GitHub yayın kanıtına dayanır; canlı katalog ölçümü yapılmadı.
+
+**Kapsam kararları.** Ürün sahibi 15 Aralık'ta ENG-1 öncesi kod değerlendirmesinin önerileriyle bu planın güncellenmesini istedi. Üç karar fiziksel modelin ilgili satırlarının yerine geçer:
+
+| Karar | İçerik | Yerine geçtiği metin |
 | --- | --- | --- |
-| "Aday 082" ENG şema migration'ı | **083** (aday) | Uygulama PR'ında main yeniden okunarak seçilir; rezervasyon yoktur. |
-| "V5a" şema kimliği sözleşmesi | **`servora-platform-db-access-v6`** ↔ 083 | `platformContractMarker(head)` ↔ `platformContractHead(marker)` 1:1. İçerik rev.4.6 §7.3/2 ile aynı: iki tarihçe tablosu, detay ve activity sütunları, FK/CHECK/UNIQUE/indeks, `servora_guard` allowlist'i ve exact fonksiyon/trigger kimlikleri. |
-| "V5b" aktivasyon profili | Ayrı sürümlü yetki profili (marker değil) | Guard rolü, sütun ACL'si ve writer açılışı. v6'dan bağımsız, ayrı onaylı. |
+| K-ENG1-1 · Tarihçe yetkisi | Split-role `configure`, runtime'a iki ENG tarihçe tablosunda yalnız SELECT/INSERT verir; UPDATE ve DELETE vermez (V3 emsali). Detay tablosunda sütun ACL'si, guard rolü ve slot sütunlarının korunması V5b'de (ENG-3) kalır. Legacy modda değişmezlik garantisi yine yoktur. | §7.3/3'te split-role V5a için "V4 tipi S/I/U/D (hazırlık)" |
+| K-ENG1-2 · Katalog doğrulaması | V10, mevcut tablo ve guard envanterine ek olarak yalnız ENG nesneleri için normalize edilmiş bir kısıt ve indeks özeti doğrular. ENG nesneleri iki tarihçe tablosu ile detay ve activity tablolarına eklenen sütunlardır. Özet `pg_get_constraintdef`/`pg_get_indexdef` biçimini, anahtar sırasını, predicate'i, ertelenebilirliği ve FK eylemlerini kapsar. Özet hem migrate edilmiş hem `pg_restore` sonrası katalogda eşleşmelidir (079 emsali). Diğer tabloların sütun düzeyi envanteri genişletilmez. | §7.3/2'de genel "exact delta" ifadesi |
+| K-ENG1-3 · ENG-1/ENG-2 sınırı | **ENG-1:** Bütün ENG guard fonksiyonları ve trigger'ları bu dilime girer. Bunlar açık slotun açılması, ilerletilmesi ve kapanması; kapanış silmenin ertelenmiş denetimi; snapshot silme; §7.2'deki activity kanıt sütunları ile terminal intent ve makbuz write guard'larıdır. Gerekçe §7.3/7'dir: guard'a sonradan dokunan her migration yetkili sahiplik prosedürü gerektirir. Fonksiyon sayısı az tutulur; örneğin tabloya ve işleme göre dallanan bir satır guard'ı ile bir ertelenmiş guard. BR7 tarafında ENG-1, legacy guard seal'i, PUBLIC REVOKE'un yeniden uygulanmasını, ENG allowlist'ini ve katalog özetini, açık slot ile kapanışı olmayan snapshot arasındaki karşılıklı denetimi kapsar; hatalı hedefte READY verilmez. **ENG-2:** §5 zincir kümesi eşitliği, A/B/C'nin ve teyit hash'inin restore semantik denetimi ve sürümlü okur. ENG-1 raporunda bunlar NOT RUN olarak işaretlenir. | §2 ve §7.3/2'deki dilim ataması |
 
-"V5a/V5b" adları yol haritası etiketleridir; sayısal marker artık v6'dır.
-Restore, seal, ön koşul ve yayın kapıları numaraya değil sözleşmeye bağlıdır.
-Bu nedenle rev.4.6 §2–§11'de "082" geçen her ENG kapısı "v6 taşıyan release" olarak
-okunur. Bu eşleme [ENG-A2.1 rev.4.6 §1.2](ENG-A2.1-fiziksel-sema-ve-restore.md#12-rev46--pm-sonrası-numara-sözleşme-ve-yayın-sırası-11-aralık-2026)
-belgesine yazıldı.
+**Kabule eklenen riskler.**
 
-## 3. Önerilen dilim sırası
+- V3'ün ertelenmiş `outcome_commit` guard'ı detay ve activity tablolarındaki her yazımda çalışır; ENG'nin slot güncellemesi de onu tetikler. PG01 ve PG04 bu etkileşimi kanıtlar: V3 kontrolü bozulmamalı ve gereksiz ret üretmemelidir.
+- Terminal kanıt guard'ları `processed_actions` ve `job_card_lifecycle_intents` tablolarındaki güncellemelerde çalışır. Bu nedenle tarihçe referans aramaları yalnız indeksli anahtarlarla yapılır.
+- V5b'de INVOKER olan V3 guard'ının, DEFINER bağlamında yapılan bir yazımdan sonra hangi rolün yetkisiyle çalıştığı ENG-3 kabulüne eklenir. Bu konu ENG-1'i bekletmez.
 
-Her dilim ayrı PR, exact-SHA CI ve bağımsız inceleme alır. Yazar (writer)
-yalnız 4. dilimde ve V5b aktivasyon kapısı arkasında açılır.
+## 3. Kabul
 
-1. **ENG-1 · Şema ve v6 sözleşmesi** (rev.4.6 §8/1–2)
-   - `083_…sql`: nullable detay sütunları, iki boş tarihçe tablosu, ardından
-     FK, CHECK, indeks ve v6'nın tanıdığı fonksiyon/trigger'lar. Rol adına
-     bağlı ACL yoktur; rol adından bağımsız `REVOKE … FROM PUBLIC` vardır.
-     Bayt olarak legacy ve split-role ortamlarda aynıdır.
-   - `platform-access.ts`: v6 kataloğu, katalog testi ve platform aracı
-     genişletmesi (§7.3/2):
-     - `servora_guard` sahiplik kapsamı;
-     - `REASSIGN OWNED` sonrası REVOKE;
-     - `public` dışı fonksiyon sahip/ACL denetimi;
-     - etkin ACL karşılaştırması.
-   - BR7 legacy guard seal adımı (§7.3/5).
-   - Kabul (§11): PG01 temiz kurulum ve **082→083 upgrade**, PG02 CHECK/NULL,
-     PG03 FK. `platform-db-access-postgres` için V6/083 marked BR7 restore ve
-     v6 legacy guard seal negatifleri. PM 082 davranışı ve V1–V5 restore
-     fixture'ları değişmeden geçer.
-   - Writer kapalı; okuma davranışı değişmez.
-2. **ENG-2 · Uyumlu okur ve runtime/restore kapıları** (§8/3): tipli okur,
-   kaynak yazma koruması, offboarding kilit sırası, işaretli legacy ile birlikte
-   sınama.
-3. **ENG-3 · V5b aktivasyon profili** (§7.3/3–4):
-   - Profil kimliği: ad, sürüm, release SHA, artefakt SHA-256, küme kimliği ve
-     DB OID.
-   - Guard sahipliği SUPERUSER platform yöneticisiyle aynı configure/seal
-     transaction'ında verilir.
-   - Ayrı operasyon runbook'u.
-   - Production aktivasyonu ayrı onaydır.
-4. **ENG-A2.2 · Tarihçe yazarı** (ENG-A2.2 sözleşmesi; PG04–PG07): V5b aktif ve
-   writer açılış kapısı sağlanmadan açılmaz. PM'nin `retrospective_recorded_at`
-   gerçeği tarihçede ayrı gerçek olarak korunur (§10 yayın sınırı).
+[PG01–PG14](ENG-A2.1-fiziksel-sema-ve-restore.md#11-postgresql-17-uygulama-kabulü) korunur; tarihsel 081/082/083/084 örneklerini güncel 086/V9 ve aday 087/V10 ile uzlaştır.
 
-## 4. PM ile sınır
+| Kabul | ENG-1 kanıtı |
+| --- | --- |
+| PG01 | Temiz kurulum, 086→087 ve önceki desteklenen 081→082→083→084→085→086→087 / 082 sonrası upgrade; exact ledger, slot NULL, iki boş history tablosu. 078, 079 kısmi indeks, 080 zero demo, 081 avatar/audit, 082 PM, 083–086 V3 regresyon. |
+| PG02–03 | CHECK/NULL, composite scope FK, yanlış tenant/kart/kanıt ret. |
+| PG04a–c | DB slot tekilliği, READ COMMITTED / REPEATABLE READ yarışları, kapanış silme ve şema rollback; komut yarışı A2.2. |
+| PG12/14a | İki izole PG17 cluster, V1–V9 exact tarihsel fixture ve V10 katalog/marked/unmarked BR7, legacy seal, negatif allowlist/drift/yanlış hedef, PUBLIC REVOKE yeniden uygulama, post-data doğrulama. |
+| PG11a/14b | Gerçek aktif V5b rol/ACL/profile ve privilege escalation, ENG-3; hazırlıkta NOT RUN. |
+| PG05–10/13 ve sonraki dilimlere bağlı kısımlar | İlgili dilimlerde; gerçekten çalıştırılan regresyon ile NOT RUN ayrı. |
 
-- 082 CHECK'leri, `RECORD_PAST_MEETING` 049 niyeti, `MEETING_HELD` ve
-  `JOB_PAST_MEETING_RECORDED` sözlükleri değiştirilmez. ENG migration'ı 082
-  kısıtlarını yeniden tanımlamaz.
-- PG01 upgrade provası sentetik iki yoldan yapılır:
-  - 081 → 082 → 083 (R1 tabanından);
-  - 082 → 083 (PM sonrası production tabanı).
-- **Yayın sırası (ürün sahibi kararı, 11 Aralık 2026):** PM, mevcut production
-  operasyon sorunları nedeniyle ENG-A2.1 kodlamasından önce yayınlanır. Bu
-  nedenle BR7 "eski yedek" kapısı ENG için hem 081 hem 082 tabanını esas alır
-  (rev.4.6 §1.2).
+Exact-head required hosted PG CI ve normal CI; bağımsız inceleme. Fixture eksikliği, skip/todo ve geçmiş test yeni PASS değildir. Yeni kapsam icat etme.
 
-## 5. Kodlama başlangıcı için gereken onaylar
+İki küme gereksinimi: CI'daki `platform-postgres-acceptance` job'ı iki izole PG17 kümesini `PLATFORM_TEST_ADMIN_URL` ve `PLATFORM_TEST_PEER_ADMIN_URL` ile sağlar. Yerelde ikinci küme ya geçici bir `initdb` ile ya da `ops/local-ci/run.sh` ile kurulur. Worktree'nin test veritabanı [yerel test ortamı](../../operations/local-test-environment.md) prosedürüyle oluşturulur.
 
-1. Bu numara ve sözleşme eşlemesinin (083, v6, V5b ayrı) kabulü. Eşleme
-   rev.4.6 belgesinde ürün sahibinin önerdiği başlangıç kararlarıyla kayıtlı.
-2. ENG-1 diliminin kapsamı ve kabul listesi (PG01–PG03, PG14a, V6/083 BR7,
-   legacy seal).
-3. Yayın sırası kararlaştırıldı: PM önce yayınlanır.
+## 4. Sıra ve MOD sınırı
 
-ENG-A2.1 kodlaması, V5b aktivasyonu ve PM dışındaki production aktivasyonları
-ayrı onaya kadar HOLD. Migration 083 ve platform v6 hazırlığı devam edebilir.
+ENG-2 sürümlü okur/runtime/restore → ENG-3 gerçek V5b role/ACL profile → A2.2 komut/tarihçe → B.1 D03/#692 → UI → ENG-ACCEPT. Ayrı dilim kabul ve GO. PM retrospective_recorded_at ve V3 history/withdrawal/approval korunur. PM/V3 kalıcı Core JobCard; yalnız gerçek opsiyonel modüller operatör yönetiminde. Per-feature root/SSH/env/reseal/activation aracı yok. V5b DB güvenliğini kaldırma; §7.3/10 release/ledger rebind yöntemini MOD-007/008 ve OPS-DEPLOY-002 ile ENG-3'te uzlaştır, ENG-1'e gereksiz host geçişi ekleme.
+
+## 5. Teslim
+
+Bu liste ENG-1 uygulama PR’ı içindir. [Bağımlılık haritası](ENG-yol-haritasi-ve-karar-kaydi.md#bağımlılık-haritası) sonraki teslimleri ve paralel kararları gösterir.
+
+- [ ] **Tabanı kaydet.** Başlangıçta ve birleştirmeden önce ana dalın tam SHA’sını, son migration’ı, platform sürümünü ve mevcut PM/V3 korumalarını §1 ile karşılaştır. Aday değişirse SQL, katalog, testler ve belgelerdeki eşlemeyi birlikte güncelle.
+- [ ] **Şemayı ve kataloğu birlikte teslim et.** §2’deki eklemeleri aynı taslak PR’a al. Eski SQL dosyalarının ve okuma davranışının korunduğunu, tarihçe yazıcısının kapalı kaldığını göster.
+- [ ] **İki izole PG17 kümesinde kanıtla.** §3’teki PG01–03, PG04a–c şema testleri, ilgili PG12 ve PG14a için kullanılan sürümleri, kurulum ve yükseltme yollarını, geri yükleme sonuçlarını kaydet. Hatalı katalog veya hedefin reddini ve geri yükleme sonrası PUBLIC yetkilerini ayrıca göster.
+- [ ] **İncelemeye sun.** PR bağlantısını, taban ve aday SHA’larını, yerel sonuçları, aynı adayın zorunlu PG ve genel CI bağlantılarını ekle. PASS, FAIL ve NOT RUN sonuçlarını ayır. V5b’ye veya sonraki komutlara bağlı çalıştırılmamış testleri NOT RUN olarak işaretle. Bağımsız incelemeyi kaydet.
+- [ ] **Ayrı birleştirme onayından sonra kapat.** Oluşan ana dal commit’i için CI ve yayın paketini doğrula. Sonucu [ENG çalışma sayfasına](https://chatgpt.com/space/page_4553d07873e4819190a4b33c4e656aa5) işle. ENG-2 için ayrı karar al.
+
+Üretim sorgusu, canlı migration, dağıtım, V5b aktivasyonu, genel form ve tarihçe yazıcısının açılışı bu listenin dışındadır. [B1 gözlemi](ENG-yol-haritasi-ve-karar-kaydi.md#9-b1-ölçüm-ve-yayın) geliştirmeyle paralel sürer.

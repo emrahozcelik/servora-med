@@ -1,5 +1,7 @@
 # OPNEX yol haritası ve karar günlüğü · 9 Aralık 2026
 
+> **15 Aralık 2026 — ENG güncel uygulama kaydı:** [ENG yol haritası ve karar kaydı](../2026-12-01-flow-001a-eng-a/ENG-yol-haritasi-ve-karar-kaydi.md) ve [başlangıç planı](../2026-12-01-flow-001a-eng-a/ENG-A2.1-uygulama-baslangic-plani.md) 086/V9, 087/V10 adayını, ENG-1 kodlama GO, MOD-007/011 Core/R4 sınırı ve #692 takip ekini kaydeder. Eski tarihli numara/main freeze/yayın HOLD ifadeleri bu kayıt ve 10 Aralık B1 paralel çalışma kararıyla okunur. K2, PG kabulü, ayrı writer/production ve ölçüm onayları korunur; B1 genel yayın ambargosu değildir.
+
 > **13 Aralık 2026 · [MOD-007](../../../DECISIONS.md#mod-007--jobcard-ownership-and-r4-boundaries).** Aşağıdaki sıra ve bekleme kararları tarihsel kayıttır. [PM](../../operations/pm-runtime.md) ve [V3](../2026-12-12-outcome-review-v3/runtime.md) geçişleri tamamlandı. ENG kendi şema, yetki ve kurtarma koşullarıyla ilerler. R4 ayrıştırmasının tamamlanmasını beklemez.
 
 > **12 Aralık 2026 · Koşullu sıra önerisi, yalnız tasarım.** [Sonuçlandırma İncelemesi v3](../2026-12-12-outcome-review-v3/rollout.md) önce uygulanırsa 082/v5 tabanından sonra inceleme için **083/v6**, ENG-A2.1 için **084/v7** adaydır. Aşağıdaki önceki yayın durumu ve 083/v6 ENG eşlemesi tarihsel tasarım tabanını gösterir. Sayılar ayrılmadı. Kod öncesi güncel main, şema, marker, birleşik guard envanteri ve PG01–PG14 restore koşulları birlikte doğrulanır. V5a/V5b ayrımı, ENG-A2.2 ve ENG-B.1 bağımlılıkları korunur. Main dondurması, uygulama ve production HOLD sürer.
