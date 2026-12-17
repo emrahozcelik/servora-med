@@ -48,27 +48,85 @@ wait_for_sync() {
 }
 wait_for_sync
 sql "INSERT INTO organizations(name,timezone) VALUES ('Synthetic','Europe/Istanbul')"
+# Use the application transactions against the disposable source. No writer
+# runs between either acknowledged commit and the immediate primary shutdown.
+staff_action() {
+  node --input-type=module - "$1" <<'NODE'
+import { randomUUID } from 'node:crypto';
+import { Pool } from 'pg';
+import { PostgresStaffOffboardingService } from './dist/modules/people/offboarding.js';
+import { PeopleService } from './dist/modules/people/service.js';
+import { PostgresPeopleRepository } from './dist/modules/people/repository.js';
+import { PostgresSessionRevocationPort } from './dist/modules/auth/admin-ports.js';
+
+const pool = new Pool({ connectionString: process.env.PEOPLE_RECOVERY_SOURCE_URL });
+try {
+  const admin = (await pool.query(`SELECT id, organization_id AS "organizationId", role,
+    email, name, version, is_active AS "isActive", must_change_password AS "mustChangePassword"
+    FROM users WHERE role='ADMIN'`)).rows[0];
+  const credentials = { validateNewPassword() {}, async hashPassword() { return 'fixture'; } };
+  const people = new PeopleService(
+    new PostgresPeopleRepository(pool, credentials, new PostgresSessionRevocationPort()), credentials, {},
+  );
+  const input = {
+    role: 'STAFF', email: 'fixture@example.invalid', temporaryPassword: randomUUID(),
+    staffProfile: { phone: null, title: null, region: null, managerUserId: null },
+  };
+  const action = process.argv[2];
+  if (action === 'create') {
+    await people.createUser(admin, { ...input, name: 'Original' });
+  } else {
+    const { id } = (await pool.query("SELECT id FROM users WHERE role='STAFF'")).rows[0];
+    if (action === 'exit') {
+      const service = new PostgresStaffOffboardingService(pool);
+      const { planHash } = await service.preview(admin, id);
+      await service.execute(admin, id, {
+        clientActionId: randomUUID(), planHash, reasonCode: 'ACCESS_ENDED',
+        jobDecisions: [], calendarDecisions: [], followUpDecisions: [], customerDecisions: [], reminderDecisions: [],
+      });
+    } else if (action === 'allocate') {
+      await people.createUser(admin, { ...input, name: 'Replacement', reassignEmailFromUserId: id });
+    } else throw new Error('Unknown fixture action');
+  }
+} finally { await pool.end(); }
+NODE
+}
+sql "INSERT INTO users(organization_id,name,email,password_hash,role)
+  SELECT id,'Synthetic','admin@example.invalid','fixture','ADMIN' FROM organizations"
+staff_action create
 run archive
 first=$(cat "$PEOPLE_PIN_DIR"/*.pin)
 [[ ${first##*:} == $(run checkpoint) ]]
 export PEOPLE_ARCHIVE_IDENTITY="$root/key" PEOPLE_ARCHIVE_PIN="$first"
 run verify
-# No archive writer during the commit or its acknowledgement.
-sql "INSERT INTO users(organization_id,name,email,password_hash,role)
-  SELECT id,'Synthetic','fixture@example.invalid','synthetic','STAFF' FROM organizations"
-pg_ctl -D "$root/source" stop -m immediate
-reject run verify
-[[ $(PGPORT=57248 sql 'SELECT count(*) FROM users') == 1 ]]
-pg_ctl -D "$root/source" -l "$root/source.log" -o "-h 127.0.0.1 -k $root -p 57247" start
-wait_for_sync
-PEOPLE_ARCHIVE_PIN=$(run pin)
-reject run verify
-reject env PEOPLE_PIN_DIR="$PEOPLE_ARCHIVE_DIR" node dist/cli/people-recovery.js archive
-run archive
+for action in exit allocate; do
+  staff_action "$action"
+  pg_ctl -D "$root/source" stop -m immediate
+  reject run verify
+  [[ $(PGPORT=57248 sql "SELECT count(*) FROM users u JOIN audit_events e ON e.subject_id=u.id
+    WHERE e.event_type='USER_OFFBOARDED' AND NOT u.is_active AND u.email=e.metadata->>'alias'
+      AND e.metadata ? 'addressDigest'") == 1 ]]
+  if [[ $action == allocate ]]; then
+    [[ $(PGPORT=57248 sql "SELECT count(*) FROM audit_events e JOIN users holder ON holder.id=e.subject_id
+      JOIN users former ON former.id::text=e.metadata->>'reassignEmailFromUserId'
+      WHERE e.event_type='USER_CREATED' AND NOT former.is_active AND holder.is_active
+        AND holder.email='fixture@example.invalid' AND former.id<>holder.id") == 1 ]]
+  else
+    [[ $(PGPORT=57248 sql "SELECT count(*) FROM users WHERE email='fixture@example.invalid'") == 0 ]]
+  fi
+  pg_ctl -D "$root/source" -l "$root/source.log" -o "-h 127.0.0.1 -k $root -p 57247" start
+  wait_for_sync
+  PEOPLE_ARCHIVE_PIN=$(run pin)
+  reject run verify
+  reject env PEOPLE_PIN_DIR="$PEOPLE_ARCHIVE_DIR" node dist/cli/people-recovery.js archive
+  run archive
+  run verify
+  echo "PASS $action commit survived primary loss before publication"
+done
 run archive
 run verify
-[[ $(find "$PEOPLE_PIN_DIR" -name '*.pin' | wc -l) -ge 2 ]]
-[[ $(find "$PEOPLE_ARCHIVE_DIR" -name '*.age' | wc -l) == 2 ]]
+[[ $(find "$PEOPLE_PIN_DIR" -name '*.pin' | wc -l) -ge 3 ]]
+[[ $(find "$PEOPLE_ARCHIVE_DIR" -name '*.age' | wc -l) == 3 ]]
 reject env PEOPLE_RECOVERY_WITNESS_URL="$PEOPLE_RECOVERY_SOURCE_URL" node dist/cli/people-recovery.js verify
 reject env PEOPLE_ARCHIVE_PIN="$first" node dist/cli/people-recovery.js verify
 PGPORT=57248 sql 'SELECT pg_wal_replay_pause()'
