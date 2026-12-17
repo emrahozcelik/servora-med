@@ -25,21 +25,6 @@ jobs:
 
   server-checks:
     runs-on: ubuntu-latest
-    services: &server-postgres
-      postgres:
-        # Services start before steps, so a later docker login cannot fix this pull.
-        image: &postgres-image public.ecr.aws/docker/library/postgres:17-alpine
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: servora_med_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d servora_med_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
     env: &server-test-environment
       DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/servora_med_test
       TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/servora_med_test
@@ -49,6 +34,9 @@ jobs:
         working-directory: server
     steps:
       - uses: actions/checkout@v6
+      - &start-server-postgres
+        name: Start isolated PostgreSQL 17
+        run: bash ../ops/ci/start-hosted-postgres.sh server
       - &server-node
         uses: actions/setup-node@v6
         with:
@@ -155,6 +143,7 @@ jobs:
             ../ops/ci/verify-systemd-units.sh \
             ../ops/ci/verify-operator-alerting.sh \
             ../ops/ci/use-azure-apt-mirror.sh \
+            ../ops/ci/start-hosted-postgres.sh \
             ../ops/ci/apt-ubuntu-sources-only.sh \
             ../ops/ci/prefetch-playwright-apt-deps.sh \
             ../ops/launchd/start-api.sh.example \
@@ -219,6 +208,7 @@ jobs:
             ../ops/ci/verify-systemd-units.sh \
             ../ops/ci/verify-operator-alerting.sh \
             ../ops/ci/use-azure-apt-mirror.sh \
+            ../ops/ci/start-hosted-postgres.sh \
             ../ops/ci/apt-ubuntu-sources-only.sh \
             ../ops/ci/prefetch-playwright-apt-deps.sh \
             ../ops/launchd/start-api.sh.example \
@@ -334,11 +324,11 @@ jobs:
       fail-fast: false
       matrix:
         index: [1, 2, 3, 4, 5, 6]
-    services: *server-postgres
     env: *server-test-environment
     defaults: *server-working-directory
     steps:
       - uses: actions/checkout@v6
+      - *start-server-postgres
       - *server-node
       - *install-postgres-client
       - *install-age
@@ -371,26 +361,6 @@ jobs:
   platform-postgres-acceptance:
     runs-on: ubuntu-latest
     defaults: *server-working-directory
-    services:
-      platform:
-        image: *postgres-image
-        env: &platform-fixture-env
-          POSTGRES_USER: platform_pg_admin
-          POSTGRES_PASSWORD: platform_fixture_only
-          POSTGRES_DB: postgres
-        ports:
-          - 55432:5432
-        options: &platform-health >-
-          --health-cmd "pg_isready -U platform_pg_admin -d postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-      platform-peer:
-        image: *postgres-image
-        env: *platform-fixture-env
-        ports:
-          - 55433:5432
-        options: *platform-health
     env:
       NODE_ENV: test
       PLATFORM_TEST_ADMIN_URL: postgresql://platform_pg_admin:platform_fixture_only@127.0.0.1:55432/postgres
@@ -401,6 +371,8 @@ jobs:
       PSQL_BIN: /usr/lib/postgresql/17/bin/psql
     steps:
       - uses: actions/checkout@v6
+      - name: Start isolated platform PostgreSQL 17 pair
+        run: bash ../ops/ci/start-hosted-postgres.sh platform
       - *server-node
       - *install-postgres-client
       - run: npm ci
@@ -587,7 +559,14 @@ jobs:
         run: |
           set -Eeuo pipefail
           mkdir -m 700 "$RUNNER_TEMP/servora-release"
-          bash ops/deploy-production.sh --sha "$GITHUB_SHA" --package-only --output-dir "$RUNNER_TEMP/servora-release"
+          bash ops/deploy-production.sh --sha "$GITHUB_SHA" --package-only --output-dir "$RUNNER_TEMP/servora-release" \
+            2>&1 | tee "$RUNNER_TEMP/package.log" || {
+              status=$?
+              if grep -Fxq "PRODUCTION_DEPLOYMENT_FAILED phase=SOURCE sha=$GITHUB_SHA reason=REMOTE_MAIN_MISMATCH" "$RUNNER_TEMP/package.log"; then
+                echo "::error title=REMOTE_MAIN_MISMATCH::Remote main moved. No package published for $GITHUB_SHA."
+              fi
+              exit "$status"
+            }
           test -s "$RUNNER_TEMP/servora-release/servora-med-$GITHUB_SHA.tar.gz"
           test -s "$RUNNER_TEMP/servora-release/servora-med-$GITHUB_SHA.tar.gz.sha256"
       - uses: actions/upload-artifact@v4
