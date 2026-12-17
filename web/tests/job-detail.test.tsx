@@ -145,6 +145,14 @@ const generalTask: JobCard = {
   contact: { id: 'contact-1', name: 'Dr. Deniz' },
 };
 
+const meetingCustomer = {
+  id: 'c1', organizationId: 'org-1', name: 'ABC Klinik', customerType: 'clinic',
+  taxNumber: null, phone: null, email: null, city: null, district: null, address: null,
+  assignedStaffUserId: null, assignedStaffName: null, primaryContact: null,
+  status: 'active', version: 1, contacts: [], hasOperationHistory: true,
+  openJobCount: 1, completedJobCount: 0,
+};
+
 function inProgressMeeting(lifecycle: Partial<JobLifecycleFacts> = {}): JobCard {
   return {
     ...job,
@@ -5731,15 +5739,9 @@ describe('Staff JobCard detail', () => {
     const saveGate = new Promise<Response>((resolve, reject) => { rejectSave = reject; });
     const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = withoutSaleCapability(String(input));
+      if (url.endsWith('/api/customers/c1')) return Response.json(meetingCustomer);
       if (url.includes('/api/customers?')) {
-        return Response.json({
-          items: [{
-            id: 'c1', organizationId: 'org-1', name: 'ABC Klinik', customerType: 'clinic',
-            taxNumber: null, phone: null, email: null, city: null, district: null, address: null,
-            assignedStaffUserId: null, assignedStaffName: null, primaryContact: null,
-            status: 'active', version: 1,
-          }], total: 1, limit: 200, offset: 0,
-        });
+        return Response.json({ items: [meetingCustomer], total: 1, limit: 20, offset: 0 });
       }
       if (url.includes('/contacts?')) {
         return Response.json({ items: [], total: 0, limit: 200, offset: 0 });
@@ -6434,15 +6436,9 @@ describe('Staff JobCard detail', () => {
     const onChanged = vi.fn();
     const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = withoutSaleCapability(String(input));
+      if (url.endsWith('/api/customers/c1')) return Response.json(meetingCustomer);
       if (url.includes('/api/customers?')) {
-        return Response.json({
-          items: [{
-            id: 'c1', organizationId: 'org-1', name: 'ABC Klinik', customerType: 'clinic',
-            taxNumber: null, phone: null, email: null, city: null, district: null, address: null,
-            assignedStaffUserId: null, assignedStaffName: null, primaryContact: null,
-            status: 'active', version: 1,
-          }], total: 1, limit: 200, offset: 0,
-        });
+        return Response.json({ items: [meetingCustomer], total: 1, limit: 20, offset: 0 });
       }
       if (url.includes('/contacts?')) {
         return Response.json({ items: [], total: 0, limit: 200, offset: 0 });
@@ -7031,15 +7027,9 @@ describe('Staff JobCard detail', () => {
     const onChanged = vi.fn();
     const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = withoutSaleCapability(String(input));
+      if (url.endsWith('/api/customers/c1')) return Response.json(meetingCustomer);
       if (url.includes('/api/customers?')) {
-        return Response.json({
-          items: [{
-            id: 'c1', organizationId: 'org-1', name: 'ABC Klinik', customerType: 'clinic',
-            taxNumber: null, phone: null, email: null, city: null, district: null, address: null,
-            assignedStaffUserId: null, assignedStaffName: null, primaryContact: null,
-            status: 'active', version: 1,
-          }], total: 1, limit: 200, offset: 0,
-        });
+        return Response.json({ items: [meetingCustomer], total: 1, limit: 20, offset: 0 });
       }
       if (url.includes('/contacts?')) {
         return Response.json({ items: [], total: 0, limit: 200, offset: 0 });

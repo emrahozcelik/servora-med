@@ -93,7 +93,16 @@ export function CustomerSearchSelect({
   const [pageLoading, setPageLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [initialState, setInitialState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [resolution, setResolution] = useState<{
+    id: string;
+    status: 'cleared' | 'missing' | 'error';
+  } | null>(null);
+  const status = resolution?.id === value ? resolution.status : null;
+  const unresolved = !!value && pinned?.id !== value && status !== 'cleared';
+  const resolveError = unresolved && status === 'error';
+  const resolveMissing = unresolved && status === 'missing';
+  const resolving = unresolved && status === null;
+  const ready = value ? !unresolved : !loadError || results.length > 0;
   const [resolveAttempt, setResolveAttempt] = useState(0);
   const selectRef = useRef<ComponentRef<typeof ServoraSelect>>(null);
   const searchGate = useRef(createRequestGate());
@@ -105,10 +114,6 @@ export function CustomerSearchSelect({
   const hasMore = matchesQuery && results.length < total;
   const pinnedRef = useRef<CustomerSummary | null>(null);
   pinnedRef.current = pinned;
-  // Snapshot for async continuations: render-scope state in a stale closure
-  // must never downgrade a selection that arrived while a page was in flight.
-  const statusRef = useRef({ hasPinned: false, resultCount: 0, value: '' });
-  statusRef.current = { hasPinned: pinned !== null, resultCount: results.length, value };
   const onCustomerResolvedRef = useRef(onCustomerResolved);
   onCustomerResolvedRef.current = onCustomerResolved;
   const onReadyChangeRef = useRef(onReadyChange);
@@ -127,33 +132,32 @@ export function CustomerSearchSelect({
   }, []);
 
   useEffect(() => {
-    onReadyChangeRef.current?.(initialState === 'ready');
-  }, [initialState]);
+    onReadyChangeRef.current?.(ready);
+  }, [ready]);
 
   // Resolve the selected label directly: never fetch the catalog for it.
   useEffect(() => {
+    setResolution(null);
     if (!value) {
       resolveGate.current.next();
       setPinned((current) => {
         if (current !== null) onCustomerResolvedRef.current?.(null);
         return null;
       });
-      setInitialState((current) => (current === 'loading' ? 'ready' : current));
       return;
     }
     // The id is already known locally (just picked from results or pinned):
     // resolving it again would waste a request and could clobber fresh state.
     if (pinnedRef.current?.id === value) {
-      setInitialState('ready');
       return;
     }
     if (pinnedCustomer && pinnedCustomer.id === value) {
       resolveGate.current.next();
       setPinned(pinnedCustomer);
       onCustomerResolvedRef.current?.(pinnedCustomer);
-      setInitialState('ready');
       return;
     }
+    setPinned(null);
     const generation = resolveGate.current.next();
     let cancelled = false;
     void getCustomer(value).then((detail) => {
@@ -163,16 +167,15 @@ export function CustomerSearchSelect({
         setPinned(null);
         onCustomerResolvedRef.current?.(null);
         if (clearValueWhenMissingRef.current) {
+          setResolution({ id: value, status: 'cleared' });
           onChangeRef.current('');
-          setInitialState('ready');
         } else {
-          setInitialState('error');
+          setResolution({ id: value, status: 'missing' });
         }
         return;
       }
       setPinned(detail);
       onCustomerResolvedRef.current?.(detail);
-      setInitialState('ready');
     }).catch((caught) => {
       if (cancelled || !resolveGate.current.isCurrent(generation)) return;
       if (filterContext && caught instanceof ApiError && (caught.status === 401 || caught.status === 403)) {
@@ -182,11 +185,11 @@ export function CustomerSearchSelect({
       if (clearValueWhenMissingRef.current && caught instanceof ApiError && caught.status === 404) {
         setPinned(null);
         onCustomerResolvedRef.current?.(null);
+        setResolution({ id: value, status: 'cleared' });
         onChangeRef.current('');
-        setInitialState('ready');
         return;
       }
-      setInitialState('error');
+      setResolution({ id: value, status: caught instanceof ApiError && caught.status === 404 ? 'missing' : 'error' });
     });
     return () => { cancelled = true; };
     // Intentionally keyed on the identity only: option merges must not refetch.
@@ -216,7 +219,6 @@ export function CustomerSearchSelect({
       setResults((current) => (mode === 'append' ? dedupeById([...current, ...page.items]) : page.items));
       setTotal(page.total);
       setLoadedQuery(query);
-      setInitialState('ready');
     } catch (caught) {
       if (!searchGate.current.isCurrent(generation)) return;
       if (filterContext && caught instanceof ApiError && (caught.status === 401 || caught.status === 403)) {
@@ -227,18 +229,12 @@ export function CustomerSearchSelect({
       setLoadError(query === ''
         ? 'Müşteriler yüklenemedi.'
         : 'Arama sırasında bir sorun oluştu.');
-      const status = statusRef.current;
-      if (!status.hasPinned && status.resultCount === 0 && status.value === '') {
-        setInitialState('error');
-      }
     } finally {
       if (searchGate.current.isCurrent(generation)) {
         setPageLoading(false);
         setLoadingMore(false);
       }
     }
-    // State reads above are intentionally snapshot-based; generations guard races.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }
 
   function ensurePage(query: string) {
@@ -297,14 +293,6 @@ export function CustomerSearchSelect({
   function handleRetry(event: ReactMouseEvent) {
     event.preventDefault();
     event.stopPropagation();
-    if (initialState === 'error' && !pinned && results.length === 0 && value) {
-      setInitialState('loading');
-      setResolveAttempt((attempt) => attempt + 1);
-      return;
-    }
-    if (initialState === 'error') {
-      setInitialState('loading');
-    }
     void fetchPage(committedQuery, 0, 'replace');
   }
 
@@ -321,8 +309,7 @@ export function CustomerSearchSelect({
   // A pinned option occupies Ant's empty slot even with zero actual matches.
   const searching = waitingForQuery || pageLoading;
   const popupError = popupOpen && !searching && loadError;
-  const initialError = initialState === 'error' && !pinned ? 'Müşteriler yüklenemedi.' : null;
-  const fieldError = searching || popupError ? null : loadError ?? initialError;
+  const fieldError = searching || popupError ? null : loadError;
   const retry = popupError && (
     <span className="customer-search-empty" role="alert">
       {popupError}{' '}
@@ -349,8 +336,8 @@ export function CustomerSearchSelect({
         autoClearSearchValue={false}
         searchValue={searchText}
         onSearch={setSearchText}
-        labelRender={filterContext ? ({ label }) => label ?? (initialState === 'loading'
-          ? 'Müşteri yükleniyor…' : 'Seçili müşteri bulunamadı') : undefined}
+        labelRender={filterContext ? ({ label }) => label ?? (resolving
+          ? 'Müşteri yükleniyor…' : status === 'missing' ? 'Seçili müşteri bulunamadı' : 'Seçili müşteri yüklenemedi') : undefined}
         value={value === '' ? undefined : value}
         onChange={handleChange}
         options={visibleOptions}
@@ -392,8 +379,20 @@ export function CustomerSearchSelect({
           </>
         )}
       />
-      {initialState === 'loading' && !pinned && (
+      {resolving && !filterContext && (
         <span className="field-status" role="status">Müşteriler yükleniyor…</span>
+      )}
+      {resolveMissing && !filterContext && (
+        <span className="field-error" role="alert">Seçili müşteri bulunamadı.</span>
+      )}
+      {resolveError && (
+        <span className="field-error" role="alert">
+          Seçili müşteri yüklenemedi.{' '}
+          <button type="button" className="inline-action" aria-label="Tekrar dene (seçili müşteri)" onClick={() => {
+            setResolution(null);
+            setResolveAttempt(attempt => attempt + 1);
+          }}>Tekrar dene</button>
+        </span>
       )}
       {fieldError && (
         <span className="field-error" role="alert">
