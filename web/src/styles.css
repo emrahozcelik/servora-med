@@ -9548,6 +9548,7 @@ html:has(.authenticated-shell--mobile .weekly-editor-actions) {
   }
   .staff-performance-controls .report-presets { margin: 0; }
   .staff-performance-controls .report-filters { padding: 0; border: 0; margin: 0; }
+  .staff-performance-period > .form-error { grid-column: 1 / -1; margin: 0; }
 }
 
 .weekly-facts dl {
