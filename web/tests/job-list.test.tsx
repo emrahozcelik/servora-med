@@ -497,6 +497,42 @@ describe('routed JobCard workspace', () => {
     expect(router.state.location.search).not.toContain('offset=25');
   });
 
+  it('keeps newer typing when the cleared search arrives late', async () => {
+    const gate = deferred<null>();
+    const clear = vi.fn(() => gate.promise);
+    const load = vi.fn().mockResolvedValue(page([]));
+    const router = createMemoryRouter([{
+      path: '/jobs',
+      hydrateFallbackElement: <></>,
+      loader: ({ request }) => new URL(request.url).search ? null : clear(),
+      element: <JobWorkspace user={manager} load={load} />,
+    }], { initialEntries: ['/jobs?q=Eski'] });
+    await act(async () => root.render(<RouterProvider router={router} />));
+    const search = container.querySelector<HTMLInputElement>('#job-search')!;
+    await act(async () => container.querySelector<HTMLButtonElement>('.job-filter-search .list-search-field button')!.click());
+    expect(router.state.navigation.state).toBe('loading');
+    await act(async () => new Promise(resolve => setTimeout(resolve, 0)));
+    expect(clear).toHaveBeenCalledTimes(1);
+    await act(async () => change(search, 'Yeni '));
+    await act(async () => gate.resolve(null));
+    expect(router.state.location.search).toBe('');
+    expect(search.value).toBe('Yeni ');
+    await act(async () => search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(router.state.location.search).toBe('?q=Yeni');
+  });
+
+  it.each(['/jobs', '/jobs?view=board'])('does not navigate on a repeated mobile view choice at %s', async path => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({
+      matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+      addListener: vi.fn(), removeListener: vi.fn(),
+    })));
+    const router = await mount(path, vi.fn().mockResolvedValue(page([])), manager, vi.fn().mockResolvedValue(emptyBoard));
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label^="Filtreler"]')!.click());
+    const key = router.state.location.key;
+    await act(async () => container.querySelector<HTMLButtonElement>('.job-view-switcher-option[aria-pressed="true"]')!.click());
+    expect(router.state.location.key).toBe(key);
+  });
+
   it('replaces live edits without losing word separators or explicit filter history', async () => {
     vi.useFakeTimers();
     try {

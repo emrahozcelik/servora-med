@@ -392,7 +392,8 @@ function JobWorkspaceContent({
         writeJobViewPreference(view);
         modeNoticeSearch.current = null;
         setModeNotice('');
-        setParams(view === 'board' ? enterBoard(params) : selectListMode(params));
+        const next = view === 'board' ? enterBoard(params) : selectListMode(params);
+        if (next.toString() !== canonicalKey) setParams(next);
       }}
       boardSupported={boardSupported} />
     {modeNotice && (
