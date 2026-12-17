@@ -58,6 +58,11 @@ restore. The initiating ADMIN must already have offboarding authority.
    uniqueness. Apply the same normalized rule to creation and email changes.
    The dated U3-A amendment permits ADMIN reassignment after committed exit.
    Race concurrent claims for one winner. Failed transfer allows zero claims.
+   Exercise both account creation and address changes. Require explicit
+   authorization for ADMIN allocation and an audit identifying the actor,
+   organization and immutable old and new IDs. Reject ordinary writes that
+   bypass allocation, unauthorized actors and cross-organization claims.
+   Verify one winner across both paths with case variants of the address.
    A returning person gets a fresh ID and no old permissions or communications.
 2. **New departures.** On isolated PostgreSQL 17 with synthetic records, test
    successful transfer of open responsibilities only, rollback, idempotent
@@ -75,11 +80,20 @@ restore. The initiating ADMIN must already have offboarding authority.
    cleanup and reassignment records by organization and immutable ID. Keep the
    old account disabled, remove expired mappings and invalidate sessions and
    devices. Preserve the new holder of the same address. Compare historical
-   IDs and totals. Block reopening if replay or reconciliation fails.
+   IDs and totals. Inject a crash immediately after commit and before external
+   publication for both exit and reassignment. Prove durable capture in the
+   transaction and verify continuous coverage against an independent commit
+   checkpoint. A missing event, missing new holder, unknown checkpoint or
+   failed reconciliation must block reopening, even if replay reports success.
 5. **Earlier inactive STAFF.** Deliver a separate read-only dry run with counts
    by residual data type, linked records, exceptions and expected changes to
    report totals. Exclude identifiers and free text. Require zero expected
-   change to work totals. Review results before requesting separate approval
+   change to work totals. Count retained reservations and explicitly approved
+   releases separately. Cleanup alone must release zero previously inactive
+   addresses. After removing readable email, prove a normalized reservation
+   still blocks creation and changes until a separate authorized ADMIN release.
+   Test retries and rollback without exposing addresses in the report.
+   Review results before requesting separate approval
    for a one-time cleanup. No production query or mutation is authorized.
 
 **Institutional inputs still needed.** Confirm pending periods and start events,

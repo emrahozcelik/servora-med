@@ -51,6 +51,12 @@ const profileNotFound = () => new AppError('STAFF_PROFILE_NOT_FOUND', 404, 'Pers
 const userVersionConflict = () => new AppError('USER_VERSION_CONFLICT', 409, 'Kullanıcı başka bir işlem tarafından güncellendi.');
 const profileVersionConflict = () => new AppError('STAFF_PROFILE_VERSION_CONFLICT', 409, 'Personel profili başka bir işlem tarafından güncellendi.');
 const avatarNotFound = () => new AppError('AVATAR_NOT_FOUND', 404, 'Profil fotoğrafı bulunamadı.');
+function rejectDepartedStaff(user: Pick<SafeUser, 'role' | 'isActive'>) {
+  if (user.role === 'STAFF' && !user.isActive) {
+    throw new AppError('USER_INACTIVE', 409, 'Ayrılan personelin hesap bilgileri değiştirilemez.');
+  }
+}
+
 const userInactive = () => new AppError('USER_INACTIVE', 409, 'Pasif kullanıcının profil fotoğrafı değiştirilemez.');
 
 type CredentialPreparation = Pick<CredentialAdministrationPort, 'validateNewPassword' | 'hashPassword'>;
@@ -218,6 +224,7 @@ export class PeopleService {
     requireAdmin(actor);
     return this.repository.execute(async (tx) => {
       const target = await this.requireUser(tx, actor, userId);
+      rejectDepartedStaff(target);
       const updated = await tx.updateUserName(target.id, input.expectedVersion, cleanRequired(input.name, 'name'));
       if (!updated) throw userVersionConflict();
       return safe(updated);
@@ -349,6 +356,7 @@ export class PeopleService {
     this.credentials.validateNewPassword(input.temporaryPassword);
     return this.repository.execute(async (tx) => {
       const target = await this.requireUser(tx, actor, userId);
+      rejectDepartedStaff(target);
       if (target.version !== input.expectedVersion) throw userVersionConflict();
       const updated = await tx.resetTemporaryPassword(target.id, input.expectedVersion, input.temporaryPassword, this.now());
       if (!updated) throw userVersionConflict();
@@ -541,6 +549,7 @@ export class PeopleService {
     requireAdminOrManager(actor);
     await this.repository.execute(async (tx) => {
       const targetUser = await this.requireUser(tx, actor, userId);
+      rejectDepartedStaff(targetUser);
       if (targetUser.role !== 'STAFF') throw profileNotFound();
       const current = await tx.lockStaffProfile(actor.organizationId, userId);
       if (!current) throw profileNotFound();

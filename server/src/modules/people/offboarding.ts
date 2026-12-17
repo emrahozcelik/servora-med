@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 
 import { AppError } from '../../errors/index.js';
+import { PostgresWebPushTransaction } from '../web-push/repository.js';
 import type { SafeUser } from '../auth/types.js';
 import {
   canonicalScheduledEnd,
@@ -486,10 +487,22 @@ export class PostgresStaffOffboardingService {
         `UPDATE sessions SET revoked_at = COALESCE(revoked_at, $2) WHERE user_id = $1`,
         [targetUserId, this.now()],
       );
+      const departedAt = this.now();
+      await new PostgresWebPushTransaction(client).unlinkDepartedStaff(actor.organizationId, targetUserId, departedAt);
+      await client.query(
+        `UPDATE staff_profiles
+            SET title = NULL, phone = NULL, region = NULL, manager_user_id = NULL,
+                version = version + 1, updated_at = $3
+          WHERE organization_id = $1 AND user_id = $2`,
+        [actor.organizationId, targetUserId, departedAt],
+      );
+      // Keep lower(email) reserved until controlled allocation and restore are available.
       const inactive = await client.query(
-        `UPDATE users SET is_active = FALSE, version = version + 1, updated_at = $3
+        `UPDATE users SET is_active = FALSE, version = version + 1, updated_at = $3,
+                name = 'Ayrılan personel · ' || left(encode(sha256(uuid_send(organization_id) || uuid_send(id)), 'hex'), 12),
+                password_hash = '!offboarded', must_change_password = FALSE, last_login_at = NULL
           WHERE organization_id = $1 AND id = $2 AND is_active = TRUE`,
-        [actor.organizationId, targetUserId, this.now()],
+        [actor.organizationId, targetUserId, departedAt],
       );
       if ((inactive.rowCount ?? 0) !== 1) throw new AppError('VERSION_CONFLICT', 409, 'Staff başka bir işlem tarafından güncellendi.');
 

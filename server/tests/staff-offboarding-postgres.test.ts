@@ -20,6 +20,7 @@ import { JobCardService } from '../src/modules/job-cards/service.js';
 import { gatePoolStatements, waitFor } from './support/lifecycle-intent-harness.js';
 import { PostgresSessionRevocationPort } from '../src/modules/auth/admin-ports.js';
 import { PostgresPeopleRepository } from '../src/modules/people/repository.js';
+import { PostgresWebPushRepository } from '../src/modules/web-push/repository.js';
 import { PeopleService } from '../src/modules/people/service.js';
 import { jpegAvatarBytes } from './avatar-fixtures.js';
 import {
@@ -1218,7 +1219,7 @@ describe.skipIf(!databaseUrl)('SOF-1 terminal offboarding history integrity', ()
 
 });
 
-describe.skipIf(!databaseUrl)('PEOPLE-001 slice D offboarding avatar cleanup', () => {
+describe.skipIf(!databaseUrl)('PEOPLE offboarding cleanup', () => {
   async function insertAvatarRow(pool: Pool, organizationId: string, userId: string) {
     const bytes = Buffer.from('offboarding-avatar-fixture-bytes');
     const sha256 = createHash('sha256').update(bytes).digest('hex');
@@ -1310,6 +1311,85 @@ describe.skipIf(!databaseUrl)('PEOPLE-001 slice D offboarding avatar cleanup', (
         [fixture.organizationId, fixture.target.id],
       );
       expect(avatarAudits.rows).toHaveLength(0);
+    });
+  });
+
+  it.each(['PENDING', 'CLAIMED'])('PL-D5 rolls back and retries cleanup with a %s delivery', async state => {
+    await withFixture(async f => {
+      const { pool, organizationId, target, admin } = f;
+      await pool.query('UPDATE users SET last_login_at = NOW() WHERE id = $1', [target.id]);
+      await pool.query("UPDATE staff_profiles SET phone = '123', region = 'Test' WHERE user_id = $1", [target.id]);
+      const push = new PostgresWebPushRepository(pool);
+      const sessionId = (await pool.query('SELECT id FROM sessions WHERE user_id = $1', [target.id])).rows[0].id;
+      const binding = {
+        organizationId, userId: target.id, sessionId, endpoint: 'https://example.invalid/test',
+        auth: 'test-auth', p256dh: 'test-key', expirationTime: null,
+        vapidPublicKeyFingerprint: 'a'.repeat(64), now: new Date(at),
+      };
+      const sub = await push.upsert(binding);
+      await pool.query(
+        `WITH activity AS (
+           INSERT INTO job_card_activity_logs (organization_id, job_card_id, actor_id, event_type)
+           VALUES ($1, $2, $3, 'JOB_ASSIGNED') RETURNING id
+         ), event AS (
+           INSERT INTO realtime_events (organization_id, source_activity_id, event_type, entity_type,
+             entity_id, actor_user_id, audience_roles, audience_user_ids, resource_keys)
+           SELECT $1, id, 'job.cancelled', 'job-card', $2, $3, ARRAY[]::varchar[], ARRAY[$4]::uuid[],
+             ARRAY['notifications'] FROM activity RETURNING id
+         ), notice AS (
+           INSERT INTO in_app_notifications (organization_id, recipient_user_id, source_realtime_event_id,
+             kind, entity_type, entity_id)
+           SELECT $1, $4, id, 'job.assigned', 'job-card', $2 FROM event RETURNING id
+         )
+         INSERT INTO web_push_deliveries (organization_id, notification_id, subscription_id)
+         SELECT $1, id, $5 FROM notice`,
+        [organizationId, f.ids.activeJob, admin.id, target.id, sub.id],
+      );
+      const read = async () => (await pool.query(
+        `SELECT u.name, u.email, u.password_hash, u.last_login_at, u.version, p.title, p.phone, p.region,
+                p.manager_user_id, p.version AS profile_version, s.endpoint, s.endpoint_hash, s.auth,
+                s.p256dh, s.disabled_at, d.state, d.lease_token, d.lease_until
+           FROM users u JOIN staff_profiles p ON p.user_id = u.id
+           JOIN web_push_subscriptions s ON s.recipient_user_id = u.id
+           JOIN web_push_deliveries d ON d.subscription_id = s.id WHERE u.id = $1`, [target.id],
+      )).rows[0];
+      const before = await read();
+      expect(before.state).toBe('PENDING');
+      const plan = await f.service.preview(admin, target.id);
+      const input = actualDecisions(f, plan, randomUUID());
+      await pool.query(`CREATE FUNCTION fail_exit() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN RAISE EXCEPTION 'late exit failure'; END $$;
+        CREATE TRIGGER fail_exit BEFORE UPDATE OF is_active ON users
+        FOR EACH ROW WHEN (NOT NEW.is_active) EXECUTE FUNCTION fail_exit()`);
+      await expect(f.service.execute(admin, target.id, input)).rejects.toThrow('late exit failure');
+      expect(await read()).toEqual(before);
+      await pool.query('DROP TRIGGER fail_exit ON users');
+      if (state === 'CLAIMED') {
+        await pool.query(`UPDATE web_push_deliveries SET state = 'CLAIMED', lease_token = gen_random_uuid(),
+                          lease_until = NOW() + interval '1 minute' WHERE subscription_id = $1`, [sub.id]);
+      }
+      await f.service.execute(admin, target.id, input);
+      const after = await read();
+      expect(after).toMatchObject({
+        name: expect.stringMatching(/^Ayrılan personel · [0-9a-f]{12}$/), email: before.email,
+        password_hash: '!offboarded', last_login_at: null, title: null, phone: null, region: null,
+        manager_user_id: null, profile_version: before.profile_version + 1,
+        endpoint: 'removed:' + sub.id, p256dh: 'removed', auth: 'removed', disabled_at: expect.any(Date),
+        state: 'ABANDONED', lease_token: null, lease_until: null,
+      });
+      expect(after.endpoint_hash).not.toBe(before.endpoint_hash);
+      await f.service.execute(admin, target.id, input);
+      expect(await read()).toEqual(after);
+      await expect(push.upsert(binding)).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+      await expect(push.rebindExisting(binding)).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+      const people = peopleService(pool);
+      await expect(people.updateUser(admin, target.id, { expectedVersion: after.version, name: target.name }))
+        .rejects.toMatchObject({ code: 'USER_INACTIVE' });
+      await expect(people.updateStaffProfile(admin, target.id, { expectedVersion: after.profile_version, phone: '123', title: null, region: null, managerUserId: null }))
+        .rejects.toMatchObject({ code: 'USER_INACTIVE' });
+      await expect(people.resetPassword(admin, target.id, { expectedVersion: after.version, temporaryPassword: 'unused' }))
+        .rejects.toMatchObject({ code: 'USER_INACTIVE' });
+      expect(await read()).toEqual(after);
     });
   });
 
