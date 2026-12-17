@@ -374,7 +374,7 @@ function JobWorkspaceContent({
     {filters.status === 'WAITING_APPROVAL' && (
       <p className="job-order-note">En uzun süredir onay bekleyen işler önce gösterilir.</p>
     )}
-    <JobFilters actions={filterActions} user={user} filters={filters}
+    <JobFilters onRevalidate={onRevalidate} actions={filterActions} user={user} filters={filters}
       onApply={(changes: JobFilterChanges) => {
         applyMembershipTransition(applyJobFilterChanges(params, changes, preferredView));
       }}

@@ -236,13 +236,15 @@ async function check(browser, mode, customer) {
     if (!customer) {
       if (!mobile) {
         await button.click();
-        await one('#job-customer').fill('bad-id');
+        assert.equal(await page.locator('#job-assignee').count(), 0);
+        const customerFilter = one('#job-customer');
+        await customerFilter.fill('Ege');
+        await page.locator('.servora-ant-select-item-option:visible').filter({ hasText: 'Ege' }).first().waitFor();
+        await customerFilter.press('Escape');
         await button.click();
         await one('.job-search-submit').click();
-        await one('#job-customer-error').waitFor();
-        assert.equal(await button.getAttribute('aria-expanded'), 'true');
         assert(!params().has('customerId'));
-        checks.push('invalid-collapsed');
+        checks.push('customer-text-without-selection');
       }
       await page.goto(base + 'jobs?followUp=only&priority=high');
       await title.waitFor();

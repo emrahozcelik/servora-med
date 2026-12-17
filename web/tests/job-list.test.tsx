@@ -6,6 +6,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import * as people from '../src/services/people-api';
+import * as crm from '../src/services/crm-api';
 import { JobList, type JobListState } from '../src/jobs/JobList';
 import { JobWorkspace } from '../src/jobs/JobWorkspace';
 import type { JobCardBoard, JobCardListItem, LifecycleCommand, Paginated } from '../src/jobs/jobs-api';
@@ -482,16 +484,28 @@ describe('routed JobCard workspace', () => {
     const router = await mount(`/jobs?q=klinik&status=WAITING_APPROVAL&type=PRODUCT_DELIVERY&assignedTo=${assignedTo}&customerId=${customerId}&priority=urgent&dueAfter=2026-07-01&dueBefore=2026-07-31&offset=25`, load);
     await act(async () => { await Promise.resolve(); });
     expect(load).toHaveBeenCalledWith({ q: 'klinik', status: 'WAITING_APPROVAL', type: 'PRODUCT_DELIVERY', assignedTo, customerId, priority: 'urgent', dueAfter: '2026-07-01', dueBefore: '2026-07-31', limit: 25, offset: 25 });
+    const replacement = '55555555-5555-4555-8555-555555555555';
+    const staffRead = vi.spyOn(people, 'listStaff').mockResolvedValue([
+      { user: { ...staff, id: assignedTo, name: 'Aslı' } },
+      { user: { ...staff, id: replacement, name: 'Ayşe' } },
+    ] as people.StaffProfile[]);
+    vi.spyOn(crm, 'getCustomer').mockResolvedValue({ id: customerId, name: 'Ege Klinik' } as crm.CustomerDetail);
+    vi.spyOn(crm, 'listCustomers').mockResolvedValue({ items: [], total: 0, offset: 0, limit: 20 });
+    await act(async () => container.querySelector<HTMLButtonElement>('.job-more-filters')!.click());
+    expect(staffRead).toHaveBeenCalledExactlyOnceWith('active');
+    expect(container.textContent).toContain('Aslı');
+    expect(container.textContent).toContain('Ege Klinik');
     for (const id of ['job-search', 'job-status', 'job-priority', 'job-type', 'job-assignee', 'job-customer', 'job-due-after', 'job-due-before']) {
       expect(container.querySelector(`label[for="${id}"]`)).not.toBeNull();
     }
     expect(container.textContent).toContain('En uzun süredir onay bekleyen işler önce gösterilir.');
     const assignee = container.querySelector<HTMLInputElement>('#job-assignee')!;
-    await act(async () => change(assignee, '3333'));
-    expect(assignee.value).toBe('3333');
+    await act(async () => change(assignee, 'ayşe'));
     expect(router.state.location.search).toContain(`assignedTo=${assignedTo}`);
-    const replacement = '55555555-5555-4555-8555-555555555555';
-    await act(async () => change(assignee, replacement));
+    const option = Array.from(document.querySelectorAll<HTMLElement>('.ant-select-item-option'))
+      .find(node => node.textContent?.includes('Ayşe'))!;
+    await act(async () => option.click());
+    expect(router.state.location.search).toContain(`assignedTo=${assignedTo}`);
     await act(async () => assignee.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     expect(router.state.location.search).toContain(`assignedTo=${replacement}`);
     expect(router.state.location.search).not.toContain('offset=25');
@@ -758,35 +772,26 @@ describe('routed JobCard workspace', () => {
     expect(router.state.location.search).toBe('');
   });
 
-  it('keeps invalid UUID drafts unapplied with accessible errors and reconciles valid history state', async () => {
+  it('preserves unavailable legacy IDs without exposing them or applying unselected text', async () => {
     const original = '33333333-3333-4333-8333-333333333333';
-    const replacement = '55555555-5555-4555-8555-555555555555';
-    const load = vi.fn().mockResolvedValue(page([]));
-    const router = await mount(`/jobs?assignedTo=${original}`, load);
-    await act(async () => { await Promise.resolve(); });
-    const assignee = container.querySelector<HTMLInputElement>('#job-assignee')!;
-    const customer = container.querySelector<HTMLInputElement>('#job-customer')!;
-
-    await act(async () => change(assignee, 'not-a-uuid'));
-    await act(async () => change(customer, 'also-not-a-uuid'));
-    await act(async () => assignee.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
-    expect(router.state.location.search).toBe(`?assignedTo=${original}`);
-    expect(assignee.value).toBe('not-a-uuid');
-    expect(assignee.getAttribute('aria-invalid')).toBe('true');
-    const errorId = assignee.getAttribute('aria-describedby')!;
-    expect(container.querySelector(`#${errorId}`)?.textContent).toContain('Geçerli bir personel kimliği girin');
-    expect(customer.getAttribute('aria-invalid')).toBe('true');
-    const customerErrorId = customer.getAttribute('aria-describedby')!;
-    expect(container.querySelector(`#${customerErrorId}`)?.textContent).toContain('Geçerli bir müşteri kimliği girin');
-
-    await act(async () => change(assignee, replacement));
-    await act(async () => change(customer, ''));
-    await act(async () => assignee.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
-    expect(router.state.location.search).toBe(`?assignedTo=${replacement}`);
-    expect(assignee.getAttribute('aria-invalid')).not.toBe('true');
-    await act(async () => { await router.navigate(-1); });
-    expect(router.state.location.search).toBe(`?assignedTo=${original}`);
-    expect(container.querySelector<HTMLInputElement>('#job-assignee')!.value).toBe(original);
+    const other = '55555555-5555-4555-8555-555555555555';
+    vi.spyOn(people, 'listStaff').mockResolvedValue([]);
+    vi.spyOn(crm, 'listCustomers').mockResolvedValue({ items: [], total: 0, offset: 0, limit: 20 });
+    vi.spyOn(crm, 'getCustomer').mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'missing'));
+    const router = await mount(`/jobs?assignedTo=${original}&customerId=${other}`, vi.fn().mockResolvedValue(page([])));
+    await act(async () => container.querySelector<HTMLButtonElement>('.job-more-filters')!.click());
+    const form = container.querySelector<HTMLFormElement>('form.job-filters')!;
+    expect(form.textContent).toContain('Seçili personel listede yok');
+    expect(form.textContent).toContain('Seçili müşteri bulunamadı');
+    expect(form.textContent).not.toContain(original);
+    expect(form.textContent).not.toContain(other);
+    await act(async () => change(form.querySelector<HTMLInputElement>('#job-assignee')!, 'not-a-uuid'));
+    await act(async () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(router.state.location.search).toBe(`?assignedTo=${original}&customerId=${other}`);
+    await act(async () => router.navigate('/jobs?assignedTo=bad&customerId=bad'));
+    expect(router.state.location.search).toBe('');
+    await act(async () => router.navigate(-1));
+    expect(router.state.location.search).toBe(`?assignedTo=${original}&customerId=${other}`);
   });
 
   it('replaces an out-of-range empty page with the last valid offset before rendering results', async () => {
