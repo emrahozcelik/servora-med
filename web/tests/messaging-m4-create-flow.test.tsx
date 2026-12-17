@@ -145,6 +145,56 @@ describe('Messaging M4 context-first creation flow', () => {
     unmount();
   });
 
+  it.each(['job', 'customer'])('debounces %s options and ignores obsolete responses and closed searches', async kind => {
+    const row = (name: string) => ({ id: name, title: name, name, status: 'ACCEPTED', assignee: { id: 'a', name: 'Ayşe' } });
+    const initial = { items: [row('Önceki')] };
+    mockListConversations.mockResolvedValue(emptyList);
+    mockGetUnread.mockResolvedValue(0);
+    mockListRecipients.mockResolvedValue([]);
+    mockListJobCards.mockResolvedValue(initial);
+    mockListCustomers.mockResolvedValue(initial);
+    const { container, unmount } = render();
+    await tick();
+    await act(async () => Array.from(container.querySelectorAll('button')).find(b => b.textContent === 'Yeni konuşma')!.click());
+    if (kind === 'customer') {
+      await act(async () => container.querySelectorAll<HTMLButtonElement>('.create-context-option')[1]!.click());
+    }
+    vi.useFakeTimers();
+    try {
+      const load = kind === 'job' ? mockListJobCards : mockListCustomers;
+      const slow = deferred<typeof initial>();
+      load.mockClear().mockReturnValueOnce(slow.promise).mockResolvedValueOnce({ items: [row('Yeni')] });
+      const input = container.querySelector<HTMLInputElement>('#create-' + kind + '-search')!;
+      const type = (value: string) => act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(container.querySelector('.create-option')?.textContent).toContain('Önceki');
+      await type('D');
+      await type('Diş');
+      expect(container.querySelector('.create-option')).toBeNull();
+      await act(async () => vi.advanceTimersByTimeAsync(299));
+      expect(load).not.toHaveBeenCalled();
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(load).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ q: 'Diş' }));
+      await type('Yeni');
+      await act(async () => vi.advanceTimersByTimeAsync(300));
+      await act(async () => slow.resolve(initial));
+      expect(container.querySelector('.create-option')?.textContent).toContain('Yeni');
+      await act(async () => container.querySelector<HTMLButtonElement>('.create-field .list-search-field button')!.click());
+      expect(document.activeElement).toBe(input);
+      expect(load).toHaveBeenLastCalledWith(expect.objectContaining({ q: undefined }));
+      await type('iptal');
+      await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Mesajlara dön"]')!.click());
+      await act(async () => vi.advanceTimersByTimeAsync(400));
+      expect(load).toHaveBeenCalledTimes(3);
+      expect(mockCreate).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      act(() => unmount());
+    }
+  });
+
   it('commits a selected Job into a compact summary and closes search results', async () => {
     mockListConversations.mockResolvedValue(emptyList);
     mockGetUnread.mockResolvedValue(0);

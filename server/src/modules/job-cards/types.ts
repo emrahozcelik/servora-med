@@ -878,6 +878,14 @@ export type PatchChangeRequestResolution =
     note: string;
   };
 
+export const JOB_CARD_PATCH_FIELDS = [
+  'expectedVersion', 'title', 'description', 'customerId', 'contactId',
+  'assignedTo', 'priority', 'dueDate', 'scheduledAt', 'scheduledEndsAt',
+  'engagementKind', 'overrideReason', 'pastStartAcknowledgement',
+  // OVR-5b: deadline extension reason and atomic change-request resolution.
+  'deadlineExtensionReason', 'changeRequestResolution', 'meetingNotHeld',
+] as const satisfies readonly (keyof PatchJobCardInput)[];
+
 export type PatchJobCardInput = {
   meetingNotHeld?: true;
   expectedVersion: number;

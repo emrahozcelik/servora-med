@@ -271,6 +271,24 @@ Logout is safe to repeat. It revokes the current session when present and clears
 
 Staff reads their identity through `/api/auth/me` and profile through `/api/staff/me`.
 
+**Controlled address allocation (PL-D5.3).** An ADMIN creating a new user
+may supply `reassignEmailFromUserId` (UUID) alongside the normal creation
+fields. The server rechecks the current ADMIN and requires the exact same
+organization, normalized address and unused reservation version recorded by
+a committed Staff departure. A malformed ID returns 400. A missing, foreign,
+active, legacy, mismatched or consumed source returns the same
+`409 EMAIL_REALLOCATION_UNAVAILABLE`. There is no fallback to ordinary creation.
+Omitting the field keeps the existing `EMAIL_ALREADY_EXISTS` conflict.
+PATCH remains name-only.
+
+At departure the server replaces the email with a random non-deliverable
+alias and removes name and email from the creation audit payload. The
+reservation blocks ordinary creation and imports before allocation.
+On allocation the historical account keeps its inactive state and alias. The new holder has a fresh ID, explicit role, new temporary credential
+and mandatory password change. The creation audit records both identities.
+Allocation is operational history for permanent deletion. No session, device,
+message, assignment or historical permission moves with the address.
+
 Safe user responses include `id`, `organizationId`, `name`, normalized `email`, `role`, `isActive`, `mustChangePassword`, `lastLoginAt`, `version`, `createdAt`, and `updatedAt`. `GET /api/users/:userId` additionally returns the server-derived `canPermanentlyDelete` boolean and `permanentDeleteBlockers` array. Password hashes, temporary passwords, tokens, cookies, and session data are never returned.
 
 PATCH and the ordinary named user commands require `expectedVersion`, perform an atomic version-predicate update, and increment `version`. A stale mutation returns `409 USER_VERSION_CONFLICT`. Named commands accept only the fields required for that command; role and activation changes cannot be combined with a general patch. `DELETE /api/users/:userId` accepts an optional body containing only `expectedVersion` and returns `204` on success.
@@ -718,6 +736,25 @@ the moment it actually applies.
 A management reassignment or reschedule that opens a new assignment offer may also record
 RESCUE-005/C2 recovery evidence in that offer's activity metadata at the same instant; see
 the note under the reoffer endpoint (JOB-017). The request and response are unchanged.
+
+### PATCH for an accepted sales meeting
+
+When the outcome review reports `resetCheck: true`, a manager changing the time
+or assignee must confirm the meeting did not take place with `meetingNotHeld: true`.
+This PATCH intent is never persisted as a JobCard field. Any other supplied value
+returns 400. An open change request also requires a schedule change and
+`changeRequestResolution: { changeRequestId, resolution: 'RESCHEDULED' }` for
+that request in the same PATCH. Keeping the time and changing only the assignee
+cannot satisfy this condition. These conflicts retain HTTP 409 and
+`VERSION_CONFLICT`. Clients distinguish them using `details.reason`.
+
+- `MEETING_EVIDENCE_EXISTS` takes precedence when a meeting time or outcome
+  already exists. A negative answer cannot override the evidence. Keep other
+  management decisions available.
+- `MEETING_RESET_CONFIRMATION_REQUIRED` means the negative declaration is
+  missing or the required schedule change and matching request resolution were
+  not supplied together. Reload the job and review before retrying, even if
+  the job version has not changed.
 
 ### PATCH deadline extension and change-request resolution (OVR-5b)
 

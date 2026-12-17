@@ -1,9 +1,11 @@
+import { addressDigest } from './address-reservation.js';
 import { outcomeWriterGeneration } from '../job-cards/outcome-generation.js';
 import { createHash } from 'node:crypto';
 
 import type { Pool, PoolClient } from 'pg';
 
 import { AppError } from '../../errors/index.js';
+import { retireStaffIdentity } from './retire-identity.js';
 import type { SafeUser } from '../auth/types.js';
 import {
   canonicalScheduledEnd,
@@ -458,9 +460,10 @@ export class PostgresStaffOffboardingService {
       const replacementIds = this.replacementIds(input);
       const userIds = [...new Set([targetUserId, ...replacementIds])].sort();
       const lockedUsers = await client.query<{
-        id: string; organization_id: string; role: string; is_active: boolean; version: number;
+        id: string; organization_id: string; role: string; is_active: boolean; version: number; address_digest: string;
       }>(
-        `SELECT id, organization_id, role, is_active, version FROM users
+        `SELECT id, organization_id, role, is_active, version,
+                ${addressDigest('users', 'email')} AS address_digest FROM users
           WHERE organization_id = $1 AND id = ANY($2::uuid[])
           ORDER BY id FOR UPDATE`,
         [actor.organizationId, userIds],
@@ -482,26 +485,7 @@ export class PostgresStaffOffboardingService {
 
       const appended: RealtimeEventRecord[] = [];
       const summary = await this.applyMutations(client, actor, targetUserId, input, currentPlan, appended);
-      await client.query(
-        `UPDATE sessions SET revoked_at = COALESCE(revoked_at, $2) WHERE user_id = $1`,
-        [targetUserId, this.now()],
-      );
-      const inactive = await client.query(
-        `UPDATE users SET is_active = FALSE, version = version + 1, updated_at = $3
-          WHERE organization_id = $1 AND id = $2 AND is_active = TRUE`,
-        [actor.organizationId, targetUserId, this.now()],
-      );
-      if ((inactive.rowCount ?? 0) !== 1) throw new AppError('VERSION_CONFLICT', 409, 'Staff başka bir işlem tarafından güncellendi.');
-
-      const deletedAvatar = await client.query<{
-        sha256: string; content_type: string; byte_size: number;
-      }>(
-        `DELETE FROM user_avatars
-          WHERE organization_id = $1 AND user_id = $2
-          RETURNING sha256, content_type, byte_size`,
-        [actor.organizationId, targetUserId],
-      );
-      const removedAvatar = deletedAvatar.rows[0];
+      const { removedAvatar, retired } = await retireStaffIdentity(client, actor.organizationId, targetUserId, this.now());
       if (removedAvatar) {
         await client.query(
           `INSERT INTO audit_events
@@ -531,7 +515,11 @@ export class PostgresStaffOffboardingService {
           targetUserId,
           JSON.stringify({ role: 'STAFF', isActive: true }),
           JSON.stringify({ role: 'STAFF', isActive: false }),
-          JSON.stringify({ targetUserId, reasonCode: input.reasonCode, previousRole: 'STAFF', responsibilitySummary: summary }),
+          JSON.stringify({
+            targetUserId, reasonCode: input.reasonCode, previousRole: 'STAFF', responsibilitySummary: summary,
+            addressReservationVersion: retired.version,
+            addressDigest: lockedTarget.address_digest, alias: retired.email,
+          }),
         ],
       );
 

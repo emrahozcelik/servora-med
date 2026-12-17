@@ -1,3 +1,4 @@
+import { peopleCheckpointFixture } from './helpers/people-checkpoint.js';
 import { assertCoreBridgeReady } from '../src/modules/installation-modules/core-bridge.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -121,6 +122,7 @@ describe.skipIf(!databaseUrl || process.env.BR7_DB_ACCEPTANCE !== '1')('BR7 DR P
       await writeFile(path.join(root, 'checksums.sha256'), `${digest}  database.dump\n`);
       const packagePath = path.join(root, 'package.sbk.tar');
       execFileSync('tar', ['-cf', packagePath, '-C', root, 'manifest.json', 'database.dump', 'checksums.sha256']);
+      const people = await peopleCheckpointFixture(source, root);
       await source.end();
       source = undefined;
       await admin.query(`DROP DATABASE ${sourceDb}`);
@@ -134,7 +136,7 @@ describe.skipIf(!databaseUrl || process.env.BR7_DB_ACCEPTANCE !== '1')('BR7 DR P
       const targetConnection = createdLoader ? loader.url : databaseUrl!;
       const result = await new RestoreService({
         releaseSha,
-        targetAdminDatabaseUrl: targetConnection,
+        ...people, targetAdminDatabaseUrl: targetConnection,
         productionDatabaseUrl: sourceUrl.toString(),
         workspaceRoot: path.join(root, 'workspace'),
       }).restore({

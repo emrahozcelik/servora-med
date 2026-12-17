@@ -27,6 +27,7 @@
     "sale-delivery-evidence:verify:prod": "node --env-file-if-exists=.env dist/db/verify-sale-delivery-evidence.js",
     "customers:import:onboarding": "tsx --env-file=.env src/db/import-customers.ts",
     "personnel:import:onboarding": "tsx --env-file=.env src/db/import-personnel.ts",
+    "people:inactive-impact": "tsx scripts/inactive-staff-impact-cli.ts",
     "bootstrap:admin": "tsx --env-file=.env src/db/bootstrap-admin.ts",
     "bootstrap:admin:prod": "node dist/db/bootstrap-admin.js",
     "operator": "tsx --env-file-if-exists=.env src/db/operator-cli-main.ts",

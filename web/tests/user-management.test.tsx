@@ -411,7 +411,7 @@ describe('User detail route race protection', () => {
       onBack={() => {}} onChanged={() => {}} /></MemoryRouter>));
     fill(container.querySelector('#reset-password'), 'Serv1!');
     const resetForm = Array.from(container.querySelectorAll('form')).find((form) => form.querySelector('#reset-password'))!;
-    const trigger = resetForm.querySelector<HTMLButtonElement>('button')!;
+    const trigger = resetForm.querySelector<HTMLButtonElement>('button[type="submit"]')!;
     trigger.focus();
     await act(async () => {
       resetForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));

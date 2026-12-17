@@ -441,7 +441,13 @@ GitHub CI evidence for current main. Local evidence is a separately
 attested alternative when hosted runners are unavailable. Never reuse an
 older SHA's CI or package.
 
-The `server` check aggregates `server-checks` and six balanced Vitest shards.
+The `server` check requires `server-checks`, six balanced Vitest shards and
+`platform-postgres-acceptance`. On hosted runners, `ops/ci/start-hosted-postgres.sh`
+pulls the same pinned PostgreSQL 17 Alpine digest from ECR or Docker Hub after
+checkout (two rounds, 60 seconds per pull). To refresh it, verify that both
+registries serve the same digest for `postgres:17-alpine` before updating the
+script. Both platform databases share the image and have separate volumes.
+Failed pulls or health checks block the job.
 Each shard runs serially against its own PostgreSQL 17 service. The gate verifies
 all shard results against independently discovered files for the exact commit.
 Reports are bound to the workflow run, and partial reruns use the latest report
@@ -454,6 +460,11 @@ production deploy's), `ops/ci/apt-ubuntu-sources-only.sh`
 moves runner-image sources that are neither the Ubuntu archive nor PGDG aside
 and sets bounded apt retries, so an unused third-party repository (for example
 a 403 from `packages.microsoft.com`) cannot fail the job.
+
+For mirror diagnostics, `PLAYWRIGHT_APT_DOWNLOAD` records elapsed seconds,
+exit status and whether Azure was demoted on each prefetch attempt.
+`REMOTE_MAIN_MISMATCH` identifies a package blocked because main moved.
+Check the newer main run. The superseded run still fails and publishes no package.
 
 After the three mandatory GitHub CI jobs succeed on `push/main`, the
 `release-package` job builds and verifies the exact-SHA Linux release archive,

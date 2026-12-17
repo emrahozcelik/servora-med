@@ -466,6 +466,11 @@ OpenCode) reads `.claude/skills/impeccable/SKILL.md` directly, scope section
 first, and the `reference/` files the task needs. User-level copies in other
 hosts are not the project baseline.
 
+For a new module or any search change, apply
+[DESIGN.md P-06.5](DESIGN.md#p-065--live-search). Reuse the live search field
+and timing helpers or the owned searchable selector. Include a test that shows
+the result change without pressing Enter or clicking a submit button.
+
 For the UI pattern catalog (`DECISIONS.md` UI-009), use
 [DESIGN.md Pattern catalog](DESIGN.md#pattern-catalog) with the above reading
 set. Before implementation, follow this five-step preflight:

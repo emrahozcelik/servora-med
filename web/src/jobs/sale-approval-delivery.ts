@@ -1,3 +1,4 @@
+import { parseProductQuantity } from './product-quantity';
 import { ApiError } from '../services/api';
 import { apiFieldError } from './api-field-error';
 import {
@@ -7,7 +8,6 @@ import {
   type PastStartAcknowledgementCode,
 } from './jobs-api';
 import { defaultScheduledLocalValue, localDateTimeToIso } from './scheduling';
-import { saleCount } from './sale-form';
 import type { SaleDetails } from './sale-api';
 import { PAST_START_ACKNOWLEDGEMENT_TEXT_MAX_LENGTH } from './PastStartAcknowledgementDrawer';
 
@@ -140,7 +140,7 @@ export function buildSaleDeliveryRequest(draft: SaleDeliveryDraft, seq: number):
       continue;
     }
     seen.add(line.product.id);
-    const quantity = saleCount(line.quantity.trim());
+    const quantity = parseProductQuantity(line.quantity.trim());
     if (quantity === null) {
       lines[line.product.id] = `${line.product.name} için 1–999999999 arasında tam sayı adet girin.`;
       continue;

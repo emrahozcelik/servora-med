@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { submitProductSearch } from './helpers/submit-product-search';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -36,11 +37,6 @@ function deferred<T>() {
 function input(element: HTMLInputElement, value: string) {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(element, value);
   element.dispatchEvent(new Event('input', { bubbles: true }));
-}
-
-function searchButton(container: HTMLElement) {
-  return Array.from(container.querySelectorAll('button'))
-    .find((button) => button.textContent === 'Ürün ara') as HTMLButtonElement;
 }
 
 describe('ProductSelect', () => {
@@ -89,7 +85,7 @@ describe('ProductSelect', () => {
   async function search(value: string) {
     const field = container.querySelector('.product-select input[type="search"]') as HTMLInputElement;
     await act(async () => input(field, value));
-    await act(async () => searchButton(container).click());
+    await act(async () => submitProductSearch(container));
   }
 
   it('starts search-first without loading the catalogue', async () => {
@@ -99,6 +95,7 @@ describe('ProductSelect', () => {
     expect(load).not.toHaveBeenCalled();
     expect(container.textContent).toContain('Arama yaparak ürün seçin.');
     expect(container.textContent).toContain('Ürünler');
+    expect(container.querySelector('.product-select-search')?.textContent).not.toContain('Ürün ara');
     expect(container.querySelector('[data-product-id]')).toBeNull();
     expect(container.querySelector('.product-select-pagination')).toBeNull();
   });
@@ -314,6 +311,30 @@ describe('ProductSelect', () => {
       field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     });
     expect(load).toHaveBeenCalledWith({ status: 'active', q: 'implant', limit: 6, offset: 0 });
+  });
+
+  it('withdraws old products and paging as soon as the search text changes', async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = deferred<Paginated<Product>>();
+      const load = vi.fn().mockResolvedValueOnce(page([productOne], 0, 12)).mockReturnValueOnce(pending.promise);
+      const { onAdd } = await renderPicker(load, [productThree]);
+      await search('implant');
+      const field = container.querySelector<HTMLInputElement>('input[type="search"]')!;
+      expect(container.querySelector('[data-product-id="product-1"]')).not.toBeNull();
+      await act(async () => input(field, 'vida'));
+      expect(container.querySelector('[data-product-id], .product-select-pagination')).toBeNull();
+      expect(container.querySelector('[data-selected-product-id="product-3"]')).not.toBeNull();
+      expect(field.getAttribute('aria-busy')).toBe('true');
+      await act(async () => vi.advanceTimersByTimeAsync(300));
+      expect(container.querySelector('[data-product-id]')).toBeNull();
+      expect(onAdd).not.toHaveBeenCalled();
+      await act(async () => pending.resolve(page([productTwo])));
+      await act(async () => container.querySelector<HTMLButtonElement>('[data-product-id="product-2"]')!.click());
+      expect(onAdd).toHaveBeenCalledExactlyOnceWith(productTwo);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('searches as the user types after a short pause, without pressing the button', async () => {

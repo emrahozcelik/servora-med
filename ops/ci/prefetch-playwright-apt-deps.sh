@@ -50,6 +50,7 @@ demote_azure() {
       END { print mirror "\tpriority:" (max + 1) }
     ' "$list")"
     printf '%s\n' "$updated" | sudo tee "$list" >/dev/null
+    azure_demoted=true
     echo "APT_AZURE_MIRROR_DEMOTED $path"
   done < <(cat "$apt_dir/sources.list" "$apt_dir"/sources.list.d/* 2>/dev/null \
     | grep -Eo 'mirror\+file:/[^[:space:]]+' | sed 's#^mirror+file:##' | sort -u)
@@ -75,9 +76,12 @@ wait_for_apt_exit() {
 trap 'sudo rm -f "$conf"' EXIT
 printf '%s\n' 'APT::Get::Download-Only "true";' | sudo tee "$conf" >/dev/null
 
+azure_demoted=false
 for attempt in 1 2; do
+  started=$SECONDS
   status=0
   sudo env "PATH=$PATH" timeout -k 15 "$ATTEMPT_SECONDS" npx playwright install-deps chromium webkit || status=$?
+  echo "PLAYWRIGHT_APT_DOWNLOAD attempt=$attempt azure_demoted=$azure_demoted status=$status elapsed=$((SECONDS - started))s"
   if ((status == 0)); then
     echo "PLAYWRIGHT_APT_PREFETCH_READY attempt=$attempt"
     exit 0

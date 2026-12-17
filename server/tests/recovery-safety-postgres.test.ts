@@ -1,3 +1,4 @@
+import { peopleCheckpointFixture } from './helpers/people-checkpoint.js';
 import { bindFixture, restoreLogin } from './support/outcome-restore.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -328,12 +329,13 @@ describe.skipIf(!url)('recovery safety — actual PostgreSQL and public recovery
   it('R3 caller permits new-target READY_FOR_CUTOVER only after verified-release full-history validation', async () => {
     for (const [seed, expectedCatalog, sha] of [[seed55, oldCatalog, oldSha], [seed56, catalog, newSha]] as const) {
       const name = `servora_med_test_restore_${randomUUID().replaceAll('-', '')}`; created.push(name);
+      const people = await withPool(seed, pool => peopleCheckpointFixture(pool, root));
       const archive = packageFixture(seed, `service-${sha.slice(0, 2)}`, expectedCatalog.head!.version);
       const verified = await loadInstalledRecoveryCatalog(sha);
       expect(verified.catalog.entries.map((entry) => entry.version)).toEqual(expectedCatalog.entries.map((entry) => entry.version));
       await withPool(seed56, async (live) => {
         const before = await snapshot(live);
-        const result = await new RestoreService({ releaseSha: sha, targetAdminDatabaseUrl: url!,
+        const result = await new RestoreService({ releaseSha: sha, targetAdminDatabaseUrl: url!, ...people,
           productionDatabaseUrl: dbUrl(seed56), workspaceRoot: path.join(root, 'service-workspace') }).restore({
           archiveOrId: archive, mode: 'DISASTER_RECOVERY', targetDatabase: name, acknowledgeDestructiveRestore: true,
         });

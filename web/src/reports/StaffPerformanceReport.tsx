@@ -1,3 +1,4 @@
+import { ListSearch } from '../ui/ListFilters';
 import {
   useCallback,
   useEffect,
@@ -28,6 +29,7 @@ import {
 import type { StaffPerformanceResponse } from './report-types';
 import { getStaffPerformance } from './reports-api';
 import {
+  matchingReportPreset,
   ReportDateRangeForm,
   ReportEmptyState,
   ReportErrorState,
@@ -83,13 +85,14 @@ export function StaffPerformanceReport() {
   const [searchParams, setSearchParams] = useSearchParams();
   const state = readStaffPerformanceSearch(searchParams);
   const [report, setReport] = useState<StaffPerformanceResponse | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const [staffSearch, setStaffSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [filterError, setFilterError] = useState('');
   const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
   const [resolvedTimezone, setResolvedTimezone] = useState<string | null>(null);
-  const [selectedPreset, setSelectedPreset] = useState<ReportDatePreset | null>(null);
+  const selectedPreset = matchingReportPreset(state.from, state.to, resolvedTimezone);
   const errorRef = useRef<HTMLDivElement>(null);
   const requestSequence = useRef(0);
 
@@ -150,7 +153,6 @@ export function StaffPerformanceReport() {
       return;
     }
     setFilterError('');
-    setSelectedPreset(null);
     setSearchParams(staffPerformanceSearch({ ...result.value, canonical: true }));
   }
 
@@ -158,7 +160,6 @@ export function StaffPerformanceReport() {
     if (!resolvedTimezone) return;
     const nextRange = resolveDatePreset(preset, resolvedTimezone);
     setFilterError('');
-    setSelectedPreset(preset);
     setSearchParams(staffPerformanceSearch({ ...nextRange, canonical: true }));
   }
 
@@ -174,30 +175,27 @@ export function StaffPerformanceReport() {
       refreshLabel={refreshLabel}
       range={rangeContext}
     >
-      <ReportDateRangeForm
-        formKey={`${state.from}:${state.to}`}
-        from={state.from ?? ''}
-        to={state.to ?? ''}
-        filterError={filterError}
-        errorRef={errorRef}
-        onSubmit={submit}
-        onPreset={applyPreset}
-        presetsDisabled={!resolvedTimezone}
-        presetControl="segmented"
-        selectedPreset={selectedPreset}
-      />
+      <div className="staff-performance-controls">
+        <div className="staff-performance-period">
+          <ReportDateRangeForm
+            formKey={`${state.from}:${state.to}`}
+            from={state.from ?? ''}
+            to={state.to ?? ''}
+            filterError={filterError}
+            errorRef={errorRef}
+            onSubmit={submit}
+            onPreset={applyPreset}
+            presetsDisabled={!resolvedTimezone}
+            selectedPreset={selectedPreset}
+          />
+        </div>
+      </div>
 
-      {!loading && !error && report && report.items.length > 0 && (
+      {!error && report && report.items.length > 0 && (
         <div className="staff-performance-search">
           <label htmlFor="staff-performance-search">Personel ara</label>
-          <input
-            id="staff-performance-search"
-            name="staffSearch"
-            type="search"
-            value={staffSearch}
-            onChange={(event) => setStaffSearch(event.currentTarget.value)}
-            autoComplete="off"
-          />
+          <ListSearch inputRef={searchRef} id="staff-performance-search" busy={loading} name="staffSearch" value={staffSearch}
+            onChange={setStaffSearch} onClear={() => setStaffSearch('')} autoComplete="off" />
         </div>
       )}
 
@@ -236,7 +234,7 @@ export function StaffPerformanceReport() {
               title="Aramayla eşleşen personel bulunmuyor"
               description="Farklı bir ad arayın veya arama alanını temizleyin."
               action={(
-                <button type="button" className="secondary-button" onClick={() => setStaffSearch('')}>
+                <button type="button" className="secondary-button" onClick={() => { setStaffSearch(''); searchRef.current?.focus(); }}>
                   Aramayı temizle
                 </button>
               )}

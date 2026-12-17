@@ -20,6 +20,30 @@ const profile: StaffProfile = { id: 'profile-1', user: { id: 'staff-1', organiza
   counters: { open: 1, waitingApproval: 2, revisionRequested: 3, completedThisMonth: 4, overdue: 5 } };
 
 describe('Staff profile views', () => {
+  it.each([null, 'Santral 123 dahili 7', '+49 30 555 123', '+905321234567'])(
+    'sends an untouched staff phone without applying the customer mask (%s)', async phone => {
+      const host = document.createElement('div');
+      document.body.append(host);
+      const root = createRoot(host);
+      const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ...profile, phone, version: 2 }),
+        { headers: { 'Content-Type': 'application/json' } }));
+      vi.stubGlobal('fetch', fetchMock);
+      try {
+        await act(async () => root.render(<MemoryRouter><StaffProfileEditView
+          profile={{ ...profile, phone }} managers={[]} onChanged={() => {}} /></MemoryRouter>));
+        const form = host.querySelector<HTMLFormElement>('.staff-profile-edit-disclosure form')!;
+        await act(async () => { form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+        const patch = fetchMock.mock.calls.find(([, options]) => options?.method === 'PATCH');
+        expect(patch?.[0]).toBe('/api/staff/staff-1');
+        expect(JSON.parse(patch![1].body)).toMatchObject({ phone, expectedVersion: profile.version });
+      } finally {
+        await act(async () => root.unmount());
+        host.remove();
+        vi.unstubAllGlobals();
+      }
+    });
+
+
   it('labels the manager and keeps inactive status independent of the name link', () => {
     const inactive = { ...profile, user: { ...profile.user, isActive: false } };
     const html = renderToStaticMarkup(<MemoryRouter><StaffDirectoryView pageOffset={0} onPageChange={() => {}} profiles={[inactive]} onOpen={() => {}} /></MemoryRouter>);

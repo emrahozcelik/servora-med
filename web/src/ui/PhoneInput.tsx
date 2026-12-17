@@ -1,9 +1,11 @@
 import { trPhoneEdit, trPhoneInitial } from './phone';
 
 export type PhoneInputProps = {
-  id: string;
+  id?: string;
+  /** Only new customer creation requires Turkish normalization. */
+  mode: 'free' | 'tr';
   name: string;
-  /** Stored value; canonical `+90…` values are shown masked, anything else verbatim. */
+  /** Free mode keeps the stored string. Only tr mode formats canonical +90 values. */
   defaultValue?: string | null;
   disabled?: boolean;
   required?: boolean;
@@ -13,7 +15,7 @@ export type PhoneInputProps = {
 };
 
 /**
- * Masked Turkish phone input for NEW customer creation.
+ * Free text for contacts, historical customers and staff. The following mask notes apply to new customers.
  *
  * The field is deliberately uncontrolled and re-masks itself imperatively on
  * every change. A React-controlled value would skip the re-render — and with it
@@ -27,8 +29,14 @@ export type PhoneInputProps = {
  * decides what a phone number means.
  */
 export function PhoneInput({
-  id, name, defaultValue = '', disabled, required, invalid, describedBy, onChange,
+  mode, id, name, defaultValue = '', disabled, required, invalid, describedBy, onChange,
 }: PhoneInputProps) {
+  if (mode === 'free') {
+    return <input id={id} name={name} type="tel" inputMode="tel" autoComplete="off"
+      defaultValue={defaultValue ?? ''} disabled={disabled} required={required}
+      aria-invalid={invalid || undefined} aria-describedby={describedBy}
+      onChange={event => onChange?.(event.currentTarget.value)} />;
+  }
   return <input id={id} name={name} type="tel" inputMode="tel" autoComplete="tel"
     defaultValue={trPhoneInitial(defaultValue)} disabled={disabled} required={required}
     aria-invalid={invalid ? true : undefined} aria-describedby={describedBy}

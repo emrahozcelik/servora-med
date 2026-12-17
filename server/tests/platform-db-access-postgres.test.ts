@@ -1,3 +1,4 @@
+import { peopleCheckpointFixture } from './helpers/people-checkpoint.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -154,6 +155,7 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
   let identity: string;
   let prefixDirectory: string;
   let catalog079Directory: string;
+  const checkpoints = new Map<string, Awaited<ReturnType<typeof peopleCheckpointFixture>>>();
   let markedArchive: string;
   let expectedVersions: string[];
   const roleEnv = {
@@ -590,6 +592,7 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
       }).buildLocalBackup(request.id);
       if (packaged.outcome !== 'packaged') throw new Error(`Fixture backup failed: ${packaged.failureCode}`);
       await backup.markFailed(request.id, 'R2_UPLOAD_FAILED', 'Synthetic local restore fixture ends before remote upload');
+      checkpoints.set(packaged.packagePath, await peopleCheckpointFixture(runtime, root));
       return packaged.packagePath;
     } finally {
       await runtime.end();
@@ -621,6 +624,7 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
 
     const archiveOrId = markedArchive = await makePackage(source, releaseSha);
     const common = {
+      ...checkpoints.get(archiveOrId),
       releaseSha, targetAdminDatabaseUrl: url('postgres', restoreRole), workspaceRoot: path.join(root, 'workspace'),
       evidenceDirectory: path.join(root, 'evidence'), productionDatabaseUrl: source.toString(),
     };
@@ -800,6 +804,7 @@ esac
     const file = path.join(root, 'not-an-evidence-directory');
     await writeFile(file, 'fixture');
     await expect(new RestoreService({
+      ...checkpoints.get(markedArchive),
       releaseSha: 'f'.repeat(40), targetAdminDatabaseUrl: url('postgres', restoreRole),
       platformAccessAdminDatabaseUrl: adminUrl, productionDatabaseUrl: url(clean, roles.runtime),
       workspaceRoot: path.join(root, 'workspace'), evidenceDirectory: file,
@@ -820,6 +825,7 @@ esac
     });
     try {
       await expect(new RestoreService({
+        ...checkpoints.get(markedArchive),
         releaseSha: 'f'.repeat(40), targetAdminDatabaseUrl: url('postgres', restoreRole),
         platformAccessAdminDatabaseUrl: adminUrl, productionDatabaseUrl: url(clean, roles.runtime),
         controlDatabaseUrl: url(clean, roles.runtime), workspaceRoot: path.join(root, 'workspace'),
@@ -840,6 +846,7 @@ esac
     const bound = restorePostgres.withBoundRestoreTarget;
     const controller = new AbortController();
     const common = {
+      ...checkpoints.get(markedArchive),
       releaseSha: 'f'.repeat(40), targetAdminDatabaseUrl: url('postgres', restoreRole),
       platformAccessAdminDatabaseUrl: adminUrl, productionDatabaseUrl: url(clean, roles.runtime),
       workspaceRoot: path.join(root, 'workspace'), evidenceDirectory: path.join(root, 'interrupt-evidence'),
@@ -890,6 +897,7 @@ esac
     for (const [releaseSha, targetDatabase, marked] of [[oldSha, oldRestored, false],
       [markedOldSha, markedOldRestored, true]] as const) {
       const result = await new RestoreService({
+        ...checkpoints.get(archiveOrId),
         releaseSha, targetAdminDatabaseUrl: url('postgres', restoreRole),
         platformAccessAdminDatabaseUrl: marked ? adminUrl : undefined,
         productionDatabaseUrl: source.toString(),
@@ -922,6 +930,7 @@ esac
       ['e'.repeat(40), unmarked079, false]] as const) {
       createRecoveryReleaseFixture(path.join(root, 'releases'), releaseSha, catalog.entries, marked);
       const result = await new RestoreService({
+        ...checkpoints.get(archiveOrId),
         releaseSha, targetAdminDatabaseUrl: url('postgres', restoreRole),
         platformAccessAdminDatabaseUrl: marked ? adminUrl : undefined, productionDatabaseUrl: source.toString(),
         workspaceRoot: path.join(root, 'workspace'), evidenceDirectory: path.join(root, 'evidence'),
@@ -991,6 +1000,7 @@ esac
       for (const [releaseSha, targetDatabase, marked] of [[markedSha, v3Restored, true],
         [unmarkedSha, unmarked080, false]] as const) {
         const result = await new RestoreService({
+          ...checkpoints.get(archiveOrId),
           releaseSha, targetAdminDatabaseUrl: url('postgres', restoreRole),
           platformAccessAdminDatabaseUrl: marked ? adminUrl : undefined,
           productionDatabaseUrl: source.toString(), workspaceRoot: path.join(root, 'workspace'),
@@ -1022,6 +1032,7 @@ esac
       const marked081Sha = '3'.repeat(40);
       createRecoveryReleaseFixture(releases, marked081Sha, entries081, true);
       const v4Result = await new RestoreService({
+        ...checkpoints.get(archive081),
         releaseSha: marked081Sha, targetAdminDatabaseUrl: url('postgres', restoreRole),
         platformAccessAdminDatabaseUrl: adminUrl, productionDatabaseUrl: source.toString(),
         workspaceRoot: path.join(root, 'workspace'), evidenceDirectory: path.join(root, 'evidence'),
@@ -1192,6 +1203,7 @@ esac
     createRecoveryReleaseFixture(releases, markedSha, catalog.entries, true);
 
     const unmarkedResult = await new RestoreService({
+      ...checkpoints.get(archiveOrId),
       releaseSha: unmarkedSha, targetAdminDatabaseUrl: url('postgres', restoreRole),
       productionDatabaseUrl: source.toString(), workspaceRoot: path.join(root, 'workspace'),
       evidenceDirectory: path.join(root, 'eng-restore-evidence', 'unmarked'),
@@ -1210,6 +1222,7 @@ esac
     await cluster.query(`DROP DATABASE ${engUnmarked}`);
 
     const markedResult = await new RestoreService({
+      ...checkpoints.get(archiveOrId),
       releaseSha: markedSha, targetAdminDatabaseUrl: url('postgres', restoreRole),
       platformAccessAdminDatabaseUrl: adminUrl, productionDatabaseUrl: source.toString(),
       workspaceRoot: path.join(root, 'workspace'), evidenceDirectory: path.join(root, 'eng-restore-evidence', 'marked'),
@@ -1317,6 +1330,7 @@ esac
       );
       try {
         await expect(new RestoreService({
+          ...checkpoints.get(archiveOrId),
           releaseSha: 'c3'.repeat(20), targetAdminDatabaseUrl: url('postgres', restoreRole),
           platformAccessAdminDatabaseUrl: adminUrl, productionDatabaseUrl: source.toString(),
           workspaceRoot: path.join(root, 'workspace'), evidenceDirectory: evidence,
@@ -1330,6 +1344,7 @@ esac
     await cluster.query(`ALTER ROLE ${restoreRole} SUPERUSER`);
     try {
       await expect(new RestoreService({
+        ...checkpoints.get(archiveOrId),
         releaseSha: 'c3'.repeat(20), targetAdminDatabaseUrl: url('postgres', restoreRole),
         platformAccessAdminDatabaseUrl: adminUrl, productionDatabaseUrl: source.toString(),
         workspaceRoot: path.join(root, 'workspace'),

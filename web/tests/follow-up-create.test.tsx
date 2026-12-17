@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { submitProductSearch } from './helpers/submit-product-search';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -100,15 +101,10 @@ const product = {
   updatedAt: '2026-07-13T08:00:00.000Z',
 };
 
-function productSearchButton(container: HTMLElement) {
-  return Array.from(container.querySelectorAll('button'))
-    .find((button) => button.textContent === 'Ürün ara') as HTMLButtonElement;
-}
-
 async function addSelectedProduct(container: HTMLElement) {
   const field = container.querySelector('.product-select input[type="search"]') as HTMLInputElement;
   await act(async () => change(field, 'greft'));
-  await act(async () => productSearchButton(container).click());
+  await act(async () => submitProductSearch(container));
   await flush();
   await act(async () => (container.querySelector('[data-product-id="product-1"]') as HTMLButtonElement).click());
 }
@@ -116,7 +112,7 @@ async function addSelectedProduct(container: HTMLElement) {
 async function addProductById(container: HTMLElement, productId: string) {
   const field = container.querySelector('.product-select input[type="search"]') as HTMLInputElement;
   await act(async () => change(field, productId));
-  await act(async () => productSearchButton(container).click());
+  await act(async () => submitProductSearch(container));
   await flush();
   await act(async () => (container.querySelector(`[data-product-id="${productId}"]`) as HTMLButtonElement).click());
 }

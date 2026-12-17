@@ -112,6 +112,7 @@ class MemoryPeopleRepository implements PeopleRepository {
           hasActiveResponsibilities: this.deletionResponsibilities.has(id) || assigned || this.activeJobCards || this.assignedStaff,
         };
       },
+      consumeDepartedEmail: async () => false,
       findUserByEmail: async (email) => this.users.find((item) => item.email === email) ?? null,
       lockStaffProfile: async (org, id) => this.profiles.find((item) => item.organizationId === org && item.userId === id) ?? null,
       createUser: async (input) => { const created = user({ ...input, id: `user-${this.users.length + 1}`, version: 1 }); this.users.push(created); return created; },

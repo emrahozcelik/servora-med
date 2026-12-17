@@ -161,7 +161,7 @@ export function readCustomerSearch(search: URLSearchParams): CustomerReportUrlSt
   const range = readRange(search);
   const state = {
     ...range,
-    search: search.has('search') ? (once(search, 'search') ?? '') : '',
+    search: once(search, 'search')?.trim() ?? '',
     status: readOneOf(search, 'status', CUSTOMER_STATUSES),
     customerType: readOneOf(search, 'customerType', CUSTOMER_TYPES),
     offset: normalizeListOffset(nonNegativeOffset(search)),

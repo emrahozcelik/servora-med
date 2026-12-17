@@ -1,3 +1,4 @@
+import { quantityInput } from './product-quantity';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 import { ProductSelect } from '../ProductSelect';
@@ -244,11 +245,7 @@ export function SaleApprovalDeliverySection(props: SaleApprovalDeliverySectionPr
                   className="form-control"
                   id={inputId}
                   data-delivery-quantity="true"
-                  type="number"
-                  min="1"
-                  max="999999999"
-                  step="1"
-                  inputMode="numeric"
+                  {...quantityInput}
                   value={line?.quantity ?? ''}
                   required
                   aria-invalid={lineError ? true : undefined}

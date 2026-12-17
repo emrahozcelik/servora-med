@@ -2,6 +2,13 @@
 
 14 Aralık 2026 · #697 ile ölçülen kapsamda kapandı · Production HOLD
 
+## 16 Aralık 2026 · P-06.5 güncellemesi
+
+[Yazarken arama standardı](../../DESIGN.md#p-065--live-search) yeni modüllerde ve
+değiştirilen aramalarda geçerlidir. İşler listesinde de sonuçlar yazarken
+güncellenir. Enter beklemeyi atlar. Gelişmiş filtrelerin taslağı ayrı kalır.
+Aşağıdaki #697 kaydı ilk iki pilotun o tarihteki davranışını belgeler.
+
 ## Kapanış kararı
 
 [Main CI](https://github.com/emrahozcelik/servora-med/actions/runs/49253116712) 10/10 geçti. [Uygulama kanıtı](../evidence/ui-009-p06/README.md) 22 tarayıcı akışını, 201 hedef örneğini ve 74 görüntüyü kapsıyor. İkinci sayfadan filtre kaldırma 22 kez, açık müşteri panelinde gecikmiş yanıt 9 kez, takip görünümünden sıfırlama 11 kez sınandı. [Ana yol haritası](2026-12-12-ui-009-standardization-roadmap.md#72-wave-2-progress) kaynak ve paket kaydını içerir.

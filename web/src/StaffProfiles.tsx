@@ -1,3 +1,5 @@
+import { PhoneInput } from './ui/PhoneInput';
+import { ListSearch } from './ui/ListFilters';
 import { viewerKey } from './services/viewer-key';
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -310,14 +312,12 @@ export function StaffDirectoryView({ filters, onFiltersChange, profiles, onOpen,
     <div className="staff-toolbar">
       {onStatusFilterChange && <PeopleStatusFilter value={statusFilter} onChange={(next) => { update(emptyFilters); onStatusFilterChange(next); }} label="Personel durumu" />}
       {!isFiltering && profiles.length > 0 && <div className="staff-search" role="search" aria-label="Personel filtreleri">
-        <label className="staff-query">
-          <span className="sr-only">Ad veya bölge</span>
-          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" />
-          </svg>
-          <input className="form-control" type="search" placeholder="Personel veya bölge ara" value={current.query}
-            onChange={event => update({ ...current, query: event.target.value })} />
-        </label>
+        <div className="staff-query">
+          <label className="sr-only" htmlFor="staff-query">Ad veya bölge</label>
+          <ListSearch id="staff-query" className="form-control" placeholder="Personel veya bölge ara"
+            value={current.query} onChange={query => update({ ...current, query })}
+            onClear={() => update({ ...current, query: '' })} />
+        </div>
         <label className="staff-choice">Bölge
           <select value={activeRegion} onChange={event => update({ ...current, region: event.target.value })}>
             <option value="">Tümü</option>
@@ -450,7 +450,7 @@ export function StaffProfileEditView({ profile: initial, actor, managers, onChan
         <details className="staff-profile-edit-disclosure" open={editOpen}>
           <summary onClick={(event) => { event.preventDefault(); if (pending && editOpen) return; setEditOpen(!editOpen); }}>Profili düzenle</summary>
           <form key={profile.version} ref={form.ref} onSubmit={submit}><label className="field-group">Unvan<input name="title" defaultValue={profile.title ?? ''} disabled={pending} /></label>
-            <label className="field-group">Telefon<input name="phone" type="tel" defaultValue={profile.phone ?? ''} disabled={pending} /></label>
+            <label className="field-group">Telefon<PhoneInput mode="free" name="phone" defaultValue={profile.phone ?? ''} disabled={pending} /></label>
             <label className="field-group">Bölge<input name="region" defaultValue={profile.region ?? ''} disabled={pending} /></label>
             <label className="field-group">Yönetici<select name="managerUserId" defaultValue={profile.managerUserId ?? ''} disabled={pending}><option value="">Atanmadı</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
             <div className="form-actions">

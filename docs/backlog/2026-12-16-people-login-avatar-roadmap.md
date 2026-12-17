@@ -148,14 +148,37 @@ Her dilim ayrı PR, bağımsız inceleme ve son commit üzerinde başarılı Hos
 
 ### PL-D5 · İşten ayrılış ve geçmiş kayıtlar
 
-- Fotoğraf mevcut ayrılış işleminde silinir. Oturumlar iptal edilir. Açık sorumluluklar mevcut kurallarla devredilir. Geçmiş işlerin atama, gerçekleştirme, onay, rapor ve denetim ilişkileri sabit kullanıcı kimliğiyle kalır. Ayrılmış hesap yeniden etkinleştirilemez. Örnek gösterim “Ayrılan personel · 042”.
-- Ayrı bir veri yaşam döngüsü PR’ında ad, kişisel e-posta, telefon, profil, kimlik doğrulama verileri ve kopyalarını envanterleyin. Kişisel alanları silin veya zorunlu alanlarda kişiyi tanıtmayan değerlerle değiştirin. Geçmiş kayıtları ve yabancı anahtarları silmeyin. Bağlantılar korunduğu için tam anonimlik iddiasında bulunmayın.
-- U3-A eski e-postayı tarihsel hesaba bağlı tutuyor. Düz metin adresi kaldırmadan önce bu bağımlılığı ve benzersizlik kuralını açıkça düzenleyin. E-posta yeniden kullanımını kendiliğinden açmayın. Bildirim, arama, dışa aktarma, serbest metin, denetim, yedek ve geri yükleme için saklama istisnalarını ve yeniden temizleme yöntemini belgeleyin.
-- Testlerde başarısız devirde geri alma, yinelenen çağrı, eşzamanlı yükleme, eski oturum, tarihsel kayıt kimlikleri ve rapor toplamlarını doğrulayın. Mevcut pasif hesaplara toplu işlem bu karar kaydının kapsamı dışındadır.
+17 Aralık 2026 · Ürün sahibi altı kararı kabul etti. [U3-A ve PEOPLE-002 ek kararları](../../DECISIONS.md) hedef davranışı, [envanter ve saklama tablosu](2026-12-16-pl-d5-data-inventory.md) uygulama öncesi koşulları tanımlar. #728 envanteri teslim etti. Yeni ayrılış işlemi ve eski hesapların salt okunur etki raporu ayrı değişikliklerle ana dala girdi.
+
+| Karar | Uygulama sınırı |
+| --- | --- |
+| PL-D5.1 | Ayrılan kişi yeni iş alamaz. Geçmişte sabit kod görünür. Gerçek ad için belgelenmiş gerekçe, geçerli süre ve özel ADMIN yetkisi birlikte gerekir. Gerekçe veya süre bittiğinde kimlik bağı kaldırılır. |
+| PL-D5.2 | Açık sorumlulukların devri ve profil temizliği tek işlemde tamamlanır. Parola, oturum, cihaz ve bekleyen gönderimler kullanılamaz. Hata tüm değişiklikleri geri alır. |
+| PL-D5.3 | U3-A’nın süresiz adres rezervasyonu değişti. Başarılı ayrılıştan sonra ADMIN adresi yeni bir kimliğe tahsis edebilir. Geri dönen kişi de yeni hesap alır. Eski hesap kapalı kalır. Geçmiş, yetki ve mesajlar aktarılmaz. |
+| PL-D5.4 | Müşteri görüşmeleri, iş, satış, teslimat, takvim, onay, haftalık rapor ve performans geçmişi korunur. Mesaj, gizli not, konum ve bildirimler ayrı saklama kurallarına tabidir. |
+| PL-D5.5 | Önceden pasif STAFF için önce kişisel veri içermeyen salt okunur etki raporu ve deneme çalışması hazırlanır. Tek seferlik temizlik sonuç incelemesi ve ayrı uygulama onayı gerektirir. |
+| PL-D5.6 | Yetkili ADMIN ayrılışı başlatır. Arşiv erişimi ayrıca yetkilendirilir ve kayda alınır. Kurum saklama sorumlusunu belirler. Sistem operatörü yedekleme ve geri yüklemeyi yürütür. |
+
+#### Uygulama ve yetki doğrulaması · 17 Aralık 2026
+
+- #738 ve #739 yeni ayrılışların profil, erişim ve adres rezervasyonu kurallarını uyguladı. [#747](https://github.com/emrahozcelik/servora-med/pull/747) ile okunabilir adres ayrılış sırasında kaldırılıyor. Aynı kurumun yetkili ADMIN kullanıcısı adresi yeni bir kimliğe tahsis edebiliyor. [BR7 kurtarma kaydı](../operations/backup-recovery/br7-restore-cli.md) geri yükleme sırasında bu değişiklikleri doğruluyor.
+- [#748](https://github.com/emrahozcelik/servora-med/pull/748) eski pasif hesaplar için [salt okunur etki raporunu](2026-12-16-pl-d5-data-inventory.md#pl-d55-local-impact-report) ekledi. Sentetik verilerle yapılan denemede iş toplamları değişmedi ve hiçbir adres serbest kalmadı. Üretim sorgusu ve tek seferlik temizlik için ayrı onay gerekir.
+- PL-D5.6 için [PostgreSQL kabul testleri](../../server/tests/staff-offboarding-postgres.test.ts) aynı kurumun aktif ADMIN kullanıcısını, yetki kaybını ve kurum sınırını denetler. Ayrılış olayında işlemi yapan kişi, zaman ve gerekçe bulunur. Yeni ayrılış sonrasında ADMIN ve MANAGER personel detayı ile performans raporunda aynı sabit kodu görür.
+- Gerçek ad eşleştirmesi kapalıdır. Kurum saklama sorumlusunu ve varsa istisnanın gerekçesi ile son tarihini belirlemeden eşleştirme tutulmaz. İstisna istenirse özel ADMIN erişimi, erişim kaydı ve süresi dolan eşleştirmenin kaldırılması ayrıca uygulanıp test edilmelidir. Kurtarma kayıtlarının işletiminden sistem operatörü sorumludur.
+
+**Teslim sırası.** Kararlar ve envanter ilk belge PR’ında yer alır. Yeni ayrılışlar ayrı uygulama PR’ında izole PostgreSQL 17 ve sentetik verilerle sınanır. Geçmiş ve geri yükleme kanıtları envanterdeki kabul koşullarını karşılamalıdır. Önceden ayrılanların etki raporu ayrı incelemeye girer. Yeni modül veya teknik anahtar eklenmez. Üretim sorgusu, toplu temizlik ve dağıtım bu kapsamın dışındadır.
 
 ## 5. Ajan teslim kaydı ve başvuru belgeleri
 
-16 Aralık 2026 — PL-01 (#720), PL-02 (#722), PL-03A (#726), PL-03B (#728), PL-04 (#729) ve PL-05 (#731) main’e birleştirildi. PL-D5 [veri envanteri](2026-12-16-pl-d5-data-inventory.md) #728 ile tamamlandı. Ayrılan personelin kişisel verilerinin temizlenmesi ve geçmiş kayıtların korunması ayrı bir PR’da doğrulanacak. Bu belge üretim ortamında işlem başlatmaz.
+16 Aralık 2026 — PL-01 (#720), PL-02 (#722), PL-03A (#726), PL-03B (#728), PL-04 (#729) ve PL-05 (#731) ana dala girdi. #728 ile PL-D5 [veri envanterinin](2026-12-16-pl-d5-data-inventory.md) ilk sürümü teslim edildi.
+
+18 Aralık 2026 — [#755](https://github.com/emrahozcelik/servora-med/pull/755) ile §4’teki PL-D5.6 yetki ve sabit kod testleri ana dala girdi. Bağımsız inceleme `602e8fa2` için GO verdi ve [11 zorunlu kontrol](https://github.com/emrahozcelik/servora-med/actions/runs/50146513258) geçti. Birleşim commit’i `c6427537`.
+
+**Açık işler**
+
+- PL-05 giriş ekranlarının doğrulaması tamamlandı. Yedi AppShell görünümünün değişiklik öncesi ve sonrası karşılaştırması açık.
+- Kurumdan doğrulanmamış saklama süreleri, varsa istisnaların gerekçeleri ve bitiş tarihleri ile sorumlu atamaları bekleniyor. Gerçek ad eşleştirmesi kapalı kalıyor.
+- Eski pasif hesaplar için yalnızca sentetik deneme yapıldı. Üretim sorgusu, tek seferlik temizlik ve dağıtım ayrı onay gerektiriyor.
 
 ### Bağımsız inceleme kayıtları
 

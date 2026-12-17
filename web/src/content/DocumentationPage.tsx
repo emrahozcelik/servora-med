@@ -1,3 +1,4 @@
+import { ListSearch } from '../ui/ListFilters';
 import { useCallback, useMemo, useState } from 'react';
 import type { CurrentUser } from '../services/api';
 import { PageHeader } from '../ui/PageHeader';
@@ -66,12 +67,11 @@ export function DocumentationPage({ user }: { user: CurrentUser }) {
       <PageHeader description="İş akışları, kayıtlar, bildirimler ve raporlar için kullanım kılavuzları." fallbackTitle="Dokümantasyon" />
 
       <div className="content-search">
-        <input
-          type="search"
+        <ListSearch id="docs-search"
           className="form-control"
           placeholder="Dokümantasyonda ara…"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={setSearch} onClear={() => setSearch('')}
           aria-label="Dokümantasyon ara"
         />
       </div>
