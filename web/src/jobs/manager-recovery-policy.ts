@@ -682,6 +682,8 @@ function describeRiskNote(riskStatus: ManagerRecoveryRiskStatus): string | null 
 }
 
 export function buildManagerRecoveryPlan(input: {
+  /** Server requires a negative meeting declaration before resetting acceptance. */
+  resetCheck?: boolean;
   job: JobCard;
   presentation: JobWorkflowPresentation;
   /** JOB-015: a stale risk snapshot must never back a recommendation. */
@@ -710,7 +712,9 @@ export function buildManagerRecoveryPlan(input: {
       presentation.recordEditAction?.action === 'EDIT_JOB_FIELDS'
       && job.type !== 'SALE'
       && !isStartedCase
-      && isPreStart && !pastWindow,
+      && isPreStart && !pastWindow
+      // An open request must be resolved with an actual time change.
+      && !(input.resetCheck && job.changeRequest != null),
     REASSIGN_AND_RESCHEDULE:
       (job.type === 'SALES_MEETING' || job.type === 'PRODUCT_DELIVERY')
       && presentation.recordEditAction?.action === 'EDIT_JOB_FIELDS'

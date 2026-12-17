@@ -716,7 +716,9 @@ export function ManagerRecoveryDrawer({
   const riskStatus: ManagerRecoveryRiskStatus = riskStale
     ? 'stale'
     : (job.recoveryRisk === undefined ? 'unavailable' : 'verified');
-  const plan = buildManagerRecoveryPlan({ job: planJob, presentation, riskStatus });
+  const review = useOutcomeReview(reviewedJob, active);
+  const resetCheck = review.view?.resetCheck === true && reviewedJob.status === 'ACCEPTED';
+  const plan = buildManagerRecoveryPlan({ job: planJob, presentation, riskStatus, resetCheck });
   // RESCUE-004/D1: while freshness is unproven, the last server evaluation may
   // stay visible only as a verified snapshot, never as the current timing fact
   // that could back an acceptance.
@@ -732,7 +734,6 @@ export function ManagerRecoveryDrawer({
         : null));
   const timingSnapshotIsCurrent = currentTimingEvaluatedAt !== null;
 
-  const review = useOutcomeReview(reviewedJob, active);
   // The transaction reserves NEW cards while their review is open. Do not
   // offer a competing mutation during the initial read or after a failed read.
   const reviewPending = active && canReadOutcome(reviewedJob) && !review.view && !review.failed;
@@ -749,7 +750,6 @@ export function ManagerRecoveryDrawer({
   // Keep the reviewed snapshot through sub-dialogs and blocked reads. Only adoption replaces it.
   const textKey = JSON.stringify([reviewedJob.id, reviewedJob.assignedTo, reviewedJob.customerId,
     reviewedJob.assignmentOffer?.id, review.view?.reviewId, review.view?.kind, review.action]);
-  const resetCheck = review.view?.resetCheck === true;
   const hasOutcome = Boolean(review.view?.actions.length);
   const hasRecoveryChoice = hasOutcome || reviewedJob.meetingHeldDecisionAvailable;
   const outcomeActive = !!review.action && !selectedDecision;
@@ -1331,6 +1331,18 @@ export function ManagerRecoveryDrawer({
       ? formatProposedInterval(offer.proposedScheduledAt, offer.proposedScheduledEndsAt)
       : null;
 
+  const needsAnswer = resetCheck && (
+    selectedDecision === 'RESCHEDULE' || selectedDecision === 'REASSIGN_KEEP_TIME'
+    || selectedDecision === 'REASSIGN_AND_RESCHEDULE'
+  );
+  const waitingForConfirmation = needsAnswer && answer !== 'NO';
+  const confirmedReset = needsAnswer && answer === 'NO' ? { meetingNotHeld: true as const } : {};
+  // A protected reset must close the same request in the same PATCH. Other
+  // scheduling decisions keep their existing, independent opt-in drafts.
+  const mustResolveRequest = needsAnswer && changeRequest != null;
+  const resolveOnReschedule = mustResolveRequest || rescheduleResolveCr;
+  const resolveOnTransfer = mustResolveRequest || transferResolveCr;
+
   const preview = buildManagerRecoveryPreview({
     job: reviewedJob,
     selectedDecisionId: displayDecision,
@@ -1341,9 +1353,9 @@ export function ManagerRecoveryDrawer({
     scheduledTimeLabel: activeTimeLabel,
     resolveChangeRequest:
       selectedDecision === 'RESCHEDULE'
-        ? rescheduleResolveCr
+        ? resolveOnReschedule
         : selectedDecision === 'REASSIGN_AND_RESCHEDULE'
-          ? transferResolveCr
+          ? resolveOnTransfer
           : selectedDecision === 'CORRECT'
             ? canOptInCorrectClosure && correctResolveCr
             : false,
@@ -1642,10 +1654,6 @@ export function ManagerRecoveryDrawer({
     }
   }
 
-  const needsAnswer = resetCheck && reviewedJob.status==='ACCEPTED' &&
-    (selectedDecision==='RESCHEDULE' || selectedDecision==='REASSIGN_KEEP_TIME' || selectedDecision==='REASSIGN_AND_RESCHEDULE');
-  const confirmedReset = needsAnswer && answer==='NO' ? { meetingNotHeld:true as const } : {};
-
   async function runReschedule(nextAck?: PastStartAcknowledgement) {
     const input: PatchJobCardInput = {
       expectedVersion: reviewedJob.version,
@@ -1663,7 +1671,7 @@ export function ManagerRecoveryDrawer({
     if (rescheduleReasonVisible && rescheduleReason.trim()) {
       input.deadlineExtensionReason = rescheduleReason.trim();
     }
-    if (rescheduleResolveCr && changeRequest) {
+    if (resolveOnReschedule && changeRequest) {
       input.changeRequestResolution = {
         changeRequestId: changeRequest.id,
         resolution: 'RESCHEDULED',
@@ -1761,7 +1769,7 @@ export function ManagerRecoveryDrawer({
       ...pastStartAcknowledgementPayload(nextAck),
     };
     if (nextReason.trim()) input.deadlineExtensionReason = nextReason.trim();
-    if (transferResolveCr && changeRequest) {
+    if (resolveOnTransfer && changeRequest) {
       input.changeRequestResolution = {
         changeRequestId: changeRequest.id,
         resolution: 'RESCHEDULED',
@@ -2075,10 +2083,7 @@ export function ManagerRecoveryDrawer({
       return;
     }
 
-    if (needsAnswer && answer!=='NO') {
-      setSubmitError('Görüşmenin yapılmadığı doğrulanmadan plan değiştirilemez.');
-      return;
-    }
+    if (waitingForConfirmation || recoveryReserved) return;
     const next: FieldErrors = {};
     switch (selectedDecision) {
       case 'ACCEPT_PROPOSED_TIME':
@@ -2645,17 +2650,36 @@ export function ManagerRecoveryDrawer({
 
               {selectedDecision !== null && selectedDecisionEligible && (
                 <div className="manager-recovery-fields" data-recovery-fields={selectedDecision}>
-                  {needsAnswer && <fieldset className="manager-recovery-fieldset" disabled={formLocked}>
-                    <legend>Görüşme gerçekleşti mi?</legend>
-                    {['Evet','Hayır','Bilinmiyor'].map((text,i) => {
-                      const value=['YES','NO','UNKNOWN'][i];
-                      return <label key={value}><input type="radio" name="meeting-held-before-reset"
-                        checked={answer===value} onChange={()=>setAnswer(value)}/>{text}</label>;
-                    })}
-                    <p className="form-help">{answer==='YES' ? 'Mevcut planı koruyun. Personel gerçek görüşmeyi bu karttan kaydedebilir.'
-                      : answer==='NO' ? 'Yeni tarih kaydedildiğinde mevcut kabul sıfırlanır. Açık talep varsa aynı işlemde sonuçlandırın.'
-                      : 'Görüşme doğrulanana kadar plan ve kabul korunur.'}</p>
-                  </fieldset>}
+                  {needsAnswer && (
+                    <fieldset className="manager-recovery-fieldset" disabled={formLocked}>
+                      <legend>Görüşme gerçekleşti mi?</legend>
+                      <div className="manager-recovery-decision-list">
+                        {([['YES', 'Evet'], ['NO', 'Hayır'], ['UNKNOWN', 'Bilinmiyor']] as const).map(([value, text]) => (
+                          <label key={value} className={`manager-recovery-decision-row${answer === value ? ' manager-recovery-decision-row--selected' : ''}`}>
+                            <input
+                              type="radio"
+                              name="meeting-held-before-reset"
+                              value={value}
+                              checked={answer === value}
+                              onChange={() => {
+                                setAnswer(value);
+                                setSubmitError('');
+                              }}
+                            />
+                            {text}
+                          </label>
+                        ))}
+                      </div>
+                      <p className="form-help" role="status">
+                        {answer === 'YES' ? 'Mevcut planı koruyun. Personel gerçek görüşmeyi bu karttan kaydedebilir.'
+                          : answer === 'UNKNOWN' ? 'Planı değiştirmeden önce görüşmenin yapılıp yapılmadığını personelden öğrenin.'
+                          : answer !== 'NO' ? 'Planı yalnızca görüşme gerçekleşmediyse değiştirebilirsiniz.'
+                          : mustResolveRequest
+                            ? 'Kaydettiğinizde mevcut kabul sıfırlanır ve açık personel talebi “Yeniden planlandı” olarak kapanır.'
+                            : 'Kaydettiğinizde mevcut kabul sıfırlanır.'}
+                      </p>
+                    </fieldset>
+                  )}
                   {selectedDecision === 'ACCEPT_PROPOSED_TIME' && offer && (
                     <dl className="job-row-facts">
                       <div>
@@ -2669,7 +2693,7 @@ export function ManagerRecoveryDrawer({
                     </dl>
                   )}
 
-                  {selectedDecision === 'RESCHEDULE' && (
+                  {!waitingForConfirmation && selectedDecision === 'RESCHEDULE' && (
                     <fieldset className="manager-recovery-fieldset" disabled={formLocked}>
                       <div className="field-group">
                         <CurrentPlan job={reviewedJob} draft={rescheduleLocal} />
@@ -2782,7 +2806,7 @@ export function ManagerRecoveryDrawer({
                         </div>
                       )}
 
-                      {changeRequest && (
+                      {changeRequest && !mustResolveRequest && (
                         <div className="form-checkbox-row">
                           <input
                             id={rescheduleCloseCrId}
@@ -2799,7 +2823,7 @@ export function ManagerRecoveryDrawer({
                     </fieldset>
                   )}
 
-                  {selectedDecision === 'REASSIGN_KEEP_TIME' && (() => {
+                  {!waitingForConfirmation && selectedDecision === 'REASSIGN_KEEP_TIME' && (() => {
                     const keepTimeReady = useRecoveryCandidatesLane
                       ? candidateLoad.kind === 'ready'
                       : staffLoad.kind === 'ready';
@@ -3021,7 +3045,7 @@ export function ManagerRecoveryDrawer({
                     );
                   })()}
 
-                  {selectedDecision === 'REASSIGN_AND_RESCHEDULE' && (
+                  {!waitingForConfirmation && selectedDecision === 'REASSIGN_AND_RESCHEDULE' && (
                     <fieldset className="manager-recovery-fieldset" disabled={formLocked}>
                       <div className="field-group">
                         <label htmlFor={transferStaffDomId}>Yeni sorumlu personel</label>
@@ -3203,7 +3227,7 @@ export function ManagerRecoveryDrawer({
                           conflictInvalidated={comparisonConflict !== null && !stale}
                         />
                       )}
-                      {changeRequest && (
+                      {changeRequest && !mustResolveRequest && (
                         <div className="form-checkbox-row">
                           <input
                             id={transferCloseCrId}
@@ -3588,7 +3612,7 @@ export function ManagerRecoveryDrawer({
                 </div>
               )}
 
-              {!blocked && !recoveryReserved && !outcomeActive && (!hasRecoveryChoice || displayDecision !== null) && (
+              {!blocked && !waitingForConfirmation && !recoveryReserved && !outcomeActive && (!hasRecoveryChoice || displayDecision !== null) && (
                 <section
                   className={`manager-recovery-preview manager-recovery-preview--${preview.tone}`}
                   aria-label="İşlem sonucu önizlemesi"
@@ -3692,6 +3716,7 @@ export function ManagerRecoveryDrawer({
                 disabled={
                   pending
                   || disabled
+                  || waitingForConfirmation
                   || submitBlockedByLookup
                   || canonicalBlocked
                   || reviewPending || review.failed

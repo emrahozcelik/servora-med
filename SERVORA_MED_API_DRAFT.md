@@ -737,6 +737,17 @@ A management reassignment or reschedule that opens a new assignment offer may al
 RESCUE-005/C2 recovery evidence in that offer's activity metadata at the same instant; see
 the note under the reoffer endpoint (JOB-017). The request and response are unchanged.
 
+### PATCH for an accepted sales meeting
+
+When the outcome review reports `resetCheck: true`, a manager changing the time
+or assignee must confirm the meeting did not take place with `meetingNotHeld: true`.
+This PATCH intent is never persisted as a JobCard field. Any other supplied value
+returns 400. An open change request also requires a schedule change and
+`changeRequestResolution: { changeRequestId, resolution: 'RESCHEDULED' }` for
+that request in the same PATCH. Keeping the time and changing only the assignee
+cannot satisfy this condition. Missing confirmation or a missing required closure
+returns 409. Confirmation cannot override an existing meeting time or outcome.
+
 ### PATCH deadline extension and change-request resolution (OVR-5b)
 
 Two optional request keys carry the OVR-5 write intent. They are request intent, never

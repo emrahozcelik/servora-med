@@ -203,6 +203,7 @@ import {
   type JobChangeRequestDecision,
   type JobChangeRequestReasonCode,
   type PatchChangeRequestResolution,
+  JOB_CARD_PATCH_FIELDS,
   type PatchJobCardInput,
   type AssignmentOfferDecisionInput,
   type AcceptAssignmentProposalInput,
@@ -509,13 +510,6 @@ function assertFollowUpMinimumLead(input: {
   }
 }
 
-const JOB_CARD_PATCH_FIELDS = [
-  'expectedVersion', 'title', 'description', 'customerId', 'contactId',
-  'assignedTo', 'priority', 'dueDate', 'scheduledAt', 'scheduledEndsAt',
-  'engagementKind', 'overrideReason', 'pastStartAcknowledgement',
-  // OVR-5b: deadline extension reason and atomic change-request resolution.
-  'deadlineExtensionReason', 'changeRequestResolution', 'meetingNotHeld',
-] as const;
 type LifecycleDefinition = {
   releaseHeldSlot?: string;
   command: LifecycleCommand;

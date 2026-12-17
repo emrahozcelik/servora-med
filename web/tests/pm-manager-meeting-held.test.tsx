@@ -188,6 +188,15 @@ async function settle() {
 }
 
 describe('PM PR-2 W3: Manager MEETING_HELD decision policy', () => {
+  it('removes same-time transfer only when a protected reset requires an open request to close', () => {
+    const decisions = (job: JobCard, resetCheck: boolean) =>
+      buildManagerRecoveryPlan({ job, presentation: present(job), resetCheck }).options.map(option => option.id);
+    expect(decisions(makeJob(), true)).not.toContain('REASSIGN_KEEP_TIME');
+    expect(decisions(makeJob(), true)).toContain('REASSIGN_AND_RESCHEDULE');
+    expect(decisions(makeJob(), false)).toContain('REASSIGN_KEEP_TIME');
+    expect(decisions(makeJob({ changeRequest: null }), true)).toContain('REASSIGN_KEEP_TIME');
+  });
+
   it('omits MEETING_HELD when meetingHeldDecisionAvailable is false (identical to baseline)', () => {
     const scenarios = [
       makeJob({ meetingHeldDecisionAvailable: false }),
@@ -307,7 +316,7 @@ describe('PM PR-2 W3: ManagerRecoveryDrawer & JobDetailScreen MEETING_HELD flow'
     vi.restoreAllMocks();
   });
 
-  async function outcomePanel(failure: 'conflict' | 'unknown' | 'success' | 'ack') {
+  async function outcomePanel(failure: 'conflict' | 'unknown' | 'success' | 'ack', resetCheck = true) {
     const onUnknownOutcome = vi.fn(), onChanged = vi.fn(), onCommitted = vi.fn().mockResolvedValue(undefined);
     const writes: Record<string, unknown>[] = [];
     let version = 3;
@@ -333,7 +342,7 @@ describe('PM PR-2 W3: ManagerRecoveryDrawer & JobDetailScreen MEETING_HELD flow'
         return json({phase:'CLOSED'});
       }
       if (String(input).includes('outcome-review')) return json({
-        actions:failure==='ack' ? [] : ['RETURN'], resetCheck:true, jobVersion:version, reviewId:'review',
+        actions:failure==='ack' ? [] : ['RETURN'], resetCheck, jobVersion:version, reviewId:'review',
         reviewVersion:version, proof:'proof-'+version,phase:'AWAITING_MANAGER',kind:'PRIOR_CYCLE',items:[],reason:null,
       });
       return json({items:[]});
@@ -359,14 +368,60 @@ describe('PM PR-2 W3: ManagerRecoveryDrawer & JobDetailScreen MEETING_HELD flow'
     }};
   }
 
+  it('preserves optional resolution when the server does not require confirmation', async () => {
+    const { click, writes } = await outcomePanel('ack', false);
+    await click('input[value=RESCHEDULE]');
+    expect(host.querySelector('input[name=meeting-held-before-reset]')).toBeNull();
+    expect(host.querySelector<HTMLInputElement>('input[name=resolveChangeRequest]')?.checked).toBe(false);
+    await act(async () => {
+      setNativeValue(host.querySelector('input[name=scheduledAt]')!, isoInstantToLocalDateTime('2026-12-02T11:00:00.000Z'));
+    });
+    await click('[data-recovery-submit]');
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).not.toHaveProperty('meetingNotHeld');
+    expect(writes[0]).not.toHaveProperty('changeRequestResolution');
+  });
+
+  it('requires a negative answer and resolves the request when changing staff and time together', async () => {
+    const { click, writes } = await outcomePanel('ack');
+    expect(host.querySelector('input[value=REASSIGN_KEEP_TIME]')).toBeNull();
+    await click('input[value=REASSIGN_AND_RESCHEDULE]');
+    const submit = host.querySelector<HTMLButtonElement>('[data-recovery-submit]')!;
+    expect(submit.disabled).toBe(true);
+    const answers = host.querySelectorAll<HTMLInputElement>('input[name=meeting-held-before-reset]');
+    await act(async () => answers[2]!.click());
+    expect(submit.disabled).toBe(true);
+    expect(host.querySelector('input[name=scheduledAt]')).toBeNull();
+    await act(async () => answers[1]!.click());
+    await settle();
+    expect(host.querySelector('input[name=resolveChangeRequest]')).toBeNull();
+    expect(host.querySelector('[data-recovery-preview]')?.textContent).toContain('“Yeniden planlandı” olarak kapatılacak');
+    await act(async () => {
+      setNativeValue(host.querySelector('select[name=assignedTo]')!, 'staff-2');
+      setNativeValue(host.querySelector('input[name=scheduledAt]')!, isoInstantToLocalDateTime('2026-12-02T11:00:00.000Z'));
+    });
+    await click('[data-recovery-submit]');
+    expect(writes).toMatchObject([{
+      assignedTo: 'staff-2', meetingNotHeld: true,
+      changeRequestResolution: { changeRequestId: 'cr-1', resolution: 'RESCHEDULED' },
+    }]);
+  });
+
   it('retains the negative meeting declaration across the past-start acknowledgement',async()=>{
     const {click,writes}=await outcomePanel('ack');
     await click('input[value=RESCHEDULE]');
-    await click('input[name=meeting-held-before-reset]:nth-of-type(1)'); // first option is not permission to reset
+    const submit = host.querySelector<HTMLButtonElement>('[data-recovery-submit]')!;
+    expect(submit.disabled).toBe(true);
+    await click('input[name=meeting-held-before-reset]:nth-of-type(1)');
+    expect(submit.disabled).toBe(true); // first option is not permission to reset
     await click('[data-recovery-submit]');
     expect(writes).toHaveLength(0);
     await act(async()=>{
       host.querySelectorAll<HTMLInputElement>('input[name=meeting-held-before-reset]')[1]!.click();
+    });
+    expect(submit.disabled).toBe(false);
+    expect(host.querySelector('input[name=resolveChangeRequest]')).toBeNull();
+    await act(async()=>{
       setNativeValue(host.querySelector('input[name=scheduledAt]')!,isoInstantToLocalDateTime('2026-12-01T11:00:00.000Z'));
     });
     await click('[data-recovery-submit]');
@@ -378,6 +433,9 @@ describe('PM PR-2 W3: ManagerRecoveryDrawer & JobDetailScreen MEETING_HELD flow'
     });
     await click('[data-past-start-acknowledgement] button[type=submit]');
     expect(writes.map(w=>w.meetingNotHeld)).toEqual([true,true]);
+    for (const write of writes) {
+      expect(write.changeRequestResolution).toEqual({ changeRequestId: 'cr-1', resolution: 'RESCHEDULED' });
+    }
   });
 
   it('exits the manager panel on ambiguous outcome without retry or success receipt',async()=>{

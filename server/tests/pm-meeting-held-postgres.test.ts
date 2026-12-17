@@ -27,6 +27,44 @@ import {
  */
 
 describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision (PostgreSQL 17)', () => {
+  it('reschedules an accepted visit and closes its open request through the PATCH route', async () => {
+    await withPmSchema('pm_reset_route', async (pool) => {
+      const now = await readDbBaseline(pool);
+      const org = await seedPmOrg(pool);
+      const at = (minutes: number) => new Date(now.getTime() + minutes * MINUTE_MS);
+      const job = await seedVisitJob(pool, {
+        organizationId: org.organizationId, assignedTo: org.staff.id, createdBy: org.manager.id,
+        customerId: org.customerId, acceptedAt: at(-120), scheduledAt: at(-90), scheduledEndsAt: at(-30),
+      });
+      const requestId = await seedChangeRequest(pool, {
+        organizationId: org.organizationId, jobCardId: job.id, requestedBy: org.staff.id, requestedAt: at(-100),
+      });
+      const { service } = buildPmService(pool, { now }, { outcomePrerequisitesReady: true });
+      const patch = (fields: Record<string, unknown>) => callJobRoute(org.manager, {
+        method: 'PATCH', url: `/api/job-cards/${job.id}`,
+        payload: { expectedVersion: job.version, scheduledAt: at(180).toISOString(), ...fields },
+      }, service);
+      const changeRequestResolution = { changeRequestId: requestId, resolution: 'RESCHEDULED' };
+      expect((await patch({ changeRequestResolution })).statusCode).toBe(409);
+      expect((await patch({ meetingNotHeld: true, changeRequestResolution, extra: true })).statusCode).toBe(400);
+      expect((await patch({ meetingNotHeld: false, changeRequestResolution })).statusCode).toBe(400);
+      expect((await patch({ meetingNotHeld: true })).statusCode).toBe(409);
+
+      const confirmed = { meetingNotHeld: true, changeRequestResolution };
+      expect((await patch(confirmed)).json().code).toBe('DEADLINE_EXTENSION_REASON_REQUIRED');
+      const response = await patch({ ...confirmed, deadlineExtensionReason: 'Müşteri yeni tarih istedi.' });
+      expect(response.statusCode, response.body).toBe(200);
+      const row = (await pool.query(
+        `SELECT j.status, j.accepted_at, j.scheduled_at, r.state, r.resolution
+         FROM job_cards j JOIN job_card_change_requests r ON r.job_card_id = j.id WHERE r.id = $1`,
+        [requestId],
+      )).rows[0];
+      expect(row).toMatchObject({
+        status: 'NEW', accepted_at: null, scheduled_at: at(180), state: 'CLOSED', resolution: 'RESCHEDULED',
+      });
+    });
+  });
+
   it('Core rejects a future MEETING_HELD time and leaves the request OPEN', async () => {
     await withPmSchema('pm_mh_future', async (pool) => {
       const baseline = await readDbBaseline(pool);
