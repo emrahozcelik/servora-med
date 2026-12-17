@@ -1,0 +1,4 @@
+.report-metrics.report-sales-period-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  overflow-wrap: anywhere;
+}

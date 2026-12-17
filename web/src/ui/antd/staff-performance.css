@@ -20,6 +20,10 @@
 .staff-performance-comparison .staff-performance-context { padding: .5rem; gap: 1.5rem; }
 .staff-performance-comparison .staff-performance-context :is(p, dt, h4),
 .staff-performance-comparison .staff-performance-secondary-metrics dd { font-size: .875rem; line-height: 1.6; }
+.staff-performance-comparison .staff-performance-mobile-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  overflow-wrap: anywhere;
+}
 .staff-performance-comparison .staff-performance-mobile-metrics dt { font-size: .875rem; }
 .staff-performance-comparison .staff-performance-mobile-record summary { min-height: 44px; gap: .5rem; }
 .staff-performance-mobile-record details[open] > summary svg { transform: rotate(180deg); }

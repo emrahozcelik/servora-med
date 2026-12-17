@@ -215,7 +215,7 @@ describe('filter sheets and active counts', () => {
     expect(host.querySelector('[data-filter-badge="true"]')).toBeNull();
   });
 
-  it('applies the compact sheet follow-up checkbox through the same AntD control', async () => {
+  it('applies the compact sheet follow-up checkbox through the same native control', async () => {
     setNarrow(true);
     host = document.createElement('div');
     document.body.append(host);
@@ -241,10 +241,10 @@ describe('filter sheets and active counts', () => {
     expect(host.querySelector('[role="dialog"]')).not.toBeNull();
     const checkbox = host.querySelector<HTMLInputElement>('#job-follow-up')!;
     expect(checkbox.checked).toBe(false);
-    expect(checkbox.classList.contains('ant-checkbox-input')).toBe(true);
-    expect(checkbox.closest('label')?.textContent).toContain('Yalnız takip işleri');
+    expect(checkbox.type).toBe('checkbox');
+    expect(checkbox.labels?.[0].textContent).toContain('Yalnız takip işleri');
     expect(checkbox.closest('.field-group')).toBeNull();
-    await act(async () => checkbox.click());
+    await act(async () => checkbox.labels![0].click());
     expect(checkbox.checked).toBe(true);
     const apply = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Uygula');
     await act(async () => apply?.click());

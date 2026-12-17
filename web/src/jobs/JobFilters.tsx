@@ -6,7 +6,6 @@ import { useLiveSearch } from '../ui/live-search';
 import { FilterSheet } from '../ui/FilterSheet';
 import { SignalGlyph } from '../ui/signal-icons';
 import { useNarrowShell } from '../ui/useResponsive';
-import { ServoraCheckbox } from '../ui/antd';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
 import type { JobCardStatusFilter } from './jobs-api';
 import { JOB_CARD_TYPES } from './job-card-types';
@@ -312,13 +311,11 @@ export function JobFilters({ user, filters, onApply, onClear, onChange, onViewCh
       </div>
       </>}
       <div className="job-filter-checkbox">
-        <ServoraCheckbox
-          id="job-follow-up"
-          checked={advanced.followUpOnly}
-          onChange={(checked) => setAdvanced({ ...advanced, followUpOnly: checked })}
-        >
-          Yalnız takip işleri
-        </ServoraCheckbox>
+        <div className="form-checkbox-row">
+          <input id="job-follow-up" type="checkbox" checked={advanced.followUpOnly}
+            onChange={event => setAdvanced({ ...advanced, followUpOnly: event.currentTarget.checked })} />
+          <label htmlFor="job-follow-up">Yalnız takip işleri</label>
+        </div>
         {changeNote('followUpOnly')}
       </div>
     </div>

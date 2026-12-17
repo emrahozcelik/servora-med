@@ -15,6 +15,8 @@ import {
 } from './report-search';
 import type { SalesFollowUpReportResponse } from './report-types';
 import { ServoraListPagination } from '../ui/antd/ServoraPagination';
+import './sales-follow-up.css';
+import { OperationalTable } from '../ui/OperationalTable';
 import { ServoraTable } from '../ui/antd/ServoraTable';
 import type { ServoraTableColumnsType } from '../ui/antd/ServoraTable';
 
@@ -290,80 +292,33 @@ export function SalesFollowUpReportView({
           </div>
         ) : (
           <>
-            <ServoraTable
-              data-pager="sales-meeting"
-              rowKey="id"
-              dataSource={report.current.salesMeetings.items}
-              size="middle"
-              pagination={false}
-              columns={[
-                {
-                  title: 'Müşteri',
-                  key: 'customer',
-                  responsive: [...DESKTOP_ONLY],
-                  render: (_: unknown, record: (typeof report.current.salesMeetings.items)[number]) =>
-                    record.customer ? (
-                      <Link to={paths.customer(record.customer.id)} aria-label={`${record.customer.name} müşterisini aç`}>
-                        {record.customer.name}
-                      </Link>
-                    ) : (
-                      <span>Müşteri belirtilmedi</span>
-                    ),
-                },
-                {
-                  title: 'Planlanan tarih',
-                  key: 'scheduledAt',
-                  responsive: [...DESKTOP_ONLY],
-                  render: (_: unknown, record: (typeof report.current.salesMeetings.items)[number]) =>
-                    formatScheduledAt(record.scheduledAt, report.range.timezone),
-                },
-                {
-                  title: 'Atanan personel',
-                  key: 'assignee',
-                  responsive: [...DESKTOP_ONLY],
-                  render: (_: unknown, record: (typeof report.current.salesMeetings.items)[number]) => record.assignee.name,
-                },
-                {
-                  title: 'Durum',
-                  key: 'status',
-                  responsive: [...DESKTOP_ONLY],
-                  render: (_: unknown, record: (typeof report.current.salesMeetings.items)[number]) =>
-                    activeWorkflowPresentation[record.status as keyof typeof activeWorkflowPresentation]?.label ?? record.status,
-                },
-                {
-                  title: 'İşlem',
-                  key: 'action',
-                  responsive: [...DESKTOP_ONLY],
-                  render: (_: unknown, record: (typeof report.current.salesMeetings.items)[number]) => (
-                    <Link to={paths.job(record.id)} aria-label={`${record.id} işini aç`}>
-                      İşi aç
-                    </Link>
-                  ),
-                },
-                {
-                  title: 'Satış görüşmesi',
-                  key: 'mobile',
-                  responsive: [...MOBILE_ONLY],
-                  render: (_: unknown, record: (typeof report.current.salesMeetings.items)[number]) => (
-                    <div className="report-sales-mobile-cell">
-                      <div>
-                        {record.customer ? (
-                          <Link to={paths.customer(record.customer.id)}>{record.customer.name}</Link>
-                        ) : (
-                          <span>Müşteri belirtilmedi</span>
-                        )}
-                      </div>
-                      <div>{formatScheduledAt(record.scheduledAt, report.range.timezone)}</div>
-                      <div>
-                        {record.assignee.name} ·{' '}
-                        {activeWorkflowPresentation[record.status as keyof typeof activeWorkflowPresentation]?.label ?? record.status}
-                      </div>
-                      <Link to={paths.job(record.id)}>İşi aç</Link>
-                    </div>
-                  ),
-                },
-              ] as ServoraTableColumnsType<(typeof report.current.salesMeetings.items)[number]>}
-            />
+            <div data-pager="sales-meeting">
+              <OperationalTable
+                caption="Aktif satış görüşmeleri"
+                hideVisibleCaption
+                columns={[
+                  { key: 'customer', title: 'Müşteri' },
+                  { key: 'scheduledAt', title: 'Planlanan tarih' },
+                  { key: 'assignee', title: 'Atanan personel' },
+                  { key: 'status', title: 'Durum' },
+                  { key: 'action', title: 'İşlem' },
+                ]}
+                rows={report.current.salesMeetings.items.map(record => ({
+                  key: record.id,
+                  cells: {
+                    customer: record.customer
+                      ? <Link to={paths.customer(record.customer.id)} aria-label={`${record.customer.name} müşterisini aç`}>
+                          {record.customer.name}
+                        </Link>
+                      : 'Müşteri belirtilmedi',
+                    scheduledAt: formatScheduledAt(record.scheduledAt, report.range.timezone),
+                    assignee: record.assignee.name,
+                    status: activeWorkflowPresentation[record.status as keyof typeof activeWorkflowPresentation]?.label ?? record.status,
+                    action: <Link to={paths.job(record.id)} aria-label={`${record.id} işini aç`}>İşi aç</Link>,
+                  },
+                }))}
+              />
+            </div>
             <ServoraListPagination
               label="Satış görüşmesi kuyruğu sayfaları"
               itemName="satış görüşmesi işi"
@@ -393,6 +348,7 @@ export function SalesFollowUpReportView({
           </div>
         ) : (
           <>
+            {/* Proposal instructions require expandable rows. */}
             <ServoraTable
               data-pager="proposal"
               rowKey="id"
