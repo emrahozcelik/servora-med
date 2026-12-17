@@ -497,11 +497,49 @@ describe('routed JobCard workspace', () => {
     expect(router.state.location.search).not.toContain('offset=25');
   });
 
-  it('keeps the separator between words across a live search and still follows history', async () => {
+  it('keeps newer typing when the cleared search arrives late', async () => {
+    const gate = deferred<null>();
+    const clear = vi.fn(() => gate.promise);
+    const load = vi.fn().mockResolvedValue(page([]));
+    const router = createMemoryRouter([{
+      path: '/jobs',
+      hydrateFallbackElement: <></>,
+      loader: ({ request }) => new URL(request.url).search ? null : clear(),
+      element: <JobWorkspace user={manager} load={load} />,
+    }], { initialEntries: ['/jobs?q=Eski'] });
+    await act(async () => root.render(<RouterProvider router={router} />));
+    const search = container.querySelector<HTMLInputElement>('#job-search')!;
+    await act(async () => container.querySelector<HTMLButtonElement>('.job-filter-search .list-search-field button')!.click());
+    expect(router.state.navigation.state).toBe('loading');
+    await act(async () => new Promise(resolve => setTimeout(resolve, 0)));
+    expect(clear).toHaveBeenCalledTimes(1);
+    await act(async () => change(search, 'Yeni '));
+    await act(async () => gate.resolve(null));
+    expect(router.state.location.search).toBe('');
+    expect(search.value).toBe('Yeni ');
+    await act(async () => search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(router.state.location.search).toBe('?q=Yeni');
+  });
+
+  it.each(['/jobs', '/jobs?view=board'])('does not navigate on a repeated mobile view choice at %s', async path => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({
+      matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+      addListener: vi.fn(), removeListener: vi.fn(),
+    })));
+    const router = await mount(path, vi.fn().mockResolvedValue(page([])), manager, vi.fn().mockResolvedValue(emptyBoard));
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label^="Filtreler"]')!.click());
+    const key = router.state.location.key;
+    await act(async () => container.querySelector<HTMLButtonElement>('.job-view-switcher-option[aria-pressed="true"]')!.click());
+    expect(router.state.location.key).toBe(key);
+  });
+
+  it('replaces live edits without losing word separators or explicit filter history', async () => {
     vi.useFakeTimers();
     try {
       const load = vi.fn().mockResolvedValue(page([]));
-      const router = await mount('/jobs', load);
+      const router = await mount('/jobs?q=Eski&status=closed', load);
+      await act(async () => change(container.querySelector<HTMLSelectElement>('#job-status')!, 'active'));
+      expect(router.state.historyAction).toBe('PUSH');
       const search = container.querySelector<HTMLInputElement>('#job-search')!;
       await act(async () => change(search, 'diş '));
       await act(async () => vi.advanceTimersByTimeAsync(300));
@@ -511,10 +549,59 @@ describe('routed JobCard workspace', () => {
       await act(async () => vi.advanceTimersByTimeAsync(300));
       expect(load).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'diş seti' }));
       await act(async () => router.navigate(-1));
-      expect(search.value).toBe('diş');
+      expect(search.value).toBe('Eski');
+      expect(router.state.location.search).toBe('?q=Eski&status=closed');
+      await act(async () => router.navigate(1));
+      expect(search.value).toBe('diş seti');
+      const key = router.state.location.key;
+      await act(async () => search.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+      expect(router.state.location.key).toBe(key);
+      await act(async () => container.querySelector<HTMLButtonElement>('.job-filter-search .list-search-field button')!.click());
+      expect(router.state.historyAction).toBe('REPLACE');
+      expect(router.state.location.search).toBe('');
+      await act(async () => router.navigate(-1));
+      expect(router.state.location.search).toBe('?q=Eski&status=closed');
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('flushes a pending board search once and restores the list and board through history', async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi.fn().mockResolvedValue(page([]));
+      const loadBoard = vi.fn().mockResolvedValue(emptyBoard);
+      const router = await mount('/jobs?q=Eski&priority=high&offset=25', load, manager, loadBoard);
+      const search = container.querySelector<HTMLInputElement>('#job-search')!;
+      expect(search.value).toBe('Eski');
+      await act(async () => change(container.querySelector<HTMLSelectElement>('#job-view')!, 'board'));
+      expect(router.state.historyAction).toBe('PUSH');
+      expect(router.state.location.search).not.toContain('offset');
+      const priority = container.querySelector<HTMLSelectElement>('#job-priority')!;
+      await act(async () => change(priority, 'urgent'));
+      loadBoard.mockClear();
+      await act(async () => change(search, 'Yeni'));
+      const enter = () => act(async () => {
+        search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      });
+      await enter();
+      expect(router.state.historyAction).toBe('REPLACE');
+      const key = router.state.location.key;
+      await enter();
+      await act(async () => vi.advanceTimersByTimeAsync(400));
+      expect(router.state.location.key).toBe(key);
+      expect(loadBoard).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ q: 'Yeni', priority: 'high' }));
+      expect(priority.value).toBe('urgent');
+      await act(async () => change(container.querySelector<HTMLSelectElement>('#job-view')!, 'list'));
+      expect(router.state.historyAction).toBe('PUSH');
+      const list = router.state.location.search;
+      expect(list).toBe('?q=Yeni&priority=high');
+      await act(async () => router.navigate(-1));
+      expect(router.state.location.search).toBe(list + '&view=board');
+      await act(async () => router.navigate(1));
+      expect(router.state.location.search).toBe(list);
+      expect(search.value).toBe('Yeni');
+    } finally { vi.useRealTimers(); }
   });
 
   it('searches while typing without submitting advanced drafts or losing applied filters', async () => {
@@ -535,6 +622,7 @@ describe('routed JobCard workspace', () => {
       expect(load).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'İş kartı', priority: 'high' }));
       expect(priority.value).toBe('urgent');
       expect(router.state.location.search).not.toContain('offset');
+      expect(router.state.historyAction).toBe('REPLACE');
       await act(async () => change(search, 'Geçici'));
       await act(async () => router.navigate('/jobs?q=Başka'));
       await act(async () => vi.advanceTimersByTimeAsync(400));

@@ -102,12 +102,14 @@ async function check(browser, mode, customer) {
     for (const loc of [input, clear, ...await tokens.all(), ...(!customer ? [one('.job-search-submit')] : []), ...(mobile || !customer ? [button] : [])]) await hit(loc);
     if (!customer || mobile) {
       if (!customer) {
+        const beforeTyping = await page.evaluate(() => history.length);
         await input.fill('diş ');
         await page.waitForURL(u => u.searchParams.get('q') === 'diş');
         await title.waitFor();
         assert.equal(await input.inputValue(), 'diş ');
         await input.pressSequentially('seti');
         await page.waitForURL(u => u.searchParams.get('q') === 'diş seti');
+        assert.equal(await page.evaluate(() => history.length), beforeTyping, 'Typing replaces history');
         checks.push('preserves-word-separator');
         await input.fill('Seramik');
         await page.waitForURL(u => u.searchParams.get('q') === 'Seramik');
@@ -157,10 +159,15 @@ async function check(browser, mode, customer) {
     await tokens.nth(1).waitFor({ state: 'detached' });
     assert(await focus(tokens.first()), 'Adjacent token focus');
     assert(!params().has(customer ? 'status' : 'type'));
+    const beforeClear = await page.evaluate(() => history.length);
     await clear.click();
     await page.waitForURL(u => !u.searchParams.has('q'));
     assert(params().has(customer ? 'city' : 'priority'));
     assert(await focus(input), 'Search focus');
+    await title.waitFor();
+    const afterClear = await page.evaluate(() => history.length);
+    assert.equal(afterClear, beforeClear, 'Clearing replaces history');
+    checks.push('no-duplicate-clear-navigation');
     const firstPage = () => page.waitForResponse(res => {
       const u = new URL(res.url());
       return u.pathname === (customer ? '/api/customers' : '/api/job-cards') &&

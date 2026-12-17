@@ -111,7 +111,14 @@ export function JobFilters({ user, filters, onApply, onClear, onChange, onViewCh
   const leavesView = jobMembership(filters).kind !== 'active';
   const draftSearch = search.trim() !== (filters.q ?? '');
   // Typing must never commit an unfinished advanced filter.
-  const flush = useLiveSearch(search.trim(), filters.q ?? '', q => onApply({ q: q || undefined }));
+  const submittedSearch = useRef<string | null>(null);
+  function applySearch(q: string) {
+    // A delayed clear can also trigger the zero-delay live search timer.
+    if (submittedSearch.current === q) return;
+    submittedSearch.current = q;
+    onApply({ q: q || undefined });
+  }
+  const flush = useLiveSearch(search.trim(), filters.q ?? '', applySearch);
   const [expanded, setExpanded] = useState(false);
   const desktopTrigger = useRef<HTMLButtonElement>(null);
   // The compact trigger is icon-only, so the active-filter count moves from the
@@ -119,11 +126,21 @@ export function JobFilters({ user, filters, onApply, onClear, onChange, onViewCh
   const filterTriggerLabel = activeCount > 0 ? `Filtreler, ${activeCount} etkin` : 'Filtreler';
 
   useEffect(() => {
-    // Acknowledging our own normalized URL must not eat a word separator.
-    // A different query from navigation still replaces the draft.
+    // A local navigation may finish after the next keystroke.
     const applied = filters.q ?? '';
+    const local = submittedSearch.current === applied;
+    submittedSearch.current = null;
+    if (local) return;
     setSearch(current => current.trim() === applied ? current : applied);
   }, [filters.q]);
+
+  function clearSearch() {
+    // Commit the draft and URL together so the empty draft cannot queue a second navigation.
+    startTransition(() => {
+      setSearch('');
+      if (filters.q) applySearch('');
+    });
+  }
 
   useImperativeHandle(actions, () => ({
     edit() {
@@ -134,9 +151,8 @@ export function JobFilters({ user, filters, onApply, onClear, onChange, onViewCh
       }
     },
     clearAppliedSearch() {
-      setSearch('');
       document.getElementById('job-search')?.focus();
-      if (filters.q) onApply({ q: undefined });
+      clearSearch();
     },
   }));
   useEffect(() => {
@@ -237,10 +253,7 @@ export function JobFilters({ user, filters, onApply, onClear, onChange, onViewCh
       </div>
       <ListSearch id="job-search" onEnter={flush} busy={draftSearch} maxLength={200} value={search} onChange={setSearch}
         describedBy={draftSearch ? 'job-applied-query' : undefined}
-        onClear={() => {
-          setSearch('');
-          if (filters.q) onApply({ q: undefined });
-        }} />
+        onClear={clearSearch} />
     </div>
   );
   const applied = <AppliedFilters fallback={narrow ? filterTriggerRef : desktopTrigger}
