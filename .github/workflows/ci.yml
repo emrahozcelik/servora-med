@@ -27,7 +27,8 @@ jobs:
     runs-on: ubuntu-latest
     services: &server-postgres
       postgres:
-        image: postgres:17-alpine
+        # Services start before steps, so a later docker login cannot fix this pull.
+        image: &postgres-image public.ecr.aws/docker/library/postgres:17-alpine
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -54,6 +55,11 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: server/package-lock.json
+      - name: Hosted CI image source contracts
+        run: node --test ../ops/tests/hosted-images.test.mjs
+      - &prepare-node-image
+        name: Prepare Node image for isolated checks
+        run: bash ../ops/ci/pull-hosted-image.sh node:22-bookworm
       - name: Persistent bootstrap fence contracts
         run: node --test ../ops/tests/bootstrap-fence.test.mjs ../ops/tests/bootstrap-fence-reader.test.mjs ../ops/tests/bootstrap-fence-coverage.test.mjs
       # Fake Docker fixture only (no daemon); exercises the single-run lock
@@ -229,6 +235,10 @@ jobs:
         run: bash ../ops/ci/verify-backup-observation.sh
       - name: operator alerting syntax, tests and unit contracts
         run: bash ../ops/ci/verify-operator-alerting.sh
+      - name: Prepare proxy validation images
+        run: |
+          bash ../ops/ci/pull-hosted-image.sh caddy:2.9.1-alpine
+          bash ../ops/ci/pull-hosted-image.sh cloudflare/cloudflared:2026.7.2
       - name: caddy validate Caddyfile (VPS)
         run: bash ../ops/ci/verify-caddyfile.sh
       - name: caddy SSE streaming behavior smoke
@@ -363,7 +373,7 @@ jobs:
     defaults: *server-working-directory
     services:
       platform:
-        image: postgres:17-alpine
+        image: *postgres-image
         env: &platform-fixture-env
           POSTGRES_USER: platform_pg_admin
           POSTGRES_PASSWORD: platform_fixture_only
@@ -376,7 +386,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       platform-peer:
-        image: postgres:17-alpine
+        image: *postgres-image
         env: *platform-fixture-env
         ports:
           - 55433:5432
@@ -395,6 +405,7 @@ jobs:
       - *install-postgres-client
       - run: npm ci
       - run: npm run build
+      - *prepare-node-image
       - name: Preparation build stays unmarked and refuses a marked runtime
         run: |
           marker=dist/db/platform-db-access.version
