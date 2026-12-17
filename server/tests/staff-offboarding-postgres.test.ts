@@ -25,9 +25,11 @@ import { parseJobCardCreateInput } from '../src/modules/job-cards/create-input.j
 import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
 import { JobCardService } from '../src/modules/job-cards/service.js';
 import { gatePoolStatements, waitFor } from './support/lifecycle-intent-harness.js';
-import { PostgresSessionRevocationPort } from '../src/modules/auth/admin-ports.js';
+import { AuthCredentialAdministration, PostgresSessionRevocationPort } from '../src/modules/auth/admin-ports.js';
 import { PostgresPeopleRepository } from '../src/modules/people/repository.js';
 import { PostgresWebPushRepository, PostgresWebPushTransaction } from '../src/modules/web-push/repository.js';
+import { PostgresReportsRepository } from '../src/modules/reports/repository.js';
+import { PostgresReportReadSnapshot } from '../src/modules/reports/read-snapshot.js';
 import { PeopleService } from '../src/modules/people/service.js';
 import { jpegAvatarBytes } from './avatar-fixtures.js';
 import {
@@ -1451,6 +1453,118 @@ describe.skipIf(!databaseUrl)('PEOPLE offboarding cleanup', () => {
       await expect(people.resetPassword(admin, target.id, { expectedVersion: after.version, temporaryPassword: 'unused' }))
         .rejects.toMatchObject({ code: 'USER_INACTIVE' });
       expect(await read()).toEqual(after);
+    });
+  });
+
+  it.each(['demotion', 'deactivation'])('PL-D5.6 rechecks the initiating ADMIN after a concurrent %s', async change => {
+    await withFixture(async f => {
+      const actor = await insertUser(f.pool, f.organizationId, 'ADMIN', 'Outgoing admin');
+      const plan = await f.service.preview(actor, f.target.id);
+      const input = actualDecisions(f, plan, randomUUID());
+      const writer = await f.pool.connect();
+      let execution: Promise<unknown> | undefined;
+      let committed = false;
+      try {
+        await writer.query('BEGIN');
+        const { pid } = (await writer.query('SELECT pg_backend_pid() AS pid')).rows[0];
+        await writer.query(change === 'demotion'
+          ? "UPDATE users SET role='MANAGER' WHERE id=$1"
+          : 'UPDATE users SET is_active=false WHERE id=$1', [actor.id]);
+        execution = f.service.execute(actor, f.target.id, input).catch((error: unknown) => error);
+        // Poll outside the writer transaction so each read sees new backends.
+        await waitFor(async () => (await f.pool.query(
+          `SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname=current_database()
+             AND $1::int=ANY(pg_blocking_pids(pid))) AS blocked`, [pid],
+        )).rows[0].blocked, 3_000, 'departure waiting for the initiating ADMIN');
+        await writer.query('COMMIT');
+        committed = true;
+        expect(await execution).toMatchObject({ code: 'FORBIDDEN', statusCode: 403 });
+      } finally {
+        if (!committed) await writer.query('ROLLBACK');
+        writer.release();
+        await execution;
+      }
+      expect((await f.service.preview(f.admin, f.target.id)).planHash).toBe(plan.planHash);
+      expect((await f.pool.query(
+        `SELECT is_active, email,
+           EXISTS (SELECT FROM processed_actions WHERE user_id=$2 AND client_action_id=$3) AS receipt,
+           EXISTS (SELECT FROM audit_events WHERE subject_id=$1 AND event_type='USER_OFFBOARDED') AS departed
+           FROM users WHERE id=$1`, [f.target.id, actor.id, input.clientActionId],
+      )).rows).toEqual([{ is_active: true, email: f.target.email, receipt: false, departed: false }]);
+    });
+  });
+
+  it('PL-D5.6 limits exit to the current ADMIN and shows only the departure code in staff and report reads', async () => {
+    await withFixture(async ({ pool, admin, manager, otherAdmin, organizationId, replacementB }) => {
+      const staff = await peopleService(pool).createUser(admin, {
+        name: 'Private former name', email: 'private-former@example.invalid', temporaryPassword: 'temporary',
+        role: 'STAFF', staffProfile: { title: 'Private title', phone: '+90 555 010 90 10', region: 'Private region', managerUserId: manager.id },
+      });
+      await insertJob(pool, { organizationId, assignedTo: staff.id, createdBy: admin.id, status: 'COMPLETED' });
+      const credentials = new AuthCredentialAdministration();
+      const app = await buildApp(sseConfig, {
+        pool, authRepository: new PostgresAuthRepository(pool),
+        peopleRepository: new PostgresPeopleRepository(pool, credentials, new PostgresSessionRevocationPort()),
+        reportsRepository: new PostgresReportsRepository(pool),
+        reportReadSnapshot: new PostgresReportReadSnapshot(pool, new PostgresJobCardRepository(pool)),
+      });
+      try {
+        const session = async (id: string) => ({ cookie: `servora_session=${await insertSession(pool, id)}` });
+        const owner = await session(admin.id);
+        const supervisor = await session(manager.id);
+        const foreign = await session(otherAdmin.id);
+        const worker = await session(replacementB.id);
+        const base = `/api/users/${staff.id}/offboarding`;
+        const reportUrl = `/api/reports/staff/${staff.id}?from=2026-08-01&to=2026-08-31`;
+        const get = (headers: { cookie: string }, url: string) => app.inject({ method: 'GET', headers, url });
+        const before = await get(supervisor, reportUrl);
+        expect(before.statusCode).toBe(200);
+        expect(before.json().performance.completedJobs).toBe(1);
+        const preview = await app.inject({ method: 'POST', headers: owner, url: base + '/preview', payload: {} });
+        expect(preview.statusCode).toBe(200);
+        const payload = decisions(preview.json(), { clientActionId: randomUUID() });
+        const execute = (headers: { cookie: string }) =>
+          app.inject({ method: 'POST', headers, url: base + '/execute', payload });
+        for (const headers of [supervisor, worker]) {
+          expect((await execute(headers)).statusCode).toBe(403);
+        }
+        expect((await execute(foreign)).statusCode).toBe(404);
+        const result = await execute(owner);
+        expect(result.statusCode).toBe(200);
+        expect(result.json().status).toBe('OFFBOARDED');
+        const detail = await get(owner, `/api/users/${staff.id}`);
+        expect(detail.statusCode).toBe(200);
+        const code = detail.json().name;
+        expect(code).toMatch(/^Ayrılan personel · [0-9a-f]{12}$/);
+        const assertPrivate = (body: string) => {
+          for (const value of [staff.name, staff.email, 'Private title', 'Private region', '+90 555 010 90 10']) {
+            expect(body).not.toContain(value);
+          }
+        };
+        assertPrivate(detail.body);
+        for (const headers of [owner, supervisor]) {
+          const profile = await get(headers, `/api/staff/${staff.id}`);
+          expect(profile.statusCode).toBe(200);
+          expect(profile.json()).toMatchObject({ user: { id: staff.id, name: code, isActive: false },
+            title: null, phone: null, region: null, managerUserId: null });
+          assertPrivate(profile.body);
+          const report = await get(headers, reportUrl);
+          expect(report.statusCode).toBe(200);
+          expect(report.json().staff.name).toBe(code);
+          expect(report.json().performance).toEqual(before.json().performance);
+          assertPrivate(report.body);
+          const active = await get(headers, '/api/staff?status=active');
+          expect(active.statusCode).toBe(200);
+          expect(active.body).not.toContain(staff.id);
+        }
+        expect((await get(foreign, `/api/staff/${staff.id}`)).statusCode).toBe(404);
+        expect((await get(supervisor, `/api/users/${staff.id}`)).statusCode).toBe(403);
+        const audit = await pool.query(`SELECT actor_user_id, created_at, metadata->>'reasonCode' AS reason
+          FROM audit_events WHERE subject_id=$1 AND event_type='USER_OFFBOARDED'`, [staff.id]);
+        expect(audit.rows).toEqual([{ actor_user_id: admin.id, created_at: expect.any(Date), reason: 'ACCESS_ENDED' }]);
+      } finally {
+        await app.close();
+      }
     });
   });
 
