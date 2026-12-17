@@ -113,6 +113,7 @@ export interface PeopleTransaction {
   lockUserForDeletion(organizationId: string, userId: string): Promise<UserDeletionTarget | null>;
   inspectUserDeletion(organizationId: string, userId: string): Promise<Omit<UserDeletionFacts, 'activeAdminCount'> | null>;
   findUserByEmail(normalizedEmail: string): Promise<ManagedUserRecord | null>;
+  consumeDepartedEmail(organizationId: string, sourceId: string, normalizedEmail: string): Promise<boolean>;
   lockStaffProfile(organizationId: string, userId: string): Promise<StaffProfileRecord | null>;
   createUser(input: CreateUserRecord): Promise<ManagedUserRecord>;
   createStaffProfile(input: CreateStaffProfileRecord): Promise<StaffProfileRecord>;
@@ -277,6 +278,14 @@ class PostgresPeopleTransaction implements PeopleTransaction {
               AND recurrence.requested_by_user_id = u.id
           )
           OR EXISTS (
+            -- Never let a pristine replacement release the address via hard delete.
+            SELECT 1 FROM audit_events allocation
+            WHERE allocation.organization_id = u.organization_id
+              AND allocation.subject_type = 'USER' AND allocation.subject_id = u.id
+              AND allocation.event_type = 'USER_CREATED'
+              AND allocation.metadata ? 'reassignEmailFromUserId'
+          )
+          OR EXISTS (
             SELECT 1 FROM audit_events audit_event
             WHERE audit_event.organization_id = u.organization_id
               AND audit_event.actor_user_id = u.id
@@ -337,6 +346,27 @@ class PostgresPeopleTransaction implements PeopleTransaction {
       hasBusinessHistory: row.has_business_history,
       hasActiveResponsibilities: row.has_active_responsibilities,
     } : null;
+  }
+
+  // The UPDATE and the replacement INSERT share the caller's transaction.
+  // A concurrent UPDATE rechecks the predicates after the winning commit.
+  async consumeDepartedEmail(organizationId: string, sourceId: string, normalizedEmail: string) {
+    const result = await this.client.query(
+      `UPDATE users u
+          SET email = 'retired-' || gen_random_uuid()::text || '@staff.invalid',
+              version = version + 1, updated_at = NOW()
+        WHERE u.organization_id = $1 AND u.id = $2 AND lower(u.email) = $3
+          AND u.role = 'STAFF' AND NOT u.is_active
+          AND EXISTS (
+            SELECT 1 FROM audit_events departure
+             WHERE departure.organization_id = u.organization_id
+               AND departure.subject_type = 'USER' AND departure.subject_id = u.id
+               AND departure.event_type = 'USER_OFFBOARDED'
+               AND departure.metadata->>'addressReservationVersion' = u.version::text
+          )`,
+      [organizationId, sourceId, normalizedEmail],
+    );
+    return result.rowCount === 1;
   }
 
   async findUserByEmail(normalizedEmail: string) {

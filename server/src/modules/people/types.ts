@@ -121,6 +121,7 @@ export type StaffProfileInput = {
 };
 
 export type CreateUserInput = {
+  reassignEmailFromUserId?: string;
   name: string;
   email: string;
   role: UserRole;

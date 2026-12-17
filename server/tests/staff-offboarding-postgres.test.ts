@@ -1447,6 +1447,105 @@ describe.skipIf(!databaseUrl)('PEOPLE offboarding cleanup', () => {
     });
   });
 
+  function allocation(target: SafeUser) {
+    return {
+      reassignEmailFromUserId: target.id, email: target.email, name: 'New staff',
+      role: 'STAFF' as const, temporaryPassword: 'new-password',
+      staffProfile: { phone: null, title: null, region: null, managerUserId: null },
+    };
+  }
+
+  it('PL-D5.3 requires a committed, marked exit and a current same-organization ADMIN', async () => {
+    await withFixture(async f => {
+      const people = peopleService(f.pool);
+      const input = allocation(f.target);
+      const unavailable = { code: 'EMAIL_REALLOCATION_UNAVAILABLE', statusCode: 409 };
+      await expect(people.createUser(f.admin, input)).rejects.toMatchObject(unavailable);
+      const earlier = await insertUser(f.pool, f.organizationId, 'STAFF', 'Legacy', false);
+      await f.pool.query(
+        `INSERT INTO audit_events (organization_id, actor_user_id, subject_type, subject_id, event_type)
+         VALUES ($1, $2, 'USER', $3, 'USER_OFFBOARDED')`, [f.organizationId, f.admin.id, earlier.id],
+      );
+      await expect(people.createUser(f.admin, allocation(earlier))).rejects.toMatchObject(unavailable);
+      const plan = await f.service.preview(f.admin, f.target.id);
+      await f.service.execute(f.admin, f.target.id, actualDecisions(f, plan, randomUUID()));
+      await expect(people.createUser(f.otherAdmin, input)).rejects.toMatchObject(unavailable);
+      await expect(people.createUser(f.manager, input)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      await expect(people.createUser({ ...f.manager, role: 'ADMIN' }, input)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      await expect(people.createUser(f.admin, { ...input, email: 'different@example.org' })).rejects.toMatchObject(unavailable);
+      await expect(people.createUser(f.admin, { ...input, reassignEmailFromUserId: undefined }))
+        .rejects.toMatchObject({ code: 'EMAIL_ALREADY_EXISTS' });
+
+      await f.pool.query(`CREATE FUNCTION fail_allocation() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN RAISE EXCEPTION 'allocation audit failure'; END $$;
+        CREATE TRIGGER fail_allocation BEFORE INSERT ON audit_events
+        FOR EACH ROW WHEN (NEW.event_type = 'USER_CREATED') EXECUTE FUNCTION fail_allocation()`);
+      await expect(people.createUser(f.admin, input)).rejects.toThrow('allocation audit failure');
+      const owners = await f.pool.query('SELECT id, is_active FROM users WHERE lower(email) = $1', [input.email]);
+      expect(owners.rows).toEqual([{ id: f.target.id, is_active: false }]);
+      await f.pool.query('DROP TRIGGER fail_allocation ON audit_events');
+      await expect(people.createUser(f.admin, input)).resolves.toMatchObject({ email: input.email });
+    });
+  });
+
+  it('PL-D5.3 assigns an address once to a fresh identity without transferring history or credentials', async () => {
+    await withFixture(async f => {
+      const { pool, admin, target, organizationId } = f;
+      const other = await insertUser(pool, organizationId, 'ADMIN', 'Second admin');
+      const plan = await f.service.preview(admin, target.id);
+      const exit = actualDecisions(f, plan, randomUUID());
+      await f.service.execute(admin, target.id, exit);
+      const people = peopleService(pool);
+      const input = allocation(target);
+      const gate = gatePoolStatements(pool, 'INSERT INTO users');
+      const first = peopleService(gate.pool).createUser(admin, input);
+      let second: Promise<unknown> | undefined;
+      try {
+        await timeout(gate.arrived, 'allocation before replacement insert');
+        second = people.createUser(other, { ...input, email: ' ' + input.email.toUpperCase() + ' ' })
+          .catch((e: unknown) => e);
+        await waitFor(async () => (await pool.query(
+          `SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database()
+             AND cardinality(pg_blocking_pids(pid)) > 0 AND query LIKE 'UPDATE users u%retired-%') AS blocked`,
+        )).rows[0].blocked, 2_000, 'second ADMIN waiting for the reserved address');
+        // Other transactions see no unreserved gap between UPDATE and INSERT.
+        await expect(people.createUser(other, { ...input, reassignEmailFromUserId: undefined }))
+          .rejects.toMatchObject({ code: 'EMAIL_ALREADY_EXISTS' });
+        gate.release();
+        await expect(first).resolves.toMatchObject({ email: target.email });
+        expect(await second).toMatchObject({ code: 'EMAIL_REALLOCATION_UNAVAILABLE' });
+      } finally {
+        gate.release();
+        await first.catch(() => undefined);
+        await second;
+      }
+      const holder = (await pool.query(
+        `SELECT id, role, must_change_password, is_active, password_hash FROM users WHERE lower(email) = $1`,
+        [input.email],
+      )).rows[0];
+      expect(holder).toMatchObject({ role: 'STAFF', is_active: true, must_change_password: true, password_hash: 'unused' });
+      expect(holder.id).not.toBe(target.id);
+      const previous = await people.getUser(admin, target.id);
+      expect(previous).toMatchObject({ isActive: false, email: expect.stringMatching(/^retired-.*@staff\.invalid$/) });
+      await expect(people.createUser(admin, { ...input, email: previous.email }))
+        .rejects.toMatchObject({ code: 'EMAIL_REALLOCATION_UNAVAILABLE' });
+      await expect(people.deleteUser(admin, holder.id)).rejects.toMatchObject({ code: 'USER_PERMANENT_DELETE_BLOCKED' });
+      await expect(f.service.execute(admin, target.id, exit)).resolves.toMatchObject({ status: 'OFFBOARDED' });
+      const audit = await pool.query(
+        `SELECT actor_user_id, subject_id FROM audit_events WHERE organization_id = $1 AND event_type = 'USER_CREATED'
+           AND metadata->>'reassignEmailFromUserId' = $2`, [organizationId, target.id],
+      );
+      expect(audit.rows).toEqual([{ actor_user_id: admin.id, subject_id: holder.id }]);
+      expect((await pool.query(
+        `SELECT (SELECT assigned_to FROM job_cards WHERE id = $1) AS historical_owner,
+                EXISTS (SELECT FROM sessions WHERE user_id = $2) AS sessions,
+                EXISTS (SELECT FROM conversation_participants WHERE user_id = $2) AS conversations,
+                EXISTS (SELECT FROM web_push_subscriptions WHERE recipient_user_id = $2) AS devices`,
+        [f.ids.completedJob, holder.id],
+      )).rows[0]).toEqual({ historical_owner: target.id, sessions: false, conversations: false, devices: false });
+    });
+  });
+
   function peopleService(pool: Pool) {
     const passwords = { validateNewPassword() {}, hashPassword: async () => 'unused' };
     return new PeopleService(

@@ -496,6 +496,7 @@ The API never accepts organization ownership as a trusted client choice. Service
 | Stale JobCard update does not overwrite | atomic version predicate |
 | Cross-organization reference is rejected | service plus selected composite constraints |
 | Login email is unambiguous | global unique index on `lower(email)` |
+| Controlled address allocation | `USER_OFFBOARDED.metadata.addressReservationVersion` must match the inactive Staff row version. Conditional update consumes it once. Creation and `USER_CREATED.metadata.reassignEmailFromUserId` commit with the update. |
 | Stale Customer or Contact mutation does not overwrite | atomic version predicate |
 | Customer assignee is active same-organization Staff | service validation under User lock |
 | At most one active primary Contact exists | partial unique index plus transaction policy |

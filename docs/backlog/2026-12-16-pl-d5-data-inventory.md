@@ -52,6 +52,20 @@ restore. The initiating ADMIN must already have offboarding authority.
 | Backup snapshots | Disaster recovery | Approved recovery window | System operator | Operator | Pending | Backup creation | Expire safely and restrict restores | Restore a pre-exit copy in isolation |
 | External cleanup and reassignment records | Prevent resurrection | Cover recoverable snapshots | Restore process and authorized operator | Operator | Pending, cover every restorable copy | Committed change | Retire only after dependent copies expire | Replay by organization and immutable ID |
 
+## Controlled allocation scope
+
+The first allocation slice keeps the original address reserved in
+`users.email` until an explicit ADMIN claim. The unique index protects ordinary
+creation and imports throughout the transaction. A new departure records the
+inactive row version in its audit event. Older departures lack that marker and
+stay ineligible. Claiming changes the historical row to a random address under
+`staff.invalid` and increments its version. The replacement creation audit
+links both IDs. Neither a retry nor a permanent delete releases the address.
+
+This leaves readable email before allocation and in earlier audit payloads.
+Removal at departure, copy handling, durable external capture and the restore
+drill remain release gates. Do not deploy this slice in isolation.
+
 ## Acceptance gates
 
 1. **Address allocation.** Migration 001 still enforces global `lower(email)`

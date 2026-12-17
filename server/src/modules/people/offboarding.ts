@@ -496,12 +496,13 @@ export class PostgresStaffOffboardingService {
           WHERE organization_id = $1 AND user_id = $2`,
         [actor.organizationId, targetUserId, departedAt],
       );
-      // Keep lower(email) reserved until controlled allocation and restore are available.
-      const inactive = await client.query(
+      // Keep the global reservation until an explicit allocation consumes this departure version.
+      const inactive = await client.query<{ version: number }>(
         `UPDATE users SET is_active = FALSE, version = version + 1, updated_at = $3,
                 name = 'Ayrılan personel · ' || left(encode(sha256(uuid_send(organization_id) || uuid_send(id)), 'hex'), 12),
                 password_hash = '!offboarded', must_change_password = FALSE, last_login_at = NULL
-          WHERE organization_id = $1 AND id = $2 AND is_active = TRUE`,
+          WHERE organization_id = $1 AND id = $2 AND is_active = TRUE
+          RETURNING version`,
         [actor.organizationId, targetUserId, departedAt],
       );
       if ((inactive.rowCount ?? 0) !== 1) throw new AppError('VERSION_CONFLICT', 409, 'Staff başka bir işlem tarafından güncellendi.');
@@ -544,7 +545,10 @@ export class PostgresStaffOffboardingService {
           targetUserId,
           JSON.stringify({ role: 'STAFF', isActive: true }),
           JSON.stringify({ role: 'STAFF', isActive: false }),
-          JSON.stringify({ targetUserId, reasonCode: input.reasonCode, previousRole: 'STAFF', responsibilitySummary: summary }),
+          JSON.stringify({
+            targetUserId, reasonCode: input.reasonCode, previousRole: 'STAFF', responsibilitySummary: summary,
+            addressReservationVersion: inactive.rows[0]!.version,
+          }),
         ],
       );
 
