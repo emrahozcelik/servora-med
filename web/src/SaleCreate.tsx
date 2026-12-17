@@ -137,7 +137,7 @@ function VisitSaleCreateScreen({ visitId, user, onCancel, onCreated }: {
       <fieldset disabled={locked}>
         <div className="field-group"><label htmlFor="sale-title">Başlık</label><input id="sale-title" maxLength={255} value={title} onChange={(e) => setTitle(e.target.value)} required /></div>
         <SaleContactSelect customerId={context.customer.id} selected={contact} onChange={setContact} disabled={locked} />
-        <div className="field-group">
+        <div className="field-group sale-time">
           <WheelDateTimeField
             mode="datetime"
             id="sale-sold-at"
@@ -247,7 +247,7 @@ function StandaloneSaleCreateScreen({ user, onCancel, onCreated }: {
     };
     attempt.current = input; void send(input);
   }
-  return <main className="workspace sale-create">
+  return <main className="workspace sale-create standalone-sale">
     <PageHeader fallbackTitle="Satış kaydı oluştur" description="Ziyaret kaydı olmadan satış kaydı oluşturun; kayıt yönetici onayına gönderilir." />
     {error && <div ref={errorRef} role="alert" tabIndex={-1} className="form-error">{error}</div>}
     <form ref={formChanges.ref} className="task-form" onSubmit={submit} noValidate>
@@ -257,6 +257,7 @@ function StandaloneSaleCreateScreen({ user, onCancel, onCreated }: {
             onChange={(value) => { setCustomerId(value); setContact(null); }}
             onCustomerResolved={setCustomer} onReadyChange={setCustomerReady}
             clearValueWhenMissing isEligible={(value) => value.status !== 'inactive'} />
+          {!customer && <p className="form-help">Satışta görüşülen kişiyi seçmek için önce müşteri seçin.</p>}
         </div>
         {user.role === 'STAFF'
           ? <div className="field-group"><span className="field-label">Sorumlu personel</span><p className="fixed-field-value">{user.name}</p></div>
@@ -269,10 +270,8 @@ function StandaloneSaleCreateScreen({ user, onCancel, onCreated }: {
             {staffState === 'loading' && <span className="field-status" role="status">Personel listesi yükleniyor…</span>}
             {staffState === 'error' && <span className="field-error" role="alert">Personel listesi yüklenemedi. Sayfayı yenileyip tekrar deneyin.</span>}
           </div>}
-        {customer
-          ? <SaleContactSelect key={customer.id} customerId={customer.id} selected={contact} onChange={setContact} disabled={locked} />
-          : <p className="form-help">Satışta görüşülen kişiyi seçmek için önce müşteri seçin.</p>}
-        <div className="field-group">
+        {customer && <SaleContactSelect key={customer.id} customerId={customer.id} selected={contact} onChange={setContact} disabled={locked} />}
+        <div className="field-group sale-time">
           <WheelDateTimeField
             mode="datetime"
             id="sale-sold-at"

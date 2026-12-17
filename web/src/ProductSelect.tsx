@@ -116,7 +116,7 @@ export function ProductSelect(props: ProductSelectProps) {
   }, [draftQuery, offset, query]);
 
   // Search-as-you-type (UI audit F-09): the field no longer needs its own
-  // submit step. The button and Enter stay as an immediate explicit search.
+  // submit step. Enter runs the search immediately.
   useEffect(() => {
     const nextQuery = draftQuery.trim();
     if (nextQuery === query) return;
@@ -155,12 +155,9 @@ export function ProductSelect(props: ProductSelectProps) {
     {!isMulti && <input type="hidden" name="productId" value={selectedProducts[0]?.id ?? ''} />}
     <div className="product-select-search" role="search">
       <label id={labelId} htmlFor={searchId}>Ürünler</label>
-      <div className="product-select-search-controls">
-        <ListSearch inputRef={searchInputRef} id={searchId} value={draftQuery} disabled={disabled}
-          onChange={setDraftQuery} onClear={() => setDraftQuery('')} onEnter={submitSearch}
-          busy={state.kind === 'loading'} placeholder="Ad, SKU, marka veya model" />
-        <button className="secondary-button" type="button" disabled={disabled} onClick={submitSearch}>Ürün ara</button>
-      </div>
+      <ListSearch inputRef={searchInputRef} id={searchId} value={draftQuery} disabled={disabled}
+        onChange={setDraftQuery} onClear={() => setDraftQuery('')} onEnter={submitSearch}
+        busy={state.kind === 'loading'} placeholder="Ad, SKU, marka veya model" />
     </div>
     <div className="product-select-results" aria-live="polite" aria-busy={state.kind === 'loading'}
       hidden={state.kind === 'idle' && selectedProducts.length > 0}>

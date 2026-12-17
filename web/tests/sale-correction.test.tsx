@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { submitProductSearch } from './helpers/submit-product-search';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -99,7 +100,7 @@ it('does not duplicate an addition when realtime returns its committed line befo
  await act(async()=>render(details));
  const search=host.querySelector('.product-select input[type="search"]') as HTMLInputElement;
  await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(search,'new');search.dispatchEvent(new Event('input',{bubbles:true}));});
- await act(async()=>{([...host.querySelectorAll('button')].find((b)=>b.textContent==='Ürün ara')!).click();});
+ await act(async()=>{submitProductSearch(host);});
  await act(async()=>{(host.querySelector('[data-product-id="new-product"]') as HTMLButtonElement).click();});
  await act(async()=>{([...host.querySelectorAll('button')].find((b)=>b.textContent==='Ürünü ekle')!).click();});
  await act(async()=>render({...details,jobCardVersion:3,items:[...details.items,{...product,id:'stored-new-line',productId:product.id,quantity:'1'}]}));

@@ -779,6 +779,10 @@ describe('WeeklyReportDetail', () => {
       instructions: 'Haftalık hedefleri ve müşteri geri bildirimlerini yazın.',
     }));
     await render();
+    const facts = host.querySelector('dl[aria-label="Haftalık rapor kayıt bilgileri"]')!;
+    expect(Array.from(facts.querySelectorAll('dt'), (term) => term.textContent))
+      .toEqual(['Personel', 'Rapor haftası', 'Teslim son tarihi', 'Rapor sürümü']);
+    expect(facts.querySelectorAll('dd')).toHaveLength(4);
     expect(host.textContent).toContain('Yönetici talimatı');
     expect(host.textContent).toContain('Haftalık hedefleri ve müşteri geri bildirimlerini yazın.');
     expect(host.querySelector('.weekly-instructions-text')).not.toBeNull();

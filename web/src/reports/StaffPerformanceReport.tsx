@@ -29,6 +29,7 @@ import {
 import type { StaffPerformanceResponse } from './report-types';
 import { getStaffPerformance } from './reports-api';
 import {
+  matchingReportPreset,
   ReportDateRangeForm,
   ReportEmptyState,
   ReportErrorState,
@@ -91,7 +92,7 @@ export function StaffPerformanceReport() {
   const [filterError, setFilterError] = useState('');
   const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
   const [resolvedTimezone, setResolvedTimezone] = useState<string | null>(null);
-  const [selectedPreset, setSelectedPreset] = useState<ReportDatePreset | null>(null);
+  const selectedPreset = matchingReportPreset(state.from, state.to, resolvedTimezone);
   const errorRef = useRef<HTMLDivElement>(null);
   const requestSequence = useRef(0);
 
@@ -152,7 +153,6 @@ export function StaffPerformanceReport() {
       return;
     }
     setFilterError('');
-    setSelectedPreset(null);
     setSearchParams(staffPerformanceSearch({ ...result.value, canonical: true }));
   }
 
@@ -160,7 +160,6 @@ export function StaffPerformanceReport() {
     if (!resolvedTimezone) return;
     const nextRange = resolveDatePreset(preset, resolvedTimezone);
     setFilterError('');
-    setSelectedPreset(preset);
     setSearchParams(staffPerformanceSearch({ ...nextRange, canonical: true }));
   }
 
@@ -176,18 +175,21 @@ export function StaffPerformanceReport() {
       refreshLabel={refreshLabel}
       range={rangeContext}
     >
-      <ReportDateRangeForm
-        formKey={`${state.from}:${state.to}`}
-        from={state.from ?? ''}
-        to={state.to ?? ''}
-        filterError={filterError}
-        errorRef={errorRef}
-        onSubmit={submit}
-        onPreset={applyPreset}
-        presetsDisabled={!resolvedTimezone}
-        presetControl="segmented"
-        selectedPreset={selectedPreset}
-      />
+      <div className="staff-performance-controls">
+        <div className="staff-performance-period">
+          <ReportDateRangeForm
+            formKey={`${state.from}:${state.to}`}
+            from={state.from ?? ''}
+            to={state.to ?? ''}
+            filterError={filterError}
+            errorRef={errorRef}
+            onSubmit={submit}
+            onPreset={applyPreset}
+            presetsDisabled={!resolvedTimezone}
+            selectedPreset={selectedPreset}
+          />
+        </div>
+      </div>
 
       {!error && report && report.items.length > 0 && (
         <div className="staff-performance-search">

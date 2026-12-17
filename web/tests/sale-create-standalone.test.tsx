@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { submitProductSearch } from './helpers/submit-product-search';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -94,7 +95,7 @@ async function render(user: CurrentUser) {
 async function addProduct(query = 'implant', productId = 'product-1') {
   const search = container.querySelector('.product-select input[type="search"]') as HTMLInputElement;
   await act(async () => changeInput(search, query));
-  await act(async () => button('Ürün ara').click());
+  await act(async () => submitProductSearch(container));
   await settle();
   await act(async () => (container.querySelector(`[data-product-id="${productId}"]`) as HTMLButtonElement).click());
 }

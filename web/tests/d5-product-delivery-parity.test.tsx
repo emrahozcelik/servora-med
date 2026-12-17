@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { submitProductSearch } from './helpers/submit-product-search';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
@@ -74,8 +75,7 @@ function changeInput(input: HTMLInputElement, value: string) {
 async function selectProduct(host: HTMLElement) {
   const search = host.querySelector('.product-select input[type="search"]') as HTMLInputElement;
   await act(async () => changeInput(search, 'implant'));
-  await act(async () => (Array.from(host.querySelectorAll('button'))
-    .find((button) => button.textContent === 'Ürün ara') as HTMLButtonElement).click());
+  await act(async () => submitProductSearch(host));
   await settle();
   await act(async () => (host.querySelector('[data-product-id="product-1"]') as HTMLButtonElement).click());
 }

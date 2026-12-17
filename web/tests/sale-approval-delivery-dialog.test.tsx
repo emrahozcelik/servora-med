@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { submitProductSearch } from './helpers/submit-product-search';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -492,7 +493,7 @@ describe('SALE-002 S3 approval delivery section', () => {
     expect(section().querySelector('input[id$="-qty-product-2"]')).toBeNull();
 
     await fill(section().querySelector<HTMLInputElement>('input[type="search"]')!, 'poşet');
-    await act(async () => { buttonByName(section(), 'Ürün ara')!.click(); await flush(); await flush(); });
+    await act(async () => { submitProductSearch(section()); await flush(); await flush(); });
     expect(mock.urls.some((url) => url.startsWith('/api/products') && !url.includes('dataClass')
       && url.includes('status=active'))).toBe(true);
     await act(async () => {

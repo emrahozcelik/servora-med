@@ -565,12 +565,11 @@ async function deliveryCase(fixture) {
   await deliveryPage.locator('#delivery-assignee option', { hasText: 'JCID Staff' }).first().waitFor({ state: 'attached', timeout: 10000 });
   await deliveryPage.locator('#delivery-assignee').selectOption(fixture.staff);
   // Search and select the seeded product.
-  await deliveryPage.locator('#delivery-product-search').fill('JCID İmplant');
-  await deliveryPage.getByRole('button', { name: 'Ürün ara' }).click();
+  await deliveryPage.locator('.product-select input[type="search"]').fill('JCID İmplant');
   await deliveryPage.locator('[data-product-id]').first().waitFor();
   await deliveryPage.locator('[data-product-id]').first().click();
-  await deliveryPage.locator('.delivery-selected-quantities input').first().fill('2');
-  await deliveryPage.getByRole('button', { name: 'Teslimi kaydet' }).click();
+  await deliveryPage.locator('.product-select-selected input[type="number"]').first().fill('2');
+  await deliveryPage.getByRole('button', { name: 'Teslimat oluştur' }).click();
   await deliveryPage.getByRole('button', { name: 'Özgün isteği tekrar dene', exact: true }).waitFor({ timeout: 10000 });
   record('DELIVERY-COMMITTED-RESPONSE-LOST', committed?.status === 201 && committed?.body?.jobCardId, `status=${committed?.status}; jobCardId=${committed?.body?.jobCardId}`);
   const frozen = deliveryPage.locator('.delivery-form input, .delivery-form select, .delivery-form textarea');

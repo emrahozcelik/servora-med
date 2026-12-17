@@ -310,7 +310,6 @@ try {
 
         const prodSearch = ui.page.locator('.product-select input[type="search"]');
         await prodSearch.fill(product.sku || product.name);
-        await ui.page.locator('.product-select').getByRole('button', { name: 'Ürün ara', exact: true }).click();
         const prodChoice = ui.page.locator(`[data-product-id="${product.id}"]`);
         await prodChoice.waitFor({ state: 'visible', timeout: 15_000 });
         await prodChoice.click();
