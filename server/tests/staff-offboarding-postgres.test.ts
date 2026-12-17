@@ -1457,6 +1457,11 @@ describe.skipIf(!databaseUrl)('PEOPLE offboarding cleanup', () => {
     await withFixture(async f => {
       const { pool, organizationId, admin } = f;
       const people = peopleService(pool);
+      // #739 already invalidated credentials but kept email and had no marker.
+      const legacy = await insertUser(pool, organizationId, 'STAFF', 'Legacy', false);
+      await pool.query("UPDATE users SET password_hash='!offboarded' WHERE id=$1", [legacy.id]);
+      await pool.query(`INSERT INTO audit_events (organization_id, actor_user_id, subject_type, subject_id, event_type)
+        VALUES ($1,$2,'USER',$3,'USER_OFFBOARDED')`, [organizationId, admin.id, legacy.id]);
       const email = 'former@example.test';
       const staff = await people.createUser(admin, {
         name: 'Former employee', email, temporaryPassword: 'temporary', role: 'STAFF',
@@ -1509,6 +1514,13 @@ describe.skipIf(!databaseUrl)('PEOPLE offboarding cleanup', () => {
         await writeFile(file, exit);
         await reconcilePeople(client, file, checkpoint(exit));
         expect(await capturePeopleLedger(client)).toBe(exit);
+        expect((await client.query('SELECT email, is_active FROM users WHERE id=$1', [legacy.id])).rows)
+          .toEqual([{ email: legacy.email, is_active: false }]);
+        await expect(people.createUser(admin, allocation(legacy))).rejects.toMatchObject({ code: 'EMAIL_REALLOCATION_UNAVAILABLE' });
+        await client.query("UPDATE audit_events SET metadata='{}' WHERE subject_id=$1 AND event_type='USER_OFFBOARDED'", [staff.id]);
+        await expect(capturePeopleLedger(client)).rejects.toMatchObject(blocked);
+        await client.query(`UPDATE audit_events e SET metadata=a.metadata FROM ${schema}_later.audit_events a
+          WHERE e.id=a.id AND e.subject_id=$1 AND e.event_type='USER_OFFBOARDED'`, [staff.id]);
         // A stale copy must not reinstate a readable name or creation payload.
         await client.query("UPDATE users SET name='Former employee' WHERE id=$1", [staff.id]);
         await client.query(`UPDATE audit_events SET new_value=jsonb_build_object('email', $2::text)
