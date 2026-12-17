@@ -1,100 +1,93 @@
 # UI-009 Standartlaştırma Değerlendirmesi ve Ortaklaştırma Yol Haritası
 
-17 Aralık 2026 · Taban `main` SHA `1b1b13b` · Durum: **Öneri / Taslak (Dokümantasyon — uygulama ve politika güncellemeleri ayrı onay gerektirir; Production HOLD)**
+17 Aralık 2026 · Taban `main` SHA `1b1b13b` · Durum: **Öneri / İnceleme Revizyonu (Dokümantasyon — uygulama, politika ve karar değişiklikleri ayrı onay gerektirir; Production HOLD)**
 
-[UI-009 program yol haritası](2026-12-12-ui-009-standardization-roadmap.md) · [DESIGN.md](../../DESIGN.md) · [DECISIONS.md](../../DECISIONS.md) · [P-06.5 kanıtı](../evidence/ui-009-p065/README.md)
+[UI-009 program yol haritası](2026-12-12-ui-009-standardization-roadmap.md) · [DESIGN.md](../../DESIGN.md) · [DECISIONS.md](../../DECISIONS.md) · [P-06.5 kanıtı](../evidence/ui-009-p065/README.md) · [Görsel inceleme akışı](../ui/visual-review-workflow.md)
 
 ## 1. Amaç ve ölçüm tabanı
 
-P-06.5 (#733 ve #737) sonrasında `WheelDateTimeField` (0 ham tarih/saat input'u) ve `ListSearch` (0 ham `type="search"` input'u) uygulama genelinde tam kapsama ulaştı. Bu doküman, yeni ürün modüllerine (Muhasebe, Bakım, Depo vb.) geçmeden önce mevcut UI-009 standartlaştırma mimarisinin `1b1b13b` üzerindeki bağımsız denetimini, tespit edilen somut hataları, ortaklaştırma fırsatlarını ve fazlandırılmış uygulama yol haritasını kaydeder.
+P-06.5 (#733 ve #737) sonrasında `WheelDateTimeField` (sahip dışında 0 sabit ham tarih/saat alanı) ve `ListSearch` (sahip dışında 0 sabit ham `type="search"` alanı) uygulama genelinde tam kapsama ulaştı. Bu doküman, `main` `1b1b13b` üzerinde doğrulanan **ilk ölçümleri** ile **önerilen hedefleri** ayrı göstererek somut hataları, tarayıcıda gözlenen öncelikli kullanım sorunlarını, ortak bileşen fırsatlarını, sahip karar önerilerini (**K-1..K-5**) ve sıralı uygulama yol haritasını kaydeder. Bu bulgular tüm yeni ürün modüllerini (Muhasebe, Bakım, Depo vb.) bekletmeyi gerektirmez; öncelikli düzeltmeler ve standart kararları paralel veya sıralı küçük PR'larla kapatılabilir.
 
-## 2. Korunması gereken güçlü yönler
+## 2. Korunması gereken güçlü yönler (ilk ölçüm: `1b1b13b`)
 
-- **Tek token kaynağı:** `web/src/ui/servora-visual-tokens.ts` (OKLCH → CSS custom properties → Ant sRGB köprüsü) ve `web/tests/visual-token-contract.test.ts` sayesinde `web/src/styles.css` içinde sıfır sabit hex renk bulunuyor.
-- **Sıkı Ant Design sınırı:** `web/tests/antd-boundary.test.ts` özellik ekranlarından doğrudan `antd` import'larını ve statik `message/notification/Modal` çağrılarını engelliyor.
-- **Sıfır istisnalı statik sınır modeli:** `WheelDateTimeField` ve `ListSearch` (`web/tests/live-search-boundary.test.ts`) ortak bileşen + hafif Vitest envanter testi ikilisinin tekrar eden gerilemeleri en düşük maliyetle engellediğini kanıtladı.
+- **Tek token kaynağı:** `web/src/ui/servora-visual-tokens.ts` (OKLCH → CSS custom properties → Ant sRGB köprüsü) ve `web/tests/visual-token-contract.test.ts` sayesinde `web/src/styles.css` içinde sabit hex renk bulunmuyor (`0` hex).
+- **Sıkı Ant Design sınırı:** `web/tests/antd-boundary.test.ts` özellik ekranlarından doğrudan `antd` import'larını, statik `message/notification/Modal` çağrılarını ve P-05 sonrası ham Ant `Tabs` import'larını engelliyor.
+- **Sıfır istisnalı statik sınır modeli:** 295 TS/TSX dosyasının sözdizimi ağacı taramasında 12 dosyada 13 `ListSearch` ve 25 dosyada 38 `WheelDateTimeField` kullanımı doğrulandı; sahip bileşenler dışında sabit ham arama veya tarih/saat alanı yok. *(Sınır: `live-search-boundary.test.ts` ve `wheel-field-adoption.test.tsx` dinamik `type` ifadelerini veya düz metinle kurulan arama alanlarını tek başına garanti etmez.)*
 - **Kapsamlı skill yönetimi:** `.claude/skills/impeccable/` yalnızca metin olarak vendor'lanmış, OPNEX scope başlığı ile sınırlandırılmış ve `modern-web-guidance` opsiyonel bırakılmış durumda.
 
-## 3. Somut hatalar ve SSoT çelişkileri
+## 3. Somut hatalar, SSoT çelişkileri ve tarayıcıda doğrulanan davranışlar
 
-| # | Konum | Bulgu | Etki |
+### 3.1 Doğrulanan kod / politika bulguları (H-1..H-3)
+
+| # | İlk ölçüm (`1b1b13b`) | Gözlenen / ölçülen etki | Önerilen hedef |
 | --- | --- | --- | --- |
-| H-1 | `web/src/styles.css:802` ve `:2762` | `var(--surface)` ve `var(--text)` hiçbir yerde tanımlı değil (`--canvas`/`--paper` ve `--ink` olmalı). | İlgili kurallar sessizce düşüyor; `visual-token-contract.test.ts` yalnızca `:root` tanımlarını kontrol ediyor, tanımsız `var(--*)` kullanımlarını yakalamıyor. |
-| H-2 | `DESIGN.md:335-338`, `:875` vs `2026-12-12-ui-009-standardization-roadmap.md` | Wave 2/3 paketleri (P-04, P-06, P-07, P-08, P-09, P-10, P-11) kapanmış ve P-12 uygulanmış olmasına rağmen `DESIGN.md` `## Pattern catalog` altında yalnızca 5 Wave 1 kartı duruyor; satır 337 hâlâ *"not accepted new patterns by implication"* diyor ve `P-06.5` katalog yerine `## Components` altında. | Yeni modül yazan geliştirici/ajan tek kaynak olarak `DESIGN.md`'ye baktığında kapanmış kuralları göremiyor; kurallar 18 ayrı `docs/backlog/*ui-009*` dosyasına dağılmış durumda. |
-| H-3 | `DESIGN.md:753` vs `web/tests/antd-boundary.test.ts:107` | `DESIGN.md` Ant `Tabs` bileşenini hâlâ izinli bileşenler listesinde gösteriyor; ancak sınır testi P-05 sonrası Ant `Tabs` import'unu aktif olarak yasaklıyor. | Politika metni ile çalışan koruma testi birbiriyle çelişiyor. |
+| **H-1** | 21 CSS dosyasında yedeksiz (fallback'siz) tanımlı olmayan **3 değişken / 6 kullanım**: `var(--surface)` ([`web/src/styles.css:802`](../../web/src/styles.css)), `var(--text)` ([`web/src/styles.css:2762`](../../web/src/styles.css)) ve 4 adet `var(--radius)` ([`web/src/duplicate-customers.css:2,29,31,47`](../../web/src/duplicate-customers.css)). | İlgili CSS özelliği başlangıç değerini alıyor veya üst öğeden miras alıyor; aynı kuralın diğer özellikleri çalışmaya devam ediyor. İki tarayıcı motorunda müşteri raporundaki ilk çipin arka planı saydam, mükerrer adaylar uyarısının köşe yarıçapı `0 px` ölçüldü; örnek çatışma paragrafı üst öğenin rengini aldı *(gerçek kayıt çatışması tetiklenmedi)*. [`visual-token-contract.test.ts:73-98`](../../web/tests/visual-token-contract.test.ts) yalnızca `:root` tanımlarını denetliyor, tüm `var(--*)` kullanım noktalarını taramıyor. | 6 kullanımı bağlama uygun kanonik değişkenlerle (`--canvas`/`--paper`, `--ink`, `--radius-control`/`--radius-raised`) düzelt; CSS testini tanımsız örnekte kırılacak, geçerli yedek değerleri (`--ratio`, `--intensity`, `--shell-mobile-*`, `--weekly-editor-actions-height`), yerel kapsamı ve koddan sağlanan değerleri ayırt edecek şekilde genişlet. |
+| **H-2** | [`DESIGN.md:335-342`](../../DESIGN.md) katalog girişi P-06.5'e zaten yönlendiriyor ve [`DESIGN.md:875-901`](../../DESIGN.md) yeni/değişen aramalar için geçerli. Ancak [durum kayıtları](2026-12-12-ui-009-standardization-roadmap.md) ile `main` birleşimleri arasında kayma var: P-04 (3 pilot), P-06 (2 pilot) ve P-07–P-11 ölçülen kapsamla sınırlı olarak kapalı; **#727** (P-12, `1a31b23`), **#733** ve **#737** (P-06.5) `main`'e birleşmiş durumda; [F39/F40 yerel tarih/saat klavye istisnaları](2026-12-12-p12-native-date-time-keyboard-follow-up.md) açık. **P-13** `main` (`1b1b13b`) üzerinde birleşmedi; taslak PR **#740** (`feat/ui009-p13-rhythm`, `e3a27ac`) incelemede. **P-14** korumalı. [`docs/README.md:83`](../README.md) içindeki P-02.2 "sıradaki adım" ifadesi bu PR'da [P-02 kapanış kaydı](2026-12-12-ui-009-p02-overlay-focus-plan.md#owner-closeout--13-december-2026) ile hizalandı. | Pilot kapsamları, genel kurallar ve açık kabul işleri tek bakışta ayrışmıyor; güncel birleşimler (#727, #733, #737) yol haritası durum tablosunda eksik kalıyor. | K-1 onayıyla `DESIGN.md` içinde ekran türü, geçerli kural, ortak bileşen, pilot sınırı, açık istisna, test ve kanıt bağlantısını kapsayan tek özet tablo oluştur; pilot sınırlarını genişletmeden durum kayıtlarını güncel `main` birleşimleriyle eşitle. |
+| **H-3** | [`DESIGN.md:753`](../../DESIGN.md) Ant `Tabs` bileşenini hâlâ izinli bileşenler listesinde sayıyor; [`web/tests/antd-boundary.test.ts:107-123`](../../web/tests/antd-boundary.test.ts) ise P-05 sonrası ham Ant `Tabs` import'unu yasaklıyor. | Politika metni ile çalışan sınır testi birbiriyle çelişiyor. | Takip PR'ında (Sıra 3) `DESIGN.md:753` metnini P-05 ve sınır testiyle hizala; mevcut yasağı ve testi koru. |
 
-## 4. Yapısal riskler ve aşırı maliyet alanları
+### 3.2 Tarayıcıda doğrulanan davranışlar (ilk ölçüm: `1b1b13b`)
 
-1. **Git reposunda kanıt şişmesi:** `docs/evidence/` 190 MB / 2.572 dosya (çoğu PNG), `docs/ui/screenshots/` 83 görsel dosya tutuyor. Repo geçmişi büyüdükçe klonlama, worktree açma ve inceleme maliyeti artıyor; eski ekran görüntüleri birkaç PR sonra canlı uygulamayı temsil etmez hale geliyor.
-2. **CI'da çalışmayan kabul betikleri:** `web/scripts/` altında 42 UI smoke/acceptance betiği bulunuyor ancak `.github/workflows/ci.yml` içindeki `web` işi hiçbir `ui-009-p02..p09` veya `ui-009-p065-*` betiğini çalıştırmıyor. Sürekli koşmayan betikler zamanla sessizce kırılıyor (bit-rot).
-3. **Monolitik CSS ve kırılım dağınıklığı:** `web/src/styles.css` 9.482 satır (toplam CSS 12.792 satır), 28 farklı `@media` kırılımı (kanonik 4 `rem` kırılımına karşılık `390px`, `479px`, `720px`, `600px`, `620px` gibi `px` ve ara `rem` değerleri) ve 26 yinelenen üst-düzey seçici içeriyor. Geniş seçiciler (`.report-filters button`, `.staff-search button` vb.) ortak bileşen eklendiğinde iç butonları eziyor.
-4. **Tek kullanımlık adaptörler ve çift standartlar:** `web/src/ui/` altında tek tüketicili bileşenler birikmiş durumda (`ServoraCheckbox` 1, `ServoraTable` 1, `StaffPerformanceTable` 1, `MetricStatistic` 1, `ContentAnchor` 1, `ServoraCalendar` 1, `RouteNavStrip` 1). Özellikle **tablolar** (`OperationalTable` 3, `ServoraTable` 1, `StaffPerformanceTable` 1, ham `<table>` 3 dosya) ve **checkbox** (`ServoraCheckbox` 1 vs 14 dosyada 17 ham checkbox) yeni modüllerde karar belirsizliği yaratıyor.
-5. **Ajan bağlam vergisi (Context Tax):** Her UI görevi için `AGENTS.md` (527 satır), `DESIGN.md` (1.161 satır), `DECISIONS.md` (5.086 satır), `PRODUCT.md`, `.claude/skills/impeccable/SKILL.md` + `reference/*.md` + ilgili feature gate'lerin okunması gerekiyor. `DESIGN.md` en üstünde kısa bir "Ekran Tipine Göre Zorunlu Bileşen Matrisi" olmaması bağlam tüketimini artırıyor.
+**1. %200 metinde masaüstü hesap menüsü taşması (öncelikli kullanım sorunu)**
+Yerel üretim derlemesi, Chromium 140 ve Playwright WebKit 26, sentetik yönetici, 3 sayfa (İşler, Personel, Müşteri operasyon aktivitesi) × 2 motor × 11 genişlik × 2 metin boyutu = **132 ölçüm** (yükseklik `844 px`; `ui-009-p09-acceptance.mjs:27` yöntemiyle kök yazı boyutu değiştirildi; ölçü `document.documentElement.scrollWidth - innerWidth`):
 
-## 5. Ortak bileşen fırsatları ve sınır kararları
+| Metin | 390, 720, 1023 px | 1024 px | 1050 px | 1090 px | 1120 px | 1152 px | 1200 px | 1280, 1440 px |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| %100 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| %200 | 0 | 83 | 83 | 82 | 81 | 64 | 18 | 0 |
 
-### 5.1 Ortaklaştırma adayları (öncelik sırasıyla)
+`1024 px` genişlikte belge `1107 px`'e ulaşıyor; hesap düğmesi ~`39 px`'e daralıyor ve en sağdaki öğe `.shell-user-menu-chevron` oluyor. Masaüstü kabuğu ([`web/src/styles.css:5508-5552`](../../web/src/styles.css)) ile hesap menüsü ([`web/src/styles.css:7562-7599`](../../web/src/styles.css)) birlikte incelenmeli (`390`, `479` veya `720 px` medya kurallarının bu taşmaya neden olduğu kanıtlanmadı; fiziksel tarayıcı yakınlaştırması bu ölçümün dışındadır).
 
-| Aday bileşen | Mevcut durum (`1b1b13b`) | Önerilen hedef ve sınır testi |
+**2. Canlı aramada tarayıcı geçmişi tutarsızlığı (`K-5`)**
+İki motorda önce Yardım, ardından liste açıldı; `"Kuz"` ve `"Kuzey"` girişlerinin her birinden sonra `640 ms` beklendi:
+
+| Liste | İlk ölçüm: geçmiş uzunluğu | İlk ölçüm: bir kez Geri |
 | --- | --- | --- |
-| **`PhoneInput`** (hazır: `web/src/ui/PhoneInput.tsx`) | 4 yerde kullanılıyor (`CustomerEnrichmentForm`, `CustomerList` müşteri tel, `CustomerCompletenessAction`, `MeetingDetails`); **5 dosyada 6 ham `type="tel"`** kalmış (`ContactManagement` 2, `CustomerDetail` 1, `CustomerList` ilk kişi 1, `StaffProfiles` 1, `UserManagement` 1). | Kalan 6 alanı `PhoneInput`'a taşı; `phone-input-boundary.test.ts` ile sıfır istisna koy. |
-| **`StaffSelect` / `AssigneeSelect`** (yeni) | **16+ ekranda** `listStaff` çağrısı, `loading / error / retry / denied` durumları ve `<select>` kalıbı tekrarlanıyor; ayrıca `JobFilters.tsx` gelişmiş filtrelerinde sorumlu ve müşteri hâlâ 36 karakterlik ham UUID `<input>`. | Tek ortak personel seçici (`StaffSelect`) çıkar; `JobFilters`'taki ham UUID filtrelerini `StaffSelect` ve mevcut `CustomerSearchSelect`'e taşı. |
-| **`PasswordInput`** (yeni) | `App.tsx` (göz ikonu) ve `OperatorLogin.tsx` (`Göster`/`Gizle` metni) iki farklı toggle kullanıyor; `PasswordChange.tsx` (3), `SettingsPages.tsx` (3) ve `UserManagement.tsx` (2) içindeki **8 ham `type="password"`** alanında göster/gizle yok. | Tek `PasswordInput` ile 44×44 erişilebilir göster/gizle, `autoComplete` ve `password-policy.ts` kurallarını birleştir. |
-| **`QuantityInput`** (yeni) | **5 ekranda 6 adet** `1..999999999` ürün adedi alanı (`DeliveryCreate`, `SaleCreate` ×2, `FollowUpCreatePage`, `SaleApprovalDeliverySection`, `SaleCorrection`); `inputMode="numeric"` tutarsız. | Tek tam sayı adet bileşeniyle mobil sayısal klavye, sınır ve erişilebilir etiket sözleşmesini sabitle. |
-| **`ServoraCheckbox` & Tablo kararı** | `ServoraCheckbox` (1) vs 14 dosyada 17 ham checkbox; tabloda 3 ayrı adaptör + 3 ham `<table>`. | İkisi için de tek net kural koy: ya yaygınlaştır ya da tek kullanımlık gereksiz sarmalayıcıyı kaldır (K-2 ve K-3). |
-| **`SignalGlyph` tamamlama** (`web/src/ui/signal-icons.tsx`) | Grafik bileşenleri dışında 10+ dosyada satır içi `<svg>` (`ProductSelect`, `StaffProfiles`, `NotificationCenter`, `StaffPerformanceTable` vb.). | Ortak UI ikonlarını `SignalGlyph` içinde topla; grafik/şema SVG'lerini açıkça ayrı tut. |
-| **`UI-GUARD-001` form envanteri** | 41 dosyada `<form>`, 29 dosyada guard hook'u (`useUnsavedChanges` / `useFormChanges` / `useGuardedForm`) var. | Salt-okunur filtre/arama formlarını dışlayan bir envanter testiyle yeni mutasyon formlarının guard'ı atlamasını engelle. |
+| İşler ([`JobWorkspace.tsx:158-166`](../../web/src/jobs/JobWorkspace.tsx)) | `3 → 4 → 5` | `"Kuz"` sorgusuna dönüyor |
+| Müşteriler ([`CustomerList.tsx:628`](../../web/src/CustomerList.tsx)) | `3 → 3 → 3` | Yardım'a dönüyor |
+| Ürünler ([`ProductList.tsx:193`](../../web/src/ProductList.tsx)) | `3 → 3 → 3` | Yardım'a dönüyor |
 
-### 5.2 Bilinçli olarak ortaklaştırılmayacaklar
+[`web/tests/job-list.test.tsx:500-518`](../../web/tests/job-list.test.tsx) mevcut İşler davranışını özellikle test ediyor; dolayısıyla **K-5** bir ürün davranışı değişikliğidir ve sahip onayıyla uygulanır.
 
-- **Kısa, sabit seçenekli `<select>` alanları (37 dosyada 80 adet):** Durum, öncelik, iş türü, rol gibi kısa sabit listeler P-12 kararı doğrultusunda hafif ve erişilebilir native `<select>` + FormControl CSS sözleşmesinde kalır.
-- **Genel `<textarea>` (29 dosyada 42 adet) ve `<details>` (22 dosyada 31 adet):** Hepsini sarmalamak gereksiz soyutlama üretir. Yalnızca `maxLength` sınırı olan not/gerekçe alanlarında (18'inde var, 24'ünde yok) ileride ortak karakter sayacı gerekirse tek bir `NoteTextarea` değerlendirilir.
+**3. Aralıklı müşteri raporu bulgusu (`CustomerReport`)**
+[`web/scripts/ui-009-p065-nine.mjs:76-111`](../../web/scripts/ui-009-p065-nine.mjs) ilk turda `33/34` (WebKit `1440 px`'te bir kez `Search request missing`), ikinci turda `34/34` geçti; sonraki 24 odaklı denemede istek ve metin korundu. Ayrı bir Chromium denemesinde temizleyip hızla yeniden yazarken temizleme düğmesini bekleme süresi aşıldı. İki gözlemin ortak nedeni henüz doğrulanmadı. İzlenecek birincil hipotez: ilk yüklemede `from`/`to` tarihleri URL'ye yerleştiğinde ([`CustomerReport.tsx:180-230`](../../web/src/reports/CustomerReport.tsx)) `formKey`'in (`[state.from, state.to, ...]`, [`CustomerReport.tsx:318-338`](../../web/src/reports/CustomerReport.tsx)) değişerek `<form>` ağacını yeniden kurması (remount). Sıra 4'te test içinde istek yokluğu, yanıt zaman aşımı ve başarısız HTTP durumu ayrıştırılmalı; URL tarih yerleşimi ve form yeniden kurulumu sırasında input değeri ve odak izlenmelidir.
 
-## 6. Fazlandırılmış yol haritası (Faz 0 → Faz 3)
+## 4. Ölçülen envanter, yöntemler ve sınırlar (`1b1b13b`)
 
-Her faz ayrı bir PR (veya listelenen küçük PR'lar) olarak açılır; tek tek sahip onayı, odaklanmış testler ve exact-head Hosted CI ile ilerler.
+- **CSS envanteri:** 21 CSS dosyası, `web/src/styles.css` `9.482` satır, toplam `12.792` satır (son boş satır dahil). `styles.css` içinde 28 `@media` ifadesi (19 ayrı genişlik ve 3 yükseklik değeri) var. PostCSS kök kurallarında tam metni tekrarlanan `11` seçici grubu, virgülle ayrıştırınca tekrar eden `99` seçici bulunuyor *(tekrar her zaman çakışma anlamına gelmez)*. Tarihsel geniş seçici çakışmaları #733/#737 ile düzeltildi; güncel `main`'de personel düğmesi ([`styles.css:668-672`](../../web/src/styles.css)) doğrudan çocukla (`.staff-search > button`) sınırlı, rapor kuralı ([`styles.css:758`](../../web/src/styles.css)) yalnızca `min-height` belirliyor ve normal ölçekte her iki temizleme düğmesi de `44 × 44 px`.
+- **CI ve kanıt arşivi:** [`.github/workflows/ci.yml:446-520`](../../.github/workflows/ci.yml) `web` işi genel tarayıcı smoke testlerini çalıştırıyor; UI-009 `P-02..P-09` ve `P-06.5` betiklerinin doğrudan çağrısı yok. `web/scripts/` üst dizinindeki `84` `.mjs` dosyasının `65`'i Playwright yüklüyor; `web` işindeki doğrudan komutlar ve npm script açılımlarında `19`'u adlandırılıyor *(kalanlar yardımcı veya dolaylı çağrılan dosyalar içerebilir)*. `docs/evidence/` tek sürümde `193.920.268` bayt (~190 MB), `2.572` dosya ve `1.996` PNG; `docs/ui/screenshots/` `83` dosya ve `75` PNG içeriyor *(klonlama süresi ayrı ölçülmedi)*.
+- **Telefon alanları:** 4 `PhoneInput` kullanımı (`CustomerEnrichmentForm`, `CustomerList` müşteri tel, `CustomerCompletenessAction`, `MeetingDetails`); dışarıda 5 dosyada 6 ham `type="tel"` (`ContactManagement` 2, `CustomerDetail` 1, `CustomerList` ilk kişi 1, `StaffProfiles` 1, `UserManagement` 1). **Önemli sınır:** [`PhoneInput.tsx:15-41`](../../web/src/ui/PhoneInput.tsx) Türkiye maskesi, yeni müşteri / tarihsel kayıt düzenleme ([`server/src/modules/crm/service.ts:86-109`](../../server/src/modules/crm/service.ts)) ve personel ([`server/src/modules/people/service.ts:601`](../../server/src/modules/people/service.ts)) için tek bir doğrulama kuralı varsayılamaz.
+- **Personel ve İşler gelişmiş filtreleri:** 16 dosyada 16 doğrudan `listStaff` çağrısı bulunuyor. Çoklu seçim ([`WeeklyReportCreate.tsx:148`](../../web/src/WeeklyReportCreate.tsx)), role göre değişen rapor kapsamı ([`DeliveryReport.tsx:168`](../../web/src/reports/DeliveryReport.tsx)) ve dizin yüklemesi ([`StaffProfiles.tsx:547`](../../web/src/StaffProfiles.tsx)) ayrı ihtiyaçlar. Buna ek olarak [`web/src/jobs/JobFilters.tsx:278-289`](../../web/src/jobs/JobFilters.tsx) içinde Sorumlu personel ve Müşteri alanları hâlâ kullanıcıdan 36 karakterlik ham UUID metni istiyor (ikinci öncelikli kullanım sorunu).
+- **Form koruması (`UI-GUARD-001`):** 41 dosyada 51 `<form>`, 29 dosyada guard hook çağrısı, kesişim 26 dosya. Alt formlar taslağı üst ekrana bildirebildiğinden (ör. [`MeetingDetails.tsx:273-275`](../../web/src/jobs/MeetingDetails.tsx) → [`JobDetail.tsx:2149, 5108`](../../web/src/JobDetail.tsx)), salt dosya sayısı farkından korumasız form sayısı çıkarılamaz.
+- **Diğer bileşenler:** 8 sabit `type="password"` (`PasswordChange` 3, `SettingsPages` 3, `UserManagement` 2) + 2 dinamik giriş alanı (`App.tsx`, `OperatorLogin.tsx`); 5 dosyada 6 ürün adedi alanı (`DeliveryCreate`, `SaleCreate` ×2, `FollowUpCreatePage`, `SaleApprovalDeliverySection`, `SaleCorrection`); 14 dosyada 17 ham checkbox + 1 `ServoraCheckbox` (`JobFilters`); `OperationalTable` 5 JSX kullanımı (3 dosya), `ServoraTable` 2 JSX kullanımı (1 dosya), `StaffPerformanceTable` 1 JSX kullanımı; 4 HTML `<table>` etiketinin 1'i [`OperationalTable.tsx:40`](../../web/src/ui/OperationalTable.tsx), diğer 3'ü erişilebilir grafik/takvim veri tabloları ([`BusinessTrend.tsx:88`](../../web/src/reports/BusinessTrend.tsx), [`report-charts.tsx:95, 309`](../../web/src/reports/report-charts.tsx)); 80 `<select>` (kısa sabit listelerin yanında dinamik listeler de var); 42 `<textarea>` (18'inde `maxLength` var); 31 `<details>`; grafiklerle birlikte 13 dosyada 21 `<svg>`. **Not:** Tek tüketiciye sahip olmak bir adaptörü kaldırmak için tek başına yeterli gerekçe değildir.
+- **Belge kapsamı:** 18 adet `ui-009` isimli backlog dosyası var. [`AGENTS.md:455-490`](../../AGENTS.md) her görevde tüm `DECISIONS.md` kayıtlarının değil, yalnızca göreve ilgili kararların ve kabul ölçütlerinin okunmasını ister; buna karşın kapanmış UI-009 kurallarının tek özet tabloda toplanması yeni modül başlangıç maliyetini azaltır.
 
-### Faz 0 — Anlık hata ve SSoT onarımı (1 PR)
+## 5. Ürün sahibine sunulan kararlar (**Öneri — sahip onayı bekleniyor**)
 
-- **Kod & test:** `web/src/styles.css:802` (`--surface`) ve `:2762` (`--text`) tanımsız değişkenlerini kanonik token'larla düzelt; `web/tests/visual-token-contract.test.ts` içine tüm CSS dosyalarındaki `var(--*)` kullanımlarını doğrulayan kuralı ekle (inline dinamik değişkenler `--ratio`, `--intensity` ve runtime shell ölçüleri açık istisna listesinde).
-- **Doküman (`DESIGN.md`):**
-  - Satır 753'teki Ant `Tabs` çelişkisini `antd-boundary.test.ts` ile hizala.
-  - `P-06.5`'i `## Pattern catalog` altına taşı; kapanmış Wave 2/3 paketleri (`P-04`, `P-06`, `P-07`, `P-08`, `P-09`, `P-10`, `P-11`) ve `P-12` için kısa normatif özet kartları ekle (`docs/backlog/` yalnızca tarihçe/kanıt arşivi olarak kalsın).
-  - `DESIGN.md` üstüne 1 sayfalık **"Ekran Tipine Göre Zorunlu Bileşen Matrisi"** (Liste / Oluşturma-Düzenleme Formu / Karar-Yan Akış / Okuma Ekranı) ekle.
-- **Çıkış kapısı:** `npm run build`, `npm run bundle:check`, `npm test -- --run`, Hosted CI yeşil.
+Aşağıdaki beş madde ürün sahibi kararı gelene kadar yalnızca **öneri** niteliğindedir; onaylanmadan koda veya politika dosyalarına uygulanmaz.
 
-### Faz 1 — Eksik form primitifleri ve sıfır-istisna sınır testleri (3 PR)
-
-- **PR 1A (`PhoneInput`):** Kalan 5 dosyadaki 6 ham `type="tel"` alanını `PhoneInput`'a taşı; `web/tests/phone-input-boundary.test.ts` ekle.
-- **PR 1B (`StaffSelect`):** Ortak `StaffSelect` bileşenini ve `useStaffOptions` yükleme/retry/401/403 sözleşmesini ekle; en yüksek tekrarlı oluşturma/düzenleme formları ile `JobFilters.tsx`'teki ham UUID filtrelerini geçir (diğer tüketiciler kademeli).
-- **PR 1C (`PasswordInput`, `QuantityInput` ve envanterler):** `PasswordInput` (8 ham parola + 2 giriş ekranı toggle birleştirmesi), `QuantityInput` (6 adet alanı), K-2/K-3 kararlarına göre Checkbox/Tablo netleştirmesi ve `UI-GUARD-001` mutasyon formu envanter testi.
-- **Çıkış kapısı:** Her PR kendi birim + regresyon testleri, ilgili Playwright kontrolleri ve Hosted CI ile kapanır.
-
-### Faz 2 — CSS hijyeni ve sürdürülebilir CI/kanıt düzeni (2 PR)
-
-- **PR 2A (CSS dondurma ve kırılım temizliği):**
-  - `DESIGN.md`'ye **"`web/src/styles.css` dondurma"** kuralı ekle: yeni modüller kendi kapsamlı CSS dosyalarını taşır (`messaging/messaging.css` modeli); yeni global seçici eklenmez.
-  - 26 yinelenen üst-düzey seçiciyi ve 200% metin büyütmede yanlış tetiklenen `px` `@media` bloklarını (`390px`, `479px`, `720px`) 4 kanonik `rem` kırılımına (`40rem`, `56rem`, `64rem`, `90rem`) veya container query'lere çek.
-- **PR 2B (Çekirdek UI-009 CI paketi ve kanıt depolama kararı):**
-  - 42 dağınık betikten çekirdek çapraz sözleşmeleri (odak dönüşü, `ListSearch`, `WheelDateTimeField`, `DrawerCloseButton`, `PhoneInput`, 403/boş/hata durumları) kapsayan tek bir hızlı `smoke:ui-009-core` paketini `.github/workflows/ci.yml` içine bağla.
-  - K-4 onayıyla `DECISIONS.md` UI-003 güncellemesi: yeni görsel kanıt PNG'leri git reposu yerine CI artifact / etiketli GitHub Release asset olarak saklansın; repo içinde yalnızca kısa özet + reprodüksiyon komutu + bağlantı tutulsun (mevcut arşivlenmiş `docs/evidence/` dosyaları geçmiş bütünlüğü için ayrı karar olmadan silinmez).
-
-### Faz 3 — UI-009 kapanışı ve yeni modül zemini
-
-- Kurulu macOS Safari ve fiziksel klavye ile P-12 doğrulamasının tamamlanması (`2026-12-12-p12-native-date-time-keyboard-follow-up.md`).
-- P-13 (Rhythm: boşluk/yoğunluk/tipografi/azaltılmış hareket) paketinin kapsamlı kapanışı.
-- UI-009 programının resmen kapatılarak yeni ürün modüllerinin (Muhasebe, Bakım, Depo) doğrudan `DESIGN.md` matrisi + sınır testleri üzerinden geliştirilmesi.
-
-## 7. Sahip karar tablosu (uygulama öncesi netleştirilecekler)
-
-| Karar | Seçenekler | Önerilen yön |
+| Karar | Önerilen yön (öneri) | Korunacak davranış ve sınırlar |
 | --- | --- | --- |
-| **K-1 · `DESIGN.md` katalog birleştirme** | A) Wave 2/3 özet kartlarını `DESIGN.md`'ye al · B) Backlog dosyalarında bırak | **A** — tek kaynak (SSoT) geri kazanılır, ajan bağlam yükü düşer. |
-| **K-2 · Checkbox tek standardı** | A) Operasyonel checkbox'ları `ServoraCheckbox`'a taşı · B) Native checkbox + CSS sözleşmesini standart yapıp tek kullanımlık `ServoraCheckbox`'ı kaldır | **B** (daha hafif, sıfır Ant yükü) veya **A** (tutarlı Ant görünümü) — ikisinden biri seçilip çift standart kapatılmalı. |
-| **K-3 · Tablo tek standardı** | A) Operasyonel veri tablolarında `OperationalTable` (hafif, native `<table>`) standart + yalnızca sıralama/karmaşık kolon gerektiren raporlarda `ServoraTable` · B) Tümünü `ServoraTable`'a taşı | **A** — kural açıkça `DESIGN.md`'ye yazılsın. |
-| **K-4 · Yeni görsel kanıt depolama** | A) Yeni PNG'ler CI artifact / Release asset, repoda yalnızca README + bağlantı · B) Repoya PNG eklemeye devam | **A** — 190 MB'lık büyüme durur; mevcut tarihsel kanıtlar korunur. |
-| **K-5 · `JobFilters` canlı arama geçmişi** | A) Canlı arama `replace: true` (`CustomerList`/`ProductList` ile uyumlu), explicit `Ara`/filtre `push` · B) Mevcut `push` davranışı kalsın | **A** — 3 ana listede Geri tuşu davranışı tutarlı olur. |
+| **K-1 · `DESIGN.md` katalog özeti** | **A — kapsam etiketleriyle tek tablo** | Ekran türü, geçerli kural, ortak bileşen, pilot sınırı, açık istisna, test ve kanıt bağlantısını tek tabloda göster; pilot kapsamlarını genel kural gibi genişletme. |
+| **K-2 · Checkbox standardı** | **B — basit kontroller için native checkbox** *(alternatif: A — `ServoraCheckbox`)* | Native checkbox + ortak CSS varsayılan olsun. Mevcut `ServoraCheckbox` kaldırılmadan önce klavye, etiket, odak, devre dışı durum ve form gönderimi karşılaştırılmalı; B seçilirse [`DESIGN.md:782`](../../DESIGN.md) adaptör listesi ve `JobFilters` test/sınır etkileri birlikte güncellenmelidir. |
+| **K-3 · Tablo standardı** | **A — katmanlı tablo kuralı** | Operasyonel listede `OperationalTable`, sıralama/karmaşık kolon gerektiren raporda gerekçeli adaptör (`ServoraTable` / `StaffPerformanceTable`). Grafik ve takvimlerin erişilebilir veri tablolarını (`BusinessTrend`, `report-charts`) koru. |
+| **K-4 · Yeni görsel kanıt depolama** | **A — kalıcı dış arşiv + repoda özet** | [Mevcut akış](../ui/visual-review-workflow.md) kalıcı dış kanıta izin verir. Repoda ölçüm, kaynak sürümü, betik, komut, kalıcı bağlantı ve SHA-256 tut; süresi dolan tek CI artifact bağlantısına dayanma; mevcut arşivlenmiş `docs/evidence/` dosyalarını silme. |
+| **K-5 · İşler canlı arama geçmişi** | **A — canlı yazma/temizleme `replace`** | Yazma ve temizleme mevcut geçmiş kaydını güncellesin (`CustomerList`/`ProductList` ile uyumlu). Açık filtre uygulaması, sayfa veya görünüm değişimi anlamlıysa yeni kayıt açsın. Enter bekleyen aramayı bir kez uygulasın; aynı URL'yi tekrar ekleme; kelime boşluğu ve filtre geçmişi testlerini koru. |
 
-## 8. Kapsam sınırı ve yetki notu
+## 6. Sıralı uygulama yol haritası (#741 sonrası öneri)
 
-Bu doküman yalnızca denetim özeti ve önerilen yol haritasıdır. Tek başına kod değişikliği, `DESIGN.md` / `DECISIONS.md` / `AGENTS.md` politika güncellemesi, CI değişikliği, kanıt silme veya production yayını yetkisi vermez. Her faz ve karar noktası kendi PR'ında sahip onayı ve gereken doğrulama kapılarıyla yürütülür.
+Her adım kendi küçük, bağımsız incelenebilir PR'ında yürütülür. Her işte güncel `main` ile kapsamı tekrar karşılaştır; varsa aynı işi yapan açık PR'ı ve önceki kanıtı kontrol et; onaylanan değişiklikte önce eski davranışı ölç veya hata veren testi göster.
+
+| Sıra | İş | Önerilen kapsam ve tamamlanma ölçütü |
+| --- | --- | --- |
+| **1** | **Ortak üst çubuk (%200 metin taşması)** | Yukarıdaki 132 ölçümlük matriste (`1024–1200 px` dahil) sayfa taşması `0`. Hesap menüsü, bildirim ve arama görünür, klavyeyle erişilir ve hedef boyutları korunur. Sorunu içeriği kırparak gizleme. |
+| **2** | **Üç CSS değişkeni ve koruyucu test (H-1)** | 6 tanımsız kullanım (`--surface`, `--text`, 4× `--radius`) bağlama uygun kanonik değişkenlerle düzeltilir. CSS sözleşme testi tanımsız örnekte kırılır; geçerli yedek değerleri, yerel kapsamı ve koddan sağlanan değerleri ayırt eder. Üç ekran durumunu tekrar ölç. |
+| **3** | **Katalog ve P-05 hizalaması (H-2, H-3)** | K-1 onayıyla kapsam tablosunu `DESIGN.md`'ye ekle; #727, #733, #737 birleşimlerini ve P-13 (`#740`) durumunu yansıt; `DESIGN.md:753` Ant `Tabs` metnini `antd-boundary.test.ts` ile hizala (mevcut yasağı koru). Pilot sonuçları, genel kurallar ve açık kabul işleri ayırt edilebilsin. |
+| **4** | **Canlı arama tutarlılığı ve rapor izlemesi (K-5)** | K-5 onayıyla İşler'de yazma, Enter, temizleme, Geri/İleri, URL'den açma, sayfa sıfırlama, pano/liste ve gelişmiş filtre taslağını sına. Müşteri raporundaki aralıklı bulguyu ayrı testle izle: istek yokluğu / yanıt zaman aşımı / HTTP hatasını ayır; `from`/`to` URL yerleşimi ve `formKey` remount sırasında değer ve odağı doğrula. |
+| **5** | **İşler'de adla seçim ve `StaffSelect` temeli** | [`JobFilters.tsx:278-289`](../../web/src/jobs/JobFilters.tsx) ham UUID alanlarını yetkili personel ve müşteri aramasına taşı. `JobFilters`'a 17. özel `listStaff` çağrısı eklemek yerine ortak bir `StaffSelect` temelini çıkarıp burada kullan (mevcut 13 tek-seçimli tüketiciye yayılım isteğe bağlı ve kademeli; çoklu seçim/özel rapor/dizin kapsamları ayrı kalır). Adla ara, açık seçimle kimliği uygula; personel rolünde sorumlu alanını gizli tut; eski URL, pasif kayıt, yükleniyor, boş sonuç, yeniden deneme, 401/403 ve geç yanıtı sına. |
+| **6** | **Form bileşenleri ve koruma (bağımsız PR'lar)** | Önceki birleşik paket yerine bağımsız incelenebilir PR'lara ayır: **(6a) Telefon:** boş değer, eski serbest metin, uluslararası giriş ve değişmeden kaydetmeyi (CRM yeni/tarihsel + personel kurallarını) sınamadan toplu maske uygulama; **(6b) Parola:** otomatik doldurma ve erişilebilir göster/gizle; **(6c) Ürün adedi:** `1–999.999.999` tam sayı, `inputMode="numeric"` ve boş taslak davranışı; **(6d) Form koruma envanteri:** salt dosya farkı yerine veri yazan işlem ve koruma sahibi (delegasyon dahil) üzerinden envanter; **(6e) K-2/K-3:** sahip kararına göre checkbox/tablo sadeleştirmesi. |
+| **7** | **Kalıcı CI kontrolleri, CSS kapsamı ve UI-009 kapanışı** | Kararlı odak dönüşü, canlı arama, tarih/saat, çekmece kapatma, telefon ve hata durumlarını hızlı bir UI tarayıcı paketine alıp CI'a bağla. K-4'e göre yeni kanıtları kalıcı dış arşiv + özet modeliyle sakla. Yeni modül stillerini modül kapsamında tut (`styles.css`'e yeni global seçici ekleme). P-12 kurulu macOS Safari ve fiziksel klavye ölçümünü, P-13'ü (`#740`) ve açık istisnaları ayrı izle. |
+
+## 7. Teslim kaydı ve kapsam sınırı
+
+- **Bu PR (#741) doğrulama kaydı:** Belge-içi bağlantılar, iddia–kaynak eşleşmesi ve `git diff --check` doğrulanır. Bu PR yalnızca dokümantasyondur (`[skip ci]`); kod, CSS, test, politika (`DESIGN.md`, `DECISIONS.md`, `AGENTS.md`), CI, kanıt silme, birleştirme veya production yayını yetkisi vermez.
+- **Sonraki uygulama PR'ları için teslim standardı:** Ölçülen sürüm (`main` SHA), uygulanan kural, değişen davranış, odaklı regresyon (önce başarısız/eski ölçüm, sonra geçiş), etkilenen ekranlarda önce/sonra kanıtı, çalışmayan kontroller (`NOT_RUN` — ör. fiziksel cihaz, kurulu Safari, fiziksel klavye, ekran okuyucu) ve son commit'in Hosted CI bağlantısı yazılır. Web değişikliklerinde `web/` altında `npm run build`, `npm run bundle:check`, `npm test -- --run` ve ilgili Playwright senaryoları (canlı aramada `node scripts/ui-009-p065-nine.mjs`) doğrulanır.
