@@ -271,6 +271,24 @@ Logout is safe to repeat. It revokes the current session when present and clears
 
 Staff reads their identity through `/api/auth/me` and profile through `/api/staff/me`.
 
+**Controlled address allocation (PL-D5.3).** An ADMIN creating a new user
+may supply `reassignEmailFromUserId` (UUID) alongside the normal creation
+fields. The server rechecks the current ADMIN and requires the exact same
+organization, normalized address and unused reservation version recorded by
+a committed Staff departure. A malformed ID returns 400. A missing, foreign,
+active, legacy, mismatched or consumed source returns the same
+`409 EMAIL_REALLOCATION_UNAVAILABLE`. There is no fallback to ordinary creation.
+Omitting the field keeps the existing `EMAIL_ALREADY_EXISTS` conflict.
+PATCH remains name-only.
+
+At departure the server replaces the email with a random non-deliverable
+alias and removes name and email from the creation audit payload. The
+reservation blocks ordinary creation and imports before allocation.
+On allocation the historical account keeps its inactive state and alias. The new holder has a fresh ID, explicit role, new temporary credential
+and mandatory password change. The creation audit records both identities.
+Allocation is operational history for permanent deletion. No session, device,
+message, assignment or historical permission moves with the address.
+
 Safe user responses include `id`, `organizationId`, `name`, normalized `email`, `role`, `isActive`, `mustChangePassword`, `lastLoginAt`, `version`, `createdAt`, and `updatedAt`. `GET /api/users/:userId` additionally returns the server-derived `canPermanentlyDelete` boolean and `permanentDeleteBlockers` array. Password hashes, temporary passwords, tokens, cookies, and session data are never returned.
 
 PATCH and the ordinary named user commands require `expectedVersion`, perform an atomic version-predicate update, and increment `version`. A stale mutation returns `409 USER_VERSION_CONFLICT`. Named commands accept only the fields required for that command; role and activation changes cannot be combined with a general patch. `DELETE /api/users/:userId` accepts an optional body containing only `expectedVersion` and returns `204` on success.

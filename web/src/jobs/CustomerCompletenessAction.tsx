@@ -244,7 +244,7 @@ export function CustomerCompletenessAction({ job, user, disabled = false }: {
           <label className="field-group" htmlFor="job-completeness-contact-title">Ünvan
             <input id="job-completeness-contact-title" /></label>
           <label className="field-group" htmlFor="job-completeness-contact-phone">Telefon
-            <PhoneInput id="job-completeness-contact-phone" name="job-completeness-contact-phone" /></label>
+            <PhoneInput mode="free" id="job-completeness-contact-phone" name="job-completeness-contact-phone" /></label>
           <label className="field-group" htmlFor="job-completeness-contact-email">E-posta
             <input id="job-completeness-contact-email" type="email" autoComplete="email" /></label>
         </fieldset>

@@ -82,7 +82,10 @@ function permanentDeleteBlockers(
   const blockers: PermanentDeleteBlocker[] = [];
   if (actor.id === target.id) blockers.push('SELF');
   if (target.role === 'ADMIN' && target.isActive && facts.activeAdminCount <= 1) blockers.push('LAST_ADMIN');
-  if (facts.hasBusinessHistory) blockers.push('HAS_BUSINESS_HISTORY');
+  // U3-A: departure itself is operational history, even for legacy rows
+  // without an audit event. Deletion must never substitute for address release.
+  const departedStaff = target.role === 'STAFF' && !target.isActive;
+  if (departedStaff || facts.hasBusinessHistory) blockers.push('HAS_BUSINESS_HISTORY');
   if (facts.hasActiveResponsibilities) blockers.push('HAS_ACTIVE_RESPONSIBILITIES');
   return blockers;
 }
@@ -194,7 +197,14 @@ export class PeopleService {
 
     try {
       return await this.repository.execute(async (tx) => {
-        if (await tx.findUserByEmail(normalizedEmail)) {
+        const sourceId = input.reassignEmailFromUserId;
+        if (sourceId !== undefined) {
+          const currentActor = await tx.lockUser(actor.organizationId, actor.id);
+          if (!currentActor?.isActive || currentActor.role !== 'ADMIN') throw forbidden();
+          if (!await tx.consumeDepartedEmail(actor.organizationId, sourceId, normalizedEmail)) {
+            throw new AppError('EMAIL_REALLOCATION_UNAVAILABLE', 409, 'Bu e-posta adresi yeniden tahsis edilemiyor.');
+          }
+        } else if (await tx.findUserByEmail(normalizedEmail)) {
           throw new AppError('EMAIL_ALREADY_EXISTS', 409, 'Bu e-posta adresi zaten kullanılıyor.');
         }
         if (input.staffProfile?.managerUserId) {
@@ -208,8 +218,10 @@ export class PeopleService {
           await tx.createStaffProfile({ organizationId: actor.organizationId, userId: created.id,
             ...this.cleanProfile(input.staffProfile!) });
         }
-        await tx.appendAudit(audit(actor, 'USER', created.id, 'USER_CREATED', null,
-          { name: created.name, email: created.email, role: created.role, isActive: created.isActive }));
+        const creation = audit(actor, 'USER', created.id, 'USER_CREATED', null,
+          { name: created.name, email: created.email, role: created.role, isActive: created.isActive });
+        if (sourceId !== undefined) creation.metadata.reassignEmailFromUserId = sourceId;
+        await tx.appendAudit(creation);
         return safe(created);
       });
     } catch (error) {

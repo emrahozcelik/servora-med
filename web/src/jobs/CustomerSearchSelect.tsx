@@ -18,6 +18,8 @@ export type CustomerSearchSelectProps = {
   /** Selected customer id; empty string means no selection. */
   value: string;
   onChange: (customerId: string) => void;
+  /** Historical filters keep unresolved IDs and remove the picker on access loss. */
+  filterContext?: { onAccessError: (status: 401 | 403) => void };
   /** Fires with the resolved summary on initial resolve, user select, clear and explicit pin. */
   onCustomerResolved?: (customer: CustomerSummary | null) => void;
   /** Newly created (or otherwise externally known) customer to pin without a catalog fetch. */
@@ -47,11 +49,11 @@ function optionMeta(customer: CustomerSummary) {
   return [customer.city, formatTrPhone(customer.phone)].filter((part) => part && part.trim()).join(' · ');
 }
 
-function renderLabel(customer: CustomerSummary): ReactNode {
+function renderLabel(customer: CustomerSummary, historical: boolean): ReactNode {
   const meta = optionMeta(customer);
   return (
     <span className="customer-option-label">
-      <span>{customer.name}</span>
+      <span>{customer.name}{historical && customer.status === 'inactive' && ' · Pasif'}</span>
       {meta && <span className="customer-option-meta">{meta}</span>}
     </span>
   );
@@ -70,6 +72,7 @@ export function CustomerSearchSelect({
   id,
   value,
   onChange,
+  filterContext,
   onCustomerResolved,
   pinnedCustomer,
   onReadyChange,
@@ -172,6 +175,10 @@ export function CustomerSearchSelect({
       setInitialState('ready');
     }).catch((caught) => {
       if (cancelled || !resolveGate.current.isCurrent(generation)) return;
+      if (filterContext && caught instanceof ApiError && (caught.status === 401 || caught.status === 403)) {
+        filterContext.onAccessError(caught.status);
+        return;
+      }
       if (clearValueWhenMissingRef.current && caught instanceof ApiError && caught.status === 404) {
         setPinned(null);
         onCustomerResolvedRef.current?.(null);
@@ -210,8 +217,12 @@ export function CustomerSearchSelect({
       setTotal(page.total);
       setLoadedQuery(query);
       setInitialState('ready');
-    } catch {
+    } catch (caught) {
       if (!searchGate.current.isCurrent(generation)) return;
+      if (filterContext && caught instanceof ApiError && (caught.status === 401 || caught.status === 403)) {
+        filterContext.onAccessError(caught.status);
+        return;
+      }
       // A failed search never clears results or the valid selection.
       setLoadError(query === ''
         ? 'Müşteriler yüklenemedi.'
@@ -300,10 +311,10 @@ export function CustomerSearchSelect({
   // Preserve the selected label even if it is absent from the new page.
   // Only matches for the current text are actionable.
   const visibleOptions = currentResults.map(item => ({
-    value: item.id, label: renderLabel(item), disabled: false,
+    value: item.id, label: renderLabel(item, !!filterContext), disabled: false,
   }));
   if (pinned && !currentResults.some(item => item.id === pinned.id)) {
-    visibleOptions.unshift({ value: pinned.id, label: renderLabel(pinned), disabled: true });
+    visibleOptions.unshift({ value: pinned.id, label: renderLabel(pinned, !!filterContext), disabled: true });
   }
 
   // Keep retry inside the open menu so it cannot be covered by the popup.
@@ -338,6 +349,8 @@ export function CustomerSearchSelect({
         autoClearSearchValue={false}
         searchValue={searchText}
         onSearch={setSearchText}
+        labelRender={filterContext ? ({ label }) => label ?? (initialState === 'loading'
+          ? 'Müşteri yükleniyor…' : 'Seçili müşteri bulunamadı') : undefined}
         value={value === '' ? undefined : value}
         onChange={handleChange}
         options={visibleOptions}

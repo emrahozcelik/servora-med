@@ -474,6 +474,9 @@ jobs:
           bash ../ops/ci/prefetch-playwright-apt-deps.sh
           npx playwright install --with-deps chromium webkit
       - run: npm run smoke:production-dist
+      - name: UI-009 browser regressions
+        timeout-minutes: 3
+        run: npm run smoke:ui009
       - run: npm run smoke:responsive
       - name: Overdue six-row pagination visual acceptance
         run: node scripts/overdue-pagination-smoke.mjs

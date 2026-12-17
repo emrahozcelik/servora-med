@@ -1,3 +1,4 @@
+import { quantityInput, parseProductQuantity } from './jobs/product-quantity';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import {
@@ -114,7 +115,7 @@ export function DeliveryCreateView({ user, onCancel, onCreated, initialCustomerI
   const [staff, setStaff] = useState<StaffProfile[]>([]);
   const [staffState, setStaffState] = useState<'loading' | 'ready' | 'error'>(user.role === 'STAFF' ? 'ready' : 'loading');
   const [assignedTo, setAssignedTo] = useState(user.role === 'STAFF' ? user.id : '');
-  const [selectedProducts, setSelectedProducts] = useState<Array<{ product: Product; quantity: number | '' }>>([]);
+  const [selectedProducts, setSelectedProducts] = useState<Array<{ product: Product; quantity: string }>>([]);
   const [scheduledLocal, setScheduledLocal] = useState(
     () => defaultScheduledLocalValue(new Date()),
   );
@@ -215,7 +216,7 @@ export function DeliveryCreateView({ user, onCancel, onCreated, initialCustomerI
   function addSelectedProduct(product: Product) {
     setSelectedProducts((current) => current.some((entry) => entry.product.id === product.id)
       ? current
-      : [...current, { product, quantity: 1 }]);
+      : [...current, { product, quantity: '1' }]);
   }
 
   function removeSelectedProduct(productId: string) {
@@ -225,7 +226,7 @@ export function DeliveryCreateView({ user, onCancel, onCreated, initialCustomerI
   function updateSelectedQuantity(productId: string, value: string) {
     setSelectedProducts((current) => current.map((entry) => (
       entry.product.id === productId
-        ? { ...entry, quantity: value === '' ? '' : Number(value) }
+        ? { ...entry, quantity: value }
         : entry
     )));
   }
@@ -289,11 +290,11 @@ export function DeliveryCreateView({ user, onCancel, onCreated, initialCustomerI
       const selectedAssignee = user.role === 'STAFF' ? user.id : String(data.get('assignedTo') ?? '');
       if (!selectedAssignee) throw new Error('Geçerli bir sorumlu personel seçin.');
       const items = selectedProducts.map((entry) => {
-        if (entry.quantity === '' || !Number.isInteger(entry.quantity)
-          || entry.quantity < 1 || entry.quantity > 999_999_999) {
+        const quantity = parseProductQuantity(entry.quantity);
+        if (quantity === null) {
           throw new Error(`${entry.product.name} için 1–999999999 arasında tam sayı adet girin.`);
         }
-        return { productId: entry.product.id, quantity: entry.quantity };
+        return { productId: entry.product.id, quantity };
       });
       const request = buildProductDeliveryRequest(user, {
         customerId: customer.id,
@@ -389,8 +390,7 @@ export function DeliveryCreateView({ user, onCancel, onCreated, initialCustomerI
         onAdd={addSelectedProduct} onRemove={removeSelectedProduct} disabled={semanticInputsDisabled || !customerReady}
         renderQuantity={(product) => <>
           <label htmlFor={`delivery-quantity-${product.id}`}>Miktar<span className="sr-only">: {product.name}</span></label>
-          <input className="form-control" id={`delivery-quantity-${product.id}`} type="number" min="1" max="999999999" step="1"
-            inputMode="numeric" value={selectedProducts.find((entry) => entry.product.id === product.id)!.quantity}
+          <input className="form-control" id={`delivery-quantity-${product.id}`} {...quantityInput} value={selectedProducts.find((entry) => entry.product.id === product.id)!.quantity}
             required disabled={semanticInputsDisabled}
             onChange={(event) => updateSelectedQuantity(product.id, event.target.value)} />
         </>} />

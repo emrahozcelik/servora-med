@@ -342,6 +342,35 @@ describe.skipIf(!databaseUrl)('User/Staff lifecycle PostgreSQL acceptance', () =
     });
   });
 
+  it('PL-D5 keeps a departed Staff identity and address reserved even without job or audit rows', async () => {
+    await withIsolatedDatabase(async (pool, store) => {
+      await runMigrations({ migrationsDirectory, store, logger: { info() {}, error() {} } });
+      const organizationId = await createOrganization(pool, 'Departure test');
+      const admin = await createUser(pool, organizationId, 'ADMIN');
+      const departed = await createUser(pool, organizationId, 'STAFF', { active: false });
+      const service = await createService(pool);
+
+      await expect(service.deleteUser(admin, departed.id, departed.version)).rejects.toMatchObject({
+        code: 'USER_PERMANENT_DELETE_BLOCKED', statusCode: 409,
+      });
+      await expect(service.getUser(admin, departed.id)).resolves.toMatchObject({
+        canPermanentlyDelete: false, permanentDeleteBlockers: ['HAS_BUSINESS_HISTORY'],
+      });
+      await expect(service.createUser(admin, {
+        role: 'MANAGER', name: 'Replacement', email: departed.email.toUpperCase(), temporaryPassword: 'test-only',
+      })).rejects.toMatchObject({ code: 'EMAIL_ALREADY_EXISTS' });
+      expect((await pool.query(
+        `SELECT id FROM users WHERE lower(email) = lower($1) AND NOT is_active`, [departed.email],
+      )).rows).toEqual([{ id: departed.id }]);
+      expect((await pool.query(
+        `SELECT id FROM audit_events WHERE subject_id = $1 AND event_type = 'USER_DELETED'`, [departed.id],
+      )).rows).toHaveLength(0);
+
+      const manager = await createUser(pool, organizationId, 'MANAGER', { active: false });
+      await expect(service.deleteUser(admin, manager.id, manager.version)).resolves.toBeUndefined();
+    });
+  });
+
   it('serializes concurrent Admin deletes so one active Admin always remains', async () => {
     await withIsolatedDatabase(async (pool, store) => {
       await runMigrations({ migrationsDirectory, store, logger: { info() {}, error() {} } });

@@ -194,6 +194,24 @@ try {
       }
     }
 
+    const meetings = page.locator('[data-pager="sales-meeting"]');
+    const proposals = page.locator('[data-pager="proposal"]');
+    check(await meetings.locator('.servora-operational-table__desktop').isVisible() === (width > 720),
+      `${width}: meeting table visibility`);
+    check(await meetings.locator('.servora-operational-table__mobile').isVisible() === (width <= 720),
+      `${width}: meeting cards visibility`);
+    if (width === 390) {
+      await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+      await page.evaluate(() => document.fonts.ready);
+      check(!(await page.evaluate(rectScript)).overflow, '390px at 200% text: horizontal overflow');
+      for (const queue of [meetings, proposals]) {
+        check(await queue.evaluate(element => {
+          const box = element.getBoundingClientRect();
+          return box.left >= -1 && box.right <= window.innerWidth + 1;
+        }), '390px at 200% text: queue extends beyond viewport');
+      }
+    }
+
     results.push({
       width, height, pageSize: PAGE_SIZE,
       tablePaginators: measured.tablePaginators,

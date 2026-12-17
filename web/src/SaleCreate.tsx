@@ -1,3 +1,4 @@
+import { quantityInput, parseProductQuantity } from './jobs/product-quantity';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ProductSelect } from './ProductSelect';
 import { type CurrentUser } from './services/api';
@@ -15,7 +16,7 @@ import { SaleContactSelect } from './jobs/SaleContactSelect';
 import { PageHeader } from './ui/PageHeader';
 import { WheelDateTimeField } from './ui/WheelDateTimeField';
 import { RecordDescriptions } from './ui/antd';
-import { loadSaleProducts, saleCount } from './jobs/sale-form';
+import { loadSaleProducts } from './jobs/sale-form';
 import { paths } from './paths';
 import { useRealtimeInvalidation } from './realtime/RealtimeProvider';
 import { useUnsavedChanges } from './navigation/unsaved-changes';
@@ -106,14 +107,14 @@ function VisitSaleCreateScreen({ visitId, user, onCancel, onCreated }: {
     event.preventDefault();
     if (sending.current || ambiguous || !context?.eligible || !context.customer) return;
     if (!title.trim() || Array.from(title.trim()).length > 255 || Array.from(description.trim()).length > 4000
-      || products.length < 1 || products.length > 25 || products.some((row) => saleCount(row.quantity) === null)) {
+      || products.length < 1 || products.length > 25 || products.some((row) => parseProductQuantity(row.quantity) === null)) {
       setError('Başlık, en az bir ürün ve 1–999999999 arasında tam sayı adet girin.'); return;
     }
     let soldAt: string;
     try { soldAt = localDateTimeToIso(soldLocal); } catch { setError('Geçerli satış tarihi ve saati girin.'); return; }
     const input: SaleCreateInput = { clientActionId: crypto.randomUUID(), expectedSourceVersion: context.sourceVersion,
       title: title.trim(), description: description.trim() || null, soldAt, saleContactId: contact?.id ?? null,
-      items: products.map((row) => ({ productId: row.product.id, quantity: saleCount(row.quantity)! })) };
+      items: products.map((row) => ({ productId: row.product.id, quantity: parseProductQuantity(row.quantity)! })) };
     attempt.current = input; void send(input);
   }
   return <main className="workspace sale-create">
@@ -151,7 +152,7 @@ function VisitSaleCreateScreen({ visitId, user, onCancel, onCreated }: {
           onAdd={(product) => { if (products.length >= 25) { setError('En fazla 25 farklı ürün seçebilirsiniz.'); return; }
             setProducts((rows) => rows.some((row) => row.product.id === product.id) ? rows : [...rows, { product, quantity: '1' }]); }}
           onRemove={(id) => setProducts((rows) => rows.filter((row) => row.product.id !== id))}
-          renderQuantity={(product) => <label className="field-group sale-quantity-field">Adet<input type="number" aria-label={product.name + ' satış adedi'} min="1" max="999999999" step="1" inputMode="numeric"
+          renderQuantity={(product) => <label className="field-group sale-quantity-field">Adet<input {...quantityInput} aria-label={product.name + ' satış adedi'}
             value={products.find((row) => row.product.id === product.id)?.quantity ?? ''} onChange={(e) => setProducts((rows) => rows.map((row) => row.product.id === product.id ? { ...row, quantity: e.target.value } : row))} /></label>} />
         <div className="field-group"><label htmlFor="sale-description">Açıklama (isteğe bağlı)</label><textarea id="sale-description" rows={3} maxLength={4000} value={description} onChange={(e) => setDescription(e.target.value)} /></div>
       </fieldset>
@@ -233,7 +234,7 @@ function StandaloneSaleCreateScreen({ user, onCancel, onCreated }: {
     if (!customer || customer.status === 'inactive') { setError('Geçerli bir müşteri seçin.'); return; }
     const assignee = user.role === 'STAFF' ? user.id : assignedTo;
     if (!assignee) { setError('Geçerli bir sorumlu personel seçin.'); return; }
-    if (products.length < 1 || products.length > 25 || products.some((row) => saleCount(row.quantity) === null)) {
+    if (products.length < 1 || products.length > 25 || products.some((row) => parseProductQuantity(row.quantity) === null)) {
       setError('En az bir ürün ve 1–999999999 arasında tam sayı adet girin.'); return;
     }
     if (Array.from(description.trim()).length > 4000) { setError('Açıklama en fazla 4000 karakter olabilir.'); return; }
@@ -243,7 +244,7 @@ function StandaloneSaleCreateScreen({ user, onCancel, onCreated }: {
       clientActionId: crypto.randomUUID(), title: standaloneSaleTitle(customer.name),
       description: description.trim() || null, customerId: customer.id, assignedTo: assignee,
       soldAt, saleContactId: contact?.id ?? null,
-      items: products.map((row) => ({ productId: row.product.id, quantity: saleCount(row.quantity)! })),
+      items: products.map((row) => ({ productId: row.product.id, quantity: parseProductQuantity(row.quantity)! })),
     };
     attempt.current = input; void send(input);
   }
@@ -285,7 +286,7 @@ function StandaloneSaleCreateScreen({ user, onCancel, onCreated }: {
           onAdd={(product) => { if (products.length >= 25) { setError('En fazla 25 farklı ürün seçebilirsiniz.'); return; }
             setProducts((rows) => rows.some((row) => row.product.id === product.id) ? rows : [...rows, { product, quantity: '1' }]); }}
           onRemove={(id) => setProducts((rows) => rows.filter((row) => row.product.id !== id))}
-          renderQuantity={(product) => <label className="field-group sale-quantity-field">Adet<input type="number" aria-label={product.name + ' satış adedi'} min="1" max="999999999" step="1" inputMode="numeric"
+          renderQuantity={(product) => <label className="field-group sale-quantity-field">Adet<input {...quantityInput} aria-label={product.name + ' satış adedi'}
             value={products.find((row) => row.product.id === product.id)?.quantity ?? ''} onChange={(event) => setProducts((rows) => rows.map((row) => row.product.id === product.id ? { ...row, quantity: event.target.value } : row))} /></label>} />
         <div className="field-group"><label htmlFor="sale-description">Açıklama (isteğe bağlı)</label>
           <textarea id="sale-description" rows={3} maxLength={4000} value={description} onChange={(event) => setDescription(event.target.value)} /></div>

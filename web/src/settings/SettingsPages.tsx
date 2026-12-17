@@ -1,3 +1,4 @@
+import { PasswordInput } from '../ui/PasswordInput';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -220,12 +221,12 @@ export function SecuritySettingsPage({ onSessionEnded }: { onSessionEnded: () =>
       {error && <div className="form-error" role="alert" tabIndex={-1} ref={errorRef}>{error}</div>}
       <form onSubmit={submit}>
         <div className="field-group"><label htmlFor="settings-current-password">Mevcut parola</label>
-          <input id="settings-current-password" name="currentPassword" type="password" autoComplete="current-password" required disabled={pending} /></div>
+          <PasswordInput id="settings-current-password" name="currentPassword" required disabled={pending} /></div>
         <div className="field-group"><label htmlFor="settings-new-password">Yeni parola</label>
-          <input id="settings-new-password" name="newPassword" type="password" autoComplete="new-password" minLength={NEW_PASSWORD_MIN_LENGTH} maxLength={NEW_PASSWORD_MAX_LENGTH} required disabled={pending} aria-describedby="settings-password-hint" />
+          <PasswordInput id="settings-new-password" name="newPassword" minLength={NEW_PASSWORD_MIN_LENGTH} maxLength={NEW_PASSWORD_MAX_LENGTH} required disabled={pending} aria-describedby="settings-password-hint" />
           <p id="settings-password-hint" className="field-hint">{PASSWORD_POLICY_HINT_TR}</p></div>
         <div className="field-group"><label htmlFor="settings-password-confirmation">Yeni parolayı doğrulayın</label>
-          <input id="settings-password-confirmation" name="confirmation" type="password" autoComplete="new-password" minLength={NEW_PASSWORD_MIN_LENGTH} maxLength={NEW_PASSWORD_MAX_LENGTH} required disabled={pending} /></div>
+          <PasswordInput id="settings-password-confirmation" name="confirmation" minLength={NEW_PASSWORD_MIN_LENGTH} maxLength={NEW_PASSWORD_MAX_LENGTH} required disabled={pending} /></div>
         <button className="primary-button" type="submit" disabled={pending}>{pending ? 'Değiştiriliyor…' : 'Parolayı değiştir'}</button>
       </form>
     </OperationalCard>

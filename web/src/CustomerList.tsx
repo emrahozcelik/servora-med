@@ -433,7 +433,7 @@ export function CustomerCreateForm({ staff, pending, similarCustomers, fieldErro
         <p id="customer-name-help" className="form-help">Klinik, poliklinik, şirket veya kişi adı yazabilirsiniz.</p>
       </div>{fieldErrors.name && <p className="field-error" id="customer-name-error">{fieldErrors.name}</p>}
       <div className="field-group"><label htmlFor="customer-phone">Telefon (isteğe bağlı)</label>
-        <PhoneInput id="customer-phone" name="phone" onChange={onPhoneChange} disabled={pending} invalid={Boolean(fieldErrors.phone)}
+        <PhoneInput mode="tr" id="customer-phone" name="phone" onChange={onPhoneChange} disabled={pending} invalid={Boolean(fieldErrors.phone)}
           describedBy={fieldErrors.phone ? 'customer-phone-error customer-phone-help' : 'customer-phone-help'} />
         {fieldErrors.phone && <p className="field-error" id="customer-phone-error">{fieldErrors.phone}</p>}
         <p id="customer-phone-help" className="form-help">Örnek (0532) 123 45 67</p>
@@ -463,7 +463,7 @@ export function CustomerCreateForm({ staff, pending, similarCustomers, fieldErro
           <div className="field-group"><label htmlFor="customer-contact-title">Görev / ünvan
             <input id="customer-contact-title" name="contactTitle" autoComplete="off" disabled={pending} /></label></div>
           <div className="customer-form-pair">
-            <label className="field-group" htmlFor="customer-contact-phone">Telefon<input id="customer-contact-phone" name="contactPhone" type="tel" disabled={pending} /></label>
+            <label className="field-group" htmlFor="customer-contact-phone">Telefon<PhoneInput mode="free" id="customer-contact-phone" name="contactPhone" disabled={pending} /></label>
             <label className="field-group" htmlFor="customer-contact-email">E-posta<input id="customer-contact-email" name="contactEmail" type="email" disabled={pending} /></label>
           </div>
         </div>

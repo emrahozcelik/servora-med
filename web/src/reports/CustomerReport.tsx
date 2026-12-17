@@ -184,11 +184,17 @@ export function CustomerReport() {
   const { from, to, offset } = state;
   const searchText = state.search;
   const [draft, setDraft] = useState(searchText);
+  const submittedSearch = useRef<string | null>(null);
   useEffect(() => {
+    // A local URL update can finish after the next keystroke.
+    const local = submittedSearch.current === searchText;
+    submittedSearch.current = null;
+    if (local) return;
     setDraft(current => current.trim() === searchText ? current : searchText);
   }, [searchText]);
   const pending = draft.trim() !== searchText;
   function applySearch(value: string) {
+    submittedSearch.current = value;
     // Only the URL owns applied criteria. Do not submit the other form drafts.
     setSearch(customerSearch({ ...state, search: value, offset: 0 }), { replace: true });
   }
@@ -315,9 +321,8 @@ export function CustomerReport() {
       range={rangeContext}
     >
       <ReportDateRangeForm
-        formKey={JSON.stringify([
-          state.from, state.to, state.status, state.customerType, resetKey,
-        ])}
+        // The first response fills in the dates while search may already have focus.
+        formKey={JSON.stringify([state.status, state.customerType, resetKey])}
         from={state.from ?? ''}
         to={state.to ?? ''}
         filterError={formError}

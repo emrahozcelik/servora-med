@@ -799,7 +799,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .report-customer-metrics dt { color: var(--muted); font-size: 0.8125rem; }
 .report-customer-metrics dd { margin: 0.2rem 0 0; font-size: 1.2rem; font-weight: 720; font-variant-numeric: tabular-nums; }
 .report-customer-work-types { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.75rem; }
-.report-customer-chip { padding: 0.25rem 0.6rem; border: 1px solid var(--rule); border-radius: var(--radius-chip); background: var(--surface); color: var(--muted); font-size: 0.8125rem; white-space: nowrap; }
+.report-customer-chip { padding: 0.25rem 0.6rem; border: 1px solid var(--rule); border-radius: var(--radius-chip); background: var(--canvas); color: var(--muted); font-size: 0.8125rem; white-space: nowrap; }
 
 /* R3: proposal expand control — compact square chevron, scoped (not a global
    button restyle). Overrides the global `button { min-height }` within this
@@ -830,6 +830,16 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 @media (min-width: 64rem) {
   .report-customer-metrics--current { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .report-customer-metrics--period { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* At large text sizes the sidebar can leave less than a mobile column for metrics. */
+  .report-customer-collection, .report-customer-unassigned { container: customer-summary / inline-size; }
+  @container customer-summary (width < 32rem) {
+    .report-customer-row,
+    .report-customer-metrics,
+    .report-customer-unassigned-metrics {
+      grid-template-columns: minmax(0, 1fr);
+      overflow-wrap: anywhere;
+    }
+  }
 }
 .report-active-filters { display: flex; justify-content: flex-end; margin-bottom: 0.75rem; }
 .report-customer-recovery { padding: 1.5rem; border: 1px solid var(--rule); border-radius: 0.85rem; background: var(--paper); }
@@ -2236,6 +2246,19 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 }
 .job-filter-primary .field-group,
 .job-filter-secondary .field-group { margin: 0; min-width: 0; }
+/* Let the owned combobox size its internal search input. */
+.job-filter-select { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; min-width: 0; }
+.job-filter-select label { font-size: 0.9rem; font-weight: 680; }
+.job-filter-select .servora-select { min-height: var(--control-height); }
+.job-filter-select .servora-ant-select-input { min-height: 0; scroll-margin-block: 1.25rem; }
+.job-filter-select .servora-ant-select-clear {
+  top: 50%;
+  margin-top: 0;
+  transform: translateY(-50%);
+  inset-inline-end: 0;
+  width: var(--control-height);
+  height: var(--control-height);
+}
 .job-filter-search { min-width: 0; }
 /* Usable content width, not viewport: sidebar at 1024px leaves ~720px main.
    Collapse early enough for the 721–860 mid-band to avoid clipped controls. */
@@ -2275,27 +2298,8 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   padding-top: 1rem;
   min-width: 0;
 }
-/* AntD checkbox owns its dimensions; this container only aligns it with the
-   other filter controls. Deliberately NOT a .field-group so the generic
-   full-width control rules cannot restyle the checkbox input, and the
-   global `input { min-height }` rule is scoped out here. */
-.job-filter-checkbox {
-  display: flex;
-  align-items: center;
-  min-height: var(--control-height);
-  min-width: 0;
-}
-.job-filter-checkbox input {
-  min-height: 0;
-}
-.job-filter-checkbox .servora-ant-checkbox-wrapper {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  font-weight: 680;
-  font-size: 0.9rem;
-  color: var(--ink);
-}
+.job-filter-checkbox { min-width: 0; }
+.job-filter-checkbox .form-checkbox-row { margin-top: 0; }
 .job-results {
   min-width: 0;
   max-width: 100%;
@@ -2759,7 +2763,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .shell-error { width: min(100% - 2rem, 68rem); margin: 0 auto 2rem; }
 .success-message { margin-bottom: 1.5rem; padding: 0.8rem 0.9rem; border: 1px solid var(--border-success); border-radius: 0.6rem; color: var(--success); background: var(--success-soft); }
 .conflict-actions { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; padding: 0.9rem; border: 1px solid var(--border-warning); border-radius: 0.6rem; background: var(--warning-wash); }
-.conflict-actions p { margin: 0; color: var(--text); line-height: 1.5; }
+.conflict-actions p { margin: 0; color: var(--ink); line-height: 1.5; }
 .record-commands:focus { outline: 3px solid var(--focus); outline-offset: 3px; }
 .delivery-create { width: min(100% - 2rem, 42rem); margin: clamp(2rem, 6vh, 4rem) auto; }
 .task-create { width: min(100% - 2rem, 42rem); margin: clamp(2rem, 6vh, 4rem) auto; }
@@ -5505,10 +5509,10 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .authenticated-shell {
     display: grid;
     grid-template-columns: minmax(15rem, 17rem) minmax(0, 1fr);
-    grid-template-rows: 3.75rem minmax(0, 1fr);
+    grid-template-rows: minmax(3.75rem, auto) minmax(0, 1fr);
   }
   /* Quiet canvas shell frame; paper content column is the operational surface. */
-  .authenticated-shell--desktop { background: var(--canvas); }
+  .authenticated-shell--desktop { background: var(--canvas); container: desktop-shell / inline-size; }
   .shell-sidebar {
     display: flex;
     grid-row: 1 / -1;
@@ -5586,6 +5590,36 @@ a + .follow-up-badge { margin-left: 0.5rem; }
      so the page header does not repeat it: one primary create per viewport. */
   .page-create-action {
     display: none;
+  }
+  /* At enlarged desktop text, drop the decorative shortcut hint before the
+     search trigger shrinks to its icon-only minimum width. */
+  @container desktop-shell (width < 52rem) {
+    .desktop-shell-search-trigger {
+      padding-inline: 0.45rem;
+      gap: 0.35rem;
+    }
+    .desktop-shell-search-trigger .shell-kbd { display: none; }
+  }
+  /* Reserve 17rem for navigation and 25rem for actions and padding.
+     Container rem units follow the actual root text size. */
+  @container desktop-shell (width < 42rem) {
+    .desktop-shell-topbar {
+      display: grid;
+      grid-template-columns: var(--control-height) minmax(0, 1fr) minmax(8rem, auto);
+      justify-items: end;
+      row-gap: 0.25rem;
+    }
+    .desktop-shell-search-trigger {
+      grid-column: span 2;
+      width: 100%;
+      padding-inline: 0.35rem;
+      gap: 0.25rem;
+    }
+    .desktop-shell-topbar > .notification-center { padding-inline: 0; }
+    .desktop-shell-topbar > .shell-user-menu {
+      grid-column: span 2;
+      max-width: 100%;
+    }
   }
   .desktop-shell-create-icon {
     flex: 0 0 auto;
@@ -7334,7 +7368,7 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   font-size: 0.8125rem;
 }
 
-.customer-search-select { width: 100%; min-width: 0; }
+.staff-select, .customer-search-select { width: 100%; min-width: 0; }
 .customer-option-label { display: inline-flex; gap: 0.25rem; min-width: 0; max-width: 100%; }
 .customer-option-label > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .customer-option-meta { flex: none; color: var(--muted); font-size: 0.8125rem; }

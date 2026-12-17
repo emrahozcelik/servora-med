@@ -52,6 +52,10 @@ All permissions are enforced by the backend. Hiding an action in the UI is not a
 - An offboarded (inactive) Staff user cannot be reactivated; the server rejects
   it with `OFFBOARDED_STAFF_REACTIVATION_FORBIDDEN`. Admin and Manager users can
   be deactivated and reactivated.
+- Staff departure itself counts as operational history for permanent deletion,
+  even if the person had no assignments or the original audit event is missing.
+  Keep the inactive identity. Address release requires the separate PL-D5.3
+  process and cannot be triggered by deleting the account.
 - Managed demo data is retired (`DECISIONS.md` DATA-001). There is one data
   universe and no demo-only user deletion rule; permanent deletion depends only
   on the blockers below.

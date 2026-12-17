@@ -160,9 +160,14 @@ function JobWorkspaceContent({
     const nextState = parseJobSearch(next);
     const changed = filters.view === 'board' && nextState.view === 'list';
     const nextSearch = next.toString();
+    if (nextSearch === canonicalKey) return;
+    // K-5: a text edit may reset pagination, but only explicit criteria
+    // changes should create a Back destination.
+    const searchOnly = filters.q !== nextState.q &&
+      applyJobFilterChanges(params, { q: nextState.q }, preferredView).toString() === nextSearch;
     modeNoticeSearch.current = changed ? (nextSearch ? `?${nextSearch}` : '') : null;
     setModeNotice(changed ? listOnlyNotice(nextState) : '');
-    setParams(next);
+    setParams(next, { replace: searchOnly });
   }
 
   function clearFilters() {
@@ -374,7 +379,7 @@ function JobWorkspaceContent({
     {filters.status === 'WAITING_APPROVAL' && (
       <p className="job-order-note">En uzun süredir onay bekleyen işler önce gösterilir.</p>
     )}
-    <JobFilters actions={filterActions} user={user} filters={filters}
+    <JobFilters onRevalidate={onRevalidate} actions={filterActions} user={user} filters={filters}
       onApply={(changes: JobFilterChanges) => {
         applyMembershipTransition(applyJobFilterChanges(params, changes, preferredView));
       }}
@@ -387,7 +392,8 @@ function JobWorkspaceContent({
         writeJobViewPreference(view);
         modeNoticeSearch.current = null;
         setModeNotice('');
-        setParams(view === 'board' ? enterBoard(params) : selectListMode(params));
+        const next = view === 'board' ? enterBoard(params) : selectListMode(params);
+        if (next.toString() !== canonicalKey) setParams(next);
       }}
       boardSupported={boardSupported} />
     {modeNotice && (

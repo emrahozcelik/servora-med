@@ -1,5 +1,9 @@
 # Backup and restore — Servora-Med
 
+> The legacy script does not reconcile Staff exits or address allocations.
+> Keep its target isolated. Use the [BR7 checkpoint procedure](./backup-recovery/br7-restore-cli.md)
+> before reopening a system with PL-D5 data.
+
 > Backup freshness alerting: the operator alerting monitor checks the age and
 > checksum validity of the latest canonical backup pair without modifying it —
 > see [operator-alerting.md](./operator-alerting.md). Host backup, restore, and

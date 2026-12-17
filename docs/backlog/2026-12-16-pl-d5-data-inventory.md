@@ -52,6 +52,59 @@ restore. The initiating ADMIN must already have offboarding authority.
 | Backup snapshots | Disaster recovery | Approved recovery window | System operator | Operator | Pending | Backup creation | Expire safely and restrict restores | Restore a pre-exit copy in isolation |
 | External cleanup and reassignment records | Prevent resurrection | Cover recoverable snapshots | Restore process and authorized operator | Operator | Pending, cover every restorable copy | Committed change | Retire only after dependent copies expire | Replay by organization and immutable ID |
 
+## Controlled allocation scope
+
+A new Staff departure replaces the login address with a random alias under
+`staff.invalid` in the exit transaction. It removes the name and email keys
+from that user's creation audit payload. A per-user SHA-256 digest of the
+immutable UUID bytes and lowercased UTF-8 address preserves the reservation
+in `USER_OFFBOARDED`. This digest is linkable and susceptible to guessing.
+Restrict access as for personal data.
+
+Ordinary creation and personnel imports check reservations across organizations.
+The unique index still protects actual addresses. A direct database write
+bypasses application checks. Only a same-organization ADMIN can consume the
+recorded version and digest once through explicit creation. The creation
+event links the two IDs. Earlier departures without a digest remain ineligible.
+
+The [BR7 drill](../operations/backup-recovery/br7-restore-cli.md) checks a
+pre-exit dump against separately captured state. A second local drill uses
+a synchronous physical standby and separate pins for the encrypted archive.
+Release still requires verified coverage through the last committed write,
+independent storage, key custody and monitoring on the actual deployment. Historical copies,
+free text, browser storage and earlier inactive accounts remain separate gates.
+
+## PL-D5.5 local impact report
+
+Run `npm run --silent people:inactive-impact` from `server` with an explicit
+`TEST_DATABASE_URL` for an isolated loopback fixture. The command accepts no
+arguments, refuses URL options and shared or protected database names, and
+has no application database fallback. It uses a read-only, repeatable-read
+transaction ending in rollback. No cleanup command or release is enabled.
+
+The JSON output aggregates all fixture organizations. It contains counts only.
+`legacyStaff` covers inactive STAFF with an ordinary address and no alias or
+digest marker. The report keeps malformed synthetic reservations separate
+as `unverifiedReservation`. Review all exceptions before planning cleanup.
+A missing departure event can reflect a legacy deactivation. A linked record
+can contribute to several categories but is counted once in each category.
+Counts of creation payloads are limited to known name or email keys. Message
+and note counts indicate links without inspecting content. Files, backups,
+browser storage and unstructured personal data need separate review.
+
+The projection drops the readable address in memory inside the SQL query and
+tests the regular creation/import matcher against a simulated reservation.
+`heldForReview` counts inconsistent legacy claims whose readable addresses
+must remain in place. `retained` counts only proven projected reservations. `previouslyAllocated` counts
+existing marked departures with a matching allocation event, holder and version
+separately. It does not approve any legacy release. A nonzero number of changed
+identity pairs, released addresses or changes in productive completions
+prevents output. Compare REPORT-002 buckets by organization, assignee,
+local approval date and work type. Summing absolute differences keeps
+opposing changes visible. This projection does not execute a
+cleanup or certify every downstream report. Production access and one-time
+cleanup require separate decisions.
+
 ## Acceptance gates
 
 1. **Address allocation.** Migration 001 still enforces global `lower(email)`

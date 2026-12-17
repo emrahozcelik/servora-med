@@ -96,6 +96,21 @@ describe('People HTTP routes', () => {
     expect(service.updateUser).toHaveBeenCalledWith(expect.objectContaining({ id: 'admin-1' }), 'staff-1', { expectedVersion: 1, name: 'Yeni Ad' });
   });
 
+  it('accepts an explicit departure ID only on creation and keeps email out of PATCH', async () => {
+    const { app, service } = await createApp();
+    const source = 'a1000000-0000-4000-8000-000000000001';
+    const payload = { name: 'Yeni', email: 'new@example.org', role: 'MANAGER', temporaryPassword: 'temporary-password' };
+    for (const reassignEmailFromUserId of [null, '', 'bad', true]) {
+      expect((await app.inject({ method: 'POST', url: '/api/users', payload: { ...payload, reassignEmailFromUserId } })).statusCode).toBe(400);
+    }
+    expect((await app.inject({ method: 'PATCH', url: '/api/users/staff-1',
+      payload: { name: 'Yeni', expectedVersion: 1, email: payload.email } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'POST', url: '/api/users',
+      payload: { ...payload, reassignEmailFromUserId: source.toUpperCase() } })).statusCode).toBe(201);
+    expect(service.createUser).toHaveBeenCalledTimes(1);
+    expect(service.createUser).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ reassignEmailFromUserId: source }));
+  });
+
   it('dispatches the Admin-only permanent delete command with an optional version', async () => {
     const { app, service } = await createApp();
     expect((await app.inject({ method: 'DELETE', url: '/api/users/staff-1', payload: { expectedVersion: 4 } })).statusCode).toBe(204);
