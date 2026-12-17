@@ -4,7 +4,8 @@ import { chromium, webkit } from 'playwright';
 import { preview } from 'vite';
 import { createApi, FIXED_CLOCK } from './ui-009-s3b-fixtures.mjs';
 
-const widths = [390, 720, 1023, 1024, 1050, 1090, 1120, 1152, 1200, 1280, 1440];
+const widths = [390, 720, 1023, 1024, 1050, 1090, 1120, 1152, 1200, 1280, 1344, 1440];
+const paths = ['jobs', 'staff', 'reports/customers', 'customers'];
 const server = await preview({ configFile: false, preview: { host: '127.0.0.1', port: 0 } });
 const base = server.resolvedUrls.local[0];
 const failures = [];
@@ -12,7 +13,7 @@ try {
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     try {
-      for (const path of ['jobs', 'staff', 'reports/customers']) {
+      for (const path of paths) {
         const page = await browser.newPage({
           viewport: { width: 390, height: 844 }, locale: 'tr-TR',
           timezoneId: 'Europe/Istanbul', serviceWorkers: 'block',
@@ -33,6 +34,7 @@ try {
         await page.goto(base + path);
         await page.locator('main h1').filter({ hasNotText: 'Sayfa yükleniyor' }).first().waitFor({ state: 'attached', timeout: 6000 });
         if (path === 'reports/customers') await page.locator('.report-customer-chip').first().waitFor();
+        if (path === 'customers') await page.locator('.customer-list-card, .customer-row, .servora-empty-state').first().waitFor();
         console.log(engine.name(), path, await page.locator('main h1').first().textContent());
         for (const width of widths) {
           await page.setViewportSize({ width, height: 844 });
@@ -49,12 +51,19 @@ try {
               const bar = document.querySelector('.desktop-shell-topbar');
               if (!bar) return issues;
               const bounds = bar.getBoundingClientRect();
+              const rootPx = parseFloat(getComputedStyle(root).fontSize);
               const buttons = bar.querySelectorAll('button');
               if (buttons.length !== 4) issues.push('missing action');
               for (const button of buttons) {
                 const rect = button.getBoundingClientRect();
                 if (rect.width < 44 || rect.height < 44 || rect.left < bounds.left || rect.right > bounds.right ||
                     rect.top < bounds.top || rect.bottom > bounds.bottom) issues.push(button.className);
+                if (button.scrollWidth > button.clientWidth + 1) {
+                  issues.push('clip ' + button.className + ' ' + button.scrollWidth + '/' + button.clientWidth);
+                }
+                if (button.classList.contains('new-job-menu-trigger') && rect.height > rootPx * 3.1) {
+                  issues.push('wrap ' + button.className + ' ' + Math.round(rect.height));
+                }
               }
               for (const icon of bar.querySelectorAll('.shell-user-menu-chevron, .desktop-shell-search-icon')) {
                 const rect = icon.getBoundingClientRect();
@@ -100,4 +109,4 @@ try {
   await server.close();
 }
 assert.deepEqual(failures, []);
-console.log('All 132 topbar measurements passed.');
+console.log(`All ${2 * paths.length * widths.length * 2} topbar measurements passed.`);
