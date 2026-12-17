@@ -74,6 +74,37 @@ Release still requires verified coverage through the last committed write,
 independent storage, key custody and monitoring on the actual deployment. Historical copies,
 free text, browser storage and earlier inactive accounts remain separate gates.
 
+## PL-D5.5 local impact report
+
+Run `npm run --silent people:inactive-impact` from `server` with an explicit
+`TEST_DATABASE_URL` for an isolated loopback fixture. The command accepts no
+arguments, refuses URL options and shared or protected database names, and
+has no application database fallback. It uses a read-only, repeatable-read
+transaction ending in rollback. No cleanup command or release is enabled.
+
+The JSON output aggregates all fixture organizations. It contains counts only.
+`legacyStaff` covers inactive STAFF with an ordinary address and no alias or
+digest marker. The report keeps malformed synthetic reservations separate
+as `unverifiedReservation`. Review all exceptions before planning cleanup.
+A missing departure event can reflect a legacy deactivation. A linked record
+can contribute to several categories but is counted once in each category.
+Counts of creation payloads are limited to known name or email keys. Message
+and note counts indicate links without inspecting content. Files, backups,
+browser storage and unstructured personal data need separate review.
+
+The projection drops the readable address in memory inside the SQL query and
+tests the regular creation/import matcher against a simulated reservation.
+`heldForReview` counts inconsistent legacy claims whose readable addresses
+must remain in place. `retained` counts only proven projected reservations. `previouslyAllocated` counts
+existing marked departures with a matching allocation event, holder and version
+separately. It does not approve any legacy release. A nonzero number of changed
+identity pairs, released addresses or changes in productive completions
+prevents output. Compare REPORT-002 buckets by organization, assignee,
+local approval date and work type. Summing absolute differences keeps
+opposing changes visible. This projection does not execute a
+cleanup or certify every downstream report. Production access and one-time
+cleanup require separate decisions.
+
 ## Acceptance gates
 
 1. **Address allocation.** Migration 001 still enforces global `lower(email)`
