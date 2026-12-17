@@ -68,9 +68,10 @@ recorded version and digest once through explicit creation. The creation
 event links the two IDs. Earlier departures without a digest remain ineligible.
 
 The [BR7 drill](../operations/backup-recovery/br7-restore-cli.md) checks a
-pre-exit dump against separately captured state. Release still requires
-independent, durable coverage through the last committed write. Local export
-alone cannot prove that an external replica is current. Historical copies,
+pre-exit dump against separately captured state. A second local drill uses
+a synchronous physical standby and separate pins for the encrypted archive.
+Release still requires verified coverage through the last committed write,
+independent storage, key custody and monitoring on the actual deployment. Historical copies,
 free text, browser storage and earlier inactive accounts remain separate gates.
 
 ## Acceptance gates

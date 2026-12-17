@@ -123,11 +123,18 @@ export async function capturePeopleLedger(client: PoolClient) {
   }
 }
 
-export async function reconcilePeople(client: PoolClient, path?: string, expected?: string) {
+export async function reconcilePeople(client: PoolClient, path?: string, expected?: string,
+  archive?: () => Promise<{ data: string; expected: string }>) {
+  let verified: { data: string; expected: string } | undefined;
+  if (archive) {
+    if (path || expected) invalid();
+    try { verified = await archive(); } catch { invalid(); }
+    expected = verified.expected;
+  }
   await client.query('BEGIN');
   try {
-    if (!path || !expected || !/^[a-f0-9]{64}$/.test(expected)) invalid();
-    const data = await readFile(path, 'utf8');
+    if ((!path && !verified) || !expected || !/^[a-f0-9]{64}$/.test(expected)) invalid();
+    const data = verified?.data ?? await readFile(path!, 'utf8');
     if (checkpoint(data) !== expected) invalid();
     const ledger = JSON.parse(data) as { format: number; exits: Exit[] };
     if (ledger.format !== 1 || !Array.isArray(ledger.exits)) invalid();

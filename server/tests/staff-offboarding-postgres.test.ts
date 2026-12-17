@@ -1512,7 +1512,12 @@ describe.skipIf(!databaseUrl)('PEOPLE offboarding cleanup', () => {
         await expect(reconcilePeople(client, file, expected)).rejects.toMatchObject(blocked);
         expect((await client.query('SELECT is_active FROM users WHERE id=$1', [staff.id])).rows[0].is_active).toBe(true);
         await writeFile(file, exit);
-        await reconcilePeople(client, file, checkpoint(exit));
+        const archived = async () => ({ data: exit, expected: checkpoint(exit) });
+        await expect(reconcilePeople(client, file, checkpoint(exit), archived)).rejects.toMatchObject(blocked);
+        await expect(reconcilePeople(client, undefined, undefined, async () => {
+          throw new Error('Missing witness');
+        })).rejects.toMatchObject(blocked);
+        await reconcilePeople(client, undefined, undefined, archived);
         expect(await capturePeopleLedger(client)).toBe(exit);
         expect((await client.query('SELECT email, is_active FROM users WHERE id=$1', [legacy.id])).rows)
           .toEqual([{ email: legacy.email, is_active: false }]);

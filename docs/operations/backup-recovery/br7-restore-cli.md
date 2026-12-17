@@ -10,6 +10,90 @@ trusted source or recovery replica. Maintain protected, current recovery
 copies outside the backup failure domain. Stop if coverage is unknown.
 Even a dump with no Staff can predate hiring and departure.
 
+### Continuous witness and encrypted archive
+
+The witness is a dedicated PostgreSQL 17 physical standby. The exit and
+allocation transactions already write their audit records in the same commit.
+Use a single named synchronous standby with `application_name=people_witness`,
+`synchronous_standby_names=people_witness`, `synchronous_commit=remote_apply`
+and durable storage with `fsync=on` on both sides. Enforce these settings for
+all application writers. The archive service checks its own session and the
+replication status. It cannot police other sessions or prove a past outage
+never happened. Fence writers on loss of coverage. A failed or cancelled
+commit wait can have an uncertain outcome. Resolve it before reopening.
+
+Use an isolated replication account and authenticated, encrypted transport
+outside loopback. A physical replica contains the whole cluster. Keep its
+encrypted storage outside the primary and backup failure domains. Restrict
+access to the named replication client. The archive database roles need
+read-only access to the recovery tables, replication status and the
+`pg_control_system()` and `pg_control_checkpoint()` functions. Never use
+application credentials. The disposable test uses synthetic data only.
+
+Run `node dist/cli/people-recovery.js archive` from the server directory.
+The optional units in `ops/systemd/servora-med-people-archive.{service,timer}`
+run it every five minutes. They require a dedicated service account, a
+private environment file and pre-provisioned writable mounts. Supply these
+values to the writer through the secret store.
+
+| Variable | Purpose |
+| --- | --- |
+| `PEOPLE_RECOVERY_SOURCE_URL` | Primary database connection |
+| `PEOPLE_RECOVERY_WITNESS_URL` | Matching read-only standby database |
+| `PEOPLE_ARCHIVE_DIR` | Encrypted objects and receipts under `/var/lib/servora-people-archive` |
+| `PEOPLE_PIN_DIR` | Independent checkpoint store under `/var/lib/servora-people-pins` |
+| `PEOPLE_ARCHIVE_RECIPIENT` | Dedicated public hybrid age recipient, generated with age 1.3.1 |
+
+Use absolute canonical paths, owner-only directories (0700) and private
+files (0600). Use different protected volumes with independent immutable
+copies and approved retention. The writer creates files without replacing
+published names. This alone cannot prevent deletion by a privileged user.
+Keep the private key off the writer. On key rotation use a new archive root
+and retain the prior keys for the corresponding retention window.
+
+Each run compares the primary digest to a standby snapshot after replay
+reaches the primary flush position. It publishes encrypted bytes, a receipt
+and finally a separate pin containing cluster ID, database OID, timeline,
+WAL position and digest. Only complete sets are usable. Unchanged snapshots
+reuse ciphertext. No automatic pruning occurs. Monitor free space, failed
+runs and elapsed time since the last successful service execution. Alert on
+two missed intervals. Concurrent writes can cause snapshot disagreement.
+Retry after replication catches up. Investigate persistent disagreement,
+a changed timeline, failed checksums or snapshots approaching 64 MiB.
+Retain the last good set while investigating. Periodically test decryption
+with the offline key. The writer cannot verify the private key.
+
+### Restore from the continuous archive
+
+1. Fence writes. Run one final `archive` and independently obtain the pin
+   with `node dist/cli/people-recovery.js pin`. If the primary is lost,
+   use the separately retained pin only after validating final commit
+   coverage independently. Never choose a pin by filename ordering. If a
+   crash left only a newer witness, recover a trusted primary and republish
+   before proceeding. Missing coverage blocks reopening.
+2. Provide the frozen witness URL, archive directory, `PEOPLE_ARCHIVE_PIN`
+   (the pin value) and `PEOPLE_ARCHIVE_IDENTITY` (private key file outside
+   the archive) to the isolated recovery account. Leave the legacy
+   `RESTORE_PEOPLE_*` variables unset. Run
+   `node dist/cli/people-recovery.js verify`. The standby must still be in
+   recovery, on the pinned cluster, database and timeline, with replay
+   unpaused and at or beyond the pin.
+3. Invoke BR7 `restore` with the same environment. It repeats verification
+   and reconciles decrypted data in memory. Conflicting manual inputs,
+   stale pairs, missing objects or an unavailable witness block the operation.
+   Keep the witness frozen through cutover. Do not promote it beforehand.
+
+Run `bash ops/tests/people-archive.sh` after the server build on a disposable
+host with PostgreSQL 17 tools and age 1.3.1 on PATH. It uses local ports
+57247 and 57248 and removes both test clusters on exit. The test covers
+a commit between publications, stale pairs, replay pause, mismatched database,
+permissions, primary loss and corruption. No production service is installed.
+
+### Manual drill for installations without archive configuration
+
+This compatibility path has no live witness check. Never clear archive
+configuration to work around a failed verification.
+
 From the installed server directory, set `PEOPLE_RECOVERY_SOURCE_URL` through
 the operator secret store to the frozen source with read-only access. Export
 to a new file in a private directory outside the restore workspace.

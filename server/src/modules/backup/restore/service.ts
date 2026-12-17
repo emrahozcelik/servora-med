@@ -73,6 +73,7 @@ export type RestoreServiceOptions = {
   controlDatabaseUrl?: string;
   peopleLedgerPath?: string;
   peopleCheckpoint?: string;
+  peopleArchive?: () => Promise<{ data: string; expected: string }>;
   productionDatabaseUrl?: string | null;
   identityPath?: string;
   workspaceRoot?: string;
@@ -420,7 +421,7 @@ export class RestoreService {
       // to the cutover; reset them before this target can receive traffic.
       await resetOperatorAccessInRestoredDatabase(target.targetDatabaseUrl, target.binding);
       await withBoundRestoreTarget(target.targetDatabaseUrl, target.binding,
-        client => reconcilePeople(client, this.options.peopleLedgerPath, this.options.peopleCheckpoint));
+        client => reconcilePeople(client, this.options.peopleLedgerPath, this.options.peopleCheckpoint, this.options.peopleArchive));
       const fullDataRestored = prepared.manifest.contents.files !== null;
       if (fullDataRestored) {
         if (!input.targetFilesRoot) throw new RestoreOperationError('FULL_DATA restore requires a new --target-files-root', 'RESTORE_INTEGRITY_FAILED');

@@ -1,3 +1,4 @@
+import { archivePeople, openPeopleArchive, pinPeopleArchive } from '../modules/backup/restore/people-archive.js';
 import { writeFile } from 'node:fs/promises';
 import { Pool } from 'pg';
 import { capturePeopleLedger, checkpoint } from '../modules/backup/restore/people.js';
@@ -6,6 +7,14 @@ import { capturePeopleLedger, checkpoint } from '../modules/backup/restore/peopl
 // restored target or an implicitly inherited application connection.
 async function main() {
   const [mode, output, ...extra] = process.argv.slice(2);
+  if (process.argv.length === 3) {
+    if (mode === 'archive') return archivePeople();
+    if (mode === 'pin') return process.stdout.write(await pinPeopleArchive() + '\n');
+    if (mode === 'verify') {
+      await openPeopleArchive();
+      return;
+    }
+  }
   const connectionString = process.env.PEOPLE_RECOVERY_SOURCE_URL;
   if (!connectionString || extra.length ||
       !(mode === 'export' && output || mode === 'checkpoint' && output === undefined)) {
@@ -23,6 +32,6 @@ async function main() {
 }
 
 main().catch(() => {
-  process.stderr.write('People recovery failed. Check the source and use export <new-file> or checkpoint.\n');
+  process.stderr.write('People recovery failed. Check source, witness, archive permissions and arguments.\n');
   process.exitCode = 1;
 });
