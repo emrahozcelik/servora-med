@@ -267,6 +267,59 @@ describe('Customer report screen', () => {
     }
   });
 
+  it('keeps the focused search and pending edit while the first response supplies URL dates', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = vi.mocked(getCustomerReport);
+      let respond!: (report: CustomerReportResponse) => void;
+      api.mockResolvedValue(baseReport()).mockReturnValueOnce(new Promise(resolve => { respond = resolve; }));
+      await render('/reports/customers?offset=0');
+      expect(api).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ requestedRange: null }));
+      const field = container.querySelector<HTMLInputElement>('#customer-report-search')!;
+      const form = field.form!;
+      const status = form.querySelector<HTMLSelectElement>('[name="status"]')!;
+      status.value = 'inactive';
+      field.focus();
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'Kuzey ');
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => respond(baseReport()));
+      const range = { from: '2026-07-01', to: '2026-07-31' };
+      expect(api).toHaveBeenLastCalledWith(expect.objectContaining({ requestedRange: range, search: '' }));
+      expect(container.querySelector('#customer-report-search')).toBe(field);
+      expect(document.activeElement).toBe(field);
+      expect(field.value).toBe('Kuzey ');
+      expect(status.value).toBe('inactive');
+      expect(new FormData(form).get('from')).toBe(range.from);
+      expect(new FormData(form).get('to')).toBe(range.to);
+      api.mockClear();
+      await act(async () => vi.advanceTimersByTimeAsync(300));
+      expect(api).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        requestedRange: range, search: 'Kuzey', status: null,
+      }));
+      expect(document.activeElement).toBe(field);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('keeps a newer edit when the clear navigation finishes', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = vi.mocked(getCustomerReport).mockResolvedValue(baseReport());
+      await render('/reports/customers?from=2026-07-01&to=2026-07-31&search=Kuzey&offset=0');
+      const field = container.querySelector<HTMLInputElement>('#customer-report-search')!;
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('.report-query button')!.click();
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'Ege');
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(field.value).toBe('Ege');
+      expect(document.activeElement).toBe(field);
+      await act(async () => vi.advanceTimersByTimeAsync(300));
+      expect(api.mock.calls.map(([input]) => input.search)).toEqual(['Kuzey', '', 'Ege']);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('searches on typing, preserves focus and filter drafts, and clears without a second request', async () => {
     vi.useFakeTimers();
     try {

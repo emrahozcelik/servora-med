@@ -125,6 +125,14 @@ export function JobFilters({ user, filters, onApply, onClear, onChange, onViewCh
     setSearch(current => current.trim() === applied ? current : applied);
   }, [filters.q]);
 
+  function clearSearch() {
+    // Commit the draft and URL together so the empty draft cannot queue a second navigation.
+    startTransition(() => {
+      setSearch('');
+      if (filters.q) onApply({ q: undefined });
+    });
+  }
+
   useImperativeHandle(actions, () => ({
     edit() {
       if (narrow) openSheet();
@@ -134,9 +142,8 @@ export function JobFilters({ user, filters, onApply, onClear, onChange, onViewCh
       }
     },
     clearAppliedSearch() {
-      setSearch('');
       document.getElementById('job-search')?.focus();
-      if (filters.q) onApply({ q: undefined });
+      clearSearch();
     },
   }));
   useEffect(() => {
@@ -237,10 +244,7 @@ export function JobFilters({ user, filters, onApply, onClear, onChange, onViewCh
       </div>
       <ListSearch id="job-search" onEnter={flush} busy={draftSearch} maxLength={200} value={search} onChange={setSearch}
         describedBy={draftSearch ? 'job-applied-query' : undefined}
-        onClear={() => {
-          setSearch('');
-          if (filters.q) onApply({ q: undefined });
-        }} />
+        onClear={clearSearch} />
     </div>
   );
   const applied = <AppliedFilters fallback={narrow ? filterTriggerRef : desktopTrigger}

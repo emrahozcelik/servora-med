@@ -889,6 +889,9 @@ specific reason, equivalent feedback, owner decision and tests for an exception.
   last edit). Enter in the field flushes a pending search once. Clear without
   a typing delay, restore focus and cancel pending work. Treat composed input
   as a single edit. A submit shortcut may coexist with live results.
+- In Jobs list and board, typing, flushing with Enter and clearing search
+  replace the current history entry and reset pagination. Skip identical
+  URLs. Explicit filter, page and view changes create Back destinations.
 - Keep draft filters separate. Typing or pressing Enter in the search field
   must never commit an advanced filter draft. Gate late responses by query and
   viewer. Preserve the authorized scope, empty, loading, error and retry states.

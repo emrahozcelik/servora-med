@@ -21,6 +21,23 @@ const cases = [
   ['jobs/new-sale', '.sale-contact-search input', 'Sonuç bulunamadı'],
   ['customers', '#command-palette-search'],
 ];
+function watchSearch(page, path) {
+  const matches = request => {
+    const url = new URL(request.url());
+    if (path === 'reports/customers' && url.pathname !== '/api/reports/customers') return false;
+    return (url.searchParams.get('q') || url.searchParams.get('search')) === 'Kuzey';
+  };
+  let sent = false;
+  const markSent = request => { if (matches(request)) sent = true; };
+  page.on('request', markSent);
+  return page.waitForResponse(response => matches(response.request()))
+    .then(response => response.ok() ? null : 'Search HTTP ' + response.status())
+    .catch(error => error.name === 'TimeoutError'
+      ? (sent ? 'Search response timeout' : 'Search request missing')
+      : error.message)
+    .finally(() => page.off('request', markSent));
+}
+
 let failures = 0;
 try {
   for (const engine of [chromium, webkit]) {
@@ -32,6 +49,7 @@ try {
           const id = [engine.name(), width, selector.slice(1).split(' ')[0]].join('-');
           const page = await browser.newPage({ viewport: { width, height: 844 }, locale: 'tr-TR', timezoneId: 'Europe/Istanbul', serviceWorkers: 'block' });
           const api = createApi({ role: 'MANAGER', row: 'R37', state: 'populated' });
+          const initialRange = path === 'reports/customers' ? Promise.withResolvers() : null;
           const errors = [];
           page.on('pageerror', error => errors.push(error.message));
           page.setDefaultTimeout(6000);
@@ -44,6 +62,9 @@ try {
               const url = new URL(request.url());
               if (!url.pathname.startsWith('/api/')) return route.continue();
               if (request.method() !== 'GET') return route.abort();
+              if (initialRange && url.pathname === '/api/reports/customers' && !url.searchParams.has('from')) {
+                await initialRange.promise;
+              }
               const response = api('GET', url.pathname, url.searchParams, request);
               const q = url.searchParams.get('q') || url.searchParams.get('search');
               let json = response?.json;
@@ -77,23 +98,30 @@ try {
             }
             const input = page.locator(selector);
             await input.waitFor();
-            if (path === 'reports/customers') await page.locator('.report-customer-card').first().waitFor();
             const field = input.locator('..');
             await field.locator('.list-search-icon').waitFor();
             const remote = ['messages', 'jobs/new-sale', 'customers', 'reports/customers'].includes(path);
-            const read = remote && page.waitForResponse(res => {
-              const params = new URL(res.url()).searchParams;
-              return (params.get('q') || params.get('search')) === 'Kuzey';
-            }).catch(() => null);
             if (path === 'jobs/new-sale') {
               await input.fill('Ece');
               await page.locator('.sale-contact-matches button').filter({ hasText: 'Ece' }).waitFor();
               assert.equal(await page.locator('.sale-contact-select').inputValue(), '');
               await page.screenshot({ path: resolve(out, id + '-matches.png'), animations: 'disabled' });
             }
+            const read = remote && watchSearch(page, path);
+            // Let the server choose the initial dates only after editing has started.
+            const original = initialRange && await input.elementHandle();
             await input.fill('Kuzey');
-            if (remote) assert((await read)?.ok(), 'Search request missing');
+            initialRange?.resolve();
+            if (read) {
+              const failure = await read;
+              if (failure) throw new Error(failure);
+            }
             if (empty) await page.getByText(empty, { exact: true }).first().waitFor();
+            if (original) {
+              await page.waitForURL(url => url.searchParams.has('from') && url.searchParams.has('to'));
+              assert(await original.evaluate(el => el.isConnected && el === document.activeElement && el.value === 'Kuzey'),
+                'Customer report search was replaced, blurred or overwritten during date resolution');
+            }
             if (path === 'messages') {
               await page.locator('.create-options .empty-recipients').waitFor();
               assert(await page.locator('.create-options').evaluate(el => el.scrollHeight <= el.clientHeight));
@@ -108,6 +136,15 @@ try {
             assert.equal(await input.inputValue(), '');
             assert(await input.evaluate(el => el === document.activeElement));
             if (empty) await page.getByText(empty, { exact: true }).first().waitFor({ state: 'hidden' });
+            if (original) {
+              await input.fill('Ege');
+              await page.waitForURL(url => url.searchParams.get('search') === 'Ege');
+              await clear.click();
+              await input.fill('Yeni');
+              await page.waitForURL(url => url.searchParams.get('search') === 'Yeni');
+              assert(await original.evaluate(el => el === document.activeElement && el.value === 'Yeni'));
+              await page.locator('.report-customer-card').first().waitFor();
+            }
             if (path === 'messages') await page.locator('.create-option').first().waitFor();
             if (path === 'customers') {
               await page.keyboard.press('Escape');
@@ -118,7 +155,7 @@ try {
           } catch (error) {
             console.log('FAIL', id, error.message.slice(0, 250), (await page.locator('body').innerText()).slice(-175), errors);
             failures++;
-          } finally { await page.close(); }
+          } finally { initialRange?.resolve(); await page.close(); }
         }
       }
     } finally { await browser.close(); }
