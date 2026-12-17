@@ -1115,6 +1115,13 @@ use the owned Ant Design boundary in later implementation PRs.
   reflow without clipped meaning or horizontal task scroll, `prefers-reduced-motion`
   disables optional workflow motion, one primary action per responsibility region on mobile.
 
+## Module styles
+
+Keep new feature styles in the owning module's stylesheet and scope selectors
+to its component or region. Do not add global selectors to `web/src/styles.css`
+for a new module. Reuse existing tokens and shared components. Verify the
+affected route and a neighboring consumer when modifying a shared rule.
+
 ## Visual review evidence
 
 Follow [the rendered UI evidence workflow](docs/ui/visual-review-workflow.md)
