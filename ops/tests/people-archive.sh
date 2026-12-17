@@ -123,7 +123,20 @@ for action in exit allocate; do
   run verify
   echo "PASS $action commit survived primary loss before publication"
 done
-run archive
+# A previous writer could have died after linking a receipt or pin and
+# before syncing its directory. Reusing visible files must repeat both barriers.
+if command -v strace >/dev/null; then
+  strace -f -y -e trace=fsync -o "$root/barriers" node dist/cli/people-recovery.js archive
+  awk -v archive="<$PEOPLE_ARCHIVE_DIR>" -v pins="<$PEOPLE_PIN_DIR>" '
+    /fsync/ && /= 0$/ && index($0, archive) { durable=1 }
+    /fsync/ && /= 0$/ && index($0, pins) && durable { confirmed=1 }
+    END { exit !confirmed }
+  ' "$root/barriers"
+  echo 'PASS repeated archive syncs receipt directory before pin directory'
+else
+  echo 'SKIP directory sync tracing (strace unavailable)'
+  run archive
+fi
 run verify
 [[ $(find "$PEOPLE_PIN_DIR" -name '*.pin' | wc -l) -ge 3 ]]
 [[ $(find "$PEOPLE_ARCHIVE_DIR" -name '*.age' | wc -l) == 3 ]]
@@ -138,6 +151,27 @@ reject run archive
 chmod 700 "$PEOPLE_ARCHIVE_DIR"
 receipt="$PEOPLE_ARCHIVE_DIR/${PEOPLE_ARCHIVE_PIN##*:}.receipt"
 cipher="$PEOPLE_ARCHIVE_DIR/$(cat "$receipt").age"
+# Exercise the actual encrypted BR7 reconciliation callback on an isolated
+# restored target. Keep the primary and witness out of the write path.
+pg_dump -Fc --no-owner --no-acl -f "$root/target.dump"
+createdb servora_med_test_people_target
+pg_restore --exit-on-error --no-owner --no-acl -d servora_med_test_people_target "$root/target.dump"
+mkdir "$root/recovery-copy"
+cp "$receipt" "$cipher" "$root/recovery-copy/"
+PEOPLE_ARCHIVE_DIR="$root/recovery-copy" PGDATABASE=servora_med_test_people_target node --input-type=module <<'NODE'
+import { Pool } from 'pg';
+import { reconcilePeople } from './dist/modules/backup/restore/people.js';
+import { openPeopleArchive } from './dist/modules/backup/restore/people-archive.js';
+const pool = new Pool();
+const client = await pool.connect();
+try {
+  await reconcilePeople(client, undefined, undefined, openPeopleArchive);
+} finally {
+  client.release();
+  await pool.end();
+}
+NODE
+echo 'PASS encrypted archive reconciled on a separate restore target'
 if grep -aEq 'identities|allocations|example.invalid' "$cipher"; then exit 1; fi
 pg_ctl -D "$root/source" stop -m immediate
 run verify

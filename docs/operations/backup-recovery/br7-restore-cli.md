@@ -71,14 +71,20 @@ with the offline key. The writer cannot verify the private key.
    coverage independently. Never choose a pin by filename ordering. If a
    crash left only a newer witness, recover a trusted primary and republish
    before proceeding. Missing coverage blocks reopening.
-2. Provide the frozen witness URL, archive directory, `PEOPLE_ARCHIVE_PIN`
+2. Copy the encrypted object and its receipt into a fresh, private directory
+   owned by the isolated recovery account. Transfer the pin through the
+   independent channel. Provision the offline key separately. The recovery
+   account must own the directory (0700), both copied files and the key
+   (0600). Use regular files without symlinks. Keep the original writer
+   store and its permissions intact.
+3. Provide the frozen witness URL, the copy as `PEOPLE_ARCHIVE_DIR`, `PEOPLE_ARCHIVE_PIN`
    (the pin value) and `PEOPLE_ARCHIVE_IDENTITY` (private key file outside
    the archive) to the isolated recovery account. Leave the legacy
    `RESTORE_PEOPLE_*` variables unset. Run
    `node dist/cli/people-recovery.js verify`. The standby must still be in
    recovery, on the pinned cluster, database and timeline, with replay
    unpaused and at or beyond the pin.
-3. Invoke BR7 `restore` with the same environment. It repeats verification
+4. Invoke BR7 `restore` with the same environment. It repeats verification
    and reconciles decrypted data in memory. Conflicting manual inputs,
    stale pairs, missing objects or an unavailable witness block the operation.
    Keep the witness frozen through cutover. Do not promote it beforehand.
@@ -90,7 +96,9 @@ the primary immediately after the application commits a Staff departure
 and again after the ADMIN allocates the address to a new identity. Before
 publication it checks each event on the standby and rejects the previous
 pin and archive. It also tests replay pause, mismatched database, permissions,
-repeated publication, primary loss and corruption. No production service is installed.
+repeated publication, primary loss and corruption. It reconciles a restored
+database with the encrypted archive. With `strace` installed, it also checks
+that retries sync both directories in order. No production service is installed.
 
 ### Manual drill for installations without archive configuration
 

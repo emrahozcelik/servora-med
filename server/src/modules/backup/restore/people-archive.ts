@@ -95,8 +95,13 @@ async function readObject(path: string) {
   } finally { await file.close(); }
 }
 
-// Publish without replacement. The receipt is linked only after the encrypted
-// object and its directory entry are durable. Interrupted attempts are invisible.
+async function syncDirectory(root: string) {
+  const dir = await open(root, 'r');
+  try { await dir.sync(); } finally { await dir.close(); }
+}
+
+// Link without replacement. The caller must sync the directory before
+// publishing a dependent record, even if it found the link on a retry.
 async function publish(root: string, name: string, bytes: Buffer) {
   const temp = join(root, randomUUID() + '.partial');
   const file = await open(temp, 'wx', 0o600);
@@ -104,8 +109,6 @@ async function publish(root: string, name: string, bytes: Buffer) {
     await file.writeFile(bytes);
     await file.sync();
     await link(temp, join(root, name));
-    const dir = await open(root, 'r');
-    try { await dir.sync(); } finally { await dir.close(); }
   } finally {
     await file.close();
     await unlink(temp);
@@ -156,14 +159,17 @@ export async function archivePeople() {
     const bytes = age(['-r', key.recipient], Buffer.from(data));
     const name = hash(bytes);
     await publish(root, name + '.age', bytes);
+    await syncDirectory(root);
     await publish(root, id + '.receipt', Buffer.from(name));
   }
   await encrypted(root, id);
+  await syncDirectory(root);
   // Keep the primary fence separate from the archive. No mutable latest
   // pointer can be rolled back or left pointing at a partial object.
   const name = pin.replaceAll(':', '-').replace('/', '_') + '.pin';
   if (!await exists(join(pins, name))) await publish(pins, name, Buffer.from(pin));
   requireState((await readObject(join(pins, name))).toString() === pin);
+  await syncDirectory(pins);
 }
 
 // No decrypted ledger on disk. A stale archive and its own stale pin are
