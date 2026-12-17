@@ -148,7 +148,7 @@ Her dilim ayrı PR, bağımsız inceleme ve son commit üzerinde başarılı Hos
 
 ### PL-D5 · İşten ayrılış ve geçmiş kayıtlar
 
-17 Aralık 2026 · Ürün sahibi altı kararı kabul etti. [U3-A ve PEOPLE-002 ek kararları](../../DECISIONS.md) hedef davranışı, [envanter ve saklama tablosu](2026-12-16-pl-d5-data-inventory.md) uygulama öncesi koşulları tanımlar. #728 envanteri teslim etti. Otomatik temizlik henüz uygulanmadı.
+17 Aralık 2026 · Ürün sahibi altı kararı kabul etti. [U3-A ve PEOPLE-002 ek kararları](../../DECISIONS.md) hedef davranışı, [envanter ve saklama tablosu](2026-12-16-pl-d5-data-inventory.md) uygulama öncesi koşulları tanımlar. #728 envanteri teslim etti. Yeni ayrılış işlemi ve eski hesapların salt okunur etki raporu ayrı değişikliklerle ana dala girdi.
 
 | Karar | Uygulama sınırı |
 | --- | --- |
@@ -158,6 +158,13 @@ Her dilim ayrı PR, bağımsız inceleme ve son commit üzerinde başarılı Hos
 | PL-D5.4 | Müşteri görüşmeleri, iş, satış, teslimat, takvim, onay, haftalık rapor ve performans geçmişi korunur. Mesaj, gizli not, konum ve bildirimler ayrı saklama kurallarına tabidir. |
 | PL-D5.5 | Önceden pasif STAFF için önce kişisel veri içermeyen salt okunur etki raporu ve deneme çalışması hazırlanır. Tek seferlik temizlik sonuç incelemesi ve ayrı uygulama onayı gerektirir. |
 | PL-D5.6 | Yetkili ADMIN ayrılışı başlatır. Arşiv erişimi ayrıca yetkilendirilir ve kayda alınır. Kurum saklama sorumlusunu belirler. Sistem operatörü yedekleme ve geri yüklemeyi yürütür. |
+
+#### Uygulama ve yetki doğrulaması · 17 Aralık 2026
+
+- #738 ve #739 yeni ayrılışların profil, erişim ve adres rezervasyonu kurallarını uyguladı. [#747](https://github.com/emrahozcelik/servora-med/pull/747) ile okunabilir adres ayrılış sırasında kaldırılıyor. Aynı kurumun yetkili ADMIN kullanıcısı adresi yeni bir kimliğe tahsis edebiliyor. [BR7 kurtarma kaydı](../operations/backup-recovery/br7-restore-cli.md) geri yükleme sırasında bu değişiklikleri doğruluyor.
+- [#748](https://github.com/emrahozcelik/servora-med/pull/748) eski pasif hesaplar için [salt okunur etki raporunu](2026-12-16-pl-d5-data-inventory.md#pl-d55-local-impact-report) ekledi. Sentetik verilerle yapılan denemede iş toplamları değişmedi ve hiçbir adres serbest kalmadı. Üretim sorgusu ve tek seferlik temizlik için ayrı onay gerekir.
+- PL-D5.6 için [PostgreSQL kabul testleri](../../server/tests/staff-offboarding-postgres.test.ts) aynı kurumun aktif ADMIN kullanıcısını, yetki kaybını ve kurum sınırını denetler. Ayrılış olayında işlemi yapan kişi, zaman ve gerekçe bulunur. Yeni ayrılış sonrasında ADMIN ve MANAGER personel detayı ile performans raporunda aynı sabit kodu görür.
+- Gerçek ad eşleştirmesi kapalıdır. Kurum saklama sorumlusunu ve varsa istisnanın gerekçesi ile son tarihini belirlemeden eşleştirme tutulmaz. İstisna istenirse özel ADMIN erişimi, erişim kaydı ve süresi dolan eşleştirmenin kaldırılması ayrıca uygulanıp test edilmelidir. Kurtarma kayıtlarının işletiminden sistem operatörü sorumludur.
 
 **Teslim sırası.** Kararlar ve envanter ilk belge PR’ında yer alır. Yeni ayrılışlar ayrı uygulama PR’ında izole PostgreSQL 17 ve sentetik verilerle sınanır. Geçmiş ve geri yükleme kanıtları envanterdeki kabul koşullarını karşılamalıdır. Önceden ayrılanların etki raporu ayrı incelemeye girer. Yeni modül veya teknik anahtar eklenmez. Üretim sorgusu, toplu temizlik ve dağıtım bu kapsamın dışındadır.
 

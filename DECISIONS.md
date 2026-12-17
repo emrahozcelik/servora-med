@@ -5036,7 +5036,7 @@ keys, versions and audit for recovery. No replacement switch or host change.
 
 ## PEOPLE-002 — Personnel profiles, sign-in and historical attribution
 
-Accepted by the product owner on 2026-12-16. Implementation pending.
+Accepted by the product owner on 2026-12-16.
 [Roadmap and acceptance tests](docs/backlog/2026-12-16-people-login-avatar-roadmap.md). These decisions define the target behavior. Existing runtime controls remain in force until the corresponding implementation ships.
 
 - PL-D1. Filter the authorized staff directory locally before pagination. Profile counters must open the same records under the same role, period and business rules.
@@ -5049,7 +5049,9 @@ Accepted by the product owner on 2026-12-16. Implementation pending.
 
 The [six owner decisions](https://chatgpt.com/space/page_d63f439f799c81918960bbe28e57eabb)
 supersede the open PL-D5 questions above about identity retention and address
-reuse. PL-01 through PL-05 have merged. PL-D5 implementation remains pending.
+reuse. PL-01 through PL-05 have merged. The departure flow and the local
+read-only impact report have merged through #747 and #748. Institutional
+retention decisions and any one-time cleanup remain open.
 
 1. **PL-D5.1 — Historical identity.** Remove departed staff from active lists and
    assignment choices. Show a stable code such as “Ayrılan personel · 042” by
