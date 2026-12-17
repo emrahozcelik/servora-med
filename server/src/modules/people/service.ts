@@ -82,7 +82,10 @@ function permanentDeleteBlockers(
   const blockers: PermanentDeleteBlocker[] = [];
   if (actor.id === target.id) blockers.push('SELF');
   if (target.role === 'ADMIN' && target.isActive && facts.activeAdminCount <= 1) blockers.push('LAST_ADMIN');
-  if (facts.hasBusinessHistory) blockers.push('HAS_BUSINESS_HISTORY');
+  // U3-A: departure itself is operational history, even for legacy rows
+  // without an audit event. Deletion must never substitute for address release.
+  const departedStaff = target.role === 'STAFF' && !target.isActive;
+  if (departedStaff || facts.hasBusinessHistory) blockers.push('HAS_BUSINESS_HISTORY');
   if (facts.hasActiveResponsibilities) blockers.push('HAS_ACTIVE_RESPONSIBILITIES');
   return blockers;
 }
