@@ -32,12 +32,26 @@ node scripts/ui-009-p07-acceptance.mjs
 CUSTOMER_SEARCH_CAPTURE_DIR=.ui-evidence/p065-select node scripts/customer-search-load-more-smoke.mjs
 ```
 
-The local web suite passed 4,503 tests. The runners passed 22 customer/job
+The local web suite passed 4,507 tests. The runners passed 22 customer/job
 journeys, 14 product journeys and 44 P-07 regressions. The customer/job and
 state runners cover seven Chromium modes and four WebKit modes. Products
 cover seven modes per engine. The images here are selected Chromium captures.
 They supplement the tests for rapid input, composition, request ordering,
 Enter, clearing, page reset and uncommitted advanced filters.
+
+## Review fixes · 2026-12-17
+
+Four new regression tests failed on `c7034f2` and passed after the fixes.
+The focused run covers 111 tests across the Jobs list and both record selectors.
+
+- P2-01. The Jobs pilot types `diş` followed by a space, waits for the first
+  result, then types `seti`. The field retains the space and the second request
+  uses `diş seti`. A separate regression verifies browser history.
+- P2-02. The product runner also opens the standalone sale form. It holds the
+  Ege customer and BioOss product responses. In both selectors the previous
+  options disappear before the request starts and stay unavailable until the
+  new response arrives. Unit tests cover failed searches, retry, pagination
+  and keeping already-selected products.
 
 The supplementary customer selector fixture passed 16 checks across Chromium
 and WebKit at 390 and 1440 px, covering pointer selection, keyboard selection,

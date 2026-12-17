@@ -69,9 +69,11 @@ export function ProductSelect(props: ProductSelectProps) {
     : (props as SingleProductSelectProps).onChange;
   const removeProduct = isMulti ? (props as MultiProductSelectProps).onRemove : undefined;
   const renderQuantity = isMulti ? (props as MultiProductSelectProps).renderQuantity : undefined;
-  const [state, setState] = useState<ProductSelectState>({ kind: 'idle' });
+  const [result, setState] = useState<ProductSelectState>({ kind: 'idle' });
   const [draftQuery, setDraftQuery] = useState('');
   const [query, setQuery] = useState('');
+  // Invalidate visible choices immediately, before the next request starts.
+  const state: ProductSelectState = draftQuery.trim() === query ? result : { kind: 'loading' };
   const [offset, setOffset] = useState(0);
   const [reload, setReload] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -107,6 +109,7 @@ export function ProductSelect(props: ProductSelectProps) {
       setState({ kind: 'idle' });
       return;
     }
+    setState({ kind: 'loading' });
     setSearchOpen(true);
     if (nextQuery === query && offset === 0) setReload((value) => value + 1);
     else setQuery(nextQuery);
@@ -128,6 +131,7 @@ export function ProductSelect(props: ProductSelectProps) {
     const timer = window.setTimeout(() => {
       requestGate.current.next();
       setOffset(0);
+      setState({ kind: 'loading' });
       setSearchOpen(true);
       setQuery(nextQuery);
     }, SEARCH_DEBOUNCE_MS);
@@ -135,6 +139,7 @@ export function ProductSelect(props: ProductSelectProps) {
   }, [draftQuery, query]);
 
   function selectProduct(product: Product) {
+    if (disabled || state.kind !== 'ready') return;
     if (selectedProducts.some((selected) => selected.id === product.id)) return;
     addProduct(product);
     requestGate.current.next();

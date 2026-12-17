@@ -226,6 +226,42 @@ describe('CustomerSearchSelect shared remote selector', () => {
     expect(queries).toEqual(['den']);
   });
 
+  it('removes stale choices before debounce and while waiting for the replacement page', async () => {
+    let finish!: (value: ReturnType<typeof page>) => void;
+    const pending = new Promise<ReturnType<typeof page>>(resolve => { finish = resolve; });
+    crm.listCustomers.mockImplementation((filters: { q?: string }) => filters.q === 'Bursa'
+      ? pending : Promise.resolve(page([makeSummary(1, { name: 'Ankara' })], 30)));
+    await renderSelector();
+    await open();
+    expect(optionTitles().join(' ')).toContain('Ankara');
+    await act(async () => typeSearch('Bursa'));
+    expect(options()).toHaveLength(0);
+    expect(document.querySelector('.customer-search-more')).toBeNull();
+    await settleDebounce();
+    expect(options()).toHaveLength(0);
+    expect(onChange).not.toHaveBeenCalled();
+    await act(async () => finish(page([makeSummary(2, { name: 'Bursa' })], 1)));
+    expect(optionTitles().join(' ')).toContain('Bursa');
+    await clickOption(0);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('customer-2');
+  });
+
+  it('does not restore stale choices after a replacement error', async () => {
+    crm.listCustomers.mockResolvedValue(page([makeSummary(1, { name: 'Ankara' })], 30));
+    await renderSelector();
+    await open();
+    crm.listCustomers.mockRejectedValue(new Error('offline'));
+    await search('Bursa');
+    expect(optionTitles().join(' ')).not.toContain('Ankara');
+    expect(document.querySelector('.customer-search-more')).toBeNull();
+    expect(document.body.textContent?.match(/Tekrar dene/g)).toHaveLength(1);
+    expect(onChange).not.toHaveBeenCalled();
+    crm.listCustomers.mockResolvedValue(page([makeSummary(2, { name: 'Bursa' })], 1));
+    await act(async () => document.querySelector<HTMLButtonElement>('.customer-search-empty button')!.click());
+    expect(optionTitles().join(' ')).toContain('Bursa');
+    expect(optionTitles().join(' ')).not.toContain('Ankara');
+  });
+
   it('prevents a stale earlier response from overwriting a newer query', async () => {
     let resolveSlow!: (value: unknown) => void;
     const slow = new Promise((resolve) => { resolveSlow = resolve; });

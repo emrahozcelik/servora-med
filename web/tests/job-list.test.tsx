@@ -487,6 +487,26 @@ describe('routed JobCard workspace', () => {
     expect(router.state.location.search).not.toContain('offset=25');
   });
 
+  it('keeps the separator between words across a live search and still follows history', async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi.fn().mockResolvedValue(page([]));
+      const router = await mount('/jobs', load);
+      const search = container.querySelector<HTMLInputElement>('#job-search')!;
+      await act(async () => change(search, 'diş '));
+      await act(async () => vi.advanceTimersByTimeAsync(300));
+      expect(load).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'diş' }));
+      expect(search.value).toBe('diş ');
+      await act(async () => change(search, search.value + 'seti'));
+      await act(async () => vi.advanceTimersByTimeAsync(300));
+      expect(load).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'diş seti' }));
+      await act(async () => router.navigate(-1));
+      expect(search.value).toBe('diş');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('searches while typing without submitting advanced drafts or losing applied filters', async () => {
     vi.useFakeTimers();
     try {

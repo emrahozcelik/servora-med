@@ -120,7 +120,12 @@ export function JobFilters({ user, filters, onApply, onClear, onChange, onViewCh
 
   const preserveDraft = useRef(false);
   useEffect(() => {
-    if (!preserveDraft.current || filters.q) setSearch(filters.q ?? '');
+    // Acknowledging our own normalized URL must not eat a word separator.
+    // A different query from navigation still replaces the draft.
+    const applied = filters.q ?? '';
+    if (!preserveDraft.current || applied) {
+      setSearch(current => current.trim() === applied ? current : applied);
+    }
     preserveDraft.current = false;
   }, [filters.q]);
 

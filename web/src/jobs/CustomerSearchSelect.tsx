@@ -94,7 +94,11 @@ export function CustomerSearchSelect({
   const selectRef = useRef<ComponentRef<typeof ServoraSelect>>(null);
   const searchGate = useRef(createRequestGate());
   const resolveGate = useRef(createRequestGate());
-  const loadedQueryRef = useRef<string | null>(null);
+  const [loadedQuery, setLoadedQuery] = useState<string | null>(null);
+  const waitingForQuery = searchText.trim() !== committedQuery;
+  const matchesQuery = !waitingForQuery && loadedQuery === committedQuery;
+  const currentResults = matchesQuery ? results : [];
+  const hasMore = matchesQuery && results.length < total;
   const pinnedRef = useRef<CustomerSummary | null>(null);
   pinnedRef.current = pinned;
   // Snapshot for async continuations: render-scope state in a stale closure
@@ -189,8 +193,10 @@ export function CustomerSearchSelect({
 
   async function fetchPage(query: string, offset: number, mode: 'replace' | 'append') {
     const generation = searchGate.current.next();
-    if (mode === 'replace') setPageLoading(true);
-    else setLoadingMore(true);
+    if (mode === 'replace') {
+      setLoadedQuery(null);
+      setPageLoading(true);
+    } else setLoadingMore(true);
     setLoadError(null);
     try {
       const page = await listCustomers({
@@ -201,7 +207,7 @@ export function CustomerSearchSelect({
       if (!searchGate.current.isCurrent(generation)) return;
       setResults((current) => (mode === 'append' ? dedupeById([...current, ...page.items]) : page.items));
       setTotal(page.total);
-      loadedQueryRef.current = query;
+      setLoadedQuery(query);
       setInitialState('ready');
     } catch {
       if (!searchGate.current.isCurrent(generation)) return;
@@ -224,7 +230,7 @@ export function CustomerSearchSelect({
   }
 
   function ensurePage(query: string) {
-    if (loadedQueryRef.current === query && !loadError) return;
+    if (loadedQuery === query && !loadError) return;
     void fetchPage(query, 0, 'replace');
   }
 
@@ -242,12 +248,12 @@ export function CustomerSearchSelect({
       // Reset the ad-hoc query so reopening shows the default first page.
       if (searchText !== '') setSearchText('');
       if (committedQuery !== '') setCommittedQuery('');
-      loadedQueryRef.current = null;
+      setLoadedQuery(null);
     }
   }
 
   function loadNextPage() {
-    if (pageLoading || loadingMore || results.length >= total) return;
+    if (!hasMore || pageLoading || loadingMore) return;
     void fetchPage(committedQuery, results.length, 'append');
   }
 
@@ -259,13 +265,11 @@ export function CustomerSearchSelect({
 
   function handleChange(next: string) {
     const nextValue = next ?? '';
+    const selected = currentResults.find(item => item.id === nextValue) ?? null;
+    if (nextValue && !selected) return;
     setSearchText('');
     setCommittedQuery('');
-    loadedQueryRef.current = null;
-    const selected = nextValue === ''
-      ? null
-      : results.find((item) => item.id === nextValue)
-        ?? (pinned && pinned.id === nextValue ? pinned : null);
+    setLoadedQuery(null);
     if (nextValue === '') {
       setPinned(null);
     } else if (selected) {
@@ -291,14 +295,17 @@ export function CustomerSearchSelect({
     void fetchPage(committedQuery, 0, 'replace');
   }
 
-  const visibleOptions = (pinned && !results.some((item) => item.id === pinned.id)
-    ? [pinned, ...results]
-    : results
-  ).map((item) => ({ value: item.id, label: renderLabel(item) }));
-  const hasMore = results.length < total;
+  // Preserve the selected label even if it is absent from the new page.
+  // Only matches for the current text are actionable.
+  const visibleOptions = currentResults.map(item => ({
+    value: item.id, label: renderLabel(item), disabled: false,
+  }));
+  if (pinned && !currentResults.some(item => item.id === pinned.id)) {
+    visibleOptions.unshift({ value: pinned.id, label: renderLabel(pinned), disabled: true });
+  }
 
   let notFoundContent: ReactNode;
-  if (pageLoading && visibleOptions.length === 0) {
+  if ((waitingForQuery || pageLoading) && visibleOptions.length === 0) {
     notFoundContent = 'Aranıyor…';
   } else if (loadError && visibleOptions.length === 0) {
     notFoundContent = (
@@ -331,7 +338,7 @@ export function CustomerSearchSelect({
         value={value === '' ? undefined : value}
         onChange={handleChange}
         options={visibleOptions}
-        loading={pageLoading || loadingMore}
+        loading={waitingForQuery || pageLoading || loadingMore}
         disabled={disabled}
         placeholder={placeholder}
         allowClear={allowClear}
@@ -375,7 +382,7 @@ export function CustomerSearchSelect({
           <button type="button" className="inline-action" onClick={handleRetry}>Tekrar dene</button>
         </span>
       )}
-      {loadError && (pinned || results.length > 0) && (
+      {!waitingForQuery && loadError && visibleOptions.length > 0 && (
         <span className="field-error" role="alert">
           {loadError}{' '}
           <button type="button" className="inline-action" onClick={handleRetry}>Tekrar dene</button>

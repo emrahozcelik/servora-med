@@ -102,6 +102,13 @@ async function check(browser, mode, customer) {
     for (const loc of [input, clear, ...await tokens.all(), ...(!customer ? [one('.job-search-submit')] : []), ...(mobile || !customer ? [button] : [])]) await hit(loc);
     if (!customer || mobile) {
       if (!customer) {
+        await input.fill('diş ');
+        await page.waitForURL(u => u.searchParams.get('q') === 'diş');
+        await title.waitFor();
+        assert.equal(await input.inputValue(), 'diş ');
+        await input.pressSequentially('seti');
+        await page.waitForURL(u => u.searchParams.get('q') === 'diş seti');
+        checks.push('preserves-word-separator');
         await input.fill('Seramik');
         await page.waitForURL(u => u.searchParams.get('q') === 'Seramik');
         await page.getByRole('link', { name: 'Seramik seti 1', exact: true }).waitFor();

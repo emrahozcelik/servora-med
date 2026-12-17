@@ -27,13 +27,18 @@ try {
           Object.defineProperty(window, 'EventSource', { value: undefined });
           document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = scale + '%'; });
         }, mode.textScale);
-        await page.route('**/*', route => {
+        let releaseCustomer, releaseProduct;
+        const customerPending = new Promise(resolve => { releaseCustomer = resolve; });
+        const productPending = new Promise(resolve => { releaseProduct = resolve; });
+        await page.route('**/*', async route => {
           const req = route.request();
           if (!req.url().startsWith(base)) return route.abort();
           const url = new URL(req.url());
           if (!url.pathname.startsWith('/api/')) return route.continue();
           if (req.method() !== 'GET') return route.abort();
           if (url.pathname === '/api/products') reads.push(url.searchParams.get('q'));
+          if (url.pathname === '/api/customers' && url.searchParams.get('q') === 'Ege') await customerPending;
+          if (url.pathname === '/api/products' && url.searchParams.get('q') === 'BioOss') await productPending;
           const response = api('GET', url.pathname, url.searchParams, req);
           return route.fulfill({ status: response?.status ?? 404, json: response?.json ?? {} });
         });
@@ -59,6 +64,32 @@ try {
         assert.equal(await input.inputValue(), '');
         assert(await input.evaluate(el => document.activeElement === el));
         assert.deepEqual(reads, [null, 'ProSeal', null]);
+        // Keep both replacement responses in flight. The previous choice must
+        // disappear on input, before the request and throughout the wait.
+        await page.goto(base + 'jobs/new-sale');
+        const customer = page.locator('.customer-search-select input');
+        await customer.click();
+        const options = page.locator('.servora-ant-select-item-option');
+        await options.filter({ hasText: 'Anadolu' }).first().waitFor();
+        const customerRequest = page.waitForRequest(req => new URL(req.url()).searchParams.get('q') === 'Ege');
+        await customer.fill('Ege');
+        assert.equal(await options.count(), 0);
+        await customerRequest;
+        assert.equal(await options.count(), 0);
+        releaseCustomer();
+        await options.filter({ hasText: 'Ege' }).first().click();
+        const product = page.locator('.product-select input[type="search"]');
+        const choices = page.locator('.product-select-list button');
+        await product.fill('ProSeal');
+        await choices.filter({ hasText: 'ProSeal' }).waitFor();
+        const productRequest = page.waitForRequest(req => new URL(req.url()).searchParams.get('q') === 'BioOss');
+        await product.fill('BioOss');
+        assert.equal(await choices.count(), 0);
+        await productRequest;
+        assert.equal(await choices.count(), 0);
+        releaseProduct();
+        await choices.filter({ hasText: 'BioOss' }).click();
+        await page.locator('.product-select-selected').filter({ hasText: 'BioOss' }).waitFor();
         assert.deepEqual(errors, []);
         console.log('PASS', id);
         await page.close();
