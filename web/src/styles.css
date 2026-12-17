@@ -665,11 +665,11 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .staff-counts .staff-late { background: var(--warning-soft); color: var(--warning); border-color: currentColor; font-weight: 650; }
 @container directory (min-width: 22rem) {
   .staff-search { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .staff-query, .staff-search button { grid-column: 1 / -1; }
+  .staff-query, .staff-search > button { grid-column: 1 / -1; }
 }
 @container directory (min-width: 42rem) {
   .staff-search { grid-template-columns: 1.5fr 1fr 1.15fr auto; }
-  .staff-query, .staff-search button { grid-column: auto; }
+  .staff-query, .staff-search > button { grid-column: auto; }
 }
 @container directory (42rem <= width < 50rem) {
   .staff-results .people-list-card { grid-template-columns: 1fr 1fr; }

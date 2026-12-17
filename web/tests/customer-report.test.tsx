@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { act } from 'react';
+import { act, Profiler } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, useLocation } from 'react-router-dom';
@@ -221,6 +221,50 @@ describe('Customer report screen', () => {
       requestedRange: { from: '2026-07-01', to: '2026-07-31' }, offset: 0, limit: 6,
     }));
     expect(container.textContent).toContain('Klinik A');
+  });
+
+  it('resets unsubmitted filters when only search is applied', async () => {
+    vi.mocked(getCustomerReport).mockResolvedValue(baseReport());
+    await render('/reports/customers?from=2026-07-01&to=2026-07-31&search=Klinik&offset=0');
+    const status = () => container.querySelector<HTMLSelectElement>('select[name="status"]')!;
+    status().value = 'inactive';
+    await act(async () => container.querySelector<HTMLButtonElement>('.report-active-filters button')!.click());
+    expect(status().value).toBe('');
+    expect(container.querySelector<HTMLInputElement>('input[name="search"]')!.value).toBe('');
+  });
+
+  it.each(['Klinik A', 'Previous error'])('never restores "%s" when the debounce expires', async (previous) => {
+    vi.useFakeTimers();
+    try {
+      const api = vi.mocked(getCustomerReport);
+      if (previous === 'Klinik A') api.mockResolvedValueOnce(baseReport());
+      else api.mockRejectedValueOnce(new Error(previous));
+      api.mockImplementation(() => new Promise<CustomerReportResponse>(() => {}));
+
+      // Capture intermediate DOM commits before passive effects can hide stale content.
+      const staleCommits: string[] = [];
+      const path = '/reports/customers?from=2026-07-01&to=2026-07-31&offset=0';
+      await act(async () => root.render(
+        <Profiler id="report" onRender={() => {
+          if (container.textContent?.includes(previous)) staleCommits.push(previous);
+        }}>
+          <MemoryRouter initialEntries={[path]}><CustomerReport /></MemoryRouter>
+        </Profiler>,
+      ));
+      expect(container.textContent).toContain(previous);
+      const input = container.querySelector<HTMLInputElement>('input[name="search"]')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Yeni');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(container.textContent).not.toContain(previous);
+      staleCommits.length = 0;
+      await act(async () => vi.advanceTimersByTimeAsync(300));
+      expect(api).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'Yeni' }));
+      expect(staleCommits).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('searches on typing, preserves focus and filter drafts, and clears without a second request', async () => {

@@ -165,9 +165,12 @@ export function CustomerReportView({
 export function CustomerReport() {
   const [search, setSearch] = useSearchParams();
   const state = readCustomerSearch(search);
-  const [report, setReport] = useState<CustomerReportResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [result, setResult] = useState<{
+    key: string;
+    report: CustomerReportResponse | null;
+    error: string;
+  } | null>(null);
+  const [resetKey, setResetKey] = useState(0);
   const [formError, setFormError] = useState('');
   const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
   const [resolvedTimezone, setResolvedTimezone] = useState<string | null>(null);
@@ -193,10 +196,14 @@ export function CustomerReport() {
   const status = state.status;
   const customerType = state.customerType;
 
+  const queryKey = customerSearch(state).toString();
+  const loading = result?.key !== queryKey;
+  const report = result?.report ?? null;
+  const error = result?.error ?? '';
+
   const load = useCallback(async () => {
     const requestId = ++requestSequence.current;
-    setLoading(true);
-    setError('');
+    setResult(null);
     try {
       const next = await getCustomerReport({
         search: searchText,
@@ -207,7 +214,7 @@ export function CustomerReport() {
         offset,
       });
       if (requestId !== requestSequence.current) return;
-      setReport(next);
+      setResult({ key: queryKey, report: next, error: '' });
       setResolvedTimezone(next.range.timezone);
       setRefreshedAt(new Date());
       if (!from || !to) {
@@ -223,11 +230,13 @@ export function CustomerReport() {
       }
     } catch (reason) {
       if (requestId !== requestSequence.current) return;
-      setError(reason instanceof Error ? reason.message : 'Müşteri operasyon aktivitesi raporu yüklenemedi.');
-    } finally {
-      if (requestId === requestSequence.current) setLoading(false);
+      setResult({
+        key: queryKey,
+        report: null,
+        error: reason instanceof Error ? reason.message : 'Müşteri operasyon aktivitesi raporu yüklenemedi.',
+      });
     }
-  }, [from, to, searchText, status, customerType, offset, setSearch]);
+  }, [from, to, searchText, status, customerType, offset, queryKey, setSearch]);
 
   useEffect(() => { void load(); }, [load]);
   useRealtimeInvalidation(['reports'], () => { void load(); });
@@ -273,6 +282,7 @@ export function CustomerReport() {
   }
 
   function resetFilters() {
+    setResetKey(key => key + 1);
     setDraft('');
     setFormError('');
     setSearch(customerSearch({
@@ -306,7 +316,7 @@ export function CustomerReport() {
     >
       <ReportDateRangeForm
         formKey={JSON.stringify([
-          state.from, state.to, state.status, state.customerType,
+          state.from, state.to, state.status, state.customerType, resetKey,
         ])}
         from={state.from ?? ''}
         to={state.to ?? ''}

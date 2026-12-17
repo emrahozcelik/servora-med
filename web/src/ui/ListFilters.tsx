@@ -39,7 +39,8 @@ export function ListSearch({ id, value, onChange, onClear, maxLength, describedB
         event.preventDefault();
         onEnter?.();
       }} />
-    {value && <button disabled={disabled} type="button" aria-label="Aramayı temizle" onClick={() => {
+    {(composition ?? value) && <button disabled={disabled} type="button" aria-label="Aramayı temizle" onClick={() => {
+      setComposition(null);
       field.current?.focus();
       onClear();
     }}>{showClearText ? 'Temizle' : '×'}</button>}
