@@ -193,6 +193,8 @@ function serviceFor(invocation: RestoreCliInvocation, signal: AbortSignal): Rest
     targetAdminDatabaseUrl: process.env.RESTORE_TARGET_DATABASE_URL,
     platformAccessAdminDatabaseUrl: process.env.RESTORE_PLATFORM_ACCESS_ADMIN_DATABASE_URL,
     controlDatabaseUrl: process.env.RESTORE_CONTROL_DATABASE_URL,
+    peopleLedgerPath: process.env.RESTORE_PEOPLE_LEDGER_PATH,
+    peopleCheckpoint: process.env.RESTORE_PEOPLE_CHECKPOINT_SHA256,
     productionDatabaseUrl: process.env.PRODUCTION_DATABASE_URL ?? process.env.RESTORE_PRODUCTION_DATABASE_URL,
     identityPath: invocation.identityPath,
     workspaceRoot: process.env.RESTORE_WORKSPACE_ROOT,

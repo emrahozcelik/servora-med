@@ -1,10 +1,11 @@
+import { addressDigest } from './address-reservation.js';
 import { outcomeWriterGeneration } from '../job-cards/outcome-generation.js';
 import { createHash } from 'node:crypto';
 
 import type { Pool, PoolClient } from 'pg';
 
 import { AppError } from '../../errors/index.js';
-import { PostgresWebPushTransaction } from '../web-push/repository.js';
+import { retireStaffIdentity } from './retire-identity.js';
 import type { SafeUser } from '../auth/types.js';
 import {
   canonicalScheduledEnd,
@@ -459,9 +460,10 @@ export class PostgresStaffOffboardingService {
       const replacementIds = this.replacementIds(input);
       const userIds = [...new Set([targetUserId, ...replacementIds])].sort();
       const lockedUsers = await client.query<{
-        id: string; organization_id: string; role: string; is_active: boolean; version: number;
+        id: string; organization_id: string; role: string; is_active: boolean; version: number; address_digest: string;
       }>(
-        `SELECT id, organization_id, role, is_active, version FROM users
+        `SELECT id, organization_id, role, is_active, version,
+                ${addressDigest('users', 'email')} AS address_digest FROM users
           WHERE organization_id = $1 AND id = ANY($2::uuid[])
           ORDER BY id FOR UPDATE`,
         [actor.organizationId, userIds],
@@ -483,39 +485,7 @@ export class PostgresStaffOffboardingService {
 
       const appended: RealtimeEventRecord[] = [];
       const summary = await this.applyMutations(client, actor, targetUserId, input, currentPlan, appended);
-      await client.query(
-        `UPDATE sessions SET revoked_at = COALESCE(revoked_at, $2) WHERE user_id = $1`,
-        [targetUserId, this.now()],
-      );
-      const departedAt = this.now();
-      await new PostgresWebPushTransaction(client).unlinkDepartedStaff(actor.organizationId, targetUserId, departedAt);
-      await client.query(
-        `UPDATE staff_profiles
-            SET title = NULL, phone = NULL, region = NULL, manager_user_id = NULL,
-                version = version + 1, updated_at = $3
-          WHERE organization_id = $1 AND user_id = $2`,
-        [actor.organizationId, targetUserId, departedAt],
-      );
-      // Keep the global reservation until an explicit allocation consumes this departure version.
-      const inactive = await client.query<{ version: number }>(
-        `UPDATE users SET is_active = FALSE, version = version + 1, updated_at = $3,
-                name = 'Ayrılan personel · ' || left(encode(sha256(uuid_send(organization_id) || uuid_send(id)), 'hex'), 12),
-                password_hash = '!offboarded', must_change_password = FALSE, last_login_at = NULL
-          WHERE organization_id = $1 AND id = $2 AND is_active = TRUE
-          RETURNING version`,
-        [actor.organizationId, targetUserId, departedAt],
-      );
-      if ((inactive.rowCount ?? 0) !== 1) throw new AppError('VERSION_CONFLICT', 409, 'Staff başka bir işlem tarafından güncellendi.');
-
-      const deletedAvatar = await client.query<{
-        sha256: string; content_type: string; byte_size: number;
-      }>(
-        `DELETE FROM user_avatars
-          WHERE organization_id = $1 AND user_id = $2
-          RETURNING sha256, content_type, byte_size`,
-        [actor.organizationId, targetUserId],
-      );
-      const removedAvatar = deletedAvatar.rows[0];
+      const { removedAvatar, retired } = await retireStaffIdentity(client, actor.organizationId, targetUserId, this.now());
       if (removedAvatar) {
         await client.query(
           `INSERT INTO audit_events
@@ -547,7 +517,8 @@ export class PostgresStaffOffboardingService {
           JSON.stringify({ role: 'STAFF', isActive: false }),
           JSON.stringify({
             targetUserId, reasonCode: input.reasonCode, previousRole: 'STAFF', responsibilitySummary: summary,
-            addressReservationVersion: inactive.rows[0]!.version,
+            addressReservationVersion: retired.version,
+            addressDigest: lockedTarget.address_digest, alias: retired.email,
           }),
         ],
       );

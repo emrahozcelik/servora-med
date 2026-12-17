@@ -3,6 +3,43 @@
 BR7 is an operator-controlled, new-target restore path. It is deliberately
 not an HTTP endpoint or a Backup & Recovery UI action.
 
+## Required Staff checkpoint for restore
+
+Freeze writes and independently verify the last committed position on a
+trusted source or recovery replica. Maintain protected, current recovery
+copies outside the backup failure domain. Stop if coverage is unknown.
+Even a dump with no Staff can predate hiring and departure.
+
+From the installed server directory, set `PEOPLE_RECOVERY_SOURCE_URL` through
+the operator secret store to the frozen source with read-only access. Export
+to a new file in a private directory outside the restore workspace.
+
+```bash
+node dist/cli/people-recovery.js export /secure/recovery/people.json
+```
+
+Independently run `node dist/cli/people-recovery.js checkpoint` on the
+verified authoritative state. Protect the resulting SHA-256 separately.
+Never calculate the expected value from the export or the restore target.
+An old export paired with its old digest cannot reveal later commits.
+The export contains linkable IDs and address digests. Encrypt it in storage
+and transit. Do not attach it to logs or evidence.
+
+Before invoking `restore`, set `RESTORE_PEOPLE_LEDGER_PATH` to that protected
+file and `RESTORE_PEOPLE_CHECKPOINT_SHA256` to the independent value. BR7
+replays cleanup on the isolated target by organization and immutable ID.
+It checks the resulting identities, exit and allocation events, audit
+attribution and ordered history fingerprints before reporting success.
+A missing holder or changed business history requires a verified roll-forward
+and a new recovery attempt. Never create replacement credentials from the
+ledger. Discard failed targets according to the recovery procedure.
+Keep traffic fenced until all other cutover checks pass.
+
+The local PostgreSQL drill restores a pre-exit dump, rejects stale exports
+after both commits, rejects missing holders, checks repeated cleanup after
+roll-forward and detects changed work history. It does not test production
+replication or provision continuous external publication.
+
 ## Commands
 
 On a host, run the CLI of an installed release from that release's `server`

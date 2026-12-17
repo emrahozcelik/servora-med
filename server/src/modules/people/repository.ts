@@ -1,3 +1,4 @@
+import { addressDigest, lockCreationAddresses, matchesAddress } from './address-reservation.js';
 import type { Pool, PoolClient } from 'pg';
 
 import type {
@@ -353,9 +354,8 @@ class PostgresPeopleTransaction implements PeopleTransaction {
   async consumeDepartedEmail(organizationId: string, sourceId: string, normalizedEmail: string) {
     const result = await this.client.query(
       `UPDATE users u
-          SET email = 'retired-' || gen_random_uuid()::text || '@staff.invalid',
-              version = version + 1, updated_at = NOW()
-        WHERE u.organization_id = $1 AND u.id = $2 AND lower(u.email) = $3
+          SET version = version + 1, updated_at = NOW()
+        WHERE u.organization_id = $1 AND u.id = $2
           AND u.role = 'STAFF' AND NOT u.is_active
           AND EXISTS (
             SELECT 1 FROM audit_events departure
@@ -363,6 +363,7 @@ class PostgresPeopleTransaction implements PeopleTransaction {
                AND departure.subject_type = 'USER' AND departure.subject_id = u.id
                AND departure.event_type = 'USER_OFFBOARDED'
                AND departure.metadata->>'addressReservationVersion' = u.version::text
+               AND departure.metadata->>'addressDigest' = ${addressDigest('u', '$3')}
           )`,
       [organizationId, sourceId, normalizedEmail],
     );
@@ -370,8 +371,11 @@ class PostgresPeopleTransaction implements PeopleTransaction {
   }
 
   async findUserByEmail(normalizedEmail: string) {
+    await lockCreationAddresses(this.client, [normalizedEmail]);
     const result = await this.client.query<UserRow>(
-      `SELECT ${USER_SELECT_COLUMNS} FROM users WHERE lower(email) = $1 LIMIT 1`,
+      `SELECT ${USER_SELECT_COLUMNS} FROM users
+        WHERE id IN (SELECT u.id FROM users u CROSS JOIN (VALUES ($1::text)) candidate(email)
+                      WHERE ${matchesAddress}) LIMIT 1`,
       [normalizedEmail],
     );
     return result.rows[0] ? mapUser(result.rows[0]) : null;

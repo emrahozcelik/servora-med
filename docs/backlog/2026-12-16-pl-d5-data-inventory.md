@@ -54,17 +54,24 @@ restore. The initiating ADMIN must already have offboarding authority.
 
 ## Controlled allocation scope
 
-The first allocation slice keeps the original address reserved in
-`users.email` until an explicit ADMIN claim. The unique index protects ordinary
-creation and imports throughout the transaction. A new departure records the
-inactive row version in its audit event. Older departures lack that marker and
-stay ineligible. Claiming changes the historical row to a random address under
-`staff.invalid` and increments its version. The replacement creation audit
-links both IDs. Neither a retry nor a permanent delete releases the address.
+A new Staff departure replaces the login address with a random alias under
+`staff.invalid` in the exit transaction. It removes the name and email keys
+from that user's creation audit payload. A per-user SHA-256 digest of the
+immutable UUID bytes and lowercased UTF-8 address preserves the reservation
+in `USER_OFFBOARDED`. This digest is linkable and susceptible to guessing.
+Restrict access as for personal data.
 
-This leaves readable email before allocation and in earlier audit payloads.
-Removal at departure, copy handling, durable external capture and the restore
-drill remain release gates. Do not deploy this slice in isolation.
+Ordinary creation and personnel imports check reservations across organizations.
+The unique index still protects actual addresses. A direct database write
+bypasses application checks. Only a same-organization ADMIN can consume the
+recorded version and digest once through explicit creation. The creation
+event links the two IDs. Earlier departures without a digest remain ineligible.
+
+The [BR7 drill](../operations/backup-recovery/br7-restore-cli.md) checks a
+pre-exit dump against separately captured state. Release still requires
+independent, durable coverage through the last committed write. Local export
+alone cannot prove that an external replica is current. Historical copies,
+free text, browser storage and earlier inactive accounts remain separate gates.
 
 ## Acceptance gates
 

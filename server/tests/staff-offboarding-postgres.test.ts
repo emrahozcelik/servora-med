@@ -1,3 +1,9 @@
+import { importPersonnel } from '../src/modules/people/personnel-onboarding-import.js';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { capturePeopleLedger, checkpoint, reconcilePeople } from '../src/modules/backup/restore/people.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
@@ -1425,7 +1431,7 @@ describe.skipIf(!databaseUrl)('PEOPLE offboarding cleanup', () => {
       await f.service.execute(admin, target.id, input);
       const after = await read();
       expect(after).toMatchObject({
-        name: expect.stringMatching(/^Ayrılan personel · [0-9a-f]{12}$/), email: before.email,
+        name: expect.stringMatching(/^Ayrılan personel · [0-9a-f]{12}$/), email: expect.stringMatching(/^retired-.*@staff\.invalid$/),
         password_hash: '!offboarded', last_login_at: null, title: null, phone: null, region: null,
         manager_user_id: null, profile_version: before.profile_version + 1,
         endpoint: 'removed:' + sub.id, p256dh: 'removed', auth: 'removed', disabled_at: expect.any(Date),
@@ -1446,6 +1452,100 @@ describe.skipIf(!databaseUrl)('PEOPLE offboarding cleanup', () => {
       expect(await read()).toEqual(after);
     });
   });
+
+  it('PL-D5 replays a real pre-exit dump against independent exit and allocation checkpoints', async () => {
+    await withFixture(async f => {
+      const { pool, organizationId, admin } = f;
+      const people = peopleService(pool);
+      const email = 'former@example.test';
+      const staff = await people.createUser(admin, {
+        name: 'Former employee', email, temporaryPassword: 'temporary', role: 'STAFF',
+        staffProfile: { title: 'Former', phone: '123', region: 'Test', managerUserId: null },
+      });
+      const job = await insertJob(pool, { organizationId, assignedTo: staff.id, createdBy: admin.id, status: 'COMPLETED' });
+      await insertSession(pool, staff.id);
+      await insertAvatarRow(pool, organizationId, staff.id);
+      const session = (await pool.query('SELECT id FROM sessions WHERE user_id=$1', [staff.id])).rows[0].id;
+      await new PostgresWebPushRepository(pool).upsert({
+        organizationId, userId: staff.id, sessionId: session, endpoint: 'https://example.invalid/retired',
+        p256dh: 'old-key', auth: 'old-secret', expirationTime: null, vapidPublicKeyFingerprint: 'a'.repeat(64), now: at,
+      });
+      const schema = (await pool.query('SELECT current_schema() AS name')).rows[0].name;
+      if (!/^r4a_offboarding_[a-f0-9]{32}$/.test(schema)) throw new Error('isolated fixture schema required');
+      const root = await mkdtemp(join(tmpdir(), 'staff-restore-'));
+      const file = join(root, 'ledger.json');
+      const dump = join(root, 'before.dump');
+      const url = new URL(databaseUrl!);
+      const env = { ...process.env, PGHOST: url.hostname, PGPORT: url.port || '5432', PGDATABASE: url.pathname.slice(1),
+        PGUSER: decodeURIComponent(url.username), PGPASSWORD: decodeURIComponent(url.password) };
+      const client = await pool.connect();
+      try {
+        execFileSync(process.env.PG_DUMP_BIN ?? 'pg_dump', ['-Fc', '--no-owner', '--no-acl', '-n', schema, '-f', dump], { env });
+        const before = await capturePeopleLedger(client);
+        const plan = await f.service.preview(admin, staff.id);
+        await f.service.execute(admin, staff.id, decisions(plan, { clientActionId: randomUUID() }));
+        const exit = await capturePeopleLedger(client);
+        expect(exit).not.toContain(email);
+        expect(exit).not.toContain(staff.name);
+        const holder = await people.createUser(admin, allocation(staff));
+        const allocated = await capturePeopleLedger(client);
+        const expected = checkpoint(await capturePeopleLedger(client));
+        // Fresh schema with the original name, while the later synthetic state
+        // stays separate as the source of verified point-in-time rows.
+        await client.query(`ALTER SCHEMA ${schema} RENAME TO ${schema}_later`);
+        execFileSync(process.env.PG_RESTORE_BIN ?? 'pg_restore', ['--exit-on-error', '--no-owner', '--no-acl',
+          '--dbname', env.PGDATABASE, dump], { env });
+        await client.query(`SET search_path TO ${schema}, public`);
+        const blocked = { code: 'RESTORE_INTEGRITY_FAILED' };
+        await expect(reconcilePeople(client)).rejects.toMatchObject(blocked);
+        // Simulate each commit surviving a crash before the next ledger publication.
+        await writeFile(file, before);
+        await expect(reconcilePeople(client, file, checkpoint(exit))).rejects.toMatchObject(blocked);
+        await writeFile(file, exit);
+        await expect(reconcilePeople(client, file, expected)).rejects.toMatchObject(blocked);
+        await writeFile(file, allocated);
+        await expect(reconcilePeople(client, file, expected)).rejects.toMatchObject(blocked);
+        expect((await client.query('SELECT is_active FROM users WHERE id=$1', [staff.id])).rows[0].is_active).toBe(true);
+        await writeFile(file, exit);
+        await reconcilePeople(client, file, checkpoint(exit));
+        expect(await capturePeopleLedger(client)).toBe(exit);
+        // A stale copy must not reinstate a readable name or creation payload.
+        await client.query("UPDATE users SET name='Former employee' WHERE id=$1", [staff.id]);
+        await client.query(`UPDATE audit_events SET new_value=jsonb_build_object('email', $2::text)
+          WHERE subject_id=$1 AND event_type='USER_CREATED'`, [staff.id, email]);
+        // Roll forward the authenticated new account and its actual creation
+        // event. The recovery code must never manufacture these from an email.
+        await client.query(`INSERT INTO users SELECT * FROM ${schema}_later.users WHERE id=$1`, [holder.id]);
+        await client.query(`INSERT INTO staff_profiles SELECT * FROM ${schema}_later.staff_profiles WHERE user_id=$1`, [holder.id]);
+        await client.query(`INSERT INTO audit_events SELECT * FROM ${schema}_later.audit_events WHERE subject_id=$1`, [holder.id]);
+        await writeFile(file, allocated);
+        await reconcilePeople(client, file, expected);
+        await reconcilePeople(client, file, expected);
+        expect((await client.query(
+          `SELECT u.is_active, u.email, u.password_hash, p.phone,
+             EXISTS (SELECT FROM sessions WHERE user_id=u.id AND revoked_at IS NULL) AS sessions,
+             EXISTS (SELECT FROM user_avatars WHERE user_id=u.id) AS avatar,
+             EXISTS (SELECT FROM web_push_subscriptions WHERE recipient_user_id=u.id
+                       AND (disabled_at IS NULL OR auth='old-secret')) AS device,
+             EXISTS (SELECT FROM audit_events WHERE subject_id=u.id AND (new_value ? 'email' OR new_value ? 'name')) AS readable,
+             (SELECT count(*)::int FROM job_cards WHERE staff_completed_by=u.id AND status='COMPLETED') AS total,
+             (SELECT assigned_to FROM job_cards WHERE id=$2) AS owner,
+             (SELECT id FROM users WHERE email=$3 AND is_active) AS holder
+           FROM users u JOIN staff_profiles p ON p.user_id=u.id WHERE u.id=$1`,
+          [staff.id, job, email],
+        )).rows[0]).toEqual({
+          is_active: false, email: expect.stringMatching(/@staff\.invalid$/), password_hash: '!offboarded', phone: null,
+          sessions: false, avatar: false, device: false, readable: false, total: 1, owner: staff.id, holder: holder.id,
+        });
+        await client.query("UPDATE job_cards SET title = 'Drift' WHERE id=$1", [job]);
+        await expect(reconcilePeople(client, file, expected)).rejects.toMatchObject(blocked);
+      } finally {
+        client.release(true);
+        await pool.query(`DROP SCHEMA IF EXISTS ${schema}_later CASCADE`);
+        await rm(root, { recursive: true, force: true });
+      }
+    });
+  }, 60_000);
 
   function allocation(target: SafeUser) {
     return {
@@ -1476,13 +1576,29 @@ describe.skipIf(!databaseUrl)('PEOPLE offboarding cleanup', () => {
       await expect(people.createUser(f.admin, { ...input, reassignEmailFromUserId: undefined }))
         .rejects.toMatchObject({ code: 'EMAIL_ALREADY_EXISTS' });
 
+      const batch = {
+        organizationId: f.organizationId, actorUserId: f.admin.id,
+        manifest: {
+          version: 1 as const, sourceOrganizationId: randomUUID(), sourceOrganizationName: 'Synthetic',
+          personnel: [{ sourceUserId: randomUUID(), name: 'Other', email: input.email,
+            role: 'MANAGER' as const, staffProfile: null }],
+        },
+      };
+      expect((await importPersonnel(f.pool, { ...batch, apply: false })).result).toMatchObject({ create: 0, conflict: 1 });
+      await expect(importPersonnel(f.pool, { ...batch, apply: true, credentials: [] }))
+        .rejects.toMatchObject({ code: 'PERSONNEL_IMPORT_BLOCKED' });
+      await expect(people.createUser(f.otherAdmin, { ...input, reassignEmailFromUserId: undefined }))
+        .rejects.toMatchObject({ code: 'EMAIL_ALREADY_EXISTS' });
+
       await f.pool.query(`CREATE FUNCTION fail_allocation() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN RAISE EXCEPTION 'allocation audit failure'; END $$;
         CREATE TRIGGER fail_allocation BEFORE INSERT ON audit_events
         FOR EACH ROW WHEN (NEW.event_type = 'USER_CREATED') EXECUTE FUNCTION fail_allocation()`);
       await expect(people.createUser(f.admin, input)).rejects.toThrow('allocation audit failure');
       const owners = await f.pool.query('SELECT id, is_active FROM users WHERE lower(email) = $1', [input.email]);
-      expect(owners.rows).toEqual([{ id: f.target.id, is_active: false }]);
+      expect(owners.rows).toEqual([]);
+      await expect(people.createUser(f.admin, { ...input, reassignEmailFromUserId: undefined }))
+        .rejects.toMatchObject({ code: 'EMAIL_ALREADY_EXISTS' });
       await f.pool.query('DROP TRIGGER fail_allocation ON audit_events');
       await expect(people.createUser(f.admin, input)).resolves.toMatchObject({ email: input.email });
     });
@@ -1506,7 +1622,7 @@ describe.skipIf(!databaseUrl)('PEOPLE offboarding cleanup', () => {
           .catch((e: unknown) => e);
         await waitFor(async () => (await pool.query(
           `SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database()
-             AND cardinality(pg_blocking_pids(pid)) > 0 AND query LIKE 'UPDATE users u%retired-%') AS blocked`,
+             AND cardinality(pg_blocking_pids(pid)) > 0 AND query LIKE 'UPDATE users u%addressDigest%') AS blocked`,
         )).rows[0].blocked, 2_000, 'second ADMIN waiting for the reserved address');
         // Other transactions see no unreserved gap between UPDATE and INSERT.
         await expect(people.createUser(other, { ...input, reassignEmailFromUserId: undefined }))

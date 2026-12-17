@@ -281,8 +281,10 @@ active, legacy, mismatched or consumed source returns the same
 Omitting the field keeps the existing `EMAIL_ALREADY_EXISTS` conflict.
 PATCH remains name-only.
 
-On success the historical account stays inactive under a random non-deliverable
-address. The new holder has a fresh ID, explicit role, new temporary credential
+At departure the server replaces the email with a random non-deliverable
+alias and removes name and email from the creation audit payload. The
+reservation blocks ordinary creation and imports before allocation.
+On allocation the historical account keeps its inactive state and alias. The new holder has a fresh ID, explicit role, new temporary credential
 and mandatory password change. The creation audit records both identities.
 Allocation is operational history for permanent deletion. No session, device,
 message, assignment or historical permission moves with the address.
