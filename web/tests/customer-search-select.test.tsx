@@ -503,6 +503,28 @@ describe('CustomerSearchSelect shared remote selector', () => {
     expect(onReadyChange).toHaveBeenLastCalledWith(true);
   });
 
+  it('shows a missing linked customer without a contradictory retryable load alert', async () => {
+    const { ApiError } = await import('../src/services/api');
+    crm.getCustomer.mockRejectedValueOnce(new ApiError(404, 'NOT_FOUND', 'missing'));
+    crm.listCustomers.mockResolvedValue(page([makeSummary(1)], 1));
+    await renderSelector({ value: 'customer-gone', filterContext: { onAccessError: vi.fn() } });
+    expect(host.textContent).toContain('Seçili müşteri bulunamadı');
+    expect(host.textContent).not.toContain('Seçili müşteri yüklenemedi');
+    expect(host.querySelector('.field-error')).toBeNull();
+    expect(host.textContent).not.toContain('Tekrar dene');
+    expect(onReadyChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('shows a non-retryable missing alert outside filterContext when clearValueWhenMissing is unset', async () => {
+    const { ApiError } = await import('../src/services/api');
+    crm.getCustomer.mockRejectedValueOnce(new ApiError(404, 'NOT_FOUND', 'missing'));
+    crm.listCustomers.mockResolvedValue(page([makeSummary(1)], 1));
+    await renderSelector({ value: 'customer-gone' });
+    expect(host.querySelector('.field-error')?.textContent).toBe('Seçili müşteri bulunamadı.');
+    expect(host.textContent).not.toContain('Tekrar dene');
+    expect(onReadyChange).toHaveBeenLastCalledWith(false);
+  });
+
   it('keeps the list retry separate when both requests fail', async () => {
     crm.getCustomer.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(makeSummary(5));
     crm.listCustomers.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(page([], 0));

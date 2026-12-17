@@ -99,8 +99,9 @@ export function CustomerSearchSelect({
   } | null>(null);
   const status = resolution?.id === value ? resolution.status : null;
   const unresolved = !!value && pinned?.id !== value && status !== 'cleared';
-  const resolveError = unresolved && status !== null;
-  const resolving = unresolved && !resolveError;
+  const resolveError = unresolved && status === 'error';
+  const resolveMissing = unresolved && status === 'missing';
+  const resolving = unresolved && status === null;
   const ready = value ? !unresolved : !loadError || results.length > 0;
   const [resolveAttempt, setResolveAttempt] = useState(0);
   const selectRef = useRef<ComponentRef<typeof ServoraSelect>>(null);
@@ -380,6 +381,9 @@ export function CustomerSearchSelect({
       />
       {resolving && !filterContext && (
         <span className="field-status" role="status">Müşteriler yükleniyor…</span>
+      )}
+      {resolveMissing && !filterContext && (
+        <span className="field-error" role="alert">Seçili müşteri bulunamadı.</span>
       )}
       {resolveError && (
         <span className="field-error" role="alert">
