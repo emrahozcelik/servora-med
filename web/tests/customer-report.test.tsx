@@ -223,6 +223,47 @@ describe('Customer report screen', () => {
     expect(container.textContent).toContain('Klinik A');
   });
 
+  it('searches on typing, preserves focus and filter drafts, and clears without a second request', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(getCustomerReport).mockImplementation(async input =>
+        baseReport({ items: input.search ? [inactiveRow] : [activeRow], total: 1, offset: 0 }));
+      await render('/reports/customers?from=2026-07-01&to=2026-07-31&status=active&offset=6');
+      const field = container.querySelector<HTMLInputElement>('input[name="search"]')!;
+      const status = container.querySelector<HTMLSelectElement>('select[name="status"]')!;
+      status.value = 'inactive';
+      field.focus();
+      const type = (text: string) => act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      vi.mocked(getCustomerReport).mockClear();
+      await type('Has');
+      await type('Hastane ');
+      await act(async () => vi.advanceTimersByTimeAsync(299));
+      expect(getCustomerReport).not.toHaveBeenCalled();
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(getCustomerReport).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        search: 'Hastane', status: 'active', offset: 0, requestedRange: { from: '2026-07-01', to: '2026-07-31' },
+      }));
+      expect(container.textContent).toContain('Hastane B');
+      expect(document.activeElement).toBe(field);
+      expect(field.value).toBe('Hastane ');
+      expect(status.value).toBe('inactive');
+      await type('Hastane B');
+      await act(async () => { field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+      expect(getCustomerReport).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'Hastane B', status: 'active' }));
+      await type('yeni');
+      await act(async () => container.querySelector<HTMLButtonElement>('.report-query button')!.click());
+      await act(async () => vi.advanceTimersByTimeAsync(400));
+      expect(getCustomerReport).toHaveBeenCalledTimes(3);
+      expect(getCustomerReport).toHaveBeenLastCalledWith(expect.objectContaining({ search: '', status: 'active' }));
+      expect(field.value).toBe('');
+      expect(document.activeElement).toBe(field);
+      expect(status.value).toBe('inactive');
+    } finally { vi.useRealTimers(); }
+  });
+
   it('applies filters on explicit submit and resets the offset', async () => {
     vi.mocked(getCustomerReport).mockResolvedValue(baseReport());
     await render('/reports/customers?from=2026-07-01&to=2026-07-31&offset=50');

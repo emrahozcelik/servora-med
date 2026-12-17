@@ -176,6 +176,32 @@ describe('CommandPalette', () => {
     expect(container.querySelector('[data-location]')?.textContent).not.toBe('/jobs');
   });
 
+  it('drops previous remote options immediately and cancels the next search on clear', async () => {
+    mocks.listCustomers.mockResolvedValue({ items: [{ id: 'old', name: 'Eski Klinik', customerType: 'clinic' }] });
+    mocks.listJobCards.mockResolvedValue({ items: [] });
+    const model = buildNavigationModel(manager);
+    await act(async () => root.render(
+      <MemoryRouter><CommandPalette user={manager} destinations={model.destinations} onClose={vi.fn()} /></MemoryRouter>,
+    ));
+    const input = container.querySelector<HTMLInputElement>('.command-palette-input')!;
+    const type = (text: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await type('Eski');
+    await act(async () => vi.advanceTimersByTimeAsync(300));
+    expect(container.textContent).toContain('Eski Klinik');
+    await type('Yeni');
+    expect(container.textContent).not.toContain('Eski Klinik');
+    const clear = container.querySelector<HTMLButtonElement>('.list-search-field button')!;
+    expect(clear.textContent).toBe('Temizle');
+    await act(async () => clear.click());
+    await act(async () => vi.advanceTimersByTimeAsync(500));
+    expect(mocks.listCustomers).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(input);
+    expect(input.getAttribute('role')).toBe('combobox');
+  });
+
   it('debounces remote customer & job searches and tolerates partial endpoint failure', async () => {
     const model = buildNavigationModel(manager);
     const onClose = vi.fn();
@@ -224,7 +250,9 @@ describe('CommandPalette', () => {
     expect(mocks.listCustomers).not.toHaveBeenCalled();
 
     await act(async () => {
-      vi.advanceTimersByTime(250);
+      vi.advanceTimersByTime(299);
+      expect(mocks.listCustomers).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
     });
     await act(async () => {});
 

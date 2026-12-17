@@ -1,3 +1,5 @@
+import { ListSearch } from '../ui/ListFilters';
+import { useLiveSearch } from '../ui/live-search';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -178,6 +180,16 @@ export function CustomerReport() {
 
   const { from, to, offset } = state;
   const searchText = state.search;
+  const [draft, setDraft] = useState(searchText);
+  useEffect(() => {
+    setDraft(current => current.trim() === searchText ? current : searchText);
+  }, [searchText]);
+  const pending = draft.trim() !== searchText;
+  function applySearch(value: string) {
+    // Only the URL owns applied criteria. Do not submit the other form drafts.
+    setSearch(customerSearch({ ...state, search: value, offset: 0 }), { replace: true });
+  }
+  const flush = useLiveSearch(draft.trim(), searchText, applySearch);
   const status = state.status;
   const customerType = state.customerType;
 
@@ -261,6 +273,7 @@ export function CustomerReport() {
   }
 
   function resetFilters() {
+    setDraft('');
     setFormError('');
     setSearch(customerSearch({
       from: state.from,
@@ -293,7 +306,7 @@ export function CustomerReport() {
     >
       <ReportDateRangeForm
         formKey={JSON.stringify([
-          state.from, state.to, state.search, state.status, state.customerType,
+          state.from, state.to, state.status, state.customerType,
         ])}
         from={state.from ?? ''}
         to={state.to ?? ''}
@@ -306,10 +319,14 @@ export function CustomerReport() {
         wide
         formClass="report-filters-wide--customer"
       >
-        <label>
-          Ara
-          <input name="search" type="search" defaultValue={state.search} />
-        </label>
+        <div className="report-query">
+          <label htmlFor="customer-report-search">Ara</label>
+          <ListSearch id="customer-report-search" name="search" value={draft} onChange={setDraft}
+            busy={pending || loading} onEnter={flush} onClear={() => {
+              setDraft('');
+              if (searchText) applySearch('');
+            }} />
+        </div>
         <label>
           Durum
           <select name="status" defaultValue={state.status ?? ''}>
@@ -336,15 +353,15 @@ export function CustomerReport() {
           </button>
         </div>
       )}
-      {loading && <ReportLoadingState title="Müşteri operasyon aktivitesi yükleniyor" />}
-      {!loading && error && (
+      {(pending || loading) && <ReportLoadingState title="Müşteri operasyon aktivitesi yükleniyor" />}
+      {!pending && !loading && error && (
         <ReportErrorState
           title="Müşteri operasyon aktivitesi yüklenemedi"
           message={error}
           onRetry={() => void load()}
         />
       )}
-      {!loading && !error && report && (
+      {!pending && !loading && !error && report && (
         recovery ? (
           <section className="report-customer-recovery" role="status">
             <h2>Bu sayfada gösterilecek kayıt kalmadı.</h2>

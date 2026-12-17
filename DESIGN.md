@@ -904,6 +904,13 @@ specific reason, equivalent feedback, owner decision and tests for an exception.
   keyboard and compact layouts. The [source inventory](web/tests/live-search-boundary.test.ts)
   flags new raw search inputs. Verify behavior separately in the routed UI.
   [Implementation and evidence](docs/evidence/ui-009-p065/README.md).
+- Use the same field for local staff and content filters, report search,
+  messaging context pickers and sale contacts. Looking up a record must not
+  attach it. Hiding an obsolete option starts with the first edit.
+- The desktop command palette keeps its combobox semantics. Local pages and
+  actions filter immediately. Remote customer and job lookups start at two
+  characters and use the shared delay. Enter activates the highlighted entry.
+  Label clear as “Temizle” beside the separate close icon.
 
 ### Filter Bars, Search & Pagination
 

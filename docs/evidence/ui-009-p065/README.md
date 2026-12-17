@@ -75,7 +75,55 @@ list in viewport steps because option heights vary as rows mount.
 
 The source inventory detects literal raw search inputs in TSX. It cannot infer
 the purpose of plain text fields. Check the screen behavior during review.
-Legacy report filters, staff, messaging, help, documentation, sale contact
-lookup and the global palette have separate workflows. No claim of a complete
-legacy migration, physical devices, installed Safari, screen readers,
-production data or live API authorization.
+
+## Remaining nine fields
+
+2026-12-17 · Follow-up to #733, based on `143283d`. The captures use the
+web changes in this follow-up, including the new browser runner.
+
+| Fields | What to check |
+| --- | --- |
+| Staff directory, help, documentation and staff performance | Filter locally on each edit. Keep Turkish matching and the page's existing role and category scope. |
+| Customer report | Search applied criteria at offset zero. Keep focus, pending date and choice drafts, and the explicit Apply button. |
+| Messaging job and customer | Delay reads by 300 ms. Hide old options on edit and ignore late responses after switching context. |
+| Sale contact | Only active contacts of the current customer. Show matching names without opening the native list. Typing does not choose a contact. |
+| Desktop command palette | Local actions and pages, two-character remote threshold, arrows, Enter, Escape, clear and dialog close. |
+
+The TSX search inventory has zero exceptions. As before, review plain text
+fields separately. The customer report and messaging regression tests use
+fake timers to exercise the 300 ms boundary and cancellation.
+
+From `web/` with locked dependencies and Playwright browsers installed:
+
+```sh
+npm run build
+npm run bundle:check
+npm test -- --run
+P065_OUT=.ui-evidence/p065-nine node scripts/ui-009-p065-nine.mjs
+npm run smoke:responsive
+```
+
+The runner uses real AppShell routes with a synthetic manager, the S3-B
+fixture and local GET responses. The test clock is fixed at 2026-11-05
+06:00 UTC, with tr-TR and Europe/Istanbul. Local API overrides supply an
+empty result for Kuzey and a single sale contact for Ece. No production
+data, live backend authorization, physical devices, installed Safari or
+screen reader checks are claimed.
+
+### Results
+
+- Web build, bundle budget and 4,518 tests passed. The CSS contracts assert
+  the same grid placement and responsive resets for the new search wrapper.
+- Chromium 140.0.7339.186 and WebKit 26.0 passed 34 field journeys at
+  390 × 844 and 1440 × 844. Each engine also checked that the desktop-only
+  palette shortcut stays inactive on mobile. Checks cover typing without
+  submit, clear and focus, target size and horizontal overflow.
+- Initial review found clipped messaging feedback and two adjacent × icons
+  in the palette. Empty results now fit the messaging list. The palette
+  distinguishes “Temizle” from closing the dialog. The staff report keeps
+  search mounted while refreshing its date range.
+
+Selected Chromium captures from the same build:
+
+[Report](390-customer-report-search.png) · [Messaging](390-create-customer-search.png) ·
+[Sale contact](390-sale-contact-search-matches.png) · [Palette](1440-command-palette-search.png)

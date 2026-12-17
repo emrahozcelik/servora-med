@@ -19,7 +19,8 @@ import {
   type CustomerSummary,
 } from '../services/crm-api';
 import { DrawerCloseButton } from '../ui/DrawerCloseButton';
-import { NavigationIcon } from './navigation-icons';
+import { ListSearch } from '../ui/ListFilters';
+import { SEARCH_DEBOUNCE_MS } from '../ui/live-search';
 import type { NavLinkItem } from './navigation-model';
 import { canAccessRoute } from './route-access';
 import { focusMovedToUpperModal } from '../ui/antd/overlay-focus';
@@ -46,7 +47,6 @@ const GROUP_LABELS: Record<PaletteEntry['group'], string> = {
 };
 
 const REMOTE_QUERY_MIN_LENGTH = 2;
-const REMOTE_SEARCH_DEBOUNCE_MS = 220;
 
 function normalizeTr(value: string): string {
   return value.toLocaleLowerCase('tr-TR').trim();
@@ -114,6 +114,9 @@ export function CommandPalette({ user, destinations, onClose }: CommandPalettePr
     }
 
     const requestId = ++requestIdRef.current;
+    // A previous remote match must never be activated under a new query.
+    setCustomers([]);
+    setJobs([]);
     setSearching(true);
     setPartialError(false);
 
@@ -142,10 +145,11 @@ export function CommandPalette({ user, destinations, onClose }: CommandPalettePr
 
       setPartialError(hadFailure);
       setSearching(false);
-    }, REMOTE_SEARCH_DEBOUNCE_MS);
+    }, SEARCH_DEBOUNCE_MS);
 
     return () => {
       window.clearTimeout(timer);
+      requestIdRef.current += 1;
     };
   }, [trimmedQuery]);
 
@@ -262,6 +266,7 @@ export function CommandPalette({ user, destinations, onClose }: CommandPalettePr
   }, [navigate, onClose]);
 
   function handleDialogKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.nativeEvent.isComposing) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       onClose(true);
@@ -319,13 +324,11 @@ export function CommandPalette({ user, destinations, onClose }: CommandPalettePr
         <h2 id="command-palette-title" className="sr-only">Hızlı arama</h2>
 
         <div className="command-palette-input-row">
-          <NavigationIcon id="search" className="command-palette-search-icon" />
-          <input
-            ref={inputRef}
-            type="search"
+          <ListSearch id="command-palette-search" inputRef={inputRef} showClearText
+            busy={searching} onClear={() => setQuery('')}
             className="command-palette-input"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={setQuery}
             placeholder="Sayfa, müşteri veya iş kartı ara…"
             aria-label="Hızlı arama"
             role="combobox"

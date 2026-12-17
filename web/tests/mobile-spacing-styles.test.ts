@@ -95,15 +95,15 @@ describe('mobile spacing styles (owner audit 2026-11-25)', () => {
     // Desktop keeps the four-column layout with the second-row placement.
     const base = ruleBody('.report-filters-wide--customer');
     expect(base).toMatch(/grid-template-columns:\s*repeat\(4, minmax\(8rem, 1fr\)\)/);
-    expect(ruleBody('.report-filters-wide--customer > label:nth-child(n + 3)'))
+    expect(ruleBody('.report-filters-wide--customer > :is(label, .report-query):nth-child(n + 3)'))
       .toMatch(/grid-row:\s*2/);
 
     // Narrow: two columns with Başlangıç/Bitiş side by side, full-width search
     // and apply, and the second-row placement reset at matching specificity.
     const narrow = blockContaining('@media (max-width: 720px)', '.report-filters-wide--customer');
     expect(narrow).toMatch(/\.report-filters-wide--customer\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/s);
-    expect(narrow).toMatch(/\.report-filters-wide--customer > label:nth-child\(n \+ 3\)\s*\{[^}]*grid-row:\s*auto/s);
-    expect(narrow).toMatch(/\.report-filters-wide--customer > label:nth-child\(3\)\s*\{[^}]*grid-column:\s*1 \/ -1/s);
+    expect(narrow).toMatch(/\.report-filters-wide--customer > :is\(label, \.report-query\):nth-child\(n \+ 3\)\s*\{[^}]*grid-row:\s*auto/s);
+    expect(narrow).toMatch(/\.report-filters-wide--customer > :is\(label, \.report-query\):nth-child\(3\)\s*\{[^}]*grid-column:\s*1 \/ -1/s);
     expect(narrow).toMatch(/\.report-filters-wide--customer > button\s*\{[^}]*grid-column:\s*1 \/ -1[^}]*width:\s*100%/s);
 
     // The two-column rule must be declared after the desktop four-column rule.
@@ -118,7 +118,7 @@ describe('mobile spacing styles (owner audit 2026-11-25)', () => {
     const container = blockContaining('@container filter-region', '.report-filters-wide--customer');
     const tablet = blockContaining('@media (max-width: 56rem)', '.report-filters-wide--customer');
     for (const block of [container, tablet]) {
-      expect(block).toMatch(/\.report-filters-wide--customer > label:nth-child\(n \+ 3\)[^{]*\{[^}]*grid-row:\s*auto/s);
+      expect(block).toMatch(/\.report-filters-wide--customer > :is\(label, \.report-query\):nth-child\(n \+ 3\)[^{]*\{[^}]*grid-row:\s*auto/s);
     }
   });
 

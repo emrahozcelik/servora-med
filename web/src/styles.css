@@ -608,9 +608,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .staff-toolbar .people-filters { margin: 0; }
 .staff-search { display: grid; min-width: 0; gap: 0.625rem; }
 .staff-search label { min-width: 0; }
-.staff-query { display: flex; position: relative; align-items: center; }
-.staff-query svg { position: absolute; inset-inline-start: 0.75rem; color: var(--muted); pointer-events: none; }
-.staff-query .form-control { padding-inline-start: 2.25rem; font-size: 1rem; }
+.staff-query { min-width: 0; }
 .staff-choice {
   display: flex;
   align-items: center;
@@ -752,9 +750,9 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .report-filters { display: grid; grid-template-columns: repeat(2, minmax(10rem, 1fr)) auto; align-items: end; gap: 0.75rem; padding-block: 1rem; margin-bottom: 1.5rem; border-block: 1px solid var(--rule); }
 .report-filters-wide { grid-template-columns: repeat(4, minmax(9rem, 1fr)) auto; }
 .report-filters-wide--customer { grid-template-columns: repeat(4, minmax(8rem, 1fr)); }
-.report-filters-wide--customer > label:nth-child(n + 3) { grid-row: 2; }
+.report-filters-wide--customer > :is(label, .report-query):nth-child(n + 3) { grid-row: 2; }
 .report-filters-wide--customer > button { grid-row: 2; }
-.report-filters label { display: grid; gap: 0.4rem; color: var(--muted); font-size: 0.8125rem; font-weight: 700; }
+.report-filters label, .report-query { display: grid; gap: 0.4rem; color: var(--muted); font-size: 0.8125rem; font-weight: 700; }
 .report-range-field { display: grid; gap: 0.4rem; min-width: 0; }
 .report-range-field > label { display: block; }
 .report-filters button, .report-filters input, .report-filters select { min-height: var(--control-height); }
@@ -2250,12 +2248,12 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   .report-filters-wide--customer {
     grid-template-columns: 1fr;
   }
-  .report-filters-wide--customer > label:nth-child(n + 3),
+  .report-filters-wide--customer > :is(label, .report-query):nth-child(n + 3),
   .report-filters-wide--customer > button {
     grid-row: auto;
   }
   .job-search-submit,
-  .report-filters button {
+  .report-filters > button {
     width: 100%;
   }
 }
@@ -5259,7 +5257,7 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .product-filters {
     grid-template-columns: 1fr;
   }
-  .report-filters-wide--customer > label:nth-child(n + 3),
+  .report-filters-wide--customer > :is(label, .report-query):nth-child(n + 3),
   .report-filters-wide--customer > button {
     grid-row: auto;
   }
@@ -5270,7 +5268,7 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .staff-analysis-metrics > div:nth-last-child(-n + 2) { border-bottom: 0; }
   .staff-period-metrics > div:last-child { grid-column: 1 / -1; border-right: 0; }
   .job-search-submit,
-  .report-filters button {
+  .report-filters > button {
     width: 100%;
   }
 }
@@ -5388,10 +5386,10 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .report-filters-wide--customer {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .report-filters-wide--customer > label:nth-child(n + 3) {
+  .report-filters-wide--customer > :is(label, .report-query):nth-child(n + 3) {
     grid-row: auto;
   }
-  .report-filters-wide--customer > label:nth-child(3) {
+  .report-filters-wide--customer > :is(label, .report-query):nth-child(3) {
     grid-column: 1 / -1;
   }
   .report-filters-wide--customer > button {
@@ -5399,7 +5397,7 @@ a + .follow-up-badge { margin-left: 0.5rem; }
     grid-row: auto;
     width: 100%;
   }
-  .report-filters button { width: 100%; }
+  .report-filters > button { width: 100%; }
   .report-customer-row { grid-template-columns: 1fr; }
   .report-customer-metrics { grid-template-columns: 1fr; }
   .report-customer-unassigned-metrics { grid-template-columns: 1fr 1fr; }
@@ -7390,8 +7388,13 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   white-space: normal; overflow-wrap: anywhere;
 }
 .sale-contact-search summary { min-height: var(--control-height); padding-block: 0.7rem; cursor: pointer; }
-.sale-contact-search input { margin-bottom: 0.5rem; }
-.sale-contact-search button { width: auto; }
+.sale-contact-search .list-search-field { margin-bottom: 0.5rem; }
+.sale-contact-matches { margin: 0; padding: 0; list-style: none; max-height: 16rem; overflow-y: auto; }
+.sale-contact-matches button {
+  min-height: var(--control-height); width: 100%; padding: .5rem; text-align: start;
+  overflow-wrap: anywhere; background: var(--paper); color: var(--ink); border: 0; border-bottom: 1px solid var(--rule);
+}
+.sale-contact-matches button:is(:hover, [aria-pressed=true]) { background: var(--accent-soft); }
 
 .sale-contact-select { height: var(--control-height); }
 
@@ -7684,12 +7687,10 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
   padding: 0.65rem 0.85rem;
   border-bottom: 1px solid var(--rule);
 }
-.command-palette-search-icon {
-  flex: 0 0 auto;
-  width: 1.2rem;
-  height: 1.2rem;
-  color: var(--muted);
-}
+/* Separate the clear action from the adjacent icon-only dialog close. */
+.command-palette-input-row .list-search-field { flex: 1 1 auto; }
+.command-palette-input-row .list-search-field input { padding-inline-end: 5rem; }
+.command-palette-input-row .list-search-field button { inline-size: 5rem; font-size: .875rem; }
 .command-palette-input {
   flex: 1 1 auto;
   min-width: 0;

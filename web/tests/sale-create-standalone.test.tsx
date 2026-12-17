@@ -179,6 +179,41 @@ describe('standalone Sale create', () => {
     }));
   });
 
+  it('shows only current sale contact matches while typing and keeps selection explicit', async () => {
+    await render(staffUser);
+    await pickCustomerByName(container, 'sale-customer', 'A Klinik');
+    await settleCustomerSearch();
+    const input = container.querySelector<HTMLInputElement>('.sale-contact-search input')!;
+    const select = container.querySelector<HTMLSelectElement>('.sale-contact-select')!;
+    const type = (text: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    crm.listContacts.mockClear();
+    vi.useFakeTimers();
+    try {
+      await type('Dok');
+      expect(select.disabled).toBe(true);
+      expect(select.textContent).not.toContain('Doktor A');
+      await act(async () => vi.advanceTimersByTimeAsync(300));
+      expect(crm.listContacts).toHaveBeenCalledExactlyOnceWith('customer-a', expect.objectContaining({
+        status: 'active', q: 'Dok', offset: 0,
+      }));
+      expect(select.value).toBe('');
+      const option = container.querySelector<HTMLButtonElement>('.sale-contact-matches button')!;
+      expect(option.textContent).toContain('Doktor A');
+      await act(async () => option.click());
+      expect(select.value).toBe('contact-a');
+      await type('geçici');
+      expect(container.querySelector('.sale-contact-matches')).toBeNull();
+      await act(async () => container.querySelector<HTMLButtonElement>('.sale-contact-search button')!.click());
+      await act(async () => vi.advanceTimersByTimeAsync(400));
+      expect(crm.listContacts).toHaveBeenCalledTimes(2);
+      expect(select.value).toBe('contact-a');
+      expect(sale.createStandaloneSale).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
   it('filters the optional sale contact to the selected customer and clears it when the customer changes', async () => {
     await render(staffUser);
     await pickCustomerByName(container, 'sale-customer', 'A Klinik');

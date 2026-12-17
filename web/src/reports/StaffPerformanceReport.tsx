@@ -1,3 +1,4 @@
+import { ListSearch } from '../ui/ListFilters';
 import {
   useCallback,
   useEffect,
@@ -83,6 +84,7 @@ export function StaffPerformanceReport() {
   const [searchParams, setSearchParams] = useSearchParams();
   const state = readStaffPerformanceSearch(searchParams);
   const [report, setReport] = useState<StaffPerformanceResponse | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const [staffSearch, setStaffSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -187,17 +189,11 @@ export function StaffPerformanceReport() {
         selectedPreset={selectedPreset}
       />
 
-      {!loading && !error && report && report.items.length > 0 && (
+      {!error && report && report.items.length > 0 && (
         <div className="staff-performance-search">
           <label htmlFor="staff-performance-search">Personel ara</label>
-          <input
-            id="staff-performance-search"
-            name="staffSearch"
-            type="search"
-            value={staffSearch}
-            onChange={(event) => setStaffSearch(event.currentTarget.value)}
-            autoComplete="off"
-          />
+          <ListSearch inputRef={searchRef} id="staff-performance-search" busy={loading} name="staffSearch" value={staffSearch}
+            onChange={setStaffSearch} onClear={() => setStaffSearch('')} autoComplete="off" />
         </div>
       )}
 
@@ -236,7 +232,7 @@ export function StaffPerformanceReport() {
               title="Aramayla eşleşen personel bulunmuyor"
               description="Farklı bir ad arayın veya arama alanını temizleyin."
               action={(
-                <button type="button" className="secondary-button" onClick={() => setStaffSearch('')}>
+                <button type="button" className="secondary-button" onClick={() => { setStaffSearch(''); searchRef.current?.focus(); }}>
                   Aramayı temizle
                 </button>
               )}

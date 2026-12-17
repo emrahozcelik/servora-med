@@ -2,19 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { expect, it } from 'vitest';
 
-// P-06.5. Existing specialist fields have separate workflows. Reduce this inventory
-// when migrating one. A new raw search needs a documented exception in DESIGN.md.
-const existingFields: Record<string, number> = {
-  'StaffProfiles.tsx': 1,
-  'content/DocumentationPage.tsx': 1,
-  'content/HelpCenterPage.tsx': 1,
-  'jobs/SaleContactSelect.tsx': 1,
-  'messaging/MessagingPage.tsx': 2,
-  'reports/CustomerReport.tsx': 1,
-  'reports/StaffPerformanceReport.tsx': 1,
-  'shell/CommandPalette.tsx': 1,
-};
-
+// P-06.5. All nine legacy fields use ListSearch. No raw input exceptions remain.
 it('routes new search inputs through ListSearch', async () => {
   const inventory: Record<string, number> = {};
   for (const path of await readdir('src', { recursive: true })) {
@@ -24,5 +12,5 @@ it('routes new search inputs through ListSearch', async () => {
     const count = code.match(/<input\b[^>]*?\btype\s*=\s*\{?\s*['"]search['"]/g)?.length ?? 0;
     if (count) inventory[file] = count;
   }
-  expect(inventory).toEqual(existingFields);
+  expect(inventory).toEqual({});
 });
