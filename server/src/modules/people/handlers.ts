@@ -317,11 +317,17 @@ export function createPeopleHandlers(service: PeopleService, offboardingService?
     },
     createUser: async (request: FastifyRequest, reply: FastifyReply) => {
       const body = bodyOf(request);
-      exactFields(body, ['name', 'email', 'role', 'temporaryPassword', 'staffProfile']);
+      exactFields(body, ['name', 'email', 'role', 'temporaryPassword', 'staffProfile', 'reassignEmailFromUserId']);
+      const source = body.reassignEmailFromUserId;
+      if (source !== undefined && (typeof source !== 'string'
+        || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(source))) {
+        throw new AppError('VALIDATION_ERROR', 400, 'reassignEmailFromUserId geçersizdir.');
+      }
       if (!['ADMIN', 'MANAGER', 'STAFF'].includes(String(body.role))) {
         throw new AppError('VALIDATION_ERROR', 400, 'role geçersizdir.');
       }
       const input: CreateUserInput = {
+        ...(typeof source === 'string' ? { reassignEmailFromUserId: source.toLowerCase() } : {}),
         name: requiredString(body.name, 'name'), email: requiredString(body.email, 'email'),
         role: body.role as CreateUserInput['role'], temporaryPassword: requiredString(body.temporaryPassword, 'temporaryPassword'),
         staffProfile: staffProfile(body.staffProfile),

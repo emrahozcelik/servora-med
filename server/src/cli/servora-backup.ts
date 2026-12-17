@@ -1,3 +1,4 @@
+import { openPeopleArchive } from '../modules/backup/restore/people-archive.js';
 import type { RestoreMode } from '../modules/backup/types.js';
 import { CloudflareR2Storage } from '../modules/backup/r2.js';
 import { RestoreOperationError, RestoreService } from '../modules/backup/restore/service.js';
@@ -193,6 +194,10 @@ function serviceFor(invocation: RestoreCliInvocation, signal: AbortSignal): Rest
     targetAdminDatabaseUrl: process.env.RESTORE_TARGET_DATABASE_URL,
     platformAccessAdminDatabaseUrl: process.env.RESTORE_PLATFORM_ACCESS_ADMIN_DATABASE_URL,
     controlDatabaseUrl: process.env.RESTORE_CONTROL_DATABASE_URL,
+    peopleArchive: Object.keys(process.env).some(key => key.startsWith('PEOPLE_ARCHIVE_') || key === 'PEOPLE_RECOVERY_WITNESS_URL' || key === 'PEOPLE_PIN_DIR')
+      ? openPeopleArchive : undefined,
+    peopleLedgerPath: process.env.RESTORE_PEOPLE_LEDGER_PATH,
+    peopleCheckpoint: process.env.RESTORE_PEOPLE_CHECKPOINT_SHA256,
     productionDatabaseUrl: process.env.PRODUCTION_DATABASE_URL ?? process.env.RESTORE_PRODUCTION_DATABASE_URL,
     identityPath: invocation.identityPath,
     workspaceRoot: process.env.RESTORE_WORKSPACE_ROOT,

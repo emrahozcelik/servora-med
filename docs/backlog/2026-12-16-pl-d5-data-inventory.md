@@ -52,6 +52,28 @@ restore. The initiating ADMIN must already have offboarding authority.
 | Backup snapshots | Disaster recovery | Approved recovery window | System operator | Operator | Pending | Backup creation | Expire safely and restrict restores | Restore a pre-exit copy in isolation |
 | External cleanup and reassignment records | Prevent resurrection | Cover recoverable snapshots | Restore process and authorized operator | Operator | Pending, cover every restorable copy | Committed change | Retire only after dependent copies expire | Replay by organization and immutable ID |
 
+## Controlled allocation scope
+
+A new Staff departure replaces the login address with a random alias under
+`staff.invalid` in the exit transaction. It removes the name and email keys
+from that user's creation audit payload. A per-user SHA-256 digest of the
+immutable UUID bytes and lowercased UTF-8 address preserves the reservation
+in `USER_OFFBOARDED`. This digest is linkable and susceptible to guessing.
+Restrict access as for personal data.
+
+Ordinary creation and personnel imports check reservations across organizations.
+The unique index still protects actual addresses. A direct database write
+bypasses application checks. Only a same-organization ADMIN can consume the
+recorded version and digest once through explicit creation. The creation
+event links the two IDs. Earlier departures without a digest remain ineligible.
+
+The [BR7 drill](../operations/backup-recovery/br7-restore-cli.md) checks a
+pre-exit dump against separately captured state. A second local drill uses
+a synchronous physical standby and separate pins for the encrypted archive.
+Release still requires verified coverage through the last committed write,
+independent storage, key custody and monitoring on the actual deployment. Historical copies,
+free text, browser storage and earlier inactive accounts remain separate gates.
+
 ## Acceptance gates
 
 1. **Address allocation.** Migration 001 still enforces global `lower(email)`
