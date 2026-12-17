@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { unloadBlocked } from './unsaved-guard-router';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
@@ -349,6 +350,7 @@ describe('PM staff action: Görüşmeyi yaptım', () => {
     expect(input.value).toBe(isoInstantToLocalDateTime('2026-12-01T12:15:00.000Z'));
     expect(drawer?.querySelector('#past-meeting-at-error')).toBeNull();
 
+    expect(unloadBlocked()).toBe(true);
     // Vazgeç closes and returns focus to trigger
     const cancelButton = Array.from(footer!.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Vazgeç')!;
     await act(async () => {
@@ -357,6 +359,7 @@ describe('PM staff action: Görüşmeyi yaptım', () => {
     await flush();
     expect(document.querySelector('.past-meeting-record-drawer')).toBeNull();
     expect(document.activeElement).toBe(trigger);
+    expect(unloadBlocked()).toBe(false);
   });
 
   it('submits exact payload once, disables while pending, shows confirmed receipt, refreshes meeting details and timeline, and settles focus', async () => {
@@ -550,6 +553,7 @@ describe('PM staff action: Görüşmeyi yaptım', () => {
     });
     await flush();
 
+    expect(unloadBlocked()).toBe(true);
     // Only 1 request sent, unknown outcome shown, input disabled, retry button offered
     expect(postBodies).toHaveLength(1);
     const drawer = document.querySelector('.past-meeting-record-drawer')!;

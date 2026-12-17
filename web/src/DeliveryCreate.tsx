@@ -135,7 +135,8 @@ export function DeliveryCreateView({ user, onCancel, onCreated, initialCustomerI
   // unknown-outcome attempt exists only on this screen until it is created.
   const formChanges = useFormChanges([customerId, assignedTo, selectedProducts, scheduledLocal]);
   const leaveGuard = useUnsavedChanges(
-    ambiguous ? 'unconfirmed' : pending || ackPending ? 'saving' : formChanges.dirty ? 'dirty' : null,
+    ambiguous ? 'unconfirmed' : pending || ackPending ? 'saving'
+      : ackRequest !== null || formChanges.dirty ? 'dirty' : null,
     'Yeni ürün teslimi',
   );
   /** A created record replaces this screen: drop protection, then navigate. */
@@ -449,6 +450,7 @@ export function DeliveryCreateView({ user, onCancel, onCreated, initialCustomerI
     <PastStartAcknowledgementDrawer
       open={ackRequest !== null}
       description="Planlanan teslim zamanı geçti. Teslimi kaydetmek için müşterinin güncel durumunu onaylayın."
+      guardedByParent
       pending={ackPending}
       error={ackError}
       onShiftToFuture={() => {

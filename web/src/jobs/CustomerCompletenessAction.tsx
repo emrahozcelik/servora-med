@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
 
 import { CustomerEnrichmentForm } from '../CustomerEnrichmentForm';
 import { customerMutationErrorMessage, enrichmentFieldsFromFormData } from '../CustomerDetail';
@@ -69,9 +70,24 @@ export function CustomerCompletenessAction({ job, user, disabled = false }: {
     return () => { cancelled = true; };
   }, [applicable, customerId, loadKey]);
 
+  // The two editors share a customer version but commit independently.
+  // Reset only the fields covered by the receipt.
+  const [enrichmentRevision, setEnrichmentRevision] = useState(0);
+  const [contactRevision, setContactRevision] = useState(0);
+  const [contactDirty, setContactDirty] = useState(false);
+  const editorScope = state.kind === 'ready' ? state.scope : state.previous?.scope;
+  const contactVisible = applicable && editing && customer !== null && customer.id === customerId
+    && editorScope?.canCreateContact;
+  const contactGuard = useUnsavedChanges(
+    !contactVisible ? null : contactPending ? 'saving' : contactDirty ? 'dirty' : null,
+    'Yeni ilgili kişi',
+    { sameRecord: samePathname },
+  );
+
   if (!applicable) return null;
 
   function revokeScope() {
+    setContactDirty(false);
     setState((current) => current.kind === 'ready'
       ? { ...current, scope: { canEnrich: false, canCreateContact: false } }
       : current);
@@ -90,12 +106,20 @@ export function CustomerCompletenessAction({ job, user, disabled = false }: {
   }
 
   function closeEditor() {
+    setContactDirty(false);
     setEditing(false); setEditorError(''); setEditorNotice(''); setContactError('');
+  }
+
+  async function reloadConflictedCustomer(id: string) {
+    try {
+      setCustomer(await getCustomer(id));
+      setEnrichmentRevision(value => value + 1);
+    } catch { /* keep the conflict message */ }
   }
 
   async function saveEnrichment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (customerId === null || customer === null || pending
+    if (customerId === null || customer === null || pending || contactPending
       || state.kind !== 'ready' || state.customerId !== customerId || customer.id !== customerId
       || !state.scope.canEnrich) return;
     setPending(true); setEditorError(''); setEditorNotice('');
@@ -103,6 +127,7 @@ export function CustomerCompletenessAction({ job, user, disabled = false }: {
       const updated = await enrichCustomer(customerId,
         enrichmentFieldsFromFormData(new FormData(event.currentTarget), customer.version));
       setCustomer({ ...customer, ...updated });
+      setEnrichmentRevision(value => value + 1);
       setEditorNotice('İletişim bilgileri kaydedildi.');
       setLoadKey((value) => value + 1);
     } catch (caught) {
@@ -112,7 +137,7 @@ export function CustomerCompletenessAction({ job, user, disabled = false }: {
       } else {
         setEditorError(customerMutationErrorMessage(caught));
         if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
-          try { setCustomer(await getCustomer(customerId)); } catch { /* keep the conflict message */ }
+          await reloadConflictedCustomer(customerId);
           setLoadKey((value) => value + 1);
         }
       }
@@ -122,7 +147,7 @@ export function CustomerCompletenessAction({ job, user, disabled = false }: {
   }
 
   async function createContact() {
-    if (customerId === null || customer === null || contactPending
+    if (customerId === null || customer === null || contactPending || pending
       || state.kind !== 'ready' || state.customerId !== customerId || customer.id !== customerId
       || !state.scope.canCreateContact) return;
     const read = (id: string) => contactCreateRef.current
@@ -144,6 +169,9 @@ export function CustomerCompletenessAction({ job, user, disabled = false }: {
             ...current, ...result.customer,
             contacts: [...current.contacts, result.contact],
           });
+      contactGuard.saved();
+      setContactRevision(value => value + 1);
+      setContactDirty(false);
       setEditorNotice('İlgili kişi eklendi.');
       setLoadKey((value) => value + 1);
     } catch (caught) {
@@ -153,7 +181,7 @@ export function CustomerCompletenessAction({ job, user, disabled = false }: {
       } else {
         setContactError(customerMutationErrorMessage(caught));
         if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT' && customerId !== null) {
-          try { setCustomer(await getCustomer(customerId)); } catch { /* keep the conflict message */ }
+          await reloadConflictedCustomer(customerId);
           setLoadKey((value) => value + 1);
         }
       }
@@ -197,7 +225,6 @@ export function CustomerCompletenessAction({ job, user, disabled = false }: {
   const showContactList = state.kind === 'ready'
     && state.missingInfo.includes('CONTACT_PHONE_MISSING');
   // Retain mounted drafts during GET refresh; only fresh ready scope authorizes a POST.
-  const editorScope = state.kind === 'ready' ? state.scope : state.previous?.scope;
   const showEnrichmentForm = customer !== null && customer.id === customerId && editorScope?.canEnrich;
 
   return <section className="record-section job-completeness" aria-labelledby="job-completeness-title">
@@ -222,20 +249,22 @@ export function CustomerCompletenessAction({ job, user, disabled = false }: {
     )}
     {customer !== null && showEnrichmentForm && (
       <CustomerEnrichmentForm
-        key={`${customer.id}:${customer.version}`}
+        key={`${customer.id}:${enrichmentRevision}`}
         customer={customer}
         pending={pending}
-        blocked={state.kind !== 'ready'}
+        blocked={contactPending || state.kind !== 'ready'}
         unavailable={state.kind !== 'ready'}
         onSave={(event) => { void saveEnrichment(event); }}
         onCancel={closeEditor}
       />
     )}
-    {customer !== null && customer.id === customerId && editorScope?.canCreateContact && (
+    {contactVisible && (
       <div className="job-completeness-contact-create" ref={contactCreateRef}
         role="group" aria-label="Yeni ilgili kişi ekle">
         <h3>Yeni ilgili kişi ekle</h3>
-        <fieldset disabled={contactPending || state.kind !== 'ready'}
+        <fieldset key={contactRevision} onChange={(event) => {
+          setContactDirty(Array.from(event.currentTarget.querySelectorAll('input')).some(input => input.value !== ''));
+        }} disabled={pending || contactPending || state.kind !== 'ready'}
           onKeyDown={(event) => {
             if (event.key === 'Enter') { event.preventDefault(); void createContact(); }
           }}>
@@ -250,7 +279,7 @@ export function CustomerCompletenessAction({ job, user, disabled = false }: {
         </fieldset>
         {contactError && <div className="form-error" role="alert">{contactError}</div>}
         <div className="form-actions">
-          <button className="secondary-button compact-button" type="button" disabled={contactPending || state.kind !== 'ready'}
+          <button className="secondary-button compact-button" type="button" disabled={pending || contactPending || state.kind !== 'ready'}
             onClick={() => { setContactError(''); void createContact(); }}>
             {contactPending ? 'Ekleniyor…' : 'İlgili kişiyi ekle'}
           </button>

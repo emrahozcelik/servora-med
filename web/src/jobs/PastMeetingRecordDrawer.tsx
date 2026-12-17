@@ -1,3 +1,4 @@
+import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
 import {
   useEffect,
   useRef,
@@ -84,6 +85,12 @@ export function PastMeetingRecordDrawer({
       fieldControlRef.current?.focus();
     }
   }, [open, fieldError]);
+
+  useUnsavedChanges(
+    !open ? null : unknownOutcome ? 'unconfirmed' : pending ? 'saving' : meetingAt ? 'dirty' : null,
+    'Geçmiş görüşme zamanı',
+    { sameRecord: samePathname },
+  );
 
   const acceptedAt = job.workflowContext.lifecycle.acceptedAt;
   let acceptedAtLocal: string | undefined;
