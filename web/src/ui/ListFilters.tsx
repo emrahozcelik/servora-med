@@ -1,16 +1,21 @@
-import { useRef, useState, type RefObject } from 'react';
+import { useRef, useState, type InputHTMLAttributes, type RefObject } from 'react';
 import { SignalGlyph } from './signal-icons';
 
-export function ListSearch({ id, value, onChange, onClear, maxLength, describedBy, onEnter, busy, inputRef, disabled, placeholder }: {
+type SearchAttributes = Pick<InputHTMLAttributes<HTMLInputElement>,
+  'name' | 'autoComplete' | 'className' | 'aria-label' | 'role' | 'aria-expanded' |
+  'aria-autocomplete' | 'aria-controls' | 'aria-activedescendant'>;
+
+export function ListSearch({ id, value, onChange, onClear, maxLength, describedBy, onEnter, busy, inputRef, disabled, placeholder, showClearText, ...attributes }: SearchAttributes & {
   id: string;
   value: string;
   onChange: (value: string) => void;
   onClear: () => void;
-  onEnter: () => void;
+  onEnter?: () => void;
   busy?: boolean;
   inputRef?: RefObject<HTMLInputElement | null>;
   disabled?: boolean;
   placeholder?: string;
+  showClearText?: boolean;
   maxLength?: number;
   describedBy?: string;
 }) {
@@ -20,7 +25,7 @@ export function ListSearch({ id, value, onChange, onClear, maxLength, describedB
   const [composition, setComposition] = useState<string | null>(null);
   return <div className="list-search-field">
     <SignalGlyph name="search" className="list-search-icon" size={18} />
-    <input ref={field} id={id} type="search" enterKeyHint="search" maxLength={maxLength}
+    <input {...attributes} ref={field} id={id} type="search" enterKeyHint="search" maxLength={maxLength}
       placeholder={placeholder} disabled={disabled} value={composition ?? value}
       aria-busy={busy || undefined} aria-describedby={describedBy}
       onCompositionStart={event => setComposition(event.currentTarget.value)}
@@ -32,12 +37,13 @@ export function ListSearch({ id, value, onChange, onClear, maxLength, describedB
       onKeyDown={event => {
         if (event.key !== 'Enter' || event.nativeEvent.isComposing || composition !== null) return;
         event.preventDefault();
-        onEnter();
+        onEnter?.();
       }} />
-    {value && <button disabled={disabled} type="button" aria-label="Aramayı temizle" onClick={() => {
+    {(composition ?? value) && <button disabled={disabled} type="button" aria-label="Aramayı temizle" onClick={() => {
+      setComposition(null);
       field.current?.focus();
       onClear();
-    }}>×</button>}
+    }}>{showClearText ? 'Temizle' : '×'}</button>}
   </div>;
 }
 

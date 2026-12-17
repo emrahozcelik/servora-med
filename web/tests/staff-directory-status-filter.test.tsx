@@ -54,6 +54,21 @@ describe('Staff directory status filter', () => {
   const mount = (role: CurrentUser['role'], initialStaffUserId?: string) =>
     act(async () => root.render(<MemoryRouter><StaffProfilesScreen user={viewer(role)} initialStaffUserId={initialStaffUserId} /></MemoryRouter>));
 
+  it('filters staff locally with Turkish case folding and clears only the query', async () => {
+    await mount('ADMIN');
+    await act(async () => filter('Tümü').click());
+    const field = container.querySelector<HTMLInputElement>('#staff-query')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'AKTİF');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(names()).toEqual(['Ayşe Aktif']);
+    await act(async () => container.querySelector<HTMLButtonElement>('.staff-query button')!.click());
+    expect(names()).toEqual(['Ayşe Aktif', 'Bora Ayrılan']);
+    expect(filter('Tümü').getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(field);
+  });
+
   it.each([401, 403])('removes directory rows and only revalidates on session loss (%i)', async status => {
     const onRevalidate = vi.fn();
     await act(async () => root.render(<MemoryRouter>

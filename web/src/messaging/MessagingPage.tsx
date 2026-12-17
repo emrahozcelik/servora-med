@@ -1,3 +1,5 @@
+import { ListSearch } from '../ui/ListFilters';
+import { useLiveSearch } from '../ui/live-search';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { ApiError, type CurrentUser } from '../services/api';
@@ -165,6 +167,63 @@ function nextClientActionId(userId: string): string {
   return `msg-${userId}-${Date.now()}-${++clientActionCounter}`;
 }
 
+async function searchJobs(query: string): Promise<JobOption[]> {
+  const page = await listJobCards({ status: 'active', q: query || undefined, limit: 50 });
+  return page.items.map(job => ({
+    id: job.id, title: job.title, customerName: job.customer?.name ?? null,
+    status: job.status, assigneeId: job.assignee.id, assigneeName: job.assignee.name,
+  }));
+}
+
+async function searchCustomers(query: string): Promise<CustomerOption[]> {
+  const page = await listCustomers({ q: query || undefined, limit: 50 });
+  return page.items.map(({ id, name }) => ({ id, name }));
+}
+
+function useContextSearch<T>(enabled: boolean, load: (query: string) => Promise<T[]>, fallback: string) {
+  const [draft, setDraft] = useState('');
+  const [query, setQuery] = useState('');
+  const [result, setResult] = useState<{ items: T[]; error?: string } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const pending = draft.trim() !== query;
+  function apply(next: string) {
+    setResult(null);
+    setQuery(next);
+  }
+  const flush = useLiveSearch(enabled ? draft.trim() : query, query, apply);
+
+  useEffect(() => {
+    if (!enabled) {
+      setDraft('');
+      setQuery('');
+      setResult(null);
+      return;
+    }
+    let active = true;
+    void load(query).then(items => {
+      if (active) setResult({ items });
+    }).catch(error => {
+      if (active) setResult({ items: [], error: error instanceof Error ? error.message : fallback });
+    });
+    return () => { active = false; };
+  }, [enabled, load, query, attempt, fallback]);
+
+  function clear() {
+    setDraft('');
+    if (query) apply('');
+  }
+  function retry() {
+    setResult(null);
+    setAttempt(value => value + 1);
+  }
+  return {
+    draft, setDraft, clear, flush, retry,
+    loading: pending || !result,
+    items: pending ? [] : result?.items ?? [],
+    error: pending ? undefined : result?.error,
+  };
+}
+
 export function MessagingPage({
   user,
   onUnavailable,
@@ -200,15 +259,9 @@ export function MessagingPage({
   const canCreate = user.role === 'ADMIN' || user.role === 'MANAGER';
   const [createOpen, setCreateOpen] = useState(false);
   const [createContext, setCreateContext] = useState<CreateContext>('JOB');
-  const [jobQuery, setJobQuery] = useState('');
-  const [jobs, setJobs] = useState<JobOption[]>([]);
-  const [jobsLoading, setJobsLoading] = useState(false);
-  const [jobsError, setJobsError] = useState<string | null>(null);
   const [selectedJob, setSelectedJob] = useState<JobOption | null>(null);
-  const [customerQuery, setCustomerQuery] = useState('');
-  const [customers, setCustomers] = useState<CustomerOption[]>([]);
-  const [customersLoading, setCustomersLoading] = useState(false);
-  const [customersError, setCustomersError] = useState<string | null>(null);
+  const jobSearch = useContextSearch(createOpen && createContext === 'JOB', searchJobs, 'İşler yüklenemedi.');
+  const customerSearch = useContextSearch(createOpen && createContext === 'CUSTOMER', searchCustomers, 'Müşteriler yüklenemedi.');
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerOption | null>(null);
   const [createTitle, setCreateTitle] = useState('');
   const [createParticipants, setCreateParticipants] = useState<Recipient[]>([]);
@@ -222,8 +275,6 @@ export function MessagingPage({
   const createTriggerRef = useRef<HTMLButtonElement>(null);
   const jobSearchRef = useRef<HTMLInputElement>(null);
   const customerSearchRef = useRef<HTMLInputElement>(null);
-  const jobQuerySeqRef = useRef(0);
-  const customerQuerySeqRef = useRef(0);
   const createParticipantsSeqRef = useRef(0);
 
   const threadEndRef = useRef<HTMLDivElement>(null);
@@ -686,47 +737,6 @@ export function MessagingPage({
 
   // --- Context-first creation flow ---
 
-  const loadJobs = useCallback(async (query: string) => {
-    const seq = ++jobQuerySeqRef.current;
-    setJobsLoading(true);
-    setJobsError(null);
-    try {
-      const page = await listJobCards({ status: 'active', q: query || undefined, limit: 50 });
-      if (jobQuerySeqRef.current !== seq) return;
-      setJobs(
-        page.items.map((job) => ({
-          id: job.id,
-          title: job.title,
-          customerName: job.customer?.name ?? null,
-          status: job.status,
-          assigneeId: job.assignee.id,
-          assigneeName: job.assignee.name,
-        })),
-      );
-    } catch (error) {
-      if (jobQuerySeqRef.current !== seq) return;
-      setJobsError(error instanceof Error ? error.message : 'İşler yüklenemedi.');
-    } finally {
-      if (jobQuerySeqRef.current === seq) setJobsLoading(false);
-    }
-  }, []);
-
-  const loadCustomers = useCallback(async (query: string) => {
-    const seq = ++customerQuerySeqRef.current;
-    setCustomersLoading(true);
-    setCustomersError(null);
-    try {
-      const page = await listCustomers({ q: query || undefined, limit: 50 });
-      if (customerQuerySeqRef.current !== seq) return;
-      setCustomers(page.items.map((customer) => ({ id: customer.id, name: customer.name })));
-    } catch (error) {
-      if (customerQuerySeqRef.current !== seq) return;
-      setCustomersError(error instanceof Error ? error.message : 'Müşteriler yüklenemedi.');
-    } finally {
-      if (customerQuerySeqRef.current === seq) setCustomersLoading(false);
-    }
-  }, []);
-
   const loadCreateParticipants = useCallback(async (contextType: 'GENERAL' | 'CUSTOMER', staffRecipientId?: string) => {
     const seq = ++createParticipantsSeqRef.current;
     setCreateParticipantsLoading(true);
@@ -760,8 +770,7 @@ export function MessagingPage({
     setSelectedParticipantIds([]);
     setCreateErrors({});
     setCreateFlowError(null);
-    loadJobs('');
-  }, [loadJobs]);
+  }, []);
 
   const closeCreateFlow = useCallback((restoreFocus: boolean) => {
     createParticipantsSeqRef.current++;
@@ -779,17 +788,8 @@ export function MessagingPage({
     setSelectedParticipantIds([]);
     setCreateErrors({});
     setCreateFlowError(null);
-    if (context === 'JOB') {
-      setJobQuery('');
-      loadJobs('');
-    } else if (context === 'CUSTOMER') {
-      setCustomerQuery('');
-      loadCustomers('');
-      loadCreateParticipants('CUSTOMER');
-    } else {
-      loadCreateParticipants('GENERAL');
-    }
-  }, [loadJobs, loadCustomers, loadCreateParticipants]);
+    if (context !== 'JOB') void loadCreateParticipants(context);
+  }, [loadCreateParticipants]);
 
   // A profile may suggest a recipient. Only the current server list can select one.
   useEffect(() => {
@@ -962,20 +962,13 @@ export function MessagingPage({
                     </div>
                   ) : (
                     <>
-                      <input
-                        ref={jobSearchRef}
-                        id="create-job-search"
-                        type="search"
-                        className="create-search"
-                        placeholder="İş ara…"
-                        value={jobQuery}
-                        onChange={(e) => { setJobQuery(e.target.value); loadJobs(e.target.value); }}
-                        aria-label="İş ara"
-                      />
-                      {jobsLoading && <LoadRecipients />}
-                      {jobsError && <div className="inline-error">{jobsError}<button className="ghost-button" onClick={() => loadJobs(jobQuery)}>Tekrar dene</button></div>}
+                      <ListSearch id="create-job-search" inputRef={jobSearchRef} className="create-search"
+                        placeholder="İş ara…" aria-label="İş ara" value={jobSearch.draft}
+                        onChange={jobSearch.setDraft} onEnter={jobSearch.flush} onClear={jobSearch.clear} busy={jobSearch.loading} />
+                      {jobSearch.loading && <LoadRecipients />}
+                      {jobSearch.error && <div className="inline-error">{jobSearch.error}<button type="button" className="ghost-button" onClick={jobSearch.retry}>Tekrar dene</button></div>}
                       <ul className="create-options" role="listbox" aria-label="İşler">
-                        {jobs.map((job) => (
+                        {jobSearch.items.map((job) => (
                           <li key={job.id} role="option" aria-selected="false">
                             <button
                               type="button"
@@ -989,7 +982,7 @@ export function MessagingPage({
                             </button>
                           </li>
                         ))}
-                        {!jobsLoading && !jobsError && jobs.length === 0 && (
+                        {!jobSearch.loading && !jobSearch.error && jobSearch.items.length === 0 && (
                           <li className="empty-recipients"><EmptyState title="İş bulunamadı" /></li>
                         )}
                       </ul>
@@ -1017,20 +1010,13 @@ export function MessagingPage({
                     </div>
                   ) : (
                     <>
-                      <input
-                        ref={customerSearchRef}
-                        id="create-customer-search"
-                        type="search"
-                        className="create-search"
-                        placeholder="Müşteri ara…"
-                        value={customerQuery}
-                        onChange={(e) => { setCustomerQuery(e.target.value); loadCustomers(e.target.value); }}
-                        aria-label="Müşteri ara"
-                      />
-                      {customersLoading && <LoadRecipients />}
-                      {customersError && <div className="inline-error">{customersError}<button className="ghost-button" onClick={() => loadCustomers(customerQuery)}>Tekrar dene</button></div>}
+                      <ListSearch id="create-customer-search" inputRef={customerSearchRef} className="create-search"
+                        placeholder="Müşteri ara…" aria-label="Müşteri ara" value={customerSearch.draft}
+                        onChange={customerSearch.setDraft} onEnter={customerSearch.flush} onClear={customerSearch.clear} busy={customerSearch.loading} />
+                      {customerSearch.loading && <LoadRecipients />}
+                      {customerSearch.error && <div className="inline-error">{customerSearch.error}<button type="button" className="ghost-button" onClick={customerSearch.retry}>Tekrar dene</button></div>}
                       <ul className="create-options" role="listbox" aria-label="Müşteriler">
-                        {customers.map((customer) => (
+                        {customerSearch.items.map((customer) => (
                           <li key={customer.id} role="option" aria-selected="false">
                             <button
                               type="button"
@@ -1041,7 +1027,7 @@ export function MessagingPage({
                             </button>
                           </li>
                         ))}
-                        {!customersLoading && !customersError && customers.length === 0 && (
+                        {!customerSearch.loading && !customerSearch.error && customerSearch.items.length === 0 && (
                           <li className="empty-recipients"><EmptyState title="Müşteri bulunamadı" /></li>
                         )}
                       </ul>

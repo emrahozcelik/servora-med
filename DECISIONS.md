@@ -526,7 +526,10 @@ development. [DESIGN.md P-06.5](DESIGN.md#p-065--live-search) owns the rule.
 This supersedes the explicit-only Jobs search in #697. Keep advanced filters
 explicit and keep record selection distinct from free-text filtering. Initial
 adoption covers Customers, Products, Jobs and their shared search controls.
-Existing specialist surfaces retain their own scope until their search changes.
+The 2026-12-17 follow-up moves all nine remaining raw search fields to
+ListSearch. Scope, explicit selection, report filter drafts and palette
+keyboard behavior remain specific to each surface. The source test has no
+legacy exceptions. See the [migration checks](docs/evidence/ui-009-p065/README.md#remaining-nine-fields).
 No backend matching, permissions, data model or release policy changes.
 
 ## UI-010: Clean-state auto-refresh and protected edit sessions

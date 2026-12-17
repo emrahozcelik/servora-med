@@ -1,3 +1,5 @@
+import { ListSearch } from '../ui/ListFilters';
+import { useLiveSearch } from '../ui/live-search';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -163,9 +165,12 @@ export function CustomerReportView({
 export function CustomerReport() {
   const [search, setSearch] = useSearchParams();
   const state = readCustomerSearch(search);
-  const [report, setReport] = useState<CustomerReportResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [result, setResult] = useState<{
+    key: string;
+    report: CustomerReportResponse | null;
+    error: string;
+  } | null>(null);
+  const [resetKey, setResetKey] = useState(0);
   const [formError, setFormError] = useState('');
   const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
   const [resolvedTimezone, setResolvedTimezone] = useState<string | null>(null);
@@ -178,13 +183,27 @@ export function CustomerReport() {
 
   const { from, to, offset } = state;
   const searchText = state.search;
+  const [draft, setDraft] = useState(searchText);
+  useEffect(() => {
+    setDraft(current => current.trim() === searchText ? current : searchText);
+  }, [searchText]);
+  const pending = draft.trim() !== searchText;
+  function applySearch(value: string) {
+    // Only the URL owns applied criteria. Do not submit the other form drafts.
+    setSearch(customerSearch({ ...state, search: value, offset: 0 }), { replace: true });
+  }
+  const flush = useLiveSearch(draft.trim(), searchText, applySearch);
   const status = state.status;
   const customerType = state.customerType;
 
+  const queryKey = customerSearch(state).toString();
+  const loading = result?.key !== queryKey;
+  const report = result?.report ?? null;
+  const error = result?.error ?? '';
+
   const load = useCallback(async () => {
     const requestId = ++requestSequence.current;
-    setLoading(true);
-    setError('');
+    setResult(null);
     try {
       const next = await getCustomerReport({
         search: searchText,
@@ -195,7 +214,7 @@ export function CustomerReport() {
         offset,
       });
       if (requestId !== requestSequence.current) return;
-      setReport(next);
+      setResult({ key: queryKey, report: next, error: '' });
       setResolvedTimezone(next.range.timezone);
       setRefreshedAt(new Date());
       if (!from || !to) {
@@ -211,11 +230,13 @@ export function CustomerReport() {
       }
     } catch (reason) {
       if (requestId !== requestSequence.current) return;
-      setError(reason instanceof Error ? reason.message : 'Müşteri operasyon aktivitesi raporu yüklenemedi.');
-    } finally {
-      if (requestId === requestSequence.current) setLoading(false);
+      setResult({
+        key: queryKey,
+        report: null,
+        error: reason instanceof Error ? reason.message : 'Müşteri operasyon aktivitesi raporu yüklenemedi.',
+      });
     }
-  }, [from, to, searchText, status, customerType, offset, setSearch]);
+  }, [from, to, searchText, status, customerType, offset, queryKey, setSearch]);
 
   useEffect(() => { void load(); }, [load]);
   useRealtimeInvalidation(['reports'], () => { void load(); });
@@ -261,6 +282,8 @@ export function CustomerReport() {
   }
 
   function resetFilters() {
+    setResetKey(key => key + 1);
+    setDraft('');
     setFormError('');
     setSearch(customerSearch({
       from: state.from,
@@ -293,7 +316,7 @@ export function CustomerReport() {
     >
       <ReportDateRangeForm
         formKey={JSON.stringify([
-          state.from, state.to, state.search, state.status, state.customerType,
+          state.from, state.to, state.status, state.customerType, resetKey,
         ])}
         from={state.from ?? ''}
         to={state.to ?? ''}
@@ -306,10 +329,14 @@ export function CustomerReport() {
         wide
         formClass="report-filters-wide--customer"
       >
-        <label>
-          Ara
-          <input name="search" type="search" defaultValue={state.search} />
-        </label>
+        <div className="report-query">
+          <label htmlFor="customer-report-search">Ara</label>
+          <ListSearch id="customer-report-search" name="search" value={draft} onChange={setDraft}
+            busy={pending || loading} onEnter={flush} onClear={() => {
+              setDraft('');
+              if (searchText) applySearch('');
+            }} />
+        </div>
         <label>
           Durum
           <select name="status" defaultValue={state.status ?? ''}>
@@ -336,15 +363,15 @@ export function CustomerReport() {
           </button>
         </div>
       )}
-      {loading && <ReportLoadingState title="Müşteri operasyon aktivitesi yükleniyor" />}
-      {!loading && error && (
+      {(pending || loading) && <ReportLoadingState title="Müşteri operasyon aktivitesi yükleniyor" />}
+      {!pending && !loading && error && (
         <ReportErrorState
           title="Müşteri operasyon aktivitesi yüklenemedi"
           message={error}
           onRetry={() => void load()}
         />
       )}
-      {!loading && !error && report && (
+      {!pending && !loading && !error && report && (
         recovery ? (
           <section className="report-customer-recovery" role="status">
             <h2>Bu sayfada gösterilecek kayıt kalmadı.</h2>

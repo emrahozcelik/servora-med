@@ -580,6 +580,11 @@
   background: var(--paper);
 }
 
+.create-options:empty { display: none; }
+.create-options:has(> .empty-recipients) { max-height: none; }
+.create-options .empty-recipients { padding: .75rem; }
+.create-options .servora-empty-state__content { margin: 0; padding: 0; }
+
 .create-option {
   display: flex;
   flex-direction: column;
