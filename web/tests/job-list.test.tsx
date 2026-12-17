@@ -422,18 +422,28 @@ describe('routed JobCard workspace', () => {
     expect(container.querySelector('.servora-empty-state h2')?.textContent).toBe(expected);
   });
 
-  it('uses applied text, opens filters and clears only the applied text while preserving a new draft', async () => {
-    const load = vi.fn().mockResolvedValue(page([]));
-    const router = await mount('/jobs?q=Titanyum&priority=high', load, staff);
-    const input = container.querySelector<HTMLInputElement>('#job-search')!;
-    await act(async () => change(input, 'Seramik'));
-    expect(container.querySelector('.servora-empty-state h2')?.textContent).toBe('“Titanyum” için sonuç yok');
-    await act(async () => container.querySelector<HTMLButtonElement>('.empty-list-actions .primary-button')!.click());
-    expect(container.querySelector('.job-more-filters')?.getAttribute('aria-expanded')).toBe('true');
-    await act(async () => container.querySelector<HTMLButtonElement>('.empty-list-actions .secondary-button')!.click());
-    expect(router.state.location.search).toBe('?priority=high');
-    expect(input.value).toBe('Seramik');
-    expect(document.activeElement).toBe(input);
+  it('uses applied text, opens filters and clears both applied and pending search without re-applying', async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi.fn().mockResolvedValue(page([]));
+      const router = await mount('/jobs?q=Titanyum&priority=high', load, staff);
+      const input = container.querySelector<HTMLInputElement>('#job-search')!;
+      await act(async () => change(input, 'Seramik'));
+      expect(container.querySelector('.servora-empty-state h2')?.textContent).toBe('“Titanyum” için sonuç yok');
+      await act(async () => container.querySelector<HTMLButtonElement>('.empty-list-actions .primary-button')!.click());
+      expect(container.querySelector('.job-more-filters')?.getAttribute('aria-expanded')).toBe('true');
+      await act(async () => container.querySelector<HTMLButtonElement>('.empty-list-actions .secondary-button')!.click());
+      expect(router.state.location.search).toBe('?priority=high');
+      expect(input.value).toBe('');
+      expect(document.activeElement).toBe(input);
+      const callsAfterClear = load.mock.calls.length;
+      await act(async () => vi.advanceTimersByTimeAsync(400));
+      expect(router.state.location.search).toBe('?priority=high');
+      expect(input.value).toBe('');
+      expect(load).toHaveBeenCalledTimes(callsAfterClear);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('drops previous rows, counts, drafts and retry on access loss, even with a nonstandard code', async () => {

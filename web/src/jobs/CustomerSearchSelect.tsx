@@ -322,6 +322,15 @@ export function CustomerSearchSelect({
     notFoundContent = 'Müşteri bulunamadı';
   }
 
+  let popupStatus: string | null = null;
+  if (visibleOptions.length > 0 && currentResults.length === 0) {
+    if (waitingForQuery || pageLoading) {
+      popupStatus = 'Aranıyor…';
+    } else if (!loadError && matchesQuery) {
+      popupStatus = committedQuery !== '' ? 'Sonuç bulunamadı' : 'Müşteri bulunamadı';
+    }
+  }
+
   return (
     <>
       <ServoraSelect
@@ -351,6 +360,9 @@ export function CustomerSearchSelect({
         popupRender={(menu) => (
           <>
             {menu}
+            {popupStatus && (
+              <div className="customer-search-status" role="status">{popupStatus}</div>
+            )}
             {hasMore && !pageLoading && (
               <div className="customer-search-more" role="status">
                 {loadingMore ? 'Daha fazla müşteri yükleniyor…' : (

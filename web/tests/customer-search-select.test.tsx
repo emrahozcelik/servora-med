@@ -348,6 +348,27 @@ describe('CustomerSearchSelect shared remote selector', () => {
     expect(crm.listCustomers).toHaveBeenCalledWith(expect.objectContaining({ q: 'bozuk', offset: 0 }));
   });
 
+  it('shows searching and no-result states when a pinned customer is selected', async () => {
+    const summary = makeSummary(3, { name: 'Seçilen Klinik' });
+    let finish!: (value: ReturnType<typeof page>) => void;
+    const pending = new Promise<ReturnType<typeof page>>((resolve) => { finish = resolve; });
+    crm.listCustomers.mockImplementation((filters: { q?: string }) => (
+      filters.q === 'eslesmez' ? pending : Promise.resolve(page([summary], 1))
+    ));
+    await renderSelector({ value: 'customer-3', pinnedCustomer: summary });
+    await open();
+    await act(async () => { typeSearch('eslesmez'); });
+    expect(document.querySelector('.customer-search-status')?.textContent).toBe('Aranıyor…');
+    expect(optionTitles().join(' ')).toContain('Seçilen Klinik');
+    await settleDebounce();
+    expect(document.querySelector('.customer-search-status')?.textContent).toBe('Aranıyor…');
+    await act(async () => { finish(page([], 0)); });
+    await flush();
+    expect(document.querySelector('.customer-search-status')?.textContent).toBe('Sonuç bulunamadı');
+    await clickOption(0);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('shows an explicit no-result state and never auto-creates', async () => {
     crm.listCustomers.mockResolvedValue(page([], 0));
     await renderSelector();

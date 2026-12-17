@@ -27,7 +27,8 @@ try {
           Object.defineProperty(window, 'EventSource', { value: undefined });
           document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = scale + '%'; });
         }, mode.textScale);
-        let releaseCustomer, releaseProduct;
+        let releaseCustomer, releaseProduct, releaseEmpty;
+        const emptyPending = new Promise(resolve => { releaseEmpty = resolve; });
         const customerPending = new Promise(resolve => { releaseCustomer = resolve; });
         const productPending = new Promise(resolve => { releaseProduct = resolve; });
         await page.route('**/*', async route => {
@@ -39,6 +40,7 @@ try {
           if (url.pathname === '/api/products') reads.push(url.searchParams.get('q'));
           if (url.pathname === '/api/customers' && url.searchParams.get('q') === 'Ege') await customerPending;
           if (url.pathname === '/api/products' && url.searchParams.get('q') === 'BioOss') await productPending;
+          if (url.pathname === '/api/customers' && url.searchParams.get('q') === 'eslesmez') await emptyPending;
           const response = api('GET', url.pathname, url.searchParams, req);
           return route.fulfill({ status: response?.status ?? 404, json: response?.json ?? {} });
         });
@@ -78,6 +80,21 @@ try {
         assert.equal(await options.count(), 0);
         releaseCustomer();
         await options.filter({ hasText: 'Ege' }).first().click();
+        // A pinned selection leaves a disabled option in the menu, so the
+        // default empty-state slot cannot communicate the search status.
+        await customer.click();
+        const emptyRequest = page.waitForRequest(req => new URL(req.url()).searchParams.get('q') === 'eslesmez');
+        await customer.fill('eslesmez');
+        const status = page.locator('.customer-search-status[role="status"]');
+        await status.filter({ hasText: 'Aranıyor…' }).waitFor();
+        await emptyRequest;
+        assert.equal(await status.textContent(), 'Aranıyor…');
+        releaseEmpty();
+        await status.filter({ hasText: 'Sonuç bulunamadı' }).waitFor();
+        assert.equal(await options.count(), 1);
+        assert(await options.filter({ hasText: 'Ege' }).isVisible());
+        assert(await options.evaluate(el => el.classList.contains('servora-ant-select-item-option-disabled')));
+        await customer.press('Escape');
         const product = page.locator('.product-select input[type="search"]');
         const choices = page.locator('.product-select-list button');
         await product.fill('ProSeal');

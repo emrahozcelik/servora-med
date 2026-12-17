@@ -7361,7 +7361,8 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   font-size: 0.875rem;
   white-space: normal;
 }
-.customer-search-more { padding: 0.4rem 0.75rem; color: var(--muted); font-size: 0.8125rem; }
+.customer-search-more,
+.customer-search-status { padding: 0.4rem 0.75rem; color: var(--muted); font-size: 0.8125rem; }
 .customer-search-empty { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
 
 

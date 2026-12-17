@@ -32,7 +32,7 @@ node scripts/ui-009-p07-acceptance.mjs
 CUSTOMER_SEARCH_CAPTURE_DIR=.ui-evidence/p065-select node scripts/customer-search-load-more-smoke.mjs
 ```
 
-The local web suite passed 4,507 tests. The runners passed 22 customer/job
+The local web suite passed 4,508 tests. The runners passed 22 customer/job
 journeys, 14 product journeys and 44 P-07 regressions. The customer/job and
 state runners cover seven Chromium modes and four WebKit modes. Products
 cover seven modes per engine. The images here are selected Chromium captures.
@@ -42,7 +42,8 @@ Enter, clearing, page reset and uncommitted advanced filters.
 ## Review fixes · 2026-12-17
 
 Four new regression tests failed on `c7034f2` and passed after the fixes.
-The focused run covers 111 tests across the Jobs list and both record selectors.
+The final focused run covers 186 tests across seven files (jobs, customers,
+products, both record selectors, the filter sheet and the source inventory).
 
 - P2-01. The Jobs pilot types `diş` followed by a space, waits for the first
   result, then types `seti`. The field retains the space and the second request
@@ -52,6 +53,12 @@ The focused run covers 111 tests across the Jobs list and both record selectors.
   options disappear before the request starts and stay unavailable until the
   new response arrives. Unit tests cover failed searches, retry, pagination
   and keeping already-selected products.
+
+The Jobs empty-state clear action cancels pending text and clears the applied
+query while keeping priority and focus. The regression advances the clock
+400 ms to ensure no delayed request restores the draft. After selecting Ege,
+the standalone sale test holds a second search open and checks for “Aranıyor…”
+and then “Sonuç bulunamadı” with only the disabled selection remaining.
 
 The supplementary customer selector fixture passed 16 checks across Chromium
 and WebKit at 390 and 1440 px, covering pointer selection, keyboard selection,

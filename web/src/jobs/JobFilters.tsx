@@ -118,15 +118,11 @@ export function JobFilters({ user, filters, onApply, onClear, onChange, onViewCh
   // visible label into the accessible name plus a small visible badge.
   const filterTriggerLabel = activeCount > 0 ? `Filtreler, ${activeCount} etkin` : 'Filtreler';
 
-  const preserveDraft = useRef(false);
   useEffect(() => {
     // Acknowledging our own normalized URL must not eat a word separator.
     // A different query from navigation still replaces the draft.
     const applied = filters.q ?? '';
-    if (!preserveDraft.current || applied) {
-      setSearch(current => current.trim() === applied ? current : applied);
-    }
-    preserveDraft.current = false;
+    setSearch(current => current.trim() === applied ? current : applied);
   }, [filters.q]);
 
   useImperativeHandle(actions, () => ({
@@ -138,9 +134,9 @@ export function JobFilters({ user, filters, onApply, onClear, onChange, onViewCh
       }
     },
     clearAppliedSearch() {
-      preserveDraft.current = draftSearch;
+      setSearch('');
       document.getElementById('job-search')?.focus();
-      onApply({ q: undefined });
+      if (filters.q) onApply({ q: undefined });
     },
   }));
   useEffect(() => {
