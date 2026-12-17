@@ -160,7 +160,7 @@ The Wave 1 cards are accepted policy. A card's acceptance is not the same as its
 | 3 | P-10 — Dashboard and metrics | [CLOSED in measured scope](2026-12-16-ui-009-p10-dashboard.md) · #721 | Operations/decision center, truthful metric context, drill-in and connected navigation; use existing MetricStatistic and canonical counts. No decorative analytics or invented zero values. |
 | 3 | P-11 — Status, priority and badges | [CLOSED in measured scope](2026-12-16-ui-009-p11-signals.md) · #725 | Codify already-owned StatusChip/PriorityChip and Two-Channel Rule; keep risk, priority, lifecycle and attention distinct. |
 | 3 | P-12 — Inputs beyond text | [CLOSED in measured scope](2026-12-16-ui-009-p12-inputs.md) · #727 | [Native date/time keyboard follow-up](2026-12-12-p12-native-date-time-keyboard-follow-up.md) starts with installed Safari and a physical keyboard. Preserve the existing WheelDateTimeField, ServoraSelect, PhoneInput and scheduling contracts. |
-| 3 | P-13 — Rhythm | [Draft #740](https://github.com/emrahozcelik/servora-med/pull/740) · implementation in review | Consistent spacing, density, typography/icon use and meaningful reduced-motion behavior; work within tokens and No-Container-Stack Rule, not a visual redesign. |
+| 3 | P-13 — Rhythm | [Approved design](2026-12-16-ui-009-p13-rhythm.md) · [Draft #740](https://github.com/emrahozcelik/servora-med/pull/740) in review | Consistent spacing, density, typography/icon use and meaningful reduced-motion behavior; work within tokens and No-Container-Stack Rule, not a visual redesign. |
 
 Wave 3 has four of five packages closed. P-12 retains four native keyboard exceptions. P-13 implementation is under review.
 
@@ -256,7 +256,7 @@ Recommended progress measures for future review (no numeric target or current re
 | General guards, UI-010 follow-up and NAV-200 | Separate decisions outside this packet |
 | Production | HOLD. The package receipt does not authorize deployment or activation. |
 
-The next checkpoint is [P-13 review](https://github.com/emrahozcelik/servora-med/pull/740) for staff analysis, weekly reports and standalone sale entry. No deployment is part of this review.
+The next checkpoint is [P-13 review](https://github.com/emrahozcelik/servora-med/pull/740) against the [approved design](2026-12-16-ui-009-p13-rhythm.md) for staff analysis, weekly reports and standalone sale entry. No deployment is part of this review.
 
 ## 12. Source and verification record
 

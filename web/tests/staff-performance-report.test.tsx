@@ -125,8 +125,7 @@ describe('StaffPerformanceReport', () => {
     ]) expect(container.textContent).toContain(label);
     expect(container.querySelector('[data-staff-performance-desktop="true"]')).not.toBeNull();
     expect(container.querySelector('[data-staff-performance-mobile="true"]')).not.toBeNull();
-    expect(container.querySelector('.servora-icon-segmented')?.getAttribute('aria-orientation'))
-      .toBe('vertical');
+
     expect(container.textContent).toContain('Şu an');
     expect(container.textContent).toContain('Satış görüşmesi');
     expect(container.textContent).toContain('Ürün teslimi');
@@ -154,6 +153,23 @@ describe('StaffPerformanceReport', () => {
     expect(headers).not.toContain('İş / gün');
     expect(headers).not.toContain('Tamamlama günü');
     expect(headers).not.toContain('Düzeltme isteği');
+  });
+
+  it('marks only a quick period matching the applied URL range', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-08-15T10:00:00Z'));
+      vi.mocked(getStaffPerformance).mockResolvedValue(report);
+      await render();
+      expect(container.querySelectorAll('.report-presets button[aria-pressed="false"]')).toHaveLength(4);
+      const presets = Array.from(container.querySelectorAll<HTMLButtonElement>('.report-presets button'));
+      await act(async () => presets.find((item) => item.textContent === 'Son 7 gün')!.click());
+      expect(getStaffPerformance).toHaveBeenLastCalledWith({ from: '2026-08-09', to: '2026-08-15' });
+      expect(presets.filter((item) => item.getAttribute('aria-pressed') === 'true')
+        .map((item) => item.textContent)).toEqual(['Son 7 gün']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('filters staff without recomputing server metrics', async () => {

@@ -264,7 +264,6 @@ function makeF43PatchHandler(secondResponse) {
 
 async function selectSaleProduct(page) {
   await page.locator('.product-select input[type="search"]').fill('ProSeal');
-  await page.locator('.product-select').getByRole('button', { name: 'Ürün ara' }).click();
   await page.locator('.product-select button[data-product-id]').first().waitFor();
   await page.locator('.product-select button[data-product-id]').first().click();
   await page.locator('.product-select-selected input[type="number"]').first().waitFor();
