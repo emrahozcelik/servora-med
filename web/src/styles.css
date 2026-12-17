@@ -830,6 +830,16 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 @media (min-width: 64rem) {
   .report-customer-metrics--current { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .report-customer-metrics--period { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* At large text sizes the sidebar can leave less than a mobile column for metrics. */
+  .report-customer-collection, .report-customer-unassigned { container: customer-summary / inline-size; }
+  @container customer-summary (width < 32rem) {
+    .report-customer-row,
+    .report-customer-metrics,
+    .report-customer-unassigned-metrics {
+      grid-template-columns: minmax(0, 1fr);
+      overflow-wrap: anywhere;
+    }
+  }
 }
 .report-active-filters { display: flex; justify-content: flex-end; margin-bottom: 0.75rem; }
 .report-customer-recovery { padding: 1.5rem; border: 1px solid var(--rule); border-radius: 0.85rem; background: var(--paper); }
@@ -5508,10 +5518,10 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .authenticated-shell {
     display: grid;
     grid-template-columns: minmax(15rem, 17rem) minmax(0, 1fr);
-    grid-template-rows: 3.75rem minmax(0, 1fr);
+    grid-template-rows: minmax(3.75rem, auto) minmax(0, 1fr);
   }
   /* Quiet canvas shell frame; paper content column is the operational surface. */
-  .authenticated-shell--desktop { background: var(--canvas); }
+  .authenticated-shell--desktop { background: var(--canvas); container: desktop-shell / inline-size; }
   .shell-sidebar {
     display: flex;
     grid-row: 1 / -1;
@@ -5589,6 +5599,36 @@ a + .follow-up-badge { margin-left: 0.5rem; }
      so the page header does not repeat it: one primary create per viewport. */
   .page-create-action {
     display: none;
+  }
+  /* At enlarged desktop text, drop the decorative shortcut hint before the
+     search trigger shrinks to its icon-only minimum width. */
+  @container desktop-shell (width < 52rem) {
+    .desktop-shell-search-trigger {
+      padding-inline: 0.45rem;
+      gap: 0.35rem;
+    }
+    .desktop-shell-search-trigger .shell-kbd { display: none; }
+  }
+  /* Reserve 17rem for navigation and 25rem for actions and padding.
+     Container rem units follow the actual root text size. */
+  @container desktop-shell (width < 42rem) {
+    .desktop-shell-topbar {
+      display: grid;
+      grid-template-columns: var(--control-height) minmax(0, 1fr) minmax(8rem, auto);
+      justify-items: end;
+      row-gap: 0.25rem;
+    }
+    .desktop-shell-search-trigger {
+      grid-column: span 2;
+      width: 100%;
+      padding-inline: 0.35rem;
+      gap: 0.25rem;
+    }
+    .desktop-shell-topbar > .notification-center { padding-inline: 0; }
+    .desktop-shell-topbar > .shell-user-menu {
+      grid-column: span 2;
+      max-width: 100%;
+    }
   }
   .desktop-shell-create-icon {
     flex: 0 0 auto;
