@@ -1,15 +1,17 @@
-import { useEffect, useRef, useState, type ComponentRef, type MouseEvent as ReactMouseEvent, type ReactNode, type UIEvent } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type MouseEvent as ReactMouseEvent, type UIEvent } from 'react';
 
 import { ApiError } from '../services/api';
 import { getCustomer, listCustomers, type CustomerSummary } from '../services/crm-api';
 import { createRequestGate } from '../services/request-gate';
 import { formatTrPhone } from '../ui/phone';
+import { SEARCH_DEBOUNCE_MS } from '../ui/live-search';
+import { SignalGlyph } from '../ui/signal-icons';
 import { ServoraSelect } from '../ui/antd';
 
 /** Bounded remote page: the selector never loads the full customer catalog. */
 export const CUSTOMER_SEARCH_PAGE_SIZE = 20;
-/** Modest debounce so typing does not send a request per keystroke. */
-export const CUSTOMER_SEARCH_DEBOUNCE_MS = 300;
+
+export const CUSTOMER_SEARCH_DEBOUNCE_MS = SEARCH_DEBOUNCE_MS;
 
 export type CustomerSearchSelectProps = {
   id: string;
@@ -84,6 +86,7 @@ export function CustomerSearchSelect({
   const [results, setResults] = useState<CustomerSummary[]>([]);
   const [total, setTotal] = useState(0);
   const [pinned, setPinned] = useState<CustomerSummary | null>(null);
+  const [popupOpen, setPopupOpen] = useState(false);
   const [pageLoading, setPageLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -92,7 +95,11 @@ export function CustomerSearchSelect({
   const selectRef = useRef<ComponentRef<typeof ServoraSelect>>(null);
   const searchGate = useRef(createRequestGate());
   const resolveGate = useRef(createRequestGate());
-  const loadedQueryRef = useRef<string | null>(null);
+  const [loadedQuery, setLoadedQuery] = useState<string | null>(null);
+  const waitingForQuery = searchText.trim() !== committedQuery;
+  const matchesQuery = !waitingForQuery && loadedQuery === committedQuery;
+  const currentResults = matchesQuery ? results : [];
+  const hasMore = matchesQuery && results.length < total;
   const pinnedRef = useRef<CustomerSummary | null>(null);
   pinnedRef.current = pinned;
   // Snapshot for async continuations: render-scope state in a stale closure
@@ -187,8 +194,10 @@ export function CustomerSearchSelect({
 
   async function fetchPage(query: string, offset: number, mode: 'replace' | 'append') {
     const generation = searchGate.current.next();
-    if (mode === 'replace') setPageLoading(true);
-    else setLoadingMore(true);
+    if (mode === 'replace') {
+      setLoadedQuery(null);
+      setPageLoading(true);
+    } else setLoadingMore(true);
     setLoadError(null);
     try {
       const page = await listCustomers({
@@ -199,7 +208,7 @@ export function CustomerSearchSelect({
       if (!searchGate.current.isCurrent(generation)) return;
       setResults((current) => (mode === 'append' ? dedupeById([...current, ...page.items]) : page.items));
       setTotal(page.total);
-      loadedQueryRef.current = query;
+      setLoadedQuery(query);
       setInitialState('ready');
     } catch {
       if (!searchGate.current.isCurrent(generation)) return;
@@ -222,7 +231,7 @@ export function CustomerSearchSelect({
   }
 
   function ensurePage(query: string) {
-    if (loadedQueryRef.current === query && !loadError) return;
+    if (loadedQuery === query && !loadError) return;
     void fetchPage(query, 0, 'replace');
   }
 
@@ -234,18 +243,19 @@ export function CustomerSearchSelect({
   }, [committedQuery]);
 
   function handleOpenChange(visible: boolean) {
+    setPopupOpen(visible);
     if (visible) {
       ensurePage(committedQuery);
     } else {
       // Reset the ad-hoc query so reopening shows the default first page.
       if (searchText !== '') setSearchText('');
       if (committedQuery !== '') setCommittedQuery('');
-      loadedQueryRef.current = null;
+      setLoadedQuery(null);
     }
   }
 
   function loadNextPage() {
-    if (pageLoading || loadingMore || results.length >= total) return;
+    if (!hasMore || pageLoading || loadingMore) return;
     void fetchPage(committedQuery, results.length, 'append');
   }
 
@@ -257,13 +267,11 @@ export function CustomerSearchSelect({
 
   function handleChange(next: string) {
     const nextValue = next ?? '';
+    const selected = currentResults.find(item => item.id === nextValue) ?? null;
+    if (nextValue && !selected) return;
     setSearchText('');
     setCommittedQuery('');
-    loadedQueryRef.current = null;
-    const selected = nextValue === ''
-      ? null
-      : results.find((item) => item.id === nextValue)
-        ?? (pinned && pinned.id === nextValue ? pinned : null);
+    setLoadedQuery(null);
     if (nextValue === '') {
       setPinned(null);
     } else if (selected) {
@@ -289,29 +297,33 @@ export function CustomerSearchSelect({
     void fetchPage(committedQuery, 0, 'replace');
   }
 
-  const visibleOptions = (pinned && !results.some((item) => item.id === pinned.id)
-    ? [pinned, ...results]
-    : results
-  ).map((item) => ({ value: item.id, label: renderLabel(item) }));
-  const hasMore = results.length < total;
-
-  let notFoundContent: ReactNode;
-  if (pageLoading && visibleOptions.length === 0) {
-    notFoundContent = 'Aranıyor…';
-  } else if (loadError && visibleOptions.length === 0) {
-    notFoundContent = (
-      <span className="customer-search-empty">
-        {loadError}{' '}
-        <button type="button" className="inline-action" onMouseDown={(event) => event.preventDefault()} onClick={handleRetry}>
-          Tekrar dene
-        </button>
-      </span>
-    );
-  } else if (committedQuery !== '') {
-    notFoundContent = 'Sonuç bulunamadı';
-  } else {
-    notFoundContent = 'Müşteri bulunamadı';
+  // Preserve the selected label even if it is absent from the new page.
+  // Only matches for the current text are actionable.
+  const visibleOptions = currentResults.map(item => ({
+    value: item.id, label: renderLabel(item), disabled: false,
+  }));
+  if (pinned && !currentResults.some(item => item.id === pinned.id)) {
+    visibleOptions.unshift({ value: pinned.id, label: renderLabel(pinned), disabled: true });
   }
+
+  // Keep retry inside the open menu so it cannot be covered by the popup.
+  // A pinned option occupies Ant's empty slot even with zero actual matches.
+  const searching = waitingForQuery || pageLoading;
+  const popupError = popupOpen && !searching && loadError;
+  const initialError = initialState === 'error' && !pinned ? 'Müşteriler yüklenemedi.' : null;
+  const fieldError = searching || popupError ? null : loadError ?? initialError;
+  const retry = popupError && (
+    <span className="customer-search-empty" role="alert">
+      {popupError}{' '}
+      <button type="button" className="inline-action" onMouseDown={(event) => event.preventDefault()} onClick={handleRetry}>
+        Tekrar dene
+      </button>
+    </span>
+  );
+  const emptyText = committedQuery !== '' ? 'Sonuç bulunamadı' : 'Müşteri bulunamadı';
+  const notFoundContent = searching ? 'Aranıyor…' : retry || emptyText;
+  const showEmptyStatus = currentResults.length === 0 && (searching || matchesQuery);
+  const popupStatus = retry || (showEmptyStatus ? notFoundContent : null);
 
   return (
     <>
@@ -320,6 +332,7 @@ export function CustomerSearchSelect({
         className="customer-search-select"
         classNames={{ popup: { root: 'customer-search-popup' } }}
         id={id}
+        prefix={<SignalGlyph name="search" size={16} />}
         showSearch
         filterOption={false}
         autoClearSearchValue={false}
@@ -328,7 +341,7 @@ export function CustomerSearchSelect({
         value={value === '' ? undefined : value}
         onChange={handleChange}
         options={visibleOptions}
-        loading={pageLoading || loadingMore}
+        loading={waitingForQuery || pageLoading || loadingMore}
         disabled={disabled}
         placeholder={placeholder}
         allowClear={allowClear}
@@ -341,6 +354,9 @@ export function CustomerSearchSelect({
         popupRender={(menu) => (
           <>
             {menu}
+            {visibleOptions.length > 0 && popupStatus && (
+              <div className="customer-search-status" role={retry ? undefined : 'status'}>{popupStatus}</div>
+            )}
             {hasMore && !pageLoading && (
               <div className="customer-search-more" role="status">
                 {loadingMore ? 'Daha fazla müşteri yükleniyor…' : (
@@ -366,15 +382,9 @@ export function CustomerSearchSelect({
       {initialState === 'loading' && !pinned && (
         <span className="field-status" role="status">Müşteriler yükleniyor…</span>
       )}
-      {initialState === 'error' && !pinned && (
+      {fieldError && (
         <span className="field-error" role="alert">
-          Müşteriler yüklenemedi.{' '}
-          <button type="button" className="inline-action" onClick={handleRetry}>Tekrar dene</button>
-        </span>
-      )}
-      {loadError && (pinned || results.length > 0) && (
-        <span className="field-error" role="alert">
-          {loadError}{' '}
+          {fieldError}{' '}
           <button type="button" className="inline-action" onClick={handleRetry}>Tekrar dene</button>
         </span>
       )}

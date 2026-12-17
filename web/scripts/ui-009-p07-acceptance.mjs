@@ -106,6 +106,7 @@ async function check(browser, mode, path) {
       await heading('“Titanyum” için sonuç yok');
       const search = first('#job-search');
       await search.fill('Seramik');
+      await heading('“Seramik” için sonuç yok');
       const edit = first('.empty-list-actions .primary-button');
       await record('edit',edit);
       await edit.press('Enter');
@@ -118,7 +119,7 @@ async function check(browser, mode, path) {
       await record('clear',clear);
       await clear.press('Enter');
       await heading('Seçilen filtrelere uygun iş yok');
-      assert.equal(await search.inputValue(),'Seramik');
+      assert.equal(await search.inputValue(),'');
       assert.equal(new URL(page.url()).search,'?priority=high');
       await page.goto(base+'jobs?overdue=true');
       await heading('Geciken işiniz yok');

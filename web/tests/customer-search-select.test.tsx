@@ -226,6 +226,70 @@ describe('CustomerSearchSelect shared remote selector', () => {
     expect(queries).toEqual(['den']);
   });
 
+  it('removes stale choices before debounce and while waiting for the replacement page', async () => {
+    let finish!: (value: ReturnType<typeof page>) => void;
+    const pending = new Promise<ReturnType<typeof page>>(resolve => { finish = resolve; });
+    crm.listCustomers.mockImplementation((filters: { q?: string }) => filters.q === 'Bursa'
+      ? pending : Promise.resolve(page([makeSummary(1, { name: 'Ankara' })], 30)));
+    await renderSelector();
+    await open();
+    expect(optionTitles().join(' ')).toContain('Ankara');
+    await act(async () => typeSearch('Bursa'));
+    expect(options()).toHaveLength(0);
+    expect(document.querySelector('.customer-search-more')).toBeNull();
+    await settleDebounce();
+    expect(options()).toHaveLength(0);
+    expect(onChange).not.toHaveBeenCalled();
+    await act(async () => finish(page([makeSummary(2, { name: 'Bursa' })], 1)));
+    expect(optionTitles().join(' ')).toContain('Bursa');
+    await clickOption(0);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('customer-2');
+  });
+
+  it('does not restore stale choices after a replacement error', async () => {
+    crm.listCustomers.mockResolvedValue(page([makeSummary(1, { name: 'Ankara' })], 30));
+    await renderSelector();
+    await open();
+    crm.listCustomers.mockRejectedValue(new Error('offline'));
+    await search('Bursa');
+    expect(optionTitles().join(' ')).not.toContain('Ankara');
+    expect(document.querySelector('.customer-search-more')).toBeNull();
+    expect(document.body.textContent?.match(/Tekrar dene/g)).toHaveLength(1);
+    expect(onChange).not.toHaveBeenCalled();
+    crm.listCustomers.mockResolvedValue(page([makeSummary(2, { name: 'Bursa' })], 1));
+    await act(async () => document.querySelector<HTMLButtonElement>('.customer-search-empty button')!.click());
+    expect(optionTitles().join(' ')).toContain('Bursa');
+    expect(optionTitles().join(' ')).not.toContain('Ankara');
+  });
+
+  it('offers one retry for a failed search after an empty page and retries the same query', async () => {
+    crm.listCustomers.mockResolvedValue(page([], 0));
+    await renderSelector();
+    await open();
+    crm.listCustomers.mockRejectedValue(new Error('offline'));
+    await search('Bursa');
+    expect(document.body.textContent?.match(/Tekrar dene/g)).toHaveLength(1);
+    expect(document.body.textContent).toContain('Arama sırasında bir sorun oluştu.');
+    expect(document.body.textContent).not.toContain('Müşteriler yüklenemedi.');
+    expect(document.body.textContent).not.toContain('Sonuç bulunamadı');
+    crm.listCustomers.mockResolvedValue(page([makeSummary(2, { name: 'Bursa' })], 1));
+    await act(async () => document.querySelector<HTMLButtonElement>('.customer-search-empty button')!.click());
+    expect(crm.listCustomers).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'Bursa', offset: 0 }));
+    expect(optionTitles().join(' ')).toContain('Bursa');
+    expect(document.body.textContent).not.toContain('Tekrar dene');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('keeps the initial retry accessible with the popup closed and avoids duplicating it on open', async () => {
+    crm.listCustomers.mockRejectedValue(new Error('offline'));
+    await renderSelector();
+    expect(host.textContent).toContain('Müşteriler yüklenemedi.');
+    expect(host.textContent).toContain('Tekrar dene');
+    await open();
+    expect(document.body.textContent?.match(/Tekrar dene/g)).toHaveLength(1);
+    expect(document.body.textContent?.match(/Müşteriler yüklenemedi/g)).toHaveLength(1);
+  });
+
   it('prevents a stale earlier response from overwriting a newer query', async () => {
     let resolveSlow!: (value: unknown) => void;
     const slow = new Promise((resolve) => { resolveSlow = resolve; });
@@ -310,6 +374,27 @@ describe('CustomerSearchSelect shared remote selector', () => {
     });
     await flush();
     expect(crm.listCustomers).toHaveBeenCalledWith(expect.objectContaining({ q: 'bozuk', offset: 0 }));
+  });
+
+  it('shows searching and no-result states when a pinned customer is selected', async () => {
+    const summary = makeSummary(3, { name: 'Seçilen Klinik' });
+    let finish!: (value: ReturnType<typeof page>) => void;
+    const pending = new Promise<ReturnType<typeof page>>((resolve) => { finish = resolve; });
+    crm.listCustomers.mockImplementation((filters: { q?: string }) => (
+      filters.q === 'eslesmez' ? pending : Promise.resolve(page([summary], 1))
+    ));
+    await renderSelector({ value: 'customer-3', pinnedCustomer: summary });
+    await open();
+    await act(async () => { typeSearch('eslesmez'); });
+    expect(document.querySelector('.customer-search-status')?.textContent).toBe('Aranıyor…');
+    expect(optionTitles().join(' ')).toContain('Seçilen Klinik');
+    await settleDebounce();
+    expect(document.querySelector('.customer-search-status')?.textContent).toBe('Aranıyor…');
+    await act(async () => { finish(page([], 0)); });
+    await flush();
+    expect(document.querySelector('.customer-search-status')?.textContent).toBe('Sonuç bulunamadı');
+    await clickOption(0);
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('shows an explicit no-result state and never auto-creates', async () => {

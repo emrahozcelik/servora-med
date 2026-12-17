@@ -19,7 +19,6 @@ import {
   customerInputFromFormData,
   customerRequestFilters,
   CUSTOMER_PAGE_SIZE,
-  scheduleCustomerSearch,
   type CustomerListState,
 } from '../src/CustomerList';
 import { ApiError, type CurrentUser } from '../src/services/api';
@@ -159,10 +158,7 @@ describe('Customer list and creation', () => {
     }
   });
 
-  it('debounces text search and rejects stale similar-name generations', () => {
-    vi.useFakeTimers(); const callback = vi.fn(); scheduleCustomerSearch(callback);
-    vi.advanceTimersByTime(249); expect(callback).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(1); expect(callback).toHaveBeenCalledOnce(); vi.useRealTimers();
+  it('rejects stale similar-name generations', () => {
     const gate = createRequestGate(); const older = gate.next(); const latest = gate.next();
     expect(gate.isCurrent(older)).toBe(false); expect(gate.isCurrent(latest)).toBe(true);
   });
@@ -485,7 +481,9 @@ describe('Customer list navigation feedback', () => {
     await act(async () => resolveOld({ items: [{ ...customer, name: 'Eski Klinik' }], total: 1, limit: 6, offset: 0 }));
     expect(container.textContent).not.toContain('Eski Klinik');
     expect(load).toHaveBeenCalledTimes(1);
-    await act(async () => { vi.advanceTimersByTime(250); });
+    await act(async () => { vi.advanceTimersByTime(299); });
+    expect(load).toHaveBeenCalledTimes(1);
+    await act(async () => { vi.advanceTimersByTime(1); });
     expect(container.textContent).toContain('Yeni Klinik');
     expect(load).toHaveBeenCalledTimes(2);
     expect(load).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'Yeni', limit: 6, offset: 0 }));

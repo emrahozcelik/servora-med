@@ -2,6 +2,7 @@ import { useImperativeHandle, type Ref, startTransition, useEffect, useRef, useS
 
 import type { CurrentUser } from '../services/api';
 import { AppliedFilters, FilterDraftNote, ListSearch } from '../ui/ListFilters';
+import { useLiveSearch } from '../ui/live-search';
 import { FilterSheet } from '../ui/FilterSheet';
 import { SignalGlyph } from '../ui/signal-icons';
 import { useNarrowShell } from '../ui/useResponsive';
@@ -109,16 +110,19 @@ export function JobFilters({ user, filters, onApply, onClear, onChange, onViewCh
   const hasFilters = Boolean(filters.q || activeCount);
   const leavesView = jobMembership(filters).kind !== 'active';
   const draftSearch = search.trim() !== (filters.q ?? '');
+  // Typing must never commit an unfinished advanced filter.
+  const flush = useLiveSearch(search.trim(), filters.q ?? '', q => onApply({ q: q || undefined }));
   const [expanded, setExpanded] = useState(false);
   const desktopTrigger = useRef<HTMLButtonElement>(null);
   // The compact trigger is icon-only, so the active-filter count moves from the
   // visible label into the accessible name plus a small visible badge.
   const filterTriggerLabel = activeCount > 0 ? `Filtreler, ${activeCount} etkin` : 'Filtreler';
 
-  const preserveDraft = useRef(false);
   useEffect(() => {
-    if (!preserveDraft.current || filters.q) setSearch(filters.q ?? '');
-    preserveDraft.current = false;
+    // Acknowledging our own normalized URL must not eat a word separator.
+    // A different query from navigation still replaces the draft.
+    const applied = filters.q ?? '';
+    setSearch(current => current.trim() === applied ? current : applied);
   }, [filters.q]);
 
   useImperativeHandle(actions, () => ({
@@ -130,9 +134,9 @@ export function JobFilters({ user, filters, onApply, onClear, onChange, onViewCh
       }
     },
     clearAppliedSearch() {
-      preserveDraft.current = draftSearch;
+      setSearch('');
       document.getElementById('job-search')?.focus();
-      onApply({ q: undefined });
+      if (filters.q) onApply({ q: undefined });
     },
   }));
   useEffect(() => {
@@ -196,7 +200,7 @@ export function JobFilters({ user, filters, onApply, onClear, onChange, onViewCh
   }
 
   function applySheet() {
-    // The sheet edits its own draft, never the unsubmitted outer search.
+    // Apply the sheet independently of pending typing.
     const changes = buildChanges(filters.q ?? '', advanced);
     if (!changes) return;
     // Close with the router update so a quick subsequent search cannot
@@ -228,10 +232,10 @@ export function JobFilters({ user, filters, onApply, onClear, onChange, onViewCh
       <div className="search-label-line">
         <label htmlFor="job-search">İş ara</label>
         {draftSearch && <span id="job-applied-query">
-          {filters.q ? `Sonuçlar “${filters.q}” için` : 'Arama henüz uygulanmadı'}
+          {filters.q ? `Sonuçlar “${filters.q}” için` : 'Aranıyor…'}
         </span>}
       </div>
-      <ListSearch id="job-search" maxLength={200} value={search} onChange={setSearch}
+      <ListSearch id="job-search" onEnter={flush} busy={draftSearch} maxLength={200} value={search} onChange={setSearch}
         describedBy={draftSearch ? 'job-applied-query' : undefined}
         onClear={() => {
           setSearch('');

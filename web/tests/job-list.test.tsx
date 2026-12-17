@@ -422,18 +422,28 @@ describe('routed JobCard workspace', () => {
     expect(container.querySelector('.servora-empty-state h2')?.textContent).toBe(expected);
   });
 
-  it('uses applied text, opens filters and clears only the applied text while preserving a new draft', async () => {
-    const load = vi.fn().mockResolvedValue(page([]));
-    const router = await mount('/jobs?q=Titanyum&priority=high', load, staff);
-    const input = container.querySelector<HTMLInputElement>('#job-search')!;
-    await act(async () => change(input, 'Seramik'));
-    expect(container.querySelector('.servora-empty-state h2')?.textContent).toBe('“Titanyum” için sonuç yok');
-    await act(async () => container.querySelector<HTMLButtonElement>('.empty-list-actions .primary-button')!.click());
-    expect(container.querySelector('.job-more-filters')?.getAttribute('aria-expanded')).toBe('true');
-    await act(async () => container.querySelector<HTMLButtonElement>('.empty-list-actions .secondary-button')!.click());
-    expect(router.state.location.search).toBe('?priority=high');
-    expect(input.value).toBe('Seramik');
-    expect(document.activeElement).toBe(input);
+  it('uses applied text, opens filters and clears both applied and pending search without re-applying', async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi.fn().mockResolvedValue(page([]));
+      const router = await mount('/jobs?q=Titanyum&priority=high', load, staff);
+      const input = container.querySelector<HTMLInputElement>('#job-search')!;
+      await act(async () => change(input, 'Seramik'));
+      expect(container.querySelector('.servora-empty-state h2')?.textContent).toBe('“Titanyum” için sonuç yok');
+      await act(async () => container.querySelector<HTMLButtonElement>('.empty-list-actions .primary-button')!.click());
+      expect(container.querySelector('.job-more-filters')?.getAttribute('aria-expanded')).toBe('true');
+      await act(async () => container.querySelector<HTMLButtonElement>('.empty-list-actions .secondary-button')!.click());
+      expect(router.state.location.search).toBe('?priority=high');
+      expect(input.value).toBe('');
+      expect(document.activeElement).toBe(input);
+      const callsAfterClear = load.mock.calls.length;
+      await act(async () => vi.advanceTimersByTimeAsync(400));
+      expect(router.state.location.search).toBe('?priority=high');
+      expect(input.value).toBe('');
+      expect(load).toHaveBeenCalledTimes(callsAfterClear);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('drops previous rows, counts, drafts and retry on access loss, even with a nonstandard code', async () => {
@@ -485,6 +495,54 @@ describe('routed JobCard workspace', () => {
     await act(async () => assignee.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     expect(router.state.location.search).toContain(`assignedTo=${replacement}`);
     expect(router.state.location.search).not.toContain('offset=25');
+  });
+
+  it('keeps the separator between words across a live search and still follows history', async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi.fn().mockResolvedValue(page([]));
+      const router = await mount('/jobs', load);
+      const search = container.querySelector<HTMLInputElement>('#job-search')!;
+      await act(async () => change(search, 'diş '));
+      await act(async () => vi.advanceTimersByTimeAsync(300));
+      expect(load).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'diş' }));
+      expect(search.value).toBe('diş ');
+      await act(async () => change(search, search.value + 'seti'));
+      await act(async () => vi.advanceTimersByTimeAsync(300));
+      expect(load).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'diş seti' }));
+      await act(async () => router.navigate(-1));
+      expect(search.value).toBe('diş');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('searches while typing without submitting advanced drafts or losing applied filters', async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi.fn().mockResolvedValue(page([item], 25, 80));
+      const router = await mount('/jobs?priority=high&offset=25', load);
+      const search = container.querySelector<HTMLInputElement>('#job-search')!;
+      const priority = container.querySelector<HTMLSelectElement>('#job-priority')!;
+      await act(async () => change(priority, 'urgent'));
+      await act(async () => change(search, 'İş'));
+      await act(async () => vi.advanceTimersByTimeAsync(220));
+      await act(async () => change(search, 'İş kartı'));
+      await act(async () => vi.advanceTimersByTimeAsync(299));
+      expect(load).toHaveBeenCalledTimes(1);
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(load).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'İş kartı', priority: 'high' }));
+      expect(priority.value).toBe('urgent');
+      expect(router.state.location.search).not.toContain('offset');
+      await act(async () => change(search, 'Geçici'));
+      await act(async () => router.navigate('/jobs?q=Başka'));
+      await act(async () => vi.advanceTimersByTimeAsync(400));
+      expect(search.value).toBe('Başka');
+      expect(load).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('trims submitted search, resets offset, and writes quick views as canonical URLs', async () => {

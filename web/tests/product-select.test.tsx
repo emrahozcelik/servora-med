@@ -316,6 +316,30 @@ describe('ProductSelect', () => {
     expect(load).toHaveBeenCalledWith({ status: 'active', q: 'implant', limit: 6, offset: 0 });
   });
 
+  it('withdraws old products and paging as soon as the search text changes', async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = deferred<Paginated<Product>>();
+      const load = vi.fn().mockResolvedValueOnce(page([productOne], 0, 12)).mockReturnValueOnce(pending.promise);
+      const { onAdd } = await renderPicker(load, [productThree]);
+      await search('implant');
+      const field = container.querySelector<HTMLInputElement>('input[type="search"]')!;
+      expect(container.querySelector('[data-product-id="product-1"]')).not.toBeNull();
+      await act(async () => input(field, 'vida'));
+      expect(container.querySelector('[data-product-id], .product-select-pagination')).toBeNull();
+      expect(container.querySelector('[data-selected-product-id="product-3"]')).not.toBeNull();
+      expect(field.getAttribute('aria-busy')).toBe('true');
+      await act(async () => vi.advanceTimersByTimeAsync(300));
+      expect(container.querySelector('[data-product-id]')).toBeNull();
+      expect(onAdd).not.toHaveBeenCalled();
+      await act(async () => pending.resolve(page([productTwo])));
+      await act(async () => container.querySelector<HTMLButtonElement>('[data-product-id="product-2"]')!.click());
+      expect(onAdd).toHaveBeenCalledExactlyOnceWith(productTwo);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('searches as the user types after a short pause, without pressing the button', async () => {
     vi.useFakeTimers();
     try {
