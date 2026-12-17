@@ -262,6 +262,34 @@ describe('CustomerSearchSelect shared remote selector', () => {
     expect(optionTitles().join(' ')).not.toContain('Ankara');
   });
 
+  it('offers one retry for a failed search after an empty page and retries the same query', async () => {
+    crm.listCustomers.mockResolvedValue(page([], 0));
+    await renderSelector();
+    await open();
+    crm.listCustomers.mockRejectedValue(new Error('offline'));
+    await search('Bursa');
+    expect(document.body.textContent?.match(/Tekrar dene/g)).toHaveLength(1);
+    expect(document.body.textContent).toContain('Arama sırasında bir sorun oluştu.');
+    expect(document.body.textContent).not.toContain('Müşteriler yüklenemedi.');
+    expect(document.body.textContent).not.toContain('Sonuç bulunamadı');
+    crm.listCustomers.mockResolvedValue(page([makeSummary(2, { name: 'Bursa' })], 1));
+    await act(async () => document.querySelector<HTMLButtonElement>('.customer-search-empty button')!.click());
+    expect(crm.listCustomers).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'Bursa', offset: 0 }));
+    expect(optionTitles().join(' ')).toContain('Bursa');
+    expect(document.body.textContent).not.toContain('Tekrar dene');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('keeps the initial retry accessible with the popup closed and avoids duplicating it on open', async () => {
+    crm.listCustomers.mockRejectedValue(new Error('offline'));
+    await renderSelector();
+    expect(host.textContent).toContain('Müşteriler yüklenemedi.');
+    expect(host.textContent).toContain('Tekrar dene');
+    await open();
+    expect(document.body.textContent?.match(/Tekrar dene/g)).toHaveLength(1);
+    expect(document.body.textContent?.match(/Müşteriler yüklenemedi/g)).toHaveLength(1);
+  });
+
   it('prevents a stale earlier response from overwriting a newer query', async () => {
     let resolveSlow!: (value: unknown) => void;
     const slow = new Promise((resolve) => { resolveSlow = resolve; });

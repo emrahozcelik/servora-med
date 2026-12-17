@@ -20,6 +20,7 @@ try {
         const page = await browser.newPage({ viewport: mode, locale: 'tr-TR', serviceWorkers: 'block',
           reducedMotion: mode.reducedMotion ? 'reduce' : 'no-preference' });
         const errors = [], reads = [];
+        let failOnce = true;
         page.on('pageerror', error => errors.push(error.message));
         page.setDefaultTimeout(8000);
         await page.clock.setFixedTime(new Date(FIXED_CLOCK));
@@ -41,6 +42,10 @@ try {
           if (url.pathname === '/api/customers' && url.searchParams.get('q') === 'Ege') await customerPending;
           if (url.pathname === '/api/products' && url.searchParams.get('q') === 'BioOss') await productPending;
           if (url.pathname === '/api/customers' && url.searchParams.get('q') === 'eslesmez') await emptyPending;
+          if (url.pathname === '/api/customers' && url.searchParams.get('q') === 'Anadolu' && failOnce) {
+            failOnce = false;
+            return route.fulfill({ status: 503, json: { error: 'offline' } });
+          }
           const response = api('GET', url.pathname, url.searchParams, req);
           return route.fulfill({ status: response?.status ?? 404, json: response?.json ?? {} });
         });
@@ -73,6 +78,18 @@ try {
         await customer.click();
         const options = page.locator('.servora-ant-select-item-option');
         await options.filter({ hasText: 'Anadolu' }).first().waitFor();
+        // An empty page followed by a request failure must offer a single
+        // retry for the current query without selecting or submitting.
+        await customer.fill('no-such-clinic');
+        await page.getByText('Sonuç bulunamadı', { exact: true }).waitFor();
+        await customer.fill('Anadolu');
+        const retry = page.getByRole('button', { name: 'Tekrar dene', exact: true });
+        await retry.first().waitFor();
+        assert.equal(await retry.count(), 1);
+        assert.equal(await customer.inputValue(), 'Anadolu');
+        await retry.click();
+        await options.filter({ hasText: 'Anadolu' }).first().waitFor();
+        assert.equal(await retry.count(), 0);
         const customerRequest = page.waitForRequest(req => new URL(req.url()).searchParams.get('q') === 'Ege');
         await customer.fill('Ege');
         assert.equal(await options.count(), 0);
@@ -94,6 +111,18 @@ try {
         assert.equal(await options.count(), 1);
         assert(await options.filter({ hasText: 'Ege' }).isVisible());
         assert(await options.evaluate(el => el.classList.contains('servora-ant-select-item-option-disabled')));
+        // A selected row used to cover the field-level retry. Use a real
+        // pointer click and observe the retried query, not a synthetic event.
+        failOnce = true;
+        await customer.fill('Anadolu');
+        await retry.first().waitFor();
+        assert.equal(await retry.count(), 1);
+        const retried = page.waitForRequest(req => new URL(req.url()).searchParams.get('q') === 'Anadolu');
+        await retry.click();
+        await retried;
+        await options.filter({ hasText: 'Anadolu' }).first().waitFor();
+        assert.equal(await retry.count(), 0);
+        assert.equal(await customer.inputValue(), 'Anadolu');
         await customer.press('Escape');
         const product = page.locator('.product-select input[type="search"]');
         const choices = page.locator('.product-select-list button');

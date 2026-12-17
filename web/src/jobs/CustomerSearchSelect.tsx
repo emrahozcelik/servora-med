@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentRef, type MouseEvent as ReactMouseEvent, type ReactNode, type UIEvent } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type MouseEvent as ReactMouseEvent, type UIEvent } from 'react';
 
 import { ApiError } from '../services/api';
 import { getCustomer, listCustomers, type CustomerSummary } from '../services/crm-api';
@@ -86,6 +86,7 @@ export function CustomerSearchSelect({
   const [results, setResults] = useState<CustomerSummary[]>([]);
   const [total, setTotal] = useState(0);
   const [pinned, setPinned] = useState<CustomerSummary | null>(null);
+  const [popupOpen, setPopupOpen] = useState(false);
   const [pageLoading, setPageLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -242,6 +243,7 @@ export function CustomerSearchSelect({
   }, [committedQuery]);
 
   function handleOpenChange(visible: boolean) {
+    setPopupOpen(visible);
     if (visible) {
       ensurePage(committedQuery);
     } else {
@@ -304,32 +306,24 @@ export function CustomerSearchSelect({
     visibleOptions.unshift({ value: pinned.id, label: renderLabel(pinned), disabled: true });
   }
 
-  let notFoundContent: ReactNode;
-  if ((waitingForQuery || pageLoading) && visibleOptions.length === 0) {
-    notFoundContent = 'Aranıyor…';
-  } else if (loadError && visibleOptions.length === 0) {
-    notFoundContent = (
-      <span className="customer-search-empty">
-        {loadError}{' '}
-        <button type="button" className="inline-action" onMouseDown={(event) => event.preventDefault()} onClick={handleRetry}>
-          Tekrar dene
-        </button>
-      </span>
-    );
-  } else if (committedQuery !== '') {
-    notFoundContent = 'Sonuç bulunamadı';
-  } else {
-    notFoundContent = 'Müşteri bulunamadı';
-  }
-
-  let popupStatus: string | null = null;
-  if (visibleOptions.length > 0 && currentResults.length === 0) {
-    if (waitingForQuery || pageLoading) {
-      popupStatus = 'Aranıyor…';
-    } else if (!loadError && matchesQuery) {
-      popupStatus = committedQuery !== '' ? 'Sonuç bulunamadı' : 'Müşteri bulunamadı';
-    }
-  }
+  // Keep retry inside the open menu so it cannot be covered by the popup.
+  // A pinned option occupies Ant's empty slot even with zero actual matches.
+  const searching = waitingForQuery || pageLoading;
+  const popupError = popupOpen && !searching && loadError;
+  const initialError = initialState === 'error' && !pinned ? 'Müşteriler yüklenemedi.' : null;
+  const fieldError = searching || popupError ? null : loadError ?? initialError;
+  const retry = popupError && (
+    <span className="customer-search-empty" role="alert">
+      {popupError}{' '}
+      <button type="button" className="inline-action" onMouseDown={(event) => event.preventDefault()} onClick={handleRetry}>
+        Tekrar dene
+      </button>
+    </span>
+  );
+  const emptyText = committedQuery !== '' ? 'Sonuç bulunamadı' : 'Müşteri bulunamadı';
+  const notFoundContent = searching ? 'Aranıyor…' : retry || emptyText;
+  const showEmptyStatus = currentResults.length === 0 && (searching || matchesQuery);
+  const popupStatus = retry || (showEmptyStatus ? notFoundContent : null);
 
   return (
     <>
@@ -360,8 +354,8 @@ export function CustomerSearchSelect({
         popupRender={(menu) => (
           <>
             {menu}
-            {popupStatus && (
-              <div className="customer-search-status" role="status">{popupStatus}</div>
+            {visibleOptions.length > 0 && popupStatus && (
+              <div className="customer-search-status" role={retry ? undefined : 'status'}>{popupStatus}</div>
             )}
             {hasMore && !pageLoading && (
               <div className="customer-search-more" role="status">
@@ -388,15 +382,9 @@ export function CustomerSearchSelect({
       {initialState === 'loading' && !pinned && (
         <span className="field-status" role="status">Müşteriler yükleniyor…</span>
       )}
-      {initialState === 'error' && !pinned && (
+      {fieldError && (
         <span className="field-error" role="alert">
-          Müşteriler yüklenemedi.{' '}
-          <button type="button" className="inline-action" onClick={handleRetry}>Tekrar dene</button>
-        </span>
-      )}
-      {!waitingForQuery && loadError && visibleOptions.length > 0 && (
-        <span className="field-error" role="alert">
-          {loadError}{' '}
+          {fieldError}{' '}
           <button type="button" className="inline-action" onClick={handleRetry}>Tekrar dene</button>
         </span>
       )}
