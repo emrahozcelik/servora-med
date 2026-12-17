@@ -799,7 +799,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .report-customer-metrics dt { color: var(--muted); font-size: 0.8125rem; }
 .report-customer-metrics dd { margin: 0.2rem 0 0; font-size: 1.2rem; font-weight: 720; font-variant-numeric: tabular-nums; }
 .report-customer-work-types { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.75rem; }
-.report-customer-chip { padding: 0.25rem 0.6rem; border: 1px solid var(--rule); border-radius: var(--radius-chip); background: var(--surface); color: var(--muted); font-size: 0.8125rem; white-space: nowrap; }
+.report-customer-chip { padding: 0.25rem 0.6rem; border: 1px solid var(--rule); border-radius: var(--radius-chip); background: var(--canvas); color: var(--muted); font-size: 0.8125rem; white-space: nowrap; }
 
 /* R3: proposal expand control — compact square chevron, scoped (not a global
    button restyle). Overrides the global `button { min-height }` within this
@@ -2759,7 +2759,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .shell-error { width: min(100% - 2rem, 68rem); margin: 0 auto 2rem; }
 .success-message { margin-bottom: 1.5rem; padding: 0.8rem 0.9rem; border: 1px solid var(--border-success); border-radius: 0.6rem; color: var(--success); background: var(--success-soft); }
 .conflict-actions { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; padding: 0.9rem; border: 1px solid var(--border-warning); border-radius: 0.6rem; background: var(--warning-wash); }
-.conflict-actions p { margin: 0; color: var(--text); line-height: 1.5; }
+.conflict-actions p { margin: 0; color: var(--ink); line-height: 1.5; }
 .record-commands:focus { outline: 3px solid var(--focus); outline-offset: 3px; }
 .delivery-create { width: min(100% - 2rem, 42rem); margin: clamp(2rem, 6vh, 4rem) auto; }
 .task-create { width: min(100% - 2rem, 42rem); margin: clamp(2rem, 6vh, 4rem) auto; }
