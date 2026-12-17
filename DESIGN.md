@@ -796,13 +796,27 @@ SettingsTabs
 ServoraTable / StaffPerformanceTable
 ServoraPagination / ServoraListPagination
 ServoraSelect
-ServoraCheckbox
 useAppFeedback
 ```
 
 Future Ant adapter families (such as `ServoraProgress`) require repository preflight to confirm genuine need before being added.
 
 Do not wrap every Ant component merely to rename it. Create an adapter when Servora needs stable domain props, token/semantic styling, accessibility behavior, responsive behavior, or an import boundary.
+
+### Basit seçimler ve tablo katmanları (UI-009, K-2 B ve K-3 A)
+
+Basit evet/hayır seçimlerinde yerel HTML `input type="checkbox"` ve ortak
+`.form-checkbox-row` stili kullanılır. Etiket kontrolle ilişkilendirilir.
+Boşluk tuşu, görünür odak, devre dışı durum ve form gönderimi korunur.
+
+Sıralama, genişletilebilir satır veya karmaşık kolon grubu yoksa `OperationalTable` kullanılır; varsa gerekçesi PR'da belirtilerek `ServoraTable` seçilir.
+Personel performansında sıralama ve satır ayrıntılarını sunan mevcut
+`StaffPerformanceTable` bu ikinci katmanın özelleşmiş adaptörüdür.
+Grafik ve takvimler için erişilebilir HTML veri tabloları korunur.
+
+Her iki katmanda da 390 px genişlikte ve %200 metin büyütmede (birlikte de)
+sayfa düzeyinde yatay taşma olmamalıdır. Tablo kendi kapsayıcısında kaydırılır
+veya mobil karta döner. Hücreleri ya da eylemleri kırparak gizlemek kabul edilmez.
 
 ### Card and operational emphasis
 
