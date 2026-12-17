@@ -654,7 +654,7 @@ function MeetingDetailsForm({
               <input id="meeting-new-contact-title" value={contactDraft.title}
                 onChange={(event) => editContact('title', event.target.value)} /></label>
             <label className="field-group" htmlFor="meeting-new-contact-phone">Telefon
-              <PhoneInput id="meeting-new-contact-phone" name="meeting-new-contact-phone" defaultValue={contactDraft.phone}
+              <PhoneInput mode="free" id="meeting-new-contact-phone" name="meeting-new-contact-phone" defaultValue={contactDraft.phone}
                 onChange={(value) => editContact('phone', value)} /></label>
             <label className="field-group" htmlFor="meeting-new-contact-email">E-posta
               <input id="meeting-new-contact-email" type="email" autoComplete="email" value={contactDraft.email}
