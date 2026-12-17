@@ -1,3 +1,4 @@
+import { quantityInput, parseProductQuantity } from './product-quantity';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ProductSelect, type ProductSelectionIdentity } from '../ProductSelect';
 import type { Product } from '../services/products-api';
@@ -5,7 +6,7 @@ import { SaleContactSelect } from './SaleContactSelect';
 import { correctSale, type SaleContact, type SaleCorrection, type SaleDetails } from './sale-api';
 import { isDefinitiveMutationError } from './mutation-attempt-error';
 import { isoInstantToLocalDateTime, localDateTimeToIso } from './scheduling';
-import { loadSaleProducts, saleCount } from './sale-form';
+import { loadSaleProducts } from './sale-form';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
 
 /** One parent-versioned correction at a time, with an exact in-memory retry intent. */
@@ -103,7 +104,7 @@ export function SaleCorrectionSection({ details, customerId, disabled, onLockCha
   }
   function saveQuantity(productId: string) {
     const line = lines.get(productId);
-    const quantity = saleCount(quantities[productId] ?? line?.quantity ?? '1');
+    const quantity = parseProductQuantity(quantities[productId] ?? line?.quantity ?? '1');
     if (quantity === null) { setMessage('Satış adedi 1–999999999 arasında tam sayı olmalıdır.'); return; }
     if (line) begin({ kind: 'quantity', itemId: line.id, input: { ...version(), quantity } });
     else if (addition) begin({ kind: 'add', input: { ...version(), productId: addition.id, quantity } });
@@ -134,7 +135,7 @@ export function SaleCorrectionSection({ details, customerId, disabled, onLockCha
           if (line) begin({ kind: 'remove', itemId: line.id, input: version() });
           else { setAddition(null); setQuantities((current) => { const next = { ...current }; delete next[productId]; return next; }); }
         }}
-        renderQuantity={(product) => <div><label className="field-group sale-quantity-field">Adet<input type="number" inputMode="numeric" min="1" max="999999999" step="1"
+        renderQuantity={(product) => <div><label className="field-group sale-quantity-field">Adet<input {...quantityInput}
           aria-label={product.name + ' satış adedi'} value={quantities[product.id] ?? lines.get(product.id)?.quantity ?? '1'}
           onChange={(e) => setQuantities((current) => ({ ...current, [product.id]: e.target.value }))} /></label>
           <button type="button" className="secondary-button" aria-label={(lines.has(product.id) ? 'Adedi kaydet: ' : 'Ürünü ekle: ') + product.name}
