@@ -1,3 +1,4 @@
+import { PhoneInput } from './ui/PhoneInput';
 import { ListSearch } from './ui/ListFilters';
 import { viewerKey } from './services/viewer-key';
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
@@ -449,7 +450,7 @@ export function StaffProfileEditView({ profile: initial, actor, managers, onChan
         <details className="staff-profile-edit-disclosure" open={editOpen}>
           <summary onClick={(event) => { event.preventDefault(); if (pending && editOpen) return; setEditOpen(!editOpen); }}>Profili düzenle</summary>
           <form key={profile.version} ref={form.ref} onSubmit={submit}><label className="field-group">Unvan<input name="title" defaultValue={profile.title ?? ''} disabled={pending} /></label>
-            <label className="field-group">Telefon<input name="phone" type="tel" defaultValue={profile.phone ?? ''} disabled={pending} /></label>
+            <label className="field-group">Telefon<PhoneInput mode="free" name="phone" defaultValue={profile.phone ?? ''} disabled={pending} /></label>
             <label className="field-group">Bölge<input name="region" defaultValue={profile.region ?? ''} disabled={pending} /></label>
             <label className="field-group">Yönetici<select name="managerUserId" defaultValue={profile.managerUserId ?? ''} disabled={pending}><option value="">Atanmadı</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
             <div className="form-actions">

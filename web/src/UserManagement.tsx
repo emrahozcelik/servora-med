@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 
+import { PhoneInput } from './ui/PhoneInput';
 import { paths } from './paths';
 import {
   activateUser, changeUserRole, createUser, deactivateUser, getUser, listUsers,
@@ -101,7 +102,7 @@ export function UserCreateForm({ managers, onCancel, onCreated }: { managers: Ma
       <Field id="temporary-password" label="Geçici parola" hintId="temporary-password-hint" hint={PASSWORD_POLICY_HINT_TR}>
         <input id="temporary-password" name="temporaryPassword" type="password" minLength={NEW_PASSWORD_MIN_LENGTH} maxLength={NEW_PASSWORD_MAX_LENGTH} required disabled={pending} aria-describedby="temporary-password-hint" /></Field>
       {role === 'STAFF' && <><Field id="staff-title" label="Unvan"><input id="staff-title" name="title" /></Field>
-        <Field id="staff-phone" label="Telefon"><input id="staff-phone" name="phone" type="tel" /></Field>
+        <Field id="staff-phone" label="Telefon"><PhoneInput mode="free" id="staff-phone" name="phone" /></Field>
         <Field id="staff-region" label="Bölge"><input id="staff-region" name="region" /></Field>
         <Field id="staff-manager" label="Yönetici"><select id="staff-manager" name="managerUserId"><option value="">Atanmadı</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></Field></>}
       <div className="form-actions"><button className="secondary-button" type="button" onClick={onCancel} disabled={pending}>Vazgeç</button>
