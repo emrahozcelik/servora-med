@@ -2246,6 +2246,19 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 }
 .job-filter-primary .field-group,
 .job-filter-secondary .field-group { margin: 0; min-width: 0; }
+/* Let the owned combobox size its internal search input. */
+.job-filter-select { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; min-width: 0; }
+.job-filter-select label { font-size: 0.9rem; font-weight: 680; }
+.job-filter-select .servora-select { min-height: var(--control-height); }
+.job-filter-select .servora-ant-select-input { min-height: 0; scroll-margin-block: 1.25rem; }
+.job-filter-select .servora-ant-select-clear {
+  top: 50%;
+  margin-top: 0;
+  transform: translateY(-50%);
+  inset-inline-end: 0;
+  width: var(--control-height);
+  height: var(--control-height);
+}
 .job-filter-search { min-width: 0; }
 /* Usable content width, not viewport: sidebar at 1024px leaves ~720px main.
    Collapse early enough for the 721–860 mid-band to avoid clipped controls. */
@@ -7377,7 +7390,7 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   font-size: 0.8125rem;
 }
 
-.customer-search-select { width: 100%; min-width: 0; }
+.staff-select, .customer-search-select { width: 100%; min-width: 0; }
 .customer-option-label { display: inline-flex; gap: 0.25rem; min-width: 0; max-width: 100%; }
 .customer-option-label > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .customer-option-meta { flex: none; color: var(--muted); font-size: 0.8125rem; }

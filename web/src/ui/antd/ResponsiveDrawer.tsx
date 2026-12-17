@@ -60,6 +60,8 @@ export function ResponsiveDrawer({
     const panel = panelRef.current;
     function onKey(event: KeyboardEvent) {
       if (event.key === 'Escape') {
+        // The open combobox consumes the first Escape before the sheet closes.
+        if (event.target instanceof Element && event.target.matches('[role="combobox"][aria-expanded="true"]')) return;
         event.preventDefault();
         onDismiss();
         return;

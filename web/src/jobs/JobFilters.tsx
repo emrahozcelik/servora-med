@@ -1,6 +1,8 @@
 import { useImperativeHandle, type Ref, startTransition, useEffect, useRef, useState, type FormEvent } from 'react';
 
 import type { CurrentUser } from '../services/api';
+import { StaffSelect } from '../people/StaffSelect';
+import { CustomerSearchSelect } from './CustomerSearchSelect';
 import { AppliedFilters, FilterDraftNote, ListSearch } from '../ui/ListFilters';
 import { useLiveSearch } from '../ui/live-search';
 import { FilterSheet } from '../ui/FilterSheet';
@@ -86,8 +88,9 @@ export function countActiveJobFilters(filters: JobSearchState, role?: CurrentUse
 
 export type JobFilterActions = { edit: () => void; clearAppliedSearch: () => void };
 
-export function JobFilters({ user, filters, onApply, onClear, onChange, onViewChange, boardSupported, actions }: {
+export function JobFilters({ user, filters, onRevalidate, onApply, onClear, onChange, onViewChange, boardSupported, actions }: {
   actions?: Ref<JobFilterActions>;
+  onRevalidate?: () => void;
   user: CurrentUser;
   filters: JobSearchState;
   onApply: (changes: JobFilterChanges) => void;
@@ -104,6 +107,7 @@ export function JobFilters({ user, filters, onApply, onClear, onChange, onViewCh
   const [search, setSearch] = useState(filters.q ?? '');
   const [advanced, setAdvanced] = useState(() => advancedFromFilters(filters));
   const [draftStatus, setDraftStatus] = useState(filters.status ?? 'active');
+  const [customerAccess, setCustomerAccess] = useState<401 | 403 | null>(null);
   const [errors, setErrors] = useState<DraftErrors>({});
   const criteria = jobCriteria(filters, user.role !== 'STAFF');
   const activeCount = criteria.length;
@@ -169,6 +173,7 @@ export function JobFilters({ user, filters, onApply, onClear, onChange, onViewCh
 
   function openSheet() {
     syncDraftFromUrl();
+    setCustomerAccess(null);
     setSheetOpen(true);
   }
 
@@ -180,10 +185,10 @@ export function JobFilters({ user, filters, onApply, onClear, onChange, onViewCh
   function buildChanges(nextSearch: string, nextAdvanced: AdvancedDraft): JobFilterChanges | null {
     const nextErrors: DraftErrors = {};
     if (user.role !== 'STAFF' && nextAdvanced.assignedTo && !isValidJobFilterUuid(nextAdvanced.assignedTo)) {
-      nextErrors.assignedTo = 'Geçerli bir personel kimliği girin.';
+      nextErrors.assignedTo = 'Listeden geçerli bir personel seçin.';
     }
     if (nextAdvanced.customerId && !isValidJobFilterUuid(nextAdvanced.customerId)) {
-      nextErrors.customerId = 'Geçerli bir müşteri kimliği girin.';
+      nextErrors.customerId = 'Listeden geçerli bir müşteri seçin.';
     }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return null;
@@ -288,18 +293,29 @@ export function JobFilters({ user, filters, onApply, onClear, onChange, onViewCh
           {Object.entries(jobTypeLabels).map(([value, label]) =>
             <option key={value} value={value}>{label}</option>)}
         </select></div>
-      {user.role !== 'STAFF' && <div className="field-group"><label htmlFor="job-assignee">Sorumlu personel</label>
+      {(narrow || expanded) && user.role !== 'STAFF' && <div className="job-filter-select">
+        <label htmlFor="job-assignee">Sorumlu personel</label>
         {changeNote('assignedTo')}
-        <input id="job-assignee" maxLength={36} value={advanced.assignedTo} aria-invalid={errors.assignedTo ? true : undefined}
-          aria-describedby={errors.assignedTo ? 'job-assignee-error' : undefined}
-          onChange={(event) => setAdvanced({ ...advanced, assignedTo: event.target.value.trim() })} />
-        {errors.assignedTo && <p className="field-error" id="job-assignee-error" role="alert">{errors.assignedTo}</p>}</div>}
-      <div className="field-group"><label htmlFor="job-customer">Müşteri</label>
+        <StaffSelect id="job-assignee" user={user} includeInactive onRevalidate={onRevalidate}
+          invalid={!!errors.assignedTo} describedBy={errors.assignedTo ? 'job-assignee-error' : undefined}
+          value={advanced.assignedTo} onChange={assignedTo => setAdvanced(current => ({ ...current, assignedTo }))} />
+        {errors.assignedTo && <p className="field-error" id="job-assignee-error" role="alert">{errors.assignedTo}</p>}
+      </div>}
+      {(narrow || expanded) && <div className="job-filter-select">
+        <label htmlFor="job-customer">Müşteri</label>
         {changeNote('customerId')}
-        <input id="job-customer" maxLength={36} value={advanced.customerId} aria-invalid={errors.customerId ? true : undefined}
-          aria-describedby={errors.customerId ? 'job-customer-error' : undefined}
-          onChange={(event) => setAdvanced({ ...advanced, customerId: event.target.value.trim() })} />
-        {errors.customerId && <p className="field-error" id="job-customer-error" role="alert">{errors.customerId}</p>}</div>
+        {customerAccess ? <span role="alert" className="field-error">
+          {customerAccess === 401 ? 'Oturum doğrulanamadı.' : 'Müşteri listesini görüntüleme yetkiniz yok.'}{' '}
+          <button type="button" className="inline-action" onClick={() => setCustomerAccess(null)}>Tekrar dene</button>
+        </span> : <CustomerSearchSelect id="job-customer" allowClear value={advanced.customerId}
+          onChange={customerId => setAdvanced(current => ({ ...current, customerId }))}
+          invalid={!!errors.customerId} describedBy={errors.customerId ? 'job-customer-error' : undefined}
+          filterContext={{ onAccessError: status => {
+            setCustomerAccess(status);
+            if (status === 401) onRevalidate?.();
+          } }} />}
+        {errors.customerId && <p className="field-error" id="job-customer-error" role="alert">{errors.customerId}</p>}
+      </div>}
       {filters.overdue && draftStatus === 'active' && !advanced.followUpOnly
         ? <p className="filter-draft-note">Geciken işlerde tarih aralığı seçilemez.</p>
         : <>
