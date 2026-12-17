@@ -27,41 +27,107 @@ import {
  */
 
 describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision (PostgreSQL 17)', () => {
+  async function resetFixture(pool: Parameters<typeof seedPmOrg>[0], withRequest = true) {
+    const now = await readDbBaseline(pool);
+    const org = await seedPmOrg(pool);
+    const at = (minutes: number) => new Date(now.getTime() + minutes * MINUTE_MS);
+    const job = await seedVisitJob(pool, {
+      organizationId: org.organizationId, assignedTo: org.staff.id, createdBy: org.manager.id,
+      customerId: org.customerId, acceptedAt: at(-120), scheduledAt: at(-90), scheduledEndsAt: at(-30),
+    });
+    const requestId = withRequest ? await seedChangeRequest(pool, {
+      organizationId: org.organizationId, jobCardId: job.id, requestedBy: org.staff.id, requestedAt: at(-100),
+    }) : null;
+    const { service } = buildPmService(pool, { now }, { outcomePrerequisitesReady: true });
+    const patch = (fields: Record<string, unknown>) => callJobRoute(org.manager, {
+      method: 'PATCH', url: `/api/job-cards/${job.id}`,
+      payload: { expectedVersion: job.version, ...fields },
+    }, service);
+    const snapshot = async () => (await pool.query(
+      `SELECT j.status, j.version, j.description, j.accepted_at, j.assigned_to, j.scheduled_at, r.state, r.resolution
+       FROM job_cards j LEFT JOIN job_card_change_requests r ON r.job_card_id = j.id WHERE j.id = $1`,
+      [job.id],
+    )).rows[0];
+    const initial = await snapshot();
+    expect(initial).toMatchObject({
+      status: 'ACCEPTED', accepted_at: at(-120), scheduled_at: at(-90), assigned_to: org.staff.id,
+      state: withRequest ? 'OPEN' : null, resolution: null,
+    });
+    const conflict = async (fields: Record<string, unknown>, reason = 'MEETING_RESET_CONFIRMATION_REQUIRED') => {
+      const response = await patch(fields);
+      expect(response.statusCode, response.body).toBe(409);
+      expect(response.json()).toMatchObject({ code: 'VERSION_CONFLICT', details: { reason } });
+      expect(await snapshot()).toEqual(initial);
+    };
+    const move = { scheduledAt: at(180).toISOString() };
+    const confirmed = {
+      ...move, meetingNotHeld: true, changeRequestResolution: { changeRequestId: requestId, resolution: 'RESCHEDULED' },
+    };
+    const reschedule = { ...confirmed, deadlineExtensionReason: 'Müşteri yeni tarih istedi.' };
+    return { job, org, at, patch, conflict, snapshot, move, confirmed, reschedule };
+  }
+
   it('reschedules an accepted visit and closes its open request through the PATCH route', async () => {
     await withPmSchema('pm_reset_route', async (pool) => {
-      const now = await readDbBaseline(pool);
-      const org = await seedPmOrg(pool);
-      const at = (minutes: number) => new Date(now.getTime() + minutes * MINUTE_MS);
-      const job = await seedVisitJob(pool, {
-        organizationId: org.organizationId, assignedTo: org.staff.id, createdBy: org.manager.id,
-        customerId: org.customerId, acceptedAt: at(-120), scheduledAt: at(-90), scheduledEndsAt: at(-30),
+      const { org, patch, conflict, snapshot, move, confirmed, reschedule, at } = await resetFixture(pool);
+      await conflict({ ...move, changeRequestResolution: confirmed.changeRequestResolution });
+      expect((await patch({ ...confirmed, extra: true })).statusCode).toBe(400);
+      expect((await patch({ ...confirmed, meetingNotHeld: false })).statusCode).toBe(400);
+      await conflict({ ...move, meetingNotHeld: true });
+      await conflict({ ...confirmed, changeRequestResolution: { changeRequestId: randomUUID(), resolution: 'RESCHEDULED' } });
+      await conflict({
+        ...confirmed, description: 'Güncellenen görüşme kapsamı',
+        changeRequestResolution: { ...confirmed.changeRequestResolution, resolution: 'CORRECTED', note: 'Kapsam düzeltildi.' },
       });
-      const requestId = await seedChangeRequest(pool, {
-        organizationId: org.organizationId, jobCardId: job.id, requestedBy: org.staff.id, requestedAt: at(-100),
-      });
-      const { service } = buildPmService(pool, { now }, { outcomePrerequisitesReady: true });
-      const patch = (fields: Record<string, unknown>) => callJobRoute(org.manager, {
-        method: 'PATCH', url: `/api/job-cards/${job.id}`,
-        payload: { expectedVersion: job.version, scheduledAt: at(180).toISOString(), ...fields },
-      }, service);
-      const changeRequestResolution = { changeRequestId: requestId, resolution: 'RESCHEDULED' };
-      expect((await patch({ changeRequestResolution })).statusCode).toBe(409);
-      expect((await patch({ meetingNotHeld: true, changeRequestResolution, extra: true })).statusCode).toBe(400);
-      expect((await patch({ meetingNotHeld: false, changeRequestResolution })).statusCode).toBe(400);
-      expect((await patch({ meetingNotHeld: true })).statusCode).toBe(409);
-
-      const confirmed = { meetingNotHeld: true, changeRequestResolution };
       expect((await patch(confirmed)).json().code).toBe('DEADLINE_EXTENSION_REASON_REQUIRED');
-      const response = await patch({ ...confirmed, deadlineExtensionReason: 'Müşteri yeni tarih istedi.' });
+      const response = await patch(reschedule);
       expect(response.statusCode, response.body).toBe(200);
-      const row = (await pool.query(
-        `SELECT j.status, j.accepted_at, j.scheduled_at, r.state, r.resolution
-         FROM job_cards j JOIN job_card_change_requests r ON r.job_card_id = j.id WHERE r.id = $1`,
-        [requestId],
-      )).rows[0];
-      expect(row).toMatchObject({
-        status: 'NEW', accepted_at: null, scheduled_at: at(180), state: 'CLOSED', resolution: 'RESCHEDULED',
+      expect(await snapshot()).toMatchObject({
+        status: 'NEW', accepted_at: null, assigned_to: org.staff.id, scheduled_at: at(180),
+        state: 'CLOSED', resolution: 'RESCHEDULED',
       });
+    });
+  });
+
+  it('transfers and reschedules an accepted visit in one PATCH', async () => {
+    await withPmSchema('pm_reset_transfer', async (pool) => {
+      const { org, patch, snapshot, reschedule, at } = await resetFixture(pool);
+      const response = await patch({ ...reschedule, assignedTo: org.otherStaff.id });
+      expect(response.statusCode, response.body).toBe(200);
+      expect(await snapshot()).toMatchObject({
+        status: 'NEW', accepted_at: null, assigned_to: org.otherStaff.id, scheduled_at: at(180),
+        state: 'CLOSED', resolution: 'RESCHEDULED',
+      });
+    });
+  });
+
+  it.each([true, false])('checks same-time reassignment after planned start (open request %s)', async (open) => {
+    await withPmSchema('pm_reset_keep', async (pool) => {
+      const { org, patch, conflict, snapshot, at } = await resetFixture(pool, open);
+      const transfer = { assignedTo: org.otherStaff.id };
+      await conflict(transfer);
+      if (open) {
+        await conflict({ ...transfer, meetingNotHeld: true });
+        return;
+      }
+      const response = await patch({ ...transfer, meetingNotHeld: true });
+      expect(response.statusCode, response.body).toBe(200);
+      expect(await snapshot()).toMatchObject({
+        status: 'NEW', accepted_at: null, assigned_to: org.otherStaff.id, scheduled_at: at(-90), state: null,
+      });
+    });
+  });
+
+  it.each(['time', 'outcome'])('preserves acceptance and request when meeting %s exists', async (evidence) => {
+    await withPmSchema('pm_reset_evidence', async (pool) => {
+      const { job, conflict, reschedule, at } = await resetFixture(pool);
+      const result = await pool.query(
+        'UPDATE job_card_meeting_details SET meeting_at = $2, outcome = $3 WHERE job_card_id = $1',
+        [job.id, evidence === 'time' ? at(-60) : null, evidence === 'outcome' ? 'POSITIVE' : null],
+      );
+      expect(result.rowCount).toBe(1);
+      await conflict(reschedule, 'MEETING_EVIDENCE_EXISTS');
+      await conflict({ scheduledAt: reschedule.scheduledAt }, 'MEETING_EVIDENCE_EXISTS');
     });
   });
 

@@ -745,8 +745,16 @@ This PATCH intent is never persisted as a JobCard field. Any other supplied valu
 returns 400. An open change request also requires a schedule change and
 `changeRequestResolution: { changeRequestId, resolution: 'RESCHEDULED' }` for
 that request in the same PATCH. Keeping the time and changing only the assignee
-cannot satisfy this condition. Missing confirmation or a missing required closure
-returns 409. Confirmation cannot override an existing meeting time or outcome.
+cannot satisfy this condition. These conflicts retain HTTP 409 and
+`VERSION_CONFLICT`. Clients distinguish them using `details.reason`.
+
+- `MEETING_EVIDENCE_EXISTS` takes precedence when a meeting time or outcome
+  already exists. A negative answer cannot override the evidence. Keep other
+  management decisions available.
+- `MEETING_RESET_CONFIRMATION_REQUIRED` means the negative declaration is
+  missing or the required schedule change and matching request resolution were
+  not supplied together. Reload the job and review before retrying, even if
+  the job version has not changed.
 
 ### PATCH deadline extension and change-request resolution (OVR-5b)
 

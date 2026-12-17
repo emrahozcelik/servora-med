@@ -4805,14 +4805,20 @@ export class JobCardService {
       }
       if (management && job.status === 'ACCEPTED' && (scheduleChanged || assigneeChanged)) {
         if (job.type === 'SALES_MEETING' && this.outcomePrerequisitesReady) {
-          const open=await transaction.getOpenChangeRequest(actor.organizationId,jobCardId);
-          const details=await transaction.getSubmissionMeetingDetails(actor.organizationId,jobCardId);
-          const past=job.scheduledAt!==null && Date.parse(job.scheduledAt)<=requestTime.getTime();
-          if (details?.meetingAt || details?.outcome || (open || past) && (!input.meetingNotHeld ||
-            (open && (!scheduleChanged || changeRequestResolution?.resolution!=='RESCHEDULED'
-              || changeRequestResolution.changeRequestId!==open.id)))) {
-            throw new AppError('VERSION_CONFLICT',409,
-              'Önce görüşmenin gerçekleşip gerçekleşmediğini doğrulayın. Yapılmadıysa yeni zamanla birlikte açık talebi sonuçlandırın.');
+          const open = await transaction.getOpenChangeRequest(actor.organizationId, jobCardId);
+          const details = await transaction.getSubmissionMeetingDetails(actor.organizationId, jobCardId);
+          if (details?.meetingAt || details?.outcome) {
+            throw new AppError('VERSION_CONFLICT', 409,
+              'Bu kartta kayıtlı görüşme bilgisi bulunduğu için kabul sıfırlanamaz. Plan veya sorumlu değiştirilemez.',
+              { reason: 'MEETING_EVIDENCE_EXISTS' });
+          }
+          const past = job.scheduledAt !== null && Date.parse(job.scheduledAt) <= requestTime.getTime();
+          const missingResolution = open && (!scheduleChanged || changeRequestResolution?.resolution !== 'RESCHEDULED'
+            || changeRequestResolution.changeRequestId !== open.id);
+          if (((open || past) && !input.meetingNotHeld) || missingResolution) {
+            throw new AppError('VERSION_CONFLICT', 409,
+              'Önce görüşmenin gerçekleşip gerçekleşmediğini doğrulayın. Yapılmadıysa yeni zamanla birlikte açık talebi sonuçlandırın.',
+              { reason: 'MEETING_RESET_CONFIRMATION_REQUIRED' });
           }
         }
         fields.status = 'NEW';
