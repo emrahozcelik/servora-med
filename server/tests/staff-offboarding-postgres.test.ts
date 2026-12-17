@@ -20,7 +20,7 @@ import { JobCardService } from '../src/modules/job-cards/service.js';
 import { gatePoolStatements, waitFor } from './support/lifecycle-intent-harness.js';
 import { PostgresSessionRevocationPort } from '../src/modules/auth/admin-ports.js';
 import { PostgresPeopleRepository } from '../src/modules/people/repository.js';
-import { PostgresWebPushRepository } from '../src/modules/web-push/repository.js';
+import { PostgresWebPushRepository, PostgresWebPushTransaction } from '../src/modules/web-push/repository.js';
 import { PeopleService } from '../src/modules/people/service.js';
 import { jpegAvatarBytes } from './avatar-fixtures.js';
 import {
@@ -1314,37 +1314,91 @@ describe.skipIf(!databaseUrl)('PEOPLE offboarding cleanup', () => {
     });
   });
 
+  async function pushFixture(f: Fixture) {
+    const { pool, organizationId, target, admin } = f;
+    const push = new PostgresWebPushRepository(pool);
+    const sessionId = (await pool.query('SELECT id FROM sessions WHERE user_id = $1', [target.id])).rows[0].id;
+    const binding = {
+      organizationId, userId: target.id, sessionId, endpoint: 'https://example.invalid/test',
+      auth: 'test-auth', p256dh: 'test-key', expirationTime: null,
+      vapidPublicKeyFingerprint: 'a'.repeat(64), now: new Date(at),
+    };
+    const notification = await pool.query<{ id: string }>(
+      `WITH activity AS (
+         INSERT INTO job_card_activity_logs (organization_id, job_card_id, actor_id, event_type)
+         VALUES ($1, $2, $3, 'JOB_ASSIGNED') RETURNING id
+       ), event AS (
+         INSERT INTO realtime_events (organization_id, source_activity_id, event_type, entity_type,
+           entity_id, actor_user_id, audience_roles, audience_user_ids, resource_keys)
+         SELECT $1, id, 'job.cancelled', 'job-card', $2, $3, ARRAY[]::varchar[], ARRAY[$4]::uuid[],
+           ARRAY['notifications'] FROM activity RETURNING id
+       )
+       INSERT INTO in_app_notifications (organization_id, recipient_user_id, source_realtime_event_id,
+         kind, entity_type, entity_id)
+       SELECT $1, $4, id, 'job.assigned', 'job-card', $2 FROM event RETURNING id`,
+      [organizationId, f.ids.activeJob, admin.id, target.id],
+    );
+    const enqueue = () => new PostgresWebPushTransaction(pool).appendDeliveries({
+      organizationId, notificationIds: [notification.rows[0]!.id], at: new Date(at),
+    });
+    return { push, binding, enqueue };
+  }
+
+  it.each([true, false])('PL-D5 serializes departing staff push writes (existing subscription: %s)', async existing => {
+    await withFixture(async f => {
+      const { pool, target, admin } = f;
+      const { push, binding, enqueue } = await pushFixture(f);
+      if (existing) await push.upsert(binding);
+      const gate = gatePoolStatements(pool, 'UPDATE users SET is_active = FALSE');
+      const service = new PostgresStaffOffboardingService(gate.pool, undefined, () => new Date(at));
+      const plan = await service.preview(admin, target.id);
+      const execution = service.execute(admin, target.id, actualDecisions(f, plan, randomUUID()));
+      let writes: Promise<unknown[]> | undefined;
+      try {
+        await timeout(gate.arrived, 'departure holds the user and any subscription locks');
+        writes = Promise.all([
+          push.upsert(binding).catch((e: unknown) => e),
+          push.rebindExisting(binding).catch((e: unknown) => e),
+          enqueue().catch((e: unknown) => e),
+        ]);
+        await waitFor(async () => {
+          const result = await pool.query(
+            `SELECT count(*) FILTER (WHERE query LIKE '%FROM users%is_active FOR SHARE%') AS recipients,
+                    count(*) FILTER (WHERE query LIKE 'INSERT INTO web_push_deliveries%') AS queue
+               FROM pg_stat_activity WHERE datname = current_database()
+                AND cardinality(pg_blocking_pids(pid)) > 0`,
+          );
+          return Number(result.rows[0].recipients) >= 2 && (!existing || Number(result.rows[0].queue) >= 1);
+        }, 2_000, 'push writers waiting for departure');
+        gate.release();
+        expect((await execution).status).toBe('OFFBOARDED');
+        expect(await writes).toEqual([
+          expect.objectContaining({ code: 'UNAUTHENTICATED' }),
+          expect.objectContaining({ code: 'UNAUTHENTICATED' }),
+          [],
+        ]);
+        const live = await pool.query(
+          `SELECT s.id FROM web_push_subscriptions s LEFT JOIN web_push_deliveries d ON d.subscription_id = s.id
+            WHERE s.recipient_user_id = $1 AND (s.disabled_at IS NULL OR d.state IN ('PENDING', 'CLAIMED'))`,
+          [target.id],
+        );
+        expect(live.rows).toEqual([]);
+      } finally {
+        gate.release();
+        await execution.catch(() => undefined);
+        await writes;
+      }
+    });
+  });
+
   it.each(['PENDING', 'CLAIMED'])('PL-D5 rolls back and retries cleanup with a %s delivery', async state => {
     await withFixture(async f => {
-      const { pool, organizationId, target, admin } = f;
+      const { pool, target, admin } = f;
       await pool.query('UPDATE users SET last_login_at = NOW() WHERE id = $1', [target.id]);
       await pool.query("UPDATE staff_profiles SET phone = '123', region = 'Test' WHERE user_id = $1", [target.id]);
-      const push = new PostgresWebPushRepository(pool);
-      const sessionId = (await pool.query('SELECT id FROM sessions WHERE user_id = $1', [target.id])).rows[0].id;
-      const binding = {
-        organizationId, userId: target.id, sessionId, endpoint: 'https://example.invalid/test',
-        auth: 'test-auth', p256dh: 'test-key', expirationTime: null,
-        vapidPublicKeyFingerprint: 'a'.repeat(64), now: new Date(at),
-      };
+      const { push, binding, enqueue } = await pushFixture(f);
       const sub = await push.upsert(binding);
-      await pool.query(
-        `WITH activity AS (
-           INSERT INTO job_card_activity_logs (organization_id, job_card_id, actor_id, event_type)
-           VALUES ($1, $2, $3, 'JOB_ASSIGNED') RETURNING id
-         ), event AS (
-           INSERT INTO realtime_events (organization_id, source_activity_id, event_type, entity_type,
-             entity_id, actor_user_id, audience_roles, audience_user_ids, resource_keys)
-           SELECT $1, id, 'job.cancelled', 'job-card', $2, $3, ARRAY[]::varchar[], ARRAY[$4]::uuid[],
-             ARRAY['notifications'] FROM activity RETURNING id
-         ), notice AS (
-           INSERT INTO in_app_notifications (organization_id, recipient_user_id, source_realtime_event_id,
-             kind, entity_type, entity_id)
-           SELECT $1, $4, id, 'job.assigned', 'job-card', $2 FROM event RETURNING id
-         )
-         INSERT INTO web_push_deliveries (organization_id, notification_id, subscription_id)
-         SELECT $1, id, $5 FROM notice`,
-        [organizationId, f.ids.activeJob, admin.id, target.id, sub.id],
-      );
+      expect(await enqueue()).toHaveLength(1);
       const read = async () => (await pool.query(
         `SELECT u.name, u.email, u.password_hash, u.last_login_at, u.version, p.title, p.phone, p.region,
                 p.manager_user_id, p.version AS profile_version, s.endpoint, s.endpoint_hash, s.auth,
