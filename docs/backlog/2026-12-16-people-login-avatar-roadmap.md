@@ -148,10 +148,18 @@ Her dilim ayrı PR, bağımsız inceleme ve son commit üzerinde başarılı Hos
 
 ### PL-D5 · İşten ayrılış ve geçmiş kayıtlar
 
-- Fotoğraf mevcut ayrılış işleminde silinir. Oturumlar iptal edilir. Açık sorumluluklar mevcut kurallarla devredilir. Geçmiş işlerin atama, gerçekleştirme, onay, rapor ve denetim ilişkileri sabit kullanıcı kimliğiyle kalır. Ayrılmış hesap yeniden etkinleştirilemez. Örnek gösterim “Ayrılan personel · 042”.
-- Ayrı bir veri yaşam döngüsü PR’ında ad, kişisel e-posta, telefon, profil, kimlik doğrulama verileri ve kopyalarını envanterleyin. Kişisel alanları silin veya zorunlu alanlarda kişiyi tanıtmayan değerlerle değiştirin. Geçmiş kayıtları ve yabancı anahtarları silmeyin. Bağlantılar korunduğu için tam anonimlik iddiasında bulunmayın.
-- U3-A eski e-postayı tarihsel hesaba bağlı tutuyor. Düz metin adresi kaldırmadan önce bu bağımlılığı ve benzersizlik kuralını açıkça düzenleyin. E-posta yeniden kullanımını kendiliğinden açmayın. Bildirim, arama, dışa aktarma, serbest metin, denetim, yedek ve geri yükleme için saklama istisnalarını ve yeniden temizleme yöntemini belgeleyin.
-- Testlerde başarısız devirde geri alma, yinelenen çağrı, eşzamanlı yükleme, eski oturum, tarihsel kayıt kimlikleri ve rapor toplamlarını doğrulayın. Mevcut pasif hesaplara toplu işlem bu karar kaydının kapsamı dışındadır.
+17 Aralık 2026 · Ürün sahibi altı kararı kabul etti. [U3-A ve PEOPLE-002 ek kararları](../../DECISIONS.md) hedef davranışı, [envanter ve saklama tablosu](2026-12-16-pl-d5-data-inventory.md) uygulama öncesi koşulları tanımlar. #728 envanteri teslim etti. Otomatik temizlik henüz uygulanmadı.
+
+| Karar | Uygulama sınırı |
+| --- | --- |
+| PL-D5.1 | Ayrılan kişi yeni iş alamaz. Geçmişte sabit kod görünür. Gerçek ad için belgelenmiş gerekçe, geçerli süre ve özel ADMIN yetkisi birlikte gerekir. Gerekçe veya süre bittiğinde kimlik bağı kaldırılır. |
+| PL-D5.2 | Açık sorumlulukların devri ve profil temizliği tek işlemde tamamlanır. Parola, oturum, cihaz ve bekleyen gönderimler kullanılamaz. Hata tüm değişiklikleri geri alır. |
+| PL-D5.3 | U3-A’nın süresiz adres rezervasyonu değişti. Başarılı ayrılıştan sonra ADMIN adresi yeni bir kimliğe tahsis edebilir. Geri dönen kişi de yeni hesap alır. Eski hesap kapalı kalır. Geçmiş, yetki ve mesajlar aktarılmaz. |
+| PL-D5.4 | Müşteri görüşmeleri, iş, satış, teslimat, takvim, onay, haftalık rapor ve performans geçmişi korunur. Mesaj, gizli not, konum ve bildirimler ayrı saklama kurallarına tabidir. |
+| PL-D5.5 | Önceden pasif STAFF için önce kişisel veri içermeyen salt okunur etki raporu ve deneme çalışması hazırlanır. Tek seferlik temizlik sonuç incelemesi ve ayrı uygulama onayı gerektirir. |
+| PL-D5.6 | Yetkili ADMIN ayrılışı başlatır. Arşiv erişimi ayrıca yetkilendirilir ve kayda alınır. Kurum saklama sorumlusunu belirler. Sistem operatörü yedekleme ve geri yüklemeyi yürütür. |
+
+**Teslim sırası.** Kararlar ve envanter ilk belge PR’ında yer alır. Yeni ayrılışlar ayrı uygulama PR’ında izole PostgreSQL 17 ve sentetik verilerle sınanır. Geçmiş ve geri yükleme kanıtları envanterdeki kabul koşullarını karşılamalıdır. Önceden ayrılanların etki raporu ayrı incelemeye girer. Yeni modül veya teknik anahtar eklenmez. Üretim sorgusu, toplu temizlik ve dağıtım bu kapsamın dışındadır.
 
 ## 5. Ajan teslim kaydı ve başvuru belgeleri
 

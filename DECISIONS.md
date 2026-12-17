@@ -3249,6 +3249,25 @@ records are not rewritten.
   The user list and the Admin staff directory filter Aktif / Pasif / Tümü.
   The backend remains the authority.
 
+### U3-A amendment · 2026-12-17 · Accepted by the product owner
+
+PL-D5.3 supersedes only the indefinite address reservation above for offboarded STAFF.
+The old account stays inactive permanently. Preserve the reactivation error and the
+rules for ADMIN and MANAGER. A returning person also receives a new user ID.
+
+Only an authorized ADMIN may allocate the released address, and only after the
+transfer and cleanup commit. Enforce the same normalized global uniqueness rule
+on account creation and email changes. Concurrent claims have one winner.
+Rollback leaves the old reservation intact. Never infer release from inactivity
+alone or automatically release addresses of previously inactive staff.
+The new identity inherits no privileges, messages, credentials, reset links,
+sessions, devices or historical attribution. Resolve history and restore actions
+by organization and immutable user ID, never by email.
+
+Migration 001 still enforces global uniqueness on `lower(email)`. This decision
+changes the target policy. It grants no permission to drop the index, migrate
+existing accounts or change production data.
+
 ## SEC-2026-11-18 — Expiring dev-only picomatch GHSA exception
 
 **Superseded by SEC-2026-11-20 (exception retired early).**
@@ -5022,3 +5041,43 @@ Accepted by the product owner on 2026-12-16. Implementation pending.
 - PL-D3. Extend SEC-001 with an unchecked opt-in for an absolute seven-day session (604800 seconds) for STAFF, MANAGER and ADMIN. Without the opt-in, keep the configured `SESSION_TTL_SECONDS` (default eight hours), which must not exceed seven days; reject a larger value at server startup. Keep the separate two-hour operator limit, existing login and password controls, revocation and cookie protections. Show active session count and allow revoking other sessions while retaining the current one.
 - PL-D4. Remembering an account is a separate opt-in, off by default. Store only the email for this preview. Derive initials locally. Require authentication and server revalidation for actual photos. No pre-login account lookup or persistent preview copy of photo, password or token. The remembered email survives logout, expiry, authentication or network failure and a standalone 401. Clear it on explicit removal, account switch, successful sign-in without the opt-in or successful password change on this device. Remote actions cannot guarantee local erasure.
 - PL-D5. Remove personal profile data on staff offboarding while permanently retaining stable historical work references. Keep U3-A non-reactivation and prevent historical account reuse. The target supersedes retention of the original readable email on the historical account. Resolve the U3-A uniqueness dependency explicitly before rollout, without implicitly allowing email reuse. Document retention exceptions and restore handling. This record authorizes no bulk erasure or production change.
+
+### PEOPLE-002 amendment · 2026-12-17 · Accepted by the product owner
+
+The [six owner decisions](https://chatgpt.com/space/page_d63f439f799c81918960bbe28e57eabb)
+supersede the open PL-D5 questions above about identity retention and address
+reuse. PL-01 through PL-05 have merged. PL-D5 implementation remains pending.
+
+1. **PL-D5.1 — Historical identity.** Remove departed staff from active lists and
+   assignment choices. Show a stable code such as “Ayrılan personel · 042” by
+   default, including to managers and ordinary admins. Preserve immutable work
+   links. A restricted name archive requires a documented purpose, a valid finite
+   term and a separately authorized ADMIN. Disable access and remove the identity
+   link when either the purpose or term ends. Without both, keep no name mapping.
+2. **PL-D5.2 — Automatic cleanup.** In the successful offboarding transaction,
+   transfer only open responsibilities, remove photo, phone, readable email,
+   last login, current title, region and unnecessary profile data. Disable
+   credentials, revoke sessions, unlink devices and stop pending push sends.
+   Failure rolls everything back. No second deletion command is required.
+3. **PL-D5.3 — Controlled reassignment.** Apply the dated U3-A amendment above.
+   Only the address can be reassigned. Never reopen or transfer the old account.
+4. **PL-D5.4 — Operational history.** Keep customer meeting notes, jobs, sales,
+   deliveries, calendars, approvals, weekly reports and performance totals under
+   existing role boundaries. Apply retention policy to work messages, limit
+   access and duration for confidential manager notes, delete locations when
+   no longer needed and discard unnecessary notifications. Review free text and
+   evidence separately. A name match alone cannot justify deletion.
+5. **PL-D5.5 — Earlier departures.** Start with a read-only, non-identifying
+   impact report and dry run. Count inactive STAFF, residual data by category,
+   linked records, exceptions and expected report deltas. One-time cleanup
+   requires review of the result and separate execution approval.
+6. **PL-D5.6 — Responsibility.** An authorized ADMIN starts offboarding. Enforce
+   separate archive authorization on the server. Record actor, time and reason
+   for access without copying the archived identity. The institution designates
+   the retention and exceptions owner. The system operator handles backup and
+   restore. Use existing administration flows without a new module or toggle.
+
+[Retention and acceptance matrix](docs/backlog/2026-12-16-pl-d5-data-inventory.md).
+Historical links remain identifiable through other records. No claim of full
+anonymity or remote erasure applies. Production queries, deployment, bulk
+cleanup and merge each require separate authorization.
