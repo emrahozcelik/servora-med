@@ -714,7 +714,7 @@ export function buildManagerRecoveryPlan(input: {
       && !isStartedCase
       && isPreStart && !pastWindow
       // An open request must be resolved with an actual time change.
-      && !(input.resetCheck && job.changeRequest != null),
+      && !(input.resetCheck && hasOpenChangeRequest),
     REASSIGN_AND_RESCHEDULE:
       (job.type === 'SALES_MEETING' || job.type === 'PRODUCT_DELIVERY')
       && presentation.recordEditAction?.action === 'EDIT_JOB_FIELDS'

@@ -368,6 +368,114 @@ describe('PM PR-2 W3: ManagerRecoveryDrawer & JobDetailScreen MEETING_HELD flow'
     }};
   }
 
+  async function resetConflict(
+    reason: 'MEETING_EVIDENCE_EXISTS' | 'MEETING_RESET_CONFIRMATION_REQUIRED',
+    missingOnRefresh = false,
+  ) {
+    const evidence = reason === 'MEETING_EVIDENCE_EXISTS';
+    const message = evidence ? 'Kayıtlı görüşme bilgisi var.' : 'Yeni zamanla birlikte açık talebi sonuçlandırın.';
+    const writes: Record<string, unknown>[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    let reads = 0;
+    const job = makeJob({ outcomeReader: true, version: 3 });
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PATCH') {
+        writes.push(JSON.parse(String(init.body)));
+        if (writes.length === 1) return json({ code: 'VERSION_CONFLICT', error: message, details: { reason } }, 409);
+        return json({ ...job, status: 'NEW', version: 4, changeRequest: null });
+      }
+      if (String(input).includes('outcome-review')) {
+        const refresh = ++reads > 1;
+        if (refresh) await gate;
+        if (refresh && missingOnRefresh) return json({ code: 'NOT_FOUND', error: 'Bulunamadı.' }, 404);
+        return json({
+          actions: [], resetCheck: evidence || refresh, jobVersion: 3, reviewId: null,
+          reviewVersion: 0, proof: 'proof', phase: null, kind: null, items: [], reason: null,
+        });
+      }
+      return json({ items: [] });
+    }));
+    await act(async () => root.render(<ManagerRecoverySection
+      job={job} user={managerUser} onRefresh={async () => true}
+      onCommitted={vi.fn().mockResolvedValue(undefined)} onActionStart={vi.fn()}
+      onUnknownOutcome={vi.fn()} onReassigned={vi.fn()} onChanged={vi.fn()}
+    />));
+    async function click(selector: string) {
+      const target = host.querySelector<HTMLElement>(selector);
+      expect(target, selector).toBeTruthy();
+      await act(async () => target!.click());
+      await settle();
+    }
+    await click('[data-manager-recovery-trigger]');
+    await click('input[value=RESCHEDULE]');
+    if (evidence) await click('input[value=NO]');
+    const draft = isoInstantToLocalDateTime('2026-12-02T11:00:00.000Z');
+    await act(async () => setNativeValue(host.querySelector('input[name=scheduledAt]')!, draft));
+    await click('[data-recovery-submit]');
+    expect(writes).toHaveLength(1);
+    const reload = Array.from(host.querySelectorAll<HTMLButtonElement>('.manager-recovery-footer button'))
+      .find(b => b.textContent === 'En güncel bilgileri yükle');
+    const alert = host.querySelector('[data-recovery-submit-error]')?.textContent;
+    return { click, writes, draft, reload, release, message, alert, reads: () => reads };
+  }
+
+  it('keeps decisions available when saved meeting evidence prevents a reset', async () => {
+    const { click, reload, writes, message } = await resetConflict('MEETING_EVIDENCE_EXISTS');
+    expect(host.querySelector('[data-recovery-submit-error]')?.textContent).toContain(message);
+    expect(reload).toBeUndefined();
+    expect(host.querySelector('[data-recovery-submit]')).toBeTruthy();
+    await click('input[value=ACKNOWLEDGED_ONLY]');
+    expect(host.querySelector('[data-recovery-fields=ACKNOWLEDGED_ONLY]')).toBeTruthy();
+    expect(writes).toHaveLength(1);
+  });
+
+  it('settles a missing same-version review without submitting or leaving a perpetual loading state', async () => {
+    const { reload, writes, release } = await resetConflict('MEETING_RESET_CONFIRMATION_REQUIRED', true);
+    await act(async () => reload!.click());
+    await act(async () => release());
+    await settle();
+    expect(host.textContent).toContain('Sonuç seçeneklerini yeniden yükle');
+    expect(host.textContent).not.toContain('Güncel bilgiler yükleniyor');
+    expect(host.querySelector<HTMLButtonElement>('[data-recovery-submit]')?.disabled).toBe(true);
+    expect(writes).toHaveLength(1);
+  });
+
+  it('fences same-version retries until the refreshed review and explicit confirmation arrive', async () => {
+    const { click, reload, writes, release, draft, message, alert, reads } =
+      await resetConflict('MEETING_RESET_CONFIRMATION_REQUIRED');
+    expect(alert).toContain(message);
+    expect(reload).toBeTruthy();
+    await act(async () => reload!.click());
+    await settle();
+    expect(reads()).toBe(2);
+    const submit = host.querySelector<HTMLButtonElement>('[data-recovery-submit]')!;
+    expect(submit.disabled).toBe(true);
+    await click('[data-recovery-submit]');
+    expect(submit.textContent).toContain('Güncel bilgiler yükleniyor');
+    expect(document.activeElement).not.toBe(submit);
+    expect(host.querySelector<HTMLInputElement>('input[value=RESCHEDULE]')?.checked).toBe(true);
+    expect(host.querySelector<HTMLInputElement>('input[name=scheduledAt]')?.value).toBe(draft);
+    await act(async () => {
+      submit.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(writes).toHaveLength(1);
+    await act(async () => release());
+    await settle();
+    expect(host.textContent).toContain('Görüşme gerçekleşti mi?');
+    expect(submit.disabled).toBe(true);
+    await click('input[value=NO]');
+    expect(host.querySelector<HTMLInputElement>('input[name=scheduledAt]')?.value).toBe(draft);
+    expect(submit.disabled).toBe(false);
+    await click('[data-recovery-submit]');
+    expect(writes).toHaveLength(2);
+    expect(writes[0]).not.toHaveProperty('meetingNotHeld');
+    expect(writes[1]).toMatchObject({
+      expectedVersion: 3, meetingNotHeld: true, scheduledAt: '2026-12-02T11:00:00.000Z',
+      changeRequestResolution: { changeRequestId: 'cr-1', resolution: 'RESCHEDULED' },
+    });
+  });
+
   it('preserves optional resolution when the server does not require confirmation', async () => {
     const { click, writes } = await outcomePanel('ack', false);
     await click('input[value=RESCHEDULE]');

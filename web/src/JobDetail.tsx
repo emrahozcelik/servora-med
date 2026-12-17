@@ -161,6 +161,7 @@ import { PastStartAcknowledgementDrawer, isPastStartAcknowledgementRequired } fr
 import {
   assignmentWindowErrorMessage,
   isAssignmentWindowStaleError,
+  meetingResetConflictReason,
 } from './jobs/assignment-window-errors';
 import { WeeklyReportDetail } from './jobs/WeeklyReportDetail';
 import { useRealtimeInvalidation } from './realtime/RealtimeProvider';
@@ -4064,7 +4065,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         if ((await refreshTruth()) !== 'fresh') return false;
         setEditing(false);
         if (!(await requestRealtimeDrain())) return false;
-        resolvedError = 'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.';
+        resolvedError = meetingResetConflictReason(caught)
+          ? caught.message : 'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.';
         setMessage(resolvedError);
       } else {
         if (hasPendingRealtimeInvalidation()) {
@@ -4205,13 +4207,14 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         );
       }
       if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
-        const conflictMessage = 'İş başka bir işlemle güncellendi. Planı inceleyip yeniden kaydedin.';
+        const conflictMessage = meetingResetConflictReason(caught)
+          ? caught.message : 'İş başka bir işlemle güncellendi. Planı inceleyip yeniden kaydedin.';
         const read = await refreshAfterMutation({ kind: 'conflict', message: conflictMessage });
         if (read !== 'fresh' || !(await requestRealtimeDrain()) || accessLostRef.current) throw caught;
         setMessage(conflictMessage);
         setMessageIsError(true);
         setFeedbackFocusRequest((value) => value + 1);
-        throw new ApiError(409, 'VERSION_CONFLICT', conflictMessage);
+        throw new ApiError(409, 'VERSION_CONFLICT', conflictMessage, false, caught.details);
       }
       if (hasPendingRealtimeInvalidation()) {
         markRealtimeStale('deferred');
