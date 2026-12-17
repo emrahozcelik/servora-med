@@ -1,3 +1,4 @@
+import { inactiveStaffImpact } from '../scripts/inactive-staff-impact.js';
 import { importPersonnel } from '../src/modules/people/personnel-onboarding-import.js';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -1450,6 +1451,57 @@ describe.skipIf(!databaseUrl)('PEOPLE offboarding cleanup', () => {
       await expect(people.resetPassword(admin, target.id, { expectedVersion: after.version, temporaryPassword: 'unused' }))
         .rejects.toMatchObject({ code: 'USER_INACTIVE' });
       expect(await read()).toEqual(after);
+    });
+  });
+
+  it('PL-D5.5 projects legacy-only impact without writes or identifying output', async () => {
+    await withFixture(async f => {
+      const { pool, admin, organizationId, target } = f;
+      expect(await inactiveStaffImpact(pool)).toMatchObject({ inactiveStaff: 0, legacyStaff: 0 });
+      const plan = await f.service.preview(admin, target.id);
+      await f.service.execute(admin, target.id, actualDecisions(f, plan, randomUUID()));
+      const people = peopleService(pool);
+      await people.createUser(admin, allocation(target));
+      const old = await insertUser(pool, organizationId, 'STAFF', 'Sensitive fixture', false);
+      await insertUser(pool, f.otherAdmin.organizationId, 'MANAGER', 'Inactive manager', false);
+      await insertSession(pool, old.id);
+      await insertAvatarRow(pool, organizationId, old.id);
+      const job = await insertJob(pool, { organizationId, assignedTo: old.id, createdBy: admin.id, status: 'COMPLETED' });
+      await pool.query('UPDATE job_cards SET staff_completed_by=$1 WHERE id=$2', [admin.id, job]);
+      await pool.query("UPDATE staff_profiles SET phone='sensitive-phone' WHERE user_id=$1", [old.id]);
+      await pool.query(`INSERT INTO audit_events (organization_id, actor_user_id, subject_type, subject_id, event_type, new_value)
+        VALUES ($1,$2,'USER',$3,'USER_CREATED',jsonb_build_object('email',$4::text))`,
+      [organizationId, admin.id, old.id, old.email]);
+      const result = await inactiveStaffImpact(pool);
+      expect(result).toMatchObject({
+        inactiveStaff: 2, legacyStaff: 1, identityChanges: 0, expectedWorkTotalDelta: 0,
+        completedBefore: 1, completedProjected: 1,
+        residual: { name: 1, email: 1, title: 1, phone: 1, credential: 1, avatars: 1,
+          unrevokedSessions: 1, creationPayloads: 1 },
+        exceptions: { missingExit: 1, unexpectedClaim: 0, openJobs: 0, unverifiedReservation: 0 },
+        linked: { jobs: 1, completedJobs: 1 }, reservations: { retained: 1, previouslyAllocated: 1 },
+        releasedByCleanup: 0,
+      });
+      function countsOnly(value: unknown): boolean {
+        if (typeof value === 'number') return Number.isSafeInteger(value) && value >= 0;
+        return !!value && typeof value === 'object' && !Array.isArray(value) && Object.values(value).every(countsOnly);
+      }
+      expect(countsOnly(result)).toBe(true);
+      expect(await inactiveStaffImpact(pool)).toEqual(result);
+      await expect(people.createUser(f.otherAdmin, { ...allocation(old), email: old.email.toUpperCase(),
+        reassignEmailFromUserId: undefined })).rejects.toMatchObject({ code: 'EMAIL_ALREADY_EXISTS' });
+      await expect(people.createUser(admin, allocation(old))).rejects.toMatchObject({ code: 'EMAIL_REALLOCATION_UNAVAILABLE' });
+      expect((await pool.query('SELECT email, name, is_active FROM users WHERE id=$1', [old.id])).rows)
+        .toEqual([{ email: old.email, name: old.name, is_active: false }]);
+      await pool.query(`INSERT INTO audit_events (organization_id,actor_user_id,subject_type,subject_id,event_type,metadata)
+        VALUES ($1,$2,'USER',$3,'USER_CREATED',jsonb_build_object('reassignEmailFromUserId',$4::text))`,
+        [organizationId, admin.id, f.replacementB.id, old.id]);
+      expect(await inactiveStaffImpact(pool)).toMatchObject({
+        exceptions: { unexpectedClaim: 1 }, reservations: { retained: 0, heldForReview: 1 },
+        releasedByCleanup: 0, completedBefore: 1, completedProjected: 1,
+      });
+      await pool.query("UPDATE audit_events SET metadata='{}' WHERE subject_id=$1 AND event_type='USER_OFFBOARDED'", [target.id]);
+      expect(await inactiveStaffImpact(pool)).toMatchObject({ legacyStaff: 1, exceptions: { unverifiedReservation: 1 } });
     });
   });
 
